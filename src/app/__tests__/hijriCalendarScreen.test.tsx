@@ -3,27 +3,45 @@
 import HijriCalendar from "@/app/hijri-calendar";
 import { useEffect, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Text } from "react-native";
+import { format } from "date-fns";
+import { formatInTimeZone } from "date-fns-tz";
 import { usePathname } from "expo-router";
-import { act, userEvent } from "@testing-library/react-native";
+import { act, userEvent, within } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { HIJRI_YEAR_MAX, HIJRI_YEAR_MIN, RAMADAN_MONTH } from "@/constants/Hijri";
-import { HIJRI_CALENDAR_TEST_ID } from "@/constants/HijriCalendar";
+import { FAST_PRAYERS, HIJRI_CALENDAR_TEST_ID } from "@/constants/HijriCalendar";
+import { PRAYER_TIME_CELL_TEXT } from "@/components/today/PrayerTimeCell";
+import { sizeValuesOf } from "@/components/ui/text/sizing";
+import { PRAYER_ID, PRAYER_TIME_CELL_SIZE } from "@/constants/Prayer";
 import { AppLocale } from "@/enums/app";
 import { SimulatedClockContext } from "@/hooks/useTodayClock";
 import i18n, { I18N_NAMESPACE } from "@/localization/i18n";
+import { PrayerTimesDB } from "@/services/db";
 import { useAppStore } from "@/stores/app";
+import { useLocationStore } from "@/stores/location";
+import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { usePreferencesStore } from "@/stores/preferences";
 import { controlProblems } from "@/test-helpers/controls";
 import { gregorianOf } from "@/test-helpers/hijriCalendarModel";
+import { styleOf } from "@/test-helpers/text";
 import { ThemeProvider } from "@/test-helpers/theme";
+import type { DayPrayerTimes } from "@/types/prayerTimes";
+import { deviceTimeZone } from "@/utils/date";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 // hijri-native is a native module; the model gives every month a fixed length.
 jest.mock("@/utils/date", () => ({
   ...jest.requireActual("@/utils/date"),
   HijriNative: jest.requireActual("@/test-helpers/hijriCalendarModel").hijriCalendarModel,
+}));
+// The stored prayer days, keyed by their YYYYMMDD date.
+const mockStoredDays = new Map<number, DayPrayerTimes>();
+jest.mock("@/services/db", () => ({
+  PrayerTimesDB: {
+    getPrayerTimesByDate: jest.fn(async (date: number) => mockStoredDays.get(date) ?? null),
+  },
 }));
 
 const t = i18n.t.bind(i18n);
@@ -361,5 +379,299 @@ describe("Hijri calendar", () => {
       .map((node) => node.props.children);
     expect(header).toEqual(expected);
     expect(controlProblems()).toEqual([]);
+  });
+});
+
+const CITY = "Riyadh";
+
+/** A device-clock moment in November 2026. */
+const nov = (day: number, hours: number, minutes = 0) => new Date(2026, 10, day, hours, minutes);
+
+/** A stored day whose Fajr and Maghrib fall at these instants, kept in `timezone`. */
+const storedDay = (
+  date: number,
+  fajr: Date,
+  maghrib: Date,
+  timezone = deviceTimeZone()
+): DayPrayerTimes => {
+  const [begins, ends] = [fajr.toISOString(), maghrib.toISOString()];
+  const timings = {
+    [PRAYER_ID.FAJR]: begins,
+    [PRAYER_ID.DHUHR]: ends,
+    [PRAYER_ID.ASR]: ends,
+    [PRAYER_ID.MAGHRIB]: ends,
+    [PRAYER_ID.ISHA]: ends,
+  };
+  return {
+    date,
+    timezone,
+    timings,
+    otherTimings: {
+      sunrise: begins,
+      sunset: ends,
+      imsak: begins,
+      midnight: ends,
+      firstthird: ends,
+      lastthird: ends,
+    },
+  };
+};
+
+// Each day is kept in the device's own zone, so its times read the same on any machine.
+const NOV_23 = storedDay(20261123, nov(23, 4, 53), nov(23, 17, 5));
+const NOV_24 = storedDay(20261124, nov(24, 4, 54), nov(24, 17, 4));
+const NOV_25 = storedDay(20261125, nov(25, 4, 55), nov(25, 17, 3));
+
+const fastTitle = () => t("hijriCalendar.fastTimes.title", { city: CITY });
+const queryFastTitle = () => screen.queryByText(fastTitle());
+const nextLabel = () => t("hijriCalendar.fastTimes.next");
+const fastRow = (id: (typeof FAST_PRAYERS)[number]["id"]) =>
+  within(screen.getByTestId(HIJRI_CALENDAR_TEST_ID.FAST_ROW[id]));
+const spyAnnounce = () =>
+  // React Native's test setup already mocks it, so earlier tests' calls count.
+  jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockClear();
+/** Replaces the store's days, as every write of the stored days does. */
+const timesWritten = () => act(() => usePrayerTimesStore.setState({ twoWeeksTimings: [] }));
+
+describe("Hijri calendar fast times", () => {
+  beforeEach(() => {
+    mockStoredDays.clear();
+    jest.mocked(PrayerTimesDB.getPrayerTimesByDate).mockClear();
+    useAppStore.setState({ locale: AppLocale.EN, hijriDaysOffset: 0 });
+    usePreferencesStore.setState({
+      weekStartsOn: SUNDAY,
+      use24HourTime: true,
+      useWesternNumerals: true,
+    });
+    useLocationStore.setState({
+      previousPlace: null,
+      localizedLocation: { city: CITY, country: "Saudi Arabia" },
+    });
+    usePrayerTimesStore.setState({ twoWeeksTimings: null });
+  });
+
+  it("shows when a fast day's fast begins and ends", async () => {
+    mockStoredDays.set(NOV_24.date, NOV_24);
+    await renderAt(TODAY);
+
+    expect(await screen.findByText("04:54")).toBeTruthy();
+    expect(screen.getByText("17:04")).toBeTruthy();
+    expect(screen.getByRole("header", { name: fastTitle() })).toBeTruthy();
+    expect(screen.getByText(t("hijriCalendar.fastTimes.begins"))).toBeTruthy();
+    expect(screen.getByText(t("hijriCalendar.fastTimes.ends"))).toBeTruthy();
+    expect(screen.queryByText(t("hijriCalendar.fastTimes.notAvailable"))).toBeNull();
+  });
+
+  it("writes the times in the stored day's zone, not the device's", async () => {
+    const [fajr, maghrib] = [nov(24, 4, 54), nov(24, 17, 4)];
+    const tokyo = "Asia/Tokyo";
+    const inTokyo = (moment: Date) => formatInTimeZone(moment, tokyo, "HH:mm");
+    // A zone whose clock differs from the device's at these instants.
+    const zone = inTokyo(fajr) === format(fajr, "HH:mm") ? "America/New_York" : tokyo;
+    mockStoredDays.set(NOV_24.date, storedDay(NOV_24.date, fajr, maghrib, zone));
+    await renderAt(TODAY);
+
+    expect(await screen.findByText(formatInTimeZone(fajr, zone, "HH:mm"))).toBeTruthy();
+    expect(screen.getByText(formatInTimeZone(maghrib, zone, "HH:mm"))).toBeTruthy();
+    expect(screen.queryByText("04:54")).toBeNull();
+    expect(screen.queryByText("17:04")).toBeNull();
+  });
+
+  it("says the times are not available for a day with no stored times", async () => {
+    mockStoredDays.set(NOV_25.date, NOV_25);
+    await renderAt(TODAY);
+
+    expect(await screen.findByText(t("hijriCalendar.fastTimes.notAvailable"))).toBeTruthy();
+    expect(screen.getByText(fastTitle())).toBeTruthy();
+    expect(screen.queryByText("04:55")).toBeNull();
+    expect(screen.queryByText("04:54")).toBeNull();
+  });
+
+  it("counts a failed read as not stored, and says so once", async () => {
+    const announce = spyAnnounce();
+    jest.mocked(PrayerTimesDB.getPrayerTimesByDate).mockRejectedValueOnce(new Error("read failed"));
+    await renderAt(gregorianOf(1448, JUMADA_THANI, 12));
+
+    await userEvent.press(dayButton("Tuesday", 14, JUMADA_THANI));
+
+    expect(await screen.findByText(t("hijriCalendar.fastTimes.notAvailable"))).toBeTruthy();
+    expect(announce).toHaveBeenCalledTimes(1);
+    expect(announce.mock.calls[0][0]).toContain(t("hijriCalendar.fastTimes.notAvailable"));
+  });
+
+  it("reads the stored day of the shifted Gregorian date under an offset", async () => {
+    useAppStore.setState({ hijriDaysOffset: 1 });
+    mockStoredDays.set(NOV_24.date, NOV_24);
+    mockStoredDays.set(NOV_25.date, NOV_25);
+    await renderAt(TODAY);
+
+    expect(await screen.findByText("04:54")).toBeTruthy();
+    expect(screen.queryByText("04:55")).toBeNull();
+    expect(PrayerTimesDB.getPrayerTimesByDate).not.toHaveBeenCalledWith(NOV_25.date);
+  });
+
+  it("reads the day again when the stored days are rewritten", async () => {
+    mockStoredDays.set(NOV_24.date, NOV_24);
+    await renderAt(TODAY);
+    expect(await screen.findByText("04:54")).toBeTruthy();
+
+    mockStoredDays.set(NOV_24.date, storedDay(NOV_24.date, nov(24, 4, 50), nov(24, 17, 9)));
+    await timesWritten();
+
+    expect(await screen.findByText("04:50")).toBeTruthy();
+    expect(screen.getByText("17:09")).toBeTruthy();
+    expect(screen.queryByText("04:54")).toBeNull();
+  });
+
+  it("shows the times once a day with none stored is written", async () => {
+    await renderAt(TODAY);
+    expect(await screen.findByText(t("hijriCalendar.fastTimes.notAvailable"))).toBeTruthy();
+
+    mockStoredDays.set(NOV_24.date, NOV_24);
+    await timesWritten();
+
+    expect(await screen.findByText("04:54")).toBeTruthy();
+    expect(screen.queryByText(t("hijriCalendar.fastTimes.notAvailable"))).toBeNull();
+  });
+
+  it("never shows the last fast day's times while the next one is read", async () => {
+    mockStoredDays.set(NOV_23.date, NOV_23);
+    mockStoredDays.set(NOV_24.date, NOV_24);
+    await renderAt(TODAY);
+    expect(await screen.findByText("04:54")).toBeTruthy();
+    const announce = spyAnnounce();
+
+    await userEvent.press(dayButton("Monday", 13, JUMADA_THANI));
+
+    expect(await screen.findByText("04:53")).toBeTruthy();
+    expect(screen.queryByText("04:54")).toBeNull();
+    expect(announce).toHaveBeenCalledTimes(1);
+    const [said] = announce.mock.calls[0];
+    expect(said).toContain("04:53");
+    expect(said).not.toContain("04:54");
+  });
+
+  it("drops a read that lands after another day is picked", async () => {
+    let land: (day: DayPrayerTimes) => void = () => {};
+    jest
+      .mocked(PrayerTimesDB.getPrayerTimesByDate)
+      .mockImplementationOnce(() => new Promise((resolve) => (land = resolve)));
+    mockStoredDays.set(NOV_23.date, NOV_23);
+    await renderAt(TODAY);
+
+    await userEvent.press(dayButton("Monday", 13, JUMADA_THANI));
+    expect(await screen.findByText("04:53")).toBeTruthy();
+    await act(async () => land(NOV_24));
+
+    expect(screen.getByText("04:53")).toBeTruthy();
+    expect(screen.queryByText("04:54")).toBeNull();
+  });
+
+  it("shows no fast times where fasting is not permitted", async () => {
+    await renderAt(gregorianOf(1448, DHUL_HIJJAH, 10));
+
+    expect(screen.getByText(t("hijriCalendar.observances.eidAlAdha"))).toBeTruthy();
+    expect(queryFastTitle()).toBeNull();
+    expect(PrayerTimesDB.getPrayerTimesByDate).not.toHaveBeenCalled();
+  });
+
+  it("shows no fast times on a day with no fast", async () => {
+    await renderAt(TODAY);
+    await userEvent.press(dayButton("Wednesday", 1, JUMADA_THANI));
+
+    expect(screen.getByText(t("hijriCalendar.nothingMarked"))).toBeTruthy();
+    expect(queryFastTitle()).toBeNull();
+  });
+
+  it("shows fast times on an unmarked day of Ramadan", async () => {
+    await renderAt(gregorianOf(1448, RAMADAN_MONTH, 2));
+
+    expect(await screen.findByText(t("hijriCalendar.fastTimes.notAvailable"))).toBeTruthy();
+    expect(queryFastTitle()).toBeTruthy();
+  });
+
+  it("marks the time still to come first on today, and nothing after Maghrib", async () => {
+    mockStoredDays.set(NOV_24.date, NOV_24);
+    await renderAt(nov(24, 4));
+    expect(await screen.findByText("04:54")).toBeTruthy();
+
+    expect(fastRow(PRAYER_ID.FAJR).getByText(nextLabel())).toBeTruthy();
+    expect(fastRow(PRAYER_ID.MAGHRIB).queryByText(nextLabel())).toBeNull();
+
+    await act(() => clock.set(nov(24, 12)));
+
+    expect(fastRow(PRAYER_ID.FAJR).queryByText(nextLabel())).toBeNull();
+    expect(fastRow(PRAYER_ID.MAGHRIB).getByText(nextLabel())).toBeTruthy();
+
+    await act(() => clock.set(nov(24, 18)));
+
+    expect(screen.queryByText(nextLabel())).toBeNull();
+  });
+
+  it("draws each row's time at the large cell size", async () => {
+    mockStoredDays.set(NOV_24.date, NOV_24);
+    await renderAt(nov(24, 4));
+    expect(await screen.findByText("04:54")).toBeTruthy();
+
+    const large = sizeValuesOf(PRAYER_TIME_CELL_TEXT[PRAYER_TIME_CELL_SIZE.LARGE].time).fontSize;
+    for (const { id } of FAST_PRAYERS) {
+      const time = fastRow(id).getByText(/\d\d:\d\d/);
+      expect(styleOf(time).fontSize).toBe(large);
+    }
+  });
+
+  it("says each row's time in words on the row itself", async () => {
+    mockStoredDays.set(NOV_24.date, NOV_24);
+    await renderAt(nov(24, 4));
+    expect(await screen.findByText("04:54")).toBeTruthy();
+
+    const label = screen.getByTestId(HIJRI_CALENDAR_TEST_ID.FAST_ROW[PRAYER_ID.FAJR]).props
+      .accessibilityLabel as string;
+    expect(label).toBe(
+      [
+        t(`prayerTimes.${PRAYER_ID.FAJR}`),
+        t("hijriCalendar.fastTimes.begins"),
+        nextLabel(),
+        "04:54",
+      ].reduce((first, second) => t("a11y.join", { first, second }))
+    );
+  });
+
+  it("says the times in the picked day's announcement, once they are read", async () => {
+    const announce = spyAnnounce();
+    mockStoredDays.set(NOV_24.date, NOV_24);
+    await renderAt(gregorianOf(1448, JUMADA_THANI, 12));
+
+    await userEvent.press(dayButton("Tuesday", 14, JUMADA_THANI));
+    await screen.findByText("04:54");
+
+    expect(announce).toHaveBeenCalledTimes(1);
+    const [said] = announce.mock.calls[0];
+    expect(said).toContain(fastTitle());
+    expect(said).toContain(
+      t("a11y.join", {
+        first: t("a11y.join", {
+          first: t(`prayerTimes.${PRAYER_ID.FAJR}`),
+          second: t("hijriCalendar.fastTimes.begins"),
+        }),
+        second: "04:54",
+      })
+    );
+  });
+
+  it("says a picked today once, even when Next moves on", async () => {
+    mockStoredDays.set(NOV_24.date, NOV_24);
+    await renderAt(nov(24, 4));
+    await userEvent.press(dayButton("Wednesday", 1, JUMADA_THANI));
+    const announce = spyAnnounce();
+
+    await userEvent.press(dayButton("Tuesday", 14, JUMADA_THANI));
+    expect(await screen.findByText("04:54")).toBeTruthy();
+    expect(announce).toHaveBeenCalledTimes(1);
+
+    await act(() => clock.set(nov(24, 12)));
+
+    expect(fastRow(PRAYER_ID.MAGHRIB).getByText(nextLabel())).toBeTruthy();
+    expect(announce).toHaveBeenCalledTimes(1);
   });
 });

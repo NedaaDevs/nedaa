@@ -70,3 +70,14 @@ export const OTHER_TIMING_IDS = [
 ] as const;
 
 export type OtherTimingId = (typeof OTHER_TIMING_IDS)[number];
+
+/** Drawn for a prayer time not yet known; no time is invented in its place. */
+export const TIME_PLACEHOLDER = "—:—";
+
+/** How large a prayer's name and time are drawn in its cell. */
+export const PRAYER_TIME_CELL_SIZE = {
+  REGULAR: "regular",
+  LARGE: "large",
+} as const;
+
+export type PrayerTimeCellSize = (typeof PRAYER_TIME_CELL_SIZE)[keyof typeof PRAYER_TIME_CELL_SIZE];
