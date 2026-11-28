@@ -1244,6 +1244,12 @@
   "hijriCalendar.sighting": "تُحسب التواريخ وفق تقويم أم القرى، وقد تختلف عن رؤية الهلال في بلدك بيوم واحد.",
   "hijriCalendar.thisMonth": "في هذا الشهر",
   "hijriCalendar.yearAh": "{{year}} هـ",
+  "hijriCalendar.fastTimes.title": "أوقات الصيام في {{city}}",
+  "hijriCalendar.fastTimes.titleNoCity": "أوقات الصيام",
+  "hijriCalendar.fastTimes.begins": "بداية الصيام",
+  "hijriCalendar.fastTimes.ends": "نهاية الصيام",
+  "hijriCalendar.fastTimes.next": "التالي",
+  "hijriCalendar.fastTimes.notAvailable": "لم تتوفر هذه الأوقات بعد.",
   "hijriMonths": [
     "محرم",
     "صفر",

@@ -1014,6 +1014,12 @@
   "hijriCalendar.sighting": "Dates are calculated with the Umm al-Qura calendar and may differ by a day from moon sighting where you live.",
   "hijriCalendar.thisMonth": "This month",
   "hijriCalendar.yearAh": "{{year}} AH",
+  "hijriCalendar.fastTimes.title": "Fast times in {{city}}",
+  "hijriCalendar.fastTimes.titleNoCity": "Fast times",
+  "hijriCalendar.fastTimes.begins": "The fast begins",
+  "hijriCalendar.fastTimes.ends": "The fast ends",
+  "hijriCalendar.fastTimes.next": "Next",
+  "hijriCalendar.fastTimes.notAvailable": "These times are not available yet.",
   "hijriMonths": [
     "Muharram",
     "Safar",

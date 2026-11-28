@@ -1,4 +1,5 @@
 import { DURATION_MS } from "@/constants/Motion";
+import { PRAYER_ID } from "@/constants/Prayer";
 
 export const DAYS_PER_WEEK = 7;
 
@@ -21,7 +22,25 @@ export const DETAIL_FADE_MS = 180;
 
 export const HIJRI_CALENDAR_TEST_ID = {
   WEEKDAY: "hijri-weekday",
+  FAST_ROW: {
+    [PRAYER_ID.FAJR]: "hijri-fast-fajr",
+    [PRAYER_ID.MAGHRIB]: "hijri-fast-maghrib",
+  },
 } as const;
 
 /** The month arrows' icon size; the icon ramp has no 22 step. */
 export const NAV_ICON_SIZE = 22;
+
+/** The prayers that open and close a fast, with what each one marks. */
+export const FAST_PRAYERS = [
+  { id: PRAYER_ID.FAJR, roleKey: "hijriCalendar.fastTimes.begins" },
+  { id: PRAYER_ID.MAGHRIB, roleKey: "hijriCalendar.fastTimes.ends" },
+] as const;
+
+/** Where a fast day's times stand: being read, read, or not stored. */
+export const FAST_TIMES_STATE = {
+  READING: "reading",
+  STORED: "stored",
+  MISSING: "missing",
+} as const;
+export type FastTimesState = (typeof FAST_TIMES_STATE)[keyof typeof FAST_TIMES_STATE];

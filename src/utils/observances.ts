@@ -66,6 +66,14 @@ export const resolveDay = (args: ResolveDayArgs): ObservanceDef[] => {
     : matched;
 };
 
+/**
+ * A day with a fast on it: every day of Ramadan, or a recommended fast.
+ * `resolveDay` clears the recommendation on a day fasting is not permitted.
+ */
+export const isFastDay = (observances: readonly ObservanceDef[], month: number): boolean =>
+  month === RAMADAN_MONTH ||
+  observances.some((o) => o.observanceClass === ObservanceClass.RECOMMENDED_FAST);
+
 /** The weekly observances of one weekday (0 = Sunday) in a Hijri month. */
 export const weekdayObservances = (weekday: number, month: number): ObservanceDef[] =>
   forMonth(

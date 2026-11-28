@@ -5,9 +5,9 @@ import { useSharedValue, withDelay, withRepeat, withTiming } from "react-native-
 import { OnboardingPreview } from "@/components/onboarding/flow/OnboardingPreview";
 import { PrayerGrid } from "@/components/today/PrayerGrid";
 import { LOOP_FOREVER } from "@/constants/Motion";
-import { ONBOARDING_PART, PREVIEW_MOTION, TIME_PLACEHOLDER } from "@/constants/Onboarding";
+import { ONBOARDING_PART, PREVIEW_MOTION } from "@/constants/Onboarding";
 import { NEDAA_LIGHT } from "@/constants/Palette";
-import { PRAYER_ID, PRAYER_IDS, type PrayerId } from "@/constants/Prayer";
+import { PRAYER_ID, PRAYER_IDS, type PrayerId, TIME_PLACEHOLDER } from "@/constants/Prayer";
 import { AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";

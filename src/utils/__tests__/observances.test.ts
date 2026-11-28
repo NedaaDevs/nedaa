@@ -1,5 +1,6 @@
 import { WEEKDAYS } from "@/constants/HijriCalendar";
 import {
+  isFastDay,
   isWeekly,
   monthWeeklyObservances,
   resolveDay,
@@ -130,5 +131,29 @@ describe("monthWeeklyObservances", () => {
 
   it.each([3, RAMADAN_MONTH])("holds each weekday's observances once in month %i", (month) => {
     expect(monthWeeklyObservances(month).map((o) => o.id)).toEqual(everyWeekday(month));
+  });
+});
+
+describe("isFastDay", () => {
+  const day = (month: number, hijriDay: number, gregorian = SUN) =>
+    isFastDay(
+      resolveDay({ hijri: { year: 1448, month, day: hijriDay }, gregorian, daysInMonth: 30 }),
+      month
+    );
+
+  it("holds a recommended fast, a weekly one included", () => {
+    expect(day(6, 13)).toBe(true);
+    expect(day(3, 2, MON)).toBe(true);
+  });
+
+  it("holds every day of Ramadan, marked or not", () => {
+    expect(day(RAMADAN_MONTH, 2)).toBe(true);
+    expect(day(RAMADAN_MONTH, 25, FRI)).toBe(true);
+  });
+
+  it("drops a day where fasting is not permitted, and a day with no fast", () => {
+    expect(day(10, 1, MON)).toBe(false);
+    expect(day(12, 13, THU)).toBe(false);
+    expect(day(3, 2, FRI)).toBe(false);
   });
 });

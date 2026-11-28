@@ -122,9 +122,6 @@ export const NATIVE_READ_TIMEOUT_MS = 3000;
 /** A column read within this shows the bare sky, never a loading flash. */
 export const ONBOARDING_LOADING_DELAY_MS = 300;
 
-/** A prayer time not yet known; the preview never invents one. */
-export const TIME_PLACEHOLDER = "—:—";
-
 /** The preview's fill-in, and the pulse of its times while they load. */
 export const PREVIEW_MOTION = {
   FADE_MS: 180,
