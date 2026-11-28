@@ -14,6 +14,15 @@ const storage = () => jest.mocked(SQLiteStorage).mock.results[0].value;
 const saved = (cityCheck: unknown) => JSON.stringify({ state: { cityCheck }, version: 0 });
 
 describe("city-check memory under the global kv-store mock", () => {
+  // A kept place ends by age, so the clock stays at the saved record's own time.
+  beforeEach(() => {
+    jest.spyOn(Date, "now").mockReturnValue(NOW);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   it("loads the saved memory from its database", async () => {
     storage().getItem.mockResolvedValueOnce(
       saved({ lastCheckAt: NOW, lastPhoneZone: RIYADH_ZONE, kept: [MARK], notAsked: [] })
