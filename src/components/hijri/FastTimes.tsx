@@ -14,17 +14,15 @@ import type { FastDay, FastDayRow } from "@/hooks/useFastTimes";
 
 type Props = {
   day: FastDay;
-  /** Each row is a screen-reader stop; false while a parent says them. */
-  rowsAccessible: boolean;
 };
 
-const Row = ({ row, accessible }: { row: FastDayRow; accessible: boolean }) => {
+const Row = ({ row }: { row: FastDayRow }) => {
   const { t } = useTranslation();
   const accent = useThemeColor("$accent");
   return (
     <HStack
       testID={HIJRI_CALENDAR_TEST_ID.FAST_ROW[row.id]}
-      accessible={accessible}
+      accessible
       accessibilityLabel={row.label}
       minHeight="$14"
       marginTop="$inline"
@@ -67,7 +65,7 @@ const Row = ({ row, accessible }: { row: FastDayRow; accessible: boolean }) => {
 };
 
 /** A fast day's beginning and end, or a line saying they are not stored. */
-export const FastTimes = ({ day, rowsAccessible }: Props) => {
+export const FastTimes = ({ day }: Props) => {
   const { t } = useTranslation();
   return (
     <VStack marginTop="$stack" paddingTop="$stack" borderTopWidth={1} borderColor="$track">
@@ -84,7 +82,7 @@ export const FastTimes = ({ day, rowsAccessible }: Props) => {
           </Text>
         </HStack>
       ) : (
-        day.rows.map((row) => <Row key={row.id} row={row} accessible={rowsAccessible} />)
+        day.rows.map((row) => <Row key={row.id} row={row} />)
       )}
     </VStack>
   );

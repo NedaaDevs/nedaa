@@ -11,7 +11,7 @@ import { FastTimes } from "@/components/hijri/FastTimes";
 import { ObservanceGlyph } from "@/components/hijri/ObservanceGlyph";
 import { Box } from "@/components/ui/box";
 import { HStack } from "@/components/ui/hstack";
-import { LiveRegion } from "@/components/ui/live-region";
+import { SpokenStatus } from "@/components/ui/live-region";
 import { useElevationShadow } from "@/components/ui/material/edge";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
@@ -21,7 +21,6 @@ import { SHEET_CURVE } from "@/constants/Motion";
 import { OBSERVANCE_MARK } from "@/constants/ObservanceMarks";
 import { useFastTimes } from "@/hooks/useFastTimes";
 import { useHijriCalendarText } from "@/hooks/useHijriCalendarText";
-import { useIosAnnouncement } from "@/hooks/useIosAnnouncement";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import type { MonthCell } from "@/utils/hijriMonthGrid";
 
@@ -74,10 +73,10 @@ export const DayDetail = ({ cell, year, month, isToday, announce }: Props) => {
   if (saying && said?.day !== day) setSaid({ day, message: spoken });
   if (!announce && said !== null) setSaid(null);
   const message = saying && said?.day === day ? said.message : null;
-  useIosAnnouncement(message);
 
   return (
-    <LiveRegion message={message}>
+    <Box>
+      <SpokenStatus message={message} />
       <Animated.View style={fade}>
         <VStack
           padding="$cardPad"
@@ -142,9 +141,9 @@ export const DayDetail = ({ cell, year, month, isToday, announce }: Props) => {
               </HStack>
             ))
           )}
-          {fastTimes && <FastTimes day={fastTimes} rowsAccessible={message === null} />}
+          {fastTimes && <FastTimes day={fastTimes} />}
         </VStack>
       </Animated.View>
-    </LiveRegion>
+    </Box>
   );
 };

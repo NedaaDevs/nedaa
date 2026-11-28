@@ -674,4 +674,21 @@ describe("Hijri calendar fast times", () => {
     expect(fastRow(PRAYER_ID.MAGHRIB).getByText(nextLabel())).toBeTruthy();
     expect(announce).toHaveBeenCalledTimes(1);
   });
+
+  it("keeps each row of a picked day a stop that says where Next is", async () => {
+    mockStoredDays.set(NOV_24.date, NOV_24);
+    await renderAt(nov(24, 4));
+    await userEvent.press(dayButton("Wednesday", 1, JUMADA_THANI));
+    await userEvent.press(dayButton("Tuesday", 14, JUMADA_THANI));
+    expect(await screen.findByText("04:54")).toBeTruthy();
+
+    await act(() => clock.set(nov(24, 12)));
+
+    const rowProps = (id: (typeof FAST_PRAYERS)[number]["id"]) =>
+      screen.getByTestId(HIJRI_CALENDAR_TEST_ID.FAST_ROW[id]).props;
+    expect(rowProps(PRAYER_ID.FAJR).accessible).toBe(true);
+    expect(rowProps(PRAYER_ID.FAJR).accessibilityLabel).not.toContain(nextLabel());
+    expect(rowProps(PRAYER_ID.MAGHRIB).accessible).toBe(true);
+    expect(rowProps(PRAYER_ID.MAGHRIB).accessibilityLabel).toContain(nextLabel());
+  });
 });
