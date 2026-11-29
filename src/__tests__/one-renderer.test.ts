@@ -649,6 +649,14 @@ const ONE_RENDERER: readonly Rule[] = [
       },
     ],
   },
+  // The Hijri grid and the jump panel's months mark today alike.
+  {
+    concept: "the Hijri calendar's today mark",
+    shows: /\bTODAY_BAR\b|<TodayBar\b/,
+    within: /^(app|components)\/.*\.tsx$/,
+    drawsWith: /<TodayBar\b/,
+    home: "components/hijri/TodayBar.tsx",
+  },
 ];
 
 const FILES: readonly Source[] = sources(SRC).map((path) => ({

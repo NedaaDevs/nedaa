@@ -2,16 +2,16 @@
 // the screen must bind to the mock below, not to its empty one.
 import HijriCalendar from "@/app/hijri-calendar";
 import { useEffect, useState, type ReactNode } from "react";
-import { AccessibilityInfo, processColor, StyleSheet, Text } from "react-native";
+import { AccessibilityInfo, Keyboard, processColor, StyleSheet, Text } from "react-native";
 import { format } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
 import { usePathname } from "expo-router";
-import { act, userEvent, within } from "@testing-library/react-native";
+import { act, fireEvent, userEvent, within } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { HIJRI_YEAR_MAX, HIJRI_YEAR_MIN, RAMADAN_MONTH } from "@/constants/Hijri";
-import { FAST_PRAYERS, HIJRI_CALENDAR_TEST_ID } from "@/constants/HijriCalendar";
+import { FAST_PRAYERS, HIJRI_CALENDAR_TEST_ID, TODAY_BAR } from "@/constants/HijriCalendar";
 import { PRAYER_TIME_CELL_TEXT } from "@/components/today/PrayerTimeCell";
 import { sizeValuesOf } from "@/components/ui/text/sizing";
 import {
@@ -34,7 +34,7 @@ import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { usePreferencesStore } from "@/stores/preferences";
 import { controlProblems } from "@/test-helpers/controls";
 import { gregorianOf } from "@/test-helpers/hijriCalendarModel";
-import { styleOf } from "@/test-helpers/text";
+import { fontSizeOf, styleOf } from "@/test-helpers/text";
 import { ThemeProvider } from "@/test-helpers/theme";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 import { deviceTimeZone } from "@/utils/date";
@@ -109,6 +109,9 @@ const selectedLabel = () => {
   expect(selectedDays()).toHaveLength(1);
   return day.props.accessibilityLabel as string;
 };
+/** The month title: a button that opens the jump panel. */
+const monthTitle = (month: number) =>
+  screen.getByRole("button", { name: new RegExp(`^${escapeRegExp(monthName(month))} `) });
 const todayAction = () => screen.queryByRole("button", { name: t("a11y.hijriCalendar.today") });
 
 /** 14 Jumada al-Thani 1448, a Tuesday and a White Day. */
@@ -127,7 +130,7 @@ describe("Hijri calendar", () => {
   it("opens on today's month with today selected and its detail shown", async () => {
     await renderAt(TODAY);
 
-    expect(screen.getByRole("header", { name: monthName(JUMADA_THANI) })).toBeTruthy();
+    expect(monthTitle(JUMADA_THANI)).toBeTruthy();
     expect(dayButton("Tuesday", 14, JUMADA_THANI).props.accessibilityState).toMatchObject({
       selected: true,
     });
@@ -152,7 +155,7 @@ describe("Hijri calendar", () => {
 
     await userEvent.press(screen.getByRole("button", { name: t("a11y.hijriCalendar.nextMonth") }));
 
-    expect(screen.getByRole("header", { name: monthName(JUMADA_THANI + 1) })).toBeTruthy();
+    expect(monthTitle(JUMADA_THANI + 1)).toBeTruthy();
     expect(selectedDays()).toHaveLength(0);
     expect(screen.queryByText(t("hijriCalendar.nothingMarked"))).toBeNull();
 
@@ -181,7 +184,7 @@ describe("Hijri calendar", () => {
 
     await act(() => clock.set(NEXT_MONTH_START));
 
-    expect(screen.getByRole("header", { name: monthName(RAJAB) })).toBeTruthy();
+    expect(monthTitle(RAJAB)).toBeTruthy();
     expect(selectedLabel()).toMatch(new RegExp(` 1 ${monthName(RAJAB)},`));
   });
 
@@ -199,7 +202,7 @@ describe("Hijri calendar", () => {
   it("opens at the table's first month when the clock is before it", async () => {
     await renderAt(gregorianOf(HIJRI_YEAR_MIN - 1, JUMADA_THANI, 1));
 
-    expect(screen.getByRole("header", { name: monthName(1) })).toBeTruthy();
+    expect(monthTitle(1)).toBeTruthy();
     expect(
       screen.getByRole("button", { name: t("a11y.hijriCalendar.nextMonth") }).props
         .accessibilityState
@@ -218,14 +221,13 @@ describe("Hijri calendar", () => {
   it("says the month's span in words", async () => {
     await renderAt(TODAY);
 
-    expect(
-      screen.getByLabelText(
-        t("a11y.join", {
-          first: t("a11y.hijriCalendar.yearAh", { year: "1448" }),
-          second: t("a11y.hijriCalendar.monthSpan", { from: "November", to: "December 2026" }),
-        })
-      )
-    ).toBeTruthy();
+    expect(monthTitle(JUMADA_THANI).props.accessibilityLabel).toBe(
+      t("a11y.hijriCalendar.jump.open", {
+        month: monthName(JUMADA_THANI),
+        year: t("a11y.hijriCalendar.yearAh", { year: "1448" }),
+        span: t("a11y.hijriCalendar.monthSpan", { from: "November", to: "December 2026" }),
+      })
+    );
   });
 
   it("announces a picked day once, and not the day it opens on", async () => {
@@ -373,7 +375,7 @@ describe("Hijri calendar", () => {
     const name = i18n.getResource(locale, I18N_NAMESPACE, list)[DHUL_HIJJAH - 1];
     expect(name).not.toBe(t(`hijriMonths.${DHUL_HIJJAH - 1}`, { lng: AppLocale.EN }));
     expect(screen.getByText(new RegExp(` 20 ${name} `))).toBeTruthy();
-    expect(screen.getByRole("header", { name: t(`hijriMonths.${DHUL_HIJJAH - 1}`) })).toBeTruthy();
+    expect(monthTitle(DHUL_HIJJAH)).toBeTruthy();
   });
 
   it("runs the Arabic week from Saturday in logical order", async () => {
@@ -842,5 +844,404 @@ describe("Hijri calendar moon", () => {
     expect(said).toContain(sightingName());
     expect(said).toContain(sightingLine(RAJAB));
     expect(said).not.toMatch(/\.\./);
+  });
+});
+
+const RAMADAN_1449 = { year: 1449, month: RAMADAN_MONTH };
+const yearAh = (year: number) => t("hijriCalendar.yearAh", { year: String(year) });
+const jumpPanel = () => screen.queryByLabelText(t("a11y.hijriCalendar.jump.panel"));
+const yearField = () => screen.getByLabelText(t("hijriCalendar.jump.year"));
+const previousYear = () =>
+  screen.getByRole("button", { name: t("a11y.hijriCalendar.jump.previousYear") });
+const nextYear = () => screen.getByRole("button", { name: t("a11y.hijriCalendar.jump.nextYear") });
+/** A month's choice in the panel, by its name. */
+const monthChoice = (month: number) =>
+  screen.getByRole("button", { name: new RegExp(`^${escapeRegExp(monthName(month))}($|, )`) });
+const yearError = () =>
+  t("hijriCalendar.jump.yearError", { from: String(HIJRI_YEAR_MIN), to: String(HIJRI_YEAR_MAX) });
+/** True when the caption under the month names this year. */
+const showsYear = (year: number) =>
+  screen.queryByText(new RegExp(`^${escapeRegExp(yearAh(year))} · `)) !== null;
+const openJump = () => userEvent.press(monthTitle(JUMADA_THANI));
+
+describe("Hijri calendar jump panel", () => {
+  beforeEach(() => {
+    useAppStore.setState({ locale: AppLocale.EN, hijriDaysOffset: 0 });
+    usePreferencesStore.setState({ weekStartsOn: SUNDAY, useWesternNumerals: true });
+  });
+  afterEach(() => act(() => i18n.changeLanguage(AppLocale.EN)));
+
+  it("opens from the month title in place of the grid", async () => {
+    await renderAt(TODAY);
+    expect(monthTitle(JUMADA_THANI).props.accessibilityState).toMatchObject({ expanded: false });
+    expect(jumpPanel()).toBeNull();
+
+    await openJump();
+
+    expect(monthTitle(JUMADA_THANI).props.accessibilityState).toMatchObject({ expanded: true });
+    expect(jumpPanel()).toBeTruthy();
+    expect(screen.queryAllByTestId(HIJRI_CALENDAR_TEST_ID.WEEKDAY)).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: /^Tuesday 14 / })).toBeNull();
+    expect(yearField().props.value).toBe("1448");
+    expect(controlProblems()).toEqual([]);
+  });
+
+  it("lists the twelve months, the shown one selected and this month named", async () => {
+    await renderAt(TODAY);
+    await userEvent.press(screen.getByRole("button", { name: t("a11y.hijriCalendar.nextMonth") }));
+    await userEvent.press(monthTitle(RAJAB));
+
+    for (let month = 1; month <= DHUL_HIJJAH; month++) expect(monthChoice(month)).toBeTruthy();
+    expect(monthChoice(RAJAB).props.accessibilityState).toMatchObject({ selected: true });
+    expect(monthChoice(JUMADA_THANI).props.accessibilityState).toMatchObject({ selected: false });
+    expect(monthChoice(JUMADA_THANI).props.accessibilityLabel).toBe(
+      t("a11y.join", {
+        first: monthName(JUMADA_THANI),
+        second: t("a11y.hijriCalendar.jump.currentMonth"),
+      })
+    );
+    expect(monthChoice(RAJAB).props.accessibilityLabel).toBe(monthName(RAJAB));
+  });
+
+  it("goes to the chosen month of another year and closes", async () => {
+    const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent").mockClear();
+    await renderAt(TODAY);
+    await openJump();
+
+    await userEvent.press(nextYear());
+    expect(yearField().props.value).toBe("1449");
+    await userEvent.press(monthChoice(RAMADAN_1449.month));
+
+    expect(jumpPanel()).toBeNull();
+    expect(monthTitle(RAMADAN_1449.month)).toBeTruthy();
+    expect(showsYear(RAMADAN_1449.year)).toBe(true);
+    expect(selectedDays()).toHaveLength(0);
+    expect(todayAction()).toBeTruthy();
+    expect(focus).toHaveBeenCalledWith(expect.anything(), "focus");
+  });
+
+  it("goes to a typed year", async () => {
+    await renderAt(TODAY);
+    await openJump();
+
+    await userEvent.clear(yearField());
+    await userEvent.type(yearField(), "1415");
+    await userEvent.press(monthChoice(1));
+
+    expect(monthTitle(1)).toBeTruthy();
+    expect(showsYear(1415)).toBe(true);
+  });
+
+  it("reads a year typed in Arabic-Indic digits", async () => {
+    await renderAt(TODAY);
+    await openJump();
+
+    await userEvent.clear(yearField());
+    await userEvent.type(yearField(), "١٤٢٠");
+    await userEvent.press(monthChoice(RAJAB));
+
+    expect(showsYear(1420)).toBe(true);
+  });
+
+  it("says a typed year outside the table is out of range, and blocks the months", async () => {
+    const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockClear();
+    await renderAt(TODAY);
+    await openJump();
+
+    await userEvent.clear(yearField());
+    await userEvent.type(yearField(), "1520");
+
+    expect(screen.getByText(yearError())).toBeTruthy();
+    expect(screen.getByTestId(HIJRI_CALENDAR_TEST_ID.JUMP_ERROR_ICON)).toBeTruthy();
+    expect(yearField().props.accessibilityHint).toBe(yearError());
+    expect(announce).toHaveBeenCalledWith(yearError());
+    expect(monthChoice(RAMADAN_MONTH).props.accessibilityState).toMatchObject({ disabled: true });
+
+    await userEvent.press(monthChoice(RAMADAN_MONTH));
+    expect(jumpPanel()).toBeTruthy();
+  });
+
+  it("outlines the out-of-range field in the warning colour", async () => {
+    await renderAt(TODAY);
+    await openJump();
+    const resting = StyleSheet.flatten(yearField().props.style);
+
+    await userEvent.clear(yearField());
+    await userEvent.type(yearField(), "1399");
+
+    const invalid = StyleSheet.flatten(yearField().props.style);
+    // Tamagui writes a border as its four sides.
+    expect(invalid.borderTopColor).toBe(NEDAA_LIGHT.warn.hex);
+    expect(invalid.borderTopWidth).toBeGreaterThan(Number(resting.borderTopWidth));
+  });
+
+  it("calls an unfinished year out of range once typing ends", async () => {
+    await renderAt(TODAY);
+    await openJump();
+
+    await userEvent.clear(yearField());
+    await userEvent.type(yearField(), "14");
+
+    expect(screen.getByText(yearError())).toBeTruthy();
+  });
+
+  it("clears the error when the year is stepped back into the table", async () => {
+    await renderAt(TODAY);
+    await openJump();
+    await userEvent.clear(yearField());
+    await userEvent.type(yearField(), "1520");
+
+    await userEvent.press(previousYear());
+
+    expect(screen.queryByText(yearError())).toBeNull();
+    expect(yearField().props.value).toBe("1447");
+    expect(monthChoice(1).props.accessibilityState).toMatchObject({ disabled: false });
+  });
+
+  it("disables the previous year at the table's first year", async () => {
+    await renderAt(gregorianOf(HIJRI_YEAR_MIN, 1, 1));
+    await userEvent.press(monthTitle(1));
+
+    expect(previousYear().props.accessibilityState).toMatchObject({ disabled: true });
+    expect(nextYear().props.accessibilityState).toMatchObject({ disabled: false });
+    expect(controlProblems()).toEqual([]);
+  });
+
+  it("disables the next year at the table's last year", async () => {
+    await renderAt(gregorianOf(HIJRI_YEAR_MAX, DHUL_HIJJAH, 1));
+    await userEvent.press(monthTitle(DHUL_HIJJAH));
+
+    expect(nextYear().props.accessibilityState).toMatchObject({ disabled: true });
+    expect(previousYear().props.accessibilityState).toMatchObject({ disabled: false });
+  });
+
+  it("goes back to today and selects it", async () => {
+    await renderAt(TODAY);
+    await userEvent.press(screen.getByRole("button", { name: t("a11y.hijriCalendar.nextMonth") }));
+    await userEvent.press(monthTitle(RAJAB));
+
+    await userEvent.press(
+      screen.getByRole("button", { name: t("hijriCalendar.jump.backToToday") })
+    );
+
+    expect(jumpPanel()).toBeNull();
+    expect(monthTitle(JUMADA_THANI)).toBeTruthy();
+    expect(selectedLabel()).toMatch(new RegExp(`^Tuesday 14 ${monthName(JUMADA_THANI)},`));
+  });
+
+  it("offers no way back to today when today is outside the table", async () => {
+    await renderAt(gregorianOf(HIJRI_YEAR_MIN - 1, JUMADA_THANI, 1));
+    await userEvent.press(monthTitle(1));
+
+    expect(screen.queryByRole("button", { name: t("hijriCalendar.jump.backToToday") })).toBeNull();
+  });
+
+  it("closes on the same month and returns focus to the title", async () => {
+    const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent").mockClear();
+    await renderAt(TODAY);
+    await openJump();
+    await userEvent.press(nextYear());
+
+    await userEvent.press(screen.getByRole("button", { name: t("common.close") }));
+
+    expect(jumpPanel()).toBeNull();
+    expect(showsYear(1448)).toBe(true);
+    expect(selectedDays()).toHaveLength(1);
+    expect(focus).toHaveBeenCalledWith(expect.anything(), "focus");
+  });
+
+  it("closes from the title as it opened", async () => {
+    await renderAt(TODAY);
+    await openJump();
+
+    await openJump();
+
+    expect(jumpPanel()).toBeNull();
+    expect(monthTitle(JUMADA_THANI).props.accessibilityState).toMatchObject({ expanded: false });
+  });
+
+  it("closes when the header's Today action goes back to today", async () => {
+    const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent").mockClear();
+    await renderAt(TODAY);
+    await userEvent.press(screen.getByRole("button", { name: t("a11y.hijriCalendar.nextMonth") }));
+    await userEvent.press(monthTitle(RAJAB));
+
+    await userEvent.press(todayAction()!);
+
+    expect(jumpPanel()).toBeNull();
+    expect(monthTitle(JUMADA_THANI)).toBeTruthy();
+    expect(focus).toHaveBeenCalledWith(expect.anything(), "focus");
+  });
+
+  it("follows the shown month from the arrows, without opening again", async () => {
+    const dismiss = jest.spyOn(Keyboard, "dismiss").mockClear();
+    await renderAt(TODAY);
+    await openJump();
+    const panel = jumpPanel();
+    const next = () => screen.getByRole("button", { name: t("a11y.hijriCalendar.nextMonth") });
+
+    await userEvent.clear(yearField());
+    await userEvent.type(yearField(), "1520", { skipBlur: true });
+    await userEvent.press(next());
+
+    expect(yearField().props.value).toBe("1448");
+    expect(screen.queryByText(yearError())).toBeNull();
+    expect(dismiss).toHaveBeenCalled();
+
+    for (let month = RAJAB; month <= DHUL_HIJJAH; month++) await userEvent.press(next());
+
+    expect(yearField().props.value).toBe("1449");
+    expect(jumpPanel()).toBe(panel);
+  });
+
+  it("takes the first tap on the panel while the keyboard is up", async () => {
+    await renderAt(TODAY);
+    await openJump();
+
+    let node = yearField().parent;
+    while (node && node.props.keyboardShouldPersistTaps === undefined) node = node.parent;
+
+    expect(node).toHaveProp("keyboardShouldPersistTaps", "handled");
+  });
+
+  it("goes to a year still being typed, and puts the keyboard away", async () => {
+    const dismiss = jest.spyOn(Keyboard, "dismiss").mockClear();
+    await renderAt(TODAY);
+    await openJump();
+
+    await userEvent.clear(yearField());
+    await userEvent.type(yearField(), "1415", { skipBlur: true });
+    await userEvent.press(monthChoice(1));
+
+    expect(showsYear(1415)).toBe(true);
+    expect(dismiss).toHaveBeenCalled();
+  });
+
+  it("calls an unfinished year out of range on a month press, and stays", async () => {
+    await renderAt(TODAY);
+    await openJump();
+
+    await userEvent.clear(yearField());
+    await userEvent.type(yearField(), "14", { skipBlur: true });
+    await userEvent.press(monthChoice(RAMADAN_MONTH));
+
+    expect(jumpPanel()).toBeTruthy();
+    expect(screen.getByText(yearError())).toBeTruthy();
+  });
+
+  it("calls an unfinished year out of range on a year step, and stays", async () => {
+    await renderAt(TODAY);
+    await openJump();
+
+    await userEvent.clear(yearField());
+    await userEvent.type(yearField(), "14", { skipBlur: true });
+    await userEvent.press(nextYear());
+
+    expect(screen.getByText(yearError())).toBeTruthy();
+    expect(yearField().props.value).toBe("14");
+  });
+
+  it("settles only the text still in the field when typing ends after a step", async () => {
+    await renderAt(TODAY);
+    await openJump();
+    await userEvent.clear(yearField());
+    await userEvent.type(yearField(), "1520", { skipBlur: true });
+
+    await userEvent.press(nextYear());
+    // The blur that follows the step carries the text from before it.
+    await fireEvent(yearField(), "endEditing", { nativeEvent: { text: "1520" } });
+
+    expect(screen.queryByText(yearError())).toBeNull();
+    expect(yearField().props.value).toBe("1449");
+    expect(monthChoice(1).props.accessibilityState).toMatchObject({ disabled: false });
+  });
+
+  it("steps from a year still being typed", async () => {
+    await renderAt(TODAY);
+    await openJump();
+
+    await userEvent.clear(yearField());
+    await userEvent.type(yearField(), "1415", { skipBlur: true });
+    await userEvent.press(nextYear());
+
+    expect(yearField().props.value).toBe("1416");
+  });
+
+  it("names the year field once to a screen reader", async () => {
+    await renderAt(TODAY);
+    await openJump();
+
+    const caption = screen.getByText(t("hijriCalendar.jump.year"), {
+      includeHiddenElements: true,
+    });
+    expect(caption).toHaveProp("accessibilityElementsHidden", true);
+    expect(caption).toHaveProp("importantForAccessibility", "no");
+  });
+
+  it("washes the month title while the panel is open", async () => {
+    await renderAt(TODAY);
+    const closed = styleOf(monthTitle(JUMADA_THANI));
+
+    await openJump();
+
+    const open = styleOf(monthTitle(JUMADA_THANI));
+    expect(open.backgroundColor).toBe(NEDAA_LIGHT.pressed.hex);
+    expect(closed.backgroundColor).not.toBe(NEDAA_LIGHT.pressed.hex);
+    expect(open.minHeight).toBe(closed.minHeight);
+    expect(open.minHeight).toBe(64);
+  });
+
+  it("lets a long month name wrap inside its choice", async () => {
+    await renderAt(TODAY);
+    await openJump();
+
+    const name = within(monthChoice(JUMADA_THANI)).getByText(monthName(JUMADA_THANI));
+    expect(styleOf(name).fontSize).toBe(fontSizeOf("md"));
+    expect(String(styleOf(name).fontFamily)).toMatch(/SemiBold/);
+    expect(name.props.numberOfLines).toBeUndefined();
+  });
+
+  it("fills each month choice to its row, clear of the today bar", async () => {
+    await renderAt(TODAY);
+    await openJump();
+
+    for (let month = 1; month <= DHUL_HIJJAH; month++) {
+      const chip = styleOf(monthChoice(month));
+      expect(chip.flexGrow).toBe(1);
+      expect(chip.paddingBottom).toBeGreaterThan(TODAY_BAR.INSET + TODAY_BAR.HEIGHT);
+    }
+  });
+
+  it("draws the year field as a headline figure on the page's ground", async () => {
+    await renderAt(TODAY);
+    await openJump();
+
+    const field = styleOf(yearField());
+    expect(field.fontSize).toBe(fontSizeOf("headline"));
+    expect(String(field.fontFamily)).toMatch(/SemiBold/);
+    expect(field.fontVariant).toContain("tabular-nums");
+    expect(field.backgroundColor).toBe(NEDAA_LIGHT.bg.hex);
+    expect(field.borderTopColor).toBe(NEDAA_LIGHT.muted.hex);
+    expect(field.borderTopWidth).toBe(1.5);
+  });
+
+  it("writes the panel in Arabic, with the reader's digits", async () => {
+    await act(() => i18n.changeLanguage(AppLocale.AR));
+    useAppStore.setState({ locale: AppLocale.AR });
+    usePreferencesStore.setState({ useWesternNumerals: false });
+    await renderAt(TODAY, { isRTL: true });
+
+    await userEvent.press(monthTitle(JUMADA_THANI));
+
+    expect(yearField().props.value).toBe("١٤٤٨");
+    expect(monthChoice(RAMADAN_MONTH)).toBeTruthy();
+    expect(screen.getAllByText("٩").length).toBeGreaterThan(0);
+    expect(controlProblems()).toEqual([]);
+
+    await userEvent.clear(yearField());
+    await userEvent.type(yearField(), "١٥٢٠");
+    expect(
+      screen.getByText(t("hijriCalendar.jump.yearError", { from: "١٤٠٠", to: "١٥٠٠" }))
+    ).toBeTruthy();
   });
 });

@@ -20,8 +20,14 @@ export const MONTH_CHANGE_MS = DURATION_MS.GENTLE;
 /** The day detail cross-fades when the selected day changes. */
 export const DETAIL_FADE_MS = 180;
 
+/** The jump panel rises this far as it fades in. */
+export const JUMP_PANEL_RISE = 8;
+
+export const JUMP_PANEL_MS = DURATION_MS.GENTLE;
+
 export const HIJRI_CALENDAR_TEST_ID = {
   WEEKDAY: "hijri-weekday",
+  JUMP_ERROR_ICON: "hijri-jump-error-icon",
   FAST_ROW: {
     [PRAYER_ID.FAJR]: "hijri-fast-fajr",
     [PRAYER_ID.MAGHRIB]: "hijri-fast-maghrib",

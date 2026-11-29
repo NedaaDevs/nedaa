@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 
 import { ObservanceGlyph } from "@/components/hijri/ObservanceGlyph";
+import { TodayBar } from "@/components/hijri/TodayBar";
 import { Box } from "@/components/ui/box";
 import { HStack } from "@/components/ui/hstack";
 import { Pressable } from "@/components/ui/pressable";
@@ -12,7 +13,6 @@ import {
   DAY_CELL_HEIGHT,
   DAYS_PER_WEEK,
   HIJRI_CALENDAR_TEST_ID,
-  TODAY_BAR,
   WEEKDAYS,
 } from "@/constants/HijriCalendar";
 import { ELEVATION_LEVEL } from "@/constants/Elevation";
@@ -147,16 +147,7 @@ const DayCell = ({
           />
         )}
       </Box>
-      {isToday && (
-        <Box
-          position="absolute"
-          bottom={TODAY_BAR.INSET}
-          width={TODAY_BAR.WIDTH}
-          height={TODAY_BAR.HEIGHT}
-          borderRadius="$pill"
-          backgroundColor="$fg"
-        />
-      )}
+      {isToday && <TodayBar color="$fg" />}
     </Pressable>
   );
 };

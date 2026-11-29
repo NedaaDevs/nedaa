@@ -32,9 +32,9 @@ import {
   CoordinateAxis,
   formatCityLabel,
   readCoordinate,
-  toAsciiNumerals,
   type CoordinateAxisValue,
 } from "@/utils/cities";
+import { toAsciiNumerals } from "@/utils/digits";
 
 // Types
 import type { NearestCity } from "@/types/cities";
