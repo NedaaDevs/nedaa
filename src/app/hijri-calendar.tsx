@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import type { ViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
@@ -21,6 +21,7 @@ import {
 
 import { DayDetail } from "@/components/hijri/DayDetail";
 import { HijriJumpPanel } from "@/components/hijri/HijriJumpPanel";
+import { SightingNote } from "@/components/hijri/HijriNote";
 import { HijriMonthGrid } from "@/components/hijri/HijriMonthGrid";
 import { ObservanceGlyph } from "@/components/hijri/ObservanceGlyph";
 import { HStack } from "@/components/ui/hstack";
@@ -37,6 +38,7 @@ import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { HIJRI_YEAR_MAX, HIJRI_YEAR_MIN } from "@/constants/Hijri";
 import { MONTH_CHANGE_MS, MONTH_SLIDE, NAV_ICON_SIZE } from "@/constants/HijriCalendar";
+import { HIJRI_DATE_PARAM } from "@/constants/HijriConverter";
 import { LEGEND_MOON_DAY, MOON_GLYPH_VARIANT } from "@/constants/MoonPhase";
 import { SHEET_CURVE } from "@/constants/Motion";
 import { MARK_ORDER, OBSERVANCE_MARK } from "@/constants/ObservanceMarks";
@@ -52,6 +54,7 @@ import { usePreferencesStore } from "@/stores/preferences";
 import { focusOn } from "@/utils/accessibilityFocus";
 import { HijriNative } from "@/utils/date";
 import { HIJRI_NO_OFFSET, hijriAdjustmentLabel } from "@/utils/hijriAdjustment";
+import { hijriDateParams, readHijriDateParams } from "@/utils/hijriConverter";
 import {
   buildMonthGrid,
   clampHijriMonth,
@@ -63,10 +66,17 @@ import {
 import { isSightingDay, moonPhaseFor } from "@/utils/moonPhase";
 import { isWeekly, monthWeeklyObservances } from "@/utils/observances";
 
-type PickedDay = HijriYearMonth & { day: number };
+/** `quiet` is a day the route opened on, which the detail does not announce. */
+type PickedDay = HijriYearMonth & { day: number; quiet?: boolean };
 
 const CURVE = Easing.bezier(...SHEET_CURVE);
 const LEGEND_GLYPH_SIZE = 16;
+type DateParams = Record<(typeof HIJRI_DATE_PARAM)[keyof typeof HIJRI_DATE_PARAM], undefined>;
+const CLEARED_DATE: DateParams = {
+  [HIJRI_DATE_PARAM.YEAR]: undefined,
+  [HIJRI_DATE_PARAM.MONTH]: undefined,
+  [HIJRI_DATE_PARAM.DAY]: undefined,
+};
 
 /** One legend mark beside its name. */
 const LegendEntry = ({ label, children }: { label: string; children: ReactNode }) => (
@@ -85,6 +95,8 @@ const sameMonth = (a: HijriYearMonth, b: HijriYearMonth) =>
 const HijriCalendarScreen = () => {
   const { t, i18n } = useTranslation();
   const router = useRouter();
+  // Sets this screen's own params, by its route, even before it has focus.
+  const navigation = useNavigation<{ setParams: (params: DateParams) => void }>();
   const insets = useSafeAreaInsets();
   const { isRTL } = useRTL();
   const text = useHijriCalendarText();
@@ -94,6 +106,7 @@ const HijriCalendarScreen = () => {
   const weekStartsOn = usePreferencesStore((s) => s.weekStartsOn);
   const timezone = useLocationStore((s) => s.locationDetails.timezone);
   const now = useTodayClock();
+  const carried = readHijriDateParams(useLocalSearchParams());
 
   const calculated = HijriNative.fromTimestamp(now.getTime() / 1000, timezone);
   const today = offset === HIJRI_NO_OFFSET ? calculated : HijriNative.addDays(calculated, offset);
@@ -107,6 +120,18 @@ const HijriCalendarScreen = () => {
   const refocus = useRef(false);
   // A clock outside the table opens on its nearest end.
   const home = clampHijriMonth(today);
+
+  // A date in the route opens its month with it picked. The params are then
+  // cleared, so the same date carried back later opens again.
+  const carriedKey = carried && `${carried.year}-${carried.month}-${carried.day}`;
+  const [applied, setApplied] = useState<string | null>(null);
+  if (!carried && applied !== null) setApplied(null);
+  if (carried && carriedKey !== applied) {
+    const month = clampHijriMonth(carried);
+    setApplied(carriedKey);
+    setChosen(sameMonth(month, home) ? null : month);
+    setPicked({ ...month, day: carried.day, quiet: true });
+  }
   const shown = chosen ?? home;
   const isTodayMonth = sameMonth(today, shown);
   const pickedHere = picked !== null && sameMonth(picked, shown);
@@ -171,6 +196,10 @@ const HijriCalendarScreen = () => {
     setChosen(sameMonth(destination, home) ? null : destination);
     setPicked(null);
   };
+
+  useEffect(() => {
+    if (applied !== null) navigation.setParams(CLEARED_DATE);
+  }, [applied, navigation]);
 
   useEffect(() => {
     if (jumping || !refocus.current) return;
@@ -379,14 +408,9 @@ const HijriCalendarScreen = () => {
               </>
             )}
 
-            <HStack gap="$inline" marginTop="$stack" alignItems="flex-start">
-              <Box marginTop="$0.5">
-                <Icon as={Info} size="sm" color="$muted" />
-              </Box>
-              <Text size="helper" color="$muted" flex={1}>
-                {t("hijriCalendar.sighting")}
-              </Text>
-            </HStack>
+            <Box marginTop="$stack">
+              <SightingNote />
+            </Box>
           </SkyOccluder>
 
           {note && (
@@ -414,7 +438,13 @@ const HijriCalendarScreen = () => {
                 year={shown.year}
                 month={shown.month}
                 isToday={isTodayMonth && selected.hijriDay === today.day}
-                announce={pickedHere}
+                announce={pickedHere && !picked.quiet}
+                onConvert={() =>
+                  router.push({
+                    pathname: BACK_DESTINATION.HIJRI_CONVERTER.href,
+                    params: hijriDateParams({ ...shown, day: selected.hijriDay }),
+                  })
+                }
               />
             </VStack>
           )}

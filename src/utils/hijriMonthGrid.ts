@@ -1,5 +1,6 @@
 import { HijriNative } from "@/utils/date";
 import { toAsciiNumerals } from "@/utils/digits";
+import { gregorianOfHijri, isTableYear } from "@/utils/hijriConverter";
 import { resolveDay } from "@/utils/observances";
 import type { ObservanceDef } from "@/constants/Observances";
 import { HIJRI_MONTHS_PER_YEAR, HIJRI_YEAR_MAX, HIJRI_YEAR_MIN } from "@/constants/Hijri";
@@ -33,11 +34,8 @@ export const buildMonthGrid = (args: {
 
   const cells: MonthCell[] = [];
   for (let day = 1; day <= daysInMonth; day++) {
-    const g = HijriNative.toGregorian(year, month, day);
-    // The user's offset moves their Hijri day boundary the opposite way in
-    // Gregorian terms: +1 offset lands the day one Gregorian day earlier. The
-    // weekday reads from the adjusted date because it picks the column.
-    const gregorian = new Date(g.year, g.month - 1, g.day - hijriDaysOffset);
+    // The weekday reads from the adjusted date because it picks the column.
+    const gregorian = gregorianOfHijri({ year, month, day }, hijriDaysOffset);
     cells.push({
       hijriDay: day,
       gregorian,
@@ -65,9 +63,6 @@ const fromMonthIndex = (index: number): HijriYearMonth => ({
   year: Math.floor(index / HIJRI_MONTHS_PER_YEAR),
   month: (index % HIJRI_MONTHS_PER_YEAR) + 1,
 });
-
-/** True for a year the Umm al-Qura table holds. */
-export const isTableYear = (year: number) => year >= HIJRI_YEAR_MIN && year <= HIJRI_YEAR_MAX;
 
 /** A typed year the table holds, or null; reads all three digit sets. */
 export const readHijriYear = (typed: string): number | null => {

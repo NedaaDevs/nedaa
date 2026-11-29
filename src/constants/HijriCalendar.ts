@@ -27,7 +27,6 @@ export const JUMP_PANEL_MS = DURATION_MS.GENTLE;
 
 export const HIJRI_CALENDAR_TEST_ID = {
   WEEKDAY: "hijri-weekday",
-  JUMP_ERROR_ICON: "hijri-jump-error-icon",
   FAST_ROW: {
     [PRAYER_ID.FAJR]: "hijri-fast-fajr",
     [PRAYER_ID.MAGHRIB]: "hijri-fast-maghrib",

@@ -1,4 +1,4 @@
-import { buildMonthGrid, isTableYear, readHijriYear, stepMonth } from "@/utils/hijriMonthGrid";
+import { buildMonthGrid, readHijriYear, stepMonth } from "@/utils/hijriMonthGrid";
 import { HIJRI_YEAR_MIN, HIJRI_YEAR_MAX } from "@/constants/Hijri";
 
 // Real Umm al-Qura values for the months under test, so the weekday maths is
@@ -82,15 +82,6 @@ describe("stepMonth", () => {
   it("returns null at the clamp instead of leaving the Umm al-Qura table", () => {
     expect(stepMonth(HIJRI_YEAR_MAX, 12, 1)).toBeNull();
     expect(stepMonth(HIJRI_YEAR_MIN, 1, -1)).toBeNull();
-  });
-});
-
-describe("isTableYear", () => {
-  it("holds both edges of the table and nothing past them", () => {
-    expect(isTableYear(HIJRI_YEAR_MIN)).toBe(true);
-    expect(isTableYear(HIJRI_YEAR_MAX)).toBe(true);
-    expect(isTableYear(HIJRI_YEAR_MIN - 1)).toBe(false);
-    expect(isTableYear(HIJRI_YEAR_MAX + 1)).toBe(false);
   });
 });
 

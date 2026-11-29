@@ -7,7 +7,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import { Minus, Plus, TriangleAlert } from "lucide-react-native";
+import { Minus, Plus } from "lucide-react-native";
 
 import { TodayBar } from "@/components/hijri/TodayBar";
 import { Box } from "@/components/ui/box";
@@ -16,7 +16,7 @@ import { Grid } from "@/components/ui/grid";
 import { HStack } from "@/components/ui/hstack";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
-import { SpokenStatus } from "@/components/ui/live-region";
+import { ErrorLine } from "@/components/ui/error-line";
 import { useElevationShadow } from "@/components/ui/material/edge";
 import { Pressable } from "@/components/ui/pressable";
 import { Text } from "@/components/ui/text";
@@ -29,12 +29,7 @@ import {
   HIJRI_YEAR_MAX,
   HIJRI_YEAR_MIN,
 } from "@/constants/Hijri";
-import {
-  HIJRI_CALENDAR_TEST_ID,
-  JUMP_PANEL_MS,
-  JUMP_PANEL_RISE,
-  NAV_ICON_SIZE,
-} from "@/constants/HijriCalendar";
+import { JUMP_PANEL_MS, JUMP_PANEL_RISE, NAV_ICON_SIZE } from "@/constants/HijriCalendar";
 import { SHEET_CURVE } from "@/constants/Motion";
 import { useHijriCalendarText } from "@/hooks/useHijriCalendarText";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
@@ -259,16 +254,10 @@ export const HijriJumpPanel = ({ shown, today, onChoose, onToday, onClose }: Pro
           />
         </HStack>
 
-        <SpokenStatus message={error} />
         {error && (
-          <HStack marginTop="$inline" gap="$1.5" alignItems="flex-start">
-            <Box marginTop={1} testID={HIJRI_CALENDAR_TEST_ID.JUMP_ERROR_ICON}>
-              <Icon as={TriangleAlert} size="md" color="$warn" />
-            </Box>
-            <Text size="md" fontWeight="500" color="$fg" flex={1}>
-              {error}
-            </Text>
-          </HStack>
+          <Box marginTop="$inline">
+            <ErrorLine message={error} announce />
+          </Box>
         )}
 
         <Box marginTop="$group">

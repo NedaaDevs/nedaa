@@ -174,6 +174,7 @@ export const BACK_DESTINATION = {
     route: "hijri-converter",
     href: "/hijri-converter",
     title: "tools.hijriConverter.title",
+    sky: true,
   },
   IMPORTANT_DAYS: {
     route: "important-days",

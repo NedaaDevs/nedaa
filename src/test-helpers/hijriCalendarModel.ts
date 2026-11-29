@@ -56,6 +56,8 @@ export const hijriCalendarModel = {
     const utc = new Date(toSerial({ year, month, day }) * DAY_MS);
     return { year: utc.getUTCFullYear(), month: utc.getUTCMonth() + 1, day: utc.getUTCDate() };
   },
+  toHijri: (year: number, month: number, day: number): HijriDate =>
+    fromSerial(Date.UTC(year, month - 1, day) / DAY_MS),
   fromTimestamp: (seconds: number, _timezone?: string): HijriDate => {
     const date = new Date(seconds * 1000);
     return fromSerial(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY_MS);

@@ -4,7 +4,12 @@ import { act, fireEvent, render, screen, userEvent } from "@testing-library/reac
 import { getTokenValue } from "tamagui";
 
 import { RETENTION_SLOP } from "@/components/ui/pressable/retention";
-import { STEPPER_PART, Stepper } from "@/components/ui/stepper";
+import {
+  STEPPER_ORIENTATION,
+  STEPPER_PART,
+  Stepper,
+  type StepperOrientation,
+} from "@/components/ui/stepper";
 import { A11Y_ACTION } from "@/constants/Accessibility";
 import { NEDAA_LIGHT } from "@/constants/Palette";
 import { PlatformType } from "@/enums/app";
@@ -23,10 +28,14 @@ const Harness = ({
   start,
   disabled,
   isRTL = false,
+  wrap,
+  orientation,
 }: {
   start: number;
   disabled?: boolean;
   isRTL?: boolean;
+  wrap?: boolean;
+  orientation?: StepperOrientation;
 }) => {
   const [value, setValue] = useState(start);
   return (
@@ -38,7 +47,9 @@ const Harness = ({
         max={MAX}
         accessibilityLabel={LABEL}
         valueText={`${value} days`}
-        disabled={disabled}>
+        disabled={disabled}
+        wrap={wrap}
+        orientation={orientation}>
         <Text testID="value">{value}</Text>
       </Stepper>
     </ThemeProvider>
@@ -161,6 +172,77 @@ describe("Stepper", () => {
 
       const strokes = hostNodesIn(part(id)).map((node) => node.props.stroke);
       expect(strokes.find((stroke) => typeof stroke === "string")).toBe(NEDAA_LIGHT.fg.hex);
+    });
+  });
+
+  describe("wrapping", () => {
+    // A tap on real timers can outlast the hold delay and step twice.
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+    const tap = (id: string) =>
+      userEvent.setup({ advanceTimers: jest.advanceTimersByTime }).press(part(id));
+
+    it.each([
+      [STEPPER_PART.INCREMENT, MAX, MIN],
+      [STEPPER_PART.DECREMENT, MIN, MAX],
+    ])("%s at the end comes round to the other end", async (id, start, expected) => {
+      await render(<Harness start={start} wrap />);
+
+      await tap(id);
+
+      expect(shown()).toBe(expected);
+    });
+
+    it.each([
+      [A11Y_ACTION.INCREMENT, MAX, MIN],
+      [A11Y_ACTION.DECREMENT, MIN, MAX],
+    ])("%s at the end comes round for the screen reader", async (actionName, start, expected) => {
+      await render(<Harness start={start} wrap />);
+
+      await act(() =>
+        fireEvent(adjustable(), "accessibilityAction", { nativeEvent: { actionName } })
+      );
+
+      expect(shown()).toBe(expected);
+    });
+
+    it("stops at the end without wrap", async () => {
+      await render(<Harness start={MAX} />);
+
+      await tap(STEPPER_PART.INCREMENT);
+
+      expect(shown()).toBe(MAX);
+    });
+  });
+
+  describe("vertical", () => {
+    const order = () =>
+      hostNodesIn(adjustable())
+        .map((node) => node.props.testID)
+        .filter((id) => [STEPPER_PART.INCREMENT, "value", STEPPER_PART.DECREMENT].includes(id));
+
+    it("sets increase above the value and decrease below it", async () => {
+      await render(<Harness start={5} orientation={STEPPER_ORIENTATION.VERTICAL} />);
+
+      expect(adjustable()).toHaveStyle({ flexDirection: "column" });
+      expect(order()).toEqual([STEPPER_PART.INCREMENT, "value", STEPPER_PART.DECREMENT]);
+    });
+
+    it("stretches each button across the column at the target height", async () => {
+      await render(<Harness start={5} orientation={STEPPER_ORIENTATION.VERTICAL} />);
+
+      for (const id of Object.values(STEPPER_PART)) {
+        expect(part(id)).toHaveStyle({
+          alignSelf: "stretch",
+          minHeight: getTokenValue("$target", "size"),
+        });
+      }
+    });
+
+    it("keeps decrease first in a row", async () => {
+      await render(<Harness start={5} />);
+
+      expect(order()).toEqual([STEPPER_PART.DECREMENT, "value", STEPPER_PART.INCREMENT]);
     });
   });
 

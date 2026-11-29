@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import Animated, {
   Easing,
   useSharedValue,
@@ -15,12 +16,15 @@ import { SpokenStatus } from "@/components/ui/live-region";
 import { MoonGlyph } from "@/components/ui/sky-background/MoonGlyph";
 import { useElevationShadow } from "@/components/ui/material/edge";
 import { Text } from "@/components/ui/text";
+import { TextAction } from "@/components/ui/text-action";
 import { VStack } from "@/components/ui/vstack";
+import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { ELEVATION_LEVEL } from "@/constants/Elevation";
 import { DETAIL_FADE_MS, FAST_TIMES_STATE } from "@/constants/HijriCalendar";
 import { MOON_GLYPH_VARIANT } from "@/constants/MoonPhase";
 import { SHEET_CURVE } from "@/constants/Motion";
 import { OBSERVANCE_MARK } from "@/constants/ObservanceMarks";
+import { useRTL } from "@/contexts/RTLContext";
 import { useFastTimes } from "@/hooks/useFastTimes";
 import { useHijriCalendarText } from "@/hooks/useHijriCalendarText";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
@@ -66,11 +70,14 @@ type Props = {
   isToday: boolean;
   /** Says the detail as it changes; false keeps it silent, as on opening. */
   announce: boolean;
+  /** Opens the converter on this day. */
+  onConvert: () => void;
 };
 
 /** The selected day: dates, observances, a fast day's times, the moon. */
-export const DayDetail = ({ cell, year, month, isToday, announce }: Props) => {
+export const DayDetail = ({ cell, year, month, isToday, announce, onConvert }: Props) => {
   const { t } = useTranslation();
+  const { isRTL } = useRTL();
   const text = useHijriCalendarText();
   const reduceMotion = useReducedMotion();
   const lift = useElevationShadow(ELEVATION_LEVEL.E1);
@@ -89,7 +96,7 @@ export const DayDetail = ({ cell, year, month, isToday, announce }: Props) => {
   const phase = moonPhaseFor(cell.hijriDay);
   const phaseName = text.phaseName(cell.hijriDay);
   const sighting = isSightingDay(cell.hijriDay);
-  const gregorian = text.dated(cell.gregorian, "d MMMM yyyy");
+  const gregorian = text.gregorianDate(cell.gregorian);
   // Held while the times are read, so a pick is said once and whole.
   const settled = fastTimes?.state !== FAST_TIMES_STATE.READING;
   const spoken = text.sentences([
@@ -181,6 +188,14 @@ export const DayDetail = ({ cell, year, month, isToday, announce }: Props) => {
               line={text.sightingLine(month)}
             />
           )}
+          <Box marginTop="$stack">
+            <TextAction
+              label={t("hijriCalendar.convertThis")}
+              hint={t("a11y.opens", { name: t(BACK_DESTINATION.HIJRI_CONVERTER.title) })}
+              icon={isRTL ? ChevronLeft : ChevronRight}
+              onPress={onConvert}
+            />
+          </Box>
         </VStack>
       </Animated.View>
     </Box>
