@@ -5,6 +5,7 @@ import { Box } from "@/components/ui/box";
 import { HStack } from "@/components/ui/hstack";
 import { Pressable } from "@/components/ui/pressable";
 import { useElevationShadow } from "@/components/ui/material/edge";
+import { MoonGlyph } from "@/components/ui/sky-background/MoonGlyph";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 import {
@@ -15,14 +16,19 @@ import {
   WEEKDAYS,
 } from "@/constants/HijriCalendar";
 import { ELEVATION_LEVEL } from "@/constants/Elevation";
+import { MOON_DISC_PART, MOON_GLYPH_VARIANT } from "@/constants/MoonPhase";
 import { OBSERVANCE_MARK } from "@/constants/ObservanceMarks";
 import { ObservanceClass } from "@/enums/observances";
 import { useHijriCalendarText } from "@/hooks/useHijriCalendarText";
 import type { MonthCell, MonthGrid } from "@/utils/hijriMonthGrid";
+import { isSightingDay, moonPhaseFor } from "@/utils/moonPhase";
 import { isWeekly, monthWeeklyObservances, weekdayObservances } from "@/utils/observances";
 
 const WEEK_MARK_SIZE = 12;
 const NIGHT_MARK_SIZE = 13;
+const MOON_SIZE = 12;
+/** The numeral's ink on the not-permitted square, and the disc's there. */
+const ON_FORBIDDEN = "$bg";
 
 type Props = {
   grid: MonthGrid;
@@ -100,7 +106,7 @@ const DayCell = ({
         <Text
           size="xl"
           fontWeight={isToday ? "700" : "600"}
-          color={forbidden ? "$bg" : "$fg"}
+          color={forbidden ? ON_FORBIDDEN : "$fg"}
           numeric>
           {numeral}
         </Text>
@@ -112,6 +118,35 @@ const DayCell = ({
         numberOfLines={1}>
         {dateLine}
       </Text>
+      {/* Not-permitted day: the disc sits on the square, or the selected cell. */}
+      <Box
+        testID={MOON_DISC_PART.GROUND}
+        position="absolute"
+        top="$0.5"
+        start="$0.5"
+        width="$3.5"
+        height="$3.5"
+        alignItems="center"
+        justifyContent="center"
+        borderRadius="$pill"
+        backgroundColor={
+          forbidden
+            ? isSelected
+              ? "$raised"
+              : OBSERVANCE_MARK[ObservanceClass.FASTING_FORBIDDEN].color
+            : "transparent"
+        }>
+        {isSightingDay(cell.hijriDay) ? (
+          <MoonGlyph variant={MOON_GLYPH_VARIANT.SIGHTING} size={MOON_SIZE} />
+        ) : (
+          <MoonGlyph
+            variant={MOON_GLYPH_VARIANT.DISC}
+            phase={moonPhaseFor(cell.hijriDay)}
+            size={MOON_SIZE}
+            color={forbidden && !isSelected ? ON_FORBIDDEN : undefined}
+          />
+        )}
+      </Box>
       {isToday && (
         <Box
           position="absolute"
