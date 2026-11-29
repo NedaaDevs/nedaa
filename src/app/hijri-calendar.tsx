@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -26,12 +26,14 @@ import { ScreenContent } from "@/components/ui/screen-content";
 import { ScreenHeader } from "@/components/ui/screen-header";
 import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
 import { Box } from "@/components/ui/box";
+import { MoonGlyph } from "@/components/ui/sky-background/MoonGlyph";
 import { isCursiveLocale, Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { HIJRI_YEAR_MAX, HIJRI_YEAR_MIN } from "@/constants/Hijri";
 import { MONTH_CHANGE_MS, MONTH_SLIDE, NAV_ICON_SIZE } from "@/constants/HijriCalendar";
+import { LEGEND_MOON_DAY, MOON_GLYPH_VARIANT } from "@/constants/MoonPhase";
 import { SHEET_CURVE } from "@/constants/Motion";
 import { MARK_ORDER, OBSERVANCE_MARK } from "@/constants/ObservanceMarks";
 import { MONTH_NOTES } from "@/constants/Observances";
@@ -53,12 +55,23 @@ import {
   type HijriYearMonth,
   type MonthCell,
 } from "@/utils/hijriMonthGrid";
+import { isSightingDay, moonPhaseFor } from "@/utils/moonPhase";
 import { isWeekly, monthWeeklyObservances } from "@/utils/observances";
 
 type PickedDay = HijriYearMonth & { day: number };
 
 const CURVE = Easing.bezier(...SHEET_CURVE);
 const LEGEND_GLYPH_SIZE = 16;
+
+/** One legend mark beside its name. */
+const LegendEntry = ({ label, children }: { label: string; children: ReactNode }) => (
+  <HStack alignItems="center" gap="$1.5" minHeight="$6">
+    {children}
+    <Text size="helper" color="$fg">
+      {label}
+    </Text>
+  </HStack>
+);
 
 const sameMonth = (a: HijriYearMonth, b: HijriYearMonth) =>
   a.year === b.year && a.month === b.month;
@@ -103,6 +116,7 @@ const HijriCalendarScreen = () => {
     ].map((o) => o.observanceClass)
   );
   const legend = MARK_ORDER.filter((observanceClass) => present.has(observanceClass));
+  const hasSighting = grid.cells.some((cell) => isSightingDay(cell.hijriDay));
 
   const firstDate = grid.cells[0].gregorian;
   const lastDate = grid.cells[grid.cells.length - 1].gregorian;
@@ -293,13 +307,24 @@ const HijriCalendarScreen = () => {
 
             <HStack flexWrap="wrap" rowGap="$tight" columnGap="$group" marginTop="$stack">
               {legend.map((observanceClass) => (
-                <HStack key={observanceClass} alignItems="center" gap="$1.5" minHeight="$6">
+                <LegendEntry
+                  key={observanceClass}
+                  label={t(OBSERVANCE_MARK[observanceClass].labelKey)}>
                   <ObservanceGlyph observanceClass={observanceClass} size={LEGEND_GLYPH_SIZE} />
-                  <Text size="helper" color="$fg">
-                    {t(OBSERVANCE_MARK[observanceClass].labelKey)}
-                  </Text>
-                </HStack>
+                </LegendEntry>
               ))}
+              <LegendEntry label={t("hijriCalendar.legend.moonPhase")}>
+                <MoonGlyph
+                  variant={MOON_GLYPH_VARIANT.DISC}
+                  phase={moonPhaseFor(LEGEND_MOON_DAY)}
+                  size={LEGEND_GLYPH_SIZE}
+                />
+              </LegendEntry>
+              {hasSighting && (
+                <LegendEntry label={t("hijriCalendar.moon.sighting")}>
+                  <MoonGlyph variant={MOON_GLYPH_VARIANT.SIGHTING} size={LEGEND_GLYPH_SIZE} />
+                </LegendEntry>
+              )}
             </HStack>
 
             <HStack gap="$inline" marginTop="$stack" alignItems="flex-start">

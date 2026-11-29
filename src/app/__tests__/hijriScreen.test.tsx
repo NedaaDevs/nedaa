@@ -107,6 +107,12 @@ describe("Hijri date screen", () => {
     expect(heroOn(14)).toBeTruthy();
   });
 
+  it("says once that the calendar's moon phases are approximate", async () => {
+    await renderHijri();
+
+    expect(screen.getAllByText(t("settings.hijri.date.moonHelp"))).toHaveLength(1);
+  });
+
   it("sets the adjustment on the shared card", async () => {
     await renderHijri();
 

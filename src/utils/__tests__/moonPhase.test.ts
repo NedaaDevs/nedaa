@@ -1,5 +1,14 @@
 import { HijriNative } from "@/utils/date";
-import { hijriDayAt, litFraction, moonPath, moonPhaseFor, moonTilt } from "@/utils/moonPhase";
+import { MOON_PHASE, SIGHTING_DAY, type MoonPhaseId } from "@/constants/MoonPhase";
+import {
+  hijriDayAt,
+  isSightingDay,
+  litFraction,
+  moonPath,
+  moonPhaseFor,
+  moonPhaseOfDay,
+  moonTilt,
+} from "@/utils/moonPhase";
 
 jest.mock("@/utils/date", () => ({
   HijriNative: {
@@ -110,5 +119,59 @@ describe("moonTilt", () => {
 
   it("does not tilt a full moon, which has no direction", () => {
     expect(moonTilt(0.5, true, 38)).toBeCloseTo(0);
+  });
+});
+
+describe("moonPhaseOfDay", () => {
+  /** Each phase's days, as the calendar names them. */
+  const DAYS: readonly [MoonPhaseId, number, number][] = [
+    [MOON_PHASE.WAXING_CRESCENT, 1, 6],
+    [MOON_PHASE.FIRST_QUARTER, 7, 8],
+    [MOON_PHASE.WAXING_GIBBOUS, 9, 13],
+    [MOON_PHASE.FULL, 14, 15],
+    [MOON_PHASE.WANING_GIBBOUS, 16, 21],
+    [MOON_PHASE.LAST_QUARTER, 22, 23],
+    [MOON_PHASE.WANING_CRESCENT, 24, 28],
+    [MOON_PHASE.NEW, 29, 30],
+  ];
+  const expected = DAYS.flatMap(([id, from, to]) =>
+    Array.from({ length: to - from + 1 }, (_, i) => [from + i, id] as const)
+  );
+
+  it.each(expected)("names day %i of the month %s", (day, id) => {
+    expect(moonPhaseOfDay(day)).toBe(id);
+  });
+
+  it("covers all thirty days and every phase", () => {
+    expect(expected.map(([day]) => day)).toEqual(Array.from({ length: 30 }, (_, i) => i + 1));
+    expect(new Set(expected.map(([, id]) => id))).toEqual(new Set(Object.values(MOON_PHASE)));
+  });
+
+  it.each([0, 31, 1.5, Number.NaN])("refuses day %p, which no Hijri month has", (day) => {
+    expect(() => moonPhaseOfDay(day)).toThrow(RangeError);
+  });
+
+  // Names come from the day table and shapes from the cycle fraction.
+  const UNDER_HALF: readonly MoonPhaseId[] = [
+    MOON_PHASE.WAXING_CRESCENT,
+    MOON_PHASE.WANING_CRESCENT,
+  ];
+  const OVER_HALF: readonly MoonPhaseId[] = [MOON_PHASE.WAXING_GIBBOUS, MOON_PHASE.WANING_GIBBOUS];
+  const FULL_LIT = 0.95;
+
+  it.each(expected)("draws day %i to match its name, %s", (day, id) => {
+    const lit = litFraction(moonPhaseFor(day));
+
+    if (UNDER_HALF.includes(id)) expect(lit).toBeLessThan(0.5);
+    if (OVER_HALF.includes(id)) expect(lit).toBeGreaterThan(0.5);
+    if (id === MOON_PHASE.FULL) expect(lit).toBeGreaterThanOrEqual(FULL_LIT);
+  });
+});
+
+describe("isSightingDay", () => {
+  it("holds on the 29th only", () => {
+    const days = Array.from({ length: 30 }, (_, i) => i + 1).filter(isSightingDay);
+
+    expect(days).toEqual([SIGHTING_DAY]);
   });
 });

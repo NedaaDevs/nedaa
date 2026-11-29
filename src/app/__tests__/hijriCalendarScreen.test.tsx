@@ -2,7 +2,7 @@
 // the screen must bind to the mock below, not to its empty one.
 import HijriCalendar from "@/app/hijri-calendar";
 import { useEffect, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Text } from "react-native";
+import { AccessibilityInfo, processColor, StyleSheet, Text } from "react-native";
 import { format } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
 import { usePathname } from "expo-router";
@@ -14,6 +14,15 @@ import { HIJRI_YEAR_MAX, HIJRI_YEAR_MIN, RAMADAN_MONTH } from "@/constants/Hijri
 import { FAST_PRAYERS, HIJRI_CALENDAR_TEST_ID } from "@/constants/HijriCalendar";
 import { PRAYER_TIME_CELL_TEXT } from "@/components/today/PrayerTimeCell";
 import { sizeValuesOf } from "@/components/ui/text/sizing";
+import {
+  MOON_DISC,
+  MOON_DISC_PART,
+  MOON_GLYPH_VARIANT,
+  MOON_PHASE,
+  MOON_PHASE_NAME_KEY,
+  type MoonPhaseId,
+} from "@/constants/MoonPhase";
+import { NEDAA_LIGHT } from "@/constants/Palette";
 import { PRAYER_ID, PRAYER_TIME_CELL_SIZE } from "@/constants/Prayer";
 import { AppLocale } from "@/enums/app";
 import { SimulatedClockContext } from "@/hooks/useTodayClock";
@@ -45,6 +54,7 @@ jest.mock("@/services/db", () => ({
 }));
 
 const t = i18n.t.bind(i18n);
+const hidden = { includeHiddenElements: true } as const;
 const SUNDAY = 0;
 const SATURDAY = 6;
 const JUMADA_THANI = 6;
@@ -690,5 +700,147 @@ describe("Hijri calendar fast times", () => {
     expect(rowProps(PRAYER_ID.FAJR).accessibilityLabel).not.toContain(nextLabel());
     expect(rowProps(PRAYER_ID.MAGHRIB).accessible).toBe(true);
     expect(rowProps(PRAYER_ID.MAGHRIB).accessibilityLabel).toContain(nextLabel());
+  });
+});
+
+const phaseName = (id: MoonPhaseId) => t(MOON_PHASE_NAME_KEY[id]);
+const sightingName = () => t("hijriCalendar.moon.sighting");
+const sightingLine = (month: number) =>
+  t("hijriCalendar.moon.sightingLine", { month: monthName(month) });
+/** A cell's spoken name ends with these parts, in order. */
+const endsWith = (...parts: string[]) => new RegExp(`\\. ${parts.map(escapeRegExp).join("\\. ")}$`);
+const discOf = (cell: ReturnType<typeof screen.getByRole>) => ({
+  disc: within(cell).queryByTestId(MOON_DISC[MOON_GLYPH_VARIANT.DISC].testID, hidden),
+  sighting: within(cell).queryByTestId(MOON_DISC[MOON_GLYPH_VARIANT.SIGHTING].testID, hidden),
+});
+
+describe("Hijri calendar moon", () => {
+  beforeEach(() => {
+    mockStoredDays.clear();
+    useAppStore.setState({ locale: AppLocale.EN, hijriDaysOffset: 0 });
+    usePreferencesStore.setState({ weekStartsOn: SUNDAY, useWesternNumerals: true });
+  });
+  afterEach(() => act(() => i18n.changeLanguage(AppLocale.EN)));
+
+  it("ends each cell's name with its phase, and the 29th with the sighting", async () => {
+    await renderAt(TODAY);
+
+    expect(dayButton("Wednesday", 1, JUMADA_THANI).props.accessibilityLabel).toMatch(
+      endsWith(phaseName(MOON_PHASE.WAXING_CRESCENT))
+    );
+    expect(dayButton("Tuesday", 14, JUMADA_THANI).props.accessibilityLabel).toMatch(
+      endsWith(phaseName(MOON_PHASE.FULL))
+    );
+    expect(dayButton("Thursday", 16, JUMADA_THANI).props.accessibilityLabel).toMatch(
+      endsWith(phaseName(MOON_PHASE.WANING_GIBBOUS))
+    );
+    expect(dayButton("Wednesday", 29, JUMADA_THANI).props.accessibilityLabel).toMatch(
+      endsWith(phaseName(MOON_PHASE.NEW), sightingName())
+    );
+  });
+
+  it("names the phase and the sighting in Arabic", async () => {
+    await act(() => i18n.changeLanguage(AppLocale.AR));
+    useAppStore.setState({ locale: AppLocale.AR });
+    await renderAt(TODAY, { isRTL: true });
+
+    const sighted = screen.getAllByRole("button", {
+      name: endsWith(phaseName(MOON_PHASE.NEW), sightingName()),
+    });
+    expect(sighted).toHaveLength(1);
+    expect(sighted[0].props.accessibilityLabel).toMatch(/ 29 /);
+    expect(screen.getByRole("button", { selected: true }).props.accessibilityLabel).toMatch(
+      endsWith(phaseName(MOON_PHASE.FULL))
+    );
+  });
+
+  it("draws the dashed sighting disc on the 29th only", async () => {
+    await renderAt(TODAY);
+
+    const days = screen.getAllByRole("button", {
+      name: new RegExp(` \\d+ ${monthName(JUMADA_THANI)},`),
+    });
+    expect(days).toHaveLength(29);
+    days.forEach((cell, i) => {
+      const { disc, sighting } = discOf(cell);
+      expect([i + 1, Boolean(disc), Boolean(sighting)]).toEqual([i + 1, i !== 28, i === 28]);
+    });
+  });
+
+  it("lists the moon phase and the crescent sighting in the legend", async () => {
+    await renderAt(TODAY);
+
+    expect(screen.getByText(t("hijriCalendar.legend.moonPhase"))).toBeTruthy();
+    expect(screen.getByText(sightingName())).toBeTruthy();
+  });
+
+  it("names an ordinary day's phase in its detail, with no sighting row", async () => {
+    await renderAt(TODAY);
+
+    expect(screen.getByText(t("hijriCalendar.moon.title"))).toBeTruthy();
+    expect(screen.getByText(phaseName(MOON_PHASE.FULL))).toBeTruthy();
+    expect(screen.queryByText(t("hijriCalendar.moon.thisEvening"))).toBeNull();
+  });
+
+  it("says on the 29th of Dhu al-Hijjah that Muharram begins after the sighting", async () => {
+    await renderAt(gregorianOf(1448, DHUL_HIJJAH, 29));
+
+    expect(screen.getByText(phaseName(MOON_PHASE.NEW))).toBeTruthy();
+    expect(screen.getByText(t("hijriCalendar.moon.thisEvening"))).toBeTruthy();
+    // The legend and the detail's sighting row.
+    expect(screen.getAllByText(sightingName())).toHaveLength(2);
+    expect(screen.getByText(sightingLine(1))).toBeTruthy();
+  });
+
+  it("keeps the moon on the day number the offset shows", async () => {
+    useAppStore.setState({ hijriDaysOffset: 1 });
+    await renderAt(TODAY);
+
+    expect(dayButton("Tuesday", 29, JUMADA_THANI).props.accessibilityLabel).toMatch(
+      new RegExp(`, 8 December${endsWith(phaseName(MOON_PHASE.NEW), sightingName()).source}`)
+    );
+    expect(dayButton("Tuesday", 15, JUMADA_THANI).props.accessibilityLabel).toMatch(
+      endsWith(phaseName(MOON_PHASE.FULL))
+    );
+  });
+
+  it("backs a not-permitted day's disc with the square, or the cell when selected", async () => {
+    await renderAt(gregorianOf(1448, DHUL_HIJJAH, 10));
+    /** A day of the month on screen, whatever its weekday. */
+    const cellOn = (day: number) =>
+      screen.getByRole("button", { name: new RegExp(` ${day} ${monthName(DHUL_HIJJAH)},`) });
+    const groundOf = (day: number) =>
+      StyleSheet.flatten(within(cellOn(day)).getByTestId(MOON_DISC_PART.GROUND, hidden).props.style)
+        .backgroundColor;
+    // react-native-svg hands the stroke to native as a processed colour.
+    const inkOf = (day: number) =>
+      within(cellOn(day)).getByTestId(MOON_DISC_PART.OUTLINE, hidden).props.stroke.payload;
+    const ink = (hex: string) => processColor(hex);
+
+    expect(cellOn(10).props.accessibilityState.selected).toBe(true);
+    expect([groundOf(10), inkOf(10)]).toEqual([NEDAA_LIGHT.raised.hex, ink(NEDAA_LIGHT.fg.hex)]);
+    expect([groundOf(11), inkOf(11)]).toEqual([NEDAA_LIGHT.warn.hex, ink(NEDAA_LIGHT.bg.hex)]);
+    expect(inkOf(5)).toBe(ink(NEDAA_LIGHT.fg.hex));
+    expect(groundOf(5) ?? "transparent").toBe("transparent");
+  });
+
+  it("says the phase once in a picked day's announcement, and the sighting on the 29th", async () => {
+    const announce = spyAnnounce();
+    await renderAt(TODAY);
+
+    await userEvent.press(dayButton("Wednesday", 1, JUMADA_THANI));
+
+    expect(announce).toHaveBeenCalledTimes(1);
+    expect(announce.mock.calls[0][0]).toContain(phaseName(MOON_PHASE.WAXING_CRESCENT));
+    expect(announce.mock.calls[0][0]).not.toContain(sightingName());
+
+    await userEvent.press(dayButton("Wednesday", 29, JUMADA_THANI));
+
+    expect(announce).toHaveBeenCalledTimes(2);
+    const [said] = announce.mock.calls[1];
+    expect(said).toContain(phaseName(MOON_PHASE.NEW));
+    expect(said).toContain(sightingName());
+    expect(said).toContain(sightingLine(RAJAB));
+    expect(said).not.toMatch(/\.\./);
   });
 });

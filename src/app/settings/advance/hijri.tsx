@@ -96,6 +96,9 @@ const HijriContent = () => {
                 startMark={end(SIGN.MINUS)}
                 endMark={end(SIGN.PLUS)}
               />
+              <Text size="helper" color="$muted">
+                {t("settings.hijri.date.moonHelp")}
+              </Text>
             </Card>
           </SkyOccluder>
         </Section>

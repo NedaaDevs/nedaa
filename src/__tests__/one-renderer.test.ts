@@ -414,6 +414,18 @@ const ONE_RENDERER: readonly Rule[] = [
     drawsWith: /<MoonGlyph\b/,
     home: "components/ui/sky-background/MoonGlyph.tsx",
   },
+  // A cell, the legend and the detail draw one moon disc.
+  {
+    concept: "a moon phase",
+    shows: /\bmoonPath\(|\bisSightingDay\(|\bphaseName\(/,
+    within: /\.tsx$/,
+    drawsWith: /<MoonGlyph\b/,
+    home: "components/ui/sky-background/MoonGlyph.tsx",
+    fails: {
+      path: "components/hijri/Fixture.tsx",
+      text: "const lit = moonPath(12, 12, 9, phase, false);\nreturn <Path d={lit} />;",
+    },
+  },
   // A screen reader says "م" as morning, so a spoken time names its period.
   {
     concept: "a clock time a screen reader speaks",

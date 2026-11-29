@@ -1,6 +1,8 @@
 import { useTranslation } from "react-i18next";
 import { format } from "date-fns";
 
+import { HIJRI_MONTHS_PER_YEAR } from "@/constants/Hijri";
+import { MOON_PHASE_NAME_KEY } from "@/constants/MoonPhase";
 import { OBSERVANCE_MARK } from "@/constants/ObservanceMarks";
 import type { ObservanceDef } from "@/constants/Observances";
 import { useDayMonth } from "@/hooks/useDayMonth";
@@ -9,6 +11,7 @@ import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
 import { getDateLocale } from "@/utils/date";
 import { localizeDigits } from "@/utils/digits";
+import { isSightingDay, moonPhaseOfDay } from "@/utils/moonPhase";
 import { isWeekly } from "@/utils/observances";
 import type { MonthCell } from "@/utils/hijriMonthGrid";
 
@@ -47,7 +50,13 @@ export const useHijriCalendarText = () => {
       name: t(observance.nameKey),
     });
 
-  /** A cell's spoken name: its date, today, then the marks drawn on it. */
+  const phaseName = (hijriDay: number) => t(MOON_PHASE_NAME_KEY[moonPhaseOfDay(hijriDay)]);
+  /** The sighting line on a month's 29th, naming the month after it. */
+  const sightingLine = (month: number) =>
+    t("hijriCalendar.moon.sightingLine", {
+      month: monthInDate((month % HIJRI_MONTHS_PER_YEAR) + 1),
+    });
+  /** A cell's spoken name: its date, today, the marks drawn on it, its moon. */
   const cellLabel = (cell: MonthCell, month: number, isToday: boolean) =>
     sentences([
       t("a11y.hijriCalendar.cellDate", {
@@ -58,6 +67,8 @@ export const useHijriCalendarText = () => {
       }),
       ...(isToday ? [t("hijriCalendar.today")] : []),
       ...cell.observances.filter((o) => !isWeekly(o)).map(marked),
+      phaseName(cell.hijriDay),
+      ...(isSightingDay(cell.hijriDay) ? [t("hijriCalendar.moon.sighting")] : []),
     ]);
 
   const dayTitle = (cell: MonthCell, month: number, year: string) =>
@@ -78,5 +89,7 @@ export const useHijriCalendarText = () => {
     marked,
     cellLabel,
     dayTitle,
+    phaseName,
+    sightingLine,
   };
 };
