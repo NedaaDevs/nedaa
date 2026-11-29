@@ -1,10 +1,11 @@
 import { useEffect, useEffectEvent, useState, type ReactNode, type Ref } from "react";
 import { type AccessibilityActionEvent, type ViewInstance } from "react-native";
-import { Minus, Plus } from "lucide-react-native";
+import { ChevronDown, ChevronUp, Minus, Plus } from "lucide-react-native";
 import { getTokenValue } from "tamagui";
 
 import { Box } from "@/components/ui/box";
 import { HStack } from "@/components/ui/hstack";
+import { VStack } from "@/components/ui/vstack";
 import { Icon } from "@/components/ui/icon";
 import { Pressable } from "@/components/ui/pressable";
 import { usePressRetention } from "@/components/ui/pressable/retention";
@@ -25,6 +26,10 @@ export const STEPPER_PART = {
   INCREMENT: "stepper-increment",
 } as const;
 
+/** A row of minus, value, plus; or a column of up, value, down. */
+export const STEPPER_ORIENTATION = { HORIZONTAL: "horizontal", VERTICAL: "vertical" } as const;
+export type StepperOrientation = (typeof STEPPER_ORIENTATION)[keyof typeof STEPPER_ORIENTATION];
+
 const DIRECTION = { DOWN: -1, UP: 1 } as const;
 type Direction = (typeof DIRECTION)[keyof typeof DIRECTION];
 
@@ -43,6 +48,9 @@ type Props = {
   children: ReactNode;
   /** The adjustable element, for moving reader focus to it. */
   ref?: Ref<ViewInstance>;
+  /** Steps past either end come round to the other; needs `max`. */
+  wrap?: boolean;
+  orientation?: StepperOrientation;
 };
 
 export const Stepper = ({
@@ -55,14 +63,20 @@ export const Stepper = ({
   disabled,
   children,
   ref,
+  wrap = false,
+  orientation = STEPPER_ORIENTATION.HORIZONTAL,
 }: Props) => {
+  const vertical = orientation === STEPPER_ORIENTATION.VERTICAL;
   const [held, setHeld] = useState<Direction | null>(null);
   const haptic = useHaptic(HAPTIC_FEEDBACK.LIGHT);
   const retention = usePressRetention(() => setHeld(null));
 
   // Returns where it landed, so a hold counts on from there without waiting for a render.
   const advance = (from: number, direction: Direction) => {
-    const next = Math.min(max ?? Infinity, Math.max(min, from + direction));
+    const stepped = from + direction;
+    const wrapped =
+      !wrap || max === undefined ? stepped : stepped > max ? min : stepped < min ? max : stepped;
+    const next = Math.min(max ?? Infinity, Math.max(min, wrapped));
     if (next !== from) onChange(next);
     return next;
   };
@@ -115,15 +129,20 @@ export const Stepper = ({
       borderColor="$border"
       borderRadius="$control"
       alignItems="center"
-      justifyContent="center">
+      justifyContent="center"
+      {...(vertical && { alignSelf: "stretch", minHeight: "$target" })}>
       <Box pointerEvents="none">
         <Icon as={glyph} size="md" color="$fg" />
       </Box>
     </Pressable>
   );
 
+  const Line = vertical ? VStack : HStack;
+  const increase = button(DIRECTION.UP, vertical ? ChevronUp : Plus, STEPPER_PART.INCREMENT);
+  const decrease = button(DIRECTION.DOWN, vertical ? ChevronDown : Minus, STEPPER_PART.DECREMENT);
+
   return (
-    <HStack
+    <Line
       ref={ref}
       accessible
       accessibilityRole="adjustable"
@@ -132,13 +151,13 @@ export const Stepper = ({
       accessibilityActions={adjustActions()}
       onAccessibilityAction={handleAccessibilityAction}
       accessibilityState={{ disabled: Boolean(disabled) }}
-      alignItems="center"
+      alignItems={vertical ? "stretch" : "center"}
       spacing="tight">
-      {button(DIRECTION.DOWN, Minus, STEPPER_PART.DECREMENT)}
-      <Box flex={1} alignItems="center">
+      {vertical ? increase : decrease}
+      <Box flex={vertical ? undefined : 1} alignItems="center">
         {children}
       </Box>
-      {button(DIRECTION.UP, Plus, STEPPER_PART.INCREMENT)}
-    </HStack>
+      {vertical ? decrease : increase}
+    </Line>
   );
 };

@@ -58,6 +58,26 @@ const ONE_RENDERER: readonly Rule[] = [
     drawsWith: /\bhijriAdjustmentLabel\(/,
     home: "utils/hijriAdjustment.ts",
   },
+  // The day detail and the converter both write a Hijri date out in full.
+  {
+    concept: "a written Hijri date",
+    shows:
+      /\.(dayTitle|dateTitle|hijriDate)\(|"(hijriCalendar\.dayTitle|hijriConverter\.dateLine)"/,
+    // The hook alone writes the date: a file that names either key does not.
+    drawsWith:
+      /^(?![\s\S]*"(hijriCalendar\.dayTitle|hijriConverter\.dateLine)")[\s\S]*\buseHijriCalendarText\(/,
+    home: "hooks/useHijriCalendarText.ts",
+    within: /^(app|components)\//,
+    fails: [
+      { path: "components/hijri/Fixture.tsx", text: "text.dateTitle(date, shown, year)" },
+      { path: "app/fixture.tsx", text: 't("hijriCalendar.dayTitle", { day, month })' },
+      { path: "components/hijri/Line.tsx", text: 't("hijriConverter.dateLine", { day })' },
+      {
+        path: "app/fixture-beside.tsx",
+        text: 'const text = useHijriCalendarText(); t("hijriConverter.dateLine", { day });',
+      },
+    ],
+  },
   // Today's header, the Hijri hero and Calculation all write today's dates.
   {
     concept: "today's Hijri and Gregorian dates",
@@ -656,6 +676,24 @@ const ONE_RENDERER: readonly Rule[] = [
     within: /^(app|components)\/.*\.tsx$/,
     drawsWith: /<TodayBar\b/,
     home: "components/hijri/TodayBar.tsx",
+  },
+  // The converter's range error and the jump panel's year error.
+  {
+    concept: "the Hijri screens' error line",
+    shows: /\bTriangleAlert\b|<ErrorLine\b/,
+    within: /^(app\/hijri-|components\/hijri\/)/,
+    drawsWith: /<ErrorLine\b/,
+    home: "components/ui/error-line/index.tsx",
+    fails: { path: "components/hijri/Fixture.tsx", text: "<Icon as={TriangleAlert} />" },
+  },
+  // The calendar and the converter both say a sighting may differ.
+  {
+    concept: "the Hijri sighting note",
+    shows: /hijriCalendar\.sighting"|<SightingNote\b/,
+    within: /^(app|components)\/.*\.tsx$/,
+    drawsWith: /<SightingNote\b/,
+    home: "components/hijri/HijriNote.tsx",
+    fails: { path: "app/fixture.tsx", text: 't("hijriCalendar.sighting")' },
   },
 ];
 

@@ -1,18 +1,21 @@
 // First: expo-router's testing library re-mocks Reanimated as it loads, and
 // the screen must bind to the mock below, not to its empty one.
 import HijriCalendar from "@/app/hijri-calendar";
+import HijriConverter from "@/app/hijri-converter";
 import { useEffect, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Keyboard, processColor, StyleSheet, Text } from "react-native";
 import { format } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
-import { usePathname } from "expo-router";
+import { router, useLocalSearchParams, usePathname } from "expo-router";
 import { act, fireEvent, userEvent, within } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 
+import { A11Y_ACTION } from "@/constants/Accessibility";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { HIJRI_YEAR_MAX, HIJRI_YEAR_MIN, RAMADAN_MONTH } from "@/constants/Hijri";
 import { FAST_PRAYERS, HIJRI_CALENDAR_TEST_ID, TODAY_BAR } from "@/constants/HijriCalendar";
 import { PRAYER_TIME_CELL_TEXT } from "@/components/today/PrayerTimeCell";
+import { ERROR_LINE_PART } from "@/components/ui/error-line";
 import { sizeValuesOf } from "@/components/ui/text/sizing";
 import {
   MOON_DISC,
@@ -34,10 +37,12 @@ import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { usePreferencesStore } from "@/stores/preferences";
 import { controlProblems } from "@/test-helpers/controls";
 import { gregorianOf } from "@/test-helpers/hijriCalendarModel";
+import { hijriDateRaw, hijriDateUrl, routesNamed } from "@/test-helpers/hijriDateRoute";
 import { fontSizeOf, styleOf } from "@/test-helpers/text";
 import { ThemeProvider } from "@/test-helpers/theme";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 import { deviceTimeZone } from "@/utils/date";
+import { hijriDateParams } from "@/utils/hijriConverter";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 // hijri-native is a native module; the model gives every month a fixed length.
@@ -47,6 +52,7 @@ jest.mock("@/utils/date", () => ({
 }));
 // The stored prayer days, keyed by their YYYYMMDD date.
 const mockStoredDays = new Map<number, DayPrayerTimes>();
+jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(() => Promise.resolve(true)) }));
 jest.mock("@/services/db", () => ({
   PrayerTimesDB: {
     getPrayerTimesByDate: jest.fn(async (date: number) => mockStoredDays.get(date) ?? null),
@@ -62,6 +68,7 @@ const RAJAB = 7;
 const DHUL_HIJJAH = 12;
 
 const Pathname = () => <Text testID="pathname">{usePathname()}</Text>;
+const Params = () => <Text testID="params">{JSON.stringify(useLocalSearchParams())}</Text>;
 
 /** Moves the rendered screen's clock, as midnight would. */
 const clock = { set: (_now: Date) => {} };
@@ -74,7 +81,15 @@ const Clock = ({ start, children }: { start: Date; children: ReactNode }) => {
   return <SimulatedClockContext value={now}>{children}</SimulatedClockContext>;
 };
 
-const renderAt = (now: Date, { isRTL = false } = {}) =>
+const renderAt = (
+  now: Date,
+  {
+    isRTL = false,
+    url = BACK_DESTINATION.HIJRI_CALENDAR.href as string,
+    // The real converter, for a round trip between the two screens.
+    converter = false,
+  } = {}
+) =>
   renderRouter(
     {
       [BACK_DESTINATION.HIJRI_CALENDAR.route]: () => (
@@ -84,15 +99,32 @@ const renderAt = (now: Date, { isRTL = false } = {}) =>
         </>
       ),
       [BACK_DESTINATION.SETTINGS_HIJRI.route]: () => <Pathname />,
+      [BACK_DESTINATION.HIJRI_CONVERTER.route]: () =>
+        converter ? (
+          <HijriConverter />
+        ) : (
+          <>
+            <Pathname />
+            <Params />
+          </>
+        ),
     },
     {
-      initialUrl: BACK_DESTINATION.HIJRI_CALENDAR.href as string,
+      initialUrl: url,
       wrapper: ({ children }) => (
         <ThemeProvider isRTL={isRTL}>
           <Clock start={now}>{children}</Clock>
         </ThemeProvider>
       ),
     }
+  );
+
+/** Steps one of the converter's columns up, as a screen reader swipe would. */
+const stepConverter = (name: string) =>
+  act(() =>
+    screen
+      .getByRole("adjustable", { name: t(name) })
+      .props.onAccessibilityAction({ nativeEvent: { actionName: A11Y_ACTION.INCREMENT } })
   );
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -246,6 +278,101 @@ describe("Hijri calendar", () => {
 
     expect(announce).toHaveBeenCalledTimes(2);
     expect(announce.mock.calls[1][0]).not.toMatch(/\.\./);
+  });
+
+  it("opens on the date the route carries, picked and quiet", async () => {
+    const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockClear();
+    await renderAt(TODAY, {
+      url: hijriDateUrl(BACK_DESTINATION.HIJRI_CALENDAR.href, {
+        year: 1448,
+        month: RAJAB,
+        day: 13,
+      }),
+    });
+
+    expect(monthTitle(RAJAB)).toBeTruthy();
+    expect(selectedLabel()).toMatch(new RegExp(`^\\w+ 13 ${monthName(RAJAB)},`));
+    expect(
+      screen.getByText(
+        t("hijriCalendar.dayTitle", {
+          weekday: format(gregorianOf(1448, RAJAB, 13), "EEEE"),
+          day: "13",
+          month: monthName(RAJAB),
+          year: t("hijriCalendar.yearAh", { year: "1448" }),
+        })
+      )
+    ).toBeTruthy();
+    expect(announce).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a year outside the table", { year: 1520, month: RAJAB, day: 1 }],
+    ["a day the month lacks", { year: 1448, month: 8, day: 30 }],
+    ["a malformed year", { year: "14x8", month: RAJAB, day: 1 }],
+    ["a missing day", { year: 1448, month: RAJAB }],
+  ])("opens on today for %s", async (_case, parts) => {
+    await renderAt(TODAY, { url: hijriDateUrl(BACK_DESTINATION.HIJRI_CALENDAR.href, parts) });
+
+    expect(monthTitle(JUMADA_THANI)).toBeTruthy();
+    expect(dayButton("Tuesday", 14, JUMADA_THANI).props.accessibilityState).toMatchObject({
+      selected: true,
+    });
+  });
+
+  it("follows a new date in the route while it is open", async () => {
+    await renderAt(TODAY, {
+      url: hijriDateUrl(BACK_DESTINATION.HIJRI_CALENDAR.href, {
+        year: 1448,
+        month: RAJAB,
+        day: 13,
+      }),
+    });
+
+    await act(() => router.setParams(hijriDateRaw({ year: 1449, month: 1, day: 10 })));
+
+    expect(monthTitle(1)).toBeTruthy();
+    expect(selectedLabel()).toMatch(new RegExp(`^\\w+ 10 ${monthName(1)},`));
+  });
+
+  it("converts the picked day in the converter", async () => {
+    await renderAt(TODAY);
+    await userEvent.press(dayButton("Monday", 13, JUMADA_THANI));
+
+    await userEvent.press(screen.getByRole("button", { name: t("hijriCalendar.convertThis") }));
+
+    expect(screen.getByTestId("pathname").props.children).toBe(
+      BACK_DESTINATION.HIJRI_CONVERTER.href
+    );
+    expect(JSON.parse(screen.getByTestId("params").props.children)).toMatchObject(
+      hijriDateParams({ year: 1448, month: JUMADA_THANI, day: 13 })
+    );
+  });
+
+  it("returns to the one calendar below the converter, on the converted date", async () => {
+    const result = await renderAt(TODAY, { converter: true });
+    await userEvent.press(dayButton("Monday", 13, JUMADA_THANI));
+    await userEvent.press(screen.getByRole("button", { name: t("hijriCalendar.convertThis") }));
+    await stepConverter("hijriConverter.day");
+
+    await userEvent.press(screen.getByRole("button", { name: t("hijriConverter.showInCalendar") }));
+
+    expect(routesNamed(result.getRouterState(), BACK_DESTINATION.HIJRI_CALENDAR.route)).toBe(1);
+    expect(result.getPathname()).toBe(BACK_DESTINATION.HIJRI_CALENDAR.href);
+    expect(selectedLabel()).toMatch(new RegExp(`^\\w+ 14 ${monthName(JUMADA_THANI)},`));
+  });
+
+  it("shows a carried date again after browsing away from it", async () => {
+    const carried = { year: 1448, month: RAJAB, day: 13 };
+    await renderAt(TODAY, { url: hijriDateUrl(BACK_DESTINATION.HIJRI_CALENDAR.href, carried) });
+    await userEvent.press(
+      screen.getByRole("button", { name: t("a11y.hijriCalendar.previousMonth") })
+    );
+    expect(monthTitle(JUMADA_THANI)).toBeTruthy();
+
+    await act(() => router.setParams(hijriDateRaw(carried)));
+
+    expect(monthTitle(RAJAB)).toBeTruthy();
+    expect(selectedLabel()).toMatch(new RegExp(`^\\w+ 13 ${monthName(RAJAB)},`));
   });
 
   it("names the weekly marks once, before the grid", async () => {
@@ -944,17 +1071,18 @@ describe("Hijri calendar jump panel", () => {
   });
 
   it("says a typed year outside the table is out of range, and blocks the months", async () => {
-    const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockClear();
     await renderAt(TODAY);
     await openJump();
-
     await userEvent.clear(yearField());
+    // The clear's blur judges the empty field; the count starts after it.
+    const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockClear();
+
     await userEvent.type(yearField(), "1520");
 
     expect(screen.getByText(yearError())).toBeTruthy();
-    expect(screen.getByTestId(HIJRI_CALENDAR_TEST_ID.JUMP_ERROR_ICON)).toBeTruthy();
+    expect(screen.getByTestId(ERROR_LINE_PART.ICON)).toBeTruthy();
     expect(yearField().props.accessibilityHint).toBe(yearError());
-    expect(announce).toHaveBeenCalledWith(yearError());
+    expect(announce.mock.calls.filter(([said]) => said === yearError())).toHaveLength(1);
     expect(monthChoice(RAMADAN_MONTH).props.accessibilityState).toMatchObject({ disabled: true });
 
     await userEvent.press(monthChoice(RAMADAN_MONTH));

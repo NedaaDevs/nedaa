@@ -1,260 +1,267 @@
-import { useState, useMemo } from "react";
-import { ScrollView, Platform } from "react-native";
-import * as Clipboard from "expo-clipboard";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { format } from "date-fns";
-import DateTimePicker from "@react-native-community/datetimepicker";
-import { MotiView } from "moti";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import * as Clipboard from "expo-clipboard";
+import { formatInTimeZone } from "date-fns-tz";
+import { SlidersHorizontal } from "lucide-react-native";
 
+import { ConversionResult, type Conversion } from "@/components/hijri/ConversionResult";
+import { DatePartPicker, type DatePartColumn } from "@/components/hijri/DatePartPicker";
+import { HijriNote, SightingNote } from "@/components/hijri/HijriNote";
+import { ScreenContent } from "@/components/ui/screen-content";
+import { ScreenHeader } from "@/components/ui/screen-header";
+import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
+import { SegmentedChoice } from "@/components/ui/segmented-choice";
+import { VStack } from "@/components/ui/vstack";
+import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { HIJRI_MONTHS_PER_YEAR, HIJRI_YEAR_MAX, HIJRI_YEAR_MIN } from "@/constants/Hijri";
+import {
+  CONVERSION_DIRECTION,
+  CONVERSION_DIRECTIONS,
+  COPY_STATE,
+  DATE_PART,
+  type ConversionDirection,
+  type CopyState,
+  type DatePart,
+} from "@/constants/HijriConverter";
+import { useHijriCalendarText } from "@/hooks/useHijriCalendarText";
+import { useTodayClock } from "@/hooks/useTodayClock";
 import { useAppStore } from "@/stores/app";
 import { useLocationStore } from "@/stores/location";
+import { HijriNative, type HijriDate } from "@/utils/date";
+import { HIJRI_NO_OFFSET, hijriAdjustmentLabel } from "@/utils/hijriAdjustment";
+import {
+  daysInGregorianMonth,
+  daysInHijriMonth,
+  gregorianOfHijri,
+  hijriDateParams,
+  hijriOfGregorian,
+  hijriRange,
+  isTableYear,
+  readHijriDateParams,
+  withDatePart,
+  type YearMonthDay,
+} from "@/utils/hijriConverter";
 
-import { Background } from "@/components/ui/background";
-import { Card } from "@/components/ui/card";
-import { ScreenHeader } from "@/components/ui/screen-header";
-import { BACK_DESTINATION } from "@/constants/BackDestinations";
-import { Box } from "@/components/ui/box";
-import { Text } from "@/components/ui/text";
-import { HStack } from "@/components/ui/hstack";
-import { Pressable } from "@/components/ui/pressable";
-import { Icon } from "@/components/ui/icon";
-import HijriWheelPicker from "@/components/hijri/HijriWheelPicker";
+const MONTHS_PER_YEAR = 12;
+/** The day, month and year columns' shares of the row. */
+const COLUMN_FLEX = { [DATE_PART.DAY]: 0.8, [DATE_PART.MONTH]: 1.7, [DATE_PART.YEAR]: 1 };
 
-import { HijriNative, type HijriDate, getDateLocale } from "@/utils/date";
-import { hijriAdjustmentLabel } from "@/utils/hijriAdjustment";
-import { formatNumberToLocale } from "@/utils/number";
+type Picked = { date: YearMonthDay; clamped: boolean };
 
-import { ArrowUpDown, TriangleAlert, Copy, Check, Info } from "lucide-react-native";
+/** Noon, for writing the date; midnight, for comparing whole days with the range. */
+const dateOf = ({ year, month, day }: YearMonthDay) => new Date(year, month - 1, day, 12);
+const dayOf = ({ year, month, day }: YearMonthDay) => new Date(year, month - 1, day);
 
-import { useHaptic } from "@/hooks/useHaptic";
-import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
+/** A date outside the table opens on the table's nearest day. */
+const inTable = (date: HijriDate): HijriDate => {
+  if (date.year < HIJRI_YEAR_MIN) return { year: HIJRI_YEAR_MIN, month: 1, day: 1 };
+  if (date.year > HIJRI_YEAR_MAX) {
+    const month = HIJRI_MONTHS_PER_YEAR;
+    return { year: HIJRI_YEAR_MAX, month, day: daysInHijriMonth(HIJRI_YEAR_MAX, month) };
+  }
+  return date;
+};
 
-type Direction = "gregorianToHijri" | "hijriToGregorian";
-
+/** A Hijri date turned into a Gregorian one, or the other way. */
 const HijriConverterScreen = () => {
   const { t } = useTranslation();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams();
+  const text = useHijriCalendarText();
+  const offset = useAppStore((s) => s.hijriDaysOffset);
+  const timezone = useLocationStore((s) => s.locationDetails.timezone);
+  const now = useTodayClock();
+  const range = hijriRange();
 
-  const { locale, hijriDaysOffset } = useAppStore();
-  const { locationDetails } = useLocationStore();
-  const selectionHaptic = useHaptic(HAPTIC_FEEDBACK.SELECTION);
-
-  const [direction, setDirection] = useState<Direction>("hijriToGregorian");
-  const [copied, setCopied] = useState(false);
-  const [gregorianDate, setGregorianDate] = useState(() => new Date());
-  const [hijriDate, setHijriDate] = useState<HijriDate>(() =>
-    HijriNative.today(locationDetails.timezone)
+  const [direction, setDirection] = useState<ConversionDirection>(
+    CONVERSION_DIRECTION.HIJRI_TO_GREGORIAN
   );
-  const [showGregorianPicker, setShowGregorianPicker] = useState(false);
-  const [swapCount, setSwapCount] = useState(0);
+  // Each direction keeps its own date, so switching back finds it unchanged.
+  const [hijri, setHijri] = useState<Picked>(() => {
+    const carried = readHijriDateParams(params);
+    if (carried) return { date: carried, clamped: false };
+    const calculated = HijriNative.fromTimestamp(now.getTime() / 1000, timezone);
+    const today = offset === HIJRI_NO_OFFSET ? calculated : HijriNative.addDays(calculated, offset);
+    return { date: inTable(today), clamped: false };
+  });
+  const [gregorian, setGregorian] = useState<Picked>(() => {
+    const [year, month, day] = formatInTimeZone(now, timezone, "yyyy-M-d").split("-").map(Number);
+    return { date: { year, month, day }, clamped: false };
+  });
+  const [copy, setCopy] = useState<{ state: CopyState; text: string } | null>(null);
+  const [changed, setChanged] = useState(false);
 
-  const convertedResult = useMemo(() => {
-    if (direction === "gregorianToHijri") {
-      const result = HijriNative.toHijri(
-        gregorianDate.getFullYear(),
-        gregorianDate.getMonth() + 1,
-        gregorianDate.getDate()
-      );
-      if (hijriDaysOffset !== 0) {
-        return HijriNative.addDays(result, hijriDaysOffset);
-      }
-      return result;
+  const toGregorian = direction === CONVERSION_DIRECTION.HIJRI_TO_GREGORIAN;
+  const picked = toGregorian ? hijri : gregorian;
+
+  const convert = (): (Conversion & { hijri: HijriDate }) | null => {
+    if (toGregorian) {
+      const date = gregorianOfHijri(hijri.date, offset);
+      const main = text.gregorianTitle(date);
+      return {
+        main,
+        spokenMain: main,
+        sub: text.hijriDate(hijri.date, text.yearAh(hijri.date.year)),
+        spokenSub: text.hijriDate(hijri.date, text.spokenYearAh(hijri.date.year)),
+        hijri: hijri.date,
+      };
     }
-    return HijriNative.toGregorian(hijriDate.year, hijriDate.month, hijriDate.day);
-  }, [direction, gregorianDate, hijriDate, hijriDaysOffset]);
+    const day = dayOf(gregorian.date);
+    if (day < range.first || day > range.last) return null;
+    const date = dateOf(gregorian.date);
+    const shown = hijriOfGregorian(gregorian.date, offset);
+    if (!isTableYear(shown.year)) return null;
+    return {
+      main: text.dateTitle(date, shown, text.yearAh(shown.year)),
+      spokenMain: text.dateTitle(date, shown, text.spokenYearAh(shown.year)),
+      sub: text.gregorianDate(date),
+      spokenSub: text.gregorianDate(date),
+      hijri: shown,
+    };
+  };
+  const conversion = convert();
+  const copyState =
+    copy && conversion && copy.text === conversion.main ? copy.state : COPY_STATE.IDLE;
 
-  const formattedResult = useMemo(() => {
-    if (direction === "gregorianToHijri") {
-      const hijri = convertedResult as HijriDate;
-      const day = formatNumberToLocale(hijri.day.toString());
-      const month = t(`hijriMonths.${hijri.month - 1}`);
-      const year = formatNumberToLocale(hijri.year.toString());
-      return `${day} ${month} ${year} \u0647\u0640`;
-    }
-    const greg = convertedResult as HijriDate;
-    const date = new Date(greg.year, greg.month - 1, greg.day);
-    return formatNumberToLocale(format(date, "dd MMMM yyyy", { locale: getDateLocale(locale) }));
-  }, [direction, convertedResult, locale, t]);
-
-  const handleSwap = async () => {
-    await selectionHaptic();
-    setSwapCount((c) => c + 1);
-
-    if (direction === "gregorianToHijri") {
-      const hijriResult = convertedResult as HijriDate;
-      const unbiased =
-        hijriDaysOffset !== 0 ? HijriNative.addDays(hijriResult, -hijriDaysOffset) : hijriResult;
-      setHijriDate(unbiased);
-    } else {
-      const gregResult = convertedResult as HijriDate;
-      setGregorianDate(new Date(gregResult.year, gregResult.month - 1, gregResult.day));
-    }
-
-    setDirection((d) => (d === "gregorianToHijri" ? "hijriToGregorian" : "gregorianToHijri"));
+  // A copy belongs to the result it was made from, so any change forgets it.
+  const onChange = (part: DatePart, value: number) => {
+    setChanged(true);
+    setCopy(null);
+    if (toGregorian) setHijri(withDatePart(hijri.date, part, value, daysInHijriMonth));
+    else setGregorian(withDatePart(gregorian.date, part, value, daysInGregorianMonth));
   };
 
-  const copyResult = async () => {
-    await selectionHaptic();
-    await Clipboard.setStringAsync(formattedResult);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const onCopy = () => {
+    if (!conversion) return;
+    const copied = conversion.main;
+    // A copy that settles after a change is matched to the text it copied.
+    Clipboard.setStringAsync(copied).then(
+      (ok) => setCopy({ state: ok ? COPY_STATE.COPIED : COPY_STATE.FAILED, text: copied }),
+      () => setCopy({ state: COPY_STATE.FAILED, text: copied })
+    );
   };
 
-  const fromLabel =
-    direction === "gregorianToHijri"
-      ? `${t("tools.hijriConverter.from")}: ${t("tools.hijriConverter.gregorian")}`
-      : `${t("tools.hijriConverter.from")}: ${t("tools.hijriConverter.hijri")}`;
-
-  const toLabel =
-    direction === "gregorianToHijri"
-      ? `${t("tools.hijriConverter.to")}: ${t("tools.hijriConverter.hijri")}`
-      : `${t("tools.hijriConverter.to")}: ${t("tools.hijriConverter.gregorian")}`;
+  const { year, month, day } = picked.date;
+  const monthName = (value: number) =>
+    toGregorian ? text.monthName(value) : text.dated(new Date(2000, value - 1, 1), "MMMM");
+  const columns: DatePartColumn[] = [
+    {
+      part: DATE_PART.DAY,
+      label: t("hijriConverter.day"),
+      value: day,
+      min: 1,
+      max: toGregorian ? daysInHijriMonth(year, month) : daysInGregorianMonth(year, month),
+      shown: text.digits(day),
+      spoken: text.digits(day),
+      wrap: true,
+      flex: COLUMN_FLEX[DATE_PART.DAY],
+    },
+    {
+      part: DATE_PART.MONTH,
+      label: t("hijriConverter.month"),
+      value: month,
+      min: 1,
+      max: toGregorian ? HIJRI_MONTHS_PER_YEAR : MONTHS_PER_YEAR,
+      shown: monthName(month),
+      spoken: monthName(month),
+      wrap: true,
+      flex: COLUMN_FLEX[DATE_PART.MONTH],
+    },
+    {
+      part: DATE_PART.YEAR,
+      label: t("hijriConverter.year"),
+      value: year,
+      min: toGregorian ? HIJRI_YEAR_MIN : range.first.getFullYear(),
+      max: toGregorian ? HIJRI_YEAR_MAX : range.last.getFullYear(),
+      shown: text.digits(year),
+      spoken: text.digits(year),
+      wrap: false,
+      flex: COLUMN_FLEX[DATE_PART.YEAR],
+    },
+  ];
 
   return (
-    <Background>
-      <ScrollView showsVerticalScrollIndicator={false}>
-        <ScreenHeader
-          title={t("tools.hijriConverter.title")}
-          back={{ fallback: BACK_DESTINATION.TOOLS }}
-        />
+    <ScreenSky>
+      <SkyScrollView
+        contentContainerStyle={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
+        <SkyOccluder>
+          <ScreenHeader
+            title={t("tools.hijriConverter.title")}
+            back={{ fallback: BACK_DESTINATION.TOOLS }}
+          />
+        </SkyOccluder>
 
-        <Box padding="$4">
-          <Card padding="$5">
-            <Text
-              size="md"
-              fontWeight="600"
-              color="$typographySecondary"
-              marginBottom="$3"
-              accessibilityRole="header">
-              {fromLabel}
-            </Text>
+        <ScreenContent paddingBottom="$section">
+          <VStack gap="$group">
+            <SkyOccluder>
+              <SegmentedChoice
+                options={CONVERSION_DIRECTIONS}
+                value={direction}
+                onChange={(next) => {
+                  setChanged(true);
+                  setCopy(null);
+                  setHijri((current) => ({ ...current, clamped: false }));
+                  setGregorian((current) => ({ ...current, clamped: false }));
+                  setDirection(next);
+                }}
+                accessibilityLabel={t("hijriConverter.direction")}
+                label={(option) =>
+                  option === CONVERSION_DIRECTION.HIJRI_TO_GREGORIAN
+                    ? t("hijriConverter.hijriToGregorian")
+                    : t("hijriConverter.gregorianToHijri")
+                }
+              />
+            </SkyOccluder>
 
-            {direction === "gregorianToHijri" ? (
-              <>
-                {Platform.OS === "ios" ? (
-                  <DateTimePicker
-                    value={gregorianDate}
-                    mode="date"
-                    display="inline"
-                    onValueChange={(_event, selectedDate) => setGregorianDate(selectedDate)}
-                    locale={locale}
-                  />
-                ) : (
-                  <>
-                    <Card.Pressable
-                      onPress={() => setShowGregorianPicker(true)}
-                      padding="$3"
-                      accessibilityRole="button"
-                      accessibilityLabel={formatNumberToLocale(
-                        format(gregorianDate, "dd MMMM yyyy", { locale: getDateLocale(locale) })
-                      )}>
-                      <Text color="$typography" fontWeight="500" size="lg">
-                        {formatNumberToLocale(
-                          format(gregorianDate, "dd MMMM yyyy", {
-                            locale: getDateLocale(locale),
-                          })
-                        )}
-                      </Text>
-                    </Card.Pressable>
-                    {showGregorianPicker && (
-                      <DateTimePicker
-                        value={gregorianDate}
-                        mode="date"
-                        display="default"
-                        onValueChange={(_event, selectedDate) => {
-                          setShowGregorianPicker(false);
-                          setGregorianDate(selectedDate);
-                        }}
-                        onDismiss={() => setShowGregorianPicker(false)}
-                        locale={locale}
-                      />
-                    )}
-                  </>
+            <DatePartPicker
+              title={
+                toGregorian ? t("hijriConverter.hijriDate") : t("hijriConverter.gregorianDate")
+              }
+              columns={columns}
+              onChange={onChange}
+              note={
+                toGregorian && hijri.clamped
+                  ? t("hijriConverter.monthDays", { count: daysInHijriMonth(year, month) })
+                  : null
+              }
+            />
+
+            <ConversionResult
+              conversion={conversion}
+              outOfRange={t("hijriConverter.outOfRange", {
+                first: text.gregorianDate(range.first),
+                last: text.gregorianDate(range.last),
+              })}
+              copy={copyState}
+              onCopy={onCopy}
+              // Back to the calendar below, or in place of this screen if none is.
+              onShowInCalendar={() =>
+                conversion &&
+                router.dismissTo({
+                  pathname: BACK_DESTINATION.HIJRI_CALENDAR.href,
+                  params: hijriDateParams(conversion.hijri),
+                })
+              }
+              announce={changed}
+            />
+
+            <SkyOccluder>
+              <VStack gap="$tight">
+                {offset !== HIJRI_NO_OFFSET && (
+                  <HijriNote icon={SlidersHorizontal}>
+                    {t("hijriConverter.offsetLine", { value: hijriAdjustmentLabel(offset, t) })}
+                  </HijriNote>
                 )}
-              </>
-            ) : (
-              <HijriWheelPicker value={hijriDate} onChange={setHijriDate} />
-            )}
-          </Card>
-
-          <Box alignItems="center" marginVertical="$3">
-            <Card.Pressable
-              onPress={handleSwap}
-              padding="$3"
-              borderRadius="$10"
-              minWidth={44}
-              minHeight={44}
-              alignItems="center"
-              justifyContent="center"
-              accessibilityRole="button"
-              accessibilityLabel={t("a11y.hijriConverter.swap")}>
-              <MotiView
-                animate={{ rotate: swapCount * 180 + "deg" }}
-                transition={{ type: "timing", duration: 300 }}>
-                <Icon as={ArrowUpDown} color="$accentPrimary" size="lg" />
-              </MotiView>
-            </Card.Pressable>
-          </Box>
-
-          <Card padding="$5">
-            <Text
-              size="md"
-              fontWeight="600"
-              color="$typographySecondary"
-              marginBottom="$3"
-              accessibilityRole="header">
-              {toLabel}
-            </Text>
-            <Text
-              size="2xl"
-              fontWeight="700"
-              color="$typography"
-              accessibilityLiveRegion="polite"
-              accessibilityLabel={t("a11y.hijriConverter.result", { date: formattedResult })}>
-              {formattedResult}
-            </Text>
-          </Card>
-
-          {hijriDaysOffset !== 0 && direction === "gregorianToHijri" && (
-            <HStack marginTop="$3" gap="$2" alignItems="center">
-              <Icon as={Info} color="$typographySecondary" size="xs" />
-              <Text size="xs" color="$typographySecondary">
-                {t("tools.hijriConverter.offsetNote", {
-                  adjustment: hijriAdjustmentLabel(hijriDaysOffset, t),
-                })}
-              </Text>
-            </HStack>
-          )}
-
-          <HStack marginTop="$4" gap="$2" alignItems="flex-start">
-            <Icon as={TriangleAlert} size="sm" color="$typographySecondary" />
-            <Text
-              size="xs"
-              color="$typographySecondary"
-              flex={1}
-              accessibilityLabel={t("a11y.hijriConverter.disclaimer")}>
-              {t("tools.hijriConverter.disclaimer")}
-            </Text>
-          </HStack>
-
-          <Pressable
-            onPress={copyResult}
-            marginTop="$4"
-            backgroundColor={copied ? "$success" : "$accentPrimary"}
-            padding="$4"
-            borderRadius="$6"
-            minHeight={48}
-            accessibilityRole="button"
-            accessibilityLabel={t("tools.hijriConverter.copyResult")}>
-            <HStack alignItems="center" justifyContent="center" gap="$2">
-              <Icon as={copied ? Check : Copy} color="$typographyContrast" size="md" />
-              <Text color="$typographyContrast" fontWeight="600">
-                {copied ? t("tools.hijriConverter.copied") : t("tools.hijriConverter.copyResult")}
-              </Text>
-            </HStack>
-          </Pressable>
-        </Box>
-      </ScrollView>
-    </Background>
+                <SightingNote />
+              </VStack>
+            </SkyOccluder>
+          </VStack>
+        </ScreenContent>
+      </SkyScrollView>
+    </ScreenSky>
   );
 };
 

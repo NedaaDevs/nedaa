@@ -15,6 +15,8 @@ import { isSightingDay, moonPhaseOfDay } from "@/utils/moonPhase";
 import { isWeekly } from "@/utils/observances";
 import type { MonthCell } from "@/utils/hijriMonthGrid";
 
+type HijriDayMonth = { day: number; month: number };
+
 /** The calendar's dates and spoken names, in the reader's digits. */
 export const useHijriCalendarText = () => {
   const { t, i18n } = useTranslation();
@@ -71,13 +73,21 @@ export const useHijriCalendarText = () => {
       ...(isSightingDay(cell.hijriDay) ? [t("hijriCalendar.moon.sighting")] : []),
     ]);
 
-  const dayTitle = (cell: MonthCell, month: number, year: string) =>
+  /** A Hijri date with its weekday, the year as `year` writes it. */
+  const dateTitle = (gregorian: Date, { day, month }: HijriDayMonth, year: string) =>
     t("hijriCalendar.dayTitle", {
-      weekday: weekday(cell.gregorian),
-      day: digits(cell.hijriDay),
+      weekday: weekday(gregorian),
+      day: digits(day),
       month: monthInDate(month),
       year,
     });
+  const dayTitle = (cell: MonthCell, month: number, year: string) =>
+    dateTitle(cell.gregorian, { day: cell.hijriDay, month }, year);
+  /** A Hijri date without its weekday, the year as `year` writes it. */
+  const hijriDate = ({ day, month }: HijriDayMonth, year: string) =>
+    t("hijriConverter.dateLine", { day: digits(day), month: monthInDate(month), year });
+  const gregorianDate = (date: Date) => dated(date, "d MMMM yyyy");
+  const gregorianTitle = (date: Date) => dated(date, "EEEE d MMMM yyyy");
 
   return {
     digits,
@@ -89,6 +99,10 @@ export const useHijriCalendarText = () => {
     marked,
     cellLabel,
     dayTitle,
+    dateTitle,
+    hijriDate,
+    gregorianDate,
+    gregorianTitle,
     phaseName,
     sightingLine,
   };
