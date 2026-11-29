@@ -961,6 +961,18 @@ describe("Hijri calendar jump panel", () => {
     expect(jumpPanel()).toBeTruthy();
   });
 
+  it("calls a year with a digit too many out of range, whole", async () => {
+    await renderAt(TODAY);
+    await openJump();
+
+    await userEvent.clear(yearField());
+    await userEvent.type(yearField(), "15000");
+
+    expect(yearField().props.value).toBe("15000");
+    expect(screen.getByText(yearError())).toBeTruthy();
+    expect(monthChoice(RAMADAN_MONTH).props.accessibilityState).toMatchObject({ disabled: true });
+  });
+
   it("outlines the out-of-range field in the warning colour", async () => {
     await renderAt(TODAY);
     await openJump();
