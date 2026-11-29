@@ -85,13 +85,18 @@ export const Stepper = ({
 
   useEffect(() => {
     if (held === null || disabled) return;
-    let current = advanceHeld(currentValue(), held);
+    let before = currentValue();
+    let current = advanceHeld(before, held);
     let repeats = 0;
     let timer: ReturnType<typeof setTimeout>;
     const schedule = () => {
       timer = setTimeout(
         () => {
-          current = advanceHeld(current, held);
+          // The shown value is the last step, or the one before it if the render
+          // lags; anything else was set from outside, and the count goes on from it.
+          const shown = currentValue();
+          before = shown === current || shown === before ? current : shown;
+          current = advanceHeld(before, held);
           repeats += 1;
           schedule();
         },

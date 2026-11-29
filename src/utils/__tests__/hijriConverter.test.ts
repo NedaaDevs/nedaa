@@ -65,11 +65,28 @@ describe("hijriOfGregorian", () => {
 });
 
 describe("hijriRange", () => {
+  const lastLength = hijriCalendarModel.getDaysInMonth(12, HIJRI_YEAR_MAX);
+  const tableFirst = gregorianOf(HIJRI_YEAR_MIN, 1, 1);
+  const tableLast = gregorianOf(HIJRI_YEAR_MAX, 12, lastLength);
+  const shifted = (date: Date, days: number) =>
+    ymd(new Date(date.getFullYear(), date.getMonth(), date.getDate() + days));
+
   it("spans 1 Muharram of the first year to the last day of the last year", () => {
-    const { first, last } = hijriRange();
-    const lastLength = hijriCalendarModel.getDaysInMonth(12, HIJRI_YEAR_MAX);
-    expect(ymd(first)).toEqual(ymd(gregorianOf(HIJRI_YEAR_MIN, 1, 1)));
-    expect(ymd(last)).toEqual(ymd(gregorianOf(HIJRI_YEAR_MAX, 12, lastLength)));
+    const { first, last } = hijriRange(0);
+    expect(ymd(first)).toEqual(ymd(tableFirst));
+    expect(ymd(last)).toEqual(ymd(tableLast));
+  });
+
+  it("drops the last day under a plus offset, which shows it in the year after", () => {
+    const { first, last } = hijriRange(1);
+    expect(ymd(first)).toEqual(ymd(tableFirst));
+    expect(ymd(last)).toEqual(shifted(tableLast, -1));
+  });
+
+  it("drops the first day under a minus offset, which shows it in the year before", () => {
+    const { first, last } = hijriRange(-2);
+    expect(ymd(first)).toEqual(shifted(tableFirst, 2));
+    expect(ymd(last)).toEqual(ymd(tableLast));
   });
 });
 

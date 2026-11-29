@@ -361,6 +361,31 @@ describe("Hijri calendar", () => {
     expect(selectedLabel()).toMatch(new RegExp(`^\\w+ 14 ${monthName(JUMADA_THANI)},`));
   });
 
+  it("closes the jump panel to show the month of a date carried back", async () => {
+    await renderAt(TODAY, { converter: true });
+    await userEvent.press(dayButton("Monday", 13, JUMADA_THANI));
+    await userEvent.press(monthTitle(JUMADA_THANI));
+    expect(screen.queryByLabelText(t("a11y.hijriCalendar.jump.panel"))).toBeTruthy();
+    await userEvent.press(screen.getByRole("button", { name: t("hijriCalendar.convertThis") }));
+    await stepConverter("hijriConverter.day");
+
+    await userEvent.press(screen.getByRole("button", { name: t("hijriConverter.showInCalendar") }));
+
+    expect(screen.queryByLabelText(t("a11y.hijriCalendar.jump.panel"))).toBeNull();
+    expect(selectedLabel()).toMatch(new RegExp(`^\\w+ 14 ${monthName(JUMADA_THANI)},`));
+  });
+
+  it("closes the jump panel when a date arrives while it is open", async () => {
+    await renderAt(TODAY);
+    await userEvent.press(monthTitle(JUMADA_THANI));
+    expect(screen.queryByLabelText(t("a11y.hijriCalendar.jump.panel"))).toBeTruthy();
+
+    await act(() => router.setParams(hijriDateRaw({ year: 1448, month: RAJAB, day: 13 })));
+
+    expect(screen.queryByLabelText(t("a11y.hijriCalendar.jump.panel"))).toBeNull();
+    expect(selectedLabel()).toMatch(new RegExp(`^\\w+ 13 ${monthName(RAJAB)},`));
+  });
+
   it("shows a carried date again after browsing away from it", async () => {
     const carried = { year: 1448, month: RAJAB, day: 13 };
     await renderAt(TODAY, { url: hijriDateUrl(BACK_DESTINATION.HIJRI_CALENDAR.href, carried) });

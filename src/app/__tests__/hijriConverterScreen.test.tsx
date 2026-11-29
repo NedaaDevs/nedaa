@@ -6,6 +6,7 @@ import * as Clipboard from "expo-clipboard";
 import { useLocalSearchParams, usePathname } from "expo-router";
 import { act, userEvent } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
+import { format } from "date-fns";
 
 import { A11Y_ACTION } from "@/constants/Accessibility";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
@@ -15,6 +16,7 @@ import { AppLocale } from "@/enums/app";
 import { SimulatedClockContext } from "@/hooks/useTodayClock";
 import i18n, { I18N_NAMESPACE } from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
+import { useLocationStore } from "@/stores/location";
 import { usePreferencesStore } from "@/stores/preferences";
 import { controlProblems } from "@/test-helpers/controls";
 import { gregorianOf, hijriCalendarModel } from "@/test-helpers/hijriCalendarModel";
@@ -35,8 +37,10 @@ const JUMADA_THANI = 6;
 const RAJAB = 7;
 const SHABAN = 8;
 
-/** 14 Jumada al-Thani 1448, Tuesday 24 November 2026. */
+/** 14 Jumada al-Thani 1448, Tuesday 24 November 2026, at noon in the host's zone. */
 const TODAY = gregorianOf(1448, JUMADA_THANI, 14);
+/** The fixtures are noon in the host's zone, so the store's zone is set to it. */
+const HOST_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 const Pathname = () => <Text testID="pathname">{usePathname()}</Text>;
 const Params = () => <Text testID="params">{JSON.stringify(useLocalSearchParams())}</Text>;
@@ -80,12 +84,15 @@ const direction = (name: string) => screen.getByRole("radio", { name: t(name) })
 const copyButton = () => screen.getByRole("button", { name: t("hijriConverter.a11y.copy") });
 
 describe("Hijri date converter", () => {
+  const stored = useLocationStore.getState().locationDetails;
   beforeEach(() => {
+    useLocationStore.setState({ locationDetails: { ...stored, timezone: HOST_ZONE } });
     useAppStore.setState({ locale: AppLocale.EN, hijriDaysOffset: 0 });
     usePreferencesStore.setState({ useWesternNumerals: true });
     jest.mocked(Clipboard.setStringAsync).mockClear();
   });
   afterEach(() => act(() => i18n.changeLanguage(AppLocale.EN)));
+  afterAll(() => useLocationStore.setState({ locationDetails: stored }));
 
   it("opens on today's Hijri date and gives its Gregorian day", async () => {
     await renderAt(TODAY);
@@ -266,6 +273,41 @@ describe("Hijri date converter", () => {
     expect(copyButton()).toBeTruthy();
   });
 
+  /** A clipboard write that settles only when the test says. */
+  const heldCopy = () => {
+    let settle: (ok: boolean) => void = () => {};
+    jest
+      .mocked(Clipboard.setStringAsync)
+      .mockReturnValueOnce(new Promise<boolean>((resolve) => (settle = resolve)));
+    return (ok: boolean) => act(async () => settle(ok));
+  };
+
+  it("drops a copy that settles after the date went away and came back", async () => {
+    await renderAt(TODAY);
+    const settle = heldCopy();
+    await userEvent.press(copyButton());
+
+    await step("hijriConverter.day", A11Y_ACTION.INCREMENT);
+    await step("hijriConverter.day", A11Y_ACTION.DECREMENT);
+    await settle(true);
+
+    expect(screen.queryByText(t("hijriConverter.copied"))).toBeNull();
+  });
+
+  it("shows the outcome of the latest of two overlapping copies", async () => {
+    await renderAt(TODAY);
+    const settleFirst = heldCopy();
+    await userEvent.press(copyButton());
+    const settleSecond = heldCopy();
+    await userEvent.press(copyButton());
+
+    await settleSecond(true);
+    await settleFirst(false);
+
+    expect(screen.getByText(t("hijriConverter.copied"))).toBeTruthy();
+    expect(screen.queryByText(t("hijriConverter.copyFailed"))).toBeNull();
+  });
+
   it("says when the date cannot be copied", async () => {
     jest.mocked(Clipboard.setStringAsync).mockRejectedValueOnce(new Error("no clipboard"));
     await renderAt(TODAY);
@@ -275,6 +317,58 @@ describe("Hijri date converter", () => {
     expect(screen.getByText(t("hijriConverter.copyFailed"))).toBeTruthy();
     expect(screen.queryByText(t("hijriConverter.copied"))).toBeNull();
   });
+
+  it("gives one range, with the adjustment, to both directions and the range text", async () => {
+    useAppStore.setState({ hijriDaysOffset: 1 });
+    const first = gregorianOf(HIJRI_YEAR_MIN, 1, 1);
+    const last = gregorianOf(
+      HIJRI_YEAR_MAX,
+      HIJRI_MONTHS_PER_YEAR,
+      hijriCalendarModel.getDaysInMonth(HIJRI_MONTHS_PER_YEAR, HIJRI_YEAR_MAX)
+    );
+    const dayBefore = new Date(last.getFullYear(), last.getMonth(), last.getDate() - 1, 12);
+    const rangeText = t("hijriConverter.outOfRange", {
+      first: format(first, "d MMMM yyyy"),
+      last: format(dayBefore, "d MMMM yyyy"),
+    });
+    // 1 Muharram of the first year, shown a day ahead, falls before the table.
+    await renderAt(TODAY, {
+      url: hijriDateUrl(BACK_DESTINATION.HIJRI_CONVERTER.href, {
+        year: HIJRI_YEAR_MIN,
+        month: 1,
+        day: 1,
+      }),
+    });
+
+    expect(screen.getByTestId(HIJRI_CONVERTER_TEST_ID.OUT_OF_RANGE)).toBeTruthy();
+    expect(screen.getByText(rangeText)).toBeTruthy();
+  });
+
+  // Each end day's shown Hijri date falls a year outside the table.
+  it.each([
+    [
+      "last",
+      1,
+      () =>
+        gregorianOf(
+          HIJRI_YEAR_MAX,
+          HIJRI_MONTHS_PER_YEAR,
+          hijriCalendarModel.getDaysInMonth(HIJRI_MONTHS_PER_YEAR, HIJRI_YEAR_MAX)
+        ),
+    ],
+    ["first", -1, () => gregorianOf(HIJRI_YEAR_MIN, 1, 1)],
+  ])(
+    "puts the table's %s Gregorian day out of range under an offset of %i",
+    async (_end, offset, day) => {
+      useAppStore.setState({ hijriDaysOffset: offset });
+      await renderAt(day());
+
+      await userEvent.press(direction("hijriConverter.gregorianToHijri"));
+
+      expect(screen.getByTestId(HIJRI_CONVERTER_TEST_ID.OUT_OF_RANGE)).toBeTruthy();
+      expect(screen.queryByTestId(HIJRI_CONVERTER_TEST_ID.RESULT)).toBeNull();
+    }
+  );
 
   it("applies the adjustment in both directions and says so", async () => {
     useAppStore.setState({ hijriDaysOffset: 1 });
