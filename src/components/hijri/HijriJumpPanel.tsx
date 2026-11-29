@@ -237,7 +237,6 @@ export const HijriJumpPanel = ({ shown, today, onChoose, onToday, onClose }: Pro
               onEndEditing={({ nativeEvent }) => settle(nativeEvent.text)}
               keyboardType="number-pad"
               returnKeyType="done"
-              maxLength={HIJRI_YEAR_DIGITS}
               selectTextOnFocus
               autoCorrect={false}
               textAlign="center"
