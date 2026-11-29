@@ -33,3 +33,29 @@ const LATIN_NUMBER = /[+\-\u2212]?[0-9]+(?:[:.,\u2013\-\u2212][0-9]+)*/g;
 /** Holds each Latin number left to right, so RTL text cannot reorder it. */
 export const isolateLatinNumbers = (str: string) =>
   str.replace(LATIN_NUMBER, (number) => `${LTR_ISOLATE.OPEN}${number}${LTR_ISOLATE.CLOSE}`);
+
+const ARABIC_INDIC_ZERO = 0x0660;
+const EXTENDED_ARABIC_INDIC_ZERO = 0x06f0;
+/** Arabic decimal separator, produced by Arabic and Urdu keyboards. */
+const ARABIC_DECIMAL_SEPARATOR = "٫";
+
+/**
+ * Rewrites Arabic-Indic and extended Arabic-Indic digits — and the Arabic decimal
+ * separator — as their ASCII equivalents, so a coordinate typed on an Arabic or Urdu
+ * keyboard parses the same as one typed on a Latin keyboard.
+ */
+export const toAsciiNumerals = (text: string): string =>
+  [...text]
+    .map((character) => {
+      if (character === ARABIC_DECIMAL_SEPARATOR) return ".";
+
+      const code = character.charCodeAt(0);
+      if (code >= ARABIC_INDIC_ZERO && code <= ARABIC_INDIC_ZERO + 9) {
+        return String(code - ARABIC_INDIC_ZERO);
+      }
+      if (code >= EXTENDED_ARABIC_INDIC_ZERO && code <= EXTENDED_ARABIC_INDIC_ZERO + 9) {
+        return String(code - EXTENDED_ARABIC_INDIC_ZERO);
+      }
+      return character;
+    })
+    .join("");

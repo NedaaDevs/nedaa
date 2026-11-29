@@ -1,10 +1,6 @@
 import { COORDINATE_PROBLEM } from "@/constants/Cities";
-import {
-  readCoordinate,
-  toAsciiNumerals,
-  CoordinateAxis,
-  type CoordinateAxisValue,
-} from "@/utils/cities";
+import { readCoordinate, CoordinateAxis, type CoordinateAxisValue } from "@/utils/cities";
+import { toAsciiNumerals } from "@/utils/digits";
 
 const { LATITUDE, LONGITUDE } = CoordinateAxis;
 

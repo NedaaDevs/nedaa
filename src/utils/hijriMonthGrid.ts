@@ -1,4 +1,5 @@
 import { HijriNative } from "@/utils/date";
+import { toAsciiNumerals } from "@/utils/digits";
 import { resolveDay } from "@/utils/observances";
 import type { ObservanceDef } from "@/constants/Observances";
 import { HIJRI_MONTHS_PER_YEAR, HIJRI_YEAR_MAX, HIJRI_YEAR_MIN } from "@/constants/Hijri";
@@ -65,11 +66,21 @@ const fromMonthIndex = (index: number): HijriYearMonth => ({
   month: (index % HIJRI_MONTHS_PER_YEAR) + 1,
 });
 
+/** True for a year the Umm al-Qura table holds. */
+export const isTableYear = (year: number) => year >= HIJRI_YEAR_MIN && year <= HIJRI_YEAR_MAX;
+
+/** A typed year the table holds, or null; reads all three digit sets. */
+export const readHijriYear = (typed: string): number | null => {
+  const digits = toAsciiNumerals(typed.trim());
+  if (!/^\d+$/.test(digits)) return null;
+  const year = Number(digits);
+  return isTableYear(year) ? year : null;
+};
+
 /** The next or previous month, or null at the bounds of the Umm al-Qura table. */
 export const stepMonth = (year: number, month: number, delta: 1 | -1): HijriYearMonth | null => {
   const next = fromMonthIndex(hijriMonthIndex({ year, month }) + delta);
-  if (next.year < HIJRI_YEAR_MIN || next.year > HIJRI_YEAR_MAX) return null;
-  return next;
+  return isTableYear(next.year) ? next : null;
 };
 
 /** The month itself, or the table's first or last month when it lies outside. */
