@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Platform, Text } from "react-native";
 import { act, fireEvent, render, screen, userEvent } from "@testing-library/react-native";
 import { getTokenValue } from "tamagui";
 
 import { RETENTION_SLOP } from "@/components/ui/pressable/retention";
 import {
+  REPEAT,
   STEPPER_ORIENTATION,
   STEPPER_PART,
   Stepper,
@@ -23,6 +24,9 @@ const LABEL = "Days to add";
 const MIN = 1;
 const MAX = 999;
 
+/** Sets the value from outside the Stepper, as another column's clamp does. */
+const outside = { set: (_value: number) => {} };
+
 /** Holds the value the way a screen does, and draws it where a test can read it. */
 const Harness = ({
   start,
@@ -38,6 +42,9 @@ const Harness = ({
   orientation?: StepperOrientation;
 }) => {
   const [value, setValue] = useState(start);
+  useEffect(() => {
+    outside.set = setValue;
+  }, []);
   return (
     <ThemeProvider isRTL={isRTL}>
       <Stepper
@@ -332,6 +339,18 @@ describe("Stepper", () => {
       await wait(2000);
 
       expect(shown()).toBe(leftAt);
+    });
+
+    it("steps on from a value set from outside during a hold", async () => {
+      await render(<Harness start={10} />);
+      await pressIn(STEPPER_PART.INCREMENT);
+      expect(shown()).toBe(11);
+
+      await act(() => outside.set(3));
+      await wait(REPEAT.SLOW_MS);
+      await pressOut(STEPPER_PART.INCREMENT);
+
+      expect(shown()).toBe(4);
     });
 
     it("holds at the floor", async () => {

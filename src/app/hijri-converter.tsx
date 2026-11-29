@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -38,7 +38,6 @@ import {
   hijriDateParams,
   hijriOfGregorian,
   hijriRange,
-  isTableYear,
   readHijriDateParams,
   withDatePart,
   type YearMonthDay,
@@ -74,7 +73,8 @@ const HijriConverterScreen = () => {
   const offset = useAppStore((s) => s.hijriDaysOffset);
   const timezone = useLocationStore((s) => s.locationDetails.timezone);
   const now = useTodayClock();
-  const range = hijriRange();
+  // One range for both directions and the range text, the offset applied.
+  const range = hijriRange(offset);
 
   const [direction, setDirection] = useState<ConversionDirection>(
     CONVERSION_DIRECTION.HIJRI_TO_GREGORIAN
@@ -91,7 +91,13 @@ const HijriConverterScreen = () => {
     const [year, month, day] = formatInTimeZone(now, timezone, "yyyy-M-d").split("-").map(Number);
     return { date: { year, month, day }, clamped: false };
   });
-  const [copy, setCopy] = useState<{ state: CopyState; text: string } | null>(null);
+  const [copyState, setCopyState] = useState<CopyState>(COPY_STATE.IDLE);
+  // Each copy and each change takes the next id; only the latest copy settles.
+  const copyRequest = useRef(0);
+  const forgetCopy = () => {
+    copyRequest.current += 1;
+    setCopyState(COPY_STATE.IDLE);
+  };
   const [changed, setChanged] = useState(false);
 
   const toGregorian = direction === CONVERSION_DIRECTION.HIJRI_TO_GREGORIAN;
@@ -100,6 +106,7 @@ const HijriConverterScreen = () => {
   const convert = (): (Conversion & { hijri: HijriDate }) | null => {
     if (toGregorian) {
       const date = gregorianOfHijri(hijri.date, offset);
+      if (date < range.first || date > range.last) return null;
       const main = text.gregorianTitle(date);
       return {
         main,
@@ -113,7 +120,6 @@ const HijriConverterScreen = () => {
     if (day < range.first || day > range.last) return null;
     const date = dateOf(gregorian.date);
     const shown = hijriOfGregorian(gregorian.date, offset);
-    if (!isTableYear(shown.year)) return null;
     return {
       main: text.dateTitle(date, shown, text.yearAh(shown.year)),
       spokenMain: text.dateTitle(date, shown, text.spokenYearAh(shown.year)),
@@ -123,24 +129,25 @@ const HijriConverterScreen = () => {
     };
   };
   const conversion = convert();
-  const copyState =
-    copy && conversion && copy.text === conversion.main ? copy.state : COPY_STATE.IDLE;
 
   // A copy belongs to the result it was made from, so any change forgets it.
   const onChange = (part: DatePart, value: number) => {
     setChanged(true);
-    setCopy(null);
+    forgetCopy();
     if (toGregorian) setHijri(withDatePart(hijri.date, part, value, daysInHijriMonth));
     else setGregorian(withDatePart(gregorian.date, part, value, daysInGregorianMonth));
   };
 
   const onCopy = () => {
     if (!conversion) return;
-    const copied = conversion.main;
-    // A copy that settles after a change is matched to the text it copied.
-    Clipboard.setStringAsync(copied).then(
-      (ok) => setCopy({ state: ok ? COPY_STATE.COPIED : COPY_STATE.FAILED, text: copied }),
-      () => setCopy({ state: COPY_STATE.FAILED, text: copied })
+    copyRequest.current += 1;
+    const request = copyRequest.current;
+    const settle = (state: CopyState) => {
+      if (request === copyRequest.current) setCopyState(state);
+    };
+    Clipboard.setStringAsync(conversion.main).then(
+      (ok) => settle(ok ? COPY_STATE.COPIED : COPY_STATE.FAILED),
+      () => settle(COPY_STATE.FAILED)
     );
   };
 
@@ -202,7 +209,7 @@ const HijriConverterScreen = () => {
                 value={direction}
                 onChange={(next) => {
                   setChanged(true);
-                  setCopy(null);
+                  forgetCopy();
                   setHijri((current) => ({ ...current, clamped: false }));
                   setGregorian((current) => ({ ...current, clamped: false }));
                   setDirection(next);

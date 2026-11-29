@@ -131,6 +131,8 @@ const HijriCalendarScreen = () => {
     setApplied(carriedKey);
     setChosen(sameMonth(month, home) ? null : month);
     setPicked({ ...month, day: carried.day, quiet: true });
+    // The panel hides the grid, so it closes to show the carried month.
+    setJumping(false);
   }
   const shown = chosen ?? home;
   const isTodayMonth = sameMonth(today, shown);

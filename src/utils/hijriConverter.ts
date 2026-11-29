@@ -18,16 +18,20 @@ export const hijriOfGregorian = ({ year, month, day }: YearMonthDay, offset: num
   return offset === HIJRI_NO_OFFSET ? calculated : HijriNative.addDays(calculated, offset);
 };
 
-/** The table's first and last days in Gregorian dates, without any offset. */
-export const hijriRange = () => {
+/**
+ * The Gregorian days whose calculated and shown Hijri dates both lie in the
+ * table: an offset of +1 drops the last day, one of -1 the first.
+ */
+export const hijriRange = (offset: number) => {
   const lastLength = HijriNative.getDaysInMonth(HIJRI_MONTHS_PER_YEAR, HIJRI_YEAR_MAX);
-  return {
-    first: gregorianOfHijri({ year: HIJRI_YEAR_MIN, month: 1, day: 1 }, HIJRI_NO_OFFSET),
-    last: gregorianOfHijri(
-      { year: HIJRI_YEAR_MAX, month: HIJRI_MONTHS_PER_YEAR, day: lastLength },
-      HIJRI_NO_OFFSET
-    ),
-  };
+  const first = gregorianOfHijri({ year: HIJRI_YEAR_MIN, month: 1, day: 1 }, HIJRI_NO_OFFSET);
+  const last = gregorianOfHijri(
+    { year: HIJRI_YEAR_MAX, month: HIJRI_MONTHS_PER_YEAR, day: lastLength },
+    HIJRI_NO_OFFSET
+  );
+  const shift = (date: Date, days: number) =>
+    new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+  return { first: shift(first, Math.max(0, -offset)), last: shift(last, -Math.max(0, offset)) };
 };
 
 /** True for a year the Umm al-Qura table holds. */
