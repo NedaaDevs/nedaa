@@ -3,23 +3,8 @@ import WidgetKit
 import ActivityKit
 import AppIntents
 
-
-// MARK: - Shared Helpers
-
-private func iconForAlarmType(_ type: String) -> String {
-    switch type {
-    case "fajr": return "sun.horizon.fill"
-    case "jummah": return "building.columns.fill"
-    default: return "bell.fill"
-    }
-}
-
-private func colorForAlarmType(_ type: String) -> Color {
-    switch type {
-    case "fajr": return .orange
-    case "jummah": return .green
-    default: return .blue
-    }
+private func alarmURL(_ attributes: AlarmActivityAttributes) -> URL {
+    URL(string: "dev.nedaa.app://alarm?alarmId=\(attributes.alarmId)&alarmType=\(attributes.alarmType)")!
 }
 
 // MARK: - App Intent to Open Alarm Screen
@@ -58,70 +43,98 @@ struct AlarmLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: AlarmActivityAttributes.self) { context in
             LockScreenView(context: context)
-                .widgetURL(URL(string: "dev.nedaa.app://alarm?alarmId=\(context.attributes.alarmId)&alarmType=\(context.attributes.alarmType)"))
+                .widgetURL(alarmURL(context.attributes))
         } dynamicIsland: { context in
-            DynamicIsland {
+            let phase = AlarmActivityPhase.from(state: context.state.state, isStale: context.isStale)
+            let colors = AlarmSurfaceColors.island
+            let glyph = phase.glyph(alarmType: context.attributes.alarmType)
+            let title = context.attributes.title
+            let status = AlarmStatusText.resolve(phase, ringTime: context.attributes.triggerTime)
+
+            return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Image(systemName: iconForAlarmType(context.attributes.alarmType))
-                        .font(.title2)
-                        .foregroundColor(colorForAlarmType(context.attributes.alarmType))
+                    AlarmGlyphTile(systemName: glyph, colors: colors, side: 44)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text(context.attributes.triggerTime, style: .time)
-                        .font(.title2)
-                        .foregroundColor(.white)
+                    if phase.showsCountdown {
+                        AlarmCountdownText(triggerTime: context.attributes.triggerTime, size: 28)
+                            .foregroundStyle(colors.accent)
+                            .frame(maxWidth: 110, alignment: .trailing)
+                    }
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    Text(context.attributes.title)
-                        .font(.headline)
-                        .foregroundColor(.white)
+                    AlarmTitleBlock(
+                        title: context.attributes.title,
+                        phase: phase,
+                        triggerTime: context.attributes.triggerTime,
+                        colors: colors)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    if context.state.state == "firing" || context.isStale {
-                        Link(destination: URL(string: "dev.nedaa.app://alarm?alarmId=\(context.attributes.alarmId)&alarmType=\(context.attributes.alarmType)")!) {
-                            Text("Dismiss")
-                                .font(.headline)
-                                .foregroundColor(.white)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 10)
-                                .background(Color.red)
-                                .cornerRadius(20)
+                    if let action = phase.action {
+                        Link(destination: alarmURL(context.attributes)) {
+                            AlarmActionLabel(action: action, colors: colors, height: 44)
                         }
-                    } else if context.state.state == "snoozed" {
-                        Link(destination: URL(string: "dev.nedaa.app://alarm?alarmId=\(context.attributes.alarmId)&alarmType=\(context.attributes.alarmType)")!) {
-                            Text("Wake Now")
-                                .font(.headline)
-                                .foregroundColor(.white)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 10)
-                                .background(Color.purple)
-                                .cornerRadius(20)
-                        }
-                    } else {
-                        Text(context.attributes.triggerTime, style: .relative)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+                        .padding(.top, 4)
                     }
                 }
             } compactLeading: {
-                Image(systemName: context.state.state == "snoozed" ? "zzz" : iconForAlarmType(context.attributes.alarmType))
-                    .foregroundColor(context.state.state == "firing" ? .red : (context.state.state == "snoozed" ? .purple : colorForAlarmType(context.attributes.alarmType)))
+                AlarmIslandGlyph(systemName: glyph, title: title, status: status, colors: colors)
             } compactTrailing: {
-                if context.state.state == "firing" || context.isStale {
-                    Image(systemName: "bell.fill")
-                        .foregroundColor(.red)
-                } else {
-                    Text(context.attributes.triggerTime, style: .timer)
+                if phase.showsCountdown {
+                    AlarmCountdownText(triggerTime: context.attributes.triggerTime, size: 15)
+                        .foregroundStyle(colors.accent)
                         .frame(width: 50)
-                        .monospacedDigit()
-                        .foregroundColor(context.state.state == "snoozed" ? .purple : .white)
+                } else {
+                    Image(systemName: "bell.fill")
+                        .foregroundStyle(colors.accent)
+                        .accessibilityHidden(true)
                 }
             } minimal: {
-                Image(systemName: (context.state.state == "firing" || context.isStale) ? "bell.fill" : (context.state.state == "snoozed" ? "zzz" : iconForAlarmType(context.attributes.alarmType)))
-                    .foregroundColor((context.state.state == "firing" || context.isStale) ? .red : (context.state.state == "snoozed" ? .purple : colorForAlarmType(context.attributes.alarmType)))
+                AlarmIslandGlyph(systemName: glyph, title: title, status: status, colors: colors)
             }
-            .widgetURL(URL(string: "dev.nedaa.app://alarm?alarmId=\(context.attributes.alarmId)&alarmType=\(context.attributes.alarmType)"))
+            .keylineTint(colors.accent)
+            .widgetURL(alarmURL(context.attributes))
         }
+    }
+}
+
+// MARK: - Parts
+
+/// A countdown the system ticks without waking the extension.
+@available(iOS 16.2, *)
+struct AlarmCountdownText: View {
+    let triggerTime: Date
+    let size: CGFloat
+
+    var body: some View {
+        Text(triggerTime, style: .timer)
+            .font(AlarmSurfaceFont.countdown(size, relativeTo: size > 20 ? .title : .body))
+            .multilineTextAlignment(.trailing)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+    }
+}
+
+/// The alarm's name over one line of status.
+@available(iOS 16.2, *)
+struct AlarmTitleBlock: View {
+    let title: String
+    let phase: AlarmActivityPhase
+    let triggerTime: Date
+    let colors: AlarmSurfaceColors
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(AlarmSurfaceFont.name(title, size: 17, relativeTo: .headline))
+                .foregroundStyle(colors.fg)
+                .lineLimit(1)
+            Text(verbatim: AlarmStatusText.resolve(phase, ringTime: triggerTime))
+                .font(AlarmSurfaceFont.ui(15, .regular, relativeTo: .subheadline))
+                .foregroundStyle(colors.muted)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -130,75 +143,40 @@ struct AlarmLiveActivity: Widget {
 @available(iOS 16.2, *)
 struct LockScreenView: View {
     let context: ActivityViewContext<AlarmActivityAttributes>
-
-    private var isFiringOrStale: Bool {
-        context.state.state == "firing" || context.isStale
-    }
-
-    private var isSnoozed: Bool {
-        context.state.state == "snoozed"
-    }
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let phase = AlarmActivityPhase.from(state: context.state.state, isStale: context.isStale)
+        let colors = AlarmSurfaceColors.forScheme(colorScheme)
+
         VStack(spacing: 12) {
-            HStack(spacing: 16) {
-                Image(systemName: isSnoozed ? "zzz" : iconForAlarmType(context.attributes.alarmType))
-                    .font(.largeTitle)
-                    .foregroundColor(isFiringOrStale ? .red : (isSnoozed ? .purple : colorForAlarmType(context.attributes.alarmType)))
+            HStack(spacing: 12) {
+                AlarmGlyphTile(
+                    systemName: phase.glyph(alarmType: context.attributes.alarmType),
+                    colors: colors,
+                    side: 44)
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(context.attributes.title)
-                        .font(.headline)
-                        .foregroundColor(.primary)
+                AlarmTitleBlock(
+                    title: context.attributes.title,
+                    phase: phase,
+                    triggerTime: context.attributes.triggerTime,
+                    colors: colors)
 
-                    if isFiringOrStale {
-                        Text("Time to wake up!")
-                            .font(.subheadline)
-                            .foregroundColor(.orange)
-                    } else if isSnoozed {
-                        Text(context.attributes.triggerTime, style: .relative)
-                            .font(.subheadline)
-                            .foregroundColor(.purple)
-                    } else {
-                        Text(context.attributes.triggerTime, style: .relative)
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                    }
+                if phase.showsCountdown {
+                    AlarmCountdownText(triggerTime: context.attributes.triggerTime, size: 28)
+                        .foregroundStyle(colors.fg)
+                        .frame(maxWidth: 110, alignment: .trailing)
                 }
-
-                Spacer()
-
-                Text(context.attributes.triggerTime, style: .time)
-                    .font(.title2)
-                    .fontWeight(.semibold)
-                    .foregroundColor(.primary)
             }
 
-            if isFiringOrStale {
-                Link(destination: URL(string: "dev.nedaa.app://alarm?alarmId=\(context.attributes.alarmId)&alarmType=\(context.attributes.alarmType)")!) {
-                    Text("Dismiss")
-                        .font(.headline)
-                        .fontWeight(.semibold)
-                        .foregroundColor(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .background(Color.red)
-                        .cornerRadius(25)
-                }
-            } else if isSnoozed {
-                Link(destination: URL(string: "dev.nedaa.app://alarm?alarmId=\(context.attributes.alarmId)&alarmType=\(context.attributes.alarmType)")!) {
-                    Text("Wake Now")
-                        .font(.headline)
-                        .fontWeight(.semibold)
-                        .foregroundColor(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .background(Color.purple)
-                        .cornerRadius(25)
+            if let action = phase.action {
+                Link(destination: alarmURL(context.attributes)) {
+                    AlarmActionLabel(action: action, colors: colors, height: 48)
                 }
             }
         }
-        .padding()
-        .activityBackgroundTint(Color(.systemBackground).opacity(0.9))
+        .padding(16)
+        .activityBackgroundTint(colors.surface)
+        .activitySystemActionForegroundColor(colors.fg)
     }
 }
