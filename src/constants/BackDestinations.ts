@@ -69,6 +69,7 @@ export const BACK_DESTINATION = {
     route: "settings/alarm",
     href: "/settings/alarm",
     title: "alarm.settings.title",
+    sky: true,
   },
   SETTINGS_NOTIFICATION: {
     route: "settings/notification",

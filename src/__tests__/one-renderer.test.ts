@@ -669,6 +669,24 @@ const ONE_RENDERER: readonly Rule[] = [
       },
     ],
   },
+  // The Alarms screen and its hero say when an alarm next rings alike.
+  {
+    concept: "an alarm's next ring time",
+    shows: /alarm\.settings\.firesAt|\buse(AlarmRingTime|RingLine)\(/,
+    // The hook alone writes the line: a file that names its key does not.
+    drawsWith: /^(?![\s\S]*"alarm\.settings\.firesAt")[\s\S]*\buse(AlarmRingTime|RingLine)\(/,
+    home: "hooks/useAlarmRingTime.ts",
+    fails: [
+      {
+        path: "components/alarm/Fixture.tsx",
+        text: 't("alarm.settings.firesAt", { day, time })',
+      },
+      {
+        path: "components/alarm/BothFixture.tsx",
+        text: 'const ring = useAlarmRingTime(type);\nt("alarm.settings.firesAt", { day, time });',
+      },
+    ],
+  },
   // The Hijri grid and the jump panel's months mark today alike.
   {
     concept: "the Hijri calendar's today mark",

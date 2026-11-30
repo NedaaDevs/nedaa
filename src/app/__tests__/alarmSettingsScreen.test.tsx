@@ -13,6 +13,7 @@ import {
   ALARM_TYPE,
   type AlarmPermissionId,
 } from "@/constants/Alarm";
+import { ALARM_HUB_PART, ALARM_ISSUE_LABEL_KEY } from "@/constants/AlarmHub";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { E2E_ID } from "@/constants/E2E";
 import { WAKE_TASK_ID } from "@/constants/WakeTask";
@@ -31,6 +32,7 @@ import { holdHydration } from "@/test-helpers/hydration";
 import { normalizeRoutePath } from "@/test-helpers/routeTree";
 import { ThemeProvider } from "@/test-helpers/theme";
 import { readAlarmPermissions, type AlarmPermission } from "@/utils/alarmPermissions";
+import { ISSUE_CATEGORIES } from "@/utils/alarmReport";
 import { deviceTimeZone } from "@/utils/date";
 import { spokenClockTime } from "@/utils/spokenClockTime";
 import { wakeTaskFor } from "@/utils/wakeTasks";
@@ -43,7 +45,10 @@ jest.mock("@/utils/alarmPermissions", () => ({
   readAlarmPermissions: jest.fn(),
   requestAlarmPermission: jest.fn(),
 }));
-jest.mock("@/utils/alarmReport", () => ({}));
+// The report's writers reach native modules; the sheet needs only the categories.
+jest.mock("@/utils/alarmReport", () => ({
+  ISSUE_CATEGORIES: jest.requireActual("@/utils/alarmReport").ISSUE_CATEGORIES,
+}));
 
 const Pathname = () => <Text testID="pathname">{usePathname()}</Text>;
 
@@ -88,8 +93,16 @@ const pageTitle = (id: AlarmPermissionId) => t(ALARM_PERMISSION_TITLE_KEY[id]);
 const reportProblem = () =>
   screen.findByRole("button", { name: t("alarm.settings.reportProblem") });
 const notNow = () => screen.queryByRole("button", { name: t("common.notNow") });
+/** What a screen reader says for the hero, which reads as one. */
+const heroLabel = (): string =>
+  within(screen.getByTestId(ALARM_HUB_PART.HERO)).getAllByLabelText(/./)[0].props
+    .accessibilityLabel;
 /** `text` as a pattern that matches only itself. */
 const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const skippedRow = () =>
+  screen.queryByRole("button", {
+    name: new RegExp(`^${literal(t("alarm.hub.skipped.title"))}`),
+  });
 /** The list row that opens one alarm's page; its name starts with the title. */
 const alarmRow = (title: string) =>
   screen.findByRole("button", {
@@ -160,7 +173,7 @@ describe("Alarm settings city gate", () => {
     expect(await screen.findByText(t("alarm.settings.cityNeeded.title"))).toBeTruthy();
     expect(screen.getByText(t("alarm.settings.cityNeeded.body"))).toBeTruthy();
     expect(screen.queryByText(pageTitle(N))).toBeNull();
-    expect(screen.queryByLabelText(t("a11y.stepProgress", { current: 1, total: 5 }))).toBeNull();
+    expect(screen.queryByTestId(ALARM_HUB_PART.GATE_PROGRESS)).toBeNull();
     expect(notNow()).toBeNull();
   });
 
@@ -285,10 +298,9 @@ describe("Alarm settings list", () => {
     expect(within(fajr).queryByText(new RegExp(t("alarm.settings.today")))).toBeNull();
   });
 
-  // The description is the row's standing text, so the name leaves it out.
-  it("speaks every other line the row draws, in reading order", async () => {
+  // The row draws its name, one summary and a trailing time; the name reads all.
+  it("speaks every line the row draws, in reading order", async () => {
     useAlarmSettingsStore.getState().setEnabled(ALARM_TYPE.FAJR, true);
-    useAlarmStreakStore.setState({ streak: 3 });
     const rings = daysFromNow(2).getTime();
     const real = fajrRecord("fajr-real", rings);
     useAlarmStore.setState({ scheduledAlarms: { [real.alarmId]: real } });
@@ -296,22 +308,24 @@ describe("Alarm settings list", () => {
 
     const fajr = await alarmRow(t("alarm.settings.fajrAlarm"));
     const weekday = new Date(rings).toLocaleDateString(i18n.language, { weekday: "long" });
-    expect(within(fajr).getByText(new RegExp(weekday))).toBeTruthy();
-    expect(within(fajr).getByText(t("alarm.settings.streakStat", { count: 3 }))).toBeTruthy();
-    const description = t("alarm.settings.fajrDescription");
-    const [title, status, summary, ...rest] = within(fajr)
+    expect(within(fajr).getByTestId(ALARM_HUB_PART.ROW_STATE)).toHaveTextContent(weekday);
+    expect(within(fajr).getByTestId(ALARM_HUB_PART.ROW_TIME)).toHaveTextContent(CLOCK_DIGITS);
+    expect(within(fajr).queryByText(t("alarm.settings.fajrDescription"))).toBeNull();
+    const [title, summary] = within(fajr)
       .getAllByText(/./)
-      .map((node) => String(node.props.children))
-      .filter((text) => text !== description);
-    expect(rest).toHaveLength(2);
+      .map((node) => String(node.props.children));
+    expect(title).toBe(t("alarm.settings.fajrAlarm"));
     expect(fajr).toHaveAccessibleName(
-      [
-        `${title}, ${status}`,
-        summary,
-        spokenRing(rings),
-        t("a11y.alarm.streak", { count: 3 }),
-      ].join(". ")
+      [`${title}, ${t("common.on")}`, summary, spokenRing(rings)].join(". ")
     );
+  });
+
+  it("marks an alarm that is off with Off and no time", async () => {
+    await renderScreen();
+
+    const friday = await alarmRow(t("alarm.settings.fridayAlarm"));
+    expect(within(friday).getByTestId(ALARM_HUB_PART.ROW_STATE)).toHaveTextContent(t("common.off"));
+    expect(within(friday).queryByTestId(ALARM_HUB_PART.ROW_TIME)).toBeNull();
   });
 
   // The summary reads the task stack, which the legacy challenge cannot name.
@@ -334,17 +348,18 @@ describe("Alarm settings list", () => {
   });
 
   // A screen reader says 🌅 as "sunrise", which is also a prayer time here.
-  it("speaks the streak without its emoji", async () => {
+  it("shows the streak in the hero and speaks it without its emoji", async () => {
     useAlarmSettingsStore.getState().setEnabled(ALARM_TYPE.FAJR, true);
     useAlarmStreakStore.setState({ streak: 3 });
+    armFajr();
     await renderScreen();
 
+    const hero = await screen.findByTestId(ALARM_HUB_PART.HERO);
+    expect(within(hero).getByText(t("alarm.settings.streakStat", { count: 3 }))).toBeTruthy();
+    expect(heroLabel()).toContain(t("a11y.alarm.streak", { count: 3 }));
+    expect(heroLabel()).not.toMatch(EMOJI);
     const fajr = await alarmRow(t("alarm.settings.fajrAlarm"));
-    expect(within(fajr).getByText(t("alarm.settings.streakStat", { count: 3 }))).toBeTruthy();
-    expect(fajr).toHaveAccessibleName(
-      new RegExp(`\\. ${literal(t("a11y.alarm.streak", { count: 3 }))}$`)
-    );
-    expect(fajr).not.toHaveAccessibleName(EMOJI);
+    expect(within(fajr).queryByText(t("alarm.settings.streakStat", { count: 3 }))).toBeNull();
   });
 
   // Arabic speech reads "م" as its own period word, so the time is in words.
@@ -388,8 +403,8 @@ describe("Alarm settings list", () => {
     );
   });
 
-  // A one-day streak is not drawn, so the name ends at the ring time.
-  it("leaves out a streak the row does not draw", async () => {
+  // A one-day streak is not drawn, so the hero's name ends at the ring time.
+  it("leaves out a streak the hero does not draw", async () => {
     useAlarmSettingsStore.getState().setEnabled(ALARM_TYPE.FAJR, true);
     useAlarmStreakStore.setState({ streak: 1 });
     const rings = daysFromNow(2).getTime();
@@ -397,8 +412,9 @@ describe("Alarm settings list", () => {
     useAlarmStore.setState({ scheduledAlarms: { [real.alarmId]: real } });
     await renderScreen();
 
-    const fajr = await alarmRow(t("alarm.settings.fajrAlarm"));
-    expect(fajr).toHaveAccessibleName(new RegExp(`\\. ${literal(spokenRing(rings))}$`));
+    await screen.findByTestId(ALARM_HUB_PART.HERO);
+    expect(heroLabel()).toContain(spokenRing(rings));
+    expect(heroLabel()).not.toContain(t("a11y.alarm.streak", { count: 1 }));
   });
 
   it("gives no ring time when only a rehearsal is pending", async () => {
@@ -408,6 +424,77 @@ describe("Alarm settings list", () => {
 
     const fajr = await alarmRow(t("alarm.settings.fajrAlarm"));
     expect(within(fajr).queryByText(new RegExp(t("alarm.settings.today")))).toBeNull();
+    expect(screen.getByText(t("alarm.hub.hero.onTitle"))).toBeTruthy();
+  });
+});
+
+describe("Alarm settings hero", () => {
+  it("leads with the next Fajr ring time once the alarm is armed", async () => {
+    useAlarmSettingsStore.getState().setEnabled(ALARM_TYPE.FAJR, true);
+    const rings = afternoonRing();
+    const real = fajrRecord("fajr-real", rings);
+    useAlarmStore.setState({ scheduledAlarms: { [real.alarmId]: real } });
+    await renderScreen();
+
+    const hero = await screen.findByTestId(ALARM_HUB_PART.HERO);
+    expect(within(hero).getByText(t("alarm.hub.hero.readyTitle"))).toBeTruthy();
+    expect(within(hero).getByText(t("alarm.hub.hero.ready"))).toBeTruthy();
+    expect(within(hero).getByText(t("alarm.hub.hero.rings"))).toBeTruthy();
+    expect(within(hero).getByText(CLOCK_DIGITS)).toBeTruthy();
+    // Read in drawn order, and the note's full stop is not doubled.
+    const head = t("a11y.sentences", {
+      first: t("alarm.hub.hero.readyTitle"),
+      second: t("alarm.hub.hero.follows"),
+    });
+    const ringLine = t("a11y.join", {
+      first: t("alarm.hub.hero.rings"),
+      second: spokenRing(rings),
+    });
+    expect(heroLabel()).toBe(`${head} ${ringLine}`);
+  });
+
+  it("says the Fajr alarm is off, with no time", async () => {
+    await renderScreen();
+
+    const hero = await screen.findByTestId(ALARM_HUB_PART.HERO);
+    expect(within(hero).getByText(t("alarm.hub.hero.offTitle"))).toBeTruthy();
+    expect(within(hero).queryByText(t("alarm.hub.hero.rings"))).toBeNull();
+    expect(within(hero).getByText(t("common.off"))).toBeTruthy();
+  });
+});
+
+describe("Alarm settings device check", () => {
+  it("confirms the device is ready when every permission is granted", async () => {
+    missing();
+    await renderScreen();
+
+    expect(await screen.findByTestId(ALARM_HUB_PART.DEVICE_READY)).toBeTruthy();
+    expect(screen.getByText(t("alarm.hub.deviceReady.title"))).toBeTruthy();
+    expect(skippedRow()).toBeNull();
+  });
+
+  // No permissions to read means the device cannot ring alarms at all.
+  it("claims nothing when the device reports no alarm permissions", async () => {
+    await renderScreen();
+    await reportProblem();
+
+    expect(screen.queryByTestId(ALARM_HUB_PART.DEVICE_READY)).toBeNull();
+    expect(skippedRow()).toBeNull();
+  });
+
+  it("offers the skipped settings again in place of the confirmation", async () => {
+    missing(O);
+    await renderScreen();
+    await screen.findByText(pageTitle(O));
+    await userEvent.press(notNow()!);
+
+    await reportProblem();
+    expect(screen.queryByTestId(ALARM_HUB_PART.DEVICE_READY)).toBeNull();
+    const row = skippedRow()!;
+    expect(row.props.accessibilityHint).toBe(t("a11y.alarm.skippedHint"));
+    await userEvent.press(row);
+
+    expect(screen.getByText(pageTitle(O))).toBeTruthy();
   });
 });
 
@@ -426,11 +513,25 @@ describe("Alarm settings permission gate", () => {
     await renderScreen();
 
     expect(await screen.findByText(pageTitle(F))).toBeTruthy();
-    expect(screen.getByLabelText(t("a11y.stepProgress", { current: 3, total: 5 }))).toBeTruthy();
+    const done = t("a11y.alarm.setupProgress", { granted: 3, total: 5 });
+    expect(screen.getByLabelText(done)).toBeTruthy();
     await userEvent.press(notNow()!);
 
+    // A passed item is not done, so the bar holds at the granted count.
     expect(screen.getByText(pageTitle(B))).toBeTruthy();
-    expect(screen.getByLabelText(t("a11y.stepProgress", { current: 5, total: 5 }))).toBeTruthy();
+    const progress = screen.getByLabelText(done);
+    expect(progress).toBe(screen.getByTestId(ALARM_HUB_PART.GATE_PROGRESS));
+    expect(progress.props.accessibilityValue).toEqual({ min: 0, max: 5, now: 3 });
+  });
+
+  it("draws no progress for a lone missing permission page", async () => {
+    jest
+      .mocked(readAlarmPermissions)
+      .mockResolvedValue([{ id: E, granted: false, canRequestInApp: false }]);
+    await renderScreen();
+    await screen.findByText(pageTitle(E));
+
+    expect(screen.queryByTestId(ALARM_HUB_PART.GATE_PROGRESS)).toBeNull();
   });
 
   it("shows the alarms once every missing improvement is passed", async () => {
@@ -452,6 +553,24 @@ describe("Alarm settings permission gate", () => {
       const button = screen.getByRole("button", { name });
       expect(button).toHaveTextContent(name);
     }
+  });
+});
+
+describe("Alarm settings report dialog", () => {
+  it("asks what went wrong on a sheet, then moves on to the report", async () => {
+    await renderScreen();
+    await userEvent.press(await reportProblem());
+
+    expect(await screen.findByText(t("alarm.report.title"))).toBeTruthy();
+    const options = ISSUE_CATEGORIES.map((issue) =>
+      screen.getByRole("button", { name: t(ALARM_ISSUE_LABEL_KEY[issue]) })
+    );
+    expect(options).toHaveLength(ISSUE_CATEGORIES.length);
+
+    await userEvent.press(options[0]);
+
+    const last = ALARM_ISSUE_LABEL_KEY[ISSUE_CATEGORIES[ISSUE_CATEGORIES.length - 1]];
+    expect(screen.queryByRole("button", { name: t(last) })).toBeNull();
   });
 });
 
