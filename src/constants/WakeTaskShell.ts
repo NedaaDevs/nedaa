@@ -76,13 +76,10 @@ export const WAKE_TASK_NAME_KEY = {
 export const WAKE_TASK_ABOUT_KEY = {
   [WAKE_TASK_ID.MATH]: "alarm.task.about.math",
   [WAKE_TASK_ID.PATTERN]: "alarm.task.about.pattern",
-  [WAKE_TASK_ID.DHIKR]: "alarm.task.about.dhikr",
+  [WAKE_TASK_ID.DHIKR]: "alarm.task.about.dhikrWord",
   [WAKE_TASK_ID.PRAYERS]: "alarm.task.about.prayers",
   [WAKE_TASK_ID.TAP]: "alarm.task.about.tap",
 } as const satisfies Record<WakeTaskId, string>;
-
-/** The dhikr task's description once its reviewed board runs. */
-export const DHIKR_REVIEWED_ABOUT_KEY = "alarm.task.about.dhikrWord";
 
 /** Each difficulty's name, as the picker offers it. */
 export const WAKE_TASK_DIFFICULTY_KEY = {
@@ -106,11 +103,7 @@ export const TASK_TRIAL_PATH = "/alarm-trial";
 export const TASK_TRIAL_PARAM = {
   ALARM_TYPE: "alarmType",
   TASK: "task",
-  BOARDS: "boards",
 } as const;
-
-/** The trial's boards param that runs every board as reviewed. */
-export const TASK_TRIAL_REVIEWED = "reviewed";
 
 /** The trial's task param that runs the whole stack. */
 export const TASK_TRIAL_ALL = "all";

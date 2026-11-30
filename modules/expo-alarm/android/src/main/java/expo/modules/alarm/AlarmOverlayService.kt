@@ -21,7 +21,6 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
-import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -133,7 +132,6 @@ class AlarmOverlayService : Service() {
         override fun onSolved() = completeAlarm()
         override fun onStop() = completeAlarm(AlarmDatabase.OUTCOME_STOPPED)
         override fun onWayOut() = renderQuiet()
-        override fun onTyping(typing: Boolean) = takeTyping(typing)
     }
 
     private val quietListener = object : EmergencyQuietView.Listener {
@@ -339,7 +337,7 @@ class AlarmOverlayService : Service() {
         this.card = card
 
         rootLayout.addView(card)
-        // Scrolls when the card is taller than the screen, as with the keyboard open; centred when it fits.
+        // Scrolls when the card is taller than the screen; centred when it fits.
         val scroller = ScrollView(this).apply {
             isFillViewport = true
             setBackgroundColor(Color.parseColor(COLOR_BG))
@@ -371,8 +369,6 @@ class AlarmOverlayService : Service() {
             PixelFormat.TRANSLUCENT
         )
         params.gravity = Gravity.CENTER
-        // Shrinks above the keyboard; the scroller keeps the focused field in view.
-        params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
 
         try {
             windowManager?.addView(overlayView, params)
@@ -816,22 +812,6 @@ class AlarmOverlayService : Service() {
         quietRingId = null
         quietHandler.removeCallbacksAndMessages(null)
         quietView?.release()
-    }
-
-    // The window takes focus, and so the keyboard, only while a board types.
-    private fun takeTyping(typing: Boolean) {
-        if (!typing) {
-            overlayView?.let {
-                getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(it.windowToken, 0)
-            }
-        }
-        updateWindow { params ->
-            params.flags = if (typing) {
-                params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
-            } else {
-                params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-            }
-        }
     }
 
     private fun updateWindow(change: (WindowManager.LayoutParams) -> Unit) {

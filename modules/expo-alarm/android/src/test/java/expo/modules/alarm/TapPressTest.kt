@@ -93,7 +93,6 @@ class TapPressTest {
     fun theShellTextMatchesTheJs() {
         val native = mapOf(
             "PRAYER_PLACE_EMPTY" to PrayersBoard.PLACE_EMPTY,
-            "DHIKR_TASK_REVIEWED" to DhikrTask.REVIEWED.toString(),
         )
         val rows = sharedTable("shell-text.tsv")
         assertEquals(native.keys.toList(), rows.map { it[0] })

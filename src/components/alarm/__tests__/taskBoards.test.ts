@@ -1,45 +1,29 @@
 import DhikrBoard from "@/components/alarm/challenges/DhikrBoard";
-import DhikrChallenge from "@/components/alarm/challenges/DhikrChallenge";
-import { taskBoards } from "@/components/alarm/challenges/taskBoards";
+import { TASK_BOARDS } from "@/components/alarm/challenges/taskBoards";
 import { WAKE_TASK_ID, WAKE_TASK_IDS } from "@/constants/WakeTask";
-import {
-  DHIKR_REVIEWED_ABOUT_KEY,
-  WAKE_TASK_ABOUT_KEY,
-  WAKE_TASK_NAME_KEY,
-} from "@/constants/WakeTaskShell";
+import { AppLocale } from "@/enums/app";
+import i18n from "@/localization/i18n";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 
-const REVIEWED = [true, false] as const;
+const LANGUAGES = [AppLocale.EN, AppLocale.AR] as const;
 
-describe("taskBoards", () => {
-  it("runs the typed dhikr board and its description while the list is unreviewed", () => {
-    const dhikr = taskBoards(false)[WAKE_TASK_ID.DHIKR];
-
-    expect(dhikr.Component).toBe(DhikrChallenge);
-    expect(dhikr.aboutKey).toBe(WAKE_TASK_ABOUT_KEY[WAKE_TASK_ID.DHIKR]);
+describe("TASK_BOARDS", () => {
+  it("runs the dhikr word board for an alarm's dhikr task", () => {
+    expect(TASK_BOARDS[WAKE_TASK_ID.DHIKR].Component).toBe(DhikrBoard);
   });
 
-  it("runs the word board and its description once the list is reviewed", () => {
-    const dhikr = taskBoards(true)[WAKE_TASK_ID.DHIKR];
-
-    expect(dhikr.Component).toBe(DhikrBoard);
-    expect(dhikr.aboutKey).toBe(DHIKR_REVIEWED_ABOUT_KEY);
+  it.each(WAKE_TASK_IDS)("gives %s a name and a description in English and Arabic", (id) => {
+    const { titleKey, aboutKey } = TASK_BOARDS[id];
+    for (const lng of LANGUAGES) {
+      expect(i18n.exists(titleKey, { lng })).toBe(true);
+      // The tap description is counted, so it resolves only with a count.
+      expect(i18n.exists(aboutKey, { lng, count: 2 })).toBe(true);
+    }
   });
 
-  it.each(REVIEWED)("names the dhikr task alike either way (reviewed: %s)", (reviewed) => {
-    expect(taskBoards(reviewed)[WAKE_TASK_ID.DHIKR].titleKey).toBe(
-      WAKE_TASK_NAME_KEY[WAKE_TASK_ID.DHIKR]
-    );
-  });
-
-  it("changes no other task's board", () => {
-    WAKE_TASK_IDS.filter((id) => id !== WAKE_TASK_ID.DHIKR).forEach((id) => {
-      const [reviewed, unreviewed] = REVIEWED.map((flag) => taskBoards(flag)[id]);
-      expect(reviewed.Component).toBe(unreviewed.Component);
-      expect(reviewed.titleKey).toBe(unreviewed.titleKey);
-      expect(reviewed.aboutKey).toBe(WAKE_TASK_ABOUT_KEY[id]);
-      expect(unreviewed.aboutKey).toBe(WAKE_TASK_ABOUT_KEY[id]);
-    });
+  it("describes each task with its own copy", () => {
+    const abouts = WAKE_TASK_IDS.map((id) => i18n.t(TASK_BOARDS[id].aboutKey, { count: 2 }));
+    expect(new Set(abouts).size).toBe(WAKE_TASK_IDS.length);
   });
 });

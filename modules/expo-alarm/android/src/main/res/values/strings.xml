@@ -134,12 +134,6 @@
     <string name="overlay_task_dhikr_completed_spoken">This dhikr is completed with: %1$s. %2$s</string>
     <string name="overlay_task_dhikr_gap">missing word</string>
     <string name="overlay_task_dhikr_another_spoken">Another dhikr. %1$s</string>
-    <string name="overlay_task_dhikr_type_hint">Type it in Arabic or in Latin letters</string>
-    <string name="overlay_task_dhikr_type_field">Type here</string>
-    <string name="overlay_task_dhikr_type_submit">Submit</string>
-    <string name="overlay_task_dhikr_type_wrong">Wrong answer, try again</string>
-    <string name="overlay_task_dhikr_type_phrase">Dhikr to type: %2$s</string>
-    <string name="overlay_task_dhikr_type_new">Wrong answer. New dhikr to type: %2$s</string>
     <string name="overlay_task_prayers_ask">Tap from %1$s to %2$s.</string>
     <string name="overlay_task_prayers_wrong">Not %1$s yet.</string>
     <string name="overlay_task_prayers_dealt">The cards were dealt again.</string>

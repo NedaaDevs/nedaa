@@ -154,37 +154,3 @@ export const SNOOZE_MAX_COUNTS: SnoozeMaxCount[] = [1, 2, 3];
 export const CHALLENGE_TYPES: ChallengeType[] = Object.values(CHALLENGE_TYPE);
 
 export const CHALLENGE_DIFFICULTIES: ChallengeDifficulty[] = Object.values(CHALLENGE_DIFFICULTY);
-
-export interface DhikrPhrase {
-  arabic: string;
-  transliteration: string;
-}
-
-// Dhikr typing challenge pool by difficulty; locale-independent content.
-// DhikrTypedRun.kt holds the same pool, pinned by fixtures/dhikr-phrases.tsv.
-export const DHIKR_PHRASES: Record<ChallengeDifficulty, DhikrPhrase[]> = {
-  easy: [
-    { arabic: "سبحان الله", transliteration: "Subhanallah" },
-    { arabic: "الحمد لله", transliteration: "Alhamdulillah" },
-    { arabic: "الله أكبر", transliteration: "Allahu Akbar" },
-  ],
-  medium: [
-    { arabic: "سبحان الله وبحمده", transliteration: "Subhanallahi wa bihamdihi" },
-    { arabic: "لا إله إلا الله", transliteration: "La ilaha illa Allah" },
-    { arabic: "أستغفر الله", transliteration: "Astaghfirullah" },
-    {
-      arabic: "أعوذ بالله من الشيطان الرجيم",
-      transliteration: "A'udhu billahi minash shaytanir rajim",
-    },
-  ],
-  hard: [
-    {
-      arabic: "لا حول ولا قوة إلا بالله",
-      transliteration: "La hawla wa la quwwata illa billah",
-    },
-    {
-      arabic: "سبحان الله وبحمده سبحان الله العظيم",
-      transliteration: "Subhanallahi wa bihamdihi subhanallahil azim",
-    },
-  ],
-};

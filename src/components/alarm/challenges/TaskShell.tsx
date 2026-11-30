@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import EmergencyQuiet from "@/components/alarm/challenges/EmergencyQuiet";
 import QuietBanner from "@/components/alarm/challenges/QuietBanner";
 import QuietStrip from "@/components/alarm/challenges/QuietStrip";
-import { REVIEWED_BOARDS, TASK_BOARDS, type Board } from "@/components/alarm/challenges/taskBoards";
+import { TASK_BOARDS, type Board } from "@/components/alarm/challenges/taskBoards";
 import { Box } from "@/components/ui/box";
 import { Button } from "@/components/ui/button";
 import { HStack } from "@/components/ui/hstack";
@@ -72,8 +72,6 @@ type AlarmRun = {
 type TrialRun = {
   mode: typeof TASK_SHELL_MODE.TRIAL;
   tasks: NonEmptyTasks;
-  /** Runs every board as reviewed, e.g. a dhikr list still under review. */
-  reviewed?: boolean;
   onComplete: () => void;
   onBack: () => void;
 };
@@ -155,9 +153,7 @@ const TaskShell = (props: Props) => {
   };
 
   const task = tasks[position.task];
-  const boards =
-    props.mode === TASK_SHELL_MODE.TRIAL && props.reviewed ? REVIEWED_BOARDS : TASK_BOARDS;
-  const board: Board = boards[task.id];
+  const board: Board = TASK_BOARDS[task.id];
   const draw = (item: number) =>
     setDrawn((memory) => ({ ...memory, [task.id]: [...(memory[task.id] ?? []), item] }));
   const steps = stepsOf(task);

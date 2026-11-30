@@ -22,9 +22,6 @@ const FILL: keyof TextStyle = "backgroundColor";
 /** The primitives, which `fieldInk.test.tsx` renders, and the Quran reader. */
 const OUTSIDE = ["src/components/ui/", "src/components/quran/"];
 
-/** Mounted only under the alarm screens' dark theme. */
-const DARK_ONLY = "src/components/alarm/challenges/";
-
 const THEMES = [AppMode.LIGHT, AppMode.DARK] as const;
 
 type Mode = (typeof THEMES)[number];
@@ -180,16 +177,15 @@ describe("raw field reader", () => {
 // A placeholder that outranks typed text reads as typed text.
 describe("raw text fields", () => {
   it("finds the app's raw fields", () => {
-    expect(FIELDS.length).toBeGreaterThan(1);
+    expect(FIELDS.length).toBeGreaterThan(0);
   });
 
   it.each(FIELDS)("%s reads the placeholder key", (_path, field) => {
     expect(field.placeholder).toBe(PLACEHOLDER_KEY);
   });
 
-  it.each(FIELDS)("%s keeps typed text above its placeholder", (path, field) => {
-    const themes: readonly Mode[] = path.startsWith(DARK_ONLY) ? [AppMode.DARK] : THEMES;
-    const problems = themes.flatMap((theme) =>
+  it.each(FIELDS)("%s keeps typed text above its placeholder", (_path, field) => {
+    const problems = THEMES.flatMap((theme) =>
       fieldInkProblems(inkIn(theme, field), config.themes[theme]).map((p) => `${theme} ${p}`)
     );
 

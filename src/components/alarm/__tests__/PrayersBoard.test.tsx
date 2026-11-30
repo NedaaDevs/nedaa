@@ -377,6 +377,5 @@ describe("PrayersBoard", () => {
     await advance(WRONG_CARD_HOLD_MS);
 
     expect(screen.queryByText(/%|\//)).toBeNull();
-    expect(screen.queryByText(t("alarm.challenge.wrongAnswer"))).toBeNull();
   });
 });

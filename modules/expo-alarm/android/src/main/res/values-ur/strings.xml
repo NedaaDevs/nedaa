@@ -70,11 +70,6 @@
     <string name="overlay_dismiss_instruction">الارم بند کرنے کے لیے بٹن ٹیپ کریں</string>
     <string name="overlay_dismiss_button">بند کریں</string>
 
-    <!-- Overlay - Typed Dhikr -->
-    <string name="overlay_task_dhikr_type_field">یہاں ٹائپ کریں</string>
-    <string name="overlay_task_dhikr_type_submit">جمع کریں</string>
-    <string name="overlay_task_dhikr_type_wrong">غلط جواب، دوبارہ کوشش کریں</string>
-
     <!-- Overlay - Notification -->
     <string name="overlay_notification_title">الارم فعال</string>
     <string name="overlay_notification_dismiss">بند کرنے کے لیے ٹیپ کریں</string>

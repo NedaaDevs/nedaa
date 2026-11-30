@@ -293,7 +293,6 @@ describe("DhikrBoard", () => {
     await advance(DHIKR_HOLD_MS.DEFAULT);
 
     expect(screen.queryByText(/%|\/|\d/)).toBeNull();
-    expect(screen.queryByText(t("alarm.challenge.wrongAnswer"))).toBeNull();
     expect(screen.queryByText(t("alarm.task.math.wrong"))).toBeNull();
   });
 });
