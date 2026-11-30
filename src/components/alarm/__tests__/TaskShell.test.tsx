@@ -29,11 +29,6 @@ import type { NonEmptyTasks, TaskRunSnapshot } from "@/utils/taskRun";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 const mockHaptic = jest.fn();
-// An alarm runs the boards of an unreviewed dhikr list.
-jest.mock("@/constants/DhikrTask", () => ({
-  ...jest.requireActual("@/constants/DhikrTask"),
-  DHIKR_TASK_REVIEWED: false,
-}));
 jest.mock("@/hooks/useHaptic", () => ({ useHaptic: () => mockHaptic }));
 jest.mock("@/hooks/useScreenReader", () => ({ useScreenReader: jest.fn(() => false) }));
 jest.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: jest.fn(() => false) }));
@@ -42,11 +37,8 @@ jest.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: jest.fn(() => f
 jest.mock("@/components/alarm/challenges/MathBoard", () =>
   jest.requireActual("@/test-helpers/taskBoardMock").mockBoard("math")
 );
-jest.mock("@/components/alarm/challenges/DhikrChallenge", () =>
-  jest.requireActual("@/test-helpers/taskBoardMock").mockBoard("dhikr")
-);
 jest.mock("@/components/alarm/challenges/DhikrBoard", () =>
-  jest.requireActual("@/test-helpers/taskBoardMock").mockBoard("dhikr word")
+  jest.requireActual("@/test-helpers/taskBoardMock").mockBoard("dhikr")
 );
 jest.mock("@/components/alarm/challenges/TapBoard", () =>
   jest.requireActual("@/test-helpers/taskBoardMock").mockBoard("tap")
@@ -127,10 +119,10 @@ const setUp = async (
   return { ...callbacks, ...view, user, solve, back, draw };
 };
 
-const setUpTrial = async (tasks: NonEmptyTasks, { reviewed }: { reviewed?: boolean } = {}) => {
+const setUpTrial = async (tasks: NonEmptyTasks) => {
   const callbacks = { onComplete: jest.fn(), onBack: jest.fn() };
   const view = await renderWithTheme(
-    <TaskShell mode={TASK_SHELL_MODE.TRIAL} tasks={tasks} reviewed={reviewed} {...callbacks} />
+    <TaskShell mode={TASK_SHELL_MODE.TRIAL} tasks={tasks} {...callbacks} />
   );
   const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
   const solve = (name: string) => user.press(screen.getByRole("button", { name: `solve ${name}` }));
@@ -691,7 +683,7 @@ describe("TaskShell", () => {
   describe("a dhikr task", () => {
     const DHIKR_2: WakeTask = { id: WAKE_TASK_ID.DHIKR, steps: 2 };
 
-    it("runs the gate's board in an alarm and an unflagged trial", async () => {
+    it("runs the word board in an alarm and in a trial", async () => {
       const first = await setUp([DHIKR_1]);
       expect(screen.getByRole("button", { name: "solve dhikr" })).toBeVisible();
       await first.unmount();
@@ -700,29 +692,22 @@ describe("TaskShell", () => {
       expect(screen.getByRole("button", { name: "solve dhikr" })).toBeVisible();
     });
 
-    it("runs the reviewed board in a trial that asks for it", async () => {
-      await setUpTrial([DHIKR_1, TAP], { reviewed: true });
-
-      expect(screen.getByRole("button", { name: "solve dhikr word" })).toBeVisible();
-      expect(screen.queryByRole("button", { name: "solve dhikr" })).toBeNull();
-    });
-
     it("hands each step the rows the run has shown", async () => {
-      const { solve, draw } = await setUpTrial([DHIKR_2, TAP], { reviewed: true });
+      const { solve, draw } = await setUpTrial([DHIKR_2, TAP]);
       expect(screen.queryByText(/drew/)).toBeNull();
 
-      await draw("dhikr word");
-      await draw("dhikr word");
-      await solve("dhikr word");
+      await draw("dhikr");
+      await draw("dhikr");
+      await solve("dhikr");
 
       expect(screen.getByText(t("alarm.task.stepOf", { step: 2, total: 2 }))).toBeVisible();
-      expect(screen.getByText("dhikr word drew 0,1")).toBeVisible();
+      expect(screen.getByText("dhikr drew 0,1")).toBeVisible();
     });
 
     it("keeps one task's memory from another's board", async () => {
-      const { solve, draw } = await setUpTrial([DHIKR_1, TAP], { reviewed: true });
-      await draw("dhikr word");
-      await solve("dhikr word");
+      const { solve, draw } = await setUpTrial([DHIKR_1, TAP]);
+      await draw("dhikr");
+      await solve("dhikr");
       await advance(HANDOVER_HOLD_MS);
 
       expect(screen.getByRole("button", { name: "solve tap" })).toBeVisible();

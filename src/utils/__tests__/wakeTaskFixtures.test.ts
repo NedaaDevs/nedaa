@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { CHALLENGE_DIFFICULTY } from "expo-alarm";
 
 import { PRESS_SCALE } from "@/components/ui/pressable/pressScale";
-import { DHIKR_TASK_REVIEWED, DHIKR_TASK_ROWS } from "@/constants/DhikrTask";
+import { DHIKR_TASK_ROWS } from "@/constants/DhikrTask";
 import { RINGING_HALO, RINGING_TYPE } from "@/constants/AlarmRinging";
 import {
   DEFAULT_EMERGENCY_QUIET_ALLOWANCE,
@@ -660,7 +660,6 @@ describe("shell-text.tsv", () => {
   /** The JS text each row pins; the native boards read the same rows. */
   const SHELL_TEXT: Record<string, string> = {
     PRAYER_PLACE_EMPTY,
-    DHIKR_TASK_REVIEWED: String(DHIKR_TASK_REVIEWED),
   };
 
   const rows = readCases("shell-text.tsv");

@@ -21,12 +21,6 @@ class NativeBoardsTest {
         }
     }
 
-    @Test
-    fun theGateDefaultsToTheReviewFlag() {
-        val dhikr = stack("id=${WakeTasks.Board.DHIKR.id}")
-        assertEquals(NativeBoards.kindOf(dhikr.single(), DhikrTask.REVIEWED), NativeBoards.kindOf(dhikr.single()))
-    }
-
     // Only "none" stores no stack, so only it keeps the plain dismiss.
     @Test
     fun aStoredChallengeWithNoStackRunsTheShellUnlessItIsNone() {
@@ -44,38 +38,26 @@ class NativeBoardsTest {
     }
 
     @Test
-    fun underReviewDhikrTypesItsPhraseAndEveryOtherTaskRunsItsOwnBoard() {
+    fun everyTaskRunsItsOwnBoard() {
         for (board in WakeTasks.Board.entries) {
-            val kind = NativeBoards.kindOf(stack("id=${board.id}").single(), dhikrReviewed = false)
-            assertEquals(board.id, KIND_UNDER_REVIEW[board], kind)
+            assertEquals(board.id, KIND[board], NativeBoards.kindOf(stack("id=${board.id}").single()))
         }
     }
 
+    // A dhikr challenge saved with no stack runs the word board.
     @Test
-    fun reviewedDhikrRunsItsOwnBoard() {
-        for (board in WakeTasks.Board.entries) {
-            val kind = NativeBoards.kindOf(stack("id=${board.id}").single(), dhikrReviewed = true)
-            assertEquals(board.id, KIND_REVIEWED[board], kind)
+    fun aSavedDhikrChallengeRunsTheWordBoard() {
+        for (difficulty in WakeTasks.DIFFICULTIES) {
+            val derived = WakeTasks.resolve(WakeTasks.Challenge(WakeTasks.CHALLENGE_DHIKR, difficulty, 3), null)
+            assertEquals(difficulty, NativeBoards.Kind.DHIKR, NativeBoards.kindOf(derived.single()))
         }
     }
 
     @Test
     fun prayersPatternAndDhikrAreHeadedByTheirTaskNames() {
         for (board in listOf(WakeTasks.Board.PRAYERS, WakeTasks.Board.PATTERN, WakeTasks.Board.DHIKR)) {
-            val kind = NativeBoards.kindOf(stack("id=${board.id}").single(), dhikrReviewed = true)
+            val kind = NativeBoards.kindOf(stack("id=${board.id}").single())
             assertEquals(board.id, TaskBoards.nameOf(board), TaskBoards.headingOf(kind))
-        }
-    }
-
-    @Test
-    fun theTypedDhikrIsHeadedByTheTaskName() {
-        assertEquals(TaskBoards.nameOf(WakeTasks.Board.DHIKR), TaskBoards.headingOf(NativeBoards.Kind.DHIKR_TYPED))
-    }
-
-    @Test
-    fun onlyTheTypedDhikrTakesTyping() {
-        for (kind in NativeBoards.Kind.entries) {
-            assertEquals(kind.name, kind == NativeBoards.Kind.DHIKR_TYPED, NativeBoards.takesTyping(kind))
         }
     }
 
@@ -87,14 +69,12 @@ class NativeBoardsTest {
     }
 
     private companion object {
-        val KIND_UNDER_REVIEW = mapOf(
+        val KIND = mapOf(
             WakeTasks.Board.MATH to NativeBoards.Kind.MATH_CARDS,
             WakeTasks.Board.TAP to NativeBoards.Kind.TAP,
             WakeTasks.Board.PATTERN to NativeBoards.Kind.PATTERN,
             WakeTasks.Board.PRAYERS to NativeBoards.Kind.PRAYERS,
-            WakeTasks.Board.DHIKR to NativeBoards.Kind.DHIKR_TYPED,
+            WakeTasks.Board.DHIKR to NativeBoards.Kind.DHIKR,
         )
-
-        val KIND_REVIEWED = KIND_UNDER_REVIEW + (WakeTasks.Board.DHIKR to NativeBoards.Kind.DHIKR)
     }
 }

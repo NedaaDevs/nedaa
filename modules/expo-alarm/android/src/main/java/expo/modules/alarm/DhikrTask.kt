@@ -1,7 +1,7 @@
 package expo.modules.alarm
 
-// The JS src/constants/DhikrTask.ts: the review flag and the rows, as the app
-// holds them. dhikr-rows.tsv and shell-text.tsv pin the two.
+// The JS src/constants/DhikrTask.ts rows, as the app holds them; dhikr-rows.tsv
+// pins them.
 object DhikrTask {
 
     // One gap in one dhikr: the words around it, its word and three others.
@@ -13,9 +13,6 @@ object DhikrTask {
         val answer: String,
         val others: List<String>,
     )
-
-    // While false, a lone dhikr task types its phrase and a stacked one runs tap.
-    const val REVIEWED = false
 
     val ROWS: List<Row> = listOf(
         Row(38, "سَمِعَ اللَّهُ لِمَنْ ", "", "حَمِدَهُ", listOf("شَكَرَهُ", "ذَكَرَهُ", "دَعَاهُ")),

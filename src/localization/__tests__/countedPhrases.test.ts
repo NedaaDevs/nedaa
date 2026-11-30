@@ -424,22 +424,6 @@ describe("the night timings note", () => {
   });
 });
 
-describe("the dhikr challenge's spoken phrase", () => {
-  const values = { arabic: "سبحان الله", transliteration: "SubhanAllah" };
-
-  it("reads the Arabic phrase to an Arabic voice", () => {
-    expect(i18n.t("a11y.alarm.dhikrPhrase", { ...values, lng: AppLocale.AR })).toBe(
-      "الذِّكر المطلوب كتابته: سبحان الله"
-    );
-  });
-
-  it("reads the transliteration in English", () => {
-    expect(i18n.t("a11y.alarm.dhikrPhrase", { ...values, lng: AppLocale.EN })).toBe(
-      "Dhikr to type: SubhanAllah"
-    );
-  });
-});
-
 describe("the custom sound size limit", () => {
   it.each(Object.entries(LOCALES))("states the enforced limit in %s", (_, locale) => {
     const strings: Record<string, unknown> = locale;
