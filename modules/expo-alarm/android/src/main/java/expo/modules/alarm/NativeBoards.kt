@@ -5,7 +5,7 @@ object NativeBoards {
 
     enum class Kind { TAP, MATH_CARDS, PRAYERS, PATTERN, DHIKR }
 
-    // As JS TASK_BOARDS.
+    // As JS TASK_BOARDS; wake-task-boards.tsv pins both.
     fun kindOf(task: WakeTasks.Task): Kind = when (task.board) {
         WakeTasks.Board.MATH -> Kind.MATH_CARDS
         WakeTasks.Board.PRAYERS -> Kind.PRAYERS

@@ -37,10 +37,13 @@ class NativeBoardsTest {
         assertTrue(NativeBoards.runsShell(stack("id=pattern;id=prayers;id=dhikr")))
     }
 
+    // The board column names a Kind; taskBoards.test.ts reads it as the JS component.
     @Test
-    fun everyTaskRunsItsOwnBoard() {
-        for (board in WakeTasks.Board.entries) {
-            assertEquals(board.id, KIND[board], NativeBoards.kindOf(stack("id=${board.id}").single()))
+    fun everyTaskRunsTheBoardTheSharedTableNames() {
+        val rows = sharedTable("wake-task-boards.tsv")
+        assertEquals(WakeTasks.Board.entries.map { it.id }, rows.map { it.first() })
+        for ((id, _, _, board) in rows) {
+            assertEquals(id, NativeBoards.Kind.valueOf(board.uppercase()), NativeBoards.kindOf(stack("id=$id").single()))
         }
     }
 
@@ -66,15 +69,5 @@ class NativeBoardsTest {
         for (kind in NativeBoards.Kind.entries) {
             assertEquals(kind.name, kind == NativeBoards.Kind.PATTERN, NativeBoards.saysOpening(kind))
         }
-    }
-
-    private companion object {
-        val KIND = mapOf(
-            WakeTasks.Board.MATH to NativeBoards.Kind.MATH_CARDS,
-            WakeTasks.Board.TAP to NativeBoards.Kind.TAP,
-            WakeTasks.Board.PATTERN to NativeBoards.Kind.PATTERN,
-            WakeTasks.Board.PRAYERS to NativeBoards.Kind.PRAYERS,
-            WakeTasks.Board.DHIKR to NativeBoards.Kind.DHIKR,
-        )
     }
 }
