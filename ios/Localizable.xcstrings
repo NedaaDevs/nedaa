@@ -13,6 +13,91 @@
         }
       }
     },
+    "alarm.activity.openAlarm": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فتح المنبّه"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open alarm"
+          }
+        }
+      }
+    },
+    "alarm.activity.paused": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "متوقف مؤقتًا"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused"
+          }
+        }
+      }
+    },
+    "alarm.activity.ringing": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يرنّ الآن"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ringing now"
+          }
+        }
+      }
+    },
+    "alarm.activity.ringsAgainAt %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يرنّ مجددًا الساعة %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rings again at %@"
+          }
+        }
+      }
+    },
+    "alarm.activity.ringsAt %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يرنّ الساعة %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rings at %@"
+          }
+        }
+      }
+    },
     "•": {},
     "+%lld": {},
     "afternoon_prayer": {
@@ -1707,6 +1792,7 @@
     },
     "Time to wake up!": {},
     "Wake Now": {
+      "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
