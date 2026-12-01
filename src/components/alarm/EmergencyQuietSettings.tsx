@@ -49,16 +49,16 @@ const EmergencyQuietSettings = () => {
         }
       />
       {allowanceInEffect(ledger, now) !== OFF && (
-        <Text testID={EMERGENCY_QUIET_PART.LEFT} size="sm" fontWeight="600" color="$typography">
+        <Text testID={EMERGENCY_QUIET_PART.LEFT} size="sm" fontWeight="600" color="$fg">
           {t("alarm.quiet.settings.left", { count: usesLeft(ledger, now) })}
         </Text>
       )}
       {raise && (
-        <Text testID={EMERGENCY_QUIET_PART.RAISED} size="sm" color="$typography">
+        <Text testID={EMERGENCY_QUIET_PART.RAISED} size="sm" color="$fg">
           {t("alarm.quiet.settings.raised", { date: dayMonth(raise) })}
         </Text>
       )}
-      <Text size="sm" color="$typographySecondary">
+      <Text size="sm" color="$muted">
         {t("alarm.quiet.settings.help", { count: EMERGENCY_QUIET_MINUTES })}
       </Text>
     </VStack>

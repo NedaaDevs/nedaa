@@ -3,7 +3,7 @@
 import AlarmTypeSettingsScreen from "@/app/settings/alarm/[type]";
 import { AccessibilityInfo, ScrollView, Text } from "react-native";
 import { router, Stack, useLocalSearchParams, usePathname } from "expo-router";
-import { act, fireEvent, userEvent } from "@testing-library/react-native";
+import { act, fireEvent, renderHook, userEvent } from "@testing-library/react-native";
 import { renderRouter, screen, within } from "expo-router/testing-library";
 
 import {
@@ -18,6 +18,8 @@ import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { E2E_ID } from "@/constants/E2E";
 import { WAKE_TASK_ID } from "@/constants/WakeTask";
 import { TASK_TRIAL_PARAM, TASK_TRIAL_PATH } from "@/constants/WakeTaskShell";
+import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
+import { useStatusBarFade } from "@/hooks/useStatusBarFade";
 import i18n from "@/localization/i18n";
 import { useAlarmStore } from "@/stores/alarm";
 import { useAlarmGuideStore } from "@/stores/alarmGuide";
@@ -88,7 +90,8 @@ const TrialParams = () => {
 };
 
 // A stack, as in the app, so a pushed screen covers this one instead of replacing it.
-const renderScreen = () =>
+/** The screen, drawn under a status bar `insetTop` tall, or padded below it. */
+const renderScreen = (insetTop: number | null = null) =>
   renderRouter(
     {
       _layout: () => <Stack screenOptions={{ headerShown: false }} />,
@@ -98,9 +101,24 @@ const renderScreen = () =>
     },
     {
       initialUrl: `${BACK_DESTINATION.SETTINGS_ALARM.href}/${ALARM_TYPE.FAJR}`,
-      wrapper: ({ children }) => <ThemeProvider>{children}</ThemeProvider>,
+      wrapper: ({ children }) => (
+        <ThemeProvider>
+          <UnderStatusBarContext value={insetTop}>{children}</UnderStatusBarContext>
+        </ThemeProvider>
+      ),
     }
   );
+
+/** Where the fade ends under a bar `insetTop` tall; call before a render. */
+const fadeEndUnder = async (insetTop: number) => {
+  const { result } = await renderHook(useStatusBarFade, {
+    wrapper: ({ children }) => (
+      <UnderStatusBarContext value={insetTop}>{children}</UnderStatusBarContext>
+    ),
+  });
+  const fade = result.current;
+  return fade ? fade.hidden + fade.ramp : 0;
+};
 
 const {
   NOTIFICATIONS: N,
@@ -121,11 +139,10 @@ const missing = (...ids: AlarmPermissionId[]) =>
 
 const enableSwitch = () =>
   screen.findByRole("switch", { name: i18n.t("alarm.settings.enableAlarm") });
-// A native switch has no press responder in tests, so its change is fired.
-const turnOn = async () => {
-  const toggle = await enableSwitch();
-  await act(async () => fireEvent(toggle, "valueChange", true));
-};
+// The row is the switch; a press flips it.
+const flip = async (toggle: Parameters<typeof fireEvent.press>[0]) =>
+  act(async () => fireEvent.press(toggle));
+const turnOn = async () => flip(await enableSwitch());
 
 /** The switch, turned on: the alarm stays off, at the alarm gate. */
 const expectGate = async () => {
@@ -183,8 +200,8 @@ describe("the alarm's own switch", () => {
     await renderScreen();
     const toggle = await enableSwitch();
 
-    await act(async () => fireEvent(toggle, "valueChange", true));
-    await act(async () => fireEvent(toggle, "valueChange", true));
+    await flip(toggle);
+    await flip(toggle);
     await act(async () => read.release([]));
 
     expect(readAlarmPermissions).toHaveBeenCalledTimes(1);
@@ -199,7 +216,7 @@ describe("the alarm's own switch", () => {
     await renderScreen();
 
     const toggle = await enableSwitch();
-    await act(async () => fireEvent(toggle, "valueChange", false));
+    await flip(toggle);
 
     expect(mockSetEnabled).toHaveBeenCalledWith(false);
     expect(readAlarmPermissions).not.toHaveBeenCalled();
@@ -216,7 +233,7 @@ describe("the alarm's own switch", () => {
 
     const toggle = await enableSwitch();
     expect(toggle).toBeChecked();
-    await act(async () => fireEvent(toggle, "valueChange", false));
+    await flip(toggle);
 
     expect(mockSetEnabled).toHaveBeenCalledWith(false);
     expect(readAlarmPermissions).not.toHaveBeenCalled();
@@ -351,24 +368,31 @@ describe("the alarm guide", () => {
     expect(useAlarmGuideStore.getState().hasSeenGuide).toBe(true);
   });
 
-  it("closes from its last card onto the wake-up task section", async () => {
+  const INSET_TOP = 59;
+
+  /** Lays the task section out at `sectionY`, then pages to the last card. */
+  const tryTaskWithSectionAt = async (sectionY: number) => {
+    alarmOn();
+    armFajr();
+    await renderScreen(INSET_TOP);
+    await fireEvent(screen.getByTestId(ALARM_TASK_SECTION_TEST_ID), "layout", {
+      nativeEvent: { layout: { x: 0, y: sectionY, width: 390, height: 400 } },
+    });
+    await press(t("alarm.guide.row"));
+    for (let card = 1; card < total; card += 1) await press(t("alarm.guide.next"));
+  };
+
+  it("closes from its last card onto the wake-up task section, below the fade", async () => {
     const SECTION_Y = 640;
     const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo");
     const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
-    alarmOn();
-    armFajr();
-    await renderScreen();
-    await fireEvent(screen.getByTestId(ALARM_TASK_SECTION_TEST_ID), "layout", {
-      nativeEvent: { layout: { x: 0, y: SECTION_Y, width: 390, height: 400 } },
-    });
-
-    await press(t("alarm.guide.row"));
-    for (let card = 1; card < total; card += 1) await press(t("alarm.guide.next"));
+    const fadeEnd = await fadeEndUnder(INSET_TOP);
+    await tryTaskWithSectionAt(SECTION_Y);
     focus.mockClear();
     await press(t("alarm.guide.tryTask"));
 
     expect(guideHeading()).toBeNull();
-    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ y: SECTION_Y }));
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ y: SECTION_Y - fadeEnd }));
     expect(screen.getByRole("header", { name: t("alarm.task.picker") })).toBeVisible();
     // The mocked Text's instance, read by its props; a full diff would hang.
     const [target, event] = focus.mock.lastCall ?? [];
@@ -377,6 +401,15 @@ describe("the alarm guide", () => {
     expect(event).toBe("focus");
     scrollTo.mockRestore();
     focus.mockRestore();
+  });
+
+  it("scrolls no higher than the top for a section inside the fade", async () => {
+    const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo");
+    await tryTaskWithSectionAt((await fadeEndUnder(INSET_TOP)) / 2);
+    await press(t("alarm.guide.tryTask"));
+
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ y: 0 }));
+    scrollTo.mockRestore();
   });
 
   it("can be skipped by a flow that does not read it", async () => {

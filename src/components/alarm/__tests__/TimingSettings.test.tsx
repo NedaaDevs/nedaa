@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { screen, userEvent, within } from "@testing-library/react-native";
 
 import TimingSettings from "@/components/alarm/TimingSettings";
@@ -11,9 +12,18 @@ import i18n from "@/localization/i18n";
 import { loadSavedSettings, SAVED_TIMINGS } from "@/test-helpers/alarmSettings";
 import { renderWithTheme } from "@/test-helpers/theme";
 import type { AlarmType, TimingConfig } from "@/types/alarm";
+import { alarmTimingSummary } from "@/utils/alarmTimingSummary";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@/hooks/useHaptic", () => ({ useHaptic: () => jest.fn() }));
+// The ring time, as a plain function of the timing it is given.
+jest.mock("@/hooks/useAlarmFiresAt", () => ({
+  useAlarmFiresAt: (_type: string, { minutesBefore }: { minutesBefore: number }) => ({
+    day: "day",
+    time: { shown: `ring ${minutesBefore}`, spoken: `spoken time ${minutesBefore}` },
+    line: { shown: `day ring ${minutesBefore}`, spoken: `spoken ring ${minutesBefore}` },
+  }),
+}));
 
 const BEFORE_30: TimingConfig = { mode: ALARM_TIMING_MODE.BEFORE_PRAYER_TIME, minutesBefore: 30 };
 const AT_PRAYER = i18n.t("alarm.settings.atPrayerTime");
@@ -24,8 +34,16 @@ const minutes = (count: number) => i18n.t("common.minute", { count });
 /** The names of the choice groups the picker can draw. */
 const GROUP_NAMES = [i18n.t("alarm.settings.timing"), i18n.t("alarm.settings.minutesBefore")];
 
-const renderTiming = (alarmType: AlarmType, value: TimingConfig, onChange = jest.fn()) =>
-  renderWithTheme(<TimingSettings value={value} alarmType={alarmType} onChange={onChange} />);
+/** The steps' summary, which opens them. */
+const stepsDoor = (alarmType: AlarmType, timing: TimingConfig) =>
+  screen.queryByLabelText(alarmTimingSummary(alarmType, timing, i18n.t.bind(i18n)));
+
+/** Draws the picker with its minute steps open, where it offers them. */
+const renderTiming = async (alarmType: AlarmType, value: TimingConfig, onChange = jest.fn()) => {
+  await renderWithTheme(<TimingSettings value={value} alarmType={alarmType} onChange={onChange} />);
+  const door = stepsDoor(alarmType, value);
+  if (door) await userEvent.press(door);
+};
 
 describe("TimingSettings", () => {
   it("offers Friday its before-prayer steps and no at-prayer choice", async () => {
@@ -128,5 +146,44 @@ describe("TimingSettings", () => {
       mode: ALARM_TIMING_MODE.AT_PRAYER_TIME,
       minutesBefore: 0,
     });
+  });
+
+  it("keeps Friday's steps folded under their summary until opened", async () => {
+    await renderWithTheme(
+      <TimingSettings value={BEFORE_30} alarmType={ALARM_TYPE.FRIDAY} onChange={jest.fn()} />
+    );
+
+    expect(screen.queryAllByRole("radio")).toHaveLength(0);
+    expect(stepsDoor(ALARM_TYPE.FRIDAY, BEFORE_30)).toHaveProp(
+      "accessibilityState",
+      expect.objectContaining({ expanded: false })
+    );
+  });
+
+  it("opens the steps when Fajr moves before prayer", async () => {
+    const Harness = () => {
+      const [timing, setTiming] = useState<TimingConfig>({
+        mode: ALARM_TIMING_MODE.AT_PRAYER_TIME,
+        minutesBefore: 0,
+      });
+      return <TimingSettings value={timing} alarmType={ALARM_TYPE.FAJR} onChange={setTiming} />;
+    };
+    await renderWithTheme(<Harness />);
+
+    await userEvent.press(screen.getByRole("radio", { name: BEFORE_PRAYER }));
+
+    const { minuteSteps } = ALARM_TIMING_CHOICES[ALARM_TYPE.FAJR];
+    expect(screen.getAllByRole("radio")).toHaveLength(2 + minuteSteps.length);
+  });
+
+  it("shows the ring time the chosen timing makes, and reads it with its name", async () => {
+    await renderTiming(ALARM_TYPE.FRIDAY, BEFORE_30);
+
+    expect(screen.getByText("ring 30")).toBeOnTheScreen();
+    expect(
+      screen.getByLabelText(
+        i18n.t("a11y.join", { first: i18n.t("alarm.editor.nextRing"), second: "spoken ring 30" })
+      )
+    ).toBeOnTheScreen();
   });
 });

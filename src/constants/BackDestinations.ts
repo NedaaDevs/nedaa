@@ -71,6 +71,13 @@ export const BACK_DESTINATION = {
     title: "alarm.settings.title",
     sky: true,
   },
+  // One route edits both alarms, so its name fits either.
+  SETTINGS_ALARM_EDITOR: {
+    route: "settings/alarm/[type]",
+    href: "/settings/alarm/[type]",
+    title: "alarm.task.back",
+    sky: true,
+  },
   SETTINGS_NOTIFICATION: {
     route: "settings/notification",
     href: "/settings/notification",

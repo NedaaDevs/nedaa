@@ -5,15 +5,15 @@ import { type ScheduledAlarm, useAlarmStore } from "@/stores/alarm";
 import { useAlarmStreakStore } from "@/stores/alarmStreak";
 import { alarmLog } from "@/utils/alarmReport";
 import { useAlarmSettingsStore } from "@/stores/alarmSettings";
-import { usePrayerTimesStore } from "@/stores/prayerTimes";
+import { usePrayerTimesStore, type PrayerTimesStore } from "@/stores/prayerTimes";
 import { generateDeterministicUUID, getAlarmKey, getLegacyAlarmKey } from "@/utils/alarmId";
 import { applyTimingOffset, pickNextTrigger } from "@/utils/alarmTrigger";
 import { toScheduledAlarmType, toSettingsAlarmType } from "@/utils/alarmTypes";
-import type { TimingConfig } from "@/types/alarm";
+import type { AlarmType, TimingConfig } from "@/types/alarm";
 import { FIRED_LEDGER } from "@/constants/FiredPrayerGuard";
 import { SAME_OCCURRENCE_WINDOW_MS } from "@/constants/PrayerOccurrence";
 import { readLedger, recordBooked } from "@/services/firedPrayerLedger";
-import { hasFired } from "@/utils/firedPrayerGuard";
+import { hasFired, type LedgerEntry } from "@/utils/firedPrayerGuard";
 import { isFridayInTimeZone } from "@/utils/weekdayTimeZone";
 import { waitForHydration } from "@/utils/storeHydration";
 import { readTimesPlace } from "@/utils/timesPlace";
@@ -62,15 +62,38 @@ export function getNextPrayerDate(prayerName: PrayerId): Date | null {
   return null;
 }
 
-function getFridayDhuhrCandidates(): Date[] {
-  const { todayTimings, tomorrowTimings, twoWeeksTimings } = usePrayerTimesStore.getState();
+/** The stored days an alarm picks its next prayer from. */
+export type StoredPrayerDays = Pick<
+  PrayerTimesStore,
+  "todayTimings" | "tomorrowTimings" | "twoWeeksTimings"
+>;
 
-  return [todayTimings, tomorrowTimings, ...(twoWeeksTimings || [])]
+const storedDays = ({ todayTimings, tomorrowTimings, twoWeeksTimings }: StoredPrayerDays) => [
+  todayTimings,
+  tomorrowTimings,
+  ...(twoWeeksTimings || []),
+];
+
+/** Each stored day's time of `prayerName`, in order; null where a day lacks it. */
+export const prayerCandidates = (prayerName: PrayerId, days: StoredPrayerDays): (Date | null)[] =>
+  storedDays(days).map((day) => {
+    const iso = day?.timings[prayerName];
+    return iso ? new Date(iso) : null;
+  });
+
+/** Each stored Friday's Dhuhr, in order. */
+export const fridayDhuhrCandidates = (days: StoredPrayerDays): Date[] =>
+  storedDays(days)
     .filter((timing): timing is NonNullable<typeof timing> => Boolean(timing))
     .map((timing) => ({ dhuhrDate: new Date(timing.timings.dhuhr), timeZone: timing.timezone }))
     .filter(({ dhuhrDate, timeZone }) => isFridayInTimeZone(dhuhrDate, timeZone))
     .map(({ dhuhrDate }) => dhuhrDate);
-}
+
+/** Each stored occurrence of the prayer an alarm type rings for. */
+export const alarmCandidates = (alarmType: AlarmType, days: StoredPrayerDays): (Date | null)[] =>
+  alarmType === ALARM_TYPE.FAJR
+    ? prayerCandidates(PRAYER_ID.FAJR, days)
+    : fridayDhuhrCandidates(days);
 
 export async function schedulePrayerAlarm(
   prayerName: PrayerId,
@@ -81,13 +104,7 @@ export async function schedulePrayerAlarm(
   // before-prayer alarm fires, today's prayer is still future but its trigger is past,
   // and the next occurrence must come from tomorrow's data.
   // Later days too: an offset can put tomorrow's trigger before midnight.
-  const readCandidates = (): (Date | null)[] => {
-    const { todayTimings, tomorrowTimings, twoWeeksTimings } = usePrayerTimesStore.getState();
-    return [todayTimings, tomorrowTimings, ...(twoWeeksTimings || [])].map((day) => {
-      const iso = day?.timings[prayerName];
-      return iso ? new Date(iso) : null;
-    });
-  };
+  const readCandidates = () => prayerCandidates(prayerName, usePrayerTimesStore.getState());
 
   return armNextOccurrences(
     alarmType,
@@ -97,31 +114,35 @@ export async function schedulePrayerAlarm(
   );
 }
 
-// Drops each future candidate whose occurrence already rang under the
-// schedule this one replaces.
-const withoutRungOccurrences = (
-  candidates: (Date | null)[],
+/** Each candidate, null where its future trigger rang per `armedBefore`. */
+export const withoutRungOccurrences = (
+  candidates: readonly (Date | null)[],
   timing: TimingConfig | null | undefined,
   alarmType: ScheduledAlarmType,
+  armedBefore: readonly LedgerEntry[],
   now: number
-): (Date | null)[] => {
-  const armedBefore = readLedger(FIRED_LEDGER.ALARMS, now);
-  // By instant: today and tomorrow appear twice among the candidates.
-  const rung = new Set<number>();
-  const kept = candidates.map((prayerDate) => {
+): (Date | null)[] =>
+  candidates.map((prayerDate) => {
     if (!prayerDate) return null;
     const trigger = applyTimingOffset(prayerDate, timing).getTime();
-    if (trigger <= now || !hasFired(armedBefore, alarmType, trigger, now)) return prayerDate;
-    rung.add(trigger);
-    return null;
+    return trigger <= now || !hasFired(armedBefore, alarmType, trigger, now) ? prayerDate : null;
   });
+
+const logRungOccurrences = (
+  alarmType: ScheduledAlarmType,
+  candidates: readonly (Date | null)[],
+  unrung: readonly (Date | null)[]
+): void => {
+  // By instant: today and tomorrow appear twice among the candidates.
+  const rung = new Set(
+    candidates.flatMap((date, index) => (date && !unrung[index] ? [date.getTime()] : []))
+  );
   if (rung.size > 0) {
     alarmLog.i(
       "Scheduler",
       `${alarmType}: ${rung.size} occurrence(s) already rang — not armed again`
     );
   }
-  return kept;
 };
 
 const occurrenceId = (alarmType: ScheduledAlarmType, at: number): string =>
@@ -188,7 +209,15 @@ const armNextOccurrences = (
     // A solved trigger can still be ahead of now; arm only what follows it.
     const from = Math.max(Date.now(), after);
     // Read after the place check, which waits for the stored times to load.
-    const unrung = withoutRungOccurrences(readCandidates(), timing, alarmType, from);
+    const candidates = readCandidates();
+    const unrung = withoutRungOccurrences(
+      candidates,
+      timing,
+      alarmType,
+      readLedger(FIRED_LEDGER.ALARMS, from),
+      from
+    );
+    logRungOccurrences(alarmType, candidates, unrung);
     const next = pickNextTrigger(unrung, timing, from);
     if (!next) {
       alarmLog.w("Scheduler", `${alarmType}: no future trigger — alarm not scheduled`);
@@ -236,7 +265,7 @@ export async function scheduleFridayAlarm(after = 0): Promise<string | null> {
   return armNextOccurrences(
     ScheduledAlarmType.JUMMAH,
     i18next.t("prayerTimes.jumuah"),
-    getFridayDhuhrCandidates,
+    () => fridayDhuhrCandidates(usePrayerTimesStore.getState()),
     after
   );
 }

@@ -29,6 +29,13 @@ export const isAlarmScreenPath = (path: string): boolean => ALARM_SCREEN_PATHS.i
 /** How long an alarm path waits for a store to load from disk. */
 export const ALARM_HYDRATION_TIMEOUT_MS = 5000;
 
+/** Persisted vibration patterns. */
+export const VIBRATION_PATTERN = {
+  DEFAULT: "default",
+  GENTLE: "gentle",
+  AGGRESSIVE: "aggressive",
+} as const;
+
 /** Persisted timing modes. */
 export const ALARM_TIMING_MODE = {
   AT_PRAYER_TIME: "atPrayerTime",

@@ -51,9 +51,12 @@ describe("Alarm debug volumes", () => {
     }
     await screen.unmount();
 
+    // The slider names a saved volume as itself, not as its nearest step.
     for (const volume of saved) {
       await renderWithTheme(<VolumeSlider value={volume} onChange={jest.fn()} />);
-      expect(screen.getAllByRole("radio", { selected: true })).toHaveLength(1);
+      expect(screen.getByRole("adjustable")).toHaveAccessibilityValue({
+        text: `${Math.round(volume * 100)}%`,
+      });
     }
   });
 });

@@ -204,7 +204,7 @@ describe("registerForegroundReschedule", () => {
     );
   });
 
-  // schedulePrayerAlarm and getFridayDhuhrCandidates read the refreshed window.
+  // schedulePrayerAlarm and fridayDhuhrCandidates read the refreshed window.
   it("tops up the alarms from the refreshed window", async () => {
     const handler = registerFresh();
 

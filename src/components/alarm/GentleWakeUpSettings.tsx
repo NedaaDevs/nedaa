@@ -1,73 +1,44 @@
-import { FC, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
+import { ChoiceCaption } from "@/components/alarm/ChoiceCaption";
+import { LIST_ROW_VARIANT } from "@/components/ui/list-row";
+import { SEGMENTED_FORM, SegmentedChoice } from "@/components/ui/segmented-choice";
+import { SwitchGroup } from "@/components/ui/switch-group";
 import { VStack } from "@/components/ui/vstack";
-import { HStack } from "@/components/ui/hstack";
-import { Text } from "@/components/ui/text";
-import { Switch } from "@/components/ui/switch";
-import { Select } from "@/components/ui/select";
-
-import { GentleWakeUpConfig, GentleWakeUpDuration, GENTLE_WAKEUP_DURATIONS } from "@/types/alarm";
-import { useHaptic } from "@/hooks/useHaptic";
-import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
+import { GENTLE_WAKEUP_DURATIONS, type GentleWakeUpConfig } from "@/types/alarm";
+import { nearestOption } from "@/utils/nearestOption";
 
 type Props = {
   value: GentleWakeUpConfig;
   onChange: (config: GentleWakeUpConfig) => void;
 };
 
-const GentleWakeUpSettings: FC<Props> = ({ value, onChange }) => {
+/** A sound that rises to full volume, and how long it takes. */
+const GentleWakeUpSettings = ({ value, onChange }: Props) => {
   const { t } = useTranslation();
-  const hapticSelection = useHaptic(HAPTIC_FEEDBACK.SELECTION);
-
-  const handleToggle = (enabled: boolean) => {
-    hapticSelection();
-    onChange({ ...value, enabled });
-  };
-
-  const handleDurationChange = (duration: string) => {
-    hapticSelection();
-    onChange({ ...value, durationMinutes: parseInt(duration, 10) as GentleWakeUpDuration });
-  };
-
-  const durationItems = useMemo(
-    () =>
-      GENTLE_WAKEUP_DURATIONS.map((d) => ({
-        label: t("common.minute", { count: d }),
-        value: String(d),
-      })),
-    [t]
-  );
+  const duration = nearestOption(GENTLE_WAKEUP_DURATIONS, value.durationMinutes);
+  const minutes = (count: number) => t("common.minute", { count });
 
   return (
-    <VStack gap="$2">
-      <HStack justifyContent="space-between" alignItems="center">
-        <Text size="sm" color="$typography">
-          {t("common.enabled")}
-        </Text>
-        <Switch
-          value={value.enabled}
-          onValueChange={handleToggle}
-          size="sm"
-          accessibilityLabel={t("common.enabled")}
+    <SwitchGroup
+      variant={LIST_ROW_VARIANT.GROUPED}
+      label={t("alarm.settings.gentleWakeUp")}
+      summary={value.enabled ? minutes(duration) : t("alarm.settings.gentleWakeUpDescription")}
+      value={value.enabled}
+      onValueChange={(enabled) => onChange({ ...value, enabled })}>
+      <VStack gap="$tight">
+        <ChoiceCaption>{t("alarm.settings.duration")}</ChoiceCaption>
+        <SegmentedChoice
+          options={GENTLE_WAKEUP_DURATIONS}
+          value={duration}
+          onChange={(durationMinutes) => onChange({ ...value, durationMinutes })}
+          accessibilityLabel={t("alarm.settings.duration")}
+          label={String}
+          spokenLabel={minutes}
+          form={SEGMENTED_FORM.COMPACT}
         />
-      </HStack>
-
-      {value.enabled && (
-        <HStack justifyContent="space-between" alignItems="center">
-          <Text size="sm" color="$typographySecondary" flex={1}>
-            {t("alarm.settings.duration")}
-          </Text>
-          <Select
-            accessibilityLabel={t("alarm.settings.duration")}
-            selectedValue={String(value.durationMinutes)}
-            onValueChange={handleDurationChange}
-            items={durationItems}
-            placeholder={t("alarm.settings.duration")}
-          />
-        </HStack>
-      )}
-    </VStack>
+      </VStack>
+    </SwitchGroup>
   );
 };
 

@@ -567,16 +567,28 @@ const ONE_RENDERER: readonly Rule[] = [
       text: "new Date(day.created_at).toLocaleDateString()",
     },
   },
-  // A file that plays a sound sample draws SoundPreview. The four files
+  // A file that plays a sound sample draws SoundPreview. The three files
   // `within` leaves out draw their own control through useSoundPreview.
   {
     concept: "a sound's play and stop control",
     shows:
       /\bsoundPreviewManager\.playSource\(|\bpreviewSource\b|\buseSoundPreview\(|<SoundPreviewButton\b/,
     within:
-      /^(?!app\/settings\/qada\.tsx$|components\/(NotificationQuickSetup|PrayerCustomizationModal|alarm\/SoundPicker)\.tsx$)(app|components|hooks)\//,
+      /^(?!app\/settings\/qada\.tsx$|components\/(NotificationQuickSetup|PrayerCustomizationModal)\.tsx$)(app|components|hooks)\//,
     drawsWith: /<SoundPreview\b/,
     home: "components/ui/sound-preview/index.tsx",
+  },
+  // The prayer sheet and the alarm editor both pick the alarm's sound.
+  {
+    concept: "the alarm's sound list",
+    shows: /\bgetAlarmSoundChoices\(|\bgetSystemAlarmSounds\(/,
+    within: /^(app|components|hooks)\//,
+    drawsWith: /from "@\/components\/ui\/sound-picker"/,
+    home: "components/ui/sound-picker/index.tsx",
+    fails: {
+      path: "components/alarm/Fixture.tsx",
+      text: "const options = getAlarmSoundChoices(customSounds, t, value);",
+    },
   },
   {
     concept: "a wake-up board's answer card",
