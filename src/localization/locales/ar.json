@@ -5,7 +5,6 @@
   "a11y.acknowledgements.contribute": "فتح خيارات التواصل",
   "a11y.acknowledgements.openLink": "فتح موقع {{name}}",
   "a11y.alarm.banner.hint": "يفتح شاشة المنبّه.",
-  "a11y.alarm.banner.label": "منبّه نشط: {{title}}",
   "a11y.alarm.challengeProgress": "تقدم التحدي",
   "a11y.alarm.countdown": "بقي {{time}}",
   "a11y.alarm.currentTime": "الوقت الآن، {{time}}",

@@ -17,11 +17,11 @@ import { appSourceFiles, REPO_ROOT } from "@/test-helpers/routeTree";
  */
 const CEILING = {
   /** Files importing any value from `tamagui` or `@tamagui/*`. */
-  tamaguiValueImporters: 52,
+  tamaguiValueImporters: 51,
   /** `useTheme()` calls on Tamagui's hook. */
   useThemeCalls: 15,
   /** Radius props not set to a named token ($chip, $control, $card, $sheet, $pill). */
-  rawRadius: 271,
+  rawRadius: 270,
   /** Width, height and their bounds given a non-zero number. */
   rawSize: 366,
   /** `styled()` belongs in `ui/`, and nowhere else ever. */

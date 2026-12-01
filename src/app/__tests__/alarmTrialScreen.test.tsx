@@ -5,10 +5,13 @@ import { act, cleanup, screen, userEvent } from "@testing-library/react-native";
 import Storage from "expo-sqlite/kv-store";
 import { router } from "expo-router";
 import { CHALLENGE_DIFFICULTY } from "expo-alarm";
+import { Theme } from "tamagui";
 
 import AlarmTrialRoute from "@/app/alarm-trial";
 import TaskPicker from "@/components/alarm/TaskPicker";
 import { ALARM_TYPE, alarmSettingsHref, isAlarmScreenPath } from "@/constants/Alarm";
+import { RINGING_PART } from "@/constants/AlarmRinging";
+import { BRIGHTNESS, RINGING_GROUND } from "@/constants/Palette";
 import { WAKE_TASK_ID, WAKE_TASK_MAX_STACK, type WakeTaskId } from "@/constants/WakeTask";
 import {
   HANDOVER_MS,
@@ -21,7 +24,7 @@ import {
   WAKE_TASK_NAME_KEY,
 } from "@/constants/WakeTaskShell";
 import { TAP_PRESSES } from "@/constants/WakeTaskBoards";
-import { PlatformType } from "@/enums/app";
+import { AppMode, PlatformType } from "@/enums/app";
 import { useAlarmScreen } from "@/hooks/useAlarmScreen";
 import { useAlarmTypeSettings } from "@/hooks/useAlarmTypeSettings";
 import i18n from "@/localization/i18n";
@@ -302,5 +305,23 @@ describe("AlarmTrialRoute", () => {
     expect(records().streak).toBe(before.streak);
     expect(Storage.setItem).not.toHaveBeenCalled();
     expect(useAlarmScreen).not.toHaveBeenCalled();
+  });
+  // A trial looks as the alarm will ring: on the ringing ground, in the app's theme.
+  it.each([
+    [AppMode.LIGHT, BRIGHTNESS.LIGHT],
+    [AppMode.DARK, BRIGHTNESS.DARK],
+  ] as const)("runs on the ringing ground in the %s theme", async (mode, brightness) => {
+    mockParams[TASK_TRIAL_PARAM.ALARM_TYPE] = ALARM_TYPE.FAJR;
+    mockParams[TASK_TRIAL_PARAM.TASK] = WAKE_TASK_ID.MATH;
+    await renderWithTheme(
+      <Theme name={mode}>
+        <AlarmTrialRoute />
+      </Theme>
+    );
+
+    expect(screen.getByTestId(RINGING_PART.GROUND)).toHaveStyle({
+      backgroundColor: RINGING_GROUND[brightness].base.hex,
+    });
+    expect(screen.getByTestId(TASK_SHELL_PART.TRIAL_STRIP)).toBeVisible();
   });
 });

@@ -1,14 +1,9 @@
 import { useEffect, useState } from "react";
 import { AppState } from "react-native";
 import { useTranslation } from "react-i18next";
+import { BellRing } from "lucide-react-native";
 
-import { HStack } from "@/components/ui/hstack";
-import { VStack } from "@/components/ui/vstack";
-import { Text } from "@/components/ui/text";
-import { Icon } from "@/components/ui/icon";
-import { Pressable } from "@/components/ui/pressable";
-import { Bell, ChevronRight } from "lucide-react-native";
-
+import { ListRow } from "@/components/ui/list-row";
 import { useAlarmStore } from "@/stores/alarm";
 import { detectActiveAlarm, type ActiveAlarmInfo } from "@/utils/activeAlarmDetector";
 import { openAlarmOnRequest } from "@/hooks/useAlarmDeepLink";
@@ -43,30 +38,15 @@ export default function ActiveAlarmBanner() {
   };
 
   return (
-    <Pressable
+    <ListRow
+      icon={BellRing}
+      tile
+      title={t("alarm.banner.activeAlarm")}
+      status={t("alarm.banner.tapToOpen", { title: activeAlarm.title })}
+      // The hint says what a tap does; the name alone is spoken with the title.
+      spokenStatus={activeAlarm.title}
+      hint={t("a11y.alarm.banner.hint")}
       onPress={handlePress}
-      marginHorizontal="$4"
-      marginTop="$2"
-      borderRadius="$6"
-      backgroundColor="$error"
-      padding="$4"
-      accessibilityRole="button"
-      accessibilityLabel={t("a11y.alarm.banner.label", { title: activeAlarm.title })}
-      accessibilityHint={t("a11y.alarm.banner.hint")}>
-      <HStack alignItems="center" justifyContent="space-between">
-        <HStack gap="$3" alignItems="center" flex={1}>
-          <Icon as={Bell} size="md" color="$typographyContrast" />
-          <VStack>
-            <Text bold color="$typographyContrast">
-              {t("alarm.banner.activeAlarm")}
-            </Text>
-            <Text size="sm" color="$typographyContrast" opacity={0.8}>
-              {t("alarm.banner.tapToOpen", { title: activeAlarm.title })}
-            </Text>
-          </VStack>
-        </HStack>
-        <Icon as={ChevronRight} size="md" color="$typographyContrast" />
-      </HStack>
-    </Pressable>
+    />
   );
 }

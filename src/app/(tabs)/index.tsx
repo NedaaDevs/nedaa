@@ -46,9 +46,9 @@ export default function MainScreen() {
           testID={TODAY_SCREEN_PART.SCROLL}
           contentContainerStyle={{ paddingTop: insets.top, paddingBottom: tabBarInset }}
           showsVerticalScrollIndicator={false}>
-          <ActiveAlarmBanner />
           {/* More air around the date and the prayer; the day below sits closer. */}
           <ScreenContent testID={TODAY_SCREEN_PART.CONTENT} paddingTop="$2" gap="$heroGap">
+            <ActiveAlarmBanner />
             <TodayHeader />
             <Box testID={TODAY_SCREEN_PART.DAY} gap="$3.5">
               {/* The countdown sits inside the bowl that draws the day, or alone. */}

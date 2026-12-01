@@ -2,10 +2,12 @@ import { act, screen, userEvent } from "@testing-library/react-native";
 import { AccessibilityInfo } from "react-native";
 import { withRepeat } from "react-native-reanimated";
 import * as ExpoAlarm from "expo-alarm";
+import { Theme } from "tamagui";
 
 import AlarmTriggeredScreen from "@/app/alarm";
 import { COUNTDOWN_PART } from "@/components/ui/countdown";
 import { RINGING_PART } from "@/constants/AlarmRinging";
+import { BRIGHTNESS, NEDAA_DARK, NEDAA_LIGHT, RINGING_GROUND } from "@/constants/Palette";
 import { OTHER_TIMING, PRAYER_ID } from "@/constants/Prayer";
 import {
   EMERGENCY_QUIET_ALLOWANCE,
@@ -14,7 +16,7 @@ import {
 } from "@/constants/EmergencyQuiet";
 import { ScheduledAlarmType } from "@/enums/alarm";
 import { WAKE_TASK_ID } from "@/constants/WakeTask";
-import { AppLocale } from "@/enums/app";
+import { AppLocale, AppMode } from "@/enums/app";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
@@ -608,6 +610,46 @@ describe("AlarmTriggeredScreen", () => {
 
       expect(screen.getByTestId(EMERGENCY_QUIET_PART.NONE_LEFT)).toBeVisible();
       expect(screen.queryByRole("button", { name: quietName() })).toBeNull();
+    });
+  });
+  // The ringing screens take the app's theme; a night alarm finds it dark by Adaptive.
+  describe("the theme", () => {
+    const ground = () => screen.getByTestId(RINGING_PART.GROUND);
+    const name = () => screen.getByText(t("prayerTimes.jumuah"));
+
+    it("rings on the day's ground in the light theme", async () => {
+      await renderWithTheme(<AlarmTriggeredScreen />);
+
+      expect(ground()).toHaveStyle({ backgroundColor: RINGING_GROUND[BRIGHTNESS.LIGHT].base.hex });
+      expect(name()).toHaveStyle({ color: NEDAA_LIGHT.fg.hex });
+    });
+
+    it("rings on the night's ground in the dark theme", async () => {
+      await renderWithTheme(
+        <Theme name={AppMode.DARK}>
+          <AlarmTriggeredScreen />
+        </Theme>
+      );
+
+      expect(ground()).toHaveStyle({ backgroundColor: RINGING_GROUND[BRIGHTNESS.DARK].base.hex });
+      expect(name()).toHaveStyle({ color: NEDAA_DARK.fg.hex });
+    });
+
+    it.each([
+      [AppMode.LIGHT, BRIGHTNESS.LIGHT],
+      [AppMode.DARK, BRIGHTNESS.DARK],
+    ] as const)("counts a snooze down in the %s theme", async (mode, brightness) => {
+      mockScreen.isSnoozed = true;
+      mockScreen.snoozeEndTime = new Date(EVENING.getTime() + 5 * 60_000);
+      mockScreen.snoozeTimeRemaining = 90;
+      await renderWithTheme(
+        <Theme name={mode}>
+          <AlarmTriggeredScreen />
+        </Theme>
+      );
+
+      expect(ground()).toHaveStyle({ backgroundColor: RINGING_GROUND[brightness].base.hex });
+      expect(screen.getByText(t("alarm.snoozed"))).toBeVisible();
     });
   });
 });

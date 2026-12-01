@@ -19,8 +19,15 @@ export const RINGING_HALO = {
 /** The ringing column's widest, so an expanded screen keeps it narrow. */
 export const RINGING_MAX_WIDTH = 420;
 
+/** The ground's shape: the day wash's depth; the night glow's ellipse, in screen shares. */
+export const RINGING_GROUND_SHAPE = {
+  WASH_DEPTH: 240,
+  GLOW: { RADIUS_X: 0.8, RADIUS_Y: 0.32, X: 0.88, Y: -0.06, CLEAR_AT: 64 },
+} as const;
+
 /** Test ids of the ringing screen and the stopped panel. */
 export const RINGING_PART = {
+  GROUND: "ringing-ground",
   HALO: "ringing-halo",
   SNOOZE_OFF: "ringing-snooze-off",
   SOLVED: "alarm-solved",
