@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 
-import { useAlarmArmed } from "@/hooks/useAlarmArmed";
+import { useAlarmNextRing } from "@/hooks/useAlarmArmed";
 import { useAlarmOn } from "@/hooks/useAlarmOn";
 import { useClockTime, type ClockFace, type ClockTime } from "@/hooks/useClockTime";
 import type { AlarmType } from "@/types/alarm";
@@ -51,11 +51,8 @@ export const useRingLine = () => {
 /** An On alarm's next real ring on the device clock; null if off or unarmed. */
 export const useAlarmRingTime = (type: AlarmType): AlarmRingTime | null => {
   const on = useAlarmOn(type);
-  const armed = useAlarmArmed(type);
   const ringLine = useRingLine();
-  if (!on || !armed) return null;
-
-  const rings = new Date(armed.triggerTime);
-  if (rings.getTime() <= new Date().getTime()) return null;
-  return ringLine(rings);
+  const next = useAlarmNextRing(type, new Date().getTime());
+  if (!on || next === null) return null;
+  return ringLine(new Date(next));
 };

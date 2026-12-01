@@ -48,7 +48,8 @@ const ONE_RENDERER: readonly Rule[] = [
     concept: "whether a real alarm is armed",
     shows: /\buseAlarmArmed\b|!\s*\w+\.isPreview\b/,
     within: /^(app|components|hooks)\//,
-    drawsWith: /\buseAlarmArmed\(/,
+    // Its home also gives the next ring still to come, through the same filter.
+    drawsWith: /\buseAlarm(Armed|NextRing)\(/,
     home: "hooks/useAlarmArmed.ts",
   },
   // The Hijri screen and the Calculation screen both read the day offset.
@@ -686,6 +687,18 @@ const ONE_RENDERER: readonly Rule[] = [
         text: 'const ring = useAlarmRingTime(type);\nt("alarm.settings.firesAt", { day, time });',
       },
     ],
+  },
+  // The Alarms hero and each alarm row draw the ring time alike.
+  {
+    concept: "an alarm's drawn ring time",
+    shows: /\buseAlarmRingTime\(|\bring\.(line|time)\.shown\b|\bring\.day\b/,
+    within: /^(app|components)\/.*\.tsx$/,
+    drawsWith: /<RingTime\b/,
+    home: "components/alarm/RingTime.tsx",
+    fails: {
+      path: "components/alarm/Fixture.tsx",
+      text: "const ring = useAlarmRingTime(type);\n<Text>{ring.line.shown}</Text>",
+    },
   },
   // The Hijri grid and the jump panel's months mark today alike.
   {

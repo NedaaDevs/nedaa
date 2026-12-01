@@ -308,8 +308,8 @@ describe("Alarm settings list", () => {
 
     const fajr = await alarmRow(t("alarm.settings.fajrAlarm"));
     const weekday = new Date(rings).toLocaleDateString(i18n.language, { weekday: "long" });
-    expect(within(fajr).getByTestId(ALARM_HUB_PART.ROW_STATE)).toHaveTextContent(weekday);
-    expect(within(fajr).getByTestId(ALARM_HUB_PART.ROW_TIME)).toHaveTextContent(CLOCK_DIGITS);
+    expect(within(fajr).getByTestId(ALARM_HUB_PART.RING_DAY)).toHaveTextContent(weekday);
+    expect(within(fajr).getByTestId(ALARM_HUB_PART.RING_TIME)).toHaveTextContent(CLOCK_DIGITS);
     expect(within(fajr).queryByText(t("alarm.settings.fajrDescription"))).toBeNull();
     const [title, summary] = within(fajr)
       .getAllByText(/./)
@@ -325,7 +325,39 @@ describe("Alarm settings list", () => {
 
     const friday = await alarmRow(t("alarm.settings.fridayAlarm"));
     expect(within(friday).getByTestId(ALARM_HUB_PART.ROW_STATE)).toHaveTextContent(t("common.off"));
-    expect(within(friday).queryByTestId(ALARM_HUB_PART.ROW_TIME)).toBeNull();
+    expect(within(friday).queryByTestId(ALARM_HUB_PART.RING_TIME)).toBeNull();
+  });
+
+  // A ring that has passed stays stored until it is finished.
+  it("gives the next ring to come, past one still stored", async () => {
+    useAlarmSettingsStore.getState().setEnabled(ALARM_TYPE.FAJR, true);
+    const rings = daysFromNow(2).getTime();
+    const passed = fajrRecord("fajr-passed", Date.now() - 60 * 1000);
+    const next = fajrRecord("fajr-next", rings);
+    useAlarmStore.setState({ scheduledAlarms: { [passed.alarmId]: passed, [next.alarmId]: next } });
+    await renderScreen();
+
+    const fajr = await alarmRow(t("alarm.settings.fajrAlarm"));
+    const weekday = new Date(rings).toLocaleDateString(i18n.language, { weekday: "long" });
+    expect(within(fajr).getByTestId(ALARM_HUB_PART.RING_DAY)).toHaveTextContent(weekday);
+    const hero = screen.getByTestId(ALARM_HUB_PART.HERO);
+    expect(within(hero).getByTestId(ALARM_HUB_PART.RING_LINE)).toHaveTextContent(
+      new RegExp(weekday)
+    );
+  });
+
+  it("keeps a passed, unfinished alarm On, with no ring time", async () => {
+    useAlarmSettingsStore.getState().setEnabled(ALARM_TYPE.FAJR, true);
+    usePrayerTimesStore.setState({ usingDefaultLocation: true });
+    const passed = fajrRecord("fajr-passed", Date.now() - 60 * 1000);
+    useAlarmStore.setState({ scheduledAlarms: { [passed.alarmId]: passed } });
+    await renderScreen();
+
+    const fajr = await alarmRow(t("alarm.settings.fajrAlarm"));
+    expect(within(fajr).getByTestId(ALARM_HUB_PART.ROW_STATE)).toHaveTextContent(t("common.on"));
+    expect(within(fajr).queryByTestId(ALARM_HUB_PART.RING_TIME)).toBeNull();
+    const hero = screen.getByTestId(ALARM_HUB_PART.HERO);
+    expect(within(hero).getByText(t("alarm.hub.hero.onTitle"))).toBeTruthy();
   });
 
   // The summary reads the task stack, which the legacy challenge cannot name.

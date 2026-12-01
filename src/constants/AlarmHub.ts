@@ -30,6 +30,12 @@ export const ALARM_HUB_PART = {
   HERO: "alarm-hub-hero",
   DEVICE_READY: "alarm-hub-device-ready",
   GATE_PROGRESS: "alarm-hub-gate-progress",
-  ROW_TIME: "alarm-hub-row-time",
   ROW_STATE: "alarm-hub-row-state",
+  RING_TIME: "alarm-ring-time",
+  RING_DAY: "alarm-ring-day",
+  RING_LINE: "alarm-ring-line",
 } as const;
+
+/** How much room a ring time takes: a row's trailing block, or a hero line. */
+export const RING_TIME_SIZE = { COMPACT: "compact", FULL: "full" } as const;
+export type RingTimeSize = (typeof RING_TIME_SIZE)[keyof typeof RING_TIME_SIZE];
