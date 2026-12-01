@@ -3,15 +3,12 @@ import { AccessibilityInfo, ScrollView, View, type ViewInstance } from "react-na
 import { useLocalSearchParams, Stack, Redirect } from "expo-router";
 import * as ExpoAlarm from "expo-alarm";
 import { useTranslation } from "react-i18next";
-import { StatusBar } from "expo-status-bar";
-import { Theme } from "tamagui";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { VStack } from "@/components/ui/vstack";
 import { HStack } from "@/components/ui/hstack";
 import { Text } from "@/components/ui/text";
 import { Button } from "@/components/ui/button";
-import { Background } from "@/components/ui/background";
 import { COUNT_DIRECTION, Countdown } from "@/components/ui/countdown";
 
 import { useAlarmScreen, type EmergencyQuietControl } from "@/hooks/useAlarmScreen";
@@ -23,6 +20,7 @@ import { TaskShell, TaskStart } from "@/components/alarm/challenges";
 import EmergencyQuiet from "@/components/alarm/challenges/EmergencyQuiet";
 import QuietBanner, { QuietStatus } from "@/components/alarm/challenges/QuietBanner";
 import RingingHalo from "@/components/alarm/challenges/RingingHalo";
+import RingingGround from "@/components/alarm/RingingGround";
 import SolvedPanel from "@/components/alarm/challenges/SolvedPanel";
 import type { WakeTask } from "@/types/alarm";
 import { PRESENTATION } from "@/constants/Navigation";
@@ -140,67 +138,62 @@ function AlarmTriggeredScreen({ alarmId, alarmType }: { alarmId: string; alarmTy
           presentation: PRESENTATION.FULL_SCREEN_MODAL,
         }}
       />
-      <Theme name="dark">
-        <StatusBar style="light" />
-        <Background>
-          <ScrollView contentContainerStyle={{ flexGrow: 1 }} showsVerticalScrollIndicator={false}>
-            {run?.open && isNonEmpty(tasks) ? (
-              <VStack
-                flex={1}
-                paddingTop={insets.top}
-                paddingBottom={insets.bottom}
-                paddingHorizontal="$screen">
-                <VStack flex={1} paddingVertical="$section">
-                  <TaskShell
-                    tasks={tasks}
-                    openedAt={run.openedAt}
-                    resume={run.saved}
-                    audible={!run.snoozed && emergency.quietUntil === null}
-                    onComplete={handleChallengeComplete}
-                    onStop={handleStop}
-                    onBack={closeTask}
-                    onQuietStart={handleQuietStart}
-                    onQuietEnd={handleQuietEnd}
-                    emergency={emergency}
-                    solved={
-                      <SolvedPanel alarmId={alarmId} alarmType={type} onClose={handleClose} />
-                    }
-                  />
-                </VStack>
+      <RingingGround>
+        <ScrollView contentContainerStyle={{ flexGrow: 1 }} showsVerticalScrollIndicator={false}>
+          {run?.open && isNonEmpty(tasks) ? (
+            <VStack
+              flex={1}
+              paddingTop={insets.top}
+              paddingBottom={insets.bottom}
+              paddingHorizontal="$screen">
+              <VStack flex={1} paddingVertical="$section">
+                <TaskShell
+                  tasks={tasks}
+                  openedAt={run.openedAt}
+                  resume={run.saved}
+                  audible={!run.snoozed && emergency.quietUntil === null}
+                  onComplete={handleChallengeComplete}
+                  onStop={handleStop}
+                  onBack={closeTask}
+                  onQuietStart={handleQuietStart}
+                  onQuietEnd={handleQuietEnd}
+                  emergency={emergency}
+                  solved={<SolvedPanel alarmId={alarmId} alarmType={type} onClose={handleClose} />}
+                />
               </VStack>
-            ) : isSnoozed && snoozeEndTime ? (
-              <SnoozedView
-                snoozeTimeRemaining={snoozeTimeRemaining}
-                tasks={tasks}
-                onStart={openTask}
-                onStop={handlePlainStop}
-              />
-            ) : (
-              <ActiveAlarmView
-                alarmId={alarmId}
-                alarmType={type}
-                tasks={tasks}
-                snooze={{
-                  open: snoozeIsOpen,
-                  enabled: snoozeEnabled,
-                  minutes: snoozeMinutes,
-                  left: remainingSnoozes,
-                }}
-                emergency={emergency}
-                // A run Back left with the way out showing keeps the quiet hidden.
-                wayOut={run?.saved ? wayOutShown(run.saved.clock) : false}
-                onStart={openTask}
-                onStop={handlePlainStop}
-                onSnooze={handleSnooze}
-              />
-            )}
-          </ScrollView>
-          <QuietStatus
-            quietUntil={emergency.quietUntil}
-            used={emergency.used && !emergency.snoozed && !isDismissed}
-          />
-        </Background>
-      </Theme>
+            </VStack>
+          ) : isSnoozed && snoozeEndTime ? (
+            <SnoozedView
+              snoozeTimeRemaining={snoozeTimeRemaining}
+              tasks={tasks}
+              onStart={openTask}
+              onStop={handlePlainStop}
+            />
+          ) : (
+            <ActiveAlarmView
+              alarmId={alarmId}
+              alarmType={type}
+              tasks={tasks}
+              snooze={{
+                open: snoozeIsOpen,
+                enabled: snoozeEnabled,
+                minutes: snoozeMinutes,
+                left: remainingSnoozes,
+              }}
+              emergency={emergency}
+              // A run Back left with the way out showing keeps the quiet hidden.
+              wayOut={run?.saved ? wayOutShown(run.saved.clock) : false}
+              onStart={openTask}
+              onStop={handlePlainStop}
+              onSnooze={handleSnooze}
+            />
+          )}
+        </ScrollView>
+        <QuietStatus
+          quietUntil={emergency.quietUntil}
+          used={emergency.used && !emergency.snoozed && !isDismissed}
+        />
+      </RingingGround>
     </>
   );
 }

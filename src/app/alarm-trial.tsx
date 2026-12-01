@@ -1,14 +1,12 @@
 import { useState } from "react";
 import { ScrollView } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { TaskShell } from "@/components/alarm/challenges";
-import { Background } from "@/components/ui/background";
-import { BrightnessTheme } from "@/components/ui/brightness-theme";
+import RingingGround from "@/components/alarm/RingingGround";
 import { Button } from "@/components/ui/button";
 import { SpokenStatus } from "@/components/ui/live-region";
 import { Text } from "@/components/ui/text";
@@ -144,22 +142,17 @@ export default function AlarmTrialRoute() {
       <Stack.Screen
         options={{ headerShown: false, presentation: PRESENTATION.FULL_SCREEN_MODAL }}
       />
-      <BrightnessTheme dark>
-        <StatusBar style="light" />
-        <Background>
-          <ScrollView contentContainerStyle={{ flexGrow: 1 }} showsVerticalScrollIndicator={false}>
-            <VStack
-              flex={1}
-              paddingTop={insets.top}
-              paddingBottom={insets.bottom}
-              paddingHorizontal="$screen">
-              {hydrated ? (
-                <Trial alarmType={alarmType} task={params[TASK_TRIAL_PARAM.TASK]} />
-              ) : null}
-            </VStack>
-          </ScrollView>
-        </Background>
-      </BrightnessTheme>
+      <RingingGround>
+        <ScrollView contentContainerStyle={{ flexGrow: 1 }} showsVerticalScrollIndicator={false}>
+          <VStack
+            flex={1}
+            paddingTop={insets.top}
+            paddingBottom={insets.bottom}
+            paddingHorizontal="$screen">
+            {hydrated ? <Trial alarmType={alarmType} task={params[TASK_TRIAL_PARAM.TASK]} /> : null}
+          </VStack>
+        </ScrollView>
+      </RingingGround>
     </>
   );
 }

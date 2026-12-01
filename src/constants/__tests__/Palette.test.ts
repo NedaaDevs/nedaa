@@ -6,6 +6,7 @@ import {
   NEDAA_LIGHT,
   PHASE_GRADIENTS,
   PLACE_HERO_PAINT,
+  RINGING_GROUND,
 } from "@/constants/Palette";
 import { PLACE_HERO_TONE } from "@/constants/PlaceHero";
 import { mixOklch, oklchToHex } from "@/test-helpers/oklch";
@@ -204,5 +205,23 @@ describe("place hero paints", () => {
     for (const byBrightness of Object.values(PLACE_HERO_PAINT)) {
       expect(Object.keys(byBrightness).sort()).toEqual(Object.values(BRIGHTNESS).sort());
     }
+  });
+});
+
+describe("ringing ground", () => {
+  const grounds = Object.entries(RINGING_GROUND);
+
+  it.each(grounds)("%s draws colours true to their oklch", (_brightness, ground) => {
+    for (const entry of [ground.base, ground.glow, ground.clear]) {
+      expect(oklchToHex(entry.oklch)).toBe(entry.hex);
+    }
+  });
+
+  it.each(grounds)("%s fades its glow to nothing", (_brightness, ground) => {
+    expect(ground.clear.hex.slice(-2)).toBe("00");
+  });
+
+  it("declares both brightnesses", () => {
+    expect(Object.keys(RINGING_GROUND).sort()).toEqual(Object.values(BRIGHTNESS).sort());
   });
 });

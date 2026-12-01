@@ -1,9 +1,12 @@
 import { Platform } from "react-native";
 import { screen, userEvent } from "@testing-library/react-native";
+import { Theme } from "tamagui";
 
 import ActiveAlarmBanner from "@/components/ActiveAlarmBanner";
 import { ScheduledAlarmType } from "@/enums/alarm";
-import { PlatformType } from "@/enums/app";
+import { AppMode, PlatformType } from "@/enums/app";
+import { LIST_ROW_PART } from "@/components/ui/list-row";
+import { NEDAA_DARK, NEDAA_LIGHT } from "@/constants/Palette";
 import { openAlarmOnRequest } from "@/hooks/useAlarmDeepLink";
 import i18n from "@/localization/i18n";
 import { useAlarmStore } from "@/stores/alarm";
@@ -39,7 +42,8 @@ jest.mock("@/utils/activeAlarmDetector", () => ({
 jest.mock("@/hooks/useAlarmDeepLink", () => ({ openAlarmOnRequest: jest.fn() }));
 
 const t = i18n.t.bind(i18n);
-const label = () => t("a11y.alarm.banner.label", { title: mockActive.title });
+const label = () =>
+  t("a11y.join", { first: t("alarm.banner.activeAlarm"), second: mockActive.title });
 const pressBanner = async () =>
   userEvent.press(await screen.findByRole("button", { name: label() }));
 
@@ -90,5 +94,25 @@ describe("ActiveAlarmBanner", () => {
     const banner = await screen.findByRole("button", { name: label() });
     expect(banner.props).toMatchObject({ accessibilityHint: t("a11y.alarm.banner.hint") });
     expect(screen.getByText(t("alarm.banner.tapToOpen", { title: mockActive.title }))).toBeTruthy();
+  });
+  it.each([
+    [AppMode.LIGHT, NEDAA_LIGHT],
+    [AppMode.DARK, NEDAA_DARK],
+  ] as const)("sits on a glass card in the %s theme", async (mode, palette) => {
+    await renderWithTheme(
+      <Theme name={mode}>
+        <ActiveAlarmBanner />
+      </Theme>
+    );
+
+    const banner = await screen.findByRole("button", { name: label() });
+    expect(banner).toHaveStyle({ backgroundColor: palette.surfaceGlass.hex });
+    expect(screen.getByText(t("alarm.banner.activeAlarm"))).toHaveStyle({
+      color: palette.fg.hex,
+    });
+    expect(screen.getByText(t("alarm.banner.tapToOpen", { title: mockActive.title }))).toHaveStyle({
+      color: palette.muted.hex,
+    });
+    expect(screen.getByTestId(LIST_ROW_PART.CHEVRON)).toBeVisible();
   });
 });

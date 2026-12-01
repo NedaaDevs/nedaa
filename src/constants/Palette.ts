@@ -276,3 +276,20 @@ export const PLACE_HERO_PAINT: Record<PlaceHeroTone, Record<Brightness, HeroPain
     },
   },
 };
+
+/** A ringing screen's ground: its base, and the glow fading to `clear` over it. */
+type RingingGround = { base: PaletteEntry; glow: PaletteEntry; clear: PaletteEntry };
+
+/** The day's sky wash from the top; the night's glow from the upper corner. */
+export const RINGING_GROUND: Record<Brightness, RingingGround> = {
+  [BRIGHTNESS.LIGHT]: {
+    base: NEDAA_LIGHT.bg,
+    glow: { oklch: "oklch(74.5% 0.115 246 / .5)", hex: "#6BB3F180" },
+    clear: { oklch: "oklch(93% 0.025 230 / 0)", hex: "#D8EBF600" },
+  },
+  [BRIGHTNESS.DARK]: {
+    base: { oklch: "oklch(19% 0.05 256)", hex: "#04142A" },
+    glow: { oklch: "oklch(33% 0.12 260 / .6)", hex: "#08317199" },
+    clear: { oklch: "oklch(33% 0.12 260 / 0)", hex: "#08317100" },
+  },
+};

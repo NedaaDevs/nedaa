@@ -5,7 +5,6 @@
   "a11y.acknowledgements.contribute": "Opens contact options",
   "a11y.acknowledgements.openLink": "Opens {{name}} website",
   "a11y.alarm.banner.hint": "Opens the alarm screen.",
-  "a11y.alarm.banner.label": "Active alarm: {{title}}",
   "a11y.alarm.challengeProgress": "Challenge progress",
   "a11y.alarm.countdown": "{{time}} remaining",
   "a11y.alarm.currentTime": "Current time, {{time}}",
