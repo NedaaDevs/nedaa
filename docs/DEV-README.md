@@ -39,11 +39,9 @@ cd nedaa
 
 ```bash
 bun install
-
-
-# Alternative: Install using Bun with Yarn compatibility
-bun install --yarn
 ```
+
+Use bun for every install and script. Never `npm`, `npx` or `yarn`: see [CONTRIBUTING](../.github/CONTRIBUTING.md#setup).
 
 3. Install Act for local CI testing:
 
@@ -67,12 +65,6 @@ bun add -g @nektos/act
 bun run ios
 ```
 
-Alternatively, you can use:
-
-```bash
-npx expo run:ios
-```
-
 ### For Android
 
 1. Make sure you have Android Studio installed
@@ -81,12 +73,6 @@ npx expo run:ios
 
 ```bash
 bun run android
-```
-
-Alternatively, you can use:
-
-```bash
-npx expo run:android
 ```
 
 ### Development Mode
