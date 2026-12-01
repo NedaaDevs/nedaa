@@ -27,6 +27,9 @@ export const JUMP_PANEL_MS = DURATION_MS.GENTLE;
 
 export const HIJRI_CALENDAR_TEST_ID = {
   WEEKDAY: "hijri-weekday",
+  SCROLL: "hijri-scroll",
+  CONTENT: "hijri-content",
+  OCCASIONS: "hijri-occasions",
   FAST_ROW: {
     [PRAYER_ID.FAJR]: "hijri-fast-fajr",
     [PRAYER_ID.MAGHRIB]: "hijri-fast-maghrib",
@@ -49,3 +52,15 @@ export const FAST_TIMES_STATE = {
   MISSING: "missing",
 } as const;
 export type FastTimesState = (typeof FAST_TIMES_STATE)[keyof typeof FAST_TIMES_STATE];
+
+/** A route param that opens the calendar scrolled to one of its parts. */
+export const HIJRI_CALENDAR_PARAM = { SECTION: "section" } as const;
+export type HijriCalendarParam = (typeof HIJRI_CALENDAR_PARAM)[keyof typeof HIJRI_CALENDAR_PARAM];
+
+/** The parts of the calendar a route can open on. */
+export const HIJRI_CALENDAR_SECTION = { OCCASIONS: "occasions" } as const;
+export type HijriCalendarSection =
+  (typeof HIJRI_CALENDAR_SECTION)[keyof typeof HIJRI_CALENDAR_SECTION];
+
+/** The least height of a coming-occasion row. */
+export const OCCASION_ROW_MIN_HEIGHT = 60;

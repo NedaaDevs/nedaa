@@ -746,6 +746,20 @@ const ONE_RENDERER: readonly Rule[] = [
     home: "components/hijri/HijriNote.tsx",
     fails: { path: "app/fixture.tsx", text: 't("hijriCalendar.sighting")' },
   },
+  // Today and the Hijri calendar both list the coming occasions.
+  {
+    concept: "the coming occasions",
+    shows:
+      /\bupcomingImportantDays\(|"importantDays\.upcoming"|\buseImportantDayFormat\(|<ComingOccasions\b/,
+    within: /^(app|components)\/.*\.tsx$/,
+    drawsWith: /<ComingOccasions\b/,
+    home: "components/hijri/ComingOccasions.tsx",
+    fails: [
+      { path: "app/fixture.tsx", text: 't("importantDays.upcoming")' },
+      { path: "components/today/Fixture.tsx", text: "upcomingImportantDays({ timezone })" },
+      { path: "components/hijri/Row.tsx", text: "const { dayFigure } = useImportantDayFormat();" },
+    ],
+  },
 ];
 
 const FILES: readonly Source[] = sources(SRC).map((path) => ({

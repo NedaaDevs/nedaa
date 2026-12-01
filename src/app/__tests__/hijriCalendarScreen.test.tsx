@@ -3,7 +3,14 @@
 import HijriCalendar from "@/app/hijri-calendar";
 import HijriConverter from "@/app/hijri-converter";
 import { useEffect, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Keyboard, processColor, StyleSheet, Text } from "react-native";
+import {
+  AccessibilityInfo,
+  Keyboard,
+  processColor,
+  ScrollView,
+  StyleSheet,
+  Text,
+} from "react-native";
 import { format } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
 import { router, useLocalSearchParams, usePathname } from "expo-router";
@@ -13,7 +20,14 @@ import { renderRouter, screen } from "expo-router/testing-library";
 import { A11Y_ACTION } from "@/constants/Accessibility";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { HIJRI_YEAR_MAX, HIJRI_YEAR_MIN, RAMADAN_MONTH } from "@/constants/Hijri";
-import { FAST_PRAYERS, HIJRI_CALENDAR_TEST_ID, TODAY_BAR } from "@/constants/HijriCalendar";
+import {
+  FAST_PRAYERS,
+  HIJRI_CALENDAR_PARAM,
+  HIJRI_CALENDAR_SECTION,
+  HIJRI_CALENDAR_TEST_ID,
+  TODAY_BAR,
+} from "@/constants/HijriCalendar";
+import { IMPORTANT_DAYS, ImportantDayId } from "@/constants/ImportantDays";
 import { PRAYER_TIME_CELL_TEXT } from "@/components/today/PrayerTimeCell";
 import { ERROR_LINE_PART } from "@/components/ui/error-line";
 import { sizeValuesOf } from "@/components/ui/text/sizing";
@@ -597,6 +611,121 @@ const spyAnnounce = () =>
 /** Replaces the store's days, as every write of the stored days does. */
 const timesWritten = () => act(() => usePrayerTimesStore.setState({ twoWeeksTimings: [] }));
 
+describe("Hijri calendar coming occasions", () => {
+  const RAMADAN_KEY = IMPORTANT_DAYS.find((def) => def.id === ImportantDayId.RAMADAN)!.i18nKey;
+  /** An occasion's row, by the start of its spoken name. */
+  const occasionRow = (key: string) =>
+    screen.getByRole("button", { name: new RegExp(`^${escapeRegExp(t(key))}, `) });
+  const layout = (testID: string, y: number) =>
+    fireEvent(screen.getByTestId(testID), "layout", {
+      nativeEvent: { layout: { x: 0, y, width: 390, height: 400 } },
+    });
+
+  beforeEach(() => {
+    useAppStore.setState({ locale: AppLocale.EN, hijriDaysOffset: 0 });
+    usePreferencesStore.setState({ weekStartsOn: SUNDAY });
+  });
+
+  it("lists every coming occasion, with no link onward", async () => {
+    await renderAt(TODAY);
+
+    expect(screen.getByRole("header", { name: t("importantDays.upcoming") })).toBeTruthy();
+    IMPORTANT_DAYS.forEach((def) => expect(occasionRow(def.i18nKey)).toBeTruthy());
+    expect(screen.queryByRole("button", { name: t("a11y.importantDays.calendarLink") })).toBeNull();
+  });
+
+  it("opens an occasion's month with its day picked, and goes to the top", async () => {
+    const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo").mockClear();
+    await renderAt(TODAY);
+
+    await userEvent.press(occasionRow(RAMADAN_KEY));
+
+    expect(monthTitle(RAMADAN_MONTH)).toBeTruthy();
+    expect(selectedLabel()).toMatch(new RegExp(`^\\w+ 1 ${monthName(RAMADAN_MONTH)},`));
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ y: 0 }));
+    scrollTo.mockRestore();
+  });
+
+  const CONTENT_Y = 120;
+  const OCCASIONS_Y = 900;
+  const toOccasionsUrl = `${BACK_DESTINATION.HIJRI_CALENDAR.href}?${HIJRI_CALENDAR_PARAM.SECTION}=${HIJRI_CALENDAR_SECTION.OCCASIONS}`;
+
+  it("opens on the occasions when the route asks, today still picked", async () => {
+    const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo").mockClear();
+    await renderAt(TODAY, { url: toOccasionsUrl });
+
+    await layout(HIJRI_CALENDAR_TEST_ID.CONTENT, CONTENT_Y);
+    await layout(HIJRI_CALENDAR_TEST_ID.OCCASIONS, OCCASIONS_Y);
+
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ y: CONTENT_Y + OCCASIONS_Y }));
+    expect(dayButton("Tuesday", 14, JUMADA_THANI).props.accessibilityState).toMatchObject({
+      selected: true,
+    });
+    scrollTo.mockRestore();
+  });
+
+  // A screen reader, switch or keyboard activates without a touch.
+  it("stays where a row press without a touch leaves it", async () => {
+    const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo").mockClear();
+    await renderAt(TODAY, { url: toOccasionsUrl });
+    await layout(HIJRI_CALENDAR_TEST_ID.CONTENT, CONTENT_Y);
+    await layout(HIJRI_CALENDAR_TEST_ID.OCCASIONS, OCCASIONS_Y);
+
+    await fireEvent.press(occasionRow(RAMADAN_KEY));
+    expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ y: 0 }));
+
+    const calls = scrollTo.mock.calls.length;
+    await layout(HIJRI_CALENDAR_TEST_ID.CONTENT, CONTENT_Y);
+    await layout(HIJRI_CALENDAR_TEST_ID.OCCASIONS, OCCASIONS_Y + 80);
+    expect(scrollTo).toHaveBeenCalledTimes(calls);
+    scrollTo.mockRestore();
+  });
+
+  it("stops following the occasions once the page is dragged", async () => {
+    const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo").mockClear();
+    await renderAt(TODAY, { url: toOccasionsUrl });
+    await layout(HIJRI_CALENDAR_TEST_ID.CONTENT, CONTENT_Y);
+    await layout(HIJRI_CALENDAR_TEST_ID.OCCASIONS, OCCASIONS_Y);
+
+    await fireEvent(screen.getByTestId(HIJRI_CALENDAR_TEST_ID.SCROLL), "scrollBeginDrag");
+    const calls = scrollTo.mock.calls.length;
+    await layout(HIJRI_CALENDAR_TEST_ID.OCCASIONS, OCCASIONS_Y + 80);
+    expect(scrollTo).toHaveBeenCalledTimes(calls);
+    scrollTo.mockRestore();
+  });
+
+  // The day's fast times load after the first layout and push the list down.
+  it("follows the occasions down as the day above grows, until a touch", async () => {
+    const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo").mockClear();
+    await renderAt(TODAY, { url: toOccasionsUrl });
+    await layout(HIJRI_CALENDAR_TEST_ID.CONTENT, CONTENT_Y);
+    await layout(HIJRI_CALENDAR_TEST_ID.OCCASIONS, OCCASIONS_Y);
+
+    await layout(HIJRI_CALENDAR_TEST_ID.OCCASIONS, OCCASIONS_Y + 160);
+    expect(scrollTo).toHaveBeenLastCalledWith(
+      expect.objectContaining({ y: CONTENT_Y + OCCASIONS_Y + 160 })
+    );
+
+    await fireEvent(screen.getByTestId(HIJRI_CALENDAR_TEST_ID.CONTENT), "touchStart");
+    const calls = scrollTo.mock.calls.length;
+    await layout(HIJRI_CALENDAR_TEST_ID.OCCASIONS, OCCASIONS_Y + 300);
+    expect(scrollTo).toHaveBeenCalledTimes(calls);
+    scrollTo.mockRestore();
+  });
+
+  it("stays at the top when the route asks for nothing", async () => {
+    const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo").mockClear();
+    await renderAt(TODAY);
+
+    await layout(HIJRI_CALENDAR_TEST_ID.CONTENT, 120);
+    await layout(HIJRI_CALENDAR_TEST_ID.OCCASIONS, 900);
+
+    expect(scrollTo).not.toHaveBeenCalled();
+    scrollTo.mockRestore();
+  });
+});
+
 describe("Hijri calendar fast times", () => {
   beforeEach(() => {
     mockStoredDays.clear();
@@ -734,7 +863,10 @@ describe("Hijri calendar fast times", () => {
   it("shows no fast times where fasting is not permitted", async () => {
     await renderAt(gregorianOf(1448, DHUL_HIJJAH, 10));
 
-    expect(screen.getByText(t("hijriCalendar.observances.eidAlAdha"))).toBeTruthy();
+    // The day's detail names the Eid; the coming occasions name it too.
+    expect(
+      screen.getAllByText(t("hijriCalendar.observances.eidAlAdha")).length
+    ).toBeGreaterThanOrEqual(2);
     expect(queryFastTitle()).toBeNull();
     expect(PrayerTimesDB.getPrayerTimesByDate).not.toHaveBeenCalled();
   });
@@ -1006,9 +1138,11 @@ const yearField = () => screen.getByLabelText(t("hijriCalendar.jump.year"));
 const previousYear = () =>
   screen.getByRole("button", { name: t("a11y.hijriCalendar.jump.previousYear") });
 const nextYear = () => screen.getByRole("button", { name: t("a11y.hijriCalendar.jump.nextYear") });
-/** A month's choice in the panel, by its name. */
+/** A month's choice in the panel, by its name; an occasion may share it. */
 const monthChoice = (month: number) =>
-  screen.getByRole("button", { name: new RegExp(`^${escapeRegExp(monthName(month))}($|, )`) });
+  within(screen.getByLabelText(t("a11y.hijriCalendar.jump.panel"))).getByRole("button", {
+    name: new RegExp(`^${escapeRegExp(monthName(month))}($|, )`),
+  });
 const yearError = () =>
   t("hijriCalendar.jump.yearError", { from: String(HIJRI_YEAR_MIN), to: String(HIJRI_YEAR_MAX) });
 /** True when the caption under the month names this year. */

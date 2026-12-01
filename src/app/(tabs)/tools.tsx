@@ -24,6 +24,7 @@ import { VStack } from "@/components/ui/vstack";
 import KaabaIcon from "@/components/umrah/icons/KaabaIcon";
 import { UmrahContinue } from "@/components/umrah/UmrahContinue";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { HIJRI_CALENDAR_PARAM, HIJRI_CALENDAR_SECTION } from "@/constants/HijriCalendar";
 import { useAlarmStatus } from "@/hooks/useAlarmStatus";
 import { useAlarmSupported } from "@/hooks/useAlarmSupported";
 import { useHaptic } from "@/hooks/useHaptic";
@@ -64,13 +65,16 @@ const TOOLS: readonly ToolItem[] = [
     icon: CalendarRange,
     route: BACK_DESTINATION.HIJRI_CONVERTER.href,
   },
-  // The occasions are marked on the Hijri calendar, so this tile opens it.
+  // The calendar lists the coming occasions, so this tile opens it on them.
   {
     id: "important-days",
     titleKey: "importantDays.title",
     hintKey: "a11y.tools.occasionsHint",
     icon: CalendarDays,
-    route: BACK_DESTINATION.HIJRI_CALENDAR.href,
+    route: {
+      pathname: BACK_DESTINATION.HIJRI_CALENDAR.href,
+      params: { [HIJRI_CALENDAR_PARAM.SECTION]: HIJRI_CALENDAR_SECTION.OCCASIONS },
+    },
   },
   {
     id: "qada",
