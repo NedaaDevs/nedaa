@@ -4,9 +4,14 @@ import { createJSONStorage, devtools, persist } from "zustand/middleware";
 import { differenceInDays } from "date-fns";
 
 import { UmrahDB } from "@/services/umrah-db";
-import { UMRAH_STAGES, AUTO_RESET_DAYS } from "@/constants/UmrahGuide";
+import { AUTO_RESET_DAYS, UMRAH_STAGES, UMRAH_TIMED_RITES } from "@/constants/UmrahGuide";
+import { UMRAH_FINISH, type TimedRite } from "@/enums/umrah";
 import type { ActiveProgress, Gender, StageId, UmrahRecord } from "@/types/umrah";
 import type { UmrahSeed } from "@/screenshot-mode/presets/umrah";
+import { AppLogger } from "@/utils/appLogger";
+import { buildUmrahRecord } from "@/utils/umrahRecord";
+
+const log = AppLogger.create("umrah");
 
 const generateId = (): string => {
   if (typeof crypto !== "undefined" && crypto.randomUUID) {
@@ -15,9 +20,16 @@ const generateId = (): string => {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
 };
 
+/** A finished Umrah, and whether it reached the table or waits to be saved. */
+export type FinishedUmrah = { record: UmrahRecord; saved: boolean };
+
+const STORE_VERSION = 1;
+
 type UmrahGuideState = {
   activeProgress: ActiveProgress | null;
   history: UmrahRecord[];
+  /** Finished Umrahs whose save failed; saved again at the next launch. */
+  pendingRecords: UmrahRecord[];
   isDbInitialized: boolean;
   selectedGender: Gender | null;
   hasSeenFlipHint: boolean;
@@ -32,7 +44,11 @@ type UmrahGuideState = {
   moveToNextStage: () => void;
   returnToPreviousStage: () => void;
   toggleChecklistItem: (item: string) => void;
-  completeUmrah: () => Promise<UmrahRecord | null>;
+  /** Opens a visit to the current rite; call the returned function on leaving. */
+  enterRite: () => () => void;
+  completeUmrah: () => Promise<FinishedUmrah>;
+  /** Saves every record still waiting; true when none is left waiting. */
+  savePendingRecords: () => Promise<boolean>;
   resetProgress: () => void;
   checkAutoReset: () => void;
   loadHistory: () => Promise<void>;
@@ -50,283 +66,384 @@ type UmrahGuideState = {
   getProgressFraction: () => number;
 };
 
+const nowIso = () => new Date().toISOString();
+
+const timedRiteAt = (stageIndex: number): TimedRite | null => {
+  const id = UMRAH_STAGES[stageIndex]?.id;
+  return UMRAH_TIMED_RITES.find((rite) => rite === id) ?? null;
+};
+
+const latest = (a: string, b: string) => (new Date(a) > new Date(b) ? a : b);
+
+/** Closes the open visit, never before it was entered. */
+const closeVisit = (progress: ActiveProgress, at: string): ActiveProgress => {
+  const open = progress.openVisit;
+  if (!open) return progress;
+  return {
+    ...progress,
+    visits: [
+      ...progress.visits,
+      { rite: open.rite, enteredAt: open.enteredAt, leftAt: latest(at, open.enteredAt) },
+    ],
+    openVisit: null,
+  };
+};
+
+const freshProgress = (now: string, seed?: UmrahSeed): ActiveProgress => ({
+  currentStageIndex: seed?.stageIndex ?? 0,
+  currentStepIndex: seed?.stepIndex ?? 0,
+  completedStages: UMRAH_STAGES.slice(0, seed?.stageIndex ?? 0).map((stage) => stage.id),
+  checklistState: {},
+  visits: [],
+  openVisit: null,
+  legacyStartedAt: null,
+  updatedAt: now,
+});
+
+/** Persisted state written before visits were kept (version 0). */
+type StoredProgressV0 = Omit<ActiveProgress, "visits" | "openVisit" | "legacyStartedAt"> & {
+  startedAt: string;
+};
+
+/** An Umrah under way at the update keeps one total from when timing began. */
+const migrateProgress = (old: StoredProgressV0): ActiveProgress => {
+  const { startedAt, ...rest } = old;
+  return {
+    ...rest,
+    visits: [],
+    openVisit: null,
+    legacyStartedAt: old.currentStageIndex > 0 ? startedAt : null,
+  };
+};
+
 export const useUmrahGuideStore = create<UmrahGuideState>()(
   devtools(
     persist(
-      (set, get) => ({
-        activeProgress: null,
-        history: [],
-        isDbInitialized: false,
-        selectedGender: null,
-        hasSeenFlipHint: false,
-        preChecklist: {},
-
-        initializeDb: async () => {
-          if (get().isDbInitialized) return;
-          await UmrahDB.initialize();
-          const history = await UmrahDB.getHistory();
-          set({ history, isDbInitialized: true });
-        },
-
-        startUmrah: () => {
-          const now = new Date().toISOString();
-          set({
-            activeProgress: {
-              currentStageIndex: 0,
-              currentStepIndex: 0,
-              completedStages: [],
-              checklistState: {},
-              startedAt: now,
-              updatedAt: now,
-            },
-          });
-        },
-
-        advanceStep: () => {
-          const { activeProgress } = get();
-          if (!activeProgress) return;
-
-          const stage = UMRAH_STAGES[activeProgress.currentStageIndex];
-          if (!stage) return;
-
-          const nextStepIndex = activeProgress.currentStepIndex + 1;
-          if (nextStepIndex < stage.steps.length) {
-            set({
-              activeProgress: {
-                ...activeProgress,
-                currentStepIndex: nextStepIndex,
-                updatedAt: new Date().toISOString(),
-              },
-            });
+      (set, get) => {
+        /** Saves one record; on failure it stays waiting for the next try. */
+        const saveRecord = async (record: UmrahRecord): Promise<boolean> => {
+          try {
+            await UmrahDB.saveRecord(record);
+            set({ pendingRecords: get().pendingRecords.filter((r) => r.id !== record.id) });
+            return true;
+          } catch (error) {
+            log.e("DB", "saveRecord failed", error instanceof Error ? error : undefined);
+            return false;
           }
-        },
+        };
 
-        goToPreviousStep: () => {
+        const updateProgress = (update: (progress: ActiveProgress) => ActiveProgress) => {
           const { activeProgress } = get();
-          if (!activeProgress) return;
+          if (activeProgress) set({ activeProgress: update(activeProgress) });
+        };
 
-          if (activeProgress.currentStepIndex > 0) {
+        return {
+          activeProgress: null,
+          history: [],
+          pendingRecords: [],
+          isDbInitialized: false,
+          selectedGender: null,
+          hasSeenFlipHint: false,
+          preChecklist: {},
+
+          initializeDb: async () => {
+            if (get().isDbInitialized) return;
+            // Launch setup awaits this, so a storage fault must not reject.
+            try {
+              await UmrahDB.initialize();
+            } catch (error) {
+              log.e("DB", "initialize failed", error instanceof Error ? error : undefined);
+              return;
+            }
+            set({ isDbInitialized: true });
+            await get().savePendingRecords();
+            await get().loadHistory();
+          },
+
+          startUmrah: () => {
+            set({ activeProgress: freshProgress(nowIso()) });
+          },
+
+          advanceStep: () => {
+            const { activeProgress } = get();
+            if (!activeProgress) return;
+
+            const stage = UMRAH_STAGES[activeProgress.currentStageIndex];
+            if (!stage) return;
+
+            const nextStepIndex = activeProgress.currentStepIndex + 1;
+            if (nextStepIndex < stage.steps.length) {
+              set({
+                activeProgress: {
+                  ...activeProgress,
+                  currentStepIndex: nextStepIndex,
+                  updatedAt: nowIso(),
+                },
+              });
+            }
+          },
+
+          goToPreviousStep: () => {
+            const { activeProgress } = get();
+            if (!activeProgress) return;
+
+            if (activeProgress.currentStepIndex > 0) {
+              set({
+                activeProgress: {
+                  ...activeProgress,
+                  currentStepIndex: activeProgress.currentStepIndex - 1,
+                  updatedAt: nowIso(),
+                },
+              });
+            }
+          },
+
+          completeStage: () => {
+            const { activeProgress } = get();
+            if (!activeProgress) return;
+
+            const stage = UMRAH_STAGES[activeProgress.currentStageIndex];
+            if (!stage) return;
+
+            const now = nowIso();
             set({
               activeProgress: {
-                ...activeProgress,
-                currentStepIndex: activeProgress.currentStepIndex - 1,
-                updatedAt: new Date().toISOString(),
-              },
-            });
-          }
-        },
-
-        completeStage: () => {
-          const { activeProgress } = get();
-          if (!activeProgress) return;
-
-          const stage = UMRAH_STAGES[activeProgress.currentStageIndex];
-          if (!stage) return;
-
-          const completedStages = [...activeProgress.completedStages, stage.id];
-          set({
-            activeProgress: {
-              ...activeProgress,
-              completedStages,
-              checklistState: {},
-              updatedAt: new Date().toISOString(),
-            },
-          });
-        },
-
-        moveToNextStage: () => {
-          const { activeProgress } = get();
-          if (!activeProgress) return;
-
-          const nextStageIndex = activeProgress.currentStageIndex + 1;
-          if (nextStageIndex < UMRAH_STAGES.length) {
-            const now = new Date().toISOString();
-            const movingFromIhram = UMRAH_STAGES[activeProgress.currentStageIndex]?.id === "ihram";
-            set({
-              activeProgress: {
-                ...activeProgress,
-                currentStageIndex: nextStageIndex,
-                currentStepIndex: 0,
+                ...closeVisit(activeProgress, now),
+                completedStages: [...activeProgress.completedStages, stage.id],
                 checklistState: {},
-                startedAt: movingFromIhram ? now : activeProgress.startedAt,
                 updatedAt: now,
               },
             });
-          }
-        },
+          },
 
-        returnToPreviousStage: () => {
-          const { activeProgress } = get();
-          if (!activeProgress || activeProgress.currentStageIndex === 0) return;
+          moveToNextStage: () => {
+            const { activeProgress } = get();
+            if (!activeProgress) return;
 
-          const prevStageIndex = activeProgress.currentStageIndex - 1;
-          const prevStage = UMRAH_STAGES[prevStageIndex];
-          if (!prevStage) return;
+            const nextStageIndex = activeProgress.currentStageIndex + 1;
+            if (nextStageIndex < UMRAH_STAGES.length) {
+              const now = nowIso();
+              set({
+                activeProgress: {
+                  ...closeVisit(activeProgress, now),
+                  currentStageIndex: nextStageIndex,
+                  currentStepIndex: 0,
+                  checklistState: {},
+                  updatedAt: now,
+                },
+              });
+            }
+          },
 
-          set({
-            activeProgress: {
-              ...activeProgress,
-              currentStageIndex: prevStageIndex,
-              currentStepIndex: prevStage.steps.length - 1,
-              completedStages: activeProgress.completedStages.filter((id) => id !== prevStage.id),
-              checklistState: {},
-              updatedAt: new Date().toISOString(),
-            },
-          });
-        },
+          returnToPreviousStage: () => {
+            const { activeProgress } = get();
+            if (!activeProgress || activeProgress.currentStageIndex === 0) return;
 
-        toggleChecklistItem: (item: string) => {
-          const { activeProgress } = get();
-          if (!activeProgress) return;
+            const prevStageIndex = activeProgress.currentStageIndex - 1;
+            const prevStage = UMRAH_STAGES[prevStageIndex];
+            if (!prevStage) return;
 
-          const checklistState = {
-            ...activeProgress.checklistState,
-            [item]: !activeProgress.checklistState[item],
-          };
-          set({
-            activeProgress: {
-              ...activeProgress,
-              checklistState,
-              updatedAt: new Date().toISOString(),
-            },
-          });
-        },
+            // The step back undoes the rite being left: its visits go, so the
+            // rite returned to runs on and no two rites overlap.
+            const leaving = timedRiteAt(activeProgress.currentStageIndex);
+            const now = nowIso();
+            set({
+              activeProgress: {
+                ...activeProgress,
+                visits: activeProgress.visits.filter((visit) => visit.rite !== leaving),
+                openVisit: null,
+                currentStageIndex: prevStageIndex,
+                currentStepIndex: prevStage.steps.length - 1,
+                completedStages: activeProgress.completedStages.filter((id) => id !== prevStage.id),
+                checklistState: {},
+                updatedAt: now,
+              },
+            });
+          },
 
-        completeUmrah: async () => {
-          const { activeProgress } = get();
-          if (!activeProgress) return null;
+          toggleChecklistItem: (item: string) => {
+            const { activeProgress } = get();
+            if (!activeProgress) return;
 
-          const now = new Date();
-          const startedAt = new Date(activeProgress.startedAt);
-          const durationMinutes = Math.round((now.getTime() - startedAt.getTime()) / 60000);
+            const checklistState = {
+              ...activeProgress.checklistState,
+              [item]: !activeProgress.checklistState[item],
+            };
+            set({
+              activeProgress: {
+                ...activeProgress,
+                checklistState,
+                updatedAt: nowIso(),
+              },
+            });
+          },
 
-          const { HijriNative } = await import("@/utils/date");
-          const hijriDate = HijriNative.today("Asia/Riyadh");
-          const hijriStr = `${hijriDate.day} ${hijriDate.month} ${hijriDate.year}`;
+          enterRite: () => {
+            const { activeProgress } = get();
+            const rite = activeProgress && timedRiteAt(activeProgress.currentStageIndex);
+            if (!activeProgress || !rite) return () => {};
 
-          const record: UmrahRecord = {
-            id: generateId(),
-            startedAt: activeProgress.startedAt,
-            completedAt: now.toISOString(),
-            durationMinutes,
-            hijriDate: hijriStr,
-            gregorianDate: now.toISOString().split("T")[0],
-          };
+            let entered = activeProgress.openVisit;
+            if (entered?.rite !== rite) {
+              const now = nowIso();
+              entered = { rite, enteredAt: now };
+              set({ activeProgress: { ...closeVisit(activeProgress, now), openVisit: entered } });
+            }
 
-          await UmrahDB.saveRecord(record);
+            const own = entered;
+            // Closes only this visit: the next rite's screen may have opened its own.
+            return () =>
+              updateProgress((progress) =>
+                progress.openVisit?.rite === own.rite &&
+                progress.openVisit.enteredAt === own.enteredAt
+                  ? closeVisit(progress, nowIso())
+                  : progress
+              );
+          },
 
-          set({
-            activeProgress: null,
-            history: [record, ...get().history],
-          });
+          completeUmrah: async () => {
+            const { activeProgress } = get();
+            if (!activeProgress) throw new Error("completeUmrah: no Umrah under way");
+            const now = new Date();
+            const record = buildUmrahRecord({
+              id: generateId(),
+              progress: closeVisit(activeProgress, now.toISOString()),
+              end: now,
+              finishedBy: UMRAH_FINISH.COMPLETE,
+            });
+            // Kept before the write, so a crash mid-save cannot lose it.
+            set({
+              activeProgress: null,
+              history: [record, ...get().history],
+              pendingRecords: [...get().pendingRecords, record],
+            });
+            return { record, saved: await saveRecord(record) };
+          },
 
-          return record;
-        },
+          savePendingRecords: async () => {
+            for (const record of get().pendingRecords) {
+              await saveRecord(record);
+            }
+            return get().pendingRecords.length === 0;
+          },
 
-        resetProgress: () => {
-          set({ activeProgress: null });
-        },
-
-        checkAutoReset: () => {
-          const { activeProgress } = get();
-          if (!activeProgress) return;
-
-          const daysSinceUpdate = differenceInDays(new Date(), new Date(activeProgress.updatedAt));
-          if (daysSinceUpdate > AUTO_RESET_DAYS) {
+          resetProgress: () => {
             set({ activeProgress: null });
-          }
-        },
+          },
 
-        loadHistory: async () => {
-          const history = await UmrahDB.getHistory();
-          set({ history });
-        },
+          checkAutoReset: () => {
+            const { activeProgress } = get();
+            if (!activeProgress) return;
 
-        setSelectedGender: (gender: Gender) => {
-          set({ selectedGender: gender });
-        },
+            const daysSinceUpdate = differenceInDays(
+              new Date(),
+              new Date(activeProgress.updatedAt)
+            );
+            if (daysSinceUpdate > AUTO_RESET_DAYS) {
+              set({ activeProgress: null });
+            }
+          },
 
-        markFlipHintSeen: () => {
-          set({ hasSeenFlipHint: true });
-        },
+          loadHistory: async () => {
+            let stored: UmrahRecord[];
+            try {
+              stored = await UmrahDB.getHistory();
+            } catch (error) {
+              log.e("DB", "getHistory failed", error instanceof Error ? error : undefined);
+              return;
+            }
+            const storedIds = new Set(stored.map((record) => record.id));
+            const waiting = get().pendingRecords.filter((record) => !storedIds.has(record.id));
+            const history = [...waiting, ...stored].sort((a, b) =>
+              b.completedAt.localeCompare(a.completedAt)
+            );
+            set({ history });
+          },
 
-        togglePreChecklistItem: (id: string) => {
-          const { preChecklist } = get();
-          set({ preChecklist: { ...preChecklist, [id]: !preChecklist[id] } });
-        },
+          setSelectedGender: (gender: Gender) => {
+            set({ selectedGender: gender });
+          },
 
-        resetPreChecklist: () => {
-          set({ preChecklist: {} });
-        },
+          markFlipHintSeen: () => {
+            set({ hasSeenFlipHint: true });
+          },
 
-        // Populate a synthetic mid-journey ActiveProgress for App Store
-        // screenshots. completedStages is derived as every stage before the
-        // seeded one so the completed set always matches the position.
-        // Fresh timestamps keep checkAutoReset() from wiping it on rehydrate.
-        seedScreenshotProgress: ({ stageIndex, stepIndex }: UmrahSeed) => {
-          const now = new Date().toISOString();
-          const completedStages = UMRAH_STAGES.slice(0, stageIndex).map((s) => s.id);
-          set({
-            activeProgress: {
-              currentStageIndex: stageIndex,
-              currentStepIndex: stepIndex,
-              completedStages,
-              checklistState: {},
-              startedAt: now,
-              updatedAt: now,
-            },
-          });
-        },
+          togglePreChecklistItem: (id: string) => {
+            const { preChecklist } = get();
+            set({ preChecklist: { ...preChecklist, [id]: !preChecklist[id] } });
+          },
 
-        getCurrentStage: () => {
-          const { activeProgress } = get();
-          if (!activeProgress) return null;
-          return UMRAH_STAGES[activeProgress.currentStageIndex] ?? null;
-        },
+          resetPreChecklist: () => {
+            set({ preChecklist: {} });
+          },
 
-        getCurrentStep: () => {
-          const { activeProgress } = get();
-          if (!activeProgress) return null;
-          const stage = UMRAH_STAGES[activeProgress.currentStageIndex];
-          if (!stage) return null;
-          return stage.steps[activeProgress.currentStepIndex] ?? null;
-        },
+          // A synthetic mid-journey Umrah for store screenshots; every stage
+          // before the seeded one counts as completed.
+          seedScreenshotProgress: (seed: UmrahSeed) => {
+            set({ activeProgress: freshProgress(nowIso(), seed) });
+          },
 
-        isStageCompleted: (stageId: StageId) => {
-          const { activeProgress } = get();
-          if (!activeProgress) return false;
-          return activeProgress.completedStages.includes(stageId);
-        },
+          getCurrentStage: () => {
+            const { activeProgress } = get();
+            if (!activeProgress) return null;
+            return UMRAH_STAGES[activeProgress.currentStageIndex] ?? null;
+          },
 
-        getOverallProgress: () => {
-          const { activeProgress } = get();
-          if (!activeProgress) return { completed: 0, total: UMRAH_STAGES.length };
-          return {
-            completed: activeProgress.completedStages.length,
-            total: UMRAH_STAGES.length,
-          };
-        },
+          getCurrentStep: () => {
+            const { activeProgress } = get();
+            if (!activeProgress) return null;
+            const stage = UMRAH_STAGES[activeProgress.currentStageIndex];
+            if (!stage) return null;
+            return stage.steps[activeProgress.currentStepIndex] ?? null;
+          },
 
-        getProgressFraction: () => {
-          const { activeProgress } = get();
-          if (!activeProgress) return 0;
+          isStageCompleted: (stageId: StageId) => {
+            const { activeProgress } = get();
+            if (!activeProgress) return false;
+            return activeProgress.completedStages.includes(stageId);
+          },
 
-          const totalStages = UMRAH_STAGES.length;
-          const completedStages = activeProgress.completedStages.length;
+          getOverallProgress: () => {
+            const { activeProgress } = get();
+            if (!activeProgress) return { completed: 0, total: UMRAH_STAGES.length };
+            return {
+              completed: activeProgress.completedStages.length,
+              total: UMRAH_STAGES.length,
+            };
+          },
 
-          const currentStage = UMRAH_STAGES[activeProgress.currentStageIndex];
-          const stagePartial = currentStage
-            ? activeProgress.currentStepIndex / currentStage.steps.length
-            : 0;
+          getProgressFraction: () => {
+            const { activeProgress } = get();
+            if (!activeProgress) return 0;
 
-          return (completedStages + stagePartial) / totalStages;
-        },
-      }),
+            const totalStages = UMRAH_STAGES.length;
+            const completedStages = activeProgress.completedStages.length;
+
+            const currentStage = UMRAH_STAGES[activeProgress.currentStageIndex];
+            const stagePartial = currentStage
+              ? activeProgress.currentStepIndex / currentStage.steps.length
+              : 0;
+
+            return (completedStages + stagePartial) / totalStages;
+          },
+        };
+      },
       {
         name: "umrah-guide-storage",
         storage: createJSONStorage(() => Storage),
+        version: STORE_VERSION,
+        migrate: (persisted, version) => {
+          const state = persisted as Partial<UmrahGuideState> & {
+            activeProgress?: StoredProgressV0 | ActiveProgress | null;
+          };
+          if (version === 0 && state.activeProgress && "startedAt" in state.activeProgress) {
+            return { ...state, activeProgress: migrateProgress(state.activeProgress) };
+          }
+          return state;
+        },
         partialize: (state) => ({
           activeProgress: state.activeProgress,
+          pendingRecords: state.pendingRecords,
           selectedGender: state.selectedGender,
           hasSeenFlipHint: state.hasSeenFlipHint,
           preChecklist: state.preChecklist,

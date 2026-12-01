@@ -26,10 +26,6 @@ import { logLaunchWidgetAttachContext } from "@/services/widgetDiagnostics";
 import { registerBackgroundRefresh } from "@/tasks/backgroundRefresh";
 import { BackgroundTaskLog } from "@/services/background-task-log";
 
-// DB cleanup
-import { UmrahDB } from "@/services/umrah-db";
-import { cleanupManager } from "@/services/cleanup";
-
 export const appSetup = async (
   prayerStore: PrayerTimesStore,
   notificationStore: NotificationStore
@@ -71,9 +67,6 @@ export const appSetup = async (
 
     await BackgroundTaskLog.initialize();
     await registerBackgroundRefresh();
-
-    // Register DB cleanup tasks for graceful shutdown
-    cleanupManager.register("umrah-db-flush", () => UmrahDB.flush(), 10);
 
     // Ahead of the refresh, so the record of what could attach precedes the attaching.
     logLaunchWidgetAttachContext();

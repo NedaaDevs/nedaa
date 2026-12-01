@@ -27,15 +27,16 @@ export default function CompleteScreen() {
 
   useEffect(() => {
     const complete = async () => {
-      const result = await completeUmrah();
-      setRecord(result);
+      // A remount after the Umrah was saved has nothing left to finish.
+      if (!useUmrahGuideStore.getState().activeProgress) return;
+      const { record: finished } = await completeUmrah();
+      setRecord(finished);
       await successHaptic();
       // Double pulse
       setTimeout(() => successHaptic(), 300);
     };
     complete();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [completeUmrah, successHaptic]);
 
   const handleDone = () => {
     router.replace(BACK_DESTINATION.TOOLS.href);

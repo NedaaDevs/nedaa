@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { ScrollView } from "react-native";
@@ -41,10 +42,18 @@ export default function StepScreen() {
     moveToNextStage,
     returnToPreviousStage,
     toggleChecklistItem,
+    enterRite,
   } = useUmrahGuideStore();
 
   const stageIndex = parseInt(stageIndexParam || "0", 10);
   const stage = UMRAH_STAGES[stageIndex];
+
+  // Only the rite under way is timed; rereading a finished one is not.
+  const isCurrentRite = stageIndex === activeProgress?.currentStageIndex;
+  useEffect(
+    () => (isCurrentRite ? enterRite() : undefined),
+    [enterRite, isCurrentRite, stageIndex]
+  );
 
   const step = stage?.steps[activeProgress?.currentStepIndex ?? 0];
 
