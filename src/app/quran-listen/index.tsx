@@ -118,8 +118,13 @@ const QuranListenScreen = () => {
   const deleteOne = useQuranDownloadStore((s) => s.deleteOne);
 
   // The last read, tagged with the reciter and attempt it answered.
-  const [loaded, setLoaded] = useState<{ key: string; rec: QuranRecitation | null } | null>(null);
-  const [reciterName, setReciterName] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState<{
+    key: string;
+    rec: QuranRecitation | null;
+    name: string | null;
+  } | null>(null);
+  // The surah last tapped here, which shows loading before its queue exists.
+  const [tapped, setTapped] = useState<number | null>(null);
   const [surahMeta, setSurahMeta] = useState<Map<number, SurahMeta>>(new Map());
   const [query, setQuery] = useState("");
   const [onDeviceOnly, setOnDeviceOnly] = useState(false);
@@ -130,6 +135,7 @@ const QuranListenScreen = () => {
   // undefined while the manifest is read, null when it could not be.
   const loadKey = `${listenRecitationId}#${attempt}`;
   const recitation = loaded?.key === loadKey ? loaded.rec : undefined;
+  const reciterName = loaded?.key === loadKey ? loaded.name : null;
   const status: SurahListStatus =
     recitation === undefined
       ? SURAH_LIST_STATUS.LOADING
@@ -169,12 +175,12 @@ const QuranListenScreen = () => {
       .then(async (rec) => {
         const reciter = rec ? await quranReciterRegistry.reciterOf(rec.id) : null;
         if (!alive) return;
-        setLoaded({ key: loadKey, rec });
-        setReciterName(reciter ? quranReciterRegistry.localizedName(reciter, i18n.language) : null);
+        const name = reciter ? quranReciterRegistry.localizedName(reciter, i18n.language) : null;
+        setLoaded({ key: loadKey, rec, name });
         if (rec) refresh(rec);
       })
       .catch(() => {
-        if (alive) setLoaded({ key: loadKey, rec: null });
+        if (alive) setLoaded({ key: loadKey, rec: null, name: null });
       });
     return () => {
       alive = false;
@@ -209,17 +215,22 @@ const QuranListenScreen = () => {
   // Only a whole surah in this recitation is a row's; the reader's ayah
   // playback has its own file times.
   const listening = queue?.kind === QURAN_QUEUE_KIND.SURAH && queue.recitationId === recitationId;
+  // A tapped surah loads before its queue replaces the reader's or another reciter's.
+  const loadingTap = playerState === QURAN_PLAYER_STATE.LOADING && currentSurah === tapped;
   const playback: RowPlayback | null =
-    listening && currentSurah !== null && playerState !== QURAN_PLAYER_STATE.IDLE
+    (listening || loadingTap) && currentSurah !== null && playerState !== QURAN_PLAYER_STATE.IDLE
       ? {
           playing: playerState === QURAN_PLAYER_STATE.PLAYING,
           loading: playerState === QURAN_PLAYER_STATE.LOADING,
-          position,
-          duration,
+          position: loadingTap ? 0 : position,
+          duration: loadingTap ? 0 : duration,
         }
       : null;
 
-  const onPress = useCallback((surah: number) => void quranAudioPlayer.playSurah(surah), []);
+  const onPress = useCallback((surah: number) => {
+    setTapped(surah);
+    void quranAudioPlayer.playSurah(surah);
+  }, []);
   const onDownload = useCallback(
     (surah: number) => {
       if (recitation) void downloadOne(recitation, surah);

@@ -99,10 +99,12 @@ export const useQuranDownloadStore = create<QuranDownloadState>()(
         const wasAborted = !!get().aborted[k];
         set((s) => {
           const resumeStates = { ...s.resumeStates };
-          if (wasAborted || done || !resume) delete resumeStates[k];
-          else resumeStates[k] = resume;
           const progress = { ...s.progress };
-          delete progress[k];
+          // A paused transfer keeps its fraction; only resume state survives a relaunch.
+          if (wasAborted || done || !resume) {
+            delete resumeStates[k];
+            delete progress[k];
+          } else resumeStates[k] = resume;
           const aborted = { ...s.aborted };
           delete aborted[k];
           const isCurrent = s.recitationId === recitation.id;
