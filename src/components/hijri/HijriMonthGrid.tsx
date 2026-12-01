@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 
 import { ObservanceGlyph } from "@/components/hijri/ObservanceGlyph";
-import { TodayBar } from "@/components/hijri/TodayBar";
+import { TodayMark } from "@/components/hijri/TodayMark";
 import { Box } from "@/components/ui/box";
 import { HStack } from "@/components/ui/hstack";
 import { Pressable } from "@/components/ui/pressable";
@@ -13,22 +13,22 @@ import {
   DAY_CELL_HEIGHT,
   DAYS_PER_WEEK,
   HIJRI_CALENDAR_TEST_ID,
+  RECOMMENDED_RING_WIDTH,
   WEEKDAYS,
 } from "@/constants/HijriCalendar";
 import { ELEVATION_LEVEL } from "@/constants/Elevation";
-import { MOON_DISC_PART, MOON_GLYPH_VARIANT } from "@/constants/MoonPhase";
+import { MOON_GLYPH_VARIANT } from "@/constants/MoonPhase";
 import { OBSERVANCE_MARK } from "@/constants/ObservanceMarks";
 import { ObservanceClass } from "@/enums/observances";
 import { useHijriCalendarText } from "@/hooks/useHijriCalendarText";
 import type { MonthCell, MonthGrid } from "@/utils/hijriMonthGrid";
-import { isSightingDay, moonPhaseFor } from "@/utils/moonPhase";
-import { isWeekly, monthWeeklyObservances, weekdayObservances } from "@/utils/observances";
+import { isSightingDay } from "@/utils/moonPhase";
+import { cellMarks } from "@/utils/observances";
 
-const WEEK_MARK_SIZE = 12;
 const NIGHT_MARK_SIZE = 13;
-const MOON_SIZE = 12;
-/** The numeral's ink on the not-permitted square, and the disc's there. */
-const ON_FORBIDDEN = "$bg";
+const SIGHTING_SIZE = 12;
+/** The numeral's ink on the not-permitted square. */
+const ON_FILL = "$bg";
 
 type Props = {
   grid: MonthGrid;
@@ -59,10 +59,9 @@ const DayCell = ({
   isSelected,
   onSelect,
 }: CellProps) => {
-  const has = (observanceClass: ObservanceClass) =>
-    cell.observances.some((o) => !isWeekly(o) && o.observanceClass === observanceClass);
-  const forbidden = has(ObservanceClass.FASTING_FORBIDDEN);
-  const recommended = has(ObservanceClass.RECOMMENDED_FAST);
+  const marks = cellMarks(cell.observances);
+  const forbidden = marks.includes(ObservanceClass.FASTING_FORBIDDEN);
+  const recommended = marks.includes(ObservanceClass.RECOMMENDED_FAST);
   const first = cell.gregorian.getDate() === 1;
 
   return (
@@ -87,7 +86,7 @@ const DayCell = ({
           pointerEvents="none"
         />
       )}
-      {has(ObservanceClass.NIGHT_WORSHIP) && (
+      {marks.includes(ObservanceClass.NIGHT_WORSHIP) && (
         <Box position="absolute" top="$0.5" end="$0.5">
           <ObservanceGlyph observanceClass={ObservanceClass.NIGHT_WORSHIP} size={NIGHT_MARK_SIZE} />
         </Box>
@@ -101,15 +100,16 @@ const DayCell = ({
         backgroundColor={
           forbidden ? OBSERVANCE_MARK[ObservanceClass.FASTING_FORBIDDEN].color : "transparent"
         }
-        borderWidth={recommended ? 2 : 0}
+        borderWidth={recommended ? RECOMMENDED_RING_WIDTH : 0}
         borderColor={OBSERVANCE_MARK[ObservanceClass.RECOMMENDED_FAST].color}>
-        <Text
-          size="xl"
-          fontWeight={isToday ? "700" : "600"}
-          color={forbidden ? ON_FORBIDDEN : "$fg"}
-          numeric>
-          {numeral}
-        </Text>
+        {/* Today's disc sits inside any ring or square. */}
+        {isToday ? (
+          <TodayMark label={numeral} scale="DAY" />
+        ) : (
+          <Text size="xl" fontWeight="600" color={forbidden ? ON_FILL : "$fg"} numeric>
+            {numeral}
+          </Text>
+        )}
       </Box>
       <Text
         size="xs"
@@ -118,41 +118,17 @@ const DayCell = ({
         numberOfLines={1}>
         {dateLine}
       </Text>
-      {/* Not-permitted day: the disc sits on the square, or the selected cell. */}
-      <Box
-        testID={MOON_DISC_PART.GROUND}
-        position="absolute"
-        top="$0.5"
-        start="$0.5"
-        width="$3.5"
-        height="$3.5"
-        alignItems="center"
-        justifyContent="center"
-        borderRadius="$pill"
-        backgroundColor={
-          forbidden
-            ? isSelected
-              ? "$raised"
-              : OBSERVANCE_MARK[ObservanceClass.FASTING_FORBIDDEN].color
-            : "transparent"
-        }>
-        {isSightingDay(cell.hijriDay) ? (
-          <MoonGlyph variant={MOON_GLYPH_VARIANT.SIGHTING} size={MOON_SIZE} />
-        ) : (
-          <MoonGlyph
-            variant={MOON_GLYPH_VARIANT.DISC}
-            phase={moonPhaseFor(cell.hijriDay)}
-            size={MOON_SIZE}
-            color={forbidden && !isSelected ? ON_FORBIDDEN : undefined}
-          />
-        )}
-      </Box>
-      {isToday && <TodayBar color="$fg" />}
+      {/* The crescent is sought on the 29th's evening; no other day carries a moon. */}
+      {isSightingDay(cell.hijriDay) && (
+        <Box position="absolute" top="$0.5" start="$0.5">
+          <MoonGlyph variant={MOON_GLYPH_VARIANT.SIGHTING} size={SIGHTING_SIZE} />
+        </Box>
+      )}
     </Pressable>
   );
 };
 
-/** The weekday row with its weekly marks, then the month's days. */
+/** The weekday row, then the month's days. */
 export const HijriMonthGrid = ({ grid, todayDay, selectedDay, onSelect }: Props) => {
   const { t } = useTranslation();
   const text = useHijriCalendarText();
@@ -164,39 +140,27 @@ export const HijriMonthGrid = ({ grid, todayDay, selectedDay, onSelect }: Props)
   const columns = WEEKDAYS.map(
     (i) => (grid.cells[0].weekday - grid.leadingPad + i + DAYS_PER_WEEK) % DAYS_PER_WEEK
   );
-  const weekly = monthWeeklyObservances(grid.month);
   const rows = Math.ceil((grid.leadingPad + grid.cells.length) / DAYS_PER_WEEK);
   const cellAt = (row: number, column: number) =>
     grid.cells[row * DAYS_PER_WEEK + column - grid.leadingPad] ?? null;
 
   return (
     <VStack>
-      <HStack
-        marginTop="$stack"
-        paddingBottom="$1.5"
-        borderBottomWidth={1}
-        borderColor="$track"
-        accessible={weekly.length > 0}
-        accessibilityLabel={text.sentences(weekly.map(text.marked))}>
-        {columns.map((weekday) => {
-          const mark = weekdayObservances(weekday, grid.month)[0];
-          return (
-            <VStack key={weekday} flex={1} alignItems="center" gap="$0.5" minHeight="$9">
-              <Text
-                testID={HIJRI_CALENDAR_TEST_ID.WEEKDAY}
-                size="sm"
-                fontWeight="600"
-                color={mark ? "$fg" : "$muted"}
-                numberOfLines={1}
-                adjustsFontSizeToFit>
-                {weekdayNames[weekday]}
-              </Text>
-              {mark && (
-                <ObservanceGlyph observanceClass={mark.observanceClass} size={WEEK_MARK_SIZE} />
-              )}
-            </VStack>
-          );
-        })}
+      <HStack marginTop="$stack" paddingBottom="$1.5" borderBottomWidth={1} borderColor="$track">
+        {columns.map((weekday) => (
+          <Text
+            key={weekday}
+            testID={HIJRI_CALENDAR_TEST_ID.WEEKDAY}
+            flex={1}
+            textAlign="center"
+            size="sm"
+            fontWeight="600"
+            color="$muted"
+            numberOfLines={1}
+            adjustsFontSizeToFit>
+            {weekdayNames[weekday]}
+          </Text>
+        ))}
       </HStack>
 
       <VStack marginTop="$tight">

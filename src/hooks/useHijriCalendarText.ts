@@ -12,7 +12,7 @@ import { usePreferencesStore } from "@/stores/preferences";
 import { getDateLocale } from "@/utils/date";
 import { localizeDigits } from "@/utils/digits";
 import { isSightingDay, moonPhaseOfDay } from "@/utils/moonPhase";
-import { isWeekly } from "@/utils/observances";
+import { datedObservances } from "@/utils/observances";
 import type { MonthCell } from "@/utils/hijriMonthGrid";
 
 type HijriDayMonth = { day: number; month: number };
@@ -58,7 +58,7 @@ export const useHijriCalendarText = () => {
     t("hijriCalendar.moon.sightingLine", {
       month: monthInDate((month % HIJRI_MONTHS_PER_YEAR) + 1),
     });
-  /** A cell's spoken name: its date, today, the marks drawn on it, its moon. */
+  /** A cell's spoken name: its date, today, the marks drawn on it, the sighting. */
   const cellLabel = (cell: MonthCell, month: number, isToday: boolean) =>
     sentences([
       t("a11y.hijriCalendar.cellDate", {
@@ -68,8 +68,7 @@ export const useHijriCalendarText = () => {
         gregorian: dayMonth(cell.gregorian),
       }),
       ...(isToday ? [t("hijriCalendar.today")] : []),
-      ...cell.observances.filter((o) => !isWeekly(o)).map(marked),
-      phaseName(cell.hijriDay),
+      ...datedObservances(cell.observances).map(marked),
       ...(isSightingDay(cell.hijriDay) ? [t("hijriCalendar.moon.sighting")] : []),
     ]);
 

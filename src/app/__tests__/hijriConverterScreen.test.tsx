@@ -184,6 +184,8 @@ describe("Hijri date converter", () => {
 
     expect(screen.getByTestId(HIJRI_CONVERTER_TEST_ID.OUT_OF_RANGE)).toBeTruthy();
     expect(screen.queryByRole("button", { name: t("hijriConverter.a11y.copy") })).toBeNull();
+    // The sighting caveat is about a converted date, so it waits for one.
+    expect(screen.queryByText(t("hijriCalendar.sighting"))).toBeNull();
     expect(announce).toHaveBeenCalledWith(
       expect.stringContaining(t("hijriConverter.outOfRange", { first: "", last: "" }).slice(0, 20))
     );

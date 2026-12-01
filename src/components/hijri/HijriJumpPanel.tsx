@@ -9,7 +9,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { Minus, Plus } from "lucide-react-native";
 
-import { TodayBar } from "@/components/hijri/TodayBar";
+import { TodayMark } from "@/components/hijri/TodayMark";
 import { Box } from "@/components/ui/box";
 import { Button } from "@/components/ui/button";
 import { Grid } from "@/components/ui/grid";
@@ -70,7 +70,6 @@ const MonthChoice = ({ month, isShown, isToday, disabled, onPress }: MonthChoice
       flexGrow={1}
       minHeight="$14"
       padding="$tight"
-      paddingBottom="$inline"
       alignItems="center"
       justifyContent="center"
       borderRadius="$control"
@@ -83,13 +82,16 @@ const MonthChoice = ({ month, isShown, isToday, disabled, onPress }: MonthChoice
           ? t("a11y.join", { first: name, second: t("a11y.hijriCalendar.jump.currentMonth") })
           : name
       }>
-      <Text size="xs" fontWeight="500" color={isShown ? "$bg" : "$muted"} numeric>
-        {text.digits(month)}
-      </Text>
+      {isToday ? (
+        <TodayMark label={text.digits(month)} scale="MONTH" />
+      ) : (
+        <Text size="xs" fontWeight="500" color={isShown ? "$bg" : "$muted"} numeric>
+          {text.digits(month)}
+        </Text>
+      )}
       <Text size="md" fontWeight="600" color={ink} textAlign="center">
         {name}
       </Text>
-      {isToday && <TodayBar color={ink} />}
     </Pressable>
   );
 };

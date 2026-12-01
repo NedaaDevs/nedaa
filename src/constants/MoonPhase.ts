@@ -41,9 +41,6 @@ export const MOON_PHASE_LAST_DAY = [
 /** The Hijri day whose evening the next month's crescent is sought. */
 export const SIGHTING_DAY = 29;
 
-/** The day whose moon stands for every phase in the legend. */
-export const LEGEND_MOON_DAY = 10;
-
 /** A small disc beside a date: its phase, or the crescent sighting. */
 export const MOON_GLYPH_VARIANT = {
   DISC: "disc",
@@ -73,5 +70,4 @@ export const MOON_DISC_BOX = { viewBox: "0 0 24 24", centre: 12, radius: 9 } as 
 export const MOON_DISC_PART = {
   LIT: "moon-disc-lit",
   OUTLINE: "moon-disc-outline",
-  GROUND: "moon-disc-ground",
 } as const;

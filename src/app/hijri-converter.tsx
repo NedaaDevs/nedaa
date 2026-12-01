@@ -255,16 +255,19 @@ const HijriConverterScreen = () => {
               announce={changed}
             />
 
-            <SkyOccluder>
-              <VStack gap="$tight">
-                {offset !== HIJRI_NO_OFFSET && (
-                  <HijriNote icon={SlidersHorizontal}>
-                    {t("hijriConverter.offsetLine", { value: hijriAdjustmentLabel(offset, t) })}
-                  </HijriNote>
-                )}
-                <SightingNote />
-              </VStack>
-            </SkyOccluder>
+            {(offset !== HIJRI_NO_OFFSET || conversion) && (
+              <SkyOccluder>
+                <VStack gap="$tight">
+                  {offset !== HIJRI_NO_OFFSET && (
+                    <HijriNote icon={SlidersHorizontal}>
+                      {t("hijriConverter.offsetLine", { value: hijriAdjustmentLabel(offset, t) })}
+                    </HijriNote>
+                  )}
+                  {/* The caveat is about a converted date, so it waits for one. */}
+                  {conversion && <SightingNote />}
+                </VStack>
+              </SkyOccluder>
+            )}
           </VStack>
         </ScreenContent>
       </SkyScrollView>

@@ -40,8 +40,7 @@ type SkyProps = {
   scale?: number;
 };
 
-/** `color` replaces the variant's ink, for a disc drawn on a mark. */
-type DiscBase = { size: number; color?: string };
+type DiscBase = { size: number };
 /** A sighting lights nothing, so only the phase disc takes a phase. */
 type DiscProps =
   | (DiscBase & { variant: typeof MOON_GLYPH_VARIANT.DISC; phase: number })
@@ -53,7 +52,7 @@ const MoonDisc = (props: DiscProps) => {
   const phase = props.variant === MOON_GLYPH_VARIANT.DISC ? props.phase : undefined;
   const { size } = props;
   const { viewBox, centre, radius } = MOON_DISC_BOX;
-  const ink = useThemeColor(props.color ?? color);
+  const ink = useThemeColor(color);
   return (
     <Svg testID={testID} width={size} height={size} viewBox={viewBox} accessible={false}>
       {phase !== undefined && (
