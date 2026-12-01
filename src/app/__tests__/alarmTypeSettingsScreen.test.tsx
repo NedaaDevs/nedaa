@@ -140,8 +140,7 @@ const missing = (...ids: AlarmPermissionId[]) =>
 const enableSwitch = () =>
   screen.findByRole("switch", { name: i18n.t("alarm.settings.enableAlarm") });
 // The row is the switch; a press flips it.
-const flip = async (toggle: Parameters<typeof fireEvent.press>[0]) =>
-  act(async () => fireEvent.press(toggle));
+const flip = (toggle: Parameters<typeof userEvent.press>[0]) => userEvent.press(toggle);
 const turnOn = async () => flip(await enableSwitch());
 
 /** The switch, turned on: the alarm stays off, at the alarm gate. */

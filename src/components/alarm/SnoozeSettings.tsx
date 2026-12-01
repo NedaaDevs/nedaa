@@ -28,7 +28,7 @@ const SnoozeSettings = ({ value, onChange }: Props) => {
       label={t("alarm.settings.snooze")}
       summary={
         value.enabled
-          ? t("alarm.editor.snoozeSummary", { duration: minutes(duration), times: times(maxCount) })
+          ? t("alarm.editor.snoozeSummary", { duration: minutes(duration), count: maxCount })
           : undefined
       }
       value={value.enabled}
@@ -38,6 +38,7 @@ const SnoozeSettings = ({ value, onChange }: Props) => {
         <SegmentedChoice
           options={SNOOZE_DURATIONS}
           value={duration}
+          standIn={duration !== value.durationMinutes}
           onChange={(durationMinutes) => onChange({ ...value, durationMinutes })}
           accessibilityLabel={t("alarm.settings.snoozeDuration")}
           label={String}
@@ -50,6 +51,7 @@ const SnoozeSettings = ({ value, onChange }: Props) => {
         <SegmentedChoice
           options={SNOOZE_MAX_COUNTS}
           value={maxCount}
+          standIn={maxCount !== value.maxCount}
           onChange={(count) => onChange({ ...value, maxCount: count })}
           accessibilityLabel={t("alarm.settings.maxSnoozes")}
           label={String}

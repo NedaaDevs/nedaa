@@ -238,7 +238,9 @@ class AlarmAudioManager: NSObject, AVAudioPlayerDelegate {
         }
     }
 
-    func startAlarmSound(soundName: String = "beep", isPreview: Bool = false) {
+    /// False when this call starts nothing: already playing, no file, or a failed play.
+    @discardableResult
+    func startAlarmSound(soundName: String = "beep", isPreview: Bool = false) -> Bool {
         retryWorkItem?.cancel()
         retryWorkItem = nil
 
@@ -247,7 +249,7 @@ class AlarmAudioManager: NSObject, AVAudioPlayerDelegate {
         guard !isPlaying else {
             log("Already playing, ignoring")
             retryCount = 0
-            return
+            return false
         }
 
         isPreviewMode = isPreview
@@ -265,7 +267,7 @@ class AlarmAudioManager: NSObject, AVAudioPlayerDelegate {
                 }
                 retryWorkItem = workItem
                 DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: workItem)
-                return
+                return true
             } else {
                 logError("Max retries (\(maxRetries)) exceeded, proceeding anyway")
             }
@@ -273,7 +275,7 @@ class AlarmAudioManager: NSObject, AVAudioPlayerDelegate {
 
         guard let url = findSoundFile(named: soundName) else {
             logError("Sound file not found: \(soundName)")
-            return
+            return false
         }
 
         do {
@@ -303,11 +305,14 @@ class AlarmAudioManager: NSObject, AVAudioPlayerDelegate {
                     }
                     retryWorkItem = workItem
                     DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: workItem)
+                    return true
                 }
             }
+            return success
         } catch let error as NSError {
             logError("Play error: \(error.localizedDescription)")
             logError("  Domain: \(error.domain), Code: \(error.code)")
+            return false
         }
     }
 

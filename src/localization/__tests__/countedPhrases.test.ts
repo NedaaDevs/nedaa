@@ -224,6 +224,10 @@ describe("counted phrases", () => {
       "a11y.alarm.task.steps",
       ["بلا خطوات", "خطوة واحدة", "خطوتان", "3 خطوات", "11 خطوة", "100 خطوة"],
     ],
+    [
+      "alarm.editor.snoozeTimes",
+      ["بلا غفوات", "مرة واحدة", "مرتان", "3 مرات", "11 مرة", "100 مرة"],
+    ],
   ])("says %s in Arabic with all six forms", (key, sentences) => {
     ARABIC_COUNTS.forEach((count, i) => expect(sayAr(key, count)).toBe(sentences[i]));
   });
@@ -276,6 +280,18 @@ describe("counted phrases", () => {
         'بعد 3 دقائق يظهر زر "إيقاف المنبّه".',
         'بعد 11 دقيقة يظهر زر "إيقاف المنبّه".',
         'بعد 100 دقيقة يظهر زر "إيقاف المنبّه".',
+      ],
+    ],
+    [
+      "alarm.editor.snoozeSummary",
+      { duration: "5 دقائق" },
+      [
+        "بلا غفوات",
+        "5 دقائق · مرة واحدة",
+        "5 دقائق · مرتان",
+        "5 دقائق · 3 مرات",
+        "5 دقائق · 11 مرة",
+        "5 دقائق · 100 مرة",
       ],
     ],
   ])("says %s in Arabic with all six forms around its filler", (key, filler, sentences) => {
@@ -367,6 +383,18 @@ describe("counted phrases", () => {
     expect(i18n.t("qada.home.completedOf", { count: 5, completed: 2, lng: AppLocale.EN })).toBe(
       "2 of 5 days completed"
     );
+  });
+
+  // Every plural category the language has gets its own whole caption.
+  it.each([
+    [AppLocale.AR, "alarm.editor.snoozeSummary"],
+    [AppLocale.AR, "alarm.editor.snoozeTimes"],
+    [AppLocale.EN, "alarm.editor.snoozeSummary"],
+    [AppLocale.EN, "alarm.editor.snoozeTimes"],
+  ])("gives %s %s a form for each plural category", (lng, key) => {
+    const { pluralCategories } = new Intl.PluralRules(lng).resolvedOptions();
+
+    expect(pluralCategories.filter((form) => !i18n.exists(`${key}_${form}`, { lng }))).toEqual([]);
   });
 
   it("gives a year of qada days the form 365 takes", () => {

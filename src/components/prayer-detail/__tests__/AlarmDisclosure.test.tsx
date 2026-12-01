@@ -21,7 +21,7 @@ import {
 } from "@/constants/Alarm";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { NEDAA_LIGHT } from "@/constants/Palette";
-import { SOUND_ASSETS } from "@/constants/sounds";
+import { IOS_ALARM_SOUND_PREFIX, SOUND_ASSETS } from "@/constants/sounds";
 import { ScheduledAlarmType } from "@/enums/alarm";
 import i18n from "@/localization/i18n";
 import { useAlarmSettingsStore } from "@/stores/alarmSettings";
@@ -38,6 +38,7 @@ jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/re
 jest.mock("expo-alarm", () => ({
   ...jest.requireActual("expo-alarm"),
   setAlarmSettings: jest.fn(),
+  getSystemAlarmSounds: jest.fn(),
 }));
 jest.mock("@/utils/alarmScheduler", () => ({
   ...jest.requireActual("@/utils/alarmScheduler"),
@@ -83,6 +84,7 @@ const missing = (...ids: AlarmPermissionId[]) =>
 const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
 
 const ALARM_ID = "alarm-id";
+const DEVICE_SOUND = { id: `${IOS_ALARM_SOUND_PREFIX}Radar`, name: "Radar", isSystem: true };
 const INITIAL = useAlarmSettingsStore.getState();
 const AT_PRAYER: TimingConfig = { mode: ALARM_TIMING_MODE.AT_PRAYER_TIME, minutesBefore: 0 };
 const BEFORE_30: TimingConfig = { mode: ALARM_TIMING_MODE.BEFORE_PRAYER_TIME, minutesBefore: 30 };
@@ -139,6 +141,7 @@ beforeEach(() => {
   useAlarmSettingsStore.setState(INITIAL, true);
   useCustomSoundsStore.setState({ customSounds: [] });
   jest.mocked(ExpoAlarm.setAlarmSettings).mockResolvedValue(true);
+  jest.mocked(ExpoAlarm.getSystemAlarmSounds).mockResolvedValue([DEVICE_SOUND]);
   scheduleFajr.mockResolvedValue(ALARM_ID);
   scheduleFriday.mockResolvedValue(ALARM_ID);
   missing();
@@ -491,16 +494,16 @@ describe("AlarmDisclosure", () => {
     expect(useAlarmSettingsStore.getState().fajr.sound).toBe(sound.contentUri);
   });
 
-  it("names a system sound chosen elsewhere instead of calling it unset", async () => {
+  it("names a device ringtone chosen in the alarm editor", async () => {
     useAlarmSettingsStore.setState({
-      fajr: { ...useAlarmSettingsStore.getState().fajr, enabled: true, sound: "iOS-Radar" },
+      fajr: { ...useAlarmSettingsStore.getState().fajr, enabled: true, sound: DEVICE_SOUND.id },
     });
     await renderDisclosure(ALARM_TYPE.FAJR);
+    // The device's sounds load after the first draw.
+    await act(async () => {});
 
     expect(
-      screen.getByLabelText(
-        `${i18n.t("prayerDetail.alarm.sound")}, ${i18n.t("alarm.settings.systemSound")}`
-      )
+      screen.getByLabelText(`${i18n.t("prayerDetail.alarm.sound")}, ${DEVICE_SOUND.name}`)
     ).toBeTruthy();
   });
 

@@ -51,6 +51,7 @@ type Setup = {
   useWesternNumerals?: boolean;
   withSpoken?: boolean;
   form?: SegmentedForm;
+  standIn?: boolean;
 };
 
 const renderChoice = ({
@@ -60,6 +61,7 @@ const renderChoice = ({
   useWesternNumerals = true,
   withSpoken = true,
   form = SEGMENTED_FORM.COMPACT,
+  standIn,
 }: Setup = {}) => {
   useAppStore.setState({ locale });
   usePreferencesStore.setState({ useWesternNumerals });
@@ -72,6 +74,7 @@ const renderChoice = ({
       label={String}
       spokenLabel={withSpoken ? spoken : undefined}
       form={form}
+      standIn={standIn}
     />,
     { isRTL: isRTLDirection(getDirection(locale)) }
   );
@@ -125,6 +128,17 @@ describe("SegmentedChoice, compact", () => {
 
     expect(onChange).not.toHaveBeenCalled();
     expect(HAPTIC[HAPTIC_FEEDBACK.SELECTION]).not.toHaveBeenCalled();
+  });
+
+  it("writes the chosen option once when it stands in for a value off the options", async () => {
+    const onChange = jest.fn();
+    await renderChoice({ value: 15, onChange, standIn: true });
+
+    await userEvent.setup().press(screen.getByRole("radio", { name: spoken(15) }));
+
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith(15);
+    expect(HAPTIC[HAPTIC_FEEDBACK.SELECTION]).toHaveBeenCalledTimes(1);
   });
 
   it("gives every choice a role, a name and a 44pt target", async () => {

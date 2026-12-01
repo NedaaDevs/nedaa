@@ -12,6 +12,7 @@ import { resetMemoryKv } from "@/test-helpers/memoryKvStore";
 import type { AlarmType, TimingConfig } from "@/types/alarm";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 import { scheduleFajrAlarm } from "@/utils/alarmScheduler";
+import { deviceTimeZone } from "@/utils/date";
 
 let mockNow = new Date(2026, 8, 24, 22, 0);
 jest.mock("@/hooks/useMinuteClock", () => ({ useMinuteClock: () => mockNow }));
@@ -49,7 +50,7 @@ const day = (date: number): DayPrayerTimes => {
     new Date(2026, 8, date, hours, minutes).toISOString();
   return {
     date,
-    timezone: "UTC",
+    timezone: deviceTimeZone(),
     timings: {
       [PRAYER_ID.FAJR]: at(4, 30),
       [PRAYER_ID.DHUHR]: at(12, 10),

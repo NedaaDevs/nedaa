@@ -219,6 +219,41 @@ describe("the alarm's SoundPicker preview", () => {
     expect(stopControl(DEVICE_IOS.name)).toBeNull();
   });
 
+  it("skips a native tone whose play a newer one replaced while the player stopped", async () => {
+    await act(() => soundPreviewManager.playSource(OTHER_OWNER, DEVICE.id));
+    let finishStop = () => {};
+    mockStop.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishStop = resolve;
+        })
+    );
+
+    await act(async () => {
+      const replaced = soundPreviewManager.playSource(DEVICE_IOS.id, DEVICE_IOS.id);
+      await soundPreviewManager.playSource(OTHER_OWNER, DEVICE.id);
+      finishStop();
+      await replaced;
+    });
+
+    expect(ExpoAlarm.startAlarmSound).not.toHaveBeenCalled();
+    expect(soundPreviewManager.isCurrentlyPlaying(OTHER_OWNER)).toBe(true);
+  });
+
+  it("owns no sound when an alarm takes the native player during the start", async () => {
+    // Free when checked; an alarm takes the player before the start lands.
+    jest.mocked(ExpoAlarm.startAlarmSound).mockResolvedValueOnce(false);
+    await act(() => soundPreviewManager.playSource(DEVICE_IOS.id, DEVICE_IOS.id));
+
+    await act(async () => {
+      jest.advanceTimersByTime(NATIVE_PREVIEW_CAP_MS);
+    });
+    await act(() => soundPreviewManager.playSource(OTHER_OWNER, DEVICE.id));
+    await act(() => soundPreviewManager.stopPreview());
+
+    expect(ExpoAlarm.stopAlarmSound).not.toHaveBeenCalled();
+  });
+
   it("stops the preview player when a native tone starts", async () => {
     await renderPicker(DEVICE_IOS.id);
     await act(() => soundPreviewManager.playSource(OTHER_OWNER, DEVICE.id));

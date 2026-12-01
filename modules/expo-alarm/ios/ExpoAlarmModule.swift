@@ -540,7 +540,6 @@ public class ExpoAlarmModule: Module {
 
         AsyncFunction("startAlarmSound") { (soundName: String) -> Bool in
             AlarmAudioManager.shared.startAlarmSound(soundName: soundName)
-            return true
         }
 
         AsyncFunction("stopAlarmSound") { () -> Bool in

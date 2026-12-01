@@ -194,9 +194,11 @@ class SoundPreviewManager {
   }
 
   private async startNative(sound: NativeAlarmSound, generation: number): Promise<void> {
+    // A newer play took over while this one waited for the old sound to stop.
+    if (generation !== this.playGeneration) return;
     // A sound already ringing is an alarm's, which a preview never takes over.
     if (ExpoAlarm.isAlarmSoundPlaying()) {
-      if (generation === this.playGeneration) this.forceReset();
+      this.forceReset();
       return;
     }
     this.watchNative();
