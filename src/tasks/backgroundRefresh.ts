@@ -22,6 +22,7 @@ import locationStore from "@/stores/location";
 import { useProviderSettingsStore, awaitPendingReapply } from "@/stores/providerSettings";
 import { useCustomSoundsStore } from "@/stores/customSounds";
 import { useQuranRemindersStore } from "@/stores/quranReminders";
+import { useAppStore } from "@/stores/app";
 
 // Utils
 import { timeZonedNow, dateToInt } from "@/utils/date";
@@ -31,6 +32,7 @@ import { rescheduleAllAlarms, waitForAlarmStores } from "@/utils/alarmScheduler"
 import { AppLogger } from "@/utils/appLogger";
 import { errorText } from "@/utils/errorText";
 import { waitForHydration } from "@/utils/storeHydration";
+import { syncAlarmLook } from "@/utils/alarmLook";
 import { addDays } from "date-fns";
 
 export const BACKGROUND_REFRESH_TASK = "dev.nedaa.app.background-refresh";
@@ -38,6 +40,23 @@ const MINIMUM_INTERVAL = 60 * 24; // 24 hours (in minutes)
 const MIN_FUTURE_DAYS = 3; // Fetch if less than 3 days of data remain
 
 const BG_HYDRATION_TIMEOUT_MS = 5000;
+
+const alarmLog = AppLogger.create("alarm");
+
+// The overlay's theme follows the fresh days; the app's mode must be loaded,
+// or its default would replace the saved one. A failure never fails the run.
+const syncLookInBackground = async (): Promise<void> => {
+  try {
+    let loaded = true;
+    await waitForHydration(useAppStore.persist, {
+      timeoutMs: BG_HYDRATION_TIMEOUT_MS,
+      onTimeout: () => (loaded = false),
+    });
+    if (loaded) syncAlarmLook();
+  } catch (error) {
+    alarmLog.w("BackgroundRefresh", `Look sync failed: ${errorText(error)}`);
+  }
+};
 
 // A headless launch starts a fresh JS process; the persisted stores rehydrate
 // asynchronously. Reading them early yields defaults — the Riyadh fallback
@@ -192,6 +211,7 @@ const runBackgroundRefresh = async (): Promise<BackgroundTask.BackgroundTaskResu
     // input is the window persisted at the last foreground launch, which ends
     // 13 days after that launch even when the database holds fresh rows.
     await usePrayerTimesStore.getState().refreshTimingsFromDb();
+    await syncLookInBackground();
     if (settles) locationStore.getState().settlePlace(placeRevision);
     // The top-up keeps an armed alarm, so a moved place's alarms move here.
     if (settles && placeMoved) await moveAlarms(placeRevision);

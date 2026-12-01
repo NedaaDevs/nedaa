@@ -25,6 +25,8 @@ const mockGetByRange = jest.fn();
 const mockBgLog = jest.fn();
 const mockWaitForHydration = jest.fn();
 const mockSyncWidgetSnapshot = jest.fn(async () => {});
+const mockSyncAlarmLook = jest.fn();
+const mockAppPersist = { name: "app" };
 const mockSettlePlace = jest.fn();
 const mockRescheduleAlarms = jest.fn();
 const mockWaitForAlarmStores = jest.fn();
@@ -109,6 +111,15 @@ jest.mock("@/utils/storeHydration", () => ({
 jest.mock("@/services/widgetSnapshot", () => ({
   syncWidgetSnapshot: () => mockSyncWidgetSnapshot(),
 }));
+// A getter, so the task sees the same object the tests compare against.
+jest.mock("@/stores/app", () => ({
+  useAppStore: {
+    get persist() {
+      return mockAppPersist;
+    },
+  },
+}));
+jest.mock("@/utils/alarmLook", () => ({ syncAlarmLook: () => mockSyncAlarmLook() }));
 jest.mock("@/utils/appLogger", () => ({
   AppLogger: {
     flushAll: jest.fn(),
@@ -185,6 +196,37 @@ describe("executeBackgroundRefresh", () => {
     expect(mockRefreshTimings.mock.invocationCallOrder[0]).toBeLessThan(
       mockSyncWidgetSnapshot.mock.invocationCallOrder[0]
     );
+  });
+
+  it("saves the alarm look once the window has been refreshed", async () => {
+    await executeBackgroundRefresh();
+
+    expect(mockSyncAlarmLook).toHaveBeenCalledTimes(1);
+    expect(mockRefreshTimings.mock.invocationCallOrder[0]).toBeLessThan(
+      mockSyncAlarmLook.mock.invocationCallOrder[0]
+    );
+  });
+
+  it("keeps the saved look while the app's mode is still loading", async () => {
+    mockWaitForHydration.mockImplementation(async (persist, opts) => {
+      if (persist === mockAppPersist) opts?.onTimeout?.();
+    });
+
+    const result = await executeBackgroundRefresh();
+
+    expect(result).toBe(1); // Success
+    expect(mockSyncAlarmLook).not.toHaveBeenCalled();
+  });
+
+  it("finishes the run when saving the look throws", async () => {
+    mockSyncAlarmLook.mockImplementationOnce(() => {
+      throw new Error("native");
+    });
+
+    const result = await executeBackgroundRefresh();
+
+    expect(result).toBe(1); // Success
+    expect(mockScheduleAll).toHaveBeenCalledTimes(1);
   });
 
   it("fetches when the database holds fewer than 3 future days", async () => {

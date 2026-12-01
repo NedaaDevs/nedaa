@@ -82,7 +82,7 @@ class TaskShellView(
         setOnClickListener { back() }
     }
 
-    private val positionLine = heading(17f, COLOR_TEXT_SECONDARY)
+    private val positionLine = heading(17f, COLOR_TEXT_MUTED)
 
     private val stepLine = overlayText(context, 13f, COLOR_TEXT_MUTED)
 
@@ -101,7 +101,7 @@ class TaskShellView(
         override fun onTouchEvent(event: MotionEvent): Boolean = boardDone || super.onTouchEvent(event)
     }.apply { layoutParams = matchWidth() }
 
-    private val handoverPosition = overlayText(context, 17f, COLOR_TEXT_SECONDARY)
+    private val handoverPosition = overlayText(context, 17f, COLOR_TEXT_MUTED)
 
     private val handoverNext = heading(22f, COLOR_TEXT).apply {
         setPadding(0, context.dp(12), 0, 0)
@@ -157,7 +157,7 @@ class TaskShellView(
     private val wayOutSpoken = spokenStatus(context)
 
     private val stopButton =
-        overlayButton(context, context.getString(R.string.overlay_task_stop), COLOR_SNOOZE, COLOR_TEXT).apply {
+        overlayButton(context, context.getString(R.string.overlay_task_stop), COLOR_SURFACE, COLOR_TEXT).apply {
             setOnClickListener { stop() }
         }
 

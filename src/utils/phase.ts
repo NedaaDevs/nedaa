@@ -57,12 +57,34 @@ export const prayerDayAt = (now: Date, days: StoredDays): DayPrayerTimes | undef
  * first stored Fajr to a day after the last, because the final night ends at a Fajr
  * the store does not hold.
  */
-const timeline = (days: StoredDays) => {
-  const stored = storedDayList(days);
+const timelineOf = (stored: readonly DayPrayerTimes[]) => {
   if (stored.length === 0) return undefined;
   const boundaries = stored.flatMap(phaseStarts);
   const lastFajr = phaseStarts(stored[stored.length - 1])[0][1].getTime();
   return { boundaries, from: boundaries[0][1], until: new Date(lastFajr + ONE_DAY_MS) };
+};
+
+const timeline = (days: StoredDays) => timelineOf(storedDayList(days));
+
+/** Where the stored days start and end, and their lit spans; all in ms. */
+export type LightSpans = { from: number; until: number; light: [number, number][] };
+
+/** The parts of the days that draw light, in order; a span excludes its end. */
+export const lightSpans = (days: readonly DayPrayerTimes[]): LightSpans | undefined => {
+  const line = timelineOf(days);
+  if (!line) return undefined;
+  const light: [number, number][] = [];
+  let start: number | undefined;
+  for (const [phase, at] of line.boundaries) {
+    const lit = PHASE_BRIGHTNESS[phase] === BRIGHTNESS.LIGHT;
+    if (lit && start === undefined) start = at.getTime();
+    if (!lit && start !== undefined) {
+      light.push([start, at.getTime()]);
+      start = undefined;
+    }
+  }
+  if (start !== undefined) light.push([start, line.until.getTime()]);
+  return { from: line.from.getTime(), until: line.until.getTime(), light };
 };
 
 /**

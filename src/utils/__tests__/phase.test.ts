@@ -1,7 +1,15 @@
 import { PHASE } from "@/constants/Phase";
 import { OTHER_TIMING, PRAYER_ID, type PrayerId } from "@/constants/Prayer";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
-import { nextPhaseStart, phaseAt, type StoredDays } from "@/utils/phase";
+import { BRIGHTNESS } from "@/constants/Palette";
+import {
+  lightSpans,
+  nextPhaseStart,
+  PHASE_BRIGHTNESS,
+  phaseAt,
+  storedDayList,
+  type StoredDays,
+} from "@/utils/phase";
 
 type DayTimes = Record<PrayerId | typeof OTHER_TIMING.SUNRISE, string>;
 
@@ -94,5 +102,37 @@ describe("nextPhaseStart", () => {
 
     expect(next).toBeDefined();
     expect(phaseAt(next!, DAYS)).toBeUndefined();
+  });
+});
+
+describe("lightSpans", () => {
+  const list = storedDayList(DAYS);
+
+  it("runs from each Fajr to its Maghrib, across the stored days", () => {
+    expect(lightSpans(list)).toEqual({
+      from: at("2026-09-22T04:30").getTime(),
+      until: at("2026-09-25T04:31").getTime(),
+      light: [
+        [at("2026-09-22T04:30").getTime(), at("2026-09-22T18:05").getTime()],
+        [at("2026-09-23T04:30").getTime(), at("2026-09-23T18:05").getTime()],
+        [at("2026-09-24T04:31").getTime(), at("2026-09-24T18:05").getTime()],
+      ],
+    });
+  });
+
+  // Native code resolves Adaptive from the spans alone; they match phaseAt.
+  it("is light exactly where the phase is light", () => {
+    const spans = lightSpans(list);
+    if (!spans) throw new Error("no spans");
+    for (let t = spans.from; t < spans.until; t += 7 * 60 * 1000) {
+      const phase = phaseAt(new Date(t), DAYS);
+      if (!phase) throw new Error(`no phase at ${t}`);
+      const lit = spans.light.some(([start, end]) => t >= start && t < end);
+      expect(lit).toBe(PHASE_BRIGHTNESS[phase] === BRIGHTNESS.LIGHT);
+    }
+  });
+
+  it("is undefined before any times are stored", () => {
+    expect(lightSpans([])).toBeUndefined();
   });
 });
