@@ -3,14 +3,7 @@
 import HijriCalendar from "@/app/hijri-calendar";
 import HijriConverter from "@/app/hijri-converter";
 import { useEffect, useState, type ReactNode } from "react";
-import {
-  AccessibilityInfo,
-  Keyboard,
-  processColor,
-  ScrollView,
-  StyleSheet,
-  Text,
-} from "react-native";
+import { AccessibilityInfo, Keyboard, ScrollView, StyleSheet, Text } from "react-native";
 import { format } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
 import { router, useLocalSearchParams, usePathname } from "expo-router";
@@ -25,7 +18,8 @@ import {
   HIJRI_CALENDAR_PARAM,
   HIJRI_CALENDAR_SECTION,
   HIJRI_CALENDAR_TEST_ID,
-  TODAY_BAR,
+  EXPANDED_MONTH_WIDTH,
+  RECOMMENDED_RING_WIDTH,
 } from "@/constants/HijriCalendar";
 import { IMPORTANT_DAYS, ImportantDayId } from "@/constants/ImportantDays";
 import { PRAYER_TIME_CELL_TEXT } from "@/components/today/PrayerTimeCell";
@@ -33,15 +27,16 @@ import { ERROR_LINE_PART } from "@/components/ui/error-line";
 import { sizeValuesOf } from "@/components/ui/text/sizing";
 import {
   MOON_DISC,
-  MOON_DISC_PART,
   MOON_GLYPH_VARIANT,
   MOON_PHASE,
   MOON_PHASE_NAME_KEY,
   type MoonPhaseId,
 } from "@/constants/MoonPhase";
+import { MARK_ORDER, OBSERVANCE_MARK } from "@/constants/ObservanceMarks";
 import { NEDAA_LIGHT } from "@/constants/Palette";
 import { PRAYER_ID, PRAYER_TIME_CELL_SIZE } from "@/constants/Prayer";
 import { AppLocale } from "@/enums/app";
+import { ObservanceClass } from "@/enums/observances";
 import { SimulatedClockContext } from "@/hooks/useTodayClock";
 import i18n, { I18N_NAMESPACE } from "@/localization/i18n";
 import { PrayerTimesDB } from "@/services/db";
@@ -52,8 +47,9 @@ import { usePreferencesStore } from "@/stores/preferences";
 import { controlProblems } from "@/test-helpers/controls";
 import { gregorianOf } from "@/test-helpers/hijriCalendarModel";
 import { hijriDateRaw, hijriDateUrl, routesNamed } from "@/test-helpers/hijriDateRoute";
-import { fontSizeOf, styleOf } from "@/test-helpers/text";
+import { fontSizeOf, hostNodesIn, styleOf } from "@/test-helpers/text";
 import { ThemeProvider } from "@/test-helpers/theme";
+import { FOLD, PHONE, setWindow } from "@/test-helpers/window";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 import { deviceTimeZone } from "@/utils/date";
 import { hijriDateParams } from "@/utils/hijriConverter";
@@ -159,6 +155,11 @@ const selectedLabel = () => {
 const monthTitle = (month: number) =>
   screen.getByRole("button", { name: new RegExp(`^${escapeRegExp(monthName(month))} `) });
 const todayAction = () => screen.queryByRole("button", { name: t("a11y.hijriCalendar.today") });
+const legend = () => screen.getByTestId(HIJRI_CALENDAR_TEST_ID.LEGEND);
+
+// jest's own window is tablet-sized; every test reads the phone layout unless
+// it opens the fold itself.
+beforeEach(() => setWindow(PHONE));
 
 /** 14 Jumada al-Thani 1448, a Tuesday and a White Day. */
 const TODAY = gregorianOf(1448, JUMADA_THANI, 14);
@@ -414,40 +415,25 @@ describe("Hijri calendar", () => {
     expect(selectedLabel()).toMatch(new RegExp(`^\\w+ 13 ${monthName(RAJAB)},`));
   });
 
-  it("names the weekly marks once, before the grid", async () => {
+  it("draws no weekly marks, and names the weekly fast in a Monday's detail", async () => {
     await renderAt(TODAY);
 
-    expect(
-      screen.getByLabelText(
-        t("a11y.sentences", {
-          first: marked(
-            "hijriCalendar.legend.recommendedFast",
-            "hijriCalendar.observances.mondayThursday"
-          ),
-          second: marked("hijriCalendar.legend.blessedDay", "hijriCalendar.observances.friday"),
-        })
-      )
-    ).toBeTruthy();
     for (const [mark, name] of [
       ["hijriCalendar.legend.recommendedFast", "hijriCalendar.observances.mondayThursday"],
       ["hijriCalendar.legend.blessedDay", "hijriCalendar.observances.friday"],
     ]) {
-      expect(
-        screen.queryAllByRole("button", {
-          name: new RegExp(escapeRegExp(marked(mark, name))),
-        })
-      ).toHaveLength(0);
+      expect(screen.queryByLabelText(new RegExp(escapeRegExp(marked(mark, name))))).toBeNull();
     }
+    expect(within(legend()).queryByText(t("hijriCalendar.legend.blessedDay"))).toBeNull();
+
+    await userEvent.press(dayButton("Monday", 6, JUMADA_THANI));
+
+    expect(screen.getByText(t("hijriCalendar.observances.mondayThursday"))).toBeTruthy();
   });
 
   it("drops the weekly fast in Ramadan and marks the last ten nights", async () => {
     await renderAt(gregorianOf(1448, RAMADAN_MONTH, 9));
 
-    expect(
-      screen.getByLabelText(
-        marked("hijriCalendar.legend.blessedDay", "hijriCalendar.observances.friday")
-      )
-    ).toBeTruthy();
     expect(
       screen.getByRole("button", {
         name: new RegExp(
@@ -647,6 +633,8 @@ describe("Hijri calendar coming occasions", () => {
   });
 
   const CONTENT_Y = 120;
+  /** On a phone the day's column starts under the month. */
+  const DAY_COLUMN_Y = 640;
   const OCCASIONS_Y = 900;
   const toOccasionsUrl = `${BACK_DESTINATION.HIJRI_CALENDAR.href}?${HIJRI_CALENDAR_PARAM.SECTION}=${HIJRI_CALENDAR_SECTION.OCCASIONS}`;
 
@@ -655,13 +643,31 @@ describe("Hijri calendar coming occasions", () => {
     await renderAt(TODAY, { url: toOccasionsUrl });
 
     await layout(HIJRI_CALENDAR_TEST_ID.CONTENT, CONTENT_Y);
+    await layout(HIJRI_CALENDAR_TEST_ID.DAY_COLUMN, DAY_COLUMN_Y);
     await layout(HIJRI_CALENDAR_TEST_ID.OCCASIONS, OCCASIONS_Y);
 
     expect(scrollTo).toHaveBeenCalledTimes(1);
-    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ y: CONTENT_Y + OCCASIONS_Y }));
+    expect(scrollTo).toHaveBeenCalledWith(
+      expect.objectContaining({ y: CONTENT_Y + DAY_COLUMN_Y + OCCASIONS_Y })
+    );
     expect(dayButton("Tuesday", 14, JUMADA_THANI).props.accessibilityState).toMatchObject({
       selected: true,
     });
+    scrollTo.mockRestore();
+  });
+
+  it("waits for the day's column, then lands on the occasions beside the month", async () => {
+    await setWindow(FOLD);
+    const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo").mockClear();
+    await renderAt(TODAY, { url: toOccasionsUrl });
+
+    await layout(HIJRI_CALENDAR_TEST_ID.CONTENT, CONTENT_Y);
+    await layout(HIJRI_CALENDAR_TEST_ID.OCCASIONS, OCCASIONS_Y);
+    expect(scrollTo).not.toHaveBeenCalled();
+    await layout(HIJRI_CALENDAR_TEST_ID.DAY_COLUMN, 0);
+
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ y: CONTENT_Y + OCCASIONS_Y }));
     scrollTo.mockRestore();
   });
 
@@ -670,6 +676,7 @@ describe("Hijri calendar coming occasions", () => {
     const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo").mockClear();
     await renderAt(TODAY, { url: toOccasionsUrl });
     await layout(HIJRI_CALENDAR_TEST_ID.CONTENT, CONTENT_Y);
+    await layout(HIJRI_CALENDAR_TEST_ID.DAY_COLUMN, DAY_COLUMN_Y);
     await layout(HIJRI_CALENDAR_TEST_ID.OCCASIONS, OCCASIONS_Y);
 
     await fireEvent.press(occasionRow(RAMADAN_KEY));
@@ -686,6 +693,7 @@ describe("Hijri calendar coming occasions", () => {
     const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo").mockClear();
     await renderAt(TODAY, { url: toOccasionsUrl });
     await layout(HIJRI_CALENDAR_TEST_ID.CONTENT, CONTENT_Y);
+    await layout(HIJRI_CALENDAR_TEST_ID.DAY_COLUMN, DAY_COLUMN_Y);
     await layout(HIJRI_CALENDAR_TEST_ID.OCCASIONS, OCCASIONS_Y);
 
     await fireEvent(screen.getByTestId(HIJRI_CALENDAR_TEST_ID.SCROLL), "scrollBeginDrag");
@@ -700,11 +708,12 @@ describe("Hijri calendar coming occasions", () => {
     const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo").mockClear();
     await renderAt(TODAY, { url: toOccasionsUrl });
     await layout(HIJRI_CALENDAR_TEST_ID.CONTENT, CONTENT_Y);
+    await layout(HIJRI_CALENDAR_TEST_ID.DAY_COLUMN, DAY_COLUMN_Y);
     await layout(HIJRI_CALENDAR_TEST_ID.OCCASIONS, OCCASIONS_Y);
 
     await layout(HIJRI_CALENDAR_TEST_ID.OCCASIONS, OCCASIONS_Y + 160);
     expect(scrollTo).toHaveBeenLastCalledWith(
-      expect.objectContaining({ y: CONTENT_Y + OCCASIONS_Y + 160 })
+      expect.objectContaining({ y: CONTENT_Y + DAY_COLUMN_Y + OCCASIONS_Y + 160 })
     );
 
     await fireEvent(screen.getByTestId(HIJRI_CALENDAR_TEST_ID.CONTENT), "touchStart");
@@ -718,8 +727,9 @@ describe("Hijri calendar coming occasions", () => {
     const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo").mockClear();
     await renderAt(TODAY);
 
-    await layout(HIJRI_CALENDAR_TEST_ID.CONTENT, 120);
-    await layout(HIJRI_CALENDAR_TEST_ID.OCCASIONS, 900);
+    await layout(HIJRI_CALENDAR_TEST_ID.CONTENT, CONTENT_Y);
+    await layout(HIJRI_CALENDAR_TEST_ID.DAY_COLUMN, DAY_COLUMN_Y);
+    await layout(HIJRI_CALENDAR_TEST_ID.OCCASIONS, OCCASIONS_Y);
 
     expect(scrollTo).not.toHaveBeenCalled();
     scrollTo.mockRestore();
@@ -995,6 +1005,9 @@ const sightingLine = (month: number) =>
   t("hijriCalendar.moon.sightingLine", { month: monthName(month) });
 /** A cell's spoken name ends with these parts, in order. */
 const endsWith = (...parts: string[]) => new RegExp(`\\. ${parts.map(escapeRegExp).join("\\. ")}$`);
+/** Every day button of the month on screen, in day order. */
+const monthCells = (month: number) =>
+  screen.getAllByRole("button", { name: new RegExp(` \\d+ ${monthName(month)},`) });
 const discOf = (cell: ReturnType<typeof screen.getByRole>) => ({
   disc: within(cell).queryByTestId(MOON_DISC[MOON_GLYPH_VARIANT.DISC].testID, hidden),
   sighting: within(cell).queryByTestId(MOON_DISC[MOON_GLYPH_VARIANT.SIGHTING].testID, hidden),
@@ -1008,56 +1021,50 @@ describe("Hijri calendar moon", () => {
   });
   afterEach(() => act(() => i18n.changeLanguage(AppLocale.EN)));
 
-  it("ends each cell's name with its phase, and the 29th with the sighting", async () => {
+  it("names no phase on a cell, and ends the 29th's name with the sighting", async () => {
     await renderAt(TODAY);
 
-    expect(dayButton("Wednesday", 1, JUMADA_THANI).props.accessibilityLabel).toMatch(
-      endsWith(phaseName(MOON_PHASE.WAXING_CRESCENT))
-    );
-    expect(dayButton("Tuesday", 14, JUMADA_THANI).props.accessibilityLabel).toMatch(
-      endsWith(phaseName(MOON_PHASE.FULL))
-    );
-    expect(dayButton("Thursday", 16, JUMADA_THANI).props.accessibilityLabel).toMatch(
-      endsWith(phaseName(MOON_PHASE.WANING_GIBBOUS))
-    );
+    const phases = Object.values(MOON_PHASE).map(phaseName);
+    for (const cell of monthCells(JUMADA_THANI)) {
+      const label = cell.props.accessibilityLabel as string;
+      expect(phases.filter((phase) => label.includes(phase))).toEqual([]);
+    }
     expect(dayButton("Wednesday", 29, JUMADA_THANI).props.accessibilityLabel).toMatch(
-      endsWith(phaseName(MOON_PHASE.NEW), sightingName())
+      endsWith(sightingName())
     );
   });
 
-  it("names the phase and the sighting in Arabic", async () => {
+  it("names the sighting in Arabic on the 29th only", async () => {
     await act(() => i18n.changeLanguage(AppLocale.AR));
     useAppStore.setState({ locale: AppLocale.AR });
     await renderAt(TODAY, { isRTL: true });
 
-    const sighted = screen.getAllByRole("button", {
-      name: endsWith(phaseName(MOON_PHASE.NEW), sightingName()),
-    });
+    const sighted = screen.getAllByRole("button", { name: endsWith(sightingName()) });
     expect(sighted).toHaveLength(1);
     expect(sighted[0].props.accessibilityLabel).toMatch(/ 29 /);
-    expect(screen.getByRole("button", { selected: true }).props.accessibilityLabel).toMatch(
-      endsWith(phaseName(MOON_PHASE.FULL))
+    expect(screen.getByRole("button", { selected: true }).props.accessibilityLabel).not.toContain(
+      phaseName(MOON_PHASE.FULL)
     );
   });
 
-  it("draws the dashed sighting disc on the 29th only", async () => {
+  it("draws no moon on a cell, and the dashed sighting disc on the 29th", async () => {
     await renderAt(TODAY);
 
-    const days = screen.getAllByRole("button", {
-      name: new RegExp(` \\d+ ${monthName(JUMADA_THANI)},`),
-    });
+    const days = monthCells(JUMADA_THANI);
     expect(days).toHaveLength(29);
     days.forEach((cell, i) => {
       const { disc, sighting } = discOf(cell);
-      expect([i + 1, Boolean(disc), Boolean(sighting)]).toEqual([i + 1, i !== 28, i === 28]);
+      expect([i + 1, Boolean(disc), Boolean(sighting)]).toEqual([i + 1, false, i === 28]);
     });
   });
 
-  it("lists the moon phase and the crescent sighting in the legend", async () => {
+  it("lists the crescent sighting in the legend, and no moon phase", async () => {
     await renderAt(TODAY);
 
-    expect(screen.getByText(t("hijriCalendar.legend.moonPhase"))).toBeTruthy();
-    expect(screen.getByText(sightingName())).toBeTruthy();
+    expect(within(legend()).getByText(sightingName())).toBeTruthy();
+    expect(
+      within(legend()).queryByTestId(MOON_DISC[MOON_GLYPH_VARIANT.DISC].testID, hidden)
+    ).toBeNull();
   });
 
   it("names an ordinary day's phase in its detail, with no sighting row", async () => {
@@ -1083,31 +1090,9 @@ describe("Hijri calendar moon", () => {
     await renderAt(TODAY);
 
     expect(dayButton("Tuesday", 29, JUMADA_THANI).props.accessibilityLabel).toMatch(
-      new RegExp(`, 8 December${endsWith(phaseName(MOON_PHASE.NEW), sightingName()).source}`)
+      new RegExp(`, 8 December${endsWith(sightingName()).source}`)
     );
-    expect(dayButton("Tuesday", 15, JUMADA_THANI).props.accessibilityLabel).toMatch(
-      endsWith(phaseName(MOON_PHASE.FULL))
-    );
-  });
-
-  it("backs a not-permitted day's disc with the square, or the cell when selected", async () => {
-    await renderAt(gregorianOf(1448, DHUL_HIJJAH, 10));
-    /** A day of the month on screen, whatever its weekday. */
-    const cellOn = (day: number) =>
-      screen.getByRole("button", { name: new RegExp(` ${day} ${monthName(DHUL_HIJJAH)},`) });
-    const groundOf = (day: number) =>
-      StyleSheet.flatten(within(cellOn(day)).getByTestId(MOON_DISC_PART.GROUND, hidden).props.style)
-        .backgroundColor;
-    // react-native-svg hands the stroke to native as a processed colour.
-    const inkOf = (day: number) =>
-      within(cellOn(day)).getByTestId(MOON_DISC_PART.OUTLINE, hidden).props.stroke.payload;
-    const ink = (hex: string) => processColor(hex);
-
-    expect(cellOn(10).props.accessibilityState.selected).toBe(true);
-    expect([groundOf(10), inkOf(10)]).toEqual([NEDAA_LIGHT.raised.hex, ink(NEDAA_LIGHT.fg.hex)]);
-    expect([groundOf(11), inkOf(11)]).toEqual([NEDAA_LIGHT.warn.hex, ink(NEDAA_LIGHT.bg.hex)]);
-    expect(inkOf(5)).toBe(ink(NEDAA_LIGHT.fg.hex));
-    expect(groundOf(5) ?? "transparent").toBe("transparent");
+    expect(discOf(dayButton("Tuesday", 29, JUMADA_THANI)).sighting).toBeTruthy();
   });
 
   it("says the phase once in a picked day's announcement, and the sighting on the 29th", async () => {
@@ -1500,15 +1485,28 @@ describe("Hijri calendar jump panel", () => {
     expect(name.props.numberOfLines).toBeUndefined();
   });
 
-  it("fills each month choice to its row, clear of the today bar", async () => {
+  it("fills each month choice to its row, at least a touch target tall", async () => {
     await renderAt(TODAY);
     await openJump();
 
     for (let month = 1; month <= DHUL_HIJJAH; month++) {
       const chip = styleOf(monthChoice(month));
       expect(chip.flexGrow).toBe(1);
-      expect(chip.paddingBottom).toBeGreaterThan(TODAY_BAR.INSET + TODAY_BAR.HEIGHT);
+      expect(chip.minHeight).toBeGreaterThanOrEqual(44);
     }
+  });
+
+  it("marks this month with the grid's today disc, its number on it", async () => {
+    await renderAt(TODAY);
+    await openJump();
+
+    for (let month = 1; month <= DHUL_HIJJAH; month++) {
+      expect([month, Boolean(markIn(monthChoice(month)))]).toEqual([month, month === JUMADA_THANI]);
+    }
+    const disc = styleOf(markIn(monthChoice(JUMADA_THANI))!);
+    expect(disc.backgroundColor).toBe(NEDAA_LIGHT.fg.hex);
+    const number = within(monthChoice(JUMADA_THANI)).getByText(String(JUMADA_THANI));
+    expect(styleOf(number).color).toBe(NEDAA_LIGHT.bg.hex);
   });
 
   it("draws the year field as a headline figure on the page's ground", async () => {
@@ -1542,5 +1540,243 @@ describe("Hijri calendar jump panel", () => {
     expect(
       screen.getByText(t("hijriCalendar.jump.yearError", { from: "١٤٠٠", to: "١٥٠٠" }))
     ).toBeTruthy();
+  });
+});
+
+const markIn = (cell: ReturnType<typeof screen.getByRole>) =>
+  within(cell).queryByTestId(HIJRI_CALENDAR_TEST_ID.TODAY_MARK, hidden);
+/** The host nodes in a cell whose box draws a recommended fast's ring. */
+const ringsIn = (cell: ReturnType<typeof screen.getByRole>) =>
+  hostNodesIn(cell).filter((node) => {
+    const style = styleOf(node) ?? {};
+    return style.borderTopWidth > 0 && style.borderTopColor === NEDAA_LIGHT.accent.hex;
+  });
+
+describe("Hijri calendar marks", () => {
+  beforeEach(() => {
+    useAppStore.setState({ locale: AppLocale.EN, hijriDaysOffset: 0 });
+    usePreferencesStore.setState({ weekStartsOn: SUNDAY, useWesternNumerals: true });
+  });
+
+  it("marks today alone with a filled disc and its numeral on it, with no bar", async () => {
+    await renderAt(TODAY);
+
+    const today = dayButton("Tuesday", 14, JUMADA_THANI);
+    expect(screen.getAllByTestId(HIJRI_CALENDAR_TEST_ID.TODAY_MARK, hidden)).toHaveLength(1);
+    const disc = styleOf(markIn(today)!);
+    expect(disc.backgroundColor).toBe(NEDAA_LIGHT.fg.hex);
+    expect(disc.width).toBe(disc.height);
+    expect(styleOf(within(today).getByText("14")).color).toBe(NEDAA_LIGHT.bg.hex);
+  });
+
+  it("keeps today's disc on a White Day, with the ring lighter round it", async () => {
+    await renderAt(TODAY);
+
+    const today = dayButton("Tuesday", 14, JUMADA_THANI);
+    const thirteenth = dayButton("Monday", 13, JUMADA_THANI);
+    expect(markIn(thirteenth)).toBeNull();
+    for (const cell of [today, thirteenth]) {
+      expect(ringsIn(cell).map((node) => styleOf(node).borderTopWidth)).toEqual([
+        RECOMMENDED_RING_WIDTH,
+      ]);
+    }
+    // The ring draws finer than the picked day's outline.
+    await userEvent.press(thirteenth);
+    const outline = hostNodesIn(dayButton("Monday", 13, JUMADA_THANI)).find(
+      (node) => styleOf(node)?.borderTopColor === NEDAA_LIGHT.fg.hex
+    );
+    expect(styleOf(outline!).borderTopWidth).toBeGreaterThan(RECOMMENDED_RING_WIDTH);
+  });
+
+  it("keeps today's disc on the not-permitted square of Eid", async () => {
+    await renderAt(gregorianOf(1448, DHUL_HIJJAH, 10));
+
+    const eid = screen.getByRole("button", { name: new RegExp(` 10 ${monthName(DHUL_HIJJAH)},`) });
+    expect(markIn(eid)).toBeTruthy();
+    expect(
+      hostNodesIn(eid).some((node) => styleOf(node)?.backgroundColor === NEDAA_LIGHT.warn.hex)
+    ).toBe(true);
+  });
+
+  it("keeps the outline the only sign of the picked day", async () => {
+    await renderAt(TODAY);
+
+    await userEvent.press(dayButton("Wednesday", 1, JUMADA_THANI));
+
+    expect(selectedLabel()).toMatch(/ 1 /);
+    expect(markIn(dayButton("Tuesday", 14, JUMADA_THANI))).toBeTruthy();
+    expect(markIn(dayButton("Wednesday", 1, JUMADA_THANI))).toBeNull();
+  });
+
+  it.each([
+    ["Jumada al-Thani", JUMADA_THANI, [ObservanceClass.RECOMMENDED_FAST]],
+    ["Ramadan", RAMADAN_MONTH, [ObservanceClass.NIGHT_WORSHIP]],
+    ["Shawwal", 10, [ObservanceClass.RECOMMENDED_FAST, ObservanceClass.FASTING_FORBIDDEN]],
+    [
+      "Dhu al-Hijjah",
+      DHUL_HIJJAH,
+      [ObservanceClass.RECOMMENDED_FAST, ObservanceClass.FASTING_FORBIDDEN],
+    ],
+  ] as const)("lists in %s's legend only the marks its cells draw", async (_, month, drawn) => {
+    await renderAt(gregorianOf(1448, month, 1));
+
+    const names = within(legend())
+      .getAllByText(/.+/)
+      .map((node) => node.props.children);
+    expect(names).toEqual([
+      ...drawn.map((observanceClass) => t(OBSERVANCE_MARK[observanceClass].labelKey)),
+      sightingName(),
+    ]);
+    // Each class is listed exactly when some cell is spoken with its mark.
+    const labels = monthCells(month).map((cell) => cell.props.accessibilityLabel as string);
+    for (const observanceClass of MARK_ORDER) {
+      const mark = t(OBSERVANCE_MARK[observanceClass].labelKey);
+      expect([observanceClass, names.includes(mark)]).toEqual([
+        observanceClass,
+        labels.some((label) => label.includes(mark)),
+      ]);
+    }
+  });
+});
+
+/** The test ids under the content, in reading order. */
+const layoutOrder = () =>
+  hostNodesIn(screen.getByTestId(HIJRI_CALENDAR_TEST_ID.CONTENT))
+    .map((node) => node.props.testID as string | undefined)
+    .filter((id): id is string => typeof id === "string" && id.startsWith("hijri-"));
+const monthColumn = () => screen.getByTestId(HIJRI_CALENDAR_TEST_ID.MONTH_COLUMN);
+const dayColumn = () => screen.getByTestId(HIJRI_CALENDAR_TEST_ID.DAY_COLUMN);
+const detailTitle = (weekday: string, day: number) =>
+  t("hijriCalendar.dayTitle", {
+    weekday,
+    day: String(day),
+    month: monthName(JUMADA_THANI),
+    year: t("hijriCalendar.yearAh", { year: "1448" }),
+  });
+
+describe("Hijri calendar expanded", () => {
+  beforeEach(async () => {
+    mockStoredDays.clear();
+    useAppStore.setState({ locale: AppLocale.EN, hijriDaysOffset: 0 });
+    usePreferencesStore.setState({ weekStartsOn: SUNDAY, useWesternNumerals: true });
+    await setWindow(FOLD);
+  });
+  afterEach(() => act(() => i18n.changeLanguage(AppLocale.EN)));
+
+  it("puts the month in one column and the day, its note and the occasions in the other", async () => {
+    await renderAt(TODAY);
+
+    expect(within(monthColumn()).getByRole("button", { name: /^Tuesday 14 / })).toBeTruthy();
+    expect(within(monthColumn()).getByTestId(HIJRI_CALENDAR_TEST_ID.LEGEND)).toBeTruthy();
+    expect(within(monthColumn()).getByText(t("hijriCalendar.sighting"))).toBeTruthy();
+    expect(within(dayColumn()).getByText(detailTitle("Tuesday", 14))).toBeTruthy();
+    expect(within(dayColumn()).getByTestId(HIJRI_CALENDAR_TEST_ID.OCCASIONS)).toBeTruthy();
+    expect(within(dayColumn()).queryByRole("button", { name: /^Tuesday 14 / })).toBeNull();
+  });
+
+  it("keeps the phone's single column on a closed fold", async () => {
+    await setWindow(PHONE);
+    await renderAt(TODAY);
+
+    for (const column of [monthColumn(), dayColumn()]) {
+      expect(styleOf(column).flex).toBeUndefined();
+      expect(styleOf(column).maxWidth).toBeUndefined();
+    }
+    expect(styleOf(monthColumn().parent!).flexDirection).toBe("column");
+  });
+
+  it("puts the columns side by side, the month never under seven touch targets", async () => {
+    await renderAt(TODAY);
+
+    expect(styleOf(monthColumn().parent!).flexDirection).toBe("row");
+    expect(styleOf(monthColumn()).minWidth).toBe(EXPANDED_MONTH_WIDTH.MIN);
+    expect(styleOf(monthColumn()).maxWidth).toBe(EXPANDED_MONTH_WIDTH.MAX);
+  });
+
+  it("keeps the day and the jump panel mounted through a fold", async () => {
+    await setWindow(PHONE);
+    await renderAt(TODAY);
+    const title = screen.getByText(detailTitle("Tuesday", 14));
+    const cell = dayButton("Tuesday", 14, JUMADA_THANI);
+
+    await setWindow(FOLD);
+
+    expect(styleOf(monthColumn().parent!).flexDirection).toBe("row");
+    expect(screen.getByText(detailTitle("Tuesday", 14))).toBe(title);
+    expect(dayButton("Tuesday", 14, JUMADA_THANI)).toBe(cell);
+
+    await openJump();
+    await userEvent.clear(yearField());
+    await userEvent.type(yearField(), "1450");
+    await setWindow(PHONE);
+
+    expect(yearField().props.value).toBe("1450");
+  });
+
+  it("reads the class from the shorter edge, so turning the fold keeps two columns", async () => {
+    await setWindow({ width: FOLD.height, height: FOLD.width });
+    await renderAt(TODAY);
+
+    expect(monthColumn()).toBeTruthy();
+  });
+
+  it("changes the day beside a month that stays mounted", async () => {
+    await renderAt(TODAY);
+    const column = monthColumn();
+    const first = dayButton("Wednesday", 1, JUMADA_THANI);
+
+    await userEvent.press(first);
+
+    expect(within(dayColumn()).getByText(detailTitle("Wednesday", 1))).toBeTruthy();
+    expect(within(dayColumn()).queryByText(detailTitle("Tuesday", 14))).toBeNull();
+    expect(monthColumn()).toBe(column);
+    expect(dayButton("Wednesday", 1, JUMADA_THANI)).toBe(first);
+  });
+
+  it("reads the month, then the day, then the occasions", async () => {
+    await renderAt(gregorianOf(1448, RAMADAN_MONTH, 9));
+
+    const order = layoutOrder();
+    const at = (id: string) => order.indexOf(id);
+    expect(at(HIJRI_CALENDAR_TEST_ID.MONTH_COLUMN)).toBeLessThan(
+      at(HIJRI_CALENDAR_TEST_ID.DAY_COLUMN)
+    );
+    expect(at(HIJRI_CALENDAR_TEST_ID.LEGEND)).toBeLessThan(at(HIJRI_CALENDAR_TEST_ID.DAY_COLUMN));
+    expect(at(HIJRI_CALENDAR_TEST_ID.DAY_COLUMN)).toBeLessThan(
+      at(HIJRI_CALENDAR_TEST_ID.OCCASIONS)
+    );
+    // The day comes before the month note in the day's column.
+    const side = hostNodesIn(dayColumn());
+    const detailAt = side.findIndex(
+      (node) => node.props.children === t("hijriCalendar.moon.title")
+    );
+    const noteAt = side.findIndex((node) => node.props.children === t("hijriCalendar.thisMonth"));
+    expect(detailAt).toBeGreaterThan(-1);
+    expect(detailAt).toBeLessThan(noteAt);
+  });
+
+  it("keeps the same order in Arabic, where the row puts the month on the right", async () => {
+    await act(() => i18n.changeLanguage(AppLocale.AR));
+    useAppStore.setState({ locale: AppLocale.AR });
+    await renderAt(TODAY, { isRTL: true });
+
+    const order = layoutOrder();
+    expect(order.indexOf(HIJRI_CALENDAR_TEST_ID.MONTH_COLUMN)).toBeLessThan(
+      order.indexOf(HIJRI_CALENDAR_TEST_ID.DAY_COLUMN)
+    );
+    expect(controlProblems()).toEqual([]);
+  });
+
+  it("starts the day's column with the month note when no day is picked", async () => {
+    await renderAt(TODAY);
+
+    await userEvent.press(screen.getByRole("button", { name: t("a11y.hijriCalendar.nextMonth") }));
+    await userEvent.press(screen.getByRole("button", { name: t("a11y.hijriCalendar.nextMonth") }));
+    await userEvent.press(screen.getByRole("button", { name: t("a11y.hijriCalendar.nextMonth") }));
+
+    expect(monthTitle(RAMADAN_MONTH)).toBeTruthy();
+    expect(selectedDays()).toHaveLength(0);
+    const first = hostNodesIn(dayColumn()).find((node) => typeof node.props.children === "string");
+    expect(first?.props.children).toBe(t("hijriCalendar.thisMonth"));
   });
 });

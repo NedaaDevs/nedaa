@@ -1,6 +1,7 @@
 import { OBSERVANCES, type ObservanceDef, type Recurrence } from "@/constants/Observances";
 import { ObservanceClass } from "@/enums/observances";
 import { RAMADAN_MONTH } from "@/constants/Hijri";
+import { MARK_ORDER } from "@/constants/ObservanceMarks";
 
 export type HijriParts = { year: number; month: number; day: number };
 
@@ -74,13 +75,17 @@ export const isFastDay = (observances: readonly ObservanceDef[], month: number):
   month === RAMADAN_MONTH ||
   observances.some((o) => o.observanceClass === ObservanceClass.RECOMMENDED_FAST);
 
-/** The weekly observances of one weekday (0 = Sunday) in a Hijri month. */
-export const weekdayObservances = (weekday: number, month: number): ObservanceDef[] =>
-  forMonth(
-    OBSERVANCES.filter(isWeekly).filter((o) => o.recurrence.weekdays.includes(weekday)),
-    month
-  );
+/**
+ * The observances a day cell shows and says. Weekly ones are left to the day
+ * detail, so a cell carries only its dated marks.
+ */
+export const datedObservances = (observances: readonly ObservanceDef[]): ObservanceDef[] =>
+  observances.filter((o) => !isWeekly(o));
 
-/** Every weekly observance a Hijri month keeps, each once. */
-export const monthWeeklyObservances = (month: number): ObservanceDef[] =>
-  forMonth(OBSERVANCES.filter(isWeekly), month);
+/** The classes a day cell draws, in legend order. */
+export const cellMarks = (observances: readonly ObservanceDef[]): ObservanceClass[] => {
+  const dated = datedObservances(observances);
+  return MARK_ORDER.filter((observanceClass) =>
+    dated.some((o) => o.observanceClass === observanceClass)
+  );
+};

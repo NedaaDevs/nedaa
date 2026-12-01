@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import type { ScrollViewInstance, ViewInstance } from "react-native";
@@ -39,6 +39,8 @@ import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { HIJRI_YEAR_MAX, HIJRI_YEAR_MIN } from "@/constants/Hijri";
 import {
+  EXPANDED_COLUMN_FLEX,
+  EXPANDED_MONTH_WIDTH,
   HIJRI_CALENDAR_PARAM,
   HIJRI_CALENDAR_SECTION,
   HIJRI_CALENDAR_TEST_ID,
@@ -47,11 +49,12 @@ import {
   NAV_ICON_SIZE,
 } from "@/constants/HijriCalendar";
 import { HIJRI_DATE_PARAM } from "@/constants/HijriConverter";
-import { LEGEND_MOON_DAY, MOON_GLYPH_VARIANT } from "@/constants/MoonPhase";
+import { MOON_GLYPH_VARIANT } from "@/constants/MoonPhase";
 import { SHEET_CURVE } from "@/constants/Motion";
 import { MARK_ORDER, OBSERVANCE_MARK } from "@/constants/ObservanceMarks";
 import { MONTH_NOTES } from "@/constants/Observances";
 import { useRTL } from "@/contexts/RTLContext";
+import { DEVICE_CLASS, useDeviceClass } from "@/hooks/useDeviceClass";
 import { useHaptic } from "@/hooks/useHaptic";
 import { useHijriCalendarText } from "@/hooks/useHijriCalendarText";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
@@ -72,8 +75,7 @@ import {
   type HijriYearMonth,
   type MonthCell,
 } from "@/utils/hijriMonthGrid";
-import { isSightingDay, moonPhaseFor } from "@/utils/moonPhase";
-import { isWeekly, monthWeeklyObservances } from "@/utils/observances";
+import { cellMarks } from "@/utils/observances";
 
 /** `quiet` is a day the route opened on, which the detail does not announce. */
 type PickedDay = HijriYearMonth & { day: number; quiet?: boolean };
@@ -100,7 +102,11 @@ const LegendEntry = ({ label, children }: { label: string; children: ReactNode }
 const sameMonth = (a: HijriYearMonth, b: HijriYearMonth) =>
   a.year === b.year && a.month === b.month;
 
-/** One Hijri month at a time, its marks, and the selected day. */
+/**
+ * One Hijri month at a time, its marks, and the selected day. On an expanded
+ * screen the month takes the start column and the day the end column, so a tap
+ * changes the day without moving the month.
+ */
 const HijriCalendarScreen = () => {
   const { t, i18n } = useTranslation();
   const router = useRouter();
@@ -110,6 +116,7 @@ const HijriCalendarScreen = () => {
   const { isRTL } = useRTL();
   const text = useHijriCalendarText();
   const reduceMotion = useReducedMotion();
+  const expanded = useDeviceClass() === DEVICE_CLASS.EXPANDED;
   const selectionHaptic = useHaptic(HAPTIC_FEEDBACK.SELECTION);
   const offset = useAppStore((s) => s.hijriDaysOffset);
   const weekStartsOn = usePreferencesStore((s) => s.weekStartsOn);
@@ -131,6 +138,7 @@ const HijriCalendarScreen = () => {
   const scroller = useRef<ScrollViewInstance>(null);
   // The content's top in the scroll view, and the occasions' top in the content.
   const contentY = useRef<number | null>(null);
+  const dayColumnY = useRef<number | null>(null);
   const occasionsY = useRef<number | null>(null);
   // Set when the route opens on the occasions. A touch, a drag, or a change of
   // month or day clears it, so the page then stays where the reader put it.
@@ -167,14 +175,10 @@ const HijriCalendarScreen = () => {
   const next = stepMonth(shown.year, shown.month, 1);
   const note = MONTH_NOTES[shown.month];
 
-  const present = new Set(
-    [
-      ...monthWeeklyObservances(shown.month),
-      ...grid.cells.flatMap((cell) => cell.observances.filter((o) => !isWeekly(o))),
-    ].map((o) => o.observanceClass)
+  // The legend names only the marks the month's cells draw.
+  const legend = MARK_ORDER.filter((observanceClass) =>
+    grid.cells.some((cell) => cellMarks(cell.observances).includes(observanceClass))
   );
-  const legend = MARK_ORDER.filter((observanceClass) => present.has(observanceClass));
-  const hasSighting = grid.cells.some((cell) => isSightingDay(cell.hijriDay));
 
   const firstDate = grid.cells[0].gregorian;
   const lastDate = grid.cells[grid.cells.length - 1].gregorian;
@@ -228,9 +232,15 @@ const HijriCalendarScreen = () => {
 
   /** Lands the occasions just below the fade, again as the day above grows. */
   const settleOnOccasions = () => {
-    if (!toOccasions.current || contentY.current === null || occasionsY.current === null) return;
+    if (
+      !toOccasions.current ||
+      contentY.current === null ||
+      dayColumnY.current === null ||
+      occasionsY.current === null
+    )
+      return;
     scroller.current?.scrollTo({
-      y: Math.max(0, contentY.current + occasionsY.current - fadeEnd),
+      y: Math.max(0, contentY.current + dayColumnY.current + occasionsY.current - fadeEnd),
       animated: false,
     });
   };
@@ -268,6 +278,229 @@ const HijriCalendarScreen = () => {
         : null;
   const edge = edgeLine(text.yearAh);
 
+  const noteCard = note && (
+    <VStack
+      paddingVertical="$stack"
+      paddingHorizontal="$cardPad"
+      borderRadius="$card"
+      backgroundColor="$surface"
+      borderWidth={1}
+      borderColor="$track">
+      <Text size="sm" fontWeight="600" color="$muted">
+        {t("hijriCalendar.thisMonth")}
+      </Text>
+      <Text size="label" color="$fg">
+        {t(note)}
+      </Text>
+    </VStack>
+  );
+
+  const detail = selected && (
+    <VStack>
+      <DayDetail
+        cell={selected}
+        year={shown.year}
+        month={shown.month}
+        isToday={isTodayMonth && selected.hijriDay === today.day}
+        announce={pickedHere && !picked.quiet}
+        onConvert={() =>
+          router.push({
+            pathname: BACK_DESTINATION.HIJRI_CONVERTER.href,
+            params: hijriDateParams({ ...shown, day: selected.hijriDay }),
+          })
+        }
+      />
+    </VStack>
+  );
+
+  // Its top is measured in the day's column, which sits under the month on a phone
+  // and at the row's top on expanded; the scroll adds both offsets.
+  const occasions = (
+    <VStack
+      testID={HIJRI_CALENDAR_TEST_ID.OCCASIONS}
+      onLayout={({ nativeEvent }) => {
+        occasionsY.current = nativeEvent.layout.y;
+        settleOnOccasions();
+      }}>
+      <ComingOccasions surface={OCCASIONS_SURFACE.CALENDAR} onOpen={openOccasion} />
+    </VStack>
+  );
+
+  const monthBlock = (
+    <SkyOccluder>
+      <HStack alignItems="center" gap="$tight">
+        <Pressable
+          onPress={() => previous && show(previous)}
+          disabled={!previous}
+          alignItems="center"
+          justifyContent="center"
+          borderRadius="$control"
+          accessibilityLabel={t("a11y.hijriCalendar.previousMonth")}>
+          <Icon as={PreviousIcon} size={NAV_ICON_SIZE} color="$accent" />
+        </Pressable>
+        <Pressable
+          ref={title}
+          flex={1}
+          alignItems="center"
+          justifyContent="center"
+          minHeight="$16"
+          paddingVertical="$tight"
+          paddingHorizontal="$inline"
+          borderRadius="$control"
+          backgroundColor={jumping ? "$pressed" : "transparent"}
+          onPress={() => {
+            release();
+            setJumping((open) => !open);
+          }}
+          accessibilityState={{ expanded: jumping }}
+          accessibilityLabel={t("a11y.hijriCalendar.jump.open", {
+            month: text.monthName(shown.month),
+            year: text.spokenYearAh(shown.year),
+            span: spokenSpan,
+          })}>
+          <HStack alignItems="center" gap="$1.5" maxWidth="100%">
+            <Text
+              size={isCursiveLocale(i18n.language) ? "heading" : "3xl"}
+              bold
+              typography="title"
+              color="$fg"
+              flexShrink={1}
+              numberOfLines={1}
+              adjustsFontSizeToFit>
+              {text.monthName(shown.month)}
+            </Text>
+            <Icon as={jumping ? ChevronUp : ChevronDown} size="md" color="$muted" />
+          </HStack>
+          <Text size="md" fontWeight="500" color="$muted" textAlign="center">
+            {t("hijriCalendar.monthCaption", { year: text.yearAh(shown.year), span })}
+          </Text>
+        </Pressable>
+        <Pressable
+          onPress={() => next && show(next)}
+          disabled={!next}
+          alignItems="center"
+          justifyContent="center"
+          borderRadius="$control"
+          accessibilityLabel={t("a11y.hijriCalendar.nextMonth")}>
+          <Icon as={NextIcon} size={NAV_ICON_SIZE} color="$accent" />
+        </Pressable>
+      </HStack>
+
+      {edge && (
+        <HStack
+          marginTop="$inline"
+          gap="$inline"
+          paddingVertical="$2.5"
+          paddingHorizontal="$stack"
+          borderRadius="$control"
+          backgroundColor="$surface"
+          borderWidth={1}
+          borderColor="$track">
+          <Box marginTop={1}>
+            <Icon as={Info} size="md" color="$muted" />
+          </Box>
+          <Text
+            size="md"
+            color="$fg"
+            flex={1}
+            accessibilityLabel={edgeLine(text.spokenYearAh) ?? undefined}>
+            {edge}
+          </Text>
+        </HStack>
+      )}
+
+      {offset !== HIJRI_NO_OFFSET && (
+        <HStack
+          marginTop="$stack"
+          alignItems="center"
+          gap="$inline"
+          paddingVertical="$tight"
+          paddingStart="$stack"
+          paddingEnd="$tight"
+          borderRadius="$control"
+          backgroundColor="$surface"
+          borderWidth={1.5}
+          borderColor="$accent">
+          <Icon as={SlidersHorizontal} size="md" color="$accent" />
+          <Text size="md" fontWeight="600" color="$fg" flex={1}>
+            {t("hijriCalendar.offsetLine", { value: hijriAdjustmentLabel(offset, t) })}
+          </Text>
+          <Pressable
+            onPress={() => router.push(BACK_DESTINATION.SETTINGS_HIJRI.href)}
+            paddingHorizontal="$stack"
+            alignItems="center"
+            justifyContent="center"
+            borderRadius="$control"
+            accessibilityLabel={t("a11y.hijriCalendar.changeOffset")}
+            accessibilityHint={t("a11y.opens", {
+              name: t(BACK_DESTINATION.SETTINGS_HIJRI.title),
+            })}>
+            <Text size="lg" fontWeight="600" color="$accent">
+              {t("hijriCalendar.change")}
+            </Text>
+          </Pressable>
+        </HStack>
+      )}
+
+      {jumping ? (
+        <HijriJumpPanel
+          shown={shown}
+          today={sameMonth(today, home) ? today : null}
+          onChoose={(month) => {
+            show(clampHijriMonth(month));
+            closeJump();
+          }}
+          onToday={() => {
+            show(home);
+            closeJump();
+          }}
+          onClose={closeJump}
+        />
+      ) : (
+        <>
+          <Animated.View style={slide}>
+            <HijriMonthGrid
+              grid={grid}
+              todayDay={isTodayMonth ? today.day : null}
+              selectedDay={selectedDay}
+              onSelect={(cell: MonthCell) => {
+                release();
+                setPicked({ ...shown, day: cell.hijriDay });
+              }}
+            />
+          </Animated.View>
+
+          <HStack
+            testID={HIJRI_CALENDAR_TEST_ID.LEGEND}
+            flexWrap="wrap"
+            rowGap="$tight"
+            columnGap="$group"
+            marginTop="$stack">
+            {legend.map((observanceClass) => (
+              <LegendEntry
+                key={observanceClass}
+                label={t(OBSERVANCE_MARK[observanceClass].labelKey)}>
+                <ObservanceGlyph observanceClass={observanceClass} size={LEGEND_GLYPH_SIZE} />
+              </LegendEntry>
+            ))}
+            {/* Every month has a 29th, so its sighting mark is always drawn. */}
+            <LegendEntry label={t("hijriCalendar.moon.sighting")}>
+              <MoonGlyph variant={MOON_GLYPH_VARIANT.SIGHTING} size={LEGEND_GLYPH_SIZE} />
+            </LegendEntry>
+          </HStack>
+        </>
+      )}
+
+      <Box marginTop="$stack">
+        <SightingNote />
+      </Box>
+    </SkyOccluder>
+  );
+
+  // Keyed, so swapping their order on a fold moves them rather than remounting them.
+  const dayDetail = <Fragment key="detail">{detail}</Fragment>;
+  const monthNote = <Fragment key="note">{noteCard}</Fragment>;
+
   return (
     <ScreenSky>
       <SkyScrollView
@@ -298,227 +531,42 @@ const HijriCalendarScreen = () => {
         <ScreenContent
           testID={HIJRI_CALENDAR_TEST_ID.CONTENT}
           paddingBottom="$section"
+          gap="$group"
           onTouchStart={release}
           onLayout={({ nativeEvent }) => {
             contentY.current = nativeEvent.layout.y;
             settleOnOccasions();
           }}>
-          <SkyOccluder>
-            <HStack alignItems="center" gap="$tight">
-              <Pressable
-                onPress={() => previous && show(previous)}
-                disabled={!previous}
-                alignItems="center"
-                justifyContent="center"
-                borderRadius="$control"
-                accessibilityLabel={t("a11y.hijriCalendar.previousMonth")}>
-                <Icon as={PreviousIcon} size={NAV_ICON_SIZE} color="$accent" />
-              </Pressable>
-              <Pressable
-                ref={title}
-                flex={1}
-                alignItems="center"
-                justifyContent="center"
-                minHeight="$16"
-                paddingVertical="$tight"
-                paddingHorizontal="$inline"
-                borderRadius="$control"
-                backgroundColor={jumping ? "$pressed" : "transparent"}
-                onPress={() => {
-                  release();
-                  setJumping((open) => !open);
-                }}
-                accessibilityState={{ expanded: jumping }}
-                accessibilityLabel={t("a11y.hijriCalendar.jump.open", {
-                  month: text.monthName(shown.month),
-                  year: text.spokenYearAh(shown.year),
-                  span: spokenSpan,
-                })}>
-                <HStack alignItems="center" gap="$1.5" maxWidth="100%">
-                  <Text
-                    size={isCursiveLocale(i18n.language) ? "heading" : "3xl"}
-                    bold
-                    typography="title"
-                    color="$fg"
-                    flexShrink={1}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit>
-                    {text.monthName(shown.month)}
-                  </Text>
-                  <Icon as={jumping ? ChevronUp : ChevronDown} size="md" color="$muted" />
-                </HStack>
-                <Text size="md" fontWeight="500" color="$muted" textAlign="center">
-                  {t("hijriCalendar.monthCaption", { year: text.yearAh(shown.year), span })}
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => next && show(next)}
-                disabled={!next}
-                alignItems="center"
-                justifyContent="center"
-                borderRadius="$control"
-                accessibilityLabel={t("a11y.hijriCalendar.nextMonth")}>
-                <Icon as={NextIcon} size={NAV_ICON_SIZE} color="$accent" />
-              </Pressable>
-            </HStack>
-
-            {edge && (
-              <HStack
-                marginTop="$inline"
-                gap="$inline"
-                paddingVertical="$2.5"
-                paddingHorizontal="$stack"
-                borderRadius="$control"
-                backgroundColor="$surface"
-                borderWidth={1}
-                borderColor="$track">
-                <Box marginTop={1}>
-                  <Icon as={Info} size="md" color="$muted" />
-                </Box>
-                <Text
-                  size="md"
-                  color="$fg"
-                  flex={1}
-                  accessibilityLabel={edgeLine(text.spokenYearAh) ?? undefined}>
-                  {edge}
-                </Text>
-              </HStack>
-            )}
-
-            {offset !== HIJRI_NO_OFFSET && (
-              <HStack
-                marginTop="$stack"
-                alignItems="center"
-                gap="$inline"
-                paddingVertical="$tight"
-                paddingStart="$stack"
-                paddingEnd="$tight"
-                borderRadius="$control"
-                backgroundColor="$surface"
-                borderWidth={1.5}
-                borderColor="$accent">
-                <Icon as={SlidersHorizontal} size="md" color="$accent" />
-                <Text size="md" fontWeight="600" color="$fg" flex={1}>
-                  {t("hijriCalendar.offsetLine", { value: hijriAdjustmentLabel(offset, t) })}
-                </Text>
-                <Pressable
-                  onPress={() => router.push(BACK_DESTINATION.SETTINGS_HIJRI.href)}
-                  paddingHorizontal="$stack"
-                  alignItems="center"
-                  justifyContent="center"
-                  borderRadius="$control"
-                  accessibilityLabel={t("a11y.hijriCalendar.changeOffset")}
-                  accessibilityHint={t("a11y.opens", {
-                    name: t(BACK_DESTINATION.SETTINGS_HIJRI.title),
-                  })}>
-                  <Text size="lg" fontWeight="600" color="$accent">
-                    {t("hijriCalendar.change")}
-                  </Text>
-                </Pressable>
-              </HStack>
-            )}
-
-            {jumping ? (
-              <HijriJumpPanel
-                shown={shown}
-                today={sameMonth(today, home) ? today : null}
-                onChoose={(month) => {
-                  show(clampHijriMonth(month));
-                  closeJump();
-                }}
-                onToday={() => {
-                  show(home);
-                  closeJump();
-                }}
-                onClose={closeJump}
-              />
-            ) : (
-              <>
-                <Animated.View style={slide}>
-                  <HijriMonthGrid
-                    grid={grid}
-                    todayDay={isTodayMonth ? today.day : null}
-                    selectedDay={selectedDay}
-                    onSelect={(cell: MonthCell) => {
-                      release();
-                      setPicked({ ...shown, day: cell.hijriDay });
-                    }}
-                  />
-                </Animated.View>
-
-                <HStack flexWrap="wrap" rowGap="$tight" columnGap="$group" marginTop="$stack">
-                  {legend.map((observanceClass) => (
-                    <LegendEntry
-                      key={observanceClass}
-                      label={t(OBSERVANCE_MARK[observanceClass].labelKey)}>
-                      <ObservanceGlyph observanceClass={observanceClass} size={LEGEND_GLYPH_SIZE} />
-                    </LegendEntry>
-                  ))}
-                  <LegendEntry label={t("hijriCalendar.legend.moonPhase")}>
-                    <MoonGlyph
-                      variant={MOON_GLYPH_VARIANT.DISC}
-                      phase={moonPhaseFor(LEGEND_MOON_DAY)}
-                      size={LEGEND_GLYPH_SIZE}
-                    />
-                  </LegendEntry>
-                  {hasSighting && (
-                    <LegendEntry label={t("hijriCalendar.moon.sighting")}>
-                      <MoonGlyph variant={MOON_GLYPH_VARIANT.SIGHTING} size={LEGEND_GLYPH_SIZE} />
-                    </LegendEntry>
-                  )}
-                </HStack>
-              </>
-            )}
-
-            <Box marginTop="$stack">
-              <SightingNote />
-            </Box>
-          </SkyOccluder>
-
-          {note && (
-            <VStack
-              marginTop="$group"
-              paddingVertical="$stack"
-              paddingHorizontal="$cardPad"
-              borderRadius="$card"
-              backgroundColor="$surface"
-              borderWidth={1}
-              borderColor="$track">
-              <Text size="sm" fontWeight="600" color="$muted">
-                {t("hijriCalendar.thisMonth")}
-              </Text>
-              <Text size="label" color="$fg">
-                {t(note)}
-              </Text>
-            </VStack>
-          )}
-
-          {selected && (
-            <VStack marginTop="$group">
-              <DayDetail
-                cell={selected}
-                year={shown.year}
-                month={shown.month}
-                isToday={isTodayMonth && selected.hijriDay === today.day}
-                announce={pickedHere && !picked.quiet}
-                onConvert={() =>
-                  router.push({
-                    pathname: BACK_DESTINATION.HIJRI_CONVERTER.href,
-                    params: hijriDateParams({ ...shown, day: selected.hijriDay }),
-                  })
-                }
-              />
-            </VStack>
-          )}
-
+          {/*
+            One tree for both classes, so a fold changes only styles: the month stacks
+            over the day on a phone and sits at the start of a row on expanded. The
+            day's column puts the picked day first on expanded, beside the month, and
+            the month note first on a phone, right under the month it describes.
+          */}
           <VStack
-            testID={HIJRI_CALENDAR_TEST_ID.OCCASIONS}
-            marginTop="$group"
-            onLayout={({ nativeEvent }) => {
-              occasionsY.current = nativeEvent.layout.y;
-              settleOnOccasions();
-            }}>
-            <ComingOccasions surface={OCCASIONS_SURFACE.CALENDAR} onOpen={openOccasion} />
+            flexDirection={expanded ? "row" : "column"}
+            gap={expanded ? "$section" : "$group"}
+            alignItems={expanded ? "flex-start" : "stretch"}>
+            <VStack
+              testID={HIJRI_CALENDAR_TEST_ID.MONTH_COLUMN}
+              flex={expanded ? EXPANDED_COLUMN_FLEX.MONTH : undefined}
+              minWidth={expanded ? EXPANDED_MONTH_WIDTH.MIN : undefined}
+              maxWidth={expanded ? EXPANDED_MONTH_WIDTH.MAX : undefined}>
+              {monthBlock}
+            </VStack>
+            {/* The wrapper is the content's only child, at its top, so this y is the content's too. */}
+            <VStack
+              testID={HIJRI_CALENDAR_TEST_ID.DAY_COLUMN}
+              flex={expanded ? EXPANDED_COLUMN_FLEX.DAY : undefined}
+              minWidth={0}
+              gap="$group"
+              onLayout={({ nativeEvent }) => {
+                dayColumnY.current = nativeEvent.layout.y;
+                settleOnOccasions();
+              }}>
+              {expanded ? [dayDetail, monthNote] : [monthNote, dayDetail]}
+              {occasions}
+            </VStack>
           </VStack>
         </ScreenContent>
       </SkyScrollView>

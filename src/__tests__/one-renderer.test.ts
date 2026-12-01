@@ -723,10 +723,14 @@ const ONE_RENDERER: readonly Rule[] = [
   // The Hijri grid and the jump panel's months mark today alike.
   {
     concept: "the Hijri calendar's today mark",
-    shows: /\bTODAY_BAR\b|<TodayBar\b/,
+    shows: /\bHIJRI_CALENDAR_TEST_ID\.TODAY_MARK\b|\bTODAY_MARK\[|<TodayMark\b/,
     within: /^(app|components)\/.*\.tsx$/,
-    drawsWith: /<TodayBar\b/,
-    home: "components/hijri/TodayBar.tsx",
+    drawsWith: /<TodayMark\b/,
+    home: "components/hijri/TodayMark.tsx",
+    fails: {
+      path: "components/hijri/Fixture.tsx",
+      text: "<Box testID={HIJRI_CALENDAR_TEST_ID.TODAY_MARK} />",
+    },
   },
   // The converter's range error and the jump panel's year error.
   {

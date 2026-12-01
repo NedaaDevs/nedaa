@@ -9,8 +9,18 @@ export const WEEKDAYS = Array.from({ length: DAYS_PER_WEEK }, (_, weekday) => we
 /** A day cell's height; marks and outlines draw inside it. */
 export const DAY_CELL_HEIGHT = 60;
 
-/** Today's bar under the numeral, in points. */
-export const TODAY_BAR = { WIDTH: 18, HEIGHT: 3, INSET: 3 } as const;
+/** A recommended fast's ring round the numeral, kept lighter than today's disc. */
+export const RECOMMENDED_RING_WIDTH = 1.5;
+
+/**
+ * Today's disc, by what it marks: a day's numeral in the grid, or this month's
+ * number in the jump panel.
+ */
+export const TODAY_MARK = {
+  DAY: { DISC: "$7", TEXT: "xl" },
+  MONTH: { DISC: "$5", TEXT: "xs" },
+} as const;
+export type TodayMarkScale = keyof typeof TODAY_MARK;
 
 /** How far a new month slides in from the side it came from. */
 export const MONTH_SLIDE = 12;
@@ -27,6 +37,10 @@ export const JUMP_PANEL_MS = DURATION_MS.GENTLE;
 
 export const HIJRI_CALENDAR_TEST_ID = {
   WEEKDAY: "hijri-weekday",
+  TODAY_MARK: "hijri-today-mark",
+  LEGEND: "hijri-legend",
+  MONTH_COLUMN: "hijri-month-column",
+  DAY_COLUMN: "hijri-day-column",
   SCROLL: "hijri-scroll",
   CONTENT: "hijri-content",
   OCCASIONS: "hijri-occasions",
@@ -61,6 +75,24 @@ export type HijriCalendarParam = (typeof HIJRI_CALENDAR_PARAM)[keyof typeof HIJR
 export const HIJRI_CALENDAR_SECTION = { OCCASIONS: "occasions" } as const;
 export type HijriCalendarSection =
   (typeof HIJRI_CALENDAR_SECTION)[keyof typeof HIJRI_CALENDAR_SECTION];
+
+/** A day cell's widest on a phone, as the design draws it. */
+const PHONE_CELL_MAX_WIDTH = 52;
+
+/** A day cell's narrowest: the 44 pt touch floor. */
+export const DAY_CELL_MIN_WIDTH = 44;
+
+/** The month column's and the day column's shares of an expanded row. */
+export const EXPANDED_COLUMN_FLEX = { MONTH: 6, DAY: 5 } as const;
+
+/**
+ * The month column on an expanded screen: at most seven phone-sized cells, so the
+ * month reads as a printed page, and at least seven cells at the touch floor.
+ */
+export const EXPANDED_MONTH_WIDTH = {
+  MIN: DAYS_PER_WEEK * DAY_CELL_MIN_WIDTH,
+  MAX: DAYS_PER_WEEK * PHONE_CELL_MAX_WIDTH,
+} as const;
 
 /** The least height of a coming-occasion row. */
 export const OCCASION_ROW_MIN_HEIGHT = 60;
