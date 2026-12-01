@@ -2,7 +2,6 @@ import { useState } from "react";
 import { AccessibilityInfo } from "react-native";
 import { useTranslation } from "react-i18next";
 import { router } from "expo-router";
-import type { TFunction } from "i18next";
 import { AlarmClock } from "lucide-react-native";
 
 import { DetailPanel } from "@/components/prayer-detail/DetailPanel";
@@ -24,8 +23,9 @@ import { useAlarmOn } from "@/hooks/useAlarmOn";
 import { useAlarmTypeSettings } from "@/hooks/useAlarmTypeSettings";
 import { useAlarmSettingsStore } from "@/stores/alarmSettings";
 import { useCustomSoundsStore } from "@/stores/customSounds";
-import type { AlarmType, TimingConfig, TimingMode } from "@/types/alarm";
+import type { AlarmType, TimingMode } from "@/types/alarm";
 import { canTurnOnAlarm } from "@/utils/alarmReadiness";
+import { alarmTimingSummary } from "@/utils/alarmTimingSummary";
 import { getAlarmSoundChoices } from "@/utils/sound";
 
 const TITLE = {
@@ -37,15 +37,6 @@ const MODE_LABEL = {
   [ALARM_TIMING_MODE.AT_PRAYER_TIME]: "prayerDetail.alarm.mode.atPrayer",
   [ALARM_TIMING_MODE.BEFORE_PRAYER_TIME]: "prayerDetail.alarm.mode.before",
 } as const satisfies Record<TimingMode, string>;
-
-const timingSummary = (type: AlarmType, timing: TimingConfig, t: TFunction) => {
-  if (type === ALARM_TYPE.FRIDAY) {
-    return t("prayerDetail.alarm.summary.fridayBefore", { count: timing.minutesBefore });
-  }
-  return timing.mode === ALARM_TIMING_MODE.AT_PRAYER_TIME
-    ? t("prayerDetail.alarm.summary.atPrayer")
-    : t("prayerDetail.alarm.summary.before", { count: timing.minutesBefore });
-};
 
 /** A reliable alarm: on or off, when it rings, and its sound. */
 export const AlarmDisclosure = ({ type }: { type: AlarmType }) => {
@@ -82,7 +73,7 @@ export const AlarmDisclosure = ({ type }: { type: AlarmType }) => {
       ? t("prayerDetail.alarm.summary.failed")
       : !shownOn
         ? t("common.off")
-        : timingSummary(type, timing, t);
+        : alarmTimingSummary(type, timing, t);
 
   const name = t(TITLE[type]);
 

@@ -1,6 +1,6 @@
-import { createContext, use, useEffect, useState, type ReactNode } from "react";
+import { createContext, use, useEffect, useState, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import { StyleSheet, View, type LayoutChangeEvent, type ViewInstance } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { HStack } from "@/components/ui/hstack";
@@ -36,6 +36,9 @@ type Props = {
   variant?: SwitchGroupVariant;
   /** Shown only while the switch is on. */
   children?: ReactNode;
+  /** The row's native view, where reader focus can return. */
+  ref?: Ref<ViewInstance>;
+  testID?: string;
 };
 
 const ICON_SIZE: IconSize = "lg";
@@ -61,6 +64,8 @@ export const SwitchGroup = ({
   onValueChange,
   variant = LIST_ROW_VARIANT.PLAIN,
   children,
+  ref,
+  testID,
 }: Props) => {
   const { t } = useTranslation();
   const nested = use(Nested);
@@ -93,6 +98,8 @@ export const SwitchGroup = ({
   return (
     <VStack borderBottomWidth={nested || grouped ? undefined : 1} borderColor="$hairline">
       <Pressable
+        ref={ref}
+        testID={testID}
         onPress={() => onValueChange(!value)}
         accessibilityRole="switch"
         accessibilityLabel={summary ? t("a11y.join", { first: label, second: summary }) : label}

@@ -1,9 +1,13 @@
+import * as ExpoAlarm from "expo-alarm";
+
 // Constants
 import {
   ALARM_SOUND_KEYS,
   BUNDLED_SOUNDS,
+  CONTENT_URI_SCHEME,
   SOUND_ASSETS,
   isSoundKeyValid,
+  IOS_ALARM_SOUND_PREFIX,
 } from "@/constants/sounds";
 
 // Types
@@ -79,6 +83,15 @@ const isAthkarAudioActive = (): boolean => {
   return athkarState === "playing" || athkarState === "loading";
 };
 
+/** An iOS alarm tone: a bundled file only the native alarm player resolves. */
+export type NativeAlarmSound = `${typeof IOS_ALARM_SOUND_PREFIX}${string}`;
+
+export const isNativeAlarmSound = (source: PreviewSource): source is NativeAlarmSound =>
+  typeof source === "string" && source.startsWith(IOS_ALARM_SOUND_PREFIX);
+
+/** The native alarm player loops, so its preview stops after this long. */
+export const NATIVE_PREVIEW_CAP_MS = 5_000;
+
 // Event emitter for state synchronization
 type SoundPreviewListener = () => void;
 
@@ -99,6 +112,10 @@ class SoundPreviewManager {
   private playGeneration = 0;
   private listeners: Set<SoundPreviewListener> = new Set();
   private watchingPlayer = false;
+  /** The play that started the native alarm sound; null when none did. */
+  private nativePlay: number | null = null;
+  private nativeCap: ReturnType<typeof setTimeout> | null = null;
+  private watchingNative = false;
 
   private constructor() {}
 
@@ -160,6 +177,12 @@ class SoundPreviewManager {
     this.notifyListeners();
 
     try {
+      await this.releaseNative();
+      if (isNativeAlarmSound(source)) {
+        await this.stopPlayer();
+        await this.startNative(source, generation);
+        return;
+      }
       const player = await loadAudioPreview();
       this.watchPlayer(player);
       await player.playPreview(source, generation);
@@ -168,6 +191,66 @@ class SoundPreviewManager {
       if (generation === this.playGeneration) this.forceReset();
       throw error;
     }
+  }
+
+  private async startNative(sound: NativeAlarmSound, generation: number): Promise<void> {
+    // A sound already ringing is an alarm's, which a preview never takes over.
+    if (ExpoAlarm.isAlarmSoundPlaying()) {
+      if (generation === this.playGeneration) this.forceReset();
+      return;
+    }
+    this.watchNative();
+    this.nativePlay = generation;
+    let started = false;
+    try {
+      started = await ExpoAlarm.startAlarmSound(sound);
+    } finally {
+      // A start that failed owns no sound to stop later.
+      if (!started && this.nativePlay === generation) this.nativePlay = null;
+    }
+    if (!started) {
+      if (generation === this.playGeneration) this.forceReset();
+      return;
+    }
+    if (this.nativePlay !== generation) {
+      // Released mid-start: silence it, unless a newer play owns it.
+      if (this.nativePlay === null) await ExpoAlarm.stopAlarmSound();
+      return;
+    }
+    this.nativeCap = setTimeout(() => {
+      if (this.nativePlay === generation) void this.stopPreview();
+    }, NATIVE_PREVIEW_CAP_MS);
+  }
+
+  /** Stops the native alarm sound only when a preview started it. */
+  private async releaseNative(): Promise<void> {
+    if (this.nativePlay === null) return;
+    this.nativePlay = null;
+    this.clearNativeCap();
+    await ExpoAlarm.stopAlarmSound();
+  }
+
+  private clearNativeCap(): void {
+    if (this.nativeCap !== null) clearTimeout(this.nativeCap);
+    this.nativeCap = null;
+  }
+
+  private watchNative(): void {
+    if (this.watchingNative) return;
+    this.watchingNative = true;
+    ExpoAlarm.addListener("onPlaybackFinished", () => {
+      if (this.nativePlay === null || this.nativePlay !== this.playGeneration) return;
+      this.nativePlay = null;
+      this.clearNativeCap();
+      this.forceReset();
+    });
+  }
+
+  /** A player never loaded has nothing to stop. */
+  private async stopPlayer(): Promise<void> {
+    if (!this.watchingPlayer) return;
+    const { stopPreview } = await loadAudioPreview();
+    await stopPreview();
   }
 
   // A preview that plays to its end sends no stop; its own finish clears it.
@@ -182,8 +265,8 @@ class SoundPreviewManager {
   async stopPreview(): Promise<void> {
     const generation = this.playGeneration;
     try {
-      const { stopPreview } = await loadAudioPreview();
-      await stopPreview();
+      await this.releaseNative();
+      await this.stopPlayer();
     } catch (error) {
       console.error("Error stopping sound preview:", error);
     }
@@ -262,12 +345,30 @@ export const chosenSoundLabel = <K extends string>(
 ): string =>
   options.find((option) => option.value === value)?.label ?? t("prayerDetail.soundPicker.unset");
 
+/** The device's alarm sounds as choices, each listed once. */
+export const deviceSoundChoices = (
+  sounds: readonly { id: string; name: string }[]
+): SoundChoice<string>[] => {
+  const seen = new Set<string>();
+  return (
+    sounds
+      .filter(({ id }) => !seen.has(id) && Boolean(seen.add(id)))
+      // Android's URIs play in the preview player, iOS's tones in the native one.
+      .map(({ id, name }) => ({
+        value: id,
+        label: name,
+        previewSource: id.startsWith(CONTENT_URI_SCHEME) || isNativeAlarmSound(id) ? id : null,
+      }))
+  );
+};
+
 // An alarm stores a custom sound's URI: no JS runs when it fires.
 // A choice made outside the list stays listed, with nothing to preview.
 export const getAlarmSoundChoices = (
   customSounds: readonly CustomSound[],
   t: TFunction,
-  current: string
+  current: string,
+  deviceSounds: readonly SoundChoice<string>[] = []
 ): SoundChoice<string>[] => {
   const bundled: SoundChoice<string>[] = ALARM_SOUND_KEYS.map((key) => ({
     value: key,
@@ -279,10 +380,10 @@ export const getAlarmSoundChoices = (
     label: sound.name,
     previewSource: sound.contentUri,
   }));
-  if (![...bundled, ...custom].some((option) => option.value === current)) {
+  if (![...bundled, ...custom, ...deviceSounds].some((option) => option.value === current)) {
     bundled.push({ value: current, label: t("alarm.settings.systemSound"), previewSource: null });
   }
-  return [...bundled, ...custom];
+  return [...bundled, ...custom, ...deviceSounds];
 };
 
 /**

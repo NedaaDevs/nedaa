@@ -40,6 +40,7 @@ jest.mock("expo-alarm", () => ({
   setAlarmSettings: jest.fn(),
 }));
 jest.mock("@/utils/alarmScheduler", () => ({
+  ...jest.requireActual("@/utils/alarmScheduler"),
   scheduleFajrAlarm: jest.fn(),
   scheduleFridayAlarm: jest.fn(),
 }));

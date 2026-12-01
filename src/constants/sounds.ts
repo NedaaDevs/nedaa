@@ -104,6 +104,12 @@ export const SOUND_ASSETS = {
 /** Bundled sounds by any stored key; a custom or system key reads undefined. */
 export const BUNDLED_SOUNDS: Readonly<Record<string, SoundAsset | undefined>> = SOUND_ASSETS;
 
+/** An Android media URI, which the preview player can play. */
+export const CONTENT_URI_SCHEME = "content://";
+
+/** Prefixes the iOS alarm tones `getSystemAlarmSounds` lists. */
+export const IOS_ALARM_SOUND_PREFIX = "iOS-";
+
 /** The bundled sounds an alarm offers, in the order a picker lists them. */
 export const ALARM_SOUND_KEYS = [
   "beep",

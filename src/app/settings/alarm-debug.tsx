@@ -31,13 +31,13 @@ import {
   VibrationPattern,
   CHALLENGE_TYPES,
   CHALLENGE_DIFFICULTIES,
-  VIBRATION_PATTERNS,
   ALARM_VOLUME_STEPS,
 } from "@/types/alarm";
 
 import { schedulePrayerAlarm, getNextPrayerDate } from "@/utils/alarmScheduler";
 import { shareAlarmReport, copyAlarmReport } from "@/utils/alarmReport";
 import { PRAYER_ID } from "@/constants/Prayer";
+import { VIBRATION_PATTERN } from "@/constants/Alarm";
 import type { ChallengeCount } from "@/constants/WakeTask";
 import { ALARM_DEBUG_TEST_SECONDS, alarmDebugScheduleId } from "@/constants/E2E";
 
@@ -71,7 +71,9 @@ const AlarmDebugScreen = () => {
   );
   const [testChallengeCount, setTestChallengeCount] = useState<ChallengeCount>(1);
   const [testVibrationEnabled, setTestVibrationEnabled] = useState<boolean>(true);
-  const [testVibrationPattern, setTestVibrationPattern] = useState<VibrationPattern>("default");
+  const [testVibrationPattern, setTestVibrationPattern] = useState<VibrationPattern>(
+    VIBRATION_PATTERN.DEFAULT
+  );
   const [testVolume, setTestVolume] = useState<number>(1.0);
   const [testSnoozeEnabled, setTestSnoozeEnabled] = useState<boolean>(true);
   const [testSound, setTestSound] = useState<string>("beep");
@@ -585,7 +587,7 @@ const AlarmDebugScreen = () => {
                 </HStack>
                 {testVibrationEnabled && (
                   <HStack gap="$2">
-                    {(Object.keys(VIBRATION_PATTERNS) as VibrationPattern[]).map((pattern) => (
+                    {Object.values(VIBRATION_PATTERN).map((pattern) => (
                       <Button
                         key={pattern}
                         size="sm"

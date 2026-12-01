@@ -1,9 +1,10 @@
 import { NOTIFICATION_TYPE } from "@/constants/Notification";
-import { ALARM_SOUND_KEYS, SOUND_ASSETS } from "@/constants/sounds";
+import { ALARM_SOUND_KEYS, IOS_ALARM_SOUND_PREFIX, SOUND_ASSETS } from "@/constants/sounds";
 import i18n from "@/localization/i18n";
 import type { CustomSound } from "@/types/customSound";
 import {
   chosenSoundLabel,
+  deviceSoundChoices,
   getAlarmSoundChoices,
   getAvailableSounds,
   getSoundChoices,
@@ -89,6 +90,26 @@ describe("getAlarmSoundChoices", () => {
       label: t("alarm.settings.systemSound"),
       previewSource: null,
     });
+  });
+});
+
+describe("deviceSoundChoices", () => {
+  const ANDROID = { id: "content://media/internal/audio/media/7", name: "Daybreak" };
+  const IOS = { id: `${IOS_ALARM_SOUND_PREFIX}Radar`, name: "Radar" };
+  const UNPLAYABLE = { id: "file:///ringtone.caf", name: "Ringtone" };
+
+  it("previews Android URIs and iOS tones by their id, anything else not at all", () => {
+    const sources = deviceSoundChoices([ANDROID, IOS, UNPLAYABLE]).map(
+      (choice) => choice.previewSource
+    );
+
+    expect(sources).toEqual([ANDROID.id, IOS.id, null]);
+  });
+
+  it("lists a sound the device reports twice once", () => {
+    expect(deviceSoundChoices([IOS, IOS])).toEqual([
+      { value: IOS.id, label: IOS.name, previewSource: IOS.id },
+    ]);
   });
 });
 

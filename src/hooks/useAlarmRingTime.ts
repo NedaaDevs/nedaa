@@ -22,13 +22,13 @@ export type AlarmRingTime = {
 const startOfDay = (date: Date) =>
   new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 
-/** Draws any ring moment as its day, its clock time, and both as one line. */
+/** Draws any ring moment as its day, its clock time, and both as one line; the day counts from `now`. */
 export const useRingLine = () => {
   const { t, i18n } = useTranslation();
   const clock = useClockTime();
 
-  return (rings: Date): AlarmRingTime => {
-    const days = Math.round((startOfDay(rings) - startOfDay(new Date())) / DAY_MS);
+  return (rings: Date, now = new Date()): AlarmRingTime => {
+    const days = Math.round((startOfDay(rings) - startOfDay(now)) / DAY_MS);
     const day =
       days === 0
         ? t("alarm.settings.today")

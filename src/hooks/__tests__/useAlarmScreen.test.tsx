@@ -5,12 +5,13 @@ import { Vibration } from "react-native";
 import * as ExpoAlarm from "expo-alarm";
 import { router } from "expo-router";
 
+import { VIBRATION_PATTERN } from "@/constants/Alarm";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { EMERGENCY_QUIET_MS } from "@/constants/EmergencyQuiet";
 import { ScheduledAlarmType } from "@/enums/alarm";
 import { setAlarmScreenActive } from "@/hooks/useAlarmDeepLink";
 import { useAlarmScreen } from "@/hooks/useAlarmScreen";
-import { DEFAULT_VIBRATION_CONFIG, VIBRATION_PATTERNS, VibrationPattern } from "@/types/alarm";
+import { DEFAULT_VIBRATION_CONFIG, type VibrationPattern } from "@/types/alarm";
 import { DEFAULT_WAKE_TASKS } from "@/constants/WakeTask";
 import { generateDeterministicUUID, getQuietKey } from "@/utils/alarmId";
 
@@ -45,7 +46,7 @@ const QUIET_STORE = { fajr: mockSettings, friday: mockFridaySettings };
 let mockStoreState = QUIET_STORE;
 
 // Two distinct patterns, so the argument shows whose settings were read.
-const [FAJR_PATTERN, FRIDAY_PATTERN] = Object.keys(VIBRATION_PATTERNS) as VibrationPattern[];
+const [FAJR_PATTERN, FRIDAY_PATTERN] = Object.values(VIBRATION_PATTERN);
 const vibratingWith = (settings: typeof mockSettings, pattern: VibrationPattern) => ({
   ...settings,
   vibration: { enabled: true, pattern },

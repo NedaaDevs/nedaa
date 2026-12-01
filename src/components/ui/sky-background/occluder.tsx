@@ -1,8 +1,11 @@
 import { createContext, use, useEffect, useId, useRef, type ReactNode } from "react";
-import { View, type ScrollViewProps, type ViewInstance, type ViewProps } from "react-native";
+import { View, type ViewInstance, type ViewProps } from "react-native";
 
 import { SCREEN_GUTTER, ScreenGutterContext } from "@/components/ui/screen-content";
-import { StatusBarFadeScrollView } from "@/components/ui/sky-background/status-bar-fade";
+import {
+  StatusBarFadeScrollView,
+  type FadeScrollViewProps,
+} from "@/components/ui/sky-background/status-bar-fade";
 import { measureInWindow } from "@/utils/measureInWindow";
 import type { WindowRect } from "@/utils/sky";
 
@@ -50,7 +53,7 @@ export const SkyOccluder = ({ children, style, testID }: OccluderProps) => {
 };
 
 /** Over the sky: its text re-measures when it settles or moves. */
-export const SkyScrollView = (props: ScrollViewProps) => {
+export const SkyScrollView = (props: FadeScrollViewProps) => {
   const registry = use(SkyOccluderContext);
   // Content above can move the whole view without moving any block within its
   // parent, so no block's own layout event fires.

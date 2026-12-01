@@ -1,6 +1,6 @@
 import { CHALLENGE_DIFFICULTY, CHALLENGE_TYPE } from "expo-alarm";
 
-import { ALARM_TIMING_MODE, type ALARM_TYPE } from "@/constants/Alarm";
+import { ALARM_TIMING_MODE, VIBRATION_PATTERN, type ALARM_TYPE } from "@/constants/Alarm";
 import {
   DEFAULT_WAKE_TASKS,
   type ChallengeCount,
@@ -16,7 +16,7 @@ export type ChallengeType = (typeof CHALLENGE_TYPE)[keyof typeof CHALLENGE_TYPE]
 
 export type ChallengeDifficulty = (typeof CHALLENGE_DIFFICULTY)[keyof typeof CHALLENGE_DIFFICULTY];
 
-export type VibrationPattern = "default" | "gentle" | "aggressive";
+export type VibrationPattern = (typeof VIBRATION_PATTERN)[keyof typeof VIBRATION_PATTERN];
 
 export type GentleWakeUpDuration = 1 | 3 | 5;
 
@@ -103,7 +103,7 @@ export const DEFAULT_GENTLE_WAKEUP_CONFIG: GentleWakeUpConfig = {
 
 export const DEFAULT_VIBRATION_CONFIG: VibrationConfig = {
   enabled: true,
-  pattern: "default",
+  pattern: VIBRATION_PATTERN.DEFAULT,
 };
 
 export const DEFAULT_SNOOZE_CONFIG: SnoozeConfig = {
@@ -140,10 +140,10 @@ export const DEFAULT_ALARM_TYPE_SETTINGS: AlarmTypeSettings = {
 };
 
 export const VIBRATION_PATTERNS = {
-  default: [0, 800, 200, 800, 200, 800, 200, 800],
-  gentle: [0, 400, 400, 400, 400, 400],
-  aggressive: [0, 1000, 100, 1000, 100, 1000, 100, 1000],
-} as const;
+  [VIBRATION_PATTERN.DEFAULT]: [0, 800, 200, 800, 200, 800, 200, 800],
+  [VIBRATION_PATTERN.GENTLE]: [0, 400, 400, 400, 400, 400],
+  [VIBRATION_PATTERN.AGGRESSIVE]: [0, 1000, 100, 1000, 100, 1000, 100, 1000],
+} as const satisfies Record<VibrationPattern, readonly number[]>;
 
 export const GENTLE_WAKEUP_DURATIONS: GentleWakeUpDuration[] = [1, 3, 5];
 
