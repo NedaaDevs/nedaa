@@ -244,13 +244,16 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
             if (!prevStage) return;
 
             // The step back undoes the rite being left: its visits go, so the
-            // rite returned to runs on and no two rites overlap.
+            // rite returned to runs on and no two rites overlap. Back in Ihram,
+            // nothing is timed yet, so the Umrah is timed by its visits from here.
             const leaving = timedRiteAt(activeProgress.currentStageIndex);
+            const backToUntimed = timedRiteAt(prevStageIndex) === null;
             const now = nowIso();
             set({
               activeProgress: {
                 ...activeProgress,
                 visits: activeProgress.visits.filter((visit) => visit.rite !== leaving),
+                legacyStartedAt: backToUntimed ? null : activeProgress.legacyStartedAt,
                 openVisit: null,
                 currentStageIndex: prevStageIndex,
                 currentStepIndex: prevStage.steps.length - 1,

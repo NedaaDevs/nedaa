@@ -1,7 +1,7 @@
 import { UMRAH_FINISH, UMRAH_STAGE } from "@/enums/umrah";
 import { UmrahDB } from "@/services/umrah-db";
 import { useUmrahGuideStore } from "@/stores/umrahGuide";
-import { isOrderedVisits } from "@/utils/umrahTime";
+import { isOrderedVisits } from "@/test-helpers/umrahVisits";
 
 jest.mock("@/utils/date", () => jest.requireActual("@/test-helpers/hijriDateMock"));
 jest.mock("@/services/umrah-db", () => ({
@@ -243,6 +243,32 @@ describe("completing the Umrah", () => {
     });
     const { record } = await store().completeUmrah();
     expect(record).toMatchObject({ visits: null, durationMinutes: 110 });
+  });
+
+  it("times an Umrah begun before visits by its visits once it steps back to Ihram", async () => {
+    at(23, "21:30");
+    useUmrahGuideStore.setState({
+      activeProgress: {
+        currentStageIndex: 1,
+        currentStepIndex: 0,
+        completedStages: [UMRAH_STAGE.IHRAM],
+        checklistState: {},
+        visits: [],
+        openVisit: null,
+        legacyStartedAt: iso(23, "21:10"),
+        updatedAt: iso(23, "21:20"),
+      },
+    });
+    store().returnToPreviousStage();
+    store().completeStage();
+    store().moveToNextStage();
+    at(23, "22:00");
+    store().enterRite();
+    at(23, "22:30");
+    store().completeStage();
+    const { record } = await store().completeUmrah();
+    expect(record).toMatchObject({ startedAt: iso(23, "22:00"), durationMinutes: 30 });
+    expect(record.visits).toHaveLength(1);
   });
 });
 
