@@ -205,6 +205,12 @@ class ExpoAlarmModule : Module() {
             true
         }
 
+        // The app's theme for the overlay; light holds [start, end] pairs.
+        Function("setAlarmLook") { mode: String, from: Double, until: Double, light: List<Double> ->
+            AlarmLook.save(context, mode, from.toLong(), until.toLong(), AlarmLook.spansOf(light))
+            true
+        }
+
         AsyncFunction("getCompletedQueue") {
             db.getCompletedQueue().map { record ->
                 mapOf(

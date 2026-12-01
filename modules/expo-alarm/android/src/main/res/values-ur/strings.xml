@@ -60,15 +60,11 @@
     <!-- Duration formats -->
     <string name="minute_format">%d منٹ</string>
 
-    <!-- Overlay - Start Solving -->
-    <string name="overlay_start_solving">حل شروع کریں</string>
-
     <!-- Overlay - Snooze -->
     <string name="overlay_snooze_max_reached">زیادہ سے زیادہ سنوز تک پہنچ گئے</string>
 
-    <!-- Overlay - Direct Dismiss (No Challenge) -->
-    <string name="overlay_dismiss_instruction">الارم بند کرنے کے لیے بٹن ٹیپ کریں</string>
-    <string name="overlay_dismiss_button">بند کریں</string>
+    <!-- Overlay - Wake-up task shell -->
+    <string name="overlay_task_stop">بند کریں</string>
 
     <!-- Overlay - Notification -->
     <string name="overlay_notification_title">الارم فعال</string>

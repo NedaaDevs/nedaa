@@ -33,6 +33,7 @@ jest.mock("@/utils/alarmScheduler", () => ({
   waitForAlarmStores: async () => {},
 }));
 jest.mock("@/utils/alarmCopy", () => ({ registerAlarmCopySync: () => {} }));
+jest.mock("@/utils/alarmLook", () => ({ registerAlarmLookSync: () => {} }));
 jest.mock("@/utils/alarmSettingsSync", () => ({ pushSavedWakeTasks: jest.fn(async () => {}) }));
 jest.mock("@/utils/foregroundReschedule", () => ({ registerForegroundReschedule: () => {} }));
 jest.mock("expo-widget", () => ({ reloadPrayerWidgets: () => {} }));

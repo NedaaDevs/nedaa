@@ -60,15 +60,8 @@
     <!-- Duration formats -->
     <string name="minute_format">%d دقيقة</string>
 
-    <!-- Overlay - Start Solving -->
-    <string name="overlay_start_solving">ابدأ الحل</string>
-
     <!-- Overlay - Snooze -->
     <string name="overlay_snooze_max_reached">تم الوصول للحد الأقصى من الغفوات</string>
-
-    <!-- Overlay - Direct Dismiss (No Challenge) -->
-    <string name="overlay_dismiss_instruction">انقر الزر لإيقاف المنبه</string>
-    <string name="overlay_dismiss_button">إيقاف</string>
 
     <!-- Overlay - Notification -->
     <string name="overlay_notification_title">المنبه نشط</string>

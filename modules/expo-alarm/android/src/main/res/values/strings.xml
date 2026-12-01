@@ -63,13 +63,6 @@
     <!-- Overlay - Snooze -->
     <string name="overlay_snooze_max_reached">Maximum snoozes reached</string>
 
-    <!-- Overlay - Direct Dismiss (No Challenge) -->
-    <string name="overlay_dismiss_instruction">Tap the button to dismiss the alarm</string>
-    <string name="overlay_dismiss_button">DISMISS</string>
-
-    <!-- Overlay - Start Solving -->
-    <string name="overlay_start_solving">START SOLVING</string>
-
     <!-- Overlay - Notification -->
     <string name="overlay_notification_title">Alarm Active</string>
     <string name="overlay_notification_dismiss">Tap to dismiss</string>

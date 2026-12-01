@@ -9,9 +9,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.database.SQLException
-import android.graphics.Color
 import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -25,7 +23,6 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextView
 import android.widget.Toast
 import java.util.UUID
 
@@ -86,14 +83,13 @@ class AlarmOverlayService : Service() {
     private var alarmType: String = ""
     private var title: String = ""
 
-    // An alarm with no task: a start gate, then its dismiss.
-    private var startSolvingContainer: LinearLayout? = null
-    private var challengeContainer: LinearLayout? = null
-
-    // A stack NativeBoards.runsShell takes runs the task shell instead.
+    // A stack NativeBoards.runsShell takes runs the task shell.
     private var stack: List<WakeTasks.Task> = emptyList()
     private var taskShell: TaskShellView? = null
     private var card: LinearLayout? = null
+
+    // An alarm with no task shows one button that stops it.
+    private var stopGate: Button? = null
     private var header: RingingHeaderView? = null
     private var snoozeSlot: View? = null
     private var lastStartId = 0
@@ -292,11 +288,13 @@ class AlarmOverlayService : Service() {
 
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         val dp = resources.displayMetrics.density
+        // The app's theme, as the JS ringing screen draws it.
+        val brightness = AlarmLook.brightnessNow(this)
+        OverlayTheme.use(brightness)
 
         val rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor(COLOR_BG))
             setPadding((24 * dp).toInt(), (48 * dp).toInt(), (24 * dp).toInt(), (48 * dp).toInt())
         }
 
@@ -304,10 +302,6 @@ class AlarmOverlayService : Service() {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor(COLOR_CARD_BG))
-                cornerRadius = 24 * dp
-            }
             setPadding((28 * dp).toInt(), (32 * dp).toInt(), (28 * dp).toInt(), (32 * dp).toInt())
             val params = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -324,7 +318,7 @@ class AlarmOverlayService : Service() {
             ringBannerSlot = quietSlot(this).also { card.addView(it) }
             taskShell = TaskShellView(this, stack, shellListener).also { card.addView(it.view) }
         } else {
-            buildDismissUI(card, dp)
+            stopGate = buildStopGate().also { card.addView(it) }
         }
 
         val db = AlarmDatabase.getInstance(this)
@@ -340,7 +334,7 @@ class AlarmOverlayService : Service() {
         // Scrolls when the card is taller than the screen; centred when it fits.
         val scroller = ScrollView(this).apply {
             isFillViewport = true
-            setBackgroundColor(Color.parseColor(COLOR_BG))
+            background = RingingGroundDrawable(brightness, dp)
             addView(
                 rootLayout,
                 FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT),
@@ -374,6 +368,7 @@ class AlarmOverlayService : Service() {
             windowManager?.addView(overlayView, params)
             header?.announce()
             taskShell?.focusStart()
+            stopGate?.let { focusForReader(it) }
         } catch (e: Exception) {
             AlarmLogger.getInstance(this).w("AlarmOverlay", "showOverlay addView failed: ${e.message}")
             // A running service with no view would refuse the banner tap.
@@ -381,100 +376,14 @@ class AlarmOverlayService : Service() {
         }
     }
 
-    // An alarm with no task: a "Start Solving" gate, then its dismiss.
-    private fun buildDismissUI(card: LinearLayout, dp: Float) {
-        startSolvingContainer = buildStartSolvingUI(dp)
-        card.addView(startSolvingContainer)
-
-        challengeContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            visibility = View.GONE
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-        }
-        buildDirectDismissUI(challengeContainer!!, dp)
-        card.addView(challengeContainer)
-    }
-
-    private fun buildStartSolvingUI(dp: Float): LinearLayout {
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-        }
-
-        val instruction = TextView(this).apply {
-            text = getString(R.string.overlay_dismiss_instruction)
-            textSize = 15f
-            setTextColor(Color.parseColor(COLOR_TEXT_MUTED))
-            gravity = Gravity.CENTER
-            setPadding(0, (8 * dp).toInt(), 0, (32 * dp).toInt())
-        }
-        container.addView(instruction)
-
-        val startButton = Button(this).apply {
-            text = getString(R.string.overlay_start_solving)
-            textSize = 18f
-            isAllCaps = false
-            setTextColor(Color.parseColor(COLOR_TEXT_ON_ACCENT))
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor(COLOR_PRIMARY))
-                cornerRadius = 16 * dp
+    // As JS TaskStart with no task: one button stops the alarm.
+    private fun buildStopGate(): Button =
+        overlayButton(this, getString(R.string.overlay_task_stop), COLOR_PRIMARY, COLOR_TEXT_ON_ACCENT).apply {
+            setOnClickListener {
+                performHapticFeedback(OverlayHaptic.CONFIRM)
+                completeAlarm()
             }
-            setPadding((24 * dp).toInt(), (18 * dp).toInt(), (24 * dp).toInt(), (18 * dp).toInt())
-            val params = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-            layoutParams = params
-            setOnClickListener { onStartSolving() }
         }
-        container.addView(startButton)
-
-        return container
-    }
-
-    private fun onStartSolving() {
-        startSolvingContainer?.visibility = View.GONE
-        challengeContainer?.visibility = View.VISIBLE
-        AlarmLogger.getInstance(this).d("AlarmOverlay", "Challenge started by user")
-    }
-
-    private fun buildDirectDismissUI(card: LinearLayout, dp: Float) {
-        val subtitleView = TextView(this).apply {
-            text = getString(R.string.overlay_dismiss_instruction)
-            textSize = 15f
-            setTextColor(Color.parseColor(COLOR_TEXT_MUTED))
-            gravity = Gravity.CENTER
-            setPadding(0, (8 * dp).toInt(), 0, (32 * dp).toInt())
-        }
-        card.addView(subtitleView)
-
-        val dismissButton = Button(this).apply {
-            text = getString(R.string.overlay_dismiss_button)
-            textSize = 18f
-            isAllCaps = false
-            setTextColor(Color.parseColor(COLOR_TEXT_ON_ACCENT))
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor(COLOR_SUCCESS))
-                cornerRadius = 16 * dp
-            }
-            setPadding((24 * dp).toInt(), (18 * dp).toInt(), (24 * dp).toInt(), (18 * dp).toInt())
-            val params = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-            layoutParams = params
-            setOnClickListener { completeAlarm() }
-        }
-        card.addView(dismissButton)
-    }
 
     // --- Snooze & Complete ---
 
@@ -658,10 +567,9 @@ class AlarmOverlayService : Service() {
         quietUntil = null
         taskShell = null
         card = null
+        stopGate = null
         header = null
         snoozeSlot = null
-        startSolvingContainer = null
-        challengeContainer = null
     }
 
     // --- Emergency quiet ---

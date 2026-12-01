@@ -60,15 +60,11 @@
     <!-- Duration formats -->
     <string name="minute_format">%d min</string>
 
-    <!-- Overlay - Start Solving -->
-    <string name="overlay_start_solving">MULA SELESAIKAN</string>
-
     <!-- Overlay - Snooze -->
     <string name="overlay_snooze_max_reached">Maksimum tunda dicapai</string>
 
-    <!-- Overlay - Direct Dismiss (No Challenge) -->
-    <string name="overlay_dismiss_instruction">Ketuk butang untuk tutup penggera</string>
-    <string name="overlay_dismiss_button">TUTUP</string>
+    <!-- Overlay - Wake-up task shell -->
+    <string name="overlay_task_stop">TUTUP</string>
 
     <!-- Overlay - Notification -->
     <string name="overlay_notification_title">Penggera Aktif</string>

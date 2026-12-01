@@ -372,6 +372,18 @@ export const setAlarmCopy = (copy: Record<string, string>): boolean => {
   return NativeModule.setAlarmCopy(copy);
 };
 
+// Saves the app's theme for the Android overlay: the mode, the stored days'
+// span, and their lit spans as flat [start, end] pairs, all in ms.
+export const setAlarmLook = (
+  mode: string,
+  from: number,
+  until: number,
+  light: readonly number[]
+): boolean => {
+  if (Platform.OS !== "android" || !isAvailable) return false;
+  return NativeModule.setAlarmLook(mode, from, until, light);
+};
+
 /** Stops the alarm's vibration and leaves its sound and volume alone. */
 export const stopAlarmVibration = (): boolean => {
   if (!isAvailable) return false;

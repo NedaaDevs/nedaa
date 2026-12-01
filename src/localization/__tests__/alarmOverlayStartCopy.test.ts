@@ -15,6 +15,7 @@ const OVERLAY_TO_LOCALE: Record<string, { key: string; names: readonly string[] 
   overlay_task_start: { key: "alarm.task.start", names: [] },
   overlay_task_pair: { key: "alarm.task.pair", names: ["first", "second"] },
   overlay_task_back: { key: "alarm.task.back", names: [] },
+  overlay_task_stop: { key: "alarm.task.stop", names: [] },
   overlay_back_to: { key: "a11y.backTo", names: ["screen"] },
   overlay_ringing_prayer_alarm: { key: "alarm.ringing.prayerAlarm", names: [] },
   overlay_prayer_fajr: { key: "prayerTimes.fajr", names: [] },
@@ -84,6 +85,14 @@ describe.each(OVERLAY_BUNDLES)("Start overlay copy in %s", (folder, bundle, loca
     }
   );
 });
+
+// The no-task Stop and the shell's stop show in every shipped language.
+it.each(["values", "values-ar", "values-ms", "values-ur"])(
+  "%s defines overlay_task_stop",
+  (folder) => {
+    expect(androidStrings(folder).get("overlay_task_stop")).toEqual(expect.any(String));
+  }
+);
 
 // RingingStringsTest reads the same table: a ringing rule's key to its resource.
 const RINGING_STRINGS = join(
