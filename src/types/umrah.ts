@@ -1,3 +1,7 @@
+import type { StageId, TimedRite, UmrahFinish } from "@/enums/umrah";
+
+export type { StageId, TimedRite } from "@/enums/umrah";
+
 export type DuaContent = {
   id: string;
   arabic: string;
@@ -24,8 +28,6 @@ export type SubStep = {
   route?: string;
 };
 
-export type StageId = "ihram" | "tawaf" | "sai" | "tahallul";
-
 export type Stage = {
   id: StageId;
   titleKey: string;
@@ -34,13 +36,38 @@ export type Stage = {
   steps: SubStep[];
 };
 
+/** One time a rite's steps were open: entered, then left. ISO instants. */
+export type RiteVisit = {
+  rite: TimedRite;
+  enteredAt: string;
+  leftAt: string;
+};
+
+/** The visit still open; the "too long" question is asked once per visit. */
+export type OpenVisit = {
+  rite: TimedRite;
+  enteredAt: string;
+};
+
 export type UmrahRecord = {
   id: string;
+  /** The first Tawaf entry; for an old record, when its timing began. */
   startedAt: string;
+  /** The last Tahallul exit, or the last step saved after an absence. */
   completedAt: string;
   durationMinutes: number;
+  /** Day, month and year in Makkah, as numbers: "12 6 1448". */
   hijriDate: string;
+  /** The Gregorian day in Makkah: "2026-11-23". */
   gregorianDate: string;
+  /** Null for an old record, saved with one total and no breakdown. */
+  visits: RiteVisit[] | null;
+  /** The visits as first saved, kept once the record is corrected. */
+  originalVisits: RiteVisit[] | null;
+  correctedAt: string | null;
+  finishedBy: UmrahFinish;
+  /** False until the record is first opened; History marks it "New". */
+  seen: boolean;
 };
 
 export type ActiveProgress = {
@@ -48,7 +75,11 @@ export type ActiveProgress = {
   currentStepIndex: number;
   completedStages: StageId[];
   checklistState: Record<string, boolean>;
-  startedAt: string;
+  visits: RiteVisit[];
+  openVisit: OpenVisit | null;
+  /** Set only for an Umrah begun before visits were kept. */
+  legacyStartedAt: string | null;
+  /** The last step taken; the auto reset counts from it. */
   updatedAt: string;
 };
 

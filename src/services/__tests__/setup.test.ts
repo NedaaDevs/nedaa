@@ -43,8 +43,6 @@ jest.mock("@/tasks/backgroundRefresh", () => ({ registerBackgroundRefresh: async
 jest.mock("@/services/background-task-log", () => ({
   BackgroundTaskLog: { initialize: async () => {} },
 }));
-jest.mock("@/services/umrah-db", () => ({ UmrahDB: { flush: async () => {} } }));
-jest.mock("@/services/cleanup", () => ({ cleanupManager: { register: () => {} } }));
 jest.mock("@/utils/appLogger", () => {
   const log = { d: jest.fn(), i: jest.fn(), w: jest.fn(), e: jest.fn() };
   return { AppLogger: { create: () => log } };

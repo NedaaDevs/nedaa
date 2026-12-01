@@ -1,3 +1,4 @@
+import { UMRAH_TIMED_RITE, type TimedRite } from "@/enums/umrah";
 import type { Stage } from "@/types/umrah";
 
 export const UMRAH_STAGES: Stage[] = [
@@ -294,3 +295,9 @@ export const UMRAH_STAGES: Stage[] = [
 ];
 
 export const AUTO_RESET_DAYS = 3;
+
+/** Dates and hours of an Umrah are kept and shown in Makkah time. */
+export const UMRAH_TIME_ZONE = "Asia/Riyadh";
+
+/** The timed rites, in order. */
+export const UMRAH_TIMED_RITES: readonly TimedRite[] = Object.values(UMRAH_TIMED_RITE);

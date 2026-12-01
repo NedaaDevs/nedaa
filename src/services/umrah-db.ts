@@ -1,17 +1,111 @@
-import { sharedDb } from "@/services/db";
-import { createDebouncedQueue } from "@/utils/debounce";
-import type { UmrahRecord } from "@/types/umrah";
+import { z } from "zod";
 
+import { UMRAH_FINISH, UMRAH_TIMED_RITE, type UmrahFinish } from "@/enums/umrah";
+import { sharedDb } from "@/services/db";
+import type { RiteVisit, UmrahRecord } from "@/types/umrah";
 import { AppLogger } from "@/utils/appLogger";
 
 const log = AppLogger.create("umrah");
 
-const UMRAH_HISTORY_TABLE = "umrah_history" as const;
+export const UMRAH_HISTORY_TABLE = "umrah_history";
 
-const debouncedSave = createDebouncedQueue(async (record: UmrahRecord) => {
-  await sharedDb.run((db) =>
-    db.runAsync(
-      `INSERT INTO ${UMRAH_HISTORY_TABLE} (id, started_at, completed_at, duration_minutes, hijri_date, gregorian_date) VALUES (?, ?, ?, ?, ?, ?);`,
+// Old rows predate these columns: no visits, one total, already seen.
+const ADDED_COLUMNS = {
+  visits: "visits TEXT NULL",
+  original_visits: "original_visits TEXT NULL",
+  corrected_at: "corrected_at TEXT NULL",
+  finished_by: `finished_by TEXT NOT NULL DEFAULT '${UMRAH_FINISH.COMPLETE}'`,
+  seen: "seen INTEGER NOT NULL DEFAULT 1",
+} as const;
+
+type HistoryRow = {
+  id: string;
+  started_at: string;
+  completed_at: string;
+  duration_minutes: number;
+  hijri_date: string;
+  gregorian_date: string;
+  visits: string | null;
+  original_visits: string | null;
+  corrected_at: string | null;
+  finished_by: string;
+  seen: number;
+};
+
+const VisitsSchema = z.array(
+  z.object({
+    rite: z.enum(UMRAH_TIMED_RITE),
+    enteredAt: z.string(),
+    leftAt: z.string(),
+  })
+);
+
+const FinishSchema = z.enum(UMRAH_FINISH);
+
+/** Unreadable visits leave the record as one total rather than lose it. */
+const readVisits = (json: string | null, id: string): RiteVisit[] | null => {
+  if (json === null) return null;
+  try {
+    return VisitsSchema.parse(JSON.parse(json));
+  } catch (error) {
+    log.e("DB", `visits unreadable for ${id}`, error instanceof Error ? error : undefined);
+    return null;
+  }
+};
+
+const writeVisits = (visits: RiteVisit[] | null): string | null =>
+  visits === null ? null : JSON.stringify(visits);
+
+const readFinish = (value: string): UmrahFinish => {
+  const parsed = FinishSchema.safeParse(value);
+  return parsed.success ? parsed.data : UMRAH_FINISH.COMPLETE;
+};
+
+const toRecord = (row: HistoryRow): UmrahRecord => ({
+  id: row.id,
+  startedAt: row.started_at,
+  completedAt: row.completed_at,
+  durationMinutes: row.duration_minutes,
+  hijriDate: row.hijri_date,
+  gregorianDate: row.gregorian_date,
+  visits: readVisits(row.visits, row.id),
+  originalVisits: readVisits(row.original_visits, row.id),
+  correctedAt: row.corrected_at,
+  finishedBy: readFinish(row.finished_by),
+  seen: row.seen !== 0,
+});
+
+const initialize = () =>
+  sharedDb.run(async (db) => {
+    await db.execAsync(
+      `CREATE TABLE IF NOT EXISTS ${UMRAH_HISTORY_TABLE} (
+        id TEXT PRIMARY KEY,
+        started_at TEXT NOT NULL,
+        completed_at TEXT NOT NULL,
+        duration_minutes INTEGER NOT NULL,
+        hijri_date TEXT NOT NULL,
+        gregorian_date TEXT NOT NULL
+      );`
+    );
+    const columns = await db.getAllAsync<{ name: string }>(
+      `PRAGMA table_info(${UMRAH_HISTORY_TABLE});`
+    );
+    const present = new Set(columns.map((column) => column.name));
+    for (const [name, definition] of Object.entries(ADDED_COLUMNS)) {
+      if (present.has(name)) continue;
+      await db.execAsync(`ALTER TABLE ${UMRAH_HISTORY_TABLE} ADD COLUMN ${definition};`);
+    }
+  });
+
+/** Rejects when the write fails, so the caller can keep the record. */
+const saveRecord = (record: UmrahRecord): Promise<void> =>
+  sharedDb.run(async (db) => {
+    // OR IGNORE: a retry of a record that did reach the table saves nothing twice.
+    await db.runAsync(
+      `INSERT OR IGNORE INTO ${UMRAH_HISTORY_TABLE}
+        (id, started_at, completed_at, duration_minutes, hijri_date, gregorian_date,
+         visits, original_visits, corrected_at, finished_by, seen)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
       [
         record.id,
         record.startedAt,
@@ -19,81 +113,25 @@ const debouncedSave = createDebouncedQueue(async (record: UmrahRecord) => {
         record.durationMinutes,
         record.hijriDate,
         record.gregorianDate,
+        writeVisits(record.visits),
+        writeVisits(record.originalVisits),
+        record.correctedAt,
+        record.finishedBy,
+        record.seen ? 1 : 0,
       ]
-    )
-  );
-}, 500);
-
-const initializeDB = () =>
-  sharedDb.run(async (db) => {
-    try {
-      await db.execAsync(
-        `CREATE TABLE IF NOT EXISTS ${UMRAH_HISTORY_TABLE} (
-          id TEXT PRIMARY KEY,
-          started_at TEXT NOT NULL,
-          completed_at TEXT NOT NULL,
-          duration_minutes INTEGER NOT NULL,
-          hijri_date TEXT NOT NULL,
-          gregorian_date TEXT NOT NULL
-        );`
-      );
-    } catch (error) {
-      console.error("[Umrah DB] Error initializing database:", error);
-      throw error;
-    }
+    );
   });
-
-const saveRecord = async (record: UmrahRecord): Promise<boolean> => {
-  try {
-    debouncedSave.add(record.id, record);
-    return true;
-  } catch (error) {
-    log.e("DB", "saveRecord failed", error instanceof Error ? error : undefined);
-    return false;
-  }
-};
 
 const getHistory = (): Promise<UmrahRecord[]> =>
   sharedDb.run(async (db) => {
-    try {
-      const results = await db.getAllAsync<{
-        id: string;
-        started_at: string;
-        completed_at: string;
-        duration_minutes: number;
-        hijri_date: string;
-        gregorian_date: string;
-      }>(`SELECT * FROM ${UMRAH_HISTORY_TABLE} ORDER BY completed_at DESC;`);
-
-      return (results || []).map((r) => ({
-        id: r.id,
-        startedAt: r.started_at,
-        completedAt: r.completed_at,
-        durationMinutes: r.duration_minutes,
-        hijriDate: r.hijri_date,
-        gregorianDate: r.gregorian_date,
-      }));
-    } catch (error) {
-      log.e("DB", "getHistory failed", error instanceof Error ? error : undefined);
-      return [];
-    }
-  });
-
-const deleteRecord = (id: string): Promise<boolean> =>
-  sharedDb.run(async (db) => {
-    try {
-      await db.runAsync(`DELETE FROM ${UMRAH_HISTORY_TABLE} WHERE id = ?;`, [id]);
-      return true;
-    } catch (error) {
-      log.e("DB", "deleteRecord failed", error instanceof Error ? error : undefined);
-      return false;
-    }
+    const rows = await db.getAllAsync<HistoryRow>(
+      `SELECT * FROM ${UMRAH_HISTORY_TABLE} ORDER BY completed_at DESC;`
+    );
+    return rows.map(toRecord);
   });
 
 export const UmrahDB = {
-  initialize: initializeDB,
+  initialize,
   saveRecord,
   getHistory,
-  deleteRecord,
-  flush: debouncedSave.flush,
 };
