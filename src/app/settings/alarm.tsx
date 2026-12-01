@@ -55,7 +55,6 @@ import { BUNDLED_SOUNDS } from "@/constants/sounds";
 import { PlatformType } from "@/enums/app";
 import { useAlarmArmed } from "@/hooks/useAlarmArmed";
 import { useAlarmOn } from "@/hooks/useAlarmOn";
-import { useAlarmRingTime } from "@/hooks/useAlarmRingTime";
 import { useAppVisibility } from "@/hooks/useAppVisibility";
 import { useHaptic } from "@/hooks/useHaptic";
 import { useVerifiedPlace } from "@/hooks/useVerifiedPlace";
@@ -155,8 +154,6 @@ const AlarmSettings = () => {
   const { fajr, friday } = useAlarmSettingsStore();
   const fajrOn = useAlarmOn(ALARM_TYPE.FAJR);
   const fridayOn = useAlarmOn(ALARM_TYPE.FRIDAY);
-  const fajrRing = useAlarmRingTime(ALARM_TYPE.FAJR);
-  const fridayRing = useAlarmRingTime(ALARM_TYPE.FRIDAY);
   const isDebugMode = useDebugModeStore((s) => s.isEnabled);
   const { becameActiveAt } = useAppVisibility();
   const hapticMedium = useHaptic(HAPTIC_FEEDBACK.MEDIUM);
@@ -218,7 +215,6 @@ const AlarmSettings = () => {
       title: t("alarm.settings.fajrAlarm"),
       icon: Sun,
       on: fajrOn,
-      ring: fajrRing,
       summary: formatConfigSummary(fajr, t),
     },
     {
@@ -226,7 +222,6 @@ const AlarmSettings = () => {
       title: t("alarm.settings.fridayAlarm"),
       icon: Calendar,
       on: fridayOn,
-      ring: fridayRing,
       summary: formatConfigSummary(friday, t),
     },
   ];
@@ -304,7 +299,7 @@ const AlarmSettings = () => {
                     title={alarm.title}
                     summary={alarm.summary}
                     on={alarm.on}
-                    ring={alarm.ring}
+                    type={alarm.type}
                     onPress={() => router.push(alarmSettingsHref(alarm.type))}
                   />
                 ))}

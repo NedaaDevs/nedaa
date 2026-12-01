@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Sun } from "lucide-react-native";
 
+import { RingTime } from "@/components/alarm/RingTime";
 import { Box } from "@/components/ui/box";
 import { HStack } from "@/components/ui/hstack";
 import { IconTile, ICON_TILE_TONE } from "@/components/ui/icon-tile";
@@ -13,6 +14,7 @@ import {
   ALARM_HERO_STATE,
   ALARM_HUB_PART,
   ALARM_STREAK_MIN,
+  RING_TIME_SIZE,
   type AlarmHeroState,
 } from "@/constants/AlarmHub";
 import { useAlarmOn } from "@/hooks/useAlarmOn";
@@ -90,9 +92,7 @@ export const FajrAlarmHero = () => {
             <Text size="sm" typography="helper" color="$fg">
               {t("alarm.hub.hero.rings")}
             </Text>
-            <Text size="xl" bold typography="title" color="$fg" numeric flexShrink={1}>
-              {ring.line.shown}
-            </Text>
+            <RingTime ring={ring} size={RING_TIME_SIZE.FULL} />
           </HStack>
         ) : null}
 
