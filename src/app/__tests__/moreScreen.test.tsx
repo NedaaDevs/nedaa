@@ -2,13 +2,14 @@
 // as it loads, and the screen must bind to the mock below, not to its empty one.
 import ToolsScreen from "@/app/(tabs)/tools";
 import { Text } from "react-native";
-import { usePathname } from "expo-router";
+import { useLocalSearchParams, usePathname } from "expo-router";
 import { userEvent } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 import { controlProblems } from "@/test-helpers/controls";
 
 import { SKY_PART } from "@/components/ui/sky-background";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { HIJRI_CALENDAR_PARAM, HIJRI_CALENDAR_SECTION } from "@/constants/HijriCalendar";
 import { AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
@@ -20,6 +21,7 @@ jest.mock("@/hooks/useAlarmSupported", () => ({ useAlarmSupported: () => true })
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 
 const Pathname = () => <Text testID="pathname">{usePathname()}</Text>;
+const Params = () => <Text testID="params">{JSON.stringify(useLocalSearchParams())}</Text>;
 
 const renderMore = () =>
   renderRouter(
@@ -30,7 +32,12 @@ const renderMore = () =>
           <Pathname />
         </>
       ),
-      [BACK_DESTINATION.HIJRI_CALENDAR.route]: () => <Pathname />,
+      [BACK_DESTINATION.HIJRI_CALENDAR.route]: () => (
+        <>
+          <Pathname />
+          <Params />
+        </>
+      ),
       [BACK_DESTINATION.SETTINGS.route]: () => <Pathname />,
     },
     {
@@ -98,8 +105,8 @@ describe("More", () => {
     expect(hintOf("importantDays.title")).toBe(i18n.t("a11y.tools.occasionsHint"));
   });
 
-  // The occasions are marked on the Hijri calendar.
-  it("opens the Hijri calendar from Important days", async () => {
+  // The coming occasions are listed on the Hijri calendar.
+  it("opens the Hijri calendar on its coming occasions from Important days", async () => {
     await renderMore();
 
     await userEvent.press(screen.getByRole("button", { name: i18n.t("importantDays.title") }));
@@ -107,6 +114,9 @@ describe("More", () => {
     expect(screen.getByTestId("pathname")).toHaveTextContent(
       normalizeRoutePath(BACK_DESTINATION.HIJRI_CALENDAR.href)
     );
+    expect(JSON.parse(String(screen.getByTestId("params").props.children))).toEqual({
+      [HIJRI_CALENDAR_PARAM.SECTION]: HIJRI_CALENDAR_SECTION.OCCASIONS,
+    });
   });
 
   it("opens Settings from the gateway at the foot", async () => {

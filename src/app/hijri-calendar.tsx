@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
-import type { ViewInstance } from "react-native";
+import type { ScrollViewInstance, ViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
   Easing,
@@ -19,6 +19,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react-native";
 
+import { ComingOccasions, OCCASIONS_SURFACE } from "@/components/hijri/ComingOccasions";
 import { DayDetail } from "@/components/hijri/DayDetail";
 import { HijriJumpPanel } from "@/components/hijri/HijriJumpPanel";
 import { SightingNote } from "@/components/hijri/HijriNote";
@@ -37,7 +38,14 @@ import { VStack } from "@/components/ui/vstack";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { HIJRI_YEAR_MAX, HIJRI_YEAR_MIN } from "@/constants/Hijri";
-import { MONTH_CHANGE_MS, MONTH_SLIDE, NAV_ICON_SIZE } from "@/constants/HijriCalendar";
+import {
+  HIJRI_CALENDAR_PARAM,
+  HIJRI_CALENDAR_SECTION,
+  HIJRI_CALENDAR_TEST_ID,
+  MONTH_CHANGE_MS,
+  MONTH_SLIDE,
+  NAV_ICON_SIZE,
+} from "@/constants/HijriCalendar";
 import { HIJRI_DATE_PARAM } from "@/constants/HijriConverter";
 import { LEGEND_MOON_DAY, MOON_GLYPH_VARIANT } from "@/constants/MoonPhase";
 import { SHEET_CURVE } from "@/constants/Motion";
@@ -47,12 +55,13 @@ import { useRTL } from "@/contexts/RTLContext";
 import { useHaptic } from "@/hooks/useHaptic";
 import { useHijriCalendarText } from "@/hooks/useHijriCalendarText";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { useStatusBarFade } from "@/hooks/useStatusBarFade";
 import { useTodayClock } from "@/hooks/useTodayClock";
 import { useAppStore } from "@/stores/app";
 import { useLocationStore } from "@/stores/location";
 import { usePreferencesStore } from "@/stores/preferences";
 import { focusOn } from "@/utils/accessibilityFocus";
-import { HijriNative } from "@/utils/date";
+import { HijriNative, type HijriDate } from "@/utils/date";
 import { HIJRI_NO_OFFSET, hijriAdjustmentLabel } from "@/utils/hijriAdjustment";
 import { hijriDateParams, readHijriDateParams } from "@/utils/hijriConverter";
 import {
@@ -106,7 +115,8 @@ const HijriCalendarScreen = () => {
   const weekStartsOn = usePreferencesStore((s) => s.weekStartsOn);
   const timezone = useLocationStore((s) => s.locationDetails.timezone);
   const now = useTodayClock();
-  const carried = readHijriDateParams(useLocalSearchParams());
+  const params = useLocalSearchParams();
+  const carried = readHijriDateParams(params);
 
   const calculated = HijriNative.fromTimestamp(now.getTime() / 1000, timezone);
   const today = offset === HIJRI_NO_OFFSET ? calculated : HijriNative.addDays(calculated, offset);
@@ -118,6 +128,18 @@ const HijriCalendarScreen = () => {
   const title = useRef<ViewInstance>(null);
   // Set when the panel closes from inside, so reader focus goes back to the title.
   const refocus = useRef(false);
+  const scroller = useRef<ScrollViewInstance>(null);
+  // The content's top in the scroll view, and the occasions' top in the content.
+  const contentY = useRef<number | null>(null);
+  const occasionsY = useRef<number | null>(null);
+  // Set when the route opens on the occasions. A touch, a drag, or a change of
+  // month or day clears it, so the page then stays where the reader put it.
+  const toOccasions = useRef(
+    params[HIJRI_CALENDAR_PARAM.SECTION] === HIJRI_CALENDAR_SECTION.OCCASIONS
+  );
+  // Where the status-bar fade ends; 0 on a screen padded below the bar.
+  const statusBarFade = useStatusBarFade();
+  const fadeEnd = statusBarFade ? statusBarFade.hidden + statusBarFade.ramp : 0;
   // A clock outside the table opens on its nearest end.
   const home = clampHijriMonth(today);
 
@@ -191,12 +213,34 @@ const HijriCalendarScreen = () => {
     fade.set(withTiming(1, { duration: MONTH_CHANGE_MS, easing: CURVE }));
   }, [shownIndex, reduceMotion, isRTL, shift, fade]);
 
+  const release = () => {
+    toOccasions.current = false;
+  };
+
   // Not awaited: the month is stored against the `home` of this render.
   const show = (destination: HijriYearMonth) => {
+    release();
     void selectionHaptic();
     direction.current = Math.sign(hijriMonthIndex(destination) - shownIndex);
     setChosen(sameMonth(destination, home) ? null : destination);
     setPicked(null);
+  };
+
+  /** Lands the occasions just below the fade, again as the day above grows. */
+  const settleOnOccasions = () => {
+    if (!toOccasions.current || contentY.current === null || occasionsY.current === null) return;
+    scroller.current?.scrollTo({
+      y: Math.max(0, contentY.current + occasionsY.current - fadeEnd),
+      animated: false,
+    });
+  };
+
+  /** Opens an occasion's month with its day picked, from the top. */
+  const openOccasion = (date: HijriDate) => {
+    show(date);
+    setPicked(date);
+    setJumping(false);
+    scroller.current?.scrollTo({ y: 0, animated: !reduceMotion });
   };
 
   useEffect(() => {
@@ -227,6 +271,9 @@ const HijriCalendarScreen = () => {
   return (
     <ScreenSky>
       <SkyScrollView
+        ref={scroller}
+        testID={HIJRI_CALENDAR_TEST_ID.SCROLL}
+        onScrollBeginDrag={release}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
         <SkyOccluder>
@@ -248,7 +295,14 @@ const HijriCalendarScreen = () => {
           />
         </SkyOccluder>
 
-        <ScreenContent paddingBottom="$section">
+        <ScreenContent
+          testID={HIJRI_CALENDAR_TEST_ID.CONTENT}
+          paddingBottom="$section"
+          onTouchStart={release}
+          onLayout={({ nativeEvent }) => {
+            contentY.current = nativeEvent.layout.y;
+            settleOnOccasions();
+          }}>
           <SkyOccluder>
             <HStack alignItems="center" gap="$tight">
               <Pressable
@@ -270,7 +324,10 @@ const HijriCalendarScreen = () => {
                 paddingHorizontal="$inline"
                 borderRadius="$control"
                 backgroundColor={jumping ? "$pressed" : "transparent"}
-                onPress={() => setJumping((open) => !open)}
+                onPress={() => {
+                  release();
+                  setJumping((open) => !open);
+                }}
                 accessibilityState={{ expanded: jumping }}
                 accessibilityLabel={t("a11y.hijriCalendar.jump.open", {
                   month: text.monthName(shown.month),
@@ -382,7 +439,10 @@ const HijriCalendarScreen = () => {
                     grid={grid}
                     todayDay={isTodayMonth ? today.day : null}
                     selectedDay={selectedDay}
-                    onSelect={(cell: MonthCell) => setPicked({ ...shown, day: cell.hijriDay })}
+                    onSelect={(cell: MonthCell) => {
+                      release();
+                      setPicked({ ...shown, day: cell.hijriDay });
+                    }}
                   />
                 </Animated.View>
 
@@ -450,6 +510,16 @@ const HijriCalendarScreen = () => {
               />
             </VStack>
           )}
+
+          <VStack
+            testID={HIJRI_CALENDAR_TEST_ID.OCCASIONS}
+            marginTop="$group"
+            onLayout={({ nativeEvent }) => {
+              occasionsY.current = nativeEvent.layout.y;
+              settleOnOccasions();
+            }}>
+            <ComingOccasions surface={OCCASIONS_SURFACE.CALENDAR} onOpen={openOccasion} />
+          </VStack>
         </ScreenContent>
       </SkyScrollView>
     </ScreenSky>

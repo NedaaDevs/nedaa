@@ -184,11 +184,6 @@ export const BACK_DESTINATION = {
     title: "tools.hijriConverter.title",
     sky: true,
   },
-  IMPORTANT_DAYS: {
-    route: "important-days",
-    href: "/important-days",
-    title: "importantDays.title",
-  },
   UMRAH_PREPARE: {
     route: "umrah/prepare/index",
     href: "/umrah/prepare",

@@ -1,33 +1,22 @@
 import { useTranslation } from "react-i18next";
-import { format } from "date-fns";
 
-import { PLURAL_DUAL } from "@/constants/Locales";
 import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
-import { getDateLocale } from "@/utils/date";
 import { localizeDigits } from "@/utils/digits";
-import type { UpcomingImportantDay } from "@/utils/importantDays";
 
-/** A day count as drawn: a number with its unit, or one word for both. */
-export type DayFigure = { value: string; unit?: string };
+/**
+ * A countdown as drawn: a word (Today and Tomorrow in a chip, or a count the
+ * language says without a number), or the sentence split around its number.
+ */
+export type DayFigure =
+  { word: string; chip: boolean } | { before: string; value: string; after: string };
 
-// Shared display formatting for Important Days (the Occasions screen + Today):
-// Hijri line ("10 Muharram 1448"), expected Gregorian, and countdown labels.
+/** The countdown to an occasion, spoken whole and drawn in parts. */
 export const useImportantDayFormat = () => {
   const { t } = useTranslation();
   const locale = useAppStore((s) => s.locale);
   const useWesternNumerals = usePreferencesStore((s) => s.useWesternNumerals);
-  const digits = (text: string) => localizeDigits(text, locale, useWesternNumerals);
 
-  const hijriLabel = (day: UpcomingImportantDay) =>
-    digits(`${day.hijriDay} ${t(`hijriMonths.${day.hijriMonth - 1}`)} ${day.hijriYear}`);
-
-  const expectedLabel = (date: Date) =>
-    t("importantDays.expected", {
-      date: digits(format(date, "dd MMMM yyyy", { locale: getDateLocale(locale) })),
-    });
-
-  // Full phrase ("in 220 days", "Tomorrow", "Today") for rows and a11y labels.
   // Whole days only: the Hijri date turns at civil midnight and awaits sighting.
   const remainingLabel = (daysRemaining: number) => {
     if (daysRemaining === 0) return t("importantDays.today");
@@ -35,18 +24,20 @@ export const useImportantDayFormat = () => {
     return t("importantDays.inDays", { count: daysRemaining });
   };
 
-  // A numeral before the Arabic dual is wrong, so two days is its own word.
   const dayFigure = (daysRemaining: number): DayFigure => {
-    if (daysRemaining === 0) return { value: t("importantDays.today") };
-    if (daysRemaining === 1) return { value: t("importantDays.tomorrow") };
-    if (new Intl.PluralRules(locale).select(daysRemaining) === PLURAL_DUAL) {
-      return { value: t("importantDays.twoDays") };
-    }
+    if (daysRemaining <= 1) return { word: remainingLabel(daysRemaining), chip: true };
+    // The translation already carries the reader's digits, so the number is
+    // found in that form and the words keep the order the language writes.
+    const sentence = remainingLabel(daysRemaining);
+    const value = localizeDigits(String(daysRemaining), locale, useWesternNumerals);
+    const at = sentence.indexOf(value);
+    if (at < 0) return { word: sentence, chip: false };
     return {
-      value: digits(String(daysRemaining)),
-      unit: t("importantDays.days", { count: daysRemaining }),
+      before: sentence.slice(0, at).trim(),
+      value,
+      after: sentence.slice(at + value.length).trim(),
     };
   };
 
-  return { hijriLabel, expectedLabel, remainingLabel, dayFigure };
+  return { remainingLabel, dayFigure };
 };

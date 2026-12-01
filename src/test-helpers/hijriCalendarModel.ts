@@ -63,4 +63,6 @@ export const hijriCalendarModel = {
     return fromSerial(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY_MS);
   },
   addDays: (date: HijriDate, days: number): HijriDate => fromSerial(toSerial(date) + days),
+  /** Days from `from` to `to`, as hijri-native counts them. */
+  differenceInDays: (from: HijriDate, to: HijriDate) => toSerial(to) - toSerial(from),
 };
