@@ -1,8 +1,10 @@
-import { screen, userEvent, within } from "@testing-library/react-native";
+import { act, screen, userEvent, within } from "@testing-library/react-native";
 
 import SnoozeSettings from "@/components/alarm/SnoozeSettings";
 import { ALARM_TYPE } from "@/constants/Alarm";
+import { AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
+import { usePreferencesStore } from "@/stores/preferences";
 import { loadRawSettings, loadSavedSettings } from "@/test-helpers/alarmSettings";
 import { renderWithTheme } from "@/test-helpers/theme";
 import {
@@ -10,6 +12,7 @@ import {
   SNOOZE_DURATIONS,
   SNOOZE_MAX_COUNTS,
   type SnoozeConfig,
+  type SnoozeMaxCount,
 } from "@/types/alarm";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
@@ -34,9 +37,28 @@ describe("SnoozeSettings", () => {
     expect(row.props.accessibilityLabel).toContain(
       t("alarm.editor.snoozeSummary", {
         duration: t("common.minute", { count: 5 }),
-        times: t("alarm.editor.snoozeTimes", { count: 3 }),
+        count: 3,
       })
     );
+  });
+
+  describe("in Arabic", () => {
+    beforeAll(() => usePreferencesStore.setState({ useWesternNumerals: true }));
+    afterEach(async () => {
+      await act(() => i18n.changeLanguage(AppLocale.EN));
+    });
+
+    // The count picks the whole caption's form; no count phrase is slotted into it.
+    it.each<[SnoozeMaxCount, string]>([
+      [1, "5 دقائق · مرة واحدة"],
+      [2, "5 دقائق · مرتان"],
+      [3, "5 دقائق · 3 مرات"],
+    ])("captions %i snoozes as a whole phrase", async (maxCount, caption) => {
+      await act(() => i18n.changeLanguage(AppLocale.AR));
+      await renderSnooze({ ...DEFAULT_SNOOZE_CONFIG, durationMinutes: 5, maxCount });
+
+      expect(screen.getByText(caption)).toBeOnTheScreen();
+    });
   });
 
   it("offers every length and count the ringing screen reads", async () => {
@@ -118,6 +140,34 @@ describe("SnoozeSettings", () => {
       "accessibilityLabel",
       t("alarm.editor.snoozeTimes", { count: 3 })
     );
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [DURATION, t("common.minute", { count: 10 }), { durationMinutes: 10 }],
+    [COUNT, t("alarm.editor.snoozeTimes", { count: 3 }), { maxCount: 3 }],
+  ])(
+    "writes the shown %s when pressed over a saved value off the choices",
+    async (name, shown, written) => {
+      const onChange = jest.fn();
+      const { snooze } = await loadRawSettings(ALARM_TYPE.FAJR, {
+        snooze: { enabled: true, durationMinutes: 15, maxCount: 5 },
+      });
+      await renderSnooze(snooze, onChange);
+
+      await userEvent.press(within(group(name)).getByRole("radio", { name: shown }));
+
+      expect(onChange).toHaveBeenCalledWith({ ...snooze, ...written });
+    }
+  );
+
+  it("writes nothing when an already saved choice is pressed", async () => {
+    const onChange = jest.fn();
+    await renderSnooze(DEFAULT_SNOOZE_CONFIG, onChange);
+
+    await userEvent.press(chosen(DURATION));
+    await userEvent.press(chosen(COUNT));
+
     expect(onChange).not.toHaveBeenCalled();
   });
 });

@@ -31,6 +31,7 @@ const GentleWakeUpSettings = ({ value, onChange }: Props) => {
         <SegmentedChoice
           options={GENTLE_WAKEUP_DURATIONS}
           value={duration}
+          standIn={duration !== value.durationMinutes}
           onChange={(durationMinutes) => onChange({ ...value, durationMinutes })}
           accessibilityLabel={t("alarm.settings.duration")}
           label={String}

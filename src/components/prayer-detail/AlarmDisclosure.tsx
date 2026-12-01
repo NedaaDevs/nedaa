@@ -4,10 +4,10 @@ import { useTranslation } from "react-i18next";
 import { router } from "expo-router";
 import { AlarmClock } from "lucide-react-native";
 
+import SoundPicker from "@/components/alarm/SoundPicker";
 import { DetailPanel } from "@/components/prayer-detail/DetailPanel";
 import { LIST_ROW_VARIANT, ListRow } from "@/components/ui/list-row";
 import { SEGMENTED_FORM, SegmentedChoice } from "@/components/ui/segmented-choice";
-import { SoundPicker } from "@/components/ui/sound-picker";
 import { SwitchGroup } from "@/components/ui/switch-group";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
@@ -22,11 +22,9 @@ import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { useAlarmOn } from "@/hooks/useAlarmOn";
 import { useAlarmTypeSettings } from "@/hooks/useAlarmTypeSettings";
 import { useAlarmSettingsStore } from "@/stores/alarmSettings";
-import { useCustomSoundsStore } from "@/stores/customSounds";
 import type { AlarmType, TimingMode } from "@/types/alarm";
 import { canTurnOnAlarm } from "@/utils/alarmReadiness";
 import { alarmTimingSummary } from "@/utils/alarmTimingSummary";
-import { getAlarmSoundChoices } from "@/utils/sound";
 
 const TITLE = {
   [ALARM_TYPE.FAJR]: "alarm.settings.fajrAlarm",
@@ -42,7 +40,6 @@ const MODE_LABEL = {
 export const AlarmDisclosure = ({ type }: { type: AlarmType }) => {
   const { t } = useTranslation();
   const { settings, update, setEnabled } = useAlarmTypeSettings(type);
-  const customSounds = useCustomSoundsStore((state) => state.customSounds);
   const shownOn = useAlarmOn(type);
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -117,12 +114,7 @@ export const AlarmDisclosure = ({ type }: { type: AlarmType }) => {
             />
           </VStack>
         ) : null}
-        <SoundPicker
-          label={t("prayerDetail.alarm.sound")}
-          options={getAlarmSoundChoices(customSounds, t, settings.sound)}
-          value={settings.sound}
-          onChange={(sound) => update({ sound })}
-        />
+        <SoundPicker value={settings.sound} onChange={(sound) => update({ sound })} />
         <ListRow
           variant={LIST_ROW_VARIANT.PLAIN}
           title={t("prayerDetail.alarm.more.title")}

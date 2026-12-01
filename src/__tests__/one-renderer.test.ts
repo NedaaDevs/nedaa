@@ -578,17 +578,25 @@ const ONE_RENDERER: readonly Rule[] = [
     drawsWith: /<SoundPreview\b/,
     home: "components/ui/sound-preview/index.tsx",
   },
-  // The prayer sheet and the alarm editor both pick the alarm's sound.
+  // The prayer sheet and the alarm editor list the same sounds, the device's
+  // included, so a ringtone picked in one is named in the other.
   {
     concept: "the alarm's sound list",
-    shows: /\bgetAlarmSoundChoices\(|\bgetSystemAlarmSounds\(/,
+    shows:
+      /\bgetAlarmSoundChoices\(|\bgetSystemAlarmSounds\(|\bSoundPicker\b[^;]*from "@\/components\/alarm(\/SoundPicker)?"/,
     within: /^(app|components|hooks)\//,
-    drawsWith: /from "@\/components\/ui\/sound-picker"/,
-    home: "components/ui/sound-picker/index.tsx",
-    fails: {
-      path: "components/alarm/Fixture.tsx",
-      text: "const options = getAlarmSoundChoices(customSounds, t, value);",
-    },
+    drawsWith: /\bSoundPicker\b[^;]*from "@\/components\/alarm(\/SoundPicker)?"/,
+    home: "components/alarm/SoundPicker.tsx",
+    fails: [
+      {
+        path: "components/alarm/Fixture.tsx",
+        text: "const options = getAlarmSoundChoices(customSounds, t, value);",
+      },
+      {
+        path: "components/prayer-detail/Fixture.tsx",
+        text: 'import { SoundPicker } from "@/components/ui/sound-picker";\nconst options = getAlarmSoundChoices(customSounds, t, value);',
+      },
+    ],
   },
   {
     concept: "a wake-up board's answer card",

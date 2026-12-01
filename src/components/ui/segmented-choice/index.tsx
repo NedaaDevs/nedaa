@@ -55,6 +55,8 @@ export type SegmentedChoiceProps<V extends string | number> = {
   optionHint?: (option: V) => string | undefined;
   /** Holds every option still, such as while the choice is being applied. */
   disabled?: boolean;
+  /** `value` stands in for a saved value off the options; a press writes it. */
+  standIn?: boolean;
 };
 
 type IndicatorProps = { index: number; count: number; trackWidth: number };
@@ -96,6 +98,7 @@ export const SegmentedChoice = <V extends string | number>({
   optionTestID,
   optionHint,
   disabled = false,
+  standIn = false,
 }: SegmentedChoiceProps<V>) => {
   const { isRTL, direction } = useRTL();
   const selectionHaptic = useHaptic(HAPTIC_FEEDBACK.SELECTION);
@@ -143,7 +146,7 @@ export const SegmentedChoice = <V extends string | number>({
             accessibilityState={{ selected }}
             disabled={disabled}
             onPress={() => {
-              if (selected) return;
+              if (selected && !standIn) return;
               void selectionHaptic();
               onChange(option);
             }}
