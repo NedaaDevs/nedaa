@@ -35,9 +35,9 @@ export const OnDeviceChip = ({ on, locked, onToggle }: Props) => {
       borderColor={on ? "$fg" : "$handle"}
       backgroundColor={on ? "$fg" : "transparent"}
       opacity={locked ? 0.75 : 1}
-      accessibilityRole="button"
+      accessibilityRole="switch"
       accessibilityLabel={t("a11y.quran.listen.onDeviceFilter")}
-      accessibilityState={{ selected: on, disabled: locked }}>
+      accessibilityState={{ checked: on, disabled: locked }}>
       {on ? <Icon as={Check} size={CHECK} color="$bg" /> : null}
       <Text size="md" fontWeight="600" color={on ? "$bg" : "$fg"} numberOfLines={1}>
         {t("quran.listen.onDevice")}

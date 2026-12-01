@@ -140,15 +140,21 @@ const SurahListRowBase = ({
     }
     if (downloadState === SURAH_DOWNLOAD_STATE.DOWNLOADING) {
       return {
-        line: t("quran.listen.rowState.downloading", { percent: `${percent}%` }),
+        line: t("quran.listen.rowState.downloading", { percent }),
         spoken: t("a11y.quran.listen.state.downloading", { percent }),
       };
     }
+    // After a relaunch a paused surah's fraction is not known; 0% would be false.
     if (downloadState === SURAH_DOWNLOAD_STATE.PAUSED) {
-      return {
-        line: t("quran.listen.rowState.paused", { percent: `${percent}%` }),
-        spoken: t("a11y.quran.listen.state.paused", { percent }),
-      };
+      return downloadFraction === undefined
+        ? {
+            line: t("quran.listen.rowState.pausedNoPercent"),
+            spoken: t("a11y.quran.listen.state.pausedNoPercent"),
+          }
+        : {
+            line: t("quran.listen.rowState.paused", { percent }),
+            spoken: t("a11y.quran.listen.state.paused", { percent }),
+          };
     }
     const saved = downloadState === SURAH_DOWNLOAD_STATE.DONE;
     return { line: null, spoken: saved ? t("quran.listen.onDevice") : null };

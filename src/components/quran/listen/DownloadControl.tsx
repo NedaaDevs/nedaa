@@ -63,10 +63,14 @@ export const DownloadControl = ({
 
   const running = state === SURAH_DOWNLOAD_STATE.DOWNLOADING;
   const paused = state === SURAH_DOWNLOAD_STATE.PAUSED;
+  // A paused surah's fraction is lost on relaunch; its ring then shows no amount.
+  const known = fraction !== undefined;
   const label = running
     ? t("a11y.quran.listen.pauseSurahDownload", { name, percent })
     : paused
-      ? t("a11y.quran.listen.resumeSurahDownload", { name, percent })
+      ? known
+        ? t("a11y.quran.listen.resumeSurahDownload", { name, percent })
+        : t("a11y.quran.listen.resumeSurahDownloadNoPercent", { name })
       : sizeBytes > 0
         ? t("a11y.quran.listen.downloadSurahNamed", {
             name,
@@ -86,7 +90,7 @@ export const DownloadControl = ({
       pressStyle={{ backgroundColor: "$pressed" }}
       accessibilityRole="button"
       accessibilityLabel={label}>
-      {running || paused ? (
+      {running || (paused && known) ? (
         <VStack alignItems="center" justifyContent="center">
           <Ring
             progress={fraction ?? 0}

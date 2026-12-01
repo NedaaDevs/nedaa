@@ -10,6 +10,7 @@ import { QURAN_LISTEN_TEST_ID } from "@/constants/QuranListen";
 import { RevelationPlace } from "@/enums/quran";
 import i18n from "@/localization/i18n";
 import { QuranContentDB } from "@/services/quran-content-db";
+import { quranAudioDownload } from "@/services/quran-audio/quranAudioDownload";
 import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
 import { quranReciterRegistry } from "@/services/quran-audio/quranReciterRegistry";
 import { useQuranAudioStore } from "@/stores/quranAudio";
@@ -36,6 +37,17 @@ jest.mock("@/services/quran-content-db", () => ({
 }));
 jest.mock("@/services/quran-audio/quranAudioPlayer", () => ({
   quranAudioPlayer: { warmUp: jest.fn(async () => {}), playSurah: jest.fn(async () => {}) },
+}));
+jest.mock("@/services/quran-audio/quranAudioDownload", () => ({
+  quranAudioDownload: {
+    downloadSurahFile: jest.fn(),
+    pauseSurahDownload: jest.fn(),
+    surahStorageBytes: jest.fn(() => 0),
+    deleteSurahFile: jest.fn(),
+  },
+}));
+jest.mock("@/services/quran-manifest", () => ({
+  QuranManifestService: { fetchManifest: jest.fn(async () => ({ baseUrl: "https://cdn" })) },
 }));
 jest.mock("@/services/quran-audio/quranReciterRegistry", () => ({
   quranReciterRegistry: {
@@ -66,6 +78,9 @@ const RECITATION: QuranRecitation = {
 const meta = (number: number, ayahCount: number): SurahMeta =>
   ({ number, ayahCount, revelationPlace: RevelationPlace.MAKKAH }) as SurahMeta;
 
+/** The store's own transfer actions, before the tests stub them. */
+const realStore = useQuranDownloadStore.getState();
+
 const store = {
   refresh: jest.fn(),
   downloadOne: jest.fn(async () => {}),
@@ -85,7 +100,7 @@ const renderScreen = () =>
 /** The row of a surah, found by the spoken name its play button opens with. */
 const rowButton = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}, `) });
 const search = () => screen.getByLabelText(t("quran.listen.surahSearchPlaceholder"));
-const chip = () => screen.getByRole("button", { name: t("a11y.quran.listen.onDeviceFilter") });
+const chip = () => screen.getByRole("switch", { name: t("a11y.quran.listen.onDeviceFilter") });
 
 describe("Quran Listening", () => {
   beforeAll(() => usePreferencesStore.setState({ useWesternNumerals: true }));
@@ -180,10 +195,11 @@ describe("Quran Listening", () => {
     useQuranDownloadStore.setState({ downloaded: [AL_KAHF, YA_SIN] });
     await renderScreen();
     await screen.findByTestId(QURAN_LISTEN_TEST_ID.RECITER);
+    expect(chip()).not.toBeChecked();
 
     await userEvent.press(chip());
 
-    expect(chip()).toBeSelected();
+    expect(chip()).toBeChecked();
     expect(rowButton("Al-Kahf")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Al-Fatihah, / })).toBeNull();
     expect(screen.queryByTestId(QURAN_LISTEN_TEST_ID.ON_DEVICE_MARK)).toBeNull();
@@ -196,7 +212,7 @@ describe("Quran Listening", () => {
     await screen.findByTestId(QURAN_LISTEN_TEST_ID.RECITER);
 
     expect(screen.getByTestId(QURAN_LISTEN_TEST_ID.OFFLINE)).toBeTruthy();
-    expect(chip()).toBeSelected();
+    expect(chip()).toBeChecked();
     expect(chip()).toBeDisabled();
     expect(rowButton("Ya-Sin")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Al-Fatihah, / })).toBeNull();
@@ -334,6 +350,75 @@ describe("Quran Listening", () => {
     await act(async () => buttons?.find((b) => b.style === "destructive")?.onPress?.());
     expect(store.deleteOne).toHaveBeenCalledWith(RECITATION, AL_KAHF);
     alert.mockRestore();
+  });
+
+  it("keeps a paused download's percent, and names none after a relaunch", async () => {
+    let finish: (result: { done: boolean; resume: unknown }) => void = () => {};
+    jest
+      .mocked(quranAudioDownload.downloadSurahFile)
+      .mockImplementation((_rec, _surah, _base, _resume, onProgress) => {
+        onProgress?.(0.4);
+        return new Promise((resolve) => {
+          finish = resolve as typeof finish;
+        });
+      });
+    jest.mocked(quranAudioDownload.pauseSurahDownload).mockImplementation(() => {
+      finish({ done: false, resume: { url: "u", fileUri: "f", options: {} } });
+      return true;
+    });
+    useQuranDownloadStore.setState({
+      downloadOne: realStore.downloadOne,
+      pauseOne: realStore.pauseOne,
+    });
+    await renderScreen();
+    await screen.findByTestId(QURAN_LISTEN_TEST_ID.RECITER);
+
+    await userEvent.press(
+      screen.getByRole("button", {
+        name: t("a11y.quran.listen.downloadSurahNamed", { name: "Al-Fatihah", size: "24" }),
+      })
+    );
+    await userEvent.press(
+      await screen.findByRole("button", {
+        name: t("a11y.quran.listen.pauseSurahDownload", { name: "Al-Fatihah", percent: "40" }),
+      })
+    );
+    expect(
+      await screen.findByText(t("quran.listen.rowState.paused", { percent: "40" }))
+    ).toBeTruthy();
+
+    // Only the resume point is persisted.
+    await act(async () => useQuranDownloadStore.setState({ progress: {} }));
+    expect(screen.getByText(t("quran.listen.rowState.pausedNoPercent"))).toBeTruthy();
+    expect(
+      screen.getByRole("button", {
+        name: t("a11y.quran.listen.resumeSurahDownloadNoPercent", { name: "Al-Fatihah" }),
+      })
+    ).toBeTruthy();
+  });
+
+  it("shows a tapped surah loading while the reader's queue is still loaded", async () => {
+    useQuranAudioStore.setState({
+      queue: {
+        kind: QURAN_QUEUE_KIND.AYAH,
+        surah: 2,
+        fromAyah: 1,
+        toAyah: 1,
+        recitationId: "reader",
+      },
+      currentSurah: 2,
+      playerState: QURAN_PLAYER_STATE.PAUSED,
+    });
+    await renderScreen();
+    await screen.findByTestId(QURAN_LISTEN_TEST_ID.RECITER);
+
+    await userEvent.press(rowButton("Al-Fatihah"));
+    await act(async () =>
+      useQuranAudioStore.setState({ currentSurah: 1, playerState: QURAN_PLAYER_STATE.LOADING })
+    );
+    expect(screen.getByTestId(QURAN_LISTEN_TEST_ID.ROW_STATE)).toHaveTextContent(
+      t("quran.listen.loading")
+    );
   });
 
   it("offers no delete for a surah that is not saved", async () => {

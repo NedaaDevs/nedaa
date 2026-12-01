@@ -98,7 +98,7 @@ describe("SurahListRow", () => {
   it("pauses a running download", async () => {
     await renderRow({ state: SURAH_DOWNLOAD_STATE.DOWNLOADING, fraction: 0.42 });
     expect(
-      screen.getByText(t("quran.listen.rowState.downloading", { percent: "42%" }))
+      screen.getByText(t("quran.listen.rowState.downloading", { percent: "42" }))
     ).toBeTruthy();
     await userEvent.press(
       screen.getByRole("button", {
@@ -111,13 +111,33 @@ describe("SurahListRow", () => {
   it("resumes a paused download where it stopped", async () => {
     await renderRow({ state: SURAH_DOWNLOAD_STATE.PAUSED, fraction: 0.3 });
 
-    expect(screen.getByText(t("quran.listen.rowState.paused", { percent: "30%" }))).toBeTruthy();
+    expect(screen.getByText(t("quran.listen.rowState.paused", { percent: "30" }))).toBeTruthy();
     await userEvent.press(
       screen.getByRole("button", {
         name: t("a11y.quran.listen.resumeSurahDownload", { name: "Al-Kahf", percent: "30" }),
       })
     );
     expect(handlers.onDownload).toHaveBeenCalledWith(AL_KAHF);
+  });
+
+  // The locale string carries the sign, so each language places its own.
+  it("writes the percent sign from the locale", async () => {
+    await renderRow({ state: SURAH_DOWNLOAD_STATE.PAUSED, fraction: 0.3 });
+
+    expect(screen.getByText("Paused · 30%")).toBeTruthy();
+  });
+
+  // After a relaunch only the resume point is kept, not how far it got.
+  it("names no amount for a paused download of unknown progress", async () => {
+    await renderRow({ state: SURAH_DOWNLOAD_STATE.PAUSED });
+
+    expect(screen.getByText(t("quran.listen.rowState.pausedNoPercent"))).toBeTruthy();
+    expect(
+      screen.getByRole("button", {
+        name: t("a11y.quran.listen.resumeSurahDownloadNoPercent", { name: "Al-Kahf" }),
+      })
+    ).toBeTruthy();
+    expect(screen.queryByText(/0%/)).toBeNull();
   });
 
   // "On this device" is spoken in the row's label, never drawn: the check is
