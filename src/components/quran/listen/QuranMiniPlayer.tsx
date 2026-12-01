@@ -35,6 +35,7 @@ import {
   ActionsheetItem,
   ActionsheetItemText,
 } from "@/components/ui/actionsheet";
+import { formatPlaybackTime } from "@/utils/playbackTime";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
 import { quranReciterRegistry } from "@/services/quran-audio/quranReciterRegistry";
@@ -60,17 +61,6 @@ export const QURAN_SEEK_PART = {
   FILL: "quran-seek-fill",
   THUMB: "quran-seek-thumb",
 } as const;
-
-// Seconds → "m:ss", or "h:mm:ss" past an hour, in the app's numerals.
-const formatTime = (sec: number): string => {
-  const s = Math.max(0, Math.floor(sec));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const r = s % 60;
-  const loc = (n: number, pad = false) =>
-    formatNumberToLocale(pad ? String(n).padStart(2, "0") : String(n));
-  return h > 0 ? `${loc(h)}:${loc(m, true)}:${loc(r, true)}` : `${loc(m)}:${loc(r, true)}`;
-};
 
 // Touch x within the bar → playback fraction; the bar fills from the right in RTL.
 const fracFromX = (x: number, width: number, rtl: boolean): number => {
@@ -257,7 +247,7 @@ export const QuranMiniPlayer = ({ padBottomInset = false }: { padBottomInset?: b
       {/* Seek bar — drag or tap to scrub, with elapsed / total time */}
       <HStack alignItems="center" gap="$2" opacity={isLoading ? 0.4 : 1}>
         <Text size="xs" color="$typographySecondary" minWidth={52} textAlign="center">
-          {formatTime(currentSec)}
+          {formatPlaybackTime(currentSec)}
         </Text>
         <GestureDetector gesture={seekGesture}>
           <View
@@ -297,7 +287,7 @@ export const QuranMiniPlayer = ({ padBottomInset = false }: { padBottomInset?: b
           </View>
         </GestureDetector>
         <Text size="xs" color="$typographySecondary" minWidth={52} textAlign="center">
-          {formatTime(duration)}
+          {formatPlaybackTime(duration)}
         </Text>
       </HStack>
 

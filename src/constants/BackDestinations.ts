@@ -169,6 +169,7 @@ export const BACK_DESTINATION = {
     route: "quran-listen/index",
     href: "/quran-listen",
     title: "tools.quranListen.title",
+    sky: true,
   },
   UMRAH: { route: "umrah/index", href: "/umrah", title: "umrah.title" },
   COMPASS: { route: "(tabs)/compass", href: "/compass", title: "tools.compass.title" },

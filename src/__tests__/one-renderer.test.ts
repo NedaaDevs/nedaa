@@ -132,6 +132,18 @@ const ONE_RENDERER: readonly Rule[] = [
     drawsWith: /\buseFocusPrayer\(/,
     home: "hooks/useFocusPrayer.ts",
   },
+  // The mini player and a landing row both write where playback is.
+  {
+    concept: "a playback position or length",
+    shows: /"quran\.listen\.rowState\.(playing|playbackPaused)"|\bformatPlaybackTime\b/,
+    within: /\.tsx$/,
+    drawsWith: /\bformatPlaybackTime\(/,
+    home: "utils/playbackTime.ts",
+    fails: {
+      path: "components/quran/listen/Fixture.tsx",
+      text: 't("quran.listen.rowState.playing", { position, duration })',
+    },
+  },
   // The tab bar and the opening-tab choice offer the same tabs, named alike.
   {
     concept: "the bar's tabs",
