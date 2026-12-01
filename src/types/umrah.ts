@@ -43,7 +43,7 @@ export type RiteVisit = {
   leftAt: string;
 };
 
-/** The visit still open; the "too long" question is asked once per visit. */
+/** The visit still open: its rite and when it was entered. */
 export type OpenVisit = {
   rite: TimedRite;
   enteredAt: string;
@@ -53,7 +53,7 @@ export type UmrahRecord = {
   id: string;
   /** The first Tawaf entry; for an old record, when its timing began. */
   startedAt: string;
-  /** The last Tahallul exit, or the last step saved after an absence. */
+  /** The last Tahallul exit; for an old record, when it was completed. */
   completedAt: string;
   durationMinutes: number;
   /** Day, month and year in Makkah, as numbers: "12 6 1448". */
@@ -62,11 +62,11 @@ export type UmrahRecord = {
   gregorianDate: string;
   /** Null for an old record, saved with one total and no breakdown. */
   visits: RiteVisit[] | null;
-  /** The visits as first saved, kept once the record is corrected. */
+  /** The visits as first recorded, when they differ from `visits`; otherwise null. */
   originalVisits: RiteVisit[] | null;
   correctedAt: string | null;
   finishedBy: UmrahFinish;
-  /** False until the record is first opened; History marks it "New". */
+  /** Whether the record has been opened. A new record starts false. */
   seen: boolean;
 };
 

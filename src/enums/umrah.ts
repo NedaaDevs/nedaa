@@ -17,7 +17,7 @@ export const UMRAH_TIMED_RITE = {
 
 export type TimedRite = (typeof UMRAH_TIMED_RITE)[keyof typeof UMRAH_TIMED_RITE];
 
-/** How a saved Umrah ended: its last step, or saved after a long absence. */
+/** How a saved Umrah ended: through its last step, or saved before reaching it. */
 export const UMRAH_FINISH = {
   COMPLETE: "complete",
   ABSENCE: "absence",

@@ -1,6 +1,6 @@
 import { UMRAH_STAGE } from "@/enums/umrah";
 import type { RiteVisit } from "@/types/umrah";
-import { clockMinutesBetween, isOrderedVisits, umrahSpan } from "@/utils/umrahTime";
+import { clockMinutesBetween, umrahSpan } from "@/utils/umrahTime";
 
 /** An instant in Makkah time (UTC+3), the page's scenario. */
 const makkah = (day: number, time: string) => `2026-11-${day}T${time}:00+03:00`;
@@ -55,32 +55,5 @@ describe("umrahSpan", () => {
 
   it("is null with nothing timed", () => {
     expect(umrahSpan([])).toBeNull();
-  });
-});
-
-describe("isOrderedVisits", () => {
-  it("accepts the scenario", () => {
-    expect(isOrderedVisits(SCENARIO)).toBe(true);
-  });
-
-  it("refuses a visit that ends before it starts", () => {
-    const backwards = [visit(UMRAH_STAGE.TAWAF, makkah(23, "22:05"), makkah(23, "21:10"))];
-    expect(isOrderedVisits(backwards)).toBe(false);
-  });
-
-  it("refuses a rite that crosses into its neighbour", () => {
-    const crossing = [
-      visit(UMRAH_STAGE.TAWAF, makkah(23, "21:10"), makkah(23, "22:45")),
-      ...SCENARIO.slice(1),
-    ];
-    expect(isOrderedVisits(crossing)).toBe(false);
-  });
-
-  it("allows one rite to end the minute the next begins", () => {
-    const touching = [
-      visit(UMRAH_STAGE.TAWAF, makkah(23, "21:10"), makkah(23, "22:40")),
-      ...SCENARIO.slice(1),
-    ];
-    expect(isOrderedVisits(touching)).toBe(true);
   });
 });

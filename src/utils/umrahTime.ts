@@ -42,14 +42,3 @@ export const umrahSpan = (visits: readonly RiteVisit[]): TimeSpan | null => {
   const last = spans[spans.length - 1];
   return first && last ? span(first.start, last.end) : null;
 };
-
-/** Each visit ends after it starts, and no rite crosses into the next. */
-export const isOrderedVisits = (visits: readonly RiteVisit[]): boolean => {
-  const forwards = visits.every(
-    (visit) => new Date(visit.leftAt).getTime() >= new Date(visit.enteredAt).getTime()
-  );
-  const spans = riteSpans(visits);
-  return (
-    forwards && spans.every((current, index) => !index || spans[index - 1].end <= current.start)
-  );
-};
