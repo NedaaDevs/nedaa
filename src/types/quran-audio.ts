@@ -82,10 +82,11 @@ export type QuranQueueItem = {
   url: string; // local path if downloaded, else remote CDN url
 };
 
-// Describes what's currently loaded: which surah and which ayah range.
+// What is loaded: the recitation, the surah and the ayah range.
 export type QuranQueueDescriptor = {
   kind: QuranQueueKind;
   surah: number;
   fromAyah: number;
   toAyah: number;
+  recitationId: string;
 };

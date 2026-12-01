@@ -29,6 +29,7 @@ import { quranAudioDownload } from "@/services/quran-audio/quranAudioDownload";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { QURAN_PLAYER_STATE, isReaderQueue } from "@/types/quran-audio";
 import type { QuranReciter } from "@/types/quran-audio";
+import { recitationStyleKey } from "@/utils/quranListen";
 import { localizedSurahName } from "@/utils/surahName";
 import { formatFileSizeLocale } from "@/utils/number";
 
@@ -170,7 +171,7 @@ export const ReaderReciterSheet = ({
                           {name}
                         </Text>
                         <Text size="xs" color="$typographySecondary">
-                          {t(`quran.listen.style.${rec.style.toLowerCase()}`, rec.style)}
+                          {t(recitationStyleKey(rec.style), rec.style)}
                         </Text>
                         {/* Word-timed reciters support both highlight modes — show both. */}
                         <HStack alignSelf="flex-start" gap="$1.5" marginTop="$0.5">

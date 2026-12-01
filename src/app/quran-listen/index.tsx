@@ -1,216 +1,437 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ScrollView } from "react-native";
-import { useRouter } from "expo-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Alert, FlatList, type ListRenderItem, type ScrollViewProps } from "react-native";
 import { useTranslation } from "react-i18next";
-import { ChevronRight, ChevronLeft, Check, FlaskConical } from "lucide-react-native";
-import { keyboardFilter } from "miftah";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useRouter } from "expo-router";
+import { CloudOff, Download, Search, WifiOff } from "lucide-react-native";
 
-import { Background } from "@/components/ui/background";
-import { Card } from "@/components/ui/card";
-import { VStack } from "@/components/ui/vstack";
-import { HStack } from "@/components/ui/hstack";
-import { Text } from "@/components/ui/text";
-import { Icon } from "@/components/ui/icon";
-import { Pressable } from "@/components/ui/pressable";
-import { Spinner } from "@/components/ui/spinner";
-import { ScreenHeader } from "@/components/ui/screen-header";
-import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { DownloadsDrawer } from "@/components/quran/listen/DownloadsDrawer";
+import { OnDeviceChip } from "@/components/quran/listen/OnDeviceChip";
 import { QuranMiniPlayer } from "@/components/quran/listen/QuranMiniPlayer";
+import { ReciterLine } from "@/components/quran/listen/ReciterLine";
+import { SurahActionsSheet } from "@/components/quran/listen/SurahActionsSheet";
+import { SurahListRow, type RowPlayback } from "@/components/quran/listen/SurahListRow";
+import { HStack } from "@/components/ui/hstack";
+import { Icon } from "@/components/ui/icon";
+import { ScreenContent } from "@/components/ui/screen-content";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { SearchField } from "@/components/ui/search-field";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
+import { StatePanel } from "@/components/ui/state-panel";
+import { Text } from "@/components/ui/text";
+import { TextAction } from "@/components/ui/text-action";
+import { useThemeColor } from "@/components/ui/theme-color";
+import { VStack } from "@/components/ui/vstack";
+import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import {
+  QURAN_LISTEN_SIZE,
+  QURAN_LISTEN_TEST_ID,
+  SKELETON_ROWS,
+  SURAH_LIST_STATUS,
+  type SurahListStatus,
+} from "@/constants/QuranListen";
+import { useIsOffline } from "@/hooks/useIsOffline";
+import { QuranContentDB } from "@/services/quran-content-db";
+import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
 import { quranReciterRegistry } from "@/services/quran-audio/quranReciterRegistry";
 import { useQuranAudioStore } from "@/stores/quranAudio";
-import { useRTL } from "@/contexts/RTLContext";
-import type { QuranReciter } from "@/types/quran-audio";
+import {
+  progressForReciter,
+  surahsForReciter,
+  useQuranDownloadStore,
+} from "@/stores/quranDownload";
+import type { SurahMeta } from "@/types/quran";
+import { QURAN_PLAYER_STATE, QURAN_QUEUE_KIND, type QuranRecitation } from "@/types/quran-audio";
+import { recitationStyleKey, surahDownloadState, visibleSurahs } from "@/utils/quranListen";
+import { localizedSurahName } from "@/utils/surahName";
 
-const LOAD_STATUS = { LOADING: "loading", ERROR: "error", READY: "ready" } as const;
-type LoadStatus = (typeof LOAD_STATUS)[keyof typeof LOAD_STATUS];
+/** A typed query, isolated from the sentence's direction. */
+const isolate = (text: string) => `⁨${text}⁩`;
 
-// Match a reciter by either script name; miftah covers Latin ("husary"),
-// Arabic-keyboard mistypes, and phonetic input.
-const matchesReciter = (r: QuranReciter, q: string): boolean =>
-  keyboardFilter(r.nameArabic, q) || keyboardFilter(r.nameEnglish, q);
+/** The loading list: a row's medallion and two lines, held still. */
+const SkeletonRows = () => {
+  const fill = useThemeColor("$track");
+  return (
+    <ScreenContent testID={QURAN_LISTEN_TEST_ID.SKELETON} aria-hidden>
+      {Array.from({ length: SKELETON_ROWS }, (_, i) => (
+        <HStack key={i} minHeight={QURAN_LISTEN_SIZE.ROW_MIN_HEIGHT} alignItems="center" gap="$3">
+          <Skeleton
+            variant="circular"
+            startColor={fill}
+            style={{ width: QURAN_LISTEN_SIZE.MEDALLION, height: QURAN_LISTEN_SIZE.MEDALLION }}
+          />
+          <VStack flex={1} gap="$2">
+            <Skeleton startColor={fill} style={{ width: "42%", height: 14 }} />
+            <Skeleton startColor={fill} style={{ width: "28%", height: 10 }} />
+          </VStack>
+        </HStack>
+      ))}
+    </ScreenContent>
+  );
+};
 
+/** A centred note in place of rows: an icon, a title and a line of help. */
+const ListNote = ({ icon, title, body }: { icon: typeof Search; title: string; body: string }) => (
+  <SkyOccluder>
+    <ScreenContent
+      testID={QURAN_LISTEN_TEST_ID.EMPTY}
+      alignItems="center"
+      gap="$2"
+      paddingTop="$9"
+      paddingBottom="$section"
+      accessible
+      accessibilityLabel={`${title}. ${body}`}>
+      <Icon as={icon} size="lg" color="$mutedSky" />
+      <Text size="xl" fontWeight="700" color="$fg" textAlign="center">
+        {title}
+      </Text>
+      <Text size="label" color="$mutedSky" textAlign="center">
+        {body}
+      </Text>
+    </ScreenContent>
+  </SkyOccluder>
+);
+
+/** The surahs in the chosen reciter's voice: play, find, download. */
 const QuranListenScreen = () => {
-  const router = useRouter();
   const { t, i18n } = useTranslation();
-  const { isRTL } = useRTL();
-  const setListenRecitation = useQuranAudioStore((s) => s.setListenRecitation);
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const offline = useIsOffline();
+
   const listenRecitationId = useQuranAudioStore((s) => s.listenRecitationId);
-  const [status, setStatus] = useState<LoadStatus>(LOAD_STATUS.LOADING);
-  const [reciters, setReciters] = useState<QuranReciter[]>([]);
+  const currentSurah = useQuranAudioStore((s) => s.currentSurah);
+  const playerState = useQuranAudioStore((s) => s.playerState);
+  const position = useQuranAudioStore((s) => s.position);
+  const duration = useQuranAudioStore((s) => s.duration);
+  const queue = useQuranAudioStore((s) => s.queue);
+
+  const downloadsFor = useQuranDownloadStore((s) => s.recitationId);
+  const downloaded = useQuranDownloadStore((s) => s.downloaded);
+  const downloading = useQuranDownloadStore((s) => s.downloading);
+  const progress = useQuranDownloadStore((s) => s.progress);
+  const resumeStates = useQuranDownloadStore((s) => s.resumeStates);
+  const refresh = useQuranDownloadStore((s) => s.refresh);
+  const downloadOne = useQuranDownloadStore((s) => s.downloadOne);
+  const pauseOne = useQuranDownloadStore((s) => s.pauseOne);
+  const deleteOne = useQuranDownloadStore((s) => s.deleteOne);
+
+  // The last read, tagged with the reciter and attempt it answered.
+  const [loaded, setLoaded] = useState<{ key: string; rec: QuranRecitation | null } | null>(null);
+  const [reciterName, setReciterName] = useState<string | null>(null);
+  const [surahMeta, setSurahMeta] = useState<Map<number, SurahMeta>>(new Map());
   const [query, setQuery] = useState("");
-  const mounted = useRef(true);
+  const [onDeviceOnly, setOnDeviceOnly] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [actionsFor, setActionsFor] = useState<number | null>(null);
+
+  // undefined while the manifest is read, null when it could not be.
+  const loadKey = `${listenRecitationId}#${attempt}`;
+  const recitation = loaded?.key === loadKey ? loaded.rec : undefined;
+  const status: SurahListStatus =
+    recitation === undefined
+      ? SURAH_LIST_STATUS.LOADING
+      : recitation === null
+        ? SURAH_LIST_STATUS.FAILED
+        : SURAH_LIST_STATUS.READY;
+  // The player falls back from a missing id; the list follows the same pick.
+  const recitationId = recitation?.id ?? listenRecitationId;
+  // Saved surahs are read from disk for one recitation; another's list, or
+  // none yet on a cold start, is not this one's.
+  const savedKnown = downloadsFor === recitationId;
+  const saved = useMemo(() => (savedKnown ? downloaded : []), [savedKnown, downloaded]);
+  // Offline, only a saved surah can play, so the filter holds on.
+  const filterOn = onDeviceOnly || offline;
 
   useEffect(() => {
-    mounted.current = true;
+    void quranAudioPlayer.warmUp();
+  }, []);
+
+  // Ayah counts and places, read once; a failure leaves only the size.
+  useEffect(() => {
+    let alive = true;
+    QuranContentDB.getAllSurahs()
+      .then((all) => {
+        if (alive) setSurahMeta(new Map(all.map((m) => [m.number, m])));
+      })
+      .catch(() => {});
     return () => {
-      mounted.current = false;
+      alive = false;
     };
   }, []);
 
-  // A rejection (rather than an empty list) surfaces the error state so a network
-  // failure is distinguishable from "no reciters yet" and can be retried.
-  const fetchReciters = useCallback(() => {
+  useEffect(() => {
+    let alive = true;
     quranReciterRegistry
-      .listenReciters()
-      .then((r) => {
-        if (!mounted.current) return;
-        setReciters(r);
-        setStatus(LOAD_STATUS.READY);
+      .resolveListenRecitation(listenRecitationId)
+      .then(async (rec) => {
+        const reciter = rec ? await quranReciterRegistry.reciterOf(rec.id) : null;
+        if (!alive) return;
+        setLoaded({ key: loadKey, rec });
+        setReciterName(reciter ? quranReciterRegistry.localizedName(reciter, i18n.language) : null);
+        if (rec) refresh(rec);
       })
       .catch(() => {
-        if (mounted.current) setStatus(LOAD_STATUS.ERROR);
+        if (alive) setLoaded({ key: loadKey, rec: null });
       });
-  }, []);
+    return () => {
+      alive = false;
+    };
+  }, [listenRecitationId, loadKey, i18n.language, refresh]);
 
-  useEffect(() => fetchReciters(), [fetchReciters]);
+  const downloadingSet = useMemo(
+    () => new Set(surahsForReciter(downloading, recitationId)),
+    [downloading, recitationId]
+  );
+  const progressBySurah = useMemo(
+    () => progressForReciter(progress, recitationId),
+    [progress, recitationId]
+  );
+  // A resume point with no transfer running is a paused download.
+  const pausedSet = useMemo(
+    () =>
+      new Set(
+        surahsForReciter(Object.keys(resumeStates), recitationId).filter(
+          (n) => !downloadingSet.has(n)
+        )
+      ),
+    [resumeStates, recitationId, downloadingSet]
+  );
+  const downloadedSet = useMemo(() => new Set(saved), [saved]);
 
-  const retry = () => {
-    setStatus(LOAD_STATUS.LOADING);
-    fetchReciters();
-  };
-
-  const openRecitation = (recitationId: string) => {
-    setListenRecitation(recitationId);
-    router.push("/quran-listen/surahs");
-  };
-
-  const filtered = useMemo(
-    () => (query.trim() === "" ? reciters : reciters.filter((r) => matchesReciter(r, query))),
-    [reciters, query]
+  const data = useMemo(
+    () => visibleSurahs({ query, onDeviceOnly: filterOn, downloaded: saved }),
+    [query, filterOn, saved]
   );
 
-  return (
-    <Background>
-      <ScreenHeader
-        title={t("tools.quranListen.title")}
-        back={{ fallback: BACK_DESTINATION.TOOLS }}
+  // Only a whole surah in this recitation is a row's; the reader's ayah
+  // playback has its own file times.
+  const listening = queue?.kind === QURAN_QUEUE_KIND.SURAH && queue.recitationId === recitationId;
+  const playback: RowPlayback | null =
+    listening && currentSurah !== null && playerState !== QURAN_PLAYER_STATE.IDLE
+      ? {
+          playing: playerState === QURAN_PLAYER_STATE.PLAYING,
+          loading: playerState === QURAN_PLAYER_STATE.LOADING,
+          position,
+          duration,
+        }
+      : null;
+
+  const onPress = useCallback((surah: number) => void quranAudioPlayer.playSurah(surah), []);
+  const onDownload = useCallback(
+    (surah: number) => {
+      if (recitation) void downloadOne(recitation, surah);
+    },
+    [recitation, downloadOne]
+  );
+  const onPause = useCallback(
+    (surah: number) => {
+      if (recitation) pauseOne(recitation, surah);
+    },
+    [recitation, pauseOne]
+  );
+  const confirmDelete = useCallback(
+    (surah: number) => {
+      if (!recitation) return;
+      const name = localizedSurahName(surah);
+      Alert.alert(
+        t("quran.listen.deleteSurah.title", { name }),
+        t("quran.listen.deleteSurah.body"),
+        [
+          { text: t("common.cancel"), style: "cancel" },
+          {
+            text: t("common.delete"),
+            style: "destructive",
+            onPress: () => deleteOne(recitation, surah),
+          },
+        ]
+      );
+    },
+    [recitation, deleteOne, t]
+  );
+  const sizeOf = useCallback(
+    (surah: number) => Math.max(0, recitation?.surahBytes?.[surah - 1] ?? 0),
+    [recitation]
+  );
+
+  const renderItem: ListRenderItem<number> = ({ item: surah }) => {
+    const meta = surahMeta.get(surah);
+    return (
+      <SurahListRow
+        surah={surah}
+        ayahCount={meta?.ayahCount}
+        revelationPlace={meta?.revelationPlace}
+        sizeBytes={sizeOf(surah)}
+        downloadState={surahDownloadState({
+          downloaded: downloadedSet.has(surah),
+          downloading: downloadingSet.has(surah),
+          paused: pausedSet.has(surah),
+        })}
+        downloadFraction={progressBySurah[surah]}
+        playback={currentSurah === surah ? playback : null}
+        showDoneMark={!filterOn}
+        onPress={onPress}
+        onDownload={onDownload}
+        onPause={onPause}
+        onActions={setActionsFor}
+        onDelete={confirmDelete}
       />
-      {status === LOAD_STATUS.READY && reciters.length > 0 ? (
-        <VStack paddingHorizontal="$3" paddingTop="$2">
-          <SearchField
-            value={query}
-            onChangeText={setQuery}
-            placeholder={t("quran.listen.searchReciter")}
+    );
+  };
+
+  const styleLabel = recitation ? t(recitationStyleKey(recitation.style), recitation.style) : null;
+  const activeDownloads = downloadingSet.size;
+  // Online with no recitation, no row can play, so the list waits on Retry.
+  const failedOnline = status === SURAH_LIST_STATUS.FAILED && !filterOn;
+  // Failed with no saved list for this recitation, the device's surahs are unknown.
+  const savedUnknown = status === SURAH_LIST_STATUS.FAILED && !savedKnown;
+
+  const header = (
+    <VStack paddingBottom="$2">
+      <SkyOccluder>
+        <ScreenHeader
+          title={t("tools.quranListen.title")}
+          back={{ fallback: BACK_DESTINATION.TOOLS }}
+          action={{
+            icon: Download,
+            label:
+              activeDownloads > 0
+                ? t("a11y.quran.listen.downloadsActive", { count: activeDownloads })
+                : t("quran.listen.manageDownloads"),
+            onPress: () => setDrawerOpen(true),
+          }}
+        />
+      </SkyOccluder>
+      <ScreenContent gap="$3" paddingTop="$3">
+        <ReciterLine
+          name={reciterName}
+          style={styleLabel}
+          onChange={() => router.push("/quran-listen/reciters")}
+        />
+        <HStack alignItems="center" gap="$2">
+          <VStack flex={1} minWidth={0}>
+            <SearchField
+              value={query}
+              onChangeText={setQuery}
+              placeholder={t("quran.listen.surahSearchPlaceholder")}
+            />
+          </VStack>
+          <OnDeviceChip
+            on={filterOn}
+            locked={offline}
+            onToggle={() => setOnDeviceOnly((on) => !on)}
           />
-        </VStack>
-      ) : null}
-      <ScrollView
-        contentContainerStyle={{ padding: 12, flexGrow: 1 }}
-        keyboardShouldPersistTaps="handled">
-        <VStack gap="$3">
-          {status === LOAD_STATUS.LOADING && (
-            <HStack paddingVertical="$6" justifyContent="center">
-              <Spinner size="large" color="$accentPrimary" />
-            </HStack>
-          )}
-          {status === LOAD_STATUS.ERROR && (
-            <VStack paddingVertical="$6" gap="$3" alignItems="center">
-              <Text color="$typographySecondary" textAlign="center">
-                {t("quran.listen.error")}
+        </HStack>
+        {offline ? (
+          <HStack
+            testID={QURAN_LISTEN_TEST_ID.OFFLINE}
+            gap="$3"
+            alignItems="flex-start"
+            paddingVertical="$3"
+            paddingHorizontal="$3.5"
+            borderRadius="$card"
+            backgroundColor="$surface"
+            borderWidth={QURAN_LISTEN_SIZE.CONTROL_BORDER}
+            borderColor="$handle"
+            accessible
+            accessibilityRole="summary"
+            accessibilityLabel={t("a11y.sentences", {
+              first: t("quran.listen.offline.title"),
+              second: t("quran.listen.offline.body"),
+            })}>
+            <Icon as={WifiOff} size="md" color="$fg" />
+            <VStack flex={1} minWidth={0}>
+              <Text size="label" fontWeight="600" color="$fg">
+                {t("quran.listen.offline.title")}
               </Text>
-              <Pressable
-                onPress={retry}
-                accessibilityRole="button"
-                accessibilityLabel={t("quran.listen.retry")}
-                paddingHorizontal="$4"
-                paddingVertical="$2.5"
-                borderRadius={999}
-                backgroundColor="$accentPrimary">
-                <Text color="$typographyContrast" fontWeight="600">
-                  {t("quran.listen.retry")}
-                </Text>
-              </Pressable>
+              <Text size="md" color="$muted">
+                {t("quran.listen.offline.body")}
+              </Text>
             </VStack>
-          )}
-          {status === LOAD_STATUS.READY && reciters.length === 0 && (
-            <Text color="$typographySecondary">{t("quran.listen.empty")}</Text>
-          )}
-          {status === LOAD_STATUS.READY && reciters.length > 0 && filtered.length === 0 && (
-            <Text color="$typographySecondary" textAlign="center" paddingVertical="$4">
-              {t("quran.listen.noResults")}
-            </Text>
-          )}
-          {filtered.map((r) => {
-            const name = quranReciterRegistry.localizedName(r, i18n.language);
-            return r.recitations.map((rec) => {
-              const selected = rec.id === listenRecitationId;
-              return (
-                <Pressable
-                  key={rec.id}
-                  onPress={() => openRecitation(rec.id)}
-                  accessibilityRole="button"
-                  accessibilityLabel={name}
-                  accessibilityState={{ selected }}>
-                  <HStack
-                    alignItems="center"
-                    gap="$3"
-                    padding="$3"
-                    borderRadius="$6"
-                    backgroundColor={selected ? "$accentPrimary" : "$backgroundSecondary"}
-                    borderWidth={1}
-                    borderColor={selected ? "$accentPrimary" : "$backgroundInteractive"}>
-                    <VStack
-                      width={48}
-                      height={48}
-                      borderRadius={24}
-                      alignItems="center"
-                      justifyContent="center"
-                      backgroundColor={
-                        selected ? "$backgroundSecondary" : "$backgroundInteractive"
-                      }>
-                      <Text
-                        size="lg"
-                        fontWeight="700"
-                        color={selected ? "$accentPrimary" : "$typography"}>
-                        {name.charAt(0)}
-                      </Text>
-                    </VStack>
-                    <VStack flex={1} gap="$0.5">
-                      <Text
-                        size="md"
-                        fontWeight="700"
-                        color={selected ? "$typographyContrast" : "$typography"}
-                        numberOfLines={1}>
-                        {name}
-                      </Text>
-                      <Text
-                        size="xs"
-                        color={selected ? "$typographyContrast" : "$typographySecondary"}
-                        numberOfLines={1}>
-                        {t(`quran.listen.style.${rec.style.toLowerCase()}`, rec.style)}
-                      </Text>
-                    </VStack>
-                    {/* Dev/debug-only rows: unpublished reciters need testing before
-                    release, so flag them (hardcoded — never user-facing). */}
-                    {!rec.published ? (
-                      <Card
-                        alignItems="center"
-                        gap="$1"
-                        paddingHorizontal="$2"
-                        paddingVertical="$0.5"
-                        borderRadius="$2"
-                        flexDirection="row">
-                        <Icon as={FlaskConical} size="xs" color="$warning" />
-                        <Text size="xs" fontWeight="600" color="$warning">
-                          Unpublished
-                        </Text>
-                      </Card>
-                    ) : null}
-                    <Icon
-                      as={selected ? Check : isRTL ? ChevronLeft : ChevronRight}
-                      size="sm"
-                      color={selected ? "$typographyContrast" : "$typographySecondary"}
-                    />
-                  </HStack>
-                </Pressable>
-              );
-            });
-          })}
-        </VStack>
-      </ScrollView>
+          </HStack>
+        ) : null}
+      </ScreenContent>
+    </VStack>
+  );
+
+  const empty =
+    status === SURAH_LIST_STATUS.LOADING ? (
+      <VStack
+        accessible
+        accessibilityLabel={t("a11y.quran.listen.loadingSurahs")}
+        accessibilityState={{ busy: true }}>
+        <SkeletonRows />
+      </VStack>
+    ) : query.trim() !== "" ? (
+      <ListNote
+        icon={Search}
+        title={t("quran.listen.noMatch.title", { query: isolate(query.trim()) })}
+        body={t("quran.listen.noMatch.body")}
+      />
+    ) : savedUnknown ? (
+      <ListNote
+        icon={CloudOff}
+        title={t("quran.listen.savedUnknown.title")}
+        body={t("quran.listen.savedUnknown.body")}
+      />
+    ) : (
+      <ListNote
+        icon={Download}
+        title={t("quran.listen.emptyOnDevice.title")}
+        body={t("quran.listen.emptyOnDevice.body")}
+      />
+    );
+
+  return (
+    // The sky runs under the status bar; the list scrolls clear of the mini player.
+    <ScreenSky>
+      {failedOnline ? (
+        <SkyScrollView contentContainerStyle={{ paddingTop: insets.top, flexGrow: 1 }}>
+          {header}
+          <ScreenContent gap="$3" paddingTop="$section" alignItems="center">
+            <StatePanel
+              title={t("quran.listen.loadFailed.title")}
+              body={t("quran.listen.loadFailed.body")}
+              action={{ label: t("common.retry"), onPress: () => setAttempt((n) => n + 1) }}
+            />
+            <TextAction
+              label={t("quran.listen.loadFailed.showOnDevice")}
+              onPress={() => setOnDeviceOnly(true)}
+            />
+          </ScreenContent>
+        </SkyScrollView>
+      ) : (
+        <FlatList
+          testID={QURAN_LISTEN_TEST_ID.LIST}
+          data={status === SURAH_LIST_STATUS.LOADING ? [] : data}
+          keyExtractor={(surah) => String(surah)}
+          renderItem={renderItem}
+          ListHeaderComponent={header}
+          ListEmptyComponent={empty}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          contentContainerStyle={{ paddingTop: insets.top, flexGrow: 1 }}
+          renderScrollComponent={(props: ScrollViewProps) => <SkyScrollView {...props} />}
+        />
+      )}
       <QuranMiniPlayer padBottomInset />
-    </Background>
+      <DownloadsDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        recitation={recitation ?? null}
+        sizeOf={sizeOf}
+      />
+      <SurahActionsSheet
+        surah={actionsFor}
+        saved={actionsFor !== null && downloadedSet.has(actionsFor) && recitation != null}
+        sizeBytes={actionsFor !== null ? sizeOf(actionsFor) : 0}
+        onPlay={onPress}
+        onDelete={confirmDelete}
+        onClose={() => setActionsFor(null)}
+      />
+    </ScreenSky>
   );
 };
 

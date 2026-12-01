@@ -105,13 +105,9 @@ class QuranAudioPlayer {
     return Number(track.id.slice(1));
   }
 
-  // Listen plays gapless (surah) files; fall back to the first surah reciter if
-  // the stored selection isn't surah-granular.
-  private async resolveListenRecitation() {
-    const chosen = await quranReciterRegistry.getRecitationById(this.store.listenRecitationId);
-    if (chosen && chosen.granularity === QURAN_GRANULARITY.SURAH) return chosen;
-    const reciters = await quranReciterRegistry.listenReciters();
-    return reciters[0]?.recitations[0] ?? null;
+  // Listen plays gapless (surah) files; the landing resolves the same way.
+  private resolveListenRecitation() {
+    return quranReciterRegistry.resolveListenRecitation(this.store.listenRecitationId);
   }
 
   // The reader plays per-ayah files; fall back to the first ayah reciter if the
@@ -300,7 +296,13 @@ class QuranAudioPlayer {
       }
 
       if (token !== this.buildToken) return;
-      this.store.setQueue({ kind: QURAN_QUEUE_KIND.SURAH, surah, fromAyah: 1, toAyah: 1 });
+      this.store.setQueue({
+        kind: QURAN_QUEUE_KIND.SURAH,
+        surah,
+        fromAyah: 1,
+        toAyah: 1,
+        recitationId: recitation.id,
+      });
       this.store.setCurrentAyah(surah, 1);
       await this.applyRepeatMode();
       await TrackPlayer.play();
@@ -393,7 +395,7 @@ class QuranAudioPlayer {
       this.playlistId = pid;
       this.surahPlaylistReciter = null;
       this.isSurahPlaylist = false;
-      this.store.setQueue({ kind, surah, fromAyah, toAyah });
+      this.store.setQueue({ kind, surah, fromAyah, toAyah, recitationId: recitation.id });
       this.store.setCurrentAyah(surah, fromAyah);
       await this.applyRepeatMode();
       await TrackPlayer.playSong("t0", pid);

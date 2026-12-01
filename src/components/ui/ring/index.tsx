@@ -4,6 +4,8 @@ import { useThemeColor } from "@/components/ui/theme-color";
 
 const SIZE_PRESETS = {
   sm: { size: 28, strokeWidth: 3 },
+  /** A download's progress inside its 44 pt control. */
+  download: { size: 32, strokeWidth: 2.5 },
   md: { size: 48, strokeWidth: 5 },
   lg: { size: 120, strokeWidth: 5 },
 } as const;
@@ -16,10 +18,24 @@ type Props = {
   size?: RingSize;
   /** A theme token or a colour. */
   color?: string;
+  /** The track's token; without one the track is the arc's colour, faint. */
+  track?: string;
+  /** A dashed track, for progress that is waiting rather than moving. */
+  dashed?: boolean;
 };
 
-export const Ring = ({ progress, size = "md", color = "$accentPrimary" }: Props) => {
+const DASH = "3 3";
+const FAINT_TRACK = 0.15;
+
+export const Ring = ({
+  progress,
+  size = "md",
+  color = "$accentPrimary",
+  track,
+  dashed = false,
+}: Props) => {
   const ringColor = useThemeColor(color);
+  const trackColor = useThemeColor(track ?? color);
   const { size: diameter, strokeWidth } = SIZE_PRESETS[size];
   const fraction = Math.min(Math.max(progress, 0), 1);
 
@@ -38,10 +54,11 @@ export const Ring = ({ progress, size = "md", color = "$accentPrimary" }: Props)
         cx={diameter / 2}
         cy={diameter / 2}
         r={radius}
-        stroke={ringColor}
+        stroke={trackColor}
         strokeWidth={strokeWidth}
         fill="none"
-        opacity={0.15}
+        opacity={track ? 1 : FAINT_TRACK}
+        strokeDasharray={dashed ? DASH : undefined}
       />
       {/* Progress arc */}
       <Circle
