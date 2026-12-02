@@ -232,26 +232,11 @@ const PrayerCustomizationModal: FC<Props> = ({
 
         <ModalFooter>
           <VStack gap="$2" width="100%">
-            <Button
-              onPress={handleSave}
-              width="100%"
-              height={48}
-              backgroundColor="$accentPrimary"
-              borderRadius="$4">
-              <Button.Text color="$typographyContrast" fontWeight="600">
-                {t("common.saveChanges")}
-              </Button.Text>
+            <Button onPress={handleSave} width="100%">
+              <Button.Text>{t("common.saveChanges")}</Button.Text>
             </Button>
-            <Button
-              variant="outline"
-              onPress={handleReset}
-              width="100%"
-              height={48}
-              borderRadius="$4"
-              backgroundColor="$backgroundPrimary">
-              <Button.Text color="$typography" fontWeight="600">
-                {t("notification.resetToDefault")}
-              </Button.Text>
+            <Button intent="outline" onPress={handleReset} width="100%">
+              <Button.Text>{t("notification.resetToDefault")}</Button.Text>
             </Button>
           </VStack>
         </ModalFooter>

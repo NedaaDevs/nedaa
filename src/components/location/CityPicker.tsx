@@ -186,8 +186,7 @@ const CityPicker = ({ onPick, onEnterCoordinates }: Props) => {
       title={t("location.picker.noneTitle")}
       body={t("location.picker.noneHint")}>
       <Button
-        action="secondary"
-        variant="outline"
+        intent="outline"
         marginTop="$2"
         alignSelf="stretch"
         onPress={onEnterCoordinates}
@@ -249,7 +248,8 @@ const CityPicker = ({ onPick, onEnterCoordinates }: Props) => {
       {/* With no city found, the way to coordinates is in the note itself. */}
       {foundNothing ? null : (
         <Button
-          variant="link"
+          intent="link"
+          tone="accent"
           onPress={onEnterCoordinates}
           accessibilityLabel={enterCoordinates}
           accessibilityHint={coordinatesHint}>

@@ -317,7 +317,7 @@ const TaskPicker = ({ tasks, onChange, onTry }: Props) => {
       </VStack>
       {tasks.length > 1 ? (
         <Button
-          variant="outline"
+          intent="outline"
           onPress={() => onTry(TASK_TRIAL_ALL)}
           accessibilityLabel={t("alarm.task.tryAll")}
           accessibilityHint={t("a11y.alarm.task.tryAllHint")}>

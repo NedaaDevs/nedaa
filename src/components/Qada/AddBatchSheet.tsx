@@ -71,7 +71,7 @@ export const AddBatchSheet = ({ open, onClose }: Props) => {
         <VStack gap="$group">
           <HStack alignItems="center">
             <Box flex={1} alignItems="flex-start">
-              <Button variant="link" onPress={close} accessibilityLabel={t("common.cancel")}>
+              <Button intent="link" onPress={close} accessibilityLabel={t("common.cancel")}>
                 <Button.Text>{t("common.cancel")}</Button.Text>
               </Button>
             </Box>

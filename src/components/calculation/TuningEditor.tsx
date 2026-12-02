@@ -163,9 +163,8 @@ export const TuningEditor = ({ settings, onChange, focus, focusRef }: Props) => 
         </Text>
         {/* Stays in place once used, so reader focus has somewhere to rest. */}
         <Button
-          action="primary"
-          variant="link"
           size="sm"
+          intent="link"
           disabled={!isTuned(current)}
           onPress={() => {
             onChange({ ...NO_TUNING });

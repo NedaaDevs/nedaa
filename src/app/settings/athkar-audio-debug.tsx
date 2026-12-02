@@ -232,7 +232,6 @@ const AthkarAudioDebugScreen = () => {
                 synthetic date — no real data is touched.
               </Text>
               <Button
-                variant="solid"
                 onPress={handleVerifyRaceFix}
                 disabled={raceProbeRunning}
                 accessibilityLabel="Run daily-init race-fix self-heal probe">
@@ -283,13 +282,13 @@ const AthkarAudioDebugScreen = () => {
 
           {/* Actions */}
           <HStack gap="$2">
-            <Button variant="solid" flex={1} onPress={handleShare}>
+            <Button flex={1} onPress={handleShare}>
               <Button.Text>{t("settings.athkarAudio.debug.share")}</Button.Text>
             </Button>
-            <Button variant="outline" flex={1} onPress={handleClear}>
+            <Button intent="outline" flex={1} onPress={handleClear}>
               <Button.Text>{t("settings.athkarAudio.debug.clear")}</Button.Text>
             </Button>
-            <Button variant="outline" flex={1} onPress={refresh}>
+            <Button intent="outline" flex={1} onPress={refresh}>
               <Button.Text>{t("settings.athkarAudio.debug.refresh")}</Button.Text>
             </Button>
           </HStack>

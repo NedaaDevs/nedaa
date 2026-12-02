@@ -47,18 +47,11 @@ export const UpgradeWelcomeStep = ({ onNext, headingRef, onHeadingLayout }: Step
       </SkyOccluder>
 
       <VStack alignSelf="stretch" gap="$2">
-        <Button
-          action="primary"
-          variant="solid"
-          size="lg"
-          onPress={onNext}
-          accessibilityRole="button"
-          accessibilityLabel={start}>
+        <Button size="lg" onPress={onNext} accessibilityRole="button" accessibilityLabel={start}>
           <Button.Text fontWeight="500">{start}</Button.Text>
         </Button>
         <Button
-          action="secondary"
-          variant="outline"
+          intent="outline"
           size="lg"
           onPress={() => setUpgradePath(UPGRADE_PATH_STATE.LATER)}
           accessibilityRole="button"
@@ -68,8 +61,7 @@ export const UpgradeWelcomeStep = ({ onNext, headingRef, onHeadingLayout }: Step
         </Button>
         <SkyOccluder>
           <Button
-            action="primary"
-            variant="link"
+            intent="link"
             onPress={() => setUpgradePath(UPGRADE_PATH_STATE.DONE)}
             accessibilityRole="button"
             accessibilityLabel={keep}

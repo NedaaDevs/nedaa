@@ -53,8 +53,6 @@ export const StickyActionBar = ({ state, label, busyStatus, onPress }: Props) =>
         ) : null}
       </LiveRegion>
       <Button
-        action="primary"
-        variant="solid"
         size="lg"
         disabled={busy}
         onPress={onPress}

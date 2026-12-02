@@ -124,9 +124,8 @@ const Downloading = ({ receivedBytes, totalBytes, onCancel }: DownloadingProps) 
         <Meter value={Math.round((receivedBytes / total) * 100)} max={100} label={title} />
       </VStack>
       <Button
+        intent="outline"
         size="sm"
-        action="secondary"
-        variant="outline"
         onPress={onCancel}
         accessibilityLabel={t("a11y.location.picker.cancelDownload")}>
         <Button.Text>{t("location.picker.packCancel")}</Button.Text>
@@ -144,7 +143,7 @@ const Failed = ({ onRetry }: { onRetry: () => void }) => {
   return (
     <VStack gap="$3" padding="$cardPad">
       <Callout tone={CALLOUT_TONE.DANGER} body={failure} />
-      <Button action="secondary" variant="outline" onPress={onRetry} accessibilityLabel={retry}>
+      <Button intent="outline" onPress={onRetry} accessibilityLabel={retry}>
         <Button.Icon as={RefreshCw} />
         <Button.Text>{retry}</Button.Text>
       </Button>

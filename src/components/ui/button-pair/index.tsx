@@ -83,8 +83,7 @@ type ActionButtonProps = { action: PairAction; lead?: boolean; flex?: number };
 /** One action as a full button; the lead action is filled. */
 export const ActionButton = ({ action, lead = false, flex }: ActionButtonProps) => (
   <Button
-    action={lead ? "primary" : "secondary"}
-    variant={lead ? "solid" : "outline"}
+    intent={lead ? "primary" : "outline"}
     size="md"
     borderRadius="$control"
     testID={action.testID}

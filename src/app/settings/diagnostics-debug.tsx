@@ -52,7 +52,7 @@ const DiagnosticsDebugScreen = () => {
               </Text>
 
               <Button
-                variant={armed ? "outline" : "solid"}
+                intent={armed ? "outline" : "primary"}
                 onPress={() => setArmed((v) => !v)}
                 accessibilityRole="button"
                 accessibilityLabel={armed ? "Disarm crash triggers" : "Arm crash triggers"}>

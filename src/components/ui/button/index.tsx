@@ -3,6 +3,16 @@ import { ActivityIndicator, Platform } from "react-native";
 import { resolveIconSize, type IconSize } from "@/components/ui/icon";
 import { PlatformType } from "@/enums/app";
 import { buttonLabelFontSize } from "@/components/ui/button/sizing";
+import {
+  BUTTON_INTENT,
+  BUTTON_INTENT_COLORS,
+  DISABLED_OPACITY,
+  inkOf,
+  LINK_TONE,
+  type ButtonIntent,
+  type LinkTone,
+} from "@/components/ui/button/intents";
+import type { ColorToken } from "@/constants/Palette";
 import { useTextScale } from "@/hooks/useTextScale";
 import {
   getTokenValue,
@@ -18,13 +28,11 @@ import { useTheme, useThemeColor } from "@/components/ui/theme-color";
 import type { GetProps } from "tamagui";
 
 type ButtonSize = "xs" | "sm" | "md" | "lg" | "xl";
-type ButtonVariant = "solid" | "outline" | "link";
-type ButtonAction = "primary" | "secondary" | "positive" | "negative" | "default";
 
 const ButtonContext = createStyledContext({
   size: "md" as ButtonSize,
-  variant: "solid" as ButtonVariant,
-  action: "primary" as ButtonAction,
+  intent: BUTTON_INTENT.PRIMARY as ButtonIntent,
+  tone: LINK_TONE.QUIET as LinkTone,
 });
 
 /** No size step is 50; the default button stands this high. */
@@ -60,48 +68,26 @@ const ICON_SIZE: Record<ButtonSize, IconSize> = {
   xl: "lg",
 };
 
-const ACTION_INK = {
-  primary: "accent",
-  secondary: "secondary",
-  positive: "success",
-  negative: "error",
-  default: "typography",
-} as const satisfies Record<ButtonAction, string>;
-
-type InkKey = (typeof ACTION_INK)[ButtonAction] | "accentText" | "bg" | "fg" | "typographyContrast";
-
-/** The label's and icon's theme key: a filled button inks in its fill's contrast. */
-const inkKey = (action: ButtonAction, variant: ButtonVariant): InkKey => {
-  if (variant === "solid") return action === "primary" ? "bg" : "typographyContrast";
-  if (variant === "outline" && action === "primary") return "fg";
-  // A text button's label, icon and spinner share the accent made for text.
-  if (variant === "link" && action === "primary") return "accentText";
-  return ACTION_INK[action];
+/** The intent's fill as a theme token; with none, the frame is transparent. */
+const fillOf = (intent: ButtonIntent): `$${ColorToken}` | "transparent" => {
+  const { fill } = BUTTON_INTENT_COLORS[intent];
+  return fill === null ? "transparent" : `$${fill}`;
 };
 
-/** An outline's inset ring: a hairline, or the tone of a status action. */
-const RING = {
-  primary: "$hairline",
-  secondary: "$hairline",
-  positive: "$success",
-  negative: "$error",
-  default: "$hairline",
-} as const satisfies Record<ButtonAction, string>;
-
-/** The primary call to action glows; the outline takes an inset ring and a lit edge. */
-const useButtonShadow = (action: ButtonAction, variant: ButtonVariant): string | undefined => {
+/** The primary action glows; a ringed intent takes an inset ring and a lit edge. */
+const useButtonShadow = (intent: ButtonIntent): string | undefined => {
+  const { ring } = BUTTON_INTENT_COLORS[intent];
   const glow = useThemeColor("$accentGlow");
-  const ring = useThemeColor(RING[action]);
+  const ringColor = useThemeColor(`$${ring ?? "hairline"}`);
   const highlight = useThemeColor("$highlight");
-  if (variant === "outline") return `inset 0 0 0 1px ${ring}, inset 0 1px 0 ${highlight}`;
-  if (variant === "solid" && action === "primary") return `0 8px 20px ${glow}`;
+  if (ring) return `inset 0 0 0 1px ${ringColor}, inset 0 1px 0 ${highlight}`;
+  if (intent === BUTTON_INTENT.PRIMARY) return `0 8px 20px ${glow}`;
   return undefined;
 };
 
 // --- ButtonFrame ---
-// Variant order matters: action → size → variant → disabled
-// Later variants override earlier ones on conflicting props.
-// This lets `variant: outline/link` override action's backgroundColor.
+// Tamagui resolves variants in JSX prop order: write `size` before `intent`
+// so the link's 44pt floor wins over the size's height.
 
 const ButtonFrame = styled(View, {
   name: "Button",
@@ -114,18 +100,12 @@ const ButtonFrame = styled(View, {
   justifyContent: "center",
   gap: "$inline",
   borderRadius: "$control",
+  borderWidth: 0,
   pressStyle: {
     opacity: 0.8,
   },
 
   variants: {
-    action: {
-      primary: { backgroundColor: "$accent" },
-      secondary: { backgroundColor: "$secondary" },
-      positive: { backgroundColor: "$success" },
-      negative: { backgroundColor: "$error" },
-      default: { backgroundColor: "$backgroundMuted" },
-    },
     // minHeight, not height: the box is a floor that grows with a scaled or
     // wrapped label instead of clipping it.
     size: {
@@ -136,32 +116,37 @@ const ButtonFrame = styled(View, {
       lg: { minHeight: MIN_HEIGHT.lg, paddingVertical: "$1", paddingHorizontal: "$6" },
       xl: { minHeight: MIN_HEIGHT.xl, paddingVertical: "$1", paddingHorizontal: "$7" },
     },
-    variant: {
-      solid: { borderWidth: 0 },
-      // A glass fill; the hairline ring is an inset shadow, not a stroke.
-      outline: { backgroundColor: "$surfaceGlass", borderWidth: 0 },
+    // A glass fill's hairline ring is an inset shadow, not a stroke.
+    intent: {
+      primary: { backgroundColor: fillOf(BUTTON_INTENT.PRIMARY) },
+      outline: { backgroundColor: fillOf(BUTTON_INTENT.OUTLINE) },
       // The text button: no fill, at the touch floor.
       link: {
-        backgroundColor: "transparent",
-        borderWidth: 0,
+        backgroundColor: fillOf(BUTTON_INTENT.LINK),
         minHeight: "$target",
         paddingHorizontal: "$inline",
       },
+      destructive: { backgroundColor: fillOf(BUTTON_INTENT.DESTRUCTIVE) },
+    },
+    // Only a link reads its tone; the label takes its ink from `inkOf`.
+    tone: {
+      quiet: {},
+      accent: {},
     },
     disabled: {
-      true: { opacity: 0.4 },
+      true: { opacity: DISABLED_OPACITY },
     },
   } as const,
 
   defaultVariants: {
-    action: "primary",
-    variant: "solid",
     size: "md",
+    intent: BUTTON_INTENT.PRIMARY,
+    tone: LINK_TONE.QUIET,
   },
 });
 
 // --- ButtonText ---
-// The label's colour comes from `inkKey`, shared with the icon and spinner.
+// The label's colour comes from `inkOf`, shared with the icon and spinner.
 
 const ButtonTextFrame = styled(TamaguiText, {
   name: "ButtonText",
@@ -174,17 +159,15 @@ const ButtonTextFrame = styled(TamaguiText, {
   }),
 
   variants: {
-    action: {
+    intent: {
       primary: {},
-      secondary: {},
-      positive: {},
-      negative: {},
-      default: {},
-    },
-    variant: {
-      solid: {},
       outline: {},
       link: {},
+      destructive: {},
+    },
+    tone: {
+      quiet: {},
+      accent: {},
     },
     // The size variant carries no styles: ButtonText computes the label's
     // fontSize from the size context so the app text-scale can multiply it.
@@ -198,8 +181,8 @@ const ButtonTextFrame = styled(TamaguiText, {
   } as const,
 
   defaultVariants: {
-    action: "primary",
-    variant: "solid",
+    intent: BUTTON_INTENT.PRIMARY,
+    tone: LINK_TONE.QUIET,
     size: "md",
   },
 });
@@ -218,7 +201,7 @@ const ButtonText = React.forwardRef<React.ComponentRef<typeof ButtonTextFrame>, 
       <ButtonTextFrame
         ref={ref}
         {...props}
-        color={color ?? `$${inkKey(ctx.action, ctx.variant)}`}
+        color={color ?? `$${inkOf(ctx.intent, ctx.tone)}`}
         fontSize={buttonLabelFontSize(sizeKey, fontSize, m)}
         allowFontScaling={false}
       />
@@ -245,7 +228,7 @@ const ButtonIcon: React.FC<ButtonIconProps> = ({
 
   const iconSize = sizeProp ?? ICON_SIZE[ctx.size ?? "md"];
 
-  const resolvedColor = colorProp ?? theme[inkKey(ctx.action, ctx.variant)].val;
+  const resolvedColor = colorProp ?? theme[inkOf(ctx.intent, ctx.tone)].val;
 
   return <IconComponent size={resolveIconSize(iconSize)} color={resolvedColor} />;
 };
@@ -257,7 +240,7 @@ const ButtonSpinner: React.FC<{ color?: string }> = ({ color }) => {
   const ctx = ButtonContext.useStyledContext();
   const theme = useTheme();
 
-  const resolvedColor = color ?? theme[inkKey(ctx.action, ctx.variant)].val;
+  const resolvedColor = color ?? theme[inkOf(ctx.intent, ctx.tone)].val;
 
   return <ActivityIndicator color={resolvedColor} />;
 };
@@ -303,11 +286,15 @@ type ButtonFrameProps = GetProps<typeof ButtonFrame>;
 
 const ButtonRoot = React.forwardRef<React.ComponentRef<typeof ButtonFrame>, ButtonFrameProps>(
   ({ hitSlop, accessibilityState, style, ...props }, ref) => {
-    const shadow = useButtonShadow(props.action ?? "primary", props.variant ?? "solid");
+    const shadow = useButtonShadow(props.intent ?? BUTTON_INTENT.PRIMARY);
     return (
       <ButtonFrame
         ref={ref}
-        hitSlop={hitSlop ?? touchSlop(props.size ?? "md")}
+        // A link's box is already the touch target, so it takes no slop.
+        hitSlop={
+          hitSlop ??
+          (props.intent === BUTTON_INTENT.LINK ? undefined : touchSlop(props.size ?? "md"))
+        }
         // The disabled variant only dims; the reader needs the state too.
         accessibilityState={{ ...accessibilityState, disabled: Boolean(props.disabled) }}
         {...props}
@@ -327,12 +314,5 @@ const Button = withStaticProperties(ButtonRoot, {
 
 type ButtonProps = ButtonFrameProps;
 
-export { Button, ButtonIcon, ButtonSpinner, ButtonGroup };
-export type {
-  ButtonProps,
-  ButtonIconProps,
-  ButtonGroupProps,
-  ButtonSize,
-  ButtonVariant,
-  ButtonAction,
-};
+export { Button, ButtonIcon, ButtonSpinner, ButtonGroup, BUTTON_INTENT, LINK_TONE };
+export type { ButtonProps, ButtonIconProps, ButtonGroupProps, ButtonSize, ButtonIntent, LinkTone };

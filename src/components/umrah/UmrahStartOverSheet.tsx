@@ -42,8 +42,7 @@ export const UmrahStartOverSheet = ({ isOpen, onConfirm, onClose }: Props) => {
           </VStack>
           <VStack gap="$2">
             <Button
-              action="negative"
-              variant="solid"
+              intent="destructive"
               size="lg"
               onPress={onConfirm}
               accessibilityRole="button"
@@ -51,8 +50,7 @@ export const UmrahStartOverSheet = ({ isOpen, onConfirm, onClose }: Props) => {
               <Button.Text>{t("umrah.startOver.confirm")}</Button.Text>
             </Button>
             <Button
-              action="default"
-              variant="outline"
+              intent="outline"
               size="lg"
               onPress={onClose}
               accessibilityRole="button"

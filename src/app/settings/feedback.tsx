@@ -207,7 +207,7 @@ const FeedbackScreen = () => {
             </Text>
           ) : null}
           <Button
-            variant="outline"
+            intent="outline"
             width="100%"
             onPress={() => router.back()}
             accessibilityRole="button"
@@ -573,7 +573,7 @@ const FeedbackScreen = () => {
               />
 
               <Button
-                variant="outline"
+                intent="outline"
                 width="100%"
                 position="relative"
                 overflow="hidden"

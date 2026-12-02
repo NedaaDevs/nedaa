@@ -386,8 +386,6 @@ export const AlarmStep = ({
               <Button
                 testID={ONBOARDING_PART.ALARM_TURN_ON}
                 flex={1}
-                action="primary"
-                variant="solid"
                 size="lg"
                 disabled={requesting}
                 onPress={turnOn}
@@ -396,10 +394,9 @@ export const AlarmStep = ({
                 <Button.Text>{t("onboarding.alarm.turnOn")}</Button.Text>
               </Button>
               <Button
+                intent="outline"
                 testID={ONBOARDING_PART.ALARM_LATER}
                 flex={1}
-                action="secondary"
-                variant="outline"
                 size="lg"
                 disabled={requesting}
                 onPress={onSkip}
@@ -433,9 +430,8 @@ export const AlarmStep = ({
             ) : null}
             {phase === ALARM_STEP_PHASE.NOT_ON ? (
               <Button
+                intent="outline"
                 testID={ONBOARDING_PART.ALARM_RETRY}
-                action="secondary"
-                variant="outline"
                 size="lg"
                 disabled={requesting}
                 onPress={turnOn}

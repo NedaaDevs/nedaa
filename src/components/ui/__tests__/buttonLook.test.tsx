@@ -1,15 +1,13 @@
 import { screen } from "@testing-library/react-native";
 import { getTokenValue } from "tamagui";
 
-import config from "../../../../tamagui.config";
-import { Button } from "@/components/ui/button";
+import { BUTTON_INTENT, Button, LINK_TONE } from "@/components/ui/button";
+import { DISABLED_OPACITY } from "@/components/ui/button/intents";
 import { NEDAA_LIGHT } from "@/constants/Palette";
 import { styleOf } from "@/test-helpers/text";
 import { renderWithTheme } from "@/test-helpers/theme";
 
 const BUTTON_SIZES = ["xs", "sm", "md", "lg", "xl"] as const;
-
-const lightTheme = config.themes.light as Record<string, { val: string }>;
 
 const renderButton = (props: Parameters<typeof Button>[0] = {}) =>
   renderWithTheme(
@@ -31,14 +29,11 @@ describe("Button look", () => {
   });
 
   // A caller that draws a stroke names its colour; the button sets none.
-  it.each(["primary", "secondary", "positive", "negative", "default"] as const)(
-    "sets no border colour of its own (%s)",
-    async (action) => {
-      await renderButton({ action });
+  it.each(Object.values(BUTTON_INTENT))("sets no border colour of its own (%s)", async (intent) => {
+    await renderButton({ intent });
 
-      expect(frame().borderTopColor).toBeUndefined();
-    }
-  );
+    expect(frame().borderTopColor).toBeUndefined();
+  });
 
   it("rounds every button as a control", async () => {
     await renderButton();
@@ -56,7 +51,7 @@ describe("Button look", () => {
 
   // The secondary button carries no stroke: a glass fill and an inset hairline.
   it("draws the outline button as glass with an inset hairline ring", async () => {
-    await renderButton({ variant: "outline" });
+    await renderButton({ intent: BUTTON_INTENT.OUTLINE });
 
     expect(frame().backgroundColor).toBe(NEDAA_LIGHT.surfaceGlass.hex);
     expect(frame().borderTopWidth ?? 0).toBe(0);
@@ -64,16 +59,13 @@ describe("Button look", () => {
     expect(label().color).toBe(NEDAA_LIGHT.fg.hex);
   });
 
-  // A destructive or confirming outline keeps its tone in the label and the ring.
-  it.each([
-    ["negative", "error"],
-    ["positive", "success"],
-  ] as const)("inks the %s outline label and ring in $%s", async (action, key) => {
-    await renderButton({ action, variant: "outline" });
-    const tone = lightTheme[key].val;
+  // A destructive button is an outline in the danger tone, label and ring.
+  it("inks the destructive label and ring in $danger, on glass", async () => {
+    await renderButton({ intent: BUTTON_INTENT.DESTRUCTIVE });
 
-    expect(label().color).toBe(tone);
-    expect(String(frame().boxShadow)).toContain(`inset 0 0 0 1px ${tone}`);
+    expect(frame().backgroundColor).toBe(NEDAA_LIGHT.surfaceGlass.hex);
+    expect(label().color).toBe(NEDAA_LIGHT.danger.hex);
+    expect(String(frame().boxShadow)).toContain(`inset 0 0 0 1px ${NEDAA_LIGHT.danger.hex}`);
   });
 
   it("sets the md button 50 high, its label at 16", async () => {
@@ -115,19 +107,47 @@ describe("Button look", () => {
     expect(frame().minHeight).toBe(getTokenValue(step, "size"));
   });
 
-  it("sets the text button in the accent, 44 high, inset 8", async () => {
-    await renderButton({ variant: "link" });
+  // A way out speaks quietly; the accent is kept for a way on.
+  it("sets the text button quiet in $fg, 44 high, inset 8", async () => {
+    await renderButton({ intent: BUTTON_INTENT.LINK });
 
     expect(frame()).toMatchObject({ minHeight: 44, paddingLeft: 8, paddingRight: 8 });
     expect(frame().backgroundColor).toBe("transparent");
+    expect(label().color).toBe(NEDAA_LIGHT.fg.hex);
+  });
+
+  // A link's box is already the 44pt target, so it takes no slop.
+  it("adds no touch slop to a small link, but does to a small primary", async () => {
+    await renderButton({ size: "sm", intent: BUTTON_INTENT.LINK });
+    expect(screen.getByRole("button", { name: "Retry" }).props.hitSlop).toBeUndefined();
+    await screen.unmount();
+
+    await renderButton({ size: "sm" });
+    expect(screen.getByRole("button", { name: "Retry" }).props.hitSlop).toMatchObject({
+      top: expect.any(Number),
+    });
+  });
+
+  it("inks an accent-toned text button in $accentText", async () => {
+    await renderButton({ intent: BUTTON_INTENT.LINK, tone: LINK_TONE.ACCENT });
+
     expect(label().color).toBe(NEDAA_LIGHT.accentText.hex);
   });
 
-  // Only the primary call to action glows; a status button stays flat.
-  it("keeps a solid status button flat, its label in the contrast ink", async () => {
-    await renderButton({ action: "negative" });
+  it("dims a disabled text button, keeping its weight and target", async () => {
+    await renderButton({ intent: BUTTON_INTENT.LINK, disabled: true });
 
-    expect(frame().boxShadow).toBeUndefined();
-    expect(label().color).not.toBe(NEDAA_LIGHT.bg.hex);
+    expect(frame()).toMatchObject({ minHeight: 44, opacity: DISABLED_OPACITY });
+    expect(String(label().fontFamily)).toMatch(/SemiBold/);
   });
+
+  // Only the primary call to action glows.
+  it.each([BUTTON_INTENT.OUTLINE, BUTTON_INTENT.LINK, BUTTON_INTENT.DESTRUCTIVE])(
+    "keeps the %s button free of the accent glow",
+    async (intent) => {
+      await renderButton({ intent });
+
+      expect(String(frame().boxShadow ?? "")).not.toContain(NEDAA_LIGHT.accentGlow.hex);
+    }
+  );
 });

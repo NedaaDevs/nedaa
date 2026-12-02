@@ -77,21 +77,14 @@ const QuietConfirm = ({ control, onBack }: ConfirmProps) => {
         </Text>
       )}
       <HStack gap="$stack">
-        <Button
-          flex={1}
-          size="lg"
-          action="default"
-          variant="outline"
-          onPress={onBack}
-          accessibilityLabel={back}>
+        <Button intent="outline" flex={1} size="lg" onPress={onBack} accessibilityLabel={back}>
           <Button.Text color="$fg">{back}</Button.Text>
         </Button>
         <Button
+          intent="outline"
           testID={EMERGENCY_QUIET_PART.GO}
           flex={1}
           size="lg"
-          action="default"
-          variant="outline"
           borderWidth={2}
           borderStyle={ready ? "solid" : "dashed"}
           borderColor={ready ? "$fg" : "$muted"}
@@ -137,10 +130,9 @@ const QuietButton = ({ onPress, focused }: { onPress: () => void; focused: boole
 
   return (
     <Button
+      intent="link"
       ref={button}
       testID={EMERGENCY_QUIET_PART.BUTTON}
-      variant="link"
-      action="default"
       alignSelf="center"
       onPress={onPress}
       accessibilityLabel={label}

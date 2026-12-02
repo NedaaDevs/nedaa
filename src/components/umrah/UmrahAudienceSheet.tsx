@@ -75,8 +75,6 @@ export const UmrahAudienceSheet = ({
             ))}
           </ChoiceGroup>
           <Button
-            action="primary"
-            variant="solid"
             size="lg"
             disabled={picked === null}
             onPress={() => picked && onConfirm(picked)}

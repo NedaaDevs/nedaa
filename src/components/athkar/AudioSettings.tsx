@@ -322,8 +322,8 @@ const AudioSettings: FC = () => {
                       />
                     )}
                     {isSelected && !isDownloading && !isRetrying && failedIds.length > 0 && (
-                      <Button size="sm" variant="outline" onPress={handleRetryFailed}>
-                        <Button.Text color="$primary">
+                      <Button intent="outline" size="sm" onPress={handleRetryFailed}>
+                        <Button.Text color="$accent">
                           {t("athkar.audio.retry")} ({failedIds.length})
                         </Button.Text>
                       </Button>
@@ -359,30 +359,22 @@ const AudioSettings: FC = () => {
                     padding="$3"
                     borderRadius="$6"
                     backgroundColor={
-                      playbackMode === option.mode ? "$primary" : "$backgroundSecondary"
+                      playbackMode === option.mode ? "$accent" : "$backgroundSecondary"
                     }>
                     <HStack alignItems="center" justifyContent="space-between">
                       <VStack flex={1}>
                         <Text
                           fontWeight="500"
-                          color={
-                            playbackMode === option.mode ? "$typographyContrast" : "$typography"
-                          }>
+                          color={playbackMode === option.mode ? "$bg" : "$typography"}>
                           {t(option.labelKey)}
                         </Text>
                         <Text
                           size="sm"
-                          color={
-                            playbackMode === option.mode
-                              ? "$typographyContrast"
-                              : "$typographySecondary"
-                          }>
+                          color={playbackMode === option.mode ? "$bg" : "$typographySecondary"}>
                           {t(option.descKey)}
                         </Text>
                       </VStack>
-                      {playbackMode === option.mode && (
-                        <Icon as={Check} size="md" color="$typographyContrast" />
-                      )}
+                      {playbackMode === option.mode && <Icon as={Check} size="md" color="$bg" />}
                     </HStack>
                   </Box>
                 </Pressable>
@@ -485,13 +477,13 @@ const AudioSettings: FC = () => {
 
           {/* Re-run Walkthrough */}
           <Button
-            variant="outline"
+            intent="outline"
             size="md"
             onPress={() => {
               setOnboardingCompleted(false);
               setShowOnboarding(true);
             }}>
-            <Button.Text color="$primary">{t("settings.athkarAudio.rerunWalkthrough")}</Button.Text>
+            <Button.Text color="$accent">{t("settings.athkarAudio.rerunWalkthrough")}</Button.Text>
           </Button>
 
           <Pressable
@@ -511,7 +503,7 @@ const AudioSettings: FC = () => {
 
           {isDebugMode && (
             <Button
-              variant="outline"
+              intent="outline"
               size="sm"
               onPress={() => router.push("/settings/athkar-audio-debug")}>
               <Button.Text>{t("settings.athkarAudio.debug.title")}</Button.Text>

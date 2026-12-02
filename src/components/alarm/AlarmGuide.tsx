@@ -145,9 +145,8 @@ const AlarmGuide = ({ open, onClose, onTryTask, finalFocusRef }: Props) => {
             <Box flex={1} alignItems="flex-start">
               {index > 0 ? (
                 <Button
-                  action="secondary"
-                  variant="link"
                   size="sm"
+                  intent="link"
                   onPress={() => move(-1)}
                   accessibilityLabel={t("alarm.guide.back")}>
                   <Button.Icon as={BackArrow} />
@@ -161,8 +160,7 @@ const AlarmGuide = ({ open, onClose, onTryTask, finalFocusRef }: Props) => {
             <Box flex={1} alignItems="flex-end">
               {last ? null : (
                 <Button
-                  action="secondary"
-                  variant="outline"
+                  intent="outline"
                   size="sm"
                   minHeight="$target"
                   onPress={onClose}
@@ -200,7 +198,6 @@ const AlarmGuide = ({ open, onClose, onTryTask, finalFocusRef }: Props) => {
 
           {!last ? (
             <Button
-              action="primary"
               size="lg"
               width="100%"
               onPress={() => move(1)}
@@ -219,7 +216,6 @@ const AlarmGuide = ({ open, onClose, onTryTask, finalFocusRef }: Props) => {
             />
           ) : (
             <Button
-              action="primary"
               size="lg"
               width="100%"
               onPress={onClose}

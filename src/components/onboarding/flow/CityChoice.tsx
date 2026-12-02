@@ -38,9 +38,8 @@ export const ChooseCityButton = ({ onPress }: { onPress: () => void }) => {
   const words = t("onboarding.location.chooseCity");
   return (
     <Button
+      intent="outline"
       testID={ONBOARDING_PART.CHOOSE_CITY}
-      action="secondary"
-      variant="outline"
       size="lg"
       onPress={onPress}
       accessibilityRole="button"

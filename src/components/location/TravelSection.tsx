@@ -46,8 +46,9 @@ const NotAskedRow = ({ mark, saved }: { mark: PlaceMark; saved: string | undefin
         {place}
       </Text>
       <Button
-        variant="link"
         size="sm"
+        intent="link"
+        tone="accent"
         onPress={() => askAgainIn(mark)}
         accessibilityLabel={t("a11y.join", {
           first: t("location.travel.notAsked.askAgain"),

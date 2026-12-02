@@ -164,8 +164,7 @@ const ScreenOffer = ({
           )}
           {servicesOffOnAndroid ? (
             <Button
-              action="secondary"
-              variant="outline"
+              intent="outline"
               onPress={openLocationSettings}
               accessibilityLabel={openSettings}
               accessibilityHint={t("a11y.location.openLocationSettingsHint")}>

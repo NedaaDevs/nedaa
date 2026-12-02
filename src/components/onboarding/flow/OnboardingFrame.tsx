@@ -143,8 +143,6 @@ export const OnboardingFrame = ({
             <Button
               testID={ONBOARDING_PART.CONTINUE}
               flex={1}
-              action="primary"
-              variant="solid"
               size="lg"
               disabled={busy}
               onPress={onPrimary}

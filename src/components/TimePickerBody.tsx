@@ -111,8 +111,8 @@ export const TimePickerBody = ({
         </Text>
 
         {/* Current Time Display */}
-        <Box backgroundColor="$backgroundElevated" borderRadius="$7" padding="$5" marginBottom="$6">
-          <Text color="$typographyContrast" textAlign="center" size="3xl" bold>
+        <Box backgroundColor="$bar" borderRadius="$card" padding="$5" marginBottom="$6">
+          <Text color="$fg" textAlign="center" size="3xl" bold>
             {use12HourFormat
               ? formatTime12Hour(selectedHour, selectedMinute)
               : formatTime24Hour(selectedHour, selectedMinute)}
@@ -166,7 +166,7 @@ export const TimePickerBody = ({
                       use12HourFormat ? hour.toString() : hour.toString().padStart(2, "0")
                     }>
                     <Box
-                      backgroundColor={displayHour === hour ? "$primary" : "$backgroundSecondary"}
+                      backgroundColor={displayHour === hour ? "$accent" : "$backgroundSecondary"}
                       borderWidth={displayHour === hour ? 0 : 1}
                       borderColor="$outline"
                       borderRadius="$6"
@@ -175,7 +175,7 @@ export const TimePickerBody = ({
                         textAlign="center"
                         fontWeight="600"
                         size="lg"
-                        color={displayHour === hour ? "$typographyContrast" : "$typography"}>
+                        color={displayHour === hour ? "$bg" : "$typography"}>
                         {use12HourFormat ? hour.toString() : hour.toString().padStart(2, "0")}
                       </Text>
                     </Box>
@@ -222,7 +222,7 @@ export const TimePickerBody = ({
                     accessibilityLabel={minute.toString().padStart(2, "0")}>
                     <Box
                       backgroundColor={
-                        selectedMinute === minute ? "$primary" : "$backgroundSecondary"
+                        selectedMinute === minute ? "$accent" : "$backgroundSecondary"
                       }
                       borderWidth={selectedMinute === minute ? 0 : 1}
                       borderColor="$outline"
@@ -232,7 +232,7 @@ export const TimePickerBody = ({
                         textAlign="center"
                         fontWeight="600"
                         size="lg"
-                        color={selectedMinute === minute ? "$typographyContrast" : "$typography"}>
+                        color={selectedMinute === minute ? "$bg" : "$typography"}>
                         {minute.toString().padStart(2, "0")}
                       </Text>
                     </Box>
@@ -250,25 +250,12 @@ export const TimePickerBody = ({
               onTimeChange(selectedHour, selectedMinute);
               onClose();
             }}
-            width="100%"
-            backgroundColor="$primary"
-            borderRadius="$6"
-            borderWidth={0}>
-            <Button.Text textAlign="center" color="$typographyContrast" fontWeight="600">
-              {t("common.confirm")}
-            </Button.Text>
+            width="100%">
+            <Button.Text textAlign="center">{t("common.confirm")}</Button.Text>
           </Button>
 
-          <Button
-            onPress={onClose}
-            width="100%"
-            backgroundColor="$background"
-            borderWidth={1}
-            borderColor="$primary"
-            borderRadius="$6">
-            <Button.Text textAlign="center" color="$typography" fontWeight="600">
-              {t("common.cancel")}
-            </Button.Text>
+          <Button intent="outline" onPress={onClose} width="100%">
+            <Button.Text textAlign="center">{t("common.cancel")}</Button.Text>
           </Button>
         </VStack>
       </Card>

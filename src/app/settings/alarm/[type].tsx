@@ -19,7 +19,7 @@ import {
 import AlarmGuide from "@/components/alarm/AlarmGuide";
 import { ChoiceCaption } from "@/components/alarm/ChoiceCaption";
 import { Box } from "@/components/ui/box";
-import { Button } from "@/components/ui/button";
+import { BUTTON_INTENT, Button, type ButtonIntent } from "@/components/ui/button";
 import { ListGroup } from "@/components/ui/list-group";
 import { LIST_ROW_STYLE, LIST_ROW_VARIANT, ListRow } from "@/components/ui/list-row";
 import { ScreenContent } from "@/components/ui/screen-content";
@@ -60,6 +60,13 @@ import { layoutFocus } from "@/utils/layoutFocus";
 
 const GROUPED_FRAME = LIST_ROW_STYLE[LIST_ROW_VARIANT.GROUPED].frame;
 const PREVIEW_FAILED_MS = 3000;
+
+/** Filled when ready, quiet while it counts down, in danger once it fails. */
+const PREVIEW_INTENT = {
+  [ALARM_PREVIEW_STATE.IDLE]: BUTTON_INTENT.PRIMARY,
+  [ALARM_PREVIEW_STATE.PENDING]: BUTTON_INTENT.OUTLINE,
+  [ALARM_PREVIEW_STATE.FAILED]: BUTTON_INTENT.DESTRUCTIVE,
+} as const satisfies Record<AlarmPreviewState, ButtonIntent>;
 
 /** A block in a list group, inset as the group's rows are. */
 const Pane = ({ children }: { children: ReactNode }) => (
@@ -317,10 +324,7 @@ const AlarmTypeSettingsScreen = () => {
                         <Button
                           size="lg"
                           minHeight="$target"
-                          action={
-                            previewState === ALARM_PREVIEW_STATE.FAILED ? "negative" : "primary"
-                          }
-                          variant={previewState === ALARM_PREVIEW_STATE.IDLE ? "solid" : "outline"}
+                          intent={PREVIEW_INTENT[previewState]}
                           disabled={previewState === ALARM_PREVIEW_STATE.PENDING}
                           onPress={handlePreviewAlarm}
                           accessibilityRole="button"

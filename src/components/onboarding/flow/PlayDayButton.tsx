@@ -42,10 +42,9 @@ export const PlayDayButton = () => {
   return (
     <SkyOccluder>
       <Button
+        intent="outline"
         ref={buttonRef}
         testID={PLAY_DAY_PART.BUTTON}
-        action="primary"
-        variant="outline"
         disabled={!idle}
         onPress={() => start(buttonRef.current)}
         justifyContent="flex-start"
