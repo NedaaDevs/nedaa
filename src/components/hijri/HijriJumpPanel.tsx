@@ -282,7 +282,6 @@ export const HijriJumpPanel = ({ shown, today, onChoose, onToday, onClose }: Pro
           {today && (
             <Button
               intent="link"
-              tone="accent"
               onPress={onToday}
               accessibilityLabel={t("hijriCalendar.jump.backToToday")}>
               <Button.Text>{t("hijriCalendar.jump.backToToday")}</Button.Text>
