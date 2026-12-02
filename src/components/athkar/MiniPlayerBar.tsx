@@ -160,10 +160,10 @@ const MiniPlayerBar: FC = () => {
                 width={36}
                 height={36}
                 borderRadius={18}
-                backgroundColor="$primary"
+                backgroundColor="$accent"
                 alignItems="center"
                 justifyContent="center">
-                <Text size="xs" fontWeight="600" color="$typographyContrast">
+                <Text size="xs" fontWeight="600" color="$bg">
                   {groupProgress
                     ? formatNumberToLocale(`${groupProgress.count}`)
                     : formatNumberToLocale(`${sessionProgress.current}`)}
@@ -202,7 +202,7 @@ const MiniPlayerBar: FC = () => {
                 accessibilityLabel={t("athkar.audio.playbackRate", { rate: rateLabel })}
                 accessibilityHint={t("athkar.audio.playbackRateHint")}
                 accessibilityValue={{ text: `${rateLabel}x` }}>
-                <Text size="xs" fontWeight="600" color="$primary">
+                <Text size="xs" fontWeight="600" color="$accent">
                   {rateLabel}×
                 </Text>
               </Pressable>
@@ -213,15 +213,15 @@ const MiniPlayerBar: FC = () => {
                 width={40}
                 height={40}
                 borderRadius={20}
-                backgroundColor="$primary"
+                backgroundColor="$accent"
                 alignItems="center"
                 justifyContent="center"
                 disabled={isLoading}
                 accessibilityLabel={isPlaying ? t("athkar.audio.pause") : t("athkar.audio.play")}>
                 {isLoading ? (
-                  <Spinner size="small" color="$typographyContrast" />
+                  <Spinner size="small" color="$bg" />
                 ) : (
-                  <Icon as={isPlaying ? Pause : Play} size="md" color="$typographyContrast" />
+                  <Icon as={isPlaying ? Pause : Play} size="md" color="$bg" />
                 )}
               </Pressable>
 
@@ -246,7 +246,7 @@ const MiniPlayerBar: FC = () => {
               backgroundColor="$backgroundMuted">
               <Box
                 height={3}
-                backgroundColor="$primary"
+                backgroundColor="$accent"
                 borderRadius={2}
                 style={{ width: `${progressPercent}%` }}
               />

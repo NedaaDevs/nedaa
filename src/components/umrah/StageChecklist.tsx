@@ -33,10 +33,10 @@ const StageChecklist = ({ items, checklistState, onToggle }: Props) => {
               <Box
                 width={28}
                 height={28}
-                borderRadius={14}
+                borderRadius="$pill"
                 borderWidth={2}
-                borderColor={checked ? "$accentPrimary" : "$outline"}
-                backgroundColor={checked ? "$accentPrimary" : "transparent"}
+                borderColor={checked ? "$accent" : "$outline"}
+                backgroundColor={checked ? "$accent" : "transparent"}
                 alignItems="center"
                 justifyContent="center">
                 {checked && (
@@ -44,7 +44,7 @@ const StageChecklist = ({ items, checklistState, onToggle }: Props) => {
                     from={{ scale: 0 }}
                     animate={{ scale: 1 }}
                     transition={{ type: "timing", duration: 200 }}>
-                    <Icon as={Check} size="xs" color="white" />
+                    <Icon as={Check} size="xs" color="$bg" />
                   </MotiView>
                 )}
               </Box>

@@ -184,7 +184,7 @@ const PlayerBottomSheet: FC = () => {
                 <Box
                   height={4}
                   borderRadius={2}
-                  backgroundColor="$primary"
+                  backgroundColor="$accent"
                   style={{ width: `${progressPercent}%` }}
                 />
               </Box>
@@ -221,13 +221,13 @@ const PlayerBottomSheet: FC = () => {
                 width={72}
                 height={72}
                 borderRadius={36}
-                backgroundColor="$primary"
+                backgroundColor="$accent"
                 alignItems="center"
                 justifyContent="center"
                 opacity={isLoading ? 0.6 : 1}
                 disabled={isLoading}
                 accessibilityLabel={isPlaying ? t("athkar.audio.pause") : t("athkar.audio.play")}>
-                <Icon as={isPlaying ? Pause : Play} size="xl" color="$typographyContrast" />
+                <Icon as={isPlaying ? Pause : Play} size="xl" color="$bg" />
               </Pressable>
 
               {/* Next */}
@@ -260,7 +260,7 @@ const PlayerBottomSheet: FC = () => {
                 accessibilityLabel={t("athkar.audio.playbackRate", { rate: rateLabel })}
                 accessibilityHint={t("athkar.audio.playbackRateHint")}
                 accessibilityValue={{ text: `${rateLabel}x` }}>
-                <Text size="sm" fontWeight="600" color="$primary">
+                <Text size="sm" fontWeight="600" color="$accent">
                   {rateLabel}×
                 </Text>
               </Pressable>

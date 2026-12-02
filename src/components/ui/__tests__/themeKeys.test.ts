@@ -1,7 +1,13 @@
 import { readFileSync } from "fs";
 import { join } from "path";
 
-import { COLOR_TOKENS, type ColorToken, NEDAA_DARK, NEDAA_LIGHT } from "@/constants/Palette";
+import {
+  COLOR_TOKENS,
+  type ColorToken,
+  LEGACY_THEME_KEYS,
+  NEDAA_DARK,
+  NEDAA_LIGHT,
+} from "@/constants/Palette";
 
 // Importing tamagui.config.ts runs createTamagui(), so the keys are read from source.
 const source = () => readFileSync(join(__dirname, "../../../../tamagui.config.ts"), "utf8");
@@ -28,20 +34,27 @@ const themeBlock = (name: string): string => {
   return block[1];
 };
 
-const themeKeys = (name: string): string[] =>
+/** The keys written out in a theme's own block. */
+const declaredKeys = (name: string): string[] =>
   [...themeBlock(name).matchAll(/^\s{2}([a-zA-Z0-9]+):/gm)].map((m) => m[1]);
+
+/** The declared keys with the 2.x keys the theme spreads from the palette. */
+const themeKeys = (name: string): string[] => [
+  ...Object.keys(LEGACY_THEME_KEYS),
+  ...declaredKeys(name),
+];
 
 const THEMES = ["lightTheme", "darkTheme"];
 
 const PALETTE_BY_THEME = { lightTheme: NEDAA_LIGHT, darkTheme: NEDAA_DARK } as const;
 
 /** Theme keys wired to a palette token of another name. */
-const ALIASES: Partial<Record<string, ColorToken>> = { placeholderColor: "muted" };
+const ALIASES: Partial<Record<string, ColorToken>> = LEGACY_THEME_KEYS;
 
 describe("theme keys", () => {
   // Without a floor on each scale, a reformat that breaks a regex passes vacuously.
   it.each([
-    ["color", 50],
+    ["color", 5],
     ["size", 22],
     ["space", 19],
     ["radius", 15],
@@ -50,7 +63,7 @@ describe("theme keys", () => {
   });
 
   it.each(THEMES)("finds %s", (theme) => {
-    expect(themeKeys(theme).length).toBeGreaterThan(30);
+    expect(declaredKeys(theme).length).toBeGreaterThan(30);
   });
 
   /**

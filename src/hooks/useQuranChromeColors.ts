@@ -13,6 +13,8 @@ type ThemeColor = `#${string}`;
 
 export type QuranChromeColors = {
   accent: ThemeColor;
+  /** Text and marks drawn on an `accent` fill. */
+  onAccent: ThemeColor;
   accentWarning: ThemeColor;
   background: ThemeColor;
   cardBackground: ThemeColor;
@@ -25,13 +27,14 @@ export type QuranChromeColors = {
 export const useQuranChromeColors = (): QuranChromeColors => {
   const theme = useTheme();
   return {
-    accent: theme.accentPrimary.val as ThemeColor,
+    accent: theme.accent.val as ThemeColor,
+    onAccent: theme.bg.val as ThemeColor,
     accentWarning: theme.warning.val as ThemeColor,
-    background: theme.background.val as ThemeColor,
-    cardBackground: theme.backgroundSecondary.val as ThemeColor,
-    cardBorder: theme.borderColor.val as ThemeColor,
-    text: theme.color.val as ThemeColor,
-    subtleText: theme.typographySecondary.val as ThemeColor,
-    progressTrack: theme.backgroundMuted.val as ThemeColor,
+    background: theme.bg.val as ThemeColor,
+    cardBackground: theme.raised.val as ThemeColor,
+    cardBorder: theme.hairline.val as ThemeColor,
+    text: theme.fg.val as ThemeColor,
+    subtleText: theme.muted.val as ThemeColor,
+    progressTrack: theme.quietTint.val as ThemeColor,
   };
 };

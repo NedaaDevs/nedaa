@@ -17,7 +17,6 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Pressable } from "@/components/ui/pressable";
 import { Icon } from "@/components/ui/icon";
-import { Spinner } from "@/components/ui/spinner";
 import { HoldToConfirm } from "@/components/ui/hold-to-confirm";
 import { Switch } from "@/components/ui/switch";
 import { Select } from "@/components/ui/select";
@@ -520,17 +519,10 @@ const QadaSettings = () => {
           <Button
             size="lg"
             width="100%"
-            backgroundColor="$accentPrimary"
             marginTop="$4"
             disabled={isSavingSettings || daysError !== null}
             onPress={handleSave}>
-            {isSavingSettings ? (
-              <Spinner size="small" color="$typographyContrast" />
-            ) : (
-              <Button.Text color="$typographyContrast" fontWeight="500">
-                {t("common.save")}
-              </Button.Text>
-            )}
+            {isSavingSettings ? <Button.Spinner /> : <Button.Text>{t("common.save")}</Button.Text>}
           </Button>
         </VStack>
       </ScrollView>

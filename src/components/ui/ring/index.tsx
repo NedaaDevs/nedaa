@@ -30,7 +30,7 @@ const FAINT_TRACK = 0.15;
 export const Ring = ({
   progress,
   size = "md",
-  color = "$accentPrimary",
+  color = "$accent",
   track,
   dashed = false,
 }: Props) => {

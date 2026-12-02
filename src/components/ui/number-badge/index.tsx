@@ -35,8 +35,8 @@ type Props = {
 /** A number in a badge. It keeps a fixed size, so it does not follow the text scale. */
 export const NumberBadge = ({
   n,
-  color = "$accentPrimary",
-  bg = "$background",
+  color = "$accent",
+  bg = "$bg",
   size = "sm",
   badgeStyle = NUMBER_BADGE_STYLE.RING,
   x,

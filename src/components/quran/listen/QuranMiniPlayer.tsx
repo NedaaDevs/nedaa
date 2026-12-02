@@ -266,7 +266,7 @@ export const QuranMiniPlayer = ({ padBottomInset = false }: { padBottomInset?: b
                 style={{
                   height: 4,
                   borderRadius: 2,
-                  backgroundColor: theme.accentPrimary.val,
+                  backgroundColor: theme.accent.val,
                   width: `${displayFrac * 100}%`,
                 }}
               />
@@ -278,7 +278,7 @@ export const QuranMiniPlayer = ({ padBottomInset = false }: { padBottomInset?: b
                   width: 14,
                   height: 14,
                   borderRadius: 7,
-                  backgroundColor: theme.accentPrimary.val,
+                  backgroundColor: theme.accent.val,
                   start: `${displayFrac * 100}%`,
                   marginStart: -7,
                 }}
@@ -304,8 +304,8 @@ export const QuranMiniPlayer = ({ padBottomInset = false }: { padBottomInset?: b
           paddingVertical="$1.5"
           borderRadius={999}
           backgroundColor="$backgroundInteractive">
-          <Icon as={modeIcon} size="xs" color="$accentPrimary" />
-          <Text size="xs" color="$accentPrimary" fontWeight="600">
+          <Icon as={modeIcon} size="xs" color="$accent" />
+          <Text size="xs" color="$accent" fontWeight="600">
             {t(`quran.listen.mode.${listenMode}`)}
           </Text>
         </Pressable>
@@ -328,14 +328,14 @@ export const QuranMiniPlayer = ({ padBottomInset = false }: { padBottomInset?: b
             borderRadius={28}
             alignItems="center"
             justifyContent="center"
-            backgroundColor="$accentPrimary">
+            backgroundColor="$accent">
             {isLoading ? (
-              <Spinner size="small" color="$typographyContrast" />
+              <Spinner size="small" color="$bg" />
             ) : (
               <Icon
                 as={isPlaying ? Pause : Play}
                 size="lg"
-                color="$typographyContrast"
+                color="$bg"
                 // The play triangle points toward playback direction; mirror it in
                 // RTL to match the flipped transport. Pause is symmetric.
                 style={!isPlaying && isRTL ? { transform: [{ scaleX: -1 }] } : undefined}
@@ -361,13 +361,9 @@ export const QuranMiniPlayer = ({ padBottomInset = false }: { padBottomInset?: b
           paddingVertical="$1.5"
           borderRadius={999}
           backgroundColor={timerActive ? "$backgroundInteractive" : "transparent"}>
-          <Icon
-            as={Moon}
-            size="xs"
-            color={timerActive ? "$accentPrimary" : "$typographySecondary"}
-          />
+          <Icon as={Moon} size="xs" color={timerActive ? "$accent" : "$typographySecondary"} />
           {sleepTimerEndsAt !== null && remaining !== null ? (
-            <Text size="xs" color="$accentPrimary" fontWeight="600">
+            <Text size="xs" color="$accent" fontWeight="600">
               {formatDuration(remaining)}
             </Text>
           ) : null}
@@ -393,23 +389,21 @@ export const QuranMiniPlayer = ({ padBottomInset = false }: { padBottomInset?: b
               <ActionsheetItemText color="$typography">
                 {t("quran.listen.timer.off")}
               </ActionsheetItemText>
-              {!timerActive ? <Icon as={Check} size="sm" color="$accentPrimary" /> : null}
+              {!timerActive ? <Icon as={Check} size="sm" color="$accent" /> : null}
             </ActionsheetItem>
             <ActionsheetItem
               onPress={() => applyTimer(() => quranAudioPlayer.setSleepAtSurahEnd())}>
               <ActionsheetItemText color="$typography">
                 {t("quran.listen.timer.endOfSurah")}
               </ActionsheetItemText>
-              {sleepTimerSurahEnd ? <Icon as={Check} size="sm" color="$accentPrimary" /> : null}
+              {sleepTimerSurahEnd ? <Icon as={Check} size="sm" color="$accent" /> : null}
             </ActionsheetItem>
             {TIMER_MINUTES.map((m) => (
               <ActionsheetItem
                 key={m}
                 onPress={() => applyTimer(() => quranAudioPlayer.setSleepAfter(m))}>
                 <ActionsheetItemText color="$typography">{formatDuration(m)}</ActionsheetItemText>
-                {sleepTimerMinutes === m ? (
-                  <Icon as={Check} size="sm" color="$accentPrimary" />
-                ) : null}
+                {sleepTimerMinutes === m ? <Icon as={Check} size="sm" color="$accent" /> : null}
               </ActionsheetItem>
             ))}
           </VStack>

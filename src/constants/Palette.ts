@@ -71,7 +71,7 @@ export const NEDAA_LIGHT = {
   /** A warn pill's or warn glyph tile's fill. */
   warnTint: { oklch: "oklch(57% 0.11 72 / .14)", hex: "#9F6B1E24" },
   /** A success glyph tile's fill: the theme's `$success`, thinned. */
-  successTint: { oklch: "oklch(52.7% 0.137 150 / .14)", hex: "#15803D24" },
+  successTint: { oklch: "oklch(50.5% 0.137 150.1 / .14)", hex: "#05793724" },
   /** A danger glyph tile's fill. */
   dangerTint: { oklch: "oklch(50% 0.14 26 / .12)", hex: "#A43B361F" },
   /** A danger note's outline: the danger colour at half strength. */
@@ -136,6 +136,63 @@ export const NEDAA_DARK = {
 export type ColorToken = keyof typeof NEDAA_LIGHT & keyof typeof NEDAA_DARK;
 
 export const COLOR_TOKENS = Object.keys(NEDAA_LIGHT) as readonly ColorToken[];
+
+/**
+ * Each 2.x theme key and the palette token that answers it. Both themes read
+ * this one table, so a key cannot drift in one brightness only. `success` and
+ * its tint and border are set in tamagui.config.ts.
+ */
+export const LEGACY_THEME_KEYS = {
+  primary: "accent",
+  secondary: "accent",
+  accentPrimary: "accent",
+  primarySubtle: "accentTint",
+  typography: "fg",
+  typographySecondary: "muted",
+  // The ink on an accent or danger fill: the sky colour, as Button sets it.
+  typographyContrast: "bg",
+  color: "fg",
+  colorHover: "fg",
+  colorPress: "fg",
+  colorFocus: "fg",
+  placeholderColor: "muted",
+  background: "bg",
+  backgroundSecondary: "raised",
+  backgroundPrimary: "raised",
+  backgroundElevated: "bar",
+  backgroundInteractive: "quietTint",
+  backgroundMuted: "quietTint",
+  backgroundHover: "pressed",
+  backgroundPress: "pressed",
+  backgroundActive: "pressed",
+  surfaceActive: "pressed",
+  backgroundError: "dangerTint",
+  backgroundWarning: "warnTint",
+  backgroundInfo: "accentTint",
+  outline: "hairline",
+  outlineSecondary: "hairline",
+  borderColor: "hairline",
+  borderColorHover: "hairline",
+  borderColorPress: "border",
+  borderColorFocus: "border",
+  borderError: "dangerEdge",
+  borderWarning: "warn",
+  borderInfo: "accentEdge",
+  error: "danger",
+  warningSubtle: "warnTint",
+  info: "accentText",
+  shadowColor: "shadow",
+} as const satisfies Record<string, ColorToken>;
+
+export type LegacyThemeKey = keyof typeof LEGACY_THEME_KEYS;
+
+/** A palette's answers to the 2.x theme keys. */
+export const legacyThemeKeys = (
+  palette: Record<ColorToken, PaletteEntry>
+): Record<LegacyThemeKey, string> =>
+  Object.fromEntries(
+    Object.entries(LEGACY_THEME_KEYS).map(([key, token]) => [key, palette[token].hex])
+  ) as Record<LegacyThemeKey, string>;
 
 /** The phases whose sky carries a tint; day and night keep the plain surface. */
 type TintedPhase = typeof PHASE.DAWN | typeof PHASE.ASR | typeof PHASE.MAGHRIB;

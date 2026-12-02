@@ -158,17 +158,13 @@ const AthanPlaybackSettings = () => {
           <Box marginHorizontal="$4">
             <Button
               size="lg"
-              backgroundColor="$accentPrimary"
-              borderRadius="$6"
               accessibilityHint={t("a11y.opens", { name: t("notification.customSound.title") })}
               onPress={() => {
                 hapticMedium();
                 router.push("/settings/customSounds");
               }}>
-              <Icon as={Volume1} size="md" color="$typographyContrast" />
-              <Button.Text color="$typographyContrast" fontWeight="600">
-                {t("notification.customSound.manage")}
-              </Button.Text>
+              <Button.Icon as={Volume1} />
+              <Button.Text>{t("notification.customSound.manage")}</Button.Text>
             </Button>
           </Box>
         </VStack>

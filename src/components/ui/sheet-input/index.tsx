@@ -39,7 +39,7 @@ export const SheetInput = ({ ref, variant = "bare", multiline, style, ...props }
     <BottomSheetTextInput
       ref={ref}
       multiline={multiline}
-      placeholderTextColor={theme.placeholderColor?.val}
+      placeholderTextColor={theme.muted?.val}
       style={[
         {
           flex: boxed ? undefined : 1,
@@ -51,7 +51,7 @@ export const SheetInput = ({ ref, variant = "bare", multiline, style, ...props }
         boxed && {
           minHeight: multiline ? 88 : 44,
           borderWidth: 1,
-          borderColor: theme.borderColor?.val,
+          borderColor: theme.hairline?.val,
           backgroundColor: theme.surface2Soft?.val,
           borderRadius: 12,
           textAlignVertical: multiline ? ("top" as const) : ("center" as const),

@@ -98,7 +98,7 @@ export const SwipeToRemove = ({ label, rowLabel, hint, onRemove, children }: Pro
             alignItems="center"
             justifyContent="center"
             backgroundColor="$danger">
-            <Text size="label" fontWeight="600" color="$typographyContrast">
+            <Text size="label" fontWeight="600" color="$bg">
               {label}
             </Text>
           </Pressable>

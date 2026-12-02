@@ -76,10 +76,10 @@ const Select: React.FC<SelectProps> = ({
       <Pressable
         disabled={disabled}
         onPress={handleOpen}
-        borderColor="$outline"
+        borderColor="$hairline"
         borderWidth={1}
         borderRadius="$control"
-        backgroundColor="$backgroundSecondary"
+        backgroundColor="$raised"
         minHeight="$target"
         paddingHorizontal="$stack"
         justifyContent="center"
@@ -91,9 +91,7 @@ const Select: React.FC<SelectProps> = ({
             : accessibilityLabel
         }
         accessibilityState={{ expanded: open }}>
-        <Text color={selectedLabel ? "$typography" : "$typographySecondary"}>
-          {selectedLabel ?? placeholder}
-        </Text>
+        <Text color={selectedLabel ? "$fg" : "$muted"}>{selectedLabel ?? placeholder}</Text>
       </Pressable>
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
@@ -111,11 +109,11 @@ const Select: React.FC<SelectProps> = ({
             style={[
               styles.sheetContainer,
               {
-                backgroundColor: theme.background.val,
+                backgroundColor: theme.bg.val,
                 paddingBottom: insets.bottom || 16,
               },
             ]}>
-            <View style={[styles.handle, { backgroundColor: theme.borderColor.val }]} />
+            <View style={[styles.handle, { backgroundColor: theme.hairline.val }]} />
             <ScrollView
               ref={scrollRef}
               bounces={false}
@@ -129,7 +127,7 @@ const Select: React.FC<SelectProps> = ({
                       <View key={gi}>
                         {group.label && (
                           <Text
-                            color="$typographySecondary"
+                            color="$muted"
                             fontSize="$2"
                             fontWeight="600"
                             paddingHorizontal="$group"
@@ -174,12 +172,12 @@ const SelectOption: React.FC<{
     onPress={() => onSelect(item.value)}
     paddingHorizontal="$group"
     paddingVertical="$stack"
-    backgroundColor={isSelected ? "$backgroundMuted" : "transparent"}
+    backgroundColor={isSelected ? "$quietTint" : "transparent"}
     minHeight="$target"
     accessibilityRole="radio"
     accessibilityState={{ selected: isSelected }}
     accessibilityLabel={item.label}>
-    <Text color="$typography" fontWeight={isSelected ? "600" : "400"}>
+    <Text color="$fg" fontWeight={isSelected ? "600" : "400"}>
       {item.label}
     </Text>
   </Pressable>

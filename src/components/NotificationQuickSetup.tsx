@@ -157,8 +157,8 @@ const NotificationQuickSetup: FC<Props> = ({
           )}
         </VStack>
 
-        <Button onPress={handleApply} size="lg" backgroundColor="$accentPrimary">
-          <Button.Text color="$typographyContrast">{t("notification.applyToAll")}</Button.Text>
+        <Button onPress={handleApply} size="lg">
+          <Button.Text>{t("notification.applyToAll")}</Button.Text>
         </Button>
       </VStack>
     </Box>

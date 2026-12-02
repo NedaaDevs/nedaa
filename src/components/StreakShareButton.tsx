@@ -78,9 +78,9 @@ const StreakShareButton = ({ variant, count }: StreakShareButtonProps) => {
               minHeight={50}
               borderRadius={14}
               opacity={busy ? 0.6 : 1}
-              backgroundColor="$primary">
-              <Icon as={Share2} size="sm" color="$typographyContrast" />
-              <Text fontSize={15} fontWeight="700" color="$typographyContrast">
+              backgroundColor="$accent">
+              <Icon as={Share2} size="sm" color="$bg" />
+              <Text fontSize={15} fontWeight="700" color="$bg">
                 {t("streakShare.shareAction")}
               </Text>
             </XStack>

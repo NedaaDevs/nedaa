@@ -107,7 +107,7 @@ const Text = React.forwardRef<React.ComponentRef<typeof TamaguiText>, TextProps>
         ref={ref}
         fontFamily="$body"
         fontWeight={resolvedWeight}
-        color="$typography"
+        color="$fg"
         letterSpacing={resolveLetterSpacing(sized.fontSize)}
         numberOfLines={isTruncated ? 1 : undefined}
         {...props}
@@ -122,7 +122,7 @@ const Text = React.forwardRef<React.ComponentRef<typeof TamaguiText>, TextProps>
           underline && { textDecorationLine: "underline" as const },
           strikeThrough && { textDecorationLine: "line-through" as const },
           italic && { fontStyle: "italic" as const },
-          highlight && { backgroundColor: theme.backgroundWarning.val },
+          highlight && { backgroundColor: theme.warnTint.val },
           sub && { fontSize: 12 * m },
           numeric && { fontVariant: ["tabular-nums" as const] },
           style,

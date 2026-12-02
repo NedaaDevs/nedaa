@@ -27,14 +27,14 @@ const CardFrame = styled(YStack, {
       outline: {
         backgroundColor: "transparent",
         borderWidth: 1,
-        borderColor: "$outline",
+        borderColor: "$hairline",
       },
       ghost: {
         backgroundColor: "transparent",
         borderRadius: 0,
       },
       filled: {
-        backgroundColor: "$backgroundMuted",
+        backgroundColor: "$quietTint",
       },
       // Nested in a sheet: the thinned panel tone; glass never lies on glass.
       panel: {

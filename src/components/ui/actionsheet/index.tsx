@@ -574,7 +574,7 @@ const ActionsheetItem = styled(View, {
   borderRadius: "$2",
   gap: "$3",
   pressStyle: {
-    backgroundColor: "$backgroundMuted",
+    backgroundColor: "$quietTint",
   },
 });
 
@@ -583,7 +583,7 @@ const ActionsheetItem = styled(View, {
 const ActionsheetItemTextFrame = styled(TamaguiText, {
   name: "ActionsheetItemText",
   fontFamily: "$body",
-  color: "$typography",
+  color: "$fg",
   ...(Platform.OS === PlatformType.ANDROID && { paddingEnd: 4 }),
 });
 
@@ -616,7 +616,7 @@ type ActionsheetIconProps = {
 const ActionsheetIcon: React.FC<ActionsheetIconProps> = ({
   as: IconComponent,
   size = 20,
-  color = "$typography",
+  color = "$fg",
 }) => <IconComponent size={size} color={useThemeColor(color)} />;
 ActionsheetIcon.displayName = "ActionsheetIcon";
 

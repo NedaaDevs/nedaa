@@ -141,11 +141,11 @@ const StepCardContent = ({ step }: Props) => {
           <Box
             width={64}
             height={64}
-            borderRadius={32}
-            backgroundColor="$accentPrimary"
+            borderRadius="$pill"
+            backgroundColor="$accent"
             alignItems="center"
             justifyContent="center">
-            <Text size="2xl" fontWeight="700" color="white">
+            <Text size="2xl" fontWeight="700" color="$bg">
               {formatNumberToLocale(String(step.lapNumber ?? ""))}
             </Text>
           </Box>
