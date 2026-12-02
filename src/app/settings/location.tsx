@@ -28,14 +28,14 @@ const LocationContent = () => {
         paddingTop: insets.top,
         paddingBottom: insets.bottom,
       }}>
-      <SkyOccluder>
+      <SkyOccluder column>
         <ScreenHeader
           title={t("settings.location.title")}
           back={{ fallback: BACK_DESTINATION.SETTINGS }}
         />
       </SkyOccluder>
 
-      <SkyOccluder>
+      <SkyOccluder column>
         <ScreenContent paddingTop="$2" paddingBottom="$8" gap="$section">
           <LocationRoot />
         </ScreenContent>

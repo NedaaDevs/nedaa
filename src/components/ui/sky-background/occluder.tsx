@@ -1,6 +1,7 @@
 import { createContext, use, useEffect, useId, useRef, type ReactNode } from "react";
 import { View, type ViewInstance, type ViewProps } from "react-native";
 
+import { EXPANDED_WIDTH, useCentredOnExpanded } from "@/components/ui/expanded";
 import { SCREEN_GUTTER, ScreenGutterContext } from "@/components/ui/screen-content";
 import {
   StatusBarFadeScrollView,
@@ -23,16 +24,19 @@ type OccluderProps = {
   children: ReactNode;
   /** Sizes the box to the text; a stretched box would dim over empty sky. */
   style?: ViewProps["style"];
+  /** True around a screen's header or content column: the box takes the column's width. */
+  column?: boolean;
   testID?: ViewProps["testID"];
 };
 
 /** Text over the sky: a sun or moon behind it dims, so the text reads. */
-export const SkyOccluder = ({ children, style, testID }: OccluderProps) => {
+export const SkyOccluder = ({ children, style, column = false, testID }: OccluderProps) => {
   const registry = use(SkyOccluderContext);
   const id = useId();
   const view = useRef<ViewInstance>(null);
   const report = registry?.report;
   const epoch = registry?.epoch;
+  const capped = useCentredOnExpanded(EXPANDED_WIDTH.COLUMN);
 
   const measure = () => {
     if (report) void measureInWindow(view.current).then((box) => report(id, box));
@@ -46,7 +50,7 @@ export const SkyOccluder = ({ children, style, testID }: OccluderProps) => {
   useEffect(() => () => report?.(id, null), [report, id]);
 
   return (
-    <View ref={view} testID={testID} style={style} onLayout={measure}>
+    <View ref={view} testID={testID} style={[column && capped, style]} onLayout={measure}>
       {children}
     </View>
   );

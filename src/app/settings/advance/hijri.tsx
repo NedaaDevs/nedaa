@@ -56,7 +56,7 @@ const HijriContent = () => {
         paddingTop: insets.top,
         paddingBottom: insets.bottom,
       }}>
-      <SkyOccluder>
+      <SkyOccluder column>
         <ScreenHeader
           title={t("settings.hijri.date.title")}
           back={{ fallback: BACK_DESTINATION.SETTINGS_PROVIDER }}

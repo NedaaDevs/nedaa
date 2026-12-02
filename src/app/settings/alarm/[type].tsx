@@ -206,7 +206,7 @@ const AlarmTypeSettingsScreen = () => {
           paddingTop: insets.top,
           paddingBottom: insets.bottom,
         }}>
-        <SkyOccluder>
+        <SkyOccluder column>
           <ScreenHeader
             title={fajr ? t("alarm.settings.fajrAlarm") : t("alarm.settings.fridayAlarm")}
             subtitle={
@@ -219,7 +219,7 @@ const AlarmTypeSettingsScreen = () => {
         </SkyOccluder>
 
         <View onLayout={({ nativeEvent }) => (contentY.current = nativeEvent.layout.y)}>
-          <SkyOccluder>
+          <SkyOccluder column>
             <ScreenContent paddingTop="$2" paddingBottom="$8" gap="$section">
               <ListGroup>
                 <SwitchGroup

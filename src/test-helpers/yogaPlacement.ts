@@ -104,6 +104,7 @@ const build = (engine: Yoga, config: YogaConfig, { style, children = [] }: YogaB
   node.setFlexBasis(length(style.flexBasis));
   node.setWidth(length(style.width));
   node.setMinWidth(length(style.minWidth));
+  node.setMaxWidth(length(style.maxWidth));
   INSETS.forEach(([key, edge]) => node.setPosition(edge, length(style[key])));
   MARGINS.forEach(([key, edge]) => node.setMargin(edge, length(style[key])));
   PADDINGS.forEach(([key, edge]) => node.setPadding(edge, length(style[key])));

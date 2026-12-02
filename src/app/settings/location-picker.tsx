@@ -53,14 +53,14 @@ const PickerContent = () => {
         paddingTop: insets.top,
         paddingBottom: insets.bottom,
       }}>
-      <SkyOccluder>
+      <SkyOccluder column>
         <ScreenHeader
           title={t(TITLES[view])}
           back={{ fallback: BACK_DESTINATION.SETTINGS_LOCATION }}
         />
       </SkyOccluder>
 
-      <SkyOccluder>
+      <SkyOccluder column>
         <ScreenContent paddingTop="$2" paddingBottom="$8">
           {view === CITY_PICKER_VIEW.LIST ? (
             <CityPicker onPick={handOver} onEnterCoordinates={openCoordinates} />

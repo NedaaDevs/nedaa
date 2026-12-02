@@ -82,7 +82,7 @@ export default function PrivacyScreen() {
           paddingTop: insets.top,
           paddingBottom: insets.bottom,
         }}>
-        <SkyOccluder>
+        <SkyOccluder column>
           <ScreenHeader
             title={t("settings.privacy.title")}
             subtitle={t("settings.privacy.intro")}
@@ -90,7 +90,7 @@ export default function PrivacyScreen() {
           />
         </SkyOccluder>
 
-        <SkyOccluder>
+        <SkyOccluder column>
           <ScreenContent paddingTop="$2" paddingBottom="$8" gap="$section">
             <Section title={t("settings.privacy.leaves.title")} kind={SECTION_KIND.LABEL}>
               <ListGroup>

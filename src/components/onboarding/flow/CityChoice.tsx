@@ -127,21 +127,25 @@ export const StepCityPicker = ({
   }, []);
 
   return (
-    <ScreenContent flex={1} paddingTop="$4" gap="$3">
-      <StepHeading
-        headingRef={headingRef}
-        onHeadingLayout={onHeadingLayout}
-        progress={progress}
-        title={t(coordinates ? "location.coordinates.title" : "location.picker.title")}
-      />
-      <LocationUpdateProgress run={run} onRetry={retryPick} />
-      {/* Either view grows with the text size, so it scrolls. */}
+    <VStack flex={1} paddingTop="$4" gap="$3">
+      <ScreenContent gap="$3">
+        <StepHeading
+          headingRef={headingRef}
+          onHeadingLayout={onHeadingLayout}
+          progress={progress}
+          title={t(coordinates ? "location.coordinates.title" : "location.picker.title")}
+        />
+        <LocationUpdateProgress run={run} onRetry={retryPick} />
+      </ScreenContent>
+      {/* Either view grows with the text size, so it scrolls. The scroll view
+          spans the window, so a drag beside the column scrolls it too. */}
       <SkyScrollView
+        testID={ONBOARDING_PART.CITY_SCROLL}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         automaticallyAdjustKeyboardInsets
         showsVerticalScrollIndicator={false}>
-        <VStack paddingBottom="$4">
+        <ScreenContent testID={ONBOARDING_PART.CITY_BODY} paddingBottom="$4">
           {coordinates ? (
             <CoordinateEntry onSave={pick} />
           ) : (
@@ -150,8 +154,8 @@ export const StepCityPicker = ({
               onEnterCoordinates={() => setView(CITY_PICKER_VIEW.COORDINATES)}
             />
           )}
-        </VStack>
+        </ScreenContent>
       </SkyScrollView>
-    </ScreenContent>
+    </VStack>
   );
 };

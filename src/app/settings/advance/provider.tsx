@@ -95,7 +95,7 @@ const CalculationContent = () => {
           // The bar draws its own inset while it shows.
           paddingBottom: state === STICKY_ACTION_STATE.HIDDEN ? insets.bottom : 0,
         }}>
-        <SkyOccluder>
+        <SkyOccluder column>
           <ScreenHeader
             title={t("settings.advance.provider.title")}
             subtitle={

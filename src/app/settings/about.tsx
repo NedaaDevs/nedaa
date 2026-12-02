@@ -131,7 +131,7 @@ export default function AboutScreen() {
           paddingTop: insets.top,
           paddingBottom: insets.bottom,
         }}>
-        <SkyOccluder>
+        <SkyOccluder column>
           <ScreenHeader
             title={t("settings.about.title")}
             subtitle={t("settings.about.intro")}
@@ -139,7 +139,7 @@ export default function AboutScreen() {
           />
         </SkyOccluder>
 
-        <SkyOccluder>
+        <SkyOccluder column>
           <ScreenContent paddingTop="$2" paddingBottom="$8" gap="$section">
             <AboutBrand />
 

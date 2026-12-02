@@ -78,11 +78,11 @@ export default function SettingsScreen() {
           paddingTop: insets.top,
           paddingBottom: Math.max(tabBarInset, insets.bottom),
         }}>
-        <SkyOccluder>
+        <SkyOccluder column>
           <ScreenHeader title={t("settings.title")} back />
         </SkyOccluder>
 
-        <SkyOccluder>
+        <SkyOccluder column>
           <ScreenContent paddingTop="$2" paddingBottom="$8" gap="$section">
             {SETTINGS_LAYOUT.map(({ id, labelKey, rows }) => {
               const shown = rows.filter((row) => !hidden[row]);

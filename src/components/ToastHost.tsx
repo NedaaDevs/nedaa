@@ -13,6 +13,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
+import { EXPANDED_WIDTH, useCentredOnExpanded } from "@/components/ui/expanded";
 import { Toast, toastLabel } from "@/components/ui/toast";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { SPRING } from "@/constants/Motion";
@@ -58,6 +59,8 @@ export const ToastHost = () => {
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const screenReader = useScreenReader();
+  // Lines up with a dialog on an expanded window; the swipe follows the toast, not the row.
+  const centred = useCentredOnExpanded(EXPANDED_WIDTH.DIALOG);
   const opacity = useSharedValue(0);
   const offset = useSharedValue(0);
   const feedback = {
@@ -152,7 +155,7 @@ export const ToastHost = () => {
         motion,
       ]}>
       <GestureDetector gesture={swipe}>
-        <Animated.View>
+        <Animated.View style={centred}>
           <Toast
             key={shown.id}
             kind={shown.kind}

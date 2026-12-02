@@ -63,6 +63,8 @@ export const LAST_STEP: Record<OnboardingPath, OnboardingStepId> = {
 /** testIDs of the flow's parts, for the Maestro flows and the tests. */
 export const ONBOARDING_PART = {
   FRAME: "onboarding-frame",
+  TOP_BAR: "onboarding-top-bar",
+  BOTTOM_BAR: "onboarding-bottom-bar",
   CONTINUE: "onboarding-continue",
   SKIP: "onboarding-skip",
   BACK: "onboarding-back",
@@ -76,6 +78,9 @@ export const ONBOARDING_PART = {
   /** The location step's choice of a city by hand. */
   LOCATION_CITY: "onboarding-location-city",
   CHOOSE_CITY: "onboarding-choose-city",
+  /** The city picker's scroll view, and the column it scrolls. */
+  CITY_SCROLL: "onboarding-city-scroll",
+  CITY_BODY: "onboarding-city-body",
   NOTIFICATIONS_DENIED: "onboarding-notifications-denied",
   ALARM_TURN_ON: "onboarding-alarm-turn-on",
   ALARM_LATER: "onboarding-alarm-later",

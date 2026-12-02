@@ -38,7 +38,11 @@ import { AppLogger } from "@/utils/appLogger";
 import { focusOn } from "@/utils/accessibilityFocus";
 
 /** Test ids for the editor's parts. */
-export const CUSTOM_EDITOR_PART = { STEPPER: "custom-athkar-stepper" } as const;
+export const CUSTOM_EDITOR_PART = {
+  ROOT: "custom-athkar-editor",
+  CONTENT: "custom-athkar-content",
+  STEPPER: "custom-athkar-stepper",
+} as const;
 
 /** Three Arabic line boxes and the field's inset; a longer dhikr grows the field. */
 const DHIKR_MIN_HEIGHT = "$24";
@@ -181,14 +185,19 @@ export const CustomAthkarEditor = ({
     ]);
 
   return (
-    <Background>
+    <Background testID={CUSTOM_EDITOR_PART.ROOT}>
       <ScreenHeader
+        column
         title={title}
         subtitle={t("athkar.customAthkar.subtitle")}
         back={{ fallback: BACK_DESTINATION.ATHKAR }}
       />
       <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-        <ScreenContent paddingTop="$2" paddingBottom="$section" gap="$section">
+        <ScreenContent
+          testID={CUSTOM_EDITOR_PART.CONTENT}
+          paddingTop="$2"
+          paddingBottom="$section"
+          gap="$section">
           <VStack gap="$inline">
             <Text size="label" fontWeight="600" color="$muted">
               {t("athkar.customAthkar.nameLabel")}

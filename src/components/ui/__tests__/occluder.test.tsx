@@ -1,5 +1,5 @@
 import React from "react";
-import { Platform, Text } from "react-native";
+import { Platform, Text, View } from "react-native";
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
 
 import {
@@ -9,8 +9,11 @@ import {
 } from "@/components/ui/sky-background/occluder";
 import { SKY_PART } from "@/components/ui/sky-background/parts";
 import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
-import { PlatformType } from "@/enums/app";
+import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
+import { AppDirection, PlatformType } from "@/enums/app";
 import { renderWithTheme } from "@/test-helpers/theme";
+import { PHONE, WINDOW_ROWS, cappedSpan, setWindow } from "@/test-helpers/window";
+import { YOGA_ERRATA, layOutHost } from "@/test-helpers/yogaPlacement";
 import { statusBarFade, statusBarMaskImage } from "@/utils/sky";
 
 const mockMeasure = jest.fn(() => Promise.resolve({ x: 0, y: 0, width: 10, height: 10 }));
@@ -29,6 +32,50 @@ const Registry = ({ children }: { children: React.ReactNode }) => {
   const registry = { report: jest.fn(), epoch, remeasure: () => setEpoch((n) => n + 1) };
   return <SkyOccluderContext value={registry}>{children}</SkyOccluderContext>;
 };
+
+beforeEach(() => setWindow(PHONE));
+
+// A block that heads or holds the column dims only the sky behind the column.
+describe("SkyOccluder around the column", () => {
+  const ROOT = "root";
+  const BLOCK = "block";
+
+  const spanOf = async (window: (typeof WINDOW_ROWS)[number], isRTL: boolean, column: boolean) => {
+    await setWindow(window);
+    await renderWithTheme(
+      <View testID={ROOT}>
+        <SkyOccluder testID={BLOCK} column={column}>
+          <Text>Isha</Text>
+        </SkyOccluder>
+      </View>,
+      { isRTL }
+    );
+    const layout = await layOutHost(screen.getByTestId(ROOT), {
+      width: window.width,
+      direction: isRTL ? AppDirection.RTL : AppDirection.LTR,
+      errata: YOGA_ERRATA.REACT_NATIVE,
+    });
+    return layout.span(screen.getByTestId(BLOCK));
+  };
+
+  const ROWS = WINDOW_ROWS.flatMap((window) =>
+    [false, true].map((isRTL) => ({ ...window, isRTL }))
+  );
+
+  it.each(ROWS)(
+    "$name $orientation ($width x $height), RTL $isRTL",
+    async ({ isRTL, ...window }) => {
+      expect(await spanOf(window, isRTL, true)).toEqual(cappedSpan(window, EXPANDED_WIDTH.COLUMN));
+    }
+  );
+
+  it.each(ROWS)(
+    "$name $orientation, RTL $isRTL: a free block spans the window",
+    async ({ isRTL, ...window }) => {
+      expect(await spanOf(window, isRTL, false)).toEqual({ left: 0, width: window.width });
+    }
+  );
+});
 
 describe("SkyScrollView", () => {
   // Content above the scroll view can push it down without moving any block

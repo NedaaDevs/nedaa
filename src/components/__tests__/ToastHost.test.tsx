@@ -2,16 +2,18 @@
 // as it loads, and the host must bind to the mock below, not to its empty one.
 import { ToastHost, TOAST_HOST_PART, TOAST_HOST_GESTURE } from "@/components/ToastHost";
 import { cancelAnimation, ReduceMotion, withSpring, withTiming } from "react-native-reanimated";
-import { AccessibilityInfo, StyleSheet } from "react-native";
+import { AccessibilityInfo, StyleSheet, View } from "react-native";
 import { act, userEvent } from "@testing-library/react-native";
 import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import { renderRouter, screen } from "expo-router/testing-library";
 
 import { MessageToast } from "@/components/feedback/MessageToast";
-import { TOAST_DWELL_MS, TOAST_GAP, TOAST_KIND, TOAST_MOTION } from "@/constants/Toast";
+import { TOAST_PART } from "@/components/ui/toast";
+import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
+import { TOAST_DWELL_MS, TOAST_EDGE, TOAST_GAP, TOAST_KIND, TOAST_MOTION } from "@/constants/Toast";
 import { SPRING } from "@/constants/Motion";
-import { AppLocale } from "@/enums/app";
+import { AppDirection, AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { useTabBarFrameStore } from "@/stores/tabBarFrame";
 import { useToastStore } from "@/stores/toast";
@@ -19,6 +21,8 @@ import { ThemeProvider } from "@/test-helpers/theme";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { clearHaptics, firedHaptics } from "@/test-helpers/hapticMock";
+import { PHONE, WINDOW_ROWS, cappedSpan, setWindow } from "@/test-helpers/window";
+import { YOGA_ERRATA, layOutHost } from "@/test-helpers/yogaPlacement";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
@@ -40,6 +44,8 @@ const renderHost = (initialUrl = BACK_DESTINATION.HOME.href as string) =>
 
 const bottom = () =>
   StyleSheet.flatten(screen.getByTestId(TOAST_HOST_PART.FRAME).props.style).bottom as number;
+
+beforeEach(() => setWindow(PHONE));
 
 describe("ToastHost", () => {
   beforeEach(async () => {
@@ -261,4 +267,43 @@ describe("ToastHost", () => {
 
     expect(bottom()).toBe(TOAST_GAP);
   });
+});
+
+const HOST_ROOT = "toast-host-root";
+
+describe("ToastHost on every window", () => {
+  beforeEach(() => {
+    useToastStore.setState({ toast: null });
+    useTabBarFrameStore.setState({ height: 0 });
+  });
+
+  it.each(WINDOW_ROWS.flatMap((window) => [false, true].map((isRTL) => ({ window, isRTL }))))(
+    "$window.name $window.orientation ($window.width x $window.height), RTL $isRTL",
+    async ({ window, isRTL }) => {
+      await setWindow(window);
+      await renderRouter(
+        {
+          [BACK_DESTINATION.HOME.route]: () => (
+            <View testID={HOST_ROOT}>
+              <ToastHost />
+            </View>
+          ),
+        },
+        {
+          initialUrl: BACK_DESTINATION.HOME.href,
+          wrapper: ({ children }) => <ThemeProvider isRTL={isRTL}>{children}</ThemeProvider>,
+        }
+      );
+      await act(() => MessageToast.showSuccess("Saved"));
+
+      const layout = await layOutHost(screen.getByTestId(HOST_ROOT), {
+        width: window.width,
+        direction: isRTL ? AppDirection.RTL : AppDirection.LTR,
+        errata: YOGA_ERRATA.REACT_NATIVE,
+      });
+      expect(layout.span(screen.getByTestId(TOAST_PART.FRAME))).toEqual(
+        cappedSpan(window, EXPANDED_WIDTH.DIALOG, TOAST_EDGE)
+      );
+    }
+  );
 });

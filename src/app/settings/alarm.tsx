@@ -136,7 +136,7 @@ const AlarmHubFrame = ({ subtitle, children }: { subtitle?: string; children: Re
           paddingTop: insets.top,
           paddingBottom: insets.bottom,
         }}>
-        <SkyOccluder>
+        <SkyOccluder column>
           <ScreenHeader
             title={t("alarm.settings.title")}
             subtitle={subtitle}

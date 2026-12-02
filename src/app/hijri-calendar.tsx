@@ -511,6 +511,7 @@ const HijriCalendarScreen = () => {
         contentContainerStyle={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
         <SkyOccluder>
           <ScreenHeader
+            column={false}
             title={t("hijriCalendar.title")}
             back={{ fallback: BACK_DESTINATION.TOOLS }}
             action={
@@ -530,6 +531,7 @@ const HijriCalendarScreen = () => {
 
         <ScreenContent
           testID={HIJRI_CALENDAR_TEST_ID.CONTENT}
+          fullWidth
           paddingBottom="$section"
           gap="$group"
           onTouchStart={release}

@@ -111,7 +111,7 @@ const PreferencesContent = () => {
         paddingTop: insets.top,
         paddingBottom: insets.bottom,
       }}>
-      <SkyOccluder>
+      <SkyOccluder column>
         <ScreenHeader
           title={t("settings.preferences.title")}
           subtitle={t("settings.preferences.intro")}

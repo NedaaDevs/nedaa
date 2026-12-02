@@ -56,6 +56,7 @@ const ContinueBar = ({ progress, onPress }: { progress: ActiveProgress; onPress:
   const label = t("umrah.home.continueRite", { rite });
   return (
     <StickyActionBar
+      fullWidth
       state={STICKY_ACTION_STATE.READY}
       label={label}
       busyStatus={label}
@@ -208,6 +209,7 @@ const UmrahHomeScreen = () => {
       {/* An unfinished Umrah offers its choices in the card instead. */}
       {!progress ? (
         <StickyActionBar
+          fullWidth
           state={STICKY_ACTION_STATE.READY}
           label={t("umrah.startUmrah")}
           busyStatus={t("umrah.startUmrah")}

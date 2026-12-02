@@ -49,7 +49,7 @@ const TextSizeContent = () => {
         paddingTop: insets.top,
         paddingBottom: insets.bottom,
       }}>
-      <SkyOccluder>
+      <SkyOccluder column>
         <ScreenHeader
           title={t("settings.textSize.title")}
           subtitle={t("settings.textSize.intro")}
