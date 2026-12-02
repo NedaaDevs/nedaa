@@ -65,6 +65,7 @@ const record = (id: string, overrides: Partial<UmrahRecord> = {}): UmrahRecord =
   correctedAt: null,
   finishedBy: UMRAH_FINISH.COMPLETE,
   seen: false,
+  resumed: false,
   ...overrides,
 });
 
@@ -113,11 +114,17 @@ describe("umrah history storage", () => {
       correctedAt: null,
       finishedBy: UMRAH_FINISH.COMPLETE,
       seen: true,
+      resumed: false,
     });
   });
 
   it("can run its setup again on a table that already has the columns", async () => {
     await expect(UmrahDB.initialize()).resolves.toBeUndefined();
+  });
+
+  it("reads back a resumed record as resumed", async () => {
+    await UmrahDB.saveRecord(record("resumed", { resumed: true }));
+    expect(await saved("resumed")).toEqual(record("resumed", { resumed: true }));
   });
 
   it("reads back a new record with its visits", async () => {

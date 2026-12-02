@@ -1,4 +1,4 @@
-import { ScrollView } from "react-native";
+import { ScrollView, useWindowDimensions } from "react-native";
 import { useTranslation } from "react-i18next";
 import Animated, { FadeIn } from "react-native-reanimated";
 
@@ -16,14 +16,30 @@ import { NumberBadge } from "@/components/ui/number-badge";
 import { useUmrahGuideStore } from "@/stores/umrahGuide";
 import { useHaptic } from "@/hooks/useHaptic";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
-import type { Gender } from "@/types/umrah";
+import { UMRAH_AUDIENCE_ORDER, UMRAH_AUDIENCE_TEXT } from "@/constants/UmrahGuide";
+import { UMRAH_AUDIENCE, type Gender } from "@/enums/umrah";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
+
+/** A figure's full size, and the scroll view's side padding around it. */
+const FIGURE_SIZE = 180;
+const SIDE_PADDING = 16;
 
 export default function IhramScreen() {
   const { t } = useTranslation();
   const selectionHaptic = useHaptic(HAPTIC_FEEDBACK.SELECTION);
   const { selectedGender, setSelectedGender } = useUmrahGuideStore();
   const reduceMotion = useReducedMotion();
+
+  const showsMen = selectedGender === UMRAH_AUDIENCE.MAN || selectedGender === UMRAH_AUDIENCE.BOTH;
+  const showsWomen =
+    selectedGender === UMRAH_AUDIENCE.WOMAN || selectedGender === UMRAH_AUDIENCE.BOTH;
+
+  // Two figures share one row, so each takes half the width it can use.
+  const { width } = useWindowDimensions();
+  const figureSize =
+    showsMen && showsWomen
+      ? Math.min(FIGURE_SIZE, Math.floor((width - SIDE_PADDING * 2) / 2))
+      : FIGURE_SIZE;
 
   const handleGenderSelect = async (gender: Gender) => {
     await selectionHaptic();
@@ -34,19 +50,20 @@ export default function IhramScreen() {
     <Background>
       <ScreenHeader variant="bar" title={t("umrah.prepare.ihram")} back />
 
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40, gap: 20 }}>
+      <ScrollView
+        contentContainerStyle={{ paddingHorizontal: SIDE_PADDING, paddingBottom: 40, gap: 20 }}>
         <HStack
           gap="$3"
           paddingTop="$4"
           accessibilityRole="radiogroup"
           accessibilityLabel={t("a11y.umrah.genderSelect")}>
-          {(["male", "female"] as const).map((gender) => (
+          {UMRAH_AUDIENCE_ORDER.map((gender) => (
             <Pressable
               key={gender}
               flex={1}
               onPress={() => handleGenderSelect(gender)}
               accessibilityRole="radio"
-              accessibilityLabel={t(`umrah.prepare.gender.${gender}`)}
+              accessibilityLabel={t(UMRAH_AUDIENCE_TEXT[gender].title)}
               accessibilityState={{ selected: selectedGender === gender }}>
               <Box
                 padding="$4"
@@ -62,7 +79,7 @@ export default function IhramScreen() {
                   size="lg"
                   fontWeight="700"
                   color={selectedGender === gender ? "white" : "$typography"}>
-                  {t(`umrah.prepare.gender.${gender}`)}
+                  {t(UMRAH_AUDIENCE_TEXT[gender].title)}
                 </Text>
               </Box>
             </Pressable>
@@ -72,22 +89,20 @@ export default function IhramScreen() {
         {selectedGender && (
           <Animated.View entering={reduceMotion ? undefined : FadeIn.duration(300)}>
             <VStack gap="$4">
-              <Box
-                alignItems="center"
+              <HStack
+                justifyContent="center"
                 paddingVertical="$2"
                 accessible={false}
                 importantForAccessibility="no-hide-descendants">
-                {selectedGender === "male" ? <IhramMale size={180} /> : <IhramFemale size={180} />}
-              </Box>
+                {showsMen ? <IhramMale size={figureSize} /> : null}
+                {showsWomen ? <IhramFemale size={figureSize} /> : null}
+              </HStack>
 
-              <VStack gap="$3">
-                <Text size="md" fontWeight="600" color="$typography">
-                  {t(
-                    `umrah.prepare.ihram.${selectedGender === "male" ? "menTitle" : "womenTitle"}`
-                  )}
-                </Text>
-
-                {selectedGender === "male" ? (
+              {showsMen ? (
+                <VStack gap="$3">
+                  <Text size="md" fontWeight="600" color="$typography">
+                    {t("umrah.prepare.ihram.menTitle")}
+                  </Text>
                   <VStack gap="$2.5">
                     <NumberedItem n={1} text={t("umrah.prepare.ihram.menRida")} />
                     <NumberedItem n={2} text={t("umrah.prepare.ihram.menIzar")} />
@@ -95,7 +110,14 @@ export default function IhramScreen() {
                       {t("umrah.prepare.ihram.menRules")}
                     </Text>
                   </VStack>
-                ) : (
+                </VStack>
+              ) : null}
+
+              {showsWomen ? (
+                <VStack gap="$3">
+                  <Text size="md" fontWeight="600" color="$typography">
+                    {t("umrah.prepare.ihram.womenTitle")}
+                  </Text>
                   <VStack gap="$2.5">
                     <NumberedItem n={1} text={t("umrah.prepare.ihram.womenHijab")} />
                     <NumberedItem n={2} text={t("umrah.prepare.ihram.womenHands")} />
@@ -103,8 +125,8 @@ export default function IhramScreen() {
                       {t("umrah.prepare.ihram.womenClothing")}
                     </Text>
                   </VStack>
-                )}
-              </VStack>
+                </VStack>
+              ) : null}
 
               <Divider />
 

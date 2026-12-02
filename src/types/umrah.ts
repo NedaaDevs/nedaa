@@ -9,6 +9,8 @@ export type DuaContent = {
   translation: Record<string, string>;
   audioKey?: string;
   source: string;
+  /** Who said it and who narrated it, shown under the du'a in every language. */
+  narrationKey?: string;
   hadithSource?: string;
   hadithTranslation?: string;
   repeatCount?: number;
@@ -68,6 +70,8 @@ export type UmrahRecord = {
   finishedBy: UmrahFinish;
   /** Whether the record has been opened. A new record starts false. */
   seen: boolean;
+  /** Went on after a long absence: its total is the sum of its visits. */
+  resumed: boolean;
 };
 
 export type ActiveProgress = {
@@ -79,11 +83,13 @@ export type ActiveProgress = {
   openVisit: OpenVisit | null;
   /** Set only for an Umrah begun before visits were kept. */
   legacyStartedAt: string | null;
-  /** The last step taken; the auto reset counts from it. */
+  /** The last step taken; the time away counts from it. */
   updatedAt: string;
+  /** Set once the Umrah goes on after a long absence; absent until then. */
+  resumedAfterAbsence?: boolean;
 };
 
-export type Gender = "male" | "female";
+export type { Gender } from "@/enums/umrah";
 
 export type MiqatId =
   "dhul-hulayfah" | "juhfah" | "yalamlam" | "qarn-al-manazil" | "dhat-irq" | "tanim";

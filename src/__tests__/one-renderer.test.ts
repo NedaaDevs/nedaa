@@ -558,6 +558,18 @@ const ONE_RENDERER: readonly Rule[] = [
     drawsWith: /<DaySimulator\b/,
     home: "components/today/DaySimulator.tsx",
   },
+  // The Umrah's finish screen and Past Umrahs say a total in the same words.
+  {
+    concept: "an Umrah's total time",
+    shows: /\bdurationMinutes\b/,
+    within: /^(app\/umrah|components\/umrah)\/.*\.tsx$/,
+    drawsWith: /\bdurationText\(/,
+    home: "utils/durationText.ts",
+    fails: {
+      path: "components/umrah/Fixture.tsx",
+      text: "return <Text>{`${Math.floor(record.durationMinutes / 60)}h`}</Text>;",
+    },
+  },
   // The Qada home, its batches and the batch sheet name a batch the same way.
   {
     concept: "a Qada batch's name, date added and days left",

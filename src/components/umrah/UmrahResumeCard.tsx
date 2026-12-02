@@ -1,0 +1,207 @@
+import { useTranslation } from "react-i18next";
+import { differenceInHours } from "date-fns";
+import { formatInTimeZone } from "date-fns-tz";
+
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Text } from "@/components/ui/text";
+import { VStack } from "@/components/ui/vstack";
+import { UMRAH_STAGES, UMRAH_TIME_ZONE } from "@/constants/UmrahGuide";
+import { UMRAH_RESUME, type UmrahResume } from "@/enums/umrah";
+import { useClockTime } from "@/hooks/useClockTime";
+import { useAppStore } from "@/stores/app";
+import { usePreferencesStore } from "@/stores/preferences";
+import type { ActiveProgress } from "@/types/umrah";
+import { getDateLocale } from "@/utils/date";
+import { localizeDigits } from "@/utils/digits";
+import { makkahDaysBetween } from "@/utils/umrahResume";
+
+/** Test ids for the card and its actions. */
+export const UMRAH_RESUME_PART = {
+  CARD: "umrah-resume-card",
+  CONTINUE: "umrah-resume-continue",
+  FINISH: "umrah-resume-finish",
+  START_NEW: "umrah-resume-start-new",
+} as const;
+
+/** The rite and step the person is on, as the guide names them. */
+export const useUmrahPlace = (progress: ActiveProgress) => {
+  const { t } = useTranslation();
+  const stage = UMRAH_STAGES[progress.currentStageIndex];
+  const step = stage?.steps[progress.currentStepIndex];
+  const rite = stage ? t(stage.titleKey) : "";
+  const stepTitle = step ? t(step.titleKey, { number: step.lapNumber }) : null;
+  return {
+    rite,
+    /** The step, for the lap steps that name where the person stands. */
+    lapStep: step?.type === "lap" ? stepTitle : null,
+    place:
+      step?.type === "lap" && stepTitle
+        ? t("umrah.home.riteStep", { rite, step: stepTitle })
+        : rite,
+    direction:
+      step?.lapDirection === "safaToMarwa"
+        ? t("umrah.home.toMarwa")
+        : step?.lapDirection === "marwaToSafa"
+          ? t("umrah.home.toSafa")
+          : null,
+  };
+};
+
+type LongAbsenceActions = {
+  onContinue: () => void;
+  /** Absent when nothing was timed, so there is no record to save. */
+  onFinish?: () => void;
+  onStartNew: () => void;
+};
+
+type Props = {
+  resume: UmrahResume;
+  progress: ActiveProgress | null;
+  now: Date;
+} & LongAbsenceActions;
+
+const Kicker = ({ children }: { children: string }) => (
+  <Text size="xs" bold typography="helper" color="$accentText">
+    {children}
+  </Text>
+);
+
+const Title = ({ children }: { children: string }) => (
+  <Text size="xl" bold typography="titleLoose" color="$fg" accessibilityRole="header">
+    {children}
+  </Text>
+);
+
+/** Where the person stands in the guide, and what they can do from there. */
+export const UmrahResumeCard = ({ resume, progress, now, ...actions }: Props) => {
+  const { t } = useTranslation();
+  return (
+    <Card size="lg" testID={UMRAH_RESUME_PART.CARD}>
+      {progress && resume !== UMRAH_RESUME.NOT_STARTED ? (
+        <Started resume={resume} progress={progress} now={now} {...actions} />
+      ) : (
+        <VStack gap="$2">
+          <Kicker>{t("umrah.home.newKicker")}</Kicker>
+          <Title>{t("umrah.home.newTitle")}</Title>
+          <Text size="sm" typography="body" color="$fg">
+            {t("umrah.home.newBody")}
+          </Text>
+          <Text size="xs" typography="helper" color="$muted">
+            {t("umrah.home.newNote")}
+          </Text>
+        </VStack>
+      )}
+    </Card>
+  );
+};
+
+type StartedProps = {
+  resume: UmrahResume;
+  progress: ActiveProgress;
+  now: Date;
+} & LongAbsenceActions;
+
+const Started = ({ resume, progress, now, onContinue, onFinish, onStartNew }: StartedProps) => {
+  const { t } = useTranslation();
+  const clock = useClockTime();
+  const locale = useAppStore((state) => state.locale);
+  const western = usePreferencesStore((state) => state.useWesternNumerals);
+  const { place, direction, lapStep, rite } = useUmrahPlace(progress);
+  const lastStep = new Date(progress.updatedAt);
+  const time = clock(lastStep, UMRAH_TIME_ZONE);
+
+  const date = localizeDigits(
+    formatInTimeZone(lastStep, UMRAH_TIME_ZONE, "d MMMM", { locale: getDateLocale(locale) }),
+    locale,
+    western
+  );
+  const days = makkahDaysBetween(lastStep, now);
+
+  // The same sentence twice: drawn with the time's figures, spoken in words.
+  const when = (spokenTime: boolean) => {
+    const at = spokenTime ? time.spoken : time.shown;
+    if (resume === UMRAH_RESUME.LONG_ABSENCE) {
+      return t("umrah.home.lastStepDaysAgo", { count: days, date, time: at });
+    }
+    if (resume === UMRAH_RESUME.AWAY) {
+      const hours = differenceInHours(now, lastStep);
+      // Past midnight in Makkah, the time alone would point at today.
+      return days > 0
+        ? t("umrah.home.lastStepHoursAgoOn", { count: hours, date, time: at })
+        : t("umrah.home.lastStepHoursAgo", { count: hours, time: at });
+    }
+    return t("umrah.home.lastStepAt", { time: at });
+  };
+
+  if (resume === UMRAH_RESUME.LONG_ABSENCE) {
+    const continueLabel = lapStep
+      ? t("umrah.home.continueFrom", { step: lapStep })
+      : t("umrah.home.continueRite", { rite });
+    return (
+      <VStack gap="$group">
+        <VStack gap="$2">
+          <Title>{t("umrah.home.unfinishedTitle")}</Title>
+          <Text size="md" color="$fg">
+            {t("umrah.home.stoppedAt", { place })}
+          </Text>
+          <Text size="sm" typography="helper" color="$muted" accessibilityLabel={when(true)}>
+            {when(false)}
+          </Text>
+        </VStack>
+        <VStack gap="$2">
+          <Button
+            testID={UMRAH_RESUME_PART.CONTINUE}
+            action="primary"
+            variant="solid"
+            size="lg"
+            onPress={onContinue}
+            accessibilityRole="button"
+            accessibilityLabel={continueLabel}>
+            <Button.Text>{continueLabel}</Button.Text>
+          </Button>
+          {onFinish ? (
+            <Button
+              testID={UMRAH_RESUME_PART.FINISH}
+              action="default"
+              variant="outline"
+              size="lg"
+              onPress={onFinish}
+              accessibilityRole="button"
+              accessibilityLabel={t("umrah.home.finishAndSave")}>
+              <Button.Text>{t("umrah.home.finishAndSave")}</Button.Text>
+            </Button>
+          ) : null}
+          <Button
+            testID={UMRAH_RESUME_PART.START_NEW}
+            action="default"
+            variant="link"
+            size="lg"
+            onPress={onStartNew}
+            accessibilityRole="button"
+            accessibilityLabel={t("umrah.home.startNew")}>
+            <Button.Text>{t("umrah.home.startNew")}</Button.Text>
+          </Button>
+        </VStack>
+        <Text size="xs" typography="helper" color="$muted">
+          {t("umrah.home.nothingCleared")}
+        </Text>
+      </VStack>
+    );
+  }
+
+  return (
+    <VStack gap="$2">
+      <Kicker>{t("umrah.home.whereKicker")}</Kicker>
+      <Title>{place}</Title>
+      {direction ? (
+        <Text size="md" color="$fg">
+          {direction}
+        </Text>
+      ) : null}
+      <Text size="sm" typography="helper" color="$muted" accessibilityLabel={when(true)}>
+        {when(false)}
+      </Text>
+    </VStack>
+  );
+};

@@ -1,6 +1,6 @@
 import { UMRAH_STAGE } from "@/enums/umrah";
 import type { RiteVisit } from "@/types/umrah";
-import { clockMinutesBetween, umrahSpan } from "@/utils/umrahTime";
+import { clockMinutesBetween, umrahMinutes, umrahSpan } from "@/utils/umrahTime";
 
 /** An instant in Makkah time (UTC+3), the page's scenario. */
 const makkah = (day: number, time: string) => `2026-11-${day}T${time}:00+03:00`;
@@ -55,5 +55,16 @@ describe("umrahSpan", () => {
 
   it("is null with nothing timed", () => {
     expect(umrahSpan([])).toBeNull();
+  });
+});
+
+describe("umrahMinutes", () => {
+  it("runs first entry to last exit for an Umrah taken in one go", () => {
+    expect(umrahMinutes(SCENARIO, false)).toBe(215);
+  });
+
+  it("adds up only the visits for an Umrah resumed after an absence", () => {
+    // 55 + 72 + 25 minutes; the gaps between visits are left out.
+    expect(umrahMinutes(SCENARIO, true)).toBe(152);
   });
 });

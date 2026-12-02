@@ -24,3 +24,24 @@ export const UMRAH_FINISH = {
 } as const;
 
 export type UmrahFinish = (typeof UMRAH_FINISH)[keyof typeof UMRAH_FINISH];
+
+/** Who the guide is for; a few rulings differ for men and women. */
+export const UMRAH_AUDIENCE = {
+  MAN: "male",
+  WOMAN: "female",
+  BOTH: "both",
+} as const;
+
+export type Gender = (typeof UMRAH_AUDIENCE)[keyof typeof UMRAH_AUDIENCE];
+
+/** Where the guide's first screen finds the person. */
+export const UMRAH_RESUME = {
+  NOT_STARTED: "notStarted",
+  IN_PROGRESS: "inProgress",
+  /** Back after an hour or more since the last step. */
+  AWAY: "away",
+  /** Back after days; the guide asks how to go on. */
+  LONG_ABSENCE: "longAbsence",
+} as const;
+
+export type UmrahResume = (typeof UMRAH_RESUME)[keyof typeof UMRAH_RESUME];

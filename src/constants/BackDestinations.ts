@@ -185,6 +185,11 @@ export const BACK_DESTINATION = {
     title: "tools.hijriConverter.title",
     sky: true,
   },
+  UMRAH_HISTORY: {
+    route: "umrah/history",
+    href: "/umrah/history",
+    title: "umrah.history.title",
+  },
   UMRAH_PREPARE: {
     route: "umrah/prepare/index",
     href: "/umrah/prepare",

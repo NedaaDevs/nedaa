@@ -9,13 +9,14 @@ const log = AppLogger.create("umrah");
 
 export const UMRAH_HISTORY_TABLE = "umrah_history";
 
-// Old rows predate these columns: no visits, one total, already seen.
+// Old rows predate these columns: no visits, one total, already seen, not resumed.
 const ADDED_COLUMNS = {
   visits: "visits TEXT NULL",
   original_visits: "original_visits TEXT NULL",
   corrected_at: "corrected_at TEXT NULL",
   finished_by: `finished_by TEXT NOT NULL DEFAULT '${UMRAH_FINISH.COMPLETE}'`,
   seen: "seen INTEGER NOT NULL DEFAULT 1",
+  resumed: "resumed INTEGER NOT NULL DEFAULT 0",
 } as const;
 
 type HistoryRow = {
@@ -30,6 +31,7 @@ type HistoryRow = {
   corrected_at: string | null;
   finished_by: string;
   seen: number;
+  resumed: number;
 };
 
 const VisitsSchema = z.array(
@@ -73,6 +75,7 @@ const toRecord = (row: HistoryRow): UmrahRecord => ({
   correctedAt: row.corrected_at,
   finishedBy: readFinish(row.finished_by),
   seen: row.seen !== 0,
+  resumed: row.resumed !== 0,
 });
 
 const initialize = () =>
@@ -104,8 +107,8 @@ const saveRecord = (record: UmrahRecord): Promise<void> =>
     await db.runAsync(
       `INSERT OR IGNORE INTO ${UMRAH_HISTORY_TABLE}
         (id, started_at, completed_at, duration_minutes, hijri_date, gregorian_date,
-         visits, original_visits, corrected_at, finished_by, seen)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+         visits, original_visits, corrected_at, finished_by, seen, resumed)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
       [
         record.id,
         record.startedAt,
@@ -118,6 +121,7 @@ const saveRecord = (record: UmrahRecord): Promise<void> =>
         record.correctedAt,
         record.finishedBy,
         record.seen ? 1 : 0,
+        record.resumed ? 1 : 0,
       ]
     );
   });

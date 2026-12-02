@@ -36,7 +36,7 @@ const storeV0 = (currentStageIndex: number) =>
     })
   );
 
-// A day after the stored Umrah's last step, inside the auto-reset window.
+// A day after the stored Umrah's last step.
 beforeEach(() => {
   resetMemoryKv();
   jest.useFakeTimers().setSystemTime(new Date("2026-11-24T12:00:00Z"));
@@ -68,11 +68,11 @@ describe("umrah guide storage", () => {
     expect(useUmrahGuideStore.getState().activeProgress?.legacyStartedAt).toBeNull();
   });
 
-  it("still clears an Umrah left more than three days", async () => {
+  it("keeps an Umrah left more than three days, for the person to decide", async () => {
     storeV0(1);
     jest.setSystemTime(new Date("2026-12-01T00:00:00Z"));
     await useUmrahGuideStore.persist.rehydrate();
-    expect(useUmrahGuideStore.getState().activeProgress).toBeNull();
+    expect(useUmrahGuideStore.getState().activeProgress?.currentStageIndex).toBe(1);
   });
 
   it("keeps a record whose save failed across launches", () => {

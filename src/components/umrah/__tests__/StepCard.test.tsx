@@ -52,6 +52,15 @@ const faces = () =>
 const collapsedToggles = () =>
   screen.container.queryAll((node) => node.props.accessibilityState?.expanded === false);
 
+describe("Umrah dua source", () => {
+  it("names who said the Tawaf's opening du'a and who narrated it", async () => {
+    const step = UMRAH_STAGES.flatMap((stage) => stage.steps).find((s) => s.id === "tawaf-start")!;
+    await render(<StepCard step={step} />);
+
+    expect(screen.getByText("umrah.sources.ibnUmar.tawafStart")).toBeTruthy();
+  });
+});
+
 describe("Umrah dua card layout", () => {
   beforeEach(() => {
     jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(true);
