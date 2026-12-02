@@ -39,6 +39,20 @@ describe("SearchField", () => {
     expect(screen.getByLabelText(PLACEHOLDER).props.value).toBe("Umm");
   });
 
+  it("takes a spoken name of its own over the placeholder", async () => {
+    await renderWithTheme(
+      <SearchField
+        value=""
+        onChangeText={() => {}}
+        placeholder={PLACEHOLDER}
+        accessibilityLabel="Search reciters"
+      />
+    );
+
+    expect(screen.getByLabelText("Search reciters").props.placeholder).toBe(PLACEHOLDER);
+    expect(screen.queryByLabelText(PLACEHOLDER)).toBeNull();
+  });
+
   it("offers the keyboard's search key", async () => {
     await renderWithTheme(<Harness />);
 

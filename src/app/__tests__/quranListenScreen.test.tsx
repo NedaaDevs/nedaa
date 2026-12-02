@@ -44,6 +44,7 @@ jest.mock("@/services/quran-audio/quranAudioDownload", () => ({
     pauseSurahDownload: jest.fn(),
     surahStorageBytes: jest.fn(() => 0),
     deleteSurahFile: jest.fn(),
+    downloadedSurahs: jest.fn(() => []),
   },
 }));
 jest.mock("@/services/quran-manifest", () => ({
@@ -53,11 +54,14 @@ jest.mock("@/services/quran-audio/quranReciterRegistry", () => ({
   quranReciterRegistry: {
     resolveListenRecitation: jest.fn(),
     reciterOf: jest.fn(),
-    localizedName: jest.fn(() => "Mohamed Siddiq Al-Minshawi"),
+    listenReciters: jest.fn(),
+    localizedName: jest.fn((r: { nameEnglish: string }) => r.nameEnglish),
   },
 }));
 
 const t = i18n.t.bind(i18n);
+/** Past the pause between a pick and the sheet closing; the router fakes timers. */
+const PICK_SETTLE_MS = 250;
 const MB = 1024 * 1024;
 const AL_KAHF = 18;
 const YA_SIN = 36;
@@ -73,6 +77,19 @@ const RECITATION: QuranRecitation = {
   bytesApprox: 0,
   surahBytes: Array.from({ length: 114 }, () => 24 * MB),
   published: true,
+};
+
+const MINSHAWI = {
+  id: "minshawi",
+  nameArabic: "محمد صديق المنشاوي",
+  nameEnglish: "Mohamed Siddiq Al-Minshawi",
+  recitations: [RECITATION],
+};
+const HUSARY = {
+  id: "husary",
+  nameArabic: "محمود خليل الحصري",
+  nameEnglish: "Mahmoud Khalil Al-Husary",
+  recitations: [{ ...RECITATION, id: "husary-murattal" }],
 };
 
 const meta = (number: number, ayahCount: number): SurahMeta =>
@@ -114,9 +131,11 @@ describe("Quran Listening", () => {
       nameEnglish: "Mohamed Siddiq Al-Minshawi",
       recitations: [RECITATION],
     });
+    jest.mocked(quranReciterRegistry.listenReciters).mockResolvedValue([MINSHAWI, HUSARY]);
     jest.mocked(QuranContentDB.getAllSurahs).mockResolvedValue([meta(1, 7), meta(AL_KAHF, 110)]);
     useQuranAudioStore.setState({
       listenRecitationId: RECITATION.id,
+      listenReciterChosen: true,
       currentSurah: null,
       playerState: QURAN_PLAYER_STATE.IDLE,
       position: 0,
@@ -433,5 +452,56 @@ describe("Quran Listening", () => {
         name: t("a11y.quran.listen.deleteSurah", { name: "Al-Fatihah" }),
       })
     ).toBeNull();
+  });
+
+  it("asks for a reciter on a first visit, then shows the pick", async () => {
+    useQuranAudioStore.setState({ listenReciterChosen: false });
+    await renderScreen();
+
+    expect(await screen.findByTestId(QURAN_LISTEN_TEST_ID.FIRST_VISIT)).toBeTruthy();
+    expect(screen.queryByTestId(QURAN_LISTEN_TEST_ID.RECITER)).toBeNull();
+    await userEvent.press(
+      screen.getByRole("button", { name: t("quran.listen.firstVisit.action") })
+    );
+    await userEvent.press(
+      await screen.findByRole("radio", { name: new RegExp("^Mahmoud Khalil Al-Husary") })
+    );
+    await act(async () => jest.advanceTimersByTime(PICK_SETTLE_MS));
+
+    expect(useQuranAudioStore.getState()).toMatchObject({
+      listenRecitationId: "husary-murattal",
+      listenReciterChosen: true,
+    });
+    expect(await screen.findByTestId(QURAN_LISTEN_TEST_ID.RECITER)).toBeTruthy();
+    expect(quranAudioPlayer.playSurah).not.toHaveBeenCalled();
+  });
+
+  it("plays a surah tapped on a first visit once a reciter is chosen", async () => {
+    useQuranAudioStore.setState({ listenReciterChosen: false });
+    await renderScreen();
+    await screen.findByTestId(QURAN_LISTEN_TEST_ID.FIRST_VISIT);
+
+    await userEvent.type(search(), "kahf");
+    await userEvent.press(rowButton("Al-Kahf"));
+    expect(quranAudioPlayer.playSurah).not.toHaveBeenCalled();
+    expect(
+      await screen.findByText(t("quran.listen.reciterSheet.context", { name: "Al-Kahf" }))
+    ).toBeTruthy();
+
+    await userEvent.press(
+      await screen.findByRole("radio", { name: new RegExp("^Mohamed Siddiq Al-Minshawi") })
+    );
+    await act(async () => jest.advanceTimersByTime(PICK_SETTLE_MS));
+    expect(quranAudioPlayer.playSurah).toHaveBeenCalledWith(AL_KAHF);
+  });
+
+  it("opens the reciter sheet from the reciter line, the current reciter first", async () => {
+    await renderScreen();
+    await userEvent.press(await screen.findByTestId(QURAN_LISTEN_TEST_ID.RECITER));
+
+    expect(await screen.findByText(t("quran.listen.reciterSheet.current"))).toBeTruthy();
+    expect(
+      screen.getByRole("radio", { name: new RegExp("^Mohamed Siddiq Al-Minshawi") })
+    ).toBeChecked();
   });
 });

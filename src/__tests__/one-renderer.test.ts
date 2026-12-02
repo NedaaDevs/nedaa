@@ -776,6 +776,15 @@ const ONE_RENDERER: readonly Rule[] = [
       { path: "components/hijri/Row.tsx", text: "const { dayFigure } = useImportantDayFormat();" },
     ],
   },
+  // The Listen landing and the reciter sheet both say Listen is offline.
+  {
+    concept: "the Listen offline note",
+    shows: /"quran\.listen\.offline\.title"|<OfflineNote\b/,
+    within: /^(app|components)\/.*\.tsx$/,
+    drawsWith: /<OfflineNote\b/,
+    home: "components/quran/listen/OfflineNote.tsx",
+    fails: { path: "components/quran/listen/Fixture.tsx", text: 't("quran.listen.offline.title")' },
+  },
 ];
 
 const FILES: readonly Source[] = sources(SRC).map((path) => ({

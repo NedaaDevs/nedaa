@@ -18,6 +18,8 @@ type Props = {
   value: string;
   onChangeText: (value: string) => void;
   placeholder: string;
+  /** The field's spoken name, where the placeholder alone does not name it. */
+  accessibilityLabel?: string;
   /** A short state at the end of the pill, such as a search running. */
   status?: string;
   autoFocus?: boolean;
@@ -29,6 +31,7 @@ export const SearchField = ({
   value,
   onChangeText,
   placeholder,
+  accessibilityLabel,
   status,
   autoFocus,
   testID,
@@ -46,7 +49,7 @@ export const SearchField = ({
     value,
     onChangeText,
     placeholder,
-    accessibilityLabel: placeholder,
+    accessibilityLabel: accessibilityLabel ?? placeholder,
     autoCorrect: false,
     autoCapitalize: "none",
     autoFocus,
