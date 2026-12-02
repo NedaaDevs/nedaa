@@ -6,10 +6,13 @@ import { HStack } from "@/components/ui/hstack";
 import { Meter } from "@/components/ui/meter";
 import { Text } from "@/components/ui/text";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { UMRAH_RESUME } from "@/enums/umrah";
+import { useTodayClock } from "@/hooks/useTodayClock";
 import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
 import { useUmrahGuideStore } from "@/stores/umrahGuide";
 import { localizeDigits } from "@/utils/digits";
+import { umrahResumeOf } from "@/utils/umrahResume";
 
 /** An Umrah under way: how far it has come, and the step that comes next. */
 export const UmrahContinue = () => {
@@ -21,10 +24,15 @@ export const UmrahContinue = () => {
   const stepKey = useUmrahGuideStore((state) => state.getCurrentStep()?.titleKey);
   const locale = useAppStore((state) => state.locale);
   const western = usePreferencesStore((state) => state.useWesternNumerals);
+  const now = useTodayClock();
 
   if (!active || !stepKey) return null;
 
-  const title = t("tools.umrah.continue");
+  // Left for days, the card names it unfinished, as the guide's home does.
+  const title =
+    umrahResumeOf(active, now) === UMRAH_RESUME.LONG_ABSENCE
+      ? t("umrah.home.unfinishedTitle")
+      : t("tools.umrah.continue");
   // No spaces round the slash: with them, right-to-left text reverses the pair.
   const done = t("tools.umrah.done", {
     progress: localizeDigits(`${completed}/${total}`, locale, western),
@@ -34,7 +42,10 @@ export const UmrahContinue = () => {
   return (
     <Card.Pressable
       onPress={() => router.push(BACK_DESTINATION.UMRAH.href)}
-      accessibilityLabel={`${title}, ${done}, ${next}`}
+      accessibilityLabel={t("a11y.join", {
+        first: t("a11y.join", { first: title, second: done }),
+        second: next,
+      })}
       accessibilityHint={t("a11y.tools.continueHint")}
       padding="$3"
       gap="$2">

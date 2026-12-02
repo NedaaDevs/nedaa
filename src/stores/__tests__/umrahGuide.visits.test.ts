@@ -185,6 +185,7 @@ describe("completing the Umrah", () => {
       originalVisits: null,
       correctedAt: null,
       seen: false,
+      resumed: false,
     });
     expect(record.visits).toHaveLength(3);
     expect(db.saveRecord).toHaveBeenCalledWith(record);
@@ -285,5 +286,115 @@ describe("opening the guide's storage", () => {
     useUmrahGuideStore.setState({ isDbInitialized: false });
     await expect(store().initializeDb()).resolves.toBeUndefined();
     expect(store().isDbInitialized).toBe(false);
+  });
+});
+
+describe("a long absence", () => {
+  it("saves a record ending at the last step taken", async () => {
+    at(23, "20:00");
+    store().startUmrah();
+    nextRite();
+    at(23, "21:10");
+    store().enterRite();
+    at(23, "21:40");
+    store().advanceStep();
+    at(27, "09:00");
+    const { record, saved } = await store().finishFromAbsence();
+
+    expect(saved).toBe(true);
+    expect(record).toMatchObject({
+      completedAt: iso(23, "21:40"),
+      durationMinutes: 30,
+      finishedBy: UMRAH_FINISH.ABSENCE,
+    });
+    expect(db.saveRecord).toHaveBeenCalledWith(record);
+    expect(store().activeProgress).toBeNull();
+    expect(store().history[0]).toEqual(record);
+  });
+
+  it("goes on without counting the days away to the rite left open", () => {
+    at(23, "20:00");
+    store().startUmrah();
+    nextRite();
+    at(23, "21:10");
+    store().enterRite();
+    at(23, "21:40");
+    store().advanceStep();
+    at(27, "09:00");
+    store().resumeFromAbsence();
+
+    expect(progress().openVisit).toBeNull();
+    expect(progress().visits).toEqual([
+      { rite: UMRAH_STAGE.TAWAF, enteredAt: iso(23, "21:10"), leftAt: iso(23, "21:40") },
+    ]);
+    expect(progress().updatedAt).toBe(iso(27, "09:00"));
+
+    // Back on the step, the rite opens a new visit from now.
+    store().enterRite();
+    expect(progress().openVisit).toEqual({ rite: UMRAH_STAGE.TAWAF, enteredAt: iso(27, "09:00") });
+  });
+
+  it("ends a rite left on screen through the absence at the last step", () => {
+    at(23, "20:00");
+    store().startUmrah();
+    nextRite();
+    at(23, "21:10");
+    const leaveTawaf = store().enterRite();
+    at(23, "21:40");
+    store().advanceStep();
+    at(27, "09:00");
+    leaveTawaf();
+
+    expect(progress().visits).toEqual([
+      { rite: UMRAH_STAGE.TAWAF, enteredAt: iso(23, "21:10"), leftAt: iso(23, "21:40") },
+    ]);
+    expect(progress().updatedAt).toBe(iso(23, "21:40"));
+  });
+
+  it("totals a resumed Umrah as the sum of its visits, leaving out the days away", async () => {
+    at(23, "20:00");
+    store().startUmrah();
+    nextRite();
+    at(23, "21:10");
+    store().enterRite();
+    at(23, "21:40");
+    store().advanceStep();
+    at(27, "09:00");
+    store().resumeFromAbsence();
+    const leaveTawaf = store().enterRite();
+    at(27, "09:20");
+    nextRite();
+    leaveTawaf();
+    at(27, "09:30");
+    store().enterRite();
+    at(27, "10:00");
+    const { record } = await store().completeUmrah();
+
+    // Tawaf 30 + 20 minutes, Sa'i 30 minutes.
+    expect(record).toMatchObject({ durationMinutes: 80, resumed: true });
+    expect(record.startedAt).toBe(iso(23, "21:10"));
+  });
+
+  it("times an Umrah begun before visits by its visits once it resumes", async () => {
+    at(27, "09:00");
+    useUmrahGuideStore.setState({
+      activeProgress: {
+        currentStageIndex: 3,
+        currentStepIndex: 0,
+        completedStages: [UMRAH_STAGE.IHRAM, UMRAH_STAGE.TAWAF, UMRAH_STAGE.SAI],
+        checklistState: {},
+        visits: [],
+        openVisit: null,
+        legacyStartedAt: iso(23, "21:10"),
+        updatedAt: iso(23, "22:50"),
+      },
+    });
+    store().resumeFromAbsence();
+    store().enterRite();
+    at(27, "09:15");
+    const { record } = await store().completeUmrah();
+
+    expect(record).toMatchObject({ durationMinutes: 15, resumed: true });
+    expect(record.visits).toHaveLength(1);
   });
 });

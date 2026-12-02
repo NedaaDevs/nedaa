@@ -242,6 +242,11 @@ const StepCardContent = ({ step }: Props) => {
               {t(step.dua.source)}
             </Text>
           )}
+          {step.dua?.narrationKey && (
+            <Text size="xs" color="$typographySecondary" textAlign="center">
+              {t(step.dua.narrationKey)}
+            </Text>
+          )}
           <Text size="xs" color="$typographySecondary" textAlign="center">
             {t("umrah.duaNote")}
           </Text>
@@ -339,6 +344,11 @@ const StepCardContent = ({ step }: Props) => {
           {isArabic && (
             <Text size="xs" color="$typographySecondary">
               {t(step.dua.source)}
+            </Text>
+          )}
+          {step.dua?.narrationKey && (
+            <Text size="xs" color="$typographySecondary" textAlign="center">
+              {t(step.dua.narrationKey)}
             </Text>
           )}
           <Text size="xs" color="$typographySecondary" textAlign="center">

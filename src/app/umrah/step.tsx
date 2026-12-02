@@ -19,7 +19,12 @@ import StepProgress from "@/components/umrah/StepProgress";
 import StepCard from "@/components/umrah/StepCard";
 import StageChecklist from "@/components/umrah/StageChecklist";
 
+import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { UMRAH_STAGES } from "@/constants/UmrahGuide";
+import { UMRAH_RESUME } from "@/enums/umrah";
+import { useAppVisibility } from "@/hooks/useAppVisibility";
+import { useClockOverride } from "@/hooks/useTodayClock";
+import { umrahResumeOf } from "@/utils/umrahResume";
 import { useUmrahGuideStore } from "@/stores/umrahGuide";
 import { useHaptic } from "@/hooks/useHaptic";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
@@ -54,6 +59,17 @@ export default function StepScreen() {
     () => (isCurrentRite ? enterRite() : undefined),
     [enterRite, isCurrentRite, stageIndex]
   );
+
+  // Back after days away, the guide's home asks whether to go on or restart.
+  const { becameActiveAt } = useAppVisibility();
+  const clock = useClockOverride();
+  useEffect(() => {
+    if (becameActiveAt === 0) return;
+    const progress = useUmrahGuideStore.getState().activeProgress;
+    if (umrahResumeOf(progress, clock ?? new Date()) === UMRAH_RESUME.LONG_ABSENCE) {
+      router.dismissTo(BACK_DESTINATION.UMRAH.href);
+    }
+  }, [becameActiveAt, clock, router]);
 
   const step = stage?.steps[activeProgress?.currentStepIndex ?? 0];
 

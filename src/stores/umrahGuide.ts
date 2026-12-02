@@ -1,15 +1,16 @@
 import { create } from "zustand";
 import Storage from "expo-sqlite/kv-store";
 import { createJSONStorage, devtools, persist } from "zustand/middleware";
-import { differenceInDays } from "date-fns";
 
 import { UmrahDB } from "@/services/umrah-db";
-import { AUTO_RESET_DAYS, UMRAH_STAGES, UMRAH_TIMED_RITES } from "@/constants/UmrahGuide";
-import { UMRAH_FINISH, type TimedRite } from "@/enums/umrah";
+import { UMRAH_STAGES, UMRAH_TIMED_RITES } from "@/constants/UmrahGuide";
+import { UMRAH_FINISH, UMRAH_RESUME, type TimedRite, type UmrahFinish } from "@/enums/umrah";
 import type { ActiveProgress, Gender, StageId, UmrahRecord } from "@/types/umrah";
 import type { UmrahSeed } from "@/screenshot-mode/presets/umrah";
 import { AppLogger } from "@/utils/appLogger";
 import { buildUmrahRecord } from "@/utils/umrahRecord";
+import { closeVisit, umrahResumeOf } from "@/utils/umrahResume";
+import { screenshotNow } from "@/screenshot-mode/clock";
 
 const log = AppLogger.create("umrah");
 
@@ -47,10 +48,13 @@ type UmrahGuideState = {
   /** Opens a visit to the current rite; call the returned function on leaving. */
   enterRite: () => () => void;
   completeUmrah: () => Promise<FinishedUmrah>;
+  /** Saves an Umrah left for days, ending at its last step. */
+  finishFromAbsence: () => Promise<FinishedUmrah>;
+  /** Goes on after a long absence; the total then adds up the visits alone. */
+  resumeFromAbsence: () => void;
   /** Saves every record still waiting; true when none is left waiting. */
   savePendingRecords: () => Promise<boolean>;
   resetProgress: () => void;
-  checkAutoReset: () => void;
   loadHistory: () => Promise<void>;
   setSelectedGender: (gender: Gender) => void;
   markFlipHintSeen: () => void;
@@ -71,22 +75,6 @@ const nowIso = () => new Date().toISOString();
 const timedRiteAt = (stageIndex: number): TimedRite | null => {
   const id = UMRAH_STAGES[stageIndex]?.id;
   return UMRAH_TIMED_RITES.find((rite) => rite === id) ?? null;
-};
-
-const latest = (a: string, b: string) => (new Date(a) > new Date(b) ? a : b);
-
-/** Closes the open visit, never before it was entered. */
-const closeVisit = (progress: ActiveProgress, at: string): ActiveProgress => {
-  const open = progress.openVisit;
-  if (!open) return progress;
-  return {
-    ...progress,
-    visits: [
-      ...progress.visits,
-      { rite: open.rite, enteredAt: open.enteredAt, leftAt: latest(at, open.enteredAt) },
-    ],
-    openVisit: null,
-  };
 };
 
 const freshProgress = (now: string, seed?: UmrahSeed): ActiveProgress => ({
@@ -130,6 +118,22 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
             log.e("DB", "saveRecord failed", error instanceof Error ? error : undefined);
             return false;
           }
+        };
+
+        /** Records a finished Umrah and saves it; a failed save keeps it waiting. */
+        const finish = async (
+          progress: ActiveProgress,
+          end: Date,
+          finishedBy: UmrahFinish
+        ): Promise<FinishedUmrah> => {
+          const record = buildUmrahRecord({ id: generateId(), progress, end, finishedBy });
+          // Kept before the write, so a crash mid-save cannot lose it.
+          set({
+            activeProgress: null,
+            history: [record, ...get().history],
+            pendingRecords: [...get().pendingRecords, record],
+          });
+          return { record, saved: await saveRecord(record) };
         };
 
         const updateProgress = (update: (progress: ActiveProgress) => ActiveProgress) => {
@@ -295,11 +299,17 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
 
             const own = entered;
             // Closes only this visit: the next rite's screen may have opened its own.
+            // Left after days away, it ends at the last step, not across the absence.
             return () =>
               updateProgress((progress) =>
                 progress.openVisit?.rite === own.rite &&
                 progress.openVisit.enteredAt === own.enteredAt
-                  ? closeVisit(progress, nowIso())
+                  ? closeVisit(
+                      progress,
+                      umrahResumeOf(progress, new Date()) === UMRAH_RESUME.LONG_ABSENCE
+                        ? progress.updatedAt
+                        : nowIso()
+                    )
                   : progress
               );
           },
@@ -308,19 +318,36 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
             const { activeProgress } = get();
             if (!activeProgress) throw new Error("completeUmrah: no Umrah under way");
             const now = new Date();
-            const record = buildUmrahRecord({
-              id: generateId(),
-              progress: closeVisit(activeProgress, now.toISOString()),
-              end: now,
-              finishedBy: UMRAH_FINISH.COMPLETE,
-            });
-            // Kept before the write, so a crash mid-save cannot lose it.
+            return finish(
+              closeVisit(activeProgress, now.toISOString()),
+              now,
+              UMRAH_FINISH.COMPLETE
+            );
+          },
+
+          finishFromAbsence: async () => {
+            const { activeProgress } = get();
+            if (!activeProgress) throw new Error("finishFromAbsence: no Umrah under way");
+            const lastStep = activeProgress.updatedAt;
+            return finish(
+              closeVisit(activeProgress, lastStep),
+              new Date(lastStep),
+              UMRAH_FINISH.ABSENCE
+            );
+          },
+
+          resumeFromAbsence: () => {
+            const { activeProgress } = get();
+            if (!activeProgress) return;
             set({
-              activeProgress: null,
-              history: [record, ...get().history],
-              pendingRecords: [...get().pendingRecords, record],
+              activeProgress: {
+                ...closeVisit(activeProgress, activeProgress.updatedAt),
+                updatedAt: nowIso(),
+                resumedAfterAbsence: true,
+                // A 2.x start would time the absence too; visits time it from here.
+                legacyStartedAt: null,
+              },
             });
-            return { record, saved: await saveRecord(record) };
           },
 
           savePendingRecords: async () => {
@@ -332,19 +359,6 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
 
           resetProgress: () => {
             set({ activeProgress: null });
-          },
-
-          checkAutoReset: () => {
-            const { activeProgress } = get();
-            if (!activeProgress) return;
-
-            const daysSinceUpdate = differenceInDays(
-              new Date(),
-              new Date(activeProgress.updatedAt)
-            );
-            if (daysSinceUpdate > AUTO_RESET_DAYS) {
-              set({ activeProgress: null });
-            }
           },
 
           loadHistory: async () => {
@@ -383,7 +397,8 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
           // A synthetic mid-journey Umrah for store screenshots; every stage
           // before the seeded one counts as completed.
           seedScreenshotProgress: (seed: UmrahSeed) => {
-            set({ activeProgress: freshProgress(nowIso(), seed) });
+            const now = (screenshotNow() ?? new Date()).toISOString();
+            set({ activeProgress: freshProgress(now, seed) });
           },
 
           getCurrentStage: () => {
@@ -451,9 +466,6 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
           hasSeenFlipHint: state.hasSeenFlipHint,
           preChecklist: state.preChecklist,
         }),
-        onRehydrateStorage: () => (state) => {
-          state?.checkAutoReset();
-        },
       }
     )
   )

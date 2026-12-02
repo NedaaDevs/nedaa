@@ -1,4 +1,4 @@
-import { UMRAH_TIMED_RITE, type TimedRite } from "@/enums/umrah";
+import { UMRAH_AUDIENCE, UMRAH_TIMED_RITE, type TimedRite } from "@/enums/umrah";
 import type { Stage } from "@/types/umrah";
 
 export const UMRAH_STAGES: Stage[] = [
@@ -160,6 +160,7 @@ export const UMRAH_STAGES: Stage[] = [
             ur: "اللہ کے نام سے، اور اللہ سب سے بڑا ہے۔",
           },
           source: "umrah.sources.hisnulMuslim.tawaf",
+          narrationKey: "umrah.sources.ibnUmar.tawafStart",
           hadithSource: "حصن المسلم ٢٣٤، صحيح مسلم",
           hadithTranslation: "Hisnul Muslim 234, Sahih Muslim",
         },
@@ -294,10 +295,24 @@ export const UMRAH_STAGES: Stage[] = [
   },
 ];
 
-export const AUTO_RESET_DAYS = 3;
+/** From this many days since the last step, the guide asks how to go on. */
+export const LONG_ABSENCE_DAYS = 3;
+
+/** From this many hours since the last step, the resume card says how long ago it was. */
+export const UMRAH_AWAY_HOURS = 1;
 
 /** Dates and hours of an Umrah are kept and shown in Makkah time. */
 export const UMRAH_TIME_ZONE = "Asia/Riyadh";
 
 /** The timed rites, in order. */
 export const UMRAH_TIMED_RITES: readonly TimedRite[] = Object.values(UMRAH_TIMED_RITE);
+
+/** The audiences in the order every picker lists them. */
+export const UMRAH_AUDIENCE_ORDER = Object.values(UMRAH_AUDIENCE);
+
+/** Each audience's name and what the guide shows for it. */
+export const UMRAH_AUDIENCE_TEXT = {
+  [UMRAH_AUDIENCE.MAN]: { title: "umrah.audience.man", detail: "umrah.audience.manDetail" },
+  [UMRAH_AUDIENCE.WOMAN]: { title: "umrah.audience.woman", detail: "umrah.audience.womanDetail" },
+  [UMRAH_AUDIENCE.BOTH]: { title: "umrah.audience.both", detail: "umrah.audience.bothDetail" },
+} as const;

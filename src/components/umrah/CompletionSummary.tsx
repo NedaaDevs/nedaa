@@ -9,17 +9,14 @@ import { HStack } from "@/components/ui/hstack";
 import { Icon } from "@/components/ui/icon";
 import { Check, Calendar, Clock, Play, Flag } from "lucide-react-native";
 
+import { useAppStore } from "@/stores/app";
+import { usePreferencesStore } from "@/stores/preferences";
 import type { UmrahRecord } from "@/types/umrah";
+import { localizeDigits } from "@/utils/digits";
+import { durationText } from "@/utils/durationText";
 
 type Props = {
   record: UmrahRecord;
-};
-
-const formatDuration = (minutes: number): string => {
-  const hours = Math.floor(minutes / 60);
-  const mins = minutes % 60;
-  if (hours > 0) return `${hours}h ${mins}m`;
-  return `${mins}m`;
 };
 
 const formatTime = (isoString: string): string => {
@@ -29,6 +26,8 @@ const formatTime = (isoString: string): string => {
 
 const CompletionSummary = ({ record }: Props) => {
   const { t } = useTranslation();
+  const locale = useAppStore((state) => state.locale);
+  const western = usePreferencesStore((state) => state.useWesternNumerals);
 
   const stats = [
     { icon: Calendar, label: t("umrah.complete.date"), value: record.hijriDate },
@@ -36,7 +35,7 @@ const CompletionSummary = ({ record }: Props) => {
     {
       icon: Clock,
       label: t("umrah.complete.duration"),
-      value: formatDuration(record.durationMinutes),
+      value: localizeDigits(durationText(record.durationMinutes, t), locale, western),
     },
     { icon: Play, label: t("umrah.complete.started"), value: formatTime(record.startedAt) },
     { icon: Flag, label: t("umrah.complete.finished"), value: formatTime(record.completedAt) },

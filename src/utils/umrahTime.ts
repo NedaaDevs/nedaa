@@ -35,6 +35,14 @@ const riteSpans = (visits: readonly RiteVisit[]) =>
     return time ? [{ rite, ...time }] : [];
   });
 
+/** The visits' own minutes added up, leaving out any time between them. */
+export const visitsMinutes = (visits: readonly RiteVisit[]): number =>
+  visits.reduce(
+    (total, visit) =>
+      total + clockMinutesBetween(new Date(visit.enteredAt), new Date(visit.leftAt)),
+    0
+  );
+
 /** The Umrah's time: the first Tawaf entry to the last Tahallul exit. */
 export const umrahSpan = (visits: readonly RiteVisit[]): TimeSpan | null => {
   const spans = riteSpans(visits);
@@ -42,3 +50,7 @@ export const umrahSpan = (visits: readonly RiteVisit[]): TimeSpan | null => {
   const last = spans[spans.length - 1];
   return first && last ? span(first.start, last.end) : null;
 };
+
+/** An Umrah's total: its span, or for one resumed after an absence, its visits. */
+export const umrahMinutes = (visits: readonly RiteVisit[], resumed: boolean): number =>
+  resumed ? visitsMinutes(visits) : (umrahSpan(visits)?.minutes ?? 0);

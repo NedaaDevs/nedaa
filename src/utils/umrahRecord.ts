@@ -4,7 +4,7 @@ import { UMRAH_TIME_ZONE } from "@/constants/UmrahGuide";
 import type { UmrahFinish } from "@/enums/umrah";
 import type { ActiveProgress, UmrahRecord } from "@/types/umrah";
 import { HijriNative } from "@/utils/date";
-import { clockMinutesBetween, umrahSpan } from "@/utils/umrahTime";
+import { clockMinutesBetween, umrahMinutes, umrahSpan } from "@/utils/umrahTime";
 
 type RecordInput = {
   id: string;
@@ -18,6 +18,7 @@ type RecordInput = {
 /** The record of a finished Umrah, dated by the day it began in Makkah. */
 export const buildUmrahRecord = ({ id, progress, end, finishedBy }: RecordInput): UmrahRecord => {
   const legacy = progress.legacyStartedAt;
+  const resumed = progress.resumedAfterAbsence === true;
   const timed = umrahSpan(progress.visits);
   const start = legacy ? new Date(legacy) : (timed?.start ?? end);
   const finish = legacy ? end : (timed?.end ?? end);
@@ -27,7 +28,9 @@ export const buildUmrahRecord = ({ id, progress, end, finishedBy }: RecordInput)
     id,
     startedAt: start.toISOString(),
     completedAt: finish.toISOString(),
-    durationMinutes: legacy ? clockMinutesBetween(start, finish) : (timed?.minutes ?? 0),
+    durationMinutes: legacy
+      ? clockMinutesBetween(start, finish)
+      : umrahMinutes(progress.visits, resumed),
     hijriDate: `${hijri.day} ${hijri.month} ${hijri.year}`,
     gregorianDate: formatInTimeZone(start, UMRAH_TIME_ZONE, "yyyy-MM-dd"),
     visits: legacy ? null : progress.visits,
@@ -35,5 +38,6 @@ export const buildUmrahRecord = ({ id, progress, end, finishedBy }: RecordInput)
     correctedAt: null,
     finishedBy,
     seen: false,
+    resumed,
   };
 };
