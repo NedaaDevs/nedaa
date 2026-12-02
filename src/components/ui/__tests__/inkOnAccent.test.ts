@@ -98,23 +98,14 @@ describe("badge ink on its tint", () => {
     return contrast(theme[ink].val, over(theme[tint].val, onGround(name, ground)));
   };
 
-  // Light $danger on its tint over bg is 4.43:1, the one known miss.
-  const isKnownMiss = (name: string, action: string, ground: string) =>
-    name === "light" && action === "error" && ground === "bg";
-
   describe.each(THEMES)("%s theme", (name) => {
-    const cases = (Object.keys(BADGE_ACTION_COLORS) as BadgeAction[])
-      .flatMap((action) => GROUNDS.map((ground) => [action, ground] as const))
-      .filter(([action, ground]) => !isKnownMiss(name, action, ground));
+    const cases = (Object.keys(BADGE_ACTION_COLORS) as BadgeAction[]).flatMap((action) =>
+      GROUNDS.map((ground) => [action, ground] as const)
+    );
 
     it.each(cases)("the %s badge reads at AA on %s", (action, ground) => {
       expect(badgeContrast(name, action, ground)).toBeGreaterThanOrEqual(TEXT_AA);
     });
-  });
-
-  // Fails while the miss stands; when $danger reaches AA, drop isKnownMiss.
-  it.failing("the light error badge reads at AA on bg", () => {
-    expect(badgeContrast("light", "error", "bg")).toBeGreaterThanOrEqual(TEXT_AA);
   });
 });
 

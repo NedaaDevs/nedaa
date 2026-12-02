@@ -54,7 +54,7 @@ export const NEDAA_LIGHT = {
   scrim: { oklch: "oklch(20% 0.03 254 / .42)", hex: "#0C17236B" },
   success: { oklch: "oklch(47% 0.105 155)", hex: "#196C40" },
   warn: { oklch: "oklch(57% 0.11 72)", hex: "#9F6B1E" },
-  danger: { oklch: "oklch(50% 0.14 26)", hex: "#A43B36" },
+  danger: { oklch: "oklch(49% 0.14 26)", hex: "#A13834" },
   bar: LIGHT_SURFACE_FLOAT,
   // Switch track while off, sheet handle, switch thumb: tints of the ink.
   track: { oklch: "oklch(23% 0.055 254 / .18)", hex: "#081D362E" },
@@ -73,9 +73,9 @@ export const NEDAA_LIGHT = {
   /** A success glyph tile's fill: the theme's `$success`, thinned. */
   successTint: { oklch: "oklch(50.5% 0.137 150.1 / .14)", hex: "#05793724" },
   /** A danger glyph tile's fill. */
-  dangerTint: { oklch: "oklch(50% 0.14 26 / .12)", hex: "#A43B361F" },
+  dangerTint: { oklch: "oklch(49% 0.14 26 / .12)", hex: "#A138341F" },
   /** A danger note's outline: the danger colour at half strength. */
-  dangerEdge: { oklch: "oklch(50% 0.14 26 / .5)", hex: "#A43B3680" },
+  dangerEdge: { oklch: "oklch(49% 0.14 26 / .5)", hex: "#A1383480" },
   /** A Today prayer card: the surface thinned below `surfaceGlass`. */
   surfaceQuiet: { oklch: "oklch(97% 0.02 222 / .46)", hex: "#E7F9FF75" },
   /** The 1pt ring inside the next prayer's card. */
