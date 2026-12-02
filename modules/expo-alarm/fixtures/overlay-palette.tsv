@@ -10,7 +10,7 @@ light	SURFACE	surface	#E7F9FFE6
 light	HAIRLINE	hairline	#081D3614
 light	PRESSED	pressed	#081D3612
 light	TRACK	track	#081D362E
-light	ERROR	danger	#A43B36
+light	ERROR	danger	#A13834
 light	WARNING	warn	#9F6B1E
 dark	GROUND	ground.base	#04142A
 dark	GLOW	ground.glow	#08317199
