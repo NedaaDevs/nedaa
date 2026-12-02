@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Box } from "@/components/ui/box";
 import { Button } from "@/components/ui/button";
+import { centredOnExpanded, EXPANDED_WIDTH, useCentredOnExpanded } from "@/components/ui/expanded";
 import { HStack } from "@/components/ui/hstack";
 import { Pressable } from "@/components/ui/pressable";
 import { SCREEN_GUTTER } from "@/components/ui/screen-content";
@@ -57,6 +58,8 @@ export const OnboardingFrame = ({
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const chrome = mode === FRAME_MODE.CHROME;
+  // The bars line up with the step's column; the sky behind them stays full width.
+  const topBar = useCentredOnExpanded(EXPANDED_WIDTH.COLUMN);
 
   return (
     // VoiceOver's escape gesture moves back, as the back control does.
@@ -67,7 +70,7 @@ export const OnboardingFrame = ({
       onAccessibilityEscape={onBack}
       onMagicTap={onMagicTap}>
       {chrome ? (
-        <SkyOccluder>
+        <SkyOccluder testID={ONBOARDING_PART.TOP_BAR} style={topBar}>
           <HStack
             paddingHorizontal={SCREEN_GUTTER}
             minHeight="$target"
@@ -112,16 +115,23 @@ export const OnboardingFrame = ({
       <Box flex={1}>{children}</Box>
 
       {chrome && bar ? (
-        <Box paddingHorizontal={SCREEN_GUTTER} paddingTop="$2" paddingBottom="$2">
+        <Box
+          testID={ONBOARDING_PART.BOTTOM_BAR}
+          paddingHorizontal={SCREEN_GUTTER}
+          paddingTop="$2"
+          paddingBottom="$2"
+          {...centredOnExpanded(EXPANDED_WIDTH.COLUMN)}>
           {bar}
         </Box>
       ) : chrome ? (
         <HStack
+          testID={ONBOARDING_PART.BOTTOM_BAR}
           paddingHorizontal={SCREEN_GUTTER}
           paddingTop="$2"
           paddingBottom="$2"
           gap="$3"
-          alignItems="center">
+          alignItems="center"
+          {...centredOnExpanded(EXPANDED_WIDTH.COLUMN)}>
           {canGoBack ? (
             <Pressable
               testID={ONBOARDING_PART.BACK}

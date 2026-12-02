@@ -102,7 +102,7 @@ const Qada = () => {
     <ScreenSky>
       <SkyScrollView
         contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top, paddingBottom: tabBarInset }}>
-        <SkyOccluder>
+        <SkyOccluder column>
           <ScreenHeader
             title={t("qada.home.title")}
             back={{ to: BACK_DESTINATION.TOOLS }}

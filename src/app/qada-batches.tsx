@@ -54,14 +54,14 @@ const QadaBatches = () => {
           paddingTop: insets.top,
           paddingBottom: insets.bottom,
         }}>
-        <SkyOccluder>
+        <SkyOccluder column>
           <ScreenHeader
             title={t("qada.batches.title")}
             back={{ fallback: BACK_DESTINATION.QADA }}
           />
         </SkyOccluder>
 
-        <SkyOccluder>
+        <SkyOccluder column>
           <ScreenContent paddingTop="$2" paddingBottom="$8" gap="$section">
             <ListGroup>
               {batches.map((batch) => {

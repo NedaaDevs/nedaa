@@ -75,7 +75,7 @@ const SkeletonRows = () => {
 
 /** A centred note in place of rows: an icon, a title and a line of help. */
 const ListNote = ({ icon, title, body }: { icon: typeof Search; title: string; body: string }) => (
-  <SkyOccluder>
+  <SkyOccluder column>
     <ScreenContent
       testID={QURAN_LISTEN_TEST_ID.EMPTY}
       alignItems="center"
@@ -318,7 +318,7 @@ const QuranListenScreen = () => {
 
   const header = (
     <VStack paddingBottom="$2">
-      <SkyOccluder>
+      <SkyOccluder column>
         <ScreenHeader
           title={t("tools.quranListen.title")}
           back={{ fallback: BACK_DESTINATION.TOOLS }}

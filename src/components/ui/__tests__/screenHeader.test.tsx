@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { Text } from "react-native";
+import { Text, View } from "react-native";
 import { Settings } from "lucide-react-native";
 import { router, Stack, Tabs, usePathname } from "expo-router";
 import { userEvent } from "@testing-library/react-native";
@@ -9,7 +9,7 @@ import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { ScreenHeader } from "@/components/ui/screen-header";
 import { ScreenContent } from "@/components/ui/screen-content";
 import { SkyScrollView } from "@/components/ui/sky-background";
-import { AppLocale } from "@/enums/app";
+import { AppDirection, AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { normalizeRoutePath } from "@/test-helpers/routeTree";
 import { ThemeProvider } from "@/test-helpers/theme";
@@ -17,6 +17,8 @@ import { NEDAA_LIGHT } from "@/constants/Palette";
 import { ROLE_RATIO } from "@/components/ui/text/sizing";
 import { lineRatioOf, styleOf } from "@/test-helpers/text";
 import { getTokenValue } from "tamagui";
+import { PHONE, WINDOW_ROWS, setWindow } from "@/test-helpers/window";
+import { YOGA_ERRATA, layOutHost } from "@/test-helpers/yogaPlacement";
 
 const TITLE = "Alarm settings";
 const ACTION_LABEL = "Open alarm settings";
@@ -68,6 +70,8 @@ const pathname = () => screen.getByTestId("pathname");
 
 const backTo = (destination: keyof typeof BACK_DESTINATION) =>
   i18n.t("a11y.backTo", { screen: i18n.t(BACK_DESTINATION[destination].title) });
+
+beforeEach(() => setWindow(PHONE));
 
 describe("ScreenHeader", () => {
   it("announces the title as a header", async () => {
@@ -439,5 +443,93 @@ describe("ScreenHeader", () => {
 
       expect(headerEdges()).toEqual({ paddingLeft: group, paddingRight: group });
     });
+  });
+
+  describe("on every window", () => {
+    const ROOT = "screen";
+    const CONTENT = "screen-content";
+    const ROWS = WINDOW_ROWS.flatMap((window) =>
+      [AppDirection.LTR, AppDirection.RTL].map((direction) => ({ ...window, direction }))
+    );
+
+    const spans = async (
+      ui: ReactElement,
+      window: { width: number; height: number },
+      direction: AppDirection
+    ) => {
+      await setWindow(window);
+      await renderApp(
+        <View testID={ROOT}>{ui}</View>,
+        BACK_DESTINATION.SETTINGS_ALARM.href,
+        direction === AppDirection.RTL
+      );
+      const layout = await layOutHost(screen.getByTestId(ROOT), {
+        width: window.width,
+        direction,
+        errata: YOGA_ERRATA.REACT_NATIVE,
+      });
+      const stack = screen.getByRole("header", { name: TITLE }).parent!;
+      const content = screen.queryByTestId(CONTENT);
+      return { header: layout.span(stack), content: content && layout.span(content) };
+    };
+
+    it.each(ROWS)(
+      "$name $orientation ($width x $height), $direction: spans the column on the sky",
+      async ({ direction, ...window }) => {
+        const { header, content } = await spans(
+          <SkyScrollView>
+            <ScreenHeader title={TITLE} />
+            <ScreenContent testID={CONTENT} />
+          </SkyScrollView>,
+          window,
+          direction
+        );
+
+        expect(header).toEqual(content);
+      }
+    );
+
+    it.each(ROWS)(
+      "$name $orientation, $direction: spans the window over a full-width screen",
+      async ({ direction, ...window }) => {
+        const { header, content } = await spans(
+          <SkyScrollView>
+            <ScreenHeader title={TITLE} column={false} />
+            <ScreenContent testID={CONTENT} fullWidth />
+          </SkyScrollView>,
+          window,
+          direction
+        );
+
+        expect(header).toEqual({ left: 0, width: window.width });
+        expect(content).toEqual(header);
+      }
+    );
+
+    it.each(ROWS)(
+      "$name $orientation, $direction: heads a column off the sky when asked",
+      async ({ direction, ...window }) => {
+        const { header, content } = await spans(
+          <>
+            <ScreenHeader title={TITLE} column />
+            <ScreenContent testID={CONTENT} />
+          </>,
+          window,
+          direction
+        );
+
+        expect(header).toEqual(content);
+      }
+    );
+
+    // Off the sky the screen pads its own content across the window.
+    it.each(ROWS)(
+      "$name $orientation, $direction: spans the window off the sky",
+      async ({ direction, ...window }) => {
+        const { header } = await spans(<ScreenHeader title={TITLE} />, window, direction);
+
+        expect(header).toEqual({ left: 0, width: window.width });
+      }
+    );
   });
 });

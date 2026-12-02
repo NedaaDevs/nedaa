@@ -120,11 +120,11 @@ export default function ToolsScreen() {
     <ScreenSky>
       <SkyScrollView
         contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top, paddingBottom: tabBarInset }}>
-        <SkyOccluder>
+        <SkyOccluder column>
           <ScreenHeader title={t("tools.title")} subtitle={place} />
         </SkyOccluder>
 
-        <SkyOccluder>
+        <SkyOccluder column>
           <ScreenContent paddingTop="$2" paddingBottom="$5" gap="$section">
             <UmrahContinue />
 

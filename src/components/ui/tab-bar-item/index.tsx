@@ -4,6 +4,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-na
 import { getTokenValue } from "tamagui";
 
 import { Box } from "@/components/ui/box";
+import { EXPANDED_WIDTH, useCentredOnExpanded } from "@/components/ui/expanded";
 import { Icon, type IconProps } from "@/components/ui/icon";
 import { Material, MATERIAL } from "@/components/ui/material";
 import { Pressable } from "@/components/ui/pressable";
@@ -70,6 +71,7 @@ export const TabBar = ({
   const [trackWidth, setTrackWidth] = useState(0);
   const inset = getTokenValue(TRACK_INSET, "space");
   const sideGap = getTokenValue("$3.5", "space");
+  const centred = useCentredOnExpanded(EXPANDED_WIDTH.TAB_BAR);
 
   return (
     // No blur target, so Android draws the float colour opaque.
@@ -90,6 +92,7 @@ export const TabBar = ({
         marginStart: sideGap,
         marginEnd: sideGap,
         marginBottom: edgeGap,
+        ...centred,
       }}>
       {trackWidth > 0 && selectedIndex >= 0 && selectedIndex < count ? (
         <Indicator index={selectedIndex} count={count} trackWidth={trackWidth} />

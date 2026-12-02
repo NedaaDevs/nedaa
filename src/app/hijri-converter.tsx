@@ -194,7 +194,7 @@ const HijriConverterScreen = () => {
     <ScreenSky>
       <SkyScrollView
         contentContainerStyle={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
-        <SkyOccluder>
+        <SkyOccluder column>
           <ScreenHeader
             title={t("tools.hijriConverter.title")}
             back={{ fallback: BACK_DESTINATION.TOOLS }}

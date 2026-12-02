@@ -31,7 +31,7 @@ const LanguageContent = () => {
         paddingTop: insets.top,
         paddingBottom: insets.bottom,
       }}>
-      <SkyOccluder>
+      <SkyOccluder column>
         <ScreenHeader
           title={t("settings.language")}
           back={{ fallback: BACK_DESTINATION.SETTINGS }}

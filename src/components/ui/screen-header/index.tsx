@@ -16,7 +16,8 @@ import { VStack } from "@/components/ui/vstack";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { Pressable } from "@/components/ui/pressable";
-import { ScreenGutterContext } from "@/components/ui/screen-content";
+import { SCREEN_GUTTER, ScreenGutterContext } from "@/components/ui/screen-content";
+import { centredOnExpanded, EXPANDED_WIDTH } from "@/components/ui/expanded";
 import { useBackDestination } from "@/components/ui/screen-header/useBackDestination";
 import { BackLink } from "@/components/ui/screen-header/back-link";
 
@@ -55,8 +56,16 @@ type SharedProps = {
  * `bar` centres a small title between the controls and has no room for a subtitle.
  */
 type Props =
-  | (SharedProps & { variant?: "stacked"; subtitle?: string })
-  | (SharedProps & { variant: "bar"; subtitle?: never });
+  | (SharedProps & {
+      variant?: "stacked";
+      subtitle?: string;
+      /**
+       * Whether the header takes the content column's width. Unset, it follows the
+       * gutter: a sky screen's header heads its column, any other spans the window.
+       */
+      column?: boolean;
+    })
+  | (SharedProps & { variant: "bar"; subtitle?: never; column?: never });
 
 type BackPlan =
   { pop: true; destination?: BackDestination } | { pop: false; destination: BackDestination };
@@ -72,7 +81,14 @@ const planBack = (
   return undefined;
 };
 
-export const ScreenHeader = ({ title, subtitle, back, action, variant = "stacked" }: Props) => {
+export const ScreenHeader = ({
+  title,
+  subtitle,
+  back,
+  action,
+  variant = "stacked",
+  column,
+}: Props) => {
   const router = useRouter();
   const { t } = useTranslation();
   const { isRTL } = useRTL();
@@ -106,6 +122,7 @@ export const ScreenHeader = ({ title, subtitle, back, action, variant = "stacked
     </Pressable>
   );
 
+  // The bar is window chrome: its controls sit at the window's edges.
   if (variant === "bar") {
     return (
       <HStack alignItems="center" paddingHorizontal="$stack" paddingVertical="$tight">
@@ -135,8 +152,15 @@ export const ScreenHeader = ({ title, subtitle, back, action, variant = "stacked
     );
   }
 
+  const capped = column ?? gutter === SCREEN_GUTTER;
+
   return (
-    <VStack gap="$0.5" paddingHorizontal={gutter} paddingTop="$1" paddingBottom="$3.5">
+    <VStack
+      gap="$0.5"
+      paddingHorizontal={gutter}
+      paddingTop="$1"
+      paddingBottom="$3.5"
+      {...(capped ? centredOnExpanded(EXPANDED_WIDTH.COLUMN) : undefined)}>
       {(hasBack || action) && (
         <HStack alignItems="center">
           {hasBack && <BackLink onPress={handleBack} label={backLabel} name={destinationName} />}

@@ -2,6 +2,20 @@
 // jest-expo's RNGestureHandlerModule stub lacks Gesture Handler 3's methods.
 import "react-native-gesture-handler/jestSetup";
 
+// The Tamagui babel plugin, run in this worker, leaves these set; while set, Tamagui
+// binds no media listeners, so `$expanded` never matches.
+delete process.env.IS_STATIC;
+delete process.env.TAMAGUI_IS_SERVER;
+
+// jest's own window is 750 x 1334, an expanded window; each test file starts on a
+// phone. Only the size changes: the preset's scale and font scale stay.
+const { Dimensions } = require("react-native");
+const { PHONE } = require("./src/test-helpers/windowSizes");
+Dimensions.set({
+  window: { ...Dimensions.get("window"), ...PHONE },
+  screen: { ...Dimensions.get("screen"), ...PHONE },
+});
+
 // The Tamagui animation driver reaches moti -> reanimated -> react-native-worklets,
 // whose native module is absent under jest. Tests assert layout and accessibility,
 // not motion, so the driver is stubbed rather than the whole chain mocked.

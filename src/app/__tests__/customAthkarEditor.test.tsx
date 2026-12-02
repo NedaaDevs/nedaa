@@ -9,17 +9,20 @@ import { renderRouter, screen } from "expo-router/testing-library";
 import { getTokenValue } from "tamagui";
 
 import { CUSTOM_EDITOR_PART } from "@/components/athkar/CustomAthkarEditor";
+import { STICKY_ACTION_PART } from "@/components/ui/sticky-action-bar";
 import { MessageToast } from "@/components/feedback";
 import { STEPPER_PART } from "@/components/ui/stepper";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { CUSTOM_ATHKAR_HREF, customAthkarEditHref } from "@/constants/Athkar";
 import { TEXT_SIZE_MULTIPLIERS } from "@/constants/TextSize";
-import { TextSize, type TextSizeValue } from "@/enums/app";
+import { AppDirection, TextSize, type TextSizeValue } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { useCustomAthkarStore } from "@/stores/custom-athkar";
 import { usePreferencesStore } from "@/stores/preferences";
 import { controlProblems } from "@/test-helpers/controls";
 import { ThemeProvider } from "@/test-helpers/theme";
+import { PHONE, WINDOWS, setWindow } from "@/test-helpers/window";
+import { YOGA_ERRATA, layOutHost } from "@/test-helpers/yogaPlacement";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
@@ -46,14 +49,17 @@ const deleteGroup = jest.fn(async (): Promise<boolean> => true);
 
 const Pathname = () => <Text testID="pathname">{usePathname()}</Text>;
 
-const renderAt = (href: string) =>
+const renderAt = (href: string, isRTL = false) =>
   renderRouter(
     {
       [BACK_DESTINATION.ATHKAR.route]: Pathname,
       [NEW_ROUTE]: NewCustomAthkar,
       [EDIT_ROUTE]: EditCustomAthkar,
     },
-    { initialUrl: href, wrapper: ({ children }) => <ThemeProvider>{children}</ThemeProvider> }
+    {
+      initialUrl: href,
+      wrapper: ({ children }) => <ThemeProvider isRTL={isRTL}>{children}</ThemeProvider>,
+    }
   );
 
 const nameField = () => screen.getByPlaceholderText(t("athkar.customAthkar.titlePlaceholder"));
@@ -88,6 +94,28 @@ beforeEach(() => {
     createGroup,
     updateGroup,
     deleteGroup,
+  });
+});
+
+beforeEach(() => setWindow(PHONE));
+
+// Off the sky, the header still heads the column its fields and Save sit in.
+describe.each([AppDirection.LTR, AppDirection.RTL])("on an expanded window, %s", (direction) => {
+  it("lines up the header, the fields and the Save bar", async () => {
+    const window = WINDOWS.tabletLarge;
+    await setWindow(window);
+    await renderAt(CUSTOM_ATHKAR_HREF.NEW, direction === AppDirection.RTL);
+    const layout = await layOutHost(screen.getByTestId(CUSTOM_EDITOR_PART.ROOT), {
+      width: window.width,
+      direction,
+      errata: YOGA_ERRATA.REACT_NATIVE,
+    });
+    const header = screen.getByRole("header", { name: t("athkar.customAthkar.new") }).parent!;
+    const content = layout.span(screen.getByTestId(CUSTOM_EDITOR_PART.CONTENT));
+
+    expect(content.width).toBeLessThan(window.width);
+    expect(layout.span(header)).toEqual(content);
+    expect(layout.span(screen.getByTestId(STICKY_ACTION_PART.CONTENT))).toEqual(content);
   });
 });
 
