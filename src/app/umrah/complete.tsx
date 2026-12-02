@@ -79,8 +79,8 @@ export default function CompleteScreen() {
           </Button>
 
           <Button
+            intent="outline"
             size="lg"
-            variant="outline"
             onPress={handleStartNew}
             accessibilityRole="button"
             accessibilityLabel={t("umrah.complete.startNew")}>
@@ -89,7 +89,7 @@ export default function CompleteScreen() {
 
           <Button
             size="lg"
-            variant="link"
+            intent="link"
             onPress={handleBackToHome}
             accessibilityRole="button"
             accessibilityLabel={t("umrah.complete.backToHome")}>

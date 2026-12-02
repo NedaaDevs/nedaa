@@ -134,7 +134,6 @@ const QuranAudioDebugScreen = () => {
                 Should advance s0 → s1 → s2 on its own, then one stopped event.
               </Text>
               <Button
-                variant="solid"
                 onPress={runSpike}
                 disabled={spikeRunning}
                 accessibilityLabel="Run nitro auto-advance spike">
@@ -151,19 +150,16 @@ const QuranAudioDebugScreen = () => {
               </Text>
               <HStack gap="$2" flexWrap="wrap">
                 <Button
-                  variant="solid"
                   onPress={() => quranAudioPlayer.playFromHere(2, 255)}
                   accessibilityLabel="Play from Al-Baqarah 255">
                   <Button.Text>Play from 2:255</Button.Text>
                 </Button>
                 <Button
-                  variant="solid"
                   onPress={() => quranAudioPlayer.playAyah(1, 1)}
                   accessibilityLabel="Play Al-Fatiha 1">
                   <Button.Text>Play 1:1</Button.Text>
                 </Button>
                 <Button
-                  variant="solid"
                   onPress={() => quranAudioPlayer.playSurah(112)}
                   accessibilityLabel="Play surah Al-Ikhlas">
                   <Button.Text>Play surah 112</Button.Text>
@@ -171,19 +167,19 @@ const QuranAudioDebugScreen = () => {
               </HStack>
               <HStack gap="$2" flexWrap="wrap">
                 <Button
-                  variant="outline"
+                  intent="outline"
                   onPress={() => quranAudioPlayer.pause()}
                   accessibilityLabel="Pause">
                   <Button.Text>Pause</Button.Text>
                 </Button>
                 <Button
-                  variant="outline"
+                  intent="outline"
                   onPress={() => quranAudioPlayer.resume()}
                   accessibilityLabel="Resume">
                   <Button.Text>Resume</Button.Text>
                 </Button>
                 <Button
-                  variant="outline"
+                  intent="outline"
                   onPress={() => quranAudioPlayer.stop()}
                   accessibilityLabel="Stop">
                   <Button.Text>Stop</Button.Text>
@@ -196,7 +192,7 @@ const QuranAudioDebugScreen = () => {
                 {modes.map((m) => (
                   <Button
                     key={m}
-                    variant={listenMode === m ? "solid" : "outline"}
+                    intent={listenMode === m ? "primary" : "outline"}
                     onPress={() => setListenMode(m)}
                     accessibilityLabel={`Set listen mode ${m}`}>
                     <Button.Text>{m}</Button.Text>

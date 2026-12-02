@@ -73,8 +73,8 @@ export const BatchActionsSheet = ({ batch, onClose }: Props) => {
             </Button>
             {shown && shown.count > 1 ? (
               <Button
+                intent="outline"
                 size="lg"
-                variant="outline"
                 borderRadius="$pill"
                 accessibilityLabel={all}
                 accessibilityHint={t("a11y.qada.completeAllHint")}
@@ -83,9 +83,8 @@ export const BatchActionsSheet = ({ batch, onClose }: Props) => {
               </Button>
             ) : null}
             <Button
+              intent="destructive"
               size="lg"
-              action="negative"
-              variant="link"
               accessibilityLabel={t("common.delete")}
               accessibilityHint={t("a11y.qada.deleteHint")}
               onPress={act(deleteEntry, light)}>

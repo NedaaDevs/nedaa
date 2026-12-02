@@ -321,9 +321,8 @@ export const DayRunPlayer = () => {
           </VStack>
         </Box>
         <Button
+          intent="link"
           testID={DAY_RUN_PLAYER_PART.DONE}
-          action="primary"
-          variant="link"
           onPress={close}
           accessibilityRole="button"
           accessibilityLabel={t("onboarding.dayPreview.done")}
@@ -341,8 +340,6 @@ export const DayRunPlayer = () => {
         // Offered for the whole run, so the card keeps one height.
         <Button
           testID={DAY_RUN_PLAYER_PART.USE_ADAPTIVE}
-          action="primary"
-          variant="solid"
           size="md"
           marginTop="$2"
           onPress={chooseAdaptive}

@@ -122,7 +122,6 @@ const WhatsNewSheet = () => {
           />
 
           <Button
-            action="primary"
             size="lg"
             width="100%"
             marginTop="$1"

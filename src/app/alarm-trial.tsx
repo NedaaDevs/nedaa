@@ -119,7 +119,7 @@ const Trial = ({ alarmType, task }: TrialProps) => {
             <Button.Text>{use}</Button.Text>
           </Button>
         ) : null}
-        <Button size="lg" variant="outline" onPress={leave} accessibilityLabel={back}>
+        <Button intent="outline" size="lg" onPress={leave} accessibilityLabel={back}>
           <Button.Text>{back}</Button.Text>
         </Button>
       </VStack>

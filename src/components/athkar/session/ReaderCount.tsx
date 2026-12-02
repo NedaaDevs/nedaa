@@ -29,12 +29,7 @@ export const ReaderCount = ({ reader, session }: ReaderCountProps) => {
           </Text>
         </HStack>
       )}
-      <Button
-        action="primary"
-        variant="link"
-        flexShrink={0}
-        disabled={!session.canUndo}
-        onPress={session.undo}>
+      <Button intent="link" flexShrink={0} disabled={!session.canUndo} onPress={session.undo}>
         <Button.Text>{t("athkar.session.undo")}</Button.Text>
       </Button>
     </HStack>

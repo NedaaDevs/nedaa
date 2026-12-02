@@ -200,7 +200,7 @@ const Qada = () => {
                       {recordedText.left}
                     </Text>
                     <Button
-                      variant="link"
+                      intent="link"
                       accessibilityLabel={t("athkar.session.undo")}
                       accessibilityHint={t("a11y.qada.returnDaysHint", { count: 1 })}
                       onPress={onUndo}>
@@ -231,7 +231,7 @@ const Qada = () => {
             ) : (
               <Button
                 size="lg"
-                variant={done ? "outline" : "solid"}
+                intent={done ? "outline" : "primary"}
                 borderRadius="$pill"
                 accessibilityLabel={t("qada.home.addBatch")}
                 onPress={() => setAdding(true)}>

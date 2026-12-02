@@ -222,14 +222,8 @@ const NotificationSettings = () => {
 
               {canAskPermission ? (
                 <Box width="100%" alignItems="center">
-                  <Button
-                    onPress={handleRequestPermission}
-                    paddingHorizontal="$7"
-                    backgroundColor="$primary"
-                    size="lg">
-                    <Button.Text fontWeight="500" color="$typographyContrast">
-                      {t("notification.permission.allow")}
-                    </Button.Text>
+                  <Button onPress={handleRequestPermission} paddingHorizontal="$7" size="lg">
+                    <Button.Text>{t("notification.permission.allow")}</Button.Text>
                   </Button>
                 </Box>
               ) : (
@@ -237,14 +231,8 @@ const NotificationSettings = () => {
                   <Text color="$typography" textAlign="center" paddingHorizontal="$2">
                     {t("notification.permission.deniedMessage")}
                   </Text>
-                  <Button
-                    onPress={openAppSettings}
-                    paddingHorizontal="$7"
-                    backgroundColor="$primary"
-                    size="lg">
-                    <Button.Text fontWeight="500" color="$typographyContrast">
-                      {t("notification.permission.openSettings")}
-                    </Button.Text>
+                  <Button onPress={openAppSettings} paddingHorizontal="$7" size="lg">
+                    <Button.Text>{t("notification.permission.openSettings")}</Button.Text>
                   </Button>
                 </VStack>
               )}
@@ -393,19 +381,19 @@ const NotificationSettings = () => {
           {__DEV__ && (
             <>
               <Box marginHorizontal="$4" marginTop="$4">
-                <Button variant="outline" size="sm" onPress={scheduleAllNotifications}>
+                <Button intent="outline" size="sm" onPress={scheduleAllNotifications}>
                   <Button.Text>Reschedule All Notifications</Button.Text>
                 </Button>
               </Box>
               <Box marginHorizontal="$4" marginTop="$4">
-                <Button variant="outline" size="sm" onPress={handleNotificationList}>
+                <Button intent="outline" size="sm" onPress={handleNotificationList}>
                   <Button.Text>List All Notifications</Button.Text>
                 </Button>
               </Box>
 
               {/* Debug channel info */}
               <Box marginHorizontal="$4" marginTop="$2">
-                <Button variant="outline" size="sm" onPress={debugChannelInfo}>
+                <Button intent="outline" size="sm" onPress={debugChannelInfo}>
                   <Button.Text>Debug Channel Info</Button.Text>
                 </Button>
               </Box>
@@ -414,7 +402,7 @@ const NotificationSettings = () => {
               {Platform.OS === PlatformType.ANDROID && (
                 <Box marginHorizontal="$4" marginTop="$2" gap="$2">
                   <Button
-                    variant="outline"
+                    intent="outline"
                     size="sm"
                     onPress={async () => {
                       const triggerDate = new Date(Date.now() + 10_000);
@@ -463,8 +451,7 @@ const NotificationSettings = () => {
                     </Button.Text>
                   </Button>
                   <Button
-                    action="negative"
-                    variant="outline"
+                    intent="destructive"
                     size="sm"
                     onPress={() => {
                       if (isAthanPlaying()) stopAthan();

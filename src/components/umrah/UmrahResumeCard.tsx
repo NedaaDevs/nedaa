@@ -152,8 +152,6 @@ const Started = ({ resume, progress, now, onContinue, onFinish, onStartNew }: St
         <VStack gap="$2">
           <Button
             testID={UMRAH_RESUME_PART.CONTINUE}
-            action="primary"
-            variant="solid"
             size="lg"
             onPress={onContinue}
             accessibilityRole="button"
@@ -162,9 +160,8 @@ const Started = ({ resume, progress, now, onContinue, onFinish, onStartNew }: St
           </Button>
           {onFinish ? (
             <Button
+              intent="outline"
               testID={UMRAH_RESUME_PART.FINISH}
-              action="default"
-              variant="outline"
               size="lg"
               onPress={onFinish}
               accessibilityRole="button"
@@ -173,10 +170,9 @@ const Started = ({ resume, progress, now, onContinue, onFinish, onStartNew }: St
             </Button>
           ) : null}
           <Button
-            testID={UMRAH_RESUME_PART.START_NEW}
-            action="default"
-            variant="link"
             size="lg"
+            intent="link"
+            testID={UMRAH_RESUME_PART.START_NEW}
             onPress={onStartNew}
             accessibilityRole="button"
             accessibilityLabel={t("umrah.home.startNew")}>

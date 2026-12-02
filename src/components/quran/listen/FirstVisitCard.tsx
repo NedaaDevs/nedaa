@@ -19,8 +19,6 @@ export const FirstVisitCard = ({ onOpen }: Props) => {
         {t("quran.listen.firstVisit.help")}
       </Text>
       <Button
-        action="primary"
-        variant="solid"
         marginTop="$2"
         onPress={onOpen}
         accessibilityRole="button"

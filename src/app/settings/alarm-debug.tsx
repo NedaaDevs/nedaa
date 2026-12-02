@@ -423,8 +423,8 @@ const AlarmDebugScreen = () => {
                 </HStack>
                 {!isBatteryExempt && (
                   <Button
+                    intent="outline"
                     size="sm"
-                    variant="outline"
                     onPress={() => {
                       ExpoAlarm.requestBatteryOptimizationExemption();
                       setLastResult("Opened battery optimization settings");
@@ -441,8 +441,8 @@ const AlarmDebugScreen = () => {
                 </HStack>
                 {!canFullScreen && (
                   <Button
+                    intent="outline"
                     size="sm"
-                    variant="outline"
                     onPress={() => {
                       ExpoAlarm.requestFullScreenIntentPermission();
                       setLastResult("Opened full screen intent settings");
@@ -459,8 +459,8 @@ const AlarmDebugScreen = () => {
                 </HStack>
                 {!canDrawOverlay && (
                   <Button
+                    intent="outline"
                     size="sm"
-                    variant="outline"
                     onPress={() => {
                       ExpoAlarm.requestDrawOverlaysPermission();
                       setLastResult("Opened draw over apps settings");
@@ -478,8 +478,8 @@ const AlarmDebugScreen = () => {
                       </Badge>
                     </HStack>
                     <Button
+                      intent="outline"
                       size="sm"
-                      variant="outline"
                       onPress={() => {
                         ExpoAlarm.openAutoStartSettings();
                         setLastResult(`Opened auto-start settings for ${deviceManufacturer}`);
@@ -526,7 +526,7 @@ const AlarmDebugScreen = () => {
                     <Button
                       key={type}
                       size="sm"
-                      variant={testChallengeType === type ? "solid" : "outline"}
+                      intent={testChallengeType === type ? "primary" : "outline"}
                       onPress={() => setTestChallengeType(type)}
                       flex={1}>
                       <Button.Text textTransform="capitalize">{type}</Button.Text>
@@ -545,7 +545,7 @@ const AlarmDebugScreen = () => {
                     <Button
                       key={diff}
                       size="sm"
-                      variant={testDifficulty === diff ? "solid" : "outline"}
+                      intent={testDifficulty === diff ? "primary" : "outline"}
                       onPress={() => setTestDifficulty(diff)}
                       flex={1}>
                       <Button.Text textTransform="capitalize">{diff}</Button.Text>
@@ -564,7 +564,7 @@ const AlarmDebugScreen = () => {
                     <Button
                       key={count}
                       size="sm"
-                      variant={testChallengeCount === count ? "solid" : "outline"}
+                      intent={testChallengeCount === count ? "primary" : "outline"}
                       onPress={() => setTestChallengeCount(count)}
                       flex={1}>
                       <Button.Text>{count}</Button.Text>
@@ -591,7 +591,7 @@ const AlarmDebugScreen = () => {
                       <Button
                         key={pattern}
                         size="sm"
-                        variant={testVibrationPattern === pattern ? "solid" : "outline"}
+                        intent={testVibrationPattern === pattern ? "primary" : "outline"}
                         onPress={() => setTestVibrationPattern(pattern)}
                         flex={1}>
                         <Button.Text textTransform="capitalize" fontSize={10}>
@@ -613,7 +613,7 @@ const AlarmDebugScreen = () => {
                     <Button
                       key={vol}
                       size="sm"
-                      variant={testVolume === vol ? "solid" : "outline"}
+                      intent={testVolume === vol ? "primary" : "outline"}
                       onPress={() => setTestVolume(vol)}
                       flex={1}>
                       <Button.Text>{Math.round(vol * 100)}%</Button.Text>
@@ -646,10 +646,10 @@ const AlarmDebugScreen = () => {
               <HStack gap="$2" flexWrap="wrap">
                 {ALARM_DEBUG_TEST_SECONDS.map((seconds) => (
                   <Button
+                    intent="outline"
                     key={seconds}
                     testID={alarmDebugScheduleId(seconds)}
                     size="sm"
-                    variant="outline"
                     onPress={() => scheduleTestAlarm(seconds)}>
                     <Button.Text>{seconds < 60 ? `${seconds}s` : `${seconds / 60}m`}</Button.Text>
                   </Button>
@@ -667,9 +667,9 @@ const AlarmDebugScreen = () => {
               <HStack gap="$2">
                 {(["fajr", "jummah", "custom"] as const).map((type) => (
                   <Button
+                    intent="outline"
                     key={type}
                     size="sm"
-                    variant="outline"
                     flex={1}
                     onPress={() => router.push(`/alarm-complete?alarmType=${type}`)}>
                     <Button.Text textTransform="capitalize">{type}</Button.Text>
@@ -698,9 +698,9 @@ const AlarmDebugScreen = () => {
                   <HStack gap="$2" marginTop="$1">
                     {[3, 7, 30].map((n) => (
                       <Button
+                        intent="outline"
                         key={n}
                         size="xs"
-                        variant="outline"
                         onPress={() =>
                           useAlarmStreakStore.setState({
                             streak: n,
@@ -711,9 +711,8 @@ const AlarmDebugScreen = () => {
                       </Button>
                     ))}
                     <Button
+                      intent="destructive"
                       size="xs"
-                      action="negative"
-                      variant="outline"
                       onPress={() => useAlarmStreakStore.setState({ streak: 0 })}>
                       <Button.Text>Reset</Button.Text>
                     </Button>
@@ -775,15 +774,15 @@ const AlarmDebugScreen = () => {
               )}
 
               <HStack gap="$2">
-                <Button variant="outline" flex={1} onPress={refreshAlarmList}>
+                <Button intent="outline" flex={1} onPress={refreshAlarmList}>
                   <Button.Text>Refresh List</Button.Text>
                 </Button>
-                <Button variant="outline" flex={1} onPress={handleCancelAll}>
+                <Button intent="outline" flex={1} onPress={handleCancelAll}>
                   <Button.Text>Cancel All</Button.Text>
                 </Button>
               </HStack>
 
-              <Button variant="outline" onPress={handleResetState}>
+              <Button intent="outline" onPress={handleResetState}>
                 <Button.Text>Reset All State (Debug)</Button.Text>
               </Button>
             </VStack>
@@ -850,7 +849,7 @@ const AlarmDebugScreen = () => {
                 </Text>
               )}
 
-              <Button variant="outline" onPress={checkAlarmKitAlarms}>
+              <Button intent="outline" onPress={checkAlarmKitAlarms}>
                 <Button.Text>Check AlarmKit</Button.Text>
               </Button>
             </VStack>
@@ -887,10 +886,10 @@ const AlarmDebugScreen = () => {
               </Text>
 
               <HStack gap="$2">
-                <Button variant="solid" flex={1} onPress={shareFullDebugLog}>
+                <Button flex={1} onPress={shareFullDebugLog}>
                   <Button.Text>Share</Button.Text>
                 </Button>
-                <Button variant="outline" flex={1} onPress={copyFullDebugLog}>
+                <Button intent="outline" flex={1} onPress={copyFullDebugLog}>
                   <Button.Text>Copy</Button.Text>
                 </Button>
               </HStack>
@@ -914,13 +913,13 @@ const AlarmDebugScreen = () => {
               </Text>
 
               <HStack gap="$2">
-                <Button size="sm" variant="solid" flex={1} onPress={fetchPersistentLog}>
+                <Button size="sm" flex={1} onPress={fetchPersistentLog}>
                   <Button.Text>Load</Button.Text>
                 </Button>
-                <Button size="sm" variant="outline" flex={1} onPress={sharePersistentLog}>
+                <Button intent="outline" size="sm" flex={1} onPress={sharePersistentLog}>
                   <Button.Text>Share</Button.Text>
                 </Button>
-                <Button size="sm" variant="outline" flex={1} onPress={clearPersistentLog}>
+                <Button intent="outline" size="sm" flex={1} onPress={clearPersistentLog}>
                   <Button.Text>Clear</Button.Text>
                 </Button>
               </HStack>
@@ -947,7 +946,7 @@ const AlarmDebugScreen = () => {
           </Card>
 
           {/* Refresh Button */}
-          <Button variant="outline" onPress={checkStatus}>
+          <Button intent="outline" onPress={checkStatus}>
             <Button.Text>Refresh Status</Button.Text>
           </Button>
         </VStack>

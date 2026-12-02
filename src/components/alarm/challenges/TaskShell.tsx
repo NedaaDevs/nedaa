@@ -301,9 +301,8 @@ const TaskShell = (props: Props) => {
                 {t("alarm.task.wayOut")}
               </Text>
               <Button
+                intent="outline"
                 size="lg"
-                action="default"
-                variant="outline"
                 borderWidth={2}
                 borderColor="$fg"
                 onPress={onStop}

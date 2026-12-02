@@ -38,8 +38,6 @@ export const WelcomeStep = ({ setSession, onNext, headingRef, onHeadingLayout }:
       <VStack alignItems="center" gap="$2">
         <Button
           testID={E2E_ID.ONBOARDING_GET_STARTED}
-          action="primary"
-          variant="solid"
           size="lg"
           paddingHorizontal="$12"
           onPress={start}

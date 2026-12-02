@@ -355,7 +355,7 @@ const AlarmSettings = () => {
 
             {isDebugMode ? (
               <Button
-                variant="outline"
+                intent="outline"
                 size="sm"
                 onPress={() => router.push("/settings/alarm-debug")}>
                 <Button.Text>Debug Panel</Button.Text>

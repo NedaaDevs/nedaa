@@ -397,9 +397,8 @@ const SnoozeSlot = ({ snooze, onSnooze }: { snooze: Snooze; onSnooze: () => void
   const left = t("alarm.ringing.snoozesLeft", { count: snooze.left });
   return (
     <Button
+      intent="outline"
       size="xl"
-      action="default"
-      variant="outline"
       borderWidth={1.5}
       borderColor="$hairline"
       backgroundColor="$surface"

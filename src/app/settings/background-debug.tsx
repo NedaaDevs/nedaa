@@ -270,7 +270,7 @@ const BackgroundDebugScreen = () => {
               <HStack gap="$2">
                 <Button
                   flex={1}
-                  variant={isRegistered ? "outline" : "solid"}
+                  intent={isRegistered ? "outline" : "primary"}
                   onPress={handleToggleRegistration}
                   accessibilityRole="button"
                   accessibilityLabel={
@@ -279,7 +279,7 @@ const BackgroundDebugScreen = () => {
                   <Button.Text>{isRegistered ? "Unregister" : "Register"}</Button.Text>
                 </Button>
                 <Button
-                  variant="outline"
+                  intent="outline"
                   flex={1}
                   onPress={handleClearLogs}
                   accessibilityRole="button"
@@ -298,7 +298,7 @@ const BackgroundDebugScreen = () => {
               </Button>
 
               <Button
-                variant="outline"
+                intent="outline"
                 onPress={handleRefresh}
                 accessibilityRole="button"
                 accessibilityLabel="Refresh status and logs">

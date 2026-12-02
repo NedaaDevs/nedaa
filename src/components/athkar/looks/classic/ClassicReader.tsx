@@ -123,8 +123,7 @@ export const ClassicReader = ({
             {reader.ratio}
           </Text>
           <Button
-            action="primary"
-            variant="link"
+            intent="link"
             marginEnd="$-2.5"
             disabled={!session.canUndo}
             onPress={session.undo}>

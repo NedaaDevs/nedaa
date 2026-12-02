@@ -281,15 +281,15 @@ export const HijriJumpPanel = ({ shown, today, onChoose, onToday, onClose }: Pro
         <HStack marginTop="$stack" justifyContent="space-between" gap="$inline">
           {today && (
             <Button
-              variant="link"
+              intent="link"
+              tone="accent"
               onPress={onToday}
               accessibilityLabel={t("hijriCalendar.jump.backToToday")}>
               <Button.Text>{t("hijriCalendar.jump.backToToday")}</Button.Text>
             </Button>
           )}
           <Button
-            action="default"
-            variant="link"
+            intent="link"
             marginStart="auto"
             onPress={onClose}
             accessibilityLabel={t("common.close")}>

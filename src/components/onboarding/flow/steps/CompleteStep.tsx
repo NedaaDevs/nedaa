@@ -89,8 +89,6 @@ export const CompleteStep = ({
           <SkyOccluder>
             <Button
               testID={ONBOARDING_PART.COMPLETE_OPEN}
-              action="primary"
-              variant="solid"
               size="lg"
               onPress={onNext}
               accessibilityRole="button"

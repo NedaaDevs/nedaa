@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, ActivityIndicator, TextInput, Alert } from "react-native";
+import { Platform, TextInput, Alert } from "react-native";
 import { useTheme } from "@/components/ui/theme-color";
 import * as DocumentPicker from "expo-document-picker";
 
@@ -320,28 +320,11 @@ export default function AddCustomSoundModal({
               size="lg"
               onPress={handleAdd}
               accessibilityLabel={t("common.add")}
-              backgroundColor={canAdd ? "$accentPrimary" : "$backgroundMuted"}
-              borderRadius="$6"
               disabled={!canAdd}>
-              {isProcessing ? (
-                <ActivityIndicator size="small" color={theme.typographyContrast?.val} />
-              ) : (
-                <Button.Text fontWeight="600" color="$typographyContrast">
-                  {t("common.add")}
-                </Button.Text>
-              )}
+              {isProcessing ? <Button.Spinner /> : <Button.Text>{t("common.add")}</Button.Text>}
             </Button>
-            <Button
-              size="lg"
-              variant="outline"
-              onPress={handleClose}
-              borderWidth={2}
-              borderColor="$outline"
-              borderRadius="$6"
-              disabled={isProcessing}>
-              <Button.Text fontWeight="600" color="$typography">
-                {t("common.cancel")}
-              </Button.Text>
+            <Button intent="outline" size="lg" onPress={handleClose} disabled={isProcessing}>
+              <Button.Text>{t("common.cancel")}</Button.Text>
             </Button>
           </VStack>
         </ModalFooter>

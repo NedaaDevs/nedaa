@@ -86,11 +86,7 @@ const ReleaseNoteAction = ({ entry, onNavigate, onSettled }: ActionProps) => {
 
   return (
     <HStack gap="$4" alignItems="center">
-      <Button
-        action="primary"
-        size="sm"
-        onPress={enable}
-        accessibilityLabel={t("a11y.whatsNew.enable", { title })}>
+      <Button size="sm" onPress={enable} accessibilityLabel={t("a11y.whatsNew.enable", { title })}>
         <Button.Text>{t(action.ctaKey)}</Button.Text>
       </Button>
       <Pressable

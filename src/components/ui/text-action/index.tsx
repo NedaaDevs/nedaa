@@ -17,7 +17,8 @@ type Props = {
 /** A text action at a card's start edge, its words flush with the copy. */
 export const TextAction = ({ label, hint, onPress, icon, testID }: Props) => (
   <Button
-    variant="link"
+    intent="link"
+    tone="accent"
     testID={testID}
     onPress={onPress}
     accessibilityLabel={label}

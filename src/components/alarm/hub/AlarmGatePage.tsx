@@ -82,8 +82,8 @@ export const AlarmGatePage = ({ icon, title, body, action, pass, steps }: Props)
             </Button>
             {pass ? (
               <Button
+                intent="outline"
                 size="lg"
-                variant="outline"
                 borderRadius="$pill"
                 onPress={pass.onPress}
                 accessibilityLabel={pass.label}

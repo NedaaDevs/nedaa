@@ -224,7 +224,7 @@ export const CustomAthkarEditor = ({
                         </Text>
                         {rows.length > 1 ? (
                           <Button
-                            variant="link"
+                            intent="link"
                             onPress={() => removeRow(index)}
                             accessibilityLabel={t("a11y.customAthkar.deleteRow", {
                               number: index + 1,

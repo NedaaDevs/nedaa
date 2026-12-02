@@ -142,7 +142,11 @@ export const Toast = ({ kind, message, action, onDismiss }: Props) => {
         </Text>
       </HStack>
       {action && (
-        <Button variant="link" onPress={action.onPress} accessibilityLabel={action.label}>
+        <Button
+          intent="link"
+          tone="accent"
+          onPress={action.onPress}
+          accessibilityLabel={action.label}>
           <Button.Text fontSize={ACTION_FONT_SIZE}>{action.label}</Button.Text>
         </Button>
       )}

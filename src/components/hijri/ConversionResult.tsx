@@ -101,8 +101,7 @@ export const ConversionResult = ({
         </Text>
         <HStack flexWrap="wrap" alignItems="center" columnGap="$group" rowGap="$tight">
           <Button
-            action="primary"
-            variant={copied ? "outline" : "solid"}
+            intent={copied ? "outline" : "primary"}
             onPress={onCopy}
             accessibilityLabel={
               copied ? t("hijriConverter.copied") : t("hijriConverter.a11y.copy")

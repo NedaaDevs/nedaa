@@ -80,11 +80,11 @@ export const LookDock = ({ chooser }: LookDockProps) => {
             label={nameOf}
           />
           <HStack alignItems="center" gap="$1">
-            <Button flex={1} action="primary" testID={E2E_ID.ATHKAR_LOOK_USE} onPress={confirm}>
+            <Button flex={1} testID={E2E_ID.ATHKAR_LOOK_USE} onPress={confirm}>
               <Button.Text>{t("athkar.look.use")}</Button.Text>
             </Button>
             {first ? null : (
-              <Button action="primary" variant="link" onPress={leave}>
+              <Button intent="link" onPress={leave}>
                 <Button.Text>{t("common.back")}</Button.Text>
               </Button>
             )}

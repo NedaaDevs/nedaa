@@ -291,16 +291,12 @@ export default function CustomSoundsScreen() {
           {/* Add Button */}
           <Button
             size="lg"
-            backgroundColor="$accentPrimary"
-            borderRadius="$6"
             onPress={() => {
               hapticMedium();
               setIsAddModalOpen(true);
             }}>
-            <Icon as={Plus} size="md" color="$typographyContrast" />
-            <Button.Text color="$typographyContrast" fontWeight="600">
-              {t("notification.customSound.addNew")}
-            </Button.Text>
+            <Button.Icon as={Plus} />
+            <Button.Text>{t("notification.customSound.addNew")}</Button.Text>
           </Button>
 
           {/* Custom Sounds List */}
@@ -365,13 +361,11 @@ export default function CustomSoundsScreen() {
                     </VStack>
 
                     <Button
+                      intent="destructive"
                       size="sm"
-                      variant="outline"
-                      borderColor="$error"
-                      borderRadius="$4"
                       accessibilityLabel={t("a11y.customSound.deleteSound", { name: sound.name })}
                       onPress={() => handleDelete(sound.id)}>
-                      <Icon as={Trash2} size="sm" color="$error" />
+                      <Button.Icon as={Trash2} />
                     </Button>
                   </HStack>
                 </Card>
