@@ -51,11 +51,11 @@ const CompletionSummary = ({ record }: Props) => {
         <Box
           width={80}
           height={80}
-          borderRadius={40}
-          backgroundColor="$accentPrimary"
+          borderRadius="$pill"
+          backgroundColor="$accent"
           alignItems="center"
           justifyContent="center">
-          <Icon as={Check} size="xl" color="white" />
+          <Icon as={Check} size="xl" color="$bg" />
         </Box>
       </MotiView>
 

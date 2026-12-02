@@ -100,7 +100,7 @@ const ModalContent: React.FC<ModalContentProps> = ({ children }) => {
     <Dialog.Content
       key="modal-content"
       accessibilityLabel={accessibilityLabel}
-      backgroundColor="$backgroundSecondary"
+      backgroundColor="$raised"
       borderRadius="$6"
       padding="$0"
       width="90%"
@@ -146,7 +146,7 @@ const ModalFooter = styled(YStack, {
   paddingBottom: "$5",
   paddingTop: "$3",
   borderTopWidth: 1,
-  borderColor: "$outline",
+  borderColor: "$hairline",
 });
 
 // --- ModalCloseButton ---

@@ -349,8 +349,8 @@ const DownloadProgressScreen = ({
             borderRadius={14}
             alignItems="center"
             gap="$2">
-            <BookOpen size={18} color="#fff" />
-            <Text color="#fff" fontWeight="700" fontSize={15}>
+            <BookOpen size={18} color={chrome.onAccent} />
+            <Text color={chrome.onAccent} fontWeight="700" fontSize={15}>
               {t("quran.onboarding.startReading")}
             </Text>
           </XStack>
@@ -367,7 +367,7 @@ const DownloadProgressScreen = ({
               paddingVertical="$2.5"
               borderRadius="$3"
               alignItems="center">
-              <Text color="#fff" fontWeight="600">
+              <Text color={chrome.onAccent} fontWeight="600">
                 {t("quran.download.retry")}
               </Text>
             </XStack>
@@ -392,8 +392,8 @@ const DownloadProgressScreen = ({
               borderRadius={14}
               alignItems="center"
               gap="$2">
-              <Play size={18} color="#fff" />
-              <Text color="#fff" fontWeight="700" fontSize={15}>
+              <Play size={18} color={chrome.onAccent} />
+              <Text color={chrome.onAccent} fontWeight="700" fontSize={15}>
                 {t("quran.download.resume")}
               </Text>
             </XStack>

@@ -223,7 +223,7 @@ const WidgetCard = ({
             {t(widget.descKey)}
           </Text>
           <Button size="md" width="100%" onPress={handlePin} disabled={!canPin}>
-            <Icon as={Plus} size="sm" color="$typographyContrast" />
+            <Button.Icon as={Plus} />
             <Button.Text fontWeight="500">{t("settings.widgets.addToHomeScreen")}</Button.Text>
           </Button>
         </VStack>

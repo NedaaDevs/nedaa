@@ -161,11 +161,11 @@ export default function StepScreen() {
                 <Box
                   width={56}
                   height={56}
-                  borderRadius={28}
-                  backgroundColor="$accentPrimary"
+                  borderRadius="$pill"
+                  backgroundColor="$accent"
                   alignItems="center"
                   justifyContent="center">
-                  <Icon as={Check} size="lg" color="white" />
+                  <Icon as={Check} size="lg" color="$bg" />
                 </Box>
               </MotiView>
               <Text size="xl" fontWeight="700" color="$typography" textAlign="center">
@@ -200,7 +200,7 @@ export default function StepScreen() {
         paddingHorizontal="$4"
         paddingVertical="$3"
         paddingBottom={Math.max(insets.bottom, 12)}
-        backgroundColor="$backgroundElevated">
+        backgroundColor="$bg">
         <HStack gap="$3" alignItems="center">
           <Card.Pressable
             onPress={handlePrevious}

@@ -63,8 +63,8 @@ export const SearchField = ({
       height="$target"
       paddingHorizontal="$3.5"
       borderRadius="$pill"
-      backgroundColor="$backgroundInteractive">
-      <Icon as={Search} size="sm" color="$typographySecondary" />
+      backgroundColor="$quietTint">
+      <Icon as={Search} size="sm" color="$muted" />
       {inSheet ? (
         <SheetInput
           {...field}
@@ -100,8 +100,8 @@ export const SearchField = ({
             borderRadius="$pill"
             alignItems="center"
             justifyContent="center"
-            backgroundColor="$backgroundSecondary">
-            <Icon as={X} size="xs" color="$typographySecondary" />
+            backgroundColor="$raised">
+            <Icon as={X} size="xs" color="$muted" />
           </VStack>
         </Pressable>
       ) : null}

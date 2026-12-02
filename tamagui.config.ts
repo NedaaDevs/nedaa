@@ -2,7 +2,7 @@ import { createFont, createTamagui, createTokens } from "tamagui";
 
 import { ARABIC_FACES, faceMapOf, LATIN_FACES, SYSTEM_MONO_FAMILY } from "./src/constants/Fonts";
 import { DURATION_MS, SPRING } from "./src/constants/Motion";
-import { NEDAA_DARK, NEDAA_LIGHT } from "./src/constants/Palette";
+import { legacyThemeKeys, NEDAA_DARK, NEDAA_LIGHT } from "./src/constants/Palette";
 import { createAnimations } from "@tamagui/animations-moti";
 import { defaultConfig } from "@tamagui/config/v5";
 
@@ -244,128 +244,31 @@ const tokens = createTokens({
     white: "#FFFFFF",
     black: "#000000",
 
-    // Light theme colors
-    lightPrimary: "#1C5D85",
-    lightSecondary: "#1C5D7D",
-    lightTypography: "#1C5D85",
-    lightTypographySecondary: "#4B5563",
-    lightTypographyContrast: "#FFFFFF",
-    lightBackground: "#F5F7FA",
-    lightBackgroundSecondary: "#FFFFFF",
-    lightBackgroundElevated: "#1C5D85",
-    lightBackgroundInteractive: "#F5F7FA",
-    lightOutline: "#E2E8F0",
-    lightOutlineAccent: "#1C5D85",
-    lightSurfaceHover: "#F9FAFB",
-    lightSurfaceActive: "#F3F4F6",
-    lightAccentPrimary: "#1C5D7D",
-    lightError: "#B91C1C",
-    lightSuccess: "#15803D",
-    lightWarning: "#92400E",
-    lightInfo: "#2563EB",
-    lightBackgroundError: "#FEE2E2",
+    // Text-grade success greens and warning ambers; the rest is aliased.
+    lightSuccess: "#057937",
     lightBackgroundSuccess: "#DCFCE7",
-    lightBackgroundWarning: "#FEF3C7",
-    lightBackgroundInfo: "#DBEAFE",
-    lightBackgroundMuted: "#F3F4F6",
-    lightBorderError: "#EF4444",
     lightBorderSuccess: "#22C55E",
-    lightBorderWarning: "#F59E0B",
-    lightBorderInfo: "#3B82F6",
-
-    // Dark theme colors
-    darkPrimary: "#E6C469",
-    darkSecondary: "#D4BA76",
-    darkTypography: "#E6C469",
-    darkTypographySecondary: "#E3E2CE",
-    darkTypographyContrast: "#FFFFFF",
-    darkBackground: "#222831",
-    darkBackgroundSecondary: "#393E46",
-    darkBackgroundElevated: "#393E46",
-    darkBackgroundInteractive: "#222831",
-    darkOutline: "rgba(255, 255, 255, 0.1)",
-    darkOutlineAccent: "#E6C469",
-    darkSurfaceHover: "#374151",
-    darkSurfaceActive: "#4B5563",
-    darkAccentPrimary: "#E6C469",
-    darkError: "#FCA5A5",
     darkSuccess: "#86EFAC",
-    darkWarning: "#FCD34D",
-    darkInfo: "#93C5FD",
-    darkBackgroundError: "#7F1D1D",
     darkBackgroundSuccess: "#14532D",
-    darkBackgroundWarning: "#78350F",
-    darkBackgroundInfo: "#1E3A8A",
-    darkBackgroundMuted: "#1F2937",
-    darkBorderError: "#EF4444",
     darkBorderSuccess: "#22C55E",
-    darkBorderWarning: "#F59E0B",
-    darkBorderInfo: "#3B82F6",
+    lightWarning: "#92400E",
+    darkWarning: "#FCD34D",
   },
 });
 
-// Themes — v5 base keys + custom semantic tokens
-// Spread v5 defaults first (provides color1-12, interactive states, named color scales),
-// then layer custom semantic keys on top (our values win on conflicts).
+// Themes: the v5 base keys, then the 2.x keys answered by the palette, then the
+// palette itself. Both themes are built the same way from their own palette.
 const lightTheme = {
   ...defaultConfig.themes.light,
+  ...legacyThemeKeys(NEDAA_LIGHT),
 
-  primary: tokens.color.lightPrimary,
-  secondary: tokens.color.lightSecondary,
-
-  typography: tokens.color.lightTypography,
-  typographySecondary: tokens.color.lightTypographySecondary,
-  typographyContrast: tokens.color.lightTypographyContrast,
-
-  background: tokens.color.lightBackground,
-  backgroundSecondary: tokens.color.lightBackgroundSecondary,
-  backgroundElevated: tokens.color.lightBackgroundElevated,
-  backgroundInteractive: tokens.color.lightBackgroundInteractive,
-  backgroundError: tokens.color.lightBackgroundError,
-  backgroundSuccess: tokens.color.lightBackgroundSuccess,
-  backgroundWarning: tokens.color.lightBackgroundWarning,
-  backgroundInfo: tokens.color.lightBackgroundInfo,
-  backgroundMuted: tokens.color.lightBackgroundMuted,
-  backgroundPrimary: tokens.color.lightBackgroundSecondary,
-
-  // v5 interactive states — override with brand colors
-  backgroundHover: tokens.color.lightSurfaceHover,
-  backgroundPress: tokens.color.lightSurfaceActive,
-  backgroundActive: tokens.color.lightSurfaceActive,
-  colorHover: tokens.color.lightTypography,
-  colorPress: tokens.color.lightTypography,
-  colorFocus: tokens.color.lightTypography,
-  borderColorHover: tokens.color.lightOutline,
-  borderColorPress: tokens.color.lightOutlineAccent,
-  borderColorFocus: tokens.color.lightOutlineAccent,
-
-  outline: tokens.color.lightOutline,
-  outlineSecondary: tokens.color.lightOutline,
-  borderError: tokens.color.lightBorderError,
-  borderSuccess: tokens.color.lightBorderSuccess,
-  borderWarning: tokens.color.lightBorderWarning,
-  borderInfo: tokens.color.lightBorderInfo,
-
-  surfaceActive: tokens.color.lightSurfaceActive,
-
-  accentPrimary: tokens.color.lightAccentPrimary,
-
-  error: tokens.color.lightError,
+  // `success` is a text-grade green on its 2.x tint; the palette's is unwired.
   success: tokens.color.lightSuccess,
+  backgroundSuccess: tokens.color.lightBackgroundSuccess,
+  borderSuccess: tokens.color.lightBorderSuccess,
+  // Palette `warn` is 3.7:1 on light `bg`; text keeps the 2.x amber.
   warning: tokens.color.lightWarning,
-  info: tokens.color.lightInfo,
 
-  primarySubtle: "rgba(28, 93, 133, 0.1)",
-  warningSubtle: "rgba(217, 119, 6, 0.05)",
-
-  // Semantic aliases for Tamagui built-in components
-  color: tokens.color.lightTypography,
-  borderColor: tokens.color.lightOutline,
-  shadowColor: "rgba(38, 38, 38, 0.1)",
-  placeholderColor: NEDAA_LIGHT.muted.hex,
-
-  // The design palette. Additive only: `success` already exists above and keeps its
-  // current value, so no consumer shifts.
   bg: NEDAA_LIGHT.bg.hex,
   surface: NEDAA_LIGHT.surface.hex,
   surface2: NEDAA_LIGHT.surface2.hex,
@@ -409,63 +312,14 @@ const lightTheme = {
 
 const darkTheme = {
   ...defaultConfig.themes.dark,
+  ...legacyThemeKeys(NEDAA_DARK),
 
-  primary: tokens.color.darkPrimary,
-  secondary: tokens.color.darkSecondary,
-
-  typography: tokens.color.darkTypography,
-  typographySecondary: tokens.color.darkTypographySecondary,
-  typographyContrast: tokens.color.darkTypographyContrast,
-
-  background: tokens.color.darkBackground,
-  backgroundSecondary: tokens.color.darkBackgroundSecondary,
-  backgroundElevated: tokens.color.darkBackgroundElevated,
-  backgroundInteractive: tokens.color.darkBackgroundInteractive,
-  backgroundError: tokens.color.darkBackgroundError,
-  backgroundSuccess: tokens.color.darkBackgroundSuccess,
-  backgroundWarning: tokens.color.darkBackgroundWarning,
-  backgroundInfo: tokens.color.darkBackgroundInfo,
-  backgroundMuted: tokens.color.darkBackgroundMuted,
-  backgroundPrimary: tokens.color.darkBackgroundSecondary,
-
-  // v5 interactive states — override with brand colors
-  backgroundHover: tokens.color.darkSurfaceHover,
-  backgroundPress: tokens.color.darkSurfaceActive,
-  backgroundActive: tokens.color.darkSurfaceActive,
-  colorHover: tokens.color.darkTypography,
-  colorPress: tokens.color.darkTypography,
-  colorFocus: tokens.color.darkTypography,
-  borderColorHover: tokens.color.darkOutline,
-  borderColorPress: tokens.color.darkOutlineAccent,
-  borderColorFocus: tokens.color.darkOutlineAccent,
-
-  outline: tokens.color.darkOutline,
-  outlineSecondary: tokens.color.darkOutline,
-  borderError: tokens.color.darkBorderError,
-  borderSuccess: tokens.color.darkBorderSuccess,
-  borderWarning: tokens.color.darkBorderWarning,
-  borderInfo: tokens.color.darkBorderInfo,
-
-  surfaceActive: tokens.color.darkSurfaceActive,
-
-  accentPrimary: tokens.color.darkAccentPrimary,
-
-  error: tokens.color.darkError,
+  // `success` is a text-grade green on its 2.x tint; the palette's is unwired.
   success: tokens.color.darkSuccess,
+  backgroundSuccess: tokens.color.darkBackgroundSuccess,
+  borderSuccess: tokens.color.darkBorderSuccess,
   warning: tokens.color.darkWarning,
-  info: tokens.color.darkInfo,
 
-  primarySubtle: "rgba(230, 196, 105, 0.1)",
-  warningSubtle: "rgba(252, 211, 77, 0.05)",
-
-  // Semantic aliases for Tamagui built-in components
-  color: tokens.color.darkTypography,
-  borderColor: tokens.color.darkOutline,
-  shadowColor: "rgba(0, 0, 0, 0.3)",
-  placeholderColor: NEDAA_DARK.muted.hex,
-
-  // The design palette. Additive only: `success` already exists above and keeps its
-  // current value, so no consumer shifts.
   bg: NEDAA_DARK.bg.hex,
   surface: NEDAA_DARK.surface.hex,
   surface2: NEDAA_DARK.surface2.hex,

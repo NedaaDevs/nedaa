@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useState, type ComponentProps } from "react"
 import { Alert, Platform, type AccessibilityActionEvent } from "react-native";
 
 import { Fill } from "@/components/ui/hold-to-confirm/Fill";
+import { HOLD_TO_CONFIRM_COLORS } from "@/components/ui/hold-to-confirm/colors";
 import { Icon } from "@/components/ui/icon";
 import { HStack } from "@/components/ui/hstack";
 import { Pressable } from "@/components/ui/pressable";
@@ -17,6 +18,9 @@ import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 export const HOLD = { DEFAULT_MS: 3000, TICK_MS: 500 } as const;
 
 const A11Y_ACTION = { ACTIVATE: "activate" } as const;
+
+const FILL = `$${HOLD_TO_CONFIRM_COLORS.fill}` as const;
+const INK = `$${HOLD_TO_CONFIRM_COLORS.ink}` as const;
 
 // A TalkBack double-tap arrives as this action. VoiceOver's arrives as an accessibility
 // tap instead, and would list the action in its rotor under its raw English name.
@@ -54,7 +58,7 @@ export const HoldToConfirm = ({
   const [holding, setHolding] = useState(false);
   const warn = useHaptic(HAPTIC_FEEDBACK.WARNING);
   const tick = useHaptic(HAPTIC_FEEDBACK.LIGHT);
-  const fillColor = useThemeColor("$typographyContrast");
+  const sweepColor = useThemeColor(`$${HOLD_TO_CONFIRM_COLORS.sweep}`);
 
   const onTick = useEffectEvent(() => tick());
   // Ends the hold here, or a busy spell after confirm would restart it under the finger.
@@ -114,15 +118,15 @@ export const HoldToConfirm = ({
       paddingHorizontal="$group"
       borderRadius="$control"
       overflow="hidden"
-      backgroundColor="$error">
-      <Fill holding={active} durationMs={durationMs} color={fillColor} />
+      backgroundColor={FILL}>
+      <Fill holding={active} durationMs={durationMs} color={sweepColor} />
       <HStack pointerEvents="none" alignItems="center" justifyContent="center" spacing="inline">
         {busy ? (
-          <Spinner size="small" color="$typographyContrast" />
+          <Spinner size="small" color={INK} />
         ) : (
-          icon && <Icon as={icon} size="md" color="$typographyContrast" />
+          icon && <Icon as={icon} size="md" color={INK} />
         )}
-        <Text fontWeight="500" color="$typographyContrast">
+        <Text fontWeight="500" color={INK}>
           {label}
         </Text>
       </HStack>

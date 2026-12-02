@@ -68,17 +68,12 @@ export default function IhramScreen() {
               <Box
                 padding="$4"
                 borderRadius="$3"
-                backgroundColor={
-                  selectedGender === gender ? "$accentPrimary" : "$backgroundSecondary"
-                }
+                backgroundColor={selectedGender === gender ? "$accent" : "$backgroundSecondary"}
                 style={{ borderCurve: "continuous" }}
                 alignItems="center"
                 gap="$2"
                 opacity={selectedGender === gender ? 1 : 0.7}>
-                <Text
-                  size="lg"
-                  fontWeight="700"
-                  color={selectedGender === gender ? "white" : "$typography"}>
+                <Text size="lg" fontWeight="700" color={selectedGender === gender ? "$bg" : "$fg"}>
                   {t(UMRAH_AUDIENCE_TEXT[gender].title)}
                 </Text>
               </Box>

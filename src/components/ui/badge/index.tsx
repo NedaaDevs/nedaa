@@ -11,9 +11,9 @@ import { useTheme } from "@/components/ui/theme-color";
 import type { GetProps } from "tamagui";
 import { resolveIconSize, type IconSize } from "@/components/ui/icon";
 import { PlatformType } from "@/enums/app";
+import { BADGE_ACTION_COLORS, badgeToken, type BadgeAction } from "@/components/ui/badge/colors";
 import { useTextScale } from "@/hooks/useTextScale";
 
-type BadgeAction = "error" | "warning" | "success" | "info" | "muted";
 type BadgeSize = "sm" | "md" | "lg";
 
 const BadgeContext = createStyledContext({
@@ -25,14 +25,6 @@ const ICON_SIZE: Record<BadgeSize, IconSize> = {
   sm: "2xs",
   md: "xs",
   lg: "sm",
-};
-
-const ACTION_THEME_KEY: Record<BadgeAction, string> = {
-  error: "error",
-  warning: "warning",
-  success: "success",
-  info: "accentText",
-  muted: "muted",
 };
 
 // --- BadgeFrame ---
@@ -47,11 +39,11 @@ const BadgeFrame = styled(XStack, {
 
   variants: {
     action: {
-      error: { backgroundColor: "$backgroundError" },
-      warning: { backgroundColor: "$backgroundWarning" },
-      success: { backgroundColor: "$backgroundSuccess" },
-      info: { backgroundColor: "$accentTint" },
-      muted: { backgroundColor: "$quietTint" },
+      error: { backgroundColor: badgeToken(BADGE_ACTION_COLORS.error.tint) },
+      warning: { backgroundColor: badgeToken(BADGE_ACTION_COLORS.warning.tint) },
+      success: { backgroundColor: badgeToken(BADGE_ACTION_COLORS.success.tint) },
+      info: { backgroundColor: badgeToken(BADGE_ACTION_COLORS.info.tint) },
+      muted: { backgroundColor: badgeToken(BADGE_ACTION_COLORS.muted.tint) },
     },
     size: {
       sm: { paddingHorizontal: "$1.5", paddingVertical: "$0.5" },
@@ -77,11 +69,11 @@ const BadgeTextFrame = styled(TamaguiText, {
 
   variants: {
     action: {
-      error: { color: "$error" },
-      warning: { color: "$warning" },
-      success: { color: "$success" },
-      info: { color: "$accentText" },
-      muted: { color: "$muted" },
+      error: { color: badgeToken(BADGE_ACTION_COLORS.error.ink) },
+      warning: { color: badgeToken(BADGE_ACTION_COLORS.warning.ink) },
+      success: { color: badgeToken(BADGE_ACTION_COLORS.success.ink) },
+      info: { color: badgeToken(BADGE_ACTION_COLORS.info.ink) },
+      muted: { color: badgeToken(BADGE_ACTION_COLORS.muted.ink) },
     },
     // Sizes carry no styles: BadgeText computes the label's fontSize from the
     // size context so the app text-scale can multiply it.
@@ -121,9 +113,7 @@ const BadgeIcon: React.FC<BadgeIconProps> = ({ as: IconComponent, size: sizeProp
   const theme = useTheme();
 
   const iconSize = sizeProp ?? ICON_SIZE[ctx.size ?? "md"];
-  const key = ACTION_THEME_KEY[ctx.action ?? "muted"];
-  const resolvedColor =
-    (theme as Record<string, { val: string }>)[key]?.val ?? theme.typography.val;
+  const resolvedColor = theme[BADGE_ACTION_COLORS[ctx.action ?? "muted"].ink].val;
 
   return <IconComponent size={resolveIconSize(iconSize)} color={resolvedColor} />;
 };

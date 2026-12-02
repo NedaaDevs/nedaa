@@ -8,6 +8,8 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
+import { HOLD_SWEEP_OPACITY } from "@/components/ui/hold-to-confirm/colors";
+
 type Props = {
   holding: boolean;
   durationMs: number;
@@ -40,7 +42,14 @@ export const Fill = ({ holding, durationMs, color }: Props) => {
     <Animated.View
       pointerEvents="none"
       style={[
-        { position: "absolute", top: 0, bottom: 0, start: 0, backgroundColor: color, opacity: 0.2 },
+        {
+          position: "absolute",
+          top: 0,
+          bottom: 0,
+          start: 0,
+          backgroundColor: color,
+          opacity: HOLD_SWEEP_OPACITY,
+        },
         width,
       ]}
     />

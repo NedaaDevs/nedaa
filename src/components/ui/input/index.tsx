@@ -41,12 +41,12 @@ export const Input = ({ ref, size = "md", invalid, disabled, fontSize, ...props 
       fontWeight={TEXT_WEIGHT}
       borderRadius="$control"
       color="$fg"
-      placeholderTextColor="$placeholderColor"
-      borderColor={invalid ? "$error" : "$borderColor"}
+      placeholderTextColor="$muted"
+      borderColor={invalid ? "$danger" : "$hairline"}
       backgroundColor="$surface"
       opacity={disabled ? 0.5 : 1}
       disabled={disabled}
-      focusStyle={{ borderColor: invalid ? "$error" : "$primary" }}
+      focusStyle={{ borderColor: invalid ? "$danger" : "$accent" }}
       accessibilityState={{ disabled: Boolean(disabled) }}
       {...(props.multiline ? null : SINGLE_LINE_BOX)}
       {...props}

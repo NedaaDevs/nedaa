@@ -26,7 +26,7 @@ type SkeletonProps = ViewProps & {
 const Skeleton = React.forwardRef<React.ComponentRef<typeof Animated.View>, SkeletonProps>(
   ({ variant = "rounded", isLoaded = false, startColor, children, style, ...props }, ref) => {
     const theme = useTheme();
-    const resolvedColor = startColor ?? theme.backgroundMuted.val;
+    const resolvedColor = startColor ?? theme.quietTint.val;
     const pulseAnim = useRef(new Animated.Value(1)).current;
 
     const reduceMotion = useReducedMotion();
@@ -103,7 +103,7 @@ type SkeletonTextProps = ViewProps & {
 const SkeletonText = React.forwardRef<any, SkeletonTextProps>(
   ({ _lines, isLoaded = false, startColor, gap = 8, children, style, ...props }, ref) => {
     const theme = useTheme();
-    const resolvedColor = startColor ?? theme.backgroundMuted.val;
+    const resolvedColor = startColor ?? theme.quietTint.val;
     if (isLoaded) {
       return <>{children}</>;
     }

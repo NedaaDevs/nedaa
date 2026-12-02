@@ -15,3 +15,13 @@ export const contrast = (a: string, b: string) => {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
 };
+
+/** `top` (`#RRGGBB` or `#RRGGBBAA`) laid over an opaque `ground`, flattened to `#RRGGBB`. */
+export const over = (top: string, ground: string) => {
+  const alpha = top.length === 9 ? parseInt(top.slice(7, 9), 16) / 255 : 1;
+  const channel = (hex: string, i: number) => parseInt(hex.slice(i, i + 2), 16);
+  const mixed = [1, 3, 5].map((i) =>
+    Math.round(channel(top, i) * alpha + channel(ground, i) * (1 - alpha))
+  );
+  return `#${mixed.map((v) => v.toString(16).padStart(2, "0")).join("")}`.toUpperCase();
+};

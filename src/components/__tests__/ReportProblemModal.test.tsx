@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getTokenValue } from "tamagui";
 
 import ReportProblemModal from "@/components/ReportProblemModal";
+import { NEDAA_LIGHT } from "@/constants/Palette";
 import { REPORT_PROBLEM_STATUS_ID } from "@/constants/ReportProblem";
 import { PlatformType } from "@/enums/app";
 import i18n from "@/localization/i18n";
@@ -98,7 +99,7 @@ describe("ReportProblemModal", () => {
     await openSheet();
 
     expect(screen.getByTestId(BOTTOM_SHEET_PART.HANDLE_BAR)).toHaveStyle({
-      backgroundColor: getTokenValue("$lightTypographySecondary", "color"),
+      backgroundColor: NEDAA_LIGHT.muted.hex,
     });
   });
 

@@ -25,7 +25,7 @@ const ProgressContext = createStyledContext({
 const ProgressFrame = styled(View, {
   name: "Progress",
   context: ProgressContext,
-  backgroundColor: "$backgroundMuted",
+  backgroundColor: "$quietTint",
   borderRadius: "$pill",
   width: "100%",
   overflow: "hidden",
@@ -69,7 +69,7 @@ Progress.displayName = "Progress";
 const ProgressFilledTrackFrame = styled(View, {
   name: "ProgressFilledTrack",
   context: ProgressContext,
-  backgroundColor: "$primary",
+  backgroundColor: "$accent",
   borderRadius: "$pill",
 });
 

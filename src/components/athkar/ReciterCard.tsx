@@ -93,9 +93,9 @@ const ReciterCard: FC<Props> = ({
       <Box
         padding="$3"
         borderRadius="$6"
-        backgroundColor={selected ? "$primary" : "$backgroundSecondary"}
+        backgroundColor={selected ? "$accent" : "$backgroundSecondary"}
         borderWidth={selected ? 2 : 1}
-        borderColor={selected ? "$primary" : "$outline"}>
+        borderColor={selected ? "$accent" : "$outline"}>
         <HStack alignItems="center" gap="$3">
           <Pressable
             flex={1}
@@ -127,10 +127,10 @@ const ReciterCard: FC<Props> = ({
             )}
 
             <VStack flex={1}>
-              <Text fontWeight="600" color={selected ? "$typographyContrast" : "$typography"}>
+              <Text fontWeight="600" color={selected ? "$bg" : "$typography"}>
                 {name}
               </Text>
-              <Text size="sm" color={selected ? "$typographyContrast" : "$typographySecondary"}>
+              <Text size="sm" color={selected ? "$bg" : "$typographySecondary"}>
                 {size}
                 {downloadedNote === null ? "" : ` · ${downloadedNote}`}
               </Text>
@@ -187,9 +187,7 @@ const ReciterCard: FC<Props> = ({
               width={28}
               height={28}
               borderRadius={14}
-              backgroundColor={
-                isDownloading || downloaded === false ? "$backgroundMuted" : "$typographyContrast"
-              }
+              backgroundColor="$bg"
               alignItems="center"
               justifyContent="center">
               {isDownloading ? (
@@ -210,7 +208,7 @@ const ReciterCard: FC<Props> = ({
                 <Icon
                   as={downloaded === false ? Download : Check}
                   size="sm"
-                  color={downloaded === false ? "$typographySecondary" : "$primary"}
+                  color={downloaded === false ? "$typographySecondary" : "$accent"}
                 />
               )}
             </Box>

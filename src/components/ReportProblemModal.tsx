@@ -279,7 +279,7 @@ const ReportProblemModal: FC<ReportProblemModalProps> = ({
             minHeight={52}
             paddingHorizontal="$4"
             borderRadius="$4"
-            backgroundColor="$accentPrimary"
+            backgroundColor="$accent"
             alignItems="center"
             justifyContent="center"
             opacity={submitting ? 0.7 : 1}
@@ -289,14 +289,14 @@ const ReportProblemModal: FC<ReportProblemModalProps> = ({
             accessibilityState={{ disabled: submitting }}>
             <HStack alignItems="center" gap="$2">
               {submitting ? (
-                <ActivityIndicator size="small" color={theme.typographyContrast?.val} />
+                <ActivityIndicator size="small" color={theme.bg?.val} />
               ) : (
-                <Icon as={Send} size="lg" color="$typographyContrast" />
+                <Icon as={Send} size="lg" color="$bg" />
               )}
               <Text
                 size="md"
                 fontWeight="700"
-                color="$typographyContrast"
+                color="$bg"
                 textAlign="center"
                 // Balance the Android-only paddingEnd the Text component adds for
                 // Arabic glyph measurement, so the label stays centered in this row.
@@ -324,12 +324,12 @@ const ReportProblemModal: FC<ReportProblemModalProps> = ({
           <VStack gap="$1">
             {row(
               t("alarm.report.email"),
-              <Icon as={MailIcon} size="xl" color="$primary" />,
+              <Icon as={MailIcon} size="xl" color="$accent" />,
               handleEmail
             )}
             {row(
               t("settings.shareLogs.share"),
-              <Icon as={Share2} size="xl" color="$primary" />,
+              <Icon as={Share2} size="xl" color="$accent" />,
               handleShareFile
             )}
             {whatsappNumber

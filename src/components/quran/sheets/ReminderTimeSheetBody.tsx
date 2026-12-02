@@ -82,7 +82,7 @@ export const ReminderTimeSheetBody = ({
             accessibilityRole="button"
             accessibilityLabel={t("common.confirm")}
             style={[styles.confirm, { backgroundColor: chrome.accent }]}>
-            <Text fontSize={16} fontWeight="600" color={chrome.cardBackground}>
+            <Text fontSize={16} fontWeight="600" color={chrome.onAccent}>
               {t("common.confirm")}
             </Text>
           </Pressable>

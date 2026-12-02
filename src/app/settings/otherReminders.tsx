@@ -184,7 +184,7 @@ const OtherRemindersSettings = () => {
                                   contentContainerStyle={{ gap: 8 }}>
                                   {duhaHours.map((hour) => {
                                     const isSelected = duhaTime.hour === hour;
-                                    const ink = isSelected ? "$typographyContrast" : "$typography";
+                                    const ink = isSelected ? "$bg" : "$typography";
                                     return (
                                       <Pressable
                                         key={hour}
@@ -202,7 +202,7 @@ const OtherRemindersSettings = () => {
                                         alignItems="center"
                                         justifyContent="center"
                                         backgroundColor={
-                                          isSelected ? "$primary" : "$backgroundMuted"
+                                          isSelected ? "$accent" : "$backgroundMuted"
                                         }>
                                         <Text
                                           size="sm"
@@ -257,13 +257,11 @@ const OtherRemindersSettings = () => {
                                       borderRadius="$4"
                                       alignItems="center"
                                       justifyContent="center"
-                                      backgroundColor={
-                                        isSelected ? "$primary" : "$backgroundMuted"
-                                      }>
+                                      backgroundColor={isSelected ? "$accent" : "$backgroundMuted"}>
                                       <Text
                                         size="sm"
                                         fontWeight={isSelected ? "600" : "400"}
-                                        color={isSelected ? "$typographyContrast" : "$typography"}>
+                                        color={isSelected ? "$bg" : "$typography"}>
                                         {display}
                                       </Text>
                                     </Pressable>

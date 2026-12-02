@@ -20,7 +20,6 @@ import { HStack } from "@/components/ui/hstack";
 import { Icon } from "@/components/ui/icon";
 import { Pressable } from "@/components/ui/pressable";
 import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
 import { SpokenStatus } from "@/components/ui/live-region";
 import { CRASH_REPORT_STATUS_ID } from "@/constants/Feedback";
 import {
@@ -188,7 +187,7 @@ const CrashReportPrompt = () => {
               accessibilityRole="button"
               accessibilityLabel={t(status === "error" ? "feedback.retry" : "crashPrompt.send")}>
               {submitting ? (
-                <Spinner color="$accentPrimary" />
+                <Button.Spinner />
               ) : (
                 <Button.Text>
                   {t(status === "error" ? "feedback.retry" : "crashPrompt.send")}

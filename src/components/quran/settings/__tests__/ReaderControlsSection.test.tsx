@@ -8,6 +8,7 @@ import { renderWithTheme } from "@/test-helpers/theme";
 
 const CHROME: QuranChromeColors = {
   accent: "#005372",
+  onAccent: "#D8EBF6",
   accentWarning: "#9F6B1E",
   background: "#FFFFFF",
   cardBackground: "#F4F4F4",

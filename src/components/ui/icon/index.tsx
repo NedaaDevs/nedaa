@@ -34,7 +34,7 @@ const Icon = React.forwardRef<any, IconProps>(
     _ref
   ) => {
     const resolvedSize = resolveIconSize(size);
-    const resolvedColor = useThemeColor(color ?? "$typography");
+    const resolvedColor = useThemeColor(color ?? "$fg");
     const resolvedFill = useThemeColor(fill ?? "none");
 
     const isDecorative = !accessibilityLabel;
