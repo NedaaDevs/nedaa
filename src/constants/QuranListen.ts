@@ -31,7 +31,15 @@ export const QURAN_LISTEN_SIZE = {
   /** A long-press action row. */
   ACTION_MIN_HEIGHT: 52,
   CONTROL_BORDER: 1.5,
+  /** A reciter's mark in the reciter sheet. */
+  SHEET_MARK: 40,
 } as const;
+
+/** The style most reciters record in, named only when it tells them apart. */
+export const MURATTAL_STYLE = "murattal";
+
+/** The sheet closes this long after a pick, so the check is seen to move. */
+export const RECITER_PICK_CLOSE_MS = 160;
 
 /** The playing row's tint fades in over this long. */
 export const PLAYING_TINT_FADE_MS = 160;
@@ -52,4 +60,8 @@ export const QURAN_LISTEN_TEST_ID = {
   ON_DEVICE_MARK: "quran-listen-on-device-mark",
   EDGE_BAR: "quran-listen-edge-bar",
   ACTIONS: "quran-listen-actions",
+  RECITER_SHEET: "quran-listen-reciter-sheet",
+  RECITER_OPTION: "quran-listen-reciter-option",
+  STYLE_CHIP: "quran-listen-style-chip",
+  FIRST_VISIT: "quran-listen-first-visit",
 } as const;

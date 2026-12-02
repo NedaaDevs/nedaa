@@ -4,3 +4,9 @@ const TASHKEEL_RE =
 export const stripTashkeel = (text: string): string => {
   return text.replace(TASHKEEL_RE, "");
 };
+
+const ALEF_FORMS = /[آأإٱ]/g;
+
+/** Arabic as a reader types it: no tashkeel, one alef, ى as ي. */
+export const foldArabic = (text: string): string =>
+  stripTashkeel(text).replace(ALEF_FORMS, "ا").replace(/ى/g, "ي");

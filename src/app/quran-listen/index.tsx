@@ -2,13 +2,15 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, FlatList, type ListRenderItem, type ScrollViewProps } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
-import { CloudOff, Download, Search, WifiOff } from "lucide-react-native";
+import { CloudOff, Download, Search } from "lucide-react-native";
 
 import { DownloadsDrawer } from "@/components/quran/listen/DownloadsDrawer";
+import { FirstVisitCard } from "@/components/quran/listen/FirstVisitCard";
+import { OfflineNote } from "@/components/quran/listen/OfflineNote";
 import { OnDeviceChip } from "@/components/quran/listen/OnDeviceChip";
 import { QuranMiniPlayer } from "@/components/quran/listen/QuranMiniPlayer";
 import { ReciterLine } from "@/components/quran/listen/ReciterLine";
+import { ReciterSheet } from "@/components/quran/listen/ReciterSheet";
 import { SurahActionsSheet } from "@/components/quran/listen/SurahActionsSheet";
 import { SurahListRow, type RowPlayback } from "@/components/quran/listen/SurahListRow";
 import { HStack } from "@/components/ui/hstack";
@@ -97,10 +99,10 @@ const ListNote = ({ icon, title, body }: { icon: typeof Search; title: string; b
 const QuranListenScreen = () => {
   const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
-  const router = useRouter();
   const offline = useIsOffline();
 
   const listenRecitationId = useQuranAudioStore((s) => s.listenRecitationId);
+  const reciterChosen = useQuranAudioStore((s) => s.listenReciterChosen);
   const currentSurah = useQuranAudioStore((s) => s.currentSurah);
   const playerState = useQuranAudioStore((s) => s.playerState);
   const position = useQuranAudioStore((s) => s.position);
@@ -131,6 +133,9 @@ const QuranListenScreen = () => {
   const [attempt, setAttempt] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [actionsFor, setActionsFor] = useState<number | null>(null);
+  const [reciterSheetOpen, setReciterSheetOpen] = useState(false);
+  // A surah tapped before any reciter was chosen; it plays after the pick.
+  const [waitingSurah, setWaitingSurah] = useState<number | null>(null);
 
   // undefined while the manifest is read, null when it could not be.
   const loadKey = `${listenRecitationId}#${attempt}`;
@@ -227,9 +232,21 @@ const QuranListenScreen = () => {
         }
       : null;
 
-  const onPress = useCallback((surah: number) => {
+  const play = useCallback((surah: number) => {
     setTapped(surah);
     void quranAudioPlayer.playSurah(surah);
+  }, []);
+  const onPress = useCallback(
+    (surah: number) => {
+      if (reciterChosen) return play(surah);
+      setWaitingSurah(surah);
+      setReciterSheetOpen(true);
+    },
+    [reciterChosen, play]
+  );
+  const openReciters = useCallback(() => {
+    setWaitingSurah(null);
+    setReciterSheetOpen(true);
   }, []);
   const onDownload = useCallback(
     (surah: number) => {
@@ -316,11 +333,11 @@ const QuranListenScreen = () => {
         />
       </SkyOccluder>
       <ScreenContent gap="$3" paddingTop="$3">
-        <ReciterLine
-          name={reciterName}
-          style={styleLabel}
-          onChange={() => router.push("/quran-listen/reciters")}
-        />
+        {reciterChosen ? (
+          <ReciterLine name={reciterName} style={styleLabel} onChange={openReciters} />
+        ) : (
+          <FirstVisitCard onOpen={openReciters} />
+        )}
         <HStack alignItems="center" gap="$2">
           <VStack flex={1} minWidth={0}>
             <SearchField
@@ -335,34 +352,7 @@ const QuranListenScreen = () => {
             onToggle={() => setOnDeviceOnly((on) => !on)}
           />
         </HStack>
-        {offline ? (
-          <HStack
-            testID={QURAN_LISTEN_TEST_ID.OFFLINE}
-            gap="$3"
-            alignItems="flex-start"
-            paddingVertical="$3"
-            paddingHorizontal="$3.5"
-            borderRadius="$card"
-            backgroundColor="$surface"
-            borderWidth={QURAN_LISTEN_SIZE.CONTROL_BORDER}
-            borderColor="$handle"
-            accessible
-            accessibilityRole="summary"
-            accessibilityLabel={t("a11y.sentences", {
-              first: t("quran.listen.offline.title"),
-              second: t("quran.listen.offline.body"),
-            })}>
-            <Icon as={WifiOff} size="md" color="$fg" />
-            <VStack flex={1} minWidth={0}>
-              <Text size="label" fontWeight="600" color="$fg">
-                {t("quran.listen.offline.title")}
-              </Text>
-              <Text size="md" color="$muted">
-                {t("quran.listen.offline.body")}
-              </Text>
-            </VStack>
-          </HStack>
-        ) : null}
+        {offline ? <OfflineNote body={t("quran.listen.offline.body")} /> : null}
       </ScreenContent>
     </VStack>
   );
@@ -441,6 +431,15 @@ const QuranListenScreen = () => {
         onPlay={onPress}
         onDelete={confirmDelete}
         onClose={() => setActionsFor(null)}
+      />
+      <ReciterSheet
+        isOpen={reciterSheetOpen}
+        contextSurah={waitingSurah}
+        onClose={() => setReciterSheetOpen(false)}
+        onPicked={() => {
+          if (waitingSurah !== null) play(waitingSurah);
+          setWaitingSurah(null);
+        }}
       />
     </ScreenSky>
   );

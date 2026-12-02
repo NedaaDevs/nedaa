@@ -1,7 +1,11 @@
 import { keyboardFilter } from "miftah";
 
 import { SURAH_NAMES, SURAH_NAMES_LATIN } from "@/constants/Quran";
-import { SURAH_DOWNLOAD_STATE, type SurahDownloadState } from "@/constants/QuranListen";
+import {
+  MURATTAL_STYLE,
+  SURAH_DOWNLOAD_STATE,
+  type SurahDownloadState,
+} from "@/constants/QuranListen";
 
 /** Every surah, in order. */
 export const ALL_SURAHS: readonly number[] = Array.from({ length: 114 }, (_, i) => i + 1);
@@ -57,6 +61,9 @@ export const wholePercent = (fraction: number | undefined): number =>
 /** Bytes as megabytes for speech, to one decimal place. */
 export const spokenMegabytes = (bytes: number): number =>
   Math.round((Math.max(0, bytes) / BYTES_PER_MEGABYTE) * 10) / 10;
+
+/** Whether a recitation style is Murattal, the usual one. */
+export const isMurattal = (style: string): boolean => style.toLowerCase() === MURATTAL_STYLE;
 
 /** The locale key of a recitation style, such as Murattal. */
 export const recitationStyleKey = (style: string): string =>
