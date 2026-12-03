@@ -111,7 +111,18 @@ const UmrahStepScreen = () => {
 
   const stepIndex = progress?.currentStepIndex ?? 0;
   const step = stage?.steps[stepIndex];
-  if (!stage || !progress || !step) return <Background />;
+  // With no Umrah under way the bar still leads back to the guide.
+  if (!stage || !progress || !step) {
+    return (
+      <Background>
+        <ScreenHeader
+          variant="bar"
+          title={t("umrah.title")}
+          back={{ fallback: BACK_DESTINATION.UMRAH }}
+        />
+      </Background>
+    );
+  }
 
   const openStage = (index: number) =>
     router.replace({ pathname: "/umrah/step", params: { stageIndex: String(index) } });

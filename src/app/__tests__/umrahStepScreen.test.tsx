@@ -146,6 +146,17 @@ describe("coming back to the step screen", () => {
   });
 });
 
+describe("with no Umrah under way", () => {
+  it("keeps the way back to the guide", async () => {
+    useUmrahGuideStore.setState({ activeProgress: null });
+    await renderStep();
+
+    await userEvent.press(screen.getByRole("button", { name: /^Back to/ }));
+
+    expect(screen.getByTestId("pathname")).toHaveTextContent(BACK_DESTINATION.UMRAH.href);
+  });
+});
+
 describe("the step frame", () => {
   it("names the step's place in its rite and each rite's state", async () => {
     await openStep(UMRAH_STAGE.TAWAF, "tawaf-start");

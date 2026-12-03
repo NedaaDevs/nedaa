@@ -60,4 +60,18 @@ describe("the miqat finder", () => {
 
     expect(chosen()).toBe("dhul-hulayfah");
   });
+
+  it("names the miqat found with its distance", async () => {
+    await renderFinder();
+
+    await userEvent.press(
+      screen.getByRole("button", { name: t("umrah.prepare.miqat.fromInside") })
+    );
+
+    const inside = MIQAT_POINTS.find((point) => point.isInsideMakkah);
+    expect(screen.getByText(inside?.nameEn ?? "")).toBeOnTheScreen();
+    expect(
+      screen.getByText(new RegExp(`${inside?.distanceFromMakkahKm} km from Makkah`))
+    ).toBeOnTheScreen();
+  });
 });

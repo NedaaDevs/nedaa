@@ -797,6 +797,15 @@ const ONE_RENDERER: readonly Rule[] = [
     home: "components/quran/listen/OfflineNote.tsx",
     fails: { path: "components/quran/listen/Fixture.tsx", text: 't("quran.listen.offline.title")' },
   },
+  // The guide's first step and the finder's result both name the miqat found.
+  {
+    concept: "a miqat's name and distance",
+    shows: /"umrah\.prepare\.miqat\.distanceKm"|<UmrahMiqatSummary\b/,
+    within: /^(app|components)\/.*\.tsx$/,
+    drawsWith: /<UmrahMiqatSummary\b/,
+    home: "components/umrah/UmrahMiqatSummary.tsx",
+    fails: { path: "components/umrah/Fixture.tsx", text: 't("umrah.prepare.miqat.distanceKm")' },
+  },
 ];
 
 const FILES: readonly Source[] = sources(SRC).map((path) => ({
