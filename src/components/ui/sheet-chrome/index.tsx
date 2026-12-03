@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { View } from "react-native";
+import { View, type ViewProps } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getTokenValue } from "tamagui";
@@ -20,18 +20,29 @@ export const UNGROUPED_CONTENT = {
   accessibilityRole: null,
 } as const satisfies Partial<BottomSheetModalProps>;
 
-/** The space step a sheet keeps below the status bar. */
-const SHEET_TOP_GAP = "$5";
+/** The space step a sheet keeps from the system bars. */
+const SHEET_BAR_GAP = "$5";
 
 /** gorhom's `topInset`: a tall body or the keyboard stops a sheet here. */
 export const useSheetTopInset = () =>
-  useSafeAreaInsets().top + getTokenValue(SHEET_TOP_GAP, "space");
+  useSafeAreaInsets().top + getTokenValue(SHEET_BAR_GAP, "space");
+
+/** A dialog's margin below: the top inset's, or more where the bottom bar is taller. */
+export const useDialogBottomInset = () => {
+  const { top, bottom } = useSafeAreaInsets();
+  return Math.max(top, bottom) + getTokenValue(SHEET_BAR_GAP, "space");
+};
 
 /** The surface in backgroundStyle's colour, silent, rounded at $sheet. */
-export const SheetBackground = ({ pointerEvents, style }: BottomSheetBackgroundProps) => (
+export const SheetBackground = ({
+  pointerEvents,
+  style,
+  onLayout,
+}: BottomSheetBackgroundProps & Pick<ViewProps, "onLayout">) => (
   <View
     testID={SHEET_CHROME_PART.BACKGROUND}
     pointerEvents={pointerEvents}
+    onLayout={onLayout}
     style={[style, { borderRadius: getTokenValue("$sheet", "radius") }]}
   />
 );

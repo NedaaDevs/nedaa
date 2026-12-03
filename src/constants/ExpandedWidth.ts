@@ -2,7 +2,7 @@
 export const EXPANDED_WIDTH = {
   /** A screen's content column, and the bars that line up with it. */
   COLUMN: 600,
-  /** The toast. */
+  /** A sheet presented as a dialog, and the toast. */
   DIALOG: 540,
   /** The floating tab bar. */
   TAB_BAR: 420,
