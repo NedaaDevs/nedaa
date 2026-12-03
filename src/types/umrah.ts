@@ -3,6 +3,7 @@ import type {
   StageId,
   TimedRite,
   UmrahFinish,
+  UmrahNoteDrawing,
   UmrahStepContent,
 } from "@/enums/umrah";
 
@@ -41,6 +42,8 @@ export type SubStep = {
   audienceNote?: Partial<AudienceKeys> & {
     /** Drawn after the dua card instead of before it. */
     afterDua?: boolean;
+    /** A drawing beside the men's line. */
+    menDrawing?: UmrahNoteDrawing;
   };
   /** What the step draws beyond its text and dua. */
   content?: UmrahStepContent;

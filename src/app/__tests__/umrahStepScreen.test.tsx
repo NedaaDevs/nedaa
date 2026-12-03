@@ -411,3 +411,53 @@ describe("lines for men or women", () => {
     expect(screen.queryByText(t("umrah.steps.tahallul.instruction.men"))).toBeNull();
   });
 });
+
+describe("the steps that draw", () => {
+  const drawing = (name: string) =>
+    screen.queryByTestId(`umrah-drawing-${name}`, { includeHiddenElements: true });
+
+  it("opens Tawaf with the Kaaba plan, then the dua, then a man's Idtiba", async () => {
+    await openStep(UMRAH_STAGE.TAWAF, "tawaf-start");
+    const dua =
+      UMRAH_STAGES[stageAt(UMRAH_STAGE.TAWAF)].steps[stepAt(UMRAH_STAGE.TAWAF, "tawaf-start")].dua!;
+
+    // The rendered tree, walked in the order it is drawn.
+    const order: string[] = [];
+    type Drawn = string | { props: { testID?: string }; children: Drawn[] | null };
+    const walk = (node: Drawn | Drawn[] | null): void => {
+      if (node === null || typeof node === "string") return;
+      if (Array.isArray(node)) return node.forEach((child) => walk(child));
+      const { testID } = node.props;
+      if (testID === "umrah-drawing-kaaba" || testID === "umrah-drawing-idtiba") order.push(testID);
+      if (node.children?.includes(dua.arabic)) order.push("dua");
+      node.children?.forEach(walk);
+    };
+    walk(screen.toJSON());
+    expect(order).toEqual(["umrah-drawing-kaaba", "dua", "umrah-drawing-idtiba"]);
+  });
+
+  it("leaves Idtiba out for a woman and keeps the Kaaba plan", async () => {
+    await openStep(UMRAH_STAGE.TAWAF, "tawaf-start", UMRAH_AUDIENCE.WOMAN);
+
+    expect(drawing("kaaba")).not.toBeNull();
+    expect(drawing("idtiba")).toBeNull();
+  });
+
+  it("draws the Mas'a where Sa'i begins at Safa", async () => {
+    await openStep(UMRAH_STAGE.SAI, "sai-safa-start");
+
+    expect(drawing("masa")).not.toBeNull();
+    expect(screen.getByRole("image", { name: t("a11y.umrah.drawing.masaMen") })).toBeTruthy();
+  });
+
+  it.each<[string, Gender, boolean, boolean]>([
+    ["a man", UMRAH_AUDIENCE.MAN, true, false],
+    ["a woman", UMRAH_AUDIENCE.WOMAN, false, true],
+    ["both", UMRAH_AUDIENCE.BOTH, true, true],
+  ])("draws the hair for %s at Tahallul", async (_, audience, heads, fingertip) => {
+    await openStep(UMRAH_STAGE.TAHALLUL, "tahallul-haircut", audience);
+
+    expect(drawing("heads") !== null).toBe(heads);
+    expect(drawing("fingertip") !== null).toBe(fingertip);
+  });
+});

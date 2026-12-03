@@ -1,9 +1,9 @@
 import { useTranslation } from "react-i18next";
 
 import { HStack } from "@/components/ui/hstack";
-import { NumberBadge } from "@/components/ui/number-badge";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
+import { DrawingKey } from "@/components/umrah/DrawingKey";
 import IhramFemale from "@/components/umrah/illustrations/IhramFemale";
 import IhramMale from "@/components/umrah/illustrations/IhramMale";
 import type { Gender } from "@/enums/umrah";
@@ -46,19 +46,7 @@ const GarmentSet = ({ set, headed }: { set: Set; headed: boolean }) => {
         <Figure size={FIGURE_SIZE} />
       </HStack>
       <VStack gap="$2.5">
-        {set.items.map((item, index) => (
-          <HStack
-            key={item}
-            gap="$3"
-            alignItems="flex-start"
-            accessible
-            accessibilityLabel={t(item)}>
-            <NumberBadge n={index + 1} size="md" />
-            <Text size="sm" typography="body" color="$fg" flex={1} importantForAccessibility="no">
-              {t(item)}
-            </Text>
-          </HStack>
-        ))}
+        <DrawingKey rows={set.items.map((text) => ({ text }))} />
         <Text size="xs" typography="helper" color="$mutedSky">
           {t(set.rules)}
         </Text>
