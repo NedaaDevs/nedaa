@@ -343,14 +343,13 @@ const Actionsheet: React.FC<ActionsheetProps> = ({
   const dialog = (held ?? live) === SHEET_PRESENTATION.DIALOG;
   // A dialog's frame: the window less its margins above and below.
   const frame = dialog ? height - topInset - bottomGap : height;
-  // gorhom measures a percentage below the top inset, so it gets points.
-  // The window is gorhom's container: its provider fills the root view.
-  const points = useMemo(
-    () => [...new Set(snapPoints.map((n) => Math.min((n * height) / 100, frame)))],
-    [snapPoints, height, frame]
-  );
+  // gorhom measures a percentage below the top inset, so it gets points of
+  // the window, its container. A dialog takes only its first snap point.
+  const points = useMemo(() => {
+    const all = [...new Set(snapPoints.map((n) => Math.min((n * height) / 100, frame)))];
+    return dialog ? all.slice(0, 1) : all;
+  }, [snapPoints, height, frame, dialog]);
   // The sheet's height at its detent: measured when it fits its content.
-  // A dialog takes one snap point.
   const [measured, setMeasured] = useState(0);
   const sheetHeight = fitContent ? measured : (points[0] ?? 0);
   // gorhom rests a dialog on its frame's foot; half the room above centres it.
@@ -406,11 +405,12 @@ const Actionsheet: React.FC<ActionsheetProps> = ({
     [keyboardUp, leavingNow, holding, factor, resting, motionNow]
   );
   // gorhom reports nothing when a caught close climbs back to the detent it left.
+  // Under a hand, the release brings them back instead.
   useAnimatedReaction(
     () => animatedIndex.get(),
     (now) => {
       const from = leftFrom.get();
-      if (from !== null && now >= from) comeBack();
+      if (from !== null && now >= from && !holding.get()) comeBack();
     }
   );
   // A hand holds the lift and scrim, and lets them go with the sheet.
