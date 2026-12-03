@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { ScreenHeader } from "@/components/ui/screen-header";
 
 import { MapPin, Plane, ChevronRight } from "lucide-react-native";
+import { UmrahMiqatSummary } from "@/components/umrah/UmrahMiqatSummary";
 import { MIQAT_POINTS } from "@/constants/UmrahMiqat";
 import { useHaptic } from "@/hooks/useHaptic";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
@@ -207,22 +208,7 @@ export default function MiqatScreen() {
                 accessible
                 accessibilityLabel={`${isArabic ? selectedMiqat.nameAr : selectedMiqat.nameEn}${(isArabic ? selectedMiqat.alternateNameAr : selectedMiqat.alternateNameEn) ? `, ${isArabic ? selectedMiqat.alternateNameAr : selectedMiqat.alternateNameEn}` : ""}, ${t("umrah.prepare.miqat.distanceKm", { distance: selectedMiqat.distanceFromMakkahKm })}`}>
                 <Icon as={MapPin} size="xl" color="$accentPrimary" />
-                <Text size="xl" fontWeight="700" color="$typography" textAlign="center" selectable>
-                  {isArabic ? selectedMiqat.nameAr : selectedMiqat.nameEn}
-                </Text>
-                {(isArabic ? selectedMiqat.alternateNameAr : selectedMiqat.alternateNameEn) && (
-                  <Text size="sm" color="$typographySecondary" textAlign="center">
-                    {isArabic ? selectedMiqat.alternateNameAr : selectedMiqat.alternateNameEn}
-                  </Text>
-                )}
-                <Text
-                  size="sm"
-                  color="$typographySecondary"
-                  style={{ fontVariant: ["tabular-nums"] }}>
-                  {t("umrah.prepare.miqat.distanceKm", {
-                    distance: selectedMiqat.distanceFromMakkahKm,
-                  })}
-                </Text>
+                <UmrahMiqatSummary miqat={selectedMiqat} centered />
 
                 {selectedMiqat.isInsideMakkah && (
                   <Text size="sm" color="$typographySecondary" textAlign="center" paddingTop="$2">
