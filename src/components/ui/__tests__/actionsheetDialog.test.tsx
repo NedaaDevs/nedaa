@@ -236,6 +236,8 @@ describe("Actionsheet as a dialog", () => {
     await setWindow(window);
     await renderSheet({ snapPoints: [25, 50] });
     const height = window.height / 4;
+    // A dialog takes one snap point: the first.
+    expect(sheetProps().snapPoints).toEqual([height]);
     const rest = await riseTo(window, height);
     const closed = closedAt(window);
     await act(() => sheetProps().onAnimate?.(1, CLOSED_INDEX, rest, closed));
@@ -683,6 +685,18 @@ describe("Actionsheet as a dialog", () => {
       const stopped = jest.mocked(cancelAnimation).mock.calls.map(([value]) => value);
       expect(stopped).toHaveLength(2);
       expect(new Set(stopped).size).toBe(2);
+    });
+
+    it("leaves the lift and scrim still as the hand drags it back up", async () => {
+      await closing();
+      await act(() => panSheet.start());
+      jest.mocked(withSpring).mockClear();
+      jest.mocked(withTiming).mockClear();
+
+      await act(() => sheetProps().animatedIndex?.set(0));
+
+      expect(withSpring).not.toHaveBeenCalled();
+      expect(withTiming).not.toHaveBeenCalled();
     });
 
     it("lifts again when the hand lets go at the detent", async () => {
