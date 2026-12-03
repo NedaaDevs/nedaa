@@ -115,6 +115,9 @@ describe.each([AppDirection.LTR, AppDirection.RTL])("on an expanded window, %s",
 
     expect(content.width).toBeLessThan(window.width);
     expect(layout.span(header)).toEqual(content);
+    expect(layout.content(header)).toEqual(
+      layout.content(screen.getByTestId(CUSTOM_EDITOR_PART.CONTENT))
+    );
     expect(layout.span(screen.getByTestId(STICKY_ACTION_PART.CONTENT))).toEqual(content);
   });
 });

@@ -13,7 +13,7 @@ import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { ListGroup } from "@/components/ui/list-group";
 import { Pressable } from "@/components/ui/pressable";
-import { ScreenContent } from "@/components/ui/screen-content";
+import { SCREEN_GUTTER, ScreenContent, ScreenGutterContext } from "@/components/ui/screen-content";
 import { ScreenHeader } from "@/components/ui/screen-header";
 import { Section } from "@/components/ui/section";
 import { Stepper, stepperButtonsWidth } from "@/components/ui/stepper";
@@ -186,12 +186,13 @@ export const CustomAthkarEditor = ({
 
   return (
     <Background testID={CUSTOM_EDITOR_PART.ROOT}>
-      <ScreenHeader
-        column
-        title={title}
-        subtitle={t("athkar.customAthkar.subtitle")}
-        back={{ fallback: BACK_DESTINATION.ATHKAR }}
-      />
+      <ScreenGutterContext value={SCREEN_GUTTER}>
+        <ScreenHeader
+          title={title}
+          subtitle={t("athkar.customAthkar.subtitle")}
+          back={{ fallback: BACK_DESTINATION.ATHKAR }}
+        />
+      </ScreenGutterContext>
       <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         <ScreenContent
           testID={CUSTOM_EDITOR_PART.CONTENT}
