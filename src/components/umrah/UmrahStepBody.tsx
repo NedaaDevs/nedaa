@@ -11,9 +11,16 @@ import { IhramGarments } from "@/components/umrah/IhramGarments";
 import { UmrahChecklist } from "@/components/umrah/UmrahChecklist";
 import { UmrahDuaCard } from "@/components/umrah/UmrahDuaCard";
 import { UmrahMiqatCard } from "@/components/umrah/UmrahMiqatCard";
+import { IdtibaNote, UmrahStepDrawing } from "@/components/umrah/UmrahStepDrawing";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { SECTION_KIND } from "@/constants/Section";
-import { SAI_DIRECTION, UMRAH_STEP_CONTENT, type Gender, type SaiDirection } from "@/enums/umrah";
+import {
+  SAI_DIRECTION,
+  UMRAH_NOTE_DRAWING,
+  UMRAH_STEP_CONTENT,
+  type Gender,
+  type SaiDirection,
+} from "@/enums/umrah";
 import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
 import type { SubStep } from "@/types/umrah";
@@ -26,12 +33,16 @@ const SAI_DIRECTION_TEXT: Record<SaiDirection, string> = {
   [SAI_DIRECTION.MARWA_TO_SAFA]: "umrah.marwaToSafa",
 };
 
-/** A ruling for men or women, boxed beside the step. */
-const NoteLines = ({ keys }: { keys: string[] }) => {
+/** A ruling for men or women, boxed beside the step; Idtiba is drawn. */
+const NoteLines = ({ keys, idtiba }: { keys: string[]; idtiba?: string }) => {
   const { t } = useTranslation();
-  return keys.map((key) => (
-    <Callout key={key} tone={CALLOUT_TONE.INFO} live={false} body={t(key)} />
-  ));
+  return keys.map((key) =>
+    key === idtiba ? (
+      <IdtibaNote key={key} text={key} />
+    ) : (
+      <Callout key={key} tone={CALLOUT_TONE.INFO} live={false} body={t(key)} />
+    )
+  );
 };
 
 type Props = {
@@ -58,6 +69,8 @@ export const UmrahStepBody = ({ step, audience, checked, onToggle }: Props) => {
       : [];
   const notes = step.audienceNote ? audienceLines(step.audienceNote, audience) : [];
   const notesAfterDua = step.audienceNote?.afterDua === true;
+  const idtiba =
+    step.audienceNote?.menDrawing === UMRAH_NOTE_DRAWING.IDTIBA ? step.audienceNote.men : undefined;
 
   return (
     <VStack gap="$group">
@@ -79,9 +92,10 @@ export const UmrahStepBody = ({ step, audience, checked, onToggle }: Props) => {
         </VStack>
       </SkyOccluder>
 
-      {!notesAfterDua ? <NoteLines keys={notes} /> : null}
+      {step.content ? <UmrahStepDrawing content={step.content} audience={audience} /> : null}
+      {!notesAfterDua ? <NoteLines keys={notes} idtiba={idtiba} /> : null}
       {step.dua ? <UmrahDuaCard key={step.id} dua={step.dua} /> : null}
-      {notesAfterDua ? <NoteLines keys={notes} /> : null}
+      {notesAfterDua ? <NoteLines keys={notes} idtiba={idtiba} /> : null}
 
       {step.content === UMRAH_STEP_CONTENT.MIQAT ? <UmrahMiqatCard /> : null}
       {step.content === UMRAH_STEP_CONTENT.GARMENTS ? (

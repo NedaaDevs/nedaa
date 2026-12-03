@@ -1,6 +1,7 @@
 import {
   SAI_DIRECTION,
   UMRAH_AUDIENCE,
+  UMRAH_NOTE_DRAWING,
   UMRAH_STEP_CONTENT,
   UMRAH_TIMED_RITE,
   type TimedRite,
@@ -153,7 +154,12 @@ export const UMRAH_STAGES: Stage[] = [
         type: "dua",
         titleKey: "umrah.steps.tawaf.start.title",
         descriptionKey: "umrah.steps.tawaf.start.description",
-        audienceNote: { men: "umrah.steps.tawaf.start.idtiba", afterDua: true },
+        audienceNote: {
+          men: "umrah.steps.tawaf.start.idtiba",
+          afterDua: true,
+          menDrawing: UMRAH_NOTE_DRAWING.IDTIBA,
+        },
+        content: UMRAH_STEP_CONTENT.KAABA_PLAN,
         dua: {
           id: "tawaf-start-dua",
           arabic: "بِسْمِ اللَّهِ وَاللَّهُ أَكْبَرُ",
@@ -218,6 +224,7 @@ export const UMRAH_STAGES: Stage[] = [
         type: "dua",
         titleKey: "umrah.steps.sai.safaStart.title",
         descriptionKey: "umrah.steps.sai.safaStart.description",
+        content: UMRAH_STEP_CONTENT.MASA,
         dua: {
           id: "sai-safa-dua",
           arabic:
@@ -291,6 +298,7 @@ export const UMRAH_STAGES: Stage[] = [
           men: "umrah.steps.tahallul.instruction.men",
           women: "umrah.steps.tahallul.instruction.women",
         },
+        content: UMRAH_STEP_CONTENT.HAIR,
       },
       {
         id: "tahallul-checklist",

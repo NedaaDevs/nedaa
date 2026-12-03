@@ -54,9 +54,23 @@ export const UMRAH_STEP_CONTENT = {
   GARMENTS: "garments",
   /** A reminder that any dua may be made. */
   OPEN_DUA: "openDua",
+  /** The Kaaba from above, with where a round starts and ends. */
+  KAABA_PLAN: "kaabaPlan",
+  /** The Mas'a from Safa to Marwa. */
+  MASA: "masa",
+  /** How much hair to cut, for the guide's audience. */
+  HAIR: "hair",
 } as const;
 
 export type UmrahStepContent = (typeof UMRAH_STEP_CONTENT)[keyof typeof UMRAH_STEP_CONTENT];
+
+/** A drawing set beside a ruling for men. */
+export const UMRAH_NOTE_DRAWING = {
+  /** The rida under the right arm, the right shoulder bare. */
+  IDTIBA: "idtiba",
+} as const;
+
+export type UmrahNoteDrawing = (typeof UMRAH_NOTE_DRAWING)[keyof typeof UMRAH_NOTE_DRAWING];
 
 /** Which way a Sa'i lap runs. */
 export const SAI_DIRECTION = {
