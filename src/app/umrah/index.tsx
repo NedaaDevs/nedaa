@@ -74,6 +74,9 @@ const UmrahHomeScreen = () => {
   const showToast = useToastStore((state) => state.show);
   const progress = useUmrahGuideStore((state) => state.activeProgress);
   const historyCount = useUmrahGuideStore((state) => state.history.length);
+  // Past Umrahs are offered only once one is saved.
+  const openHistory =
+    historyCount > 0 ? () => router.push(BACK_DESTINATION.UMRAH_HISTORY.href) : undefined;
   const audience = useUmrahGuideStore((state) => state.selectedGender);
   const locale = useAppStore((state) => state.locale);
   const western = usePreferencesStore((state) => state.useWesternNumerals);
@@ -192,16 +195,16 @@ const UmrahHomeScreen = () => {
               status={t("umrah.home.prepareStatus")}
               onPress={() => router.push(BACK_DESTINATION.UMRAH_PREPARE.href)}
             />
-            <ListRow
-              variant={LIST_ROW_VARIANT.GROUPED}
-              icon={Clock}
-              title={t("umrah.history.title")}
-              status={t("umrah.home.historyStatus")}
-              value={
-                historyCount > 0 ? localizeDigits(String(historyCount), locale, western) : undefined
-              }
-              onPress={() => router.push(BACK_DESTINATION.UMRAH_HISTORY.href)}
-            />
+            {openHistory ? (
+              <ListRow
+                variant={LIST_ROW_VARIANT.GROUPED}
+                icon={Clock}
+                title={t("umrah.history.title")}
+                status={t("umrah.home.historyStatus")}
+                value={localizeDigits(String(historyCount), locale, western)}
+                onPress={openHistory}
+              />
+            ) : null}
           </ListGroup>
         </VStack>
       </ScrollView>
@@ -231,7 +234,7 @@ const UmrahHomeScreen = () => {
         audience={audienceValue}
         onAudience={() => setSheet(SHEET.AUDIENCE_CHANGE)}
         onPrepare={() => router.push(BACK_DESTINATION.UMRAH_PREPARE.href)}
-        onHistory={() => router.push(BACK_DESTINATION.UMRAH_HISTORY.href)}
+        onHistory={openHistory}
         onStartOver={() => setSheet(SHEET.START_OVER)}
         onClose={closeOnly(SHEET.MENU)}
       />

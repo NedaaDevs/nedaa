@@ -1,4 +1,10 @@
-import type { StageId, TimedRite, UmrahFinish } from "@/enums/umrah";
+import type {
+  SaiDirection,
+  StageId,
+  TimedRite,
+  UmrahFinish,
+  UmrahStepContent,
+} from "@/enums/umrah";
 
 export type { StageId, TimedRite } from "@/enums/umrah";
 
@@ -11,23 +17,41 @@ export type DuaContent = {
   source: string;
   /** Who said it and who narrated it, shown under the du'a in every language. */
   narrationKey?: string;
-  hadithSource?: string;
-  hadithTranslation?: string;
   repeatCount?: number;
 };
 
 export type SubStepType = "instruction" | "dua" | "checklist" | "lap" | "reference";
+
+/** Locale keys for a line that differs for men and women. */
+export type AudienceKeys = {
+  men: string;
+  women: string;
+  /** The line when the guide shows both; otherwise both lines are shown. */
+  both?: string;
+};
 
 export type SubStep = {
   id: string;
   type: SubStepType;
   titleKey: string;
   descriptionKey?: string;
+  /** The description, where it differs for men and women. */
+  audienceDescription?: AudienceKeys;
+  /** A ruling for men, for women, or for each, set apart under the description. */
+  audienceNote?: Partial<AudienceKeys> & {
+    /** Drawn after the dua card instead of before it. */
+    afterDua?: boolean;
+  };
+  /** What the step draws beyond its text and dua. */
+  content?: UmrahStepContent;
+  /** The person may skip the step. */
+  optional?: boolean;
+  /** The checklist may be left for later, to finish after the rite. */
+  deferrable?: boolean;
   dua?: DuaContent;
   checklistItems?: string[];
   lapNumber?: number;
-  lapDirection?: "safaToMarwa" | "marwaToSafa";
-  route?: string;
+  lapDirection?: SaiDirection;
 };
 
 export type Stage = {

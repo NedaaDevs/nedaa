@@ -75,6 +75,12 @@ describe("umrah guide storage", () => {
     expect(useUmrahGuideStore.getState().activeProgress?.currentStageIndex).toBe(1);
   });
 
+  it("remembers the chosen miqat across launches", () => {
+    useUmrahGuideStore.getState().setSelectedMiqat("qarn-al-manazil");
+    const stored = JSON.parse(memoryKv.get(KEY) ?? "{}");
+    expect(stored.state.selectedMiqat).toBe("qarn-al-manazil");
+  });
+
   it("keeps a record whose save failed across launches", () => {
     const record = { id: "waiting" };
     useUmrahGuideStore.setState({ pendingRecords: [record as never] });

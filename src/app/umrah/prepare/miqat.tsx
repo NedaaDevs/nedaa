@@ -20,6 +20,7 @@ import { useHaptic } from "@/hooks/useHaptic";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import type { MiqatPoint } from "@/types/umrah";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { useUmrahGuideStore } from "@/stores/umrahGuide";
 
 type Step = "origin" | "direction" | "result";
 
@@ -41,6 +42,8 @@ export default function MiqatScreen() {
   const selectionHaptic = useHaptic(HAPTIC_FEEDBACK.SELECTION);
   const [step, setStep] = useState<Step>("origin");
   const [selectedMiqat, setSelectedMiqat] = useState<MiqatPoint | null>(null);
+  // The guide's first step names the miqat found here.
+  const keepMiqat = useUmrahGuideStore((state) => state.setSelectedMiqat);
   const reduceMotion = useReducedMotion();
   const isArabic = i18n.language === "ar";
 
@@ -62,6 +65,7 @@ export default function MiqatScreen() {
     await selectionHaptic();
     if (isInside && insideMiqat) {
       setSelectedMiqat(insideMiqat);
+      keepMiqat(insideMiqat.id);
       setStep("result");
     } else {
       setStep("direction");
@@ -71,6 +75,7 @@ export default function MiqatScreen() {
   const handleDirectionSelect = async (miqat: MiqatPoint) => {
     await selectionHaptic();
     setSelectedMiqat(miqat);
+    keepMiqat(miqat.id);
     setStep("result");
   };
 

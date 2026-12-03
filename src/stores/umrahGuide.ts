@@ -5,7 +5,7 @@ import { createJSONStorage, devtools, persist } from "zustand/middleware";
 import { UmrahDB } from "@/services/umrah-db";
 import { UMRAH_STAGES, UMRAH_TIMED_RITES } from "@/constants/UmrahGuide";
 import { UMRAH_FINISH, UMRAH_RESUME, type TimedRite, type UmrahFinish } from "@/enums/umrah";
-import type { ActiveProgress, Gender, StageId, UmrahRecord } from "@/types/umrah";
+import type { ActiveProgress, Gender, MiqatId, StageId, UmrahRecord } from "@/types/umrah";
 import type { UmrahSeed } from "@/screenshot-mode/presets/umrah";
 import { AppLogger } from "@/utils/appLogger";
 import { buildUmrahRecord } from "@/utils/umrahRecord";
@@ -33,7 +33,8 @@ type UmrahGuideState = {
   pendingRecords: UmrahRecord[];
   isDbInitialized: boolean;
   selectedGender: Gender | null;
-  hasSeenFlipHint: boolean;
+  /** The miqat last found in Prepare; kept when an Umrah starts over. */
+  selectedMiqat: MiqatId | null;
   preChecklist: Record<string, boolean>;
 
   // Actions
@@ -57,7 +58,7 @@ type UmrahGuideState = {
   resetProgress: () => void;
   loadHistory: () => Promise<void>;
   setSelectedGender: (gender: Gender) => void;
-  markFlipHintSeen: () => void;
+  setSelectedMiqat: (miqat: MiqatId) => void;
   togglePreChecklistItem: (id: string) => void;
   resetPreChecklist: () => void;
   seedScreenshotProgress: (seed: UmrahSeed) => void;
@@ -147,7 +148,7 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
           pendingRecords: [],
           isDbInitialized: false,
           selectedGender: null,
-          hasSeenFlipHint: false,
+          selectedMiqat: null,
           preChecklist: {},
 
           initializeDb: async () => {
@@ -214,7 +215,6 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
               activeProgress: {
                 ...closeVisit(activeProgress, now),
                 completedStages: [...activeProgress.completedStages, stage.id],
-                checklistState: {},
                 updatedAt: now,
               },
             });
@@ -232,7 +232,6 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
                   ...closeVisit(activeProgress, now),
                   currentStageIndex: nextStageIndex,
                   currentStepIndex: 0,
-                  checklistState: {},
                   updatedAt: now,
                 },
               });
@@ -262,7 +261,6 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
                 currentStageIndex: prevStageIndex,
                 currentStepIndex: prevStage.steps.length - 1,
                 completedStages: activeProgress.completedStages.filter((id) => id !== prevStage.id),
-                checklistState: {},
                 updatedAt: now,
               },
             });
@@ -381,8 +379,8 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
             set({ selectedGender: gender });
           },
 
-          markFlipHintSeen: () => {
-            set({ hasSeenFlipHint: true });
+          setSelectedMiqat: (miqat: MiqatId) => {
+            set({ selectedMiqat: miqat });
           },
 
           togglePreChecklistItem: (id: string) => {
@@ -463,7 +461,7 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
           activeProgress: state.activeProgress,
           pendingRecords: state.pendingRecords,
           selectedGender: state.selectedGender,
-          hasSeenFlipHint: state.hasSeenFlipHint,
+          selectedMiqat: state.selectedMiqat,
           preChecklist: state.preChecklist,
         }),
       }
