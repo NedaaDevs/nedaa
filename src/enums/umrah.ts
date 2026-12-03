@@ -45,3 +45,23 @@ export const UMRAH_RESUME = {
 } as const;
 
 export type UmrahResume = (typeof UMRAH_RESUME)[keyof typeof UMRAH_RESUME];
+
+/** What a step draws beyond its text and dua. */
+export const UMRAH_STEP_CONTENT = {
+  /** The miqat chosen in Prepare, or a way to find it. */
+  MIQAT: "miqat",
+  /** The Ihram garments for the guide's audience. */
+  GARMENTS: "garments",
+  /** A reminder that any dua may be made. */
+  OPEN_DUA: "openDua",
+} as const;
+
+export type UmrahStepContent = (typeof UMRAH_STEP_CONTENT)[keyof typeof UMRAH_STEP_CONTENT];
+
+/** Which way a Sa'i lap runs. */
+export const SAI_DIRECTION = {
+  SAFA_TO_MARWA: "safaToMarwa",
+  MARWA_TO_SAFA: "marwaToSafa",
+} as const;
+
+export type SaiDirection = (typeof SAI_DIRECTION)[keyof typeof SAI_DIRECTION];

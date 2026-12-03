@@ -398,3 +398,22 @@ describe("a long absence", () => {
     expect(record.visits).toHaveLength(1);
   });
 });
+
+describe("items left for later", () => {
+  it("keeps the Tawaf items ticked or not after moving on to Sa'i", () => {
+    store().startUmrah();
+    nextRite();
+    store().toggleChecklistItem("umrah.checklist.tawaf.zamzam");
+    nextRite();
+    expect(progress().checklistState).toEqual({ "umrah.checklist.tawaf.zamzam": true });
+  });
+});
+
+describe("the chosen miqat", () => {
+  it("stays through a start over", () => {
+    store().startUmrah();
+    store().setSelectedMiqat("qarn-al-manazil");
+    store().resetProgress();
+    expect(store().selectedMiqat).toBe("qarn-al-manazil");
+  });
+});

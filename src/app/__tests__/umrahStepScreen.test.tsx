@@ -3,18 +3,20 @@
 import StepScreen from "@/app/umrah/step";
 import { AppState, type AppStateStatus, Text } from "react-native";
 import { usePathname } from "expo-router";
-import { act } from "@testing-library/react-native";
+import { act, userEvent } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { UMRAH_STAGES } from "@/constants/UmrahGuide";
 import { AppLocale } from "@/enums/app";
-import { UMRAH_STAGE } from "@/enums/umrah";
+import { UMRAH_AUDIENCE, UMRAH_STAGE, type Gender, type StageId } from "@/enums/umrah";
 import { SimulatedClockContext } from "@/hooks/useTodayClock";
+import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
+import { usePreferencesStore } from "@/stores/preferences";
 import { useUmrahGuideStore } from "@/stores/umrahGuide";
 import { ThemeProvider } from "@/test-helpers/theme";
-import type { ActiveProgress } from "@/types/umrah";
+import type { ActiveProgress, MiqatId } from "@/types/umrah";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
@@ -53,20 +55,41 @@ const onSai = (ago: number): ActiveProgress => {
   };
 };
 
+const t = i18n.t.bind(i18n);
+const store = () => useUmrahGuideStore.getState();
+
+const stageAt = (id: StageId) => UMRAH_STAGES.findIndex((stage) => stage.id === id);
+const stepAt = (stage: StageId, step: string) =>
+  UMRAH_STAGES[stageAt(stage)].steps.findIndex((s) => s.id === step);
+
+/** On the given step, every rite before it complete, its last step taken now. */
+const onStep = (stage: StageId, step: string): ActiveProgress => ({
+  currentStageIndex: stageAt(stage),
+  currentStepIndex: stepAt(stage, step),
+  completedStages: UMRAH_STAGES.slice(0, stageAt(stage)).map((s) => s.id),
+  checklistState: {},
+  visits: [],
+  openVisit: null,
+  legacyStartedAt: null,
+  updatedAt: NOW.toISOString(),
+});
+
 const Pathname = () => <Text testID="pathname">{usePathname()}</Text>;
 
 let listeners: Listener[];
 // Reaches whoever is subscribed now; the screen may resubscribe between acts.
 const emit = (state: AppStateStatus) => [...listeners].forEach((l) => l(state));
 
-const renderStep = () =>
+const renderStep = (stageIndex = SAI) =>
   renderRouter(
     {
       [BACK_DESTINATION.UMRAH.route]: () => <Pathname />,
+      [BACK_DESTINATION.UMRAH_PREPARE.route]: () => <Pathname />,
+      [BACK_DESTINATION.UMRAH_MIQAT.route]: () => <Pathname />,
       "umrah/step": () => <StepScreen />,
     },
     {
-      initialUrl: `/umrah/step?stageIndex=${SAI}`,
+      initialUrl: `/umrah/step?stageIndex=${stageIndex}`,
       wrapper: ({ children }) => (
         <ThemeProvider>
           <SimulatedClockContext value={NOW}>{children}</SimulatedClockContext>
@@ -85,7 +108,17 @@ beforeEach(() => {
     >;
   });
   useAppStore.setState({ locale: AppLocale.EN });
+  usePreferencesStore.setState({ useWesternNumerals: true });
+  useUmrahGuideStore.setState({ selectedGender: UMRAH_AUDIENCE.MAN, selectedMiqat: null });
 });
+
+/** Opens the step screen on `step`, for `audience`. */
+const openStep = async (stage: StageId, step: string, audience: Gender = UMRAH_AUDIENCE.MAN) => {
+  useUmrahGuideStore.setState({ activeProgress: onStep(stage, step), selectedGender: audience });
+  await renderStep(stageAt(stage));
+};
+
+const nextButton = (name: string) => screen.getByRole("button", { name });
 
 afterEach(() => {
   jest.restoreAllMocks();
@@ -110,5 +143,260 @@ describe("coming back to the step screen", () => {
     await act(() => emit("active"));
 
     expect(screen.queryByTestId("pathname")).toBeNull();
+  });
+});
+
+describe("the step frame", () => {
+  it("names the step's place in its rite and each rite's state", async () => {
+    await openStep(UMRAH_STAGE.TAWAF, "tawaf-start");
+
+    const total = UMRAH_STAGES[stageAt(UMRAH_STAGE.TAWAF)].steps.length;
+    expect(screen.getByText(t("umrah.step.count", { current: 2, total }))).toBeTruthy();
+    const ihram = t("umrah.stages.ihram.title");
+    const tawaf = t("umrah.stages.tawaf.title");
+    const sai = t("umrah.stages.sai.title");
+    expect(
+      screen.getByLabelText(t("a11y.join", { first: ihram, second: t("umrah.home.riteDone") }))
+    ).toBeTruthy();
+    expect(
+      screen.getByLabelText(t("a11y.join", { first: tawaf, second: t("a11y.umrah.riteNow") }))
+    ).toBeTruthy();
+    expect(
+      screen.getByLabelText(t("a11y.join", { first: sai, second: t("umrah.home.riteNotStarted") }))
+    ).toBeTruthy();
+  });
+
+  it("names the next round on the button before it", async () => {
+    await openStep(UMRAH_STAGE.TAWAF, "tawaf-start");
+
+    await userEvent.press(nextButton(t("umrah.step.startRound", { number: 1 })));
+
+    expect(store().activeProgress?.currentStepIndex).toBe(stepAt(UMRAH_STAGE.TAWAF, "tawaf-lap-1"));
+  });
+
+  it("goes back one step from the square button", async () => {
+    await openStep(UMRAH_STAGE.TAWAF, "tawaf-start");
+
+    await userEvent.press(screen.getByRole("button", { name: t("umrah.step.previous") }));
+
+    expect(store().activeProgress?.currentStepIndex).toBe(stepAt(UMRAH_STAGE.TAWAF, "tawaf-entry"));
+  });
+});
+
+describe("a lap's heading", () => {
+  it.each([
+    [UMRAH_STAGE.TAWAF, "tawaf-lap-2", "Round 2"],
+    [UMRAH_STAGE.SAI, "sai-lap-4", "Lap 4"],
+  ])("numbers the lap on %s's %s", async (stage, lap, heading) => {
+    await openStep(stage, lap);
+    expect(screen.getByRole("header", { name: heading })).toBeTruthy();
+  });
+
+  it("numbers the lap in the reader's digits", async () => {
+    useAppStore.setState({ locale: AppLocale.AR });
+    usePreferencesStore.setState({ useWesternNumerals: false });
+    await openStep(UMRAH_STAGE.SAI, "sai-lap-4");
+
+    const heading = t("umrah.steps.sai.lap.title", { number: "\u0664" });
+    expect(screen.getByRole("header", { name: heading })).toBeTruthy();
+  });
+
+  it.each([
+    ["sai-lap-1", "umrah.safaToMarwa", "umrah.marwaToSafa"],
+    ["sai-lap-2", "umrah.marwaToSafa", "umrah.safaToMarwa"],
+  ])("says which way %s runs", async (lap, shown, hidden) => {
+    await openStep(UMRAH_STAGE.SAI, lap);
+    expect(screen.getByText(t(shown))).toBeTruthy();
+    expect(screen.queryByText(t(hidden))).toBeNull();
+  });
+});
+
+describe("the dua card", () => {
+  it("shows the meaning first, then the pronunciation or the source on the switch", async () => {
+    await openStep(UMRAH_STAGE.IHRAM, "ihram-niyyah");
+    const dua = UMRAH_STAGES[0].steps[stepAt(UMRAH_STAGE.IHRAM, "ihram-niyyah")].dua!;
+
+    expect(screen.getByText(dua.arabic)).toBeTruthy();
+    expect(screen.getByText(dua.translation.en)).toBeTruthy();
+
+    await userEvent.press(screen.getByRole("radio", { name: t("umrah.dua.pronunciation") }));
+    expect(screen.getByText(dua.transliteration.en)).toBeTruthy();
+    expect(screen.queryByText(dua.translation.en)).toBeNull();
+
+    await userEvent.press(screen.getByRole("radio", { name: t("umrah.dua.source") }));
+    expect(screen.getByText(t(dua.source))).toBeTruthy();
+  });
+
+  it("shows the Arabic reader the source under the dua, with no switch", async () => {
+    useAppStore.setState({ locale: AppLocale.AR });
+    await openStep(UMRAH_STAGE.TAWAF, "tawaf-start");
+    const dua = UMRAH_STAGES[1].steps[stepAt(UMRAH_STAGE.TAWAF, "tawaf-start")].dua!;
+
+    expect(screen.getByText(t("umrah.dua.sourceLine", { source: t(dua.source) }))).toBeTruthy();
+    expect(screen.getByText(t("umrah.sources.ibnUmar.tawafStart"))).toBeTruthy();
+    expect(screen.queryByRole("radio")).toBeNull();
+  });
+});
+
+describe("a checklist", () => {
+  it("holds the person on Tawaf until each item is ticked, or they leave them for later", async () => {
+    await openStep(UMRAH_STAGE.TAWAF, "tawaf-checklist");
+    const next = nextButton(t("umrah.step.continueTo", { name: t("umrah.stages.sai.title") }));
+
+    expect(next).toBeDisabled();
+    expect(screen.getByText(t("umrah.step.itemsLeft", { count: 2 }))).toBeTruthy();
+    expect(screen.getByRole("button", { name: t("umrah.step.later") })).toBeTruthy();
+
+    await userEvent.press(
+      screen.getByRole("checkbox", { name: t("umrah.checklist.tawaf.prayer") })
+    );
+    await userEvent.press(
+      screen.getByRole("checkbox", { name: t("umrah.checklist.tawaf.zamzam") })
+    );
+
+    expect(next).toBeEnabled();
+    expect(screen.queryByText(t("umrah.step.itemsLeft", { count: 1 }))).toBeNull();
+    expect(screen.queryByRole("button", { name: t("umrah.step.later") })).toBeNull();
+  });
+
+  it("moves on to Sa'i with the Tawaf items left for later", async () => {
+    await openStep(UMRAH_STAGE.TAWAF, "tawaf-checklist");
+
+    await userEvent.press(screen.getByRole("button", { name: t("umrah.step.later") }));
+
+    expect(store().activeProgress?.currentStageIndex).toBe(SAI);
+    expect(screen.getByText(t("umrah.steps.sai.safaStart.title"))).toBeTruthy();
+  });
+
+  it("offers no way past Tahallul's checklist but ticking it", async () => {
+    await openStep(UMRAH_STAGE.TAHALLUL, "tahallul-checklist");
+
+    expect(nextButton(t("umrah.completeUmrah"))).toBeDisabled();
+    expect(screen.queryByRole("button", { name: t("umrah.step.later") })).toBeNull();
+  });
+});
+
+describe("Ihram's steps", () => {
+  it("lets the person skip the Ishtiraat", async () => {
+    await openStep(UMRAH_STAGE.IHRAM, "ihram-ishtiraat");
+
+    await userEvent.press(screen.getByRole("button", { name: t("umrah.step.skip") }));
+
+    expect(store().activeProgress?.currentStageIndex).toBe(stageAt(UMRAH_STAGE.TAWAF));
+    expect(screen.getByText(t("umrah.steps.tawaf.entry.title"))).toBeTruthy();
+  });
+
+  it("asks for the miqat when none is chosen, and names it once it is", async () => {
+    await openStep(UMRAH_STAGE.IHRAM, "ihram-miqat-ref");
+    expect(screen.getByText(t("umrah.miqat.notSet"))).toBeTruthy();
+
+    await act(() => useUmrahGuideStore.setState({ selectedMiqat: "qarn-al-manazil" }));
+    expect(screen.getByText("Qarn al-Manazil")).toBeTruthy();
+
+    await userEvent.press(screen.getByRole("button", { name: t("umrah.miqat.change") }));
+    expect(screen.getByTestId("pathname")).toHaveTextContent(BACK_DESTINATION.UMRAH_MIQAT.href);
+  });
+
+  it.each<[MiqatId, string, string]>([
+    ["tanim", "umrah.prepare.miqat.insideResult", "umrah.prepare.miqat.byAirplane"],
+    ["qarn-al-manazil", "umrah.prepare.miqat.byAirplane", "umrah.prepare.miqat.insideResult"],
+  ])("gives %s's note only", async (miqat, shown, hidden) => {
+    useUmrahGuideStore.setState({ selectedMiqat: miqat });
+    await openStep(UMRAH_STAGE.IHRAM, "ihram-miqat-ref");
+
+    expect(screen.getByText(t(shown))).toBeTruthy();
+    expect(screen.queryByText(t(hidden))).toBeNull();
+  });
+
+  it.each<[MiqatId | null, string]>([
+    [null, "umrah.miqat.find"],
+    ["qarn-al-manazil", "umrah.miqat.change"],
+  ])("names where the miqat button leads, with %s chosen", async (miqat, label) => {
+    useUmrahGuideStore.setState({ selectedMiqat: miqat });
+    await openStep(UMRAH_STAGE.IHRAM, "ihram-miqat-ref");
+
+    const button = screen.getByRole("button", { name: t(label) });
+    expect(button.props.accessibilityHint).toBe(t("a11y.umrah.miqatFinderHint"));
+  });
+
+  it("shows a woman's garments only, with a way to Prepare", async () => {
+    await openStep(UMRAH_STAGE.IHRAM, "ihram-garments-ref", UMRAH_AUDIENCE.WOMAN);
+
+    expect(screen.getByText(t("umrah.prepare.ihram.womenHijab"))).toBeTruthy();
+    expect(screen.queryByText(t("umrah.prepare.ihram.menRida"))).toBeNull();
+
+    const prepare = screen.getByRole("button", { name: t("umrah.step.morePrepare") });
+    expect(prepare.props.accessibilityHint).toBe(t("a11y.umrah.prepareHint"));
+    await userEvent.press(prepare);
+    expect(screen.getByTestId("pathname")).toHaveTextContent(BACK_DESTINATION.UMRAH_PREPARE.href);
+  });
+
+  it("heads each set of garments when the guide shows both", async () => {
+    await openStep(UMRAH_STAGE.IHRAM, "ihram-garments-ref", UMRAH_AUDIENCE.BOTH);
+
+    expect(screen.getByRole("header", { name: t("umrah.prepare.ihram.menTitle") })).toBeTruthy();
+    expect(screen.getByRole("header", { name: t("umrah.prepare.ihram.womenTitle") })).toBeTruthy();
+  });
+});
+
+describe("lines for men or women", () => {
+  it.each([
+    [UMRAH_AUDIENCE.MAN, ["umrah.steps.ihram.talbiyah.men"], ["umrah.steps.ihram.talbiyah.women"]],
+    [
+      UMRAH_AUDIENCE.WOMAN,
+      ["umrah.steps.ihram.talbiyah.women"],
+      ["umrah.steps.ihram.talbiyah.men"],
+    ],
+    [
+      UMRAH_AUDIENCE.BOTH,
+      ["umrah.steps.ihram.talbiyah.men", "umrah.steps.ihram.talbiyah.women"],
+      [],
+    ],
+  ])("gives the Talbiyah's line for %s", async (audience, shown, hidden) => {
+    await openStep(UMRAH_STAGE.IHRAM, "ihram-talbiyah", audience);
+
+    shown.forEach((key) => expect(screen.getByText(t(key))).toBeTruthy());
+    hidden.forEach((key) => expect(screen.queryByText(t(key))).toBeNull());
+  });
+
+  it.each([
+    [UMRAH_AUDIENCE.MAN, "tawaf-lap-1", true],
+    [UMRAH_AUDIENCE.MAN, "tawaf-lap-3", true],
+    [UMRAH_AUDIENCE.MAN, "tawaf-lap-4", false],
+    [UMRAH_AUDIENCE.WOMAN, "tawaf-lap-1", false],
+    [UMRAH_AUDIENCE.BOTH, "tawaf-lap-1", true],
+  ])("gives %s raml on %s: %s", async (audience, lap, shown) => {
+    await openStep(UMRAH_STAGE.TAWAF, lap, audience);
+    expect(screen.queryByText(t("umrah.steps.tawaf.lap.raml")) !== null).toBe(shown);
+  });
+
+  it.each([
+    [UMRAH_AUDIENCE.MAN, "sai-lap-1", true],
+    [UMRAH_AUDIENCE.BOTH, "sai-lap-7", true],
+    [UMRAH_AUDIENCE.WOMAN, "sai-lap-1", false],
+  ])("gives %s the fast walk between the green markers on %s", async (audience, lap, shown) => {
+    await openStep(UMRAH_STAGE.SAI, lap, audience);
+    // The line names the act first, then explains it.
+    expect(screen.queryByText(/^Raml: walking fast between the two green markers/) !== null).toBe(
+      shown
+    );
+  });
+
+  it("puts a man's Idtiba after the Tawaf's opening dua", async () => {
+    await openStep(UMRAH_STAGE.TAWAF, "tawaf-start");
+    const dua = UMRAH_STAGES[1].steps[stepAt(UMRAH_STAGE.TAWAF, "tawaf-start")].dua!;
+
+    const idtiba = t("umrah.steps.tawaf.start.idtiba");
+    // Matches come back in the order they are drawn.
+    const exact = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const drawn = screen.getAllByText(new RegExp(`^(${exact(dua.arabic)}|${exact(idtiba)})$`));
+    expect(drawn).toEqual([screen.getByText(dua.arabic), screen.getByText(idtiba)]);
+  });
+
+  it("tells a woman only her part of Tahallul", async () => {
+    await openStep(UMRAH_STAGE.TAHALLUL, "tahallul-haircut", UMRAH_AUDIENCE.WOMAN);
+
+    expect(screen.getByText(t("umrah.steps.tahallul.instruction.women"))).toBeTruthy();
+    expect(screen.queryByText(t("umrah.steps.tahallul.instruction.men"))).toBeNull();
   });
 });

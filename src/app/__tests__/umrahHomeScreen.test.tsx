@@ -22,7 +22,7 @@ import { usePreferencesStore } from "@/stores/preferences";
 import { useToastStore } from "@/stores/toast";
 import { useUmrahGuideStore } from "@/stores/umrahGuide";
 import { ThemeProvider } from "@/test-helpers/theme";
-import type { ActiveProgress } from "@/types/umrah";
+import type { ActiveProgress, UmrahRecord } from "@/types/umrah";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
@@ -208,6 +208,35 @@ describe("an Umrah under way", () => {
 
     expect(store().activeProgress).toBeNull();
     expect(screen.getByRole("button", { name: t("umrah.startUmrah") })).toBeTruthy();
+  });
+});
+
+describe("past Umrahs", () => {
+  const past: UmrahRecord = {
+    id: "past-1",
+    startedAt: "2026-11-20T09:00:00+03:00",
+    completedAt: "2026-11-20T11:30:00+03:00",
+    durationMinutes: 150,
+    hijriDate: "9 6 1448",
+    gregorianDate: "2026-11-20",
+    visits: null,
+    originalVisits: null,
+    correctedAt: null,
+    finishedBy: UMRAH_FINISH.COMPLETE,
+    seen: true,
+    resumed: false,
+  };
+
+  it.each([
+    [[], false],
+    [[past], true],
+  ])("lists the way to past Umrahs only once one is saved", async (history, shown) => {
+    useUmrahGuideStore.setState({ activeProgress: onSaiLap(3, 10 * MINUTE), history });
+    await renderHome();
+
+    expect(screen.queryByText(t("umrah.history.title")) !== null).toBe(shown);
+    await userEvent.press(screen.getByRole("button", { name: t("umrah.home.menu") }));
+    expect(screen.queryByTestId(UMRAH_MENU_PART.HISTORY) !== null).toBe(shown);
   });
 });
 

@@ -29,7 +29,8 @@ type Props = {
   audience: string;
   onAudience: () => void;
   onPrepare: () => void;
-  onHistory: () => void;
+  /** Left out while no past Umrah is saved; the row is not drawn. */
+  onHistory?: () => void;
   onStartOver: () => void;
   onClose: () => void;
 };
@@ -79,12 +80,14 @@ export const UmrahGuideMenu = ({
               onPress={then(onPrepare)}
               testID={UMRAH_MENU_PART.PREPARE}
             />
-            <ListRow
-              variant={LIST_ROW_VARIANT.GROUPED}
-              title={t("umrah.history.title")}
-              onPress={then(onHistory)}
-              testID={UMRAH_MENU_PART.HISTORY}
-            />
+            {onHistory ? (
+              <ListRow
+                variant={LIST_ROW_VARIANT.GROUPED}
+                title={t("umrah.history.title")}
+                onPress={then(onHistory)}
+                testID={UMRAH_MENU_PART.HISTORY}
+              />
+            ) : null}
           </ListGroup>
           <ListGroup>
             <Pressable
