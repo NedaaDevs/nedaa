@@ -29,7 +29,7 @@ import { useLocationStore } from "@/stores/location";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { usePreferencesStore } from "@/stores/preferences";
 import { useProviderSettingsStore } from "@/stores/providerSettings";
-import { modalProps } from "@/test-helpers/bottomSheetMock";
+import { animateSheet } from "@/test-helpers/bottomSheetMock";
 import { normalizeRoutePath } from "@/test-helpers/routeTree";
 import { ThemeProvider } from "@/test-helpers/theme";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
@@ -424,7 +424,7 @@ describe("Calculation screen", () => {
       await openMethods();
       await userEvent.type(searchField(), "League");
 
-      await act(() => modalProps.mock.lastCall?.[0].onAnimate?.(0, CLOSED_INDEX));
+      await act(() => animateSheet(0, CLOSED_INDEX));
       await advance(RESULT_COUNT_DELAY_MS);
 
       expect(searchField()).toBeTruthy();

@@ -17,7 +17,7 @@ import {
 import { useAppCovered, useSheetLayerUp } from "@/components/ui/actionsheet/cover";
 import { NEDAA_LIGHT } from "@/constants/Palette";
 import i18n from "@/localization/i18n";
-import { gorhomStops, modalProps, moveSheet } from "@/test-helpers/bottomSheetMock";
+import { animateSheet, gorhomStops, modalProps, moveSheet } from "@/test-helpers/bottomSheetMock";
 import { DYNAMIC_ISLAND_INSETS } from "@/test-helpers/safeAreaInsets";
 import { renderWithTheme } from "@/test-helpers/theme";
 
@@ -244,8 +244,7 @@ describe("Actionsheet accessibility", () => {
     );
     const readsOpen = () => screen.getByTestId(OPEN, hidden).props.children;
     /** gorhom's report that the sheet moves between two indexes. */
-    const animate = (from: number, to: number) =>
-      act(() => lastSheetProps()?.onAnimate?.(from, to));
+    const animate = (from: number, to: number) => act(() => animateSheet(from, to));
     const moveTo = (index: number) => act(() => moveSheet(index));
 
     it("reads open while the sheet is up", async () => {

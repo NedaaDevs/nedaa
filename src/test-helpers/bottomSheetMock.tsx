@@ -6,6 +6,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
   type ComponentType,
@@ -91,12 +92,22 @@ type HandleProps = NullableA11y & { indicatorStyle?: ViewProps["style"] };
 type ModalProps = PropsWithChildren<
   NullableA11y & {
     onChange?: (index: number) => void;
-    onAnimate?: (fromIndex: number, toIndex: number) => void;
+    onAnimate?: (
+      fromIndex: number,
+      toIndex: number,
+      fromPosition: number,
+      toPosition: number
+    ) => void;
     onDismiss?: () => void;
     animatedIndex?: { set: (index: number) => void };
     overrideReduceMotion?: string;
     snapPoints?: (number | string)[];
     topInset?: number;
+    bottomInset?: number;
+    enablePanDownToClose?: boolean;
+    detached?: boolean;
+    style?: ViewProps["style"];
+    animatedPosition?: { get: () => number; set: (position: number) => void };
     animationConfigs?: { duration?: number; easing?: unknown; stiffness?: number };
     backgroundStyle?: ViewStyle;
     backgroundComponent?: ComponentType<BackgroundProps> | null;
@@ -106,20 +117,119 @@ type ModalProps = PropsWithChildren<
     backdropComponent?: ComponentType<BackdropProps>;
     containerComponent?: ComponentType<PropsWithChildren>;
     footerComponent?: ComponentType<{ animatedFooterPosition: { value: number } }>;
+    gestureEventsHandlersHook?: () => GestureHandlers;
+    keyboardBlurBehavior?: string;
   }
 >;
+
+type GestureHandler = (source: number, payload: object) => void;
+type GestureHandlers = Record<
+  "handleOnStart" | "handleOnChange" | "handleOnEnd" | "handleOnFinalize",
+  GestureHandler
+>;
+
+/** gorhom's status enums, with its values. */
+export const ANIMATION_STATUS = {
+  UNDETERMINED: 0,
+  RUNNING: 1,
+  STOPPED: 2,
+  INTERRUPTED: 3,
+} as const;
+export const KEYBOARD_STATUS = { UNDETERMINED: 0, SHOWN: 1, HIDDEN: 2 } as const;
+export const KEYBOARD_BLUR_BEHAVIOR = { none: "none", restore: "restore" } as const;
+
+/** The newest sheet's gorhom state, as a test drives it; fresh on mount. */
+const FRESH_SHEET = {
+  /** Detents in gorhom's frame; none known until placed. */
+  highest: undefined as number | undefined,
+  closed: Number.MAX_SAFE_INTEGER,
+  /** The keyboard as the system reports it: shown, and how tall. */
+  keyboard: { shown: false, height: 0 },
+  /** Set while gorhom holds the sheet where a keyboard put it. */
+  temporary: false,
+  /** Set while a hand is on the sheet. */
+  held: false,
+  /** The position a released pan heads for; null while none runs. */
+  panTarget: null as number | null,
+};
+let sheet = { ...FRESH_SHEET };
+
+/** Each mounted sheet's redraw, top last, so its hooks see `sheet`. */
+const redraws: (() => void)[] = [];
+const change = (next: Partial<typeof FRESH_SHEET>) => {
+  sheet = { ...sheet, ...next };
+  redraws.at(-1)?.();
+};
+
+/** Places the newest sheet's detents, in gorhom's frame. */
+export const placeDetents = (placed: { highest: number; closed: number }) => change(placed);
+/** The newest sheet's gesture handlers. */
+let gestures: GestureHandlers | null = null;
+
+const noop: GestureHandler = () => undefined;
+
+/** gorhom's handlers; the pan itself is the test's `panSheet`. */
+export const useGestureEventsHandlersDefault = (): GestureHandlers => ({
+  handleOnStart: noop,
+  handleOnChange: noop,
+  handleOnEnd: noop,
+  handleOnFinalize: noop,
+});
+
+/** A hand on the newest sheet: it takes hold, then lets go toward a detent. */
+// `atOnce` lands in the release, as under Reduce Motion.
+export const panSheet = {
+  start: () => {
+    change({ panTarget: null, held: true });
+    gestures?.handleOnStart(0, {});
+  },
+  // `up` ends at or above the start, where gorhom keeps a temporary spot.
+  end: (closes: boolean, { atOnce = false, up = false } = {}) => {
+    const target = closes ? sheet.closed : (sheet.highest ?? 0);
+    const props = modalProps.mock.lastCall?.[0];
+    if (atOnce) props?.animatedPosition?.set(target + (props.topInset ?? 0));
+    // gorhom leaves a sheet it keeps at a temporary spot where it stands.
+    const temporary = up && sheet.temporary;
+    const panTarget = atOnce || temporary ? null : target;
+    change({ panTarget, held: false, temporary });
+    gestures?.handleOnEnd(0, {});
+  },
+};
+
+/** Calls the sheet's gesture hook, as gorhom's pan handlers do. */
+const Gestures = ({ hook }: { hook: () => GestureHandlers }) => {
+  const handlers = hook();
+  useEffect(() => {
+    gestures = handlers;
+  });
+  return null;
+};
+
+/** The system shows a keyboard this tall, 0 hiding it; a test moves it. */
+// gorhom keeps a hidden keyboard's height, and moves no sheet under a hand.
+export const showKeyboard = (height: number, { shown = height > 0 } = {}) =>
+  change({
+    keyboard: { shown, height: shown ? height : sheet.keyboard.height },
+    temporary: sheet.held ? sheet.temporary : shown,
+  });
+
+/** The curve the system reports for the keyboard, as iOS sends it. */
+const KEYBOARD_MOTION = { easing: "keyboard", duration: 250 } as const;
 
 type ModalMethods = { present: () => void; dismiss: (animationConfigs?: object) => void };
 
 /** Present inside a mounted sheet, as gorhom's internal context is. */
 const SheetContext = createContext<object | null>(null);
-const IN_SHEET = {};
 
 /** Every render's props, newest last. */
 export const modalProps = jest.fn<void, [ModalProps]>();
 
 /** Puts the newest sheet at an index, as a drag or a spring moves it. */
 export const moveSheet = (index: number) => modalProps.mock.lastCall?.[0].animatedIndex?.set(index);
+
+/** gorhom's report of a move between two indexes, at the container's top. */
+export const animateSheet = (from: number, to: number) =>
+  modalProps.mock.lastCall?.[0].onAnimate?.(from, to, 0, 0);
 
 /** The animation each programmatic dismiss asked for, newest last. */
 export const dismissConfigs = jest.fn<void, [object | undefined]>();
@@ -132,6 +242,12 @@ const closeTop = () => presented.at(-1)?.();
 let rising = false;
 export const holdSheetsRising = (held: boolean) => {
   rising = held;
+};
+
+/** While set, a dismissed sheet stays mounted, as one sliding out is. */
+let leaving = false;
+export const holdSheetsLeaving = (held: boolean) => {
+  leaving = held;
 };
 
 /** Rests the newest sheet on its first detent. */
@@ -166,12 +282,15 @@ export const BottomSheetHandle = ({ indicatorStyle, ...a11y }: HandleProps) => (
 export const BottomSheetModal = forwardRef<ModalMethods, ModalProps>((props, ref) => {
   modalProps(props);
   const [mounted, setMounted] = useState(false);
+  const [version, redraw] = useState(0);
   const latest = useRef(props);
   useEffect(() => {
     latest.current = props;
   });
 
+  // A sheet mounts afresh: none of the last one's state carries over.
   const close = useCallback(() => {
+    sheet = { ...FRESH_SHEET };
     setMounted(false);
     latest.current.onDismiss?.();
   }, []);
@@ -182,7 +301,7 @@ export const BottomSheetModal = forwardRef<ModalMethods, ModalProps>((props, ref
       present: () => setMounted(true),
       dismiss: (animationConfigs?: object) => {
         dismissConfigs(animationConfigs);
-        close();
+        if (!leaving) close();
       },
     }),
     [close]
@@ -192,11 +311,49 @@ export const BottomSheetModal = forwardRef<ModalMethods, ModalProps>((props, ref
   useEffect(() => {
     if (!mounted) return;
     presented.push(close);
+    const bump = () => redraw((n) => n + 1);
+    redraws.push(bump);
+    sheet = { ...FRESH_SHEET };
     if (!rising) latest.current.onChange?.(0);
     return () => {
       presented.splice(presented.indexOf(close), 1);
+      redraws.splice(redraws.indexOf(bump), 1);
     };
   }, [mounted, close]);
+
+  // gorhom's internal state, as far as a sheet's own hooks read it; a new
+  // value on each change, as gorhom's shared values wake their readers.
+  const internal = useMemo(
+    () => ({
+      version,
+      animatedAnimationState: {
+        get: () => {
+          if (sheet.panTarget !== null)
+            return { status: ANIMATION_STATUS.RUNNING, nextPosition: sheet.panTarget };
+          return { status: ANIMATION_STATUS.STOPPED };
+        },
+      },
+      animatedDetentsState: {
+        get: () => ({
+          highestDetentPosition: sheet.highest,
+          closedDetentPosition: sheet.closed,
+        }),
+      },
+      // gorhom's own position: the one it provides, less the top inset.
+      animatedPosition: {
+        get: () => (latest.current.animatedPosition?.get() ?? 0) - (latest.current.topInset ?? 0),
+      },
+      animatedKeyboardState: {
+        get: () => ({
+          status: sheet.keyboard.shown ? KEYBOARD_STATUS.SHOWN : KEYBOARD_STATUS.HIDDEN,
+          height: sheet.keyboard.height,
+          ...KEYBOARD_MOTION,
+        }),
+      },
+      isInTemporaryPosition: { get: () => sheet.temporary },
+    }),
+    [version]
+  );
 
   if (!mounted) return null;
   const Container = props.containerComponent ?? Fragment;
@@ -223,10 +380,15 @@ export const BottomSheetModal = forwardRef<ModalMethods, ModalProps>((props, ref
           props.accessibilityRole,
           DEFAULT_SHEET_A11Y.accessibilityRole
         )}>
-        <SheetContext value={IN_SHEET}>{props.children}</SheetContext>
+        <SheetContext value={internal}>
+          {props.gestureEventsHandlersHook ? (
+            <Gestures hook={props.gestureEventsHandlersHook} />
+          ) : null}
+          {props.children}
+        </SheetContext>
       </View>
       {Footer ? (
-        <SheetContext value={IN_SHEET}>
+        <SheetContext value={internal}>
           <Footer animatedFooterPosition={SETTLED_INDEX} />
         </SheetContext>
       ) : null}

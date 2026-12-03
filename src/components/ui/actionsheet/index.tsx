@@ -34,29 +34,51 @@ import {
   type ViewInstance,
 } from "react-native";
 import Animated, {
+  cancelAnimation,
   Easing,
   ReduceMotion,
   useAnimatedReaction,
   useAnimatedStyle,
   useSharedValue,
+  withSpring,
   withTiming,
   type SharedValue,
 } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import {
   BottomSheetFooter,
   BottomSheetModal,
   BottomSheetScrollView,
+  KEYBOARD_BLUR_BEHAVIOR,
   useBottomSheetModal,
   type BottomSheetBackdropProps,
+  type BottomSheetBackgroundProps,
   type BottomSheetFooterProps,
   type BottomSheetScrollViewMethods,
 } from "@gorhom/bottom-sheet";
 import { BlurTargetView } from "expo-blur";
 import { X } from "lucide-react-native";
 import { useAppCovered, useCoverApp, useSheetLayer } from "@/components/ui/actionsheet/cover";
-import { SheetBackground, UNGROUPED_CONTENT, useSheetTopInset } from "@/components/ui/sheet-chrome";
+import {
+  createSheetGestures,
+  keyboardMotion,
+  KeyboardWatch,
+  type KeyboardCurve,
+} from "@/components/ui/actionsheet/internal";
+import {
+  dialogInset,
+  dialogLift,
+  SHEET_PRESENTATION,
+  sheetPresentation,
+  type SheetPresentation,
+} from "@/components/ui/actionsheet/presentation";
+import {
+  SheetBackground,
+  UNGROUPED_CONTENT,
+  useDialogBottomInset,
+  useSheetTopInset,
+} from "@/components/ui/sheet-chrome";
 import { Icon } from "@/components/ui/icon";
 import { Material, MATERIAL } from "@/components/ui/material";
 import { useElevationShadow } from "@/components/ui/material/edge";
@@ -79,6 +101,13 @@ const headerHeight = () =>
 /** Leaving: a timing on the iOS sheet curve. */
 const LEAVE = { duration: SHEET_MOTION.DISMISS_MS, easing: Easing.bezier(...SHEET_CURVE) };
 
+/** A dialog's footer, clipped to the dialog's rounded foot. */
+const dialogFoot = (): ViewStyle => ({
+  overflow: "hidden",
+  borderBottomLeftRadius: getTokenValue("$sheet", "radius"),
+  borderBottomRightRadius: getTokenValue("$sheet", "radius"),
+});
+
 const REDUCED_FADE = { duration: SHEET_MOTION.REDUCED_FADE_MS };
 
 const SCRIM_FADE = { duration: SHEET_MOTION.SCRIM_MS };
@@ -99,6 +128,7 @@ export const ACTIONSHEET_PART = {
   BODY: "actionsheet-body",
   SCRIM: "actionsheet-scrim",
   HERO: "actionsheet-hero",
+  FOOTER: "actionsheet-footer",
 } as const;
 
 /** Drawn in the top sheet's layer, where iOS lets a reader reach it. */
@@ -218,14 +248,14 @@ type ActionsheetProps = {
   children?: React.ReactNode;
 };
 
-/** Holds the footer outside the component type gorhom mounts, so new content never remounts it. */
-type FooterSlot = {
-  get: () => ReactNode;
-  set: (next: ReactNode) => void;
+/** Holds a value outside gorhom's footer type: a change redraws it. */
+type Slot<T> = {
+  get: () => T;
+  set: (next: T) => void;
   subscribe: (listener: () => void) => () => void;
 };
 
-const createFooterSlot = (initial: ReactNode): FooterSlot => {
+const createSlot = <T,>(initial: T): Slot<T> => {
   let content = initial;
   const listeners = new Set<() => void>();
   return {
@@ -241,8 +271,21 @@ const createFooterSlot = (initial: ReactNode): FooterSlot => {
   };
 };
 
-const FooterContent = ({ slot }: { slot: FooterSlot }) =>
-  useSyncExternalStore(slot.subscribe, slot.get);
+const useSlot = <T,>(slot: Slot<T>) => useSyncExternalStore(slot.subscribe, slot.get);
+
+/** A dialog's footer: a rounded foot, clear of the home indicator. */
+// gorhom portals the footer, so it reads the presentation from a slot.
+const FooterFrame = ({ content, dialog }: { content: Slot<ReactNode>; dialog: Slot<boolean> }) => {
+  const insets = useSafeAreaInsets();
+  const inDialog = useSlot(dialog);
+  return (
+    <RNView testID={ACTIONSHEET_PART.FOOTER} style={inDialog ? dialogFoot() : undefined}>
+      <SafeAreaInsetsContext value={inDialog ? { ...insets, bottom: 0 } : insets}>
+        {useSlot(content)}
+      </SafeAreaInsetsContext>
+    </RNView>
+  );
+};
 
 const Actionsheet: React.FC<ActionsheetProps> = ({
   isOpen = false,
@@ -265,7 +308,18 @@ const Actionsheet: React.FC<ActionsheetProps> = ({
   const animatedIndex = useSharedValue(CLOSED_INDEX);
   // The detent a running close left; null while none runs.
   const leftFrom = useSharedValue<number | null>(null);
+  // gorhom's position, and the dialog's lift above it.
+  const position = useSharedValue(0);
+  const lift = useSharedValue(0);
+  // The share of the lift drawn: none while closing or on the keyboard.
+  const factor = useSharedValue(0);
+  // Whether gorhom stands the dialog on the keyboard.
+  const keyboardUp = useSharedValue(false);
+  // A close or a hand owns the factor until it ends.
+  const leavingNow = useSharedValue(false);
+  const holding = useSharedValue(false);
   const topInset = useSheetTopInset();
+  const bottomGap = useDialogBottomInset();
   const ref = useRef<BottomSheetModal>(null);
   const title = useRef<ViewInstance>(null);
   const blurTarget = useRef<ViewInstance>(null);
@@ -277,23 +331,107 @@ const Actionsheet: React.FC<ActionsheetProps> = ({
   const [shown, setShown] = useState(false);
   // From the start of a close until the sheet is back at a detent or dismissed.
   const [closing, setClosing] = useState(false);
-  // A caught close ends once the sheet is back at the detent it left.
+  useCoverApp(shown);
+  const covered = useAppCovered();
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  // The kind is read at open and held until dismissed: a keyboard that
+  // shrinks the window must not rebuild an open sheet.
+  const live = sheetPresentation({ width, height });
+  const [held, setHeld] = useState<SheetPresentation | null>(null);
+  if (isOpen && held === null) setHeld(live);
+  const dialog = (held ?? live) === SHEET_PRESENTATION.DIALOG;
+  // A dialog's frame: the window less its margins above and below.
+  const frame = dialog ? height - topInset - bottomGap : height;
+  // gorhom measures a percentage below the top inset, so it gets points.
+  // The window is gorhom's container: its provider fills the root view.
+  const points = useMemo(
+    () => [...new Set(snapPoints.map((n) => Math.min((n * height) / 100, frame)))],
+    [snapPoints, height, frame]
+  );
+  // The sheet's height at its detent: measured when it fits its content.
+  // A dialog takes one snap point.
+  const [measured, setMeasured] = useState(0);
+  const sheetHeight = fitContent ? measured : (points[0] ?? 0);
+  // gorhom rests a dialog on its frame's foot; half the room above centres it.
+  const centring = dialog ? Math.max(0, (frame - sheetHeight) / 2) : 0;
+  const motion = reduced ? ReduceMotion.Always : ReduceMotion.Never;
+  // Read on the UI thread: the worklets below are built once and follow it.
+  const motionNow = useSharedValue(motion);
+  useEffect(() => motionNow.set(motion), [motionNow, motion]);
+  // Set outright: gorhom moves the sheet for a new size on its own timing.
+  useEffect(() => lift.set(centring), [lift, centring]);
+  const lifted = useAnimatedStyle(() => ({
+    marginTop: -dialogLift(lift.get(), factor.get(), position.get() - topInset),
+  }));
+  // The factor a settled dialog rests at: none while on the keyboard.
+  const resting = useCallback(() => {
+    "worklet";
+    return keyboardUp.get() ? 0 : 1;
+  }, [keyboardUp]);
+  const raise = useCallback(() => {
+    leavingNow.set(false);
+    factor.set(withSpring(resting(), { ...SPRING.SETTLE, reduceMotion: motion }));
+  }, [factor, leavingNow, resting, motion]);
+  // A close starts here as well as in onAnimate: gorhom reports none
+  // before the sheet first settles.
+  const fadeOut = useCallback(() => {
+    "worklet";
+    leavingNow.set(true);
+    scrim.set(withTiming(0, SCRIM_FADE));
+    factor.set(withTiming(0, { ...LEAVE, reduceMotion: motionNow.get() }));
+  }, [leavingNow, scrim, factor, motionNow]);
+  // A caught close back at a detent brings the scrim and the lift back.
+  // A hand's release says whether gorhom keeps the sheet on a keyboard's spot.
+  const comeBack = useCallback(
+    (onKeyboard?: boolean) => {
+      "worklet";
+      leftFrom.set(null);
+      leavingNow.set(false);
+      scrim.set(withTiming(1, SCRIM_FADE));
+      const to = onKeyboard === undefined ? resting() : Number(!onKeyboard);
+      factor.set(withSpring(to, { ...SPRING.SETTLE, reduceMotion: motionNow.get() }));
+      scheduleOnRN(setClosing, false);
+    },
+    [leftFrom, leavingNow, scrim, factor, resting, motionNow]
+  );
+  // The lift goes and comes back on the keyboard's own curve, as the sheet does.
+  const onKeyboard = useCallback(
+    (shown: boolean, curve: KeyboardCurve) => {
+      "worklet";
+      keyboardUp.set(shown);
+      if (leavingNow.get() || holding.get()) return;
+      factor.set(keyboardMotion(resting(), curve, motionNow.get()));
+    },
+    [keyboardUp, leavingNow, holding, factor, resting, motionNow]
+  );
+  // gorhom reports nothing when a caught close climbs back to the detent it left.
   useAnimatedReaction(
     () => animatedIndex.get(),
     (now) => {
       const from = leftFrom.get();
-      if (from === null || now < from) return;
-      leftFrom.set(null);
-      scrim.set(withTiming(1, SCRIM_FADE));
-      scheduleOnRN(setClosing, false);
+      if (from !== null && now >= from) comeBack();
     }
   );
-  useCoverApp(shown);
-  const covered = useAppCovered();
-  const { height } = useWindowDimensions();
-  // gorhom measures a percentage below the top inset, so it gets points.
-  // The window is gorhom's container: its provider fills the root view.
-  const points = useMemo(() => snapPoints.map((n) => (n * height) / 100), [snapPoints, height]);
+  // A hand holds the lift and scrim, and lets them go with the sheet.
+  const gestures = useMemo(
+    () =>
+      createSheetGestures({
+        take: () => {
+          "worklet";
+          holding.set(true);
+          cancelAnimation(factor);
+          cancelAnimation(scrim);
+        },
+        release: (closes, onKeyboard) => {
+          "worklet";
+          holding.set(false);
+          if (closes) fadeOut();
+          else comeBack(onKeyboard);
+        },
+      }),
+    [holding, factor, scrim, fadeOut, comeBack]
+  );
 
   // Focus moves into the sheet once it is up, and back out after.
   useEffect(() => {
@@ -324,6 +462,7 @@ const Actionsheet: React.FC<ActionsheetProps> = ({
   // Under Reduce Motion the sheet fades out, then goes at once.
   const leave = useEffectEvent(() => {
     if (!reduced) {
+      fadeOut();
       ref.current?.dismiss(LEAVE);
       return;
     }
@@ -345,10 +484,12 @@ const Actionsheet: React.FC<ActionsheetProps> = ({
     (index: number) => {
       if (index <= CLOSED_INDEX) return;
       if (settled.current) void snapHaptic();
+      // gorhom reports no open that lands at once, as under Reduce Motion.
+      else raise();
       settled.current = true;
       setShown(true);
     },
-    [snapHaptic]
+    [snapHaptic, raise]
   );
 
   // Every close passes here: the scrim fades and the content goes quiet.
@@ -359,22 +500,30 @@ const Actionsheet: React.FC<ActionsheetProps> = ({
       const caught = !closes && leftFrom.get() !== null;
       leftFrom.set(closes ? from : null);
       setClosing(closes);
-      if (closes) scrim.set(withTiming(0, SCRIM_FADE));
+      if (closes) fadeOut();
       if (caught) scrim.set(withTiming(1, SCRIM_FADE));
+      if (from === CLOSED_INDEX || caught) raise();
     },
-    [leftFrom, scrim]
+    [leftFrom, scrim, fadeOut, raise]
   );
 
   const handleDismiss = useCallback(() => {
     hasPresented.current = false;
     settled.current = false;
+    setHeld(null);
+    factor.set(0);
+    keyboardUp.set(false);
+    leavingNow.set(false);
     leftFrom.set(null);
     setShown(false);
     setClosing(false);
     onClose?.();
-  }, [leftFrom, onClose]);
+  }, [leftFrom, onClose, factor, keyboardUp, leavingNow]);
 
-  const dismissOnCurve = useCallback(() => ref.current?.dismiss(LEAVE), []);
+  const dismissOnCurve = useCallback(() => {
+    fadeOut();
+    ref.current?.dismiss(LEAVE);
+  }, [fadeOut]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -400,15 +549,26 @@ const Actionsheet: React.FC<ActionsheetProps> = ({
     [scrim, dismissOnCurve]
   );
 
-  const [footerSlot] = useState(() => createFooterSlot(footer));
+  const [footerSlot] = useState(() => createSlot(footer));
+  const [dialogSlot] = useState(() => createSlot(dialog));
   useLayoutEffect(() => footerSlot.set(footer), [footerSlot, footer]);
+  useLayoutEffect(() => dialogSlot.set(dialog), [dialogSlot, dialog]);
   const renderFooter = useCallback(
     (props: BottomSheetFooterProps) => (
       <BottomSheetFooter {...props}>
-        <FooterContent slot={footerSlot} />
+        <FooterFrame content={footerSlot} dialog={dialogSlot} />
       </BottomSheetFooter>
     ),
-    [footerSlot]
+    [footerSlot, dialogSlot]
+  );
+  const renderBackground = useCallback(
+    (props: BottomSheetBackgroundProps) => (
+      <SheetBackground
+        {...props}
+        onLayout={({ nativeEvent }) => setMeasured(nativeEvent.layout.height)}
+      />
+    ),
+    []
   );
 
   return (
@@ -417,6 +577,13 @@ const Actionsheet: React.FC<ActionsheetProps> = ({
       snapPoints={fitContent ? undefined : points}
       enableDynamicSizing={fitContent}
       topInset={topInset}
+      bottomInset={dialog ? bottomGap : undefined}
+      detached={dialog}
+      // A blurred keyboard returns a dialog to its detent, centred again.
+      keyboardBlurBehavior={dialog ? KEYBOARD_BLUR_BEHAVIOR.restore : undefined}
+      gestureEventsHandlersHook={gestures}
+      style={dialog ? [{ marginHorizontal: dialogInset(width) }, lifted] : undefined}
+      animatedPosition={position}
       enablePanDownToClose
       onChange={handleChange}
       onAnimate={handleAnimate}
@@ -429,12 +596,15 @@ const Actionsheet: React.FC<ActionsheetProps> = ({
       backdropComponent={renderBackdrop}
       footerComponent={footer ? renderFooter : undefined}
       handleComponent={renderHandle}
-      backgroundComponent={SheetBackground}
+      backgroundComponent={renderBackground}
       backgroundStyle={{ backgroundColor: theme.raised.val, boxShadow: shadow }}>
       <TitleContext value={title}>
         <BlurTargetContext value={blurTarget}>
           <SettledContext value={shown}>
-            <OpenContext value={isOpen && !closing}>{children}</OpenContext>
+            {dialog ? <KeyboardWatch onChange={onKeyboard} /> : null}
+            <SafeAreaInsetsContext value={dialog ? { ...insets, bottom: 0 } : insets}>
+              <OpenContext value={isOpen && !closing}>{children}</OpenContext>
+            </SafeAreaInsetsContext>
           </SettledContext>
         </BlurTargetContext>
       </TitleContext>

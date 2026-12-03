@@ -18,6 +18,7 @@ import { SHEET_CURVE, SHEET_MOTION, SPRING } from "@/constants/Motion";
 import { NEDAA_LIGHT } from "@/constants/Palette";
 import { SHEET_CHROME_PART } from "@/constants/SheetChrome";
 import {
+  animateSheet,
   BOTTOM_SHEET_PART,
   dismissConfigs,
   modalProps,
@@ -266,7 +267,7 @@ describe("Actionsheet motion", () => {
     await renderWithTheme(<Sheet open />);
     jest.mocked(withTiming).mockClear();
 
-    await act(() => sheetProps()?.onAnimate?.(0, CLOSED_INDEX));
+    await act(() => animateSheet(0, CLOSED_INDEX));
 
     expect(withTiming).toHaveBeenCalledWith(0, { duration: SHEET_MOTION.SCRIM_MS });
     expect(styleOf(ACTIONSHEET_PART.SCRIM).opacity).toBe(0);
@@ -277,7 +278,7 @@ describe("Actionsheet motion", () => {
     await renderWithTheme(<Sheet open />);
     await act(() => moveSheet(0));
 
-    await act(() => sheetProps()?.onAnimate?.(0, CLOSED_INDEX));
+    await act(() => animateSheet(0, CLOSED_INDEX));
     await act(() => moveSheet(PARTWAY_DOWN));
     await act(() => moveSheet(0));
 
@@ -287,8 +288,8 @@ describe("Actionsheet motion", () => {
   it("dims the screen again once a caught close settles on another detent", async () => {
     await renderWithTheme(<Sheet open snapPoints={TWO_DETENTS} />);
 
-    await act(() => sheetProps()?.onAnimate?.(0, CLOSED_INDEX));
-    await act(() => sheetProps()?.onAnimate?.(0, 1));
+    await act(() => animateSheet(0, CLOSED_INDEX));
+    await act(() => animateSheet(0, 1));
 
     expect(styleOf(ACTIONSHEET_PART.SCRIM).opacity).toBe(1);
   });

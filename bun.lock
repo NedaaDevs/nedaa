@@ -112,6 +112,7 @@
     "@tamagui/web@2.7.7": "patches/@tamagui%2Fweb@2.7.7.patch",
     "moti@0.30.0": "patches/moti@0.30.0.patch",
     "@react-native-masked-view/masked-view@0.3.2": "patches/@react-native-masked-view%2Fmasked-view@0.3.2.patch",
+    "@gorhom/bottom-sheet@5.2.14": "patches/@gorhom%2Fbottom-sheet@5.2.14.patch",
     "react-native@0.88.1": "patches/react-native@0.88.1.patch",
     "react-native-worklets@0.13.0": "patches/react-native-worklets@0.13.0.patch",
   },
