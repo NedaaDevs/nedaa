@@ -23,7 +23,8 @@ export const SKIPPED_DIRECTORIES = new Set([
   "xcuserdata",
 ]);
 
-const escapeForRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** `value` as a pattern that matches it literally. */
+export const escapeForRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export const walkFiles = (directory: string): string[] => {
   const entries = readdirSync(directory, { withFileTypes: true });

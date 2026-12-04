@@ -1,12 +1,13 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import Storage from "expo-sqlite/kv-store";
-import { NetworkStateType, addNetworkStateListener, getNetworkStateAsync } from "expo-network";
+import { addNetworkStateListener } from "expo-network";
 import type { DownloadPauseState } from "expo-file-system";
 
 import { quranAudioDownload } from "@/services/quran-audio/quranAudioDownload";
 import { QuranManifestService } from "@/services/quran-manifest";
 import { AppLogger } from "@/utils/appLogger";
+import { readNetworkType, wifiOnlyMayRun } from "@/utils/network";
 import type { QuranRecitation } from "@/types/quran-audio";
 
 const log = AppLogger.create("quran-download");
@@ -56,7 +57,7 @@ const omit = <T>(record: Record<string, T>, keys: readonly string[]): Record<str
 };
 
 export type DownloadOptions = {
-  // Held in the queue until the phone is off mobile data.
+  // Held in the queue while the phone is on mobile data or offline.
   waitForWifi?: boolean;
 };
 
@@ -68,7 +69,10 @@ type QuranDownloadState = {
   downloading: string[]; // composite keys in flight, across ALL reciters
   queued: string[]; // composite keys waiting their turn, in order
   failed: Record<string, true>; // composite keys whose last transfer failed
-  wifiWait: Record<string, true>; // queued keys held until Wi-Fi
+  // Keys that may not transfer on mobile data, waiting or running. A running one
+  // pauses and waits again when the phone moves to mobile data or goes offline.
+  // JS makes that check, so it holds only while the app runs.
+  wifiOnly: Record<string, true>;
   bytes: number; // bytes used by the displayed reciter
   allActive: boolean; // a "download all" run is in progress
   batchRecitationId: string | null; // the recitation that run downloads
@@ -98,21 +102,18 @@ type QuranDownloadState = {
 const queuedRecitations = new Map<string, QuranRecitation>();
 // Batch keys still pausing when the batch restarted; they queue again on settle.
 const rejoining = new Set<string>();
+// Wi-Fi-only keys pausing for mobile data or no network; they wait again on settle.
+const wifiLost = new Set<string>();
+// Keys whose transfer has ended and whose result is being settled (the file
+// moved into place, the connection read), each true once the reader or the
+// network stopped it meanwhile.
+const settling = new Map<string, boolean>();
 let batchOptions: DownloadOptions | undefined;
 let wifiSubscription: ReturnType<typeof addNetworkStateListener> | null = null;
+// Counts network changes, so a read of the connection can tell it went stale.
+let networkChanges = 0;
 
-/** Wi-Fi or Ethernet: a connection that does not spend mobile data. */
-const isUnmetered = (type: NetworkStateType | undefined): boolean =>
-  type === NetworkStateType.WIFI || type === NetworkStateType.ETHERNET;
-
-const onWifi = async (): Promise<boolean> => {
-  try {
-    const { type } = await getNetworkStateAsync();
-    return isUnmetered(type);
-  } catch {
-    return false;
-  }
-};
+const wifiOnlyMayRunNow = async (): Promise<boolean> => wifiOnlyMayRun(await readNetworkType());
 
 export const useQuranDownloadStore = create<QuranDownloadState>()(
   persist(
@@ -136,7 +137,7 @@ export const useQuranDownloadStore = create<QuranDownloadState>()(
           const batch = s.batch.filter((k) => !dropped.has(k));
           return {
             queued: s.queued.filter((k) => !dropped.has(k)),
-            wifiWait: omit(s.wifiWait, [...dropped]),
+            wifiOnly: omit(s.wifiOnly, [...dropped]),
             batch,
             allTotal: s.allTotal - (s.batch.length - batch.length),
             allActive: batch.length > 0,
@@ -145,25 +146,59 @@ export const useQuranDownloadStore = create<QuranDownloadState>()(
         syncWifiListener();
       };
 
-      // Listens for the network only while a surah waits for Wi-Fi.
+      // Listens for the network only while a Wi-Fi-only surah waits or runs.
       const syncWifiListener = () => {
-        const waiting = Object.keys(get().wifiWait).length > 0;
-        if (waiting && !wifiSubscription) {
+        const needed = Object.keys(get().wifiOnly).length > 0;
+        if (needed && !wifiSubscription) {
           wifiSubscription = addNetworkStateListener(({ type }) => {
-            if (isUnmetered(type)) void startNext();
+            networkChanges += 1;
+            if (wifiOnlyMayRun(type)) void startNext();
+            else holdRunningForWifi();
           });
-        } else if (!waiting && wifiSubscription) {
+        } else if (!needed && wifiSubscription) {
           wifiSubscription.remove();
           wifiSubscription = null;
         }
       };
 
-      // Ends a key's run: it rejoins a batch that restarted while it paused, or
-      // the batch counts it.
+      // Stops a running transfer, keeping its resume point unless `discard`. With
+      // no task yet it is flagged to bail; once its transfer has ended there is
+      // nothing to stop, and the result it settles is kept.
+      const stopTransfer = (k: string, discard: boolean) => {
+        const { recitationId, surah } = splitKey(k);
+        const paused = quranAudioDownload.pauseSurahDownload(recitationId, surah);
+        if (!discard && !paused && settling.has(k)) settling.set(k, true);
+        else if (discard || !paused) set((s) => ({ aborted: { ...s.aborted, [k]: true } }));
+      };
+
+      // Pauses each running Wi-Fi-only transfer; each waits again once its pause
+      // settles.
+      const holdRunningForWifi = () => {
+        const { downloading, wifiOnly } = get();
+        for (const k of downloading) {
+          if (!wifiOnly[k] || wifiLost.has(k)) continue;
+          log.i("Download", `${k} paused: mobile data or no network`);
+          wifiLost.add(k);
+          stopTransfer(k, false);
+        }
+      };
+
+      // Puts a key back at the front of the queue, held for Wi-Fi.
+      const waitAgain = (recitation: QuranRecitation, k: string) => {
+        queuedRecitations.set(k, recitation);
+        set((s) => ({ queued: [k, ...s.queued], wifiOnly: { ...s.wifiOnly, [k]: true } }));
+      };
+
+      // Ends a key's run: it rejoins a batch that restarted while it paused, on
+      // the batch's terms; or it waits again when it paused for mobile data or no
+      // network; or the batch counts it.
       const endRun = (recitation: QuranRecitation, k: string, saved: boolean) => {
+        const lost = wifiLost.delete(k) && !saved;
         const rejoin = rejoining.delete(k) && !saved && get().batch.includes(k);
-        if (rejoin) enqueue(recitation, [k], batchOptions);
-        else settleBatchItem(k);
+        if (rejoin) return enqueue(recitation, [k], batchOptions);
+        if (lost) return waitAgain(recitation, k);
+        set((s) => ({ wifiOnly: omit(s.wifiOnly, [k]) }));
+        settleBatchItem(k);
       };
 
       // Runs one transfer from its saved resume point; a transfer aborted in
@@ -190,10 +225,26 @@ export const useQuranDownloadStore = create<QuranDownloadState>()(
           get().resumeStates[k],
           (frac) => {
             if (!get().aborted[k]) set((s) => ({ progress: { ...s.progress, [k]: frac } }));
-          }
+          },
+          () => settling.set(k, false)
         );
+        if (!settling.has(k)) settling.set(k, false);
+        // A Wi-Fi-only transfer can break before the network change is heard; on
+        // mobile data or offline it has not failed, it waits again.
+        const stillWifiOnly = () => get().wifiOnly[k] && !get().aborted[k];
+        if (
+          failed &&
+          stillWifiOnly() &&
+          !wifiLost.has(k) &&
+          !(await wifiOnlyMayRunNow()) &&
+          stillWifiOnly()
+        ) {
+          wifiLost.add(k);
+        }
 
         const wasAborted = !!get().aborted[k];
+        const stopped = settling.get(k) === true;
+        settling.delete(k);
         const saved = done && !wasAborted;
         set((s) => {
           const resumeStates = { ...s.resumeStates };
@@ -209,7 +260,10 @@ export const useQuranDownloadStore = create<QuranDownloadState>()(
             progress,
             resumeStates,
             aborted: omit(s.aborted, [k]),
-            failed: failed && !wasAborted ? { ...s.failed, [k]: true } : s.failed,
+            failed:
+              failed && !wasAborted && !stopped && !wifiLost.has(k)
+                ? { ...s.failed, [k]: true }
+                : s.failed,
             revision: saved ? s.revision + 1 : s.revision,
             downloaded:
               isCurrent && saved ? Array.from(new Set([...s.downloaded, surah])) : s.downloaded,
@@ -225,13 +279,19 @@ export const useQuranDownloadStore = create<QuranDownloadState>()(
       };
 
       // Starts the first queued surah that may run now, one transfer at a time.
-      // A surah held for Wi-Fi is passed over while the phone is on mobile data.
+      // A surah held for Wi-Fi is passed over while the phone is on mobile data or offline.
       const startNext = async (): Promise<void> => {
         if (get().downloading.length > 0) return;
-        const wifi = Object.keys(get().wifiWait).length > 0 ? await onWifi() : false;
+        let mayRun = false;
+        if (Object.keys(get().wifiOnly).length > 0) {
+          const heard = networkChanges;
+          mayRun = await wifiOnlyMayRunNow();
+          // The connection changed while it was read: read it again.
+          if (networkChanges !== heard) return startNext();
+        }
         const s = get();
         if (s.downloading.length > 0) return;
-        const next = s.queued.find((k) => wifi || !s.wifiWait[k]);
+        const next = s.queued.find((k) => mayRun || !s.wifiOnly[k]);
         const recitation = next ? queuedRecitations.get(next) : undefined;
         if (!next || !recitation) {
           syncWifiListener();
@@ -239,19 +299,21 @@ export const useQuranDownloadStore = create<QuranDownloadState>()(
         }
         set((st) => ({
           queued: st.queued.filter((x) => x !== next),
-          wifiWait: omit(st.wifiWait, [next]),
           downloading: [...st.downloading, next],
         }));
         syncWifiListener();
-        // A surah paused or deleted meanwhile has not failed.
+        // A surah paused or deleted meanwhile has not failed; one paused for
+        // mobile data or no network waits again.
         const failNext = () => {
+          const stopped = Boolean(get().aborted[next]);
           set((st) => ({
             downloading: st.downloading.filter((x) => x !== next),
             aborted: omit(st.aborted, [next]),
-            failed: st.aborted[next] ? st.failed : { ...st.failed, [next]: true },
+            failed: stopped ? st.failed : { ...st.failed, [next]: true },
           }));
-          rejoining.delete(next);
-          settleBatchItem(next);
+          // A stopped key that a restarted batch took back rejoins it on settle.
+          if (!stopped) rejoining.delete(next);
+          endRun(recitation, next, false);
         };
         try {
           const manifest = await QuranManifestService.fetchManifest();
@@ -272,21 +334,23 @@ export const useQuranDownloadStore = create<QuranDownloadState>()(
           queued: [...s.queued, ...keys],
           failed: omit(s.failed, keys),
           aborted: omit(s.aborted, keys),
-          wifiWait: options?.waitForWifi
-            ? { ...s.wifiWait, ...Object.fromEntries(keys.map((k) => [k, true as const])) }
-            : omit(s.wifiWait, keys),
+          wifiOnly: options?.waitForWifi
+            ? { ...s.wifiOnly, ...Object.fromEntries(keys.map((k) => [k, true as const])) }
+            : omit(s.wifiOnly, keys),
         }));
+        syncWifiListener();
         void startNext();
       };
 
       // Pauses a running transfer; with no task yet, it is flagged to bail. The key
       // stays in `downloading` until its run ends, so no second run can start.
       const pauseKey = (k: string, discard: boolean) => {
-        // A surah the reader stops does not rejoin the batch.
+        // A surah the reader stops neither rejoins the batch nor waits for Wi-Fi.
         rejoining.delete(k);
-        const { recitationId, surah } = splitKey(k);
-        const paused = quranAudioDownload.pauseSurahDownload(recitationId, surah);
-        if (discard || !paused) set((s) => ({ aborted: { ...s.aborted, [k]: true } }));
+        set((s) => ({ wifiOnly: omit(s.wifiOnly, [k]) }));
+        // Already pausing for Wi-Fi: a second native pause can lose the resume point.
+        if (!wifiLost.delete(k)) stopTransfer(k, discard);
+        else if (discard) set((s) => ({ aborted: { ...s.aborted, [k]: true } }));
       };
 
       // Ends a "download all": drops its waiting surahs, then stops the running one.
@@ -303,7 +367,7 @@ export const useQuranDownloadStore = create<QuranDownloadState>()(
         downloading: [],
         queued: [],
         failed: {},
-        wifiWait: {},
+        wifiOnly: {},
         bytes: 0,
         allActive: false,
         batchRecitationId: null,

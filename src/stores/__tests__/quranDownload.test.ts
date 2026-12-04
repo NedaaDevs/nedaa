@@ -3,7 +3,9 @@ import type { DownloadPauseState } from "expo-file-system";
 
 import { quranAudioDownload } from "@/services/quran-audio/quranAudioDownload";
 import { QuranManifestService } from "@/services/quran-manifest";
-import { downloadKey, useQuranDownloadStore } from "@/stores/quranDownload";
+import { downloadKey } from "@/stores/quranDownload";
+import { resetMemoryKv } from "@/test-helpers/memoryKvStore";
+import { NETWORK_TYPE_RULES } from "@/test-helpers/networkTypes";
 import { later, until } from "@/test-helpers/promises";
 import { QURAN_GRANULARITY, type QuranRecitation } from "@/types/quran-audio";
 
@@ -12,7 +14,7 @@ jest.mock(
   () => jest.requireActual("@/test-helpers/memoryKvStore").memoryKvStoreModule
 );
 jest.mock("expo-network", () => ({
-  NetworkStateType: { NONE: "NONE", WIFI: "WIFI", CELLULAR: "CELLULAR", ETHERNET: "ETHERNET" },
+  NetworkStateType: jest.requireActual("expo-network").NetworkStateType,
   getNetworkStateAsync: jest.fn(),
   addNetworkStateListener: jest.fn(),
 }));
@@ -49,6 +51,9 @@ const RESUME = { url: "https://cdn/2.mp3", fileUri: "file:///2.part" } as Downlo
 /** One pending transfer per surah, settled by the test. */
 let transfers: Map<number, ReturnType<typeof later<Result>>>;
 let networkListener: ((event: { type: string }) => void) | null;
+// Loaded afresh per test: the network subscription and the sets beside the store
+// are module state.
+let useQuranDownloadStore: (typeof import("@/stores/quranDownload"))["useQuranDownloadStore"];
 
 const store = () => useQuranDownloadStore.getState();
 const settle = () => until(() => false);
@@ -57,11 +62,42 @@ const finish = async (surah: number, result: Result) => {
   await settle();
 };
 const started = () => jest.mocked(quranAudioDownload.downloadSurahFile).mock.calls.map((c) => c[1]);
+const network = (type: string | undefined) => {
+  jest
+    .mocked(getNetworkStateAsync)
+    .mockResolvedValue({ type } as Awaited<ReturnType<typeof getNetworkStateAsync>>);
+};
+const toMobileData = async () => {
+  network(NetworkStateType.CELLULAR);
+  networkListener?.({ type: NetworkStateType.CELLULAR });
+  await settle();
+};
+const returnWifi = async () => {
+  network(NetworkStateType.WIFI);
+  networkListener?.({ type: NetworkStateType.WIFI });
+  await settle();
+};
+// The manifest is still loading, so the surah has no task to pause yet.
+const holdManifest = () => {
+  const manifest = later<{ baseUrl: string } | null>();
+  jest
+    .mocked(QuranManifestService.fetchManifest)
+    .mockReturnValue(manifest.promise as ReturnType<typeof QuranManifestService.fetchManifest>);
+  jest.mocked(quranAudioDownload.pauseSurahDownload).mockReturnValueOnce(false);
+  return manifest;
+};
 
 beforeEach(() => {
   jest.clearAllMocks();
   transfers = new Map();
   networkListener = null;
+  // A fresh store reads the persisted resume points back, so none carry over.
+  resetMemoryKv();
+  jest.isolateModules(() => {
+    // A static import is hoisted out of the callback, so a fresh load needs a require.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    useQuranDownloadStore = require("@/stores/quranDownload").useQuranDownloadStore;
+  });
   jest.mocked(QuranManifestService.fetchManifest).mockResolvedValue({
     baseUrl: "https://cdn",
   } as Awaited<ReturnType<typeof QuranManifestService.fetchManifest>>);
@@ -73,8 +109,12 @@ beforeEach(() => {
   jest.mocked(quranAudioDownload.downloadedSurahs).mockReturnValue([]);
   jest.mocked(getNetworkStateAsync).mockResolvedValue({ type: NetworkStateType.WIFI });
   jest.mocked(addNetworkStateListener).mockImplementation((listener) => {
-    networkListener = listener as typeof networkListener;
-    return { remove: jest.fn() } as unknown as ReturnType<typeof addNetworkStateListener>;
+    const live = listener as NonNullable<typeof networkListener>;
+    networkListener = live;
+    const remove = jest.fn(() => {
+      if (networkListener === live) networkListener = null;
+    });
+    return { remove } as unknown as ReturnType<typeof addNetworkStateListener>;
   });
   useQuranDownloadStore.setState({
     recitationId: REC.id,
@@ -82,7 +122,7 @@ beforeEach(() => {
     downloading: [],
     queued: [],
     failed: {},
-    wifiWait: {},
+    wifiOnly: {},
     bytes: 0,
     allActive: false,
     batchRecitationId: null,
@@ -168,7 +208,7 @@ describe("waiting for Wi-Fi", () => {
     await settle();
 
     expect(started()).toEqual([]);
-    expect(store().wifiWait[downloadKey(REC.id, 4)]).toBe(true);
+    expect(store().wifiOnly[downloadKey(REC.id, 4)]).toBe(true);
 
     jest.mocked(quranAudioDownload.downloadedSurahs).mockReturnValue([]);
     jest.mocked(getNetworkStateAsync).mockResolvedValue({ type: NetworkStateType.WIFI });
@@ -176,7 +216,7 @@ describe("waiting for Wi-Fi", () => {
     await settle();
 
     expect(started()).toEqual([4]);
-    expect(store().wifiWait).toEqual({});
+    expect(store().queued).toEqual([]);
   });
 
   it("lets a surah started now pass one held for Wi-Fi", async () => {
@@ -186,6 +226,124 @@ describe("waiting for Wi-Fi", () => {
     await settle();
 
     expect(started()).toEqual([5]);
+  });
+});
+
+describe("moving to mobile data mid-transfer", () => {
+  const k4 = downloadKey(REC.id, 4);
+
+  it("pauses a surah held for Wi-Fi and puts it back to wait, keeping the partial", async () => {
+    store().downloadOne(REC, 4, { waitForWifi: true });
+    await settle();
+    expect(started()).toEqual([4]);
+
+    await toMobileData();
+    expect(quranAudioDownload.pauseSurahDownload).toHaveBeenCalledWith(REC.id, 4);
+    await finish(4, { done: false, resume: RESUME });
+
+    expect(store().downloading).toEqual([]);
+    expect(store().queued).toEqual([k4]);
+    expect(store().wifiOnly[k4]).toBe(true);
+    expect(store().resumeStates[k4]).toEqual(RESUME);
+    expect(quranAudioDownload.deleteSurahFile).not.toHaveBeenCalled();
+    expect(started()).toEqual([4]);
+  });
+
+  it("waits again, not failed, when the transfer ends in an error as the phone moves to mobile data", async () => {
+    store().downloadOne(REC, 4, { waitForWifi: true });
+    await settle();
+    await toMobileData();
+    await finish(4, { done: false, resume: RESUME, failed: true });
+
+    expect(store().failed).toEqual({});
+    expect(store().queued).toEqual([k4]);
+  });
+
+  it("waits in airplane mode and resumes on the next network that is not cellular", async () => {
+    store().downloadOne(REC, 4, { waitForWifi: true });
+    await settle();
+    network(NetworkStateType.NONE);
+    await finish(4, { done: false, resume: RESUME, failed: true });
+    expect(store().failed).toEqual({});
+    expect(store().queued).toEqual([k4]);
+
+    network(NetworkStateType.UNKNOWN);
+    networkListener?.({ type: NetworkStateType.UNKNOWN });
+    await settle();
+
+    expect(started()).toEqual([4, 4]);
+    expect(jest.mocked(quranAudioDownload.downloadSurahFile).mock.calls[1][3]).toEqual(RESUME);
+  });
+
+  it("resumes it from its partial when Wi-Fi returns", async () => {
+    store().downloadOne(REC, 4, { waitForWifi: true });
+    await settle();
+    await toMobileData();
+    await finish(4, { done: false, resume: RESUME });
+
+    await returnWifi();
+
+    expect(started()).toEqual([4, 4]);
+    expect(jest.mocked(quranAudioDownload.downloadSurahFile).mock.calls[1][3]).toEqual(RESUME);
+    expect(store().queued).toEqual([]);
+  });
+
+  it("keeps a surah the reader allowed on mobile data going", async () => {
+    store().downloadOne(REC, 5, { waitForWifi: false });
+    store().downloadOne(REC, 4, { waitForWifi: true });
+    await settle();
+    expect(networkListener).not.toBeNull();
+
+    await toMobileData();
+
+    expect(quranAudioDownload.pauseSurahDownload).not.toHaveBeenCalled();
+    expect(store().downloading).toEqual([downloadKey(REC.id, 5)]);
+  });
+
+  it("leaves a surah paused by hand paused when Wi-Fi returns", async () => {
+    store().downloadOne(REC, 4, { waitForWifi: true });
+    await settle();
+    await toMobileData();
+    store().pauseOne(REC, 4);
+    await finish(4, { done: false, resume: RESUME });
+
+    await returnWifi();
+
+    expect(started()).toEqual([4]);
+    expect(store().queued).toEqual([]);
+    expect(store().wifiOnly).toEqual({});
+  });
+
+  it("keeps Download all's count while its running surah waits for Wi-Fi", async () => {
+    store().downloadAll(REC, [1, 2], { waitForWifi: true });
+    await settle();
+    await toMobileData();
+    await finish(1, { done: false, resume: RESUME });
+
+    expect(store().allTotal).toBe(2);
+    expect(store().allDone).toBe(0);
+    expect(store().allActive).toBe(true);
+    expect(store().queued).toEqual([downloadKey(REC.id, 1), downloadKey(REC.id, 2)]);
+
+    await returnWifi();
+    await finish(1, { done: true, resume: null });
+    await finish(2, { done: true, resume: null });
+
+    expect(started()).toEqual([1, 1, 2]);
+    expect(store().allDone).toBe(2);
+    expect(store().allActive).toBe(false);
+  });
+
+  it("stops listening once the last surah held for Wi-Fi is saved", async () => {
+    store().downloadOne(REC, 4, { waitForWifi: true });
+    await settle();
+    const subscription = jest.mocked(addNetworkStateListener).mock.results[0]?.value;
+    expect(subscription?.remove).not.toHaveBeenCalled();
+
+    await finish(4, { done: true, resume: null });
+
+    expect(subscription?.remove).toHaveBeenCalled();
+    expect(store().wifiOnly).toEqual({});
   });
 });
 
@@ -323,16 +481,6 @@ describe("what persists", () => {
 });
 
 describe("a pause before the transfer starts", () => {
-  // The manifest is still loading, so the surah has no task to pause yet.
-  const holdManifest = () => {
-    const manifest = later<{ baseUrl: string } | null>();
-    jest
-      .mocked(QuranManifestService.fetchManifest)
-      .mockReturnValue(manifest.promise as ReturnType<typeof QuranManifestService.fetchManifest>);
-    jest.mocked(quranAudioDownload.pauseSurahDownload).mockReturnValueOnce(false);
-    return manifest;
-  };
-
   it("counts the paused surah, so Download all ends", async () => {
     const manifest = holdManifest();
     store().downloadAll(REC, [1, 2]);
@@ -357,6 +505,20 @@ describe("a pause before the transfer starts", () => {
 
     expect(store().failed).toEqual({});
     expect(store().downloading).toEqual([]);
+  });
+
+  it("waits for Wi-Fi again when the phone moves to mobile data meanwhile", async () => {
+    const manifest = holdManifest();
+    store().downloadOne(REC, 4, { waitForWifi: true });
+    await settle();
+    jest.mocked(getNetworkStateAsync).mockResolvedValue({ type: NetworkStateType.CELLULAR });
+    networkListener?.({ type: NetworkStateType.CELLULAR });
+    manifest.release({ baseUrl: "https://cdn" });
+    await settle();
+
+    expect(started()).toEqual([]);
+    expect(store().queued).toEqual([downloadKey(REC.id, 4)]);
+    expect(store().failed).toEqual({});
   });
 
   it("starts no second transfer when the surah is tapped again meanwhile", async () => {
@@ -445,5 +607,264 @@ describe("a surah started alone, then taken into Download all", () => {
     expect(started()).toEqual([2]);
     expect(store().queued).not.toContain(k2);
     expect(store().resumeStates[k2]).toEqual(RESUME);
+  });
+});
+
+describe("a surah stopped by the reader as the phone moves to mobile data", () => {
+  it("stays paused when paused before its transfer starts", async () => {
+    const manifest = holdManifest();
+    store().downloadOne(REC, 4, { waitForWifi: true });
+    await settle();
+    store().pauseOne(REC, 4);
+    await toMobileData();
+    manifest.release({ baseUrl: "https://cdn" });
+    await settle();
+    await returnWifi();
+
+    expect(started()).toEqual([]);
+    expect(store().queued).toEqual([]);
+  });
+
+  it("stays deleted when deleted before its transfer starts", async () => {
+    const manifest = holdManifest();
+    store().downloadOne(REC, 4, { waitForWifi: true });
+    await settle();
+    store().deleteOne(REC, 4);
+    await toMobileData();
+    manifest.release({ baseUrl: "https://cdn" });
+    await settle();
+    await returnWifi();
+
+    expect(started()).toEqual([]);
+    expect(store().queued).toEqual([]);
+  });
+
+  it("stays paused when paused while it transfers", async () => {
+    store().downloadOne(REC, 4, { waitForWifi: true });
+    await settle();
+    store().pauseOne(REC, 4);
+    await toMobileData();
+    await finish(4, { done: false, resume: RESUME });
+    await returnWifi();
+
+    expect(started()).toEqual([4]);
+    expect(store().queued).toEqual([]);
+    expect(store().resumeStates[downloadKey(REC.id, 4)]).toEqual(RESUME);
+  });
+
+  it("is paused once when paused while the pause for mobile data settles", async () => {
+    store().downloadOne(REC, 4, { waitForWifi: true });
+    await settle();
+    await toMobileData();
+    store().pauseOne(REC, 4);
+    await finish(4, { done: false, resume: RESUME });
+
+    expect(quranAudioDownload.pauseSurahDownload).toHaveBeenCalledTimes(1);
+    expect(store().queued).toEqual([]);
+  });
+});
+
+describe("mobile data while the store looks", () => {
+  const k4 = downloadKey(REC.id, 4);
+
+  it("starts nothing when the phone moves to mobile data while the connection is read", async () => {
+    network(NetworkStateType.CELLULAR);
+    store().downloadOne(REC, 4, { waitForWifi: true });
+    await settle();
+    const reading = later<Awaited<ReturnType<typeof getNetworkStateAsync>>>();
+    jest.mocked(getNetworkStateAsync).mockReturnValueOnce(reading.promise);
+    networkListener?.({ type: NetworkStateType.WIFI });
+    network(NetworkStateType.CELLULAR);
+    networkListener?.({ type: NetworkStateType.CELLULAR });
+    reading.release({ type: NetworkStateType.WIFI });
+    await settle();
+
+    expect(started()).toEqual([]);
+    expect(store().queued).toEqual([k4]);
+  });
+
+  it("waits again when the transfer breaks before the move to mobile data is heard", async () => {
+    store().downloadOne(REC, 4, { waitForWifi: true });
+    await settle();
+    network(NetworkStateType.CELLULAR);
+    await finish(4, { done: false, resume: RESUME, failed: true });
+
+    expect(store().failed).toEqual({});
+    expect(store().queued).toEqual([k4]);
+    expect(store().resumeStates[k4]).toEqual(RESUME);
+  });
+
+  it("marks a Wi-Fi-only transfer failed when it breaks on Wi-Fi", async () => {
+    store().downloadOne(REC, 4, { waitForWifi: true });
+    await settle();
+    await finish(4, { done: false, resume: RESUME, failed: true });
+
+    expect(store().failed[k4]).toBe(true);
+    expect(store().queued).toEqual([]);
+  });
+
+  it("waits again, not failed, when the phone moves to mobile data and the manifest then fails", async () => {
+    const manifest = holdManifest();
+    store().downloadOne(REC, 4, { waitForWifi: true });
+    await settle();
+    await toMobileData();
+    manifest.release(null);
+    await settle();
+
+    expect(store().failed).toEqual({});
+    expect(store().queued).toEqual([k4]);
+  });
+});
+
+describe("Download all over a surah pausing for Wi-Fi", () => {
+  it("takes the surah on mobile data when the reader allows it, and finishes", async () => {
+    store().downloadOne(REC, 4, { waitForWifi: true });
+    await settle();
+    await toMobileData();
+    store().downloadAll(REC, [4, 5], { waitForWifi: false });
+    await finish(4, { done: false, resume: RESUME });
+
+    expect(store().wifiOnly).toEqual({});
+    expect(store().queued).toEqual([downloadKey(REC.id, 4)]);
+
+    await finish(5, { done: true, resume: null });
+    expect(started()).toEqual([4, 5, 4]);
+    await finish(4, { done: true, resume: null });
+
+    expect(store().allDone).toBe(2);
+    expect(store().allActive).toBe(false);
+  });
+});
+
+describe("a stop while a broken transfer settles", () => {
+  const k4 = downloadKey(REC.id, 4);
+  // The transfer has returned; the store is reading the connection.
+  const breakWhileReading = async () => {
+    store().downloadOne(REC, 4, { waitForWifi: true });
+    await settle();
+    const reading = later<Awaited<ReturnType<typeof getNetworkStateAsync>>>();
+    jest.mocked(getNetworkStateAsync).mockReturnValueOnce(reading.promise);
+    jest.mocked(quranAudioDownload.pauseSurahDownload).mockReturnValueOnce(false);
+    await finish(4, { done: false, resume: RESUME, failed: true });
+    return reading;
+  };
+
+  it("keeps the partial when the move to mobile data is heard meanwhile", async () => {
+    const reading = await breakWhileReading();
+    network(NetworkStateType.CELLULAR);
+    networkListener?.({ type: NetworkStateType.CELLULAR });
+    reading.release({ type: NetworkStateType.CELLULAR });
+    await settle();
+
+    expect(store().resumeStates[k4]).toEqual(RESUME);
+    expect(quranAudioDownload.deleteSurahFile).not.toHaveBeenCalled();
+    expect(store().queued).toEqual([k4]);
+  });
+
+  it("keeps the partial when the reader pauses meanwhile", async () => {
+    const reading = await breakWhileReading();
+    store().pauseOne(REC, 4);
+    reading.release({ type: NetworkStateType.CELLULAR });
+    await settle();
+
+    expect(store().resumeStates[k4]).toEqual(RESUME);
+    expect(quranAudioDownload.deleteSurahFile).not.toHaveBeenCalled();
+    expect(store().queued).toEqual([]);
+    expect(store().failed[k4]).toBeUndefined();
+  });
+});
+
+describe("Download all over a surah pausing for Wi-Fi, when the manifest fails", () => {
+  it("takes the surah on mobile data when the reader allows it", async () => {
+    const manifest = holdManifest();
+    store().downloadOne(REC, 4, { waitForWifi: true });
+    await settle();
+    await toMobileData();
+    store().downloadAll(REC, [4, 5], { waitForWifi: false });
+    jest.mocked(QuranManifestService.fetchManifest).mockResolvedValue({
+      baseUrl: "https://cdn",
+    } as Awaited<ReturnType<typeof QuranManifestService.fetchManifest>>);
+    manifest.release(null);
+    await settle();
+
+    expect(store().wifiOnly).toEqual({});
+    expect(started()).toEqual([5]);
+    await finish(5, { done: true, resume: null });
+    expect(started()).toEqual([5, 4]);
+    await finish(4, { done: true, resume: null });
+    expect(store().allActive).toBe(false);
+  });
+});
+
+describe.each(NETWORK_TYPE_RULES)("a Wi-Fi-only surah on $type", (rule) => {
+  it(`${rule.wifiOnlyMayRun ? "starts" : "keeps waiting"}`, async () => {
+    network(NetworkStateType.CELLULAR);
+    store().downloadOne(REC, 4, { waitForWifi: true });
+    await settle();
+    network(rule.type);
+    networkListener?.({ type: rule.type as string });
+    await settle();
+
+    expect(started()).toEqual(rule.wifiOnlyMayRun ? [4] : []);
+  });
+
+  it(`${rule.wifiOnlyMayRun ? "keeps running" : "pauses"} when the phone moves to it`, async () => {
+    store().downloadOne(REC, 4, { waitForWifi: true });
+    await settle();
+    network(rule.type);
+    networkListener?.({ type: rule.type as string });
+    await settle();
+
+    expect(jest.mocked(quranAudioDownload.pauseSurahDownload).mock.calls.length).toBe(
+      rule.wifiOnlyMayRun ? 0 : 1
+    );
+  });
+});
+
+describe("a stop while a finished file is moved into place", () => {
+  // The transfer has ended and left the service's tasks; the file is being moved.
+  const finishWhileMoving = async () => {
+    const move = later<Result>();
+    jest
+      .mocked(quranAudioDownload.downloadSurahFile)
+      .mockImplementationOnce(async (_rec, _surah, _base, _resume, _onProgress, onTransferEnd) => {
+        onTransferEnd?.();
+        return move.promise;
+      });
+    store().downloadOne(REC, 4, { waitForWifi: true });
+    await settle();
+    jest.mocked(quranAudioDownload.pauseSurahDownload).mockReturnValueOnce(false);
+    return move;
+  };
+
+  it("keeps the file when the move to mobile data is heard meanwhile", async () => {
+    const move = await finishWhileMoving();
+    await toMobileData();
+    move.release({ done: true, resume: null });
+    await settle();
+
+    expect(store().downloaded).toEqual([4]);
+    expect(quranAudioDownload.deleteSurahFile).not.toHaveBeenCalled();
+    expect(store().queued).toEqual([]);
+  });
+
+  it("keeps the file when the reader pauses meanwhile", async () => {
+    const move = await finishWhileMoving();
+    store().pauseOne(REC, 4);
+    move.release({ done: true, resume: null });
+    await settle();
+
+    expect(store().downloaded).toEqual([4]);
+    expect(quranAudioDownload.deleteSurahFile).not.toHaveBeenCalled();
+  });
+
+  it("removes the file when the reader deletes it meanwhile", async () => {
+    const move = await finishWhileMoving();
+    store().deleteOne(REC, 4);
+    move.release({ done: true, resume: null });
+    await settle();
+
+    expect(store().downloaded).toEqual([]);
+    expect(quranAudioDownload.deleteSurahFile).toHaveBeenCalledWith(REC.id, 4, REC.fileFormat);
   });
 });

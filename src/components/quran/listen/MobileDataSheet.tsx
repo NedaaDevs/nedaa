@@ -11,8 +11,9 @@ import { Button } from "@/components/ui/button";
 import { HStack } from "@/components/ui/hstack";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
-import { useIsCellular } from "@/hooks/useIsCellular";
+import { useSpendsMobileData } from "@/hooks/useSpendsMobileData";
 import type { DownloadOptions } from "@/stores/quranDownload";
+import { readNetworkType, spendsMobileData } from "@/utils/network";
 import { formatFileSizeLocale } from "@/utils/number";
 
 type Props = {
@@ -73,20 +74,28 @@ export const MobileDataSheet = ({ isOpen, sizeLabel, onChoose, onClose }: Props)
 
 type Run = (options?: DownloadOptions) => void;
 
-/** On mobile data a download waits on the sheet; off it, it runs at once. */
+/**
+ * On mobile data a download waits on the sheet. On any other connection it is
+ * queued Wi-Fi only at once: only the reader's choice in the sheet lets it use
+ * mobile data. Before the first read of the network, the tap reads it.
+ */
 export const useMobileDataAsk = () => {
   const { t } = useTranslation();
-  const isCellular = useIsCellular();
+  const spendsNow = useSpendsMobileData();
   const [open, setOpen] = useState(false);
   // Kept after closing, so the sheet's words hold while it slides away.
   const [pending, setPending] = useState<{ bytes: number; run: Run } | null>(null);
   const ask = useCallback(
     (bytes: number, run: Run) => {
-      if (!isCellular) return run();
-      setPending({ bytes, run });
-      setOpen(true);
+      const decide = (spends: boolean) => {
+        if (!spends) return run({ waitForWifi: true });
+        setPending({ bytes, run });
+        setOpen(true);
+      };
+      if (spendsNow !== undefined) return decide(spendsNow);
+      void readNetworkType().then((type) => decide(spendsMobileData(type)));
     },
-    [isCellular]
+    [spendsNow]
   );
   const sheet = (
     <MobileDataSheet

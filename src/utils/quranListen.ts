@@ -46,20 +46,20 @@ export const surahDownloadState = ({
   downloaded,
   downloading,
   queued = false,
-  wifiWait = false,
+  wifiOnly = false,
   failed = false,
   paused,
 }: {
   downloaded: boolean;
   downloading: boolean;
   queued?: boolean;
-  wifiWait?: boolean;
+  wifiOnly?: boolean;
   failed?: boolean;
   paused: boolean;
 }): SurahDownloadState => {
   if (downloaded) return SURAH_DOWNLOAD_STATE.DONE;
   if (downloading) return SURAH_DOWNLOAD_STATE.DOWNLOADING;
-  if (queued) return wifiWait ? SURAH_DOWNLOAD_STATE.WAITING_WIFI : SURAH_DOWNLOAD_STATE.WAITING;
+  if (queued) return wifiOnly ? SURAH_DOWNLOAD_STATE.WAITING_WIFI : SURAH_DOWNLOAD_STATE.WAITING;
   if (failed) return SURAH_DOWNLOAD_STATE.FAILED;
   if (paused) return SURAH_DOWNLOAD_STATE.PAUSED;
   return SURAH_DOWNLOAD_STATE.NONE;

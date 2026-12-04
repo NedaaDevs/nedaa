@@ -32,6 +32,8 @@ type Props = {
   surah: number;
   sizeBytes: number;
   state: SurahDownloadState;
+  /** The voice the file is in, when the list mixes voices. */
+  voice?: string;
   // Stable across renders, so the memo holds while other rows change.
   onDownload: RowAction;
   onPause: RowAction;
@@ -46,6 +48,7 @@ const DownloadRowBase = ({
   surah,
   sizeBytes,
   state,
+  voice,
   onDownload,
   onPause,
   onDelete,
@@ -80,8 +83,13 @@ const DownloadRowBase = ({
         flex={1}
         minWidth={0}
         accessible
-        accessibilityLabel={joinSpoken(t, [name, number, size, transfer?.spoken])}>
+        accessibilityLabel={joinSpoken(t, [name, number, voice, size, transfer?.spoken])}>
         <SurahName name={name} size="md" />
+        {voice ? (
+          <Text size="helper" color="$mutedSky" numberOfLines={1}>
+            {voice}
+          </Text>
+        ) : null}
         {size ? (
           <Text size="helper" color="$mutedSky" numberOfLines={1} numeric>
             {size}
