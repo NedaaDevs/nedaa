@@ -6,14 +6,15 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
-import { UMRAH_STAGES, UMRAH_TIME_ZONE } from "@/constants/UmrahGuide";
-import { UMRAH_RESUME, type UmrahResume } from "@/enums/umrah";
+import { SAI_WAY_HEADING, UMRAH_STAGES, UMRAH_TIME_ZONE } from "@/constants/UmrahGuide";
+import { UMRAH_COUNTED_RITE, UMRAH_RESUME, type UmrahResume } from "@/enums/umrah";
 import { useClockTime } from "@/hooks/useClockTime";
 import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
 import type { ActiveProgress } from "@/types/umrah";
 import { getDateLocale } from "@/utils/date";
 import { localizeDigits } from "@/utils/digits";
+import { countingRiteOf, lapStepOf, saiDirectionOf } from "@/utils/umrahLaps";
 import { makkahDaysBetween } from "@/utils/umrahResume";
 
 /** Test ids for the card and its actions. */
@@ -24,27 +25,39 @@ export const UMRAH_RESUME_PART = {
   START_NEW: "umrah-resume-start-new",
 } as const;
 
+/** The step the person is on, by name; a lap step names its lap. */
+// Once a count step is full, the step after it is where they go on.
+export const useUmrahStepTitle = (progress: ActiveProgress | null) => {
+  const { t } = useTranslation();
+  const locale = useAppStore((state) => state.locale);
+  const western = usePreferencesStore((state) => state.useWesternNumerals);
+  if (!progress) return null;
+  const steps = UMRAH_STAGES[progress.currentStageIndex]?.steps ?? [];
+  const lap = lapStepOf(progress);
+  if (lap) {
+    const step = steps[progress.currentStepIndex];
+    return t(step.titleKey, { number: localizeDigits(String(lap.lap), locale, western) });
+  }
+  const full = countingRiteOf(progress) !== undefined;
+  const step = steps[progress.currentStepIndex + (full ? 1 : 0)];
+  return step ? t(step.titleKey) : null;
+};
+
 /** The rite and step the person is on, as the guide names them. */
 export const useUmrahPlace = (progress: ActiveProgress) => {
   const { t } = useTranslation();
   const stage = UMRAH_STAGES[progress.currentStageIndex];
-  const step = stage?.steps[progress.currentStepIndex];
   const rite = stage ? t(stage.titleKey) : "";
-  const stepTitle = step ? t(step.titleKey, { number: step.lapNumber }) : null;
+  const stepTitle = useUmrahStepTitle(progress);
+  const lap = lapStepOf(progress);
+  const lapTitle = lap ? stepTitle : null;
+  const way = lap?.rite === UMRAH_COUNTED_RITE.SAI ? saiDirectionOf(lap.lap) : null;
   return {
     rite,
-    /** The step, for the lap steps that name where the person stands. */
-    lapStep: step?.type === "lap" ? stepTitle : null,
-    place:
-      step?.type === "lap" && stepTitle
-        ? t("umrah.home.riteStep", { rite, step: stepTitle })
-        : rite,
-    direction:
-      step?.lapDirection === "safaToMarwa"
-        ? t("umrah.home.toMarwa")
-        : step?.lapDirection === "marwaToSafa"
-          ? t("umrah.home.toSafa")
-          : null,
+    /** The lap under way, for the count steps that name where they stand. */
+    lapStep: lapTitle,
+    place: lapTitle ? t("umrah.home.riteStep", { rite, step: lapTitle }) : rite,
+    direction: way ? t(SAI_WAY_HEADING[way]) : null,
   };
 };
 

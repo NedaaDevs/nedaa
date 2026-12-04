@@ -14,24 +14,9 @@ import { UmrahMiqatCard } from "@/components/umrah/UmrahMiqatCard";
 import { IdtibaNote, UmrahStepDrawing } from "@/components/umrah/UmrahStepDrawing";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { SECTION_KIND } from "@/constants/Section";
-import {
-  SAI_DIRECTION,
-  UMRAH_NOTE_DRAWING,
-  UMRAH_STEP_CONTENT,
-  type Gender,
-  type SaiDirection,
-} from "@/enums/umrah";
-import { useAppStore } from "@/stores/app";
-import { usePreferencesStore } from "@/stores/preferences";
+import { UMRAH_NOTE_DRAWING, UMRAH_STEP_CONTENT, type Gender } from "@/enums/umrah";
 import type { SubStep } from "@/types/umrah";
-import { localizeDigits } from "@/utils/digits";
 import { audienceLines } from "@/utils/umrahAudience";
-
-/** The line naming which way a Sa'i lap runs. */
-const SAI_DIRECTION_TEXT: Record<SaiDirection, string> = {
-  [SAI_DIRECTION.SAFA_TO_MARWA]: "umrah.safaToMarwa",
-  [SAI_DIRECTION.MARWA_TO_SAFA]: "umrah.marwaToSafa",
-};
 
 /** A ruling for men or women, boxed beside the step; Idtiba is drawn. */
 const NoteLines = ({ keys, idtiba }: { keys: string[]; idtiba?: string }) => {
@@ -56,12 +41,7 @@ type Props = {
 export const UmrahStepBody = ({ step, audience, checked, onToggle }: Props) => {
   const { t } = useTranslation();
   const router = useRouter();
-  const locale = useAppStore((state) => state.locale);
-  const western = usePreferencesStore((state) => state.useWesternNumerals);
-  const title =
-    step.lapNumber !== undefined
-      ? t(step.titleKey, { number: localizeDigits(String(step.lapNumber), locale, western) })
-      : t(step.titleKey);
+  const title = t(step.titleKey);
   const descriptions = step.audienceDescription
     ? audienceLines(step.audienceDescription, audience)
     : step.descriptionKey
@@ -79,11 +59,6 @@ export const UmrahStepBody = ({ step, audience, checked, onToggle }: Props) => {
           <Text size="heading" bold typography="title" color="$fg" accessibilityRole="header">
             {title}
           </Text>
-          {step.lapDirection ? (
-            <Text size="xl" typography="body" color="$mutedSky">
-              {t(SAI_DIRECTION_TEXT[step.lapDirection])}
-            </Text>
-          ) : null}
           {descriptions.map((key) => (
             <Text key={key} size="xl" typography="body" color="$mutedSky">
               {t(key)}

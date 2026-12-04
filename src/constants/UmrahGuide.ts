@@ -1,12 +1,23 @@
 import {
   SAI_DIRECTION,
   UMRAH_AUDIENCE,
+  UMRAH_COUNTED_RITE,
   UMRAH_NOTE_DRAWING,
   UMRAH_STEP_CONTENT,
   UMRAH_TIMED_RITE,
+  type SaiDirection,
   type TimedRite,
 } from "@/enums/umrah";
 import type { Stage } from "@/types/umrah";
+
+/** The laps of Tawaf and of Sa'i. */
+export const UMRAH_LAPS = 7;
+
+/** Where a Sa'i lap heads, as the step screen and the resume card say it. */
+export const SAI_WAY_HEADING: Record<SaiDirection, string> = {
+  [SAI_DIRECTION.SAFA_TO_MARWA]: "umrah.home.toMarwa",
+  [SAI_DIRECTION.MARWA_TO_SAFA]: "umrah.home.toSafa",
+};
 
 export const UMRAH_STAGES: Stage[] = [
   {
@@ -178,13 +189,15 @@ export const UMRAH_STAGES: Stage[] = [
           narrationKey: "umrah.sources.ibnUmar.tawafStart",
         },
       },
-      ...Array.from({ length: 7 }, (_, i) => ({
-        id: `tawaf-lap-${i + 1}`,
-        type: "lap" as const,
+      {
+        id: "tawaf-rounds",
+        type: "count",
         titleKey: "umrah.steps.tawaf.lap.title",
         descriptionKey: "umrah.steps.tawaf.lap.description",
-        ...(i < 3 && { audienceNote: { men: "umrah.steps.tawaf.lap.raml" } }),
-        lapNumber: i + 1,
+        counts: UMRAH_COUNTED_RITE.TAWAF,
+        // Raml is for the first three rounds.
+        audienceNote: { men: "umrah.steps.tawaf.lap.raml" },
+        noteThroughLap: 3,
         dua: {
           id: "tawaf-rukn-yamani-dua",
           arabic:
@@ -202,7 +215,7 @@ export const UMRAH_STAGES: Stage[] = [
           },
           source: "umrah.sources.baqarahAbuDawud",
         },
-      })),
+      },
       {
         id: "tawaf-checklist",
         type: "checklist",
@@ -243,14 +256,13 @@ export const UMRAH_STAGES: Stage[] = [
           source: "umrah.sources.muslim.safa",
         },
       },
-      ...Array.from({ length: 7 }, (_, i) => ({
-        id: `sai-lap-${i + 1}`,
-        type: "lap" as const,
+      {
+        id: "sai-laps",
+        type: "count",
         titleKey: "umrah.steps.sai.lap.title",
+        counts: UMRAH_COUNTED_RITE.SAI,
         // Every lap passes the two green markers.
         audienceNote: { men: "umrah.steps.sai.lap.pace" },
-        lapNumber: i + 1,
-        lapDirection: i % 2 === 0 ? SAI_DIRECTION.SAFA_TO_MARWA : SAI_DIRECTION.MARWA_TO_SAFA,
         dua: {
           id: "sai-general-dua",
           arabic:
@@ -268,7 +280,7 @@ export const UMRAH_STAGES: Stage[] = [
           },
           source: "umrah.sources.muslim.sai",
         },
-      })),
+      },
       {
         id: "sai-complete",
         type: "instruction",

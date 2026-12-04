@@ -1,6 +1,7 @@
 import { UMRAH_STAGE } from "@/enums/umrah";
-import { useUmrahGuideStore } from "@/stores/umrahGuide";
+import { UMRAH_GUIDE_STORAGE, useUmrahGuideStore } from "@/stores/umrahGuide";
 import { memoryKv, resetMemoryKv } from "@/test-helpers/memoryKvStore";
+import { noLaps } from "@/utils/umrahLaps";
 
 jest.mock(
   "expo-sqlite/kv-store",
@@ -12,7 +13,7 @@ jest.mock("@/utils/appLogger", () => ({
   AppLogger: { create: () => ({ i: jest.fn(), w: jest.fn(), e: jest.fn() }) },
 }));
 
-const KEY = "umrah-guide-storage";
+const KEY = UMRAH_GUIDE_STORAGE.KEY;
 
 /** An Umrah as version 0 stored it: one start time, no visits. */
 const storeV0 = (currentStageIndex: number) =>
@@ -58,6 +59,7 @@ describe("umrah guide storage", () => {
       visits: [],
       openVisit: null,
       legacyStartedAt: "2026-11-23T18:10:00.000Z",
+      laps: noLaps(),
       updatedAt: "2026-11-23T18:40:00.000Z",
     });
   });
@@ -86,6 +88,6 @@ describe("umrah guide storage", () => {
     useUmrahGuideStore.setState({ pendingRecords: [record as never] });
     const stored = JSON.parse(memoryKv.get(KEY) ?? "{}");
     expect(stored.state.pendingRecords).toEqual([record]);
-    expect(stored.version).toBe(1);
+    expect(stored.version).toBe(2);
   });
 });

@@ -5,7 +5,9 @@ import { renderRouter, screen } from "expo-router/testing-library";
 
 import { UmrahContinue } from "@/components/umrah/UmrahContinue";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { UMRAH_STAGES } from "@/constants/UmrahGuide";
 import { AppLocale } from "@/enums/app";
+import { UMRAH_COUNTED_RITE, UMRAH_STAGE } from "@/enums/umrah";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
@@ -64,6 +66,31 @@ describe("UmrahContinue", () => {
     await renderCard();
 
     expect(screen.getByRole("button", { name: expectedLabel() })).toBeTruthy();
+  });
+
+  it.each([
+    [3, "umrah.steps.tawaf.lap.title", { number: 4 }],
+    [7, "umrah.steps.tawaf.complete.title", {}],
+  ])("names the round under way after %i counted", async (counted, key, params) => {
+    useUmrahGuideStore.getState().startUmrah();
+    const tawaf = UMRAH_STAGES.findIndex((stage) => stage.id === UMRAH_STAGE.TAWAF);
+    const progress = useUmrahGuideStore.getState().activeProgress!;
+    useUmrahGuideStore.setState({
+      activeProgress: {
+        ...progress,
+        currentStageIndex: tawaf,
+        currentStepIndex: UMRAH_STAGES[tawaf].steps.findIndex((s) => s.id === "tawaf-rounds"),
+        laps: {
+          ...progress.laps,
+          [UMRAH_COUNTED_RITE.TAWAF]: Array.from({ length: counted }, () => progress.updatedAt),
+        },
+      },
+    });
+    await renderCard();
+
+    expect(
+      screen.getByText(i18n.t("tools.umrah.nextStep", { step: i18n.t(key, params) }))
+    ).toBeTruthy();
   });
 
   it("draws the journey on the shared card", async () => {

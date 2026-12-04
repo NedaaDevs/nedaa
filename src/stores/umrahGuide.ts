@@ -3,12 +3,13 @@ import Storage from "expo-sqlite/kv-store";
 import { createJSONStorage, devtools, persist } from "zustand/middleware";
 
 import { UmrahDB } from "@/services/umrah-db";
-import { UMRAH_STAGES, UMRAH_TIMED_RITES } from "@/constants/UmrahGuide";
+import { UMRAH_LAPS, UMRAH_STAGES, UMRAH_TIMED_RITES } from "@/constants/UmrahGuide";
 import { UMRAH_FINISH, UMRAH_RESUME, type TimedRite, type UmrahFinish } from "@/enums/umrah";
 import type { ActiveProgress, Gender, MiqatId, StageId, UmrahRecord } from "@/types/umrah";
 import type { UmrahSeed } from "@/screenshot-mode/presets/umrah";
 import { AppLogger } from "@/utils/appLogger";
 import { buildUmrahRecord } from "@/utils/umrahRecord";
+import { countingRiteOf, fromLapPages, noLaps, type ProgressV1 } from "@/utils/umrahLaps";
 import { closeVisit, umrahResumeOf } from "@/utils/umrahResume";
 import { screenshotNow } from "@/screenshot-mode/clock";
 
@@ -24,7 +25,8 @@ const generateId = (): string => {
 /** A finished Umrah, and whether it reached the table or waits to be saved. */
 export type FinishedUmrah = { record: UmrahRecord; saved: boolean };
 
-const STORE_VERSION = 1;
+/** Where the guide keeps its state, and the shape's version there. */
+export const UMRAH_GUIDE_STORAGE = { KEY: "umrah-guide-storage", VERSION: 2 } as const;
 
 type UmrahGuideState = {
   activeProgress: ActiveProgress | null;
@@ -46,6 +48,10 @@ type UmrahGuideState = {
   moveToNextStage: () => void;
   returnToPreviousStage: () => void;
   toggleChecklistItem: (item: string) => void;
+  /** Counts a lap of the rite the current step counts, up to seven. */
+  countLap: () => void;
+  /** Takes back the rite's last counted lap. */
+  undoLap: () => void;
   /** Opens a visit to the current rite; call the returned function on leaving. */
   enterRite: () => () => void;
   completeUmrah: () => Promise<FinishedUmrah>;
@@ -86,16 +92,17 @@ const freshProgress = (now: string, seed?: UmrahSeed): ActiveProgress => ({
   visits: [],
   openVisit: null,
   legacyStartedAt: null,
+  laps: noLaps(),
   updatedAt: now,
 });
 
 /** Persisted state written before visits were kept (version 0). */
-type StoredProgressV0 = Omit<ActiveProgress, "visits" | "openVisit" | "legacyStartedAt"> & {
+type StoredProgressV0 = Omit<ProgressV1, "visits" | "openVisit" | "legacyStartedAt"> & {
   startedAt: string;
 };
 
 /** An Umrah under way at the update keeps one total from when timing began. */
-const migrateProgress = (old: StoredProgressV0): ActiveProgress => {
+const migrateProgress = (old: StoredProgressV0): ProgressV1 => {
   const { startedAt, ...rest } = old;
   return {
     ...rest,
@@ -103,6 +110,14 @@ const migrateProgress = (old: StoredProgressV0): ActiveProgress => {
     openVisit: null,
     legacyStartedAt: old.currentStageIndex > 0 ? startedAt : null,
   };
+};
+
+type StoredProgress = StoredProgressV0 | ProgressV1 | ActiveProgress;
+
+/** Brings an Umrah stored by an older version up to this one. */
+const upgradeProgress = (stored: StoredProgress): ActiveProgress => {
+  if ("laps" in stored) return stored;
+  return fromLapPages("startedAt" in stored ? migrateProgress(stored) : stored);
 };
 
 export const useUmrahGuideStore = create<UmrahGuideState>()(
@@ -137,9 +152,12 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
           return { record, saved: await saveRecord(record) };
         };
 
+        // An update that changes nothing sets nothing, so no one is told.
         const updateProgress = (update: (progress: ActiveProgress) => ActiveProgress) => {
           const { activeProgress } = get();
-          if (activeProgress) set({ activeProgress: update(activeProgress) });
+          if (!activeProgress) return;
+          const next = update(activeProgress);
+          if (next !== activeProgress) set({ activeProgress: next });
         };
 
         return {
@@ -256,6 +274,10 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
               activeProgress: {
                 ...activeProgress,
                 visits: activeProgress.visits.filter((visit) => visit.rite !== leaving),
+                laps:
+                  leaving && leaving in activeProgress.laps
+                    ? { ...activeProgress.laps, [leaving]: [] }
+                    : activeProgress.laps,
                 legacyStartedAt: backToUntimed ? null : activeProgress.legacyStartedAt,
                 openVisit: null,
                 currentStageIndex: prevStageIndex,
@@ -280,6 +302,31 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
                 checklistState,
                 updatedAt: nowIso(),
               },
+            });
+          },
+
+          countLap: () => {
+            updateProgress((progress) => {
+              const rite = countingRiteOf(progress);
+              if (!rite || progress.laps[rite].length >= UMRAH_LAPS) return progress;
+              const now = nowIso();
+              return {
+                ...progress,
+                laps: { ...progress.laps, [rite]: [...progress.laps[rite], now] },
+                updatedAt: now,
+              };
+            });
+          },
+
+          undoLap: () => {
+            updateProgress((progress) => {
+              const rite = countingRiteOf(progress);
+              if (!rite || progress.laps[rite].length === 0) return progress;
+              return {
+                ...progress,
+                laps: { ...progress.laps, [rite]: progress.laps[rite].slice(0, -1) },
+                updatedAt: nowIso(),
+              };
             });
           },
 
@@ -445,17 +492,21 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
         };
       },
       {
-        name: "umrah-guide-storage",
+        name: UMRAH_GUIDE_STORAGE.KEY,
         storage: createJSONStorage(() => Storage),
-        version: STORE_VERSION,
-        migrate: (persisted, version) => {
-          const state = persisted as Partial<UmrahGuideState> & {
-            activeProgress?: StoredProgressV0 | ActiveProgress | null;
+        version: UMRAH_GUIDE_STORAGE.VERSION,
+        migrate: (persisted) => {
+          const state = persisted as Omit<Partial<UmrahGuideState>, "activeProgress"> & {
+            activeProgress?: StoredProgress | null;
           };
-          if (version === 0 && state.activeProgress && "startedAt" in state.activeProgress) {
-            return { ...state, activeProgress: migrateProgress(state.activeProgress) };
+          const stored = state.activeProgress ?? null;
+          // A shape it cannot read loses only the Umrah, not what waits to be saved.
+          try {
+            return { ...state, activeProgress: stored && upgradeProgress(stored) };
+          } catch (error) {
+            log.e("store", "stored Umrah unreadable", error instanceof Error ? error : undefined);
+            return { ...state, activeProgress: null };
           }
-          return state;
         },
         partialize: (state) => ({
           activeProgress: state.activeProgress,

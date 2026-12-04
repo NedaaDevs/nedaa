@@ -1,6 +1,7 @@
 import { UMRAH_RESUME, UMRAH_STAGE } from "@/enums/umrah";
 import type { ActiveProgress } from "@/types/umrah";
 import { hasTimedSomething, makkahDaysBetween, umrahResumeOf } from "@/utils/umrahResume";
+import { noLaps } from "@/utils/umrahLaps";
 
 const LAST_STEP = "2026-11-23T20:46:00.000Z";
 
@@ -12,6 +13,7 @@ const progress = (over: Partial<ActiveProgress> = {}): ActiveProgress => ({
   visits: [],
   openVisit: null,
   legacyStartedAt: null,
+  laps: noLaps(),
   updatedAt: LAST_STEP,
   ...over,
 });

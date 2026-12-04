@@ -10,6 +10,7 @@ import { ScreenHeader } from "@/components/ui/screen-header";
 import { SkyOccluder } from "@/components/ui/sky-background";
 import { Text } from "@/components/ui/text";
 import { UmrahAudienceSheet } from "@/components/umrah/UmrahAudienceSheet";
+import { UmrahCounter } from "@/components/umrah/UmrahCounter";
 import { UmrahGuideMenu } from "@/components/umrah/UmrahGuideMenu";
 import { UmrahRiteStrip } from "@/components/umrah/UmrahRiteStrip";
 import { UmrahStartOverSheet } from "@/components/umrah/UmrahStartOverSheet";
@@ -17,7 +18,7 @@ import { UmrahStepBody } from "@/components/umrah/UmrahStepBody";
 import { UmrahStepFooter } from "@/components/umrah/UmrahStepFooter";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
-import { UMRAH_STAGES, UMRAH_TIMED_RITES } from "@/constants/UmrahGuide";
+import { UMRAH_LAPS, UMRAH_STAGES, UMRAH_TIMED_RITES } from "@/constants/UmrahGuide";
 import { UMRAH_RESUME, UMRAH_STAGE, type Gender, type TimedRite } from "@/enums/umrah";
 import { useAppVisibility } from "@/hooks/useAppVisibility";
 import { useHaptic } from "@/hooks/useHaptic";
@@ -25,9 +26,10 @@ import { useClockOverride } from "@/hooks/useTodayClock";
 import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
 import { useUmrahGuideStore } from "@/stores/umrahGuide";
-import type { Stage, SubStep } from "@/types/umrah";
+import type { ActiveProgress, Stage, SubStep } from "@/types/umrah";
 import { localizeDigits } from "@/utils/digits";
 import { audienceValueKey } from "@/utils/umrahAudience";
+import { lapsCounted } from "@/utils/umrahLaps";
 import { umrahResumeOf } from "@/utils/umrahResume";
 
 /** Which sheet is open over the step, if any. */
@@ -42,13 +44,14 @@ type Sheet = (typeof SHEET)[keyof typeof SHEET];
 const isTimed = (stage: Stage) => UMRAH_TIMED_RITES.includes(stage.id as TimedRite);
 
 /** The Next button's words: what it starts, finishes or moves on to. */
-const nextLabelKey = (stage: Stage, stepIndex: number, stageIndex: number) => {
+const nextLabelKey = (stageIndex: number, stepIndex: number, progress: ActiveProgress) => {
+  const stage = UMRAH_STAGES[stageIndex];
   const step = stage.steps[stepIndex];
   const coming = stage.steps[stepIndex + 1];
   const nextStage = UMRAH_STAGES[stageIndex + 1];
-  if (coming?.lapNumber !== undefined) {
+  if (coming?.counts && lapsCounted(progress, coming.counts) < UMRAH_LAPS) {
     const key = stage.id === UMRAH_STAGE.SAI ? "umrah.step.startLap" : "umrah.step.startRound";
-    return { key, params: { number: coming.lapNumber } };
+    return { key, params: { number: lapsCounted(progress, coming.counts) + 1 } };
   }
   if (coming) return { key: "umrah.step.next" };
   if (!nextStage) return { key: "umrah.completeUmrah" };
@@ -168,7 +171,7 @@ const UmrahStepScreen = () => {
 
   const left = itemsLeft(step, progress.checklistState);
   const held = left > 0 ? t("umrah.step.itemsLeft", { count: left }) : null;
-  const next = nextLabelKey(stage, stepIndex, stageIndex);
+  const next = nextLabelKey(stageIndex, stepIndex, progress);
   const nextLabel = t(next.key, {
     ...(next.params ? { number: localizeDigits(String(next.params.number), locale, western) } : {}),
     ...(next.name ? { name: t(next.name) } : {}),
@@ -185,6 +188,13 @@ const UmrahStepScreen = () => {
     western
   );
   const audienceKey = audienceValueKey(audience);
+  const stepCount = (
+    <SkyOccluder style={{ alignSelf: "flex-start" }}>
+      <Text size="sm" color="$mutedSky">
+        {count}
+      </Text>
+    </SkyOccluder>
+  );
 
   return (
     <Background>
@@ -202,31 +212,39 @@ const UmrahStepScreen = () => {
         <UmrahRiteStrip progress={progress} />
       </SkyOccluder>
 
-      {/* Keyed by step, so each step opens at its top. */}
-      <ScrollView key={step.id}>
-        <ScreenContent gap="$2" paddingTop="$2" paddingBottom="$section">
-          <SkyOccluder style={{ alignSelf: "flex-start" }}>
-            <Text size="sm" color="$mutedSky">
-              {count}
-            </Text>
-          </SkyOccluder>
-          <UmrahStepBody
-            step={step}
-            audience={audience}
-            checked={progress.checklistState}
-            onToggle={toggleChecklistItem}
-          />
-        </ScreenContent>
-      </ScrollView>
+      {step.counts ? (
+        <UmrahCounter
+          step={{ ...step, counts: step.counts }}
+          audience={audience}
+          top={stepCount}
+          onNext={onNext}
+          onPrevious={onPrevious}
+        />
+      ) : (
+        <>
+          {/* Keyed by step, so each step opens at its top. */}
+          <ScrollView key={step.id}>
+            <ScreenContent gap="$2" paddingTop="$2" paddingBottom="$section">
+              {stepCount}
+              <UmrahStepBody
+                step={step}
+                audience={audience}
+                checked={progress.checklistState}
+                onToggle={toggleChecklistItem}
+              />
+            </ScreenContent>
+          </ScrollView>
 
-      <UmrahStepFooter
-        nextLabel={nextLabel}
-        onNext={onNext}
-        held={held}
-        onPrevious={onPrevious}
-        canGoBack={stageIndex > 0 || stepIndex > 0}
-        action={action}
-      />
+          <UmrahStepFooter
+            nextLabel={nextLabel}
+            onNext={onNext}
+            held={held}
+            onPrevious={onPrevious}
+            canGoBack={stageIndex > 0 || stepIndex > 0}
+            action={action}
+          />
+        </>
+      )}
 
       <UmrahGuideMenu
         isOpen={sheet === SHEET.MENU}

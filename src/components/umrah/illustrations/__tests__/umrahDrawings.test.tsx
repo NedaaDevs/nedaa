@@ -6,7 +6,7 @@ import { Idtiba } from "@/components/umrah/illustrations/Idtiba";
 import { KaabaPlan } from "@/components/umrah/illustrations/KaabaPlan";
 import { Masa } from "@/components/umrah/illustrations/Masa";
 import { UmrahStepDrawing } from "@/components/umrah/UmrahStepDrawing";
-import { UMRAH_AUDIENCE, UMRAH_STEP_CONTENT, type Gender } from "@/enums/umrah";
+import { SAI_DIRECTION, UMRAH_AUDIENCE, UMRAH_STEP_CONTENT, type Gender } from "@/enums/umrah";
 import i18n from "@/localization/i18n";
 import { renderWithTheme } from "@/test-helpers/theme";
 
@@ -90,6 +90,32 @@ describe("the Mas'a", () => {
     expect(markers !== null).toBe(shown);
     // Safa, the markers, Marwa: three keys with the markers, two without.
     expect(screen.queryByTestId("umrah-drawing-badge-3") !== null).toBe(shown);
+  });
+});
+
+describe("the Mas'a on one lap", () => {
+  const hidden = { includeHiddenElements: true };
+
+  it.each([
+    [SAI_DIRECTION.SAFA_TO_MARWA, "umrah.safaToMarwa", "umrah-masa-to-marwa", "umrah-masa-to-safa"],
+    [SAI_DIRECTION.MARWA_TO_SAFA, "umrah.marwaToSafa", "umrah-masa-to-safa", "umrah-masa-to-marwa"],
+  ])("names the way %s and points one arrow along it", async (way, name, shown, gone) => {
+    await renderWithTheme(<Masa audience={UMRAH_AUDIENCE.MAN} toward={way} />);
+
+    expect(screen.getByRole("image", { name: t(name) })).toBeOnTheScreen();
+    expect(screen.getByTestId(shown, hidden)).toBeTruthy();
+    expect(screen.queryByTestId(gone, hidden)).toBeNull();
+  });
+
+  // The hills are named under the track, so the numbered keys go.
+  it("names the two hills in words, not numbered keys", async () => {
+    await renderWithTheme(
+      <Masa audience={UMRAH_AUDIENCE.MAN} toward={SAI_DIRECTION.SAFA_TO_MARWA} />
+    );
+
+    expect(screen.getByText(t("umrah.safa"), hidden)).toBeTruthy();
+    expect(screen.getByText(t("umrah.marwa"), hidden)).toBeTruthy();
+    expect(screen.queryByTestId("umrah-drawing-badge-1")).toBeNull();
   });
 });
 

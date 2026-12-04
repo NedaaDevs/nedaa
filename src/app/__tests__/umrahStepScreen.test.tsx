@@ -7,9 +7,15 @@ import { act, userEvent } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
-import { UMRAH_STAGES } from "@/constants/UmrahGuide";
+import { UMRAH_LAPS, UMRAH_STAGES } from "@/constants/UmrahGuide";
 import { AppLocale } from "@/enums/app";
-import { UMRAH_AUDIENCE, UMRAH_STAGE, type Gender, type StageId } from "@/enums/umrah";
+import {
+  UMRAH_AUDIENCE,
+  UMRAH_COUNTED_RITE,
+  UMRAH_STAGE,
+  type Gender,
+  type StageId,
+} from "@/enums/umrah";
 import { SimulatedClockContext } from "@/hooks/useTodayClock";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
@@ -17,6 +23,8 @@ import { usePreferencesStore } from "@/stores/preferences";
 import { useUmrahGuideStore } from "@/stores/umrahGuide";
 import { ThemeProvider } from "@/test-helpers/theme";
 import type { ActiveProgress, MiqatId } from "@/types/umrah";
+import { noLaps } from "@/utils/umrahLaps";
+import { stageAt, stepAt } from "@/test-helpers/umrahStages";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
@@ -52,15 +60,15 @@ const onSai = (ago: number): ActiveProgress => {
     openVisit: { rite: UMRAH_STAGE.SAI, enteredAt: lastStep },
     legacyStartedAt: null,
     updatedAt: lastStep,
+    laps: {
+      ...noLaps(),
+      [UMRAH_COUNTED_RITE.TAWAF]: Array.from({ length: UMRAH_LAPS }, () => lastStep),
+    },
   };
 };
 
 const t = i18n.t.bind(i18n);
 const store = () => useUmrahGuideStore.getState();
-
-const stageAt = (id: StageId) => UMRAH_STAGES.findIndex((stage) => stage.id === id);
-const stepAt = (stage: StageId, step: string) =>
-  UMRAH_STAGES[stageAt(stage)].steps.findIndex((s) => s.id === step);
 
 /** On the given step, every rite before it complete, its last step taken now. */
 const onStep = (stage: StageId, step: string): ActiveProgress => ({
@@ -72,6 +80,7 @@ const onStep = (stage: StageId, step: string): ActiveProgress => ({
   openVisit: null,
   legacyStartedAt: null,
   updatedAt: NOW.toISOString(),
+  laps: noLaps(),
 });
 
 const Pathname = () => <Text testID="pathname">{usePathname()}</Text>;
@@ -182,7 +191,9 @@ describe("the step frame", () => {
 
     await userEvent.press(nextButton(t("umrah.step.startRound", { number: 1 })));
 
-    expect(store().activeProgress?.currentStepIndex).toBe(stepAt(UMRAH_STAGE.TAWAF, "tawaf-lap-1"));
+    expect(store().activeProgress?.currentStepIndex).toBe(
+      stepAt(UMRAH_STAGE.TAWAF, "tawaf-rounds")
+    );
   });
 
   it("goes back one step from the square button", async () => {
@@ -191,34 +202,6 @@ describe("the step frame", () => {
     await userEvent.press(screen.getByRole("button", { name: t("umrah.step.previous") }));
 
     expect(store().activeProgress?.currentStepIndex).toBe(stepAt(UMRAH_STAGE.TAWAF, "tawaf-entry"));
-  });
-});
-
-describe("a lap's heading", () => {
-  it.each([
-    [UMRAH_STAGE.TAWAF, "tawaf-lap-2", "Round 2"],
-    [UMRAH_STAGE.SAI, "sai-lap-4", "Lap 4"],
-  ])("numbers the lap on %s's %s", async (stage, lap, heading) => {
-    await openStep(stage, lap);
-    expect(screen.getByRole("header", { name: heading })).toBeTruthy();
-  });
-
-  it("numbers the lap in the reader's digits", async () => {
-    useAppStore.setState({ locale: AppLocale.AR });
-    usePreferencesStore.setState({ useWesternNumerals: false });
-    await openStep(UMRAH_STAGE.SAI, "sai-lap-4");
-
-    const heading = t("umrah.steps.sai.lap.title", { number: "\u0664" });
-    expect(screen.getByRole("header", { name: heading })).toBeTruthy();
-  });
-
-  it.each([
-    ["sai-lap-1", "umrah.safaToMarwa", "umrah.marwaToSafa"],
-    ["sai-lap-2", "umrah.marwaToSafa", "umrah.safaToMarwa"],
-  ])("says which way %s runs", async (lap, shown, hidden) => {
-    await openStep(UMRAH_STAGE.SAI, lap);
-    expect(screen.getByText(t(shown))).toBeTruthy();
-    expect(screen.queryByText(t(hidden))).toBeNull();
   });
 });
 
@@ -288,6 +271,19 @@ describe("a checklist", () => {
 });
 
 describe("Ihram's steps", () => {
+  it("names the rite after the one on screen while a later rite is under way", async () => {
+    useUmrahGuideStore.setState({
+      activeProgress: {
+        ...onStep(UMRAH_STAGE.TAWAF, "tawaf-entry"),
+        currentStepIndex: stepAt(UMRAH_STAGE.IHRAM, "ihram-ishtiraat"),
+      },
+    });
+    await renderStep(stageAt(UMRAH_STAGE.IHRAM));
+
+    const tawaf = t("umrah.stages.tawaf.title");
+    expect(nextButton(t("umrah.nextStage", { name: tawaf }))).toBeTruthy();
+  });
+
   it("lets the person skip the Ishtiraat", async () => {
     await openStep(UMRAH_STAGE.IHRAM, "ihram-ishtiraat");
 
@@ -371,22 +367,11 @@ describe("lines for men or women", () => {
   });
 
   it.each([
-    [UMRAH_AUDIENCE.MAN, "tawaf-lap-1", true],
-    [UMRAH_AUDIENCE.MAN, "tawaf-lap-3", true],
-    [UMRAH_AUDIENCE.MAN, "tawaf-lap-4", false],
-    [UMRAH_AUDIENCE.WOMAN, "tawaf-lap-1", false],
-    [UMRAH_AUDIENCE.BOTH, "tawaf-lap-1", true],
-  ])("gives %s raml on %s: %s", async (audience, lap, shown) => {
-    await openStep(UMRAH_STAGE.TAWAF, lap, audience);
-    expect(screen.queryByText(t("umrah.steps.tawaf.lap.raml")) !== null).toBe(shown);
-  });
-
-  it.each([
-    [UMRAH_AUDIENCE.MAN, "sai-lap-1", true],
-    [UMRAH_AUDIENCE.BOTH, "sai-lap-7", true],
-    [UMRAH_AUDIENCE.WOMAN, "sai-lap-1", false],
-  ])("gives %s the fast walk between the green markers on %s", async (audience, lap, shown) => {
-    await openStep(UMRAH_STAGE.SAI, lap, audience);
+    [UMRAH_AUDIENCE.MAN, true],
+    [UMRAH_AUDIENCE.BOTH, true],
+    [UMRAH_AUDIENCE.WOMAN, false],
+  ])("gives %s the fast walk between the green markers: %s", async (audience, shown) => {
+    await openStep(UMRAH_STAGE.SAI, "sai-laps", audience);
     // The line names the act first, then explains it.
     expect(screen.queryByText(/^Raml: walking fast between the two green markers/) !== null).toBe(
       shown

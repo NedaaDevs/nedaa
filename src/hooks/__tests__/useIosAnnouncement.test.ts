@@ -33,6 +33,15 @@ describe("on iOS", () => {
     expect(announce().mock.calls).toEqual([[FIRST], [SECOND]]);
   });
 
+  it("queues the message behind other speech when asked", async () => {
+    const queued = jest.mocked(AccessibilityInfo.announceForAccessibilityWithOptions);
+    queued.mockClear();
+    await renderHook(() => useIosAnnouncement(FIRST, { queue: true }));
+
+    expect(queued).toHaveBeenCalledWith(FIRST, { queue: true });
+    expect(announce()).not.toHaveBeenCalled();
+  });
+
   // Two surfaces can draw one value, such as a run's step; it is said once.
   it("says a message another mounted caller holds only once", async () => {
     const first = await announcing(FIRST);
