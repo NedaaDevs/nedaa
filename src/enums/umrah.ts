@@ -17,6 +17,14 @@ export const UMRAH_TIMED_RITE = {
 
 export type TimedRite = (typeof UMRAH_TIMED_RITE)[keyof typeof UMRAH_TIMED_RITE];
 
+/** The rites walked in seven counted laps. */
+export const UMRAH_COUNTED_RITE = {
+  TAWAF: UMRAH_STAGE.TAWAF,
+  SAI: UMRAH_STAGE.SAI,
+} as const;
+
+export type CountedRite = (typeof UMRAH_COUNTED_RITE)[keyof typeof UMRAH_COUNTED_RITE];
+
 /** How a saved Umrah ended: through its last step, or saved before reaching it. */
 export const UMRAH_FINISH = {
   COMPLETE: "complete",

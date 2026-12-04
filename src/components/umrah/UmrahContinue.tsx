@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/card";
 import { HStack } from "@/components/ui/hstack";
 import { Meter } from "@/components/ui/meter";
 import { Text } from "@/components/ui/text";
+import { useUmrahStepTitle } from "@/components/umrah/UmrahResumeCard";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { UMRAH_RESUME } from "@/enums/umrah";
 import { useTodayClock } from "@/hooks/useTodayClock";
@@ -21,12 +22,12 @@ export const UmrahContinue = () => {
   // Called inside the selectors so they re-run on every store change.
   const completed = useUmrahGuideStore((state) => state.getOverallProgress().completed);
   const total = useUmrahGuideStore((state) => state.getOverallProgress().total);
-  const stepKey = useUmrahGuideStore((state) => state.getCurrentStep()?.titleKey);
+  const stepTitle = useUmrahStepTitle(active);
   const locale = useAppStore((state) => state.locale);
   const western = usePreferencesStore((state) => state.useWesternNumerals);
   const now = useTodayClock();
 
-  if (!active || !stepKey) return null;
+  if (!active || !stepTitle) return null;
 
   // Left for days, the card names it unfinished, as the guide's home does.
   const title =
@@ -37,7 +38,7 @@ export const UmrahContinue = () => {
   const done = t("tools.umrah.done", {
     progress: localizeDigits(`${completed}/${total}`, locale, western),
   });
-  const next = t("tools.umrah.nextStep", { step: t(stepKey) });
+  const next = t("tools.umrah.nextStep", { step: stepTitle });
 
   return (
     <Card.Pressable

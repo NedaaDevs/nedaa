@@ -1,5 +1,5 @@
 import type {
-  SaiDirection,
+  CountedRite,
   StageId,
   TimedRite,
   UmrahFinish,
@@ -7,7 +7,7 @@ import type {
   UmrahStepContent,
 } from "@/enums/umrah";
 
-export type { StageId, TimedRite } from "@/enums/umrah";
+export type { CountedRite, StageId, TimedRite } from "@/enums/umrah";
 
 export type DuaContent = {
   id: string;
@@ -21,7 +21,7 @@ export type DuaContent = {
   repeatCount?: number;
 };
 
-export type SubStepType = "instruction" | "dua" | "checklist" | "lap" | "reference";
+export type SubStepType = "instruction" | "dua" | "checklist" | "count" | "reference";
 
 /** Locale keys for a line that differs for men and women. */
 export type AudienceKeys = {
@@ -53,8 +53,10 @@ export type SubStep = {
   deferrable?: boolean;
   dua?: DuaContent;
   checklistItems?: string[];
-  lapNumber?: number;
-  lapDirection?: SaiDirection;
+  /** The rite whose seven laps the step counts. */
+  counts?: CountedRite;
+  /** The last lap the audience note shows on; every lap without it. */
+  noteThroughLap?: number;
 };
 
 export type Stage = {
@@ -71,6 +73,9 @@ export type RiteVisit = {
   enteredAt: string;
   leftAt: string;
 };
+
+/** When each lap of a rite was counted, oldest first; the count is its length. */
+export type LapCounts = Record<CountedRite, string[]>;
 
 /** The visit still open: its rite and when it was entered. */
 export type OpenVisit = {
@@ -110,6 +115,7 @@ export type ActiveProgress = {
   openVisit: OpenVisit | null;
   /** Set only for an Umrah begun before visits were kept. */
   legacyStartedAt: string | null;
+  laps: LapCounts;
   /** The last step taken; the time away counts from it. */
   updatedAt: string;
   /** Set once the Umrah goes on after a long absence; absent until then. */

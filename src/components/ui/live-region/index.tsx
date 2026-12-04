@@ -39,12 +39,14 @@ export const LiveRegion = ({ message, ...rest }: Props) => {
 type SpokenStatusProps = {
   /** What VoiceOver and TalkBack say as it changes; null says nothing. */
   message: string | null;
+  /** On iOS, waits behind other speech, as for a line said with a focus move. */
+  queue?: boolean;
   testID?: string;
 };
 
 /** Says each message and draws nothing; keep it mounted while it can change. */
-export const SpokenStatus = ({ message, testID }: SpokenStatusProps) => {
-  useIosAnnouncement(message);
+export const SpokenStatus = ({ message, queue, testID }: SpokenStatusProps) => {
+  useIosAnnouncement(message, { queue });
   return Platform.OS === PlatformType.ANDROID ? (
     <LiveRegion
       testID={testID}

@@ -2,6 +2,7 @@ import { UMRAH_FINISH, UMRAH_STAGE } from "@/enums/umrah";
 import { UmrahDB } from "@/services/umrah-db";
 import { useUmrahGuideStore } from "@/stores/umrahGuide";
 import { isOrderedVisits } from "@/test-helpers/umrahVisits";
+import { noLaps } from "@/utils/umrahLaps";
 
 jest.mock("@/utils/date", () => jest.requireActual("@/test-helpers/hijriDateMock"));
 jest.mock("@/services/umrah-db", () => ({
@@ -239,6 +240,7 @@ describe("completing the Umrah", () => {
         visits: [],
         openVisit: null,
         legacyStartedAt: iso(23, "21:10"),
+        laps: noLaps(),
         updatedAt: iso(23, "22:50"),
       },
     });
@@ -257,6 +259,7 @@ describe("completing the Umrah", () => {
         visits: [],
         openVisit: null,
         legacyStartedAt: iso(23, "21:10"),
+        laps: noLaps(),
         updatedAt: iso(23, "21:20"),
       },
     });
@@ -386,6 +389,7 @@ describe("a long absence", () => {
         visits: [],
         openVisit: null,
         legacyStartedAt: iso(23, "21:10"),
+        laps: noLaps(),
         updatedAt: iso(23, "22:50"),
       },
     });

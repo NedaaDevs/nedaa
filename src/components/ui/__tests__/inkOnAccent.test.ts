@@ -6,6 +6,7 @@ import {
   LINK_TONE_INK,
 } from "@/components/ui/button/intents";
 import { HOLD_SWEEP_OPACITY, HOLD_TO_CONFIRM_COLORS } from "@/components/ui/hold-to-confirm/colors";
+import { UMRAH_COUNT_COLORS } from "@/components/umrah/countColors";
 import { LEGACY_THEME_KEYS, NEDAA_DARK, NEDAA_LIGHT } from "@/constants/Palette";
 import { contrast, over, TEXT_AA } from "@/test-helpers/contrast";
 
@@ -30,6 +31,18 @@ const labelContrast = (
   return contrast(over(themeOf(name)[ink].val, ground), ground);
 };
 
+/** The label against its fill once a full hold has swept over it. */
+const sweptContrast = (
+  name: keyof typeof PALETTES,
+  { fill, ink, sweep }: { fill: string; ink: string; sweep: string }
+) => {
+  const theme = themeOf(name);
+  const alpha = Math.round(HOLD_SWEEP_OPACITY * 255)
+    .toString(16)
+    .padStart(2, "0");
+  return contrast(theme[ink].val, over(`${theme[sweep].val}${alpha}`, onGround(name, fill)));
+};
+
 describe("ink on a filled control", () => {
   describe.each(THEMES)("%s theme", (name) => {
     it.each(Object.entries(BUTTON_INTENT_COLORS))(
@@ -44,13 +57,12 @@ describe("ink on a filled control", () => {
     });
 
     it("HoldToConfirm's label still reads at AA once the hold has swept", () => {
-      const { fill, ink, sweep } = HOLD_TO_CONFIRM_COLORS;
-      const theme = themeOf(name);
-      const alpha = Math.round(HOLD_SWEEP_OPACITY * 255)
-        .toString(16)
-        .padStart(2, "0");
-      const swept = over(`${theme[sweep].val}${alpha}`, onGround(name, fill));
-      expect(contrast(theme[ink].val, swept)).toBeGreaterThanOrEqual(TEXT_AA);
+      expect(sweptContrast(name, HOLD_TO_CONFIRM_COLORS)).toBeGreaterThanOrEqual(TEXT_AA);
+    });
+
+    it("the Umrah count button's label reads at AA, before and after the sweep", () => {
+      expect(labelContrast(name, UMRAH_COUNT_COLORS)).toBeGreaterThanOrEqual(TEXT_AA);
+      expect(sweptContrast(name, UMRAH_COUNT_COLORS)).toBeGreaterThanOrEqual(TEXT_AA);
     });
 
     it.each(["bg", "backgroundSuccess"])("$success reads at AA as text on $%s", (ground) => {

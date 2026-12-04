@@ -11,9 +11,9 @@ import { UMRAH_RESUME_PART } from "@/components/umrah/UmrahResumeCard";
 import { UMRAH_MENU_PART } from "@/components/umrah/UmrahGuideMenu";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { TOAST_KIND } from "@/constants/Toast";
-import { UMRAH_STAGES } from "@/constants/UmrahGuide";
+import { UMRAH_LAPS, UMRAH_STAGES } from "@/constants/UmrahGuide";
 import { AppLocale } from "@/enums/app";
-import { UMRAH_AUDIENCE, UMRAH_FINISH, UMRAH_STAGE } from "@/enums/umrah";
+import { UMRAH_AUDIENCE, UMRAH_COUNTED_RITE, UMRAH_FINISH, UMRAH_STAGE } from "@/enums/umrah";
 import { SimulatedClockContext } from "@/hooks/useTodayClock";
 import i18n from "@/localization/i18n";
 import { UmrahDB } from "@/services/umrah-db";
@@ -51,13 +51,13 @@ const SAI = UMRAH_STAGES.findIndex((stage) => stage.id === UMRAH_STAGE.SAI);
 const stepOf = (stage: number, id: string) =>
   UMRAH_STAGES[stage].steps.findIndex((step) => step.id === id);
 
-/** An Umrah on Sa'i's given lap, its last step taken `ago` before now. */
+/** An Umrah on Sa'i's given lap, its last count made `ago` before now. */
 const onSaiLap = (lap: number, ago: number): ActiveProgress => {
   const before = (minutes: number) => new Date(NOW.getTime() - ago - minutes * MINUTE);
   const lastStep = before(0).toISOString();
   return {
     currentStageIndex: SAI,
-    currentStepIndex: stepOf(SAI, `sai-lap-${lap}`),
+    currentStepIndex: stepOf(SAI, "sai-laps"),
     completedStages: [UMRAH_STAGE.IHRAM, UMRAH_STAGE.TAWAF],
     checklistState: {},
     visits: [
@@ -70,6 +70,12 @@ const onSaiLap = (lap: number, ago: number): ActiveProgress => {
     openVisit: { rite: UMRAH_STAGE.SAI, enteredAt: before(20).toISOString() },
     legacyStartedAt: null,
     updatedAt: lastStep,
+    laps: {
+      [UMRAH_COUNTED_RITE.TAWAF]: Array.from({ length: UMRAH_LAPS }, () =>
+        before(30).toISOString()
+      ),
+      [UMRAH_COUNTED_RITE.SAI]: Array.from({ length: lap - 1 }, () => lastStep),
+    },
   };
 };
 
