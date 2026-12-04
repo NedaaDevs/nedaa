@@ -144,6 +144,18 @@ const ONE_RENDERER: readonly Rule[] = [
       text: 't("quran.listen.rowState.playing", { position, duration })',
     },
   },
+  // The Listen rows and the Downloads rows both say where a transfer stands.
+  {
+    concept: "a surah's download state line",
+    shows: /\bdownloadStateLine\(/,
+    within: /\.tsx$/,
+    drawsWith: /<DownloadStateLine\b/,
+    home: "components/quran/listen/DownloadStateLine.tsx",
+    fails: {
+      path: "components/quran/listen/Fixture.tsx",
+      text: "const transfer = downloadStateLine(t, state, fraction);",
+    },
+  },
   // The tab bar and the opening-tab choice offer the same tabs, named alike.
   {
     concept: "the bar's tabs",

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import Storage from "expo-sqlite/kv-store";
+import { NetworkStateType, addNetworkStateListener, getNetworkStateAsync } from "expo-network";
 import type { DownloadPauseState } from "expo-file-system";
 
 import { quranAudioDownload } from "@/services/quran-audio/quranAudioDownload";
@@ -10,16 +11,26 @@ import type { QuranRecitation } from "@/types/quran-audio";
 
 const log = AppLogger.create("quran-download");
 
-// All in-flight/resume state is keyed per reciter, because a download can outlive
-// the screen that started it — the user may switch reciters mid-download, and the
-// same surah number belongs to a different file for each reciter.
-export const downloadKey = (recitationId: string, surah: number): string =>
-  `${recitationId}:${surah}`;
+const KEY_SEPARATOR = ":";
 
-// The surah numbers among `keys` (composite `recitationId:surah`) for one reciter.
+// Download state is keyed per reciter: a transfer outlives its screen, and one
+// surah number is a different file in each voice.
+export const downloadKey = (recitationId: string, surah: number): string =>
+  `${recitationId}${KEY_SEPARATOR}${surah}`;
+
+/** The start shared by every key of one reciter. */
+const keyPrefix = (recitationId: string): string => `${recitationId}${KEY_SEPARATOR}`;
+
+/** The reciter and surah a composite key names. */
+export const splitKey = (key: string): { recitationId: string; surah: number } => {
+  const sep = key.lastIndexOf(KEY_SEPARATOR);
+  return { recitationId: key.slice(0, sep), surah: Number(key.slice(sep + 1)) };
+};
+
+// The surah numbers among composite `recitationId:surah` keys for one reciter.
 export const surahsForReciter = (keys: string[], recitationId: string | null): number[] => {
   if (!recitationId) return [];
-  const prefix = `${recitationId}:`;
+  const prefix = keyPrefix(recitationId);
   return keys.filter((k) => k.startsWith(prefix)).map((k) => Number(k.slice(prefix.length)));
 };
 
@@ -30,11 +41,23 @@ export const progressForReciter = (
 ): Record<number, number> => {
   const out: Record<number, number> = {};
   if (!recitationId) return out;
-  const prefix = `${recitationId}:`;
+  const prefix = keyPrefix(recitationId);
   for (const k of Object.keys(progress)) {
     if (k.startsWith(prefix)) out[Number(k.slice(prefix.length))] = progress[k];
   }
   return out;
+};
+
+/** A copy of `record` without `keys`. */
+const omit = <T>(record: Record<string, T>, keys: readonly string[]): Record<string, T> => {
+  const out = { ...record };
+  for (const k of keys) delete out[k];
+  return out;
+};
+
+export type DownloadOptions = {
+  // Held in the queue until the phone is off mobile data.
+  waitForWifi?: boolean;
 };
 
 type QuranDownloadState = {
@@ -43,10 +66,16 @@ type QuranDownloadState = {
   recitationId: string | null;
   downloaded: number[]; // surah numbers saved for the displayed reciter
   downloading: string[]; // composite keys in flight, across ALL reciters
+  queued: string[]; // composite keys waiting their turn, in order
+  failed: Record<string, true>; // composite keys whose last transfer failed
+  wifiWait: Record<string, true>; // queued keys held until Wi-Fi
   bytes: number; // bytes used by the displayed reciter
   allActive: boolean; // a "download all" run is in progress
+  batchRecitationId: string | null; // the recitation that run downloads
+  batch: string[]; // the "download all" keys not yet finished
   allDone: number;
   allTotal: number;
+  revision: number; // counts every file saved or deleted, for inventories
   progress: Record<string, number>; // composite key -> 0..1
   // Persisted so an interrupted transfer resumes from its byte offset instead of
   // restarting (like the mushaf image download).
@@ -56,12 +85,33 @@ type QuranDownloadState = {
   aborted: Record<string, true>;
 
   refresh: (recitation: QuranRecitation) => void;
-  downloadOne: (recitation: QuranRecitation, surah: number) => Promise<void>;
+  downloadOne: (recitation: QuranRecitation, surah: number, options?: DownloadOptions) => void;
   pauseOne: (recitation: QuranRecitation, surah: number) => void;
   deleteOne: (recitation: QuranRecitation, surah: number) => void;
-  downloadAll: (recitation: QuranRecitation, surahs: number[]) => Promise<void>;
+  downloadAll: (recitation: QuranRecitation, surahs: number[], options?: DownloadOptions) => void;
+  pauseAll: () => void;
   cancelAll: () => void;
   deleteAll: (recitation: QuranRecitation) => void;
+};
+
+// The recitation each queued key downloads from; the queue holds keys only.
+const queuedRecitations = new Map<string, QuranRecitation>();
+// Batch keys still pausing when the batch restarted; they queue again on settle.
+const rejoining = new Set<string>();
+let batchOptions: DownloadOptions | undefined;
+let wifiSubscription: ReturnType<typeof addNetworkStateListener> | null = null;
+
+/** Wi-Fi or Ethernet: a connection that does not spend mobile data. */
+const isUnmetered = (type: NetworkStateType | undefined): boolean =>
+  type === NetworkStateType.WIFI || type === NetworkStateType.ETHERNET;
+
+const onWifi = async (): Promise<boolean> => {
+  try {
+    const { type } = await getNetworkStateAsync();
+    return isUnmetered(type);
+  } catch {
+    return false;
+  }
 };
 
 export const useQuranDownloadStore = create<QuranDownloadState>()(
@@ -70,23 +120,70 @@ export const useQuranDownloadStore = create<QuranDownloadState>()(
       const storageBytes = (recitation: QuranRecitation): number =>
         quranAudioDownload.surahStorageBytes(recitation.id, recitation.fileFormat);
 
-      // Run one surah download, threading its persisted resume state. Results are
-      // written back only into the displayed reciter's slice, and discarded if the
-      // download was aborted (deleted/paused) while in flight.
+      // A batch key that ends, by finishing, failing or pausing, moves the count on.
+      const settleBatchItem = (k: string) =>
+        set((s) => {
+          if (!s.batch.includes(k)) return {};
+          const batch = s.batch.filter((x) => x !== k);
+          return { batch, allDone: s.allDone + 1, allActive: batch.length > 0 };
+        });
+
+      // Takes keys out of the queue; a dropped batch key leaves the batch's total.
+      const dequeue = (keys: readonly string[]) => {
+        set((s) => {
+          const queued = new Set(s.queued);
+          const dropped = new Set(keys.filter((k) => queued.has(k)));
+          const batch = s.batch.filter((k) => !dropped.has(k));
+          return {
+            queued: s.queued.filter((k) => !dropped.has(k)),
+            wifiWait: omit(s.wifiWait, [...dropped]),
+            batch,
+            allTotal: s.allTotal - (s.batch.length - batch.length),
+            allActive: batch.length > 0,
+          };
+        });
+        syncWifiListener();
+      };
+
+      // Listens for the network only while a surah waits for Wi-Fi.
+      const syncWifiListener = () => {
+        const waiting = Object.keys(get().wifiWait).length > 0;
+        if (waiting && !wifiSubscription) {
+          wifiSubscription = addNetworkStateListener(({ type }) => {
+            if (isUnmetered(type)) void startNext();
+          });
+        } else if (!waiting && wifiSubscription) {
+          wifiSubscription.remove();
+          wifiSubscription = null;
+        }
+      };
+
+      // Ends a key's run: it rejoins a batch that restarted while it paused, or
+      // the batch counts it.
+      const endRun = (recitation: QuranRecitation, k: string, saved: boolean) => {
+        const rejoin = rejoining.delete(k) && !saved && get().batch.includes(k);
+        if (rejoin) enqueue(recitation, [k], batchOptions);
+        else settleBatchItem(k);
+      };
+
+      // Runs one transfer from its saved resume point; a transfer aborted in
+      // flight has its result discarded.
       const runOne = async (recitation: QuranRecitation, surah: number, baseUrl: string) => {
         const k = downloadKey(recitation.id, surah);
 
-        // Paused/deleted during the pre-task window (before a task existed) — bail.
+        // Paused or deleted before its task existed.
         if (get().aborted[k]) {
-          set((s) => {
-            const aborted = { ...s.aborted };
-            delete aborted[k];
-            return { aborted, downloading: s.downloading.filter((x) => x !== k) };
-          });
-          return false;
+          set((s) => ({
+            aborted: omit(s.aborted, [k]),
+            downloading: s.downloading.filter((x) => x !== k),
+            // A paused surah keeps its fraction; a deleted one has no resume point.
+            progress: s.resumeStates[k] ? s.progress : omit(s.progress, [k]),
+          }));
+          endRun(recitation, k, false);
+          return;
         }
 
-        const { done, resume } = await quranAudioDownload.downloadSurahFile(
+        const { done, resume, failed } = await quranAudioDownload.downloadSurahFile(
           recitation,
           surah,
           baseUrl,
@@ -97,6 +194,7 @@ export const useQuranDownloadStore = create<QuranDownloadState>()(
         );
 
         const wasAborted = !!get().aborted[k];
+        const saved = done && !wasAborted;
         set((s) => {
           const resumeStates = { ...s.resumeStates };
           const progress = { ...s.progress };
@@ -105,46 +203,114 @@ export const useQuranDownloadStore = create<QuranDownloadState>()(
             delete resumeStates[k];
             delete progress[k];
           } else resumeStates[k] = resume;
-          const aborted = { ...s.aborted };
-          delete aborted[k];
           const isCurrent = s.recitationId === recitation.id;
           return {
             downloading: s.downloading.filter((x) => x !== k),
             progress,
             resumeStates,
-            aborted,
+            aborted: omit(s.aborted, [k]),
+            failed: failed && !wasAborted ? { ...s.failed, [k]: true } : s.failed,
+            revision: saved ? s.revision + 1 : s.revision,
             downloaded:
-              isCurrent && done && !wasAborted
-                ? Array.from(new Set([...s.downloaded, surah]))
-                : s.downloaded,
+              isCurrent && saved ? Array.from(new Set([...s.downloaded, surah])) : s.downloaded,
             bytes: isCurrent ? storageBytes(recitation) : s.bytes,
           };
         });
-
         // Aborted while in flight — remove whatever the task left on disk.
         if (wasAborted) {
           quranAudioDownload.deleteSurahFile(recitation.id, surah, recitation.fileFormat);
           if (get().recitationId === recitation.id) set({ bytes: storageBytes(recitation) });
-          return false;
         }
-        return done;
+        endRun(recitation, k, saved);
       };
 
-      const markInFlight = (k: string) =>
-        set((s) => {
-          const aborted = { ...s.aborted };
-          delete aborted[k]; // a fresh start clears any stale abort flag
-          return { downloading: [...s.downloading, k], aborted };
-        });
+      // Starts the first queued surah that may run now, one transfer at a time.
+      // A surah held for Wi-Fi is passed over while the phone is on mobile data.
+      const startNext = async (): Promise<void> => {
+        if (get().downloading.length > 0) return;
+        const wifi = Object.keys(get().wifiWait).length > 0 ? await onWifi() : false;
+        const s = get();
+        if (s.downloading.length > 0) return;
+        const next = s.queued.find((k) => wifi || !s.wifiWait[k]);
+        const recitation = next ? queuedRecitations.get(next) : undefined;
+        if (!next || !recitation) {
+          syncWifiListener();
+          return;
+        }
+        set((st) => ({
+          queued: st.queued.filter((x) => x !== next),
+          wifiWait: omit(st.wifiWait, [next]),
+          downloading: [...st.downloading, next],
+        }));
+        syncWifiListener();
+        // A surah paused or deleted meanwhile has not failed.
+        const failNext = () => {
+          set((st) => ({
+            downloading: st.downloading.filter((x) => x !== next),
+            aborted: omit(st.aborted, [next]),
+            failed: st.aborted[next] ? st.failed : { ...st.failed, [next]: true },
+          }));
+          rejoining.delete(next);
+          settleBatchItem(next);
+        };
+        try {
+          const manifest = await QuranManifestService.fetchManifest();
+          if (manifest) await runOne(recitation, splitKey(next).surah, manifest.baseUrl);
+          else failNext();
+        } catch (error) {
+          // A throw outside the transfer would otherwise hold the queue for good.
+          log.w("Download", `${next} stopped: ${(error as Error)?.message}`);
+          failNext();
+        }
+        void startNext();
+      };
+
+      // Queues keys at the back, clearing a past failure.
+      const enqueue = (recitation: QuranRecitation, keys: string[], options?: DownloadOptions) => {
+        for (const k of keys) queuedRecitations.set(k, recitation);
+        set((s) => ({
+          queued: [...s.queued, ...keys],
+          failed: omit(s.failed, keys),
+          aborted: omit(s.aborted, keys),
+          wifiWait: options?.waitForWifi
+            ? { ...s.wifiWait, ...Object.fromEntries(keys.map((k) => [k, true as const])) }
+            : omit(s.wifiWait, keys),
+        }));
+        void startNext();
+      };
+
+      // Pauses a running transfer; with no task yet, it is flagged to bail. The key
+      // stays in `downloading` until its run ends, so no second run can start.
+      const pauseKey = (k: string, discard: boolean) => {
+        // A surah the reader stops does not rejoin the batch.
+        rejoining.delete(k);
+        const { recitationId, surah } = splitKey(k);
+        const paused = quranAudioDownload.pauseSurahDownload(recitationId, surah);
+        if (discard || !paused) set((s) => ({ aborted: { ...s.aborted, [k]: true } }));
+      };
+
+      // Ends a "download all": drops its waiting surahs, then stops the running one.
+      const stopBatch = (discard: boolean) => {
+        const { batch, downloading } = get();
+        dequeue(batch);
+        set({ batch: [], allActive: false, batchRecitationId: null });
+        for (const k of batch) if (downloading.includes(k)) pauseKey(k, discard);
+      };
 
       return {
         recitationId: null,
         downloaded: [],
         downloading: [],
+        queued: [],
+        failed: {},
+        wifiWait: {},
         bytes: 0,
         allActive: false,
+        batchRecitationId: null,
+        batch: [],
         allDone: 0,
         allTotal: 0,
+        revision: 0,
         progress: {},
         resumeStates: {},
         aborted: {},
@@ -157,113 +323,103 @@ export const useQuranDownloadStore = create<QuranDownloadState>()(
           });
         },
 
-        downloadOne: async (recitation, surah) => {
+        downloadOne: (recitation, surah, options) => {
           const k = downloadKey(recitation.id, surah);
-          if (get().downloading.includes(k)) return;
-          if (get().recitationId === recitation.id && get().downloaded.includes(surah)) return;
-          // Mark in-flight synchronously, before the manifest await, so a second
-          // rapid tap is rejected by the guard above (no duplicate download).
-          markInFlight(k);
-          const manifest = await QuranManifestService.fetchManifest();
-          if (!manifest) {
-            set((s) => ({ downloading: s.downloading.filter((x) => x !== k) }));
-            return;
-          }
-          await runOne(recitation, surah, manifest.baseUrl);
+          const s = get();
+          if (s.downloading.includes(k) || s.queued.includes(k)) return;
+          if (s.recitationId === recitation.id && s.downloaded.includes(surah)) return;
+          enqueue(recitation, [k], options);
         },
 
         pauseOne: (recitation, surah) => {
           const k = downloadKey(recitation.id, surah);
-          const paused = quranAudioDownload.pauseSurahDownload(recitation.id, surah);
-          if (!paused) {
-            // No live task yet (still resolving the manifest) — flag it so runOne
-            // bails when it starts, and drop it from the in-flight list now.
-            set((s) => ({
-              aborted: { ...s.aborted, [k]: true },
-              downloading: s.downloading.filter((x) => x !== k),
-            }));
-          }
+          if (get().queued.includes(k)) return dequeue([k]);
+          pauseKey(k, false);
         },
 
         deleteOne: (recitation, surah) => {
           const k = downloadKey(recitation.id, surah);
-          if (get().downloading.includes(k)) {
-            // Cancel the live task; its runOne will clear the partial + state.
-            quranAudioDownload.pauseSurahDownload(recitation.id, surah);
-            set((s) => ({ aborted: { ...s.aborted, [k]: true } }));
-          }
+          dequeue([k]);
+          // Cancel a live task; its runOne clears the partial and its state.
+          if (get().downloading.includes(k)) pauseKey(k, true);
           quranAudioDownload.deleteSurahFile(recitation.id, surah, recitation.fileFormat);
           set((s) => {
-            const resumeStates = { ...s.resumeStates };
-            delete resumeStates[k];
+            const isCurrent = s.recitationId === recitation.id;
             return {
-              downloaded: s.downloaded.filter((n) => n !== surah),
-              resumeStates,
-              bytes: s.recitationId === recitation.id ? storageBytes(recitation) : s.bytes,
+              downloaded: isCurrent ? s.downloaded.filter((n) => n !== surah) : s.downloaded,
+              resumeStates: omit(s.resumeStates, [k]),
+              failed: omit(s.failed, [k]),
+              progress: s.downloading.includes(k) ? s.progress : omit(s.progress, [k]),
+              revision: s.revision + 1,
+              bytes: isCurrent ? storageBytes(recitation) : s.bytes,
             };
           });
         },
 
-        downloadAll: async (recitation, surahs) => {
+        downloadAll: (recitation, surahs, options) => {
           if (get().allActive) return; // re-entry guard (rapid double-tap)
-          set({ allActive: true, allDone: 0, allTotal: 0 });
-          const manifest = await QuranManifestService.fetchManifest();
-          if (!manifest) {
-            set({ allActive: false });
-            return;
-          }
-          const isCurrent = get().recitationId === recitation.id;
-          const pending = surahs.filter((n) => {
-            const k = downloadKey(recitation.id, n);
-            return !get().downloading.includes(k) && !(isCurrent && get().downloaded.includes(n));
+          const saved = new Set(
+            quranAudioDownload.downloadedSurahs(recitation.id, recitation.fileFormat)
+          );
+          const s = get();
+          const unsaved = surahs
+            .filter((n) => !saved.has(n))
+            .map((n) => downloadKey(recitation.id, n));
+          const keys = unsaved.filter((k) => !s.downloading.includes(k) && !s.queued.includes(k));
+          // A surah still pausing from the last batch joins this one once it settles.
+          const pausing = unsaved.filter((k) => s.downloading.includes(k));
+          const batch = [...keys, ...pausing];
+          if (batch.length === 0) return;
+          log.i("Download", `download-all ${batch.length} surahs for ${recitation.id}`);
+          for (const k of pausing) rejoining.add(k);
+          batchOptions = options;
+          set({
+            batch,
+            allActive: true,
+            batchRecitationId: recitation.id,
+            allDone: 0,
+            allTotal: batch.length,
           });
-          set({ allTotal: pending.length });
-          log.i("Download", `download-all ${pending.length} surahs for ${recitation.id}`);
-          try {
-            for (const n of pending) {
-              if (!get().allActive) break; // cancelled
-              markInFlight(downloadKey(recitation.id, n));
-              // Skip past a paused/failed surah (its resume state is saved) rather
-              // than aborting the whole batch.
-              await runOne(recitation, n, manifest.baseUrl);
-              set((s) => ({ allDone: s.allDone + 1 }));
-            }
-          } finally {
-            set({ allActive: false }); // never leave the batch flag stuck on
-          }
+          if (keys.length > 0) enqueue(recitation, keys, options);
         },
 
-        cancelAll: () => {
-          set({ allActive: false });
-          // Pause every in-flight download by its own reciter key (a download may
-          // belong to a reciter no longer on screen).
-          for (const k of get().downloading) {
-            const sep = k.lastIndexOf(":");
-            quranAudioDownload.pauseSurahDownload(k.slice(0, sep), Number(k.slice(sep + 1)));
-          }
-        },
+        // Keeps the running surah's resume point.
+        pauseAll: () => stopBatch(false),
+
+        // Discards the running surah's partial file.
+        cancelAll: () => stopBatch(true),
 
         deleteAll: (recitation) => {
-          const prefix = `${recitation.id}:`;
-          // Abort any in-flight downloads for this reciter so they don't resurrect.
-          for (const k of get().downloading) {
+          const prefix = keyPrefix(recitation.id);
+          dequeue(get().queued.filter((k) => k.startsWith(prefix)));
+          // Abort in-flight downloads for this reciter so they don't resurrect.
+          for (const k of get().downloading) if (k.startsWith(prefix)) pauseKey(k, true);
+          quranAudioDownload.deleteAllSurahs(recitation.id, recitation.fileFormat);
+          // Paused surahs keep a partial file beside the saved ones, also one whose
+          // resume was waiting on the manifest.
+          for (const k of Object.keys(get().resumeStates)) {
             if (k.startsWith(prefix)) {
-              quranAudioDownload.pauseSurahDownload(recitation.id, Number(k.slice(prefix.length)));
+              quranAudioDownload.deleteSurahFile(
+                recitation.id,
+                splitKey(k).surah,
+                recitation.fileFormat
+              );
             }
           }
-          quranAudioDownload.deleteAllSurahs(recitation.id, recitation.fileFormat);
           set((s) => {
-            const resumeStates = { ...s.resumeStates };
-            const aborted = { ...s.aborted };
-            for (const k of Object.keys(resumeStates))
-              if (k.startsWith(prefix)) delete resumeStates[k];
-            for (const k of s.downloading) if (k.startsWith(prefix)) aborted[k] = true;
+            const mine = (record: Record<string, unknown>) =>
+              Object.keys(record).filter((k) => k.startsWith(prefix));
             const isCurrent = s.recitationId === recitation.id;
             return {
               downloaded: isCurrent ? [] : s.downloaded,
               bytes: isCurrent ? 0 : s.bytes,
-              resumeStates,
-              aborted,
+              resumeStates: omit(s.resumeStates, mine(s.resumeStates)),
+              failed: omit(s.failed, mine(s.failed)),
+              progress: omit(
+                s.progress,
+                mine(s.progress).filter((k) => !s.downloading.includes(k))
+              ),
+              revision: s.revision + 1,
             };
           });
         },

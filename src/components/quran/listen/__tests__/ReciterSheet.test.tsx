@@ -164,7 +164,7 @@ describe("ReciterSheet", () => {
       t("quran.listen.reciterSheet.needsConnection")
     );
     expect(option("Mishary Alafasy")).toBeEnabled();
-    expect(screen.getByText(t("quran.listen.reciterSheet.onDevice", { count: 3 }))).toBeTruthy();
+    expect(screen.getByText(t("quran.listen.surahsOnDevice", { count: 3 }))).toBeTruthy();
   });
 
   it("notes that other voices' downloads stay, only when the current reciter has some", async () => {

@@ -156,7 +156,8 @@ const taskKey = (recitationId: string, surah: number): string => `${recitationId
 // Download one gapless surah file, resumable like the mushaf image download.
 // `resume` is a previously-captured pause state; on interruption the returned
 // `resume` lets a later call continue from the byte offset instead of restarting.
-type SurahDownloadResult = { done: boolean; resume: DownloadPauseState | null };
+// `failed` tells an error apart from a pause; both can leave a resume point.
+type SurahDownloadResult = { done: boolean; resume: DownloadPauseState | null; failed?: boolean };
 const downloadSurahFile = async (
   recitation: QuranRecitation,
   surah: number,
@@ -167,7 +168,6 @@ const downloadSurahFile = async (
   const file = surahFile(recitation.id, surah, recitation.fileFormat);
   if (file.exists) return { done: true, resume: null };
   const dir = recitationDir(recitation.id);
-  if (!dir.exists) dir.create({ intermediates: true });
   const part = partFile(recitation.id, surah, recitation.fileFormat);
   const url = remoteSurahUrl(baseUrl, recitation, surah);
   const key = taskKey(recitation.id, surah);
@@ -178,6 +178,7 @@ const downloadSurahFile = async (
   };
   let task: DownloadTask | null = null;
   try {
+    if (!dir.exists) dir.create({ intermediates: true });
     let result: File | null;
     if (resume) {
       try {
@@ -224,7 +225,7 @@ const downloadSurahFile = async (
     } catch {
       saved = null;
     }
-    return { done: false, resume: saved };
+    return { done: false, resume: saved, failed: true };
   }
 };
 
@@ -261,12 +262,25 @@ const downloadedSurahs = (recitationId: string, fileFormat: string): number[] =>
   return out;
 };
 
+// Each saved surah with its size on disk, in surah order, from one listing.
+const savedSurahs = (
+  recitationId: string,
+  fileFormat: string
+): { surah: number; bytes: number }[] => {
+  const dir = recitationDir(recitationId);
+  if (!dir.exists) return [];
+  const re = new RegExp(`^(\\d+)\\.${fileFormat}$`);
+  const out: { surah: number; bytes: number }[] = [];
+  for (const entry of dir.list()) {
+    const m = (entry.uri.split("/").pop() ?? "").match(re);
+    if (m) out.push({ surah: Number(m[1]), bytes: (entry as File).size ?? 0 });
+  }
+  return out.sort((a, b) => a.surah - b.surah);
+};
+
 // Total bytes used by a reciter's saved surahs.
 const surahStorageBytes = (recitationId: string, fileFormat: string): number =>
-  downloadedSurahs(recitationId, fileFormat).reduce(
-    (sum, n) => sum + (surahFile(recitationId, n, fileFormat).size ?? 0),
-    0
-  );
+  savedSurahs(recitationId, fileFormat).reduce((sum, file) => sum + file.bytes, 0);
 
 const deleteAllSurahs = (recitationId: string, fileFormat: string): void => {
   for (const n of downloadedSurahs(recitationId, fileFormat)) {
@@ -285,6 +299,7 @@ export const quranAudioDownload = {
   pauseSurahDownload,
   deleteSurahFile,
   downloadedSurahs,
+  savedSurahs,
   surahStorageBytes,
   deleteAllSurahs,
 };

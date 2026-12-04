@@ -3,6 +3,7 @@ import type { TrackItem, TrackPlayerState, Reason, RepeatMode } from "react-nati
 
 import { nitroSession, NITRO_STATE, NITRO_REASON } from "@/services/audio/nitroSession";
 import { useQuranAudioStore } from "@/stores/quranAudio";
+import { useQuranDownloadStore } from "@/stores/quranDownload";
 import { useQuranStore } from "@/stores/quran";
 import { SURAH_NAMES } from "@/constants/Quran";
 import { QuranContentDB } from "@/services/quran-content-db";
@@ -57,6 +58,8 @@ class QuranAudioPlayer {
   // The full-surah playlist is memoized per reciter; null once torn down or when
   // an ayah queue is loaded instead.
   private surahPlaylistReciter: string | null = null;
+  // The download revision the playlist's file paths were read at.
+  private surahPlaylistRevision = -1;
   private isSurahPlaylist = false;
   // Sleep timer: a pending duration timeout, and/or a one-shot "stop at the end
   // of the current surah" flag.
@@ -250,9 +253,13 @@ class QuranAudioPlayer {
       const reuse =
         this.isSurahPlaylist &&
         this.playlistId !== null &&
-        this.surahPlaylistReciter === recitation.id;
+        this.surahPlaylistReciter === recitation.id &&
+        // A surah saved or deleted since changes which tracks are local files.
+        this.surahPlaylistRevision === useQuranDownloadStore.getState().revision;
 
       if (!reuse) {
+        // Read before the file paths, so a save mid-build counts as a change.
+        const revision = useQuranDownloadStore.getState().revision;
         const reciter = await quranReciterRegistry.reciterOf(recitation.id);
         const artist = reciter ? quranReciterRegistry.localizedName(reciter, i18n.language) : "";
         const artwork = resolveNowPlayingArtwork();
@@ -288,6 +295,7 @@ class QuranAudioPlayer {
         this.items = items;
         this.playlistId = pid;
         this.surahPlaylistReciter = recitation.id;
+        this.surahPlaylistRevision = revision;
         this.isSurahPlaylist = true;
         await PlayerQueue.loadPlaylist(pid, surah - 1);
       } else {
