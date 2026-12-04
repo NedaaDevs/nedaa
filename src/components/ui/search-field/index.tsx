@@ -60,7 +60,6 @@ export const SearchField = ({
     <HStack
       alignItems="center"
       gap="$2.5"
-      minHeight="$target"
       paddingHorizontal="$3.5"
       borderRadius="$pill"
       backgroundColor="$surface"
@@ -68,14 +67,16 @@ export const SearchField = ({
       borderColor="$hairline">
       <Icon as={Search} size="sm" color="$muted" />
       {inSheet ? (
-        // Stretched, so the whole pill takes the tap.
-        <SheetInput {...field} style={{ fontSize, alignSelf: "stretch" }} />
+        // Stretched, so the whole pill takes the tap; the floor sits inside the border.
+        <SheetInput
+          {...field}
+          style={{ fontSize, alignSelf: "stretch", minHeight: getTokenValue("$target", "size") }}
+        />
       ) : (
         <Input
           {...field}
           flex={1}
           alignSelf="stretch"
-          minHeight={0}
           fontSize={fontSize}
           backgroundColor="transparent"
           borderWidth={0}

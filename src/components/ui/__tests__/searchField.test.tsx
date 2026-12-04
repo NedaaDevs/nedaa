@@ -26,12 +26,11 @@ describe("SearchField", () => {
       backgroundColor: NEDAA_LIGHT.surface.hex,
       borderTopWidth: 1,
       borderTopColor: NEDAA_LIGHT.hairline.hex,
-      minHeight: getTokenValue("$target", "size"),
     });
     expect(styleOf(field.parent!)?.height).toBeUndefined();
     expect(styleOf(field)?.height).not.toBe("100%");
     expect(styleOf(field.parent!)?.maxHeight).toBeUndefined();
-    expect(styleOf(field)?.minHeight ?? 0).toBe(0);
+    expect(styleOf(field)?.minHeight).toBe(getTokenValue("$target", "size"));
   });
 
   it("offers no clear button while the field is empty", async () => {

@@ -37,8 +37,7 @@ it.each(Object.values(TEXT_SIZE_MULTIPLIERS))(
 
     expect(styleOf(field.parent!)?.height).toBeUndefined();
     expect(styleOf(field.parent!)?.maxHeight).toBeUndefined();
-    expect(styleOf(field.parent!)?.minHeight).toBe(getTokenValue("$target", "size"));
-    expect(styleOf(field)?.minHeight ?? 0).toBe(0);
+    expect(styleOf(field)?.minHeight).toBe(getTokenValue("$target", "size"));
     expect(lineRoomOf(field)).toBeGreaterThanOrEqual(tokenLine(m, INPUT_SIZE.md.text).lineHeight);
   }
 );
