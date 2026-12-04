@@ -1,7 +1,9 @@
+import { getTokenValue } from "tamagui";
 import { useState } from "react";
 import { screen, userEvent } from "@testing-library/react-native";
 
-import config from "../../../../tamagui.config";
+import { NEDAA_LIGHT } from "@/constants/Palette";
+import { styleOf } from "@/test-helpers/text";
 import { SearchField } from "@/components/ui/search-field";
 import i18n from "@/localization/i18n";
 import { renderWithTheme } from "@/test-helpers/theme";
@@ -17,6 +19,21 @@ const Harness = ({ initial = "" }: { initial?: string }) => {
 };
 
 describe("SearchField", () => {
+  it("uses the input surface and lets its line grow above the touch floor", async () => {
+    await renderWithTheme(<Harness />);
+    const field = screen.getByPlaceholderText(PLACEHOLDER);
+    expect(styleOf(field.parent!)).toMatchObject({
+      backgroundColor: NEDAA_LIGHT.surface.hex,
+      borderTopWidth: 1,
+      borderTopColor: NEDAA_LIGHT.hairline.hex,
+      minHeight: getTokenValue("$target", "size"),
+    });
+    expect(styleOf(field.parent!)?.height).toBeUndefined();
+    expect(styleOf(field)?.height).not.toBe("100%");
+    expect(styleOf(field.parent!)?.maxHeight).toBeUndefined();
+    expect(styleOf(field)?.minHeight ?? 0).toBe(0);
+  });
+
   it("offers no clear button while the field is empty", async () => {
     await renderWithTheme(<Harness />);
 
@@ -71,7 +88,7 @@ describe("SearchField", () => {
     const { rerender } = await renderWithTheme(
       <SearchField value="Ri" onChangeText={() => {}} placeholder={PLACEHOLDER} status="Busy" />
     );
-    expect(screen.getByText("Busy")).toHaveStyle({ color: config.themes.light.muted.val });
+    expect(screen.getByText("Busy")).toHaveStyle({ color: NEDAA_LIGHT.muted.hex });
 
     await rerender(<SearchField value="Ri" onChangeText={() => {}} placeholder={PLACEHOLDER} />);
     expect(screen.queryByText("Busy")).toBeNull();

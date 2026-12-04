@@ -11,7 +11,7 @@ export type ToastAction = { label: string; onPress: () => void };
 export type ToastContent = {
   kind: ToastKind;
   message: string;
-  /** At most one, and only to redo the operation that failed. */
+  /** At most one: retry the operation that failed, or undo the one just done. */
   action?: ToastAction;
   /** Overrides the kind's dwell, for work that waits on a known timeout. */
   durationMs?: number;

@@ -87,13 +87,6 @@ export const TravelSection = () => {
             onPress={() => choose(TRAVEL_MODE.ASK)}
           />
           <ChoiceRow
-            title={t("location.travel.auto.title")}
-            pill={t("location.travel.comingLater")}
-            selected={false}
-            onPress={() => {}}
-            disabled
-          />
-          <ChoiceRow
             title={t("location.travel.off.title")}
             subtitle={
               savedCity

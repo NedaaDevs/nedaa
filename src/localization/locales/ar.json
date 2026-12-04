@@ -284,6 +284,7 @@
   "a11y.prayerDetail.soundPicker.triggerHint": "يعرض الأصوات التي يمكنك اختيارها",
   "a11y.prayerDetail.states.retry": "يعيد تحميل مواقيت الصلاة",
   "a11y.qada.batchActionsHint": "يعرض إجراءات هذه الدفعة",
+  "a11y.qada.batchReturned": "عادت الأيام المحذوفة إلى المتبقي من صيام القضاء",
   "a11y.qada.completeAllHint": "يكمل جميع الأيام المتبقية في هذا الإدخال",
   "a11y.qada.completeOneHint": "يكمل يومًا واحدًا من هذا الإدخال",
   "a11y.qada.dayReturned": "عاد هذا اليوم إلى المتبقي من صيام القضاء",

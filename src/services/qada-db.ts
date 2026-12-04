@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { SQLiteDatabase } from "expo-sqlite";
 
 // Constants
-import { QADA_ENTRY_STATUS, QADA_ENTRY_TYPE, type QadaEntryStatus } from "@/constants/Qada";
+import { QADA_ENTRY_STATUS, QADA_ENTRY_TYPE } from "@/constants/Qada";
 
 // Utils
 import { sharedDb } from "@/services/db";
@@ -93,6 +93,18 @@ const updateQadaFastWith = async (
     `UPDATE ${QADA_FASTS_TABLE} SET total_missed = ?, total_completed = ?, updated_at = ? WHERE id = 1;`,
     [totalMissed, totalCompleted, now]
   );
+};
+
+/** Subtract only stored days so completion and deletion keep totals nonnegative. */
+const removeMissedWith = async (
+  db: SQLiteDatabase,
+  totals: QadaFast,
+  count: number,
+  totalCompleted: number
+): Promise<number> => {
+  const remaining = Math.max(0, totals.total_missed - count);
+  await updateQadaFastWith(db, remaining, totalCompleted);
+  return totals.total_missed - remaining;
 };
 
 const getSettingsWith = async (db: SQLiteDatabase): Promise<QadaSettings | null> => {
@@ -378,7 +390,10 @@ const completeOneDayFromEntry = (id: number): Promise<number | null> =>
 /**
  * Update entry status (for swipe actions)
  */
-const updateEntryStatus = (id: number, status: QadaEntryStatus): Promise<boolean> =>
+const updateEntryStatus = (
+  id: number,
+  status: typeof QADA_ENTRY_STATUS.COMPLETED
+): Promise<boolean> =>
   sharedDb.run(async (db) => {
     try {
       const now = new Date().toISOString();
@@ -423,8 +438,7 @@ const updateEntryStatus = (id: number, status: QadaEntryStatus): Promise<boolean
           entry.type === QADA_ENTRY_TYPE.ADDED
         ) {
           const newTotalCompleted = currentData.total_completed + entry.count;
-          const newTotalMissed = Math.max(0, currentData.total_missed - entry.count);
-          await updateQadaFastWith(db, newTotalMissed, newTotalCompleted);
+          const removed = await removeMissedWith(db, currentData, entry.count, newTotalCompleted);
           await recordCompletionWith(db, entry.count, now);
 
           console.log(
@@ -434,33 +448,9 @@ const updateEntryStatus = (id: number, status: QadaEntryStatus): Promise<boolean
             entry.count,
             "days.",
             "New total_missed:",
-            newTotalMissed,
+            currentData.total_missed - removed,
             "total_completed:",
             newTotalCompleted
-          );
-        }
-
-        // If marking a pending entry as deleted
-        if (
-          entry.status === QADA_ENTRY_STATUS.PENDING &&
-          status === QADA_ENTRY_STATUS.DELETED &&
-          entry.type === QADA_ENTRY_TYPE.ADDED
-        ) {
-          // Only subtract remaining days from missed - keep completed days as historical record
-          const newTotalMissed = Math.max(0, currentData.total_missed - entry.count);
-
-          await updateQadaFastWith(db, newTotalMissed, currentData.total_completed);
-
-          console.log(
-            "[Qada DB] Deleted entry ID:",
-            entry.id,
-            "- removed",
-            entry.count,
-            "remaining days.",
-            "New total_missed:",
-            newTotalMissed,
-            "total_completed:",
-            currentData.total_completed
           );
         }
       });
@@ -470,6 +460,60 @@ const updateEntryStatus = (id: number, status: QadaEntryStatus): Promise<boolean
       console.error("[Qada DB] Error updating entry status:", error);
       return false;
     }
+  });
+
+export type DeletedQadaEntry = {
+  entry: QadaHistory;
+  deletedAt: string;
+  removed: number;
+};
+
+/** Capture and delete under the shared lock so Undo owns exactly this write. */
+const deleteEntryWithUndo = (id: number): Promise<DeletedQadaEntry | null> =>
+  sharedDb.run(async (db) => {
+    const entry = await db.getFirstAsync<QadaHistory>(
+      `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE id = ?;`,
+      [id]
+    );
+    const totals = await getQadaFastWith(db);
+    if (
+      !entry ||
+      !totals ||
+      entry.type !== QADA_ENTRY_TYPE.ADDED ||
+      entry.status !== QADA_ENTRY_STATUS.PENDING
+    )
+      return null;
+    const deletedAt = new Date().toISOString();
+    let removed = 0;
+    await db.withTransactionAsync(async () => {
+      await db.runAsync(
+        `UPDATE ${QADA_HISTORY_TABLE} SET status = ?, updated_at = ? WHERE id = ?;`,
+        [QADA_ENTRY_STATUS.DELETED, deletedAt, id]
+      );
+      removed = await removeMissedWith(db, totals, entry.count, totals.total_completed);
+    });
+    return { entry, deletedAt, removed };
+  });
+
+/** Restore the original row without replacing other writes or its sort position. */
+const restoreDeletedEntry = (deleted: DeletedQadaEntry): Promise<boolean> =>
+  sharedDb.run(async (db) => {
+    const { entry, deletedAt } = deleted;
+    const row = await db.getFirstAsync<QadaHistory>(
+      `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE id = ?;`,
+      [entry.id]
+    );
+    const totals = await getQadaFastWith(db);
+    if (!row || !totals || row.status !== QADA_ENTRY_STATUS.DELETED || row.updated_at !== deletedAt)
+      return false;
+    await db.withTransactionAsync(async () => {
+      await db.runAsync(
+        `UPDATE ${QADA_HISTORY_TABLE} SET status = ?, updated_at = ? WHERE id = ?;`,
+        [entry.status, entry.updated_at, entry.id]
+      );
+      await updateQadaFastWith(db, totals.total_missed + deleted.removed, totals.total_completed);
+    });
+    return true;
   });
 
 /**
@@ -658,6 +702,8 @@ export const QadaDB = {
   getHistory,
   getPendingEntries,
   updateEntryStatus,
+  deleteEntryWithUndo,
+  restoreDeletedEntry,
   completeOneDayFromEntry,
   getNewestCompletionId,
   getCompletions,

@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, ScrollView, View, type ViewInstance } from "react-native";
 import { useLocalSearchParams, Stack, Redirect } from "expo-router";
 import * as ExpoAlarm from "expo-alarm";
 import { useTranslation } from "react-i18next";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { VStack } from "@/components/ui/vstack";
 import { HStack } from "@/components/ui/hstack";
@@ -20,16 +19,12 @@ import { TaskShell, TaskStart } from "@/components/alarm/challenges";
 import EmergencyQuiet from "@/components/alarm/challenges/EmergencyQuiet";
 import QuietBanner, { QuietStatus } from "@/components/alarm/challenges/QuietBanner";
 import RingingHalo from "@/components/alarm/challenges/RingingHalo";
+import { RingingColumn } from "@/components/alarm/RingingColumn";
 import RingingGround from "@/components/alarm/RingingGround";
 import SolvedPanel from "@/components/alarm/challenges/SolvedPanel";
 import type { WakeTask } from "@/types/alarm";
 import { PRESENTATION } from "@/constants/Navigation";
-import {
-  RINGING_MAX_WIDTH,
-  RINGING_PART,
-  RINGING_TYPE,
-  SNOOZE_PLACE,
-} from "@/constants/AlarmRinging";
+import { RINGING_PART, RINGING_TYPE, SNOOZE_PLACE } from "@/constants/AlarmRinging";
 import { COUNT_WIDEST } from "@/constants/Countdown";
 import { ScheduledAlarmType } from "@/enums/alarm";
 import { useAlarmStore } from "@/stores/alarm";
@@ -115,7 +110,6 @@ function AlarmTriggeredScreen({ alarmId, alarmType }: { alarmId: string; alarmTy
     handleQuietEnd,
     emergency,
   } = useAlarmScreen(alarmId, alarmType);
-  const insets = useSafeAreaInsets();
 
   const type = ringingTypeOf(alarmType);
 
@@ -141,11 +135,7 @@ function AlarmTriggeredScreen({ alarmId, alarmType }: { alarmId: string; alarmTy
       <RingingGround>
         <ScrollView contentContainerStyle={{ flexGrow: 1 }} showsVerticalScrollIndicator={false}>
           {run?.open && isNonEmpty(tasks) ? (
-            <VStack
-              flex={1}
-              paddingTop={insets.top}
-              paddingBottom={insets.bottom}
-              paddingHorizontal="$screen">
+            <RingingColumn>
               <VStack flex={1} paddingVertical="$section">
                 <TaskShell
                   tasks={tasks}
@@ -161,7 +151,7 @@ function AlarmTriggeredScreen({ alarmId, alarmType }: { alarmId: string; alarmTy
                   solved={<SolvedPanel alarmId={alarmId} alarmType={type} onClose={handleClose} />}
                 />
               </VStack>
-            </VStack>
+            </RingingColumn>
           ) : isSnoozed && snoozeEndTime ? (
             <SnoozedView
               snoozeTimeRemaining={snoozeTimeRemaining}
@@ -197,23 +187,6 @@ function AlarmTriggeredScreen({ alarmId, alarmType }: { alarmId: string; alarmTy
     </>
   );
 }
-
-/** The ringing column: one width at most, inside the safe area. */
-const RingingColumn = ({ children }: { children: ReactNode }) => {
-  const insets = useSafeAreaInsets();
-  return (
-    <VStack
-      flex={1}
-      width="100%"
-      maxWidth={RINGING_MAX_WIDTH}
-      alignSelf="center"
-      paddingHorizontal="$screen"
-      paddingTop={insets.top}
-      paddingBottom={insets.bottom}>
-      {children}
-    </VStack>
-  );
-};
 
 function SnoozedView({
   snoozeTimeRemaining,

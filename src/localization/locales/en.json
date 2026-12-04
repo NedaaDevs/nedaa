@@ -227,6 +227,7 @@
   "a11y.prayerDetail.soundPicker.triggerHint": "Shows the sounds you can choose",
   "a11y.prayerDetail.states.retry": "Loads the prayer times again",
   "a11y.qada.batchActionsHint": "Shows actions for this batch",
+  "a11y.qada.batchReturned": "Batch returned to your remaining days",
   "a11y.qada.completeAllHint": "Completes all remaining days in this entry",
   "a11y.qada.completeOneHint": "Completes one day from this entry",
   "a11y.qada.dayReturned": "Day counted as remaining again",

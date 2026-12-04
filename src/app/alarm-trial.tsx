@@ -3,9 +3,9 @@ import { ScrollView } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { TaskShell } from "@/components/alarm/challenges";
+import { RingingColumn } from "@/components/alarm/RingingColumn";
 import RingingGround from "@/components/alarm/RingingGround";
 import { Button } from "@/components/ui/button";
 import { SpokenStatus } from "@/components/ui/live-region";
@@ -130,7 +130,6 @@ const Trial = ({ alarmType, task }: TrialProps) => {
 
 // A silent run from the picker; only a press of "Use this task" writes.
 export default function AlarmTrialRoute() {
-  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<TrialParams>();
   const hydrated = usePersistHydrated(useAlarmSettingsStore.persist);
   const alarmType =
@@ -144,13 +143,9 @@ export default function AlarmTrialRoute() {
       />
       <RingingGround>
         <ScrollView contentContainerStyle={{ flexGrow: 1 }} showsVerticalScrollIndicator={false}>
-          <VStack
-            flex={1}
-            paddingTop={insets.top}
-            paddingBottom={insets.bottom}
-            paddingHorizontal="$screen">
+          <RingingColumn>
             {hydrated ? <Trial alarmType={alarmType} task={params[TASK_TRIAL_PARAM.TASK]} /> : null}
-          </VStack>
+          </RingingColumn>
         </ScrollView>
       </RingingGround>
     </>

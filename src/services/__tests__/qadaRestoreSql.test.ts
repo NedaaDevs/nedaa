@@ -213,9 +213,7 @@ describe("QadaDB completions on SQLite", () => {
     const [batch] = await batches();
     mockFault = { match: new RegExp(`^UPDATE ${QADA_FASTS_TABLE}`), kind: "throw" };
 
-    await expect(QadaDB.updateEntryStatus(batch.id, QADA_ENTRY_STATUS.DELETED)).resolves.toBe(
-      false
-    );
+    await expect(QadaDB.deleteEntryWithUndo(batch.id)).rejects.toThrow("fault");
 
     mockFault = null;
     expect(await batches()).toEqual([
@@ -228,7 +226,7 @@ describe("QadaDB completions on SQLite", () => {
     await QadaDB.addMissedFasts(2);
     const [batch] = await batches();
     await QadaDB.completeOneDayFromEntry(batch.id);
-    await QadaDB.updateEntryStatus(batch.id, QADA_ENTRY_STATUS.DELETED);
+    await QadaDB.deleteEntryWithUndo(batch.id);
 
     await QadaDB.restoreCompletion((await latestCompletion()).id);
 

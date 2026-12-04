@@ -15,7 +15,7 @@ import { QADA_ENTRY_STATUS, QADA_ENTRY_TYPE } from "@/constants/Qada";
 import { TOAST_KIND } from "@/constants/Toast";
 import { AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
-import { QadaDB, type QadaHistory } from "@/services/qada-db";
+import { QadaDB, type DeletedQadaEntry, type QadaHistory } from "@/services/qada-db";
 import { useAppStore } from "@/stores/app";
 import { useQadaStore } from "@/stores/qada";
 import { useToastStore } from "@/stores/toast";
@@ -73,6 +73,8 @@ const RECORDED_ID = 42;
 
 const completeEntry = jest.fn(async (): Promise<number | null> => RECORDED_ID);
 const restoreDay = jest.fn(async () => true);
+const deleteEntryWithUndo = jest.fn(async (): Promise<DeletedQadaEntry | null> => null);
+const restoreDeletedEntry = jest.fn(async () => true);
 const addMissed = jest.fn(async () => true);
 const completeSpecificEntry = jest.fn(async () => true);
 
@@ -88,6 +90,8 @@ const seed = (history: QadaHistory[], totals: { missed: number; completed: numbe
     totalOriginal: totals.missed + totals.completed,
     completeEntry,
     restoreDay,
+    deleteEntryWithUndo,
+    restoreDeletedEntry,
     addMissed,
     completeSpecificEntry,
   });
@@ -468,6 +472,63 @@ describe("Qada batches", () => {
 
   const removeHint = (count: number) => t("a11y.qada.returnDaysHint", { count });
   const saveFailed = { kind: TOAST_KIND.ERROR, message: t("qada.saveFailed") };
+
+  it("offers Undo after deleting a batch and restores that deletion", async () => {
+    seed([NEWER, OLDER], { missed: 5, completed: 2 });
+    const deletion = {
+      entry: OLDER,
+      deletedAt: new Date().toISOString(),
+      removed: OLDER.count,
+    };
+    deleteEntryWithUndo.mockResolvedValueOnce(deletion);
+    await renderBatches();
+    await userEvent.press(screen.getAllByRole("button", { name: opensWith(OLDER.notes!) })[0]);
+
+    await userEvent.press(screen.getByRole("button", { name: t("common.delete") }));
+
+    expect(deleteEntryWithUndo).toHaveBeenCalledWith(OLDER.id);
+    const toast = useToastStore.getState().toast;
+    expect(toast).toMatchObject({
+      message: t("qada.removed"),
+      action: { label: t("athkar.session.undo") },
+    });
+    expect(toast).not.toHaveProperty("durationMs");
+    const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+    await act(async () => toast!.action!.onPress());
+    expect(restoreDeletedEntry).toHaveBeenCalledWith(deletion);
+    expect(announce).toHaveBeenLastCalledWith(t("a11y.qada.batchReturned"));
+  });
+
+  it("says a removed batch could not be brought back", async () => {
+    seed([NEWER, OLDER], { missed: 5, completed: 2 });
+    deleteEntryWithUndo.mockResolvedValueOnce({
+      entry: OLDER,
+      deletedAt: new Date().toISOString(),
+      removed: OLDER.count,
+    });
+    restoreDeletedEntry.mockResolvedValueOnce(false);
+    await renderBatches();
+    await userEvent.press(screen.getAllByRole("button", { name: opensWith(OLDER.notes!) })[0]);
+    await userEvent.press(screen.getByRole("button", { name: t("common.delete") }));
+
+    const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+    await act(async () => useToastStore.getState().toast!.action!.onPress());
+
+    expect(useToastStore.getState().toast).toMatchObject(saveFailed);
+    expect(announce).not.toHaveBeenCalledWith(t("a11y.qada.batchReturned"));
+  });
+
+  it("offers no Undo when deleting a batch fails", async () => {
+    seed([NEWER, OLDER], { missed: 5, completed: 2 });
+    await renderBatches();
+    await userEvent.press(screen.getAllByRole("button", { name: opensWith(OLDER.notes!) })[0]);
+
+    await userEvent.press(screen.getByRole("button", { name: t("common.delete") }));
+
+    expect(deleteEntryWithUndo).toHaveBeenCalledWith(OLDER.id);
+    expect(useToastStore.getState().toast).toMatchObject(saveFailed);
+    expect(useToastStore.getState().toast?.action).toBeUndefined();
+  });
 
   it("says a batch action was not saved", async () => {
     completeEntry.mockResolvedValueOnce(null);
