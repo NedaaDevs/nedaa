@@ -102,7 +102,7 @@ const QuranListenScreen = () => {
   const resumeStates = useQuranDownloadStore((s) => s.resumeStates);
   const queued = useQuranDownloadStore((s) => s.queued);
   const failed = useQuranDownloadStore((s) => s.failed);
-  const wifiWait = useQuranDownloadStore((s) => s.wifiWait);
+  const wifiOnly = useQuranDownloadStore((s) => s.wifiOnly);
   const refresh = useQuranDownloadStore((s) => s.refresh);
   const downloadOne = useQuranDownloadStore((s) => s.downloadOne);
   const pauseOne = useQuranDownloadStore((s) => s.pauseOne);
@@ -204,9 +204,9 @@ const QuranListenScreen = () => {
     () => new Set(surahsForReciter(queued, recitationId)),
     [queued, recitationId]
   );
-  const wifiSet = useMemo(
-    () => new Set(surahsForReciter(Object.keys(wifiWait), recitationId)),
-    [wifiWait, recitationId]
+  const wifiOnlySet = useMemo(
+    () => new Set(surahsForReciter(Object.keys(wifiOnly), recitationId)),
+    [wifiOnly, recitationId]
   );
   const failedSet = useMemo(
     () => new Set(surahsForReciter(Object.keys(failed), recitationId)),
@@ -255,11 +255,11 @@ const QuranListenScreen = () => {
       downloaded: downloadedSet.has(surah),
       downloading: downloadingSet.has(surah),
       queued: queuedSet.has(surah),
-      wifiWait: wifiSet.has(surah),
+      wifiOnly: wifiOnlySet.has(surah),
       failed: failedSet.has(surah),
       paused: pausedSet.has(surah),
     });
-  // On mobile data a download asks first; waiting for Wi-Fi is the default.
+  // On cellular a download asks first; waiting for Wi-Fi is the default.
   const onDownload = useCallback(
     (surah: number) => {
       if (!recitation) return;

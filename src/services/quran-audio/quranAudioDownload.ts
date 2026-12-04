@@ -157,13 +157,16 @@ const taskKey = (recitationId: string, surah: number): string => `${recitationId
 // `resume` is a previously-captured pause state; on interruption the returned
 // `resume` lets a later call continue from the byte offset instead of restarting.
 // `failed` tells an error apart from a pause; both can leave a resume point.
+// `onTransferEnd` runs once the transfer has ended, before the file is moved
+// into place: from then on there is no task left to pause.
 type SurahDownloadResult = { done: boolean; resume: DownloadPauseState | null; failed?: boolean };
 const downloadSurahFile = async (
   recitation: QuranRecitation,
   surah: number,
   baseUrl: string,
   resume?: DownloadPauseState | null,
-  onProgress?: (fraction: number) => void
+  onProgress?: (fraction: number) => void,
+  onTransferEnd?: () => void
 ): Promise<SurahDownloadResult> => {
   const file = surahFile(recitation.id, surah, recitation.fileFormat);
   if (file.exists) return { done: true, resume: null };
@@ -200,6 +203,7 @@ const downloadSurahFile = async (
       result = await task.downloadAsync();
     }
     activeTasks.delete(key);
+    onTransferEnd?.();
     if (result) {
       // Promote the completed partial to its final, countable name.
       if (file.exists) file.delete();

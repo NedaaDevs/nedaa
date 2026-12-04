@@ -9,24 +9,25 @@ import { renderRouter, screen, within } from "expo-router/testing-library";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { QURAN_LISTEN_TEST_ID } from "@/constants/QuranListen";
 import { AppLocale } from "@/enums/app";
-import { useIsCellular } from "@/hooks/useIsCellular";
+import { useSpendsMobileData } from "@/hooks/useSpendsMobileData";
 import i18n from "@/localization/i18n";
 import { quranAudioDownload } from "@/services/quran-audio/quranAudioDownload";
 import { quranReciterRegistry } from "@/services/quran-audio/quranReciterRegistry";
 import { useQuranAudioStore } from "@/stores/quranAudio";
-import { useQuranDownloadStore } from "@/stores/quranDownload";
+import { downloadKey, useQuranDownloadStore } from "@/stores/quranDownload";
 import { usePreferencesStore } from "@/stores/preferences";
 import { controlProblems } from "@/test-helpers/controls";
 import { later } from "@/test-helpers/promises";
+import { escapeForRegExp } from "@/test-helpers/routeTree";
 import { ThemeProvider } from "@/test-helpers/theme";
 import { QURAN_GRANULARITY, type QuranRecitation } from "@/types/quran-audio";
 import { formatFileSizeLocale } from "@/utils/number";
-import { spokenSize } from "@/utils/quranListen";
+import { recitationStyleKey, spokenSize } from "@/utils/quranListen";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
 jest.mock("@/components/quran/listen/QuranMiniPlayer", () => ({ QuranMiniPlayer: () => null }));
-jest.mock("@/hooks/useIsCellular", () => ({ useIsCellular: jest.fn(() => false) }));
+jest.mock("@/hooks/useSpendsMobileData", () => ({ useSpendsMobileData: jest.fn(() => false) }));
 jest.mock("@/hooks/useIsOffline", () => ({ useIsOffline: jest.fn(() => false) }));
 jest.mock("expo-file-system", () => ({
   Directory: class {},
@@ -96,12 +97,22 @@ const renderScreen = () =>
   );
 
 const size = (bytes: number) => formatFileSizeLocale(bytes, t);
+/** A voice as the screen names it: the reciter, then the style. */
+const voiceOf = (name: string, recitation: QuranRecitation) =>
+  t("quran.listen.downloads.voice", {
+    name,
+    style: t(recitationStyleKey(recitation.style), recitation.style),
+  });
+const MINSHAWI_VOICE = voiceOf("Al-Minshawi", MINSHAWI);
+const HUSARY_VOICE = voiceOf("Al-Husary", HUSARY);
+/** Matches a spoken label that says `text` anywhere in it. */
+const saying = (text: string) => new RegExp(escapeForRegExp(text));
 
 describe("Quran Listening downloads", () => {
   beforeAll(() => usePreferencesStore.setState({ useWesternNumerals: true }));
   beforeEach(() => {
     jest.clearAllMocks();
-    jest.mocked(useIsCellular).mockReturnValue(false);
+    jest.mocked(useSpendsMobileData).mockReturnValue(false);
     jest.mocked(quranReciterRegistry.listenReciters).mockResolvedValue(RECITERS);
     jest.mocked(quranReciterRegistry.resolveListenRecitation).mockResolvedValue(MINSHAWI);
     useQuranAudioStore.setState({ listenRecitationId: MINSHAWI.id });
@@ -110,7 +121,7 @@ describe("Quran Listening downloads", () => {
       downloading: [],
       queued: [],
       failed: {},
-      wifiWait: {},
+      wifiOnly: {},
       progress: {},
       resumeStates: {},
       allActive: false,
@@ -159,7 +170,7 @@ describe("Quran Listening downloads", () => {
   });
 
   it("on mobile data, asks before downloading all", async () => {
-    jest.mocked(useIsCellular).mockReturnValue(true);
+    jest.mocked(useSpendsMobileData).mockReturnValue(true);
     await renderScreen();
 
     await userEvent.press(
@@ -206,7 +217,37 @@ describe("Quran Listening downloads", () => {
         name: t("a11y.quran.listen.retrySurahDownload", { name: "An-Nahl" }),
       })
     );
-    expect(store.downloadOne).toHaveBeenCalledWith(MINSHAWI, 16, undefined);
+    expect(store.downloadOne).toHaveBeenCalledWith(MINSHAWI, 16, { waitForWifi: true });
+  });
+
+  it("names the reciter on each transfer when more than one is downloading", async () => {
+    // A failed and a paused surah are transfers too.
+    useQuranDownloadStore.setState({
+      failed: { [downloadKey(MINSHAWI.id, 16)]: true },
+      resumeStates: { [downloadKey(HUSARY.id, 36)]: RESUME },
+    });
+    await renderScreen();
+
+    expect(await screen.findByText(HUSARY_VOICE)).toBeTruthy();
+    // The Download all card names the current voice too.
+    expect(screen.getAllByText(MINSHAWI_VOICE)).toHaveLength(2);
+    expect(screen.getByLabelText(saying(HUSARY_VOICE))).toBeTruthy();
+    expect(screen.getAllByLabelText(saying(MINSHAWI_VOICE))).toHaveLength(1);
+  });
+
+  it("leaves the reciter off the transfers when only one is downloading", async () => {
+    useQuranDownloadStore.setState({
+      downloading: [downloadKey(HUSARY.id, 36)],
+      queued: [downloadKey(HUSARY.id, 18), downloadKey(HUSARY.id, 2)],
+      wifiOnly: { [downloadKey(HUSARY.id, 2)]: true },
+      failed: { [downloadKey(HUSARY.id, 5)]: true },
+      resumeStates: { [downloadKey(HUSARY.id, 7)]: RESUME },
+    });
+    await renderScreen();
+
+    expect(await screen.findByText(t("quran.listen.downloads.downloadingGroup"))).toBeTruthy();
+    expect(screen.queryByText(HUSARY_VOICE)).toBeNull();
+    expect(screen.queryByLabelText(saying(HUSARY_VOICE))).toBeNull();
   });
 
   it("deletes one surah once confirmed", async () => {

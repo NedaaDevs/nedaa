@@ -88,7 +88,7 @@ const QuranDownloadsScreen = () => {
   const downloading = useQuranDownloadStore((s) => s.downloading);
   const queued = useQuranDownloadStore((s) => s.queued);
   const failed = useQuranDownloadStore((s) => s.failed);
-  const wifiWait = useQuranDownloadStore((s) => s.wifiWait);
+  const wifiOnly = useQuranDownloadStore((s) => s.wifiOnly);
   const resumeStates = useQuranDownloadStore((s) => s.resumeStates);
   const allActive = useQuranDownloadStore((s) => s.allActive);
   const batchRecitationId = useQuranDownloadStore((s) => s.batchRecitationId);
@@ -170,8 +170,8 @@ const QuranDownloadsScreen = () => {
     0
   );
 
-  const recitationById = useMemo(
-    () => new Map(voices.map((voice) => [voice.recitation.id, voice.recitation])),
+  const voiceById = useMemo(
+    () => new Map(voices.map((voice) => [voice.recitation.id, voice])),
     [voices]
   );
 
@@ -187,19 +187,21 @@ const QuranDownloadsScreen = () => {
     ];
     return keys.flatMap((key): Row[] => {
       const { recitationId, surah } = splitKey(key);
-      const recitation = recitationById.get(recitationId);
+      const recitation = voiceById.get(recitationId)?.recitation;
       if (!recitation) return [];
       const state = surahDownloadState({
         downloaded: false,
         downloading: running.has(key),
         queued: waiting.has(key),
-        wifiWait: Boolean(wifiWait[key]),
+        wifiOnly: Boolean(wifiOnly[key]),
         failed: Boolean(failed[key]),
         paused: key in resumeStates,
       });
       return [{ recitation, surah, bytes: surahBytesOf(recitation, surah), state }];
     });
-  }, [downloading, queued, failed, wifiWait, resumeStates, recitationById]);
+  }, [downloading, queued, failed, wifiOnly, resumeStates, voiceById]);
+  // Transfers name their voice only when they mix voices.
+  const transfersMixVoices = new Set(transfers.map((row) => row.recitation.id)).size > 1;
 
   const groups = useMemo<Group[]>(
     () => [
@@ -240,7 +242,7 @@ const QuranDownloadsScreen = () => {
   }, [inventory, current]);
   // A running Download all names the voice it is saving, which may not be the current one.
   const cardVoiceId = allActive && batchRecitationId ? batchRecitationId : current?.id;
-  const cardVoice = voices.find((voice) => voice.recitation.id === cardVoiceId) ?? null;
+  const cardVoice = (cardVoiceId && voiceById.get(cardVoiceId)) || null;
 
   const voiceLabel = (voice: Voice) =>
     t("quran.listen.downloads.voice", {
@@ -271,25 +273,30 @@ const QuranDownloadsScreen = () => {
       ),
     ]);
     for (const id of ids) {
-      const recitation = recitationById.get(id);
+      const recitation = voiceById.get(id)?.recitation;
       if (recitation) deleteAll(recitation);
     }
   };
 
-  const renderItem: SectionListRenderItem<Row, Group> = ({ item }) => (
-    <ScreenContent>
-      <DownloadRow
-        recitation={item.recitation}
-        surah={item.surah}
-        sizeBytes={item.bytes}
-        state={item.state}
-        onDownload={onDownload}
-        onPause={pauseOne}
-        onDelete={onDelete}
-        onDiscard={deleteOne}
-      />
-    </ScreenContent>
-  );
+  const renderItem: SectionListRenderItem<Row, Group> = ({ item, section }) => {
+    const voice =
+      section.voice === null && transfersMixVoices ? voiceById.get(item.recitation.id) : undefined;
+    return (
+      <ScreenContent>
+        <DownloadRow
+          recitation={item.recitation}
+          surah={item.surah}
+          sizeBytes={item.bytes}
+          state={item.state}
+          voice={voice ? voiceLabel(voice) : undefined}
+          onDownload={onDownload}
+          onPause={pauseOne}
+          onDelete={onDelete}
+          onDiscard={deleteOne}
+        />
+      </ScreenContent>
+    );
+  };
 
   const renderSectionHeader = ({ section }: { section: Group }) => (
     <ScreenContent paddingTop="$4">
