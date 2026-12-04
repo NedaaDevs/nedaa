@@ -1,5 +1,3 @@
-import { PRAYER_ID } from "@/constants/Prayer";
-
 /** The choices the calculation sheet holds, one at a time. */
 export const CALCULATION_PICKER = {
   METHOD: "method",
@@ -26,9 +24,6 @@ export const CALCULATION_TITLE_KEY: Record<CalculationPicker, string> = {
   [CALCULATION_PICKER.MIDNIGHT]: "settings.calculation.midnight.title",
   [CALCULATION_PICKER.TUNING]: "settings.calculation.tuning.title",
 };
-
-/** The prayers the calculation preview shows: dawn, noon and night. */
-export const PREVIEW_PRAYERS = [PRAYER_ID.FAJR, PRAYER_ID.DHUHR, PRAYER_ID.ISHA] as const;
 
 /** Test ids for the parts of the calculation preview. */
 export const CALCULATION_PREVIEW_PART = {

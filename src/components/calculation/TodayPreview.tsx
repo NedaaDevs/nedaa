@@ -9,8 +9,8 @@ import { HStack } from "@/components/ui/hstack";
 import { SkyHero } from "@/components/ui/sky-preview";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
-import { CALCULATION_PREVIEW_PART, PREVIEW_PRAYERS } from "@/constants/Calculation";
-import { PRAYER_ID } from "@/constants/Prayer";
+import { CALCULATION_PREVIEW_PART } from "@/constants/Calculation";
+import { PRAYER_ID, PRAYER_IDS } from "@/constants/Prayer";
 import { useClockTime } from "@/hooks/useClockTime";
 import { useDraftTimes } from "@/hooks/useDraftTimes";
 import { usePlace } from "@/hooks/usePlace";
@@ -33,7 +33,7 @@ export const TodayPreview = ({ draft }: Props) => {
   if (!today) return <PrayerTimesState />;
 
   const friday = isFridayInTimeZone(parseISO(today.timings[PRAYER_ID.DHUHR]), today.timezone);
-  const prayers = PREVIEW_PRAYERS.map((prayer) => {
+  const prayers = PRAYER_IDS.map((prayer) => {
     const time = addMinutes(parseISO(today.timings[prayer]), shift(prayer));
     return { prayer, name: t(prayerNameKey(prayer, friday)), ...clock(time, today.timezone) };
   });

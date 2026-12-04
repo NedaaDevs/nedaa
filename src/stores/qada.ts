@@ -25,7 +25,7 @@ import { useScreenshotStore } from "@/stores/screenshotStore";
 import { selectScreenshotSeed } from "@/screenshot-mode/useScreenshotSeed";
 
 // Types
-import type { QadaHistory, QadaSettings } from "@/services/qada-db";
+import type { DeletedQadaEntry, QadaHistory, QadaSettings } from "@/services/qada-db";
 
 import { AppLogger } from "@/utils/appLogger";
 
@@ -108,7 +108,8 @@ export type QadaState = {
   completeEntry: (id: number) => Promise<number | null>;
   completeSpecificEntry: (id: number) => Promise<boolean>;
   completeAllEntries: () => Promise<boolean>;
-  deleteEntry: (id: number) => Promise<boolean>;
+  deleteEntryWithUndo: (id: number) => Promise<DeletedQadaEntry | null>;
+  restoreDeletedEntry: (deleted: DeletedQadaEntry) => Promise<boolean>;
   /** Unrecords a made-up day; the day is owed again. */
   restoreDay: (completionId: number) => Promise<boolean>;
   resetAll: () => Promise<boolean>;
@@ -418,45 +419,38 @@ export const useQadaStore = create<QadaState>()(
           }
         },
 
-        /**
-         * Delete an entry (swipe right action)
-         */
-        deleteEntry: async (id: number) => {
+        deleteEntryWithUndo: async (id) => {
           try {
-            const state = get();
-            console.log(
-              "[Qada Store] Before delete - totalMissed:",
-              state.totalMissed,
-              "totalCompleted:",
-              state.totalCompleted,
-              "remaining:",
-              state.getRemaining()
-            );
-
-            const success = await QadaDB.updateEntryStatus(id, QADA_ENTRY_STATUS.DELETED);
-            if (success) {
+            const deleted = await QadaDB.deleteEntryWithUndo(id);
+            if (deleted) {
               set(wrote);
-              // Reload data to update totals and entries
               await get().loadData();
-
-              const newState = get();
-              console.log(
-                "[Qada Store] After delete - totalMissed:",
-                newState.totalMissed,
-                "totalCompleted:",
-                newState.totalCompleted,
-                "remaining:",
-                newState.getRemaining(),
-                "pending entries:",
-                newState.pendingEntries.length
-              );
-
-              // Sync notifications with new count
-              await syncQadaNotifications();
             }
-            return success;
+            return deleted;
           } catch (error) {
-            console.error("[Qada Store] Error deleting entry:", error);
+            log.e(
+              "Store",
+              "deleteEntryWithUndo failed",
+              error instanceof Error ? error : undefined
+            );
+            return null;
+          }
+        },
+
+        restoreDeletedEntry: async (deleted) => {
+          try {
+            const restored = await QadaDB.restoreDeletedEntry(deleted);
+            if (restored) {
+              set(wrote);
+              await get().loadData();
+            }
+            return restored;
+          } catch (error) {
+            log.e(
+              "Store",
+              "restoreDeletedEntry failed",
+              error instanceof Error ? error : undefined
+            );
             return false;
           }
         },

@@ -1,12 +1,13 @@
+import { getTokenValue } from "tamagui";
 import { screen } from "@testing-library/react-native";
 
 import AthkarSearchSheet from "@/components/athkar/AthkarSearchSheet";
-import { SHEET_INPUT_TEXT } from "@/components/ui/sheet-input";
+import { INPUT_SIZE } from "@/components/ui/input";
 import { tokenLine } from "@/components/ui/text/sizing";
 import { TEXT_SIZE_MULTIPLIERS } from "@/constants/TextSize";
 import { TextScaleContext } from "@/hooks/useTextScale";
 import i18n from "@/localization/i18n";
-import { lineRoomOf } from "@/test-helpers/text";
+import { lineRoomOf, styleOf } from "@/test-helpers/text";
 import { renderWithTheme } from "@/test-helpers/theme";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
@@ -34,6 +35,10 @@ it.each(Object.values(TEXT_SIZE_MULTIPLIERS))(
     );
     const field = screen.getByPlaceholderText(i18n.t("athkar.myAthkar.search"));
 
-    expect(lineRoomOf(field)).toBeGreaterThanOrEqual(tokenLine(m, SHEET_INPUT_TEXT).lineHeight);
+    expect(styleOf(field.parent!)?.height).toBeUndefined();
+    expect(styleOf(field.parent!)?.maxHeight).toBeUndefined();
+    expect(styleOf(field.parent!)?.minHeight).toBe(getTokenValue("$target", "size"));
+    expect(styleOf(field)?.minHeight ?? 0).toBe(0);
+    expect(lineRoomOf(field)).toBeGreaterThanOrEqual(tokenLine(m, INPUT_SIZE.md.text).lineHeight);
   }
 );

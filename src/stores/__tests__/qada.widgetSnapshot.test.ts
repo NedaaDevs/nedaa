@@ -1,3 +1,19 @@
+import { QADA_ENTRY_STATUS, QADA_ENTRY_TYPE } from "@/constants/Qada";
+import type { DeletedQadaEntry } from "@/services/qada-db";
+
+const mockDeleted: DeletedQadaEntry = {
+  entry: {
+    id: 1,
+    count: 3,
+    type: QADA_ENTRY_TYPE.ADDED,
+    status: QADA_ENTRY_STATUS.PENDING,
+    notes: null,
+    created_at: "",
+    updated_at: "",
+  },
+  deletedAt: "",
+  removed: 3,
+};
 const mockSync = jest.fn(async () => {});
 jest.mock("@/services/widgetSnapshot", () => ({ syncWidgetSnapshot: () => mockSync() }));
 
@@ -17,6 +33,8 @@ jest.mock("@/services/qada-db", () => ({
     addMissedFasts: jest.fn(async () => true),
     resetAll: jest.fn(async () => true),
     updateEntryStatus: jest.fn(async () => true),
+    deleteEntryWithUndo: jest.fn(async () => mockDeleted),
+    restoreDeletedEntry: jest.fn(async () => true),
     completeOneDayFromEntry: jest.fn(async (): Promise<number | null> => 41),
     restoreCompletion: jest.fn(async (id: number) => id > 0),
     updateQadaFast: jest.fn(async () => true),
@@ -110,13 +128,15 @@ describe("qada store writes", () => {
     ["completeEntry", () => useQadaStore.getState().completeEntry(1)],
     ["completeSpecificEntry", () => useQadaStore.getState().completeSpecificEntry(1)],
     ["completeAllEntries", () => useQadaStore.getState().completeAllEntries()],
-    ["deleteEntry", () => useQadaStore.getState().deleteEntry(1)],
+    ["deleteEntryWithUndo", () => useQadaStore.getState().deleteEntryWithUndo(1)],
+    ["restoreDeletedEntry", () => useQadaStore.getState().restoreDeletedEntry(mockDeleted)],
     ["restoreDay", () => useQadaStore.getState().restoreDay(7)],
     ["resetAll", () => useQadaStore.getState().resetAll()],
   ])("%s counts as a write", async (_name, write) => {
     const before = writes();
     await write();
     expect(writes()).toBe(before + 1);
+    expect(mockSync).toHaveBeenCalledTimes(1);
   });
 
   test("a write that changes nothing is not counted", async () => {

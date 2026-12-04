@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { AccessibilityInfo } from "react-native";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -29,7 +30,8 @@ export const BatchActionsSheet = ({ batch, onClose }: Props) => {
   const batchText = useBatchText();
   const completeEntry = useQadaStore((s) => s.completeEntry);
   const completeSpecificEntry = useQadaStore((s) => s.completeSpecificEntry);
-  const deleteEntry = useQadaStore((s) => s.deleteEntry);
+  const deleteEntryWithUndo = useQadaStore((s) => s.deleteEntryWithUndo);
+  const restoreDeletedEntry = useQadaStore((s) => s.restoreDeletedEntry);
   const success = useHaptic(HAPTIC_FEEDBACK.SUCCESS);
   const light = useHaptic(HAPTIC_FEEDBACK.LIGHT);
   // The closing sheet keeps showing the batch it was opened for.
@@ -43,6 +45,29 @@ export const BatchActionsSheet = ({ batch, onClose }: Props) => {
       if (await write(batch.id)) await haptic();
       else MessageToast.showError(t("qada.saveFailed"));
     };
+
+  const remove = async () => {
+    if (!batch) return;
+    onClose();
+    const deleted = await deleteEntryWithUndo(batch.id);
+    if (!deleted) {
+      MessageToast.showError(t("qada.saveFailed"));
+      return;
+    }
+    MessageToast.showInfo(t("qada.removed"), {
+      action: {
+        label: t("athkar.session.undo"),
+        onPress: async () => {
+          if (!(await restoreDeletedEntry(deleted))) {
+            MessageToast.showError(t("qada.saveFailed"));
+            return;
+          }
+          AccessibilityInfo.announceForAccessibility(t("a11y.qada.batchReturned"));
+        },
+      },
+    });
+    await light();
+  };
 
   const all = shown ? `${t("common.all")} (${countText(shown.count)})` : "";
   const text = shown ? batchText(shown) : null;
@@ -73,8 +98,8 @@ export const BatchActionsSheet = ({ batch, onClose }: Props) => {
             </Button>
             {shown && shown.count > 1 ? (
               <Button
-                intent="outline"
                 size="lg"
+                intent="outline"
                 borderRadius="$pill"
                 accessibilityLabel={all}
                 accessibilityHint={t("a11y.qada.completeAllHint")}
@@ -83,11 +108,11 @@ export const BatchActionsSheet = ({ batch, onClose }: Props) => {
               </Button>
             ) : null}
             <Button
-              intent="destructive"
               size="lg"
+              intent="destructive"
               accessibilityLabel={t("common.delete")}
               accessibilityHint={t("a11y.qada.deleteHint")}
-              onPress={act(deleteEntry, light)}>
+              onPress={remove}>
               <Button.Text>{t("common.delete")}</Button.Text>
             </Button>
           </VStack>

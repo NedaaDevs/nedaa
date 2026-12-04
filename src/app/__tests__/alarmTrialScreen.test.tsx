@@ -1,3 +1,4 @@
+import { styleOf, type HostElement } from "@/test-helpers/text";
 import { existsSync } from "fs";
 import { join } from "path";
 import { Platform } from "react-native";
@@ -10,7 +11,7 @@ import { Theme } from "tamagui";
 import AlarmTrialRoute from "@/app/alarm-trial";
 import TaskPicker from "@/components/alarm/TaskPicker";
 import { ALARM_TYPE, alarmSettingsHref, isAlarmScreenPath } from "@/constants/Alarm";
-import { RINGING_PART } from "@/constants/AlarmRinging";
+import { RINGING_MAX_WIDTH, RINGING_PART } from "@/constants/AlarmRinging";
 import { BRIGHTNESS, RINGING_GROUND } from "@/constants/Palette";
 import { WAKE_TASK_ID, WAKE_TASK_MAX_STACK, type WakeTaskId } from "@/constants/WakeTask";
 import {
@@ -135,6 +136,13 @@ describe("AlarmTrialRoute", () => {
   it("is no alarm screen, and its path is a route", () => {
     expect(isAlarmScreenPath(TASK_TRIAL_PATH)).toBe(false);
     expect(existsSync(join(REPO_ROOT, "src", "app", `${TASK_TRIAL_PATH}.tsx`))).toBe(true);
+  });
+
+  it("caps the trial task at the ringing column width", async () => {
+    await open(WAKE_TASK_ID.MATH);
+    let node: HostElement | null = screen.getByTestId(TASK_SHELL_PART.TRIAL_STRIP);
+    while (node && styleOf(node)?.maxWidth !== RINGING_MAX_WIDTH) node = node.parent;
+    expect(node).not.toBeNull();
   });
 
   it("runs the one task its link names, then finishes with a way back", async () => {

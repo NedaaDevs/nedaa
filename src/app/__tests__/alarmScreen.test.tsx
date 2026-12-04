@@ -1,3 +1,4 @@
+import { styleOf, type HostElement } from "@/test-helpers/text";
 import { act, screen, userEvent } from "@testing-library/react-native";
 import { AccessibilityInfo } from "react-native";
 import { withRepeat } from "react-native-reanimated";
@@ -6,7 +7,7 @@ import { Theme } from "tamagui";
 
 import AlarmTriggeredScreen from "@/app/alarm";
 import { COUNTDOWN_PART } from "@/components/ui/countdown";
-import { RINGING_PART } from "@/constants/AlarmRinging";
+import { RINGING_MAX_WIDTH, RINGING_PART } from "@/constants/AlarmRinging";
 import { BRIGHTNESS, NEDAA_DARK, NEDAA_LIGHT, RINGING_GROUND } from "@/constants/Palette";
 import { OTHER_TIMING, PRAYER_ID } from "@/constants/Prayer";
 import {
@@ -445,6 +446,14 @@ describe("AlarmTriggeredScreen", () => {
   });
 
   describe("the task", () => {
+    it("caps the running task at the ringing column width", async () => {
+      await renderWithTheme(<AlarmTriggeredScreen />);
+      await userEvent.press(screen.getByRole("button", { name: mockLabel.START }));
+      let node: HostElement | null = screen.getByRole("button", { name: mockLabel.SOUNDING });
+      while (node && styleOf(node)?.maxWidth !== RINGING_MAX_WIDTH) node = node.parent;
+      expect(node).not.toBeNull();
+    });
+
     it("opens over the ringing screen, and back returns to it", async () => {
       const user = userEvent.setup();
       await renderWithTheme(<AlarmTriggeredScreen />);

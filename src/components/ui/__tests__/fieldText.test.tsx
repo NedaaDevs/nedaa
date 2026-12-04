@@ -6,6 +6,7 @@ import { Actionsheet, ActionsheetContent } from "@/components/ui/actionsheet";
 import { INPUT_SIZE, Input, type InputSize } from "@/components/ui/input";
 import { SearchField } from "@/components/ui/search-field";
 import { SHEET_INPUT_TEXT, SheetInput } from "@/components/ui/sheet-input";
+import { tokenLine } from "@/components/ui/text/sizing";
 import { Text } from "@/components/ui/text";
 import { TEXT_SIZE_MULTIPLIERS } from "@/constants/TextSize";
 import { TextScaleContext } from "@/hooks/useTextScale";
@@ -31,10 +32,10 @@ const inSheet = (ui: ReactElement) => (
     <ActionsheetContent>{ui}</ActionsheetContent>
   </Actionsheet>
 );
-// Each place with the floor its field sets: Input's, or none for SheetInput.
+// Both fields rely on the search row for their touch floor.
 const PLACES = [
-  ["on a screen", onScreen, () => getTokenValue(INPUT_SIZE.md.minHeight, "size")],
-  ["in a sheet", inSheet, () => undefined],
+  ["on a screen", onScreen],
+  ["in a sheet", inSheet],
 ] as const;
 
 const search = <SearchField value="" onChangeText={() => {}} placeholder={FIELD} />;
@@ -61,7 +62,6 @@ const renderPair = async (
 
 const fontOf = (element: HostElement) => styleOf(element)?.fontSize;
 const faceOf = (element: HostElement) => styleOf(element)?.fontFamily;
-const lineOf = (element: HostElement) => Number(styleOf(element)?.lineHeight);
 
 describe.each(STEPS)("at text scale %s", (m) => {
   it.each(SIZES)("the %s Input sets its text as Text does", async (size) => {
@@ -96,21 +96,24 @@ describe.each(STEPS)("at text scale %s", (m) => {
     expect(fontOf(field)).toBe(fontOf(line));
   });
 
-  it.each(PLACES)(
-    "the search pill %s sets its text as the md Input",
-    async (_place, place, floor) => {
-      const { field, line } = await renderPair(
-        m,
-        search,
-        <Text size={INPUT_SIZE.md.text}>{SAMPLE}</Text>,
-        place
-      );
+  it.each(PLACES)("the search pill %s sets its text as the md Input", async (_place, place) => {
+    const { field, line } = await renderPair(
+      m,
+      search,
+      <Text size={INPUT_SIZE.md.text}>{SAMPLE}</Text>,
+      place
+    );
 
-      expect(styleOf(field)?.minHeight).toBe(floor());
-      expect(fontOf(field)).toBe(fontOf(line));
-      expect(lineRoomOf(field)).toBeGreaterThanOrEqual(lineOf(line));
-    }
-  );
+    expect(styleOf(field)?.minHeight ?? 0).toBe(0);
+    expect(fontOf(field)).toBe(fontOf(line));
+    expect(styleOf(field.parent!)?.minHeight).toBe(getTokenValue("$target", "size"));
+    expect(styleOf(field.parent!)?.height).toBeUndefined();
+    expect(styleOf(field.parent!)?.maxHeight).toBeUndefined();
+    expect(lineRoomOf(field)).toBeGreaterThanOrEqual(tokenLine(m, INPUT_SIZE.md.text).lineHeight);
+    expect(styleOf(field)?.height).not.toBe("100%");
+    // The whole pill takes the tap.
+    expect(styleOf(field)?.alignSelf).toBe("stretch");
+  });
 
   it("a SheetInput sets its own text as Text does", async () => {
     const { field, line } = await renderPair(

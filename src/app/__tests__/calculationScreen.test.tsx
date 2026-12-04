@@ -134,6 +134,15 @@ describe("Calculation screen", () => {
     applied({ method: MAKKAH.id });
   });
 
+  it("renders all five prayer preview cells", async () => {
+    await renderCalculation();
+    expect(timeOf(PRAYER_ID.FAJR)).toHaveTextContent("04:33");
+    expect(timeOf(PRAYER_ID.DHUHR)).toHaveTextContent("11:53");
+    expect(timeOf(PRAYER_ID.ASR)).toHaveTextContent("15:12");
+    expect(timeOf(PRAYER_ID.MAGHRIB)).toHaveTextContent("17:40");
+    expect(timeOf(PRAYER_ID.ISHA)).toHaveTextContent("19:10");
+  });
+
   it("names the place the choices calculate for", async () => {
     await renderCalculation();
 
@@ -442,6 +451,16 @@ describe("Calculation screen", () => {
     expect(button(new RegExp(t("settings.calculation.asr.options.hanafi.name")))).toBeTruthy();
   });
 
+  it("keeps the applied Asr time while a drafted school waits", async () => {
+    await renderCalculation();
+    const appliedTime = timeOf(PRAYER_ID.ASR).props.children;
+    await userEvent.press(button(new RegExp(t("settings.calculation.asr.title"))));
+    await userEvent.press(radio(new RegExp(t("settings.calculation.asr.options.hanafi.name"))));
+    expect(draft()?.madhab).toBe(ASR_SCHOOL.HANAFI);
+    expect(screen.getByText(t("settings.calculation.today.pending"))).toBeTruthy();
+    expect(timeOf(PRAYER_ID.ASR).props.children).toEqual(appliedTime);
+  });
+
   it("drafts the midnight rule from its sheet", async () => {
     await renderCalculation();
 
@@ -515,11 +534,25 @@ describe("Calculation screen", () => {
     await renderCalculation();
 
     await userEvent.press(button(new RegExp(t("settings.calculation.tuning.title"))));
+    await userEvent.press(button(t("otherTimings.title")));
+    const sunset = screen.getByRole("adjustable", { name: t("otherTimings.sunset") });
+    await act(() =>
+      sunset.props.onAccessibilityAction({ nativeEvent: { actionName: "increment" } })
+    );
+    await userEvent.press(screen.getByTestId(ACTIONSHEET_PART.CLOSE));
+
+    expect(screen.getByText(t("settings.calculation.today.adjusted"))).toBeTruthy();
+  });
+
+  it("moves a previewed Asr with its drafted adjustment", async () => {
+    await renderCalculation();
+
+    await userEvent.press(button(new RegExp(t("settings.calculation.tuning.title"))));
     const asr = screen.getByRole("adjustable", { name: t("prayerTimes.asr") });
     await act(() => asr.props.onAccessibilityAction({ nativeEvent: { actionName: "increment" } }));
     await userEvent.press(screen.getByTestId(ACTIONSHEET_PART.CLOSE));
 
-    expect(screen.getByText(t("settings.calculation.today.adjusted"))).toBeTruthy();
+    expect(timeOf(PRAYER_ID.ASR)).toHaveTextContent("15:13");
   });
 
   it("names Friday's Dhuhr as Today does", async () => {

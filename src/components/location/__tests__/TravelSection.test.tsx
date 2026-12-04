@@ -89,17 +89,13 @@ describe("the travel setting", () => {
     );
   });
 
-  it("offers asking, a coming-later update and no updates, in that order, as one radio group", async () => {
+  it("offers only working travel options in one radio group", async () => {
     await renderSection();
 
     expect(screen.getAllByRole("radio").map((row) => row.props.accessibilityLabel)).toEqual([
       t("a11y.join", {
         first: t("location.travel.ask.title"),
         second: t("location.travel.ask.note"),
-      }),
-      t("a11y.join", {
-        first: t("location.travel.auto.title"),
-        second: t("location.travel.comingLater"),
       }),
       t("a11y.join", {
         first: t("location.travel.off.title"),
@@ -126,17 +122,12 @@ describe("the travel setting", () => {
 
     expect(
       screen.getAllByRole("radio").map((row) => row.props.accessibilityState.selected)
-    ).toEqual([true, false, false]);
+    ).toEqual([true, false]);
   });
 
-  it("holds Update by itself still", async () => {
+  it("enables every offered option", async () => {
     await renderSection();
-
-    expect(radio("location.travel.auto.title")).toBeDisabled();
-    await userEvent.setup().press(radio("location.travel.auto.title"));
-
-    expect(useLocationStore.getState().travelMode).toBe(TRAVEL_MODE.ASK);
-    expect(firedHaptics()).toEqual([]);
+    for (const row of screen.getAllByRole("radio")) expect(row).toBeEnabled();
   });
 
   it.each<[TravelMode, ParseKeys]>([
