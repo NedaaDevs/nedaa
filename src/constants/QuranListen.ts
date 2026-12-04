@@ -2,6 +2,12 @@
 export const SURAH_DOWNLOAD_STATE = {
   NONE: "none",
   DOWNLOADING: "downloading",
+  /** In the queue behind another transfer. */
+  WAITING: "waiting",
+  /** In the queue, held until the phone is off mobile data. */
+  WAITING_WIFI: "waitingWifi",
+  /** The last transfer failed; a retry continues from its resume point. */
+  FAILED: "failed",
   /** An interrupted transfer that kept its resume point. */
   PAUSED: "paused",
   DONE: "done",
@@ -33,6 +39,10 @@ export const QURAN_LISTEN_SIZE = {
   CONTROL_BORDER: 1.5,
   /** A reciter's mark in the reciter sheet. */
   SHEET_MARK: 40,
+  /** A row in Downloads, shorter than the landing's. */
+  DOWNLOAD_ROW_MIN_HEIGHT: 60,
+  /** A voice's mark beside its heading in Downloads. */
+  VOICE_MARK: 32,
 } as const;
 
 /** The style most reciters record in, named only when it tells them apart. */
@@ -43,6 +53,17 @@ export const RECITER_PICK_CLOSE_MS = 160;
 
 /** The playing row's tint fades in over this long. */
 export const PLAYING_TINT_FADE_MS = 160;
+
+/** The screen-reader actions on a Listen row, by their native names. */
+export const QURAN_LISTEN_ROW_ACTION = {
+  ACTIONS: "longpress",
+  PLAY: "play",
+  DOWNLOAD: "download",
+  DELETE: "delete",
+} as const;
+
+export type QuranListenRowAction =
+  (typeof QURAN_LISTEN_ROW_ACTION)[keyof typeof QURAN_LISTEN_ROW_ACTION];
 
 /** Rows the loading list draws before the recitation arrives. */
 export const SKELETON_ROWS = 8;
@@ -64,4 +85,5 @@ export const QURAN_LISTEN_TEST_ID = {
   RECITER_OPTION: "quran-listen-reciter-option",
   STYLE_CHIP: "quran-listen-style-chip",
   FIRST_VISIT: "quran-listen-first-visit",
+  DOWNLOAD_ALL: "quran-listen-download-all",
 } as const;

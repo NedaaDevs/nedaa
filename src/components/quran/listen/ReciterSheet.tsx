@@ -33,7 +33,7 @@ import { quranAudioDownload } from "@/services/quran-audio/quranAudioDownload";
 import { quranReciterRegistry } from "@/services/quran-audio/quranReciterRegistry";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import type { QuranRecitation, QuranReciter } from "@/types/quran-audio";
-import { isMurattal, recitationStyleKey } from "@/utils/quranListen";
+import { isMurattal, recitationStyleKey, surahsOnDevice } from "@/utils/quranListen";
 import { localizedSurahName } from "@/utils/surahName";
 import { foldArabic } from "@/utils/tashkeel";
 
@@ -115,8 +115,7 @@ const ReciterOption = ({ option, checkedId, saved, offline, onPick }: RowProps) 
   const single = recs.length === 1;
   const murattalOnly = recs.every((rec) => isMurattal(rec.style));
 
-  const count =
-    option.saved > 0 ? t("quran.listen.reciterSheet.onDevice", { count: option.saved }) : null;
+  const count = option.saved > 0 ? surahsOnDevice(t, option.saved) : null;
   // The style is said in every case; it shows only when it tells reciters apart.
   const shownStyle = single && !murattalOnly ? styleOf(recs[0]) : null;
   const meta = off

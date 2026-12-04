@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { CheckCircle2, Download, Pause } from "lucide-react-native";
+import { CheckCircle2, Clock, Download, Pause, RotateCcw } from "lucide-react-native";
 
 import { Icon } from "@/components/ui/icon";
 import { Pressable } from "@/components/ui/pressable";
@@ -11,7 +11,7 @@ import {
   type SurahDownloadState,
 } from "@/constants/QuranListen";
 import { formatNumberToLocale } from "@/utils/number";
-import { spokenMegabytes, wholePercent } from "@/utils/quranListen";
+import { canStartDownload, downloadSpokenLabel, wholePercent } from "@/utils/quranListen";
 
 /** The icon a download control draws on its own. */
 const ICON = 22;
@@ -31,7 +31,7 @@ type Props = {
   onPause: () => void;
 };
 
-/** A row's download target: start, pause, resume, or the on-device mark. */
+/** A row's download control: start, pause, resume, retry, or a saved mark. */
 export const DownloadControl = ({
   state,
   fraction,
@@ -63,25 +63,25 @@ export const DownloadControl = ({
 
   const running = state === SURAH_DOWNLOAD_STATE.DOWNLOADING;
   const paused = state === SURAH_DOWNLOAD_STATE.PAUSED;
+  const failed = state === SURAH_DOWNLOAD_STATE.FAILED;
+  const waiting =
+    state === SURAH_DOWNLOAD_STATE.WAITING || state === SURAH_DOWNLOAD_STATE.WAITING_WIFI;
   // A paused surah's fraction is lost on relaunch; its ring then shows no amount.
   const known = fraction !== undefined;
-  const label = running
-    ? t("a11y.quran.listen.pauseSurahDownload", { name, percent })
-    : paused
-      ? known
-        ? t("a11y.quran.listen.resumeSurahDownload", { name, percent })
-        : t("a11y.quran.listen.resumeSurahDownloadNoPercent", { name })
-      : sizeBytes > 0
-        ? t("a11y.quran.listen.downloadSurahNamed", {
-            name,
-            size: formatNumberToLocale(String(spokenMegabytes(sizeBytes))),
-          })
-        : t("a11y.quran.listen.downloadSurahUnsized", { name });
+  const spokenLabel = (): string => {
+    if (running) return t("a11y.quran.listen.pauseSurahDownload", { name, percent });
+    if (waiting) return t("a11y.quran.listen.cancelWaitingSurah", { name });
+    if (failed) return t("a11y.quran.listen.retrySurahDownload", { name });
+    if (paused && known) return t("a11y.quran.listen.resumeSurahDownload", { name, percent });
+    if (paused) return t("a11y.quran.listen.resumeSurahDownloadNoPercent", { name });
+    return downloadSpokenLabel(t, name, sizeBytes);
+  };
 
   return (
     <Pressable
       testID={QURAN_LISTEN_TEST_ID.DOWNLOAD}
-      onPress={running ? onPause : onDownload}
+      // A tap on a running or waiting surah stops it; a waiting one leaves the queue.
+      onPress={canStartDownload(state) ? onDownload : onPause}
       width="$target"
       height="$target"
       borderRadius="$pill"
@@ -89,7 +89,7 @@ export const DownloadControl = ({
       justifyContent="center"
       pressStyle={{ backgroundColor: "$pressed" }}
       accessibilityRole="button"
-      accessibilityLabel={label}>
+      accessibilityLabel={spokenLabel()}>
       {running || (paused && known) ? (
         <VStack alignItems="center" justifyContent="center">
           <Ring
@@ -103,8 +103,15 @@ export const DownloadControl = ({
             <Icon as={running ? Pause : Download} size={RING_ICON} color="$fg" />
           </VStack>
         </VStack>
+      ) : waiting ? (
+        <VStack alignItems="center" justifyContent="center">
+          <Ring progress={0} size="download" color="$accent" track="$handle" dashed />
+          <VStack position="absolute">
+            <Icon as={Clock} size={RING_ICON} color="$fg" />
+          </VStack>
+        </VStack>
       ) : (
-        <Icon as={Download} size={ICON} color="$fg" />
+        <Icon as={failed ? RotateCcw : Download} size={ICON} color="$fg" />
       )}
     </Pressable>
   );

@@ -13,6 +13,7 @@ import { QuranContentDB } from "@/services/quran-content-db";
 import { quranAudioDownload } from "@/services/quran-audio/quranAudioDownload";
 import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
 import { quranReciterRegistry } from "@/services/quran-audio/quranReciterRegistry";
+import { useIsCellular } from "@/hooks/useIsCellular";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { useQuranDownloadStore } from "@/stores/quranDownload";
 import { usePreferencesStore } from "@/stores/preferences";
@@ -31,7 +32,7 @@ jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/re
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
 jest.mock("@/hooks/useIsOffline", () => jest.requireActual("@/test-helpers/offlineMock"));
 jest.mock("@/components/quran/listen/QuranMiniPlayer", () => ({ QuranMiniPlayer: () => null }));
-jest.mock("@/components/quran/listen/DownloadsDrawer", () => ({ DownloadsDrawer: () => null }));
+jest.mock("@/hooks/useIsCellular", () => ({ useIsCellular: jest.fn(() => false) }));
 jest.mock("@/services/quran-content-db", () => ({
   QuranContentDB: { getAllSurahs: jest.fn() },
 }));
@@ -123,6 +124,8 @@ describe("Quran Listening", () => {
   beforeAll(() => usePreferencesStore.setState({ useWesternNumerals: true }));
   beforeEach(() => {
     jest.clearAllMocks();
+    // clearAllMocks keeps implementations, so a test's mobile data would leak on.
+    jest.mocked(useIsCellular).mockReturnValue(false);
     resetOffline();
     jest.mocked(quranReciterRegistry.resolveListenRecitation).mockResolvedValue(RECITATION);
     jest.mocked(quranReciterRegistry.reciterOf).mockResolvedValue({
@@ -147,6 +150,9 @@ describe("Quran Listening", () => {
       recitationId: RECITATION.id,
       downloaded: [],
       downloading: [],
+      queued: [],
+      failed: {},
+      wifiWait: {},
       progress: {},
       resumeStates: {},
     });
@@ -194,7 +200,44 @@ describe("Quran Listening", () => {
         name: t("a11y.quran.listen.downloadSurahNamed", { name: "Al-Fatihah", size: "24" }),
       })
     );
-    expect(store.downloadOne).toHaveBeenCalledWith(RECITATION, 1);
+    expect(store.downloadOne).toHaveBeenCalledWith(RECITATION, 1, undefined);
+  });
+
+  it("on mobile data, asks first and holds the download for Wi-Fi by default", async () => {
+    jest.mocked(useIsCellular).mockReturnValue(true);
+    await renderScreen();
+    await screen.findByTestId(QURAN_LISTEN_TEST_ID.RECITER);
+
+    await userEvent.press(
+      screen.getByRole("button", {
+        name: t("a11y.quran.listen.downloadSurahNamed", { name: "Al-Fatihah", size: "24" }),
+      })
+    );
+    expect(store.downloadOne).not.toHaveBeenCalled();
+    expect(screen.getByText(t("quran.listen.cellular.title"))).toBeTruthy();
+
+    await userEvent.press(screen.getByRole("button", { name: t("quran.listen.cellular.wait") }));
+    expect(store.downloadOne).toHaveBeenCalledWith(RECITATION, 1, { waitForWifi: true });
+  });
+
+  // Surahs near the top, so the list has drawn their rows.
+  it("shows a waiting surah, one waiting for Wi-Fi and a failed one in their rows", async () => {
+    useQuranDownloadStore.setState({
+      queued: [`${RECITATION.id}:2`, `${RECITATION.id}:3`],
+      wifiWait: { [`${RECITATION.id}:3`]: true },
+      failed: { [`${RECITATION.id}:1`]: true },
+    });
+    await renderScreen();
+    await screen.findByTestId(QURAN_LISTEN_TEST_ID.RECITER);
+
+    expect(screen.getByText(t("quran.listen.rowState.waiting"))).toBeTruthy();
+    expect(screen.getByText(t("quran.listen.rowState.waitingWifi"))).toBeTruthy();
+    expect(screen.getByText(t("quran.listen.rowState.failed"))).toBeTruthy();
+    expect(
+      screen.getByRole("button", {
+        name: t("a11y.quran.listen.retrySurahDownload", { name: "Al-Fatihah" }),
+      })
+    ).toBeTruthy();
   });
 
   it("finds a surah by name, and says when none matches", async () => {

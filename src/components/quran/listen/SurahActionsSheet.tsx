@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Play, Trash2 } from "lucide-react-native";
+import { Download, Play, Trash2 } from "lucide-react-native";
 
 import {
   Actionsheet,
@@ -16,6 +16,7 @@ import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 import { QURAN_LISTEN_SIZE, QURAN_LISTEN_TEST_ID } from "@/constants/QuranListen";
 import { formatFileSizeLocale } from "@/utils/number";
+import { downloadSpokenLabel } from "@/utils/quranListen";
 import { localizedSurahName, metadataFontFamily } from "@/utils/surahName";
 
 /** An action's icon. */
@@ -68,8 +69,11 @@ type Props = {
   surah: number | null;
   /** Whether the surah is saved on the device, which offers the delete. */
   saved: boolean;
+  /** Whether a download can start or resume, which offers it. */
+  downloadable: boolean;
   sizeBytes: number;
   onPlay: (surah: number) => void;
+  onDownload: (surah: number) => void;
   onDelete: (surah: number) => void;
   onClose: () => void;
 };
@@ -78,8 +82,10 @@ type Props = {
 export const SurahActionsSheet = ({
   surah,
   saved,
+  downloadable,
   sizeBytes,
   onPlay,
+  onDownload,
   onDelete,
   onClose,
 }: Props) => {
@@ -90,6 +96,7 @@ export const SurahActionsSheet = ({
   if (surah !== null && surah !== shown) setShown(surah);
   const name = shown !== null ? localizedSurahName(shown) : "";
 
+  const size = sizeBytes > 0 ? formatFileSizeLocale(sizeBytes, t) : undefined;
   const act = (run: (surah: number) => void) => () => {
     if (surah === null) return;
     onClose();
@@ -120,11 +127,20 @@ export const SurahActionsSheet = ({
           </HStack>
           <ListGroup>
             <Action icon={Play} label={t("common.play")} onPress={act(onPlay)} />
+            {downloadable ? (
+              <Action
+                icon={Download}
+                label={t("quran.listen.download")}
+                detail={size}
+                spoken={downloadSpokenLabel(t, name, sizeBytes)}
+                onPress={act(onDownload)}
+              />
+            ) : null}
             {saved ? (
               <Action
                 icon={Trash2}
                 label={t("quran.listen.deleteFromDevice")}
-                detail={sizeBytes > 0 ? formatFileSizeLocale(sizeBytes, t) : undefined}
+                detail={size}
                 spoken={t("a11y.quran.listen.deleteSurah", { name })}
                 danger
                 onPress={act(onDelete)}

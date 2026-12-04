@@ -1,7 +1,12 @@
+import { StyleSheet } from "react-native";
 import { act, fireEvent, screen, userEvent } from "@testing-library/react-native";
 
 import { SurahListRow, type RowPlayback } from "@/components/quran/listen/SurahListRow";
-import { QURAN_LISTEN_TEST_ID, SURAH_DOWNLOAD_STATE } from "@/constants/QuranListen";
+import {
+  QURAN_LISTEN_ROW_ACTION,
+  QURAN_LISTEN_TEST_ID,
+  SURAH_DOWNLOAD_STATE,
+} from "@/constants/QuranListen";
 import type { SurahDownloadState } from "@/constants/QuranListen";
 import { AppLocale } from "@/enums/app";
 import { RevelationPlace } from "@/enums/quran";
@@ -177,11 +182,70 @@ describe("SurahListRow", () => {
     const row = screen.getByRole("button", { name: /^Al-Kahf, / });
 
     expect(row.props.accessibilityActions).toContainEqual({
-      name: "delete",
+      name: QURAN_LISTEN_ROW_ACTION.DELETE,
       label: t("a11y.quran.listen.deleteSurah", { name: "Al-Kahf" }),
     });
-    fireEvent(row, "accessibilityAction", { nativeEvent: { actionName: "delete" } });
+    expect(row.props.accessibilityActions).not.toContainEqual(
+      expect.objectContaining({ name: QURAN_LISTEN_ROW_ACTION.DOWNLOAD })
+    );
+    await fireEvent(row, "accessibilityAction", {
+      nativeEvent: { actionName: QURAN_LISTEN_ROW_ACTION.DELETE },
+    });
     expect(handlers.onDelete).toHaveBeenCalledWith(AL_KAHF);
+  });
+
+  it("says a queued surah is waiting, and a tap takes it out of the queue", async () => {
+    await renderRow({ state: SURAH_DOWNLOAD_STATE.WAITING });
+
+    expect(screen.getByText(t("quran.listen.rowState.waiting"))).toBeTruthy();
+    await userEvent.press(
+      screen.getByRole("button", {
+        name: t("a11y.quran.listen.cancelWaitingSurah", { name: "Al-Kahf" }),
+      })
+    );
+    expect(handlers.onPause).toHaveBeenCalledWith(AL_KAHF);
+  });
+
+  it("says a surah held for Wi-Fi is waiting for it", async () => {
+    await renderRow({ state: SURAH_DOWNLOAD_STATE.WAITING_WIFI });
+
+    expect(screen.getByText(t("quran.listen.rowState.waitingWifi"))).toBeTruthy();
+    expect(
+      screen.getByRole("button", {
+        name: new RegExp(`${t("a11y.quran.listen.state.waitingWifi")}$`),
+      })
+    ).toBeTruthy();
+  });
+
+  it("says a download failed, and a tap tries it again", async () => {
+    await renderRow({ state: SURAH_DOWNLOAD_STATE.FAILED });
+
+    expect(screen.getByText(t("quran.listen.rowState.failed"))).toBeTruthy();
+    await userEvent.press(
+      screen.getByRole("button", {
+        name: t("a11y.quran.listen.retrySurahDownload", { name: "Al-Kahf" }),
+      })
+    );
+    expect(handlers.onDownload).toHaveBeenCalledWith(AL_KAHF);
+  });
+
+  it("offers the screen reader Play and Download on a surah not saved", async () => {
+    await renderRow();
+    const row = screen.getByRole("button", { name: /^Al-Kahf, / });
+    const names = row.props.accessibilityActions.map((a: { name: string }) => a.name);
+
+    expect(names).toEqual(
+      expect.arrayContaining([QURAN_LISTEN_ROW_ACTION.PLAY, QURAN_LISTEN_ROW_ACTION.DOWNLOAD])
+    );
+    expect(names).not.toContain(QURAN_LISTEN_ROW_ACTION.DELETE);
+    await fireEvent(row, "accessibilityAction", {
+      nativeEvent: { actionName: QURAN_LISTEN_ROW_ACTION.PLAY },
+    });
+    await fireEvent(row, "accessibilityAction", {
+      nativeEvent: { actionName: QURAN_LISTEN_ROW_ACTION.DOWNLOAD },
+    });
+    expect(handlers.onPress).toHaveBeenCalledWith(AL_KAHF);
+    expect(handlers.onDownload).toHaveBeenCalledWith(AL_KAHF);
   });
 
   it("draws no mark on a saved surah while the list shows only those", async () => {
@@ -219,5 +283,23 @@ describe("SurahListRow", () => {
 
     expect(screen.queryByTestId(QURAN_LISTEN_TEST_ID.EDGE_BAR)).toBeNull();
     expect(screen.queryByTestId(QURAN_LISTEN_TEST_ID.ROW_STATE)).toBeNull();
+  });
+
+  // The playback line is about the player, not the transfer behind it.
+  it("draws the playback line in the plain colour while the download has failed", async () => {
+    const playback = { playing: true, loading: false, position: 12, duration: 3510 };
+    const lineColour = () =>
+      StyleSheet.flatten(
+        screen.getByText(/0:12/, { exact: false }).props.style as Parameters<
+          typeof StyleSheet.flatten
+        >[0]
+      )?.color;
+
+    await renderRow({ playback, state: SURAH_DOWNLOAD_STATE.NONE });
+    const plain = lineColour();
+    screen.unmount();
+    await renderRow({ playback, state: SURAH_DOWNLOAD_STATE.FAILED });
+
+    expect(lineColour()).toBe(plain);
   });
 });
