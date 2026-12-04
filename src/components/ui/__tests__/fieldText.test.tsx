@@ -104,9 +104,9 @@ describe.each(STEPS)("at text scale %s", (m) => {
       place
     );
 
-    expect(styleOf(field)?.minHeight ?? 0).toBe(0);
+    // The field holds the floor; the pill grows around it and its border.
+    expect(styleOf(field)?.minHeight).toBe(getTokenValue("$target", "size"));
     expect(fontOf(field)).toBe(fontOf(line));
-    expect(styleOf(field.parent!)?.minHeight).toBe(getTokenValue("$target", "size"));
     expect(styleOf(field.parent!)?.height).toBeUndefined();
     expect(styleOf(field.parent!)?.maxHeight).toBeUndefined();
     expect(lineRoomOf(field)).toBeGreaterThanOrEqual(tokenLine(m, INPUT_SIZE.md.text).lineHeight);

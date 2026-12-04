@@ -24,18 +24,19 @@ export const endRoomOf = (element: HostElement): number => {
   return typeof room === "number" ? room : 0;
 };
 
-/** Room at the row’s fixed height or floor, less vertical padding and border. */
+/** Room a field has for its line: a pinned row's inside, else the field's own floor. */
 export const lineRoomOf = (field: HostElement): number => {
   const row = field.parent ? styleOf(field.parent) : undefined;
-  const padding = (side: unknown) => Number(side ?? row?.paddingVertical ?? row?.padding ?? 0);
-  const border = (side: unknown) => Number(side ?? row?.borderWidth ?? 0);
+  if (row?.height === undefined) return Number(styleOf(field)?.minHeight);
+  const padding = (side: unknown) => Number(side ?? row.paddingVertical ?? row.padding ?? 0);
+  const border = (side: unknown) => Number(side ?? row.borderWidth ?? 0);
 
   return (
-    Number(row?.height ?? row?.minHeight) -
-    padding(row?.paddingTop) -
-    padding(row?.paddingBottom) -
-    border(row?.borderTopWidth) -
-    border(row?.borderBottomWidth)
+    Number(row.height) -
+    padding(row.paddingTop) -
+    padding(row.paddingBottom) -
+    border(row.borderTopWidth) -
+    border(row.borderBottomWidth)
   );
 };
 
