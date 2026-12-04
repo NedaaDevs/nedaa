@@ -4,7 +4,13 @@ import { createJSONStorage, devtools, persist } from "zustand/middleware";
 
 import { UmrahDB } from "@/services/umrah-db";
 import { UMRAH_LAPS, UMRAH_STAGES, UMRAH_TIMED_RITES } from "@/constants/UmrahGuide";
-import { UMRAH_FINISH, UMRAH_RESUME, type TimedRite, type UmrahFinish } from "@/enums/umrah";
+import {
+  UMRAH_COUNTED_RITE,
+  UMRAH_FINISH,
+  UMRAH_RESUME,
+  type TimedRite,
+  type UmrahFinish,
+} from "@/enums/umrah";
 import type { ActiveProgress, Gender, MiqatId, StageId, UmrahRecord } from "@/types/umrah";
 import type { UmrahSeed } from "@/screenshot-mode/presets/umrah";
 import { AppLogger } from "@/utils/appLogger";
@@ -119,6 +125,14 @@ const upgradeProgress = (stored: StoredProgress): ActiveProgress => {
   if ("laps" in stored) return stored;
   return fromLapPages("startedAt" in stored ? migrateProgress(stored) : stored);
 };
+
+/** True when every counted rite has its list of count times. */
+const lapsReadable = (laps: unknown): boolean =>
+  typeof laps === "object" &&
+  laps !== null &&
+  Object.values(UMRAH_COUNTED_RITE).every((rite) =>
+    Array.isArray((laps as Record<string, unknown>)[rite])
+  );
 
 export const useUmrahGuideStore = create<UmrahGuideState>()(
   devtools(
@@ -507,6 +521,16 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
             log.e("store", "stored Umrah unreadable", error instanceof Error ? error : undefined);
             return { ...state, activeProgress: null };
           }
+        },
+        // Every launch passes here, migrated or not: an Umrah whose counts
+        // cannot be read is dropped alone, and what waits to be saved stays.
+        merge: (persisted, current) => {
+          const state = persisted as Partial<UmrahGuideState> | undefined;
+          if (state?.activeProgress && !lapsReadable(state.activeProgress.laps)) {
+            log.e("store", "stored Umrah counts unreadable");
+            return { ...current, ...state, activeProgress: null };
+          }
+          return { ...current, ...state };
         },
         partialize: (state) => ({
           activeProgress: state.activeProgress,

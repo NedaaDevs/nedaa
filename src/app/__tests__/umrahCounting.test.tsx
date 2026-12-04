@@ -7,7 +7,9 @@ import { usePathname } from "expo-router";
 import { act, fireEvent, userEvent, within } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 import { getTokenValue } from "tamagui";
+import Storage from "expo-sqlite/kv-store";
 
+import { A11Y_FLAG_EVENT } from "@/constants/Accessibility";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { UMRAH_LAPS, UMRAH_STAGES } from "@/constants/UmrahGuide";
@@ -29,7 +31,7 @@ import { SimulatedClockContext } from "@/hooks/useTodayClock";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
-import { useUmrahGuideStore } from "@/stores/umrahGuide";
+import { UMRAH_GUIDE_STORAGE, useUmrahGuideStore } from "@/stores/umrahGuide";
 import { clearHaptics, HAPTIC } from "@/test-helpers/hapticMock";
 import { layOut } from "@/test-helpers/layout";
 import { ThemeProvider } from "@/test-helpers/theme";
@@ -98,7 +100,12 @@ const open = async (
     activeProgress: counting(stage, counted),
     selectedGender: audience,
   });
-  return renderRouter(
+  return renderStep(stage);
+};
+
+/** The rite's step screen, over whatever the store holds. */
+const renderStep = (stage: CountedRite) =>
+  renderRouter(
     {
       [BACK_DESTINATION.UMRAH.route]: () => <Pathname />,
       "umrah/step": () => <StepScreen />,
@@ -112,7 +119,6 @@ const open = async (
       ),
     }
   );
-};
 
 const holdButton = (name: string) => screen.getByRole("button", { name });
 const hold = (name: string, ms: number) =>
@@ -325,6 +331,42 @@ describe("Undo", () => {
     expect(takeBack()).not.toBeNull();
   });
 
+  it("swaps Undo for the lasting take-back when a screen reader turns on", async () => {
+    const listeners = new Map<string, (on: boolean) => void>();
+    jest.spyOn(AccessibilityInfo, "isScreenReaderEnabled").mockResolvedValue(false);
+    jest.spyOn(AccessibilityInfo, "addEventListener").mockImplementation((event, listener) => {
+      listeners.set(event, listener as (on: boolean) => void);
+      return { remove: () => listeners.delete(event) } as ReturnType<
+        typeof AccessibilityInfo.addEventListener
+      >;
+    });
+    // The real hook, so the OS's change event is what turns the reader on.
+    jest
+      .mocked(useScreenReader)
+      .mockImplementation(
+        jest.requireActual<typeof import("@/hooks/useScreenReader")>("@/hooks/useScreenReader")
+          .useScreenReader
+      );
+    const focus = jest
+      .spyOn(AccessibilityInfo, "sendAccessibilityEvent")
+      .mockImplementation(() => {});
+    await open(UMRAH_STAGE.TAWAF, 2);
+    await hold(roundDone(3), HOLD_MS + 50);
+    expect(undoButton()).not.toBeNull();
+    focus.mockClear();
+
+    await act(() => listeners.get(A11Y_FLAG_EVENT.SCREEN_READER)?.(true));
+
+    expect(undoButton()).toBeNull();
+    expect(
+      within(slot()).getByRole("button", { name: t("umrah.count.takeBackRound") })
+    ).toBeTruthy();
+    await act(() => jest.advanceTimersByTime(UNDO_MS));
+    expect(undoButton()).toBeNull();
+    expect(takeBack()).not.toBeNull();
+    expect(focus).not.toHaveBeenCalled();
+  });
+
   it("says the round was taken back, and puts focus on the hold button", async () => {
     jest.mocked(useScreenReader).mockReturnValue(true);
     const focus = jest
@@ -391,6 +433,29 @@ describe("Undo", () => {
     await view.unmount();
 
     expect(clear).toHaveBeenCalledWith(set.mock.results[at].value);
+  });
+});
+
+describe("a stored Umrah whose counts cannot be read", () => {
+  it("leads back to the guide without a crash, and keeps what waits to be saved", async () => {
+    const pending = [{ id: "waiting" }];
+    jest.mocked(Storage.getItem).mockResolvedValueOnce(
+      JSON.stringify({
+        version: UMRAH_GUIDE_STORAGE.VERSION,
+        state: {
+          activeProgress: { ...counting(UMRAH_STAGE.TAWAF, 2), laps: null },
+          pendingRecords: pending,
+        },
+      })
+    );
+    await act(() => useUmrahGuideStore.persist.rehydrate());
+
+    await renderStep(UMRAH_STAGE.TAWAF);
+
+    expect(screen.getByText(t("umrah.title"))).toBeTruthy();
+    expect(screen.queryByRole("button", { name: roundDone(3) })).toBeNull();
+    expect(store().activeProgress).toBeNull();
+    expect(store().pendingRecords).toEqual(pending);
   });
 });
 
