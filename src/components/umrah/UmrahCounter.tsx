@@ -165,6 +165,9 @@ export const UmrahCounter = ({ step, audience, top, onNext, onPrevious }: Props)
     setSwapped((n) => n + 1);
   };
 
+  // A reader that turns on mid-window gets the lasting take-back at once; the
+  // timer runs out unseen and moves no focus.
+  const undoShown = screenReader ? null : undoFor;
   const shown = lap ?? UMRAH_LAPS;
   // With a count to take back the slot offers that, else the step before.
   const quiet =
@@ -300,9 +303,9 @@ export const UmrahCounter = ({ step, audience, top, onNext, onPrevious }: Props)
           )}
           {/* One fixed slot under the main action, so the hold never moves. */}
           <VStack testID="umrah-count-slot" height={COUNT_SLOT_HEIGHT} justifyContent="center">
-            {undoFor !== null ? (
+            {undoShown !== null ? (
               <UmrahUndoBar
-                message={t(words.counted, { number: digits(String(undoFor)) })}
+                message={t(words.counted, { number: digits(String(undoShown)) })}
                 onUndo={takeBackLast}
               />
             ) : (

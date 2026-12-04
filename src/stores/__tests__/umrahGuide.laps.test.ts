@@ -379,6 +379,22 @@ describe("every stored shape, through a launch", () => {
     expect(progress()).toEqual(stored);
   });
 
+  const counted = v1(UMRAH_STAGE.SAI, stepAt(UMRAH_STAGE.SAI, "sai-laps"));
+  it.each([
+    ["no laps at all", null],
+    ["no Sa'i laps", { [UMRAH_COUNTED_RITE.TAWAF]: [UPDATED] }],
+    ["Tawaf's rounds not a list", { ...noLaps(), [UMRAH_COUNTED_RITE.TAWAF]: 3 }],
+  ])("drops an Umrah with %s, stored by this build or a newer one", async (_, laps) => {
+    for (const version of [UMRAH_GUIDE_STORAGE.VERSION, UMRAH_GUIDE_STORAGE.VERSION + 1]) {
+      useUmrahGuideStore.setState({ activeProgress: null, pendingRecords: [] });
+      await launch(version, { ...counted, laps });
+
+      expect(store().activeProgress).toBeNull();
+      expect(store().pendingRecords).toEqual(PENDING);
+      expect(() => store().countLap()).not.toThrow();
+    }
+  });
+
   it("drops an Umrah it cannot read, and keeps the rest of what was stored", async () => {
     const { visits: _visits, ...unreadable } = v1(UMRAH_STAGE.SAI, 0);
     await launch(1, unreadable);
