@@ -3,7 +3,13 @@ import { AppState, type AppStateStatus } from "react-native";
 import { APP_STATE } from "@/constants/AppState";
 import { SETTINGS_OPEN_GRACE_MS } from "@/constants/Onboarding";
 import { later, outcomeOf } from "@/test-helpers/promises";
-import { APP_LEFT, nextForeground, unlessLeft, waitWhileActive } from "@/utils/appForeground";
+import {
+  APP_LEFT,
+  nextForeground,
+  onForeground,
+  unlessLeft,
+  waitWhileActive,
+} from "@/utils/appForeground";
 
 const listeners: ((status: AppStateStatus) => void)[] = [];
 const remove = jest.fn();
@@ -234,5 +240,70 @@ describe("unlessLeft", () => {
 
     expect(answer.mock.calls).toStrictEqual([[{ value: APP_LEFT }]]);
     expect(read).not.toHaveBeenCalled();
+  });
+});
+
+describe("onForeground", () => {
+  it("calls back each time the app returns from the background", () => {
+    const back = jest.fn();
+    onForeground(back);
+
+    emit(APP_STATE.BACKGROUND);
+    emit(APP_STATE.ACTIVE);
+    emit(APP_STATE.BACKGROUND);
+    emit(APP_STATE.ACTIVE);
+
+    expect(back).toHaveBeenCalledTimes(2);
+  });
+
+  // Face ID, a system alert or the notification shade covers the app; it never left.
+  it("does not call back after the app was only covered", () => {
+    const back = jest.fn();
+    onForeground(back);
+
+    emit(APP_STATE.INACTIVE);
+    emit(APP_STATE.ACTIVE);
+
+    expect(back).not.toHaveBeenCalled();
+  });
+
+  // iOS passes through inactive on the way back from the background.
+  it("calls back on a return that passes through inactive", () => {
+    const back = jest.fn();
+    onForeground(back);
+
+    emit(APP_STATE.BACKGROUND);
+    emit(APP_STATE.INACTIVE);
+    emit(APP_STATE.ACTIVE);
+
+    expect(back).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not call back again when the app is only covered after a return", () => {
+    const back = jest.fn();
+    onForeground(back);
+
+    emit(APP_STATE.BACKGROUND);
+    emit(APP_STATE.ACTIVE);
+    emit(APP_STATE.INACTIVE);
+    emit(APP_STATE.ACTIVE);
+
+    expect(back).toHaveBeenCalledTimes(1);
+  });
+
+  it("calls back on the first return when it starts away", () => {
+    startIn(APP_STATE.BACKGROUND);
+    const back = jest.fn();
+    onForeground(back);
+
+    emit(APP_STATE.ACTIVE);
+
+    expect(back).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops listening once removed", () => {
+    onForeground(jest.fn()).remove();
+
+    expect(listeners).toEqual([]);
   });
 });

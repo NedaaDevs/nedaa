@@ -34,6 +34,18 @@ export const nextForeground = (graceMs: number, signal?: AbortSignal): Promise<v
 // alert, Control Center or the notification shade, over the app.
 const isLeave = (state: string | null | undefined): boolean => state === APP_STATE.BACKGROUND;
 
+/** Calls `listener` each time the app returns from the background. */
+export const onForeground = (listener: () => void): { remove: () => void } => {
+  let away = isLeave(AppState.currentState);
+  return AppState.addEventListener("change", (next: AppStateStatus) => {
+    if (isLeave(next)) away = true;
+    else if (next === APP_STATE.ACTIVE && away) {
+      away = false;
+      listener();
+    }
+  });
+};
+
 /** True after `ms` with the app never in the background; false once it is. */
 export const waitWhileActive = (ms: number): Promise<boolean> =>
   new Promise<boolean>((resolve) => {
