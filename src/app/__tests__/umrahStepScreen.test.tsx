@@ -1,7 +1,7 @@
 // First: expo-router's testing library re-mocks Reanimated as it loads, and
 // the screen must bind to the mock below, not to its empty one.
 import StepScreen from "@/app/umrah/step";
-import { AppState, type AppStateStatus, Text } from "react-native";
+import { Text } from "react-native";
 import { usePathname } from "expo-router";
 import { act, userEvent } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
@@ -21,6 +21,7 @@ import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
 import { useUmrahGuideStore } from "@/stores/umrahGuide";
+import { captureAppState, emitAppState } from "@/test-helpers/appStateMock";
 import { ThemeProvider } from "@/test-helpers/theme";
 import type { ActiveProgress, MiqatId } from "@/types/umrah";
 import { noLaps } from "@/utils/umrahLaps";
@@ -39,8 +40,6 @@ jest.mock("@/services/umrah-db", () => ({
 jest.mock("@/utils/appLogger", () => ({
   AppLogger: { create: () => ({ i: jest.fn(), w: jest.fn(), e: jest.fn() }) },
 }));
-
-type Listener = (state: AppStateStatus) => void;
 
 /** Tuesday 24 November 2026, 9:00 PM in Makkah. */
 const NOW = new Date("2026-11-24T21:00:00+03:00");
@@ -85,10 +84,6 @@ const onStep = (stage: StageId, step: string): ActiveProgress => ({
 
 const Pathname = () => <Text testID="pathname">{usePathname()}</Text>;
 
-let listeners: Listener[];
-// Reaches whoever is subscribed now; the screen may resubscribe between acts.
-const emit = (state: AppStateStatus) => [...listeners].forEach((l) => l(state));
-
 const renderStep = (stageIndex = SAI) =>
   renderRouter(
     {
@@ -108,14 +103,7 @@ const renderStep = (stageIndex = SAI) =>
   );
 
 beforeEach(() => {
-  listeners = [];
-  jest.spyOn(AppState, "addEventListener").mockImplementation((_type, handler) => {
-    const l = handler as Listener;
-    listeners.push(l);
-    return { remove: () => listeners.splice(listeners.indexOf(l), 1) } as ReturnType<
-      typeof AppState.addEventListener
-    >;
-  });
+  captureAppState();
   useAppStore.setState({ locale: AppLocale.EN });
   usePreferencesStore.setState({ useWesternNumerals: true });
   useUmrahGuideStore.setState({ selectedGender: UMRAH_AUDIENCE.MAN, selectedMiqat: null });
@@ -138,8 +126,8 @@ describe("coming back to the step screen", () => {
     useUmrahGuideStore.setState({ activeProgress: onSai(4 * DAY) });
     await renderStep();
 
-    await act(() => emit("background"));
-    await act(() => emit("active"));
+    await act(() => emitAppState("background"));
+    await act(() => emitAppState("active"));
 
     expect(screen.getByTestId("pathname")).toHaveTextContent(BACK_DESTINATION.UMRAH.href);
   });
@@ -148,8 +136,8 @@ describe("coming back to the step screen", () => {
     useUmrahGuideStore.setState({ activeProgress: onSai(2 * HOUR) });
     await renderStep();
 
-    await act(() => emit("background"));
-    await act(() => emit("active"));
+    await act(() => emitAppState("background"));
+    await act(() => emitAppState("active"));
 
     expect(screen.queryByTestId("pathname")).toBeNull();
   });

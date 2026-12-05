@@ -22,7 +22,7 @@ const progress = () => {
   return active;
 };
 
-/** Moves the clock to a time in Makkah (UTC+3) on 23 or 24 November 2026. */
+/** Moves the clock to a time in Makkah (UTC+3) on a day of November 2026. */
 const at = (day: number, time: string) =>
   jest.setSystemTime(new Date(`2026-11-${day}T${time}:00+03:00`));
 const iso = (day: number, time: string) =>
@@ -128,6 +128,35 @@ describe("a rite finished, the next not yet begun", () => {
     expect(progress().visits).toEqual(visits);
   });
 
+  it("drops the rest on a step back, so it is not kept for another rite", () => {
+    inTawaf();
+    at(23, "22:05");
+    store().completeStage();
+    store().startRest();
+
+    store().returnToPreviousStage();
+    expect(progress().resting).toBeUndefined();
+    store().completeStage();
+
+    expect(progress().currentStageIndex).toBe(stageAt(UMRAH_STAGE.IHRAM));
+    expect(progress().resting).toBeUndefined();
+  });
+
+  it("unfinishes a finished rite on a step back, so it is entered and timed again", () => {
+    inTawaf();
+    at(23, "22:05");
+    store().completeStage();
+
+    store().returnToPreviousStage();
+    expect(progress().completedStages).not.toContain(UMRAH_STAGE.TAWAF);
+
+    store().completeStage();
+    store().moveToNextStage();
+    at(23, "22:30");
+    store().enterRite();
+    expect(progress().openVisit).toEqual({ rite: UMRAH_STAGE.TAWAF, enteredAt: iso(23, "22:30") });
+  });
+
   it("does not rest before a rite is finished", () => {
     inTawaf();
     store().startRest();
@@ -205,6 +234,22 @@ describe("Did you finish earlier?", () => {
       rite: UMRAH_STAGE.TAWAF,
       enteredAt: iso(23, "21:10"),
       asked: true,
+    });
+  });
+
+  it("counts the answer as a step, so a visit left after it keeps the hours confirmed", () => {
+    const leave = inTawaf();
+    at(24, "00:10");
+    store().dismissTooLong();
+    expect(progress().updatedAt).toBe(iso(24, "00:10"));
+
+    // Left days later: the visit ends at the last step, the answer.
+    at(28, "09:00");
+    leave();
+    expect(progress().visits.at(-1)).toEqual({
+      rite: UMRAH_STAGE.TAWAF,
+      enteredAt: iso(23, "21:10"),
+      leftAt: iso(24, "00:10"),
     });
   });
 

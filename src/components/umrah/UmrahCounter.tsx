@@ -1,7 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, type ViewInstance } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CircleCheck } from "lucide-react-native";
 
 import { Button } from "@/components/ui/button";
@@ -18,6 +17,7 @@ import { UmrahCountButton } from "@/components/umrah/UmrahCountButton";
 import { UmrahDuaCard } from "@/components/umrah/UmrahDuaCard";
 import { UmrahLapPips } from "@/components/umrah/UmrahLapPips";
 import { UmrahRoundRing } from "@/components/umrah/UmrahRoundRing";
+import { UmrahStepBar } from "@/components/umrah/UmrahStepBar";
 import { UNDO_BAR_HEIGHT, UmrahUndoBar } from "@/components/umrah/UmrahUndoBar";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { SAI_WAY_HEADING, UMRAH_LAPS } from "@/constants/UmrahGuide";
@@ -99,7 +99,6 @@ type Props = {
 /** A rite's seven laps, one hold each; the last can always be taken back. */
 export const UmrahCounter = ({ step, audience, top, onNext, onPrevious }: Props) => {
   const { t } = useTranslation();
-  const insets = useSafeAreaInsets();
   const light = useHaptic(HAPTIC_FEEDBACK.LIGHT);
   const screenReader = useScreenReader();
   const locale = useAppStore((state) => state.locale);
@@ -267,60 +266,58 @@ export const UmrahCounter = ({ step, audience, top, onNext, onPrevious }: Props)
         </ScreenContent>
       </ScrollView>
 
-      <VStack paddingBottom={insets.bottom} backgroundColor="$bar">
-        <VStack gap="$2.5" paddingHorizontal="$group" paddingVertical="$2.5">
-          {full ? (
-            <>
-              <HStack alignItems="center" justifyContent="center" gap="$1.5">
-                <Icon as={CircleCheck} size="sm" color="$fg" />
-                <Text size="md" fontWeight="600" color="$fg">
-                  {t(words.all)}
-                </Text>
-              </HStack>
-              <Button
-                ref={nextRef}
-                size="lg"
-                intent="primary"
-                onPress={onNext}
-                accessibilityRole="button"
-                accessibilityLabel={t(words.next)}>
-                <Button.Text>{t(words.next)}</Button.Text>
-              </Button>
-            </>
-          ) : (
-            <>
-              <UmrahCountButton
-                ref={holdRef}
-                label={holdLabel}
-                instruction={holdInstruction}
-                hint={t("a11y.umrah.count.hint")}
-                onCount={onCount}
-              />
-              <Text size="md" color="$muted" textAlign="center">
-                {leftText(counted)}
+      <UmrahStepBar>
+        {full ? (
+          <>
+            <HStack alignItems="center" justifyContent="center" gap="$1.5">
+              <Icon as={CircleCheck} size="sm" color="$fg" />
+              <Text size="md" fontWeight="600" color="$fg">
+                {t(words.all)}
               </Text>
-            </>
+            </HStack>
+            <Button
+              ref={nextRef}
+              size="lg"
+              intent="primary"
+              onPress={onNext}
+              accessibilityRole="button"
+              accessibilityLabel={t(words.next)}>
+              <Button.Text>{t(words.next)}</Button.Text>
+            </Button>
+          </>
+        ) : (
+          <>
+            <UmrahCountButton
+              ref={holdRef}
+              label={holdLabel}
+              instruction={holdInstruction}
+              hint={t("a11y.umrah.count.hint")}
+              onCount={onCount}
+            />
+            <Text size="md" color="$muted" textAlign="center">
+              {leftText(counted)}
+            </Text>
+          </>
+        )}
+        {/* One fixed slot under the main action, so the hold never moves. */}
+        <VStack testID="umrah-count-slot" height={COUNT_SLOT_HEIGHT} justifyContent="center">
+          {undoShown !== null ? (
+            <UmrahUndoBar
+              message={t(words.counted, { number: digits(String(undoShown)) })}
+              onUndo={takeBackLast}
+            />
+          ) : (
+            <Button
+              intent="link"
+              alignSelf="center"
+              onPress={quiet.onPress}
+              accessibilityRole="button"
+              accessibilityLabel={quiet.label}>
+              <Button.Text>{quiet.label}</Button.Text>
+            </Button>
           )}
-          {/* One fixed slot under the main action, so the hold never moves. */}
-          <VStack testID="umrah-count-slot" height={COUNT_SLOT_HEIGHT} justifyContent="center">
-            {undoShown !== null ? (
-              <UmrahUndoBar
-                message={t(words.counted, { number: digits(String(undoShown)) })}
-                onUndo={takeBackLast}
-              />
-            ) : (
-              <Button
-                intent="link"
-                alignSelf="center"
-                onPress={quiet.onPress}
-                accessibilityRole="button"
-                accessibilityLabel={quiet.label}>
-                <Button.Text>{quiet.label}</Button.Text>
-              </Button>
-            )}
-          </VStack>
         </VStack>
-      </VStack>
+      </UmrahStepBar>
       <SpokenStatus message={said} queue />
     </>
   );

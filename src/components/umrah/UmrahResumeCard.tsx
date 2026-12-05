@@ -10,6 +10,7 @@ import { UmrahRestBegan } from "@/components/umrah/UmrahRiteTime";
 import { SAI_WAY_HEADING, UMRAH_STAGES, UMRAH_TIME_ZONE } from "@/constants/UmrahGuide";
 import { UMRAH_COUNTED_RITE, UMRAH_RESUME, type UmrahResume } from "@/enums/umrah";
 import { useClockTime } from "@/hooks/useClockTime";
+import { useNextRiteText } from "@/hooks/useNextRiteText";
 import { useRiteDoneTitle } from "@/hooks/useRiteDoneTitle";
 import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
@@ -143,19 +144,20 @@ const Started = ({ resume, progress, now, onContinue, onFinish, onStartNew }: St
   };
 
   const finished = finishedRiteOf(progress);
-  const nextRite = finished?.next ? t(finished.next.titleKey) : null;
+  const nextRiteText = useNextRiteText();
+  const ahead = finished?.next ? nextRiteText(finished.next) : null;
   const doneTitle = useRiteDoneTitle();
 
   if (resume === UMRAH_RESUME.LONG_ABSENCE) {
     // Stopped between rites: the rite done is the status, the next the way on.
     const continueLabelOf = () => {
-      if (nextRite) return t("umrah.riteDone.start", { rite: nextRite });
+      if (ahead) return ahead.start;
       if (lapStep) return t("umrah.home.continueFrom", { step: lapStep });
       return t("umrah.home.continueRite", { rite });
     };
     const continueLabel = continueLabelOf();
     const status =
-      finished && nextRite ? doneTitle(finished.stage) : t("umrah.home.stoppedAt", { place });
+      finished && ahead ? doneTitle(finished.stage) : t("umrah.home.stoppedAt", { place });
     return (
       <VStack gap="$group">
         <VStack gap="$2">
@@ -204,20 +206,18 @@ const Started = ({ resume, progress, now, onContinue, onFinish, onStartNew }: St
     );
   }
 
-  if (finished && nextRite) {
+  if (finished && ahead) {
     const restBegan = progress.resting && finished.span ? finished.span.end : null;
     return (
       <VStack gap="$2">
         <Kicker>{t("umrah.home.whereKicker")}</Kicker>
-        <Title>
-          {restBegan ? t("umrah.rest.title", { rite: nextRite }) : doneTitle(finished.stage)}
-        </Title>
+        <Title>{restBegan ? ahead.resting : doneTitle(finished.stage)}</Title>
         {restBegan ? (
           <UmrahRestBegan at={restBegan} />
         ) : (
           <>
             <Text size="md" color="$fg">
-              {t("umrah.nextStage", { name: nextRite })}
+              {ahead.nextLine}
             </Text>
             <Text size="sm" typography="helper" color="$muted" accessibilityLabel={when(true)}>
               {when(false)}

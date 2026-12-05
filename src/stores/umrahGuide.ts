@@ -69,7 +69,7 @@ type UmrahGuideState = {
   enterRite: () => () => void;
   /** Rests after the rite just finished, before the next begins. */
   startRest: () => void;
-  /** Answers "Did you finish earlier?" with no; not asked again this visit. */
+  /** Answers "Did you finish earlier?" with no; not asked again this visit. Counts as a step. */
   dismissTooLong: () => void;
   /** Finishes the rite under way at a time set by hand, held to its limits. */
   endRiteAt: (at: Date) => void;
@@ -133,6 +133,9 @@ const withoutStaleVisit = (progress: ActiveProgress): ActiveProgress =>
   progress.openVisit && progress.completedStages.includes(progress.openVisit.rite)
     ? { ...progress, openVisit: null }
     : progress;
+
+/** The progress with no rest kept: a rest belongs to the rite just finished. */
+const withoutRest = ({ resting: _resting, ...rest }: ActiveProgress): ActiveProgress => rest;
 
 const freshProgress = (now: string, seed?: UmrahSeed): ActiveProgress => ({
   currentStageIndex: seed?.stageIndex ?? 0,
@@ -290,10 +293,9 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
             const nextStageIndex = activeProgress.currentStageIndex + 1;
             if (nextStageIndex < UMRAH_STAGES.length) {
               const now = nowIso();
-              const { resting: _resting, ...rest } = closeVisit(activeProgress, now);
               set({
                 activeProgress: {
-                  ...rest,
+                  ...withoutRest(closeVisit(activeProgress, now)),
                   currentStageIndex: nextStageIndex,
                   currentStepIndex: 0,
                   updatedAt: now,
@@ -310,15 +312,17 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
             const prevStage = UMRAH_STAGES[prevStageIndex];
             if (!prevStage) return;
 
-            // The step back undoes the rite being left: its visits go, so the
-            // rite returned to runs on and no two rites overlap. Back in Ihram,
-            // nothing is timed yet, so the Umrah is timed by its visits from here.
+            // The step back undoes the rite being left: its visits go and it is
+            // unfinished again, so the rite returned to runs on and no two rites
+            // overlap. Back in Ihram, nothing is timed yet, so the Umrah is timed
+            // by its visits from here.
             const leaving = timedRiteAt(activeProgress.currentStageIndex);
+            const undone = [prevStage.id, UMRAH_STAGES[activeProgress.currentStageIndex]?.id];
             const backToUntimed = timedRiteAt(prevStageIndex) === null;
             const now = nowIso();
             set({
               activeProgress: {
-                ...activeProgress,
+                ...withoutRest(activeProgress),
                 visits: activeProgress.visits.filter((visit) => visit.rite !== leaving),
                 laps:
                   leaving && leaving in activeProgress.laps
@@ -328,7 +332,9 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
                 openVisit: null,
                 currentStageIndex: prevStageIndex,
                 currentStepIndex: prevStage.steps.length - 1,
-                completedStages: activeProgress.completedStages.filter((id) => id !== prevStage.id),
+                completedStages: activeProgress.completedStages.filter(
+                  (id) => !undone.includes(id)
+                ),
                 updatedAt: now,
               },
             });
@@ -338,9 +344,8 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
             updateProgress((progress) => {
               const stage = UMRAH_STAGES[progress.currentStageIndex];
               if (!stage || !progress.completedStages.includes(stage.id)) return progress;
-              const { resting: _resting, ...rest } = progress;
               return {
-                ...rest,
+                ...withoutRest(progress),
                 currentStepIndex: reopenStepOf(stage, progress.currentStepIndex),
                 completedStages: progress.completedStages.filter((id) => id !== stage.id),
                 updatedAt: nowIso(),
@@ -437,9 +442,15 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
           },
 
           dismissTooLong: () => {
+            // The answer is the person's last confirmed moment, so `updatedAt`
+            // moves: a visit left after an absence ends here.
             updateProgress((progress) =>
               progress.openVisit && !progress.openVisit.asked
-                ? { ...progress, openVisit: { ...progress.openVisit, asked: true } }
+                ? {
+                    ...progress,
+                    openVisit: { ...progress.openVisit, asked: true },
+                    updatedAt: nowIso(),
+                  }
                 : progress
             );
           },

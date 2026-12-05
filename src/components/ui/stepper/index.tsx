@@ -77,8 +77,15 @@ export const Stepper = ({
   // Returns where it landed, so a hold counts on from there without waiting for a render.
   const advance = (from: number, direction: Direction, by = 1) => {
     const stepped = from + direction * by;
+    // Only a step from an end comes round; a longer step that overshoots stops at the end.
     const wrapped =
-      !wrap || max === undefined ? stepped : stepped > max ? min : stepped < min ? max : stepped;
+      !wrap || max === undefined
+        ? stepped
+        : stepped > max && from === max
+          ? min
+          : stepped < min && from === min
+            ? max
+            : stepped;
     const next = Math.min(max ?? Infinity, Math.max(min, wrapped));
     if (next !== from) onChange(next);
     return next;

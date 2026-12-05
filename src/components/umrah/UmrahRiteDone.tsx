@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
 import { ScrollView } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MotiView } from "moti";
 import { Check, Clock } from "lucide-react-native";
 
@@ -12,6 +11,7 @@ import { SpokenStatus } from "@/components/ui/live-region";
 import { ScreenContent } from "@/components/ui/screen-content";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
+import { UmrahStepBar } from "@/components/umrah/UmrahStepBar";
 import {
   UmrahRestBegan,
   UmrahRiteTime,
@@ -19,6 +19,7 @@ import {
   useRiteTook,
 } from "@/components/umrah/UmrahRiteTime";
 import { UMRAH_STAGE } from "@/enums/umrah";
+import { type NextRiteText, useNextRiteText } from "@/hooks/useNextRiteText";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useRiteDoneTitle } from "@/hooks/useRiteDoneTitle";
 import type { Stage } from "@/types/umrah";
@@ -56,12 +57,9 @@ export const UmrahRiteDone = ({
   onRest,
 }: Props) => {
   const { t } = useTranslation();
-  const insets = useSafeAreaInsets();
   const { stage, next, span } = finished;
   const rite = t(stage.titleKey);
-  const nextRite = t(next.titleKey);
-  const startLabel = t("umrah.riteDone.start", { rite: nextRite });
-  const restLabel = t("umrah.riteDone.rest", { rite: nextRite });
+  const ahead = useNextRiteText()(next);
   const took = useRiteTook();
   const restBegan = useRestBegan();
   const done = useRiteDoneTitle()(stage);
@@ -74,21 +72,21 @@ export const UmrahRiteDone = ({
     if (!announce) return null;
     if (resting && span) {
       return t("a11y.sentences", {
-        first: t("umrah.rest.title", { rite: nextRite }),
+        first: ahead.resting,
         second: restBegan(span.end).spoken,
       });
     }
     const ended = span
       ? t("a11y.sentences", { first: done, second: took(rite, span.minutes).spoken })
       : done;
-    return t("a11y.sentences", { first: ended, second: t("umrah.nextStage", { name: nextRite }) });
+    return t("a11y.sentences", { first: ended, second: ahead.nextLine });
   };
   return (
     <>
       <ScrollView>
         <ScreenContent gap="$group" paddingTop="$2" paddingBottom="$section">
           {resting && span ? (
-            <Resting nextRite={nextRite} next={next} restBegan={span.end} />
+            <Resting ahead={ahead} next={next} restBegan={span.end} />
           ) : (
             <>
               <VStack alignItems="center" gap="$1" paddingVertical="$2">
@@ -98,10 +96,10 @@ export const UmrahRiteDone = ({
               </VStack>
               <AheadCard
                 kicker={t("umrah.step.next")}
-                title={nextRite}
+                title={ahead.name}
                 body={t(next.subtitleKey)}
                 spoken={t("a11y.sentences", {
-                  first: t("umrah.nextStage", { name: nextRite }),
+                  first: ahead.nextLine,
                   second: t(next.subtitleKey),
                 })}
               />
@@ -111,66 +109,64 @@ export const UmrahRiteDone = ({
       </ScrollView>
       <SpokenStatus message={announcement()} queue />
 
-      <VStack paddingBottom={insets.bottom} backgroundColor="$bar">
-        <VStack gap="$2.5" paddingHorizontal="$group" paddingVertical="$2.5">
-          {/* Not offered in a rest: there the screen is about the rite ahead. */}
-          {resting ? null : (
-            <Button
-              size="lg"
-              intent="link"
-              testID={UMRAH_RITE_DONE_PART.REOPEN}
-              onPress={onReopen}
-              accessibilityRole="button"
-              accessibilityLabel={reopenLabel}
-              accessibilityHint={t("a11y.umrah.reopenRiteHint", { rite })}>
-              <Button.Text>{reopenLabel}</Button.Text>
-            </Button>
-          )}
-          {!resting && onRest ? (
-            <Button
-              size="lg"
-              intent="outline"
-              testID={UMRAH_RITE_DONE_PART.REST}
-              onPress={onRest}
-              accessibilityRole="button"
-              accessibilityLabel={restLabel}>
-              <Button.Text>{restLabel}</Button.Text>
-            </Button>
-          ) : null}
-          {/* The main action sits lower, nearer the thumb. */}
+      <UmrahStepBar>
+        {/* Not offered in a rest: there the screen is about the rite ahead. */}
+        {resting ? null : (
           <Button
             size="lg"
-            intent="primary"
-            testID={UMRAH_RITE_DONE_PART.START}
-            onPress={onStart}
+            intent="link"
+            testID={UMRAH_RITE_DONE_PART.REOPEN}
+            onPress={onReopen}
             accessibilityRole="button"
-            accessibilityLabel={startLabel}>
-            <Button.Text>{startLabel}</Button.Text>
+            accessibilityLabel={reopenLabel}
+            accessibilityHint={t("a11y.umrah.reopenRiteHint", { rite })}>
+            <Button.Text>{reopenLabel}</Button.Text>
           </Button>
-        </VStack>
-      </VStack>
+        )}
+        {!resting && onRest ? (
+          <Button
+            size="lg"
+            intent="outline"
+            testID={UMRAH_RITE_DONE_PART.REST}
+            onPress={onRest}
+            accessibilityRole="button"
+            accessibilityLabel={ahead.rest}>
+            <Button.Text>{ahead.rest}</Button.Text>
+          </Button>
+        ) : null}
+        {/* The main action sits lower, nearer the thumb. */}
+        <Button
+          size="lg"
+          intent="primary"
+          testID={UMRAH_RITE_DONE_PART.START}
+          onPress={onStart}
+          accessibilityRole="button"
+          accessibilityLabel={ahead.start}>
+          <Button.Text>{ahead.start}</Button.Text>
+        </Button>
+      </UmrahStepBar>
     </>
   );
 };
 
-type RestingProps = { nextRite: string; next: Stage; restBegan: Date };
+type RestingProps = { ahead: NextRiteText; next: Stage; restBegan: Date };
 
 /** The rest: when it began, how it is kept, and the next rite's first step. */
-const Resting = ({ nextRite, next, restBegan }: RestingProps) => {
+const Resting = ({ ahead, next, restBegan }: RestingProps) => {
   const { t } = useTranslation();
   const firstStep = next.steps[0];
   const stepTitle = firstStep ? t(firstStep.titleKey) : "";
   const stepText = firstStep?.descriptionKey ? t(firstStep.descriptionKey) : null;
-  const kicker = t("umrah.rest.firstStep", { rite: nextRite });
+  const kicker = t("umrah.rest.firstStep", { rite: ahead.name });
   return (
     <>
       <VStack alignItems="center" gap="$1" paddingVertical="$2">
         <Tick resting />
-        <Title>{t("umrah.rest.title", { rite: nextRite })}</Title>
+        <Title>{ahead.resting}</Title>
         <UmrahRestBegan at={restBegan} textAlign="center" />
       </VStack>
       <Text size="xl" typography="body" color="$muted">
-        {t("umrah.rest.note", { rite: nextRite })}
+        {t("umrah.rest.note", { rite: ahead.name })}
       </Text>
       {firstStep ? (
         <AheadCard

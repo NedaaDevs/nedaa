@@ -79,7 +79,11 @@ export const tooLongRite = (progress: ActiveProgress, now: Date): TimedRite | nu
   return now.getTime() - new Date(open.enteredAt).getTime() >= limit ? open.rite : null;
 };
 
-/** A rite's time, and whether its clock range is shown beside it. */
+/**
+ * A rite's time, and whether its clock range is shown beside it. `start` and
+ * `end` are its first entry and last exit; `minutes` spans them only when
+ * `ranged`, else it is the visits added up.
+ */
 export type RiteTime = TimeSpan & { ranged: boolean };
 
 /**
@@ -100,17 +104,21 @@ export const riteTime = (
 /** Where an end set by hand may fall, and the last lap counted to offer. */
 export type EndTimeBounds = { earliest: Date; latest: Date; lastLap: Date | null };
 
-/** No end before the visit or its last lap, and none after now. */
+/**
+ * No end before the visit or its latest lap, nor after now; a now that
+ * precedes the visit leaves the entry as the only end.
+ */
 export const endTimeBounds = (progress: ActiveProgress, now: Date): EndTimeBounds | null => {
   const open = progress.openVisit;
   if (!open) return null;
   const laps: readonly string[] = isCountedRite(open.rite) ? progress.laps[open.rite] : [];
-  const last = laps.at(-1);
   const entered = new Date(open.enteredAt);
-  // A lap from an earlier visit is no end for this one, nor one after now
-  // (the clock moved back): the visit would end after the next one begins.
-  const lap = last ? new Date(last) : null;
-  const lastLap = lap && lap >= entered && lap <= now ? lap : null;
+  // Laps from an earlier visit or after now (the clock moved back) are left
+  // out; of the rest the latest counts, whatever order they were kept in.
+  const lastLap = laps
+    .map((iso) => new Date(iso))
+    .filter((at) => at >= entered && at <= now)
+    .reduce<Date | null>((latest, at) => (latest === null || at > latest ? at : latest), null);
   const floor = lastLap ?? entered;
   return { earliest: floor, latest: now > floor ? now : floor, lastLap };
 };

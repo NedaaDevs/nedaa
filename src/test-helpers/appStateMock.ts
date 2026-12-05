@@ -2,12 +2,20 @@ import { AppState, type AppStateStatus } from "react-native";
 
 const listeners: ((status: AppStateStatus) => void)[] = [];
 
-/** Captures each AppState change listener added from here on. */
+/**
+ * Captures each AppState change listener added from here on. Removing one
+ * drops it alone, as the OS does; a second removal does nothing.
+ */
 export const captureAppState = () => {
   listeners.length = 0;
   jest.spyOn(AppState, "addEventListener").mockImplementation((_type, listener) => {
     listeners.push(listener);
-    return { remove: () => {} };
+    return {
+      remove: () => {
+        const at = listeners.indexOf(listener);
+        if (at >= 0) listeners.splice(at, 1);
+      },
+    };
   });
 };
 
@@ -25,5 +33,6 @@ export const restoreAppState = () => {
 
 /** Sends each status in turn to every captured listener. */
 export const emitAppState = (...statuses: AppStateStatus[]) => {
-  for (const status of statuses) listeners.forEach((listener) => listener(status));
+  // A copy: a listener may unsubscribe or resubscribe while it is called.
+  for (const status of statuses) [...listeners].forEach((listener) => listener(status));
 };

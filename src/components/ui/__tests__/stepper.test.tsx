@@ -33,12 +33,14 @@ const Harness = ({
   disabled,
   isRTL = false,
   wrap,
+  readerStep,
   orientation,
 }: {
   start: number;
   disabled?: boolean;
   isRTL?: boolean;
   wrap?: boolean;
+  readerStep?: number;
   orientation?: StepperOrientation;
 }) => {
   const [value, setValue] = useState(start);
@@ -56,6 +58,7 @@ const Harness = ({
         valueText={`${value} days`}
         disabled={disabled}
         wrap={wrap}
+        readerStep={readerStep}
         orientation={orientation}>
         <Text testID="value">{value}</Text>
       </Stepper>
@@ -212,6 +215,22 @@ describe("Stepper", () => {
 
       expect(shown()).toBe(expected);
     });
+
+    it.each([
+      [A11Y_ACTION.INCREMENT, MAX - 1, MAX],
+      [A11Y_ACTION.DECREMENT, MIN + 1, MIN],
+    ])(
+      "%s by a longer step stops at the end before coming round",
+      async (actionName, start, end) => {
+        await render(<Harness start={start} wrap readerStep={5} />);
+
+        await act(() =>
+          fireEvent(adjustable(), "accessibilityAction", { nativeEvent: { actionName } })
+        );
+
+        expect(shown()).toBe(end);
+      }
+    );
 
     it("stops at the end without wrap", async () => {
       await render(<Harness start={MAX} />);
