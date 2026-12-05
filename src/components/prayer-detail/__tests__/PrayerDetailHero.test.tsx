@@ -54,8 +54,8 @@ const spoken = (key: string, prayer: string, hours: number, minutes: number) =>
   i18n.t(key, {
     prayer,
     duration: i18n.t("a11y.today.durationBoth", {
-      hours: i18n.t("common.hour", { count: hours }),
-      minutes: i18n.t("common.minute", { count: minutes }),
+      hours: i18n.t("common.hourPart", { count: hours }),
+      minutes: i18n.t("common.minutePart", { count: minutes }),
     }),
   });
 

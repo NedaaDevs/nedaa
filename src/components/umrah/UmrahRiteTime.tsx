@@ -1,14 +1,26 @@
 import { useTranslation } from "react-i18next";
 
+import { Box } from "@/components/ui/box";
+import { HStack } from "@/components/ui/hstack";
 import { Text, type TextProps } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
-import { UMRAH_TIME_ZONE } from "@/constants/UmrahGuide";
+import { UMRAH_STAGES, UMRAH_TIME_ZONE } from "@/constants/UmrahGuide";
+import type { StageId } from "@/enums/umrah";
 import { useClockTime } from "@/hooks/useClockTime";
 import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
 import { localizeDigits } from "@/utils/digits";
 import { DURATION_JOIN, durationText } from "@/utils/durationText";
 import type { RiteTime, TimeSpan } from "@/utils/umrahTime";
+
+/** A rite's name as the guide shows it; empty when there is none. */
+export const useRiteName = () => {
+  const { t } = useTranslation();
+  return (rite: StageId | null | undefined) => {
+    const stage = UMRAH_STAGES.find((each) => each.id === rite);
+    return stage ? t(stage.titleKey) : "";
+  };
+};
 
 /** Whole minutes as words, drawn with the reader's figures and spoken. */
 export const useDuration = () => {
@@ -26,10 +38,6 @@ export const useRiteTook = () => {
   const { t } = useTranslation();
   const duration = useDuration();
   return (rite: string, minutes: number) => {
-    if (minutes === 0) {
-      const under = t("umrah.riteDone.tookUnderMinute", { rite });
-      return { shown: under, spoken: under };
-    }
     const words = duration(minutes);
     return {
       shown: t("umrah.riteDone.took", { rite, duration: words.shown }),
@@ -86,6 +94,71 @@ export const UmrahRiteTime = ({ rite, span, centered = false }: Props) => {
         </Text>
       ) : null}
     </VStack>
+  );
+};
+
+type TimeLineProps = {
+  name: string;
+  /** Beside the name, such as "Corrected". */
+  tag?: string | null;
+  minutes: number;
+  /** When it ran; none for a rest or a resumed Umrah's total. */
+  span: Pick<TimeSpan, "start" | "end"> | null;
+  testID: string;
+  tagTestID?: string;
+  quiet?: boolean;
+  total?: boolean;
+};
+
+/** A time table's line: a name and its range, the duration at the end. */
+export const UmrahTimeLine = (props: TimeLineProps) => {
+  const { name, tag, minutes, span, testID, tagTestID, quiet, total } = props;
+  const { t } = useTranslation();
+  const timeRange = useTimeRange();
+  const took = useDuration()(minutes);
+  const range = span ? timeRange(span) : null;
+  const spoken = [name, ...(tag ? [tag] : []), took.spoken, ...(range ? [range.spoken] : [])];
+  const size = total ? "lg" : "label";
+  const color = quiet ? "$muted" : "$fg";
+  return (
+    <HStack
+      testID={testID}
+      accessible
+      accessibilityLabel={spoken.reduce((first, second) => t("a11y.join", { first, second }))}
+      alignItems="flex-start"
+      gap="$3"
+      paddingVertical={total ? "$2.5" : "$2"}
+      paddingStart={quiet ? "$4" : 0}
+      borderTopWidth={total ? 2 : 0}
+      borderColor="$fg">
+      <VStack flex={1} gap="$0.5">
+        <HStack alignItems="center" gap="$1.5" flexWrap="wrap">
+          <Text size={size} bold={!quiet} color={color}>
+            {name}
+          </Text>
+          {tag ? (
+            <Box
+              testID={tagTestID}
+              paddingHorizontal="$2"
+              borderRadius="$pill"
+              borderWidth={1.5}
+              borderColor="$fg">
+              <Text size="sm" bold color="$fg">
+                {tag}
+              </Text>
+            </Box>
+          ) : null}
+        </HStack>
+        {range ? (
+          <Text size="sm" typography="helper" color="$muted">
+            {range.shown}
+          </Text>
+        ) : null}
+      </VStack>
+      <Text size={size} bold={!quiet} color={color}>
+        {took.shown}
+      </Text>
+    </HStack>
   );
 };
 

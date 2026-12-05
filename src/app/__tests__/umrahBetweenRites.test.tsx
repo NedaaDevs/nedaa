@@ -12,14 +12,12 @@ import {
   LONG_ABSENCE_DAYS,
   UMRAH_LAPS,
   UMRAH_STAGES,
+  READER_STEP_MINUTES,
   UMRAH_TIME_ZONE,
   UMRAH_TOO_LONG_HOURS,
 } from "@/constants/UmrahGuide";
 import { STEPPER_PART } from "@/components/ui/stepper";
-import {
-  FINISHED_EARLIER_PART,
-  READER_STEP_MINUTES,
-} from "@/components/umrah/UmrahFinishedEarlierSheet";
+import { FINISHED_EARLIER_PART } from "@/components/umrah/UmrahFinishedEarlierSheet";
 import { A11Y_ACTION } from "@/constants/Accessibility";
 import { AppLocale } from "@/enums/app";
 import { UMRAH_AUDIENCE, UMRAH_COUNTED_RITE, UMRAH_STAGE, type StageId } from "@/enums/umrah";
