@@ -16,8 +16,8 @@ import { Pressable } from "@/components/ui/pressable";
 import { Stepper } from "@/components/ui/stepper";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
-import { useDuration, UmrahRiteTime } from "@/components/umrah/UmrahRiteTime";
-import { UMRAH_STAGES, UMRAH_TIME_ZONE } from "@/constants/UmrahGuide";
+import { useDuration, useRiteName, UmrahRiteTime } from "@/components/umrah/UmrahRiteTime";
+import { READER_STEP_MINUTES, UMRAH_TIME_ZONE } from "@/constants/UmrahGuide";
 import { UMRAH_STAGE, type TimedRite } from "@/enums/umrah";
 import { useClockTime } from "@/hooks/useClockTime";
 import type { ActiveProgress } from "@/types/umrah";
@@ -35,9 +35,6 @@ export const FINISHED_EARLIER_PART = {
   LAST_LAP: "umrah-finished-earlier-last-lap",
   SAVE: "umrah-finished-earlier-save",
 } as const;
-
-/** Minutes one screen-reader swipe moves the end time; the buttons move 1. */
-export const READER_STEP_MINUTES = 5;
 
 type Props = {
   isOpen: boolean;
@@ -62,8 +59,7 @@ export const UmrahFinishedEarlierSheet = ({ isOpen, progress, now, onStill, onSa
   const [pickingFor, setPickingFor] = useState<string | null>(null);
   const picking = open !== null && pickingFor === open.enteredAt;
   const bounds = endTimeBounds(shown, now);
-  const stage = UMRAH_STAGES.find((each) => each.id === open?.rite);
-  const riteName = stage ? t(stage.titleKey) : "";
+  const riteName = useRiteName()(open?.rite);
   const heading = t(picking ? "umrah.tooLong.pickTitle" : "umrah.tooLong.title", {
     rite: riteName,
   });
@@ -72,7 +68,7 @@ export const UmrahFinishedEarlierSheet = ({ isOpen, progress, now, onStill, onSa
     // close from code, after an answer, answers nothing.
     <Actionsheet isOpen={isOpen} onClose={isOpen ? onStill : undefined} fitContent>
       <ActionsheetContent>
-        {open && bounds && stage ? (
+        {open && bounds && riteName ? (
           <VStack gap="$group">
             <HStack alignItems="center" justifyContent="space-between" gap="$stack">
               <ActionsheetTitle>

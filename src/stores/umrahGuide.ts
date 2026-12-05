@@ -12,10 +12,19 @@ import {
   type TimedRite,
   type UmrahFinish,
 } from "@/enums/umrah";
-import type { ActiveProgress, Gender, MiqatId, Stage, StageId, UmrahRecord } from "@/types/umrah";
+import type {
+  ActiveProgress,
+  Gender,
+  MiqatId,
+  RiteVisit,
+  Stage,
+  StageId,
+  UmrahRecord,
+} from "@/types/umrah";
 import type { UmrahSeed } from "@/screenshot-mode/presets/umrah";
 import { AppLogger } from "@/utils/appLogger";
-import { buildUmrahRecord } from "@/utils/umrahRecord";
+import { correctionChanges, isCorrectable } from "@/utils/umrahCorrection";
+import { buildUmrahRecord, correctUmrahRecord } from "@/utils/umrahRecord";
 import { countingRiteOf, fromLapPages, noLaps, type ProgressV1 } from "@/utils/umrahLaps";
 import { closeVisit, umrahResumeOf } from "@/utils/umrahResume";
 import { clampToBounds, endTimeBounds, isTimedRite } from "@/utils/umrahTime";
@@ -78,6 +87,8 @@ type UmrahGuideState = {
   finishFromAbsence: () => Promise<FinishedUmrah>;
   /** Goes on after a long absence; the total then adds up the visits alone. */
   resumeFromAbsence: () => void;
+  /** Corrects a record's times, once; false when nothing was corrected. */
+  correctRecord: (id: string, visits: RiteVisit[]) => Promise<boolean>;
   /** Saves every record still waiting; true when none is left waiting. */
   savePendingRecords: () => Promise<boolean>;
   resetProgress: () => void;
@@ -500,6 +511,24 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
                 legacyStartedAt: null,
               },
             });
+          },
+
+          correctRecord: async (id, visits) => {
+            const record = get().history.find((r) => r.id === id);
+            if (!record || !isCorrectable(record)) return false;
+            // The correction updates a saved row, so a waiting record is saved first.
+            if (get().pendingRecords.some((r) => r.id === id)) return false;
+            const corrected = correctUmrahRecord(record, visits, new Date());
+            if (correctionChanges(corrected).length === 0) return false;
+            try {
+              // A row corrected by an earlier call keeps that correction.
+              if (!(await UmrahDB.correctRecord(corrected))) return false;
+            } catch (error) {
+              log.e("DB", "correctRecord failed", error instanceof Error ? error : undefined);
+              return false;
+            }
+            set({ history: get().history.map((r) => (r.id === id ? corrected : r)) });
+            return true;
           },
 
           savePendingRecords: async () => {

@@ -342,6 +342,9 @@ export const UMRAH_TOO_LONG_HOURS = {
   [UMRAH_TIMED_RITE.TAHALLUL]: 4,
 } as const satisfies Record<TimedRite, number>;
 
+/** Minutes one screen-reader swipe moves a time stepper; the buttons move 1. */
+export const READER_STEP_MINUTES = 5;
+
 /** The timed rites, in order. */
 export const UMRAH_TIMED_RITES: readonly TimedRite[] = Object.values(UMRAH_TIMED_RITE);
 
