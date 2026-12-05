@@ -40,6 +40,8 @@ import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
 import { quranReciterRegistry } from "@/services/quran-audio/quranReciterRegistry";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import {
+  downloadKey,
+  heldForWifi,
   progressForReciter,
   surahsForReciter,
   useQuranDownloadStore,
@@ -103,6 +105,7 @@ const QuranListenScreen = () => {
   const queued = useQuranDownloadStore((s) => s.queued);
   const failed = useQuranDownloadStore((s) => s.failed);
   const wifiOnly = useQuranDownloadStore((s) => s.wifiOnly);
+  const networkHoldsWifiOnly = useQuranDownloadStore((s) => s.networkHoldsWifiOnly);
   const refresh = useQuranDownloadStore((s) => s.refresh);
   const downloadOne = useQuranDownloadStore((s) => s.downloadOne);
   const pauseOne = useQuranDownloadStore((s) => s.pauseOne);
@@ -204,10 +207,6 @@ const QuranListenScreen = () => {
     () => new Set(surahsForReciter(queued, recitationId)),
     [queued, recitationId]
   );
-  const wifiOnlySet = useMemo(
-    () => new Set(surahsForReciter(Object.keys(wifiOnly), recitationId)),
-    [wifiOnly, recitationId]
-  );
   const failedSet = useMemo(
     () => new Set(surahsForReciter(Object.keys(failed), recitationId)),
     [failed, recitationId]
@@ -255,7 +254,10 @@ const QuranListenScreen = () => {
       downloaded: downloadedSet.has(surah),
       downloading: downloadingSet.has(surah),
       queued: queuedSet.has(surah),
-      wifiOnly: wifiOnlySet.has(surah),
+      heldForWifi: heldForWifi(
+        { wifiOnly, networkHoldsWifiOnly },
+        downloadKey(recitationId, surah)
+      ),
       failed: failedSet.has(surah),
       paused: pausedSet.has(surah),
     });

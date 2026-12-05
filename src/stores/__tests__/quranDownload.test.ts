@@ -3,7 +3,7 @@ import type { DownloadPauseState } from "expo-file-system";
 
 import { quranAudioDownload } from "@/services/quran-audio/quranAudioDownload";
 import { QuranManifestService } from "@/services/quran-manifest";
-import { downloadKey } from "@/stores/quranDownload";
+import { downloadKey, heldForWifi } from "@/stores/quranDownload";
 import { resetMemoryKv } from "@/test-helpers/memoryKvStore";
 import { NETWORK_TYPE_RULES } from "@/test-helpers/networkTypes";
 import { later, until } from "@/test-helpers/promises";
@@ -866,5 +866,111 @@ describe("a stop while a finished file is moved into place", () => {
 
     expect(store().downloaded).toEqual([]);
     expect(quranAudioDownload.deleteSurahFile).toHaveBeenCalledWith(REC.id, 4, REC.fileFormat);
+  });
+});
+
+describe.each(NETWORK_TYPE_RULES)(
+  "a Wi-Fi-only surah queued behind a transfer on $type",
+  (rule) => {
+    const k5 = downloadKey(REC.id, 5);
+
+    it(`${rule.wifiOnlyMayRun ? "waits its turn" : "waits for Wi-Fi"} when queued there`, async () => {
+      network(rule.type);
+      store().downloadOne(REC, 4, { waitForWifi: false });
+      await settle();
+      store().downloadOne(REC, 5, { waitForWifi: true });
+      await settle();
+
+      expect(heldForWifi(store(), k5)).toBe(!rule.wifiOnlyMayRun);
+    });
+
+    it(`${rule.wifiOnlyMayRun ? "waits its turn" : "waits for Wi-Fi"} once the phone moves there`, async () => {
+      // Start from the opposite answer, so the listener must change it.
+      const before = rule.wifiOnlyMayRun ? NetworkStateType.CELLULAR : NetworkStateType.WIFI;
+      network(before);
+      store().downloadOne(REC, 4, { waitForWifi: false });
+      await settle();
+      store().downloadOne(REC, 5, { waitForWifi: true });
+      await settle();
+      expect(heldForWifi(store(), k5)).toBe(rule.wifiOnlyMayRun);
+
+      network(rule.type);
+      networkListener?.({ type: rule.type as string });
+      await settle();
+
+      expect(heldForWifi(store(), k5)).toBe(!rule.wifiOnlyMayRun);
+    });
+  }
+);
+
+describe("a Wi-Fi-only surah before the connection is read", () => {
+  const k5 = downloadKey(REC.id, 5);
+
+  const queueBehindATransfer = async () => {
+    const reading = later<Awaited<ReturnType<typeof getNetworkStateAsync>>>();
+    store().downloadOne(REC, 4, { waitForWifi: false });
+    await settle();
+    jest.mocked(getNetworkStateAsync).mockReturnValueOnce(reading.promise);
+    store().downloadOne(REC, 5, { waitForWifi: true });
+    await settle();
+    return reading;
+  };
+
+  it("waits for Wi-Fi until the read says otherwise", async () => {
+    const reading = await queueBehindATransfer();
+    expect(heldForWifi(store(), k5)).toBe(true);
+
+    reading.release({ type: NetworkStateType.WIFI });
+    await settle();
+
+    expect(heldForWifi(store(), k5)).toBe(false);
+  });
+
+  it("waits for Wi-Fi again once the store stops listening", async () => {
+    store().downloadOne(REC, 6, { waitForWifi: true });
+    await settle();
+    store().pauseOne(REC, 6);
+    await settle();
+
+    await queueBehindATransfer();
+
+    expect(heldForWifi(store(), k5)).toBe(true);
+  });
+
+  it("ignores a read that ends after the store stops listening", async () => {
+    const reading = await queueBehindATransfer();
+    store().pauseOne(REC, 5);
+    reading.release({ type: NetworkStateType.WIFI });
+    await settle();
+
+    const next = later<Awaited<ReturnType<typeof getNetworkStateAsync>>>();
+    jest.mocked(getNetworkStateAsync).mockReturnValueOnce(next.promise);
+    store().downloadOne(REC, 6, { waitForWifi: true });
+    await settle();
+
+    expect(heldForWifi(store(), downloadKey(REC.id, 6))).toBe(true);
+  });
+
+  it("keeps a change heard while the connection is read", async () => {
+    const reading = await queueBehindATransfer();
+    network(NetworkStateType.CELLULAR);
+    networkListener?.({ type: NetworkStateType.CELLULAR });
+    reading.release({ type: NetworkStateType.WIFI });
+    await settle();
+
+    expect(heldForWifi(store(), k5)).toBe(true);
+  });
+});
+
+describe("a surah allowed on mobile data", () => {
+  it("never waits for Wi-Fi", async () => {
+    network(NetworkStateType.CELLULAR);
+    store().downloadOne(REC, 4, { waitForWifi: false });
+    store().downloadOne(REC, 6, { waitForWifi: true });
+    store().downloadOne(REC, 5, { waitForWifi: false });
+    await settle();
+
+    expect(heldForWifi(store(), downloadKey(REC.id, 6))).toBe(true);
+    expect(heldForWifi(store(), downloadKey(REC.id, 5))).toBe(false);
   });
 });

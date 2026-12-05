@@ -14,6 +14,12 @@ const log = AppLogger.create("quran-download");
 
 const KEY_SEPARATOR = ":";
 
+/** Whether the connection holds this Wi-Fi-only key back. */
+export const heldForWifi = (
+  s: Pick<QuranDownloadState, "wifiOnly" | "networkHoldsWifiOnly">,
+  key: string
+): boolean => Boolean(s.wifiOnly[key]) && s.networkHoldsWifiOnly;
+
 // Download state is keyed per reciter: a transfer outlives its screen, and one
 // surah number is a different file in each voice.
 export const downloadKey = (recitationId: string, surah: number): string =>
@@ -73,6 +79,9 @@ type QuranDownloadState = {
   // pauses and waits again when the phone moves to mobile data or goes offline.
   // JS makes that check, so it holds only while the app runs.
   wifiOnly: Record<string, true>;
+  // The last connection read or heard does not let a Wi-Fi-only key transfer.
+  // Unknown counts as held, as it does for the transfer itself.
+  networkHoldsWifiOnly: boolean;
   bytes: number; // bytes used by the displayed reciter
   allActive: boolean; // a "download all" run is in progress
   batchRecitationId: string | null; // the recitation that run downloads
@@ -113,8 +122,6 @@ let wifiSubscription: ReturnType<typeof addNetworkStateListener> | null = null;
 // Counts network changes, so a read of the connection can tell it went stale.
 let networkChanges = 0;
 
-const wifiOnlyMayRunNow = async (): Promise<boolean> => wifiOnlyMayRun(await readNetworkType());
-
 export const useQuranDownloadStore = create<QuranDownloadState>()(
   persist(
     (set, get) => {
@@ -146,18 +153,34 @@ export const useQuranDownloadStore = create<QuranDownloadState>()(
         syncWifiListener();
       };
 
-      // Listens for the network only while a Wi-Fi-only surah waits or runs.
+      // Reads whether a Wi-Fi-only key may transfer now, and records the answer
+      // unless the network changed while it was read or the store stopped
+      // listening, which leaves the answer unknown.
+      const wifiOnlyMayRunNow = async (): Promise<boolean> => {
+        const heard = networkChanges;
+        const mayRun = wifiOnlyMayRun(await readNetworkType());
+        if (networkChanges === heard && wifiSubscription) {
+          set({ networkHoldsWifiOnly: !mayRun });
+        }
+        return mayRun;
+      };
+
+      // Listens for the network only while a Wi-Fi-only surah waits or runs, and
+      // reads it once on subscribing, so the hold is known before any change.
       const syncWifiListener = () => {
         const needed = Object.keys(get().wifiOnly).length > 0;
         if (needed && !wifiSubscription) {
           wifiSubscription = addNetworkStateListener(({ type }) => {
             networkChanges += 1;
+            set({ networkHoldsWifiOnly: !wifiOnlyMayRun(type) });
             if (wifiOnlyMayRun(type)) void startNext();
             else holdRunningForWifi();
           });
+          void wifiOnlyMayRunNow();
         } else if (!needed && wifiSubscription) {
           wifiSubscription.remove();
           wifiSubscription = null;
+          set({ networkHoldsWifiOnly: true });
         }
       };
 
@@ -368,6 +391,7 @@ export const useQuranDownloadStore = create<QuranDownloadState>()(
         queued: [],
         failed: {},
         wifiOnly: {},
+        networkHoldsWifiOnly: true,
         bytes: 0,
         allActive: false,
         batchRecitationId: null,

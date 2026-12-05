@@ -122,6 +122,7 @@ describe("Quran Listening downloads", () => {
       queued: [],
       failed: {},
       wifiOnly: {},
+      networkHoldsWifiOnly: false,
       progress: {},
       resumeStates: {},
       allActive: false,
@@ -233,6 +234,23 @@ describe("Quran Listening downloads", () => {
     expect(screen.getAllByText(MINSHAWI_VOICE)).toHaveLength(2);
     expect(screen.getByLabelText(saying(HUSARY_VOICE))).toBeTruthy();
     expect(screen.getAllByLabelText(saying(MINSHAWI_VOICE))).toHaveLength(1);
+  });
+
+  it("shows a Wi-Fi-only surah as waiting for Wi-Fi only while the network holds it", async () => {
+    useQuranDownloadStore.setState({
+      downloading: [downloadKey(HUSARY.id, 36)],
+      queued: [downloadKey(HUSARY.id, 18)],
+      wifiOnly: { [downloadKey(HUSARY.id, 36)]: true, [downloadKey(HUSARY.id, 18)]: true },
+      networkHoldsWifiOnly: false,
+    });
+    await renderScreen();
+
+    expect(await screen.findByText(t("quran.listen.rowState.waiting"))).toBeTruthy();
+    expect(screen.queryByText(t("quran.listen.rowState.waitingWifi"))).toBeNull();
+
+    await act(() => useQuranDownloadStore.setState({ networkHoldsWifiOnly: true }));
+    expect(screen.getByText(t("quran.listen.rowState.waitingWifi"))).toBeTruthy();
+    expect(screen.queryByText(t("quran.listen.rowState.waiting"))).toBeNull();
   });
 
   it("leaves the reciter off the transfers when only one is downloading", async () => {
