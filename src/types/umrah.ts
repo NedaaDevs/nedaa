@@ -81,6 +81,8 @@ export type LapCounts = Record<CountedRite, string[]>;
 export type OpenVisit = {
   rite: TimedRite;
   enteredAt: string;
+  /** Set once the guide has asked whether the rite ended earlier. */
+  asked?: boolean;
 };
 
 export type UmrahRecord = {
@@ -120,6 +122,8 @@ export type ActiveProgress = {
   updatedAt: string;
   /** Set once the Umrah goes on after a long absence; absent until then. */
   resumedAfterAbsence?: boolean;
+  /** Resting after the rite just finished; cleared when the next begins. */
+  resting?: boolean;
 };
 
 export type { Gender } from "@/enums/umrah";

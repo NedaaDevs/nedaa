@@ -1,4 +1,4 @@
-import { UMRAH_STAGES } from "@/constants/UmrahGuide";
+import { UMRAH_LAPS, UMRAH_STAGES } from "@/constants/UmrahGuide";
 import { UMRAH_COUNTED_RITE, UMRAH_STAGE, type StageId } from "@/enums/umrah";
 import { UMRAH_GUIDE_STORAGE, useUmrahGuideStore } from "@/stores/umrahGuide";
 import { memoryKv, resetMemoryKv } from "@/test-helpers/memoryKvStore";
@@ -368,6 +368,43 @@ describe("every stored shape, through a launch", () => {
     };
     await launch(2, stored);
     expect(progress()).toEqual(stored);
+  });
+
+  it("keeps a version 2 Umrah resting after Tawaf exactly as stored", async () => {
+    const tawaf = stageAt(UMRAH_STAGE.TAWAF);
+    const stored = {
+      ...v1(UMRAH_STAGE.TAWAF, UMRAH_STAGES[tawaf].steps.length - 1),
+      completedStages: [...completed(UMRAH_STAGE.TAWAF), UMRAH_STAGE.TAWAF],
+      visits: [TAWAF_VISIT],
+      openVisit: null,
+      laps: { ...noLaps(), [UMRAH_COUNTED_RITE.TAWAF]: Array(UMRAH_LAPS).fill(UPDATED) },
+      resting: true,
+    };
+    await launch(2, stored);
+    expect(progress()).toEqual(stored);
+  });
+
+  it("keeps a version 2 visit already asked whether it ended earlier", async () => {
+    const base = v1(UMRAH_STAGE.SAI, stepAt(UMRAH_STAGE.SAI, "sai-laps"));
+    const stored = {
+      ...base,
+      openVisit: { ...base.openVisit, asked: true },
+      laps: { ...noLaps(), [UMRAH_COUNTED_RITE.SAI]: [UPDATED] },
+    };
+    await launch(2, stored);
+    expect(progress()).toEqual(stored);
+  });
+
+  it("drops a visit an older build left open on a rite already finished", async () => {
+    const tawaf = stageAt(UMRAH_STAGE.TAWAF);
+    const stored = {
+      ...v1(UMRAH_STAGE.TAWAF, UMRAH_STAGES[tawaf].steps.length - 1),
+      completedStages: [...completed(UMRAH_STAGE.TAWAF), UMRAH_STAGE.TAWAF],
+      visits: [TAWAF_VISIT],
+      laps: { ...noLaps(), [UMRAH_COUNTED_RITE.TAWAF]: Array(UMRAH_LAPS).fill(UPDATED) },
+    };
+    await launch(2, stored);
+    expect(progress()).toEqual({ ...stored, openVisit: null });
   });
 
   it("keeps an Umrah from a newer build exactly as stored", async () => {

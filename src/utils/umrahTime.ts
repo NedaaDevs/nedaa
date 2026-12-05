@@ -1,8 +1,13 @@
-import { UMRAH_TIMED_RITES } from "@/constants/UmrahGuide";
-import type { TimedRite } from "@/enums/umrah";
-import type { RiteVisit } from "@/types/umrah";
+import {
+  UMRAH_COUNTED_RITES,
+  UMRAH_TIMED_RITES,
+  UMRAH_TOO_LONG_HOURS,
+} from "@/constants/UmrahGuide";
+import type { CountedRite, StageId, TimedRite } from "@/enums/umrah";
+import type { ActiveProgress, RiteVisit } from "@/types/umrah";
 
 const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
 
 /** A start and an end, and the whole minutes between them. */
 export type TimeSpan = { start: Date; end: Date; minutes: number };
@@ -20,9 +25,17 @@ const span = (start: Date, end: Date): TimeSpan => ({
   minutes: clockMinutesBetween(start, end),
 });
 
+/** True for a stage the guide times: Tawaf, Sa'i and Tahallul. */
+export const isTimedRite = (id: StageId | undefined): id is TimedRite =>
+  (UMRAH_TIMED_RITES as readonly (StageId | undefined)[]).includes(id);
+
+/** The visits made to one rite. */
+export const visitsOf = (visits: readonly RiteVisit[], rite: TimedRite): RiteVisit[] =>
+  visits.filter((visit) => visit.rite === rite);
+
 /** A rite's first entry to its last exit: a pause inside counts toward it. */
-const riteSpan = (visits: readonly RiteVisit[], rite: TimedRite): TimeSpan | null => {
-  const own = visits.filter((visit) => visit.rite === rite);
+export const riteSpan = (visits: readonly RiteVisit[], rite: TimedRite): TimeSpan | null => {
+  const own = visitsOf(visits, rite);
   if (own.length === 0) return null;
   const starts = own.map((visit) => new Date(visit.enteredAt).getTime());
   const ends = own.map((visit) => new Date(visit.leftAt).getTime());
@@ -54,3 +67,56 @@ export const umrahSpan = (visits: readonly RiteVisit[]): TimeSpan | null => {
 /** An Umrah's total: its span, or for one resumed after an absence, its visits. */
 export const umrahMinutes = (visits: readonly RiteVisit[], resumed: boolean): number =>
   resumed ? visitsMinutes(visits) : (umrahSpan(visits)?.minutes ?? 0);
+
+const isCountedRite = (rite: TimedRite): rite is CountedRite => UMRAH_COUNTED_RITES.includes(rite);
+
+/** The rite under way, once its open visit has run past its limit unasked. */
+// Timed from this visit's entry: no end can be set before it.
+export const tooLongRite = (progress: ActiveProgress, now: Date): TimedRite | null => {
+  const open = progress.openVisit;
+  if (!open || open.asked) return null;
+  const limit = UMRAH_TOO_LONG_HOURS[open.rite] * HOUR_MS;
+  return now.getTime() - new Date(open.enteredAt).getTime() >= limit ? open.rite : null;
+};
+
+/** A rite's time, and whether its clock range is shown beside it. */
+export type RiteTime = TimeSpan & { ranged: boolean };
+
+/**
+ * A rite's time as the guide shows it. In an Umrah resumed after an absence
+ * it is its visits added up, with no range: one would cross the days away.
+ */
+export const riteTime = (
+  progress: ActiveProgress,
+  visits: readonly RiteVisit[],
+  rite: TimedRite
+): RiteTime | null => {
+  const whole = riteSpan(visits, rite);
+  if (!whole) return null;
+  if (progress.resumedAfterAbsence !== true) return { ...whole, ranged: true };
+  return { ...whole, minutes: visitsMinutes(visitsOf(visits, rite)), ranged: false };
+};
+
+/** Where an end set by hand may fall, and the last lap counted to offer. */
+export type EndTimeBounds = { earliest: Date; latest: Date; lastLap: Date | null };
+
+/** No end before the visit or its last lap, and none after now. */
+export const endTimeBounds = (progress: ActiveProgress, now: Date): EndTimeBounds | null => {
+  const open = progress.openVisit;
+  if (!open) return null;
+  const laps: readonly string[] = isCountedRite(open.rite) ? progress.laps[open.rite] : [];
+  const last = laps.at(-1);
+  const entered = new Date(open.enteredAt);
+  // A lap from an earlier visit is no end for this one, nor one after now
+  // (the clock moved back): the visit would end after the next one begins.
+  const lap = last ? new Date(last) : null;
+  const lastLap = lap && lap >= entered && lap <= now ? lap : null;
+  const floor = lastLap ?? entered;
+  return { earliest: floor, latest: now > floor ? now : floor, lastLap };
+};
+
+/** The time held between the bounds. */
+export const clampToBounds = (at: Date, bounds: EndTimeBounds): Date => {
+  if (at < bounds.earliest) return bounds.earliest;
+  return at > bounds.latest ? bounds.latest : at;
+};

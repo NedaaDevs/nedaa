@@ -19,6 +19,9 @@ export const SAI_WAY_HEADING: Record<SaiDirection, string> = {
   [SAI_DIRECTION.MARWA_TO_SAFA]: "umrah.home.toSafa",
 };
 
+/** Ihram's step where the intention is made, where Ihram is entered. */
+export const IHRAM_INTENTION_STEP = "ihram-niyyah";
+
 export const UMRAH_STAGES: Stage[] = [
   {
     id: "ihram",
@@ -57,7 +60,7 @@ export const UMRAH_STAGES: Stage[] = [
         descriptionKey: "umrah.steps.ihram.prayer.description",
       },
       {
-        id: "ihram-niyyah",
+        id: IHRAM_INTENTION_STEP,
         type: "dua",
         titleKey: "umrah.steps.ihram.niyyah.title",
         descriptionKey: "umrah.steps.ihram.niyyah.description",
@@ -332,8 +335,18 @@ export const UMRAH_AWAY_HOURS = 1;
 /** Dates and hours of an Umrah are kept and shown in Makkah time. */
 export const UMRAH_TIME_ZONE = "Asia/Riyadh";
 
+/** Hours a rite's open visit may run before the guide asks if it ended earlier. */
+export const UMRAH_TOO_LONG_HOURS = {
+  [UMRAH_TIMED_RITE.TAWAF]: 3,
+  [UMRAH_TIMED_RITE.SAI]: 2,
+  [UMRAH_TIMED_RITE.TAHALLUL]: 4,
+} as const satisfies Record<TimedRite, number>;
+
 /** The timed rites, in order. */
 export const UMRAH_TIMED_RITES: readonly TimedRite[] = Object.values(UMRAH_TIMED_RITE);
+
+/** The rites counted lap by lap, typed as timed rites for lookups. */
+export const UMRAH_COUNTED_RITES: readonly TimedRite[] = Object.values(UMRAH_COUNTED_RITE);
 
 /** The audiences in the order every picker lists them. */
 export const UMRAH_AUDIENCE_ORDER = Object.values(UMRAH_AUDIENCE);

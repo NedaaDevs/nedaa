@@ -1,6 +1,13 @@
+import { UMRAH_STAGES } from "@/constants/UmrahGuide";
 import { UMRAH_RESUME, UMRAH_STAGE } from "@/enums/umrah";
+import { stageAt } from "@/test-helpers/umrahStages";
 import type { ActiveProgress } from "@/types/umrah";
-import { hasTimedSomething, makkahDaysBetween, umrahResumeOf } from "@/utils/umrahResume";
+import {
+  finishedRiteOf,
+  hasTimedSomething,
+  makkahDaysBetween,
+  umrahResumeOf,
+} from "@/utils/umrahResume";
 import { noLaps } from "@/utils/umrahLaps";
 
 const LAST_STEP = "2026-11-23T20:46:00.000Z";
@@ -78,5 +85,77 @@ describe("makkahDaysBetween", () => {
     expect(makkahDaysBetween(new Date(LAST_STEP), after(10 * MINUTE))).toBe(0);
     expect(makkahDaysBetween(after(30 * MINUTE), after(23 * HOUR))).toBe(0);
     expect(makkahDaysBetween(new Date(LAST_STEP), after(3 * DAY))).toBe(3);
+  });
+});
+
+describe("finishedRiteOf", () => {
+  const tawafDone = {
+    currentStageIndex: stageAt(UMRAH_STAGE.TAWAF),
+    completedStages: [UMRAH_STAGE.IHRAM, UMRAH_STAGE.TAWAF],
+    visits: [
+      {
+        rite: UMRAH_STAGE.TAWAF,
+        enteredAt: "2026-11-23T18:10:00.000Z",
+        leftAt: "2026-11-23T19:05:00.000Z",
+      },
+    ],
+  };
+
+  it("names the rite just finished, its time and the rite after it", () => {
+    const finished = finishedRiteOf(progress(tawafDone));
+    expect(finished?.stage.id).toBe(UMRAH_STAGE.TAWAF);
+    expect(finished?.next?.id).toBe(UMRAH_STAGE.SAI);
+    expect(finished?.span?.minutes).toBe(55);
+  });
+
+  it("adds up the visits of an Umrah resumed after an absence, with no range", () => {
+    const finished = finishedRiteOf(
+      progress({
+        ...tawafDone,
+        visits: [
+          {
+            rite: UMRAH_STAGE.TAWAF,
+            enteredAt: "2026-11-20T07:00:00.000Z",
+            leftAt: "2026-11-20T07:20:00.000Z",
+          },
+          {
+            rite: UMRAH_STAGE.TAWAF,
+            enteredAt: "2026-11-23T06:00:00.000Z",
+            leftAt: "2026-11-23T06:30:00.000Z",
+          },
+        ],
+        resumedAfterAbsence: true,
+      })
+    );
+    // The rest after it begins at the last exit, so the end is kept.
+    expect(finished?.span).toEqual({
+      start: new Date("2026-11-20T07:00:00.000Z"),
+      end: new Date("2026-11-23T06:30:00.000Z"),
+      minutes: 50,
+      ranged: false,
+    });
+  });
+
+  it("has no time for Ihram, which is not timed", () => {
+    const finished = finishedRiteOf(
+      progress({
+        currentStageIndex: stageAt(UMRAH_STAGE.IHRAM),
+        completedStages: [UMRAH_STAGE.IHRAM],
+      })
+    );
+    expect(finished?.stage.id).toBe(UMRAH_STAGE.IHRAM);
+    expect(finished?.span).toBeNull();
+  });
+
+  it("is null while the rite under way is not finished", () => {
+    expect(finishedRiteOf(progress())).toBeNull();
+  });
+
+  it("has no rite after the last", () => {
+    const last = UMRAH_STAGES.length - 1;
+    const finished = finishedRiteOf(
+      progress({ currentStageIndex: last, completedStages: UMRAH_STAGES.map((s) => s.id) })
+    );
+    expect(finished?.next).toBeNull();
   });
 });

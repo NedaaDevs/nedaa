@@ -1,10 +1,15 @@
 import { differenceInDays, differenceInHours } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
 
-import { LONG_ABSENCE_DAYS, UMRAH_AWAY_HOURS, UMRAH_TIME_ZONE } from "@/constants/UmrahGuide";
+import {
+  LONG_ABSENCE_DAYS,
+  UMRAH_AWAY_HOURS,
+  UMRAH_STAGES,
+  UMRAH_TIME_ZONE,
+} from "@/constants/UmrahGuide";
 import { UMRAH_RESUME, type UmrahResume } from "@/enums/umrah";
-import type { ActiveProgress } from "@/types/umrah";
-import { umrahMinutes } from "@/utils/umrahTime";
+import type { ActiveProgress, Stage } from "@/types/umrah";
+import { isTimedRite, riteTime, umrahMinutes, type RiteTime } from "@/utils/umrahTime";
 
 const DAY_MS = 86_400_000;
 
@@ -45,4 +50,24 @@ export const hasTimedSomething = (progress: ActiveProgress): boolean => {
   if (progress.legacyStartedAt !== null) return true;
   const { visits } = closeVisit(progress, progress.updatedAt);
   return umrahMinutes(visits, progress.resumedAfterAbsence === true) > 0;
+};
+
+/** A rite finished while the next has not begun. */
+export type FinishedRite = {
+  stage: Stage;
+  /** The rite after it; null after the last. */
+  next: Stage | null;
+  /** Its time, as riteTime gives it; null for Ihram, or with no visit kept. */
+  span: RiteTime | null;
+};
+
+/** The rite just finished, if the person has not started the next one. */
+export const finishedRiteOf = (progress: ActiveProgress): FinishedRite | null => {
+  const stage = UMRAH_STAGES[progress.currentStageIndex];
+  if (!stage || !progress.completedStages.includes(stage.id)) return null;
+  return {
+    stage,
+    next: UMRAH_STAGES[progress.currentStageIndex + 1] ?? null,
+    span: isTimedRite(stage.id) ? riteTime(progress, progress.visits, stage.id) : null,
+  };
 };

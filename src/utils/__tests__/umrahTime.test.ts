@@ -1,6 +1,17 @@
+import { UMRAH_TIMED_RITES, UMRAH_TOO_LONG_HOURS } from "@/constants/UmrahGuide";
 import { UMRAH_STAGE } from "@/enums/umrah";
-import type { RiteVisit } from "@/types/umrah";
-import { clockMinutesBetween, umrahMinutes, umrahSpan } from "@/utils/umrahTime";
+import { stageAt } from "@/test-helpers/umrahStages";
+import type { ActiveProgress, RiteVisit } from "@/types/umrah";
+import { noLaps } from "@/utils/umrahLaps";
+import {
+  clockMinutesBetween,
+  endTimeBounds,
+  riteTime,
+  riteSpan,
+  tooLongRite,
+  umrahMinutes,
+  umrahSpan,
+} from "@/utils/umrahTime";
 
 /** An instant in Makkah time (UTC+3), the page's scenario. */
 const makkah = (day: number, time: string) => `2026-11-${day}T${time}:00+03:00`;
@@ -66,5 +77,183 @@ describe("umrahMinutes", () => {
   it("adds up only the visits for an Umrah resumed after an absence", () => {
     // 55 + 72 + 25 minutes; the gaps between visits are left out.
     expect(umrahMinutes(SCENARIO, true)).toBe(152);
+  });
+});
+
+describe("riteSpan", () => {
+  it("runs from a rite's first entry to its last exit", () => {
+    const time = riteSpan(SCENARIO, UMRAH_STAGE.SAI);
+    expect(time?.start).toEqual(new Date(makkah(23, "22:40")));
+    expect(time?.end).toEqual(new Date(makkah(23, "23:52")));
+    expect(time?.minutes).toBe(72);
+  });
+
+  it("is null for a rite not yet entered", () => {
+    expect(riteSpan(SCENARIO.slice(0, 1), UMRAH_STAGE.SAI)).toBeNull();
+  });
+});
+
+/** An Umrah with a visit to `rite` open since `enteredAt`. */
+const open = (
+  rite: RiteVisit["rite"],
+  enteredAt: string,
+  extra: Partial<ActiveProgress> = {}
+): ActiveProgress => ({
+  currentStageIndex: stageAt(rite),
+  currentStepIndex: 0,
+  completedStages: [],
+  checklistState: {},
+  visits: [],
+  openVisit: { rite, enteredAt: new Date(enteredAt).toISOString() },
+  legacyStartedAt: null,
+  laps: noLaps(),
+  updatedAt: new Date(enteredAt).toISOString(),
+  ...extra,
+});
+
+const hoursAfter = (instant: string, hours: number, minutes = 0) =>
+  new Date(new Date(instant).getTime() + (hours * 60 + minutes) * 60_000);
+
+describe("too long", () => {
+  it.each(UMRAH_TIMED_RITES)("asks about %s once it has run past its limit", (rite) => {
+    const hours = UMRAH_TOO_LONG_HOURS[rite];
+    const entered = makkah(23, "21:10");
+    const progress = open(rite, entered);
+    expect(tooLongRite(progress, hoursAfter(entered, hours, -1))).toBeNull();
+    expect(tooLongRite(progress, hoursAfter(entered, hours))).toBe(rite);
+  });
+
+  it("times only the open visit: a return to a rite left for hours does not ask", () => {
+    const back = makkah(23, "13:05");
+    const progress = open(UMRAH_STAGE.TAWAF, back, {
+      visits: [visit(UMRAH_STAGE.TAWAF, makkah(23, "10:00"), makkah(23, "10:40"))],
+      laps: { ...noLaps(), [UMRAH_STAGE.TAWAF]: [new Date(makkah(23, "10:38")).toISOString()] },
+    });
+    const limit = UMRAH_TOO_LONG_HOURS[UMRAH_STAGE.TAWAF];
+    expect(tooLongRite(progress, hoursAfter(back, 0, 5))).toBeNull();
+    expect(tooLongRite(progress, hoursAfter(back, limit, -1))).toBeNull();
+    expect(tooLongRite(progress, hoursAfter(back, limit))).toBe(UMRAH_STAGE.TAWAF);
+  });
+
+  it("does not count the days away of an Umrah resumed after an absence", () => {
+    const back = makkah(26, "09:00");
+    const progress = open(UMRAH_STAGE.TAWAF, back, {
+      visits: [visit(UMRAH_STAGE.TAWAF, makkah(23, "10:00"), makkah(23, "10:20"))],
+      resumedAfterAbsence: true,
+    });
+    const limit = UMRAH_TOO_LONG_HOURS[UMRAH_STAGE.TAWAF];
+    expect(tooLongRite(progress, hoursAfter(back, 0, 5))).toBeNull();
+    expect(tooLongRite(progress, hoursAfter(back, limit))).toBe(UMRAH_STAGE.TAWAF);
+  });
+
+  it("does not ask again in a visit already asked", () => {
+    const entered = makkah(23, "21:10");
+    const progress = open(UMRAH_STAGE.TAWAF, entered);
+    const asked = {
+      ...progress,
+      openVisit: progress.openVisit && { ...progress.openVisit, asked: true },
+    };
+    expect(tooLongRite(asked, hoursAfter(entered, 10))).toBeNull();
+  });
+
+  it("does not ask with no visit open", () => {
+    const progress = { ...open(UMRAH_STAGE.TAWAF, makkah(23, "21:10")), openVisit: null };
+    expect(tooLongRite(progress, hoursAfter(makkah(23, "21:10"), 10))).toBeNull();
+  });
+});
+
+describe("endTimeBounds", () => {
+  it("offers the last counted lap, and allows no end before it or after now", () => {
+    const entered = makkah(23, "22:40");
+    const lastLap = new Date(makkah(23, "23:50")).toISOString();
+    const progress = open(UMRAH_STAGE.SAI, entered, {
+      laps: {
+        ...noLaps(),
+        [UMRAH_STAGE.SAI]: [new Date(makkah(23, "22:50")).toISOString(), lastLap],
+      },
+    });
+    const now = new Date(makkah(24, "03:10"));
+    expect(endTimeBounds(progress, now)).toEqual({
+      earliest: new Date(lastLap),
+      latest: now,
+      lastLap: new Date(lastLap),
+    });
+  });
+
+  it("starts the limits at the visit's entry when its laps came before it", () => {
+    const entered = makkah(23, "22:40");
+    const progress = open(UMRAH_STAGE.SAI, entered, {
+      laps: { ...noLaps(), [UMRAH_STAGE.SAI]: [new Date(makkah(23, "21:00")).toISOString()] },
+    });
+    const bounds = endTimeBounds(progress, new Date(makkah(24, "03:10")));
+    expect(bounds?.earliest).toEqual(new Date(entered));
+    expect(bounds?.lastLap).toBeNull();
+  });
+
+  it("offers no lap counted after now, so the rite cannot end after the next begins", () => {
+    const entered = makkah(23, "22:40");
+    const progress = open(UMRAH_STAGE.SAI, entered, {
+      laps: { ...noLaps(), [UMRAH_STAGE.SAI]: [new Date(makkah(23, "23:50")).toISOString()] },
+    });
+    // The clock moved back 15 minutes after the lap was counted.
+    const now = new Date(makkah(23, "23:40"));
+    expect(endTimeBounds(progress, now)).toEqual({
+      earliest: new Date(entered),
+      latest: now,
+      lastLap: null,
+    });
+  });
+
+  it("offers nothing for Tahallul, which counts no laps", () => {
+    const entered = makkah(24, "00:20");
+    const bounds = endTimeBounds(
+      open(UMRAH_STAGE.TAHALLUL, entered),
+      new Date(makkah(24, "05:00"))
+    );
+    expect(bounds).toEqual({
+      earliest: new Date(entered),
+      latest: new Date(makkah(24, "05:00")),
+      lastLap: null,
+    });
+  });
+});
+
+describe("riteTime", () => {
+  const progress = (extra: Partial<ActiveProgress> = {}): ActiveProgress => ({
+    currentStageIndex: stageAt(UMRAH_STAGE.TAWAF),
+    currentStepIndex: 0,
+    completedStages: [],
+    checklistState: {},
+    visits: [],
+    openVisit: null,
+    legacyStartedAt: null,
+    laps: noLaps(),
+    updatedAt: makkah(26, "09:30"),
+    ...extra,
+  });
+  const visits = [
+    visit(UMRAH_STAGE.TAWAF, makkah(23, "10:00"), makkah(23, "10:20")),
+    visit(UMRAH_STAGE.TAWAF, makkah(26, "09:00"), makkah(26, "09:30")),
+  ];
+
+  it("runs from first entry to last exit, ranged, in an Umrah not resumed", () => {
+    expect(riteTime(progress(), visits, UMRAH_STAGE.TAWAF)).toEqual({
+      ...riteSpan(visits, UMRAH_STAGE.TAWAF),
+      ranged: true,
+    });
+  });
+
+  it("adds up the visits after a resume, with no range across the days away", () => {
+    const resumed = progress({ resumedAfterAbsence: true });
+    expect(riteTime(resumed, visits, UMRAH_STAGE.TAWAF)).toEqual({
+      start: new Date(makkah(23, "10:00")),
+      end: new Date(makkah(26, "09:30")),
+      minutes: 50,
+      ranged: false,
+    });
+  });
+
+  it("is null for a rite not yet entered", () => {
+    expect(riteTime(progress(), visits, UMRAH_STAGE.SAI)).toBeNull();
   });
 });

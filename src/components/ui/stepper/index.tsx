@@ -50,6 +50,8 @@ type Props = {
   ref?: Ref<ViewInstance>;
   /** Steps past either end come round to the other; needs `max`. */
   wrap?: boolean;
+  /** How far one screen-reader swipe moves; the buttons move by 1. */
+  readerStep?: number;
   orientation?: StepperOrientation;
 };
 
@@ -64,6 +66,7 @@ export const Stepper = ({
   children,
   ref,
   wrap = false,
+  readerStep = 1,
   orientation = STEPPER_ORIENTATION.HORIZONTAL,
 }: Props) => {
   const vertical = orientation === STEPPER_ORIENTATION.VERTICAL;
@@ -72,8 +75,8 @@ export const Stepper = ({
   const retention = usePressRetention(() => setHeld(null));
 
   // Returns where it landed, so a hold counts on from there without waiting for a render.
-  const advance = (from: number, direction: Direction) => {
-    const stepped = from + direction;
+  const advance = (from: number, direction: Direction, by = 1) => {
+    const stepped = from + direction * by;
     const wrapped =
       !wrap || max === undefined ? stepped : stepped > max ? min : stepped < min ? max : stepped;
     const next = Math.min(max ?? Infinity, Math.max(min, wrapped));
@@ -109,8 +112,10 @@ export const Stepper = ({
 
   const handleAccessibilityAction = ({ nativeEvent }: AccessibilityActionEvent) => {
     if (disabled) return;
-    if (nativeEvent.actionName === A11Y_ACTION.INCREMENT) advance(value, DIRECTION.UP);
-    if (nativeEvent.actionName === A11Y_ACTION.DECREMENT) advance(value, DIRECTION.DOWN);
+    if (nativeEvent.actionName === A11Y_ACTION.INCREMENT) advance(value, DIRECTION.UP, readerStep);
+    if (nativeEvent.actionName === A11Y_ACTION.DECREMENT) {
+      advance(value, DIRECTION.DOWN, readerStep);
+    }
   };
 
   // Press-in is gated, press-out never is, so a hold always ends with the finger.

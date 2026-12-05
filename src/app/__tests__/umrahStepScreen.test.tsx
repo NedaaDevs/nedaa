@@ -257,6 +257,11 @@ describe("a checklist", () => {
     await openStep(UMRAH_STAGE.TAWAF, "tawaf-checklist");
 
     await userEvent.press(screen.getByRole("button", { name: t("umrah.step.later") }));
+    const sai = t("umrah.stages.sai.title");
+    expect(store().activeProgress?.completedStages).toContain(UMRAH_STAGE.TAWAF);
+    await userEvent.press(
+      screen.getByRole("button", { name: t("umrah.riteDone.start", { rite: sai }) })
+    );
 
     expect(store().activeProgress?.currentStageIndex).toBe(SAI);
     expect(screen.getByText(t("umrah.steps.sai.safaStart.title"))).toBeTruthy();
@@ -288,6 +293,15 @@ describe("Ihram's steps", () => {
     await openStep(UMRAH_STAGE.IHRAM, "ihram-ishtiraat");
 
     await userEvent.press(screen.getByRole("button", { name: t("umrah.step.skip") }));
+    const tawaf = t("umrah.stages.tawaf.title");
+    expect(
+      screen.getByRole("header", {
+        name: t("umrah.riteDone.ihramTitle"),
+      })
+    ).toBeTruthy();
+    await userEvent.press(
+      screen.getByRole("button", { name: t("umrah.riteDone.start", { rite: tawaf }) })
+    );
 
     expect(store().activeProgress?.currentStageIndex).toBe(stageAt(UMRAH_STAGE.TAWAF));
     expect(screen.getByText(t("umrah.steps.tawaf.entry.title"))).toBeTruthy();
