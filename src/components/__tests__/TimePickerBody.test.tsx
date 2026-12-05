@@ -1,9 +1,10 @@
 import { BackHandler } from "react-native";
-import { screen, within } from "@testing-library/react-native";
+import { screen, userEvent, within } from "@testing-library/react-native";
 import { getTokenValue } from "tamagui";
 
 import { TimePickerBody, type TimePickerBodyProps } from "@/components/TimePickerBody";
 import i18n from "@/localization/i18n";
+import { usePreferencesStore } from "@/stores/preferences";
 import { androidBack } from "@/test-helpers/backHandler";
 import { hostNodesIn, styleOf, type HostElement } from "@/test-helpers/text";
 import { renderWithTheme } from "@/test-helpers/theme";
@@ -58,7 +59,6 @@ const picker = ({
     title={TITLE}
     currentHour={17}
     currentMinute={30}
-    use12HourFormat
     isPM
     onTimeChange={onTimeChange}
     onClose={onClose}
@@ -66,6 +66,11 @@ const picker = ({
 );
 
 describe("TimePickerBody", () => {
+  // The picker reads the reader's clock; these cases pick on the 12-hour one.
+  beforeEach(() => {
+    usePreferencesStore.setState({ use24HourTime: false });
+  });
+
   // Each radio says only its number, so its group names the column.
   it("groups the hours and the minutes under their column names", async () => {
     await renderWithTheme(picker());
@@ -155,5 +160,56 @@ describe("TimePickerBody", () => {
         expect(listOf(column)).toHaveStyle({ minHeight: getTokenValue("$target", "size") });
       }
     });
+  });
+});
+
+const NOON = 12;
+
+// A reminder keeps to its own half of the day on either clock.
+describe.each([
+  { clock: "12-hour", use24HourTime: false, isPM: false },
+  { clock: "12-hour", use24HourTime: false, isPM: true },
+  { clock: "24-hour", use24HourTime: true, isPM: false },
+  { clock: "24-hour", use24HourTime: true, isPM: true },
+])("TimePickerBody hours on the $clock clock, isPM $isPM", ({ use24HourTime, isPM }) => {
+  beforeEach(() => {
+    usePreferencesStore.setState({ use24HourTime, useWesternNumerals: true });
+  });
+
+  const toDayHour = (label: string) => {
+    const hour = Number(label);
+    if (use24HourTime) return hour;
+    return (hour % NOON) + (isPM ? NOON : 0);
+  };
+
+  it("offers only hours in the reminder's half, and each one round-trips", async () => {
+    const onTimeChange = jest.fn();
+    await renderWithTheme(
+      <TimePickerBody
+        title={TITLE}
+        currentHour={isPM ? 17 : 6}
+        currentMinute={30}
+        isPM={isPM}
+        onTimeChange={onTimeChange}
+        onClose={jest.fn()}
+      />
+    );
+    const labels = within(screen.getByLabelText(t("common.hourLabel")))
+      .getAllByRole("radio")
+      .map((radio) => String(radio.props.accessibilityLabel));
+    expect(labels).toHaveLength(NOON);
+
+    for (const label of labels) {
+      const hour = toDayHour(label);
+      expect(hour >= NOON).toBe(isPM);
+
+      await userEvent.press(
+        within(screen.getByLabelText(t("common.hourLabel"))).getByRole("radio", { name: label })
+      );
+      expect(screen.getByText(new RegExp(`^${label}:30`))).toBeTruthy();
+
+      await userEvent.press(screen.getByRole("button", { name: t("common.confirm") }));
+      expect(onTimeChange).toHaveBeenLastCalledWith(hour, 30);
+    }
   });
 });

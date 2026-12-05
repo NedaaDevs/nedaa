@@ -4,7 +4,8 @@ import SettingsScreen from "@/app/(tabs)/settings";
 import { AppState, Linking, Platform, Share, Text, type AppStateStatus } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { usePathname } from "expo-router";
-import { act, userEvent } from "@testing-library/react-native";
+import { act, userEvent, waitFor } from "@testing-library/react-native";
+import { PermissionStatus } from "expo-notifications";
 import { renderRouter, screen } from "expo-router/testing-library";
 import { withTiming } from "react-native-reanimated";
 import { getTokenValue } from "tamagui";
@@ -33,6 +34,7 @@ import { normalizeRoutePath } from "@/test-helpers/routeTree";
 import { styleOf } from "@/test-helpers/text";
 import { ThemeProvider } from "@/test-helpers/theme";
 import { appVersionLabel } from "@/utils/appVersion";
+import * as notifications from "@/utils/notifications";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@/hooks/useAlarmSupported", () => ({ useAlarmSupported: () => true }));
@@ -166,6 +168,9 @@ beforeEach(() => {
   useProviderSettingsStore.setState({ allSettings: initialProvider.allSettings, inEffect: null });
   usePreferencesStore.setState({ use24HourTime: true, textSize: TextSize.DEFAULT });
   useToastStore.setState({ toast: null });
+  jest.spyOn(notifications, "checkPermissions").mockResolvedValue({
+    status: PermissionStatus.GRANTED,
+  });
 });
 
 describe("Settings root", () => {
@@ -404,6 +409,60 @@ describe("Settings root summaries", () => {
     await renderSettings();
 
     expect(summaryOf("settings.notification.title")).toBe(i18n.t("settings.summary.alertsAll"));
+  });
+
+  it.each([PermissionStatus.DENIED, PermissionStatus.UNDETERMINED])(
+    "says notifications are not allowed while the phone's permission is %s",
+    async (status) => {
+      jest.spyOn(notifications, "checkPermissions").mockResolvedValue({ status });
+      await renderSettings();
+
+      await waitFor(() =>
+        expect(summaryOf("settings.notification.title")).toBe(
+          i18n.t("settings.summary.notificationsNotAllowed")
+        )
+      );
+    }
+  );
+
+  it("reads the permission again on a return to the app", async () => {
+    const appState = appStateListeners();
+    const check = jest
+      .spyOn(notifications, "checkPermissions")
+      .mockResolvedValue({ status: PermissionStatus.DENIED });
+    await renderSettings();
+    await waitFor(() =>
+      expect(summaryOf("settings.notification.title")).toBe(
+        i18n.t("settings.summary.notificationsNotAllowed")
+      )
+    );
+
+    check.mockResolvedValue({ status: PermissionStatus.GRANTED });
+    await act(async () => {
+      [...appState.live].forEach((handler) => {
+        handler("background");
+        handler("active");
+      });
+    });
+
+    await waitFor(() =>
+      expect(summaryOf("settings.notification.title")).toBe(i18n.t("settings.summary.alertsAll"))
+    );
+  });
+
+  // The scheduler sends nothing without the phone's permission.
+  it("reads Athkar reminders as not allowed while the phone blocks notifications", async () => {
+    jest
+      .spyOn(notifications, "checkPermissions")
+      .mockResolvedValue({ status: PermissionStatus.DENIED });
+    useNotificationStore.setState({
+      morningNotification: { ...initialNotifications.morningNotification, enabled: true },
+    });
+    await renderSettings();
+
+    await waitFor(() =>
+      expect(summaryOf("settings.athkar.title")).toBe(i18n.t("settings.summary.athkar.notAllowed"))
+    );
   });
 
   it("counts the prayers a per-prayer change leaves an alert on for", async () => {

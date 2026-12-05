@@ -122,16 +122,6 @@ export const isFriday = (timezone: string): boolean => {
 };
 
 /**
- * Format a number hour-minute to 24 style
- * @param {number} hour - Hour number
- * @param {number} minute - Minute number
- * @returns {string} - Formatted string
- */
-export const formatTime24Hour = (hour: number, minute: number) => {
-  return `${hour.toString().padStart(2, "0")}:${minute.toString().padStart(2, "0")}`;
-};
-
-/**
  * Format a number hour-minute to 12 style
  * @param {number} hour - Hour number
  * @param {number} minute - Minute number

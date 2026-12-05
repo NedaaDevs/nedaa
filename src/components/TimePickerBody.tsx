@@ -12,8 +12,16 @@ import { Text } from "@/components/ui/text";
 import { Button } from "@/components/ui/button";
 import { Pressable } from "@/components/ui/pressable";
 
+// Hooks
+import { useClockTime } from "@/hooks/useClockTime";
+
+// Stores
+import { useAppStore } from "@/stores/app";
+import { usePreferencesStore } from "@/stores/preferences";
+
 // Utils
-import { formatTime12Hour, formatTime24Hour } from "@/utils/date";
+import { deviceTimeZone } from "@/utils/date";
+import { localizeDigits } from "@/utils/digits";
 
 const convert24HourTo12Hour = (hour24: number) => {
   if (hour24 === 0) return 12;
@@ -39,7 +47,10 @@ export type TimePickerBodyProps = {
   currentMinute: number;
   onTimeChange: (hour: number, minute: number) => void;
   onClose: () => void;
-  use12HourFormat?: boolean;
+  /**
+   * Keeps the hours to one half of the day: 12-23 when set, 0-11 when not. The
+   * 12-hour clock offers 1-12 in that half; the 24-hour clock offers the half itself.
+   */
   isPM?: boolean;
 };
 
@@ -52,10 +63,15 @@ export const TimePickerBody = ({
   onTimeChange,
   onClose,
   isPM = false,
-  use12HourFormat = false,
 }: TimePickerBodyProps) => {
   const [selectedHour, setSelectedHour] = useState(currentHour);
   const [selectedMinute, setSelectedMinute] = useState(currentMinute);
+  const locale = useAppStore((state) => state.locale);
+  const western = usePreferencesStore((state) => state.useWesternNumerals);
+  // The reader's clock, as every time in the app is drawn.
+  const use12HourFormat = !usePreferencesStore((state) => state.use24HourTime);
+  const clock = useClockTime();
+  const digits = (text: string) => localizeDigits(text, locale, western);
 
   // Back cancels, as the Cancel button does. The listener registers once, so
   // a dialog opened above this one stays first.
@@ -69,11 +85,19 @@ export const TimePickerBody = ({
   }, []);
 
   const hours = use12HourFormat
-    ? Array.from({ length: 12 }, (_, i) => i + 1) // 1-12 for 12-hour format
-    : Array.from({ length: 24 }, (_, i) => i); // 0-23 for 24-hour format
+    ? Array.from({ length: 12 }, (_, i) => i + 1)
+    : Array.from({ length: 12 }, (_, i) => i + (isPM ? 12 : 0));
   const minutes = Array.from({ length: 12 }, (_, i) => i * 5); // 0, 5, 10, 15...55
 
   const displayHour = use12HourFormat ? convert24HourTo12Hour(selectedHour) : selectedHour;
+  const hourLabel = (hour: number) =>
+    digits(use12HourFormat ? hour.toString() : hour.toString().padStart(2, "0"));
+  const minuteLabel = (minute: number) => digits(minute.toString().padStart(2, "0"));
+  // A device-local time, so any day reads the same.
+  const selectedTime = clock(
+    new Date(2000, 0, 1, selectedHour, selectedMinute),
+    deviceTimeZone()
+  ).shown;
 
   // The root safe area leaves the bottom inset to each screen.
   const insets = useSafeAreaInsets();
@@ -113,9 +137,7 @@ export const TimePickerBody = ({
         {/* Current Time Display */}
         <Box backgroundColor="$bar" borderRadius="$card" padding="$5" marginBottom="$6">
           <Text color="$fg" textAlign="center" size="3xl" bold>
-            {use12HourFormat
-              ? formatTime12Hour(selectedHour, selectedMinute)
-              : formatTime24Hour(selectedHour, selectedMinute)}
+            {selectedTime}
           </Text>
         </Box>
 
@@ -162,9 +184,7 @@ export const TimePickerBody = ({
                     minHeight={44}
                     accessibilityRole="radio"
                     accessibilityState={{ selected: displayHour === hour }}
-                    accessibilityLabel={
-                      use12HourFormat ? hour.toString() : hour.toString().padStart(2, "0")
-                    }>
+                    accessibilityLabel={hourLabel(hour)}>
                     <Box
                       backgroundColor={displayHour === hour ? "$accent" : "$backgroundSecondary"}
                       borderWidth={displayHour === hour ? 0 : 1}
@@ -176,7 +196,7 @@ export const TimePickerBody = ({
                         fontWeight="600"
                         size="lg"
                         color={displayHour === hour ? "$bg" : "$typography"}>
-                        {use12HourFormat ? hour.toString() : hour.toString().padStart(2, "0")}
+                        {hourLabel(hour)}
                       </Text>
                     </Box>
                   </Pressable>
@@ -219,7 +239,7 @@ export const TimePickerBody = ({
                     minHeight={44}
                     accessibilityRole="radio"
                     accessibilityState={{ selected: selectedMinute === minute }}
-                    accessibilityLabel={minute.toString().padStart(2, "0")}>
+                    accessibilityLabel={minuteLabel(minute)}>
                     <Box
                       backgroundColor={
                         selectedMinute === minute ? "$accent" : "$backgroundSecondary"
@@ -233,7 +253,7 @@ export const TimePickerBody = ({
                         fontWeight="600"
                         size="lg"
                         color={selectedMinute === minute ? "$bg" : "$typography"}>
-                        {minute.toString().padStart(2, "0")}
+                        {minuteLabel(minute)}
                       </Text>
                     </Box>
                   </Pressable>
