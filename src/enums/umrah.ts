@@ -87,3 +87,29 @@ export const SAI_DIRECTION = {
 } as const;
 
 export type SaiDirection = (typeof SAI_DIRECTION)[keyof typeof SAI_DIRECTION];
+
+/** The miqats, in the order the finder lists them; ids are stored. */
+export const MIQAT_ID = {
+  DHUL_HULAYFAH: "dhul-hulayfah",
+  JUHFAH: "juhfah",
+  YALAMLAM: "yalamlam",
+  QARN_AL_MANAZIL: "qarn-al-manazil",
+  DHAT_IRQ: "dhat-irq",
+  TANIM: "tanim",
+} as const;
+
+export type MiqatId = (typeof MIQAT_ID)[keyof typeof MIQAT_ID];
+
+/** The pre-travel checklist, in the order it is shown; ids are stored ticks. */
+export const PRE_CHECKLIST_ID = {
+  ID_DOCUMENTS: "id-documents",
+  NUSUK_PERMIT: "nusuk-permit",
+  MEDICATIONS: "medications",
+  EMERGENCY_MEDS: "emergency-meds",
+  COMFORTABLE_SHOES: "comfortable-shoes",
+  WATER_BOTTLE: "water-bottle",
+  PHONE_CHARGED: "phone-charged",
+  REST_WELL: "rest-well",
+} as const;
+
+export type PreChecklistId = (typeof PRE_CHECKLIST_ID)[keyof typeof PRE_CHECKLIST_ID];

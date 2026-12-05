@@ -204,17 +204,22 @@ export const BACK_DESTINATION = {
   UMRAH_IHRAM: {
     route: "umrah/prepare/ihram",
     href: "/umrah/prepare/ihram",
-    title: "umrah.prepare.ihram",
+    title: "umrah.prepare.garments.title",
   },
   UMRAH_MIQAT: {
     route: "umrah/prepare/miqat",
     href: "/umrah/prepare/miqat",
-    title: "umrah.prepare.miqat",
+    title: "umrah.prepare.miqat.title",
   },
   UMRAH_PROHIBITIONS: {
     route: "umrah/prepare/prohibitions",
     href: "/umrah/prepare/prohibitions",
-    title: "umrah.prepare.prohibitions",
+    title: "umrah.prepare.prohibitions.title",
+  },
+  UMRAH_CHECKLIST: {
+    route: "umrah/prepare/checklist",
+    href: "/umrah/prepare/checklist",
+    title: "umrah.prepare.checklist.heading",
   },
 } as const satisfies Record<string, BackDestinationEntry>;
 

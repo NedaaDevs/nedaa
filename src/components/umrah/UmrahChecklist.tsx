@@ -11,20 +11,28 @@ import { useHaptic } from "@/hooks/useHaptic";
 
 const CHECK_SIZE = 28;
 
-type Props = {
-  items: readonly string[];
+type Props<Item extends string> = {
+  items: readonly Item[];
   checked: Record<string, boolean>;
-  onToggle: (item: string) => void;
+  onToggle: (item: Item) => void;
+  /** The locale key of an item's text; by default the item is its own key. */
+  labelKey?: (item: Item) => string;
 };
 
 /** Items to tick before going on, each a row with its box. */
-export const UmrahChecklist = ({ items, checked, onToggle }: Props) => {
+export const UmrahChecklist = <Item extends string>({
+  items,
+  checked,
+  onToggle,
+  labelKey = (item) => item,
+}: Props<Item>) => {
   const { t } = useTranslation();
   const selection = useHaptic(HAPTIC_FEEDBACK.SELECTION);
   return (
     <ListGroup>
       {items.map((item) => {
         const ticked = checked[item] === true;
+        const label = t(labelKey(item));
         return (
           <Pressable
             key={item}
@@ -34,7 +42,7 @@ export const UmrahChecklist = ({ items, checked, onToggle }: Props) => {
             }}
             accessibilityRole="checkbox"
             accessibilityState={{ checked: ticked }}
-            accessibilityLabel={t(item)}
+            accessibilityLabel={label}
             flexDirection="row"
             alignItems="center"
             gap="$3"
@@ -54,7 +62,7 @@ export const UmrahChecklist = ({ items, checked, onToggle }: Props) => {
               {ticked ? <Icon as={Check} size="sm" color="$bg" strokeWidth={2.4} /> : null}
             </Box>
             <Text flex={1} size="md" color="$fg">
-              {t(item)}
+              {label}
             </Text>
           </Pressable>
         );
