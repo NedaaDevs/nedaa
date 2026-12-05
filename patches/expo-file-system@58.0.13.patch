@@ -1,0 +1,245 @@
+diff --git a/build/NetworkTasks.js b/build/NetworkTasks.js
+index d053e97cfcba7fd13d53e5b25c285b2b370b6874..5fa2d02ddfbf492090441c08e35f6021cc716dd2 100644
+--- a/build/NetworkTasks.js
++++ b/build/NetworkTasks.js
+@@ -234,7 +234,8 @@ function cleanupNetworkTask(signal, subscription, abortHandler) {
+         const operation = this._runDownloadOperation(()=>this._nativeTask.start(this._url, this._destination, {
+                 headers: this._options?.headers,
+                 sessionType: this._options?.sessionType,
+-                deferBackgroundSessionCompletion: this._options?.deferBackgroundSessionCompletion
++                deferBackgroundSessionCompletion: this._options?.deferBackgroundSessionCompletion,
++                allowsCellularAccess: this._options?.allowsCellularAccess
+             }));
+         this._inFlightOperation = operation;
+         return operation;
+@@ -285,7 +286,8 @@ function cleanupNetworkTask(signal, subscription, abortHandler) {
+         const operation = this._runDownloadOperation(()=>this._nativeTask.resume(this._url, this._destination, this._resumeData, {
+                 headers: this._options?.headers,
+                 sessionType: this._options?.sessionType,
+-                deferBackgroundSessionCompletion: this._options?.deferBackgroundSessionCompletion
++                deferBackgroundSessionCompletion: this._options?.deferBackgroundSessionCompletion,
++                allowsCellularAccess: this._options?.allowsCellularAccess
+             }));
+         this._inFlightOperation = operation;
+         return operation;
+diff --git a/build/NetworkTasks.types.d.ts b/build/NetworkTasks.types.d.ts
+index 16621424ee6111e2a026559d01c9b65616f2d69f..34ea59d65b38874d3b3d721ea7fa3eba8b73adc1 100644
+--- a/build/NetworkTasks.types.d.ts
++++ b/build/NetworkTasks.types.d.ts
+@@ -161,6 +161,14 @@ export type DownloadTaskOptions = {
+      * @platform ios
+      */
+     deferBackgroundSessionCompletion?: boolean;
++    /**
++     * Whether the transfer may use cellular data. When `false`, the iOS transfer runs in a
++     * session that forbids cellular, so a background or resumed transfer waits for Wi-Fi
++     * instead of continuing on mobile data. Android ignores this option.
++     * @default true
++     * @platform ios
++     */
++    allowsCellularAccess?: boolean;
+     /**
+      * Determines whether the iOS native session should continue in the background.
+      * Android accepts this option for API consistency and ignores it.
+diff --git a/ios/FileSystemDownloadTask.swift b/ios/FileSystemDownloadTask.swift
+index 8c3c6f84487d4ef5263d75dbbad82d8848fc83f9..af645cc4b18578889a633882b177d845579f09ce 100644
+--- a/ios/FileSystemDownloadTask.swift
++++ b/ios/FileSystemDownloadTask.swift
+@@ -161,7 +161,7 @@ final class NetworkTaskSessionDispatcher: NSObject, URLSessionDataDelegate, URLS
+   }
+ 
+   private func makeKey(session: URLSession, task: URLSessionTask) -> String {
+-    let sessionIdentifier = session.configuration.identifier ?? "foreground"
++    let sessionIdentifier = session.configuration.identifier ?? session.sessionDescription ?? "foreground"
+     return "\(sessionIdentifier):\(task.taskIdentifier)"
+   }
+ }
+@@ -171,21 +171,25 @@ final class NetworkTaskSessionManager {
+ 
+   private let dispatcher = NetworkTaskSessionDispatcher.shared
+ 
+-  private lazy var foregroundSession = createForegroundSession()
++  private lazy var foregroundSession = createForegroundSession(allowsCellularAccess: true)
++  private lazy var foregroundNoCellularSession = createForegroundSession(allowsCellularAccess: false)
+ 
+   #if os(iOS)
+-  private lazy var backgroundSession = createBackgroundSession()
++  private lazy var backgroundSession = createBackgroundSession(allowsCellularAccess: true)
++  private lazy var backgroundNoCellularSession = createBackgroundSession(allowsCellularAccess: false)
+   #endif
+ 
+-  func session(for type: NetworkTaskSessionType) -> URLSession {
++  // A task that may not use cellular runs in a session whose configuration forbids it,
++  // so a task resumed from resume data is held to the same rule as a new one.
++  func session(for type: NetworkTaskSessionType, allowsCellularAccess: Bool = true) -> URLSession {
+     switch type {
+     case .foreground:
+-      return foregroundSession
++      return allowsCellularAccess ? foregroundSession : foregroundNoCellularSession
+     case .background:
+       #if os(iOS)
+-      return backgroundSession
++      return allowsCellularAccess ? backgroundSession : backgroundNoCellularSession
+       #else
+-      return foregroundSession
++      return allowsCellularAccess ? foregroundSession : foregroundNoCellularSession
+       #endif
+     }
+   }
+@@ -202,20 +206,41 @@ final class NetworkTaskSessionManager {
+     dispatcher.unregister(key: key)
+   }
+ 
+-  private func createForegroundSession() -> URLSession {
++  private func createForegroundSession(allowsCellularAccess: Bool) -> URLSession {
+     let configuration = URLSessionConfiguration.default
+     configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+     configuration.urlCache = nil
+-    return URLSession(configuration: configuration, delegate: dispatcher, delegateQueue: .main)
++    configuration.allowsCellularAccess = allowsCellularAccess
++    let session = URLSession(configuration: configuration, delegate: dispatcher, delegateQueue: .main)
++    // Task identifiers count per session; a description keeps their keys apart.
++    if !allowsCellularAccess {
++      session.sessionDescription = noCellularSessionDescription
++    }
++    return session
+   }
+ 
++  private let noCellularSessionDescription = "foreground.no-cellular"
++
+   #if os(iOS)
+-  private func createBackgroundSession() -> URLSession {
++  // Recreates the background session a system event names, so its events reach
++  // the dispatcher and the system's completion handler runs.
++  func reconnectBackgroundSession(identifier: String) {
++    if identifier == Self.backgroundSessionIdentifier {
++      _ = backgroundSession
++    } else if identifier == Self.noCellularBackgroundSessionIdentifier {
++      _ = backgroundNoCellularSession
++    }
++  }
++
++  private func createBackgroundSession(allowsCellularAccess: Bool) -> URLSession {
+     let configuration = URLSessionConfiguration.background(
+-      withIdentifier: Self.backgroundSessionIdentifier
++      withIdentifier: allowsCellularAccess
++        ? Self.backgroundSessionIdentifier
++        : Self.noCellularBackgroundSessionIdentifier
+     )
+     configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+     configuration.urlCache = nil
++    configuration.allowsCellularAccess = allowsCellularAccess
+     configuration.sessionSendsLaunchEvents = true
+     configuration.isDiscretionary = false
+     return URLSession(configuration: configuration, delegate: dispatcher, delegateQueue: .main)
+@@ -225,6 +250,8 @@ final class NetworkTaskSessionManager {
+     let bundleIdentifier = Bundle.main.bundleIdentifier ?? "expo.modules.filesystem"
+     return "\(bundleIdentifier).expo-file-system.network-task.background"
+   }()
++
++  private static let noCellularBackgroundSessionIdentifier = "\(backgroundSessionIdentifier).no-cellular"
+   #endif
+ }
+ 
+@@ -235,6 +262,7 @@ struct DownloadTaskOptions: Record {
+   @Field var headers: [String: String]?
+   @Field var sessionType: NetworkTaskSessionType = .background
+   @Field var deferBackgroundSessionCompletion: Bool = false
++  @Field var allowsCellularAccess: Bool = true
+ }
+ 
+ /**
+@@ -244,6 +272,7 @@ class FileSystemDownloadTask: SharedObject {
+   private var downloadTask: URLSessionDownloadTask?
+   private var delegateKey: String?
+   private var sessionType: NetworkTaskSessionType = .background
++  private var allowsCellularAccess = true
+   private(set) var isPausing = false
+   private var backgroundSessionHandler: FileSystemBackgroundSessionHandler?
+ 
+@@ -263,8 +292,12 @@ class FileSystemDownloadTask: SharedObject {
+   func start(url: URL, to: FileSystemPath, options: DownloadTaskOptions?, promise: Promise) {
+     isPausing = false
+     sessionType = options?.sessionType ?? .background
++    allowsCellularAccess = options?.allowsCellularAccess ?? true
+ 
+-    let session = NetworkTaskSessionManager.shared.session(for: sessionType)
++    let session = NetworkTaskSessionManager.shared.session(
++      for: sessionType,
++      allowsCellularAccess: allowsCellularAccess
++    )
+     let delegate = DownloadTaskDelegate(sharedObject: self, destination: to, promise: promise)
+ 
+     var request = URLRequest(url: url)
+@@ -300,13 +333,17 @@ class FileSystemDownloadTask: SharedObject {
+   ) {
+     isPausing = false
+     sessionType = options?.sessionType ?? sessionType
++    allowsCellularAccess = options?.allowsCellularAccess ?? allowsCellularAccess
+ 
+     guard let data = Data(base64Encoded: resumeData) else {
+       promise.reject(InvalidResumeDataException())
+       return
+     }
+ 
+-    let session = NetworkTaskSessionManager.shared.session(for: sessionType)
++    let session = NetworkTaskSessionManager.shared.session(
++      for: sessionType,
++      allowsCellularAccess: allowsCellularAccess
++    )
+     let delegate = DownloadTaskDelegate(sharedObject: self, destination: to, promise: promise)
+     let task = session.downloadTask(withResumeData: data)
+ 
+diff --git a/ios/Legacy/FileSystemBackgroundSessionHandler.swift b/ios/Legacy/FileSystemBackgroundSessionHandler.swift
+index 74fae4fd0f0eca5a1622aaf956322bf7d6b3bcb3..f2e8daf44b7391ffe5fd438c0804a1512aab5c17 100644
+--- a/ios/Legacy/FileSystemBackgroundSessionHandler.swift
++++ b/ios/Legacy/FileSystemBackgroundSessionHandler.swift
+@@ -36,6 +36,9 @@ public final class FileSystemBackgroundSessionHandler: ExpoAppDelegateSubscriber
+   #if os(iOS) || os(tvOS)
+   public func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
+     let token = completion.receiveHandler(identifier, completion: completionHandler)
++    #if os(iOS)
++    NetworkTaskSessionManager.shared.reconnectBackgroundSession(identifier: identifier)
++    #endif
+     DispatchQueue.main.asyncAfter(deadline: .now() + Self.backgroundCompletionTimeout) { [weak self] in
+       self?.completion.expire(identifier, token: token)
+     }
+diff --git a/src/NetworkTasks.ts b/src/NetworkTasks.ts
+index d66946ff230c4044c3992bd3932bf3ff7e6260b6..935a98b16a8d126161314f82ea96963e919afac7 100644
+--- a/src/NetworkTasks.ts
++++ b/src/NetworkTasks.ts
+@@ -295,6 +295,7 @@ export class DownloadTask {
+         headers: this._options?.headers,
+         sessionType: this._options?.sessionType,
+         deferBackgroundSessionCompletion: this._options?.deferBackgroundSessionCompletion,
++        allowsCellularAccess: this._options?.allowsCellularAccess,
+       })
+     );
+     this._inFlightOperation = operation;
+@@ -352,6 +353,7 @@ export class DownloadTask {
+         headers: this._options?.headers,
+         sessionType: this._options?.sessionType,
+         deferBackgroundSessionCompletion: this._options?.deferBackgroundSessionCompletion,
++        allowsCellularAccess: this._options?.allowsCellularAccess,
+       })
+     );
+     this._inFlightOperation = operation;
+diff --git a/src/NetworkTasks.types.ts b/src/NetworkTasks.types.ts
+index 18dc0cb95c20e7ce9ab1f0d9eff0cdbac56b574d..9b0abff9680be8663ad2bec50d90be60a656cf5a 100644
+--- a/src/NetworkTasks.types.ts
++++ b/src/NetworkTasks.types.ts
+@@ -168,6 +168,14 @@ export type DownloadTaskOptions = {
+    * @platform ios
+    */
+   deferBackgroundSessionCompletion?: boolean;
++  /**
++   * Whether the transfer may use cellular data. When `false`, the iOS transfer runs in a
++   * session that forbids cellular, so a background or resumed transfer waits for Wi-Fi
++   * instead of continuing on mobile data. Android ignores this option.
++   * @default true
++   * @platform ios
++   */
++  allowsCellularAccess?: boolean;
+ 
+   /**
+    * Determines whether the iOS native session should continue in the background.
