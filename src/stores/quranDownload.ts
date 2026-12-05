@@ -6,6 +6,7 @@ import type { DownloadPauseState } from "expo-file-system";
 
 import { quranAudioDownload } from "@/services/quran-audio/quranAudioDownload";
 import { QuranManifestService } from "@/services/quran-manifest";
+import { onForeground } from "@/utils/appForeground";
 import { AppLogger } from "@/utils/appLogger";
 import { readNetworkType, wifiOnlyMayRun } from "@/utils/network";
 import type { QuranRecitation } from "@/types/quran-audio";
@@ -77,7 +78,9 @@ type QuranDownloadState = {
   failed: Record<string, true>; // composite keys whose last transfer failed
   // Keys that may not transfer on mobile data, waiting or running. A running one
   // pauses and waits again when the phone moves to mobile data or goes offline.
-  // JS makes that check, so it holds only while the app runs.
+  // JS pauses it while the app runs, and again on return. On iOS the system
+  // also keeps it off mobile data while the app is away; Android has the JS
+  // check alone.
   wifiOnly: Record<string, true>;
   // The last connection read or heard does not let a Wi-Fi-only key transfer.
   // Unknown counts as held, as it does for the transfer itself.
@@ -119,6 +122,7 @@ const wifiLost = new Set<string>();
 const settling = new Map<string, boolean>();
 let batchOptions: DownloadOptions | undefined;
 let wifiSubscription: ReturnType<typeof addNetworkStateListener> | null = null;
+let foregroundSubscription: ReturnType<typeof onForeground> | null = null;
 // Counts network changes, so a read of the connection can tell it went stale.
 let networkChanges = 0;
 
@@ -166,8 +170,21 @@ export const useQuranDownloadStore = create<QuranDownloadState>()(
         return mayRun;
       };
 
-      // Listens for the network only while a Wi-Fi-only surah waits or runs, and
-      // reads it once on subscribing, so the hold is known before any change.
+      // On iOS a Wi-Fi-only transfer handed to the system waits, off mobile data,
+      // while the app is away, and the listener may not hear the change. On return
+      // the store reads the network and applies the listener's rule, unless a
+      // change heard meanwhile has already applied it.
+      const recheckWifiOnReturn = async () => {
+        const heard = networkChanges;
+        const mayRun = await wifiOnlyMayRunNow();
+        if (networkChanges !== heard) return;
+        if (mayRun) void startNext();
+        else holdRunningForWifi();
+      };
+
+      // Listens for the network and the app's return only while a Wi-Fi-only
+      // surah waits or runs, and reads the network once on subscribing, so the
+      // hold is known before any change.
       const syncWifiListener = () => {
         const needed = Object.keys(get().wifiOnly).length > 0;
         if (needed && !wifiSubscription) {
@@ -177,10 +194,13 @@ export const useQuranDownloadStore = create<QuranDownloadState>()(
             if (wifiOnlyMayRun(type)) void startNext();
             else holdRunningForWifi();
           });
+          foregroundSubscription = onForeground(() => void recheckWifiOnReturn());
           void wifiOnlyMayRunNow();
         } else if (!needed && wifiSubscription) {
           wifiSubscription.remove();
           wifiSubscription = null;
+          foregroundSubscription?.remove();
+          foregroundSubscription = null;
           set({ networkHoldsWifiOnly: true });
         }
       };
@@ -246,11 +266,14 @@ export const useQuranDownloadStore = create<QuranDownloadState>()(
           recitation,
           surah,
           baseUrl,
-          get().resumeStates[k],
-          (frac) => {
-            if (!get().aborted[k]) set((s) => ({ progress: { ...s.progress, [k]: frac } }));
-          },
-          () => settling.set(k, false)
+          {
+            allowsCellularAccess: !get().wifiOnly[k],
+            resume: get().resumeStates[k],
+            onProgress: (frac) => {
+              if (!get().aborted[k]) set((s) => ({ progress: { ...s.progress, [k]: frac } }));
+            },
+            onTransferEnd: () => settling.set(k, false),
+          }
         );
         if (!settling.has(k)) settling.set(k, false);
         // A Wi-Fi-only transfer can break before the network change is heard; on

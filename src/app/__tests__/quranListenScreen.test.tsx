@@ -443,7 +443,7 @@ describe("Quran Listening", () => {
     let finish: (result: { done: boolean; resume: unknown }) => void = () => {};
     jest
       .mocked(quranAudioDownload.downloadSurahFile)
-      .mockImplementation((_rec, _surah, _base, _resume, onProgress) => {
+      .mockImplementation((_rec, _surah, _base, { onProgress }) => {
         onProgress?.(0.4);
         return new Promise((resolve) => {
           finish = resolve as typeof finish;
