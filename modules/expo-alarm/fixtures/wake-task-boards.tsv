@@ -1,0 +1,6 @@
+id	difficulty	steps	board
+tap	no	-	tap
+math	yes	1,2,3,4,5,6,7,8,9,10	math_cards
+pattern	yes	1,2,3,4,5	pattern
+dhikr	no	1,2,3,4,5	dhikr
+prayers	no	-	prayers

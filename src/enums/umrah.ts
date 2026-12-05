@@ -1,0 +1,89 @@
+/** The four rites of Umrah, in the order they are performed. */
+export const UMRAH_STAGE = {
+  IHRAM: "ihram",
+  TAWAF: "tawaf",
+  SAI: "sai",
+  TAHALLUL: "tahallul",
+} as const;
+
+export type StageId = (typeof UMRAH_STAGE)[keyof typeof UMRAH_STAGE];
+
+/** The rites the guide times, in order. Ihram is never timed. */
+export const UMRAH_TIMED_RITE = {
+  TAWAF: UMRAH_STAGE.TAWAF,
+  SAI: UMRAH_STAGE.SAI,
+  TAHALLUL: UMRAH_STAGE.TAHALLUL,
+} as const;
+
+export type TimedRite = (typeof UMRAH_TIMED_RITE)[keyof typeof UMRAH_TIMED_RITE];
+
+/** The rites walked in seven counted laps. */
+export const UMRAH_COUNTED_RITE = {
+  TAWAF: UMRAH_STAGE.TAWAF,
+  SAI: UMRAH_STAGE.SAI,
+} as const;
+
+export type CountedRite = (typeof UMRAH_COUNTED_RITE)[keyof typeof UMRAH_COUNTED_RITE];
+
+/** How a saved Umrah ended: through its last step, or saved before reaching it. */
+export const UMRAH_FINISH = {
+  COMPLETE: "complete",
+  ABSENCE: "absence",
+} as const;
+
+export type UmrahFinish = (typeof UMRAH_FINISH)[keyof typeof UMRAH_FINISH];
+
+/** Who the guide is for; a few rulings differ for men and women. */
+export const UMRAH_AUDIENCE = {
+  MAN: "male",
+  WOMAN: "female",
+  BOTH: "both",
+} as const;
+
+export type Gender = (typeof UMRAH_AUDIENCE)[keyof typeof UMRAH_AUDIENCE];
+
+/** Where the guide's first screen finds the person. */
+export const UMRAH_RESUME = {
+  NOT_STARTED: "notStarted",
+  IN_PROGRESS: "inProgress",
+  /** Back after an hour or more since the last step. */
+  AWAY: "away",
+  /** Back after days; the guide asks how to go on. */
+  LONG_ABSENCE: "longAbsence",
+} as const;
+
+export type UmrahResume = (typeof UMRAH_RESUME)[keyof typeof UMRAH_RESUME];
+
+/** What a step draws beyond its text and dua. */
+export const UMRAH_STEP_CONTENT = {
+  /** The miqat chosen in Prepare, or a way to find it. */
+  MIQAT: "miqat",
+  /** The Ihram garments for the guide's audience. */
+  GARMENTS: "garments",
+  /** A reminder that any dua may be made. */
+  OPEN_DUA: "openDua",
+  /** The Kaaba from above, with where a round starts and ends. */
+  KAABA_PLAN: "kaabaPlan",
+  /** The Mas'a from Safa to Marwa. */
+  MASA: "masa",
+  /** How much hair to cut, for the guide's audience. */
+  HAIR: "hair",
+} as const;
+
+export type UmrahStepContent = (typeof UMRAH_STEP_CONTENT)[keyof typeof UMRAH_STEP_CONTENT];
+
+/** A drawing set beside a ruling for men. */
+export const UMRAH_NOTE_DRAWING = {
+  /** The rida under the right arm, the right shoulder bare. */
+  IDTIBA: "idtiba",
+} as const;
+
+export type UmrahNoteDrawing = (typeof UMRAH_NOTE_DRAWING)[keyof typeof UMRAH_NOTE_DRAWING];
+
+/** Which way a Sa'i lap runs. */
+export const SAI_DIRECTION = {
+  SAFA_TO_MARWA: "safaToMarwa",
+  MARWA_TO_SAFA: "marwaToSafa",
+} as const;
+
+export type SaiDirection = (typeof SAI_DIRECTION)[keyof typeof SAI_DIRECTION];

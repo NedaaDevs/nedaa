@@ -274,7 +274,7 @@ const VersionSelectionScreen = ({
             borderRadius={14}
             paddingVertical="$3.5"
             alignItems="center">
-            <Text color="#fff" fontWeight="700" fontSize={15}>
+            <Text color={chrome.onAccent} fontWeight="700" fontSize={15}>
               {ctaLabel}
             </Text>
           </YStack>

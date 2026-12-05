@@ -238,7 +238,9 @@ class AlarmAudioManager: NSObject, AVAudioPlayerDelegate {
         }
     }
 
-    func startAlarmSound(soundName: String = "beep", isPreview: Bool = false) {
+    /// False when this call starts nothing: already playing, no file, or a failed play.
+    @discardableResult
+    func startAlarmSound(soundName: String = "beep", isPreview: Bool = false) -> Bool {
         retryWorkItem?.cancel()
         retryWorkItem = nil
 
@@ -247,7 +249,7 @@ class AlarmAudioManager: NSObject, AVAudioPlayerDelegate {
         guard !isPlaying else {
             log("Already playing, ignoring")
             retryCount = 0
-            return
+            return false
         }
 
         isPreviewMode = isPreview
@@ -265,7 +267,7 @@ class AlarmAudioManager: NSObject, AVAudioPlayerDelegate {
                 }
                 retryWorkItem = workItem
                 DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: workItem)
-                return
+                return true
             } else {
                 logError("Max retries (\(maxRetries)) exceeded, proceeding anyway")
             }
@@ -273,7 +275,7 @@ class AlarmAudioManager: NSObject, AVAudioPlayerDelegate {
 
         guard let url = findSoundFile(named: soundName) else {
             logError("Sound file not found: \(soundName)")
-            return
+            return false
         }
 
         do {
@@ -303,11 +305,14 @@ class AlarmAudioManager: NSObject, AVAudioPlayerDelegate {
                     }
                     retryWorkItem = workItem
                     DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: workItem)
+                    return true
                 }
             }
+            return success
         } catch let error as NSError {
             logError("Play error: \(error.localizedDescription)")
             logError("  Domain: \(error.domain), Code: \(error.code)")
+            return false
         }
     }
 
@@ -341,15 +346,7 @@ class AlarmAudioManager: NSObject, AVAudioPlayerDelegate {
 
         log("Starting vibration")
         isVibrating = true
-
-        DispatchQueue.main.async { [weak self] in
-            self?.vibrationTimer?.invalidate()
-            self?.vibrationTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
-                guard self?.isVibrating == true else { return }
-                AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
-            }
-            AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
-        }
+        DispatchQueue.main.async { [weak self] in self?.syncVibrationTimer() }
     }
 
     func stopContinuousVibration() {
@@ -357,9 +354,23 @@ class AlarmAudioManager: NSObject, AVAudioPlayerDelegate {
 
         log("Stopping vibration")
         isVibrating = false
-        let timer = vibrationTimer
-        timer?.invalidate()
-        vibrationTimer = nil
+        DispatchQueue.main.async { [weak self] in self?.syncVibrationTimer() }
+    }
+
+    // Main queue only: the timer follows the flag, so a start and a stop
+    // from different threads cannot leave a timer the flag does not own.
+    private func syncVibrationTimer() {
+        guard isVibrating else {
+            vibrationTimer?.invalidate()
+            vibrationTimer = nil
+            return
+        }
+        guard vibrationTimer == nil else { return }
+        vibrationTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            guard self?.isVibrating == true else { return }
+            AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+        }
+        AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
     }
 
     func isCurrentlyVibrating() -> Bool {
@@ -515,10 +526,7 @@ class AlarmAudioManager: NSObject, AVAudioPlayerDelegate {
         let alarmVolume = max(requestedVolume, Self.minimumVolume)
         log("Transitioning to loud alarm, volume: \(alarmVolume)")
 
-        isVibrating = false
-        let timer = vibrationTimer
-        timer?.invalidate()
-        vibrationTimer = nil
+        stopContinuousVibration()
 
         // Save system volume before we change it
         saveSystemVolume()

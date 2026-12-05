@@ -204,7 +204,10 @@ export const BrowseIndex = ({
                   alignItems="center"
                   justifyContent="center"
                   opacity={pageValid ? 1 : 0.6}>
-                  <Text color="#fff" fontWeight="700" fontSize={15}>
+                  <Text
+                    color={pageValid ? chrome.onAccent : chrome.subtleText}
+                    fontWeight="700"
+                    fontSize={15}>
                     {t("quran.goto.go")}
                   </Text>
                 </YStack>
@@ -378,8 +381,7 @@ const SurahRow = ({
           </Text>
           <Text fontSize={12} color={chrome.subtleText}>
             {t("quran.goto.page")} {formatNumberToLocale(String(surah.pageStart))} ·{" "}
-            {t("quran.surah.ayahCount", { n: formatNumberToLocale(String(surah.ayahCount)) })} ·{" "}
-            {place}
+            {t("quran.surah.ayahCount", { count: surah.ayahCount })} · {place}
           </Text>
         </YStack>
       </XStack>

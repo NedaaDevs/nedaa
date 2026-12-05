@@ -1,4 +1,4 @@
-import { ScrollView } from "react-native";
+import { Linking, ScrollView } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "expo-router";
 
@@ -8,16 +8,19 @@ import { Box } from "@/components/ui/box";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 import { Pressable } from "@/components/ui/pressable";
+import { HStack } from "@/components/ui/hstack";
 import { Icon } from "@/components/ui/icon";
-import TopBar from "@/components/TopBar";
+import { ScreenHeader } from "@/components/ui/screen-header";
 
-import { Shirt, MapPin, ShieldAlert } from "lucide-react-native";
+import { ExternalLink, Shirt, MapPin, ShieldAlert } from "lucide-react-native";
 import { useHaptic } from "@/hooks/useHaptic";
+import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
+import { getMinistryLink } from "@/constants/UmrahChecklist";
 
 export default function PrepareIndexScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const router = useRouter();
-  const selectionHaptic = useHaptic("selection");
+  const selectionHaptic = useHaptic(HAPTIC_FEEDBACK.SELECTION);
 
   const cards = [
     {
@@ -47,7 +50,7 @@ export default function PrepareIndexScreen() {
 
   return (
     <Background>
-      <TopBar title="umrah.prepare.title" backOnClick />
+      <ScreenHeader variant="bar" title={t("umrah.prepare.title")} back />
 
       <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40, gap: 16 }}>
         <VStack gap="$3" paddingTop="$4">
@@ -56,7 +59,10 @@ export default function PrepareIndexScreen() {
               key={card.route}
               onPress={() => handleCardPress(card.route)}
               accessibilityRole="button"
-              accessibilityLabel={`${t(card.titleKey)}, ${t(card.subtitleKey)}`}
+              accessibilityLabel={t("a11y.join", {
+                first: t(card.titleKey),
+                second: t(card.subtitleKey),
+              })}
               accessibilityHint={t("a11y.umrah.opensGuideHint")}>
               <Card
                 borderRadius="$3"
@@ -87,6 +93,20 @@ export default function PrepareIndexScreen() {
             </Pressable>
           ))}
         </VStack>
+
+        <Pressable
+          onPress={() => Linking.openURL(getMinistryLink(i18n.language))}
+          minHeight="$target"
+          justifyContent="center"
+          accessibilityRole="link"
+          accessibilityLabel={t("umrah.prepare.source")}>
+          <HStack alignItems="center" justifyContent="center" gap="$1.5">
+            <Icon as={ExternalLink} size="xs" color="$muted" />
+            <Text size="xs" color="$muted">
+              {t("umrah.prepare.source")}
+            </Text>
+          </HStack>
+        </Pressable>
       </ScrollView>
     </Background>
   );

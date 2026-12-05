@@ -102,6 +102,13 @@ public class ExpoAlarmModule: Module {
             return false
         }
 
+        AsyncFunction("areLiveActivitiesEnabled") { () -> Bool in
+            if #available(iOS 16.1, *) {
+                return ActivityAuthorizationInfo().areActivitiesEnabled
+            }
+            return false
+        }
+
         Function("getBackgroundRefreshStatus") { () -> String in
             let status = UIApplication.shared.backgroundRefreshStatus
             switch status {
@@ -186,7 +193,7 @@ public class ExpoAlarmModule: Module {
                             )
                             let attributes = AlarmAttributes<NedaaAlarmMetadata>(
                                 presentation: presentation,
-                                tintColor: alarmType == "fajr" ? .orange : .green
+                                tintColor: AlarmTint.color
                             )
                             // No schedule: preAlert already counts from now to the trigger.
                             // A schedule as well defers the countdown to that date and then
@@ -204,7 +211,7 @@ public class ExpoAlarmModule: Module {
                             )
                             let attributes = AlarmAttributes<NedaaAlarmMetadata>(
                                 presentation: presentation,
-                                tintColor: alarmType == "fajr" ? .orange : .green
+                                tintColor: AlarmTint.color
                             )
                             let config = AlarmManager.AlarmConfiguration.alarm(
                                 schedule: schedule,
@@ -273,7 +280,7 @@ public class ExpoAlarmModule: Module {
             #if canImport(AlarmKit)
             if #available(iOS 26.1, *) {
                 Task {
-                    // Left running, the activity turns into a "Dismiss" alert at the trigger time.
+                    // Left running, the activity shows the alarm as ringing at the trigger time.
                     for activity in Activity<AlarmActivityAttributes>.activities
                     where activity.attributes.alarmId == id {
                         await activity.end(nil, dismissalPolicy: .immediate)
@@ -533,7 +540,6 @@ public class ExpoAlarmModule: Module {
 
         AsyncFunction("startAlarmSound") { (soundName: String) -> Bool in
             AlarmAudioManager.shared.startAlarmSound(soundName: soundName)
-            return true
         }
 
         AsyncFunction("stopAlarmSound") { () -> Bool in
@@ -547,6 +553,17 @@ public class ExpoAlarmModule: Module {
 
         Function("setAlarmCopy") { (copy: [String: String]) -> Bool in
             AlarmCopy.save(copy)
+            return true
+        }
+
+        Function("stopAlarmVibration") { () -> Bool in
+            AlarmAudioManager.shared.stopContinuousVibration()
+            return true
+        }
+
+        // The pattern is Android's; iOS has one system vibration.
+        Function("startAlarmVibration") { (_: String) -> Bool in
+            AlarmAudioManager.shared.startContinuousVibration()
             return true
         }
 

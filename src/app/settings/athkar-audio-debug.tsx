@@ -8,7 +8,7 @@ import { Text } from "@/components/ui/text";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import TopBar from "@/components/TopBar";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { Background } from "@/components/ui/background";
 
 import { useAthkarStore } from "@/stores/athkar";
@@ -98,7 +98,7 @@ const AthkarAudioDebugScreen = () => {
 
   return (
     <Background>
-      <TopBar title="settings.athkarAudio.debug.title" backOnClick />
+      <ScreenHeader title={t("settings.athkarAudio.debug.title")} back />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -232,7 +232,6 @@ const AthkarAudioDebugScreen = () => {
                 synthetic date — no real data is touched.
               </Text>
               <Button
-                variant="solid"
                 onPress={handleVerifyRaceFix}
                 disabled={raceProbeRunning}
                 accessibilityLabel="Run daily-init race-fix self-heal probe">
@@ -283,13 +282,13 @@ const AthkarAudioDebugScreen = () => {
 
           {/* Actions */}
           <HStack gap="$2">
-            <Button variant="solid" flex={1} onPress={handleShare}>
+            <Button flex={1} onPress={handleShare}>
               <Button.Text>{t("settings.athkarAudio.debug.share")}</Button.Text>
             </Button>
-            <Button variant="outline" flex={1} onPress={handleClear}>
+            <Button intent="outline" flex={1} onPress={handleClear}>
               <Button.Text>{t("settings.athkarAudio.debug.clear")}</Button.Text>
             </Button>
-            <Button variant="outline" flex={1} onPress={refresh}>
+            <Button intent="outline" flex={1} onPress={refresh}>
               <Button.Text>{t("settings.athkarAudio.debug.refresh")}</Button.Text>
             </Button>
           </HStack>

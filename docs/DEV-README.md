@@ -15,8 +15,7 @@ Before running the project, make sure you have the following installed:
 
 This project uses several tools to maintain code quality:
 
-- **Husky**: Manages git hooks to run checks before commits(.husky/pre-commit)
-- **lint-staged**: Runs linters on staged git files
+- **Lefthook**: Runs git hooks from `lefthook.yml`: format and lint staged files on commit, and the CI static checks (format, lint, typecheck) on push
 - **ESLint**: Checks code for potential errors and enforces coding standards
 - **Prettier**: Automatically formats code for consistency
 - **Act**: Test GitHub Actions workflows locally
@@ -40,11 +39,9 @@ cd nedaa
 
 ```bash
 bun install
-
-
-# Alternative: Install using Bun with Yarn compatibility
-bun install --yarn
 ```
+
+Use bun for every install and script. Never `npm`, `npx` or `yarn`: see [CONTRIBUTING](../.github/CONTRIBUTING.md#setup).
 
 3. Install Act for local CI testing:
 
@@ -68,12 +65,6 @@ bun add -g @nektos/act
 bun run ios
 ```
 
-Alternatively, you can use:
-
-```bash
-npx expo run:ios
-```
-
 ### For Android
 
 1. Make sure you have Android Studio installed
@@ -82,12 +73,6 @@ npx expo run:ios
 
 ```bash
 bun run android
-```
-
-Alternatively, you can use:
-
-```bash
-npx expo run:android
 ```
 
 ### Development Mode

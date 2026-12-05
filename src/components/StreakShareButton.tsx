@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { View } from "react-native";
+import { View, type ViewInstance } from "react-native";
 import { XStack, YStack } from "tamagui";
 import { useTranslation } from "react-i18next";
 import { Share2, X } from "lucide-react-native";
@@ -23,7 +23,7 @@ const StreakShareButton = ({ variant, count }: StreakShareButtonProps) => {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const cardRef = useRef<View>(null);
+  const cardRef = useRef<ViewInstance>(null);
 
   const onShare = async () => {
     if (busy) return;
@@ -78,9 +78,9 @@ const StreakShareButton = ({ variant, count }: StreakShareButtonProps) => {
               minHeight={50}
               borderRadius={14}
               opacity={busy ? 0.6 : 1}
-              backgroundColor="$primary">
-              <Icon as={Share2} size="sm" color="$typographyContrast" />
-              <Text fontSize={15} fontWeight="700" color="$typographyContrast">
+              backgroundColor="$accent">
+              <Icon as={Share2} size="sm" color="$bg" />
+              <Text fontSize={15} fontWeight="700" color="$bg">
                 {t("streakShare.shareAction")}
               </Text>
             </XStack>

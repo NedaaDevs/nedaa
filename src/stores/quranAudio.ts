@@ -15,6 +15,8 @@ type QuranAudioState = {
   // can't bind a gapless recitation to the reader — which needs per-ayah/word.
   readerRecitationId: string;
   listenRecitationId: string;
+  /** Whether the person has picked a Listen reciter; false shows the first visit. */
+  listenReciterChosen: boolean;
   listenMode: QuranListenMode;
   playerState: QuranPlayerState;
   currentSurah: number | null;
@@ -51,6 +53,7 @@ export const useQuranAudioStore = create<QuranAudioState>()(
     (set) => ({
       readerRecitationId: "minshawi-murattal",
       listenRecitationId: "minshawi-murattal",
+      listenReciterChosen: false,
       listenMode: QURAN_LISTEN_MODE.STOP,
       playerState: QURAN_PLAYER_STATE.IDLE,
       currentSurah: null,
@@ -65,7 +68,8 @@ export const useQuranAudioStore = create<QuranAudioState>()(
       sleepTimerSurahEnd: false,
 
       setReaderRecitation: (readerRecitationId) => set({ readerRecitationId }),
-      setListenRecitation: (listenRecitationId) => set({ listenRecitationId }),
+      setListenRecitation: (listenRecitationId) =>
+        set({ listenRecitationId, listenReciterChosen: true }),
       setListenMode: (listenMode) => set({ listenMode }),
       setPlayerState: (playerState) => set({ playerState }),
       setCurrentAyah: (currentSurah, currentAyah) => set({ currentSurah, currentAyah }),
@@ -95,10 +99,17 @@ export const useQuranAudioStore = create<QuranAudioState>()(
     {
       name: "quran-audio-storage",
       storage: createJSONStorage(() => Storage),
+      version: 1,
+      // Saved state from before version 1 counts as a chosen reciter.
+      migrate: (persisted, version) =>
+        (version < 1
+          ? { ...(persisted as object), listenReciterChosen: true }
+          : persisted) as QuranAudioState,
       // Only preferences persist; transient playback state never does.
       partialize: (state) => ({
         readerRecitationId: state.readerRecitationId,
         listenRecitationId: state.listenRecitationId,
+        listenReciterChosen: state.listenReciterChosen,
         listenMode: state.listenMode,
       }),
     }

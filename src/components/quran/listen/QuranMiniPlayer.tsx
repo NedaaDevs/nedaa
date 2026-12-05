@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useTheme } from "tamagui";
+import { useTheme } from "@/components/ui/theme-color";
 import { useTranslation } from "react-i18next";
 import {
   type LucideIcon,
@@ -35,6 +35,7 @@ import {
   ActionsheetItem,
   ActionsheetItemText,
 } from "@/components/ui/actionsheet";
+import { formatPlaybackTime } from "@/utils/playbackTime";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
 import { quranReciterRegistry } from "@/services/quran-audio/quranReciterRegistry";
@@ -55,16 +56,11 @@ const MODE_ICON: Record<QuranListenMode, LucideIcon> = {
 };
 const TIMER_MINUTES = [5, 10, 15, 30, 45, 60, 90, 120];
 
-// Seconds → "m:ss", or "h:mm:ss" past an hour, in the app's numerals.
-const formatTime = (sec: number): string => {
-  const s = Math.max(0, Math.floor(sec));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const r = s % 60;
-  const loc = (n: number, pad = false) =>
-    formatNumberToLocale(pad ? String(n).padStart(2, "0") : String(n));
-  return h > 0 ? `${loc(h)}:${loc(m, true)}:${loc(r, true)}` : `${loc(m)}:${loc(r, true)}`;
-};
+/** Test ids for the seek bar's parts. */
+export const QURAN_SEEK_PART = {
+  FILL: "quran-seek-fill",
+  THUMB: "quran-seek-thumb",
+} as const;
 
 // Touch x within the bar → playback fraction; the bar fills from the right in RTL.
 const fracFromX = (x: number, width: number, rtl: boolean): number => {
@@ -251,7 +247,7 @@ export const QuranMiniPlayer = ({ padBottomInset = false }: { padBottomInset?: b
       {/* Seek bar — drag or tap to scrub, with elapsed / total time */}
       <HStack alignItems="center" gap="$2" opacity={isLoading ? 0.4 : 1}>
         <Text size="xs" color="$typographySecondary" minWidth={52} textAlign="center">
-          {formatTime(currentSec)}
+          {formatPlaybackTime(currentSec)}
         </Text>
         <GestureDetector gesture={seekGesture}>
           <View
@@ -266,31 +262,32 @@ export const QuranMiniPlayer = ({ padBottomInset = false }: { padBottomInset?: b
                 backgroundColor: theme.backgroundInteractive.val,
               }}>
               <View
+                testID={QURAN_SEEK_PART.FILL}
                 style={{
                   height: 4,
                   borderRadius: 2,
-                  backgroundColor: theme.accentPrimary.val,
+                  backgroundColor: theme.accent.val,
                   width: `${displayFrac * 100}%`,
                 }}
               />
               <View
+                testID={QURAN_SEEK_PART.THUMB}
                 style={{
                   position: "absolute",
                   top: -5,
                   width: 14,
                   height: 14,
                   borderRadius: 7,
-                  backgroundColor: theme.accentPrimary.val,
-                  ...(isRTL
-                    ? { right: `${displayFrac * 100}%`, marginRight: -7 }
-                    : { left: `${displayFrac * 100}%`, marginLeft: -7 }),
+                  backgroundColor: theme.accent.val,
+                  start: `${displayFrac * 100}%`,
+                  marginStart: -7,
                 }}
               />
             </View>
           </View>
         </GestureDetector>
         <Text size="xs" color="$typographySecondary" minWidth={52} textAlign="center">
-          {formatTime(duration)}
+          {formatPlaybackTime(duration)}
         </Text>
       </HStack>
 
@@ -307,8 +304,8 @@ export const QuranMiniPlayer = ({ padBottomInset = false }: { padBottomInset?: b
           paddingVertical="$1.5"
           borderRadius={999}
           backgroundColor="$backgroundInteractive">
-          <Icon as={modeIcon} size="xs" color="$accentPrimary" />
-          <Text size="xs" color="$accentPrimary" fontWeight="600">
+          <Icon as={modeIcon} size="xs" color="$accent" />
+          <Text size="xs" color="$accent" fontWeight="600">
             {t(`quran.listen.mode.${listenMode}`)}
           </Text>
         </Pressable>
@@ -331,14 +328,14 @@ export const QuranMiniPlayer = ({ padBottomInset = false }: { padBottomInset?: b
             borderRadius={28}
             alignItems="center"
             justifyContent="center"
-            backgroundColor="$accentPrimary">
+            backgroundColor="$accent">
             {isLoading ? (
-              <Spinner size="small" color="$typographyContrast" />
+              <Spinner size="small" color="$bg" />
             ) : (
               <Icon
                 as={isPlaying ? Pause : Play}
                 size="lg"
-                color="$typographyContrast"
+                color="$bg"
                 // The play triangle points toward playback direction; mirror it in
                 // RTL to match the flipped transport. Pause is symmetric.
                 style={!isPlaying && isRTL ? { transform: [{ scaleX: -1 }] } : undefined}
@@ -364,13 +361,9 @@ export const QuranMiniPlayer = ({ padBottomInset = false }: { padBottomInset?: b
           paddingVertical="$1.5"
           borderRadius={999}
           backgroundColor={timerActive ? "$backgroundInteractive" : "transparent"}>
-          <Icon
-            as={Moon}
-            size="xs"
-            color={timerActive ? "$accentPrimary" : "$typographySecondary"}
-          />
+          <Icon as={Moon} size="xs" color={timerActive ? "$accent" : "$typographySecondary"} />
           {sleepTimerEndsAt !== null && remaining !== null ? (
-            <Text size="xs" color="$accentPrimary" fontWeight="600">
+            <Text size="xs" color="$accent" fontWeight="600">
               {formatDuration(remaining)}
             </Text>
           ) : null}
@@ -396,23 +389,21 @@ export const QuranMiniPlayer = ({ padBottomInset = false }: { padBottomInset?: b
               <ActionsheetItemText color="$typography">
                 {t("quran.listen.timer.off")}
               </ActionsheetItemText>
-              {!timerActive ? <Icon as={Check} size="sm" color="$accentPrimary" /> : null}
+              {!timerActive ? <Icon as={Check} size="sm" color="$accent" /> : null}
             </ActionsheetItem>
             <ActionsheetItem
               onPress={() => applyTimer(() => quranAudioPlayer.setSleepAtSurahEnd())}>
               <ActionsheetItemText color="$typography">
                 {t("quran.listen.timer.endOfSurah")}
               </ActionsheetItemText>
-              {sleepTimerSurahEnd ? <Icon as={Check} size="sm" color="$accentPrimary" /> : null}
+              {sleepTimerSurahEnd ? <Icon as={Check} size="sm" color="$accent" /> : null}
             </ActionsheetItem>
             {TIMER_MINUTES.map((m) => (
               <ActionsheetItem
                 key={m}
                 onPress={() => applyTimer(() => quranAudioPlayer.setSleepAfter(m))}>
                 <ActionsheetItemText color="$typography">{formatDuration(m)}</ActionsheetItemText>
-                {sleepTimerMinutes === m ? (
-                  <Icon as={Check} size="sm" color="$accentPrimary" />
-                ) : null}
+                {sleepTimerMinutes === m ? <Icon as={Check} size="sm" color="$accent" /> : null}
               </ActionsheetItem>
             ))}
           </VStack>

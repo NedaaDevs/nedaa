@@ -1,5 +1,6 @@
-import { resolveDay } from "@/utils/observances";
-import { ObservanceId } from "@/enums/observances";
+import { cellMarks, isFastDay, resolveDay } from "@/utils/observances";
+import { RAMADAN_MONTH } from "@/constants/Hijri";
+import { ObservanceClass, ObservanceId } from "@/enums/observances";
 
 // Any Date works: only getDay() is read. These are real dates for readability.
 const MON = new Date(2026, 7, 24);
@@ -65,9 +66,64 @@ describe("resolveDay", () => {
     ).toEqual([]);
   });
 
-  it("returns the first nine of Dhu al-Hijjah as a recommended fast", () => {
+  it("returns the first nine of Dhu al-Hijjah as a recommended fast before Arafah", () => {
+    expect(
+      ids({ hijri: { year: 1448, month: 12, day: 8 }, gregorian: SUN, daysInMonth: 30 })
+    ).toEqual([ObservanceId.DHUL_HIJJAH_FIRST_NINE]);
+  });
+
+  it("returns the Day of Arafah alone on 9 Dhu al-Hijjah", () => {
     expect(
       ids({ hijri: { year: 1448, month: 12, day: 9 }, gregorian: SUN, daysInMonth: 30 })
-    ).toEqual([ObservanceId.DHUL_HIJJAH_FIRST_NINE]);
+    ).toEqual([ObservanceId.ARAFAH]);
+  });
+
+  it("returns Tasu'a on 9 Muharram and Ashura on the 10th", () => {
+    expect(
+      ids({ hijri: { year: 1448, month: 1, day: 9 }, gregorian: SUN, daysInMonth: 30 })
+    ).toEqual([ObservanceId.TASUA]);
+    expect(
+      ids({ hijri: { year: 1448, month: 1, day: 10 }, gregorian: SUN, daysInMonth: 30 })
+    ).toEqual([ObservanceId.ASHURA]);
+  });
+});
+
+describe("cellMarks", () => {
+  const marksOn = (month: number, day: number, gregorian: Date) =>
+    cellMarks(resolveDay({ hijri: { year: 1448, month, day }, gregorian, daysInMonth: 30 }));
+
+  it("leaves the weekly fast and Friday to the day detail", () => {
+    expect(marksOn(3, 2, MON)).toEqual([]);
+    expect(marksOn(3, 2, FRI)).toEqual([]);
+  });
+
+  it("keeps a dated mark on a weekly day, in legend order", () => {
+    expect(marksOn(3, 13, MON)).toEqual([ObservanceClass.RECOMMENDED_FAST]);
+    expect(marksOn(RAMADAN_MONTH, 21, FRI)).toEqual([ObservanceClass.NIGHT_WORSHIP]);
+    expect(marksOn(12, 10, SUN)).toEqual([ObservanceClass.FASTING_FORBIDDEN]);
+  });
+});
+
+describe("isFastDay", () => {
+  const day = (month: number, hijriDay: number, gregorian = SUN) =>
+    isFastDay(
+      resolveDay({ hijri: { year: 1448, month, day: hijriDay }, gregorian, daysInMonth: 30 }),
+      month
+    );
+
+  it("holds a recommended fast, a weekly one included", () => {
+    expect(day(6, 13)).toBe(true);
+    expect(day(3, 2, MON)).toBe(true);
+  });
+
+  it("holds every day of Ramadan, marked or not", () => {
+    expect(day(RAMADAN_MONTH, 2)).toBe(true);
+    expect(day(RAMADAN_MONTH, 25, FRI)).toBe(true);
+  });
+
+  it("drops a day where fasting is not permitted, and a day with no fast", () => {
+    expect(day(10, 1, MON)).toBe(false);
+    expect(day(12, 13, THU)).toBe(false);
+    expect(day(3, 2, FRI)).toBe(false);
   });
 });

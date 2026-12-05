@@ -1,5 +1,5 @@
-import { useState, useEffect } from "react";
-import { AccessibilityInfo, ScrollView } from "react-native";
+import { useState } from "react";
+import { ScrollView } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "expo-router";
 import Animated, { FadeIn } from "react-native-reanimated";
@@ -12,12 +12,16 @@ import { HStack } from "@/components/ui/hstack";
 import { Pressable } from "@/components/ui/pressable";
 import { Icon } from "@/components/ui/icon";
 import { Button } from "@/components/ui/button";
-import TopBar from "@/components/TopBar";
+import { ScreenHeader } from "@/components/ui/screen-header";
 
 import { MapPin, Plane, ChevronRight } from "lucide-react-native";
+import { UmrahMiqatSummary } from "@/components/umrah/UmrahMiqatSummary";
 import { MIQAT_POINTS } from "@/constants/UmrahMiqat";
 import { useHaptic } from "@/hooks/useHaptic";
+import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import type { MiqatPoint } from "@/types/umrah";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { useUmrahGuideStore } from "@/stores/umrahGuide";
 
 type Step = "origin" | "direction" | "result";
 
@@ -36,15 +40,13 @@ const DIRECTION_KEYS: Record<string, string> = {
 export default function MiqatScreen() {
   const { t, i18n } = useTranslation();
   const router = useRouter();
-  const selectionHaptic = useHaptic("selection");
+  const selectionHaptic = useHaptic(HAPTIC_FEEDBACK.SELECTION);
   const [step, setStep] = useState<Step>("origin");
   const [selectedMiqat, setSelectedMiqat] = useState<MiqatPoint | null>(null);
-  const [reduceMotion, setReduceMotion] = useState(false);
+  // The guide's first step names the miqat found here.
+  const keepMiqat = useUmrahGuideStore((state) => state.setSelectedMiqat);
+  const reduceMotion = useReducedMotion();
   const isArabic = i18n.language === "ar";
-
-  useEffect(() => {
-    AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion);
-  }, []);
 
   const outsideMiqats = MIQAT_POINTS.filter((m) => !m.isInsideMakkah);
   const insideMiqat = MIQAT_POINTS.find((m) => m.isInsideMakkah);
@@ -64,6 +66,7 @@ export default function MiqatScreen() {
     await selectionHaptic();
     if (isInside && insideMiqat) {
       setSelectedMiqat(insideMiqat);
+      keepMiqat(insideMiqat.id);
       setStep("result");
     } else {
       setStep("direction");
@@ -73,6 +76,7 @@ export default function MiqatScreen() {
   const handleDirectionSelect = async (miqat: MiqatPoint) => {
     await selectionHaptic();
     setSelectedMiqat(miqat);
+    keepMiqat(miqat.id);
     setStep("result");
   };
 
@@ -84,7 +88,7 @@ export default function MiqatScreen() {
 
   return (
     <Background>
-      <TopBar title="umrah.prepare.miqat" backOnClick />
+      <ScreenHeader variant="bar" title={t("umrah.prepare.miqat")} back />
 
       <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40, gap: 16 }}>
         {step === "origin" && (
@@ -204,22 +208,7 @@ export default function MiqatScreen() {
                 accessible
                 accessibilityLabel={`${isArabic ? selectedMiqat.nameAr : selectedMiqat.nameEn}${(isArabic ? selectedMiqat.alternateNameAr : selectedMiqat.alternateNameEn) ? `, ${isArabic ? selectedMiqat.alternateNameAr : selectedMiqat.alternateNameEn}` : ""}, ${t("umrah.prepare.miqat.distanceKm", { distance: selectedMiqat.distanceFromMakkahKm })}`}>
                 <Icon as={MapPin} size="xl" color="$accentPrimary" />
-                <Text size="xl" fontWeight="700" color="$typography" textAlign="center" selectable>
-                  {isArabic ? selectedMiqat.nameAr : selectedMiqat.nameEn}
-                </Text>
-                {(isArabic ? selectedMiqat.alternateNameAr : selectedMiqat.alternateNameEn) && (
-                  <Text size="sm" color="$typographySecondary" textAlign="center">
-                    {isArabic ? selectedMiqat.alternateNameAr : selectedMiqat.alternateNameEn}
-                  </Text>
-                )}
-                <Text
-                  size="sm"
-                  color="$typographySecondary"
-                  style={{ fontVariant: ["tabular-nums"] }}>
-                  {t("umrah.prepare.miqat.distanceKm", {
-                    distance: selectedMiqat.distanceFromMakkahKm,
-                  })}
-                </Text>
+                <UmrahMiqatSummary miqat={selectedMiqat} centered />
 
                 {selectedMiqat.isInsideMakkah && (
                   <Text size="sm" color="$typographySecondary" textAlign="center" paddingTop="$2">

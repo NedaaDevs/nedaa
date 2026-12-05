@@ -2,11 +2,11 @@
 
 Nedaa is a prayer times app for iOS and Android — prayer times, Athan and Iqama notifications, alarms, Athkar, Qibla, Hijri dates, and widgets. It is free, has no ads, and collects no analytics. Ads, tracking SDKs, paid tiers, accounts, and cloud sync are settled out-of-scope decisions (see `.github/CONTRIBUTING.md`).
 
-This file covers what you need to write code here. For setup, see [docs/DEV-README.md](docs/DEV-README.md). For the contribution process, see [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md). For a deeper map of what already exists, see [docs/agent-context/nedaa-technical.md](docs/agent-context/nedaa-technical.md) — check it before building something new, since a similar capability often exists already.
+This file covers what you need to write code here. For setup, see [docs/DEV-README.md](docs/DEV-README.md). For the contribution process, see [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md). For the folder map, see [ARCHITECTURE.md](ARCHITECTURE.md); for the full code rules, see [docs/CODE_RULES.md](docs/CODE_RULES.md). For a deeper map of what already exists, see [docs/agent-context/nedaa-technical.md](docs/agent-context/nedaa-technical.md) — check it before building something new, since a similar capability often exists already.
 
 ## Stack
 
-Expo SDK 57 and React Native 0.86 with the New Architecture (mandatory), React 19, TypeScript in strict mode, React Compiler enabled. Tamagui for UI with Moti animations, Zustand for state, Expo Router for navigation, expo-sqlite for local data, i18next for translations. Package manager is **bun**, not npm or yarn; the version is pinned in `.bun-version`.
+Expo and React Native with the New Architecture (mandatory), React, TypeScript in strict mode, React Compiler enabled. Tamagui for UI with Moti animations, Zustand for state, Expo Router for navigation, expo-sqlite for local data, i18next for translations. Package manager is **bun**, not npm or yarn; the version is pinned in `.bun-version`.
 
 Read `package.json` for versions rather than assuming — this file deliberately doesn't repeat them.
 
@@ -74,7 +74,7 @@ bunx jest src/stores/__tests__/toast.test.ts   # one file
 
 `bun run test` is `jest --watchAll` — watch mode, it hangs a non-interactive session. `bun test` runs Bun's own test runner, not the project's jest suite; don't use it. Tests live in `__tests__/` folders colocated with the code under `src/`.
 
-CI (`.github/workflows/code-quality.yml`) runs lint, a Prettier format check, and the HMS source gate — it does **not** run jest. Run `act -j quality-checks` to test the workflow locally.
+CI (`.github/workflows/ci.yml`) runs lint, the Prettier format check, a lockfile audit, typecheck and the full jest suite; `.github/workflows/hms-android.yml` gates the HMS build.
 
 ## Android ships two variants: GMS and HMS
 
@@ -93,3 +93,4 @@ The `BUILD_VARIANT` env var (`gms` by default, `hms` for Huawei devices without 
 - **`ios/` and `android/` are committed.** This project doesn't regenerate them on every build, and both contain hand-written code that `expo prebuild` will silently destroy — the widget extension target, alarm intent handling in `MainActivity.kt`. After changing a native dependency, run `pod install`. Don't reach for `prebuild`.
 - **Native modules are autolinked** through each module's `expo-module.config.json`, not through `app.json` plugins.
 - **`react-native-worklets` is patched** via bun `patchedDependencies` (`patches/`). Don't bump it without re-checking the patch.
+- **`moti` and `@tamagui/web` carry type-only patches** that keep the moti transform types and the Tamagui ref types correct under React Native's strict TypeScript API. Drop each patch once its package ships strict-compatible types.

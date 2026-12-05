@@ -8,36 +8,38 @@ import { Background } from "@/components/ui/background";
 import { Box } from "@/components/ui/box";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
-import { HStack } from "@/components/ui/hstack";
 import { Button } from "@/components/ui/button";
 import CompletionSummary from "@/components/umrah/CompletionSummary";
 
 import { useUmrahGuideStore } from "@/stores/umrahGuide";
 import { useHaptic } from "@/hooks/useHaptic";
+import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
+import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import type { UmrahRecord } from "@/types/umrah";
 
 export default function CompleteScreen() {
   const { t } = useTranslation();
   const router = useRouter();
-  const successHaptic = useHaptic("success");
+  const successHaptic = useHaptic(HAPTIC_FEEDBACK.SUCCESS);
   const insets = useSafeAreaInsets();
   const { completeUmrah, startUmrah } = useUmrahGuideStore();
   const [record, setRecord] = useState<UmrahRecord | null>(null);
 
   useEffect(() => {
     const complete = async () => {
-      const result = await completeUmrah();
-      setRecord(result);
+      // A remount after the Umrah was saved has nothing left to finish.
+      if (!useUmrahGuideStore.getState().activeProgress) return;
+      const { record: finished } = await completeUmrah();
+      setRecord(finished);
       await successHaptic();
       // Double pulse
       setTimeout(() => successHaptic(), 300);
     };
     complete();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [completeUmrah, successHaptic]);
 
   const handleDone = () => {
-    router.replace("/(tabs)/tools");
+    router.replace(BACK_DESTINATION.TOOLS.href);
   };
 
   const handleStartNew = () => {
@@ -46,7 +48,7 @@ export default function CompleteScreen() {
   };
 
   const handleBackToHome = () => {
-    router.replace("/(tabs)/");
+    router.replace(BACK_DESTINATION.HOME.href);
   };
 
   if (!record) {
@@ -77,8 +79,8 @@ export default function CompleteScreen() {
           </Button>
 
           <Button
+            intent="outline"
             size="lg"
-            variant="outline"
             onPress={handleStartNew}
             accessibilityRole="button"
             accessibilityLabel={t("umrah.complete.startNew")}>
@@ -87,7 +89,7 @@ export default function CompleteScreen() {
 
           <Button
             size="lg"
-            variant="link"
+            intent="link"
             onPress={handleBackToHome}
             accessibilityRole="button"
             accessibilityLabel={t("umrah.complete.backToHome")}>
