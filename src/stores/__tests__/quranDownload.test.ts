@@ -951,6 +951,20 @@ describe("a Wi-Fi-only surah before the connection is read", () => {
     expect(heldForWifi(store(), downloadKey(REC.id, 6))).toBe(true);
   });
 
+  it("ignores a read begun for a listener the store has since replaced", async () => {
+    const reading = await queueBehindATransfer();
+    store().pauseOne(REC, 5);
+    const next = later<Awaited<ReturnType<typeof getNetworkStateAsync>>>();
+    jest.mocked(getNetworkStateAsync).mockReturnValueOnce(next.promise);
+    store().downloadOne(REC, 6, { waitForWifi: true });
+    await settle();
+
+    reading.release({ type: NetworkStateType.WIFI });
+    await settle();
+
+    expect(heldForWifi(store(), downloadKey(REC.id, 6))).toBe(true);
+  });
+
   it("keeps a change heard while the connection is read", async () => {
     const reading = await queueBehindATransfer();
     network(NetworkStateType.CELLULAR);
