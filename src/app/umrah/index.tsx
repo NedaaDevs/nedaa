@@ -24,6 +24,7 @@ import { TOAST_KIND } from "@/constants/Toast";
 import { UMRAH_AUDIENCE_TEXT } from "@/constants/UmrahGuide";
 import { UMRAH_AUDIENCE, UMRAH_RESUME, type Gender } from "@/enums/umrah";
 import { useHaptic } from "@/hooks/useHaptic";
+import { useNextRiteText } from "@/hooks/useNextRiteText";
 import { useTodayClock } from "@/hooks/useTodayClock";
 import { useScreenshotSeed } from "@/screenshot-mode/useScreenshotSeed";
 import { useAppStore } from "@/stores/app";
@@ -54,10 +55,9 @@ const ContinueBar = ({ progress, onPress }: { progress: ActiveProgress; onPress:
   const { t } = useTranslation();
   const { rite } = useUmrahPlace(progress);
   const next = finishedRiteOf(progress)?.next;
+  const ahead = useNextRiteText();
   // A rite just finished: the button starts the next one.
-  const label = next
-    ? t("umrah.riteDone.start", { rite: t(next.titleKey) })
-    : t("umrah.home.continueRite", { rite });
+  const label = next ? ahead(next).start : t("umrah.home.continueRite", { rite });
   return (
     <StickyActionBar
       fullWidth

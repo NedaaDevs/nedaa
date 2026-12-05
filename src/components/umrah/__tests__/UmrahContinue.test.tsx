@@ -93,6 +93,26 @@ describe("UmrahContinue", () => {
     ).toBeTruthy();
   });
 
+  it("names the next rite's first step once a rite is finished", async () => {
+    useUmrahGuideStore.getState().startUmrah();
+    const tawaf = UMRAH_STAGES.findIndex((stage) => stage.id === UMRAH_STAGE.TAWAF);
+    const progress = useUmrahGuideStore.getState().activeProgress!;
+    useUmrahGuideStore.setState({
+      activeProgress: {
+        ...progress,
+        currentStageIndex: tawaf,
+        currentStepIndex: UMRAH_STAGES[tawaf].steps.length - 1,
+        completedStages: UMRAH_STAGES.slice(0, tawaf + 1).map((stage) => stage.id),
+      },
+    });
+    await renderCard();
+
+    const first = UMRAH_STAGES[tawaf + 1].steps[0];
+    expect(
+      screen.getByText(i18n.t("tools.umrah.nextStep", { step: i18n.t(first.titleKey) }))
+    ).toBeTruthy();
+  });
+
   it("draws the journey on the shared card", async () => {
     useUmrahGuideStore.getState().startUmrah();
     await renderCard();

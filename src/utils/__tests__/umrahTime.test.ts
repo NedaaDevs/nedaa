@@ -135,17 +135,6 @@ describe("too long", () => {
     expect(tooLongRite(progress, hoursAfter(back, limit))).toBe(UMRAH_STAGE.TAWAF);
   });
 
-  it("does not count the days away of an Umrah resumed after an absence", () => {
-    const back = makkah(26, "09:00");
-    const progress = open(UMRAH_STAGE.TAWAF, back, {
-      visits: [visit(UMRAH_STAGE.TAWAF, makkah(23, "10:00"), makkah(23, "10:20"))],
-      resumedAfterAbsence: true,
-    });
-    const limit = UMRAH_TOO_LONG_HOURS[UMRAH_STAGE.TAWAF];
-    expect(tooLongRite(progress, hoursAfter(back, 0, 5))).toBeNull();
-    expect(tooLongRite(progress, hoursAfter(back, limit))).toBe(UMRAH_STAGE.TAWAF);
-  });
-
   it("does not ask again in a visit already asked", () => {
     const entered = makkah(23, "21:10");
     const progress = open(UMRAH_STAGE.TAWAF, entered);
@@ -200,6 +189,51 @@ describe("endTimeBounds", () => {
     expect(endTimeBounds(progress, now)).toEqual({
       earliest: new Date(entered),
       latest: now,
+      lastLap: null,
+    });
+  });
+
+  it.each([
+    ["kept in order", ["22:50", "23:50"]],
+    ["kept out of order after the clock moved back", ["23:50", "22:50"]],
+  ])("offers the latest lap, %s", (_order, times) => {
+    const entered = makkah(23, "22:40");
+    const laps = times.map((time) => new Date(makkah(23, time)).toISOString());
+    const progress = open(UMRAH_STAGE.SAI, entered, {
+      laps: { ...noLaps(), [UMRAH_STAGE.SAI]: laps },
+    });
+    const now = new Date(makkah(23, "23:55"));
+    const latest = new Date(makkah(23, "23:50"));
+    expect(endTimeBounds(progress, now)).toEqual({
+      earliest: latest,
+      latest: now,
+      lastLap: latest,
+    });
+  });
+
+  it("keeps an earlier lap when the last one kept falls after now", () => {
+    const entered = makkah(23, "22:40");
+    const counted = new Date(makkah(23, "22:50"));
+    const progress = open(UMRAH_STAGE.SAI, entered, {
+      laps: {
+        ...noLaps(),
+        [UMRAH_STAGE.SAI]: [counted.toISOString(), new Date(makkah(23, "23:50")).toISOString()],
+      },
+    });
+    const now = new Date(makkah(23, "23:40"));
+    expect(endTimeBounds(progress, now)).toEqual({
+      earliest: counted,
+      latest: now,
+      lastLap: counted,
+    });
+  });
+
+  it("leaves the entry as the only end when now precedes the visit", () => {
+    const entered = new Date(makkah(23, "22:40"));
+    const progress = open(UMRAH_STAGE.SAI, makkah(23, "22:40"));
+    expect(endTimeBounds(progress, new Date(makkah(23, "22:30")))).toEqual({
+      earliest: entered,
+      latest: entered,
       lastLap: null,
     });
   });

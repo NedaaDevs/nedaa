@@ -221,6 +221,26 @@ const ONE_RENDERER: readonly Rule[] = [
       },
     ],
   },
+  // The rite-complete view, the home card and the home bar name the rite ahead.
+  {
+    concept: "the rite ahead of a finished Umrah rite",
+    shows: /"umrah\.(riteDone\.(start|rest)|rest\.title|nextStage)"|\buseNextRiteText\(/,
+    // The step's Next button is worded by nextLabelKey, not this view.
+    within: /^(app|components)\/(?!umrah\/step\.tsx$).*\.tsx$/,
+    drawsWith:
+      /^(?![\s\S]*"umrah\.(riteDone\.(start|rest)|rest\.title|nextStage)")[\s\S]*\buseNextRiteText\(/,
+    home: "hooks/useNextRiteText.ts",
+    fails: [
+      {
+        path: "app/umrah/Fixture.tsx",
+        text: 't("umrah.riteDone.start", { rite: t(next.titleKey) })',
+      },
+      {
+        path: "components/umrah/Beside.tsx",
+        text: 'const ahead = useNextRiteText(); t("umrah.rest.title", { rite })',
+      },
+    ],
+  },
   // The tab bar and the opening-tab choice offer the same tabs, named alike.
   {
     concept: "the bar's tabs",

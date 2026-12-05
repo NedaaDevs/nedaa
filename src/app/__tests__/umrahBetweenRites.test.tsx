@@ -1,7 +1,7 @@
 // First: expo-router's testing library re-mocks Reanimated as it loads, and
 // the screen must bind to the mock below, not to its empty one.
 import StepScreen from "@/app/umrah/step";
-import { AccessibilityInfo, AppState, type AppStateStatus, Text } from "react-native";
+import { AccessibilityInfo, Text } from "react-native";
 import { usePathname } from "expo-router";
 import { act, fireEvent, userEvent } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
@@ -29,6 +29,7 @@ import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
 import { useUmrahGuideStore } from "@/stores/umrahGuide";
+import { captureAppState, emitAppState } from "@/test-helpers/appStateMock";
 import { ThemeProvider } from "@/test-helpers/theme";
 import { stageAt, stepAt } from "@/test-helpers/umrahStages";
 import type { ActiveProgress } from "@/types/umrah";
@@ -49,8 +50,6 @@ jest.mock("@/hooks/useScreenReader", () => ({ useScreenReader: jest.fn(() => fal
 jest.mock("@/utils/appLogger", () => ({
   AppLogger: { create: () => ({ i: jest.fn(), w: jest.fn(), e: jest.fn() }) },
 }));
-
-type Listener = (state: AppStateStatus) => void;
 
 /** Tuesday 24 November 2026, 10:05 PM in Makkah. */
 const NOW = new Date("2026-11-24T22:05:00+03:00");
@@ -128,9 +127,6 @@ const ihramDone = (): ActiveProgress => ({
 
 const Pathname = () => <Text testID="pathname">{usePathname()}</Text>;
 
-let listeners: Listener[];
-const emit = (state: AppStateStatus) => [...listeners].forEach((l) => l(state));
-
 // Without the clock override, the screen reads the time on each return.
 const renderStep = (stage: StageId, simulated = true) =>
   renderRouter(
@@ -158,17 +154,16 @@ const open = (start: ActiveProgress, stage: StageId, simulated = true) => {
   return renderStep(stage, simulated);
 };
 
+/** Tawaf's last step, then Continue to Sa'i: Tawaf ends, Sa'i not yet begun. */
+const finishTawaf = async () => {
+  await open(tawafReady(), UMRAH_STAGE.TAWAF);
+  await user().press(button(t("umrah.step.continueTo", { name: rite(UMRAH_STAGE.SAI) })));
+};
+
 beforeEach(() => {
   jest.useFakeTimers();
   jest.setSystemTime(NOW);
-  listeners = [];
-  jest.spyOn(AppState, "addEventListener").mockImplementation((_type, handler) => {
-    const l = handler as Listener;
-    listeners.push(l);
-    return { remove: () => listeners.splice(listeners.indexOf(l), 1) } as ReturnType<
-      typeof AppState.addEventListener
-    >;
-  });
+  captureAppState();
   jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => {});
   jest.spyOn(AccessibilityInfo, "announceForAccessibilityWithOptions").mockImplementation(() => {});
   // Both are jest.fn in the global setup, so their calls outlive each test.
@@ -188,11 +183,6 @@ afterEach(async () => {
 });
 
 describe("a rite complete", () => {
-  const finishTawaf = async () => {
-    await open(tawafReady(), UMRAH_STAGE.TAWAF);
-    await user().press(button(t("umrah.step.continueTo", { name: rite(UMRAH_STAGE.SAI) })));
-  };
-
   it("says how long the rite took and when, and what comes next", async () => {
     await finishTawaf();
     const tawaf = rite(UMRAH_STAGE.TAWAF);
@@ -218,7 +208,12 @@ describe("a rite complete", () => {
 
     expect(progress().currentStageIndex).toBe(stageAt(UMRAH_STAGE.TAWAF));
     expect(progress().openVisit).toBeNull();
-    expect(screen.getAllByText(rite(UMRAH_STAGE.TAWAF)).length).toBeGreaterThan(0);
+    // The strip marks Tawaf done while it is still the rite on screen.
+    const tawafDone = t("a11y.join", {
+      first: rite(UMRAH_STAGE.TAWAF),
+      second: t("umrah.home.riteDone"),
+    });
+    expect(screen.getByLabelText(tawafDone)).toBeTruthy();
   });
 
   it("says the rite is complete once", async () => {
@@ -304,10 +299,6 @@ describe("a rite complete", () => {
 });
 
 describe("Not finished yet", () => {
-  const finishTawaf = async () => {
-    await open(tawafReady(), UMRAH_STAGE.TAWAF);
-    await user().press(button(t("umrah.step.continueTo", { name: rite(UMRAH_STAGE.SAI) })));
-  };
   const reopen = () => screen.getByRole("button", { name: t("umrah.riteDone.notFinished") });
   const stepTitle = (stage: StageId, id: string) =>
     t(UMRAH_STAGES[stageAt(stage)].steps[stepAt(stage, id)].titleKey);
@@ -468,8 +459,8 @@ describe("Did you finish earlier?", () => {
     await open(saiLeftRunning(2 * HOUR), UMRAH_STAGE.SAI);
 
     await user().press(button(t("umrah.tooLong.still", { rite: sai() })));
-    await act(() => emit("background"));
-    await act(() => emit("active"));
+    await act(() => emitAppState("background"));
+    await act(() => emitAppState("active"));
 
     expect(progress().openVisit?.asked).toBe(true);
     expect(asked()).toBeNull();
@@ -487,8 +478,8 @@ describe("Did you finish earlier?", () => {
 
     const later = async (minutes: number) => {
       jest.setSystemTime(NOW.getTime() + minutes * MINUTE);
-      await act(() => emit("background"));
-      await act(() => emit("active"));
+      await act(() => emitAppState("background"));
+      await act(() => emitAppState("active"));
     };
     await later(20);
     expect(asked()).toBeTruthy();

@@ -25,6 +25,7 @@ import { ThemeProvider } from "@/test-helpers/theme";
 import { stageAt } from "@/test-helpers/umrahStages";
 import type { ActiveProgress, UmrahRecord } from "@/types/umrah";
 import { formatPrayerTime } from "@/utils/date";
+import { noLaps } from "@/utils/umrahLaps";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
@@ -264,7 +265,7 @@ describe("between two rites", () => {
         currentStepIndex: UMRAH_STAGES[ihram].steps.length - 1,
         completedStages: [UMRAH_STAGE.IHRAM],
         visits: [],
-        laps: { [UMRAH_COUNTED_RITE.TAWAF]: [], [UMRAH_COUNTED_RITE.SAI]: [] },
+        laps: noLaps(),
       },
     });
     await renderHome();

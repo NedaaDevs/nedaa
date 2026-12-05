@@ -338,9 +338,12 @@ describe("Undo", () => {
     jest.spyOn(AccessibilityInfo, "addEventListener").mockImplementation((event, listener) => {
       const entry = { event, listener: listener as (on: boolean) => void };
       listeners.push(entry);
-      return { remove: () => listeners.splice(listeners.indexOf(entry), 1) } as ReturnType<
-        typeof AccessibilityInfo.addEventListener
-      >;
+      return {
+        remove: () => {
+          const at = listeners.indexOf(entry);
+          if (at >= 0) listeners.splice(at, 1);
+        },
+      } as ReturnType<typeof AccessibilityInfo.addEventListener>;
     });
     // The real hook, so the OS's change event is what turns the reader on.
     jest
