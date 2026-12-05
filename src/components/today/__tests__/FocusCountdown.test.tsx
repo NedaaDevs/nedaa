@@ -60,8 +60,8 @@ const untilAsr = () =>
   i18n.t("a11y.today.untilSpoken", {
     prayer: name("prayerTimes.asr"),
     duration: i18n.t("a11y.today.durationBoth", {
-      hours: i18n.t("common.hour", { count: 1 }),
-      minutes: i18n.t("common.minute", { count: 18 }),
+      hours: i18n.t("common.hourPart", { count: 1 }),
+      minutes: i18n.t("common.minutePart", { count: 18 }),
     }),
   });
 

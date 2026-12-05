@@ -87,3 +87,28 @@ export const SAI_DIRECTION = {
 } as const;
 
 export type SaiDirection = (typeof SAI_DIRECTION)[keyof typeof SAI_DIRECTION];
+
+/** A line of a finished Umrah's time table: a rite, or the rest between two. */
+export const UMRAH_TABLE_ROW = {
+  RITE: "rite",
+  REST: "rest",
+} as const;
+
+export type UmrahTableRow = (typeof UMRAH_TABLE_ROW)[keyof typeof UMRAH_TABLE_ROW];
+
+/** The two times of a rite a correction can move. */
+export const UMRAH_TIME_EDGE = {
+  START: "start",
+  END: "end",
+} as const;
+
+export type UmrahTimeEdge = (typeof UMRAH_TIME_EDGE)[keyof typeof UMRAH_TIME_EDGE];
+
+/** Where a finished Umrah's save stands on the finish screen. */
+export const UMRAH_SAVE_STATE = {
+  SAVING: "saving",
+  SAVED: "saved",
+  FAILED: "failed",
+} as const;
+
+export type UmrahSaveState = (typeof UMRAH_SAVE_STATE)[keyof typeof UMRAH_SAVE_STATE];

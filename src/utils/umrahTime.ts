@@ -94,10 +94,17 @@ export const riteTime = (
   progress: ActiveProgress,
   visits: readonly RiteVisit[],
   rite: TimedRite
+): RiteTime | null => riteTimeOf(visits, rite, progress.resumedAfterAbsence === true);
+
+/** A rite's time from its visits alone, as a saved record keeps them. */
+export const riteTimeOf = (
+  visits: readonly RiteVisit[],
+  rite: TimedRite,
+  resumed: boolean
 ): RiteTime | null => {
   const whole = riteSpan(visits, rite);
   if (!whole) return null;
-  if (progress.resumedAfterAbsence !== true) return { ...whole, ranged: true };
+  if (!resumed) return { ...whole, ranged: true };
   return { ...whole, minutes: visitsMinutes(visitsOf(visits, rite)), ranged: false };
 };
 

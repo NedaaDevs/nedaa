@@ -179,12 +179,10 @@ const ONE_RENDERER: readonly Rule[] = [
   // The rite-complete view and the end-time sheet both show a rite's time.
   {
     concept: "an Umrah rite's time",
-    shows:
-      /"umrah\.(riteDone\.took|riteDone\.tookUnderMinute|timeRange)"|<UmrahRiteTime\b|\buse(RiteTook|TimeRange)\(/,
+    shows: /"umrah\.(riteDone\.took|timeRange)"|<UmrahRiteTime\b|\buse(RiteTook|TimeRange)\(/,
     within: /\.tsx$/,
     // The component draws the time; the hooks alone only speak it.
-    drawsWith:
-      /^(?![\s\S]*"umrah\.(riteDone\.took|riteDone\.tookUnderMinute|timeRange)")[\s\S]*<UmrahRiteTime\b/,
+    drawsWith: /^(?![\s\S]*"umrah\.(riteDone\.took|timeRange)")[\s\S]*<UmrahRiteTime\b/,
     home: "components/umrah/UmrahRiteTime.tsx",
     fails: [
       {
@@ -660,11 +658,23 @@ const ONE_RENDERER: readonly Rule[] = [
     concept: "an Umrah's total time",
     shows: /\bdurationMinutes\b/,
     within: /^(app\/umrah|components\/umrah)\/.*\.tsx$/,
-    drawsWith: /\bdurationText\(/,
+    // The finish screen draws a total-only record through the table's line.
+    drawsWith: /\bdurationText\(|<UmrahTimeLine\b/,
     home: "utils/durationText.ts",
     fails: {
       path: "components/umrah/Fixture.tsx",
       text: "return <Text>{`${Math.floor(record.durationMinutes / 60)}h`}</Text>;",
+    },
+  },
+  // The Umrah's finish screen and Past Umrahs give its day in the same words.
+  {
+    concept: "the day a finished Umrah began",
+    shows: /\brecord\.(hijriDate|gregorianDate)\b|\buseUmrahRecordDates\b/,
+    within: /^(app|components)\/.*\.tsx$/,
+    drawsWith: /\buseUmrahRecordDates\(/,
+    fails: {
+      path: "components/umrah/Fixture.tsx",
+      text: 'format(new Date(record.gregorianDate), "d MMMM yyyy")',
     },
   },
   // The Qada home, its batches and the batch sheet name a batch the same way.

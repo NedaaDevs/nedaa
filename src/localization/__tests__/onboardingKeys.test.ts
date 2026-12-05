@@ -163,6 +163,8 @@ const HELPER_KEYS = [
 
 // Counted by spokenDuration; the plural forms are keys `<base>_<category>`.
 const PLURAL_BASES = ["common.hour", "common.minute"];
+// The joined parts; Crowdin may not carry them yet, so en and ar only.
+const PART_BASES = ["common.hourPart", "common.minutePart"];
 
 // Pages of the Settings alarm gate that an alarm step can lead to.
 const SETTINGS_KEYS = [
@@ -233,7 +235,11 @@ describe.each(ALL_LOCALES)("the %s plurals", (locale) => {
   // i18next picks the form by the locale's own plural rules.
   const categories = new Intl.PluralRules(locale).resolvedOptions().pluralCategories;
 
-  it.each(PLURAL_BASES)("has every plural form of %s", (base) => {
+  const bases = HAND_WRITTEN_LOCALES.some((each) => each === locale)
+    ? [...PLURAL_BASES, ...PART_BASES]
+    : PLURAL_BASES;
+
+  it.each(bases)("has every plural form of %s", (base) => {
     categories.forEach((category) => {
       const value = lookup(bundle, `${base}_${category}`);
       expect(typeof value).toBe("string");

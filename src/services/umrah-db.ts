@@ -126,6 +126,29 @@ const saveRecord = (record: UmrahRecord): Promise<void> =>
     );
   });
 
+/** Writes a record's one correction; rejects when the write fails. */
+const correctRecord = (record: UmrahRecord): Promise<void> =>
+  sharedDb.run(async (db) => {
+    // A record already corrected keeps its correction: it is made once.
+    await db.runAsync(
+      `UPDATE ${UMRAH_HISTORY_TABLE}
+       SET started_at = ?, completed_at = ?, duration_minutes = ?, hijri_date = ?,
+           gregorian_date = ?, visits = ?, original_visits = ?, corrected_at = ?
+       WHERE id = ? AND corrected_at IS NULL;`,
+      [
+        record.startedAt,
+        record.completedAt,
+        record.durationMinutes,
+        record.hijriDate,
+        record.gregorianDate,
+        writeVisits(record.visits),
+        writeVisits(record.originalVisits),
+        record.correctedAt,
+        record.id,
+      ]
+    );
+  });
+
 const getHistory = (): Promise<UmrahRecord[]> =>
   sharedDb.run(async (db) => {
     const rows = await db.getAllAsync<HistoryRow>(
@@ -137,5 +160,6 @@ const getHistory = (): Promise<UmrahRecord[]> =>
 export const UmrahDB = {
   initialize,
   saveRecord,
+  correctRecord,
   getHistory,
 };

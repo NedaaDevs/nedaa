@@ -151,6 +151,40 @@ describe("umrah history storage", () => {
     expect((await UmrahDB.getHistory())[0]?.id).toBe("newest");
   });
 
+  it("writes a correction over the saved record, keeping the first visits", async () => {
+    await UmrahDB.saveRecord(record("fixed"));
+    const moved = [{ ...VISITS[0], enteredAt: "2026-11-23T18:00:00.000Z" }, VISITS[1]];
+    const corrected = record("fixed", {
+      startedAt: moved[0].enteredAt,
+      durationMinutes: 225,
+      visits: moved,
+      originalVisits: VISITS,
+      correctedAt: "2026-11-24T08:00:00.000Z",
+    });
+    await UmrahDB.correctRecord(corrected);
+    expect(await saved("fixed")).toEqual(corrected);
+  });
+
+  it("writes a record's one correction once", async () => {
+    await UmrahDB.saveRecord(record("once"));
+    const corrected = record("once", {
+      originalVisits: VISITS,
+      correctedAt: "2026-11-24T08:00:00.000Z",
+    });
+    await UmrahDB.correctRecord(corrected);
+    await UmrahDB.correctRecord({ ...corrected, durationMinutes: 1 });
+    expect((await saved("once"))?.durationMinutes).toBe(215);
+  });
+
+  it("rejects when the correction cannot be written", async () => {
+    await UmrahDB.saveRecord(record("stuck"));
+    mockFault = /UPDATE/;
+    const corrected = record("stuck", { correctedAt: "2026-11-24T08:00:00.000Z" });
+    await expect(UmrahDB.correctRecord(corrected)).rejects.toThrow("fault");
+    mockFault = null;
+    expect((await saved("stuck"))?.correctedAt).toBeNull();
+  });
+
   it("reads a record whose visits cannot be parsed as one total", async () => {
     await sharedDb.run((db) =>
       db.runAsync(
