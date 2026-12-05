@@ -14,6 +14,7 @@ import { AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
+import { localizeDigits } from "@/utils/digits";
 import { renderWithTheme } from "@/test-helpers/theme";
 import type { AthkarState } from "@/types/athkar";
 
@@ -88,28 +89,81 @@ describe("Athkar settings reminder time", () => {
 
     const morning = timeButton(t("a11y.time.am", { time: "6:00" }));
     const evening = timeButton(t("a11y.time.pm", { time: "5:30" }));
-    expect(within(morning).getByText("06:00")).toBeTruthy();
-    expect(within(evening).getByText("05:30")).toBeTruthy();
+    expect(within(morning).getByText("6:00 AM")).toBeTruthy();
+    expect(within(evening).getByText("5:30 PM")).toBeTruthy();
   });
 
-  // The drawn times keep the 12-hour clock, so the spoken ones do too.
-  it("keeps the 12-hour clock for a reader who prefers 24 hours", async () => {
+  it("draws and says each time on the 24-hour clock a reader prefers", async () => {
     usePreferencesStore.setState({ use24HourTime: true });
     await renderWithTheme(<Settings />);
 
-    expect(timeButton(t("a11y.time.pm", { time: "5:30" }))).toBeTruthy();
+    expect(within(timeButton("06:00")).getByText("06:00")).toBeTruthy();
+    expect(within(timeButton("17:30")).getByText("17:30")).toBeTruthy();
   });
 
-  it("says each period once, on the time button", async () => {
+  it("draws each time in the reader's digits", async () => {
+    useAppStore.setState({ locale: AppLocale.AR });
+    usePreferencesStore.setState({ use24HourTime: true, useWesternNumerals: false });
     await renderWithTheme(<Settings />);
 
-    for (const note of [
-      t("settings.athkar.notifications.morning.time.note"),
-      t("settings.athkar.notifications.evening.time.note"),
-    ]) {
-      expect(screen.getByText(note, { includeHiddenElements: true })).toBeTruthy();
-      expect(screen.queryByText(note, { includeHiddenElements: false })).toBeNull();
-    }
+    expect(screen.getByText(localizeDigits("17:30", AppLocale.AR, false))).toBeTruthy();
+  });
+
+  // The picker opens on the time the row shows, read the same way.
+  describe.each([
+    { clock: "12-hour", locale: AppLocale.EN, use24HourTime: false, western: true },
+    { clock: "24-hour", locale: AppLocale.EN, use24HourTime: true, western: true },
+    { clock: "12-hour", locale: AppLocale.AR, use24HourTime: false, western: false },
+    { clock: "24-hour", locale: AppLocale.AR, use24HourTime: true, western: false },
+    { clock: "24-hour", locale: AppLocale.AR, use24HourTime: true, western: true },
+  ])("on the $clock clock in $locale, western digits $western", (reading) => {
+    beforeEach(() => {
+      useAppStore.setState({ locale: reading.locale });
+      usePreferencesStore.setState({
+        use24HourTime: reading.use24HourTime,
+        useWesternNumerals: reading.western,
+      });
+    });
+
+    it.each([ATHKAR_TYPE.MORNING, ATHKAR_TYPE.EVENING])(
+      "opens the %s picker on the time its row shows",
+      async (period) => {
+        await renderWithTheme(<Settings />);
+        const buttons = screen.getAllByRole("button", {
+          name: new RegExp(`^${t("settings.athkar.notifications.time")}`),
+        });
+        const button = buttons[period === ATHKAR_TYPE.MORNING ? 0 : 1];
+        const shown = within(button).getByText(/\S/).props.children as string;
+
+        await userEvent.press(button);
+
+        // The open picker hides the screen under it from a screen reader.
+        expect(screen.getAllByText(shown, { includeHiddenElements: true })).toHaveLength(2);
+      }
+    );
+
+    it("names the picker's hours and minutes in the reader's digits", async () => {
+      await renderWithTheme(<Settings />);
+      await userEvent.press(
+        screen.getAllByRole("button", {
+          name: new RegExp(`^${t("settings.athkar.notifications.time")}`),
+        })[1]
+      );
+
+      const hour = reading.use24HourTime ? "17" : "5";
+      expect(
+        within(screen.getByLabelText(t("common.hourLabel"))).getByRole("radio", {
+          name: localizeDigits(hour, reading.locale, reading.western),
+          selected: true,
+        })
+      ).toBeTruthy();
+      expect(
+        within(screen.getByLabelText(t("common.minute"))).getByRole("radio", {
+          name: localizeDigits("30", reading.locale, reading.western),
+          selected: true,
+        })
+      ).toBeTruthy();
+    });
   });
 
   it("says the reminder label once, on each time button", async () => {
