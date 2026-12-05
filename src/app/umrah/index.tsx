@@ -32,7 +32,7 @@ import { useToastStore } from "@/stores/toast";
 import { useUmrahGuideStore } from "@/stores/umrahGuide";
 import type { ActiveProgress } from "@/types/umrah";
 import { localizeDigits } from "@/utils/digits";
-import { hasTimedSomething, umrahResumeOf } from "@/utils/umrahResume";
+import { finishedRiteOf, hasTimedSomething, umrahResumeOf } from "@/utils/umrahResume";
 
 /** Which sheet is open over the screen, if any. */
 const SHEET = {
@@ -53,7 +53,11 @@ type Sheet = (typeof SHEET)[keyof typeof SHEET];
 const ContinueBar = ({ progress, onPress }: { progress: ActiveProgress; onPress: () => void }) => {
   const { t } = useTranslation();
   const { rite } = useUmrahPlace(progress);
-  const label = t("umrah.home.continueRite", { rite });
+  const next = finishedRiteOf(progress)?.next;
+  // A rite just finished: the button starts the next one.
+  const label = next
+    ? t("umrah.riteDone.start", { rite: t(next.titleKey) })
+    : t("umrah.home.continueRite", { rite });
   return (
     <StickyActionBar
       fullWidth
@@ -86,6 +90,7 @@ const UmrahHomeScreen = () => {
     setSelectedGender,
     finishFromAbsence,
     resumeFromAbsence,
+    moveToNextStage,
     seedScreenshotProgress,
   } = useUmrahGuideStore.getState();
   const [sheet, setSheet] = useState<Sheet>(SHEET.NONE);
@@ -126,6 +131,12 @@ const UmrahHomeScreen = () => {
     if (!progress) return;
     selection();
     if (resume === UMRAH_RESUME.LONG_ABSENCE) resumeFromAbsence();
+    // Between rites, the way on starts the next one.
+    if (finishedRiteOf(progress)?.next) {
+      moveToNextStage();
+      openStep(progress.currentStageIndex + 1);
+      return;
+    }
     openStep(progress.currentStageIndex);
   };
 

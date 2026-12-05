@@ -156,6 +156,71 @@ const ONE_RENDERER: readonly Rule[] = [
       text: "const transfer = downloadStateLine(t, state, fraction);",
     },
   },
+  // The rite-complete view and the guide's home both say when the rest began.
+  {
+    concept: "when an Umrah rest began",
+    shows: /"umrah\.rest\.began"|<UmrahRestBegan\b|\buseRestBegan\(/,
+    within: /\.tsx$/,
+    // The component draws the line; the hook alone only speaks it.
+    drawsWith: /^(?![\s\S]*"umrah\.rest\.began")[\s\S]*<UmrahRestBegan\b/,
+    home: "components/umrah/UmrahRiteTime.tsx",
+    fails: [
+      { path: "components/umrah/Fixture.tsx", text: 't("umrah.rest.began", { time: time.shown })' },
+      {
+        path: "components/umrah/Own.tsx",
+        text: "const began = useRestBegan()(at); <Text>{began.shown}</Text>",
+      },
+      {
+        path: "components/umrah/Beside.tsx",
+        text: '<UmrahRestBegan at={at} /> t("umrah.rest.began", { time })',
+      },
+    ],
+  },
+  // The rite-complete view and the end-time sheet both show a rite's time.
+  {
+    concept: "an Umrah rite's time",
+    shows:
+      /"umrah\.(riteDone\.took|riteDone\.tookUnderMinute|timeRange)"|<UmrahRiteTime\b|\buse(RiteTook|TimeRange)\(/,
+    within: /\.tsx$/,
+    // The component draws the time; the hooks alone only speak it.
+    drawsWith:
+      /^(?![\s\S]*"umrah\.(riteDone\.took|riteDone\.tookUnderMinute|timeRange)")[\s\S]*<UmrahRiteTime\b/,
+    home: "components/umrah/UmrahRiteTime.tsx",
+    fails: [
+      {
+        path: "components/umrah/Fixture.tsx",
+        text: 't("umrah.riteDone.took", { rite, duration })',
+      },
+      {
+        path: "components/umrah/Own.tsx",
+        text: "const took = useRiteTook()(rite, minutes); <Text>{took.shown}</Text>",
+      },
+      {
+        path: "components/umrah/Beside.tsx",
+        text: '<UmrahRiteTime rite={rite} span={span} /> t("umrah.timeRange", { start, end })',
+      },
+    ],
+  },
+  // The rite-complete view and the guide's home both title a finished rite.
+  {
+    concept: "a finished Umrah rite's title",
+    shows: /"umrah\.riteDone\.(title|ihramTitle|ihramTitleWoman)"|\buseRiteDoneTitle\(/,
+    within: /\.tsx$/,
+    // Only the hook picks the gendered title after Ihram.
+    drawsWith:
+      /^(?![\s\S]*"umrah\.riteDone\.(title|ihramTitle|ihramTitleWoman)")[\s\S]*\buseRiteDoneTitle\(/,
+    home: "hooks/useRiteDoneTitle.ts",
+    fails: [
+      {
+        path: "components/umrah/Fixture.tsx",
+        text: 't("umrah.riteDone.title", { rite: t(stage.titleKey) })',
+      },
+      {
+        path: "components/umrah/Beside.tsx",
+        text: 'const done = useRiteDoneTitle(); t("umrah.riteDone.ihramTitle")',
+      },
+    ],
+  },
   // The tab bar and the opening-tab choice offer the same tabs, named alike.
   {
     concept: "the bar's tabs",

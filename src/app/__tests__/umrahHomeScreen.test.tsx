@@ -2,7 +2,7 @@
 // the screen must bind to the mock below, not to its empty one.
 import UmrahHome from "@/app/umrah/index";
 import { Text } from "react-native";
-import { usePathname } from "expo-router";
+import { useLocalSearchParams, usePathname } from "expo-router";
 import { userEvent } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 
@@ -11,7 +11,7 @@ import { UMRAH_RESUME_PART } from "@/components/umrah/UmrahResumeCard";
 import { UMRAH_MENU_PART } from "@/components/umrah/UmrahGuideMenu";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { TOAST_KIND } from "@/constants/Toast";
-import { UMRAH_LAPS, UMRAH_STAGES } from "@/constants/UmrahGuide";
+import { UMRAH_LAPS, UMRAH_STAGES, UMRAH_TIME_ZONE } from "@/constants/UmrahGuide";
 import { AppLocale } from "@/enums/app";
 import { UMRAH_AUDIENCE, UMRAH_COUNTED_RITE, UMRAH_FINISH, UMRAH_STAGE } from "@/enums/umrah";
 import { SimulatedClockContext } from "@/hooks/useTodayClock";
@@ -22,7 +22,9 @@ import { usePreferencesStore } from "@/stores/preferences";
 import { useToastStore } from "@/stores/toast";
 import { useUmrahGuideStore } from "@/stores/umrahGuide";
 import { ThemeProvider } from "@/test-helpers/theme";
+import { stageAt } from "@/test-helpers/umrahStages";
 import type { ActiveProgress, UmrahRecord } from "@/types/umrah";
+import { formatPrayerTime } from "@/utils/date";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
@@ -47,7 +49,7 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-const SAI = UMRAH_STAGES.findIndex((stage) => stage.id === UMRAH_STAGE.SAI);
+const SAI = stageAt(UMRAH_STAGE.SAI);
 const stepOf = (stage: number, id: string) =>
   UMRAH_STAGES[stage].steps.findIndex((step) => step.id === id);
 
@@ -81,12 +83,23 @@ const onSaiLap = (lap: number, ago: number): ActiveProgress => {
 
 const Pathname = () => <Text testID="pathname">{usePathname()}</Text>;
 
+/** The step screen's stand-in: its path, and the rite it opens on. */
+const Step = () => {
+  const { stageIndex } = useLocalSearchParams<{ stageIndex?: string }>();
+  return (
+    <>
+      <Pathname />
+      <Text testID="stage-index">{stageIndex}</Text>
+    </>
+  );
+};
+
 const renderHome = () =>
   renderRouter(
     {
       [BACK_DESTINATION.UMRAH.route]: () => <UmrahHome />,
       [BACK_DESTINATION.TOOLS.route]: () => null,
-      "umrah/step": () => <Pathname />,
+      "umrah/step": () => <Step />,
       [BACK_DESTINATION.UMRAH_PREPARE.route]: () => <Pathname />,
       [BACK_DESTINATION.UMRAH_HISTORY.route]: () => <Pathname />,
     },
@@ -214,6 +227,97 @@ describe("an Umrah under way", () => {
 
     expect(store().activeProgress).toBeNull();
     expect(screen.getByRole("button", { name: t("umrah.startUmrah") })).toBeTruthy();
+  });
+});
+
+describe("between two rites", () => {
+  /** Tawaf finished `ago` before now, Sa'i not begun. */
+  const tawafDone = (ago: number, resting?: boolean): ActiveProgress => {
+    const left = new Date(NOW.getTime() - ago).toISOString();
+    return {
+      ...onSaiLap(1, ago),
+      currentStageIndex: stageAt(UMRAH_STAGE.TAWAF),
+      currentStepIndex: UMRAH_STAGES[stageAt(UMRAH_STAGE.TAWAF)].steps.length - 1,
+      visits: [{ rite: UMRAH_STAGE.TAWAF, enteredAt: left, leftAt: left }],
+      openVisit: null,
+      updatedAt: left,
+      ...(resting ? { resting } : {}),
+    };
+  };
+  const tawaf = () => t("umrah.stages.tawaf.title");
+  const sai = () => t("umrah.stages.sai.title");
+
+  it("names the rite complete and the one after it", async () => {
+    useUmrahGuideStore.setState({ activeProgress: tawafDone(5 * MINUTE) });
+    await renderHome();
+
+    expect(screen.getByText(t("umrah.riteDone.title", { rite: tawaf() }))).toBeTruthy();
+    expect(screen.getByText(t("umrah.nextStage", { name: sai() }))).toBeTruthy();
+  });
+
+  it("after Ihram, says the person is in Ihram", async () => {
+    const ihram = stageAt(UMRAH_STAGE.IHRAM);
+    useUmrahGuideStore.setState({
+      activeProgress: {
+        ...tawafDone(5 * MINUTE),
+        currentStageIndex: ihram,
+        currentStepIndex: UMRAH_STAGES[ihram].steps.length - 1,
+        completedStages: [UMRAH_STAGE.IHRAM],
+        visits: [],
+        laps: { [UMRAH_COUNTED_RITE.TAWAF]: [], [UMRAH_COUNTED_RITE.SAI]: [] },
+      },
+    });
+    await renderHome();
+
+    expect(screen.getByText(t("umrah.riteDone.ihramTitle"))).toBeTruthy();
+    expect(
+      screen.queryByText(t("umrah.riteDone.title", { rite: t("umrah.stages.ihram.title") }))
+    ).toBeNull();
+  });
+
+  it("shows a rest by the time it began, with no hours counted", async () => {
+    useUmrahGuideStore.setState({ activeProgress: tawafDone(2 * HOUR, true) });
+    await renderHome();
+
+    expect(screen.getByText(t("umrah.rest.title", { rite: sai() }))).toBeTruthy();
+    const began = new Date(NOW.getTime() - 2 * HOUR);
+    const time = formatPrayerTime(began, UMRAH_TIME_ZONE, {
+      locale: AppLocale.EN,
+      use24HourTime: false,
+    });
+    expect(screen.getByText(t("umrah.rest.began", { time }))).toBeTruthy();
+    expect(screen.queryByText(t("umrah.home.lastStepHoursAgo", { count: 2, time }))).toBeNull();
+  });
+
+  it("starts the next rite from the button", async () => {
+    useUmrahGuideStore.setState({ activeProgress: tawafDone(2 * HOUR, true) });
+    await renderHome();
+
+    await userEvent.press(
+      screen.getByRole("button", { name: t("umrah.riteDone.start", { rite: sai() }) })
+    );
+
+    expect(store().activeProgress?.currentStageIndex).toBe(SAI);
+    expect(store().activeProgress?.resting).toBeUndefined();
+    expect(screen.getByTestId("pathname")).toHaveTextContent("/umrah/step");
+    expect(screen.getByTestId("stage-index")).toHaveTextContent(String(SAI));
+  });
+
+  it("after days away, names the next rite and goes on into it", async () => {
+    useUmrahGuideStore.setState({ activeProgress: tawafDone(4 * DAY) });
+    await renderHome();
+
+    expect(screen.getByText(t("umrah.home.unfinishedTitle"))).toBeTruthy();
+    expect(screen.getByText(t("umrah.riteDone.title", { rite: tawaf() }))).toBeTruthy();
+    expect(screen.queryByText(t("umrah.home.stoppedAt", { place: sai() }))).toBeNull();
+    await userEvent.press(
+      screen.getByRole("button", { name: t("umrah.riteDone.start", { rite: sai() }) })
+    );
+
+    expect(store().activeProgress?.resumedAfterAbsence).toBe(true);
+    expect(store().activeProgress?.currentStageIndex).toBe(SAI);
+    expect(screen.getByTestId("pathname")).toHaveTextContent("/umrah/step");
+    expect(screen.getByTestId("stage-index")).toHaveTextContent(String(SAI));
   });
 });
 

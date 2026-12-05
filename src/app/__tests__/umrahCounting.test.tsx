@@ -332,11 +332,13 @@ describe("Undo", () => {
   });
 
   it("swaps Undo for the lasting take-back when a screen reader turns on", async () => {
-    const listeners = new Map<string, (on: boolean) => void>();
+    // Each subscriber hears the change, as on the OS; the screen and counter both do.
+    const listeners: { event: string; listener: (on: boolean) => void }[] = [];
     jest.spyOn(AccessibilityInfo, "isScreenReaderEnabled").mockResolvedValue(false);
     jest.spyOn(AccessibilityInfo, "addEventListener").mockImplementation((event, listener) => {
-      listeners.set(event, listener as (on: boolean) => void);
-      return { remove: () => listeners.delete(event) } as ReturnType<
+      const entry = { event, listener: listener as (on: boolean) => void };
+      listeners.push(entry);
+      return { remove: () => listeners.splice(listeners.indexOf(entry), 1) } as ReturnType<
         typeof AccessibilityInfo.addEventListener
       >;
     });
@@ -355,7 +357,11 @@ describe("Undo", () => {
     expect(undoButton()).not.toBeNull();
     focus.mockClear();
 
-    await act(() => listeners.get(A11Y_FLAG_EVENT.SCREEN_READER)?.(true));
+    await act(() =>
+      listeners
+        .filter((entry) => entry.event === A11Y_FLAG_EVENT.SCREEN_READER)
+        .forEach((entry) => entry.listener(true))
+    );
 
     expect(undoButton()).toBeNull();
     expect(

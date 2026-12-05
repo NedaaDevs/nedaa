@@ -3,20 +3,22 @@ import Storage from "expo-sqlite/kv-store";
 import { createJSONStorage, devtools, persist } from "zustand/middleware";
 
 import { UmrahDB } from "@/services/umrah-db";
-import { UMRAH_LAPS, UMRAH_STAGES, UMRAH_TIMED_RITES } from "@/constants/UmrahGuide";
+import { IHRAM_INTENTION_STEP, UMRAH_LAPS, UMRAH_STAGES } from "@/constants/UmrahGuide";
 import {
   UMRAH_COUNTED_RITE,
   UMRAH_FINISH,
   UMRAH_RESUME,
+  UMRAH_STAGE,
   type TimedRite,
   type UmrahFinish,
 } from "@/enums/umrah";
-import type { ActiveProgress, Gender, MiqatId, StageId, UmrahRecord } from "@/types/umrah";
+import type { ActiveProgress, Gender, MiqatId, Stage, StageId, UmrahRecord } from "@/types/umrah";
 import type { UmrahSeed } from "@/screenshot-mode/presets/umrah";
 import { AppLogger } from "@/utils/appLogger";
 import { buildUmrahRecord } from "@/utils/umrahRecord";
 import { countingRiteOf, fromLapPages, noLaps, type ProgressV1 } from "@/utils/umrahLaps";
 import { closeVisit, umrahResumeOf } from "@/utils/umrahResume";
+import { clampToBounds, endTimeBounds, isTimedRite } from "@/utils/umrahTime";
 import { screenshotNow } from "@/screenshot-mode/clock";
 
 const log = AppLogger.create("umrah");
@@ -53,6 +55,11 @@ type UmrahGuideState = {
   completeStage: () => void;
   moveToNextStage: () => void;
   returnToPreviousStage: () => void;
+  /**
+   * Takes back a rite just completed: at the step it ended on, Ihram at its
+   * intention. Its visits and laps are kept.
+   */
+  reopenRite: () => void;
   toggleChecklistItem: (item: string) => void;
   /** Counts a lap of the rite the current step counts, up to seven. */
   countLap: () => void;
@@ -60,6 +67,12 @@ type UmrahGuideState = {
   undoLap: () => void;
   /** Opens a visit to the current rite; call the returned function on leaving. */
   enterRite: () => () => void;
+  /** Rests after the rite just finished, before the next begins. */
+  startRest: () => void;
+  /** Answers "Did you finish earlier?" with no; not asked again this visit. */
+  dismissTooLong: () => void;
+  /** Finishes the rite under way at a time set by hand, held to its limits. */
+  endRiteAt: (at: Date) => void;
   completeUmrah: () => Promise<FinishedUmrah>;
   /** Saves an Umrah left for days, ending at its last step. */
   finishFromAbsence: () => Promise<FinishedUmrah>;
@@ -87,8 +100,39 @@ const nowIso = () => new Date().toISOString();
 
 const timedRiteAt = (stageIndex: number): TimedRite | null => {
   const id = UMRAH_STAGES[stageIndex]?.id;
-  return UMRAH_TIMED_RITES.find((rite) => rite === id) ?? null;
+  return isTimedRite(id) ? id : null;
 };
+
+/** Where a rite taken back opens: Ihram at the intention, where it is entered;
+ * any other rite at the step it ended on, or its last step if that is gone. */
+const reopenStepOf = (stage: Stage, stored: number) => {
+  if (stage.id === UMRAH_STAGE.IHRAM) {
+    const niyyah = stage.steps.findIndex((step) => step.id === IHRAM_INTENTION_STEP);
+    if (niyyah >= 0) return niyyah;
+  }
+  return stored >= 0 && stored < stage.steps.length ? stored : stage.steps.length - 1;
+};
+
+/** Ends the current stage at `at`: its visit closed, the stage counted once. */
+const completeStageAt = (progress: ActiveProgress, at: string): ActiveProgress => {
+  const stage = UMRAH_STAGES[progress.currentStageIndex];
+  if (!stage) return progress;
+  const done = progress.completedStages.includes(stage.id);
+  return {
+    ...closeVisit(progress, at),
+    completedStages: done ? progress.completedStages : [...progress.completedStages, stage.id],
+    updatedAt: nowIso(),
+  };
+};
+
+/**
+ * Drops a visit left open on a rite already finished: it is no rite's time,
+ * so it is never closed into the visits.
+ */
+const withoutStaleVisit = (progress: ActiveProgress): ActiveProgress =>
+  progress.openVisit && progress.completedStages.includes(progress.openVisit.rite)
+    ? { ...progress, openVisit: null }
+    : progress;
 
 const freshProgress = (now: string, seed?: UmrahSeed): ActiveProgress => ({
   currentStageIndex: seed?.stageIndex ?? 0,
@@ -236,20 +280,7 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
           },
 
           completeStage: () => {
-            const { activeProgress } = get();
-            if (!activeProgress) return;
-
-            const stage = UMRAH_STAGES[activeProgress.currentStageIndex];
-            if (!stage) return;
-
-            const now = nowIso();
-            set({
-              activeProgress: {
-                ...closeVisit(activeProgress, now),
-                completedStages: [...activeProgress.completedStages, stage.id],
-                updatedAt: now,
-              },
-            });
+            updateProgress((progress) => completeStageAt(progress, nowIso()));
           },
 
           moveToNextStage: () => {
@@ -259,9 +290,10 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
             const nextStageIndex = activeProgress.currentStageIndex + 1;
             if (nextStageIndex < UMRAH_STAGES.length) {
               const now = nowIso();
+              const { resting: _resting, ...rest } = closeVisit(activeProgress, now);
               set({
                 activeProgress: {
-                  ...closeVisit(activeProgress, now),
+                  ...rest,
                   currentStageIndex: nextStageIndex,
                   currentStepIndex: 0,
                   updatedAt: now,
@@ -299,6 +331,20 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
                 completedStages: activeProgress.completedStages.filter((id) => id !== prevStage.id),
                 updatedAt: now,
               },
+            });
+          },
+
+          reopenRite: () => {
+            updateProgress((progress) => {
+              const stage = UMRAH_STAGES[progress.currentStageIndex];
+              if (!stage || !progress.completedStages.includes(stage.id)) return progress;
+              const { resting: _resting, ...rest } = progress;
+              return {
+                ...rest,
+                currentStepIndex: reopenStepOf(stage, progress.currentStepIndex),
+                completedStages: progress.completedStages.filter((id) => id !== stage.id),
+                updatedAt: nowIso(),
+              };
             });
           },
 
@@ -348,6 +394,12 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
             const { activeProgress } = get();
             const rite = activeProgress && timedRiteAt(activeProgress.currentStageIndex);
             if (!activeProgress || !rite) return () => {};
+            // A finished rite is not entered again: its time has ended.
+            if (activeProgress.completedStages.includes(rite)) {
+              const settled = withoutStaleVisit(activeProgress);
+              if (settled !== activeProgress) set({ activeProgress: settled });
+              return () => {};
+            }
 
             let entered = activeProgress.openVisit;
             if (entered?.rite !== rite) {
@@ -371,6 +423,36 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
                     )
                   : progress
               );
+          },
+
+          startRest: () => {
+            updateProgress((progress) => {
+              // A rest follows a timed rite just finished; Ihram has no end time.
+              const rite = timedRiteAt(progress.currentStageIndex);
+              if (!rite || !progress.completedStages.includes(rite) || progress.resting) {
+                return progress;
+              }
+              return { ...progress, resting: true, updatedAt: nowIso() };
+            });
+          },
+
+          dismissTooLong: () => {
+            updateProgress((progress) =>
+              progress.openVisit && !progress.openVisit.asked
+                ? { ...progress, openVisit: { ...progress.openVisit, asked: true } }
+                : progress
+            );
+          },
+
+          endRiteAt: (at: Date) => {
+            updateProgress((progress) => {
+              const rite = timedRiteAt(progress.currentStageIndex);
+              const bounds = endTimeBounds(progress, new Date());
+              if (!rite || !bounds || progress.openVisit?.rite !== rite) return progress;
+              // A visit left open on a finished rite is dropped, never kept as time.
+              if (progress.completedStages.includes(rite)) return withoutStaleVisit(progress);
+              return completeStageAt(progress, clampToBounds(at, bounds).toISOString());
+            });
           },
 
           completeUmrah: async () => {
@@ -530,7 +612,8 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
             log.e("store", "stored Umrah counts unreadable");
             return { ...current, ...state, activeProgress: null };
           }
-          return { ...current, ...state };
+          const activeProgress = state?.activeProgress && withoutStaleVisit(state.activeProgress);
+          return { ...current, ...state, ...(activeProgress ? { activeProgress } : {}) };
         },
         partialize: (state) => ({
           activeProgress: state.activeProgress,

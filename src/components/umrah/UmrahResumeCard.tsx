@@ -6,16 +6,19 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
+import { UmrahRestBegan } from "@/components/umrah/UmrahRiteTime";
 import { SAI_WAY_HEADING, UMRAH_STAGES, UMRAH_TIME_ZONE } from "@/constants/UmrahGuide";
 import { UMRAH_COUNTED_RITE, UMRAH_RESUME, type UmrahResume } from "@/enums/umrah";
 import { useClockTime } from "@/hooks/useClockTime";
+import { useRiteDoneTitle } from "@/hooks/useRiteDoneTitle";
 import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
 import type { ActiveProgress } from "@/types/umrah";
 import { getDateLocale } from "@/utils/date";
 import { localizeDigits } from "@/utils/digits";
-import { countingRiteOf, lapStepOf, saiDirectionOf } from "@/utils/umrahLaps";
-import { makkahDaysBetween } from "@/utils/umrahResume";
+import { lapStepOf, saiDirectionOf } from "@/utils/umrahLaps";
+import { finishedRiteOf, makkahDaysBetween } from "@/utils/umrahResume";
+import { umrahStepTitle } from "@/utils/umrahStepTitle";
 
 /** Test ids for the card and its actions. */
 export const UMRAH_RESUME_PART = {
@@ -25,22 +28,13 @@ export const UMRAH_RESUME_PART = {
   START_NEW: "umrah-resume-start-new",
 } as const;
 
-/** The step the person is on, by name; a lap step names its lap. */
-// Once a count step is full, the step after it is where they go on.
+/** The step the person is on, by name, in the app's digits. */
 export const useUmrahStepTitle = (progress: ActiveProgress | null) => {
   const { t } = useTranslation();
   const locale = useAppStore((state) => state.locale);
   const western = usePreferencesStore((state) => state.useWesternNumerals);
   if (!progress) return null;
-  const steps = UMRAH_STAGES[progress.currentStageIndex]?.steps ?? [];
-  const lap = lapStepOf(progress);
-  if (lap) {
-    const step = steps[progress.currentStepIndex];
-    return t(step.titleKey, { number: localizeDigits(String(lap.lap), locale, western) });
-  }
-  const full = countingRiteOf(progress) !== undefined;
-  const step = steps[progress.currentStepIndex + (full ? 1 : 0)];
-  return step ? t(step.titleKey) : null;
+  return umrahStepTitle(progress, t, (text) => localizeDigits(text, locale, western));
 };
 
 /** The rite and step the person is on, as the guide names them. */
@@ -49,7 +43,8 @@ export const useUmrahPlace = (progress: ActiveProgress) => {
   const stage = UMRAH_STAGES[progress.currentStageIndex];
   const rite = stage ? t(stage.titleKey) : "";
   const stepTitle = useUmrahStepTitle(progress);
-  const lap = lapStepOf(progress);
+  // A finished rite has no lap under way, however many were counted.
+  const lap = finishedRiteOf(progress) ? null : lapStepOf(progress);
   const lapTitle = lap ? stepTitle : null;
   const way = lap?.rite === UMRAH_COUNTED_RITE.SAI ? saiDirectionOf(lap.lap) : null;
   return {
@@ -147,16 +142,26 @@ const Started = ({ resume, progress, now, onContinue, onFinish, onStartNew }: St
     return t("umrah.home.lastStepAt", { time: at });
   };
 
+  const finished = finishedRiteOf(progress);
+  const nextRite = finished?.next ? t(finished.next.titleKey) : null;
+  const doneTitle = useRiteDoneTitle();
+
   if (resume === UMRAH_RESUME.LONG_ABSENCE) {
-    const continueLabel = lapStep
-      ? t("umrah.home.continueFrom", { step: lapStep })
-      : t("umrah.home.continueRite", { rite });
+    // Stopped between rites: the rite done is the status, the next the way on.
+    const continueLabelOf = () => {
+      if (nextRite) return t("umrah.riteDone.start", { rite: nextRite });
+      if (lapStep) return t("umrah.home.continueFrom", { step: lapStep });
+      return t("umrah.home.continueRite", { rite });
+    };
+    const continueLabel = continueLabelOf();
+    const status =
+      finished && nextRite ? doneTitle(finished.stage) : t("umrah.home.stoppedAt", { place });
     return (
       <VStack gap="$group">
         <VStack gap="$2">
           <Title>{t("umrah.home.unfinishedTitle")}</Title>
           <Text size="md" color="$fg">
-            {t("umrah.home.stoppedAt", { place })}
+            {status}
           </Text>
           <Text size="sm" typography="helper" color="$muted" accessibilityLabel={when(true)}>
             {when(false)}
@@ -195,6 +200,30 @@ const Started = ({ resume, progress, now, onContinue, onFinish, onStartNew }: St
         <Text size="xs" typography="helper" color="$muted">
           {t("umrah.home.nothingCleared")}
         </Text>
+      </VStack>
+    );
+  }
+
+  if (finished && nextRite) {
+    const restBegan = progress.resting && finished.span ? finished.span.end : null;
+    return (
+      <VStack gap="$2">
+        <Kicker>{t("umrah.home.whereKicker")}</Kicker>
+        <Title>
+          {restBegan ? t("umrah.rest.title", { rite: nextRite }) : doneTitle(finished.stage)}
+        </Title>
+        {restBegan ? (
+          <UmrahRestBegan at={restBegan} />
+        ) : (
+          <>
+            <Text size="md" color="$fg">
+              {t("umrah.nextStage", { name: nextRite })}
+            </Text>
+            <Text size="sm" typography="helper" color="$muted" accessibilityLabel={when(true)}>
+              {when(false)}
+            </Text>
+          </>
+        )}
       </VStack>
     );
   }
