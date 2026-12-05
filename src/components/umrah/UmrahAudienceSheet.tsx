@@ -84,7 +84,7 @@ export const UmrahAudienceSheet = ({
             <Button.Text>{confirmLabel}</Button.Text>
           </Button>
           <Text size="xs" typography="helper" color="$muted">
-            {t("umrah.audience.note")}
+            {t("umrah.audience.changeNote")}
           </Text>
         </VStack>
       </ActionsheetContent>

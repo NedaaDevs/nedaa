@@ -156,13 +156,30 @@ export const ChoiceRow = ({
   );
 };
 
-type GroupProps = { label: string; variant?: ChoiceRowVariant; children: ReactNode };
+type GroupProps = {
+  label: string;
+  variant?: ChoiceRowVariant;
+  /** Grouped rows in one card; off when the parts bring their own cards. */
+  framed?: boolean;
+  children: ReactNode;
+};
 
 /** The rows of one choice, read as a named radio group. */
-export const ChoiceGroup = ({ label, variant = LIST_ROW_VARIANT.CARD, children }: GroupProps) => (
-  <VariantContext value={variant}>
-    <VStack accessibilityRole="radiogroup" accessibilityLabel={label} gap="$2">
-      {variant === LIST_ROW_VARIANT.GROUPED ? <ListGroup>{children}</ListGroup> : children}
-    </VStack>
-  </VariantContext>
-);
+export const ChoiceGroup = ({
+  label,
+  variant = LIST_ROW_VARIANT.CARD,
+  framed = true,
+  children,
+}: GroupProps) => {
+  const grouped = variant === LIST_ROW_VARIANT.GROUPED;
+  return (
+    <VariantContext value={variant}>
+      <VStack
+        accessibilityRole="radiogroup"
+        accessibilityLabel={label}
+        gap={grouped && !framed ? "$section" : "$2"}>
+        {grouped && framed ? <ListGroup>{children}</ListGroup> : children}
+      </VStack>
+    </VariantContext>
+  );
+};

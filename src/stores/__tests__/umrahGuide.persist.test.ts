@@ -1,4 +1,4 @@
-import { UMRAH_STAGE } from "@/enums/umrah";
+import { MIQAT_ID, UMRAH_STAGE } from "@/enums/umrah";
 import { UMRAH_GUIDE_STORAGE, useUmrahGuideStore } from "@/stores/umrahGuide";
 import { memoryKv, resetMemoryKv } from "@/test-helpers/memoryKvStore";
 import { noLaps } from "@/utils/umrahLaps";
@@ -78,9 +78,9 @@ describe("umrah guide storage", () => {
   });
 
   it("remembers the chosen miqat across launches", () => {
-    useUmrahGuideStore.getState().setSelectedMiqat("qarn-al-manazil");
+    useUmrahGuideStore.getState().setSelectedMiqat(MIQAT_ID.QARN_AL_MANAZIL);
     const stored = JSON.parse(memoryKv.get(KEY) ?? "{}");
-    expect(stored.state.selectedMiqat).toBe("qarn-al-manazil");
+    expect(stored.state.selectedMiqat).toBe(MIQAT_ID.QARN_AL_MANAZIL);
   });
 
   it("keeps a record whose save failed across launches", () => {

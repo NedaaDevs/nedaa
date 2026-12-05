@@ -6,6 +6,7 @@ import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
 import type { MiqatPoint } from "@/types/umrah";
 import { localizeDigits } from "@/utils/digits";
+import { miqatName } from "@/utils/umrahMiqat";
 
 type Props = {
   miqat: MiqatPoint;
@@ -28,7 +29,7 @@ export const UmrahMiqatSummary = ({ miqat, centered = false }: Props) => {
   return (
     <>
       <Text size="xl" bold typography="title" color="$fg" textAlign={textAlign} selectable>
-        {arabic ? miqat.nameAr : miqat.nameEn}
+        {miqatName(miqat, locale)}
       </Text>
       <Text size="sm" typography="body" color="$muted" textAlign={textAlign}>
         {alternate ? t("a11y.join", { first: alternate, second: distance }) : distance}
