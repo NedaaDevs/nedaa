@@ -153,13 +153,14 @@ export const useQuranDownloadStore = create<QuranDownloadState>()(
         syncWifiListener();
       };
 
-      // Reads whether a Wi-Fi-only key may transfer now, and records the answer
-      // unless the network changed while it was read or the store stopped
-      // listening, which leaves the answer unknown.
+      // Reads whether a Wi-Fi-only key may transfer now. The answer is recorded
+      // only for the listener that was live when the read began, and only if
+      // the network did not change meanwhile; otherwise the hold keeps its value.
       const wifiOnlyMayRunNow = async (): Promise<boolean> => {
         const heard = networkChanges;
+        const subscription = wifiSubscription;
         const mayRun = wifiOnlyMayRun(await readNetworkType());
-        if (networkChanges === heard && wifiSubscription) {
+        if (networkChanges === heard && subscription && wifiSubscription === subscription) {
           set({ networkHoldsWifiOnly: !mayRun });
         }
         return mayRun;
