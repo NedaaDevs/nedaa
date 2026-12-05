@@ -1,113 +1,132 @@
-import { Linking, ScrollView } from "react-native";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Linking, ScrollView } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 
 import { Background } from "@/components/ui/background";
-import { Card } from "@/components/ui/card";
-import { Box } from "@/components/ui/box";
+import { centredOnExpanded, EXPANDED_WIDTH } from "@/components/ui/expanded";
+import { ListGroup } from "@/components/ui/list-group";
+import { LIST_ROW_VARIANT, ListRow } from "@/components/ui/list-row";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
-import { Pressable } from "@/components/ui/pressable";
-import { HStack } from "@/components/ui/hstack";
-import { Icon } from "@/components/ui/icon";
-import { ScreenHeader } from "@/components/ui/screen-header";
+import { UmrahAudienceSheet } from "@/components/umrah/UmrahAudienceSheet";
+import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { getMinistryLink, PRE_UMRAH_CHECKLIST } from "@/constants/UmrahChecklist";
+import { IHRAM_PROHIBITIONS } from "@/constants/UmrahProhibitions";
+import type { Gender } from "@/enums/umrah";
+import { useAppStore } from "@/stores/app";
+import { usePreferencesStore } from "@/stores/preferences";
+import { useUmrahGuideStore } from "@/stores/umrahGuide";
+import { localizeDigits } from "@/utils/digits";
+import { AppLogger } from "@/utils/appLogger";
+import { audienceValueKey } from "@/utils/umrahAudience";
+import { checklistDone } from "@/utils/umrahChecklist";
+import { findMiqat, miqatName } from "@/utils/umrahMiqat";
 
-import { ExternalLink, Shirt, MapPin, ShieldAlert } from "lucide-react-native";
-import { useHaptic } from "@/hooks/useHaptic";
-import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
-import { getMinistryLink } from "@/constants/UmrahChecklist";
+const log = AppLogger.create("umrah");
 
-export default function PrepareIndexScreen() {
-  const { t, i18n } = useTranslation();
+/** Prepare for Umrah: each part with its value, then the Ministry's guide. */
+const PrepareScreen = () => {
+  const { t } = useTranslation();
   const router = useRouter();
-  const selectionHaptic = useHaptic(HAPTIC_FEEDBACK.SELECTION);
+  const insets = useSafeAreaInsets();
+  const locale = useAppStore((state) => state.locale);
+  const western = usePreferencesStore((state) => state.useWesternNumerals);
+  const audience = useUmrahGuideStore((state) => state.selectedGender);
+  const setAudience = useUmrahGuideStore((state) => state.setSelectedGender);
+  const miqat = findMiqat(useUmrahGuideStore((state) => state.selectedMiqat));
+  const ticked = useUmrahGuideStore((state) => state.preChecklist);
+  const [choosing, setChoosing] = useState(false);
 
-  const cards = [
-    {
-      titleKey: "umrah.prepare.ihram",
-      subtitleKey: "umrah.prepare.ihramSubtitle",
-      icon: Shirt,
-      route: "/umrah/prepare/ihram",
-    },
-    {
-      titleKey: "umrah.prepare.miqat",
-      subtitleKey: "umrah.prepare.miqatSubtitle",
-      icon: MapPin,
-      route: "/umrah/prepare/miqat",
-    },
-    {
-      titleKey: "umrah.prepare.prohibitions",
-      subtitleKey: "umrah.prepare.prohibitionsSubtitle",
-      icon: ShieldAlert,
-      route: "/umrah/prepare/prohibitions",
-    },
-  ] as const;
+  const digits = (count: number) => localizeDigits(String(count), locale, western);
+  const audienceKey = audienceValueKey(audience);
+  const ministry = t("umrah.prepare.ministry");
+  const opensBrowser = t("umrah.prepare.opensBrowser");
+  const opens = (title: string) => ({ title, hint: t("a11y.opens", { name: title }) });
 
-  const handleCardPress = async (route: string) => {
-    await selectionHaptic();
-    router.push(route as any);
+  const onAudience = (next: Gender) => {
+    setAudience(next);
+    setChoosing(false);
   };
 
   return (
     <Background>
-      <ScreenHeader variant="bar" title={t("umrah.prepare.title")} back />
-
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40, gap: 16 }}>
-        <VStack gap="$3" paddingTop="$4">
-          {cards.map((card) => (
-            <Pressable
-              key={card.route}
-              onPress={() => handleCardPress(card.route)}
-              accessibilityRole="button"
-              accessibilityLabel={t("a11y.join", {
-                first: t(card.titleKey),
-                second: t(card.subtitleKey),
+      <ScreenHeader
+        variant="bar"
+        title={t("umrah.prepare.title")}
+        back={{ fallback: BACK_DESTINATION.UMRAH }}
+      />
+      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom }}>
+        <VStack
+          padding="$group"
+          paddingBottom="$section"
+          gap="$section"
+          {...centredOnExpanded(EXPANDED_WIDTH.COLUMN)}>
+          <ListGroup>
+            <ListRow
+              variant={LIST_ROW_VARIANT.GROUPED}
+              title={t("umrah.menu.audience")}
+              value={t(audienceKey ?? "umrah.miqat.notSet")}
+              hint={t("a11y.umrah.audienceHint")}
+              onPress={() => setChoosing(true)}
+            />
+            <ListRow
+              variant={LIST_ROW_VARIANT.GROUPED}
+              title={t("umrah.prepare.miqat.title")}
+              value={miqat ? miqatName(miqat, locale) : t("umrah.miqat.notSet")}
+              hint={t("a11y.umrah.miqatFinderHint")}
+              onPress={() => router.push(BACK_DESTINATION.UMRAH_MIQAT.href)}
+            />
+            <ListRow
+              variant={LIST_ROW_VARIANT.GROUPED}
+              {...opens(t("umrah.prepare.garments.title"))}
+              status={t("umrah.prepare.garments.status")}
+              onPress={() => router.push(BACK_DESTINATION.UMRAH_IHRAM.href)}
+            />
+            <ListRow
+              variant={LIST_ROW_VARIANT.GROUPED}
+              {...opens(t("umrah.prepare.prohibitions.title"))}
+              value={digits(IHRAM_PROHIBITIONS.length)}
+              onPress={() => router.push(BACK_DESTINATION.UMRAH_PROHIBITIONS.href)}
+            />
+            <ListRow
+              variant={LIST_ROW_VARIANT.GROUPED}
+              {...opens(t("umrah.prepare.checklist.heading"))}
+              value={t("umrah.prepare.checklist.value", {
+                done: digits(checklistDone(ticked)),
+                total: digits(PRE_UMRAH_CHECKLIST.length),
               })}
-              accessibilityHint={t("a11y.umrah.opensGuideHint")}>
-              <Card
-                borderRadius="$3"
-                flexDirection="row"
-                style={{ borderCurve: "continuous" }}
-                alignItems="center"
-                gap="$3">
-                <Box
-                  width={44}
-                  height={44}
-                  borderRadius={22}
-                  borderWidth={1.5}
-                  borderColor="$accentPrimary"
-                  backgroundColor="$background"
-                  alignItems="center"
-                  justifyContent="center">
-                  <Icon as={card.icon} size="md" color="$accentPrimary" />
-                </Box>
-                <VStack flex={1} gap="$0.5">
-                  <Text size="md" fontWeight="600" color="$typography">
-                    {t(card.titleKey)}
-                  </Text>
-                  <Text size="sm" color="$typographySecondary">
-                    {t(card.subtitleKey)}
-                  </Text>
-                </VStack>
-              </Card>
-            </Pressable>
-          ))}
+              onPress={() => router.push(BACK_DESTINATION.UMRAH_CHECKLIST.href)}
+            />
+            <ListRow
+              variant={LIST_ROW_VARIANT.GROUPED}
+              title={ministry}
+              status={opensBrowser}
+              linkLabel={t("a11y.join", { first: ministry, second: opensBrowser })}
+              onPress={() =>
+                Linking.openURL(getMinistryLink(locale)).catch((error) =>
+                  log.e("UmrahPrepare", "Ministry guide failed to open", error)
+                )
+              }
+            />
+          </ListGroup>
+          <Text size="xs" typography="helper" color="$muted" textAlign="center">
+            {t("umrah.prepare.source")}
+          </Text>
         </VStack>
-
-        <Pressable
-          onPress={() => Linking.openURL(getMinistryLink(i18n.language))}
-          minHeight="$target"
-          justifyContent="center"
-          accessibilityRole="link"
-          accessibilityLabel={t("umrah.prepare.source")}>
-          <HStack alignItems="center" justifyContent="center" gap="$1.5">
-            <Icon as={ExternalLink} size="xs" color="$muted" />
-            <Text size="xs" color="$muted">
-              {t("umrah.prepare.source")}
-            </Text>
-          </HStack>
-        </Pressable>
       </ScrollView>
+
+      <UmrahAudienceSheet
+        isOpen={choosing}
+        current={audience}
+        confirmLabel={t("common.save")}
+        onConfirm={onAudience}
+        onClose={() => setChoosing(false)}
+      />
     </Background>
   );
-}
+};
+
+export default PrepareScreen;

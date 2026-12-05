@@ -1,4 +1,5 @@
-import { UMRAH_FINISH, UMRAH_STAGE } from "@/enums/umrah";
+import { PRE_UMRAH_CHECKLIST } from "@/constants/UmrahChecklist";
+import { MIQAT_ID, UMRAH_FINISH, UMRAH_STAGE } from "@/enums/umrah";
 import { UmrahDB } from "@/services/umrah-db";
 import { useUmrahGuideStore } from "@/stores/umrahGuide";
 import { isOrderedVisits } from "@/test-helpers/umrahVisits";
@@ -413,11 +414,17 @@ describe("items left for later", () => {
   });
 });
 
-describe("the chosen miqat", () => {
-  it("stays through a start over", () => {
+describe("what was prepared", () => {
+  it("stays through a start over and the next start", () => {
+    const [ticked] = PRE_UMRAH_CHECKLIST;
+    useUmrahGuideStore.setState({ preChecklist: {} });
     store().startUmrah();
-    store().setSelectedMiqat("qarn-al-manazil");
+    store().setSelectedMiqat(MIQAT_ID.QARN_AL_MANAZIL);
+    store().togglePreChecklistItem(ticked.id);
     store().resetProgress();
-    expect(store().selectedMiqat).toBe("qarn-al-manazil");
+    store().startUmrah();
+
+    expect(store().selectedMiqat).toBe(MIQAT_ID.QARN_AL_MANAZIL);
+    expect(store().preChecklist).toEqual({ [ticked.id]: true });
   });
 });
