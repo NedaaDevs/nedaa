@@ -913,6 +913,18 @@ const ONE_RENDERER: readonly Rule[] = [
     home: "components/umrah/UmrahMiqatSummary.tsx",
     fails: { path: "components/umrah/Fixture.tsx", text: 't("umrah.prepare.miqat.distanceKm")' },
   },
+  // The Prepare row, the finder's choices and the summary name a miqat alike.
+  {
+    concept: "a miqat's name in the app's language",
+    shows: /\.name(Ar|En)\b|\bmiqatName\(/,
+    within: /^(app|components)\//,
+    drawsWith: /\bmiqatName\(/,
+    home: "utils/umrahMiqat.ts",
+    fails: {
+      path: "components/umrah/Fixture.tsx",
+      text: "{arabic ? miqat.nameAr : miqat.nameEn}",
+    },
+  },
 ];
 
 const FILES: readonly Source[] = sources(SRC).map((path) => ({

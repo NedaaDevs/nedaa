@@ -1,5 +1,8 @@
 import type {
   CountedRite,
+  Gender,
+  MiqatId,
+  PreChecklistId,
   StageId,
   TimedRite,
   UmrahFinish,
@@ -7,7 +10,7 @@ import type {
   UmrahStepContent,
 } from "@/enums/umrah";
 
-export type { CountedRite, StageId, TimedRite } from "@/enums/umrah";
+export type { CountedRite, MiqatId, PreChecklistId, StageId, TimedRite } from "@/enums/umrah";
 
 export type DuaContent = {
   id: string;
@@ -128,9 +131,6 @@ export type ActiveProgress = {
 
 export type { Gender } from "@/enums/umrah";
 
-export type MiqatId =
-  "dhul-hulayfah" | "juhfah" | "yalamlam" | "qarn-al-manazil" | "dhat-irq" | "tanim";
-
 export type MiqatPoint = {
   id: MiqatId;
   nameAr: string;
@@ -138,7 +138,8 @@ export type MiqatPoint = {
   alternateNameAr?: string;
   alternateNameEn?: string;
   distanceFromMakkahKm: number;
-  fromDirections: string[];
+  /** Where a person comes from to reach Makkah through this miqat. */
+  originKey: string;
   isInsideMakkah: boolean;
 };
 
@@ -148,11 +149,10 @@ export type IhramProhibition = {
   titleEn: string;
   descriptionAr: string;
   descriptionEn: string;
-  appliesTo: "men" | "women" | "both";
-  icon: string;
+  appliesTo: Gender;
 };
 
 export type PreChecklistItem = {
-  id: string;
+  id: PreChecklistId;
   titleKey: string;
 };

@@ -225,6 +225,23 @@ describe("ChoiceRow", () => {
 
       expect(controlProblems()).toEqual([]);
     });
+
+    // One choice in parts: each part brings its own card, the group none.
+    it("leaves the cards to its parts when unframed", async () => {
+      await renderWithTheme(
+        <ChoiceGroup label={GROUP} variant={LIST_ROW_VARIANT.GROUPED} framed={false}>
+          {OPTIONS.map(({ id, title }) => (
+            <ChoiceRow key={id} title={title} selected={false} onPress={jest.fn()} />
+          ))}
+        </ChoiceGroup>
+      );
+
+      expect(screen.getByLabelText(GROUP)).toHaveProp("accessibilityRole", "radiogroup");
+      expect(rows()).toHaveLength(OPTIONS.length);
+      expect(
+        screen.queryAllByTestId(LIST_GROUP_PART.DIVIDER, { includeHiddenElements: true })
+      ).toHaveLength(0);
+    });
   });
 
   // A native name keeps its own script's face, whatever the interface's.

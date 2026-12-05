@@ -10,6 +10,7 @@ import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { UMRAH_LAPS, UMRAH_STAGES } from "@/constants/UmrahGuide";
 import { AppLocale } from "@/enums/app";
 import {
+  MIQAT_ID,
   UMRAH_AUDIENCE,
   UMRAH_COUNTED_RITE,
   UMRAH_STAGE,
@@ -299,7 +300,7 @@ describe("Ihram's steps", () => {
     await openStep(UMRAH_STAGE.IHRAM, "ihram-miqat-ref");
     expect(screen.getByText(t("umrah.miqat.notSet"))).toBeTruthy();
 
-    await act(() => useUmrahGuideStore.setState({ selectedMiqat: "qarn-al-manazil" }));
+    await act(() => useUmrahGuideStore.setState({ selectedMiqat: MIQAT_ID.QARN_AL_MANAZIL }));
     expect(screen.getByText("Qarn al-Manazil")).toBeTruthy();
 
     await userEvent.press(screen.getByRole("button", { name: t("umrah.miqat.change") }));
@@ -307,8 +308,12 @@ describe("Ihram's steps", () => {
   });
 
   it.each<[MiqatId, string, string]>([
-    ["tanim", "umrah.prepare.miqat.insideResult", "umrah.prepare.miqat.byAirplane"],
-    ["qarn-al-manazil", "umrah.prepare.miqat.byAirplane", "umrah.prepare.miqat.insideResult"],
+    [MIQAT_ID.TANIM, "umrah.prepare.miqat.insideResult", "umrah.prepare.miqat.byAirplane"],
+    [
+      MIQAT_ID.QARN_AL_MANAZIL,
+      "umrah.prepare.miqat.byAirplane",
+      "umrah.prepare.miqat.insideResult",
+    ],
   ])("gives %s's note only", async (miqat, shown, hidden) => {
     useUmrahGuideStore.setState({ selectedMiqat: miqat });
     await openStep(UMRAH_STAGE.IHRAM, "ihram-miqat-ref");
@@ -319,7 +324,7 @@ describe("Ihram's steps", () => {
 
   it.each<[MiqatId | null, string]>([
     [null, "umrah.miqat.find"],
-    ["qarn-al-manazil", "umrah.miqat.change"],
+    [MIQAT_ID.QARN_AL_MANAZIL, "umrah.miqat.change"],
   ])("names where the miqat button leads, with %s chosen", async (miqat, label) => {
     useUmrahGuideStore.setState({ selectedMiqat: miqat });
     await openStep(UMRAH_STAGE.IHRAM, "ihram-miqat-ref");
