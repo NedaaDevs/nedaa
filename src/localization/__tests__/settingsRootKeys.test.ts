@@ -1,15 +1,7 @@
 import { AppLocale } from "@/enums/app";
-import en from "@/localization/locales/en.json";
 import ar from "@/localization/locales/ar.json";
-import ms from "@/localization/locales/ms.json";
-import ur from "@/localization/locales/ur.json";
-
-const BUNDLES: Record<AppLocale, Record<string, unknown>> = {
-  [AppLocale.EN]: en,
-  [AppLocale.AR]: ar,
-  [AppLocale.MS]: ms,
-  [AppLocale.UR]: ur,
-};
+import en from "@/localization/locales/en.json";
+import { CROWDIN_LOCALES, HAND_WRITTEN_LOCALES, LOCALE_BUNDLES } from "@/test-helpers/locales";
 
 const PREFIXES = [
   "settings.sections.",
@@ -40,27 +32,44 @@ const keys = Object.keys(en).filter(
   (key) => PREFIXES.some((prefix) => key.startsWith(prefix)) && !PLURAL_FORM.test(key)
 );
 
+const defined = (bundle: Record<string, unknown>, key: string) =>
+  expect(bundle[key]).toEqual(expect.stringMatching(/\S/));
+
 // A missing key falls back to English, so the screen hides the gap.
-describe.each(Object.values(AppLocale))("Settings root in %s", (locale) => {
-  const bundle = BUNDLES[locale];
+describe.each(HAND_WRITTEN_LOCALES)("Settings root in %s", (locale) => {
+  const bundle = LOCALE_BUNDLES[locale];
 
   it("finds the keys", () => {
     expect(keys.length).toBeGreaterThan(10);
   });
 
   it.each([...keys, ...NAMING])("defines %s", (key) => {
-    expect(bundle[key]).toEqual(expect.stringMatching(/\S/));
+    defined(bundle, key);
   });
 
   it.each(Object.keys(COUNTED))("defines %s for a count", (base) => {
-    expect(bundle[`${base}_other`]).toEqual(expect.stringMatching(/\S/));
+    defined(bundle, `${base}_other`);
   });
+});
+
+// Crowdin may not have a new key yet; a key it has holds text.
+describe.each(CROWDIN_LOCALES)("Settings root in %s", (locale) => {
+  const bundle = LOCALE_BUNDLES[locale];
+  const carried = [...keys, ...NAMING].filter((key) => bundle[key] !== undefined);
+
+  it.each(carried)("defines %s", (key) => {
+    defined(bundle, key);
+  });
+});
+
+describe.each(Object.values(AppLocale))("Settings root names in %s", (locale) => {
+  const bundle = LOCALE_BUNDLES[locale];
 
   it("names the app only through brand.name", () => {
     // A link's host is an address, not the name on screen.
-    const named = [...keys, ...NAMING].map((key) =>
-      String(bundle[key]).replace(/https?:\/\/\S+/g, "")
-    );
+    const named = [...keys, ...NAMING]
+      .filter((key) => bundle[key] !== undefined)
+      .map((key) => String(bundle[key]).replace(/https?:\/\/\S+/g, ""));
 
     expect(named.filter((text) => /nedaa|ن[ِ]?داء/i.test(text))).toEqual([]);
   });
