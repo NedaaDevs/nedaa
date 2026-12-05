@@ -60,7 +60,7 @@ describe("surahDownloadState", () => {
     expect(surahDownloadState({ ...idle, queued: true, failed: true })).toBe(
       SURAH_DOWNLOAD_STATE.WAITING
     );
-    expect(surahDownloadState({ ...idle, queued: true, wifiOnly: true })).toBe(
+    expect(surahDownloadState({ ...idle, queued: true, heldForWifi: true })).toBe(
       SURAH_DOWNLOAD_STATE.WAITING_WIFI
     );
     expect(surahDownloadState({ ...idle, failed: true })).toBe(SURAH_DOWNLOAD_STATE.FAILED);

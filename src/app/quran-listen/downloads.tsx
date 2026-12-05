@@ -34,7 +34,7 @@ import { useIsOffline } from "@/hooks/useIsOffline";
 import { quranAudioDownload } from "@/services/quran-audio/quranAudioDownload";
 import { quranReciterRegistry } from "@/services/quran-audio/quranReciterRegistry";
 import { useQuranAudioStore } from "@/stores/quranAudio";
-import { splitKey, useQuranDownloadStore } from "@/stores/quranDownload";
+import { heldForWifi, splitKey, useQuranDownloadStore } from "@/stores/quranDownload";
 import type { QuranRecitation } from "@/types/quran-audio";
 import { AppLogger } from "@/utils/appLogger";
 import { formatFileSizeLocale, formatNumberToLocale } from "@/utils/number";
@@ -89,6 +89,7 @@ const QuranDownloadsScreen = () => {
   const queued = useQuranDownloadStore((s) => s.queued);
   const failed = useQuranDownloadStore((s) => s.failed);
   const wifiOnly = useQuranDownloadStore((s) => s.wifiOnly);
+  const networkHoldsWifiOnly = useQuranDownloadStore((s) => s.networkHoldsWifiOnly);
   const resumeStates = useQuranDownloadStore((s) => s.resumeStates);
   const allActive = useQuranDownloadStore((s) => s.allActive);
   const batchRecitationId = useQuranDownloadStore((s) => s.batchRecitationId);
@@ -193,13 +194,13 @@ const QuranDownloadsScreen = () => {
         downloaded: false,
         downloading: running.has(key),
         queued: waiting.has(key),
-        wifiOnly: Boolean(wifiOnly[key]),
+        heldForWifi: heldForWifi({ wifiOnly, networkHoldsWifiOnly }, key),
         failed: Boolean(failed[key]),
         paused: key in resumeStates,
       });
       return [{ recitation, surah, bytes: surahBytesOf(recitation, surah), state }];
     });
-  }, [downloading, queued, failed, wifiOnly, resumeStates, voiceById]);
+  }, [downloading, queued, failed, wifiOnly, networkHoldsWifiOnly, resumeStates, voiceById]);
   // Transfers name their voice only when they mix voices.
   const transfersMixVoices = new Set(transfers.map((row) => row.recitation.id)).size > 1;
 

@@ -162,6 +162,7 @@ describe("Quran Listening", () => {
       queued: [],
       failed: {},
       wifiOnly: {},
+      networkHoldsWifiOnly: false,
       progress: {},
       resumeStates: {},
     });
@@ -229,11 +230,26 @@ describe("Quran Listening", () => {
     expect(store.downloadOne).toHaveBeenCalledWith(RECITATION, 1, { waitForWifi: true });
   });
 
+  it("shows a Wi-Fi-only surah queued on Wi-Fi as waiting its turn", async () => {
+    useQuranDownloadStore.setState({
+      downloading: [downloadKey(RECITATION.id, 2)],
+      queued: [downloadKey(RECITATION.id, 3)],
+      wifiOnly: { [downloadKey(RECITATION.id, 2)]: true, [downloadKey(RECITATION.id, 3)]: true },
+      networkHoldsWifiOnly: false,
+    });
+    await renderScreen();
+    await screen.findByTestId(QURAN_LISTEN_TEST_ID.RECITER);
+
+    expect(screen.getByText(t("quran.listen.rowState.waiting"))).toBeTruthy();
+    expect(screen.queryByText(t("quran.listen.rowState.waitingWifi"))).toBeNull();
+  });
+
   // Surahs near the top, so the list has drawn their rows.
   it("shows a waiting surah, one waiting for Wi-Fi and a failed one in their rows", async () => {
     useQuranDownloadStore.setState({
       queued: [downloadKey(RECITATION.id, 2), downloadKey(RECITATION.id, 3)],
       wifiOnly: { [downloadKey(RECITATION.id, 3)]: true },
+      networkHoldsWifiOnly: true,
       failed: { [downloadKey(RECITATION.id, 1)]: true },
     });
     await renderScreen();
