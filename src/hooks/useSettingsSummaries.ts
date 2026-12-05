@@ -1,3 +1,4 @@
+import { PermissionStatus } from "expo-notifications";
 import { useTranslation } from "react-i18next";
 import type { ParseKeys } from "i18next";
 
@@ -8,6 +9,7 @@ import { NOTIFICATION_TYPE } from "@/constants/Notification";
 import { PRAYER_TIME_PROVIDERS } from "@/constants/providers";
 import { SETTINGS_ROW, type SettingsRowId } from "@/constants/SettingsRoot";
 import { useAlarmStatus } from "@/hooks/useAlarmStatus";
+import { useNotificationPermission } from "@/hooks/useNotificationPermission";
 import { usePlace } from "@/hooks/usePlace";
 import { useAppStore } from "@/stores/app";
 import { useNotificationStore } from "@/stores/notification";
@@ -47,8 +49,12 @@ export const useSettingsSummaries = (): Partial<Record<SettingsRowId, string>> =
   const morning = useNotificationStore((state) => state.morningNotification.enabled);
   const evening = useNotificationStore((state) => state.eveningNotification.enabled);
   const alarmStatus = useAlarmStatus();
+  const permission = useNotificationPermission();
 
   const alerts = alertCount(notifications);
+  // Any status but granted blocks new scheduling. Null is a status not read, or a
+  // first read that failed: the rows keep their own summaries and claim no block.
+  const notAllowed = permission !== null && permission !== PermissionStatus.GRANTED;
   // The scheduler sends no reminder while notifications are off.
   const athkarOn = (enabled: boolean) => notifications.enabled && enabled;
 
@@ -64,11 +70,16 @@ export const useSettingsSummaries = (): Partial<Record<SettingsRowId, string>> =
     [SETTINGS_ROW.CALCULATION]: methodName(resolvedMethod(methodId, methodId, reported), t),
     [SETTINGS_ROW.NOTIFICATIONS]: !notifications.enabled
       ? t("settings.summary.notificationsOff")
-      : alerts === PRAYER_IDS.length
-        ? t("settings.summary.alertsAll")
-        : t("settings.summary.alerts", { count: alerts }),
+      : notAllowed
+        ? t("settings.summary.notificationsNotAllowed")
+        : alerts === PRAYER_IDS.length
+          ? t("settings.summary.alertsAll")
+          : t("settings.summary.alerts", { count: alerts }),
     [SETTINGS_ROW.ALARMS]: alarmStatus,
-    [SETTINGS_ROW.ATHKAR]: t(ATHKAR_SUMMARY[`${athkarOn(morning)}-${athkarOn(evening)}`]),
+    [SETTINGS_ROW.ATHKAR]:
+      notAllowed && (athkarOn(morning) || athkarOn(evening))
+        ? t("settings.summary.athkar.notAllowed")
+        : t(ATHKAR_SUMMARY[`${athkarOn(morning)}-${athkarOn(evening)}`]),
     [SETTINGS_ROW.ABOUT]: t("settings.summary.about"),
   };
 };

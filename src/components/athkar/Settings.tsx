@@ -20,10 +20,8 @@ import { LookRow } from "@/components/athkar/looks/LookRow";
 import TimePicker from "@/components/TimePicker";
 
 // Store
-import { useAppStore } from "@/stores/app";
 import { useAthkarStore } from "@/stores/athkar";
 import { useNotificationStore } from "@/stores/notification";
-import { usePreferencesStore } from "@/stores/preferences";
 
 // Constants
 import { ATHKAR_GROUP_ORDERS, ATHKAR_TYPE } from "@/constants/Athkar";
@@ -31,12 +29,17 @@ import { ATHKAR_GROUP_ORDERS, ATHKAR_TYPE } from "@/constants/Athkar";
 // Types
 import type { AthkarState } from "@/types/athkar";
 
+// Hooks
+import { useClockTime } from "@/hooks/useClockTime";
+
 // Utils
-import { deviceTimeZone, formatTime12Hour } from "@/utils/date";
-import { spokenClockTime } from "@/utils/spokenClockTime";
+import { deviceTimeZone } from "@/utils/date";
 
 // Contexts
 import { useRTL } from "@/contexts/RTLContext";
+
+// The two reminders, each with its own time.
+type ReminderPeriod = typeof ATHKAR_TYPE.MORNING | typeof ATHKAR_TYPE.EVENING;
 
 const RESET_MESSAGE = {
   [ATHKAR_TYPE.MORNING]: "athkar.session.resetMessage.morning",
@@ -60,24 +63,19 @@ const Settings = () => {
 
   const { morningNotification, eveningNotification, updateAthkarNotificationSetting } =
     useNotificationStore();
-  const locale = useAppStore((state) => state.locale);
-  const western = usePreferencesStore((state) => state.useWesternNumerals);
+  const clock = useClockTime();
 
-  // A device-local time, so any day gives the same words. It is spoken on the
-  // 12-hour clock it is drawn in.
-  const timeLabel = (hour: number, minute: number) =>
-    t("a11y.join", {
-      first: t("settings.athkar.notifications.time"),
-      second: spokenClockTime(
-        new Date(2000, 0, 1, hour, minute),
-        deviceTimeZone(),
-        { locale, use24HourTime: false, western },
-        t
-      ),
-    });
+  // A device-local time, so any day gives the same reading.
+  const reminderTime = (hour: number, minute: number) =>
+    clock(new Date(2000, 0, 1, hour, minute), deviceTimeZone());
+  const timeLabel = (spoken: string) =>
+    t("a11y.join", { first: t("settings.athkar.notifications.time"), second: spoken });
+
+  const morningTime = reminderTime(morningNotification.hour, morningNotification.minute || 0);
+  const eveningTime = reminderTime(eveningNotification.hour, eveningNotification.minute || 0);
 
   const [showTimePicker, setShowTimePicker] = useState(false);
-  const [activeTimeType, setActiveTimeType] = useState<"morning" | "evening" | null>(null);
+  const [activeTimeType, setActiveTimeType] = useState<ReminderPeriod | null>(null);
 
   const handleMorningToggle = () => {
     updateAthkarNotificationSetting({
@@ -98,14 +96,14 @@ const Settings = () => {
   };
 
   const handleTimeChange = (hour: number, minute: number) => {
-    if (activeTimeType === "morning") {
+    if (activeTimeType === ATHKAR_TYPE.MORNING) {
       updateAthkarNotificationSetting({
         type: ATHKAR_TYPE.MORNING,
         enabled: morningNotification.enabled,
         hour,
         minute,
       });
-    } else if (activeTimeType === "evening") {
+    } else if (activeTimeType === ATHKAR_TYPE.EVENING) {
       updateAthkarNotificationSetting({
         type: ATHKAR_TYPE.EVENING,
         enabled: eveningNotification.enabled,
@@ -115,7 +113,7 @@ const Settings = () => {
     }
   };
 
-  const openTimePicker = (type: "morning" | "evening") => {
+  const openTimePicker = (type: ReminderPeriod) => {
     setActiveTimeType(type);
     setShowTimePicker(true);
   };
@@ -158,32 +156,17 @@ const Settings = () => {
                     </HStack>
                     <VStack>
                       <Pressable
-                        onPress={() => openTimePicker("morning")}
-                        accessibilityLabel={timeLabel(
-                          morningNotification.hour,
-                          morningNotification.minute || 0
-                        )}
+                        onPress={() => openTimePicker(ATHKAR_TYPE.MORNING)}
+                        accessibilityLabel={timeLabel(morningTime.spoken)}
                         borderRadius="$2"
                         paddingHorizontal="$4"
                         minHeight={44}
                         justifyContent="center"
                         alignItems="center">
                         <Text fontWeight="500" color="$primary">
-                          {formatTime12Hour(
-                            morningNotification.hour,
-                            morningNotification.minute || 0
-                          )}
+                          {morningTime.shown}
                         </Text>
                       </Pressable>
-                      {/* The time button says the period. */}
-                      <Text
-                        size="xs"
-                        textAlign="center"
-                        color="$primary"
-                        accessibilityElementsHidden
-                        importantForAccessibility="no-hide-descendants">
-                        {t("settings.athkar.notifications.morning.time.note")}
-                      </Text>
                     </VStack>
                   </HStack>
                 </VStack>
@@ -222,32 +205,17 @@ const Settings = () => {
                     </HStack>
                     <VStack>
                       <Pressable
-                        onPress={() => openTimePicker("evening")}
-                        accessibilityLabel={timeLabel(
-                          eveningNotification.hour,
-                          eveningNotification.minute || 0
-                        )}
+                        onPress={() => openTimePicker(ATHKAR_TYPE.EVENING)}
+                        accessibilityLabel={timeLabel(eveningTime.spoken)}
                         borderRadius="$2"
                         paddingHorizontal="$4"
                         minHeight={44}
                         justifyContent="center"
                         alignItems="center">
                         <Text color="$primary" fontWeight="500">
-                          {formatTime12Hour(
-                            eveningNotification.hour,
-                            eveningNotification.minute || 0
-                          )}
+                          {eveningTime.shown}
                         </Text>
                       </Pressable>
-                      {/* The time button says the period. */}
-                      <Text
-                        size="xs"
-                        textAlign="center"
-                        color="$primary"
-                        accessibilityElementsHidden
-                        importantForAccessibility="no-hide-descendants">
-                        {t("settings.athkar.notifications.evening.time.note")}
-                      </Text>
                     </VStack>
                   </HStack>
                 </VStack>
@@ -411,15 +379,16 @@ const Settings = () => {
             : t("settings.athkar.notifications.evening.title")
         }
         currentHour={
-          activeTimeType === "morning" ? morningNotification.hour : eveningNotification.hour
+          activeTimeType === ATHKAR_TYPE.MORNING
+            ? morningNotification.hour
+            : eveningNotification.hour
         }
         currentMinute={
-          activeTimeType === "morning"
+          activeTimeType === ATHKAR_TYPE.MORNING
             ? morningNotification.minute || 0
             : eveningNotification.minute || 0
         }
-        use12HourFormat
-        isPM={activeTimeType === "evening"}
+        isPM={activeTimeType === ATHKAR_TYPE.EVENING}
         onTimeChange={handleTimeChange}
         onClose={() => {
           setShowTimePicker(false);
