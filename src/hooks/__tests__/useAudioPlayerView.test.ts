@@ -9,6 +9,8 @@ import { type AudioSource } from "@/types/audioPlayer";
 const mockViews: { quran: unknown; athkar: unknown } = { quran: null, athkar: null };
 jest.mock("@/hooks/useQuranPlayerView", () => ({ useQuranPlayerView: () => mockViews.quran }));
 jest.mock("@/hooks/useAthkarPlayerView", () => ({ useAthkarPlayerView: () => mockViews.athkar }));
+const mockOutput = { name: "Living Room", elsewhere: true, onPick: jest.fn() };
+jest.mock("@/hooks/useAudioOutput", () => ({ useAudioOutput: () => mockOutput }));
 
 const t = i18n.t.bind(i18n);
 
@@ -41,6 +43,13 @@ describe("useAudioPlayerView", () => {
     const { result } = await renderHook(() => useAudioPlayerView());
 
     expect(result.current?.source).toBe(AUDIO_SOURCE.ATHKAR);
+  });
+
+  it("tells either audio where the sound plays", async () => {
+    mockViews.athkar = MORNING;
+    const { result } = await renderHook(() => useAudioPlayerView());
+
+    expect(result.current?.output).toBe(mockOutput);
   });
 
   it("keeps Quran first while both play", async () => {

@@ -1,6 +1,6 @@
 import { StyleSheet } from "react-native";
 import { Gesture } from "react-native-gesture-handler";
-import { fireEvent, screen, userEvent } from "@testing-library/react-native";
+import { act, fireEvent, screen, userEvent } from "@testing-library/react-native";
 
 import { AudioPlayerSheet } from "@/components/audio/AudioPlayerSheet";
 import {
@@ -10,12 +10,15 @@ import {
   AUDIO_PROGRESS,
   AUDIO_SOURCE,
 } from "@/constants/AudioPlayer";
-import { AppDirection } from "@/enums/app";
+import { AUDIO_NORMAL_RATE } from "@/constants/AudioEngine";
+import { QURAN_PLAYBACK_RATES } from "@/constants/QuranListen";
+import { AppDirection, AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { PHONE_APP_PAIRS, onPhone } from "@/test-helpers/nativeSurface";
 import { type AudioViewFields, failedView, liveView } from "@/test-helpers/audioPlayerView";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { layOutSpans } from "@/test-helpers/yogaPlacement";
+import { formatPlaybackSpeed, playbackSpeedWord } from "@/utils/playbackSpeed";
 import { type AudioLiveState, type AudioPlayerView } from "@/types/audioPlayer";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
@@ -44,6 +47,7 @@ const sheetFields = (): Partial<AudioViewFields> => ({
     position: DURATION * PROGRESS,
     duration: DURATION,
     updatedAt: 0,
+    rate: 1,
     onSeek: jest.fn(),
   },
   onPlay: jest.fn(),
@@ -253,4 +257,140 @@ describe("AudioPlayerSheet", () => {
       expect(thumb.left + thumb.width / 2).toBeCloseTo(fill.left + fill.width);
     }
   );
+});
+
+describe("AudioPlayerSheet's listening options", () => {
+  const THIS_DEVICE = t("audioPlayer.output.thisDevice");
+  const OUTPUT_ROW = `${t("audioPlayer.output.title")}, ${THIS_DEVICE}`;
+  const withOptions = (more: Partial<AudioViewFields> = {}) =>
+    makeView(AUDIO_PLAYER_STATE.PLAYING, {
+      speed: { rates: QURAN_PLAYBACK_RATES, rate: AUDIO_NORMAL_RATE, onSelect: jest.fn() },
+      output: { name: THIS_DEVICE, elsewhere: false, onPick: jest.fn() },
+      ...more,
+    });
+  // Until a speed is chosen, the row names it, as design N does.
+  const SPEED_ROW = `${t("audioPlayer.speed.title")}, ${t("audioPlayer.speed.rate.1")}`;
+  const openOptions = async (view: AudioPlayerView) => {
+    await open(view);
+    await userEvent.press(screen.getByLabelText(t("audioPlayer.options.title")));
+  };
+
+  it("leaves the control out when the audio offers no option", async () => {
+    await open(makeView());
+
+    expect(screen.queryByLabelText(t("audioPlayer.options.title"))).toBeNull();
+  });
+
+  it("draws the control as an icon, so no text of it can be cut short", async () => {
+    await open(withOptions());
+
+    const control = screen.getByLabelText(t("audioPlayer.options.title"));
+    expect(control).toHaveAccessibleName(t("audioPlayer.options.title"));
+    expect(screen.queryByText(t("audioPlayer.options.title"))).toBeNull();
+  });
+
+  it("lists Speed and Sound output in place, each with its value", async () => {
+    await openOptions(withOptions());
+
+    expect(screen.queryByText("Surah Al-Kahf")).toBeNull();
+    expect(screen.getByLabelText(SPEED_ROW)).toBeOnTheScreen();
+    expect(screen.getByLabelText(OUTPUT_ROW)).toBeOnTheScreen();
+  });
+
+  it("writes a chosen speed on the row as its number", async () => {
+    const speed = { rates: QURAN_PLAYBACK_RATES, rate: 1.25, onSelect: jest.fn() } as const;
+    await openOptions(withOptions({ speed }));
+
+    const row = `${t("audioPlayer.speed.title")}, ${formatPlaybackSpeed(1.25, t)}`;
+    expect(screen.getByLabelText(row)).toBeOnTheScreen();
+    expect(screen.queryByLabelText(SPEED_ROW)).toBeNull();
+  });
+
+  it("leaves Speed out for audio without speeds", async () => {
+    await openOptions(withOptions({ speed: undefined }));
+
+    expect(screen.queryByLabelText(SPEED_ROW)).toBeNull();
+  });
+
+  it("offers the speeds as one choice, keeps the pitch, and returns after one", async () => {
+    const view = withOptions();
+    await openOptions(view);
+    await userEvent.press(screen.getByLabelText(SPEED_ROW));
+
+    const radios = screen.getAllByRole("radio");
+    expect(radios.map((radio) => radio.props.accessibilityLabel)).toEqual(
+      QURAN_PLAYBACK_RATES.map(
+        (rate) => `${formatPlaybackSpeed(rate, t)}, ${playbackSpeedWord(rate, t)}`
+      )
+    );
+    const normal = QURAN_PLAYBACK_RATES.indexOf(AUDIO_NORMAL_RATE);
+    expect(radios[normal].props.accessibilityState).toMatchObject({ selected: true });
+    expect(screen.getByText(t("audioPlayer.speed.pitch"))).toBeOnTheScreen();
+
+    await userEvent.press(radios[normal + 1]);
+    expect(view.speed?.onSelect).toHaveBeenCalledWith(QURAN_PLAYBACK_RATES[normal + 1]);
+    expect(screen.getByLabelText(SPEED_ROW)).toBeOnTheScreen();
+  });
+
+  it("goes back from a speed to the options, and from there to the player", async () => {
+    await openOptions(withOptions());
+    await userEvent.press(screen.getByLabelText(SPEED_ROW));
+
+    await userEvent.press(screen.getByLabelText(t("audioPlayer.options.title")));
+    expect(screen.getByLabelText(SPEED_ROW)).toBeOnTheScreen();
+    await userEvent.press(screen.getByLabelText(t("common.back")));
+    expect(screen.getByText("Surah Al-Kahf")).toBeOnTheScreen();
+  });
+
+  it("opens the system's picker from Sound output", async () => {
+    const view = withOptions();
+    await openOptions(view);
+
+    await userEvent.press(screen.getByLabelText(OUTPUT_ROW));
+    expect(view.output?.onPick).toHaveBeenCalledTimes(1);
+  });
+
+  it("states the output as a fact where the system has no picker", async () => {
+    await openOptions(withOptions({ output: { name: THIS_DEVICE, elsewhere: false } }));
+
+    const row = screen.getByLabelText(OUTPUT_ROW);
+    expect(row.props.accessibilityHint).toBeUndefined();
+    expect(row.props.onClick ?? row.props.onPress).toBeUndefined();
+  });
+
+  it("says where the sound plays while it plays on another screen", async () => {
+    await open(withOptions({ output: { name: "Living Room", elsewhere: true } }));
+
+    expect(
+      screen.getByText(t("audioPlayer.output.playingOn", { name: "\u2068Living Room\u2069" }))
+    ).toBeOnTheScreen();
+  });
+
+  it("holds the output's name apart, so Arabic text cannot reorder it", async () => {
+    await act(() => i18n.changeLanguage(AppLocale.AR));
+    try {
+      await open(withOptions({ output: { name: "Living Room", elsewhere: true } }));
+
+      expect(screen.getByText(/\u2068Living Room\u2069/)).toBeOnTheScreen();
+    } finally {
+      await act(() => i18n.changeLanguage(AppLocale.EN));
+    }
+  });
+
+  it("writes Arabic speeds in the app's digits, without a Latin sign", async () => {
+    await act(() => i18n.changeLanguage(AppLocale.AR));
+    try {
+      await openOptions(withOptions());
+      await userEvent.press(screen.getByText(i18n.t("audioPlayer.speed.title")));
+
+      // The digits follow the app's numeral setting, as every number does.
+      const rate = formatPlaybackSpeed(1.25, t);
+      expect(rate).not.toMatch(/×/);
+      expect(screen.getByText(rate)).toBeOnTheScreen();
+      expect(screen.getByText(playbackSpeedWord(AUDIO_NORMAL_RATE, t))).toBeOnTheScreen();
+      expect(screen.queryByText(/×/)).toBeNull();
+    } finally {
+      await act(() => i18n.changeLanguage(AppLocale.EN));
+    }
+  });
 });

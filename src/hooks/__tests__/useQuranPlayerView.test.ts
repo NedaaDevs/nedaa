@@ -6,7 +6,7 @@ import { useQuranAudioStore } from "@/stores/quranAudio";
 import { useQuranDownloadStore } from "@/stores/quranDownload";
 import { setOffline } from "@/test-helpers/offlineMock";
 import { AUDIO_PLAYER_STATE, AUDIO_PROGRESS } from "@/constants/AudioPlayer";
-import { QURAN_PLAY_ERROR } from "@/constants/QuranListen";
+import { QURAN_PLAYBACK_RATES, QURAN_PLAY_ERROR } from "@/constants/QuranListen";
 import { QURAN_LISTEN_MODE, QURAN_PLAYER_STATE, QURAN_QUEUE_KIND } from "@/types/quran-audio";
 import { localizedSurahName } from "@/utils/surahName";
 
@@ -32,6 +32,7 @@ jest.mock("@/services/quran-audio/quranAudioPlayer", () => ({
     setSleepOff: jest.fn(),
     setSleepAtSurahEnd: jest.fn(),
     setSleepAfter: jest.fn(),
+    setPlaybackRate: jest.fn(),
   },
 }));
 jest.mock("@/services/quran-audio/quranReciterRegistry", () => ({
@@ -284,6 +285,16 @@ describe("useQuranPlayerView", () => {
     expect(player.pause).not.toHaveBeenCalled();
   });
 
+  it("offers the four Quran speeds at the person's own", async () => {
+    listening({ playbackRate: 1.5 });
+    const { speed } = (await view()).current!;
+
+    expect(speed?.rates).toEqual(QURAN_PLAYBACK_RATES);
+    expect(speed?.rate).toBe(1.5);
+    speed?.onSelect(0.75);
+    expect(player.setPlaybackRate).toHaveBeenCalledWith(0.75);
+  });
+
   it("offers Stop, Next surah and Repeat this surah for the end of a surah", async () => {
     listening({ listenMode: QURAN_LISTEN_MODE.REPEAT_SURAH });
     const [after] = (await view()).current!.extras;
@@ -299,11 +310,25 @@ describe("useQuranPlayerView", () => {
     expect(player.setListenMode).toHaveBeenCalledWith(QURAN_LISTEN_MODE.ADVANCE);
   });
 
+  it("names the timer as a timer, in English and Arabic", async () => {
+    listening({});
+    const [, timer] = (await view()).current!.extras;
+    expect(timer.name).toBe("Timer");
+
+    await act(() => i18n.changeLanguage("ar"));
+    try {
+      const [, timerAr] = (await view()).current!.extras;
+      expect(timerAr.name).toBe("المؤقّت");
+    } finally {
+      await act(() => i18n.changeLanguage("en"));
+    }
+  });
+
   it("keeps the timer's values and choices", async () => {
     listening({ sleepTimerMinutes: 15, sleepTimerEndsAt: Date.now() + 15 * 60_000 });
     const [, timer] = (await view()).current!.extras;
 
-    expect(timer.name).toBe(t("quran.listen.timer.title"));
+    expect(timer.name).toBe(t("quran.listen.timer.name"));
     expect(timer.value).toBe(t("quran.listen.timer.minutesShort", { m: "15" }));
     expect(timer.options.map((o) => o.label)).toEqual([
       t("quran.listen.timer.off"),

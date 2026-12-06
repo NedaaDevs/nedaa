@@ -176,17 +176,16 @@ describe("useAthkarPlayerView", () => {
     expect(current.onOpenInReader).toBeUndefined();
   });
 
-  it("lists every playback speed it has, each with a word", async () => {
+  it("offers every speed it has, at the stored one, in place of any extra", async () => {
     playing();
     mockAudio.playbackRate = 1.25;
-    const [speed] = (await view())!.extras;
+    const current = (await view())!;
 
-    expect(speed.name).toBe(t("audioPlayer.speed.title"));
-    expect(speed.value).toBe(`1.25× · ${t("audioPlayer.speed.rate.1_25")}`);
-    expect(speed.options.map((o) => o.key)).toEqual(PLAYBACK_RATE_OPTIONS.map(String));
-    expect(speed.options.find((o) => o.selected)?.key).toBe("1.25");
+    expect(current.extras).toEqual([]);
+    expect(current.speed?.rates).toEqual(PLAYBACK_RATE_OPTIONS);
+    expect(current.speed?.rate).toBe(1.25);
 
-    speed.options[0].onSelect();
+    current.speed?.onSelect(PLAYBACK_RATE_OPTIONS[0]);
     expect(player.setPlaybackRate).toHaveBeenCalledWith(PLAYBACK_RATE_OPTIONS[0]);
   });
 });

@@ -27,6 +27,13 @@ export const countText = (count: number, locale: string, useWesternNumerals: boo
 /** The Unicode left-to-right isolate and the mark that closes it. */
 export const LTR_ISOLATE = { OPEN: "\u2066", CLOSE: "\u2069" } as const;
 
+/** The Unicode first-strong isolate: it takes the direction of its text. */
+export const FIRST_STRONG_ISOLATE = { OPEN: "\u2068", CLOSE: "\u2069" } as const;
+
+/** Holds a name apart in a sentence, in whichever script it is written. */
+export const isolateName = (name: string) =>
+  `${FIRST_STRONG_ISOLATE.OPEN}${name}${FIRST_STRONG_ISOLATE.CLOSE}`;
+
 // A Latin number with its sign, and any time, decimal or range joined to it.
 const LATIN_NUMBER = /[+\-\u2212]?[0-9]+(?:[:.,\u2013\-\u2212][0-9]+)*/g;
 

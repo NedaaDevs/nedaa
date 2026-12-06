@@ -24,7 +24,7 @@ import {
   type AudioPlayerState,
   type AudioPlayerView,
 } from "@/types/audioPlayer";
-import { QURAN_PLAY_ERROR } from "@/constants/QuranListen";
+import { QURAN_PLAYBACK_RATES, QURAN_PLAY_ERROR } from "@/constants/QuranListen";
 import {
   QURAN_LISTEN_MODE,
   QURAN_PLAYER_STATE,
@@ -118,11 +118,13 @@ export const useQuranPlayerView = (): AudioPlayerView | null => {
   const position = useQuranAudioStore((s) => s.position);
   const duration = useQuranAudioStore((s) => s.duration);
   const positionUpdatedAt = useQuranAudioStore((s) => s.positionUpdatedAt);
+  const positionRate = useQuranAudioStore((s) => s.positionRate);
   const sleepTimerEndsAt = useQuranAudioStore((s) => s.sleepTimerEndsAt);
   const sleepTimerMinutes = useQuranAudioStore((s) => s.sleepTimerMinutes);
   const sleepTimerSurahEnd = useQuranAudioStore((s) => s.sleepTimerSurahEnd);
   const playError = useQuranAudioStore((s) => s.playError);
   const fromDevice = useQuranAudioStore((s) => s.fromDevice);
+  const playbackRate = useQuranAudioStore((s) => s.playbackRate);
   // The step rule reads which surahs are saved: a save or delete redraws it.
   const savedRevision = useQuranDownloadStore((s) => s.revision);
   const reciter = useReciterName(queue?.recitationId ?? listenRecitationId);
@@ -167,7 +169,7 @@ export const useQuranPlayerView = (): AudioPlayerView | null => {
       : t("quran.listen.timer.off");
   const timer: AudioPlayerExtra = {
     key: AUDIO_EXTRA.TIMER,
-    name: t("quran.listen.timer.title"),
+    name: t("quran.listen.timer.name"),
     value: timerValue,
     options: [
       {
@@ -215,6 +217,7 @@ export const useQuranPlayerView = (): AudioPlayerView | null => {
       position,
       duration,
       updatedAt: positionUpdatedAt,
+      rate: positionRate,
       onSeek: (seconds) => void quranAudioPlayer.seekTo(seconds),
     },
     onPlay: () => void quranAudioPlayer.resume(),
@@ -241,6 +244,11 @@ export const useQuranPlayerView = (): AudioPlayerView | null => {
         }
       : undefined,
     extras: [afterSurah, timer],
+    speed: {
+      rates: QURAN_PLAYBACK_RATES,
+      rate: playbackRate,
+      onSelect: (rate) => void quranAudioPlayer.setPlaybackRate(rate),
+    },
     ...(playError
       ? {
           state: AUDIO_PLAYER_STATE.ERROR,

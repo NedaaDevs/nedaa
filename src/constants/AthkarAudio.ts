@@ -1,12 +1,12 @@
+import { AUDIO_NORMAL_RATE } from "@/constants/AudioEngine";
+
 export const PLAYBACK_MODE = {
   AUTOPILOT: "autopilot",
   MANUAL: "manual",
   OFF: "off",
 } as const;
 
-export const PLAYBACK_RATE_OPTIONS = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0] as const;
-
-export const DEFAULT_PLAYBACK_RATE = 1.0;
+export const PLAYBACK_RATE_OPTIONS = [0.5, 0.75, AUDIO_NORMAL_RATE, 1.25, 1.5, 1.75, 2] as const;
 
 export const REPEAT_LIMIT_OPTIONS = [
   {

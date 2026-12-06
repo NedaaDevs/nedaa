@@ -35,6 +35,9 @@ export const AUDIO_REPEAT = {
 } as const;
 export type AudioRepeat = (typeof AUDIO_REPEAT)[keyof typeof AUDIO_REPEAT];
 
+/** The speed that plays as recorded. */
+export const AUDIO_NORMAL_RATE = 1;
+
 // Progress ticks slow on long tracks: 1 s, 2 s past an hour, 5 s past two.
 // Durations in seconds.
 export const AUDIO_PROGRESS_TICK = {
@@ -46,3 +49,17 @@ export const AUDIO_PROGRESS_TICK = {
   // A track that changes within this many ticks of its end played out.
   END_SLACK_TICKS: 1.5,
 } as const;
+
+/** The kinds of device the sound can play through. */
+export const AUDIO_OUTPUT_KIND = {
+  // The phone or tablet itself: its speaker or earpiece.
+  DEVICE: "device",
+  HEADPHONES: "headphones",
+  BLUETOOTH: "bluetooth",
+  AIRPLAY: "airplay",
+  CAR: "car",
+  // A screen on HDMI or DisplayPort.
+  SCREEN: "screen",
+  OTHER: "other",
+} as const;
+export type AudioOutputKind = (typeof AUDIO_OUTPUT_KIND)[keyof typeof AUDIO_OUTPUT_KIND];

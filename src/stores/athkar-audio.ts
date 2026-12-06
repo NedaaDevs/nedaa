@@ -2,7 +2,8 @@ import { create } from "zustand";
 import { persist, createJSONStorage, devtools } from "zustand/middleware";
 import Storage from "expo-sqlite/kv-store";
 
-import { PLAYBACK_MODE, DEFAULT_PLAYBACK_RATE } from "@/constants/AthkarAudio";
+import { PLAYBACK_MODE } from "@/constants/AthkarAudio";
+import { AUDIO_NORMAL_RATE } from "@/constants/AudioEngine";
 
 import type {
   AthkarAudioState,
@@ -28,7 +29,7 @@ export const useAthkarAudioStore = create<AthkarAudioStore>()(
         selectedReciterId: null,
         repeatLimit: "all" as RepeatLimit,
         onboardingCompleted: false,
-        playbackRate: DEFAULT_PLAYBACK_RATE,
+        playbackRate: AUDIO_NORMAL_RATE,
 
         // Runtime playback state
         ...initialPlaybackState,

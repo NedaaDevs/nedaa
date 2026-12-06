@@ -1,14 +1,25 @@
+import { Platform } from "react-native";
+import type { TAudioOutputType } from "react-native-nitro-player";
 import type * as NitroMock from "react-native-nitro-player/mock";
 
 import {
   AUDIO_CAUSE,
+  AUDIO_NORMAL_RATE,
+  AUDIO_OUTPUT_KIND,
   AUDIO_OWNER,
   AUDIO_REPEAT,
   AUDIO_STATE,
   type AudioCause,
+  type AudioOutputKind,
   type AudioState,
 } from "@/constants/AudioEngine";
-import type { AudioEngine, AudioEvents, AudioTrack } from "@/services/audio/audioEngine";
+import { PlatformType } from "@/enums/app";
+import type {
+  AudioEngine,
+  AudioEvents,
+  AudioOutput,
+  AudioTrack,
+} from "@/services/audio/audioEngine";
 import type * as Fake from "@/test-helpers/audioEngineFake";
 
 jest.mock("react-native-nitro-player", () => jest.requireActual("react-native-nitro-player/mock"));
@@ -31,6 +42,12 @@ type Driver = {
   // What the player was told, in order: load, play, pause, jump:<index>,
   // seek, repeat, rate, clear (a queue deleted).
   commands: () => string[];
+  // The system reports where the sound plays.
+  route: (outputs: AudioOutput[]) => void;
+  // The sound moves with no report, as before the library listened.
+  reroute: (outputs: AudioOutput[]) => void;
+  // How often the system's output picker opened.
+  picks: () => number;
 };
 
 type Nitro = typeof NitroMock;
@@ -57,6 +74,17 @@ const loadNitro = (): { nitro: Nitro; engine: AudioEngine } => {
 };
 
 const listenerOf = (on: jest.Mock): Listener => on.mock.calls.at(-1)?.[0];
+
+// A library output type for each app kind, for the system's reports.
+const NITRO_OUTPUT: Record<AudioOutputKind, TAudioOutputType> = {
+  [AUDIO_OUTPUT_KIND.DEVICE]: "built_in_speaker",
+  [AUDIO_OUTPUT_KIND.HEADPHONES]: "wired_headphones",
+  [AUDIO_OUTPUT_KIND.BLUETOOTH]: "bluetooth",
+  [AUDIO_OUTPUT_KIND.AIRPLAY]: "airplay",
+  [AUDIO_OUTPUT_KIND.CAR]: "car_audio",
+  [AUDIO_OUTPUT_KIND.SCREEN]: "hdmi",
+  [AUDIO_OUTPUT_KIND.OTHER]: "unknown",
+};
 
 // The id the engine gave a track of its latest queue.
 const trackId = (nitro: Nitro, index: number): string =>
@@ -105,6 +133,20 @@ const realDriver = (): Driver & { nitro: Nitro } => {
         .sort((a, b) => a.at - b.at)
         .map(({ name }) => name);
     },
+    route: (outputs) => {
+      const reported = outputs.map(({ id, name, kind }) => ({
+        id,
+        name,
+        type: NITRO_OUTPUT[kind],
+      }));
+      nitro.AudioDevices.getCurrentOutputs.mockReturnValue(reported);
+      listenerOf(nitro.AudioDevices.onOutputsChange)?.(reported, "route_changed");
+    },
+    reroute: (outputs) =>
+      nitro.AudioDevices.getCurrentOutputs.mockReturnValue(
+        outputs.map(({ id, name, kind }) => ({ id, name, type: NITRO_OUTPUT[kind] }))
+      ),
+    picks: () => nitro.AudioRoutePicker.showRoutePicker.mock.calls.length,
   };
 };
 
@@ -124,6 +166,9 @@ const fakeDriver = (): Driver => {
     // The fake names a command with its value; the contract needs the name.
     commands: () =>
       audioEngineFake.commands.map((c) => (c.startsWith("jump:") ? c : c.split(":")[0])),
+    route: audioEngineFake.route,
+    reroute: audioEngineFake.reroute,
+    picks: audioEngineFake.picks,
   };
 };
 
@@ -298,6 +343,27 @@ describe.each([
       await quran.play();
       driver.state(AUDIO_STATE.PLAYING);
       expect(onState).toHaveBeenCalledWith(AUDIO_STATE.PLAYING, undefined);
+    });
+
+    it.each([0.75, 1.5])("carry the owner's speed in each progress: %s", async (rate) => {
+      const onProgress = jest.fn();
+      const quran = await playing({ onProgress });
+      await quran.setRate(rate);
+      driver.state(AUDIO_STATE.PLAYING);
+
+      driver.progress(20, 60);
+
+      expect(onProgress).toHaveBeenLastCalledWith(20, 60, false, rate);
+    });
+
+    it("carry the normal speed for an owner that set none", async () => {
+      const onProgress = jest.fn();
+      await playing({ onProgress });
+      driver.state(AUDIO_STATE.PLAYING);
+
+      driver.progress(20, 60);
+
+      expect(onProgress).toHaveBeenLastCalledWith(20, 60, false, AUDIO_NORMAL_RATE);
     });
 
     it("reach the owner once the new queue's first track sounds", async () => {
@@ -600,6 +666,119 @@ describe.each([
 
     expect(driver.commands()).toContain("repeat");
   });
+
+  describe("the sound output", () => {
+    const PHONE: AudioOutput = { id: "speaker", name: "Speaker", kind: AUDIO_OUTPUT_KIND.DEVICE };
+    const TV: AudioOutput = { id: "tv-1", name: "Living Room", kind: AUDIO_OUTPUT_KIND.AIRPLAY };
+    afterEach(() => {
+      Platform.OS = PlatformType.IOS;
+    });
+
+    it("reports where the sound plays", () => {
+      driver.route([TV]);
+
+      expect(driver.engine.outputs()).toEqual([TV]);
+    });
+
+    it("tells each listener of a change until it stops listening", () => {
+      const first = jest.fn();
+      const second = jest.fn();
+      const stop = driver.engine.onOutputs(first);
+      driver.engine.onOutputs(second);
+
+      driver.route([TV]);
+      stop();
+      driver.route([PHONE]);
+
+      expect(first.mock.calls).toEqual([[[TV]]]);
+      expect(second.mock.calls).toEqual([[[TV]], [[PHONE]]]);
+    });
+
+    it("keeps telling the other listeners when one throws", () => {
+      const later = jest.fn();
+      driver.engine.onOutputs(() => {
+        throw new Error("broken listener");
+      });
+      driver.engine.onOutputs(later);
+
+      driver.route([TV]);
+
+      expect(later).toHaveBeenCalledWith([TV]);
+    });
+
+    it("hands the player over when a listener throws on the outputs read again", async () => {
+      const later = jest.fn();
+      driver.engine.onOutputs(() => {
+        throw new Error("broken listener");
+      });
+      driver.engine.onOutputs(later);
+      driver.reroute([TV]);
+
+      await driver.engine.channel(AUDIO_OWNER.QURAN, {}).acquire();
+
+      expect(driver.engine.current()).toBe(AUDIO_OWNER.QURAN);
+      expect(later).toHaveBeenCalledWith([TV]);
+    });
+
+    it("keeps one array while the outputs stay the same", async () => {
+      driver.route([TV]);
+      const first = driver.engine.outputs();
+
+      driver.route([{ ...TV }]);
+      await driver.engine.channel(AUDIO_OWNER.QURAN, {}).acquire();
+
+      expect(driver.engine.outputs()).toBe(first);
+    });
+
+    it("reads the outputs again when a service takes the player", async () => {
+      const listener = jest.fn();
+      driver.engine.onOutputs(listener);
+      driver.reroute([TV]);
+
+      await driver.engine.channel(AUDIO_OWNER.QURAN, {}).acquire();
+
+      expect(listener.mock.calls).toEqual([[[TV]]]);
+      expect(driver.engine.outputs()).toEqual([TV]);
+    });
+
+    it("reads the outputs again when the audio starts playing", async () => {
+      await playing();
+      const listener = jest.fn();
+      driver.engine.onOutputs(listener);
+      driver.reroute([TV]);
+
+      driver.state(AUDIO_STATE.PLAYING);
+
+      expect(listener.mock.calls).toEqual([[[TV]]]);
+    });
+
+    it("tells no listener when the outputs read again are the same", async () => {
+      driver.route([TV]);
+      const listener = jest.fn();
+      driver.engine.onOutputs(listener);
+
+      await playing();
+      driver.state(AUDIO_STATE.PLAYING);
+
+      expect(listener).not.toHaveBeenCalled();
+    });
+
+    it("opens the system's picker on iOS", () => {
+      Platform.OS = PlatformType.IOS;
+
+      expect(driver.engine.canPickOutput()).toBe(true);
+      driver.engine.pickOutput();
+      expect(driver.picks()).toBe(1);
+    });
+
+    it("has no picker on Android", () => {
+      Platform.OS = PlatformType.ANDROID;
+
+      expect(driver.engine.canPickOutput()).toBe(false);
+      driver.engine.pickOutput();
+      expect(driver.picks()).toBe(0);
+    });
+  });
 });
 
 describe("the engine on the library", () => {
@@ -771,6 +950,53 @@ describe("the engine on the library", () => {
       expect.any(String),
       "athkar play ignored: quran owns the player"
     );
+  });
+
+  describe("the sound output", () => {
+    it.each<[TAudioOutputType, AudioOutputKind]>([
+      ["built_in_speaker", AUDIO_OUTPUT_KIND.DEVICE],
+      ["built_in_earpiece", AUDIO_OUTPUT_KIND.DEVICE],
+      ["wired_headphones", AUDIO_OUTPUT_KIND.HEADPHONES],
+      ["usb", AUDIO_OUTPUT_KIND.HEADPHONES],
+      ["bluetooth", AUDIO_OUTPUT_KIND.BLUETOOTH],
+      ["airplay", AUDIO_OUTPUT_KIND.AIRPLAY],
+      ["car_audio", AUDIO_OUTPUT_KIND.CAR],
+      ["hdmi", AUDIO_OUTPUT_KIND.SCREEN],
+      ["line_out", AUDIO_OUTPUT_KIND.OTHER],
+      ["unknown", AUDIO_OUTPUT_KIND.OTHER],
+    ])("names a %s output as %s", (type, kind) => {
+      nitro.AudioDevices.getCurrentOutputs.mockReturnValue([{ id: "o", name: "Out", type }]);
+
+      expect(engine.outputs()).toEqual([{ id: "o", name: "Out", kind }]);
+    });
+
+    it("listens to the library once for every listener", () => {
+      engine.onOutputs(jest.fn());
+      engine.onOutputs(jest.fn());
+
+      expect(nitro.AudioDevices.onOutputsChange).toHaveBeenCalledTimes(1);
+    });
+
+    it("reads the outputs and listens again later when listening fails", () => {
+      nitro.AudioDevices.onOutputsChange.mockImplementationOnce(() => {
+        throw new Error("no session");
+      });
+
+      expect(engine.outputs()).toEqual([]);
+      expect(mockLog.w).toHaveBeenCalledWith(expect.any(String), expect.stringMatching(/listen/));
+
+      engine.onOutputs(jest.fn());
+      expect(nitro.AudioDevices.onOutputsChange).toHaveBeenCalledTimes(2);
+    });
+
+    it("reports no outputs when the library cannot read them", () => {
+      nitro.AudioDevices.getCurrentOutputs.mockImplementation(() => {
+        throw new Error("no session");
+      });
+
+      expect(engine.outputs()).toEqual([]);
+      expect(mockLog.w).toHaveBeenCalledWith(expect.any(String), expect.stringMatching(/outputs/));
+    });
   });
 
   it("logs an error with the owner and the track", async () => {
