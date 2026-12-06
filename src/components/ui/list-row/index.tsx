@@ -1,8 +1,10 @@
 import type { Ref } from "react";
 import type { ViewInstance } from "react-native";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { ChevronLeft, ChevronRight, ExternalLink } from "lucide-react-native";
 
+import { Badge } from "@/components/ui/badge";
 import { Box } from "@/components/ui/box";
 import { HStack, type HStackProps } from "@/components/ui/hstack";
 import { Icon, type IconProps, type IconSize } from "@/components/ui/icon";
@@ -99,6 +101,8 @@ type BaseProps = {
   /** Sets the icon in the accent on a tinted tile; bare and muted otherwise. */
   tile?: boolean;
   title: string;
+  /** The title as spoken, where its digits or signs would not read aloud. */
+  spokenTitle?: string;
   /** Live state, read with the title; on a static row, the full text. */
   status?: string;
   /** The status as spoken, where its signs would not read aloud. */
@@ -126,6 +130,10 @@ type Props = BaseProps &
         wrapStatus?: boolean;
         /** A short count or state at the end edge, read after the status. */
         value?: string;
+        /** The value as spoken, where its digits would not read aloud. */
+        spokenValue?: string;
+        /** A short mark after the status, such as "New", read last. */
+        tag?: string;
         item?: never;
       }
     | {
@@ -138,10 +146,16 @@ type Props = BaseProps &
         testID?: never;
         wrapStatus?: never;
         value?: never;
+        spokenValue?: never;
+        tag?: never;
         /** One of a list's items: read once as title and status, heading nothing. */
         item?: boolean;
       }
   );
+
+/** A pressable row's name, with its tag said last as its own sentence. */
+const rowLabel = (said: string, tag: string | undefined, t: TFunction) =>
+  tag ? t("a11y.sentences", { first: said, second: tag }) : said;
 
 /**
  * With `onPress`: a button with its name, its state now and a chevron onward.
@@ -151,6 +165,7 @@ export const ListRow = ({
   icon,
   tile = false,
   title,
+  spokenTitle,
   status,
   spokenStatus,
   hint,
@@ -163,6 +178,8 @@ export const ListRow = ({
   testID,
   wrapStatus = false,
   value,
+  spokenValue,
+  tag,
   item = false,
 }: Props) => {
   const { t } = useTranslation();
@@ -190,14 +207,20 @@ export const ListRow = ({
         style={lift}
         accessible={item}
         accessibilityLabel={
-          item && status
-            ? t("a11y.join", { first: title, second: spokenStatus ?? status })
-            : undefined
+          !item
+            ? undefined
+            : status
+              ? t("a11y.join", { first: spokenTitle ?? title, second: spokenStatus ?? status })
+              : spokenTitle
         }>
         {edge}
         {leading}
         <VStack flex={1}>
-          <Text {...style.title} color="$fg" accessibilityRole={item ? undefined : "header"}>
+          <Text
+            {...style.title}
+            color="$fg"
+            accessibilityRole={item ? undefined : "header"}
+            accessibilityLabel={item ? undefined : spokenTitle}>
             {title}
           </Text>
           {status ? (
@@ -220,9 +243,16 @@ export const ListRow = ({
       accessibilityRole={linkLabel ? "link" : undefined}
       accessibilityLabel={
         linkLabel ??
-        [spokenStatus ?? status, value]
-          .filter((part): part is string => Boolean(part))
-          .reduce<string>((first, second) => t("a11y.join", { first, second }), title)
+        rowLabel(
+          [spokenStatus ?? status, spokenValue ?? value]
+            .filter((part): part is string => Boolean(part))
+            .reduce<string>(
+              (first, second) => t("a11y.join", { first, second }),
+              spokenTitle ?? title
+            ),
+          tag,
+          t
+        )
       }
       accessibilityHint={hint}
       flexDirection="row"
@@ -238,7 +268,18 @@ export const ListRow = ({
         <Text {...style.title} color="$fg">
           {title}
         </Text>
-        {status ? (
+        {tag ? (
+          <HStack flexWrap="wrap" alignItems="center" columnGap="$2" rowGap="$1">
+            {status ? (
+              <Text {...style.status} color="$muted">
+                {status}
+              </Text>
+            ) : null}
+            <Badge size="sm">
+              <Badge.Text>{tag}</Badge.Text>
+            </Badge>
+          </HStack>
+        ) : status ? (
           <Text
             {...style.status}
             color="$muted"

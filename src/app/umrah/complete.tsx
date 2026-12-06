@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "expo-router";
@@ -8,7 +8,6 @@ import { Smartphone, TriangleAlert } from "lucide-react-native";
 import DhikrWord from "@/components/alarm/challenges/DhikrWord";
 import { Background } from "@/components/ui/background";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { centredOnExpanded, EXPANDED_WIDTH } from "@/components/ui/expanded";
 import { HStack } from "@/components/ui/hstack";
 import { Icon } from "@/components/ui/icon";
@@ -19,11 +18,9 @@ import { ScreenContent } from "@/components/ui/screen-content";
 import { ScreenHeader } from "@/components/ui/screen-header";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
-import { UmrahCorrectionLine } from "@/components/umrah/UmrahCorrectionLine";
 import { UmrahCorrectionSheet } from "@/components/umrah/UmrahCorrectionSheet";
-import { UmrahTimeLine } from "@/components/umrah/UmrahRiteTime";
+import { UMRAH_RECORD_TIMES_PART, UmrahRecordTimes } from "@/components/umrah/UmrahRecordTimes";
 import { UmrahStepBar } from "@/components/umrah/UmrahStepBar";
-import { UmrahTimeTable } from "@/components/umrah/UmrahTimeTable";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { AppLocale } from "@/enums/app";
 import { UMRAH_SAVE_STATE, type UmrahSaveState } from "@/enums/umrah";
@@ -32,7 +29,6 @@ import { useAppStore } from "@/stores/app";
 import { useUmrahGuideStore } from "@/stores/umrahGuide";
 import type { RiteVisit, UmrahRecord } from "@/types/umrah";
 import { isCorrectable } from "@/utils/umrahCorrection";
-import { recordTable } from "@/utils/umrahTable";
 
 /** Test ids for the parts tests reach. */
 export const UMRAH_FINISH_PART = {
@@ -41,7 +37,7 @@ export const UMRAH_FINISH_PART = {
   RETRY: "umrah-finish-retry",
   CORRECT: "umrah-finish-correct",
   DONE: "umrah-finish-done",
-  TOTAL_ONLY: "umrah-finish-total-only",
+  TOTAL_ONLY: UMRAH_RECORD_TIMES_PART.TOTAL_ONLY,
 } as const;
 
 /** The vowelled acceptance's size; its line box clears the tashkeel. */
@@ -141,7 +137,7 @@ const UmrahFinishScreen = () => {
         <ScreenContent gap="$group" paddingTop="$2" paddingBottom="$section">
           {record ? <Top record={record} /> : null}
           {record ? <Status saveState={saveState} /> : null}
-          {record ? <Times record={record} lineRef={correctionLine} /> : null}
+          {record ? <UmrahRecordTimes record={record} lineRef={correctionLine} /> : null}
         </ScreenContent>
       </ScrollView>
       {/* Silent while it retries, so a second failure is said again. */}
@@ -303,37 +299,6 @@ const Status = ({ saveState }: { saveState: UmrahSaveState }) => {
         {words}
       </Text>
     </HStack>
-  );
-};
-
-/** The time table, the Makkah-time note, and what a correction moved. */
-type TimesProps = { record: UmrahRecord; lineRef: RefObject<HostInstance | null> };
-
-const Times = ({ record, lineRef }: TimesProps) => {
-  const { t } = useTranslation();
-  const table = recordTable(record);
-  // A record kept with one total, from an Umrah begun before the rite times.
-  if (!table) {
-    return (
-      <Card variant="outline" paddingVertical={0}>
-        <UmrahTimeLine
-          name={t("umrah.finish.total")}
-          minutes={record.durationMinutes}
-          span={null}
-          testID={UMRAH_FINISH_PART.TOTAL_ONLY}
-          total
-        />
-      </Card>
-    );
-  }
-  return (
-    <VStack gap="$2">
-      <UmrahTimeTable table={table} />
-      <Text size="sm" typography="helper" color="$muted" textAlign="center">
-        {t("umrah.finish.makkahTimes")}
-      </Text>
-      <UmrahCorrectionLine record={record} ref={lineRef} />
-    </VStack>
   );
 };
 

@@ -185,6 +185,22 @@ describe("umrah history storage", () => {
     expect((await saved("stuck"))?.correctedAt).toBeNull();
   });
 
+  it("marks a record seen, leaving the others new", async () => {
+    await UmrahDB.saveRecord(record("opened"));
+    await UmrahDB.saveRecord(record("unopened"));
+    await UmrahDB.markSeen("opened");
+    expect((await saved("opened"))?.seen).toBe(true);
+    expect((await saved("unopened"))?.seen).toBe(false);
+  });
+
+  it("rejects when a record cannot be marked seen", async () => {
+    await UmrahDB.saveRecord(record("unmarked"));
+    mockFault = /UPDATE/;
+    await expect(UmrahDB.markSeen("unmarked")).rejects.toThrow("fault");
+    mockFault = null;
+    expect((await saved("unmarked"))?.seen).toBe(false);
+  });
+
   it("reads a record whose visits cannot be parsed as one total", async () => {
     await sharedDb.run((db) =>
       db.runAsync(

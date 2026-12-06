@@ -42,6 +42,26 @@ export const useCorrectionSaid = (record: UmrahRecord | null) => {
   return { shown: said("shown"), spoken: said("spoken") };
 };
 
+/** A quiet note about a record: an info mark, then the words. */
+type NoteProps = { shown: string; spoken?: string; testID: string; ref?: Ref<HostInstance | null> };
+
+export const UmrahNoteLine = ({ shown, spoken, testID, ref }: NoteProps) => (
+  <HStack
+    ref={ref}
+    testID={testID}
+    accessible
+    accessibilityLabel={spoken ?? shown}
+    gap="$2"
+    alignItems="flex-start">
+    <Box paddingTop="$0.5">
+      <Icon as={Info} size="sm" color="$muted" />
+    </Box>
+    <Text flex={1} size="label" typography="helper" color="$muted">
+      {shown}
+    </Text>
+  </HStack>
+);
+
 /** What a record's one correction moved, and that it is spent. */
 type Props = { record: UmrahRecord; ref?: Ref<HostInstance | null> };
 
@@ -49,19 +69,11 @@ export const UmrahCorrectionLine = ({ record, ref }: Props) => {
   const said = useCorrectionSaid(record);
   if (!said) return null;
   return (
-    <HStack
+    <UmrahNoteLine
       ref={ref}
       testID={UMRAH_CORRECTION_LINE}
-      accessible
-      accessibilityLabel={said.spoken}
-      gap="$2"
-      alignItems="flex-start">
-      <Box paddingTop="$0.5">
-        <Icon as={Info} size="sm" color="$muted" />
-      </Box>
-      <Text flex={1} size="label" typography="helper" color="$muted">
-        {said.shown}
-      </Text>
-    </HStack>
+      shown={said.shown}
+      spoken={said.spoken}
+    />
   );
 };

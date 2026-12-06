@@ -78,9 +78,12 @@ const UmrahHomeScreen = () => {
   const showToast = useToastStore((state) => state.show);
   const progress = useUmrahGuideStore((state) => state.activeProgress);
   const historyCount = useUmrahGuideStore((state) => state.history.length);
-  // Past Umrahs are offered only once one is saved.
+  const historyFailed = useUmrahGuideStore((state) => state.historyFailed);
+  // Offered once one is saved, or when the list couldn't be read to retry it.
   const openHistory =
-    historyCount > 0 ? () => router.push(BACK_DESTINATION.UMRAH_HISTORY.href) : undefined;
+    historyCount > 0 || historyFailed
+      ? () => router.push(BACK_DESTINATION.UMRAH_HISTORY.href)
+      : undefined;
   const audience = useUmrahGuideStore((state) => state.selectedGender);
   const locale = useAppStore((state) => state.locale);
   const western = usePreferencesStore((state) => state.useWesternNumerals);
@@ -212,7 +215,11 @@ const UmrahHomeScreen = () => {
                 icon={Clock}
                 title={t("umrah.history.title")}
                 status={t("umrah.home.historyStatus")}
-                value={localizeDigits(String(historyCount), locale, western)}
+                value={
+                  historyCount > 0
+                    ? localizeDigits(String(historyCount), locale, western)
+                    : undefined
+                }
                 onPress={openHistory}
               />
             ) : null}

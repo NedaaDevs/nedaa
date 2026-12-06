@@ -48,6 +48,10 @@ export const UMRAH_GUIDE_STORAGE = { KEY: "umrah-guide-storage", VERSION: 2 } as
 type UmrahGuideState = {
   activeProgress: ActiveProgress | null;
   history: UmrahRecord[];
+  /** The last read of past Umrahs failed; the list shows what it had. */
+  historyFailed: boolean;
+  /** A read of past Umrahs has settled since launch, landed or failed. */
+  historyRead: boolean;
   /** Finished Umrahs whose save failed; saved again at the next launch. */
   pendingRecords: UmrahRecord[];
   isDbInitialized: boolean;
@@ -93,6 +97,8 @@ type UmrahGuideState = {
   savePendingRecords: () => Promise<boolean>;
   resetProgress: () => void;
   loadHistory: () => Promise<void>;
+  /** Marks a record opened; the list drops its New tag. */
+  markRecordSeen: (id: string) => Promise<void>;
   setSelectedGender: (gender: Gender) => void;
   setSelectedMiqat: (miqat: MiqatId) => void;
   togglePreChecklistItem: (id: string) => void;
@@ -192,20 +198,64 @@ const lapsReadable = (laps: unknown): boolean =>
     Array.isArray((laps as Record<string, unknown>)[rite])
   );
 
+/** A stored record, kept seen or corrected where the local copy already is. */
+const latestOf = (stored: UmrahRecord, local: UmrahRecord | undefined): UmrahRecord => {
+  if (!local) return stored;
+  const base = local.correctedAt && !stored.correctedAt ? local : stored;
+  return local.seen && !base.seen ? { ...base, seen: true } : base;
+};
+
 export const useUmrahGuideStore = create<UmrahGuideState>()(
   devtools(
     persist(
       (set, get) => {
-        /** Saves one record; on failure it stays waiting for the next try. */
-        const saveRecord = async (record: UmrahRecord): Promise<boolean> => {
+        /** Saves one waiting record; on failure it stays for the next try. */
+        const saveRecord = async (id: string): Promise<boolean> => {
+          // The latest copy, so a record opened while it waited is saved seen.
+          const record = get().pendingRecords.find((r) => r.id === id);
+          if (!record) return true;
           try {
             await UmrahDB.saveRecord(record);
-            set({ pendingRecords: get().pendingRecords.filter((r) => r.id !== record.id) });
-            return true;
           } catch (error) {
             log.e("DB", "saveRecord failed", error instanceof Error ? error : undefined);
             return false;
           }
+          set({ pendingRecords: get().pendingRecords.filter((r) => r.id !== id) });
+          // Opened during the write, or a row an earlier try left unseen.
+          if (get().history.find((r) => r.id === id)?.seen) await writeSeen(id);
+          return true;
+        };
+
+        /** Writes a record seen; a failed write leaves it seen until relaunch. */
+        const writeSeen = async (id: string) => {
+          try {
+            await UmrahDB.markSeen(id);
+          } catch (error) {
+            log.e("DB", "markSeen failed", error instanceof Error ? error : undefined);
+          }
+        };
+
+        /** The read under way, which a second call shares. */
+        let reading: Promise<void> | null = null;
+
+        /** Reads past Umrahs; a local seen or correction made meanwhile wins. */
+        const readHistory = async () => {
+          let stored: UmrahRecord[];
+          try {
+            stored = await UmrahDB.getHistory();
+          } catch (error) {
+            log.e("DB", "getHistory failed", error instanceof Error ? error : undefined);
+            set({ historyFailed: true, historyRead: true });
+            return;
+          }
+          const local = new Map(get().history.map((record) => [record.id, record]));
+          const storedIds = new Set(stored.map((record) => record.id));
+          const waiting = get().pendingRecords.filter((record) => !storedIds.has(record.id));
+          const merged = stored.map((record) => latestOf(record, local.get(record.id)));
+          const history = [...waiting, ...merged].sort((a, b) =>
+            b.completedAt.localeCompare(a.completedAt)
+          );
+          set({ history, historyFailed: false, historyRead: true });
         };
 
         /** Records a finished Umrah and saves it; a failed save keeps it waiting. */
@@ -221,7 +271,7 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
             history: [record, ...get().history],
             pendingRecords: [...get().pendingRecords, record],
           });
-          return { record, saved: await saveRecord(record) };
+          return { record, saved: await saveRecord(record.id) };
         };
 
         // An update that changes nothing sets nothing, so no one is told.
@@ -235,6 +285,8 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
         return {
           activeProgress: null,
           history: [],
+          historyFailed: false,
+          historyRead: false,
           pendingRecords: [],
           isDbInitialized: false,
           selectedGender: null,
@@ -532,8 +584,8 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
           },
 
           savePendingRecords: async () => {
-            for (const record of get().pendingRecords) {
-              await saveRecord(record);
+            for (const { id } of get().pendingRecords) {
+              await saveRecord(id);
             }
             return get().pendingRecords.length === 0;
           },
@@ -542,20 +594,26 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
             set({ activeProgress: null });
           },
 
-          loadHistory: async () => {
-            let stored: UmrahRecord[];
-            try {
-              stored = await UmrahDB.getHistory();
-            } catch (error) {
-              log.e("DB", "getHistory failed", error instanceof Error ? error : undefined);
-              return;
-            }
-            const storedIds = new Set(stored.map((record) => record.id));
-            const waiting = get().pendingRecords.filter((record) => !storedIds.has(record.id));
-            const history = [...waiting, ...stored].sort((a, b) =>
-              b.completedAt.localeCompare(a.completedAt)
-            );
-            set({ history });
+          loadHistory: () => {
+            reading ??= readHistory().finally(() => {
+              reading = null;
+            });
+            return reading;
+          },
+
+          markRecordSeen: async (id) => {
+            const opened = (record: UmrahRecord) =>
+              record.id === id ? { ...record, seen: true } : record;
+            const record = get().history.find((each) => each.id === id);
+            if (!record || record.seen) return;
+            const waiting = get().pendingRecords.some((each) => each.id === id);
+            set({
+              history: get().history.map(opened),
+              pendingRecords: get().pendingRecords.map(opened),
+            });
+            // A waiting record is written seen when it is saved.
+            if (waiting) return;
+            await writeSeen(id);
           },
 
           setSelectedGender: (gender: Gender) => {

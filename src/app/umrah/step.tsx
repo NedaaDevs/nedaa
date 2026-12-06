@@ -82,7 +82,7 @@ const UmrahStepScreen = () => {
   const success = useHaptic(HAPTIC_FEEDBACK.SUCCESS);
   const progress = useUmrahGuideStore((state) => state.activeProgress);
   const audience = useUmrahGuideStore((state) => state.selectedGender);
-  const hasHistory = useUmrahGuideStore((state) => state.history.length > 0);
+  const hasHistory = useUmrahGuideStore((state) => state.history.length > 0 || state.historyFailed);
   const locale = useAppStore((state) => state.locale);
   const western = usePreferencesStore((state) => state.useWesternNumerals);
   const {

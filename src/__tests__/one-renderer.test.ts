@@ -659,11 +659,33 @@ const ONE_RENDERER: readonly Rule[] = [
     shows: /\bdurationMinutes\b/,
     within: /^(app\/umrah|components\/umrah)\/.*\.tsx$/,
     // The finish screen draws a total-only record through the table's line.
-    drawsWith: /\bdurationText\(|<UmrahTimeLine\b/,
+    // useDuration counts only where it formats the total itself.
+    drawsWith: /\bdurationText\(|<UmrahTimeLine\b|\buseDuration\(\)\(\s*[\w.]*\bdurationMinutes\b/,
     home: "utils/durationText.ts",
+    fails: [
+      {
+        path: "components/umrah/Fixture.tsx",
+        text: "return <Text>{`${Math.floor(record.durationMinutes / 60)}h`}</Text>;",
+      },
+      {
+        path: "components/umrah/Fixture.tsx",
+        text: [
+          "const total = useDuration();",
+          "return <Text>{`${Math.floor(record.durationMinutes / 60)}h`}</Text>;",
+        ].join("\n"),
+      },
+    ],
+  },
+  // The finish screen and a past Umrah's record draw the same time table.
+  {
+    concept: "a finished Umrah's time table",
+    shows: /\brecordTable\(|<UmrahTimeTable\b|<UmrahRecordTimes\b/,
+    within: /^(app|components)\/.*\.tsx$/,
+    drawsWith: /<UmrahRecordTimes\b/,
+    home: "components/umrah/UmrahRecordTimes.tsx",
     fails: {
       path: "components/umrah/Fixture.tsx",
-      text: "return <Text>{`${Math.floor(record.durationMinutes / 60)}h`}</Text>;",
+      text: "return <UmrahTimeTable table={recordTable(record)} />;",
     },
   },
   // The Umrah's finish screen and Past Umrahs give its day in the same words.
