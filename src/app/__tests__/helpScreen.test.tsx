@@ -3,6 +3,7 @@
 import HelpScreen from "@/app/settings/help";
 import { renderRouter, screen } from "expo-router/testing-library";
 
+import { SKY_PART } from "@/components/ui/sky-background";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
@@ -26,6 +27,13 @@ const renderHelp = () =>
 describe("Help", () => {
   beforeEach(() => {
     useAppStore.setState({ locale: AppLocale.EN });
+  });
+
+  it("draws the sky under the screen", async () => {
+    await renderHelp();
+
+    const sky = screen.getAllByTestId(SKY_PART.CANVAS, { includeHiddenElements: true });
+    expect(sky).toHaveLength(1);
   });
 
   it("heads the screen with its name", async () => {

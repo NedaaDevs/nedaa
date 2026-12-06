@@ -1,20 +1,37 @@
-import { screen } from "@testing-library/react-native";
-
+// First: expo-router's testing library re-mocks Reanimated as it loads, and the
+// screen must bind to the mock below, not to its empty one.
 import OtherRemindersSettings from "@/app/settings/otherReminders";
+import { renderRouter, screen } from "expo-router/testing-library";
+
 import { MIDNIGHT_MODE, PRAYER_TIME_PROVIDERS } from "@/constants/providers";
 import { AppLocale } from "@/enums/app";
+import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { SKY_PART } from "@/components/ui/sky-background";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
+import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { usePreferencesStore } from "@/stores/preferences";
 import { useProviderSettingsStore } from "@/stores/providerSettings";
-import { renderWithTheme } from "@/test-helpers/theme";
+import { UTC_DAY } from "@/test-helpers/prayerDay";
+import { ThemeProvider } from "@/test-helpers/theme";
 import type { AladhanMidnightModeId } from "@/types/providers/aladhan";
+import type { DayPrayerTimes } from "@/types/prayerTimes";
 import { LTR_ISOLATE } from "@/utils/digits";
 
-type Today = { otherTimings: { sunrise: string }; timings: { dhuhr: string } } | null;
+jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+
+const renderScreen = () =>
+  renderRouter(
+    { [BACK_DESTINATION.SETTINGS_OTHER_REMINDERS.route]: () => <OtherRemindersSettings /> },
+    {
+      initialUrl: BACK_DESTINATION.SETTINGS_OTHER_REMINDERS.href,
+      wrapper: ({ children }) => <ThemeProvider>{children}</ThemeProvider>,
+    }
+  );
+
+type Today = DayPrayerTimes | null;
 
 let mockDuhaOn = false;
-let mockToday: Today = null;
 
 jest.mock("@/components/ui/screen-header", () => ({ ScreenHeader: () => null }));
 jest.mock("@/hooks/useHaptic", () => ({ useHaptic: () => jest.fn() }));
@@ -26,11 +43,6 @@ jest.mock("@/hooks/useNotificationSettings", () => ({
     updateDuhaTime: jest.fn(),
   }),
 }));
-// The prayer-times store opens SQLite; the screen needs only today's timings.
-jest.mock("@/stores/prayerTimes", () => ({
-  usePrayerTimesStore: (select: (state: { todayTimings: Today }) => unknown) =>
-    select({ todayTimings: mockToday }),
-}));
 
 const NIGHT = "notification.otherTiming.group.night.description";
 const ALADHAN_ID = PRAYER_TIME_PROVIDERS.ALADHAN.id;
@@ -41,6 +53,9 @@ const AFTERNOON_MARK = "PM";
 
 const t = i18n.t.bind(i18n);
 
+/** Only today's timings matter to the screen; the rest of the store stays real. */
+const setToday = (today: Today) => usePrayerTimesStore.setState({ todayTimings: today });
+
 const useMidnightMode = (midnightMode: AladhanMidnightModeId) =>
   useProviderSettingsStore.setState({
     currentProviderId: ALADHAN_ID,
@@ -50,11 +65,12 @@ const useMidnightMode = (midnightMode: AladhanMidnightModeId) =>
 /** Duha on, with hours from 7 up to the hour of `dhuhr`. */
 const renderDuha = (dhuhr: string) => {
   mockDuhaOn = true;
-  mockToday = {
-    otherTimings: { sunrise: "2026-11-07T06:00:00" },
-    timings: { dhuhr: `2026-11-07T${dhuhr}:00` },
-  };
-  return renderWithTheme(<OtherRemindersSettings />);
+  setToday({
+    ...UTC_DAY,
+    otherTimings: { ...UTC_DAY.otherTimings, sunrise: "2026-11-07T06:00:00" },
+    timings: { ...UTC_DAY.timings, dhuhr: `2026-11-07T${dhuhr}:00` },
+  });
+  return renderScreen();
 };
 
 describe("Other reminders", () => {
@@ -63,7 +79,7 @@ describe("Other reminders", () => {
     useAppStore.setState({ locale: AppLocale.EN });
     usePreferencesStore.setState({ use24HourTime: false, useWesternNumerals: true });
     mockDuhaOn = false;
-    mockToday = null;
+    setToday(null);
   });
 
   // AlAdhan splits the night by the midnight mode, so the note names that span.
@@ -72,13 +88,20 @@ describe("Other reminders", () => {
     [MIDNIGHT_MODE.JAFARI, `${NIGHT}.jafari`],
   ])("describes the night for midnight mode %i", async (mode, key) => {
     useMidnightMode(mode);
-    await renderWithTheme(<OtherRemindersSettings />);
+    await renderScreen();
 
     expect(screen.getByText(i18n.t(key))).toBeOnTheScreen();
   });
 
+  it("draws the sky under the screen", async () => {
+    await renderScreen();
+
+    const sky = screen.getAllByTestId(SKY_PART.CANVAS, { includeHiddenElements: true });
+    expect(sky).toHaveLength(1);
+  });
+
   it("marks each group title as a header", async () => {
-    await renderWithTheme(<OtherRemindersSettings />);
+    await renderScreen();
 
     expect(
       screen.getByRole("header", { name: t("notification.otherTiming.group.morning") })

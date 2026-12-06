@@ -1,16 +1,17 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "expo-router";
-import { ScrollView } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BookOpen, Clock, Ellipsis } from "lucide-react-native";
 
-import { Background } from "@/components/ui/background";
+import { Box } from "@/components/ui/box";
 import { ListGroup } from "@/components/ui/list-group";
 import { LIST_ROW_VARIANT, ListRow } from "@/components/ui/list-row";
+import { ScreenContent } from "@/components/ui/screen-content";
 import { ScreenHeader } from "@/components/ui/screen-header";
 import { Section } from "@/components/ui/section";
+import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
 import { StickyActionBar } from "@/components/ui/sticky-action-bar";
-import { VStack } from "@/components/ui/vstack";
 import { UmrahAudienceSheet } from "@/components/umrah/UmrahAudienceSheet";
 import { UmrahGuideMenu } from "@/components/umrah/UmrahGuideMenu";
 import { UmrahResumeCard, useUmrahPlace } from "@/components/umrah/UmrahResumeCard";
@@ -18,6 +19,7 @@ import { UmrahRiteList } from "@/components/umrah/UmrahRiteList";
 import { UmrahStartOverSheet } from "@/components/umrah/UmrahStartOverSheet";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
+import { BelowFixedBar } from "@/contexts/UnderStatusBarContext";
 import { SECTION_KIND } from "@/constants/Section";
 import { STICKY_ACTION_STATE } from "@/constants/StickyActionBar";
 import { TOAST_KIND } from "@/constants/Toast";
@@ -72,6 +74,7 @@ const ContinueBar = ({ progress, onPress }: { progress: ActiveProgress; onPress:
 /** The guide's home: where the person stands, the rites, and the way in. */
 const UmrahHomeScreen = () => {
   const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const selection = useHaptic(HAPTIC_FEEDBACK.SELECTION);
   const now = useTodayClock();
@@ -174,58 +177,70 @@ const UmrahHomeScreen = () => {
         : "";
 
   return (
-    <Background>
-      <ScreenHeader
-        variant="bar"
-        title={t("umrah.title")}
-        back={{ fallback: BACK_DESTINATION.TOOLS }}
-        action={
-          progress
-            ? { icon: Ellipsis, label: t("umrah.home.menu"), onPress: () => setSheet(SHEET.MENU) }
-            : undefined
-        }
-      />
-
-      <ScrollView>
-        <VStack gap="$section" padding="$group" paddingBottom="$section">
-          <UmrahResumeCard
-            resume={resume}
-            progress={progress}
-            now={now}
-            onContinue={onContinue}
-            onFinish={progress && hasTimedSomething(progress) ? onFinish : undefined}
-            onStartNew={() => setSheet(SHEET.START_NEW)}
+    <ScreenSky>
+      <Box paddingTop={insets.top}>
+        <SkyOccluder>
+          <ScreenHeader
+            variant="bar"
+            title={t("umrah.title")}
+            back={{ fallback: BACK_DESTINATION.TOOLS }}
+            action={
+              progress
+                ? {
+                    icon: Ellipsis,
+                    label: t("umrah.home.menu"),
+                    onPress: () => setSheet(SHEET.MENU),
+                  }
+                : undefined
+            }
           />
+        </SkyOccluder>
+      </Box>
 
-          <Section title={t("umrah.home.rites")} kind={SECTION_KIND.LABEL}>
-            <UmrahRiteList progress={progress} />
-          </Section>
-
-          <ListGroup>
-            <ListRow
-              variant={LIST_ROW_VARIANT.GROUPED}
-              icon={BookOpen}
-              title={t("umrah.prepare.title")}
-              status={t("umrah.home.prepareStatus")}
-              onPress={() => router.push(BACK_DESTINATION.UMRAH_PREPARE.href)}
-            />
-            {openHistory ? (
-              <ListRow
-                variant={LIST_ROW_VARIANT.GROUPED}
-                icon={Clock}
-                title={t("umrah.history.title")}
-                status={t("umrah.home.historyStatus")}
-                value={
-                  historyCount > 0
-                    ? localizeDigits(String(historyCount), locale, western)
-                    : undefined
-                }
-                onPress={openHistory}
+      <BelowFixedBar>
+        <SkyScrollView>
+          <SkyOccluder column>
+            <ScreenContent paddingTop="$group" paddingBottom="$section" gap="$section">
+              <UmrahResumeCard
+                resume={resume}
+                progress={progress}
+                now={now}
+                onContinue={onContinue}
+                onFinish={progress && hasTimedSomething(progress) ? onFinish : undefined}
+                onStartNew={() => setSheet(SHEET.START_NEW)}
               />
-            ) : null}
-          </ListGroup>
-        </VStack>
-      </ScrollView>
+
+              <Section title={t("umrah.home.rites")} kind={SECTION_KIND.LABEL}>
+                <UmrahRiteList progress={progress} />
+              </Section>
+
+              <ListGroup>
+                <ListRow
+                  variant={LIST_ROW_VARIANT.GROUPED}
+                  icon={BookOpen}
+                  title={t("umrah.prepare.title")}
+                  status={t("umrah.home.prepareStatus")}
+                  onPress={() => router.push(BACK_DESTINATION.UMRAH_PREPARE.href)}
+                />
+                {openHistory ? (
+                  <ListRow
+                    variant={LIST_ROW_VARIANT.GROUPED}
+                    icon={Clock}
+                    title={t("umrah.history.title")}
+                    status={t("umrah.home.historyStatus")}
+                    value={
+                      historyCount > 0
+                        ? localizeDigits(String(historyCount), locale, western)
+                        : undefined
+                    }
+                    onPress={openHistory}
+                  />
+                ) : null}
+              </ListGroup>
+            </ScreenContent>
+          </SkyOccluder>
+        </SkyScrollView>
+      </BelowFixedBar>
 
       {/* An unfinished Umrah offers its choices in the card instead. */}
       {!progress ? (
@@ -261,7 +276,7 @@ const UmrahHomeScreen = () => {
         onConfirm={onClear}
         onClose={closeOnly(SHEET.START_OVER, SHEET.START_NEW)}
       />
-    </Background>
+    </ScreenSky>
   );
 };
 

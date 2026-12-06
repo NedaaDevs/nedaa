@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect } from "react";
 import { ScrollView } from "react-native";
 
-import { Background } from "@/components/ui/background";
+import { OpaqueBackground } from "@/components/ui/background";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { HStack } from "@/components/ui/hstack";
@@ -47,7 +47,7 @@ const WidgetsDebugScreen = () => {
   }, [read]);
 
   return (
-    <Background>
+    <OpaqueBackground>
       <ScreenHeader
         title={DEBUG_SCREEN.WIDGETS.label}
         back={{ fallback: BACK_DESTINATION.SETTINGS_ABOUT }}
@@ -95,7 +95,7 @@ const WidgetsDebugScreen = () => {
           </Button>
         </VStack>
       </ScrollView>
-    </Background>
+    </OpaqueBackground>
   );
 };
 

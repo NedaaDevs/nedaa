@@ -6,6 +6,7 @@ import { usePathname } from "expo-router";
 import { act, userEvent } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 
+import { SKY_PART } from "@/components/ui/sky-background";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { UMRAH_LAPS, UMRAH_STAGES } from "@/constants/UmrahGuide";
 import { AppLocale } from "@/enums/app";
@@ -123,6 +124,14 @@ afterEach(() => {
 });
 
 describe("coming back to the step screen", () => {
+  it("draws the sky under the screen", async () => {
+    useUmrahGuideStore.setState({ activeProgress: onSai(2 * HOUR) });
+    await renderStep();
+
+    const sky = screen.getAllByTestId(SKY_PART.CANVAS, { includeHiddenElements: true });
+    expect(sky).toHaveLength(1);
+  });
+
   it("sends the reader to the guide's home after days away", async () => {
     useUmrahGuideStore.setState({ activeProgress: onSai(4 * DAY) });
     await renderStep();

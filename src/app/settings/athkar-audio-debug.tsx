@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { ScreenHeader } from "@/components/ui/screen-header";
-import { Background } from "@/components/ui/background";
+import { OpaqueBackground } from "@/components/ui/background";
 
 import { useAthkarStore } from "@/stores/athkar";
 import { useAthkarAudioStore } from "@/stores/athkar-audio";
@@ -97,7 +97,7 @@ const AthkarAudioDebugScreen = () => {
   }, [morningAthkarList, eveningAthkarList]);
 
   return (
-    <Background>
+    <OpaqueBackground>
       <ScreenHeader title={t("settings.athkarAudio.debug.title")} back />
 
       <ScrollView
@@ -301,7 +301,7 @@ const AthkarAudioDebugScreen = () => {
           )}
         </VStack>
       </ScrollView>
-    </Background>
+    </OpaqueBackground>
   );
 };
 

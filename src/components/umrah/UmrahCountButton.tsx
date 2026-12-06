@@ -8,6 +8,8 @@ import { Text } from "@/components/ui/text";
 import { useThemeColor } from "@/components/ui/theme-color";
 import { VStack } from "@/components/ui/vstack";
 import { UMRAH_COUNT_COLORS } from "@/components/umrah/countColors";
+import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
+import { useHaptic } from "@/hooks/useHaptic";
 
 /** How long a press must last to count, and how fast the fill drains. */
 export const COUNT_HOLD = { MS: 600, DRAIN_MS: 150 } as const;
@@ -31,8 +33,15 @@ type Props = {
 /** Counts a lap after a short hold, so a jostle in the crowd counts nothing. */
 export const UmrahCountButton = ({ label, instruction, hint, onCount, ref }: Props) => {
   const sweep = useThemeColor(`$${UMRAH_COUNT_COLORS.sweep}`);
+  // A selection tap as the finger goes down; the count's own tap is light, so
+  // the two read apart.
+  const pressed = useHaptic(HAPTIC_FEEDBACK.SELECTION);
   // The hold ends with the finger, or with the screen, so no count outlives either.
-  const { active, pressProps } = useHold({ durationMs: COUNT_HOLD.MS, onHeld: onCount });
+  const { active, pressProps } = useHold({
+    durationMs: COUNT_HOLD.MS,
+    onHeld: onCount,
+    onStart: pressed,
+  });
 
   return (
     <Pressable

@@ -8,7 +8,7 @@ import { Card } from "@/components/ui/card";
 import { ScreenHeader } from "@/components/ui/screen-header";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { DEBUG_SCREEN } from "@/constants/DebugScreens";
-import { Background } from "@/components/ui/background";
+import { OpaqueBackground } from "@/components/ui/background";
 
 import { PlatformType } from "@/enums/app";
 import { ExpoDiagnosticsModule } from "../../../modules/expo-diagnostics/src";
@@ -26,7 +26,7 @@ const DiagnosticsDebugScreen = () => {
   const isIOS = Platform.OS === PlatformType.IOS;
 
   return (
-    <Background>
+    <OpaqueBackground>
       <ScreenHeader
         title={DEBUG_SCREEN.DIAGNOSTICS.label}
         back={{ fallback: BACK_DESTINATION.SETTINGS_ABOUT }}
@@ -98,7 +98,7 @@ const DiagnosticsDebugScreen = () => {
           </Card>
         </VStack>
       </ScrollView>
-    </Background>
+    </OpaqueBackground>
   );
 };
 

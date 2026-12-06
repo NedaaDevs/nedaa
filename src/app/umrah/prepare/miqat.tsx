@@ -1,19 +1,19 @@
 import { useTranslation } from "react-i18next";
-import { ScrollView } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Background } from "@/components/ui/background";
+import { Box } from "@/components/ui/box";
 import { ChoiceGroup, ChoiceRow } from "@/components/ui/choice-row";
-import { centredOnExpanded, EXPANDED_WIDTH } from "@/components/ui/expanded";
 import { ListGroup } from "@/components/ui/list-group";
 import { LIST_ROW_VARIANT } from "@/components/ui/list-row";
 import { ScreenHeader } from "@/components/ui/screen-header";
+import { ScreenContent } from "@/components/ui/screen-content";
+import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
 import { Section } from "@/components/ui/section";
 import { Text } from "@/components/ui/text";
-import { VStack } from "@/components/ui/vstack";
 import { UmrahMiqatCard } from "@/components/umrah/UmrahMiqatCard";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { BelowFixedBar } from "@/contexts/UnderStatusBarContext";
 import { SECTION_KIND } from "@/constants/Section";
 import { MIQAT_POINTS } from "@/constants/UmrahMiqat";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
@@ -49,42 +49,46 @@ const PrepareMiqatScreen = () => {
     ));
 
   return (
-    <Background>
-      <ScreenHeader
-        variant="bar"
-        title={t("umrah.prepare.miqat.title")}
-        back={{ fallback: BACK_DESTINATION.UMRAH_PREPARE }}
-      />
-      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom }}>
-        <VStack
-          padding="$group"
-          paddingBottom="$section"
-          gap="$section"
-          {...centredOnExpanded(EXPANDED_WIDTH.COLUMN)}>
-          <Text size="lg" bold typography="title" color="$fg" accessibilityRole="header">
-            {t("umrah.prepare.miqat.question")}
-          </Text>
-          {/* One choice of six, set out in two parts. */}
-          <ChoiceGroup
-            label={t("umrah.prepare.miqat.question")}
-            variant={LIST_ROW_VARIANT.GROUPED}
-            framed={false}>
-            <Section title={t("umrah.prepare.miqat.fromOutside")} kind={SECTION_KIND.LABEL}>
-              <ListGroup>{rows(OUTSIDE)}</ListGroup>
-            </Section>
-            <Section title={t("umrah.prepare.miqat.insideGroup")} kind={SECTION_KIND.LABEL}>
-              <ListGroup>{rows(INSIDE)}</ListGroup>
-            </Section>
-          </ChoiceGroup>
-          {/* Keyed by the choice, so each new result fades in. */}
-          <Animated.View
-            key={chosen ?? "none"}
-            entering={reduceMotion ? undefined : FadeIn.duration(RESULT_FADE_MS)}>
-            <UmrahMiqatCard finder={false} />
-          </Animated.View>
-        </VStack>
-      </ScrollView>
-    </Background>
+    <ScreenSky>
+      <Box paddingTop={insets.top}>
+        <SkyOccluder>
+          <ScreenHeader
+            variant="bar"
+            title={t("umrah.prepare.miqat.title")}
+            back={{ fallback: BACK_DESTINATION.UMRAH_PREPARE }}
+          />
+        </SkyOccluder>
+      </Box>
+      <BelowFixedBar>
+        <SkyScrollView contentContainerStyle={{ paddingBottom: insets.bottom }}>
+          <SkyOccluder column>
+            <ScreenContent paddingTop="$group" paddingBottom="$section" gap="$section">
+              <Text size="lg" bold typography="title" color="$fg" accessibilityRole="header">
+                {t("umrah.prepare.miqat.question")}
+              </Text>
+              {/* One choice of six, set out in two parts. */}
+              <ChoiceGroup
+                label={t("umrah.prepare.miqat.question")}
+                variant={LIST_ROW_VARIANT.GROUPED}
+                framed={false}>
+                <Section title={t("umrah.prepare.miqat.fromOutside")} kind={SECTION_KIND.LABEL}>
+                  <ListGroup>{rows(OUTSIDE)}</ListGroup>
+                </Section>
+                <Section title={t("umrah.prepare.miqat.insideGroup")} kind={SECTION_KIND.LABEL}>
+                  <ListGroup>{rows(INSIDE)}</ListGroup>
+                </Section>
+              </ChoiceGroup>
+              {/* Keyed by the choice, so each new result fades in. */}
+              <Animated.View
+                key={chosen ?? "none"}
+                entering={reduceMotion ? undefined : FadeIn.duration(RESULT_FADE_MS)}>
+                <UmrahMiqatCard finder={false} />
+              </Animated.View>
+            </ScreenContent>
+          </SkyOccluder>
+        </SkyScrollView>
+      </BelowFixedBar>
+    </ScreenSky>
   );
 };
 

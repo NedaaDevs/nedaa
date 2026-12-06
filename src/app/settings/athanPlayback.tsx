@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { ScrollView } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
 
 // Components
@@ -11,7 +11,8 @@ import { Text } from "@/components/ui/text";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { Background } from "@/components/ui/background";
+import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
+import { ScreenContent } from "@/components/ui/screen-content";
 import { ScreenHeader } from "@/components/ui/screen-header";
 
 // Icons
@@ -24,6 +25,7 @@ import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 
 const AthanPlaybackSettings = () => {
   const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
   const hapticSelection = useHaptic(HAPTIC_FEEDBACK.SELECTION);
   const hapticMedium = useHaptic(HAPTIC_FEEDBACK.MEDIUM);
 
@@ -39,137 +41,141 @@ const AthanPlaybackSettings = () => {
   } = useNotificationSettings();
 
   return (
-    <Background>
-      <ScreenHeader title={t("notification.athanPlayback.title")} back />
-
-      <ScrollView
+    <ScreenSky>
+      <SkyScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 20 }}>
-        <VStack flex={1} gap="$3" paddingTop="$4">
-          {/* Full Athan Playback */}
-          <Card marginHorizontal="$4">
-            <HStack justifyContent="space-between" alignItems="center">
-              <HStack gap="$3" alignItems="center" flex={1}>
-                <Icon color="$primary" size="lg" as={Play} />
-                <VStack flex={1} gap="$1">
-                  <Text size="md" fontWeight="600" color="$typography">
-                    {t("notification.fullAthanPlayback")}
-                  </Text>
-                  <Text size="xs" color="$typographySecondary">
-                    {t("notification.fullAthanPlayback.description")}
-                  </Text>
-                </VStack>
-              </HStack>
-              <Switch
-                value={fullAthanPlayback}
-                onValueChange={(value) => {
-                  hapticSelection();
-                  updateFullAthanPlayback(value);
-                }}
-                size="md"
-                accessibilityLabel={t("notification.fullAthanPlayback")}
-              />
-            </HStack>
-          </Card>
+        contentContainerStyle={{ paddingTop: insets.top, paddingBottom: 20 }}>
+        <SkyOccluder column>
+          <ScreenHeader title={t("notification.athanPlayback.title")} back />
+        </SkyOccluder>
 
-          {/* Respect Silent Mode (only when full athan is on) */}
-          {fullAthanPlayback && (
-            <Card marginHorizontal="$4">
+        <SkyOccluder column>
+          <ScreenContent flex={1} gap="$3" paddingTop="$4">
+            {/* Full Athan Playback */}
+            <Card>
               <HStack justifyContent="space-between" alignItems="center">
                 <HStack gap="$3" alignItems="center" flex={1}>
-                  <Icon color="$primary" size="lg" as={VolumeX} />
+                  <Icon color="$primary" size="lg" as={Play} />
                   <VStack flex={1} gap="$1">
                     <Text size="md" fontWeight="600" color="$typography">
-                      {t("notification.respectSilentMode")}
+                      {t("notification.fullAthanPlayback")}
                     </Text>
                     <Text size="xs" color="$typographySecondary">
-                      {t("notification.respectSilentMode.description")}
+                      {t("notification.fullAthanPlayback.description")}
                     </Text>
                   </VStack>
                 </HStack>
                 <Switch
-                  value={athanAudioStream === "ringer"}
+                  value={fullAthanPlayback}
                   onValueChange={(value) => {
                     hapticSelection();
-                    updateAthanAudioStream(value ? "ringer" : "media");
+                    updateFullAthanPlayback(value);
                   }}
                   size="md"
-                  accessibilityLabel={t("notification.respectSilentMode")}
+                  accessibilityLabel={t("notification.fullAthanPlayback")}
                 />
               </HStack>
             </Card>
-          )}
 
-          {/* Full Iqama Playback */}
-          <Card marginHorizontal="$4">
-            <HStack justifyContent="space-between" alignItems="center">
-              <HStack gap="$3" alignItems="center" flex={1}>
-                <Icon color="$primary" size="lg" as={Play} />
-                <VStack flex={1} gap="$1">
-                  <Text size="md" fontWeight="600" color="$typography">
-                    {t("notification.fullIqamaPlayback")}
-                  </Text>
-                  <Text size="xs" color="$typographySecondary">
-                    {t("notification.fullIqamaPlayback.description")}
-                  </Text>
-                </VStack>
-              </HStack>
-              <Switch
-                value={fullIqamaPlayback}
-                onValueChange={(value) => {
-                  hapticSelection();
-                  updateFullIqamaPlayback(value);
-                }}
-                size="md"
-                accessibilityLabel={t("notification.fullIqamaPlayback")}
-              />
-            </HStack>
-          </Card>
+            {/* Respect Silent Mode (only when full athan is on) */}
+            {fullAthanPlayback && (
+              <Card>
+                <HStack justifyContent="space-between" alignItems="center">
+                  <HStack gap="$3" alignItems="center" flex={1}>
+                    <Icon color="$primary" size="lg" as={VolumeX} />
+                    <VStack flex={1} gap="$1">
+                      <Text size="md" fontWeight="600" color="$typography">
+                        {t("notification.respectSilentMode")}
+                      </Text>
+                      <Text size="xs" color="$typographySecondary">
+                        {t("notification.respectSilentMode.description")}
+                      </Text>
+                    </VStack>
+                  </HStack>
+                  <Switch
+                    value={athanAudioStream === "ringer"}
+                    onValueChange={(value) => {
+                      hapticSelection();
+                      updateAthanAudioStream(value ? "ringer" : "media");
+                    }}
+                    size="md"
+                    accessibilityLabel={t("notification.respectSilentMode")}
+                  />
+                </HStack>
+              </Card>
+            )}
 
-          {/* Iqama Respect Silent Mode */}
-          {fullIqamaPlayback && (
-            <Card marginHorizontal="$4">
+            {/* Full Iqama Playback */}
+            <Card>
               <HStack justifyContent="space-between" alignItems="center">
                 <HStack gap="$3" alignItems="center" flex={1}>
-                  <Icon color="$primary" size="lg" as={VolumeX} />
+                  <Icon color="$primary" size="lg" as={Play} />
                   <VStack flex={1} gap="$1">
                     <Text size="md" fontWeight="600" color="$typography">
-                      {t("notification.iqamaRespectSilentMode")}
+                      {t("notification.fullIqamaPlayback")}
                     </Text>
                     <Text size="xs" color="$typographySecondary">
-                      {t("notification.iqamaRespectSilentMode.description")}
+                      {t("notification.fullIqamaPlayback.description")}
                     </Text>
                   </VStack>
                 </HStack>
                 <Switch
-                  value={iqamaAudioStream === "ringer"}
+                  value={fullIqamaPlayback}
                   onValueChange={(value) => {
                     hapticSelection();
-                    updateIqamaAudioStream(value ? "ringer" : "media");
+                    updateFullIqamaPlayback(value);
                   }}
                   size="md"
-                  accessibilityLabel={t("notification.iqamaRespectSilentMode")}
+                  accessibilityLabel={t("notification.fullIqamaPlayback")}
                 />
               </HStack>
             </Card>
-          )}
 
-          {/* Custom Sounds */}
-          <Box marginHorizontal="$4">
-            <Button
-              size="lg"
-              accessibilityHint={t("a11y.opens", { name: t("notification.customSound.title") })}
-              onPress={() => {
-                hapticMedium();
-                router.push("/settings/customSounds");
-              }}>
-              <Button.Icon as={Volume1} />
-              <Button.Text>{t("notification.customSound.manage")}</Button.Text>
-            </Button>
-          </Box>
-        </VStack>
-      </ScrollView>
-    </Background>
+            {/* Iqama Respect Silent Mode */}
+            {fullIqamaPlayback && (
+              <Card>
+                <HStack justifyContent="space-between" alignItems="center">
+                  <HStack gap="$3" alignItems="center" flex={1}>
+                    <Icon color="$primary" size="lg" as={VolumeX} />
+                    <VStack flex={1} gap="$1">
+                      <Text size="md" fontWeight="600" color="$typography">
+                        {t("notification.iqamaRespectSilentMode")}
+                      </Text>
+                      <Text size="xs" color="$typographySecondary">
+                        {t("notification.iqamaRespectSilentMode.description")}
+                      </Text>
+                    </VStack>
+                  </HStack>
+                  <Switch
+                    value={iqamaAudioStream === "ringer"}
+                    onValueChange={(value) => {
+                      hapticSelection();
+                      updateIqamaAudioStream(value ? "ringer" : "media");
+                    }}
+                    size="md"
+                    accessibilityLabel={t("notification.iqamaRespectSilentMode")}
+                  />
+                </HStack>
+              </Card>
+            )}
+
+            {/* Custom Sounds */}
+            <Box>
+              <Button
+                size="lg"
+                accessibilityHint={t("a11y.opens", { name: t("notification.customSound.title") })}
+                onPress={() => {
+                  hapticMedium();
+                  router.push("/settings/customSounds");
+                }}>
+                <Button.Icon as={Volume1} />
+                <Button.Text>{t("notification.customSound.manage")}</Button.Text>
+              </Button>
+            </Box>
+          </ScreenContent>
+        </SkyOccluder>
+      </SkyScrollView>
+    </ScreenSky>
   );
 };
 

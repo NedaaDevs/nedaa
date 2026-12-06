@@ -1,18 +1,18 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Background } from "@/components/ui/background";
+import { Box } from "@/components/ui/box";
 import { Callout, CALLOUT_TONE } from "@/components/ui/callout";
 import { Disclosure } from "@/components/ui/disclosure";
-import { centredOnExpanded, EXPANDED_WIDTH } from "@/components/ui/expanded";
 import { ListGroup } from "@/components/ui/list-group";
 import { LIST_ROW_VARIANT, ListRow } from "@/components/ui/list-row";
 import { ScreenHeader } from "@/components/ui/screen-header";
+import { ScreenContent } from "@/components/ui/screen-content";
+import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
 import { Section } from "@/components/ui/section";
-import { VStack } from "@/components/ui/vstack";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { BelowFixedBar } from "@/contexts/UnderStatusBarContext";
 import { SECTION_KIND } from "@/constants/Section";
 import { IHRAM_PROHIBITIONS } from "@/constants/UmrahProhibitions";
 import { AppLocale } from "@/enums/app";
@@ -76,40 +76,44 @@ const PrepareProhibitionsScreen = () => {
         : null;
 
   return (
-    <Background>
-      <ScreenHeader
-        variant="bar"
-        title={t("umrah.prepare.prohibitions.title")}
-        back={{ fallback: BACK_DESTINATION.UMRAH_PREPARE }}
-      />
-      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom }}>
-        <VStack
-          padding="$group"
-          paddingBottom="$section"
-          gap="$section"
-          {...centredOnExpanded(EXPANDED_WIDTH.COLUMN)}>
-          {section(UMRAH_AUDIENCE.BOTH)}
-          {other && audience ? (
-            <>
-              {section(audience)}
-              <Disclosure title={title(other)} quiet>
-                {list(other)}
-              </Disclosure>
-            </>
-          ) : (
-            <>
-              {section(UMRAH_AUDIENCE.MAN)}
-              {section(UMRAH_AUDIENCE.WOMAN)}
-            </>
-          )}
-          <Callout
-            tone={CALLOUT_TONE.INFO}
-            live={false}
-            body={t("umrah.prepare.prohibitions.fidyah")}
+    <ScreenSky>
+      <Box paddingTop={insets.top}>
+        <SkyOccluder>
+          <ScreenHeader
+            variant="bar"
+            title={t("umrah.prepare.prohibitions.title")}
+            back={{ fallback: BACK_DESTINATION.UMRAH_PREPARE }}
           />
-        </VStack>
-      </ScrollView>
-    </Background>
+        </SkyOccluder>
+      </Box>
+      <BelowFixedBar>
+        <SkyScrollView contentContainerStyle={{ paddingBottom: insets.bottom }}>
+          <SkyOccluder column>
+            <ScreenContent paddingTop="$group" paddingBottom="$section" gap="$section">
+              {section(UMRAH_AUDIENCE.BOTH)}
+              {other && audience ? (
+                <>
+                  {section(audience)}
+                  <Disclosure title={title(other)} quiet>
+                    {list(other)}
+                  </Disclosure>
+                </>
+              ) : (
+                <>
+                  {section(UMRAH_AUDIENCE.MAN)}
+                  {section(UMRAH_AUDIENCE.WOMAN)}
+                </>
+              )}
+              <Callout
+                tone={CALLOUT_TONE.INFO}
+                live={false}
+                body={t("umrah.prepare.prohibitions.fidyah")}
+              />
+            </ScreenContent>
+          </SkyOccluder>
+        </SkyScrollView>
+      </BelowFixedBar>
+    </ScreenSky>
   );
 };
 

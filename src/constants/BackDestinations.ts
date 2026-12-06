@@ -59,11 +59,13 @@ export const BACK_DESTINATION = {
     route: "settings/qada",
     href: "/settings/qada",
     title: "qada.notificationSettings",
+    sky: true,
   },
   SETTINGS_WIDGETS: {
     route: "settings/widgets",
     href: "/settings/widgets",
     title: "settings.widgets.title",
+    sky: true,
   },
   SETTINGS_ALARM: {
     route: "settings/alarm",
@@ -82,31 +84,37 @@ export const BACK_DESTINATION = {
     route: "settings/notification",
     href: "/settings/notification",
     title: "settings.notification.title",
+    sky: true,
   },
   SETTINGS_ATHAN_PLAYBACK: {
     route: "settings/athanPlayback",
     href: "/settings/athanPlayback",
     title: "notification.athanPlayback.title",
+    sky: true,
   },
   SETTINGS_OTHER_REMINDERS: {
     route: "settings/otherReminders",
     href: "/settings/otherReminders",
     title: "notification.otherReminders",
+    sky: true,
   },
   SETTINGS_CUSTOM_SOUNDS: {
     route: "settings/customSounds",
     href: "/settings/customSounds",
     title: "notification.customSound.title",
+    sky: true,
   },
   SETTINGS_ATHKAR: {
     route: "settings/athkar",
     href: "/settings/athkar",
     title: "settings.athkar.title",
+    sky: true,
   },
   SETTINGS_ATHKAR_AUDIO: {
     route: "settings/athkar-audio",
     href: "/settings/athkar-audio",
     title: "settings.athkarAudio.title",
+    sky: true,
   },
   SETTINGS_ATHKAR_LOOK: {
     route: "settings/athkar-look",
@@ -142,6 +150,7 @@ export const BACK_DESTINATION = {
     route: "settings/acknowledgements",
     href: "/settings/acknowledgements",
     title: "settings.acknowledgements.title",
+    sky: true,
   },
   SETTINGS_ABOUT: {
     route: "settings/about",
@@ -159,11 +168,13 @@ export const BACK_DESTINATION = {
     route: "settings/help",
     href: "/settings/help",
     title: "settings.help.title",
+    sky: true,
   },
   SETTINGS_FEEDBACK: {
     route: "settings/feedback",
     href: "/settings/feedback",
     title: "feedback.title",
+    sky: true,
   },
   QURAN_LISTEN: {
     route: "quran-listen/index",
@@ -177,8 +188,13 @@ export const BACK_DESTINATION = {
     title: "quran.listen.downloads.title",
     sky: true,
   },
-  UMRAH: { route: "umrah/index", href: "/umrah", title: "umrah.title" },
-  COMPASS: { route: "(tabs)/compass", href: "/compass", title: "tools.compass.title" },
+  UMRAH: { route: "umrah/index", href: "/umrah", title: "umrah.title", sky: true },
+  COMPASS: {
+    route: "(tabs)/compass",
+    href: "/compass",
+    title: "tools.compass.title",
+    sky: true,
+  },
   HIJRI_CALENDAR: {
     route: "hijri-calendar",
     href: "/hijri-calendar",
@@ -195,31 +211,50 @@ export const BACK_DESTINATION = {
     route: "umrah/history",
     href: "/umrah/history",
     title: "umrah.history.title",
+    sky: true,
+  },
+  UMRAH_RECORD: {
+    route: "umrah/record",
+    href: "/umrah/record",
+    title: "umrah.record.title",
+    sky: true,
   },
   UMRAH_PREPARE: {
     route: "umrah/prepare/index",
     href: "/umrah/prepare",
     title: "umrah.prepare.title",
+    sky: true,
   },
   UMRAH_IHRAM: {
     route: "umrah/prepare/ihram",
     href: "/umrah/prepare/ihram",
     title: "umrah.prepare.garments.title",
+    sky: true,
   },
   UMRAH_MIQAT: {
     route: "umrah/prepare/miqat",
     href: "/umrah/prepare/miqat",
     title: "umrah.prepare.miqat.title",
+    sky: true,
   },
   UMRAH_PROHIBITIONS: {
     route: "umrah/prepare/prohibitions",
     href: "/umrah/prepare/prohibitions",
     title: "umrah.prepare.prohibitions.title",
+    sky: true,
   },
   UMRAH_CHECKLIST: {
     route: "umrah/prepare/checklist",
     href: "/umrah/prepare/checklist",
     title: "umrah.prepare.checklist.heading",
+    sky: true,
+  },
+  UMRAH_STEP: { route: "umrah/step", href: "/umrah/step", title: "umrah.title", sky: true },
+  UMRAH_COMPLETE: {
+    route: "umrah/complete",
+    href: "/umrah/complete",
+    title: "umrah.complete.title",
+    sky: true,
   },
 } as const satisfies Record<string, BackDestinationEntry>;
 
