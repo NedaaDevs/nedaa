@@ -99,4 +99,14 @@ describe("ReciterCard", () => {
       screen.getByRole("button", { name: join(t("a11y.athkar.stopSample"), NAME) })
     ).toBeTruthy();
   });
+
+  // Reciters show their first letter only; a catalog photo is not drawn.
+  it("draws the reciter's letter mark, never a photo", async () => {
+    const PHOTO = "https://example.com/avatar.jpg";
+    const withPhoto = { ...RECITER, avatar: PHOTO };
+    await renderCard(false, { reciter: withPhoto });
+
+    expect(screen.getByText(NAME.charAt(0), { includeHiddenElements: true })).toBeTruthy();
+    expect(JSON.stringify(screen.toJSON())).not.toContain(PHOTO);
+  });
 });

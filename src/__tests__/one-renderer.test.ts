@@ -1033,6 +1033,24 @@ const ONE_RENDERER: readonly Rule[] = [
     home: "components/quran/listen/OfflineNote.tsx",
     fails: { path: "components/quran/listen/Fixture.tsx", text: 't("quran.listen.offline.title")' },
   },
+  // Listen, the shared player and the Athkar reciter card mark a reciter alike,
+  // with the letter of the name and no photo.
+  {
+    concept: "a reciter's mark",
+    shows: /\.avatar\b|<ReciterMark\b/,
+    within: /^(app|components)\/.*\.tsx$/,
+    drawsWith: /<ReciterMark\b/,
+    home: "components/quran/listen/ReciterMark.tsx",
+    // A photo beside the mark is a second renderer.
+    never: /\.avatar\b/,
+    fails: [
+      { path: "components/athkar/Fixture.tsx", text: "<Image source={{ uri: reciter.avatar }} />" },
+      {
+        path: "components/athkar/Mixed.tsx",
+        text: "<ReciterMark name={name} size={40} />\n<Image source={{ uri: reciter.avatar }} />",
+      },
+    ],
+  },
   // The guide's first step and the finder's result both name the miqat found.
   {
     concept: "a miqat's name and distance",
