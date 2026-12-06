@@ -1,28 +1,6 @@
-type Listener = (...args: unknown[]) => void;
-const mockNitro: { state?: Listener; track?: Listener } = {};
-
-jest.mock("react-native-nitro-player", () => ({
-  TrackPlayer: {
-    configure: jest.fn(async () => {}),
-    onChangeTrack: jest.fn(),
-    onPlaybackStateChange: jest.fn((fn: Listener) => {
-      mockNitro.state = fn;
-    }),
-    onPlaybackProgressChange: jest.fn(),
-    pause: jest.fn(async () => {}),
-    play: jest.fn(async () => {}),
-    playSong: jest.fn(async () => {}),
-    seek: jest.fn(async () => {}),
-    skipToIndex: jest.fn(async () => {}),
-    setRepeatMode: jest.fn(async () => {}),
-  },
-  PlayerQueue: {
-    createPlaylist: jest.fn(async () => "playlist"),
-    addTracksToPlaylist: jest.fn(async () => {}),
-    loadPlaylist: jest.fn(async () => {}),
-    deletePlaylist: jest.fn(async () => {}),
-  },
-}));
+jest.mock("@/services/audio/audioEngine", () =>
+  jest.requireActual("@/test-helpers/audioEngineFake")
+);
 jest.mock("expo-sqlite/kv-store", () => ({
   __esModule: true,
   default: {
@@ -73,9 +51,9 @@ jest.mock("@/services/quran-audio/quranReciterRegistry", () => {
 });
 
 /* eslint-disable import/first -- imports must follow jest.mock hoisting */
-import { PlayerQueue, TrackPlayer } from "react-native-nitro-player";
-
-import { nitroSession } from "@/services/audio/nitroSession";
+import { AUDIO_CAUSE, AUDIO_OWNER, AUDIO_STATE } from "@/constants/AudioEngine";
+import { audioEngine } from "@/services/audio/audioEngine";
+import { audioEngineFake } from "@/test-helpers/audioEngineFake";
 import { trackPlay } from "@/services/quran-audio/playStats";
 import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
 import { quranReciterRegistry } from "@/services/quran-audio/quranReciterRegistry";
@@ -110,31 +88,24 @@ const HUSARY = voice("husary-murattal");
 /** Saves a surah of a voice on the phone. */
 const save = (surah: number, recitationId = ZAHRANI) => mockSaved.add(`${recitationId}/${surah}`);
 const store = () => useQuranAudioStore.getState();
-const nitroSays = (state: string, reason?: string) => mockNitro.state?.(state, reason);
+const athkar = audioEngine.channel(AUDIO_OWNER.ATHKAR, {});
+const owner = () => audioEngine.current();
 
 /** Lets every pending promise settle. */
 const settle = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 };
 
-/** A promise this test resolves by hand. */
-const held = () => {
-  let release = () => {};
-  const promise = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  return { promise, release };
-};
-
 /** Plays a surah whose stream fails before any sound. */
 const failToPlay = async (surah: number) => {
   await quranAudioPlayer.playSurah(surah);
-  nitroSays("stopped", "error");
+  audioEngineFake.state(AUDIO_STATE.STOPPED, AUDIO_CAUSE.ERROR);
   await settle();
 };
 
 beforeEach(async () => {
   jest.clearAllMocks();
+  audioEngineFake.reset();
   mockSaved.clear();
   await quranAudioPlayer.stop();
   useQuranAudioStore.setState({
@@ -150,7 +121,7 @@ describe("a surah that fails to play", () => {
 
     expect(store().playError).toEqual({ surah: KAHF, kind: QURAN_PLAY_ERROR.STREAM });
     expect(store().playerState).toBe(QURAN_PLAYER_STATE.IDLE);
-    expect(nitroSession.owns("quran")).toBe(false);
+    expect(owner()).not.toBe(AUDIO_OWNER.QURAN);
 
     await quranAudioPlayer.stop();
     expect(store().playError).toBeNull();
@@ -158,7 +129,7 @@ describe("a surah that fails to play", () => {
 
   it("is cleared by a stop even when the player fails to pause", async () => {
     await failToPlay(KAHF);
-    jest.mocked(TrackPlayer.pause).mockRejectedValueOnce(new Error("no player"));
+    audioEngineFake.fail("pause", new Error("no player"));
     await quranAudioPlayer.stop();
 
     expect(store().playError).toBeNull();
@@ -166,13 +137,12 @@ describe("a surah that fails to play", () => {
 
   it("stays cleared by a stop that comes while it is let go", async () => {
     await quranAudioPlayer.playSurah(KAHF);
-    const deleting = held();
-    jest.mocked(PlayerQueue.deletePlaylist).mockReturnValueOnce(deleting.promise);
-    nitroSays("stopped", "error");
+    const releaseClear = audioEngineFake.hold("clear");
+    audioEngineFake.state(AUDIO_STATE.STOPPED, AUDIO_CAUSE.ERROR);
     await settle();
 
     await quranAudioPlayer.stop();
-    deleting.release();
+    releaseClear();
     await settle();
 
     expect(store().playError).toBeNull();
@@ -180,24 +150,23 @@ describe("a surah that fails to play", () => {
 
   it("stays cleared when Athkar takes the player while it is let go", async () => {
     await quranAudioPlayer.playSurah(KAHF);
-    const deleting = held();
-    jest.mocked(PlayerQueue.deletePlaylist).mockReturnValueOnce(deleting.promise);
-    nitroSays("stopped", "error");
+    const releaseClear = audioEngineFake.hold("clear");
+    audioEngineFake.state(AUDIO_STATE.STOPPED, AUDIO_CAUSE.ERROR);
     await settle();
 
-    await nitroSession.acquire("athkar");
-    deleting.release();
+    await athkar.acquire();
+    releaseClear();
     await settle();
 
     expect(store().playError).toBeNull();
-    expect(nitroSession.owns("athkar")).toBe(true);
-    nitroSession.release("athkar");
+    expect(owner()).toBe(AUDIO_OWNER.ATHKAR);
+    athkar.release();
   });
 
   it("is cleared by a surah that plays", async () => {
     await failToPlay(KAHF);
     await quranAudioPlayer.playSurah(19);
-    nitroSays("playing");
+    audioEngineFake.state(AUDIO_STATE.PLAYING);
 
     expect(store().playError).toBeNull();
     expect(store().playerState).toBe(QURAN_PLAYER_STATE.PLAYING);
@@ -223,10 +192,10 @@ describe("a surah that fails to play", () => {
 
   it("is cleared when Athkar takes the player", async () => {
     await failToPlay(KAHF);
-    await nitroSession.acquire("athkar");
+    await athkar.acquire();
 
     expect(store().playError).toBeNull();
-    nitroSession.release("athkar");
+    athkar.release();
   });
 
   it("is cleared, with the phone note, when the reader plays", async () => {
@@ -242,8 +211,8 @@ describe("a surah that fails to play", () => {
 describe("a stop that comes with an error", () => {
   it("pauses a surah that was already playing, as any other stop", async () => {
     await quranAudioPlayer.playSurah(KAHF);
-    nitroSays("playing");
-    nitroSays("stopped", "error");
+    audioEngineFake.state(AUDIO_STATE.PLAYING);
+    audioEngineFake.state(AUDIO_STATE.STOPPED, AUDIO_CAUSE.ERROR);
     await settle();
 
     expect(store().playError).toBeNull();
@@ -253,15 +222,14 @@ describe("a stop that comes with an error", () => {
 
   it("is dropped when it belongs to a surah a newer play replaced", async () => {
     await quranAudioPlayer.playSurah(KAHF);
-    const load = held();
-    jest.mocked(TrackPlayer.skipToIndex).mockReturnValueOnce(load.promise.then(() => true));
+    const releaseJump = audioEngineFake.hold("jump");
     const next = quranAudioPlayer.playSurah(19);
     await settle();
 
     // Surah 18's late error, while 19 still loads.
-    nitroSays("stopped", "error");
+    audioEngineFake.state(AUDIO_STATE.STOPPED, AUDIO_CAUSE.ERROR);
     await settle();
-    load.release();
+    releaseJump();
     await next;
 
     expect(store().playError).toBeNull();
@@ -271,33 +239,32 @@ describe("a stop that comes with an error", () => {
 
   it("does not undo a play that starts while the failed one is let go", async () => {
     await quranAudioPlayer.playSurah(KAHF);
-    const deleting = held();
-    jest.mocked(PlayerQueue.deletePlaylist).mockReturnValueOnce(deleting.promise);
-    nitroSays("stopped", "error");
+    const releaseClear = audioEngineFake.hold("clear");
+    audioEngineFake.state(AUDIO_STATE.STOPPED, AUDIO_CAUSE.ERROR);
     await settle();
 
     const next = quranAudioPlayer.playSurah(19);
     await settle();
-    deleting.release();
+    releaseClear();
     await next;
     await settle();
 
     expect(store().playError).toBeNull();
     expect(store().currentSurah).toBe(19);
     expect(store().playerState).toBe(QURAN_PLAYER_STATE.LOADING);
-    expect(nitroSession.owns("quran")).toBe(true);
+    expect(owner()).toBe(AUDIO_OWNER.QURAN);
   });
 });
 
 describe("a resume after a pause", () => {
   it("counts the time played from the resume, not from before the pause", async () => {
     await quranAudioPlayer.playSurah(KAHF);
-    nitroSays("playing");
+    audioEngineFake.state(AUDIO_STATE.PLAYING);
     useQuranAudioStore.getState().setProgress(30, 600, 1_000);
-    nitroSays("paused");
+    audioEngineFake.state(AUDIO_STATE.PAUSED);
 
     jest.spyOn(Date, "now").mockReturnValue(61_000);
-    nitroSays("playing");
+    audioEngineFake.state(AUDIO_STATE.PLAYING);
 
     expect(store().position).toBe(30);
     expect(store().positionUpdatedAt).toBe(61_000);
@@ -306,9 +273,9 @@ describe("a resume after a pause", () => {
 
   it("keeps the last sample while playing goes on", async () => {
     await quranAudioPlayer.playSurah(KAHF);
-    nitroSays("playing");
+    audioEngineFake.state(AUDIO_STATE.PLAYING);
     useQuranAudioStore.getState().setProgress(30, 600, 1_000);
-    nitroSays("playing");
+    audioEngineFake.state(AUDIO_STATE.PLAYING);
 
     expect(store().positionUpdatedAt).toBe(1_000);
   });
@@ -390,14 +357,13 @@ describe("the next and previous surah", () => {
   });
 
   it("is listening from the moment a surah is chosen", async () => {
-    const load = held();
-    jest.mocked(PlayerQueue.loadPlaylist).mockReturnValueOnce(load.promise);
+    const releaseLoad = audioEngineFake.hold("load");
     const play = quranAudioPlayer.playSurah(KAHF);
     await settle();
 
     expect(store().queue?.kind).toBe(QURAN_QUEUE_KIND.SURAH);
     expect(store().playerState).toBe(QURAN_PLAYER_STATE.LOADING);
-    load.release();
+    releaseLoad();
     await play;
   });
 });

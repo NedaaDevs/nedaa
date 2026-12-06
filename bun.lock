@@ -72,7 +72,7 @@
         "react-native-email-link": "^1.16.1",
         "react-native-gesture-handler": "~3.3.0",
         "react-native-nitro-modules": "^0.36.5",
-        "react-native-nitro-player": "~1.4.3",
+        "react-native-nitro-player": "~1.11.1",
         "react-native-reanimated": "4.7.1",
         "react-native-safe-area-context": "~5.10.1",
         "react-native-screens": "~4.30.0",
@@ -116,6 +116,7 @@
     "react-native@0.88.1": "patches/react-native@0.88.1.patch",
     "react-native-worklets@0.13.0": "patches/react-native-worklets@0.13.0.patch",
     "expo-file-system@58.0.13": "patches/expo-file-system@58.0.13.patch",
+    "react-native-nitro-player@1.11.1": "patches/react-native-nitro-player@1.11.1.patch",
   },
   "packages": {
     "2g": ["2g@1.0.1", "", { "peerDependencies": { "typescript": ">=5.8.0" }, "optionalPeers": ["typescript"], "bin": { "2g": "bin/cli.js" } }, "sha512-+uViadKOS/wwR4pFu5g8TPn3QHpKqoX19JHCnp8k/3cLpImdcXozwvZA6Q/5PeW3AcU8neL8faaMidBcv7o8CA=="],
@@ -2378,7 +2379,7 @@
 
     "react-native-nitro-modules": ["react-native-nitro-modules@0.36.5", "", { "peerDependencies": { "react": "*", "react-native": "*" } }, "sha512-SJby84+hovD70JmQ1fq+56tw3oapJeChehUqXA4Gqjm+ktJhMAcj8LGwoAjStSOUwRaK7czbzBPB0Widj+EDoQ=="],
 
-    "react-native-nitro-player": ["react-native-nitro-player@1.4.3", "", { "peerDependencies": { "react": "*", "react-native": "*", "react-native-nitro-modules": "*" } }, "sha512-a7eEfYBd1Tmk8V3pHlNtyKkidUTp6GcZ6cCiKywTpBC+q0U5M8OFiQtQonT5i5lHytUZOxa+h1z5DeUf4CoGSw=="],
+    "react-native-nitro-player": ["react-native-nitro-player@1.11.1", "", { "peerDependencies": { "react": "*", "react-native": "*", "react-native-nitro-modules": "*" }, "hasInstallScript": true }, "sha512-cd65uxAH/zazT3bjWoI7aIOBRkpRlmzGtr4OHNLJ+OePE6mV/nBY7wYJnsgZrMgqEy1F2J20IpqxnmBP1LptZg=="],
 
     "react-native-reanimated": ["react-native-reanimated@4.7.1", "", { "dependencies": { "react-native-is-edge-to-edge": "^1.3.1", "semver": "^7.7.3" }, "peerDependencies": { "react": "*", "react-native": "0.86 - 0.88", "react-native-worklets": "0.13.x" } }, "sha512-HviDFSZ6V4KTRsrLS6hRbBJ4j63l/L8a5az0EoWdJwaMLYnBNyYISTDxwXpEYkMbAbLzCMCviIdiOxXHYQWcNA=="],
 

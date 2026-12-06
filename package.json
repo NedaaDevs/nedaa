@@ -129,7 +129,7 @@
     "react-native-email-link": "^1.16.1",
     "react-native-gesture-handler": "~3.3.0",
     "react-native-nitro-modules": "^0.36.5",
-    "react-native-nitro-player": "~1.4.3",
+    "react-native-nitro-player": "~1.11.1",
     "react-native-reanimated": "4.7.1",
     "react-native-safe-area-context": "~5.10.1",
     "react-native-screens": "~4.30.0",
@@ -171,7 +171,8 @@
     "react-native@0.88.1": "patches/react-native@0.88.1.patch",
     "@react-native-masked-view/masked-view@0.3.2": "patches/@react-native-masked-view%2Fmasked-view@0.3.2.patch",
     "@gorhom/bottom-sheet@5.2.14": "patches/@gorhom%2Fbottom-sheet@5.2.14.patch",
-    "expo-file-system@58.0.13": "patches/expo-file-system@58.0.13.patch"
+    "expo-file-system@58.0.13": "patches/expo-file-system@58.0.13.patch",
+    "react-native-nitro-player@1.11.1": "patches/react-native-nitro-player@1.11.1.patch"
   },
   "expo": {
     "autolinking": {

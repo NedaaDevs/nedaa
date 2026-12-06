@@ -5,6 +5,14 @@ const expoConfig = require("eslint-config-expo/flat");
 const LOCAL_MODULE_ALIAS_MESSAGE =
   "Local modules run from a copy in node_modules, where `@/` does not resolve; keep app code out of them.";
 
+// Only the audio engine knows the player library, so a change to the
+// library stays in one file.
+const AUDIO_LIBRARY_MESSAGE = "Play audio through @/services/audio/audioEngine.";
+const AUDIO_LIBRARY_PATHS = [{ name: "react-native-nitro-player", message: AUDIO_LIBRARY_MESSAGE }];
+const AUDIO_LIBRARY_PATTERNS = [
+  { group: ["react-native-nitro-player/*"], message: AUDIO_LIBRARY_MESSAGE },
+];
+
 // Gesture Handler 3 marks its `Gesture` builder and factories @deprecated.
 const GESTURE_BUILDER_DEPRECATIONS = {
   from: "package",
@@ -113,13 +121,29 @@ module.exports = defineConfig([
     },
   },
   {
+    files: ["src/**/*.{ts,tsx,js,jsx}"],
+    ignores: [
+      "src/services/audio/audioEngine.ts",
+      "src/services/audio/__tests__/audioEngine.test.ts",
+    ],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        { paths: AUDIO_LIBRARY_PATHS, patterns: AUDIO_LIBRARY_PATTERNS },
+      ],
+    },
+  },
+  {
+    // A later entry replaces the rule's options, so routes restate the audio restriction.
     files: ["src/app/**/*.{ts,tsx}"],
     ignores: ["src/app/**/__tests__/**", ...OPAQUE_GROUND_ROUTES],
     rules: {
       "no-restricted-imports": [
         "error",
         {
+          paths: AUDIO_LIBRARY_PATHS,
           patterns: [
+            ...AUDIO_LIBRARY_PATTERNS,
             {
               // The alias or a relative path, with or without /index.
               regex: "(^@/|/)components/ui/background(/index)?$",
@@ -136,7 +160,13 @@ module.exports = defineConfig([
     rules: {
       "no-restricted-imports": [
         "error",
-        { patterns: [{ group: ["@/*"], message: LOCAL_MODULE_ALIAS_MESSAGE }] },
+        {
+          paths: AUDIO_LIBRARY_PATHS,
+          patterns: [
+            { group: ["@/*"], message: LOCAL_MODULE_ALIAS_MESSAGE },
+            ...AUDIO_LIBRARY_PATTERNS,
+          ],
+        },
       ],
       "no-restricted-syntax": [
         "error",

@@ -1,9 +1,7 @@
-import { TrackPlayer, PlayerQueue } from "react-native-nitro-player";
-import type { TrackItem, TrackPlayerState } from "react-native-nitro-player";
-
 import { SMART_PAUSE, getThikrId } from "@/constants/AthkarAudio";
 import { ATHKAR_TYPE } from "@/constants/Athkar";
-import { nitroSession } from "@/services/audio/nitroSession";
+import { AUDIO_OWNER, AUDIO_REPEAT, AUDIO_STATE, type AudioState } from "@/constants/AudioEngine";
+import { audioEngine, type AudioTrack } from "@/services/audio/audioEngine";
 import { audioDownloadManager } from "@/services/athkar-audio-download";
 import { useAthkarAudioStore } from "@/stores/athkar-audio";
 import { useAthkarStore } from "@/stores/athkar";
@@ -30,11 +28,11 @@ type Step = {
 };
 
 // A backward jump larger than this (seconds) means the current file looped —
-// RepeatMode.track restarts it at 0, so one repeat finished.
+// a track repeat restarts it at 0, so one repeat finished.
 const LOOP_WRAP_DROP = 0.5;
 
 // Drives the athkar session. The player is a dumb audio engine: it plays and
-// loops the current file (RepeatMode.track) and reports progress. This service
+// loops the current file (track repeat) and reports progress. This service
 // owns everything meaningful — which athkar, repeat counting, smart pause,
 // advancement, and session completion — and only ever tells the player which
 // file to play. Player lifecycle events never decide session state.
@@ -42,8 +40,8 @@ class AthkarPlayer {
   private static instance: AthkarPlayer;
   private initialized = false;
 
-  // Native playlist of the unique step files (deleted on rebuild/stop).
-  private playlistId: string | null = null;
+  // True while the player holds this session's queue of step files.
+  private loaded = false;
 
   private sessionType: SessionType = ATHKAR_TYPE.MORNING;
   private reciterId: string | null = null;
@@ -66,6 +64,14 @@ class AthkarPlayer {
   private smartPauseTimer: ReturnType<typeof setTimeout> | null = null;
   // Ends the silence's wait: true when it ran out, false when cut short.
   private endSmartPause: ((ranOut: boolean) => void) | null = null;
+
+  private readonly channel = audioEngine.channel(AUDIO_OWNER.ATHKAR, {
+    onTrack: (index) => this.onTrack(index),
+    onState: (state) => this.onState(state),
+    onProgress: (position, duration, seeked) => this.onProgress(position, duration, seeked),
+    // Another owner took the player: drop this session before it loads.
+    onEvict: () => this.teardown(),
+  });
 
   private constructor() {}
 
@@ -96,38 +102,19 @@ class AthkarPlayer {
     if (this.athkarStore.smartPausing !== on) this.athkarStore.setSmartPausing(on);
   }
 
-  private indexOf(track: TrackItem): number {
-    // Track ids are `t<stepIndex>`, assigned in plan order at build time.
-    return Number(track.id.slice(1));
-  }
-
   // ─── Initialize ───────────────────────────────────────────────────
 
   async initialize(): Promise<void> {
     if (this.initialized) return;
-    try {
-      nitroSession.register("athkar", {
-        onChangeTrack: (track) => this.onChangeTrack(track),
-        onPlaybackStateChange: (state) => this.onPlaybackStateChange(state),
-        onProgress: (position, duration, seeked) => this.onProgress(position, duration, seeked),
-        // Another owner took the player — drop this session. Returned so the
-        // incoming owner waits for teardown before loading its own queue.
-        onEvict: () => this.teardown(),
-      });
-      await nitroSession.ensureStarted();
-      this.initialized = true;
-      // A queue holds one group order; a new order ends it, so audio and text agree.
-      useAthkarStore.subscribe((now, before) => {
-        if (now.settings.groupOrder !== before.settings.groupOrder && this.playlistId) {
-          void this.stop();
-        }
-      });
-      await this.syncRate();
-      log.d("Player", "athkar player initialized");
-    } catch (error) {
-      log.e("Player", "init failed", error instanceof Error ? error : undefined);
-      throw error;
-    }
+    this.initialized = true;
+    // A queue holds one group order; a new order ends it, so audio and text agree.
+    useAthkarStore.subscribe((now, before) => {
+      if (now.settings.groupOrder !== before.settings.groupOrder && this.loaded) {
+        void this.stop();
+      }
+    });
+    await this.syncRate();
+    log.d("Player", "athkar player initialized");
   }
 
   // ─── Queue Building ────────────────────────────────────────────────
@@ -139,7 +126,7 @@ class AthkarPlayer {
     sessionType: SessionType
   ): Promise<void> {
     await this.initialize();
-    await nitroSession.acquire("athkar");
+    await this.channel.acquire();
 
     this.reciterId = reciterId;
     this.manifest = manifest;
@@ -207,33 +194,16 @@ class AthkarPlayer {
     const title = this.getSessionTitle();
     const artist = this.getReciterName();
     const artwork = resolveNowPlayingArtwork();
-    const tracks: TrackItem[] = plan.map((step, i) => ({
-      id: `t${i}`,
-      title,
-      artist,
-      album: "",
-      duration: 0,
-      url: step.url,
-      artwork,
-    }));
+    const tracks: AudioTrack[] = plan.map((step) => ({ title, artist, url: step.url, artwork }));
 
-    if (this.playlistId) {
-      await PlayerQueue.deletePlaylist(this.playlistId).catch(() => {});
+    // Loop the current file; the service advances once its repeats are
+    // counted, so the player never moves on by itself.
+    this.loaded = false;
+    if (!(await this.channel.load(tracks, { repeat: AUDIO_REPEAT.TRACK }))) {
+      log.w("Player", "Queue replaced before it loaded");
+      return;
     }
-    const pid = await PlayerQueue.createPlaylist(`athkar-${sessionType}`);
-    try {
-      await PlayerQueue.addTracksToPlaylist(pid, tracks);
-      await PlayerQueue.loadPlaylist(pid);
-      // Loop the current file; we advance to the next step explicitly once its
-      // repeats are counted. The player never auto-advances on its own.
-      await TrackPlayer.setRepeatMode("track");
-    } catch (error) {
-      // A playlist that never loaded has no owner to delete it later.
-      await PlayerQueue.deletePlaylist(pid).catch(() => {});
-      throw error;
-    }
-    await this.syncRate();
-    this.playlistId = pid;
+    this.loaded = true;
     // The order subscriber sees only a loaded queue; this covers a change during the load.
     if (this.athkarStore.settings.groupOrder !== groupOrder) {
       await this.stop();
@@ -260,15 +230,15 @@ class AthkarPlayer {
 
   async play(): Promise<void> {
     await this.initialize();
-    await TrackPlayer.play();
+    await this.channel.play();
   }
 
   async pause(): Promise<void> {
-    await TrackPlayer.pause();
+    await this.channel.pause();
   }
 
   async next(): Promise<void> {
-    if (!this.playlistId) return;
+    if (!this.loaded) return;
     this.clearSmartPauseTimer();
     const nextIndex = this.stepIndex + 1;
     if (nextIndex >= this.plan.length) {
@@ -279,7 +249,7 @@ class AthkarPlayer {
   }
 
   async previous(): Promise<void> {
-    if (!this.playlistId) return;
+    if (!this.loaded) return;
     this.clearSmartPauseTimer();
     // Restart the current step if we're partway through it, else step back.
     if (this.repeatDone === 0 && this.lastPosition < 1.5 && this.stepIndex > 0) {
@@ -292,7 +262,7 @@ class AthkarPlayer {
   async stop(): Promise<void> {
     this.userStopping = true;
     try {
-      await TrackPlayer.pause();
+      await this.channel.pause();
       await this.teardown();
     } finally {
       this.userStopping = false;
@@ -301,24 +271,21 @@ class AthkarPlayer {
   }
 
   async seekTo(seconds: number): Promise<void> {
-    await TrackPlayer.seek(seconds);
+    await this.channel.seek(seconds);
     this.lastPosition = seconds;
     this.store.setPosition(seconds);
   }
 
   async setPlaybackRate(rate: number): Promise<void> {
     this.store.setPlaybackRate(rate);
-    if (!this.initialized) return;
-    try {
-      await TrackPlayer.setPlaybackSpeed(rate);
-    } catch (error) {
-      log.w("Player", `setPlaybackSpeed failed: ${(error as Error)?.message}`);
-    }
+    await this.syncRate();
   }
 
+  // The engine keeps the rate for the next load, and applies it now if this
+  // session plays.
   private async syncRate(): Promise<void> {
     try {
-      await TrackPlayer.setPlaybackSpeed(this.store.playbackRate);
+      await this.channel.setRate(this.store.playbackRate);
     } catch (error) {
       log.w("Player", `syncRate failed: ${(error as Error)?.message}`);
     }
@@ -326,7 +293,7 @@ class AthkarPlayer {
 
   /** Plays the dhikr from its current count; false when no track started. */
   async jumpTo(athkarId: string): Promise<boolean> {
-    if (!this.playlistId) return false;
+    if (!this.loaded) return false;
     const stepIdxs: number[] = [];
     for (let i = 0; i < this.plan.length; i++) {
       if (this.plan[i].athkarId === athkarId) stepIdxs.push(i);
@@ -364,7 +331,7 @@ class AthkarPlayer {
     // Mark the tapped athkar as loading so its list card can show a spinner
     // immediately; cleared when the store leaves the loading state.
     this.athkarStore.setLoadingAthkarId(athkarId);
-    if (this.playlistId) {
+    if (this.loaded) {
       await this.jumpTo(athkarId);
       return;
     }
@@ -414,10 +381,10 @@ class AthkarPlayer {
     this.advancing = true;
     let started = true;
     try {
-      // Select then start: a lone command right after loadPlaylist is dropped
+      // Select then start: a lone command right after a load is dropped
       // before the track is ready, so issue both.
-      await TrackPlayer.playSong(`t${index}`, this.playlistId ?? undefined);
-      await TrackPlayer.play();
+      await this.channel.jumpTo(index);
+      await this.channel.play();
     } catch (error) {
       log.w("Player", `playStep(${index}) failed: ${(error as Error)?.message}`);
       started = false;
@@ -478,7 +445,7 @@ class AthkarPlayer {
   // ─── Native Event Handlers ─────────────────────────────────────────
 
   private onProgress(position: number, duration: number, seeked: boolean): void {
-    if (!this.playlistId) return;
+    if (!this.loaded) return;
     this.store.setPosition(position);
     if (duration > 0) {
       this.store.setDuration(duration);
@@ -490,7 +457,7 @@ class AthkarPlayer {
       return;
     }
 
-    // A backward jump means RepeatMode.track looped the file → one repeat done.
+    // A backward jump means the track repeat looped the file: one repeat done.
     if (duration > 0 && this.lastPosition > position + LOOP_WRAP_DROP) {
       this.lastPosition = position;
       void this.onRepeatComplete();
@@ -501,10 +468,9 @@ class AthkarPlayer {
 
   // Only fires for changes we didn't initiate — i.e. lock-screen / notification
   // controls. Our own repositioning sets `advancing`. Sync our plan position.
-  private onChangeTrack(track: TrackItem): void {
+  private onTrack(index: number): void {
     if (this.advancing) return;
-    const index = this.indexOf(track);
-    if (Number.isNaN(index) || index === this.stepIndex || !this.plan[index]) return;
+    if (index === this.stepIndex || !this.plan[index]) return;
 
     const fromAthkarId = this.plan[this.stepIndex]?.athkarId ?? null;
     this.stepIndex = index;
@@ -514,18 +480,18 @@ class AthkarPlayer {
     this.syncUI(step, step.athkarId !== fromAthkarId, null);
   }
 
-  private onPlaybackStateChange(state: TrackPlayerState): void {
-    if (!this.playlistId) return;
+  private onState(state: AudioState): void {
+    if (!this.loaded) return;
     // Ignore state churn we caused ourselves (repositioning / smart pause).
     if (this.advancing || this.isSmartPausing) return;
 
-    if (state === "playing") {
+    if (state === AUDIO_STATE.PLAYING) {
       this.setPlayerState(PLAYER_STATE.PLAYING);
-    } else if (state === "paused" || state === "stopped") {
+    } else if (state === AUDIO_STATE.PAUSED || state === AUDIO_STATE.STOPPED) {
       // Never treat a stop as end-of-session — completion is our decision. Reflect
       // it only as a pause so the UI stays truthful when the player halts.
       if (!this.userStopping && this.athkarStore.playerState === PLAYER_STATE.PLAYING) {
-        if (state === "stopped") {
+        if (state === AUDIO_STATE.STOPPED) {
           log.w("Player", "Playback stopped unexpectedly mid-session");
         }
         this.setPlayerState(PLAYER_STATE.PAUSED);
@@ -565,16 +531,15 @@ class AthkarPlayer {
 
   private async completeSession(): Promise<void> {
     log.i("Player", "Session complete");
-    await TrackPlayer.pause().catch(() => {});
+    await this.channel.pause().catch(() => {});
     await this.teardown();
   }
 
   private async teardown(): Promise<void> {
     this.clearSmartPauseTimer();
-    if (this.playlistId) {
-      await PlayerQueue.deletePlaylist(this.playlistId).catch(() => {});
-    }
-    this.playlistId = null;
+    const had = this.loaded;
+    this.loaded = false;
+    if (had) await this.channel.clear().catch(() => {});
     this.plan = [];
     this.uniqueAthkarIds = [];
     this.stepIndex = 0;
@@ -587,7 +552,7 @@ class AthkarPlayer {
     this.athkarStore.resetPlaybackState();
     this.store.setPosition(0);
     this.store.setDuration(0);
-    nitroSession.release("athkar");
+    this.channel.release();
   }
 
   // ─── Helpers ───────────────────────────────────────────────────────
@@ -623,7 +588,7 @@ class AthkarPlayer {
     this.setSmartPausing(true);
     try {
       this.setPlayerState(PLAYER_STATE.LOADING);
-      await TrackPlayer.pause();
+      await this.channel.pause();
       return await new Promise<boolean>((resolve) => {
         end = resolve;
         this.endSmartPause = resolve;

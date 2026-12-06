@@ -1,0 +1,451 @@
+import { PermissionsAndroid, Platform } from "react-native";
+import { PlayerQueue, TrackPlayer } from "react-native-nitro-player";
+import type { Reason, RepeatMode, TrackItem, TrackPlayerState } from "react-native-nitro-player";
+
+import {
+  AUDIO_CAUSE,
+  AUDIO_PROGRESS_TICK,
+  AUDIO_REPEAT,
+  AUDIO_STATE,
+  type AudioCause,
+  type AudioOwner,
+  type AudioRepeat,
+  type AudioState,
+} from "@/constants/AudioEngine";
+import { AppLogger } from "@/utils/appLogger";
+
+// The only module that talks to the audio library. Services take turns on its
+// one player through channels; a library change stays inside this file.
+
+const log = AppLogger.create("audio-engine");
+
+export type AudioTrack = {
+  url: string;
+  title: string;
+  artist?: string;
+  album?: string;
+  artwork?: string;
+  duration?: number;
+};
+
+export type AudioEvents = {
+  onState?: (state: AudioState, cause?: AudioCause) => void;
+  /** A new track sounds; END says the one before it played out. */
+  onTrack?: (index: number, cause?: AudioCause) => void;
+  onProgress?: (position: number, duration: number, seeked: boolean) => void;
+  /** Another service takes the player; it waits for this to finish. */
+  onEvict?: () => void | Promise<void>;
+  /** Another service took the player. */
+  onOtherAcquire?: () => void;
+};
+
+export type AudioLoadOptions = { startAt?: number; repeat: AudioRepeat };
+
+/** A service's handle; its commands do nothing while another owns the player */
+export type AudioChannel = {
+  acquire: () => Promise<void>;
+  release: () => void;
+  owns: () => boolean;
+  /** Replaces the queue; false when a newer load or another owner came first. */
+  load: (tracks: AudioTrack[], options: AudioLoadOptions) => Promise<boolean>;
+  /** Plays; after an error, plays the failed track again. */
+  play: () => Promise<void>;
+  pause: () => Promise<void>;
+  seek: (position: number) => Promise<void>;
+  jumpTo: (index: number) => Promise<void>;
+  setRepeat: (repeat: AudioRepeat) => Promise<void>;
+  /** Kept for its queues; applied at once while this service owns the player. */
+  setRate: (rate: number) => Promise<void>;
+  /** Stops the player and forgets the queue. */
+  clear: () => Promise<void>;
+};
+
+export type AudioEngine = {
+  channel: (owner: AudioOwner, events: AudioEvents) => AudioChannel;
+  current: () => AudioOwner | null;
+};
+
+const CAUSE_OF: Record<Reason, AudioCause> = {
+  end: AUDIO_CAUSE.END,
+  error: AUDIO_CAUSE.ERROR,
+  skip: AUDIO_CAUSE.SKIP,
+  repeat: AUDIO_CAUSE.REPEAT,
+  user_action: AUDIO_CAUSE.USER,
+};
+
+const STATE_OF: Record<TrackPlayerState, AudioState> = {
+  playing: AUDIO_STATE.PLAYING,
+  paused: AUDIO_STATE.PAUSED,
+  buffering: AUDIO_STATE.BUFFERING,
+  stopped: AUDIO_STATE.STOPPED,
+};
+
+const REPEAT_MODE: Record<AudioRepeat, RepeatMode> = {
+  [AUDIO_REPEAT.OFF]: "off",
+  [AUDIO_REPEAT.QUEUE]: "Playlist",
+  [AUDIO_REPEAT.TRACK]: "track",
+};
+
+const NORMAL_RATE = 1;
+
+const events: Partial<Record<AudioOwner, AudioEvents>> = {};
+const rates: Partial<Record<AudioOwner, number>> = {};
+let owner: AudioOwner | null = null;
+let started: Promise<void> | null = null;
+let listening = false;
+
+// The queue on the player. Track ids carry the queue's number, so a change
+// reported for a replaced queue is recognised and dropped.
+let playlistId: string | null = null;
+let queue = 0;
+// Bumped by every load, clear and handover: a load that sees a newer value
+// lost the player and deletes its own playlist.
+let loads = 0;
+let current = 0;
+// State and progress carry no queue, so they count only once this queue's
+// track sounds, or its owner plays or jumps on it after the load resolves.
+let armed = false;
+// Set by the queue's end, which Android may report more than once.
+let ended = false;
+let reachedPlaying = false;
+// The furthest position on the sounding track, to tell a played-out track.
+let peak = 0;
+let peakDuration = 0;
+// The track that failed; set until a play, a jump or a load.
+let failed: number | null = null;
+// Library calls the engine is waiting on. A PLAYING while none is pending
+// came from outside the app: the lock screen, a headset, the notification.
+let pending = 0;
+// Set by a replay from outside; until the owner's next command, a play from
+// outside a failed track leaves it paused, so a bad track cannot loop.
+let replayedAlone = false;
+
+const ownerEvents = (): AudioEvents | undefined => (owner ? events[owner] : undefined);
+
+const idOf = (index: number) => `${queue}:${index}`;
+
+const indexOf = (id: string): number | null => {
+  const [of, index] = id.split(":").map(Number);
+  return of === queue && Number.isInteger(index) ? index : null;
+};
+
+const resetTrail = (position = 0) => {
+  peak = position;
+  peakDuration = position === 0 ? 0 : peakDuration;
+};
+
+const tickOf = (duration: number): number => {
+  if (duration > AUDIO_PROGRESS_TICK.LONGEST_FROM) return AUDIO_PROGRESS_TICK.LONGEST_TICK;
+  if (duration > AUDIO_PROGRESS_TICK.LONG_FROM) return AUDIO_PROGRESS_TICK.LONG_TICK;
+  return AUDIO_PROGRESS_TICK.TICK;
+};
+
+// A track played out when the library says "end", or when the change came
+// within a tick or so of its end: iOS may report that as a skip.
+const playedOut = (reason?: Reason): boolean => {
+  if (reason === "end") return true;
+  if (peakDuration <= 0) return false;
+  return peakDuration - peak <= tickOf(peakDuration) * AUDIO_PROGRESS_TICK.END_SLACK_TICKS;
+};
+
+const waitFor = async <T>(call: () => Promise<T>): Promise<T> => {
+  pending += 1;
+  try {
+    return await call();
+  } finally {
+    pending -= 1;
+  }
+};
+
+const onChangeTrack = (track: TrackItem, reason?: Reason): void => {
+  const index = indexOf(track.id);
+  if (index === null || failed !== null) return;
+  const cause = playedOut(reason) ? AUDIO_CAUSE.END : reason && CAUSE_OF[reason];
+  log.d(
+    "Track",
+    `${owner} track ${index} ${reason ?? "?"} → ${cause ?? "?"} peak=${peak}/${peakDuration}`
+  );
+  current = index;
+  armed = true;
+  ended = false;
+  resetTrail();
+  ownerEvents()?.onTrack?.(index, cause);
+};
+
+// Plays the track that failed. If the call throws, the track stays failed,
+// unless the queue changed meanwhile.
+const replay = async (by: AudioOwner): Promise<boolean> => {
+  const index = failed;
+  const pid = playlistId;
+  if (index === null || !pid) return true;
+  const of = queue;
+  failed = null;
+  current = index;
+  resetTrail();
+  try {
+    await waitFor(() => TrackPlayer.playSong(idOf(index), pid));
+  } catch (error) {
+    if (queue === of && failed === null) failed = index;
+    throw error;
+  }
+  return owner === by;
+};
+
+// The library may move to the next track after an error; the engine pauses
+// it there, and the next play goes back to the track that failed.
+const halt = (state: TrackPlayerState, reason: Reason): void => {
+  failed = current;
+  log.w("Player", `${owner} track ${current} failed (state=${state} reason=${reason}); paused`);
+  void waitFor(() => TrackPlayer.pause()).catch(() => {});
+};
+
+// A play from outside the app after an error resumes the track that failed.
+const resume = (): void => {
+  const by = owner;
+  if (!by) return;
+  log.i("Player", `${by} resumed from outside; replaying track ${failed}`);
+  void (async () => {
+    if (await replay(by)) await waitFor(() => TrackPlayer.play());
+  })().catch((error) => log.w("Player", `${by} resume failed: ${String(error)}`));
+};
+
+const onPlaybackStateChange = (nitroState: TrackPlayerState, reason?: Reason): void => {
+  if (!armed) return;
+  const state = STATE_OF[nitroState];
+  const cause = reason && CAUSE_OF[reason];
+  if (failed !== null) {
+    if (state === AUDIO_STATE.PLAYING && pending === 0) {
+      if (replayedAlone) {
+        void waitFor(() => TrackPlayer.pause()).catch(() => {});
+        return;
+      }
+      replayedAlone = true;
+      resume();
+    } else if (cause === AUDIO_CAUSE.ERROR) return;
+    else if (state !== AUDIO_STATE.PAUSED && state !== AUDIO_STATE.STOPPED) return;
+  } else if (cause === AUDIO_CAUSE.ERROR && reason && playlistId) {
+    halt(nitroState, reason);
+  }
+  if (state === AUDIO_STATE.STOPPED && cause === AUDIO_CAUSE.END) {
+    if (ended) return;
+    ended = true;
+  }
+  if (state === AUDIO_STATE.PLAYING) {
+    reachedPlaying = true;
+    ended = false;
+  }
+  ownerEvents()?.onState?.(state, cause);
+};
+
+const onProgress = (position: number, duration: number, seeked?: boolean): void => {
+  if (!armed || failed !== null) return;
+  if (reachedPlaying && (seeked || position >= peak)) {
+    peak = position;
+    peakDuration = duration;
+  }
+  ownerEvents()?.onProgress?.(position, duration, seeked ?? false);
+};
+
+// Deletes the playlists an earlier launch saved, which the library restores.
+const sweep = async (): Promise<void> => {
+  const saved = PlayerQueue.getAllPlaylists();
+  for (const playlist of saved) await PlayerQueue.deletePlaylist(playlist.id).catch(() => {});
+  if (saved.length > 0) log.i("Session", `deleted ${saved.length} saved playlists`);
+};
+
+// Runs on the first acquire, so opening the app never interrupts other audio.
+const start = (): Promise<void> => {
+  started ??= (async () => {
+    if (!listening) {
+      TrackPlayer.onChangeTrack(onChangeTrack);
+      TrackPlayer.onPlaybackStateChange(onPlaybackStateChange);
+      TrackPlayer.onPlaybackProgressChange(onProgress);
+      listening = true;
+    }
+    log.i("Session", "configuring audio session (first activation)");
+    await sweep();
+    await TrackPlayer.configure({
+      showInNotification: true,
+      androidAutoEnabled: false,
+      carPlayEnabled: false,
+    });
+    if (Platform.OS === "android" && Platform.Version >= 33) {
+      await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS).catch(
+        () => {}
+      );
+    }
+  })().catch((error) => {
+    started = null;
+    throw error;
+  });
+  return started;
+};
+
+// Forgets the queue at once, so its late events are dropped, then deletes it.
+const dropQueue = (): Promise<void> => {
+  const id = playlistId;
+  playlistId = null;
+  queue += 1;
+  armed = false;
+  ended = false;
+  failed = null;
+  replayedAlone = false;
+  return id ? PlayerQueue.deletePlaylist(id).catch(() => {}) : Promise.resolve();
+};
+
+// An owner's command lets the engine replay a failed track by itself again.
+const allowed = (by: AudioOwner, command: string): boolean => {
+  if (owner === by) {
+    replayedAlone = false;
+    return true;
+  }
+  log.d("Session", `${by} ${command} ignored: ${owner ?? "no one"} owns the player`);
+  return false;
+};
+
+const acquire = async (by: AudioOwner): Promise<void> => {
+  if (owner !== by) loads += 1;
+  await start();
+  if (owner === by) return;
+  const outgoing = owner;
+  if (outgoing) {
+    log.i("Session", `evicting ${outgoing} for ${by}`);
+    // Paused first, so its audio stops even if its teardown is slow or fails.
+    await TrackPlayer.pause().catch(() => {});
+    try {
+      await events[outgoing]?.onEvict?.();
+    } catch (error) {
+      log.w("Session", `${outgoing} teardown failed: ${String(error)}`);
+    }
+  }
+  owner = by;
+  await dropQueue();
+  for (const [other, handlers] of Object.entries(events)) {
+    if (other !== by) handlers.onOtherAcquire?.();
+  }
+};
+
+const toItem = (track: AudioTrack, id: string): TrackItem => ({
+  id,
+  title: track.title,
+  artist: track.artist ?? "",
+  album: track.album ?? "",
+  duration: track.duration ?? 0,
+  url: track.url,
+  artwork: track.artwork,
+});
+
+const load = async (
+  by: AudioOwner,
+  tracks: AudioTrack[],
+  { startAt, repeat }: AudioLoadOptions
+): Promise<boolean> => {
+  if (!allowed(by, "load")) return false;
+  const seq = ++loads;
+  const dropped = dropQueue();
+  const items = tracks.map((track, i) => toItem(track, idOf(i)));
+  current = startAt ?? 0;
+  reachedPlaying = false;
+  resetTrail();
+  await dropped;
+  const pid = await PlayerQueue.createPlaylist(by);
+  const superseded = async (): Promise<boolean> => {
+    if (seq === loads && owner === by) return false;
+    await PlayerQueue.deletePlaylist(pid).catch(() => {});
+    return true;
+  };
+  // Each step checks the load still holds the player before the next one.
+  const steps = [
+    () => PlayerQueue.addTracksToPlaylist(pid, items),
+    () =>
+      startAt === undefined
+        ? PlayerQueue.loadPlaylist(pid)
+        : PlayerQueue.loadPlaylist(pid, startAt),
+    () => TrackPlayer.setRepeatMode(REPEAT_MODE[repeat]),
+    () => TrackPlayer.setPlaybackSpeed(rates[by] ?? NORMAL_RATE),
+  ];
+  try {
+    for (const step of steps) {
+      await step();
+      if (await superseded()) return false;
+    }
+  } catch (error) {
+    await PlayerQueue.deletePlaylist(pid).catch(() => {});
+    throw error;
+  }
+  playlistId = pid;
+  return true;
+};
+
+const play = async (by: AudioOwner): Promise<void> => {
+  if (!allowed(by, "play")) return;
+  if (playlistId) armed = true;
+  ended = false;
+  if (!(await replay(by))) return;
+  await waitFor(() => TrackPlayer.play());
+};
+
+const jumpTo = async (by: AudioOwner, index: number): Promise<void> => {
+  const pid = playlistId;
+  if (!allowed(by, `jumpTo ${index}`) || !pid) return;
+  const before = failed;
+  const of = queue;
+  failed = null;
+  armed = true;
+  ended = false;
+  current = index;
+  resetTrail();
+  try {
+    await waitFor(() => TrackPlayer.playSong(idOf(index), pid));
+  } catch (error) {
+    if (queue === of && failed === null) failed = before;
+    throw error;
+  }
+};
+
+const seek = async (by: AudioOwner, position: number): Promise<void> => {
+  if (!allowed(by, `seek ${position}`)) return;
+  resetTrail(position);
+  await TrackPlayer.seek(position);
+};
+
+const setRate = async (by: AudioOwner, rate: number): Promise<void> => {
+  rates[by] = rate;
+  if (allowed(by, `setRate ${rate}`)) await TrackPlayer.setPlaybackSpeed(rate);
+};
+
+// Deleting a playlist leaves its track sounding, so the player stops first.
+const clear = async (by: AudioOwner): Promise<void> => {
+  if (!allowed(by, "clear")) return;
+  loads += 1;
+  const paused = waitFor(() => TrackPlayer.pause()).catch(() => {});
+  await Promise.all([paused, dropQueue()]);
+};
+
+const channel = (by: AudioOwner, handlers: AudioEvents): AudioChannel => {
+  events[by] = handlers;
+  return {
+    acquire: () => acquire(by),
+    release: () => {
+      if (owner === by) owner = null;
+    },
+    owns: () => owner === by,
+    load: (tracks, options) => load(by, tracks, options),
+    play: () => play(by),
+    pause: async () => {
+      if (allowed(by, "pause")) await waitFor(() => TrackPlayer.pause());
+    },
+    seek: (position) => seek(by, position),
+    jumpTo: (index) => jumpTo(by, index),
+    setRepeat: async (repeat) => {
+      if (allowed(by, `setRepeat ${repeat}`)) await TrackPlayer.setRepeatMode(REPEAT_MODE[repeat]);
+    },
+    setRate: (rate) => setRate(by, rate),
+    clear: () => clear(by),
+  };
+};
+
+export const audioEngine: AudioEngine = {
+  channel,
+  current: () => owner,
+};

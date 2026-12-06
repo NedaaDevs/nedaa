@@ -1,0 +1,15 @@
+diff --git a/NitroPlayer.podspec b/NitroPlayer.podspec
+index 64762fb18e7fe3a8b270119b62d3aa8aa67d78b8..174aea84f48d24934dd9aaf65d4160d049695b94 100644
+--- a/NitroPlayer.podspec
++++ b/NitroPlayer.podspec
+@@ -28,10 +28,6 @@ Pod::Spec.new do |s|
+   s.dependency 'React-jsi'
+   s.dependency 'React-callinvoker'
+ 
+-  # Google Cast (CAF) — provides GCKCastContext / GCKRemoteMediaClient used by the
+-  # Cast HybridObject. Requires NSBonjourServices + NSLocalNetworkUsageDescription
+-  # (and, for guest mode, NSBluetoothAlwaysUsageDescription) in the host app's Info.plist.
+-  s.dependency 'google-cast-sdk', '~> 4.8'
+ 
+   install_modules_dependencies(s)
+ end
