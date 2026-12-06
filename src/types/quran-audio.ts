@@ -1,3 +1,5 @@
+import type { QURAN_PLAY_ERROR } from "@/constants/QuranListen";
+
 export const QURAN_PLAYER_STATE = {
   IDLE: "idle",
   LOADING: "loading",
@@ -5,6 +7,8 @@ export const QURAN_PLAYER_STATE = {
   PAUSED: "paused",
 } as const;
 export type QuranPlayerState = (typeof QURAN_PLAYER_STATE)[keyof typeof QURAN_PLAYER_STATE];
+
+export type QuranPlayError = (typeof QURAN_PLAY_ERROR)[keyof typeof QURAN_PLAY_ERROR];
 
 // What happens when a surah finishes playing.
 export const QURAN_LISTEN_MODE = {

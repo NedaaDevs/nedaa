@@ -38,7 +38,6 @@ import { ActionsheetOverlay } from "@/components/ui/actionsheet";
 import { useAppCovered, useSheetLayerUp } from "@/components/ui/actionsheet/cover";
 import { OnboardingGate } from "@/components/onboarding/flow/OnboardingGate";
 import { rootScreenLayout } from "@/components/navigation/screen-edge";
-import PlayerBottomSheet from "@/components/athkar/PlayerBottomSheet";
 import CrashReportPrompt from "@/components/CrashReportPrompt";
 import WhatsNewSheet from "@/components/WhatsNewSheet";
 
@@ -119,7 +118,6 @@ function AppShell({ launchedByAlert }: { launchedByAlert: boolean }) {
                 </Stack>
               </OnboardingGate>
             </AlertLaunchContext>
-            <PlayerBottomSheet />
             <CrashReportPrompt />
             <WhatsNewSheet />
           </SafeAreaView>

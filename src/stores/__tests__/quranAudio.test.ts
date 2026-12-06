@@ -62,3 +62,15 @@ describe("quranAudio store", () => {
     expect(useQuranAudioStore.persist.getOptions().version).toBe(1);
   });
 });
+
+describe("where the playing surah comes from", () => {
+  beforeEach(reset);
+
+  it("forgets that the file was on the phone once playback ends", () => {
+    const s = useQuranAudioStore.getState();
+    s.setFromDevice(true);
+    s.resetPlayback();
+
+    expect(useQuranAudioStore.getState().fromDevice).toBe(false);
+  });
+});

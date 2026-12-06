@@ -64,6 +64,8 @@ class AthkarPlayer {
   private userStopping = false;
 
   private smartPauseTimer: ReturnType<typeof setTimeout> | null = null;
+  // Ends the silence's wait: true when it ran out, false when cut short.
+  private endSmartPause: ((ranOut: boolean) => void) | null = null;
 
   private constructor() {}
 
@@ -86,6 +88,12 @@ class AthkarPlayer {
 
   private setPlayerState(state: PlayerState) {
     this.athkarStore.setPlayerState(state);
+  }
+
+  /** Enters or leaves the silence between athkar, here and in the store. */
+  private setSmartPausing(on: boolean) {
+    this.isSmartPausing = on;
+    if (this.athkarStore.smartPausing !== on) this.athkarStore.setSmartPausing(on);
   }
 
   private indexOf(track: TrackItem): number {
@@ -137,7 +145,7 @@ class AthkarPlayer {
     this.manifest = manifest;
     this.sessionType = sessionType;
     this.clearSmartPauseTimer();
-    this.isSmartPausing = false;
+    this.setSmartPausing(false);
     this.advancing = false;
     this.stepIndex = 0;
     this.repeatDone = 0;
@@ -455,16 +463,8 @@ class AthkarPlayer {
     // Smart pause only between different athkar, matching the reading rhythm.
     if (athkarChanged) {
       const pauseMs = this.getSmartPause(this.stepDuration);
-      if (pauseMs > 0) {
-        this.isSmartPausing = true;
-        this.setPlayerState(PLAYER_STATE.LOADING);
-        await TrackPlayer.pause();
-        await new Promise<void>((resolve) => {
-          this.smartPauseTimer = setTimeout(() => resolve(), pauseMs);
-        });
-        this.smartPauseTimer = null;
-        this.isSmartPausing = false;
-      }
+      // A silence cut short hands the step to whatever cut it.
+      if (pauseMs > 0 && !(await this.smartPause(pauseMs))) return;
     }
 
     this.repeatDone = 0;
@@ -581,7 +581,7 @@ class AthkarPlayer {
     this.repeatDone = 0;
     this.lastPosition = 0;
     this.stepDuration = 0;
-    this.isSmartPausing = false;
+    this.setSmartPausing(false);
     this.advancing = false;
 
     this.athkarStore.resetPlaybackState();
@@ -617,10 +617,36 @@ class AthkarPlayer {
     return getLocalizedName(reciter.name, i18n.language) || this.reciterId;
   }
 
+  /** Holds the silence between athkar; false if it was cut short. */
+  private async smartPause(ms: number): Promise<boolean> {
+    let end = null as ((ranOut: boolean) => void) | null;
+    this.setSmartPausing(true);
+    try {
+      this.setPlayerState(PLAYER_STATE.LOADING);
+      await TrackPlayer.pause();
+      return await new Promise<boolean>((resolve) => {
+        end = resolve;
+        this.endSmartPause = resolve;
+        this.smartPauseTimer = setTimeout(() => resolve(true), ms);
+      });
+    } finally {
+      // A cut has ended it already; a failed pause or the full wait ends here.
+      if (end === null || this.endSmartPause === end) {
+        this.endSmartPause = null;
+        this.smartPauseTimer = null;
+        this.setSmartPausing(false);
+      }
+    }
+  }
+
+  // A silence cut short never reaches its own end, so it ends here.
   private clearSmartPauseTimer() {
     if (this.smartPauseTimer) {
       clearTimeout(this.smartPauseTimer);
       this.smartPauseTimer = null;
+      this.endSmartPause?.(false);
+      this.endSmartPause = null;
+      this.setSmartPausing(false);
     }
   }
 

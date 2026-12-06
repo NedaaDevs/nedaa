@@ -231,6 +231,7 @@ export const useAthkarStore = create<AthkarStore>()(
         // Audio playback state (sole writer: player singleton)
         playerState: "idle",
         loadingAthkarId: null,
+        smartPausing: false,
         currentAthkarId: null,
         currentThikrId: null,
         repeatProgress: { current: 0, total: 0 },
@@ -504,6 +505,7 @@ export const useAthkarStore = create<AthkarStore>()(
             loadingAthkarId: playerState === PLAYER_STATE.LOADING ? s.loadingAthkarId : null,
           })),
         setLoadingAthkarId: (loadingAthkarId) => set({ loadingAthkarId }),
+        setSmartPausing: (smartPausing) => set({ smartPausing }),
         setCurrentTrack: (thikrId, athkarId) =>
           set({ currentThikrId: thikrId, currentAthkarId: athkarId }),
         setRepeatProgress: (repeatProgress) => set({ repeatProgress }),
@@ -565,6 +567,7 @@ export const useAthkarStore = create<AthkarStore>()(
           set({
             playerState: "idle",
             loadingAthkarId: null,
+            smartPausing: false,
             currentAthkarId: null,
             currentThikrId: null,
             repeatProgress: { current: 0, total: 0 },

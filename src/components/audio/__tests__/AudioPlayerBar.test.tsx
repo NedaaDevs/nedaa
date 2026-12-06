@@ -1,0 +1,178 @@
+import { AccessibilityInfo } from "react-native";
+import { screen, userEvent } from "@testing-library/react-native";
+
+import { AudioPlayerBar } from "@/components/audio/AudioPlayerBar";
+import {
+  AUDIO_PLAYER_PART,
+  AUDIO_PLAYER_STATE,
+  AUDIO_PROGRESS,
+  AUDIO_SOURCE,
+} from "@/constants/AudioPlayer";
+import i18n from "@/localization/i18n";
+import { type AudioViewFields, failedView, liveView } from "@/test-helpers/audioPlayerView";
+import { renderWithTheme } from "@/test-helpers/theme";
+import { type AudioPlayerState } from "@/types/audioPlayer";
+
+jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+
+const t = i18n.t.bind(i18n);
+
+const viewIn = (state: AudioPlayerState, more: Partial<AudioViewFields> = {}) =>
+  state === AUDIO_PLAYER_STATE.ERROR ? failedView(more) : liveView(state, more);
+
+const onOpen = jest.fn();
+
+beforeEach(() => jest.clearAllMocks());
+
+describe("AudioPlayerBar", () => {
+  it("is one audio player group whose body opens the sheet", async () => {
+    await renderWithTheme(
+      <AudioPlayerBar view={viewIn(AUDIO_PLAYER_STATE.PLAYING)} onOpen={onOpen} />
+    );
+
+    expect(screen.getByTestId(AUDIO_PLAYER_PART.BAR).props.accessibilityLabel).toBe(
+      t("audioPlayer.group")
+    );
+    await userEvent.press(screen.getByTestId(AUDIO_PLAYER_PART.BAR_BODY));
+    expect(onOpen).toHaveBeenCalled();
+    expect(screen.getByText("Surah Al-Kahf")).toBeOnTheScreen();
+    expect(screen.getByText("Abdullah Al-Zahrani")).toBeOnTheScreen();
+  });
+
+  it("pauses while playing and plays while paused, saying so", async () => {
+    const view = viewIn(AUDIO_PLAYER_STATE.PLAYING);
+    const { rerender } = await renderWithTheme(<AudioPlayerBar view={view} onOpen={onOpen} />);
+    await userEvent.press(screen.getByLabelText(t("audioPlayer.pause")));
+    expect(view.onPause).toHaveBeenCalled();
+
+    const paused = viewIn(AUDIO_PLAYER_STATE.PAUSED);
+    await rerender(<AudioPlayerBar view={paused} onOpen={onOpen} />);
+    await userEvent.press(screen.getByLabelText(t("audioPlayer.play")));
+    expect(paused.onPlay).toHaveBeenCalled();
+    expect(
+      screen.getByText(t("audioPlayer.paused", { line: "Abdullah Al-Zahrani" }))
+    ).toBeOnTheScreen();
+  });
+
+  it("says the audio is being prepared and holds play until it is", async () => {
+    await renderWithTheme(
+      <AudioPlayerBar view={viewIn(AUDIO_PLAYER_STATE.LOADING)} onOpen={onOpen} />
+    );
+
+    expect(screen.getByText(t("audioPlayer.preparing"))).toBeOnTheScreen();
+    expect(screen.getByTestId(AUDIO_PLAYER_PART.PLAY)).toBeDisabled();
+  });
+
+  it("rests silently between items, with play held as it was", async () => {
+    const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockClear();
+    const { rerender } = await renderWithTheme(
+      <AudioPlayerBar view={viewIn(AUDIO_PLAYER_STATE.PLAYING)} onOpen={onOpen} />
+    );
+    await rerender(
+      <AudioPlayerBar
+        view={viewIn(AUDIO_PLAYER_STATE.LOADING, { between: true })}
+        onOpen={onOpen}
+      />
+    );
+
+    expect(screen.queryByText(t("audioPlayer.preparing"))).toBeNull();
+    expect(screen.getByText("Abdullah Al-Zahrani")).toBeOnTheScreen();
+    expect(announce).not.toHaveBeenCalled();
+    const play = screen.getByTestId(AUDIO_PLAYER_PART.PLAY);
+    expect(play).toBeDisabled();
+    expect(play.props.accessibilityLabel).toBe(t("audioPlayer.play"));
+  });
+
+  it("turns play into Try again when the audio could not play", async () => {
+    const view = viewIn(AUDIO_PLAYER_STATE.ERROR);
+    await renderWithTheme(<AudioPlayerBar view={view} onOpen={onOpen} />);
+
+    expect(screen.getByText(t("audioPlayer.couldNotPlay"))).toBeOnTheScreen();
+    await userEvent.press(screen.getByLabelText(t("audioPlayer.tryAgain")));
+    expect(view.error!.onRetry).toHaveBeenCalled();
+  });
+
+  it("writes Paused alone when there is no line to follow it", async () => {
+    await renderWithTheme(
+      <AudioPlayerBar view={viewIn(AUDIO_PLAYER_STATE.PAUSED, { line: "" })} onOpen={onOpen} />
+    );
+
+    expect(screen.getByText(t("audioPlayer.pausedOnly"))).toBeOnTheScreen();
+  });
+
+  it("tells a reader how far the audio has come", async () => {
+    await renderWithTheme(
+      <AudioPlayerBar view={viewIn(AUDIO_PLAYER_STATE.PLAYING)} onOpen={onOpen} />
+    );
+
+    // 30 of 600 seconds.
+    expect(screen.getByTestId(AUDIO_PLAYER_PART.BAR_BODY).props.accessibilityValue).toEqual({
+      min: 0,
+      max: 100,
+      now: 5,
+    });
+  });
+
+  it("speaks a change of state once, and not each new line", async () => {
+    const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockClear();
+    const athkar = (state: AudioPlayerState, line: string) =>
+      viewIn(state, {
+        source: AUDIO_SOURCE.ATHKAR,
+        line,
+        progress: { kind: AUDIO_PROGRESS.ITEMS, fraction: 0.1, caption: line },
+      });
+    const { rerender } = await renderWithTheme(
+      <AudioPlayerBar view={athkar(AUDIO_PLAYER_STATE.PLAYING, "Thikr 1 of 24")} onOpen={onOpen} />
+    );
+    await rerender(
+      <AudioPlayerBar view={athkar(AUDIO_PLAYER_STATE.PLAYING, "Thikr 2 of 24")} onOpen={onOpen} />
+    );
+    expect(announce).not.toHaveBeenCalled();
+
+    await rerender(
+      <AudioPlayerBar view={athkar(AUDIO_PLAYER_STATE.PAUSED, "Thikr 2 of 24")} onOpen={onOpen} />
+    );
+    expect(announce).toHaveBeenLastCalledWith(t("audioPlayer.pausedOnly"));
+
+    await rerender(<AudioPlayerBar view={viewIn(AUDIO_PLAYER_STATE.ERROR)} onOpen={onOpen} />);
+    await rerender(<AudioPlayerBar view={viewIn(AUDIO_PLAYER_STATE.ERROR)} onOpen={onOpen} />);
+    expect(
+      announce.mock.calls.filter(([said]) => said === t("audioPlayer.couldNotPlay"))
+    ).toHaveLength(1);
+    // The written line is not a live region of its own.
+    expect(
+      screen.getByText(t("audioPlayer.couldNotPlay")).props.accessibilityLiveRegion
+    ).toBeUndefined();
+  });
+
+  it("stops from the bar", async () => {
+    const view = viewIn(AUDIO_PLAYER_STATE.PLAYING);
+    await renderWithTheme(<AudioPlayerBar view={view} onOpen={onOpen} />);
+
+    await userEvent.press(screen.getByLabelText(t("common.stop")));
+    expect(view.onStop).toHaveBeenCalled();
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it("writes a passing note in place of its line", async () => {
+    const note = "Athkar audio stopped. Now playing: Surah Al-Kahf.";
+    await renderWithTheme(
+      <AudioPlayerBar view={viewIn(AUDIO_PLAYER_STATE.LOADING, { note })} onOpen={onOpen} />
+    );
+
+    expect(screen.getByText(note)).toBeOnTheScreen();
+    expect(screen.queryByText(t("audioPlayer.preparing"))).toBeNull();
+  });
+
+  it("writes and says a failure over a passing note", async () => {
+    const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockClear();
+    const note = "Athkar audio stopped. Now playing: Surah Al-Kahf.";
+    await renderWithTheme(
+      <AudioPlayerBar view={viewIn(AUDIO_PLAYER_STATE.ERROR, { note })} onOpen={onOpen} />
+    );
+
+    expect(screen.getByText(t("audioPlayer.couldNotPlay"))).toBeOnTheScreen();
+    expect(screen.queryByText(note)).toBeNull();
+    expect(announce).toHaveBeenLastCalledWith(t("audioPlayer.couldNotPlay"));
+  });
+});

@@ -10,7 +10,6 @@ import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 import { HStack } from "@/components/ui/hstack";
 import { Pressable } from "@/components/ui/pressable";
-import { Switch } from "@/components/ui/switch";
 import { Divider } from "@/components/ui/divider";
 import { Icon } from "@/components/ui/icon";
 import { Button } from "@/components/ui/button";
@@ -44,10 +43,8 @@ const AudioSettings: FC = () => {
   const {
     playbackMode,
     selectedReciterId,
-    comfortMode,
     setPlaybackMode,
     selectReciter,
-    toggleComfortMode,
     setOnboardingCompleted,
   } = useAthkarAudioStore();
 
@@ -380,32 +377,6 @@ const AudioSettings: FC = () => {
                 </Pressable>
               ))}
             </VStack>
-          </VStack>
-
-          <Divider />
-
-          {/* Accessibility */}
-          <VStack gap="$3">
-            <Text size="sm" fontWeight="600" color="$typographySecondary">
-              {t("settings.athkarAudio.accessibility")}
-            </Text>
-            <Card>
-              <HStack justifyContent="space-between" alignItems="center">
-                <VStack flex={1} marginEnd="$4">
-                  <Text fontWeight="500" color="$typography">
-                    {t("settings.athkarAudio.comfortMode")}
-                  </Text>
-                  <Text size="sm" color="$typographySecondary" marginTop="$1">
-                    {t("settings.athkarAudio.comfortModeDesc")}
-                  </Text>
-                </VStack>
-                <Switch
-                  value={comfortMode}
-                  onValueChange={toggleComfortMode}
-                  accessibilityLabel={t("settings.athkarAudio.comfortMode")}
-                />
-              </HStack>
-            </Card>
           </VStack>
 
           <Divider />

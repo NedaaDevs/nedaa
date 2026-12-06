@@ -26,7 +26,7 @@ import { recitationStyleKey, spokenSize } from "@/utils/quranListen";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
-jest.mock("@/components/quran/listen/QuranMiniPlayer", () => ({ QuranMiniPlayer: () => null }));
+jest.mock("@/components/audio/AudioPlayer", () => ({ AudioPlayer: () => null }));
 jest.mock("@/hooks/useSpendsMobileData", () => ({ useSpendsMobileData: jest.fn(() => false) }));
 jest.mock("@/hooks/useIsOffline", () => ({ useIsOffline: jest.fn(() => false) }));
 jest.mock("expo-file-system", () => ({

@@ -87,3 +87,9 @@ export const QURAN_LISTEN_TEST_ID = {
   FIRST_VISIT: "quran-listen-first-visit",
   DOWNLOAD_ALL: "quran-listen-download-all",
 } as const;
+
+/** Why a surah could not play: the connection, or a saved file that won't open. */
+export const QURAN_PLAY_ERROR = {
+  STREAM: "stream",
+  DOWNLOAD: "download",
+} as const;

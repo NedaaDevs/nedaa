@@ -50,7 +50,6 @@ jest.mock("@/contexts/PhaseContext", () => ({
   usePrayerPhaseSource: () => undefined,
 }));
 jest.mock("@/components/ToastHost", () => ({ ToastHost: () => null }));
-jest.mock("@/components/athkar/PlayerBottomSheet", () => () => null);
 jest.mock("@/components/CrashReportPrompt", () => () => null);
 jest.mock("@/components/WhatsNewSheet", () => () => null);
 jest.mock("@gorhom/bottom-sheet", () => ({ BottomSheetModalProvider: passThrough }));

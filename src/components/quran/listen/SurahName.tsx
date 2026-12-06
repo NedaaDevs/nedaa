@@ -2,7 +2,7 @@ import { Text } from "@/components/ui/text";
 import { metadataFontFamily } from "@/utils/surahName";
 
 /** Arabic names in the Quran font read small at the Latin size. */
-const SCRIPT_NAME_SIZE = { md: 20, lg: 22 } as const;
+const SCRIPT_NAME_SIZE = { md: 20, lg: 22, "2xl": 30 } as const;
 
 type Props = { name: string; size: keyof typeof SCRIPT_NAME_SIZE };
 
