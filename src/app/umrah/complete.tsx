@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "expo-router";
-import { ScrollView, type HostInstance } from "react-native";
+import { type HostInstance } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Smartphone, TriangleAlert } from "lucide-react-native";
 
 import DhikrWord from "@/components/alarm/challenges/DhikrWord";
-import { Background } from "@/components/ui/background";
+import { Box } from "@/components/ui/box";
 import { Button } from "@/components/ui/button";
 import { centredOnExpanded, EXPANDED_WIDTH } from "@/components/ui/expanded";
 import { HStack } from "@/components/ui/hstack";
@@ -16,12 +17,14 @@ import { SpokenStatus } from "@/components/ui/live-region";
 import { NOTICE_LINE, NoticeCard, noticeLabel } from "@/components/ui/notice-card";
 import { ScreenContent } from "@/components/ui/screen-content";
 import { ScreenHeader } from "@/components/ui/screen-header";
+import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 import { UmrahCorrectionSheet } from "@/components/umrah/UmrahCorrectionSheet";
 import { UMRAH_RECORD_TIMES_PART, UmrahRecordTimes } from "@/components/umrah/UmrahRecordTimes";
 import { UmrahStepBar } from "@/components/umrah/UmrahStepBar";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { BelowFixedBar } from "@/contexts/UnderStatusBarContext";
 import { AppLocale } from "@/enums/app";
 import { UMRAH_SAVE_STATE, type UmrahSaveState } from "@/enums/umrah";
 import { useUmrahRecordDates } from "@/hooks/useUmrahRecordDates";
@@ -98,6 +101,7 @@ const useFinishedRecord = () => {
 const UmrahFinishScreen = () => {
   const { t } = useTranslation();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { record, saveState, retrying, retry } = useFinishedRecord();
   const correctRecord = useUmrahGuideStore((state) => state.correctRecord);
   const [correctingSince, setCorrectingSince] = useState<Date | null>(null);
@@ -107,7 +111,8 @@ const UmrahFinishScreen = () => {
   // A saved correction hands focus to its line, which reads the change.
   const correctionLine = useRef<HostInstance | null>(null);
   const failed = saveState === UMRAH_SAVE_STATE.FAILED;
-  const done = () => router.replace(BACK_DESTINATION.TOOLS.href);
+  // Closes the guide's screens under this one, not only this one.
+  const done = () => router.dismissTo(BACK_DESTINATION.TOOLS.href);
   // Offered once saved; a failed save keeps the screen on Try again.
   const correctable = record !== null && isCorrectable(record) && !failed;
 
@@ -127,19 +132,27 @@ const UmrahFinishScreen = () => {
   };
 
   return (
-    <Background>
-      <ScreenHeader
-        variant="bar"
-        title={t("umrah.finish.title")}
-        back={{ to: BACK_DESTINATION.UMRAH }}
-      />
-      <ScrollView>
-        <ScreenContent gap="$group" paddingTop="$2" paddingBottom="$section">
-          {record ? <Top record={record} /> : null}
-          {record ? <Status saveState={saveState} /> : null}
-          {record ? <UmrahRecordTimes record={record} lineRef={correctionLine} /> : null}
-        </ScreenContent>
-      </ScrollView>
+    <ScreenSky>
+      <Box paddingTop={insets.top}>
+        <SkyOccluder>
+          <ScreenHeader
+            variant="bar"
+            title={t("umrah.finish.title")}
+            back={{ to: BACK_DESTINATION.UMRAH }}
+          />
+        </SkyOccluder>
+      </Box>
+      <BelowFixedBar>
+        <SkyScrollView>
+          <SkyOccluder column>
+            <ScreenContent gap="$group" paddingTop="$2" paddingBottom="$section">
+              {record ? <Top record={record} /> : null}
+              {record ? <Status saveState={saveState} /> : null}
+              {record ? <UmrahRecordTimes record={record} lineRef={correctionLine} /> : null}
+            </ScreenContent>
+          </SkyOccluder>
+        </SkyScrollView>
+      </BelowFixedBar>
       {/* Silent while it retries, so a second failure is said again. */}
       <SpokenStatus message={retrying ? null : spokenStatus(saveState, t)} />
 
@@ -193,7 +206,7 @@ const UmrahFinishScreen = () => {
           finalFocusRef={justCorrected ? correctionLine : opener}
         />
       ) : null}
-    </Background>
+    </ScreenSky>
   );
 };
 
@@ -240,7 +253,7 @@ const Top = ({ record }: { record: UmrahRecord }) => {
       </DhikrWord>
       {/* The Arabic already says it to an Arabic reader. */}
       {locale === AppLocale.AR ? null : (
-        <Text size="label" typography="body" color="$muted" textAlign="center">
+        <Text size="label" typography="body" color="$mutedSky" textAlign="center">
           {t("umrah.finish.acceptMeaning")}
         </Text>
       )}
@@ -263,7 +276,7 @@ const Top = ({ record }: { record: UmrahRecord }) => {
           {dates.hijri.shown}
         </Text>
       ) : null}
-      <Text size="label" color="$muted" textAlign="center">
+      <Text size="label" color="$mutedSky" textAlign="center">
         {dates.gregorian}
       </Text>
     </VStack>
@@ -294,8 +307,8 @@ const Status = ({ saveState }: { saveState: UmrahSaveState }) => {
       alignItems="center"
       justifyContent="center"
       gap="$2">
-      {saving ? null : <Icon as={Smartphone} size="sm" color="$muted" />}
-      <Text size="label" bold color="$muted">
+      {saving ? null : <Icon as={Smartphone} size="sm" color="$mutedSky" />}
+      <Text size="label" bold color="$mutedSky">
         {words}
       </Text>
     </HStack>

@@ -27,6 +27,21 @@ const GESTURE_BUILDER_DEPRECATIONS = {
   ],
 };
 
+// Routes in this list may import the opaque ground: alarm-complete draws its
+// own themed ground; the rest are debug tools.
+const OPAQUE_GROUND_ROUTES = [
+  "src/app/alarm-complete.tsx",
+  "src/app/settings/alarm-debug.tsx",
+  "src/app/settings/athkar-audio-debug.tsx",
+  "src/app/settings/background-debug.tsx",
+  "src/app/settings/diagnostics-debug.tsx",
+  "src/app/settings/quran-audio-debug.tsx",
+  "src/app/settings/widgets-debug.tsx",
+];
+
+const OPAQUE_GROUND_MESSAGE =
+  "Routes may not import OpaqueBackground unless listed in OPAQUE_GROUND_ROUTES.";
+
 module.exports = defineConfig([
   expoConfig,
   {
@@ -95,6 +110,24 @@ module.exports = defineConfig([
     ],
     rules: {
       "no-restricted-syntax": "off",
+    },
+  },
+  {
+    files: ["src/app/**/*.{ts,tsx}"],
+    ignores: ["src/app/**/__tests__/**", ...OPAQUE_GROUND_ROUTES],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              // The alias or a relative path, with or without /index.
+              regex: "(^@/|/)components/ui/background(/index)?$",
+              message: OPAQUE_GROUND_MESSAGE,
+            },
+          ],
+        },
+      ],
     },
   },
   {

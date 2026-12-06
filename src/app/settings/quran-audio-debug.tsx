@@ -12,7 +12,7 @@ import { Card } from "@/components/ui/card";
 import { ScreenHeader } from "@/components/ui/screen-header";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { DEBUG_SCREEN } from "@/constants/DebugScreens";
-import { Background } from "@/components/ui/background";
+import { OpaqueBackground } from "@/components/ui/background";
 
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
@@ -82,7 +82,7 @@ const QuranAudioDebugScreen = () => {
   ];
 
   return (
-    <Background>
+    <OpaqueBackground>
       <ScreenHeader
         title={DEBUG_SCREEN.QURAN_AUDIO.label}
         back={{ fallback: BACK_DESTINATION.SETTINGS_ABOUT }}
@@ -220,7 +220,7 @@ const QuranAudioDebugScreen = () => {
           </Card>
         </VStack>
       </ScrollView>
-    </Background>
+    </OpaqueBackground>
   );
 };
 

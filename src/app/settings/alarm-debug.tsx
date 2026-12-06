@@ -12,7 +12,7 @@ import { Card } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { ScreenHeader } from "@/components/ui/screen-header";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
-import { Background } from "@/components/ui/background";
+import { OpaqueBackground } from "@/components/ui/background";
 import SoundPicker from "@/components/alarm/SoundPicker";
 
 import * as ExpoAlarm from "expo-alarm";
@@ -311,7 +311,7 @@ const AlarmDebugScreen = () => {
   };
 
   return (
-    <Background>
+    <OpaqueBackground>
       <ScreenHeader title="Alarm Debug" back={{ fallback: BACK_DESTINATION.SETTINGS }} />
 
       <ScrollView
@@ -951,7 +951,7 @@ const AlarmDebugScreen = () => {
           </Button>
         </VStack>
       </ScrollView>
-    </Background>
+    </OpaqueBackground>
   );
 };
 

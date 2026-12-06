@@ -54,9 +54,9 @@ export const UmrahNoteLine = ({ shown, spoken, testID, ref }: NoteProps) => (
     gap="$2"
     alignItems="flex-start">
     <Box paddingTop="$0.5">
-      <Icon as={Info} size="sm" color="$muted" />
+      <Icon as={Info} size="sm" color="$mutedSky" />
     </Box>
-    <Text flex={1} size="label" typography="helper" color="$muted">
+    <Text flex={1} size="label" typography="helper" color="$mutedSky">
       {shown}
     </Text>
   </HStack>

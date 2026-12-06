@@ -123,7 +123,7 @@ const NotificationTypePanel: FC<Props> = ({
 
   return (
     <>
-      <Card variant="grouped" marginHorizontal="$4">
+      <Card variant="grouped">
         {/* Header */}
         <HStack alignItems="center" paddingEnd="$4" backgroundColor="$backgroundMuted">
           {/* The switch sits beside the button: inside it, a reader could not reach it. */}

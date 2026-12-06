@@ -1,15 +1,15 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Background } from "@/components/ui/background";
-import { centredOnExpanded, EXPANDED_WIDTH } from "@/components/ui/expanded";
+import { Box } from "@/components/ui/box";
 import { ScreenHeader } from "@/components/ui/screen-header";
+import { ScreenContent } from "@/components/ui/screen-content";
+import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
 import { SegmentedChoice } from "@/components/ui/segmented-choice";
-import { VStack } from "@/components/ui/vstack";
 import { IhramGarments } from "@/components/umrah/IhramGarments";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { BelowFixedBar } from "@/contexts/UnderStatusBarContext";
 import { UMRAH_AUDIENCE_TEXT } from "@/constants/UmrahGuide";
 import { UMRAH_AUDIENCE } from "@/enums/umrah";
 import { useUmrahGuideStore } from "@/stores/umrahGuide";
@@ -30,31 +30,35 @@ const PrepareIhramScreen = () => {
   const oneSet = audience === UMRAH_AUDIENCE.MAN || audience === UMRAH_AUDIENCE.WOMAN;
 
   return (
-    <Background>
-      <ScreenHeader
-        variant="bar"
-        title={t("umrah.prepare.garments.title")}
-        back={{ fallback: BACK_DESTINATION.UMRAH_PREPARE }}
-      />
-      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom }}>
-        <VStack
-          padding="$group"
-          paddingBottom="$section"
-          gap="$section"
-          {...centredOnExpanded(EXPANDED_WIDTH.COLUMN)}>
-          {oneSet ? (
-            <SegmentedChoice
-              options={ONE_SET}
-              value={shown}
-              onChange={setShown}
-              accessibilityLabel={t("umrah.prepare.garments.for")}
-              label={(option) => t(UMRAH_AUDIENCE_TEXT[option].title)}
-            />
-          ) : null}
-          <IhramGarments audience={oneSet ? shown : audience} />
-        </VStack>
-      </ScrollView>
-    </Background>
+    <ScreenSky>
+      <Box paddingTop={insets.top}>
+        <SkyOccluder>
+          <ScreenHeader
+            variant="bar"
+            title={t("umrah.prepare.garments.title")}
+            back={{ fallback: BACK_DESTINATION.UMRAH_PREPARE }}
+          />
+        </SkyOccluder>
+      </Box>
+      <BelowFixedBar>
+        <SkyScrollView contentContainerStyle={{ paddingBottom: insets.bottom }}>
+          <SkyOccluder column>
+            <ScreenContent paddingTop="$group" paddingBottom="$section" gap="$section">
+              {oneSet ? (
+                <SegmentedChoice
+                  options={ONE_SET}
+                  value={shown}
+                  onChange={setShown}
+                  accessibilityLabel={t("umrah.prepare.garments.for")}
+                  label={(option) => t(UMRAH_AUDIENCE_TEXT[option].title)}
+                />
+              ) : null}
+              <IhramGarments audience={oneSet ? shown : audience} />
+            </ScreenContent>
+          </SkyOccluder>
+        </SkyScrollView>
+      </BelowFixedBar>
+    </ScreenSky>
   );
 };
 

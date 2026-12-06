@@ -1,14 +1,16 @@
-import React from "react";
+import React, { use } from "react";
 import { Platform, Text, View } from "react-native";
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
 
+import { SCREEN_GUTTER, ScreenGutterContext } from "@/components/ui/screen-content";
 import {
   SkyOccluderContext,
   SkyOccluder,
   SkyScrollView,
+  SkyStaticView,
 } from "@/components/ui/sky-background/occluder";
 import { SKY_PART } from "@/components/ui/sky-background/parts";
-import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
+import { BelowFixedBar, UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
 import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
 import { AppDirection, PlatformType } from "@/enums/app";
 import { renderWithTheme } from "@/test-helpers/theme";
@@ -134,6 +136,18 @@ describe("SkyScrollView", () => {
       });
     });
 
+    it("draws its content whole below a fixed bar", async () => {
+      await renderWithTheme(
+        <UnderStatusBarContext value={INSET_TOP}>
+          <BelowFixedBar>
+            <SkyScrollView testID={SCROLL} />
+          </BelowFixedBar>
+        </UnderStatusBarContext>
+      );
+
+      expect(screen.queryByTestId(SKY_PART.STATUS_BAR_MASK)).toBeNull();
+    });
+
     // Onboarding pads its frame clear of the status bar.
     it("draws its content whole below a padded top", async () => {
       await renderUnder(null);
@@ -159,5 +173,21 @@ describe("SkyScrollView", () => {
         expect(screen.getByTestId(SCROLL)).toHaveProp("fadingEdgeLength", { start: 24, end: 0 });
       });
     });
+  });
+});
+
+describe("SkyStaticView", () => {
+  const GUTTER = "gutter";
+  const Gutter = () => <Text testID={GUTTER}>{use(ScreenGutterContext)}</Text>;
+
+  // A state that does not scroll keeps the header where the scrolling one has it.
+  it("sets its header in the screen gutter", async () => {
+    await renderWithTheme(
+      <SkyStaticView>
+        <Gutter />
+      </SkyStaticView>
+    );
+
+    expect(screen.getByTestId(GUTTER)).toHaveTextContent(SCREEN_GUTTER);
   });
 });

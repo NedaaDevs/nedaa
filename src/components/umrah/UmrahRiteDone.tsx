@@ -1,5 +1,4 @@
 import { useTranslation } from "react-i18next";
-import { ScrollView } from "react-native";
 import { MotiView } from "moti";
 import { Check, Clock } from "lucide-react-native";
 
@@ -9,6 +8,7 @@ import { Card } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { SpokenStatus } from "@/components/ui/live-region";
 import { ScreenContent } from "@/components/ui/screen-content";
+import { SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 import { UmrahStepBar } from "@/components/umrah/UmrahStepBar";
@@ -83,30 +83,32 @@ export const UmrahRiteDone = ({
   };
   return (
     <>
-      <ScrollView>
-        <ScreenContent gap="$group" paddingTop="$2" paddingBottom="$section">
-          {resting && span ? (
-            <Resting ahead={ahead} next={next} restBegan={span.end} />
-          ) : (
-            <>
-              <VStack alignItems="center" gap="$1" paddingVertical="$2">
-                <Tick resting={false} />
-                <Title>{done}</Title>
-                {span ? <UmrahRiteTime rite={rite} span={span} centered /> : null}
-              </VStack>
-              <AheadCard
-                kicker={t("umrah.step.next")}
-                title={ahead.name}
-                body={t(next.subtitleKey)}
-                spoken={t("a11y.sentences", {
-                  first: ahead.nextLine,
-                  second: t(next.subtitleKey),
-                })}
-              />
-            </>
-          )}
-        </ScreenContent>
-      </ScrollView>
+      <SkyScrollView>
+        <SkyOccluder column>
+          <ScreenContent gap="$group" paddingTop="$2" paddingBottom="$section">
+            {resting && span ? (
+              <Resting ahead={ahead} next={next} restBegan={span.end} />
+            ) : (
+              <>
+                <VStack alignItems="center" gap="$1" paddingVertical="$2">
+                  <Tick resting={false} />
+                  <Title>{done}</Title>
+                  {span ? <UmrahRiteTime rite={rite} span={span} centered onSky /> : null}
+                </VStack>
+                <AheadCard
+                  kicker={t("umrah.step.next")}
+                  title={ahead.name}
+                  body={t(next.subtitleKey)}
+                  spoken={t("a11y.sentences", {
+                    first: ahead.nextLine,
+                    second: t(next.subtitleKey),
+                  })}
+                />
+              </>
+            )}
+          </ScreenContent>
+        </SkyOccluder>
+      </SkyScrollView>
       <SpokenStatus message={announcement()} queue />
 
       <UmrahStepBar>
@@ -165,7 +167,7 @@ const Resting = ({ ahead, next, restBegan }: RestingProps) => {
         <Title>{ahead.resting}</Title>
         <UmrahRestBegan at={restBegan} textAlign="center" />
       </VStack>
-      <Text size="xl" typography="body" color="$muted">
+      <Text size="xl" typography="body" color="$mutedSky">
         {t("umrah.rest.note", { rite: ahead.name })}
       </Text>
       {firstStep ? (
@@ -190,14 +192,14 @@ type AheadCardProps = { kicker: string; title: string; body: string | null; spok
 /** What comes next, read as one line: the next rite, or its first step. */
 const AheadCard = ({ kicker, title, body, spoken }: AheadCardProps) => (
   <Card variant="outline" gap="$1" accessible accessibilityLabel={spoken}>
-    <Text size="md" bold typography="helper" color="$muted">
+    <Text size="md" bold typography="helper" color="$mutedSky">
       {kicker}
     </Text>
     <Text size="headline" bold typography="title" color="$fg">
       {title}
     </Text>
     {body ? (
-      <Text size="label" typography="body" color="$muted">
+      <Text size="label" typography="body" color="$mutedSky">
         {body}
       </Text>
     ) : null}

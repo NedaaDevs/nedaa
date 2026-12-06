@@ -1,6 +1,6 @@
 import { FC, useState, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, ScrollView } from "react-native";
+import { Alert } from "react-native";
 import { router } from "expo-router";
 import * as Application from "expo-application";
 
@@ -272,13 +272,11 @@ const AudioSettings: FC = () => {
 
   return (
     <>
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 40 }}>
-        <VStack padding="$4" gap="$4">
+      <VStack paddingBottom={40}>
+        <VStack paddingVertical="$4" gap="$4">
           {/* Reciter Section */}
           <VStack gap="$3">
-            <Text size="sm" fontWeight="600" color="$typographySecondary">
+            <Text size="sm" fontWeight="600" color="$mutedSky">
               {t("settings.athkarAudio.reciter")}
             </Text>
             <VStack
@@ -335,7 +333,7 @@ const AudioSettings: FC = () => {
 
           {/* Playback Mode */}
           <VStack gap="$3">
-            <Text size="sm" fontWeight="600" color="$typographySecondary">
+            <Text size="sm" fontWeight="600" color="$mutedSky">
               {t("settings.athkarAudio.playbackMode")}
             </Text>
             <VStack
@@ -383,7 +381,7 @@ const AudioSettings: FC = () => {
 
           {/* Storage */}
           <VStack gap="$3">
-            <Text size="sm" fontWeight="600" color="$typographySecondary">
+            <Text size="sm" fontWeight="600" color="$mutedSky">
               {t("settings.athkarAudio.storage")}
             </Text>
             <Card>
@@ -466,8 +464,8 @@ const AudioSettings: FC = () => {
             onPress={() => setReportModalOpen(true)}
             accessibilityRole="button"
             accessibilityLabel={t("settings.athkarAudio.reportProblem")}>
-            <Icon as={MessageSquareWarning} size="sm" color="$typographySecondary" />
-            <Text size="sm" color="$typographySecondary" marginStart="$2">
+            <Icon as={MessageSquareWarning} size="sm" color="$mutedSky" />
+            <Text size="sm" color="$mutedSky" marginStart="$2">
               {t("settings.athkarAudio.reportProblem")}
             </Text>
           </Pressable>
@@ -481,7 +479,7 @@ const AudioSettings: FC = () => {
             </Button>
           )}
         </VStack>
-      </ScrollView>
+      </VStack>
 
       <AudioOnboarding isOpen={showOnboarding} onClose={() => setShowOnboarding(false)} />
 

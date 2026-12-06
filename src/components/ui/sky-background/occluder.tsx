@@ -1,4 +1,12 @@
-import { createContext, use, useEffect, useId, useRef, type ReactNode } from "react";
+import {
+  createContext,
+  use,
+  useEffect,
+  useId,
+  useRef,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import { View, type ViewInstance, type ViewProps } from "react-native";
 
 import { EXPANDED_WIDTH, useCentredOnExpanded } from "@/components/ui/expanded";
@@ -7,6 +15,7 @@ import {
   StatusBarFadeScrollView,
   type FadeScrollViewProps,
 } from "@/components/ui/sky-background/status-bar-fade";
+import { VStack } from "@/components/ui/vstack";
 import { measureInWindow } from "@/utils/measureInWindow";
 import type { WindowRect } from "@/utils/sky";
 
@@ -81,3 +90,10 @@ export const SkyScrollView = (props: FadeScrollViewProps) => {
     </ScreenGutterContext>
   );
 };
+
+/** Over the sky, without scrolling: its header takes the screen gutter too. */
+export const SkyStaticView = (props: ComponentProps<typeof VStack>) => (
+  <ScreenGutterContext value={SCREEN_GUTTER}>
+    <VStack flex={1} {...props} />
+  </ScreenGutterContext>
+);

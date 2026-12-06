@@ -1,4 +1,5 @@
 import { BACK_DESTINATION, TAB_GROUP } from "@/constants/BackDestinations";
+import { DEBUG_SCREEN } from "@/constants/DebugScreens";
 import { TOAST_GAP } from "@/constants/Toast";
 import { TAB_BAR_EDGE_GAP } from "@/constants/TabBar";
 import { isQuranSegments, isSkyRoute, tabBarEdgeGap, toastBottom } from "@/utils/safeArea";
@@ -12,7 +13,7 @@ describe("isSkyRoute", () => {
     ["Location, a stack screen", BACK_DESTINATION.SETTINGS_LOCATION.route, true],
     ["Calculation, a folder down", BACK_DESTINATION.SETTINGS_PROVIDER.route, true],
     ["the Quran tab", BACK_DESTINATION.QURAN.route, false],
-    ["Acknowledgements", BACK_DESTINATION.SETTINGS_ACKNOWLEDGEMENTS.route, false],
+    ["a debug screen", DEBUG_SCREEN.BACKGROUND.route, false],
     ["the tab group, which is no screen", TAB_GROUP, false],
   ])("reads %s (%s) as a sky screen: %s", (_name, route, sky) => {
     expect(isSkyRoute(route)).toBe(sky);

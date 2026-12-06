@@ -191,6 +191,25 @@ describe("counting a round of Tawaf", () => {
     expect(HAPTIC[HAPTIC_FEEDBACK.LIGHT]).not.toHaveBeenCalled();
   });
 
+  it("taps once as the finger goes down", async () => {
+    await open(UMRAH_STAGE.TAWAF, 2);
+
+    await act(() => fireEvent(holdButton(roundDone(3)), "pressIn"));
+
+    expect(HAPTIC[HAPTIC_FEEDBACK.SELECTION]).toHaveBeenCalledTimes(1);
+    expect(HAPTIC[HAPTIC_FEEDBACK.LIGHT]).not.toHaveBeenCalled();
+  });
+
+  it("gives only the start tap to a hold let go early", async () => {
+    await open(UMRAH_STAGE.TAWAF, 2);
+
+    await hold(roundDone(3), HOLD_MS - 200);
+    await act(() => jest.advanceTimersByTime(HOLD_MS * 2));
+
+    expect(HAPTIC[HAPTIC_FEEDBACK.SELECTION]).toHaveBeenCalledTimes(1);
+    expect(HAPTIC[HAPTIC_FEEDBACK.LIGHT]).not.toHaveBeenCalled();
+  });
+
   it("counts at once on a screen reader's double-tap", async () => {
     jest.mocked(useScreenReader).mockReturnValue(true);
     await open(UMRAH_STAGE.TAWAF, 0);
@@ -198,6 +217,8 @@ describe("counting a round of Tawaf", () => {
     await act(() => fireEvent(holdButton(roundDone(1)), "accessibilityTap"));
 
     expect(progress().laps.tawaf).toHaveLength(1);
+    // A double-tap is no press, so it gives no start tap.
+    expect(HAPTIC[HAPTIC_FEEDBACK.SELECTION]).not.toHaveBeenCalled();
   });
 
   it("counts on TalkBack's activate action", async () => {

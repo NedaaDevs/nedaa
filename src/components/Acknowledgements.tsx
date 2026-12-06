@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ScrollView, LayoutAnimation } from "react-native";
+import { LayoutAnimation } from "react-native";
 import Animated, { FadeInDown, useReducedMotion } from "react-native-reanimated";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "expo-router";
@@ -52,8 +52,8 @@ const Acknowledgements = () => {
     reduceMotion ? undefined : FadeInDown.duration(ENTER_MS).delay(index * STAGGER_MS);
 
   return (
-    <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
-      <VStack padding="$4" gap="$3.5">
+    <VStack paddingBottom={40}>
+      <VStack paddingVertical="$4" gap="$3.5">
         {visibleCredits.map((credit, index) => (
           <Animated.View key={credit.titleKey} entering={enter(index)}>
             <Card padding="$5" borderWidth={1} borderColor="$borderColor">
@@ -198,7 +198,7 @@ const Acknowledgements = () => {
           </Card>
         </Animated.View>
       </VStack>
-    </ScrollView>
+    </VStack>
   );
 };
 
