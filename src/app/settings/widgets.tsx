@@ -1,10 +1,12 @@
 import { useState, useCallback, useEffect, useRef } from "react";
-import { Platform, ScrollView, Alert, LayoutAnimation } from "react-native";
+import { Platform, Alert, LayoutAnimation } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { useFocusEffect } from "expo-router";
 
 // Components
-import { Background } from "@/components/ui/background";
+import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
+import { ScreenContent } from "@/components/ui/screen-content";
 import { ScreenHeader } from "@/components/ui/screen-header";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
@@ -280,6 +282,7 @@ const REFRESH_TOASTS = {
 } as const satisfies Record<WidgetRefreshResult, { key: string; show: (message: string) => void }>;
 
 const WidgetSettings = () => {
+  const insets = useSafeAreaInsets();
   const { t } = useTranslation();
   let canPin = false;
   try {
@@ -371,128 +374,132 @@ const WidgetSettings = () => {
   }, [refreshing, t]);
 
   return (
-    <Background>
-      <ScreenHeader title={t("settings.widgets.title")} back />
-      <ScrollView
+    <ScreenSky>
+      <SkyScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 40 }}>
-        <VStack gap="$3" paddingHorizontal="$4" paddingTop="$6" paddingBottom="$4">
-          {/* Description */}
-          <Text size="sm" color="$typographySecondary">
-            {t("settings.widgets.description")}
-          </Text>
+        contentContainerStyle={{ paddingTop: insets.top, paddingBottom: 40 }}>
+        <SkyOccluder column>
+          <ScreenHeader title={t("settings.widgets.title")} back />
+        </SkyOccluder>
+        <SkyOccluder column>
+          <ScreenContent gap="$3" paddingTop="$6" paddingBottom="$4">
+            {/* Description */}
+            <Text size="sm" color="$mutedSky">
+              {t("settings.widgets.description")}
+            </Text>
 
-          {/* iOS info note */}
-          {Platform.OS === PlatformType.IOS && (
-            <Card
-              flexDirection="row"
-              gap="$3"
+            {/* iOS info note */}
+            {Platform.OS === PlatformType.IOS && (
+              <Card
+                flexDirection="row"
+                gap="$3"
+                borderRadius="$7"
+                borderWidth={1}
+                borderColor="$outline"
+                alignItems="flex-start">
+                <Icon as={Info} size="sm" color="$primary" style={{ marginTop: 2 }} />
+                <Text size="sm" flex={1}>
+                  {t("settings.widgets.iosNote")}
+                </Text>
+              </Card>
+            )}
+
+            {/* Manual escape hatch: rebuild every widget timeline from current data. */}
+            <Card.Pressable
+              onPress={handleRefresh}
+              disabled={refreshing}
               borderRadius="$7"
               borderWidth={1}
               borderColor="$outline"
-              alignItems="flex-start">
-              <Icon as={Info} size="sm" color="$primary" style={{ marginTop: 2 }} />
-              <Text size="sm" flex={1}>
-                {t("settings.widgets.iosNote")}
-              </Text>
-            </Card>
-          )}
-
-          {/* Manual escape hatch: rebuild every widget timeline from current data. */}
-          <Card.Pressable
-            onPress={handleRefresh}
-            disabled={refreshing}
-            borderRadius="$7"
-            borderWidth={1}
-            borderColor="$outline"
-            accessibilityRole="button"
-            accessibilityState={{ disabled: refreshing }}
-            accessibilityLabel={t("settings.widgets.refreshNow")}>
-            <HStack gap="$3" alignItems="center">
-              {refreshing ? (
-                <Spinner size="small" color="$primary" />
-              ) : (
-                <Icon as={RotateCcw} size="sm" color="$primary" />
-              )}
-              <VStack flex={1} gap="$0.5">
-                <Text size="sm" fontWeight="600">
-                  {t("settings.widgets.refreshNow")}
-                </Text>
-                <Text size="xs" color="$typographySecondary">
-                  {t("settings.widgets.refreshNowDesc")}
-                </Text>
-              </VStack>
-            </HStack>
-          </Card.Pressable>
-
-          {/* Battery optimization banner (Android only) */}
-          {Platform.OS === PlatformType.ANDROID && !batteryOptDisabled && (
-            <Pressable
-              onPress={handleBatteryOptimization}
-              padding="$4"
-              borderRadius="$7"
-              borderWidth={1}
-              borderColor="$warning"
-              backgroundColor="$warningSubtle"
               accessibilityRole="button"
-              accessibilityLabel={t("settings.widgets.batteryOptTitle")}>
-              <HStack gap="$3" alignItems="flex-start">
-                <Icon as={BatteryWarning} size="md" color="$warning" style={{ marginTop: 2 }} />
-                <VStack flex={1} gap="$1">
+              accessibilityState={{ disabled: refreshing }}
+              accessibilityLabel={t("settings.widgets.refreshNow")}>
+              <HStack gap="$3" alignItems="center">
+                {refreshing ? (
+                  <Spinner size="small" color="$primary" />
+                ) : (
+                  <Icon as={RotateCcw} size="sm" color="$primary" />
+                )}
+                <VStack flex={1} gap="$0.5">
                   <Text size="sm" fontWeight="600">
-                    {t("settings.widgets.batteryOptTitle")}
+                    {t("settings.widgets.refreshNow")}
                   </Text>
                   <Text size="xs" color="$typographySecondary">
-                    {t("settings.widgets.batteryOptDesc")}
+                    {t("settings.widgets.refreshNowDesc")}
                   </Text>
                 </VStack>
               </HStack>
-            </Pressable>
-          )}
+            </Card.Pressable>
 
-          {Platform.OS === PlatformType.ANDROID && batteryOptDisabled && (
-            <Card
-              flexDirection="row"
-              gap="$2"
-              paddingHorizontal="$4"
-              paddingVertical="$3"
-              borderRadius="$7"
-              borderWidth={1}
-              borderColor="$outline"
-              alignItems="center">
-              <Icon as={CircleCheck} size="sm" color="$success" />
-              <Text size="xs" color="$typographySecondary" flex={1}>
-                {t("settings.widgets.batteryOptDone")}
-              </Text>
-            </Card>
-          )}
+            {/* Battery optimization banner (Android only) */}
+            {Platform.OS === PlatformType.ANDROID && !batteryOptDisabled && (
+              <Pressable
+                onPress={handleBatteryOptimization}
+                padding="$4"
+                borderRadius="$7"
+                borderWidth={1}
+                borderColor="$warning"
+                backgroundColor="$warningSubtle"
+                accessibilityRole="button"
+                accessibilityLabel={t("settings.widgets.batteryOptTitle")}>
+                <HStack gap="$3" alignItems="flex-start">
+                  <Icon as={BatteryWarning} size="md" color="$warning" style={{ marginTop: 2 }} />
+                  <VStack flex={1} gap="$1">
+                    <Text size="sm" fontWeight="600">
+                      {t("settings.widgets.batteryOptTitle")}
+                    </Text>
+                    <Text size="xs" color="$typographySecondary">
+                      {t("settings.widgets.batteryOptDesc")}
+                    </Text>
+                  </VStack>
+                </HStack>
+              </Pressable>
+            )}
 
-          {/* Notification shade card (Android only) */}
-          {Platform.OS === PlatformType.ANDROID && (
-            <PersistentNotificationCard
-              enabled={persistentNotificationEnabled}
-              onValueChange={handlePersistentNotification}
-              t={t}
-            />
-          )}
-
-          {/* Android widget list */}
-          {Platform.OS === PlatformType.ANDROID && (
-            <VStack gap="$2">
-              {WIDGETS.map((widget) => (
-                <WidgetCard key={widget.type} widget={widget} canPin={canPin} t={t} />
-              ))}
-
-              {!canPin && (
-                <Text size="xs" color="$typographySecondary" textAlign="center" marginTop="$2">
-                  {t("settings.widgets.notSupported")}
+            {Platform.OS === PlatformType.ANDROID && batteryOptDisabled && (
+              <Card
+                flexDirection="row"
+                gap="$2"
+                paddingHorizontal="$4"
+                paddingVertical="$3"
+                borderRadius="$7"
+                borderWidth={1}
+                borderColor="$outline"
+                alignItems="center">
+                <Icon as={CircleCheck} size="sm" color="$success" />
+                <Text size="xs" color="$typographySecondary" flex={1}>
+                  {t("settings.widgets.batteryOptDone")}
                 </Text>
-              )}
-            </VStack>
-          )}
-        </VStack>
-      </ScrollView>
-    </Background>
+              </Card>
+            )}
+
+            {/* Notification shade card (Android only) */}
+            {Platform.OS === PlatformType.ANDROID && (
+              <PersistentNotificationCard
+                enabled={persistentNotificationEnabled}
+                onValueChange={handlePersistentNotification}
+                t={t}
+              />
+            )}
+
+            {/* Android widget list */}
+            {Platform.OS === PlatformType.ANDROID && (
+              <VStack gap="$2">
+                {WIDGETS.map((widget) => (
+                  <WidgetCard key={widget.type} widget={widget} canPin={canPin} t={t} />
+                ))}
+
+                {!canPin && (
+                  <Text size="xs" color="$mutedSky" textAlign="center" marginTop="$2">
+                    {t("settings.widgets.notSupported")}
+                  </Text>
+                )}
+              </VStack>
+            )}
+          </ScreenContent>
+        </SkyOccluder>
+      </SkyScrollView>
+    </ScreenSky>
   );
 };
 

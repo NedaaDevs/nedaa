@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, type ViewInstance } from "react-native";
+import { type ViewInstance } from "react-native";
 import { CircleCheck } from "lucide-react-native";
 
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import { HStack } from "@/components/ui/hstack";
 import { Icon } from "@/components/ui/icon";
 import { SpokenStatus } from "@/components/ui/live-region";
 import { ScreenContent } from "@/components/ui/screen-content";
-import { SkyOccluder } from "@/components/ui/sky-background";
+import { SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 import { Masa } from "@/components/umrah/illustrations/Masa";
@@ -186,7 +186,7 @@ export const UmrahCounter = ({ step, audience, top, onNext, onPrevious }: Props)
 
   return (
     <>
-      <ScrollView key={step.id}>
+      <SkyScrollView key={step.id}>
         <ScreenContent gap="$group" paddingTop="$2" paddingBottom="$section">
           {top}
           {sai ? (
@@ -264,7 +264,7 @@ export const UmrahCounter = ({ step, audience, top, onNext, onPrevious }: Props)
           ) : null}
           {step.dua ? <UmrahDuaCard key={step.id} dua={step.dua} /> : null}
         </ScreenContent>
-      </ScrollView>
+      </SkyScrollView>
 
       <UmrahStepBar>
         {full ? (
@@ -307,13 +307,16 @@ export const UmrahCounter = ({ step, audience, top, onNext, onPrevious }: Props)
               onUndo={takeBackLast}
             />
           ) : (
+            // Smaller and muted, so it stays below the main action; the
+            // link keeps its 44 pt box.
             <Button
+              size="sm"
               intent="link"
               alignSelf="center"
               onPress={quiet.onPress}
               accessibilityRole="button"
               accessibilityLabel={quiet.label}>
-              <Button.Text>{quiet.label}</Button.Text>
+              <Button.Text color="$muted">{quiet.label}</Button.Text>
             </Button>
           )}
         </VStack>

@@ -36,6 +36,14 @@ const INSET_PROPS = [
   "pl",
   "paddingRight",
   "pr",
+  "marginHorizontal",
+  "mx",
+  "marginStart",
+  "marginEnd",
+  "marginLeft",
+  "ml",
+  "marginRight",
+  "mr",
 ];
 
 /** The space tokens named for the screen's gutter and a group's inset. */
@@ -57,6 +65,27 @@ const HAND_GUTTER = new RegExp(
   `\\b(${INSET_PROPS.join("|")})=("\\$(${GUTTER_TOKENS.join("|")})"|\\{(${GUTTERS.join("|")})\\})`
 );
 
+/**
+ * Insets inside a card or row that share a gutter's width, counted per file.
+ * Each pads a surface's own content, not the screen's column.
+ */
+const INNER_INSETS: Readonly<Record<string, number>> = {
+  // A grouped card's switch rows, its Duha time picker and two row dividers.
+  "app/settings/otherReminders.tsx": 4,
+  // The custom date field inside the start-date card.
+  "app/settings/qada.tsx": 1,
+  // A widget card's expanded body and the battery-done card.
+  "app/settings/widgets.tsx": 2,
+  // The empty state's centred copy, set narrower than the column.
+  "app/umrah/history.tsx": 1,
+  // Five card rows' label-to-switch gaps and two time buttons' own padding.
+  "components/athkar/Settings.tsx": 7,
+};
+
+/** How many times a file sets a gutter-wide horizontal inset by hand. */
+const handInsets = (text: string): number =>
+  text.match(new RegExp(HAND_GUTTER.source, "g"))?.length ?? 0;
+
 describe("hand gutter rule", () => {
   it.each([
     'paddingHorizontal="$4"',
@@ -66,6 +95,8 @@ describe("hand gutter rule", () => {
     'pl="$4"',
     'pr="$5"',
     "paddingRight={20}",
+    'marginHorizontal="$4"',
+    'mx="$screen"',
   ])("sees %s", (prop) => {
     expect(prop).toMatch(HAND_GUTTER);
   });
@@ -86,7 +117,12 @@ describe("screen gutter", () => {
     expect(text).toMatch(/<ScreenContent\b/);
   });
 
-  it.each(SKY_SCREENS)("%s pads no column by hand", (_path, text) => {
-    expect(text).not.toMatch(HAND_GUTTER);
+  it.each(SKY_SCREENS)("%s pads no column by hand", (path, text) => {
+    expect(handInsets(text)).toBe(INNER_INSETS[path] ?? 0);
+  });
+
+  it("lists inner insets only for sky screens", () => {
+    const paths = SKY_SCREENS.map(([path]) => path);
+    expect(paths).toEqual(expect.arrayContaining(Object.keys(INNER_INSETS)));
   });
 });

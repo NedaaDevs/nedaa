@@ -1,11 +1,14 @@
 import { createContext } from "react";
-import { styled } from "tamagui";
+import { getTokenValue, styled } from "tamagui";
 
 import { VStack } from "@/components/ui/vstack";
 import { centredOnExpanded, EXPANDED_WIDTH } from "@/components/ui/expanded";
 
 /** A screen's side gutter, shared by its header and its content column. */
 export const SCREEN_GUTTER = "$screen";
+
+/** The screen gutter in points, for layout math; read once a config exists. */
+export const screenGutterWidth = () => getTokenValue(SCREEN_GUTTER, "space");
 
 /** The gutter of a screen off the sky, which pads its content by hand. */
 const GROUP_GUTTER = "$group";

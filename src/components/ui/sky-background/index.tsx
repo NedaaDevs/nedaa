@@ -1,12 +1,13 @@
 import { useRef, useState, type ReactNode } from "react";
 import { useWindowDimensions, type LayoutChangeEvent, type ViewInstance } from "react-native";
 
-import { Background } from "@/components/ui/background";
+import { OpaqueBackground } from "@/components/ui/background";
 import { SkyBodiesContext, useSkyBodyClaims } from "@/components/ui/sky-background/bodies";
 import {
   SkyOccluder,
   SkyOccluderContext,
   SkyScrollView,
+  SkyStaticView,
 } from "@/components/ui/sky-background/occluder";
 import { SKY_PART } from "@/components/ui/sky-background/parts";
 import { SkyPaint } from "@/components/ui/sky-background/SkyPaint";
@@ -17,7 +18,7 @@ import { useStatusBarFade } from "@/hooks/useStatusBarFade";
 import { measureInWindow } from "@/utils/measureInWindow";
 import { belowLine, type WindowRect } from "@/utils/sky";
 
-export { SKY_PART, SkyOccluder, SkyScrollView };
+export { SKY_PART, SkyOccluder, SkyScrollView, SkyStaticView };
 
 type Props = {
   children?: ReactNode;
@@ -80,7 +81,7 @@ export const SkyBackground = ({ children, paused = false }: Props) => {
   };
 
   return (
-    <Background onLayout={onLayout}>
+    <OpaqueBackground onLayout={onLayout}>
       <SkyPaint
         ref={canvas}
         scene={scene}
@@ -98,7 +99,7 @@ export const SkyBackground = ({ children, paused = false }: Props) => {
           <SkyOccluderContext value={registry}>{children}</SkyOccluderContext>
         </SkyBodiesContext>
       </LiveSkyContext>
-    </Background>
+    </OpaqueBackground>
   );
 };
 

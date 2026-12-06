@@ -11,7 +11,7 @@ import StreakShareButton from "@/components/StreakShareButton";
 import { Text } from "@/components/ui/text";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Background } from "@/components/ui/background";
+import { OpaqueBackground } from "@/components/ui/background";
 import { Icon } from "@/components/ui/icon";
 import { Sun, Building2, CircleCheck } from "lucide-react-native";
 import { PRESENTATION } from "@/constants/Navigation";
@@ -103,7 +103,7 @@ export default function AlarmCompleteScreen() {
       />
       <Theme name="dark">
         <StatusBar style="light" />
-        <Background>
+        <OpaqueBackground>
           <LinearGradient
             colors={[
               "transparent",
@@ -194,7 +194,7 @@ export default function AlarmCompleteScreen() {
               </VStack>
             </Card>
           </VStack>
-        </Background>
+        </OpaqueBackground>
       </Theme>
     </>
   );

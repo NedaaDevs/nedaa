@@ -152,13 +152,13 @@ export const UmrahRoundRing = ({ counted, numberText, totalText, label }: Props)
         justifyContent="center"
         importantForAccessibility="no-hide-descendants"
         accessibilityElementsHidden>
-        <Text size="label" fontWeight="600" color="$muted">
+        <Text size="label" fontWeight="600" color="$mutedSky">
           {t(full ? "umrah.count.ringDone" : "umrah.count.round")}
         </Text>
         <Text size="display" fontWeight="600" color="$fg" numeric>
           {numberText}
         </Text>
-        <Text size="label" fontWeight="600" color="$muted">
+        <Text size="label" fontWeight="600" color="$mutedSky">
           {t("umrah.count.of", { total: totalText })}
         </Text>
       </VStack>

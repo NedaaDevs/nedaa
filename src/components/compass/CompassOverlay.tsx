@@ -42,7 +42,7 @@ export const CompassOverlay = ({ variant, reduceMotion }: CompassOverlayProps) =
         {isCalibrate ? t("compass.issue.sensor_uncalibrated.title") : t("compass.holdFlat")}
       </Text>
       {isCalibrate && (
-        <Text size="sm" color="$typographySecondary" textAlign="center" paddingHorizontal="$6">
+        <Text size="sm" color="$mutedSky" textAlign="center" paddingHorizontal="$6">
           {t("compass.calibrationNote")}
         </Text>
       )}

@@ -5,6 +5,7 @@ import { userEvent } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 
 import { CREDITS, GENERAL_CREDITS } from "@/constants/Acknowledgements";
+import { SKY_PART } from "@/components/ui/sky-background";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
@@ -35,6 +36,13 @@ const contributors = () =>
 describe("Acknowledgements", () => {
   beforeEach(() => {
     useAppStore.setState({ locale: AppLocale.EN });
+  });
+
+  it("draws the sky under the screen", async () => {
+    await renderAcknowledgements();
+
+    const sky = screen.getAllByTestId(SKY_PART.CANVAS, { includeHiddenElements: true });
+    expect(sky).toHaveLength(1);
   });
 
   it("heads the screen with its name", async () => {

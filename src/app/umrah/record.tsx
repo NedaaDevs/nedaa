@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { ScrollView, type HostInstance } from "react-native";
+import { type HostInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Background } from "@/components/ui/background";
+import { Box } from "@/components/ui/box";
 import { Button } from "@/components/ui/button";
 import { ScreenContent } from "@/components/ui/screen-content";
 import { ScreenHeader } from "@/components/ui/screen-header";
+import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
 import { StatePanel } from "@/components/ui/state-panel";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
@@ -15,6 +16,7 @@ import { UmrahNoteLine } from "@/components/umrah/UmrahCorrectionLine";
 import { UmrahCorrectionSheet } from "@/components/umrah/UmrahCorrectionSheet";
 import { UmrahRecordTimes } from "@/components/umrah/UmrahRecordTimes";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { BelowFixedBar } from "@/contexts/UnderStatusBarContext";
 import { useUmrahRecordDates } from "@/hooks/useUmrahRecordDates";
 import { useUmrahGuideStore } from "@/stores/umrahGuide";
 import type { RiteVisit, UmrahRecord } from "@/types/umrah";
@@ -82,56 +84,67 @@ const UmrahRecordScreen = () => {
   };
 
   return (
-    <Background>
-      <ScreenHeader
-        variant="bar"
-        title={t("umrah.record.title")}
-        back={{ fallback: BACK_DESTINATION.UMRAH_HISTORY }}
-      />
-      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom }}>
-        {record ? (
-          <ScreenContent gap="$group" paddingTop="$2" paddingBottom="$section">
-            <Days record={record} />
-            <UmrahRecordTimes record={record} lineRef={correctionLine} />
-            {record.visits === null ? (
-              <UmrahNoteLine testID={UMRAH_RECORD_PART.OLD} shown={t("umrah.record.oldRecord")} />
+    <ScreenSky>
+      <Box paddingTop={insets.top}>
+        <SkyOccluder>
+          <ScreenHeader
+            variant="bar"
+            title={t("umrah.record.title")}
+            back={{ fallback: BACK_DESTINATION.UMRAH_HISTORY }}
+          />
+        </SkyOccluder>
+      </Box>
+      <BelowFixedBar>
+        <SkyScrollView contentContainerStyle={{ paddingBottom: insets.bottom }}>
+          <SkyOccluder column>
+            {record ? (
+              <ScreenContent gap="$group" paddingTop="$2" paddingBottom="$section">
+                <Days record={record} />
+                <UmrahRecordTimes record={record} lineRef={correctionLine} />
+                {record.visits === null ? (
+                  <UmrahNoteLine
+                    testID={UMRAH_RECORD_PART.OLD}
+                    shown={t("umrah.record.oldRecord")}
+                  />
+                ) : null}
+                {correctable ? (
+                  <Button
+                    ref={opener}
+                    size="lg"
+                    intent="link"
+                    alignSelf="center"
+                    testID={UMRAH_RECORD_PART.CORRECT}
+                    onPress={openCorrection}
+                    accessibilityRole="button"
+                    accessibilityLabel={t("umrah.correction.title")}
+                    accessibilityHint={t("umrah.correction.once")}>
+                    <Button.Text>{t("umrah.correction.title")}</Button.Text>
+                  </Button>
+                ) : null}
+              </ScreenContent>
+            ) : failed ? (
+              <ScreenContent paddingTop="$2" paddingBottom="$section">
+                <StatePanel
+                  title={t("umrah.history.loadFailedTitle")}
+                  body={t("umrah.history.loadFailedBody")}
+                  action={{ label: t("umrah.finish.tryAgain"), onPress: loadHistory }}
+                />
+              </ScreenContent>
+            ) : missing ? (
+              <ScreenContent paddingTop="$2" paddingBottom="$section">
+                <StatePanel
+                  title={t("umrah.record.missingTitle")}
+                  body={t("umrah.record.missingBody")}
+                  action={{
+                    label: t("umrah.record.openList"),
+                    onPress: () => router.replace(BACK_DESTINATION.UMRAH_HISTORY.href),
+                  }}
+                />
+              </ScreenContent>
             ) : null}
-            {correctable ? (
-              <Button
-                ref={opener}
-                size="lg"
-                intent="link"
-                alignSelf="center"
-                testID={UMRAH_RECORD_PART.CORRECT}
-                onPress={openCorrection}
-                accessibilityRole="button"
-                accessibilityLabel={t("umrah.correction.title")}
-                accessibilityHint={t("umrah.correction.once")}>
-                <Button.Text>{t("umrah.correction.title")}</Button.Text>
-              </Button>
-            ) : null}
-          </ScreenContent>
-        ) : failed ? (
-          <ScreenContent paddingTop="$2" paddingBottom="$section">
-            <StatePanel
-              title={t("umrah.history.loadFailedTitle")}
-              body={t("umrah.history.loadFailedBody")}
-              action={{ label: t("umrah.finish.tryAgain"), onPress: loadHistory }}
-            />
-          </ScreenContent>
-        ) : missing ? (
-          <ScreenContent paddingTop="$2" paddingBottom="$section">
-            <StatePanel
-              title={t("umrah.record.missingTitle")}
-              body={t("umrah.record.missingBody")}
-              action={{
-                label: t("umrah.record.openList"),
-                onPress: () => router.replace(BACK_DESTINATION.UMRAH_HISTORY.href),
-              }}
-            />
-          </ScreenContent>
-        ) : null}
-      </ScrollView>
+          </SkyOccluder>
+        </SkyScrollView>
+      </BelowFixedBar>
 
       {sheetRecord ? (
         <UmrahCorrectionSheet
@@ -143,7 +156,7 @@ const UmrahRecordScreen = () => {
           finalFocusRef={justCorrected ? correctionLine : opener}
         />
       ) : null}
-    </Background>
+    </ScreenSky>
   );
 };
 
@@ -162,7 +175,7 @@ const Days = ({ record }: { record: UmrahRecord }) => {
           {dates.hijri.shown}
         </Text>
       ) : null}
-      <Text size="label" color="$muted">
+      <Text size="label" color="$mutedSky">
         {dates.gregorian}
       </Text>
     </VStack>

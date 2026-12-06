@@ -64,9 +64,17 @@ jest.mock("@/components/compass/CompassIssueCard", () => ({
 jest.mock("@/components/compass/CompassDetailsSheet", () => ({
   CompassDetailsSheet: (props: Record<string, unknown>) => mockCompassDetailsSheet(props),
 }));
-jest.mock("@/components/ui/background", () => ({
-  Background: ({ children }: { children?: React.ReactNode }) => children ?? null,
+jest.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
+jest.mock("@/components/ui/screen-content", () => ({
+  ScreenContent: ({ children }: { children?: React.ReactNode }) => children ?? null,
+}));
+jest.mock("@/components/ui/sky-background", () => {
+  const { ScrollView } = jest.requireActual("react-native");
+  const passthrough = ({ children }: { children?: React.ReactNode }) => children ?? null;
+  return { ScreenSky: passthrough, SkyOccluder: passthrough, SkyScrollView: ScrollView };
+});
 jest.mock("@/components/ui/box", () => ({
   Box: ({ children }: { children?: React.ReactNode }) => children ?? null,
 }));

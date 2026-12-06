@@ -105,7 +105,7 @@ const NotificationQuickSetup: FC<Props> = ({
   };
 
   return (
-    <Box marginHorizontal="$4" padding="$4" borderRadius="$4">
+    <Box paddingVertical="$4" borderRadius="$4">
       <VStack gap="$3">
         <HStack gap="$2" alignItems="center">
           <Icon color="$accentPrimary" size="lg" as={Zap} />

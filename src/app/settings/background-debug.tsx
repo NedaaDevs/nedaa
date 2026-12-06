@@ -11,7 +11,7 @@ import { ScreenHeader } from "@/components/ui/screen-header";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { TASK_RESULT } from "@/constants/BackgroundTask";
 import { DEBUG_SCREEN } from "@/constants/DebugScreens";
-import { Background } from "@/components/ui/background";
+import { OpaqueBackground } from "@/components/ui/background";
 
 import * as BackgroundTask from "expo-background-task";
 import { ExpoDiagnosticsModule } from "../../../modules/expo-diagnostics/src";
@@ -163,7 +163,7 @@ const BackgroundDebugScreen = () => {
   };
 
   return (
-    <Background>
+    <OpaqueBackground>
       <ScreenHeader
         title={DEBUG_SCREEN.BACKGROUND.label}
         back={{ fallback: BACK_DESTINATION.SETTINGS_ABOUT }}
@@ -382,7 +382,7 @@ const BackgroundDebugScreen = () => {
           </Card>
         </VStack>
       </ScrollView>
-    </Background>
+    </OpaqueBackground>
   );
 };
 

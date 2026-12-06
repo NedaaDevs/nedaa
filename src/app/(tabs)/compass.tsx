@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView } from "react-native";
+import { Pressable } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useIsFocused } from "expo-router";
 import { Info, LocateFixed } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
@@ -10,10 +11,11 @@ import { CompassDetailsSheet } from "@/components/compass/CompassDetailsSheet";
 import { CompassDial } from "@/components/compass/CompassDial";
 import { CompassIssueCard } from "@/components/compass/CompassIssueCard";
 import { CompassOverlay } from "@/components/compass/CompassOverlay";
-import { Background } from "@/components/ui/background";
 import { Box } from "@/components/ui/box";
 import { HStack } from "@/components/ui/hstack";
 import { Icon } from "@/components/ui/icon";
+import { ScreenContent } from "@/components/ui/screen-content";
+import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
 import { Spinner } from "@/components/ui/spinner";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
@@ -90,6 +92,7 @@ const getSensorIssue = (
 
 const CompassScreen = () => {
   const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
   const tabBarInset = useTabBarInset();
   const dialFontFamily = useFontFamily("regular");
   const isFocused = useIsFocused();
@@ -364,122 +367,143 @@ const CompassScreen = () => {
   const showOverlay = showCalibrate || showHoldFlat;
 
   return (
-    <Background>
-      <ScreenHeader title={t("compass.title")} back={{ to: BACK_DESTINATION.TOOLS }} />
-
-      <ScrollView
-        contentContainerStyle={{ flexGrow: 1, paddingBottom: tabBarInset }}
+    <ScreenSky>
+      <SkyScrollView
+        contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top, paddingBottom: tabBarInset }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled">
-        <VStack
+        <SkyOccluder column>
+          <ScreenHeader title={t("compass.title")} back={{ to: BACK_DESTINATION.TOOLS }} />
+        </SkyOccluder>
+
+        <ScreenContent
           flex={1}
           width="100%"
           alignItems="center"
           justifyContent="center"
           gap="$5"
-          paddingHorizontal="$6"
           paddingTop="$4"
           paddingBottom="$8">
           {isStartingSensor ? (
-            <VStack alignItems="center" gap="$4" accessibilityLiveRegion="polite">
-              <Spinner size="large" />
-              <Text color="$typographySecondary" textAlign="center">
-                {t("compass.issue.sensor_starting.body")}
-              </Text>
-            </VStack>
+            <SkyOccluder>
+              <VStack alignItems="center" gap="$4" accessibilityLiveRegion="polite">
+                <Spinner size="large" />
+                <Text color="$mutedSky" textAlign="center">
+                  {t("compass.issue.sensor_starting.body")}
+                </Text>
+              </VStack>
+            </SkyOccluder>
           ) : blockingIssue ? (
-            <CompassIssueCard
-              title={t(`compass.issue.${blockingIssue}.title`)}
-              body={t(`compass.issue.${blockingIssue}.body`)}
-              action="retry"
-              onAction={retrySensor}
-              secondaryAction={
-                blockingIssue === CompassReliabilityIssue.TRUE_NORTH_UNAVAILABLE
-                  ? "compassOnly"
-                  : null
-              }
-              onSecondaryAction={enableCompassOnly}
-            />
+            <SkyOccluder>
+              <CompassIssueCard
+                title={t(`compass.issue.${blockingIssue}.title`)}
+                body={t(`compass.issue.${blockingIssue}.body`)}
+                action="retry"
+                onAction={retrySensor}
+                secondaryAction={
+                  blockingIssue === CompassReliabilityIssue.TRUE_NORTH_UNAVAILABLE
+                    ? "compassOnly"
+                    : null
+                }
+                onSecondaryAction={enableCompassOnly}
+              />
+            </SkyOccluder>
           ) : (
             <>
-              <Text
-                color={proximityState === "aligned" ? "$primary" : "$typographySecondary"}
-                size="lg"
-                fontWeight={proximityState === "aligned" ? "700" : "500"}
-                minHeight={28}
-                accessibilityLiveRegion="polite">
-                {hintText}
-              </Text>
+              <SkyOccluder>
+                <Text
+                  color={proximityState === "aligned" ? "$primary" : "$mutedSky"}
+                  size="lg"
+                  fontWeight={proximityState === "aligned" ? "700" : "500"}
+                  minHeight={28}
+                  accessibilityLiveRegion="polite">
+                  {hintText}
+                </Text>
+              </SkyOccluder>
 
-              <Box>
-                <CompassDial
-                  fontFamily={dialFontFamily}
-                  heading={compass.heading}
-                  qiblaDirection={qiblaDirection}
-                  proximityState={proximityState}
-                  reduceMotion={reduceMotion}
-                  dimmed={showOverlay}
-                  accessibilityLabel={t("a11y.compass.dial", {
-                    count: headingRounded,
-                    reference: northReferenceLabel,
-                  })}
-                  translateDirection={t}
-                />
-                {showCalibrate && (
-                  <CompassOverlay variant="calibrate" reduceMotion={reduceMotion} />
-                )}
-                {showHoldFlat && <CompassOverlay variant="holdFlat" reduceMotion={reduceMotion} />}
-              </Box>
+              <SkyOccluder>
+                <Box>
+                  <CompassDial
+                    fontFamily={dialFontFamily}
+                    heading={compass.heading}
+                    qiblaDirection={qiblaDirection}
+                    proximityState={proximityState}
+                    reduceMotion={reduceMotion}
+                    dimmed={showOverlay}
+                    accessibilityLabel={t("a11y.compass.dial", {
+                      count: headingRounded,
+                      reference: northReferenceLabel,
+                    })}
+                    translateDirection={t}
+                  />
+                  {showCalibrate && (
+                    <CompassOverlay variant="calibrate" reduceMotion={reduceMotion} />
+                  )}
+                  {showHoldFlat && (
+                    <CompassOverlay variant="holdFlat" reduceMotion={reduceMotion} />
+                  )}
+                </Box>
+              </SkyOccluder>
 
               {distanceText !== null && (
-                <Text color="$typographySecondary" size="sm">
-                  {distanceText.concat(" · ", t("compass.details.distance"))}
-                </Text>
+                <SkyOccluder>
+                  <Text color="$mutedSky" size="sm">
+                    {distanceText.concat(" · ", t("compass.details.distance"))}
+                  </Text>
+                </SkyOccluder>
               )}
 
               {effectiveFix === null && (
-                <Pressable
-                  onPress={requestLocation}
-                  disabled={location.isRefreshing}
-                  accessibilityRole="button"
-                  accessibilityLabel={t("a11y.compass.enableLocation")}
-                  style={{ minHeight: 44, justifyContent: "center" }}>
-                  <HStack alignItems="center" gap="$2">
-                    {location.isRefreshing ? (
-                      <Spinner size="small" />
-                    ) : (
-                      <Icon as={LocateFixed} size="sm" color="$primary" />
-                    )}
-                    <Text color="$primary" size="md" fontWeight="600">
-                      {location.isRefreshing ? t("compass.locating") : t("compass.enableLocation")}
-                    </Text>
-                  </HStack>
-                </Pressable>
+                <SkyOccluder>
+                  <Pressable
+                    onPress={requestLocation}
+                    disabled={location.isRefreshing}
+                    accessibilityRole="button"
+                    accessibilityLabel={t("a11y.compass.enableLocation")}
+                    style={{ minHeight: 44, justifyContent: "center" }}>
+                    <HStack alignItems="center" gap="$2">
+                      {location.isRefreshing ? (
+                        <Spinner size="small" />
+                      ) : (
+                        <Icon as={LocateFixed} size="sm" color="$primary" />
+                      )}
+                      <Text color="$primary" size="md" fontWeight="600">
+                        {location.isRefreshing
+                          ? t("compass.locating")
+                          : t("compass.enableLocation")}
+                      </Text>
+                    </HStack>
+                  </Pressable>
+                </SkyOccluder>
               )}
 
               {isNearKaaba && (
-                <Text color="$primary" size="lg" bold textAlign="center">
-                  {t("compass.nearKaaba")}
-                </Text>
+                <SkyOccluder>
+                  <Text color="$primary" size="lg" bold textAlign="center">
+                    {t("compass.nearKaaba")}
+                  </Text>
+                </SkyOccluder>
               )}
 
-              <Pressable
-                onPress={openDetails}
-                accessibilityRole="button"
-                accessibilityLabel={t("compass.details.title")}
-                accessibilityHint={t("a11y.compass.details")}
-                style={{
-                  minWidth: 44,
-                  minHeight: 44,
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}>
-                <Icon as={Info} size="md" color="$typographySecondary" />
-              </Pressable>
+              <SkyOccluder>
+                <Pressable
+                  onPress={openDetails}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("compass.details.title")}
+                  accessibilityHint={t("a11y.compass.details")}
+                  style={{
+                    minWidth: 44,
+                    minHeight: 44,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}>
+                  <Icon as={Info} size="md" color="$mutedSky" />
+                </Pressable>
+              </SkyOccluder>
             </>
           )}
-        </VStack>
-      </ScrollView>
+        </ScreenContent>
+      </SkyScrollView>
 
       {/* Freeze content while closed: the fit-mode sheet re-measures on content change, and these
           strings would otherwise churn on every sensor sample. */}
@@ -497,7 +521,7 @@ const CompassScreen = () => {
         canRefreshLocation={!isScreenshotMode}
         onRefreshLocation={requestLocation}
       />
-    </Background>
+    </ScreenSky>
   );
 };
 
