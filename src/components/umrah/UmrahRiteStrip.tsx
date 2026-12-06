@@ -40,11 +40,11 @@ export const UmrahRiteStrip = ({ progress }: Props) => {
             backgroundColor={current ? "$accentSoft" : undefined}
             accessible
             accessibilityLabel={t("a11y.join", { first: title, second: state })}>
-            {done ? <Icon as={Check} size="xs" color="$muted" /> : null}
+            {done ? <Icon as={Check} size="xs" color="$mutedSky" /> : null}
             <Text
               size="sm"
               bold={current}
-              color={current ? "$accentText" : "$muted"}
+              color={current ? "$accentText" : "$mutedSky"}
               numberOfLines={1}>
               {title}
             </Text>

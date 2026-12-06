@@ -1,15 +1,31 @@
-import { Platform } from "react-native";
-import { screen, userEvent } from "@testing-library/react-native";
-
+// First: expo-router's testing library re-mocks Reanimated as it loads, and the
+// screen must bind to the mock below, not to its empty one.
 import CustomSoundsScreen from "@/app/settings/customSounds";
+import { Platform } from "react-native";
+import { userEvent } from "@testing-library/react-native";
+import { renderRouter, screen } from "expo-router/testing-library";
+
 import { NOTIFICATION_TYPE } from "@/constants/Notification";
 import { AppLocale, PlatformType } from "@/enums/app";
+import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { SKY_PART } from "@/components/ui/sky-background";
 import i18n from "@/localization/i18n";
-import { renderWithTheme } from "@/test-helpers/theme";
+import { ThemeProvider } from "@/test-helpers/theme";
 import type { CustomSound } from "@/types/customSound";
 import { LTR_ISOLATE } from "@/utils/digits";
 import { formatFileSizeLocale } from "@/utils/number";
 import { soundPreviewManager } from "@/utils/sound";
+
+jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+
+const renderScreen = () =>
+  renderRouter(
+    { [BACK_DESTINATION.SETTINGS_CUSTOM_SOUNDS.route]: () => <CustomSoundsScreen /> },
+    {
+      initialUrl: BACK_DESTINATION.SETTINGS_CUSTOM_SOUNDS.href,
+      wrapper: ({ children }) => <ThemeProvider>{children}</ThemeProvider>,
+    }
+  );
 
 const SOUND: CustomSound = {
   id: "custom_1",
@@ -65,8 +81,15 @@ describe("Custom sounds", () => {
     mockPlay.mockClear();
   });
 
+  it("draws the sky under the screen", async () => {
+    await renderScreen();
+
+    const sky = screen.getAllByTestId(SKY_PART.CANVAS, { includeHiddenElements: true });
+    expect(sky).toHaveLength(1);
+  });
+
   it("plays the file and names the stop action while it plays", async () => {
-    await renderWithTheme(<CustomSoundsScreen />);
+    await renderScreen();
 
     await userEvent.press(
       screen.getByRole("button", {
@@ -83,7 +106,7 @@ describe("Custom sounds", () => {
   });
 
   it("names the sound on its delete button", async () => {
-    await renderWithTheme(<CustomSoundsScreen />);
+    await renderScreen();
 
     expect(
       screen.getByRole("button", {
@@ -93,14 +116,14 @@ describe("Custom sounds", () => {
   });
 
   it("writes the size in the reader's units", async () => {
-    await renderWithTheme(<CustomSoundsScreen />);
+    await renderScreen();
 
     expect(screen.getByText(formatFileSizeLocale(SOUND.fileSize, t))).toBeTruthy();
   });
 
   // A Latin file name with punctuation reorders inside an Arabic row.
   it("isolates the file name from the row's direction", async () => {
-    await renderWithTheme(<CustomSoundsScreen />);
+    await renderScreen();
 
     expect(
       screen.getByText(`${LTR_ISOLATE.OPEN}${SOUND.fileName}${LTR_ISOLATE.CLOSE}`)

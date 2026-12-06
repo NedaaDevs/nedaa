@@ -41,7 +41,7 @@ export const UmrahRecordTimes = ({ record, lineRef }: Props) => {
   return (
     <VStack gap="$2">
       <UmrahTimeTable table={table} />
-      <Text size="sm" typography="helper" color="$muted" textAlign="center">
+      <Text size="sm" typography="helper" color="$mutedSky" textAlign="center">
         {t("umrah.finish.makkahTimes")}
       </Text>
       <UmrahCorrectionLine record={record} ref={lineRef} />

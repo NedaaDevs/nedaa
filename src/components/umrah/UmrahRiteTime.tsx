@@ -66,15 +66,18 @@ type Props = {
   span: RiteTime;
   /** Under a centred title; else at the start edge. */
   centered?: boolean;
+  /** Drawn on the sky, not on a sheet or card. */
+  onSky?: boolean;
 };
 
 /** How long a rite took and, when ranged, when it ran; read as one line. */
-export const UmrahRiteTime = ({ rite, span, centered = false }: Props) => {
+export const UmrahRiteTime = ({ rite, span, centered = false, onSky = false }: Props) => {
   const { t } = useTranslation();
   const took = useRiteTook()(rite, span.minutes);
   const range = useTimeRange()(span);
   // Centred lines that wrap stay centred under a centred title.
   const textAlign = centered ? "center" : undefined;
+  const muted = onSky ? "$mutedSky" : "$muted";
   return (
     <VStack
       accessible
@@ -85,11 +88,11 @@ export const UmrahRiteTime = ({ rite, span, centered = false }: Props) => {
       }
       alignItems={centered ? "center" : "flex-start"}
       gap="$0.5">
-      <Text size="label" bold typography="helper" color="$muted" textAlign={textAlign}>
+      <Text size="label" bold typography="helper" color={muted} textAlign={textAlign}>
         {took.shown}
       </Text>
       {span.ranged ? (
-        <Text size="label" typography="helper" color="$muted" textAlign={textAlign}>
+        <Text size="label" typography="helper" color={muted} textAlign={textAlign}>
           {range.shown}
         </Text>
       ) : null}

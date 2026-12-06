@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Plus } from "lucide-react-native";
 
 import { MessageToast } from "@/components/feedback";
-import { Background } from "@/components/ui/background";
+import { OpaqueBackground } from "@/components/ui/background";
 import { Button } from "@/components/ui/button";
 import { Box } from "@/components/ui/box";
 import { HStack } from "@/components/ui/hstack";
@@ -185,7 +185,7 @@ export const CustomAthkarEditor = ({
     ]);
 
   return (
-    <Background testID={CUSTOM_EDITOR_PART.ROOT}>
+    <OpaqueBackground testID={CUSTOM_EDITOR_PART.ROOT}>
       <ScreenGutterContext value={SCREEN_GUTTER}>
         <ScreenHeader
           title={title}
@@ -334,6 +334,6 @@ export const CustomAthkarEditor = ({
         busyStatus={t("athkar.customAthkar.saving")}
         onPress={() => void save()}
       />
-    </Background>
+    </OpaqueBackground>
   );
 };

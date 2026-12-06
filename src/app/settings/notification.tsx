@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Linking, Platform } from "react-native";
+import { Linking, Platform } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useState, useEffect, useEffectEvent } from "react";
 
 // Components
@@ -17,6 +18,7 @@ import { ListRow } from "@/components/ui/list-row";
 import { SpokenStatus } from "@/components/ui/live-region";
 import ScheduledNotificationDebugModal from "@/components/ScheduledNotificationDebugModal";
 
+import { ScreenContent } from "@/components/ui/screen-content";
 import { ScreenHeader } from "@/components/ui/screen-header";
 import { BACK_DESTINATION, type BackDestination } from "@/constants/BackDestinations";
 import NotificationQuickSetup from "@/components/NotificationQuickSetup";
@@ -53,7 +55,12 @@ import {
   NOTIFICATION_TYPE,
   SYSTEM_SOUND,
 } from "@/constants/Notification";
-import { Background } from "@/components/ui/background";
+import {
+  ScreenSky,
+  SkyOccluder,
+  SkyScrollView,
+  SkyStaticView,
+} from "@/components/ui/sky-background";
 
 // Utils
 
@@ -73,7 +80,7 @@ const OpenRow = ({
   const title = t(destination.title);
 
   return (
-    <Box marginHorizontal="$4" marginVertical="$2">
+    <Box marginVertical="$2">
       <ListRow
         icon={icon}
         title={title}
@@ -85,6 +92,7 @@ const OpenRow = ({
 };
 
 const NotificationSettings = () => {
+  const insets = useSafeAreaInsets();
   const { t } = useTranslation();
   const { becameActiveAt } = useAppVisibility();
   const hapticSelection = useHaptic(HAPTIC_FEEDBACK.SELECTION);
@@ -175,301 +183,318 @@ const NotificationSettings = () => {
   // Show permission request UI if no permission
   if (isCheckingPermission) {
     return (
-      <Background>
-        <ScreenHeader
-          title={t("settings.notification.title")}
-          back={{ fallback: BACK_DESTINATION.SETTINGS }}
-        />
-        <Box flex={1} alignItems="center" justifyContent="center" padding="$4">
-          <Text color="$typography">{t("common.loading")}</Text>
-        </Box>
-      </Background>
+      <ScreenSky>
+        <SkyStaticView paddingTop={insets.top}>
+          <SkyOccluder column>
+            <ScreenHeader
+              title={t("settings.notification.title")}
+              back={{ fallback: BACK_DESTINATION.SETTINGS }}
+            />
+          </SkyOccluder>
+          <VStack flex={1} justifyContent="center">
+            <SkyOccluder column>
+              <ScreenContent alignItems="center" paddingVertical="$4">
+                <Text color="$typography">{t("common.loading")}</Text>
+              </ScreenContent>
+            </SkyOccluder>
+          </VStack>
+        </SkyStaticView>
+      </ScreenSky>
     );
   }
 
   if (!hasPermission) {
     return (
-      <Background>
-        <ScreenHeader
-          title={t("settings.notification.title")}
-          back={{ fallback: BACK_DESTINATION.SETTINGS }}
-        />
-        <VStack flex={1} padding="$4" alignItems="center" justifyContent="center" gap="$4">
-          <Card padding="$6" width="100%" style={{ maxWidth: 320 }}>
-            <VStack gap="$4" alignItems="center">
-              <Box
-                width={80}
-                height={80}
-                borderRadius={999}
-                backgroundColor="$backgroundInfo"
-                alignItems="center"
-                justifyContent="center">
-                <Icon color="$info" as={Bell} size="xl" />
-              </Box>
+      <ScreenSky>
+        <SkyStaticView paddingTop={insets.top}>
+          <SkyOccluder column>
+            <ScreenHeader
+              title={t("settings.notification.title")}
+              back={{ fallback: BACK_DESTINATION.SETTINGS }}
+            />
+          </SkyOccluder>
+          <VStack flex={1} justifyContent="center">
+            <SkyOccluder column>
+              <ScreenContent paddingVertical="$4" alignItems="center" gap="$4">
+                <Card padding="$6" width="100%" style={{ maxWidth: 320 }}>
+                  <VStack gap="$4" alignItems="center">
+                    <Box
+                      width={80}
+                      height={80}
+                      borderRadius={999}
+                      backgroundColor="$backgroundInfo"
+                      alignItems="center"
+                      justifyContent="center">
+                      <Icon color="$info" as={Bell} size="xl" />
+                    </Box>
 
-              <VStack gap="$2" alignItems="center">
-                <Text size="xl" fontWeight="600" color="$typography" textAlign="center">
-                  {t("notification.permission.title")}
-                </Text>
-                <Text
-                  size="sm"
-                  color="$typographySecondary"
-                  textAlign="center"
-                  paddingHorizontal="$2">
-                  {t("notification.permission.description")}
-                </Text>
-              </VStack>
+                    <VStack gap="$2" alignItems="center">
+                      <Text size="xl" fontWeight="600" color="$typography" textAlign="center">
+                        {t("notification.permission.title")}
+                      </Text>
+                      <Text
+                        size="sm"
+                        color="$typographySecondary"
+                        textAlign="center"
+                        paddingHorizontal="$2">
+                        {t("notification.permission.description")}
+                      </Text>
+                    </VStack>
 
-              {canAskPermission ? (
-                <Box width="100%" alignItems="center">
-                  <Button onPress={handleRequestPermission} paddingHorizontal="$7" size="lg">
-                    <Button.Text>{t("notification.permission.allow")}</Button.Text>
-                  </Button>
-                </Box>
-              ) : (
-                <VStack gap="$2" width="100%" alignItems="center">
-                  <Text color="$typography" textAlign="center" paddingHorizontal="$2">
-                    {t("notification.permission.deniedMessage")}
-                  </Text>
-                  <Button onPress={openAppSettings} paddingHorizontal="$7" size="lg">
-                    <Button.Text>{t("notification.permission.openSettings")}</Button.Text>
-                  </Button>
-                </VStack>
-              )}
-            </VStack>
-          </Card>
-        </VStack>
-      </Background>
+                    {canAskPermission ? (
+                      <Box width="100%" alignItems="center">
+                        <Button onPress={handleRequestPermission} paddingHorizontal="$7" size="lg">
+                          <Button.Text>{t("notification.permission.allow")}</Button.Text>
+                        </Button>
+                      </Box>
+                    ) : (
+                      <VStack gap="$2" width="100%" alignItems="center">
+                        <Text color="$typography" textAlign="center" paddingHorizontal="$2">
+                          {t("notification.permission.deniedMessage")}
+                        </Text>
+                        <Button onPress={openAppSettings} paddingHorizontal="$7" size="lg">
+                          <Button.Text>{t("notification.permission.openSettings")}</Button.Text>
+                        </Button>
+                      </VStack>
+                    )}
+                  </VStack>
+                </Card>
+              </ScreenContent>
+            </SkyOccluder>
+          </VStack>
+        </SkyStaticView>
+      </ScreenSky>
     );
   }
 
   return (
-    <Background>
-      <ScreenHeader
-        title={t("settings.notification.title")}
-        back={{ fallback: BACK_DESTINATION.SETTINGS }}
-      />
-
-      <ScrollView
+    <ScreenSky>
+      <SkyScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 20 }}>
-        <VStack flex={1} gap="$3">
-          {/* Master Toggle */}
-          <Card variant="grouped" marginHorizontal="$4" marginTop="$4">
-            <HStack padding="$4" justifyContent="space-between" alignItems="center">
-              <VStack flex={1}>
-                <Text size="lg" fontWeight="600" color="$typography">
-                  {t("notification.enableAll")}
-                </Text>
-                {totalOverrideCount > 0 && (
-                  <Badge size="sm" marginTop="$1" alignSelf="flex-start">
-                    <Badge.Text>
-                      {t("notification.customSettings", { count: totalOverrideCount })}
-                    </Badge.Text>
-                  </Badge>
+        contentContainerStyle={{ paddingTop: insets.top, paddingBottom: 20 }}>
+        <SkyOccluder column>
+          <ScreenHeader
+            title={t("settings.notification.title")}
+            back={{ fallback: BACK_DESTINATION.SETTINGS }}
+          />
+        </SkyOccluder>
+        <SkyOccluder column>
+          <ScreenContent flex={1} gap="$3">
+            {/* Master Toggle */}
+            <Card variant="grouped" marginTop="$4">
+              <HStack padding="$4" justifyContent="space-between" alignItems="center">
+                <VStack flex={1}>
+                  <Text size="lg" fontWeight="600" color="$typography">
+                    {t("notification.enableAll")}
+                  </Text>
+                  {totalOverrideCount > 0 && (
+                    <Badge size="sm" marginTop="$1" alignSelf="flex-start">
+                      <Badge.Text>
+                        {t("notification.customSettings", { count: totalOverrideCount })}
+                      </Badge.Text>
+                    </Badge>
+                  )}
+                </VStack>
+                <Switch
+                  value={settings.enabled}
+                  onValueChange={(value) => {
+                    hapticSelection();
+                    updateAllNotificationToggle(value);
+                  }}
+                  size="lg"
+                  accessibilityLabel={t("notification.enableAll")}
+                />
+              </HStack>
+            </Card>
+
+            {settings.enabled && (
+              <>
+                {/* Quick Setup */}
+                <NotificationQuickSetup
+                  currentSound={settings.defaults.prayer.sound}
+                  vibrationEnabled={settings.defaults.prayer.vibration}
+                  onApply={updateQuickSetup}
+                  supportsVibration={features.supportsVibration}
+                />
+
+                {/* Athan Playback Settings (Android Only) */}
+                {Platform.OS === PlatformType.ANDROID && (
+                  <OpenRow destination={BACK_DESTINATION.SETTINGS_ATHAN_PLAYBACK} icon={Play} />
                 )}
-              </VStack>
-              <Switch
-                value={settings.enabled}
-                onValueChange={(value) => {
-                  hapticSelection();
-                  updateAllNotificationToggle(value);
-                }}
-                size="lg"
-                accessibilityLabel={t("notification.enableAll")}
-              />
-            </HStack>
-          </Card>
 
-          {settings.enabled && (
-            <>
-              {/* Quick Setup */}
-              <NotificationQuickSetup
-                currentSound={settings.defaults.prayer.sound}
-                vibrationEnabled={settings.defaults.prayer.vibration}
-                onApply={updateQuickSetup}
-                supportsVibration={features.supportsVibration}
-              />
+                {/* Prayer Notifications */}
+                <NotificationTypePanel
+                  type={NOTIFICATION_TYPE.PRAYER}
+                  title={t("notification.prayerNotifications")}
+                  icon="Bell"
+                  defaults={settings.defaults.prayer}
+                  overrides={settings.overrides}
+                  onDefaultUpdate={(field, value) =>
+                    updateDefault(NOTIFICATION_TYPE.PRAYER, field, value)
+                  }
+                  onOverrideUpdate={(prayerId, config) =>
+                    replaceOverride(prayerId, NOTIFICATION_TYPE.PRAYER, config)
+                  }
+                  onResetOverride={(prayerId) => resetOverride(prayerId, NOTIFICATION_TYPE.PRAYER)}
+                  defaultExpanded={true}
+                  supportsVibration={features.supportsVibration}
+                />
 
-              {/* Athan Playback Settings (Android Only) */}
-              {Platform.OS === PlatformType.ANDROID && (
-                <OpenRow destination={BACK_DESTINATION.SETTINGS_ATHAN_PLAYBACK} icon={Play} />
-              )}
+                {/* Iqama Reminders */}
+                <NotificationTypePanel
+                  type={NOTIFICATION_TYPE.IQAMA}
+                  title={t("notification.iqamaReminders")}
+                  icon="Clock"
+                  defaults={settings.defaults.iqama}
+                  overrides={settings.overrides}
+                  onDefaultUpdate={(field, value) =>
+                    updateDefault(NOTIFICATION_TYPE.IQAMA, field, value)
+                  }
+                  onOverrideUpdate={(prayerId, config) =>
+                    replaceOverride(prayerId, NOTIFICATION_TYPE.IQAMA, config)
+                  }
+                  onResetOverride={(prayerId) => resetOverride(prayerId, NOTIFICATION_TYPE.IQAMA)}
+                  hasTiming={true}
+                  timingLabel={t("notification.timeAfterAthan")}
+                  supportsVibration={features.supportsVibration}
+                />
 
-              {/* Prayer Notifications */}
-              <NotificationTypePanel
-                type={NOTIFICATION_TYPE.PRAYER}
-                title={t("notification.prayerNotifications")}
-                icon="Bell"
-                defaults={settings.defaults.prayer}
-                overrides={settings.overrides}
-                onDefaultUpdate={(field, value) =>
-                  updateDefault(NOTIFICATION_TYPE.PRAYER, field, value)
-                }
-                onOverrideUpdate={(prayerId, config) =>
-                  replaceOverride(prayerId, NOTIFICATION_TYPE.PRAYER, config)
-                }
-                onResetOverride={(prayerId) => resetOverride(prayerId, NOTIFICATION_TYPE.PRAYER)}
-                defaultExpanded={true}
-                supportsVibration={features.supportsVibration}
-              />
+                {/* Pre-Athan Alerts */}
+                <NotificationTypePanel
+                  type={NOTIFICATION_TYPE.PRE_ATHAN}
+                  title={t("notification.preAthanAlerts")}
+                  icon="BellRing"
+                  defaults={settings.defaults.preAthan}
+                  overrides={settings.overrides}
+                  onDefaultUpdate={(field, value) =>
+                    updateDefault(NOTIFICATION_TYPE.PRE_ATHAN, field, value)
+                  }
+                  onOverrideUpdate={(prayerId, config) =>
+                    replaceOverride(prayerId, NOTIFICATION_TYPE.PRE_ATHAN, config)
+                  }
+                  onResetOverride={(prayerId) =>
+                    resetOverride(prayerId, NOTIFICATION_TYPE.PRE_ATHAN)
+                  }
+                  hasTiming={true}
+                  timingLabel={t("notification.timeBeforeAthan")}
+                  supportsVibration={features.supportsVibration}
+                />
 
-              {/* Iqama Reminders */}
-              <NotificationTypePanel
-                type={NOTIFICATION_TYPE.IQAMA}
-                title={t("notification.iqamaReminders")}
-                icon="Clock"
-                defaults={settings.defaults.iqama}
-                overrides={settings.overrides}
-                onDefaultUpdate={(field, value) =>
-                  updateDefault(NOTIFICATION_TYPE.IQAMA, field, value)
-                }
-                onOverrideUpdate={(prayerId, config) =>
-                  replaceOverride(prayerId, NOTIFICATION_TYPE.IQAMA, config)
-                }
-                onResetOverride={(prayerId) => resetOverride(prayerId, NOTIFICATION_TYPE.IQAMA)}
-                hasTiming={true}
-                timingLabel={t("notification.timeAfterAthan")}
-                supportsVibration={features.supportsVibration}
-              />
+                {/* Other Reminders */}
+                <OpenRow destination={BACK_DESTINATION.SETTINGS_OTHER_REMINDERS} icon={Bell} />
 
-              {/* Pre-Athan Alerts */}
-              <NotificationTypePanel
-                type={NOTIFICATION_TYPE.PRE_ATHAN}
-                title={t("notification.preAthanAlerts")}
-                icon="BellRing"
-                defaults={settings.defaults.preAthan}
-                overrides={settings.overrides}
-                onDefaultUpdate={(field, value) =>
-                  updateDefault(NOTIFICATION_TYPE.PRE_ATHAN, field, value)
-                }
-                onOverrideUpdate={(prayerId, config) =>
-                  replaceOverride(prayerId, NOTIFICATION_TYPE.PRE_ATHAN, config)
-                }
-                onResetOverride={(prayerId) => resetOverride(prayerId, NOTIFICATION_TYPE.PRE_ATHAN)}
-                hasTiming={true}
-                timingLabel={t("notification.timeBeforeAthan")}
-                supportsVibration={features.supportsVibration}
-              />
+                {/* Sync Status */}
+                {isScheduling && (
+                  <Box backgroundColor="$backgroundMuted" padding="$3" borderRadius="$4">
+                    <HStack gap="$2" alignItems="center">
+                      <Text size="sm" color="$typography">
+                        {t("notification.schedulingNotifications")}...
+                      </Text>
+                    </HStack>
+                  </Box>
+                )}
+                {/* Mounted before the run, so TalkBack hears it start. */}
+                <SpokenStatus
+                  testID={NOTIFICATION_SCHEDULING_STATUS_ID}
+                  message={isScheduling ? t("notification.schedulingNotifications") : null}
+                />
+              </>
+            )}
 
-              {/* Other Reminders */}
-              <OpenRow destination={BACK_DESTINATION.SETTINGS_OTHER_REMINDERS} icon={Bell} />
-
-              {/* Sync Status */}
-              {isScheduling && (
-                <Box
-                  backgroundColor="$backgroundMuted"
-                  marginHorizontal="$4"
-                  padding="$3"
-                  borderRadius="$4">
-                  <HStack gap="$2" alignItems="center">
-                    <Text size="sm" color="$typography">
-                      {t("notification.schedulingNotifications")}...
-                    </Text>
-                  </HStack>
+            {/* Debug/Test Section (Dev Only) */}
+            {__DEV__ && (
+              <>
+                <Box marginTop="$4">
+                  <Button intent="outline" size="sm" onPress={scheduleAllNotifications}>
+                    <Button.Text>Reschedule All Notifications</Button.Text>
+                  </Button>
                 </Box>
-              )}
-              {/* Mounted before the run, so TalkBack hears it start. */}
-              <SpokenStatus
-                testID={NOTIFICATION_SCHEDULING_STATUS_ID}
-                message={isScheduling ? t("notification.schedulingNotifications") : null}
-              />
-            </>
-          )}
+                <Box marginTop="$4">
+                  <Button intent="outline" size="sm" onPress={handleNotificationList}>
+                    <Button.Text>List All Notifications</Button.Text>
+                  </Button>
+                </Box>
 
-          {/* Debug/Test Section (Dev Only) */}
-          {__DEV__ && (
-            <>
-              <Box marginHorizontal="$4" marginTop="$4">
-                <Button intent="outline" size="sm" onPress={scheduleAllNotifications}>
-                  <Button.Text>Reschedule All Notifications</Button.Text>
-                </Button>
-              </Box>
-              <Box marginHorizontal="$4" marginTop="$4">
-                <Button intent="outline" size="sm" onPress={handleNotificationList}>
-                  <Button.Text>List All Notifications</Button.Text>
-                </Button>
-              </Box>
+                {/* Debug channel info */}
+                <Box marginTop="$2">
+                  <Button intent="outline" size="sm" onPress={debugChannelInfo}>
+                    <Button.Text>Debug Channel Info</Button.Text>
+                  </Button>
+                </Box>
 
-              {/* Debug channel info */}
-              <Box marginHorizontal="$4" marginTop="$2">
-                <Button intent="outline" size="sm" onPress={debugChannelInfo}>
-                  <Button.Text>Debug Channel Info</Button.Text>
-                </Button>
-              </Box>
-
-              {/* Test Athan Service (Android only) */}
-              {Platform.OS === PlatformType.ANDROID && (
-                <Box marginHorizontal="$4" marginTop="$2" gap="$2">
-                  <Button
-                    intent="outline"
-                    size="sm"
-                    onPress={async () => {
-                      const triggerDate = new Date(Date.now() + 10_000);
-                      const fajrConfig = getEffectiveConfig(
-                        PRAYER_ID.FAJR,
-                        NOTIFICATION_TYPE.PRAYER,
-                        settings.defaults,
-                        settings.overrides
-                      );
-                      if (fullAthanPlayback) {
-                        const soundKey = fajrConfig.sound;
-                        const sound =
-                          getNotificationSound(NOTIFICATION_TYPE.PRAYER, soundKey) || soundKey;
-                        await scheduleAthan({
-                          id: `test_athan_${Date.now()}`,
-                          triggerDate,
-                          prayerId: PRAYER_ID.FAJR,
-                          soundName: sound,
-                          title: t("prayerTimes.fajr"),
-                          stopLabel: t("common.stop"),
-                        });
-                      } else {
-                        const sound =
-                          getNotificationSound(NOTIFICATION_TYPE.PRAYER, fajrConfig.sound) ||
-                          SYSTEM_SOUND;
-                        const channelId = getNotificationChannelId(
+                {/* Test Athan Service (Android only) */}
+                {Platform.OS === PlatformType.ANDROID && (
+                  <Box marginTop="$2" gap="$2">
+                    <Button
+                      intent="outline"
+                      size="sm"
+                      onPress={async () => {
+                        const triggerDate = new Date(Date.now() + 10_000);
+                        const fajrConfig = getEffectiveConfig(
                           PRAYER_ID.FAJR,
                           NOTIFICATION_TYPE.PRAYER,
-                          fajrConfig
+                          settings.defaults,
+                          settings.overrides
                         );
-                        await scheduleNotification(
-                          triggerDate,
-                          {
+                        if (fullAthanPlayback) {
+                          const soundKey = fajrConfig.sound;
+                          const sound =
+                            getNotificationSound(NOTIFICATION_TYPE.PRAYER, soundKey) || soundKey;
+                          await scheduleAthan({
+                            id: `test_athan_${Date.now()}`,
+                            triggerDate,
+                            prayerId: PRAYER_ID.FAJR,
+                            soundName: sound,
                             title: t("prayerTimes.fajr"),
-                            body: t("notification.prayer.body", {
-                              prayerName: t("prayerTimes.fajr"),
-                            }),
-                            sound,
-                          },
-                          { channelId }
-                        );
-                      }
-                    }}>
-                    <Button.Text>
-                      {fullAthanPlayback ? "Test Athan (10s)" : "Test Notification (10s)"}
-                    </Button.Text>
-                  </Button>
-                  <Button
-                    intent="destructive"
-                    size="sm"
-                    onPress={() => {
-                      if (isAthanPlaying()) stopAthan();
-                    }}>
-                    <Button.Text>Stop Athan</Button.Text>
-                  </Button>
-                </Box>
-              )}
-            </>
-          )}
-        </VStack>
-      </ScrollView>
+                            stopLabel: t("common.stop"),
+                          });
+                        } else {
+                          const sound =
+                            getNotificationSound(NOTIFICATION_TYPE.PRAYER, fajrConfig.sound) ||
+                            SYSTEM_SOUND;
+                          const channelId = getNotificationChannelId(
+                            PRAYER_ID.FAJR,
+                            NOTIFICATION_TYPE.PRAYER,
+                            fajrConfig
+                          );
+                          await scheduleNotification(
+                            triggerDate,
+                            {
+                              title: t("prayerTimes.fajr"),
+                              body: t("notification.prayer.body", {
+                                prayerName: t("prayerTimes.fajr"),
+                              }),
+                              sound,
+                            },
+                            { channelId }
+                          );
+                        }
+                      }}>
+                      <Button.Text>
+                        {fullAthanPlayback ? "Test Athan (10s)" : "Test Notification (10s)"}
+                      </Button.Text>
+                    </Button>
+                    <Button
+                      intent="destructive"
+                      size="sm"
+                      onPress={() => {
+                        if (isAthanPlaying()) stopAthan();
+                      }}>
+                      <Button.Text>Stop Athan</Button.Text>
+                    </Button>
+                  </Box>
+                )}
+              </>
+            )}
+          </ScreenContent>
+        </SkyOccluder>
+      </SkyScrollView>
 
       <ScheduledNotificationDebugModal
         isOpen={showNotificationsModal}
         onClose={() => setShowNotificationsModal(false)}
       />
-    </Background>
+    </ScreenSky>
   );
 };
 

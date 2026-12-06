@@ -12,6 +12,7 @@ import { NOTIFICATION_SCHEDULING_STATUS_ID, NOTIFICATION_TYPE } from "@/constant
 import { PRAYER_ID } from "@/constants/Prayer";
 import type { PrayerSoundKey } from "@/constants/sounds";
 import { PlatformType } from "@/enums/app";
+import { SKY_PART } from "@/components/ui/sky-background";
 import i18n from "@/localization/i18n";
 import { useNotificationStore } from "@/stores/notification";
 import { layOut } from "@/test-helpers/layout";
@@ -163,6 +164,16 @@ describe("Notification settings debug alert", () => {
     });
 
     expect(region).toHaveProp("accessibilityLabel", i18n.t("notification.schedulingNotifications"));
+  });
+
+  it("draws the sky under the screen", async () => {
+    await renderScreen();
+
+    await screen.findByRole("button", {
+      name: i18n.t(BACK_DESTINATION.SETTINGS_OTHER_REMINDERS.title),
+    });
+    const sky = screen.getAllByTestId(SKY_PART.CANVAS, { includeHiddenElements: true });
+    expect(sky).toHaveLength(1);
   });
 
   it("offers athan playback on Android only", async () => {

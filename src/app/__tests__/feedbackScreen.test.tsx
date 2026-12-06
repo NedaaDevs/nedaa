@@ -8,6 +8,7 @@ import { renderRouter, screen } from "expo-router/testing-library";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { FEEDBACK_STATUS_ID } from "@/constants/Feedback";
 import { AppLocale, PlatformType } from "@/enums/app";
+import { SKY_PART } from "@/components/ui/sky-background";
 import i18n from "@/localization/i18n";
 import {
   buildLogAttachment,
@@ -66,6 +67,13 @@ describe("Feedback", () => {
     await renderFeedback();
 
     expect(screen.getByRole("header", { name: t("feedback.title") })).toBeOnTheScreen();
+  });
+
+  it("draws the sky under the screen", async () => {
+    await renderFeedback();
+
+    const sky = screen.getAllByTestId(SKY_PART.CANVAS, { includeHiddenElements: true });
+    expect(sky).toHaveLength(1);
   });
 
   it("sends a bug report with its logs and shows the reference", async () => {

@@ -81,7 +81,7 @@ export const CompassDial = ({
   const colors = useMemo(
     () => ({
       primary: theme.primary.val,
-      secondary: theme.typographySecondary.val,
+      secondary: theme.mutedSky.val,
       north: theme.error.val,
     }),
     [theme]

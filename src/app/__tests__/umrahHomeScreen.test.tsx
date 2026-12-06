@@ -7,6 +7,7 @@ import { userEvent } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 
 import { umrahRiteRowId } from "@/components/umrah/UmrahRiteList";
+import { SKY_PART } from "@/components/ui/sky-background";
 import { UMRAH_RESUME_PART } from "@/components/umrah/UmrahResumeCard";
 import { UMRAH_MENU_PART } from "@/components/umrah/UmrahGuideMenu";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
@@ -128,6 +129,13 @@ beforeEach(() => {
 });
 
 describe("before an Umrah", () => {
+  it("draws the sky under the screen", async () => {
+    await renderHome();
+
+    const sky = screen.getAllByTestId(SKY_PART.CANVAS, { includeHiddenElements: true });
+    expect(sky).toHaveLength(1);
+  });
+
   it("says what the guide does and lists each rite's content", async () => {
     await renderHome();
 
