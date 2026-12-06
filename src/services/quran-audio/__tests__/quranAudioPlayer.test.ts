@@ -58,7 +58,7 @@ import { trackPlay } from "@/services/quran-audio/playStats";
 import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
 import { quranReciterRegistry } from "@/services/quran-audio/quranReciterRegistry";
 import { useQuranAudioStore } from "@/stores/quranAudio";
-import { QURAN_PLAY_ERROR } from "@/constants/QuranListen";
+import { LISTEN_PLACE, QURAN_PLAY_ERROR } from "@/constants/QuranListen";
 import {
   QURAN_GRANULARITY,
   QURAN_LISTEN_MODE,
@@ -279,6 +279,60 @@ describe("a resume after a pause", () => {
     audioEngineFake.state(AUDIO_STATE.PLAYING);
 
     expect(store().positionUpdatedAt).toBe(1_000);
+  });
+});
+
+describe("a surah that starts part-way", () => {
+  it("is moved to its place before it sounds", async () => {
+    await quranAudioPlayer.playSurah(KAHF, ZAHRANI_VOICE, 760);
+
+    const { commands } = audioEngineFake;
+    expect(commands).toContain("seek:760");
+    expect(commands.indexOf("seek:760")).toBeLessThan(commands.lastIndexOf("play"));
+    expect(store().position).toBe(760);
+  });
+
+  it("is moved again when the player started it from the beginning", async () => {
+    await quranAudioPlayer.playSurah(KAHF, ZAHRANI_VOICE, 760);
+    audioEngineFake.commands.length = 0;
+    audioEngineFake.state(AUDIO_STATE.PLAYING);
+    audioEngineFake.progress(0.4, 1000);
+    await settle();
+
+    expect(audioEngineFake.commands).toContain("seek:760");
+  });
+
+  it("is left alone once it sounds at its place", async () => {
+    await quranAudioPlayer.playSurah(KAHF, ZAHRANI_VOICE, 760);
+    audioEngineFake.commands.length = 0;
+    audioEngineFake.state(AUDIO_STATE.PLAYING);
+    audioEngineFake.progress(760.5, 1000);
+    audioEngineFake.progress(2, 1000, true);
+    await settle();
+
+    expect(audioEngineFake.commands).not.toContain("seek:760");
+  });
+
+  it("shows no position short of its place while the seek lands", async () => {
+    await quranAudioPlayer.playSurah(KAHF, ZAHRANI_VOICE, 760);
+    audioEngineFake.state(AUDIO_STATE.PLAYING);
+    audioEngineFake.progress(0.4, 1000);
+    audioEngineFake.progress(1.4, 1000);
+    await settle();
+    expect(store().position).toBe(760);
+
+    audioEngineFake.progress(760.2, 1000);
+    await settle();
+    expect(store().position).toBe(760.2);
+  });
+
+  it("takes the player's position once the seek never lands", async () => {
+    await quranAudioPlayer.playSurah(KAHF, ZAHRANI_VOICE, 760);
+    audioEngineFake.state(AUDIO_STATE.PLAYING);
+    for (let i = 0; i <= LISTEN_PLACE.SEEK_SAMPLES; i++) audioEngineFake.progress(i + 0.4, 1000);
+    await settle();
+
+    expect(store().position).toBe(LISTEN_PLACE.SEEK_SAMPLES + 0.4);
   });
 });
 

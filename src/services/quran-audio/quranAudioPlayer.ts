@@ -16,13 +16,14 @@ import { QuranContentDB } from "@/services/quran-content-db";
 import { quranReciterRegistry } from "@/services/quran-audio/quranReciterRegistry";
 import { quranAudioDownload } from "@/services/quran-audio/quranAudioDownload";
 import { trackPlay } from "@/services/quran-audio/playStats";
+import { startListenPlaceRecorder } from "@/services/quran-audio/listenPlace";
 import { QuranManifestService } from "@/services/quran-manifest";
 import {
   remoteAyahUrl,
   remoteSurahUrl,
   buildAyahRange,
 } from "@/services/quran-audio/quranAudioUrl";
-import { QURAN_PLAY_ERROR } from "@/constants/QuranListen";
+import { LISTEN_PLACE, QURAN_PLAY_ERROR } from "@/constants/QuranListen";
 import {
   QURAN_PLAYER_STATE,
   QURAN_LISTEN_MODE,
@@ -76,18 +77,26 @@ class QuranAudioPlayer {
   // of the current surah" flag.
   private sleepTimerId: ReturnType<typeof setTimeout> | null = null;
   private stopAtSurahEnd = false;
+  // Where a surah asked to start part-way should sound, and how many short
+  // samples are still dropped while the seek lands.
+  private startAt: { at: number; samplesLeft: number } | null = null;
   private readonly channel = audioEngine.channel(AUDIO_OWNER.QURAN, {
     onTrack: (index, cause) => this.onTrack(index, cause),
     onState: (state, cause) => this.onState(state, cause),
     onProgress: (position, duration, _seeked, rate) => {
       // Drop stale progress from a replaced playlist (see reachedPlaying).
       if (!this.reachedPlaying) return;
+      if (this.startedAtStart(position)) return;
       log.d("Progress", `pos=${position.toFixed(1)}s dur=${duration.toFixed(1)}s`);
       this.store.setProgress(position, duration, Date.now(), rate);
     },
     onEvict: () => this.endSession(),
     onOtherAcquire: () => this.store.setPlayError(null),
   });
+
+  constructor() {
+    startListenPlaceRecorder();
+  }
 
   static getInstance(): QuranAudioPlayer {
     if (!QuranAudioPlayer.instance) QuranAudioPlayer.instance = new QuranAudioPlayer();
@@ -217,8 +226,13 @@ class QuranAudioPlayer {
     );
   }
 
-  // Plays a surah in the given voice, or else the chosen one, resolved here.
-  async playSurah(surah: number, recitation?: QuranRecitation | null): Promise<void> {
+  // Plays a surah in the given voice, or else the chosen one, resolved here;
+  // `startAt` seconds in, when given.
+  async playSurah(
+    surah: number,
+    recitation?: QuranRecitation | null,
+    startAt?: number
+  ): Promise<void> {
     // Re-tapping the same surah with the same reciter resumes rather than
     // restarting; a reciter change falls through to a rebuild. Compare against
     // the RESOLVED recitation (mirrors the rebuild path below) since the stored
@@ -237,6 +251,7 @@ class QuranAudioPlayer {
 
     const token = ++this.buildToken;
     this.reachedPlaying = false;
+    this.startAt = null;
     this.store.setPlayError(null);
     // Reflect the target immediately so the mini-player shows a loading spinner
     // the instant the surah is tapped, before init/handoff and the network fetch.
@@ -316,11 +331,33 @@ class QuranAudioPlayer {
         playErrorOf(this.items[surah - 1].url) === QURAN_PLAY_ERROR.DOWNLOAD
       );
       await this.applyRepeatMode();
+      if (startAt) {
+        this.startAt = { at: startAt, samplesLeft: LISTEN_PLACE.SEEK_SAMPLES };
+        this.store.setProgress(startAt, 0, Date.now(), this.store.playbackRate);
+        await this.channel.seek(startAt);
+      }
       await this.channel.play();
     } catch (error) {
       log.e("Player", "playSurah failed", error as Error);
       if (token === this.buildToken) await this.failSurah(surah, QURAN_PLAY_ERROR.STREAM, token);
     }
+  }
+
+  // Drops samples short of the start, seeking once more, for SEEK_SAMPLES at most.
+  private startedAtStart(position: number): boolean {
+    const pending = this.startAt;
+    if (pending === null) return false;
+    const { at, samplesLeft } = pending;
+    if (position >= at - LISTEN_PLACE.SEEK_SLACK || samplesLeft <= 0) {
+      this.startAt = null;
+      return false;
+    }
+    if (samplesLeft === LISTEN_PLACE.SEEK_SAMPLES) {
+      log.i("Player", `start at ${at}s missed (at ${position.toFixed(1)}s); seeking again`);
+      void this.channel.seek(at).catch(() => {});
+    }
+    this.startAt = { at, samplesLeft: samplesLeft - 1 };
+    return true;
   }
 
   // Plays the failed surah again, from a fresh playlist.
@@ -570,6 +607,7 @@ class QuranAudioPlayer {
   // delete only if no newer play started in the meantime.
   private async teardown(token = this.buildToken): Promise<void> {
     this.clearSleepTimer();
+    this.startAt = null;
     this.loaded = false;
     this.items = [];
     this.surahPlaylistReciter = null;

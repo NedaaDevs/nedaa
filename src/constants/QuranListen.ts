@@ -45,6 +45,9 @@ export const QURAN_LISTEN_SIZE = {
   DOWNLOAD_ROW_MIN_HEIGHT: 60,
   /** A voice's mark beside its heading in Downloads. */
   VOICE_MARK: 32,
+  CONTINUE_MIN_HEIGHT: 80,
+  /** The Continue card's play mark; the whole card is the control. */
+  CONTINUE_PLAY: 48,
 } as const;
 
 /** The style most reciters record in, named only when it tells them apart. */
@@ -88,6 +91,8 @@ export const QURAN_LISTEN_TEST_ID = {
   STYLE_CHIP: "quran-listen-style-chip",
   FIRST_VISIT: "quran-listen-first-visit",
   DOWNLOAD_ALL: "quran-listen-download-all",
+  CONTINUE: "quran-listen-continue",
+  CONTINUE_TIME: "quran-listen-continue-time",
 } as const;
 
 /** Why a surah could not play: the connection, or a saved file that won't open. */
@@ -98,3 +103,32 @@ export const QURAN_PLAY_ERROR = {
 
 /** The speeds the player offers for Quran audio; the voice keeps its pitch. */
 export const QURAN_PLAYBACK_RATES = [0.75, AUDIO_NORMAL_RATE, 1.25, 1.5] as const;
+
+/** Where a recently played surah stands: stopped part-way, or played to its end. */
+export const PLACE_STATE = {
+  STOPPED: "stopped",
+  FINISHED: "finished",
+} as const;
+export type PlaceState = (typeof PLACE_STATE)[keyof typeof PLACE_STATE];
+
+/** The saved record of recently played surahs. */
+export const LISTEN_PLACE_STORE = {
+  NAME: "quran-listen-place",
+  VERSION: 1,
+} as const;
+
+/** How the recently played surahs are kept; times in seconds. */
+export const LISTEN_PLACE = {
+  /** How many recently played surahs are kept. */
+  RECENT_MAX: 10,
+  /** A surah played for less than this joins the recent list only later. */
+  MIN_POSITION: 10,
+  /** While playing, the place is saved after it moves this far. */
+  SAVE_EVERY: 5,
+  /** Stopped this close to its end, a surah counts as finished. */
+  END_SLACK: 15,
+  /** Samples dropped while a resume's seek lands, before the player's own position counts. */
+  SEEK_SAMPLES: 5,
+  /** A surah resumed this close to its place counts as there. */
+  SEEK_SLACK: 2,
+} as const;

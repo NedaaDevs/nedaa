@@ -1054,6 +1054,23 @@ const ONE_RENDERER: readonly Rule[] = [
       text: "{arabic ? miqat.nameAr : miqat.nameEn}",
     },
   },
+  // The More row and the Listen card both say where a surah stopped.
+  {
+    concept: "where a surah stopped",
+    shows: /"tools\.quranListen\.continue"|"a11y\.quran\.listen\.continue"|\buseContinuePlace\(/,
+    within: /^(app|components)\//,
+    drawsWith: /\buseContinuePlace\(/,
+    home: "hooks/useContinuePlace.ts",
+    fails: { path: "app/(tabs)/Fixture.tsx", text: 't("tools.quranListen.continue", { surah })' },
+  },
+  // Every spoken position reads minutes and seconds the same way.
+  {
+    concept: "a spoken playback time",
+    shows: /"a11y\.quran\.listen\.at\.|\bspokenPlaybackTime\(/,
+    drawsWith: /\bspokenPlaybackTime\(/,
+    home: "utils/playbackTime.ts",
+    fails: { path: "components/audio/Fixture.tsx", text: 't("a11y.quran.listen.at.minutes")' },
+  },
 ];
 
 const FILES: readonly Source[] = sources(SRC).map((path) => ({

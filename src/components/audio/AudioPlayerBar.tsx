@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import { View, type HostInstance } from "react-native";
+import type { HostInstance } from "react-native";
 import { useTranslation } from "react-i18next";
 import { X } from "lucide-react-native";
 
@@ -12,8 +12,8 @@ import {
   useLivePosition,
   usePlayControl,
 } from "@/components/audio/AudioPlayerParts";
+import { ProgressLine } from "@/components/audio/ProgressLine";
 import { ReciterMark } from "@/components/quran/listen/ReciterMark";
-import { Box } from "@/components/ui/box";
 import { HStack } from "@/components/ui/hstack";
 import { Icon, ICON_SIZES } from "@/components/ui/icon";
 import { SpokenStatus } from "@/components/ui/live-region";
@@ -114,19 +114,8 @@ export const AudioPlayerBar = ({ view, onOpen, openerRef, voice }: Props) => {
           <Icon as={X} size="md" color="$muted" />
         </Pressable>
       </HStack>
-      <Box
-        position="absolute"
-        start={0}
-        end={0}
-        bottom={0}
-        height={AUDIO_PLAYER_SIZE.BAR_LINE}
-        backgroundColor="$track"
-        // Recited time runs left to right; a list of items, from the start.
-        style={view.source === AUDIO_SOURCE.QURAN ? { direction: "ltr" } : undefined}>
-        <View style={{ width: `${fraction * 100}%`, height: "100%" }}>
-          <Box flex={1} backgroundColor="$accent" />
-        </View>
-      </Box>
+      {/* Recited time runs left to right; a list of items, from the start. */}
+      <ProgressLine fraction={fraction} ltr={view.source === AUDIO_SOURCE.QURAN} />
       {/* The player's one voice: each change of state, said once. */}
       <SpokenStatus
         message={voice === undefined ? audioStateText(view, t) : voice}
