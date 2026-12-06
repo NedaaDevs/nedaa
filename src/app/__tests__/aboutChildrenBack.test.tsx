@@ -24,9 +24,10 @@ jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/botto
 // Debug screens reach native players and the prayer database at import; the header is
 // what is tested here.
 jest.mock("@/tasks/backgroundRefresh", () => ({ BACKGROUND_REFRESH_TASK: "background-refresh" }));
-jest.mock("react-native-nitro-player", () => ({ TrackPlayer: {}, PlayerQueue: {} }));
+jest.mock("@/services/audio/audioEngine", () =>
+  jest.requireActual("@/test-helpers/audioEngineFake")
+);
 jest.mock("@/services/quran-audio/quranAudioPlayer", () => ({ quranAudioPlayer: {} }));
-jest.mock("@/services/audio/nitroSession", () => ({ nitroSession: {} }));
 jest.mock("@/hooks/useIsOffline", () => ({ useIsOffline: () => false }));
 jest.mock("@/services/feedback", () => ({
   ...jest.requireActual("@/services/feedback"),

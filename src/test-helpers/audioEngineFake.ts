@@ -1,0 +1,310 @@
+import {
+  AUDIO_CAUSE,
+  AUDIO_PROGRESS_TICK,
+  AUDIO_STATE,
+  type AudioCause,
+  type AudioOwner,
+  type AudioRepeat,
+  type AudioState,
+} from "@/constants/AudioEngine";
+import type {
+  AudioChannel,
+  AudioEngine,
+  AudioEvents,
+  AudioLoadOptions,
+  AudioTrack,
+} from "@/services/audio/audioEngine";
+
+// The audio engine without the library, for service tests. It keeps the
+// engine's rules; audioEngine.test.ts runs its contract over both.
+
+type Command = "acquire" | "load" | "play" | "pause" | "jump" | "seek" | "clear";
+type Queue = { owner: AudioOwner; tracks: AudioTrack[]; repeat: AudioRepeat; startAt?: number };
+
+const events: Partial<Record<AudioOwner, AudioEvents>> = {};
+const rates: Partial<Record<AudioOwner, number>> = {};
+let owner: AudioOwner | null = null;
+let queue: Queue | null = null;
+// A queue is on the player from the start of its load until the next one.
+let onPlayer = false;
+let loads = 0;
+let current = 0;
+let armed = false;
+let ended = false;
+let reachedPlaying = false;
+let peak = 0;
+let peakDuration = 0;
+let failed: number | null = null;
+let pending = 0;
+let replayedAlone = false;
+const held = new Map<Command, Promise<void>>();
+const failing = new Map<Command, Error>();
+const commands: string[] = [];
+
+// The point where the library would answer: a held or failing command waits
+// or throws here.
+const step = async (command: Command): Promise<void> => {
+  pending += 1;
+  try {
+    const hold = held.get(command);
+    held.delete(command);
+    await (hold ?? Promise.resolve());
+    const error = failing.get(command);
+    failing.delete(command);
+    if (error) throw error;
+  } finally {
+    pending -= 1;
+  }
+};
+
+const ownerEvents = (): AudioEvents | undefined => (owner ? events[owner] : undefined);
+
+const resetTrail = (position = 0) => {
+  peak = position;
+  peakDuration = position === 0 ? 0 : peakDuration;
+};
+
+const tickOf = (duration: number): number => {
+  if (duration > AUDIO_PROGRESS_TICK.LONGEST_FROM) return AUDIO_PROGRESS_TICK.LONGEST_TICK;
+  if (duration > AUDIO_PROGRESS_TICK.LONG_FROM) return AUDIO_PROGRESS_TICK.LONG_TICK;
+  return AUDIO_PROGRESS_TICK.TICK;
+};
+
+const playedOut = (cause?: AudioCause): boolean => {
+  if (cause === AUDIO_CAUSE.END) return true;
+  if (peakDuration <= 0) return false;
+  return peakDuration - peak <= tickOf(peakDuration) * AUDIO_PROGRESS_TICK.END_SLACK_TICKS;
+};
+
+// Deleting a loaded queue shows as "clear", as the engine's delete does.
+const dropQueue = (): void => {
+  if (queue) commands.push("clear");
+  queue = null;
+  onPlayer = false;
+  armed = false;
+  ended = false;
+  failed = null;
+  replayedAlone = false;
+};
+
+// The owner's command: as in the engine, it lets a failed track replay again.
+const owns = (by: AudioOwner): boolean => {
+  if (owner !== by) return false;
+  replayedAlone = false;
+  return true;
+};
+
+const replay = async (by: AudioOwner): Promise<boolean> => {
+  const index = failed;
+  if (index === null || !queue) return true;
+  const of = queue;
+  failed = null;
+  current = index;
+  resetTrail();
+  commands.push(`jump:${index}`);
+  try {
+    await step("jump");
+  } catch (error) {
+    if (queue === of && failed === null) failed = index;
+    throw error;
+  }
+  return owner === by;
+};
+
+const acquire = async (by: AudioOwner): Promise<void> => {
+  if (owner !== by) loads += 1;
+  await step("acquire");
+  if (owner === by) return;
+  const outgoing = owner;
+  if (outgoing) {
+    commands.push("pause");
+    try {
+      await events[outgoing]?.onEvict?.();
+    } catch {
+      // The engine logs a failed teardown and hands over.
+    }
+  }
+  owner = by;
+  dropQueue();
+  for (const [other, handlers] of Object.entries(events)) {
+    if (other !== by) handlers.onOtherAcquire?.();
+  }
+};
+
+const load = async (
+  by: AudioOwner,
+  tracks: AudioTrack[],
+  { startAt, repeat }: AudioLoadOptions
+): Promise<boolean> => {
+  if (!owns(by)) return false;
+  const seq = ++loads;
+  dropQueue();
+  onPlayer = true;
+  current = startAt ?? 0;
+  reachedPlaying = false;
+  resetTrail();
+  commands.push("load");
+  await step("load");
+  if (seq !== loads || owner !== by) return false;
+  commands.push(`repeat:${repeat}`, `rate:${rates[by] ?? 1}`);
+  queue = { owner: by, tracks, repeat, startAt };
+  return true;
+};
+
+const play = async (by: AudioOwner): Promise<void> => {
+  if (!owns(by)) return;
+  if (queue) armed = true;
+  ended = false;
+  if (!(await replay(by))) return;
+  commands.push("play");
+  await step("play");
+};
+
+const jumpTo = async (by: AudioOwner, index: number): Promise<void> => {
+  if (!owns(by) || !queue) return;
+  const before = failed;
+  const of = queue;
+  failed = null;
+  armed = true;
+  ended = false;
+  current = index;
+  resetTrail();
+  commands.push(`jump:${index}`);
+  try {
+    await step("jump");
+  } catch (error) {
+    if (queue === of && failed === null) failed = before;
+    throw error;
+  }
+};
+
+const clear = async (by: AudioOwner): Promise<void> => {
+  if (!owns(by)) return;
+  loads += 1;
+  commands.push("pause");
+  dropQueue();
+  await step("clear");
+};
+
+const resume = (): void => {
+  const by = owner;
+  if (!by) return;
+  void (async () => {
+    if (!(await replay(by))) return;
+    commands.push("play");
+    await step("play");
+  })().catch(() => {});
+};
+
+const channel = (by: AudioOwner, handlers: AudioEvents): AudioChannel => {
+  events[by] = handlers;
+  return {
+    acquire: () => acquire(by),
+    release: () => {
+      if (owner === by) owner = null;
+    },
+    owns: () => owner === by,
+    load: (tracks, options) => load(by, tracks, options),
+    play: () => play(by),
+    pause: async () => {
+      if (!owns(by)) return;
+      commands.push("pause");
+      await step("pause");
+    },
+    seek: async (position) => {
+      if (!owns(by)) return;
+      resetTrail(position);
+      commands.push(`seek:${position}`);
+      await step("seek");
+    },
+    jumpTo: (index) => jumpTo(by, index),
+    setRepeat: async (repeat) => {
+      if (!owns(by)) return;
+      if (queue) queue = { ...queue, repeat };
+      commands.push(`repeat:${repeat}`);
+    },
+    setRate: async (rate) => {
+      rates[by] = rate;
+      if (owns(by)) commands.push(`rate:${rate}`);
+    },
+    clear: () => clear(by),
+  };
+};
+
+export const audioEngine: AudioEngine = { channel, current: () => owner };
+
+/** Plays the library's side, and shows what the services asked of it. */
+export const audioEngineFake = {
+  /** load, play, pause, jump:<index>, seek:<s>, repeat:<mode>, rate:<x>, clear */
+  commands,
+  queue: (): Queue | null => queue,
+  rate: (of: AudioOwner): number | undefined => rates[of],
+  /** The latest queue's track `index` sounds. */
+  track: (index: number, cause?: AudioCause): void => {
+    if (failed !== null || !onPlayer) return;
+    const reported = playedOut(cause) ? AUDIO_CAUSE.END : cause;
+    current = index;
+    armed = true;
+    ended = false;
+    resetTrail();
+    ownerEvents()?.onTrack?.(index, reported);
+  },
+  state: (state: AudioState, cause?: AudioCause): void => {
+    if (!armed) return;
+    if (failed !== null) {
+      if (state === AUDIO_STATE.PLAYING && pending === 0) {
+        if (replayedAlone) {
+          commands.push("pause");
+          return;
+        }
+        replayedAlone = true;
+        resume();
+      } else if (cause === AUDIO_CAUSE.ERROR) return;
+      else if (state !== AUDIO_STATE.PAUSED && state !== AUDIO_STATE.STOPPED) return;
+    } else if (cause === AUDIO_CAUSE.ERROR && queue) {
+      failed = current;
+      commands.push("pause");
+      void step("pause").catch(() => {});
+    }
+    if (state === AUDIO_STATE.STOPPED && cause === AUDIO_CAUSE.END) {
+      if (ended) return;
+      ended = true;
+    }
+    if (state === AUDIO_STATE.PLAYING) {
+      reachedPlaying = true;
+      ended = false;
+    }
+    ownerEvents()?.onState?.(state, cause);
+  },
+  progress: (position: number, duration: number, seeked = false): void => {
+    if (!armed || failed !== null) return;
+    if (reachedPlaying && (seeked || position >= peak)) {
+      peak = position;
+      peakDuration = duration;
+    }
+    ownerEvents()?.onProgress?.(position, duration, seeked);
+  },
+  /** The next call of `command` waits until the returned release runs. */
+  hold: (command: Command): (() => void) => {
+    let release = () => {};
+    held.set(command, new Promise<void>((resolve) => (release = resolve)));
+    return () => release();
+  },
+  /** The next call of `command` rejects with `error`. */
+  fail: (command: Command, error: Error): void => {
+    failing.set(command, error);
+  },
+  /** Forgets the player's state; the services' channels stay. */
+  reset: (): void => {
+    owner = null;
+    dropQueue();
+    loads = 0;
+    current = 0;
+    reachedPlaying = false;
+    resetTrail();
+    pending = 0;
+    held.clear();
+    failing.clear();
+    commands.length = 0;
+  },
+};

@@ -1,33 +1,6 @@
-jest.mock("react-native-nitro-player", () => ({
-  TrackPlayer: {
-    pause: jest.fn(async () => {}),
-    play: jest.fn(async () => {}),
-    playSong: jest.fn(async () => {}),
-    setRepeatMode: jest.fn(async () => {}),
-    setPlaybackSpeed: jest.fn(async () => {}),
-  },
-  PlayerQueue: {
-    createPlaylist: jest.fn(async () => "playlist"),
-    addTracksToPlaylist: jest.fn(async () => {}),
-    loadPlaylist: jest.fn(async () => {}),
-    deletePlaylist: jest.fn(async () => {}),
-  },
-}));
-type Handlers = {
-  onProgress: (position: number, duration: number, seeked: boolean) => void;
-  onPlaybackStateChange: (state: string) => void;
-};
-const mockNitro: { handlers?: Handlers } = {};
-jest.mock("@/services/audio/nitroSession", () => ({
-  nitroSession: {
-    register: jest.fn((_owner: string, handlers: Handlers) => {
-      mockNitro.handlers = handlers;
-    }),
-    ensureStarted: jest.fn(async () => {}),
-    acquire: jest.fn(async () => {}),
-    release: jest.fn(),
-  },
-}));
+jest.mock("@/services/audio/audioEngine", () =>
+  jest.requireActual("@/test-helpers/audioEngineFake")
+);
 jest.mock("@/services/athkar-audio-download", () => ({
   audioDownloadManager: { getLocalPath: jest.fn(async () => null) },
 }));
@@ -67,14 +40,13 @@ jest.mock("@/utils/appLogger", () => ({
 }));
 
 /* eslint-disable import/first -- imports must follow jest.mock hoisting */
-import { TrackPlayer } from "react-native-nitro-player";
-
 import { ATHKAR_TYPE } from "@/constants/Athkar";
 import { SMART_PAUSE } from "@/constants/AthkarAudio";
+import { AUDIO_STATE } from "@/constants/AudioEngine";
 import { athkarPlayer } from "@/services/athkar-player";
 import { reciterRegistry } from "@/services/athkar-reciter-registry";
 import { useAthkarStore } from "@/stores/athkar";
-import { later } from "@/test-helpers/promises";
+import { audioEngineFake } from "@/test-helpers/audioEngineFake";
 import { PLAYER_STATE } from "@/types/athkar-audio";
 /* eslint-enable import/first */
 
@@ -98,15 +70,16 @@ const advancing = () => athkarPlayer as unknown as { onRepeatComplete: () => Pro
 /** Plays the first of two short athkar to its end, into the silence after it. */
 const intoTheSilence = async () => {
   await athkarPlayer.startAndJumpTo(FIRST);
-  mockNitro.handlers!.onPlaybackStateChange("playing");
-  mockNitro.handlers!.onProgress(SHORT - 1, SHORT, false);
+  audioEngineFake.state(AUDIO_STATE.PLAYING);
+  audioEngineFake.progress(SHORT - 1, SHORT);
   // The file loops back to its start: its one recitation is done.
-  mockNitro.handlers!.onProgress(0.1, SHORT, false);
+  audioEngineFake.progress(0.1, SHORT);
   await jest.advanceTimersByTimeAsync(0);
 };
 
 beforeEach(() => {
   jest.useFakeTimers();
+  audioEngineFake.reset();
   useAthkarStore.setState({
     currentType: ATHKAR_TYPE.MORNING,
     morningAthkarList: [dhikr(FIRST, 9998), dhikr(SECOND, 9999)],
@@ -155,7 +128,7 @@ describe("the silence between athkar", () => {
   ])("is unmarked by %s, and the dhikr it reaches shows as playing", async (_, step) => {
     await intoTheSilence();
     await step();
-    mockNitro.handlers!.onPlaybackStateChange("playing");
+    audioEngineFake.state(AUDIO_STATE.PLAYING);
 
     expect(state().smartPausing).toBe(false);
     expect(state().playerState).toBe(PLAYER_STATE.PLAYING);
@@ -163,11 +136,11 @@ describe("the silence between athkar", () => {
 
   test("is unmarked when the player fails to pause into it", async () => {
     await athkarPlayer.startAndJumpTo(FIRST);
-    mockNitro.handlers!.onPlaybackStateChange("playing");
-    jest.mocked(TrackPlayer.pause).mockRejectedValueOnce(new Error("no player"));
+    audioEngineFake.state(AUDIO_STATE.PLAYING);
+    audioEngineFake.fail("pause", new Error("no player"));
     const advance = jest.spyOn(advancing(), "onRepeatComplete");
-    mockNitro.handlers!.onProgress(SHORT - 1, SHORT, false);
-    mockNitro.handlers!.onProgress(0.1, SHORT, false);
+    audioEngineFake.progress(SHORT - 1, SHORT);
+    audioEngineFake.progress(0.1, SHORT);
 
     await expect(advance.mock.results[0].value).rejects.toThrow("no player");
     expect(state().smartPausing).toBe(false);
@@ -178,25 +151,24 @@ describe("the silence between athkar", () => {
     await intoTheSilence();
     let ended = false;
     void advance.mock.results[0].value.then(() => (ended = true));
-    jest.mocked(TrackPlayer.playSong).mockClear();
+    audioEngineFake.commands.length = 0;
 
     await athkarPlayer.next();
     await jest.advanceTimersByTimeAsync(SMART_PAUSE.SHORT_PAUSE);
 
     expect(ended).toBe(true);
     // The step is the one next took; the silence adds none.
-    expect(TrackPlayer.playSong).toHaveBeenCalledTimes(1);
+    expect(audioEngineFake.commands.filter((c) => c.startsWith("jump:"))).toHaveLength(1);
   });
 
   test("is not marked for a dhikr that loads", async () => {
-    const song = later();
-    jest.mocked(TrackPlayer.playSong).mockReturnValueOnce(song.promise);
+    const releaseJump = audioEngineFake.hold("jump");
     const start = athkarPlayer.startAndJumpTo(FIRST);
     await jest.advanceTimersByTimeAsync(0);
 
     expect(state().playerState).toBe(PLAYER_STATE.LOADING);
     expect(state().smartPausing).toBe(false);
-    song.release();
+    releaseJump();
     await start;
   });
 });

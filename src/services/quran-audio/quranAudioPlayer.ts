@@ -1,7 +1,13 @@
-import { TrackPlayer, PlayerQueue } from "react-native-nitro-player";
-import type { TrackItem, TrackPlayerState, Reason, RepeatMode } from "react-native-nitro-player";
-
-import { nitroSession, NITRO_STATE, NITRO_REASON } from "@/services/audio/nitroSession";
+import {
+  AUDIO_CAUSE,
+  AUDIO_OWNER,
+  AUDIO_REPEAT,
+  AUDIO_STATE,
+  type AudioCause,
+  type AudioRepeat,
+  type AudioState,
+} from "@/constants/AudioEngine";
+import { audioEngine, type AudioTrack } from "@/services/audio/audioEngine";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { useQuranDownloadStore } from "@/stores/quranDownload";
 import { useQuranStore } from "@/stores/quran";
@@ -10,7 +16,6 @@ import { QuranContentDB } from "@/services/quran-content-db";
 import { quranReciterRegistry } from "@/services/quran-audio/quranReciterRegistry";
 import { quranAudioDownload } from "@/services/quran-audio/quranAudioDownload";
 import { trackPlay } from "@/services/quran-audio/playStats";
-import { isNaturalTrackEnd } from "@/services/quran-audio/trackEndDetection";
 import { QuranManifestService } from "@/services/quran-manifest";
 import {
   remoteAyahUrl,
@@ -39,7 +44,7 @@ import i18n from "@/localization/i18n";
 
 const log = AppLogger.create("quran-audio");
 
-// Two playback shapes share one nitro player:
+// Two playback shapes share one player:
 //  - Listen (gapless): one playlist of all 114 surah files, so the OS lock-screen
 //    next/previous move between surahs natively and upcoming surahs prebuffer.
 //    Rebuilt only when the reciter changes; switching surah is a native skip.
@@ -47,8 +52,8 @@ const log = AppLogger.create("quran-audio");
 // Each track change records which surah/ayah is now sounding as currentAyah.
 class QuranAudioPlayer {
   private static instance: QuranAudioPlayer;
-  private initialized = false;
-  private playlistId: string | null = null;
+  // True while the player holds a queue of this service's.
+  private loaded = false;
   private items: QuranQueueItem[] = [];
   private userStopping = false;
   // Bumped on every play*(); a build only commits if it's still the latest.
@@ -71,11 +76,18 @@ class QuranAudioPlayer {
   // of the current surah" flag.
   private sleepTimerId: ReturnType<typeof setTimeout> | null = null;
   private stopAtSurahEnd = false;
-  // Furthest progress reached on the currently sounding track, used to tell a
-  // natural end from a user skip (see isNaturalTrackEnd). Reset on every track
-  // change, on a seek, and on every load.
-  private peakPosition = 0;
-  private peakDuration = 0;
+  private readonly channel = audioEngine.channel(AUDIO_OWNER.QURAN, {
+    onTrack: (index, cause) => this.onTrack(index, cause),
+    onState: (state, cause) => this.onState(state, cause),
+    onProgress: (position, duration) => {
+      // Drop stale progress from a replaced playlist (see reachedPlaying).
+      if (!this.reachedPlaying) return;
+      log.d("Progress", `pos=${position.toFixed(1)}s dur=${duration.toFixed(1)}s`);
+      this.store.setProgress(position, duration, Date.now());
+    },
+    onEvict: () => this.endSession(),
+    onOtherAcquire: () => this.store.setPlayError(null),
+  });
 
   static getInstance(): QuranAudioPlayer {
     if (!QuranAudioPlayer.instance) QuranAudioPlayer.instance = new QuranAudioPlayer();
@@ -84,35 +96,6 @@ class QuranAudioPlayer {
 
   private get store() {
     return useQuranAudioStore.getState();
-  }
-
-  private async initialize(): Promise<void> {
-    if (this.initialized) return;
-    nitroSession.register("quran", {
-      onChangeTrack: (track, reason) => this.onChangeTrack(track, reason),
-      onPlaybackStateChange: (state, reason) => this.onPlaybackStateChange(state, reason),
-      onProgress: (position, duration, seeked) => {
-        // Drop stale progress from a replaced playlist (see reachedPlaying).
-        if (!this.reachedPlaying) return;
-        log.d("Progress", `pos=${position.toFixed(1)}s dur=${duration.toFixed(1)}s`);
-        // A seek redefines the trail: jumping back from the tail must not leave a
-        // peak behind that would read a later skip as a natural end.
-        if (seeked || position >= this.peakPosition) {
-          this.peakPosition = position;
-          this.peakDuration = duration;
-        }
-        this.store.setProgress(position, duration, Date.now());
-      },
-      onEvict: () => this.endSession(),
-      onOtherAcquire: () => this.store.setPlayError(null),
-    });
-    await nitroSession.ensureStarted();
-    this.initialized = true;
-  }
-
-  // Track ids are `t<index>`, assigned in queue order at build time.
-  private indexOf(track: TrackItem): number {
-    return Number(track.id.slice(1));
   }
 
   // Listen plays gapless (surah) files; the landing resolves the same way.
@@ -133,19 +116,22 @@ class QuranAudioPlayer {
   // current surah — one track in the surah playlist ("track"), the whole ayah
   // queue in the reader ("Playlist"). An armed surah-end sleep timer suppresses
   // repeat so the surah actually ends. Every other mode plays through.
-  private async applyRepeatMode(): Promise<void> {
-    let repeat: RepeatMode = "off";
-    if (!this.stopAtSurahEnd && this.store.listenMode === QURAN_LISTEN_MODE.REPEAT_SURAH) {
-      repeat = this.isSurahPlaylist ? "track" : "Playlist";
+  private repeatFor(surahPlaylist: boolean): AudioRepeat {
+    if (this.stopAtSurahEnd || this.store.listenMode !== QURAN_LISTEN_MODE.REPEAT_SURAH) {
+      return AUDIO_REPEAT.OFF;
     }
-    await TrackPlayer.setRepeatMode(repeat);
+    return surahPlaylist ? AUDIO_REPEAT.TRACK : AUDIO_REPEAT.QUEUE;
+  }
+
+  private async applyRepeatMode(): Promise<void> {
+    await this.channel.setRepeat(this.repeatFor(this.isSurahPlaylist));
   }
 
   // Change the listen mode and, if a queue is loaded, re-apply it to the running
   // player so switching the mode mid-playback takes effect immediately.
   async setListenMode(mode: QuranListenMode): Promise<void> {
     this.store.setListenMode(mode);
-    if (this.playlistId) await this.applyRepeatMode();
+    if (this.loaded) await this.applyRepeatMode();
   }
 
   private clearSleepTimer(): void {
@@ -158,7 +144,7 @@ class QuranAudioPlayer {
   async setSleepOff(): Promise<void> {
     this.clearSleepTimer();
     this.store.setSleepTimer(null, null, false);
-    if (this.playlistId) await this.applyRepeatMode();
+    if (this.loaded) await this.applyRepeatMode();
   }
 
   // Stop when the current surah finishes (overriding advance/repeat this once).
@@ -166,7 +152,7 @@ class QuranAudioPlayer {
     this.clearSleepTimer();
     this.stopAtSurahEnd = true;
     this.store.setSleepTimer(null, null, true);
-    if (this.playlistId) await this.applyRepeatMode();
+    if (this.loaded) await this.applyRepeatMode();
   }
 
   // Stop after `minutes`, regardless of what is playing at that moment.
@@ -174,7 +160,7 @@ class QuranAudioPlayer {
     this.clearSleepTimer();
     this.sleepTimerId = setTimeout(() => void this.stop(), minutes * 60_000);
     this.store.setSleepTimer(Date.now() + minutes * 60_000, minutes, false);
-    if (this.playlistId) await this.applyRepeatMode();
+    if (this.loaded) await this.applyRepeatMode();
   }
 
   // Best-effort warm-up for the Listen surface: pre-fetches the manifest (so a
@@ -225,7 +211,7 @@ class QuranAudioPlayer {
     const resolvedRecitation = recitation ?? (await this.resolveListenRecitation());
     if (
       surah === this.store.currentSurah &&
-      this.playlistId !== null &&
+      this.loaded &&
       this.isSurahPlaylist &&
       this.surahPlaylistReciter === resolvedRecitation?.id &&
       this.store.playerState !== QURAN_PLAYER_STATE.IDLE
@@ -236,8 +222,6 @@ class QuranAudioPlayer {
 
     const token = ++this.buildToken;
     this.reachedPlaying = false;
-    this.peakPosition = 0;
-    this.peakDuration = 0;
     this.store.setPlayError(null);
     // Reflect the target immediately so the mini-player shows a loading spinner
     // the instant the surah is tapped, before init/handoff and the network fetch.
@@ -255,8 +239,7 @@ class QuranAudioPlayer {
     }
 
     try {
-      await this.initialize();
-      await nitroSession.acquire("quran");
+      await this.channel.acquire();
 
       const recitation = resolvedRecitation;
       const manifest = await QuranManifestService.fetchManifest();
@@ -271,7 +254,7 @@ class QuranAudioPlayer {
 
       const reuse =
         this.isSurahPlaylist &&
-        this.playlistId !== null &&
+        this.loaded &&
         this.surahPlaylistReciter === recitation.id &&
         // A surah saved or deleted since changes which tracks are local files.
         this.surahPlaylistRevision === useQuranDownloadStore.getState().revision;
@@ -283,43 +266,31 @@ class QuranAudioPlayer {
         const artist = reciter ? quranReciterRegistry.localizedName(reciter, i18n.language) : "";
         const artwork = resolveNowPlayingArtwork();
         const items: QuranQueueItem[] = [];
-        const tracks: TrackItem[] = [];
+        const tracks: AudioTrack[] = [];
         for (let n = 1; n <= SURAH_COUNT; n++) {
           // Prefer a downloaded file; fall back to streaming from the CDN.
           const url =
             quranAudioDownload.getSurahFilePath(recitation.id, n, recitation.fileFormat) ??
             remoteSurahUrl(manifest.baseUrl, recitation, n);
           items.push({ surah: n, ayah: 1, url });
-          tracks.push({
-            id: `t${n - 1}`,
-            title: localizedSurahName(n),
-            artist,
-            album: "",
-            duration: 0,
-            url,
-            artwork,
-          });
+          tracks.push({ title: localizedSurahName(n), artist, url, artwork });
         }
 
         // A newer play superseded us while resolving; it owns the player now.
         if (token !== this.buildToken) return;
 
-        if (this.playlistId) await PlayerQueue.deletePlaylist(this.playlistId).catch(() => {});
-        const pid = await PlayerQueue.createPlaylist("quran-surahs");
-        await PlayerQueue.addTracksToPlaylist(pid, tracks);
-        if (token !== this.buildToken) {
-          await PlayerQueue.deletePlaylist(pid).catch(() => {});
-          return;
-        }
+        this.loaded = false;
+        const repeat = this.repeatFor(true);
+        if (!(await this.channel.load(tracks, { startAt: surah - 1, repeat }))) return;
+        if (token !== this.buildToken) return;
         this.items = items;
-        this.playlistId = pid;
+        this.loaded = true;
         this.surahPlaylistReciter = recitation.id;
         this.surahPlaylistRevision = revision;
         this.isSurahPlaylist = true;
-        await PlayerQueue.loadPlaylist(pid, surah - 1);
       } else {
         if (token !== this.buildToken) return;
-        await TrackPlayer.skipToIndex(surah - 1);
+        await this.channel.jumpTo(surah - 1);
       }
 
       if (token !== this.buildToken) return;
@@ -329,7 +300,7 @@ class QuranAudioPlayer {
         playErrorOf(this.items[surah - 1].url) === QURAN_PLAY_ERROR.DOWNLOAD
       );
       await this.applyRepeatMode();
-      await TrackPlayer.play();
+      await this.channel.play();
     } catch (error) {
       log.e("Player", "playSurah failed", error as Error);
       if (token === this.buildToken) await this.failSurah(surah, QURAN_PLAY_ERROR.STREAM, token);
@@ -394,16 +365,13 @@ class QuranAudioPlayer {
   ): Promise<void> {
     const token = ++this.buildToken;
     this.reachedPlaying = false;
-    this.peakPosition = 0;
-    this.peakDuration = 0;
     this.store.setPlayError(null);
     this.store.setFromDevice(false);
     this.store.setCurrentAyah(surah, fromAyah);
     this.store.setPlayerState(QURAN_PLAYER_STATE.LOADING);
 
     try {
-      await this.initialize();
-      await nitroSession.acquire("quran");
+      await this.channel.acquire();
 
       const recitation = await this.resolveReaderRecitation();
       const manifest = await QuranManifestService.fetchManifest();
@@ -443,38 +411,25 @@ class QuranAudioPlayer {
       const reciter = await quranReciterRegistry.reciterOf(recitation.id);
       const artist = reciter ? quranReciterRegistry.localizedName(reciter, i18n.language) : "";
       const artwork = resolveNowPlayingArtwork();
-      const tracks: TrackItem[] = items.map((item, i) => ({
-        id: `t${i}`,
-        title,
-        artist,
-        album: "",
-        duration: 0,
-        url: item.url,
-        artwork,
-      }));
+      const tracks: AudioTrack[] = items.map((item) => ({ title, artist, url: item.url, artwork }));
 
       if (token !== this.buildToken) return;
 
-      if (this.playlistId) await PlayerQueue.deletePlaylist(this.playlistId).catch(() => {});
-      const pid = await PlayerQueue.createPlaylist(`quran-${surah}-${fromAyah}`);
-      await PlayerQueue.addTracksToPlaylist(pid, tracks);
-      await PlayerQueue.loadPlaylist(pid);
-
-      if (token !== this.buildToken) {
-        await PlayerQueue.deletePlaylist(pid).catch(() => {});
-        return;
-      }
+      this.loaded = false;
+      const repeat = this.repeatFor(false);
+      if (!(await this.channel.load(tracks, { repeat }))) return;
+      if (token !== this.buildToken) return;
 
       this.items = items;
-      this.playlistId = pid;
+      this.loaded = true;
       this.loadedToken = token;
       this.surahPlaylistReciter = null;
       this.isSurahPlaylist = false;
       this.store.setQueue({ kind, surah, fromAyah, toAyah, recitationId: recitation.id });
       this.store.setCurrentAyah(surah, fromAyah);
       await this.applyRepeatMode();
-      await TrackPlayer.playSong("t0", pid);
-      await TrackPlayer.play();
+      await this.channel.jumpTo(0);
+      await this.channel.play();
     } catch (error) {
       log.e("Player", "playAyahRange failed", error as Error);
       if (token === this.buildToken) await this.teardown();
@@ -491,29 +446,27 @@ class QuranAudioPlayer {
   }
 
   async pause(): Promise<void> {
-    await TrackPlayer.pause();
+    await this.channel.pause();
   }
 
   async resume(): Promise<void> {
-    if (!this.playlistId) return;
-    await TrackPlayer.play();
+    if (!this.loaded) return;
+    await this.channel.play();
   }
 
   async seekTo(position: number): Promise<void> {
-    if (!this.playlistId) return;
+    if (!this.loaded) return;
     // Reflect the new position immediately so the scrubber doesn't flash back to
-    // the old spot before nitro's next (coarse) progress tick arrives.
+    // the old spot before the player's next (coarse) progress tick arrives.
     this.store.setProgress(position, this.store.duration, Date.now());
-    this.peakPosition = position;
-    this.peakDuration = this.store.duration;
-    await TrackPlayer.seek(position);
+    await this.channel.seek(position);
   }
 
   async stop(): Promise<void> {
     this.userStopping = true;
     try {
       // A player that cannot pause still ends the session.
-      await TrackPlayer.pause().catch(() => {});
+      await this.channel.pause().catch(() => {});
       await this.endSession();
     } finally {
       this.userStopping = false;
@@ -524,21 +477,12 @@ class QuranAudioPlayer {
     return this.store.playerState !== QURAN_PLAYER_STATE.IDLE;
   }
 
-  private onChangeTrack(track: TrackItem, reason?: Reason): void {
-    if (!this.playlistId) return;
-    const item = this.items[this.indexOf(track)];
+  private onTrack(index: number, cause?: AudioCause): void {
+    if (!this.loaded) return;
+    const item = this.items[index];
     if (!item) return;
-    const natural = isNaturalTrackEnd({
-      reason,
-      peakPosition: this.peakPosition,
-      duration: this.peakDuration,
-    });
-    log.i(
-      "Player",
-      `track ${item.surah}:${item.ayah} reason=${reason ?? "?"} natural=${natural} peak=${this.peakPosition.toFixed(1)}/${this.peakDuration.toFixed(1)}s`
-    );
-    this.peakPosition = 0;
-    this.peakDuration = 0;
+    const natural = cause === AUDIO_CAUSE.END;
+    log.i("Player", `track ${item.surah}:${item.ayah} cause=${cause ?? "?"} natural=${natural}`);
 
     // A surah that finishes on its own auto-advances to the next track in the full
     // playlist. End the session there when STOP mode or a surah-end sleep timer
@@ -557,10 +501,10 @@ class QuranAudioPlayer {
     this.store.setFromDevice(playErrorOf(item.url) === QURAN_PLAY_ERROR.DOWNLOAD);
   }
 
-  private onPlaybackStateChange(state: TrackPlayerState, reason?: Reason): void {
-    if (!this.playlistId) return;
-    log.i("Player", `state=${state} reason=${reason ?? "?"}`);
-    if (state === NITRO_STATE.PLAYING) {
+  private onState(state: AudioState, cause?: AudioCause): void {
+    if (!this.loaded) return;
+    log.i("Player", `state=${state} cause=${cause ?? "?"}`);
+    if (state === AUDIO_STATE.PLAYING) {
       this.reachedPlaying = true;
       const { playerState, position, duration } = this.store;
       // The live clock counts from the last sample; a resume starts it again.
@@ -568,15 +512,15 @@ class QuranAudioPlayer {
         this.store.setProgress(position, duration, Date.now());
       }
       this.store.setPlayerState(QURAN_PLAYER_STATE.PLAYING);
-    } else if (state === NITRO_STATE.BUFFERING) {
+    } else if (state === AUDIO_STATE.BUFFERING) {
       // Keep the spinner up while the stream buffers, until audio actually plays.
       this.store.setPlayerState(QURAN_PLAYER_STATE.LOADING);
-    } else if (state === NITRO_STATE.PAUSED) {
+    } else if (state === AUDIO_STATE.PAUSED) {
       this.store.setPlayerState(QURAN_PLAYER_STATE.PAUSED);
-    } else if (state === NITRO_STATE.STOPPED && !this.userStopping) {
+    } else if (state === AUDIO_STATE.STOPPED && !this.userStopping) {
       // The queue reached its end (last surah / last ayah). Other stops are an
       // error or interruption — surface them as a pause, not an end.
-      if (reason === NITRO_REASON.END) {
+      if (cause === AUDIO_CAUSE.END) {
         // An end before ever playing is the replaced playlist's late stop
         // (Android), not this session's end.
         if (!this.reachedPlaying) {
@@ -584,16 +528,16 @@ class QuranAudioPlayer {
           return;
         }
         void this.teardown();
-      } else if (reason === NITRO_REASON.ERROR && this.loadedToken !== this.buildToken) {
+      } else if (cause === AUDIO_CAUSE.ERROR && this.loadedToken !== this.buildToken) {
         // An older queue's error, arriving while a newer play loads.
         log.w("Player", "ignoring stale error from a replaced play");
-      } else if (reason === NITRO_REASON.ERROR && this.isSurahPlaylist && !this.reachedPlaying) {
+      } else if (cause === AUDIO_CAUSE.ERROR && this.isSurahPlaylist && !this.reachedPlaying) {
         // A surah that never sounded cannot play; one that did pauses below.
         const surah = this.store.currentSurah ?? 1;
         log.w("Player", `surah ${surah} failed to play`);
         void this.failSurah(surah, playErrorOf(this.items[surah - 1]?.url ?? ""), this.buildToken);
       } else {
-        log.w("Player", `unexpected stop (${reason ?? "unknown"})`);
+        log.w("Player", `unexpected stop (${cause ?? "unknown"})`);
         this.store.setPlayerState(QURAN_PLAYER_STATE.PAUSED);
       }
     }
@@ -609,15 +553,14 @@ class QuranAudioPlayer {
   // delete only if no newer play started in the meantime.
   private async teardown(token = this.buildToken): Promise<void> {
     this.clearSleepTimer();
-    const pid = this.playlistId;
-    this.playlistId = null;
+    this.loaded = false;
     this.items = [];
     this.surahPlaylistReciter = null;
     this.isSurahPlaylist = false;
-    if (pid) await PlayerQueue.deletePlaylist(pid).catch(() => {});
+    await this.channel.clear().catch(() => {});
     if (token !== this.buildToken) return;
     this.store.resetPlayback();
-    nitroSession.release("quran");
+    this.channel.release();
   }
 }
 

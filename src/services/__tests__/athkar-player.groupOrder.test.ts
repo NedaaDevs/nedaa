@@ -1,26 +1,6 @@
-jest.mock("react-native-nitro-player", () => ({
-  TrackPlayer: {
-    pause: jest.fn(async () => {}),
-    play: jest.fn(async () => {}),
-    playSong: jest.fn(async () => {}),
-    setRepeatMode: jest.fn(async () => {}),
-    setPlaybackSpeed: jest.fn(async () => {}),
-  },
-  PlayerQueue: {
-    createPlaylist: jest.fn(async () => "playlist"),
-    addTracksToPlaylist: jest.fn(async () => {}),
-    loadPlaylist: jest.fn(async () => {}),
-    deletePlaylist: jest.fn(async () => {}),
-  },
-}));
-jest.mock("@/services/audio/nitroSession", () => ({
-  nitroSession: {
-    register: jest.fn(),
-    ensureStarted: jest.fn(async () => {}),
-    acquire: jest.fn(async () => {}),
-    release: jest.fn(),
-  },
-}));
+jest.mock("@/services/audio/audioEngine", () =>
+  jest.requireActual("@/test-helpers/audioEngineFake")
+);
 jest.mock("@/services/athkar-audio-download", () => ({
   audioDownloadManager: { getLocalPath: jest.fn(async () => null) },
 }));
@@ -60,8 +40,6 @@ jest.mock("@/utils/appLogger", () => ({
 }));
 
 /* eslint-disable import/first -- imports must follow jest.mock hoisting */
-import { PlayerQueue, TrackPlayer, type TrackItem } from "react-native-nitro-player";
-
 import {
   ATHKAR_GROUP_ORDER,
   ATHKAR_GROUP_ORDERS,
@@ -71,6 +49,7 @@ import {
 import { athkarPlayer } from "@/services/athkar-player";
 import { reciterRegistry } from "@/services/athkar-reciter-registry";
 import { useAthkarStore } from "@/stores/athkar";
+import { audioEngineFake } from "@/test-helpers/audioEngineFake";
 import type { Athkar } from "@/types/athkar";
 import { PLAYER_STATE } from "@/types/athkar-audio";
 import { textIndexAt, toSessionItems } from "@/utils/athkarSession";
@@ -113,12 +92,12 @@ const seed = (order: AthkarGroupOrder, count = 0) => {
 };
 
 /** The file each queued step plays, in queue order. */
-const queued = () =>
-  jest
-    .mocked(PlayerQueue.addTracksToPlaylist)
-    .mock.calls.at(-1)?.[1]
-    .map((t: TrackItem) => t.url);
+const queued = () => audioEngineFake.queue()?.tracks.map((t) => t.url);
+/** The tracks the service asked the player for, in order. */
+const jumps = () => audioEngineFake.commands.filter((c) => c.startsWith("jump:"));
+const flush = () => new Promise((resolve) => setImmediate(resolve));
 
+beforeEach(() => audioEngineFake.reset());
 afterEach(async () => {
   await athkarPlayer.stop();
   jest.clearAllMocks();
@@ -150,7 +129,7 @@ describe("a group's audio order", () => {
   test("resumes each in full on the text the count shows", async () => {
     seed(ATHKAR_GROUP_ORDER.EACH_IN_FULL, 3);
     await athkarPlayer.startAndJumpTo(QULS.id);
-    expect(TrackPlayer.playSong).toHaveBeenLastCalledWith("t3", "playlist");
+    expect(jumps().at(-1)).toBe("jump:3");
     expect(state().currentThikrId).toBe(AUDIO[1]);
     // The first of the second text's three repeats.
     expect(state().groupProgress).toMatchObject({ groupIndex: 1, round: 1, totalRounds: 3 });
@@ -169,9 +148,9 @@ describe("a group's audio order", () => {
     useAthkarStore.setState({ playerState: PLAYER_STATE.PLAYING });
 
     chooseOrder(ATHKAR_GROUP_ORDER.EACH_IN_FULL);
-    await new Promise((resolve) => setImmediate(resolve));
+    await flush();
 
-    expect(PlayerQueue.deletePlaylist).toHaveBeenCalledWith("playlist");
+    expect(audioEngineFake.commands).toContain("clear");
     expect(state().playerState).toBe(PLAYER_STATE.IDLE);
     expect(athkarPlayer.isActive()).toBe(false);
   });
@@ -185,19 +164,21 @@ describe("a group's audio order", () => {
       files: { [AUDIO[0]]: { url: urlOf(AUDIO[0]), duration: 1, size: 1 } },
     });
     await athkarPlayer.startAndJumpTo(QULS.id);
-    expect(PlayerQueue.addTracksToPlaylist).not.toHaveBeenCalled();
+    expect(audioEngineFake.commands).not.toContain("load");
     expect(athkarPlayer.isActive()).toBe(false);
   });
 
   test("an order chosen while the queue loads ends that queue", async () => {
     seed(ATHKAR_GROUP_ORDER.BY_ROUND);
-    jest.mocked(PlayerQueue.addTracksToPlaylist).mockImplementationOnce(async () => {
-      chooseOrder(ATHKAR_GROUP_ORDER.EACH_IN_FULL);
-    });
-    await athkarPlayer.startAndJumpTo(QULS.id);
+    const releaseLoad = audioEngineFake.hold("load");
+    const start = athkarPlayer.startAndJumpTo(QULS.id);
+    await flush();
+    chooseOrder(ATHKAR_GROUP_ORDER.EACH_IN_FULL);
+    releaseLoad();
+    await start;
 
-    expect(PlayerQueue.deletePlaylist).toHaveBeenCalledWith("playlist");
-    expect(TrackPlayer.playSong).not.toHaveBeenCalled();
+    expect(audioEngineFake.commands).toContain("clear");
+    expect(jumps()).toEqual([]);
     expect(athkarPlayer.isActive()).toBe(false);
   });
 
@@ -209,9 +190,9 @@ describe("a group's audio order", () => {
     useAthkarStore.setState((s) => ({
       settings: { ...s.settings, showTranslation: !s.settings.showTranslation },
     }));
-    await new Promise((resolve) => setImmediate(resolve));
+    await flush();
 
-    expect(PlayerQueue.deletePlaylist).not.toHaveBeenCalled();
+    expect(audioEngineFake.commands).not.toContain("clear");
     expect(state().playerState).toBe(PLAYER_STATE.PLAYING);
   });
 });
