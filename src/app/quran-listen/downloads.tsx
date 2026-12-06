@@ -41,11 +41,11 @@ import { formatFileSizeLocale, formatNumberToLocale } from "@/utils/number";
 import {
   ALL_SURAHS,
   joinSpoken,
-  recitationStyleKey,
   spokenSize,
   surahBytesOf,
   surahDownloadState,
   surahsOnDevice,
+  voiceLine,
   wholePercent,
 } from "@/utils/quranListen";
 
@@ -245,11 +245,7 @@ const QuranDownloadsScreen = () => {
   const cardVoiceId = allActive && batchRecitationId ? batchRecitationId : current?.id;
   const cardVoice = (cardVoiceId && voiceById.get(cardVoiceId)) || null;
 
-  const voiceLabel = (voice: Voice) =>
-    t("quran.listen.downloads.voice", {
-      name: voice.name,
-      style: t(recitationStyleKey(voice.recitation.style), voice.recitation.style),
-    });
+  const voiceLabel = (voice: Voice) => voiceLine(t, voice.name, voice.recitation.style);
 
   // On mobile data a download asks first; waiting for Wi-Fi is the default.
   const startAll = () => {

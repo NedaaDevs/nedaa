@@ -29,12 +29,14 @@ jest.mock("@/services/quran-content-db", () => ({ QuranContentDB: {} }));
 jest.mock("@/services/quran-manifest", () => ({
   QuranManifestService: { fetchManifest: async () => ({ baseUrl: "https://cdn.test" }) },
 }));
+jest.mock("@/utils/network", () => ({ readOffline: jest.fn(async () => true) }));
 jest.mock("@/services/quran-audio/playStats", () => ({ trackPlay: jest.fn() }));
 jest.mock("@/utils/nowPlayingArtwork", () => ({ resolveNowPlayingArtwork: jest.fn() }));
 jest.mock("@/services/quran-audio/quranReciterRegistry", () => {
   const listen = {
     id: "zahrani-murattal",
     granularity: "surah",
+    style: jest.requireActual("@/constants/QuranListen").MURATTAL_STYLE,
     basePath: "zahrani",
     fileFormat: "mp3",
   };
@@ -44,28 +46,33 @@ jest.mock("@/services/quran-audio/quranReciterRegistry", () => {
       resolveListenRecitation: jest.fn(async () => listen),
       getRecitationById: async () => reader,
       readerRecitations: async () => [reader],
-      reciterOf: async () => null,
-      localizedName: () => "",
+      reciterOf: jest.fn(async () => null),
+      localizedName: jest.fn(() => ""),
     },
   };
 });
 
 /* eslint-disable import/first -- imports must follow jest.mock hoisting */
-import { AUDIO_CAUSE, AUDIO_OWNER, AUDIO_STATE } from "@/constants/AudioEngine";
+import { AUDIO_CAUSE, AUDIO_COMMAND, AUDIO_OWNER, AUDIO_STATE } from "@/constants/AudioEngine";
 import { audioEngine } from "@/services/audio/audioEngine";
 import { audioEngineFake } from "@/test-helpers/audioEngineFake";
 import { trackPlay } from "@/services/quran-audio/playStats";
 import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
 import { quranReciterRegistry } from "@/services/quran-audio/quranReciterRegistry";
 import { useQuranAudioStore } from "@/stores/quranAudio";
-import { LISTEN_PLACE, QURAN_PLAY_ERROR } from "@/constants/QuranListen";
+import { LISTEN_PLACE, MURATTAL_STYLE, QURAN_PLAY_ERROR } from "@/constants/QuranListen";
 import {
   QURAN_GRANULARITY,
   QURAN_LISTEN_MODE,
   QURAN_PLAYER_STATE,
   QURAN_QUEUE_KIND,
+  type QuranReciter,
   type QuranRecitation,
 } from "@/types/quran-audio";
+import { localizedSurahName } from "@/utils/surahName";
+import { readOffline } from "@/utils/network";
+import { styleLabel } from "@/utils/quranListen";
+import i18n from "@/localization/i18n";
 /* eslint-enable import/first */
 
 const KAHF = 18;
@@ -83,6 +90,13 @@ const voice = (id: string): QuranRecitation => ({
   published: true,
 });
 const ZAHRANI_VOICE = voice(ZAHRANI);
+/** A reciter the registry names. */
+const ALI_JABER: QuranReciter = {
+  id: "ali-jaber",
+  nameArabic: "علي جابر",
+  nameEnglish: "Ali Jaber",
+  recitations: [ZAHRANI_VOICE],
+};
 /** Another voice, chosen after a play. */
 const HUSARY = voice("husary-murattal");
 /** Saves a surah of a voice on the phone. */
@@ -326,6 +340,19 @@ describe("a surah that starts part-way", () => {
     expect(store().position).toBe(760.2);
   });
 
+  it("is given up when the lock screen moves to another surah first", async () => {
+    await quranAudioPlayer.playSurah(KAHF, ZAHRANI_VOICE, 760);
+    audioEngineFake.state(AUDIO_STATE.PLAYING);
+    audioEngineFake.commands.length = 0;
+    audioEngineFake.track(KAHF, AUDIO_CAUSE.SKIP);
+    audioEngineFake.progress(0.4, 1000);
+    await settle();
+
+    expect(store().currentSurah).toBe(KAHF + 1);
+    expect(audioEngineFake.commands).not.toContain("seek:760");
+    expect(store().position).toBe(0.4);
+  });
+
   it("takes the player's position once the seek never lands", async () => {
     await quranAudioPlayer.playSurah(KAHF, ZAHRANI_VOICE, 760);
     audioEngineFake.state(AUDIO_STATE.PLAYING);
@@ -450,5 +477,153 @@ describe("the speed", () => {
     audioEngineFake.progress(20, 600);
 
     expect(store()).toMatchObject({ position: 20, positionRate: rate });
+  });
+});
+
+describe("a surah reached from outside the app", () => {
+  /** Plays `from`, then the lock screen moves to `to`, whose stream fails. */
+  const moveFromOutside = async (from: number, to: number) => {
+    await quranAudioPlayer.playSurah(from);
+    audioEngineFake.state(AUDIO_STATE.PLAYING);
+    audioEngineFake.track(to - 1, AUDIO_CAUSE.SKIP);
+    audioEngineFake.state(AUDIO_STATE.STOPPED, AUDIO_CAUSE.ERROR);
+    await settle();
+  };
+
+  it("offline, steps on to the nearest saved surah", async () => {
+    save(5);
+    await moveFromOutside(1, 2);
+
+    expect(store().currentSurah).toBe(5);
+    expect(audioEngineFake.commands).toContain("jump:4");
+    expect(audioEngineFake.commands.at(-1)).toBe("play");
+  });
+
+  it("offline, steps back the same way it was moved", async () => {
+    save(3);
+    save(12);
+    await moveFromOutside(10, 9);
+
+    expect(store().currentSurah).toBe(3);
+  });
+
+  it("offline, steps on past a Next that wrapped to the first surah", async () => {
+    save(3);
+    save(100);
+    await moveFromOutside(114, 1);
+
+    expect(store().currentSurah).toBe(3);
+  });
+
+  it("offline, steps back past a Previous that wrapped to the last surah", async () => {
+    save(3);
+    save(100);
+    await moveFromOutside(1, 114);
+
+    expect(store().currentSurah).toBe(100);
+  });
+
+  it("online, fails with the error shown", async () => {
+    jest.mocked(readOffline).mockResolvedValueOnce(false);
+    save(5);
+    await moveFromOutside(1, 2);
+
+    expect(store().playError).toEqual({ surah: 2, kind: QURAN_PLAY_ERROR.STREAM });
+    expect(audioEngineFake.commands).not.toContain("jump:4");
+  });
+
+  it("fails with the error shown when no saved surah lies that way", async () => {
+    save(1);
+    await moveFromOutside(1, 2);
+
+    expect(store().playError).toEqual({ surah: 2, kind: QURAN_PLAY_ERROR.STREAM });
+  });
+
+  it("is not stepped past when it is saved", async () => {
+    save(2);
+    save(5);
+    await moveFromOutside(1, 2);
+
+    expect(store().playError).toEqual({ surah: 2, kind: QURAN_PLAY_ERROR.DOWNLOAD });
+  });
+
+  it("is left alone once it plays", async () => {
+    save(5);
+    await quranAudioPlayer.playSurah(1);
+    audioEngineFake.state(AUDIO_STATE.PLAYING);
+    audioEngineFake.track(1, AUDIO_CAUSE.SKIP);
+    audioEngineFake.state(AUDIO_STATE.PLAYING);
+    audioEngineFake.state(AUDIO_STATE.STOPPED, AUDIO_CAUSE.ERROR);
+    await settle();
+
+    expect(store().currentSurah).toBe(2);
+    expect(store().playerState).toBe(QURAN_PLAYER_STATE.PAUSED);
+  });
+
+  it("is left alone once it reports progress", async () => {
+    save(5);
+    await quranAudioPlayer.playSurah(1);
+    audioEngineFake.state(AUDIO_STATE.PLAYING);
+    audioEngineFake.track(1, AUDIO_CAUSE.SKIP);
+    audioEngineFake.progress(4, 300);
+    audioEngineFake.state(AUDIO_STATE.STOPPED, AUDIO_CAUSE.ERROR);
+    await settle();
+
+    expect(store().currentSurah).toBe(2);
+    expect(store().playerState).toBe(QURAN_PLAYER_STATE.PAUSED);
+    expect(store().playError).toBeNull();
+    expect(jest.mocked(readOffline)).not.toHaveBeenCalled();
+  });
+
+  it("is not a surah the app chose itself", async () => {
+    save(5);
+    await quranAudioPlayer.playSurah(1);
+    audioEngineFake.state(AUDIO_STATE.PLAYING);
+    await quranAudioPlayer.playSurah(2);
+    audioEngineFake.track(1, AUDIO_CAUSE.SKIP);
+    audioEngineFake.state(AUDIO_STATE.STOPPED, AUDIO_CAUSE.ERROR);
+    await settle();
+
+    expect(store().playError).toEqual({ surah: 2, kind: QURAN_PLAY_ERROR.STREAM });
+    expect(jest.mocked(readOffline)).not.toHaveBeenCalled();
+  });
+});
+
+describe("the system's media card", () => {
+  it("stops through the app's own Stop", async () => {
+    const stop = jest.spyOn(quranAudioPlayer, "stop");
+    await quranAudioPlayer.playSurah(KAHF);
+
+    audioEngineFake.press(AUDIO_COMMAND.STOP);
+    await settle();
+
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(store().playerState).toBe(QURAN_PLAYER_STATE.IDLE);
+    expect(owner()).not.toBe(AUDIO_OWNER.QURAN);
+    stop.mockRestore();
+  });
+
+  it("names the surah, then the reciter and style", async () => {
+    jest.mocked(quranReciterRegistry.reciterOf).mockResolvedValueOnce(ALI_JABER);
+    jest.mocked(quranReciterRegistry.localizedName).mockReturnValueOnce("Ali Jaber");
+    await quranAudioPlayer.playSurah(KAHF);
+
+    const track = audioEngineFake.queue()?.tracks[KAHF - 1];
+    expect(track?.title).toBe(localizedSurahName(KAHF));
+    expect(track?.artist).toBe(`Ali Jaber · ${styleLabel(i18n.t.bind(i18n), MURATTAL_STYLE)}`);
+  });
+
+  it("shows the style alone while the reciter is unknown", async () => {
+    await quranAudioPlayer.playSurah(KAHF);
+
+    expect(audioEngineFake.queue()?.tracks[0].artist).toBe(
+      styleLabel(i18n.t.bind(i18n), MURATTAL_STYLE)
+    );
+  });
+
+  it("names the reader's surah in the app's language", async () => {
+    await quranAudioPlayer.playAyah(KAHF, 1);
+
+    expect(audioEngineFake.queue()?.tracks[0].title).toBe(localizedSurahName(KAHF));
   });
 });

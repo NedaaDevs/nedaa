@@ -15,19 +15,23 @@ import type {
 } from "react-native-nitro-player";
 
 import {
+  AUDIO_CARD_ICON,
   AUDIO_CAUSE,
+  AUDIO_COMMAND,
   AUDIO_NORMAL_RATE,
   AUDIO_OUTPUT_KIND,
   AUDIO_PROGRESS_TICK,
   AUDIO_REPEAT,
   AUDIO_STATE,
   type AudioCause,
+  type AudioCommand,
   type AudioOutputKind,
   type AudioOwner,
   type AudioRepeat,
   type AudioState,
 } from "@/constants/AudioEngine";
 import { PlatformType } from "@/enums/app";
+import i18n from "@/localization/i18n";
 import { AppLogger } from "@/utils/appLogger";
 
 // The only module that talks to the audio library. Services take turns on its
@@ -54,6 +58,8 @@ export type AudioEvents = {
   onEvict?: () => void | Promise<void>;
   /** Another service took the player. */
   onOtherAcquire?: () => void;
+  /** A button on the system's media card; without this handler it pauses. */
+  onCommand?: (command: AudioCommand) => void;
 };
 
 export type AudioLoadOptions = { startAt?: number; repeat: AudioRepeat };
@@ -128,6 +134,10 @@ let queue = 0;
 // lost the player and deletes its own playlist.
 let loads = 0;
 let current = 0;
+// The track a load or jump asked for, until its change arrives, and the
+// track the player last reported.
+let expected: number | null = null;
+let sounding: number | null = null;
 // State and progress carry no queue, so they count only once this queue's
 // track sounds, or its owner plays or jumps on it after the load resolves.
 let armed = false;
@@ -183,15 +193,93 @@ const waitFor = async <T>(call: () => Promise<T>): Promise<T> => {
   }
 };
 
+// ── Outside moves and the system's media card ──
+
+// A skip to a track that is neither the one the app asked for nor the one
+// sounding came from the lock screen, a headset or the card.
+const movedFromOutside = (index: number, reason?: Reason): boolean => {
+  const cause = reason && CAUSE_OF[reason];
+  const moved = cause === AUDIO_CAUSE.SKIP || cause === AUDIO_CAUSE.USER;
+  return moved && index !== expected && index !== sounding;
+};
+
+// A late report of the sounding track while a jump lands would undo the jump.
+const isLateReport = (index: number): boolean =>
+  expected !== null && index !== expected && index === sounding;
+
+const commandOf = (buttonId: string): AudioCommand | undefined =>
+  Object.values(AUDIO_COMMAND).find((command) => command === buttonId);
+
+// Android draws Stop on the card; iOS offers no such button on the lock screen.
+const cardButtons = () => ({
+  android: [{ id: AUDIO_COMMAND.STOP, title: i18n.t("common.stop"), icon: AUDIO_CARD_ICON.STOP }],
+});
+
+// A press for the owner's queue is its command; any other only pauses, so a
+// card left from a cleared queue cannot keep sounding.
+const onCardButton = (buttonId: string, track: TrackItem): void => {
+  const command = commandOf(buttonId);
+  if (!command) return;
+  const handler = indexOf(track.id) !== null ? ownerEvents()?.onCommand : undefined;
+  log.i("Player", `card ${command} for ${owner ?? "no one"}${handler ? "" : "; paused"}`);
+  if (handler) handler(command);
+  else void waitFor(() => TrackPlayer.pause()).catch(() => {});
+};
+
+// iOS keeps the last track on the lock screen after a queue is deleted; the
+// engine hides the card on a clear and shows it again at the next load.
+// The wanted state is applied on one chain, so a show and a hide in quick
+// succession land in order; a call that failed is tried again by the next.
+let cardShown = true;
+let cardWanted = true;
+let cardChain: Promise<void> = Promise.resolve();
+const applyCard = (): Promise<void> => {
+  cardChain = cardChain.then(async () => {
+    if (Platform.OS !== PlatformType.IOS || cardShown === cardWanted) return;
+    const shown = cardWanted;
+    try {
+      await TrackPlayer.configure({ showInNotification: shown });
+      cardShown = shown;
+    } catch (error) {
+      log.w("Player", `card ${shown ? "show" : "hide"} failed: ${String(error)}`);
+    }
+  });
+  return cardChain;
+};
+const showCard = (): Promise<void> => {
+  cardWanted = true;
+  return applyCard();
+};
+const hideCard = (): Promise<void> => {
+  cardWanted = false;
+  return applyCard();
+};
+
 const onChangeTrack = (track: TrackItem, reason?: Reason): void => {
   const index = indexOf(track.id);
-  if (index === null || failed !== null) return;
-  const cause = playedOut(reason) ? AUDIO_CAUSE.END : reason && CAUSE_OF[reason];
+  if (index === null) return;
+  if (failed !== null) {
+    expected = null;
+    return;
+  }
+  if (isLateReport(index)) {
+    log.d("Track", `${owner} late report of track ${index} while ${expected} lands; dropped`);
+    return;
+  }
+  const cause = playedOut(reason)
+    ? AUDIO_CAUSE.END
+    : movedFromOutside(index, reason)
+      ? AUDIO_CAUSE.OUTSIDE
+      : reason && CAUSE_OF[reason];
   log.d(
     "Track",
     `${owner} track ${index} ${reason ?? "?"} → ${cause ?? "?"} peak=${peak}/${peakDuration}`
   );
+  // A jump onto the track left behind never reports its own change.
+  if (cause === AUDIO_CAUSE.OUTSIDE && expected === sounding) expected = null;
+  if (index === expected) expected = null;
   current = index;
+  sounding = index;
   armed = true;
   ended = false;
   resetTrail();
@@ -207,6 +295,7 @@ const replay = async (by: AudioOwner): Promise<boolean> => {
   const of = queue;
   failed = null;
   current = index;
+  expected = index;
   resetTrail();
   try {
     await waitFor(() => TrackPlayer.playSong(idOf(index), pid));
@@ -221,6 +310,7 @@ const replay = async (by: AudioOwner): Promise<boolean> => {
 // it there, and the next play goes back to the track that failed.
 const halt = (state: TrackPlayerState, reason: Reason): void => {
   failed = current;
+  expected = null;
   log.w("Player", `${owner} track ${current} failed (state=${state} reason=${reason}); paused`);
   void waitFor(() => TrackPlayer.pause()).catch(() => {});
 };
@@ -257,6 +347,8 @@ const onPlaybackStateChange = (nitroState: TrackPlayerState, reason?: Reason): v
     ended = true;
   }
   if (state === AUDIO_STATE.PLAYING) {
+    // A jump onto the sounding track reports no change: playing ends the wait.
+    if (expected === sounding) expected = null;
     reachedPlaying = true;
     ended = false;
     rereadOutputs();
@@ -288,6 +380,10 @@ const start = (): Promise<void> => {
       TrackPlayer.onChangeTrack(onChangeTrack);
       TrackPlayer.onPlaybackStateChange(onPlaybackStateChange);
       TrackPlayer.onPlaybackProgressChange(onProgress);
+      TrackPlayer.onNotificationButtonPress(onCardButton);
+      i18n.on("languageChanged", () => {
+        void TrackPlayer.configure({ notificationButtons: cardButtons() }).catch(() => {});
+      });
       listening = true;
     }
     log.i("Session", "configuring audio session (first activation)");
@@ -296,8 +392,10 @@ const start = (): Promise<void> => {
       showInNotification: true,
       androidAutoEnabled: false,
       carPlayEnabled: false,
+      androidShowRemoteSkipButtons: false,
+      notificationButtons: cardButtons(),
     });
-    if (Platform.OS === "android" && Platform.Version >= 33) {
+    if (Platform.OS === PlatformType.ANDROID && Platform.Version >= 33) {
       await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS).catch(
         () => {}
       );
@@ -317,6 +415,8 @@ const dropQueue = (): Promise<void> => {
   armed = false;
   ended = false;
   failed = null;
+  expected = null;
+  sounding = null;
   replayedAlone = false;
   return id ? PlayerQueue.deletePlaylist(id).catch(() => {}) : Promise.resolve();
 };
@@ -374,6 +474,8 @@ const load = async (
   const dropped = dropQueue();
   const items = tracks.map((track, i) => toItem(track, idOf(i)));
   current = startAt ?? 0;
+  expected = current;
+  sounding = null;
   reachedPlaying = false;
   resetTrail();
   await dropped;
@@ -402,6 +504,8 @@ const load = async (
     await PlayerQueue.deletePlaylist(pid).catch(() => {});
     throw error;
   }
+  // The library's show republishes its cached track, so it waits for the new queue.
+  await showCard();
   playlistId = pid;
   return true;
 };
@@ -418,16 +522,21 @@ const jumpTo = async (by: AudioOwner, index: number): Promise<void> => {
   const pid = playlistId;
   if (!allowed(by, `jumpTo ${index}`) || !pid) return;
   const before = failed;
+  const from = current;
+  const asked = expected;
   const of = queue;
   failed = null;
   armed = true;
   ended = false;
   current = index;
+  expected = index;
   resetTrail();
   try {
     await waitFor(() => TrackPlayer.playSong(idOf(index), pid));
   } catch (error) {
     if (queue === of && failed === null) failed = before;
+    if (queue === of && current === index) current = from;
+    if (queue === of && expected === index) expected = asked;
     throw error;
   }
 };
@@ -448,7 +557,7 @@ const clear = async (by: AudioOwner): Promise<void> => {
   if (!allowed(by, "clear")) return;
   loads += 1;
   const paused = waitFor(() => TrackPlayer.pause()).catch(() => {});
-  await Promise.all([paused, dropQueue()]);
+  await Promise.all([paused, dropQueue(), hideCard()]);
 };
 
 const channel = (by: AudioOwner, handlers: AudioEvents): AudioChannel => {

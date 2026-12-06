@@ -113,6 +113,16 @@ export const isMurattal = (style: string): boolean => style.toLowerCase() === MU
 export const recitationStyleKey = (style: string): string =>
   `quran.listen.style.${style.toLowerCase()}`;
 
+/** A recitation style's name in the app's language, or as recorded when it has none. */
+export const styleLabel = (t: TFunction, style: string): string =>
+  t(recitationStyleKey(style), style);
+
+/** "Reciter · style", or the style alone while the reciter is unknown. */
+export const voiceLine = (t: TFunction, name: string, style: string): string => {
+  const label = styleLabel(t, style);
+  return name ? t("quran.listen.downloads.voice", { name, style: label }) : label;
+};
+
 /** Spoken parts joined in order, the empty ones left out. */
 export const joinSpoken = (t: TFunction, parts: readonly (string | null | undefined)[]): string => {
   const [head = "", ...rest] = parts.filter((part): part is string => Boolean(part));

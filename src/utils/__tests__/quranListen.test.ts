@@ -1,4 +1,4 @@
-import { SURAH_DOWNLOAD_STATE } from "@/constants/QuranListen";
+import { MURATTAL_STYLE, SURAH_DOWNLOAD_STATE } from "@/constants/QuranListen";
 import type { QuranRecitation } from "@/types/quran-audio";
 import i18n from "@/localization/i18n";
 import { usePreferencesStore } from "@/stores/preferences";
@@ -9,8 +9,10 @@ import {
   spokenMegabytes,
   spokenSize,
   surahBytesOf,
+  styleLabel,
   surahDownloadState,
   visibleSurahs,
+  voiceLine,
   wholePercent,
 } from "@/utils/quranListen";
 
@@ -122,5 +124,35 @@ describe("one answer for each download question", () => {
     expect(downloadSpokenLabel(t, "Al-Kahf", 0)).toBe(
       t("a11y.quran.listen.downloadSurahUnsized", { name: "Al-Kahf" })
     );
+  });
+});
+
+describe("voiceLine", () => {
+  const t = i18n.t.bind(i18n);
+  afterEach(() => i18n.changeLanguage("en"));
+
+  it("names the reciter, then the style", () => {
+    expect(voiceLine(t, "Maher Al-Muaiqly", MURATTAL_STYLE)).toBe("Maher Al-Muaiqly · Murattal");
+  });
+
+  it("names both in Arabic, the reciter first", async () => {
+    await i18n.changeLanguage("ar");
+    expect(voiceLine(t, "ماهر المعيقلي", MURATTAL_STYLE)).toBe("ماهر المعيقلي · مرتّل");
+  });
+
+  it("shows the style alone while the reciter is unknown", () => {
+    expect(voiceLine(t, "", MURATTAL_STYLE)).toBe(styleLabel(t, MURATTAL_STYLE));
+  });
+});
+
+describe("styleLabel", () => {
+  const t = i18n.t.bind(i18n);
+
+  it("names a style in the app's language", () => {
+    expect(styleLabel(t, MURATTAL_STYLE)).toBe("Murattal");
+  });
+
+  it("keeps a style it has no word for", () => {
+    expect(styleLabel(t, "Hadr")).toBe("Hadr");
   });
 });

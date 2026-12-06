@@ -52,7 +52,7 @@ import type { SurahMeta } from "@/types/quran";
 import { QURAN_PLAYER_STATE, QURAN_QUEUE_KIND, type QuranRecitation } from "@/types/quran-audio";
 import {
   canStartDownload,
-  recitationStyleKey,
+  styleLabel,
   surahBytesOf,
   surahDownloadState,
   visibleSurahs,
@@ -306,7 +306,7 @@ const QuranListenScreen = () => {
     );
   };
 
-  const styleLabel = recitation ? t(recitationStyleKey(recitation.style), recitation.style) : null;
+  const recitationStyle = recitation ? styleLabel(t, recitation.style) : null;
   const activeDownloads = downloadingSet.size + queuedSet.size;
   // Online with no recitation, no row can play, so the list waits on Retry.
   const failedOnline = status === SURAH_LIST_STATUS.FAILED && !filterOn;
@@ -331,7 +331,7 @@ const QuranListenScreen = () => {
       </SkyOccluder>
       <ScreenContent gap="$3" paddingTop="$3">
         {reciterChosen ? (
-          <ReciterLine name={reciterName} style={styleLabel} onChange={openReciters} />
+          <ReciterLine name={reciterName} style={recitationStyle} onChange={openReciters} />
         ) : (
           <FirstVisitCard onOpen={openReciters} />
         )}

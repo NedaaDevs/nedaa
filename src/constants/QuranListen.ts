@@ -50,6 +50,10 @@ export const QURAN_LISTEN_SIZE = {
   CONTINUE_PLAY: 48,
 } as const;
 
+/** A step to the next or previous surah. */
+export const SURAH_STEP = { NEXT: 1, PREVIOUS: -1 } as const;
+export type SurahStep = (typeof SURAH_STEP)[keyof typeof SURAH_STEP];
+
 /** The style most reciters record in, named only when it tells them apart. */
 export const MURATTAL_STYLE = "murattal";
 

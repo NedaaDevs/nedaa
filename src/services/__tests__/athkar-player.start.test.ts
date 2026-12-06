@@ -41,6 +41,7 @@ jest.mock("@/utils/appLogger", () => ({
 
 /* eslint-disable import/first -- imports must follow jest.mock hoisting */
 import { ATHKAR_TYPE } from "@/constants/Athkar";
+import { AUDIO_COMMAND } from "@/constants/AudioEngine";
 import { audioEngine } from "@/services/audio/audioEngine";
 import { athkarPlayer } from "@/services/athkar-player";
 import { reciterRegistry } from "@/services/athkar-reciter-registry";
@@ -122,5 +123,20 @@ describe("starting audio on a dhikr", () => {
     await athkarPlayer.startAndJumpTo(ID);
     expect(state().playerState).toBe(PLAYER_STATE.IDLE);
     expect(state().loadingAthkarId).toBeNull();
+  });
+});
+
+describe("the system's media card", () => {
+  test("its Stop runs the app's own Stop", async () => {
+    withOneDhikr();
+    await athkarPlayer.startAndJumpTo(ID);
+    const stop = jest.spyOn(athkarPlayer, "stop");
+
+    audioEngineFake.press(AUDIO_COMMAND.STOP);
+    await new Promise(process.nextTick);
+
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(audioEngineFake.queue()).toBeNull();
+    expect(state().playerState).toBe(PLAYER_STATE.IDLE);
   });
 });
