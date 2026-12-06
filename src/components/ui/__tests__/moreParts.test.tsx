@@ -144,6 +144,20 @@ describe("ListRow", () => {
     expect(screen.getByLabelText("Travel, Done")).toBeTruthy();
   });
 
+  it("reads a static item's spoken title when it has no status", async () => {
+    await renderWithTheme(
+      <ListRow variant={LIST_ROW_VARIANT.GROUPED} title="3/6" spokenTitle="3 June" item />
+    );
+
+    expect(screen.getByLabelText("3 June")).toBeTruthy();
+  });
+
+  it("heads a static statement with its spoken title", async () => {
+    await renderWithTheme(<ListRow title="3/6" spokenTitle="3 June" />);
+
+    expect(screen.getByRole("header", { name: "3 June" })).toBeTruthy();
+  });
+
   it("heads its text as a static statement", async () => {
     await renderWithTheme(<ListRow title="About" status="Version 3" />);
 

@@ -150,6 +150,12 @@ const correctRecord = (record: UmrahRecord): Promise<boolean> =>
     return changes > 0;
   });
 
+/** Marks a record opened; the list drops its New tag. Rejects on failure. */
+const markSeen = (id: string): Promise<void> =>
+  sharedDb.run(async (db) => {
+    await db.runAsync(`UPDATE ${UMRAH_HISTORY_TABLE} SET seen = 1 WHERE id = ?;`, [id]);
+  });
+
 const getHistory = (): Promise<UmrahRecord[]> =>
   sharedDb.run(async (db) => {
     const rows = await db.getAllAsync<HistoryRow>(
@@ -162,5 +168,6 @@ export const UmrahDB = {
   initialize,
   saveRecord,
   correctRecord,
+  markSeen,
   getHistory,
 };
