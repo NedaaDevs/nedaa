@@ -1,5 +1,8 @@
+import { Platform } from "react-native";
+
 import {
   AUDIO_CAUSE,
+  AUDIO_NORMAL_RATE,
   AUDIO_PROGRESS_TICK,
   AUDIO_STATE,
   type AudioCause,
@@ -7,11 +10,13 @@ import {
   type AudioRepeat,
   type AudioState,
 } from "@/constants/AudioEngine";
+import { PlatformType } from "@/enums/app";
 import type {
   AudioChannel,
   AudioEngine,
   AudioEvents,
   AudioLoadOptions,
+  AudioOutput,
   AudioTrack,
 } from "@/services/audio/audioEngine";
 
@@ -125,6 +130,7 @@ const acquire = async (by: AudioOwner): Promise<void> => {
     }
   }
   owner = by;
+  rereadOutputs();
   dropQueue();
   for (const [other, handlers] of Object.entries(events)) {
     if (other !== by) handlers.onOtherAcquire?.();
@@ -146,7 +152,7 @@ const load = async (
   commands.push("load");
   await step("load");
   if (seq !== loads || owner !== by) return false;
-  commands.push(`repeat:${repeat}`, `rate:${rates[by] ?? 1}`);
+  commands.push(`repeat:${repeat}`, `rate:${rates[by] ?? AUDIO_NORMAL_RATE}`);
   queue = { owner: by, tracks, repeat, startAt };
   return true;
 };
@@ -231,7 +237,50 @@ const channel = (by: AudioOwner, handlers: AudioEvents): AudioChannel => {
   };
 };
 
-export const audioEngine: AudioEngine = { channel, current: () => owner };
+// ---- Sound output ----
+
+// What the system says, and what the engine last read or was told.
+let routed: AudioOutput[] = [];
+let known: AudioOutput[] | null = null;
+let picks = 0;
+const outputListeners = new Set<(outputs: AudioOutput[]) => void>();
+
+const sameOutputs = (a: AudioOutput[], b: AudioOutput[]): boolean =>
+  a.length === b.length &&
+  a.every((o, i) => o.id === b[i].id && o.name === b[i].name && o.kind === b[i].kind);
+
+const learnOutputs = (next: AudioOutput[]): void => {
+  if (known && sameOutputs(known, next)) return;
+  known = next;
+  outputListeners.forEach((listener) => {
+    try {
+      listener(next);
+    } catch {
+      // The engine logs a failed listener and tells the rest.
+    }
+  });
+};
+
+const rereadOutputs = (): void => learnOutputs(routed);
+
+const canPickOutput = (): boolean => Platform.OS === PlatformType.IOS;
+
+export const audioEngine: AudioEngine = {
+  channel,
+  current: () => owner,
+  outputs: () => (known ??= routed),
+  onOutputs: (listener) => {
+    known ??= routed;
+    outputListeners.add(listener);
+    return () => {
+      outputListeners.delete(listener);
+    };
+  },
+  canPickOutput,
+  pickOutput: () => {
+    if (canPickOutput()) picks += 1;
+  },
+};
 
 /** Plays the library's side, and shows what the services asked of it. */
 export const audioEngineFake = {
@@ -273,6 +322,7 @@ export const audioEngineFake = {
     if (state === AUDIO_STATE.PLAYING) {
       reachedPlaying = true;
       ended = false;
+      rereadOutputs();
     }
     ownerEvents()?.onState?.(state, cause);
   },
@@ -282,7 +332,8 @@ export const audioEngineFake = {
       peak = position;
       peakDuration = duration;
     }
-    ownerEvents()?.onProgress?.(position, duration, seeked);
+    const rate = (owner && rates[owner]) ?? AUDIO_NORMAL_RATE;
+    ownerEvents()?.onProgress?.(position, duration, seeked, rate);
   },
   /** The next call of `command` waits until the returned release runs. */
   hold: (command: Command): (() => void) => {
@@ -294,8 +345,23 @@ export const audioEngineFake = {
   fail: (command: Command, error: Error): void => {
     failing.set(command, error);
   },
+  /** The system reports where the sound plays. */
+  route: (outputs: AudioOutput[]): void => {
+    routed = outputs;
+    learnOutputs(outputs);
+  },
+  /** The sound moves without a report, as before the library listened. */
+  reroute: (outputs: AudioOutput[]): void => {
+    routed = outputs;
+  },
+  /** How often the system's output picker opened. */
+  picks: (): number => picks,
   /** Forgets the player's state; the services' channels stay. */
   reset: (): void => {
+    routed = [];
+    known = null;
+    picks = 0;
+    outputListeners.clear();
     owner = null;
     dropQueue();
     loads = 0;

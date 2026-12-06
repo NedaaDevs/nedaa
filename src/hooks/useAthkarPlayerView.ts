@@ -3,12 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { ATHKAR_GROUP_ORDER, ATHKAR_TYPE, type AthkarGroupOrder } from "@/constants/Athkar";
 import { PLAYBACK_RATE_OPTIONS } from "@/constants/AthkarAudio";
-import {
-  AUDIO_EXTRA,
-  AUDIO_PLAYER_STATE,
-  AUDIO_PROGRESS,
-  AUDIO_SOURCE,
-} from "@/constants/AudioPlayer";
+import { AUDIO_PLAYER_STATE, AUDIO_PROGRESS, AUDIO_SOURCE } from "@/constants/AudioPlayer";
 import { athkarPlayer } from "@/services/athkar-player";
 import { reciterRegistry } from "@/services/athkar-reciter-registry";
 import { useAthkarStore } from "@/stores/athkar";
@@ -38,22 +33,6 @@ const TITLE = {
   [ATHKAR_TYPE.MORNING]: "athkar.morning",
   [ATHKAR_TYPE.EVENING]: "athkar.evening",
 } as const satisfies Record<AthkarState["currentType"], ParseKeys>;
-
-type PlaybackRate = (typeof PLAYBACK_RATE_OPTIONS)[number];
-
-/** The word for each speed. */
-const RATE_WORD = {
-  0.5: "audioPlayer.speed.rate.0_5",
-  0.75: "audioPlayer.speed.rate.0_75",
-  1: "audioPlayer.speed.rate.1",
-  1.25: "audioPlayer.speed.rate.1_25",
-  1.5: "audioPlayer.speed.rate.1_5",
-  1.75: "audioPlayer.speed.rate.1_75",
-  2: "audioPlayer.speed.rate.2",
-} as const satisfies Record<PlaybackRate, ParseKeys>;
-
-const isRate = (rate: number): rate is PlaybackRate =>
-  PLAYBACK_RATE_OPTIONS.some((option) => option === rate);
 
 /** The Athkar session's slots, or null while no session plays. */
 export const useAthkarPlayerView = (): AudioPlayerView | null => {
@@ -91,8 +70,6 @@ export const useAthkarPlayerView = (): AudioPlayerView | null => {
         total: n(repeatProgress.total),
       });
 
-  const rateLabel = (rate: number) =>
-    isRate(rate) ? `${n(rate)}× · ${t(RATE_WORD[rate])}` : `${n(rate)}×`;
   const title = t(TITLE[currentType]);
   const line = `${dhikr} · ${turn}`;
 
@@ -116,18 +93,11 @@ export const useAthkarPlayerView = (): AudioPlayerView | null => {
     onStop: () => void athkarPlayer.stop(),
     previous: { label: t("athkar.audio.previous"), onPress: () => void athkarPlayer.previous() },
     next: { label: t("athkar.audio.next"), onPress: () => void athkarPlayer.next() },
-    extras: [
-      {
-        key: AUDIO_EXTRA.SPEED,
-        name: t("audioPlayer.speed.title"),
-        value: rateLabel(playbackRate),
-        options: PLAYBACK_RATE_OPTIONS.map((rate) => ({
-          key: String(rate),
-          label: rateLabel(rate),
-          selected: rate === playbackRate,
-          onSelect: () => void athkarPlayer.setPlaybackRate(rate),
-        })),
-      },
-    ],
+    extras: [],
+    speed: {
+      rates: PLAYBACK_RATE_OPTIONS,
+      rate: playbackRate,
+      onSelect: (rate) => void athkarPlayer.setPlaybackRate(rate),
+    },
   };
 };

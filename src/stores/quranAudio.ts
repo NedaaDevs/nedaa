@@ -2,6 +2,8 @@ import { create } from "zustand";
 import Storage from "expo-sqlite/kv-store";
 import { createJSONStorage, persist } from "zustand/middleware";
 
+import { AUDIO_NORMAL_RATE } from "@/constants/AudioEngine";
+import { QURAN_PLAYBACK_RATES } from "@/constants/QuranListen";
 import {
   QURAN_PLAYER_STATE,
   QURAN_LISTEN_MODE,
@@ -19,6 +21,8 @@ type QuranAudioState = {
   /** Whether the person has picked a Listen reciter; false shows the first visit. */
   listenReciterChosen: boolean;
   listenMode: QuranListenMode;
+  /** The speed of every Quran recitation, kept across launches. */
+  playbackRate: number;
   playerState: QuranPlayerState;
   currentSurah: number | null;
   currentAyah: number | null;
@@ -29,6 +33,8 @@ type QuranAudioState = {
   // Wall-clock (epoch ms) of the last position update, so the UI can interpolate
   // smoothly between nitro's coarse progress ticks.
   positionUpdatedAt: number;
+  // How fast the position moves on from that moment: seconds of audio a second.
+  positionRate: number;
   // Sleep timer: a deadline (epoch ms) + the chosen duration for the duration
   // timer, or a flag to stop when the current surah ends. All null/false when off.
   sleepTimerEndsAt: number | null;
@@ -42,13 +48,14 @@ type QuranAudioState = {
   setReaderRecitation: (id: string) => void;
   setListenRecitation: (id: string) => void;
   setListenMode: (mode: QuranListenMode) => void;
+  setPlaybackRate: (rate: number) => void;
   setPlayerState: (state: QuranPlayerState) => void;
   setCurrentAyah: (surah: number, ayah: number) => void;
   setQueue: (queue: QuranQueueDescriptor | null) => void;
   setFollowing: (on: boolean) => void;
   setPosition: (position: number) => void;
   setDuration: (duration: number) => void;
-  setProgress: (position: number, duration: number, updatedAt: number) => void;
+  setProgress: (position: number, duration: number, updatedAt: number, rate: number) => void;
   setSleepTimer: (endsAt: number | null, minutes: number | null, surahEnd: boolean) => void;
   setPlayError: (error: QuranAudioState["playError"]) => void;
   setFromDevice: (fromDevice: boolean) => void;
@@ -62,6 +69,7 @@ export const useQuranAudioStore = create<QuranAudioState>()(
       listenRecitationId: "minshawi-murattal",
       listenReciterChosen: false,
       listenMode: QURAN_LISTEN_MODE.STOP,
+      playbackRate: AUDIO_NORMAL_RATE,
       playerState: QURAN_PLAYER_STATE.IDLE,
       currentSurah: null,
       currentAyah: null,
@@ -70,6 +78,7 @@ export const useQuranAudioStore = create<QuranAudioState>()(
       position: 0,
       duration: 0,
       positionUpdatedAt: 0,
+      positionRate: AUDIO_NORMAL_RATE,
       sleepTimerEndsAt: null,
       sleepTimerMinutes: null,
       sleepTimerSurahEnd: false,
@@ -80,14 +89,26 @@ export const useQuranAudioStore = create<QuranAudioState>()(
       setListenRecitation: (listenRecitationId) =>
         set({ listenRecitationId, listenReciterChosen: true }),
       setListenMode: (listenMode) => set({ listenMode }),
+      // While the audio plays, the position moves on at the new speed from now.
+      setPlaybackRate: (playbackRate) =>
+        set((state) => {
+          if (state.playerState !== QURAN_PLAYER_STATE.PLAYING || state.positionUpdatedAt <= 0) {
+            return { playbackRate };
+          }
+          const now = Date.now();
+          const moved = ((now - state.positionUpdatedAt) * state.positionRate) / 1000;
+          const end = state.duration > 0 ? state.duration : Infinity;
+          const position = Math.min(state.position + moved, end);
+          return { playbackRate, position, positionUpdatedAt: now, positionRate: playbackRate };
+        }),
       setPlayerState: (playerState) => set({ playerState }),
       setCurrentAyah: (currentSurah, currentAyah) => set({ currentSurah, currentAyah }),
       setQueue: (queue) => set({ queue }),
       setFollowing: (following) => set({ following }),
       setPosition: (position) => set({ position }),
       setDuration: (duration) => set({ duration }),
-      setProgress: (position, duration, positionUpdatedAt) =>
-        set({ position, duration, positionUpdatedAt }),
+      setProgress: (position, duration, positionUpdatedAt, positionRate) =>
+        set({ position, duration, positionUpdatedAt, positionRate }),
       setSleepTimer: (sleepTimerEndsAt, sleepTimerMinutes, sleepTimerSurahEnd) =>
         set({ sleepTimerEndsAt, sleepTimerMinutes, sleepTimerSurahEnd }),
       setPlayError: (playError) => set({ playError }),
@@ -102,6 +123,7 @@ export const useQuranAudioStore = create<QuranAudioState>()(
           position: 0,
           duration: 0,
           positionUpdatedAt: 0,
+          positionRate: AUDIO_NORMAL_RATE,
           sleepTimerEndsAt: null,
           sleepTimerMinutes: null,
           sleepTimerSurahEnd: false,
@@ -112,18 +134,32 @@ export const useQuranAudioStore = create<QuranAudioState>()(
     {
       name: "quran-audio-storage",
       storage: createJSONStorage(() => Storage),
-      version: 1,
-      // Saved state from before version 1 counts as a chosen reciter.
-      migrate: (persisted, version) =>
-        (version < 1
-          ? { ...(persisted as object), listenReciterChosen: true }
-          : persisted) as QuranAudioState,
+      version: 2,
+      // Saved state from before version 1 counts as a chosen reciter; before
+      // version 2 it had no speed, so it plays at the normal one.
+      migrate: (persisted, version) => {
+        let state = persisted as object;
+        if (version < 1) state = { ...state, listenReciterChosen: true };
+        if (version < 2) state = { ...state, playbackRate: AUDIO_NORMAL_RATE };
+        return state as QuranAudioState;
+      },
+      // A saved speed the player does not offer plays at the normal one.
+      merge: (persisted, current) => {
+        const saved = (persisted ?? {}) as Partial<QuranAudioState>;
+        const offered = QURAN_PLAYBACK_RATES.some((rate) => rate === saved.playbackRate);
+        return {
+          ...current,
+          ...saved,
+          playbackRate: offered ? (saved.playbackRate as number) : AUDIO_NORMAL_RATE,
+        };
+      },
       // Only preferences persist; transient playback state never does.
       partialize: (state) => ({
         readerRecitationId: state.readerRecitationId,
         listenRecitationId: state.listenRecitationId,
         listenReciterChosen: state.listenReciterChosen,
         listenMode: state.listenMode,
+        playbackRate: state.playbackRate,
       }),
     }
   )

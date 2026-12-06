@@ -110,6 +110,15 @@ describe("material and tint tokens", () => {
     expect(tokens.bar).toEqual(tokens.surfaceFloat);
   });
 
+  // Sheets, dialogs and the mini bar sit over text; any alpha shows it through.
+  it.each([
+    ["light", NEDAA_LIGHT, "#E7F9FF"],
+    ["dark", NEDAA_DARK, "#071C3B"],
+  ] as const)("%s raised is opaque, %s", (_name, tokens, hex) => {
+    expect(tokens.raised.hex).toBe(hex);
+    expect(tokens.raised.oklch).not.toContain("/");
+  });
+
   it("light surface2Soft is the surface2 value", () => {
     expect(NEDAA_LIGHT.surface2Soft).toEqual(NEDAA_LIGHT.surface2);
   });

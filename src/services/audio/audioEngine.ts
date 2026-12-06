@@ -1,17 +1,33 @@
 import { PermissionsAndroid, Platform } from "react-native";
-import { PlayerQueue, TrackPlayer } from "react-native-nitro-player";
-import type { Reason, RepeatMode, TrackItem, TrackPlayerState } from "react-native-nitro-player";
+import {
+  AudioDevices,
+  AudioRoutePicker,
+  PlayerQueue,
+  TrackPlayer,
+} from "react-native-nitro-player";
+import type {
+  Reason,
+  RepeatMode,
+  TAudioOutput,
+  TAudioOutputType,
+  TrackItem,
+  TrackPlayerState,
+} from "react-native-nitro-player";
 
 import {
   AUDIO_CAUSE,
+  AUDIO_NORMAL_RATE,
+  AUDIO_OUTPUT_KIND,
   AUDIO_PROGRESS_TICK,
   AUDIO_REPEAT,
   AUDIO_STATE,
   type AudioCause,
+  type AudioOutputKind,
   type AudioOwner,
   type AudioRepeat,
   type AudioState,
 } from "@/constants/AudioEngine";
+import { PlatformType } from "@/enums/app";
 import { AppLogger } from "@/utils/appLogger";
 
 // The only module that talks to the audio library. Services take turns on its
@@ -32,7 +48,8 @@ export type AudioEvents = {
   onState?: (state: AudioState, cause?: AudioCause) => void;
   /** A new track sounds; END says the one before it played out. */
   onTrack?: (index: number, cause?: AudioCause) => void;
-  onProgress?: (position: number, duration: number, seeked: boolean) => void;
+  /** `rate` is how fast the position moves on: seconds of audio a second. */
+  onProgress?: (position: number, duration: number, seeked: boolean, rate: number) => void;
   /** Another service takes the player; it waits for this to finish. */
   onEvict?: () => void | Promise<void>;
   /** Another service took the player. */
@@ -60,9 +77,20 @@ export type AudioChannel = {
   clear: () => Promise<void>;
 };
 
+/** A device the sound plays through; the name is the one the system gives. */
+export type AudioOutput = { id: string; name: string; kind: AudioOutputKind };
+
 export type AudioEngine = {
   channel: (owner: AudioOwner, events: AudioEvents) => AudioChannel;
   current: () => AudioOwner | null;
+  /** Where the sound plays: usually one device, more when mirrored.
+   *  The same array until the outputs change. */
+  outputs: () => AudioOutput[];
+  /** Calls the listener when the outputs change; returns its removal. */
+  onOutputs: (listener: (outputs: AudioOutput[]) => void) => () => void;
+  /** The system has an output picker the app can open: iOS's AirPlay. */
+  canPickOutput: () => boolean;
+  pickOutput: () => void;
 };
 
 const CAUSE_OF: Record<Reason, AudioCause> = {
@@ -85,8 +113,6 @@ const REPEAT_MODE: Record<AudioRepeat, RepeatMode> = {
   [AUDIO_REPEAT.QUEUE]: "Playlist",
   [AUDIO_REPEAT.TRACK]: "track",
 };
-
-const NORMAL_RATE = 1;
 
 const events: Partial<Record<AudioOwner, AudioEvents>> = {};
 const rates: Partial<Record<AudioOwner, number>> = {};
@@ -233,6 +259,7 @@ const onPlaybackStateChange = (nitroState: TrackPlayerState, reason?: Reason): v
   if (state === AUDIO_STATE.PLAYING) {
     reachedPlaying = true;
     ended = false;
+    rereadOutputs();
   }
   ownerEvents()?.onState?.(state, cause);
 };
@@ -243,7 +270,8 @@ const onProgress = (position: number, duration: number, seeked?: boolean): void 
     peak = position;
     peakDuration = duration;
   }
-  ownerEvents()?.onProgress?.(position, duration, seeked ?? false);
+  const rate = (owner && rates[owner]) ?? AUDIO_NORMAL_RATE;
+  ownerEvents()?.onProgress?.(position, duration, seeked ?? false, rate);
 };
 
 // Deletes the playlists an earlier launch saved, which the library restores.
@@ -319,6 +347,7 @@ const acquire = async (by: AudioOwner): Promise<void> => {
     }
   }
   owner = by;
+  rereadOutputs();
   await dropQueue();
   for (const [other, handlers] of Object.entries(events)) {
     if (other !== by) handlers.onOtherAcquire?.();
@@ -362,7 +391,7 @@ const load = async (
         ? PlayerQueue.loadPlaylist(pid)
         : PlayerQueue.loadPlaylist(pid, startAt),
     () => TrackPlayer.setRepeatMode(REPEAT_MODE[repeat]),
-    () => TrackPlayer.setPlaybackSpeed(rates[by] ?? NORMAL_RATE),
+    () => TrackPlayer.setPlaybackSpeed(rates[by] ?? AUDIO_NORMAL_RATE),
   ];
   try {
     for (const step of steps) {
@@ -445,7 +474,105 @@ const channel = (by: AudioOwner, handlers: AudioEvents): AudioChannel => {
   };
 };
 
+// ---- Sound output ----
+
+const OUTPUT_KIND: Record<TAudioOutputType, AudioOutputKind> = {
+  built_in_speaker: AUDIO_OUTPUT_KIND.DEVICE,
+  built_in_earpiece: AUDIO_OUTPUT_KIND.DEVICE,
+  wired_headphones: AUDIO_OUTPUT_KIND.HEADPHONES,
+  usb: AUDIO_OUTPUT_KIND.HEADPHONES,
+  bluetooth: AUDIO_OUTPUT_KIND.BLUETOOTH,
+  airplay: AUDIO_OUTPUT_KIND.AIRPLAY,
+  car_audio: AUDIO_OUTPUT_KIND.CAR,
+  hdmi: AUDIO_OUTPUT_KIND.SCREEN,
+  line_out: AUDIO_OUTPUT_KIND.OTHER,
+  unknown: AUDIO_OUTPUT_KIND.OTHER,
+};
+
+const outputListeners = new Set<(outputs: AudioOutput[]) => void>();
+let outputsHeard = false;
+// The outputs last read or reported; the same array until they change.
+let known: AudioOutput[] | null = null;
+
+const toOutputs = (reported: TAudioOutput[]): AudioOutput[] =>
+  reported.map(({ id, name, type }) => ({
+    id,
+    name,
+    kind: OUTPUT_KIND[type] ?? AUDIO_OUTPUT_KIND.OTHER,
+  }));
+
+const sameOutputs = (a: AudioOutput[], b: AudioOutput[]): boolean =>
+  a.length === b.length &&
+  a.every((o, i) => o.id === b[i].id && o.name === b[i].name && o.kind === b[i].kind);
+
+// Keeps the outputs and tells the listeners, only when they differ.
+const learnOutputs = (next: AudioOutput[]): void => {
+  if (known && sameOutputs(known, next)) return;
+  known = next;
+  outputListeners.forEach((listener) => {
+    try {
+      listener(next);
+    } catch (error) {
+      log.w("Output", `an outputs listener failed: ${String(error)}`);
+    }
+  });
+};
+
+const readOutputs = (): AudioOutput[] | null => {
+  try {
+    return toOutputs(AudioDevices.getCurrentOutputs());
+  } catch (error) {
+    log.w("Output", `reading the outputs failed: ${String(error)}`);
+    return null;
+  }
+};
+
+// The library cannot remove a listener, so the engine registers one, once;
+// a failed try leaves the next read to try again.
+const hearOutputs = (): void => {
+  if (outputsHeard) return;
+  try {
+    AudioDevices.onOutputsChange((reported) => learnOutputs(toOutputs(reported)));
+    outputsHeard = true;
+  } catch (error) {
+    log.w("Output", `listening for output changes failed: ${String(error)}`);
+  }
+};
+
+const outputs = (): AudioOutput[] => {
+  hearOutputs();
+  known ??= readOutputs() ?? [];
+  return known;
+};
+
+// The library reports only changes; a route set before it listened shows
+// when the app takes the player or plays.
+const rereadOutputs = (): void => {
+  hearOutputs();
+  const read = readOutputs();
+  if (read) learnOutputs(read);
+};
+
+// A listener hears changes from the outputs as they are when it starts.
+const onOutputs = (listener: (outputs: AudioOutput[]) => void): (() => void) => {
+  outputs();
+  outputListeners.add(listener);
+  return () => {
+    outputListeners.delete(listener);
+  };
+};
+
+const canPickOutput = (): boolean => Platform.OS === PlatformType.IOS && AudioRoutePicker !== null;
+
+const pickOutput = (): void => {
+  if (canPickOutput()) AudioRoutePicker?.showRoutePicker();
+};
+
 export const audioEngine: AudioEngine = {
   channel,
   current: () => owner,
+  outputs,
+  onOutputs,
+  canPickOutput,
+  pickOutput,
 };

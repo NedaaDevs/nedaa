@@ -4,6 +4,7 @@ import type {
   AUDIO_PROGRESS,
   AUDIO_SOURCE,
   AudioExtra,
+  AudioRate,
 } from "@/constants/AudioPlayer";
 
 /** A state of audio that plays, pauses or loads: nothing has failed. */
@@ -18,6 +19,8 @@ export type AudioPlayerProgress =
       position: number;
       duration: number;
       updatedAt: number;
+      /** How fast the position moves on: seconds of audio per second. */
+      rate: number;
       onSeek: (seconds: number) => void;
     }
   | { kind: typeof AUDIO_PROGRESS.ITEMS; fraction: number; caption: string };
@@ -35,6 +38,21 @@ export type AudioPlayerExtra = {
   name: string;
   value: string;
   options: AudioPlayerOption[];
+};
+
+/** The speeds an audio offers, the one it plays at, and how to change it. */
+export type AudioPlayerSpeed = {
+  rates: readonly AudioRate[];
+  rate: number;
+  onSelect: (rate: AudioRate) => void;
+};
+
+/** Where the sound plays, and the system's picker where the app can open it. */
+export type AudioPlayerOutput = {
+  name: string;
+  /** The sound plays on another screen, such as a TV; the status names it. */
+  elsewhere: boolean;
+  onPick?: () => void;
 };
 
 export type AudioPlayerStep = { label: string; onPress: () => void; disabled?: boolean };
@@ -68,6 +86,8 @@ type AudioPlayerViewBase = {
   /** Opens the reader where this audio is; it leaves the audio playing. */
   onOpenInReader?: () => void;
   extras: AudioPlayerExtra[];
+  speed?: AudioPlayerSpeed;
+  output?: AudioPlayerOutput;
 };
 
 /** Only a failed audio carries its failure, and with it Try again. */

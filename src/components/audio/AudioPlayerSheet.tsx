@@ -2,7 +2,7 @@ import { useMemo, useState, type RefObject } from "react";
 import { View, type HostInstance } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useTranslation } from "react-i18next";
-import { Play, SkipBack, SkipForward } from "lucide-react-native";
+import { Gauge, Headphones, Play, SkipBack, SkipForward, Ellipsis } from "lucide-react-native";
 
 import {
   AudioStatusLine,
@@ -20,7 +20,8 @@ import { DISABLED_OPACITY } from "@/components/ui/button/intents";
 import { ChoiceGroup, ChoiceRow } from "@/components/ui/choice-row";
 import { HStack } from "@/components/ui/hstack";
 import { Icon, ICON_SIZES } from "@/components/ui/icon";
-import { LIST_ROW_VARIANT } from "@/components/ui/list-row";
+import { ListGroup } from "@/components/ui/list-group";
+import { ListRow, LIST_ROW_VARIANT } from "@/components/ui/list-row";
 import { SpokenStatus } from "@/components/ui/live-region";
 import { Pressable } from "@/components/ui/pressable";
 import { Text } from "@/components/ui/text";
@@ -31,15 +32,20 @@ import {
   AUDIO_PLAYER_SIZE,
   AUDIO_PLAYER_STATE,
   AUDIO_PROGRESS,
+  AUDIO_SHEET_PAGE,
   type AudioExtra,
+  type AudioSheetPage,
   SEEK_STEP_SECONDS,
 } from "@/constants/AudioPlayer";
 import { useRTL } from "@/contexts/RTLContext";
 import {
   type AudioPlayerExtra,
+  type AudioPlayerOutput,
+  type AudioPlayerSpeed,
   type AudioPlayerStep,
   type AudioPlayerView,
 } from "@/types/audioPlayer";
+import { formatPlaybackSpeed, playbackSpeedValue, playbackSpeedWord } from "@/utils/playbackSpeed";
 import { formatPlaybackTime } from "@/utils/playbackTime";
 
 /** A step's control, dimmed and still when there is no step that way. */
@@ -265,6 +271,127 @@ const ExtraList = ({ extra, onDone }: { extra: AudioPlayerExtra; onDone: () => v
   );
 };
 
+/** The control that opens the listening options: an icon, named for the ear. */
+const OptionsControl = ({ onOpen }: { onOpen: () => void }) => {
+  const { t } = useTranslation();
+  return (
+    <Pressable
+      testID={AUDIO_PLAYER_PART.OPTIONS}
+      onPress={onOpen}
+      accessibilityRole="button"
+      accessibilityLabel={t("audioPlayer.options.title")}
+      accessibilityHint={t("a11y.audioPlayer.optionsHint")}
+      width={AUDIO_PLAYER_SIZE.OPTIONS}
+      minHeight={AUDIO_PLAYER_SIZE.EXTRA_HEIGHT}
+      borderRadius="$control"
+      backgroundColor="$surface"
+      alignItems="center"
+      justifyContent="center">
+      <Icon as={Ellipsis} size="xl" color="$fg" />
+    </Pressable>
+  );
+};
+
+/** A page of the sheet: the way back, and its title. */
+const PageHead = ({ back, title, onBack }: { back: string; title: string; onBack: () => void }) => (
+  <VStack gap="$1" alignItems="flex-start">
+    <HeadAction label={back} onPress={onBack} />
+    <ActionsheetTitle>
+      <Text size="lg" fontWeight="600" color="$fg">
+        {title}
+      </Text>
+    </ActionsheetTitle>
+  </VStack>
+);
+
+/** Where the sound plays: a button to the system's picker, or the fact. */
+const OutputRow = ({ output }: { output: AudioPlayerOutput }) => {
+  const { t } = useTranslation();
+  const title = t("audioPlayer.output.title");
+  return output.onPick ? (
+    <ListRow
+      variant={LIST_ROW_VARIANT.GROUPED}
+      icon={Headphones}
+      title={title}
+      value={output.name}
+      hint={t("a11y.audioPlayer.outputHint")}
+      onPress={output.onPick}
+    />
+  ) : (
+    <ListRow
+      variant={LIST_ROW_VARIANT.GROUPED}
+      icon={Headphones}
+      title={title}
+      status={output.name}
+      item
+    />
+  );
+};
+
+/** The options the audio offers: its speed and where the sound plays. */
+const OptionsList = ({
+  view,
+  onSpeed,
+  onDone,
+}: {
+  view: AudioPlayerView;
+  onSpeed: () => void;
+  onDone: () => void;
+}) => {
+  const { t } = useTranslation();
+  return (
+    <VStack gap="$group">
+      <PageHead back={t("common.back")} title={t("audioPlayer.options.title")} onBack={onDone} />
+      <ListGroup>
+        {view.speed ? (
+          <ListRow
+            key="speed"
+            variant={LIST_ROW_VARIANT.GROUPED}
+            icon={Gauge}
+            title={t("audioPlayer.speed.title")}
+            value={playbackSpeedValue(view.speed.rate, t)}
+            hint={t("a11y.audioPlayer.extraHint")}
+            onPress={onSpeed}
+          />
+        ) : null}
+        {view.output ? <OutputRow key="output" output={view.output} /> : null}
+      </ListGroup>
+    </VStack>
+  );
+};
+
+/** The speeds as one choice; the voice keeps its pitch at each. */
+const SpeedList = ({ speed, onDone }: { speed: AudioPlayerSpeed; onDone: () => void }) => {
+  const { t } = useTranslation();
+  const title = t("audioPlayer.speed.title");
+  return (
+    <VStack gap="$group">
+      <PageHead back={t("audioPlayer.options.title")} title={title} onBack={onDone} />
+      <VStack gap="$2">
+        <ChoiceGroup label={title} variant={LIST_ROW_VARIANT.GROUPED}>
+          {speed.rates.map((rate) => {
+            return (
+              <ChoiceRow
+                key={rate}
+                title={formatPlaybackSpeed(rate, t)}
+                subtitle={playbackSpeedWord(rate, t)}
+                selected={rate === speed.rate}
+                onPress={() => {
+                  speed.onSelect(rate);
+                  onDone();
+                }}
+              />
+            );
+          })}
+        </ChoiceGroup>
+        <Text size="sm" color="$muted">
+          {t("audioPlayer.speed.pitch")}
+        </Text>
+      </VStack>
+    </VStack>
+  );
+};
+
 type Props = {
   view: AudioPlayerView;
   isOpen: boolean;
@@ -285,19 +412,31 @@ export const AudioPlayerSheet = ({ view, isOpen, onClose, voice = null, finalFoc
   const play = failed
     ? { label: t("audioPlayer.play"), icon: Play, onPress: view.onPlay, busy: false }
     : control;
-  const [listKey, setListKey] = useState<AudioExtra | null>(null);
-  const list = view.extras.find((extra) => extra.key === listKey);
+  // The page in place of the player: a setting's list, or an options page.
+  const [page, setPage] = useState<AudioExtra | AudioSheetPage | null>(null);
+  const list = view.extras.find((extra) => extra.key === page);
+  const hasOptions = !!view.speed || !!view.output;
   const close = () => {
-    setListKey(null);
+    setPage(null);
     onClose();
   };
+  const toPlayer = () => setPage(null);
+  const toOptions = () => setPage(AUDIO_SHEET_PAGE.OPTIONS);
 
   return (
     <Actionsheet isOpen={isOpen} onClose={close} fitContent finalFocusRef={finalFocusRef}>
       <ActionsheetContent>
         <SpokenStatus message={voice} testID={AUDIO_PLAYER_PART.VOICE} />
         {list ? (
-          <ExtraList extra={list} onDone={() => setListKey(null)} />
+          <ExtraList extra={list} onDone={toPlayer} />
+        ) : page === AUDIO_SHEET_PAGE.SPEED && view.speed ? (
+          <SpeedList speed={view.speed} onDone={toOptions} />
+        ) : page === AUDIO_SHEET_PAGE.OPTIONS && hasOptions ? (
+          <OptionsList
+            view={view}
+            onSpeed={() => setPage(AUDIO_SHEET_PAGE.SPEED)}
+            onDone={toPlayer}
+          />
         ) : (
           <VStack gap="$group">
             <HStack alignItems="center" justifyContent="space-between">
@@ -356,15 +495,12 @@ export const AudioPlayerSheet = ({ view, isOpen, onClose, voice = null, finalFoc
               ) : null}
             </HStack>
 
-            {view.extras.length > 0 ? (
+            {view.extras.length > 0 || hasOptions ? (
               <HStack gap="$2">
                 {view.extras.map((extra) => (
-                  <ExtraControl
-                    key={extra.key}
-                    extra={extra}
-                    onOpen={() => setListKey(extra.key)}
-                  />
+                  <ExtraControl key={extra.key} extra={extra} onOpen={() => setPage(extra.key)} />
                 ))}
+                {hasOptions ? <OptionsControl onOpen={toOptions} /> : null}
               </HStack>
             ) : null}
 

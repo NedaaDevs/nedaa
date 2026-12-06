@@ -112,6 +112,7 @@ beforeEach(async () => {
     playError: null,
     fromDevice: false,
     listenMode: QURAN_LISTEN_MODE.STOP,
+    playbackRate: 1,
   });
 });
 
@@ -260,7 +261,7 @@ describe("a resume after a pause", () => {
   it("counts the time played from the resume, not from before the pause", async () => {
     await quranAudioPlayer.playSurah(KAHF);
     audioEngineFake.state(AUDIO_STATE.PLAYING);
-    useQuranAudioStore.getState().setProgress(30, 600, 1_000);
+    useQuranAudioStore.getState().setProgress(30, 600, 1_000, 1);
     audioEngineFake.state(AUDIO_STATE.PAUSED);
 
     jest.spyOn(Date, "now").mockReturnValue(61_000);
@@ -274,7 +275,7 @@ describe("a resume after a pause", () => {
   it("keeps the last sample while playing goes on", async () => {
     await quranAudioPlayer.playSurah(KAHF);
     audioEngineFake.state(AUDIO_STATE.PLAYING);
-    useQuranAudioStore.getState().setProgress(30, 600, 1_000);
+    useQuranAudioStore.getState().setProgress(30, 600, 1_000, 1);
     audioEngineFake.state(AUDIO_STATE.PLAYING);
 
     expect(store().positionUpdatedAt).toBe(1_000);
@@ -365,5 +366,35 @@ describe("the next and previous surah", () => {
     expect(store().playerState).toBe(QURAN_PLAYER_STATE.LOADING);
     releaseLoad();
     await play;
+  });
+});
+
+describe("the speed", () => {
+  it("plays a surah at the person's speed", async () => {
+    useQuranAudioStore.setState({ playbackRate: 1.25 });
+
+    await quranAudioPlayer.playSurah(KAHF);
+
+    const { commands } = audioEngineFake;
+    expect(commands.slice(commands.lastIndexOf("load"))).toContain("rate:1.25");
+  });
+
+  it("keeps a new speed and plays at it at once", async () => {
+    await quranAudioPlayer.playSurah(KAHF);
+
+    await quranAudioPlayer.setPlaybackRate(1.5);
+
+    expect(store().playbackRate).toBe(1.5);
+    expect(audioEngineFake.commands.at(-1)).toBe("rate:1.5");
+  });
+
+  it.each([0.75, 1.5])("stamps each position with the speed it moves at: %s", async (rate) => {
+    await quranAudioPlayer.setPlaybackRate(rate);
+    await quranAudioPlayer.playSurah(KAHF);
+    audioEngineFake.state(AUDIO_STATE.PLAYING);
+
+    audioEngineFake.progress(20, 600);
+
+    expect(store()).toMatchObject({ position: 20, positionRate: rate });
   });
 });

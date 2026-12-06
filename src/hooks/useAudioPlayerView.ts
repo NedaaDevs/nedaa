@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { AUDIO_PLAYER_STATE, AUDIO_SOURCE, SWITCH_NOTE_MS } from "@/constants/AudioPlayer";
 import { useAthkarPlayerView } from "@/hooks/useAthkarPlayerView";
+import { useAudioOutput } from "@/hooks/useAudioOutput";
 import { useQuranPlayerView } from "@/hooks/useQuranPlayerView";
 import { type AudioPlayerView, type AudioSource } from "@/types/audioPlayer";
 
@@ -20,6 +21,7 @@ export const useAudioPlayerView = (): AudioPlayerView | null => {
   const { t } = useTranslation();
   const quran = useQuranPlayerView();
   const athkar = useAthkarPlayerView();
+  const output = useAudioOutput();
   // Live audio outranks a Quran surah kept only to say it failed.
   const view = quran?.state === AUDIO_PLAYER_STATE.ERROR ? (athkar ?? quran) : (quran ?? athkar);
   const source = view?.source ?? null;
@@ -43,9 +45,10 @@ export const useAudioPlayerView = (): AudioPlayerView | null => {
   }, [stopped]);
 
   if (!view) return null;
-  if (!stopped || stopped === view.source) return view;
+  if (!stopped || stopped === view.source) return { ...view, output };
   return {
     ...view,
+    output,
     note: t("audioPlayer.switched", { stopped: t(STOPPED_KEY[stopped]), title: view.named }),
   };
 };

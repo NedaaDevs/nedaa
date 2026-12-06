@@ -22,6 +22,7 @@ const fields = (): AudioViewFields => ({
     position: 30,
     duration: 600,
     updatedAt: 0,
+    rate: 1,
     onSeek: jest.fn(),
   },
   onPlay: jest.fn(),

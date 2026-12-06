@@ -79,11 +79,11 @@ class QuranAudioPlayer {
   private readonly channel = audioEngine.channel(AUDIO_OWNER.QURAN, {
     onTrack: (index, cause) => this.onTrack(index, cause),
     onState: (state, cause) => this.onState(state, cause),
-    onProgress: (position, duration) => {
+    onProgress: (position, duration, _seeked, rate) => {
       // Drop stale progress from a replaced playlist (see reachedPlaying).
       if (!this.reachedPlaying) return;
       log.d("Progress", `pos=${position.toFixed(1)}s dur=${duration.toFixed(1)}s`);
-      this.store.setProgress(position, duration, Date.now());
+      this.store.setProgress(position, duration, Date.now(), rate);
     },
     onEvict: () => this.endSession(),
     onOtherAcquire: () => this.store.setPlayError(null),
@@ -132,6 +132,21 @@ class QuranAudioPlayer {
   async setListenMode(mode: QuranListenMode): Promise<void> {
     this.store.setListenMode(mode);
     if (this.loaded) await this.applyRepeatMode();
+  }
+
+  async setPlaybackRate(rate: number): Promise<void> {
+    this.store.setPlaybackRate(rate);
+    await this.syncRate();
+  }
+
+  // The engine keeps the rate for the next load, and applies it at once if Quran
+  // audio plays.
+  private async syncRate(): Promise<void> {
+    try {
+      await this.channel.setRate(this.store.playbackRate);
+    } catch (error) {
+      log.w("Player", `syncRate failed: ${String(error)}`);
+    }
   }
 
   private clearSleepTimer(): void {
@@ -240,6 +255,7 @@ class QuranAudioPlayer {
 
     try {
       await this.channel.acquire();
+      await this.syncRate();
 
       const recitation = resolvedRecitation;
       const manifest = await QuranManifestService.fetchManifest();
@@ -372,6 +388,7 @@ class QuranAudioPlayer {
 
     try {
       await this.channel.acquire();
+      await this.syncRate();
 
       const recitation = await this.resolveReaderRecitation();
       const manifest = await QuranManifestService.fetchManifest();
@@ -458,7 +475,7 @@ class QuranAudioPlayer {
     if (!this.loaded) return;
     // Reflect the new position immediately so the scrubber doesn't flash back to
     // the old spot before the player's next (coarse) progress tick arrives.
-    this.store.setProgress(position, this.store.duration, Date.now());
+    this.store.setProgress(position, this.store.duration, Date.now(), this.store.playbackRate);
     await this.channel.seek(position);
   }
 
@@ -506,10 +523,10 @@ class QuranAudioPlayer {
     log.i("Player", `state=${state} cause=${cause ?? "?"}`);
     if (state === AUDIO_STATE.PLAYING) {
       this.reachedPlaying = true;
-      const { playerState, position, duration } = this.store;
+      const { playerState, position, duration, playbackRate } = this.store;
       // The live clock counts from the last sample; a resume starts it again.
       if (playerState !== QURAN_PLAYER_STATE.PLAYING) {
-        this.store.setProgress(position, duration, Date.now());
+        this.store.setProgress(position, duration, Date.now(), playbackRate);
       }
       this.store.setPlayerState(QURAN_PLAYER_STATE.PLAYING);
     } else if (state === AUDIO_STATE.BUFFERING) {

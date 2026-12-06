@@ -8,11 +8,12 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { AUDIO_PLAYER_STATE, AUDIO_PROGRESS, SECOND_MS } from "@/constants/AudioPlayer";
 import { type AudioPlayerProgress, type AudioPlayerView } from "@/types/audioPlayer";
+import { isolateName } from "@/utils/digits";
 
 /** The loading mark's edge against its size. */
 const RING_EDGE = 2;
 
-/** What to say: a failure, a passing note, then the state; null if playing. */
+/** What to say: a failure, a note, the state, or where it plays; else null. */
 export const audioStateText = (view: AudioPlayerView, t: TFunction): string | null => {
   if (view.note && view.state !== AUDIO_PLAYER_STATE.ERROR) return view.note;
   switch (view.state) {
@@ -23,7 +24,10 @@ export const audioStateText = (view: AudioPlayerView, t: TFunction): string | nu
     case AUDIO_PLAYER_STATE.PAUSED:
       return t("audioPlayer.pausedOnly");
     default:
-      return null;
+      // Sound on another screen, such as a TV, is easy to miss on the phone.
+      return view.output?.elsewhere
+        ? t("audioPlayer.output.playingOn", { name: isolateName(view.output.name) })
+        : null;
   }
 };
 
@@ -52,10 +56,8 @@ export const AudioStatusLine = ({ view, short }: { view: AudioPlayerView; short?
   );
 };
 
-/**
- * Seconds played, moved on each second between the player's coarse ticks
- * so the bar and the clock move smoothly while the audio plays.
- */
+/** Seconds played, moved on at the audio's speed between the player's ticks
+ *  so the bar and the clock move smoothly while the audio plays. */
 export const useLivePosition = (progress: AudioPlayerProgress, playing: boolean): number => {
   const [now, setNow] = useState(0);
   const ticking = playing && progress.kind === AUDIO_PROGRESS.TIME;
@@ -65,9 +67,9 @@ export const useLivePosition = (progress: AudioPlayerProgress, playing: boolean)
     return () => clearInterval(id);
   }, [ticking]);
   if (progress.kind !== AUDIO_PROGRESS.TIME) return 0;
-  const { position, duration, updatedAt } = progress;
+  const { position, duration, updatedAt, rate } = progress;
   const ahead =
-    playing && updatedAt > 0 && now > 0 ? Math.max(0, (now - updatedAt) / SECOND_MS) : 0;
+    playing && updatedAt > 0 && now > 0 ? Math.max(0, ((now - updatedAt) * rate) / SECOND_MS) : 0;
   return duration > 0 ? Math.min(duration, position + ahead) : position;
 };
 

@@ -25,8 +25,8 @@ export const NEDAA_LIGHT = {
   surface2Soft: LIGHT_SURFACE2,
   /** `surface2` thinned for a panel nested inside a sheet. */
   panel: { oklch: "oklch(95% 0.032 225 / .42)", hex: "#D9F4FF6B" },
-  /** A surface lifted over any sky, e.g. a toast; nearly opaque. */
-  raised: { oklch: "oklch(97% 0.02 222 / .98)", hex: "#E7F9FFFA" },
+  /** A sheet or bar over any sky; opaque, so nothing shows through. */
+  raised: { oklch: "oklch(97% 0.02 222)", hex: "#E7F9FF" },
   shadow: { oklch: "oklch(20% 0.04 250 / .24)", hex: "#0717273D" },
   fg: { oklch: "oklch(23% 0.055 254)", hex: "#081D36" },
   muted: { oklch: "oklch(45% 0.05 240)", hex: "#3B596E" },
@@ -93,7 +93,7 @@ export const NEDAA_DARK = {
   surface2: { oklch: "oklch(26% 0.072 260)", hex: "#0D2346" },
   surface2Soft: { oklch: "oklch(26% 0.072 260 / .6)", hex: "#0D234699" },
   panel: { oklch: "oklch(26% 0.072 260 / .42)", hex: "#0D23466B" },
-  raised: { oklch: "oklch(23% 0.065 258 / .98)", hex: "#071C3BFA" },
+  raised: { oklch: "oklch(23% 0.065 258)", hex: "#071C3B" },
   shadow: { oklch: "oklch(5% 0.03 260 / .5)", hex: "#00000280" },
   fg: { oklch: "oklch(93% 0.018 230)", hex: "#DCEAF2" },
   muted: { oklch: "oklch(72% 0.035 245)", hex: "#93A7BA" },

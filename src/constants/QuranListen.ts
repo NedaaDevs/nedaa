@@ -1,3 +1,5 @@
+import { AUDIO_NORMAL_RATE } from "@/constants/AudioEngine";
+
 /** Where one surah's download stands for the chosen recitation. */
 export const SURAH_DOWNLOAD_STATE = {
   NONE: "none",
@@ -93,3 +95,6 @@ export const QURAN_PLAY_ERROR = {
   STREAM: "stream",
   DOWNLOAD: "download",
 } as const;
+
+/** The speeds the player offers for Quran audio; the voice keeps its pitch. */
+export const QURAN_PLAYBACK_RATES = [0.75, AUDIO_NORMAL_RATE, 1.25, 1.5] as const;

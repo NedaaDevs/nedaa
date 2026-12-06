@@ -1,3 +1,6 @@
+import Storage from "expo-sqlite/kv-store";
+
+import { AUDIO_NORMAL_RATE } from "@/constants/AudioEngine";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { QURAN_PLAYER_STATE, QURAN_LISTEN_MODE } from "@/types/quran-audio";
 
@@ -59,7 +62,90 @@ describe("quranAudio store", () => {
     const { migrate } = useQuranAudioStore.persist.getOptions();
     const old = { listenRecitationId: "minshawi-murattal" };
     expect(await migrate?.(old, 0)).toMatchObject({ ...old, listenReciterChosen: true });
-    expect(useQuranAudioStore.persist.getOptions().version).toBe(1);
+  });
+
+  it("gives saved state from before version 2 the normal speed", async () => {
+    const { migrate, version } = useQuranAudioStore.persist.getOptions();
+    const old = { listenRecitationId: "minshawi-murattal", listenReciterChosen: true };
+
+    expect(await migrate?.(old, 1)).toEqual({ ...old, playbackRate: 1 });
+    expect(await migrate?.({}, 0)).toMatchObject({ listenReciterChosen: true, playbackRate: 1 });
+    expect(version).toBe(2);
+  });
+
+  it("keeps the chosen speed across launches", () => {
+    useQuranAudioStore.getState().setPlaybackRate(1.25);
+    const { partialize } = useQuranAudioStore.persist.getOptions();
+
+    expect(partialize?.(useQuranAudioStore.getState())).toMatchObject({ playbackRate: 1.25 });
+  });
+
+  describe("a new speed", () => {
+    const NOW = 50_000;
+    beforeEach(() => jest.useFakeTimers({ now: NOW }));
+    afterEach(() => jest.useRealTimers());
+
+    it("moves the position on at the new speed from the moment it is set", () => {
+      useQuranAudioStore.setState({
+        playerState: QURAN_PLAYER_STATE.PLAYING,
+        position: 10,
+        duration: 60,
+        positionUpdatedAt: NOW - 2_000,
+        positionRate: 1,
+      });
+
+      useQuranAudioStore.getState().setPlaybackRate(1.5);
+
+      expect(useQuranAudioStore.getState()).toMatchObject({
+        playbackRate: 1.5,
+        position: 12,
+        positionUpdatedAt: NOW,
+        positionRate: 1.5,
+      });
+    });
+
+    it("leaves a paused position where it is", () => {
+      useQuranAudioStore.setState({
+        playerState: QURAN_PLAYER_STATE.PAUSED,
+        position: 10,
+        positionUpdatedAt: NOW - 2_000,
+        positionRate: 1,
+      });
+
+      useQuranAudioStore.getState().setPlaybackRate(1.5);
+
+      expect(useQuranAudioStore.getState()).toMatchObject({
+        playbackRate: 1.5,
+        position: 10,
+        positionRate: 1,
+      });
+    });
+  });
+
+  it.each([NaN, 0, 2])("plays a saved speed of %s, which it does not offer, at normal", (rate) => {
+    const { merge } = useQuranAudioStore.persist.getOptions();
+
+    expect(merge?.({ playbackRate: rate }, useQuranAudioStore.getState())).toMatchObject({
+      playbackRate: AUDIO_NORMAL_RATE,
+    });
+  });
+
+  it("keeps a saved speed it offers", () => {
+    const { merge } = useQuranAudioStore.persist.getOptions();
+
+    expect(merge?.({ playbackRate: 1.25 }, useQuranAudioStore.getState())).toMatchObject({
+      playbackRate: 1.25,
+    });
+  });
+
+  it("opens at normal speed when the saved speed is not offered", async () => {
+    jest
+      .mocked(Storage.getItem)
+      .mockResolvedValueOnce(JSON.stringify({ state: { playbackRate: 2 }, version: 2 }));
+
+    await useQuranAudioStore.persist.rehydrate();
+
+    expect(useQuranAudioStore.getState().playbackRate).toBe(AUDIO_NORMAL_RATE);
   });
 });
 

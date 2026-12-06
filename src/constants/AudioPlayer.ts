@@ -1,3 +1,8 @@
+import type { ParseKeys } from "i18next";
+
+import type { PLAYBACK_RATE_OPTIONS } from "@/constants/AthkarAudio";
+import type { QURAN_PLAYBACK_RATES } from "@/constants/QuranListen";
+
 /** The states of audio that plays, pauses or loads: nothing has failed. */
 export const AUDIO_LIVE_STATE = {
   PLAYING: "playing",
@@ -22,6 +27,7 @@ export const AUDIO_PLAYER_PART = {
   SEEK_FILL: "audio-player-seek-fill",
   SEEK_THUMB: "audio-player-seek-thumb",
   EXTRA: "audio-player-extra",
+  OPTIONS: "audio-player-options",
   VOICE: "audio-player-voice",
 } as const;
 
@@ -36,6 +42,8 @@ export const AUDIO_PLAYER_SIZE = {
   STEP: 56,
   PLAY: 72,
   EXTRA_HEIGHT: 56,
+  /** The options control is a square as tall as the settings beside it. */
+  OPTIONS: 56,
   TRACK: 6,
   HANDLE: 20,
 } as const;
@@ -44,9 +52,27 @@ export const AUDIO_PLAYER_SIZE = {
 export const AUDIO_EXTRA = {
   AFTER_SURAH: "afterSurah",
   TIMER: "timer",
-  SPEED: "speed",
 } as const;
 export type AudioExtra = (typeof AUDIO_EXTRA)[keyof typeof AUDIO_EXTRA];
+
+/** The sheet's own pages besides the player: its options, and the speeds. */
+export const AUDIO_SHEET_PAGE = { OPTIONS: "options", SPEED: "speed" } as const;
+export type AudioSheetPage = (typeof AUDIO_SHEET_PAGE)[keyof typeof AUDIO_SHEET_PAGE];
+
+/** A speed the player offers, Athkar's or Quran's. */
+export type AudioRate =
+  (typeof PLAYBACK_RATE_OPTIONS)[number] | (typeof QURAN_PLAYBACK_RATES)[number];
+
+/** A word for how fast each speed is; a new speed needs one to build. */
+export const AUDIO_RATE_WORD: Record<AudioRate, ParseKeys> = {
+  0.5: "audioPlayer.speed.rate.0_5",
+  0.75: "audioPlayer.speed.rate.0_75",
+  1: "audioPlayer.speed.rate.1",
+  1.25: "audioPlayer.speed.rate.1_25",
+  1.5: "audioPlayer.speed.rate.1_5",
+  1.75: "audioPlayer.speed.rate.1_75",
+  2: "audioPlayer.speed.rate.2",
+};
 
 /** The timer's choices besides a number of minutes. */
 export const TIMER_CHOICE = { OFF: "off", SURAH_END: "end" } as const;

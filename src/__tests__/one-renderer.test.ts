@@ -217,13 +217,51 @@ const ONE_RENDERER: readonly Rule[] = [
   // The bar and the sheet both say whether the audio plays, waits or failed.
   {
     concept: "the audio player's status line",
-    shows: /"audioPlayer\.(paused|pausedOnly|preparing|couldNotPlay)"|<AudioStatusLine\b/,
+    shows:
+      /"audioPlayer\.(paused|pausedOnly|preparing|couldNotPlay|output\.playingOn)"|<AudioStatusLine\b/,
     drawsWith: /<AudioStatusLine\b/,
     home: "components/audio/AudioPlayerParts.tsx",
     fails: {
       path: "components/audio/Fixture.tsx",
       text: 't("audioPlayer.paused", { line: view.line })',
     },
+  },
+  // The options row and the status line name the same output.
+  {
+    concept: "where the sound plays",
+    shows:
+      /"audioPlayer\.output\.thisDevice"|\baudioEngine\.(outputs|onOutputs)\b|\buseAudioOutput\(/,
+    within: /^(app|components|hooks)\//,
+    drawsWith: /\buseAudioOutput\(/,
+    // The hook alone reads the engine's outputs and names this device.
+    never: /"audioPlayer\.output\.thisDevice"|\baudioEngine\.(outputs|onOutputs)\b/,
+    home: "hooks/useAudioOutput.ts",
+    fails: [
+      { path: "components/audio/Fixture.tsx", text: "const [first] = audioEngine.outputs();" },
+      {
+        path: "components/audio/Mixed.tsx",
+        text: "const output = useAudioOutput(); const [first] = audioEngine.outputs();",
+      },
+    ],
+  },
+  // The options row and the speed list write a speed alike.
+  {
+    concept: "a playback speed",
+    shows:
+      /"audioPlayer\.speed\.(value|rate\.\w+)"|\bAUDIO_RATE_WORD\b|\b(formatPlaybackSpeed|playbackSpeedValue|playbackSpeedWord)\(/,
+    within: /^(app|components|hooks|utils)\//,
+    drawsWith: /\b(formatPlaybackSpeed|playbackSpeedValue|playbackSpeedWord)\(/,
+    // Only the helpers write a speed from its keys.
+    never: /"audioPlayer\.speed\.(value|rate\.\w+)"|\bAUDIO_RATE_WORD\b/,
+    home: "utils/playbackSpeed.ts",
+    fails: [
+      { path: "components/audio/Fixture.tsx", text: 't("audioPlayer.speed.value", { rate })' },
+      {
+        path: "components/audio/Mixed.tsx",
+        text: 'formatPlaybackSpeed(rate, t); t("audioPlayer.speed.value", { rate })',
+      },
+      { path: "hooks/Mixed.ts", text: "playbackSpeedWord(rate, t); t(AUDIO_RATE_WORD[rate])" },
+    ],
   },
   // The rite-complete view and the guide's home both say when the rest began.
   {
