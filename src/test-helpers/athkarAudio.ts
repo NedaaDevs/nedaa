@@ -10,7 +10,6 @@ const [FIRST_FILE, SECOND_FILE] = ["thikr-1", "thikr-2"] as const;
 export const RECITER: ReciterCatalogEntry = {
   id: "reciter-1",
   name: { en: "Reciter One" },
-  avatar: "",
   type: "clips",
   totalSize: 1_000_000,
   thikrCount: 10,

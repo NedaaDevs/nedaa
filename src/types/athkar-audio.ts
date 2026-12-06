@@ -19,11 +19,11 @@ export type PlayerState = (typeof PLAYER_STATE)[keyof typeof PLAYER_STATE];
 // Download status
 export type DownloadStatus = "pending" | "downloading" | "complete" | "failed";
 
-// Reciter catalog entry (from API) — UNCHANGED
+// Reciter catalog entry (from API). The API also sends an `avatar` photo URL;
+// the app leaves it unread, since every reciter shows a letter mark.
 export type ReciterCatalogEntry = {
   id: string;
   name: Record<string, string>;
-  avatar: string;
   type: "clips" | "session" | "hybrid";
   totalSize: number;
   thikrCount: number;

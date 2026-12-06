@@ -1,13 +1,6 @@
 import { FC, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  Animated,
-  Easing,
-  GestureResponderEvent,
-  Image,
-  View,
-  useAnimatedValue,
-} from "react-native";
+import { Animated, Easing, GestureResponderEvent, View, useAnimatedValue } from "react-native";
 import Svg, { Circle, type CircleProps } from "react-native-svg";
 import { useTheme } from "@/components/ui/theme-color";
 
@@ -17,6 +10,7 @@ import { HStack } from "@/components/ui/hstack";
 import { VStack } from "@/components/ui/vstack";
 import { Pressable } from "@/components/ui/pressable";
 import { Icon } from "@/components/ui/icon";
+import { ReciterMark } from "@/components/quran/listen/ReciterMark";
 import { Check, Play, Pause, Download, Loader } from "lucide-react-native";
 
 import { reciterRegistry } from "@/services/athkar-reciter-registry";
@@ -38,6 +32,8 @@ type Props = {
   sampleProgress?: number;
 };
 
+/** The reciter's letter mark beside the name. */
+const RECITER_MARK = 48;
 const PLAY_BTN = 44;
 const RING_RADIUS = 19;
 const RING_STROKE = 2.5;
@@ -107,24 +103,7 @@ const ReciterCard: FC<Props> = ({
             role="radio"
             accessibilityState={{ selected }}
             accessibilityLabel={label}>
-            {reciter.avatar ? (
-              <Image
-                source={{ uri: reciter.avatar }}
-                style={{ width: 48, height: 48, borderRadius: 24 }}
-              />
-            ) : (
-              <Box
-                width={48}
-                height={48}
-                borderRadius={24}
-                backgroundColor={selected ? "$backgroundSecondary" : "$backgroundMuted"}
-                alignItems="center"
-                justifyContent="center">
-                <Text size="lg" fontWeight="600" color="$typography">
-                  {name.charAt(0)}
-                </Text>
-              </Box>
-            )}
+            <ReciterMark name={name} size={RECITER_MARK} />
 
             <VStack flex={1}>
               <Text fontWeight="600" color={selected ? "$bg" : "$typography"}>
