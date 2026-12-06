@@ -33,12 +33,15 @@ jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMo
 
 const TAB_BAR_TRACK = TAB_BAR_ITEM_PART.TRACK;
 
-// The players reach native audio modules that jest does not load; the bar's frame is what matters.
-jest.mock("@/components/athkar/MiniPlayerBar", () => ({ __esModule: true, default: () => null }));
+// The player reaches native audio modules that jest does not load; this stands
+// in for it while the Quran plays, so only where it is left out matters.
 const mockMiniPlayerId = "quran-mini-player-stand-in";
-jest.mock("@/components/quran/listen/QuranMiniPlayer", () => {
+jest.mock("@/components/audio/AudioPlayer", () => {
   const { View } = jest.requireActual<typeof import("react-native")>("react-native");
-  return { QuranMiniPlayer: () => <View testID={mockMiniPlayerId} /> };
+  return {
+    AudioPlayer: ({ hideQuran }: { hideQuran?: boolean }) =>
+      hideQuran ? null : <View testID={mockMiniPlayerId} />,
+  };
 });
 
 const LAYOUT = "_layout";

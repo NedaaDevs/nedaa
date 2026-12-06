@@ -8,10 +8,10 @@ import { CloudOff, Download, Search } from "lucide-react-native";
 import { confirmSurahDelete } from "@/components/quran/listen/confirmSurahDelete";
 import { FirstVisitCard } from "@/components/quran/listen/FirstVisitCard";
 import { ListNote } from "@/components/quran/listen/ListNote";
+import { AudioPlayer } from "@/components/audio/AudioPlayer";
 import { useMobileDataAsk } from "@/components/quran/listen/MobileDataSheet";
 import { OfflineNote } from "@/components/quran/listen/OfflineNote";
 import { OnDeviceChip } from "@/components/quran/listen/OnDeviceChip";
-import { QuranMiniPlayer } from "@/components/quran/listen/QuranMiniPlayer";
 import { ReciterLine } from "@/components/quran/listen/ReciterLine";
 import { ReciterSheet } from "@/components/quran/listen/ReciterSheet";
 import { SurahActionsSheet } from "@/components/quran/listen/SurahActionsSheet";
@@ -411,7 +411,7 @@ const QuranListenScreen = () => {
           renderScrollComponent={(props: ScrollViewProps) => <SkyScrollView {...props} />}
         />
       )}
-      <QuranMiniPlayer padBottomInset />
+      <AudioPlayer padBottomInset />
       <SurahActionsSheet
         surah={actionsFor}
         saved={actionsFor !== null && downloadedSet.has(actionsFor) && recitation != null}

@@ -9,8 +9,8 @@ import { confirmSurahDelete } from "@/components/quran/listen/confirmSurahDelete
 import { DeleteDownloadsSheet } from "@/components/quran/listen/DeleteDownloadsSheet";
 import { DownloadRow } from "@/components/quran/listen/DownloadRow";
 import { ListNote } from "@/components/quran/listen/ListNote";
+import { AudioPlayer } from "@/components/audio/AudioPlayer";
 import { useMobileDataAsk } from "@/components/quran/listen/MobileDataSheet";
-import { QuranMiniPlayer } from "@/components/quran/listen/QuranMiniPlayer";
 import { ReciterMark } from "@/components/quran/listen/ReciterMark";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -516,7 +516,7 @@ const QuranDownloadsScreen = () => {
         contentContainerStyle={{ paddingTop: insets.top, flexGrow: 1 }}
         renderScrollComponent={(props: ScrollViewProps) => <SkyScrollView {...props} />}
       />
-      <QuranMiniPlayer padBottomInset />
+      <AudioPlayer padBottomInset />
       {mobileDataSheet}
       <DeleteDownloadsSheet
         isOpen={deleteAllOpen}

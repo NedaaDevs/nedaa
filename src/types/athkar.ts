@@ -71,6 +71,8 @@ export type AthkarState = {
   // The athkar whose play button was just pressed, while its queue builds — lets
   // the tapped list card show its own loading spinner before playback binds.
   loadingAthkarId: string | null;
+  /** The silence between two athkar, which shows as loading but says nothing. */
+  smartPausing: boolean;
   currentAthkarId: string | null;
   currentThikrId: string | null;
   repeatProgress: { current: number; total: number };
@@ -100,6 +102,7 @@ export type AthkarActions = {
   // Audio state (sole writer: player singleton)
   setPlayerState: (state: PlayerState) => void;
   setLoadingAthkarId: (id: string | null) => void;
+  setSmartPausing: (smartPausing: boolean) => void;
   setCurrentTrack: (thikrId: string | null, athkarId: string | null) => void;
   setRepeatProgress: (progress: { current: number; total: number }) => void;
   setSessionProgress: (progress: { current: number; total: number }) => void;

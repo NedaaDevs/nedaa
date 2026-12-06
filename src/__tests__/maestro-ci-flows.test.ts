@@ -14,8 +14,7 @@ import { readRoutes, REPO_ROOT, resolvesToRoute } from "@/test-helpers/routeTree
 
 // Imported for their testIDs; these stand in for native modules they load.
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
-jest.mock("@/components/athkar/MiniPlayerBar", () => ({ __esModule: true, default: () => null }));
-jest.mock("@/components/quran/listen/QuranMiniPlayer", () => ({ QuranMiniPlayer: () => null }));
+jest.mock("@/components/audio/AudioPlayer", () => ({ AudioPlayer: () => null }));
 
 // Flows name testIDs and links as YAML strings; a rename fails here, not on CI.
 const FLOWS_DIR = join(REPO_ROOT, ".maestro", "ci");

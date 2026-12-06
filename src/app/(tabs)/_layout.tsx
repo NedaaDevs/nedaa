@@ -28,10 +28,9 @@ import { useHaptic } from "@/hooks/useHaptic";
 import { tabBarEdgeGap } from "@/utils/safeArea";
 
 // Components
+import { AudioPlayer } from "@/components/audio/AudioPlayer";
 import { Box } from "@/components/ui/box";
 import { TabBar, TabBarItem } from "@/components/ui/tab-bar-item";
-import MiniPlayerBar from "@/components/athkar/MiniPlayerBar";
-import { QuranMiniPlayer } from "@/components/quran/listen/QuranMiniPlayer";
 import { tabScreenLayout } from "@/components/navigation/screen-edge";
 
 /** Where each bar tab lives; the opening-tab preference lands there too. */
@@ -78,8 +77,7 @@ const AppTabBar = ({ state, tabs, readerActive }: AppTabBarProps) => {
       {...(tabBarHidden
         ? { backgroundColor: "$backgroundSecondary" }
         : { position: "absolute", start: 0, end: 0, bottom: 0 })}>
-      {!(readerActive && tabBarHidden) && <QuranMiniPlayer padBottomInset={tabBarHidden} />}
-      <MiniPlayerBar />
+      <AudioPlayer hideQuran={readerActive && tabBarHidden} padBottomInset={tabBarHidden} />
       {!tabBarHidden && !covered && (
         <TabBar
           selectedIndex={tabs.findIndex((tab) => tab.name === focused)}

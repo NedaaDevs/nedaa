@@ -25,6 +25,10 @@ type Rule = {
   within?: RegExp;
   /** Sources the row covers that show the value without its renderer. */
   fails?: Source | readonly Source[];
+  /** Files that read the value for their own use, not to show it again. */
+  readers?: readonly string[];
+  /** What no file but the home may hold, readers included. */
+  never?: RegExp;
 };
 
 const ONE_RENDERER: readonly Rule[] = [
@@ -154,6 +158,71 @@ const ONE_RENDERER: readonly Rule[] = [
     fails: {
       path: "components/quran/listen/Fixture.tsx",
       text: "const transfer = downloadStateLine(t, state, fraction);",
+    },
+  },
+  // Every screen with a player shows the one bar and sheet, Quran or Athkar:
+  // through the player's views, never its time or speed read from a store.
+  {
+    concept: "the audio player",
+    shows: new RegExp(
+      [
+        String.raw`\buse(Quran|Athkar|Audio)PlayerView\(|<AudioPlayer(Bar|Sheet)?\b`,
+        // A selector, typed or not, or a read straight from the state.
+        String.raw`\buse(QuranAudio|AthkarAudio)Store(\(\(\w+(: [\w.<>\[\]]+)?\) => \w+|\.getState\(\))\.(position|duration|positionUpdatedAt|sleepTimer\w*|playError|fromDevice|playbackRate)\b`,
+        String.raw`\{[^}]*\b(position|duration|playbackRate)\b[^}]*\}\s*=\s*use(QuranAudio|AthkarAudio)Store\(\)`,
+      ].join("|")
+    ),
+    within: /^(app|components)\//,
+    drawsWith: /<AudioPlayer\b/,
+    // Only the player's home mounts its bar and sheet.
+    never: /<AudioPlayer(Bar|Sheet)\b/,
+    home: "components/audio/AudioPlayer.tsx",
+    // Listen's surah list fills the playing row with its time.
+    readers: ["app/quran-listen/index.tsx"],
+    fails: [
+      {
+        path: "app/quran-listen/Fixture.tsx",
+        text: "const view = useQuranPlayerView(); <AudioPlayerBar view={view} />",
+      },
+      {
+        path: "components/quran/listen/Fixture.tsx",
+        text: "const position = useQuranAudioStore((s) => s.position); <SeekBar at={position} />",
+      },
+      {
+        path: "components/athkar/Fixture.tsx",
+        text: "const rate = useAthkarAudioStore((s) => s.playbackRate); <Text>{rate}</Text>",
+      },
+      {
+        path: "components/athkar/Whole.tsx",
+        text: "const { duration, position } = useAthkarAudioStore();",
+      },
+      {
+        path: "app/(tabs)/Fixture.tsx",
+        text: "<AudioPlayer /> <AudioPlayerBar view={view} onOpen={open} />",
+      },
+      {
+        path: "components/quran/listen/Read.tsx",
+        text: "const at = useQuranAudioStore.getState().position;",
+      },
+      {
+        path: "components/athkar/Typed.tsx",
+        text: "const rate = useAthkarAudioStore((s: AthkarAudioState) => s.playbackRate);",
+      },
+      {
+        path: "app/quran-listen/index.tsx",
+        text: "useQuranAudioStore((s) => s.position); <AudioPlayer /> <AudioPlayerBar view={view} />",
+      },
+    ],
+  },
+  // The bar and the sheet both say whether the audio plays, waits or failed.
+  {
+    concept: "the audio player's status line",
+    shows: /"audioPlayer\.(paused|pausedOnly|preparing|couldNotPlay)"|<AudioStatusLine\b/,
+    drawsWith: /<AudioStatusLine\b/,
+    home: "components/audio/AudioPlayerParts.tsx",
+    fails: {
+      path: "components/audio/Fixture.tsx",
+      text: 't("audioPlayer.paused", { line: view.line })',
     },
   },
   // The rite-complete view and the guide's home both say when the rest began.
@@ -955,16 +1024,22 @@ const FILES: readonly Source[] = sources(SRC).map((path) => ({
 }));
 
 /** The files a rule covers that show its value without its renderer. */
-const unrendered = ({ shows, drawsWith, home, within }: Rule, files: readonly Source[]) =>
+const unrendered = (
+  { shows, drawsWith, home, within, readers = [], never }: Rule,
+  files: readonly Source[]
+) =>
   files
     .filter(
       ({ path, text }) =>
-        path !== home && (within?.test(path) ?? true) && shows.test(text) && !drawsWith.test(text)
+        path !== home &&
+        (within?.test(path) ?? true) &&
+        ((shows.test(text) && !drawsWith.test(text) && !readers.includes(path)) ||
+          (never?.test(text) ?? false))
     )
     .map(({ path }) => path);
 
 describe.each(ONE_RENDERER)("$concept", (rule) => {
-  const { shows, home, within, fails } = rule;
+  const { shows, home, within, fails, readers } = rule;
 
   it("is shown somewhere, so this rule still guards something", () => {
     const showing = FILES.filter(
@@ -976,6 +1051,12 @@ describe.each(ONE_RENDERER)("$concept", (rule) => {
   if (fails !== undefined) {
     it.each([fails].flat())("catches $path, shown without its renderer", (fixture) => {
       expect(unrendered(rule, [fixture])).toEqual([fixture.path]);
+    });
+  }
+
+  if (readers !== undefined) {
+    it.each(readers)("still has %s reading it", (path) => {
+      expect(FILES.find((file) => file.path === path)?.text).toMatch(shows);
     });
   }
 

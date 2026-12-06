@@ -31,7 +31,7 @@ import type { SurahMeta } from "@/types/quran";
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
 jest.mock("@/hooks/useIsOffline", () => jest.requireActual("@/test-helpers/offlineMock"));
-jest.mock("@/components/quran/listen/QuranMiniPlayer", () => ({ QuranMiniPlayer: () => null }));
+jest.mock("@/components/audio/AudioPlayer", () => ({ AudioPlayer: () => null }));
 jest.mock("@/hooks/useSpendsMobileData", () => ({ useSpendsMobileData: jest.fn(() => false) }));
 // On Wi-Fi, so a download the real store holds for Wi-Fi starts.
 jest.mock("expo-network", () => {

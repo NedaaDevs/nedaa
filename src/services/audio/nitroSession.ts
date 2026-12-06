@@ -33,6 +33,9 @@ export type NitroHandlers = {
   // Called when another owner takes the player; the losing owner must tear down.
   // Return a promise so acquire() can wait for teardown before the new owner loads.
   onEvict?: () => void | Promise<void>;
+  // Called on every other registered owner once one takes the player, so a
+  // released owner can drop what it kept, such as a failed play.
+  onOtherAcquire?: () => void;
 };
 
 // One process-wide arbiter for nitro's single global player. Only this module
@@ -99,6 +102,9 @@ const acquire = async (owner: NitroOwner): Promise<void> => {
     await handlers[currentOwner]?.onEvict?.();
   }
   currentOwner = owner;
+  for (const [other, h] of Object.entries(handlers)) {
+    if (other !== owner) h.onOtherAcquire?.();
+  }
 };
 
 const release = (owner: NitroOwner): void => {
