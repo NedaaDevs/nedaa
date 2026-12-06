@@ -6,6 +6,7 @@ import {
   AUDIO_PROGRESS_TICK,
   AUDIO_STATE,
   type AudioCause,
+  type AudioCommand,
   type AudioOwner,
   type AudioRepeat,
   type AudioState,
@@ -34,6 +35,9 @@ let queue: Queue | null = null;
 let onPlayer = false;
 let loads = 0;
 let current = 0;
+// As in the engine: the track a load or jump asked for, and the last reported.
+let expected: number | null = null;
+let sounding: number | null = null;
 let armed = false;
 let ended = false;
 let reachedPlaying = false;
@@ -89,6 +93,8 @@ const dropQueue = (): void => {
   armed = false;
   ended = false;
   failed = null;
+  expected = null;
+  sounding = null;
   replayedAlone = false;
 };
 
@@ -105,6 +111,7 @@ const replay = async (by: AudioOwner): Promise<boolean> => {
   const of = queue;
   failed = null;
   current = index;
+  expected = index;
   resetTrail();
   commands.push(`jump:${index}`);
   try {
@@ -147,6 +154,8 @@ const load = async (
   dropQueue();
   onPlayer = true;
   current = startAt ?? 0;
+  expected = current;
+  sounding = null;
   reachedPlaying = false;
   resetTrail();
   commands.push("load");
@@ -169,17 +178,22 @@ const play = async (by: AudioOwner): Promise<void> => {
 const jumpTo = async (by: AudioOwner, index: number): Promise<void> => {
   if (!owns(by) || !queue) return;
   const before = failed;
+  const from = current;
+  const asked = expected;
   const of = queue;
   failed = null;
   armed = true;
   ended = false;
   current = index;
+  expected = index;
   resetTrail();
   commands.push(`jump:${index}`);
   try {
     await step("jump");
   } catch (error) {
     if (queue === of && failed === null) failed = before;
+    if (queue === of && current === index) current = from;
+    if (queue === of && expected === index) expected = asked;
     throw error;
   }
 };
@@ -290,9 +304,21 @@ export const audioEngineFake = {
   rate: (of: AudioOwner): number | undefined => rates[of],
   /** The latest queue's track `index` sounds. */
   track: (index: number, cause?: AudioCause): void => {
-    if (failed !== null || !onPlayer) return;
-    const reported = playedOut(cause) ? AUDIO_CAUSE.END : cause;
+    if (!onPlayer) return;
+    if (failed !== null) {
+      expected = null;
+      return;
+    }
+    // As in the engine: a late report of the sounding track while a jump lands
+    // is dropped; a skip to any other track came from outside.
+    if (expected !== null && index !== expected && index === sounding) return;
+    const moved = cause === AUDIO_CAUSE.SKIP || cause === AUDIO_CAUSE.USER;
+    const outside = moved && index !== expected && index !== sounding;
+    const reported = playedOut(cause) ? AUDIO_CAUSE.END : outside ? AUDIO_CAUSE.OUTSIDE : cause;
+    if (outside && expected === sounding) expected = null;
+    if (index === expected) expected = null;
     current = index;
+    sounding = index;
     armed = true;
     ended = false;
     resetTrail();
@@ -312,6 +338,7 @@ export const audioEngineFake = {
       else if (state !== AUDIO_STATE.PAUSED && state !== AUDIO_STATE.STOPPED) return;
     } else if (cause === AUDIO_CAUSE.ERROR && queue) {
       failed = current;
+      expected = null;
       commands.push("pause");
       void step("pause").catch(() => {});
     }
@@ -320,6 +347,7 @@ export const audioEngineFake = {
       ended = true;
     }
     if (state === AUDIO_STATE.PLAYING) {
+      if (expected === sounding) expected = null;
       reachedPlaying = true;
       ended = false;
       rereadOutputs();
@@ -334,6 +362,12 @@ export const audioEngineFake = {
     }
     const rate = (owner && rates[owner]) ?? AUDIO_NORMAL_RATE;
     ownerEvents()?.onProgress?.(position, duration, seeked, rate);
+  },
+  /** A button on the system's media card; a cleared queue's card only pauses. */
+  press: (command: AudioCommand): void => {
+    const handler = queue ? ownerEvents()?.onCommand : undefined;
+    if (handler) handler(command);
+    else commands.push("pause");
   },
   /** The next call of `command` waits until the returned release runs. */
   hold: (command: Command): (() => void) => {
@@ -366,6 +400,8 @@ export const audioEngineFake = {
     dropQueue();
     loads = 0;
     current = 0;
+    expected = null;
+    sounding = null;
     reachedPlaying = false;
     resetTrail();
     pending = 0;

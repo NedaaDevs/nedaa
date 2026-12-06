@@ -3,13 +3,16 @@ import type { TAudioOutputType } from "react-native-nitro-player";
 import type * as NitroMock from "react-native-nitro-player/mock";
 
 import {
+  AUDIO_CARD_ICON,
   AUDIO_CAUSE,
+  AUDIO_COMMAND,
   AUDIO_NORMAL_RATE,
   AUDIO_OUTPUT_KIND,
   AUDIO_OWNER,
   AUDIO_REPEAT,
   AUDIO_STATE,
   type AudioCause,
+  type AudioCommand,
   type AudioOutputKind,
   type AudioState,
 } from "@/constants/AudioEngine";
@@ -39,6 +42,9 @@ type Driver = {
   hold: (command: Held) => () => void;
   // The player's next jump fails.
   failJump: (error: Error) => void;
+  // A button on the system's media card is pressed while it shows track `index`
+  // of the latest queue.
+  press: (command: AudioCommand, index?: number) => void;
   // What the player was told, in order: load, play, pause, jump:<index>,
   // seek, repeat, rate, clear (a queue deleted).
   commands: () => string[];
@@ -51,9 +57,13 @@ type Driver = {
 };
 
 type Nitro = typeof NitroMock;
+type Isolated = {
+  i18n: { changeLanguage: (lng: string) => Promise<unknown>; t: (key: string) => string };
+};
 type Listener = (...args: unknown[]) => void;
 
-const NITRO_REASON: Record<AudioCause, string> = {
+// The player never reports OUTSIDE: the engine tells it.
+const NITRO_REASON: Partial<Record<AudioCause, string>> = {
   [AUDIO_CAUSE.END]: "end",
   [AUDIO_CAUSE.ERROR]: "error",
   [AUDIO_CAUSE.SKIP]: "skip",
@@ -61,16 +71,19 @@ const NITRO_REASON: Record<AudioCause, string> = {
   [AUDIO_CAUSE.USER]: "user_action",
 };
 
-const loadNitro = (): { nitro: Nitro; engine: AudioEngine } => {
+const loadNitro = (): { nitro: Nitro; engine: AudioEngine } & Isolated => {
   let nitro!: Nitro;
   let engine!: AudioEngine;
+  let i18n!: Isolated["i18n"];
   jest.isolateModules(() => {
     nitro = jest.requireMock("react-native-nitro-player");
+    // The engine's own i18n, as it reads it.
     engine = jest.requireActual("@/services/audio/audioEngine").audioEngine;
+    i18n = jest.requireActual("@/localization/i18n").default;
   });
   let playlists = 0;
   nitro.PlayerQueue.createPlaylist.mockImplementation(async () => `p${++playlists}`);
-  return { nitro, engine };
+  return { nitro, engine, i18n };
 };
 
 const listenerOf = (on: jest.Mock): Listener => on.mock.calls.at(-1)?.[0];
@@ -97,12 +110,13 @@ const heldUntil = (fn: jest.Mock): (() => void) => {
   return () => release();
 };
 
-const realDriver = (): Driver & { nitro: Nitro } => {
-  const { nitro, engine } = loadNitro();
+const realDriver = (): Driver & { nitro: Nitro } & Isolated => {
+  const { nitro, engine, i18n } = loadNitro();
   const { TrackPlayer, PlayerQueue } = nitro;
   return {
     nitro,
     engine,
+    i18n,
     track: (index, cause) =>
       listenerOf(TrackPlayer.onChangeTrack)(
         { id: trackId(nitro, index) },
@@ -115,6 +129,8 @@ const realDriver = (): Driver & { nitro: Nitro } => {
     hold: (command) =>
       heldUntil(command === "load" ? PlayerQueue.loadPlaylist : TrackPlayer.playSong),
     failJump: (error) => TrackPlayer.playSong.mockRejectedValueOnce(error),
+    press: (command, index = 0) =>
+      listenerOf(TrackPlayer.onNotificationButtonPress)(command, { id: trackId(nitro, index) }, {}),
     commands: () => {
       const named: [jest.Mock, (args: unknown[]) => string][] = [
         [TrackPlayer.play, () => "play"],
@@ -163,6 +179,7 @@ const fakeDriver = (): Driver => {
     progress: audioEngineFake.progress,
     hold: audioEngineFake.hold,
     failJump: (error) => audioEngineFake.fail("jump", error),
+    press: audioEngineFake.press,
     // The fake names a command with its value; the contract needs the name.
     commands: () =>
       audioEngineFake.commands.map((c) => (c.startsWith("jump:") ? c : c.split(":")[0])),
@@ -435,13 +452,166 @@ describe.each([
   });
 
   describe("track changes", () => {
-    it("report the index of the track now sounding", async () => {
+    it("report the index and cause of a track the owner jumped to", async () => {
       const onTrack = jest.fn();
-      await playing({ onTrack });
+      const quran = await playing({ onTrack });
+      await quran.jumpTo(2);
 
       driver.track(2, AUDIO_CAUSE.SKIP);
 
       expect(onTrack).toHaveBeenCalledWith(2, AUDIO_CAUSE.SKIP);
+    });
+
+    it("report a move the app did not ask for as OUTSIDE", async () => {
+      const onTrack = jest.fn();
+      await playing({ onTrack });
+
+      driver.track(2, AUDIO_CAUSE.SKIP);
+      driver.track(1, AUDIO_CAUSE.USER);
+
+      expect(onTrack.mock.calls).toEqual([
+        [2, AUDIO_CAUSE.OUTSIDE],
+        [1, AUDIO_CAUSE.OUTSIDE],
+      ]);
+    });
+
+    it("count the load's first track as the app's", async () => {
+      const onTrack = jest.fn();
+      const quran = driver.engine.channel(AUDIO_OWNER.QURAN, { onTrack });
+      await quran.acquire();
+      await quran.load(TRACKS, { startAt: 1, repeat: AUDIO_REPEAT.OFF });
+
+      driver.track(1, AUDIO_CAUSE.SKIP);
+
+      expect(onTrack).toHaveBeenCalledWith(1, AUDIO_CAUSE.SKIP);
+    });
+
+    it("count a second report of the sounding track as the app's", async () => {
+      const onTrack = jest.fn();
+      const quran = await playing({ onTrack });
+      await quran.jumpTo(2);
+      driver.track(2, AUDIO_CAUSE.SKIP);
+
+      driver.track(2, AUDIO_CAUSE.USER);
+
+      expect(onTrack).toHaveBeenLastCalledWith(2, AUDIO_CAUSE.USER);
+    });
+
+    it("count a move after the owner's jump arrived as OUTSIDE", async () => {
+      const onTrack = jest.fn();
+      const quran = await playing({ onTrack });
+      await quran.jumpTo(2);
+      driver.track(2, AUDIO_CAUSE.SKIP);
+
+      driver.track(1, AUDIO_CAUSE.SKIP);
+
+      expect(onTrack).toHaveBeenLastCalledWith(1, AUDIO_CAUSE.OUTSIDE);
+    });
+
+    it("forget a jump that failed, so a later move is OUTSIDE", async () => {
+      const onTrack = jest.fn();
+      const quran = await playing({ onTrack });
+      driver.failJump(new Error("no jump"));
+      await expect(quran.jumpTo(2)).rejects.toThrow("no jump");
+
+      driver.track(2, AUDIO_CAUSE.SKIP);
+
+      expect(onTrack).toHaveBeenCalledWith(2, AUDIO_CAUSE.OUTSIDE);
+    });
+
+    it("drop a late report of the old track while a jump lands", async () => {
+      const onTrack = jest.fn();
+      const quran = await playing({ onTrack });
+      driver.track(0, AUDIO_CAUSE.SKIP);
+      await quran.jumpTo(2);
+
+      driver.track(0, AUDIO_CAUSE.USER);
+      driver.track(2, AUDIO_CAUSE.SKIP);
+
+      expect(onTrack.mock.calls.slice(1)).toEqual([[2, AUDIO_CAUSE.SKIP]]);
+    });
+
+    it("keep waiting for a jump past a move from outside", async () => {
+      const onTrack = jest.fn();
+      const quran = await playing({ onTrack });
+      driver.track(0, AUDIO_CAUSE.SKIP);
+      await quran.jumpTo(2);
+
+      driver.track(1, AUDIO_CAUSE.SKIP);
+      driver.track(2, AUDIO_CAUSE.SKIP);
+
+      expect(onTrack.mock.calls.slice(1)).toEqual([
+        [1, AUDIO_CAUSE.OUTSIDE],
+        [2, AUDIO_CAUSE.SKIP],
+      ]);
+    });
+
+    it("forget a jump onto the sounding track once it plays", async () => {
+      const onTrack = jest.fn();
+      const quran = await playing({ onTrack });
+      driver.track(0, AUDIO_CAUSE.SKIP);
+      await quran.jumpTo(0);
+      driver.state(AUDIO_STATE.PLAYING);
+
+      driver.track(1, AUDIO_CAUSE.SKIP);
+      driver.track(0, AUDIO_CAUSE.SKIP);
+
+      expect(onTrack).toHaveBeenLastCalledWith(0, AUDIO_CAUSE.OUTSIDE);
+    });
+
+    it("forget a jump onto the sounding track once a move from outside leaves it", async () => {
+      const onTrack = jest.fn();
+      const quran = await playing({ onTrack });
+      driver.track(0, AUDIO_CAUSE.SKIP);
+      await quran.jumpTo(0);
+
+      driver.track(1, AUDIO_CAUSE.SKIP);
+      driver.track(0, AUDIO_CAUSE.SKIP);
+
+      expect(onTrack.mock.calls.slice(1)).toEqual([
+        [1, AUDIO_CAUSE.OUTSIDE],
+        [0, AUDIO_CAUSE.OUTSIDE],
+      ]);
+    });
+
+    it("forget a jump whose track failed before its change came", async () => {
+      const onTrack = jest.fn();
+      const quran = await playing({ onTrack });
+      driver.track(0, AUDIO_CAUSE.SKIP);
+      await quran.jumpTo(2);
+      driver.state(AUDIO_STATE.STOPPED, AUDIO_CAUSE.ERROR);
+      await settle();
+      driver.track(1, AUDIO_CAUSE.SKIP);
+      await quran.jumpTo(1);
+      driver.track(1, AUDIO_CAUSE.SKIP);
+
+      driver.track(2, AUDIO_CAUSE.SKIP);
+
+      expect(onTrack).toHaveBeenLastCalledWith(2, AUDIO_CAUSE.OUTSIDE);
+    });
+
+    it("forget a jump that never landed when the queue is cleared", async () => {
+      const onTrack = jest.fn();
+      const quran = await playing({ onTrack });
+      driver.track(0, AUDIO_CAUSE.SKIP);
+      await quran.jumpTo(2);
+      await quran.clear();
+      await quran.load(TRACKS, { repeat: AUDIO_REPEAT.OFF });
+      driver.track(0, AUDIO_CAUSE.SKIP);
+
+      driver.track(2, AUDIO_CAUSE.SKIP);
+
+      expect(onTrack).toHaveBeenLastCalledWith(2, AUDIO_CAUSE.OUTSIDE);
+    });
+
+    it("keep a repeat as REPEAT", async () => {
+      const onTrack = jest.fn();
+      await playing({ onTrack });
+
+      driver.track(0, AUDIO_CAUSE.REPEAT);
+      driver.track(2, AUDIO_CAUSE.REPEAT);
+
+      expect(onTrack).toHaveBeenLastCalledWith(2, AUDIO_CAUSE.REPEAT);
     });
 
     it("report a track that played out as END", async () => {
@@ -471,8 +641,8 @@ describe.each([
       expect(await changeAfter(179.2, 180)).toEqual([1, AUDIO_CAUSE.END]);
     });
 
-    it("is not a skip from the middle", async () => {
-      expect(await changeAfter(42, 180)).toEqual([1, AUDIO_CAUSE.SKIP]);
+    it("is not a move from the middle", async () => {
+      expect(await changeAfter(42, 180)).toEqual([1, AUDIO_CAUSE.OUTSIDE]);
     });
 
     it("allows for slower ticks past an hour", async () => {
@@ -484,11 +654,11 @@ describe.each([
     });
 
     it("keeps the short-track slack for a short track", async () => {
-      expect(await changeAfter(173, 180)).toEqual([1, AUDIO_CAUSE.SKIP]);
+      expect(await changeAfter(173, 180)).toEqual([1, AUDIO_CAUSE.OUTSIDE]);
     });
 
     it("is not told by a trail a seek went back from", async () => {
-      expect(await changeAfter(179.2, 180, 30)).toEqual([1, AUDIO_CAUSE.SKIP]);
+      expect(await changeAfter(179.2, 180, 30)).toEqual([1, AUDIO_CAUSE.OUTSIDE]);
     });
 
     it("is not told by progress from before the queue played", async () => {
@@ -497,7 +667,7 @@ describe.each([
       driver.progress(179.5, 180);
       driver.track(1, AUDIO_CAUSE.SKIP);
 
-      expect(onTrack).toHaveBeenCalledWith(1, AUDIO_CAUSE.SKIP);
+      expect(onTrack).toHaveBeenCalledWith(1, AUDIO_CAUSE.OUTSIDE);
     });
   });
 
@@ -633,6 +803,43 @@ describe.each([
       await play;
 
       expect(driver.commands().at(-1)).not.toBe("play");
+    });
+  });
+
+  describe("a button on the system's media card", () => {
+    it("reaches the owner as its command", async () => {
+      const onCommand = jest.fn();
+      const athkarCommand = jest.fn();
+      driver.engine.channel(AUDIO_OWNER.ATHKAR, { onCommand: athkarCommand });
+      await playing({ onCommand });
+
+      driver.press(AUDIO_COMMAND.STOP, 1);
+
+      expect(onCommand).toHaveBeenCalledWith(AUDIO_COMMAND.STOP);
+      expect(athkarCommand).not.toHaveBeenCalled();
+    });
+
+    it("pauses when the owner does not take commands", async () => {
+      await playing();
+      const before = driver.commands().length;
+
+      driver.press(AUDIO_COMMAND.STOP);
+      await settle();
+
+      expect(driver.commands().slice(before)).toEqual(["pause"]);
+    });
+
+    it("only pauses a queue the owner already cleared", async () => {
+      const onCommand = jest.fn();
+      const quran = await playing({ onCommand });
+      await quran.clear();
+      const before = driver.commands().length;
+
+      driver.press(AUDIO_COMMAND.STOP);
+      await settle();
+
+      expect(onCommand).not.toHaveBeenCalled();
+      expect(driver.commands().slice(before)).toEqual(["pause"]);
     });
   });
 
@@ -790,6 +997,9 @@ describe("the engine on the library", () => {
     driver = realDriver();
     ({ nitro, engine } = driver);
   });
+  afterEach(() => {
+    Platform.OS = PlatformType.IOS;
+  });
 
   describe("its start", () => {
     it("deletes the playlists saved by an earlier launch before any load", async () => {
@@ -826,6 +1036,170 @@ describe("the engine on the library", () => {
       await expect(quran.acquire()).rejects.toThrow("no session");
       await quran.acquire();
       expect(quran.owns()).toBe(true);
+    });
+  });
+
+  describe("the system's media card", () => {
+    const configured = () => nitro.TrackPlayer.configure.mock.calls.map(([config]) => config);
+
+    it("offers Stop, and no skips by seconds", async () => {
+      await engine.channel(AUDIO_OWNER.QURAN, {}).acquire();
+
+      expect(configured()).toEqual([
+        expect.objectContaining({
+          showInNotification: true,
+          androidShowRemoteSkipButtons: false,
+          notificationButtons: {
+            android: [
+              {
+                id: AUDIO_COMMAND.STOP,
+                title: driver.i18n.t("common.stop"),
+                icon: AUDIO_CARD_ICON.STOP,
+              },
+            ],
+          },
+        }),
+      ]);
+    });
+
+    it("names Stop in the app's language when it changes", async () => {
+      await engine.channel(AUDIO_OWNER.QURAN, {}).acquire();
+
+      await driver.i18n.changeLanguage("ar");
+
+      expect(configured().at(-1)).toEqual({
+        notificationButtons: {
+          android: [{ id: AUDIO_COMMAND.STOP, title: "إيقاف", icon: AUDIO_CARD_ICON.STOP }],
+        },
+      });
+    });
+
+    it("clears on iOS when the owner clears its queue", async () => {
+      const quran = await (async () => {
+        const channel = engine.channel(AUDIO_OWNER.QURAN, {});
+        await channel.acquire();
+        await channel.load(TRACKS, { repeat: AUDIO_REPEAT.OFF });
+        return channel;
+      })();
+
+      await quran.clear();
+
+      expect(configured().at(-1)).toEqual({ showInNotification: false });
+    });
+
+    it("shows again on iOS once the next queue loads", async () => {
+      const quran = engine.channel(AUDIO_OWNER.QURAN, {});
+      await quran.acquire();
+      await quran.load(TRACKS, { repeat: AUDIO_REPEAT.OFF });
+      await quran.clear();
+
+      await quran.load(TRACKS, { repeat: AUDIO_REPEAT.OFF });
+
+      const { configure } = nitro.TrackPlayer;
+      expect(configured().at(-1)).toEqual({ showInNotification: true });
+      expect(configure.mock.invocationCallOrder.at(-1)).toBeGreaterThan(
+        nitro.PlayerQueue.loadPlaylist.mock.invocationCallOrder.at(-1) ?? Infinity
+      );
+    });
+
+    it("stays hidden on iOS when the next queue fails to load", async () => {
+      const quran = engine.channel(AUDIO_OWNER.QURAN, {});
+      await quran.acquire();
+      await quran.load(TRACKS, { repeat: AUDIO_REPEAT.OFF });
+      await quran.clear();
+      nitro.PlayerQueue.createPlaylist.mockRejectedValueOnce(new Error("no playlist"));
+
+      await expect(quran.load(TRACKS, { repeat: AUDIO_REPEAT.OFF })).rejects.toThrow();
+
+      expect(configured().at(-1)).toEqual({ showInNotification: false });
+    });
+
+    it("stays shown on iOS when hiding it fails, and hides at the next clear", async () => {
+      const quran = engine.channel(AUDIO_OWNER.QURAN, {});
+      await quran.acquire();
+      await quran.load(TRACKS, { repeat: AUDIO_REPEAT.OFF });
+      nitro.TrackPlayer.configure.mockRejectedValueOnce(new Error("no session"));
+      await quran.clear();
+      await quran.load(TRACKS, { repeat: AUDIO_REPEAT.OFF });
+
+      await quran.clear();
+
+      expect(configured().slice(1)).toEqual([
+        { showInNotification: false },
+        { showInNotification: false },
+      ]);
+    });
+
+    it("shows again on iOS at a load after a show that failed", async () => {
+      const quran = engine.channel(AUDIO_OWNER.QURAN, {});
+      await quran.acquire();
+      await quran.load(TRACKS, { repeat: AUDIO_REPEAT.OFF });
+      await quran.clear();
+      nitro.TrackPlayer.configure.mockRejectedValueOnce(new Error("no session"));
+      await quran.load(TRACKS, { repeat: AUDIO_REPEAT.OFF });
+
+      await quran.load(TRACKS, { repeat: AUDIO_REPEAT.OFF });
+
+      expect(configured().at(-1)).toEqual({ showInNotification: true });
+      expect(configured()).toHaveLength(4);
+    });
+
+    it("follows the app's language with one listener, after a start that failed", async () => {
+      const quran = engine.channel(AUDIO_OWNER.QURAN, {});
+      nitro.TrackPlayer.configure.mockRejectedValueOnce(new Error("no session"));
+      await expect(quran.acquire()).rejects.toThrow("no session");
+      await quran.acquire();
+      nitro.TrackPlayer.configure.mockClear();
+
+      await driver.i18n.changeLanguage("ar");
+
+      expect(configured()).toHaveLength(1);
+    });
+
+    it("ends shown when a load follows a clear before the hide lands", async () => {
+      const quran = engine.channel(AUDIO_OWNER.QURAN, {});
+      await quran.acquire();
+      await quran.load(TRACKS, { repeat: AUDIO_REPEAT.OFF });
+      const release = heldUntil(nitro.TrackPlayer.configure);
+
+      const cleared = quran.clear();
+      await settle();
+      expect(configured().at(-1)).toEqual({ showInNotification: false });
+      const loaded = quran.load(TRACKS, { repeat: AUDIO_REPEAT.OFF });
+      release();
+      await Promise.all([cleared, loaded]);
+
+      expect(configured().at(-1)).toEqual({ showInNotification: true });
+    });
+
+    it("ends hidden when a clear follows a load before the show lands", async () => {
+      const quran = engine.channel(AUDIO_OWNER.QURAN, {});
+      await quran.acquire();
+      await quran.load(TRACKS, { repeat: AUDIO_REPEAT.OFF });
+      await quran.clear();
+      const release = heldUntil(nitro.TrackPlayer.configure);
+
+      const loaded = quran.load(TRACKS, { repeat: AUDIO_REPEAT.OFF });
+      for (let i = 0; i < 10 && configured().at(-1)?.showInNotification !== true; i++) {
+        await settle();
+      }
+      expect(configured().at(-1)).toEqual({ showInNotification: true });
+      const cleared = quran.clear();
+      release();
+      await Promise.all([loaded, cleared]);
+
+      expect(configured().at(-1)).toEqual({ showInNotification: false });
+    });
+
+    it("is left to the library on Android", async () => {
+      Platform.OS = PlatformType.ANDROID;
+      const quran = engine.channel(AUDIO_OWNER.QURAN, {});
+      await quran.acquire();
+      await quran.load(TRACKS, { repeat: AUDIO_REPEAT.OFF });
+      await quran.clear();
+      await quran.load(TRACKS, { repeat: AUDIO_REPEAT.OFF });
+
+      expect(configured()).toHaveLength(1);
     });
   });
 

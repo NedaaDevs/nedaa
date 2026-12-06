@@ -1,6 +1,12 @@
 import { SMART_PAUSE, getThikrId } from "@/constants/AthkarAudio";
 import { ATHKAR_TYPE } from "@/constants/Athkar";
-import { AUDIO_OWNER, AUDIO_REPEAT, AUDIO_STATE, type AudioState } from "@/constants/AudioEngine";
+import {
+  AUDIO_COMMAND,
+  AUDIO_OWNER,
+  AUDIO_REPEAT,
+  AUDIO_STATE,
+  type AudioState,
+} from "@/constants/AudioEngine";
 import { audioEngine, type AudioTrack } from "@/services/audio/audioEngine";
 import { audioDownloadManager } from "@/services/athkar-audio-download";
 import { useAthkarAudioStore } from "@/stores/athkar-audio";
@@ -71,6 +77,9 @@ class AthkarPlayer {
     onProgress: (position, duration, seeked) => this.onProgress(position, duration, seeked),
     // Another owner took the player: drop this session before it loads.
     onEvict: () => this.teardown(),
+    onCommand: (command) => {
+      if (command === AUDIO_COMMAND.STOP) void this.stop();
+    },
   });
 
   private constructor() {}

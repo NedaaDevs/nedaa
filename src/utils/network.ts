@@ -1,4 +1,4 @@
-import { getNetworkStateAsync, NetworkStateType } from "expo-network";
+import { getNetworkStateAsync, NetworkStateType, type NetworkState } from "expo-network";
 
 /** Whether a download over this connection spends mobile data: only cellular does. */
 export const spendsMobileData = (type: NetworkStateType | undefined): boolean =>
@@ -10,6 +10,19 @@ export const spendsMobileData = (type: NetworkStateType | undefined): boolean =>
  */
 export const wifiOnlyMayRun = (type: NetworkStateType | undefined): boolean =>
   type !== undefined && type !== NetworkStateType.NONE && !spendsMobileData(type);
+
+/** Known to have no connection; a state not read yet is not offline. */
+export const isOffline = ({ isConnected, isInternetReachable }: NetworkState): boolean =>
+  isConnected === false || isInternetReachable === false;
+
+/** Whether the phone is offline now; false when it can't read its connection. */
+export const readOffline = async (): Promise<boolean> => {
+  try {
+    return isOffline(await getNetworkStateAsync());
+  } catch {
+    return false;
+  }
+};
 
 /** The connection's type now; undefined when the phone can't read it. */
 export const readNetworkType = async (): Promise<NetworkStateType | undefined> => {

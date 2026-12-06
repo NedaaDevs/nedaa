@@ -24,7 +24,12 @@ import {
   type AudioPlayerState,
   type AudioPlayerView,
 } from "@/types/audioPlayer";
-import { QURAN_PLAYBACK_RATES, QURAN_PLAY_ERROR } from "@/constants/QuranListen";
+import {
+  QURAN_PLAYBACK_RATES,
+  QURAN_PLAY_ERROR,
+  SURAH_STEP,
+  type SurahStep,
+} from "@/constants/QuranListen";
 import {
   QURAN_LISTEN_MODE,
   QURAN_PLAYER_STATE,
@@ -199,7 +204,7 @@ export const useQuranPlayerView = (): AudioPlayerView | null => {
   const listening = playError !== null || queue?.kind === QURAN_QUEUE_KIND.SURAH;
   // A step waits for the load, and needs a surah to reach.
   const loading = !playError && playerState === QURAN_PLAYER_STATE.LOADING;
-  const cannotStep = (step: 1 | -1) =>
+  const cannotStep = (step: SurahStep) =>
     loading || quranAudioPlayer.stepTarget(surah, step, offline, voice, savedRevision) === null;
   const title = localizedSurahName(surah);
   const subtitle = fromDevice ? `${reciter} · ${t("audioPlayer.fromDevice")}` : reciter;
@@ -226,15 +231,15 @@ export const useQuranPlayerView = (): AudioPlayerView | null => {
     previous: listening
       ? {
           label: t("a11y.quran.listen.prevSurah"),
-          disabled: cannotStep(-1),
-          onPress: () => void quranAudioPlayer.playAdjacent(-1, offline, voice),
+          disabled: cannotStep(SURAH_STEP.PREVIOUS),
+          onPress: () => void quranAudioPlayer.playAdjacent(SURAH_STEP.PREVIOUS, offline, voice),
         }
       : undefined,
     next: listening
       ? {
           label: t("a11y.quran.listen.nextSurah"),
-          disabled: cannotStep(1),
-          onPress: () => void quranAudioPlayer.playAdjacent(1, offline, voice),
+          disabled: cannotStep(SURAH_STEP.NEXT),
+          onPress: () => void quranAudioPlayer.playAdjacent(SURAH_STEP.NEXT, offline, voice),
         }
       : undefined,
     onOpenInReader: listening

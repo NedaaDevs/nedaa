@@ -1,5 +1,6 @@
 import {
   AUDIO_CAUSE,
+  AUDIO_COMMAND,
   AUDIO_OWNER,
   AUDIO_REPEAT,
   AUDIO_STATE,
@@ -11,7 +12,6 @@ import { audioEngine, type AudioTrack } from "@/services/audio/audioEngine";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { useQuranDownloadStore } from "@/stores/quranDownload";
 import { useQuranStore } from "@/stores/quran";
-import { SURAH_NAMES } from "@/constants/Quran";
 import { QuranContentDB } from "@/services/quran-content-db";
 import { quranReciterRegistry } from "@/services/quran-audio/quranReciterRegistry";
 import { quranAudioDownload } from "@/services/quran-audio/quranAudioDownload";
@@ -23,7 +23,7 @@ import {
   remoteSurahUrl,
   buildAyahRange,
 } from "@/services/quran-audio/quranAudioUrl";
-import { LISTEN_PLACE, QURAN_PLAY_ERROR } from "@/constants/QuranListen";
+import { LISTEN_PLACE, QURAN_PLAY_ERROR, type SurahStep } from "@/constants/QuranListen";
 import {
   QURAN_PLAYER_STATE,
   QURAN_LISTEN_MODE,
@@ -37,7 +37,9 @@ import {
   type QuranRecitation,
 } from "@/types/quran-audio";
 import { localizedSurahName } from "@/utils/surahName";
-import { adjacentSurah, playErrorOf, SURAH_COUNT } from "@/utils/surahStep";
+import { voiceLine } from "@/utils/quranListen";
+import { adjacentSurah, playErrorOf, stepBetween, SURAH_COUNT } from "@/utils/surahStep";
+import { readOffline } from "@/utils/network";
 import { resolveNowPlayingArtwork } from "@/utils/nowPlayingArtwork";
 import { getUserAgent } from "@/utils/userAgent";
 import { AppLogger } from "@/utils/appLogger";
@@ -80,17 +82,25 @@ class QuranAudioPlayer {
   // Where a surah asked to start part-way should sound, and how many short
   // samples are still dropped while the seek lands.
   private startAt: { at: number; samplesLeft: number } | null = null;
+  // The way a lock screen or headset moved the surah playlist, until that
+  // surah plays.
+  private outsideStep: SurahStep | null = null;
   private readonly channel = audioEngine.channel(AUDIO_OWNER.QURAN, {
     onTrack: (index, cause) => this.onTrack(index, cause),
     onState: (state, cause) => this.onState(state, cause),
     onProgress: (position, duration, _seeked, rate) => {
       // Drop stale progress from a replaced playlist (see reachedPlaying).
       if (!this.reachedPlaying) return;
+      // A surah that reports progress has sounded; its failure is ordinary.
+      this.outsideStep = null;
       if (this.startedAtStart(position)) return;
       log.d("Progress", `pos=${position.toFixed(1)}s dur=${duration.toFixed(1)}s`);
       this.store.setProgress(position, duration, Date.now(), rate);
     },
     onEvict: () => this.endSession(),
+    onCommand: (command) => {
+      if (command === AUDIO_COMMAND.STOP) void this.stop();
+    },
     onOtherAcquire: () => this.store.setPlayError(null),
   });
 
@@ -293,8 +303,7 @@ class QuranAudioPlayer {
       if (!reuse) {
         // Read before the file paths, so a save mid-build counts as a change.
         const revision = useQuranDownloadStore.getState().revision;
-        const reciter = await quranReciterRegistry.reciterOf(recitation.id);
-        const artist = reciter ? quranReciterRegistry.localizedName(reciter, i18n.language) : "";
+        const artist = await this.voiceLineOf(recitation);
         const artwork = resolveNowPlayingArtwork();
         const items: QuranQueueItem[] = [];
         const tracks: AudioTrack[] = [];
@@ -360,6 +369,13 @@ class QuranAudioPlayer {
     return true;
   }
 
+  // The line under the surah's name on the system's media card.
+  private async voiceLineOf(recitation: QuranRecitation): Promise<string> {
+    const reciter = await quranReciterRegistry.reciterOf(recitation.id);
+    const name = reciter ? quranReciterRegistry.localizedName(reciter, i18n.language) : "";
+    return voiceLine(i18n.t.bind(i18n), name, recitation.style);
+  }
+
   // Plays the failed surah again, from a fresh playlist.
   async retry(): Promise<void> {
     const surah = this.store.playError?.surah;
@@ -371,7 +387,7 @@ class QuranAudioPlayer {
   // A render passes the download revision, so a save or delete re-reads it.
   stepTarget(
     from: number,
-    step: 1 | -1,
+    step: SurahStep,
     offline: boolean,
     recitation: QuranRecitation | null,
     _revision?: number
@@ -385,7 +401,7 @@ class QuranAudioPlayer {
   // Plays the next or previous surah in one voice, the given one or else the
   // chosen one; a press during a step is ignored.
   async playAdjacent(
-    step: 1 | -1,
+    step: SurahStep,
     offline: boolean,
     recitation?: QuranRecitation | null
   ): Promise<void> {
@@ -461,9 +477,8 @@ class QuranAudioPlayer {
         `ayah ${surah}:${fromAyah}-${toAyah} tracks=${items.length} local=${localCount} remote=${items.length - localCount} first=${items[0]?.url.slice(0, 64)}`
       );
 
-      const title = SURAH_NAMES[surah] ?? `${surah}`;
-      const reciter = await quranReciterRegistry.reciterOf(recitation.id);
-      const artist = reciter ? quranReciterRegistry.localizedName(reciter, i18n.language) : "";
+      const title = localizedSurahName(surah);
+      const artist = await this.voiceLineOf(recitation);
       const artwork = resolveNowPlayingArtwork();
       const tracks: AudioTrack[] = items.map((item) => ({ title, artist, url: item.url, artwork }));
 
@@ -537,6 +552,13 @@ class QuranAudioPlayer {
     if (!item) return;
     const natural = cause === AUDIO_CAUSE.END;
     log.i("Player", `track ${item.surah}:${item.ayah} cause=${cause ?? "?"} natural=${natural}`);
+    const from = this.store.currentSurah;
+    // A start place belongs to its own surah; a move away gives it up.
+    if (from !== item.surah) this.startAt = null;
+    this.outsideStep =
+      cause === AUDIO_CAUSE.OUTSIDE && this.isSurahPlaylist && from !== null && from !== item.surah
+        ? stepBetween(from - 1, index, this.items.length)
+        : null;
 
     // A surah that finishes on its own auto-advances to the next track in the full
     // playlist. End the session there when STOP mode or a surah-end sleep timer
@@ -560,6 +582,7 @@ class QuranAudioPlayer {
     log.i("Player", `state=${state} cause=${cause ?? "?"}`);
     if (state === AUDIO_STATE.PLAYING) {
       this.reachedPlaying = true;
+      this.outsideStep = null;
       const { playerState, position, duration, playbackRate } = this.store;
       // The live clock counts from the last sample; a resume starts it again.
       if (playerState !== QURAN_PLAYER_STATE.PLAYING) {
@@ -585,6 +608,8 @@ class QuranAudioPlayer {
       } else if (cause === AUDIO_CAUSE.ERROR && this.loadedToken !== this.buildToken) {
         // An older queue's error, arriving while a newer play loads.
         log.w("Player", "ignoring stale error from a replaced play");
+      } else if (cause === AUDIO_CAUSE.ERROR && this.outsideStep !== null) {
+        void this.failOutsideMove(this.outsideStep);
       } else if (cause === AUDIO_CAUSE.ERROR && this.isSurahPlaylist && !this.reachedPlaying) {
         // A surah that never sounded cannot play; one that did pauses below.
         const surah = this.store.currentSurah ?? 1;
@@ -595,6 +620,28 @@ class QuranAudioPlayer {
         this.store.setPlayerState(QURAN_PLAYER_STATE.PAUSED);
       }
     }
+  }
+
+  // The surah a lock screen or headset moved to failed before it sounded.
+  // Offline, an unsaved surah plays the nearest saved one that way, as the
+  // app's own step does; otherwise it fails as any surah that never sounded.
+  private async failOutsideMove(step: SurahStep): Promise<void> {
+    this.outsideStep = null;
+    const token = this.buildToken;
+    const surah = this.store.currentSurah ?? 1;
+    const errorOf = (n: number) => playErrorOf(this.items[n - 1]?.url ?? "");
+    const saved = (n: number) => errorOf(n) === QURAN_PLAY_ERROR.DOWNLOAD;
+    const target =
+      errorOf(surah) === QURAN_PLAY_ERROR.STREAM ? adjacentSurah(surah, step, saved) : null;
+    const offline = target !== null && (await readOffline());
+    if (token !== this.buildToken) return;
+    if (offline && target !== null) {
+      log.w("Player", `surah ${surah} cannot stream offline; playing saved surah ${target}`);
+      await this.playSurah(target);
+      return;
+    }
+    log.w("Player", `surah ${surah}, moved to from outside, failed to play`);
+    await this.failSurah(surah, errorOf(surah), token);
   }
 
   // Ends the session for a stop or another owner: any play or failure still
@@ -609,6 +656,7 @@ class QuranAudioPlayer {
     this.clearSleepTimer();
     this.startAt = null;
     this.loaded = false;
+    this.outsideStep = null;
     this.items = [];
     this.surahPlaylistReciter = null;
     this.isSurahPlaylist = false;

@@ -1,5 +1,5 @@
-import { adjacentSurah, playErrorOf } from "@/utils/surahStep";
-import { QURAN_PLAY_ERROR } from "@/constants/QuranListen";
+import { adjacentSurah, playErrorOf, stepBetween } from "@/utils/surahStep";
+import { QURAN_PLAY_ERROR, SURAH_STEP } from "@/constants/QuranListen";
 
 const every = () => true;
 
@@ -28,5 +28,17 @@ describe("playErrorOf", () => {
   it("blames the download for a file on the phone, else the connection", () => {
     expect(playErrorOf("file:///doc/quran/18.mp3")).toBe(QURAN_PLAY_ERROR.DOWNLOAD);
     expect(playErrorOf("https://cdn.example/18.mp3")).toBe(QURAN_PLAY_ERROR.STREAM);
+  });
+});
+
+describe("stepBetween", () => {
+  it("reads a move to a later track as a step on, and to an earlier one as a step back", () => {
+    expect(stepBetween(17, 18, 114)).toBe(SURAH_STEP.NEXT);
+    expect(stepBetween(17, 16, 114)).toBe(SURAH_STEP.PREVIOUS);
+  });
+
+  it("reads a wrap past either end as the step that made it", () => {
+    expect(stepBetween(113, 0, 114)).toBe(SURAH_STEP.NEXT);
+    expect(stepBetween(0, 113, 114)).toBe(SURAH_STEP.PREVIOUS);
   });
 });

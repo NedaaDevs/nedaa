@@ -17,15 +17,26 @@ export const AUDIO_STATE = {
 export type AudioState = (typeof AUDIO_STATE)[keyof typeof AUDIO_STATE];
 
 // Why a state or track changed. END on a track change: the track before it
-// played out. END with STOPPED: the whole queue did.
+// played out. END with STOPPED: the whole queue did. OUTSIDE: a track change
+// the app did not ask for, from the lock screen, a headset or the notification.
 export const AUDIO_CAUSE = {
   END: "end",
   ERROR: "error",
   SKIP: "skip",
   REPEAT: "repeat",
   USER: "user",
+  OUTSIDE: "outside",
 } as const;
 export type AudioCause = (typeof AUDIO_CAUSE)[keyof typeof AUDIO_CAUSE];
+
+/** A button on the system's media card that the owner handles itself. */
+export const AUDIO_COMMAND = {
+  STOP: "stop",
+} as const;
+export type AudioCommand = (typeof AUDIO_COMMAND)[keyof typeof AUDIO_COMMAND];
+
+/** The library's icon names for the card's buttons. */
+export const AUDIO_CARD_ICON = { STOP: "stop" } as const;
 
 /** How the queue repeats: not at all, the whole queue, or the current track. */
 export const AUDIO_REPEAT = {
