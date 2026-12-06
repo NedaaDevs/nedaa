@@ -45,4 +45,32 @@ describe("quranAudio store", () => {
     expect(after.queue).toBeNull();
     expect(after.following).toBe(true);
   });
+
+  it("marks a reciter chosen once one is picked", () => {
+    useQuranAudioStore.setState({ listenReciterChosen: false });
+    useQuranAudioStore.getState().setListenRecitation("husary-murattal");
+    expect(useQuranAudioStore.getState()).toMatchObject({
+      listenRecitationId: "husary-murattal",
+      listenReciterChosen: true,
+    });
+  });
+
+  it("counts saved state from before version 1 as a chosen reciter", async () => {
+    const { migrate } = useQuranAudioStore.persist.getOptions();
+    const old = { listenRecitationId: "minshawi-murattal" };
+    expect(await migrate?.(old, 0)).toMatchObject({ ...old, listenReciterChosen: true });
+    expect(useQuranAudioStore.persist.getOptions().version).toBe(1);
+  });
+});
+
+describe("where the playing surah comes from", () => {
+  beforeEach(reset);
+
+  it("forgets that the file was on the phone once playback ends", () => {
+    const s = useQuranAudioStore.getState();
+    s.setFromDevice(true);
+    s.resetPlayback();
+
+    expect(useQuranAudioStore.getState().fromDevice).toBe(false);
+  });
 });

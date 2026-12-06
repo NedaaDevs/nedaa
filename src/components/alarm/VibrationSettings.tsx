@@ -1,73 +1,49 @@
-import { FC, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
+import { ChoiceCaption } from "@/components/alarm/ChoiceCaption";
+import { LIST_ROW_VARIANT } from "@/components/ui/list-row";
+import { SegmentedChoice } from "@/components/ui/segmented-choice";
+import { SwitchGroup } from "@/components/ui/switch-group";
 import { VStack } from "@/components/ui/vstack";
-import { HStack } from "@/components/ui/hstack";
-import { Text } from "@/components/ui/text";
-import { Switch } from "@/components/ui/switch";
-import { Select } from "@/components/ui/select";
-
-import { VibrationConfig, VibrationPattern } from "@/types/alarm";
-import { useHaptic } from "@/hooks/useHaptic";
+import { VIBRATION_PATTERN } from "@/constants/Alarm";
+import type { VibrationConfig, VibrationPattern } from "@/types/alarm";
 
 type Props = {
   value: VibrationConfig;
   onChange: (config: VibrationConfig) => void;
 };
 
-const VIBRATION_PATTERNS: { value: VibrationPattern; label: string }[] = [
-  { value: "default", label: "alarm.vibration.default" },
-  { value: "gentle", label: "alarm.vibration.gentle" },
-  { value: "aggressive", label: "alarm.vibration.aggressive" },
-];
+const PATTERNS = Object.values(VIBRATION_PATTERN);
 
-const VibrationSettings: FC<Props> = ({ value, onChange }) => {
+const PATTERN_LABEL = {
+  [VIBRATION_PATTERN.DEFAULT]: "alarm.vibration.default",
+  [VIBRATION_PATTERN.GENTLE]: "alarm.vibration.gentle",
+  [VIBRATION_PATTERN.AGGRESSIVE]: "alarm.vibration.aggressive",
+} as const satisfies Record<VibrationPattern, string>;
+
+/** Vibration on or off, and the pattern the alarm plays. */
+const VibrationSettings = ({ value, onChange }: Props) => {
   const { t } = useTranslation();
-  const hapticSelection = useHaptic("selection");
-
-  const handleToggle = (enabled: boolean) => {
-    hapticSelection();
-    onChange({ ...value, enabled });
-  };
-
-  const handlePatternChange = (pattern: string) => {
-    hapticSelection();
-    onChange({ ...value, pattern: pattern as VibrationPattern });
-  };
-
-  const patternItems = useMemo(
-    () => VIBRATION_PATTERNS.map((p) => ({ label: t(p.label), value: p.value })),
-    [t]
-  );
+  const name = (pattern: VibrationPattern) => t(PATTERN_LABEL[pattern]);
 
   return (
-    <VStack gap="$2">
-      <HStack justifyContent="space-between" alignItems="center">
-        <Text size="sm" color="$typography">
-          {t("common.enabled")}
-        </Text>
-        <Switch
-          value={value.enabled}
-          onValueChange={handleToggle}
-          size="sm"
-          accessibilityLabel={t("common.enabled")}
+    <SwitchGroup
+      variant={LIST_ROW_VARIANT.GROUPED}
+      label={t("alarm.settings.vibration")}
+      summary={value.enabled ? name(value.pattern) : undefined}
+      value={value.enabled}
+      onValueChange={(enabled) => onChange({ ...value, enabled })}>
+      <VStack gap="$tight">
+        <ChoiceCaption>{t("alarm.settings.pattern")}</ChoiceCaption>
+        <SegmentedChoice
+          options={PATTERNS}
+          value={value.pattern}
+          onChange={(pattern) => onChange({ ...value, pattern })}
+          accessibilityLabel={t("alarm.settings.pattern")}
+          label={name}
         />
-      </HStack>
-
-      {value.enabled && (
-        <VStack gap="$0.5">
-          <Text size="sm" color="$typographySecondary">
-            {t("alarm.settings.pattern")}
-          </Text>
-          <Select
-            selectedValue={value.pattern}
-            onValueChange={handlePatternChange}
-            items={patternItems}
-            placeholder={t("alarm.settings.pattern")}
-          />
-        </VStack>
-      )}
-    </VStack>
+      </VStack>
+    </SwitchGroup>
   );
 };
 

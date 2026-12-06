@@ -53,17 +53,6 @@ export const AUDIO_STORAGE = {
   CATALOG_FILE: "athkar-audio/manifests/reciters.json",
 } as const;
 
-// UI sizing
-export const AUDIO_UI = {
-  CONTROL_SIZE: 44,
-  CONTROL_SIZE_COMFORT: 56,
-  CONTROL_GAP: 8,
-  MINI_PLAYER_HEIGHT: 64,
-  MINI_PLAYER_HEIGHT_COMFORT: 80,
-  AUDIO_ZONE_PERCENT: 0.3,
-  TAP_ZONE_PERCENT: 0.7,
-} as const;
-
 // Audio ID entry: string for shared athkar, object for morning/evening variants
 export type AudioIdEntry = string | { morning: string; evening: string };
 

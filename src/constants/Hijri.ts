@@ -5,5 +5,8 @@
 // clamps to it.
 export const HIJRI_YEAR_MIN = 1400;
 export const HIJRI_YEAR_MAX = 1500;
+/** Every year in the window is written with this many digits. */
+export const HIJRI_YEAR_DIGITS = String(HIJRI_YEAR_MAX).length;
 
 export const RAMADAN_MONTH = 9;
+export const HIJRI_MONTHS_PER_YEAR = 12;

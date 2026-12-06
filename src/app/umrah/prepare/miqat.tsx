@@ -1,254 +1,91 @@
-import { useState, useEffect } from "react";
-import { AccessibilityInfo, ScrollView } from "react-native";
 import { useTranslation } from "react-i18next";
-import { useRouter } from "expo-router";
+import { ScrollView } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Background } from "@/components/ui/background";
-import { Card } from "@/components/ui/card";
+import { ChoiceGroup, ChoiceRow } from "@/components/ui/choice-row";
+import { centredOnExpanded, EXPANDED_WIDTH } from "@/components/ui/expanded";
+import { ListGroup } from "@/components/ui/list-group";
+import { LIST_ROW_VARIANT } from "@/components/ui/list-row";
+import { ScreenHeader } from "@/components/ui/screen-header";
+import { Section } from "@/components/ui/section";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
-import { HStack } from "@/components/ui/hstack";
-import { Pressable } from "@/components/ui/pressable";
-import { Icon } from "@/components/ui/icon";
-import { Button } from "@/components/ui/button";
-import TopBar from "@/components/TopBar";
-
-import { MapPin, Plane, ChevronRight } from "lucide-react-native";
+import { UmrahMiqatCard } from "@/components/umrah/UmrahMiqatCard";
+import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { SECTION_KIND } from "@/constants/Section";
 import { MIQAT_POINTS } from "@/constants/UmrahMiqat";
-import { useHaptic } from "@/hooks/useHaptic";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { useAppStore } from "@/stores/app";
+import { useUmrahGuideStore } from "@/stores/umrahGuide";
 import type { MiqatPoint } from "@/types/umrah";
+import { miqatName } from "@/utils/umrahMiqat";
 
-type Step = "origin" | "direction" | "result";
+/** How long the result takes to fade in once a place is chosen. */
+const RESULT_FADE_MS = 160;
 
-const DIRECTION_KEYS: Record<string, string> = {
-  madinah: "umrah.prepare.miqat.fromMadinah",
-  syria: "umrah.prepare.miqat.fromSyria",
-  egypt: "umrah.prepare.miqat.fromSyria",
-  maghreb: "umrah.prepare.miqat.fromSyria",
-  yemen: "umrah.prepare.miqat.fromYemen",
-  najd: "umrah.prepare.miqat.fromNajd",
-  riyadh: "umrah.prepare.miqat.fromNajd",
-  iraq: "umrah.prepare.miqat.fromIraq",
-  east: "umrah.prepare.miqat.fromIraq",
-};
+const OUTSIDE = MIQAT_POINTS.filter((point) => !point.isInsideMakkah);
+const INSIDE = MIQAT_POINTS.filter((point) => point.isInsideMakkah);
 
-export default function MiqatScreen() {
-  const { t, i18n } = useTranslation();
-  const router = useRouter();
-  const selectionHaptic = useHaptic("selection");
-  const [step, setStep] = useState<Step>("origin");
-  const [selectedMiqat, setSelectedMiqat] = useState<MiqatPoint | null>(null);
-  const [reduceMotion, setReduceMotion] = useState(false);
-  const isArabic = i18n.language === "ar";
+/** The miqat, found from where the person comes; the choice is kept. */
+const PrepareMiqatScreen = () => {
+  const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
+  const reduceMotion = useReducedMotion();
+  const locale = useAppStore((state) => state.locale);
+  const chosen = useUmrahGuideStore((state) => state.selectedMiqat);
+  const choose = useUmrahGuideStore((state) => state.setSelectedMiqat);
 
-  useEffect(() => {
-    AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion);
-  }, []);
-
-  const outsideMiqats = MIQAT_POINTS.filter((m) => !m.isInsideMakkah);
-  const insideMiqat = MIQAT_POINTS.find((m) => m.isInsideMakkah);
-
-  const uniqueDirectionGroups = outsideMiqats.reduce<{ key: string; miqat: MiqatPoint }[]>(
-    (acc, miqat) => {
-      const dirKey = DIRECTION_KEYS[miqat.fromDirections[0]];
-      if (dirKey && !acc.some((g) => g.key === dirKey)) {
-        acc.push({ key: dirKey, miqat });
-      }
-      return acc;
-    },
-    []
-  );
-
-  const handleOriginSelect = async (isInside: boolean) => {
-    await selectionHaptic();
-    if (isInside && insideMiqat) {
-      setSelectedMiqat(insideMiqat);
-      setStep("result");
-    } else {
-      setStep("direction");
-    }
-  };
-
-  const handleDirectionSelect = async (miqat: MiqatPoint) => {
-    await selectionHaptic();
-    setSelectedMiqat(miqat);
-    setStep("result");
-  };
-
-  const handleReset = async () => {
-    await selectionHaptic();
-    setStep("origin");
-    setSelectedMiqat(null);
-  };
+  const rows = (points: readonly MiqatPoint[]) =>
+    points.map((point) => (
+      <ChoiceRow
+        key={point.id}
+        title={t(point.originKey)}
+        subtitle={miqatName(point, locale)}
+        selected={chosen === point.id}
+        onPress={() => choose(point.id)}
+      />
+    ));
 
   return (
     <Background>
-      <TopBar title="umrah.prepare.miqat" backOnClick />
-
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40, gap: 16 }}>
-        {step === "origin" && (
-          <Animated.View entering={reduceMotion ? undefined : FadeIn.duration(300)}>
-            <VStack gap="$3" paddingTop="$4">
-              <Pressable
-                onPress={() => handleOriginSelect(false)}
-                accessibilityRole="button"
-                accessibilityLabel={t("umrah.prepare.miqat.fromOutside")}>
-                <Card
-                  borderRadius="$3"
-                  flexDirection="row"
-                  style={{ borderCurve: "continuous" }}
-                  alignItems="center"
-                  gap="$3">
-                  <Icon as={MapPin} size="md" color="$accentPrimary" />
-                  <Text size="md" fontWeight="600" color="$typography" flex={1}>
-                    {t("umrah.prepare.miqat.fromOutside")}
-                  </Text>
-                  <Icon as={ChevronRight} size="sm" color="$typographySecondary" />
-                </Card>
-              </Pressable>
-
-              <Pressable
-                onPress={() => handleOriginSelect(true)}
-                accessibilityRole="button"
-                accessibilityLabel={t("umrah.prepare.miqat.fromInside")}>
-                <Card
-                  borderRadius="$3"
-                  flexDirection="row"
-                  style={{ borderCurve: "continuous" }}
-                  alignItems="center"
-                  gap="$3">
-                  <Icon as={MapPin} size="md" color="$accentPrimary" />
-                  <Text size="md" fontWeight="600" color="$typography" flex={1}>
-                    {t("umrah.prepare.miqat.fromInside")}
-                  </Text>
-                  <Icon as={ChevronRight} size="sm" color="$typographySecondary" />
-                </Card>
-              </Pressable>
-
-              <Card padding="$3" borderRadius="$3" style={{ borderCurve: "continuous" }}>
-                <HStack alignItems="center" gap="$2">
-                  <Icon as={Plane} size="sm" color="$typographySecondary" />
-                  <VStack flex={1} gap="$0.5">
-                    <Text size="sm" fontWeight="600" color="$typography">
-                      {t("umrah.prepare.miqat.byAirplane")}
-                    </Text>
-                    <Text size="xs" color="$typographySecondary">
-                      {t("umrah.prepare.miqat.byAirplaneDesc")}
-                    </Text>
-                  </VStack>
-                </HStack>
-              </Card>
-            </VStack>
+      <ScreenHeader
+        variant="bar"
+        title={t("umrah.prepare.miqat.title")}
+        back={{ fallback: BACK_DESTINATION.UMRAH_PREPARE }}
+      />
+      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom }}>
+        <VStack
+          padding="$group"
+          paddingBottom="$section"
+          gap="$section"
+          {...centredOnExpanded(EXPANDED_WIDTH.COLUMN)}>
+          <Text size="lg" bold typography="title" color="$fg" accessibilityRole="header">
+            {t("umrah.prepare.miqat.question")}
+          </Text>
+          {/* One choice of six, set out in two parts. */}
+          <ChoiceGroup
+            label={t("umrah.prepare.miqat.question")}
+            variant={LIST_ROW_VARIANT.GROUPED}
+            framed={false}>
+            <Section title={t("umrah.prepare.miqat.fromOutside")} kind={SECTION_KIND.LABEL}>
+              <ListGroup>{rows(OUTSIDE)}</ListGroup>
+            </Section>
+            <Section title={t("umrah.prepare.miqat.insideGroup")} kind={SECTION_KIND.LABEL}>
+              <ListGroup>{rows(INSIDE)}</ListGroup>
+            </Section>
+          </ChoiceGroup>
+          {/* Keyed by the choice, so each new result fades in. */}
+          <Animated.View
+            key={chosen ?? "none"}
+            entering={reduceMotion ? undefined : FadeIn.duration(RESULT_FADE_MS)}>
+            <UmrahMiqatCard finder={false} />
           </Animated.View>
-        )}
-
-        {step === "direction" && (
-          <Animated.View entering={reduceMotion ? undefined : FadeIn.duration(300)}>
-            <VStack gap="$3" paddingTop="$4">
-              {uniqueDirectionGroups.map(({ key, miqat }) => (
-                <Pressable
-                  key={miqat.id}
-                  onPress={() => handleDirectionSelect(miqat)}
-                  accessibilityRole="button"
-                  accessibilityLabel={t(key)}>
-                  <Card
-                    borderRadius="$3"
-                    flexDirection="row"
-                    style={{ borderCurve: "continuous" }}
-                    alignItems="center"
-                    gap="$3">
-                    <VStack flex={1} gap="$0.5">
-                      <Text size="md" fontWeight="600" color="$typography">
-                        {t(key)}
-                      </Text>
-                      <Text size="xs" color="$typographySecondary">
-                        {isArabic ? miqat.nameAr : miqat.nameEn}
-                        {miqat.alternateNameAr && isArabic
-                          ? ` (${miqat.alternateNameAr})`
-                          : miqat.alternateNameEn
-                            ? ` (${miqat.alternateNameEn})`
-                            : ""}
-                      </Text>
-                    </VStack>
-                    <Icon as={ChevronRight} size="sm" color="$typographySecondary" />
-                  </Card>
-                </Pressable>
-              ))}
-
-              <Pressable
-                onPress={handleReset}
-                accessibilityRole="button"
-                accessibilityLabel={t("a11y.umrah.backToPrevious")}
-                style={{ minHeight: 44, justifyContent: "center" }}>
-                <Text size="sm" color="$typographySecondary" textAlign="center" paddingTop="$2">
-                  ← {t("a11y.back")}
-                </Text>
-              </Pressable>
-            </VStack>
-          </Animated.View>
-        )}
-
-        {step === "result" && selectedMiqat && (
-          <Animated.View entering={reduceMotion ? undefined : FadeIn.duration(300)}>
-            <VStack gap="$4" paddingTop="$4">
-              <Text size="md" fontWeight="600" color="$typography">
-                {t("umrah.prepare.miqat.result")}
-              </Text>
-
-              <Card
-                padding="$5"
-                style={{ borderCurve: "continuous" }}
-                gap="$3"
-                alignItems="center"
-                accessible
-                accessibilityLabel={`${isArabic ? selectedMiqat.nameAr : selectedMiqat.nameEn}${(isArabic ? selectedMiqat.alternateNameAr : selectedMiqat.alternateNameEn) ? `, ${isArabic ? selectedMiqat.alternateNameAr : selectedMiqat.alternateNameEn}` : ""}, ${t("umrah.prepare.miqat.distanceKm", { distance: selectedMiqat.distanceFromMakkahKm })}`}>
-                <Icon as={MapPin} size="xl" color="$accentPrimary" />
-                <Text size="xl" fontWeight="700" color="$typography" textAlign="center" selectable>
-                  {isArabic ? selectedMiqat.nameAr : selectedMiqat.nameEn}
-                </Text>
-                {(isArabic ? selectedMiqat.alternateNameAr : selectedMiqat.alternateNameEn) && (
-                  <Text size="sm" color="$typographySecondary" textAlign="center">
-                    {isArabic ? selectedMiqat.alternateNameAr : selectedMiqat.alternateNameEn}
-                  </Text>
-                )}
-                <Text
-                  size="sm"
-                  color="$typographySecondary"
-                  style={{ fontVariant: ["tabular-nums"] }}>
-                  {t("umrah.prepare.miqat.distanceKm", {
-                    distance: selectedMiqat.distanceFromMakkahKm,
-                  })}
-                </Text>
-
-                {selectedMiqat.isInsideMakkah && (
-                  <Text size="sm" color="$typographySecondary" textAlign="center" paddingTop="$2">
-                    {t("umrah.prepare.miqat.insideResult")}
-                  </Text>
-                )}
-              </Card>
-
-              <Button
-                size="lg"
-                onPress={() => router.push("/umrah")}
-                accessibilityRole="button"
-                accessibilityLabel={t("umrah.prepare.startUmrah")}>
-                <Button.Text>{t("umrah.prepare.startUmrah")}</Button.Text>
-              </Button>
-
-              <Pressable
-                onPress={handleReset}
-                accessibilityRole="button"
-                accessibilityLabel={t("a11y.umrah.backToPrevious")}
-                style={{ minHeight: 44, justifyContent: "center" }}>
-                <Text size="sm" color="$typographySecondary" textAlign="center">
-                  ← {t("a11y.back")}
-                </Text>
-              </Pressable>
-            </VStack>
-          </Animated.View>
-        )}
+        </VStack>
       </ScrollView>
     </Background>
   );
-}
+};
+
+export default PrepareMiqatScreen;

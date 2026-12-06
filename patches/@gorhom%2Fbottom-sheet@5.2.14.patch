@@ -1,0 +1,147 @@
+diff --git a/lib/commonjs/components/bottomSheet/BottomSheet.js b/lib/commonjs/components/bottomSheet/BottomSheet.js
+index a7748c0f8b934746ff35546899bae5233267ca0b..1f02338a9bacd76c8e6ea38ccaa212ba74aa0a2f 100644
+--- a/lib/commonjs/components/bottomSheet/BottomSheet.js
++++ b/lib/commonjs/components/bottomSheet/BottomSheet.js
+@@ -1272,6 +1272,7 @@ const BottomSheetComponent = /*#__PURE__*/(0, _react.forwardRef)(function Bottom
+           style: _providedContainerStyle,
+           children: /*#__PURE__*/(0, _jsxRuntime.jsxs)(_BottomSheetBody.BottomSheetBody, {
+             style: style,
++            detached: detached,
+             children: [backgroundComponent === null ? null : /*#__PURE__*/(0, _jsxRuntime.jsx)(_bottomSheetBackground.BottomSheetBackgroundContainer, {
+               animatedIndex: animatedIndex,
+               animatedPosition: animatedPosition,
+diff --git a/lib/commonjs/components/bottomSheet/BottomSheetBody.js b/lib/commonjs/components/bottomSheet/BottomSheetBody.js
+index d24edbab1af4be1b84dadeef118058fbda87b24b..5b873557f182e748afa3d986c110af189dee071a 100644
+--- a/lib/commonjs/components/bottomSheet/BottomSheetBody.js
++++ b/lib/commonjs/components/bottomSheet/BottomSheetBody.js
+@@ -13,6 +13,7 @@ var _jsxRuntime = require("react/jsx-runtime");
+ function _interopRequireWildcard(e, t) { if ("function" == typeof WeakMap) var r = new WeakMap(), n = new WeakMap(); return (_interopRequireWildcard = function (e, t) { if (!t && e && e.__esModule) return e; var o, i, f = { __proto__: null, default: e }; if (null === e || "object" != typeof e && "function" != typeof e) return f; if (o = t ? n : r) { if (o.has(e)) return o.get(e); o.set(e, f); } for (const t in e) "default" !== t && {}.hasOwnProperty.call(e, t) && ((i = (o = Object.defineProperty) && Object.getOwnPropertyDescriptor(e, t)) && (i.get || i.set) ? o(f, t, i) : f[t] = e[t]); return f; })(e, t); }
+ function BottomSheetBodyComponent({
+   style,
++  detached,
+   children
+ }) {
+   //#region hooks
+@@ -24,11 +25,11 @@ function BottomSheetBodyComponent({
+ 
+   //#region styles
+   const containerAnimatedStyle = (0, _reactNativeReanimated.useAnimatedStyle)(() => ({
+-    opacity: _reactNative.Platform.OS === 'android' && animatedIndex.get() === -1 ? 0 : 1,
++    opacity: _reactNative.Platform.OS === 'android' && !detached && animatedIndex.get() === -1 ? 0 : 1,
+     transform: [{
+       translateY: animatedPosition.get()
+     }]
+-  }), [animatedPosition, animatedIndex]);
++  }), [animatedPosition, animatedIndex, detached]);
+   const containerStyle = (0, _react.useMemo)(() => [style, _styles.styles.container, containerAnimatedStyle], [style, containerAnimatedStyle]);
+   //#endregion
+ 
+diff --git a/lib/module/components/bottomSheet/BottomSheet.js b/lib/module/components/bottomSheet/BottomSheet.js
+index ca4bb3ba798101bf1deb8732172435433a56267b..be5e12cc425a1b3fa066076e3f8d00b218278c37 100644
+--- a/lib/module/components/bottomSheet/BottomSheet.js
++++ b/lib/module/components/bottomSheet/BottomSheet.js
+@@ -1265,6 +1265,7 @@ const BottomSheetComponent = /*#__PURE__*/forwardRef(function BottomSheet(props,
+           style: _providedContainerStyle,
+           children: /*#__PURE__*/_jsxs(BottomSheetBody, {
+             style: style,
++            detached: detached,
+             children: [backgroundComponent === null ? null : /*#__PURE__*/_jsx(BottomSheetBackgroundContainer, {
+               animatedIndex: animatedIndex,
+               animatedPosition: animatedPosition,
+diff --git a/lib/module/components/bottomSheet/BottomSheetBody.js b/lib/module/components/bottomSheet/BottomSheetBody.js
+index a139ede5e8e07548d97f9cea9162126d803be34f..ba6366ec802b37fb5b37490034c0158b5a97fd62 100644
+--- a/lib/module/components/bottomSheet/BottomSheetBody.js
++++ b/lib/module/components/bottomSheet/BottomSheetBody.js
+@@ -8,6 +8,7 @@ import { styles } from './styles';
+ import { jsx as _jsx } from "react/jsx-runtime";
+ function BottomSheetBodyComponent({
+   style,
++  detached,
+   children
+ }) {
+   //#region hooks
+@@ -19,11 +20,11 @@ function BottomSheetBodyComponent({
+ 
+   //#region styles
+   const containerAnimatedStyle = useAnimatedStyle(() => ({
+-    opacity: Platform.OS === 'android' && animatedIndex.get() === -1 ? 0 : 1,
++    opacity: Platform.OS === 'android' && !detached && animatedIndex.get() === -1 ? 0 : 1,
+     transform: [{
+       translateY: animatedPosition.get()
+     }]
+-  }), [animatedPosition, animatedIndex]);
++  }), [animatedPosition, animatedIndex, detached]);
+   const containerStyle = useMemo(() => [style, styles.container, containerAnimatedStyle], [style, containerAnimatedStyle]);
+   //#endregion
+ 
+diff --git a/lib/typescript/components/bottomSheet/BottomSheetBody.d.ts b/lib/typescript/components/bottomSheet/BottomSheetBody.d.ts
+index 929fef50810929810eb8afb027d2309413ae53f8..478f71fa81fceab99f7aa5c6b6dde7ed94b60951 100644
+--- a/lib/typescript/components/bottomSheet/BottomSheetBody.d.ts
++++ b/lib/typescript/components/bottomSheet/BottomSheetBody.d.ts
+@@ -2,9 +2,10 @@ import React from 'react';
+ import type { BottomSheetProps } from '../bottomSheet/types';
+ type BottomSheetBodyProps = {
+     style?: BottomSheetProps['style'];
++    detached?: boolean;
+     children?: React.ReactNode;
+ };
+-declare function BottomSheetBodyComponent({ style, children }: BottomSheetBodyProps): React.JSX.Element;
++declare function BottomSheetBodyComponent({ style, detached, children, }: BottomSheetBodyProps): React.JSX.Element;
+ export declare const BottomSheetBody: React.MemoExoticComponent<typeof BottomSheetBodyComponent>;
+ export {};
+ //# sourceMappingURL=BottomSheetBody.d.ts.map
+\ No newline at end of file
+diff --git a/src/components/bottomSheet/BottomSheet.tsx b/src/components/bottomSheet/BottomSheet.tsx
+index fc520337115ce7a2c7aacb0f81f16b9046ce2c89..32cde1cfbdae10ecffb38eda2469f463764683ab 100644
+--- a/src/components/bottomSheet/BottomSheet.tsx
++++ b/src/components/bottomSheet/BottomSheet.tsx
+@@ -1814,7 +1814,7 @@ const BottomSheetComponent = forwardRef<BottomSheet, BottomSheetProps>(
+               detached={detached}
+               style={_providedContainerStyle}
+             >
+-              <BottomSheetBody style={style}>
++              <BottomSheetBody style={style} detached={detached}>
+                 {backgroundComponent === null ? null : (
+                   <BottomSheetBackgroundContainer
+                     key="BottomSheetBackgroundContainer"
+diff --git a/src/components/bottomSheet/BottomSheetBody.tsx b/src/components/bottomSheet/BottomSheetBody.tsx
+index 91b6a6a6291bbd3ef8df100b21f328e591ae180a..4ba68f1378fc33ade87f5441dd12810031d61f10 100644
+--- a/src/components/bottomSheet/BottomSheetBody.tsx
++++ b/src/components/bottomSheet/BottomSheetBody.tsx
+@@ -7,10 +7,15 @@ import { styles } from './styles';
+ 
+ type BottomSheetBodyProps = {
+   style?: BottomSheetProps['style'];
++  detached?: boolean;
+   children?: React.ReactNode;
+ };
+ 
+-function BottomSheetBodyComponent({ style, children }: BottomSheetBodyProps) {
++function BottomSheetBodyComponent({
++  style,
++  detached,
++  children,
++}: BottomSheetBodyProps) {
+   //#region hooks
+   const { animatedIndex, animatedPosition } = useBottomSheetInternal();
+   //#endregion
+@@ -18,14 +23,17 @@ function BottomSheetBodyComponent({ style, children }: BottomSheetBodyProps) {
+   //#region styles
+   const containerAnimatedStyle = useAnimatedStyle(
+     () => ({
+-      opacity: Platform.OS === 'android' && animatedIndex.get() === -1 ? 0 : 1,
++      opacity:
++        Platform.OS === 'android' && !detached && animatedIndex.get() === -1
++          ? 0
++          : 1,
+       transform: [
+         {
+           translateY: animatedPosition.get(),
+         },
+       ],
+     }),
+-    [animatedPosition, animatedIndex]
++    [animatedPosition, animatedIndex, detached]
+   );
+   const containerStyle = useMemo(
+     () => [style, styles.container, containerAnimatedStyle],

@@ -90,6 +90,18 @@ describe("quranReciterRegistry", () => {
     expect(list[0].recitations.map((x) => x.id)).toEqual(["a-gapless"]);
   });
 
+  it("resolveListenRecitation keeps a gapless pick and replaces any other", async () => {
+    setManifest("a-x", [
+      reciter("a", [rec("a-x"), rec("a-gapless", "surah")]),
+      reciter("b", [rec("b-gapless", "surah")]),
+    ]);
+    const resolve = quranReciterRegistry.resolveListenRecitation;
+
+    expect((await resolve("b-gapless"))?.id).toBe("b-gapless");
+    expect((await resolve("a-x"))?.id).toBe("a-gapless");
+    expect((await resolve("removed"))?.id).toBe("a-gapless");
+  });
+
   it("reciterOf finds the person owning a recitation", async () => {
     setManifest("minshawi-murattal", [reciter("minshawi", [rec("minshawi-murattal")])]);
     expect((await quranReciterRegistry.reciterOf("minshawi-murattal"))?.id).toBe("minshawi");

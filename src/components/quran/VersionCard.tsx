@@ -175,7 +175,12 @@ const VersionCard = ({ version, selected, onSelect, v4Dark, setV4Dark }: Version
               {isComplete ? (
                 <Check size={20} color={chrome.accent} />
               ) : (
-                <Radio on={selected} accent={chrome.accent} border={chrome.cardBorder} />
+                <Radio
+                  on={selected}
+                  accent={chrome.accent}
+                  ink={chrome.onAccent}
+                  border={chrome.cardBorder}
+                />
               )}
             </XStack>
 
@@ -316,7 +321,7 @@ const VersionCard = ({ version, selected, onSelect, v4Dark, setV4Dark }: Version
                   paddingHorizontal="$3"
                   paddingVertical="$1.5"
                   borderRadius="$3">
-                  <Text color="#fff" fontWeight="600" fontSize={13}>
+                  <Text color={chrome.onAccent} fontWeight="600" fontSize={13}>
                     {darkError ? t("quran.download.retry") : t("quran.onboarding.download")}
                   </Text>
                 </YStack>
@@ -363,10 +368,12 @@ const VersionCard = ({ version, selected, onSelect, v4Dark, setV4Dark }: Version
 const Radio = ({
   on,
   accent,
+  ink,
   border,
 }: {
   on: boolean;
   accent: `#${string}`;
+  ink: `#${string}`;
   border: `#${string}`;
 }) => (
   <YStack
@@ -378,7 +385,7 @@ const Radio = ({
     backgroundColor={on ? accent : "transparent"}
     alignItems="center"
     justifyContent="center">
-    {on && <Check size={12} color="#fff" />}
+    {on && <Check size={12} color={ink} />}
   </YStack>
 );
 

@@ -7,6 +7,7 @@ export default function PrepareLayout() {
       <Stack.Screen name="ihram" />
       <Stack.Screen name="miqat" />
       <Stack.Screen name="prohibitions" />
+      <Stack.Screen name="checklist" />
     </Stack>
   );
 }

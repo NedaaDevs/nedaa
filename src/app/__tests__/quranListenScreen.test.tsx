@@ -1,0 +1,575 @@
+// First: expo-router's testing library re-mocks Reanimated as it loads, and
+// the screen must bind to the mock below, not to its empty one.
+import QuranListen from "@/app/quran-listen";
+import { Alert } from "react-native";
+import { act, userEvent } from "@testing-library/react-native";
+import { renderRouter, screen } from "expo-router/testing-library";
+
+import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { QURAN_LISTEN_TEST_ID } from "@/constants/QuranListen";
+import { RevelationPlace } from "@/enums/quran";
+import i18n from "@/localization/i18n";
+import { QuranContentDB } from "@/services/quran-content-db";
+import { quranAudioDownload } from "@/services/quran-audio/quranAudioDownload";
+import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
+import { quranReciterRegistry } from "@/services/quran-audio/quranReciterRegistry";
+import { useSpendsMobileData } from "@/hooks/useSpendsMobileData";
+import { useQuranAudioStore } from "@/stores/quranAudio";
+import { downloadKey, useQuranDownloadStore } from "@/stores/quranDownload";
+import { usePreferencesStore } from "@/stores/preferences";
+import { controlProblems } from "@/test-helpers/controls";
+import { resetOffline, setOffline } from "@/test-helpers/offlineMock";
+import { ThemeProvider } from "@/test-helpers/theme";
+import {
+  QURAN_GRANULARITY,
+  QURAN_PLAYER_STATE,
+  QURAN_QUEUE_KIND,
+  type QuranRecitation,
+} from "@/types/quran-audio";
+import type { SurahMeta } from "@/types/quran";
+
+jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
+jest.mock("@/hooks/useIsOffline", () => jest.requireActual("@/test-helpers/offlineMock"));
+jest.mock("@/components/audio/AudioPlayer", () => ({ AudioPlayer: () => null }));
+jest.mock("@/hooks/useSpendsMobileData", () => ({ useSpendsMobileData: jest.fn(() => false) }));
+// On Wi-Fi, so a download the real store holds for Wi-Fi starts.
+jest.mock("expo-network", () => {
+  const actual = jest.requireActual("expo-network");
+  return {
+    ...actual,
+    getNetworkStateAsync: jest.fn(async () => ({ type: actual.NetworkStateType.WIFI })),
+    addNetworkStateListener: jest.fn(() => ({ remove: jest.fn() })),
+  };
+});
+jest.mock("@/services/quran-content-db", () => ({
+  QuranContentDB: { getAllSurahs: jest.fn() },
+}));
+jest.mock("@/services/quran-audio/quranAudioPlayer", () => ({
+  quranAudioPlayer: { warmUp: jest.fn(async () => {}), playSurah: jest.fn(async () => {}) },
+}));
+jest.mock("@/services/quran-audio/quranAudioDownload", () => ({
+  quranAudioDownload: {
+    downloadSurahFile: jest.fn(),
+    pauseSurahDownload: jest.fn(),
+    surahStorageBytes: jest.fn(() => 0),
+    deleteSurahFile: jest.fn(),
+    downloadedSurahs: jest.fn(() => []),
+  },
+}));
+jest.mock("@/services/quran-manifest", () => ({
+  QuranManifestService: { fetchManifest: jest.fn(async () => ({ baseUrl: "https://cdn" })) },
+}));
+jest.mock("@/services/quran-audio/quranReciterRegistry", () => ({
+  quranReciterRegistry: {
+    resolveListenRecitation: jest.fn(),
+    reciterOf: jest.fn(),
+    listenReciters: jest.fn(),
+    localizedName: jest.fn((r: { nameEnglish: string }) => r.nameEnglish),
+  },
+}));
+
+const t = i18n.t.bind(i18n);
+/** Past the pause between a pick and the sheet closing; the router fakes timers. */
+const PICK_SETTLE_MS = 250;
+const MB = 1024 * 1024;
+const AL_KAHF = 18;
+const YA_SIN = 36;
+
+const RECITATION: QuranRecitation = {
+  id: "minshawi-murattal",
+  style: "Murattal",
+  riwayah: "hafs",
+  granularity: QURAN_GRANULARITY.SURAH,
+  basePath: "audio/minshawi-murattal/",
+  fileFormat: "mp3",
+  ayahCount: 6236,
+  bytesApprox: 0,
+  surahBytes: Array.from({ length: 114 }, () => 24 * MB),
+  published: true,
+};
+
+const MINSHAWI = {
+  id: "minshawi",
+  nameArabic: "محمد صديق المنشاوي",
+  nameEnglish: "Mohamed Siddiq Al-Minshawi",
+  recitations: [RECITATION],
+};
+const HUSARY = {
+  id: "husary",
+  nameArabic: "محمود خليل الحصري",
+  nameEnglish: "Mahmoud Khalil Al-Husary",
+  recitations: [{ ...RECITATION, id: "husary-murattal" }],
+};
+
+const meta = (number: number, ayahCount: number): SurahMeta =>
+  ({ number, ayahCount, revelationPlace: RevelationPlace.MAKKAH }) as SurahMeta;
+
+/** The store's own transfer actions, before the tests stub them. */
+const realStore = useQuranDownloadStore.getState();
+
+const store = {
+  refresh: jest.fn(),
+  downloadOne: jest.fn(async () => {}),
+  pauseOne: jest.fn(),
+  deleteOne: jest.fn(),
+};
+
+const renderScreen = () =>
+  renderRouter(
+    { [BACK_DESTINATION.QURAN_LISTEN.route]: () => <QuranListen /> },
+    {
+      initialUrl: BACK_DESTINATION.QURAN_LISTEN.href as string,
+      wrapper: ({ children }) => <ThemeProvider>{children}</ThemeProvider>,
+    }
+  );
+
+/** The row of a surah, found by the spoken name its play button opens with. */
+const rowButton = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}, `) });
+const search = () => screen.getByLabelText(t("quran.listen.surahSearchPlaceholder"));
+const chip = () => screen.getByRole("switch", { name: t("a11y.quran.listen.onDeviceFilter") });
+
+describe("Quran Listening", () => {
+  beforeAll(() => usePreferencesStore.setState({ useWesternNumerals: true }));
+  beforeEach(() => {
+    jest.clearAllMocks();
+    // clearAllMocks keeps implementations, so a test's mobile data would leak on.
+    jest.mocked(useSpendsMobileData).mockReturnValue(false);
+    resetOffline();
+    jest.mocked(quranReciterRegistry.resolveListenRecitation).mockResolvedValue(RECITATION);
+    jest.mocked(quranReciterRegistry.reciterOf).mockResolvedValue({
+      id: "minshawi",
+      nameArabic: "محمد صديق المنشاوي",
+      nameEnglish: "Mohamed Siddiq Al-Minshawi",
+      recitations: [RECITATION],
+    });
+    jest.mocked(quranReciterRegistry.listenReciters).mockResolvedValue([MINSHAWI, HUSARY]);
+    jest.mocked(QuranContentDB.getAllSurahs).mockResolvedValue([meta(1, 7), meta(AL_KAHF, 110)]);
+    useQuranAudioStore.setState({
+      listenRecitationId: RECITATION.id,
+      listenReciterChosen: true,
+      currentSurah: null,
+      playerState: QURAN_PLAYER_STATE.IDLE,
+      position: 0,
+      duration: 0,
+      queue: null,
+    });
+    useQuranDownloadStore.setState({
+      ...store,
+      recitationId: RECITATION.id,
+      downloaded: [],
+      downloading: [],
+      queued: [],
+      failed: {},
+      wifiOnly: {},
+      networkHoldsWifiOnly: false,
+      progress: {},
+      resumeStates: {},
+    });
+  });
+
+  it("leads with the title, the reciter, the search and the surahs", async () => {
+    await renderScreen();
+
+    expect(screen.getByRole("header", { name: t("tools.quranListen.title") })).toBeTruthy();
+    expect(
+      await screen.findByRole("button", {
+        name: t("a11y.quran.listen.reciterControl", {
+          name: "Mohamed Siddiq Al-Minshawi",
+          style: t("quran.listen.style.murattal"),
+        }),
+      })
+    ).toBeTruthy();
+    expect(search()).toBeTruthy();
+    expect(rowButton("Al-Fatihah")).toBeTruthy();
+    expect(store.refresh).toHaveBeenCalledWith(RECITATION);
+    expect(controlProblems()).toEqual([]);
+  });
+
+  it("holds a still list while the recitation is read", async () => {
+    jest
+      .mocked(quranReciterRegistry.resolveListenRecitation)
+      .mockReturnValue(new Promise(() => {}));
+    await renderScreen();
+
+    expect(
+      screen.getByTestId(QURAN_LISTEN_TEST_ID.SKELETON, { includeHiddenElements: true })
+    ).toBeTruthy();
+    expect(screen.getByLabelText(t("a11y.quran.listen.loadingSurahs"))).toBeTruthy();
+  });
+
+  it("plays a surah on a press and downloads one from its control", async () => {
+    await renderScreen();
+    await screen.findByTestId(QURAN_LISTEN_TEST_ID.RECITER);
+
+    await userEvent.press(rowButton("Al-Fatihah"));
+    expect(quranAudioPlayer.playSurah).toHaveBeenCalledWith(1);
+
+    await userEvent.press(
+      screen.getByRole("button", {
+        name: t("a11y.quran.listen.downloadSurahNamed", { name: "Al-Fatihah", size: "24" }),
+      })
+    );
+    expect(store.downloadOne).toHaveBeenCalledWith(RECITATION, 1, { waitForWifi: true });
+  });
+
+  it("on mobile data, asks first and holds the download for Wi-Fi by default", async () => {
+    jest.mocked(useSpendsMobileData).mockReturnValue(true);
+    await renderScreen();
+    await screen.findByTestId(QURAN_LISTEN_TEST_ID.RECITER);
+
+    await userEvent.press(
+      screen.getByRole("button", {
+        name: t("a11y.quran.listen.downloadSurahNamed", { name: "Al-Fatihah", size: "24" }),
+      })
+    );
+    expect(store.downloadOne).not.toHaveBeenCalled();
+    expect(screen.getByText(t("quran.listen.cellular.title"))).toBeTruthy();
+
+    await userEvent.press(screen.getByRole("button", { name: t("quran.listen.cellular.wait") }));
+    expect(store.downloadOne).toHaveBeenCalledWith(RECITATION, 1, { waitForWifi: true });
+  });
+
+  it("shows a Wi-Fi-only surah queued on Wi-Fi as waiting its turn", async () => {
+    useQuranDownloadStore.setState({
+      downloading: [downloadKey(RECITATION.id, 2)],
+      queued: [downloadKey(RECITATION.id, 3)],
+      wifiOnly: { [downloadKey(RECITATION.id, 2)]: true, [downloadKey(RECITATION.id, 3)]: true },
+      networkHoldsWifiOnly: false,
+    });
+    await renderScreen();
+    await screen.findByTestId(QURAN_LISTEN_TEST_ID.RECITER);
+
+    expect(screen.getByText(t("quran.listen.rowState.waiting"))).toBeTruthy();
+    expect(screen.queryByText(t("quran.listen.rowState.waitingWifi"))).toBeNull();
+  });
+
+  // Surahs near the top, so the list has drawn their rows.
+  it("shows a waiting surah, one waiting for Wi-Fi and a failed one in their rows", async () => {
+    useQuranDownloadStore.setState({
+      queued: [downloadKey(RECITATION.id, 2), downloadKey(RECITATION.id, 3)],
+      wifiOnly: { [downloadKey(RECITATION.id, 3)]: true },
+      networkHoldsWifiOnly: true,
+      failed: { [downloadKey(RECITATION.id, 1)]: true },
+    });
+    await renderScreen();
+    await screen.findByTestId(QURAN_LISTEN_TEST_ID.RECITER);
+
+    expect(screen.getByText(t("quran.listen.rowState.waiting"))).toBeTruthy();
+    expect(screen.getByText(t("quran.listen.rowState.waitingWifi"))).toBeTruthy();
+    expect(screen.getByText(t("quran.listen.rowState.failed"))).toBeTruthy();
+    expect(
+      screen.getByRole("button", {
+        name: t("a11y.quran.listen.retrySurahDownload", { name: "Al-Fatihah" }),
+      })
+    ).toBeTruthy();
+  });
+
+  it("finds a surah by name, and says when none matches", async () => {
+    await renderScreen();
+    await screen.findByTestId(QURAN_LISTEN_TEST_ID.RECITER);
+
+    await userEvent.type(search(), "kahf");
+    expect(rowButton("Al-Kahf")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Al-Fatihah, / })).toBeNull();
+
+    await userEvent.clear(search());
+    await userEvent.type(search(), "zzzz");
+    expect(screen.getByText(t("quran.listen.noMatch.title", { query: "⁨zzzz⁩" }))).toBeTruthy();
+  });
+
+  it("keeps the list to the device's surahs, with no per-row mark", async () => {
+    useQuranDownloadStore.setState({ downloaded: [AL_KAHF, YA_SIN] });
+    await renderScreen();
+    await screen.findByTestId(QURAN_LISTEN_TEST_ID.RECITER);
+    expect(chip()).not.toBeChecked();
+
+    await userEvent.press(chip());
+
+    expect(chip()).toBeChecked();
+    expect(rowButton("Al-Kahf")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Al-Fatihah, / })).toBeNull();
+    expect(screen.queryByTestId(QURAN_LISTEN_TEST_ID.ON_DEVICE_MARK)).toBeNull();
+  });
+
+  it("offline, says so and shows only the device's surahs, the filter held on", async () => {
+    useQuranDownloadStore.setState({ downloaded: [YA_SIN] });
+    await setOffline(true);
+    await renderScreen();
+    await screen.findByTestId(QURAN_LISTEN_TEST_ID.RECITER);
+
+    expect(screen.getByTestId(QURAN_LISTEN_TEST_ID.OFFLINE)).toBeTruthy();
+    expect(chip()).toBeChecked();
+    expect(chip()).toBeDisabled();
+    expect(rowButton("Ya-Sin")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Al-Fatihah, / })).toBeNull();
+  });
+
+  it("offers a retry and the device's surahs when the recitation fails", async () => {
+    jest
+      .mocked(quranReciterRegistry.resolveListenRecitation)
+      .mockRejectedValueOnce(new Error("offline"));
+    await renderScreen();
+
+    expect(await screen.findByText(t("quran.listen.loadFailed.title"))).toBeTruthy();
+    await userEvent.press(screen.getByRole("button", { name: t("common.retry") }));
+    expect(await screen.findByTestId(QURAN_LISTEN_TEST_ID.LIST)).toBeTruthy();
+    expect(quranReciterRegistry.resolveListenRecitation).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows the device's surahs from the failed state", async () => {
+    jest
+      .mocked(quranReciterRegistry.resolveListenRecitation)
+      .mockRejectedValue(new Error("offline"));
+    await renderScreen();
+
+    await userEvent.press(
+      await screen.findByRole("button", { name: t("quran.listen.loadFailed.showOnDevice") })
+    );
+
+    expect(screen.getByText(t("quran.listen.emptyOnDevice.title"))).toBeTruthy();
+  });
+
+  it("names the downloads running in the Downloads action", async () => {
+    useQuranDownloadStore.setState({
+      downloading: [`${RECITATION.id}:${AL_KAHF}`, `${RECITATION.id}:${YA_SIN}`],
+    });
+    await renderScreen();
+
+    expect(
+      await screen.findByRole("button", {
+        name: t("a11y.quran.listen.downloadsActive", { count: 2 }),
+      })
+    ).toBeTruthy();
+  });
+
+  it("shows where the playing surah is", async () => {
+    useQuranAudioStore.setState({
+      queue: {
+        kind: QURAN_QUEUE_KIND.SURAH,
+        surah: 1,
+        fromAyah: 1,
+        toAyah: 1,
+        recitationId: RECITATION.id,
+      },
+      currentSurah: 1,
+      playerState: QURAN_PLAYER_STATE.PLAYING,
+      position: 12,
+      duration: 60,
+    });
+    await renderScreen();
+    await screen.findByTestId(QURAN_LISTEN_TEST_ID.RECITER);
+
+    expect(
+      screen.getByText(t("quran.listen.rowState.playing", { position: "0:12", duration: "1:00" }))
+    ).toBeTruthy();
+    await act(async () => useQuranAudioStore.setState({ playerState: QURAN_PLAYER_STATE.PAUSED }));
+    expect(
+      screen.getByText(
+        t("quran.listen.rowState.playbackPaused", { position: "0:12", duration: "1:00" })
+      )
+    ).toBeTruthy();
+  });
+
+  // The reader plays ayah files; their times are not the surah's.
+  it("leaves the rows alone while the reader plays an ayah", async () => {
+    useQuranAudioStore.setState({
+      queue: {
+        kind: QURAN_QUEUE_KIND.AYAH,
+        surah: 1,
+        fromAyah: 2,
+        toAyah: 2,
+        recitationId: "reader",
+      },
+      currentSurah: 1,
+      playerState: QURAN_PLAYER_STATE.PLAYING,
+      position: 3,
+      duration: 9,
+    });
+    await renderScreen();
+    await screen.findByTestId(QURAN_LISTEN_TEST_ID.RECITER);
+
+    expect(screen.queryByTestId(QURAN_LISTEN_TEST_ID.ROW_STATE)).toBeNull();
+    expect(screen.queryByTestId(QURAN_LISTEN_TEST_ID.EDGE_BAR)).toBeNull();
+  });
+
+  it("lists no other recitation's saved surahs as this one's", async () => {
+    useQuranDownloadStore.setState({ recitationId: "husary-mujawwad", downloaded: [YA_SIN] });
+    await renderScreen();
+    await screen.findByTestId(QURAN_LISTEN_TEST_ID.RECITER);
+
+    await userEvent.press(chip());
+
+    expect(screen.queryByRole("button", { name: /^Ya-Sin, / })).toBeNull();
+    expect(screen.getByText(t("quran.listen.emptyOnDevice.title"))).toBeTruthy();
+  });
+
+  // Offline from a cold start, nothing has read the saved files yet.
+  it("says the device's surahs can't be listed when nothing has read them", async () => {
+    useQuranDownloadStore.setState({ recitationId: null, downloaded: [] });
+    jest
+      .mocked(quranReciterRegistry.resolveListenRecitation)
+      .mockRejectedValue(new Error("offline"));
+    await setOffline(true);
+    await renderScreen();
+
+    expect(await screen.findByText(t("quran.listen.savedUnknown.title"))).toBeTruthy();
+    expect(screen.queryByText(t("quran.listen.emptyOnDevice.title"))).toBeNull();
+  });
+
+  it("deletes a saved surah from its long-press actions, once confirmed", async () => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    useQuranDownloadStore.setState({ downloaded: [AL_KAHF] });
+    await renderScreen();
+    await screen.findByTestId(QURAN_LISTEN_TEST_ID.RECITER);
+
+    await userEvent.type(search(), "kahf");
+    await userEvent.longPress(rowButton("Al-Kahf"));
+    await userEvent.press(
+      await screen.findByRole("button", {
+        name: t("a11y.quran.listen.deleteSurah", { name: "Al-Kahf" }),
+      })
+    );
+
+    expect(store.deleteOne).not.toHaveBeenCalled();
+    const [title, , buttons] = alert.mock.calls[0];
+    expect(title).toBe(t("quran.listen.deleteSurah.title", { name: "Al-Kahf" }));
+    await act(async () => buttons?.find((b) => b.style === "destructive")?.onPress?.());
+    expect(store.deleteOne).toHaveBeenCalledWith(RECITATION, AL_KAHF);
+    alert.mockRestore();
+  });
+
+  it("keeps a paused download's percent, and names none after a relaunch", async () => {
+    let finish: (result: { done: boolean; resume: unknown }) => void = () => {};
+    jest
+      .mocked(quranAudioDownload.downloadSurahFile)
+      .mockImplementation((_rec, _surah, _base, { onProgress }) => {
+        onProgress?.(0.4);
+        return new Promise((resolve) => {
+          finish = resolve as typeof finish;
+        });
+      });
+    jest.mocked(quranAudioDownload.pauseSurahDownload).mockImplementation(() => {
+      finish({ done: false, resume: { url: "u", fileUri: "f", options: {} } });
+      return true;
+    });
+    useQuranDownloadStore.setState({
+      downloadOne: realStore.downloadOne,
+      pauseOne: realStore.pauseOne,
+    });
+    await renderScreen();
+    await screen.findByTestId(QURAN_LISTEN_TEST_ID.RECITER);
+
+    await userEvent.press(
+      screen.getByRole("button", {
+        name: t("a11y.quran.listen.downloadSurahNamed", { name: "Al-Fatihah", size: "24" }),
+      })
+    );
+    await userEvent.press(
+      await screen.findByRole("button", {
+        name: t("a11y.quran.listen.pauseSurahDownload", { name: "Al-Fatihah", percent: "40" }),
+      })
+    );
+    expect(
+      await screen.findByText(t("quran.listen.rowState.paused", { percent: "40" }))
+    ).toBeTruthy();
+
+    // Only the resume point is persisted.
+    await act(async () => useQuranDownloadStore.setState({ progress: {} }));
+    expect(screen.getByText(t("quran.listen.rowState.pausedNoPercent"))).toBeTruthy();
+    expect(
+      screen.getByRole("button", {
+        name: t("a11y.quran.listen.resumeSurahDownloadNoPercent", { name: "Al-Fatihah" }),
+      })
+    ).toBeTruthy();
+  });
+
+  it("shows a tapped surah loading while the reader's queue is still loaded", async () => {
+    useQuranAudioStore.setState({
+      queue: {
+        kind: QURAN_QUEUE_KIND.AYAH,
+        surah: 2,
+        fromAyah: 1,
+        toAyah: 1,
+        recitationId: "reader",
+      },
+      currentSurah: 2,
+      playerState: QURAN_PLAYER_STATE.PAUSED,
+    });
+    await renderScreen();
+    await screen.findByTestId(QURAN_LISTEN_TEST_ID.RECITER);
+
+    await userEvent.press(rowButton("Al-Fatihah"));
+    await act(async () =>
+      useQuranAudioStore.setState({ currentSurah: 1, playerState: QURAN_PLAYER_STATE.LOADING })
+    );
+    expect(screen.getByTestId(QURAN_LISTEN_TEST_ID.ROW_STATE)).toHaveTextContent(
+      t("quran.listen.loading")
+    );
+  });
+
+  it("offers no delete for a surah that is not saved", async () => {
+    await renderScreen();
+    await screen.findByTestId(QURAN_LISTEN_TEST_ID.RECITER);
+
+    await userEvent.longPress(rowButton("Al-Fatihah"));
+
+    expect(await screen.findByTestId(QURAN_LISTEN_TEST_ID.ACTIONS)).toBeTruthy();
+    expect(
+      screen.queryByRole("button", {
+        name: t("a11y.quran.listen.deleteSurah", { name: "Al-Fatihah" }),
+      })
+    ).toBeNull();
+  });
+
+  it("asks for a reciter on a first visit, then shows the pick", async () => {
+    useQuranAudioStore.setState({ listenReciterChosen: false });
+    await renderScreen();
+
+    expect(await screen.findByTestId(QURAN_LISTEN_TEST_ID.FIRST_VISIT)).toBeTruthy();
+    expect(screen.queryByTestId(QURAN_LISTEN_TEST_ID.RECITER)).toBeNull();
+    await userEvent.press(
+      screen.getByRole("button", { name: t("quran.listen.firstVisit.action") })
+    );
+    await userEvent.press(
+      await screen.findByRole("radio", { name: new RegExp("^Mahmoud Khalil Al-Husary") })
+    );
+    await act(async () => jest.advanceTimersByTime(PICK_SETTLE_MS));
+
+    expect(useQuranAudioStore.getState()).toMatchObject({
+      listenRecitationId: "husary-murattal",
+      listenReciterChosen: true,
+    });
+    expect(await screen.findByTestId(QURAN_LISTEN_TEST_ID.RECITER)).toBeTruthy();
+    expect(quranAudioPlayer.playSurah).not.toHaveBeenCalled();
+  });
+
+  it("plays a surah tapped on a first visit once a reciter is chosen", async () => {
+    useQuranAudioStore.setState({ listenReciterChosen: false });
+    await renderScreen();
+    await screen.findByTestId(QURAN_LISTEN_TEST_ID.FIRST_VISIT);
+
+    await userEvent.type(search(), "kahf");
+    await userEvent.press(rowButton("Al-Kahf"));
+    expect(quranAudioPlayer.playSurah).not.toHaveBeenCalled();
+    expect(
+      await screen.findByText(t("quran.listen.reciterSheet.context", { name: "Al-Kahf" }))
+    ).toBeTruthy();
+
+    await userEvent.press(
+      await screen.findByRole("radio", { name: new RegExp("^Mohamed Siddiq Al-Minshawi") })
+    );
+    await act(async () => jest.advanceTimersByTime(PICK_SETTLE_MS));
+    expect(quranAudioPlayer.playSurah).toHaveBeenCalledWith(AL_KAHF);
+  });
+
+  it("opens the reciter sheet from the reciter line, the current reciter first", async () => {
+    await renderScreen();
+    await userEvent.press(await screen.findByTestId(QURAN_LISTEN_TEST_ID.RECITER));
+
+    expect(await screen.findByText(t("quran.listen.reciterSheet.current"))).toBeTruthy();
+    expect(
+      screen.getByRole("radio", { name: new RegExp("^Mohamed Siddiq Al-Minshawi") })
+    ).toBeChecked();
+  });
+});

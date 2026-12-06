@@ -13,15 +13,14 @@ import { resolveNowPlayingArtwork } from "@/utils/nowPlayingArtwork";
 import { PLAYER_STATE, type PlayerState, type ReciterManifest } from "@/types/athkar-audio";
 import type { Athkar, AthkarType } from "@/types/athkar";
 import i18n from "@/localization/i18n";
+import { textIndexAt, textTurnAt, toSessionItems } from "@/utils/athkarSession";
 
 type SessionType = Exclude<AthkarType, typeof ATHKAR_TYPE.ALL>;
 
 const log = AppLogger.create("athkar-audio");
 
-// One recitation of one audio file. The plan is the flat sequence of steps; a
-// non-group athkar is a single step whose file loops `repeatTarget` times, a
-// group athkar expands to one step per (round × audio). Repeats are NOT expanded
-// into separate queue entries — the count lives here, not in the native queue.
+// One file's recitation: a plain athkar loops it `repeatTarget` times;
+// a group has one step per count, playing the text that count shows.
 type Step = {
   athkarId: string;
   thikrId: string;
@@ -65,6 +64,8 @@ class AthkarPlayer {
   private userStopping = false;
 
   private smartPauseTimer: ReturnType<typeof setTimeout> | null = null;
+  // Ends the silence's wait: true when it ran out, false when cut short.
+  private endSmartPause: ((ranOut: boolean) => void) | null = null;
 
   private constructor() {}
 
@@ -89,6 +90,12 @@ class AthkarPlayer {
     this.athkarStore.setPlayerState(state);
   }
 
+  /** Enters or leaves the silence between athkar, here and in the store. */
+  private setSmartPausing(on: boolean) {
+    this.isSmartPausing = on;
+    if (this.athkarStore.smartPausing !== on) this.athkarStore.setSmartPausing(on);
+  }
+
   private indexOf(track: TrackItem): number {
     // Track ids are `t<stepIndex>`, assigned in plan order at build time.
     return Number(track.id.slice(1));
@@ -109,6 +116,12 @@ class AthkarPlayer {
       });
       await nitroSession.ensureStarted();
       this.initialized = true;
+      // A queue holds one group order; a new order ends it, so audio and text agree.
+      useAthkarStore.subscribe((now, before) => {
+        if (now.settings.groupOrder !== before.settings.groupOrder && this.playlistId) {
+          void this.stop();
+        }
+      });
       await this.syncRate();
       log.d("Player", "athkar player initialized");
     } catch (error) {
@@ -132,7 +145,7 @@ class AthkarPlayer {
     this.manifest = manifest;
     this.sessionType = sessionType;
     this.clearSmartPauseTimer();
-    this.isSmartPausing = false;
+    this.setSmartPausing(false);
     this.advancing = false;
     this.stepIndex = 0;
     this.repeatDone = 0;
@@ -141,22 +154,23 @@ class AthkarPlayer {
 
     // Build the plan: one step per file, repeats kept as a count (not expanded).
     const plan: Step[] = [];
-    for (const athkar of athkarList) {
+    const groupOrder = this.athkarStore.settings.groupOrder;
+    const items = toSessionItems(athkarList, groupOrder);
+    for (const [i, athkar] of athkarList.entries()) {
       if (athkar.group) {
-        const rounds = Math.ceil(athkar.count / athkar.group.itemsPerRound);
-        for (let round = 0; round < rounds; round++) {
-          for (const audioId of athkar.group.audioIds) {
-            const file = manifest.files[audioId];
-            if (!file) continue;
-            const local = await audioDownloadManager.getLocalPath(reciterId, audioId);
-            plan.push({
-              athkarId: athkar.id,
-              thikrId: audioId,
-              url: local ?? file.url,
-              repeatTarget: 1,
-              isGroup: true,
-            });
-          }
+        // A step per count keeps step position equal to count; a partial group breaks that.
+        if (athkar.group.audioIds.some((id) => !manifest.files[id])) continue;
+        for (let count = 0; count < athkar.count; count++) {
+          const audioId = athkar.group.audioIds[textIndexAt(items[i], count)];
+          const file = manifest.files[audioId];
+          const local = await audioDownloadManager.getLocalPath(reciterId, audioId);
+          plan.push({
+            athkarId: athkar.id,
+            thikrId: audioId,
+            url: local ?? file.url,
+            repeatTarget: 1,
+            isGroup: true,
+          });
         }
         continue;
       }
@@ -207,13 +221,24 @@ class AthkarPlayer {
       await PlayerQueue.deletePlaylist(this.playlistId).catch(() => {});
     }
     const pid = await PlayerQueue.createPlaylist(`athkar-${sessionType}`);
-    await PlayerQueue.addTracksToPlaylist(pid, tracks);
-    await PlayerQueue.loadPlaylist(pid);
-    // Loop the current file; we advance to the next step explicitly once its
-    // repeats are counted. The player never auto-advances on its own.
-    await TrackPlayer.setRepeatMode("track");
+    try {
+      await PlayerQueue.addTracksToPlaylist(pid, tracks);
+      await PlayerQueue.loadPlaylist(pid);
+      // Loop the current file; we advance to the next step explicitly once its
+      // repeats are counted. The player never auto-advances on its own.
+      await TrackPlayer.setRepeatMode("track");
+    } catch (error) {
+      // A playlist that never loaded has no owner to delete it later.
+      await PlayerQueue.deletePlaylist(pid).catch(() => {});
+      throw error;
+    }
     await this.syncRate();
     this.playlistId = pid;
+    // The order subscriber sees only a loaded queue; this covers a change during the load.
+    if (this.athkarStore.settings.groupOrder !== groupOrder) {
+      await this.stop();
+      return;
+    }
 
     const first = plan[0];
     this.athkarStore.setSessionProgress({ current: 1, total: this.uniqueAthkarIds.length });
@@ -299,15 +324,16 @@ class AthkarPlayer {
     }
   }
 
-  async jumpTo(athkarId: string): Promise<void> {
-    if (!this.playlistId) return;
+  /** Plays the dhikr from its current count; false when no track started. */
+  async jumpTo(athkarId: string): Promise<boolean> {
+    if (!this.playlistId) return false;
     const stepIdxs: number[] = [];
     for (let i = 0; i < this.plan.length; i++) {
       if (this.plan[i].athkarId === athkarId) stepIdxs.push(i);
     }
     if (stepIdxs.length === 0) {
       log.w("Player", `jumpTo: athkarId ${athkarId} not found in plan`);
-      return;
+      return false;
     }
 
     // Resume at the recitation matching the current count.
@@ -331,7 +357,7 @@ class AthkarPlayer {
       "Player",
       `Start: ${athkarId} @ step ${target}, repeat ${resumeRepeat}/${this.plan[target].repeatTarget}`
     );
-    await this.playStep(target, true, null);
+    return this.playStep(target, true, null);
   }
 
   async startAndJumpTo(athkarId: string): Promise<void> {
@@ -359,25 +385,34 @@ class AthkarPlayer {
     }
 
     this.setPlayerState(PLAYER_STATE.LOADING);
-    await this.buildQueue(athkarList, manifest, selectedReciterId, currentType);
-    await this.jumpTo(athkarId);
+    try {
+      await this.buildQueue(athkarList, manifest, selectedReciterId, currentType);
+      if (await this.jumpTo(athkarId)) return;
+      log.w("Player", "startAndJumpTo: no track started");
+    } catch (error) {
+      log.w("Player", `startAndJumpTo failed: ${error instanceof Error ? error.message : error}`);
+    }
+    // A failed start leaves no queue and no loading dhikr, so the next can run.
+    await this.teardown();
   }
 
   // ─── Advancement (app-driven) ──────────────────────────────────────
 
   // Position the player on a step and play it. `athkarChanged` drives whether the
   // UI does a full athkar transition; `completedAthkarId` marks the prior athkar
-  // done (for the completion animation) on a natural advance.
+  // done (for the completion animation) on a natural advance. Resolves false
+  // when the player rejects the track.
   private async playStep(
     index: number,
     athkarChanged: boolean,
     completedAthkarId: string | null
-  ): Promise<void> {
+  ): Promise<boolean> {
     const step = this.plan[index];
-    if (!step) return;
+    if (!step) return false;
     this.stepIndex = index;
     this.lastPosition = 0;
     this.advancing = true;
+    let started = true;
     try {
       // Select then start: a lone command right after loadPlaylist is dropped
       // before the track is ready, so issue both.
@@ -385,10 +420,12 @@ class AthkarPlayer {
       await TrackPlayer.play();
     } catch (error) {
       log.w("Player", `playStep(${index}) failed: ${(error as Error)?.message}`);
+      started = false;
     } finally {
       this.advancing = false;
     }
     this.syncUI(step, athkarChanged, completedAthkarId);
+    return started;
   }
 
   // Manual navigation (next/previous, lock screen): reposition without counting.
@@ -426,16 +463,8 @@ class AthkarPlayer {
     // Smart pause only between different athkar, matching the reading rhythm.
     if (athkarChanged) {
       const pauseMs = this.getSmartPause(this.stepDuration);
-      if (pauseMs > 0) {
-        this.isSmartPausing = true;
-        this.setPlayerState(PLAYER_STATE.LOADING);
-        await TrackPlayer.pause();
-        await new Promise<void>((resolve) => {
-          this.smartPauseTimer = setTimeout(() => resolve(), pauseMs);
-        });
-        this.smartPauseTimer = null;
-        this.isSmartPausing = false;
-      }
+      // A silence cut short hands the step to whatever cut it.
+      if (pauseMs > 0 && !(await this.smartPause(pauseMs))) return;
     }
 
     this.repeatDone = 0;
@@ -552,7 +581,7 @@ class AthkarPlayer {
     this.repeatDone = 0;
     this.lastPosition = 0;
     this.stepDuration = 0;
-    this.isSmartPausing = false;
+    this.setSmartPausing(false);
     this.advancing = false;
 
     this.athkarStore.resetPlaybackState();
@@ -588,17 +617,44 @@ class AthkarPlayer {
     return getLocalizedName(reciter.name, i18n.language) || this.reciterId;
   }
 
+  /** Holds the silence between athkar; false if it was cut short. */
+  private async smartPause(ms: number): Promise<boolean> {
+    let end = null as ((ranOut: boolean) => void) | null;
+    this.setSmartPausing(true);
+    try {
+      this.setPlayerState(PLAYER_STATE.LOADING);
+      await TrackPlayer.pause();
+      return await new Promise<boolean>((resolve) => {
+        end = resolve;
+        this.endSmartPause = resolve;
+        this.smartPauseTimer = setTimeout(() => resolve(true), ms);
+      });
+    } finally {
+      // A cut has ended it already; a failed pause or the full wait ends here.
+      if (end === null || this.endSmartPause === end) {
+        this.endSmartPause = null;
+        this.smartPauseTimer = null;
+        this.setSmartPausing(false);
+      }
+    }
+  }
+
+  // A silence cut short never reaches its own end, so it ends here.
   private clearSmartPauseTimer() {
     if (this.smartPauseTimer) {
       clearTimeout(this.smartPauseTimer);
       this.smartPauseTimer = null;
+      this.endSmartPause?.(false);
+      this.endSmartPause = null;
+      this.setSmartPausing(false);
     }
   }
 
   // ─── Group Progress ──────────────────────────────────────────────
 
   private computeGroupProgress(athkarId: string, thikrId: string): void {
-    const { currentType, morningAthkarList, eveningAthkarList, currentProgress } = this.athkarStore;
+    const { currentType, morningAthkarList, eveningAthkarList, currentProgress, settings } =
+      this.athkarStore;
     const list = currentType === ATHKAR_TYPE.MORNING ? morningAthkarList : eveningAthkarList;
     const athkar = list.find((a) => a.id === athkarId);
 
@@ -613,14 +669,14 @@ class AthkarPlayer {
     const totalCount = progressItem?.totalCount ?? athkar.count;
 
     const groupIndex = group.audioIds.indexOf(thikrId);
-    const round = Math.floor(currentCount / group.itemsPerRound) + 1;
-    const totalRounds = Math.ceil(totalCount / group.itemsPerRound);
+    const [item] = toSessionItems([athkar], settings.groupOrder);
+    const { turn, of } = textTurnAt(item, currentCount);
 
     this.athkarStore.setGroupProgress({
       groupIndex: groupIndex !== -1 ? groupIndex : 0,
       itemsPerRound: group.itemsPerRound,
-      round,
-      totalRounds,
+      round: turn,
+      totalRounds: of,
       count: currentCount,
       totalCount,
     });

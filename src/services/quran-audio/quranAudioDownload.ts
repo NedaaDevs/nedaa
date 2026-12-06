@@ -153,31 +153,59 @@ const getSurahFilePath = (
 const activeTasks = new Map<string, DownloadTask>();
 const taskKey = (recitationId: string, surah: number): string => `${recitationId}:${surah}`;
 
+// The point a later call can resume from. iOS can end a transfer with no
+// resume data; the point the task was restored from then stands.
+const resumePointAfter = (
+  task: DownloadTask | null,
+  earlier: DownloadPauseState | null
+): DownloadPauseState | null => {
+  let state: DownloadPauseState | null = null;
+  try {
+    state = task?.savable() ?? null;
+  } catch {
+    state = null;
+  }
+  return state?.resumeData ? state : earlier;
+};
+
 // Download one gapless surah file, resumable like the mushaf image download.
 // `resume` is a previously-captured pause state; on interruption the returned
 // `resume` lets a later call continue from the byte offset instead of restarting.
-type SurahDownloadResult = { done: boolean; resume: DownloadPauseState | null };
+// `failed` tells an error apart from a pause; both can leave a resume point.
+// `onTransferEnd` runs once the transfer has ended, before the file is moved
+// into place: from then on there is no task left to pause.
+// `allowsCellularAccess` false keeps the iOS system transfer, new or resumed,
+// off mobile data while the app is away; it waits for Wi-Fi instead.
+type SurahDownloadOptions = {
+  allowsCellularAccess: boolean;
+  resume?: DownloadPauseState | null;
+  onProgress?: (fraction: number) => void;
+  onTransferEnd?: () => void;
+};
+type SurahDownloadResult = { done: boolean; resume: DownloadPauseState | null; failed?: boolean };
 const downloadSurahFile = async (
   recitation: QuranRecitation,
   surah: number,
   baseUrl: string,
-  resume?: DownloadPauseState | null,
-  onProgress?: (fraction: number) => void
+  { allowsCellularAccess, resume, onProgress, onTransferEnd }: SurahDownloadOptions
 ): Promise<SurahDownloadResult> => {
   const file = surahFile(recitation.id, surah, recitation.fileFormat);
   if (file.exists) return { done: true, resume: null };
   const dir = recitationDir(recitation.id);
-  if (!dir.exists) dir.create({ intermediates: true });
   const part = partFile(recitation.id, surah, recitation.fileFormat);
   const url = remoteSurahUrl(baseUrl, recitation, surah);
   const key = taskKey(recitation.id, surah);
   const options: DownloadTaskOptions = {
     headers: { "User-Agent": getUserAgent() },
+    allowsCellularAccess,
     onProgress: ({ bytesWritten, totalBytes }) =>
       onProgress?.(totalBytes > 0 ? bytesWritten / totalBytes : 0),
   };
   let task: DownloadTask | null = null;
+  // The resume point the current task was restored from, if any.
+  let resumedFrom = resume ?? null;
   try {
+    if (!dir.exists) dir.create({ intermediates: true });
     let result: File | null;
     if (resume) {
       try {
@@ -187,6 +215,7 @@ const downloadSurahFile = async (
       } catch {
         // Stale resume state — discard the partial and restart fresh.
         if (part.exists) part.delete();
+        resumedFrom = null;
         task = new DownloadTask(url, part, options);
         activeTasks.set(key, task);
         result = await task.downloadAsync();
@@ -199,7 +228,9 @@ const downloadSurahFile = async (
       result = await task.downloadAsync();
     }
     activeTasks.delete(key);
+    onTransferEnd?.();
     if (result) {
+      resumedFrom = null;
       // Promote the completed partial to its final, countable name.
       if (file.exists) file.delete();
       await part.move(file);
@@ -207,24 +238,12 @@ const downloadSurahFile = async (
       return { done: true, resume: null };
     }
     // Paused via pauseAsync — keep the partial file and hand back a resume state.
-    let paused: DownloadPauseState | null = null;
-    try {
-      paused = task.savable();
-    } catch {
-      paused = null;
-    }
     log.i("Download", `surah ${surah} paused for ${recitation.id}`);
-    return { done: false, resume: paused };
+    return { done: false, resume: resumePointAfter(task, resumedFrom) };
   } catch (error) {
     activeTasks.delete(key);
     log.w("Download", `surah ${surah} download failed: ${(error as Error)?.message}`);
-    let saved: DownloadPauseState | null = null;
-    try {
-      saved = task?.savable() ?? null;
-    } catch {
-      saved = null;
-    }
-    return { done: false, resume: saved };
+    return { done: false, resume: resumePointAfter(task, resumedFrom), failed: true };
   }
 };
 
@@ -261,12 +280,25 @@ const downloadedSurahs = (recitationId: string, fileFormat: string): number[] =>
   return out;
 };
 
+// Each saved surah with its size on disk, in surah order, from one listing.
+const savedSurahs = (
+  recitationId: string,
+  fileFormat: string
+): { surah: number; bytes: number }[] => {
+  const dir = recitationDir(recitationId);
+  if (!dir.exists) return [];
+  const re = new RegExp(`^(\\d+)\\.${fileFormat}$`);
+  const out: { surah: number; bytes: number }[] = [];
+  for (const entry of dir.list()) {
+    const m = (entry.uri.split("/").pop() ?? "").match(re);
+    if (m) out.push({ surah: Number(m[1]), bytes: (entry as File).size ?? 0 });
+  }
+  return out.sort((a, b) => a.surah - b.surah);
+};
+
 // Total bytes used by a reciter's saved surahs.
 const surahStorageBytes = (recitationId: string, fileFormat: string): number =>
-  downloadedSurahs(recitationId, fileFormat).reduce(
-    (sum, n) => sum + (surahFile(recitationId, n, fileFormat).size ?? 0),
-    0
-  );
+  savedSurahs(recitationId, fileFormat).reduce((sum, file) => sum + file.bytes, 0);
 
 const deleteAllSurahs = (recitationId: string, fileFormat: string): void => {
   for (const n of downloadedSurahs(recitationId, fileFormat)) {
@@ -285,6 +317,7 @@ export const quranAudioDownload = {
   pauseSurahDownload,
   deleteSurahFile,
   downloadedSurahs,
+  savedSurahs,
   surahStorageBytes,
   deleteAllSurahs,
 };

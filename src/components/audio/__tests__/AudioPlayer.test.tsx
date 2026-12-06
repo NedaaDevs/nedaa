@@ -1,0 +1,201 @@
+import { Component, createContext } from "react";
+import { AccessibilityInfo, Platform } from "react-native";
+import { fireEvent, screen, userEvent, within } from "@testing-library/react-native";
+
+import { AudioPlayer } from "@/components/audio/AudioPlayer";
+import {
+  AUDIO_PLAYER_PART,
+  AUDIO_PLAYER_STATE,
+  AUDIO_PROGRESS,
+  AUDIO_SOURCE,
+} from "@/constants/AudioPlayer";
+import { PlatformType } from "@/enums/app";
+import i18n from "@/localization/i18n";
+import { liveView } from "@/test-helpers/audioPlayerView";
+import { renderWithTheme } from "@/test-helpers/theme";
+import { type AudioLiveState, type AudioPlayerView, type AudioSource } from "@/types/audioPlayer";
+
+jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
+jest.mock("react-native-safe-area-context", () =>
+  jest.requireActual("@/test-helpers/safeAreaMock")
+);
+
+// Each mount reads its own screen's focus from the tree around it.
+const MockFocus = createContext(true);
+jest.mock("expo-router", () => ({
+  useIsFocused: () => jest.requireActual<typeof import("react")>("react").useContext(MockFocus),
+}));
+
+const mockView: { current: AudioPlayerView | null } = { current: null };
+jest.mock("@/hooks/useAudioPlayerView", () => ({ useAudioPlayerView: () => mockView.current }));
+
+const playing = (source: AudioSource, state: AudioLiveState = AUDIO_PLAYER_STATE.PLAYING) =>
+  liveView(state, {
+    source,
+    title: "Al-Kahf",
+    progress: { kind: AUDIO_PROGRESS.ITEMS, fraction: 0.5, caption: "Half" },
+  });
+
+beforeEach(() => {
+  mockView.current = null;
+});
+
+describe("AudioPlayer", () => {
+  it("draws nothing while no audio plays", async () => {
+    await renderWithTheme(<AudioPlayer />);
+
+    expect(screen.queryByTestId(AUDIO_PLAYER_PART.BAR)).toBeNull();
+  });
+
+  it("opens the sheet from the bar's body", async () => {
+    mockView.current = playing(AUDIO_SOURCE.QURAN);
+    await renderWithTheme(<AudioPlayer />);
+
+    expect(screen.queryByLabelText("Half")).toBeNull();
+    await userEvent.press(screen.getByTestId(AUDIO_PLAYER_PART.BAR_BODY));
+    expect(screen.getByLabelText("Half")).toBeOnTheScreen();
+  });
+
+  it("hands reader focus back to the bar once the sheet closes", async () => {
+    const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent").mockClear();
+    mockView.current = playing(AUDIO_SOURCE.QURAN);
+    await renderWithTheme(<AudioPlayer />);
+    const body = screen.getByTestId(AUDIO_PLAYER_PART.BAR_BODY);
+    await userEvent.press(body);
+
+    await userEvent.press(screen.getByLabelText(i18n.t("common.close")));
+
+    // jest's View mock hands a ref its component, props included.
+    const [node, event] = focus.mock.lastCall ?? [];
+    expect(event).toBe("focus");
+    expect(node instanceof Component && node.props.testID).toBe(AUDIO_PLAYER_PART.BAR_BODY);
+  });
+
+  it("starts closed after the audio that had the sheet open stops", async () => {
+    mockView.current = playing(AUDIO_SOURCE.QURAN);
+    const { rerender } = await renderWithTheme(<AudioPlayer />);
+    await userEvent.press(screen.getByTestId(AUDIO_PLAYER_PART.BAR_BODY));
+
+    mockView.current = null;
+    await rerender(<AudioPlayer />);
+    mockView.current = playing(AUDIO_SOURCE.ATHKAR);
+    await rerender(<AudioPlayer />);
+    expect(screen.queryByLabelText("Half")).toBeNull();
+  });
+
+  it("leaves the Quran out where the reader fills the screen", async () => {
+    mockView.current = playing(AUDIO_SOURCE.QURAN);
+    const { rerender } = await renderWithTheme(<AudioPlayer hideQuran />);
+    expect(screen.queryByTestId(AUDIO_PLAYER_PART.BAR)).toBeNull();
+
+    mockView.current = playing(AUDIO_SOURCE.ATHKAR);
+    await rerender(<AudioPlayer hideQuran />);
+    expect(screen.getByTestId(AUDIO_PLAYER_PART.BAR)).toBeOnTheScreen();
+  });
+
+  it.each([PlatformType.IOS, PlatformType.ANDROID])(
+    "speaks and is reached only on the screen in front, on %s",
+    async (os) => {
+      jest.replaceProperty(Platform, "OS", os);
+      const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockClear();
+      const both = () => (
+        <>
+          <MockFocus.Provider value={false}>
+            <AudioPlayer />
+          </MockFocus.Provider>
+          <AudioPlayer padBottomInset />
+        </>
+      );
+      mockView.current = playing(AUDIO_SOURCE.QURAN);
+      const { rerender } = await renderWithTheme(both());
+      // TalkBack's regions speak once laid out.
+      const voices = () =>
+        screen.queryAllByTestId(AUDIO_PLAYER_PART.VOICE, { includeHiddenElements: true });
+      for (const voice of voices()) {
+        await fireEvent(voice, "layout", { nativeEvent: { layout: {} } });
+      }
+
+      mockView.current = playing(AUDIO_SOURCE.QURAN, AUDIO_PLAYER_STATE.PAUSED);
+      await rerender(both());
+
+      const paused = i18n.t("audioPlayer.pausedOnly");
+      const spoken =
+        os === PlatformType.IOS
+          ? announce.mock.calls.filter(([said]) => said === paused)
+          : voices().filter((voice) => voice.props.accessibilityLabel === paused);
+      expect(spoken).toHaveLength(1);
+      const [behind, front] = screen.getAllByTestId(AUDIO_PLAYER_PART.BAR, {
+        includeHiddenElements: true,
+      });
+      expect(behind).not.toBeVisible();
+      expect(front).toBeVisible();
+    }
+  );
+  describe.each([PlatformType.IOS, PlatformType.ANDROID])("its one voice, on %s", (os) => {
+    const paused = i18n.t("audioPlayer.pausedOnly");
+    const all = { includeHiddenElements: true };
+    const voices = () => screen.queryAllByTestId(AUDIO_PLAYER_PART.VOICE, all);
+    const layOut = async () => {
+      for (const voice of voices()) {
+        await fireEvent(voice, "layout", { nativeEvent: { layout: {} } });
+      }
+    };
+    /** Each place the player said it from: the bar, the sheet, or iOS. */
+    const saidFrom = (announce: jest.SpyInstance, said: string) => {
+      if (os === PlatformType.IOS) return announce.mock.calls.filter(([s]) => s === said).length;
+      const bar = within(screen.getByTestId(AUDIO_PLAYER_PART.BAR, all));
+      const inBar = bar.queryAllByTestId(AUDIO_PLAYER_PART.VOICE, all);
+      return voices()
+        .filter((voice) => voice.props.accessibilityLabel === said)
+        .map((voice) => (inBar.includes(voice) ? "bar" : "sheet"));
+    };
+
+    beforeEach(() => jest.replaceProperty(Platform, "OS", os));
+
+    it("speaks from the sheet while it is open", async () => {
+      const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockClear();
+      mockView.current = playing(AUDIO_SOURCE.QURAN);
+      const { rerender } = await renderWithTheme(<AudioPlayer />);
+      await userEvent.press(screen.getByTestId(AUDIO_PLAYER_PART.BAR_BODY));
+      await layOut();
+
+      mockView.current = playing(AUDIO_SOURCE.QURAN, AUDIO_PLAYER_STATE.PAUSED);
+      await rerender(<AudioPlayer />);
+
+      expect(saidFrom(announce, paused)).toEqual(os === PlatformType.IOS ? 1 : ["sheet"]);
+    });
+
+    it("says nothing new as the sheet opens and closes", async () => {
+      const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+      mockView.current = playing(AUDIO_SOURCE.QURAN, AUDIO_PLAYER_STATE.PAUSED);
+      await renderWithTheme(<AudioPlayer />);
+      await layOut();
+      announce.mockClear();
+      const before = os === PlatformType.IOS ? 0 : ["bar"];
+      expect(saidFrom(announce, paused)).toEqual(before);
+
+      await userEvent.press(screen.getByTestId(AUDIO_PLAYER_PART.BAR_BODY));
+      await layOut();
+      expect(saidFrom(announce, paused)).toEqual(os === PlatformType.IOS ? 0 : []);
+
+      await userEvent.press(screen.getByLabelText(i18n.t("common.close")));
+      await layOut();
+      expect(saidFrom(announce, paused)).toEqual(os === PlatformType.IOS ? 0 : []);
+    });
+
+    it("speaks from the bar again once the sheet is closed", async () => {
+      const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockClear();
+      mockView.current = playing(AUDIO_SOURCE.QURAN);
+      const { rerender } = await renderWithTheme(<AudioPlayer />);
+      await userEvent.press(screen.getByTestId(AUDIO_PLAYER_PART.BAR_BODY));
+      await userEvent.press(screen.getByLabelText(i18n.t("common.close")));
+      await layOut();
+
+      mockView.current = playing(AUDIO_SOURCE.QURAN, AUDIO_PLAYER_STATE.PAUSED);
+      await rerender(<AudioPlayer />);
+
+      expect(saidFrom(announce, paused)).toEqual(os === PlatformType.IOS ? 1 : ["bar"]);
+    });
+  });
+});

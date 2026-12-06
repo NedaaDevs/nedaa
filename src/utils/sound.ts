@@ -1,9 +1,19 @@
+import * as ExpoAlarm from "expo-alarm";
+
 // Constants
-import { SOUND_ASSETS, isSoundKeyValid } from "@/constants/sounds";
+import {
+  ALARM_SOUND_KEYS,
+  BUNDLED_SOUNDS,
+  CONTENT_URI_SCHEME,
+  SOUND_ASSETS,
+  isSoundKeyValid,
+  IOS_ALARM_SOUND_PREFIX,
+} from "@/constants/sounds";
 
 // Types
-import type { NotificationType } from "@/types/notification";
-import type { SoundOption, SoundAsset } from "@/types/sound";
+import type { ConfigForType, NotificationType, PrayerNotificationType } from "@/types/notification";
+import type { TFunction } from "i18next";
+import type { PreviewSource, SoundAsset, SoundChoice, SoundOption } from "@/types/sound";
 import type { CustomSound } from "@/types/customSound";
 
 // Stores
@@ -13,6 +23,13 @@ import { useAthkarStore } from "@/stores/athkar";
 
 // Utils
 import { isCustomSoundKey } from "@/utils/customSoundHelpers";
+
+/** Whether a picked sound can be stored for this alert: bundled for it, or custom. */
+export const isNotificationSound = <T extends PrayerNotificationType>(
+  type: T,
+  value: string
+): value is ConfigForType<T>["sound"] =>
+  isCustomSoundKey(value) || (BUNDLED_SOUNDS[value]?.availableFor.includes(type) ?? false);
 
 // Type-safe helper to get available sounds
 export const getAvailableSounds = <T extends NotificationType>(type: T): SoundOption[] => {
@@ -32,8 +49,7 @@ export const getSoundAsset = <T extends NotificationType>(
   if (!isSoundKeyValid(type, soundKey)) {
     return null;
   }
-  const asset = SOUND_ASSETS[soundKey as keyof typeof SOUND_ASSETS];
-  return asset || null;
+  return BUNDLED_SOUNDS[soundKey] ?? null;
 };
 
 export const getNotificationSound = <T extends NotificationType>(
@@ -61,6 +77,21 @@ export const isSoundPreviewable = <T extends NotificationType>(
   return asset?.previewSource !== null;
 };
 
+// A preview never interrupts athkar playback.
+const isAthkarAudioActive = (): boolean => {
+  const athkarState = useAthkarStore.getState().playerState;
+  return athkarState === "playing" || athkarState === "loading";
+};
+
+/** An iOS alarm tone: a bundled file only the native alarm player resolves. */
+export type NativeAlarmSound = `${typeof IOS_ALARM_SOUND_PREFIX}${string}`;
+
+export const isNativeAlarmSound = (source: PreviewSource): source is NativeAlarmSound =>
+  typeof source === "string" && source.startsWith(IOS_ALARM_SOUND_PREFIX);
+
+/** The native alarm player loops, so its preview stops after this long. */
+export const NATIVE_PREVIEW_CAP_MS = 5_000;
+
 // Event emitter for state synchronization
 type SoundPreviewListener = () => void;
 
@@ -68,13 +99,23 @@ type SoundPreviewListener = () => void;
 // react-native-nitro-player starts a media playback service when its module initialises,
 // and a background process may not start one. Previews are a foreground-only concern, so
 // the player loads on demand and stays out of the notification-scheduling import graph.
-const loadAudioPreview = () => import("@/services/audio/previewPlayer");
+// A call-time require stays lazy and, unlike import(), resolves under Jest.
+const loadAudioPreview = async (): Promise<typeof import("@/services/audio/previewPlayer")> =>
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  require("@/services/audio/previewPlayer");
 
 class SoundPreviewManager {
   private static instance: SoundPreviewManager;
   private isPlaying: boolean = false;
   private currentSoundId: string | null = null;
+  /** Counts plays; an old play's stop, failure or end leaves a newer one. */
+  private playGeneration = 0;
   private listeners: Set<SoundPreviewListener> = new Set();
+  private watchingPlayer = false;
+  /** The play that started the native alarm sound; null when none did. */
+  private nativePlay: number | null = null;
+  private nativeCap: ReturnType<typeof setTimeout> | null = null;
+  private watchingNative = false;
 
   private constructor() {}
 
@@ -104,12 +145,6 @@ class SoundPreviewManager {
     soundKey: string,
     customSounds?: import("@/types/customSound").CustomSound[]
   ): Promise<void> {
-    // Guard: don't interrupt active athkar playback
-    const athkarState = useAthkarStore.getState().playerState;
-    if (athkarState === "playing" || athkarState === "loading") {
-      return;
-    }
-
     // Check if it's a custom sound
     const isCustom = isCustomSoundKey(soundKey);
 
@@ -118,28 +153,7 @@ class SoundPreviewManager {
       if (!customSound) return;
       if (!customSound.availableFor.includes(type)) return;
 
-      const soundId = `${type}.${soundKey}`;
-
-      try {
-        if (this.isPlaying) {
-          this.isPlaying = false;
-          this.currentSoundId = null;
-          this.notifyListeners();
-        }
-
-        this.isPlaying = true;
-        this.currentSoundId = soundId;
-        this.notifyListeners();
-
-        const { playPreview } = await loadAudioPreview();
-        await playPreview(customSound.contentUri);
-      } catch (error) {
-        console.error("[SoundPreview] Custom play failed:", error);
-        this.isPlaying = false;
-        this.currentSoundId = null;
-        this.notifyListeners();
-        throw error;
-      }
+      await this.playSource(`${type}.${soundKey}`, customSound.contentUri);
       return;
     }
 
@@ -150,43 +164,115 @@ class SoundPreviewManager {
     const soundSource = getPreviewSource(type, soundKey);
     if (!soundSource) return;
 
-    const soundId = `${type}.${soundKey}`;
+    await this.playSource(`${type}.${soundKey}`, soundSource);
+  }
+
+  /** Plays `source` as the one preview, known to listeners as `soundId`. */
+  async playSource(soundId: string, source: PreviewSource): Promise<void> {
+    if (isAthkarAudioActive()) return;
+
+    const generation = ++this.playGeneration;
+    this.isPlaying = true;
+    this.currentSoundId = soundId;
+    this.notifyListeners();
 
     try {
-      if (this.isPlaying) {
-        this.isPlaying = false;
-        this.currentSoundId = null;
-        this.notifyListeners();
+      await this.releaseNative();
+      if (isNativeAlarmSound(source)) {
+        await this.stopPlayer();
+        await this.startNative(source, generation);
+        return;
       }
-
-      this.isPlaying = true;
-      this.currentSoundId = soundId;
-      this.notifyListeners();
-
-      const { playPreview } = await loadAudioPreview();
-      await playPreview(soundSource);
+      const player = await loadAudioPreview();
+      this.watchPlayer(player);
+      await player.playPreview(source, generation);
     } catch (error) {
       console.error("[SoundPreview] Play failed:", error);
-      this.isPlaying = false;
-      this.currentSoundId = null;
-      this.notifyListeners();
+      if (generation === this.playGeneration) this.forceReset();
       throw error;
     }
   }
 
-  async stopPreview(): Promise<void> {
+  private async startNative(sound: NativeAlarmSound, generation: number): Promise<void> {
+    // A newer play took over while this one waited for the old sound to stop.
+    if (generation !== this.playGeneration) return;
+    // A sound already ringing is an alarm's, which a preview never takes over.
+    if (ExpoAlarm.isAlarmSoundPlaying()) {
+      this.forceReset();
+      return;
+    }
+    this.watchNative();
+    this.nativePlay = generation;
+    let started = false;
     try {
-      const { stopPreview } = await loadAudioPreview();
-      await stopPreview();
-      this.isPlaying = false;
-      this.currentSoundId = null;
-      this.notifyListeners();
+      started = await ExpoAlarm.startAlarmSound(sound);
+    } finally {
+      // A start that failed owns no sound to stop later.
+      if (!started && this.nativePlay === generation) this.nativePlay = null;
+    }
+    if (!started) {
+      if (generation === this.playGeneration) this.forceReset();
+      return;
+    }
+    if (this.nativePlay !== generation) {
+      // Released mid-start: silence it, unless a newer play owns it.
+      if (this.nativePlay === null) await ExpoAlarm.stopAlarmSound();
+      return;
+    }
+    this.nativeCap = setTimeout(() => {
+      if (this.nativePlay === generation) void this.stopPreview();
+    }, NATIVE_PREVIEW_CAP_MS);
+  }
+
+  /** Stops the native alarm sound only when a preview started it. */
+  private async releaseNative(): Promise<void> {
+    if (this.nativePlay === null) return;
+    this.nativePlay = null;
+    this.clearNativeCap();
+    await ExpoAlarm.stopAlarmSound();
+  }
+
+  private clearNativeCap(): void {
+    if (this.nativeCap !== null) clearTimeout(this.nativeCap);
+    this.nativeCap = null;
+  }
+
+  private watchNative(): void {
+    if (this.watchingNative) return;
+    this.watchingNative = true;
+    ExpoAlarm.addListener("onPlaybackFinished", () => {
+      if (this.nativePlay === null || this.nativePlay !== this.playGeneration) return;
+      this.nativePlay = null;
+      this.clearNativeCap();
+      this.forceReset();
+    });
+  }
+
+  /** A player never loaded has nothing to stop. */
+  private async stopPlayer(): Promise<void> {
+    if (!this.watchingPlayer) return;
+    const { stopPreview } = await loadAudioPreview();
+    await stopPreview();
+  }
+
+  // A preview that plays to its end sends no stop; its own finish clears it.
+  private watchPlayer(player: typeof import("@/services/audio/previewPlayer")): void {
+    if (this.watchingPlayer) return;
+    this.watchingPlayer = true;
+    player.addPreviewListener(({ didJustFinish, playId }) => {
+      if (didJustFinish && playId === this.playGeneration && this.isPlaying) this.forceReset();
+    });
+  }
+
+  async stopPreview(): Promise<void> {
+    const generation = this.playGeneration;
+    try {
+      await this.releaseNative();
+      await this.stopPlayer();
     } catch (error) {
       console.error("Error stopping sound preview:", error);
-      this.isPlaying = false;
-      this.currentSoundId = null;
-      this.notifyListeners();
     }
+    if (generation === this.playGeneration) this.forceReset();
   }
 
   isCurrentlyPlaying(soundId?: string): boolean {
@@ -235,6 +321,71 @@ export const getAvailableSoundsWithCustom = <T extends NotificationType>(
     }));
 
   return [...bundledSounds, ...customSoundOptions];
+};
+
+/** The bundled then custom sounds a notification type can use. */
+export const getSoundChoices = (
+  type: NotificationType,
+  customSounds: readonly CustomSound[],
+  t: TFunction
+): SoundChoice<string>[] => [
+  ...Object.entries(BUNDLED_SOUNDS).flatMap(([key, asset]) =>
+    asset?.availableFor.includes(type)
+      ? [{ value: key, label: t(asset.label), previewSource: asset.previewSource }]
+      : []
+  ),
+  ...customSounds
+    .filter((sound) => sound.availableFor.includes(type))
+    .map((sound) => ({ value: sound.id, label: sound.name, previewSource: sound.contentUri })),
+];
+
+/** The chosen sound's name, or unset when no option offers it. */
+export const chosenSoundLabel = <K extends string>(
+  options: readonly SoundChoice<K>[],
+  value: K,
+  t: TFunction
+): string =>
+  options.find((option) => option.value === value)?.label ?? t("prayerDetail.soundPicker.unset");
+
+/** The device's alarm sounds as choices, each listed once. */
+export const deviceSoundChoices = (
+  sounds: readonly { id: string; name: string }[]
+): SoundChoice<string>[] => {
+  const seen = new Set<string>();
+  return (
+    sounds
+      .filter(({ id }) => !seen.has(id) && Boolean(seen.add(id)))
+      // Android's URIs play in the preview player, iOS's tones in the native one.
+      .map(({ id, name }) => ({
+        value: id,
+        label: name,
+        previewSource: id.startsWith(CONTENT_URI_SCHEME) || isNativeAlarmSound(id) ? id : null,
+      }))
+  );
+};
+
+// An alarm stores a custom sound's URI: no JS runs when it fires.
+// A choice made outside the list stays listed, with nothing to preview.
+export const getAlarmSoundChoices = (
+  customSounds: readonly CustomSound[],
+  t: TFunction,
+  current: string,
+  deviceSounds: readonly SoundChoice<string>[] = []
+): SoundChoice<string>[] => {
+  const bundled: SoundChoice<string>[] = ALARM_SOUND_KEYS.map((key) => ({
+    value: key,
+    label: t(SOUND_ASSETS[key].label),
+    previewSource: SOUND_ASSETS[key].previewSource,
+  }));
+  const custom: SoundChoice<string>[] = customSounds.map((sound) => ({
+    value: sound.contentUri,
+    label: sound.name,
+    previewSource: sound.contentUri,
+  }));
+  if (![...bundled, ...custom, ...deviceSounds].some((option) => option.value === current)) {
+    bundled.push({ value: current, label: t("alarm.settings.systemSound"), previewSource: null });
+  }
+  return [...bundled, ...custom, ...deviceSounds];
 };
 
 /**

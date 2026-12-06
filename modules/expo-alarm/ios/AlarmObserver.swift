@@ -337,7 +337,7 @@ import AppIntents
             )
             let attributes = AlarmAttributes<NedaaAlarmMetadata>(
                 presentation: presentation,
-                tintColor: alarmType == "fajr" ? .orange : .green
+                tintColor: AlarmTint.color
             )
             let backupIntent = AlarmIntentFactory.stopIntent(
                 alarmId: originalAlarmId,

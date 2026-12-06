@@ -1,0 +1,256 @@
+import { StyleSheet } from "react-native";
+import { Gesture } from "react-native-gesture-handler";
+import { fireEvent, screen, userEvent } from "@testing-library/react-native";
+
+import { AudioPlayerSheet } from "@/components/audio/AudioPlayerSheet";
+import {
+  AUDIO_EXTRA,
+  AUDIO_PLAYER_PART,
+  AUDIO_PLAYER_STATE,
+  AUDIO_PROGRESS,
+  AUDIO_SOURCE,
+} from "@/constants/AudioPlayer";
+import { AppDirection } from "@/enums/app";
+import i18n from "@/localization/i18n";
+import { PHONE_APP_PAIRS, onPhone } from "@/test-helpers/nativeSurface";
+import { type AudioViewFields, failedView, liveView } from "@/test-helpers/audioPlayerView";
+import { renderWithTheme } from "@/test-helpers/theme";
+import { layOutSpans } from "@/test-helpers/yogaPlacement";
+import { type AudioLiveState, type AudioPlayerView } from "@/types/audioPlayer";
+
+jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
+jest.mock("react-native-safe-area-context", () =>
+  jest.requireActual("@/test-helpers/safeAreaMock")
+);
+
+const t = i18n.t.bind(i18n);
+
+// A quarter of the way in, so the fill and the thumb both sit off the edges.
+const DURATION = 120;
+const PROGRESS = 0.25;
+const TRACK_WIDTH = 300;
+
+/** The sheet's Kahf: steps, a reader link and one extra. */
+const sheetFields = (): Partial<AudioViewFields> => ({
+  source: AUDIO_SOURCE.QURAN,
+  title: "Surah Al-Kahf",
+  titleIsSurah: true,
+  reciter: "Abdullah Al-Zahrani",
+  subtitle: "Abdullah Al-Zahrani · From this device",
+  line: "Abdullah Al-Zahrani",
+  progress: {
+    kind: AUDIO_PROGRESS.TIME,
+    position: DURATION * PROGRESS,
+    duration: DURATION,
+    updatedAt: 0,
+    onSeek: jest.fn(),
+  },
+  onPlay: jest.fn(),
+  onPause: jest.fn(),
+  onStop: jest.fn(),
+  previous: { label: "Previous surah", onPress: jest.fn() },
+  next: { label: "Next surah", onPress: jest.fn() },
+  onOpenInReader: jest.fn(),
+  extras: [
+    {
+      key: AUDIO_EXTRA.AFTER_SURAH,
+      name: "After the surah",
+      value: "Stop",
+      options: [
+        { key: "stop", label: "Stop", selected: true, onSelect: jest.fn() },
+        { key: "advance", label: "Next surah", selected: false, onSelect: jest.fn() },
+      ],
+    },
+  ],
+});
+
+const makeView = (
+  state: AudioLiveState = AUDIO_PLAYER_STATE.PLAYING,
+  more: Partial<AudioViewFields> = {}
+) => liveView(state, { ...sheetFields(), ...more });
+
+const AFTER = `${AUDIO_PLAYER_PART.EXTRA}-${AUDIO_EXTRA.AFTER_SURAH}`;
+
+const onClose = jest.fn();
+const open = (view: AudioPlayerView) =>
+  renderWithTheme(<AudioPlayerSheet view={view} isOpen onClose={onClose} />);
+
+const styleOf = (testID: string) => StyleSheet.flatten(screen.getByTestId(testID).props.style);
+
+beforeEach(() => jest.clearAllMocks());
+
+describe("AudioPlayerSheet", () => {
+  it("closes and stops by name from its head row", async () => {
+    const view = makeView();
+    await open(view);
+
+    await userEvent.press(screen.getByLabelText(t("common.close")));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    await userEvent.press(screen.getByLabelText(t("common.stop")));
+    expect(view.onStop).toHaveBeenCalled();
+    // Both say their action in words, not only by an icon.
+    expect(screen.getByRole("button", { name: t("common.close") })).toHaveTextContent(
+      t("common.close")
+    );
+    expect(screen.getByRole("button", { name: t("common.stop") })).toHaveTextContent(
+      t("common.stop")
+    );
+  });
+
+  it("writes the title and the reciter, and the reciter is not a button", async () => {
+    await open(makeView());
+
+    expect(screen.getByText("Surah Al-Kahf")).toBeOnTheScreen();
+    const subtitle = screen.getByText("Abdullah Al-Zahrani · From this device");
+    expect(subtitle.props.accessibilityRole).not.toBe("button");
+    expect(screen.queryByRole("button", { name: /Abdullah/ })).toBeNull();
+  });
+
+  it("opens the reader, closing the sheet and leaving the audio", async () => {
+    const view = makeView();
+    await open(view);
+
+    await userEvent.press(screen.getByLabelText(t("audioPlayer.openInReader")));
+    expect(view.onOpenInReader).toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
+    expect(view.onStop).not.toHaveBeenCalled();
+  });
+
+  it("steps back and on, and leaves the steps out when there are none", async () => {
+    const view = makeView();
+    const { rerender } = await open(view);
+    await userEvent.press(screen.getByLabelText("Previous surah"));
+    await userEvent.press(screen.getByLabelText("Next surah"));
+    expect(view.previous!.onPress).toHaveBeenCalled();
+    expect(view.next!.onPress).toHaveBeenCalled();
+
+    await rerender(
+      <AudioPlayerSheet
+        view={makeView(AUDIO_PLAYER_STATE.PLAYING, {
+          previous: undefined,
+          next: undefined,
+          onOpenInReader: undefined,
+        })}
+        isOpen
+        onClose={onClose}
+      />
+    );
+    expect(screen.queryByLabelText("Previous surah")).toBeNull();
+    expect(screen.queryByLabelText(t("audioPlayer.openInReader"))).toBeNull();
+  });
+
+  it("opens a setting's list in place, with Back, and returns after a choice", async () => {
+    const view = makeView();
+    await open(view);
+
+    await userEvent.press(screen.getByTestId(AFTER));
+    expect(screen.getByLabelText(t("common.back"))).toBeOnTheScreen();
+    expect(screen.queryByText("Surah Al-Kahf")).toBeNull();
+
+    await userEvent.press(screen.getByText("Next surah"));
+    expect(view.extras[0].options[1].onSelect).toHaveBeenCalled();
+    expect(screen.getByText("Surah Al-Kahf")).toBeOnTheScreen();
+  });
+
+  it("names a setting and its value on its control, and says it lists choices", async () => {
+    await open(makeView());
+
+    const control = screen.getByTestId(AFTER);
+    expect(control.props.accessibilityLabel).toBe("After the surah, Stop");
+    expect(control.props.accessibilityHint).toBe(t("a11y.audioPlayer.extraHint"));
+  });
+
+  it("puts the failure and Try again in the progress slot", async () => {
+    const view = failedView(sheetFields(), { help: "Check the connection." });
+    await open(view);
+
+    const title = screen.getByText("Could not play this surah");
+    expect(title).toBeOnTheScreen();
+    // The bar speaks the failure; the sheet only writes it.
+    expect(title.parent?.parent?.props.accessibilityLiveRegion).toBeUndefined();
+    expect(screen.getByText("Check the connection.")).toBeOnTheScreen();
+    expect(screen.queryByTestId(AUDIO_PLAYER_PART.SEEK_FILL)).toBeNull();
+    await userEvent.press(screen.getByLabelText(t("audioPlayer.tryAgain")));
+    expect(view.error!.onRetry).toHaveBeenCalled();
+    // Try again is said once; play rests until the audio can play.
+    expect(screen.getByTestId(AUDIO_PLAYER_PART.PLAY)).toBeDisabled();
+  });
+
+  it("writes how far a list of items has come once, read as one progress bar", async () => {
+    const line = "Thikr 3 of 24 · 2 / 3 repeats";
+    await open(
+      makeView(AUDIO_PLAYER_STATE.PLAYING, {
+        source: AUDIO_SOURCE.ATHKAR,
+        titleIsSurah: false,
+        line,
+        progress: { kind: AUDIO_PROGRESS.ITEMS, fraction: 3 / 24, caption: line },
+      })
+    );
+
+    expect(screen.getAllByText(line, { includeHiddenElements: true })).toHaveLength(1);
+    const bar = screen.getByRole("progressbar", { name: line });
+    expect(bar.props.accessible).toBe(true);
+    expect(screen.queryByText(line)).toBeNull();
+  });
+
+  it.each([
+    ["seeks by screen reader once the audio is ready", AUDIO_PLAYER_STATE.PLAYING, 1],
+    ["holds a screen reader's seek while the audio loads", AUDIO_PLAYER_STATE.LOADING, 0],
+  ] as const)("%s", async (_, state, seeks) => {
+    const view = makeView(state);
+    await open(view);
+
+    await fireEvent(screen.getByLabelText(t("a11y.quran.listen.seek")), "accessibilityAction", {
+      nativeEvent: { actionName: "increment" },
+    });
+    expect(
+      view.progress.kind === AUDIO_PROGRESS.TIME && view.progress.onSeek
+    ).toHaveBeenCalledTimes(seeks);
+  });
+
+  it("keeps one seek gesture while only the time moves", async () => {
+    const pan = jest.spyOn(Gesture, "Pan");
+    const view = makeView();
+    const { rerender } = await open(view);
+    const built = pan.mock.calls.length;
+
+    const later = { ...view, progress: { ...view.progress, position: DURATION / 2 } };
+    await rerender(<AudioPlayerSheet view={later} isOpen onClose={onClose} />);
+
+    expect(pan.mock.calls.length).toBe(built);
+    pan.mockRestore();
+  });
+
+  it("writes Paused alone under the title while paused", async () => {
+    await open(makeView(AUDIO_PLAYER_STATE.PAUSED));
+
+    expect(screen.getByText(t("audioPlayer.pausedOnly"))).toBeOnTheScreen();
+    expect(screen.queryByText(t("audioPlayer.paused", { line: "Abdullah Al-Zahrani" }))).toBeNull();
+  });
+
+  it.each(PHONE_APP_PAIRS)(
+    "runs the seek bar left to right on a $phone phone in a $app app",
+    async ({ phone, app }) => {
+      await renderWithTheme(<AudioPlayerSheet view={makeView()} isOpen onClose={onClose} />, {
+        isRTL: app === AppDirection.RTL,
+      });
+
+      const [, fill, thumb] = await layOutSpans(
+        {
+          style: { width: TRACK_WIDTH },
+          children: [
+            { style: onPhone(styleOf(AUDIO_PLAYER_PART.SEEK_FILL), phone) },
+            { style: onPhone(styleOf(AUDIO_PLAYER_PART.SEEK_THUMB), phone) },
+          ],
+        },
+        // The track is laid out left to right whatever the app's direction.
+        AppDirection.LTR
+      );
+
+      expect(fill.left).toBeCloseTo(0);
+      expect(fill.width).toBeCloseTo(TRACK_WIDTH * PROGRESS);
+      expect(thumb.left + thumb.width / 2).toBeCloseTo(fill.left + fill.width);
+    }
+  );
+});

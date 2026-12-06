@@ -1,206 +1,175 @@
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Platform, Linking, View } from "react-native";
-import { useState, useEffect, useCallback } from "react";
+import { Platform } from "react-native";
+import { useState, useEffect, useCallback, type ReactNode } from "react";
 import { router } from "expo-router";
-import * as Application from "expo-application";
-
-import { Box } from "@/components/ui/box";
-import { Card } from "@/components/ui/card";
-import { VStack } from "@/components/ui/vstack";
-import { HStack } from "@/components/ui/hstack";
-import { Text } from "@/components/ui/text";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Icon } from "@/components/ui/icon";
-import { Pressable } from "@/components/ui/pressable";
-import { Background } from "@/components/ui/background";
-import { Divider } from "@/components/ui/divider";
-import { Spinner } from "@/components/ui/spinner";
-import { Modal, ModalBackdrop, ModalContent, ModalBody } from "@/components/ui/modal";
-import TopBar from "@/components/TopBar";
-import ReportProblemModal from "@/components/ReportProblemModal";
-
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  ChevronRight,
-  ChevronLeft,
-  Sun,
-  Calendar,
-  Bell,
-  Clock,
-  Maximize,
+  Activity,
   BatteryCharging,
-  MessageSquareWarning,
-  BellOff,
-  ClockAlert,
-  VolumeOff,
-  ShieldAlert,
-  CircleHelp,
+  Bell,
+  Calendar,
+  Clock,
   Layers,
+  MapPin,
+  Maximize,
+  MessageSquareWarning,
+  ShieldAlert,
+  ShieldCheck,
+  Sun,
+  Volume1,
+  type LucideIcon,
 } from "lucide-react-native";
 
-import { ScheduledAlarmType } from "@/enums/alarm";
-import { SOUND_ASSETS } from "@/constants/sounds";
-import { AlarmTypeSettings } from "@/types/alarm";
-import { useAlarmSettingsStore } from "@/stores/alarmSettings";
-import { useAlarmStore } from "@/stores/alarm";
-import { useAlarmStreakStore } from "@/stores/alarmStreak";
-import { useDebugModeStore } from "@/stores/debugMode";
-import { usePreferencesStore } from "@/stores/preferences";
-import { useRTL } from "@/contexts/RTLContext";
+import { AlarmGatePage } from "@/components/alarm/hub/AlarmGatePage";
+import { AlarmHubRow } from "@/components/alarm/hub/AlarmHubRow";
+import { AlarmIssueSheet } from "@/components/alarm/hub/AlarmIssueSheet";
+import { FajrAlarmHero } from "@/components/alarm/hub/FajrAlarmHero";
+import ReportProblemModal from "@/components/ReportProblemModal";
+import { Box } from "@/components/ui/box";
+import { Button } from "@/components/ui/button";
+import { ICON_TILE_TONE } from "@/components/ui/icon-tile";
+import { ListGroup } from "@/components/ui/list-group";
+import { ListRow, LIST_ROW_VARIANT } from "@/components/ui/list-row";
+import { NoticeCard, NOTICE_LINE } from "@/components/ui/notice-card";
+import { ScreenContent } from "@/components/ui/screen-content";
+import { Section } from "@/components/ui/section";
+import { ScreenHeader } from "@/components/ui/screen-header";
+import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
+import { Spinner } from "@/components/ui/spinner";
+import { VStack } from "@/components/ui/vstack";
+import {
+  ALARM_PERMISSION,
+  ALARM_PERMISSION_TITLE_KEY,
+  ALARM_TYPE,
+  alarmSettingsHref,
+  isNeededPermission,
+  type AlarmPermissionId,
+} from "@/constants/Alarm";
+import { ALARM_HUB_PART, ALARM_ISSUE_LABEL_KEY } from "@/constants/AlarmHub";
+import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { E2E_ID } from "@/constants/E2E";
+import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
+import { SECTION_KIND } from "@/constants/Section";
+import { BUNDLED_SOUNDS } from "@/constants/sounds";
+import { PlatformType } from "@/enums/app";
+import { useAlarmArmed } from "@/hooks/useAlarmArmed";
+import { useAlarmOn } from "@/hooks/useAlarmOn";
 import { useAppVisibility } from "@/hooks/useAppVisibility";
 import { useHaptic } from "@/hooks/useHaptic";
-
+import { useVerifiedPlace } from "@/hooks/useVerifiedPlace";
+import { useAlarmSettingsStore } from "@/stores/alarmSettings";
+import { useDebugModeStore } from "@/stores/debugMode";
+import { AlarmTypeSettings } from "@/types/alarm";
 import {
-  isAlarmKitAvailable,
-  getAuthorizationStatus,
-  requestAuthorization,
-  canScheduleExactAlarms,
-  requestExactAlarmPermission,
-  canUseFullScreenIntent,
-  requestFullScreenIntentPermission,
-  isBatteryOptimizationExempt,
-  requestBatteryOptimizationExemption,
-  canDrawOverlays,
-  requestDrawOverlaysPermission,
-} from "expo-alarm";
-
-import { checkPermissions, requestNotificationPermission } from "@/utils/notifications";
-import { PermissionStatus } from "expo-notifications";
-
-import { PlatformType } from "@/enums/app";
+  readAlarmPermissions,
+  requestAlarmPermission,
+  type AlarmPermission,
+} from "@/utils/alarmPermissions";
 import {
   getAlarmDiagnosticReport,
   getAlarmSummary,
   copyAlarmReport,
   type IssueCategory,
 } from "@/utils/alarmReport";
+import { formatNumberToLocale } from "@/utils/number";
+import { taskName } from "@/utils/taskRun";
 
-interface PermissionItem {
-  id: string;
-  icon: typeof Bell;
-  titleKey: string;
-  descriptionKey: string;
-  granted: boolean;
-  canRequestInApp: boolean;
-  onRequest: () => Promise<void> | void;
-}
-
-const openAppSettings = () => {
-  if (Platform.OS === PlatformType.IOS) {
-    Linking.openURL("app-settings:");
-  } else {
-    Linking.openSettings();
-  }
+// Titles are ALARM_PERMISSION_TITLE_KEY's: one name per permission.
+const PERMISSION_COPY: Record<AlarmPermissionId, { icon: LucideIcon; descriptionKey: string }> = {
+  [ALARM_PERMISSION.ALARMKIT]: {
+    icon: Bell,
+    descriptionKey: "alarm.permission.ios.alarmkit.description",
+  },
+  [ALARM_PERMISSION.LIVE_ACTIVITIES]: {
+    icon: Activity,
+    descriptionKey: "alarm.permission.ios.liveActivities.description",
+  },
+  [ALARM_PERMISSION.NOTIFICATIONS]: {
+    icon: Bell,
+    descriptionKey: "alarm.permission.android.notifications.description",
+  },
+  [ALARM_PERMISSION.EXACT_ALARM]: {
+    icon: Clock,
+    descriptionKey: "alarm.permission.android.exactAlarm.description",
+  },
+  [ALARM_PERMISSION.FULL_SCREEN]: {
+    icon: Maximize,
+    descriptionKey: "alarm.permission.android.fullScreen.description",
+  },
+  [ALARM_PERMISSION.OVERLAY]: {
+    icon: Layers,
+    descriptionKey: "alarm.permission.android.overlay.description",
+  },
+  [ALARM_PERMISSION.BATTERY]: {
+    icon: BatteryCharging,
+    descriptionKey: "alarm.permission.android.battery.description",
+  },
 };
 
-const openNotificationSettings = () => {
-  if (Platform.OS === PlatformType.ANDROID) {
-    Linking.sendIntent("android.settings.APP_NOTIFICATION_SETTINGS", [
-      {
-        key: "android.provider.extra.APP_PACKAGE",
-        value: Application.applicationId ?? "dev.nedaa.android",
-      },
-    ]).catch(() => Linking.openSettings());
-  } else {
-    openAppSettings();
-  }
-};
-
-const formatAlarmTime = (
-  triggerTime: number,
-  t: (key: string, options?: Record<string, string>) => string,
-  locale: string,
-  use24HourTime: boolean
-): string | null => {
-  if (!triggerTime) return null;
-  const triggerDate = new Date(triggerTime);
-  if (triggerDate.getTime() <= Date.now()) return null;
-
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const tomorrow = new Date(today.getTime() + 86400000);
-  const triggerDay = new Date(
-    triggerDate.getFullYear(),
-    triggerDate.getMonth(),
-    triggerDate.getDate()
-  );
-
-  let day: string;
-  if (triggerDay.getTime() === today.getTime()) {
-    day = t("alarm.settings.today");
-  } else if (triggerDay.getTime() === tomorrow.getTime()) {
-    day = t("alarm.settings.tomorrow");
-  } else {
-    day = triggerDate.toLocaleDateString(locale, { weekday: "long" });
-  }
-
-  const time = triggerDate.toLocaleTimeString(locale, {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: !use24HourTime,
-  });
-
-  return t("alarm.settings.firesAt", { day, time });
-};
-
-// One-line config digest: challenge type (+count) · sound name.
-const formatConfigSummary = (
-  settings: AlarmTypeSettings,
-  t: (key: string, options?: Record<string, string | number>) => string
-): string => {
-  const { challenge, sound } = settings;
-  const challengeLabel = t(`alarm.challenge.${challenge.type}`);
-  const countPart = challenge.type !== "none" && challenge.count > 1 ? ` ×${challenge.count}` : "";
-  const asset = SOUND_ASSETS[sound as keyof typeof SOUND_ASSETS];
+/** The alarm's wake-up tasks, by name or by count, then its sound. */
+const formatConfigSummary = (settings: AlarmTypeSettings, t: TFunction): string => {
+  const { tasks, sound } = settings;
+  const [first] = tasks;
+  const taskPart =
+    tasks.length > 1
+      ? t("alarm.task.count", { count: tasks.length })
+      : first
+        ? taskName(first, t)
+        : t("alarm.task.none");
+  const asset = BUNDLED_SOUNDS[sound];
   const soundName = asset ? t(asset.label) : t("alarm.settings.systemSound");
-  return `${challengeLabel}${countPart} · ${soundName}`;
+  return formatNumberToLocale(`${taskPart} · ${soundName}`);
+};
+
+/** The Alarms screen's sky, header and scrolling body, in every state. */
+const AlarmHubFrame = ({ subtitle, children }: { subtitle?: string; children: ReactNode }) => {
+  const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
+
+  return (
+    <ScreenSky>
+      {/* The sky runs under the status bar; the content pads itself clear of it. */}
+      <SkyScrollView
+        contentContainerStyle={{
+          flexGrow: 1,
+          paddingTop: insets.top,
+          paddingBottom: insets.bottom,
+        }}>
+        <SkyOccluder column>
+          <ScreenHeader
+            title={t("alarm.settings.title")}
+            subtitle={subtitle}
+            back={{ fallback: BACK_DESTINATION.SETTINGS }}
+          />
+        </SkyOccluder>
+        {children}
+      </SkyScrollView>
+    </ScreenSky>
+  );
 };
 
 const AlarmSettings = () => {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { fajr, friday } = useAlarmSettingsStore();
-  const fajrStreak = useAlarmStreakStore((s) => s.streak);
-  const scheduledAlarms = useAlarmStore((s) => s.scheduledAlarms);
-  const fajrAlarm = Object.values(scheduledAlarms).find(
-    (a) => a.alarmType === ScheduledAlarmType.FAJR
-  );
-  const jummahAlarm = Object.values(scheduledAlarms).find(
-    (a) => a.alarmType === ScheduledAlarmType.JUMMAH
-  );
-  const { isRTL } = useRTL();
+  const fajrOn = useAlarmOn(ALARM_TYPE.FAJR);
+  const fridayOn = useAlarmOn(ALARM_TYPE.FRIDAY);
   const isDebugMode = useDebugModeStore((s) => s.isEnabled);
-  const use24HourTime = usePreferencesStore((s) => s.use24HourTime);
   const { becameActiveAt } = useAppVisibility();
-  const hapticMedium = useHaptic("medium");
+  const hapticMedium = useHaptic(HAPTIC_FEEDBACK.MEDIUM);
+  const verifiedPlace = useVerifiedPlace();
+  const fajrArmed = useAlarmArmed(ALARM_TYPE.FAJR);
+  const fridayArmed = useAlarmArmed(ALARM_TYPE.FRIDAY);
 
   const [isCheckingPermissions, setIsCheckingPermissions] = useState(true);
-  const [permissions, setPermissions] = useState<PermissionItem[]>([]);
-  const [skipGate, setSkipGate] = useState(false);
-  const [categoryModalOpen, setCategoryModalOpen] = useState(false);
-  const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [permissions, setPermissions] = useState<AlarmPermission[]>([]);
+  // Improvements passed with Not now; this visit only, the next one asks again.
+  const [passed, setPassed] = useState<ReadonlySet<AlarmPermissionId>>(() => new Set());
+  const [issueSheetOpen, setIssueSheetOpen] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<IssueCategory | null>(null);
 
-  const issueOptions: { category: IssueCategory; icon: typeof Bell; labelKey: string }[] = [
-    { category: "alarm_not_firing", icon: BellOff, labelKey: "alarm.report.alarmNotFiring" },
-    { category: "wrong_time", icon: ClockAlert, labelKey: "alarm.report.wrongTime" },
-    { category: "no_sound", icon: VolumeOff, labelKey: "alarm.report.noSound" },
-    { category: "cant_dismiss", icon: ShieldAlert, labelKey: "alarm.report.cantDismiss" },
-    { category: "other", icon: CircleHelp, labelKey: "alarm.report.other" },
-  ];
-
-  const handleCategorySelect = (category: IssueCategory) => {
-    setSelectedCategory(category);
-    setCategoryModalOpen(false);
-    setShareModalOpen(true);
-  };
-
-  const closeShareModal = () => {
-    setShareModalOpen(false);
-    setSelectedCategory(null);
-  };
-
   const emailSubject = selectedCategory
-    ? `Nedaa Alarm: ${t(issueOptions.find((o) => o.category === selectedCategory)?.labelKey ?? "alarm.report.other")}`
+    ? `Nedaa Alarm: ${t(ALARM_ISSUE_LABEL_KEY[selectedCategory])}`
     : "Nedaa Alarm";
 
   const getReportText = useCallback(
@@ -214,450 +183,207 @@ const AlarmSettings = () => {
     await copyAlarmReport(selectedCategory ?? undefined);
   }, [selectedCategory]);
 
-  const allGranted = permissions.length === 0 || permissions.every((p) => p.granted);
-  const pendingPermissions = permissions.filter((p) => !p.granted);
-  const currentPermission = pendingPermissions[0];
-  const totalCount = permissions.length;
+  // A missing needed item blocks the alarms; only an improvement can be passed.
+  const currentPermission = permissions.find(({ id, granted }) => !granted && !passed.has(id));
+  // An empty list means the device cannot ring alarms, so it is not ready.
+  const deviceReady = permissions.length > 0 && permissions.every(({ granted }) => granted);
+  const anySkipped = passed.size > 0;
 
-  // Named function expression so the recursive onRequest rebuild resolves via
-  // the function's own binding, not the outer const (which is still
-  // initializing at that point in the closure).
-  const buildIOSPermission = useCallback(function buildIOSPermission(
-    granted: boolean,
-    isDenied: boolean
-  ): PermissionItem {
-    return {
-      id: "alarmkit",
-      icon: Bell,
-      titleKey: "alarm.permission.ios.alarmkit.title",
-      descriptionKey: "alarm.permission.ios.alarmkit.description",
-      granted,
-      canRequestInApp: !isDenied,
-      onRequest: async () => {
-        const result = await requestAuthorization();
-        const nowGranted = result === "authorized";
-        const nowDenied = result === "denied";
-        if (nowDenied && isDenied) {
-          openAppSettings();
-        }
-        setPermissions([buildIOSPermission(nowGranted, nowDenied)]);
-      },
-    };
-  }, []);
-
-  const checkAllPermissions = useCallback(async () => {
-    setIsCheckingPermissions(true);
-
-    if (Platform.OS === PlatformType.IOS) {
-      const alarmKitAvail = await isAlarmKitAvailable();
-      if (!alarmKitAvail) {
-        setSkipGate(true);
-        setIsCheckingPermissions(false);
-        return;
-      }
-
-      const status = await getAuthorizationStatus();
-      setPermissions([buildIOSPermission(status === "authorized", status === "denied")]);
-    } else {
-      const items: PermissionItem[] = [];
-
-      const { status: notifStatus } = await checkPermissions();
-      const notifGranted = notifStatus === PermissionStatus.GRANTED;
-      items.push({
-        id: "notifications",
-        icon: Bell,
-        titleKey: "alarm.permission.android.notifications.title",
-        descriptionKey: "alarm.permission.android.notifications.description",
-        granted: notifGranted,
-        canRequestInApp: notifStatus === PermissionStatus.UNDETERMINED,
-        onRequest:
-          notifStatus === PermissionStatus.UNDETERMINED
-            ? async () => {
-                await requestNotificationPermission();
-                await checkAllPermissions();
-              }
-            : openNotificationSettings,
-      });
-
-      const exactGranted = canScheduleExactAlarms();
-      items.push({
-        id: "exactAlarm",
-        icon: Clock,
-        titleKey: "alarm.permission.android.exactAlarm.title",
-        descriptionKey: "alarm.permission.android.exactAlarm.description",
-        granted: exactGranted,
-        canRequestInApp: false,
-        onRequest: () => {
-          requestExactAlarmPermission();
-        },
-      });
-
-      const fullScreenGranted = canUseFullScreenIntent();
-      items.push({
-        id: "fullScreen",
-        icon: Maximize,
-        titleKey: "alarm.permission.android.fullScreen.title",
-        descriptionKey: "alarm.permission.android.fullScreen.description",
-        granted: fullScreenGranted,
-        canRequestInApp: false,
-        onRequest: () => {
-          requestFullScreenIntentPermission();
-        },
-      });
-
-      // Without this the challenge overlay silently stops itself and the alarm falls back
-      // to a notification, so it belongs beside the other alarm permissions.
-      const overlayGranted = canDrawOverlays();
-      items.push({
-        id: "overlay",
-        icon: Layers,
-        titleKey: "alarm.permission.android.overlay.title",
-        descriptionKey: "alarm.permission.android.overlay.description",
-        granted: overlayGranted,
-        canRequestInApp: false,
-        onRequest: () => {
-          requestDrawOverlaysPermission();
-        },
-      });
-
-      const batteryGranted = isBatteryOptimizationExempt();
-      items.push({
-        id: "battery",
-        icon: BatteryCharging,
-        titleKey: "alarm.permission.android.battery.title",
-        descriptionKey: "alarm.permission.android.battery.description",
-        granted: batteryGranted,
-        canRequestInApp: false,
-        onRequest: () => {
-          requestBatteryOptimizationExemption();
-        },
-      });
-
-      setPermissions(items);
-    }
-
-    setIsCheckingPermissions(false);
-  }, [buildIOSPermission]);
-
+  // Re-read on every return to the app: most grants happen in system settings.
   useEffect(() => {
-    checkAllPermissions();
-  }, [becameActiveAt, checkAllPermissions]);
+    let active = true;
+    readAlarmPermissions().then((read) => {
+      if (!active) return;
+      setPermissions(read);
+      setIsCheckingPermissions(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [becameActiveAt]);
 
-  const handlePermissionRequest = async (item: PermissionItem) => {
+  const handlePermissionRequest = async (permission: AlarmPermission) => {
     hapticMedium();
-    await item.onRequest();
+    await requestAlarmPermission(permission);
+    // An in-app prompt answers here; a settings screen answers on return.
+    setPermissions(await readAlarmPermissions());
   };
 
-  const alarmTypes = [
+  const alarms = [
     {
-      type: "fajr",
+      type: ALARM_TYPE.FAJR,
       title: t("alarm.settings.fajrAlarm"),
-      description: t("alarm.settings.fajrDescription"),
       icon: Sun,
-      enabled: fajr.enabled,
-      firesAt:
-        fajr.enabled && fajrAlarm
-          ? formatAlarmTime(fajrAlarm.triggerTime, t, i18n.language, use24HourTime)
-          : null,
-      configSummary: formatConfigSummary(fajr, t),
-      streakLabel: fajrStreak >= 2 ? t("alarm.settings.streakStat", { count: fajrStreak }) : null,
+      on: fajrOn,
+      summary: formatConfigSummary(fajr, t),
     },
     {
-      type: "friday",
+      type: ALARM_TYPE.FRIDAY,
       title: t("alarm.settings.fridayAlarm"),
-      description: t("alarm.settings.fridayDescription"),
       icon: Calendar,
-      enabled: friday.enabled,
-      firesAt:
-        friday.enabled && jummahAlarm
-          ? formatAlarmTime(jummahAlarm.triggerTime, t, i18n.language, use24HourTime)
-          : null,
-      configSummary: formatConfigSummary(friday, t),
-      streakLabel: null,
+      on: fridayOn,
+      summary: formatConfigSummary(friday, t),
     },
   ];
 
-  if (isCheckingPermissions) {
+  // Alarms ring at the city's times, so it comes first unless one is armed.
+  if (!verifiedPlace && !fajrArmed && !fridayArmed) {
     return (
-      <Background>
-        <TopBar title="alarm.settings.title" href="/settings" backOnClick />
-        <Box flex={1} alignItems="center" justifyContent="center" padding="$4">
-          <Spinner size="large" />
-        </Box>
-      </Background>
+      <AlarmHubFrame>
+        <AlarmGatePage
+          icon={MapPin}
+          title={t("alarm.settings.cityNeeded.title")}
+          body={t("alarm.settings.cityNeeded.body")}
+          action={{
+            label: t("alarm.settings.cityNeeded.action"),
+            hint: t("a11y.today.locationHint"),
+            testID: E2E_ID.ALARM_CHOOSE_CITY,
+            onPress: () => router.push(BACK_DESTINATION.SETTINGS_LOCATION.href),
+          }}
+        />
+      </AlarmHubFrame>
     );
   }
 
-  if (!allGranted && !skipGate && currentPermission) {
+  if (isCheckingPermissions) {
     return (
-      <Background>
-        <TopBar title="alarm.settings.title" href="/settings" backOnClick />
-        <VStack flex={1} alignItems="center" justifyContent="center" paddingHorizontal="$8">
-          <VStack alignItems="center" width="100%" maxWidth={320} gap="$5">
-            <Box
-              width={96}
-              height={96}
-              borderRadius={999}
-              backgroundColor="$backgroundInfo"
-              alignItems="center"
-              justifyContent="center">
-              <Icon as={currentPermission.icon} size="xl" color="$info" />
-            </Box>
+      <AlarmHubFrame>
+        <Box flex={1} alignItems="center" justifyContent="center" padding="$4">
+          <Spinner size="large" />
+        </Box>
+      </AlarmHubFrame>
+    );
+  }
 
-            <VStack gap="$2" alignItems="center">
-              <Text size="2xl" bold color="$typography" textAlign="center">
-                {t(currentPermission.titleKey)}
-              </Text>
-              <Text size="md" color="$typographySecondary" textAlign="center" lineHeight={22}>
-                {t(currentPermission.descriptionKey)}
-              </Text>
-            </VStack>
-
-            {totalCount > 1 && (
-              <HStack
-                gap="$1"
-                alignItems="center"
-                accessible={true}
-                accessibilityLabel={t("a11y.stepProgress", {
-                  current: permissions.filter((p) => p.granted).length + 1,
-                  total: totalCount,
-                })}>
-                {permissions.map((p) => (
-                  <Box
-                    key={p.id}
-                    height={6}
-                    borderRadius={999}
-                    backgroundColor={
-                      p.granted
-                        ? "$success"
-                        : p.id === currentPermission.id
-                          ? "$primary"
-                          : "$outline"
-                    }
-                    width={p.granted || p.id === currentPermission.id ? 24 : 12}
-                  />
-                ))}
-              </HStack>
-            )}
-
-            <VStack gap="$3" width="100%" alignItems="center">
-              <Button
-                size="lg"
-                variant="solid"
-                width="100%"
-                borderRadius={999}
-                backgroundColor="$primary"
-                onPress={() => handlePermissionRequest(currentPermission)}>
-                <Button.Text fontWeight="600" fontSize={16} color="$typographyContrast">
-                  {currentPermission.canRequestInApp
-                    ? t("alarm.permission.allow")
-                    : t("alarm.permission.openSettings")}
-                </Button.Text>
-              </Button>
-            </VStack>
-          </VStack>
-        </VStack>
-      </Background>
+  if (currentPermission) {
+    const { id } = currentPermission;
+    return (
+      <AlarmHubFrame>
+        <AlarmGatePage
+          icon={PERMISSION_COPY[id].icon}
+          title={t(ALARM_PERMISSION_TITLE_KEY[id])}
+          body={t(PERMISSION_COPY[id].descriptionKey)}
+          action={{
+            label: currentPermission.canRequestInApp
+              ? t("alarm.permission.allow")
+              : t("alarm.permission.openSettings"),
+            onPress: () => handlePermissionRequest(currentPermission),
+          }}
+          pass={
+            isNeededPermission(id)
+              ? undefined
+              : {
+                  label: t("common.notNow"),
+                  onPress: () => setPassed((before) => new Set(before).add(id)),
+                }
+          }
+          steps={{ items: permissions, current: id }}
+        />
+      </AlarmHubFrame>
     );
   }
 
   return (
-    <Background>
-      <TopBar title="alarm.settings.title" href="/settings" backOnClick />
+    <AlarmHubFrame subtitle={t("alarm.hub.intro")}>
+      <ScreenContent paddingTop="$2" paddingBottom="$8" gap="$section">
+        <FajrAlarmHero />
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 40 }}>
-        <VStack flex={1}>
-          <Box marginHorizontal="$4" marginTop="$4" marginBottom="$2">
-            <Text size="sm" color="$typographySecondary">
-              {t("alarm.settings.description")}
-            </Text>
-          </Box>
+        <SkyOccluder>
+          <VStack gap="$section">
+            <Section title={t("alarm.hub.yours")} kind={SECTION_KIND.LABEL}>
+              <ListGroup>
+                {alarms.map((alarm) => (
+                  <AlarmHubRow
+                    key={alarm.type}
+                    icon={alarm.icon}
+                    title={alarm.title}
+                    summary={alarm.summary}
+                    on={alarm.on}
+                    type={alarm.type}
+                    onPress={() => router.push(alarmSettingsHref(alarm.type))}
+                  />
+                ))}
+              </ListGroup>
+            </Section>
 
-          <VStack marginHorizontal="$2">
-            {alarmTypes.map((alarm, index) => (
-              <Box key={alarm.type}>
-                <Card.Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${alarm.title}. ${alarm.configSummary}`}
-                  margin="$2"
-                  onPress={() => router.push(`/settings/alarm/${alarm.type}` as any)}>
-                  <HStack justifyContent="space-between" alignItems="center">
-                    <HStack alignItems="center" flex={1} gap="$3">
-                      <Box
-                        width={48}
-                        height={48}
-                        borderRadius={999}
-                        backgroundColor="$surfaceActive"
-                        alignItems="center"
-                        justifyContent="center">
-                        <Icon as={alarm.icon} size="xl" color="$typography" />
-                      </Box>
+            {deviceReady ? (
+              <NoticeCard
+                testID={ALARM_HUB_PART.DEVICE_READY}
+                icon={ShieldCheck}
+                tone={ICON_TILE_TONE.SUCCESS}
+                title={t("alarm.hub.deviceReady.title")}
+                lines={[{ text: t("alarm.hub.deviceReady.body"), kind: NOTICE_LINE.BODY }]}
+              />
+            ) : anySkipped ? (
+              // Clearing the passed items brings their pages back, one at a time.
+              <ListRow
+                icon={ShieldAlert}
+                tile
+                title={t("alarm.hub.skipped.title")}
+                status={t("alarm.hub.skipped.body")}
+                hint={t("a11y.alarm.skippedHint")}
+                wrapStatus
+                onPress={() => setPassed(new Set())}
+              />
+            ) : null}
 
-                      <VStack flex={1}>
-                        <HStack alignItems="center" gap="$2">
-                          <Text size="lg" fontWeight="600" color="$typography">
-                            {alarm.title}
-                          </Text>
-                          <Badge
-                            action={alarm.enabled ? "success" : "muted"}
-                            size="sm"
-                            borderRadius={999}>
-                            <Badge.Text>
-                              {alarm.enabled ? t("common.on") : t("common.off")}
-                            </Badge.Text>
-                          </Badge>
-                        </HStack>
-                        <Text size="sm" color="$typographySecondary" numberOfLines={2}>
-                          {alarm.description}
-                        </Text>
-                        <Text
-                          size="xs"
-                          color="$typographySecondary"
-                          numberOfLines={1}
-                          marginTop="$1">
-                          {alarm.configSummary}
-                        </Text>
-                        {alarm.firesAt && (
-                          <Text size="xs" color="$primary" marginTop="$1">
-                            {alarm.firesAt}
-                          </Text>
-                        )}
-                        {alarm.streakLabel && (
-                          <Text size="xs" color="$warning" marginTop="$1">
-                            {alarm.streakLabel}
-                          </Text>
-                        )}
-                      </VStack>
-                    </HStack>
+            <ListGroup>
+              {/* Only Android plays sounds the user adds. */}
+              {Platform.OS === PlatformType.ANDROID ? (
+                <ListRow
+                  key="custom-sounds"
+                  variant={LIST_ROW_VARIANT.GROUPED}
+                  icon={Volume1}
+                  title={t("notification.customSound.manage")}
+                  hint={t("a11y.opens", {
+                    name: t(BACK_DESTINATION.SETTINGS_CUSTOM_SOUNDS.title),
+                  })}
+                  onPress={() => router.push(BACK_DESTINATION.SETTINGS_CUSTOM_SOUNDS.href)}
+                />
+              ) : null}
+              <ListRow
+                key="report"
+                variant={LIST_ROW_VARIANT.GROUPED}
+                icon={MessageSquareWarning}
+                title={t("alarm.settings.reportProblem")}
+                onPress={() => {
+                  hapticMedium();
+                  setIssueSheetOpen(true);
+                }}
+              />
+            </ListGroup>
 
-                    <Icon
-                      as={ChevronRight}
-                      size="lg"
-                      color="$typographySecondary"
-                      style={isRTL ? { transform: [{ rotate: "180deg" }] } : undefined}
-                    />
-                  </HStack>
-                </Card.Pressable>
-
-                {index < alarmTypes.length - 1 && <Divider marginHorizontal="$6" />}
-              </Box>
-            ))}
-          </VStack>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t("alarm.settings.reportProblem")}
-            marginHorizontal="$4"
-            marginTop="$8"
-            marginBottom="$2"
-            minHeight={44}
-            onPress={() => {
-              hapticMedium();
-              setCategoryModalOpen(true);
-            }}>
-            <HStack alignItems="center" justifyContent="center" width="100%" gap="$2">
-              <Icon as={MessageSquareWarning} size="sm" color="$typographySecondary" />
-              <Text size="sm" color="$typographySecondary">
-                {t("alarm.settings.reportProblem")}
-              </Text>
-            </HStack>
-          </Pressable>
-
-          {isDebugMode && (
-            <Box marginHorizontal="$4" marginTop="$2">
+            {isDebugMode ? (
               <Button
-                variant="outline"
+                intent="outline"
                 size="sm"
                 onPress={() => router.push("/settings/alarm-debug")}>
                 <Button.Text>Debug Panel</Button.Text>
               </Button>
-            </Box>
-          )}
+            ) : null}
+          </VStack>
+        </SkyOccluder>
+      </ScreenContent>
 
-          <Modal isOpen={categoryModalOpen} onClose={() => setCategoryModalOpen(false)} size="sm">
-            <ModalBackdrop />
-            <ModalContent>
-              <ModalBody>
-                {/* Re-apply direction inside the Dialog portal — it renders outside the
-                    RTLProvider's direction wrapper, so flex rows don't flip otherwise. */}
-                <View style={{ direction: isRTL ? "rtl" : "ltr", width: "100%" }}>
-                  <VStack gap="$3" paddingVertical="$3">
-                    <Text size="lg" fontWeight="700" color="$typography" textAlign="center">
-                      {t("alarm.report.title")}
-                    </Text>
+      <AlarmIssueSheet
+        isOpen={issueSheetOpen}
+        onClose={() => setIssueSheetOpen(false)}
+        onPick={(category) => {
+          setSelectedCategory(category);
+          setIssueSheetOpen(false);
+        }}
+      />
 
-                    <VStack gap="$1">
-                      {issueOptions.map((option) => (
-                        <Pressable
-                          key={option.category}
-                          accessibilityRole="button"
-                          accessibilityLabel={t(option.labelKey)}
-                          onPress={() => handleCategorySelect(option.category)}
-                          minHeight={56}
-                          paddingHorizontal="$2"
-                          borderRadius="$4"
-                          pressStyle={{ backgroundColor: "$backgroundHover" }}>
-                          <HStack alignItems="center" width="100%" gap="$3">
-                            <HStack alignItems="center" gap="$3" flex={1}>
-                              <Box
-                                width={40}
-                                height={40}
-                                borderRadius={20}
-                                backgroundColor="$primarySubtle"
-                                alignItems="center"
-                                justifyContent="center">
-                                <Icon as={option.icon} size="sm" color="$primary" />
-                              </Box>
-                              <Text size="md" fontWeight="500" color="$typography">
-                                {t(option.labelKey)}
-                              </Text>
-                            </HStack>
-                            <Icon
-                              as={isRTL ? ChevronLeft : ChevronRight}
-                              size="sm"
-                              color="$typographySecondary"
-                            />
-                          </HStack>
-                        </Pressable>
-                      ))}
-                    </VStack>
-
-                    <Divider marginVertical="$1" />
-
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={t("common.cancel")}
-                      onPress={() => setCategoryModalOpen(false)}
-                      minHeight={48}
-                      borderRadius="$4"
-                      backgroundColor="$backgroundMuted"
-                      justifyContent="center"
-                      alignItems="center"
-                      pressStyle={{ backgroundColor: "$backgroundHover" }}>
-                      <Text size="md" fontWeight="600" color="$primary">
-                        {t("common.cancel")}
-                      </Text>
-                    </Pressable>
-                  </VStack>
-                </View>
-              </ModalBody>
-            </ModalContent>
-          </Modal>
-
-          <ReportProblemModal
-            isOpen={shareModalOpen}
-            onClose={closeShareModal}
-            emailSubject={emailSubject}
-            getReportText={getReportText}
-            getSummaryText={getSummaryText}
-            feedbackArea="alarms"
-            onCopy={handleCopy}
-          />
-        </VStack>
-      </ScrollView>
-    </Background>
+      <ReportProblemModal
+        isOpen={selectedCategory !== null}
+        onClose={() => setSelectedCategory(null)}
+        emailSubject={emailSubject}
+        getReportText={getReportText}
+        getSummaryText={getSummaryText}
+        feedbackArea="alarms"
+        onCopy={handleCopy}
+      />
+    </AlarmHubFrame>
   );
 };
 

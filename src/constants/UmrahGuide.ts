@@ -1,4 +1,26 @@
+import {
+  SAI_DIRECTION,
+  UMRAH_AUDIENCE,
+  UMRAH_COUNTED_RITE,
+  UMRAH_NOTE_DRAWING,
+  UMRAH_STEP_CONTENT,
+  UMRAH_TIMED_RITE,
+  type SaiDirection,
+  type TimedRite,
+} from "@/enums/umrah";
 import type { Stage } from "@/types/umrah";
+
+/** The laps of Tawaf and of Sa'i. */
+export const UMRAH_LAPS = 7;
+
+/** Where a Sa'i lap heads, as the step screen and the resume card say it. */
+export const SAI_WAY_HEADING: Record<SaiDirection, string> = {
+  [SAI_DIRECTION.SAFA_TO_MARWA]: "umrah.home.toMarwa",
+  [SAI_DIRECTION.MARWA_TO_SAFA]: "umrah.home.toSafa",
+};
+
+/** Ihram's step where the intention is made, where Ihram is entered. */
+export const IHRAM_INTENTION_STEP = "ihram-niyyah";
 
 export const UMRAH_STAGES: Stage[] = [
   {
@@ -12,7 +34,7 @@ export const UMRAH_STAGES: Stage[] = [
         type: "reference",
         titleKey: "umrah.steps.ihram.miqat.title",
         descriptionKey: "umrah.steps.ihram.miqat.description",
-        route: "/umrah/prepare/miqat",
+        content: UMRAH_STEP_CONTENT.MIQAT,
       },
       {
         id: "ihram-ghusl",
@@ -24,8 +46,12 @@ export const UMRAH_STAGES: Stage[] = [
         id: "ihram-garments-ref",
         type: "reference",
         titleKey: "umrah.steps.ihram.garments.title",
-        descriptionKey: "umrah.steps.ihram.garments.description",
-        route: "/umrah/prepare/ihram",
+        audienceDescription: {
+          men: "umrah.steps.ihram.garments.man",
+          women: "umrah.steps.ihram.garments.woman",
+          both: "umrah.steps.ihram.garments.both",
+        },
+        content: UMRAH_STEP_CONTENT.GARMENTS,
       },
       {
         id: "ihram-prayer",
@@ -34,7 +60,7 @@ export const UMRAH_STAGES: Stage[] = [
         descriptionKey: "umrah.steps.ihram.prayer.description",
       },
       {
-        id: "ihram-niyyah",
+        id: IHRAM_INTENTION_STEP,
         type: "dua",
         titleKey: "umrah.steps.ihram.niyyah.title",
         descriptionKey: "umrah.steps.ihram.niyyah.description",
@@ -59,7 +85,11 @@ export const UMRAH_STAGES: Stage[] = [
         id: "ihram-talbiyah",
         type: "dua",
         titleKey: "umrah.steps.ihram.talbiyah.title",
-        descriptionKey: "umrah.steps.ihram.talbiyah.description",
+        descriptionKey: "umrah.steps.ihram.talbiyah.when",
+        audienceNote: {
+          men: "umrah.steps.ihram.talbiyah.men",
+          women: "umrah.steps.ihram.talbiyah.women",
+        },
         dua: {
           id: "talbiyah",
           arabic:
@@ -76,8 +106,6 @@ export const UMRAH_STAGES: Stage[] = [
             ur: "حاضر ہوں، اے اللہ میں حاضر ہوں، میں حاضر ہوں تیرا کوئی شریک نہیں، میں حاضر ہوں۔ بیشک تمام تعریفیں تیری ہیں، تمام نعمتیں تیری ہیں، اور بادشاہی تیری ہی ہے، تیرا کوئی شریک نہیں",
           },
           source: "umrah.sources.bukhariMuslim.talbiyah",
-          hadithSource: "رواه البخاري ١٥٤٩ ومسلم ١١٨٤",
-          hadithTranslation: "Narrated by al-Bukhari 1549 and Muslim 1184",
           repeatCount: 3,
         },
       },
@@ -86,6 +114,7 @@ export const UMRAH_STAGES: Stage[] = [
         type: "dua",
         titleKey: "umrah.steps.ihram.ishtiraat.title",
         descriptionKey: "umrah.steps.ihram.ishtiraat.description",
+        optional: true,
         dua: {
           id: "ishtiraat",
           arabic: "اللَّهُمَّ مَحِلِّي حَيْثُ حَبَسْتَنِي",
@@ -101,9 +130,6 @@ export const UMRAH_STAGES: Stage[] = [
             ur: "اگر کوئی رکاوٹ مانع ہوا تو میری جگہ وہیں ہے جہاں پر رکاوٹ پیش آئے۔",
           },
           source: "umrah.sources.bukhariMuslim.ishtiraat",
-          hadithSource: "رواه البخاري ٥٠٨٩ ومسلم ١٢٠٧ من حديث ضُباعة بنت الزبير",
-          hadithTranslation:
-            "Narrated by al-Bukhari 5089 and Muslim 1207, from the hadith of Duba'ah bint al-Zubayr",
         },
       },
     ],
@@ -135,8 +161,6 @@ export const UMRAH_STAGES: Stage[] = [
             ur: "اللہ کے نام سے، اور درود و سلام ہو رسول اللہ پر، اے اللہ! میرے لیے اپنی رحمت کے دروازے کھول دے۔",
           },
           source: "umrah.sources.muslimAbuDawud.entry",
-          hadithSource: "رواه مسلم ٧١٣ وأبو داود ٤٦٥",
-          hadithTranslation: "Narrated by Muslim 713 and Abu Dawud 465",
         },
       },
       {
@@ -144,6 +168,12 @@ export const UMRAH_STAGES: Stage[] = [
         type: "dua",
         titleKey: "umrah.steps.tawaf.start.title",
         descriptionKey: "umrah.steps.tawaf.start.description",
+        audienceNote: {
+          men: "umrah.steps.tawaf.start.idtiba",
+          afterDua: true,
+          menDrawing: UMRAH_NOTE_DRAWING.IDTIBA,
+        },
+        content: UMRAH_STEP_CONTENT.KAABA_PLAN,
         dua: {
           id: "tawaf-start-dua",
           arabic: "بِسْمِ اللَّهِ وَاللَّهُ أَكْبَرُ",
@@ -159,16 +189,18 @@ export const UMRAH_STAGES: Stage[] = [
             ur: "اللہ کے نام سے، اور اللہ سب سے بڑا ہے۔",
           },
           source: "umrah.sources.hisnulMuslim.tawaf",
-          hadithSource: "حصن المسلم ٢٣٤، صحيح مسلم",
-          hadithTranslation: "Hisnul Muslim 234, Sahih Muslim",
+          narrationKey: "umrah.sources.ibnUmar.tawafStart",
         },
       },
-      ...Array.from({ length: 7 }, (_, i) => ({
-        id: `tawaf-lap-${i + 1}`,
-        type: "lap" as const,
+      {
+        id: "tawaf-rounds",
+        type: "count",
         titleKey: "umrah.steps.tawaf.lap.title",
-        descriptionKey: i < 3 ? "umrah.steps.tawaf.lap.raml" : "umrah.steps.tawaf.lap.description",
-        lapNumber: i + 1,
+        descriptionKey: "umrah.steps.tawaf.lap.description",
+        counts: UMRAH_COUNTED_RITE.TAWAF,
+        // Raml is for the first three rounds.
+        audienceNote: { men: "umrah.steps.tawaf.lap.raml" },
+        noteThroughLap: 3,
         dua: {
           id: "tawaf-rukn-yamani-dua",
           arabic:
@@ -185,16 +217,15 @@ export const UMRAH_STAGES: Stage[] = [
             ur: "اے ہمارے رب! ہمیں دنیا میں بھلائی دے اور آخرت میں بھلائی دے اور ہمیں آگ کے عذاب سے بچا۔",
           },
           source: "umrah.sources.baqarahAbuDawud",
-          hadithSource: "سورة البقرة ٢:٢٠١، أبو داود ١٨٩٢",
-          hadithTranslation: "Surah Al-Baqarah 2:201, Abu Dawud 1892",
         },
-      })),
+      },
       {
         id: "tawaf-checklist",
         type: "checklist",
         titleKey: "umrah.steps.tawaf.complete.title",
         descriptionKey: "umrah.steps.tawaf.complete.description",
         checklistItems: ["umrah.checklist.tawaf.prayer", "umrah.checklist.tawaf.zamzam"],
+        deferrable: true,
       },
     ],
   },
@@ -209,6 +240,7 @@ export const UMRAH_STAGES: Stage[] = [
         type: "dua",
         titleKey: "umrah.steps.sai.safaStart.title",
         descriptionKey: "umrah.steps.sai.safaStart.description",
+        content: UMRAH_STEP_CONTENT.MASA,
         dua: {
           id: "sai-safa-dua",
           arabic:
@@ -225,18 +257,15 @@ export const UMRAH_STAGES: Stage[] = [
             ur: 'جب آپ صفا یا مروہ پر چڑھتے تو قبلہ رو ہو کر فرماتے: "الله أكبر الله أكبر الله أكبر، لا إله إلا الله وحده لا شريك له، له الملك وله الحمد، وهو على كلِّ شيء قدير، لا إله إلا الله وحده، أنجز وعده، ونصر عبده، وهزم الأحزاب وحده" پھر اپنے رب سے جو چاہتے دعا کرتے۔ اس کو پھر دہراتے اور جو چاہتے دعا کرتے، اس کو پھر دہراتے اور پھر سعی کے لیے چل پڑتے۔',
           },
           source: "umrah.sources.muslim.safa",
-          hadithSource: "صحيح مسلم ١٢١٨",
-          hadithTranslation: "Sahih Muslim 1218",
         },
       },
-      ...Array.from({ length: 7 }, (_, i) => ({
-        id: `sai-lap-${i + 1}`,
-        type: "lap" as const,
+      {
+        id: "sai-laps",
+        type: "count",
         titleKey: "umrah.steps.sai.lap.title",
-        lapNumber: i + 1,
-        lapDirection: (i % 2 === 0 ? "safaToMarwa" : "marwaToSafa") as
-          | "safaToMarwa"
-          | "marwaToSafa",
+        counts: UMRAH_COUNTED_RITE.SAI,
+        // Every lap passes the two green markers.
+        audienceNote: { men: "umrah.steps.sai.lap.pace" },
         dua: {
           id: "sai-general-dua",
           arabic:
@@ -253,15 +282,14 @@ export const UMRAH_STAGES: Stage[] = [
             ur: 'جب آپ صفا یا مروہ پر چڑھتے تو قبلہ رو ہو کر فرماتے: "الله أكبر الله أكبر الله أكبر، لا إله إلا الله وحده لا شريك له، له الملك وله الحمد، وهو على كلِّ شيء قدير، لا إله إلا الله وحده، أنجز وعده، ونصر عبده، وهزم الأحزاب وحده" پھر اپنے رب سے جو چاہتے دعا کرتے۔ اس کو پھر دہراتے اور جو چاہتے دعا کرتے، اس کو پھر دہراتے اور پھر سعی کے لیے چل پڑتے۔',
           },
           source: "umrah.sources.muslim.sai",
-          hadithSource: "صحيح مسلم ١٢١٨",
-          hadithTranslation: "Sahih Muslim 1218",
         },
-      })),
+      },
       {
         id: "sai-complete",
         type: "instruction",
         titleKey: "umrah.steps.sai.complete.title",
         descriptionKey: "umrah.steps.sai.complete.description",
+        content: UMRAH_STEP_CONTENT.OPEN_DUA,
       },
     ],
   },
@@ -281,7 +309,11 @@ export const UMRAH_STAGES: Stage[] = [
         id: "tahallul-haircut",
         type: "instruction",
         titleKey: "umrah.steps.tahallul.instruction.title",
-        descriptionKey: "umrah.steps.tahallul.instruction.description",
+        audienceDescription: {
+          men: "umrah.steps.tahallul.instruction.men",
+          women: "umrah.steps.tahallul.instruction.women",
+        },
+        content: UMRAH_STEP_CONTENT.HAIR,
       },
       {
         id: "tahallul-checklist",
@@ -294,4 +326,37 @@ export const UMRAH_STAGES: Stage[] = [
   },
 ];
 
-export const AUTO_RESET_DAYS = 3;
+/** From this many days since the last step, the guide asks how to go on. */
+export const LONG_ABSENCE_DAYS = 3;
+
+/** From this many hours since the last step, the resume card says how long ago it was. */
+export const UMRAH_AWAY_HOURS = 1;
+
+/** Dates and hours of an Umrah are kept and shown in Makkah time. */
+export const UMRAH_TIME_ZONE = "Asia/Riyadh";
+
+/** Hours a rite's open visit may run before the guide asks if it ended earlier. */
+export const UMRAH_TOO_LONG_HOURS = {
+  [UMRAH_TIMED_RITE.TAWAF]: 3,
+  [UMRAH_TIMED_RITE.SAI]: 2,
+  [UMRAH_TIMED_RITE.TAHALLUL]: 4,
+} as const satisfies Record<TimedRite, number>;
+
+/** Minutes one screen-reader swipe moves a time stepper; the buttons move 1. */
+export const READER_STEP_MINUTES = 5;
+
+/** The timed rites, in order. */
+export const UMRAH_TIMED_RITES: readonly TimedRite[] = Object.values(UMRAH_TIMED_RITE);
+
+/** The rites counted lap by lap, typed as timed rites for lookups. */
+export const UMRAH_COUNTED_RITES: readonly TimedRite[] = Object.values(UMRAH_COUNTED_RITE);
+
+/** The audiences in the order every picker lists them. */
+export const UMRAH_AUDIENCE_ORDER = Object.values(UMRAH_AUDIENCE);
+
+/** Each audience's name and what the guide shows for it. */
+export const UMRAH_AUDIENCE_TEXT = {
+  [UMRAH_AUDIENCE.MAN]: { title: "umrah.audience.man", detail: "umrah.audience.manDetail" },
+  [UMRAH_AUDIENCE.WOMAN]: { title: "umrah.audience.woman", detail: "umrah.audience.womanDetail" },
+  [UMRAH_AUDIENCE.BOTH]: { title: "umrah.audience.both", detail: "umrah.audience.bothDetail" },
+} as const;
