@@ -21,6 +21,7 @@ import { HIJRI_OFFSETS } from "@/utils/hijriAdjustment";
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
 jest.mock("@/hooks/useAlarmSupported", () => ({ useAlarmSupported: () => true }));
+jest.mock("@/hooks/useContinuePlace", () => ({ useContinuePlace: () => null }));
 jest.mock("expo-widget", () => ({ reloadPrayerWidgets: jest.fn() }));
 // hijri-native is a native module; the Hijri screen reads today's date from it.
 jest.mock("@/utils/date", () => ({

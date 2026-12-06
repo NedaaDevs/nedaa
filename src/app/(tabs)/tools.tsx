@@ -27,6 +27,7 @@ import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { HIJRI_CALENDAR_PARAM, HIJRI_CALENDAR_SECTION } from "@/constants/HijriCalendar";
 import { useAlarmStatus } from "@/hooks/useAlarmStatus";
 import { useAlarmSupported } from "@/hooks/useAlarmSupported";
+import { useContinuePlace } from "@/hooks/useContinuePlace";
 import { useHaptic } from "@/hooks/useHaptic";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { usePlace } from "@/hooks/usePlace";
@@ -102,6 +103,7 @@ export default function ToolsScreen() {
   const alarmStatus = useAlarmStatus();
   const playerState = useQuranAudioStore((s) => s.playerState);
   const currentSurah = useQuranAudioStore((s) => s.currentSurah);
+  const continuePlace = useContinuePlace();
 
   const opens = (name: string) => t("a11y.opens", { name });
 
@@ -113,7 +115,8 @@ export default function ToolsScreen() {
   const isListening = currentSurah != null && playerState !== QURAN_PLAYER_STATE.IDLE;
   const listenStatus = isListening
     ? t("tools.quranListen.nowPlaying", { surah: localizedSurahName(currentSurah) })
-    : t("tools.quranListen.subtitle");
+    : (continuePlace?.summary ?? t("tools.quranListen.subtitle"));
+  const listenSpokenStatus = isListening ? undefined : continuePlace?.spoken;
 
   return (
     // The sky runs under both bars; the content scrolls clear of the tab bar.
@@ -159,6 +162,7 @@ export default function ToolsScreen() {
                   icon={Headphones}
                   title={t("tools.quranListen.title")}
                   status={listenStatus}
+                  spokenStatus={listenSpokenStatus}
                   hint={opens(t("tools.quranListen.title"))}
                   onPress={() => open(BACK_DESTINATION.QURAN_LISTEN.href)}
                 />

@@ -6,6 +6,7 @@ import { useRouter } from "expo-router";
 import { CloudOff, Download, Search } from "lucide-react-native";
 
 import { confirmSurahDelete } from "@/components/quran/listen/confirmSurahDelete";
+import { ContinueCard } from "@/components/quran/listen/ContinueCard";
 import { FirstVisitCard } from "@/components/quran/listen/FirstVisitCard";
 import { ListNote } from "@/components/quran/listen/ListNote";
 import { AudioPlayer } from "@/components/audio/AudioPlayer";
@@ -34,6 +35,7 @@ import {
   SURAH_LIST_STATUS,
   type SurahListStatus,
 } from "@/constants/QuranListen";
+import { useContinuePlace } from "@/hooks/useContinuePlace";
 import { useIsOffline } from "@/hooks/useIsOffline";
 import { QuranContentDB } from "@/services/quran-content-db";
 import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
@@ -96,6 +98,7 @@ const QuranListenScreen = () => {
   const position = useQuranAudioStore((s) => s.position);
   const duration = useQuranAudioStore((s) => s.duration);
   const queue = useQuranAudioStore((s) => s.queue);
+  const continuePlace = useContinuePlace();
 
   const downloadsFor = useQuranDownloadStore((s) => s.recitationId);
   const downloaded = useQuranDownloadStore((s) => s.downloaded);
@@ -332,6 +335,20 @@ const QuranListenScreen = () => {
         ) : (
           <FirstVisitCard onOpen={openReciters} />
         )}
+        {continuePlace ? (
+          <ContinueCard
+            surah={continuePlace.surah}
+            reciter={continuePlace.reciter}
+            style={continuePlace.style}
+            position={continuePlace.position}
+            duration={continuePlace.duration}
+            spoken={continuePlace.spoken}
+            onPress={() => {
+              setTapped(continuePlace.surah);
+              continuePlace.resume();
+            }}
+          />
+        ) : null}
         <HStack alignItems="center" gap="$2">
           <VStack flex={1} minWidth={0}>
             <SearchField

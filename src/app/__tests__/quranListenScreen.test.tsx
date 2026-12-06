@@ -16,8 +16,11 @@ import { quranReciterRegistry } from "@/services/quran-audio/quranReciterRegistr
 import { useSpendsMobileData } from "@/hooks/useSpendsMobileData";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { downloadKey, useQuranDownloadStore } from "@/stores/quranDownload";
+import { useListenVoices } from "@/services/quran-audio/listenVoices";
+import { useListenPlaceStore, type ListenPlace } from "@/stores/quranListenPlace";
 import { usePreferencesStore } from "@/stores/preferences";
 import { controlProblems } from "@/test-helpers/controls";
+import { finishedPlace, stoppedPlace } from "@/test-helpers/listenPlace";
 import { resetOffline, setOffline } from "@/test-helpers/offlineMock";
 import { ThemeProvider } from "@/test-helpers/theme";
 import {
@@ -55,6 +58,7 @@ jest.mock("@/services/quran-audio/quranAudioDownload", () => ({
     surahStorageBytes: jest.fn(() => 0),
     deleteSurahFile: jest.fn(),
     downloadedSurahs: jest.fn(() => []),
+    getSurahFilePath: jest.fn(() => null),
   },
 }));
 jest.mock("@/services/quran-manifest", () => ({
@@ -63,6 +67,7 @@ jest.mock("@/services/quran-manifest", () => ({
 jest.mock("@/services/quran-audio/quranReciterRegistry", () => ({
   quranReciterRegistry: {
     resolveListenRecitation: jest.fn(),
+    getRecitationById: jest.fn(),
     reciterOf: jest.fn(),
     listenReciters: jest.fn(),
     localizedName: jest.fn((r: { nameEnglish: string }) => r.nameEnglish),
@@ -95,11 +100,12 @@ const MINSHAWI = {
   nameEnglish: "Mohamed Siddiq Al-Minshawi",
   recitations: [RECITATION],
 };
+const HUSARY_VOICE: QuranRecitation = { ...RECITATION, id: "husary-murattal" };
 const HUSARY = {
   id: "husary",
   nameArabic: "محمود خليل الحصري",
   nameEnglish: "Mahmoud Khalil Al-Husary",
-  recitations: [{ ...RECITATION, id: "husary-murattal" }],
+  recitations: [HUSARY_VOICE],
 };
 
 const meta = (number: number, ayahCount: number): SurahMeta =>
@@ -144,6 +150,12 @@ describe("Quran Listening", () => {
       recitations: [RECITATION],
     });
     jest.mocked(quranReciterRegistry.listenReciters).mockResolvedValue([MINSHAWI, HUSARY]);
+    jest
+      .mocked(quranReciterRegistry.getRecitationById)
+      .mockImplementation(async (id) => (id === HUSARY_VOICE.id ? HUSARY_VOICE : RECITATION));
+    jest.mocked(quranAudioDownload.getSurahFilePath).mockReturnValue(null);
+    useListenPlaceStore.setState({ recent: [] });
+    useListenVoices.setState({ voices: {} });
     jest.mocked(QuranContentDB.getAllSurahs).mockResolvedValue([meta(1, 7), meta(AL_KAHF, 110)]);
     useQuranAudioStore.setState({
       listenRecitationId: RECITATION.id,
@@ -571,5 +583,145 @@ describe("Quran Listening", () => {
     expect(
       screen.getByRole("radio", { name: new RegExp("^Mohamed Siddiq Al-Minshawi") })
     ).toBeChecked();
+  });
+
+  describe("Continue", () => {
+    const listened = (...recent: ListenPlace[]) => useListenPlaceStore.setState({ recent });
+    const stoppedIn = (recitationId: string, position = 760) =>
+      listened(stoppedPlace(AL_KAHF, { recitationId, position, duration: 1640 }));
+    const continueCard = () => screen.queryByTestId(QURAN_LISTEN_TEST_ID.CONTINUE);
+    const offeredAlKahf = () =>
+      screen.findByRole("button", { name: /^Continue Surah Al-Kahf from 12 minutes 40 seconds, / });
+
+    it("resumes a stopped surah where it stopped, in the voice it played in", async () => {
+      jest
+        .mocked(quranReciterRegistry.reciterOf)
+        .mockImplementation(async (id) => (id === HUSARY_VOICE.id ? HUSARY : MINSHAWI));
+      stoppedIn(HUSARY_VOICE.id);
+      await renderScreen();
+
+      const card = await screen.findByTestId(QURAN_LISTEN_TEST_ID.CONTINUE);
+      expect(screen.getByText(/^Mahmoud Khalil Al-Husary · /)).toBeTruthy();
+      expect(screen.getByTestId(QURAN_LISTEN_TEST_ID.CONTINUE_TIME)).toHaveTextContent(
+        "· from 12:40"
+      );
+      expect(card).toHaveProp("accessibilityHint", t("a11y.quran.listen.continueHint"));
+      await userEvent.press(card);
+      expect(quranAudioPlayer.playSurah).toHaveBeenCalledWith(AL_KAHF, HUSARY_VOICE, 760);
+      expect(controlProblems()).toEqual([]);
+    });
+
+    it("is not offered for a surah barely started", async () => {
+      stoppedIn(RECITATION.id, 4);
+      await renderScreen();
+      await screen.findByRole("button", { name: /^Reciter: / });
+
+      expect(continueCard()).toBeNull();
+    });
+
+    it("is not offered for a surah that played to its end", async () => {
+      listened(finishedPlace(AL_KAHF));
+      await renderScreen();
+      await screen.findByRole("button", { name: /^Reciter: / });
+
+      expect(continueCard()).toBeNull();
+    });
+
+    it("hides while its surah is in the player", async () => {
+      stoppedIn(RECITATION.id);
+      useQuranAudioStore.setState({
+        currentSurah: AL_KAHF,
+        playerState: QURAN_PLAYER_STATE.PAUSED,
+        queue: {
+          kind: QURAN_QUEUE_KIND.SURAH,
+          surah: AL_KAHF,
+          fromAyah: 1,
+          toAyah: 1,
+          recitationId: RECITATION.id,
+        },
+      });
+      await renderScreen();
+      await screen.findByRole("button", { name: /^Reciter: / });
+
+      expect(continueCard()).toBeNull();
+    });
+
+    it("offline, shows only a surah saved on this device", async () => {
+      await setOffline(true);
+      stoppedIn(RECITATION.id);
+      await renderScreen();
+      await screen.findByRole("button", { name: /^Reciter: / });
+      expect(continueCard()).toBeNull();
+
+      jest.mocked(quranAudioDownload.getSurahFilePath).mockReturnValue("file:///18.mp3");
+      await act(async () => useQuranDownloadStore.setState({ revision: 1 }));
+      expect(await screen.findByTestId(QURAN_LISTEN_TEST_ID.CONTINUE)).toBeTruthy();
+    });
+
+    it("offers the next surah when the latest was barely started", async () => {
+      listened(
+        stoppedPlace(YA_SIN, { position: 0.4 }),
+        stoppedPlace(AL_KAHF, { position: 760, duration: 1640 })
+      );
+      await renderScreen();
+
+      expect(await offeredAlKahf()).toBeTruthy();
+    });
+
+    it("offers the next surah when the latest one's reciter is gone", async () => {
+      jest
+        .mocked(quranReciterRegistry.getRecitationById)
+        .mockImplementation(async (id) => (id === "removed-voice" ? null : RECITATION));
+      listened(
+        stoppedPlace(YA_SIN, { recitationId: "removed-voice", position: 300 }),
+        stoppedPlace(AL_KAHF, { position: 760, duration: 1640 })
+      );
+      await renderScreen();
+
+      expect(await offeredAlKahf()).toBeTruthy();
+    });
+
+    it("offline, offers the next surah when the latest is not saved here", async () => {
+      await setOffline(true);
+      jest
+        .mocked(quranAudioDownload.getSurahFilePath)
+        .mockImplementation((_id, surah) => (surah === AL_KAHF ? "file:///18.mp3" : null));
+      listened(
+        stoppedPlace(YA_SIN, { position: 300 }),
+        stoppedPlace(AL_KAHF, { position: 760, duration: 1640 })
+      );
+      await renderScreen();
+
+      expect(await offeredAlKahf()).toBeTruthy();
+    });
+
+    it("keeps the list and the last card while a new voice is read", async () => {
+      stoppedIn(RECITATION.id);
+      await renderScreen();
+      expect(await offeredAlKahf()).toBeTruthy();
+
+      let readVoice: (voice: QuranRecitation) => void = () => {};
+      jest.mocked(quranReciterRegistry.getRecitationById).mockReturnValue(
+        new Promise((resolve) => {
+          readVoice = resolve;
+        })
+      );
+      jest
+        .mocked(quranReciterRegistry.reciterOf)
+        .mockImplementation(async (id) => (id === HUSARY_VOICE.id ? HUSARY : MINSHAWI));
+      await act(async () =>
+        useListenPlaceStore
+          .getState()
+          .record(stoppedPlace(YA_SIN, { recitationId: HUSARY_VOICE.id, position: 300 }))
+      );
+      expect(rowButton("Al-Fatihah")).toBeTruthy();
+      expect(await offeredAlKahf()).toBeTruthy();
+
+      await act(async () => readVoice(HUSARY_VOICE));
+      expect(
+        await screen.findByRole("button", { name: /^Continue Surah Ya-Sin from 5 minutes, / })
+      ).toBeTruthy();
+      expect(rowButton("Al-Fatihah")).toBeTruthy();
+    });
   });
 });

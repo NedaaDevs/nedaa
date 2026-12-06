@@ -12,12 +12,16 @@ import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { HIJRI_CALENDAR_PARAM, HIJRI_CALENDAR_SECTION } from "@/constants/HijriCalendar";
 import { AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
+import { PLACE_STATE } from "@/constants/QuranListen";
+import { useContinuePlace } from "@/hooks/useContinuePlace";
 import { useAppStore } from "@/stores/app";
 import { useLocationStore } from "@/stores/location";
+import { LISTEN_VOICE } from "@/test-helpers/listenPlace";
 import { normalizeRoutePath } from "@/test-helpers/routeTree";
 import { ThemeProvider } from "@/test-helpers/theme";
 
 jest.mock("@/hooks/useAlarmSupported", () => ({ useAlarmSupported: () => true }));
+jest.mock("@/hooks/useContinuePlace", () => ({ useContinuePlace: jest.fn(() => null) }));
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 
 const Pathname = () => <Text testID="pathname">{usePathname()}</Text>;
@@ -57,6 +61,7 @@ const TILE_ORDER = [
 
 describe("More", () => {
   beforeEach(() => {
+    jest.mocked(useContinuePlace).mockReturnValue(null);
     useAppStore.setState({ locale: AppLocale.EN });
     useLocationStore.setState({ localizedLocation: { city: "Riyadh", country: "Saudi Arabia" } });
   });
@@ -141,6 +146,29 @@ describe("More", () => {
     ).toBeTruthy();
     expect(
       screen.getByRole("button", { name: new RegExp(`^${i18n.t("tools.quranListen.title")}, `) })
+    ).toBeTruthy();
+  });
+
+  it("offers to carry on a stopped surah from the listening row", async () => {
+    jest.mocked(useContinuePlace).mockReturnValue({
+      recitationId: LISTEN_VOICE.HUSARY,
+      surah: 18,
+      position: 760,
+      duration: 1640,
+      state: PLACE_STATE.STOPPED,
+      reciter: "Mahmoud Khalil Al-Husary",
+      style: "Murattal",
+      summary: "Continue Al-Kahf from 12:40",
+      spoken: "Continue Surah Al-Kahf from 12 minutes 40 seconds",
+      resume: jest.fn(),
+    });
+    await renderMore();
+
+    expect(screen.getByText("Continue Al-Kahf from 12:40")).toBeTruthy();
+    expect(
+      screen.getByRole("button", {
+        name: `${i18n.t("tools.quranListen.title")}, Continue Surah Al-Kahf from 12 minutes 40 seconds`,
+      })
     ).toBeTruthy();
   });
 
