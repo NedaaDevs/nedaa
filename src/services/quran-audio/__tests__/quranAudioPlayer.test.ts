@@ -53,14 +53,32 @@ jest.mock("@/services/quran-audio/quranReciterRegistry", () => {
 });
 
 /* eslint-disable import/first -- imports must follow jest.mock hoisting */
-import { AUDIO_CAUSE, AUDIO_COMMAND, AUDIO_OWNER, AUDIO_STATE } from "@/constants/AudioEngine";
+import {
+  AUDIO_CAUSE,
+  AUDIO_COMMAND,
+  AUDIO_OWNER,
+  AUDIO_REPEAT,
+  AUDIO_STATE,
+} from "@/constants/AudioEngine";
 import { audioEngine } from "@/services/audio/audioEngine";
 import { audioEngineFake } from "@/test-helpers/audioEngineFake";
 import { trackPlay } from "@/services/quran-audio/playStats";
 import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
 import { quranReciterRegistry } from "@/services/quran-audio/quranReciterRegistry";
 import { useQuranAudioStore } from "@/stores/quranAudio";
-import { LISTEN_PLACE, MURATTAL_STYLE, QURAN_PLAY_ERROR } from "@/constants/QuranListen";
+import { usePlaybackTimerStore } from "@/stores/playbackTimer";
+import { useToastStore } from "@/stores/toast";
+import { TIMER_FADE, TIMER_ITEM } from "@/constants/AudioPlayer";
+import {
+  LISTEN_PLACE,
+  MURATTAL_STYLE,
+  PLACE_STATE,
+  QURAN_PLAY_ERROR,
+} from "@/constants/QuranListen";
+import { useListenPlaceStore } from "@/stores/quranListenPlace";
+import { continuable } from "@/hooks/useContinuePlace";
+import { listenVoice } from "@/test-helpers/listenPlace";
+import { listenLibrary } from "@/utils/quranListenLibrary";
 import {
   QURAN_GRANULARITY,
   QURAN_LISTEN_MODE,
@@ -122,6 +140,7 @@ beforeEach(async () => {
   audioEngineFake.reset();
   mockSaved.clear();
   await quranAudioPlayer.stop();
+  usePlaybackTimerStore.setState({ timer: null, owner: null, playing: false });
   useQuranAudioStore.setState({
     playError: null,
     fromDevice: false,
@@ -625,5 +644,377 @@ describe("the system's media card", () => {
     await quranAudioPlayer.playAyah(KAHF, 1);
 
     expect(audioEngineFake.queue()?.tracks[0].title).toBe(localizedSurahName(KAHF));
+  });
+});
+
+describe("the timer", () => {
+  const timers = () => usePlaybackTimerStore.getState();
+  const SURAH_SECONDS = 600;
+  const kahfPlaying = async () => {
+    await quranAudioPlayer.playSurah(KAHF);
+    audioEngineFake.state(AUDIO_STATE.PLAYING);
+  };
+
+  it("counts while a surah sounds or buffers, and rests while it pauses", async () => {
+    await kahfPlaying();
+    expect(timers().playing).toBe(true);
+
+    audioEngineFake.state(AUDIO_STATE.PAUSED);
+    expect(timers().playing).toBe(false);
+
+    audioEngineFake.state(AUDIO_STATE.BUFFERING);
+    expect(timers().playing).toBe(true);
+  });
+
+  it("rests when the session ends, and keeps the timer for the next surah", async () => {
+    await kahfPlaying();
+    timers().setMinutes(30, TIMER_ITEM.SURAH);
+
+    await quranAudioPlayer.stop();
+
+    expect(timers().playing).toBe(false);
+    expect(timers().timer).not.toBeNull();
+  });
+
+  describe("at the end of this surah", () => {
+    const places = () => useListenPlaceStore.getState().recent;
+    const kahfFinished = expect.objectContaining({ surah: KAHF, state: PLACE_STATE.FINISHED });
+    /** The pause, seek and volume commands sent since the last pause. */
+    const sincePause = () => {
+      const { commands } = audioEngineFake;
+      return commands
+        .slice(commands.lastIndexOf("pause"))
+        .filter((command) => /^(pause|seek|volume)/.test(command));
+    };
+
+    beforeEach(async () => {
+      useQuranAudioStore.setState({ listenMode: QURAN_LISTEN_MODE.ADVANCE });
+      useListenPlaceStore.setState({ recent: [] });
+      await kahfPlaying();
+      timers().setItemEnd(TIMER_ITEM.SURAH);
+      // The place recorder counts a sample stamped after the play began.
+      await new Promise((resolve) => setTimeout(resolve, 2));
+      audioEngineFake.progress(SURAH_SECONDS / 2, SURAH_SECONDS);
+      await settle();
+    });
+
+    it("pauses as the surah's time runs out, before the next surah begins", async () => {
+      const land = audioEngineFake.hold("pause");
+      audioEngineFake.progress(SURAH_SECONDS, SURAH_SECONDS);
+      await settle();
+      expect(sincePause()).toEqual(["pause"]);
+
+      land();
+      audioEngineFake.state(AUDIO_STATE.PAUSED);
+      await settle();
+
+      expect(sincePause()).toEqual(["pause", "volume:1"]);
+      expect(store().currentSurah).toBe(KAHF);
+      expect(store().position).toBe(SURAH_SECONDS);
+      expect(places()[0]).toEqual(kahfFinished);
+      expect(timers().timer).toBeNull();
+    });
+
+    it("keeps the finished surah through a late sample after the pause", async () => {
+      audioEngineFake.progress(SURAH_SECONDS, SURAH_SECONDS);
+      audioEngineFake.state(AUDIO_STATE.PAUSED);
+      await settle();
+
+      audioEngineFake.progress(SURAH_SECONDS - 0.4, SURAH_SECONDS);
+      await settle();
+
+      expect(store().position).toBe(SURAH_SECONDS);
+      expect(places()[0]).toEqual(kahfFinished);
+    });
+
+    it("pauses first when the next surah began, and none of it shows or sounds", async () => {
+      const surahs = new Set<number | null>();
+      const unsubscribe = useQuranAudioStore.subscribe((s) => surahs.add(s.currentSurah));
+      const land = audioEngineFake.hold("pause");
+
+      audioEngineFake.track(KAHF, AUDIO_CAUSE.END);
+      audioEngineFake.progress(0.3, SURAH_SECONDS + 20);
+      await settle();
+      const { commands } = audioEngineFake;
+      expect(commands.lastIndexOf("volume:0")).toBeLessThan(commands.lastIndexOf("pause"));
+      expect(sincePause()).toEqual(["pause"]);
+
+      land();
+      audioEngineFake.state(AUDIO_STATE.PAUSED);
+      audioEngineFake.progress(0.5, SURAH_SECONDS + 20);
+      await settle();
+      unsubscribe();
+
+      // The player waits at the next surah's start; the app stays on this one.
+      expect(sincePause()).toEqual(["pause", "seek:0", "volume:1"]);
+      expect(surahs.has(KAHF + 1)).toBe(false);
+      expect(store().currentSurah).toBe(KAHF);
+      expect(store().position).toBe(SURAH_SECONDS);
+      expect(places()[0]).toEqual(kahfFinished);
+      expect(places().some((place) => place.surah === KAHF + 1)).toBe(false);
+      expect(timers().timer).toBeNull();
+    });
+
+    /** The timer ends Al-Kahf after the player moved on to the next surah. */
+    const heldOnNext = async () => {
+      audioEngineFake.track(KAHF, AUDIO_CAUSE.END);
+      audioEngineFake.state(AUDIO_STATE.PAUSED);
+      await settle();
+    };
+    const count = (command: string) =>
+      audioEngineFake.commands.filter((sent) => sent === command).length;
+
+    it("stays on the surah when the next one begins after the pause landed", async () => {
+      audioEngineFake.progress(SURAH_SECONDS, SURAH_SECONDS);
+      audioEngineFake.state(AUDIO_STATE.PAUSED);
+      await settle();
+      expect(timers().timer).toBeNull();
+
+      audioEngineFake.track(KAHF, AUDIO_CAUSE.END);
+      await settle();
+
+      expect(store().currentSurah).toBe(KAHF);
+      expect(sincePause()).toEqual(["pause", "volume:1", "seek:0"]);
+    });
+
+    it("ends once when the next surah begins while the pause lands", async () => {
+      const pausesBefore = count("pause");
+      const land = audioEngineFake.hold("pause");
+      audioEngineFake.progress(SURAH_SECONDS, SURAH_SECONDS);
+      await settle();
+
+      audioEngineFake.track(KAHF, AUDIO_CAUSE.END);
+      await settle();
+      land();
+      await settle();
+
+      expect(count("pause") - pausesBefore).toBe(1);
+      expect(count("seek:0")).toBe(1);
+      expect(store().currentSurah).toBe(KAHF);
+    });
+
+    it("still says the timer stopped the audio when the rewind fails", async () => {
+      useToastStore.setState({ toast: null });
+      audioEngineFake.fail("seek", new Error("seek failed"));
+
+      await heldOnNext();
+
+      expect(useToastStore.getState().toast?.message).toBe(i18n.t("audioPlayer.timer.done"));
+      expect(store().currentSurah).toBe(KAHF);
+    });
+
+    it("plays another voice's surah as itself after a hold", async () => {
+      await heldOnNext();
+
+      await quranAudioPlayer.playSurah(2, HUSARY);
+      audioEngineFake.state(AUDIO_STATE.PLAYING);
+      await settle();
+
+      expect(store().currentSurah).toBe(2);
+    });
+
+    it("plays the reader's ayah as itself after a hold", async () => {
+      await heldOnNext();
+
+      await quranAudioPlayer.playAyah(2, 255);
+      audioEngineFake.state(AUDIO_STATE.PLAYING);
+      await settle();
+
+      expect(store().currentSurah).toBe(2);
+      expect(store().currentAyah).toBe(255);
+    });
+
+    it.each([
+      ["in the voice it ended in", undefined],
+      ["in another voice", HUSARY],
+    ])("plays a Saved and recent row from its place after a hold, %s", async (_, voice) => {
+      await heldOnNext();
+
+      await quranAudioPlayer.playSurah(2, voice, 90);
+      audioEngineFake.state(AUDIO_STATE.PLAYING);
+      await settle();
+      audioEngineFake.progress(95, 600);
+      await settle();
+
+      expect(store().currentSurah).toBe(2);
+      expect(store().position).toBe(95);
+    });
+
+    it("lists the ended surah as finished, and Continue offers neither it nor the next", async () => {
+      await heldOnNext();
+
+      const id = places()[0].recitationId;
+      const voices = { [id]: listenVoice(id) };
+      const context = { voices, offline: false, savedHere: () => true };
+      const { recent } = listenLibrary(places(), [], { ...context, failed: {} });
+      expect(recent.map(({ surah, finished }) => ({ surah, finished }))).toEqual([
+        { surah: KAHF, finished: true },
+      ]);
+      expect(continuable(places(), { ...context, playing: null })).toBeNull();
+    });
+
+    it("plays the ended surah from its start when it is chosen again", async () => {
+      await heldOnNext();
+
+      await quranAudioPlayer.playSurah(KAHF);
+      audioEngineFake.state(AUDIO_STATE.PLAYING);
+      await settle();
+
+      expect(audioEngineFake.commands.at(-1)).toBe("play");
+      expect(audioEngineFake.commands).toContain(`jump:${KAHF - 1}`);
+      expect(store().currentSurah).toBe(KAHF);
+    });
+
+    it("plays the ended surah from its start when the pause landed on it", async () => {
+      audioEngineFake.progress(SURAH_SECONDS, SURAH_SECONDS);
+      audioEngineFake.state(AUDIO_STATE.PAUSED);
+      await settle();
+
+      await quranAudioPlayer.playSurah(KAHF);
+
+      expect(audioEngineFake.commands).toContain(`jump:${KAHF - 1}`);
+    });
+
+    it("plays the ended surah where a seek puts it", async () => {
+      await heldOnNext();
+
+      await quranAudioPlayer.seekTo(120);
+      audioEngineFake.state(AUDIO_STATE.PLAYING);
+      await settle();
+
+      const { commands } = audioEngineFake;
+      expect(commands.slice(commands.lastIndexOf(`jump:${KAHF - 1}`))).toContain("seek:120");
+      expect(store().currentSurah).toBe(KAHF);
+      expect(store().position).toBe(120);
+    });
+
+    it("stays on the surah through a second move on, and resumes where the player is", async () => {
+      await heldOnNext();
+      const seeks = count("seek:0");
+
+      audioEngineFake.track(KAHF + 1, AUDIO_CAUSE.END);
+      await settle();
+
+      expect(store().currentSurah).toBe(KAHF);
+      expect(store().position).toBe(SURAH_SECONDS);
+      expect(count("seek:0")).toBe(seeks + 1);
+
+      audioEngineFake.state(AUDIO_STATE.PLAYING);
+      await settle();
+      expect(store().currentSurah).toBe(KAHF + 2);
+    });
+
+    it("moves on to the next surah when play resumes", async () => {
+      audioEngineFake.track(KAHF, AUDIO_CAUSE.END);
+      audioEngineFake.state(AUDIO_STATE.PAUSED);
+      await settle();
+
+      audioEngineFake.state(AUDIO_STATE.PLAYING);
+      await settle();
+
+      expect(store().currentSurah).toBe(KAHF + 1);
+      expect(store().position).toBe(0);
+      expect(places()[0]).toEqual(kahfFinished);
+    });
+  });
+
+  it("moves on with the surah when a length's pause lands as the surah ends", async () => {
+    useQuranAudioStore.setState({ listenMode: QURAN_LISTEN_MODE.ADVANCE });
+    await kahfPlaying();
+    const land = audioEngineFake.hold("pause");
+    timers().setMinutes(1, TIMER_ITEM.SURAH);
+    const later = Date.now() + 61_000;
+    jest.spyOn(Date, "now").mockReturnValue(later);
+    // A sample wakes the timer, which finds the minute over.
+    audioEngineFake.progress(SURAH_SECONDS / 2, SURAH_SECONDS);
+    await settle();
+    expect(audioEngineFake.commands.at(-1)).toBe("pause");
+
+    audioEngineFake.track(KAHF, AUDIO_CAUSE.END);
+    land();
+    await settle();
+
+    expect(store().currentSurah).toBe(KAHF + 1);
+    jest.mocked(Date.now).mockRestore();
+  });
+
+  it("ends the timer with the surah when the surah's end stops the session", async () => {
+    useQuranAudioStore.setState({ listenMode: QURAN_LISTEN_MODE.STOP });
+    useToastStore.setState({ toast: null });
+    await kahfPlaying();
+    timers().setItemEnd(TIMER_ITEM.SURAH);
+
+    audioEngineFake.track(KAHF, AUDIO_CAUSE.END);
+    await settle();
+
+    expect(timers().timer).toBeNull();
+    expect(useToastStore.getState().toast?.message).toBe(i18n.t("audioPlayer.timer.done"));
+    expect(store().playerState).toBe(QURAN_PLAYER_STATE.IDLE);
+  });
+
+  it("waits for the end of the surah a skip moves to", async () => {
+    useQuranAudioStore.setState({ listenMode: QURAN_LISTEN_MODE.ADVANCE });
+    await kahfPlaying();
+    timers().setItemEnd(TIMER_ITEM.SURAH);
+
+    audioEngineFake.track(KAHF, AUDIO_CAUSE.SKIP);
+    await settle();
+
+    expect(audioEngineFake.commands).not.toContain("pause");
+    expect(timers().timer).not.toBeNull();
+  });
+
+  it("gives a surah a skip moves to its full sound during the old one's fade", async () => {
+    useQuranAudioStore.setState({ listenMode: QURAN_LISTEN_MODE.ADVANCE });
+    await kahfPlaying();
+    timers().setItemEnd(TIMER_ITEM.SURAH);
+    audioEngineFake.progress(SURAH_SECONDS - 4, SURAH_SECONDS);
+    await settle();
+    expect(audioEngineFake.commands.at(-1)).toBe("volume:0.5");
+
+    audioEngineFake.track(KAHF, AUDIO_CAUSE.SKIP);
+    await settle();
+
+    expect(audioEngineFake.commands.at(-1)).toBe("volume:1");
+  });
+
+  it("lets a repeated surah end while it waits for the end", async () => {
+    useQuranAudioStore.setState({ listenMode: QURAN_LISTEN_MODE.REPEAT_SURAH });
+    await kahfPlaying();
+    expect(audioEngineFake.queue()?.repeat).toBe(AUDIO_REPEAT.TRACK);
+
+    timers().setItemEnd(TIMER_ITEM.SURAH);
+    await settle();
+    expect(audioEngineFake.commands.at(-1)).toBe(`repeat:${AUDIO_REPEAT.OFF}`);
+
+    timers().cancel();
+    await settle();
+    expect(audioEngineFake.commands.at(-1)).toBe(`repeat:${AUDIO_REPEAT.TRACK}`);
+    expect(store().listenMode).toBe(QURAN_LISTEN_MODE.REPEAT_SURAH);
+  });
+
+  it("fades the sound over the surah's last seconds, at the surah's speed", async () => {
+    await quranAudioPlayer.setPlaybackRate(2);
+    await kahfPlaying();
+    timers().setItemEnd(TIMER_ITEM.SURAH);
+
+    // Eight seconds of audio at double speed sound for four.
+    audioEngineFake.progress(SURAH_SECONDS - TIMER_FADE.MS / 1000, SURAH_SECONDS);
+    await settle();
+
+    expect(audioEngineFake.commands.at(-1)).toBe("volume:0.5");
+  });
+
+  it("gives the sound back before the session lets the player go", async () => {
+    await kahfPlaying();
+    timers().setItemEnd(TIMER_ITEM.SURAH);
+    audioEngineFake.progress(SURAH_SECONDS - 4, SURAH_SECONDS);
+    await settle();
+
+    await quranAudioPlayer.stop();
+
+    const { commands } = audioEngineFake;
+    expect(commands.lastIndexOf("volume:1")).toBeGreaterThan(commands.lastIndexOf("volume:0.5"));
+    expect(commands.lastIndexOf("volume:1")).toBeLessThan(commands.lastIndexOf("clear"));
   });
 });

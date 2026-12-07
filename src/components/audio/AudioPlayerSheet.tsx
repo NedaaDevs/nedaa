@@ -19,6 +19,7 @@ import {
   useLivePosition,
   usePlayControl,
 } from "@/components/audio/AudioPlayerParts";
+import { TimerControl, TimerLine, TimerPage } from "@/components/audio/PlaybackTimer";
 import { ReciterMark } from "@/components/quran/listen/ReciterMark";
 import { SurahName } from "@/components/quran/listen/SurahName";
 import { Actionsheet, ActionsheetContent, ActionsheetTitle } from "@/components/ui/actionsheet";
@@ -443,6 +444,8 @@ export const AudioPlayerSheet = ({ view, isOpen, onClose, voice = null, finalFoc
   const [page, setPage] = useState<AudioExtra | AudioSheetPage | null>(null);
   const list = view.extras.find((extra) => extra.key === page);
   const hasOptions = !!view.speed || !!view.output || !!view.save;
+  // A failed audio cannot play, so it offers no timer.
+  const timer = failed ? undefined : view.timer;
   const close = () => {
     setPage(null);
     onClose();
@@ -456,6 +459,18 @@ export const AudioPlayerSheet = ({ view, isOpen, onClose, voice = null, finalFoc
         <SpokenStatus message={voice} testID={AUDIO_PLAYER_PART.VOICE} />
         {list ? (
           <ExtraList extra={list} onDone={toPlayer} />
+        ) : page === AUDIO_SHEET_PAGE.TIMER && timer ? (
+          <TimerPage
+            item={timer}
+            onDone={toPlayer}
+            head={
+              <PageHead
+                back={t("common.back")}
+                title={t("quran.listen.timer.name")}
+                onBack={toPlayer}
+              />
+            }
+          />
         ) : page === AUDIO_SHEET_PAGE.SPEED && view.speed ? (
           <SpeedList speed={view.speed} onDone={toOptions} />
         ) : page === AUDIO_SHEET_PAGE.OPTIONS && hasOptions ? (
@@ -496,6 +511,7 @@ export const AudioPlayerSheet = ({ view, isOpen, onClose, voice = null, finalFoc
             ) : (
               <ItemsBar view={view} />
             )}
+            {timer ? <TimerLine item={timer} quiet={!isOpen} /> : null}
 
             <HStack alignItems="center" justifyContent="center" gap="$5">
               {view.previous ? (
@@ -522,11 +538,14 @@ export const AudioPlayerSheet = ({ view, isOpen, onClose, voice = null, finalFoc
               ) : null}
             </HStack>
 
-            {view.extras.length > 0 || hasOptions ? (
+            {view.extras.length > 0 || timer || hasOptions ? (
               <HStack gap="$2">
                 {view.extras.map((extra) => (
                   <ExtraControl key={extra.key} extra={extra} onOpen={() => setPage(extra.key)} />
                 ))}
+                {timer ? (
+                  <TimerControl item={timer} onOpen={() => setPage(AUDIO_SHEET_PAGE.TIMER)} />
+                ) : null}
                 {hasOptions ? <OptionsControl onOpen={toOptions} /> : null}
               </HStack>
             ) : null}

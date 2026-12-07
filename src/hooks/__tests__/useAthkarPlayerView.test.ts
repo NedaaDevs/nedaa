@@ -9,7 +9,7 @@ import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
 import type { Athkar, AthkarState } from "@/types/athkar";
 import { PLAYER_STATE, type PlayerState } from "@/types/athkar-audio";
-import { AUDIO_PLAYER_STATE, AUDIO_PROGRESS } from "@/constants/AudioPlayer";
+import { AUDIO_PLAYER_STATE, AUDIO_PROGRESS, TIMER_ITEM } from "@/constants/AudioPlayer";
 import { textIndexAt, textTurnAt, toSessionItems } from "@/utils/athkarSession";
 
 const mockAthkar: { state: Partial<AthkarState> } = { state: {} };
@@ -187,5 +187,10 @@ describe("useAthkarPlayerView", () => {
 
     current.speed?.onSelect(PLAYBACK_RATE_OPTIONS[0]);
     expect(player.setPlaybackRate).toHaveBeenCalledWith(PLAYBACK_RATE_OPTIONS[0]);
+  });
+
+  it("offers the timer, which can wait for the end of the athkar", async () => {
+    playing();
+    expect((await view())!.timer).toBe(TIMER_ITEM.ATHKAR);
   });
 });

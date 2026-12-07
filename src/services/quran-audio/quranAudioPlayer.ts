@@ -9,6 +9,9 @@ import {
   type AudioState,
 } from "@/constants/AudioEngine";
 import { audioEngine, type AudioTrack } from "@/services/audio/audioEngine";
+import { playbackTimer } from "@/services/audio/playbackTimer";
+import { type PlaybackTimer, usePlaybackTimerStore } from "@/stores/playbackTimer";
+import { SECOND_MS, TIMER_KIND } from "@/constants/AudioPlayer";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { useQuranDownloadStore } from "@/stores/quranDownload";
 import { useQuranStore } from "@/stores/quran";
@@ -75,27 +78,27 @@ class QuranAudioPlayer {
   private loadedToken = 0;
   // True while a surah step resolves, so a second press waits its turn.
   private stepping = false;
-  // Sleep timer: a pending duration timeout, and/or a one-shot "stop at the end
-  // of the current surah" flag.
-  private sleepTimerId: ReturnType<typeof setTimeout> | null = null;
-  private stopAtSurahEnd = false;
   // Where a surah asked to start part-way should sound, and how many short
   // samples are still dropped while the seek lands.
   private startAt: { at: number; samplesLeft: number } | null = null;
   // The way a lock screen or headset moved the surah playlist, until that
   // surah plays.
   private outsideStep: SurahStep | null = null;
+  // The surah the timer ended: the app stays on it and samples wait for play.
+  // `next` is the track the player moved on to; `paused` once the pause lands.
+  private held: { surah: number; next: number | null; paused: boolean } | null = null;
   private readonly channel = audioEngine.channel(AUDIO_OWNER.QURAN, {
     onTrack: (index, cause) => this.onTrack(index, cause),
     onState: (state, cause) => this.onState(state, cause),
     onProgress: (position, duration, _seeked, rate) => {
       // Drop stale progress from a replaced playlist (see reachedPlaying).
-      if (!this.reachedPlaying) return;
+      if (!this.reachedPlaying || this.isHeld) return;
       // A surah that reports progress has sounded; its failure is ordinary.
       this.outsideStep = null;
       if (this.startedAtStart(position)) return;
       log.d("Progress", `pos=${position.toFixed(1)}s dur=${duration.toFixed(1)}s`);
       this.store.setProgress(position, duration, Date.now(), rate);
+      playbackTimer.itemLeft(AUDIO_OWNER.QURAN, this.surahLeftMs(position, duration, rate));
     },
     onEvict: () => this.endSession(),
     onCommand: (command) => {
@@ -106,6 +109,17 @@ class QuranAudioPlayer {
 
   constructor() {
     startListenPlaceRecorder();
+    playbackTimer.attach(AUDIO_OWNER.QURAN, {
+      pause: () => this.pause(),
+      setVolume: (volume) => this.channel.setVolume(volume),
+      endItem: () => this.endSurah(),
+    });
+    // A timer for the surah's end lets a repeated surah end.
+    usePlaybackTimerStore.subscribe((now, before) => {
+      if (this.loaded && waitsForSurahEnd(now.timer) !== waitsForSurahEnd(before.timer)) {
+        void this.applyRepeatMode();
+      }
+    });
   }
 
   static getInstance(): QuranAudioPlayer {
@@ -133,10 +147,13 @@ class QuranAudioPlayer {
 
   // Repeat mode is a live projection of the listen mode. REPEAT_SURAH loops the
   // current surah — one track in the surah playlist ("track"), the whole ayah
-  // queue in the reader ("Playlist"). An armed surah-end sleep timer suppresses
+  // queue in the reader ("Playlist"). A timer for the surah's end suppresses
   // repeat so the surah actually ends. Every other mode plays through.
   private repeatFor(surahPlaylist: boolean): AudioRepeat {
-    if (this.stopAtSurahEnd || this.store.listenMode !== QURAN_LISTEN_MODE.REPEAT_SURAH) {
+    if (
+      waitsForSurahEnd(usePlaybackTimerStore.getState().timer) ||
+      this.store.listenMode !== QURAN_LISTEN_MODE.REPEAT_SURAH
+    ) {
       return AUDIO_REPEAT.OFF;
     }
     return surahPlaylist ? AUDIO_REPEAT.TRACK : AUDIO_REPEAT.QUEUE;
@@ -168,33 +185,14 @@ class QuranAudioPlayer {
     }
   }
 
-  private clearSleepTimer(): void {
-    if (this.sleepTimerId) clearTimeout(this.sleepTimerId);
-    this.sleepTimerId = null;
-    this.stopAtSurahEnd = false;
-  }
-
-  // Clear any sleep timer and restore the listen mode's repeat behavior.
-  async setSleepOff(): Promise<void> {
-    this.clearSleepTimer();
-    this.store.setSleepTimer(null, null, false);
-    if (this.loaded) await this.applyRepeatMode();
-  }
-
-  // Stop when the current surah finishes (overriding advance/repeat this once).
-  async setSleepAtSurahEnd(): Promise<void> {
-    this.clearSleepTimer();
-    this.stopAtSurahEnd = true;
-    this.store.setSleepTimer(null, null, true);
-    if (this.loaded) await this.applyRepeatMode();
-  }
-
-  // Stop after `minutes`, regardless of what is playing at that moment.
-  async setSleepAfter(minutes: number): Promise<void> {
-    this.clearSleepTimer();
-    this.sleepTimerId = setTimeout(() => void this.stop(), minutes * 60_000);
-    this.store.setSleepTimer(Date.now() + minutes * 60_000, minutes, false);
-    if (this.loaded) await this.applyRepeatMode();
+  // Milliseconds until the surah ends: the whole file in the surah playlist,
+  // the last ayah's in the reader. Null while more of the surah follows.
+  private surahLeftMs(position: number, duration: number, rate: number): number | null {
+    const last = this.items.at(-1);
+    const { currentSurah, currentAyah } = this.store;
+    const onLast = currentSurah === last?.surah && currentAyah === last?.ayah;
+    if (duration <= 0 || (!this.isSurahPlaylist && !onLast)) return null;
+    return ((duration - position) / rate) * SECOND_MS;
   }
 
   // Best-effort warm-up for the Listen surface: pre-fetches the manifest (so a
@@ -253,12 +251,15 @@ class QuranAudioPlayer {
       this.loaded &&
       this.isSurahPlaylist &&
       this.surahPlaylistReciter === resolvedRecitation?.id &&
-      this.store.playerState !== QURAN_PLAYER_STATE.IDLE
+      this.store.playerState !== QURAN_PLAYER_STATE.IDLE &&
+      // The surah the timer ended plays again from its start.
+      !this.isHeld
     ) {
       if (this.store.playerState === QURAN_PLAYER_STATE.PAUSED) await this.resume();
       return;
     }
 
+    this.clearHold();
     const token = ++this.buildToken;
     this.reachedPlaying = false;
     this.startAt = null;
@@ -432,6 +433,7 @@ class QuranAudioPlayer {
     fromAyah: number,
     toAyah: number
   ): Promise<void> {
+    this.clearHold();
     const token = ++this.buildToken;
     this.reachedPlaying = false;
     this.store.setPlayError(null);
@@ -518,6 +520,55 @@ class QuranAudioPlayer {
     await this.channel.pause();
   }
 
+  private get isHeld(): boolean {
+    return this.held !== null;
+  }
+
+  private clearHold(): void {
+    this.held = null;
+  }
+
+  // The timer ends the surah: it reads as played to its end, and the player
+  // pauses. A next surah that began already goes back to its start, unheard.
+  private async endSurah(): Promise<void> {
+    const { currentSurah, duration, playbackRate } = this.store;
+    if (currentSurah === null) return this.pause();
+    const held = { surah: currentSurah, next: null, paused: false };
+    this.held = held;
+    this.store.setProgress(duration, duration, Date.now(), playbackRate);
+    try {
+      await this.channel.pause();
+    } catch (error) {
+      if (this.held === held) this.releaseHold();
+      throw error;
+    }
+    if (this.held !== held) return;
+    held.paused = true;
+    if (held.next !== null) await this.rewindNext();
+  }
+
+  // The next surah's first moments, heard or not, wait for play to resume.
+  private async rewindNext(): Promise<void> {
+    await this.channel.seek(0).catch((error: unknown) => {
+      log.w("Player", `rewind after the timer failed: ${String(error)}`);
+    });
+  }
+
+  // Play resumes: the app moves on to the track the player waited on.
+  private releaseHold(): void {
+    const next = this.held?.next ?? null;
+    this.clearHold();
+    const item = next === null ? undefined : this.items[next];
+    if (!item) return;
+    this.showItem(item);
+    this.store.setProgress(0, 0, Date.now(), this.store.playbackRate);
+  }
+
+  private showItem(item: QuranQueueItem): void {
+    this.store.setCurrentAyah(item.surah, item.ayah);
+    this.store.setFromDevice(playErrorOf(item.url) === QURAN_PLAY_ERROR.DOWNLOAD);
+  }
+
   async resume(): Promise<void> {
     if (!this.loaded) return;
     await this.channel.play();
@@ -525,6 +576,16 @@ class QuranAudioPlayer {
 
   async seekTo(position: number): Promise<void> {
     if (!this.loaded) return;
+    // A seek on the surah the timer ended plays that surah from there.
+    if (this.held) {
+      const { surah, next } = this.held;
+      this.clearHold();
+      this.store.setProgress(position, this.store.duration, Date.now(), this.store.playbackRate);
+      if (next !== null) await this.channel.jumpTo(surah - 1);
+      await this.channel.seek(position);
+      await this.channel.play();
+      return;
+    }
     // Reflect the new position immediately so the scrubber doesn't flash back to
     // the old spot before the player's next (coarse) progress tick arrives.
     this.store.setProgress(position, this.store.duration, Date.now(), this.store.playbackRate);
@@ -560,27 +621,37 @@ class QuranAudioPlayer {
         ? stepBetween(from - 1, index, this.items.length)
         : null;
 
-    // A surah that finishes on its own auto-advances to the next track in the full
-    // playlist. End the session there when STOP mode or a surah-end sleep timer
-    // asks for it — before updating currentAyah, so the next surah's name never
-    // flashes. A user-initiated skip still moves freely.
-    if (
-      this.isSurahPlaylist &&
-      natural &&
-      (this.stopAtSurahEnd || this.store.listenMode === QURAN_LISTEN_MODE.STOP)
-    ) {
-      void this.stop();
-      return;
+    // A surah's natural end reaches the timer first. STOP mode then ends the
+    // session before currentAyah moves, so the next surah's name never flashes.
+    if (this.isSurahPlaylist && natural) {
+      // The surah the timer ended stays, however late the player moves on.
+      if (!this.held) playbackTimer.itemEnded(AUDIO_OWNER.QURAN);
+      if (this.store.listenMode === QURAN_LISTEN_MODE.STOP) {
+        void this.stop();
+        return;
+      }
+      // Each move on while held keeps the held surah; play resumes where it is.
+      if (this.held) {
+        this.held.next = index;
+        // A pause that landed already leaves the rewind to this move.
+        if (this.held.paused) void this.rewindNext();
+        return;
+      }
+    } else {
+      this.clearHold();
+      playbackTimer.trackMoved(AUDIO_OWNER.QURAN);
     }
 
-    this.store.setCurrentAyah(item.surah, item.ayah);
-    this.store.setFromDevice(playErrorOf(item.url) === QURAN_PLAY_ERROR.DOWNLOAD);
+    this.showItem(item);
   }
 
   private onState(state: AudioState, cause?: AudioCause): void {
     if (!this.loaded) return;
     log.i("Player", `state=${state} cause=${cause ?? "?"}`);
+    const sounding = state === AUDIO_STATE.PLAYING || state === AUDIO_STATE.BUFFERING;
+    playbackTimer.playing(AUDIO_OWNER.QURAN, sounding);
     if (state === AUDIO_STATE.PLAYING) {
+      this.releaseHold();
       this.reachedPlaying = true;
       this.outsideStep = null;
       const { playerState, position, duration, playbackRate } = this.store;
@@ -604,6 +675,7 @@ class QuranAudioPlayer {
           log.w("Player", "ignoring stale end before playback started");
           return;
         }
+        playbackTimer.itemEnded(AUDIO_OWNER.QURAN);
         void this.teardown();
       } else if (cause === AUDIO_CAUSE.ERROR && this.loadedToken !== this.buildToken) {
         // An older queue's error, arriving while a newer play loads.
@@ -653,18 +725,22 @@ class QuranAudioPlayer {
   // Clears the queue at once; the store and the player are let go after the
   // delete only if no newer play started in the meantime.
   private async teardown(token = this.buildToken): Promise<void> {
-    this.clearSleepTimer();
     this.startAt = null;
     this.loaded = false;
     this.outsideStep = null;
+    this.clearHold();
     this.items = [];
     this.surahPlaylistReciter = null;
     this.isSurahPlaylist = false;
+    // The sound comes back while this session still holds the player.
+    await playbackTimer.released(AUDIO_OWNER.QURAN);
     await this.channel.clear().catch(() => {});
     if (token !== this.buildToken) return;
     this.store.resetPlayback();
     this.channel.release();
   }
 }
+
+const waitsForSurahEnd = (timer: PlaybackTimer | null) => timer?.kind === TIMER_KIND.ITEM_END;
 
 export const quranAudioPlayer = QuranAudioPlayer.getInstance();

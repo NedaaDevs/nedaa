@@ -81,6 +81,24 @@ describe("listen place recorder", () => {
     expect(recent()[0]).toMatchObject({ surah: 18, position: 32 });
   });
 
+  it("keeps a pause at the very end, as the timer leaves it, as finished", () => {
+    tap(18);
+    startPlaying();
+    tick(500);
+    tick(1000);
+    state(QURAN_PLAYER_STATE.PAUSED);
+    expect(recent()).toEqual([finishedPlace(18)]);
+  });
+
+  it("keeps a pause just short of the end as a place to continue", () => {
+    tap(18);
+    startPlaying();
+    tick(500);
+    tick(995);
+    state(QURAN_PLAYER_STATE.PAUSED);
+    expect(recent()[0]).toMatchObject({ surah: 18, position: 995 });
+  });
+
   it("saves while playing, so an app kill keeps a recent place", () => {
     tap(18);
     startPlaying();

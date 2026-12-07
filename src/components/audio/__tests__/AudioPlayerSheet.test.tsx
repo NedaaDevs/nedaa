@@ -9,11 +9,15 @@ import {
   AUDIO_PLAYER_STATE,
   AUDIO_PROGRESS,
   AUDIO_SOURCE,
+  TIMER_ITEM,
+  TIMER_KIND,
+  TIMER_PART,
 } from "@/constants/AudioPlayer";
 import { AUDIO_NORMAL_RATE } from "@/constants/AudioEngine";
 import { QURAN_PLAYBACK_RATES } from "@/constants/QuranListen";
 import { AppDirection, AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
+import { usePlaybackTimerStore } from "@/stores/playbackTimer";
 import { PHONE_APP_PAIRS, onPhone } from "@/test-helpers/nativeSurface";
 import { type AudioViewFields, failedView, liveView } from "@/test-helpers/audioPlayerView";
 import { renderWithTheme } from "@/test-helpers/theme";
@@ -82,7 +86,10 @@ const open = (view: AudioPlayerView) =>
 
 const styleOf = (testID: string) => StyleSheet.flatten(screen.getByTestId(testID).props.style);
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  usePlaybackTimerStore.setState({ timer: null, owner: null, playing: false });
+});
 
 describe("AudioPlayerSheet", () => {
   it("closes and stops by name from its head row", async () => {
@@ -411,5 +418,34 @@ describe("AudioPlayerSheet's listening options", () => {
     } finally {
       await act(() => i18n.changeLanguage(AppLocale.EN));
     }
+  });
+
+  it("opens the timer from its control and sets a length", async () => {
+    await open(makeView(AUDIO_PLAYER_STATE.PLAYING, { timer: TIMER_ITEM.SURAH }));
+    await userEvent.press(screen.getByTestId(TIMER_PART.CONTROL));
+    await userEvent.press(
+      screen.getByRole("radio", { name: t("audioPlayer.timer.minutes", { count: 15 }) })
+    );
+
+    expect(usePlaybackTimerStore.getState().timer).toEqual(
+      expect.objectContaining({ kind: TIMER_KIND.MINUTES, minutes: 15 })
+    );
+    // Back on the player, its line says what is left.
+    expect(screen.getByTestId(TIMER_PART.LINE)).toHaveTextContent(
+      t("audioPlayer.timer.left", { count: 15 }),
+      { exact: false }
+    );
+  });
+
+  it("goes back from the timer to the player", async () => {
+    await open(makeView(AUDIO_PLAYER_STATE.PLAYING, { timer: TIMER_ITEM.SURAH }));
+    await userEvent.press(screen.getByTestId(TIMER_PART.CONTROL));
+    await userEvent.press(screen.getByRole("button", { name: t("common.back") }));
+    expect(screen.getByTestId(TIMER_PART.CONTROL)).toBeOnTheScreen();
+  });
+
+  it("offers no timer for audio that failed", async () => {
+    await open(failedView({ ...sheetFields(), timer: TIMER_ITEM.SURAH }));
+    expect(screen.queryByTestId(TIMER_PART.CONTROL)).toBeNull();
   });
 });

@@ -62,6 +62,7 @@ export const AudioPlayer = ({ hideQuran = false, padBottomInset = false }: Props
         onOpen={() => setOpen(true)}
         openerRef={opener}
         voice={open ? null : spoken}
+        quietTimer={open || !focused}
       />
       <AudioPlayerSheet
         view={view}

@@ -2,11 +2,13 @@
 // the screen must bind to the mock below, not to its empty one.
 import QuranListen from "@/app/quran-listen";
 import { Alert } from "react-native";
-import { act, userEvent } from "@testing-library/react-native";
+import { act, userEvent, within } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 
+import { TIMER_ITEM, TIMER_PART } from "@/constants/AudioPlayer";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { QURAN_LISTEN_TEST_ID } from "@/constants/QuranListen";
+import { SCREEN_HEADER_TEST_ID } from "@/components/ui/screen-header";
 import { RevelationPlace } from "@/enums/quran";
 import i18n from "@/localization/i18n";
 import { QuranContentDB } from "@/services/quran-content-db";
@@ -18,6 +20,7 @@ import { useQuranAudioStore } from "@/stores/quranAudio";
 import { downloadKey, useQuranDownloadStore } from "@/stores/quranDownload";
 import { useListenVoices } from "@/services/quran-audio/listenVoices";
 import { useListenPlaceStore, type ListenPlace } from "@/stores/quranListenPlace";
+import { usePlaybackTimerStore } from "@/stores/playbackTimer";
 import { usePreferencesStore } from "@/stores/preferences";
 import { controlProblems } from "@/test-helpers/controls";
 import { finishedPlace, stoppedPlace } from "@/test-helpers/listenPlace";
@@ -122,12 +125,12 @@ const store = {
   deleteOne: jest.fn(),
 };
 
-const renderScreen = () =>
+const renderScreen = (isRTL = false) =>
   renderRouter(
     { [BACK_DESTINATION.QURAN_LISTEN.route]: () => <QuranListen /> },
     {
       initialUrl: BACK_DESTINATION.QURAN_LISTEN.href as string,
-      wrapper: ({ children }) => <ThemeProvider>{children}</ThemeProvider>,
+      wrapper: ({ children }) => <ThemeProvider isRTL={isRTL}>{children}</ThemeProvider>,
     }
   );
 
@@ -157,6 +160,7 @@ describe("Quran Listening", () => {
       .mockImplementation(async (id) => (id === HUSARY_VOICE.id ? HUSARY_VOICE : RECITATION));
     jest.mocked(quranAudioDownload.getSurahFilePath).mockReturnValue(null);
     useListenPlaceStore.setState({ recent: [] });
+    usePlaybackTimerStore.setState({ timer: null, owner: null, playing: false });
     useListenVoices.setState({ voices: {} });
     jest.mocked(QuranContentDB.getAllSurahs).mockResolvedValue([meta(1, 7), meta(AL_KAHF, 110)]);
     useQuranAudioStore.setState({
@@ -198,6 +202,101 @@ describe("Quran Listening", () => {
     expect(rowButton("Al-Fatihah")).toBeTruthy();
     expect(store.refresh).toHaveBeenCalledWith(RECITATION);
     expect(controlProblems()).toEqual([]);
+  });
+
+  it("shows a timer set with nothing playing, waiting for the next surah", async () => {
+    usePlaybackTimerStore.getState().setMinutes(30, TIMER_ITEM.SURAH);
+    await renderScreen();
+
+    const length = t("audioPlayer.timer.minutes", { count: 30 });
+    expect(screen.getByText(t("audioPlayer.timer.pending", { length }))).toBeTruthy();
+
+    await act(async () => useQuranAudioStore.setState({ playerState: QURAN_PLAYER_STATE.PLAYING }));
+    expect(screen.queryByTestId(TIMER_PART.LINE)).toBeNull();
+  });
+
+  it("shows no waiting line while the timer counts for the athkar", async () => {
+    usePlaybackTimerStore.getState().setMinutes(30, TIMER_ITEM.ATHKAR);
+    usePlaybackTimerStore.getState().setPlaying(true);
+    await renderScreen();
+
+    expect(screen.queryByTestId(TIMER_PART.LINE)).toBeNull();
+  });
+
+  it("hides the waiting line once a Saved and recent row starts its surah", async () => {
+    usePlaybackTimerStore.getState().setMinutes(30, TIMER_ITEM.SURAH);
+    useListenPlaceStore.setState({
+      recent: [stoppedPlace(AL_KAHF, { recitationId: RECITATION.id, position: 760 })],
+    });
+    jest.mocked(quranAudioPlayer.playSurah).mockImplementationOnce(async () => {
+      useQuranAudioStore.setState({ playerState: QURAN_PLAYER_STATE.LOADING });
+    });
+    await renderScreen();
+    expect(screen.getByTestId(TIMER_PART.LINE)).toBeOnTheScreen();
+
+    await userEvent.press(
+      await screen.findByRole("button", { name: t("quran.listen.saved.title") })
+    );
+    const sheet = await screen.findByTestId(QURAN_LISTEN_TEST_ID.SAVED_SHEET);
+    await userEvent.press(await within(sheet).findByText("Al-Kahf"));
+
+    expect(quranAudioPlayer.playSurah).toHaveBeenCalledWith(AL_KAHF, RECITATION, 760);
+    expect(screen.queryByTestId(TIMER_PART.LINE)).toBeNull();
+  });
+
+  describe("header actions", () => {
+    const actionNames = () =>
+      within(screen.getByTestId(SCREEN_HEADER_TEST_ID.ACTIONS))
+        .getAllByRole("button")
+        .map((button) => button.props.accessibilityLabel as string);
+
+    it.each([
+      ["left to right", false],
+      ["right to left", true],
+    ])("leads with Timer, then Saved, then Downloads, %s", async (_, isRTL) => {
+      await renderScreen(isRTL);
+
+      expect(actionNames()).toEqual([
+        t("quran.listen.timer.name"),
+        t("quran.listen.saved.title"),
+        t("quran.listen.downloads.title"),
+      ]);
+    });
+
+    it("opens the timer page from Timer", async () => {
+      await renderScreen();
+      const timer = screen.getByRole("button", { name: t("quran.listen.timer.name") });
+      expect(timer).toHaveProp("accessibilityHint", t("a11y.audioPlayer.timerHint"));
+      expect(screen.queryByText(t("audioPlayer.timer.help"))).toBeNull();
+
+      await userEvent.press(timer);
+
+      expect(await screen.findByText(t("audioPlayer.timer.help"))).toBeOnTheScreen();
+    });
+
+    it("names what is left on Timer while a timer runs", async () => {
+      usePlaybackTimerStore.getState().setMinutes(30, TIMER_ITEM.SURAH);
+      await renderScreen();
+
+      const [timer] = actionNames();
+      expect(timer).toMatch(new RegExp(`^${t("quran.listen.timer.name")}, `));
+      expect(timer).toContain("30");
+    });
+  });
+
+  it.each([
+    ["the end of the athkar", () => usePlaybackTimerStore.getState().setItemEnd(TIMER_ITEM.ATHKAR)],
+    ["a length", () => usePlaybackTimerStore.getState().setMinutes(30, TIMER_ITEM.ATHKAR)],
+  ])("shows no waiting line for %s set on the paused athkar", async (_, set) => {
+    set();
+    await renderScreen();
+
+    expect(screen.queryByTestId(TIMER_PART.LINE)).toBeNull();
+  });
+
+  it("shows no timer line when no timer is set", async () => {
+    await renderScreen();
+    expect(screen.queryByTestId(TIMER_PART.LINE)).toBeNull();
   });
 
   it("holds a still list while the recitation is read", async () => {

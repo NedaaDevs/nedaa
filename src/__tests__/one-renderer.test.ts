@@ -168,7 +168,7 @@ const ONE_RENDERER: readonly Rule[] = [
       [
         String.raw`\buse(Quran|Athkar|Audio)PlayerView\(|<AudioPlayer(Bar|Sheet)?\b`,
         // A selector, typed or not, or a read straight from the state.
-        String.raw`\buse(QuranAudio|AthkarAudio)Store(\(\(\w+(: [\w.<>\[\]]+)?\) => \w+|\.getState\(\))\.(position|duration|positionUpdatedAt|sleepTimer\w*|playError|fromDevice|playbackRate)\b`,
+        String.raw`\buse(QuranAudio|AthkarAudio)Store(\(\(\w+(: [\w.<>\[\]]+)?\) => \w+|\.getState\(\))\.(position|duration|positionUpdatedAt|playError|fromDevice|playbackRate)\b`,
         String.raw`\{[^}]*\b(position|duration|playbackRate)\b[^}]*\}\s*=\s*use(QuranAudio|AthkarAudio)Store\(\)`,
       ].join("|")
     ),
@@ -225,6 +225,32 @@ const ONE_RENDERER: readonly Rule[] = [
       path: "components/audio/Fixture.tsx",
       text: 't("audioPlayer.paused", { line: view.line })',
     },
+  },
+  // The sheet, the bar and Listen's list all say what the timer will do.
+  {
+    concept: "the playback timer",
+    shows:
+      /"audioPlayer\.timer\.(left|stopsAt|stopsTomorrow|stopsSurahEnd|stopsAthkarEnd|pending|minutes|athkarEnd|surahEnd|none)"|"quran\.listen\.timer\.(endOfSurah|hoursMinutes)"|\busePlaybackTimerStore(\(|\.getState\(\))|\buseTimerWords\(|<Timer(Control|Line|Page)\b|\buseTimerLabel\(/,
+    within: /^(app|components|hooks)\//,
+    drawsWith: /<Timer(Control|Line|Page)\b|\buseTimerLabel\(/,
+    // Its home alone reads the timer and words it.
+    never:
+      /"audioPlayer\.timer\.(left|stopsAt|stopsTomorrow|stopsSurahEnd|stopsAthkarEnd|pending|minutes|athkarEnd|surahEnd|none)"|"quran\.listen\.timer\.(endOfSurah|hoursMinutes)"|\busePlaybackTimerStore(\(|\.getState\(\))|\buseTimerWords\(/,
+    home: "components/audio/PlaybackTimer.tsx",
+    fails: [
+      {
+        path: "app/quran-listen/Fixture.tsx",
+        text: "const timer = usePlaybackTimerStore((s) => s.timer);",
+      },
+      {
+        path: "components/audio/Fixture.tsx",
+        text: '<TimerLine item={item} /> t("audioPlayer.timer.left", { count })',
+      },
+      {
+        path: "components/audio/Fixture.tsx",
+        text: "const label = useTimerLabel(item); usePlaybackTimerStore.getState().cancel();",
+      },
+    ],
   },
   // The options row and the status line name the same output.
   {

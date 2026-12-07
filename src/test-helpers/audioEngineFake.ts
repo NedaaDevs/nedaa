@@ -247,6 +247,9 @@ const channel = (by: AudioOwner, handlers: AudioEvents): AudioChannel => {
       rates[by] = rate;
       if (owns(by)) commands.push(`rate:${rate}`);
     },
+    setVolume: async (volume) => {
+      if (owns(by)) commands.push(`volume:${volume}`);
+    },
     clear: () => clear(by),
   };
 };
@@ -298,7 +301,8 @@ export const audioEngine: AudioEngine = {
 
 /** Plays the library's side, and shows what the services asked of it. */
 export const audioEngineFake = {
-  /** load, play, pause, jump:<index>, seek:<s>, repeat:<mode>, rate:<x>, clear */
+  /** load, play, pause, jump:<index>, seek:<s>, repeat:<mode>, rate:<x>,
+   *  volume:<v>, clear */
   commands,
   queue: (): Queue | null => queue,
   rate: (of: AudioOwner): number | undefined => rates[of],

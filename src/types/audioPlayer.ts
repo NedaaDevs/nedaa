@@ -5,6 +5,7 @@ import type {
   AUDIO_SOURCE,
   AudioExtra,
   AudioRate,
+  TimerItem,
 } from "@/constants/AudioPlayer";
 
 /** A state of audio that plays, pauses or loads: nothing has failed. */
@@ -89,6 +90,8 @@ type AudioPlayerViewBase = {
   /** Opens the reader where this audio is; it leaves the audio playing. */
   onOpenInReader?: () => void;
   extras: AudioPlayerExtra[];
+  /** The item the timer can wait out; no timer without it. */
+  timer?: TimerItem;
   speed?: AudioPlayerSpeed;
   output?: AudioPlayerOutput;
   save?: AudioPlayerSave;
