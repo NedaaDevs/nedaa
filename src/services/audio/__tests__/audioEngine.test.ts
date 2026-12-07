@@ -48,6 +48,9 @@ type Driver = {
   // What the player was told, in order: load, play, pause, jump:<index>,
   // seek, repeat, rate, volume, clear (a queue deleted).
   commands: () => string[];
+  // The player will pause at the playing track's end: set by a pause at the
+  // end, cleared by that pause, a track change, a load or a jump.
+  pausingAtEnd: () => boolean;
   // The system reports where the sound plays.
   route: (outputs: AudioOutput[]) => void;
   // The sound moves with no report, as before the library listened.
@@ -103,27 +106,48 @@ const NITRO_OUTPUT: Record<AudioOutputKind, TAudioOutputType> = {
 const trackId = (nitro: Nitro, index: number): string =>
   nitro.PlayerQueue.addTracksToPlaylist.mock.calls.at(-1)?.[1][index].id ?? "";
 
+// The call waits for the release, then does what the mock otherwise does.
 const heldUntil = (fn: jest.Mock): (() => void) => {
   let release = () => {};
   const gate = new Promise<void>((resolve) => (release = resolve));
-  fn.mockImplementationOnce(() => gate);
+  const implementation = fn.getMockImplementation();
+  fn.mockImplementationOnce(async (...args: unknown[]) => {
+    await gate;
+    return implementation?.(...args);
+  });
   return () => release();
 };
 
 const realDriver = (): Driver & { nitro: Nitro } & Isolated => {
   const { nitro, engine, i18n } = loadNitro();
   const { TrackPlayer, PlayerQueue } = nitro;
+  // The library's pause at the end, cleared by its own moves and by the pause.
+  let pausingAtEnd = false;
+  TrackPlayer.setPauseAtEndOfCurrentTrack.mockImplementation((on: boolean) => {
+    pausingAtEnd = on;
+  });
+  PlayerQueue.loadPlaylist.mockImplementation(async () => {
+    pausingAtEnd = false;
+  });
+  TrackPlayer.playSong.mockImplementation(async () => {
+    pausingAtEnd = false;
+  });
   return {
     nitro,
     engine,
     i18n,
-    track: (index, cause) =>
+    track: (index, cause) => {
+      pausingAtEnd = false;
       listenerOf(TrackPlayer.onChangeTrack)(
         { id: trackId(nitro, index) },
         cause && NITRO_REASON[cause]
-      ),
-    state: (state, cause) =>
-      listenerOf(TrackPlayer.onPlaybackStateChange)(state, cause && NITRO_REASON[cause]),
+      );
+    },
+    state: (state, cause) => {
+      if (state === AUDIO_STATE.PAUSED && cause === AUDIO_CAUSE.END) pausingAtEnd = false;
+      listenerOf(TrackPlayer.onPlaybackStateChange)(state, cause && NITRO_REASON[cause]);
+    },
+    pausingAtEnd: () => pausingAtEnd,
     progress: (position, duration, seeked = false) =>
       listenerOf(TrackPlayer.onPlaybackProgressChange)(position, duration, seeked),
     hold: (command) =>
@@ -141,6 +165,7 @@ const realDriver = (): Driver & { nitro: Nitro } & Isolated => {
         [TrackPlayer.setRepeatMode, () => "repeat"],
         [TrackPlayer.setPlaybackSpeed, () => "rate"],
         [TrackPlayer.setVolume, () => "volume"],
+        [TrackPlayer.setPauseAtEndOfCurrentTrack, () => "pauseAtEnd"],
         [PlayerQueue.deletePlaylist, () => "clear"],
       ];
       return named
@@ -178,6 +203,7 @@ const fakeDriver = (): Driver => {
     track: audioEngineFake.track,
     state: audioEngineFake.state,
     progress: audioEngineFake.progress,
+    pausingAtEnd: audioEngineFake.pausingAtEnd,
     hold: audioEngineFake.hold,
     failJump: (error) => audioEngineFake.fail("jump", error),
     press: audioEngineFake.press,
@@ -451,6 +477,14 @@ describe.each([
       expect(driver.commands().at(-1)).toBe("volume");
     });
 
+    it("pause at the end of the playing track", async () => {
+      const quran = await playing();
+
+      await quran.pauseAtTrackEnd(true);
+
+      expect(driver.commands().at(-1)).toBe("pauseAtEnd");
+    });
+
     it("stop the sound before a clear deletes the queue", async () => {
       const quran = await playing();
 
@@ -680,6 +714,61 @@ describe.each([
     });
   });
 
+  describe("a pause at the track's end", () => {
+    const armed = async () => {
+      const quran = await playing();
+      driver.state(AUDIO_STATE.PLAYING);
+      await quran.pauseAtTrackEnd(true);
+      return quran;
+    };
+
+    it("holds until something clears it", async () => {
+      await armed();
+
+      expect(driver.pausingAtEnd()).toBe(true);
+    });
+
+    it("is cleared by its own pause", async () => {
+      await armed();
+
+      driver.state(AUDIO_STATE.PAUSED, AUDIO_CAUSE.END);
+
+      expect(driver.pausingAtEnd()).toBe(false);
+    });
+
+    it("is cleared by any track change", async () => {
+      await armed();
+
+      driver.track(1, AUDIO_CAUSE.END);
+
+      expect(driver.pausingAtEnd()).toBe(false);
+    });
+
+    it("is cleared by a jump", async () => {
+      const quran = await armed();
+
+      await quran.jumpTo(2);
+
+      expect(driver.pausingAtEnd()).toBe(false);
+    });
+
+    it("is cleared by a new queue", async () => {
+      const quran = await armed();
+
+      await quran.load(TRACKS, { repeat: AUDIO_REPEAT.OFF });
+
+      expect(driver.pausingAtEnd()).toBe(false);
+    });
+
+    it("is taken back on request", async () => {
+      const quran = await armed();
+
+      await quran.pauseAtTrackEnd(false);
+
+      expect(driver.pausingAtEnd()).toBe(false);
+    });
+  });
+
   describe("an error", () => {
     it("pauses, holds the player's moves, and plays the failed track again", async () => {
       const onState = jest.fn();
@@ -867,6 +956,7 @@ describe.each([
       await athkar.setRepeat(AUDIO_REPEAT.TRACK);
       await athkar.setRate(1.5);
       await athkar.setVolume(0.5);
+      await athkar.pauseAtTrackEnd(true);
       await athkar.clear();
 
       expect(await athkar.load(TRACKS, { repeat: AUDIO_REPEAT.OFF })).toBe(false);
@@ -1225,6 +1315,15 @@ describe("the engine on the library", () => {
     await quran.setVolume(volume);
 
     expect(nitro.TrackPlayer.setVolume).toHaveBeenLastCalledWith(percent);
+  });
+
+  it.each([true, false])("hands the library a pause at the track's end of %p", async (on) => {
+    const quran = engine.channel(AUDIO_OWNER.QURAN, {});
+    await quran.acquire();
+
+    await quran.pauseAtTrackEnd(on);
+
+    expect(nitro.TrackPlayer.setPauseAtEndOfCurrentTrack).toHaveBeenLastCalledWith(on);
   });
 
   describe("a load", () => {

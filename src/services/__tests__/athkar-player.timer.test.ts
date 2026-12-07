@@ -152,6 +152,100 @@ describe("the timer with the athkar", () => {
     expect(timers().timer).toBeNull();
   });
 
+  test("asks the player to pause at the last dhikr's end, not before", async () => {
+    await athkarPlayer.startAndJumpTo(FIRST);
+    audioEngineFake.state(AUDIO_STATE.PLAYING);
+    timers().setItemEnd(TIMER_ITEM.ATHKAR);
+    audioEngineFake.progress(SECONDS - 1, SECONDS);
+    await jest.advanceTimersByTimeAsync(0);
+    expect(audioEngineFake.pausingAtEnd()).toBe(false);
+
+    await lastPlaying();
+    audioEngineFake.progress(SECONDS - 1, SECONDS);
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect(audioEngineFake.pausingAtEnd()).toBe(true);
+  });
+
+  describe("the player's pause at the last dhikr's end", () => {
+    /** The last dhikr sounds near its end, the timer waiting for it. */
+    const nearEnd = async () => {
+      useAthkarStore.setState({
+        currentProgress: [{ athkarId: LAST, currentCount: 0, totalCount: 1, completed: false }],
+      });
+      await lastPlaying();
+      timers().setItemEnd(TIMER_ITEM.ATHKAR);
+      audioEngineFake.progress(SECONDS - 1, SECONDS);
+      await jest.advanceTimersByTimeAsync(0);
+    };
+
+    test.each([
+      ["it is reported alone", [AUDIO_CAUSE.END]],
+      ["a plain pause comes before it", [undefined, AUDIO_CAUSE.END]],
+      ["a plain pause follows it", [AUDIO_CAUSE.END, undefined]],
+      ["it is reported twice", [AUDIO_CAUSE.END, AUDIO_CAUSE.END]],
+    ])("completes the session, counting the recitation once, when %s", async (_when, causes) => {
+      await nearEnd();
+
+      for (const cause of causes) audioEngineFake.state(AUDIO_STATE.PAUSED, cause);
+      await jest.advanceTimersByTimeAsync(0);
+
+      expect(useAthkarStore.getState().currentProgress).toEqual([
+        expect.objectContaining({ athkarId: LAST, currentCount: 1, completed: true }),
+      ]);
+      expect(timers().timer).toBeNull();
+      expect(useAthkarStore.getState().playerState).toBe(PLAYER_STATE.IDLE);
+    });
+
+    test("is asked again after the dhikr starts over", async () => {
+      await nearEnd();
+
+      await athkarPlayer.previous();
+      audioEngineFake.state(AUDIO_STATE.PLAYING);
+      audioEngineFake.progress(1, SECONDS);
+      await jest.advanceTimersByTimeAsync(0);
+
+      expect(audioEngineFake.pausingAtEnd()).toBe(true);
+    });
+
+    test("is asked again after the player replays the dhikr that failed", async () => {
+      await nearEnd();
+      audioEngineFake.state(AUDIO_STATE.STOPPED, AUDIO_CAUSE.ERROR);
+      await jest.advanceTimersByTimeAsync(0);
+
+      await athkarPlayer.play();
+      // The library reports the replayed track.
+      audioEngineFake.track(1);
+      audioEngineFake.state(AUDIO_STATE.PLAYING);
+      audioEngineFake.progress(SECONDS - 1, SECONDS);
+      await jest.advanceTimersByTimeAsync(0);
+
+      expect(audioEngineFake.commands).toContain("jump:1");
+      expect(audioEngineFake.pausingAtEnd()).toBe(true);
+    });
+
+    test("ends the session when it lands while the player starts the dhikr", async () => {
+      await nearEnd();
+      const land = audioEngineFake.hold("play");
+      const restart = athkarPlayer.previous();
+      await jest.advanceTimersByTimeAsync(0);
+      audioEngineFake.progress(SECONDS - 1, SECONDS);
+      await jest.advanceTimersByTimeAsync(0);
+
+      audioEngineFake.state(AUDIO_STATE.PAUSED, AUDIO_CAUSE.END);
+      // The session ends while the play still waits.
+      await jest.advanceTimersByTimeAsync(0);
+      land();
+      await restart;
+      await jest.advanceTimersByTimeAsync(0);
+
+      expect(timers().timer).toBeNull();
+      expect(useAthkarStore.getState().playerState).toBe(PLAYER_STATE.IDLE);
+      expect(useAthkarStore.getState().currentAthkarId).toBeNull();
+      expect(audioEngineFake.commands.findLast((c) => c.startsWith("volume"))).toBe("volume:1");
+    });
+  });
+
   test("keeps a length for the next audio when the session ends", async () => {
     await lastPlaying();
     timers().setMinutes(30, TIMER_ITEM.ATHKAR);

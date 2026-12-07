@@ -21,6 +21,7 @@ const makeHost = () => {
   const host = {
     pause: jest.fn(async () => {}),
     setVolume: jest.fn(async (_volume: number) => {}),
+    pauseAtItemEnd: jest.fn(async (_on: boolean) => {}),
   } satisfies TimerHost;
   return host;
 };
@@ -303,51 +304,86 @@ describe("the playback timer", () => {
       expect(lastVolume(quran)).toBe(1);
     });
 
-    describe("for a player whose item's end moves on to more audio", () => {
-      const withEnd = () => {
-        const order: string[] = [];
-        let land = () => {};
-        const host = {
-          pause: jest.fn(async () => {}),
-          setVolume: jest.fn(async (volume: number) => {
-            order.push(`volume:${volume}`);
-          }),
-          endItem: jest.fn(() => {
-            order.push("endItem");
-            return new Promise<void>((resolve) => (land = resolve));
-          }),
-        } satisfies TimerHost;
-        playbackTimer.attach(AUDIO_OWNER.QURAN, host);
-        return { host, order, land: () => land() };
-      };
+    describe("the player's pause at the item's end", () => {
+      const arms = (host: ReturnType<typeof makeHost>) =>
+        host.pauseAtItemEnd.mock.calls.map(([on]) => on);
 
-      it("ends the item where its time runs out, before the player moves on", async () => {
-        const { host, land } = withEnd();
+      it("is asked for once while the item's last part plays", async () => {
+        playbackTimer.playing(AUDIO_OWNER.QURAN, true);
+        timers().setItemEnd(TIMER_ITEM.SURAH);
+
+        playbackTimer.itemLeft(AUDIO_OWNER.QURAN, TIMER_FADE.MS * 2);
+        playbackTimer.itemLeft(AUDIO_OWNER.QURAN, TIMER_FADE.MS);
+        await settle();
+
+        expect(arms(quran)).toEqual([true]);
+      });
+
+      it("is asked again after an ask the player refused", async () => {
+        quran.pauseAtItemEnd.mockRejectedValueOnce(new Error("refused"));
+        playbackTimer.playing(AUDIO_OWNER.QURAN, true);
+        timers().setItemEnd(TIMER_ITEM.SURAH);
+
+        playbackTimer.itemLeft(AUDIO_OWNER.QURAN, TIMER_FADE.MS * 2);
+        await settle();
+        playbackTimer.itemLeft(AUDIO_OWNER.QURAN, TIMER_FADE.MS);
+        await settle();
+
+        expect(arms(quran)).toEqual([true, true]);
+      });
+
+      it("is not asked for by a length", async () => {
+        playbackTimer.playing(AUDIO_OWNER.QURAN, true);
+        timers().setMinutes(30, TIMER_ITEM.SURAH);
+
+        playbackTimer.itemLeft(AUDIO_OWNER.QURAN, TIMER_FADE.MS);
+        await settle();
+
+        expect(quran.pauseAtItemEnd).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ["the timer is cancelled", () => timers().cancel()],
+        ["more follows the item", () => playbackTimer.itemLeft(AUDIO_OWNER.QURAN, null)],
+        ["the session ends", () => void playbackTimer.released(AUDIO_OWNER.QURAN)],
+      ])("is taken back when %s", async (_when, act) => {
+        playbackTimer.playing(AUDIO_OWNER.QURAN, true);
+        timers().setItemEnd(TIMER_ITEM.SURAH);
+        playbackTimer.itemLeft(AUDIO_OWNER.QURAN, TIMER_FADE.MS * 2);
+
+        act();
+        await settle();
+
+        expect(arms(quran)).toEqual([true, false]);
+      });
+
+      it("is asked for again on the next track's last part", async () => {
+        playbackTimer.playing(AUDIO_OWNER.QURAN, true);
+        timers().setItemEnd(TIMER_ITEM.SURAH);
+        playbackTimer.itemLeft(AUDIO_OWNER.QURAN, TIMER_FADE.MS * 2);
+
+        playbackTimer.trackMoved(AUDIO_OWNER.QURAN);
+        playbackTimer.itemLeft(AUDIO_OWNER.QURAN, TIMER_FADE.MS * 2);
+        await settle();
+
+        expect(arms(quran)).toEqual([true, false, true]);
+      });
+
+      it("keeps the end silent until the player's pause lands, then gives the sound back", async () => {
         playbackTimer.playing(AUDIO_OWNER.QURAN, true);
         timers().setItemEnd(TIMER_ITEM.SURAH);
 
         playbackTimer.itemLeft(AUDIO_OWNER.QURAN, 0);
         await settle();
-
-        expect(host.endItem).toHaveBeenCalledTimes(1);
-        expect(host.pause).not.toHaveBeenCalled();
-        land();
-        await settle();
-      });
-
-      it("silences an item that ended first, and gives the sound back after the end lands", async () => {
-        const { host, order, land } = withEnd();
-        playbackTimer.playing(AUDIO_OWNER.QURAN, true);
-        timers().setItemEnd(TIMER_ITEM.SURAH);
+        expect(lastVolume(quran)).toBe(0);
+        expect(timers().timer).not.toBeNull();
 
         expect(playbackTimer.itemEnded(AUDIO_OWNER.QURAN)).toBe(true);
         await settle();
-        expect(order).toEqual(["volume:0", "endItem"]);
 
-        land();
-        await settle();
-        expect(order.at(-1)).toBe("volume:1");
-        expect(host.pause).not.toHaveBeenCalled();
+        expect(timers().timer).toBeNull();
+        expect(lastVolume(quran)).toBe(1);
+        expect(arms(quran)).toEqual([true, false]);
       });
     });
 

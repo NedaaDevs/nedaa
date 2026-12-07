@@ -20,7 +20,6 @@ import {
   AUDIO_COMMAND,
   AUDIO_NORMAL_RATE,
   AUDIO_OUTPUT_KIND,
-  AUDIO_PROGRESS_TICK,
   AUDIO_REPEAT,
   AUDIO_STATE,
   type AudioCause,
@@ -33,6 +32,7 @@ import {
 import { PlatformType } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { AppLogger } from "@/utils/appLogger";
+import { atTrackEnd } from "@/services/audio/progressTick";
 
 // The only module that talks to the audio library. Services take turns on its
 // one player through channels; a library change stays inside this file.
@@ -81,6 +81,9 @@ export type AudioChannel = {
   setRate: (rate: number) => Promise<void>;
   /** The loudness, from 0 (silent) to 1 (full); it stays until set again. */
   setVolume: (volume: number) => Promise<void>;
+  /** Pauses at the playing track's end instead of moving on, reported as a
+   *  pause with cause END; once. Any track change clears it. */
+  pauseAtTrackEnd: (on: boolean) => Promise<void>;
   /** Stops the player and forgets the queue. */
   clear: () => Promise<void>;
 };
@@ -172,18 +175,11 @@ const resetTrail = (position = 0) => {
   peakDuration = position === 0 ? 0 : peakDuration;
 };
 
-const tickOf = (duration: number): number => {
-  if (duration > AUDIO_PROGRESS_TICK.LONGEST_FROM) return AUDIO_PROGRESS_TICK.LONGEST_TICK;
-  if (duration > AUDIO_PROGRESS_TICK.LONG_FROM) return AUDIO_PROGRESS_TICK.LONG_TICK;
-  return AUDIO_PROGRESS_TICK.TICK;
-};
-
 // A track played out when the library says "end", or when the change came
 // within a tick or so of its end: iOS may report that as a skip.
 const playedOut = (reason?: Reason): boolean => {
   if (reason === "end") return true;
-  if (peakDuration <= 0) return false;
-  return peakDuration - peak <= tickOf(peakDuration) * AUDIO_PROGRESS_TICK.END_SLACK_TICKS;
+  return atTrackEnd(peak, peakDuration);
 };
 
 const waitFor = async <T>(call: () => Promise<T>): Promise<T> => {
@@ -584,6 +580,9 @@ const channel = (by: AudioOwner, handlers: AudioEvents): AudioChannel => {
     setVolume: async (volume) => {
       // The library takes a percent.
       if (allowed(by, `setVolume ${volume}`)) await TrackPlayer.setVolume(volume * 100);
+    },
+    pauseAtTrackEnd: async (on) => {
+      if (allowed(by, `pauseAtTrackEnd ${on}`)) TrackPlayer.setPauseAtEndOfCurrentTrack(on);
     },
     clear: () => clear(by),
   };

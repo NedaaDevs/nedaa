@@ -119,6 +119,22 @@ describe("starting audio on a dhikr", () => {
     expect(state().loadingAthkarId).toBeNull();
   });
 
+  test("a start stopped while it waits leaves the start after it playing", async () => {
+    withOneDhikr();
+    const land = audioEngineFake.hold("play");
+    const older = athkarPlayer.startAndJumpTo(ID);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await athkarPlayer.stop();
+    await athkarPlayer.startAndJumpTo(ID);
+
+    land();
+    await older;
+
+    expect(audioEngineFake.queue()).not.toBeNull();
+    expect(state().currentAthkarId).toBe(ID);
+    await athkarPlayer.stop();
+  });
+
   test("a dhikr with no audio leaves the player idle, with no dhikr loading", async () => {
     await athkarPlayer.startAndJumpTo(ID);
     expect(state().playerState).toBe(PLAYER_STATE.IDLE);

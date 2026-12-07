@@ -90,6 +90,16 @@ describe("listen place recorder", () => {
     expect(recent()).toEqual([finishedPlace(18)]);
   });
 
+  it("keeps a pause as finished when the very end is reported after it", () => {
+    tap(18);
+    startPlaying();
+    tick(500);
+    tick(999);
+    state(QURAN_PLAYER_STATE.PAUSED);
+    tick(1000);
+    expect(recent()).toEqual([finishedPlace(18)]);
+  });
+
   it("keeps a pause just short of the end as a place to continue", () => {
     tap(18);
     startPlaying();

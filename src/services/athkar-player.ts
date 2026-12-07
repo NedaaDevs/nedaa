@@ -1,10 +1,12 @@
 import { SMART_PAUSE, getThikrId } from "@/constants/AthkarAudio";
 import { ATHKAR_TYPE } from "@/constants/Athkar";
 import {
+  AUDIO_CAUSE,
   AUDIO_COMMAND,
   AUDIO_OWNER,
   AUDIO_REPEAT,
   AUDIO_STATE,
+  type AudioCause,
   type AudioState,
 } from "@/constants/AudioEngine";
 import { SECOND_MS } from "@/constants/AudioPlayer";
@@ -75,7 +77,7 @@ class AthkarPlayer {
 
   private readonly channel = audioEngine.channel(AUDIO_OWNER.ATHKAR, {
     onTrack: (index) => this.onTrack(index),
-    onState: (state) => this.onState(state),
+    onState: (state, cause) => this.onState(state, cause),
     onProgress: (position, duration, seeked, rate) =>
       this.onProgress(position, duration, seeked, rate),
     // Another owner took the player: drop this session before it loads.
@@ -89,6 +91,7 @@ class AthkarPlayer {
     playbackTimer.attach(AUDIO_OWNER.ATHKAR, {
       pause: () => this.pause(),
       setVolume: (volume) => this.channel.setVolume(volume),
+      pauseAtItemEnd: (on) => this.channel.pauseAtTrackEnd(on),
     });
   }
 
@@ -216,6 +219,7 @@ class AthkarPlayer {
     // Loop the current file; the service advances once its repeats are
     // counted, so the player never moves on by itself.
     this.loaded = false;
+    playbackTimer.trackMoved(AUDIO_OWNER.ATHKAR);
     if (!(await this.channel.load(tracks, { repeat: AUDIO_REPEAT.TRACK }))) {
       log.w("Player", "Queue replaced before it loaded");
       return;
@@ -371,7 +375,10 @@ class AthkarPlayer {
     this.setPlayerState(PLAYER_STATE.LOADING);
     try {
       await this.buildQueue(athkarList, manifest, selectedReciterId, currentType);
+      const built = this.plan;
       if (await this.jumpTo(athkarId)) return;
+      // A start stopped or replaced while it waited leaves the player to what followed.
+      if (this.plan !== built) return;
       log.w("Player", "startAndJumpTo: no track started");
     } catch (error) {
       log.w("Player", `startAndJumpTo failed: ${error instanceof Error ? error.message : error}`);
@@ -396,6 +403,7 @@ class AthkarPlayer {
     this.stepIndex = index;
     this.lastPosition = 0;
     this.advancing = true;
+    playbackTimer.trackMoved(AUDIO_OWNER.ATHKAR);
     let started = true;
     try {
       // Select then start: a lone command right after a load is dropped
@@ -408,6 +416,8 @@ class AthkarPlayer {
     } finally {
       this.advancing = false;
     }
+    // The session ended or was replaced during the move: the step is not its own.
+    if (this.plan[index] !== step) return false;
     this.syncUI(step, athkarChanged, completedAthkarId);
     return started;
   }
@@ -486,16 +496,23 @@ class AthkarPlayer {
 
   // Milliseconds until the session ends, once its last recitation sounds.
   private sessionLeftMs(position: number, duration: number, rate: number): number | null {
+    return this.onLastRecitation && duration > 0
+      ? ((duration - position) / rate) * SECOND_MS
+      : null;
+  }
+
+  // The last repeat of the session's last step.
+  private get onLastRecitation(): boolean {
     const step = this.plan[this.stepIndex];
-    const last =
-      this.stepIndex === this.plan.length - 1 && this.repeatDone === step?.repeatTarget - 1;
-    return last && duration > 0 ? ((duration - position) / rate) * SECOND_MS : null;
+    return this.stepIndex === this.plan.length - 1 && this.repeatDone === step?.repeatTarget - 1;
   }
 
   // Only fires for changes we didn't initiate — i.e. lock-screen / notification
   // controls. Our own repositioning sets `advancing`. Sync our plan position.
   private onTrack(index: number): void {
     if (this.advancing) return;
+    // The same track again is a replay: it starts with no pause at its end.
+    if (index === this.stepIndex) playbackTimer.trackMoved(AUDIO_OWNER.ATHKAR);
     if (index === this.stepIndex || !this.plan[index]) return;
 
     const fromAthkarId = this.plan[this.stepIndex]?.athkarId ?? null;
@@ -507,8 +524,15 @@ class AthkarPlayer {
     this.syncUI(step, step.athkarId !== fromAthkarId, null);
   }
 
-  private onState(state: AudioState): void {
+  private onState(state: AudioState, cause?: AudioCause): void {
     if (!this.loaded) return;
+    // The player paused at the end of the session's last recitation, for the
+    // timer; it counts once however often it is reported.
+    if (state === AUDIO_STATE.PAUSED && cause === AUDIO_CAUSE.END && this.onLastRecitation) {
+      playbackTimer.playing(AUDIO_OWNER.ATHKAR, false);
+      void this.onRepeatComplete();
+      return;
+    }
     // Ignore state churn we caused ourselves (repositioning / smart pause).
     if (this.advancing || this.isSmartPausing) return;
     const sounding = state === AUDIO_STATE.PLAYING || state === AUDIO_STATE.BUFFERING;
