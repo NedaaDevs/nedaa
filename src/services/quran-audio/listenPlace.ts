@@ -21,6 +21,9 @@ const keyOf = (s: AudioSnapshot): string | null =>
 const sounding = (s: AudioSnapshot) =>
   s.playerState === QURAN_PLAYER_STATE.PLAYING || s.playerState === QURAN_PLAYER_STATE.PAUSED;
 
+const pausedAtEnd = (s: AudioSnapshot) =>
+  s.playerState === QURAN_PLAYER_STATE.PAUSED && s.duration > 0 && s.position >= s.duration;
+
 /** Keeps the last whole surahs played in Listen and where each stopped. */
 export const startListenPlaceRecorder = (): (() => void) => {
   const places = useListenPlaceStore.getState;
@@ -90,13 +93,17 @@ export const startListenPlaceRecorder = (): (() => void) => {
         live = null;
         return;
       }
+      // A pause at the very end, as the timer leaves it, is a finish, whether
+      // the pause or the end is reported first.
+      if (pausedAtEnd(next)) {
+        if (!pausedAtEnd(prev)) finish(next);
+        return;
+      }
       if (
         prev.playerState === QURAN_PLAYER_STATE.PLAYING &&
         next.playerState === QURAN_PLAYER_STATE.PAUSED
       ) {
-        // A pause at the very end, as the timer leaves it, is a finish.
-        if (next.duration > 0 && next.position >= next.duration) finish(next);
-        else save(next, true);
+        save(next, true);
         return;
       }
     }

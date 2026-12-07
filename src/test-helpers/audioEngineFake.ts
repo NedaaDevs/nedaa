@@ -3,7 +3,6 @@ import { Platform } from "react-native";
 import {
   AUDIO_CAUSE,
   AUDIO_NORMAL_RATE,
-  AUDIO_PROGRESS_TICK,
   AUDIO_STATE,
   type AudioCause,
   type AudioCommand,
@@ -20,6 +19,7 @@ import type {
   AudioOutput,
   AudioTrack,
 } from "@/services/audio/audioEngine";
+import { atTrackEnd } from "@/services/audio/progressTick";
 
 // The audio engine without the library, for service tests. It keeps the
 // engine's rules; audioEngine.test.ts runs its contract over both.
@@ -46,6 +46,8 @@ let peakDuration = 0;
 let failed: number | null = null;
 let pending = 0;
 let replayedAlone = false;
+// As the library: a one-shot pause at the playing track's end.
+let pausingAtEnd = false;
 const held = new Map<Command, Promise<void>>();
 const failing = new Map<Command, Error>();
 const commands: string[] = [];
@@ -73,16 +75,9 @@ const resetTrail = (position = 0) => {
   peakDuration = position === 0 ? 0 : peakDuration;
 };
 
-const tickOf = (duration: number): number => {
-  if (duration > AUDIO_PROGRESS_TICK.LONGEST_FROM) return AUDIO_PROGRESS_TICK.LONGEST_TICK;
-  if (duration > AUDIO_PROGRESS_TICK.LONG_FROM) return AUDIO_PROGRESS_TICK.LONG_TICK;
-  return AUDIO_PROGRESS_TICK.TICK;
-};
-
 const playedOut = (cause?: AudioCause): boolean => {
   if (cause === AUDIO_CAUSE.END) return true;
-  if (peakDuration <= 0) return false;
-  return peakDuration - peak <= tickOf(peakDuration) * AUDIO_PROGRESS_TICK.END_SLACK_TICKS;
+  return atTrackEnd(peak, peakDuration);
 };
 
 // Deleting a loaded queue shows as "clear", as the engine's delete does.
@@ -96,6 +91,7 @@ const dropQueue = (): void => {
   expected = null;
   sounding = null;
   replayedAlone = false;
+  pausingAtEnd = false;
 };
 
 // The owner's command: as in the engine, it lets a failed track replay again.
@@ -116,6 +112,8 @@ const replay = async (by: AudioOwner): Promise<boolean> => {
   commands.push(`jump:${index}`);
   try {
     await step("jump");
+    // A replay moves the player, as a jump does.
+    pausingAtEnd = false;
   } catch (error) {
     if (queue === of && failed === null) failed = index;
     throw error;
@@ -190,6 +188,8 @@ const jumpTo = async (by: AudioOwner, index: number): Promise<void> => {
   commands.push(`jump:${index}`);
   try {
     await step("jump");
+    // A jump that fails never moves the player, so its pause at the end stays.
+    pausingAtEnd = false;
   } catch (error) {
     if (queue === of && failed === null) failed = before;
     if (queue === of && current === index) current = from;
@@ -250,6 +250,11 @@ const channel = (by: AudioOwner, handlers: AudioEvents): AudioChannel => {
     setVolume: async (volume) => {
       if (owns(by)) commands.push(`volume:${volume}`);
     },
+    pauseAtTrackEnd: async (on) => {
+      if (!owns(by)) return;
+      pausingAtEnd = on;
+      commands.push(`pauseAtEnd:${on}`);
+    },
     clear: () => clear(by),
   };
 };
@@ -302,13 +307,16 @@ export const audioEngine: AudioEngine = {
 /** Plays the library's side, and shows what the services asked of it. */
 export const audioEngineFake = {
   /** load, play, pause, jump:<index>, seek:<s>, repeat:<mode>, rate:<x>,
-   *  volume:<v>, clear */
+   *  volume:<v>, pauseAtEnd:<on>, clear */
   commands,
   queue: (): Queue | null => queue,
   rate: (of: AudioOwner): number | undefined => rates[of],
+  /** The player will pause at the playing track's end. */
+  pausingAtEnd: (): boolean => pausingAtEnd,
   /** The latest queue's track `index` sounds. */
   track: (index: number, cause?: AudioCause): void => {
     if (!onPlayer) return;
+    pausingAtEnd = false;
     if (failed !== null) {
       expected = null;
       return;
@@ -346,6 +354,7 @@ export const audioEngineFake = {
       commands.push("pause");
       void step("pause").catch(() => {});
     }
+    if (state === AUDIO_STATE.PAUSED && cause === AUDIO_CAUSE.END) pausingAtEnd = false;
     if (state === AUDIO_STATE.STOPPED && cause === AUDIO_CAUSE.END) {
       if (ended) return;
       ended = true;
@@ -413,4 +422,11 @@ export const audioEngineFake = {
     failing.clear();
     commands.length = 0;
   },
+};
+
+/** Each command was sent, the last of each in this order. */
+export const expectSentInOrder = (sent: readonly string[], ...expected: string[]): void => {
+  for (const command of expected) expect(sent).toContain(command);
+  const at = expected.map((command) => sent.lastIndexOf(command));
+  expect(at).toEqual([...at].sort((a, b) => a - b));
 };

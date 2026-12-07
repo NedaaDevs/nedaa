@@ -153,6 +153,7 @@ describe("previewPlayer", () => {
 
     // The newer load deletes the older queue; nothing clears after it.
     const { commands } = audioEngineFake;
+    expect(commands).toContain("load");
     expect(commands.slice(commands.lastIndexOf("load"))).not.toContain("clear");
     expect(audioEngineFake.queue()).not.toBeNull();
     expect(audioEngine.current()).toBe(AUDIO_OWNER.PREVIEW);

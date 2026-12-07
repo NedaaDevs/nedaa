@@ -13,3 +13,537 @@ index 64762fb18e7fe3a8b270119b62d3aa8aa67d78b8..174aea84f48d24934dd9aaf65d4160d0
  
    install_modules_dependencies(s)
  end
+diff --git a/android/src/main/java/com/margelo/nitro/nitroplayer/HybridTrackPlayer.kt b/android/src/main/java/com/margelo/nitro/nitroplayer/HybridTrackPlayer.kt
+index 94ba890fa7d41bd3c07a668d9713c0cc6e227f46..7a1a3d98099e1583ac47382dd236378372abf5a0 100644
+--- a/android/src/main/java/com/margelo/nitro/nitroplayer/HybridTrackPlayer.kt
++++ b/android/src/main/java/com/margelo/nitro/nitroplayer/HybridTrackPlayer.kt
+@@ -25,6 +25,7 @@ import com.margelo.nitro.nitroplayer.core.removeFromUpNextOnQueue
+ import com.margelo.nitro.nitroplayer.core.reorderTemporaryTrackOnQueue
+ import com.margelo.nitro.nitroplayer.core.seekOnQueue
+ import com.margelo.nitro.nitroplayer.core.setPlayBackSpeedOnQueue
++import com.margelo.nitro.nitroplayer.core.setPauseAtTrackEndOnQueue
+ import com.margelo.nitro.nitroplayer.core.setRepeatModeOnQueue
+ import com.margelo.nitro.nitroplayer.core.setVolumeOnQueue
+ import com.margelo.nitro.nitroplayer.core.skipToIndexInternal
+@@ -152,6 +153,10 @@ class HybridTrackPlayer : HybridTrackPlayerSpec() {
+         core.enqueue { core.mediaSessionManager?.setNotificationButtonState(state.buttonId, trackIds, state.isActive) }
+     }
+ 
++    override fun setPauseAtEndOfCurrentTrack(enabled: Boolean) {
++        core.enqueue { core.setPauseAtTrackEndOnQueue(enabled) }
++    }
++
+     // ── Event listeners ───────────────────────────────────────────────────────
+ 
+     override fun onChangeTrack(callback: (track: TrackItem, reason: Reason?) -> Unit) {
+diff --git a/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerCast.kt b/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerCast.kt
+index 3b00b84b4d00e3218035a27c24d9ec00cac30f84..afe64d658ae77c9dae05e6644a5a004b2b8ea889 100644
+--- a/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerCast.kt
++++ b/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerCast.kt
+@@ -31,6 +31,7 @@ internal fun TrackPlayerCore.switchToCastPlayer() {
+     if (!isExoInitialized) return
+     val local = exo.player
+     if (local === controller.castPlayer) return
++    setPauseAtTrackEndOnQueue(false)
+ 
+     // Capture context BEFORE swapping — the queue helpers read `exo`, and the cast timeline is still empty.
+     val currentId = local.currentMediaItem?.mediaId?.let { extractTrackId(it) }
+@@ -96,6 +97,7 @@ internal fun TrackPlayerCore.switchToLocalPlayer() {
+     if (!isExoInitialized) return
+     val cast = exo.player
+     if (cast === controller.localPlayer) return
++    setPauseAtTrackEndOnQueue(false)
+ 
+     // Capture context before swapping (the cast timeline empties once the session ends).
+     val currentId = cast.currentMediaItem?.mediaId?.let { extractTrackId(it) }
+diff --git a/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerCore.kt b/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerCore.kt
+index 528432b2cb69975cd724b01a1d46ed8825047f64..e13732512297a645651da80159a772fa77d090ba 100644
+--- a/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerCore.kt
++++ b/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerCore.kt
+@@ -138,6 +138,9 @@ class TrackPlayerCore private constructor(
+     /** True while the active backend is the CastPlayer (audio routed to a remote device). */
+     @Volatile internal var isCastingField: Boolean = false
+ 
++    /** PLAYLIST repeat paused at the last track's end: that track stays current until the next play restarts. */
++    internal var playlistRestartAtPlay = false
++
+     /** Last state sent to JS — lets an event batch catch a change the individual callbacks reported stale. */
+     // What JS was last told (main thread only); JS starts out at stopped
+     internal var lastEmittedPlaybackState: TrackPlayerState = TrackPlayerState.STOPPED
+diff --git a/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerListener.kt b/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerListener.kt
+index 9099e01386e2e6d44c5369a202f22c8056c6402c..194cf6d909f79ceaf97313e1c11b9c4ae901c438 100644
+--- a/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerListener.kt
++++ b/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerListener.kt
+@@ -29,6 +29,8 @@ internal class TrackPlayerEventListener(
+         reason: Int,
+     ) {
+         with(core) {
++            // A pause at the track's end is for the track it was set on
++            setPauseAtTrackEndOnQueue(false)
+             // TRACK repeat: REPEAT_MODE_ONE fires this every loop — not a real track change
+             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) return
+             exo.holdLazyCurrent()
+@@ -173,20 +175,32 @@ internal class TrackPlayerEventListener(
+         playWhenReady: Boolean,
+         reason: Int,
+     ) {
+-        val r = if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) Reason.USER_ACTION else null
++        val r =
++            when (reason) {
++                Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST -> Reason.USER_ACTION
++                // The one-shot pause at the track's end: paused there, cause END
++                Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM -> {
++                    core.setPauseAtTrackEndOnQueue(false)
++                    Reason.END
++                }
++                else -> null
++            }
+         core.updateJsKeepAlive()
+         core.emitStateChange(r)
+     }
+ 
+     override fun onPlaybackStateChanged(playbackState: Int) {
+         with(core) {
++            if (playbackState != Player.STATE_ENDED) playlistRestartAtPlay = false
+             if (playbackState == Player.STATE_ENDED && currentRepeatMode == RepeatMode.PLAYLIST) {
+-                playNextStack.clear()
+-                upNextQueue.clear()
+-                currentTemporaryType = TrackPlayerCore.TemporaryType.NONE
+-                rebuildQueueAndPlayFromIndex(0)
+-                val firstTrack = currentTracks.getOrNull(0)
+-                if (firstTrack != null) notifyTrackChange(firstTrack, Reason.REPEAT)
++                setPauseAtTrackEndOnQueue(false)
++                // A pause at the last track's end also ends the queue (playWhenReady is already false):
++                // the track stays current, reported paused, and the next play restarts the queue.
++                if (!exo.playWhenReady) {
++                    playlistRestartAtPlay = true
++                    return
++                }
++                restartPlaylist()
+                 return
+             }
+             emitStateChange()
+diff --git a/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerPlayback.kt b/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerPlayback.kt
+index a93c37a8beaad5ce718fd30769ec35b89021332f..79ad776c284c8bdcadc2b90e63b100cd05749dfc 100644
+--- a/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerPlayback.kt
++++ b/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerPlayback.kt
+@@ -31,9 +31,23 @@ internal fun TrackPlayerCore.playOnQueue() {
+     if (exo.playbackState == Player.STATE_IDLE && exo.mediaItemCount > 0) {
+         exo.prepare()
+     }
++    if (playlistRestartAtPlay) {
++        playlistRestartAtPlay = false
++        restartPlaylist()
++    }
+     exo.play()
+ }
+ 
++/** PLAYLIST repeat: the queue starts again at its first track. */
++internal fun TrackPlayerCore.restartPlaylist() {
++    playNextStack.clear()
++    upNextQueue.clear()
++    currentTemporaryType = TrackPlayerCore.TemporaryType.NONE
++    rebuildQueueAndPlayFromIndex(0)
++    val firstTrack = currentTracks.getOrNull(0)
++    if (firstTrack != null) notifyTrackChange(firstTrack, Reason.REPEAT)
++}
++
+ suspend fun TrackPlayerCore.pause() = withPlayerContext { pauseOnQueue() }
+ 
+ internal fun TrackPlayerCore.pauseOnQueue() {
+@@ -187,6 +201,16 @@ internal fun TrackPlayerCore.applyBackendRepeatMode() {
+ 
+ fun TrackPlayerCore.getRepeatMode(): RepeatMode = currentRepeatMode
+ 
++/**
++ * One-shot, local playback only: ExoPlayer pauses at the playing item's end; the listener clears it at that
++ * pause or any item change. Set on the local ExoPlayer even mid-cast, so a clear always reaches the player it armed.
++ */
++@OptIn(UnstableApi::class)
++internal fun TrackPlayerCore.setPauseAtTrackEndOnQueue(enabled: Boolean) {
++    val local = castSessionController?.localPlayer ?: if (isExoInitialized) exo.player else null
++    (local as? ExoPlayer)?.pauseAtEndOfMediaItems = enabled && !isCastingField
++}
++
+ suspend fun TrackPlayerCore.setVolume(volume: Double) = withPlayerContext { setVolumeOnQueue(volume) }
+ 
+ internal fun TrackPlayerCore.setVolumeOnQueue(volume: Double) {
+@@ -308,7 +332,8 @@ internal fun TrackPlayerCore.currentPlaybackState(): TrackPlayerState =
+         Player.STATE_IDLE -> TrackPlayerState.STOPPED
+         Player.STATE_BUFFERING -> if (exo.playWhenReady) TrackPlayerState.BUFFERING else TrackPlayerState.PAUSED
+         Player.STATE_READY -> if (exo.isPlaying) TrackPlayerState.PLAYING else TrackPlayerState.PAUSED
+-        Player.STATE_ENDED -> TrackPlayerState.STOPPED
++        // A pause at the last track's end also ends the queue; a plain end keeps playWhenReady.
++        Player.STATE_ENDED -> if (exo.playWhenReady) TrackPlayerState.STOPPED else TrackPlayerState.PAUSED
+         else -> TrackPlayerState.STOPPED
+     }
+ 
+diff --git a/android/src/main/java/com/margelo/nitro/nitroplayer/media/PlaybackService.kt b/android/src/main/java/com/margelo/nitro/nitroplayer/media/PlaybackService.kt
+index 382280cb411277ef8b939c922c795e3c1231c94e..6217c0dfb28063b2b38f9d10844cf9f2c52f93b5 100644
+--- a/android/src/main/java/com/margelo/nitro/nitroplayer/media/PlaybackService.kt
++++ b/android/src/main/java/com/margelo/nitro/nitroplayer/media/PlaybackService.kt
+@@ -167,6 +167,12 @@ class NitroPlayerPlaybackService : MediaSessionService() {
+                     trackPlayerCore?.let { core -> core.enqueue { core.playOnQueue() } } ?: super.play()
+                 }
+ 
++                // A controller's play at the queue's end seeks first; a playlist that restarts at play starts at its first track.
++                override fun seekToDefaultPosition() {
++                    if (trackPlayerCore?.playlistRestartAtPlay == true) return
++                    super.seekToDefaultPosition()
++                }
++
+                 // Transcoded streams lack a length header, so ExoPlayer reads them as live: no bar or position in the car
+                 override fun isCurrentMediaItemLive(): Boolean = super.isCurrentMediaItemLive() && knownDurationMs() == null
+ 
+diff --git a/ios/HybridTrackPlayer.swift b/ios/HybridTrackPlayer.swift
+index 738910fa49e2277c9609d6291c497ec0bfaf7165..6fc8fd5e646a0db302c86e6ab8886ba6e524485d 100644
+--- a/ios/HybridTrackPlayer.swift
++++ b/ios/HybridTrackPlayer.swift
+@@ -121,6 +121,10 @@ final class HybridTrackPlayer: HybridTrackPlayerSpec {
+     }
+   }
+ 
++  func setPauseAtEndOfCurrentTrack(enabled: Bool) throws {
++    core.playerQueue.async { [core] in core.setPauseAtItemEndOnQueue(enabled) }
++  }
++
+   func onNotificationButtonPress(
+     callback: @escaping (_ buttonId: String, _ track: TrackItem, _ event: NotificationButtonEvent) -> Void
+   ) throws {
+diff --git a/ios/core/TrackPlayerCore.swift b/ios/core/TrackPlayerCore.swift
+index 6f03f10ccadb2066856bc084cacb0659928f7915..9c1580e5f194d9c925ea0a0ce15c99b83b07a08b 100644
+--- a/ios/core/TrackPlayerCore.swift
++++ b/ios/core/TrackPlayerCore.swift
+@@ -102,6 +102,12 @@ class TrackPlayerCore: NSObject {
+   // temporary queues). Lets `currentItemDidChange` tell that apart from a track that finished
+   // by itself, so it reports `skip` or `end`. Consumed (cleared) by the next `currentItemDidChange`.
+   internal var selfInitiatedItemChange = false
++  // One-shot: pause when the current item ends instead of moving on. Cleared by that pause or any item change.
++  internal var pauseAtItemEnd = false
++  // The item that pause was set on; a change that leaves it current keeps the pause.
++  internal weak var pauseAtItemEndItem: AVPlayerItem?
++  // The item that pause stopped at its end; the next play moves on from it as its end would have.
++  internal weak var itemEndHold: AVPlayerItem?
+   internal var lastCurrentItemTrackId: String?
+   // The item `currentItemDidChange` last handled. One queue change can fire the KVO several
+   // times for the same final item, so a temporary track is announced only once.
+diff --git a/ios/core/TrackPlayerListener.swift b/ios/core/TrackPlayerListener.swift
+index 142fe1afef154dbd3db480d80b1724ca56dff5f5..45734136321b284eff97fa96f39569529ba7ce10 100644
+--- a/ios/core/TrackPlayerListener.swift
++++ b/ios/core/TrackPlayerListener.swift
+@@ -48,8 +48,8 @@ extension TrackPlayerCore {
+     // to false for gapless inter-track transitions (see observeValue).
+     player.automaticallyWaitsToMinimizeStalling = true
+ 
+-    // Set action at item end to advance for gapless playback
+-    player.actionAtItemEnd = .advance
++    // Advance at item end for gapless playback, unless a pause at the end is set
++    player.actionAtItemEnd = itemEndAction
+ 
+     // Configure for high-quality audio playback with minimal latency
+     if #available(iOS 15.0, *) {
+@@ -203,12 +203,18 @@ extension TrackPlayerCore {
+     // Items without our trackId belong to another AVPlayer in the host app
+     guard finishedItem.trackId != nil else { return }
+ 
+-    // A track removed from the playlist is finishing: it must play once, never loop.
+-    let finishedWasRemoved =
+-      finishedItem.trackId.map { id in !currentTracks.contains { $0.id == id } } ?? false
++    // 0. The one-shot pause at the end: stay on the item, before repeat or advance
++    if pauseAtItemEnd, player?.currentItem === finishedItem, pauseAtItemEndItem === finishedItem {
++      setPauseAtItemEndOnQueue(false)
++      itemEndHold = finishedItem
++      pauseInternal()
++      // Paused by this end, whatever the rate observers report first
++      notifyPlaybackStateChange(.paused, .end)
++      return
++    }
+ 
+     // 1. TRACK repeat — handle FIRST, before any temp-track removal
+-    if currentRepeatMode == .track && !finishedWasRemoved {
++    if loopsAtEnd(finishedItem) {
+       if player?.currentItem == nil || player?.currentItem === finishedItem {
+         NitroPlayerLogger.log("TrackPlayerCore", "🔁 TRACK repeat — no queued copy, seeking to zero")
+         player?.seek(to: .zero)
+@@ -218,6 +224,23 @@ extension TrackPlayerCore {
+     }
+ 
+     // 2. Remove finished temp track from its list
++    removeFinishedTemporaryTrack(finishedItem)
++
++    // 3. Normal advance via actionAtItemEnd = .advance
++    if let player = player {
++      NitroPlayerLogger.log("TrackPlayerCore", "📋 Remaining items in queue: \(player.items().count)")
++    }
++    checkUpcomingTracksForUrls(lookahead: lookaheadCount)
++  }
++
++  /// TRACK repeat loops a finished item, unless it was removed from the playlist: that one plays once.
++  func loopsAtEnd(_ item: AVPlayerItem) -> Bool {
++    let removed = item.trackId.map { id in !currentTracks.contains { $0.id == id } } ?? false
++    return currentRepeatMode == .track && !removed
++  }
++
++  /// A finished playNext / upNext track leaves its list.
++  func removeFinishedTemporaryTrack(_ finishedItem: AVPlayerItem) {
+     if let trackId = finishedItem.trackId {
+       if let index = playNextStack.firstIndex(where: { $0.id == trackId }) {
+         let track = playNextStack.remove(at: index)
+@@ -231,12 +254,6 @@ extension TrackPlayerCore {
+         NitroPlayerLogger.log("TrackPlayerCore", "🏁 Finished original track: \(track.title)")
+       }
+     }
+-
+-    // 3. Normal advance via actionAtItemEnd = .advance
+-    if let player = player {
+-      NitroPlayerLogger.log("TrackPlayerCore", "📋 Remaining items in queue: \(player.items().count)")
+-    }
+-    checkUpcomingTracksForUrls(lookahead: lookaheadCount)
+   }
+ 
+   @objc func playerItemFailedToPlayToEndTime(_ notification: Notification) {
+@@ -407,7 +424,13 @@ extension TrackPlayerCore {
+     let isSelfInitiated = selfInitiatedItemChange
+     selfInitiatedItemChange = false
+ 
++    if isRecoveryReplace, pauseAtItemEnd, pauseAtItemEndItem != nil {
++      // The same track in a new item keeps its pause at the end.
++      pauseAtItemEndItem = player?.currentItem
++    }
+     if !isRecoveryReplace {
++      // A pause at the end is for the item it was set on.
++      if pauseAtItemEnd, player?.currentItem !== pauseAtItemEndItem { setPauseAtItemEndOnQueue(false) }
+       // Genuine new track — reset per-track state.
+       // Resume position is per-track; recovery captured what it needs before the swap.
+       lastKnownPosition = 0
+diff --git a/ios/core/TrackPlayerPlayback.swift b/ios/core/TrackPlayerPlayback.swift
+index d45e7b0b142e825f1696aa0c06fc51c20fbf96eb..fcefa83248d5a0b3348c12b399b7f2a8e0d61ae3 100644
+--- a/ios/core/TrackPlayerPlayback.swift
++++ b/ios/core/TrackPlayerPlayback.swift
+@@ -74,7 +74,7 @@ extension TrackPlayerCore {
+   func setRepeatModeOnQueue(mode: RepeatMode) {
+     let previousMode = currentRepeatMode
+     currentRepeatMode = mode
+-    player?.actionAtItemEnd = .advance
++    player?.actionAtItemEnd = itemEndAction
+     // A transient play-out (removed item finishing) must not loop, whatever the user picks.
+     if isCasting { castManager?.setQueueRepeatMode(isTransientPlayOut() ? .off : mode) }
+     if !isCasting, previousMode != mode, player?.currentItem != nil {
+@@ -88,6 +88,27 @@ extension TrackPlayerCore {
+     await withPlayerQueueNoThrow { self.setRepeatModeOnQueue(mode: mode) }
+   }
+ 
++  var itemEndAction: AVPlayer.ActionAtItemEnd { pauseAtItemEnd ? .pause : .advance }
++
++  func setPauseAtItemEndOnQueue(_ enabled: Bool) {
++    pauseAtItemEnd = enabled
++    pauseAtItemEndItem = enabled ? player?.currentItem : nil
++    player?.actionAtItemEnd = itemEndAction
++  }
++
++  /// A play after the pause at an item's end does what that end would have done.
++  private func moveOnFromItemEndHold(_ player: AVQueuePlayer) {
++    guard let held = itemEndHold else { return }
++    itemEndHold = nil
++    guard player.currentItem === held else { return }
++    if loopsAtEnd(held) && player.items().count <= 1 {
++      player.seek(to: .zero)
++    } else {
++      if !loopsAtEnd(held) { removeFinishedTemporaryTrack(held) }
++      player.advanceToNextItem()
++    }
++  }
++
+   func setVolumeOnQueue(volume: Double) {
+     let clamped = max(0.0, min(100.0, volume))
+     if isCasting {
+@@ -218,6 +239,7 @@ extension TrackPlayerCore {
+           NitroPlayerLogger.log("TrackPlayerCore", "❌ Current item error: \(error.localizedDescription)")
+         }
+       }
++      moveOnFromItemEndHold(player)
+       player.rate = Float(currentPlaybackSpeed)
+       playerQueue.asyncAfter(deadline: .now() + Constants.stateChangeDelay) { [weak self] in
+         self?.emitStateChange()
+@@ -247,6 +269,7 @@ extension TrackPlayerCore {
+       seekWhenReady(item, to: position)
+       return
+     }
++    itemEndHold = nil
+     self.isManuallySeeked = true
+     let time = CMTime(seconds: position, preferredTimescale: CMTimeScale(NSEC_PER_SEC))
+     player.seek(to: time) { _ in
+diff --git a/lib/mock.js b/lib/mock.js
+index 25df551197b3b24d0526362852895a501d875351..dd3c5bad688678be595036dd661fd4c65c1a770d 100644
+--- a/lib/mock.js
++++ b/lib/mock.js
+@@ -89,6 +89,7 @@ export const TrackPlayer = {
+     onAndroidAutoConnectionChange: noop(),
+     isAndroidAutoConnected: returns(false),
+     setNotificationButtonState: noop(),
++    setPauseAtEndOfCurrentTrack: noop(),
+     onNotificationButtonPress: noop(),
+     setVolume: resolved(undefined),
+     updateTracks: resolved(undefined),
+diff --git a/lib/specs/TrackPlayer.nitro.d.ts b/lib/specs/TrackPlayer.nitro.d.ts
+index d2c0878eb427dcc547b4207f548c9e442ba04718..143b257f6085e5313ae9240f3d30d02d26bfce91 100644
+--- a/lib/specs/TrackPlayer.nitro.d.ts
++++ b/lib/specs/TrackPlayer.nitro.d.ts
+@@ -70,6 +70,11 @@ export interface TrackPlayer extends HybridObject<{
+      * Tracks start inactive; skipping shows the new track's state without a round trip to JS.
+      */
+     setNotificationButtonState(state: NotificationButtonState): void;
++    /**
++     * Pauses when the playing track ends, at its end, instead of moving on; once.
++     * Cleared by that pause or any track change. Play then moves on as the end would have.
++     */
++    setPauseAtEndOfCurrentTrack(enabled: boolean): void;
+     /**
+      * Fires when a button from `PlayerConfig.notificationButtons` is pressed, with the track it
+      * was showing for. Toggles have already flipped their icon; `event` says what changed.
+diff --git a/nitrogen/generated/android/c++/JHybridTrackPlayerSpec.cpp b/nitrogen/generated/android/c++/JHybridTrackPlayerSpec.cpp
+index 7ea16579031079c80afda27727494f92c9edad03..727a1249d9c1b2eb6c09f670eae8c1ea7dd698ff 100644
+--- a/nitrogen/generated/android/c++/JHybridTrackPlayerSpec.cpp
++++ b/nitrogen/generated/android/c++/JHybridTrackPlayerSpec.cpp
+@@ -388,6 +388,10 @@ namespace margelo::nitro::nitroplayer {
+     static const auto method = _javaPart->javaClassStatic()->getMethod<void(jni::alias_ref<JNotificationButtonState> /* state */)>("setNotificationButtonState");
+     method(_javaPart, JNotificationButtonState::fromCpp(state));
+   }
++  void JHybridTrackPlayerSpec::setPauseAtEndOfCurrentTrack(bool enabled) {
++    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jboolean /* enabled */)>("setPauseAtEndOfCurrentTrack");
++    method(_javaPart, enabled);
++  }
+   void JHybridTrackPlayerSpec::onNotificationButtonPress(const std::function<void(const std::string& /* buttonId */, const TrackItem& /* track */, const NotificationButtonEvent& /* event */)>& callback) {
+     static const auto method = _javaPart->javaClassStatic()->getMethod<void(jni::alias_ref<JFunc_void_std__string_TrackItem_NotificationButtonEvent::javaobject> /* callback */)>("onNotificationButtonPress_cxx");
+     method(_javaPart, JFunc_void_std__string_TrackItem_NotificationButtonEvent_cxx::fromCpp(callback));
+diff --git a/nitrogen/generated/android/c++/JHybridTrackPlayerSpec.hpp b/nitrogen/generated/android/c++/JHybridTrackPlayerSpec.hpp
+index 5b216925be55adbe3a4a0e5e38008f4630aa172c..af06c87a62b707504b1832edb15bd8e459163599 100644
+--- a/nitrogen/generated/android/c++/JHybridTrackPlayerSpec.hpp
++++ b/nitrogen/generated/android/c++/JHybridTrackPlayerSpec.hpp
+@@ -77,6 +77,7 @@ namespace margelo::nitro::nitroplayer {
+     void onAndroidAutoConnectionChange(const std::function<void(bool /* connected */)>& callback) override;
+     bool isAndroidAutoConnected() override;
+     void setNotificationButtonState(const NotificationButtonState& state) override;
++    void setPauseAtEndOfCurrentTrack(bool enabled) override;
+     void onNotificationButtonPress(const std::function<void(const std::string& /* buttonId */, const TrackItem& /* track */, const NotificationButtonEvent& /* event */)>& callback) override;
+     std::shared_ptr<Promise<void>> setVolume(double volume) override;
+     std::shared_ptr<Promise<void>> updateTracks(const std::vector<TrackItem>& tracks) override;
+diff --git a/nitrogen/generated/android/kotlin/com/margelo/nitro/nitroplayer/HybridTrackPlayerSpec.kt b/nitrogen/generated/android/kotlin/com/margelo/nitro/nitroplayer/HybridTrackPlayerSpec.kt
+index 608d4101aa2d886ed2ebbd80cb1970fc014b69a2..eac540ff269b6ae444f7145aee30590bc7415652 100644
+--- a/nitrogen/generated/android/kotlin/com/margelo/nitro/nitroplayer/HybridTrackPlayerSpec.kt
++++ b/nitrogen/generated/android/kotlin/com/margelo/nitro/nitroplayer/HybridTrackPlayerSpec.kt
+@@ -156,6 +156,10 @@ abstract class HybridTrackPlayerSpec: HybridObject() {
+   @Keep
+   abstract fun setNotificationButtonState(state: NotificationButtonState): Unit
+   
++  @DoNotStrip
++  @Keep
++  abstract fun setPauseAtEndOfCurrentTrack(enabled: Boolean): Unit
++  
+   abstract fun onNotificationButtonPress(callback: (buttonId: String, track: TrackItem, event: NotificationButtonEvent) -> Unit): Unit
+   
+   @DoNotStrip
+diff --git a/nitrogen/generated/ios/c++/HybridTrackPlayerSpecSwift.hpp b/nitrogen/generated/ios/c++/HybridTrackPlayerSpecSwift.hpp
+index 05f3225dc0f8b5dd3fce0a78da94c5d4876ff32d..8513221ee1eb3de8c2525a529473d723f68d7524 100644
+--- a/nitrogen/generated/ios/c++/HybridTrackPlayerSpecSwift.hpp
++++ b/nitrogen/generated/ios/c++/HybridTrackPlayerSpecSwift.hpp
+@@ -294,6 +294,12 @@ namespace margelo::nitro::nitroplayer {
+         std::rethrow_exception(__result.error());
+       }
+     }
++    inline void setPauseAtEndOfCurrentTrack(bool enabled) override {
++      auto __result = _swiftPart.setPauseAtEndOfCurrentTrack(std::forward<decltype(enabled)>(enabled));
++      if (__result.hasError()) [[unlikely]] {
++        std::rethrow_exception(__result.error());
++      }
++    }
+     inline void onNotificationButtonPress(const std::function<void(const std::string& /* buttonId */, const TrackItem& /* track */, const NotificationButtonEvent& /* event */)>& callback) override {
+       auto __result = _swiftPart.onNotificationButtonPress(callback);
+       if (__result.hasError()) [[unlikely]] {
+diff --git a/nitrogen/generated/ios/swift/HybridTrackPlayerSpec.swift b/nitrogen/generated/ios/swift/HybridTrackPlayerSpec.swift
+index 8b84c4593932e54f1968dc16eebbe1b55fd3c511..266cb0533f9b661a273ac4d35728f4fc27c5edf2 100644
+--- a/nitrogen/generated/ios/swift/HybridTrackPlayerSpec.swift
++++ b/nitrogen/generated/ios/swift/HybridTrackPlayerSpec.swift
+@@ -36,6 +36,7 @@ public protocol HybridTrackPlayerSpec_protocol: HybridObject {
+   func onAndroidAutoConnectionChange(callback: @escaping (_ connected: Bool) -> Void) throws -> Void
+   func isAndroidAutoConnected() throws -> Bool
+   func setNotificationButtonState(state: NotificationButtonState) throws -> Void
++  func setPauseAtEndOfCurrentTrack(enabled: Bool) throws -> Void
+   func onNotificationButtonPress(callback: @escaping (_ buttonId: String, _ track: TrackItem, _ event: NotificationButtonEvent) -> Void) throws -> Void
+   func setVolume(volume: Double) throws -> Promise<Void>
+   func updateTracks(tracks: [TrackItem]) throws -> Promise<Void>
+diff --git a/nitrogen/generated/ios/swift/HybridTrackPlayerSpec_cxx.swift b/nitrogen/generated/ios/swift/HybridTrackPlayerSpec_cxx.swift
+index f799a5a5361ec6aa0e027d78e791695348a27c0b..2cd00b2ca201226ddef61a25b06a8b9130145773 100644
+--- a/nitrogen/generated/ios/swift/HybridTrackPlayerSpec_cxx.swift
++++ b/nitrogen/generated/ios/swift/HybridTrackPlayerSpec_cxx.swift
+@@ -549,6 +549,17 @@ open class HybridTrackPlayerSpec_cxx {
+     }
+   }
+   
++  @inline(__always)
++  public final func setPauseAtEndOfCurrentTrack(enabled: Bool) -> bridge.Result_void_ {
++    do {
++      try self.__implementation.setPauseAtEndOfCurrentTrack(enabled: enabled)
++      return bridge.create_Result_void_()
++    } catch (let __error) {
++      let __exceptionPtr = __error.toCpp()
++      return bridge.create_Result_void_(__exceptionPtr)
++    }
++  }
++  
+   @inline(__always)
+   public final func onNotificationButtonPress(callback: bridge.Func_void_std__string_TrackItem_NotificationButtonEvent) -> bridge.Result_void_ {
+     do {
+diff --git a/nitrogen/generated/shared/c++/HybridTrackPlayerSpec.cpp b/nitrogen/generated/shared/c++/HybridTrackPlayerSpec.cpp
+index c77060f6db4ded78a8b0ac6313d7a5f67a4dc1b8..0560fb1c70be10b07a8ee717899c4ab8a7fb059a 100644
+--- a/nitrogen/generated/shared/c++/HybridTrackPlayerSpec.cpp
++++ b/nitrogen/generated/shared/c++/HybridTrackPlayerSpec.cpp
+@@ -37,6 +37,7 @@ namespace margelo::nitro::nitroplayer {
+       prototype.registerHybridMethod("onAndroidAutoConnectionChange", &HybridTrackPlayerSpec::onAndroidAutoConnectionChange);
+       prototype.registerHybridMethod("isAndroidAutoConnected", &HybridTrackPlayerSpec::isAndroidAutoConnected);
+       prototype.registerHybridMethod("setNotificationButtonState", &HybridTrackPlayerSpec::setNotificationButtonState);
++      prototype.registerHybridMethod("setPauseAtEndOfCurrentTrack", &HybridTrackPlayerSpec::setPauseAtEndOfCurrentTrack);
+       prototype.registerHybridMethod("onNotificationButtonPress", &HybridTrackPlayerSpec::onNotificationButtonPress);
+       prototype.registerHybridMethod("setVolume", &HybridTrackPlayerSpec::setVolume);
+       prototype.registerHybridMethod("updateTracks", &HybridTrackPlayerSpec::updateTracks);
+diff --git a/nitrogen/generated/shared/c++/HybridTrackPlayerSpec.hpp b/nitrogen/generated/shared/c++/HybridTrackPlayerSpec.hpp
+index 36427f2f5cdca9b0b61d3629be346196b47e09fe..740b24ed1d7172057020d1719457d2be7e4dd01c 100644
+--- a/nitrogen/generated/shared/c++/HybridTrackPlayerSpec.hpp
++++ b/nitrogen/generated/shared/c++/HybridTrackPlayerSpec.hpp
+@@ -101,6 +101,7 @@ namespace margelo::nitro::nitroplayer {
+       virtual void onAndroidAutoConnectionChange(const std::function<void(bool /* connected */)>& callback) = 0;
+       virtual bool isAndroidAutoConnected() = 0;
+       virtual void setNotificationButtonState(const NotificationButtonState& state) = 0;
++      virtual void setPauseAtEndOfCurrentTrack(bool enabled) = 0;
+       virtual void onNotificationButtonPress(const std::function<void(const std::string& /* buttonId */, const TrackItem& /* track */, const NotificationButtonEvent& /* event */)>& callback) = 0;
+       virtual std::shared_ptr<Promise<void>> setVolume(double volume) = 0;
+       virtual std::shared_ptr<Promise<void>> updateTracks(const std::vector<TrackItem>& tracks) = 0;
+diff --git a/src/mock.ts b/src/mock.ts
+index e342a22d45734274972fb8d8376bfd82efa2b559..6dd4c6b785a1c4a1b9f0ae1b6464caa77fb70dae 100644
+--- a/src/mock.ts
++++ b/src/mock.ts
+@@ -161,6 +161,7 @@ export const TrackPlayer: MockedHybridObject<TrackPlayerType> = {
+   onAndroidAutoConnectionChange: noop(),
+   isAndroidAutoConnected: returns(false),
+   setNotificationButtonState: noop(),
++  setPauseAtEndOfCurrentTrack: noop(),
+   onNotificationButtonPress: noop(),
+   setVolume: resolved(undefined),
+   updateTracks: resolved(undefined),
+diff --git a/src/specs/TrackPlayer.nitro.ts b/src/specs/TrackPlayer.nitro.ts
+index 1bc999417321b46ec942bdf19566a1ff3a01e6fd..47cab564b4951acd70f6daea6169c030fc33e337 100644
+--- a/src/specs/TrackPlayer.nitro.ts
++++ b/src/specs/TrackPlayer.nitro.ts
+@@ -138,6 +138,12 @@ export interface TrackPlayer extends HybridObject<{
+    */
+   setNotificationButtonState(state: NotificationButtonState): void
+ 
++  /**
++   * Pauses when the playing track ends, at its end, instead of moving on; once.
++   * Cleared by that pause or any track change. Play then moves on as the end would have.
++   */
++  setPauseAtEndOfCurrentTrack(enabled: boolean): void
++
+   /**
+    * Fires when a button from `PlayerConfig.notificationButtons` is pressed, with the track it
+    * was showing for. Toggles have already flipped their icon; `event` says what changed.

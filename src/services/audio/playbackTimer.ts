@@ -8,17 +8,17 @@ import { onForeground } from "@/utils/appForeground";
 import { AppLogger } from "@/utils/appLogger";
 
 // Ends the shared player's audio for the timer: the sound fades over the last
-// seconds, then the audio pauses in place. Each wait is read from the clock.
+// seconds, then the audio pauses in place; at an item's end the player itself
+// pauses there. Each wait is read from the clock.
 
 const log = AppLogger.create("audio-timer");
 
-/** What the timer needs of a player: a pause, and the loudness for the fade. */
+/** What the timer needs of a player: a pause, the loudness for the fade, and
+ *  a pause at the playing track's end. */
 export type TimerHost = {
   pause: () => Promise<void>;
   setVolume: (volume: number) => Promise<void>;
-  /** Pauses on an item whose end moves on to more audio, as finished;
-   *  without it the item's own end pauses it. */
-  endItem?: () => Promise<void>;
+  pauseAtItemEnd: (on: boolean) => Promise<void>;
 };
 
 const FULL = 1;
@@ -33,6 +33,8 @@ let volume = FULL;
 let asked: number | null = null;
 let wake: ReturnType<typeof setTimeout> | null = null;
 let finishing = false;
+// The player asked to pause at its track's end.
+let armed: AudioOwner | null = null;
 
 const store = () => usePlaybackTimerStore.getState();
 
@@ -53,6 +55,30 @@ const setVolume = (next: number): Promise<void> => {
     });
 };
 
+const askPauseAtEnd = (by: AudioOwner, on: boolean): void => {
+  hosts[by]
+    ?.pauseAtItemEnd(on)
+    .catch((error: unknown) => log.w("Timer", `pause at the end ${on} failed: ${String(error)}`));
+};
+
+const arm = (owner: AudioOwner | null): void => {
+  if (owner === armed) return;
+  if (armed) askPauseAtEnd(armed, false);
+  armed = owner;
+  if (!owner) return;
+  hosts[owner]?.pauseAtItemEnd(true).catch((error: unknown) => {
+    log.w("Timer", `pause at the end failed: ${String(error)}`);
+    // The player still owes the pause: the next check asks again.
+    if (armed === owner) armed = null;
+  });
+};
+
+// The item is over or gone, and with it the player's pause at its end.
+const dropItem = (): void => {
+  item = null;
+  arm(null);
+};
+
 const itemLeftMs = (now: number): number | null =>
   item && (item.since === null ? item.leftMs : item.leftMs - (now - item.since));
 
@@ -64,7 +90,7 @@ const finish = async (by: AudioOwner | null, itemEnd = false): Promise<void> => 
   if (itemEnd) void setVolume(0);
   let paused = true;
   try {
-    await (itemEnd && host?.endItem ? host.endItem() : host?.pause());
+    await host?.pause();
   } catch (error) {
     paused = false;
     log.w("Timer", `pause failed: ${String(error)}`);
@@ -85,6 +111,7 @@ const check = (): void => {
   wake = null;
   if (finishing) return;
   const { timer, playing } = store();
+  arm(timer?.kind === TIMER_KIND.ITEM_END && item ? active : null);
   const now = Date.now();
   if (!timer) {
     void setVolume(FULL);
@@ -104,11 +131,9 @@ const check = (): void => {
     return;
   }
   if (left <= 0) {
-    // A player that can end the item does so here; another's own end pauses
-    // it, silent until then.
-    if (timer.kind !== TIMER_KIND.ITEM_END) void finish(active);
-    else if (hosts[active]?.endItem) void finish(active, true);
-    else void setVolume(0);
+    // The player pauses at the item's end; silent until then.
+    if (timer.kind === TIMER_KIND.ITEM_END) void setVolume(0);
+    else void finish(active);
     return;
   }
   if (left > TIMER_FADE.MS) {
@@ -147,15 +172,15 @@ export const playbackTimer = {
     item = ms === null ? null : { leftMs: ms, since: store().playing ? Date.now() : null };
     check();
   },
-  /** The player moved to another track; its time left comes with progress. */
+  /** The player moves to another track or queue; its time left comes with progress. */
   trackMoved: (owner: AudioOwner): void => {
     if (owner !== active) return;
-    item = null;
+    dropItem();
     check();
   },
   /** The item ended; true when the timer waited for it and pauses the audio. */
   itemEnded: (owner: AudioOwner): boolean => {
-    item = null;
+    dropItem();
     // The timer's own pause is landing; the item's end changes nothing.
     if (finishing) return true;
     if (store().timer?.kind !== TIMER_KIND.ITEM_END) return false;
@@ -165,7 +190,7 @@ export const playbackTimer = {
   /** The player's session ends; the timer waits for the next audio. */
   released: async (owner: AudioOwner): Promise<void> => {
     if (owner !== active) return;
-    item = null;
+    dropItem();
     await setVolume(FULL);
     active = null;
     store().setPlaying(false);
