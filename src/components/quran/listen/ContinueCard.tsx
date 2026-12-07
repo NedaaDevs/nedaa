@@ -3,6 +3,7 @@ import { Play } from "lucide-react-native";
 
 import { PlayFace } from "@/components/audio/AudioPlayerParts";
 import { ProgressLine } from "@/components/audio/ProgressLine";
+import { PlaceLine } from "@/components/quran/listen/PlaceLine";
 import { SurahName } from "@/components/quran/listen/SurahName";
 import { Card } from "@/components/ui/card";
 import { HStack } from "@/components/ui/hstack";
@@ -10,7 +11,6 @@ import { ICON_SIZES } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 import { QURAN_LISTEN_SIZE, QURAN_LISTEN_TEST_ID } from "@/constants/QuranListen";
-import { formatPlaybackTime } from "@/utils/playbackTime";
 import { localizedSurahName } from "@/utils/surahName";
 
 type Props = {
@@ -61,15 +61,12 @@ export const ContinueCard = ({
           {t("quran.listen.continue.label")}
         </Text>
         <SurahName name={localizedSurahName(surah)} size="lg" />
-        {/* The voice may shorten; the time, the card's point, never does. */}
-        <HStack gap="$1" minWidth={0}>
-          <Text size="sm" color="$muted" numberOfLines={1} flexShrink={1}>
-            {t("quran.listen.downloads.voice", { name: reciter, style })}
-          </Text>
-          <Text size="sm" color="$muted" flexShrink={0} testID={QURAN_LISTEN_TEST_ID.CONTINUE_TIME}>
-            {t("quran.listen.continue.from", { time: formatPlaybackTime(position) })}
-          </Text>
-        </HStack>
+        <PlaceLine
+          reciter={reciter}
+          style={style}
+          position={position}
+          timeTestID={QURAN_LISTEN_TEST_ID.CONTINUE_TIME}
+        />
       </VStack>
       <HStack
         width={QURAN_LISTEN_SIZE.CONTINUE_PLAY}

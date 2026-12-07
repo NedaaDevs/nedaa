@@ -2,6 +2,7 @@
 import { use, type ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "expo-router";
+import { getTokenValue } from "tamagui";
 
 // Contexts
 import { useRTL } from "@/contexts/RTLContext";
@@ -20,6 +21,7 @@ import { SCREEN_GUTTER, ScreenGutterContext } from "@/components/ui/screen-conte
 import { centredOnExpanded, EXPANDED_WIDTH } from "@/components/ui/expanded";
 import { useBackDestination } from "@/components/ui/screen-header/useBackDestination";
 import { BackLink } from "@/components/ui/screen-header/back-link";
+import { useCountText } from "@/hooks/useRatioText";
 
 // Icons
 import { ChevronLeft, ChevronRight } from "lucide-react-native";
@@ -38,17 +40,26 @@ type ScreenHeaderBack = RoutedBack | ScreenHeaderOwnBack;
 const isOwnBack = (back: ScreenHeaderBack): back is ScreenHeaderOwnBack =>
   back !== true && "onPress" in back;
 
-type ScreenHeaderAction = {
+/** An icon control in the header; the caller translates every string. */
+export type ScreenHeaderIconAction = {
   icon: ComponentProps<typeof Icon>["as"];
+  /** What a reader says; with `text`, it starts with that text. */
   label: string;
+  hint: string;
   onPress: () => void;
+};
+
+/** An icon that may show a name beside it and a count after the name. */
+export type ScreenHeaderAction = ScreenHeaderIconAction & {
+  text?: string;
+  /** Such as the surahs still downloading. */
+  count?: number;
 };
 
 type SharedProps = {
   /** Display text; the caller translates it. */
   title: string;
   back?: ScreenHeaderBack;
-  action?: ScreenHeaderAction;
 };
 
 /**
@@ -59,13 +70,25 @@ type Props =
   | (SharedProps & {
       variant?: "stacked";
       subtitle?: string;
+      /** In reading order, after back. */
+      actions?: readonly ScreenHeaderAction[];
       /**
        * Whether the header takes the content column's width. Unset, it follows the
        * gutter: a sky screen's header heads its column, any other spans the window.
        */
       column?: boolean;
     })
-  | (SharedProps & { variant: "bar"; subtitle?: never; column?: never });
+  | (SharedProps & {
+      variant: "bar";
+      subtitle?: never;
+      column?: never;
+      /** Icons only: the bar keeps its two sides one width to centre the title. */
+      actions?: readonly ScreenHeaderIconAction[];
+    });
+
+/** The count's pill: its height and its ring, in points. */
+const COUNT_SIZE = 22;
+const COUNT_RING = 1.5;
 
 type BackPlan =
   { pop: true; destination?: BackDestination } | { pop: false; destination: BackDestination };
@@ -81,11 +104,50 @@ const planBack = (
   return undefined;
 };
 
+/** An icon, or an icon with its name and an optional count, on a 44 pt target. */
+const ActionButton = ({ action }: { action: ScreenHeaderAction }) => {
+  const countText = useCountText();
+  return (
+    <Pressable
+      onPress={action.onPress}
+      accessibilityLabel={action.label}
+      accessibilityHint={action.hint}
+      alignItems="center"
+      justifyContent="center"
+      {...(action.text && { flexDirection: "row", gap: "$1.5", paddingHorizontal: "$3" })}>
+      <Icon as={action.icon} size="lg" color="$accent" />
+      {action.text && (
+        <Text size="md" fontWeight="600" color="$accentText">
+          {action.text}
+        </Text>
+      )}
+      {action.count !== undefined && (
+        <Box
+          minWidth={COUNT_SIZE}
+          height={COUNT_SIZE}
+          paddingHorizontal="$1.5"
+          borderRadius="$pill"
+          borderWidth={COUNT_RING}
+          borderColor="$accentText"
+          alignItems="center"
+          justifyContent="center">
+          <Text size="xs" fontWeight="600" color="$accentText" fontVariant={["tabular-nums"]}>
+            {countText(action.count)}
+          </Text>
+        </Box>
+      )}
+    </Pressable>
+  );
+};
+
+/** Test ids for the header's parts. */
+export const SCREEN_HEADER_TEST_ID = { ACTIONS: "screen-header-actions" } as const;
+
 export const ScreenHeader = ({
   title,
   subtitle,
   back,
-  action,
+  actions = [],
   variant = "stacked",
   column,
 }: Props) => {
@@ -112,21 +174,21 @@ export const ScreenHeader = ({
     else router.navigate(plan.destination.href);
   };
 
-  const actionButton = action && (
-    <Pressable
-      onPress={action.onPress}
-      accessibilityLabel={action.label}
-      alignItems="center"
-      justifyContent="center">
-      <Icon as={action.icon} size="lg" color="$accent" />
-    </Pressable>
+  // Keyed by place: a label may carry a live count, and a remount drops focus.
+  const buttons = actions.map((action, index) => <ActionButton key={index} action={action} />);
+  const actionRow = actions.length > 0 && (
+    <HStack alignItems="center" gap="$0.5">
+      {buttons}
+    </HStack>
   );
 
   // The bar is window chrome: its controls sit at the window's edges.
   if (variant === "bar") {
+    // Both sides take the widest side's width, so the title sits in the centre.
+    const side = Math.max(1, actions.length) * getTokenValue("$target", "size");
     return (
       <HStack alignItems="center" paddingHorizontal="$stack" paddingVertical="$tight">
-        <Box width="$target">
+        <Box width={side}>
           {hasBack && (
             <Pressable
               onPress={handleBack}
@@ -147,7 +209,9 @@ export const ScreenHeader = ({
           accessibilityRole="header">
           {title}
         </Text>
-        <Box width="$target">{actionButton}</Box>
+        <HStack width={side} justifyContent="flex-end">
+          {buttons}
+        </HStack>
       </HStack>
     );
   }
@@ -161,10 +225,15 @@ export const ScreenHeader = ({
       paddingTop="$1"
       paddingBottom="$3.5"
       {...(capped ? centredOnExpanded(EXPANDED_WIDTH.COLUMN) : undefined)}>
-      {(hasBack || action) && (
+      {(hasBack || actionRow) && (
         <HStack alignItems="center">
           {hasBack && <BackLink onPress={handleBack} label={backLabel} name={destinationName} />}
-          {actionButton && <Box marginStart="auto">{actionButton}</Box>}
+          {/* The back name gives way to the actions, never the reverse. */}
+          {actionRow && (
+            <Box testID={SCREEN_HEADER_TEST_ID.ACTIONS} marginStart="auto" flexShrink={0}>
+              {actionRow}
+            </Box>
+          )}
         </HStack>
       )}
       <Text size="4xl" bold typography="title" color="$fg" accessibilityRole="header">

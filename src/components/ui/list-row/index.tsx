@@ -1,4 +1,4 @@
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import type { ViewInstance } from "react-native";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
@@ -134,6 +134,8 @@ type Props = BaseProps &
         spokenValue?: string;
         /** A short mark after the status, such as "New", read last. */
         tag?: string;
+        /** A silent mark before the status, such as the playing bars. */
+        statusMark?: ReactNode;
         item?: never;
       }
     | {
@@ -148,6 +150,7 @@ type Props = BaseProps &
         value?: never;
         spokenValue?: never;
         tag?: never;
+        statusMark?: never;
         /** One of a list's items: read once as title and status, heading nothing. */
         item?: boolean;
       }
@@ -180,6 +183,7 @@ export const ListRow = ({
   value,
   spokenValue,
   tag,
+  statusMark,
   item = false,
 }: Props) => {
   const { t } = useTranslation();
@@ -187,6 +191,7 @@ export const ListRow = ({
   // Larger text cuts a one-line status short, so above the default it wraps.
   const enlarged = useEnlargedText();
   const style = LIST_ROW_STYLE[variant];
+  const statusLines = wrapStatus || enlarged ? undefined : 1;
   const resting = useRestingSurface({ radius: style.frame.borderRadius });
   const lift = style.rests ? resting.lift : undefined;
   const edge = style.rests ? resting.edge : null;
@@ -279,11 +284,15 @@ export const ListRow = ({
               <Badge.Text>{tag}</Badge.Text>
             </Badge>
           </HStack>
+        ) : status && statusMark ? (
+          <HStack alignItems="center" gap="$1.5">
+            {statusMark}
+            <Text {...style.status} color="$muted" flexShrink={1} numberOfLines={statusLines}>
+              {status}
+            </Text>
+          </HStack>
         ) : status ? (
-          <Text
-            {...style.status}
-            color="$muted"
-            numberOfLines={wrapStatus || enlarged ? undefined : 1}>
+          <Text {...style.status} color="$muted" numberOfLines={statusLines}>
             {status}
           </Text>
         ) : null}

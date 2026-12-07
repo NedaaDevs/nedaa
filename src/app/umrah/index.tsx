@@ -184,13 +184,16 @@ const UmrahHomeScreen = () => {
             variant="bar"
             title={t("umrah.title")}
             back={{ fallback: BACK_DESTINATION.TOOLS }}
-            action={
+            actions={
               progress
-                ? {
-                    icon: Ellipsis,
-                    label: t("umrah.home.menu"),
-                    onPress: () => setSheet(SHEET.MENU),
-                  }
+                ? [
+                    {
+                      icon: Ellipsis,
+                      label: t("umrah.home.menu"),
+                      hint: t("a11y.umrah.menuHint"),
+                      onPress: () => setSheet(SHEET.MENU),
+                    },
+                  ]
                 : undefined
             }
           />

@@ -3,7 +3,7 @@ import { FlatList, type ListRenderItem, type ScrollViewProps } from "react-nativ
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { CloudOff, Download, Search } from "lucide-react-native";
+import { Bookmark, CloudOff, Download, Search } from "lucide-react-native";
 
 import { confirmSurahDelete } from "@/components/quran/listen/confirmSurahDelete";
 import { ContinueCard } from "@/components/quran/listen/ContinueCard";
@@ -15,6 +15,7 @@ import { OfflineNote } from "@/components/quran/listen/OfflineNote";
 import { OnDeviceChip } from "@/components/quran/listen/OnDeviceChip";
 import { ReciterLine } from "@/components/quran/listen/ReciterLine";
 import { ReciterSheet } from "@/components/quran/listen/ReciterSheet";
+import { SavedSheet } from "@/components/quran/listen/SavedSheet";
 import { SurahActionsSheet } from "@/components/quran/listen/SurahActionsSheet";
 import { SurahListRow, type RowPlayback } from "@/components/quran/listen/SurahListRow";
 import { HStack } from "@/components/ui/hstack";
@@ -129,6 +130,7 @@ const QuranListenScreen = () => {
   // The surah whose actions sheet is open.
   const [actionsFor, setActionsFor] = useState<number | null>(null);
   const [reciterSheetOpen, setReciterSheetOpen] = useState(false);
+  const [savedOpen, setSavedOpen] = useState(false);
   // A surah tapped before any reciter was chosen; it plays after the pick.
   const [waitingSurah, setWaitingSurah] = useState<number | null>(null);
 
@@ -319,14 +321,25 @@ const QuranListenScreen = () => {
         <ScreenHeader
           title={t("tools.quranListen.title")}
           back={{ fallback: BACK_DESTINATION.TOOLS }}
-          action={{
-            icon: Download,
-            label:
-              activeDownloads > 0
-                ? t("a11y.quran.listen.downloadsActive", { count: activeDownloads })
-                : t("quran.listen.manageDownloads"),
-            onPress: () => router.push(BACK_DESTINATION.QURAN_DOWNLOADS.href),
-          }}
+          actions={[
+            {
+              icon: Bookmark,
+              label: t("quran.listen.saved.title"),
+              hint: t("a11y.quran.listen.savedHint"),
+              onPress: () => setSavedOpen(true),
+            },
+            {
+              icon: Download,
+              text: t("quran.listen.downloads.title"),
+              count: activeDownloads > 0 ? activeDownloads : undefined,
+              label:
+                activeDownloads > 0
+                  ? t("a11y.quran.listen.downloadsActive", { count: activeDownloads })
+                  : t("quran.listen.downloads.title"),
+              hint: t("a11y.quran.listen.downloadsHint"),
+              onPress: () => router.push(BACK_DESTINATION.QURAN_DOWNLOADS.href),
+            },
+          ]}
         />
       </SkyOccluder>
       <ScreenContent gap="$3" paddingTop="$3">
@@ -442,6 +455,12 @@ const QuranListenScreen = () => {
         onClose={() => setActionsFor(null)}
       />
       {mobileDataSheet}
+      <SavedSheet
+        isOpen={savedOpen}
+        onClose={() => setSavedOpen(false)}
+        // Only a resolved voice saves; a stored id may have left the catalogue.
+        recitationId={recitation?.id ?? null}
+      />
       <ReciterSheet
         isOpen={reciterSheetOpen}
         contextSurah={waitingSurah}

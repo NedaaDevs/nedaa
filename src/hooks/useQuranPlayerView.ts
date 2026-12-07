@@ -19,6 +19,7 @@ import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
 import { quranReciterRegistry } from "@/services/quran-audio/quranReciterRegistry";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { useQuranDownloadStore } from "@/stores/quranDownload";
+import { isSaved, useListenSavedStore } from "@/stores/quranListenSaved";
 import {
   type AudioPlayerExtra,
   type AudioPlayerState,
@@ -130,6 +131,8 @@ export const useQuranPlayerView = (): AudioPlayerView | null => {
   const playError = useQuranAudioStore((s) => s.playError);
   const fromDevice = useQuranAudioStore((s) => s.fromDevice);
   const playbackRate = useQuranAudioStore((s) => s.playbackRate);
+  const savedForLater = useListenSavedStore((s) => s.saved);
+  const toggleSaved = useListenSavedStore((s) => s.toggle);
   // The step rule reads which surahs are saved: a save or delete redraws it.
   const savedRevision = useQuranDownloadStore((s) => s.revision);
   const reciter = useReciterName(queue?.recitationId ?? listenRecitationId);
@@ -249,6 +252,15 @@ export const useQuranPlayerView = (): AudioPlayerView | null => {
         }
       : undefined,
     extras: [afterSurah, timer],
+    // A saved surah is the surah in the voice that plays it; a queue left from
+    // another surah, when a request's voice did not resolve, names no voice.
+    save:
+      queue?.kind === QURAN_QUEUE_KIND.SURAH && queue.surah === surah
+        ? {
+            saved: isSaved(savedForLater, { recitationId: queue.recitationId, surah }),
+            onToggle: () => toggleSaved({ recitationId: queue.recitationId, surah }),
+          }
+        : undefined,
     speed: {
       rates: QURAN_PLAYBACK_RATES,
       rate: playbackRate,

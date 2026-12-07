@@ -21,11 +21,14 @@ const Athkar = () => {
         <SkyOccluder>
           <ScreenHeader
             title={t("athkar.title")}
-            action={{
-              icon: Settings,
-              label: t("a11y.athkar.settings"),
-              onPress: () => router.push(BACK_DESTINATION.SETTINGS_ATHKAR.href),
-            }}
+            actions={[
+              {
+                icon: Settings,
+                label: t("a11y.athkar.settings"),
+                hint: t("a11y.athkar.settingsHint"),
+                onPress: () => router.push(BACK_DESTINATION.SETTINGS_ATHKAR.href),
+              },
+            ]}
           />
         </SkyOccluder>
         <AthkarTabs />

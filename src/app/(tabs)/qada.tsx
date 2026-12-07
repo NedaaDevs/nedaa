@@ -106,11 +106,14 @@ const Qada = () => {
           <ScreenHeader
             title={t("qada.home.title")}
             back={{ to: BACK_DESTINATION.TOOLS }}
-            action={{
-              icon: Settings,
-              label: t("a11y.qada.settings"),
-              onPress: () => router.push(BACK_DESTINATION.SETTINGS_QADA.href),
-            }}
+            actions={[
+              {
+                icon: Settings,
+                label: t("a11y.qada.settings"),
+                hint: t("a11y.qada.settingsHint"),
+                onPress: () => router.push(BACK_DESTINATION.SETTINGS_QADA.href),
+              },
+            ]}
           />
         </SkyOccluder>
 

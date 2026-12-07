@@ -306,6 +306,25 @@ describe("AudioPlayerSheet's listening options", () => {
     expect(screen.queryByLabelText(SPEED_ROW)).toBeNull();
   });
 
+  it("saves the surah for later from the options, and says whether it is saved", async () => {
+    const save = { saved: false, onToggle: jest.fn() };
+    await openOptions(withOptions({ save }));
+
+    const toggle = screen.getByRole("switch", { name: t("audioPlayer.saveForLater") });
+    expect(toggle.props.accessibilityState).toMatchObject({ checked: false });
+    await userEvent.press(toggle);
+    expect(save.onToggle).toHaveBeenCalled();
+  });
+
+  it("opens the options for an audio that offers only Save", async () => {
+    await openOptions(
+      makeView(AUDIO_PLAYER_STATE.PLAYING, { save: { saved: true, onToggle: jest.fn() } })
+    );
+
+    const toggle = screen.getByRole("switch", { name: t("audioPlayer.saveForLater") });
+    expect(toggle.props.accessibilityState).toMatchObject({ checked: true });
+  });
+
   it("leaves Speed out for audio without speeds", async () => {
     await openOptions(withOptions({ speed: undefined }));
 

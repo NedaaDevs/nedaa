@@ -8,7 +8,7 @@ import { finishedPlace, LISTEN_VOICE, stoppedPlace } from "@/test-helpers/listen
 import { QURAN_PLAYER_STATE, QURAN_QUEUE_KIND, type QuranPlayerState } from "@/types/quran-audio";
 
 jest.mock("@/services/quran-audio/quranReciterRegistry", () => ({
-  quranReciterRegistry: { getRecitationById: jest.fn(), reciterOf: jest.fn() },
+  quranReciterRegistry: { fetchReciters: jest.fn(async () => []) },
 }));
 jest.mock("expo-sqlite/kv-store", () => ({
   getItem: jest.fn(),
@@ -151,7 +151,7 @@ describe("listen place recorder", () => {
     tap(18);
     startPlaying();
     tick(30);
-    expect(quranReciterRegistry.getRecitationById).toHaveBeenCalledWith(VOICE);
+    expect(quranReciterRegistry.fetchReciters).toHaveBeenCalled();
   });
 
   it("keeps the known length when the player reports none", () => {

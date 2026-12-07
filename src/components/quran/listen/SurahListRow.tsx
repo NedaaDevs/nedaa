@@ -2,14 +2,13 @@ import { memo, useEffect } from "react";
 import { StyleSheet } from "react-native";
 import { useTranslation } from "react-i18next";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
-import { Pause } from "lucide-react-native";
 
+import { PlaybackMark } from "@/components/audio/PlaybackMark";
 import { DownloadControl } from "@/components/quran/listen/DownloadControl";
-import { DownloadStateLine, STATE_ICON } from "@/components/quran/listen/DownloadStateLine";
+import { DownloadStateLine } from "@/components/quran/listen/DownloadStateLine";
 import { SurahMedallion } from "@/components/quran/listen/SurahMedallion";
 import { SurahName } from "@/components/quran/listen/SurahName";
 import { HStack } from "@/components/ui/hstack";
-import { Icon } from "@/components/ui/icon";
 import { Pressable } from "@/components/ui/pressable";
 import { ScreenContent } from "@/components/ui/screen-content";
 import { Spinner } from "@/components/ui/spinner";
@@ -58,26 +57,10 @@ type Props = {
   onDelete: (surah: number) => void;
 };
 
-/** Three bars beside the playing surah's line. */
-const PlayingBars = () => (
-  <HStack alignItems="flex-end" gap={2} height={STATE_ICON} aria-hidden>
-    {[0.6, 1, 0.75].map((share) => (
-      <VStack
-        key={share}
-        width={3}
-        height={STATE_ICON * share}
-        borderRadius="$pill"
-        backgroundColor="$accent"
-      />
-    ))}
-  </HStack>
-);
-
 /** The icon before the playback line: loading, playing or paused. */
 const PlaybackLead = ({ playback }: { playback: RowPlayback }) => {
   if (playback.loading) return <Spinner size="small" color="$accent" />;
-  if (playback.playing) return <PlayingBars />;
-  return <Icon as={Pause} size={STATE_ICON} color="$fg" />;
+  return <PlaybackMark playing={playback.playing} />;
 };
 
 const SurahListRowBase = ({

@@ -289,11 +289,14 @@ const UmrahStepScreen = () => {
             variant="bar"
             title={t(stage.titleKey)}
             back={{ fallback: BACK_DESTINATION.UMRAH }}
-            action={{
-              icon: Ellipsis,
-              label: t("umrah.home.menu"),
-              onPress: () => setSheet(SHEET.MENU),
-            }}
+            actions={[
+              {
+                icon: Ellipsis,
+                label: t("umrah.home.menu"),
+                hint: t("a11y.umrah.menuHint"),
+                onPress: () => setSheet(SHEET.MENU),
+              },
+            ]}
           />
           <UmrahRiteStrip progress={progress} />
         </SkyOccluder>

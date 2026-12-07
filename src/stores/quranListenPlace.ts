@@ -46,10 +46,18 @@ const isSeconds = (value: unknown): value is number =>
 const isSurah = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= SURAH_COUNT;
 
-const placeOf = (value: unknown): ListenPlace | null => {
+/** A stored entry as a surah in a voice, or null when it is not one. */
+export const recordingOf = (value: unknown): ListenRecording | null => {
   if (!isObject(value)) return null;
-  const { recitationId, surah, state, position, duration } = value;
-  if (typeof recitationId !== "string" || !isSurah(surah)) return null;
+  const { recitationId, surah } = value;
+  return typeof recitationId === "string" && isSurah(surah) ? { recitationId, surah } : null;
+};
+
+const placeOf = (value: unknown): ListenPlace | null => {
+  const recording = recordingOf(value);
+  if (!recording || !isObject(value)) return null;
+  const { recitationId, surah } = recording;
+  const { state, position, duration } = value;
   if (state === PLACE_STATE.FINISHED) return { recitationId, surah, state };
   if ((state !== undefined && state !== PLACE_STATE.STOPPED) || !isSeconds(position)) return null;
   return {

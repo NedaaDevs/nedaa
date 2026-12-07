@@ -43,7 +43,14 @@ const CollectionReader = ({ source, port, title, onBack, onEdit }: ReaderProps) 
         variant="bar"
         title={title}
         back={{ onPress: onBack, name: t("athkar.myAthkar") }}
-        action={{ icon: Pencil, label: t("athkar.collection.edit"), onPress: onEdit }}
+        actions={[
+          {
+            icon: Pencil,
+            label: t("athkar.collection.edit"),
+            hint: t("a11y.athkar.collection.editHint"),
+            onPress: onEdit,
+          },
+        ]}
       />
       <Box flex={1} paddingHorizontal="$4">
         <SessionReader

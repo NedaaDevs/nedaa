@@ -1081,6 +1081,28 @@ const ONE_RENDERER: readonly Rule[] = [
     home: "hooks/useContinuePlace.ts",
     fails: { path: "app/(tabs)/Fixture.tsx", text: 't("tools.quranListen.continue", { surah })' },
   },
+  // Continue, Saved and recent say a surah's voice and its place in one line.
+  {
+    concept: "a surah's voice and place",
+    shows:
+      /"quran\.listen\.continue\.from"|"quran\.listen\.saved\.(fromStart|finished)"|<PlaceLine\b/,
+    within: /^(app|components)\//,
+    drawsWith: /<PlaceLine\b/,
+    home: "components/quran/listen/PlaceLine.tsx",
+    fails: {
+      path: "components/quran/listen/Fixture.tsx",
+      text: 't("quran.listen.saved.fromStart")',
+    },
+  },
+  // The Listen list and the More row mark playing and paused audio alike.
+  {
+    concept: "the playback mark",
+    shows: /\bPlayingBars\b|<PlaybackMark\b/,
+    within: /^(app|components)\//,
+    drawsWith: /<PlaybackMark\b/,
+    home: "components/audio/PlaybackMark.tsx",
+    fails: { path: "components/Fixture.tsx", text: "const PlayingBars = () => null;" },
+  },
   // Every spoken position reads minutes and seconds the same way.
   {
     concept: "a spoken playback time",
