@@ -12,6 +12,7 @@ import {
   useLivePosition,
   usePlayControl,
 } from "@/components/audio/AudioPlayerParts";
+import { TimerLine } from "@/components/audio/PlaybackTimer";
 import { ProgressLine } from "@/components/audio/ProgressLine";
 import { ReciterMark } from "@/components/quran/listen/ReciterMark";
 import { HStack } from "@/components/ui/hstack";
@@ -37,10 +38,12 @@ type Props = {
   openerRef?: RefObject<HostInstance | null>;
   /** What it says as the state changes; its own state when not given. */
   voice?: string | null;
+  /** Keeps the timer's line silent, while the sheet speaks for it. */
+  quietTimer?: boolean;
 };
 
 /** What plays, with play or pause and stop; its body opens the sheet. */
-export const AudioPlayerBar = ({ view, onOpen, openerRef, voice }: Props) => {
+export const AudioPlayerBar = ({ view, onOpen, openerRef, voice, quietTimer }: Props) => {
   const { t } = useTranslation();
   const play = usePlayControl(view);
   const position = useLivePosition(view.progress, view.state === AUDIO_PLAYER_STATE.PLAYING);
@@ -51,14 +54,19 @@ export const AudioPlayerBar = ({ view, onOpen, openerRef, voice }: Props) => {
       testID={AUDIO_PLAYER_PART.BAR}
       accessibilityRole="toolbar"
       accessibilityLabel={t("audioPlayer.group")}
-      height={AUDIO_PLAYER_SIZE.BAR_HEIGHT}
+      minHeight={AUDIO_PLAYER_SIZE.BAR_HEIGHT}
       borderRadius="$card"
       borderWidth={AUDIO_PLAYER_SIZE.BAR_EDGE}
       borderColor="$outline"
       backgroundColor="$raised"
       overflow="hidden"
       justifyContent="center">
-      <HStack alignItems="center" gap="$2" paddingStart="$3" paddingEnd="$1.5">
+      <HStack
+        minHeight={AUDIO_PLAYER_SIZE.BAR_HEIGHT - 2 * AUDIO_PLAYER_SIZE.BAR_EDGE}
+        alignItems="center"
+        gap="$2"
+        paddingStart="$3"
+        paddingEnd="$1.5">
         <Pressable
           ref={openerRef}
           testID={AUDIO_PLAYER_PART.BAR_BODY}
@@ -114,6 +122,12 @@ export const AudioPlayerBar = ({ view, onOpen, openerRef, voice }: Props) => {
           <Icon as={X} size="md" color="$muted" />
         </Pressable>
       </HStack>
+      {/* The timer's line sits under the body, with its own cancel. */}
+      {view.timer && view.state !== AUDIO_PLAYER_STATE.ERROR ? (
+        <VStack paddingHorizontal="$2" paddingBottom="$2">
+          <TimerLine item={view.timer} quiet={quietTimer} />
+        </VStack>
+      ) : null}
       {/* Recited time runs left to right; a list of items, from the start. */}
       <ProgressLine fraction={fraction} ltr={view.source === AUDIO_SOURCE.QURAN} />
       {/* The player's one voice: each change of state, said once. */}

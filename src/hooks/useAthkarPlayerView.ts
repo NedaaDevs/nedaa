@@ -3,7 +3,12 @@ import { useTranslation } from "react-i18next";
 
 import { ATHKAR_GROUP_ORDER, ATHKAR_TYPE, type AthkarGroupOrder } from "@/constants/Athkar";
 import { PLAYBACK_RATE_OPTIONS } from "@/constants/AthkarAudio";
-import { AUDIO_PLAYER_STATE, AUDIO_PROGRESS, AUDIO_SOURCE } from "@/constants/AudioPlayer";
+import {
+  AUDIO_PLAYER_STATE,
+  AUDIO_PROGRESS,
+  AUDIO_SOURCE,
+  TIMER_ITEM,
+} from "@/constants/AudioPlayer";
 import { athkarPlayer } from "@/services/athkar-player";
 import { reciterRegistry } from "@/services/athkar-reciter-registry";
 import { useAthkarStore } from "@/stores/athkar";
@@ -94,6 +99,7 @@ export const useAthkarPlayerView = (): AudioPlayerView | null => {
     previous: { label: t("athkar.audio.previous"), onPress: () => void athkarPlayer.previous() },
     next: { label: t("athkar.audio.next"), onPress: () => void athkarPlayer.next() },
     extras: [],
+    timer: TIMER_ITEM.ATHKAR,
     speed: {
       rates: PLAYBACK_RATE_OPTIONS,
       rate: playbackRate,

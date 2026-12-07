@@ -7,8 +7,11 @@ import {
   AUDIO_PLAYER_STATE,
   AUDIO_PROGRESS,
   AUDIO_SOURCE,
+  TIMER_ITEM,
+  TIMER_PART,
 } from "@/constants/AudioPlayer";
 import i18n from "@/localization/i18n";
+import { usePlaybackTimerStore } from "@/stores/playbackTimer";
 import { type AudioViewFields, failedView, liveView } from "@/test-helpers/audioPlayerView";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { type AudioPlayerState } from "@/types/audioPlayer";
@@ -22,7 +25,10 @@ const viewIn = (state: AudioPlayerState, more: Partial<AudioViewFields> = {}) =>
 
 const onOpen = jest.fn();
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  usePlaybackTimerStore.setState({ timer: null, owner: null, playing: false });
+});
 
 describe("AudioPlayerBar", () => {
   it("is one audio player group whose body opens the sheet", async () => {
@@ -174,5 +180,33 @@ describe("AudioPlayerBar", () => {
     expect(screen.getByText(t("audioPlayer.couldNotPlay"))).toBeOnTheScreen();
     expect(screen.queryByText(note)).toBeNull();
     expect(announce).toHaveBeenLastCalledWith(t("audioPlayer.couldNotPlay"));
+  });
+
+  it("shows a running timer's line with its cancel, under its body", async () => {
+    usePlaybackTimerStore.getState().setItemEnd(TIMER_ITEM.SURAH);
+    await renderWithTheme(
+      <AudioPlayerBar
+        view={viewIn(AUDIO_PLAYER_STATE.PLAYING, { timer: TIMER_ITEM.SURAH })}
+        onOpen={onOpen}
+      />
+    );
+
+    expect(screen.getByTestId(TIMER_PART.LINE)).toHaveTextContent(
+      t("audioPlayer.timer.stopsSurahEnd"),
+      { exact: false }
+    );
+    await userEvent.press(screen.getByRole("button", { name: t("audioPlayer.timer.cancel") }));
+    expect(usePlaybackTimerStore.getState().timer).toBeNull();
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it("leaves the timer's line out without a timer", async () => {
+    await renderWithTheme(
+      <AudioPlayerBar
+        view={viewIn(AUDIO_PLAYER_STATE.PLAYING, { timer: TIMER_ITEM.SURAH })}
+        onOpen={onOpen}
+      />
+    );
+    expect(screen.queryByTestId(TIMER_PART.LINE)).toBeNull();
   });
 });

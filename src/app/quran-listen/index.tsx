@@ -10,6 +10,8 @@ import { ContinueCard } from "@/components/quran/listen/ContinueCard";
 import { FirstVisitCard } from "@/components/quran/listen/FirstVisitCard";
 import { ListNote } from "@/components/quran/listen/ListNote";
 import { AudioPlayer } from "@/components/audio/AudioPlayer";
+import { TimerLine } from "@/components/audio/PlaybackTimer";
+import { useTimerHeaderEntry } from "@/components/audio/TimerHeaderEntry";
 import { useMobileDataAsk } from "@/components/quran/listen/MobileDataSheet";
 import { OfflineNote } from "@/components/quran/listen/OfflineNote";
 import { OnDeviceChip } from "@/components/quran/listen/OnDeviceChip";
@@ -28,6 +30,7 @@ import { StatePanel } from "@/components/ui/state-panel";
 import { TextAction } from "@/components/ui/text-action";
 import { useThemeColor } from "@/components/ui/theme-color";
 import { VStack } from "@/components/ui/vstack";
+import { TIMER_ITEM } from "@/constants/AudioPlayer";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import {
   QURAN_LISTEN_SIZE,
@@ -100,6 +103,7 @@ const QuranListenScreen = () => {
   const duration = useQuranAudioStore((s) => s.duration);
   const queue = useQuranAudioStore((s) => s.queue);
   const continuePlace = useContinuePlace();
+  const timerEntry = useTimerHeaderEntry(TIMER_ITEM.SURAH);
 
   const downloadsFor = useQuranDownloadStore((s) => s.recitationId);
   const downloaded = useQuranDownloadStore((s) => s.downloaded);
@@ -322,6 +326,7 @@ const QuranListenScreen = () => {
           title={t("tools.quranListen.title")}
           back={{ fallback: BACK_DESTINATION.TOOLS }}
           actions={[
+            timerEntry.action,
             {
               icon: Bookmark,
               label: t("quran.listen.saved.title"),
@@ -361,6 +366,10 @@ const QuranListenScreen = () => {
               continuePlace.resume();
             }}
           />
+        ) : null}
+        {/* A timer set with nothing playing waits here for the next surah. */}
+        {playerState === QURAN_PLAYER_STATE.IDLE ? (
+          <TimerLine item={TIMER_ITEM.SURAH} waiting />
         ) : null}
         <HStack alignItems="center" gap="$2">
           <VStack flex={1} minWidth={0}>
@@ -455,6 +464,7 @@ const QuranListenScreen = () => {
         onClose={() => setActionsFor(null)}
       />
       {mobileDataSheet}
+      {timerEntry.sheet}
       <SavedSheet
         isOpen={savedOpen}
         onClose={() => setSavedOpen(false)}

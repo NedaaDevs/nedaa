@@ -44,6 +44,8 @@ export const AUDIO_PLAYER_SIZE = {
   EXTRA_HEIGHT: 56,
   /** The options control is a square as tall as the settings beside it. */
   OPTIONS: 56,
+  /** A timer length choice: a 44 pt target with room for its label. */
+  TIMER_CHOICE: 48,
   TRACK: 6,
   HANDLE: 20,
 } as const;
@@ -51,12 +53,11 @@ export const AUDIO_PLAYER_SIZE = {
 /** The settings the sheet shows under its controls. */
 export const AUDIO_EXTRA = {
   AFTER_SURAH: "afterSurah",
-  TIMER: "timer",
 } as const;
 export type AudioExtra = (typeof AUDIO_EXTRA)[keyof typeof AUDIO_EXTRA];
 
-/** The sheet's own pages besides the player: its options, and the speeds. */
-export const AUDIO_SHEET_PAGE = { OPTIONS: "options", SPEED: "speed" } as const;
+/** The sheet's own pages besides the player: options, speeds and the timer. */
+export const AUDIO_SHEET_PAGE = { OPTIONS: "options", SPEED: "speed", TIMER: "timer" } as const;
 export type AudioSheetPage = (typeof AUDIO_SHEET_PAGE)[keyof typeof AUDIO_SHEET_PAGE];
 
 /** A speed the player offers, Athkar's or Quran's. */
@@ -74,12 +75,22 @@ export const AUDIO_RATE_WORD: Record<AudioRate, ParseKeys> = {
   2: "audioPlayer.speed.rate.2",
 };
 
-/** The timer's choices besides a number of minutes. */
-export const TIMER_CHOICE = { OFF: "off", SURAH_END: "end" } as const;
-export type TimerChoice = (typeof TIMER_CHOICE)[keyof typeof TIMER_CHOICE];
+/** What a timer waits for: a length, the item's end, or a clock time. */
+export const TIMER_KIND = { MINUTES: "minutes", ITEM_END: "itemEnd", CLOCK: "clock" } as const;
+export type TimerKind = (typeof TIMER_KIND)[keyof typeof TIMER_KIND];
 
-/** The timer's minute choices. */
-export const TIMER_MINUTES = [5, 10, 15, 30, 45, 60, 90, 120] as const;
+/** The item a timer can wait out: a surah, or the athkar. */
+export const TIMER_ITEM = { SURAH: "surah", ATHKAR: "athkar" } as const;
+export type TimerItem = (typeof TIMER_ITEM)[keyof typeof TIMER_ITEM];
+
+/** The lengths the timer offers at one tap, in minutes. */
+export const TIMER_MINUTES = [15, 30, 45, 60] as const;
+
+/** Another length, in minutes: five-minute steps up to four hours. */
+export const TIMER_OTHER = { STEP: 5, MIN: 5, MAX: 240, FIRST: 20 } as const;
+
+/** The sound fades out over the timer's last seconds, a step at a time. */
+export const TIMER_FADE = { MS: 8000, STEP_MS: 250 } as const;
 
 /** How far one step of the seek bar moves, for a screen reader. */
 export const SEEK_STEP_SECONDS = 15;
@@ -90,3 +101,21 @@ export const SWITCH_NOTE_MS = 4000;
 /** Milliseconds in a second and in a minute. */
 export const SECOND_MS = 1000;
 export const MINUTE_MS = 60_000;
+
+/** The timer page's choices besides its lengths. */
+export const TIMER_PICK = {
+  OFF: "off",
+  OTHER: "other",
+  ITEM_END: TIMER_KIND.ITEM_END,
+  CLOCK: TIMER_KIND.CLOCK,
+} as const;
+export type TimerPick =
+  (typeof TIMER_PICK)[keyof typeof TIMER_PICK] | (typeof TIMER_MINUTES)[number];
+
+/** Test ids for the timer's parts. */
+export const TIMER_PART = {
+  CONTROL: "audio-timer-control",
+  LINE: "audio-timer-line",
+  CHOICE: "audio-timer-choice",
+  CLOCK_PICKER: "audio-timer-clock-picker",
+} as const;

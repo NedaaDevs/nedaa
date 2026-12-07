@@ -35,11 +35,6 @@ type QuranAudioState = {
   positionUpdatedAt: number;
   // How fast the position moves on from that moment: seconds of audio a second.
   positionRate: number;
-  // Sleep timer: a deadline (epoch ms) + the chosen duration for the duration
-  // timer, or a flag to stop when the current surah ends. All null/false when off.
-  sleepTimerEndsAt: number | null;
-  sleepTimerMinutes: number | null;
-  sleepTimerSurahEnd: boolean;
   // A surah that failed to play, kept after teardown so the player can say so.
   playError: { surah: number; kind: QuranPlayError } | null;
   // Whether the sounding file is on the phone rather than streamed.
@@ -56,7 +51,6 @@ type QuranAudioState = {
   setPosition: (position: number) => void;
   setDuration: (duration: number) => void;
   setProgress: (position: number, duration: number, updatedAt: number, rate: number) => void;
-  setSleepTimer: (endsAt: number | null, minutes: number | null, surahEnd: boolean) => void;
   setPlayError: (error: QuranAudioState["playError"]) => void;
   setFromDevice: (fromDevice: boolean) => void;
   resetPlayback: () => void;
@@ -79,9 +73,6 @@ export const useQuranAudioStore = create<QuranAudioState>()(
       duration: 0,
       positionUpdatedAt: 0,
       positionRate: AUDIO_NORMAL_RATE,
-      sleepTimerEndsAt: null,
-      sleepTimerMinutes: null,
-      sleepTimerSurahEnd: false,
       playError: null,
       fromDevice: false,
 
@@ -109,8 +100,6 @@ export const useQuranAudioStore = create<QuranAudioState>()(
       setDuration: (duration) => set({ duration }),
       setProgress: (position, duration, positionUpdatedAt, positionRate) =>
         set({ position, duration, positionUpdatedAt, positionRate }),
-      setSleepTimer: (sleepTimerEndsAt, sleepTimerMinutes, sleepTimerSurahEnd) =>
-        set({ sleepTimerEndsAt, sleepTimerMinutes, sleepTimerSurahEnd }),
       setPlayError: (playError) => set({ playError }),
       setFromDevice: (fromDevice) => set({ fromDevice }),
       resetPlayback: () =>
@@ -124,9 +113,6 @@ export const useQuranAudioStore = create<QuranAudioState>()(
           duration: 0,
           positionUpdatedAt: 0,
           positionRate: AUDIO_NORMAL_RATE,
-          sleepTimerEndsAt: null,
-          sleepTimerMinutes: null,
-          sleepTimerSurahEnd: false,
           playError: null,
           fromDevice: false,
         }),

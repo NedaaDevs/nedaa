@@ -46,7 +46,7 @@ type Driver = {
   // of the latest queue.
   press: (command: AudioCommand, index?: number) => void;
   // What the player was told, in order: load, play, pause, jump:<index>,
-  // seek, repeat, rate, clear (a queue deleted).
+  // seek, repeat, rate, volume, clear (a queue deleted).
   commands: () => string[];
   // The system reports where the sound plays.
   route: (outputs: AudioOutput[]) => void;
@@ -140,6 +140,7 @@ const realDriver = (): Driver & { nitro: Nitro } & Isolated => {
         [TrackPlayer.seek, () => "seek"],
         [TrackPlayer.setRepeatMode, () => "repeat"],
         [TrackPlayer.setPlaybackSpeed, () => "rate"],
+        [TrackPlayer.setVolume, () => "volume"],
         [PlayerQueue.deletePlaylist, () => "clear"],
       ];
       return named
@@ -440,6 +441,14 @@ describe.each([
         "pause",
         "clear",
       ]);
+    });
+
+    it("set the owner's volume", async () => {
+      const quran = await playing();
+
+      await quran.setVolume(0.25);
+
+      expect(driver.commands().at(-1)).toBe("volume");
     });
 
     it("stop the sound before a clear deletes the queue", async () => {
@@ -857,6 +866,7 @@ describe.each([
       await athkar.seek(4);
       await athkar.setRepeat(AUDIO_REPEAT.TRACK);
       await athkar.setRate(1.5);
+      await athkar.setVolume(0.5);
       await athkar.clear();
 
       expect(await athkar.load(TRACKS, { repeat: AUDIO_REPEAT.OFF })).toBe(false);
@@ -1201,6 +1211,20 @@ describe("the engine on the library", () => {
 
       expect(configured()).toHaveLength(1);
     });
+  });
+
+  // The library takes a percent, 0 to 100; the app speaks in 0 to 1.
+  it.each([
+    [1, 100],
+    [0.5, 50],
+    [0, 0],
+  ])("hands the library volume %p as %p percent", async (volume, percent) => {
+    const quran = engine.channel(AUDIO_OWNER.QURAN, {});
+    await quran.acquire();
+
+    await quran.setVolume(volume);
+
+    expect(nitro.TrackPlayer.setVolume).toHaveBeenLastCalledWith(percent);
   });
 
   describe("a load", () => {

@@ -7,7 +7,9 @@ import {
   AUDIO_STATE,
   type AudioState,
 } from "@/constants/AudioEngine";
+import { SECOND_MS } from "@/constants/AudioPlayer";
 import { audioEngine, type AudioTrack } from "@/services/audio/audioEngine";
+import { playbackTimer } from "@/services/audio/playbackTimer";
 import { audioDownloadManager } from "@/services/athkar-audio-download";
 import { useAthkarAudioStore } from "@/stores/athkar-audio";
 import { useAthkarStore } from "@/stores/athkar";
@@ -74,7 +76,8 @@ class AthkarPlayer {
   private readonly channel = audioEngine.channel(AUDIO_OWNER.ATHKAR, {
     onTrack: (index) => this.onTrack(index),
     onState: (state) => this.onState(state),
-    onProgress: (position, duration, seeked) => this.onProgress(position, duration, seeked),
+    onProgress: (position, duration, seeked, rate) =>
+      this.onProgress(position, duration, seeked, rate),
     // Another owner took the player: drop this session before it loads.
     onEvict: () => this.teardown(),
     onCommand: (command) => {
@@ -82,7 +85,12 @@ class AthkarPlayer {
     },
   });
 
-  private constructor() {}
+  private constructor() {
+    playbackTimer.attach(AUDIO_OWNER.ATHKAR, {
+      pause: () => this.pause(),
+      setVolume: (volume) => this.channel.setVolume(volume),
+    });
+  }
 
   static getInstance(): AthkarPlayer {
     if (!AthkarPlayer.instance) {
@@ -453,13 +461,14 @@ class AthkarPlayer {
 
   // ─── Native Event Handlers ─────────────────────────────────────────
 
-  private onProgress(position: number, duration: number, seeked: boolean): void {
+  private onProgress(position: number, duration: number, seeked: boolean, rate: number): void {
     if (!this.loaded) return;
     this.store.setPosition(position);
     if (duration > 0) {
       this.store.setDuration(duration);
       this.stepDuration = duration;
     }
+    playbackTimer.itemLeft(AUDIO_OWNER.ATHKAR, this.sessionLeftMs(position, duration, rate));
 
     if (this.advancing || this.isSmartPausing || seeked) {
       this.lastPosition = position;
@@ -475,6 +484,14 @@ class AthkarPlayer {
     this.lastPosition = position;
   }
 
+  // Milliseconds until the session ends, once its last recitation sounds.
+  private sessionLeftMs(position: number, duration: number, rate: number): number | null {
+    const step = this.plan[this.stepIndex];
+    const last =
+      this.stepIndex === this.plan.length - 1 && this.repeatDone === step?.repeatTarget - 1;
+    return last && duration > 0 ? ((duration - position) / rate) * SECOND_MS : null;
+  }
+
   // Only fires for changes we didn't initiate — i.e. lock-screen / notification
   // controls. Our own repositioning sets `advancing`. Sync our plan position.
   private onTrack(index: number): void {
@@ -485,6 +502,7 @@ class AthkarPlayer {
     this.stepIndex = index;
     this.repeatDone = 0;
     this.lastPosition = 0;
+    playbackTimer.trackMoved(AUDIO_OWNER.ATHKAR);
     const step = this.plan[index];
     this.syncUI(step, step.athkarId !== fromAthkarId, null);
   }
@@ -493,6 +511,8 @@ class AthkarPlayer {
     if (!this.loaded) return;
     // Ignore state churn we caused ourselves (repositioning / smart pause).
     if (this.advancing || this.isSmartPausing) return;
+    const sounding = state === AUDIO_STATE.PLAYING || state === AUDIO_STATE.BUFFERING;
+    playbackTimer.playing(AUDIO_OWNER.ATHKAR, sounding);
 
     if (state === AUDIO_STATE.PLAYING) {
       this.setPlayerState(PLAYER_STATE.PLAYING);
@@ -540,6 +560,7 @@ class AthkarPlayer {
 
   private async completeSession(): Promise<void> {
     log.i("Player", "Session complete");
+    playbackTimer.itemEnded(AUDIO_OWNER.ATHKAR);
     await this.channel.pause().catch(() => {});
     await this.teardown();
   }
@@ -548,6 +569,8 @@ class AthkarPlayer {
     this.clearSmartPauseTimer();
     const had = this.loaded;
     this.loaded = false;
+    // The sound comes back while this session still holds the player.
+    await playbackTimer.released(AUDIO_OWNER.ATHKAR);
     if (had) await this.channel.clear().catch(() => {});
     this.plan = [];
     this.uniqueAthkarIds = [];

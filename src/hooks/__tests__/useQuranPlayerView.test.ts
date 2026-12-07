@@ -6,7 +6,12 @@ import { useQuranAudioStore } from "@/stores/quranAudio";
 import { useQuranDownloadStore } from "@/stores/quranDownload";
 import { useListenSavedStore } from "@/stores/quranListenSaved";
 import { setOffline } from "@/test-helpers/offlineMock";
-import { AUDIO_PLAYER_STATE, AUDIO_PROGRESS } from "@/constants/AudioPlayer";
+import {
+  AUDIO_EXTRA,
+  AUDIO_PLAYER_STATE,
+  AUDIO_PROGRESS,
+  TIMER_ITEM,
+} from "@/constants/AudioPlayer";
 import { QURAN_PLAYBACK_RATES, QURAN_PLAY_ERROR } from "@/constants/QuranListen";
 import { QURAN_LISTEN_MODE, QURAN_PLAYER_STATE, QURAN_QUEUE_KIND } from "@/types/quran-audio";
 import { localizedSurahName } from "@/utils/surahName";
@@ -30,9 +35,6 @@ jest.mock("@/services/quran-audio/quranAudioPlayer", () => ({
     playAdjacent: jest.fn(),
     stepTarget: jest.fn((from: number, step: number) => from + step),
     setListenMode: jest.fn(),
-    setSleepOff: jest.fn(),
-    setSleepAtSurahEnd: jest.fn(),
-    setSleepAfter: jest.fn(),
     setPlaybackRate: jest.fn(),
   },
 }));
@@ -81,9 +83,6 @@ const listening = (state: Partial<ReturnType<typeof useQuranAudioStore.getState>
     position: 30,
     duration: 600,
     positionUpdatedAt: 1,
-    sleepTimerEndsAt: null,
-    sleepTimerMinutes: null,
-    sleepTimerSurahEnd: false,
     playError: null,
     fromDevice: false,
     ...state,
@@ -241,25 +240,6 @@ describe("useQuranPlayerView", () => {
     expect(current.onOpenInReader).toBeDefined();
   });
 
-  it("shows a new timer's minutes from its first render", async () => {
-    listening({ sleepTimerMinutes: 15, sleepTimerEndsAt: Date.now() + 15 * 60_000 });
-    const seen: string[] = [];
-    await renderHook(() => {
-      const current = useQuranPlayerView();
-      if (current) seen.push(current.extras[1].value);
-      return current;
-    });
-    await act(async () => {});
-
-    seen.length = 0;
-    await act(async () => {
-      listening({ sleepTimerMinutes: 45, sleepTimerEndsAt: Date.now() + 45 * 60_000 });
-    });
-
-    expect(seen.length).toBeGreaterThan(0);
-    expect(new Set(seen)).toEqual(new Set([t("quran.listen.timer.minutesShort", { m: "45" })]));
-  });
-
   it("leaves a reader's ayahs without surah steps or a way back to the reader", async () => {
     listening({
       queue: {
@@ -352,49 +332,11 @@ describe("useQuranPlayerView", () => {
     expect(player.setListenMode).toHaveBeenCalledWith(QURAN_LISTEN_MODE.ADVANCE);
   });
 
-  it("names the timer as a timer, in English and Arabic", async () => {
-    listening({});
-    const [, timer] = (await view()).current!.extras;
-    expect(timer.name).toBe("Timer");
-
-    await act(() => i18n.changeLanguage("ar"));
-    try {
-      const [, timerAr] = (await view()).current!.extras;
-      expect(timerAr.name).toBe("المؤقّت");
-    } finally {
-      await act(() => i18n.changeLanguage("en"));
-    }
-  });
-
-  it("keeps the timer's values and choices", async () => {
-    listening({ sleepTimerMinutes: 15, sleepTimerEndsAt: Date.now() + 15 * 60_000 });
-    const [, timer] = (await view()).current!.extras;
-
-    expect(timer.name).toBe(t("quran.listen.timer.name"));
-    expect(timer.value).toBe(t("quran.listen.timer.minutesShort", { m: "15" }));
-    expect(timer.options.map((o) => o.label)).toEqual([
-      t("quran.listen.timer.off"),
-      t("quran.listen.timer.endOfSurah"),
-      ...["5", "10", "15", "30", "45"].map((m) => t("quran.listen.timer.minutesShort", { m })),
-      t("quran.listen.timer.hoursShort", { h: "1" }),
-      t("quran.listen.timer.hoursMinutes", { h: "1", m: "30" }),
-      t("quran.listen.timer.hoursShort", { h: "2" }),
-    ]);
-    expect(timer.options.find((o) => o.selected)?.key).toBe("15");
-
-    timer.options[0].onSelect();
-    timer.options[1].onSelect();
-    timer.options[3].onSelect();
-    expect(player.setSleepOff).toHaveBeenCalled();
-    expect(player.setSleepAtSurahEnd).toHaveBeenCalled();
-    expect(player.setSleepAfter).toHaveBeenCalledWith(10);
-  });
-
-  it("reads Off while no timer is set", async () => {
+  it("offers the timer, which can wait for the surah's end", async () => {
     listening();
-    const [, timer] = (await view()).current!.extras;
+    const current = (await view()).current!;
 
-    expect(timer.value).toBe(t("quran.listen.timer.off"));
-    expect(timer.options[0].selected).toBe(true);
+    expect(current.timer).toBe(TIMER_ITEM.SURAH);
+    expect(current.extras.map((extra) => extra.key)).toEqual([AUDIO_EXTRA.AFTER_SURAH]);
   });
 });

@@ -8,10 +8,7 @@ import {
   AUDIO_PLAYER_STATE,
   AUDIO_PROGRESS,
   AUDIO_SOURCE,
-  MINUTE_MS,
-  SECOND_MS,
-  TIMER_CHOICE,
-  TIMER_MINUTES,
+  TIMER_ITEM,
 } from "@/constants/AudioPlayer";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { useIsOffline } from "@/hooks/useIsOffline";
@@ -40,7 +37,6 @@ import {
   type QuranRecitation,
 } from "@/types/quran-audio";
 import { openQuranReminderTarget } from "@/utils/notificationDeepLink";
-import { formatNumberToLocale } from "@/utils/number";
 import { localizedSurahName } from "@/utils/surahName";
 
 const STATE_OF = {
@@ -56,22 +52,6 @@ const AFTER_SURAH = [
   [QURAN_LISTEN_MODE.ADVANCE, "audioPlayer.afterSurah.advance"],
   [QURAN_LISTEN_MODE.REPEAT_SURAH, "audioPlayer.afterSurah.repeat"],
 ] as const satisfies readonly (readonly [QuranListenMode, ParseKeys])[];
-
-const minutesUntil = (endsAt: number) => Math.max(0, Math.ceil((endsAt - Date.now()) / MINUTE_MS));
-
-/** Minutes left on a running timer, read once a second. */
-const useMinutesLeft = (endsAt: number | null) => {
-  // Each reading keeps the timer it was read for, so a new timer never shows
-  // the old one's minutes.
-  const [read, setRead] = useState<{ endsAt: number; left: number } | null>(null);
-  useEffect(() => {
-    if (endsAt === null) return;
-    const id = setInterval(() => setRead({ endsAt, left: minutesUntil(endsAt) }), SECOND_MS);
-    return () => clearInterval(id);
-  }, [endsAt]);
-  if (endsAt === null) return null;
-  return read?.endsAt === endsAt ? read.left : minutesUntil(endsAt);
-};
 
 /** The reciter of a recitation, named in the app's language. */
 const useReciterName = (recitationId: string | null) => {
@@ -125,9 +105,6 @@ export const useQuranPlayerView = (): AudioPlayerView | null => {
   const duration = useQuranAudioStore((s) => s.duration);
   const positionUpdatedAt = useQuranAudioStore((s) => s.positionUpdatedAt);
   const positionRate = useQuranAudioStore((s) => s.positionRate);
-  const sleepTimerEndsAt = useQuranAudioStore((s) => s.sleepTimerEndsAt);
-  const sleepTimerMinutes = useQuranAudioStore((s) => s.sleepTimerMinutes);
-  const sleepTimerSurahEnd = useQuranAudioStore((s) => s.sleepTimerSurahEnd);
   const playError = useQuranAudioStore((s) => s.playError);
   const fromDevice = useQuranAudioStore((s) => s.fromDevice);
   const playbackRate = useQuranAudioStore((s) => s.playbackRate);
@@ -138,20 +115,9 @@ export const useQuranPlayerView = (): AudioPlayerView | null => {
   const reciter = useReciterName(queue?.recitationId ?? listenRecitationId);
   // A step plays the chosen voice: its target, press and play all use this one.
   const voice = useListenVoice(listenRecitationId);
-  const minutesLeft = useMinutesLeft(sleepTimerEndsAt);
 
   const surah = playError?.surah ?? currentSurah;
   if (surah === null || (playerState === QURAN_PLAYER_STATE.IDLE && !playError)) return null;
-
-  // Minutes as "45m", "1h" or "1h 30m", in the app's numerals.
-  const minutesLabel = (minutes: number) => {
-    const h = Math.floor(minutes / 60);
-    const m = minutes % 60;
-    const n = (value: number) => formatNumberToLocale(String(value));
-    if (h > 0 && m > 0) return t("quran.listen.timer.hoursMinutes", { h: n(h), m: n(m) });
-    if (h > 0) return t("quran.listen.timer.hoursShort", { h: n(h) });
-    return t("quran.listen.timer.minutesShort", { m: n(m) });
-  };
 
   const afterSurah: AudioPlayerExtra = {
     key: AUDIO_EXTRA.AFTER_SURAH,
@@ -162,44 +128,6 @@ export const useQuranPlayerView = (): AudioPlayerView | null => {
       label: t(label),
       selected: mode === listenMode,
       onSelect: () => void quranAudioPlayer.setListenMode(mode),
-    })),
-  };
-
-  const timerKey = sleepTimerSurahEnd
-    ? TIMER_CHOICE.SURAH_END
-    : sleepTimerMinutes !== null
-      ? String(sleepTimerMinutes)
-      : TIMER_CHOICE.OFF;
-  const timerValue = sleepTimerSurahEnd
-    ? t("quran.listen.timer.endOfSurah")
-    : minutesLeft !== null
-      ? minutesLabel(minutesLeft)
-      : t("quran.listen.timer.off");
-  const timer: AudioPlayerExtra = {
-    key: AUDIO_EXTRA.TIMER,
-    name: t("quran.listen.timer.name"),
-    value: timerValue,
-    options: [
-      {
-        key: TIMER_CHOICE.OFF,
-        label: t("quran.listen.timer.off"),
-        set: () => quranAudioPlayer.setSleepOff(),
-      },
-      {
-        key: TIMER_CHOICE.SURAH_END,
-        label: t("quran.listen.timer.endOfSurah"),
-        set: () => quranAudioPlayer.setSleepAtSurahEnd(),
-      },
-      ...TIMER_MINUTES.map((minutes) => ({
-        key: String(minutes),
-        label: minutesLabel(minutes),
-        set: () => quranAudioPlayer.setSleepAfter(minutes),
-      })),
-    ].map(({ key, label, set }) => ({
-      key,
-      label,
-      selected: key === timerKey,
-      onSelect: () => void set(),
     })),
   };
 
@@ -251,7 +179,8 @@ export const useQuranPlayerView = (): AudioPlayerView | null => {
           void openQuranReminderTarget({ surah });
         }
       : undefined,
-    extras: [afterSurah, timer],
+    extras: [afterSurah],
+    timer: TIMER_ITEM.SURAH,
     // A saved surah is the surah in the voice that plays it; a queue left from
     // another surah, when a request's voice did not resolve, names no voice.
     save:

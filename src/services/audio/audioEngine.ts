@@ -79,6 +79,8 @@ export type AudioChannel = {
   setRepeat: (repeat: AudioRepeat) => Promise<void>;
   /** Kept for its queues; applied at once while this service owns the player. */
   setRate: (rate: number) => Promise<void>;
+  /** The loudness, from 0 (silent) to 1 (full); it stays until set again. */
+  setVolume: (volume: number) => Promise<void>;
   /** Stops the player and forgets the queue. */
   clear: () => Promise<void>;
 };
@@ -579,6 +581,10 @@ const channel = (by: AudioOwner, handlers: AudioEvents): AudioChannel => {
       if (allowed(by, `setRepeat ${repeat}`)) await TrackPlayer.setRepeatMode(REPEAT_MODE[repeat]);
     },
     setRate: (rate) => setRate(by, rate),
+    setVolume: async (volume) => {
+      // The library takes a percent.
+      if (allowed(by, `setVolume ${volume}`)) await TrackPlayer.setVolume(volume * 100);
+    },
     clear: () => clear(by),
   };
 };

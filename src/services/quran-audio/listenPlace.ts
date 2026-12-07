@@ -94,7 +94,9 @@ export const startListenPlaceRecorder = (): (() => void) => {
         prev.playerState === QURAN_PLAYER_STATE.PLAYING &&
         next.playerState === QURAN_PLAYER_STATE.PAUSED
       ) {
-        save(next, true);
+        // A pause at the very end, as the timer leaves it, is a finish.
+        if (next.duration > 0 && next.position >= next.duration) finish(next);
+        else save(next, true);
         return;
       }
     }
