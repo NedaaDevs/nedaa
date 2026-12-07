@@ -4,6 +4,7 @@ import { useQuranPlayerView } from "@/hooks/useQuranPlayerView";
 import i18n from "@/localization/i18n";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { useQuranDownloadStore } from "@/stores/quranDownload";
+import { useListenSavedStore } from "@/stores/quranListenSaved";
 import { setOffline } from "@/test-helpers/offlineMock";
 import { AUDIO_PLAYER_STATE, AUDIO_PROGRESS } from "@/constants/AudioPlayer";
 import { QURAN_PLAYBACK_RATES, QURAN_PLAY_ERROR } from "@/constants/QuranListen";
@@ -100,6 +101,7 @@ beforeEach(async () => {
   await setOffline(false);
   useQuranAudioStore.getState().resetPlayback();
   useQuranAudioStore.setState({ playError: null, listenRecitationId: "minshawi-murattal" });
+  useListenSavedStore.setState({ saved: [] });
 });
 
 describe("useQuranPlayerView", () => {
@@ -273,6 +275,46 @@ describe("useQuranPlayerView", () => {
     expect(current.previous).toBeUndefined();
     expect(current.next).toBeUndefined();
     expect(current.onOpenInReader).toBeUndefined();
+  });
+
+  it("saves the surah for later in the voice that plays it", async () => {
+    listening();
+    const result = await view();
+    expect(result.current!.save?.saved).toBe(false);
+
+    await act(async () => result.current!.save?.onToggle());
+
+    expect(useListenSavedStore.getState().saved).toEqual([
+      { recitationId: "zahrani-murattal", surah: KAHF },
+    ]);
+    expect(result.current!.save?.saved).toBe(true);
+  });
+
+  // A request whose voice did not resolve leaves the last surah's queue behind.
+  it("offers no Save while the queue holds another surah", async () => {
+    listening({ currentSurah: 36, playerState: QURAN_PLAYER_STATE.LOADING });
+
+    expect((await view()).current!.save).toBeUndefined();
+  });
+
+  it("offers Save for a surah whose queue is loading", async () => {
+    listening({ playerState: QURAN_PLAYER_STATE.LOADING });
+
+    expect((await view()).current!.save?.saved).toBe(false);
+  });
+
+  it("offers no Save for a reader's ayahs", async () => {
+    listening({
+      queue: {
+        kind: QURAN_QUEUE_KIND.FROM_HERE,
+        surah: KAHF,
+        fromAyah: 10,
+        toAyah: 110,
+        recitationId: "minshawi-murattal",
+      },
+    });
+
+    expect((await view()).current!.save).toBeUndefined();
   });
 
   it("opens the reader at the surah and leaves the audio playing", async () => {

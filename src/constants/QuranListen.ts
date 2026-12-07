@@ -48,6 +48,8 @@ export const QURAN_LISTEN_SIZE = {
   CONTINUE_MIN_HEIGHT: 80,
   /** The Continue card's play mark; the whole card is the control. */
   CONTINUE_PLAY: 48,
+  /** A row in Saved and recent. */
+  SAVED_ROW_MIN_HEIGHT: 64,
 } as const;
 
 /** A step to the next or previous surah. */
@@ -69,6 +71,7 @@ export const QURAN_LISTEN_ROW_ACTION = {
   PLAY: "play",
   DOWNLOAD: "download",
   DELETE: "delete",
+  REMOVE: "remove",
 } as const;
 
 export type QuranListenRowAction =
@@ -97,7 +100,16 @@ export const QURAN_LISTEN_TEST_ID = {
   DOWNLOAD_ALL: "quran-listen-download-all",
   CONTINUE: "quran-listen-continue",
   CONTINUE_TIME: "quran-listen-continue-time",
+  SAVED_SHEET: "quran-listen-saved-sheet",
+  SAVED_LATER: "quran-listen-saved-later",
+  SAVED_RECENT: "quran-listen-saved-recent",
+  SAVED_ADD: "quran-listen-saved-add",
+  SAVED_LOADING: "quran-listen-saved-loading",
 } as const;
+
+/** The pages of Saved and recent: the list, and the surahs to add to it. */
+export const SAVED_SHEET_PAGE = { LIST: "list", ADD: "add" } as const;
+export type SavedSheetPage = (typeof SAVED_SHEET_PAGE)[keyof typeof SAVED_SHEET_PAGE];
 
 /** Why a surah could not play: the connection, or a saved file that won't open. */
 export const QURAN_PLAY_ERROR = {
@@ -119,6 +131,12 @@ export type PlaceState = (typeof PLACE_STATE)[keyof typeof PLACE_STATE];
 export const LISTEN_PLACE_STORE = {
   NAME: "quran-listen-place",
   VERSION: 1,
+} as const;
+
+/** The saved record of surahs kept for later, each in its voice. */
+export const LISTEN_SAVED_STORE = {
+  NAME: "quran-listen-saved",
+  VERSION: 0,
 } as const;
 
 /** How the recently played surahs are kept; times in seconds. */

@@ -22,6 +22,7 @@ import {
   type StoppedPlace,
 } from "@/stores/quranListenPlace";
 import { QURAN_PLAYER_STATE, type QuranRecitation } from "@/types/quran-audio";
+import { ownEntry } from "@/utils/ownEntry";
 import { formatPlaybackTime, spokenPlaybackTime } from "@/utils/playbackTime";
 import { recitationStyleKey } from "@/utils/quranListen";
 import { localizedSurahName } from "@/utils/surahName";
@@ -59,7 +60,7 @@ export const continuable = (
   for (const place of recent) {
     if (!isStopped(place) || place.position < LISTEN_PLACE.MIN_POSITION) continue;
     if (playing && isSameRecording(playing, place)) continue;
-    const voice = voices[place.recitationId];
+    const voice = ownEntry(voices, place.recitationId);
     if (voice === undefined) return undefined;
     if (voice === null) continue;
     if (offline && !savedHere(voice.recitation, place.surah)) continue;
@@ -69,7 +70,7 @@ export const continuable = (
 };
 
 // Takes the download revision so a memoized render reads the disk again.
-const savedOnDevice = (recitation: QuranRecitation, surah: number, _revision: number) =>
+export const savedOnDevice = (recitation: QuranRecitation, surah: number, _revision: number) =>
   quranAudioDownload.getSurahFilePath(recitation.id, surah, recitation.fileFormat) !== null;
 
 /** The surah to carry on from, in its voice; undefined until a first answer. */

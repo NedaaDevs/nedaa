@@ -24,11 +24,13 @@ export const BackLink = ({ onPress, label, name }: Props) => {
       flexDirection="row"
       alignItems="center"
       gap="$0.5"
+      flexShrink={1}
       // The chevron's side bearing hangs outside the title's column.
       marginStart="$-1.5">
       <Icon as={Chevron} size="lg" color="$accentText" />
       {name && (
-        <Text size="label" fontWeight="600" color="$accentText">
+        // A long name truncates on one line rather than push the row's other controls.
+        <Text size="label" fontWeight="600" color="$accentText" numberOfLines={1} flexShrink={1}>
           {name}
         </Text>
       )}

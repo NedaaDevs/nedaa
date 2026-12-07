@@ -6,7 +6,7 @@ import { userEvent } from "@testing-library/react-native";
 import { act, renderRouter, screen, within } from "expo-router/testing-library";
 
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
-import { ScreenHeader } from "@/components/ui/screen-header";
+import { SCREEN_HEADER_TEST_ID, ScreenHeader } from "@/components/ui/screen-header";
 import { ScreenContent } from "@/components/ui/screen-content";
 import { SkyScrollView } from "@/components/ui/sky-background";
 import { AppDirection, AppLocale } from "@/enums/app";
@@ -19,9 +19,11 @@ import { lineRatioOf, styleOf } from "@/test-helpers/text";
 import { getTokenValue } from "tamagui";
 import { PHONE, WINDOW_ROWS, setWindow } from "@/test-helpers/window";
 import { YOGA_ERRATA, layOutHost } from "@/test-helpers/yogaPlacement";
+import { useAppStore } from "@/stores/app";
+import { usePreferencesStore } from "@/stores/preferences";
+import { countText } from "@/utils/digits";
 
 const TITLE = "Alarm settings";
-const ACTION_LABEL = "Open alarm settings";
 const SUBTITLE = "Sounds, challenges and snooze";
 /** A screen no back control can name. */
 const UNNAMED_ROUTE = "settings/alarm-debug";
@@ -71,7 +73,11 @@ const pathname = () => screen.getByTestId("pathname");
 const backTo = (destination: keyof typeof BACK_DESTINATION) =>
   i18n.t("a11y.backTo", { screen: i18n.t(BACK_DESTINATION[destination].title) });
 
-beforeEach(() => setWindow(PHONE));
+beforeEach(() => {
+  useAppStore.setState({ locale: AppLocale.EN });
+  usePreferencesStore.setState({ useWesternNumerals: true });
+  return setWindow(PHONE);
+});
 
 describe("ScreenHeader", () => {
   it("announces the title as a header", async () => {
@@ -272,42 +278,156 @@ describe("ScreenHeader", () => {
     });
   });
 
-  describe("action", () => {
-    it("is a labelled button that fires", async () => {
-      const onPress = jest.fn();
-      await renderApp(
-        <ScreenHeader title={TITLE} action={{ icon: Settings, label: ACTION_LABEL, onPress }} />,
-        BACK_DESTINATION.SETTINGS_ALARM.href
-      );
+  describe("actions", () => {
+    const LABELS = ["Open alarm settings", "Saved and recent", "Downloads"] as const;
+    const HINT = "Opens a sheet";
+    const BADGE = 3;
+    const actionsOf = (count: number, onPress: () => void = () => {}) =>
+      LABELS.slice(0, count).map((label) => ({ icon: Settings, label, hint: HINT, onPress }));
+    const COUNTS = [1, 2, 3] as const;
+    const VARIANTS = ["stacked", "bar"] as const;
+    const DIRECTIONS = [AppDirection.LTR, AppDirection.RTL] as const;
+    const CASES = VARIANTS.flatMap((variant) =>
+      COUNTS.flatMap((count) => DIRECTIONS.map((direction) => ({ variant, count, direction })))
+    );
 
-      await press(ACTION_LABEL);
-
-      expect(onPress).toHaveBeenCalledTimes(1);
-    });
-
-    // Stacked sets the controls on one row above the title; the bar puts the title between them.
-    it.each([
-      { variant: "stacked", rtl: false, order: [backTo("SETTINGS"), ACTION_LABEL, TITLE] },
-      { variant: "stacked", rtl: true, order: [backTo("SETTINGS"), ACTION_LABEL, TITLE] },
-      { variant: "bar", rtl: false, order: [backTo("SETTINGS"), TITLE, ACTION_LABEL] },
-      { variant: "bar", rtl: true, order: [backTo("SETTINGS"), TITLE, ACTION_LABEL] },
-    ] as const)("$variant reads in visual order (rtl: $rtl)", async ({ variant, rtl, order }) => {
-      await renderApp(
+    const renderActions = (
+      variant: (typeof VARIANTS)[number],
+      count: number,
+      direction: AppDirection,
+      onPress?: () => void
+    ) =>
+      renderApp(
         <ScreenHeader
           title={TITLE}
           variant={variant}
           back={{ fallback: BACK_DESTINATION.SETTINGS }}
-          action={{ icon: Settings, label: ACTION_LABEL, onPress: () => {} }}
+          actions={actionsOf(count, onPress)}
         />,
         BACK_DESTINATION.SETTINGS_ALARM.href,
-        rtl
+        direction === AppDirection.RTL
       );
 
-      const names = screen
-        .getAllByRole(/button|header/)
-        .map((node) => node.props.accessibilityLabel ?? node.props.children);
+    // A long back name at a large text size gives way; the actions keep their size.
+    it("lets the back name shrink to one line, never the actions", async () => {
+      await renderActions("stacked", 2, AppDirection.LTR);
 
-      expect(names).toEqual(order);
+      expect(screen.getByRole("button", { name: backTo("SETTINGS") })).toHaveStyle({
+        flexShrink: 1,
+      });
+      expect(screen.getByText(i18n.t(BACK_DESTINATION.SETTINGS.title))).toHaveProp(
+        "numberOfLines",
+        1
+      );
+      expect(screen.getByTestId(SCREEN_HEADER_TEST_ID.ACTIONS)).toHaveStyle({ flexShrink: 0 });
+    });
+
+    it("draws each as a button with its label and hint that fires", async () => {
+      const onPress = jest.fn();
+      await renderActions("stacked", LABELS.length, AppDirection.LTR, onPress);
+
+      for (const label of LABELS) {
+        const button = screen.getByRole("button", { name: label });
+        expect(button).toHaveProp("accessibilityHint", HINT);
+        expect(button).toHaveStyle({ minHeight: 44, minWidth: 44 });
+        await press(label);
+      }
+
+      expect(onPress).toHaveBeenCalledTimes(LABELS.length);
+    });
+
+    // Stacked sets the controls on one row above the title; the bar puts the title between them.
+    it.each(CASES)(
+      "$variant with $count reads in order ($direction)",
+      async ({ variant, count, direction }) => {
+        await renderActions(variant, count, direction);
+        const labels = LABELS.slice(0, count);
+        const order =
+          variant === "stacked"
+            ? [backTo("SETTINGS"), ...labels, TITLE]
+            : [backTo("SETTINGS"), TITLE, ...labels];
+
+        const names = screen
+          .getAllByRole(/button|header/)
+          .map((node) => node.props.accessibilityLabel ?? node.props.children);
+
+        expect(names).toEqual(order);
+      }
+    );
+
+    // Equal sides keep the title in the centre whatever the count.
+    it.each(COUNTS)("bar gives both sides the width of %s targets", async (count) => {
+      await renderActions("bar", count, AppDirection.LTR);
+      const title = screen.getByRole("header", { name: TITLE });
+      const [start, , end] = title.parent!.children as (typeof title)[];
+      const width = count * getTokenValue("$target", "size");
+
+      expect(styleOf(start)).toMatchObject({ width });
+      expect(styleOf(end)).toMatchObject({ width });
+    });
+
+    it("shows a text action's name and count, and speaks the label", async () => {
+      await renderApp(
+        <ScreenHeader
+          title={TITLE}
+          actions={[
+            {
+              icon: Settings,
+              label: `${LABELS[2]}, ${BADGE}`,
+              hint: HINT,
+              text: LABELS[2],
+              count: BADGE,
+              onPress: () => {},
+            },
+          ]}
+        />,
+        BACK_DESTINATION.SETTINGS_ALARM.href
+      );
+      const button = screen.getByRole("button", { name: `${LABELS[2]}, ${BADGE}` });
+
+      expect(within(button).getByText(LABELS[2])).toBeOnTheScreen();
+      expect(within(button).getByText(String(BADGE))).toBeOnTheScreen();
+    });
+
+    it.each([true, false])(
+      "writes the count in the reader's digits (Western numerals %s)",
+      async (western) => {
+        useAppStore.setState({ locale: AppLocale.AR });
+        usePreferencesStore.setState({ useWesternNumerals: western });
+        await renderApp(
+          <ScreenHeader
+            title={TITLE}
+            actions={[
+              {
+                icon: Settings,
+                label: LABELS[2],
+                hint: HINT,
+                text: LABELS[2],
+                count: BADGE,
+                onPress: () => {},
+              },
+            ]}
+          />,
+          BACK_DESTINATION.SETTINGS_ALARM.href
+        );
+        const button = screen.getByRole("button", { name: LABELS[2] });
+
+        expect(within(button).getByText(countText(BADGE, AppLocale.AR, western))).toBeOnTheScreen();
+      }
+    );
+
+    it("draws no count when there is none", async () => {
+      await renderApp(
+        <ScreenHeader
+          title={TITLE}
+          actions={[
+            { icon: Settings, label: LABELS[2], hint: HINT, text: LABELS[2], onPress: () => {} },
+          ]}
+        />,
+        BACK_DESTINATION.SETTINGS_ALARM.href
+      );
+
+      expect(within(screen.getByRole("button", { name: LABELS[2] })).queryByText(/\d/)).toBeNull();
     });
   });
 

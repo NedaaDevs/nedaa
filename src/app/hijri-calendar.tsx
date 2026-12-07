@@ -514,17 +514,20 @@ const HijriCalendarScreen = () => {
             column={false}
             title={t("hijriCalendar.title")}
             back={{ fallback: BACK_DESTINATION.TOOLS }}
-            action={
+            actions={
               isTodayMonth || !sameMonth(today, home)
                 ? undefined
-                : {
-                    icon: CalendarCheck,
-                    label: t("a11y.hijriCalendar.today"),
-                    onPress: () => {
-                      if (jumping) closeJump();
-                      show(home);
+                : [
+                    {
+                      icon: CalendarCheck,
+                      label: t("a11y.hijriCalendar.today"),
+                      hint: t("a11y.hijriCalendar.todayHint"),
+                      onPress: () => {
+                        if (jumping) closeJump();
+                        show(home);
+                      },
                     },
-                  }
+                  ]
             }
           />
         </SkyOccluder>

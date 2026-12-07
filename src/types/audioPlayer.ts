@@ -55,6 +55,9 @@ export type AudioPlayerOutput = {
   onPick?: () => void;
 };
 
+/** Whether the audio is kept for later, and how to keep or drop it. */
+export type AudioPlayerSave = { saved: boolean; onToggle: () => void };
+
 export type AudioPlayerStep = { label: string; onPress: () => void; disabled?: boolean };
 
 /** What failed, what to do, and the way to try again. */
@@ -88,6 +91,7 @@ type AudioPlayerViewBase = {
   extras: AudioPlayerExtra[];
   speed?: AudioPlayerSpeed;
   output?: AudioPlayerOutput;
+  save?: AudioPlayerSave;
 };
 
 /** Only a failed audio carries its failure, and with it Try again. */

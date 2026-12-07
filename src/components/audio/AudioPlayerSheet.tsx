@@ -2,7 +2,15 @@ import { useMemo, useState, type RefObject } from "react";
 import { View, type HostInstance } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useTranslation } from "react-i18next";
-import { Gauge, Headphones, Play, SkipBack, SkipForward, Ellipsis } from "lucide-react-native";
+import {
+  Bookmark,
+  Gauge,
+  Headphones,
+  Play,
+  SkipBack,
+  SkipForward,
+  Ellipsis,
+} from "lucide-react-native";
 
 import {
   AudioStatusLine,
@@ -24,6 +32,7 @@ import { ListGroup } from "@/components/ui/list-group";
 import { ListRow, LIST_ROW_VARIANT } from "@/components/ui/list-row";
 import { SpokenStatus } from "@/components/ui/live-region";
 import { Pressable } from "@/components/ui/pressable";
+import { SwitchGroup } from "@/components/ui/switch-group";
 import { Text } from "@/components/ui/text";
 import { TextAction } from "@/components/ui/text-action";
 import { VStack } from "@/components/ui/vstack";
@@ -41,6 +50,7 @@ import { useRTL } from "@/contexts/RTLContext";
 import {
   type AudioPlayerExtra,
   type AudioPlayerOutput,
+  type AudioPlayerSave,
   type AudioPlayerSpeed,
   type AudioPlayerStep,
   type AudioPlayerView,
@@ -328,7 +338,23 @@ const OutputRow = ({ output }: { output: AudioPlayerOutput }) => {
   );
 };
 
-/** The options the audio offers: its speed and where the sound plays. */
+/** Keeps the audio for later, in a group of its own under the settings. */
+const SaveRow = ({ save }: { save: AudioPlayerSave }) => {
+  const { t } = useTranslation();
+  return (
+    <ListGroup>
+      <SwitchGroup
+        variant={LIST_ROW_VARIANT.GROUPED}
+        icon={Bookmark}
+        label={t("audioPlayer.saveForLater")}
+        value={save.saved}
+        onValueChange={save.onToggle}
+      />
+    </ListGroup>
+  );
+};
+
+/** The options the audio offers: its speed, where it plays, and Save. */
 const OptionsList = ({
   view,
   onSpeed,
@@ -356,6 +382,7 @@ const OptionsList = ({
         ) : null}
         {view.output ? <OutputRow key="output" output={view.output} /> : null}
       </ListGroup>
+      {view.save ? <SaveRow save={view.save} /> : null}
     </VStack>
   );
 };
@@ -415,7 +442,7 @@ export const AudioPlayerSheet = ({ view, isOpen, onClose, voice = null, finalFoc
   // The page in place of the player: a setting's list, or an options page.
   const [page, setPage] = useState<AudioExtra | AudioSheetPage | null>(null);
   const list = view.extras.find((extra) => extra.key === page);
-  const hasOptions = !!view.speed || !!view.output;
+  const hasOptions = !!view.speed || !!view.output || !!view.save;
   const close = () => {
     setPage(null);
     onClose();

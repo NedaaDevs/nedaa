@@ -69,6 +69,7 @@ jest.mock("@/services/quran-audio/quranReciterRegistry", () => ({
     resolveListenRecitation: jest.fn(),
     getRecitationById: jest.fn(),
     reciterOf: jest.fn(),
+    fetchReciters: jest.fn(),
     listenReciters: jest.fn(),
     localizedName: jest.fn((r: { nameEnglish: string }) => r.nameEnglish),
   },
@@ -150,6 +151,7 @@ describe("Quran Listening", () => {
       recitations: [RECITATION],
     });
     jest.mocked(quranReciterRegistry.listenReciters).mockResolvedValue([MINSHAWI, HUSARY]);
+    jest.mocked(quranReciterRegistry.fetchReciters).mockResolvedValue([MINSHAWI, HUSARY]);
     jest
       .mocked(quranReciterRegistry.getRecitationById)
       .mockImplementation(async (id) => (id === HUSARY_VOICE.id ? HUSARY_VOICE : RECITATION));
@@ -353,6 +355,59 @@ describe("Quran Listening", () => {
         name: t("a11y.quran.listen.downloadsActive", { count: 2 }),
       })
     ).toBeTruthy();
+  });
+
+  it("shows the count of downloads running beside the Downloads name", async () => {
+    useQuranDownloadStore.setState({
+      downloading: [`${RECITATION.id}:${AL_KAHF}`, `${RECITATION.id}:${YA_SIN}`],
+    });
+    await renderScreen();
+    const button = await screen.findByRole("button", {
+      name: t("a11y.quran.listen.downloadsActive", { count: 2 }),
+    });
+
+    expect(button).toHaveTextContent(`${t("quran.listen.downloads.title")}2`);
+    expect(button).toHaveProp("accessibilityHint", t("a11y.quran.listen.downloadsHint"));
+  });
+
+  it("names Downloads alone when nothing is downloading", async () => {
+    await renderScreen();
+    const button = await screen.findByRole("button", {
+      name: t("quran.listen.downloads.title"),
+    });
+
+    expect(button).toHaveTextContent(t("quran.listen.downloads.title"));
+  });
+
+  // A stored voice may have left the catalogue; only a resolved one saves.
+  it("offers Add a surah only once the voice resolves", async () => {
+    let resolve: (recitation: QuranRecitation) => void = () => {};
+    jest.mocked(quranReciterRegistry.resolveListenRecitation).mockReturnValue(
+      new Promise((done) => {
+        resolve = done;
+      })
+    );
+    await renderScreen();
+    await userEvent.press(
+      await screen.findByRole("button", { name: t("quran.listen.saved.title") })
+    );
+    await screen.findByTestId(QURAN_LISTEN_TEST_ID.SAVED_SHEET);
+    expect(screen.queryByRole("button", { name: t("quran.listen.saved.add") })).toBeNull();
+
+    await act(async () => resolve(RECITATION));
+    expect(screen.getByRole("button", { name: t("quran.listen.saved.add") })).toBeTruthy();
+  });
+
+  it("opens Saved and recent from the bar", async () => {
+    await renderScreen();
+    const saved = await screen.findByRole("button", { name: t("quran.listen.saved.title") });
+
+    expect(saved).toHaveProp("accessibilityHint", t("a11y.quran.listen.savedHint"));
+    expect(screen.queryByTestId(QURAN_LISTEN_TEST_ID.SAVED_SHEET)).toBeNull();
+
+    await userEvent.press(saved);
+
+    expect(await screen.findByTestId(QURAN_LISTEN_TEST_ID.SAVED_SHEET)).toBeOnTheScreen();
   });
 
   it("shows where the playing surah is", async () => {
@@ -700,15 +755,12 @@ describe("Quran Listening", () => {
       await renderScreen();
       expect(await offeredAlKahf()).toBeTruthy();
 
-      let readVoice: (voice: QuranRecitation) => void = () => {};
-      jest.mocked(quranReciterRegistry.getRecitationById).mockReturnValue(
+      let readVoice: () => void = () => {};
+      jest.mocked(quranReciterRegistry.fetchReciters).mockReturnValue(
         new Promise((resolve) => {
-          readVoice = resolve;
+          readVoice = () => resolve([MINSHAWI, HUSARY]);
         })
       );
-      jest
-        .mocked(quranReciterRegistry.reciterOf)
-        .mockImplementation(async (id) => (id === HUSARY_VOICE.id ? HUSARY : MINSHAWI));
       await act(async () =>
         useListenPlaceStore
           .getState()
@@ -717,7 +769,7 @@ describe("Quran Listening", () => {
       expect(rowButton("Al-Fatihah")).toBeTruthy();
       expect(await offeredAlKahf()).toBeTruthy();
 
-      await act(async () => readVoice(HUSARY_VOICE));
+      await act(async () => readVoice());
       expect(
         await screen.findByRole("button", { name: /^Continue Surah Ya-Sin from 5 minutes, / })
       ).toBeTruthy();

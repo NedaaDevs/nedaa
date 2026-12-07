@@ -7,6 +7,7 @@ import { userEvent } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 import { controlProblems } from "@/test-helpers/controls";
 
+import { PLAYBACK_MARK_PART } from "@/components/audio/PlaybackMark";
 import { SKY_PART } from "@/components/ui/sky-background";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { HIJRI_CALENDAR_PARAM, HIJRI_CALENDAR_SECTION } from "@/constants/HijriCalendar";
@@ -16,6 +17,9 @@ import { PLACE_STATE } from "@/constants/QuranListen";
 import { useContinuePlace } from "@/hooks/useContinuePlace";
 import { useAppStore } from "@/stores/app";
 import { useLocationStore } from "@/stores/location";
+import { useQuranAudioStore } from "@/stores/quranAudio";
+import { QURAN_PLAYER_STATE } from "@/types/quran-audio";
+import { localizedSurahName } from "@/utils/surahName";
 import { LISTEN_VOICE } from "@/test-helpers/listenPlace";
 import { normalizeRoutePath } from "@/test-helpers/routeTree";
 import { ThemeProvider } from "@/test-helpers/theme";
@@ -50,6 +54,9 @@ const renderMore = () =>
     }
   );
 
+// The playback marks are silent: the status line says the state.
+const HIDDEN = { includeHiddenElements: true } as const;
+
 const TILE_ORDER = [
   "tools.compass.title",
   "hijriCalendar.title",
@@ -62,6 +69,7 @@ const TILE_ORDER = [
 describe("More", () => {
   beforeEach(() => {
     jest.mocked(useContinuePlace).mockReturnValue(null);
+    useQuranAudioStore.setState({ playerState: QURAN_PLAYER_STATE.IDLE, currentSurah: null });
     useAppStore.setState({ locale: AppLocale.EN });
     useLocationStore.setState({ localizedLocation: { city: "Riyadh", country: "Saudi Arabia" } });
   });
@@ -170,6 +178,43 @@ describe("More", () => {
         name: `${i18n.t("tools.quranListen.title")}, Continue Surah Al-Kahf from 12 minutes 40 seconds`,
       })
     ).toBeTruthy();
+  });
+
+  it("says what listening offers before anything has played", async () => {
+    await renderMore();
+
+    expect(screen.getByText(i18n.t("tools.quranListen.never"))).toBeTruthy();
+    expect(screen.queryByTestId(PLAYBACK_MARK_PART.PLAYING, HIDDEN)).toBeNull();
+    expect(screen.queryByTestId(PLAYBACK_MARK_PART.PAUSED, HIDDEN)).toBeNull();
+  });
+
+  it("names the surah that plays, beside the playing bars", async () => {
+    useQuranAudioStore.setState({ playerState: QURAN_PLAYER_STATE.PLAYING, currentSurah: 18 });
+    await renderMore();
+
+    const surah = localizedSurahName(18);
+    expect(screen.getByText(i18n.t("tools.quranListen.nowPlaying", { surah }))).toBeTruthy();
+    expect(screen.getByTestId(PLAYBACK_MARK_PART.PLAYING, HIDDEN)).toBeTruthy();
+  });
+
+  it("names the paused surah, beside the pause mark", async () => {
+    useQuranAudioStore.setState({ playerState: QURAN_PLAYER_STATE.PAUSED, currentSurah: 18 });
+    await renderMore();
+
+    const surah = localizedSurahName(18);
+    expect(screen.getByText(i18n.t("tools.quranListen.paused", { surah }))).toBeTruthy();
+    expect(screen.getByTestId(PLAYBACK_MARK_PART.PAUSED, HIDDEN)).toBeTruthy();
+    expect(screen.queryByTestId(PLAYBACK_MARK_PART.PLAYING, HIDDEN)).toBeNull();
+  });
+
+  it("names the surah that loads, with no playback mark", async () => {
+    useQuranAudioStore.setState({ playerState: QURAN_PLAYER_STATE.LOADING, currentSurah: 18 });
+    await renderMore();
+
+    const surah = localizedSurahName(18);
+    expect(screen.getByText(i18n.t("tools.quranListen.preparing", { surah }))).toBeTruthy();
+    expect(screen.queryByTestId(PLAYBACK_MARK_PART.PLAYING, HIDDEN)).toBeNull();
+    expect(screen.queryByTestId(PLAYBACK_MARK_PART.PAUSED, HIDDEN)).toBeNull();
   });
 
   it("gives every control a role, a name and a 44pt target", async () => {
