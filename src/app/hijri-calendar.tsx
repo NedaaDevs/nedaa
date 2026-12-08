@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
+import { useLocalSearchParams, useNavigation } from "expo-router";
 import type { ScrollViewInstance, ViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
@@ -17,11 +17,11 @@ import {
   ChevronRight,
   ChevronUp,
   Info,
-  SlidersHorizontal,
 } from "lucide-react-native";
 
 import { ComingOccasions, OCCASIONS_SURFACE } from "@/components/hijri/ComingOccasions";
 import { DayDetail } from "@/components/hijri/DayDetail";
+import { HijriAdjustmentEntry } from "@/components/hijri/HijriAdjustmentEntry";
 import { HijriJumpPanel } from "@/components/hijri/HijriJumpPanel";
 import { SightingNote } from "@/components/hijri/HijriNote";
 import { HijriMonthGrid } from "@/components/hijri/HijriMonthGrid";
@@ -69,7 +69,7 @@ import { useLocationStore } from "@/stores/location";
 import { usePreferencesStore } from "@/stores/preferences";
 import { focusOn } from "@/utils/accessibilityFocus";
 import { HijriNative, type HijriDate } from "@/utils/date";
-import { HIJRI_NO_OFFSET, hijriAdjustmentLabel } from "@/utils/hijriAdjustment";
+import { HIJRI_NO_OFFSET } from "@/utils/hijriAdjustment";
 import { readHijriDateParams } from "@/utils/hijriConverter";
 import {
   buildMonthGrid,
@@ -114,7 +114,6 @@ const sameMonth = (a: HijriYearMonth, b: HijriYearMonth) =>
  */
 const HijriCalendarScreen = () => {
   const { t, i18n } = useTranslation();
-  const router = useRouter();
   // Sets this screen's own params, by its route, even before it has focus.
   const navigation = useNavigation<{
     setParams: (params: DateParams | typeof CLEARED_SECTION) => void;
@@ -135,7 +134,9 @@ const HijriCalendarScreen = () => {
   const toConverter = section === HIJRI_CALENDAR_SECTION.CONVERTER;
 
   const calculated = HijriNative.fromTimestamp(now.getTime() / 1000, timezone);
-  const today = offset === HIJRI_NO_OFFSET ? calculated : HijriNative.addDays(calculated, offset);
+  const todayAt = (days: number) =>
+    days === HIJRI_NO_OFFSET ? calculated : HijriNative.addDays(calculated, days);
+  const today = todayAt(offset);
 
   // Null follows today's month, so midnight at a month's end moves the view.
   const [chosen, setChosen] = useState<HijriYearMonth | null>(null);
@@ -171,6 +172,18 @@ const HijriCalendarScreen = () => {
   // A clock outside the table opens on its nearest end.
   const home = clampHijriMonth(today);
 
+  // An adjustment keeps the month shown and the picked day's Gregorian date.
+  // It runs first, so a date carried in the same render is set on top of it.
+  const [seenOffset, setSeenOffset] = useState(offset);
+  if (offset !== seenOffset) {
+    const before = chosen ?? clampHijriMonth(todayAt(seenOffset));
+    const moved = picked && HijriNative.addDays(picked, offset - seenOffset);
+    // A picked day in view stays in view, so the view follows it to its new month.
+    const kept = moved && sameMonth(picked, before) ? clampHijriMonth(moved) : before;
+    setSeenOffset(offset);
+    setChosen(sameMonth(kept, home) ? null : kept);
+    if (moved) setPicked({ year: moved.year, month: moved.month, day: moved.day, quiet: true });
+  }
   // A date in the route opens its month with it picked. The params are then
   // cleared, so the same date carried back later opens again.
   const carriedKey = carried && `${carried.year}-${carried.month}-${carried.day}`;
@@ -426,36 +439,6 @@ const HijriCalendarScreen = () => {
         </Card>
       )}
 
-      {offset !== HIJRI_NO_OFFSET && (
-        <Card
-          marginTop="$stack"
-          flexDirection="row"
-          alignItems="center"
-          gap="$inline"
-          paddingVertical="$tight"
-          paddingStart="$stack"
-          paddingEnd="$tight">
-          <Icon as={SlidersHorizontal} size="md" color="$accent" />
-          <Text size="md" fontWeight="600" color="$fg" flex={1}>
-            {t("hijriCalendar.offsetLine", { value: hijriAdjustmentLabel(offset, t) })}
-          </Text>
-          <Pressable
-            onPress={() => router.push(BACK_DESTINATION.SETTINGS_HIJRI.href)}
-            paddingHorizontal="$stack"
-            alignItems="center"
-            justifyContent="center"
-            borderRadius="$control"
-            accessibilityLabel={t("a11y.hijriCalendar.changeOffset")}
-            accessibilityHint={t("a11y.opens", {
-              name: t(BACK_DESTINATION.SETTINGS_HIJRI.title),
-            })}>
-            <Text size="lg" fontWeight="600" color="$accent">
-              {t("hijriCalendar.change")}
-            </Text>
-          </Pressable>
-        </Card>
-      )}
-
       {jumping ? (
         <HijriJumpPanel
           calendar={jump}
@@ -518,6 +501,7 @@ const HijriCalendarScreen = () => {
       <Box marginTop="$stack">
         <SightingNote />
       </Box>
+      <HijriAdjustmentEntry />
     </SkyOccluder>
   );
 

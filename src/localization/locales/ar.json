@@ -238,6 +238,7 @@
   "a11y.hijriCalendar.previousMonth": "الشهر السابق",
   "a11y.hijriCalendar.today": "الانتقال إلى اليوم",
   "a11y.hijriCalendar.cellDate": "{{weekday}} {{day}} {{month}}، {{gregorian}}",
+  "a11y.hijriCalendar.adjustHint": "يفتح أداة لتقديم التاريخ أو تأخيره.",
   "a11y.hijriCalendar.changeOffset": "تغيير التعديل",
   "a11y.hijriCalendar.monthSpan": "من {{from}} إلى {{to}}",
   "a11y.hijriCalendar.yearAh": "{{year}} للهجرة",

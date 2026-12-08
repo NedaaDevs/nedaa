@@ -58,11 +58,22 @@ import { deviceTimeZone } from "@/utils/date";
 import { hijriRange } from "@/utils/hijriConverter";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
 // hijri-native is a native module; the model gives every month a fixed length.
 jest.mock("@/utils/date", () => ({
   ...jest.requireActual("@/utils/date"),
   HijriNative: jest.requireActual("@/test-helpers/hijriCalendarModel").hijriCalendarModel,
 }));
+// Set by a test that must deliver route params in the same render as a store change.
+let mockParams: (() => ReturnType<typeof hijriDateRaw>) | null = null;
+jest.mock("expo-router", () => {
+  const actual = jest.requireActual("expo-router");
+  return {
+    ...actual,
+    useLocalSearchParams: (...args: unknown[]) =>
+      mockParams ? mockParams() : actual.useLocalSearchParams(...args),
+  };
+});
 // The stored prayer days, keyed by their YYYYMMDD date.
 const mockStoredDays = new Map<number, DayPrayerTimes>();
 jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(() => Promise.resolve(true)) }));
@@ -135,6 +146,11 @@ const marked = (mark: string, name: string) =>
 /** A day's button, by the start of its spoken name. */
 const dayButton = (weekday: string, day: number, month: number) =>
   screen.getByRole("button", { name: new RegExp(`^${weekday} ${day} ${monthName(month)},`) });
+/** The adjustment sheet, by its heading. */
+const adjustSheet = () =>
+  screen.queryByRole("header", { name: t("settings.hijri.date.adjustmentTitle") });
+const adjustSlider = () =>
+  screen.getByRole("adjustable", { name: t("settings.hijri.date.adjustmentTitle") });
 const selectedDays = () => screen.queryAllByRole("button", { selected: true });
 /** The one selected day's spoken name. */
 const selectedLabel = () => {
@@ -151,6 +167,10 @@ const legend = () => screen.getByTestId(HIJRI_CALENDAR_TEST_ID.LEGEND);
 // jest's own window is tablet-sized; every test reads the phone layout unless
 // it opens the fold itself.
 beforeEach(() => setWindow(PHONE));
+// Cleared before, not after: the screen renders once more as it unmounts.
+beforeEach(() => {
+  mockParams = null;
+});
 
 /** 14 Jumada al-Thani 1448, a Tuesday and a White Day. */
 const TODAY = gregorianOf(1448, JUMADA_THANI, 14);
@@ -469,7 +489,7 @@ describe("Hijri calendar", () => {
     ).toBeTruthy();
   });
 
-  it("moves every date by the offset and leads to its setting", async () => {
+  it("moves every date by the offset and opens its adjustment from the offset line", async () => {
     useAppStore.setState({ hijriDaysOffset: 1 });
     await renderAt(TODAY);
 
@@ -486,22 +506,239 @@ describe("Hijri calendar", () => {
         })
       )
     ).toBeTruthy();
+    expect(screen.queryByText(t("settings.hijri.date.adjustmentTitle"))).toBeNull();
 
     const change = screen.getByRole("button", { name: t("a11y.hijriCalendar.changeOffset") });
-    expect(change.props.accessibilityHint).toBe(
-      t("a11y.opens", { name: t(BACK_DESTINATION.SETTINGS_HIJRI.title) })
-    );
+    expect(change.props.accessibilityHint).toBe(t("a11y.hijriCalendar.adjustHint"));
     await userEvent.press(change);
 
-    expect(screen.getByTestId("pathname").props.children).toBe(
-      BACK_DESTINATION.SETTINGS_HIJRI.href
+    expect(adjustSheet()).toBeTruthy();
+    expect(screen.getByTestId("pathname", hidden).props.children).toBe(
+      BACK_DESTINATION.HIJRI_CALENDAR.href
     );
   });
 
-  it("hides the offset line when no offset is set", async () => {
+  it("offers the adjustment when none is set, and opens it in a sheet", async () => {
     await renderAt(TODAY);
 
     expect(screen.queryByRole("button", { name: t("a11y.hijriCalendar.changeOffset") })).toBeNull();
+    expect(adjustSheet()).toBeNull();
+    const adjust = screen.getByRole("button", { name: t("settings.hijri.date.adjustmentTitle") });
+    expect(adjust.props.accessibilityHint).toBe(t("a11y.hijriCalendar.adjustHint"));
+    await userEvent.press(adjust);
+
+    expect(adjustSheet()).toBeTruthy();
+    expect(adjustSlider()).toHaveAccessibilityValue({
+      text: t("settings.hijri.date.adjustments.noAdjustment"),
+    });
+  });
+
+  it("moves the calendar by a day stepped in the sheet", async () => {
+    // The store's own setter also refreshes the widgets through a dynamic import jest cannot load.
+    useAppStore.setState({
+      setHijirOffset: (days: number) => useAppStore.setState({ hijriDaysOffset: days }),
+    });
+    await renderAt(TODAY);
+    await userEvent.press(
+      screen.getByRole("button", { name: t("settings.hijri.date.adjustmentTitle") })
+    );
+
+    await act(() =>
+      fireEvent(adjustSlider(), "accessibilityAction", {
+        nativeEvent: { actionName: A11Y_ACTION.INCREMENT },
+      })
+    );
+    expect(useAppStore.getState().hijriDaysOffset).toBe(1);
+
+    await userEvent.press(screen.getByRole("button", { name: t("common.close") }));
+
+    expect(dayButton("Tuesday", 15, JUMADA_THANI).props.accessibilityState).toMatchObject({
+      selected: true,
+    });
+    expect(screen.getByRole("button", { name: t("a11y.hijriCalendar.changeOffset") })).toBeTruthy();
+  });
+
+  describe("while the adjustment changes", () => {
+    beforeEach(() => {
+      // The store's setter loads the widgets by a dynamic import jest cannot run.
+      useAppStore.setState({
+        setHijirOffset: (days: number) => useAppStore.setState({ hijriDaysOffset: days }),
+      });
+    });
+
+    const openAdjustment = () =>
+      userEvent.press(
+        screen.getByRole("button", {
+          name: new RegExp(
+            `^(${escapeRegExp(t("settings.hijri.date.adjustmentTitle"))}|${escapeRegExp(t("a11y.hijriCalendar.changeOffset"))})$`
+          ),
+        })
+      );
+    const step = (actionName: string) =>
+      act(() => fireEvent(adjustSlider(), "accessibilityAction", { nativeEvent: { actionName } }));
+    const closeAdjustment = () =>
+      userEvent.press(screen.getByRole("button", { name: t("common.close") }));
+
+    /** The month title, with its year. */
+    const titleOf = (month: number, year: number) =>
+      screen.getByRole("button", {
+        name: new RegExp(`^${escapeRegExp(monthName(month))} ${year}`),
+      });
+    /** A day's button, which must carry `date` as its Gregorian date. */
+    const expectDayOn = (day: number, month: number, date: Date) =>
+      expect(
+        dayButton(format(date, "EEEE"), day, month).props.accessibilityLabel as string
+      ).toContain(`, ${format(date, "d MMMM")}`);
+    const dayAfter = (date: Date, days: number) =>
+      new Date(date.getFullYear(), date.getMonth(), date.getDate() + days, 12);
+
+    it.each([
+      ["back, out of the first day", NEXT_MONTH_START, A11Y_ACTION.DECREMENT, 1448, RAJAB, 1, 1],
+      [
+        "forward, out of the last day",
+        MONTH_END,
+        A11Y_ACTION.INCREMENT,
+        1448,
+        JUMADA_THANI,
+        29,
+        -1,
+      ],
+      ["back, into the year before", gregorianOf(1449, 1, 1), A11Y_ACTION.DECREMENT, 1449, 1, 1, 1],
+      [
+        "forward, into the year after",
+        gregorianOf(1448, DHUL_HIJJAH, 29),
+        A11Y_ACTION.INCREMENT,
+        1448,
+        DHUL_HIJJAH,
+        29,
+        -1,
+      ],
+    ] as const)(
+      "keeps the month shown when today moves %s",
+      async (_, now, action, year, month, day, shift) => {
+        await renderAt(now);
+        await openAdjustment();
+
+        await step(action);
+        await closeAdjustment();
+
+        expect(titleOf(month, year)).toBeTruthy();
+        // Today's Hijri date moved, so the shown day sits one Gregorian day over.
+        expectDayOn(day, month, dayAfter(now, shift));
+      }
+    );
+
+    it("keeps a browsed month with no day picked", async () => {
+      await renderAt(TODAY);
+      await userEvent.press(
+        screen.getByRole("button", { name: t("a11y.hijriCalendar.nextMonth") })
+      );
+      await openAdjustment();
+
+      await step(A11Y_ACTION.INCREMENT);
+      await closeAdjustment();
+
+      expect(titleOf(RAJAB, 1448)).toBeTruthy();
+      expect(selectedDays()).toHaveLength(0);
+      expectDayOn(1, RAJAB, dayAfter(NEXT_MONTH_START, -1));
+    });
+
+    it("follows today again when the adjustment returns to where it was", async () => {
+      await renderAt(NEXT_MONTH_START);
+      await openAdjustment();
+      await step(A11Y_ACTION.DECREMENT);
+      await closeAdjustment();
+      expect(titleOf(RAJAB, 1448)).toBeTruthy();
+
+      await openAdjustment();
+      await step(A11Y_ACTION.INCREMENT);
+      await closeAdjustment();
+      expectDayOn(1, RAJAB, NEXT_MONTH_START);
+      await act(() => clock.set(gregorianOf(1448, RAJAB + 1, 1)));
+
+      expect(titleOf(RAJAB + 1, 1448)).toBeTruthy();
+    });
+
+    it("keeps the picked day on its Gregorian date", async () => {
+      await renderAt(TODAY);
+      await userEvent.press(dayButton("Monday", 20, JUMADA_THANI));
+      const [, gregorian] = /, (\d+ [A-Z][a-z]+)/.exec(selectedLabel()) ?? [];
+      expect(gregorian).toBeDefined();
+      await openAdjustment();
+
+      await step(A11Y_ACTION.INCREMENT);
+      await closeAdjustment();
+
+      expect(titleOf(JUMADA_THANI, 1448)).toBeTruthy();
+      expect(selectedLabel()).toMatch(
+        new RegExp(`^Monday 21 ${escapeRegExp(monthName(JUMADA_THANI))}, ${gregorian}`)
+      );
+    });
+
+    it.each([
+      ["last", 29, JUMADA_THANI, A11Y_ACTION.INCREMENT, 1, RAJAB],
+      ["first", 1, JUMADA_THANI, A11Y_ACTION.DECREMENT, 30, JUMADA_THANI - 1],
+    ] as const)(
+      "follows a picked %s day into the month it moves to",
+      async (_, day, month, action, movedDay, movedMonth) => {
+        const date = gregorianOf(1448, month, day);
+        await renderAt(TODAY);
+        await userEvent.press(dayButton(format(date, "EEEE"), day, month));
+        await openAdjustment();
+
+        await step(action);
+        await closeAdjustment();
+
+        expect(titleOf(movedMonth, 1448)).toBeTruthy();
+        expect(selectedLabel()).toMatch(
+          new RegExp(
+            `^${format(date, "EEEE")} ${movedDay} ${escapeRegExp(monthName(movedMonth))}, ${format(date, "d MMMM")}`
+          )
+        );
+      }
+    );
+
+    it("keeps the picked day when Settings changes the adjustment", async () => {
+      await renderAt(TODAY);
+      await userEvent.press(dayButton("Monday", 20, JUMADA_THANI));
+      const before = selectedLabel().replace(/^\w+ \d+ [^,]+/, "");
+
+      await act(() => useAppStore.getState().setHijirOffset(-1));
+
+      expect(titleOf(JUMADA_THANI, 1448)).toBeTruthy();
+      expect(selectedLabel()).toBe(`Monday 19 ${monthName(JUMADA_THANI)}${before}`);
+    });
+
+    it("opens a carried date that arrives with an adjustment", async () => {
+      const carried = hijriDateRaw({ year: 1448, month: RAJAB, day: 13 });
+      // The date arrives in the render that reads the new adjustment.
+      const useCarriedWithAdjustment = () =>
+        useAppStore((state) => state.hijriDaysOffset) === 1 ? carried : {};
+      mockParams = useCarriedWithAdjustment;
+      await renderAt(TODAY);
+
+      await act(() => useAppStore.getState().setHijirOffset(1));
+
+      expect(titleOf(RAJAB, 1448)).toBeTruthy();
+      expect(selectedLabel()).toMatch(new RegExp(`^\\w+ 13 ${monthName(RAJAB)},`));
+    });
+
+    it("holds the entry's words until the sheet closes", async () => {
+      useAppStore.setState({ hijriDaysOffset: 1 });
+      await renderAt(TODAY);
+      await openAdjustment();
+
+      await step(A11Y_ACTION.DECREMENT);
+
+      expect(useAppStore.getState().hijriDaysOffset).toBe(0);
+      expect(
+        screen.getByRole("button", { name: t("a11y.hijriCalendar.changeOffset"), ...hidden })
+      ).toBeTruthy();
+      await closeAdjustment();
+      expect(
+        screen.getByRole("button", { name: t("settings.hijri.date.adjustmentTitle") })
+      ).toBeTruthy();
+    });
   });
 
   // The renderer does not mirror, so logical order is what the props hold.
