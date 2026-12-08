@@ -1,6 +1,7 @@
 import type { ComponentRef, Ref } from "react";
 import { StyleSheet, type TextInputProps } from "react-native";
 import { BottomSheetTextInput } from "@gorhom/bottom-sheet";
+import { FIELD_PAINT } from "@/components/ui/input/paint";
 import { resolveTextSizing, sizeValuesOf, type TextSize } from "@/components/ui/text/sizing";
 import { useTheme } from "@/components/ui/theme-color";
 
@@ -51,8 +52,8 @@ export const SheetInput = ({ ref, variant = "bare", multiline, style, ...props }
         boxed && {
           minHeight: multiline ? 88 : 44,
           borderWidth: 1,
-          borderColor: theme.hairline?.val,
-          backgroundColor: theme.surface2Soft?.val,
+          borderColor: theme[FIELD_PAINT.EDGE]?.val,
+          backgroundColor: theme[FIELD_PAINT.FILL]?.val,
           borderRadius: 12,
           textAlignVertical: multiline ? ("top" as const) : ("center" as const),
         },

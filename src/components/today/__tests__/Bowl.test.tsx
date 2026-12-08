@@ -283,6 +283,68 @@ describe("Bowl by night", () => {
   });
 });
 
+// The moon rides the rim by night and on a dark sky by day. Between a foot
+// and its nearest mark, sunrise or Maghrib, it sits over that foot's name.
+describe("Bowl's feet under the moon", () => {
+  const DAWN_LINE: RhythmLine = {
+    marks: DAY_LINE.marks.map((mark) => ({
+      ...mark,
+      state: mark.id === PRAYER_ID.FAJR ? CURRENT : FUTURE,
+    })),
+    now: 0.04,
+    night: null,
+    focus: PRAYER_ID.DHUHR,
+  };
+  const MOON = { body: CELESTIAL_BODY.MOON, phase: 0.5 } as const;
+
+  it("draws the Fajr name in full ink under the moon", async () => {
+    await renderBowl({ line: DAWN_LINE, body: MOON });
+
+    expect(screen.getByText(FEET.start, hidden)).toHaveStyle({ color: LIGHT.fg.val });
+    expect(screen.getByText(FEET.end, hidden)).toHaveStyle({ color: LIGHT.mutedSky.val });
+  });
+
+  it("keeps the Fajr name muted beside the sun", async () => {
+    await renderBowl({ line: DAWN_LINE });
+
+    expect(screen.getByText(FEET.start, hidden)).toHaveStyle({ color: LIGHT.mutedSky.val });
+  });
+
+  it("keeps the Fajr name muted once the moon has moved on", async () => {
+    await renderBowl({ body: MOON });
+
+    expect(screen.getByText(FEET.start, hidden)).toHaveStyle({ color: LIGHT.mutedSky.val });
+  });
+
+  /** Maghrib in, so its name has the focus and Isha's does not. */
+  const AFTER_MAGHRIB: RhythmLine = { ...DAY_LINE, now: 0.9, focus: PRAYER_ID.MAGHRIB };
+
+  it("draws the Isha name in full ink under the moon after Maghrib", async () => {
+    await renderBowl({ line: AFTER_MAGHRIB, body: MOON });
+
+    expect(screen.getByText(FEET.end, hidden)).toHaveStyle({ color: LIGHT.fg.val });
+  });
+
+  it("draws the Isha name in full ink under the moon once Isha's focus ends", async () => {
+    await renderBowl({ line: { ...NIGHT_LINE, now: 0.95 }, body: MOON });
+
+    expect(screen.getByText(FEET.end, hidden)).toHaveStyle({ color: LIGHT.fg.val });
+    expect(screen.getByText(FEET.start, hidden)).toHaveStyle({ color: LIGHT.accentText.val });
+  });
+
+  it("keeps the Isha name muted beside the sun after Maghrib", async () => {
+    await renderBowl({ line: AFTER_MAGHRIB });
+
+    expect(screen.getByText(FEET.end, hidden)).toHaveStyle({ color: LIGHT.mutedSky.val });
+  });
+
+  it("keeps the Isha name muted while the moon is mid-rim", async () => {
+    await renderBowl({ line: NIGHT_LINE, body: MOON });
+
+    expect(screen.getByText(FEET.end, hidden)).toHaveStyle({ color: LIGHT.mutedSky.val });
+  });
+});
+
 describe("Bowl's feet at every text size", () => {
   // The names' line grows with the text, so the horizon rises with it.
   it.each(Object.values(TEXT_SIZE_MULTIPLIERS))(

@@ -2,6 +2,7 @@ import { getTokenValue } from "tamagui";
 import { useState } from "react";
 import { screen, userEvent } from "@testing-library/react-native";
 
+import { FIELD_PAINT } from "@/components/ui/input/paint";
 import { NEDAA_LIGHT } from "@/constants/Palette";
 import { styleOf } from "@/test-helpers/text";
 import { SearchField } from "@/components/ui/search-field";
@@ -23,9 +24,9 @@ describe("SearchField", () => {
     await renderWithTheme(<Harness />);
     const field = screen.getByPlaceholderText(PLACEHOLDER);
     expect(styleOf(field.parent!)).toMatchObject({
-      backgroundColor: NEDAA_LIGHT.surface.hex,
+      backgroundColor: NEDAA_LIGHT[FIELD_PAINT.FILL].hex,
       borderTopWidth: 1,
-      borderTopColor: NEDAA_LIGHT.hairline.hex,
+      borderTopColor: NEDAA_LIGHT[FIELD_PAINT.EDGE].hex,
     });
     expect(styleOf(field.parent!)?.height).toBeUndefined();
     expect(styleOf(field)?.height).not.toBe("100%");

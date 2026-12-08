@@ -76,11 +76,15 @@ const toByte = (v: number) =>
     .padStart(2, "0")
     .toUpperCase();
 
-/** 8-digit hex when the colour carries alpha. */
-export const oklchToHex = (input: string): string => {
-  const { alpha, ...colour } = parseOklch(input);
+/** An OKLCH colour mapped into sRGB, as `#RRGGBB`, or `#RRGGBBAA` below full alpha. */
+const toHex = (colour: Pick<Oklch, "l" | "c" | "h">, alpha = 1): string => {
   const rgb = gamutMap(colour).map(encodeGamma).map(toByte).join("");
   return alpha >= 1 ? `#${rgb}` : `#${rgb}${toByte(alpha)}`;
+};
+
+export const oklchToHex = (input: string): string => {
+  const { alpha, ...colour } = parseOklch(input);
+  return toHex(colour, alpha);
 };
 
 type Oklab = { L: number; a: number; b: number; alpha: number };
@@ -132,14 +136,25 @@ export const mixOklch = (baseHex: string, tintHex: string, percentTint: number):
   const to = tintH ?? baseH ?? 0;
   const hue = ((from + hueDelta(from, to) * t) * Math.PI) / 180;
 
-  // A mix can land outside sRGB, so it maps the same way a conversion does.
-  const rgb = gamutMap({
-    l: weighted(base.L, tint.L),
-    c: weighted(baseC, tintC),
-    h: (hue * 180) / Math.PI,
-  })
-    .map(encodeGamma)
-    .map(toByte)
-    .join("");
-  return alpha >= 1 ? `#${rgb}` : `#${rgb}${toByte(alpha)}`;
+  return toHex(
+    { l: weighted(base.L, tint.L), c: weighted(baseC, tintC), h: (hue * 180) / Math.PI },
+    alpha
+  );
+};
+
+/**
+ * `color-mix(in oklab, base, tint P%)`, for opaque colours: each OKLab channel
+ * interpolates in a straight line, so the mix keeps no hue of its own.
+ */
+export const mixOklab = (baseHex: string, tintHex: string, percentTint: number): string => {
+  const t = percentTint / 100;
+  const base = hexToOklab(baseHex);
+  const tint = hexToOklab(tintHex);
+  if (base.alpha < 1 || tint.alpha < 1) {
+    throw new Error(`mixOklab mixes opaque colours only: ${baseHex}, ${tintHex}`);
+  }
+  const at = (x: number, y: number) => x * (1 - t) + y * t;
+  const [L, a, b] = [at(base.L, tint.L), at(base.a, tint.a), at(base.b, tint.b)];
+
+  return toHex({ l: L, c: Math.hypot(a, b), h: (Math.atan2(b, a) * 180) / Math.PI });
 };

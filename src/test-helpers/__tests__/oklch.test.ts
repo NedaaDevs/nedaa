@@ -1,4 +1,7 @@
-import { mixOklch, oklchToHex, parseOklch } from "@/test-helpers/oklch";
+import { mixOklab, mixOklch, oklchToHex, parseOklch } from "@/test-helpers/oklch";
+
+/** A hex colour's red, green and blue bytes. */
+const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
 describe("parseOklch", () => {
   it("reads lightness, chroma and hue", () => {
@@ -84,9 +87,42 @@ describe("mixOklch", () => {
   // round would pass through 180 (cyan).
   it("arcs the short way across the 0 degree boundary", () => {
     const mixed = mixOklch(oklchToHex("oklch(60% 0.15 350)"), oklchToHex("oklch(60% 0.15 10)"), 50);
-    const [r, g, b] = [1, 3, 5].map((i) => parseInt(mixed.slice(i, i + 2), 16));
+    const [r, g, b] = channels(mixed);
 
     expect(r).toBeGreaterThan(g);
     expect(r).toBeGreaterThan(b);
+  });
+});
+
+describe("mixOklab", () => {
+  it("returns the base at 0% and the tint at 100%", () => {
+    expect(mixOklab("#071C3B", "#BFAFCF", 0)).toBe("#071C3B");
+    expect(mixOklab("#071C3B", "#BFAFCF", 100)).toBe("#BFAFCF");
+  });
+
+  // Rectangular: the line between red and blue passes nearer the grey axis
+  // than the polar mix, so it keeps less chroma.
+  it("mixes straight across rather than round the hue circle", () => {
+    const chroma = (hex: string) => {
+      const [r, g, b] = channels(hex);
+      return Math.max(r, g, b) - Math.min(r, g, b);
+    };
+
+    expect(chroma(mixOklab("#FF0000", "#0000FF", 50))).toBeLessThan(
+      chroma(mixOklch("#FF0000", "#0000FF", 50))
+    );
+  });
+
+  // Opaque only: a translucent colour throws rather than mixing as opaque.
+  it.each([
+    ["base", "#071C3B80", "#BFAFCF"],
+    ["tint", "#071C3B", "#BFAFCF80"],
+  ])("rejects a translucent %s", (_part, base, tint) => {
+    expect(() => mixOklab(base, tint, 14)).toThrow(/opaque/);
+  });
+
+  // CSS color-mix(in oklab, #071C3B, #BFAFCF 14%).
+  it("matches CSS for a faint tint in a dark ground", () => {
+    expect(mixOklab("#071C3B", "#BFAFCF", 14)).toBe("#1F2F4E");
   });
 });
