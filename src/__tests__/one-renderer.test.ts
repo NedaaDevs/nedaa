@@ -1150,6 +1150,15 @@ const ONE_RENDERER: readonly Rule[] = [
     home: "components/audio/PlaybackMark.tsx",
     fails: { path: "components/Fixture.tsx", text: "const PlayingBars = () => null;" },
   },
+  // The Hijri date settings and the calendar's sheet set the adjustment alike.
+  {
+    concept: "the Hijri date adjustment",
+    shows: /"settings\.hijri\.date\.adjustmentHead"|\bsetHijirOffset\(|<HijriAdjustment\b/,
+    within: /^(app|components)\//,
+    drawsWith: /<HijriAdjustment\b/,
+    home: "components/hijri/HijriAdjustment.tsx",
+    fails: { path: "app/Fixture.tsx", text: "setHijirOffset(1);" },
+  },
   // Every spoken position reads minutes and seconds the same way.
   {
     concept: "a spoken playback time",
