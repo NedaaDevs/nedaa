@@ -172,16 +172,6 @@ const tokens = createTokens({
     transparent: "transparent",
     white: "#FFFFFF",
     black: "#000000",
-
-    // Text-grade success greens and warning ambers; the rest is aliased.
-    lightSuccess: "#057937",
-    lightBackgroundSuccess: "#DCFCE7",
-    lightBorderSuccess: "#22C55E",
-    darkSuccess: "#86EFAC",
-    darkBackgroundSuccess: "#14532D",
-    darkBorderSuccess: "#22C55E",
-    lightWarning: "#92400E",
-    darkWarning: "#FCD34D",
   },
 });
 
@@ -190,13 +180,6 @@ const tokens = createTokens({
 const lightTheme = {
   ...defaultConfig.themes.light,
   ...legacyThemeKeys(NEDAA_LIGHT),
-
-  // `success` is a text-grade green on its 2.x tint; the palette's is unwired.
-  success: tokens.color.lightSuccess,
-  backgroundSuccess: tokens.color.lightBackgroundSuccess,
-  borderSuccess: tokens.color.lightBorderSuccess,
-  // Palette `warn` is 3.7:1 on light `bg`; text keeps the 2.x amber.
-  warning: tokens.color.lightWarning,
 
   bg: NEDAA_LIGHT.bg.hex,
   surface: NEDAA_LIGHT.surface.hex,
@@ -235,6 +218,7 @@ const lightTheme = {
   accentText: NEDAA_LIGHT.accentText.hex,
   trail: NEDAA_LIGHT.trail.hex,
   warnTint: NEDAA_LIGHT.warnTint.hex,
+  success: NEDAA_LIGHT.success.hex,
   successTint: NEDAA_LIGHT.successTint.hex,
   dangerTint: NEDAA_LIGHT.dangerTint.hex,
   dangerEdge: NEDAA_LIGHT.dangerEdge.hex,
@@ -243,12 +227,6 @@ const lightTheme = {
 const darkTheme = {
   ...defaultConfig.themes.dark,
   ...legacyThemeKeys(NEDAA_DARK),
-
-  // `success` is a text-grade green on its 2.x tint; the palette's is unwired.
-  success: tokens.color.darkSuccess,
-  backgroundSuccess: tokens.color.darkBackgroundSuccess,
-  borderSuccess: tokens.color.darkBorderSuccess,
-  warning: tokens.color.darkWarning,
 
   bg: NEDAA_DARK.bg.hex,
   surface: NEDAA_DARK.surface.hex,
@@ -287,6 +265,7 @@ const darkTheme = {
   accentText: NEDAA_DARK.accentText.hex,
   trail: NEDAA_DARK.trail.hex,
   warnTint: NEDAA_DARK.warnTint.hex,
+  success: NEDAA_DARK.success.hex,
   successTint: NEDAA_DARK.successTint.hex,
   dangerTint: NEDAA_DARK.dangerTint.hex,
   dangerEdge: NEDAA_DARK.dangerEdge.hex,

@@ -54,7 +54,7 @@ const ALIASES: Partial<Record<string, ColorToken>> = LEGACY_THEME_KEYS;
 describe("theme keys", () => {
   // Without a floor on each scale, a reformat that breaks a regex passes vacuously.
   it.each([
-    ["color", 5],
+    ["color", 2],
     ["size", 22],
     ["space", 19],
     ["radius", 15],

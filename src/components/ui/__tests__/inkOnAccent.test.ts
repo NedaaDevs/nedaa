@@ -65,7 +65,7 @@ describe("ink on a filled control", () => {
       expect(sweptContrast(name, UMRAH_COUNT_COLORS)).toBeGreaterThanOrEqual(TEXT_AA);
     });
 
-    it.each(["bg", "backgroundSuccess"])("$success reads at AA as text on $%s", (ground) => {
+    it.each(["bg", "successTint"])("$success reads at AA as text on $%s", (ground) => {
       expect(labelContrast(name, { fill: ground, ink: "success" })).toBeGreaterThanOrEqual(TEXT_AA);
     });
 

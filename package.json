@@ -67,6 +67,7 @@
     "@expo/app-integrity": "^58.0.2",
     "@expo/vector-icons": "^15.1.1",
     "@gorhom/bottom-sheet": "^5.2.14",
+    "@nedaa/design-system": "github:NedaaDevs/design-system#968d93664fee6bec1c6e9ad615e420b48e24e805",
     "@react-native-community/datetimepicker": "9.2.1",
     "@react-native-masked-view/masked-view": "0.3.2",
     "@tamagui/animations-moti": "^2.7.7",

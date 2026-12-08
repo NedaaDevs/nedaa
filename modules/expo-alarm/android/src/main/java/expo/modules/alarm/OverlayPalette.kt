@@ -32,7 +32,7 @@ class OverlayPalette private constructor(private val colors: Map<OverlayRole, St
                 OverlayRole.PRESSED to "#12081D36",
                 OverlayRole.TRACK to "#2E081D36",
                 OverlayRole.ERROR to "#FFA13834",
-                OverlayRole.WARNING to "#FF9F6B1E",
+                OverlayRole.WARNING to "#FF6F4606",
             ),
         )
 

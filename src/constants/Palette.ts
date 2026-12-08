@@ -1,149 +1,122 @@
 /**
- * The colour palette, converted from the design prototype. Each token carries its
- * source oklch beside the hex, and `Palette.test.ts` re-derives one from the
- * other. Stylesheets read the hex; React Native cannot parse oklch.
+ * The colour palette: each token names the design system colour it reads.
+ * App-only colours below carry their oklch source beside the hex.
  */
 
+import {
+  DESIGN_DARK,
+  DESIGN_LIGHT,
+  designColour,
+  layerOf,
+  type ColourKey,
+  type DesignTheme,
+  type SkyKey,
+} from "@/constants/DesignSystem";
 import { PHASE, type Phase } from "@/constants/Phase";
 import { PLACE_HERO_TONE, type PlaceHeroTone } from "@/constants/PlaceHero";
 
-export type PaletteEntry = { readonly oklch: string; readonly hex: string };
+/** A colour as stylesheets read it; React Native cannot parse oklch. */
+export type Colour = { readonly hex: string };
 
-const LIGHT_SURFACE2 = { oklch: "oklch(95% 0.032 225 / .6)", hex: "#D9F4FF99" } as const;
+/** An app-only colour, with the oklch its hex is derived from. */
+export type PaletteEntry = Colour & { readonly oklch: string };
 
-/** The bar, toast, floating control and glass sheet header share one material. */
-const LIGHT_SURFACE_FLOAT = { oklch: "oklch(97% 0.02 222 / .84)", hex: "#E7F9FFD6" } as const;
-
-const DARK_SURFACE_FLOAT = { oklch: "oklch(23% 0.065 258 / .84)", hex: "#071C3BD6" } as const;
-
-/** From the prototype's phone-frame override, not its `:root`. */
-export const NEDAA_LIGHT = {
-  bg: { oklch: "oklch(93% 0.025 230)", hex: "#D8EBF6" },
-  surface: { oklch: "oklch(97% 0.02 222 / .9)", hex: "#E7F9FFE6" },
-  surface2: LIGHT_SURFACE2,
-  /** A row or field lifted inside a sheet; the same value as `surface2`. */
-  surface2Soft: LIGHT_SURFACE2,
+/** Each palette token and the design system colour it reads. */
+export const PALETTE_KEYS = {
+  bg: "color.ground",
+  surface: "color.surface-field",
+  surface2: "color.surface-lifted",
+  /** A row or field lifted inside a sheet. */
+  surface2Soft: "color.surface-lifted-soft",
   /** `surface2` thinned for a panel nested inside a sheet. */
-  panel: { oklch: "oklch(95% 0.032 225 / .42)", hex: "#D9F4FF6B" },
+  panel: "color.panel",
   /** A sheet or bar over any sky; opaque, so nothing shows through. */
-  raised: { oklch: "oklch(97% 0.02 222)", hex: "#E7F9FF" },
-  shadow: { oklch: "oklch(20% 0.04 250 / .24)", hex: "#0717273D" },
-  fg: { oklch: "oklch(23% 0.055 254)", hex: "#081D36" },
-  muted: { oklch: "oklch(45% 0.05 240)", hex: "#3B596E" },
+  raised: "color.surface-raised",
+  shadow: "color.shadow",
+  fg: "color.ink",
+  muted: "color.ink-muted",
   /** Muted text on the deeper day sky, where `muted` falls to 3:1. */
-  mutedSky: { oklch: "oklch(32% 0.05 240)", hex: "#18364A" },
+  mutedSky: "color.ink-muted-on-sky",
   /** Row separators and inset rings; resting surfaces draw this, not `border`. */
-  hairline: { oklch: "oklch(23% 0.055 254 / .08)", hex: "#081D3614" },
+  hairline: "color.hairline",
   /** A resting card or list group. */
-  surfaceGlass: { oklch: "oklch(97% 0.02 222 / .66)", hex: "#E7F9FFA8" },
+  surfaceGlass: "color.surface",
   /** Tab bar, toast, floating control and sheet header. */
-  surfaceFloat: LIGHT_SURFACE_FLOAT,
+  surfaceFloat: "color.surface-float",
   /** The 1px inner top edge that catches light. */
-  highlight: { oklch: "oklch(100% 0 0 / .55)", hex: "#FFFFFF8C" },
+  highlight: "color.highlight",
   /** Shadow colour of the next-prayer card and the primary button. */
-  accentGlow: { oklch: "oklch(41.5% 0.09 232 / .18)", hex: "#0053722E" },
+  accentGlow: "color.accent-glow",
   /** The compact segmented choice and focus rings. */
-  border: { oklch: "oklch(80% 0.045 230)", hex: "#A1C4D5" },
+  border: "color.border",
   /** A text field's edge: 3:1 on the field over every sky. */
-  fieldBorder: { oklch: "oklch(62% 0.05 235)", hex: "#698CA0" },
-  accent: { oklch: "oklch(41.5% 0.09 232)", hex: "#005372" },
-  accentSoft: { oklch: "oklch(93% 0.03 220)", hex: "#D3EDF6" },
+  fieldBorder: "color.field-border",
+  accent: "color.accent",
+  accentSoft: "color.accent-soft",
   /** Outline of a chosen pill: the accent at half strength. */
-  accentEdge: { oklch: "oklch(41.5% 0.09 232 / .52)", hex: "#00537285" },
+  accentEdge: "color.accent-edge",
   /** A faint accent ring, e.g. round a hero icon. */
-  accentLine: { oklch: "oklch(41.5% 0.09 232 / .32)", hex: "#00537252" },
-  /** The app dimmed behind a sheet: a navy on the ink's hue. */
-  scrim: { oklch: "oklch(20% 0.03 254 / .42)", hex: "#0C17236B" },
-  success: { oklch: "oklch(47% 0.105 155)", hex: "#196C40" },
-  warn: { oklch: "oklch(57% 0.11 72)", hex: "#9F6B1E" },
-  danger: { oklch: "oklch(49% 0.14 26)", hex: "#A13834" },
-  bar: LIGHT_SURFACE_FLOAT,
-  // Switch track while off, sheet handle, switch thumb: tints of the ink.
-  track: { oklch: "oklch(23% 0.055 254 / .18)", hex: "#081D362E" },
-  handle: { oklch: "oklch(23% 0.055 254 / .28)", hex: "#081D3647" },
-  thumb: { oklch: "oklch(99% 0 0)", hex: "#FCFCFC" },
-  /** A pressed row's wash: a faint tint of the ink. */
-  pressed: { oklch: "oklch(23% 0.055 254 / .07)", hex: "#081D3612" },
+  accentLine: "color.accent-line",
+  /** The app dimmed behind a sheet. */
+  scrim: "color.scrim",
+  success: "color.success",
+  warn: "color.warn",
+  danger: "color.danger",
+  bar: "color.bar",
+  // Switch track while off, sheet handle, switch thumb.
+  track: "color.track",
+  handle: "color.handle",
+  thumb: "color.thumb",
+  /** A pressed row's wash. */
+  pressed: "color.pressed",
   /** The tinted square behind a row's accent glyph. */
-  tile: { oklch: "oklch(91% 0.042 223)", hex: "#C4E8F6" },
+  tile: "color.tile",
   /** An accent pill's fill. */
-  accentTint: { oklch: "oklch(41.5% 0.09 232 / .12)", hex: "#0053721F" },
+  accentTint: "color.accent-tint",
   /** A quiet pill's fill and the segmented choice's sunken track. */
-  quietTint: { oklch: "oklch(23% 0.055 254 / .07)", hex: "#081D3612" },
+  quietTint: "color.quiet-tint",
   /** A warn pill's or warn glyph tile's fill. */
-  warnTint: { oklch: "oklch(57% 0.11 72 / .14)", hex: "#9F6B1E24" },
-  /** A success glyph tile's fill: the theme's `$success`, thinned. */
-  successTint: { oklch: "oklch(50.5% 0.137 150.1 / .14)", hex: "#05793724" },
+  warnTint: "color.warn-tint",
+  /** A success glyph tile's fill. */
+  successTint: "color.success-tint",
   /** A danger glyph tile's fill. */
-  dangerTint: { oklch: "oklch(49% 0.14 26 / .12)", hex: "#A138341F" },
-  /** A danger note's outline: the danger colour at half strength. */
-  dangerEdge: { oklch: "oklch(49% 0.14 26 / .5)", hex: "#A1383480" },
+  dangerTint: "color.danger-tint",
+  /** A danger note's outline. */
+  dangerEdge: "color.danger-edge",
   /** A Today prayer card: the surface thinned below `surfaceGlass`. */
-  surfaceQuiet: { oklch: "oklch(97% 0.02 222 / .46)", hex: "#E7F9FF75" },
+  surfaceQuiet: "color.surface-quiet",
   /** The 1pt ring inside the next prayer's card. */
-  accentRing: { oklch: "oklch(41.5% 0.09 232 / .35)", hex: "#00537259" },
-  /** The accent for words: deep enough for 14pt text on every light sky. */
-  accentText: { oklch: "oklch(31% 0.09 232)", hex: "#00354B" },
-  /** The bowl's rim behind its body: the sun's white. */
-  trail: { oklch: "oklch(100% 0 0 / .8)", hex: "#FFFFFFCC" },
-} as const satisfies Record<string, PaletteEntry>;
+  accentRing: "color.accent-ring",
+  /** The accent for words: deep enough for 14pt text on every sky. */
+  accentText: "color.accent-text",
+  /** The bowl's rim behind its body: the sun's white, the moon's halo. */
+  trail: "color.trail",
+} as const satisfies Record<string, ColourKey>;
 
-/** `success` is ours: the prototype never declares it, and the light green reads 2.63:1 here. */
-export const NEDAA_DARK = {
-  bg: { oklch: "oklch(7% 0.015 252)", hex: "#000103" },
-  surface: { oklch: "oklch(23% 0.065 258)", hex: "#071C3B" },
-  surface2: { oklch: "oklch(26% 0.072 260)", hex: "#0D2346" },
-  surface2Soft: { oklch: "oklch(26% 0.072 260 / .6)", hex: "#0D234699" },
-  panel: { oklch: "oklch(26% 0.072 260 / .42)", hex: "#0D23466B" },
-  raised: { oklch: "oklch(23% 0.065 258)", hex: "#071C3B" },
-  shadow: { oklch: "oklch(5% 0.03 260 / .5)", hex: "#00000280" },
-  fg: { oklch: "oklch(93% 0.018 230)", hex: "#DCEAF2" },
-  muted: { oklch: "oklch(72% 0.035 245)", hex: "#93A7BA" },
-  mutedSky: { oklch: "oklch(73% 0.035 245)", hex: "#96ABBD" },
-  hairline: { oklch: "oklch(93% 0.018 230 / .10)", hex: "#DCEAF21A" },
-  surfaceGlass: { oklch: "oklch(26% 0.072 260 / .62)", hex: "#0D23469E" },
-  surfaceFloat: DARK_SURFACE_FLOAT,
-  highlight: { oklch: "oklch(100% 0 0 / .08)", hex: "#FFFFFF14" },
-  accentGlow: { oklch: "oklch(80% 0.125 92 / .16)", hex: "#DBBB5629" },
-  border: { oklch: "oklch(37% 0.055 257)", hex: "#2D415D" },
-  fieldBorder: { oklch: "oklch(52% 0.05 250)", hex: "#536B85" },
-  accent: { oklch: "oklch(80% 0.125 92)", hex: "#DBBB56" },
-  accentSoft: { oklch: "oklch(33% 0.055 85)", hex: "#423310" },
-  accentEdge: { oklch: "oklch(80% 0.125 92 / .52)", hex: "#DBBB5685" },
-  accentLine: { oklch: "oklch(80% 0.125 92 / .32)", hex: "#DBBB5652" },
-  scrim: { oklch: "oklch(20% 0.03 230 / .42)", hex: "#0618216B" },
-  success: { oklch: "oklch(72% 0.11 175)", hex: "#4ABBA1" },
-  warn: { oklch: "oklch(77% 0.11 80)", hex: "#D9AC5E" },
-  danger: { oklch: "oklch(74% 0.12 28)", hex: "#ED8C80" },
-  bar: DARK_SURFACE_FLOAT,
-  track: { oklch: "oklch(93% 0.018 230 / .18)", hex: "#DCEAF22E" },
-  handle: { oklch: "oklch(93% 0.018 230 / .28)", hex: "#DCEAF247" },
-  thumb: { oklch: "oklch(99% 0 0)", hex: "#FCFCFC" },
-  pressed: { oklch: "oklch(93% 0.018 230 / .08)", hex: "#DCEAF214" },
-  tile: { oklch: "oklch(33% 0.058 258)", hex: "#223653" },
-  accentTint: { oklch: "oklch(80% 0.125 92 / .12)", hex: "#DBBB561F" },
-  quietTint: { oklch: "oklch(93% 0.018 230 / .07)", hex: "#DCEAF212" },
-  warnTint: { oklch: "oklch(77% 0.11 80 / .14)", hex: "#D9AC5E24" },
-  successTint: { oklch: "oklch(87% 0.136 154.5 / .14)", hex: "#86EFAC24" },
-  dangerTint: { oklch: "oklch(74% 0.12 28 / .12)", hex: "#ED8C801F" },
-  dangerEdge: { oklch: "oklch(74% 0.12 28 / .5)", hex: "#ED8C8080" },
-  surfaceQuiet: { oklch: "oklch(100% 0 0 / .06)", hex: "#FFFFFF0F" },
-  accentRing: { oklch: "oklch(80% 0.125 92 / .35)", hex: "#DBBB5659" },
-  /** The accent for words; the gold already reads on the night sky. */
-  accentText: { oklch: "oklch(80% 0.125 92)", hex: "#DBBB56" },
-  /** The bowl's rim behind its body: the moon's halo. */
-  trail: { oklch: "oklch(92.5% 0.018 250 / .6)", hex: "#DEE7F299" },
-} as const satisfies Record<string, PaletteEntry>;
+export type ColorToken = keyof typeof PALETTE_KEYS;
 
-/** Derived, so a token added to one palette must be added to the other. */
-export type ColorToken = keyof typeof NEDAA_LIGHT & keyof typeof NEDAA_DARK;
+export const COLOR_TOKENS = Object.keys(PALETTE_KEYS) as readonly ColorToken[];
 
-export const COLOR_TOKENS = Object.keys(NEDAA_LIGHT) as readonly ColorToken[];
+type Palette = Record<ColorToken, Colour>;
+
+const isWhole = (palette: Partial<Palette>): palette is Palette =>
+  COLOR_TOKENS.every((token) => palette[token] !== undefined);
+
+const paletteOf = (theme: DesignTheme): Readonly<Palette> => {
+  const palette: Partial<Palette> = {};
+  for (const token of COLOR_TOKENS) {
+    palette[token] = { hex: designColour(theme, PALETTE_KEYS[token]) };
+  }
+  if (!isWhole(palette)) throw new Error(`${theme.theme.name}: palette is missing a token`);
+  return palette;
+};
+
+export const NEDAA_LIGHT = paletteOf(DESIGN_LIGHT);
+export const NEDAA_DARK = paletteOf(DESIGN_DARK);
 
 /**
  * Each 2.x theme key and the palette token that answers it. Both themes read
- * this one table, so a key cannot drift in one brightness only. `success` and
- * its tint and border are set in tamagui.config.ts.
+ * this one table, so a key cannot drift in one brightness only.
  */
 export const LEGACY_THEME_KEYS = {
   primary: "accent",
@@ -170,6 +143,7 @@ export const LEGACY_THEME_KEYS = {
   backgroundActive: "pressed",
   surfaceActive: "pressed",
   backgroundError: "dangerTint",
+  warning: "warn",
   backgroundWarning: "warnTint",
   backgroundInfo: "accentTint",
   outline: "hairline",
@@ -191,7 +165,7 @@ export type LegacyThemeKey = keyof typeof LEGACY_THEME_KEYS;
 
 /** A palette's answers to the 2.x theme keys. */
 export const legacyThemeKeys = (
-  palette: Record<ColorToken, PaletteEntry>
+  palette: Readonly<Record<ColorToken, Colour>>
 ): Record<LegacyThemeKey, string> =>
   Object.fromEntries(
     Object.entries(LEGACY_THEME_KEYS).map(([key, token]) => [key, palette[token].hex])
@@ -203,23 +177,29 @@ export type Brightness = (typeof BRIGHTNESS)[keyof typeof BRIGHTNESS];
 /** A night phase's gradient: the dark surface into `to`, at `angle` degrees. */
 type NightTint = { angle: number; to: string };
 
-/** The night phases drawn as a gradient; the test re-derives each `to`. */
+/** A night sky's gradient, read from its last stop. */
+const nightTint = (key: SkyKey): NightTint => {
+  const { angle, stops } = layerOf(DESIGN_DARK, key, "linear");
+  return { angle, to: stops[stops.length - 1][0] };
+};
+
+/** The night phases drawn as a gradient. */
 export const NIGHT_TINTS = {
-  [PHASE.DAWN]: { angle: 160, to: "#1F2F4E" },
-  [PHASE.MAGHRIB]: { angle: 150, to: "#262A52" },
+  [PHASE.DAWN]: nightTint("sky.dawn"),
+  [PHASE.MAGHRIB]: nightTint("sky.maghrib"),
 } as const satisfies Partial<Record<Phase, NightTint>>;
 
 /** One gradient stop: a colour and where it sits along the line, in percent. */
 type HeroStop = { color: PaletteEntry; at: number };
 
 /** A place hero's paint: its gradient, and the skyline drawn at its foot. */
-type HeroPaint = { angle: number; stops: readonly HeroStop[]; skyline: PaletteEntry };
+type HeroPaint = { angle: number; stops: readonly HeroStop[]; skyline: PaletteEntry | Colour };
 
 const HERO_ANGLE = 150;
 
 /** The dark skyline is one shade for every tone. */
-const DARK_SKYLINE = { oklch: "oklch(9% 0.035 257 / .55)", hex: "#00020B8C" } as const;
-const LIGHT_SKYLINE = { oklch: "oklch(33% 0.08 209 / .25)", hex: "#003D4540" } as const;
+const DARK_SKYLINE: Colour = { hex: designColour(DESIGN_DARK, "color.skyline") };
+const LIGHT_SKYLINE: Colour = { hex: designColour(DESIGN_LIGHT, "color.skyline") };
 
 /** The device's and no place's tints are cool; a chosen city's is warm. */
 export const PLACE_HERO_PAINT: Record<PlaceHeroTone, Record<Brightness, HeroPaint>> = {
@@ -286,7 +266,7 @@ export const PLACE_HERO_PAINT: Record<PlaceHeroTone, Record<Brightness, HeroPain
 };
 
 /** A ringing screen's ground: its base, and the glow fading to `clear` over it. */
-type RingingGround = { base: PaletteEntry; glow: PaletteEntry; clear: PaletteEntry };
+type RingingGround = { base: PaletteEntry | Colour; glow: PaletteEntry; clear: PaletteEntry };
 
 /** The day's sky wash from the top; the night's glow from the upper corner. */
 export const RINGING_GROUND: Record<Brightness, RingingGround> = {

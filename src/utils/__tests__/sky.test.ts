@@ -19,6 +19,7 @@ import {
   discOverlaps,
   fadedDisc,
   flattenOver,
+  MOON_DISCS,
   skyBackgroundImage,
   skyScene,
   skySceneFor,
@@ -368,9 +369,11 @@ describe("skyBackgroundImage with a body up", () => {
 
   it("puts the moon on its arc", () => {
     const { cx } = arcCentre(0.6, W, H, false);
+    // The night sky has no edge wash, so its moon discs lead the list.
+    const MOON = MOON_DISCS.indexOf(CELESTIAL_BODY.MOON);
 
     expect(
-      Number(positionOf(skyBackgroundImage(darkNight, W, H, false, moon(0.6)), 0).left)
+      Number(positionOf(skyBackgroundImage(darkNight, W, H, false, moon(0.6)), MOON).left)
     ).toBeCloseTo(cx);
   });
 });
