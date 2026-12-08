@@ -1,91 +1,131 @@
-import { useEffect, useMemo, useRef } from "react";
-import { useWindowDimensions } from "react-native";
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-  withTiming,
-} from "react-native-reanimated";
+import { useEffect, useRef } from "react";
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { MotiView } from "moti";
-import { Circle, G, Line, Svg } from "react-native-svg";
-import { useTheme } from "@/components/ui/theme-color";
+import { ArrowDown, ArrowLeft, ArrowRight } from "lucide-react-native";
+import { Line, Path, Polygon, Svg } from "react-native-svg";
 
 import {
   KAABA_VIEWBOX_HEIGHT,
   KAABA_VIEWBOX_WIDTH,
-  KaabaShapes,
+  KaabaGlyph,
 } from "@/components/compass/KaabaGlyph";
 import { Box } from "@/components/ui/box";
+import { Card } from "@/components/ui/card";
+import { Icon } from "@/components/ui/icon";
 import { Text as SvgText } from "@/components/ui/svg-geometry";
-import type { QiblaProximityState } from "@/utils/compass";
+import { Text } from "@/components/ui/text";
+import { sizeValuesOf } from "@/components/ui/text/sizing";
+import { useThemeColor } from "@/components/ui/theme-color";
+import { accentGlowShadow } from "@/constants/Elevation";
+import { QiblaGuidanceKind, QiblaTurnSide } from "@/enums/compass";
 import { applyHeadingDeadband, unwrapHeading } from "@/utils/compass";
+import { formatDegrees } from "@/utils/qiblaDegrees";
+import { isQiblaBand, type QiblaGuidance } from "@/utils/qiblaGuidance";
+import { polarPoint, wedgePath } from "@/utils/qiblaDialGeometry";
 import { reshapeArabic } from "@/utils/reshaper";
 
-const VIEWBOX_SIZE = 300;
-const CENTER = VIEWBOX_SIZE / 2;
-const RADIUS = 110;
-const LETTER_DISTANCE = RADIUS - 20;
-const MARKER_SCALE = 0.6;
-const HERO_SIZE = 44;
+/** Test ids for the parts of the dial that carry meaning. */
+export const COMPASS_DIAL_PART = {
+  WEDGE: "qibla-wedge",
+  BEARING: "qibla-bearing",
+  MARKER: "kaaba-ring-marker",
+  HERO: "kaaba-hero",
+  ALIGNED_RING: "qibla-aligned-ring",
+  NORTH: "dial-north-mark",
+  ARROW_LEFT: "turn-arrow-left",
+  ARROW_RIGHT: "turn-arrow-right",
+  ARROW_AROUND: "turn-arrow-around",
+} as const;
+
+// The face is drawn in a 300-unit box and scaled to the dial's size.
+const VIEWBOX = 300;
+const CENTER = VIEWBOX / 2;
+const TICK_OUTER = 136;
+const TICK_LONG_INNER = 124;
+const TICK_SHORT_INNER = 130;
+const LETTER_RADIUS = 96;
+const MARKER_RADIUS = 115;
+const MARKER_WIDTH = 20;
+const WEDGE_INNER = 62;
+const INDEX = { top: 2, bottom: 30, width: 3 } as const;
+const HERO_SIZE = 56;
+const ALIGNED_RING_WIDTH = 3;
+const DIMMED_OPACITY = 0.4;
 
 // Critically damped: no overshoot, settles fast, absorbs sample-rate jitter.
 const ROTATION_SPRING = { mass: 1, stiffness: 120, damping: 22 };
+const ALIGNED_FADE_MS = 250;
 
-const tickMarks = Array.from({ length: 36 }, (_, index) => {
-  const angleDegrees = index * 10;
-  const angleRadians = angleDegrees * (Math.PI / 180);
-  const isLong = index % 3 === 0;
-  const innerRadius = RADIUS - (isLong ? 12 : 6);
+// A tick every 5°, longer every 30°; north's place goes to its triangle.
+const TICKS = Array.from({ length: 72 }, (_, index) => index * 5)
+  .filter((bearing) => bearing !== 0)
+  .map((bearing) => {
+    const long = bearing % 30 === 0;
+    const from = polarPoint(CENTER, long ? TICK_LONG_INNER : TICK_SHORT_INNER, bearing);
+    const to = polarPoint(CENTER, TICK_OUTER, bearing);
+    return { bearing, long, from, to };
+  });
 
-  return {
-    key: `tick-${index}`,
-    x1: CENTER + Math.sin(angleRadians) * innerRadius,
-    y1: CENTER - Math.cos(angleRadians) * innerRadius,
-    x2: CENTER + Math.sin(angleRadians) * RADIUS,
-    y2: CENTER - Math.cos(angleRadians) * RADIUS,
-    strokeWidth: isLong ? 2 : 1,
-  };
-});
+const CARDINAL = { N: "N", E: "E", S: "S", W: "W" } as const;
+
+const CARDINALS = [
+  { key: CARDINAL.N, bearing: 0 },
+  { key: CARDINAL.E, bearing: 90 },
+  { key: CARDINAL.S, bearing: 180 },
+  { key: CARDINAL.W, bearing: 270 },
+] as const;
+
+/** Letter sizes in viewBox units, before the floor. */
+const LETTER_SIZE = { NORTH: 18, OTHER: 16 } as const;
+/** The smallest a letter renders, in points: the smallest text token. */
+const LETTER_FLOOR = sizeValuesOf("xs").fontSize;
+
+const NORTH_TRIANGLE = `${CENTER},${CENTER - TICK_OUTER} ${CENTER - 7},${CENTER - TICK_LONG_INNER + 2} ${CENTER + 7},${CENTER - TICK_LONG_INNER + 2}`;
 
 type CompassDialProps = {
+  /** Diameter in points. */
+  size: number;
   heading: number;
   qiblaDirection: number | null;
-  proximityState: QiblaProximityState;
+  /** What to do now; null when there is no Qibla to point at. */
+  guidance: QiblaGuidance | null;
+  /** Half the wedge's angle; null draws a dashed bearing and no wedge. */
+  wedgeHalfWidth: number | null;
   reduceMotion: boolean;
+  /** The whole dial reads as one image with this label. */
   accessibilityLabel: string;
   translateDirection: (key: string) => string;
+  /** The heading's compass point, shown in the centre without a Qibla. */
+  headingDirection: string;
   /** The dial letters are Arabic in ar and ur, so the face follows the locale. */
   fontFamily: string;
   dimmed?: boolean;
 };
 
+/** A turning compass face with the Qibla drawn as a wedge of its real error. */
 export const CompassDial = ({
+  size,
   heading,
   qiblaDirection,
-  proximityState,
+  guidance,
+  wedgeHalfWidth,
   reduceMotion,
   accessibilityLabel,
   translateDirection,
+  headingDirection,
   fontFamily,
   dimmed = false,
 }: CompassDialProps) => {
-  const theme = useTheme();
-  const { width } = useWindowDimensions();
-  const dialSize = Math.min(VIEWBOX_SIZE, Math.max(200, width - 64));
-  const rotationValue = useSharedValue(-heading);
+  const fg = useThemeColor("$fg");
+  const muted = useThemeColor("$muted");
+  const accent = useThemeColor("$accent");
+  const accentTint = useThemeColor("$accentTint");
+  const accentRing = useThemeColor("$accentRing");
+  const accentGlow = useThemeColor("$accentGlow");
+
+  const rotation = useSharedValue(-heading);
   const displayedHeading = useRef(heading);
   const unwrappedHeading = useRef(heading);
-  const glow = useSharedValue(0);
-  const isAligned = proximityState === "aligned";
-
-  const colors = useMemo(
-    () => ({
-      primary: theme.primary.val,
-      secondary: theme.mutedSky.val,
-      north: theme.error.val,
-    }),
-    [theme]
-  );
 
   useEffect(() => {
     const next = applyHeadingDeadband(displayedHeading.current, heading);
@@ -93,171 +133,244 @@ export const CompassDial = ({
     displayedHeading.current = next;
     const nextUnwrapped = unwrapHeading(unwrappedHeading.current, next);
     unwrappedHeading.current = nextUnwrapped;
-    rotationValue.set(reduceMotion ? -nextUnwrapped : withSpring(-nextUnwrapped, ROTATION_SPRING));
-  }, [heading, reduceMotion, rotationValue]);
+    rotation.set(reduceMotion ? -nextUnwrapped : withSpring(-nextUnwrapped, ROTATION_SPRING));
+  }, [heading, reduceMotion, rotation]);
 
-  useEffect(() => {
-    const target = isAligned ? 1 : 0;
-    glow.set(reduceMotion ? target : withTiming(target, { duration: 250 }));
-  }, [glow, isAligned, reduceMotion]);
-
-  const compassRotationStyle = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${rotationValue.get()}deg` }],
+  const faceStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${rotation.get()}deg` }],
   }));
-  const glowStyle = useAnimatedStyle(() => ({ opacity: glow.get() * 0.6 }));
+  // The same value turned back keeps the Kaaba upright as the face turns.
+  const uprightStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${-rotation.get()}deg` }],
+  }));
 
-  const ringColor = proximityState === "searching" ? colors.secondary : colors.primary;
-  const showRingMarker = qiblaDirection !== null && !isAligned;
-  const markerX =
-    qiblaDirection === null ? 0 : CENTER + Math.sin((qiblaDirection * Math.PI) / 180) * RADIUS;
-  const markerY =
-    qiblaDirection === null ? 0 : CENTER - Math.cos((qiblaDirection * Math.PI) / 180) * RADIUS;
-  const markerWidth = KAABA_VIEWBOX_WIDTH * MARKER_SCALE;
-  const markerHeight = KAABA_VIEWBOX_HEIGHT * MARKER_SCALE;
-
-  const cardinals = [
-    { key: "N", x: CENTER, y: CENTER - LETTER_DISTANCE, color: colors.north, fontSize: 18 },
-    { key: "S", x: CENTER, y: CENTER + LETTER_DISTANCE, color: colors.secondary, fontSize: 16 },
-    { key: "E", x: CENTER + LETTER_DISTANCE, y: CENTER, color: colors.secondary, fontSize: 16 },
-    { key: "W", x: CENTER - LETTER_DISTANCE, y: CENTER, color: colors.secondary, fontSize: 16 },
-  ];
+  const scale = size / VIEWBOX;
+  const inBand = isQiblaBand(guidance);
+  const aligned = guidance?.kind === QiblaGuidanceKind.ALIGNED;
+  const markerHeight = (MARKER_WIDTH * KAABA_VIEWBOX_HEIGHT) / KAABA_VIEWBOX_WIDTH;
+  const marker = qiblaDirection === null ? null : polarPoint(CENTER, MARKER_RADIUS, qiblaDirection);
+  const bearingFrom =
+    qiblaDirection === null ? null : polarPoint(CENTER, WEDGE_INNER, qiblaDirection);
+  const bearingTo = qiblaDirection === null ? null : polarPoint(CENTER, TICK_OUTER, qiblaDirection);
+  const fade = reduceMotion
+    ? {}
+    : ({
+        from: { opacity: 0 },
+        animate: { opacity: 1 },
+        transition: { type: "timing", duration: ALIGNED_FADE_MS },
+      } as const);
 
   return (
     <Box
-      width={dialSize}
-      height={dialSize + 14}
-      alignItems="center"
-      justifyContent="flex-end"
-      opacity={dimmed ? 0.4 : 1}
+      width={size}
+      height={size}
+      opacity={dimmed ? DIMMED_OPACITY : 1}
       accessible
+      accessibilityRole="image"
       accessibilityLabel={accessibilityLabel}>
-      <Animated.View
-        pointerEvents="none"
-        style={[
-          glowStyle,
-          {
-            position: "absolute",
-            bottom: 0,
-            width: dialSize,
-            height: dialSize,
-            borderRadius: dialSize / 2,
-            borderWidth: 3,
-            borderColor: colors.primary,
-            shadowColor: colors.primary,
-            shadowOpacity: 0.6,
-            shadowRadius: 16,
-            shadowOffset: { width: 0, height: 0 },
-            elevation: 8,
-          },
-        ]}
-      />
+      <Card borderRadius="$pill" padding={0} width={size} height={size} />
 
-      <Box position="absolute" top={0} zIndex={10} alignItems="center" pointerEvents="none">
-        <Svg width={20} height={14}>
+      {aligned && (
+        <MotiView
+          testID={COMPASS_DIAL_PART.ALIGNED_RING}
+          pointerEvents="none"
+          {...fade}
+          style={{
+            position: "absolute",
+            width: size,
+            height: size,
+            borderRadius: size / 2,
+            borderWidth: ALIGNED_RING_WIDTH,
+            borderColor: accentRing,
+            boxShadow: accentGlowShadow(accentGlow),
+          }}
+        />
+      )}
+
+      <Box
+        position="absolute"
+        width={size}
+        height={size}
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants">
+        <Animated.View style={[faceStyle, { width: size, height: size }]}>
+          <Svg width={size} height={size} viewBox={`0 0 ${VIEWBOX} ${VIEWBOX}`}>
+            {qiblaDirection !== null && wedgeHalfWidth !== null && (
+              <Path
+                testID={COMPASS_DIAL_PART.WEDGE}
+                d={wedgePath({
+                  center: CENTER,
+                  inner: WEDGE_INNER,
+                  outer: TICK_OUTER,
+                  bearing: qiblaDirection,
+                  halfWidth: wedgeHalfWidth,
+                })}
+                fill={accentTint}
+              />
+            )}
+
+            {TICKS.map((tick) => (
+              <Line
+                key={tick.bearing}
+                x1={tick.from.x}
+                y1={tick.from.y}
+                x2={tick.to.x}
+                y2={tick.to.y}
+                stroke={muted}
+                strokeWidth={tick.long ? 2 : 1}
+                strokeLinecap="round"
+              />
+            ))}
+            <Polygon testID={COMPASS_DIAL_PART.NORTH} points={NORTH_TRIANGLE} fill={fg} />
+
+            {CARDINALS.map(({ key, bearing }) => {
+              const at = polarPoint(CENTER, LETTER_RADIUS, bearing);
+              return (
+                <SvgText
+                  key={key}
+                  x={at.x}
+                  y={at.y}
+                  textAnchor="middle"
+                  alignmentBaseline="middle"
+                  fontSize={Math.max(
+                    key === CARDINAL.N ? LETTER_SIZE.NORTH : LETTER_SIZE.OTHER,
+                    LETTER_FLOOR / scale
+                  )}
+                  fontWeight={key === CARDINAL.N ? "700" : "600"}
+                  fontFamily={fontFamily}
+                  fill={fg}>
+                  {reshapeArabic(translateDirection(`compass.directions.${key}`))}
+                </SvgText>
+              );
+            })}
+
+            {bearingFrom && bearingTo && (
+              <Line
+                testID={COMPASS_DIAL_PART.BEARING}
+                x1={bearingFrom.x}
+                y1={bearingFrom.y}
+                x2={bearingTo.x}
+                y2={bearingTo.y}
+                stroke={accent}
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeDasharray={wedgeHalfWidth === null ? "4 6" : undefined}
+              />
+            )}
+          </Svg>
+
+          {marker && !inBand && (
+            <Animated.View
+              testID={COMPASS_DIAL_PART.MARKER}
+              style={[
+                uprightStyle,
+                {
+                  position: "absolute",
+                  left: (marker.x - MARKER_WIDTH / 2) * scale,
+                  top: (marker.y - markerHeight / 2) * scale,
+                },
+              ]}>
+              <KaabaGlyph size={MARKER_WIDTH * scale} />
+            </Animated.View>
+          )}
+        </Animated.View>
+
+        <Svg
+          width={size}
+          height={size}
+          viewBox={`0 0 ${VIEWBOX} ${VIEWBOX}`}
+          style={{ position: "absolute" }}>
           <Line
-            x1={10}
-            y1={0}
-            x2={10}
-            y2={14}
-            stroke={colors.primary}
-            strokeWidth={3}
+            x1={CENTER}
+            y1={INDEX.top}
+            x2={CENTER}
+            y2={INDEX.bottom}
+            stroke={aligned ? accent : fg}
+            strokeWidth={INDEX.width}
             strokeLinecap="round"
           />
         </Svg>
-      </Box>
 
-      {isAligned && qiblaDirection !== null && (
-        <MotiView
-          testID="kaaba-hero"
-          pointerEvents="none"
-          {...(reduceMotion
-            ? {}
-            : {
-                from: { scale: 0.55, opacity: 0 },
-                animate: { scale: 1, opacity: 1 },
-                transition: { type: "spring", stiffness: 220, damping: 18 },
-              })}
-          style={{ position: "absolute", top: 22, zIndex: 11 }}>
-          <Svg
-            width={HERO_SIZE}
-            height={(HERO_SIZE * KAABA_VIEWBOX_HEIGHT) / KAABA_VIEWBOX_WIDTH}
-            viewBox={`0 0 ${KAABA_VIEWBOX_WIDTH} ${KAABA_VIEWBOX_HEIGHT}`}>
-            <KaabaShapes />
-          </Svg>
-        </MotiView>
-      )}
-
-      <Animated.View
-        pointerEvents="none"
-        importantForAccessibility="no-hide-descendants"
-        style={[compassRotationStyle, { width: dialSize, height: dialSize }]}>
-        <Svg width={dialSize} height={dialSize} viewBox={`0 0 ${VIEWBOX_SIZE} ${VIEWBOX_SIZE}`}>
-          <Circle
-            cx={CENTER}
-            cy={CENTER}
-            r={RADIUS}
-            stroke={ringColor}
-            strokeWidth={2}
-            fill="none"
-          />
-
-          {tickMarks.map((tick) => (
-            <Line
-              key={tick.key}
-              x1={tick.x1}
-              y1={tick.y1}
-              x2={tick.x2}
-              y2={tick.y2}
-              stroke={colors.secondary}
-              strokeWidth={tick.strokeWidth}
+        <Box
+          position="absolute"
+          width={size}
+          height={size}
+          alignItems="center"
+          justifyContent="center">
+          {/* An overlay owns the centre while it shows. */}
+          {!dimmed && (
+            <DialCentre
+              heading={heading}
+              guidance={guidance}
+              headingDirection={headingDirection}
+              reduceMotion={reduceMotion}
             />
-          ))}
-
-          {cardinals.map((direction) => (
-            <SvgText
-              key={direction.key}
-              x={direction.x}
-              y={direction.y}
-              textAnchor="middle"
-              alignmentBaseline="middle"
-              fontSize={direction.fontSize}
-              fontWeight="bold"
-              fontFamily={fontFamily}
-              fill={direction.color}>
-              {reshapeArabic(translateDirection(`compass.directions.${direction.key}`))}
-            </SvgText>
-          ))}
-
-          {isAligned && qiblaDirection !== null && (
-            <G testID="qibla-path-line">
-              <Line
-                x1={CENTER}
-                y1={CENTER}
-                x2={markerX}
-                y2={markerY}
-                stroke={colors.primary}
-                strokeWidth={3}
-                strokeLinecap="round"
-              />
-              <Circle cx={CENTER} cy={CENTER} r={5} fill={colors.primary} />
-            </G>
           )}
+        </Box>
+      </Box>
+    </Box>
+  );
+};
 
-          {showRingMarker && (
-            // Counter-rotate by the heading so the Kaaba stays upright while the ring turns.
-            <G
-              testID="kaaba-ring-marker"
-              transform={`translate(${markerX - markerWidth / 2}, ${markerY - markerHeight / 2})`}>
-              {/* The flanking translates put the rotation and the scale on the
-                  glyph centre; react-native-svg has no transform-origin. */}
-              <G
-                transform={`translate(${markerWidth / 2}, ${markerHeight / 2}) rotate(${heading}) scale(${MARKER_SCALE}) translate(${-markerWidth / 2}, ${-markerHeight / 2})`}>
-                <KaabaShapes />
-              </G>
-            </G>
-          )}
-        </Svg>
-      </Animated.View>
+type DialCentreProps = Pick<
+  CompassDialProps,
+  "heading" | "guidance" | "headingDirection" | "reduceMotion"
+>;
+
+// Arrows are physical: right is clockwise in every language, so none mirror.
+const TURN_ARROW = {
+  [QiblaTurnSide.LEFT]: { icon: ArrowLeft, testID: COMPASS_DIAL_PART.ARROW_LEFT },
+  [QiblaTurnSide.RIGHT]: { icon: ArrowRight, testID: COMPASS_DIAL_PART.ARROW_RIGHT },
+} as const;
+
+/** The dial's one figure: the heading, or the degrees left to turn. */
+const Figure = ({ value }: { value: number }) => (
+  <Text size="figure" fontWeight="600" color="$fg" typography="display" numeric>
+    {formatDegrees(value)}
+  </Text>
+);
+
+/** The turn as arrow and degrees, the Kaaba in the band, else the heading. */
+const DialCentre = ({ heading, guidance, headingDirection, reduceMotion }: DialCentreProps) => {
+  if (guidance === null) {
+    return (
+      <Box alignItems="center">
+        <Figure value={Math.round(heading) % 360} />
+        <Text size="helper" color="$muted">
+          {headingDirection}
+        </Text>
+      </Box>
+    );
+  }
+
+  if (isQiblaBand(guidance)) {
+    return (
+      <MotiView
+        testID={COMPASS_DIAL_PART.HERO}
+        {...(reduceMotion
+          ? {}
+          : {
+              from: { scale: 0.6, opacity: 0 },
+              animate: { scale: 1, opacity: 1 },
+              transition: { type: "spring", stiffness: 220, damping: 18 },
+            })}>
+        <KaabaGlyph size={HERO_SIZE} />
+      </MotiView>
+    );
+  }
+
+  const arrow =
+    guidance.kind === QiblaGuidanceKind.TURN
+      ? TURN_ARROW[guidance.side]
+      : { icon: ArrowDown, testID: COMPASS_DIAL_PART.ARROW_AROUND };
+
+  return (
+    <Box alignItems="center">
+      <Box testID={arrow.testID}>
+        <Icon as={arrow.icon} size="xl" color="$fg" />
+      </Box>
+      <Figure value={guidance.degrees} />
     </Box>
   );
 };

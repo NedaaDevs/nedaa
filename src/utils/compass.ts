@@ -108,17 +108,17 @@ export const MAX_SAVED_LOCATION_AGE_MS = 24 * 60 * 60 * 1_000;
  */
 export const DECLINATION_DRIFT_DEGREES = 0.1;
 
+/** Null, negative, non-finite or the 180 sentinel: the platform gave no bound. */
+export const isBoundedHeadingError = (degrees: number | null): degrees is number =>
+  degrees !== null &&
+  Number.isFinite(degrees) &&
+  degrees >= 0 &&
+  degrees < INVALID_HEADING_ERROR_DEGREES;
+
 export const getCompassSensorReliability = (
   accuracyDegrees: number | null
 ): CompassSensorReliabilityValue => {
-  if (
-    accuracyDegrees === null ||
-    !Number.isFinite(accuracyDegrees) ||
-    accuracyDegrees < 0 ||
-    accuracyDegrees >= INVALID_HEADING_ERROR_DEGREES
-  ) {
-    return CompassSensorReliability.UNKNOWN;
-  }
+  if (!isBoundedHeadingError(accuracyDegrees)) return CompassSensorReliability.UNKNOWN;
   if (accuracyDegrees > MAX_HEADING_ERROR_DEGREES) {
     return CompassSensorReliability.NEEDS_CALIBRATION;
   }
@@ -315,75 +315,8 @@ export const unwrapHeading = (previousUnwrapped: number, nextHeading: number): n
   return previousUnwrapped + angleDifference(previousNormalized, nextNormalized);
 };
 
-export type QiblaProximityState = "searching" | "approaching" | "aligned";
-
-const ALIGNED_ENTER_THRESHOLD = 5;
-const ALIGNED_EXIT_THRESHOLD = 8;
-const APPROACHING_THRESHOLD = 15;
-
-export const getQiblaProximityState = (
-  heading: number,
-  qiblaDirection: number,
-  previousState: QiblaProximityState = "searching"
-): QiblaProximityState => {
-  const diff = Math.abs(angleDifference(heading, qiblaDirection));
-  if (
-    diff <= ALIGNED_ENTER_THRESHOLD ||
-    (previousState === "aligned" && diff <= ALIGNED_EXIT_THRESHOLD)
-  ) {
-    return "aligned";
-  }
-  if (diff <= APPROACHING_THRESHOLD) return "approaching";
-  return "searching";
-};
-
-export const DETENT_SPACING_DEGREES = 45;
-export const DETENT_HYSTERESIS_DEGREES = 4;
-const DETENT_COUNT = 360 / DETENT_SPACING_DEGREES;
-
-/**
- * Maps a heading to one of eight cardinal/ordinal detents. Hysteresis holds the
- * current detent until the heading clears the boundary by a margin, so resting
- * jitter never rattles the detent-crossing haptic.
- */
-export const getDetentIndex = (
-  heading: number,
-  previousIndex: number | null,
-  hysteresisDegrees = DETENT_HYSTERESIS_DEGREES
-): number => {
-  const nominal =
-    ((Math.round(heading / DETENT_SPACING_DEGREES) % DETENT_COUNT) + DETENT_COUNT) % DETENT_COUNT;
-  if (previousIndex === null) return nominal;
-
-  const distanceFromPrevious = Math.abs(
-    angleDifference(heading, previousIndex * DETENT_SPACING_DEGREES)
-  );
-  return distanceFromPrevious > DETENT_SPACING_DEGREES / 2 + hysteresisDegrees
-    ? nominal
-    : previousIndex;
-};
-
-/** Discrete escalation toward the Qibla: 0 far, 1 approaching, 2 near, 3 locked. */
-export type QiblaHapticStep = 0 | 1 | 2 | 3;
-
-const QIBLA_HAPTIC_NEAR_DEGREES = 9;
-
-/**
- * Rising steps drive the approach haptics; the locked step keeps the aligned
- * hysteresis so a heading resting near the boundary does not re-fire the lock.
- */
-export const getQiblaHapticStep = (
-  offsetDegrees: number,
-  previousStep: QiblaHapticStep
-): QiblaHapticStep => {
-  const diff = Math.abs(offsetDegrees);
-  if (diff <= ALIGNED_ENTER_THRESHOLD) return 3;
-  if (previousStep === 3 && diff <= ALIGNED_EXIT_THRESHOLD) return 3;
-  if (diff <= QIBLA_HAPTIC_NEAR_DEGREES) return 2;
-  if (diff <= APPROACHING_THRESHOLD) return 1;
-  return 0;
-};
-
+export const ALIGNED_ENTER_THRESHOLD = 5;
+export const ALIGNED_EXIT_THRESHOLD = 8;
 export const HEADING_DISPLAY_DEADBAND_DEGREES = 0.8;
 export const CALIBRATION_OVERLAY_ENTER_DEGREES = 45;
 export const CALIBRATION_OVERLAY_EXIT_DEGREES = 35;
@@ -399,19 +332,6 @@ export const applyHeadingDeadband = (
   Math.abs(angleDifference(displayedHeading, nextHeading)) > deadbandDegrees
     ? nextHeading
     : displayedHeading;
-
-export type TurnDirection = "left" | "right" | null;
-
-/** Shortest-arc guidance; null inside the aligned threshold. */
-export const getTurnDirection = (
-  heading: number,
-  qiblaDirection: number,
-  thresholdDegrees = ALIGNED_ENTER_THRESHOLD
-): TurnDirection => {
-  const diff = angleDifference(heading, qiblaDirection);
-  if (Math.abs(diff) <= thresholdDegrees) return null;
-  return diff > 0 ? "right" : "left";
-};
 
 /**
  * The calibration overlay interrupts only for an unusable reading: the native
@@ -440,16 +360,6 @@ export const getTiltOverlayVisible = (
   return previousVisible
     ? tiltDegrees > TILT_OVERLAY_EXIT_DEGREES
     : tiltDegrees >= TILT_OVERLAY_ENTER_DEGREES;
-};
-
-export const formatDistanceToMecca = (
-  latitude: number,
-  longitude: number,
-  unit: string
-): string => {
-  const distance = calculateDistanceToMecca(latitude, longitude);
-  const rounded = Math.round(distance);
-  return `${rounded.toLocaleString()} ${unit}`;
 };
 
 /**
