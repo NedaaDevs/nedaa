@@ -56,3 +56,45 @@ export const CompassReliabilityIssue = {
 
 export type CompassReliabilityIssueValue =
   (typeof CompassReliabilityIssue)[keyof typeof CompassReliabilityIssue];
+
+/** What the Qibla screen tells the person to do now. */
+export const QiblaGuidanceKind = {
+  TURN: "turn",
+  AROUND: "around",
+  ALIGNED: "aligned",
+  CLOSE: "close",
+} as const;
+
+export type QiblaGuidanceKindValue = (typeof QiblaGuidanceKind)[keyof typeof QiblaGuidanceKind];
+
+/** A physical side: right is clockwise in every language. */
+export const QiblaTurnSide = {
+  LEFT: "left",
+  RIGHT: "right",
+} as const;
+
+export type QiblaTurnSideValue = (typeof QiblaTurnSide)[keyof typeof QiblaTurnSide];
+
+/** How far the Qibla reading can be trusted. */
+export const QiblaTrustLevel = {
+  GOOD: "good",
+  LOW: "low",
+  UNKNOWN: "unknown",
+  CALIBRATE: "calibrate",
+} as const;
+
+export type QiblaTrustLevelValue = (typeof QiblaTrustLevel)[keyof typeof QiblaTrustLevel];
+
+/** The hint laid over a dimmed dial while the reading cannot be used. */
+export const CompassOverlayVariant = { CALIBRATE: "calibrate", HOLD_FLAT: "holdFlat" } as const;
+export type CompassOverlayVariantValue =
+  (typeof CompassOverlayVariant)[keyof typeof CompassOverlayVariant];
+
+/** What a heading sample plays: a movement tick or the one lock-in pulse. */
+export const QiblaHapticEventKind = { TICK: "tick", LOCK: "lock" } as const;
+export type QiblaHapticEventKindValue =
+  (typeof QiblaHapticEventKind)[keyof typeof QiblaHapticEventKind];
+
+/** How firm a movement tick is: firmer as the heading nears the Qibla. */
+export const QiblaTickLevel = { FAR: "far", NEAR: "near", CLOSE: "close" } as const;
+export type QiblaTickLevelValue = (typeof QiblaTickLevel)[keyof typeof QiblaTickLevel];
