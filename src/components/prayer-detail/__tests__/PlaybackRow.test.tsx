@@ -16,9 +16,10 @@ import { ThemeProvider } from "@/test-helpers/theme";
 
 const PLATFORM = Platform.OS;
 const TITLE = i18n.t("prayerDetail.playback.title");
-const SECTION = i18n.t("prayerDetail.sections.playback");
+const SECTION = i18n.t("prayerDetail.sections.allPrayers");
 
-const Pathname = () => <Text testID="pathname">{usePathname()}</Text>;
+const ROUTER_PATH_ID = "pathname";
+const Pathname = () => <Text testID={ROUTER_PATH_ID}>{usePathname()}</Text>;
 
 const renderRow = () =>
   renderRouter(
@@ -52,7 +53,6 @@ describe("PlaybackRow on iOS", () => {
     await renderRow();
 
     expect(screen.queryByRole("button", { name: new RegExp(TITLE) })).toBeNull();
-    expect(screen.queryByText(i18n.t("prayerDetail.playback.scope"))).toBeNull();
     expect(screen.queryByRole("header", { name: SECTION })).toBeNull();
   });
 });
@@ -74,30 +74,18 @@ describe("PlaybackRow on Android", () => {
     expect(screen.getByRole("button", { name: `${TITLE}, ${i18n.t(summaryKey)}` })).toBeTruthy();
   });
 
-  // The setting is global; a row inside one prayer's sheet must say so.
-  it("says it applies to all prayers", async () => {
-    setPlayback(false, false);
-    await renderRow();
-
-    expect(screen.getByText(i18n.t("prayerDetail.playback.scope"))).toBeTruthy();
-  });
-
-  // Its own header keeps it from reading as part of the section above.
-  it("heads itself as a section of its own", async () => {
+  // The setting is global, so the section's own title says it is for all prayers.
+  it("heads itself as the section for all prayers", async () => {
     setPlayback(false, false);
     await renderRow();
 
     expect(screen.getByRole("header", { name: SECTION })).toBeTruthy();
-  });
-
-  // The scope line says the same for readers, so the chip is drawn only.
-  it("tags its header as global, for the eye only", async () => {
-    setPlayback(false, false);
-    await renderRow();
-
-    const chip = i18n.t("prayerDetail.playback.global");
-    expect(screen.getByText(chip, { includeHiddenElements: true })).toBeTruthy();
-    expect(screen.queryByText(chip)).toBeNull();
+    // The title, the row's name and its summary: no chip, no scope line.
+    const texts = screen
+      .getAllByText(/\S/, { includeHiddenElements: true })
+      .filter((node) => node.props.testID !== ROUTER_PATH_ID)
+      .map((node) => node.props.children);
+    expect(texts).toEqual([SECTION, TITLE, i18n.t("prayerDetail.playback.summary.off")]);
   });
 
   it("lays its row flat inside a panel set off by its fill", async () => {
@@ -131,7 +119,7 @@ describe("PlaybackRow on Android", () => {
 
     await userEvent.press(row);
 
-    expect(screen.getByTestId("pathname")).toHaveTextContent(
+    expect(screen.getByTestId(ROUTER_PATH_ID)).toHaveTextContent(
       normalizeRoutePath(BACK_DESTINATION.SETTINGS_ATHAN_PLAYBACK.href)
     );
   });

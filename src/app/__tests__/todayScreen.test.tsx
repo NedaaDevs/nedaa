@@ -7,6 +7,9 @@ import { renderRouter, screen } from "expo-router/testing-library";
 
 import { BOWL_FRAME_PART, RHYTHM_PART } from "@/components/today/CelestialRhythm";
 import { PRAYER_GRID_PART } from "@/components/today/PrayerGrid";
+import { TODAY_HEADER_PART } from "@/components/today/TodayHeader";
+import { UPGRADE_CARD_PART } from "@/components/today/UpgradeCard";
+import { GRID_PART } from "@/components/ui/grid";
 import { FOCUS_COUNTDOWN_PART } from "@/components/today/FocusCountdown";
 import { SKY_PART } from "@/components/ui/sky-background";
 import { AppLocale, AppMode } from "@/enums/app";
@@ -17,10 +20,11 @@ import { usePreferencesStore } from "@/stores/preferences";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { controlProblems } from "@/test-helpers/controls";
 import { UTC_DAY } from "@/test-helpers/prayerDay";
-import { styleOf, type HostElement } from "@/test-helpers/text";
+import { hostNodesIn, styleOf, type HostElement } from "@/test-helpers/text";
 import { ThemeProvider } from "@/test-helpers/theme";
 import { ALARM_TYPE } from "@/constants/Alarm";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { UPGRADE_PATH_STATE } from "@/constants/UpgradePath";
 import type { ActiveAlarmInfo } from "@/utils/activeAlarmDetector";
 import type { HijriDate } from "@/utils/date";
 import { TODAY_SCREEN_PART, TODAY_STYLE } from "@/constants/Today";
@@ -81,7 +85,12 @@ describe("Today", () => {
     mockActiveAlarm = null;
     jest.useFakeTimers({ now: new Date("2026-09-23T14:02:00.000Z") });
     await act(() => i18n.changeLanguage(AppLocale.EN));
-    useAppStore.setState({ mode: AppMode.LIGHT, locale: AppLocale.EN, hijriDaysOffset: 0 });
+    useAppStore.setState({
+      mode: AppMode.LIGHT,
+      locale: AppLocale.EN,
+      hijriDaysOffset: 0,
+      upgradePath: UPGRADE_PATH_STATE.PENDING,
+    });
     usePreferencesStore.setState({
       showImportantDaysOnHome: false,
       todayStyle: TODAY_STYLE.BOWL,
@@ -130,12 +139,6 @@ describe("Today", () => {
     expect(within(scroll).getByRole("button", { name })).toBe(banner);
   });
 
-  it("heads the screen with the Hijri date", async () => {
-    await renderToday();
-
-    expect(screen.getByRole("header", { name: `12 ${i18n.t("hijriMonths.3")} 1448` })).toBeTruthy();
-  });
-
   it.each([
     [false, 0],
     [true, 1],
@@ -170,18 +173,6 @@ describe("Today", () => {
     expect(card.props.accessibilityState).toMatchObject({ selected: true });
   });
 
-  // Sunrise shows once: the quiet sixth cell, not again under other times.
-  it("shows sunrise once, beside the prayers", async () => {
-    await renderToday();
-    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
-
-    await user.press(screen.getByRole("button", { name: i18n.t("otherTimings.title") }));
-
-    expect(
-      screen.getAllByText(i18n.t("otherTimings.sunrise"), { includeHiddenElements: true })
-    ).toHaveLength(1);
-  });
-
   // The air does the separating: a wide gutter, more room around what matters.
   it("sets the gutter, the hero's air and the day's tighter rhythm", async () => {
     await renderToday();
@@ -212,6 +203,78 @@ describe("Today", () => {
     await renderToday();
 
     expect(screen.queryAllByTestId(PRAYER_GRID_PART.BAR, hidden)).toHaveLength(0);
+  });
+
+  // What the day shows holds in either style the person picked.
+  describe.each(Object.values(TODAY_STYLE))("in the %s style", (todayStyle) => {
+    beforeEach(() => usePreferencesStore.setState({ todayStyle }));
+
+    it("heads the screen with the Hijri date", async () => {
+      await renderToday();
+
+      expect(
+        screen.getByRole("header", { name: `12 ${i18n.t("hijriMonths.3")} 1448` })
+      ).toBeTruthy();
+    });
+
+    it("names the next prayer once in the countdown", async () => {
+      await renderToday();
+      const focus = screen.getByTestId(TODAY_SCREEN_PART.FOCUS);
+
+      expect(within(focus).getAllByText(i18n.t("prayerTimes.asr"))).toHaveLength(1);
+      expect(within(focus).getAllByText(i18n.t("today.focus.untilAthan"), hidden)).not.toHaveLength(
+        0
+      );
+    });
+
+    // Five cards in two columns leave Isha alone, so it takes the whole row.
+    it("draws the five prayers, Isha across the last row", async () => {
+      await renderToday();
+      const cells = screen.getAllByTestId(GRID_PART.ITEM);
+
+      expect(cells).toHaveLength(5);
+      expect(cells[4]).toHaveStyle({ width: "100%" });
+    });
+
+    it("makes the city row a button named for the city", async () => {
+      await renderToday();
+
+      expect(screen.getByRole("button", { name: /Makkah/ })).toBe(
+        screen.getByTestId(TODAY_HEADER_PART.PLACE)
+      );
+    });
+
+    // Sunrise shows once: on the closed Other Times row, never among the prayers.
+    it("shows sunrise once, on the closed Other Times row", async () => {
+      await renderToday();
+      const sunrise = () =>
+        screen.getAllByText(i18n.t("otherTimings.sunrise"), { includeHiddenElements: true });
+
+      expect(sunrise()).toHaveLength(1);
+      await userEvent
+        .setup({ advanceTimers: jest.advanceTimersByTime })
+        .press(
+          screen.getByRole("button", { name: new RegExp(`^${i18n.t("otherTimings.title")}`) })
+        );
+      expect(sunrise()).toHaveLength(1);
+    });
+
+    // The day's prayers come first; the invitation to upgrade waits below them.
+    it("sets the upgrade card below the prayer cards", async () => {
+      useAppStore.setState({ upgradePath: UPGRADE_PATH_STATE.LATER });
+      await renderToday();
+      const ids = hostNodesIn(screen.getByTestId(TODAY_SCREEN_PART.DAY)).flatMap((node) =>
+        node.props.testID ? [String(node.props.testID)] : []
+      );
+
+      expect(ids.indexOf(UPGRADE_CARD_PART.FRAME)).toBeGreaterThan(ids.lastIndexOf(GRID_PART.ITEM));
+    });
+
+    it("gives every control a role, a name and a 44pt target", async () => {
+      await renderToday();
+
+      expect(controlProblems()).toEqual([]);
+    });
   });
 
   // The simple style: no bowl, the countdown in its row, a bar on the lit card.
@@ -248,12 +311,6 @@ describe("Today", () => {
 
       expect(screen.getAllByTestId(PRAYER_GRID_PART.BAR, hidden)).toHaveLength(1);
       expect(within(asr).getByTestId(PRAYER_GRID_PART.BAR, hidden)).toBeTruthy();
-    });
-
-    it("gives every control a role, a name and a 44pt target", async () => {
-      await renderToday();
-
-      expect(controlProblems()).toEqual([]);
     });
   });
 

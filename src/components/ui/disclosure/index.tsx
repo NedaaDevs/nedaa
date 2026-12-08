@@ -6,8 +6,10 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
+import { useTranslation } from "react-i18next";
 import { ChevronDown } from "lucide-react-native";
 
+import { HStack } from "@/components/ui/hstack";
 import { Icon } from "@/components/ui/icon";
 import { Pressable } from "@/components/ui/pressable";
 import { Text } from "@/components/ui/text";
@@ -33,11 +35,20 @@ type Props = {
   defaultOpen?: boolean;
   /** A secondary door: a muted summary and no rule, the gap separating it. */
   quiet?: boolean;
+  /** Drawn on the closed row before the chevron, and said after the title. */
+  summary?: { content: ReactNode; spoken: string };
   children: ReactNode;
 };
 
 /** A summary row that opens a body below it, the body growing to its height. */
-export const Disclosure = ({ title, defaultOpen = false, quiet = false, children }: Props) => {
+export const Disclosure = ({
+  title,
+  defaultOpen = false,
+  quiet = false,
+  summary,
+  children,
+}: Props) => {
+  const { t } = useTranslation();
   const reduced = useReducedMotion();
   const [open, setOpen] = useState(defaultOpen);
   const [height, setHeight] = useState(0);
@@ -60,7 +71,9 @@ export const Disclosure = ({ title, defaultOpen = false, quiet = false, children
       borderColor={quiet ? undefined : "$hairline"}>
       <Pressable
         onPress={() => setOpen((value) => !value)}
-        accessibilityLabel={title}
+        accessibilityLabel={
+          summary ? t("a11y.join", { first: title, second: summary.spoken }) : title
+        }
         accessibilityState={{ expanded: open }}
         flexDirection="row"
         alignItems="center"
@@ -69,13 +82,16 @@ export const Disclosure = ({ title, defaultOpen = false, quiet = false, children
         <Text size="md" typography="helper" fontWeight="600" color={quiet ? "$mutedSky" : "$fg"}>
           {title}
         </Text>
-        <Animated.View testID={DISCLOSURE_PART.CHEVRON} style={chevron}>
-          <Icon
-            as={ChevronDown}
-            size={quiet ? "sm" : "lg"}
-            color={quiet ? "$mutedSky" : "$muted"}
-          />
-        </Animated.View>
+        <HStack alignItems="center" gap="$2" flexShrink={1}>
+          {summary?.content}
+          <Animated.View testID={DISCLOSURE_PART.CHEVRON} style={chevron}>
+            <Icon
+              as={ChevronDown}
+              size={quiet ? "sm" : "lg"}
+              color={quiet ? "$mutedSky" : "$muted"}
+            />
+          </Animated.View>
+        </HStack>
       </Pressable>
       <Animated.View
         testID={DISCLOSURE_PART.BODY}

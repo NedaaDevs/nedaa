@@ -1,7 +1,7 @@
 import { PRAYER_CARD_STATE } from "@/constants/PrayerCard";
 import { OTHER_TIMING, PRAYER_ID } from "@/constants/Prayer";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
-import { prayerCards } from "@/utils/prayerCards";
+import { isLitCard, prayerCards } from "@/utils/prayerCards";
 
 const DAY: DayPrayerTimes = {
   date: 20260923,
@@ -141,5 +141,15 @@ describe("prayerCards", () => {
     it("has none before the day's first prayer", () => {
       expect(at("03:00").progress).toBeNull();
     });
+  });
+});
+
+describe("isLitCard", () => {
+  it("lights the prayer just come in and the one coming, nothing else", () => {
+    const lit = Object.values(PRAYER_CARD_STATE).filter((state) =>
+      isLitCard({ id: PRAYER_ID.ASR, time: "", state })
+    );
+
+    expect(lit).toEqual([PRAYER_CARD_STATE.CURRENT, PRAYER_CARD_STATE.NEXT]);
   });
 });

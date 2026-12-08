@@ -1,6 +1,7 @@
-import { act, screen, userEvent } from "@testing-library/react-native";
+import { act, screen, userEvent, within } from "@testing-library/react-native";
 
 import { PrayerDetailHero } from "@/components/prayer-detail/PrayerDetailHero";
+import { PRAYER_COUNT_PART } from "@/components/today/PrayerCount";
 import { COUNTDOWN_PART } from "@/components/ui/countdown";
 import { OTHER_TIMING, PRAYER_ID, type PrayerId } from "@/constants/Prayer";
 import { AppLocale } from "@/enums/app";
@@ -11,6 +12,7 @@ import { usePreferencesStore } from "@/stores/preferences";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { controlProblems } from "@/test-helpers/controls";
 import { RIYADH_DAY, riyadhAt } from "@/test-helpers/prayerDay";
+import { fontSizeOf, hostNodesIn, styleOf } from "@/test-helpers/text";
 import { renderWithTheme } from "@/test-helpers/theme";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 import { formatPrayerTime } from "@/utils/date";
@@ -73,6 +75,15 @@ describe("PrayerDetailHero", () => {
     jest.restoreAllMocks();
   });
 
+  // The caption sits under the figure at the start edge, not centred on the row.
+  it("sets the count and its caption at the start edge", async () => {
+    await renderAt("2026-09-23", "10:00", PRAYER_ID.ASR);
+
+    expect(within(toggle()).getByTestId(PRAYER_COUNT_PART.ROOT)).toHaveStyle({
+      alignItems: "flex-start",
+    });
+  });
+
   it("names the prayer inside the sheet's title", async () => {
     await renderAt("2026-09-23", "14:02", PRAYER_ID.ASR);
 
@@ -99,7 +110,25 @@ describe("PrayerDetailHero", () => {
       locale: AppLocale.EN,
       use24HourTime,
     });
-    expect(screen.getByText(time)).toBeOnTheScreen();
+    // The digits lead; AM or PM sits beside them, smaller.
+    expect(screen.getByText(time.split(" ")[0])).toHaveStyle({ fontSize: fontSizeOf("figure") });
+    if (!use24HourTime) expect(screen.queryByText(time)).not.toBeOnTheScreen();
+  });
+
+  it("sets the name as the sheet's heading, above its time", async () => {
+    await renderAt("2026-09-23", "14:02", PRAYER_ID.ASR);
+    const time = formatPrayerTime(day("2026-09-23").timings[PRAYER_ID.ASR], "UTC", {
+      locale: AppLocale.EN,
+      use24HourTime: false,
+    });
+    const order = hostNodesIn(screen.root!);
+
+    expect(within(title()).getByText(name("prayerTimes.asr"))).toHaveStyle({
+      fontSize: fontSizeOf("heading"),
+    });
+    expect(order.indexOf(title())).toBeLessThan(
+      order.indexOf(screen.getByText(time.split(" ")[0]))
+    );
   });
 
   it("shows the time in the chosen digits", async () => {
@@ -111,7 +140,8 @@ describe("PrayerDetailHero", () => {
       locale: AppLocale.AR,
       use24HourTime: false,
     });
-    expect(screen.getByText(localizeDigits(time, AppLocale.AR, false))).toBeOnTheScreen();
+    const shown = localizeDigits(time, AppLocale.AR, false).split(" ")[0];
+    expect(screen.getByText(shown)).toBeOnTheScreen();
   });
 
   // Arabic speech rewrites clock digits, so labels speak the time in words.
@@ -122,7 +152,9 @@ describe("PrayerDetailHero", () => {
     try {
       await renderAt("2026-09-23", "14:02", PRAYER_ID.MAGHRIB);
 
-      expect(screen.getByText("٦:٠٥ م")).toHaveAccessibleName("السادسة و٥ دقائق مساءً");
+      expect(screen.getByLabelText("السادسة و٥ دقائق مساءً")).toContainElement(
+        screen.getByText("٦:٠٥")
+      );
     } finally {
       await act(() => i18n.changeLanguage(AppLocale.EN));
     }
@@ -142,7 +174,9 @@ describe("PrayerDetailHero", () => {
       });
       await renderWithTheme(<PrayerDetailHero prayerId={PRAYER_ID.MAGHRIB} />);
 
-      expect(screen.getByText("٥:٤٠ م")).toHaveAccessibleName("الخامسة و٤٠ دقيقة مساءً");
+      expect(screen.getByLabelText("الخامسة و٤٠ دقيقة مساءً")).toContainElement(
+        screen.getByText("٥:٤٠")
+      );
     } finally {
       await act(() => i18n.changeLanguage(AppLocale.EN));
     }
@@ -158,11 +192,18 @@ describe("PrayerDetailHero", () => {
     expect(toggle().props.accessibilityHint).toBe(name("a11y.today.showElapsed"));
     // The same reels and rolling caption as Today's figure.
     expect(screen.getByTestId(COUNTDOWN_PART.ROW, { includeHiddenElements: true })).toBeTruthy();
+    // The name is the heading, so the caption names the athan instead.
     expect(
-      screen.getAllByText(i18n.t("today.focus.until", { prayer: name("prayerTimes.asr") }), {
-        includeHiddenElements: true,
-      }).length
+      screen.getAllByText(i18n.t("today.focus.untilAthan"), { includeHiddenElements: true }).length
     ).toBeGreaterThan(0);
+  });
+
+  // The count is a line of the hero, not a panel set apart from it.
+  it("draws the count with no panel behind it", async () => {
+    await renderAt("2026-09-23", "14:02", PRAYER_ID.ASR);
+
+    expect(styleOf(toggle()).backgroundColor).toBeUndefined();
+    expect(toggle()).toHaveStyle({ minHeight: 44 });
   });
 
   it("counts up from a prayer already in, and flips to its next time", async () => {

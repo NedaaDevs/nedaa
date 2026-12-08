@@ -33,6 +33,27 @@ type Rule = {
 
 const ONE_RENDERER: readonly Rule[] = [
   { concept: "a prayer's count figure", shows: /\bformatCount\(/, drawsWith: /<Countdown\b/ },
+  // Today's cards and the prayer's sheet draw a prayer's time alike.
+  {
+    concept: "a prayer's time as a figure and its AM/PM mark",
+    shows: /\busePrayerCardText\(/,
+    within: /^(app|components)\//,
+    drawsWith: /<ClockFigure\b/,
+    home: "components/today/ClockFigure.tsx",
+    fails: {
+      path: "components/today/Fixture.tsx",
+      text: "const { figure } = usePrayerCardText()(card, day);",
+    },
+  },
+  // Today's hero and the prayer's sheet caption the count alike.
+  {
+    concept: "the caption under a prayer's count",
+    shows: /"today\.focus\.(until|since)(Athan)?"|<PrayerCount\b/,
+    within: /^(app|components)\//,
+    drawsWith: /<PrayerCount\b/,
+    home: "components/today/PrayerCount.tsx",
+    never: /"today\.focus\.(until|since)(Athan)?"/,
+  },
   // More and the Settings root both show which alarms are on.
   {
     concept: "the alarms that are on",

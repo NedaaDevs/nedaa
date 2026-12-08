@@ -58,8 +58,8 @@ export default function MainScreen() {
               <SkyOccluder>
                 <LocationNotice />
               </SkyOccluder>
-              <UpgradeCard />
               <PrayerGrid selected={detail.prayerId} onSelect={detail.open} progress={!bowl} />
+              <UpgradeCard />
               <OtherTimes />
               <PrayerTimesState />
               {showOccasions ? <ComingOccasions surface={OCCASIONS_SURFACE.TODAY} /> : null}

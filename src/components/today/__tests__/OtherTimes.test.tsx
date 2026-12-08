@@ -7,9 +7,8 @@ import { DISCLOSURE_PART } from "@/components/ui/disclosure";
 import {
   OTHER_TIME_LABEL_KEY,
   OTHER_TIMING,
-  OTHER_TIMING_NAMES,
-  TODAY_OTHER_TIMES,
   PRAYER_ID,
+  TODAY_NIGHT_TIMES,
 } from "@/constants/Prayer";
 import { AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
@@ -20,6 +19,7 @@ import { RIYADH_DAY, riyadhAt } from "@/test-helpers/prayerDay";
 import { renderWithTheme } from "@/test-helpers/theme";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 import { formatPrayerTime } from "@/utils/date";
+import { todayOtherTimes } from "@/utils/todayOtherTimes";
 import { controlProblems } from "@/test-helpers/controls";
 import { fontSizeOf } from "@/test-helpers/text";
 
@@ -40,11 +40,15 @@ const DAY: DayPrayerTimes = {
     [PRAYER_ID.FAJR]: "2026-09-23T04:30:00.000Z",
     [PRAYER_ID.DHUHR]: "2026-09-23T12:00:00.000Z",
     [PRAYER_ID.ASR]: "2026-09-23T15:20:00.000Z",
-    [PRAYER_ID.MAGHRIB]: "2026-09-23T18:05:00.000Z",
+    // Set apart from sunset, so the list keeps sunset.
+    [PRAYER_ID.MAGHRIB]: "2026-09-23T18:08:00.000Z",
     [PRAYER_ID.ISHA]: "2026-09-23T19:25:00.000Z",
   },
   otherTimings: OTHER as DayPrayerTimes["otherTimings"],
 };
+
+const openRow = () =>
+  screen.getByRole("button", { name: new RegExp(`^${i18n.t("otherTimings.title")}`) });
 
 describe("OtherTimes", () => {
   beforeEach(() => {
@@ -63,9 +67,9 @@ describe("OtherTimes", () => {
     await renderWithTheme(<OtherTimes />);
     const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
 
-    await user.press(screen.getByRole("button", { name: i18n.t("otherTimings.title") }));
+    await user.press(openRow());
 
-    for (const name of TODAY_OTHER_TIMES) {
+    for (const name of todayOtherTimes(DAY)) {
       const time = formatPrayerTime(OTHER[name], "UTC", {
         locale: AppLocale.EN,
         use24HourTime: false,
@@ -80,7 +84,7 @@ describe("OtherTimes", () => {
     expect(screen.getByText(i18n.t("otherTimings.title"))).toHaveStyle({
       fontSize: fontSizeOf("md"),
     });
-    for (const name of TODAY_OTHER_TIMES) {
+    for (const name of todayOtherTimes(DAY)) {
       const time = formatPrayerTime(OTHER[name], "UTC", {
         locale: AppLocale.EN,
         use24HourTime: false,
@@ -101,7 +105,7 @@ describe("OtherTimes", () => {
     try {
       await renderWithTheme(<OtherTimes />);
       const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
-      await user.press(screen.getByRole("button", { name: i18n.t("otherTimings.title") }));
+      await user.press(openRow());
 
       const sunset = i18n.t(OTHER_TIME_LABEL_KEY[OTHER_TIMING.SUNSET]);
       const label = i18n.t("a11y.join", { first: sunset, second: "السادسة و٥ دقائق مساءً" });
@@ -116,12 +120,17 @@ describe("OtherTimes", () => {
     useAppStore.setState({ locale: AppLocale.AR });
     usePreferencesStore.setState({ useWesternNumerals: false });
     jest.setSystemTime(new Date(riyadhAt("12:00")));
-    usePrayerTimesStore.setState({ todayTimings: RIYADH_DAY });
+    usePrayerTimesStore.setState({
+      todayTimings: {
+        ...RIYADH_DAY,
+        timings: { ...RIYADH_DAY.timings, [PRAYER_ID.MAGHRIB]: riyadhAt("17:43") },
+      },
+    });
     await act(() => i18n.changeLanguage(AppLocale.AR));
     try {
       await renderWithTheme(<OtherTimes />);
       const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
-      await user.press(screen.getByRole("button", { name: i18n.t("otherTimings.title") }));
+      await user.press(openRow());
 
       const sunset = i18n.t(OTHER_TIME_LABEL_KEY[OTHER_TIMING.SUNSET]);
       const label = i18n.t("a11y.join", { first: sunset, second: "الخامسة و٤٠ دقيقة مساءً" });
@@ -135,7 +144,7 @@ describe("OtherTimes", () => {
   it("lets a long name wrap, never truncating", async () => {
     await renderWithTheme(<OtherTimes />);
 
-    for (const name of TODAY_OTHER_TIMES) {
+    for (const name of todayOtherTimes(DAY)) {
       expect(
         screen.getByText(i18n.t(OTHER_TIME_LABEL_KEY[name]), { includeHiddenElements: true }).props
           .numberOfLines
@@ -143,18 +152,42 @@ describe("OtherTimes", () => {
     }
   });
 
-  // Sunrise has its own quiet cell among the prayers, so the list omits it.
-  it("lists every other time but sunrise", async () => {
+  it("shows sunrise on the closed row, said with the title", async () => {
     await renderWithTheme(<OtherTimes />);
-    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    const sunrise = formatPrayerTime(OTHER[OTHER_TIMING.SUNRISE], "UTC", {
+      locale: AppLocale.EN,
+      use24HourTime: false,
+    });
 
-    await user.press(screen.getByRole("button", { name: i18n.t("otherTimings.title") }));
+    expect(screen.getByText(sunrise)).toBeOnTheScreen();
+    expect(screen.getByText(i18n.t("otherTimings.sunrise"))).toBeOnTheScreen();
+    expect(openRow().props.accessibilityLabel).toContain(i18n.t("otherTimings.sunrise"));
+  });
 
-    expect(TODAY_OTHER_TIMES).toEqual(
-      OTHER_TIMING_NAMES.filter((name) => name !== OTHER_TIMING.SUNRISE)
+  it("lists sunset, then the night in the order it comes", async () => {
+    await renderWithTheme(<OtherTimes />);
+    await userEvent.setup({ advanceTimers: jest.advanceTimersByTime }).press(openRow());
+
+    const labels = [OTHER_TIMING.SUNSET, ...TODAY_NIGHT_TIMES].map((name) =>
+      i18n.t(OTHER_TIME_LABEL_KEY[name])
     );
+    const shown = screen
+      .getAllByText(new RegExp(labels.join("|")))
+      .map((node) => node.props.children as string);
+    expect(shown).toEqual(labels);
+  });
+
+  it("leaves sunset out when it falls in Maghrib's minute", async () => {
+    usePrayerTimesStore.setState({
+      todayTimings: {
+        ...DAY,
+        timings: { ...DAY.timings, [PRAYER_ID.MAGHRIB]: OTHER[OTHER_TIMING.SUNSET] },
+      },
+    });
+    await renderWithTheme(<OtherTimes />);
+
     expect(
-      screen.queryByText(i18n.t(OTHER_TIME_LABEL_KEY[OTHER_TIMING.SUNRISE]), {
+      screen.queryByText(i18n.t(OTHER_TIME_LABEL_KEY[OTHER_TIMING.SUNSET]), {
         includeHiddenElements: true,
       })
     ).toBeNull();
