@@ -36,10 +36,7 @@ describe("overlay-palette.tsv", () => {
   it.each(rows.filter(([, , token]) => !token.startsWith(GROUND_PREFIX)))(
     "the %s overlay's %s is the app's %s",
     (brightness, _role, token, hex) => {
-      const tokens = TOKENS[brightness as Palette.Brightness] as Record<
-        string,
-        Palette.PaletteEntry
-      >;
+      const tokens = TOKENS[brightness as Palette.Brightness] as Record<string, Palette.Colour>;
       expect(tokens[token]?.hex.toUpperCase()).toBe(hex.toUpperCase());
     }
   );

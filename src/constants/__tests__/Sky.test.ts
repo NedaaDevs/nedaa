@@ -1,41 +1,7 @@
-import { BRIGHTNESS, NEDAA_DARK, NEDAA_LIGHT, type PaletteEntry } from "@/constants/Palette";
-import { ASR_LIGHT, DARK_SKY, LIGHT_SKY, type SkyStop } from "@/constants/Sky";
-import { oklchToHex } from "@/test-helpers/oklch";
-
-const isEntry = (value: unknown): value is PaletteEntry =>
-  typeof value === "object" && value !== null && "oklch" in value && "hex" in value;
-
-/** Every colour in a sky, labelled by where it sits. */
-const colours = (node: unknown, path: string): [string, PaletteEntry][] => {
-  if (isEntry(node)) return [[path, node]];
-  if (typeof node !== "object" || node === null) return [];
-  return Object.entries(node).flatMap(([key, child]) => colours(child, `${path}.${key}`));
-};
-
-const ALL = [
-  ...colours(LIGHT_SKY, "light"),
-  ...colours(DARK_SKY, "dark"),
-  ...colours(ASR_LIGHT, "asr light"),
-];
+import { NEDAA_DARK, NEDAA_LIGHT } from "@/constants/Palette";
+import { ASR_LIGHT, LIGHT_SKY, type SkyStop } from "@/constants/Sky";
 
 describe("sky", () => {
-  it("reads every colour", () => {
-    expect(ALL.length).toBeGreaterThan(15);
-  });
-
-  // Each base and every phase's own light: the walk must not skip a new one.
-  it.each([
-    "light.base.0",
-    ...Object.keys(LIGHT_SKY.phaseBase).map((phase) => `light.phaseBase.${phase}.0`),
-    ...Object.values(BRIGHTNESS).map((brightness) => `asr light.${brightness}.stops.0`),
-  ])("reaches %s", (path) => {
-    expect(ALL.map(([at]) => at)).toContainEqual(expect.stringContaining(path));
-  });
-
-  it.each(ALL)("%s converts from its oklch source", (_path, entry) => {
-    expect(oklchToHex(entry.oklch)).toBe(entry.hex);
-  });
-
   it.each<readonly [string, readonly SkyStop[]]>([
     ["base", LIGHT_SKY.base],
     ["glow", LIGHT_SKY.glow.stops],

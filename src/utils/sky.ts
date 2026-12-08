@@ -58,7 +58,7 @@ const hexStops = (stops: readonly SkyStop[]): SceneStop[] =>
 
 /** The day's base: the phase's own daylight, else the plain sky. */
 const dayBase = (phase: Phase | undefined): SceneLinear => ({
-  angle: 180,
+  angle: LIGHT_SKY.baseAngle,
   stops: hexStops(phase && hasDayBase(phase) ? LIGHT_SKY.phaseBase[phase] : LIGHT_SKY.base),
 });
 
@@ -220,6 +220,10 @@ export const SKY_LAYERS = [
 ] as const satisfies readonly (keyof SkyScene)[];
 export type SkyLayer = (typeof SKY_LAYERS)[number];
 
+/** The moon's two discs, front first. */
+export const MOON_DISCS = ["moon", "halo"] as const;
+export type MoonDisc = (typeof MOON_DISCS)[number];
+
 // The scene as one CSS gradient list, front layer first, sized to the box.
 // A disc follows its arc while its body is up; else it rests in its corner.
 export const skyBackgroundImage = (
@@ -236,16 +240,17 @@ export const skyBackgroundImage = (
   const moonDiscs = (sky: NonNullable<SkyScene["moon"]>) => {
     const { cx, cy } = onArc(CELESTIAL_BODY.MOON, sky.moon.disc);
     const { moon: disc, moonHalo: halo, edgeFade } = sky;
-    return [
-      blurredDisc(cx, cy, disc.disc.diameter, edgeFade, disc.color.hex),
-      blurredDisc(
+    const discs: Record<MoonDisc, string> = {
+      moon: blurredDisc(cx, cy, disc.disc.diameter, edgeFade, disc.color.hex),
+      halo: blurredDisc(
         cx + halo.dx,
         cy + halo.dy,
         disc.disc.diameter + 2 * halo.spread,
         edgeFade,
         halo.color.hex
       ),
-    ];
+    };
+    return MOON_DISCS.map((name) => discs[name]);
   };
   // The glow keeps its offset from the sun, so it moves wherever the sun goes.
   const sunShift = { dx: 0, dy: 0 };

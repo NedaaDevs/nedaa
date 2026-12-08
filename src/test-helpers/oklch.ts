@@ -4,6 +4,11 @@
  * file there as a suite.
  */
 
+import type { Colour, PaletteEntry } from "@/constants/Palette";
+
+/** An app-computed colour, carrying the oklch its hex is derived from. */
+export const isSourced = (colour: Colour): colour is PaletteEntry => "oklch" in colour;
+
 export type Oklch = { l: number; c: number; h: number; alpha: number };
 
 const OKLCH = /^oklch\(\s*([\d.]+)%\s+([\d.]+)\s+([\d.]+)\s*(?:\/\s*([\d.]+%?)\s*)?\)$/i;

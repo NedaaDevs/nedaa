@@ -1,4 +1,10 @@
-import { BRIGHTNESS, type Brightness, type PaletteEntry } from "@/constants/Palette";
+import {
+  BRIGHTNESS,
+  NEDAA_DARK,
+  type Brightness,
+  type Colour,
+  type PaletteEntry,
+} from "@/constants/Palette";
 
 /** The two strings the Subha look counts repeats on. */
 export const SUBHA_STRING_KIND = { READER: "reader", FOCUS: "focus" } as const;
@@ -48,7 +54,7 @@ export type BeadMove = (typeof BEAD_MOVE)[keyof typeof BEAD_MOVE];
 
 type BeadInk = {
   readonly light: PaletteEntry;
-  readonly mid: PaletteEntry;
+  readonly mid: PaletteEntry | Colour;
   readonly edge: PaletteEntry;
 };
 
@@ -61,7 +67,7 @@ export const SUBHA_BEAD_INK = {
   },
   [BRIGHTNESS.DARK]: {
     light: { oklch: "oklch(93% 0.08 96)", hex: "#F7E8AB" },
-    mid: { oklch: "oklch(80% 0.125 92)", hex: "#DBBB56" },
+    mid: NEDAA_DARK.accent,
     edge: { oklch: "oklch(60% 0.11 80)", hex: "#A27825" },
   },
 } as const satisfies Record<Brightness, BeadInk>;

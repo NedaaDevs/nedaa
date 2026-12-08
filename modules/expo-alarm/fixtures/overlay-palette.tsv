@@ -11,7 +11,7 @@ light	HAIRLINE	hairline	#081D3614
 light	PRESSED	pressed	#081D3612
 light	TRACK	track	#081D362E
 light	ERROR	danger	#A13834
-light	WARNING	warn	#9F6B1E
+light	WARNING	warn	#6F4606
 dark	GROUND	ground.base	#04142A
 dark	GLOW	ground.glow	#08317199
 dark	CLEAR	ground.clear	#08317100

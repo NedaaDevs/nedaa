@@ -10,6 +10,7 @@
         "@expo/app-integrity": "^58.0.2",
         "@expo/vector-icons": "^15.1.1",
         "@gorhom/bottom-sheet": "^5.2.14",
+        "@nedaa/design-system": "github:NedaaDevs/design-system#968d93664fee6bec1c6e9ad615e420b48e24e805",
         "@react-native-community/datetimepicker": "9.2.1",
         "@react-native-masked-view/masked-view": "0.3.2",
         "@tamagui/animations-moti": "^2.7.7",
@@ -109,14 +110,14 @@
     },
   },
   "patchedDependencies": {
-    "@tamagui/web@2.7.7": "patches/@tamagui%2Fweb@2.7.7.patch",
-    "moti@0.30.0": "patches/moti@0.30.0.patch",
-    "@react-native-masked-view/masked-view@0.3.2": "patches/@react-native-masked-view%2Fmasked-view@0.3.2.patch",
-    "@gorhom/bottom-sheet@5.2.14": "patches/@gorhom%2Fbottom-sheet@5.2.14.patch",
-    "react-native@0.88.1": "patches/react-native@0.88.1.patch",
-    "react-native-worklets@0.13.0": "patches/react-native-worklets@0.13.0.patch",
-    "expo-file-system@58.0.13": "patches/expo-file-system@58.0.13.patch",
     "react-native-nitro-player@1.11.1": "patches/react-native-nitro-player@1.11.1.patch",
+    "react-native-worklets@0.13.0": "patches/react-native-worklets@0.13.0.patch",
+    "@tamagui/web@2.7.7": "patches/@tamagui%2Fweb@2.7.7.patch",
+    "@react-native-masked-view/masked-view@0.3.2": "patches/@react-native-masked-view%2Fmasked-view@0.3.2.patch",
+    "moti@0.30.0": "patches/moti@0.30.0.patch",
+    "react-native@0.88.1": "patches/react-native@0.88.1.patch",
+    "@gorhom/bottom-sheet@5.2.14": "patches/@gorhom%2Fbottom-sheet@5.2.14.patch",
+    "expo-file-system@58.0.13": "patches/expo-file-system@58.0.13.patch",
   },
   "packages": {
     "2g": ["2g@1.0.1", "", { "peerDependencies": { "typescript": ">=5.8.0" }, "optionalPeers": ["typescript"], "bin": { "2g": "bin/cli.js" } }, "sha512-+uViadKOS/wwR4pFu5g8TPn3QHpKqoX19JHCnp8k/3cLpImdcXozwvZA6Q/5PeW3AcU8neL8faaMidBcv7o8CA=="],
@@ -606,6 +607,8 @@
     "@napi-rs/nice-win32-x64-msvc": ["@napi-rs/nice-win32-x64-msvc@1.1.1", "", { "os": "win32", "cpu": "x64" }, "sha512-vB+4G/jBQCAh0jelMTY3+kgFy00Hlx2f2/1zjMoH821IbplbWZOkLiTYXQkygNTzQJTq5cvwBDgn2ppHD+bglQ=="],
 
     "@napi-rs/wasm-runtime": ["@napi-rs/wasm-runtime@1.1.6", "", { "dependencies": { "@tybys/wasm-util": "^0.10.3" }, "peerDependencies": { "@emnapi/core": "^1.7.1", "@emnapi/runtime": "^1.7.1" } }, "sha512-ZLv/JdUfkvOy9eCnnBaGfiO+XimbjebAeO+MRQqD/B+FR1tnRN0tpKSJHRbE8sFfS6aqsXZ67TQjfwfsxULVbg=="],
+
+    "@nedaa/design-system": ["@nedaa/design-system@github:NedaaDevs/design-system#968d936", {}, "NedaaDevs-design-system-968d936", "sha512-4yyHVfqewbC0XS+hYuI8UowBm/9yRdqYBw/1zrAEdlulZiORPUWklvXZlDRdadl+XrcPtTXfS4OD/XAXNl4pdg=="],
 
     "@nodelib/fs.scandir": ["@nodelib/fs.scandir@2.1.5", "", { "dependencies": { "@nodelib/fs.stat": "2.0.5", "run-parallel": "^1.1.9" } }, "sha512-vq24Bq3ym5HEQm2NKCr3yXDwjc7vTsEThRDnkp2DK9p1uqLR+DHurm/NOTo0KG7HYHU7eppKZj3MyqYuMBf62g=="],
 

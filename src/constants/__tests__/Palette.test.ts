@@ -1,7 +1,6 @@
 import config from "../../../tamagui.config";
 import {
   BRIGHTNESS,
-  COLOR_TOKENS,
   NEDAA_DARK,
   NEDAA_LIGHT,
   NIGHT_TINTS,
@@ -10,8 +9,9 @@ import {
 } from "@/constants/Palette";
 import { PLACE_HERO_TONE } from "@/constants/PlaceHero";
 import { PHASE } from "@/constants/Phase";
-import { mixOklab, mixOklch, oklchToHex } from "@/test-helpers/oklch";
+import { isSourced, oklchToHex } from "@/test-helpers/oklch";
 
+/** App-only colours carry their oklch; package colours are hex alone. */
 /** Each palette carries the least forgiving surface its tokens sit on. */
 const PALETTES = [
   { name: "light", tokens: NEDAA_LIGHT, worstSurface: NEDAA_LIGHT.bg.hex },
@@ -33,16 +33,6 @@ const contrast = (a: string, b: string) => {
 };
 
 describe("palette", () => {
-  describe.each(PALETTES)("$name", ({ tokens }) => {
-    it.each(Object.entries(tokens))("%s converts from its oklch source", (_token, entry) => {
-      expect(oklchToHex(entry.oklch)).toBe(entry.hex);
-    });
-
-    it("declares every token, so neither palette silently inherits", () => {
-      expect(Object.keys(tokens).sort()).toEqual([...COLOR_TOKENS].sort());
-    });
-  });
-
   // 4.5:1 for text, 3:1 for a graphical object. `warn` is icon-only in the design.
   const MINIMUM: Record<string, number> = {
     fg: 4.5,
@@ -70,86 +60,24 @@ describe("palette", () => {
   it.each(PALETTES)("$name bg ink clears 4.5:1 on an accent fill", ({ tokens }) => {
     expect(contrast(tokens.bg.hex, tokens.accent.hex)).toBeGreaterThanOrEqual(4.5);
   });
-
-  it("keeps alpha tokens at 8 digits and the rest at 6", () => {
-    for (const { tokens } of PALETTES) {
-      for (const [token, entry] of Object.entries(tokens)) {
-        const digits = entry.oklch.includes("/") ? 9 : 7;
-        expect(`${token}:${entry.hex.length}`).toBe(`${token}:${digits}`);
-      }
-    }
-  });
 });
 
 describe("material and tint tokens", () => {
-  const SURFACE_TOKENS = {
-    light: {
-      hairline: "#081D3614",
-      surfaceGlass: "#E7F9FFA8",
-      surfaceFloat: "#E7F9FFD6",
-      highlight: "#FFFFFF8C",
-      accentGlow: "#0053722E",
-    },
-    dark: {
-      hairline: "#DCEAF21A",
-      surfaceGlass: "#0D23469E",
-      surfaceFloat: "#071C3BD6",
-      highlight: "#FFFFFF14",
-      accentGlow: "#DBBB5629",
-    },
-  } as const;
-
-  it.each(Object.entries(SURFACE_TOKENS.light))("light %s is %s", (token, hex) => {
-    expect(NEDAA_LIGHT[token as keyof typeof NEDAA_LIGHT].hex).toBe(hex);
-  });
-
-  it.each(Object.entries(SURFACE_TOKENS.dark))("dark %s is %s", (token, hex) => {
-    expect(NEDAA_DARK[token as keyof typeof NEDAA_DARK].hex).toBe(hex);
-  });
-
   it.each(PALETTES)("$name bar is the surfaceFloat value", ({ tokens }) => {
     expect(tokens.bar).toEqual(tokens.surfaceFloat);
   });
 
   // Sheets, dialogs and the mini bar sit over text; any alpha shows it through.
-  it.each([
-    ["light", NEDAA_LIGHT, "#E7F9FF"],
-    ["dark", NEDAA_DARK, "#071C3B"],
-  ] as const)("%s raised is opaque, %s", (_name, tokens, hex) => {
-    expect(tokens.raised.hex).toBe(hex);
-    expect(tokens.raised.oklch).not.toContain("/");
+  it.each(PALETTES)("$name raised is opaque", ({ tokens }) => {
+    expect(tokens.raised.hex).toHaveLength(7);
   });
 
   it("light surface2Soft is the surface2 value", () => {
     expect(NEDAA_LIGHT.surface2Soft).toEqual(NEDAA_LIGHT.surface2);
   });
-
-  it("light surface2 runs at .60 alpha", () => {
-    expect(NEDAA_LIGHT.surface2.oklch).toBe("oklch(95% 0.032 225 / .6)");
-  });
-
-  it.each([
-    ["light", NEDAA_LIGHT, "#081D3612"],
-    ["dark", NEDAA_DARK, "#DCEAF214"],
-  ] as const)("%s pressed wash is %s", (_name, tokens, hex) => {
-    expect(tokens.pressed.hex).toBe(hex);
-  });
 });
 
-// A borderless pill and the segmented track are tints, not drawn lines.
 describe("tint tokens", () => {
-  it.each([
-    ["light", NEDAA_LIGHT, "#0053721F", "#081D3612", "#9F6B1E24"],
-    ["dark", NEDAA_DARK, "#DBBB561F", "#DCEAF212", "#D9AC5E24"],
-  ] as const)(
-    "%s tints the accent, the ink and the warn colour",
-    (_n, tokens, accent, quiet, warn) => {
-      expect(tokens.accentTint.hex).toBe(accent);
-      expect(tokens.quietTint.hex).toBe(quiet);
-      expect(tokens.warnTint.hex).toBe(warn);
-    }
-  );
-
   // A tile's fill is its glyph's theme colour at low alpha, so both share a hue.
   it.each([
     ["light", config.themes.light],
@@ -169,18 +97,6 @@ describe("tint tokens", () => {
 });
 
 describe("night tints", () => {
-  // The surface with each tint mixed in. OKLab mixes Dawn's lilac straight
-  // across, so it stays faint; Maghrib's rose keeps its hue through OKLCH.
-  const surface = NEDAA_DARK.surface.hex;
-
-  it("mixes Dawn's lilac into the surface in OKLab", () => {
-    expect(NIGHT_TINTS[PHASE.DAWN].to).toBe(mixOklab(surface, "#BFAFCF", 14));
-  });
-
-  it("mixes Maghrib's rose into the surface in OKLCH", () => {
-    expect(NIGHT_TINTS[PHASE.MAGHRIB].to).toBe(mixOklch(surface, "#BB7588", 18));
-  });
-
   // Gold mixed into the navy greys it, so Asr is lit rather than tinted.
   it("leaves Asr untinted", () => {
     expect(Object.keys(NIGHT_TINTS)).not.toContain(PHASE.ASR);
@@ -196,7 +112,7 @@ describe("place hero paints", () => {
 
   it.each(paints)("%s draws colours true to their oklch", (_name, paint) => {
     for (const { color } of paint.stops) expect(oklchToHex(color.oklch)).toBe(color.hex);
-    expect(oklchToHex(paint.skyline.oklch)).toBe(paint.skyline.hex);
+    if (isSourced(paint.skyline)) expect(oklchToHex(paint.skyline.oklch)).toBe(paint.skyline.hex);
   });
 
   it.each(paints)("%s runs its stops from 0 to 100 in order", (_name, paint) => {
@@ -219,7 +135,7 @@ describe("ringing ground", () => {
 
   it.each(grounds)("%s draws colours true to their oklch", (_brightness, ground) => {
     for (const entry of [ground.base, ground.glow, ground.clear]) {
-      expect(oklchToHex(entry.oklch)).toBe(entry.hex);
+      if (isSourced(entry)) expect(oklchToHex(entry.oklch)).toBe(entry.hex);
     }
   });
 

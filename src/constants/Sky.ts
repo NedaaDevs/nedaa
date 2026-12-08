@@ -1,10 +1,20 @@
-// The prototype sky; `Sky.test.ts` re-derives each hex from its oklch.
-// Positions and radii are fractions of the screen box; sizes are points.
+// The sky, read from the design system's layers. Positions and radii are
+// fractions of the screen box; sizes are points.
 
-import { BRIGHTNESS, type Brightness, type PaletteEntry } from "@/constants/Palette";
+import {
+  DESIGN_DARK,
+  DESIGN_LIGHT,
+  layerOf,
+  layersOf,
+  PLAIN_SKY,
+  type DesignStop,
+  type LayerOf,
+  type SkyKey,
+} from "@/constants/DesignSystem";
+import { BRIGHTNESS, type Brightness, type Colour, type PaletteEntry } from "@/constants/Palette";
 import { PHASE, type Phase } from "@/constants/Phase";
 
-export type SkyStop = { readonly offset: number; readonly color: PaletteEntry };
+export type SkyStop = { readonly offset: number; readonly color: Colour };
 
 /** An ellipse at (cx, cy) with radii (rx, ry), as fractions of the box. */
 export type SkyEllipse = {
@@ -22,117 +32,78 @@ export type SkyDisc = {
   readonly right: number;
 };
 
-const stop = (offset: number, oklch: string, hex: string): SkyStop => ({
-  offset,
-  color: { oklch, hex },
+const stopsOf = (stops: readonly DesignStop[]): readonly SkyStop[] =>
+  stops.map(([hex, offset]) => ({ offset, color: { hex } }));
+
+const ellipseOf = ({ cx, cy, rx, ry, stops }: LayerOf<"ellipse">): SkyEllipse => ({
+  cx,
+  cy,
+  rx,
+  ry,
+  stops: stopsOf(stops),
 });
+
+const PLAIN_BASE = layerOf(DESIGN_LIGHT, PLAIN_SKY, "linear");
+
+/** Back to front: the light under the sun, then the horizon over it. */
+const [PLAIN_GLOW, PLAIN_HORIZON] = layersOf(DESIGN_LIGHT, PLAIN_SKY, "ellipse", 2);
+
+const dayBaseOf = (key: SkyKey) => stopsOf(layerOf(DESIGN_LIGHT, key, "linear").stops);
+
+/** Back to front: the wider, fainter halo, then the moon's disc over it. */
+const [HALO, MOON] = layersOf(DESIGN_DARK, PLAIN_SKY, "disc", 2);
+
+/** The moon's resting disc; the sun rests in the same place. */
+const BODY_REST = {
+  diameter: MOON.radius * 2,
+  top: MOON.top - MOON.radius,
+  right: MOON.right - MOON.radius,
+} as const;
 
 export const LIGHT_SKY = {
   /** Daylight, top to bottom: deep enough for a white sun to stand out. */
-  base: [
-    stop(0, "oklch(74% 0.115 250)", "#70B0F1"),
-    stop(0.42, "oklch(74.5% 0.115 246)", "#6BB3F1"),
-    stop(0.74, "oklch(77.5% 0.105 240)", "#74BFF2"),
-    stop(1, "oklch(80% 0.1 235)", "#7AC8F5"),
-  ],
+  base: stopsOf(PLAIN_BASE.stops),
+  /** Every day base runs at this angle. */
+  baseAngle: PLAIN_BASE.angle,
   /** Each tinted phase's own daylight, on the plain sky's stops. */
   phaseBase: {
-    /** Cool and pale, the first warmth low down. */
-    [PHASE.DAWN]: [
-      stop(0, "oklch(79% 0.075 255)", "#9ABDEB"),
-      stop(0.42, "oklch(83% 0.06 270)", "#B8C6EF"),
-      stop(0.74, "oklch(87% 0.05 320)", "#E3CAE9"),
-      stop(1, "oklch(90% 0.055 50)", "#FDD4BE"),
-    ],
-    /** A blue a little softer than the plain sky's. */
-    [PHASE.ASR]: [
-      stop(0, "oklch(73.5% 0.105 248)", "#72AFE8"),
-      stop(0.42, "oklch(76% 0.095 244)", "#7BB8E9"),
-      stop(0.74, "oklch(80% 0.08 235)", "#8AC7EA"),
-      stop(1, "oklch(84% 0.065 220)", "#9BD5E8"),
-    ],
-    /** Violet to rose to peach. */
-    [PHASE.MAGHRIB]: [
-      stop(0, "oklch(74% 0.1 265)", "#8CAAEB"),
-      stop(0.42, "oklch(74.5% 0.095 300)", "#B59FE0"),
-      stop(0.74, "oklch(80% 0.09 345)", "#E8A7CB"),
-      stop(1, "oklch(87% 0.085 55)", "#FFC7A1"),
-    ],
+    [PHASE.DAWN]: dayBaseOf("sky.dawn"),
+    [PHASE.ASR]: dayBaseOf("sky.asr"),
+    [PHASE.MAGHRIB]: dayBaseOf("sky.maghrib"),
   },
   /** Warm light spread under the sun. */
-  glow: {
-    cx: 0.72,
-    cy: -0.1,
-    rx: 1.2,
-    ry: 0.72,
-    stops: [
-      stop(0, "oklch(97.5% 0.075 97 / .48)", "#FFF8D67A"),
-      stop(0.44, "oklch(96.5% 0.045 90 / .2)", "#FFF3D233"),
-      stop(0.7, "oklch(96.5% 0.04 90 / 0)", "#FEF3D600"),
-    ],
-  },
+  glow: ellipseOf(PLAIN_GLOW),
   /** Cool light rising from the bottom-left corner. */
-  horizon: {
-    cx: 0.06,
-    cy: 1.06,
-    rx: 0.95,
-    ry: 0.62,
-    stops: [
-      stop(0, "oklch(93% 0.052 196 / .42)", "#C0F3F36B"),
-      stop(0.58, "oklch(93% 0.04 200 / 0)", "#CAF1F200"),
-    ],
-  },
-  /** Where the sun rests while the moon is up. */
-  sun: { disc: { diameter: 224, top: -78, right: -34 } },
-
+  horizon: ellipseOf(PLAIN_HORIZON),
+  /** Where the sun rests while the moon is up; the package has no sun layer. */
+  sun: { disc: BODY_REST },
   /** Tints both side edges, the first stop at the reading-start edge. */
-  edgeWash: [
-    stop(0, "oklch(60% 0.07 295 / .14)", "#8378A624"),
-    stop(0.12, "oklch(75% 0.06 315 / .12)", "#BDA3C91F"),
-    stop(0.34, "oklch(99% 0 0 / 0)", "#FCFCFC00"),
-    stop(0.64, "oklch(99% 0 0 / 0)", "#FCFCFC00"),
-    stop(0.8, "oklch(72% 0.09 355 / .14)", "#D28DA724"),
-    stop(0.96, "oklch(42% 0.07 275 / .16)", "#424A7329"),
-  ],
+  edgeWash: stopsOf(layerOf(DESIGN_LIGHT, PLAIN_SKY, "wash").stops),
 } as const;
 
 /** Asr's gold light, low on the reading-end side; fixed, not following the sun. */
-const ASR_LIGHT_SHAPE = { cx: 0.72, cy: 0.35, rx: 1.2, ry: 0.72 } as const;
-
 export const ASR_LIGHT: Record<Brightness, SkyEllipse> = {
-  [BRIGHTNESS.LIGHT]: {
-    ...ASR_LIGHT_SHAPE,
-    stops: [
-      stop(0, "oklch(90% 0.11 85 / .6)", "#FFD98899"),
-      stop(0.44, "oklch(90% 0.08 85 / .22)", "#F7DBA138"),
-      stop(0.7, "oklch(90% 0.08 85 / 0)", "#F7DBA100"),
-    ],
-  },
+  // Back to front: Asr's own light, then the horizon.
+  [BRIGHTNESS.LIGHT]: ellipseOf(layersOf(DESIGN_LIGHT, "sky.asr", "ellipse", 2)[0]),
   // Lit, not mixed: gold mixed into the navy greys it.
-  [BRIGHTNESS.DARK]: {
-    ...ASR_LIGHT_SHAPE,
-    stops: [
-      stop(0, "oklch(78% 0.11 85 / .14)", "#D8B26024"),
-      stop(0.7, "oklch(78% 0.11 85 / 0)", "#D8B26000"),
-    ],
-  },
+  [BRIGHTNESS.DARK]: ellipseOf(layerOf(DESIGN_DARK, "sky.asr", "ellipse")),
 };
 
 export const DARK_SKY = {
   /** A soft-edged disc where the light sky has its sun. */
   moon: {
-    disc: { diameter: 224, top: -78, right: -34 },
-    color: { oklch: "oklch(33% 0.12 260 / .55)", hex: "#0831718C" },
+    disc: BODY_REST,
+    color: { hex: MOON.color },
   },
   /** A wider, fainter disc offset down and toward the start of the moon. */
   moonHalo: {
-    dx: -52,
-    dy: 80,
-    spread: 26,
-    color: { oklch: "oklch(28% 0.075 275 / .24)", hex: "#1F244D3D" },
+    dx: MOON.right - HALO.right,
+    dy: HALO.top - MOON.top,
+    spread: HALO.radius - MOON.radius,
+    color: { hex: HALO.color },
   },
   /** How far each disc's edge fades, in points either side of it. */
-  edgeFade: 28,
+  edgeFade: MOON.fade,
 } as const;
 
 /** A sun or moon behind text fades to this, so the text stays legible. */
