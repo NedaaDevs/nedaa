@@ -4,7 +4,7 @@
  * other. Stylesheets read the hex; React Native cannot parse oklch.
  */
 
-import { PHASE } from "@/constants/Phase";
+import { PHASE, type Phase } from "@/constants/Phase";
 import { PLACE_HERO_TONE, type PlaceHeroTone } from "@/constants/PlaceHero";
 
 export type PaletteEntry = { readonly oklch: string; readonly hex: string };
@@ -31,7 +31,7 @@ export const NEDAA_LIGHT = {
   fg: { oklch: "oklch(23% 0.055 254)", hex: "#081D36" },
   muted: { oklch: "oklch(45% 0.05 240)", hex: "#3B596E" },
   /** Muted text on the deeper day sky, where `muted` falls to 3:1. */
-  mutedSky: { oklch: "oklch(35% 0.05 240)", hex: "#203E52" },
+  mutedSky: { oklch: "oklch(32% 0.05 240)", hex: "#18364A" },
   /** Row separators and inset rings; resting surfaces draw this, not `border`. */
   hairline: { oklch: "oklch(23% 0.055 254 / .08)", hex: "#081D3614" },
   /** A resting card or list group. */
@@ -42,8 +42,10 @@ export const NEDAA_LIGHT = {
   highlight: { oklch: "oklch(100% 0 0 / .55)", hex: "#FFFFFF8C" },
   /** Shadow colour of the next-prayer card and the primary button. */
   accentGlow: { oklch: "oklch(41.5% 0.09 232 / .18)", hex: "#0053722E" },
-  /** Inputs, the compact segmented choice and focus rings. */
+  /** The compact segmented choice and focus rings. */
   border: { oklch: "oklch(80% 0.045 230)", hex: "#A1C4D5" },
+  /** A text field's edge: 3:1 on the field over every sky. */
+  fieldBorder: { oklch: "oklch(62% 0.05 235)", hex: "#698CA0" },
   accent: { oklch: "oklch(41.5% 0.09 232)", hex: "#005372" },
   accentSoft: { oklch: "oklch(93% 0.03 220)", hex: "#D3EDF6" },
   /** Outline of a chosen pill: the accent at half strength. */
@@ -97,13 +99,14 @@ export const NEDAA_DARK = {
   shadow: { oklch: "oklch(5% 0.03 260 / .5)", hex: "#00000280" },
   fg: { oklch: "oklch(93% 0.018 230)", hex: "#DCEAF2" },
   muted: { oklch: "oklch(72% 0.035 245)", hex: "#93A7BA" },
-  mutedSky: { oklch: "oklch(72% 0.035 245)", hex: "#93A7BA" },
+  mutedSky: { oklch: "oklch(73% 0.035 245)", hex: "#96ABBD" },
   hairline: { oklch: "oklch(93% 0.018 230 / .10)", hex: "#DCEAF21A" },
   surfaceGlass: { oklch: "oklch(26% 0.072 260 / .62)", hex: "#0D23469E" },
   surfaceFloat: DARK_SURFACE_FLOAT,
   highlight: { oklch: "oklch(100% 0 0 / .08)", hex: "#FFFFFF14" },
   accentGlow: { oklch: "oklch(80% 0.125 92 / .16)", hex: "#DBBB5629" },
   border: { oklch: "oklch(37% 0.055 257)", hex: "#2D415D" },
+  fieldBorder: { oklch: "oklch(52% 0.05 250)", hex: "#536B85" },
   accent: { oklch: "oklch(80% 0.125 92)", hex: "#DBBB56" },
   accentSoft: { oklch: "oklch(33% 0.055 85)", hex: "#423310" },
   accentEdge: { oklch: "oklch(80% 0.125 92 / .52)", hex: "#DBBB5685" },
@@ -194,69 +197,17 @@ export const legacyThemeKeys = (
     Object.entries(LEGACY_THEME_KEYS).map(([key, token]) => [key, palette[token].hex])
   ) as Record<LegacyThemeKey, string>;
 
-/** The phases whose sky carries a tint; day and night keep the plain surface. */
-type TintedPhase = typeof PHASE.DAWN | typeof PHASE.ASR | typeof PHASE.MAGHRIB;
-
 export const BRIGHTNESS = { LIGHT: "light", DARK: "dark" } as const;
 export type Brightness = (typeof BRIGHTNESS)[keyof typeof BRIGHTNESS];
 
-/** The light tinted skies' ground, which level-3 text is checked against. */
-const SKY_TINT_GROUND = { oklch: "oklch(95% 0.032 225 / .72)", hex: "#D9F4FFB8" } as const;
+/** A night phase's gradient: the dark surface into `to`, at `angle` degrees. */
+type NightTint = { angle: number; to: string };
 
-type PhaseGradient = {
-  angle: number;
-  /** The colour the gradient starts from. */
-  from: PaletteEntry;
-  /** The tint mixed into `base`; `to` is the result, re-derived by the test. */
-  base: PaletteEntry;
-  tint: string;
-  percent: number;
-  to: string;
-};
-
-/** `null` where the design tints nothing and the surface shows plain. */
-export const PHASE_GRADIENTS: Record<TintedPhase, Record<Brightness, PhaseGradient | null>> = {
-  [PHASE.ASR]: {
-    light: {
-      angle: 140,
-      from: SKY_TINT_GROUND,
-      base: SKY_TINT_GROUND,
-      tint: "#EAD095",
-      percent: 22,
-      to: "#C5F1F0C8",
-    },
-    dark: null,
-  },
-  [PHASE.MAGHRIB]: {
-    light: {
-      angle: 150,
-      from: NEDAA_LIGHT.surface,
-      base: NEDAA_LIGHT.surface,
-      tint: "#BB7588",
-      percent: 18,
-      to: "#CEE3F6EB",
-    },
-    dark: {
-      angle: 150,
-      from: NEDAA_DARK.surface,
-      base: NEDAA_DARK.surface,
-      tint: "#BB7588",
-      percent: 18,
-      to: "#262A52",
-    },
-  },
-  [PHASE.DAWN]: {
-    light: {
-      angle: 160,
-      from: SKY_TINT_GROUND,
-      base: NEDAA_LIGHT.surface,
-      tint: "#BFAFCF",
-      percent: 18,
-      to: "#D9ECF8EB",
-    },
-    dark: null,
-  },
-};
+/** The night phases drawn as a gradient; the test re-derives each `to`. */
+export const NIGHT_TINTS = {
+  [PHASE.DAWN]: { angle: 160, to: "#1F2F4E" },
+  [PHASE.MAGHRIB]: { angle: 150, to: "#262A52" },
+} as const satisfies Partial<Record<Phase, NightTint>>;
 
 /** One gradient stop: a colour and where it sits along the line, in percent. */
 type HeroStop = { color: PaletteEntry; at: number };

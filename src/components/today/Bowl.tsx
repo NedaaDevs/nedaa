@@ -13,7 +13,7 @@ import { BOWL, TICK_STATE } from "@/constants/Timeline";
 import { useRTL } from "@/contexts/RTLContext";
 import { useTextScale } from "@/hooks/useTextScale";
 import { bowlFootRoom, bowlPath, bowlPoint } from "@/utils/bowl";
-import type { RhythmLine, RhythmMark } from "@/utils/rhythm";
+import type { RhythmLine, RhythmMark, RhythmTimingId } from "@/utils/rhythm";
 
 export const BOWL_PART = {
   ROOT: "bowl",
@@ -61,7 +61,7 @@ export const Bowl = ({ line, width, height, selected, body, feet }: Props) => {
   const frame = { width, height, footRoom: bowlFootRoom(textScale) };
   const at = (share: number) => bowlPoint(share, frame, isRTL);
   const path = (from: number, to: number) => bowlPath(from, to, frame, isRTL);
-  const shareOf = (id: PrayerId) => line.marks.find((mark) => mark.id === id)?.share ?? 0;
+  const shareOf = (id: RhythmTimingId) => line.marks.find((mark) => mark.id === id)?.share ?? 0;
 
   // By day the rim is lit behind the body; by night, from the body to Isha.
   const [litFrom, litTo] = line.night ? [line.now, 1] : [0, line.now];
@@ -69,6 +69,13 @@ export const Bowl = ({ line, width, height, selected, body, feet }: Props) => {
     line.night ?? line.marks.filter(({ id }) => id !== PRAYER_ID.FAJR && id !== PRAYER_ID.ISHA);
   const feetMarks = [PRAYER_ID.FAJR, PRAYER_ID.ISHA] as const;
   const now = at(line.now);
+  // The moon rides the rim by night and on a dark sky by day. Between a foot
+  // and its nearest mark, sunrise or Maghrib, it sits over that foot's name.
+  const moon = body?.body === CELESTIAL_BODY.MOON;
+  const underMoon = {
+    start: moon && line.now < shareOf(OTHER_TIMING.SUNRISE),
+    end: moon && line.now >= shareOf(PRAYER_ID.MAGHRIB),
+  };
 
   const glowAt = (share: number) => {
     const point = at(share);
@@ -199,10 +206,15 @@ export const Bowl = ({ line, width, height, selected, body, feet }: Props) => {
       <FootName
         testID={BOWL_PART.FOOT_START}
         edge={{ start: 0 }}
-        next={line.focus === PRAYER_ID.FAJR}>
+        next={line.focus === PRAYER_ID.FAJR}
+        underMoon={underMoon.start}>
         {feet.start}
       </FootName>
-      <FootName testID={BOWL_PART.FOOT_END} edge={{ end: 0 }} next={line.focus === PRAYER_ID.ISHA}>
+      <FootName
+        testID={BOWL_PART.FOOT_END}
+        edge={{ end: 0 }}
+        next={line.focus === PRAYER_ID.ISHA}
+        underMoon={underMoon.end}>
         {feet.end}
       </FootName>
     </View>
@@ -214,27 +226,32 @@ type FootNameProps = {
   /** The edge the name stands at. */
   edge: { start: 0 } | { end: 0 };
   next: boolean;
+  /** The moon sits over the name, so it takes the full ink. */
+  underMoon: boolean;
   children: string;
 };
 
 /** A foot's name under the horizon, in the accent when its prayer is next. */
-const FootName = ({ testID, edge, next, children }: FootNameProps) => (
-  <Box
-    testID={testID}
-    position="absolute"
-    bottom={0}
-    {...edge}
-    // Twice the foot's inset and nudge: a short name centres on its mark.
-    minWidth="$14"
-    alignItems="center">
-    <Text
-      {...BOWL.footName}
-      fontWeight={next ? "600" : "500"}
-      color={next ? "$accentText" : "$mutedSky"}>
-      {children}
-    </Text>
-  </Box>
-);
+const FootName = ({ testID, edge, next, underMoon, children }: FootNameProps) => {
+  const resting = underMoon ? "$fg" : "$mutedSky";
+  return (
+    <Box
+      testID={testID}
+      position="absolute"
+      bottom={0}
+      {...edge}
+      // Twice the foot's inset and nudge: a short name centres on its mark.
+      minWidth="$14"
+      alignItems="center">
+      <Text
+        {...BOWL.footName}
+        fontWeight={next ? "600" : "500"}
+        color={next ? "$accentText" : resting}>
+        {children}
+      </Text>
+    </Box>
+  );
+};
 
 const styles = StyleSheet.create({
   bodyFrame: {

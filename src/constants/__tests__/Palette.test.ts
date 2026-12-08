@@ -4,12 +4,13 @@ import {
   COLOR_TOKENS,
   NEDAA_DARK,
   NEDAA_LIGHT,
-  PHASE_GRADIENTS,
+  NIGHT_TINTS,
   PLACE_HERO_PAINT,
   RINGING_GROUND,
 } from "@/constants/Palette";
 import { PLACE_HERO_TONE } from "@/constants/PlaceHero";
-import { mixOklch, oklchToHex } from "@/test-helpers/oklch";
+import { PHASE } from "@/constants/Phase";
+import { mixOklab, mixOklch, oklchToHex } from "@/test-helpers/oklch";
 
 /** Each palette carries the least forgiving surface its tokens sit on. */
 const PALETTES = [
@@ -167,26 +168,22 @@ describe("tint tokens", () => {
   });
 });
 
-describe("phase gradients", () => {
-  const entries = Object.entries(PHASE_GRADIENTS).flatMap(([phase, byBrightness]) =>
-    Object.entries(byBrightness)
-      .filter(([, gradient]) => gradient !== null)
-      .map(([brightness, gradient]) => [`${phase}/${brightness}`, brightness, gradient!] as const)
-  );
+describe("night tints", () => {
+  // The surface with each tint mixed in. OKLab mixes Dawn's lilac straight
+  // across, so it stays faint; Maghrib's rose keeps its hue through OKLCH.
+  const surface = NEDAA_DARK.surface.hex;
 
-  it.each(entries)("%s mixes to its stated hex", (_name, _brightness, gradient) => {
-    expect(mixOklch(gradient.base.hex, gradient.tint, gradient.percent)).toBe(gradient.to);
+  it("mixes Dawn's lilac into the surface in OKLab", () => {
+    expect(NIGHT_TINTS[PHASE.DAWN].to).toBe(mixOklab(surface, "#BFAFCF", 14));
   });
 
-  it.each(entries)("%s starts from colours true to their oklch", (_name, _b, gradient) => {
-    expect(oklchToHex(gradient.from.oklch)).toBe(gradient.from.hex);
-    expect(oklchToHex(gradient.base.oklch)).toBe(gradient.base.hex);
+  it("mixes Maghrib's rose into the surface in OKLCH", () => {
+    expect(NIGHT_TINTS[PHASE.MAGHRIB].to).toBe(mixOklch(surface, "#BB7588", 18));
   });
 
-  it("declares both brightnesses for every phase", () => {
-    for (const byBrightness of Object.values(PHASE_GRADIENTS)) {
-      expect(Object.keys(byBrightness).sort()).toEqual(Object.values(BRIGHTNESS).sort());
-    }
+  // Gold mixed into the navy greys it, so Asr is lit rather than tinted.
+  it("leaves Asr untinted", () => {
+    expect(Object.keys(NIGHT_TINTS)).not.toContain(PHASE.ASR);
   });
 });
 

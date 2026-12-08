@@ -1,8 +1,9 @@
 import { NATIVE_SCHEME } from "@/constants/Appearance";
-import { BRIGHTNESS, NEDAA_DARK, NEDAA_LIGHT, PHASE_GRADIENTS } from "@/constants/Palette";
+import { BRIGHTNESS, NEDAA_DARK, NEDAA_LIGHT, NIGHT_TINTS } from "@/constants/Palette";
 import { PHASE } from "@/constants/Phase";
 import {
   ADAPTIVE_SWATCH_WEIGHT,
+  ASR_LIGHT,
   CELESTIAL_BODY,
   DARK_SKY,
   LIGHT_SKY,
@@ -139,16 +140,38 @@ describe("skyScene", () => {
     expect(scene.moon).toBeNull();
   });
 
-  // The tint replaces the daylight and its glow; the sun and washes stay.
-  it("tints the light sky at Asr", () => {
-    const tint = PHASE_GRADIENTS[PHASE.ASR].light!;
-    const scene = skyScene(BRIGHTNESS.LIGHT, PHASE.ASR);
+  // Each tinted day phase is its own opaque sky, drawn like the plain one.
+  it.each(Object.keys(LIGHT_SKY.phaseBase) as (keyof typeof LIGHT_SKY.phaseBase)[])(
+    "draws the light %s sky on its own opaque base",
+    (phase) => {
+      const scene = skyScene(BRIGHTNESS.LIGHT, phase);
 
-    expect(scene.base.angle).toBe(tint.angle);
-    expect(hexes(scene.base.stops)).toEqual([tint.from.hex, tint.to]);
-    expect(scene.glow).toBeNull();
-    expect(scene.sun).not.toBeNull();
-    expect(scene.horizon).not.toBeNull();
+      expect(scene.base).toEqual({
+        angle: 180,
+        stops: LIGHT_SKY.phaseBase[phase].map((s) => ({ offset: s.offset, color: s.color.hex })),
+      });
+      expect(scene.base.stops.every(({ color }) => color.length === 7)).toBe(true);
+      expect(scene.underlay).toBe(NEDAA_LIGHT.bg.hex);
+      expect(scene.glow).toBeNull();
+      expect(scene.sun).not.toBeNull();
+      expect(scene.horizon).not.toBeNull();
+      expect(scene.edgeWash).not.toBeNull();
+    }
+  );
+
+  it.each(Object.values(BRIGHTNESS))("lights the %s Asr sky in gold", (brightness) => {
+    expect(skyScene(brightness, PHASE.ASR).light).toBe(ASR_LIGHT[brightness]);
+  });
+
+  it.each([
+    [BRIGHTNESS.LIGHT, PHASE.DAY],
+    [BRIGHTNESS.LIGHT, PHASE.DAWN],
+    [BRIGHTNESS.LIGHT, PHASE.MAGHRIB],
+    [BRIGHTNESS.DARK, PHASE.NIGHT],
+    [BRIGHTNESS.DARK, PHASE.DAWN],
+    [BRIGHTNESS.DARK, PHASE.MAGHRIB],
+  ] as const)("adds no phase light to the %s %s sky", (brightness, phase) => {
+    expect(skyScene(brightness, phase).light).toBeNull();
   });
 
   it("draws the dark sky as its surface under the moon", () => {
@@ -164,51 +187,51 @@ describe("skyScene", () => {
     ]);
   });
 
-  it("tints the dark sky at Maghrib", () => {
-    const tint = PHASE_GRADIENTS[PHASE.MAGHRIB].dark!;
-
-    expect(hexes(skyScene(BRIGHTNESS.DARK, PHASE.MAGHRIB).base.stops)).toEqual([
-      tint.from.hex,
-      tint.to,
-    ]);
+  // Asr keeps the plain night surface; its gold light sits over it.
+  it("draws the dark Asr sky on the plain night surface", () => {
+    expect(skyScene(BRIGHTNESS.DARK, PHASE.ASR).base).toEqual(
+      skyScene(BRIGHTNESS.DARK, PHASE.NIGHT).base
+    );
   });
+
+  it.each(Object.keys(NIGHT_TINTS) as (keyof typeof NIGHT_TINTS)[])(
+    "tints the dark sky at %s",
+    (phase) => {
+      const tint = NIGHT_TINTS[phase];
+      const scene = skyScene(BRIGHTNESS.DARK, phase);
+
+      expect(scene.base.angle).toBe(tint.angle);
+      expect(hexes(scene.base.stops)).toEqual([NEDAA_DARK.surface.hex, tint.to]);
+    }
+  );
 
   // A change that paints the same sky must not crossfade.
   it.each([
-    ["an untinted dark Asr", BRIGHTNESS.DARK, PHASE.ASR, PHASE.NIGHT],
     ["an unknown phase", BRIGHTNESS.LIGHT, undefined, PHASE.DAY],
     ["a light night", BRIGHTNESS.LIGHT, PHASE.NIGHT, PHASE.DAY],
+    ["a dark day", BRIGHTNESS.DARK, PHASE.DAY, PHASE.NIGHT],
   ] as const)("keys %s as the plain sky", (_name, brightness, phase, plain) => {
     expect(skyScene(brightness, phase).key).toBe(skyScene(brightness, plain).key);
   });
 
+  // Night paints the plain sky in both themes, so Day stands for it.
   it("keys each painted sky apart", () => {
-    const keys = [
-      skyScene(BRIGHTNESS.LIGHT, PHASE.DAY),
-      skyScene(BRIGHTNESS.LIGHT, PHASE.ASR),
-      skyScene(BRIGHTNESS.LIGHT, PHASE.MAGHRIB),
-      skyScene(BRIGHTNESS.LIGHT, PHASE.DAWN),
-      skyScene(BRIGHTNESS.DARK, PHASE.NIGHT),
-      skyScene(BRIGHTNESS.DARK, PHASE.MAGHRIB),
-    ].map((scene) => scene.key);
+    const painted = Object.values(PHASE).filter((phase) => phase !== PHASE.NIGHT);
+    const keys = Object.values(BRIGHTNESS).flatMap((brightness) =>
+      painted.map((phase) => skyScene(brightness, phase).key)
+    );
 
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it("sits an untinted sky on its palette's page colour", () => {
-    expect(skyScene(BRIGHTNESS.LIGHT, PHASE.DAY).underlay).toBe(NEDAA_LIGHT.bg.hex);
-    expect(skyScene(BRIGHTNESS.DARK, PHASE.NIGHT).underlay).toBe(NEDAA_DARK.bg.hex);
-  });
+  // Every sky is opaque from its base up, so it sits on its palette's page colour.
+  it.each(
+    Object.values(BRIGHTNESS).flatMap((b) => Object.values(PHASE).map((p) => [b, p] as const))
+  )("sits the %s %s sky on its palette's page colour", (brightness, phase) => {
+    const palette = brightness === BRIGHTNESS.LIGHT ? NEDAA_LIGHT : NEDAA_DARK;
 
-  // The design draws its translucent tints over a near-black frame, not the page.
-  it.each([PHASE.DAWN, PHASE.ASR, PHASE.MAGHRIB])(
-    "sits the tinted light %s sky on the dark ground",
-    (phase) => {
-      expect(skyScene(BRIGHTNESS.LIGHT, phase).underlay).toBe(
-        flattenOver(LIGHT_SKY.tintGround.hex, NEDAA_LIGHT.bg.hex)
-      );
-    }
-  );
+    expect(skyScene(brightness, phase).underlay).toBe(palette.bg.hex);
+  });
 });
 
 describe("skyBackgroundImage", () => {
@@ -219,7 +242,10 @@ describe("skyBackgroundImage", () => {
   // RN's parser drops the whole list on one bad token, so every scene must parse.
   it.each([
     ["light day", BRIGHTNESS.LIGHT, PHASE.DAY, 4],
-    ["light Asr", BRIGHTNESS.LIGHT, PHASE.ASR, 3],
+    ["light Asr", BRIGHTNESS.LIGHT, PHASE.ASR, 4],
+    ["light Dawn", BRIGHTNESS.LIGHT, PHASE.DAWN, 3],
+    ["dark Asr", BRIGHTNESS.DARK, PHASE.ASR, 4],
+    ["dark Dawn", BRIGHTNESS.DARK, PHASE.DAWN, 3],
     ["dark night", BRIGHTNESS.DARK, PHASE.NIGHT, 3],
     ["dark Maghrib", BRIGHTNESS.DARK, PHASE.MAGHRIB, 3],
   ] as const)("paints every %s layer", (_name, brightness, phase, layers) => {
@@ -315,6 +341,29 @@ describe("skyBackgroundImage with a body up", () => {
     expect(positionOf(skyBackgroundImage(lightDay, W, H, false, moon(0.5)), GLOW)).toEqual(
       glowRest
     );
+  });
+
+  // Afternoon light: low on the side a line of text ends, wherever the sun is.
+  describe.each(Object.values(BRIGHTNESS))("the %s Asr light", (brightness) => {
+    const asr = skyScene(brightness, PHASE.ASR);
+    const LIGHT = 2;
+    const { cx, cy } = ASR_LIGHT[brightness];
+
+    it.each([
+      [false, cx],
+      [true, 1 - cx],
+    ])("sits on the reading-end side (rtl: %s)", (isRTL, across) => {
+      const at = positionOf(skyBackgroundImage(asr, W, H, isRTL), LIGHT);
+
+      expect(Number(at.left)).toBeCloseTo(across * W);
+      expect(Number(at.top)).toBeCloseTo(cy * H);
+    });
+
+    it("holds still while the sun moves", () => {
+      expect(positionOf(skyBackgroundImage(asr, W, H, false, sun(0.8)), LIGHT)).toEqual(
+        positionOf(skyBackgroundImage(asr, W, H, false, sun(0.2)), LIGHT)
+      );
+    });
   });
 
   it("puts the moon on its arc", () => {

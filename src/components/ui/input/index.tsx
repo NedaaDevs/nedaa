@@ -2,6 +2,7 @@ import type { Ref } from "react";
 import type { TextInputInstance } from "react-native";
 import { Input as TamaguiInput, type InputProps } from "tamagui";
 
+import { FIELD_PAINT } from "@/components/ui/input/paint";
 import { TEXT_WEIGHT } from "@/components/ui/text";
 import { resolveTextSizing, sizeValuesOf } from "@/components/ui/text/sizing";
 import { useRTL } from "@/contexts/RTLContext";
@@ -42,11 +43,11 @@ export const Input = ({ ref, size = "md", invalid, disabled, fontSize, ...props 
       borderRadius="$control"
       color="$fg"
       placeholderTextColor="$muted"
-      borderColor={invalid ? "$danger" : "$hairline"}
-      backgroundColor="$surface"
+      borderColor={invalid ? "$danger" : `$${FIELD_PAINT.EDGE}`}
+      backgroundColor={`$${FIELD_PAINT.FILL}`}
       opacity={disabled ? 0.5 : 1}
       disabled={disabled}
-      focusStyle={{ borderColor: invalid ? "$danger" : "$accent" }}
+      focusStyle={{ borderColor: invalid ? "$danger" : `$${FIELD_PAINT.FOCUS}` }}
       accessibilityState={{ disabled: Boolean(disabled) }}
       {...(props.multiline ? null : SINGLE_LINE_BOX)}
       {...props}

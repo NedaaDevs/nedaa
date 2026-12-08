@@ -7,6 +7,7 @@ import { getFontSize, getTokenValue } from "tamagui";
 import { HStack } from "@/components/ui/hstack";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
+import { FIELD_PAINT } from "@/components/ui/input/paint";
 import { Pressable } from "@/components/ui/pressable";
 import { SheetInput } from "@/components/ui/sheet-input";
 import { Text } from "@/components/ui/text";
@@ -62,9 +63,9 @@ export const SearchField = ({
       gap="$2.5"
       paddingHorizontal="$3.5"
       borderRadius="$pill"
-      backgroundColor="$surface"
+      backgroundColor={`$${FIELD_PAINT.FILL}`}
       borderWidth={1}
-      borderColor="$hairline">
+      borderColor={`$${FIELD_PAINT.EDGE}`}>
       <Icon as={Search} size="sm" color="$muted" />
       {inSheet ? (
         // Stretched, so the whole pill takes the tap; the floor sits inside the border.

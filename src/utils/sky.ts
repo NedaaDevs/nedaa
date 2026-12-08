@@ -4,12 +4,13 @@ import {
   BRIGHTNESS,
   NEDAA_DARK,
   NEDAA_LIGHT,
-  PHASE_GRADIENTS,
+  NIGHT_TINTS,
   type Brightness,
 } from "@/constants/Palette";
 import { PHASE, type Phase } from "@/constants/Phase";
 import {
   ADAPTIVE_SWATCH_WEIGHT,
+  ASR_LIGHT,
   CELESTIAL_BODY,
   DARK_SKY,
   LIGHT_SKY,
@@ -33,6 +34,9 @@ export type SkyScene = {
   key: string;
   underlay: string;
   base: SceneLinear;
+  /** A phase's own light, fixed on the reading-end side. */
+  light: SkyEllipse | null;
+  /** The light under the sun, moving with it. */
   glow: SkyEllipse | null;
   horizon: SkyEllipse | null;
   sun: typeof LIGHT_SKY.sun | null;
@@ -42,47 +46,48 @@ export type SkyScene = {
 
 const PALETTE = { [BRIGHTNESS.LIGHT]: NEDAA_LIGHT, [BRIGHTNESS.DARK]: NEDAA_DARK } as const;
 
-const isTinted = (phase: Phase): phase is keyof typeof PHASE_GRADIENTS => phase in PHASE_GRADIENTS;
+const hasDayBase = (phase: Phase): phase is keyof typeof LIGHT_SKY.phaseBase =>
+  phase in LIGHT_SKY.phaseBase;
+
+const hasNightTint = (phase: Phase): phase is keyof typeof NIGHT_TINTS => phase in NIGHT_TINTS;
 
 const PLAIN_KEY = "plain";
 
 const hexStops = (stops: readonly SkyStop[]): SceneStop[] =>
   stops.map(({ offset, color }) => ({ offset, color: color.hex }));
 
-const tintFor = (brightness: Brightness, phase: Phase | undefined) => {
-  if (!phase || !isTinted(phase)) return null;
-  return PHASE_GRADIENTS[phase][brightness];
+/** The day's base: the phase's own daylight, else the plain sky. */
+const dayBase = (phase: Phase | undefined): SceneLinear => ({
+  angle: 180,
+  stops: hexStops(phase && hasDayBase(phase) ? LIGHT_SKY.phaseBase[phase] : LIGHT_SKY.base),
+});
+
+/** The night's base: the surface, running into the phase's tint where it has one. */
+const nightBase = (phase: Phase | undefined): SceneLinear => {
+  const surface = NEDAA_DARK.surface.hex;
+  const tint = phase && hasNightTint(phase) ? NIGHT_TINTS[phase] : null;
+  return {
+    angle: tint?.angle ?? 180,
+    stops: [
+      { offset: 0, color: surface },
+      { offset: 1, color: tint?.to ?? surface },
+    ],
+  };
 };
 
 export const skyScene = (brightness: Brightness, phase: Phase | undefined): SkyScene => {
-  const palette = PALETTE[brightness];
-  const tint = tintFor(brightness, phase);
   const light = brightness === BRIGHTNESS.LIGHT;
-
-  const plainBase: SceneLinear = light
-    ? { angle: 180, stops: hexStops(LIGHT_SKY.base) }
-    : {
-        angle: 180,
-        stops: [
-          { offset: 0, color: palette.surface.hex },
-          { offset: 1, color: palette.surface.hex },
-        ],
-      };
+  const phaseLight = phase === PHASE.ASR ? ASR_LIGHT[brightness] : null;
+  const ownBase = phase !== undefined && (light ? hasDayBase(phase) : hasNightTint(phase));
+  /** The phase paints a sky of its own, so it keys its own crossfade. */
+  const ownSky = ownBase || phaseLight !== null;
 
   return {
-    key: `${brightness}:${tint && phase ? phase : PLAIN_KEY}`,
-    underlay:
-      tint && light ? flattenOver(LIGHT_SKY.tintGround.hex, palette.bg.hex) : palette.bg.hex,
-    base: tint
-      ? {
-          angle: tint.angle,
-          stops: [
-            { offset: 0, color: tint.from.hex },
-            { offset: 1, color: tint.to },
-          ],
-        }
-      : plainBase,
-    glow: light && !tint ? LIGHT_SKY.glow : null,
+    key: `${brightness}:${ownSky ? phase : PLAIN_KEY}`,
+    underlay: PALETTE[brightness].bg.hex,
+    base: light ? dayBase(phase) : nightBase(phase),
+    light: phaseLight,
+    glow: light && !ownBase ? LIGHT_SKY.glow : null,
     horizon: light ? LIGHT_SKY.horizon : null,
     sun: light ? LIGHT_SKY.sun : null,
     moon: light ? null : DARK_SKY,
@@ -168,6 +173,16 @@ const blurredDisc = (cx: number, cy: number, diameter: number, fade: number, hex
   return circleAt(radius, cx, cy, `${hex} 0%, ${hex} ${pct(solidUntil)}, ${clear(hex)} 100%`);
 };
 
+/** An ellipse sized to the box, centred at (x, y) in points. */
+const ellipseAt = (
+  { rx, ry, stops }: SkyEllipse,
+  x: number,
+  y: number,
+  width: number,
+  height: number
+) =>
+  `radial-gradient(${rx * width}px ${ry * height}px at ${x}px ${y}px, ${stopList(hexStops(stops))})`;
+
 /** The arc's highest centre: where the prototype draws the sun. */
 const ARC_PEAK = LIGHT_SKY.sun.disc.top + LIGHT_SKY.sun.disc.diameter / 2;
 
@@ -194,6 +209,17 @@ export const bodyCentre = (
     ? arcCentre(position.progress, width, height, isRTL)
     : centreOf(disc, width);
 
+/** The scene's layers, front first: the order `skyBackgroundImage` paints them in. */
+export const SKY_LAYERS = [
+  "edgeWash",
+  "moon",
+  "horizon",
+  "glow",
+  "light",
+  "base",
+] as const satisfies readonly (keyof SkyScene)[];
+export type SkyLayer = (typeof SKY_LAYERS)[number];
+
 // The scene as one CSS gradient list, front layer first, sized to the box.
 // A disc follows its arc while its body is up; else it rests in its corner.
 export const skyBackgroundImage = (
@@ -203,26 +229,24 @@ export const skyBackgroundImage = (
   isRTL: boolean,
   celestial?: CelestialPosition
 ): string => {
-  const { base, glow, horizon, sun, moon, edgeWash } = scene;
-  const layers: string[] = [];
+  const { base, light, glow, horizon, sun, moon, edgeWash } = scene;
   const onArc = (body: CelestialBody, disc: SkyDisc) =>
     bodyCentre(body, disc, width, height, isRTL, celestial);
 
-  if (edgeWash) layers.push(`linear-gradient(${isRTL ? 270 : 90}deg, ${stopList(edgeWash)})`);
-  if (moon) {
-    const { cx, cy } = onArc(CELESTIAL_BODY.MOON, moon.moon.disc);
-    const { moon: disc, moonHalo: halo, edgeFade } = moon;
-    layers.push(blurredDisc(cx, cy, disc.disc.diameter, edgeFade, disc.color.hex));
-    layers.push(
+  const moonDiscs = (sky: NonNullable<SkyScene["moon"]>) => {
+    const { cx, cy } = onArc(CELESTIAL_BODY.MOON, sky.moon.disc);
+    const { moon: disc, moonHalo: halo, edgeFade } = sky;
+    return [
+      blurredDisc(cx, cy, disc.disc.diameter, edgeFade, disc.color.hex),
       blurredDisc(
         cx + halo.dx,
         cy + halo.dy,
         disc.disc.diameter + 2 * halo.spread,
         edgeFade,
         halo.color.hex
-      )
-    );
-  }
+      ),
+    ];
+  };
   // The glow keeps its offset from the sun, so it moves wherever the sun goes.
   const sunShift = { dx: 0, dy: 0 };
   if (sun) {
@@ -230,20 +254,24 @@ export const skyBackgroundImage = (
     const rest = centreOf(sun.disc, width);
     [sunShift.dx, sunShift.dy] = [cx - rest.cx, cy - rest.cy];
   }
-  for (const [ellipse, shift] of [
-    [horizon, { dx: 0, dy: 0 }],
-    [glow, sunShift],
-  ] as const) {
-    if (!ellipse) continue;
-    const { cx, cy, rx, ry, stops } = ellipse;
-    const [x, y] = [cx * width + shift.dx, cy * height + shift.dy];
-    layers.push(
-      `radial-gradient(${rx * width}px ${ry * height}px at ${x}px ${y}px, ${stopList(hexStops(stops))})`
-    );
-  }
-  layers.push(`linear-gradient(${base.angle}deg, ${stopList(base.stops)})`);
+  const placed = (ellipse: SkyEllipse | null, { dx, dy }: { dx: number; dy: number }) =>
+    ellipse
+      ? [ellipseAt(ellipse, ellipse.cx * width + dx, ellipse.cy * height + dy, width, height)]
+      : [];
+  const across = (cx: number) => (isRTL ? 1 - cx : cx);
 
-  return layers.join(", ");
+  const drawn: Record<SkyLayer, string[]> = {
+    edgeWash: edgeWash ? [`linear-gradient(${isRTL ? 270 : 90}deg, ${stopList(edgeWash)})`] : [],
+    moon: moon ? moonDiscs(moon) : [],
+    horizon: placed(horizon, { dx: 0, dy: 0 }),
+    glow: placed(glow, sunShift),
+    light: light
+      ? [ellipseAt(light, across(light.cx) * width, light.cy * height, width, height)]
+      : [],
+    base: [`linear-gradient(${base.angle}deg, ${stopList(base.stops)})`],
+  };
+
+  return SKY_LAYERS.flatMap((layer) => drawn[layer]).join(", ");
 };
 
 export type WindowRect = { x: number; y: number; width: number; height: number };
