@@ -25,6 +25,7 @@ import { skySwatchFor } from "@/utils/sky";
 export const UPGRADE_CARD_PART = {
   FRAME: "upgrade-card",
   DISMISS: "upgrade-card-dismiss",
+  DISMISS_ROOM: "upgrade-card-dismiss-room",
 } as const;
 
 /** Brings an upgrader who chose Later back to the V3 choices. */
@@ -66,16 +67,16 @@ export const UpgradeCard = () => {
             size={SKY_SWATCH_SIZE.CARD}
           />
           <VStack flex={1} gap="$1">
-            <Text size="sm" bold color="$fg">
+            <Text size="label" fontWeight="600" typography="title" color="$fg">
               {title}
             </Text>
-            <Text size="sm" color="$fg">
+            <Text size="helper" fontWeight="500" typography="helper" color="$muted">
               {body}
             </Text>
             <Start />
           </VStack>
           {/* Room for the ✕ that sits over the card's end corner. */}
-          <Box width="$target" />
+          <Box testID={UPGRADE_CARD_PART.DISMISS_ROOM} width="$target" />
         </Card.Pressable>
         <Pressable
           testID={UPGRADE_CARD_PART.DISMISS}
@@ -83,6 +84,8 @@ export const UpgradeCard = () => {
           position="absolute"
           top={0}
           end={0}
+          width="$target"
+          height="$target"
           alignItems="center"
           justifyContent="center"
           borderRadius="$pill"
@@ -100,7 +103,7 @@ const Start = () => {
   const { isRTL } = usePageSky();
   return (
     <HStack alignItems="center" gap="$1">
-      <Text size="sm" fontWeight="600" color="$accentText">
+      <Text size="md" fontWeight="600" color="$accentText">
         {t("onboarding.upgrade.start")}
       </Text>
       <Icon as={isRTL ? ChevronLeft : ChevronRight} size="xs" color="$accentText" />

@@ -7,20 +7,26 @@ import { GRID_PART } from "@/components/ui/grid";
 import { ELEVATION } from "@/constants/Elevation";
 import { PRAYER_BAR_INSET, PRAYER_CELL_HEIGHT } from "@/constants/PrayerCard";
 import { OTHER_TIMING, PRAYER_ID, type PrayerId } from "@/constants/Prayer";
-import { AppLocale } from "@/enums/app";
+import { AppLocale, TextSize } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
+import { DEVICE_CLASS, type DeviceClass } from "@/hooks/useDeviceClass";
 import { RIYADH_DAY, riyadhAt } from "@/test-helpers/prayerDay";
 import { renderWithTheme } from "@/test-helpers/theme";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 import { formatPrayerTime } from "@/utils/date";
-import { spokenClockTime } from "@/utils/spokenClockTime";
 import { controlProblems } from "@/test-helpers/controls";
 import { fontSizeOf, styleOf } from "@/test-helpers/text";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+
+let mockDevice: DeviceClass = DEVICE_CLASS.COMPACT;
+jest.mock("@/hooks/useDeviceClass", () => ({
+  ...jest.requireActual("@/hooks/useDeviceClass"),
+  useDeviceClass: () => mockDevice,
+}));
 
 const LIGHT = config.themes.light;
 const hidden = { includeHiddenElements: true };
@@ -60,6 +66,8 @@ const renderAt = (
 
 const timeOf = (date: string, id: PrayerId) =>
   formatPrayerTime(day(date).timings[id], "UTC", { locale: AppLocale.EN, use24HourTime: false });
+/** The time's digits, drawn apart from its AM or PM. */
+const figureOf = (date: string, id: PrayerId) => timeOf(date, id).split(" ")[0];
 const label = (date: string, id: PrayerId, next = false, name = i18n.t(`prayerTimes.${id}`)) =>
   i18n.t(next ? "a11y.today.prayerCardNext" : "a11y.today.prayerCard", {
     prayer: name,
@@ -74,8 +82,13 @@ const cards = () => screen.getAllByRole("button").map((card) => card.props.acces
 
 describe("PrayerGrid", () => {
   beforeEach(() => {
+    mockDevice = DEVICE_CLASS.COMPACT;
     useAppStore.setState({ locale: AppLocale.EN });
-    usePreferencesStore.setState({ use24HourTime: false, useWesternNumerals: true });
+    usePreferencesStore.setState({
+      use24HourTime: false,
+      useWesternNumerals: true,
+      textSize: TextSize.DEFAULT,
+    });
   });
   afterEach(() => jest.useRealTimers());
 
@@ -93,13 +106,36 @@ describe("PrayerGrid", () => {
     ]);
   });
 
-  it("gives every prayer an equal cell, none spanning the row", async () => {
+  // Five cards in two columns leave Isha alone, so it takes the whole row.
+  it("sets four prayers in equal cells and Isha across the last row", async () => {
     await renderAt("2026-09-23", "14:02").rendered;
     const cells = screen.getAllByTestId(GRID_PART.ITEM);
 
-    expect(cells).toHaveLength(6);
-    const widths = cells.map((cell) => JSON.stringify(styleOf(cell)));
+    expect(cells).toHaveLength(5);
+    const widths = cells.slice(0, 4).map((cell) => JSON.stringify(styleOf(cell)));
     expect(new Set(widths).size).toBe(1);
+    expect(cells[4]).toHaveStyle({ width: "100%" });
+    expect(cells[4]).toContainElement(
+      screen.getByRole("button", { name: label("2026-09-23", PRAYER_ID.ISHA) })
+    );
+  });
+
+  it("sets the five prayers in one row on an expanded window", async () => {
+    mockDevice = DEVICE_CLASS.EXPANDED;
+    await renderAt("2026-09-23", "14:02").rendered;
+    const cells = screen.getAllByTestId(GRID_PART.ITEM);
+
+    expect(cells).toHaveLength(5);
+    expect(new Set(cells.map((cell) => JSON.stringify(styleOf(cell)))).size).toBe(1);
+    expect(styleOf(cells[0]).width).not.toBe("100%");
+  });
+
+  it("keeps two columns on an expanded window at a large text size", async () => {
+    mockDevice = DEVICE_CLASS.EXPANDED;
+    usePreferencesStore.setState({ textSize: TextSize.LARGE });
+    await renderAt("2026-09-23", "14:02").rendered;
+
+    expect(screen.getAllByTestId(GRID_PART.ITEM)[4]).toHaveStyle({ width: "100%" });
   });
 
   it("reports a card pressed, and reads the chosen card as selected", async () => {
@@ -177,18 +213,36 @@ describe("PrayerGrid", () => {
     expect(screen.root).toBeEmptyElement();
   });
 
-  // A half-width cell cannot hold a name beside its time, so they stack.
-  it.each([PRAYER_ID.ASR, PRAYER_ID.FAJR])("stacks %s's name over its time", async (id) => {
+  // The time leads the card: larger than the name, which sits quiet above it.
+  it.each([PRAYER_ID.ASR, PRAYER_ID.FAJR])("leads %s's card with its time", async (id) => {
     await renderAt("2026-09-23", "14:02").rendered;
     const named = screen.getByText(i18n.t(`prayerTimes.${id}`));
-    const time = screen.getByText(timeOf("2026-09-23", id));
-    const column = named.parent;
+    const figure = screen.getByText(figureOf("2026-09-23", id));
+    const card = screen.getByRole("button", {
+      name: label("2026-09-23", id, id === PRAYER_ID.ASR),
+    });
+    const period = within(card).getByText(timeOf("2026-09-23", id).split(" ")[1]);
 
-    expect(time.parent).toBe(column);
-    expect(column).not.toHaveStyle({ flexDirection: "row" });
-    expect(column?.children.indexOf(named)).toBeLessThan(column?.children.indexOf(time) ?? -1);
     expect(named).toHaveStyle({ fontSize: fontSizeOf("md") });
-    expect(time).toHaveStyle({ fontSize: fontSizeOf("label") });
+    expect(String(styleOf(named).fontFamily)).toMatch(id === PRAYER_ID.ASR ? /SemiBold/ : /Medium/);
+    expect(figure).toHaveStyle({ fontSize: fontSizeOf("headline") });
+    expect(String(styleOf(figure).fontFamily)).toMatch(/SemiBold/);
+    expect(period).toHaveStyle({ fontSize: fontSizeOf("helper") });
+    expect(Number(styleOf(figure).fontSize)).toBeGreaterThan(Number(styleOf(named).fontSize));
+  });
+
+  it("names a later card in the quiet sky ink and the lit card in the accent", async () => {
+    await renderAt("2026-09-23", "14:02").rendered;
+
+    expect(screen.getByText(i18n.t("prayerTimes.isha"))).toHaveStyle({
+      color: LIGHT.mutedSky.val,
+    });
+    expect(screen.getByText(i18n.t("prayerTimes.asr"))).toHaveStyle({
+      color: LIGHT.accentText.val,
+    });
+    expect(screen.getByText(figureOf("2026-09-23", PRAYER_ID.ISHA))).toHaveStyle({
+      color: LIGHT.fg.val,
+    });
   });
 
   // A long name at a large text size wraps and the card grows.
@@ -198,7 +252,7 @@ describe("PrayerGrid", () => {
     for (const id of [PRAYER_ID.ASR, PRAYER_ID.FAJR]) {
       const named = screen.getByText(i18n.t(`prayerTimes.${id}`));
       expect(named.props.numberOfLines).toBeUndefined();
-      expect(named.parent).toHaveStyle({ flex: 1 });
+      expect(named.parent).toHaveStyle({ flexShrink: 1 });
     }
   });
 
@@ -206,7 +260,7 @@ describe("PrayerGrid", () => {
     await renderAt("2026-09-23", "14:02").rendered;
     const card = styleOf(screen.getByRole("button", { name: label("2026-09-23", PRAYER_ID.FAJR) }));
     const named = styleOf(screen.getByText(i18n.t(`prayerTimes.${PRAYER_ID.FAJR}`)));
-    const time = styleOf(screen.getByText(timeOf("2026-09-23", PRAYER_ID.FAJR)));
+    const time = styleOf(screen.getByText(figureOf("2026-09-23", PRAYER_ID.FAJR)));
 
     expect(card.minHeight).toBe(PRAYER_CELL_HEIGHT);
     expect(card.minHeight).toBeGreaterThanOrEqual(
@@ -237,7 +291,7 @@ describe("PrayerGrid", () => {
 
     expect(past.backgroundColor).toBe(LIGHT.surfaceQuiet.val);
     expect(past.boxShadow).toBeUndefined();
-    expect(screen.getByText(i18n.t("prayerTimes.fajr"))).toHaveStyle({
+    expect(screen.getByText(figureOf("2026-09-23", PRAYER_ID.FAJR))).toHaveStyle({
       color: LIGHT.mutedSky.val,
     });
   });
@@ -267,110 +321,11 @@ describe("PrayerGrid", () => {
     expect(styleOf(chosen).borderTopWidth).toBe(styleOf(other).borderTopWidth);
   });
 
-  // Sunrise is no prayer: a quiet line in the sixth cell, not a card.
-  describe("the sunrise cell", () => {
-    const sunrise = () => screen.getByTestId(PRAYER_GRID_PART.SUNRISE);
+  // Sunrise is listed under Other Times, never among the prayers.
+  it("draws no sunrise card", async () => {
+    await renderAt("2026-09-23", "14:02").rendered;
 
-    // After sunrise it takes a passed card's look: quiet surface, muted words.
-    it("shows sunrise and its time as a passed card once it has risen", async () => {
-      await renderAt("2026-09-23", "14:02").rendered;
-      const time = formatPrayerTime(day("2026-09-23").otherTimings[OTHER_TIMING.SUNRISE], "UTC", {
-        locale: AppLocale.EN,
-        use24HourTime: false,
-      });
-
-      expect(screen.getByText(i18n.t("otherTimings.sunrise"))).toHaveStyle({
-        color: LIGHT.mutedSky.val,
-      });
-      expect(screen.getByText(time)).toHaveStyle({ color: LIGHT.mutedSky.val });
-      expect(within(sunrise()).getByTestId(PRAYER_GRID_PART.SUNRISE_ICON)).toHaveStyle({
-        opacity: 0.6,
-      });
-      expect(styleOf(sunrise())).toMatchObject({
-        backgroundColor: LIGHT.surfaceQuiet.val,
-        minHeight: PRAYER_CELL_HEIGHT,
-      });
-    });
-
-    // The same card as a prayer's: its edge, its name stacked over its time.
-    it("draws sunrise as a card like the prayers', name over time", async () => {
-      await renderAt("2026-09-23", "14:02").rendered;
-      const named = within(sunrise()).getByText(i18n.t("otherTimings.sunrise"));
-      const time = within(sunrise()).getByText(
-        formatPrayerTime(day("2026-09-23").otherTimings[OTHER_TIMING.SUNRISE], "UTC", {
-          locale: AppLocale.EN,
-          use24HourTime: false,
-        })
-      );
-      const fajr = screen.getByRole("button", { name: label("2026-09-23", PRAYER_ID.FAJR) });
-
-      expect(time.parent).toBe(named.parent);
-      expect(named).toHaveStyle({ fontSize: fontSizeOf("md") });
-      expect(time).toHaveStyle({ fontSize: fontSizeOf("label") });
-      expect(within(sunrise()).getAllByTestId(/highlight/, hidden).length).toBeGreaterThan(0);
-      const card = styleOf(fajr);
-      expect(styleOf(sunrise())).toMatchObject({
-        paddingTop: card.paddingTop,
-        paddingLeft: card.paddingLeft,
-        borderTopLeftRadius: card.borderTopLeftRadius,
-      });
-    });
-
-    // Before sunrise the cell reads as still to come, never as passed.
-    it("draws sunrise as still to come before sunrise", async () => {
-      await renderAt("2026-09-23", "03:00").rendered;
-      const time = formatPrayerTime(day("2026-09-23").otherTimings[OTHER_TIMING.SUNRISE], "UTC", {
-        locale: AppLocale.EN,
-        use24HourTime: false,
-      });
-
-      expect(screen.getByText(time)).toHaveStyle({ color: LIGHT.fg.val });
-      expect(screen.getByText(i18n.t("otherTimings.sunrise"))).toHaveStyle({
-        color: LIGHT.fg.val,
-      });
-      expect(within(sunrise()).getByTestId(PRAYER_GRID_PART.SUNRISE_ICON)).toHaveStyle({
-        opacity: 1,
-      });
-      expect(styleOf(sunrise()).backgroundColor).toBe(LIGHT.surfaceQuiet.val);
-    });
-
-    it("reads as one line, not a control", async () => {
-      await renderAt("2026-09-23", "14:02").rendered;
-      const spoken = spokenClockTime(
-        day("2026-09-23").otherTimings[OTHER_TIMING.SUNRISE],
-        "UTC",
-        { locale: AppLocale.EN, use24HourTime: false, western: true },
-        i18n.t
-      );
-
-      expect(sunrise().props.accessible).toBe(true);
-      expect(sunrise().props.accessibilityLabel).toBe(
-        i18n.t("a11y.today.prayerCard", { prayer: i18n.t("otherTimings.sunrise"), time: spoken })
-      );
-      expect(sunrise().props.onResponderRelease).toBeUndefined();
-      expect(sunrise().props.accessibilityRole).toBeUndefined();
-      expect(sunrise().props.accessibilityHint).toBeUndefined();
-      // A card's surface, yet never lit: no tint, glow or ring.
-      expect(styleOf(sunrise()).backgroundColor).toBe(LIGHT.surfaceQuiet.val);
-      expect(styleOf(sunrise()).boxShadow).toBeUndefined();
-      expect(within(sunrise()).queryByTestId(PRAYER_GRID_PART.RING, hidden)).toBeNull();
-      expect(cards()).toHaveLength(5);
-    });
-
-    // Just before sunrise the bar belongs to Dhuhr's card, never to sunrise.
-    it("never carries the bar", async () => {
-      await renderAt("2026-09-23", "05:40", { progress: true }).rendered;
-
-      expect(within(sunrise()).queryByTestId(PRAYER_GRID_PART.BAR, hidden)).toBeNull();
-      expect(screen.getAllByTestId(PRAYER_GRID_PART.BAR, hidden)).toHaveLength(1);
-    });
-
-    it("sits last, after Isha", async () => {
-      await renderAt("2026-09-23", "14:02").rendered;
-      const cells = screen.getAllByTestId(GRID_PART.ITEM);
-
-      expect(cells.at(-1)).toContainElement(sunrise());
-    });
+    expect(screen.queryByText(i18n.t("otherTimings.sunrise"), hidden)).toBeNull();
   });
 
   // The Text size preview shows the one card that leads, alone.
@@ -378,7 +333,6 @@ describe("PrayerGrid", () => {
     await renderAt("2026-09-23", "14:02", { nextOnly: true }).rendered;
 
     expect(cards()).toEqual([label("2026-09-23", PRAYER_ID.ASR, true)]);
-    expect(screen.queryByTestId(PRAYER_GRID_PART.SUNRISE)).toBeNull();
     expect(screen.getByTestId(GRID_PART.ITEM)).toHaveStyle({ width: "100%" });
   });
 
@@ -394,7 +348,7 @@ describe("PrayerGrid", () => {
         name.startsWith(i18n.t("prayerTimes.maghrib"))
       );
       expect(maghrib).toContain("السادسة و٥ دقائق مساءً");
-      expect(screen.getByText("٦:٠٥ م")).toBeOnTheScreen();
+      expect(screen.getByText("٦:٠٥")).toBeOnTheScreen();
     } finally {
       await act(() => i18n.changeLanguage(AppLocale.EN));
     }

@@ -3,7 +3,7 @@ import { act, screen, within } from "@testing-library/react-native";
 import { useSharedValue, withDelay, withRepeat, withTiming } from "react-native-reanimated";
 
 import { OnboardingPreview } from "@/components/onboarding/flow/OnboardingPreview";
-import { PrayerGrid } from "@/components/today/PrayerGrid";
+import { PrayerGrid, prayerCardId } from "@/components/today/PrayerGrid";
 import { LOOP_FOREVER } from "@/constants/Motion";
 import { ONBOARDING_PART, PREVIEW_MOTION } from "@/constants/Onboarding";
 import { NEDAA_LIGHT } from "@/constants/Palette";
@@ -120,7 +120,11 @@ it("writes an Arabic 12-hour time as Today's prayer grid does", async () => {
   );
 
   const shown = within(screen.getByTestId(chipId(PRAYER_ID.FAJR))).getByText(/[٠-٩]/);
-  expect(screen.getAllByText(String(shown.props.children))).toHaveLength(2);
+  // The grid sets the figure and its period apart, in the chip's digits.
+  const [figure, period] = String(shown.props.children).split(/\s+/);
+  const fajr = within(screen.getByTestId(prayerCardId(PRAYER_ID.FAJR)));
+  expect(fajr.getByText(figure)).toBeTruthy();
+  expect(fajr.getByText(period)).toBeTruthy();
 });
 
 describe("the next prayer's chip", () => {

@@ -151,16 +151,15 @@ describe("FocusCountdown", () => {
     });
   });
 
+  // The name sits above, so the caption names the athan, not the prayer again.
   it("counts down to it by default", async () => {
     await renderAt("2026-09-23", "14:02");
 
-    expect(
-      screen.getAllByText(i18n.t("today.focus.until", { prayer: name("prayerTimes.asr") }), hidden)
-        .length
-    ).toBeGreaterThan(0);
+    expect(screen.getAllByText(i18n.t("today.focus.untilAthan"), hidden).length).toBeGreaterThan(0);
     expect(screen.getByLabelText(untilAsr())).toBeTruthy();
   });
 
+  // Counting from another prayer, the caption names it.
   it("counts up from the last prayer once pressed", async () => {
     await renderAt("2026-09-23", "14:10");
     const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
@@ -184,10 +183,7 @@ describe("FocusCountdown", () => {
 
     expect(screen.getByText(i18n.t("today.focus.current"))).toBeTruthy();
     expect(screen.getByRole("togglebutton", { name: name("prayerTimes.asr") })).toBeTruthy();
-    expect(
-      screen.getAllByText(i18n.t("today.focus.since", { prayer: name("prayerTimes.asr") }), hidden)
-        .length
-    ).toBeGreaterThan(0);
+    expect(screen.getAllByText(i18n.t("today.focus.sinceAthan"), hidden).length).toBeGreaterThan(0);
   });
 
   it("names the next prayer when flipped during that time", async () => {
@@ -289,10 +285,7 @@ describe("FocusCountdown", () => {
     for (const separator of screen.getAllByText(":", hidden)) {
       expect(separator).toHaveStyle({ fontSize: fontSizeOf("figure") });
     }
-    for (const label of screen.getAllByText(
-      i18n.t("today.focus.until", { prayer: name("prayerTimes.asr") }),
-      hidden
-    )) {
+    for (const label of screen.getAllByText(i18n.t("today.focus.untilAthan"), hidden)) {
       expect(label).toHaveStyle({ fontSize: fontSizeOf("helper") });
     }
     expect(screen.getByText(i18n.t("today.focus.next"))).toHaveStyle({

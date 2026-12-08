@@ -1,13 +1,12 @@
 import { useRef } from "react";
 import type { ViewInstance } from "react-native";
 import { useTranslation } from "react-i18next";
-import { parseISO } from "date-fns";
 
+import { CLOCK_FIGURE_SIZE, ClockFigure } from "@/components/today/ClockFigure";
 import { PRAYER_ICONS } from "@/components/today/prayerIcons";
 import { Box } from "@/components/ui/box";
 import { Grid } from "@/components/ui/grid";
-import { HStack } from "@/components/ui/hstack";
-import { Icon, type IconProps } from "@/components/ui/icon";
+import { Icon } from "@/components/ui/icon";
 import { HighlightEdge } from "@/components/ui/material/edge";
 import { Pressable } from "@/components/ui/pressable";
 import { usePressScale } from "@/components/ui/pressable/pressScale";
@@ -21,26 +20,33 @@ import {
   PRAYER_CARD_STATE,
   PRAYER_CELL_HEIGHT,
 } from "@/constants/PrayerCard";
-import { OTHER_TIMING, type PrayerId } from "@/constants/Prayer";
-import { useClockTime } from "@/hooks/useClockTime";
+import type { PrayerId } from "@/constants/Prayer";
+import { useDeviceClass } from "@/hooks/useDeviceClass";
 import { usePrayerCardText } from "@/hooks/usePrayerCardText";
 import { useShownDay } from "@/hooks/useShownDay";
-import { prayerCards, type PrayerCard } from "@/utils/prayerCards";
+import { usePreferencesStore } from "@/stores/preferences";
+import { isLitCard, prayerCards, type PrayerCard } from "@/utils/prayerCards";
+import { prayerGridColumns, spansRow } from "@/utils/prayerGridLayout";
 
 export const PRAYER_GRID_PART = {
-  SUNRISE: "prayer-grid-sunrise",
-  SUNRISE_ICON: "prayer-grid-sunrise-icon",
   RING: "prayer-grid-ring",
   BAR: "prayer-grid-bar",
   BAR_FILL: "prayer-grid-bar-fill",
 } as const;
 
+/** The test id of one prayer's card. */
+export const prayerCardId = (id: PrayerId) => `prayer-grid-card-${id}`;
+
 type CardProps = {
   card: PrayerCard;
   name: string;
-  time: string;
+  /** The time's digits, and its AM or PM drawn smaller beside them. */
+  figure: string;
+  period: string;
   spoken: string;
   selected: boolean;
+  /** Icon, name and time in a column, for a narrow cell in one long row. */
+  stacked: boolean;
   /** The share of the way to the next prayer, drawn as a bar when lit. */
   progress: number | null;
   onPress: (opener: ViewInstance | null) => void;
@@ -70,10 +76,8 @@ const ProgressBar = ({ share }: { share: number }) => (
   </Box>
 );
 
-/** The frame every cell shares: a card's room, surface edge and shape. */
+/** The frame every card shares: its room, surface edge and shape. */
 const CARD_FRAME = {
-  flexDirection: "row",
-  alignItems: "center",
   gap: "$2.5",
   minHeight: PRAYER_CELL_HEIGHT,
   paddingHorizontal: "$3.5",
@@ -81,55 +85,60 @@ const CARD_FRAME = {
   borderRadius: "$card",
 } as const;
 
-type FaceProps = {
-  icon: IconProps["as"];
-  name: string;
-  time: string;
+type FaceProps = Pick<CardProps, "card" | "name" | "figure" | "period"> & {
   lit: boolean;
   past: boolean;
-  iconTestID?: string;
 };
 
-/** A card's inside: the edge, its icon, and its name stacked over its time. */
-const CardFace = ({ icon, name, time, lit, past, iconTestID }: FaceProps) => (
-  <>
-    <HighlightEdge radius={CARD_FRAME.borderRadius} />
-    <Box testID={iconTestID} opacity={past ? 0.6 : 1}>
-      <Icon as={icon} size="md" color={lit ? "$accent" : "$muted"} />
-    </Box>
-    {/* Stacked, so a half-width cell fits any name beside its time. Both are
-        labels, set on the title's line box so the pair fits the cell. */}
-    <VStack flex={1}>
-      <Text size="md" fontWeight="600" typography="title" color={past ? "$mutedSky" : "$fg"}>
-        {name}
-      </Text>
-      <Text
-        size="label"
-        fontWeight="600"
-        typography="title"
-        numeric
-        color={past ? "$mutedSky" : "$fg"}>
-        {time}
-      </Text>
-    </VStack>
-  </>
-);
+/** A card's inside: the edge, its glyph, its name, and its time leading. */
+const CardFace = ({ card, name, figure, period, lit, past }: FaceProps) => {
+  const ink = past ? "$mutedSky" : "$fg";
+  return (
+    <>
+      <HighlightEdge radius={CARD_FRAME.borderRadius} />
+      <Box opacity={past ? 0.6 : 1}>
+        <Icon as={PRAYER_ICONS[card.id]} size="md" color={lit ? "$accent" : "$muted"} />
+      </Box>
+      {/* Title line boxes, so the name and the time fit the cell. */}
+      <VStack flexShrink={1}>
+        <Text
+          size="md"
+          fontWeight={lit ? "600" : "500"}
+          typography="title"
+          color={lit ? "$accentText" : "$mutedSky"}>
+          {name}
+        </Text>
+        <ClockFigure figure={figure} period={period} size={CLOCK_FIGURE_SIZE.CARD} color={ink} />
+      </VStack>
+    </>
+  );
+};
 
-/** One prayer, name over time: quiet, or tinted, ringed and lit when next. */
-const PrayerCardView = ({ card, name, time, spoken, selected, progress, onPress }: CardProps) => {
+/** One prayer, its time leading: quiet, or tinted, ringed and lit when next. */
+const PrayerCardView = ({
+  card,
+  name,
+  figure,
+  period,
+  spoken,
+  selected,
+  stacked,
+  progress,
+  onPress,
+}: CardProps) => {
   const { t } = useTranslation();
   // Held from mount: a ref handed over later is never attached.
   const self = useRef<ViewInstance>(null);
   const press = usePressScale();
   const glow = accentGlowShadow(useThemeColor("$accentGlow"));
   const current = card.state === PRAYER_CARD_STATE.CURRENT;
-  // The one lit card: the prayer just come in, else the next.
-  const next = current || card.state === PRAYER_CARD_STATE.NEXT;
+  const next = isLitCard(card);
   const past = card.state === PRAYER_CARD_STATE.PAST;
 
   return (
     <Pressable
       ref={self}
+      testID={prayerCardId(card.id)}
       onPress={() => onPress(self.current)}
       // The state shows only as colour on screen, so the label carries it.
       accessibilityLabel={t(
@@ -149,9 +158,11 @@ const PrayerCardView = ({ card, name, time, spoken, selected, progress, onPress 
       animateOnly={press.animateOnly}
       pressStyle={press.pressStyle}
       {...CARD_FRAME}
+      flexDirection={stacked ? "column" : "row"}
+      alignItems={stacked ? "flex-start" : "center"}
       backgroundColor={next ? "$accentSoft" : "$surfaceQuiet"}
       style={next ? { boxShadow: glow } : undefined}>
-      <CardFace icon={PRAYER_ICONS[card.id]} name={name} time={time} lit={next} past={past} />
+      <CardFace card={card} name={name} figure={figure} period={period} lit={next} past={past} />
       {/* Drawn over the card, so a ring moves nothing; the chosen ring wins. */}
       {selected || next ? (
         <Box
@@ -183,62 +194,39 @@ type Props = {
   progress?: boolean;
 };
 
-/** The day's five prayers in equal cells, and sunrise in the sixth. */
+/** The day's prayers: two columns, or one row when wide; a lone last card spans. */
 export const PrayerGrid = ({ selected, onSelect, nextOnly = false, progress = false }: Props) => {
-  const { t } = useTranslation();
   const { now, day, following } = useShownDay();
   const cardText = usePrayerCardText();
-  const clock = useClockTime();
+  const device = useDeviceClass();
+  const textSize = usePreferencesStore((state) => state.textSize);
 
   if (!day) return null;
 
   const { lead, cards, progress: share } = prayerCards(day, now, following);
-  const sunrise = parseISO(day.otherTimings[OTHER_TIMING.SUNRISE]);
-  const sunriseTime = clock(sunrise, day.timezone);
-  const sunriseName = t("otherTimings.sunrise");
-  const sunrisePassed = sunrise.getTime() <= now.getTime();
+  const shown = nextOnly ? [lead] : cards;
+  const columns = nextOnly ? 1 : prayerGridColumns(device, textSize, shown.length);
 
   return (
-    <Grid columns={2} gap="$2.5">
-      {(nextOnly ? [lead] : cards).map((card) => {
-        const { name, shown, spoken } = cardText(card, day);
+    <Grid columns={columns} gap="$2.5">
+      {shown.map((card, index) => {
+        const { name, figure, period, spoken } = cardText(card, day);
         return (
-          <Grid.Item key={card.id} wide={nextOnly}>
+          <Grid.Item key={card.id} wide={nextOnly || spansRow(index, shown.length, columns)}>
             <PrayerCardView
               card={card}
               name={name}
-              time={shown}
+              figure={figure}
+              period={period}
               spoken={spoken}
               selected={card.id === selected}
+              stacked={columns > 2}
               progress={progress ? share : null}
               onPress={(opener) => onSelect(card.id, opener)}
             />
           </Grid.Item>
         );
       })}
-      {nextOnly ? null : (
-        <Grid.Item key={OTHER_TIMING.SUNRISE}>
-          {/* A card like the prayers', never lit and never a control. */}
-          <HStack
-            testID={PRAYER_GRID_PART.SUNRISE}
-            accessible
-            accessibilityLabel={t("a11y.today.prayerCard", {
-              prayer: sunriseName,
-              time: sunriseTime.spoken,
-            })}
-            {...CARD_FRAME}
-            backgroundColor="$surfaceQuiet">
-            <CardFace
-              icon={PRAYER_ICONS[OTHER_TIMING.SUNRISE]}
-              name={sunriseName}
-              time={sunriseTime.shown}
-              lit={false}
-              past={sunrisePassed}
-              iconTestID={PRAYER_GRID_PART.SUNRISE_ICON}
-            />
-          </HStack>
-        </Grid.Item>
-      )}
     </Grid>
   );
 };

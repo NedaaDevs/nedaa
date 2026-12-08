@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { AppState, StyleSheet, type AccessibilityActionEvent } from "react-native";
 import { useTranslation } from "react-i18next";
 
-import { COUNT_DIRECTION, Countdown, Rolling } from "@/components/ui/countdown";
+import { PRAYER_COUNT_ALIGN, PRAYER_COUNT_SIZE, PrayerCount } from "@/components/today/PrayerCount";
 import { HStack } from "@/components/ui/hstack";
 import { Pressable } from "@/components/ui/pressable";
 import { SkyOccluder } from "@/components/ui/sky-background";
@@ -12,10 +12,6 @@ import { A11Y_ACTION } from "@/constants/Accessibility";
 import { APP_STATE } from "@/constants/AppState";
 import { COUNT_AXIS, FOCUS_LAYOUT, type FocusLayout } from "@/constants/Countdown";
 import { useFocusPrayer } from "@/hooks/useFocusPrayer";
-import { useAppStore } from "@/stores/app";
-import { usePreferencesStore } from "@/stores/preferences";
-import { localizeDigits } from "@/utils/digits";
-import { countReserve, formatCount } from "@/utils/focusCount";
 import { spokenDuration } from "@/utils/spokenDuration";
 
 export const FOCUS_COUNTDOWN_PART = {
@@ -37,8 +33,6 @@ export const FocusCountdown = ({ paused = false, layout = FOCUS_LAYOUT.ROW }: Pr
   const { t } = useTranslation();
   const [flipped, setFlipped] = useState(false);
   const focus = useFocusPrayer({ flipped, paused });
-  const locale = useAppStore((state) => state.locale);
-  const western = usePreferencesStore((state) => state.useWesternNumerals);
 
   // Each return to the app whirls the figure up from zero again.
   const [opened, setOpened] = useState(0);
@@ -52,13 +46,12 @@ export const FocusCountdown = ({ paused = false, layout = FOCUS_LAYOUT.ROW }: Pr
   if (!focus) return null;
 
   const { count, label, name, counted } = focus;
-  const digits = (text: string) => localizeDigits(text, locale, western);
   const until = count.axis === COUNT_AXIS.UNTIL;
   const duration = spokenDuration(count, t);
 
   const flip = () => setFlipped((value) => !value);
   const centred = layout === FOCUS_LAYOUT.CENTRED;
-  const align = centred ? "center" : "flex-start";
+  const align = centred ? PRAYER_COUNT_ALIGN.CENTER : PRAYER_COUNT_ALIGN.START;
   const textAlign = centred ? "center" : undefined;
 
   // In a row, name and figure share a baseline and the figure wraps under
@@ -123,23 +116,12 @@ export const FocusCountdown = ({ paused = false, layout = FOCUS_LAYOUT.ROW }: Pr
               duration,
             })}
             alignItems={align}>
-            <Countdown
-              value={digits(formatCount(count.seconds, count.precise, count.axis))}
-              reserve={digits(countReserve(count))}
-              counting={until ? COUNT_DIRECTION.DOWN : COUNT_DIRECTION.UP}
+            <PrayerCount
+              count={count}
+              countedName={counted}
+              size={PRAYER_COUNT_SIZE.HERO}
               openKey={opened}
-              switchKey={count.axis}
-              size="figure"
-              fontWeight="600"
-              typography="title"
-              color="$fg"
-            />
-            <Rolling
-              value={t(until ? "today.focus.until" : "today.focus.since", { prayer: counted })}
-              size="helper"
-              typography="helper"
-              fontWeight="500"
-              color="$mutedSky"
+              align={align}
             />
           </VStack>
         </SkyOccluder>

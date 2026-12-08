@@ -46,8 +46,13 @@ export const OTHER_TIMING_NAMES = [
 
 export type OtherTimingName = (typeof OTHER_TIMING_NAMES)[number];
 
-/** The other times Today lists; sunrise has its own cell among the prayers. */
-export const TODAY_OTHER_TIMES = OTHER_TIMING_NAMES.filter((name) => name !== OTHER_TIMING.SUNRISE);
+/** The night's times Today lists, in the order the night brings them. */
+export const TODAY_NIGHT_TIMES = [
+  OTHER_TIMING.FIRST_THIRD,
+  OTHER_TIMING.MIDNIGHT,
+  OTHER_TIMING.LAST_THIRD,
+  OTHER_TIMING.IMSAK,
+] as const satisfies readonly OtherTimingName[];
 
 /** Each other time's name; two of the keys spell their id in camel case. */
 export const OTHER_TIME_LABEL_KEY: Record<OtherTimingName, string> = {

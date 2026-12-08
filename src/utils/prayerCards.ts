@@ -7,6 +7,10 @@ import { inFocusWindow } from "@/utils/focusCount";
 
 export type PrayerCard = { id: PrayerId; time: string; state: PrayerCardState };
 
+/** Whether a card is drawn lit: the prayer just come in, else the next. */
+export const isLitCard = (card: PrayerCard) =>
+  card.state === PRAYER_CARD_STATE.CURRENT || card.state === PRAYER_CARD_STATE.NEXT;
+
 export type PrayerCards = {
   lead: PrayerCard;
   cards: PrayerCard[];

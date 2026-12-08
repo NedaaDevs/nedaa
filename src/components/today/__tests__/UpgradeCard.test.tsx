@@ -12,7 +12,9 @@ import { PhaseContext } from "@/contexts/PhaseContext";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
 import { controlProblems } from "@/test-helpers/controls";
+import { fontSizeOf } from "@/test-helpers/text";
 import { renderWithTheme } from "@/test-helpers/theme";
+import config from "../../../../tamagui.config";
 import { onboardingPathFor } from "@/utils/onboardingPath";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
@@ -112,6 +114,38 @@ describe("UpgradeCard", () => {
     expect(screen.getAllByRole("button")).toHaveLength(1);
     expect(card().props.accessibilityHint).toBe(t("a11y.today.upgradeCardHint"));
     expect(controlProblems()).toEqual([]);
+  });
+
+  // The title leads; the body is quiet; the ✕ is a full target.
+  it("sets the title above a quieter body, and a 44pt ✕", async () => {
+    await renderCard(UPGRADE_PATH_STATE.LATER);
+
+    expect(screen.getByText(t("onboarding.upgrade.title"))).toHaveStyle({
+      fontSize: fontSizeOf("label"),
+    });
+    expect(screen.getByText(t("onboarding.upgrade.cardBody"))).toHaveStyle({
+      fontSize: fontSizeOf("helper"),
+      color: config.themes.light.muted.val,
+    });
+    expect(screen.getByText(t("onboarding.upgrade.start"))).toHaveStyle({
+      fontSize: fontSizeOf("md"),
+    });
+    expect(
+      screen.getByTestId(UPGRADE_CARD_PART.DISMISS, { includeHiddenElements: true })
+    ).toHaveStyle({ width: 44, height: 44 });
+  });
+
+  // The row ends in a 44pt space, so the ✕ above it covers no text.
+  it("keeps the ✕'s corner clear of the card's text", async () => {
+    await renderCard(UPGRADE_PATH_STATE.LATER);
+
+    const room = screen.getByTestId(UPGRADE_CARD_PART.DISMISS_ROOM);
+    const row = room.parent;
+    expect(room).toHaveStyle({ width: 44 });
+    expect(row?.children.at(-1)).toBe(room);
+    expect(
+      screen.getByTestId(UPGRADE_CARD_PART.DISMISS, { includeHiddenElements: true })
+    ).toHaveStyle({ position: "absolute", top: 0 });
   });
 
   it("no gap appears when the card is hidden", async () => {

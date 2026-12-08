@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { AdjustmentRow } from "@/components/prayer-detail/AdjustmentRow";
 import { AlarmDisclosure } from "@/components/prayer-detail/AlarmDisclosure";
-import { AlertsHeader } from "@/components/prayer-detail/AlertsHeader";
+import { CustomAlertsTag, ResetAlerts } from "@/components/prayer-detail/CustomAlerts";
 import { AthanGroup } from "@/components/prayer-detail/AthanGroup";
 import { IqamaGroup } from "@/components/prayer-detail/IqamaGroup";
 import { PreAthanGroup } from "@/components/prayer-detail/PreAthanGroup";
@@ -69,21 +69,25 @@ const PrayerDetailBody = ({ prayerId, onClose }: BodyProps) => {
       {state === PRAYER_DETAIL_STATE.READY ? (
         <>
           <PrayerDetailHero prayerId={prayerId} />
-          <Section kind={SECTION_KIND.LABEL} title={t("prayerDetail.sections.alerts")}>
+          <Section
+            kind={SECTION_KIND.LABEL}
+            title={t("prayerDetail.sections.alerts")}
+            accessory={<CustomAlertsTag prayerId={prayerId} />}>
             <AthanGroup prayerId={prayerId} />
             <IqamaGroup prayerId={prayerId} />
             <PreAthanGroup prayerId={prayerId} />
-            <AlertsHeader prayerId={prayerId} />
+            <ResetAlerts prayerId={prayerId} />
           </Section>
           {alarmType ? (
             <Section kind={SECTION_KIND.LABEL} title={t("prayerDetail.sections.alarms")}>
               <AlarmDisclosure type={alarmType} />
             </Section>
           ) : null}
-          <PlaybackRow />
           <Section kind={SECTION_KIND.LABEL} title={t("prayerDetail.sections.calculation")}>
             <AdjustmentRow prayerId={prayerId} />
           </Section>
+          {/* Shared by every prayer, so it follows this prayer's own settings. */}
+          <PlaybackRow />
         </>
       ) : state === PRAYER_DETAIL_STATE.LOADING ? (
         <SheetLoadingState prayerId={prayerId} />

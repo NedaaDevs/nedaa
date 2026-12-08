@@ -10,7 +10,7 @@ import { NumeralsStep } from "@/components/onboarding/flow/steps/NumeralsStep";
 import { TextSizeStep } from "@/components/onboarding/flow/steps/TextSizeStep";
 import { BOWL_FRAME_PART } from "@/components/today/CelestialRhythm";
 import { DaySimulator } from "@/components/today/DaySimulator";
-import { PRAYER_GRID_PART, PrayerGrid } from "@/components/today/PrayerGrid";
+import { PRAYER_GRID_PART, PrayerGrid, prayerCardId } from "@/components/today/PrayerGrid";
 import { TODAY_STYLE_PREVIEW_PART } from "@/components/today/TodayStylePreview";
 import { SkyBackground } from "@/components/ui/sky-background";
 import { SKY_PART } from "@/components/ui/sky-background/parts";
@@ -161,7 +161,11 @@ describe("NumeralsStep", () => {
 
     const card = screen.getByLabelText(new RegExp(t("onboarding.numerals.sample")));
     const sample = within(card).getByText(/[٠-٩]/);
-    expect(screen.getAllByText(String(sample.props.children))).toHaveLength(2);
+    // The grid sets the figure and its period apart, in the sample's digits.
+    const [figure, period] = String(sample.props.children).split(/\s+/);
+    const fajr = within(screen.getByTestId(prayerCardId(PRAYER_ID.FAJR)));
+    expect(fajr.getByText(figure)).toBeTruthy();
+    expect(fajr.getByText(period)).toBeTruthy();
   });
 
   it("the Numerals step greets an upgrader", async () => {

@@ -45,6 +45,19 @@ describe("Disclosure", () => {
     expect(style(DISCLOSURE_PART.BODY).height).toBe(0);
   });
 
+  it("shows a summary on its closed row and says it with the title", async () => {
+    await renderWithTheme(
+      <Disclosure
+        title="Other times"
+        summary={{ content: <Text>6:27 AM</Text>, spoken: "Sunrise, 6 27 AM" }}>
+        <Text>Midnight</Text>
+      </Disclosure>
+    );
+
+    expect(screen.getByText("6:27 AM")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Other times, Sunrise, 6 27 AM" })).toBeOnTheScreen();
+  });
+
   it("opens to its content's height when the summary is pressed", async () => {
     await renderDisclosure();
     await measure(96);

@@ -2,11 +2,11 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowDownUp } from "lucide-react-native";
 
+import { CLOCK_FIGURE_SIZE, ClockFigure } from "@/components/today/ClockFigure";
+import { PRAYER_COUNT_ALIGN, PRAYER_COUNT_SIZE, PrayerCount } from "@/components/today/PrayerCount";
 import { PRAYER_ICONS } from "@/components/today/prayerIcons";
 import { ActionsheetHero, ActionsheetTitle } from "@/components/ui/actionsheet";
-import { Box } from "@/components/ui/box";
 import { HStack } from "@/components/ui/hstack";
-import { COUNT_DIRECTION, Countdown, Rolling } from "@/components/ui/countdown";
 import { Icon } from "@/components/ui/icon";
 import { Pressable } from "@/components/ui/pressable";
 import { Text } from "@/components/ui/text";
@@ -16,59 +16,49 @@ import type { PrayerId } from "@/constants/Prayer";
 import { usePrayerCountdown } from "@/hooks/useCountdownTimer";
 import { usePrayerCardText } from "@/hooks/usePrayerCardText";
 import { useShownDay } from "@/hooks/useShownDay";
-import { useAppStore } from "@/stores/app";
-import { usePreferencesStore } from "@/stores/preferences";
-import { localizeDigits } from "@/utils/digits";
-import { countReserve, formatCount } from "@/utils/focusCount";
-import { prayerCards } from "@/utils/prayerCards";
+import { isLitCard, prayerCards } from "@/utils/prayerCards";
 import { spokenDuration } from "@/utils/spokenDuration";
 
-/** The prayer as its Today card shows it, and how long until or since it. */
+/** The prayer's name and time, and how long until or since its athan. */
 export const PrayerDetailHero = ({ prayerId }: { prayerId: PrayerId }) => {
   const { t } = useTranslation();
   const [flipped, setFlipped] = useState(false);
   const count = usePrayerCountdown(prayerId, flipped);
   const { now, day, following } = useShownDay();
   const cardText = usePrayerCardText();
-  const locale = useAppStore((state) => state.locale);
-  const western = usePreferencesStore((state) => state.useWesternNumerals);
 
   if (!day) return null;
-  const card = prayerCards(day, now, following).cards.find((each) => each.id === prayerId);
+  const { cards } = prayerCards(day, now, following);
+  const card = cards.find((each) => each.id === prayerId);
   if (!card) return null;
 
-  const { name, shown, spoken } = cardText(card, day);
-  const digits = (text: string) => localizeDigits(text, locale, western);
+  const { name, figure, period, spoken } = cardText(card, day);
   const until = count?.axis === COUNT_AXIS.UNTIL;
 
   return (
     <ActionsheetHero>
-      <VStack gap="$3" paddingTop="$2">
+      <VStack gap="$2" paddingTop="$2">
         {/* The end stays clear for the sheet's close button. */}
-        <HStack alignItems="center" gap="$3" paddingEnd="$11">
-          <Box
-            width="$12"
-            height="$12"
-            alignItems="center"
-            justifyContent="center"
-            borderRadius="$pill"
-            borderWidth={1}
-            borderColor="$accentLine"
-            backgroundColor="$accentSoft">
-            {/* 22 sits between the ramp's 20 and 24. */}
-            <Icon as={PRAYER_ICONS[prayerId]} size={22} strokeWidth={1.65} color="$accent" />
-          </Box>
+        <HStack alignItems="center" gap="$2.5" paddingEnd="$11">
+          <Icon
+            as={PRAYER_ICONS[prayerId]}
+            size="xl"
+            color={isLitCard(card) ? "$accent" : "$muted"}
+          />
           <VStack flexShrink={1}>
             <ActionsheetTitle>
-              <Text size="3xl" bold typography="display" color="$fg">
+              <Text size="heading" bold typography="display" color="$fg">
                 {name}
               </Text>
             </ActionsheetTitle>
-            <Text size="md" numeric color="$muted" accessibilityLabel={spoken}>
-              {shown}
-            </Text>
           </VStack>
         </HStack>
+        <ClockFigure
+          figure={figure}
+          period={period}
+          size={CLOCK_FIGURE_SIZE.SHEET}
+          spoken={spoken}
+        />
         {count && (
           <Pressable
             accessibilityRole="togglebutton"
@@ -82,26 +72,14 @@ export const PrayerDetailHero = ({ prayerId }: { prayerId: PrayerId }) => {
             flexDirection="row"
             alignItems="center"
             gap="$3"
-            minHeight="$14"
-            paddingHorizontal="$3.5"
-            paddingVertical="$2.5"
-            borderRadius="$card"
-            backgroundColor="$surface2Soft">
-            <Countdown
-              value={digits(formatCount(count.seconds, count.precise, count.axis))}
-              reserve={digits(countReserve(count))}
-              counting={until ? COUNT_DIRECTION.DOWN : COUNT_DIRECTION.UP}
-              openKey={0}
-              switchKey={count.axis}
-              size="2xl"
-              bold
-              color="$fg"
-            />
+            minHeight="$target">
             <VStack flex={1}>
-              <Rolling
-                value={t(until ? "today.focus.until" : "today.focus.since", { prayer: name })}
-                size="sm"
-                color="$muted"
+              <PrayerCount
+                count={count}
+                countedName={name}
+                size={PRAYER_COUNT_SIZE.SHEET}
+                openKey={0}
+                align={PRAYER_COUNT_ALIGN.START}
               />
             </VStack>
             <Icon as={ArrowDownUp} size="md" color="$muted" />

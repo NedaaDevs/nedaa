@@ -1,12 +1,11 @@
 import { Text } from "react-native";
 import { usePathname } from "expo-router";
-import { fireEvent, userEvent, within } from "@testing-library/react-native";
+import { userEvent, within } from "@testing-library/react-native";
 import { act, renderRouter, screen } from "expo-router/testing-library";
 
 import config from "../../../../tamagui.config";
 import { TODAY_HEADER_PART, TodayHeader } from "@/components/today/TodayHeader";
 import { ROLE_RATIO } from "@/components/ui/text/sizing";
-import { A11Y_ACTION } from "@/constants/Accessibility";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { AppLocale, AppMode, TextSize } from "@/enums/app";
 import i18n from "@/localization/i18n";
@@ -18,7 +17,7 @@ import { DUBAI_CITY } from "@/test-helpers/place";
 import { normalizeRoutePath } from "@/test-helpers/routeTree";
 import { ThemeProvider } from "@/test-helpers/theme";
 import { controlProblems } from "@/test-helpers/controls";
-import { fontSizeOf, lineRatioOf } from "@/test-helpers/text";
+import { fontSizeOf, hostNodesIn, lineRatioOf } from "@/test-helpers/text";
 
 // hijri-native is a native module; the header reads today's Hijri date from it.
 const mockFromTimestamp = jest.fn((_seconds: number, _timezone: string) => ({
@@ -149,11 +148,12 @@ describe("TodayHeader", () => {
   });
 
   // The date can be Arabic, so its title size needs the Arabic line floor.
+  // The date leads the header quietly; the bowl's countdown is the hero.
   it("sets the Hijri date at its title size, on a line box Arabic fits", async () => {
     await renderHeader();
     const date = screen.getByRole("header");
 
-    expect(date).toHaveStyle({ fontSize: fontSizeOf("headline"), color: LIGHT.fg.val });
+    expect(date).toHaveStyle({ fontSize: fontSizeOf("label"), color: LIGHT.fg.val });
     expect(lineRatioOf(date)).toBeGreaterThanOrEqual(ROLE_RATIO.title);
   });
 
@@ -187,7 +187,15 @@ describe("TodayHeader", () => {
 
     expect(within(line).getByText(PLACE)).toBeOnTheScreen();
     expect(within(dates).getByTestId(TODAY_HEADER_PART.PLACE)).toBe(line);
-    expect(line).toHaveStyle({ flexDirection: "row" });
+    expect(line).toHaveStyle({ flexDirection: "row", minHeight: 44 });
+  });
+
+  it("points the place row onward with a chevron at its end", async () => {
+    await renderHeader();
+
+    const row = screen.getByTestId(TODAY_HEADER_PART.PLACE);
+
+    expect(row.children.at(-1)).toBe(within(row).getByTestId(TODAY_HEADER_PART.CHEVRON_RIGHT));
   });
 
   // Jest lays nothing out, so this pins the rule: the line wraps, never cut.
@@ -225,47 +233,50 @@ describe("TodayHeader", () => {
     expect(within(screen.getByTestId(TODAY_HEADER_PART.PLACE)).getByText(CITY)).toBeTruthy();
   });
 
-  // The line is no control of its own: the whole date block takes the tap.
-  it("opens the location settings from the date block", async () => {
+  // A device fix can save coordinates before any name is known for them.
+  it("keeps a way to Location when the place has no name yet", async () => {
+    useLocationStore.setState({
+      localizedLocation: { city: "", country: "" },
+      locationDetails: { ...useLocationStore.getState().locationDetails, address: null },
+    });
+    await renderHeader();
+    const place = screen.getByTestId(TODAY_HEADER_PART.PLACE);
+
+    expect(within(place).getByText(i18n.t("settings.location.title"))).toBeTruthy();
+    await userEvent
+      .setup({ advanceTimers: jest.advanceTimersByTime })
+      .press(screen.getByRole("button", { name: i18n.t("settings.location.title") }));
+
+    expect(screen.getByTestId("pathname")).toHaveTextContent(
+      normalizeRoutePath(BACK_DESTINATION.SETTINGS_LOCATION.href)
+    );
+  });
+
+  // Only the place row opens Location; the dates are read, not pressed.
+  it("opens the location settings from the place row", async () => {
     await renderHeader();
 
     await userEvent
       .setup({ advanceTimers: jest.advanceTimersByTime })
-      .press(screen.getByTestId(TODAY_HEADER_PART.DATES));
+      .press(
+        screen.getByRole("button", { name: i18n.t("a11y.location.currentCity", { city: PLACE }) })
+      );
 
     expect(screen.getByTestId("pathname")).toHaveTextContent(
       normalizeRoutePath(BACK_DESTINATION.SETTINGS_LOCATION.href)
     );
   });
 
-  it("leaves the place line without a touch handler of its own", async () => {
+  it("gives the place row the hint and leaves the dates without a tap", async () => {
     await renderHeader();
+    const place = screen.getByTestId(TODAY_HEADER_PART.PLACE);
 
-    expect(screen.getByTestId(TODAY_HEADER_PART.PLACE).props.onResponderRelease).toBeUndefined();
-  });
-
-  // The reader keeps the date a heading and reaches Location from the place.
-  it("lets a screen reader open the location settings from the place", async () => {
-    await renderHeader();
-    const place = screen.getByRole("button", {
-      name: i18n.t("a11y.location.currentCity", { city: PLACE }),
-    });
+    const pressable = hostNodesIn(screen.getByTestId(TODAY_HEADER_PART.DATES)).filter(
+      (node) => node.props.onResponderRelease !== undefined
+    );
 
     expect(place.props.accessibilityHint).toBe(i18n.t("a11y.today.locationHint"));
-    await act(() =>
-      fireEvent(place, "accessibilityAction", { nativeEvent: { actionName: A11Y_ACTION.ACTIVATE } })
-    );
-
-    expect(screen.getByTestId("pathname")).toHaveTextContent(
-      normalizeRoutePath(BACK_DESTINATION.SETTINGS_LOCATION.href)
-    );
-  });
-
-  it("keeps the date block out of the reader, its parts read one by one", async () => {
-    await renderHeader();
-
-    expect(screen.getByTestId(TODAY_HEADER_PART.DATES).props.accessible).toBe(false);
-    expect(screen.getByRole("header")).toBeOnTheScreen();
+    expect(pressable).toEqual([place]);
   });
 
   // The note follows the city line in the date block, so it is read next.
