@@ -25,6 +25,7 @@ import {
   type TravelMode,
 } from "@/constants/CityCheck";
 import { CITY_OFFER_STAGE } from "@/constants/CityOffer";
+import { PRIOR_STATE_KEY } from "@/constants/FirstVersion";
 import type {
   CityCandidate,
   CityOffer,
@@ -772,7 +773,7 @@ export const useLocationStore = create<LocationStore>()(
         },
       }),
       {
-        name: "location-storage",
+        name: PRIOR_STATE_KEY.LOCATION,
         storage: createJSONStorage(() => Storage),
         partialize: (state) => ({
           locationDetails: state.locationDetails,

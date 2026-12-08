@@ -10,6 +10,7 @@ import i18n from "@/localization/i18n";
 import { AppLocale, AppDirection, AppMode } from "@/enums/app";
 
 // Constants
+import { PRIOR_STATE_KEY } from "@/constants/FirstVersion";
 import { RTL_LOCALES } from "@/constants/Locales";
 import { isOnboardingStepId } from "@/constants/Onboarding";
 import { ALL_WHATS_NEW_IDS } from "@/constants/WhatsNew";
@@ -119,7 +120,7 @@ export const useAppStore = create<AppState>()(
           },
         }),
         {
-          name: "app-storage",
+          name: PRIOR_STATE_KEY.APP,
           storage: createJSONStorage(() => Storage),
           partialize: (state) => ({
             isFirstRun: state.isFirstRun,

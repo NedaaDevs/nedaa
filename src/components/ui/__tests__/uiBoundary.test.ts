@@ -1,7 +1,7 @@
 import { readFileSync } from "fs";
 import { dirname, join, relative, resolve, sep } from "path";
-import ts from "typescript";
 
+import { specifiersOf } from "@/test-helpers/ast";
 import { REPO_ROOT, walkFiles } from "@/test-helpers/routeTree";
 
 const COMPONENTS_DIR = join(REPO_ROOT, "src", "components");
@@ -10,36 +10,6 @@ const COMPONENTS_ALIAS = "@/components/";
 const TEST_DIR = "__tests__";
 const SOURCE_FILE = /\.tsx?$/;
 const TEST_FILE = /\.test\.tsx?$/;
-
-const REQUIRE = "require";
-
-/** The module a node names: an import, export, require or import() of it. */
-const moduleOf = (node: ts.Node): ts.Node | undefined => {
-  if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return node.moduleSpecifier;
-  if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) {
-    return node.moduleReference.expression;
-  }
-  if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
-    return node.argument.literal;
-  }
-  const loads =
-    ts.isCallExpression(node) &&
-    (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
-      (ts.isIdentifier(node.expression) && node.expression.text === REQUIRE));
-  return loads ? node.arguments[0] : undefined;
-};
-
-/** Every module a file imports, re-exports, requires or loads, as written. */
-const specifiersOf = (path: string, source: string) => {
-  const found: string[] = [];
-  const visit = (node: ts.Node) => {
-    const named = moduleOf(node);
-    if (named && ts.isStringLiteralLike(named)) found.push(named.text);
-    ts.forEachChild(node, visit);
-  };
-  visit(ts.createSourceFile(path, source, ts.ScriptTarget.Latest));
-  return found;
-};
 
 /** Where a specifier points on disk; null for a package. */
 const targetOf = (file: string, specifier: string) => {

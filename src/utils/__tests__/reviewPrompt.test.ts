@@ -1,3 +1,5 @@
+import { PRIOR_STATE_KEY } from "@/constants/FirstVersion";
+import { LAST_PROMPTED_VERSION_KEY } from "@/constants/ReviewPrompt";
 import { promptReviewIfEligible, trackAppSession } from "@/utils/reviewPrompt";
 
 let mockVersion = "2.10.5";
@@ -29,9 +31,8 @@ jest.mock("expo-store-review", () => ({
   requestReview: () => mockRequestReview(),
 }));
 
-const SESSIONS_KEY = "review_app_sessions";
-const SESSIONS_VERSION_KEY = "review_app_sessions_version";
-const LAST_VERSION_KEY = "review_last_version_prompted";
+const SESSIONS_KEY = PRIOR_STATE_KEY.SESSION_COUNT;
+const SESSIONS_VERSION_KEY = PRIOR_STATE_KEY.SESSION_VERSION;
 
 const launch = async (times: number) => {
   for (let i = 0; i < times; i++) await trackAppSession();
@@ -81,7 +82,7 @@ describe("promptReviewIfEligible", () => {
     await runPrompt();
 
     expect(mockRequestReview).toHaveBeenCalledTimes(1);
-    expect(mockStore[LAST_VERSION_KEY]).toBe("2.10.5");
+    expect(mockStore[LAST_PROMPTED_VERSION_KEY]).toBe("2.10.5");
   });
 
   it("stays quiet below the session bar", async () => {
@@ -126,7 +127,7 @@ describe("promptReviewIfEligible", () => {
     await runPrompt();
 
     expect(mockRequestReview).not.toHaveBeenCalled();
-    expect(mockStore[LAST_VERSION_KEY]).toBe("3.0.1");
+    expect(mockStore[LAST_PROMPTED_VERSION_KEY]).toBe("3.0.1");
   });
 
   it("claims the version even when the request rejects", async () => {
@@ -134,7 +135,7 @@ describe("promptReviewIfEligible", () => {
     await launch(5);
     await runPrompt();
 
-    expect(mockStore[LAST_VERSION_KEY]).toBe("2.10.5");
+    expect(mockStore[LAST_PROMPTED_VERSION_KEY]).toBe("2.10.5");
 
     mockRequestReview.mockImplementation(() => Promise.resolve());
     await runPrompt();
@@ -147,6 +148,6 @@ describe("promptReviewIfEligible", () => {
     await runPrompt();
 
     expect(mockRequestReview).not.toHaveBeenCalled();
-    expect(mockStore[LAST_VERSION_KEY]).toBeUndefined();
+    expect(mockStore[LAST_PROMPTED_VERSION_KEY]).toBeUndefined();
   });
 });
