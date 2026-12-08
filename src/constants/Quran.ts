@@ -418,6 +418,13 @@ export const toArabicDigits = (n: number): string =>
     .map((d) => String.fromCharCode(0x0660 + +d))
     .join("");
 
+/** The ornate brackets that close an ayah around its number. */
+export const AYAH_END = { OPEN: "﴿", CLOSE: "﴾" } as const;
+
+/** An ayah's end marker: its number in Arabic digits inside the brackets. */
+export const ayahEndMarker = (n: number): string =>
+  `${AYAH_END.OPEN}${toArabicDigits(n)}${AYAH_END.CLOSE}`;
+
 export const SURAH_NAMES: readonly string[] = [
   "",
   "الفاتحة",

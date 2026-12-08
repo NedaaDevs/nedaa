@@ -1,5 +1,7 @@
 import ts from "typescript";
 
+import { leaves } from "@/test-helpers/ast";
+
 /**
  * Counts, in one file, the ways a screen reaches past `src/components/ui`. Read from
  * the TypeScript syntax tree, so a comment, a string or a type never counts.
@@ -28,27 +30,6 @@ export type BoundaryCounts = {
 
 const isTamaguiModule = (specifier: string) =>
   specifier === "tamagui" || specifier.startsWith("@tamagui/");
-
-/** The literal ends of a value: both arms of a ternary or a fallback, unwrapped. */
-const leaves = (node: ts.Expression): ts.Expression[] => {
-  if (
-    ts.isParenthesizedExpression(node) ||
-    ts.isAsExpression(node) ||
-    ts.isNonNullExpression(node)
-  ) {
-    return leaves(node.expression);
-  }
-  if (ts.isConditionalExpression(node))
-    return [...leaves(node.whenTrue), ...leaves(node.whenFalse)];
-  if (
-    ts.isBinaryExpression(node) &&
-    (node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken ||
-      node.operatorToken.kind === ts.SyntaxKind.BarBarToken)
-  ) {
-    return [...leaves(node.left), ...leaves(node.right)];
-  }
-  return [node];
-};
 
 const isNonZeroNumber = (node: ts.Expression): boolean => {
   if (ts.isNumericLiteral(node)) return Number(node.text) !== 0;

@@ -8,11 +8,12 @@ import {
   QURAN_THEME_COLORS,
   QURAN_TEXT_FONT,
   BOOKMARK_COLORS,
-  toArabicDigits,
+  ayahEndMarker,
 } from "@/constants/Quran";
 import { QuranThemeType, BookmarkColor } from "@/enums/quran";
 import ReaderBottomSheet from "@/components/quran/sheets/ReaderBottomSheet";
 import RibbonGlyph from "@/components/quran/RibbonGlyph";
+import { touchFloor } from "@/components/ui/pressable/touchPad";
 
 // The reader's gestures aren't discoverable on their own, so this walkthrough
 // names them once and shows what each looks like on the page.
@@ -29,7 +30,6 @@ const QuranIntroSheet = ({
   const { t } = useTranslation();
   const c = QURAN_THEME_COLORS[quranTheme];
   const ink = c.textTint ?? c.headerColor;
-  const sampleNum = toArabicDigits(2);
 
   // A small real-looking visual per tip, so the page teaches what to look for —
   // most importantly the gold dot above an ayah number that marks similar verses.
@@ -47,7 +47,7 @@ const QuranIntroSheet = ({
           <RNText
             allowFontScaling={false}
             style={{ fontSize: 18, fontFamily: QURAN_TEXT_FONT, color: c.markerColor }}>
-            {`﴿${sampleNum}﴾`}
+            {ayahEndMarker(2)}
           </RNText>
         </YStack>
       );
@@ -121,7 +121,7 @@ const QuranIntroSheet = ({
         onPress={onClose}
         accessibilityRole="button"
         accessibilityLabel={t("quran.intro.gotIt")}
-        style={{ marginTop: 20 }}>
+        style={{ marginTop: 20, ...touchFloor() }}>
         <YStack
           minHeight={48}
           borderRadius={12}

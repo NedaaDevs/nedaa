@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Pressable } from "react-native";
-import { View, XStack, YStack } from "tamagui";
+import { getTokenValue, View, XStack, YStack } from "tamagui";
 import { useTranslation } from "react-i18next";
 import { Check, Loader, Moon, Trash2 } from "lucide-react-native";
 
@@ -11,6 +11,11 @@ import { useQuranStore } from "@/stores/quran";
 import { useQuranChromeColors, type QuranChromeColors } from "@/hooks/useQuranChromeColors";
 import { QuranDownload } from "@/services/quran-download";
 import type { VersionDownloadState } from "@/types/quran";
+import { touchFloor, touchPad } from "@/components/ui/pressable/touchPad";
+
+/** The delete marks' drawn sizes: an edition's and its dark set's. */
+const TRASH_ICON = 16;
+const DARK_TRASH_ICON = 15;
 
 interface LibraryRowProps {
   version: MushafVersion;
@@ -45,12 +50,16 @@ const LibraryRow = ({ version, state, onClose }: LibraryRowProps) => {
         }}
         accessibilityRole={isComplete ? "radio" : "button"}
         accessibilityState={{ selected: isActive }}
-        accessibilityLabel={name}>
+        accessibilityLabel={name}
+        style={touchFloor()}>
+        {/* The row holds the delete button's grown box at its end. */}
         <XStack
           alignItems="center"
           justifyContent="space-between"
+          minHeight="$target"
           paddingVertical="$2.5"
-          paddingHorizontal="$3"
+          paddingStart="$3"
+          paddingEnd={Math.max(getTokenValue("$3", "space"), touchPad(TRASH_ICON).padding)}
           borderRadius={12}
           backgroundColor={isActive ? chrome.cardBackground : "transparent"}>
           <XStack alignItems="center" gap="$2" flex={1}>
@@ -74,8 +83,8 @@ const LibraryRow = ({ version, state, onClose }: LibraryRowProps) => {
               onPress={() => setConfirming(true)}
               accessibilityRole="button"
               accessibilityLabel={t("quran.settings.deleteVersion", { name })}
-              hitSlop={8}>
-              <Trash2 size={16} color={chrome.subtleText} />
+              style={touchPad(TRASH_ICON)}>
+              <Trash2 size={TRASH_ICON} color={chrome.subtleText} />
             </Pressable>
           ) : null}
         </XStack>
@@ -90,7 +99,7 @@ const LibraryRow = ({ version, state, onClose }: LibraryRowProps) => {
             onPress={() => setConfirming(false)}
             accessibilityRole="button"
             accessibilityLabel={t("common.cancel")}
-            hitSlop={8}>
+            style={{ ...touchFloor(), alignItems: "center", justifyContent: "center" }}>
             <Text fontSize={13} fontWeight="600" color={chrome.subtleText}>
               {t("common.cancel")}
             </Text>
@@ -103,7 +112,7 @@ const LibraryRow = ({ version, state, onClose }: LibraryRowProps) => {
             }}
             accessibilityRole="button"
             accessibilityLabel={t("common.delete")}
-            hitSlop={8}>
+            style={{ ...touchFloor(), alignItems: "center", justifyContent: "center" }}>
             <Text fontSize={13} fontWeight="700" color={chrome.accentWarning}>
               {t("common.delete")}
             </Text>
@@ -150,7 +159,7 @@ const DarkSubRow = ({
       alignItems="center"
       justifyContent="space-between"
       paddingHorizontal="$5"
-      paddingVertical="$1.5">
+      minHeight="$target">
       <XStack alignItems="center" gap="$2">
         <Moon size={14} color={chrome.subtleText} />
         <Text fontSize={13} color={chrome.subtleText}>
@@ -167,7 +176,7 @@ const DarkSubRow = ({
           <XStack gap="$2" alignItems="center">
             <Pressable
               onPress={() => setConfirming(false)}
-              hitSlop={8}
+              style={{ ...touchFloor(), alignItems: "center", justifyContent: "center" }}
               accessibilityRole="button"
               accessibilityLabel={t("common.cancel")}>
               <Text fontSize={12} color={chrome.subtleText} fontWeight="600">
@@ -179,7 +188,7 @@ const DarkSubRow = ({
                 QuranDownload.deleteDark(version);
                 setConfirming(false);
               }}
-              hitSlop={8}
+              style={{ ...touchFloor(), alignItems: "center", justifyContent: "center" }}
               accessibilityRole="button"
               accessibilityLabel={t("common.delete")}>
               <Text fontSize={12} color={chrome.accentWarning} fontWeight="700">
@@ -190,18 +199,18 @@ const DarkSubRow = ({
         ) : (
           <Pressable
             onPress={() => setConfirming(true)}
-            hitSlop={8}
+            style={touchPad(DARK_TRASH_ICON)}
             accessibilityRole="button"
             accessibilityLabel={t("quran.settings.deleteVersion", {
               name: t("quran.settings.darkMode"),
             })}>
-            <Trash2 size={15} color={chrome.subtleText} />
+            <Trash2 size={DARK_TRASH_ICON} color={chrome.subtleText} />
           </Pressable>
         )
       ) : (
         <Pressable
           onPress={() => QuranDownload.startDark(version)}
-          hitSlop={8}
+          style={{ ...touchFloor(), alignItems: "center", justifyContent: "center" }}
           accessibilityRole="button"
           accessibilityLabel={t("quran.onboarding.download")}>
           <Text fontSize={12} color={chrome.accent} fontWeight="700">

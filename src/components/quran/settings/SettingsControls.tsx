@@ -4,6 +4,7 @@ import { Minus } from "lucide-react-native";
 
 import { Text } from "@/components/ui/text";
 import type { QuranChromeColors } from "@/hooks/useQuranChromeColors";
+import { touchFloor } from "@/components/ui/pressable/touchPad";
 
 export const Section = ({
   title,
@@ -97,7 +98,7 @@ export const Segmented = <T extends string>({
           accessibilityRole="radio"
           accessibilityState={{ selected: active }}
           accessibilityLabel={optionLabel}
-          style={{ flex: 1 }}>
+          style={{ flex: 1, ...touchFloor() }}>
           <YStack
             minHeight={44}
             justifyContent="center"

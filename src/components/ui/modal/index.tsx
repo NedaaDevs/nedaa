@@ -168,12 +168,11 @@ const ModalCloseButton: React.FC<ModalCloseButtonProps> = ({ children, onPress, 
         top="$2"
         end={8}
         zIndex={10}
-        minWidth={44}
-        minHeight={44}
+        minWidth="$target"
+        minHeight="$target"
         alignItems="center"
         justifyContent="center"
         pressStyle={{ opacity: 0.7 }}
-        hitSlop={8}
         onPress={onPress}
         style={style}>
         {children}

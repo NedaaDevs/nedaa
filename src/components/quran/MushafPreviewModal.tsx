@@ -17,6 +17,14 @@ import { MushafVersion, QuranTheme } from "@/enums/quran";
 import { QURAN_THEME_COLORS, isColoredVersion } from "@/constants/Quran";
 import { QuranManifestService, type QuranPreviewImage } from "@/services/quran-manifest";
 import type { QuranManifestVersion } from "@/types/quran";
+import { touchPad } from "@/components/ui/pressable/touchPad";
+
+/** The close mark's drawn size. */
+const CLOSE_ICON = 24;
+/** The light and dark toggle's drawn size. */
+const THEME_ICON = 22;
+// The grown boxes reach past the gap into the title: they take that touch.
+const ABOVE_TITLE = 1;
 
 interface MushafPreviewModalProps {
   version: QuranManifestVersion;
@@ -84,10 +92,10 @@ const MushafPreviewModal = ({ version, visible, onClose }: MushafPreviewModalPro
         <XStack height={HEADER_HEIGHT} alignItems="center" paddingHorizontal={16} gap="$2">
           <Pressable
             onPress={onClose}
-            hitSlop={10}
+            style={{ ...touchPad(CLOSE_ICON), zIndex: ABOVE_TITLE }}
             accessibilityRole="button"
             accessibilityLabel={t("common.close")}>
-            <X size={24} color={paper.headerColor} />
+            <X size={CLOSE_ICON} color={paper.headerColor} />
           </Pressable>
           <Text flex={1} fontSize={16} fontWeight="700" color={headerColor} numberOfLines={1}>
             {t(`quran.version.${versionId}`)}
@@ -95,14 +103,14 @@ const MushafPreviewModal = ({ version, visible, onClose }: MushafPreviewModalPro
           {hasDark && (
             <Pressable
               onPress={toggleDark}
-              hitSlop={10}
+              style={{ ...touchPad(THEME_ICON), zIndex: ABOVE_TITLE }}
               accessibilityRole="switch"
               accessibilityState={{ checked: dark }}
               accessibilityLabel={t("quran.settings.darkMode")}>
               {dark ? (
-                <Sun size={22} color={paper.headerColor} />
+                <Sun size={THEME_ICON} color={paper.headerColor} />
               ) : (
-                <Moon size={22} color={paper.headerColor} />
+                <Moon size={THEME_ICON} color={paper.headerColor} />
               )}
             </Pressable>
           )}

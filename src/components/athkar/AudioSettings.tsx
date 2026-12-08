@@ -413,9 +413,6 @@ const AudioSettings: FC = () => {
                               first: t("common.delete"),
                               second: name,
                             })}
-                            width={36}
-                            height={36}
-                            borderRadius={18}
                             alignItems="center"
                             justifyContent="center">
                             <Icon as={Trash2} size="sm" color="$error" />

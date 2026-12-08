@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView } from "react-native";
-import { XStack, YStack } from "tamagui";
+import { getTokenValue, XStack, YStack } from "tamagui";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MotiView } from "moti";
 import { useTranslation } from "react-i18next";
@@ -17,10 +17,13 @@ import { useIsCellular } from "@/hooks/useIsCellular";
 import VersionCard from "@/components/quran/VersionCard";
 import TextModeCard from "@/components/quran/TextModeCard";
 import type { QuranManifestVersion } from "@/types/quran";
+import { touchBox, touchFloor } from "@/components/ui/pressable/touchPad";
 
 const VERSION_ORDER = [MushafVersion.V2, MushafVersion.V4, MushafVersion.V1];
 // Sentinel selection id for the no-download Text option (not a manifest version).
 const TEXT_MODE_ID = "text";
+/** The back button's drawn box, grown to the floor around it. */
+const BACK_BOX = 40;
 
 // "error" still renders the screen: Text mode needs no manifest, so it stays
 // reachable for a reader whose content is already installed.
@@ -134,6 +137,7 @@ const VersionSelectionScreen = ({
     });
   };
   const ctaLabel = resolveCtaLabel();
+  const backRoom = -touchBox(BACK_BOX).margin;
 
   return (
     <YStack flex={1} backgroundColor={chrome.background}>
@@ -144,13 +148,17 @@ const VersionSelectionScreen = ({
           paddingHorizontal: 20,
         }}>
         {onBack && (
-          <XStack justifyContent="flex-start" marginBottom="$2">
+          // The row holds the grown box; the list's padding takes the growth.
+          <XStack
+            justifyContent="flex-start"
+            padding={backRoom}
+            margin={-backRoom}
+            marginBottom={getTokenValue("$2", "space") - backRoom}>
             <Pressable
               onPress={onBack}
               accessibilityRole="button"
               accessibilityLabel={t("common.back")}
-              hitSlop={8}
-              style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center" }}>
+              style={touchBox(BACK_BOX)}>
               <BackIcon size={24} color={chrome.text} />
             </Pressable>
           </XStack>
@@ -267,7 +275,8 @@ const VersionSelectionScreen = ({
           disabled={!hasSelection}
           accessibilityRole="button"
           accessibilityLabel={ctaLabel}
-          accessibilityState={{ disabled: !hasSelection }}>
+          accessibilityState={{ disabled: !hasSelection }}
+          style={touchFloor()}>
           <YStack
             backgroundColor={chrome.accent}
             opacity={hasSelection ? 1 : 0.45}

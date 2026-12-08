@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Text } from "@/components/ui/text";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import { QuranThemeType } from "@/enums/quran";
+import { touchFloor } from "@/components/ui/pressable/touchPad";
 
 interface QuranDbGateProps {
   // "loading" → spinner; "error" → message + retry. Rendered in place of the
@@ -51,6 +52,7 @@ const QuranDbGate = ({ state, quranTheme, onRetry }: QuranDbGateProps) => {
               borderRadius: 24,
               borderWidth: 1,
               borderColor: colors.headerColor,
+              ...touchFloor(),
             }}>
             <Text size="md" bold style={{ color: colors.headerColor }}>
               {t("quran.db.retry")}

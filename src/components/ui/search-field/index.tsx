@@ -42,8 +42,6 @@ export const SearchField = ({
   const inSheet = useBottomSheetInternal(true) !== null;
   // Read at render: the Tamagui config does not exist when this module loads.
   const fontSize = getFontSize("$4");
-  // The chip plus this slop on each side reaches the 44 pt target.
-  const chipSlop = (getTokenValue("$target", "size") - getTokenValue(CHIP, "size")) / 2;
   // The props both inputs take.
   const field = {
     testID,
@@ -93,7 +91,6 @@ export const SearchField = ({
       {value.length > 0 ? (
         <Pressable
           onPress={() => onChangeText("")}
-          hitSlop={chipSlop}
           accessibilityRole="button"
           accessibilityLabel={t("a11y.common.clearSearch")}>
           <VStack

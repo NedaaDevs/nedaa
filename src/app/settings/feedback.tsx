@@ -362,7 +362,6 @@ const FeedbackScreen = () => {
                             setShowLogPreview(false);
                             markEdited();
                           }}
-                          hitSlop={8}
                           accessibilityRole="button"
                           accessibilityLabel={t("feedback.logs.remove")}>
                           <Text size="sm" color="$accentPrimary">
@@ -375,7 +374,6 @@ const FeedbackScreen = () => {
                             setLogsRemoved(false);
                             markEdited();
                           }}
-                          hitSlop={8}
                           accessibilityRole="button"
                           accessibilityLabel={t("feedback.logs.addBack")}>
                           <Text size="sm" color="$accentPrimary">
@@ -389,7 +387,6 @@ const FeedbackScreen = () => {
                       <>
                         <Pressable
                           onPress={() => setShowLogPreview((v) => !v)}
-                          hitSlop={6}
                           accessibilityRole="button"
                           accessibilityState={{ expanded: showLogPreview }}
                           accessibilityLabel={t(
@@ -533,7 +530,6 @@ const FeedbackScreen = () => {
                               setImage(null);
                               markEdited();
                             }}
-                            hitSlop={8}
                             accessibilityRole="button"
                             accessibilityLabel={t("feedback.image.remove")}>
                             <Icon as={X} size={18} color="$mutedSky" />
