@@ -49,7 +49,7 @@ export const UmrahRiteList = ({ progress }: Props) => {
                 {title}
               </Text>
               {status ? (
-                <Text size="xs" typography="helper" color="$muted">
+                <Text size="helper" typography="helper" color="$muted">
                   {status}
                 </Text>
               ) : null}

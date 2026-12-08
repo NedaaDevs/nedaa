@@ -5,7 +5,8 @@ import { Mail } from "lucide-react-native";
 import { ICON_SIZES, resolveIconSize, type IconSize } from "@/components/ui/icon/sizing";
 import { useThemeColor } from "@/components/ui/theme-color";
 
-/** The design's hairline stroke; the Icon scale has no stroke tokens. */
+/** The design's hairline stroke, every glyph's default. Rings and charts that
+ * draw their own weight pass `strokeWidth`. */
 const HAIRLINE_STROKE = 1.7;
 
 type IconProps = {
@@ -26,7 +27,7 @@ const Icon = React.forwardRef<any, IconProps>(
       size = "md",
       color,
       fill,
-      strokeWidth,
+      strokeWidth = HAIRLINE_STROKE,
       style,
       accessibilityLabel,
       ...props

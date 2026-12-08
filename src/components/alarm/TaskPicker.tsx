@@ -66,8 +66,8 @@ const TaskMark = ({ chosen, place, full }: MarkProps) => (
   <Box
     {...HIDDEN_FROM_READER}
     testID={TASK_PICKER_PART.MARK}
-    width="$6"
-    height="$6"
+    minWidth="$6"
+    minHeight="$6"
     borderRadius="$pill"
     borderWidth={MARK_EDGE}
     borderStyle={full && !chosen ? "dashed" : "solid"}

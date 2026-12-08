@@ -4,12 +4,12 @@ import { useTranslation } from "react-i18next";
 import { router } from "expo-router";
 import { AlarmClock } from "lucide-react-native";
 
+import { ChoiceCaption } from "@/components/alarm/ChoiceCaption";
 import SoundPicker from "@/components/alarm/SoundPicker";
 import { DetailPanel } from "@/components/prayer-detail/DetailPanel";
 import { LIST_ROW_VARIANT, ListRow } from "@/components/ui/list-row";
 import { SEGMENTED_FORM, SegmentedChoice } from "@/components/ui/segmented-choice";
 import { SwitchGroup } from "@/components/ui/switch-group";
-import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 import {
   ALARM_TIMING_CHOICES,
@@ -95,14 +95,7 @@ export const AlarmDisclosure = ({ type }: { type: AlarmType }) => {
         {timing.mode === ALARM_TIMING_MODE.BEFORE_PRAYER_TIME ? (
           <VStack gap="$tight">
             {/* The pill group reads this as its name, so readers skip it here. */}
-            <Text
-              size="xs"
-              fontWeight="600"
-              color="$muted"
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants">
-              {t("prayerDetail.alarm.minutesBefore")}
-            </Text>
+            <ChoiceCaption hidden>{t("prayerDetail.alarm.minutesBefore")}</ChoiceCaption>
             <SegmentedChoice
               options={minuteSteps}
               value={timing.minutesBefore}

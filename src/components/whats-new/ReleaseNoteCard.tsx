@@ -127,10 +127,10 @@ export const ReleaseNoteCard = ({ entry, ordinal, onNavigate, onSettled }: Props
             title,
             body,
           })}>
-          <Text size="sm" bold typography="title" color="$fg">
+          <Text size="label" bold typography="title" color="$fg">
             {title}
           </Text>
-          <Text size="xs" typography="helper" color="$muted">
+          <Text size="helper" typography="helper" color="$muted">
             {body}
           </Text>
         </VStack>

@@ -1,7 +1,7 @@
 import { useEffect, useId, useSyncExternalStore } from "react";
 import { Play, Square } from "lucide-react-native";
 
-import { HAIRLINE_STROKE, Icon } from "@/components/ui/icon";
+import { Icon } from "@/components/ui/icon";
 import { Pressable } from "@/components/ui/pressable";
 import { Text } from "@/components/ui/text";
 import { useAppVisibility } from "@/hooks/useAppVisibility";
@@ -70,7 +70,7 @@ export const SoundPreview = ({
       borderWidth={1}
       borderColor="$hairline"
       borderRadius="$control">
-      <Icon as={isPlaying ? Square : Play} size="md" color="$muted" strokeWidth={HAIRLINE_STROKE} />
+      <Icon as={isPlaying ? Square : Play} size="md" color="$muted" />
       {showLabel ? (
         <Text size="sm" color="$fg">
           {label}

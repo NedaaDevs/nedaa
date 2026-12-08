@@ -56,7 +56,12 @@ export const PlaybackRow = () => {
             hint={t("a11y.prayerDetail.playback.hint", { name: t(destination.title) })}
             onPress={() => router.push(destination.href)}
           />
-          <Text size="xs" color="$muted" paddingHorizontal="$1" paddingBottom="$1">
+          <Text
+            size="helper"
+            typography="helper"
+            color="$muted"
+            paddingHorizontal="$1"
+            paddingBottom="$1">
             {t("prayerDetail.playback.scope")}
           </Text>
         </VStack>

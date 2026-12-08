@@ -190,9 +190,9 @@ export const HighlightsTab = ({ onNavigate }: { onNavigate: (page: number) => vo
                           maxWidth={width - 80}
                           fallback={
                             <Text
+                              fontSize={19}
+                              lineHeight={38}
                               style={{
-                                fontSize: 19,
-                                lineHeight: 38,
                                 writingDirection: "rtl",
                                 textAlign: "center",
                                 fontFamily: QURAN_TEXT_FONT,

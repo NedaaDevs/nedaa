@@ -476,9 +476,9 @@ const VerseRow = ({
       </XStack>
       <Text
         numberOfLines={2}
+        fontSize={18}
+        lineHeight={32}
         style={{
-          fontSize: 18,
-          lineHeight: 32,
           writingDirection: "rtl",
           textAlign: "right",
           fontFamily: QURAN_FONT_FAMILY,

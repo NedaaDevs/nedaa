@@ -1,4 +1,5 @@
 import {
+  FONT_SCALE,
   FONT_SIZES,
   ROLE_RATIO,
   SIZE_MAP,
@@ -15,16 +16,19 @@ import { join } from "path";
 import { TEXT_SIZE_MULTIPLIERS } from "@/constants/TextSize";
 import { TextSize } from "@/enums/app";
 
-const MD = { fontSize: 14, lineHeight: 20 }; // the size="md" table entry
+const MD = sizeValuesOf("md"); // the size="md" table entry
 
 describe("resolveTextSizing", () => {
   test("token size at the default preset is unchanged", () => {
-    expect(resolveTextSizing(1, undefined, MD)).toEqual({ fontSize: 14, lineHeight: 20 });
+    expect(resolveTextSizing(1, undefined, MD)).toEqual(MD);
   });
 
-  test("token size at max renders 21px on a 30px line", () => {
+  test("token size at max scales the font and its line box together", () => {
     const m = TEXT_SIZE_MULTIPLIERS[TextSize.MAX];
-    expect(resolveTextSizing(m, undefined, MD)).toEqual({ fontSize: 21, lineHeight: 30 });
+    expect(resolveTextSizing(m, undefined, MD)).toEqual({
+      fontSize: MD.fontSize * m,
+      lineHeight: MD.lineHeight * m,
+    });
   });
 
   test("explicit numeric fontSize scales; line box follows the font", () => {
@@ -60,7 +64,9 @@ describe("resolveTextSizing", () => {
   });
 
   test("resolves line-height tokens from the line-height table", () => {
-    expect(resolveTextSizing(1.5, undefined, MD, "$5").lineHeight).toBe(42);
+    expect(resolveTextSizing(1.5, undefined, MD, "$5").lineHeight).toBe(
+      FONT_SIZES.$5.lineHeight * 1.5
+    );
   });
 });
 
@@ -69,7 +75,7 @@ describe("explicit lineHeight", () => {
     const m = TEXT_SIZE_MULTIPLIERS[TextSize.LARGE];
 
     expect(resolveTextSizing(m, undefined, MD, 30)).toEqual({
-      fontSize: 14 * m,
+      fontSize: MD.fontSize * m,
       lineHeight: 30 * m,
     });
   });
@@ -79,7 +85,7 @@ describe("explicit lineHeight", () => {
   });
 
   test("an unresolvable line box falls back to the size table", () => {
-    expect(resolveTextSizing(1, undefined, MD, "$99")).toEqual({ fontSize: 14, lineHeight: 20 });
+    expect(resolveTextSizing(1, undefined, MD, "$99")).toEqual(MD);
   });
 });
 
@@ -95,9 +101,9 @@ describe("typographic roles", () => {
     expect(roleLineHeight("body", 16)).toBe(26);
   });
 
-  // The display sizes run as tight as 1.0, which clips Arabic diacritics.
-  test("display opens up the line box the size table leaves flat", () => {
-    expect(roleLineHeight("display", 48)).toBeGreaterThan(FONT_SIZES.$10.lineHeight);
+  // A line box under 1.3 clips Arabic diacritics; the table already holds it.
+  test("display matches the line box the size table gives large type", () => {
+    expect(roleLineHeight("display", 48)).toBe(FONT_SIZES.$10.lineHeight);
   });
 
   test("no role leaves the size table alone", () => {
@@ -109,23 +115,23 @@ describe("token line heights", () => {
   // A token must read the line-height column, not the font-size one.
   test("a line-height token resolves to the box the table declares", () => {
     expect(resolveTextSizing(1, undefined, MD, "$4")).toEqual({
-      fontSize: 14,
+      fontSize: MD.fontSize,
       lineHeight: FONT_SIZES.$4.lineHeight,
     });
   });
 
   test("an unknown line-height token falls back to the size table", () => {
-    expect(resolveTextSizing(1, undefined, MD, "$99")).toEqual({ fontSize: 14, lineHeight: 20 });
+    expect(resolveTextSizing(1, undefined, MD, "$99")).toEqual(MD);
   });
 });
 
 describe("type steps 13/15/22/26/32/40", () => {
   const STEPS = {
     "$10.5": { fontSize: 40, lineHeight: 52 },
-    "$8.5": { fontSize: 32, lineHeight: 40 },
+    "$8.5": { fontSize: 32, lineHeight: 42 },
     "$7.5": { fontSize: 26, lineHeight: 34 },
-    "$6.5": { fontSize: 22, lineHeight: 30 },
-    "$3.75": { fontSize: 15, lineHeight: 21 },
+    "$6.5": { fontSize: 22, lineHeight: 31 },
+    "$3.75": { fontSize: 15, lineHeight: 24 },
     "$2.75": { fontSize: 13, lineHeight: 20 },
   } as const;
 
@@ -144,36 +150,43 @@ describe("type steps 13/15/22/26/32/40", () => {
     expect(SIZE_MAP[name]).toBe(step);
   });
 
-  // The config and FONT_SIZES are two copies of one table; compare both over every step.
+  // Importing tamagui.config.ts runs createTamagui(), so its source is read.
   describe.each(["latinFont", "arabicFont"])("%s", (font) => {
-    const block = (key: "size" | "lineHeight") => {
+    const fontSource = (): string => {
       const source = readFileSync(join(__dirname, "../../../tamagui.config.ts"), "utf8");
-      const font$ = source.match(
+      const block = source.match(
         new RegExp(`const ${font} = createFont\\(\\{([\\s\\S]*?)\\n\\}\\);`)
       );
-      const table = font$?.[1].match(new RegExp(`\\n  ${key}: \\{([\\s\\S]*?)\\n  \\},`));
-      if (!table) throw new Error(`${font} ${key} not found`);
-      return Object.fromEntries(
-        [...table[1].matchAll(/^\s*"?([\d.]+)"?:\s*(\d+),/gm)].map((m) => [
-          `$${m[1]}`,
-          Number(m[2]),
-        ])
-      );
+      if (!block) throw new Error(`${font} not found`);
+      return block[1];
     };
 
-    it("matches FONT_SIZES at every step", () => {
-      const size = block("size");
-      const lineHeight = block("lineHeight");
+    // The entries of a `size:`/`lineHeight:` body, so an override appended
+    // after the spread shows up.
+    const entriesOf = (key: "size" | "lineHeight"): string[] => {
+      const body = fontSource().match(new RegExp(`\\n  ${key}: \\{([^}]*)\\},`));
+      if (!body) throw new Error(`${key} not found`);
+      return body[1]
+        .split(",")
+        .map((entry) => entry.trim())
+        .filter(Boolean);
+    };
 
-      expect(Object.keys(size).sort()).toEqual(Object.keys(FONT_SIZES).sort());
-      for (const [step, values] of Object.entries(FONT_SIZES)) {
-        expect([step, size[step], lineHeight[step]]).toEqual([
-          step,
-          values.fontSize,
-          values.lineHeight,
-        ]);
-      }
+    it.each(["size", "lineHeight"] as const)("takes %s from the shared table only", (key) => {
+      expect(entriesOf(key)).toEqual([`...FONT_SCALE.${key}`, `true: FONT_SCALE.${key}[4]`]);
     });
+  });
+
+  it("keys the shared table for createFont at every step", () => {
+    const lineHeights: Record<string, number | undefined> = FONT_SCALE.lineHeight;
+    for (const [key, fontSize] of Object.entries(FONT_SCALE.size)) {
+      expect([key, fontSize, lineHeights[key]]).toEqual([
+        key,
+        FONT_SIZES[`$${key}`].fontSize,
+        FONT_SIZES[`$${key}`].lineHeight,
+      ]);
+    }
+    expect(Object.keys(FONT_SCALE.size)).toHaveLength(Object.keys(FONT_SIZES).length);
   });
 });
 

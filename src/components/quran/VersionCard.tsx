@@ -162,7 +162,7 @@ const VersionCard = ({ version, selected, onSelect, v4Dark, setV4Dark }: Version
                       paddingVertical="$0.5"
                       borderRadius="$2"
                       backgroundColor={chrome.cardBorder}>
-                      <Text fontSize={10} fontWeight="700" color={chrome.subtleText}>
+                      <Text size="2xs" fontWeight="700" color={chrome.subtleText}>
                         Unpublished
                       </Text>
                     </XStack>
@@ -418,7 +418,7 @@ const SegButton = ({
       <Text fontSize={12.5} fontWeight="600" color={active ? chrome.accent : chrome.subtleText}>
         {label}
       </Text>
-      <Text fontSize={10.5} fontWeight="500" color={chrome.subtleText}>
+      <Text size="2xs" fontWeight="500" color={chrome.subtleText}>
         {sub}
       </Text>
     </YStack>

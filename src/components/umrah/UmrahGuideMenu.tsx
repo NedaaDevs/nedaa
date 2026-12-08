@@ -106,7 +106,7 @@ export const UmrahGuideMenu = ({
                   <Text size="md" color="$danger">
                     {startOver}
                   </Text>
-                  <Text size="xs" typography="helper" color="$muted">
+                  <Text size="helper" typography="helper" color="$muted">
                     {asksFirst}
                   </Text>
                 </VStack>

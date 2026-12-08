@@ -2,6 +2,7 @@ import { createFont, createTamagui, createTokens } from "tamagui";
 
 import { ARABIC_FACES, faceMapOf, LATIN_FACES, SYSTEM_MONO_FAMILY } from "./src/constants/Fonts";
 import { DURATION_MS, SPRING } from "./src/constants/Motion";
+import { FONT_SCALE } from "./src/components/ui/text/sizing";
 import { legacyThemeKeys, NEDAA_DARK, NEDAA_LIGHT } from "./src/constants/Palette";
 import { createAnimations } from "@tamagui/animations-moti";
 import { defaultConfig } from "@tamagui/config/v5";
@@ -11,44 +12,8 @@ import { defaultConfig } from "@tamagui/config/v5";
 // <FontLanguage body="ar" heading="ar"> to switch to Arabic fonts.
 const latinFont = createFont({
   family: LATIN_FACES.regular,
-  size: {
-    1: 10, // 2xs, xs
-    2: 12, // sm
-    2.75: 13,
-    3: 14, // md
-    3.75: 15,
-    4: 16, // lg
-    5: 18, // xl
-    6: 20, // 2xl
-    6.5: 22, // headline
-    7: 24, // 3xl
-    7.5: 26,
-    8: 30, // 4xl
-    8.5: 32, // figure
-    9: 36, // 5xl
-    10: 48,
-    10.5: 40,
-    true: 16, // default
-  },
-  lineHeight: {
-    1: 14,
-    2: 16,
-    2.75: 20,
-    3: 20,
-    3.75: 21,
-    4: 24,
-    5: 28,
-    6: 28,
-    6.5: 30,
-    7: 32,
-    7.5: 34,
-    8: 36,
-    8.5: 40,
-    9: 40,
-    10: 48,
-    10.5: 52,
-    true: 24,
-  },
+  size: { ...FONT_SCALE.size, true: FONT_SCALE.size[4] },
+  lineHeight: { ...FONT_SCALE.lineHeight, true: FONT_SCALE.lineHeight[4] },
   weight: {
     1: "400", // regular
     2: "500", // medium
@@ -68,44 +33,8 @@ const latinFont = createFont({
 
 const arabicFont = createFont({
   family: ARABIC_FACES.regular,
-  size: {
-    1: 10,
-    2: 12,
-    2.75: 13,
-    3: 14,
-    3.75: 15,
-    4: 16,
-    5: 18,
-    6: 20,
-    6.5: 22,
-    7: 24,
-    7.5: 26,
-    8: 30,
-    8.5: 32,
-    9: 36,
-    10: 48,
-    10.5: 40,
-    true: 16,
-  },
-  lineHeight: {
-    1: 14,
-    2: 16,
-    2.75: 20,
-    3: 20,
-    3.75: 21,
-    4: 24,
-    5: 28,
-    6: 28,
-    6.5: 30,
-    7: 32,
-    7.5: 34,
-    8: 36,
-    8.5: 40,
-    9: 40,
-    10: 48,
-    10.5: 52,
-    true: 24,
-  },
+  size: { ...FONT_SCALE.size, true: FONT_SCALE.size[4] },
+  lineHeight: { ...FONT_SCALE.lineHeight, true: FONT_SCALE.lineHeight[4] },
   weight: {
     1: "400",
     2: "500",

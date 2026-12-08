@@ -115,7 +115,7 @@ const PrepareScreen = () => {
                   }
                 />
               </ListGroup>
-              <Text size="xs" typography="helper" color="$mutedSky" textAlign="center">
+              <Text size="helper" typography="helper" color="$mutedSky" textAlign="center">
                 {t("umrah.prepare.source")}
               </Text>
             </ScreenContent>

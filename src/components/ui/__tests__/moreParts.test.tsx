@@ -2,6 +2,7 @@ import { Text } from "react-native";
 import { screen, userEvent } from "@testing-library/react-native";
 import { AlarmClock, Compass } from "lucide-react-native";
 
+import { HAIRLINE_STROKE } from "@/components/ui/icon";
 import { ICON_TILE_ID } from "@/components/ui/icon-tile";
 import { LIST_ROW_VARIANT, ListRow } from "@/components/ui/list-row";
 import { METER_PART, Meter } from "@/components/ui/meter";
@@ -323,24 +324,26 @@ describe("ListRow static", () => {
     expect(screen.getByText("A")).toHaveStyle({ fontSize: fontSizeOf("lg") });
     expect(screen.getByText(LONG)).toHaveStyle({ fontSize: fontSizeOf("helper") });
   });
+
+  it("sets the plain row's state at helper size", async () => {
+    await renderWithTheme(<ListRow variant={LIST_ROW_VARIANT.PLAIN} title="A" status={LONG} />);
+
+    expect(screen.getByText(LONG)).toHaveStyle({ fontSize: fontSizeOf("helper") });
+  });
 });
 
 describe("ListRow chevron weight", () => {
-  // The grouped chevron matches the tile glyph; More keeps the default.
-  it("draws the grouped chevron at 1.75", async () => {
-    await renderWithTheme(
-      <ListRow variant={LIST_ROW_VARIANT.GROUPED} title="A" onPress={jest.fn()} />
-    );
+  // Every chevron takes the Icon's hairline default.
+  it.each([LIST_ROW_VARIANT.GROUPED, LIST_ROW_VARIANT.CARD])(
+    "draws the %s chevron at the hairline stroke",
+    async (variant) => {
+      await renderWithTheme(<ListRow variant={variant} title="A" onPress={jest.fn()} />);
 
-    expect(screen.getByRole("button", { name: "A" })).toBeTruthy();
-    expect(JSON.stringify(screen.toJSON())).toMatch(/"strokeWidth":1\.75/);
-  });
-
-  it("leaves the card chevron at the default weight", async () => {
-    await renderWithTheme(<ListRow title="A" onPress={jest.fn()} />);
-
-    expect(JSON.stringify(screen.toJSON())).not.toMatch(/"strokeWidth":1\.75/);
-  });
+      expect(JSON.stringify(screen.toJSON())).toMatch(
+        new RegExp(`"strokeWidth":${HAIRLINE_STROKE}\\b`)
+      );
+    }
+  );
 });
 
 describe("Tile", () => {
