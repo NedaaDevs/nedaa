@@ -2,9 +2,11 @@ import * as StoreReview from "expo-store-review";
 import * as Application from "expo-application";
 import Storage from "expo-sqlite/kv-store";
 
-const SESSIONS_KEY = "review_app_sessions";
-const SESSIONS_VERSION_KEY = "review_app_sessions_version";
-const LAST_VERSION_KEY = "review_last_version_prompted";
+import { PRIOR_STATE_KEY } from "@/constants/FirstVersion";
+import { LAST_PROMPTED_VERSION_KEY } from "@/constants/ReviewPrompt";
+
+const SESSIONS_KEY = PRIOR_STATE_KEY.SESSION_COUNT;
+const SESSIONS_VERSION_KEY = PRIOR_STATE_KEY.SESSION_VERSION;
 const REQUIRED_SESSIONS = 5;
 
 /**
@@ -46,13 +48,13 @@ export const trackAppSession = async (): Promise<void> => {
 export const promptReviewIfEligible = async (): Promise<void> => {
   try {
     const version = appVersion();
-    const lastVersionPrompted = await Storage.getItemAsync(LAST_VERSION_KEY);
+    const lastVersionPrompted = await Storage.getItemAsync(LAST_PROMPTED_VERSION_KEY);
     if (version === lastVersionPrompted) return;
 
     // A suppressed release claims the version without prompting, so the skipped
     // prompt does not carry over and fire on the release after it.
     if (isSuppressed(version)) {
-      await Storage.setItemAsync(LAST_VERSION_KEY, version);
+      await Storage.setItemAsync(LAST_PROMPTED_VERSION_KEY, version);
       return;
     }
 
@@ -66,7 +68,7 @@ export const promptReviewIfEligible = async (): Promise<void> => {
     // The version is claimed before the request, not after. The OS rate-limits
     // this prompt and resolves either way, so a resolved call is no proof it
     // was shown — one attempt per version is the most that can be guaranteed.
-    await Storage.setItemAsync(LAST_VERSION_KEY, version);
+    await Storage.setItemAsync(LAST_PROMPTED_VERSION_KEY, version);
 
     await new Promise((resolve) => setTimeout(resolve, 2000));
     await StoreReview.requestReview();
