@@ -147,7 +147,7 @@ export const ClassicReader = ({
           <NextDhikr
             testID={CLASSIC_READER_PART.NEXT}
             next={session.next}
-            color="$muted"
+            color="$mutedSky"
             minHeight="$8"
             marginTop="$1"
           />

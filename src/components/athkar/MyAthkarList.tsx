@@ -56,7 +56,7 @@ const MyAthkarList = ({ onOpen }: Props) => {
   const failed = myAthkarFailed || customFailed;
   if ((!isMyAthkarInit && !myAthkarFailed) || (!isCustomInit && !customFailed)) {
     return (
-      <Text size="label" color="$muted">
+      <Text size="label" color="$mutedSky">
         {t("athkar.loading.initializing")}
       </Text>
     );
@@ -76,7 +76,7 @@ const MyAthkarList = ({ onOpen }: Props) => {
           <Text size="headline" bold typography="title" color="$fg" accessibilityRole="header">
             {t("athkar.myAthkar")}
           </Text>
-          <Text size="label" color="$muted">
+          <Text size="label" color="$mutedSky">
             {t("athkar.library.subtitle")}
           </Text>
         </VStack>
@@ -103,7 +103,7 @@ const MyAthkarList = ({ onOpen }: Props) => {
         kind={SECTION_KIND.LABEL}
         accessory={
           groupCount > 0 ? (
-            <Text size="helper" color="$muted">
+            <Text size="helper" color="$mutedSky">
               {t("athkar.library.today")}
             </Text>
           ) : undefined
@@ -116,7 +116,7 @@ const MyAthkarList = ({ onOpen }: Props) => {
           />
         ) : null}
         {groupCount === 0 && !failed ? (
-          <Text size="label" color="$muted">
+          <Text size="label" color="$mutedSky">
             {t("athkar.library.empty")}
           </Text>
         ) : null}

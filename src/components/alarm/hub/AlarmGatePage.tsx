@@ -52,7 +52,7 @@ export const AlarmGatePage = ({ icon, title, body, action, pass, steps }: Props)
             <Text size="2xl" bold typography="title" color="$fg" textAlign="center">
               {title}
             </Text>
-            <Text size="md" typography="helper" color="$muted" textAlign="center">
+            <Text size="md" typography="helper" color="$mutedSky" textAlign="center">
               {body}
             </Text>
           </VStack>

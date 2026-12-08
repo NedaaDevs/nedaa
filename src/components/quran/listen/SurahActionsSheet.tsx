@@ -115,11 +115,8 @@ export const SurahActionsSheet = ({
                 typography="title"
                 color="$fg"
                 accessibilityLabel={t("a11y.quran.listen.surahActions", { name })}
-                style={
-                  scriptFont
-                    ? { fontFamily: scriptFont, fontSize: SCRIPT_TITLE_SIZE, fontWeight: "400" }
-                    : undefined
-                }>
+                fontSize={scriptFont ? SCRIPT_TITLE_SIZE : undefined}
+                style={scriptFont ? { fontFamily: scriptFont, fontWeight: "400" } : undefined}>
                 {name}
               </Text>
             </ActionsheetTitle>

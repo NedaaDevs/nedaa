@@ -22,9 +22,6 @@ export const TAB_BAR_ITEM_PART = {
   ICON: "tab-bar-icon",
 } as const;
 
-/** Lighter than the icon default, so four glyphs in a row do not read bold. */
-const TAB_ICON_STROKE = 1.7;
-
 /** The track's inset around its tabs, as a space token. */
 const TRACK_INSET = "$1";
 
@@ -143,7 +140,7 @@ export const TabBarItem = ({ label, icon, selected, onPress }: Props) => {
       backgroundColor="transparent">
       <Box pointerEvents="none">
         <Animated.View testID={TAB_BAR_ITEM_PART.ICON} style={pop}>
-          <Icon as={icon} size="xl" color={colour} strokeWidth={TAB_ICON_STROKE} />
+          <Icon as={icon} size="xl" color={colour} />
         </Animated.View>
       </Box>
       <Text size="sm" fontWeight="600" color={colour} numberOfLines={1}>

@@ -96,7 +96,7 @@ export const OnboardingFrame = ({
             </Pressable>
           </HStack>
           <VStack paddingHorizontal={SCREEN_GUTTER} gap="$1.5" {...HIDDEN_FROM_READER}>
-            <Text testID={ONBOARDING_PART.PROGRESS} size="xs" numeric color="$mutedSky">
+            <Text testID={ONBOARDING_PART.PROGRESS} size="helper" numeric color="$mutedSky">
               {progress}
             </Text>
             <Box height={TRACK_HEIGHT} borderRadius="$pill" backgroundColor="$border">

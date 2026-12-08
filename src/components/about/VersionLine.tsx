@@ -20,7 +20,7 @@ export const TAP_WINDOW_MS = 3000;
 
 /** The version in Latin, isolated so RTL cannot reorder it. */
 const VersionText = ({ label }: { label: string }) => (
-  <Text size="sm" color="$muted" textAlign="center">
+  <Text size="sm" color="$mutedSky" textAlign="center">
     {`${LTR_ISOLATE.OPEN}${APP_NAME_LATIN} · ${label}${LTR_ISOLATE.CLOSE}`}
   </Text>
 );

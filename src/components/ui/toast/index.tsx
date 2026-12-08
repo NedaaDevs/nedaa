@@ -134,7 +134,7 @@ export const Toast = ({ kind, message, action, onDismiss }: Props) => {
             opacity={TILE_TINT}
           />
           <Turning turning={kind === TOAST_KIND.PROGRESS}>
-            <Icon as={GLYPH[kind]} size="lg" color={signal} strokeWidth={1.8} />
+            <Icon as={GLYPH[kind]} size="lg" color={signal} />
           </Turning>
         </Box>
         <Text size="md" typography="helper" fontWeight="600" color="$fg" flex={1}>

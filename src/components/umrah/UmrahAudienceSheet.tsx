@@ -83,7 +83,7 @@ export const UmrahAudienceSheet = ({
             accessibilityState={{ disabled: picked === null }}>
             <Button.Text>{confirmLabel}</Button.Text>
           </Button>
-          <Text size="xs" typography="helper" color="$muted">
+          <Text size="helper" typography="helper" color="$muted">
             {t("umrah.audience.changeNote")}
           </Text>
         </VStack>

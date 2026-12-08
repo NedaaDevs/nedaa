@@ -93,7 +93,7 @@ const StreakShareCard = ({ variant, count }: StreakShareCardProps) => {
             <XStack alignItems="center" gap={7}>
               <Image source={LOGO} style={{ width: 18, height: 18 }} resizeMode="contain" />
               <Text
-                fontSize={10}
+                size="2xs"
                 fontWeight="700"
                 letterSpacing={1.4}
                 color={TEXT_MUTED}

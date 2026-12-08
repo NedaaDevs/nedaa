@@ -47,7 +47,7 @@ const GarmentSet = ({ set, headed }: { set: Set; headed: boolean }) => {
       </HStack>
       <VStack gap="$2.5">
         <DrawingKey rows={set.items.map((text) => ({ text }))} />
-        <Text size="xs" typography="helper" color="$mutedSky">
+        <Text size="helper" typography="helper" color="$mutedSky">
           {t(set.rules)}
         </Text>
       </VStack>

@@ -97,12 +97,18 @@ const CardFace = ({ icon, name, time, lit, past, iconTestID }: FaceProps) => (
     <Box testID={iconTestID} opacity={past ? 0.6 : 1}>
       <Icon as={icon} size="md" color={lit ? "$accent" : "$muted"} />
     </Box>
-    {/* Stacked, so a half-width cell fits any name beside its time. */}
+    {/* Stacked, so a half-width cell fits any name beside its time. Both are
+        labels, set on the title's line box so the pair fits the cell. */}
     <VStack flex={1}>
-      <Text size="md" fontWeight="600" color={past ? "$mutedSky" : "$fg"}>
+      <Text size="md" fontWeight="600" typography="title" color={past ? "$mutedSky" : "$fg"}>
         {name}
       </Text>
-      <Text size="label" fontWeight="600" numeric color={past ? "$mutedSky" : "$fg"}>
+      <Text
+        size="label"
+        fontWeight="600"
+        typography="title"
+        numeric
+        color={past ? "$mutedSky" : "$fg"}>
         {time}
       </Text>
     </VStack>

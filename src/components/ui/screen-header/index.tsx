@@ -124,7 +124,7 @@ const ActionButton = ({ action }: { action: ScreenHeaderAction }) => {
       {action.count !== undefined && (
         <Box
           minWidth={COUNT_SIZE}
-          height={COUNT_SIZE}
+          minHeight={COUNT_SIZE}
           paddingHorizontal="$1.5"
           borderRadius="$pill"
           borderWidth={COUNT_RING}

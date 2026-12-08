@@ -49,7 +49,7 @@ export const UmrahMiqatCard = ({ finder = true }: Props) => {
           borderWidth={1.5}
           borderColor="$border"
           backgroundColor="$surface">
-          <Text size="xs" typography="helper" color="$muted">
+          <Text size="helper" typography="helper" color="$muted">
             {t("umrah.miqat.kicker")}
           </Text>
           {miqat ? (

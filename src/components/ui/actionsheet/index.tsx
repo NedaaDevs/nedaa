@@ -717,7 +717,7 @@ const ActionsheetCloseButton = ({ onPress, ...placement }: PressableProps) => {
       borderRadius="$pill"
       pressStyle={{ opacity: 1, backgroundColor: "$pressed" }}
       {...placement}>
-      <Icon as={X} size="md" strokeWidth={1.8} color="$muted" />
+      <Icon as={X} size="md" color="$muted" />
     </Pressable>
   );
 };

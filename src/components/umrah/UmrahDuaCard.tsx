@@ -51,7 +51,7 @@ export const UmrahDuaCard = ({ dua }: Props) => {
       borderColor="$border"
       backgroundColor="$surface">
       {dua.repeatCount ? (
-        <Text size="xs" typography="helper" color="$muted">
+        <Text size="helper" typography="helper" color="$muted">
           {t("umrah.dua.repeat", { count: dua.repeatCount })}
         </Text>
       ) : null}

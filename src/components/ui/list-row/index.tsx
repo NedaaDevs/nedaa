@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Box } from "@/components/ui/box";
 import { HStack, type HStackProps } from "@/components/ui/hstack";
 import { Icon, type IconProps, type IconSize } from "@/components/ui/icon";
-import { IconTile, TILE_STROKE } from "@/components/ui/icon-tile";
+import { IconTile } from "@/components/ui/icon-tile";
 import { useRestingSurface } from "@/components/ui/material/edge";
 import { Pressable } from "@/components/ui/pressable";
 import { usePressScale } from "@/components/ui/pressable/pressScale";
@@ -39,7 +39,6 @@ type VariantStyle = {
   title: Pick<TextProps, "size" | "bold" | "fontWeight" | "typography">;
   status: Pick<TextProps, "size" | "fontWeight" | "typography">;
   icon: IconSize;
-  chevronStroke?: number;
   /** The chevron's opacity; unset draws it at full. */
   chevronOpacity?: number;
 };
@@ -77,7 +76,7 @@ export const LIST_ROW_STYLE: Record<ListRowVariant, VariantStyle> = {
       backgroundColor: "transparent",
     },
     title: { size: "md", fontWeight: "600" },
-    status: { size: "xs" },
+    status: { size: "helper", typography: "helper" },
     icon: "lg",
   },
   [LIST_ROW_VARIANT.GROUPED]: {
@@ -91,7 +90,6 @@ export const LIST_ROW_STYLE: Record<ListRowVariant, VariantStyle> = {
     title: ROW_TITLE,
     status: ROW_STATUS,
     icon: "lg",
-    chevronStroke: TILE_STROKE,
     chevronOpacity: CHEVRON_QUIET,
   },
 };
@@ -307,7 +305,6 @@ export const ListRow = ({
           as={linkLabel ? ExternalLink : isRTL ? ChevronLeft : ChevronRight}
           size="md"
           color="$muted"
-          strokeWidth={style.chevronStroke}
         />
       </Box>
     </Pressable>

@@ -51,15 +51,15 @@ export const UmrahContinue = () => {
       padding="$3"
       gap="$2">
       <HStack alignItems="center" justifyContent="space-between" gap="$2.5">
-        <Text size="sm" bold color="$fg">
+        <Text size="label" bold color="$fg">
           {title}
         </Text>
-        <Text size="xs" color="$muted">
+        <Text size="helper" typography="helper" color="$muted">
           {done}
         </Text>
       </HStack>
       <Meter value={completed} max={total} label={t("a11y.tools.umrahProgress")} />
-      <Text size="xs" color="$muted">
+      <Text size="helper" typography="helper" color="$muted">
         {next}
       </Text>
     </Card.Pressable>

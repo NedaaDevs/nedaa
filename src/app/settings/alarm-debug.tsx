@@ -594,7 +594,7 @@ const AlarmDebugScreen = () => {
                         intent={testVibrationPattern === pattern ? "primary" : "outline"}
                         onPress={() => setTestVibrationPattern(pattern)}
                         flex={1}>
-                        <Button.Text textTransform="capitalize" fontSize={10}>
+                        <Button.Text textTransform="capitalize" fontSize="$1">
                           {pattern}
                         </Button.Text>
                       </Button>

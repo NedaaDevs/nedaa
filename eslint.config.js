@@ -35,6 +35,19 @@ const GESTURE_BUILDER_DEPRECATIONS = {
   ],
 };
 
+const HAND_PAINTED_CARD = {
+  selector: 'JSXAttribute[name.name="backgroundColor"][value.value="$backgroundSecondary"]',
+  message: "Use <Card> (or Card.Pressable) instead of painting $backgroundSecondary by hand.",
+};
+
+// ui/Text scales its fontSize prop by the in-app text size; a fontSize in
+// `style` wins over that prop and stays fixed.
+const TEXT_STYLE_FONT_SIZE = {
+  selector:
+    'JSXOpeningElement[name.name="Text"] > JSXAttribute[name.name="style"] Property[key.name="fontSize"]',
+  message: "Pass the size to Text as `size` or `fontSize`, not inside `style`, so it scales.",
+};
+
 // Routes in this list may import the opaque ground: alarm-complete draws its
 // own themed ground; the rest are debug tools.
 const OPAQUE_GROUND_ROUTES = [
@@ -96,19 +109,13 @@ module.exports = defineConfig([
     // legitimately paint their own surface are exempt below.
     files: ["src/**/*.tsx"],
     rules: {
-      "no-restricted-syntax": [
-        "warn",
-        {
-          selector: 'JSXAttribute[name.name="backgroundColor"][value.value="$backgroundSecondary"]',
-          message:
-            "Use <Card> (or Card.Pressable) instead of painting $backgroundSecondary by hand.",
-        },
-      ],
+      "no-restricted-syntax": ["warn", HAND_PAINTED_CARD, TEXT_STYLE_FONT_SIZE],
     },
   },
   {
     // Primitives and chrome that own their surface: the ui/ building blocks, the
-    // tab bar, and the audio player bars and sheet frames.
+    // tab bar, and the audio player bars and sheet frames. The text size rule
+    // still holds there.
     files: [
       "src/components/ui/**/*.tsx",
       "src/app/(tabs)/_layout.tsx",
@@ -117,7 +124,24 @@ module.exports = defineConfig([
       "src/components/athkar/PlayerBottomSheet.tsx",
     ],
     rules: {
-      "no-restricted-syntax": "off",
+      "no-restricted-syntax": ["warn", TEXT_STYLE_FONT_SIZE],
+    },
+  },
+  {
+    // The Mushaf page and its overlays size their text from the reader's own
+    // Quran text size, not the app's.
+    files: [
+      "src/components/quran/AyahMarker.tsx",
+      "src/components/quran/PageHeader.tsx",
+      "src/components/quran/PageNumber.tsx",
+      "src/components/quran/QuranSearchOverlay.tsx",
+      "src/components/quran/SurahFrame.tsx",
+      "src/components/quran/SurahInfoCard.tsx",
+      "src/components/quran/TextPage.tsx",
+      "src/components/quran/sheets/AyahActionSheet.tsx",
+    ],
+    rules: {
+      "no-restricted-syntax": ["warn", HAND_PAINTED_CARD],
     },
   },
   {

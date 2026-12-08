@@ -153,7 +153,7 @@ export const UmrahTimeLine = (props: TimeLineProps) => {
           ) : null}
         </HStack>
         {range ? (
-          <Text size="sm" typography="helper" color="$muted">
+          <Text size="sm" typography="helper" color="$mutedSky">
             {range.shown}
           </Text>
         ) : null}

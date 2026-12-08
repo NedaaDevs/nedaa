@@ -6,8 +6,6 @@ export const ICON_TILE_ID = "icon-tile";
 
 /** A glyph tile's side, from the list row design; no size token is 34. */
 export const TILE_SIZE = 34;
-/** The glyph's stroke on the tile, and the chevron beside a tiled row. */
-export const TILE_STROKE = 1.75;
 
 /** The glyph's colour. */
 export const ICON_TILE_TONE = {
@@ -40,6 +38,6 @@ export const IconTile = ({ icon, tone = ICON_TILE_TONE.ACCENT }: Props) => (
     backgroundColor={TILE_FILL[tone]}
     alignItems="center"
     justifyContent="center">
-    <Icon as={icon} size="lg" color={`$${tone}`} strokeWidth={TILE_STROKE} />
+    <Icon as={icon} size="lg" color={`$${tone}`} />
   </Box>
 );

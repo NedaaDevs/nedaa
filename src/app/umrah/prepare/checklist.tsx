@@ -55,7 +55,7 @@ const PrepareChecklistScreen = () => {
                 onToggle={toggle}
                 labelKey={(id) => PRE_CHECKLIST_TITLE[id]}
               />
-              <Text size="xs" typography="helper" color="$mutedSky">
+              <Text size="helper" typography="helper" color="$mutedSky">
                 {t("umrah.prepare.checklist.kept")}
               </Text>
             </ScreenContent>

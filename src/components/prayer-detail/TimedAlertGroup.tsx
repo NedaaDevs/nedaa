@@ -2,10 +2,10 @@ import { useTranslation } from "react-i18next";
 import { Platform } from "react-native";
 import { BellMinus, Users, type LucideIcon } from "lucide-react-native";
 
+import { ChoiceCaption } from "@/components/alarm/ChoiceCaption";
 import { SEGMENTED_FORM, SegmentedChoice } from "@/components/ui/segmented-choice";
 import { SoundPicker } from "@/components/ui/sound-picker";
 import { SwitchGroup } from "@/components/ui/switch-group";
-import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 import {
   NOTIFICATION_FIELD,
@@ -72,14 +72,7 @@ export const TimedAlertGroup = ({
       onValueChange={(enabled) => update(type, NOTIFICATION_FIELD.ENABLED, enabled)}>
       <VStack gap="$tight">
         {/* Each pill speaks its side of the Athan, so a screen reader skips this. */}
-        <Text
-          size="xs"
-          fontWeight="600"
-          color="$muted"
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants">
-          {t(copy.timing)}
-        </Text>
+        <ChoiceCaption hidden>{t(copy.timing)}</ChoiceCaption>
         {/* A stored timing outside the choices selects no pill until one is picked. */}
         <SegmentedChoice<number>
           options={NOTIFICATION_TIMING_CHOICES}

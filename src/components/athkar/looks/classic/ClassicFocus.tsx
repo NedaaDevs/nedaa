@@ -21,7 +21,7 @@ export const ClassicFocus = ({ period, close, audio, ...rules }: AthkarFocusProp
     <View style={styles.fill}>
       <HStack alignItems="center" paddingHorizontal="$3.5">
         {audio}
-        <Text flex={1} size="label" fontWeight="600" color="$muted" textAlign="center">
+        <Text flex={1} size="label" fontWeight="600" color="$mutedSky" textAlign="center">
           {period}
         </Text>
         {close}

@@ -71,7 +71,7 @@ type Props = {
 } & LongAbsenceActions;
 
 const Kicker = ({ children }: { children: string }) => (
-  <Text size="xs" bold typography="helper" color="$accentText">
+  <Text size="helper" bold typography="helper" color="$accentText">
     {children}
   </Text>
 );
@@ -96,7 +96,7 @@ export const UmrahResumeCard = ({ resume, progress, now, ...actions }: Props) =>
           <Text size="sm" typography="body" color="$fg">
             {t("umrah.home.newBody")}
           </Text>
-          <Text size="xs" typography="helper" color="$muted">
+          <Text size="helper" typography="helper" color="$muted">
             {t("umrah.home.newNote")}
           </Text>
         </VStack>
@@ -199,7 +199,7 @@ const Started = ({ resume, progress, now, onContinue, onFinish, onStartNew }: St
             <Button.Text>{t("umrah.home.startNew")}</Button.Text>
           </Button>
         </VStack>
-        <Text size="xs" typography="helper" color="$muted">
+        <Text size="helper" typography="helper" color="$muted">
           {t("umrah.home.nothingCleared")}
         </Text>
       </VStack>

@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Check, ChevronDown, ChevronUp } from "lucide-react-native";
 
 import { HStack } from "@/components/ui/hstack";
-import { HAIRLINE_STROKE, Icon } from "@/components/ui/icon";
+import { Icon } from "@/components/ui/icon";
 import { Pressable } from "@/components/ui/pressable";
 import { SoundPreview } from "@/components/ui/sound-preview";
 import { Text } from "@/components/ui/text";
@@ -42,8 +42,9 @@ export const SoundPicker = <K extends string>({
     <VStack gap="$tight">
       {/* The trigger speaks the label, so a screen reader skips the caption. */}
       <Text
-        size="xs"
+        size="helper"
         fontWeight="600"
+        typography="helper"
         color="$muted"
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants">
@@ -67,12 +68,7 @@ export const SoundPicker = <K extends string>({
           <Text flex={1} size="sm" color="$fg" numberOfLines={1}>
             {chosenLabel}
           </Text>
-          <Icon
-            as={open ? ChevronUp : ChevronDown}
-            size="sm"
-            color="$muted"
-            strokeWidth={HAIRLINE_STROKE}
-          />
+          <Icon as={open ? ChevronUp : ChevronDown} size="sm" color="$muted" />
         </Pressable>
         <SoundPreview
           source={previewSource}
