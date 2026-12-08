@@ -7,6 +7,8 @@ import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import { Box } from "@/components/ui/box";
 import { HStack } from "@/components/ui/hstack";
 import { Icon } from "@/components/ui/icon";
+import { ListGroup } from "@/components/ui/list-group";
+import { Pill } from "@/components/ui/pill";
 import { Pressable } from "@/components/ui/pressable";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
@@ -55,25 +57,13 @@ const middayOf = (day: string, timezone: string) => fromZonedTime(`${day}T12:00`
 /** The days left: a word (in a chip when near), or the sentence with its number raised. */
 const Countdown = ({ figure }: { figure: DayFigure }) => {
   if ("word" in figure) {
-    const word = (
-      <Text size="xl" fontWeight="700" color="$accentText">
-        {figure.word}
-      </Text>
-    );
     return figure.chip ? (
-      <Box
-        testID={OCCASIONS_PART.CHIP}
-        minHeight="$8"
-        justifyContent="center"
-        paddingHorizontal="$2.5"
-        borderRadius="$chip"
-        borderWidth={1.5}
-        borderColor="$accent">
-        {word}
-      </Box>
+      <Pill testID={OCCASIONS_PART.CHIP}>{figure.word}</Pill>
     ) : (
       <Box testID={OCCASIONS_PART.COUNTDOWN} flexShrink={0}>
-        {word}
+        <Text size="xl" fontWeight="700" color="$accentText">
+          {figure.word}
+        </Text>
       </Box>
     );
   }
@@ -130,21 +120,15 @@ export const ComingOccasions = (props: Props) => {
     parts.reduce((first, second) => t("a11y.join", { first, second }));
 
   return (
-    <VStack
-      borderRadius="$card"
-      backgroundColor="$surface"
-      borderWidth={1}
-      borderColor="$track"
-      overflow="hidden">
+    <ListGroup>
       <HStack
+        key="header"
         alignItems="center"
         justifyContent="space-between"
         gap="$2"
         minHeight="$12"
         paddingStart="$4"
-        paddingEnd="$1"
-        borderBottomWidth={1}
-        borderColor="$track">
+        paddingEnd="$1">
         <Text accessibilityRole="header" size="label" fontWeight="600" color="$fg" flexShrink={1}>
           {t("importantDays.upcoming")}
         </Text>
@@ -170,7 +154,7 @@ export const ComingOccasions = (props: Props) => {
           </Pressable>
         )}
       </HStack>
-      {occasions.map((occasion, index) => {
+      {occasions.map((occasion) => {
         const name = t(occasion.i18nKey);
         const date = {
           year: occasion.hijriYear,
@@ -197,9 +181,7 @@ export const ComingOccasions = (props: Props) => {
             gap="$3"
             minHeight={OCCASION_ROW_MIN_HEIGHT}
             paddingVertical="$2"
-            paddingHorizontal="$4"
-            borderTopWidth={index > 0 ? 1 : 0}
-            borderColor="$track">
+            paddingHorizontal="$4">
             <VStack flex={1}>
               <Text size="lg" fontWeight="600" color="$fg">
                 {name}
@@ -212,6 +194,6 @@ export const ComingOccasions = (props: Props) => {
           </Pressable>
         );
       })}
-    </VStack>
+    </ListGroup>
   );
 };

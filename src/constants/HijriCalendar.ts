@@ -72,9 +72,20 @@ export const HIJRI_CALENDAR_PARAM = { SECTION: "section" } as const;
 export type HijriCalendarParam = (typeof HIJRI_CALENDAR_PARAM)[keyof typeof HIJRI_CALENDAR_PARAM];
 
 /** The parts of the calendar a route can open on. */
-export const HIJRI_CALENDAR_SECTION = { OCCASIONS: "occasions" } as const;
+export const HIJRI_CALENDAR_SECTION = {
+  OCCASIONS: "occasions",
+  /** The jump panel, open on a Gregorian date. */
+  CONVERTER: "converter",
+} as const;
 export type HijriCalendarSection =
   (typeof HIJRI_CALENDAR_SECTION)[keyof typeof HIJRI_CALENDAR_SECTION];
+
+/** The calendar the jump panel moves by: a Hijri month, or a Gregorian date. */
+export const JUMP_CALENDAR = { HIJRI: "hijri", GREGORIAN: "gregorian" } as const;
+export type JumpCalendar = (typeof JUMP_CALENDAR)[keyof typeof JUMP_CALENDAR];
+
+/** The panel's choice, in reading order. */
+export const JUMP_CALENDARS = Object.values(JUMP_CALENDAR);
 
 /** A day cell's widest on a phone, as the design draws it. */
 const PHONE_CELL_MAX_WIDTH = 52;

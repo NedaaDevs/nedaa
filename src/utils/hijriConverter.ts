@@ -34,6 +34,14 @@ export const hijriRange = (offset: number) => {
   return { first: shift(first, Math.max(0, -offset)), last: shift(last, -Math.max(0, offset)) };
 };
 
+/** The Hijri date shown for a Gregorian day, or null for a day outside `hijriRange`. */
+export const hijriDayOfGregorian = (date: YearMonthDay, offset: number): HijriDate | null => {
+  const { first, last } = hijriRange(offset);
+  const day = new Date(date.year, date.month - 1, date.day);
+  if (day < first || day > last) return null;
+  return hijriOfGregorian(date, offset);
+};
+
 /** True for a year the Umm al-Qura table holds. */
 export const isTableYear = (year: number) => year >= HIJRI_YEAR_MIN && year <= HIJRI_YEAR_MAX;
 
@@ -56,6 +64,26 @@ export const withDatePart = (
   if (part === DATE_PART.DAY || next.day <= length) return { date: next, clamped: false };
   return { date: { ...next, day: length }, clamped: true };
 };
+
+/** The year a month step lands in: a step past December, or back past January, crosses it; null outside `years`. */
+export const yearOfMonthStep = (
+  from: YearMonthDay,
+  toMonth: number,
+  monthsPerYear: number,
+  years: { min: number; max: number }
+): number | null => {
+  const year =
+    from.month === monthsPerYear && toMonth === 1
+      ? from.year + 1
+      : from.month === 1 && toMonth === monthsPerYear
+        ? from.year - 1
+        : from.year;
+  return year < years.min || year > years.max ? null : year;
+};
+
+/** True when two dates name the same day. */
+export const isSameDay = (a: YearMonthDay, b: YearMonthDay) =>
+  a.year === b.year && a.month === b.month && a.day === b.day;
 
 /** A Hijri date as the route params the calendar and the converter read. */
 export const hijriDateParams = ({ year, month, day }: HijriDate) => ({

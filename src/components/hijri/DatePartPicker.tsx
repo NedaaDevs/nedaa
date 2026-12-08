@@ -1,11 +1,9 @@
 import { Box } from "@/components/ui/box";
-import { useElevationShadow } from "@/components/ui/material/edge";
 import { HStack } from "@/components/ui/hstack";
 import { Stepper, STEPPER_ORIENTATION } from "@/components/ui/stepper";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 import { HIDDEN_FROM_READER } from "@/constants/Accessibility";
-import { ELEVATION_LEVEL } from "@/constants/Elevation";
 import { HIJRI_CONVERTER_TEST_ID, type DatePart } from "@/constants/HijriConverter";
 
 export type DatePartColumn = {
@@ -25,7 +23,6 @@ export type DatePartColumn = {
 };
 
 type Props = {
-  title: string;
   columns: DatePartColumn[];
   onChange: (part: DatePart, value: number) => void;
   /** A line under the columns, such as a day moved to the month's end. */
@@ -33,20 +30,9 @@ type Props = {
 };
 
 /** A date set one part at a time, each part a column of up, value, down. */
-export const DatePartPicker = ({ title, columns, onChange, note }: Props) => {
-  const lift = useElevationShadow(ELEVATION_LEVEL.E1);
+export const DatePartPicker = ({ columns, onChange, note }: Props) => {
   return (
-    <VStack
-      gap="$stack"
-      padding="$cardPad"
-      borderRadius="$card"
-      backgroundColor="$raised"
-      borderWidth={1}
-      borderColor="$track"
-      style={{ boxShadow: lift }}>
-      <Text size="sm" fontWeight="600" color="$muted">
-        {title}
-      </Text>
+    <VStack gap="$stack">
       <HStack gap="$tight">
         {columns.map((column) => (
           <VStack
@@ -74,7 +60,7 @@ export const DatePartPicker = ({ title, columns, onChange, note }: Props) => {
               onChange={(next) => onChange(column.part, next)}>
               <Box
                 alignSelf="stretch"
-                minHeight="$14"
+                minHeight="$target"
                 justifyContent="center"
                 paddingHorizontal="$tight"
                 borderRadius="$control"

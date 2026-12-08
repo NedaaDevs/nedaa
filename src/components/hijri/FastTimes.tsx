@@ -1,12 +1,14 @@
+import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 import { Info } from "lucide-react-native";
 
 import { PrayerTimeCell } from "@/components/today/PrayerTimeCell";
 import { Box } from "@/components/ui/box";
+import { Divider } from "@/components/ui/divider";
 import { HStack } from "@/components/ui/hstack";
 import { Icon } from "@/components/ui/icon";
+import { Pill } from "@/components/ui/pill";
 import { Text } from "@/components/ui/text";
-import { useThemeColor } from "@/components/ui/theme-color";
 import { VStack } from "@/components/ui/vstack";
 import { FAST_TIMES_STATE, HIJRI_CALENDAR_TEST_ID } from "@/constants/HijriCalendar";
 import { PRAYER_TIME_CELL_SIZE, TIME_PLACEHOLDER } from "@/constants/Prayer";
@@ -16,42 +18,21 @@ type Props = {
   day: FastDay;
 };
 
+/** A row inside the day's card, so it draws no surface of its own. */
 const Row = ({ row }: { row: FastDayRow }) => {
   const { t } = useTranslation();
-  const accent = useThemeColor("$accent");
   return (
     <HStack
       testID={HIJRI_CALENDAR_TEST_ID.FAST_ROW[row.id]}
       accessible
       accessibilityLabel={row.label}
       minHeight="$14"
-      marginTop="$inline"
-      paddingVertical="$1.5"
-      paddingHorizontal="$3.5"
       alignItems="center"
-      gap="$stack"
-      borderRadius="$control"
-      backgroundColor="$surface"
-      borderWidth={1}
-      borderColor={row.next ? "$accent" : "$track"}
-      // The next row's second point is inset, so marking it moves nothing.
-      style={{ boxShadow: row.next ? `inset 0 0 0 1px ${accent}` : undefined }}>
+      gap="$stack">
       <Text size="lg" fontWeight="600" color="$fg" flex={1}>
         {row.role}
       </Text>
-      {row.next && (
-        <Box
-          minHeight="$7"
-          paddingHorizontal="$2.5"
-          justifyContent="center"
-          borderRadius="$chip"
-          borderWidth={1.5}
-          borderColor="$accent">
-          <Text size="helper" fontWeight="600" color="$accent">
-            {t("hijriCalendar.fastTimes.next")}
-          </Text>
-        </Box>
-      )}
+      {row.next && <Pill>{t("hijriCalendar.fastTimes.next")}</Pill>}
       <Box>
         <PrayerTimeCell
           name={row.name}
@@ -68,12 +49,13 @@ const Row = ({ row }: { row: FastDayRow }) => {
 export const FastTimes = ({ day }: Props) => {
   const { t } = useTranslation();
   return (
-    <VStack marginTop="$stack" paddingTop="$stack" borderTopWidth={1} borderColor="$track">
+    <VStack marginTop="$stack" gap="$stack">
+      <Divider />
       <Text size="helper" fontWeight="600" color="$muted" accessibilityRole="header">
         {day.title}
       </Text>
       {day.state === FAST_TIMES_STATE.MISSING ? (
-        <HStack gap="$inline" marginTop="$inline" alignItems="flex-start">
+        <HStack gap="$inline" alignItems="flex-start">
           <Box marginTop="$0.5">
             <Icon as={Info} size="md" color="$muted" />
           </Box>
@@ -82,7 +64,14 @@ export const FastTimes = ({ day }: Props) => {
           </Text>
         </HStack>
       ) : (
-        day.rows.map((row) => <Row key={row.id} row={row} />)
+        <VStack>
+          {day.rows.map((row, index) => (
+            <Fragment key={row.id}>
+              {index > 0 && <Divider />}
+              <Row row={row} />
+            </Fragment>
+          ))}
+        </VStack>
       )}
     </VStack>
   );

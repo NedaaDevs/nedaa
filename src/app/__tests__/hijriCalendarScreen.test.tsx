@@ -4,9 +4,10 @@ import HijriCalendar from "@/app/hijri-calendar";
 import HijriConverter from "@/app/hijri-converter";
 import { useEffect, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Keyboard, ScrollView, StyleSheet, Text } from "react-native";
+import * as Clipboard from "expo-clipboard";
 import { format } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
-import { router, useLocalSearchParams, usePathname } from "expo-router";
+import { router, usePathname } from "expo-router";
 import { act, fireEvent, userEvent, within } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 
@@ -14,6 +15,7 @@ import { A11Y_ACTION } from "@/constants/Accessibility";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { HIJRI_YEAR_MAX, HIJRI_YEAR_MIN, RAMADAN_MONTH } from "@/constants/Hijri";
 import {
+  DAY_CELL_HEIGHT,
   FAST_PRAYERS,
   HIJRI_CALENDAR_PARAM,
   HIJRI_CALENDAR_SECTION,
@@ -21,6 +23,7 @@ import {
   EXPANDED_MONTH_WIDTH,
   RECOMMENDED_RING_WIDTH,
 } from "@/constants/HijriCalendar";
+import { HIJRI_CONVERTER_TEST_ID } from "@/constants/HijriConverter";
 import { IMPORTANT_DAYS, ImportantDayId } from "@/constants/ImportantDays";
 import { PRAYER_TIME_CELL_TEXT } from "@/components/today/PrayerTimeCell";
 import { ERROR_LINE_PART } from "@/components/ui/error-line";
@@ -52,7 +55,7 @@ import { ThemeProvider } from "@/test-helpers/theme";
 import { FOLD, PHONE, setWindow } from "@/test-helpers/window";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 import { deviceTimeZone } from "@/utils/date";
-import { hijriDateParams } from "@/utils/hijriConverter";
+import { hijriRange } from "@/utils/hijriConverter";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 // hijri-native is a native module; the model gives every month a fixed length.
@@ -78,7 +81,6 @@ const RAJAB = 7;
 const DHUL_HIJJAH = 12;
 
 const Pathname = () => <Text testID="pathname">{usePathname()}</Text>;
-const Params = () => <Text testID="params">{JSON.stringify(useLocalSearchParams())}</Text>;
 
 /** Moves the rendered screen's clock, as midnight would. */
 const clock = { set: (_now: Date) => {} };
@@ -93,12 +95,7 @@ const Clock = ({ start, children }: { start: Date; children: ReactNode }) => {
 
 const renderAt = (
   now: Date,
-  {
-    isRTL = false,
-    url = BACK_DESTINATION.HIJRI_CALENDAR.href as string,
-    // The real converter, for a round trip between the two screens.
-    converter = false,
-  } = {}
+  { isRTL = false, url = BACK_DESTINATION.HIJRI_CALENDAR.href as string } = {}
 ) =>
   renderRouter(
     {
@@ -109,15 +106,7 @@ const renderAt = (
         </>
       ),
       [BACK_DESTINATION.SETTINGS_HIJRI.route]: () => <Pathname />,
-      [BACK_DESTINATION.HIJRI_CONVERTER.route]: () =>
-        converter ? (
-          <HijriConverter />
-        ) : (
-          <>
-            <Pathname />
-            <Params />
-          </>
-        ),
+      [BACK_DESTINATION.HIJRI_CONVERTER.route]: () => <HijriConverter />,
     },
     {
       initialUrl: url,
@@ -129,13 +118,15 @@ const renderAt = (
     }
   );
 
-/** Steps one of the converter's columns up, as a screen reader swipe would. */
-const stepConverter = (name: string) =>
+/** Steps one of the date panel's parts, as a screen reader swipe would. */
+const stepPart = (name: string, actionName: string = A11Y_ACTION.INCREMENT) =>
   act(() =>
     screen
       .getByRole("adjustable", { name: t(name) })
-      .props.onAccessibilityAction({ nativeEvent: { actionName: A11Y_ACTION.INCREMENT } })
+      .props.onAccessibilityAction({ nativeEvent: { actionName } })
   );
+const partValue = (name: string) =>
+  screen.getByRole("adjustable", { name: t(name) }).props.accessibilityValue;
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const monthName = (month: number) => t(`hijriMonths.${month - 1}`);
@@ -223,6 +214,31 @@ describe("Hijri calendar", () => {
     });
     expect(selectedDays()).toHaveLength(1);
     expect(screen.getByText(t("hijriCalendar.nothingMarked"))).toBeTruthy();
+  });
+
+  // A fixed height clips the date line once the text size goes up.
+  it("lets a day grow taller than its least height", async () => {
+    await renderAt(TODAY);
+
+    const [day] = selectedDays();
+    expect(styleOf(day)).toMatchObject({ minHeight: DAY_CELL_HEIGHT });
+    expect(styleOf(day)?.height).toBeUndefined();
+  });
+
+  it("lets the date naming a new Gregorian month take a second line", async () => {
+    await renderAt(TODAY);
+
+    const line = screen.getByText(format(new Date(2026, 11, 1), "d MMM"));
+    expect(line.props.numberOfLines).toBe(2);
+  });
+
+  it("lines every day up under its weekday, so short weeks stay aligned", async () => {
+    await renderAt(TODAY);
+
+    const [day] = selectedDays();
+    const [weekday] = screen.getAllByTestId(HIJRI_CALENDAR_TEST_ID.WEEKDAY);
+    expect(styleOf(day)?.width).toBeDefined();
+    expect(styleOf(day)?.width).toBe(styleOf(weekday)?.width);
   });
 
   it("drops a pick when midnight turns the month and selects the new today", async () => {
@@ -349,45 +365,19 @@ describe("Hijri calendar", () => {
     expect(selectedLabel()).toMatch(new RegExp(`^\\w+ 10 ${monthName(1)},`));
   });
 
-  it("converts the picked day in the converter", async () => {
-    await renderAt(TODAY);
-    await userEvent.press(dayButton("Monday", 13, JUMADA_THANI));
+  it("opens the converter's route with a date on that day, in place of it", async () => {
+    const result = await renderAt(TODAY, {
+      url: hijriDateUrl(BACK_DESTINATION.HIJRI_CONVERTER.href, {
+        year: 1448,
+        month: RAJAB,
+        day: 13,
+      }),
+    });
 
-    await userEvent.press(screen.getByRole("button", { name: t("hijriCalendar.convertThis") }));
-
-    expect(screen.getByTestId("pathname").props.children).toBe(
-      BACK_DESTINATION.HIJRI_CONVERTER.href
-    );
-    expect(JSON.parse(screen.getByTestId("params").props.children)).toMatchObject(
-      hijriDateParams({ year: 1448, month: JUMADA_THANI, day: 13 })
-    );
-  });
-
-  it("returns to the one calendar below the converter, on the converted date", async () => {
-    const result = await renderAt(TODAY, { converter: true });
-    await userEvent.press(dayButton("Monday", 13, JUMADA_THANI));
-    await userEvent.press(screen.getByRole("button", { name: t("hijriCalendar.convertThis") }));
-    await stepConverter("hijriConverter.day");
-
-    await userEvent.press(screen.getByRole("button", { name: t("hijriConverter.showInCalendar") }));
-
-    expect(routesNamed(result.getRouterState(), BACK_DESTINATION.HIJRI_CALENDAR.route)).toBe(1);
     expect(result.getPathname()).toBe(BACK_DESTINATION.HIJRI_CALENDAR.href);
-    expect(selectedLabel()).toMatch(new RegExp(`^\\w+ 14 ${monthName(JUMADA_THANI)},`));
-  });
-
-  it("closes the jump panel to show the month of a date carried back", async () => {
-    await renderAt(TODAY, { converter: true });
-    await userEvent.press(dayButton("Monday", 13, JUMADA_THANI));
-    await userEvent.press(monthTitle(JUMADA_THANI));
-    expect(screen.queryByLabelText(t("a11y.hijriCalendar.jump.panel"))).toBeTruthy();
-    await userEvent.press(screen.getByRole("button", { name: t("hijriCalendar.convertThis") }));
-    await stepConverter("hijriConverter.day");
-
-    await userEvent.press(screen.getByRole("button", { name: t("hijriConverter.showInCalendar") }));
-
-    expect(screen.queryByLabelText(t("a11y.hijriCalendar.jump.panel"))).toBeNull();
-    expect(selectedLabel()).toMatch(new RegExp(`^\\w+ 14 ${monthName(JUMADA_THANI)},`));
+    expect(routesNamed(result.getRouterState(), BACK_DESTINATION.HIJRI_CONVERTER.route)).toBe(0);
+    expect(selectedLabel()).toMatch(new RegExp(`^\\w+ 13 ${monthName(RAJAB)},`));
+    expect(screen.queryByLabelText(t("a11y.hijriCalendar.jump.datePanel"))).toBeNull();
   });
 
   it("closes the jump panel when a date arrives while it is open", async () => {
@@ -596,6 +586,252 @@ const spyAnnounce = () =>
   jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockClear();
 /** Replaces the store's days, as every write of the stored days does. */
 const timesWritten = () => act(() => usePrayerTimesStore.setState({ twoWeeksTimings: [] }));
+
+describe("Hijri calendar date conversion", () => {
+  beforeEach(() => {
+    useAppStore.setState({ locale: AppLocale.EN, hijriDaysOffset: 0 });
+    usePreferencesStore.setState({ weekStartsOn: SUNDAY, useWesternNumerals: true });
+    jest.mocked(Clipboard.setStringAsync).mockClear();
+  });
+
+  const convertAction = () => screen.getByRole("button", { name: t("a11y.hijriCalendar.convert") });
+  const datePanel = () => screen.queryByLabelText(t("a11y.hijriCalendar.jump.datePanel"));
+  const showDay = () => screen.getByRole("button", { name: t("hijriCalendar.jump.showDay") });
+  const fallsOn = () => screen.getByTestId(HIJRI_CONVERTER_TEST_ID.RESULT);
+  const dayTitle = (date: Date, day: number, month: number) =>
+    t("hijriCalendar.dayTitle", {
+      weekday: format(date, "EEEE"),
+      day: String(day),
+      month: monthName(month),
+      year: t("hijriCalendar.yearAh", { year: "1448" }),
+    });
+
+  it("opens on the selected day's Gregorian date and names the Hijri day it falls on", async () => {
+    await renderAt(TODAY);
+    await userEvent.press(dayButton("Monday", 13, JUMADA_THANI));
+
+    await userEvent.press(convertAction());
+
+    expect(datePanel()).toBeTruthy();
+    expect(
+      screen.getByRole("radio", { name: t("hijriCalendar.jump.gregorian") }).props
+        .accessibilityState
+    ).toMatchObject({ selected: true });
+    const opened = gregorianOf(1448, JUMADA_THANI, 13);
+    expect(partValue("hijriConverter.day")).toMatchObject({ now: opened.getDate() });
+    expect(partValue("hijriConverter.month")).toMatchObject({ now: opened.getMonth() + 1 });
+    expect(partValue("hijriConverter.year")).toMatchObject({ now: opened.getFullYear() });
+    expect(within(fallsOn()).getByText(dayTitle(opened, 13, JUMADA_THANI))).toBeTruthy();
+    expect(controlProblems()).toEqual([]);
+  });
+
+  it("names the panel for the calendar it shows", async () => {
+    await renderAt(TODAY);
+    await userEvent.press(convertAction());
+
+    expect(screen.getAllByLabelText(t("a11y.hijriCalendar.jump.datePanel"))).toHaveLength(1);
+    expect(screen.queryByLabelText(t("a11y.hijriCalendar.jump.panel"))).toBeNull();
+
+    await userEvent.press(screen.getByRole("radio", { name: t("hijriCalendar.jump.hijri") }));
+
+    expect(screen.getAllByLabelText(t("a11y.hijriCalendar.jump.panel"))).toHaveLength(1);
+    expect(datePanel()).toBeNull();
+  });
+
+  it("follows the calendar to another month while open", async () => {
+    await renderAt(TODAY);
+    await userEvent.press(convertAction());
+
+    await userEvent.press(screen.getByRole("button", { name: t("a11y.hijriCalendar.nextMonth") }));
+
+    const first = gregorianOf(1448, RAJAB, 1);
+    expect(datePanel()).toBeTruthy();
+    expect(partValue("hijriConverter.day")).toMatchObject({ now: first.getDate() });
+    expect(partValue("hijriConverter.month")).toMatchObject({ now: first.getMonth() + 1 });
+    expect(within(fallsOn()).getByText(dayTitle(first, 1, RAJAB))).toBeTruthy();
+  });
+
+  it("moves the calendar to the Hijri day of the picked date, and says it", async () => {
+    const announce = spyAnnounce();
+    await renderAt(TODAY);
+    await userEvent.press(convertAction());
+
+    // A month on from 24 November is 24 December: 15 Rajab in the model.
+    await stepPart("hijriConverter.month");
+    const target = gregorianOf(1448, RAJAB, 15);
+    expect(partValue("hijriConverter.day")).toMatchObject({ now: target.getDate() });
+    expect(within(fallsOn()).getByText(dayTitle(target, 15, RAJAB))).toBeTruthy();
+    expect(announce.mock.calls.at(-1)?.[0]).toContain(dayTitle(target, 15, RAJAB));
+    announce.mockClear();
+
+    await userEvent.press(showDay());
+
+    expect(datePanel()).toBeNull();
+    expect(monthTitle(RAJAB)).toBeTruthy();
+    expect(selectedLabel()).toMatch(new RegExp(`^\\w+ 15 ${monthName(RAJAB)},`));
+    expect(announce.mock.calls.at(-1)?.[0]).toContain(dayTitle(target, 15, RAJAB));
+  });
+
+  it("carries the year when the month steps past December and back", async () => {
+    await renderAt(TODAY);
+    await userEvent.press(convertAction());
+    const opened = partValue("hijriConverter.year")?.now;
+
+    // 24 November, then December, then January of the next year.
+    await stepPart("hijriConverter.month");
+    await stepPart("hijriConverter.month");
+    expect(partValue("hijriConverter.month")).toMatchObject({ now: 1 });
+    expect(partValue("hijriConverter.year")).toMatchObject({ now: opened + 1 });
+
+    await stepPart("hijriConverter.month", A11Y_ACTION.DECREMENT);
+    expect(partValue("hijriConverter.month")).toMatchObject({ now: 12 });
+    expect(partValue("hijriConverter.year")).toMatchObject({ now: opened });
+  });
+
+  it("stops the month at January of the year column's first year", async () => {
+    await renderAt(TODAY, {
+      url: hijriDateUrl(BACK_DESTINATION.HIJRI_CALENDAR.href, { year: 1400, month: 1, day: 1 }),
+    });
+    await userEvent.press(convertAction());
+    const { first } = hijriRange(0);
+    for (let i = first.getMonth(); i >= 0; i--) {
+      await stepPart("hijriConverter.month", A11Y_ACTION.DECREMENT);
+    }
+
+    expect(partValue("hijriConverter.month")).toMatchObject({ now: 1 });
+    expect(partValue("hijriConverter.year")).toMatchObject({ now: first.getFullYear() });
+  });
+
+  it("holds the day button on the day the calendar already shows", async () => {
+    await renderAt(TODAY);
+    await userEvent.press(convertAction());
+    expect(showDay().props.accessibilityState).toMatchObject({ disabled: true });
+    expect(showDay().props.accessibilityHint).toBe(t("a11y.hijriCalendar.jump.showDayShown"));
+
+    await stepPart("hijriConverter.day");
+    expect(showDay().props.accessibilityState).toMatchObject({ disabled: false });
+    expect(showDay().props.accessibilityHint).toBeUndefined();
+  });
+
+  it("says a date before the table is outside it and holds the day button", async () => {
+    await renderAt(TODAY, {
+      url: hijriDateUrl(BACK_DESTINATION.HIJRI_CALENDAR.href, { year: 1400, month: 1, day: 1 }),
+    });
+    await userEvent.press(convertAction());
+    // The panel opens on the table's first day; the day before lies outside it.
+    const { first } = hijriRange(0);
+    expect(partValue("hijriConverter.day")).toMatchObject({ now: first.getDate() });
+
+    await stepPart("hijriConverter.day", A11Y_ACTION.DECREMENT);
+
+    expect(screen.getByTestId(HIJRI_CONVERTER_TEST_ID.OUT_OF_RANGE)).toBeTruthy();
+    expect(screen.queryByTestId(HIJRI_CONVERTER_TEST_ID.RESULT)).toBeNull();
+    expect(showDay().props.accessibilityState).toMatchObject({ disabled: true });
+    expect(showDay().props.accessibilityHint).toBe(t("a11y.hijriCalendar.jump.showDayOutside"));
+  });
+
+  it("says how long a month is when the day moves to its end", async () => {
+    await renderAt(TODAY);
+    await userEvent.press(convertAction());
+    // 24 November to 30 November, then on to February, which has 28 days.
+    for (let i = 0; i < 6; i++) await stepPart("hijriConverter.day");
+    for (let i = 0; i < 3; i++) await stepPart("hijriConverter.month");
+
+    expect(partValue("hijriConverter.day")).toMatchObject({ now: 28 });
+    expect(screen.getByText(t("hijriConverter.monthDays", { count: 28 }))).toBeTruthy();
+  });
+
+  it("names the adjusted Hijri day when the dates are adjusted", async () => {
+    useAppStore.setState({ hijriDaysOffset: 1 });
+    await renderAt(TODAY);
+
+    await userEvent.press(convertAction());
+    await stepPart("hijriConverter.day");
+    await userEvent.press(showDay());
+
+    expect(selectedLabel()).toMatch(new RegExp(`^\\w+ 16 ${monthName(JUMADA_THANI)},`));
+  });
+
+  it("goes back to the month choice on the Hijri side", async () => {
+    await renderAt(TODAY);
+    await userEvent.press(convertAction());
+
+    await userEvent.press(screen.getByRole("radio", { name: t("hijriCalendar.jump.hijri") }));
+
+    expect(datePanel()).toBeNull();
+    expect(screen.getByLabelText(t("hijriCalendar.jump.year"))).toBeTruthy();
+  });
+
+  it("opens on the date panel from the converter's route", async () => {
+    const result = await renderAt(TODAY, { url: BACK_DESTINATION.HIJRI_CONVERTER.href });
+
+    expect(result.getPathname()).toBe(BACK_DESTINATION.HIJRI_CALENDAR.href);
+    expect(datePanel()).toBeTruthy();
+  });
+
+  it("opens the date panel each time the converter's section reaches an open calendar", async () => {
+    await renderAt(TODAY);
+    const converter = { [HIJRI_CALENDAR_PARAM.SECTION]: HIJRI_CALENDAR_SECTION.CONVERTER };
+
+    await act(() => router.setParams(converter));
+    expect(datePanel()).toBeTruthy();
+
+    await userEvent.press(screen.getByRole("button", { name: t("common.close") }));
+    expect(datePanel()).toBeNull();
+
+    await act(() => router.setParams(converter));
+    expect(datePanel()).toBeTruthy();
+  });
+
+  it("copies the day's dates, confirms it, and forgets it on another day", async () => {
+    await renderAt(TODAY);
+
+    await userEvent.press(screen.getByRole("button", { name: t("hijriCalendar.copyDate") }));
+
+    expect(Clipboard.setStringAsync).toHaveBeenCalledWith(
+      `${dayTitle(TODAY, 14, JUMADA_THANI)}\n${format(TODAY, "d MMMM yyyy")}`
+    );
+    expect(screen.getByRole("button", { name: t("hijriConverter.copied") })).toBeTruthy();
+
+    await userEvent.press(dayButton("Monday", 13, JUMADA_THANI));
+
+    expect(screen.getByRole("button", { name: t("hijriCalendar.copyDate") })).toBeTruthy();
+  });
+
+  it("does not confirm the copy again on a return to the copied day", async () => {
+    await renderAt(TODAY);
+    await userEvent.press(screen.getByRole("button", { name: t("hijriCalendar.copyDate") }));
+
+    await userEvent.press(dayButton("Monday", 13, JUMADA_THANI));
+    await userEvent.press(dayButton(format(TODAY, "EEEE"), 14, JUMADA_THANI));
+
+    expect(screen.getByRole("button", { name: t("hijriCalendar.copyDate") })).toBeTruthy();
+  });
+
+  it("drops a copy still pending when the day changes, even on a return to it", async () => {
+    let finish: (ok: boolean) => void = () => {};
+    jest
+      .mocked(Clipboard.setStringAsync)
+      .mockReturnValueOnce(new Promise<boolean>((resolve) => (finish = resolve)));
+    await renderAt(TODAY);
+    await userEvent.press(screen.getByRole("button", { name: t("hijriCalendar.copyDate") }));
+
+    await userEvent.press(dayButton("Monday", 13, JUMADA_THANI));
+    await userEvent.press(dayButton(format(TODAY, "EEEE"), 14, JUMADA_THANI));
+    await act(async () => finish(true));
+
+    expect(screen.getByRole("button", { name: t("hijriCalendar.copyDate") })).toBeTruthy();
+  });
+
+  it("says when the day cannot be copied", async () => {
+    jest.mocked(Clipboard.setStringAsync).mockResolvedValueOnce(false);
+    await renderAt(TODAY);
+
+    await userEvent.press(screen.getByRole("button", { name: t("hijriCalendar.copyDate") }));
+
+    expect(screen.getByText(t("hijriConverter.copyFailed"))).toBeTruthy();
+  });
+});
 
 describe("Hijri calendar coming occasions", () => {
   const RAMADAN_KEY = IMPORTANT_DAYS.find((def) => def.id === ImportantDayId.RAMADAN)!.i18nKey;

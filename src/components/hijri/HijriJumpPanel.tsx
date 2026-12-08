@@ -9,30 +9,40 @@ import Animated, {
 } from "react-native-reanimated";
 import { Minus, Plus } from "lucide-react-native";
 
+import { GregorianJump } from "@/components/hijri/GregorianJump";
 import { TodayMark } from "@/components/hijri/TodayMark";
 import { Box } from "@/components/ui/box";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Grid } from "@/components/ui/grid";
 import { HStack } from "@/components/ui/hstack";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { ErrorLine } from "@/components/ui/error-line";
-import { useElevationShadow } from "@/components/ui/material/edge";
 import { Pressable } from "@/components/ui/pressable";
+import { SegmentedChoice } from "@/components/ui/segmented-choice";
 import { Text } from "@/components/ui/text";
 import { SIZE_MAP } from "@/components/ui/text/sizing";
 import { VStack } from "@/components/ui/vstack";
-import { ELEVATION_LEVEL } from "@/constants/Elevation";
 import {
   HIJRI_MONTHS_PER_YEAR,
   HIJRI_YEAR_DIGITS,
   HIJRI_YEAR_MAX,
   HIJRI_YEAR_MIN,
 } from "@/constants/Hijri";
-import { JUMP_PANEL_MS, JUMP_PANEL_RISE, NAV_ICON_SIZE } from "@/constants/HijriCalendar";
+import {
+  JUMP_CALENDAR,
+  JUMP_CALENDARS,
+  JUMP_PANEL_MS,
+  JUMP_PANEL_RISE,
+  NAV_ICON_SIZE,
+  type JumpCalendar,
+} from "@/constants/HijriCalendar";
 import { SHEET_CURVE } from "@/constants/Motion";
 import { useHijriCalendarText } from "@/hooks/useHijriCalendarText";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
+import type { HijriDate } from "@/utils/date";
+import type { YearMonthDay } from "@/utils/hijriConverter";
 import { readHijriYear, type HijriYearMonth } from "@/utils/hijriMonthGrid";
 
 const CURVE = Easing.bezier(...SHEET_CURVE);
@@ -40,11 +50,20 @@ const TABULAR = ["tabular-nums" as const];
 const MONTHS = Array.from({ length: HIJRI_MONTHS_PER_YEAR }, (_, i) => i + 1);
 
 type Props = {
+  /** Which calendar the panel moves by. */
+  calendar: JumpCalendar;
+  onCalendar: (calendar: JumpCalendar) => void;
   /** The month on screen. */
   shown: HijriYearMonth;
   /** Today's month, or null when today lies outside the table. */
   today: HijriYearMonth | null;
+  /** The Gregorian date the Gregorian side opens on. */
+  gregorian: YearMonthDay;
+  /** The Hijri day the calendar already shows, or null. */
+  shownDay: HijriDate | null;
+  offset: number;
   onChoose: (month: HijriYearMonth) => void;
+  onShowDay: (day: HijriDate) => void;
   onToday: () => void;
   onClose: () => void;
 };
@@ -73,9 +92,7 @@ const MonthChoice = ({ month, isShown, isToday, disabled, onPress }: MonthChoice
       alignItems="center"
       justifyContent="center"
       borderRadius="$control"
-      borderWidth={1}
-      borderColor={isShown ? "$accent" : "$track"}
-      backgroundColor={isShown ? "$accent" : "$surface"}
+      backgroundColor={isShown ? "$accent" : "$surfaceQuiet"}
       accessibilityState={{ selected: isShown }}
       accessibilityLabel={
         isToday
@@ -111,20 +128,32 @@ const YearButton = ({ icon, label, disabled, onPress }: YearButtonProps) => (
     alignItems="center"
     justifyContent="center"
     borderRadius="$control"
-    borderWidth={1}
-    borderColor="$track"
-    backgroundColor="$surface"
+    backgroundColor="$surfaceQuiet"
     accessibilityLabel={label}>
     <Icon as={icon} size={NAV_ICON_SIZE} color="$fg" />
   </Pressable>
 );
 
-/** Jumps to any month of the table: a year by steps or typed, then its month. */
-export const HijriJumpPanel = ({ shown, today, onChoose, onToday, onClose }: Props) => {
+/**
+ * Jumps to any month of the table, a year by steps or typed and then its month,
+ * or to the Hijri day a Gregorian date falls on.
+ */
+export const HijriJumpPanel = ({
+  calendar,
+  onCalendar,
+  shown,
+  today,
+  gregorian,
+  shownDay,
+  offset,
+  onChoose,
+  onShowDay,
+  onToday,
+  onClose,
+}: Props) => {
   const { t } = useTranslation();
   const text = useHijriCalendarText();
   const reduceMotion = useReducedMotion();
-  const lift = useElevationShadow(ELEVATION_LEVEL.E1);
 
   // `year`: the last typed or stepped year in the table; `typed`: the field.
   const [year, setYear] = useState(shown.year);
@@ -199,83 +228,105 @@ export const HijriJumpPanel = ({ shown, today, onChoose, onToday, onClose }: Pro
 
   return (
     <Animated.View style={entrance}>
-      <VStack
+      <Card
         marginTop="$stack"
-        padding="$group"
-        borderRadius="$card"
-        backgroundColor="$raised"
-        borderWidth={1}
-        borderColor="$track"
-        style={{ boxShadow: lift }}
         role="group"
-        accessibilityLabel={t("a11y.hijriCalendar.jump.panel")}>
-        <HStack alignItems="flex-end" gap="$inline">
-          <YearButton
-            icon={Minus}
-            label={t("a11y.hijriCalendar.jump.previousYear")}
-            disabled={year <= HIJRI_YEAR_MIN}
-            onPress={() => step(-1)}
-          />
-          <VStack flex={1} gap="$tight">
-            {/* The field carries this name, so the reader skips the caption. */}
-            <Text
-              size="helper"
-              fontWeight="600"
-              color="$muted"
-              textAlign="center"
-              accessibilityElementsHidden
-              importantForAccessibility="no">
-              {t("hijriCalendar.jump.year")}
-            </Text>
-            <Input
-              size="lg"
-              value={typed}
-              onChangeText={type}
-              onEndEditing={({ nativeEvent }) => settle(nativeEvent.text)}
-              keyboardType="number-pad"
-              returnKeyType="done"
-              selectTextOnFocus
-              autoCorrect={false}
-              textAlign="center"
-              fontSize={SIZE_MAP.headline}
-              fontWeight="600"
-              fontVariant={TABULAR}
-              backgroundColor="$bg"
-              borderWidth={outOfRange ? 2 : 1.5}
-              borderColor={outOfRange ? "$warn" : "$muted"}
-              focusStyle={{ borderColor: outOfRange ? "$warn" : "$accent" }}
-              accessibilityLabel={t("hijriCalendar.jump.year")}
-              accessibilityHint={error ?? undefined}
-            />
-          </VStack>
-          <YearButton
-            icon={Plus}
-            label={t("a11y.hijriCalendar.jump.nextYear")}
-            disabled={year >= HIJRI_YEAR_MAX}
-            onPress={() => step(1)}
-          />
-        </HStack>
-
-        {error && (
-          <Box marginTop="$inline">
-            <ErrorLine message={error} announce />
-          </Box>
-        )}
-
+        accessibilityLabel={
+          calendar === JUMP_CALENDAR.GREGORIAN
+            ? t("a11y.hijriCalendar.jump.datePanel")
+            : t("a11y.hijriCalendar.jump.panel")
+        }>
+        <SegmentedChoice
+          options={JUMP_CALENDARS}
+          value={calendar}
+          onChange={onCalendar}
+          accessibilityLabel={t("hijriCalendar.jump.calendar")}
+          label={(option) =>
+            option === JUMP_CALENDAR.HIJRI
+              ? t("hijriCalendar.jump.hijri")
+              : t("hijriCalendar.jump.gregorian")
+          }
+        />
         <Box marginTop="$group">
-          <Grid columns={3} gap="$inline">
-            {MONTHS.map((month) => (
-              <Grid.Item key={month}>
-                <MonthChoice
-                  month={month}
-                  isShown={year === shown.year && month === shown.month}
-                  isToday={today !== null && year === today.year && month === today.month}
-                  disabled={outOfRange}
-                  onPress={() => choose(month)}
+          {calendar === JUMP_CALENDAR.GREGORIAN ? (
+            <GregorianJump
+              start={gregorian}
+              offset={offset}
+              shownDay={shownDay}
+              onShow={onShowDay}
+            />
+          ) : (
+            <>
+              <HStack alignItems="flex-end" gap="$inline">
+                <YearButton
+                  icon={Minus}
+                  label={t("a11y.hijriCalendar.jump.previousYear")}
+                  disabled={year <= HIJRI_YEAR_MIN}
+                  onPress={() => step(-1)}
                 />
-              </Grid.Item>
-            ))}
-          </Grid>
+                <VStack flex={1} gap="$tight">
+                  {/* The field carries this name, so the reader skips the caption. */}
+                  <Text
+                    size="helper"
+                    fontWeight="600"
+                    color="$muted"
+                    textAlign="center"
+                    accessibilityElementsHidden
+                    importantForAccessibility="no">
+                    {t("hijriCalendar.jump.year")}
+                  </Text>
+                  <Input
+                    size="lg"
+                    value={typed}
+                    onChangeText={type}
+                    onEndEditing={({ nativeEvent }) => settle(nativeEvent.text)}
+                    keyboardType="number-pad"
+                    returnKeyType="done"
+                    selectTextOnFocus
+                    autoCorrect={false}
+                    textAlign="center"
+                    fontSize={SIZE_MAP.headline}
+                    fontWeight="600"
+                    fontVariant={TABULAR}
+                    backgroundColor="$bg"
+                    borderWidth={outOfRange ? 2 : 1.5}
+                    borderColor={outOfRange ? "$warn" : "$muted"}
+                    focusStyle={{ borderColor: outOfRange ? "$warn" : "$accent" }}
+                    accessibilityLabel={t("hijriCalendar.jump.year")}
+                    accessibilityHint={error ?? undefined}
+                  />
+                </VStack>
+                <YearButton
+                  icon={Plus}
+                  label={t("a11y.hijriCalendar.jump.nextYear")}
+                  disabled={year >= HIJRI_YEAR_MAX}
+                  onPress={() => step(1)}
+                />
+              </HStack>
+
+              {error && (
+                <Box marginTop="$inline">
+                  <ErrorLine message={error} announce />
+                </Box>
+              )}
+
+              <Box marginTop="$group">
+                <Grid columns={3} gap="$inline">
+                  {MONTHS.map((month) => (
+                    <Grid.Item key={month}>
+                      <MonthChoice
+                        month={month}
+                        isShown={year === shown.year && month === shown.month}
+                        isToday={today !== null && year === today.year && month === today.month}
+                        disabled={outOfRange}
+                        onPress={() => choose(month)}
+                      />
+                    </Grid.Item>
+                  ))}
+                </Grid>
+              </Box>
+            </>
+          )}
         </Box>
 
         <HStack marginTop="$stack" justifyContent="space-between" gap="$inline">
@@ -295,7 +346,7 @@ export const HijriJumpPanel = ({ shown, today, onChoose, onToday, onClose }: Pro
             <Button.Text>{t("common.close")}</Button.Text>
           </Button>
         </HStack>
-      </VStack>
+      </Card>
     </Animated.View>
   );
 };

@@ -7,7 +7,6 @@ import ur from "@/localization/locales/ur.json";
 import { ZONE_COPY_KEY, ZONE_DIRECTION, ZONE_NOTE_KEY, ZONE_UNIT } from "@/constants/CityOffer";
 import { CUSTOM_SOUND_MAX_MB } from "@/constants/CustomSound";
 import { usePreferencesStore } from "@/stores/preferences";
-import { hijriAdjustmentLabel } from "@/utils/hijriAdjustment";
 
 const LOCALES = { ar, en, ms, ur } as const;
 const ARABIC_COUNTS = [0, 1, 2, 3, 11, 100] as const;
@@ -420,17 +419,6 @@ describe("the compass dial's spoken heading", () => {
 
   it("says one degree in English", () => {
     expect(sayDial(1, AppLocale.EN)).toBe("Compass heading 1 degree, R");
-  });
-});
-
-describe("the Hijri converter's offset note", () => {
-  it.each([
-    [AppLocale.AR, -1, "التاريخ معدَّل حسب إعداداتك: ناقص يوم واحد"],
-    [AppLocale.AR, 3, "التاريخ معدَّل حسب إعداداتك: زائد 3 أيام"],
-    [AppLocale.EN, 2, "Adjusted per your settings: Plus 2 days"],
-  ])("states the %s offset %i as one phrase", (lng, offset, sentence) => {
-    const adjustment = hijriAdjustmentLabel(offset, i18n.getFixedT(lng));
-    expect(i18n.t("tools.hijriConverter.offsetNote", { adjustment, lng })).toBe(sentence);
   });
 });
 
