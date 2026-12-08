@@ -5,6 +5,7 @@ import { SegmentedChoice } from "@/components/ui/segmented-choice";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 import DhikrWord from "@/components/alarm/challenges/DhikrWord";
+import QuranVerse from "@/components/quran/QuranVerse";
 import { AppLocale } from "@/enums/app";
 import { useAppStore } from "@/stores/app";
 import type { DuaContent } from "@/types/umrah";
@@ -55,9 +56,13 @@ export const UmrahDuaCard = ({ dua }: Props) => {
           {t("umrah.dua.repeat", { count: dua.repeatCount })}
         </Text>
       ) : null}
-      <DhikrWord type={DUA_TYPE} textAlign="center" selectable>
-        {dua.arabic}
-      </DhikrWord>
+      {dua.verse ? (
+        <QuranVerse verse={dua.verse} typed={dua.arabic} size="headline" color="$fg" selectable />
+      ) : (
+        <DhikrWord type={DUA_TYPE} textAlign="center" selectable>
+          {dua.arabic}
+        </DhikrWord>
+      )}
       {arabic ? (
         <VStack gap="$1.5">
           <Text size="sm" typography="body" color="$muted">

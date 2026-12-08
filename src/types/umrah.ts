@@ -10,11 +10,16 @@ import type {
   UmrahStepContent,
 } from "@/enums/umrah";
 
+import type { QuranRef } from "@/types/quran";
+
 export type { CountedRite, MiqatId, PreChecklistId, StageId, TimedRite } from "@/enums/umrah";
 
 export type DuaContent = {
   id: string;
+  /** The words as written; a du'a with `verse` draws them only as a fallback. */
   arabic: string;
+  /** The verse the du'a quotes, drawn in the Quran font by reference. */
+  verse?: QuranRef;
   transliteration: Record<string, string>;
   translation: Record<string, string>;
   audioKey?: string;

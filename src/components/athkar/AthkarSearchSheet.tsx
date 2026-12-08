@@ -25,7 +25,6 @@ import { Text } from "@/components/ui/text";
 import { Face } from "@/components/ui/text/face";
 import { TextAction } from "@/components/ui/text-action";
 import { VStack } from "@/components/ui/vstack";
-import { DHIKR_TEXT } from "@/constants/AthkarSession";
 import { FONT_LANGUAGE } from "@/constants/Fonts";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { SECTION_KIND } from "@/constants/Section";
@@ -39,7 +38,7 @@ import { useSingleFlight } from "@/hooks/useSingleFlight";
 import { HisnMuslimDB } from "@/services/hisn-muslim-db";
 import { useMyAthkarStore } from "@/stores/my-athkar";
 import type { HisnAthkar, HisnCategory } from "@/types/hisnMuslim";
-import type { DhikrText } from "@/utils/athkarText";
+import { rawText } from "@/utils/athkarText";
 import { AppLogger } from "@/utils/appLogger";
 import { cutPreview } from "@/utils/previewText";
 
@@ -322,11 +321,7 @@ const AthkarSearchSheet = ({ isOpen, onClose, finalFocusRef }: Props) => {
 
   /** A search result names its topic; a topic's own list does not repeat it. */
   const choiceFor = (item: HisnAthkar, withTopic: boolean) => {
-    const text: DhikrText = {
-      kind: DHIKR_TEXT.RAW,
-      arabic: item.arabicText,
-      translation: item.translation,
-    };
+    const text = rawText(item.arabicText, item.translation);
     // Named as the session's list names it.
     const translated = showTranslation && words(text).translation !== null;
     const source = withTopic ? topicNames.get(item.categoryId) : undefined;

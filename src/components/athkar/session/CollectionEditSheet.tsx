@@ -16,7 +16,6 @@ import { Icon } from "@/components/ui/icon";
 import { Pressable } from "@/components/ui/pressable";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
-import { DHIKR_TEXT } from "@/constants/AthkarSession";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { useRTL } from "@/contexts/RTLContext";
 import { useDhikrText } from "@/hooks/useDhikrText";
@@ -25,6 +24,7 @@ import { useCountText } from "@/hooks/useRatioText";
 import { useMyAthkarStore } from "@/stores/my-athkar";
 import type { HisnAthkar } from "@/types/hisnMuslim";
 import { AppLogger } from "@/utils/appLogger";
+import { hisnText } from "@/utils/dhikrParts";
 
 const log = AppLogger.create("athkar");
 
@@ -56,11 +56,7 @@ const Detail = ({ dhikr }: { dhikr: HisnAthkar }) => {
   const { t } = useTranslation();
   return (
     <VStack testID={COLLECTION_EDIT_PART.DETAIL} gap="$4" paddingVertical="$2">
-      <AthkarTextDisplay
-        text={{ kind: DHIKR_TEXT.RAW, arabic: dhikr.arabicText, translation: null }}
-        size="xl"
-        color="$fg"
-      />
+      <AthkarTextDisplay text={hisnText({ ...dhikr, translation: null })} size="xl" color="$fg" />
       {dhikr.transliteration ? (
         <Labelled label={t("athkar.myAthkar.transliteration")}>{dhikr.transliteration}</Labelled>
       ) : null}
@@ -96,11 +92,7 @@ export const CollectionEditSheet = ({ open, categoryId, onClose }: Props) => {
       const dhikr = texts.get(item.sourceAthkarId);
       if (!dhikr) return [];
       // Named as the session's list names it.
-      const name = line({
-        kind: DHIKR_TEXT.RAW,
-        arabic: dhikr.arabicText,
-        translation: dhikr.translation,
-      });
+      const name = line(hisnText(dhikr));
       return [{ id: item.id, dhikr, name }];
     });
   const viewed = rows.find((row) => row.id === viewing);

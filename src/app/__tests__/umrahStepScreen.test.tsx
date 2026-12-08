@@ -6,6 +6,7 @@ import { usePathname } from "expo-router";
 import { act, userEvent } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 
+import { QURAN_VERSE_TEST_ID } from "@/components/quran/QuranVerse";
 import { SKY_PART } from "@/components/ui/sky-background";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { UMRAH_LAPS, UMRAH_STAGES } from "@/constants/UmrahGuide";
@@ -27,6 +28,8 @@ import { captureAppState, emitAppState } from "@/test-helpers/appStateMock";
 import { ThemeProvider } from "@/test-helpers/theme";
 import type { ActiveProgress, MiqatId } from "@/types/umrah";
 import { noLaps } from "@/utils/umrahLaps";
+import { verseText } from "@/utils/quranVerse";
+import { QURAN_VERSES } from "@/constants/QuranVerses.generated";
 import { stageAt, stepAt } from "@/test-helpers/umrahStages";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
@@ -208,7 +211,7 @@ describe("the dua card", () => {
     await openStep(UMRAH_STAGE.IHRAM, "ihram-niyyah");
     const dua = UMRAH_STAGES[0].steps[stepAt(UMRAH_STAGE.IHRAM, "ihram-niyyah")].dua!;
 
-    expect(screen.getByText(dua.arabic)).toBeTruthy();
+    expect(screen.getByText(dua.arabic!)).toBeTruthy();
     expect(screen.getByText(dua.translation.en)).toBeTruthy();
 
     await userEvent.press(screen.getByRole("radio", { name: t("umrah.dua.pronunciation") }));
@@ -227,6 +230,15 @@ describe("the dua card", () => {
     expect(screen.getByText(t("umrah.dua.sourceLine", { source: t(dua.source) }))).toBeTruthy();
     expect(screen.getByText(t("umrah.sources.ibnUmar.tawafStart"))).toBeTruthy();
     expect(screen.queryByRole("radio")).toBeNull();
+  });
+
+  it("draws the Quran's du'a from its verse, in the Quran text font", async () => {
+    await openStep(UMRAH_STAGE.TAWAF, "tawaf-rounds");
+    const dua = UMRAH_STAGES[1].steps[stepAt(UMRAH_STAGE.TAWAF, "tawaf-rounds")].dua!;
+
+    expect(screen.getByTestId(QURAN_VERSE_TEST_ID).props.accessibilityLabel).toBe(
+      verseText(dua.verse!, QURAN_VERSES)
+    );
   });
 });
 
@@ -401,8 +413,8 @@ describe("lines for men or women", () => {
     const idtiba = t("umrah.steps.tawaf.start.idtiba");
     // Matches come back in the order they are drawn.
     const exact = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const drawn = screen.getAllByText(new RegExp(`^(${exact(dua.arabic)}|${exact(idtiba)})$`));
-    expect(drawn).toEqual([screen.getByText(dua.arabic), screen.getByText(idtiba)]);
+    const drawn = screen.getAllByText(new RegExp(`^(${exact(dua.arabic!)}|${exact(idtiba)})$`));
+    expect(drawn).toEqual([screen.getByText(dua.arabic!), screen.getByText(idtiba)]);
   });
 
   it("tells a woman only her part of Tahallul", async () => {
@@ -430,7 +442,7 @@ describe("the steps that draw", () => {
       if (Array.isArray(node)) return node.forEach((child) => walk(child));
       const { testID } = node.props;
       if (testID === "umrah-drawing-kaaba" || testID === "umrah-drawing-idtiba") order.push(testID);
-      if (node.children?.includes(dua.arabic)) order.push("dua");
+      if (node.children?.includes(dua.arabic!)) order.push("dua");
       node.children?.forEach(walk);
     };
     walk(screen.toJSON());

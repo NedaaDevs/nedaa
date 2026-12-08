@@ -4,7 +4,7 @@ import { Platform } from "react-native";
 import { Asset } from "expo-asset";
 
 // Constants
-import { HISN_MUSLIM_DB_NAME, FTS_DB_OPEN_OPTIONS } from "@/constants/DB";
+import { HISN_MUSLIM_DB_NAME, HISN_MUSLIM_DB_VERSION, FTS_DB_OPEN_OPTIONS } from "@/constants/DB";
 import { appGroupId } from "@/constants/App";
 
 // Types
@@ -16,8 +16,6 @@ import { PlatformType } from "@/enums/app";
 // Utils
 import { stripTashkeel } from "@/utils/tashkeel";
 import { writeFileSync } from "@/utils/writeFileSync";
-
-const HISN_MUSLIM_DB_VERSION = 1;
 
 // Use Paths objects directly — they provide proper file:// URIs on all platforms.
 // iOS: app group container (shared with widgets). Android: document directory.

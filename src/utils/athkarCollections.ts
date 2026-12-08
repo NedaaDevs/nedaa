@@ -1,8 +1,10 @@
 import { DEFAULT_ATHKAR_GROUP_ORDER } from "@/constants/Athkar";
-import { DHIKR_TEXT, SESSION_SOURCE, type CollectionSource } from "@/constants/AthkarSession";
+import { SESSION_SOURCE, type CollectionSource } from "@/constants/AthkarSession";
 import type { CustomAthkarItem, CustomAthkarProgress } from "@/types/athkar";
 import type { HisnAthkar, MyAthkarItem, MyAthkarProgress } from "@/types/hisnMuslim";
+import { rawText, type DhikrText } from "@/utils/athkarText";
 import type { Counts, SessionItem } from "@/utils/athkarSession";
+import { hisnText } from "@/utils/dhikrParts";
 
 /** Names a collection's session among the others. */
 export const collectionKey = (source: CollectionSource): string => {
@@ -16,15 +18,10 @@ export const collectionKey = (source: CollectionSource): string => {
 
 type DayCount = { currentCount: number; totalCount: number };
 
-const plainItem = (
-  id: number,
-  day: DayCount,
-  arabic: string,
-  translation: string | null
-): SessionItem => ({
+const plainItem = (id: number, day: DayCount, text: DhikrText): SessionItem => ({
   id: String(id),
   target: day.totalCount,
-  texts: [{ kind: DHIKR_TEXT.RAW, arabic, translation }],
+  texts: [text],
   itemsPerRound: 1,
   groupOrder: DEFAULT_ATHKAR_GROUP_ORDER,
 });
@@ -38,7 +35,7 @@ const hisnSessionItems = (
   saved.flatMap((item) => {
     const text = texts.get(item.sourceAthkarId);
     const day = progress.find((p) => p.myAthkarId === item.id);
-    return text && day ? [plainItem(item.id, day, text.arabicText, text.translation)] : [];
+    return text && day ? [plainItem(item.id, day, hisnText(text))] : [];
   });
 
 /** A custom group's dhikr, in order; one with no row for the day is left out. */
@@ -48,7 +45,7 @@ const customSessionItems = (
 ): SessionItem[] =>
   items.flatMap((item) => {
     const day = progress.find((p) => p.customItemId === item.id);
-    return day ? [plainItem(item.id, day, item.arabicText, null)] : [];
+    return day ? [plainItem(item.id, day, rawText(item.arabicText))] : [];
   });
 
 const hisnCounts = (progress: readonly MyAthkarProgress[]): Counts =>
