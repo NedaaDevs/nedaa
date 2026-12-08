@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ObservanceGlyph } from "@/components/hijri/ObservanceGlyph";
 import { TodayMark } from "@/components/hijri/TodayMark";
 import { Box } from "@/components/ui/box";
+import { Divider } from "@/components/ui/divider";
 import { HStack } from "@/components/ui/hstack";
 import { Pressable } from "@/components/ui/pressable";
 import { useElevationShadow } from "@/components/ui/material/edge";
@@ -29,6 +30,8 @@ const NIGHT_MARK_SIZE = 13;
 const SIGHTING_SIZE = 12;
 /** The numeral's ink on the not-permitted square. */
 const ON_FILL = "$bg";
+// A share of the row, not of the free space, so a short week stays under its weekdays.
+const COLUMN_WIDTH = `${100 / DAYS_PER_WEEK}%` as const;
 
 type Props = {
   grid: MonthGrid;
@@ -66,10 +69,11 @@ const DayCell = ({
 
   return (
     <Pressable
-      flex={1}
-      height={DAY_CELL_HEIGHT}
+      width={COLUMN_WIDTH}
+      minHeight={DAY_CELL_HEIGHT}
       alignItems="center"
       paddingTop="$tight"
+      paddingBottom="$tight"
       borderRadius="$control"
       backgroundColor={isSelected ? "$raised" : "transparent"}
       style={isSelected ? { boxShadow: lift } : undefined}
@@ -111,11 +115,16 @@ const DayCell = ({
           </Text>
         )}
       </Box>
+      {/* The Hijri numeral leads; the Gregorian date is the quieter second line. */}
       <Text
-        size="xs"
+        size="helper"
         fontWeight={first ? "600" : "500"}
-        color={first ? "$fg" : "$muted"}
-        numberOfLines={1}>
+        color={first ? "$fg" : "$mutedSky"}
+        textAlign="center"
+        numeric
+        // At the largest text sizes "1 Dec" wraps rather than losing its month.
+        numberOfLines={2}
+        adjustsFontSizeToFit>
         {dateLine}
       </Text>
       {/* The crescent is sought on the 29th's evening; no other day carries a moon. */}
@@ -146,29 +155,31 @@ export const HijriMonthGrid = ({ grid, todayDay, selectedDay, onSelect }: Props)
 
   return (
     <VStack>
-      <HStack marginTop="$stack" paddingBottom="$1.5" borderBottomWidth={1} borderColor="$track">
+      <HStack marginTop="$stack" paddingBottom="$1.5">
         {columns.map((weekday) => (
           <Text
             key={weekday}
             testID={HIJRI_CALENDAR_TEST_ID.WEEKDAY}
-            flex={1}
+            width={COLUMN_WIDTH}
             textAlign="center"
             size="sm"
             fontWeight="600"
-            color="$muted"
+            color="$mutedSky"
             numberOfLines={1}
             adjustsFontSizeToFit>
             {weekdayNames[weekday]}
           </Text>
         ))}
       </HStack>
+      <Divider />
 
       <VStack marginTop="$tight">
         {Array.from({ length: rows }, (_, row) => (
           <HStack key={row}>
             {columns.map((weekday, column) => {
               const cell = cellAt(row, column);
-              if (!cell) return <Box key={weekday} flex={1} height={DAY_CELL_HEIGHT} />;
+              if (!cell)
+                return <Box key={weekday} width={COLUMN_WIDTH} minHeight={DAY_CELL_HEIGHT} />;
               const isToday = cell.hijriDay === todayDay;
               // A Hijri month spans two Gregorian ones, so the 1st names its month.
               const dateLine =

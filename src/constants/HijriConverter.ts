@@ -1,13 +1,3 @@
-/** Which calendar the picker sets and which one the result shows. */
-export const CONVERSION_DIRECTION = {
-  HIJRI_TO_GREGORIAN: "hijriToGregorian",
-  GREGORIAN_TO_HIJRI: "gregorianToHijri",
-} as const;
-export type ConversionDirection = (typeof CONVERSION_DIRECTION)[keyof typeof CONVERSION_DIRECTION];
-
-/** The switch's options, in reading order. */
-export const CONVERSION_DIRECTIONS = Object.values(CONVERSION_DIRECTION);
-
 /** The picker's columns, in reading order. */
 export const DATE_PART = { DAY: "day", MONTH: "month", YEAR: "year" } as const;
 export type DatePart = (typeof DATE_PART)[keyof typeof DATE_PART];

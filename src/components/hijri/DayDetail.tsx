@@ -1,6 +1,7 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronLeft, ChevronRight } from "lucide-react-native";
+import * as Clipboard from "expo-clipboard";
+import { Check, Copy } from "lucide-react-native";
 import Animated, {
   Easing,
   useSharedValue,
@@ -11,20 +12,21 @@ import Animated, {
 import { FastTimes } from "@/components/hijri/FastTimes";
 import { ObservanceGlyph } from "@/components/hijri/ObservanceGlyph";
 import { Box } from "@/components/ui/box";
+import { Card } from "@/components/ui/card";
+import { Divider } from "@/components/ui/divider";
+import { ErrorLine } from "@/components/ui/error-line";
 import { HStack } from "@/components/ui/hstack";
 import { SpokenStatus } from "@/components/ui/live-region";
+import { Pill, PILL_TONE } from "@/components/ui/pill";
 import { MoonGlyph } from "@/components/ui/sky-background/MoonGlyph";
-import { useElevationShadow } from "@/components/ui/material/edge";
 import { Text } from "@/components/ui/text";
 import { TextAction } from "@/components/ui/text-action";
 import { VStack } from "@/components/ui/vstack";
-import { BACK_DESTINATION } from "@/constants/BackDestinations";
-import { ELEVATION_LEVEL } from "@/constants/Elevation";
 import { DETAIL_FADE_MS, FAST_TIMES_STATE } from "@/constants/HijriCalendar";
+import { COPY_STATE, type CopyState } from "@/constants/HijriConverter";
 import { MOON_GLYPH_VARIANT } from "@/constants/MoonPhase";
 import { SHEET_CURVE } from "@/constants/Motion";
 import { OBSERVANCE_MARK } from "@/constants/ObservanceMarks";
-import { useRTL } from "@/contexts/RTLContext";
 import { useFastTimes } from "@/hooks/useFastTimes";
 import { useHijriCalendarText } from "@/hooks/useHijriCalendarText";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
@@ -38,29 +40,27 @@ type RowProps = { glyph: ReactNode; caption: string; name: string; line?: string
 
 /** A row under the dates: a mark, its kind, its name, a line on it. */
 const DetailRow = ({ glyph, caption, name, line }: RowProps) => (
-  <HStack
-    gap="$stack"
-    marginTop="$stack"
-    paddingTop="$stack"
-    borderTopWidth={1}
-    borderColor="$track">
-    <Box width="$6" paddingTop="$0.5">
-      {glyph}
-    </Box>
-    <VStack flex={1}>
-      <Text size="helper" fontWeight="600" color="$muted">
-        {caption}
-      </Text>
-      <Text size="lg" fontWeight="600" color="$fg">
-        {name}
-      </Text>
-      {line !== undefined && (
-        <Text size="md" color="$fg" marginTop="$0.5">
-          {line}
+  <VStack marginTop="$stack" gap="$stack">
+    <Divider />
+    <HStack gap="$stack">
+      <Box width="$6" paddingTop="$0.5">
+        {glyph}
+      </Box>
+      <VStack flex={1}>
+        <Text size="helper" fontWeight="600" color="$muted">
+          {caption}
         </Text>
-      )}
-    </VStack>
-  </HStack>
+        <Text size="lg" fontWeight="600" color="$fg">
+          {name}
+        </Text>
+        {line !== undefined && (
+          <Text size="md" color="$fg" marginTop="$0.5">
+            {line}
+          </Text>
+        )}
+      </VStack>
+    </HStack>
+  </VStack>
 );
 
 type Props = {
@@ -70,17 +70,13 @@ type Props = {
   isToday: boolean;
   /** Says the detail as it changes; false keeps it silent, as on opening. */
   announce: boolean;
-  /** Opens the converter on this day. */
-  onConvert: () => void;
 };
 
 /** The selected day: dates, observances, a fast day's times, the moon. */
-export const DayDetail = ({ cell, year, month, isToday, announce, onConvert }: Props) => {
+export const DayDetail = ({ cell, year, month, isToday, announce }: Props) => {
   const { t } = useTranslation();
-  const { isRTL } = useRTL();
   const text = useHijriCalendarText();
   const reduceMotion = useReducedMotion();
-  const lift = useElevationShadow(ELEVATION_LEVEL.E1);
   const opacity = useSharedValue(1);
   const fade = useAnimatedStyle(() => ({ opacity: opacity.get() }));
   const fastTimes = useFastTimes(cell, month, isToday);
@@ -118,17 +114,35 @@ export const DayDetail = ({ cell, year, month, isToday, announce, onConvert }: P
   if (!announce && said !== null) setSaid(null);
   const message = saying && said?.day === day ? said.message : null;
 
+  // A copy belongs to the day it was made from; only the latest copy settles.
+  const [copy, setCopy] = useState<{ day: number; state: CopyState } | null>(null);
+  if (copy !== null && copy.day !== day) setCopy(null);
+  const copyRequest = useRef(0);
+  // A copy still pending when the day changes never settles.
+  useEffect(() => {
+    copyRequest.current += 1;
+  }, [day]);
+  const copyState = copy?.day === day ? copy.state : COPY_STATE.IDLE;
+  const copied = copyState === COPY_STATE.COPIED;
+  const onCopy = async () => {
+    copyRequest.current += 1;
+    const request = copyRequest.current;
+    const settle = (state: CopyState) => {
+      if (request === copyRequest.current) setCopy({ day, state });
+    };
+    try {
+      const ok = await Clipboard.setStringAsync(`${title}\n${gregorian}`);
+      settle(ok ? COPY_STATE.COPIED : COPY_STATE.FAILED);
+    } catch {
+      settle(COPY_STATE.FAILED);
+    }
+  };
+
   return (
     <Box>
       <SpokenStatus message={message} />
       <Animated.View style={fade}>
-        <VStack
-          padding="$cardPad"
-          borderRadius="$card"
-          backgroundColor="$raised"
-          borderWidth={1}
-          borderColor="$track"
-          style={{ boxShadow: lift }}>
+        <Card>
           <HStack alignItems="flex-start" gap="$stack">
             <VStack flex={1}>
               <Text size="2xl" bold typography="title" color="$fg">
@@ -139,17 +153,9 @@ export const DayDetail = ({ cell, year, month, isToday, announce, onConvert }: P
               </Text>
             </VStack>
             {isToday && (
-              <Box
-                minHeight="$7"
-                paddingHorizontal="$2.5"
-                justifyContent="center"
-                borderRadius="$chip"
-                borderWidth={1.5}
-                borderColor="$fg">
-                <Text size="helper" fontWeight="600" color="$fg">
-                  {t("hijriCalendar.today")}
-                </Text>
-              </Box>
+              <Pill tone={PILL_TONE.NEUTRAL} alignSelf="flex-start">
+                {t("hijriCalendar.today")}
+              </Pill>
             )}
           </HStack>
           {cell.observances.length === 0 ? (
@@ -190,13 +196,29 @@ export const DayDetail = ({ cell, year, month, isToday, announce, onConvert }: P
           )}
           <Box marginTop="$stack">
             <TextAction
-              label={t("hijriCalendar.convertThis")}
-              hint={t("a11y.opens", { name: t(BACK_DESTINATION.HIJRI_CONVERTER.title) })}
-              icon={isRTL ? ChevronLeft : ChevronRight}
-              onPress={onConvert}
+              label={copied ? t("hijriConverter.copied") : t("hijriCalendar.copyDate")}
+              icon={copied ? Check : Copy}
+              onPress={() => void onCopy()}
             />
           </Box>
-        </VStack>
+          {copyState === COPY_STATE.FAILED && (
+            <Box marginTop="$stack">
+              <ErrorLine message={t("hijriConverter.copyFailed")} announce />
+            </Box>
+          )}
+          <SpokenStatus
+            message={
+              copied
+                ? t("hijriConverter.a11y.copied", {
+                    date: text.sentences([
+                      text.dayTitle(cell, month, text.spokenYearAh(year)),
+                      gregorian,
+                    ]),
+                  })
+                : null
+            }
+          />
+        </Card>
       </Animated.View>
     </Box>
   );

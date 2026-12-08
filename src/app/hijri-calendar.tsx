@@ -11,6 +11,7 @@ import Animated, {
 } from "react-native-reanimated";
 import {
   CalendarCheck,
+  CalendarSearch,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -32,6 +33,7 @@ import { ScreenContent } from "@/components/ui/screen-content";
 import { ScreenHeader } from "@/components/ui/screen-header";
 import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
 import { Box } from "@/components/ui/box";
+import { Card } from "@/components/ui/card";
 import { MoonGlyph } from "@/components/ui/sky-background/MoonGlyph";
 import { isCursiveLocale, Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
@@ -44,9 +46,11 @@ import {
   HIJRI_CALENDAR_PARAM,
   HIJRI_CALENDAR_SECTION,
   HIJRI_CALENDAR_TEST_ID,
+  JUMP_CALENDAR,
   MONTH_CHANGE_MS,
   MONTH_SLIDE,
   NAV_ICON_SIZE,
+  type JumpCalendar,
 } from "@/constants/HijriCalendar";
 import { HIJRI_DATE_PARAM } from "@/constants/HijriConverter";
 import { MOON_GLYPH_VARIANT } from "@/constants/MoonPhase";
@@ -66,7 +70,7 @@ import { usePreferencesStore } from "@/stores/preferences";
 import { focusOn } from "@/utils/accessibilityFocus";
 import { HijriNative, type HijriDate } from "@/utils/date";
 import { HIJRI_NO_OFFSET, hijriAdjustmentLabel } from "@/utils/hijriAdjustment";
-import { hijriDateParams, readHijriDateParams } from "@/utils/hijriConverter";
+import { readHijriDateParams } from "@/utils/hijriConverter";
 import {
   buildMonthGrid,
   clampHijriMonth,
@@ -88,6 +92,7 @@ const CLEARED_DATE: DateParams = {
   [HIJRI_DATE_PARAM.MONTH]: undefined,
   [HIJRI_DATE_PARAM.DAY]: undefined,
 };
+const CLEARED_SECTION = { [HIJRI_CALENDAR_PARAM.SECTION]: undefined };
 
 /** One legend mark beside its name. */
 const LegendEntry = ({ label, children }: { label: string; children: ReactNode }) => (
@@ -111,7 +116,9 @@ const HijriCalendarScreen = () => {
   const { t, i18n } = useTranslation();
   const router = useRouter();
   // Sets this screen's own params, by its route, even before it has focus.
-  const navigation = useNavigation<{ setParams: (params: DateParams) => void }>();
+  const navigation = useNavigation<{
+    setParams: (params: DateParams | typeof CLEARED_SECTION) => void;
+  }>();
   const insets = useSafeAreaInsets();
   const { isRTL } = useRTL();
   const text = useHijriCalendarText();
@@ -124,6 +131,8 @@ const HijriCalendarScreen = () => {
   const now = useTodayClock();
   const params = useLocalSearchParams();
   const carried = readHijriDateParams(params);
+  const section = params[HIJRI_CALENDAR_PARAM.SECTION];
+  const toConverter = section === HIJRI_CALENDAR_SECTION.CONVERTER;
 
   const calculated = HijriNative.fromTimestamp(now.getTime() / 1000, timezone);
   const today = offset === HIJRI_NO_OFFSET ? calculated : HijriNative.addDays(calculated, offset);
@@ -131,7 +140,18 @@ const HijriCalendarScreen = () => {
   // Null follows today's month, so midnight at a month's end moves the view.
   const [chosen, setChosen] = useState<HijriYearMonth | null>(null);
   const [picked, setPicked] = useState<PickedDay | null>(null);
-  const [jumping, setJumping] = useState(false);
+  // The calendar the open jump panel moves by, or null while it is closed.
+  const [jump, setJump] = useState<JumpCalendar | null>(() =>
+    toConverter ? JUMP_CALENDAR.GREGORIAN : null
+  );
+  // The converter's section opens the date panel, also on a calendar already
+  // open. The param is then cleared, so the same route opens it again.
+  const [seenSection, setSeenSection] = useState(section);
+  if (section !== seenSection) {
+    setSeenSection(section);
+    if (toConverter) setJump(JUMP_CALENDAR.GREGORIAN);
+  }
+  const jumping = jump !== null;
   const title = useRef<ViewInstance>(null);
   // Set when the panel closes from inside, so reader focus goes back to the title.
   const refocus = useRef(false);
@@ -162,7 +182,7 @@ const HijriCalendarScreen = () => {
     setChosen(sameMonth(month, home) ? null : month);
     setPicked({ ...month, day: carried.day, quiet: true });
     // The panel hides the grid, so it closes to show the carried month.
-    setJumping(false);
+    setJump(null);
   }
   const shown = chosen ?? home;
   const isTodayMonth = sameMonth(today, shown);
@@ -171,6 +191,13 @@ const HijriCalendarScreen = () => {
 
   const grid = buildMonthGrid({ ...shown, hijriDaysOffset: offset, weekStartsOn });
   const selected = selectedDay === null ? null : grid.cells[selectedDay - 1];
+  // The Gregorian side opens on the selected day, or the month's first.
+  const opensOn = (selected ?? grid.cells[0]).gregorian;
+  const gregorianStart = {
+    year: opensOn.getFullYear(),
+    month: opensOn.getMonth() + 1,
+    day: opensOn.getDate(),
+  };
   const previous = stepMonth(shown.year, shown.month, -1);
   const next = stepMonth(shown.year, shown.month, 1);
   const note = MONTH_NOTES[shown.month];
@@ -249,7 +276,7 @@ const HijriCalendarScreen = () => {
   const openOccasion = (date: HijriDate) => {
     show(date);
     setPicked(date);
-    setJumping(false);
+    setJump(null);
     scroller.current?.scrollTo({ y: 0, animated: !reduceMotion });
   };
 
@@ -258,13 +285,17 @@ const HijriCalendarScreen = () => {
   }, [applied, navigation]);
 
   useEffect(() => {
+    if (toConverter) navigation.setParams(CLEARED_SECTION);
+  }, [toConverter, navigation]);
+
+  useEffect(() => {
     if (jumping || !refocus.current) return;
     refocus.current = false;
     focusOn(title.current);
   }, [jumping]);
   const closeJump = () => {
     refocus.current = true;
-    setJumping(false);
+    setJump(null);
   };
 
   const PreviousIcon = isRTL ? ChevronRight : ChevronLeft;
@@ -279,20 +310,14 @@ const HijriCalendarScreen = () => {
   const edge = edgeLine(text.yearAh);
 
   const noteCard = note && (
-    <VStack
-      paddingVertical="$stack"
-      paddingHorizontal="$cardPad"
-      borderRadius="$card"
-      backgroundColor="$surface"
-      borderWidth={1}
-      borderColor="$track">
+    <Card paddingVertical="$stack">
       <Text size="sm" fontWeight="600" color="$muted">
         {t("hijriCalendar.thisMonth")}
       </Text>
       <Text size="label" color="$fg">
         {t(note)}
       </Text>
-    </VStack>
+    </Card>
   );
 
   const detail = selected && (
@@ -303,12 +328,6 @@ const HijriCalendarScreen = () => {
         month={shown.month}
         isToday={isTodayMonth && selected.hijriDay === today.day}
         announce={pickedHere && !picked.quiet}
-        onConvert={() =>
-          router.push({
-            pathname: BACK_DESTINATION.HIJRI_CONVERTER.href,
-            params: hijriDateParams({ ...shown, day: selected.hijriDay }),
-          })
-        }
       />
     </VStack>
   );
@@ -350,7 +369,7 @@ const HijriCalendarScreen = () => {
           backgroundColor={jumping ? "$pressed" : "transparent"}
           onPress={() => {
             release();
-            setJumping((open) => !open);
+            setJump((open) => (open ? null : JUMP_CALENDAR.HIJRI));
           }}
           accessibilityState={{ expanded: jumping }}
           accessibilityLabel={t("a11y.hijriCalendar.jump.open", {
@@ -387,40 +406,35 @@ const HijriCalendarScreen = () => {
       </HStack>
 
       {edge && (
-        <HStack
+        <Card
+          variant="filled"
           marginTop="$inline"
-          gap="$inline"
           paddingVertical="$2.5"
-          paddingHorizontal="$stack"
-          borderRadius="$control"
-          backgroundColor="$surface"
-          borderWidth={1}
-          borderColor="$track">
-          <Box marginTop={1}>
-            <Icon as={Info} size="md" color="$muted" />
-          </Box>
-          <Text
-            size="md"
-            color="$fg"
-            flex={1}
-            accessibilityLabel={edgeLine(text.spokenYearAh) ?? undefined}>
-            {edge}
-          </Text>
-        </HStack>
+          paddingHorizontal="$stack">
+          <HStack gap="$inline">
+            <Box marginTop={1}>
+              <Icon as={Info} size="md" color="$muted" />
+            </Box>
+            <Text
+              size="md"
+              color="$fg"
+              flex={1}
+              accessibilityLabel={edgeLine(text.spokenYearAh) ?? undefined}>
+              {edge}
+            </Text>
+          </HStack>
+        </Card>
       )}
 
       {offset !== HIJRI_NO_OFFSET && (
-        <HStack
+        <Card
           marginTop="$stack"
+          flexDirection="row"
           alignItems="center"
           gap="$inline"
           paddingVertical="$tight"
           paddingStart="$stack"
-          paddingEnd="$tight"
-          borderRadius="$control"
-          backgroundColor="$surface"
-          borderWidth={1.5}
-          borderColor="$accent">
+          paddingEnd="$tight">
           <Icon as={SlidersHorizontal} size="md" color="$accent" />
           <Text size="md" fontWeight="600" color="$fg" flex={1}>
             {t("hijriCalendar.offsetLine", { value: hijriAdjustmentLabel(offset, t) })}
@@ -439,15 +453,25 @@ const HijriCalendarScreen = () => {
               {t("hijriCalendar.change")}
             </Text>
           </Pressable>
-        </HStack>
+        </Card>
       )}
 
       {jumping ? (
         <HijriJumpPanel
+          calendar={jump}
+          onCalendar={setJump}
           shown={shown}
           today={sameMonth(today, home) ? today : null}
+          gregorian={gregorianStart}
+          shownDay={selectedDay === null ? null : { ...shown, day: selectedDay }}
+          offset={offset}
           onChoose={(month) => {
             show(clampHijriMonth(month));
+            closeJump();
+          }}
+          onShowDay={(day) => {
+            show(day);
+            setPicked(day);
             closeJump();
           }}
           onToday={() => {
@@ -514,9 +538,18 @@ const HijriCalendarScreen = () => {
             column={false}
             title={t("hijriCalendar.title")}
             back={{ fallback: BACK_DESTINATION.TOOLS }}
-            actions={
-              isTodayMonth || !sameMonth(today, home)
-                ? undefined
+            actions={[
+              {
+                icon: CalendarSearch,
+                label: t("a11y.hijriCalendar.convert"),
+                hint: t("a11y.hijriCalendar.convertHint"),
+                onPress: () => {
+                  release();
+                  setJump(JUMP_CALENDAR.GREGORIAN);
+                },
+              },
+              ...(isTodayMonth || !sameMonth(today, home)
+                ? []
                 : [
                     {
                       icon: CalendarCheck,
@@ -527,8 +560,8 @@ const HijriCalendarScreen = () => {
                         show(home);
                       },
                     },
-                  ]
-            }
+                  ]),
+            ]}
           />
         </SkyOccluder>
 

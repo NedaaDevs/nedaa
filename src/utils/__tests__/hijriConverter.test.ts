@@ -6,11 +6,14 @@ import {
   daysInGregorianMonth,
   gregorianOfHijri,
   hijriDateParams,
+  hijriDayOfGregorian,
   hijriOfGregorian,
   hijriRange,
   isTableYear,
   readHijriDateParams,
   withDatePart,
+  isSameDay,
+  yearOfMonthStep,
 } from "@/utils/hijriConverter";
 
 jest.mock("@/utils/date", () => ({
@@ -90,6 +93,75 @@ describe("hijriRange", () => {
   });
 });
 
+describe("hijriDayOfGregorian", () => {
+  const lengthOf = (year: number, month: number) => hijriCalendarModel.getDaysInMonth(month, year);
+  const dayAfter = (date: Date, days = 1) =>
+    ymd(new Date(date.getFullYear(), date.getMonth(), date.getDate() + days));
+
+  // Each edge: a Hijri day as shown, and the shown day after it.
+  const edges = [
+    {
+      name: "a month's last day",
+      hijri: { year: 1447, month: 9, day: lengthOf(1447, 9) },
+      next: { year: 1447, month: 10, day: 1 },
+    },
+    {
+      name: "the next month's last day",
+      hijri: { year: 1447, month: 10, day: lengthOf(1447, 10) },
+      next: { year: 1447, month: 11, day: 1 },
+    },
+    {
+      name: "a year's last day",
+      hijri: { year: 1447, month: 12, day: lengthOf(1447, 12) },
+      next: { year: 1448, month: 1, day: 1 },
+    },
+  ];
+  const cases = edges.flatMap((edge) =>
+    [-1, 0, 1].map((offset) => [edge.name, offset, edge.hijri, edge.next] as const)
+  );
+
+  it.each(cases)("steps over %s under an offset of %i", (_name, offset, hijri, next) => {
+    const gregorian = gregorianOfHijri(hijri, offset);
+    expect(hijriDayOfGregorian(ymd(gregorian), offset)).toEqual(hijri);
+    expect(hijriDayOfGregorian(dayAfter(gregorian), offset)).toEqual(next);
+  });
+
+  // An offset moves the shown date off the table's own first or last day.
+  const tableFirst = { year: HIJRI_YEAR_MIN, month: 1, day: 1 };
+  const tableLast = {
+    year: HIJRI_YEAR_MAX,
+    month: 12,
+    day: hijriCalendarModel.getDaysInMonth(12, HIJRI_YEAR_MAX),
+  };
+
+  it.each([-1, 0, 1])("gives the table's first and last days under an offset of %i", (offset) => {
+    const { first, last } = hijriRange(offset);
+    expect(hijriDayOfGregorian(ymd(first), offset)).toEqual(
+      hijriCalendarModel.addDays(tableFirst, Math.max(offset, 0))
+    );
+    expect(hijriDayOfGregorian(ymd(last), offset)).toEqual(
+      hijriCalendarModel.addDays(tableLast, Math.min(offset, 0))
+    );
+  });
+
+  it.each([-1, 0, 1])(
+    "gives nothing past either end of the table under an offset of %i",
+    (offset) => {
+      const { first, last } = hijriRange(offset);
+      expect(hijriDayOfGregorian(dayAfter(first, -1), offset)).toBeNull();
+      expect(hijriDayOfGregorian(dayAfter(last), offset)).toBeNull();
+    }
+  );
+
+  it("opens the table on 1 Muharram of its first year", () => {
+    expect(hijriDayOfGregorian(ymd(hijriRange(0).first), 0)).toEqual({
+      year: HIJRI_YEAR_MIN,
+      month: 1,
+      day: 1,
+    });
+  });
+});
+
 describe("isTableYear", () => {
   it.each([
     [HIJRI_YEAR_MIN - 1, false],
@@ -137,6 +209,28 @@ describe("withDatePart", () => {
   });
 });
 
+describe("yearOfMonthStep", () => {
+  const MONTHS = 12;
+  const YEARS = { min: 2000, max: 2077 };
+  it.each([
+    ["up past December", { year: 2026, month: 12, day: 24 }, 1, 2027],
+    ["back past January", { year: 2027, month: 1, day: 24 }, 12, 2026],
+    ["up inside the year", { year: 2026, month: 11, day: 24 }, 12, 2026],
+    ["back inside the year", { year: 2026, month: 2, day: 1 }, 1, 2026],
+    ["up from January", { year: 2026, month: 1, day: 1 }, 2, 2026],
+    ["back from December", { year: 2026, month: 12, day: 31 }, 11, 2026],
+  ])("keeps the year right on a step %s", (_case, from, month, year) => {
+    expect(yearOfMonthStep(from, month, MONTHS, YEARS)).toBe(year);
+  });
+
+  it.each([
+    ["up past December of the last year", { year: YEARS.max, month: 12, day: 1 }, 1],
+    ["back past January of the first year", { year: YEARS.min, month: 1, day: 1 }, 12],
+  ])("has no step %s", (_case, from, month) => {
+    expect(yearOfMonthStep(from, month, MONTHS, YEARS)).toBeNull();
+  });
+});
+
 describe("the date params", () => {
   it("round-trip a date", () => {
     const date = { year: 1448, month: 6, day: 14 };
@@ -166,5 +260,16 @@ describe("the date params", () => {
         day: 1,
       }
     );
+  });
+});
+
+describe("isSameDay", () => {
+  it.each([
+    ["the same day", { year: 1448, month: 6, day: 28 }, true],
+    ["another day", { year: 1448, month: 6, day: 27 }, false],
+    ["another month", { year: 1448, month: 7, day: 28 }, false],
+    ["another year", { year: 1447, month: 6, day: 28 }, false],
+  ])("is %s: %o", (_, other, same) => {
+    expect(isSameDay({ year: 1448, month: 6, day: 28 }, other)).toBe(same);
   });
 });

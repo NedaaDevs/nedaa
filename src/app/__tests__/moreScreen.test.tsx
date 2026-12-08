@@ -4,13 +4,13 @@ import ToolsScreen from "@/app/(tabs)/tools";
 import { Text } from "react-native";
 import { useLocalSearchParams, usePathname } from "expo-router";
 import { userEvent } from "@testing-library/react-native";
-import { renderRouter, screen } from "expo-router/testing-library";
+import { renderRouter, screen, within } from "expo-router/testing-library";
 import { controlProblems } from "@/test-helpers/controls";
 
 import { PLAYBACK_MARK_PART } from "@/components/audio/PlaybackMark";
+import { GRID_PART } from "@/components/ui/grid";
 import { SKY_PART } from "@/components/ui/sky-background";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
-import { HIJRI_CALENDAR_PARAM, HIJRI_CALENDAR_SECTION } from "@/constants/HijriCalendar";
 import { AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { PLACE_STATE } from "@/constants/QuranListen";
@@ -60,8 +60,6 @@ const HIDDEN = { includeHiddenElements: true } as const;
 const TILE_ORDER = [
   "tools.compass.title",
   "hijriCalendar.title",
-  "tools.hijriConverter.title",
-  "importantDays.title",
   "tools.qada.title",
   "umrah.title",
 ];
@@ -99,11 +97,13 @@ describe("More", () => {
     expect(screen.getByText(expected)).toBeTruthy();
   });
 
-  it("lays out the six tools in order, with no subtitles", async () => {
+  // The calendar converts dates and lists the coming occasions itself, so neither has a tile.
+  it("lays out exactly the four tools in order, with no subtitles", async () => {
     await renderMore();
 
-    const labels = screen.getAllByRole("button").map((node) => node.props.accessibilityLabel);
-    const tiles = labels.filter((label) => TILE_ORDER.map((key) => i18n.t(key)).includes(label));
+    const tiles = within(screen.getByTestId(GRID_PART.ROOT))
+      .getAllByRole("button")
+      .map((node) => node.props.accessibilityLabel);
     expect(tiles).toEqual(TILE_ORDER.map((key) => i18n.t(key)));
   });
 
@@ -115,21 +115,20 @@ describe("More", () => {
     expect(hintOf("tools.compass.title")).toBe(
       i18n.t("a11y.opens", { name: i18n.t("tools.compass.title") })
     );
-    expect(hintOf("importantDays.title")).toBe(i18n.t("a11y.tools.occasionsHint"));
+    expect(hintOf("hijriCalendar.title")).toBe(
+      i18n.t("a11y.opens", { name: i18n.t("hijriCalendar.title") })
+    );
   });
 
-  // The coming occasions are listed on the Hijri calendar.
-  it("opens the Hijri calendar on its coming occasions from Important days", async () => {
+  it("opens the Hijri calendar on today from its tile", async () => {
     await renderMore();
 
-    await userEvent.press(screen.getByRole("button", { name: i18n.t("importantDays.title") }));
+    await userEvent.press(screen.getByRole("button", { name: i18n.t("hijriCalendar.title") }));
 
     expect(screen.getByTestId("pathname")).toHaveTextContent(
       normalizeRoutePath(BACK_DESTINATION.HIJRI_CALENDAR.href)
     );
-    expect(JSON.parse(String(screen.getByTestId("params").props.children))).toEqual({
-      [HIJRI_CALENDAR_PARAM.SECTION]: HIJRI_CALENDAR_SECTION.OCCASIONS,
-    });
+    expect(JSON.parse(String(screen.getByTestId("params").props.children))).toEqual({});
   });
 
   it("opens Settings from the gateway at the foot", async () => {
