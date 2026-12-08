@@ -10,6 +10,7 @@ import { useRTL } from "@/contexts/RTLContext";
 import { GuideCategory, guideTextKey } from "@/types/guide";
 import { GUIDE_CATEGORY_ORDER, guideEntriesByCategory } from "@/services/guide-content";
 import { GuideEntryCard } from "@/components/quran/library/GuideEntryCard";
+import { touchFloor } from "@/components/ui/pressable/touchPad";
 
 const CATEGORY_LABEL: Record<GuideCategory, string> = {
   [GuideCategory.TAJWEED]: "quran.guide.category.tajweed",
@@ -58,7 +59,8 @@ export const GuideTab = () => {
               onPress={() => toggle(cat)}
               accessibilityRole="button"
               accessibilityState={{ expanded: isOpen }}
-              accessibilityLabel={t(CATEGORY_LABEL[cat])}>
+              accessibilityLabel={t(CATEGORY_LABEL[cat])}
+              style={{ ...touchFloor(), justifyContent: "center" }}>
               <XStack alignItems="center" gap="$2" paddingVertical="$2">
                 <Text
                   fontSize={13}

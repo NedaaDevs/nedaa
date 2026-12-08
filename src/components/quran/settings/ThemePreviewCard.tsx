@@ -5,6 +5,7 @@ import { Text } from "@/components/ui/text";
 import { QuranThemeType } from "@/enums/quran";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import { useQuranChromeColors } from "@/hooks/useQuranChromeColors";
+import { touchFloor } from "@/components/ui/pressable/touchPad";
 
 // Ink-line widths (%) for the mini page; the 2nd line carries an ayah marker.
 const LINES = [90, 74, 84, 66];
@@ -41,7 +42,7 @@ const ThemePreviewCard = ({
       accessibilityRole="radio"
       accessibilityState={{ selected }}
       accessibilityLabel={badge ? `${label}, ${badge}` : label}
-      style={{ width: compact ? "23%" : "47%" }}>
+      style={{ width: compact ? "23%" : "47%", ...touchFloor() }}>
       <YStack gap="$1.5">
         <YStack
           height={compact ? 56 : 88}

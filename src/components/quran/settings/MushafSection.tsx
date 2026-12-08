@@ -9,6 +9,7 @@ import { useQuranStore } from "@/stores/quran";
 import type { QuranChromeColors } from "@/hooks/useQuranChromeColors";
 import { Section } from "@/components/quran/settings/SettingsControls";
 import LibraryRow from "@/components/quran/settings/LibraryRow";
+import { touchFloor } from "@/components/ui/pressable/touchPad";
 
 interface MushafSectionProps {
   chrome: QuranChromeColors;
@@ -33,7 +34,8 @@ const MushafSection = ({ chrome, onDownloadMore, onClose }: MushafSectionProps) 
       <Pressable
         onPress={onDownloadMore}
         accessibilityRole="button"
-        accessibilityLabel={t("quran.settings.downloadMore")}>
+        accessibilityLabel={t("quran.settings.downloadMore")}
+        style={touchFloor()}>
         <XStack alignItems="center" gap="$2" minHeight={44} paddingHorizontal="$3">
           <Download size={16} color={chrome.accent} />
           <Text fontSize={15} color={chrome.accent} fontWeight="600">

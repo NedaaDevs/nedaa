@@ -19,6 +19,7 @@ import { localizedSurahName, metadataFontFamily } from "@/utils/surahName";
 import { formatNumberToLocale } from "@/utils/number";
 import { Segmented } from "@/components/quran/settings/SettingsControls";
 import AyahImage from "@/components/quran/AyahImage";
+import { touchFloor } from "@/components/ui/pressable/touchPad";
 
 type View = "colors" | "surah";
 
@@ -135,7 +136,8 @@ export const HighlightsTab = ({ onNavigate }: { onNavigate: (page: number) => vo
                   onPress={() => toggle(g.key)}
                   accessibilityRole="button"
                   accessibilityState={{ expanded: !isCollapsed }}
-                  accessibilityLabel={g.title}>
+                  accessibilityLabel={g.title}
+                  style={{ ...touchFloor(), justifyContent: "center" }}>
                   <XStack alignItems="center" gap="$2" paddingVertical="$2" paddingHorizontal="$1">
                     {g.color && (
                       <YStack
@@ -173,7 +175,8 @@ export const HighlightsTab = ({ onNavigate }: { onNavigate: (page: number) => vo
                       accessibilityLabel={t("a11y.quran.ayahText", {
                         surah: it.surah,
                         ayah: it.ayah,
-                      })}>
+                      })}
+                      style={touchFloor()}>
                       <Card
                         borderRadius={14}
                         borderWidth={1}

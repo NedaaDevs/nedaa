@@ -17,6 +17,7 @@ import { HighlightsTab } from "@/components/quran/library/HighlightsTab";
 import { KhatmahTab } from "@/components/quran/library/KhatmahTab";
 import { GuideTab } from "@/components/quran/library/GuideTab";
 import { QURAN_LIBRARY_TAB } from "@/constants/Quran";
+import { touchBox } from "@/components/ui/pressable/touchPad";
 
 // Tabs this screen renders; reminders live only in the reader's drawer.
 type LibTab =
@@ -84,8 +85,7 @@ const QuranLibraryScreen = () => {
           onPress={() => router.back()}
           accessibilityRole="button"
           accessibilityLabel={t("common.back")}
-          hitSlop={8}
-          style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>
+          style={touchBox(36)}>
           <BackIcon color={chrome.accent} size={24} />
         </Pressable>
         <Text flex={1} fontSize={20} fontWeight="700" color={chrome.text}>

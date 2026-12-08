@@ -5,6 +5,7 @@ import { Check, Type } from "lucide-react-native";
 
 import { Text } from "@/components/ui/text";
 import { useQuranChromeColors, type QuranChromeColors } from "@/hooks/useQuranChromeColors";
+import { touchFloor } from "@/components/ui/pressable/touchPad";
 
 interface TextModeCardProps {
   selected: boolean;
@@ -41,6 +42,7 @@ const TextModeCard = ({ selected, onSelect }: TextModeCardProps) => {
         shadowOpacity: 0.06,
         shadowRadius: 8,
         elevation: 2,
+        ...touchFloor(),
       }}>
       <XStack gap={14} alignItems="flex-start">
         <YStack

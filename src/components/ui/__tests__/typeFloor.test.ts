@@ -13,7 +13,7 @@ import {
   type TextSize,
 } from "@/components/ui/text/sizing";
 import { TEXT_SIZE_MULTIPLIERS } from "@/constants/TextSize";
-import { nodesOf } from "@/test-helpers/ast";
+import { leaves, nodesOf } from "@/test-helpers/ast";
 
 const SRC = join(__dirname, "../../..");
 
@@ -57,22 +57,11 @@ const sizeValue = (node: ts.Node): ts.Expression | undefined => {
 
 /** Every literal the value can evaluate to: both branches of a ternary and
  * both sides of `??`/`||`. Arithmetic and names are computed, so they pass. */
-const literalLeaves = (value: ts.Expression): (ts.NumericLiteral | ts.StringLiteral)[] => {
-  if (ts.isParenthesizedExpression(value) || ts.isAsExpression(value)) {
-    return literalLeaves(value.expression);
-  }
-  if (ts.isConditionalExpression(value)) {
-    return [...literalLeaves(value.whenTrue), ...literalLeaves(value.whenFalse)];
-  }
-  if (
-    ts.isBinaryExpression(value) &&
-    (value.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken ||
-      value.operatorToken.kind === ts.SyntaxKind.BarBarToken)
-  ) {
-    return [...literalLeaves(value.left), ...literalLeaves(value.right)];
-  }
-  return ts.isNumericLiteral(value) || ts.isStringLiteral(value) ? [value] : [];
-};
+const literalLeaves = (value: ts.Expression) =>
+  leaves(value).filter(
+    (leaf): leaf is ts.NumericLiteral | ts.StringLiteral =>
+      ts.isNumericLiteral(leaf) || ts.isStringLiteral(leaf)
+  );
 
 type Site = { file: string; line: number; text: string; size: number };
 

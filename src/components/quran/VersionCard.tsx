@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Alert, Pressable } from "react-native";
-import { XStack, YStack } from "tamagui";
+import { getTokenValue, XStack, YStack } from "tamagui";
 import { useTranslation } from "react-i18next";
 import { Check, Eye, Loader, Trash2 } from "lucide-react-native";
 
@@ -14,6 +14,13 @@ import { QuranManifestService, type QuranPreviewImage } from "@/services/quran-m
 import MushafThumbnail from "@/components/quran/MushafThumbnail";
 import MushafPreviewModal from "@/components/quran/MushafPreviewModal";
 import type { QuranManifestVersion } from "@/types/quran";
+import { touchFloor, touchPad } from "@/components/ui/pressable/touchPad";
+
+/** The dark edition's delete mark. */
+const DARK_DELETE_ICON = 18;
+/** The dark row's top border and bottom padding. */
+const DIVIDER = 1;
+const ROW_BOTTOM = 14;
 
 interface VersionCardProps {
   version: QuranManifestVersion;
@@ -106,6 +113,13 @@ const VersionCard = ({ version, selected, onSelect, v4Dark, setV4Dark }: Version
 
   const showV4Segment = hasDark && selected && !isComplete && !isDownloading;
   const showDarkRow = hasDark && (isComplete || !!state?.dark);
+  // The dark row holds the delete button's grown box, so a touch on it lands;
+  // it rises into the card's padding above by what that adds.
+  const deleteRoom = touchPad(DARK_DELETE_ICON).padding;
+  const rowTop = getTokenValue("$2", "space");
+  const roomTop = Math.max(rowTop, deleteRoom - DIVIDER);
+  const roomBottom = Math.max(ROW_BOTTOM, deleteRoom);
+  const lift = roomTop + roomBottom - rowTop - ROW_BOTTOM;
 
   return (
     <>
@@ -132,6 +146,7 @@ const VersionCard = ({ version, selected, onSelect, v4Dark, setV4Dark }: Version
               })
         }
         style={{
+          ...touchFloor(),
           borderWidth: 2,
           borderColor: selected ? chrome.accent : chrome.cardBorder,
           borderRadius: 18,
@@ -210,8 +225,8 @@ const VersionCard = ({ version, selected, onSelect, v4Dark, setV4Dark }: Version
                   accessibilityRole="button"
                   accessibilityLabel={t("quran.preview.show")}
                   accessibilityHint={t("quran.preview.hint")}
-                  hitSlop={8}
                   style={{
+                    ...touchFloor(),
                     marginStart: "auto",
                     flexDirection: "row",
                     alignItems: "center",
@@ -286,9 +301,10 @@ const VersionCard = ({ version, selected, onSelect, v4Dark, setV4Dark }: Version
             justifyContent="space-between"
             alignItems="center"
             paddingHorizontal={16}
-            paddingBottom={14}
-            paddingTop="$2"
-            borderTopWidth={1}
+            paddingBottom={darkComplete ? roomBottom : ROW_BOTTOM}
+            paddingTop={darkComplete ? roomTop : rowTop}
+            marginTop={darkComplete ? -lift : 0}
+            borderTopWidth={DIVIDER}
             borderTopColor={chrome.cardBorder}>
             <Text color={chrome.subtleText} fontSize={13}>
               {t("quran.settings.darkMode")} · {t("quran.download.sizeMB", { size: darkSizeMB })}
@@ -300,8 +316,8 @@ const VersionCard = ({ version, selected, onSelect, v4Dark, setV4Dark }: Version
                 accessibilityLabel={t("quran.settings.deleteVersion", {
                   name: t("quran.settings.darkMode"),
                 })}
-                hitSlop={8}>
-                <Trash2 size={18} color={chrome.subtleText} />
+                style={touchPad(DARK_DELETE_ICON)}>
+                <Trash2 size={DARK_DELETE_ICON} color={chrome.subtleText} />
               </Pressable>
             ) : darkDownloading ? (
               <XStack alignItems="center" gap="$1.5">
@@ -315,7 +331,7 @@ const VersionCard = ({ version, selected, onSelect, v4Dark, setV4Dark }: Version
                 onPress={() => QuranDownload.startDark(versionId)}
                 accessibilityRole="button"
                 accessibilityLabel={t("quran.settings.darkMode")}
-                hitSlop={8}>
+                style={{ ...touchFloor(), justifyContent: "center" }}>
                 <YStack
                   backgroundColor={chrome.accent}
                   paddingHorizontal="$3"
@@ -344,7 +360,7 @@ const VersionCard = ({ version, selected, onSelect, v4Dark, setV4Dark }: Version
               onPress={confirmDeleteVersion}
               accessibilityRole="button"
               accessibilityLabel={t("quran.settings.deleteVersion", { name: versionLabel })}
-              hitSlop={8}>
+              style={{ ...touchFloor(), justifyContent: "center" }}>
               <XStack alignItems="center" gap="$1.5">
                 <Trash2 size={14} color={chrome.subtleText} />
                 <Text color={chrome.subtleText} fontWeight="600" fontSize={13}>
@@ -406,7 +422,7 @@ const SegButton = ({
     onPress={onPress}
     accessibilityRole="radio"
     accessibilityState={{ selected: active }}
-    style={{ flex: 1 }}>
+    style={{ flex: 1, ...touchFloor() }}>
     <YStack
       alignItems="center"
       gap={2}

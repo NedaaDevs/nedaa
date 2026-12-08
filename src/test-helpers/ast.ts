@@ -4,15 +4,36 @@ import ts from "typescript";
 export const parseTsx = (text: string) =>
   ts.createSourceFile("source.tsx", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 
-/** Every node in a file's syntax tree. */
-export const nodesOf = (file: ts.SourceFile) => {
+/** Every node in a syntax tree, from a file or any node down. */
+export const nodesOf = (root: ts.Node) => {
   const nodes: ts.Node[] = [];
   const visit = (node: ts.Node) => {
     nodes.push(node);
     ts.forEachChild(node, visit);
   };
-  visit(file);
+  visit(root);
   return nodes;
+};
+
+/** The values an expression can end as, through parens, casts and branches. */
+export const leaves = (node: ts.Expression): ts.Expression[] => {
+  if (
+    ts.isParenthesizedExpression(node) ||
+    ts.isAsExpression(node) ||
+    ts.isNonNullExpression(node)
+  ) {
+    return leaves(node.expression);
+  }
+  if (ts.isConditionalExpression(node))
+    return [...leaves(node.whenTrue), ...leaves(node.whenFalse)];
+  if (
+    ts.isBinaryExpression(node) &&
+    (node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken ||
+      node.operatorToken.kind === ts.SyntaxKind.BarBarToken)
+  ) {
+    return [...leaves(node.left), ...leaves(node.right)];
+  }
+  return [node];
 };
 
 const REQUIRE = "require";

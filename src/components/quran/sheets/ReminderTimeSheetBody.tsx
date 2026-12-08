@@ -8,6 +8,7 @@ import { Text } from "@/components/ui/text";
 import { useRTL } from "@/contexts/RTLContext";
 import { useQuranChromeColors } from "@/hooks/useQuranChromeColors";
 import appStore from "@/stores/app";
+import { touchFloor } from "@/components/ui/pressable/touchPad";
 
 const toDate = (hour: number, minute: number): Date => new Date(2000, 0, 1, hour, minute, 0, 0);
 
@@ -55,11 +56,12 @@ export const ReminderTimeSheetBody = ({
   return (
     <Modal transparent visible animationType="slide" onRequestClose={onClose}>
       {/* A native modal hosts its children outside RTLProvider's direction wrapper. */}
-      <Pressable style={[styles.scrim, { direction }]} onPress={onClose}>
+      <Pressable style={[styles.scrim, touchFloor(), { direction }]} onPress={onClose}>
         <Pressable
           onPress={(e) => e.stopPropagation()}
           style={[
             styles.card,
+            touchFloor(),
             { backgroundColor: chrome.cardBackground, paddingBottom: insets.bottom + 16 },
           ]}>
           <Text fontSize={16} fontWeight="700" color={chrome.text} textAlign="center">

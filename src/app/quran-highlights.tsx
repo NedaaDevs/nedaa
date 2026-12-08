@@ -14,6 +14,7 @@ import { HighlightColor } from "@/enums/quran";
 import { useHighlightStore } from "@/stores/quranHighlights";
 import { useQuranChromeColors } from "@/hooks/useQuranChromeColors";
 import { useRTL } from "@/contexts/RTLContext";
+import { touchBox } from "@/components/ui/pressable/touchPad";
 
 // Colour-label manager — the 7 highlight colours with verse counts + inline
 // rename. Embeddable (no frame) so it serves as a standalone route and the
@@ -152,8 +153,7 @@ const QuranHighlightsScreen = () => {
           onPress={() => router.back()}
           accessibilityRole="button"
           accessibilityLabel={t("common.back")}
-          hitSlop={8}
-          style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>
+          style={touchBox(36)}>
           <BackIcon color={chrome.accent} size={24} />
         </Pressable>
         <YStack flex={1}>

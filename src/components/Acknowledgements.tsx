@@ -86,7 +86,6 @@ const Acknowledgements = () => {
                   {credit.links.map((link) => (
                     <ExternalLink key={link.href} href={link.href} asChild>
                       <Pressable
-                        hitSlop={8}
                         accessibilityRole="link"
                         accessibilityLabel={t("a11y.acknowledgements.openLink", {
                           name: link.label,

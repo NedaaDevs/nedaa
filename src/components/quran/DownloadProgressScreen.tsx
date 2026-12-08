@@ -42,6 +42,10 @@ import { DOWNLOAD_STEP_LABEL_KEYS, QURAN_THEME_COLORS, isColoredVersion } from "
 import { useQuranChromeColors } from "@/hooks/useQuranChromeColors";
 import { QuranManifestService, type QuranPreviewImage } from "@/services/quran-manifest";
 import { QuranDownload } from "@/services/quran-download";
+import { touchFloor, touchPad } from "@/components/ui/pressable/touchPad";
+
+/** The back mark's drawn size. */
+const BACK_ICON = 24;
 
 interface DownloadProgressScreenProps {
   version: MushafVersion;
@@ -196,16 +200,16 @@ const DownloadProgressScreen = ({
       {onBack && (
         <Pressable
           onPress={onBack}
-          hitSlop={12}
           accessibilityRole="button"
           accessibilityLabel={t("a11y.back")}
           style={{
+            ...touchPad(BACK_ICON),
             position: "absolute",
             top: insets.top + 12,
             start: 16,
             zIndex: 10,
           }}>
-          <BackIcon size={24} color={chrome.subtleText} />
+          <BackIcon size={BACK_ICON} color={chrome.subtleText} />
         </Pressable>
       )}
 
@@ -341,7 +345,8 @@ const DownloadProgressScreen = ({
         <Pressable
           onPress={onStartReading}
           accessibilityRole="button"
-          accessibilityLabel={t("quran.onboarding.startReading")}>
+          accessibilityLabel={t("quran.onboarding.startReading")}
+          style={touchFloor()}>
           <XStack
             backgroundColor={chrome.accent}
             paddingHorizontal="$5"
@@ -360,7 +365,8 @@ const DownloadProgressScreen = ({
           <Pressable
             onPress={() => QuranDownload.start(version)}
             accessibilityRole="button"
-            accessibilityLabel={t("quran.download.retry")}>
+            accessibilityLabel={t("quran.download.retry")}
+            style={{ ...touchFloor(), justifyContent: "center" }}>
             <XStack
               backgroundColor={chrome.accent}
               paddingHorizontal="$4"
@@ -384,7 +390,8 @@ const DownloadProgressScreen = ({
           <Pressable
             onPress={() => QuranDownload.resume(version)}
             accessibilityRole="button"
-            accessibilityLabel={t("quran.download.resume")}>
+            accessibilityLabel={t("quran.download.resume")}
+            style={touchFloor()}>
             <XStack
               backgroundColor={chrome.accent}
               paddingHorizontal="$5"
@@ -407,7 +414,7 @@ const DownloadProgressScreen = ({
               onPress={() => QuranDownload.pause(version)}
               accessibilityRole="button"
               accessibilityLabel={t("quran.download.pause")}
-              hitSlop={8}>
+              style={{ ...touchFloor(), justifyContent: "center" }}>
               <XStack alignItems="center" gap="$1.5">
                 <Pause size={15} color={chrome.subtleText} />
                 <Text color={chrome.subtleText} fontSize={14} fontWeight="600">
@@ -432,7 +439,11 @@ const CancelControl = ({
   color: `#${string}`;
   label: string;
 }) => (
-  <Pressable onPress={onCancel} accessibilityRole="button" accessibilityLabel={label} hitSlop={8}>
+  <Pressable
+    onPress={onCancel}
+    accessibilityRole="button"
+    accessibilityLabel={label}
+    style={{ ...touchFloor(), justifyContent: "center" }}>
     <XStack alignItems="center" gap="$1.5">
       <X size={15} color={color} />
       <Text color={color} fontSize={14} fontWeight="600">
