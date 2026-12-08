@@ -1,12 +1,25 @@
 import { DHIKR_TEXT } from "@/constants/AthkarSession";
+import type { HisnSpan } from "@/constants/HisnVerses";
 import { AppLocale } from "@/enums/app";
 
-/** A dhikr's words: a locale key holding a translation over the Arabic, or the words themselves. */
+/** A dhikr's words: a locale key holding a translation over the Arabic, or
+ *  the words themselves, with the verses their brackets quote. */
 export type DhikrText =
   | { kind: typeof DHIKR_TEXT.KEY; key: string }
-  | { kind: typeof DHIKR_TEXT.RAW; arabic: string; translation: string | null };
+  | {
+      kind: typeof DHIKR_TEXT.RAW;
+      arabic: string;
+      translation: string | null;
+      verses?: readonly HisnSpan[];
+    };
 
 export const keyText = (key: string): DhikrText => ({ kind: DHIKR_TEXT.KEY, key });
+
+export const rawText = (
+  arabic: string,
+  translation: string | null = null,
+  verses?: readonly HisnSpan[]
+): DhikrText => ({ kind: DHIKR_TEXT.RAW, arabic, translation, verses });
 
 type DhikrWords = { arabic: string; translation: string | null };
 

@@ -1,10 +1,13 @@
 import { FC, ComponentProps } from "react";
 
+import QuranVerse from "@/components/quran/QuranVerse";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 
 import { useDhikrText } from "@/hooks/useDhikrText";
 import type { DhikrText } from "@/utils/athkarText";
+import { DHIKR_PART } from "@/constants/AthkarSession";
+import { arabicParts } from "@/utils/dhikrParts";
 
 type Props = {
   text: DhikrText;
@@ -36,15 +39,29 @@ const AthkarTextDisplay: FC<Props> = ({
 
   return (
     <VStack gap="$3" alignItems={textAlign === "center" ? "center" : undefined}>
-      <Text
-        size={size}
-        textAlign={textAlign}
-        color={color}
-        fontWeight={fontWeight}
-        lineHeight={ARABIC_LINE_HEIGHT[size] ?? 34}
-        style={{ writingDirection: "rtl" }}>
-        {arabic}
-      </Text>
+      {arabicParts(text, arabic).map((part, i) =>
+        part.kind === DHIKR_PART.VERSE ? (
+          <QuranVerse
+            key={i}
+            verse={part.verse}
+            typed={part.typed}
+            size={size}
+            textAlign={textAlign}
+            color={color}
+          />
+        ) : (
+          <Text
+            key={i}
+            size={size}
+            textAlign={textAlign}
+            color={color}
+            fontWeight={fontWeight}
+            lineHeight={ARABIC_LINE_HEIGHT[size] ?? 34}
+            style={{ writingDirection: "rtl" }}>
+            {part.text}
+          </Text>
+        )
+      )}
       {translation && showTranslation && (
         <Text size="sm" textAlign={textAlign} color="$typographySecondary" lineHeight={20}>
           {translation}

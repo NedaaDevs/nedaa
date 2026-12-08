@@ -205,6 +205,7 @@ export const UMRAH_STAGES: Stage[] = [
           id: "tawaf-rukn-yamani-dua",
           arabic:
             "رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ",
+          verse: { surah: 2, from: 201, to: 201, firstWord: 4 },
           transliteration: {
             en: "Rabbanā ātinā fid-dunyā ḥasanatan wa fil-ākhirati ḥasanatan wa qinā 'adhāban-nār",
             ms: "Rabbanā ātinā fid-dunyā ḥasanatan wa fil-ākhirati ḥasanatan wa qinā 'adhāban-nār",

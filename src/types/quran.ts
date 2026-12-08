@@ -324,3 +324,16 @@ export type QuranState = {
   isVersionComplete: (version: MushafVersion) => boolean;
   isDarkComplete: (version: MushafVersion) => boolean;
 };
+
+/** Ayahs `from` to `to` of a surah; `firstWord` and `lastWord`, from 1,
+ *  cut the first and last ayah, and without them the ayahs are whole. */
+export type QuranRef = {
+  surah: number;
+  from: number;
+  to: number;
+  firstWord?: number;
+  lastWord?: number;
+};
+
+/** One ayah's page and text, as the verse table holds it. */
+export type QuranVerseEntry = { page: number; text: string };

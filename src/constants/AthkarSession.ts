@@ -35,3 +35,7 @@ export type SessionSource = { kind: typeof SESSION_SOURCE.DAILY } | CollectionSo
 
 /** How a dhikr's words are held: a locale key, or the words themselves. */
 export const DHIKR_TEXT = { KEY: "key", RAW: "raw" } as const;
+
+/** What a stretch of a dhikr is: words as written, or a quoted verse. */
+export const DHIKR_PART = { WORDS: "words", VERSE: "verse" } as const;
+export type DhikrPartKind = (typeof DHIKR_PART)[keyof typeof DHIKR_PART];

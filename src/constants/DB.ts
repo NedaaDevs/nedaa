@@ -8,6 +8,8 @@ export const ATHKAR_DAILY_ITEMS_TABLE = "athkar_daily_items" as const;
 export const ATHKAR_AUDIO_DOWNLOADS_TABLE = "athkar_audio_downloads" as const;
 
 export const HISN_MUSLIM_DB_NAME = "hisn-muslim.db" as const;
+// Bump on any change to the bundled DB: HISN_VERSES pairs verses by row id.
+export const HISN_MUSLIM_DB_VERSION = 1;
 export const MY_ATHKAR_TABLE = "my_athkar" as const;
 export const MY_ATHKAR_DAILY_TABLE = "my_athkar_daily" as const;
 
