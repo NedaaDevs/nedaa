@@ -4,23 +4,29 @@ import QadaHome from "@/app/(tabs)/qada";
 import QadaBatches from "@/app/qada-batches";
 import { AccessibilityInfo, StyleSheet, Text } from "react-native";
 import { usePathname } from "expo-router";
-import { act, fireEvent, render, userEvent } from "@testing-library/react-native";
+import { act, fireEvent, render, userEvent, within } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { AddBatchSheet } from "@/components/Qada/AddBatchSheet";
+import { screenGutterWidth } from "@/components/ui/screen-content";
 import { A11Y_ACTION } from "@/constants/Accessibility";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
-import { QADA_ENTRY_STATUS, QADA_ENTRY_TYPE } from "@/constants/Qada";
+import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
+import { QADA_ENTRY_STATUS, QADA_ENTRY_TYPE, QADA_SCREEN_PART } from "@/constants/Qada";
 import { TOAST_KIND } from "@/constants/Toast";
-import { AppLocale } from "@/enums/app";
+import { AppDirection, AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { QadaDB, type DeletedQadaEntry, type QadaHistory } from "@/services/qada-db";
 import { useAppStore } from "@/stores/app";
 import { useQadaStore } from "@/stores/qada";
 import { useToastStore } from "@/stores/toast";
 import { MIN_TARGET, controlProblems } from "@/test-helpers/controls";
+import { growingDownColumns, hostNodesIn } from "@/test-helpers/text";
 import { ThemeProvider } from "@/test-helpers/theme";
+import { PHONE, WINDOW_ROWS, cappedSpan, setWindow } from "@/test-helpers/window";
+import { YOGA_ERRATA, layOutHost } from "@/test-helpers/yogaPlacement";
+import { countText } from "@/utils/digits";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
@@ -121,8 +127,13 @@ const renderAt = (href: string) =>
 const renderHome = () => renderAt(BACK_DESTINATION.QADA.href as string);
 const renderBatches = () => renderAt(BACK_DESTINATION.QADA_BATCHES.href as string);
 
+/** The hero's one spoken name: the figure and its caption together. */
+const heroLabel = (count: number) => t("a11y.qada.daysLeft", { count });
+/** A stored instant as the mocked Hijri calendar writes it: the UTC day of month 2. */
+const hijriDayOf = (iso: string) => `${new Date(iso).getUTCDate()} ${t("hijriMonths.1")}`;
+
 const undoButton = () => screen.queryByRole("button", { name: t("athkar.session.undo") });
-const recordButton = () => screen.getByRole("button", { name: t("qada.home.record") });
+const recordButton = () => screen.getByRole("button", { name: t("qada.home.recordFast") });
 
 describe("Qada home", () => {
   beforeEach(() => {
@@ -140,15 +151,8 @@ describe("Qada home", () => {
     await renderHome();
 
     expect(screen.getByRole("header", { name: t("qada.home.title") })).toBeTruthy();
-    expect(
-      screen.getByLabelText(
-        t("a11y.join", {
-          first: t("qada.home.remainingLabel"),
-          second: t("qada.days", { count: 5 }),
-        })
-      )
-    ).toBeTruthy();
-    expect(screen.getByText(t("qada.home.completedOf", { count: 7, completed: 2 }))).toBeTruthy();
+    expect(screen.getByLabelText(heroLabel(5))).toBeTruthy();
+    expect(screen.getByText(t("qada.home.madeUpOf", { count: 7, done: 2 }))).toBeTruthy();
     expect(controlProblems()).toEqual([]);
   });
 
@@ -156,7 +160,7 @@ describe("Qada home", () => {
     seed([OLDER], { missed: 3, completed: 0 });
     await renderHome();
 
-    expect(screen.queryByText(t("qada.home.completedOf", { count: 3, completed: 0 }))).toBeNull();
+    expect(screen.queryByText(t("qada.home.madeUpOf", { count: 3, done: 0 }))).toBeNull();
   });
 
   it("records a day off the oldest open batch and undoes that very day", async () => {
@@ -185,6 +189,80 @@ describe("Qada home", () => {
 
     expect(announce).toHaveBeenLastCalledWith(t("a11y.qada.dayReturned"));
     expect(focus).toHaveBeenCalledWith(expect.anything(), "focus");
+  });
+
+  it("keeps Undo after the last owed day, and undoing it brings the record button back", async () => {
+    const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
+    const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+    const LAST = row({ id: 9, count: 1, notes: "Last one" });
+    seed([LAST], { missed: 1, completed: 4 });
+    completeEntry.mockImplementationOnce(async () => {
+      const made = { ...LAST, status: QADA_ENTRY_STATUS.COMPLETED };
+      useQadaStore.setState((s) => ({
+        writes: s.writes + 1,
+        history: [made],
+        pendingEntries: [],
+        totalMissed: 0,
+        totalCompleted: 5,
+      }));
+      return RECORDED_ID;
+    });
+    restoreDay.mockImplementationOnce(async () => {
+      useQadaStore.setState((s) => ({
+        writes: s.writes + 1,
+        history: [LAST],
+        pendingEntries: [LAST],
+        totalMissed: 1,
+        totalCompleted: 4,
+      }));
+      return true;
+    });
+    await renderHome();
+
+    await userEvent.press(recordButton());
+
+    expect(screen.getByText(t("qada.home.doneTitle"))).toBeTruthy();
+    expect(undoButton()).toBeTruthy();
+    expect(announce).toHaveBeenLastCalledWith(t("a11y.qada.recordedFrom", { name: LAST.notes }));
+
+    focus.mockClear();
+    await userEvent.press(undoButton()!);
+
+    expect(screen.getByLabelText(heroLabel(1))).toBeTruthy();
+    expect(undoButton()).toBeNull();
+    expect(announce).toHaveBeenLastCalledWith(t("a11y.qada.dayReturned"));
+    expect(focus).toHaveBeenCalledWith(expect.anything(), "focus");
+  });
+
+  it("orders the done state: title, context, undo line, row, then Add", async () => {
+    const LAST = row({ id: 9, count: 1, notes: "Last one" });
+    seed([LAST], { missed: 1, completed: 4 });
+    completeEntry.mockImplementationOnce(async () => {
+      useQadaStore.setState((s) => ({
+        writes: s.writes + 1,
+        history: [{ ...LAST, status: QADA_ENTRY_STATUS.COMPLETED }],
+        pendingEntries: [],
+        totalMissed: 0,
+        totalCompleted: 5,
+      }));
+      return RECORDED_ID;
+    });
+    await renderHome();
+    await userEvent.press(recordButton());
+
+    const column = screen.getByTestId(QADA_SCREEN_PART.COLUMN);
+    const order = hostNodesIn(column);
+    const parts = [
+      screen.getByText(t("qada.home.doneTitle")),
+      screen.getByText(t("qada.home.madeUpOf", { count: 5, done: 5 })),
+      undoButton()!,
+      screen.getByRole("button", { name: opensWith(t("qada.home.owedAndMadeUp")) }),
+      screen.getByRole("button", { name: t("qada.home.addBatch") }),
+    ].map((view) => order.indexOf(view));
+
+    expect(parts.every((index) => index >= 0)).toBe(true);
+    expect(parts).toEqual([...parts].sort((a, b) => a - b));
+    expect(growingDownColumns(column)).toEqual([]);
   });
 
   it("names the batch it recorded from after the batch is gone", async () => {
@@ -280,20 +358,13 @@ describe("Qada home", () => {
 
     expect(screen.queryByText(t("qada.home.emptyTitle"))).toBeNull();
     expect(screen.queryByRole("button", { name: t("qada.home.addBatch") })).toBeNull();
-    expect(screen.queryByRole("button", { name: t("qada.home.record") })).toBeNull();
+    expect(screen.queryByRole("button", { name: t("qada.home.recordFast") })).toBeNull();
 
     await act(() =>
       useQadaStore.setState({ history: [OLDER], pendingEntries: [OLDER], loaded: true })
     );
 
-    expect(
-      screen.getByLabelText(
-        t("a11y.join", {
-          first: t("qada.home.remainingLabel"),
-          second: t("qada.days", { count: 5 }),
-        })
-      )
-    ).toBeTruthy();
+    expect(screen.getByLabelText(heroLabel(5))).toBeTruthy();
     expect(recordButton()).toBeTruthy();
   });
 
@@ -365,30 +436,124 @@ describe("Qada home", () => {
     expect(screen.getByText(OLDER.notes!)).toBeTruthy();
   });
 
-  it("draws two days in Arabic as the dual alone", async () => {
-    useAppStore.setState({ locale: AppLocale.AR });
-    await act(() => i18n.changeLanguage(AppLocale.AR));
-    seed([NEWER], { missed: 2, completed: 0 });
-    await renderHome();
+  describe.each([AppLocale.EN, AppLocale.AR])("the figure in %s", (locale) => {
+    beforeEach(async () => {
+      useAppStore.setState({ locale });
+      await act(() => i18n.changeLanguage(locale));
+    });
 
-    expect(screen.getByText(t("qada.home.remainingUnit", { count: 2 }))).toBeTruthy();
-    expect(screen.queryByText(/^[2٢]$/)).toBeNull();
+    it.each([1, 2, 3, 11, 100])("draws %i days as the figure over its caption", async (count) => {
+      seed([row({ id: 5, count })], { missed: count, completed: 0 });
+      await renderHome();
+
+      const hero = screen.getByLabelText(heroLabel(count));
+      const figure = within(hero).getByText(countText(count, locale, false));
+      expect(figure.props).toMatchObject({ numberOfLines: 1, adjustsFontSizeToFit: true });
+      expect(within(hero).getByText(t("qada.home.daysLeft", { count }))).toBeTruthy();
+    });
+
+    it("draws no figure once every day is made up", async () => {
+      seed([DONE], { missed: 0, completed: 2 });
+      await renderHome();
+
+      expect(screen.getByText(t("qada.home.doneTitle"))).toBeTruthy();
+      expect(screen.queryByLabelText(heroLabel(0))).toBeNull();
+      expect(screen.queryByText(countText(0, locale, false))).toBeNull();
+    });
   });
 
-  it("keeps the figure beside the unit for other counts", async () => {
+  it("speaks the figure and its caption as one stop", async () => {
     seed([NEWER, OLDER], { missed: 5, completed: 2 });
     await renderHome();
 
-    const figure = screen.getByText("5");
-    expect(figure.props).toMatchObject({ numberOfLines: 1, adjustsFontSizeToFit: true });
-    expect(screen.getByText(t("qada.home.remainingUnit", { count: 5 }))).toBeTruthy();
+    const hero = screen.getByLabelText(heroLabel(5));
+    expect(hero.props.accessible).toBe(true);
+    expect(within(hero).getByText("5")).toBeTruthy();
+    expect(within(hero).getByText(t("qada.home.daysLeft", { count: 5 }))).toBeTruthy();
+  });
+
+  it("flows from the days to their context, the record button, its undo line, then the row", async () => {
+    seed([NEWER, OLDER], { missed: 5, completed: 2 });
+    await renderHome();
+    await userEvent.press(recordButton());
+
+    const order = hostNodesIn(screen.getByTestId(QADA_SCREEN_PART.COLUMN));
+    const at = (view: Parameters<typeof order.indexOf>[0]) => order.indexOf(view);
+    const parts = [
+      screen.getByLabelText(heroLabel(5)),
+      screen.getByText(t("qada.home.madeUpOf", { count: 7, done: 2 })),
+      screen.getByText(t("qada.home.lastMadeUp", { date: hijriDayOf(COMPLETION.created_at) })),
+      recordButton(),
+      undoButton()!,
+      screen.getByRole("button", { name: opensWith(t("qada.home.owedAndMadeUp")) }),
+    ].map(at);
+
+    expect(parts.every((index) => index >= 0)).toBe(true);
+    expect(parts).toEqual([...parts].sort((a, b) => a - b));
+  });
+
+  it("says a day made up today as today", async () => {
+    jest
+      .mocked(QadaDB.getCompletions)
+      .mockResolvedValue([{ ...COMPLETION, created_at: new Date().toISOString() }]);
+    seed([NEWER, OLDER], { missed: 5, completed: 2 });
+    await renderHome();
+
+    expect(screen.getByText(t("qada.home.lastMadeUpToday"))).toBeTruthy();
+    expect(QadaDB.getCompletions).toHaveBeenCalledWith(1);
+  });
+
+  it("leaves the last-made-up line out until a day is made up", async () => {
+    jest.mocked(QadaDB.getCompletions).mockResolvedValue([]);
+    seed([OLDER], { missed: 3, completed: 0 });
+    await renderHome();
+
+    expect(screen.queryByText(opensWith(t("qada.home.lastMadeUp", { date: "" })))).toBeNull();
+  });
+
+  it("shows the row to the rest without a count", async () => {
+    seed([NEWER, OLDER], { missed: 5, completed: 2 });
+    await renderHome();
+
+    const rowButton = screen.getByRole("button", { name: opensWith(t("qada.home.owedAndMadeUp")) });
+    expect(within(rowButton).queryByText("2")).toBeNull();
+    expect(rowButton.props.accessibilityLabel ?? "").not.toMatch(/\d/);
+  });
+
+  // Nothing in the column grows, so the parts sit together under the header and
+  // the free sky falls below them, on every window.
+  describe("the column on each window", () => {
+    afterEach(() => setWindow(PHONE));
+
+    it.each(WINDOW_ROWS)("$name $orientation ($width x $height)", async (window) => {
+      await setWindow(window);
+      seed([NEWER, OLDER], { missed: 5, completed: 2 });
+      await renderHome();
+
+      const column = screen.getByTestId(QADA_SCREEN_PART.COLUMN);
+      expect(growingDownColumns(column)).toEqual([]);
+
+      const layout = await layOutHost(column.parent!, {
+        width: window.width,
+        direction: AppDirection.LTR,
+        errata: YOGA_ERRATA.REACT_NATIVE,
+      });
+      const capped = cappedSpan(window, EXPANDED_WIDTH.COLUMN);
+      const gutter = screenGutterWidth();
+      expect(layout.content(column)).toEqual({
+        left: capped.left + gutter,
+        width: capped.width - 2 * gutter,
+      });
+    });
   });
 
   it("opens the batches from its one row", async () => {
     seed([NEWER, OLDER], { missed: 5, completed: 2 });
     await renderHome();
 
-    await userEvent.press(screen.getByRole("button", { name: opensWith(t("qada.home.batches")) }));
+    await userEvent.press(
+      screen.getByRole("button", { name: opensWith(t("qada.home.owedAndMadeUp")) })
+    );
 
     expect(screen.getByTestId("pathname")).toHaveTextContent(
       BACK_DESTINATION.QADA_BATCHES.href as string
@@ -400,7 +565,7 @@ describe("Qada home", () => {
     await renderHome();
 
     expect(screen.getByText(t("qada.home.emptyTitle"))).toBeTruthy();
-    expect(screen.queryByRole("button", { name: t("qada.home.record") })).toBeNull();
+    expect(screen.queryByRole("button", { name: t("qada.home.recordFast") })).toBeNull();
 
     await userEvent.press(screen.getByRole("button", { name: t("qada.home.addBatch") }));
 
@@ -455,10 +620,12 @@ describe("Qada home", () => {
     await renderHome();
 
     expect(screen.getByText(t("qada.home.doneTitle"))).toBeTruthy();
-    expect(screen.getByText(t("qada.home.completedOf", { count: 2, completed: 2 }))).toBeTruthy();
-    expect(screen.getByRole("button", { name: opensWith(t("qada.batches.title")) })).toBeTruthy();
+    expect(screen.getByText(t("qada.home.madeUpOf", { count: 2, done: 2 }))).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: opensWith(t("qada.home.owedAndMadeUp")) })
+    ).toBeTruthy();
     expect(screen.getByRole("button", { name: t("qada.home.addBatch") })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: t("qada.home.record") })).toBeNull();
+    expect(screen.queryByRole("button", { name: t("qada.home.recordFast") })).toBeNull();
   });
 });
 

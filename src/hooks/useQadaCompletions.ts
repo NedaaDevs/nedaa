@@ -12,8 +12,8 @@ type Completions = {
   retry: () => void;
 };
 
-/** The recorded days, read again on each write and on retry. */
-export const useQadaCompletions = (): Completions => {
+/** The newest `limit` recorded days, read again on each write and on retry. */
+export const useQadaCompletions = (limit = QADA_HISTORY_LIMIT): Completions => {
   const totalMissed = useQadaStore((s) => s.totalMissed);
   const totalCompleted = useQadaStore((s) => s.totalCompleted);
   // A write can leave the totals as they were, so it rereads on its own.
@@ -24,7 +24,7 @@ export const useQadaCompletions = (): Completions => {
 
   useEffect(() => {
     let live = true;
-    QadaDB.getCompletions(QADA_HISTORY_LIMIT).then(
+    QadaDB.getCompletions(limit).then(
       (next) => {
         if (!live) return;
         setRows(next);
@@ -37,7 +37,7 @@ export const useQadaCompletions = (): Completions => {
     return () => {
       live = false;
     };
-  }, [totalMissed, totalCompleted, writes, attempt]);
+  }, [limit, totalMissed, totalCompleted, writes, attempt]);
 
   return { rows, failed, retry: () => setAttempt((n) => n + 1) };
 };

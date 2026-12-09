@@ -20,16 +20,16 @@ import { StatePanel } from "@/components/ui/state-panel";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
-import { PLURAL_DUAL } from "@/constants/Locales";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
-import { QADA_ENTRY_STATUS } from "@/constants/Qada";
+import { QADA_ENTRY_STATUS, QADA_SCREEN_PART } from "@/constants/Qada";
 import { useBatchText } from "@/hooks/useBatchText";
 import { useHaptic } from "@/hooks/useHaptic";
+import { useQadaCompletions } from "@/hooks/useQadaCompletions";
+import { useQadaDayText } from "@/hooks/useQadaDayText";
 import { useCountText } from "@/hooks/useRatioText";
 import { useRecordDay } from "@/hooks/useRecordDay";
 import { useTabBarInset } from "@/hooks/useTabBarInset";
 import { useScreenshotSeed } from "@/screenshot-mode/useScreenshotSeed";
-import { useAppStore } from "@/stores/app";
 import { useQadaStore } from "@/stores/qada";
 import { focusOn } from "@/utils/accessibilityFocus";
 
@@ -38,7 +38,7 @@ const HERO_FIGURE = 96;
 /** The smallest the figure shrinks to so a long count fits the width. */
 const HERO_FIGURE_MIN_SCALE = 0.5;
 
-/** The days remaining, the way to the batches, and the record button. */
+/** The days left, the record button, and the way to what is owed and made up. */
 const Qada = () => {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -56,10 +56,12 @@ const Qada = () => {
   const loadFailed = useQadaStore((s) => !s.loaded && s.hasError);
   const loadData = useQadaStore((s) => s.loadData);
   const seedScreenshotState = useQadaStore((s) => s.seedScreenshotState);
-  const locale = useAppStore((s) => s.locale);
   const { last, returned, record, undo } = useRecordDay(() =>
     MessageToast.showError(t("qada.saveFailed"))
   );
+  // Only the newest recorded day is shown.
+  const completions = useQadaCompletions(1);
+  const dayText = useQadaDayText();
   const recordButton = useRef<ViewInstance>(null);
   const [adding, setAdding] = useState(false);
   const selection = useHaptic(HAPTIC_FEEDBACK.SELECTION);
@@ -78,8 +80,8 @@ const Qada = () => {
     pendingEntries.length > 0 || history.some(({ status }) => status !== QADA_ENTRY_STATUS.DELETED);
   const done = hasBatches && remaining === 0;
   const recordedText = last ? batchText(last.batch) : null;
-  // A numeral before the Arabic dual is wrong, so two days is the dual alone.
-  const dual = new Intl.PluralRules(locale).select(remaining) === PLURAL_DUAL;
+  const newestDay = completions.rows?.[0];
+  const lastMadeUp = newestDay ? dayText(newestDay.created_at) : null;
 
   // Undo unmounts under the reader's focus; focus goes to the record button.
   useEffect(() => {
@@ -95,7 +97,44 @@ const Qada = () => {
     await undo();
   };
   const openBatches = () => router.push(BACK_DESTINATION.QADA_BATCHES.href);
-  const downTitle = t(done ? "qada.batches.title" : "qada.home.batches");
+  const downTitle = t("qada.home.owedAndMadeUp");
+
+  const downRow = hasBatches ? (
+    <ListGroup>
+      <ListRow
+        variant={LIST_ROW_VARIANT.GROUPED}
+        title={downTitle}
+        hint={t("a11y.opens", { name: downTitle })}
+        onPress={openBatches}
+      />
+    </ListGroup>
+  ) : null;
+
+  // The undo line keeps its room under the record button, so the row never moves under a thumb.
+  const undoLine = (
+    <SkyOccluder>
+      <HStack minHeight="$target" alignItems="center" gap="$2">
+        {recordedText ? (
+          <>
+            <Icon as={Check} size="sm" color="$accentText" />
+            <Text size="label" fontWeight="500" color="$fg" numberOfLines={1} flex={1}>
+              {recordedText.name}
+            </Text>
+            <Text size="label" fontWeight="500" color="$muted" numeric>
+              {recordedText.left}
+            </Text>
+            <Button
+              intent="link"
+              accessibilityLabel={t("athkar.session.undo")}
+              accessibilityHint={t("a11y.qada.returnDaysHint", { count: 1 })}
+              onPress={onUndo}>
+              <Button.Text>{t("athkar.session.undo")}</Button.Text>
+            </Button>
+          </>
+        ) : null}
+      </HStack>
+    </SkyOccluder>
+  );
 
   return (
     // The sky runs under both bars; the content scrolls clear of the tab bar.
@@ -117,7 +156,12 @@ const Qada = () => {
           />
         </SkyOccluder>
 
-        <ScreenContent flex={1} paddingTop="$4" paddingBottom="$5" gap="$section">
+        {/* One column from the top: nothing grows, so the free sky falls below it. */}
+        <ScreenContent
+          testID={QADA_SCREEN_PART.COLUMN}
+          paddingTop="$4"
+          paddingBottom="$5"
+          gap="$section">
           <SkyOccluder>
             {/* The batches are not persisted; before they load, no state is known. */}
             {loadFailed ? (
@@ -131,107 +175,70 @@ const Qada = () => {
                 {t("qada.home.emptyTitle")}
               </Text>
             ) : (
-              <VStack gap="$1.5">
+              <VStack gap="$stack">
                 {done ? (
                   <Text size="heading" fontWeight="600" typography="display" color="$fg">
                     {t("qada.home.doneTitle")}
                   </Text>
                 ) : (
+                  // The figure and its caption are one stop for a screen reader.
                   <VStack
                     accessible
-                    accessibilityLabel={t("a11y.join", {
-                      first: t("qada.home.remainingLabel"),
-                      second: t("qada.days", { count: remaining }),
-                    })}>
-                    <Text size="label" fontWeight="500" color="$mutedSky">
-                      {t("qada.home.remainingLabel")}
+                    accessibilityLabel={t("a11y.qada.daysLeft", { count: remaining })}>
+                    <Text
+                      fontSize={HERO_FIGURE}
+                      fontWeight="600"
+                      typography="display"
+                      color="$fg"
+                      numeric
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={HERO_FIGURE_MIN_SCALE}>
+                      {countText(remaining)}
                     </Text>
-                    <HStack alignItems="baseline" gap="$2">
-                      {dual ? null : (
-                        <Text
-                          fontSize={HERO_FIGURE}
-                          fontWeight="600"
-                          typography="display"
-                          color="$fg"
-                          numeric
-                          numberOfLines={1}
-                          adjustsFontSizeToFit
-                          minimumFontScale={HERO_FIGURE_MIN_SCALE}
-                          flexShrink={1}>
-                          {countText(remaining)}
-                        </Text>
-                      )}
-                      <Text size="headline" fontWeight="500" color="$fg" flexShrink={0}>
-                        {t("qada.home.remainingUnit", { count: remaining })}
-                      </Text>
-                    </HStack>
+                    <Text size="headline" fontWeight="500" color="$fg">
+                      {t("qada.home.daysLeft", { count: remaining })}
+                    </Text>
                   </VStack>
                 )}
-                {completed > 0 ? (
-                  <Text size="label" fontWeight="500" color="$mutedSky" numeric>
-                    {t("qada.home.completedOf", { count: total, completed })}
-                  </Text>
+                {completed > 0 || lastMadeUp ? (
+                  <VStack gap="$1">
+                    {completed > 0 ? (
+                      <Text size="label" fontWeight="500" color="$mutedSky" numeric>
+                        {t("qada.home.madeUpOf", { count: total, done: completed })}
+                      </Text>
+                    ) : null}
+                    {lastMadeUp ? (
+                      <Text size="label" fontWeight="500" color="$mutedSky" numeric>
+                        {lastMadeUp.today
+                          ? t("qada.home.lastMadeUpToday")
+                          : t("qada.home.lastMadeUp", { date: lastMadeUp.text })}
+                      </Text>
+                    ) : null}
+                  </VStack>
                 ) : null}
               </VStack>
             )}
           </SkyOccluder>
 
-          <VStack flex={1} />
-
-          {hasBatches ? (
-            <ListGroup>
-              <ListRow
-                variant={LIST_ROW_VARIANT.GROUPED}
-                title={downTitle}
-                value={pendingEntries.length > 0 ? countText(pendingEntries.length) : undefined}
-                hint={t("a11y.opens", { name: downTitle })}
-                onPress={openBatches}
-              />
-            </ListGroup>
-          ) : null}
-
-          <VStack gap="$2">
-            <SkyOccluder>
-              <HStack minHeight="$14" alignItems="center" gap="$2">
-                {recordedText ? (
-                  <>
-                    <Icon as={Check} size="sm" color="$accentText" />
-                    <Text size="label" fontWeight="500" color="$fg" numberOfLines={1} flex={1}>
-                      {recordedText.name}
-                    </Text>
-                    <Text size="label" fontWeight="500" color="$muted" numeric>
-                      {recordedText.left}
-                    </Text>
-                    <Button
-                      intent="link"
-                      accessibilityLabel={t("athkar.session.undo")}
-                      accessibilityHint={t("a11y.qada.returnDaysHint", { count: 1 })}
-                      onPress={onUndo}>
-                      <Button.Text>{t("athkar.session.undo")}</Button.Text>
-                    </Button>
-                  </>
-                ) : null}
-              </HStack>
-            </SkyOccluder>
-            <SpokenStatus
-              message={
-                recordedText
-                  ? t("a11y.qada.recordedFrom", { name: recordedText.name })
-                  : returned
-                    ? t("a11y.qada.dayReturned")
-                    : null
-              }
-            />
-            {!loaded ? null : hasBatches && !done ? (
+          {!loaded ? null : hasBatches && !done ? (
+            <VStack>
               <Button
                 ref={recordButton}
                 size="lg"
                 borderRadius="$pill"
-                accessibilityLabel={t("qada.home.record")}
+                accessibilityLabel={t("qada.home.recordFast")}
                 onPress={onRecord}>
-                <Button.Text>{t("qada.home.record")}</Button.Text>
+                <Button.Text>{t("qada.home.recordFast")}</Button.Text>
               </Button>
-            ) : (
+              {undoLine}
+              {downRow}
+            </VStack>
+          ) : (
+            <VStack gap="$section">
+              {/* The last owed day still undoes from the done state. */}
+              {recordedText ? undoLine : null}
+              {downRow}
               <Button
                 size="lg"
                 intent={done ? "outline" : "primary"}
@@ -240,8 +247,18 @@ const Qada = () => {
                 onPress={() => setAdding(true)}>
                 <Button.Text>{t("qada.home.addBatch")}</Button.Text>
               </Button>
-            )}
-          </VStack>
+            </VStack>
+          )}
+          {/* Mounted across states, so the last day's record and its undo are both said. */}
+          <SpokenStatus
+            message={
+              recordedText
+                ? t("a11y.qada.recordedFrom", { name: recordedText.name })
+                : returned
+                  ? t("a11y.qada.dayReturned")
+                  : null
+            }
+          />
         </ScreenContent>
       </SkyScrollView>
 

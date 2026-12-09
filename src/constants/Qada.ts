@@ -33,3 +33,6 @@ export const QADA_REMINDER_TYPE = {
   CUSTOM: "custom",
 } as const;
 export type QadaReminderType = (typeof QADA_REMINDER_TYPE)[keyof typeof QADA_REMINDER_TYPE];
+
+/** Test ids for the Qada home's column. */
+export const QADA_SCREEN_PART = { COLUMN: "qada-column" } as const;

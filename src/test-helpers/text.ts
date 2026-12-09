@@ -12,11 +12,33 @@ export const fontSizeOf = (size: TextSize): number => sizeValuesOf(size).fontSiz
 /** A rendered element's style, flattened from RN's array-or-object form. */
 export const styleOf = (element: HostElement) => StyleSheet.flatten(element.props.style);
 
+/** An element's host children, without its text. */
+export const hostChildrenOf = (element: HostElement): HostElement[] =>
+  element.children.filter((child): child is HostElement => typeof child !== "string");
+
 /** An element and every host element under it, in tree order. */
 export const hostNodesIn = (element: HostElement): HostElement[] => [
   element,
-  ...element.children.flatMap((child) => (typeof child === "string" ? [] : hostNodesIn(child))),
+  ...hostChildrenOf(element).flatMap(hostNodesIn),
 ];
+
+const STACKING = new Set(["column", "column-reverse"]);
+
+/**
+ * The views under `root`, and `root` itself, that grow down a column, as
+ * readable rows. Growing along a row only fills its width; growing down a
+ * column opens a gap.
+ */
+export const growingDownColumns = (root: HostElement) =>
+  [
+    root,
+    ...hostNodesIn(root)
+      .filter((view) => STACKING.has(styleOf(view)?.flexDirection ?? "column"))
+      .flatMap(hostChildrenOf),
+  ].flatMap((view) => {
+    const { flex = 0, flexGrow = 0 } = styleOf(view) ?? {};
+    return flex > 0 || flexGrow > 0 ? [{ view: view.type, flex, flexGrow }] : [];
+  });
 
 /** The room an element has at its end, as Android adds it to running text. */
 export const endRoomOf = (element: HostElement): number => {
