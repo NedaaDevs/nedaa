@@ -34,6 +34,7 @@ import { normalizeRoutePath } from "@/test-helpers/routeTree";
 import { styleOf } from "@/test-helpers/text";
 import { ThemeProvider } from "@/test-helpers/theme";
 import { appVersionLabel } from "@/utils/appVersion";
+import * as notificationAccess from "@/utils/notificationAccess";
 import * as notifications from "@/utils/notifications";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
@@ -50,7 +51,6 @@ const DESTINATIONS: readonly BackDestination[] = [
   BACK_DESTINATION.SETTINGS_LANGUAGE,
   BACK_DESTINATION.SETTINGS_LOCATION,
   BACK_DESTINATION.SETTINGS_PROVIDER,
-  BACK_DESTINATION.SETTINGS_NOTIFICATION,
   BACK_DESTINATION.SETTINGS_ALARM,
   BACK_DESTINATION.SETTINGS_ATHKAR,
   BACK_DESTINATION.SETTINGS_WIDGETS,
@@ -87,7 +87,8 @@ const summaryOf = (titleKey: string) => labelOf(titleKey).slice(i18n.t(titleKey)
 /** The version line's spoken name, as About reads it. */
 const versionName = () => i18n.t("a11y.about.version", { version: appVersionLabel() });
 
-type Row = readonly [titleKey: string, destination: BackDestination];
+// A row with no destination opens no screen of ours.
+type Row = readonly [titleKey: string, destination: BackDestination | null];
 
 /** The sections as drawn: each label, then its rows by title. */
 const LAYOUT: readonly { labelKey: string; rows: readonly Row[] }[] = [
@@ -109,7 +110,8 @@ const LAYOUT: readonly { labelKey: string; rows: readonly Row[] }[] = [
   {
     labelKey: "settings.sections.alerts",
     rows: [
-      ["settings.notification.title", BACK_DESTINATION.SETTINGS_NOTIFICATION],
+      // The phone's prompt or its settings page.
+      ["settings.notification.title", null],
       ["alarm.settings.title", BACK_DESTINATION.SETTINGS_ALARM],
       ["settings.athkar.title", BACK_DESTINATION.SETTINGS_ATHKAR],
     ],
@@ -125,6 +127,9 @@ const LAYOUT: readonly { labelKey: string; rows: readonly Row[] }[] = [
 ];
 
 const ROWS: readonly Row[] = LAYOUT.flatMap(({ rows }) => rows);
+const SCREEN_ROWS = ROWS.flatMap(([titleKey, destination]) =>
+  destination ? [[titleKey, destination] as const] : []
+);
 
 /** Captures AppState listeners: what is live, and a way back to the app. */
 const appStateListeners = () => {
@@ -213,7 +218,7 @@ describe("Settings root", () => {
     );
   });
 
-  it.each(ROWS)("opens %s", async (titleKey, destination) => {
+  it.each(SCREEN_ROWS)("opens %s", async (titleKey, destination) => {
     await renderSettings();
 
     await userEvent.press(row(titleKey));
@@ -221,7 +226,7 @@ describe("Settings root", () => {
     expect(screen.getByTestId("pathname")).toHaveTextContent(normalizeRoutePath(destination.href));
   });
 
-  it.each(ROWS)("tells a screen reader where %s leads", async (titleKey) => {
+  it.each(SCREEN_ROWS)("tells a screen reader where %s leads", async (titleKey) => {
     await renderSettings();
 
     expect(row(titleKey).props.accessibilityHint).toBe(
@@ -394,36 +399,16 @@ describe("Settings root summaries", () => {
     );
   });
 
-  it("says when every notification is off", async () => {
-    useNotificationStore.setState({
-      settings: { ...initialNotifications.settings, enabled: false },
-    });
+  it.each([
+    [PermissionStatus.GRANTED, "settings.notification.allowed"],
+    [PermissionStatus.UNDETERMINED, "settings.notification.notAsked"],
+    [PermissionStatus.DENIED, "settings.summary.notificationsNotAllowed"],
+  ])("says the phone's permission when it is %s", async (status, key) => {
+    jest.spyOn(notifications, "checkPermissions").mockResolvedValue({ status });
     await renderSettings();
 
-    expect(summaryOf("settings.notification.title")).toBe(
-      i18n.t("settings.summary.notificationsOff")
-    );
+    await waitFor(() => expect(summaryOf("settings.notification.title")).toBe(i18n.t(key)));
   });
-
-  it("says when all five prayers alert", async () => {
-    await renderSettings();
-
-    expect(summaryOf("settings.notification.title")).toBe(i18n.t("settings.summary.alertsAll"));
-  });
-
-  it.each([PermissionStatus.DENIED, PermissionStatus.UNDETERMINED])(
-    "says notifications are not allowed while the phone's permission is %s",
-    async (status) => {
-      jest.spyOn(notifications, "checkPermissions").mockResolvedValue({ status });
-      await renderSettings();
-
-      await waitFor(() =>
-        expect(summaryOf("settings.notification.title")).toBe(
-          i18n.t("settings.summary.notificationsNotAllowed")
-        )
-      );
-    }
-  );
 
   it("reads the permission again on a return to the app", async () => {
     const appState = appStateListeners();
@@ -446,9 +431,52 @@ describe("Settings root summaries", () => {
     });
 
     await waitFor(() =>
-      expect(summaryOf("settings.notification.title")).toBe(i18n.t("settings.summary.alertsAll"))
+      expect(summaryOf("settings.notification.title")).toBe(i18n.t("settings.notification.allowed"))
     );
   });
+
+  // iOS lists no Notifications entry for an app that never asked.
+  it("asks in place when the phone has never asked", async () => {
+    jest
+      .spyOn(notifications, "checkPermissions")
+      .mockResolvedValue({ status: PermissionStatus.UNDETERMINED });
+    const ask = jest
+      .spyOn(notifications, "requestNotificationPermission")
+      .mockResolvedValue({ status: PermissionStatus.GRANTED } as never);
+    await renderSettings();
+    await waitFor(() =>
+      expect(row("settings.notification.title").props.accessibilityHint).toBe(
+        i18n.t("a11y.alerts.permission.allowHint")
+      )
+    );
+
+    await userEvent.press(row("settings.notification.title"));
+
+    expect(ask).toHaveBeenCalled();
+  });
+
+  it.each([PermissionStatus.GRANTED, PermissionStatus.DENIED])(
+    "opens the phone's settings when the permission is %s",
+    async (status) => {
+      jest.spyOn(notifications, "checkPermissions").mockResolvedValue({ status });
+      const openPhone = jest
+        .spyOn(notificationAccess, "openPhoneNotificationSettings")
+        .mockResolvedValue();
+      await renderSettings();
+      await waitFor(() =>
+        expect(row("settings.notification.title").props.accessibilityHint).toBe(
+          i18n.t("a11y.settings.notification.openHint")
+        )
+      );
+
+      await userEvent.press(row("settings.notification.title"));
+
+      expect(openPhone).toHaveBeenCalled();
+      expect(screen.getByTestId("pathname")).toHaveTextContent(
+        normalizeRoutePath(BACK_DESTINATION.SETTINGS.href)
+      );
+    }
+  );
 
   // The scheduler sends nothing without the phone's permission.
   it("reads Athkar reminders as not allowed while the phone blocks notifications", async () => {
@@ -462,25 +490,6 @@ describe("Settings root summaries", () => {
 
     await waitFor(() =>
       expect(summaryOf("settings.athkar.title")).toBe(i18n.t("settings.summary.athkar.notAllowed"))
-    );
-  });
-
-  it("counts the prayers a per-prayer change leaves an alert on for", async () => {
-    const { settings } = initialNotifications;
-    useNotificationStore.setState({
-      settings: {
-        ...settings,
-        overrides: {
-          ...settings.overrides,
-          fajr: { prayer: { enabled: false } },
-          isha: { prayer: { enabled: false } },
-        },
-      },
-    });
-    await renderSettings();
-
-    expect(summaryOf("settings.notification.title")).toBe(
-      i18n.t("settings.summary.alerts", { count: 3 })
     );
   });
 
@@ -504,18 +513,6 @@ describe("Settings root summaries", () => {
     await renderSettings();
 
     expect(summaryOf("settings.athkar.title")).toBe(i18n.t(key));
-  });
-
-  // The scheduler sends no Athkar reminder while notifications are off.
-  it("reads Athkar reminders as off while notifications are off", async () => {
-    useNotificationStore.setState({
-      settings: { ...initialNotifications.settings, enabled: false },
-      morningNotification: { ...initialNotifications.morningNotification, enabled: true },
-      eveningNotification: { ...initialNotifications.eveningNotification, enabled: true },
-    });
-    await renderSettings();
-
-    expect(summaryOf("settings.athkar.title")).toBe(i18n.t("settings.summary.athkar.off"));
   });
 
   it("gives Widgets no summary", async () => {

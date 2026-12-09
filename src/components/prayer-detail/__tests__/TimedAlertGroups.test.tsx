@@ -16,7 +16,7 @@ import i18n from "@/localization/i18n";
 import { useNotificationStore } from "@/stores/notification";
 import { controlProblems } from "@/test-helpers/controls";
 import { renderWithTheme } from "@/test-helpers/theme";
-import type { ConfigForType } from "@/types/notification";
+import { type ConfigForType, getEffectiveConfig } from "@/types/notification";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("expo-linking", () => ({ openSettings: jest.fn() }));
@@ -67,7 +67,8 @@ const overrideOf = (prayerId: PrayerId, type: TimedType) =>
   store().settings.overrides[prayerId]?.[type];
 
 // A write equal to the default clears the field, so assert what the prayer resolves to.
-const effective = (type: TimedType) => store().getEffectiveConfigForPrayer(PRAYER, type);
+const effective = (type: TimedType) =>
+  getEffectiveConfig(PRAYER, type, store().settings.defaults, store().settings.overrides);
 
 const seed = <T extends TimedType>(type: T, config: Partial<ConfigForType<T>>) =>
   store().replaceOverride(PRAYER, type, config);

@@ -13,11 +13,11 @@ describe("notificationsOutcome", () => {
       STEP_OUTCOME.PARTIAL,
     ],
     [
-      "notifications off",
+      "alerts switch removal pending",
       {
         success: true,
         scheduledCount: 0,
-        skipReason: SchedulingSkipReason.NOTIFICATIONS_DISABLED,
+        skipReason: SchedulingSkipReason.ALERTS_SWITCH_PENDING,
       },
       STEP_OUTCOME.SKIPPED,
     ],

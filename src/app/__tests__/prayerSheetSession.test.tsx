@@ -29,7 +29,11 @@ jest.mock("@/utils/date", () => ({
     addDays: (date: { day: number }, days: number) => ({ ...date, day: date.day + days }),
   },
 }));
-jest.mock("@/utils/notifications", () => ({ cancelAllScheduledNotifications: jest.fn() }));
+jest.mock("@/utils/notifications", () => ({
+  cancelAllScheduledNotifications: jest.fn(),
+  checkPermissions: jest.fn(() => Promise.resolve({ status: "granted" })),
+  requestNotificationPermission: jest.fn(() => Promise.resolve({ status: "granted" })),
+}));
 jest.mock("@/utils/notificationScheduler", () => ({
   scheduleAllNotifications: jest.fn(() => Promise.resolve({ success: true, scheduledCount: 0 })),
   shouldReschedule: jest.fn(() => false),

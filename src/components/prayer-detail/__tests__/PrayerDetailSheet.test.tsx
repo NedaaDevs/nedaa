@@ -1,10 +1,10 @@
 import { Component, createRef } from "react";
-import { AccessibilityInfo, Platform, View, type ViewInstance } from "react-native";
+import { AccessibilityInfo, View, type ViewInstance } from "react-native";
 import { act, screen, userEvent } from "@testing-library/react-native";
 
 import { PrayerDetailSheet } from "@/components/prayer-detail/PrayerDetailSheet";
 import { OTHER_TIMING, PRAYER_ID, type PrayerId } from "@/constants/Prayer";
-import { AppLocale, PlatformType } from "@/enums/app";
+import { AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
 import { useNotificationStore } from "@/stores/notification";
@@ -109,26 +109,18 @@ describe("PrayerDetailSheet", () => {
     expect(screen.getByRole(HEADER, alarms)).toBeOnTheScreen();
   });
 
-  // This prayer's own settings first; the setting shared by all prayers last.
-  it("sets the section for all prayers after the prayer's own", async () => {
-    const platform = Platform.OS;
-    Platform.OS = PlatformType.ANDROID;
-    try {
-      await renderOn("2026-09-23", PRAYER_ID.FAJR);
-      const titles = screen
-        .getAllByRole(HEADER, hidden)
-        .map((header) => String(header.props.children));
-      const at = (key: string) => titles.indexOf(i18n.t(key));
+  // Full playback sits in the Athan and Iqama bodies, so no shared section follows.
+  it("ends with calculation, after the prayer's own alarms", async () => {
+    await renderOn("2026-09-23", PRAYER_ID.FAJR);
+    const titles = screen
+      .getAllByRole(HEADER, hidden)
+      .map((header) => String(header.props.children));
+    const at = (key: string) => titles.indexOf(i18n.t(key));
 
-      expect(at("prayerDetail.sections.allPrayers")).toBeGreaterThan(
-        at("prayerDetail.sections.calculation")
-      );
-      expect(at("prayerDetail.sections.calculation")).toBeGreaterThan(
-        at("prayerDetail.sections.alarms")
-      );
-    } finally {
-      Platform.OS = platform;
-    }
+    expect(at("prayerDetail.sections.allPrayers")).toBe(-1);
+    expect(at("prayerDetail.sections.calculation")).toBeGreaterThan(
+      at("prayerDetail.sections.alarms")
+    );
   });
 
   it("offers no reliable alarm for Asr", async () => {

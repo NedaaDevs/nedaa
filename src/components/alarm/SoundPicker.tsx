@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import * as ExpoAlarm from "expo-alarm";
 
+import { addSoundSheet } from "@/components/AddCustomSoundModal";
 import { SoundPicker as SoundList } from "@/components/ui/sound-picker";
 import { useCustomSoundsStore } from "@/stores/customSounds";
 import type { SoundChoice } from "@/types/sound";
@@ -31,6 +32,7 @@ const SoundPicker = ({ value, onChange }: Props) => {
 
   return (
     <SoundList
+      addSheet={addSoundSheet}
       label={t("prayerDetail.alarm.sound")}
       options={getAlarmSoundChoices(customSounds, t, value, deviceSounds)}
       value={value}

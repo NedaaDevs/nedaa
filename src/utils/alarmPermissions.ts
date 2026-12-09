@@ -1,5 +1,4 @@
 import { Linking, Platform } from "react-native";
-import * as Application from "expo-application";
 import {
   areLiveActivitiesEnabled,
   canDrawOverlays,
@@ -16,14 +15,10 @@ import {
 import { PermissionStatus } from "expo-notifications";
 
 import { ALARM_PERMISSION, isNeededPermission, type AlarmPermissionId } from "@/constants/Alarm";
-import {
-  ANDROID_APP_NOTIFICATION_SETTINGS_ACTION,
-  ANDROID_EXTRA_APP_PACKAGE,
-  ANDROID_PACKAGE_ID,
-  IOS_APP_SETTINGS_URL,
-} from "@/constants/App";
+import { IOS_APP_SETTINGS_URL } from "@/constants/App";
 import { PlatformType } from "@/enums/app";
 import { alarmSupport } from "@/utils/alarmSupport";
+import { openPhoneNotificationSettings } from "@/utils/notificationAccess";
 import { checkPermissions, requestNotificationPermission } from "@/utils/notifications";
 
 export type AlarmPermission = {
@@ -86,19 +81,6 @@ const openAppSettings = () => {
   }
 };
 
-const openNotificationSettings = () => {
-  if (Platform.OS === PlatformType.ANDROID) {
-    Linking.sendIntent(ANDROID_APP_NOTIFICATION_SETTINGS_ACTION, [
-      {
-        key: ANDROID_EXTRA_APP_PACKAGE,
-        value: Application.applicationId ?? ANDROID_PACKAGE_ID,
-      },
-    ]).catch(() => Linking.openSettings());
-  } else {
-    openAppSettings();
-  }
-};
-
 const REQUEST_PERMISSION: Record<
   AlarmPermissionId,
   (permission: AlarmPermission) => Promise<unknown> | void
@@ -109,7 +91,7 @@ const REQUEST_PERMISSION: Record<
   },
   [ALARM_PERMISSION.LIVE_ACTIVITIES]: () => openAppSettings(),
   [ALARM_PERMISSION.NOTIFICATIONS]: ({ canRequestInApp }) =>
-    canRequestInApp ? requestNotificationPermission() : openNotificationSettings(),
+    canRequestInApp ? requestNotificationPermission() : openPhoneNotificationSettings(),
   [ALARM_PERMISSION.EXACT_ALARM]: () => {
     requestExactAlarmPermission();
   },

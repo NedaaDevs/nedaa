@@ -17,12 +17,17 @@ import { BACK_DESTINATION, type BackDestination } from "@/constants/BackDestinat
 import { SETTINGS_ROW, type SettingsRowId } from "@/constants/SettingsRoot";
 
 type SettingsRowTarget = {
-  destination: BackDestination;
   /** One glyph per destination, wherever a link to it is drawn. */
   icon: IconProps["as"];
-  /** The row's name when it differs from the screen's own title. */
-  titleKey?: ParseKeys;
-};
+} & (
+  | {
+      destination: BackDestination;
+      /** The row's name when it differs from the screen's own title. */
+      titleKey?: ParseKeys;
+    }
+  // A row that opens no screen of ours names itself.
+  | { destination?: undefined; titleKey: ParseKeys }
+);
 
 /** Where each Settings root row leads, and what it is called. */
 export const SETTINGS_ROWS: Record<SettingsRowId, SettingsRowTarget> = {
@@ -47,8 +52,9 @@ export const SETTINGS_ROWS: Record<SettingsRowId, SettingsRowTarget> = {
     destination: BACK_DESTINATION.SETTINGS_PROVIDER,
     icon: SlidersHorizontal,
   },
+  // The phone's prompt or its settings page.
   [SETTINGS_ROW.NOTIFICATIONS]: {
-    destination: BACK_DESTINATION.SETTINGS_NOTIFICATION,
+    titleKey: "settings.notification.title",
     icon: Bell,
   },
   [SETTINGS_ROW.ALARMS]: {

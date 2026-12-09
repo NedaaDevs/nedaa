@@ -70,8 +70,6 @@ const HAND_GUTTER = new RegExp(
  * Each pads a surface's own content, not the screen's column.
  */
 const INNER_INSETS: Readonly<Record<string, number>> = {
-  // A grouped card's switch rows, its Duha time picker and two row dividers.
-  "app/settings/otherReminders.tsx": 4,
   // A widget card's expanded body and the battery-done card.
   "app/settings/widgets.tsx": 2,
   // The empty state's centred copy, set narrower than the column.

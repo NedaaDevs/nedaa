@@ -25,8 +25,12 @@ export type SwitchGroupVariant = typeof LIST_ROW_VARIANT.PLAIN | typeof LIST_ROW
 
 type Props = {
   label: string;
+  /** What a reader hears in place of the label, where the label alone says too little. */
+  spokenLabel?: string;
   /** Live state under the label, read with it. */
   summary?: string;
+  /** What a reader hears for the summary, such as a time in words. */
+  spokenSummary?: string;
   hint?: string;
   icon?: IconProps["as"];
   value: boolean;
@@ -56,7 +60,9 @@ const Nested = createContext(false);
 /** A switch row that opens its body while on; a press on the row toggles. */
 export const SwitchGroup = ({
   label,
+  spokenLabel = label,
   summary,
+  spokenSummary = summary,
   hint,
   icon,
   value,
@@ -102,7 +108,11 @@ export const SwitchGroup = ({
         testID={testID}
         onPress={() => onValueChange(!value)}
         accessibilityRole="switch"
-        accessibilityLabel={summary ? t("a11y.join", { first: label, second: summary }) : label}
+        accessibilityLabel={
+          spokenSummary
+            ? t("a11y.join", { first: spokenLabel, second: spokenSummary })
+            : spokenLabel
+        }
         accessibilityHint={hint}
         accessibilityState={{ checked: value, busy, disabled: busy }}
         disabled={busy}

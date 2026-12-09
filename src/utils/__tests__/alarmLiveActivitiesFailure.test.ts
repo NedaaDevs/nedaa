@@ -4,6 +4,11 @@ import { areLiveActivitiesEnabled } from "expo-alarm";
 import { PlatformType, type PlatformTypeValue } from "@/enums/app";
 import { canRing, readAlarmPermissions } from "@/utils/alarmPermissions";
 
+// The logger writes to disk, which this mocked native layer cannot back.
+jest.mock("@/utils/appLogger", () => ({
+  AppLogger: { create: () => ({ i: jest.fn(), w: jest.fn(), e: jest.fn(), d: jest.fn() }) },
+}));
+
 jest.mock("expo-modules-core", () => ({
   ...jest.requireActual("expo-modules-core"),
   requireOptionalNativeModule: () => ({

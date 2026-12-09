@@ -5,6 +5,7 @@ import { useNotificationStore } from "@/stores/notification";
 import { NOTIFICATION_FIELD, NOTIFICATION_TYPE } from "@/constants/Notification";
 import { PRAYER_ID, type PrayerId } from "@/constants/Prayer";
 import type { IqamaSoundKey, PrayerSoundKey } from "@/constants/sounds";
+import { scheduleAllNotifications } from "@/utils/notificationScheduler";
 
 jest.mock("expo-linking", () => ({ openSettings: jest.fn() }));
 jest.mock("@/utils/notifications", () => ({ cancelAllScheduledNotifications: jest.fn() }));
@@ -168,9 +169,18 @@ describe("usePrayerAlertSettings", () => {
       expect(result.current.isCustom).toBe(false);
     });
 
-    // Every install starts with this override in place.
-    it("marks Maghrib custom from the seeded iqama override", async () => {
-      useNotificationStore.setState({ settings: INITIAL_SETTINGS });
+    // Applying to all changes the defaults, so a later 5 is the person's.
+    it("marks Maghrib's 5-minute Iqama custom once the defaults have changed", async () => {
+      useNotificationStore.setState({
+        settings: {
+          ...INITIAL_SETTINGS,
+          defaults: {
+            ...INITIAL_SETTINGS.defaults,
+            iqama: { ...INITIAL_SETTINGS.defaults.iqama, timing: 15 },
+          },
+          overrides: { [PRAYER_ID.MAGHRIB]: { [NOTIFICATION_TYPE.IQAMA]: { timing: 5 } } },
+        },
+      });
 
       const { result } = await renderFor(PRAYER_ID.MAGHRIB);
 
@@ -197,6 +207,41 @@ describe("usePrayerAlertSettings", () => {
       );
     });
 
+    it("puts Maghrib back on its fresh-install 5 minutes", async () => {
+      useNotificationStore.setState({ settings: INITIAL_SETTINGS });
+      const { result } = await renderFor(PRAYER_ID.MAGHRIB);
+      await act(() =>
+        result.current.update(NOTIFICATION_TYPE.IQAMA, NOTIFICATION_FIELD.TIMING, 20)
+      );
+
+      await act(() => result.current.reset());
+
+      expect(store().settings.overrides[PRAYER_ID.MAGHRIB]).toEqual(
+        INITIAL_SETTINGS.overrides[PRAYER_ID.MAGHRIB]
+      );
+      expect(result.current.isCustom).toBe(false);
+    });
+
+    // The prayer sheet holds an edit session open, so the booking waits for its close.
+    it("reports success inside an open session and books on its close", async () => {
+      const { result } = await renderFor(PRAYER_ID.FAJR);
+      await act(() =>
+        result.current.update(NOTIFICATION_TYPE.PRAYER, NOTIFICATION_FIELD.SOUND, SOUND)
+      );
+      const scheduler = scheduleAllNotifications as jest.Mock;
+      scheduler.mockClear();
+      let close = () => {};
+      const session = store().withBatch(() => new Promise<void>((resolve) => (close = resolve)));
+
+      await act(async () => expect(await result.current.reset()).toBe(true));
+      expect(scheduler).not.toHaveBeenCalled();
+
+      close();
+      await act(() => session);
+      expect(scheduler).toHaveBeenCalledTimes(1);
+      expect(store().pendingReschedule).toBe(false);
+    });
+
     it("leaves another prayer's override in place", async () => {
       await store().updateOverride(
         PRAYER_ID.ASR,
@@ -214,6 +259,93 @@ describe("usePrayerAlertSettings", () => {
       expect(store().settings.overrides[PRAYER_ID.ASR]).toEqual({
         [NOTIFICATION_TYPE.IQAMA]: { timing: 25 },
       });
+    });
+  });
+
+  describe("applying one prayer's alerts to all", () => {
+    it("counts no prayer as custom on a fresh install", async () => {
+      useNotificationStore.setState({ settings: INITIAL_SETTINGS });
+
+      const { result } = await renderFor(PRAYER_ID.FAJR);
+      const maghrib = await renderFor(PRAYER_ID.MAGHRIB);
+
+      expect(result.current.othersCustom).toBe(0);
+      expect(result.current.isCustom).toBe(false);
+      expect(maghrib.result.current.isCustom).toBe(false);
+    });
+
+    it("counts Maghrib once the person changes its Iqama, and not once it is back at 5", async () => {
+      useNotificationStore.setState({ settings: INITIAL_SETTINGS });
+      const { result } = await renderFor(PRAYER_ID.FAJR);
+      const maghrib = await renderFor(PRAYER_ID.MAGHRIB);
+
+      await act(() =>
+        maghrib.result.current.update(NOTIFICATION_TYPE.IQAMA, NOTIFICATION_FIELD.TIMING, 15)
+      );
+      expect(maghrib.result.current.isCustom).toBe(true);
+      expect(result.current.othersCustom).toBe(1);
+
+      await act(() =>
+        maghrib.result.current.update(NOTIFICATION_TYPE.IQAMA, NOTIFICATION_FIELD.TIMING, 5)
+      );
+      expect(maghrib.result.current.isCustom).toBe(false);
+      expect(result.current.othersCustom).toBe(0);
+    });
+
+    it("keeps Maghrib custom when its Iqama is set to the default's 10 and then turned off", async () => {
+      useNotificationStore.setState({ settings: INITIAL_SETTINGS });
+      const maghrib = await renderFor(PRAYER_ID.MAGHRIB);
+      const { update } = maghrib.result.current;
+
+      await act(() => update(NOTIFICATION_TYPE.IQAMA, NOTIFICATION_FIELD.ENABLED, true));
+      await act(() => update(NOTIFICATION_TYPE.IQAMA, NOTIFICATION_FIELD.TIMING, 10));
+      await act(() => update(NOTIFICATION_TYPE.IQAMA, NOTIFICATION_FIELD.ENABLED, false));
+
+      expect(maghrib.result.current.configs[NOTIFICATION_TYPE.IQAMA].timing).toBe(10);
+      expect(maghrib.result.current.isCustom).toBe(true);
+
+      await act(() => maghrib.result.current.reset());
+      expect(maghrib.result.current.configs[NOTIFICATION_TYPE.IQAMA].timing).toBe(5);
+      expect(maghrib.result.current.isCustom).toBe(false);
+    });
+
+    it("replaces Maghrib's seeded Iqama when Fajr's alerts are applied to all", async () => {
+      useNotificationStore.setState({ settings: INITIAL_SETTINGS });
+      const { result } = await renderFor(PRAYER_ID.FAJR);
+
+      await act(() => result.current.applyToAll());
+
+      const maghrib = await renderFor(PRAYER_ID.MAGHRIB);
+      expect(store().settings.overrides).toEqual({});
+      expect(maghrib.result.current.configs[NOTIFICATION_TYPE.IQAMA].timing).toBe(
+        INITIAL_SETTINGS.defaults.iqama.timing
+      );
+      expect(maghrib.result.current.isCustom).toBe(false);
+    });
+
+    it("makes this prayer's alerts the defaults, clears every override, and reschedules once", async () => {
+      useNotificationStore.setState({
+        settings: {
+          ...INITIAL_SETTINGS,
+          overrides: {
+            [PRAYER_ID.ASR]: { [NOTIFICATION_TYPE.PRAYER]: { sound: SOUND } },
+            [PRAYER_ID.MAGHRIB]: { [NOTIFICATION_TYPE.IQAMA]: { timing: 5 } },
+            [PRAYER_ID.ISHA]: { [NOTIFICATION_TYPE.PRAYER]: { enabled: false } },
+          },
+        },
+      });
+      const { scheduleAllNotifications } = jest.requireMock("@/utils/notificationScheduler");
+      scheduleAllNotifications.mockClear();
+      const { result } = await renderFor(PRAYER_ID.ASR);
+
+      await act(() => result.current.applyToAll());
+
+      const { defaults, overrides } = store().settings;
+      expect(overrides).toEqual({});
+      expect(defaults.prayer).toEqual({ ...INITIAL_SETTINGS.defaults.prayer, sound: SOUND });
+      expect(defaults.iqama).toEqual(INITIAL_SETTINGS.defaults.iqama);
+      expect(defaults.qada).toEqual(INITIAL_SETTINGS.defaults.qada);
+      expect(scheduleAllNotifications).toHaveBeenCalledTimes(1);
     });
   });
 });

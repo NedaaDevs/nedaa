@@ -32,7 +32,7 @@ import {
   type OtherTimingId,
 } from "@/types/notification";
 import { PrayerName, DayPrayerTimes } from "@/types/prayerTimes";
-import { calculateIshraq, calculateDuha } from "@/utils/otherTimingCalculations";
+import { otherTimingTime } from "@/utils/otherTimingCalculations";
 
 // Constants
 import {
@@ -188,43 +188,6 @@ const scheduleAthkarNotifications = async (
   }
 };
 
-const getOtherTimingTime = (
-  timingId: OtherTimingId,
-  dayPrayerTimes: DayPrayerTimes,
-  userDuhaTime: { hour: number; minute: number } | null = null
-): Date | null => {
-  switch (timingId) {
-    case "ishraq":
-      return dayPrayerTimes.otherTimings.sunrise
-        ? calculateIshraq(dayPrayerTimes.otherTimings.sunrise)
-        : null;
-    case "duha": {
-      if (!dayPrayerTimes.otherTimings.sunrise || !dayPrayerTimes.timings.dhuhr) return null;
-      const windowStart = calculateIshraq(dayPrayerTimes.otherTimings.sunrise);
-      const windowEnd = parseISO(dayPrayerTimes.timings.dhuhr);
-      if (userDuhaTime) {
-        // Build a Date from the user's chosen hour:minute on the same day
-        const chosen = new Date(windowStart);
-        chosen.setHours(userDuhaTime.hour, userDuhaTime.minute, 0, 0);
-        // Clamp to the valid Duha window
-        if (chosen < windowStart) return windowStart;
-        if (chosen > windowEnd) return windowEnd;
-        return chosen;
-      }
-      return calculateDuha(dayPrayerTimes.otherTimings.sunrise, dayPrayerTimes.timings.dhuhr);
-    }
-    case "midnight":
-    case "firstthird":
-    case "lastthird":
-    case "imsak":
-      return dayPrayerTimes.otherTimings[timingId]
-        ? parseISO(dayPrayerTimes.otherTimings[timingId])
-        : null;
-    default:
-      return null;
-  }
-};
-
 const generateOtherTimingNotification = (
   timingId: OtherTimingId,
   time: Date,
@@ -353,10 +316,6 @@ export const scheduleAllNotifications = async (
 
   const { t } = i18next;
 
-  if (!settings.enabled) {
-    return { success: true, scheduledCount: 0 };
-  }
-
   const booked: LedgerEntry[] = [];
   let generation: number | null = null;
   try {
@@ -444,7 +403,7 @@ export const scheduleAllNotifications = async (
         for (const timingId of OTHER_TIMING_IDS) {
           if (!otherTimingNotifications[timingId]) continue;
 
-          const time = getOtherTimingTime(timingId, dayPrayerTimes, duhaTime);
+          const time = otherTimingTime(timingId, dayPrayerTimes, duhaTime);
           if (!time) continue;
 
           const notification = generateOtherTimingNotification(timingId, time, now, t);

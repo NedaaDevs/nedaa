@@ -118,8 +118,10 @@ export const StatePanel = ({
       {action && (
         <Pressable
           onPress={action.onPress}
+          accessibilityRole="button"
           accessibilityLabel={action.label}
           accessibilityHint={action.hint}
+          minHeight="$target"
           marginTop="$2"
           paddingHorizontal="$4"
           justifyContent="center"

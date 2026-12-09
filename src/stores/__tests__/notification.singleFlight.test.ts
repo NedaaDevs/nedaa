@@ -189,24 +189,6 @@ describe("scheduleAllNotifications single-flight", () => {
     expect(scheduler).toHaveBeenCalledTimes(2);
   });
 
-  // A run in progress adds its notifications after any cancel that lands mid-run.
-  it("cancels everything only after a run in progress ends when turned off", async () => {
-    const first = deferred();
-    const order: string[] = [];
-    scheduler.mockReturnValueOnce(first.promise.finally(() => order.push("run")));
-    cancelAll.mockImplementation(() => order.push("cancel"));
-
-    const running = store().scheduleAllNotifications();
-    await settle();
-    const disabling = store().updateAllNotificationToggle(false);
-    await settle();
-    first.resolve(done(FIRST_COUNT));
-    await Promise.all([running, disabling]);
-
-    expect(order).toEqual(["run", "cancel"]);
-    expect(scheduler).toHaveBeenCalledTimes(1);
-  });
-
   // A flush that lands after a later write must leave that write owed.
   it("keeps a debt recorded while a flush is in progress", async () => {
     const flush = deferred();

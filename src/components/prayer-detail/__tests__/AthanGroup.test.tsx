@@ -6,6 +6,7 @@ import { NOTIFICATION_TYPE } from "@/constants/Notification";
 import { PRAYER_ID } from "@/constants/Prayer";
 import type { PrayerSoundKey } from "@/constants/sounds";
 import { PlatformType } from "@/enums/app";
+import { AUDIO_STREAM } from "@/enums/notifications";
 import i18n from "@/localization/i18n";
 import { useCustomSoundsStore } from "@/stores/customSounds";
 import { useNotificationStore } from "@/stores/notification";
@@ -201,6 +202,59 @@ describe("AthanGroup", () => {
 
     expect(soundTrigger()).toBeOnTheScreen();
     expect(vibration()).not.toBeOnTheScreen();
+  });
+
+  describe("full Athan playback", () => {
+    const PLAYBACK = i18n.t("notification.fullAthanPlayback");
+    const SILENT = i18n.t("notification.respectSilentMode");
+    // Named with its parent, as the Iqama holds one too.
+    const SILENT_NAME = i18n.t("a11y.join", { first: PLAYBACK, second: SILENT });
+    const playback = () =>
+      screen
+        .queryAllByRole("switch", { name: new RegExp(`^${PLAYBACK}`) })
+        .find((node) => !String(node.props.accessibilityLabel).startsWith(SILENT_NAME)) ?? null;
+    const silent = () => screen.queryByRole("switch", { name: new RegExp(`^${SILENT_NAME}`) });
+
+    const realStreamAction = useNotificationStore.getState().updateAthanAudioStream;
+    beforeEach(() =>
+      useNotificationStore.setState({
+        fullAthanPlayback: false,
+        athanAudioStream: AUDIO_STREAM.MEDIA,
+      })
+    );
+    afterEach(() => useNotificationStore.setState({ updateAthanAudioStream: realStreamAction }));
+
+    it("sits in the Athan's body and says it is for every prayer once on", async () => {
+      await renderWithTheme(<AthanGroup prayerId={PRAYER} />);
+
+      expect(playback()).toBeOnTheScreen();
+      await userEvent.setup().press(playback()!);
+
+      expect(useNotificationStore.getState().fullAthanPlayback).toBe(true);
+      expect(playback()).toHaveProp(
+        "accessibilityLabel",
+        expect.stringContaining(i18n.t("prayerDetail.playback.athanOn"))
+      );
+    });
+
+    it("follows the silent switch once respect silent mode is on", async () => {
+      // The real action also tells the native player, through a dynamic import.
+      const updateAthanAudioStream = jest.fn(() => Promise.resolve());
+      useNotificationStore.setState({ fullAthanPlayback: true, updateAthanAudioStream });
+      await renderWithTheme(<AthanGroup prayerId={PRAYER} />);
+
+      await userEvent.setup().press(silent()!);
+
+      expect(updateAthanAudioStream).toHaveBeenCalledWith(AUDIO_STREAM.RINGER);
+    });
+
+    // iOS has no player that runs past the notification.
+    it("is absent on iOS", async () => {
+      jest.replaceProperty(Platform, "OS", PlatformType.IOS);
+      await renderWithTheme(<AthanGroup prayerId={PRAYER} />);
+
+      expect(playback()).not.toBeOnTheScreen();
+    });
   });
 
   it("gives every control a role, a name and a 44pt target", async () => {

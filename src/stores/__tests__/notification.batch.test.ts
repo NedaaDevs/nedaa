@@ -3,7 +3,7 @@ import { NOTIFICATION_FIELD, NOTIFICATION_TYPE } from "@/constants/Notification"
 import { OTHER_TIMING, PRAYER_ID } from "@/constants/Prayer";
 import { ATHKAR_TYPE } from "@/constants/Athkar";
 import type { PrayerSoundKey } from "@/constants/sounds";
-import { cancelAllAlerts, scheduleAllNotifications } from "@/utils/notificationScheduler";
+import { scheduleAllNotifications, shouldReschedule } from "@/utils/notificationScheduler";
 import { clearTransientSchedulingState } from "@/stores/notificationTransientState";
 
 jest.mock("expo-linking", () => ({ openSettings: jest.fn() }));
@@ -33,7 +33,6 @@ const SOUND: PrayerSoundKey = "athan2";
 
 const store = () => useNotificationStore.getState();
 const scheduler = scheduleAllNotifications as jest.Mock;
-const cancelAll = cancelAllAlerts as jest.Mock;
 // Writes replace the settings object, so this stays the store's starting point.
 const INITIAL_SETTINGS = store().settings;
 
@@ -236,6 +235,36 @@ describe("batched writes", () => {
     expect(scheduler).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the body's error when the flush fails too", async () => {
+    const run = store().withBatch(async () => {
+      scheduler.mockRejectedValueOnce(new Error("flush"));
+      await store().updateOverride(
+        PRAYER_ID.FAJR,
+        NOTIFICATION_TYPE.PRAYER,
+        NOTIFICATION_FIELD.SOUND,
+        SOUND
+      );
+      throw new Error("boom");
+    });
+
+    await expect(run).rejects.toThrow("boom");
+    expect(store().pendingReschedule).toBe(true);
+  });
+
+  it("fails with the flush's error when the body succeeded", async () => {
+    const run = store().withBatch(async () => {
+      scheduler.mockRejectedValueOnce(new Error("flush"));
+      await store().updateOverride(
+        PRAYER_ID.FAJR,
+        NOTIFICATION_TYPE.PRAYER,
+        NOTIFICATION_FIELD.SOUND,
+        SOUND
+      );
+    });
+
+    await expect(run).rejects.toThrow("flush");
+  });
+
   it("hands back what the body returned", async () => {
     await expect(store().withBatch(async () => "done")).resolves.toBe("done");
   });
@@ -311,13 +340,10 @@ const RESCHEDULING_WRITES = [
   },
   { name: "updateFullAthanPlayback", write: () => store().updateFullAthanPlayback(true) },
   { name: "updateFullIqamaPlayback", write: () => store().updateFullIqamaPlayback(true) },
-  { name: "updateAllNotificationToggle", write: () => store().updateAllNotificationToggle(true) },
-  { name: "updateQuickSetup", write: () => store().updateQuickSetup(SOUND, false) },
   {
     name: "updateDefault",
     write: () => store().updateDefault(NOTIFICATION_TYPE.IQAMA, NOTIFICATION_FIELD.ENABLED, true),
   },
-  { name: "resetAllOverrides", write: () => store().resetAllOverrides() },
   {
     name: "updateAthkarNotificationSetting",
     write: () =>
@@ -346,21 +372,6 @@ describe("every rescheduling write goes through requestReschedule", () => {
     });
 
     expect(scheduler).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("turning every notification off", () => {
-  beforeEach(() => cancelAll.mockClear());
-
-  it("cancels once, at the batch's flush", async () => {
-    await store().withBatch(async () => {
-      await store().updateAllNotificationToggle(false);
-      expect(cancelAll).not.toHaveBeenCalled();
-    });
-
-    expect(cancelAll).toHaveBeenCalledTimes(1);
-    expect(scheduler).not.toHaveBeenCalled();
-    expect(store().pendingReschedule).toBe(false);
   });
 });
 
@@ -401,6 +412,92 @@ describe("a reset that removes nothing", () => {
     });
 
     expect(store().pendingReschedule).toBe(false);
+    expect(scheduler).not.toHaveBeenCalled();
+  });
+});
+
+describe("applying one prayer's alerts to all", () => {
+  it("resolves true once the alerts are booked", async () => {
+    await store().updateOverride(
+      PRAYER_ID.FAJR,
+      NOTIFICATION_TYPE.PRAYER,
+      NOTIFICATION_FIELD.SOUND,
+      SOUND
+    );
+
+    await store().updateOverride(
+      PRAYER_ID.ASR,
+      NOTIFICATION_TYPE.IQAMA,
+      NOTIFICATION_FIELD.TIMING,
+      25
+    );
+
+    await expect(store().applyToAllPrayers(PRAYER_ID.FAJR)).resolves.toBe(true);
+    expect(store().settings.defaults.prayer.sound).toBe(SOUND);
+    expect(store().settings.overrides).toEqual({});
+  });
+
+  // The prayer sheet's edit session is the enclosing batch.
+  it("resolves true inside an open batch, which books on its close", async () => {
+    scheduler.mockClear();
+    await store().withBatch(async () => {
+      await expect(store().applyToAllPrayers(PRAYER_ID.FAJR)).resolves.toBe(true);
+      expect(scheduler).not.toHaveBeenCalled();
+      expect(store().pendingReschedule).toBe(true);
+    });
+
+    expect(scheduler).toHaveBeenCalledTimes(1);
+    expect(store().pendingReschedule).toBe(false);
+  });
+
+  // The settings are written either way; only the booking is still owed.
+  it("resolves false when the alerts could not be booked", async () => {
+    await store().updateOverride(
+      PRAYER_ID.FAJR,
+      NOTIFICATION_TYPE.PRAYER,
+      NOTIFICATION_FIELD.SOUND,
+      SOUND
+    );
+    scheduler.mockResolvedValueOnce({ success: false, scheduledCount: 0 });
+
+    await expect(store().applyToAllPrayers(PRAYER_ID.FAJR)).resolves.toBe(false);
+    expect(store().settings.defaults.prayer.sound).toBe(SOUND);
+    expect(store().pendingReschedule).toBe(true);
+  });
+});
+
+describe("a booking that fails outside a batch", () => {
+  // The day is already booked, so only a forced run books.
+  const sameDay = shouldReschedule as jest.Mock;
+  beforeEach(() => sameDay.mockImplementation((_last: unknown, force: boolean) => force));
+  afterEach(() => sameDay.mockImplementation(() => false));
+  const failOnce = () =>
+    scheduler.mockResolvedValueOnce({ success: false, scheduledCount: 0, skipReason: "denied" });
+
+  it("stays owed, and the next return to the app books it on a day already booked", async () => {
+    failOnce();
+    await store().updateAthkarNotificationSetting({
+      type: ATHKAR_TYPE.MORNING,
+      enabled: true,
+      hour: 6,
+      minute: 0,
+    });
+    expect(store().pendingReschedule).toBe(true);
+
+    scheduler.mockClear();
+    await store().rescheduleIfNeeded(false);
+
+    expect(sameDay.mock.lastCall?.[1]).toBe(true);
+    expect(scheduler).toHaveBeenCalledTimes(1);
+    expect(store().pendingReschedule).toBe(false);
+  });
+
+  it("waits for an open edit session to book on its close", async () => {
+    useNotificationStore.setState({ pendingReschedule: true, batchDepth: 1 });
+
+    await store().rescheduleIfNeeded(false);
+
+    expect(sameDay.mock.lastCall?.[1]).toBe(false);
     expect(scheduler).not.toHaveBeenCalled();
   });
 });

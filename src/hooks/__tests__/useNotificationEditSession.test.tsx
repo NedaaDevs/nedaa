@@ -2,6 +2,7 @@ import React, { Component, useEffect, type ReactNode } from "react";
 import { AppState, type AppStateStatus } from "react-native";
 import { act, render } from "@testing-library/react-native";
 
+import { MessageToast } from "@/components/feedback/MessageToast";
 import { useNotificationEditSession } from "@/hooks/useNotificationEditSession";
 import { usePrayerAlertSettings, type PrayerAlertSettings } from "@/hooks/usePrayerAlertSettings";
 import { useNotificationStore } from "@/stores/notification";
@@ -9,11 +10,15 @@ import { NOTIFICATION_FIELD, NOTIFICATION_TYPE } from "@/constants/Notification"
 import { PRAYER_ID } from "@/constants/Prayer";
 import { APP_STATE } from "@/constants/AppState";
 import type { PrayerSoundKey } from "@/constants/sounds";
+import i18n from "@/localization/i18n";
 import { scheduleAllNotifications } from "@/utils/notificationScheduler";
 
 let mockFocused = true;
 jest.mock("expo-router", () => ({ useIsFocused: () => mockFocused }));
 jest.mock("expo-linking", () => ({ openSettings: jest.fn() }));
+jest.mock("@/components/feedback/MessageToast", () => ({
+  MessageToast: { showSuccess: jest.fn(), showError: jest.fn() },
+}));
 jest.mock("@/utils/notifications", () => ({ cancelAllScheduledNotifications: jest.fn() }));
 jest.mock("@/utils/notificationScheduler", () => ({
   scheduleAllNotifications: jest.fn(() => Promise.resolve({ success: true, scheduledCount: 0 })),
@@ -101,6 +106,7 @@ beforeEach(() => {
   mockFocused = true;
   appStateListeners = [];
   scheduler.mockClear();
+  jest.mocked(MessageToast.showError).mockClear();
   useNotificationStore.setState({
     settings: { ...INITIAL_SETTINGS, overrides: {} },
     pendingReschedule: false,
@@ -183,6 +189,31 @@ describe("useNotificationEditSession", () => {
     expect(scheduler).toHaveBeenCalledTimes(1);
     expect(store().batchDepth).toBe(0);
     expect(store().pendingReschedule).toBe(false);
+  });
+
+  // A write inside the session reports success; its booking runs on the close.
+  it("says the alerts were not set when the close's booking fails, and retry books", async () => {
+    const view = await openSheet();
+    await write();
+    await act(async () => {
+      await expect(store().applyToAllPrayers(PRAYER_ID.FAJR)).resolves.toBe(true);
+    });
+    scheduler.mockResolvedValueOnce({ success: false, scheduledCount: 0 });
+
+    await view.unmount();
+    await settle();
+
+    expect(store().pendingReschedule).toBe(true);
+    expect(MessageToast.showError).toHaveBeenCalledTimes(1);
+    const [message, options] = jest.mocked(MessageToast.showError).mock.lastCall ?? [];
+    expect(message).toBe(i18n.t("prayerDetail.alertsNotSet"));
+
+    await act(async () => options?.action?.onPress());
+    await settle();
+
+    expect(scheduler).toHaveBeenCalledTimes(2);
+    expect(store().pendingReschedule).toBe(false);
+    expect(MessageToast.showError).toHaveBeenCalledTimes(1);
   });
 
   it("reschedules nothing for a session with no writes", async () => {

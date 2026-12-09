@@ -27,6 +27,8 @@ export type SoundChoice<K extends string> = {
   label: string;
   /** Null when the sound has nothing to play, such as silent. */
   previewSource: PreviewSource | null;
+  /** Set on the user's own sounds, which the list can delete. */
+  customSoundId?: string;
 };
 
 // Type-safe sound assets configuration

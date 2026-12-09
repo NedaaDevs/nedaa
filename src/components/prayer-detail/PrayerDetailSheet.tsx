@@ -4,11 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { AdjustmentRow } from "@/components/prayer-detail/AdjustmentRow";
 import { AlarmDisclosure } from "@/components/prayer-detail/AlarmDisclosure";
-import { CustomAlertsTag, ResetAlerts } from "@/components/prayer-detail/CustomAlerts";
-import { AthanGroup } from "@/components/prayer-detail/AthanGroup";
-import { IqamaGroup } from "@/components/prayer-detail/IqamaGroup";
-import { PreAthanGroup } from "@/components/prayer-detail/PreAthanGroup";
-import { PlaybackRow } from "@/components/prayer-detail/PlaybackRow";
+import { PrayerAlerts } from "@/components/prayer-detail/PrayerAlerts";
 import { PrayerDetailHero } from "@/components/prayer-detail/PrayerDetailHero";
 import {
   SheetErrorState,
@@ -69,15 +65,7 @@ const PrayerDetailBody = ({ prayerId, onClose }: BodyProps) => {
       {state === PRAYER_DETAIL_STATE.READY ? (
         <>
           <PrayerDetailHero prayerId={prayerId} />
-          <Section
-            kind={SECTION_KIND.LABEL}
-            title={t("prayerDetail.sections.alerts")}
-            accessory={<CustomAlertsTag prayerId={prayerId} />}>
-            <AthanGroup prayerId={prayerId} />
-            <IqamaGroup prayerId={prayerId} />
-            <PreAthanGroup prayerId={prayerId} />
-            <ResetAlerts prayerId={prayerId} />
-          </Section>
+          <PrayerAlerts prayerId={prayerId} />
           {alarmType ? (
             <Section kind={SECTION_KIND.LABEL} title={t("prayerDetail.sections.alarms")}>
               <AlarmDisclosure type={alarmType} />
@@ -86,8 +74,6 @@ const PrayerDetailBody = ({ prayerId, onClose }: BodyProps) => {
           <Section kind={SECTION_KIND.LABEL} title={t("prayerDetail.sections.calculation")}>
             <AdjustmentRow prayerId={prayerId} />
           </Section>
-          {/* Shared by every prayer, so it follows this prayer's own settings. */}
-          <PlaybackRow />
         </>
       ) : state === PRAYER_DETAIL_STATE.LOADING ? (
         <SheetLoadingState prayerId={prayerId} />

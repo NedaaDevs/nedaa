@@ -80,30 +80,6 @@ export const BACK_DESTINATION = {
     title: "alarm.task.back",
     sky: true,
   },
-  SETTINGS_NOTIFICATION: {
-    route: "settings/notification",
-    href: "/settings/notification",
-    title: "settings.notification.title",
-    sky: true,
-  },
-  SETTINGS_ATHAN_PLAYBACK: {
-    route: "settings/athanPlayback",
-    href: "/settings/athanPlayback",
-    title: "notification.athanPlayback.title",
-    sky: true,
-  },
-  SETTINGS_OTHER_REMINDERS: {
-    route: "settings/otherReminders",
-    href: "/settings/otherReminders",
-    title: "notification.otherReminders",
-    sky: true,
-  },
-  SETTINGS_CUSTOM_SOUNDS: {
-    route: "settings/customSounds",
-    href: "/settings/customSounds",
-    title: "notification.customSound.title",
-    sky: true,
-  },
   SETTINGS_ATHKAR: {
     route: "settings/athkar",
     href: "/settings/athkar",

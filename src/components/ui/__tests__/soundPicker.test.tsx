@@ -6,7 +6,20 @@ import {
   within,
 } from "@testing-library/react-native";
 
-import { SoundPicker } from "@/components/ui/sound-picker";
+import { Alert, Platform, Text } from "react-native";
+
+import { SoundPicker, type AddSheetProps } from "@/components/ui/sound-picker";
+import { CUSTOM_SOUND_MAX_MB } from "@/constants/CustomSound";
+import { PlatformType } from "@/enums/app";
+import { useCustomSoundsStore } from "@/stores/customSounds";
+import { useNotificationStore } from "@/stores/notification";
+import type { NotificationDefaults } from "@/types/notification";
+import type { CustomSound } from "@/types/customSound";
+import {
+  CUSTOM_SOUND_REPLACEMENT,
+  getAlarmUsagesForUri,
+  getCustomSoundUsages,
+} from "@/utils/customSoundManager";
 import i18n from "@/localization/i18n";
 import { controlProblems } from "@/test-helpers/controls";
 import { renderWithTheme } from "@/test-helpers/theme";
@@ -31,6 +44,15 @@ jest.mock("@/services/audio/previewPlayer", () => ({
       mockFinish = null;
     };
   },
+}));
+
+jest.mock("@/hooks/useHaptic", () => ({ useHaptic: () => jest.fn() }));
+jest.mock("@/utils/customSoundManager", () => ({
+  ...jest.requireActual("@/utils/customSoundManager"),
+  getCustomSoundUsages: jest.fn(() => []),
+  getAlarmUsagesForUri: jest.fn(() => Promise.resolve([])),
+  releaseCustomSoundFromAlarms: jest.fn(() => Promise.resolve(true)),
+  deleteCustomSoundFromMediaStore: jest.fn(() => Promise.resolve(true)),
 }));
 
 const SOUND = { MAKKAH: "makkah", TAKBIR: "takbir", SILENT: "silent", MINE: "custom_1" } as const;
@@ -230,5 +252,195 @@ describe("SoundPicker", () => {
     await act(async () => screen.unmount());
 
     expect(mockStop).not.toHaveBeenCalled();
+  });
+});
+
+describe("the user's own sounds on Android", () => {
+  const MINE: CustomSound = {
+    id: SOUND.MINE,
+    name: "My athan",
+    contentUri: MINE_URI,
+    fileName: "my-athan.mp3",
+    fileSize: 1024,
+    fileIdentifier: "my-athan",
+    availableFor: [],
+    dateAdded: "2026-01-01T00:00:00.000Z",
+  };
+  const WITH_MINE: readonly SoundChoice<Sound>[] = OPTIONS.map((option) =>
+    option.value === SOUND.MINE ? { ...option, customSoundId: SOUND.MINE } : option
+  );
+  const deleteButton = () =>
+    screen.getByRole("button", {
+      name: i18n.t("a11y.customSound.deleteSound", { name: "My athan" }),
+    });
+
+  beforeEach(() => {
+    jest.replaceProperty(Platform, "OS", PlatformType.ANDROID);
+    useCustomSoundsStore.setState({
+      customSounds: [MINE],
+      deleteCustomSound: jest.fn(() => Promise.resolve()),
+    });
+    jest.spyOn(Alert, "alert").mockImplementation(() => {});
+  });
+
+  const addSheet = ({ isOpen }: AddSheetProps) => (isOpen ? <Text>add sheet</Text> : null);
+
+  const openWith = async (
+    options: readonly SoundChoice<Sound>[] = WITH_MINE,
+    sheet: typeof addSheet | null = addSheet
+  ) => {
+    await renderWithTheme(
+      <SoundPicker
+        label={LABEL}
+        options={options}
+        value={SOUND.MAKKAH}
+        onChange={jest.fn()}
+        addSheet={sheet ?? undefined}
+      />
+    );
+    const user = userEvent.setup();
+    await user.press(trigger());
+    return user;
+  };
+
+  it("lists them under their own heading, each with a delete beside it", async () => {
+    await openWith();
+
+    expect(screen.getByRole("header", { name: i18n.t("soundPicker.yourSounds") })).toBeTruthy();
+    const mine = screen.getByRole("radio", { name: "My athan" });
+    // The delete is the radio's sibling, never inside it.
+    expect(within(mine).queryByRole("button")).toBeNull();
+    expect(deleteButton()).toBeOnTheScreen();
+    expect(mine.props.accessibilityActions).toEqual([
+      { name: "delete", label: i18n.t("a11y.customSound.deleteSound", { name: "My athan" }) },
+    ]);
+    expect(controlProblems()).toEqual([]);
+  });
+
+  it("asks before deleting a sound nothing uses", async () => {
+    const user = await openWith();
+
+    await user.press(deleteButton());
+
+    expect(Alert.alert).toHaveBeenCalledWith(
+      i18n.t("notification.customSound.deleteTitle"),
+      i18n.t("notification.customSound.deleteMessage", { name: "My athan" }),
+      expect.any(Array),
+      expect.any(Object)
+    );
+  });
+
+  it("names where a sound in use is used before replacing it", async () => {
+    const user = await openWith();
+    jest.mocked(getCustomSoundUsages).mockReturnValueOnce([{ type: "prayer" }]);
+    const { settings } = useNotificationStore.getState();
+    useNotificationStore.setState({
+      settings: {
+        ...settings,
+        defaults: {
+          ...settings.defaults,
+          prayer: { ...settings.defaults.prayer, sound: SOUND.MINE },
+        },
+      },
+    });
+
+    await user.press(deleteButton());
+
+    expect(jest.mocked(Alert.alert).mock.lastCall?.[0]).toBe(
+      i18n.t("notification.customSound.deleteInUseTitle")
+    );
+  });
+
+  it("ends with the add row, which opens the add sheet", async () => {
+    const user = await openWith();
+    const addRow = screen.getByRole("button", { name: i18n.t("soundPicker.addSound") });
+
+    expect(addRow.props.accessibilityHint).toBe(
+      i18n.t("soundPicker.addCaption", { maxMb: CUSTOM_SOUND_MAX_MB })
+    );
+    await user.press(addRow);
+
+    expect(screen.getByText("add sheet")).toBeOnTheScreen();
+  });
+
+  it("shows the add row alone when there are none", async () => {
+    await openWith(OPTIONS.filter((option) => option.value !== SOUND.MINE));
+
+    expect(screen.queryByRole("header")).toBeNull();
+    expect(screen.getByRole("button", { name: i18n.t("soundPicker.addSound") })).toBeTruthy();
+  });
+
+  it("lists and deletes them without an add row when given no sheet", async () => {
+    await openWith(WITH_MINE, null);
+
+    expect(deleteButton()).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: i18n.t("soundPicker.addSound") })).toBeNull();
+  });
+
+  // Presses the dialog's destructive button, as a person confirming the delete.
+  const confirmDelete = async () => {
+    const buttons = jest.mocked(Alert.alert).mock.lastCall?.[2] ?? [];
+    await act(async () => {
+      await buttons.find((button) => button.style === "destructive")?.onPress?.();
+    });
+  };
+
+  it("hands its owner the replacement once the chosen sound is deleted", async () => {
+    type WithBeep = Sound | typeof CUSTOM_SOUND_REPLACEMENT;
+    const onChange = jest.fn();
+    const options: readonly SoundChoice<WithBeep>[] = [
+      ...WITH_MINE,
+      { value: CUSTOM_SOUND_REPLACEMENT, label: "Beep", previewSource: 13 },
+    ];
+    await renderWithTheme(
+      <SoundPicker label={LABEL} options={options} value={SOUND.MINE} onChange={onChange} />
+    );
+    const user = userEvent.setup();
+    await user.press(trigger("My athan"));
+
+    await user.press(deleteButton());
+    await confirmDelete();
+
+    expect(onChange).toHaveBeenCalledWith(CUSTOM_SOUND_REPLACEMENT);
+  });
+
+  it("counts a pick made while it looks up the alarms", async () => {
+    let finishLookup: (usages: []) => void = () => {};
+    jest
+      .mocked(getAlarmUsagesForUri)
+      .mockReturnValueOnce(new Promise((resolve) => (finishLookup = resolve)));
+    jest
+      .mocked(getCustomSoundUsages)
+      .mockImplementationOnce((id, settings) =>
+        settings.defaults.prayer.sound === id ? [{ type: "prayer" }] : []
+      );
+    const user = await openWith();
+    const withPrayerSound = (sound: NotificationDefaults["prayer"]["sound"]) => {
+      const { settings } = useNotificationStore.getState();
+      useNotificationStore.setState({
+        settings: {
+          ...settings,
+          defaults: { ...settings.defaults, prayer: { ...settings.defaults.prayer, sound } },
+        },
+      });
+    };
+    // Nothing uses the sound when its delete is pressed.
+    withPrayerSound("makkahAthan1");
+
+    await user.press(deleteButton());
+    withPrayerSound(SOUND.MINE);
+    await act(async () => finishLookup([]));
+
+    expect(jest.mocked(Alert.alert).mock.lastCall?.[0]).toBe(
+      i18n.t("notification.customSound.deleteInUseTitle")
+    );
+  });
+
+  it("offers neither on iOS", async () => {
+    jest.replaceProperty(Platform, "OS", PlatformType.IOS);
+    await openWith();
+
+    expect(screen.queryByRole("button", { name: i18n.t("soundPicker.addSound") })).toBeNull();
+    expect(screen.getAllByRole("radio")).toHaveLength(4);
   });
 });

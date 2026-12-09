@@ -27,6 +27,7 @@ import { useHaptic } from "@/hooks/useHaptic";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { useSettingsSummaries } from "@/hooks/useSettingsSummaries";
 import { useTabBarInset } from "@/hooks/useTabBarInset";
+import { useNotificationAccess } from "@/hooks/useNotificationAccess";
 import { useAppStore } from "@/stores/app";
 import { isAthkarSupported } from "@/utils/athkar";
 
@@ -38,7 +39,8 @@ export default function SettingsScreen() {
   const selectionHaptic = useHaptic(HAPTIC_FEEDBACK.SELECTION);
   const alarmSupported = useAlarmSupported();
   const locale = useAppStore((state) => state.locale);
-  const summaries = useSettingsSummaries();
+  const notification = useNotificationAccess();
+  const summaries = useSettingsSummaries(notification);
 
   const hidden: Partial<Record<SettingsRowId, boolean>> = {
     [SETTINGS_ROW.ALARMS]: !alarmSupported,
@@ -53,18 +55,33 @@ export default function SettingsScreen() {
   };
 
   const rowOf = (id: SettingsRowId) => {
-    const { destination, icon, titleKey } = SETTINGS_ROWS[id];
-    const title = t(titleKey ?? destination.title);
+    const target = SETTINGS_ROWS[id];
+    const { destination } = target;
+    const title = t(
+      target.destination === undefined
+        ? target.titleKey
+        : (target.titleKey ?? target.destination.title)
+    );
     return (
       <ListRow
         key={id}
         variant={LIST_ROW_VARIANT.GROUPED}
-        icon={icon}
+        icon={target.icon}
         tile
         title={title}
         status={summaries[id]}
-        hint={t("a11y.opens", { name: title })}
-        onPress={() => open(destination.href)}
+        {...(destination
+          ? {
+              hint: t("a11y.opens", { name: title }),
+              onPress: () => open(destination.href),
+            }
+          : {
+              hint: notification.action.hint,
+              onPress: async () => {
+                await selectionHaptic();
+                notification.action.onPress();
+              },
+            })}
       />
     );
   };

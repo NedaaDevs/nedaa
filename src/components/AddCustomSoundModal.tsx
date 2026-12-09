@@ -26,6 +26,7 @@ import { Pressable } from "@/components/ui/pressable";
 import { X, Check, Upload, Speaker, TriangleAlert } from "lucide-react-native";
 
 // Types
+import type { AddSheetProps } from "@/components/ui/sound-picker";
 import type { NotificationType } from "@/types/notification";
 import { SUPPORTED_AUDIO_FORMATS, type AddCustomSoundResult } from "@/types/customSound";
 
@@ -332,3 +333,6 @@ export default function AddCustomSoundModal({
     </Modal>
   );
 }
+
+/** The sound picker's add sheet, for screens whose picker can add a sound file. */
+export const addSoundSheet = (sheet: AddSheetProps) => <AddCustomSoundModal {...sheet} />;

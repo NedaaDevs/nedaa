@@ -1,49 +1,124 @@
+import { useRef } from "react";
+import type { ViewInstance } from "react-native";
 import { useTranslation } from "react-i18next";
 import { parseISO } from "date-fns";
 
+import { DuhaTimeChoice } from "@/components/today/DuhaTimeChoice";
+import { NotificationAccessCallout } from "@/components/NotificationAccessCallout";
 import { Disclosure } from "@/components/ui/disclosure";
 import { HStack } from "@/components/ui/hstack";
+import { SwitchGroup } from "@/components/ui/switch-group";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
-import { OTHER_TIME_LABEL_KEY, OTHER_TIMING, type OtherTimingName } from "@/constants/Prayer";
+import {
+  OTHER_TIME_LABEL_KEY,
+  OTHER_TIMING,
+  type OtherTimingId,
+  type OtherTimingName,
+} from "@/constants/Prayer";
+import { MIDNIGHT_MODE } from "@/constants/providers";
 import { useClockTime } from "@/hooks/useClockTime";
+import { useFocusWhenUnblocked, useNotificationAccess } from "@/hooks/useNotificationAccess";
 import { useShownDay } from "@/hooks/useShownDay";
+import { useNotificationStore } from "@/stores/notification";
+import { useProviderSettingsStore } from "@/stores/providerSettings";
+import type { AladhanMidnightModeId } from "@/types/providers/aladhan";
+import { otherTimingTime } from "@/utils/otherTimingCalculations";
 import { todayOtherTimes } from "@/utils/todayOtherTimes";
 
-/** Sunrise on the closed row; the night's times under it. */
+/** The morning's times that can remind, before the provider's own. */
+const MORNING_TIMES = [OTHER_TIMING.ISHRAQ, OTHER_TIMING.DUHA] as const;
+
+type ListedTime = OtherTimingName | (typeof MORNING_TIMES)[number];
+
+const REMINDS = new Set<ListedTime>([
+  OTHER_TIMING.ISHRAQ,
+  OTHER_TIMING.DUHA,
+  OTHER_TIMING.MIDNIGHT,
+  OTHER_TIMING.FIRST_THIRD,
+  OTHER_TIMING.LAST_THIRD,
+  OTHER_TIMING.IMSAK,
+]);
+const canRemind = (name: ListedTime): name is OtherTimingId => REMINDS.has(name);
+
+const LABEL_KEY: Record<ListedTime, string> = {
+  ...OTHER_TIME_LABEL_KEY,
+  [OTHER_TIMING.ISHRAQ]: "notification.otherTiming.ishraq.label",
+  [OTHER_TIMING.DUHA]: "notification.otherTiming.duha.label",
+};
+
+const NIGHT_NOTE_KEY: Record<AladhanMidnightModeId, string> = {
+  [MIDNIGHT_MODE.STANDARD]: "notification.otherTiming.group.night.description.standard",
+  [MIDNIGHT_MODE.JAFARI]: "notification.otherTiming.group.night.description.jafari",
+};
+
+// Sunrise when closed; opened, every time, with a switch where it can remind.
 export const OtherTimes = () => {
   const { t } = useTranslation();
   const { day } = useShownDay();
   const clock = useClockTime();
+  const access = useNotificationAccess();
+  const { blocked } = access;
+  const reminders = useNotificationStore((state) => state.otherTimingNotifications);
+  const duhaTime = useNotificationStore((state) => state.duhaTime);
+  const setReminder = useNotificationStore((state) => state.updateOtherTimingNotification);
+  const midnightMode =
+    useProviderSettingsStore((state) => state.allSettings[state.currentProviderId]?.midnightMode) ??
+    MIDNIGHT_MODE.STANDARD;
+  const first = useRef<ViewInstance>(null);
+  useFocusWhenUnblocked(blocked, first);
 
   if (!day) return null;
 
-  const timeOf = (name: OtherTimingName) => clock(parseISO(day.otherTimings[name]), day.timezone);
+  const timeOf = (name: ListedTime) => {
+    const time = canRemind(name)
+      ? otherTimingTime(name, day, duhaTime)
+      : parseISO(day.otherTimings[name]);
+    return time ? clock(time, day.timezone) : null;
+  };
 
-  const row = (name: OtherTimingName) => {
-    const label = t(OTHER_TIME_LABEL_KEY[name]);
-    const { shown, spoken } = timeOf(name);
+  const plainRow = (name: ListedTime, label: string, face: { shown: string; spoken: string }) => (
+    <HStack
+      key={name}
+      accessible
+      accessibilityLabel={t("a11y.join", { first: label, second: face.spoken })}
+      alignItems="center"
+      justifyContent="space-between"
+      gap="$3"
+      minHeight="$9">
+      <Text size="md" typography="helper" color="$mutedSky" flexShrink={1}>
+        {label}
+      </Text>
+      <Text size="md" fontWeight="600" numeric color="$fg">
+        {face.shown}
+      </Text>
+    </HStack>
+  );
+
+  const row = (name: ListedTime) => {
+    const face = timeOf(name);
+    if (!face) return null;
+    const label = t(LABEL_KEY[name]);
+    if (blocked || !canRemind(name)) return plainRow(name, label, face);
     return (
-      <HStack
+      <SwitchGroup
         key={name}
-        accessible
-        accessibilityLabel={t("a11y.join", { first: label, second: spoken })}
-        alignItems="center"
-        justifyContent="space-between"
-        gap="$3"
-        minHeight="$9">
-        <Text size="md" typography="helper" color="$mutedSky" flexShrink={1}>
-          {label}
-        </Text>
-        <Text size="md" fontWeight="600" numeric color="$fg">
-          {shown}
-        </Text>
-      </HStack>
+        ref={name === firstReminder ? first : undefined}
+        label={label}
+        spokenLabel={t("a11y.otherTimes.reminder", { name: label })}
+        summary={face.shown}
+        // In words: Arabic VoiceOver rewrites clock digits.
+        spokenSummary={face.spoken}
+        hint={t("a11y.otherTimes.reminderHint")}
+        value={reminders[name]}
+        onValueChange={(on) => void setReminder(name, on)}>
+        {name === OTHER_TIMING.DUHA ? <DuhaTimeChoice day={day} /> : null}
+      </SwitchGroup>
     );
   };
 
   const sunriseLabel = t(OTHER_TIME_LABEL_KEY[OTHER_TIMING.SUNRISE]);
-  const sunrise = timeOf(OTHER_TIMING.SUNRISE);
+  const sunrise = clock(parseISO(day.otherTimings[OTHER_TIMING.SUNRISE]), day.timezone);
   // Sunrise stays in sight on the closed row; the drawn pair reads as one line.
   const summary = {
     spoken: t("a11y.join", { first: sunriseLabel, second: sunrise.spoken }),
@@ -59,9 +134,23 @@ export const OtherTimes = () => {
     ),
   };
 
+  const listed: ListedTime[] = [...MORNING_TIMES, ...todayOtherTimes(day)];
+  // Focus lands on the first switch drawn; a time missing today draws no row.
+  const firstReminder = listed.find((name) => canRemind(name) && timeOf(name));
+
   return (
     <Disclosure title={t("otherTimings.title")} quiet summary={summary}>
-      <VStack paddingBottom="$2">{todayOtherTimes(day).map(row)}</VStack>
+      <VStack gap="$1" paddingBottom="$2">
+        <NotificationAccessCallout
+          access={access}
+          notAsked={t("otherTimes.permission.notAsked")}
+          denied={t("otherTimes.permission.denied")}
+        />
+        <VStack>{listed.map(row)}</VStack>
+        <Text size="sm" typography="helper" color="$mutedSky" paddingTop="$2">
+          {t(NIGHT_NOTE_KEY[midnightMode])}
+        </Text>
+      </VStack>
     </Disclosure>
   );
 };

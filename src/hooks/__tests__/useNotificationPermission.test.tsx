@@ -4,6 +4,7 @@ import { act, renderHook, waitFor } from "@testing-library/react-native";
 
 import { useNotificationPermission } from "@/hooks/useNotificationPermission";
 import { AppLogger } from "@/utils/appLogger";
+import { askNotificationPermission } from "@/utils/notificationAccess";
 import * as notifications from "@/utils/notifications";
 
 type Listener = (state: AppStateStatus) => void;
@@ -64,5 +65,24 @@ describe("useNotificationPermission", () => {
     await waitFor(() => expect(check).toHaveBeenCalledTimes(2));
     expect(result.current).toBe(PermissionStatus.DENIED);
     expect(logError).toHaveBeenCalledTimes(1);
+  });
+
+  // Two readers of one permission: a prompt answered through one updates both.
+  it("reads the permission again in every reader after an in-app prompt", async () => {
+    const check = jest
+      .spyOn(notifications, "checkPermissions")
+      .mockResolvedValue({ status: PermissionStatus.UNDETERMINED });
+    jest
+      .spyOn(notifications, "requestNotificationPermission")
+      .mockResolvedValue({ status: PermissionStatus.GRANTED });
+    const first = await renderHook(() => useNotificationPermission());
+    const second = await renderHook(() => useNotificationPermission());
+    await waitFor(() => expect(second.result.current).toBe(PermissionStatus.UNDETERMINED));
+
+    check.mockResolvedValue({ status: PermissionStatus.GRANTED });
+    await act(() => askNotificationPermission());
+
+    await waitFor(() => expect(first.result.current).toBe(PermissionStatus.GRANTED));
+    expect(second.result.current).toBe(PermissionStatus.GRANTED);
   });
 });

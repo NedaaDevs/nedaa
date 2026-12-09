@@ -54,6 +54,7 @@ describe("getSoundChoices", () => {
       value: "custom_a",
       label: "Sound custom_a",
       previewSource: "content://media/custom_a",
+      customSoundId: "custom_a",
     });
   });
 });
@@ -80,6 +81,7 @@ describe("getAlarmSoundChoices", () => {
       value: sound.contentUri,
       label: sound.name,
       previewSource: sound.contentUri,
+      customSoundId: sound.id,
     });
   });
 

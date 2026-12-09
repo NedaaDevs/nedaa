@@ -291,6 +291,21 @@ const ONE_RENDERER: readonly Rule[] = [
       },
     ],
   },
+  // The prayer sheet, Other Times and the reminder screens offer one way to allow alerts.
+  {
+    concept: "the way to allow notifications",
+    shows:
+      /"alerts\.permission\.allow"|"notification\.permission\.openSettings"|\buseNotificationAccess\(/,
+    within: /^(app|components|hooks)\//,
+    drawsWith: /\buseNotificationAccess\(/,
+    // The hook alone words the action and picks the prompt or the phone's settings.
+    never: /"alerts\.permission\.allow"|"notification\.permission\.openSettings"/,
+    home: "hooks/useNotificationAccess.ts",
+    fails: {
+      path: "components/settings/Fixture.tsx",
+      text: 'const label = t("alerts.permission.allow");',
+    },
+  },
   // The options row and the speed list write a speed alike.
   {
     concept: "a playback speed",
@@ -891,14 +906,12 @@ const ONE_RENDERER: readonly Rule[] = [
       text: "new Date(day.created_at).toLocaleDateString()",
     },
   },
-  // A file that plays a sound sample draws SoundPreview. The two files
-  // `within` leaves out draw their own control through useSoundPreview.
+  // A file that plays a sound sample draws SoundPreview.
   {
     concept: "a sound's play and stop control",
     shows:
       /\bsoundPreviewManager\.playSource\(|\bpreviewSource\b|\buseSoundPreview\(|<SoundPreviewButton\b/,
-    within:
-      /^(?!components\/(NotificationQuickSetup|PrayerCustomizationModal)\.tsx$)(app|components|hooks)\//,
+    within: /^(app|components|hooks)\//,
     drawsWith: /<SoundPreview\b/,
     home: "components/ui/sound-preview/index.tsx",
   },

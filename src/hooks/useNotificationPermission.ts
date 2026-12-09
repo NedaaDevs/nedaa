@@ -1,18 +1,20 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { PermissionStatus } from "expo-notifications";
 
 import { useAppVisibility } from "@/hooks/useAppVisibility";
 import { AppLogger } from "@/utils/appLogger";
+import { readPromptsAnswered, subscribeToPermissionPrompts } from "@/utils/notificationAccess";
 import { checkPermissions } from "@/utils/notifications";
 
 const log = AppLogger.create("notifications");
 
 /**
- * The phone's notification permission, read on mount and on each return; null
- * until a read succeeds. A failed read keeps the last status read.
+ * The phone's notification permission, read on mount, on each return and after
+ * each in-app prompt; null until a read succeeds. A failed read keeps the last status read.
  */
 export const useNotificationPermission = () => {
   const { becameActiveAt } = useAppVisibility();
+  const promptsAnswered = useSyncExternalStore(subscribeToPermissionPrompts, readPromptsAnswered);
   const [status, setStatus] = useState<PermissionStatus | null>(null);
 
   useEffect(() => {
@@ -31,7 +33,7 @@ export const useNotificationPermission = () => {
     return () => {
       live = false;
     };
-  }, [becameActiveAt]);
+  }, [becameActiveAt, promptsAnswered]);
 
   return status;
 };

@@ -3,7 +3,9 @@ import { Platform } from "react-native";
 import { BellMinus, Users, type LucideIcon } from "lucide-react-native";
 
 import { ChoiceCaption } from "@/components/alarm/ChoiceCaption";
+import { FullPlaybackGroup } from "@/components/prayer-detail/FullPlaybackGroup";
 import { SEGMENTED_FORM, SegmentedChoice } from "@/components/ui/segmented-choice";
+import { addSoundSheet } from "@/components/AddCustomSoundModal";
 import { SoundPicker } from "@/components/ui/sound-picker";
 import { SwitchGroup } from "@/components/ui/switch-group";
 import { VStack } from "@/components/ui/vstack";
@@ -85,6 +87,7 @@ export const TimedAlertGroup = ({
         />
       </VStack>
       <SoundPicker
+        addSheet={addSoundSheet}
         label={t("notification.sound")}
         options={sounds}
         value={config.sound}
@@ -99,6 +102,7 @@ export const TimedAlertGroup = ({
           onValueChange={(vibration) => update(type, NOTIFICATION_FIELD.VIBRATION, vibration)}
         />
       ) : null}
+      {type === NOTIFICATION_TYPE.IQAMA ? <FullPlaybackGroup type={type} /> : null}
     </SwitchGroup>
   );
 };

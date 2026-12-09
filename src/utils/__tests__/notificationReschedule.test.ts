@@ -1,4 +1,5 @@
 import { TASK_RESULT } from "@/constants/BackgroundTask";
+import { SchedulingSkipReason } from "@/enums/notifications";
 import { shouldForceReschedule, summarizeSchedulingResult } from "@/utils/notificationReschedule";
 
 describe("shouldForceReschedule", () => {
@@ -19,18 +20,18 @@ describe("summarizeSchedulingResult", () => {
       summarizeSchedulingResult({
         success: false,
         scheduledCount: 0,
-        skipReason: "permissionNotGranted",
+        skipReason: SchedulingSkipReason.PERMISSION_NOT_GRANTED,
       })
     ).toEqual({ result: TASK_RESULT.SKIPPED, details: "nothing scheduled: permissionNotGranted" });
 
-    // notifications disabled reports success:true but is still a skip
+    // a pending switch removal reports success:true but is still a skip
     expect(
       summarizeSchedulingResult({
         success: true,
         scheduledCount: 0,
-        skipReason: "notificationsDisabled",
+        skipReason: SchedulingSkipReason.ALERTS_SWITCH_PENDING,
       })
-    ).toEqual({ result: TASK_RESULT.SKIPPED, details: "nothing scheduled: notificationsDisabled" });
+    ).toEqual({ result: TASK_RESULT.SKIPPED, details: "nothing scheduled: alertsSwitchPending" });
   });
 
   it("maps a failure to a failed entry with the error message", () => {
