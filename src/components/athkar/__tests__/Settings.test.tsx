@@ -1,4 +1,5 @@
 import { Alert } from "react-native";
+import { PermissionStatus } from "expo-notifications";
 import { act, fireEvent, screen, userEvent, within } from "@testing-library/react-native";
 
 import Settings from "@/components/athkar/Settings";
@@ -26,6 +27,11 @@ const mockReminders = {
 };
 
 const mockPush = jest.fn();
+// The phone's answer, set per test; allowed unless a test says otherwise.
+const mockPermission: { status: PermissionStatus } = { status: PermissionStatus.GRANTED };
+jest.mock("@/hooks/useNotificationPermission", () => ({
+  useNotificationPermission: () => mockPermission.status,
+}));
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock("react-native-safe-area-context", () =>
   jest.requireActual("@/test-helpers/safeAreaMock")
@@ -375,5 +381,42 @@ describe("Athkar settings short version", () => {
 
     expect(shortVersionText()).toContain(t("settings.athkar.shortVersion.thikir"));
     expect(shortVersionText()).not.toMatch(otherScript);
+  });
+});
+
+describe("Athkar settings without notifications", () => {
+  afterEach(() => {
+    mockPermission.status = PermissionStatus.GRANTED;
+  });
+
+  it.each([
+    [
+      PermissionStatus.UNDETERMINED,
+      "alerts.permission.reminders.notAsked",
+      "alerts.permission.allow",
+    ],
+    [
+      PermissionStatus.DENIED,
+      "alerts.permission.reminders.denied",
+      "notification.permission.openSettings",
+    ],
+  ])("shows one note in place of both reminders when %s", async (status, body, action) => {
+    mockPermission.status = status;
+    await renderWithTheme(<Settings />);
+
+    expect(screen.getByText(t(body))).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: t(action) })).toBeOnTheScreen();
+    for (const period of [ATHKAR_TYPE.MORNING, ATHKAR_TYPE.EVENING]) {
+      expect(screen.queryByText(t(`settings.athkar.notifications.${period}.title`))).toBeNull();
+    }
+    expect(screen.queryByText(t("settings.athkar.notifications.time"))).toBeNull();
+  });
+
+  it("keeps the other settings in view", async () => {
+    mockPermission.status = PermissionStatus.DENIED;
+    await renderWithTheme(<Settings />);
+
+    expect(screen.getByText(t("settings.athkar.shortVersion.title"))).toBeOnTheScreen();
+    expect(mockReminders.updateAthkarNotificationSetting).not.toHaveBeenCalled();
   });
 });

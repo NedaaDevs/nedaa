@@ -27,6 +27,8 @@ import { LIST_ROW_VARIANT, ListRow } from "@/components/ui/list-row";
 import { Section } from "@/components/ui/section";
 import { SoundPicker } from "@/components/ui/sound-picker";
 import { SwitchGroup } from "@/components/ui/switch-group";
+import { addSoundSheet } from "@/components/AddCustomSoundModal";
+import { NotificationAccessCallout } from "@/components/NotificationAccessCallout";
 
 // Stores
 import { useQadaStore } from "@/stores/qada";
@@ -47,6 +49,8 @@ import {
 
 // Hooks
 import { useHaptic } from "@/hooks/useHaptic";
+import { useFocusWhenUnblocked, useNotificationAccess } from "@/hooks/useNotificationAccess";
+import { useLayoutFocus } from "@/hooks/useLayoutFocus";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { SECTION_KIND } from "@/constants/Section";
 import type { QadaNotificationConfig } from "@/types/notification";
@@ -98,6 +102,10 @@ const QadaSettings = () => {
   const { settings } = useNotificationStore();
   const { customSounds } = useCustomSoundsStore();
   const timezone = useLocationStore((state) => state.locationDetails.timezone);
+  const notifications = useNotificationAccess();
+  // Once allowed, the pressed button is gone; the reader lands on the form.
+  const reminderTitle = useLayoutFocus();
+  useFocusWhenUnblocked(notifications.blocked, reminderTitle.ref);
 
   // Local state
   const [tempReminderType, setTempReminderType] = useState<QadaReminderType>(reminderType);
@@ -256,175 +264,191 @@ const QadaSettings = () => {
           }}>
           <SkyOccluder column>
             <ScreenContent gap="$section" paddingTop="$6" paddingBottom="$4">
-              <Section title={t("qada.reminderType")} kind={SECTION_KIND.LABEL}>
-                <ChoiceGroup label={t("qada.reminderType")} variant={LIST_ROW_VARIANT.GROUPED}>
-                  {REMINDER_TYPES.map((option) => {
-                    const selected = tempReminderType === option.value;
-                    return (
-                      <ChoiceRow
-                        key={option.value}
-                        title={t(option.label)}
-                        selected={selected}
-                        onPress={() => {
-                          setTempReminderType(option.value);
-                          setCheckedAt(new Date());
-                        }}
-                        leading={
-                          <Icon
-                            as={option.icon}
-                            size="md"
-                            color={selected ? "$accent" : "$muted"}
+              {/* The reminder shows only when it can arrive; its stored values wait. */}
+              <NotificationAccessCallout
+                access={notifications}
+                notAsked={t("alerts.permission.reminders.notAsked")}
+                denied={t("alerts.permission.reminders.denied")}
+              />
+              {notifications.blocked ? null : (
+                <>
+                  <Section
+                    title={t("qada.reminderType")}
+                    kind={SECTION_KIND.LABEL}
+                    titleFocus={reminderTitle}>
+                    <ChoiceGroup label={t("qada.reminderType")} variant={LIST_ROW_VARIANT.GROUPED}>
+                      {REMINDER_TYPES.map((option) => {
+                        const selected = tempReminderType === option.value;
+                        return (
+                          <ChoiceRow
+                            key={option.value}
+                            title={t(option.label)}
+                            selected={selected}
+                            onPress={() => {
+                              setTempReminderType(option.value);
+                              setCheckedAt(new Date());
+                            }}
+                            leading={
+                              <Icon
+                                as={option.icon}
+                                size="md"
+                                color={selected ? "$accent" : "$muted"}
+                              />
+                            }
                           />
-                        }
-                      />
-                    );
-                  })}
-                </ChoiceGroup>
+                        );
+                      })}
+                    </ChoiceGroup>
 
-                {/* Ramadan Days Configuration */}
-                {tempReminderType === QADA_REMINDER_TYPE.RAMADAN && (
-                  <Card gap="$2">
-                    <HStack alignItems="center" justifyContent="space-between" gap="$3">
-                      <Text size="sm" fontWeight="500" color="$fg" flexShrink={1}>
-                        {t("qada.daysBeforeRamadan")}
-                      </Text>
-                      <Text size="xs" color="$muted">
-                        {formatNumberToLocale(String(QADA_REMINDER_DAYS.MIN))}-
-                        {formatNumberToLocale(t("qada.days", { count: QADA_REMINDER_DAYS.MAX }))}
-                      </Text>
-                    </HStack>
-                    <Input
-                      size="lg"
-                      textAlign="center"
-                      accessibilityLabel={t("qada.daysBeforeRamadan")}
-                      accessibilityHint={daysError ?? undefined}
-                      value={formatNumberToLocale(tempReminderDaysText)}
-                      onChangeText={onDaysChange}
-                      onBlur={onDaysBlur}
-                      keyboardType="numeric"
-                      invalid={daysError !== null}
-                      maxLength={3}
-                      placeholder={formatNumberToLocale(String(QADA_REMINDER_DAYS.DEFAULT))}
-                    />
-                    {daysError && <ErrorLine message={daysError} announce />}
-                  </Card>
-                )}
-
-                {/* Custom Date Configuration */}
-                {tempReminderType === QADA_REMINDER_TYPE.CUSTOM && (
-                  <VStack gap="$2">
-                    <ListGroup>
-                      <ListRow
-                        variant={LIST_ROW_VARIANT.GROUPED}
-                        icon={CalendarDays}
-                        title={t("qada.customDate")}
-                        status={customDateShown}
-                        onPress={() => setShowDatePicker(true)}
-                      />
-                    </ListGroup>
-                    {customDatePassed && <ErrorLine message={t("qada.dateInPast")} announce />}
-
-                    {/* Date Picker Modal */}
-                    {showDatePicker && (
-                      <DateTimePicker
-                        value={
-                          tempCustomDate && new Date(tempCustomDate) >= earliestDate
-                            ? new Date(tempCustomDate)
-                            : earliestDate
-                        }
-                        minimumDate={earliestDate}
-                        mode="date"
-                        display="spinner"
-                        locale={appStore.getState().locale}
-                        onValueChange={(_event, selectedDate) => {
-                          setShowDatePicker(false);
-                          setTempCustomDate(customDateFromPicker(selectedDate));
-                          setCheckedAt(new Date());
-                        }}
-                        onDismiss={() => setShowDatePicker(false)}
-                      />
-                    )}
-                  </VStack>
-                )}
-
-                {/* Privacy Mode */}
-                {tempReminderType !== QADA_REMINDER_TYPE.NONE && (
-                  <VStack gap="$2">
-                    <ListGroup>
-                      <SwitchGroup
-                        variant={LIST_ROW_VARIANT.GROUPED}
-                        icon={tempPrivacyMode ? EyeOff : Eye}
-                        label={t("qada.privacyMode")}
-                        summary={
-                          tempPrivacyMode ? t("qada.privacyEnabled") : t("qada.privacyDisabled")
-                        }
-                        value={tempPrivacyMode}
-                        onValueChange={setTempPrivacyMode}
-                      />
-                    </ListGroup>
-
-                    {/* Privacy Example */}
-                    <Card variant="outline" size="sm" gap="$1">
-                      <Text size="xs" fontWeight="500" color="$muted">
-                        {tempPrivacyMode ? t("qada.privacyEnabled") : t("qada.privacyDisabled")} -{" "}
-                        {t("qada.notificationPreview")}
-                      </Text>
-                      <Text size="sm" color="$fg">
-                        {tempPrivacyMode
-                          ? t("notification.qada.bodyPrivacy")
-                          : formatNumberToLocale(
-                              t("notification.qada.bodyWithCount", { count: remaining })
+                    {/* Ramadan Days Configuration */}
+                    {tempReminderType === QADA_REMINDER_TYPE.RAMADAN && (
+                      <Card gap="$2">
+                        <HStack alignItems="center" justifyContent="space-between" gap="$3">
+                          <Text size="sm" fontWeight="500" color="$fg" flexShrink={1}>
+                            {t("qada.daysBeforeRamadan")}
+                          </Text>
+                          <Text size="xs" color="$muted">
+                            {formatNumberToLocale(String(QADA_REMINDER_DAYS.MIN))}-
+                            {formatNumberToLocale(
+                              t("qada.days", { count: QADA_REMINDER_DAYS.MAX })
                             )}
-                      </Text>
-                    </Card>
-                  </VStack>
-                )}
-              </Section>
+                          </Text>
+                        </HStack>
+                        <Input
+                          size="lg"
+                          textAlign="center"
+                          accessibilityLabel={t("qada.daysBeforeRamadan")}
+                          accessibilityHint={daysError ?? undefined}
+                          value={formatNumberToLocale(tempReminderDaysText)}
+                          onChangeText={onDaysChange}
+                          onBlur={onDaysBlur}
+                          keyboardType="numeric"
+                          invalid={daysError !== null}
+                          maxLength={3}
+                          placeholder={formatNumberToLocale(String(QADA_REMINDER_DAYS.DEFAULT))}
+                        />
+                        {daysError && <ErrorLine message={daysError} announce />}
+                      </Card>
+                    )}
 
-              {/* Sound & Vibration */}
-              {tempReminderType !== QADA_REMINDER_TYPE.NONE && (
-                <Section title={t("notification.soundAndVibration")} kind={SECTION_KIND.LABEL}>
-                  <Card>
-                    <SoundPicker
-                      label={t("notification.sound")}
-                      options={soundChoices}
-                      value={tempQadaSound}
-                      onChange={(sound) =>
-                        setTempQadaSound(sound as QadaNotificationConfig["sound"])
-                      }
-                    />
-                  </Card>
-                  <ListGroup>
-                    <SwitchGroup
-                      variant={LIST_ROW_VARIANT.GROUPED}
-                      icon={Vibrate}
-                      label={t("notification.vibration")}
-                      value={tempQadaVibration}
-                      onValueChange={setTempQadaVibration}
-                    />
-                  </ListGroup>
-                </Section>
+                    {/* Custom Date Configuration */}
+                    {tempReminderType === QADA_REMINDER_TYPE.CUSTOM && (
+                      <VStack gap="$2">
+                        <ListGroup>
+                          <ListRow
+                            variant={LIST_ROW_VARIANT.GROUPED}
+                            icon={CalendarDays}
+                            title={t("qada.customDate")}
+                            status={customDateShown}
+                            onPress={() => setShowDatePicker(true)}
+                          />
+                        </ListGroup>
+                        {customDatePassed && <ErrorLine message={t("qada.dateInPast")} announce />}
+
+                        {/* Date Picker Modal */}
+                        {showDatePicker && (
+                          <DateTimePicker
+                            value={
+                              tempCustomDate && new Date(tempCustomDate) >= earliestDate
+                                ? new Date(tempCustomDate)
+                                : earliestDate
+                            }
+                            minimumDate={earliestDate}
+                            mode="date"
+                            display="spinner"
+                            locale={appStore.getState().locale}
+                            onValueChange={(_event, selectedDate) => {
+                              setShowDatePicker(false);
+                              setTempCustomDate(customDateFromPicker(selectedDate));
+                              setCheckedAt(new Date());
+                            }}
+                            onDismiss={() => setShowDatePicker(false)}
+                          />
+                        )}
+                      </VStack>
+                    )}
+
+                    {/* Privacy Mode */}
+                    {tempReminderType !== QADA_REMINDER_TYPE.NONE && (
+                      <VStack gap="$2">
+                        <ListGroup>
+                          <SwitchGroup
+                            variant={LIST_ROW_VARIANT.GROUPED}
+                            icon={tempPrivacyMode ? EyeOff : Eye}
+                            label={t("qada.privacyMode")}
+                            summary={
+                              tempPrivacyMode ? t("qada.privacyEnabled") : t("qada.privacyDisabled")
+                            }
+                            value={tempPrivacyMode}
+                            onValueChange={setTempPrivacyMode}
+                          />
+                        </ListGroup>
+
+                        {/* Privacy Example */}
+                        <Card variant="outline" size="sm" gap="$1">
+                          <Text size="xs" fontWeight="500" color="$muted">
+                            {tempPrivacyMode ? t("qada.privacyEnabled") : t("qada.privacyDisabled")}{" "}
+                            - {t("qada.notificationPreview")}
+                          </Text>
+                          <Text size="sm" color="$fg">
+                            {tempPrivacyMode
+                              ? t("notification.qada.bodyPrivacy")
+                              : formatNumberToLocale(
+                                  t("notification.qada.bodyWithCount", { count: remaining })
+                                )}
+                          </Text>
+                        </Card>
+                      </VStack>
+                    )}
+                  </Section>
+
+                  {/* Sound & Vibration */}
+                  {tempReminderType !== QADA_REMINDER_TYPE.NONE && (
+                    <Section title={t("notification.soundAndVibration")} kind={SECTION_KIND.LABEL}>
+                      <Card>
+                        <SoundPicker
+                          label={t("notification.sound")}
+                          options={soundChoices}
+                          addSheet={addSoundSheet}
+                          value={tempQadaSound}
+                          onChange={(sound) =>
+                            setTempQadaSound(sound as QadaNotificationConfig["sound"])
+                          }
+                        />
+                      </Card>
+                      <ListGroup>
+                        <SwitchGroup
+                          variant={LIST_ROW_VARIANT.GROUPED}
+                          icon={Vibrate}
+                          label={t("notification.vibration")}
+                          value={tempQadaVibration}
+                          onValueChange={setTempQadaVibration}
+                        />
+                      </ListGroup>
+                    </Section>
+                  )}
+
+                  {/* Save Button */}
+                  <Button
+                    intent="primary"
+                    size="lg"
+                    width="100%"
+                    disabled={
+                      isSavingSettings ||
+                      // Each error holds Save back only while its field shows.
+                      (tempReminderType === QADA_REMINDER_TYPE.RAMADAN && daysError !== null) ||
+                      (tempReminderType === QADA_REMINDER_TYPE.CUSTOM && customDatePassed)
+                    }
+                    onPress={handleSave}
+                    accessibilityLabel={t("common.save")}>
+                    {isSavingSettings ? (
+                      <Button.Spinner />
+                    ) : (
+                      <Button.Text>{t("common.save")}</Button.Text>
+                    )}
+                  </Button>
+                </>
               )}
-
-              {/* Save Button */}
-              <Button
-                intent="primary"
-                size="lg"
-                width="100%"
-                disabled={
-                  isSavingSettings ||
-                  // Each error holds Save back only while its field shows.
-                  (tempReminderType === QADA_REMINDER_TYPE.RAMADAN && daysError !== null) ||
-                  (tempReminderType === QADA_REMINDER_TYPE.CUSTOM && customDatePassed)
-                }
-                onPress={handleSave}
-                accessibilityLabel={t("common.save")}>
-                {isSavingSettings ? (
-                  <Button.Spinner />
-                ) : (
-                  <Button.Text>{t("common.save")}</Button.Text>
-                )}
-              </Button>
             </ScreenContent>
           </SkyOccluder>
         </SkyScrollView>

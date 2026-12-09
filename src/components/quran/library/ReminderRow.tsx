@@ -9,16 +9,13 @@ import { Switch } from "@/components/ui/switch";
 import { ReminderTimeSheet } from "@/components/quran/sheets/ReminderTimeSheet";
 import { useQuranChromeColors } from "@/hooks/useQuranChromeColors";
 import { useQuranRemindersStore } from "@/stores/quranReminders";
-import { ensureReminderPermission } from "@/hooks/useReminderPermission";
-import { applyReminderToggle } from "@/utils/reminders/applyReminderToggle";
 import { computeNextOccurrence } from "@/utils/reminders/computeNextOccurrence";
 import { formatTime12Hour } from "@/utils/date";
 import type { QuranReminder } from "@/types/quranReminders";
 
 // One Quran reminder as a card: an icon, its schedule, a switch to arm it, and —
 // once on — an editable time pill plus the next fire date as the non-colour state
-// cue. Enabling primes notification permission first and reverts to a recovery
-// hint if the OS denies it.
+// cue. Its list shows it only while notifications are allowed.
 export const ReminderRow = ({ reminder }: { reminder: QuranReminder }) => {
   const { t, i18n } = useTranslation();
   const chrome = useQuranChromeColors();
@@ -26,15 +23,6 @@ export const ReminderRow = ({ reminder }: { reminder: QuranReminder }) => {
   const setTime = useQuranRemindersStore((s) => s.setTime);
 
   const [showTimePicker, setShowTimePicker] = useState(false);
-  const [denied, setDenied] = useState(false);
-
-  const handleToggle = async (next: boolean) => {
-    const result = await applyReminderToggle(next, {
-      ensure: ensureReminderPermission,
-      setEnabled: (enabled) => setEnabled(reminder.id, enabled),
-    });
-    setDenied(result.denied);
-  };
 
   const handleTimeChange = (hour: number, minute: number) => {
     setTime(reminder.id, hour, minute);
@@ -85,7 +73,7 @@ export const ReminderRow = ({ reminder }: { reminder: QuranReminder }) => {
 
         <Switch
           value={reminder.enabled}
-          onValueChange={handleToggle}
+          onValueChange={(next) => void setEnabled(reminder.id, next)}
           accessibilityLabel={t("a11y.quran.reminders.toggle")}
         />
       </XStack>
@@ -116,12 +104,6 @@ export const ReminderRow = ({ reminder }: { reminder: QuranReminder }) => {
             </Pressable>
           </XStack>
         </YStack>
-      )}
-
-      {denied && (
-        <Text fontSize={12} color={chrome.accentWarning}>
-          {t("quran.reminders.permission.denied")}
-        </Text>
       )}
 
       <ReminderTimeSheet

@@ -703,6 +703,8 @@
   "alerts.permission.denied.title": "Notifications aren't allowed",
   "alerts.permission.notAsked.body": "Allow them to get the Athan and reminders for this prayer.",
   "alerts.permission.notAsked.title": "Notifications aren't allowed yet",
+  "alerts.permission.reminders.denied": "Notifications aren't allowed. Allow them in your phone's settings to get these reminders.",
+  "alerts.permission.reminders.notAsked": "Allow notifications to get these reminders.",
   "athkar.audio.cellularNote": "Streaming over cellular data",
   "athkar.audio.downloaded": "Downloaded",
   "athkar.audio.downloadFailed_one": "{{count}} audio file couldn't be downloaded",
