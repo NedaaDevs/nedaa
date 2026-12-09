@@ -4,6 +4,8 @@ import { PlatformType, type PlatformTypeValue } from "@/enums/app";
 export const BLUR_MIN_ANDROID_API = 31;
 
 export const MATERIAL_SURFACE = {
+  /** The system's Liquid Glass, iOS 26 and later. */
+  GLASS: "glass",
   BLUR: "blur",
   OPAQUE: "opaque",
 } as const;
@@ -16,6 +18,8 @@ type SurfaceInput = {
   reduceTransparency: boolean;
   /** Android blurs only a view it is handed; without one it draws no blur. */
   hasBlurTarget: boolean;
+  /** The device draws Liquid Glass and the material takes it. */
+  liquidGlass: boolean;
 };
 
 export const chooseMaterialSurface = ({
@@ -23,8 +27,10 @@ export const chooseMaterialSurface = ({
   apiLevel,
   reduceTransparency,
   hasBlurTarget,
+  liquidGlass,
 }: SurfaceInput): MaterialSurface => {
   if (reduceTransparency) return MATERIAL_SURFACE.OPAQUE;
+  if (platform === PlatformType.IOS && liquidGlass) return MATERIAL_SURFACE.GLASS;
   if (platform === PlatformType.ANDROID && (apiLevel < BLUR_MIN_ANDROID_API || !hasBlurTarget)) {
     return MATERIAL_SURFACE.OPAQUE;
   }

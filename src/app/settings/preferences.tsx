@@ -23,6 +23,7 @@ import { BACK_DESTINATION, type BackDestination } from "@/constants/BackDestinat
 import { CLOCK_FORMAT, NUMERAL_STYLE } from "@/constants/Preferences";
 import { SECTION_KIND } from "@/constants/Section";
 import { tabItem } from "@/constants/TabBar";
+import { tabIcon } from "@/components/ui/tab-bar-item/tabIcon";
 import { OpeningTab } from "@/enums/app";
 import { useBarTabs } from "@/hooks/useBarTabs";
 import { useHaptic } from "@/hooks/useHaptic";
@@ -200,7 +201,7 @@ const PreferencesContent = () => {
                     onChange={preferences.setOpeningTab}
                     accessibilityLabel={t("settings.preferences.openingTab.title")}
                     label={(name) => t(tabItem(name).title)}
-                    icon={(name) => tabItem(name).icon}
+                    icon={tabIcon}
                   />
                 </VStack>
               </ListGroup>

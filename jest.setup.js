@@ -50,3 +50,17 @@ jest.mock("expo-sqlite/kv-store", () => {
   // A store with its own database file builds a SQLiteStorage.
   return { __esModule: true, default: storage(), SQLiteStorage: jest.fn(storage) };
 });
+
+// jest-expo's native-module stub reads as Liquid Glass being there, so every float
+// material would draw glass. jest is no iOS 26 device; a suite that tests the glass
+// mocks it again in its own file.
+jest.mock("expo-glass-effect", () => {
+  const { createElement } = jest.requireActual("react");
+  const { View } = jest.requireActual("react-native");
+  return {
+    GlassView: (props) => createElement(View, props),
+    GlassContainer: (props) => createElement(View, props),
+    isLiquidGlassAvailable: () => false,
+    isGlassEffectAPIAvailable: () => false,
+  };
+});

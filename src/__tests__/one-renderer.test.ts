@@ -401,6 +401,23 @@ const ONE_RENDERER: readonly Rule[] = [
     drawsWith: /\buseBarTabs\(/,
     home: "components/ui/tab-bar-item/index.tsx",
   },
+  // The bar and the opening-tab choice draw a tab's glyph from one map.
+  {
+    concept: "a bar tab's glyph",
+    shows: /\bSubhaGlyph\b|\btabIcon\b/,
+    within: /^(app|components)\/.*\.tsx$/,
+    drawsWith: /\buseBarTabs\(/,
+    home: "components/ui/icon/SubhaGlyph.tsx",
+    never: /\bSubhaGlyph\b/,
+    fails: [
+      { path: "components/athkar/Fixture.tsx", text: '<Icon as={SubhaGlyph} size="xl" />' },
+      { path: "app/Fixture.tsx", text: "<Icon as={tabIcon(name)} />" },
+      {
+        path: "app/Mixed.tsx",
+        text: 'const tabs = useBarTabs();\n<Icon as={SubhaGlyph} size="xl" />',
+      },
+    ],
+  },
   // The Text size preview and onboarding set text at a preset not yet chosen.
   {
     concept: "text at a preset other than the app's",

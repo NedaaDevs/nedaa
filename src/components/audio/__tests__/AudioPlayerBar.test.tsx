@@ -1,15 +1,19 @@
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, Platform, StyleSheet } from "react-native";
 import { screen, userEvent } from "@testing-library/react-native";
 
 import { AudioPlayerBar } from "@/components/audio/AudioPlayerBar";
+import { materialTintId } from "@/components/ui/material";
 import {
   AUDIO_PLAYER_PART,
+  AUDIO_PLAYER_SIZE,
   AUDIO_PLAYER_STATE,
   AUDIO_PROGRESS,
   AUDIO_SOURCE,
   TIMER_ITEM,
   TIMER_PART,
 } from "@/constants/AudioPlayer";
+import { NEDAA_LIGHT } from "@/constants/Palette";
+import { PlatformType } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { usePlaybackTimerStore } from "@/stores/playbackTimer";
 import { type AudioViewFields, failedView, liveView } from "@/test-helpers/audioPlayerView";
@@ -18,12 +22,39 @@ import { type AudioPlayerState } from "@/types/audioPlayer";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 
+const mockGlassViewId = "glass-view";
+let mockLiquidGlass = false;
+jest.mock("expo-glass-effect", () => {
+  const { createElement } = jest.requireActual("react");
+  const { View } = jest.requireActual("react-native");
+  return {
+    GlassView: (props: object) => createElement(View, { testID: mockGlassViewId, ...props }),
+    isLiquidGlassAvailable: () => mockLiquidGlass,
+    isGlassEffectAPIAvailable: () => mockLiquidGlass,
+  };
+});
+
+let mockReduceTransparency = false;
+jest.mock("@/hooks/useReduceTransparency", () => ({
+  useReduceTransparency: () => mockReduceTransparency,
+}));
+
+const originalOS = Platform.OS;
+const setOS = (os: string) =>
+  Object.defineProperty(Platform, "OS", { configurable: true, get: () => os });
+
 const t = i18n.t.bind(i18n);
 
 const viewIn = (state: AudioPlayerState, more: Partial<AudioViewFields> = {}) =>
   state === AUDIO_PLAYER_STATE.ERROR ? failedView(more) : liveView(state, more);
 
 const onOpen = jest.fn();
+
+afterEach(() => {
+  mockLiquidGlass = false;
+  mockReduceTransparency = false;
+  setOS(originalOS);
+});
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -43,6 +74,47 @@ describe("AudioPlayerBar", () => {
     expect(onOpen).toHaveBeenCalled();
     expect(screen.getByText("Surah Al-Kahf")).toBeOnTheScreen();
     expect(screen.getByText("Abdullah Al-Zahrani")).toBeOnTheScreen();
+  });
+
+  // Where the system draws glass, it shares the tab bar's glass.
+  it("sits on the tab bar's glass where the device draws it", async () => {
+    setOS(PlatformType.IOS);
+    mockLiquidGlass = true;
+    await renderWithTheme(
+      <AudioPlayerBar view={viewIn(AUDIO_PLAYER_STATE.PLAYING)} onOpen={onOpen} />
+    );
+
+    expect(screen.getByTestId(mockGlassViewId)).toBeOnTheScreen();
+    // The glass holds the toolbar; the card inside it draws no edge or fill.
+    expect(screen.getByTestId(AUDIO_PLAYER_PART.BAR).props).toMatchObject({
+      accessibilityRole: "toolbar",
+      accessibilityLabel: t("audioPlayer.group"),
+    });
+    const card = StyleSheet.flatten(screen.getByTestId(AUDIO_PLAYER_PART.BAR_CARD).props.style);
+    expect(card.borderTopWidth ?? 0).toBe(0);
+    expect(card.backgroundColor).toBeUndefined();
+  });
+
+  // Elsewhere it is the opaque raised card, edged in the outline colour.
+  it.each([
+    { name: "iOS without glass", os: PlatformType.IOS, glass: false, reduce: false },
+    { name: "Android", os: PlatformType.ANDROID, glass: false, reduce: false },
+    { name: "Reduce Transparency", os: PlatformType.IOS, glass: true, reduce: true },
+  ])("draws the opaque raised card on $name", async ({ os, glass, reduce }) => {
+    setOS(os);
+    mockLiquidGlass = glass;
+    mockReduceTransparency = reduce;
+    await renderWithTheme(
+      <AudioPlayerBar view={viewIn(AUDIO_PLAYER_STATE.PLAYING)} onOpen={onOpen} />
+    );
+
+    expect(screen.queryByTestId(mockGlassViewId)).toBeNull();
+    expect(screen.queryByTestId(materialTintId(AUDIO_PLAYER_PART.BAR))).toBeNull();
+    const style = StyleSheet.flatten(screen.getByTestId(AUDIO_PLAYER_PART.BAR).props.style);
+    expect(style).toMatchObject({
+      borderTopWidth: AUDIO_PLAYER_SIZE.BAR_EDGE,
+      backgroundColor: NEDAA_LIGHT.raised.hex,
+    });
   });
 
   it("pauses while playing and plays while paused, saying so", async () => {

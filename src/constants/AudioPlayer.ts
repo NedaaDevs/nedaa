@@ -22,6 +22,8 @@ export const AUDIO_PROGRESS = { TIME: "time", ITEMS: "items" } as const;
 /** Test ids for the shared player's parts. */
 export const AUDIO_PLAYER_PART = {
   BAR: "audio-player-bar",
+  /** The card inside the bar's glass; elsewhere the card is the bar. */
+  BAR_CARD: "audio-player-bar-card",
   BAR_BODY: "audio-player-bar-body",
   PLAY: "audio-player-play",
   SEEK_FILL: "audio-player-seek-fill",
@@ -35,6 +37,7 @@ export const AUDIO_PLAYER_PART = {
 export const AUDIO_PLAYER_SIZE = {
   BAR_HEIGHT: 64,
   BAR_MARK: 40,
+  /** The opaque card's edge, where the bar is not on glass. */
   BAR_EDGE: 1.5,
   BAR_LINE: 3,
   CONTROL: 44,

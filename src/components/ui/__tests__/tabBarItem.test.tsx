@@ -150,10 +150,10 @@ const bar = (selected: number) => (
 const renderBar = (selected = 0, { isRTL = false } = {}) =>
   renderWithTheme(bar(selected), { isRTL });
 
-const layOut = () =>
+const layOut = (width: number = TRACK_WIDTH) =>
   act(() =>
     fireEvent(screen.getByTestId(TAB_BAR_ITEM_PART.TRACK), "layout", {
-      nativeEvent: { layout: { x: 0, y: 0, width: TRACK_WIDTH, height: 64 } },
+      nativeEvent: { layout: { x: 0, y: 0, width, height: 64 } },
     })
   );
 
@@ -262,6 +262,31 @@ describe("TabBar", () => {
     expect(styleOfId(TAB_BAR_ITEM_PART.TRACK)).toMatchObject({ direction: "rtl" });
     expect(indicator()).toMatchObject({ start: PAD });
     expect(translateOf()).toBe(0 - index * TAB_WIDTH);
+  });
+
+  // The pill takes its width from its slot, so the slot can narrow it.
+  it("keeps the slot's insets on the slot and no fixed width on the pill", async () => {
+    await renderBar();
+
+    expect(styleOfId(TAB_BAR_ITEM_PART.SLOT)).toMatchObject({
+      marginStart: getTokenValue("$3.5", "space"),
+      marginEnd: getTokenValue("$3.5", "space"),
+    });
+    const track = styleOfId(TAB_BAR_ITEM_PART.TRACK);
+    for (const key of ["width", "maxWidth", "marginStart", "marginEnd", "marginBottom"]) {
+      expect(track).not.toHaveProperty(key);
+    }
+  });
+
+  it("re-measures the chosen tab when the pill narrows", async () => {
+    const NARROW = 200;
+    const narrowTab = (NARROW - 2 * PAD) / TABS.length;
+    await renderBar(2);
+    await layOut();
+    await layOut(NARROW);
+
+    expect(indicator()).toMatchObject({ width: narrowTab });
+    expect(translateOf()).toBe(2 * narrowTab);
   });
 
   it("follows the selection on the snap spring", async () => {
