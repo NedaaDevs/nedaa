@@ -1,16 +1,26 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { captureInto } from "./maestro-output.ts";
+import { sweepStale } from "./store-output.ts";
 import { DEVICE_MATRIX, type DeviceSpec } from "./device-matrix.ts";
 import { renderVariant, closeBrowser } from "./render-variant.ts";
 import { renderFeatureGraphic } from "./feature-graphic.ts";
 import {
+  SCREENS,
   SCREEN_KEYS,
+  SCREEN_STATE,
   fileStem,
+  isScreenKey,
+  parseScreensFilter,
   planFor,
+  rawMatrix,
+  readyCells,
   type PlanCell,
+  type ScreenEntry,
   type ScreenKey,
+  type Skipped,
   type TargetPlatform,
   type Variant,
 } from "./screenshot-plan.ts";
@@ -27,18 +37,18 @@ type PlatformConfig = {
   featurePath: (locale: "en" | "ar") => string;
 };
 
-const DEFAULT_SEED: Record<ScreenKey, string> = {
-  "prayer-times": "makkah-dhuhr-2h14m",
-  "reliable-alarms": "fajr-madinah-ringing",
-  athkar: "morning-3-of-10",
-  qibla: "istanbul-pointing-141",
-  privacy: "default",
-  qada: "missed-3-2-4-1-2",
-  quran: "al-kahf-page-293",
-  "athkar-with-audio": "track-2-at-1m14s",
-  tools: "default",
-  umrah: "sai-2-of-4",
-};
+function defaultSeed(screen: ScreenKey): string {
+  const { seed } = SCREENS[screen];
+  if (seed === null) throw new Error(`${screen} is drawn as text; it has no capture`);
+  return seed;
+}
+
+// An id no screen renders: a screen without a loading id has nothing to wait out.
+const NO_LOADING_ID = "shot-loading-none";
+
+function logSkipped(tag: string, skipped: readonly Skipped[]): void {
+  for (const { label, why } of skipped) console.log(`[${tag}] skip ${label}: ${why}`);
+}
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.resolve(SCRIPT_DIR, "..", "..");
@@ -192,35 +202,72 @@ function captureRaw(opts: {
   const { screen, locale, seed, deviceId, bootedUdid, platform, theme } = opts;
   const cfg = platformConfig(platform);
   const out = rawPath({ screen, locale, deviceId, platform, theme });
-  mkdirSync(path.dirname(out), { recursive: true });
-  // Maestro appends `.png`; pass the stem, read back with the extension.
-  const stem = out.replace(/\.png$/, "");
-
   const themeParam = theme ? `&theme=${theme}` : "";
   const url = `myapp://screenshot/${screen}?locale=${locale}&seed=${seed}${themeParam}`;
   const flowPath = path.join(SCRIPT_DIR, "flows", cfg.shotFlow);
   const readyId = `shot-ready-${screen}-${locale}`;
+  const entry: ScreenEntry = SCREENS[screen];
+  const contentId = (entry.state === SCREEN_STATE.READY && entry.content) || readyId;
+  const loadingId = (entry.state === SCREEN_STATE.READY && entry.loading) || NO_LOADING_ID;
 
-  shQuiet("maestro", [
-    "--device",
-    bootedUdid,
-    "test",
-    "-e",
-    `SCREENSHOT_URL=${url}`,
-    "-e",
-    `OUT_PATH=${stem}`,
-    "-e",
-    `READY_ID=${readyId}`,
-    flowPath,
-  ]);
-
-  if (!existsSync(out)) {
-    throw new Error(`Maestro did not produce ${out} — check the flow output above`);
-  }
+  captureInto(out, (scratch, stem) =>
+    shQuiet("maestro", [
+      "--device",
+      bootedUdid,
+      "test",
+      "--test-output-dir",
+      scratch,
+      "-e",
+      `SCREENSHOT_URL=${url}`,
+      "-e",
+      `OUT_PATH=${stem}`,
+      "-e",
+      `READY_ID=${readyId}`,
+      "-e",
+      `CONTENT_ID=${contentId}`,
+      "-e",
+      `LOADING_ID=${loadingId}`,
+      flowPath,
+    ])
+  );
   return readFileSync(out);
 }
 
+// iOS draws the real clock, battery and signal; pin them so every capture
+// matches. Cleared on exit, including a failed run or Ctrl-C.
+function pinStatusBar(udid: string): void {
+  shQuiet("xcrun", [
+    "simctl",
+    "status_bar",
+    udid,
+    "override",
+    "--time",
+    "9:41",
+    "--batteryState",
+    "charged",
+    "--batteryLevel",
+    "100",
+    "--wifiBars",
+    "3",
+    "--cellularMode",
+    "active",
+    "--cellularBars",
+    "4",
+  ]);
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.once(signal, () => process.exit(1));
+  }
+  process.once("exit", () => {
+    try {
+      execFileSync("xcrun", ["simctl", "status_bar", udid, "clear"], { stdio: "ignore" });
+    } catch {
+      console.warn(`[status-bar] could not clear the override on ${udid}`);
+    }
+  });
+}
+
 function bootApp(bootedUdid: string, platform: TargetPlatform): void {
+  if (platform === "ios") pinStatusBar(bootedUdid);
   const flowPath = path.join(SCRIPT_DIR, "flows", platformConfig(platform).bootFlow);
   console.log(`[boot] cold-launching app once on ${bootedUdid}`);
   shQuiet("maestro", ["--device", bootedUdid, "test", flowPath]);
@@ -282,17 +329,37 @@ function writeCell(opts: {
 function parseFlags(): Record<string, string> {
   const out: Record<string, string> = {};
   for (let i = 3; i < process.argv.length; i++) {
-    const m = process.argv[i].match(/^--(\w[\w-]*)(?:=(.+))?$/);
+    const m = process.argv[i].match(/^--(\w[\w-]*)(?:=(.*))?$/);
     if (m) out[m[1]] = m[2] ?? "true";
   }
   return out;
 }
 
-// (cell, locale) pairs for a platform: every store slot in both locales.
-function planCells(platform: TargetPlatform): { cell: PlanCell; locale: "en" | "ar" }[] {
-  return planFor(platform).flatMap((cell) =>
-    (["en", "ar"] as const).map((locale) => ({ cell, locale }))
+// Removes this device's numbered store shots the plan no longer writes, in each
+// locale folder, so a held-back or renumbered screen does not ship.
+function sweepStoreDirs(
+  platform: TargetPlatform,
+  device: DeviceSpec,
+  cells: readonly { cell: PlanCell; locale: "en" | "ar" }[]
+): void {
+  const cfg = platformConfig(platform);
+  const produced = cells.map(({ cell, locale }) =>
+    cfg.outPath({ locale, deviceId: device.id, stem: fileStem(cell) })
   );
+  const suffix = platform === "ios" ? `-${device.id}` : "";
+  for (const dir of new Set(produced.map((file) => path.dirname(file)))) {
+    const keep = produced.filter((file) => path.dirname(file) === dir).map((f) => path.basename(f));
+    for (const file of sweepStale(dir, { suffix, keep })) {
+      console.log(`[sweep] removed ${path.relative(PROJECT_ROOT, file)}`);
+    }
+  }
+}
+
+// (cell, locale) pairs for a platform: every ready store slot in both locales.
+function planCells(platform: TargetPlatform): { cell: PlanCell; locale: "en" | "ar" }[] {
+  const { cells, skipped } = readyCells(planFor(platform));
+  logSkipped(platform, skipped);
+  return cells.flatMap((cell) => (["en", "ar"] as const).map((locale) => ({ cell, locale })));
 }
 
 async function runAll(opts: {
@@ -314,7 +381,7 @@ async function runAll(opts: {
     return captureRaw({
       screen,
       locale,
-      seed: DEFAULT_SEED[screen],
+      seed: defaultSeed(screen),
       deviceId: device.id,
       bootedUdid,
       platform,
@@ -323,6 +390,7 @@ async function runAll(opts: {
   };
 
   const cells = planCells(platform);
+  sweepStoreDirs(platform, device, cells);
   const failures: string[] = [];
   for (let i = 0; i < cells.length; i++) {
     const { cell, locale } = cells[i];
@@ -361,8 +429,10 @@ async function runRecomposite(opts: {
     return readFileSync(file);
   };
 
+  const cells = planCells(platform);
+  sweepStoreDirs(platform, device, cells);
   const failures: string[] = [];
-  for (const { cell, locale } of planCells(platform)) {
+  for (const { cell, locale } of cells) {
     try {
       const buf = await buildCell({ cell, locale, device, getRaw });
       const out = writeCell({ cell, locale, device, platform, buf });
@@ -377,7 +447,7 @@ async function runRecomposite(opts: {
     console.error(`\n[recomposite] ${failures.length} failed: ${failures.join(", ")}`);
     process.exit(1);
   }
-  console.log(`\n[recomposite] ${planCells(platform).length} cells re-rendered from cached raws.`);
+  console.log(`\n[recomposite] ${cells.length} cells re-rendered from cached raws.`);
 }
 
 async function runVerify(opts: {
@@ -401,7 +471,7 @@ async function runVerify(opts: {
     return captureRaw({
       screen: s,
       locale: loc,
-      seed: opts.seed ?? DEFAULT_SEED[s],
+      seed: opts.seed ?? defaultSeed(s),
       deviceId: device.id,
       bootedUdid,
       platform,
@@ -418,6 +488,52 @@ async function runVerify(opts: {
   await closeBrowser();
   console.log(`\n✓ Verification cell produced:\n  ${out}\n`);
   console.log(`Open it (\`open ${out}\`) and approve visually before proceeding.\n`);
+}
+
+// Raw captures only, no caption or frame: every ready screen in en and ar,
+// light and dark, on the iPhone 6.9 inch simulator.
+async function runRaw(opts: { only?: ScreenKey[]; resume: boolean }): Promise<void> {
+  const platform: TargetPlatform = "ios";
+  const device = findDevice(platformConfig(platform).deviceId);
+  const { jobs, skipped } = rawMatrix({ only: opts.only });
+  logSkipped("raw", skipped);
+  const pending = jobs.filter(
+    (job) => !(opts.resume && existsSync(rawPath({ ...job, deviceId: device.id, platform })))
+  );
+  if (pending.length < jobs.length) {
+    console.log(`[raw] resume: ${jobs.length - pending.length} raw(s) already on disk`);
+  }
+  if (pending.length === 0) {
+    console.log("[raw] nothing to capture");
+    return;
+  }
+  const bootedUdid = platformConfig(platform).resolveTarget();
+  bootApp(bootedUdid, platform);
+
+  const failures: string[] = [];
+  for (const [i, job] of pending.entries()) {
+    const label = `${job.screen}/${job.locale}/${job.theme}`;
+    const step = `[${i + 1}/${pending.length}]`;
+    try {
+      captureRaw({
+        ...job,
+        seed: defaultSeed(job.screen),
+        deviceId: device.id,
+        bootedUdid,
+        platform,
+      });
+      const out = rawPath({ ...job, deviceId: device.id, platform });
+      console.log(`${step} ${label} ✓ → ${out}`);
+    } catch (e) {
+      console.error(`${step} ${label} ✗ FAILED:`, e);
+      failures.push(label);
+    }
+  }
+  if (failures.length) {
+    console.error(`\n[raw] ${failures.length} capture(s) failed: ${failures.join(", ")}`);
+    process.exit(1);
+  }
+  console.log(`\n[raw] ${pending.length} raw(s) captured under ${RAW_DIR}`);
 }
 
 // Transparent, tightly-cropped framed device for website use.
@@ -445,7 +561,7 @@ async function runFrame(opts: {
     raw = captureRaw({
       screen,
       locale,
-      seed: opts.seed ?? DEFAULT_SEED[screen],
+      seed: opts.seed ?? defaultSeed(screen),
       deviceId: device.id,
       bootedUdid,
       platform,
@@ -492,6 +608,7 @@ const USAGE =
   "Usage:\n" +
   "  bun run.ts all [--platform=ios|android] [--resume] — full store set in one app session\n" +
   "  bun run.ts recomposite [--platform=ios|android]    — re-render store set from cached raws\n" +
+  "  bun run.ts raw [--screens=a,b] [--resume]          — raw iOS 6.9 captures, en+ar, light+dark\n" +
   "  bun run.ts verify [--platform=] [--screen=] [--locale=en|ar] [--variant=hero|honest|athkar] [--theme=light|dark] [--seed=]\n" +
   "  bun run.ts frame --screen=<key> [--platform=] [--locale=en|ar] [--theme=light|dark] [--from-cache]  — website device frame\n" +
   "  bun run.ts feature-graphic                         — Play 1024x500 banner (en + ar)";
@@ -506,12 +623,26 @@ function asPlatform(value: string | undefined): TargetPlatform {
 }
 
 function asScreen(value: string | undefined, fallback: ScreenKey): ScreenKey {
-  const screen = (value ?? fallback) as ScreenKey;
-  if (!SCREEN_KEYS.includes(screen)) {
+  const screen = value ?? fallback;
+  if (!isScreenKey(screen)) {
     console.error(`Unknown screen: ${screen}. Valid: ${SCREEN_KEYS.join(", ")}`);
     process.exit(2);
   }
+  const entry = SCREENS[screen];
+  if (entry.state === SCREEN_STATE.NOT_READY) {
+    console.warn(`[warn] ${screen} is not ready (${entry.why}); capturing anyway`);
+  }
   return screen;
+}
+
+function asScreens(value: string | undefined): ScreenKey[] | undefined {
+  if (value === undefined) return undefined;
+  try {
+    return parseScreensFilter(value);
+  } catch (e) {
+    console.error((e as Error).message);
+    process.exit(2);
+  }
 }
 
 if (import.meta.main) {
@@ -534,6 +665,8 @@ if (import.meta.main) {
 
   if (cmd === "all") {
     run(runAll({ platform, deviceOverride, resume: flags.resume === "true" }));
+  } else if (cmd === "raw") {
+    run(runRaw({ only: asScreens(flags.screens), resume: flags.resume === "true" }));
   } else if (cmd === "recomposite") {
     run(runRecomposite({ platform, deviceOverride }));
   } else if (cmd === "verify") {

@@ -15,6 +15,10 @@ import {
 import { toolsPresets, type ToolsSeed } from "@/screenshot-mode/presets/tools";
 import { umrahPresets, type UmrahSeed } from "@/screenshot-mode/presets/umrah";
 import { staticPresets, type StaticSeed } from "@/screenshot-mode/presets/static";
+import {
+  quranListeningPresets,
+  type QuranListeningSeed,
+} from "@/screenshot-mode/presets/quran-listening";
 
 export type PresetMap = {
   "prayer-times": PrayerTimesSeed;
@@ -26,6 +30,8 @@ export type PresetMap = {
   "athkar-with-audio": AthkarWithAudioSeed;
   tools: ToolsSeed;
   umrah: UmrahSeed;
+  "quran-listening": QuranListeningSeed;
+  "hijri-calendar": StaticSeed;
 } & { [K in StaticScreenshotScreenKey]: StaticSeed };
 
 export const presets: { [K in ScreenshotScreenKey]: Record<string, PresetMap[K]> } = {
@@ -38,6 +44,8 @@ export const presets: { [K in ScreenshotScreenKey]: Record<string, PresetMap[K]>
   "athkar-with-audio": athkarWithAudioPresets,
   tools: toolsPresets,
   umrah: umrahPresets,
+  "quran-listening": quranListeningPresets,
+  "hijri-calendar": staticPresets,
   settings: staticPresets,
   "settings-appearance": staticPresets,
   "settings-language": staticPresets,

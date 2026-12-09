@@ -25,6 +25,17 @@ describe("preset registry", () => {
     expect(preset).toEqual({ stageIndex: 2, stepIndex: 1 });
   });
 
+  test("quran-listening pauses a surah partway through", () => {
+    const preset = getPreset("quran-listening", "al-kahf-paused");
+    expect(preset).not.toBeNull();
+    expect(preset?.pausedAtSeconds).toBeGreaterThan(0);
+    expect(preset?.pausedAtSeconds).toBeLessThan(preset?.totalSeconds ?? 0);
+  });
+
+  test("hijri-calendar has the navigate-only default preset", () => {
+    expect(getPreset("hijri-calendar", "default")).toEqual({});
+  });
+
   test.each(STATIC_SCREENSHOT_SCREENS)("%s has the navigate-only default preset", (screen) => {
     expect(getPreset(screen, "default")).toEqual({});
   });

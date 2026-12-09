@@ -7,7 +7,9 @@ import { parseScreenshotDeepLink } from "@/screenshot-mode/parseScreenshotDeepLi
 import { seedScreenshotState } from "@/screenshot-mode/seedScreenshotState";
 import { SCREEN_TO_PATH } from "@/screenshot-mode/screenPaths";
 import { useAppStore } from "@/stores/app";
+import { usePreferencesStore } from "@/stores/preferences";
 import { useQuranStore } from "@/stores/quran";
+import { TODAY_STYLE } from "@/constants/Today";
 import { AppLocale, AppMode } from "@/enums/app";
 
 // How long to let the target screen mount and settle before re-arming the
@@ -51,6 +53,8 @@ function handleUrl(url: string | null | undefined) {
   // so a device with a saved reader theme would ignore ?theme= and capture the
   // wrong paper while still reporting success. Drop the override so the URL wins.
   useQuranStore.getState().setQuranThemeAuto();
+  // Today draws the default bowl, whatever style the device last saved.
+  usePreferencesStore.getState().setTodayStyle(TODAY_STYLE.BOWL);
 
   console.log(`[screenshot] navigating to ${SCREEN_TO_PATH[link.screen]}`);
   if (link.screen === "reliable-alarms") {

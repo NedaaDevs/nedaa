@@ -16,6 +16,8 @@ export const SCREEN_TO_PATH: Record<ScreenshotScreenKey, string> = {
   "athkar-with-audio": "/athkar-focus",
   tools: "/(tabs)/tools",
   umrah: "/umrah",
+  "quran-listening": BACK_DESTINATION.QURAN_LISTEN.href,
+  "hijri-calendar": BACK_DESTINATION.HIJRI_CALENDAR.href,
   settings: BACK_DESTINATION.SETTINGS.href,
   "settings-appearance": BACK_DESTINATION.SETTINGS_THEME.href,
   "settings-language": BACK_DESTINATION.SETTINGS_LANGUAGE.href,

@@ -45,6 +45,8 @@ const SEEDLESS_SCREENS: Record<string, string> = {
     "The Tools menu is static content. Its preset exists only so the router's getPreset() guard returns non-null and navigation proceeds.",
   "prayer-times":
     "Today reads the screenshot clock, which holds one moment app-wide in a screenshot build (useTodayClock.test pins it), so the preset only names the shot.",
+  "hijri-calendar":
+    "The calendar opens on the screenshot clock's month (useTodayClock reads it), so the preset only names the shot.",
   ...Object.fromEntries(
     STATIC_SCREENSHOT_SCREENS.map((key) => [
       key,
