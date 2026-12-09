@@ -15,6 +15,7 @@ import { Pressable } from "@/components/ui/pressable";
 import { SkyOccluder } from "@/components/ui/sky-background";
 import { Text } from "@/components/ui/text";
 import { ATHKAR_TYPE, MY_ATHKAR_LOCALES, MY_ATHKAR_TAB } from "@/constants/Athkar";
+import { useTabBarScroll } from "@/contexts/TabBarScrollContext";
 import type { ChooserMode } from "@/constants/AthkarLookChooser";
 import type { CollectionSource } from "@/constants/AthkarSession";
 import { ELEVATION_LEVEL } from "@/constants/Elevation";
@@ -89,6 +90,8 @@ type AthkarTabsProps = {
 const AthkarTabs = ({ chooser: chooserMode }: AthkarTabsProps) => {
   const { t, i18n } = useTranslation();
   const tabBarInset = useTabBarInset();
+  // Its list of collections folds the tab bar as it scrolls.
+  const List = useTabBarScroll()?.ScrollView ?? ScrollView;
 
   const currentType = useAthkarStore((s) => s.currentType);
   const setCurrentType = useAthkarStore((s) => s.setCurrentType);
@@ -169,13 +172,13 @@ const AthkarTabs = ({ chooser: chooserMode }: AthkarTabsProps) => {
       );
     }
     return (
-      <ScrollView
+      <List
         style={{ flex: 1, backgroundColor: "transparent" }}
         contentContainerStyle={{ paddingBottom: tabBarInset }}>
         <Box padding="$4">
           <MyAthkarList onOpen={setCollection} />
         </Box>
-      </ScrollView>
+      </List>
     );
   };
 

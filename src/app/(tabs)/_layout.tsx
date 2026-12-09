@@ -1,6 +1,6 @@
 import { useContext, useEffect } from "react";
-import { Platform } from "react-native";
-import { router, type Href } from "expo-router";
+import { Platform, useWindowDimensions } from "react-native";
+import { router, useIsFocused, type Href } from "expo-router";
 import {
   Tabs,
   BottomTabBarHeightCallbackContext,
@@ -18,19 +18,31 @@ import { useTabBarFrameStore } from "@/stores/tabBarFrame";
 import { HiddenTab, OpeningTab, PlatformType, type OpeningTabValue } from "@/enums/app";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
-import { TAB_ITEMS, type TabItem } from "@/constants/TabBar";
+import { TAB_BAR_MORPH, TAB_BAR_MORPH_MODE, TAB_ITEMS, type TabItem } from "@/constants/TabBar";
+
+// Contexts
+import { TabBarScrollContext, useTabBarScroll } from "@/contexts/TabBarScrollContext";
 
 // Hooks
 import { useBarTabs } from "@/hooks/useBarTabs";
 import { useHaptic } from "@/hooks/useHaptic";
+import { useKeyboardShown } from "@/hooks/useKeyboardShown";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { useScreenReader } from "@/hooks/useScreenReader";
 
 // Utils
 import { tabBarEdgeGap } from "@/utils/safeArea";
+import { tabBarMayCollapse } from "@/utils/tabBarScroll";
 
 // Components
 import { AudioPlayer } from "@/components/audio/AudioPlayer";
 import { Box } from "@/components/ui/box";
-import { TabBar, TabBarItem } from "@/components/ui/tab-bar-item";
+import { TabBar, TabBarDock, TabBarItem } from "@/components/ui/tab-bar-item";
+import {
+  openTabBar,
+  resetTabBar,
+  useTabBarScrollValues,
+} from "@/components/ui/tab-bar-item/scroll";
 import { tabIcon } from "@/components/ui/tab-bar-item/tabIcon";
 import { tabScreenLayout } from "@/components/navigation/screen-edge";
 
@@ -65,6 +77,57 @@ const AppTabBar = ({ state, tabs, readerActive }: AppTabBarProps) => {
   const focused = state.routes[state.index].name;
   // Quran is full screen, so the mini player pads the bottom inset.
   const tabBarHidden = focused === OpeningTab.QURAN;
+  const bar = useTabBarScroll();
+  const reduced = useReducedMotion();
+  const screenReader = useScreenReader();
+  const textSize = usePreferencesStore((s) => s.textSize);
+  const { fontScale } = useWindowDimensions();
+  const keyboard = useKeyboardShown();
+  // False while a screen pushed over the tabs hides the bar.
+  const shown = useIsFocused();
+  const selectedIndex = tabs.findIndex((tab) => tab.name === focused);
+  const chosen = tabs[selectedIndex];
+  // A tab off the bar has no button to fold into, so its bar stays open.
+  const mayFold =
+    chosen !== undefined &&
+    tabBarMayCollapse({
+      screenReader,
+      textSize,
+      fontScale,
+      covered,
+      hidden: tabBarHidden,
+      keyboard,
+    });
+  const fade = reduced || TAB_BAR_MORPH_MODE === TAB_BAR_MORPH.FADE;
+
+  useEffect(() => {
+    if (!bar) return;
+    bar.enabled.set(mayFold);
+    bar.reduced.set(reduced);
+  }, [bar, mayFold, reduced]);
+
+  // A new tab, a cover, a pushed screen, the keyboard or a rule that keeps the
+  // bar open each bring it back open at once.
+  useEffect(() => {
+    if (bar) resetTabBar(bar);
+  }, [bar, focused, covered, shown, mayFold]);
+
+  const fold =
+    bar && chosen
+      ? {
+          progress: bar.progress,
+          fade,
+          button: {
+            icon: tabIcon(chosen.name),
+            label: t("a11y.tab.expand"),
+            hint: t("a11y.tab.expandHint", { tab: t(chosen.title) }),
+            onPress: () => {
+              void selectionHaptic();
+              openTabBar(bar);
+            },
+          },
+        }
+      : undefined;
 
   return (
     <Box
@@ -78,11 +141,14 @@ const AppTabBar = ({ state, tabs, readerActive }: AppTabBarProps) => {
       {...(tabBarHidden
         ? { backgroundColor: "$backgroundSecondary" }
         : { position: "absolute", start: 0, end: 0, bottom: 0 })}>
-      <AudioPlayer hideQuran={readerActive && tabBarHidden} padBottomInset={tabBarHidden} />
+      <TabBarDock progress={fold?.progress} fade={fade}>
+        <AudioPlayer hideQuran={readerActive && tabBarHidden} padBottomInset={tabBarHidden} />
+      </TabBarDock>
       {!tabBarHidden && !covered && (
         <TabBar
-          selectedIndex={tabs.findIndex((tab) => tab.name === focused)}
+          selectedIndex={selectedIndex}
           count={tabs.length}
+          fold={fold}
           edgeGap={tabBarEdgeGap({
             android: Platform.OS === PlatformType.ANDROID,
             insetBottom: insets.bottom,
@@ -121,6 +187,7 @@ const TabsLayout = () => {
   const readerActive = useQuranStore((s) => s.readerActive);
   const { t } = useTranslation();
   const tabs = useBarTabs();
+  const tabBarScroll = useTabBarScrollValues();
 
   // Land on the user's chosen tab. The preference is persisted, so wait for
   // rehydration or the stored choice is missed on a cold start.
@@ -151,16 +218,19 @@ const TabsLayout = () => {
   );
 
   // Every tab route is declared; the bar shows TAB_ITEMS alone.
+  // The bar folds as the tabs' lists scroll; both read the fold from here.
   return (
-    <Tabs
-      tabBar={renderTabBar}
-      screenOptions={{ headerShown: false }}
-      screenLayout={tabScreenLayout}>
-      {TAB_ROUTES.map((name) => {
-        const item = TAB_ITEMS.find((tab) => tab.name === name);
-        return <Tabs.Screen key={name} name={name} options={item && { title: t(item.title) }} />;
-      })}
-    </Tabs>
+    <TabBarScrollContext value={tabBarScroll}>
+      <Tabs
+        tabBar={renderTabBar}
+        screenOptions={{ headerShown: false }}
+        screenLayout={tabScreenLayout}>
+        {TAB_ROUTES.map((name) => {
+          const item = TAB_ITEMS.find((tab) => tab.name === name);
+          return <Tabs.Screen key={name} name={name} options={item && { title: t(item.title) }} />;
+        })}
+      </Tabs>
+    </TabBarScrollContext>
   );
 };
 

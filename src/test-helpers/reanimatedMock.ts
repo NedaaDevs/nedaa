@@ -1,9 +1,19 @@
 import { createElement, useEffect, useRef, useState, type ComponentType } from "react";
-import { View } from "react-native";
+import { ScrollView, View } from "react-native";
 
-/** Reanimated without the worklets runtime jest lacks; Views keep the props. */
+/**
+ * Reanimated without the worklets runtime jest lacks; Views keep the props.
+ *
+ * Where it differs from the library, so a test does not lean on it:
+ * - `set` redraws the readers; real shared values never re-render.
+ * - Animated styles and props are read once per render, not per frame.
+ * - Animations land at their end value; `withSequence` lands its last step.
+ * - `useAnimatedScrollHandler` hands out a handler that does nothing.
+ * - `Easing.bezierFn` is the identity curve.
+ */
 const Animated = {
   View,
+  ScrollView,
   // Gesture Handler wraps its detector's child through this at import.
   // Animated props land as plain ones, so a test reads what the view is given.
   createAnimatedComponent:
@@ -49,6 +59,7 @@ export const useAnimatedReaction = <T>(
 /** Gesture Handler's detector asks for these; jest-utils drives callbacks. */
 export const useEvent = () => () => undefined;
 export const useComposedEventHandler = () => () => undefined;
+export const useAnimatedScrollHandler = () => () => undefined;
 export const withTiming = jest.fn((value: unknown) => value);
 // Linear between the first and last points, clamped to the output range.
 export const interpolate = (value: number, input: number[], output: number[]) => {
@@ -70,6 +81,7 @@ export const Easing = {
   cubic: (t: number) => t,
   linear: (t: number) => t,
   bezier: (...points: number[]) => ({ bezier: points }),
+  bezierFn: () => (t: number) => t,
 };
 
 /** A layout transition's builder chain, kept as one object the tests can spot. */

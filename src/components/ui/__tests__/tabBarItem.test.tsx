@@ -2,16 +2,19 @@ import type { ReactElement } from "react";
 import { House } from "lucide-react-native";
 import { Platform, StyleSheet } from "react-native";
 import { act, fireEvent, screen, userEvent } from "@testing-library/react-native";
-import { withSpring } from "react-native-reanimated";
+import { withSpring, type SharedValue } from "react-native-reanimated";
 import { getTokenValue } from "tamagui";
 
 import config from "../../../../tamagui.config";
 import { materialTintId } from "@/components/ui/material";
-import { TAB_BAR_ITEM_PART, TabBar, TabBarItem } from "@/components/ui/tab-bar-item";
+import { TAB_BAR_ITEM_PART, TabBar, TabBarDock, TabBarItem } from "@/components/ui/tab-bar-item";
 import { ELEVATION } from "@/constants/Elevation";
 import { SPRING } from "@/constants/Motion";
 import { NEDAA_LIGHT } from "@/constants/Palette";
 import { renderWithTheme } from "@/test-helpers/theme";
+import { FOLD, PHONE, setWindow } from "@/test-helpers/window";
+import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
+import { Text } from "@/components/ui/text";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 
@@ -152,7 +155,7 @@ const renderBar = (selected = 0, { isRTL = false } = {}) =>
 
 const layOut = (width: number = TRACK_WIDTH) =>
   act(() =>
-    fireEvent(screen.getByTestId(TAB_BAR_ITEM_PART.TRACK), "layout", {
+    fireEvent(screen.getByTestId(TAB_BAR_ITEM_PART.SLOT), "layout", {
       nativeEvent: { layout: { x: 0, y: 0, width, height: 64 } },
     })
   );
@@ -310,5 +313,213 @@ describe("TabBar", () => {
 
     expect(withSpring).not.toHaveBeenCalled();
     expect(translateOf()).toBe(3 * TAB_WIDTH);
+  });
+});
+
+/** A fold held at one point: 0 open, 1 closed. */
+const heldAt = (value: number) =>
+  ({ get: () => value, set: jest.fn() }) as unknown as SharedValue<number>;
+
+const SHOW = "Show tabs";
+const HINT = "Current page: Athkar.";
+const SIDE = getTokenValue("$16", "size");
+const CHOSEN = 2;
+
+type FoldOptions = { fade?: boolean; onPress?: () => void; isRTL?: boolean };
+
+const foldedBar = (progress: number, { fade = false, onPress = jest.fn() }: FoldOptions = {}) => (
+  <TabBar
+    accessibilityLabel={TRACK_LABEL}
+    selectedIndex={CHOSEN}
+    count={TABS.length}
+    fold={{
+      progress: heldAt(progress),
+      fade,
+      button: { icon: House, label: SHOW, hint: HINT, onPress },
+    }}>
+    {TABS.map((label, index) => (
+      <TabBarItem
+        key={label}
+        label={label}
+        icon={House}
+        selected={index === CHOSEN}
+        onPress={jest.fn()}
+      />
+    ))}
+  </TabBar>
+);
+
+const renderFolded = async (progress: number, options: FoldOptions = {}) => {
+  await renderWithTheme(foldedBar(progress, options), { isRTL: options.isRTL ?? false });
+  await layOut();
+};
+
+const propsOfId = (id: string) => screen.getByTestId(id, { includeHiddenElements: true }).props;
+const places = () =>
+  screen.getAllByTestId(TAB_BAR_ITEM_PART.PLACE, { includeHiddenElements: true });
+const buttonFrame = () =>
+  screen.getByTestId(TAB_BAR_ITEM_PART.BUTTON, { includeHiddenElements: true });
+
+describe("TabBar folded", () => {
+  it("offers a round button that opens the bar, named for what it does", async () => {
+    const onPress = jest.fn();
+    await renderFolded(1, { onPress });
+
+    const round = screen.getByRole("button", { name: SHOW });
+    expect(round.props.accessibilityHint).toBe(HINT);
+    expect(round).toHaveStyle({ width: SIDE, height: SIDE });
+
+    await userEvent.setup().press(round);
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes the pill to the 64 pt circle at the start edge", async () => {
+    await renderFolded(1);
+
+    expect(styleOfId(TAB_BAR_ITEM_PART.PILL)).toMatchObject({
+      width: SIDE,
+      alignSelf: "flex-start",
+    });
+    expect(StyleSheet.flatten(buttonFrame()?.props.style)).toMatchObject({ start: 0, top: 0 });
+    expect(StyleSheet.flatten(buttonFrame()?.props.style)).not.toHaveProperty("left");
+  });
+
+  it.each([false, true])("rests at the start edge with RTL %s", async (isRTL) => {
+    await renderFolded(1, { isRTL });
+
+    expect(styleOfId(TAB_BAR_ITEM_PART.SLOT)).toMatchObject({ direction: isRTL ? "rtl" : "ltr" });
+    // The chosen tab travels to the start: leftward in LTR, rightward in RTL.
+    const travel = SIDE / 2 - PAD - CHOSEN * TAB_WIDTH - TAB_WIDTH / 2;
+    const moved = StyleSheet.flatten(places()[CHOSEN].props.style).transform?.[0];
+    expect(moved).toEqual({ translateX: isRTL ? 0 - travel : travel });
+  });
+
+  it("rounds the indicator into the button's inner circle", async () => {
+    await renderFolded(1);
+
+    expect(indicator()).toMatchObject({
+      width: SIDE - 2 * PAD,
+      marginStart: 0 - CHOSEN * TAB_WIDTH,
+    });
+  });
+
+  it("fades the labels and the other tabs, and keeps each tab's width", async () => {
+    await renderFolded(1);
+
+    places().forEach((place, index) => {
+      const style = StyleSheet.flatten(place.props.style);
+      expect(style.width).toBe(TAB_WIDTH);
+      if (index !== CHOSEN) expect(style.opacity).toBe(0);
+    });
+    for (const label of screen.getAllByTestId(TAB_BAR_ITEM_PART.LABEL, {
+      includeHiddenElements: true,
+    })) {
+      expect(StyleSheet.flatten(label.props.style).opacity).toBe(0);
+    }
+  });
+
+  it("takes no touches on its hidden tabs and hides them from assistive tech", async () => {
+    await renderFolded(1);
+
+    expect(propsOfId(TAB_BAR_ITEM_PART.PILL)).toMatchObject({
+      pointerEvents: "none",
+      accessibilityElementsHidden: true,
+      importantForAccessibility: "no-hide-descendants",
+    });
+    expect(screen.queryAllByRole("tab")).toHaveLength(0);
+    expect(buttonFrame()?.props.pointerEvents).toBe("auto");
+  });
+
+  it("open, keeps its tabs reachable and its button out of reach", async () => {
+    await renderFolded(0);
+
+    expect(screen.getAllByRole("tab")).toHaveLength(TABS.length);
+    expect(propsOfId(TAB_BAR_ITEM_PART.PILL).pointerEvents).toBe("box-none");
+    expect(screen.queryByRole("button", { name: SHOW })).toBeNull();
+    expect(buttonFrame()?.props.pointerEvents).toBe("none");
+    expect(styleOfId(TAB_BAR_ITEM_PART.PILL)).toMatchObject({ width: TRACK_WIDTH });
+  });
+
+  describe("fading in place", () => {
+    it.each([0, 0.5, 1])("cross-fades pill and button at %s, with no travel", async (p) => {
+      await renderFolded(p, { fade: true });
+
+      const pill = styleOfId(TAB_BAR_ITEM_PART.PILL);
+      expect(pill.opacity).toBe(1 - p);
+      expect(pill).not.toHaveProperty("width");
+      expect(StyleSheet.flatten(buttonFrame()?.props.style).opacity).toBe(p);
+      expect(StyleSheet.flatten(places()[CHOSEN].props.style)).not.toHaveProperty("transform");
+    });
+
+    it("draws its own round surface with the chosen icon", async () => {
+      await renderFolded(1, { fade: true });
+
+      expect(
+        screen.getByTestId(materialTintId(undefined), { includeHiddenElements: true })
+      ).toBeOnTheScreen();
+    });
+  });
+});
+
+describe("TabBarDock", () => {
+  const PLAYER_HEIGHT = 80;
+  const renderDock = async (progress: number, fade = false) => {
+    await renderWithTheme(
+      <TabBarDock progress={heldAt(progress)} fade={fade}>
+        <Text>Player</Text>
+      </TabBarDock>
+    );
+    await act(() =>
+      fireEvent(screen.getByTestId(TAB_BAR_ITEM_PART.DOCK), "layout", {
+        nativeEvent: { layout: { x: 0, y: 0, width: 390, height: PLAYER_HEIGHT } },
+      })
+    );
+  };
+
+  it("sits above the bar while it is open", async () => {
+    await renderDock(0);
+
+    expect(styleOfId(TAB_BAR_ITEM_PART.DOCK)).toMatchObject({
+      marginStart: 0,
+      transform: [{ translateY: 0 }],
+    });
+  });
+
+  it("drops into the bar's row beside the button when it folds", async () => {
+    await renderDock(1);
+
+    expect(styleOfId(TAB_BAR_ITEM_PART.DOCK)).toMatchObject({
+      // The button and an 8 pt gap stand before it.
+      marginStart: SIDE + getTokenValue("$2", "space"),
+      transform: [{ translateY: (PLAYER_HEIGHT + SIDE) / 2 }],
+    });
+  });
+
+  it("stays where it is when the bar cross-fades", async () => {
+    await renderDock(1, true);
+
+    const dock = styleOfId(TAB_BAR_ITEM_PART.DOCK);
+    expect(dock).not.toHaveProperty("marginStart");
+    expect(dock).not.toHaveProperty("transform");
+  });
+  describe("on a wide window", () => {
+    afterEach(() => setWindow(PHONE));
+
+    it("takes the bar's cap, so the player lands beside the button", async () => {
+      await setWindow(FOLD);
+      await renderDock(1);
+
+      expect(styleOfId(TAB_BAR_ITEM_PART.DOCK)).toMatchObject({
+        maxWidth: EXPANDED_WIDTH.TAB_BAR,
+        alignSelf: "center",
+      });
+    });
+
+    it("keeps the full width when the bar cross-fades", async () => {
+      await setWindow(FOLD);
+      await renderDock(1, true);
+
+      expect(styleOfId(TAB_BAR_ITEM_PART.DOCK)).not.toHaveProperty("maxWidth");
+    });
   });
 });
