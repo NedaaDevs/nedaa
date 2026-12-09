@@ -2,6 +2,7 @@ import { appSetup } from "@/services/setup";
 import { CITY_CHECK_TRIGGER } from "@/constants/CityCheck";
 import { ensureAlarmsScheduled } from "@/utils/alarmScheduler";
 import { pushSavedWakeTasks } from "@/utils/alarmSettingsSync";
+import { finishAlertsSwitchRemoval } from "@/utils/alertsSwitchRemoval";
 
 const mockClearPendingReapply = jest.fn();
 const mockRunCityCheck = jest.fn();
@@ -35,6 +36,9 @@ jest.mock("@/utils/alarmScheduler", () => ({
 jest.mock("@/utils/alarmCopy", () => ({ registerAlarmCopySync: () => {} }));
 jest.mock("@/utils/alarmLook", () => ({ registerAlarmLookSync: () => {} }));
 jest.mock("@/utils/alarmSettingsSync", () => ({ pushSavedWakeTasks: jest.fn(async () => {}) }));
+jest.mock("@/utils/alertsSwitchRemoval", () => ({
+  finishAlertsSwitchRemoval: jest.fn(async () => {}),
+}));
 jest.mock("@/utils/foregroundReschedule", () => ({ registerForegroundReschedule: () => {} }));
 jest.mock("expo-widget", () => ({ reloadPrayerWidgets: () => {} }));
 jest.mock("@/services/widgetPayloads", () => ({ syncWidgetPayloads: async () => {} }));
@@ -120,5 +124,56 @@ describe("appSetup with a pending reapply", () => {
     finishPush();
     await launched;
     expect(ensureAlarmsScheduled).toHaveBeenCalled();
+  });
+});
+
+describe("appSetup with the alerts switch removal", () => {
+  // Cached times keep alerts editable during a refetch, so removal comes first.
+  it("finishes the removal before the prayer times load", async () => {
+    let finish = () => {};
+    jest.mocked(finishAlertsSwitchRemoval).mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      })
+    );
+    const loadPrayerTimes = jest.fn(async () => true);
+
+    const launched = appSetup({ loadPrayerTimes } as never, { scheduleAllNotifications } as never);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(loadPrayerTimes).not.toHaveBeenCalled();
+
+    finish();
+    await launched;
+    expect(loadPrayerTimes).toHaveBeenCalled();
+  });
+
+  it("finishes the removal even when the prayer times fail to load", async () => {
+    const loadPrayerTimes = jest.fn(async () => {
+      throw new Error("offline");
+    });
+    jest.spyOn(console, "error").mockImplementationOnce(() => {});
+
+    await appSetup({ loadPrayerTimes } as never, { scheduleAllNotifications } as never);
+
+    expect(finishAlertsSwitchRemoval).toHaveBeenCalledTimes(1);
+  });
+
+  // A person who had the in-app switch off must get nothing booked before it finishes.
+  it("books notifications only after the removal finishes", async () => {
+    let finish = () => {};
+    jest.mocked(finishAlertsSwitchRemoval).mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      })
+    );
+
+    const launched = launch(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(finishAlertsSwitchRemoval).toHaveBeenCalledTimes(1);
+    expect(scheduleAllNotifications).not.toHaveBeenCalled();
+
+    finish();
+    await launched;
+    expect(scheduleAllNotifications).toHaveBeenCalled();
   });
 });

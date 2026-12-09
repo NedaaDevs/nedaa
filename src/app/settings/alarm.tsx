@@ -1,6 +1,5 @@
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import { Platform } from "react-native";
 import { useState, useEffect, useCallback, type ReactNode } from "react";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -17,7 +16,6 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sun,
-  Volume1,
   type LucideIcon,
 } from "lucide-react-native";
 
@@ -52,7 +50,6 @@ import { E2E_ID } from "@/constants/E2E";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { SECTION_KIND } from "@/constants/Section";
 import { BUNDLED_SOUNDS } from "@/constants/sounds";
-import { PlatformType } from "@/enums/app";
 import { useAlarmArmed } from "@/hooks/useAlarmArmed";
 import { useAlarmOn } from "@/hooks/useAlarmOn";
 import { useAppVisibility } from "@/hooks/useAppVisibility";
@@ -328,19 +325,6 @@ const AlarmSettings = () => {
             ) : null}
 
             <ListGroup>
-              {/* Only Android plays sounds the user adds. */}
-              {Platform.OS === PlatformType.ANDROID ? (
-                <ListRow
-                  key="custom-sounds"
-                  variant={LIST_ROW_VARIANT.GROUPED}
-                  icon={Volume1}
-                  title={t("notification.customSound.manage")}
-                  hint={t("a11y.opens", {
-                    name: t(BACK_DESTINATION.SETTINGS_CUSTOM_SOUNDS.title),
-                  })}
-                  onPress={() => router.push(BACK_DESTINATION.SETTINGS_CUSTOM_SOUNDS.href)}
-                />
-              ) : null}
               <ListRow
                 key="report"
                 variant={LIST_ROW_VARIANT.GROUPED}

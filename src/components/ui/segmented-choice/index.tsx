@@ -55,6 +55,8 @@ export type SegmentedChoiceProps<V extends string | number> = {
   optionHint?: (option: V) => string | undefined;
   /** Holds every option still, such as while the choice is being applied. */
   disabled?: boolean;
+  /** Holds one option still and dims it, such as a time outside its window. */
+  optionDisabled?: (option: V) => boolean;
   /** `value` stands in for a saved value off the options; a press writes it. */
   standIn?: boolean;
 };
@@ -98,6 +100,7 @@ export const SegmentedChoice = <V extends string | number>({
   optionTestID,
   optionHint,
   disabled = false,
+  optionDisabled,
   standIn = false,
 }: SegmentedChoiceProps<V>) => {
   const { isRTL, direction } = useRTL();
@@ -144,7 +147,7 @@ export const SegmentedChoice = <V extends string | number>({
             accessibilityLabel={digits(spokenLabel(option))}
             accessibilityHint={optionHint?.(option)}
             accessibilityState={{ selected }}
-            disabled={disabled}
+            disabled={disabled || Boolean(optionDisabled?.(option))}
             onPress={() => {
               if (selected && !standIn) return;
               void selectionHaptic();

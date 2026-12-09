@@ -2,12 +2,14 @@ import { useEffect } from "react";
 import { useIsFocused } from "expo-router";
 
 import { useAppVisibility } from "@/hooks/useAppVisibility";
-import { useNotificationStore } from "@/stores/notification";
+import { warnAlertsNotSet } from "@/components/prayer-detail/alertsBooking";
+import { isBookingSettled, useNotificationStore } from "@/stores/notification";
 import { AppLogger } from "@/utils/appLogger";
 
 const log = AppLogger.create("notifications");
 
-// Opens a batch and returns its close; closing pays whatever the batch owes.
+// Opens a batch and returns its close; closing pays whatever the batch owes,
+// and says so when that booking fails, since writes inside it reported success.
 const openBatch = (): (() => void) => {
   let close = () => {};
   const closed = new Promise<void>((resolve) => {
@@ -17,8 +19,12 @@ const openBatch = (): (() => void) => {
   useNotificationStore
     .getState()
     .withBatch(() => closed)
+    .then(() => {
+      if (!isBookingSettled()) warnAlertsNotSet();
+    })
     .catch((error: unknown) => {
       log.e("EditSession", "flush failed", error instanceof Error ? error : undefined);
+      warnAlertsNotSet();
     });
 
   return close;

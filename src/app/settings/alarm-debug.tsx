@@ -24,6 +24,7 @@ import { useAlarmSettingsStore } from "@/stores/alarmSettings";
 import { useAlarmStreakStore } from "@/stores/alarmStreak";
 import { useAthkarStore } from "@/stores/athkar";
 import StreakShareButton from "@/components/StreakShareButton";
+import ScheduledNotificationDebugModal from "@/components/ScheduledNotificationDebugModal";
 
 import {
   ChallengeType,
@@ -45,6 +46,7 @@ const AlarmDebugScreen = () => {
   // Whether the native module is linked cannot change while the process runs, so it
   // is read once at mount instead of being refreshed with the rest of the status.
   const [isModuleAvailable] = useState(() => ExpoAlarm.isNativeModuleAvailable());
+  const [showNotifications, setShowNotifications] = useState(false);
   const [isAlarmKitAvailable, setIsAlarmKitAvailable] = useState<boolean | null>(null);
   const [authStatus, setAuthStatus] = useState<string | null>(null);
   const [bgRefreshStatus, setBgRefreshStatus] = useState<string | null>(null);
@@ -949,8 +951,15 @@ const AlarmDebugScreen = () => {
           <Button intent="outline" onPress={checkStatus}>
             <Button.Text>Refresh Status</Button.Text>
           </Button>
+          <Button intent="outline" onPress={() => setShowNotifications(true)}>
+            <Button.Text>List All Notifications</Button.Text>
+          </Button>
         </VStack>
       </ScrollView>
+      <ScheduledNotificationDebugModal
+        isOpen={showNotifications}
+        onClose={() => setShowNotifications(false)}
+      />
     </OpaqueBackground>
   );
 };

@@ -100,6 +100,8 @@ export type QadaState = {
   reminderDays: number | null;
   customDate: string | null;
   privacyMode: boolean;
+  /** The reminder's turn-off is not yet on disk; a saved reminder type settles it. */
+  reminderOffPending: boolean;
 
   // Actions
   loadData: () => Promise<void>;
@@ -151,6 +153,7 @@ export const useQadaStore = create<QadaState>()(
 
         // Initial settings
         reminderType: QADA_REMINDER_TYPE.NONE,
+        reminderOffPending: false,
         reminderDays: null,
         customDate: null,
         privacyMode: false,
@@ -269,10 +272,17 @@ export const useQadaStore = create<QadaState>()(
         updateSettings: async (
           settings: Partial<Omit<QadaSettings, "id" | "created_at" | "updated_at">>
         ) => {
+          // A reminder type settles an owed turn-off. Claimed before the write, so a
+          // turn-off already queued commits first and this choice lands last.
+          const settlesTurnOff = settings.reminder_type !== undefined && get().reminderOffPending;
+          if (settlesTurnOff) set({ reminderOffPending: false });
+          let written = false;
           try {
             set({ isLoading: true, hasError: false, errorMessage: "" });
 
             const success = await QadaDB.updateSettings(settings);
+            written = success;
+            if (!success && settlesTurnOff) set({ reminderOffPending: true });
             if (success) {
               // Map snake_case DB fields to camelCase state properties using utility
               const mappedSettings = mapSnakeToCamel(settings, {
@@ -300,6 +310,7 @@ export const useQadaStore = create<QadaState>()(
             return success;
           } catch (error) {
             console.error("[Qada Store] Error updating settings:", error);
+            if (settlesTurnOff && !written) set({ reminderOffPending: true });
             set({
               hasError: true,
               errorMessage: error instanceof Error ? error.message : "Failed to update settings",
@@ -586,6 +597,7 @@ export const useQadaStore = create<QadaState>()(
           reminderDays: state.reminderDays,
           customDate: state.customDate,
           privacyMode: state.privacyMode,
+          reminderOffPending: state.reminderOffPending,
         }),
       }
     )

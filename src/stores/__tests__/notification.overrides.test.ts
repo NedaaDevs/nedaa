@@ -2,6 +2,7 @@ import { useNotificationStore } from "@/stores/notification";
 import { NOTIFICATION_FIELD, NOTIFICATION_TYPE } from "@/constants/Notification";
 import { PRAYER_ID } from "@/constants/Prayer";
 import type { PrayerSoundKey } from "@/constants/sounds";
+import { getEffectiveConfig, type PrayerNotificationType } from "@/types/notification";
 import { scheduleAllNotifications } from "@/utils/notificationScheduler";
 
 jest.mock("expo-linking", () => ({ openSettings: jest.fn() }));
@@ -301,7 +302,10 @@ describe("override removal is explicit", () => {
   });
 });
 
-describe("getEffectiveConfigForPrayer", () => {
+const resolved = <T extends PrayerNotificationType>(prayerId: string, type: T) =>
+  getEffectiveConfig(prayerId, type, store().settings.defaults, store().settings.overrides);
+
+describe("a prayer's resolved alerts", () => {
   it("layers the override over the defaults", async () => {
     await store().updateOverride(
       PRAYER_ID.FAJR,
@@ -310,7 +314,7 @@ describe("getEffectiveConfigForPrayer", () => {
       SOUND
     );
 
-    const config = store().getEffectiveConfigForPrayer(PRAYER_ID.FAJR, NOTIFICATION_TYPE.PRAYER);
+    const config = resolved(PRAYER_ID.FAJR, NOTIFICATION_TYPE.PRAYER);
     const defaults = store().settings.defaults.prayer;
 
     expect(config.sound).toBe(SOUND);
@@ -319,7 +323,7 @@ describe("getEffectiveConfigForPrayer", () => {
   });
 
   it("returns the defaults for a prayer with no override", () => {
-    const config = store().getEffectiveConfigForPrayer(PRAYER_ID.ASR, NOTIFICATION_TYPE.PRAYER);
+    const config = resolved(PRAYER_ID.ASR, NOTIFICATION_TYPE.PRAYER);
 
     expect(config).toEqual(store().settings.defaults.prayer);
   });
@@ -333,9 +337,7 @@ describe("getEffectiveConfigForPrayer", () => {
       SOUND
     );
 
-    expect(
-      store().getEffectiveConfigForPrayer(PRAYER_ID.DHUHR, NOTIFICATION_TYPE.PRAYER).sound
-    ).toBe(SOUND);
+    expect(resolved(PRAYER_ID.DHUHR, NOTIFICATION_TYPE.PRAYER).sound).toBe(SOUND);
     expect(store().settings.overrides["jumuah"]).toBeUndefined();
   });
 });

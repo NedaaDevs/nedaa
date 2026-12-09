@@ -1,5 +1,6 @@
 import { StyleSheet } from "react-native";
 import { act, screen, userEvent } from "@testing-library/react-native";
+import { PermissionStatus } from "expo-notifications";
 
 import config from "../../../../tamagui.config";
 import { OtherTimes } from "@/components/today/OtherTimes";
@@ -20,10 +21,30 @@ import { renderWithTheme } from "@/test-helpers/theme";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 import { formatPrayerTime } from "@/utils/date";
 import { todayOtherTimes } from "@/utils/todayOtherTimes";
+import { otherTimingTime } from "@/utils/otherTimingCalculations";
+import { useNotificationStore } from "@/stores/notification";
+import { checkPermissions, requestNotificationPermission } from "@/utils/notifications";
 import { controlProblems } from "@/test-helpers/controls";
 import { fontSizeOf } from "@/test-helpers/text";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+jest.mock("@/utils/notifications", () => ({
+  cancelAllScheduledNotifications: jest.fn(),
+  checkPermissions: jest.fn(),
+  requestNotificationPermission: jest.fn(),
+}));
+jest.mock("@/utils/notificationScheduler", () => ({
+  scheduleAllNotifications: jest.fn(() => Promise.resolve({ success: true, scheduledCount: 0 })),
+  shouldReschedule: jest.fn(() => false),
+}));
+jest.mock("@/utils/customSoundManager", () => ({ buildUsedSoundsSet: jest.fn(() => new Set()) }));
+jest.mock("@/services/qada-db", () => ({
+  QadaDB: {
+    flush: jest.fn(),
+    getSettings: jest.fn(() => Promise.resolve(null)),
+    getRemainingCount: jest.fn(() => Promise.resolve(0)),
+  },
+}));
 
 const OTHER = {
   [OTHER_TIMING.SUNRISE]: "2026-09-23T05:50:00.000Z",
@@ -47,11 +68,22 @@ const DAY: DayPrayerTimes = {
   otherTimings: OTHER as DayPrayerTimes["otherTimings"],
 };
 
+const permissionIs = (status: PermissionStatus) =>
+  jest.mocked(checkPermissions).mockResolvedValue({ status } as never);
+
+// Renders, then lets the permission read land.
+const show = async () => {
+  await renderWithTheme(<OtherTimes />);
+  await act(async () => {});
+};
+
 const openRow = () =>
   screen.getByRole("button", { name: new RegExp(`^${i18n.t("otherTimings.title")}`) });
 
 describe("OtherTimes", () => {
   beforeEach(() => {
+    // Plain rows unless a test allows notifications.
+    permissionIs(PermissionStatus.DENIED);
     jest.useFakeTimers({ now: new Date("2026-09-23T14:02:00.000Z") });
     useAppStore.setState({ locale: AppLocale.EN });
     usePreferencesStore.setState({ use24HourTime: false, useWesternNumerals: true });
@@ -64,7 +96,7 @@ describe("OtherTimes", () => {
   afterEach(() => jest.useRealTimers());
 
   it("opens to the day's other times, each with its time", async () => {
-    await renderWithTheme(<OtherTimes />);
+    await show();
     const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
 
     await user.press(openRow());
@@ -79,7 +111,7 @@ describe("OtherTimes", () => {
   });
 
   it("sets the summary and every time at reading size", async () => {
-    await renderWithTheme(<OtherTimes />);
+    await show();
 
     expect(screen.getByText(i18n.t("otherTimings.title"))).toHaveStyle({
       fontSize: fontSizeOf("md"),
@@ -103,7 +135,7 @@ describe("OtherTimes", () => {
     usePreferencesStore.setState({ useWesternNumerals: false });
     await act(() => i18n.changeLanguage(AppLocale.AR));
     try {
-      await renderWithTheme(<OtherTimes />);
+      await show();
       const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
       await user.press(openRow());
 
@@ -128,7 +160,7 @@ describe("OtherTimes", () => {
     });
     await act(() => i18n.changeLanguage(AppLocale.AR));
     try {
-      await renderWithTheme(<OtherTimes />);
+      await show();
       const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
       await user.press(openRow());
 
@@ -142,7 +174,7 @@ describe("OtherTimes", () => {
 
   // A long name at a large text size wraps and the row grows.
   it("lets a long name wrap, never truncating", async () => {
-    await renderWithTheme(<OtherTimes />);
+    await show();
 
     for (const name of todayOtherTimes(DAY)) {
       expect(
@@ -153,7 +185,7 @@ describe("OtherTimes", () => {
   });
 
   it("shows sunrise on the closed row, said with the title", async () => {
-    await renderWithTheme(<OtherTimes />);
+    await show();
     const sunrise = formatPrayerTime(OTHER[OTHER_TIMING.SUNRISE], "UTC", {
       locale: AppLocale.EN,
       use24HourTime: false,
@@ -165,7 +197,7 @@ describe("OtherTimes", () => {
   });
 
   it("lists sunset, then the night in the order it comes", async () => {
-    await renderWithTheme(<OtherTimes />);
+    await show();
     await userEvent.setup({ advanceTimers: jest.advanceTimersByTime }).press(openRow());
 
     const labels = [OTHER_TIMING.SUNSET, ...TODAY_NIGHT_TIMES].map((name) =>
@@ -184,7 +216,7 @@ describe("OtherTimes", () => {
         timings: { ...DAY.timings, [PRAYER_ID.MAGHRIB]: OTHER[OTHER_TIMING.SUNSET] },
       },
     });
-    await renderWithTheme(<OtherTimes />);
+    await show();
 
     expect(
       screen.queryByText(i18n.t(OTHER_TIME_LABEL_KEY[OTHER_TIMING.SUNSET]), {
@@ -195,7 +227,7 @@ describe("OtherTimes", () => {
 
   // A secondary door at the quiet level: muted summary, no rule above or below.
   it("sits quiet, with a muted summary and no rule", async () => {
-    await renderWithTheme(<OtherTimes />);
+    await show();
 
     expect(screen.getByText(i18n.t("otherTimings.title"))).toHaveStyle({
       color: config.themes.light.mutedSky.val,
@@ -206,8 +238,172 @@ describe("OtherTimes", () => {
   });
 
   it("gives every control a role, a name and a 44pt target", async () => {
-    await renderWithTheme(<OtherTimes />);
+    await show();
 
     expect(controlProblems()).toEqual([]);
+  });
+
+  describe("without notifications", () => {
+    it("keeps every time, with one note and no switch", async () => {
+      await show();
+      await userEvent.setup({ advanceTimers: jest.advanceTimersByTime }).press(openRow());
+
+      expect(screen.getByText(i18n.t("otherTimes.permission.denied"))).toBeOnTheScreen();
+      expect(
+        screen.getByRole("button", { name: i18n.t("notification.permission.openSettings") })
+      ).toBeOnTheScreen();
+      expect(screen.queryAllByRole("switch")).toHaveLength(0);
+      expect(screen.getByText(i18n.t("notification.otherTiming.ishraq.label"))).toBeOnTheScreen();
+    });
+
+    it("offers the phone's prompt before it has asked", async () => {
+      permissionIs(PermissionStatus.UNDETERMINED);
+      await show();
+      await userEvent.setup({ advanceTimers: jest.advanceTimersByTime }).press(openRow());
+
+      expect(screen.getByText(i18n.t("otherTimes.permission.notAsked"))).toBeOnTheScreen();
+      expect(
+        screen.getByRole("button", { name: i18n.t("alerts.permission.allow") })
+      ).toBeOnTheScreen();
+    });
+
+    it("keeps a booking that fails after the prompt from escaping the press", async () => {
+      permissionIs(PermissionStatus.UNDETERMINED);
+      jest
+        .mocked(requestNotificationPermission)
+        .mockResolvedValueOnce({ status: PermissionStatus.GRANTED } as never);
+      const booking = useNotificationStore.getState().requestReschedule;
+      const requestReschedule = jest.fn().mockRejectedValue(new Error("permission reread"));
+      useNotificationStore.setState({ requestReschedule });
+      const unhandled = jest.fn();
+      process.on("unhandledRejection", unhandled);
+      await show();
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      await user.press(openRow());
+
+      await user.press(screen.getByRole("button", { name: i18n.t("alerts.permission.allow") }));
+      jest.useRealTimers();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      process.off("unhandledRejection", unhandled);
+      useNotificationStore.setState({ requestReschedule: booking });
+
+      expect(requestReschedule).toHaveBeenCalled();
+      expect(unhandled).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("reminders", () => {
+    const INITIAL = useNotificationStore.getState();
+    const reminderSwitch = (labelKey: string) =>
+      screen.getByRole("switch", {
+        name: new RegExp(`^${i18n.t("a11y.otherTimes.reminder", { name: i18n.t(labelKey) })}`),
+      });
+    const ishraqKey = "notification.otherTiming.ishraq.label";
+
+    beforeEach(() => {
+      permissionIs(PermissionStatus.GRANTED);
+      useNotificationStore.setState({
+        otherTimingNotifications: INITIAL.otherTimingNotifications,
+        duhaTime: { hour: 8, minute: 30 },
+      });
+    });
+
+    const open = async () => {
+      await show();
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      await user.press(openRow());
+      return user;
+    };
+
+    it("puts a switch on each time that can remind, and none on sunset", async () => {
+      await open();
+
+      const switches = screen.getAllByRole("switch");
+      expect(switches).toHaveLength(6);
+      expect(
+        screen.getByLabelText(new RegExp(`^${i18n.t(OTHER_TIME_LABEL_KEY[OTHER_TIMING.SUNSET])}, `))
+      ).toBeOnTheScreen();
+    });
+
+    it("shows Ishraq a quarter hour after sunrise, as the reminder is booked", async () => {
+      await open();
+      const ishraq = otherTimingTime(OTHER_TIMING.ISHRAQ, DAY)!;
+      const shown = formatPrayerTime(ishraq.toISOString(), "UTC", {
+        locale: AppLocale.EN,
+        use24HourTime: false,
+      });
+
+      expect(reminderSwitch(ishraqKey).props.accessibilityLabel).toContain(shown);
+      expect(reminderSwitch(ishraqKey).props.accessibilityHint).toBe(
+        i18n.t("a11y.otherTimes.reminderHint")
+      );
+    });
+
+    it("writes a reminder at once", async () => {
+      const user = await open();
+
+      await user.press(reminderSwitch(ishraqKey));
+
+      expect(useNotificationStore.getState().otherTimingNotifications.ishraq).toBe(
+        !INITIAL.otherTimingNotifications.ishraq
+      );
+    });
+
+    describe("Duha's time", () => {
+      // The hours are the device's, as the scheduler sets them.
+      const ishraqHour = () => otherTimingTime(OTHER_TIMING.ISHRAQ, DAY)!.getHours();
+      const minute = (count: number) =>
+        screen.getByRole("radio", { name: i18n.t("a11y.otherTiming.duhaMinute", { count }) });
+
+      beforeEach(() =>
+        useNotificationStore.setState({
+          otherTimingNotifications: { ...INITIAL.otherTimingNotifications, duha: true },
+          duhaTime: { hour: ishraqHour() + 1, minute: 30 },
+        })
+      );
+
+      it("opens with its hour and minute, and writes a picked minute", async () => {
+        const user = await open();
+
+        await user.press(minute(45));
+
+        expect(useNotificationStore.getState().duhaTime).toEqual({
+          hour: ishraqHour() + 1,
+          minute: 45,
+        });
+      });
+
+      it("takes the first minute that fits when a picked hour starts past the kept one", async () => {
+        useNotificationStore.setState({ duhaTime: { hour: ishraqHour() + 1, minute: 0 } });
+        const user = await open();
+
+        // Ishraq's own hour: on the hour falls before Ishraq.
+        await user.press(screen.getAllByRole("radio")[0]);
+
+        expect(useNotificationStore.getState().duhaTime).toEqual({
+          hour: ishraqHour(),
+          minute: 15,
+        });
+      });
+
+      // Ishraq falls past the hour, so its hour keeps a later minute.
+      it("holds still a time outside Ishraq to Dhuhr", async () => {
+        useNotificationStore.setState({ duhaTime: { hour: ishraqHour(), minute: 0 } });
+        await open();
+
+        expect(minute(0)).toHaveProp(
+          "accessibilityState",
+          expect.objectContaining({ disabled: true })
+        );
+        expect(minute(45)).toHaveProp(
+          "accessibilityState",
+          expect.objectContaining({ disabled: false })
+        );
+        expect(screen.getAllByRole("radio")[0]).toHaveProp(
+          "accessibilityState",
+          expect.objectContaining({ disabled: false, selected: true })
+        );
+      });
+    });
   });
 });

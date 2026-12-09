@@ -51,5 +51,14 @@ export const NOTIFICATION_FIELD = {
 /** Minutes from the Athan: after it for Iqama, before it for pre-Athan. */
 export const NOTIFICATION_TIMING_CHOICES = [5, 10, 15, 20, 30] as const;
 
-/** Test id of the settings screen's spoken "scheduling" status. */
-export const NOTIFICATION_SCHEDULING_STATUS_ID = "notification-scheduling-status";
+/** Whether alerts can reach the person, as the phone's permission says. */
+export const NOTIFICATION_ACCESS = {
+  /** The first read has not landed. */
+  UNKNOWN: "unknown",
+  ALLOWED: "allowed",
+  /** Never asked: the app can show the phone's prompt. */
+  NOT_ASKED: "notAsked",
+  /** Refused: only the phone's settings can allow it. */
+  DENIED: "denied",
+} as const;
+export type NotificationAccess = (typeof NOTIFICATION_ACCESS)[keyof typeof NOTIFICATION_ACCESS];

@@ -56,7 +56,6 @@ const renderScreen = () =>
   renderRouter(
     {
       [BACK_DESTINATION.SETTINGS_ALARM.route]: () => <AlarmSettings />,
-      [BACK_DESTINATION.SETTINGS_CUSTOM_SOUNDS.route]: () => <Pathname />,
       [BACK_DESTINATION.SETTINGS_LOCATION.route]: () => <Pathname />,
       [ALARM_SETTINGS_ROUTE]: () => <Pathname />,
     },
@@ -607,26 +606,8 @@ describe("Alarm settings report dialog", () => {
 });
 
 describe("Alarm settings custom sounds", () => {
-  it("links to custom sounds on Android", async () => {
-    await renderScreen();
-
-    const link = await screen.findByRole("button", {
-      name: i18n.t("notification.customSound.manage"),
-    });
-    expect(link.props.accessibilityHint).toBe(
-      i18n.t("a11y.opens", { name: i18n.t(BACK_DESTINATION.SETTINGS_CUSTOM_SOUNDS.title) })
-    );
-
-    await userEvent.press(link);
-
-    expect(screen.getByTestId("pathname")).toHaveTextContent(
-      normalizeRoutePath(BACK_DESTINATION.SETTINGS_CUSTOM_SOUNDS.href)
-    );
-  });
-
-  // iOS plays only the sounds bundled with the app.
-  it("leaves custom sounds off on iOS", async () => {
-    jest.replaceProperty(Platform, "OS", PlatformType.IOS);
+  // The user's own sounds live in every sound list, not behind a hub row.
+  it("has no custom sounds row", async () => {
     await renderScreen();
     await screen.findByRole("button", { name: i18n.t("alarm.settings.reportProblem") });
 

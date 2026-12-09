@@ -344,7 +344,12 @@ export const getSoundChoices = (
   ),
   ...customSounds
     .filter((sound) => sound.availableFor.includes(type))
-    .map((sound) => ({ value: sound.id, label: sound.name, previewSource: sound.contentUri })),
+    .map((sound) => ({
+      value: sound.id,
+      label: sound.name,
+      previewSource: sound.contentUri,
+      customSoundId: sound.id,
+    })),
 ];
 
 /** The chosen sound's name, or unset when no option offers it. */
@@ -389,6 +394,7 @@ export const getAlarmSoundChoices = (
     value: sound.contentUri,
     label: sound.name,
     previewSource: sound.contentUri,
+    customSoundId: sound.id,
   }));
   if (![...bundled, ...custom, ...deviceSounds].some((option) => option.value === current)) {
     bundled.push({ value: current, label: t("alarm.settings.systemSound"), previewSource: null });

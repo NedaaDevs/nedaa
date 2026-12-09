@@ -9,7 +9,20 @@ const sheetKeys = Object.keys(en).filter(
 );
 
 // Keys Crowdin has not translated yet; Malay and Urdu fall back to English for them.
-const NOT_YET_IN_CROWDIN: readonly string[] = ["prayerDetail.sections.allPrayers"];
+const NOT_YET_IN_CROWDIN: readonly string[] = [
+  "prayerDetail.sections.allPrayers",
+  "a11y.prayerDetail.alertsHeader.applyAllHint",
+  "prayerDetail.alertsHeader.applyAll",
+  "prayerDetail.applyAll.title",
+  "prayerDetail.applyAll.bodyNone",
+  "prayerDetail.applyAll.body_one",
+  "prayerDetail.applyAll.body_other",
+  "prayerDetail.applyAll.confirm",
+  "prayerDetail.applyAll.done",
+  "prayerDetail.playback.athanOn",
+  "prayerDetail.playback.iqamaOn",
+  "prayerDetail.alertsNotSet",
+];
 
 const isCrowdin = (locale: AppLocale) => CROWDIN_LOCALES.some((crowdin) => crowdin === locale);
 

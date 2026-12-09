@@ -115,8 +115,10 @@ export const Callout = ({ title, body, tone = CALLOUT_TONE.WARN, action, live = 
       {action ? (
         <Pressable
           onPress={action.onPress}
+          accessibilityRole="button"
           accessibilityLabel={action.label}
           accessibilityHint={action.hint}
+          minHeight="$target"
           alignSelf="flex-start"
           flexDirection="row"
           alignItems="center"
