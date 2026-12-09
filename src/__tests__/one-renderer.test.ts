@@ -874,14 +874,14 @@ const ONE_RENDERER: readonly Rule[] = [
       text: "new Date(day.created_at).toLocaleDateString()",
     },
   },
-  // A file that plays a sound sample draws SoundPreview. The three files
+  // A file that plays a sound sample draws SoundPreview. The two files
   // `within` leaves out draw their own control through useSoundPreview.
   {
     concept: "a sound's play and stop control",
     shows:
       /\bsoundPreviewManager\.playSource\(|\bpreviewSource\b|\buseSoundPreview\(|<SoundPreviewButton\b/,
     within:
-      /^(?!app\/settings\/qada\.tsx$|components\/(NotificationQuickSetup|PrayerCustomizationModal)\.tsx$)(app|components|hooks)\//,
+      /^(?!components\/(NotificationQuickSetup|PrayerCustomizationModal)\.tsx$)(app|components|hooks)\//,
     drawsWith: /<SoundPreview\b/,
     home: "components/ui/sound-preview/index.tsx",
   },

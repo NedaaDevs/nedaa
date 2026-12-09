@@ -1,17 +1,15 @@
-import { useState, useMemo } from "react";
-import { TextInput, View } from "react-native";
+import { useState } from "react";
+import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { router } from "expo-router";
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { useTheme } from "@/components/ui/theme-color";
 
 // Components
 import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
 import { BelowFixedBar } from "@/contexts/UnderStatusBarContext";
 import { ScreenContent } from "@/components/ui/screen-content";
 import { ScreenHeader } from "@/components/ui/screen-header";
-import SoundPreviewButton from "@/components/SoundPreviewButton";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 import { HStack } from "@/components/ui/hstack";
@@ -19,26 +17,33 @@ import { Box } from "@/components/ui/box";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Pressable } from "@/components/ui/pressable";
-import { Icon } from "@/components/ui/icon";
+import { Icon, type IconProps } from "@/components/ui/icon";
 import { HoldToConfirm } from "@/components/ui/hold-to-confirm";
-import { Switch } from "@/components/ui/switch";
-import { Select } from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
+import { ChoiceGroup, ChoiceRow } from "@/components/ui/choice-row";
+import { ErrorLine } from "@/components/ui/error-line";
+import { ListGroup } from "@/components/ui/list-group";
+import { LIST_ROW_VARIANT, ListRow } from "@/components/ui/list-row";
+import { Section } from "@/components/ui/section";
+import { SoundPicker } from "@/components/ui/sound-picker";
+import { SwitchGroup } from "@/components/ui/switch-group";
 
 // Stores
 import { useQadaStore } from "@/stores/qada";
+import { QADA_REMINDER_DAYS, QADA_REMINDER_TYPE, type QadaReminderType } from "@/constants/Qada";
 import { useNotificationStore } from "@/stores/notification";
 import { useCustomSoundsStore } from "@/stores/customSounds";
 import appStore from "@/stores/app";
 
 // Utils
-import { getAvailableSoundsWithCustom } from "@/utils/sound";
+import { getSoundChoices, systemSoundChoice } from "@/utils/sound";
 import { formatNumberToLocale, normalizeNumber } from "@/utils/number";
 
 // Hooks
 import { useHaptic } from "@/hooks/useHaptic";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
-import { SYSTEM_SOUND } from "@/constants/Notification";
-import { useSoundPreview } from "@/hooks/useSoundPreview";
+import { SECTION_KIND } from "@/constants/Section";
+import type { QadaNotificationConfig } from "@/types/notification";
 
 // Icons
 import {
@@ -47,21 +52,28 @@ import {
   BellOff,
   Eye,
   EyeOff,
-  Info,
-  Volume2,
   Vibrate,
   ChevronDown,
   TriangleAlert,
   RotateCcw,
 } from "lucide-react-native";
 
+// Keyed by type, so a type added to the constant cannot go without a row.
+const REMINDER_TYPE_ROWS: Record<QadaReminderType, { label: string; icon: IconProps["as"] }> = {
+  [QADA_REMINDER_TYPE.NONE]: { label: "qada.reminderNone", icon: BellOff },
+  [QADA_REMINDER_TYPE.RAMADAN]: { label: "qada.reminderRamadan", icon: CalendarDays },
+  [QADA_REMINDER_TYPE.CUSTOM]: { label: "qada.reminderCustom", icon: Calendar },
+};
+const REMINDER_TYPES = Object.values(QADA_REMINDER_TYPE).map((value) => ({
+  value,
+  ...REMINDER_TYPE_ROWS[value],
+}));
+
 const QadaSettings = () => {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const theme = useTheme();
   const hapticSuccess = useHaptic(HAPTIC_FEEDBACK.SUCCESS);
   const hapticWarning = useHaptic(HAPTIC_FEEDBACK.WARNING);
-  const { playPreview, stopPreview, isPlayingSound } = useSoundPreview();
 
   // Stores
   const {
@@ -81,9 +93,13 @@ const QadaSettings = () => {
   const { customSounds } = useCustomSoundsStore();
 
   // Local state
-  const [tempReminderType, setTempReminderType] = useState(reminderType);
-  const [tempReminderDays, setTempReminderDays] = useState(reminderDays || 30);
-  const [tempReminderDaysText, setTempReminderDaysText] = useState((reminderDays || 30).toString());
+  const [tempReminderType, setTempReminderType] = useState<QadaReminderType>(reminderType);
+  const [tempReminderDays, setTempReminderDays] = useState(
+    reminderDays || QADA_REMINDER_DAYS.DEFAULT
+  );
+  const [tempReminderDaysText, setTempReminderDaysText] = useState(
+    (reminderDays || QADA_REMINDER_DAYS.DEFAULT).toString()
+  );
   const [tempCustomDate, setTempCustomDate] = useState(customDate);
   const [tempPrivacyMode, setTempPrivacyMode] = useState(privacyMode);
   const [tempQadaSound, setTempQadaSound] = useState(settings.defaults.qada.sound);
@@ -96,30 +112,19 @@ const QadaSettings = () => {
   const [dangerZoneExpanded, setDangerZoneExpanded] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
 
-  const baseSoundOptions = getAvailableSoundsWithCustom("qada", customSounds || []);
+  // The phone's own sound first, then the bundled and custom ones.
+  const soundChoices = [systemSoundChoice(t), ...getSoundChoices("qada", customSounds || [], t)];
 
-  // Add default (system) sound option at the beginning
-  const soundItems = useMemo(
-    () =>
-      [
-        {
-          value: SYSTEM_SOUND,
-          label: "notification.sound.default",
-          isPreviewable: false,
-          isCustom: false,
-        },
-        ...baseSoundOptions,
-      ].map((opt) => ({ label: t(opt.label, opt.label), value: opt.value })),
-    [baseSoundOptions, t]
-  );
-
-  const handleSoundPreview = async () => {
-    if (isPlayingSound("qada", tempQadaSound)) {
-      stopPreview();
-    } else {
-      await playPreview("qada", tempQadaSound);
-    }
-  };
+  const customDateShown = tempCustomDate
+    ? formatNumberToLocale(
+        new Date(tempCustomDate).toLocaleDateString(appStore.getState().locale, {
+          year: "numeric",
+          month: "long",
+          day: "numeric",
+        })
+      )
+    : t("qada.selectDate");
+  const customDatePassed = tempCustomDate !== null && new Date(tempCustomDate) < new Date();
 
   const handleSave = async () => {
     try {
@@ -131,15 +136,15 @@ const QadaSettings = () => {
       const { updateDefault } = useNotificationStore.getState();
 
       // Enable qada notifications if reminder type is not 'none', disable otherwise
-      await updateDefault("qada", "enabled", tempReminderType !== "none");
+      await updateDefault("qada", "enabled", tempReminderType !== QADA_REMINDER_TYPE.NONE);
       await updateDefault("qada", "sound", tempQadaSound);
       await updateDefault("qada", "vibration", tempQadaVibration);
 
       // Now update qada-specific settings (this triggers scheduling with correct enabled state)
       const qadaSuccess = await updateSettings({
         reminder_type: tempReminderType,
-        reminder_days: tempReminderType === "ramadan" ? tempReminderDays : null,
-        custom_date: tempReminderType === "custom" ? tempCustomDate : null,
+        reminder_days: tempReminderType === QADA_REMINDER_TYPE.RAMADAN ? tempReminderDays : null,
+        custom_date: tempReminderType === QADA_REMINDER_TYPE.CUSTOM ? tempCustomDate : null,
         privacy_mode: tempPrivacyMode ? 1 : 0,
       });
 
@@ -167,6 +172,50 @@ const QadaSettings = () => {
     }
   };
 
+  const onDaysChange = (text: string) => {
+    // Normalize the input first (convert Arabic digits to ASCII)
+    const normalizedText = normalizeNumber(text);
+
+    // Allow empty string or only digits
+    if (normalizedText === "" || /^\d+$/.test(normalizedText)) {
+      setTempReminderDaysText(normalizedText);
+
+      // Validate the number
+      if (normalizedText === "") {
+        setDaysError(null);
+      } else {
+        const num = parseInt(normalizedText);
+        if (isNaN(num) || num < QADA_REMINDER_DAYS.MIN || num > QADA_REMINDER_DAYS.MAX) {
+          setDaysError(
+            t("qada.daysError", {
+              min: formatNumberToLocale(String(QADA_REMINDER_DAYS.MIN)),
+              max: formatNumberToLocale(String(QADA_REMINDER_DAYS.MAX)),
+            })
+          );
+        } else {
+          setDaysError(null);
+          setTempReminderDays(num);
+        }
+      }
+    }
+  };
+
+  const onDaysBlur = () => {
+    // If empty or invalid on blur, reset to default
+    if (tempReminderDaysText === "") {
+      setTempReminderDaysText(String(QADA_REMINDER_DAYS.DEFAULT));
+      setTempReminderDays(QADA_REMINDER_DAYS.DEFAULT);
+      setDaysError(null);
+    } else {
+      const num = parseInt(tempReminderDaysText);
+      if (num < QADA_REMINDER_DAYS.MIN || num > QADA_REMINDER_DAYS.MAX) {
+        setTempReminderDaysText(String(QADA_REMINDER_DAYS.DEFAULT));
+        setTempReminderDays(QADA_REMINDER_DAYS.DEFAULT);
+        setDaysError(null);
+      }
+    }
+  };
+
   return (
     <ScreenSky>
       {/* The bar is window chrome: it stays above the scroll. */}
@@ -183,362 +232,160 @@ const QadaSettings = () => {
             paddingBottom: totalMissed > 0 || totalCompleted > 0 ? 200 : 120,
           }}>
           <SkyOccluder column>
-            <ScreenContent gap="$4" paddingTop="$6" paddingBottom="$4">
-              {/* Reminder Type */}
-              <VStack gap="$2">
-                <Text fontWeight="600" color="$typography" marginBottom="$2">
-                  {t("qada.reminderType")}
-                </Text>
-                <VStack gap="$1">
-                  {[
-                    { value: "none", label: t("qada.reminderNone"), icon: BellOff },
-                    {
-                      value: "ramadan",
-                      label: t("qada.reminderRamadan"),
-                      icon: CalendarDays,
-                    },
-                    { value: "custom", label: t("qada.reminderCustom"), icon: Calendar },
-                  ].map((option) => {
-                    const isSelected = tempReminderType === option.value;
+            <ScreenContent gap="$section" paddingTop="$6" paddingBottom="$4">
+              <Section title={t("qada.reminderType")} kind={SECTION_KIND.LABEL}>
+                <ChoiceGroup label={t("qada.reminderType")} variant={LIST_ROW_VARIANT.GROUPED}>
+                  {REMINDER_TYPES.map((option) => {
+                    const selected = tempReminderType === option.value;
                     return (
-                      <Card.Pressable
+                      <ChoiceRow
                         key={option.value}
-                        onPress={() => setTempReminderType(option.value as any)}
-                        accessibilityRole="radio"
-                        accessibilityState={{ selected: isSelected }}
-                        accessibilityLabel={option.label}
-                        borderWidth={1}
-                        borderColor={isSelected ? "$primary" : "$outline"}>
-                        <HStack alignItems="center" justifyContent="space-between">
-                          <HStack alignItems="center" flex={1} gap="$3">
-                            <Icon
-                              as={option.icon}
-                              size="md"
-                              color={isSelected ? "$primary" : "$typographySecondary"}
-                            />
-                            <Text
-                              fontWeight="500"
-                              color={isSelected ? "$typography" : "$typographySecondary"}>
-                              {option.label}
-                            </Text>
-                          </HStack>
-                          <Box
-                            width={20}
-                            height={20}
-                            borderRadius={999}
-                            borderWidth={2}
-                            borderColor={isSelected ? "$primary" : "$outline"}
-                            backgroundColor={isSelected ? "$primary" : "transparent"}>
-                            {isSelected && (
-                              <Box
-                                width={10}
-                                height={10}
-                                borderRadius={999}
-                                // eslint-disable-next-line no-restricted-syntax -- radio dot fill, not a card surface
-                                backgroundColor="$backgroundSecondary"
-                                margin="auto"
-                              />
-                            )}
-                          </Box>
-                        </HStack>
-                      </Card.Pressable>
+                        title={t(option.label)}
+                        selected={selected}
+                        onPress={() => setTempReminderType(option.value)}
+                        leading={
+                          <Icon
+                            as={option.icon}
+                            size="md"
+                            color={selected ? "$accent" : "$muted"}
+                          />
+                        }
+                      />
                     );
                   })}
-                </VStack>
-              </VStack>
+                </ChoiceGroup>
 
-              {/* Ramadan Days Configuration */}
-              {tempReminderType === "ramadan" && (
-                <VStack
-                  gap="$2"
-                  padding="$4"
-                  backgroundColor="$background"
-                  borderRadius="$6"
-                  borderWidth={1}
-                  borderColor="$outline">
-                  <HStack alignItems="center" justifyContent="space-between">
-                    <Text size="sm" fontWeight="500" color="$typography">
-                      {t("qada.daysBeforeRamadan")}
-                    </Text>
-                    <Text size="xs" color="$typographySecondary">
-                      {formatNumberToLocale("1")}-
-                      {formatNumberToLocale(t("qada.days", { count: 365 }))}
-                    </Text>
-                  </HStack>
-                  <TextInput
-                    accessibilityLabel={t("qada.daysBeforeRamadan")}
-                    value={formatNumberToLocale(tempReminderDaysText)}
-                    onChangeText={(text) => {
-                      // Normalize the input first (convert Arabic digits to ASCII)
-                      const normalizedText = normalizeNumber(text);
-
-                      // Allow empty string or only digits
-                      if (normalizedText === "" || /^\d+$/.test(normalizedText)) {
-                        setTempReminderDaysText(normalizedText);
-
-                        // Validate the number
-                        if (normalizedText === "") {
-                          setDaysError(null);
-                        } else {
-                          const num = parseInt(normalizedText);
-                          if (isNaN(num) || num < 1 || num > 365) {
-                            setDaysError(
-                              t("qada.daysError", {
-                                min: formatNumberToLocale("1"),
-                                max: formatNumberToLocale("365"),
-                              })
-                            );
-                          } else {
-                            setDaysError(null);
-                            setTempReminderDays(num);
-                          }
-                        }
-                      }
-                    }}
-                    onBlur={() => {
-                      // If empty or invalid on blur, reset to default
-                      if (tempReminderDaysText === "") {
-                        setTempReminderDaysText("30");
-                        setTempReminderDays(30);
-                        setDaysError(null);
-                      } else {
-                        const num = parseInt(tempReminderDaysText);
-                        if (num < 1 || num > 365) {
-                          setTempReminderDaysText("30");
-                          setTempReminderDays(30);
-                          setDaysError(null);
-                        }
-                      }
-                    }}
-                    keyboardType="numeric"
-                    style={{
-                      textAlign: "center",
-                      padding: 16,
-                      borderRadius: 12,
-                      fontSize: 18,
-                      fontWeight: "600",
-                      borderWidth: 1,
-                      borderColor: daysError ? theme.error.val : theme.outline.val,
-                      color: theme.typography.val,
-                      backgroundColor: theme.backgroundSecondary.val,
-                    }}
-                    maxLength={3}
-                    placeholder="30"
-                  />
-                  {daysError && (
-                    <HStack alignItems="center" marginTop="$2" gap="$1">
-                      <Icon as={Info} size="xs" color="$error" />
-                      <Text size="xs" color="$error">
-                        {daysError}
+                {/* Ramadan Days Configuration */}
+                {tempReminderType === QADA_REMINDER_TYPE.RAMADAN && (
+                  <Card gap="$2">
+                    <HStack alignItems="center" justifyContent="space-between" gap="$3">
+                      <Text size="sm" fontWeight="500" color="$fg" flexShrink={1}>
+                        {t("qada.daysBeforeRamadan")}
+                      </Text>
+                      <Text size="xs" color="$muted">
+                        {formatNumberToLocale(String(QADA_REMINDER_DAYS.MIN))}-
+                        {formatNumberToLocale(t("qada.days", { count: QADA_REMINDER_DAYS.MAX }))}
                       </Text>
                     </HStack>
-                  )}
-                </VStack>
-              )}
-
-              {/* Custom Date Configuration */}
-              {tempReminderType === "custom" && (
-                <VStack
-                  gap="$2"
-                  padding="$4"
-                  backgroundColor="$background"
-                  borderRadius="$6"
-                  borderWidth={1}
-                  borderColor="$outline">
-                  <Text size="sm" fontWeight="500" color="$typography" marginBottom="$1">
-                    {t("qada.customDate")}
-                  </Text>
-                  <Card.Pressable
-                    onPress={() => setShowDatePicker(true)}
-                    accessibilityRole="button"
-                    accessibilityLabel={t("a11y.qada.selectDate")}
-                    borderWidth={1}
-                    borderColor="$outline"
-                    paddingHorizontal="$4"
-                    paddingVertical="$3"
-                    minHeight={48}
-                    justifyContent="center">
-                    <HStack alignItems="center" justifyContent="space-between">
-                      <Text
-                        fontWeight="500"
-                        color={tempCustomDate ? "$typography" : "$typographySecondary"}>
-                        {tempCustomDate
-                          ? formatNumberToLocale(
-                              new Date(tempCustomDate).toLocaleDateString(
-                                appStore.getState().locale,
-                                {
-                                  year: "numeric",
-                                  month: "long",
-                                  day: "numeric",
-                                }
-                              )
-                            )
-                          : t("qada.selectDate")}
-                      </Text>
-                      <Icon as={CalendarDays} size="sm" color="$typographySecondary" />
-                    </HStack>
-                  </Card.Pressable>
-                  {tempCustomDate && new Date(tempCustomDate) < new Date() && (
-                    <HStack alignItems="center" marginTop="$1" gap="$1">
-                      <Icon as={Info} size="xs" color="$warning" />
-                      <Text size="xs" color="$warning">
-                        {t("qada.dateInPast")}
-                      </Text>
-                    </HStack>
-                  )}
-
-                  {/* Date Picker Modal */}
-                  {showDatePicker && (
-                    <DateTimePicker
-                      value={tempCustomDate ? new Date(tempCustomDate) : new Date()}
-                      mode="date"
-                      display="spinner"
-                      locale={appStore.getState().locale}
-                      onValueChange={(_event, selectedDate) => {
-                        setShowDatePicker(false);
-                        setTempCustomDate(selectedDate.toISOString());
-                      }}
-                      onDismiss={() => setShowDatePicker(false)}
+                    <Input
+                      size="lg"
+                      textAlign="center"
+                      accessibilityLabel={t("qada.daysBeforeRamadan")}
+                      accessibilityHint={daysError ?? undefined}
+                      value={formatNumberToLocale(tempReminderDaysText)}
+                      onChangeText={onDaysChange}
+                      onBlur={onDaysBlur}
+                      keyboardType="numeric"
+                      invalid={daysError !== null}
+                      maxLength={3}
+                      placeholder={formatNumberToLocale(String(QADA_REMINDER_DAYS.DEFAULT))}
                     />
-                  )}
-                </VStack>
-              )}
+                    {daysError && <ErrorLine message={daysError} announce />}
+                  </Card>
+                )}
 
-              {/* Privacy Mode */}
-              {tempReminderType !== "none" && (
-                <VStack gap="$2">
-                  <Pressable
-                    // Holds text or a control the reader must reach; as one element iOS would hide them.
-                    accessible={false}
-                    onPress={() => setTempPrivacyMode(!tempPrivacyMode)}
-                    accessibilityRole="button"
-                    accessibilityLabel={t("qada.privacyMode")}
-                    accessibilityState={{ expanded: tempPrivacyMode }}
-                    padding="$4"
-                    borderRadius="$6"
-                    borderWidth={1}
-                    borderColor="$outline"
-                    backgroundColor="$background">
-                    <HStack alignItems="center" justifyContent="space-between">
-                      <HStack alignItems="center" flex={1} gap="$3">
-                        <Icon
-                          as={tempPrivacyMode ? EyeOff : Eye}
-                          size="md"
-                          color="$typographySecondary"
-                        />
-                        <VStack flex={1}>
-                          <Text fontWeight="500" color="$typography">
-                            {t("qada.privacyMode")}
-                          </Text>
-                          <Text size="xs" color="$typographySecondary" marginTop="$0.5">
-                            {tempPrivacyMode ? t("qada.privacyEnabled") : t("qada.privacyDisabled")}
-                          </Text>
-                        </VStack>
-                      </HStack>
-                      <Switch
+                {/* Custom Date Configuration */}
+                {tempReminderType === QADA_REMINDER_TYPE.CUSTOM && (
+                  <VStack gap="$2">
+                    <ListGroup>
+                      <ListRow
+                        variant={LIST_ROW_VARIANT.GROUPED}
+                        icon={CalendarDays}
+                        title={t("qada.customDate")}
+                        status={customDateShown}
+                        onPress={() => setShowDatePicker(true)}
+                      />
+                    </ListGroup>
+                    {customDatePassed && <ErrorLine message={t("qada.dateInPast")} announce />}
+
+                    {/* Date Picker Modal */}
+                    {showDatePicker && (
+                      <DateTimePicker
+                        value={tempCustomDate ? new Date(tempCustomDate) : new Date()}
+                        mode="date"
+                        display="spinner"
+                        locale={appStore.getState().locale}
+                        onValueChange={(_event, selectedDate) => {
+                          setShowDatePicker(false);
+                          setTempCustomDate(selectedDate.toISOString());
+                        }}
+                        onDismiss={() => setShowDatePicker(false)}
+                      />
+                    )}
+                  </VStack>
+                )}
+
+                {/* Privacy Mode */}
+                {tempReminderType !== QADA_REMINDER_TYPE.NONE && (
+                  <VStack gap="$2">
+                    <ListGroup>
+                      <SwitchGroup
+                        variant={LIST_ROW_VARIANT.GROUPED}
+                        icon={tempPrivacyMode ? EyeOff : Eye}
+                        label={t("qada.privacyMode")}
+                        summary={
+                          tempPrivacyMode ? t("qada.privacyEnabled") : t("qada.privacyDisabled")
+                        }
                         value={tempPrivacyMode}
                         onValueChange={setTempPrivacyMode}
-                        accessibilityLabel={t("qada.privacyMode")}
                       />
-                    </HStack>
-                  </Pressable>
+                    </ListGroup>
 
-                  {/* Privacy Example */}
-                  <Card padding="$3" borderWidth={1} borderColor="$outline">
-                    <VStack gap="$1">
-                      <Text size="xs" fontWeight="500" color="$typographySecondary">
+                    {/* Privacy Example */}
+                    <Card variant="outline" size="sm" gap="$1">
+                      <Text size="xs" fontWeight="500" color="$muted">
                         {tempPrivacyMode ? t("qada.privacyEnabled") : t("qada.privacyDisabled")} -{" "}
                         {t("qada.notificationPreview")}
                       </Text>
-                      <Text size="sm" color="$typography">
+                      <Text size="sm" color="$fg">
                         {tempPrivacyMode
                           ? t("notification.qada.bodyPrivacy")
                           : formatNumberToLocale(
                               t("notification.qada.bodyWithCount", { count: remaining })
                             )}
                       </Text>
-                    </VStack>
-                  </Card>
-                </VStack>
-              )}
+                    </Card>
+                  </VStack>
+                )}
+              </Section>
 
               {/* Sound & Vibration */}
-              {tempReminderType !== "none" && (
-                <VStack gap="$2">
-                  <Text fontWeight="600" color="$typography" marginBottom="$2">
-                    {t("notification.soundAndVibration")}
-                  </Text>
-
-                  {/* Sound Selection */}
-                  <VStack
-                    gap="$1"
-                    padding="$4"
-                    backgroundColor="$background"
-                    borderRadius="$6"
-                    borderWidth={1}
-                    borderColor="$outline">
-                    <HStack alignItems="center" justifyContent="space-between" marginBottom="$2">
-                      <HStack alignItems="center" flex={1} gap="$2">
-                        <Icon as={Volume2} size="sm" color="$typographySecondary" />
-                        <Text size="sm" fontWeight="500" color="$typography">
-                          {t("notification.sound")}
-                        </Text>
-                      </HStack>
-                      <SoundPreviewButton
-                        isPlaying={isPlayingSound("qada", tempQadaSound)}
-                        onPress={handleSoundPreview}
-                        disabled={
-                          !tempQadaSound ||
-                          tempQadaSound === "silent" ||
-                          tempQadaSound === SYSTEM_SOUND
-                        }
-                        size="md"
-                        color="$primary"
-                      />
-                    </HStack>
-                    <Select
-                      accessibilityLabel={t("notification.sound")}
-                      selectedValue={tempQadaSound}
-                      placeholder={t("alarm.settings.selectSound")}
-                      onValueChange={(value) => setTempQadaSound(value as any)}
-                      items={soundItems}
+              {tempReminderType !== QADA_REMINDER_TYPE.NONE && (
+                <Section title={t("notification.soundAndVibration")} kind={SECTION_KIND.LABEL}>
+                  <Card>
+                    <SoundPicker
+                      label={t("notification.sound")}
+                      options={soundChoices}
+                      value={tempQadaSound}
+                      onChange={(sound) =>
+                        setTempQadaSound(sound as QadaNotificationConfig["sound"])
+                      }
                     />
-                  </VStack>
-
-                  {/* Vibration Toggle */}
-                  <Pressable
-                    // Holds text or a control the reader must reach; as one element iOS would hide them.
-                    accessible={false}
-                    onPress={() => setTempQadaVibration(!tempQadaVibration)}
-                    padding="$4"
-                    borderRadius="$6"
-                    borderWidth={1}
-                    borderColor="$outline"
-                    backgroundColor="$background">
-                    <HStack alignItems="center" justifyContent="space-between">
-                      <HStack alignItems="center" flex={1} gap="$3">
-                        <Icon as={Vibrate} size="md" color="$typographySecondary" />
-                        <Text fontWeight="500" color="$typography">
-                          {t("notification.vibration")}
-                        </Text>
-                      </HStack>
-                      <Switch
-                        value={tempQadaVibration}
-                        onValueChange={setTempQadaVibration}
-                        accessibilityLabel={t("notification.vibration")}
-                      />
-                    </HStack>
-                  </Pressable>
-                </VStack>
+                  </Card>
+                  <ListGroup>
+                    <SwitchGroup
+                      variant={LIST_ROW_VARIANT.GROUPED}
+                      icon={Vibrate}
+                      label={t("notification.vibration")}
+                      value={tempQadaVibration}
+                      onValueChange={setTempQadaVibration}
+                    />
+                  </ListGroup>
+                </Section>
               )}
 
               {/* Save Button */}
               <Button
+                intent="primary"
                 size="lg"
                 width="100%"
-                marginTop="$4"
-                disabled={isSavingSettings || daysError !== null}
-                onPress={handleSave}>
+                disabled={
+                  isSavingSettings ||
+                  // The day count holds Save back only while its field shows.
+                  (tempReminderType === QADA_REMINDER_TYPE.RAMADAN && daysError !== null)
+                }
+                onPress={handleSave}
+                accessibilityLabel={t("common.save")}>
                 {isSavingSettings ? (
                   <Button.Spinner />
                 ) : (
@@ -557,9 +404,9 @@ const QadaSettings = () => {
           bottom={0}
           left={0}
           right={0}
-          backgroundColor="$background"
+          backgroundColor="$bg"
           borderTopWidth={1}
-          borderColor="$outline"
+          borderColor="$hairline"
           paddingBottom="$5">
           <ScreenContent gap="$3" paddingVertical="$4">
             <Pressable
@@ -568,56 +415,54 @@ const QadaSettings = () => {
               accessibilityState={{ expanded: dangerZoneExpanded }}
               accessibilityLabel={t("qada.dangerZone.title")}
               padding="$4"
-              borderRadius="$6"
+              borderRadius="$card"
               borderWidth={1}
-              borderColor="$error"
-              backgroundColor="$background">
+              borderColor="$danger"
+              backgroundColor="$bg">
               <HStack alignItems="center" justifyContent="space-between">
                 <HStack alignItems="center" flex={1} gap="$3">
-                  <Icon as={TriangleAlert} size="md" color="$error" />
-                  <Text fontWeight="600" color="$error">
+                  <Icon as={TriangleAlert} size="md" color="$danger" />
+                  <Text fontWeight="600" color="$danger">
                     {t("qada.dangerZone.title")}
                   </Text>
                 </HStack>
-                <Icon as={ChevronDown} size="md" color="$error" />
+                <Icon as={ChevronDown} size="md" color="$danger" />
               </HStack>
             </Pressable>
 
             {dangerZoneExpanded && (
               <VStack gap="$3" paddingHorizontal="$2">
                 <VStack gap="$1">
-                  <Text size="sm" fontWeight="500" color="$typography">
+                  <Text size="sm" fontWeight="500" color="$fg">
                     {t("qada.dangerZone.resetTitle")}
                   </Text>
-                  <Text size="xs" color="$typographySecondary">
+                  <Text size="xs" color="$muted">
                     {t("qada.dangerZone.resetDescription")}
                   </Text>
-                  {(totalMissed > 0 || totalCompleted > 0) && (
-                    <VStack gap="$1" marginTop="$2">
-                      <Text size="xs" color="$typographySecondary">
-                        {t("qada.dangerZone.willDelete")}
+                  <VStack gap="$1" marginTop="$2">
+                    <Text size="xs" color="$muted">
+                      {t("qada.dangerZone.willDelete")}
+                    </Text>
+                    {totalMissed > 0 && (
+                      <Text size="xs" color="$danger">
+                        •{" "}
+                        {formatNumberToLocale(
+                          t("qada.dangerZone.missedCount", { count: totalMissed })
+                        )}
                       </Text>
-                      {totalMissed > 0 && (
-                        <Text size="xs" color="$error">
-                          •{" "}
-                          {formatNumberToLocale(
-                            t("qada.dangerZone.missedCount", { count: totalMissed })
-                          )}
-                        </Text>
-                      )}
-                      {totalCompleted > 0 && (
-                        <Text size="xs" color="$error">
-                          •{" "}
-                          {formatNumberToLocale(
-                            t("qada.dangerZone.completedCount", { count: totalCompleted })
-                          )}
-                        </Text>
-                      )}
-                    </VStack>
-                  )}
+                    )}
+                    {totalCompleted > 0 && (
+                      <Text size="xs" color="$danger">
+                        •{" "}
+                        {formatNumberToLocale(
+                          t("qada.dangerZone.completedCount", { count: totalCompleted })
+                        )}
+                      </Text>
+                    )}
+                  </VStack>
                 </VStack>
 
-                <Text size="xs" color="$typographySecondary" textAlign="center">
+                <Text size="xs" color="$muted" textAlign="center">
                   {t("qada.resetWarning")}
                 </Text>
 

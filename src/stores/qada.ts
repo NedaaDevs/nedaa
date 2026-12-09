@@ -4,7 +4,12 @@ import { createJSONStorage, devtools, persist } from "zustand/middleware";
 
 // Services
 import { QadaDB } from "@/services/qada-db";
-import { QADA_ENTRY_STATUS, QADA_ENTRY_TYPE } from "@/constants/Qada";
+import {
+  QADA_ENTRY_STATUS,
+  QADA_ENTRY_TYPE,
+  QADA_REMINDER_TYPE,
+  type QadaReminderType,
+} from "@/constants/Qada";
 
 // Utils
 import { mapSnakeToCamel } from "@/utils/caseConversion";
@@ -91,7 +96,7 @@ export type QadaState = {
   errorMessage: string;
 
   // Settings
-  reminderType: "none" | "ramadan" | "custom";
+  reminderType: QadaReminderType;
   reminderDays: number | null;
   customDate: string | null;
   privacyMode: boolean;
@@ -145,7 +150,7 @@ export const useQadaStore = create<QadaState>()(
         errorMessage: "",
 
         // Initial settings
-        reminderType: "none",
+        reminderType: QADA_REMINDER_TYPE.NONE,
         reminderDays: null,
         customDate: null,
         privacyMode: false,

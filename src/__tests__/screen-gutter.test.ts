@@ -72,14 +72,10 @@ const HAND_GUTTER = new RegExp(
 const INNER_INSETS: Readonly<Record<string, number>> = {
   // A grouped card's switch rows, its Duha time picker and two row dividers.
   "app/settings/otherReminders.tsx": 4,
-  // The custom date field inside the start-date card.
-  "app/settings/qada.tsx": 1,
   // A widget card's expanded body and the battery-done card.
   "app/settings/widgets.tsx": 2,
   // The empty state's centred copy, set narrower than the column.
   "app/umrah/history.tsx": 1,
-  // Five card rows' label-to-switch gaps and two time buttons' own padding.
-  "components/athkar/Settings.tsx": 7,
 };
 
 /** How many times a file sets a gutter-wide horizontal inset by hand. */

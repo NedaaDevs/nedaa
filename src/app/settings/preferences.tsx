@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -14,6 +13,7 @@ import { ScreenContent } from "@/components/ui/screen-content";
 import { ScreenHeader } from "@/components/ui/screen-header";
 import { Section } from "@/components/ui/section";
 import { SegmentedChoice } from "@/components/ui/segmented-choice";
+import { ChoiceSetting } from "@/components/settings/ChoiceSetting";
 import { TodayStyleChoices } from "@/components/settings/TodayStyleChoices";
 import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
 import { SwitchGroup } from "@/components/ui/switch-group";
@@ -33,23 +33,6 @@ import { usePreferencesStore } from "@/stores/preferences";
 const CLOCK_FORMATS = Object.values(CLOCK_FORMAT);
 const NUMERAL_STYLES = Object.values(NUMERAL_STYLE);
 const GROUPED = LIST_ROW_STYLE[LIST_ROW_VARIANT.GROUPED];
-
-type ChoiceSettingProps = { title: string; summary: string; children: ReactNode };
-
-/** A grouped row naming a setting, with its choice full width below. */
-const ChoiceSetting = ({ title, summary, children }: ChoiceSettingProps) => (
-  <VStack gap="$3" {...GROUPED.frame}>
-    <VStack>
-      <Text {...GROUPED.title} color="$fg">
-        {title}
-      </Text>
-      <Text {...GROUPED.status} color="$muted">
-        {summary}
-      </Text>
-    </VStack>
-    {children}
-  </VStack>
-);
 
 const PreferencesScreen = () => (
   <ScreenSky>
