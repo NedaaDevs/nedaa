@@ -13,12 +13,19 @@ const BUNDLES: Record<AppLocale, Record<string, unknown>> = {
 
 const PREFIXES = ["settings.about.", "a11y.about.", "settings.privacy."];
 // Keys checked beside the prefixes.
-const EXTRA_KEYS = ["a11y.opens", "settings.acknowledgements.cities.bodyNamesYourCity"];
+const EXTRA_KEYS = [
+  "a11y.opens",
+  "settings.acknowledgements.cities.bodyNamesYourCity",
+  "settings.acknowledgements.terrain.title",
+  "settings.acknowledgements.terrain.body",
+];
 const keys = Object.keys(en).filter((key) => PREFIXES.some((prefix) => key.startsWith(prefix)));
 
 const AWAITING = [
   "settings.privacy.city.bodyFromList",
   "settings.acknowledgements.cities.bodyNamesYourCity",
+  "settings.acknowledgements.terrain.title",
+  "settings.acknowledgements.terrain.body",
 ];
 
 /** Keys Crowdin has yet to translate into these locales; they show English. */

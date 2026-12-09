@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react-native";
-import { BookText, Database, AudioLines, MapPin } from "lucide-react-native";
+import { BookText, Database, AudioLines, MapPin, Mountain } from "lucide-react-native";
 
 // A source we credit. `body` describes the contribution; `links` are the
 // canonical homepages, opened in an in-app browser. Link labels are proper
@@ -18,6 +18,17 @@ export const GENERAL_CREDITS: Credit[] = [
     titleKey: "settings.acknowledgements.cities.title",
     bodyKey: "settings.acknowledgements.cities.bodyNamesYourCity",
     links: [{ label: "GeoNames", href: "https://www.geonames.org" }],
+  },
+  {
+    icon: Mountain,
+    titleKey: "settings.acknowledgements.terrain.title",
+    bodyKey: "settings.acknowledgements.terrain.body",
+    links: [
+      { label: "Köppen-Geiger", href: "https://www.gloh2o.org/koppen/" },
+      { label: "CC BY 4.0", href: "https://creativecommons.org/licenses/by/4.0/" },
+      { label: "USGS", href: "https://doi.org/10.5066/P9DO61LP" },
+      { label: "Natural Earth", href: "https://www.naturalearthdata.com" },
+    ],
   },
 ];
 

@@ -2752,6 +2752,8 @@
   "settings.acknowledgements.quranText.title": "نص القرآن والمصحف",
   "settings.acknowledgements.recitation.body": "ملفات التلاوة من ⁦QuranicAudio⁩ و⁦quran.com⁩، عبر مكتبة ⁦QUL⁩.",
   "settings.acknowledgements.recitation.title": "التلاوة",
+  "settings.acknowledgements.terrain.body": "تُستمدّ طبيعة كل مدينة من خرائط كوبن-غايغر للمناخ التي أعدّها بيك وزملاؤه (2023)، وهي مرخّصة بموجب ⁦CC BY 4.0⁩، وقد عدّلناها لنأخذ منها قيمة واحدة لكل مدينة. أما التضاريس فمن هيئة المسح الجيولوجي الأمريكية، والسواحل من ناتشورال إيرث.",
+  "settings.acknowledgements.terrain.title": "بيانات طبيعة المدن",
   "settings.acknowledgements.thanks": "نشكر المشاريع والأشخاص الذين بُني $t(brand.name) على جهودهم، ونشكرك أنت على استخدامه.",
   "settings.acknowledgements.title": "شكر وتقدير",
   "settings.advance.provider.title": "حساب المواقيت",

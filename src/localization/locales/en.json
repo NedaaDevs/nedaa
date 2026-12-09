@@ -2301,6 +2301,8 @@
   "settings.acknowledgements.quranText.title": "Qur'an text & Mushaf",
   "settings.acknowledgements.recitation.body": "Recitation audio from QuranicAudio and quran.com, mirrored via QUL.",
   "settings.acknowledgements.recitation.title": "Recitation",
+  "settings.acknowledgements.terrain.body": "City landscapes are derived from the Köppen-Geiger climate maps by Beck et al. (2023), CC BY 4.0, adapted to one value per city, with landforms from the USGS and coastline from Natural Earth.",
+  "settings.acknowledgements.terrain.title": "Landscape data",
   "settings.acknowledgements.thanks": "We'd like to thank the projects and people whose work Nedaa is built on — and we'd like to thank you for using the app.",
   "settings.acknowledgements.title": "Acknowledgements",
   "settings.advance.provider.title": "Prayer Time Calculation",
