@@ -9,6 +9,7 @@ import {
   isSoundKeyValid,
   IOS_ALARM_SOUND_PREFIX,
 } from "@/constants/sounds";
+import { SYSTEM_SOUND } from "@/constants/Notification";
 
 // Types
 import type { ConfigForType, NotificationType, PrayerNotificationType } from "@/types/notification";
@@ -322,6 +323,13 @@ export const getAvailableSoundsWithCustom = <T extends NotificationType>(
 
   return [...bundledSounds, ...customSoundOptions];
 };
+
+/** The phone's own notification sound, which has no sample to play. */
+export const systemSoundChoice = (t: TFunction): SoundChoice<typeof SYSTEM_SOUND> => ({
+  value: SYSTEM_SOUND,
+  label: t("notification.sound.default"),
+  previewSource: null,
+});
 
 /** The bundled then custom sounds a notification type can use. */
 export const getSoundChoices = (

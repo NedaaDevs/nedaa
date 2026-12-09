@@ -10,6 +10,7 @@ import {
   DEFAULT_ATHKAR_GROUP_ORDER,
   type AthkarGroupOrder,
 } from "@/constants/Athkar";
+import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
@@ -24,7 +25,8 @@ const mockReminders = {
   updateAthkarNotificationSetting: jest.fn(),
 };
 
-jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn() }) }));
+const mockPush = jest.fn();
+jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock("react-native-safe-area-context", () =>
   jest.requireActual("@/test-helpers/safeAreaMock")
 );
@@ -133,7 +135,8 @@ describe("Athkar settings reminder time", () => {
           name: new RegExp(`^${t("settings.athkar.notifications.time")}`),
         });
         const button = buttons[period === ATHKAR_TYPE.MORNING ? 0 : 1];
-        const shown = within(button).getByText(/\S/).props.children as string;
+        // The row's name, then the time it shows.
+        const shown = within(button).getAllByText(/\S/).at(-1)!.props.children as string;
 
         await userEvent.press(button);
 
@@ -166,12 +169,16 @@ describe("Athkar settings reminder time", () => {
     });
   });
 
-  it("says the reminder label once, on each time button", async () => {
+  it("says the reminder label once, inside each time button", async () => {
     await renderWithTheme(<Settings />);
 
     const label = t("settings.athkar.notifications.time");
-    expect(screen.getAllByText(label, { includeHiddenElements: true })).toHaveLength(2);
-    expect(screen.queryAllByText(label, { includeHiddenElements: false })).toHaveLength(0);
+    const buttons = [
+      timeButton(t("a11y.time.am", { time: "6:00" })),
+      timeButton(t("a11y.time.pm", { time: "5:30" })),
+    ];
+    expect(screen.getAllByText(label)).toHaveLength(2);
+    for (const button of buttons) expect(within(button).getByText(label)).toBeOnTheScreen();
   });
 
   it.each([
@@ -195,6 +202,42 @@ describe("Athkar settings reminder time", () => {
 });
 
 describe("Athkar settings switches", () => {
+  beforeEach(() => mockReminders.updateAthkarNotificationSetting.mockClear());
+
+  it.each([
+    { type: ATHKAR_TYPE.MORNING, hour: 6, minute: 0 },
+    { type: ATHKAR_TYPE.EVENING, hour: 17, minute: 30 },
+  ])("turns the $type reminder off from its row, keeping its time", async (reminder) => {
+    await renderWithTheme(<Settings />);
+    const row = screen.getByRole("switch", {
+      name: t(`settings.athkar.notifications.${reminder.type}.title`),
+    });
+    expect(row).toBeChecked();
+
+    await userEvent.press(row);
+
+    expect(mockReminders.updateAthkarNotificationSetting).toHaveBeenCalledWith({
+      ...reminder,
+      enabled: false,
+    });
+  });
+
+  it("opens the athkar audio settings", async () => {
+    mockPush.mockClear();
+    await renderWithTheme(<Settings />);
+
+    await userEvent.press(
+      screen.getByRole("button", {
+        name: t("a11y.join", {
+          first: t("settings.athkarAudio.title"),
+          second: t("settings.athkarAudio.description"),
+        }),
+      })
+    );
+
+    expect(mockPush).toHaveBeenCalledWith(BACK_DESTINATION.SETTINGS_ATHKAR_AUDIO.href);
+  });
+
   // Nothing on the Athkar screens draws a streak.
   it("offers no streak switch", async () => {
     await renderWithTheme(<Settings />);

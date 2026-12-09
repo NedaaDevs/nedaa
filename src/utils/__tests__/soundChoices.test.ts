@@ -7,6 +7,7 @@ import {
   deviceSoundChoices,
   getAlarmSoundChoices,
   getAvailableSounds,
+  getAvailableSoundsWithCustom,
   getSoundChoices,
 } from "@/utils/sound";
 
@@ -127,4 +128,29 @@ describe("chosenSoundLabel", () => {
   it("reads unset for a value no group offers", () => {
     expect(chosenSoundLabel(choices, "custom_gone", t)).toBe(t("prayerDetail.soundPicker.unset"));
   });
+});
+
+describe("getSoundChoices beside getAvailableSoundsWithCustom", () => {
+  // Bundled sounds first, then the custom ones for the type, in their own order.
+  const sounds = [
+    custom("custom_b", [NOTIFICATION_TYPE.QADA]),
+    custom("custom_x", [NOTIFICATION_TYPE.PRAYER]),
+    custom("custom_a", [NOTIFICATION_TYPE.QADA, NOTIFICATION_TYPE.PRAYER]),
+  ];
+
+  it.each(Object.values(NOTIFICATION_TYPE))(
+    "lists the same %s sounds, custom ones included, in the same order",
+    (type) => {
+      const choices = getSoundChoices(type, sounds, t).map(({ value, label }) => ({
+        value,
+        label,
+      }));
+      // As the pickers do: a custom name is shown as the person typed it.
+      const options = getAvailableSoundsWithCustom(type, sounds).map(
+        ({ value, label, isCustom }) => ({ value, label: isCustom ? label : t(label) })
+      );
+
+      expect(choices).toEqual(options);
+    }
+  );
 });

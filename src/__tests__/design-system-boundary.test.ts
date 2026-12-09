@@ -19,11 +19,11 @@ const CEILING = {
   /** Files importing any value from `tamagui` or `@tamagui/*`. */
   tamaguiValueImporters: 51,
   /** `useTheme()` calls on Tamagui's hook. */
-  useThemeCalls: 11,
+  useThemeCalls: 10,
   /** Radius props not set to a named token ($chip, $control, $card, $sheet, $pill). */
-  rawRadius: 192,
+  rawRadius: 181,
   /** Width, height and their bounds given a non-zero number. */
-  rawSize: 239,
+  rawSize: 232,
   /** `styled()` belongs in `ui/`, and nowhere else ever. */
   styledCalls: 0,
 } as const;
