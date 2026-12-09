@@ -27,6 +27,36 @@ import { QADA_CHANNEL_PREFIX, SYSTEM_SOUND } from "@/constants/Notification";
 /** The reminder types that fire on a date. */
 type DatedReminderType = Exclude<QadaReminderType, typeof QADA_REMINDER_TYPE.NONE>;
 
+// Every dated reminder fires at this hour, on the place's clock.
+const REMINDER_HOUR = 10;
+// The picker's dates sit at midday, so a phone a few hours from the place
+// keeps the same calendar day.
+const CUSTOM_DATE_HOUR = 12;
+
+/** The stored form of a date the picker returned: its day, at midday. */
+export const customDateFromPicker = (picked: Date): string => {
+  const stored = new Date(picked);
+  stored.setHours(CUSTOM_DATE_HOUR, 0, 0, 0);
+  return stored.toISOString();
+};
+
+/** When a custom date's reminder fires, as a place-clock date like `timeZonedNow`. */
+const customReminderStart = (customDate: string, timezone: string): Date => {
+  const start = toZonedTime(new Date(customDate), timezone);
+  start.setHours(REMINDER_HOUR, 0, 0, 0);
+  return start;
+};
+
+/** Whether a custom date's reminder time had come at `at`, so it can no longer fire once. */
+export const customReminderPassed = (customDate: string, timezone: string, at: Date): boolean =>
+  customReminderStart(customDate, timezone) <= toZonedTime(at, timezone);
+
+/** The first date a custom reminder may take: tomorrow on the place's calendar. */
+export const earliestCustomDate = (timezone: string): Date => {
+  const today = timeZonedNow(timezone);
+  return new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1, CUSTOM_DATE_HOUR);
+};
+
 const QADA_CHANNEL_NAME = "Qada Reminders";
 const QADA_DEFAULT_CHANNEL_ID = `${QADA_CHANNEL_PREFIX}_default`;
 
@@ -256,10 +286,10 @@ export const scheduleQadaNotifications = async (
       const nextRamadan = calculateNextRamadan();
 
       // Convert to timezone-aware date and calculate start date
-      // Start reminding X days before Ramadan at 10 AM
+      // Start reminding X days before Ramadan
       startDate = toZonedTime(nextRamadan, timezone);
       startDate.setDate(startDate.getDate() - settings.reminder_days);
-      startDate.setHours(10, 0, 0, 0);
+      startDate.setHours(REMINDER_HOUR, 0, 0, 0);
 
       // Convert nextRamadan to timezone-aware for comparison
       const nextRamadanZoned = toZonedTime(nextRamadan, timezone);
@@ -289,10 +319,7 @@ export const scheduleQadaNotifications = async (
         return;
       }
     } else if (settings.reminder_type === QADA_REMINDER_TYPE.CUSTOM && settings.custom_date) {
-      // Parse custom date in user's timezone and set to 10 AM
-      const customDate = new Date(settings.custom_date);
-      startDate = toZonedTime(customDate, timezone);
-      startDate.setHours(10, 0, 0, 0);
+      startDate = customReminderStart(settings.custom_date, timezone);
       notificationType = QADA_REMINDER_TYPE.CUSTOM;
 
       // Check if we should use recurring notifications

@@ -1,5 +1,5 @@
 import { Alert } from "react-native";
-import { fireEvent, screen, userEvent, within } from "@testing-library/react-native";
+import { act, fireEvent, screen, userEvent, within } from "@testing-library/react-native";
 
 import Settings from "@/components/athkar/Settings";
 import { HOLD } from "@/components/ui/hold-to-confirm";
@@ -348,5 +348,32 @@ describe("Athkar settings group order", () => {
 
     await rerender(<Settings />);
     expect(chosen()).toHaveAccessibleName(name(ATHKAR_GROUP_ORDER.EACH_IN_FULL));
+  });
+});
+
+// en and ar quote the dhikr in their own script only: a second script in one
+// paragraph lets Android lay the whole line out in the other direction.
+describe("Athkar settings short version", () => {
+  const ARABIC_SCRIPT = /\p{Script=Arabic}/u;
+  const LATIN_RUN = /[A-Za-z]{2,}/;
+  const shortVersionText = () =>
+    screen.getByRole("switch", { name: new RegExp(`^${t("settings.athkar.shortVersion.title")}`) })
+      .props.accessibilityLabel as string;
+
+  afterEach(() => {
+    useAppStore.setState({ locale: AppLocale.EN });
+    return act(() => i18n.changeLanguage(AppLocale.EN));
+  });
+
+  it.each([
+    { locale: AppLocale.EN, otherScript: ARABIC_SCRIPT },
+    { locale: AppLocale.AR, otherScript: LATIN_RUN },
+  ])("quotes the dhikr in $locale's script alone", async ({ locale, otherScript }) => {
+    useAppStore.setState({ locale });
+    await act(() => i18n.changeLanguage(locale));
+    await renderWithTheme(<Settings />);
+
+    expect(shortVersionText()).toContain(t("settings.athkar.shortVersion.thikir"));
+    expect(shortVersionText()).not.toMatch(otherScript);
   });
 });

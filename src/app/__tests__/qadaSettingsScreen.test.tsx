@@ -1,9 +1,14 @@
+/**
+ * @jest-environment ./src/test-helpers/newYorkEnvironment.js
+ */
+// The phone sits in New York, ahead of Los Angeles, for the midday test.
 // First: expo-router's testing library re-mocks Reanimated as it loads, and
 // the screen must bind to the mock below, not to its empty one.
 import QadaSettings from "@/app/settings/qada";
 import { AccessibilityInfo } from "react-native";
 import { act, userEvent, within } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
+import { formatInTimeZone } from "date-fns-tz";
 
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { SYSTEM_SOUND } from "@/constants/Notification";
@@ -11,6 +16,8 @@ import { QADA_REMINDER_TYPE } from "@/constants/Qada";
 import { AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
+import { useLocationStore } from "@/stores/location";
+import { initialLocationDetails } from "@/types/location";
 import { ThemeProvider } from "@/test-helpers/theme";
 import type { CustomSound } from "@/types/customSound";
 import { getSoundChoices } from "@/utils/sound";
@@ -91,9 +98,27 @@ beforeEach(() => {
   jest.clearAllMocks();
   useAppStore.setState({ locale: AppLocale.EN });
   Object.assign(mockQada, { reminderType: QADA_REMINDER_TYPE.NONE, customDate: null });
+  useLocationStore.setState({ locationDetails: initialLocationDetails });
 });
 
-afterEach(() => act(() => i18n.changeLanguage(AppLocale.EN)));
+afterEach(() => {
+  jest.useRealTimers();
+  return act(() => i18n.changeLanguage(AppLocale.EN));
+});
+
+// Pins the clock and the place, so the place's calendar is known.
+const atPlace = (timezone: string, now: string) => {
+  jest.useFakeTimers({ now: new Date(now) });
+  useLocationStore.setState({ locationDetails: { ...initialLocationDetails, timezone } });
+  return userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+};
+const holdCustomDate = (customDate: string) =>
+  Object.assign(mockQada, { reminderType: QADA_REMINDER_TYPE.CUSTOM, customDate });
+const openPicker = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.press(screen.getByRole("button", { name: new RegExp(`^${t("qada.customDate")}`) }));
+  return screen.getByTestId("date-picker");
+};
+const dayOf = (date: Date) => [date.getFullYear(), date.getMonth(), date.getDate()];
 
 describe("Qada reminder settings", () => {
   it("offers the reminder types as one named choice, the stored one selected", async () => {
@@ -242,23 +267,130 @@ describe("Qada reminder settings", () => {
     });
   });
 
-  // A past date warns but does not hold Save back, as before.
-  it("warns on a past date and still saves it", async () => {
-    const picked = new Date(2020, 2, 5, 12);
+  // A held date that has passed cannot fire as a one-time reminder.
+  it("holds Save back while a held date has passed, and says so", async () => {
+    const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+    Object.assign(mockQada, {
+      reminderType: QADA_REMINDER_TYPE.CUSTOM,
+      customDate: "2020-03-05T12:00:00.000Z",
+    });
+    await renderScreen();
+
+    expect(screen.getByText(t("qada.dateInPast"))).toBeOnTheScreen();
+    expect(announce).toHaveBeenCalledWith(t("qada.dateInPast"));
+    expect(save()).toBeDisabled();
+  });
+
+  it.each([QADA_REMINDER_TYPE.NONE, QADA_REMINDER_TYPE.RAMADAN])(
+    "lets Save through once %s replaces a passed custom date",
+    async (type) => {
+      Object.assign(mockQada, {
+        reminderType: QADA_REMINDER_TYPE.CUSTOM,
+        customDate: "2020-03-05T12:00:00.000Z",
+      });
+      await renderScreen();
+      expect(save()).toBeDisabled();
+
+      await userEvent.press(
+        screen.getByRole("radio", {
+          name: t(type === QADA_REMINDER_TYPE.NONE ? "qada.reminderNone" : "qada.reminderRamadan"),
+        })
+      );
+
+      expect(screen.queryByText(t("qada.dateInPast"))).toBeNull();
+      expect(save()).toBeEnabled();
+      await userEvent.press(save());
+      expect(mockQada.updateSettings).toHaveBeenCalledWith(
+        expect.objectContaining({ reminder_type: type, custom_date: null })
+      );
+    }
+  );
+
+  // The picker starts at tomorrow on the place's calendar, not the phone's.
+  it("offers no date before tomorrow in the place's time zone", async () => {
+    // 09:00 UTC is 23:00 on the 15th in Kiritimati.
+    const user = atPlace("Pacific/Kiritimati", "2030-06-15T09:00:00Z");
     await renderScreen();
     await choose("qada.reminderCustom");
 
-    await userEvent.press(
-      screen.getByRole("button", { name: new RegExp(`^${t("qada.customDate")}`) })
-    );
-    await act(() => screen.getByTestId("date-picker").props.onValueChange({}, picked));
+    const picker = await openPicker(user);
 
-    expect(screen.getByText(t("qada.dateInPast"))).toBeOnTheScreen();
+    expect(dayOf(picker.props.minimumDate)).toEqual([2030, 5, 16]);
+    expect(picker.props.value).toBe(picker.props.minimumDate);
+  });
+
+  it("opens the picker on a held date still ahead", async () => {
+    const user = atPlace("UTC", "2030-06-15T09:00:00Z");
+    holdCustomDate("2030-06-20T12:00:00.000Z");
+    await renderScreen();
+
+    const picker = await openPicker(user);
+
+    expect(picker.props.value.toISOString()).toBe("2030-06-20T12:00:00.000Z");
+  });
+
+  // Today before the reminder hour can still fire, but the picker offers
+  // only tomorrow on, so it opens on its first date.
+  it("keeps a held date of today before 10:00, the picker opening on tomorrow", async () => {
+    const user = atPlace("UTC", "2030-06-15T09:00:00Z");
+    holdCustomDate("2030-06-15T12:00:00.000Z");
+    await renderScreen();
+
+    expect(screen.queryByText(t("qada.dateInPast"))).toBeNull();
     expect(save()).toBeEnabled();
-    await userEvent.press(save());
+    const picker = await openPicker(user);
+    expect(picker.props.value).toBe(picker.props.minimumDate);
+  });
+
+  it("holds the save back once the reminder hour passes while the screen is open", async () => {
+    const user = atPlace("UTC", "2030-06-15T09:59:00Z");
+    holdCustomDate("2030-06-15T12:00:00.000Z");
+    await renderScreen();
+    expect(save()).toBeEnabled();
+
+    jest.setSystemTime(new Date("2030-06-15T10:01:00Z"));
+    await user.press(save());
+
+    expect(mockQada.updateSettings).not.toHaveBeenCalled();
+    expect(screen.getByText(t("qada.dateInPast"))).toBeOnTheScreen();
+    expect(save()).toBeDisabled();
+  });
+
+  // The block follows the clock, not a verdict kept from the press.
+  it("opens Save again once the clock reads before the reminder hour", async () => {
+    const user = atPlace("UTC", "2030-06-15T09:59:00Z");
+    holdCustomDate("2030-06-15T12:00:00.000Z");
+    await renderScreen();
+    jest.setSystemTime(new Date("2030-06-15T10:01:00Z"));
+    await user.press(save());
+    expect(save()).toBeDisabled();
+
+    jest.setSystemTime(new Date("2030-06-15T09:30:00Z"));
+    await user.press(screen.getByRole("radio", { name: t("qada.reminderNone") }));
+    await user.press(screen.getByRole("radio", { name: t("qada.reminderCustom") }));
+
+    expect(screen.queryByText(t("qada.dateInPast"))).toBeNull();
+    expect(save()).toBeEnabled();
+    await user.press(save());
     expect(mockQada.updateSettings).toHaveBeenCalledWith(
-      expect.objectContaining({ custom_date: picked.toISOString() })
+      expect.objectContaining({ custom_date: "2030-06-15T12:00:00.000Z" })
     );
+  });
+
+  // A picker may hand back the day at midnight; on a phone ahead of the place
+  // that instant falls on the place's day before.
+  it("stores a picked day at midday, so the place reads the same day", async () => {
+    const user = atPlace("America/Los_Angeles", "2030-06-15T09:00:00Z");
+    await renderScreen();
+    await choose("qada.reminderCustom");
+
+    const picker = await openPicker(user);
+    await act(() => picker.props.onValueChange({}, new Date(2030, 6, 5, 0, 0)));
+    await user.press(save());
+
+    const saved = mockQada.updateSettings.mock.calls[0]![0].custom_date!;
+    expect(saved).toBe(new Date(2030, 6, 5, 12).toISOString());
+    expect(formatInTimeZone(saved, "America/Los_Angeles", "yyyy-MM-dd")).toBe("2030-07-05");
   });
 
   it.each([
