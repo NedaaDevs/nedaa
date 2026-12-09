@@ -9,6 +9,7 @@ import { AccessibilityInfo } from "react-native";
 import { act, userEvent, within } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 import { formatInTimeZone } from "date-fns-tz";
+import { PermissionStatus } from "expo-notifications";
 
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { SYSTEM_SOUND } from "@/constants/Notification";
@@ -29,6 +30,12 @@ jest.mock("@/utils/appLogger", () => ({
 }));
 jest.mock("@/components/ui/hold-to-confirm/Fill", () => ({ Fill: () => null }));
 jest.mock("@/hooks/useHaptic", () => ({ useHaptic: () => jest.fn(async () => {}) }));
+
+// The phone's answer, set per test; allowed unless a test says otherwise.
+const mockPermission: { status: PermissionStatus } = { status: PermissionStatus.GRANTED };
+jest.mock("@/hooks/useNotificationPermission", () => ({
+  useNotificationPermission: () => mockPermission.status,
+}));
 
 type Saved = { reminder_type: string; custom_date: string | null };
 const mockQada = {
@@ -96,6 +103,7 @@ const choose = (key: string) => userEvent.press(screen.getByRole("radio", { name
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockPermission.status = PermissionStatus.GRANTED;
   useAppStore.setState({ locale: AppLocale.EN });
   Object.assign(mockQada, { reminderType: QADA_REMINDER_TYPE.NONE, customDate: null });
   useLocationStore.setState({ locationDetails: initialLocationDetails });
@@ -426,5 +434,32 @@ describe("Qada reminder settings", () => {
     await choose("qada.reminderNone");
 
     expect(save()).toBeEnabled();
+  });
+});
+
+describe("Qada reminder settings without notifications", () => {
+  it.each([
+    [
+      PermissionStatus.UNDETERMINED,
+      "alerts.permission.reminders.notAsked",
+      "alerts.permission.allow",
+    ],
+    [
+      PermissionStatus.DENIED,
+      "alerts.permission.reminders.denied",
+      "notification.permission.openSettings",
+    ],
+  ])("shows one note in place of the reminder when %s", async (status, body, action) => {
+    mockPermission.status = status;
+    Object.assign(mockQada, { reminderType: QADA_REMINDER_TYPE.RAMADAN });
+    await renderScreen();
+
+    expect(screen.getByText(t(body))).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: t(action) })).toBeOnTheScreen();
+    expect(screen.queryAllByRole("radio")).toHaveLength(0);
+    expect(screen.queryByText(t("qada.daysBeforeRamadan"))).toBeNull();
+    expect(screen.queryByText(t("notification.sound"))).toBeNull();
+    expect(screen.queryByRole("button", { name: t("common.save") })).toBeNull();
+    expect(mockUpdateDefault).not.toHaveBeenCalled();
   });
 });

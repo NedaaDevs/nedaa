@@ -922,6 +922,8 @@
   "alerts.permission.denied.title": "الإشعارات غير مسموح بها",
   "alerts.permission.notAsked.body": "يلزم السماح بها لتصلك تنبيهات هذه الصلاة.",
   "alerts.permission.notAsked.title": "لم يُسمح بالإشعارات بعد",
+  "alerts.permission.reminders.denied": "الإشعارات غير مسموح بها. يمكن السماح بها من إعدادات جهازك لتصلك هذه التذكيرات.",
+  "alerts.permission.reminders.notAsked": "يلزم السماح بالإشعارات لتصلك هذه التذكيرات.",
   "athkar.audio.cellularNote": "البث عبر بيانات الجوّال",
   "athkar.audio.downloaded": "تم التنزيل",
   "athkar.audio.downloadFailed_few": "تعذّر تنزيل {{count}} ملفات صوتية",

@@ -19,6 +19,7 @@ import { ChoiceSetting } from "@/components/settings/ChoiceSetting";
 import { Volume2, RotateCcw } from "lucide-react-native";
 
 import { LookRow } from "@/components/athkar/looks/LookRow";
+import { NotificationAccessCallout } from "@/components/NotificationAccessCallout";
 import TimePicker from "@/components/TimePicker";
 
 // Store
@@ -34,6 +35,7 @@ import type { AthkarState } from "@/types/athkar";
 
 // Hooks
 import { useClockTime } from "@/hooks/useClockTime";
+import { useNotificationAccess } from "@/hooks/useNotificationAccess";
 
 // Utils
 import { deviceTimeZone } from "@/utils/date";
@@ -71,6 +73,7 @@ const Settings = ({ header }: Props) => {
   const { morningNotification, eveningNotification, updateAthkarNotificationSetting } =
     useNotificationStore();
   const clock = useClockTime();
+  const notifications = useNotificationAccess();
 
   // A device-local time, so any day gives the same reading.
   const reminderTime = (hour: number, minute: number) =>
@@ -144,10 +147,19 @@ const Settings = ({ header }: Props) => {
           <ScreenContent paddingVertical="$4" gap="$section">
             <LookRow />
 
-            <ListGroup>
-              {reminderRow(ATHKAR_TYPE.MORNING)}
-              {reminderRow(ATHKAR_TYPE.EVENING)}
-            </ListGroup>
+            {/* The reminders show only when they can arrive; their stored values wait. */}
+            {notifications.blocked ? (
+              <NotificationAccessCallout
+                access={notifications}
+                notAsked={t("alerts.permission.reminders.notAsked")}
+                denied={t("alerts.permission.reminders.denied")}
+              />
+            ) : (
+              <ListGroup>
+                {reminderRow(ATHKAR_TYPE.MORNING)}
+                {reminderRow(ATHKAR_TYPE.EVENING)}
+              </ListGroup>
+            )}
 
             <ListGroup>
               {/* Arabic readers read the text itself; others may add its meaning. */}
