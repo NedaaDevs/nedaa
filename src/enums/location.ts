@@ -18,3 +18,12 @@ export const LocationMode = {
 } as const;
 
 export type LocationModeValue = (typeof LocationMode)[keyof typeof LocationMode];
+
+/** Where the device place's name and zone came from. */
+export const NameSource = {
+  CITY_ROW: "cityRow",
+  SERVER: "server",
+  DEVICE: "device",
+} as const;
+
+export type NameSourceValue = (typeof NameSource)[keyof typeof NameSource];

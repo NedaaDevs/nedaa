@@ -7,6 +7,7 @@ import { Asset } from "expo-asset";
 import { CITIES_DB_NAME, CITIES_SEED_DB_NAME, FTS_DB_OPEN_OPTIONS } from "@/constants/DB";
 import { NEAREST_CITY_INITIAL_DEGREES, NEAREST_CITY_MAX_DEGREES } from "@/constants/Cities";
 import { appGroupId } from "@/constants/App";
+import { KM_PER_DEGREE } from "@/constants/Location";
 
 // Enums
 import { PlatformType } from "@/enums/app";
@@ -345,6 +346,43 @@ const nearestCityIn = async (
   return null;
 };
 
+/** Every city within `km` of a point in `db`, nearest first. */
+export const citiesWithinIn = async (
+  db: RowReader,
+  latitude: number,
+  longitude: number,
+  km: number
+): Promise<NearestCity[]> => {
+  const rows = await citiesInBox(db, boundingBoxFor(latitude, longitude, km / KM_PER_DEGREE));
+  return rows
+    .map(toSearchResult)
+    .map((city) => ({
+      city,
+      distanceKm: calculateDistance(latitude, longitude, city.latitude, city.longitude),
+    }))
+    .filter(({ distanceKm }) => distanceKm <= km)
+    .sort((a, b) => a.distanceKm - b.distanceKm);
+};
+
+const citiesWithin = async (latitude: number, longitude: number, km: number) =>
+  citiesWithinIn(await openDatabase(), latitude, longitude, km);
+
+/** True when some city of `countryCode` in `db` keeps the clock of `zone`. */
+export const countryUsesZoneIn = async (
+  db: RowReader,
+  countryCode: string,
+  zone: string
+): Promise<boolean> => {
+  const rows = await db.getAllAsync<{ found: number }>(
+    "SELECT 1 AS found FROM city c JOIN tz t ON t.id = c.tz_id WHERE c.cc = ? AND t.name = ? LIMIT 1",
+    [countryCode, zone]
+  );
+  return rows.length > 0;
+};
+
+const countryUsesZone = async (countryCode: string, zone: string) =>
+  countryUsesZoneIn(await openDatabase(), countryCode, zone);
+
 const cityTerrain = async (gid: number): Promise<Terrain | null> =>
   terrainOfCity(gid, await openDatabase(), openSeedDatabase);
 
@@ -369,6 +407,8 @@ export const CitiesDB = {
   searchCities,
   getCity,
   findNearestCity,
+  citiesWithin,
+  countryUsesZone,
   isFullPackInstalled,
   getInstalledTier,
   invalidate: invalidateCitiesDb,

@@ -45,13 +45,13 @@ describe("numeralPostProcessor", () => {
   });
 
   it("leaves licence identifiers alone", () => {
-    expect(translate("settings.acknowledgements.cities.body")).toContain("CC BY 4.0");
+    expect(translate("settings.acknowledgements.cities.bodyNamesYourCity")).toContain("CC BY 4.0");
   });
 
   it("honours an excluded key passed as a fallback array", () => {
-    expect(run(["settings.acknowledgements.cities.body", "some.other.key"], "CC BY 4.0")).toBe(
-      "CC BY 4.0"
-    );
+    expect(
+      run(["settings.acknowledgements.cities.bodyNamesYourCity", "some.other.key"], "CC BY 4.0")
+    ).toBe("CC BY 4.0");
   });
 
   it("returns non-string values untouched", () => {

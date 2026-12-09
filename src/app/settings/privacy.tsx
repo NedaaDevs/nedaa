@@ -116,7 +116,7 @@ export default function PrivacyScreen() {
                 <Point
                   icon={Building2}
                   titleKey="settings.privacy.city.title"
-                  bodyKey="settings.privacy.city.body"
+                  bodyKey="settings.privacy.city.bodyFromList"
                 />
                 <Point
                   icon={Tag}

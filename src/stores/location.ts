@@ -1,4 +1,4 @@
-import { create } from "zustand";
+import { create, type StoreApi } from "zustand";
 import Storage from "expo-sqlite/kv-store";
 import { createJSONStorage, devtools, persist } from "zustand/middleware";
 import * as Location from "@/adapters/location";
@@ -33,9 +33,15 @@ import type {
   PlaceMark,
   ZonePlace,
 } from "@/types/cityCheck";
-import { LocationMode, type LocationModeValue } from "@/enums/location";
+import {
+  LocationMode,
+  NameSource,
+  type LocationModeValue,
+  type NameSourceValue,
+} from "@/enums/location";
 import type { ReverseGeocodeParams, ReverseGeocodeResponse } from "@/types/geocode";
 import type { ErrorResponse } from "@/types/api";
+import type { CitySearchResult } from "@/types/cities";
 
 // Stores
 import appStore from "@/stores/app";
@@ -56,6 +62,7 @@ import {
 } from "@/utils/location";
 import { CitiesDB } from "@/services/cities-db";
 import { trustedCityNear } from "@/utils/cityCheck/cityNear";
+import { cityForDevice } from "@/utils/cityCheck/deviceCity";
 import { countryCodeOf, toPlaceMark } from "@/utils/cityCheck/marks";
 import { resolveLocalizedName } from "@/utils/cities";
 import { errorText } from "@/utils/errorText";
@@ -124,6 +131,8 @@ type DeviceGeocode =
   | { failed: true; address: null }
   | { failed: false; address: Location.LocationGeocodedAddress | null };
 
+const NOT_ASKED: DeviceGeocode = { failed: false, address: null };
+
 // The device geocoder's first address for a point.
 const deviceAddressAt = async ({ latitude, longitude }: Coords): Promise<DeviceGeocode> => {
   try {
@@ -135,6 +144,33 @@ const deviceAddressAt = async ({ latitude, longitude }: Coords): Promise<DeviceG
     return { failed: true, address: null };
   }
 };
+
+/** A city row's names in `locale`. */
+const rowNames = (row: CitySearchResult, locale: string) => ({
+  country: resolveLocalizedName(row.country.name, row.country.names, locale),
+  city: resolveLocalizedName(row.name, row.names, locale),
+});
+
+/** The write of a device point named by a city row. */
+const rowPlaceWrite = (
+  state: LocationStore,
+  row: CitySearchResult,
+  coords: LocationDetails["coords"],
+  fix: NonNullable<LocationDetails["fix"]>
+): Partial<LocationStore> => ({
+  ...placeWrite(state),
+  locationDetails: {
+    coords,
+    address: { country: row.country.name, city: row.name },
+    timezone: row.timezone,
+    error: null,
+    fix,
+    countryCode: countryCodeOf(row.countryCode),
+    isLoading: false,
+  },
+  localizedLocation: rowNames(row, appStore.getState().locale),
+  lastKnownCoords: { latitude: coords.latitude, longitude: coords.longitude },
+});
 
 export type LocationStore = {
   locationDetails: LocationDetails;
@@ -239,16 +275,113 @@ const placeWrite = (
 let readsStarted = 0;
 
 /** Runs a device read with `isGettingLocation` up until the newest settles. */
-const whileReading = async (set: SetLocation, read: () => Promise<void>): Promise<void> => {
+const whileReading = async <T>(set: SetLocation, read: () => Promise<T>): Promise<T> => {
   readsStarted += 1;
   const mine = readsStarted;
   set({ isGettingLocation: true });
   try {
-    await read();
+    return await read();
   } finally {
     if (mine === readsStarted) set({ isGettingLocation: false });
   }
 };
+
+/** Reads and names the device's place; how it was named, or null if not applied. */
+const readDevicePlace = (
+  set: StoreApi<LocationStore>["setState"],
+  get: StoreApi<LocationStore>["getState"]
+): Promise<NameSourceValue | null> =>
+  whileReading(set, async () => {
+    // A city chosen during the read is the user's; the read leaves it.
+    const choice = placeChoiceOf(get());
+    try {
+      const { location, source } = await readLocation(LOCATION_REQUEST_TIMEOUT_EXTENDED);
+      log.i("Update", `location updated (${source})`);
+      // A place written while this fix is named is newer than it.
+      const revision = get().placeRevision;
+      const row = await cityForDevice(location.coords);
+      // A row names the place, so the geocoder is asked only without one.
+      const geocoded = row ? NOT_ASKED : await deviceAddressAt(location.coords);
+      if (choiceMoved(get(), choice)) {
+        log.i("Update", "a city was chosen during the read; the fix is not applied");
+        return null;
+      }
+      if (get().placeRevision !== revision) {
+        log.i("Update", "the place moved during the read; the fix is not applied");
+        return null;
+      }
+      if (row) {
+        set((state) =>
+          rowPlaceWrite(state, row, location.coords, { source, at: location.timestamp })
+        );
+        log.i("Name", NameSource.CITY_ROW);
+        return NameSource.CITY_ROW;
+      }
+      log.i("Name", NameSource.DEVICE);
+
+      // A failed geocode keeps the device's name within its saved city.
+      const saved = get().lastKnownCoords;
+      const keepsName =
+        geocoded.failed &&
+        choice.locationMode === LocationMode.DEVICE &&
+        saved !== null &&
+        withinCityChange(saved, location.coords);
+      const address = keepsName
+        ? get().locationDetails.address
+        : geocoded.address && {
+            country: geocoded.address.country ?? PLACE_UNKNOWN,
+            city: geocoded.address.city ?? PLACE_UNKNOWN,
+          };
+      set((state) => ({
+        ...placeWrite(state),
+        locationDetails: {
+          ...state.locationDetails,
+          coords: location.coords,
+          address,
+          error: null,
+          fix: { source, at: location.timestamp },
+          countryCode: keepsName
+            ? state.locationDetails.countryCode
+            : countryCodeOf(geocoded.address?.isoCountryCode),
+        },
+        lastKnownCoords: {
+          latitude: location.coords.latitude,
+          longitude: location.coords.longitude,
+        },
+        // A new city's own name shows until its translation lands.
+        ...(address?.city === state.locationDetails.address?.city
+          ? {}
+          : {
+              localizedLocation: {
+                city: address?.city ?? "",
+                country: address?.country ?? "",
+              },
+            }),
+      }));
+
+      // Update the localized address in the background
+      get()
+        .updateAddressTranslation()
+        .catch((error) => {
+          log.w("Geocode", `address translation failed: ${errorText(error)}`);
+        });
+      return NameSource.DEVICE;
+    } catch (error) {
+      const cause = error instanceof Error ? error : new Error("Failed to update location");
+      if (choiceMoved(get(), choice)) {
+        log.i("Update", `abandoned read failed: ${cause.message}`);
+        return null;
+      }
+      log.e("Update", "update location failed", cause);
+      set((state) => ({
+        locationDetails: {
+          ...state.locationDetails,
+          error: locationFailureOf(cause),
+        },
+      }));
+      throw cause;
+    }
+  });
 
 export const useLocationStore = create<LocationStore>()(
   devtools(
@@ -309,6 +442,24 @@ export const useLocationStore = create<LocationStore>()(
               );
               const revision = get().placeRevision;
 
+              const row = await cityForDevice(location.coords);
+              if (row) {
+                if (!applies()) return;
+                if (get().placeRevision !== revision) {
+                  log.i("Init", "the place moved during the naming; the fix is not applied");
+                  return;
+                }
+                set((state) => ({
+                  ...rowPlaceWrite(state, row, location.coords, {
+                    source,
+                    at: location.timestamp,
+                  }),
+                  isLocationPermissionGranted: true,
+                }));
+                log.i("Name", NameSource.CITY_ROW);
+                return;
+              }
+
               const geocodedAddress = (await deviceAddressAt(location.coords)).address;
 
               // Get localized version
@@ -331,6 +482,7 @@ export const useLocationStore = create<LocationStore>()(
               }
               const timezone = localizedGeocode?.timezone || geocodedAddress?.timezone;
               if (!timezone) throw new Error(i18n.t("location.update.error"));
+              log.i("Name", localizedGeocode?.timezone ? NameSource.SERVER : NameSource.DEVICE);
 
               set((state) => ({
                 ...placeWrite(state),
@@ -377,94 +529,28 @@ export const useLocationStore = create<LocationStore>()(
             }
           }),
 
-        updateCurrentLocation: () =>
-          whileReading(set, async () => {
-            // A city chosen during the read is the user's; the read leaves it.
-            const choice = placeChoiceOf(get());
-            try {
-              const { location, source } = await readLocation(LOCATION_REQUEST_TIMEOUT_EXTENDED);
-              log.i("Update", `location updated (${source})`);
-              const geocoded = await deviceAddressAt(location.coords);
-              if (choiceMoved(get(), choice)) {
-                log.i("Update", "a city was chosen during the read; the fix is not applied");
-                return;
-              }
-
-              // A failed geocode keeps the device's name within its saved city.
-              const saved = get().lastKnownCoords;
-              const keepsName =
-                geocoded.failed &&
-                choice.locationMode === LocationMode.DEVICE &&
-                saved !== null &&
-                withinCityChange(saved, location.coords);
-              const address = keepsName
-                ? get().locationDetails.address
-                : geocoded.address && {
-                    country: geocoded.address.country ?? PLACE_UNKNOWN,
-                    city: geocoded.address.city ?? PLACE_UNKNOWN,
-                  };
-              set((state) => ({
-                ...placeWrite(state),
-                locationDetails: {
-                  ...state.locationDetails,
-                  coords: location.coords,
-                  address,
-                  error: null,
-                  fix: { source, at: location.timestamp },
-                  countryCode: keepsName
-                    ? state.locationDetails.countryCode
-                    : countryCodeOf(geocoded.address?.isoCountryCode),
-                },
-                lastKnownCoords: {
-                  latitude: location.coords.latitude,
-                  longitude: location.coords.longitude,
-                },
-                // A new city's own name shows until its translation lands.
-                ...(address?.city === state.locationDetails.address?.city
-                  ? {}
-                  : {
-                      localizedLocation: {
-                        city: address?.city ?? "",
-                        country: address?.country ?? "",
-                      },
-                    }),
-              }));
-
-              // Update the localized address in the background
-              get()
-                .updateAddressTranslation()
-                .catch((error) => {
-                  log.w("Geocode", `address translation failed: ${errorText(error)}`);
-                });
-            } catch (error) {
-              const cause = error instanceof Error ? error : new Error("Failed to update location");
-              if (choiceMoved(get(), choice)) {
-                log.i("Update", `abandoned read failed: ${cause.message}`);
-                return;
-              }
-              log.e("Update", "update location failed", cause);
-              set((state) => ({
-                locationDetails: {
-                  ...state.locationDetails,
-                  error: locationFailureOf(cause),
-                },
-              }));
-              throw cause;
-            }
-          }),
+        updateCurrentLocation: async () => {
+          await readDevicePlace(set, get);
+        },
 
         adoptDeviceLocation: async () => {
           const choice = placeChoiceOf(get());
-          await get().updateCurrentLocation();
+          const named = await readDevicePlace(set, get);
           // The read did not apply over a city chosen while it ran.
           if (choiceMoved(get(), choice)) return;
           const address = get().locationDetails.address;
-          // The chosen city's name would stand until the translated name lands.
+          // The chosen city's name would stand until the translated name lands;
+          // a row's name is already in the app's language.
+          const rowNamed = named === NameSource.CITY_ROW;
           set({
             locationMode: LocationMode.DEVICE,
             manualLocation: null,
             manualLocationChosenAt: null,
-            localizedLocation: { city: address?.city ?? "", country: address?.country ?? "" },
+            ...(rowNamed
+              ? {}
+              : {
+                  localizedLocation: { city: address?.city ?? "", country: address?.country ?? "" },
+                }),
           });
           log.i("Device", "device location adopted over the chosen city");
         },
@@ -539,10 +625,7 @@ export const useLocationStore = create<LocationStore>()(
             },
             // Without a row, the device's names show until the translation lands.
             localizedLocation: row
-              ? {
-                  country: resolveLocalizedName(row.country.name, row.country.names, locale),
-                  city: resolveLocalizedName(row.name, row.names, locale),
-                }
+              ? rowNames(row, locale)
               : { country: address?.country ?? "", city: address?.city ?? "" },
           }));
           log.i("Candidate", `offered city applied (${row ? "city row" : "device names"})`);
@@ -569,6 +652,9 @@ export const useLocationStore = create<LocationStore>()(
         },
 
         setTimezone: (tz) => {
+          const named = get().locationDetails.timezone;
+          // Zone names stay out of the log; they place the user.
+          if (named && named !== tz) log.i("Zone", "the times' zone replaces the named zone");
           set((state) => ({ locationDetails: { ...state.locationDetails, timezone: tz } }));
         },
 
@@ -584,6 +670,20 @@ export const useLocationStore = create<LocationStore>()(
           const location = get().locationDetails;
           const asked = appStore.getState().locale;
           const revision = get().placeRevision;
+
+          // Only the device's place is named from the list; a chosen city keeps its own.
+          const row =
+            get().locationMode === LocationMode.DEVICE
+              ? await cityForDevice(location.coords)
+              : null;
+          if (row) {
+            if (appStore.getState().locale !== asked) return false;
+            if (get().placeRevision !== revision) return false;
+            // A language change only renames; the zone stays the times' own.
+            set({ localizedLocation: rowNames(row, asked) });
+            log.i("Name", NameSource.CITY_ROW);
+            return true;
+          }
 
           const geocodeAdd = await get()
             .reverseGeocode({
@@ -601,6 +701,7 @@ export const useLocationStore = create<LocationStore>()(
           if (get().placeRevision !== revision) return false;
 
           if (geocodeAdd) {
+            log.i("Name", NameSource.SERVER);
             // Update localizedLocation with localized strings
             set({
               localizedLocation: {

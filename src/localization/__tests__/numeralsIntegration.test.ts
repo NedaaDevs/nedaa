@@ -40,7 +40,7 @@ describe("t() with the numeral post-processor registered", () => {
   });
 
   it("leaves licence identifiers alone", () => {
-    expect(i18n.t("settings.acknowledgements.cities.body")).toContain("CC BY 4.0");
+    expect(i18n.t("settings.acknowledgements.cities.bodyNamesYourCity")).toContain("CC BY 4.0");
   });
 
   it("leaves other locales untouched", async () => {

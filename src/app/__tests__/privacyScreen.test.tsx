@@ -139,6 +139,13 @@ describe("Privacy", () => {
     expect(screen.getByText(i18n.t("settings.privacy.usage.body"))).toBeTruthy();
   });
 
+  it("says the city's name comes from the list on the device first", async () => {
+    await renderPrivacy();
+
+    expect(screen.getByText(i18n.t("settings.privacy.city.bodyFromList"))).toBeOnTheScreen();
+    expect(screen.queryByText(i18n.t("settings.privacy.city.body"))).toBeNull();
+  });
+
   it.each([
     [true, "settings.privacy.usage.on"],
     [false, "settings.privacy.usage.off"],

@@ -12,7 +12,20 @@ const BUNDLES: Record<AppLocale, Record<string, unknown>> = {
 };
 
 const PREFIXES = ["settings.about.", "a11y.about.", "settings.privacy."];
+// Keys checked beside the prefixes.
+const EXTRA_KEYS = ["a11y.opens", "settings.acknowledgements.cities.bodyNamesYourCity"];
 const keys = Object.keys(en).filter((key) => PREFIXES.some((prefix) => key.startsWith(prefix)));
+
+const AWAITING = [
+  "settings.privacy.city.bodyFromList",
+  "settings.acknowledgements.cities.bodyNamesYourCity",
+];
+
+/** Keys Crowdin has yet to translate into these locales; they show English. */
+const AWAITING_TRANSLATION: Partial<Record<AppLocale, readonly string[]>> = {
+  [AppLocale.MS]: AWAITING,
+  [AppLocale.UR]: AWAITING,
+};
 
 // A locale falls back to English for a missing key, so nothing on screen shows the gap.
 describe.each(Object.values(AppLocale))("About and Privacy in %s", (locale) => {
@@ -22,8 +35,16 @@ describe.each(Object.values(AppLocale))("About and Privacy in %s", (locale) => {
     expect(keys.length).toBeGreaterThan(20);
   });
 
-  it.each([...keys, "a11y.opens"])("defines %s", (key) => {
+  const awaiting = AWAITING_TRANSLATION[locale] ?? [];
+  const expected = [...keys, ...EXTRA_KEYS].filter((key) => !awaiting.includes(key));
+
+  it.each(expected)("defines %s", (key) => {
     expect(bundle[key]).toEqual(expect.stringMatching(/\S/));
+  });
+
+  // A translated key leaves the list, so the list holds only real gaps.
+  it("lacks only the keys awaiting translation", () => {
+    expect(awaiting.filter((key) => bundle[key] !== undefined)).toEqual([]);
   });
 });
 

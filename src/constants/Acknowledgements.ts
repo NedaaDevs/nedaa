@@ -16,7 +16,7 @@ export const GENERAL_CREDITS: Credit[] = [
   {
     icon: MapPin,
     titleKey: "settings.acknowledgements.cities.title",
-    bodyKey: "settings.acknowledgements.cities.body",
+    bodyKey: "settings.acknowledgements.cities.bodyNamesYourCity",
     links: [{ label: "GeoNames", href: "https://www.geonames.org" }],
   },
 ];
