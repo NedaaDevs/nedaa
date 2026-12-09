@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { LayoutChangeEvent } from "react-native";
+import { View, type LayoutChangeEvent } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { getTokenValue } from "tamagui";
 
@@ -17,6 +17,7 @@ import { useReducedMotion } from "@/hooks/useReducedMotion";
 
 /** Test ids for the bar's parts. */
 export const TAB_BAR_ITEM_PART = {
+  SLOT: "tab-bar-slot",
   TRACK: "tab-bar-track",
   INDICATOR: "tab-bar-indicator",
   ICON: "tab-bar-icon",
@@ -71,31 +72,35 @@ export const TabBar = ({
   const centred = useCentredOnExpanded(EXPANDED_WIDTH.TAB_BAR);
 
   return (
-    // No blur target, so Android draws the float colour opaque.
-    <Material
-      testID={TAB_BAR_ITEM_PART.TRACK}
-      material={MATERIAL.FLOAT}
-      radius="$pill"
-      ring
-      accessibilityRole="tablist"
-      accessibilityLabel={accessibilityLabel}
-      onLayout={({ nativeEvent }: LayoutChangeEvent) => setTrackWidth(nativeEvent.layout.width)}
-      // Set here too, so a host in another direction still mirrors the row.
-      style={{
-        direction,
-        flexDirection: "row",
-        height: getTokenValue("$16", "size"),
-        padding: inset,
-        marginStart: sideGap,
-        marginEnd: sideGap,
-        marginBottom: edgeGap,
-        ...centred,
-      }}>
-      {trackWidth > 0 && selectedIndex >= 0 && selectedIndex < count ? (
-        <Indicator index={selectedIndex} count={count} trackWidth={trackWidth} />
-      ) : null}
-      {children}
-    </Material>
+    // The slot holds the bar's place: its insets, its gap above the edge, its cap
+    // on a wide window. The pill fills it, so its width and place come from here.
+    <View
+      testID={TAB_BAR_ITEM_PART.SLOT}
+      pointerEvents="box-none"
+      style={{ marginStart: sideGap, marginEnd: sideGap, marginBottom: edgeGap, ...centred }}>
+      {/* No blur target, so Android draws the float colour opaque. */}
+      <Material
+        testID={TAB_BAR_ITEM_PART.TRACK}
+        material={MATERIAL.BAR}
+        radius="$pill"
+        ring
+        accessibilityRole="tablist"
+        accessibilityLabel={accessibilityLabel}
+        // The tabs share the measured width, so the pill re-measures as it resizes.
+        onLayout={({ nativeEvent }: LayoutChangeEvent) => setTrackWidth(nativeEvent.layout.width)}
+        // Set here too, so a host in another direction still mirrors the row.
+        style={{
+          direction,
+          flexDirection: "row",
+          height: getTokenValue("$16", "size"),
+          padding: inset,
+        }}>
+        {trackWidth > 0 && selectedIndex >= 0 && selectedIndex < count ? (
+          <Indicator index={selectedIndex} count={count} trackWidth={trackWidth} />
+        ) : null}
+        {children}
+      </Material>
+    </View>
   );
 };
 

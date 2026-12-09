@@ -32,3 +32,12 @@ export const BLUR_TINT = {
   [BRIGHTNESS.LIGHT]: "systemUltraThinMaterialLight",
   [BRIGHTNESS.DARK]: "systemUltraThinMaterialDark",
 } as const satisfies Record<Brightness, BlurTint>;
+
+/**
+ * How much of the float colour tints the system glass on iOS 26, by theme: the
+ * least that keeps muted labels at 4.5:1 over every sky.
+ */
+export const GLASS_TINT_ALPHA = {
+  [BRIGHTNESS.LIGHT]: 0.56,
+  [BRIGHTNESS.DARK]: 0.32,
+} as const satisfies Record<Brightness, number>;

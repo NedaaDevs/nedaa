@@ -18,6 +18,8 @@ import { ReciterMark } from "@/components/quran/listen/ReciterMark";
 import { HStack } from "@/components/ui/hstack";
 import { Icon, ICON_SIZES } from "@/components/ui/icon";
 import { SpokenStatus } from "@/components/ui/live-region";
+import { Material, MATERIAL, useMaterialSurface } from "@/components/ui/material";
+import { MATERIAL_SURFACE } from "@/components/ui/material/surface";
 import { Pressable } from "@/components/ui/pressable";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
@@ -48,21 +50,28 @@ export const AudioPlayerBar = ({ view, onOpen, openerRef, voice, quietTimer }: P
   const play = usePlayControl(view);
   const position = useLivePosition(view.progress, view.state === AUDIO_PLAYER_STATE.PLAYING);
   const fraction = progressFraction(view.progress, position);
+  const glass = useMaterialSurface(MATERIAL.BAR) === MATERIAL_SURFACE.GLASS;
+  const edge = glass ? 0 : AUDIO_PLAYER_SIZE.BAR_EDGE;
 
-  return (
+  const shell = {
+    testID: AUDIO_PLAYER_PART.BAR,
+    accessibilityRole: "toolbar",
+    accessibilityLabel: t("audioPlayer.group"),
+  } as const;
+  const card = (
+    // Clips the progress line to the corners; on glass the lift stays outside.
     <VStack
-      testID={AUDIO_PLAYER_PART.BAR}
-      accessibilityRole="toolbar"
-      accessibilityLabel={t("audioPlayer.group")}
+      testID={AUDIO_PLAYER_PART.BAR_CARD}
+      {...(glass ? undefined : shell)}
       minHeight={AUDIO_PLAYER_SIZE.BAR_HEIGHT}
       borderRadius="$card"
-      borderWidth={AUDIO_PLAYER_SIZE.BAR_EDGE}
-      borderColor="$outline"
-      backgroundColor="$raised"
+      borderWidth={edge}
+      borderColor={glass ? undefined : "$outline"}
+      backgroundColor={glass ? undefined : "$raised"}
       overflow="hidden"
       justifyContent="center">
       <HStack
-        minHeight={AUDIO_PLAYER_SIZE.BAR_HEIGHT - 2 * AUDIO_PLAYER_SIZE.BAR_EDGE}
+        minHeight={AUDIO_PLAYER_SIZE.BAR_HEIGHT - 2 * edge}
         alignItems="center"
         gap="$2"
         paddingStart="$3"
@@ -136,5 +145,14 @@ export const AudioPlayerBar = ({ view, onOpen, openerRef, voice, quietTimer }: P
         testID={AUDIO_PLAYER_PART.VOICE}
       />
     </VStack>
+  );
+
+  // On glass it shares the tab bar's material; elsewhere it is an opaque card.
+  return glass ? (
+    <Material {...shell} material={MATERIAL.BAR} radius="$card" ring>
+      {card}
+    </Material>
+  ) : (
+    card
   );
 };

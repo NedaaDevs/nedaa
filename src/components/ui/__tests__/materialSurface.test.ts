@@ -6,12 +6,14 @@ const IOS = {
   apiLevel: 0,
   reduceTransparency: false,
   hasBlurTarget: false,
+  liquidGlass: false,
 };
 const ANDROID = {
   platform: PlatformType.ANDROID,
   apiLevel: 34,
   reduceTransparency: false,
   hasBlurTarget: true,
+  liquidGlass: false,
 };
 
 describe("chooseMaterialSurface", () => {
@@ -42,6 +44,26 @@ describe("chooseMaterialSurface", () => {
   it("is opaque on Android under Reduce Transparency", () => {
     expect(chooseMaterialSurface({ ...ANDROID, reduceTransparency: true })).toBe(
       MATERIAL_SURFACE.OPAQUE
+    );
+  });
+
+  it("is system glass on iOS with Liquid Glass", () => {
+    expect(chooseMaterialSurface({ ...IOS, liquidGlass: true })).toBe(MATERIAL_SURFACE.GLASS);
+  });
+
+  it("is opaque on iOS with Liquid Glass under Reduce Transparency", () => {
+    expect(chooseMaterialSurface({ ...IOS, liquidGlass: true, reduceTransparency: true })).toBe(
+      MATERIAL_SURFACE.OPAQUE
+    );
+  });
+
+  // Glass is iOS's; Android keeps its own rule whatever the flag says.
+  it.each([
+    [31, true, MATERIAL_SURFACE.BLUR],
+    [34, false, MATERIAL_SURFACE.OPAQUE],
+  ] as const)("is never glass on Android %i", (apiLevel, hasBlurTarget, surface) => {
+    expect(chooseMaterialSurface({ ...ANDROID, apiLevel, hasBlurTarget, liquidGlass: true })).toBe(
+      surface
     );
   });
 });

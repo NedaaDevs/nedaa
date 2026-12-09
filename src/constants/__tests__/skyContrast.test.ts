@@ -11,8 +11,10 @@ import { HERO_NOTE_INK } from "@/components/ui/place-hero";
 import { FIELD_PAINT } from "@/components/ui/input/paint";
 import { SEGMENTED_PAINT } from "@/components/ui/segmented-choice/paint";
 import { PHASE, type Phase } from "@/constants/Phase";
+import { GLASS_TINT_ALPHA } from "@/constants/Blur";
 import { BODY_BEHIND_TEXT, MOON_GLYPH, SUN_GLYPH } from "@/constants/Sky";
 import { contrast, over } from "@/test-helpers/contrast";
+import { hexAlpha } from "@/utils/hexAlpha";
 import { SKY_LAYERS, skyScene, type SkyLayer, type SkyScene } from "@/utils/sky";
 
 /**
@@ -90,13 +92,6 @@ const skySamples = (brightness: Brightness, phase: Phase) => {
 const worst = (ink: string, grounds: string[]) =>
   Math.min(...grounds.map((ground) => contrast(ink, ground)));
 
-/** A colour at `alpha`, as an 8-digit hex. */
-const withAlpha = (hex: string, alpha: number) =>
-  `${hex.slice(0, 7)}${Math.round(alpha * 255)
-    .toString(16)
-    .padStart(2, "0")
-    .toUpperCase()}`;
-
 /** One colour laid over each ground. */
 const overEach = (top: string, grounds: readonly string[]) =>
   grounds.map((ground) => over(top, ground));
@@ -173,6 +168,25 @@ describe.each(CASES)("%s sky", (_name, brightness, phase) => {
     readableOn(`keeps accent text readable on ${part}`, "accentText", surface);
   });
 
+  // iOS 26 lays the float tint on system glass. Read as if the glass let the
+  // sky through untouched: its frost only moves the ground toward the tint.
+  describe("on Liquid Glass", () => {
+    const glass = overEach(hexAlpha(palette.surfaceFloat.hex, GLASS_TINT_ALPHA[brightness]), sky);
+
+    it.each([
+      ["a tab's label and the player's line", "muted"],
+      ["the player's title", "fg"],
+      ["the chosen tab's label", "accentText"],
+    ] as const)("keeps %s readable", (_part, ink) => {
+      expect(worst(palette[ink].hex, glass)).toBeGreaterThanOrEqual(AA);
+    });
+
+    it("keeps the chosen tab's label readable on its pill", () => {
+      const pill = overEach(palette.accentTint.hex, glass);
+      expect(worst(palette.accentText.hex, pill)).toBeGreaterThanOrEqual(AA);
+    });
+  });
+
   it("keeps accent text readable on the accent's soft fill", () => {
     expect(contrast(palette.accentText.hex, palette.accentSoft.hex)).toBeGreaterThanOrEqual(AA);
   });
@@ -233,19 +247,19 @@ describe.each(CASES)("%s sky under the bowl's body", (_name, brightness, phase) 
       ? [
           {
             light: "the sun's core",
-            grounds: overEach(withAlpha(white, 1), sky),
+            grounds: overEach(hexAlpha(white, 1), sky),
             inks: { ...ink, muted: palette.mutedSky.hex },
           },
           {
             light: "the sun's bloom",
-            grounds: overEach(withAlpha(white, bloom * SUN_GLYPH.bloomStrength), sky),
+            grounds: overEach(hexAlpha(white, bloom * SUN_GLYPH.bloomStrength), sky),
             inks: { ...ink, muted: palette.mutedSky.hex },
           },
         ]
       : []),
     {
       light: "the moon's halo",
-      grounds: overEach(withAlpha(MOON_GLYPH.halo.colour.hex, halo), sky),
+      grounds: overEach(hexAlpha(MOON_GLYPH.halo.colour.hex, halo), sky),
       inks: ink,
     },
   ];
@@ -269,7 +283,7 @@ describe.each(Object.entries(PLACE_HERO_PAINT))("the %s place hero", (_tone, byB
   it.each(Object.values(BRIGHTNESS))("keeps its title and note readable in %s", (brightness) => {
     const ink = PALETTE[brightness].fg.hex;
     const grounds = heroGrounds(brightness);
-    const note = withAlpha(ink, HERO_NOTE_INK[brightness]);
+    const note = hexAlpha(ink, HERO_NOTE_INK[brightness]);
 
     expect(worst(ink, grounds)).toBeGreaterThanOrEqual(AA);
     grounds.forEach((ground) =>

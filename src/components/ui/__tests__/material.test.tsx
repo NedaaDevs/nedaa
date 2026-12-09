@@ -3,19 +3,34 @@ import { Platform, StyleSheet, type ViewInstance } from "react-native";
 import { screen } from "@testing-library/react-native";
 import { getTokenValue, Theme } from "tamagui";
 
+import { Fab, FAB_PART } from "@/components/ui/fab";
 import { MATERIAL, Material, materialTintId, type MaterialName } from "@/components/ui/material";
 import { chooseMaterialSurface, MATERIAL_SURFACE } from "@/components/ui/material/surface";
-import { BLUR_INTENSITY } from "@/constants/Blur";
+import { BLUR_INTENSITY, GLASS_TINT_ALPHA } from "@/constants/Blur";
 import { ELEVATION } from "@/constants/Elevation";
-import { NEDAA_DARK, NEDAA_LIGHT } from "@/constants/Palette";
+import { BRIGHTNESS, NEDAA_DARK, NEDAA_LIGHT } from "@/constants/Palette";
 import { AppMode, PlatformType } from "@/enums/app";
 import { renderWithTheme } from "@/test-helpers/theme";
+import { hexAlpha } from "@/utils/hexAlpha";
 
 const BLUR_VIEW = "blur-view";
 jest.mock("expo-blur", () => {
   const { createElement } = jest.requireActual("react");
   const { View } = jest.requireActual("react-native");
   return { BlurView: (props: object) => createElement(View, { testID: "blur-view", ...props }) };
+});
+
+const GLASS_VIEW = "glass-view";
+let mockLiquidGlass = false;
+let mockGlassApi = false;
+jest.mock("expo-glass-effect", () => {
+  const { createElement } = jest.requireActual("react");
+  const { View } = jest.requireActual("react-native");
+  return {
+    GlassView: (props: object) => createElement(View, { testID: "glass-view", ...props }),
+    isLiquidGlassAvailable: () => mockLiquidGlass,
+    isGlassEffectAPIAvailable: () => mockGlassApi,
+  };
 });
 
 let mockReduceTransparency = false;
@@ -57,6 +72,7 @@ const DEVICES = [
     apiLevel: 0,
     reduceTransparency: false,
     hasBlurTarget: false,
+    liquidGlass: false,
   },
   {
     name: "iOS 26 with Reduce Transparency",
@@ -65,6 +81,7 @@ const DEVICES = [
     apiLevel: 0,
     reduceTransparency: true,
     hasBlurTarget: false,
+    liquidGlass: false,
   },
   {
     name: "Android 34 with a blur target",
@@ -73,6 +90,7 @@ const DEVICES = [
     apiLevel: 34,
     reduceTransparency: false,
     hasBlurTarget: true,
+    liquidGlass: false,
   },
   {
     name: "Android 34 without a blur target",
@@ -81,6 +99,7 @@ const DEVICES = [
     apiLevel: 34,
     reduceTransparency: false,
     hasBlurTarget: false,
+    liquidGlass: false,
   },
   {
     name: "Android 30 with a blur target",
@@ -89,6 +108,7 @@ const DEVICES = [
     apiLevel: 30,
     reduceTransparency: false,
     hasBlurTarget: true,
+    liquidGlass: false,
   },
 ] as const;
 
@@ -100,6 +120,7 @@ const THEMES = [
 /** The palette colour each material tints with. */
 const TINT = {
   [MATERIAL.FLOAT]: "surfaceFloat",
+  [MATERIAL.BAR]: "surfaceFloat",
   [MATERIAL.SHEET_HEADER]: "surfaceFloat",
   [MATERIAL.GLASS]: "surfaceGlass",
 } as const satisfies Record<MaterialName, keyof typeof NEDAA_LIGHT>;
@@ -112,6 +133,8 @@ const PAINT_CASES = Object.values(MATERIAL).flatMap((material) =>
 
 beforeEach(() => {
   mockReduceTransparency = false;
+  mockLiquidGlass = false;
+  mockGlassApi = false;
   setPlatform(PlatformType.IOS, "26.0");
 });
 
@@ -248,5 +271,108 @@ describe("Material", () => {
       borderTopRightRadius: pill,
       boxShadow: `inset 0 1px 0 ${NEDAA_LIGHT.highlight.hex}`,
     });
+  });
+});
+
+// iOS 26 draws the bar material as the system's Liquid Glass; the rest keep the blur.
+describe("Material on Liquid Glass", () => {
+  beforeEach(() => {
+    mockLiquidGlass = true;
+    mockGlassApi = true;
+  });
+
+  const glass = () => screen.getByTestId(GLASS_VIEW).props;
+
+  it.each([
+    [AppMode.LIGHT, BRIGHTNESS.LIGHT, NEDAA_LIGHT],
+    [AppMode.DARK, BRIGHTNESS.DARK, NEDAA_DARK],
+  ] as const)("draws the bar material as glass in %s", async (mode, brightness, palette) => {
+    await renderWithTheme(
+      <Theme name={mode}>
+        <Material testID="material" material={MATERIAL.BAR} />
+      </Theme>
+    );
+
+    expect(screen.queryByTestId(BLUR_VIEW)).toBeNull();
+    expect(glass()).toMatchObject({
+      glassEffectStyle: "regular",
+      colorScheme: brightness,
+      tintColor: hexAlpha(palette.surfaceFloat.hex, GLASS_TINT_ALPHA[brightness]),
+    });
+  });
+
+  // The glass carries the tint; a second layer over it would cloud it.
+  it("lays no tint of its own over the glass", async () => {
+    await renderWithTheme(<Material testID="material" material={MATERIAL.BAR} />);
+
+    expect(tintLayer().backgroundColor).toBeUndefined();
+  });
+
+  // The system draws its own lit edge on glass.
+  it("draws no lit top edge over the glass", async () => {
+    await renderWithTheme(<Material testID="material" material={MATERIAL.BAR} />);
+
+    expect(screen.queryByTestId("material-highlight")).toBeNull();
+  });
+
+  it("rounds the glass to the material's corners", async () => {
+    await renderWithTheme(<Material testID="material" material={MATERIAL.BAR} radius="$pill" />);
+
+    expect(StyleSheet.flatten(glass().style)).toMatchObject({
+      position: "absolute",
+      borderRadius: getTokenValue("$pill", "radius"),
+    });
+  });
+
+  // Some early iOS 26 builds report Liquid Glass but lack the API that draws it.
+  it("keeps the bar on the blur where the glass API is missing", async () => {
+    mockGlassApi = false;
+    await renderWithTheme(<Material testID="material" material={MATERIAL.BAR} />);
+
+    expect(screen.queryByTestId(GLASS_VIEW)).toBeNull();
+    expect(screen.getByTestId(BLUR_VIEW)).toBeTruthy();
+  });
+
+  it.each(Object.values(MATERIAL).filter((material) => material !== MATERIAL.BAR))(
+    "keeps %s on the blur",
+    async (material) => {
+      await renderWithTheme(<Material testID="material" material={material} />);
+
+      expect(screen.queryByTestId(GLASS_VIEW)).toBeNull();
+      expect(screen.getByTestId(BLUR_VIEW)).toBeTruthy();
+    }
+  );
+
+  // Every float surface but the bar keeps its blurred tint and lit edge.
+  it("keeps the float material's tint and lit edge on a glass device", async () => {
+    await renderWithTheme(<Material testID="material" material={MATERIAL.FLOAT} />);
+
+    expect(tintLayer().backgroundColor).toBe(NEDAA_LIGHT.surfaceFloat.hex);
+    expect(screen.getByTestId("material-highlight")).toBeTruthy();
+  });
+
+  it("keeps a float consumer, the fab, off the glass", async () => {
+    await renderWithTheme(<Fab onPress={jest.fn()} />);
+
+    expect(screen.queryByTestId(GLASS_VIEW)).toBeNull();
+    expect(screen.getByTestId(BLUR_VIEW)).toBeTruthy();
+    const fabTint = screen.getByTestId(materialTintId(FAB_PART.SURFACE)).props.style;
+    expect(StyleSheet.flatten(fabTint).backgroundColor).toBe(NEDAA_LIGHT.surfaceFloat.hex);
+  });
+
+  it("draws the bar material opaque under Reduce Transparency", async () => {
+    mockReduceTransparency = true;
+    await renderWithTheme(<Material testID="material" material={MATERIAL.BAR} />);
+
+    expect(screen.queryByTestId(GLASS_VIEW)).toBeNull();
+    expect(tintLayer().backgroundColor).toBe(opaque(NEDAA_LIGHT.surfaceFloat.hex));
+  });
+
+  it("draws no glass on Android", async () => {
+    setPlatform(PlatformType.ANDROID, 36);
+    await renderWithTheme(<Material testID="material" material={MATERIAL.BAR} />);
+
+    expect(screen.queryByTestId(GLASS_VIEW)).toBeNull();
+    expect(tintLayer().backgroundColor).toBe(opaque(NEDAA_LIGHT.surfaceFloat.hex));
   });
 });

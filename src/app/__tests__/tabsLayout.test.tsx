@@ -265,7 +265,9 @@ describe("tabs layout", () => {
   it("insets the pill from the screen's edges", async () => {
     await renderTabs();
 
-    expect(StyleSheet.flatten(screen.getByTestId(TAB_BAR_TRACK).props.style)).toMatchObject({
+    expect(
+      StyleSheet.flatten(screen.getByTestId(TAB_BAR_ITEM_PART.SLOT).props.style)
+    ).toMatchObject({
       marginStart: getTokenValue("$3.5", "space"),
       marginEnd: getTokenValue("$3.5", "space"),
       marginBottom: tabBarEdgeGap({ android: false, insetBottom: 0 }),

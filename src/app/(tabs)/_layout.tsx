@@ -31,6 +31,7 @@ import { tabBarEdgeGap } from "@/utils/safeArea";
 import { AudioPlayer } from "@/components/audio/AudioPlayer";
 import { Box } from "@/components/ui/box";
 import { TabBar, TabBarItem } from "@/components/ui/tab-bar-item";
+import { tabIcon } from "@/components/ui/tab-bar-item/tabIcon";
 import { tabScreenLayout } from "@/components/navigation/screen-edge";
 
 /** Where each bar tab lives; the opening-tab preference lands there too. */
@@ -94,7 +95,7 @@ const AppTabBar = ({ state, tabs, readerActive }: AppTabBarProps) => {
               <TabBarItem
                 key={route.key}
                 label={t(tab.title)}
-                icon={tab.icon}
+                icon={tabIcon(tab.name)}
                 selected={selected}
                 onPress={() => {
                   if (selected) return;
