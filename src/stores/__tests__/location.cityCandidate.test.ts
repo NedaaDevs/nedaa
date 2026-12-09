@@ -24,6 +24,7 @@ jest.mock("@/utils/location", () => ({
 }));
 
 jest.mock("@/utils/cityCheck/cityNear", () => ({ trustedCityNear: jest.fn() }));
+jest.mock("@/utils/cityCheck/deviceCity", () => ({ cityForDevice: jest.fn(async () => null) }));
 
 jest.mock("@/services/cities-db", () => ({
   CitiesDB: { getCity: jest.fn(), isFullPackInstalled: jest.fn() },

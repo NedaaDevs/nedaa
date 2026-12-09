@@ -21,6 +21,8 @@ export const CONFIRM_FIX_DELAY_MS = 30_000;
 export const CONFIRM_FIX_AGREE_KM = 5;
 /** Largest distance from a fix to the city-list row that names it. */
 export const CITY_ROW_TRUST_KM = 25;
+/** Months whose UTC offsets must agree near a row: January and July. */
+export const ZONE_SEASON_MONTHS = [0, 6] as const;
 /** Least yearly prayer-time shift that makes an offer. */
 export const SHIFT_GATE_MINUTES = 1.5;
 /** Days ahead that the yearly shift covers. */
