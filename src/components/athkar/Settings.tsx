@@ -164,7 +164,7 @@ const Settings = ({ header }: Props) => {
                 variant={LIST_ROW_VARIANT.GROUPED}
                 label={t("settings.athkar.shortVersion.title")}
                 summary={t("settings.athkar.shortVersion.description", {
-                  thikir: t("athkar.items.laIlahaIllaAllahFull"),
+                  thikir: t("settings.athkar.shortVersion.thikir"),
                   count: 100,
                   shortCount: 10,
                 })}

@@ -2788,6 +2788,7 @@
   "settings.athkar.notifications.morning.title": "تذكير أذكار الصباح",
   "settings.athkar.notifications.time": "وقت التذكير",
   "settings.athkar.shortVersion.description": "يغيّر هذا عدد مرات ذكر \"{{thikir}}\" في أذكار الصباح من {{count}} إلى {{shortCount}}.\nوبحسب \"حصن المسلم\"، يُقال العدد المختصر عند الكسل.",
+  "settings.athkar.shortVersion.thikir": "لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ، وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ",
   "settings.athkar.shortVersion.title": "النسخة المختصرة",
   "settings.athkar.showStreak.description": "يعرض عدد الأيام المتتالية التي قرأت فيها الأذكار، ليساعدك على المداومة عليها.",
   "settings.athkar.showStreak.title": "إظهار السلسلة اليومية",

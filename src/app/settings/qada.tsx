@@ -33,11 +33,17 @@ import { useQadaStore } from "@/stores/qada";
 import { QADA_REMINDER_DAYS, QADA_REMINDER_TYPE, type QadaReminderType } from "@/constants/Qada";
 import { useNotificationStore } from "@/stores/notification";
 import { useCustomSoundsStore } from "@/stores/customSounds";
+import { useLocationStore } from "@/stores/location";
 import appStore from "@/stores/app";
 
 // Utils
 import { getSoundChoices, systemSoundChoice } from "@/utils/sound";
 import { formatNumberToLocale, normalizeNumber } from "@/utils/number";
+import {
+  customDateFromPicker,
+  customReminderPassed,
+  earliestCustomDate,
+} from "@/utils/qadaNotificationScheduler";
 
 // Hooks
 import { useHaptic } from "@/hooks/useHaptic";
@@ -91,6 +97,7 @@ const QadaSettings = () => {
   const remaining = getRemaining();
   const { settings } = useNotificationStore();
   const { customSounds } = useCustomSoundsStore();
+  const timezone = useLocationStore((state) => state.locationDetails.timezone);
 
   // Local state
   const [tempReminderType, setTempReminderType] = useState<QadaReminderType>(reminderType);
@@ -107,6 +114,9 @@ const QadaSettings = () => {
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [isSavingSettings, setIsSavingSettings] = useState(false);
   const [daysError, setDaysError] = useState<string | null>(null);
+  // When the custom date was last read against the clock: on open, on each
+  // change and on each press of Save.
+  const [checkedAt, setCheckedAt] = useState(() => new Date());
 
   // Danger Zone state
   const [dangerZoneExpanded, setDangerZoneExpanded] = useState(false);
@@ -124,9 +134,22 @@ const QadaSettings = () => {
         })
       )
     : t("qada.selectDate");
-  const customDatePassed = tempCustomDate !== null && new Date(tempCustomDate) < new Date();
+  // Read on the scheduler's clock: a passed date cannot fire as a one-time reminder.
+  const customDatePassed =
+    tempCustomDate !== null && customReminderPassed(tempCustomDate, timezone, checkedAt);
+  const earliestDate = earliestCustomDate(timezone);
 
   const handleSave = async () => {
+    // The clock may cross the reminder hour while the screen stays open.
+    const pressedAt = new Date();
+    setCheckedAt(pressedAt);
+    if (
+      tempReminderType === QADA_REMINDER_TYPE.CUSTOM &&
+      tempCustomDate !== null &&
+      customReminderPassed(tempCustomDate, timezone, pressedAt)
+    ) {
+      return;
+    }
     try {
       setIsSavingSettings(true);
       await hapticSuccess();
@@ -242,7 +265,10 @@ const QadaSettings = () => {
                         key={option.value}
                         title={t(option.label)}
                         selected={selected}
-                        onPress={() => setTempReminderType(option.value)}
+                        onPress={() => {
+                          setTempReminderType(option.value);
+                          setCheckedAt(new Date());
+                        }}
                         leading={
                           <Icon
                             as={option.icon}
@@ -301,13 +327,19 @@ const QadaSettings = () => {
                     {/* Date Picker Modal */}
                     {showDatePicker && (
                       <DateTimePicker
-                        value={tempCustomDate ? new Date(tempCustomDate) : new Date()}
+                        value={
+                          tempCustomDate && new Date(tempCustomDate) >= earliestDate
+                            ? new Date(tempCustomDate)
+                            : earliestDate
+                        }
+                        minimumDate={earliestDate}
                         mode="date"
                         display="spinner"
                         locale={appStore.getState().locale}
                         onValueChange={(_event, selectedDate) => {
                           setShowDatePicker(false);
-                          setTempCustomDate(selectedDate.toISOString());
+                          setTempCustomDate(customDateFromPicker(selectedDate));
+                          setCheckedAt(new Date());
                         }}
                         onDismiss={() => setShowDatePicker(false)}
                       />
@@ -381,8 +413,9 @@ const QadaSettings = () => {
                 width="100%"
                 disabled={
                   isSavingSettings ||
-                  // The day count holds Save back only while its field shows.
-                  (tempReminderType === QADA_REMINDER_TYPE.RAMADAN && daysError !== null)
+                  // Each error holds Save back only while its field shows.
+                  (tempReminderType === QADA_REMINDER_TYPE.RAMADAN && daysError !== null) ||
+                  (tempReminderType === QADA_REMINDER_TYPE.CUSTOM && customDatePassed)
                 }
                 onPress={handleSave}
                 accessibilityLabel={t("common.save")}>
