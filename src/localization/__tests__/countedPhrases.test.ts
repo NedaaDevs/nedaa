@@ -227,6 +227,10 @@ describe("counted phrases", () => {
       "alarm.editor.snoozeTimes",
       ["بلا غفوات", "مرة واحدة", "مرتان", "3 مرات", "11 مرة", "100 مرة"],
     ],
+    [
+      "a11y.qada.daysLeft",
+      ["لم يبقَ أي يوم", "بقي يوم واحد", "بقي يومان", "بقي 3 أيام", "بقي 11 يومًا", "بقي 100 يوم"],
+    ],
   ])("says %s in Arabic with all six forms", (key, sentences) => {
     ARABIC_COUNTS.forEach((count, i) => expect(sayAr(key, count)).toBe(sentences[i]));
   });
@@ -349,6 +353,8 @@ describe("counted phrases", () => {
       "5 emergency quiets left this month.",
     ],
     ["quran.surah.ayahCount", "1 ayah", "5 ayahs"],
+    ["a11y.qada.daysLeft", "1 day left", "5 days left"],
+    ["qada.home.daysLeft", "day left", "days left"],
     [
       "a11y.qada.returnDaysHint",
       "Counts this day as remaining again",
@@ -384,12 +390,40 @@ describe("counted phrases", () => {
     );
   });
 
+  // The total picks the form; the days made up are only filled in.
+  it("inflects the made-up line by its total", () => {
+    const line = (total: number) =>
+      i18n.t("qada.home.madeUpOf", { count: total, done: 1, lng: AppLocale.AR });
+
+    expect(ARABIC_COUNTS.map(line)).toEqual([
+      "لم تُضف أيامًا بعد",
+      "قضيت 1 من أصل يوم واحد",
+      "قضيت 1 من أصل يومين",
+      "قضيت 1 من أصل 3 أيام",
+      "قضيت 1 من أصل 11 يومًا",
+      "قضيت 1 من أصل 100 يوم",
+    ]);
+    expect(i18n.t("qada.home.madeUpOf", { count: 19, done: 7, lng: AppLocale.EN })).toBe(
+      "7 of 19 days made up"
+    );
+  });
+
+  // The figure carries the count, so the Arabic caption under it is one label.
+  it("captions every count of days left with one Arabic label", () => {
+    expect(ARABIC_COUNTS.map((count) => sayAr("qada.home.daysLeft", count))).toEqual(
+      ARABIC_COUNTS.map(() => "الأيام المتبقية")
+    );
+  });
+
   // Every plural category the language has gets its own whole caption.
   it.each([
     [AppLocale.AR, "alarm.editor.snoozeSummary"],
     [AppLocale.AR, "alarm.editor.snoozeTimes"],
     [AppLocale.EN, "alarm.editor.snoozeSummary"],
     [AppLocale.EN, "alarm.editor.snoozeTimes"],
+    [AppLocale.AR, "a11y.qada.daysLeft"],
+    [AppLocale.AR, "qada.home.madeUpOf"],
+    [AppLocale.AR, "qada.home.daysLeft"],
   ])("gives %s %s a form for each plural category", (lng, key) => {
     const { pluralCategories } = new Intl.PluralRules(lng).resolvedOptions();
 
