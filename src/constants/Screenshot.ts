@@ -19,6 +19,8 @@ export const SCREENSHOT_SCREENS = [
   "athkar-with-audio",
   "tools",
   "umrah",
+  "quran-listening",
+  "hijri-calendar",
   ...STATIC_SCREENSHOT_SCREENS,
 ] as const;
 

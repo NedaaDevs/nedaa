@@ -5,6 +5,7 @@ import { E2E_ID, screenshotReadyId } from "@/constants/E2E";
 import { IS_SCREENSHOT_MODE } from "@/screenshot-mode/flag";
 import { selectTimesLoading, usePrayerTimesStore } from "@/stores/prayerTimes";
 import { useScreenshotStore } from "@/stores/screenshotStore";
+import { useQuranListeningScreenshotSeed } from "@/screenshot-mode/useQuranListeningScreenshotSeed";
 
 export function ScreenshotModeWrapper({ children }: { children: ReactNode }) {
   if (!IS_SCREENSHOT_MODE) return <>{children}</>;
@@ -38,6 +39,8 @@ function ScreenshotModeWrapperInner({ children }: { children: ReactNode }) {
   const screen = useScreenshotStore((s) => s.screen);
   const locale = useScreenshotStore((s) => s.locale);
   const loading = usePrayerTimesStore(selectTimesLoading);
+  // The player bar is shared by Listen and the tabs, so its seed lives here.
+  useQuranListeningScreenshotSeed();
   return (
     <>
       <Probe id={E2E_ID.SCREENSHOT_FRAME} style={FRAME_STYLE} />
