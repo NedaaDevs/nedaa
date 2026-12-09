@@ -57,6 +57,22 @@ export const formatCityLabel = (record: CityLabelSource, locale: string): CityLa
   return { city, secondary: region ? `${region}, ${country}` : country };
 };
 
+/** A box's longitude as one or two ranges, split where it crosses ±180. */
+export const longitudeRanges = (box: BoundingBox): [number, number][] => {
+  if (box.maxLng - box.minLng >= 360) return [[-180, 180]];
+  if (box.minLng < -180)
+    return [
+      [box.minLng + 360, 180],
+      [-180, box.maxLng],
+    ];
+  if (box.maxLng > 180)
+    return [
+      [box.minLng, 180],
+      [-180, box.maxLng - 360],
+    ];
+  return [[box.minLng, box.maxLng]];
+};
+
 export type BoundingBox = {
   minLat: number;
   maxLat: number;

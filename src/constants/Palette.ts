@@ -201,6 +201,13 @@ const HERO_ANGLE = 150;
 const DARK_SKYLINE: Colour = { hex: designColour(DESIGN_DARK, "color.skyline") };
 const LIGHT_SKYLINE: Colour = { hex: designColour(DESIGN_LIGHT, "color.skyline") };
 
+// A terrain's far land is the skyline ink set back by `farInk`, then washed
+// with the sky's horizon colour at the `wash` alpha; `caps` is its snow.
+export const TERRAIN_PAINT: Record<Brightness, { farInk: number; wash: string; caps: string }> = {
+  [BRIGHTNESS.LIGHT]: { farInk: 0.55, wash: "59", caps: "#FFFFFF8C" },
+  [BRIGHTNESS.DARK]: { farInk: 0.55, wash: "40", caps: "#FFFFFF38" },
+};
+
 /** The device's and no place's tints are cool; a chosen city's is warm. */
 export const PLACE_HERO_PAINT: Record<PlaceHeroTone, Record<Brightness, HeroPaint>> = {
   [PLACE_HERO_TONE.DEVICE]: {

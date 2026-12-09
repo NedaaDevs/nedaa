@@ -40,6 +40,7 @@ import { useLocationPermission } from "@/hooks/useLocationPermission";
 import { useLocationUpdate } from "@/hooks/useLocationUpdate";
 import { useMinuteClock } from "@/hooks/useMinuteClock";
 import { useNewestPlace, usePlace } from "@/hooks/usePlace";
+import { usePlaceTerrain } from "@/hooks/usePlaceTerrain";
 import { useVerifiedPlace } from "@/hooks/useVerifiedPlace";
 import { useCityCheckStore } from "@/stores/cityCheck";
 import { useLocationStore } from "@/stores/location";
@@ -220,6 +221,9 @@ export const LocationRoot = () => {
   const named = !noPlace || (showsRun && !finding);
   const titlePlace = showsRun ? newestPlace : place;
   const title = named && titlePlace.name ? titlePlace.name : t("onboarding.location.question");
+  // The land under the place the title names; none under the question.
+  const titleTerrain = usePlaceTerrain({ newest: showsRun });
+  const terrain = named && titlePlace.name ? titleTerrain : null;
   const failure = placeChanged ? null : storedFailure;
   const age = fix && fixAgeOf(fix.at, now.getTime());
 
@@ -327,6 +331,7 @@ export const LocationRoot = () => {
           kicker={t(hero.kicker)}
           title={title}
           subtitle={t(hero.note, { city: place.city })}
+          terrain={terrain}
         />
         <CityChangeOffer />
         {body()}

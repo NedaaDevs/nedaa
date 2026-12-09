@@ -134,6 +134,16 @@ export const skySwatchFor = (mode: AppMode): readonly SwatchBand[] => {
 
 const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
+/** The sky's colour at the horizon: a phase's light, else the base's foot. */
+export const sceneHorizon = ({ base, light }: SkyScene) =>
+  (light ? light.stops[light.stops.length - 1].color.hex : base.stops[base.stops.length - 1].color)
+    .slice(0, 7)
+    .toUpperCase();
+
+/** The horizon colour of the live scene, else of the plain sky. */
+export const horizonOf = (scene: SkyScene | undefined, brightness: Brightness) =>
+  sceneHorizon(scene ?? skyScene(brightness, undefined));
+
 /** An `#RRGGBBAA` colour laid over an opaque one, as one opaque `#RRGGBB`. */
 export const flattenOver = (top: string, bottom: string) => {
   const alpha = top.length === 9 ? parseInt(top.slice(7), 16) / 255 : 1;

@@ -1,6 +1,7 @@
+import { CITIES_PACK_VERSION } from "@/constants/Cities";
 import { useCitiesPackStore } from "@/stores/citiesPack";
 import { downloadCitiesPack } from "@/services/cities-download";
-import { isFullPackInstalled, invalidateCitiesDb } from "@/services/cities-db";
+import { getPackVersion, isFullPackInstalled, invalidateCitiesDb } from "@/services/cities-db";
 
 jest.mock("@/services/cities-download", () => ({
   downloadCitiesPack: jest.fn(),
@@ -9,6 +10,7 @@ jest.mock("@/services/cities-download", () => ({
 jest.mock("@/services/cities-db", () => ({
   isFullPackInstalled: jest.fn(() => false),
   invalidateCitiesDb: jest.fn(),
+  getPackVersion: jest.fn(),
 }));
 
 jest.mock("@/utils/appLogger", () => ({
@@ -19,6 +21,7 @@ jest.mock("@/utils/appLogger", () => ({
 
 const mockDownload = downloadCitiesPack as jest.Mock;
 const mockIsInstalled = isFullPackInstalled as jest.Mock;
+const mockPackVersion = getPackVersion as jest.Mock;
 
 describe("cities pack store", () => {
   beforeEach(() => {
@@ -26,6 +29,7 @@ describe("cities pack store", () => {
     mockIsInstalled.mockReturnValue(false);
     useCitiesPackStore.setState({
       isInstalled: false,
+      isOutdated: false,
       isDownloading: false,
       receivedBytes: 0,
       totalBytes: 0,
@@ -33,10 +37,69 @@ describe("cities pack store", () => {
     });
   });
 
-  test("refreshInstalled reads the installed state from disk", () => {
+  test("refreshInstalled reads the installed state from disk", async () => {
     mockIsInstalled.mockReturnValue(true);
-    useCitiesPackStore.getState().refreshInstalled();
+    mockPackVersion.mockResolvedValue(CITIES_PACK_VERSION);
+    await useCitiesPackStore.getState().refreshInstalled();
     expect(useCitiesPackStore.getState().isInstalled).toBe(true);
+    expect(useCitiesPackStore.getState().isOutdated).toBe(false);
+  });
+
+  test("an installed list older than the app's is outdated", async () => {
+    mockIsInstalled.mockReturnValue(true);
+    mockPackVersion.mockResolvedValue("v1");
+    await useCitiesPackStore.getState().refreshInstalled();
+    expect(useCitiesPackStore.getState().isOutdated).toBe(true);
+  });
+
+  test("an installed list newer than the app's offers no update", async () => {
+    mockIsInstalled.mockReturnValue(true);
+    mockPackVersion.mockResolvedValue("v99");
+    await useCitiesPackStore.getState().refreshInstalled();
+    expect(useCitiesPackStore.getState().isOutdated).toBe(false);
+  });
+
+  test("an unread version offers no update", async () => {
+    mockIsInstalled.mockReturnValue(true);
+    mockPackVersion.mockRejectedValue(new Error("locked"));
+    await useCitiesPackStore.getState().refreshInstalled();
+    expect(useCitiesPackStore.getState().isOutdated).toBe(false);
+  });
+
+  test("only the seed is never outdated", async () => {
+    useCitiesPackStore.setState({ isOutdated: true });
+    await useCitiesPackStore.getState().refreshInstalled();
+    expect(useCitiesPackStore.getState().isOutdated).toBe(false);
+    expect(mockPackVersion).not.toHaveBeenCalled();
+  });
+
+  test("a version read begun before an install leaves the install's answer", async () => {
+    mockIsInstalled.mockReturnValue(true);
+    let answer: (version: string) => void = () => {};
+    mockPackVersion.mockImplementationOnce(
+      () => new Promise<string>((resolve) => (answer = resolve))
+    );
+    const read = useCitiesPackStore.getState().refreshInstalled();
+    mockDownload.mockResolvedValueOnce(undefined);
+    await useCitiesPackStore.getState().download();
+    answer("v1");
+    await read;
+    expect(useCitiesPackStore.getState().isOutdated).toBe(false);
+  });
+
+  test("reads no version while a download runs", async () => {
+    mockIsInstalled.mockReturnValue(true);
+    useCitiesPackStore.setState({ isDownloading: true });
+    await useCitiesPackStore.getState().refreshInstalled();
+    expect(mockPackVersion).not.toHaveBeenCalled();
+  });
+
+  test("an installed update is no longer outdated", async () => {
+    useCitiesPackStore.setState({ isInstalled: true, isOutdated: true });
+    mockIsInstalled.mockReturnValue(true);
+    mockDownload.mockResolvedValueOnce(undefined);
+    await useCitiesPackStore.getState().download();
+    expect(useCitiesPackStore.getState().isOutdated).toBe(false);
   });
 
   test("download marks installed and drops the open connection on success", async () => {
@@ -79,6 +142,26 @@ describe("cities pack store", () => {
 
     expect(useCitiesPackStore.getState().receivedBytes).toBe(1000);
     expect(useCitiesPackStore.getState().totalBytes).toBe(6_073_000);
+  });
+
+  test("a failed install that kept the old pack still reports it installed", async () => {
+    useCitiesPackStore.setState({ isInstalled: true, isOutdated: true });
+    mockIsInstalled.mockReturnValue(true);
+    mockDownload.mockRejectedValueOnce(new Error("move failed"));
+    await useCitiesPackStore.getState().download();
+    expect(useCitiesPackStore.getState()).toMatchObject({
+      isInstalled: true,
+      isOutdated: true,
+      error: "move failed",
+    });
+  });
+
+  test("a failed install that lost the old pack reports none installed", async () => {
+    useCitiesPackStore.setState({ isInstalled: true, isOutdated: true });
+    mockIsInstalled.mockReturnValue(false);
+    mockDownload.mockRejectedValueOnce(new Error("move failed"));
+    await useCitiesPackStore.getState().download();
+    expect(useCitiesPackStore.getState()).toMatchObject({ isInstalled: false, isOutdated: false });
   });
 
   test("a previous error is cleared when a new download starts", async () => {

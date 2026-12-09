@@ -24,6 +24,16 @@ export type ParsedCity = {
   admin1Code: string | null;
   population: number;
   timezone: string;
+  /** Height in metres from SRTM3 or GTOPO30; null where the model has none. */
+  demM: number | null;
+};
+
+// GeoNames writes -9999 where the height model has no value, as at sea.
+const DEM_NO_DATA = -9999;
+
+const parseDem = (field: string | undefined): number | null => {
+  const value = field ? Number(field) : NaN;
+  return Number.isFinite(value) && value !== DEM_NO_DATA ? value : null;
 };
 
 /**
@@ -57,6 +67,7 @@ export const parseCityLine = (line: string): ParsedCity | null => {
     admin1Code: f[10] || null,
     population: Number(f[14]) || 0,
     timezone: f[17],
+    demM: parseDem(f[16]),
   };
 };
 

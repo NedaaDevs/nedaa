@@ -1,7 +1,6 @@
+import { KM_PER_DEGREE } from "@/constants/Location";
 import type { Coords } from "@/types/location";
 
-/** Kilometres in one degree of latitude on the mean Earth sphere. */
-const KM_PER_DEGREE = 111.195;
 const RAD = Math.PI / 180;
 
 /** The point `km` due east of `from`. */
