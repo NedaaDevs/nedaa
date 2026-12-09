@@ -4,7 +4,7 @@ import TabsLayout, { TAB_BAR_PART, TAB_ROUTES } from "@/app/(tabs)/_layout";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, parse } from "node:path";
 import { useEffect } from "react";
-import { StyleSheet, Text, useColorScheme } from "react-native";
+import { Keyboard, StyleSheet, Text, useColorScheme } from "react-native";
 import { router, Slot, usePathname, type Href } from "expo-router";
 import { userEvent } from "@testing-library/react-native";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
@@ -14,6 +14,7 @@ import { BACK_DESTINATION, TAB_GROUP } from "@/constants/BackDestinations";
 import { AppLocale, AppMode, HiddenTab, OpeningTab } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { useTabBarInset } from "@/hooks/useTabBarInset";
+import { PHONE, setWindow } from "@/test-helpers/window";
 import { useAppStore } from "@/stores/app";
 import { useQuranStore } from "@/stores/quran";
 import { normalizeRoutePath, REPO_ROOT } from "@/test-helpers/routeTree";
@@ -27,6 +28,7 @@ import { TAB_BAR_ITEM_PART } from "@/components/ui/tab-bar-item";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { clearHaptics, firedHaptics } from "@/test-helpers/hapticMock";
 import { tabBarEdgeGap } from "@/utils/safeArea";
+import type { TabBarScroll } from "@/contexts/TabBarScrollContext";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
@@ -41,6 +43,22 @@ jest.mock("@/components/audio/AudioPlayer", () => {
   return {
     AudioPlayer: ({ hideQuran }: { hideQuran?: boolean }) =>
       hideQuran ? null : <View testID={mockMiniPlayerId} />,
+  };
+});
+
+// The tabs' fold values, caught as the layout makes them.
+const mockFold: { current: TabBarScroll | null } = { current: null };
+jest.mock("@/components/ui/tab-bar-item/scroll", () => {
+  const actual = jest.requireActual<typeof import("@/components/ui/tab-bar-item/scroll")>(
+    "@/components/ui/tab-bar-item/scroll"
+  );
+  return {
+    ...actual,
+    useTabBarScrollValues: () => {
+      const values = actual.useTabBarScrollValues();
+      mockFold.current = values;
+      return values;
+    },
   };
 });
 
@@ -351,4 +369,92 @@ describe("tab content under the floating bar", () => {
       expect(routeSources(name).some((source) => INSET_HOOK.test(source))).toBe(true);
     }
   );
+});
+
+describe("tab bar folding", () => {
+  beforeEach(async () => {
+    useAppStore.setState({ mode: AppMode.LIGHT, locale: AppLocale.EN });
+    useQuranStore.setState({ readerActive: false });
+    // The jest preset's font scale of 2 would keep the bar open by rule.
+    await setWindow(PHONE);
+  });
+
+  const roundButton = () =>
+    screen.queryByRole("button", { name: i18n.t("a11y.tab.expand"), includeHiddenElements: true });
+
+  it("names the open page in the round button's hint", async () => {
+    await renderTabs();
+
+    expect(roundButton()?.props.accessibilityHint).toBe(
+      i18n.t("a11y.tab.expandHint", { tab: i18n.t("a11y.tab.home") })
+    );
+  });
+
+  // Open, only the tabs are reachable; the button waits for the fold.
+  it("keeps the round button out of reach while the bar is open", async () => {
+    await renderTabs();
+
+    expect(screen.queryByRole("button", { name: i18n.t("a11y.tab.expand") })).toBeNull();
+  });
+
+  // A tab off the bar has no tab to fold into.
+  it("offers no round button on a tab the bar hides", async () => {
+    await renderTabs();
+
+    await act(() => router.navigate(BACK_DESTINATION.TOOLS.href));
+    await act(() => router.push(`/${HiddenTab.SETTINGS}`));
+
+    expect(roundButton()).toBeNull();
+  });
+
+  it("keeps the mini player in the dock that joins the bar's row", async () => {
+    useQuranStore.setState({ readerActive: true });
+    await renderTabs();
+
+    const dock = screen.getByTestId(TAB_BAR_ITEM_PART.DOCK);
+    expect(screen.getByTestId(mockMiniPlayerId)).toBeOnTheScreen();
+    expect(dock).toContainElement(screen.getByTestId(mockMiniPlayerId));
+  });
+
+  const reachableButton = () => screen.queryByRole("button", { name: i18n.t("a11y.tab.expand") });
+
+  // A list scrolled far enough folds the bar.
+  const fold = () =>
+    act(() => {
+      mockFold.current?.collapsed.set(true);
+      mockFold.current?.progress.set(1);
+    });
+
+  it("offers the round button once the bar folds", async () => {
+    await renderTabs();
+    await fold();
+
+    expect(reachableButton()).toBeOnTheScreen();
+  });
+
+  it("opens a folded bar, and keeps it from folding, while the keyboard is up", async () => {
+    const listen = jest.spyOn(Keyboard, "addListener");
+    await renderTabs();
+    await fold();
+
+    expect(mockFold.current?.enabled.get()).toBe(true);
+    // iOS reports the keyboard as it starts to rise.
+    const shown = listen.mock.calls.filter(([event]) => event === "keyboardWillShow");
+    await act(async () => shown.forEach(([, handler]) => handler({} as never)));
+
+    expect(reachableButton()).toBeNull();
+    expect(mockFold.current?.progress.get()).toBe(0);
+    expect(mockFold.current?.enabled.get()).toBe(false);
+    listen.mockRestore();
+  });
+
+  it("opens a folded bar on another tab", async () => {
+    await renderTabs();
+    await fold();
+
+    await act(() => router.navigate(BACK_DESTINATION.TOOLS.href));
+
+    expect(mockFold.current?.progress.get()).toBe(0);
+    expect(mockFold.current?.collapsed.get()).toBe(false);
+  });
 });

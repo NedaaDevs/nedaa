@@ -356,6 +356,8 @@
   "a11y.sheet.dismissHint": "Closes the sheet",
   "a11y.stepProgress": "Step {{current}} of {{total}}",
   "a11y.tab.athkar": "Athkar",
+  "a11y.tab.expand": "Show tabs",
+  "a11y.tab.expandHint": "Current page: {{tab}}.",
   "a11y.tab.home": "Today",
   "a11y.tab.qada": "Qada",
   "a11y.tab.quran": "Quran",
