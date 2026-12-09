@@ -14,6 +14,8 @@ import { NEDAA_LIGHT } from "@/constants/Palette";
 import { PLACE_HERO_TONE } from "@/constants/PlaceHero";
 import { renderWithTheme } from "@/test-helpers/theme";
 
+jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+
 const SURFACE = "surface";
 const highlight = () => screen.getByTestId(`${SURFACE}-highlight`, { includeHiddenElements: true });
 
@@ -128,7 +130,7 @@ describe("ListGroup surface", () => {
 describe("PlaceHero surface", () => {
   it("rests with the card's lift and a lit edge along its hero corners", async () => {
     await renderWithTheme(
-      <PlaceHero tone={PLACE_HERO_TONE.DEVICE} kicker="A" title="B" subtitle="C" />
+      <PlaceHero tone={PLACE_HERO_TONE.DEVICE} kicker="A" title="B" subtitle="C" terrain={null} />
     );
 
     expect(screen.getByTestId(PLACE_HERO_PART.FRAME)).toHaveStyle({

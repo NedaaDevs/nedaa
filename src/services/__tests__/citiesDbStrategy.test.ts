@@ -1,4 +1,9 @@
-import { activeTier, shouldOfferFullPack, citiesPackUrl } from "@/services/citiesDbStrategy";
+import {
+  activeTier,
+  citiesPackUrl,
+  isPackOlder,
+  shouldOfferFullPack,
+} from "@/services/citiesDbStrategy";
 import { CitiesTier } from "@/types/cities";
 import { CITIES_PACK_VERSION, CITIES_PACK_BYTES, CITIES_FULL_CITY_COUNT } from "@/constants/Cities";
 
@@ -13,17 +18,37 @@ describe("activeTier", () => {
 });
 
 describe("shouldOfferFullPack", () => {
+  const offer = (fullInstalled: boolean, outdated: boolean, resultCount: number) =>
+    shouldOfferFullPack({ fullInstalled, outdated, resultCount });
+
   test("offers the pack while only the seed is installed, even when results exist", () => {
-    expect(shouldOfferFullPack(false, 12)).toBe(true);
+    expect(offer(false, false, 12)).toBe(true);
   });
 
   test("offers the pack when a search returns nothing", () => {
-    expect(shouldOfferFullPack(false, 0)).toBe(true);
+    expect(offer(false, false, 0)).toBe(true);
   });
 
-  test("never offers the pack once it is installed", () => {
-    expect(shouldOfferFullPack(true, 0)).toBe(false);
-    expect(shouldOfferFullPack(true, 12)).toBe(false);
+  test("never offers the pack once it is installed and current", () => {
+    expect(offer(true, false, 0)).toBe(false);
+    expect(offer(true, false, 12)).toBe(false);
+  });
+
+  test("offers an installed list older than the app's, as an update", () => {
+    expect(offer(true, true, 12)).toBe(true);
+  });
+});
+
+describe("isPackOlder", () => {
+  test.each([
+    ["v1", "v2", true],
+    ["v2", "v2", false],
+    ["v3", "v2", false],
+    ["v9", "v10", true],
+    [null, "v2", false],
+    ["beta", "v2", false],
+  ])("%s against %s is older: %s", (installed, current, older) => {
+    expect(isPackOlder(installed, current)).toBe(older);
   });
 });
 

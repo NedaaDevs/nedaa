@@ -59,6 +59,7 @@ export const useCitySearch = (): CitySearchState => {
   const [attempt, setAttempt] = useState(0);
   const [completed, setCompleted] = useState<CompletedSearch>(NOTHING_SEARCHED);
   const isFullInstalled = useCitiesPackStore((state) => state.isInstalled);
+  const isOutdated = useCitiesPackStore((state) => state.isOutdated);
 
   // A slow answer to an earlier query cannot overwrite a newer one.
   const requestIdRef = useRef(0);
@@ -126,6 +127,10 @@ export const useCitySearch = (): CitySearchState => {
       completed.results.length === 0,
     reachedLimit: completed.results.length >= RESULT_LIMIT,
     retry: () => setAttempt((count) => count + 1),
-    offersFullPack: shouldOfferFullPack(isFullInstalled, completed.results.length),
+    offersFullPack: shouldOfferFullPack({
+      fullInstalled: isFullInstalled,
+      outdated: isOutdated,
+      resultCount: completed.results.length,
+    }),
   };
 };

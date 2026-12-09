@@ -72,6 +72,7 @@ const PickerContent = () => {
                 kicker={t("location.hero.coordinatesKicker")}
                 title={t("location.hero.coordinatesTitle")}
                 subtitle={t("location.hero.coordinatesNote")}
+                terrain={null}
               />
               <CoordinateEntry onSave={handOver} />
             </VStack>

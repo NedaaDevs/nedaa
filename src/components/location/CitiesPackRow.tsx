@@ -39,6 +39,24 @@ export const CITIES_PACK_PART = {
   WITH_NOTE: "cities-pack-with-note",
 } as const;
 
+/** The row's words for a first download, and for an update of an older list. */
+const PACK_COPY = {
+  download: {
+    downloading: "location.picker.packDownloading",
+    cancel: "a11y.location.picker.cancelDownload",
+    failed: "location.picker.packFailedBody",
+    done: "location.picker.packInstalled",
+  },
+  update: {
+    downloading: "location.picker.packUpdating",
+    cancel: "a11y.location.picker.cancelUpdate",
+    failed: "location.picker.packUpdateFailedBody",
+    done: "location.picker.packUpdated",
+  },
+} as const;
+
+type PackCopy = (typeof PACK_COPY)[keyof typeof PACK_COPY];
+
 /** A row of the list group, laid out as every grouped row is. */
 const ROW = LIST_ROW_STYLE[LIST_ROW_VARIANT.GROUPED];
 
@@ -64,16 +82,17 @@ const SeedNote = () => {
   );
 };
 
-/** The standing offer: what the full list holds and what it costs. */
-const Offer = ({ onDownload }: { onDownload: () => void }) => {
+type OfferProps = { update: boolean; onDownload: () => void };
+
+/** The standing offer: what the list brings and what it costs. */
+const Offer = ({ update, onDownload }: OfferProps) => {
   const { t } = useTranslation();
   const amount = useCountText(CITIES_FULL_CITY_COUNT);
-  const title = t("location.picker.packDownload");
-  const detail = t("location.picker.packDetail", {
-    count: CITIES_FULL_CITY_COUNT,
-    amount,
-    size: megabytes(CITIES_PACK_BYTES),
-  });
+  const size = megabytes(CITIES_PACK_BYTES);
+  const title = t(update ? "location.picker.packUpdate" : "location.picker.packDownload");
+  const detail = update
+    ? t("location.picker.packUpdateDetail", { size })
+    : t("location.picker.packDetail", { count: CITIES_FULL_CITY_COUNT, amount, size });
   return (
     <Pressable
       testID={CITIES_PACK_PART.OFFER}
@@ -97,14 +116,19 @@ const Offer = ({ onDownload }: { onDownload: () => void }) => {
   );
 };
 
-type DownloadingProps = { receivedBytes: number; totalBytes: number; onCancel: () => void };
+type DownloadingProps = {
+  copy: PackCopy;
+  receivedBytes: number;
+  totalBytes: number;
+  onCancel: () => void;
+};
 
 /** The download running: how far it is, and the way to stop it. */
-const Downloading = ({ receivedBytes, totalBytes, onCancel }: DownloadingProps) => {
+const Downloading = ({ copy, receivedBytes, totalBytes, onCancel }: DownloadingProps) => {
   const { t } = useTranslation();
   // The CDN may omit the length; the declared size stands in.
   const total = totalBytes > 0 ? totalBytes : CITIES_PACK_BYTES;
-  const title = t("location.picker.packDownloading");
+  const title = t(copy.downloading);
   // The title is said once; the changing megabytes are read on focus.
   useIosAnnouncement(title);
   return (
@@ -123,21 +147,19 @@ const Downloading = ({ receivedBytes, totalBytes, onCancel }: DownloadingProps) 
         {/* A filling bar, not a spinner: nothing for Reduce Motion to stop. */}
         <Meter value={Math.round((receivedBytes / total) * 100)} max={100} label={title} />
       </VStack>
-      <Button
-        intent="outline"
-        size="sm"
-        onPress={onCancel}
-        accessibilityLabel={t("a11y.location.picker.cancelDownload")}>
+      <Button intent="outline" size="sm" onPress={onCancel} accessibilityLabel={t(copy.cancel)}>
         <Button.Text>{t("location.picker.packCancel")}</Button.Text>
       </Button>
     </HStack>
   );
 };
 
+type FailedProps = { copy: PackCopy; seedOnly: boolean; onRetry: () => void };
+
 /** Why the download stopped, a retry, and what search still covers. */
-const Failed = ({ onRetry }: { onRetry: () => void }) => {
+const Failed = ({ copy, seedOnly, onRetry }: FailedProps) => {
   const { t } = useTranslation();
-  const failure = t("location.picker.packFailedBody");
+  const failure = t(copy.failed);
   const retry = t("common.retry");
   useIosAnnouncement(failure);
   return (
@@ -147,12 +169,12 @@ const Failed = ({ onRetry }: { onRetry: () => void }) => {
         <Button.Icon as={RefreshCw} />
         <Button.Text>{retry}</Button.Text>
       </Button>
-      <SeedNote />
+      {seedOnly ? <SeedNote /> : null}
     </VStack>
   );
 };
 
-/** The full city list, offered while only the major cities are installed. */
+/** The full city list, offered beside the major cities or an older list. */
 const CitiesPackRow = () => {
   const { t } = useTranslation();
   const mediumHaptic = useHaptic(HAPTIC_FEEDBACK.MEDIUM);
@@ -162,20 +184,23 @@ const CitiesPackRow = () => {
   const failed = useCitiesPackStore((state) => state.error !== null);
   const download = useCitiesPackStore((state) => state.download);
   const cancel = useCitiesPackStore((state) => state.cancel);
+  const update = useCitiesPackStore((state) => state.isInstalled && state.isOutdated);
+  const copy = update ? PACK_COPY.update : PACK_COPY.download;
 
   const start = async () => {
     void mediumHaptic();
+    // Read before the download, which clears the update it answers.
+    const done = copy.done;
     await download();
     // The row leaves once the list is installed, so the tap says it landed.
-    if (useCitiesPackStore.getState().isInstalled) {
-      AccessibilityInfo.announceForAccessibility(t("location.picker.packInstalled"));
-    }
+    const { isInstalled, isOutdated } = useCitiesPackStore.getState();
+    if (isInstalled && !isOutdated) AccessibilityInfo.announceForAccessibility(t(done));
   };
 
   if (failed && !isDownloading) {
     return (
       <ListGroup>
-        <Failed onRetry={() => void start()} />
+        <Failed copy={copy} seedOnly={!update} onRetry={() => void start()} />
       </ListGroup>
     );
   }
@@ -183,12 +208,17 @@ const CitiesPackRow = () => {
   return (
     // The note sits 10 under the search: the host's 8, and 2 more.
     <VStack testID={CITIES_PACK_PART.WITH_NOTE} gap="$2" paddingTop="$0.5">
-      <SeedNote />
+      {update ? null : <SeedNote />}
       <ListGroup>
         {isDownloading ? (
-          <Downloading receivedBytes={receivedBytes} totalBytes={totalBytes} onCancel={cancel} />
+          <Downloading
+            copy={copy}
+            receivedBytes={receivedBytes}
+            totalBytes={totalBytes}
+            onCancel={cancel}
+          />
         ) : (
-          <Offer onDownload={() => void start()} />
+          <Offer update={update} onDownload={() => void start()} />
         )}
       </ListGroup>
     </VStack>

@@ -1,4 +1,9 @@
-import { resolveLocalizedName, formatCityLabel, boundingBoxFor } from "@/utils/cities";
+import {
+  resolveLocalizedName,
+  formatCityLabel,
+  boundingBoxFor,
+  longitudeRanges,
+} from "@/utils/cities";
 import { AppLocale } from "@/enums/app";
 import type { CitySearchResult } from "@/types/cities";
 
@@ -109,5 +114,31 @@ describe("boundingBoxFor", () => {
     const box = boundingBoxFor(89.999, 0, 1);
     expect(box.maxLng - box.minLng).toBeLessThanOrEqual(360);
     expect(Number.isFinite(box.maxLng)).toBe(true);
+  });
+});
+
+describe("longitudeRanges", () => {
+  const box = (minLng: number, maxLng: number) => ({ minLat: 0, maxLat: 1, minLng, maxLng });
+
+  it("keeps a box clear of ±180 in one range", () => {
+    expect(longitudeRanges(box(10, 20))).toEqual([[10, 20]]);
+  });
+
+  it("splits a box past 180 east into its two sides", () => {
+    expect(longitudeRanges(box(179.6, 180.2))).toEqual([
+      [179.6, 180],
+      [-180, expect.closeTo(-179.8)],
+    ]);
+  });
+
+  it("splits a box past 180 west into its two sides", () => {
+    expect(longitudeRanges(box(-180.2, -179.6))).toEqual([
+      [expect.closeTo(179.8), 180],
+      [-180, -179.6],
+    ]);
+  });
+
+  it("takes every longitude when the box spans the globe", () => {
+    expect(longitudeRanges(box(-200, 200))).toEqual([[-180, 180]]);
   });
 });

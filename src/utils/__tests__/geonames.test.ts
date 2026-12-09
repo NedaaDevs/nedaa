@@ -15,6 +15,7 @@ const cityLine = (fields: Partial<Record<number, string>>) => {
   f[8] = "SA";
   f[10] = "10";
   f[14] = "4205961";
+  f[16] = "612";
   f[17] = "Asia/Riyadh";
   f[18] = "2026-04-13";
   for (const [index, value] of Object.entries(fields)) f[Number(index)] = value as string;
@@ -33,7 +34,17 @@ describe("parseCityLine", () => {
       admin1Code: "10",
       population: 4205961,
       timezone: "Asia/Riyadh",
+      demM: 612,
     });
+  });
+
+  test("reads the height model's -9999, or no value, as no height", () => {
+    expect(parseCityLine(cityLine({ 16: "-9999" }))?.demM).toBeNull();
+    expect(parseCityLine(cityLine({ 16: "" }))?.demM).toBeNull();
+  });
+
+  test("keeps a height below sea level", () => {
+    expect(parseCityLine(cityLine({ 16: "-28" }))?.demM).toBe(-28);
   });
 
   test("keeps ascii only when it differs from the name", () => {

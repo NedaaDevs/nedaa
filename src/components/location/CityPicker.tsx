@@ -155,7 +155,7 @@ const CityPicker = ({ onPick, onEnterCoordinates }: Props) => {
   const refreshInstalled = useCitiesPackStore((state) => state.refreshInstalled);
 
   useEffect(() => {
-    refreshInstalled();
+    void refreshInstalled();
   }, [refreshInstalled]);
 
   const outcome =

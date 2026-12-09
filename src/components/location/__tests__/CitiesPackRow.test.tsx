@@ -44,6 +44,7 @@ beforeEach(async () => {
     isDownloading: false,
     receivedBytes: 0,
     totalBytes: 0,
+    isOutdated: false,
     error: null,
     download,
     cancel,
@@ -137,13 +138,27 @@ describe("CitiesPackRow", () => {
     expect(
       screen.getByRole("progressbar", { name: t("location.picker.packDownloading") }).props
         .accessibilityValue
-    ).toEqual({ min: 0, max: 100, now: 40 });
+    ).toEqual({ min: 0, max: 100, now: 39 });
     expect(screen.queryByTestId(CITIES_PACK_PART.OFFER)).toBeNull();
 
     await userEvent.press(
       screen.getByRole("button", { name: t("a11y.location.picker.cancelDownload") })
     );
     expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("fills the bar against the length the server sent", async () => {
+    useCitiesPackStore.setState({
+      isDownloading: true,
+      receivedBytes: 3_000_000,
+      totalBytes: 12_000_000,
+    });
+    await renderWithTheme(<CitiesPackRow />);
+
+    expect(
+      screen.getByRole("progressbar", { name: t("location.picker.packDownloading") }).props
+        .accessibilityValue
+    ).toEqual({ min: 0, max: 100, now: 25 });
   });
 
   it("boxes the failure as a danger note, the triangle beside it", async () => {
@@ -193,4 +208,69 @@ describe("CitiesPackRow", () => {
       expect(screen.getByText(coverage)).toBeTruthy();
     }
   );
+
+  describe("an older list installed", () => {
+    beforeEach(() => useCitiesPackStore.setState({ isInstalled: true, isOutdated: true }));
+
+    it("offers the update with its size, and no seed note", async () => {
+      await renderWithTheme(<CitiesPackRow />);
+
+      expect(screen.getByText(t("location.picker.packUpdate"))).toBeTruthy();
+      expect(screen.getByText(t("location.picker.packUpdateDetail", { size: "6.1" }))).toBeTruthy();
+      expect(screen.queryByText(seedNote())).toBeNull();
+      expect(download).not.toHaveBeenCalled();
+    });
+
+    it("updates only on the tap", async () => {
+      await renderWithTheme(<CitiesPackRow />);
+
+      await userEvent.press(screen.getByTestId(CITIES_PACK_PART.OFFER));
+
+      expect(download).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows the update's progress, and cancels it", async () => {
+      useCitiesPackStore.setState({ isDownloading: true, receivedBytes: 2_400_000 });
+      await renderWithTheme(<CitiesPackRow />);
+
+      expect(screen.getByText(t("location.picker.packUpdating"))).toBeTruthy();
+      await userEvent.press(
+        screen.getByRole("button", { name: t("a11y.location.picker.cancelUpdate") })
+      );
+      expect(cancel).toHaveBeenCalledTimes(1);
+    });
+
+    it("says a failed update keeps the current list, and retries it", async () => {
+      useCitiesPackStore.setState({ error: "Network request failed" });
+      await renderWithTheme(<CitiesPackRow />);
+
+      expect(screen.getByLabelText(t("location.picker.packUpdateFailedBody"))).toBeTruthy();
+      expect(screen.queryByText(seedNote())).toBeNull();
+      await userEvent.press(screen.getByRole("button", { name: t("common.retry") }));
+      expect(download).toHaveBeenCalledTimes(1);
+    });
+
+    it("says the list is up to date once the update lands", async () => {
+      const say = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+      download.mockImplementationOnce(async () => {
+        useCitiesPackStore.setState({ isOutdated: false });
+      });
+      await renderWithTheme(<CitiesPackRow />);
+
+      await userEvent.press(screen.getByTestId(CITIES_PACK_PART.OFFER));
+
+      expect(say).toHaveBeenCalledWith(t("location.picker.packUpdated"));
+    });
+
+    it("writes the update's size in Arabic", async () => {
+      usePreferencesStore.setState({ useWesternNumerals: true });
+      await act(() => i18n.changeLanguage(AppLocale.AR));
+      await renderWithTheme(<CitiesPackRow />, { isRTL: true });
+
+      expect(screen.getByText("تحديث قائمة المدن")).toBeTruthy();
+      expect(
+        screen.getByText("يضيف التحديث مشهدًا من طبيعة كل مدينة خلف اسمها، وحجمه 6.1 ميغابايت")
+      ).toBeTruthy();
+    });
+  });
 });

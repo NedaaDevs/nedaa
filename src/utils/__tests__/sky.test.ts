@@ -20,6 +20,8 @@ import {
   fadedDisc,
   flattenOver,
   MOON_DISCS,
+  sceneHorizon,
+  horizonOf,
   skyBackgroundImage,
   skyScene,
   skySceneFor,
@@ -474,5 +476,36 @@ describe("skySwatchFor", () => {
     for (const mode of [AppMode.LIGHT, AppMode.DARK, AppMode.SYSTEM]) {
       expect(skySwatchFor(mode).every((band) => band.bodies)).toBe(true);
     }
+  });
+});
+
+describe("sceneHorizon", () => {
+  it("takes the foot of the day's base", () => {
+    const scene = skyScene(BRIGHTNESS.LIGHT, PHASE.DAWN);
+    expect(sceneHorizon(scene)).toBe(scene.base.stops[scene.base.stops.length - 1].color);
+  });
+
+  it("takes a phase's own light, made opaque", () => {
+    const scene = skyScene(BRIGHTNESS.LIGHT, PHASE.ASR);
+    const stops = scene.light!.stops;
+    expect(sceneHorizon(scene)).toBe(stops[stops.length - 1].color.hex.slice(0, 7));
+  });
+
+  it("is an opaque colour on every sky", () => {
+    for (const brightness of [BRIGHTNESS.LIGHT, BRIGHTNESS.DARK])
+      for (const phase of [undefined, ...Object.values(PHASE)])
+        expect(sceneHorizon(skyScene(brightness, phase))).toMatch(/^#[0-9A-F]{6}$/);
+  });
+});
+
+describe("horizonOf", () => {
+  it("reads the live scene when there is one", () => {
+    const scene = skyScene(BRIGHTNESS.DARK, PHASE.ASR);
+    expect(horizonOf(scene, BRIGHTNESS.LIGHT)).toBe(sceneHorizon(scene));
+  });
+
+  it("falls back to the plain sky of the brightness", () => {
+    const plain = skyScene(BRIGHTNESS.DARK, undefined);
+    expect(horizonOf(undefined, BRIGHTNESS.DARK)).toBe(sceneHorizon(plain));
   });
 });

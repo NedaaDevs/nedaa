@@ -3,12 +3,15 @@
  * path. Bump to v2, v3, … with every upload — `bun run build:cities` prints the value
  * and the path to use.
  */
-export const CITIES_PACK_VERSION = "v1" as const;
+export const CITIES_PACK_VERSION = "v2" as const;
+
+/** Keys of a cities database's `meta` table, shared with its build. */
+export const CITIES_META_KEY = { VERSION: "version" } as const;
 
 export const CITIES_CDN_BASE = "https://cdn.nedaa.dev/cities" as const;
 
 /** Compressed size of the full pack, disclosed to the user before any download starts. */
-export const CITIES_PACK_BYTES = 6_073_000;
+export const CITIES_PACK_BYTES = 6_116_000;
 
 export const CITIES_SEED_CITY_COUNT = 2500;
 export const CITIES_FULL_CITY_COUNT = 69537;

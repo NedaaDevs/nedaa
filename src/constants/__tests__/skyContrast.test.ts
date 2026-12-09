@@ -17,6 +17,8 @@ import { contrast, over } from "@/test-helpers/contrast";
 import { hexAlpha } from "@/utils/hexAlpha";
 import { SKY_LAYERS, skyScene, type SkyLayer, type SkyScene } from "@/utils/sky";
 
+jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+
 /**
  * Accent text on the accent tint, in an accent pill or tinted card, falls to
  * 4.06–4.22:1 where the light edge wash darkens the reading-end gutter. Dawn's

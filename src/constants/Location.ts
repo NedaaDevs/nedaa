@@ -3,6 +3,9 @@ import { BACK_DESTINATION } from "@/constants/BackDestinations";
 /** Meters in a kilometre. */
 export const METERS_PER_KM = 1000;
 
+/** Kilometres in one degree of latitude on the mean Earth sphere. */
+export const KM_PER_DEGREE = 111.195;
+
 /** What the location store writes for a city or country it could not name. */
 export const PLACE_UNKNOWN = "N/A";
 
