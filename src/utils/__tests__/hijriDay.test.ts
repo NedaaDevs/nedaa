@@ -95,6 +95,7 @@ describe("hijriDateAtPlace", () => {
     const noTime = new Date(Number.NaN);
 
     expect(isRamadanAt(noTime, UNREAD[2], HIJRI_NO_OFFSET)).toBe(false);
+    expect(() => hijriDateAtPlace(noTime, UNREAD[2], HIJRI_NO_OFFSET)).toThrow();
     expect(mockLogWarn).not.toHaveBeenCalled();
 
     hijriDateAtPlace(firstOfRamadan, UNREAD[2], HIJRI_NO_OFFSET);

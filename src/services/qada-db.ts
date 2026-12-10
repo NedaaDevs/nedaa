@@ -33,6 +33,8 @@ const QadaHistorySchema = z.object({
   type: z.enum(QADA_ENTRY_TYPE),
   status: z.enum(QADA_ENTRY_STATUS),
   notes: z.string().optional().nullable(),
+  /** The Hijri year of the Ramadan a batch's days were missed in; rows from older builds hold none. */
+  ramadan_year: z.number().optional().nullable(),
   created_at: z.string(),
   updated_at: z.string(),
 });
@@ -114,6 +116,9 @@ const getSettingsWith = async (db: SQLiteDatabase): Promise<QadaSettings | null>
   return result || null;
 };
 
+/** History columns newer than the table, by name, with their definitions. */
+const ADDED_HISTORY_COLUMNS = { ramadan_year: "ramadan_year INTEGER" } as const;
+
 /**
  * Initialize Qada database tables
  */
@@ -143,6 +148,16 @@ const initializeDB = () =>
           updated_at TEXT NOT NULL
         );`
       );
+
+      // Columns added after the first release; an existing table gains them empty.
+      const columns = await db.getAllAsync<{ name: string }>(
+        `PRAGMA table_info(${QADA_HISTORY_TABLE});`
+      );
+      const present = new Set(columns.map((column) => column.name));
+      for (const [name, definition] of Object.entries(ADDED_HISTORY_COLUMNS)) {
+        if (present.has(name)) continue;
+        await db.execAsync(`ALTER TABLE ${QADA_HISTORY_TABLE} ADD COLUMN ${definition};`);
+      }
 
       // Create qada_settings table
       await db.execAsync(
@@ -180,7 +195,7 @@ const initializeDB = () =>
 
       console.log("[Qada DB] Database initialized successfully");
     } catch (error: unknown) {
-      console.error("[Qada DB] Error initializing database:", error);
+      log.e("DB", "initialize failed", error instanceof Error ? error : undefined);
       throw error;
     }
   });
@@ -215,7 +230,7 @@ const updateQadaFast = (totalMissed: number, totalCompleted: number): Promise<bo
 /**
  * Add missed fasts
  */
-const addMissedFasts = (count: number, notes?: string): Promise<boolean> =>
+const addMissedFasts = (count: number, notes?: string, ramadanYear?: number): Promise<boolean> =>
   sharedDb.run(async (db) => {
     try {
       const currentData = await getQadaFastWith(db);
@@ -230,8 +245,16 @@ const addMissedFasts = (count: number, notes?: string): Promise<boolean> =>
       await db.withTransactionAsync(async () => {
         await updateQadaFastWith(db, currentData.total_missed + count, currentData.total_completed);
         await db.runAsync(
-          `INSERT INTO ${QADA_HISTORY_TABLE} (count, type, status, notes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?);`,
-          [count, QADA_ENTRY_TYPE.ADDED, QADA_ENTRY_STATUS.PENDING, notes || null, now, now]
+          `INSERT INTO ${QADA_HISTORY_TABLE} (count, type, status, notes, ramadan_year, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?);`,
+          [
+            count,
+            QADA_ENTRY_TYPE.ADDED,
+            QADA_ENTRY_STATUS.PENDING,
+            notes || null,
+            ramadanYear ?? null,
+            now,
+            now,
+          ]
         );
       });
 
@@ -648,18 +671,15 @@ const resetAll = (): Promise<boolean> =>
   });
 
 /**
- * Get the remaining count directly from the database
- * This avoids circular dependency between qada and notification stores
+ * Days still owed, read from the database rather than the store.
+ * A failed read rejects: the reminder sync skips the run instead of
+ * taking it for zero days and cancelling the reminder.
  */
-const getRemainingCount = async (): Promise<number> => {
-  try {
-    const qadaFast = await getQadaFast();
+const getRemainingCount = (): Promise<number> =>
+  sharedDb.run(async (db) => {
+    const qadaFast = await getQadaFastWith(db);
     return Math.max(0, qadaFast?.total_missed ?? 0);
-  } catch (error) {
-    console.error("[Qada DB] Error getting remaining count:", error);
-    return 0;
-  }
-};
+  });
 
 // Days made up between two UTC instants. `updated_at` is written with
 // `toISOString()`, so ISO bounds compare correctly as text. Sums the days, not the

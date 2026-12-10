@@ -173,7 +173,12 @@ const Qada = () => {
               />
             ) : !loaded ? null : !hasBatches ? (
               <VStack gap="$2">
-                <Text size="heading" fontWeight="600" typography="display" color="$fg">
+                <Text
+                  size="heading"
+                  fontWeight="600"
+                  typography="display"
+                  color="$fg"
+                  accessibilityRole="header">
                   {t("qada.home.empty.title")}
                 </Text>
                 <Text size="md" color="$mutedSky">
@@ -184,7 +189,12 @@ const Qada = () => {
               <VStack gap="$stack">
                 {done ? (
                   <VStack gap="$2">
-                    <Text size="heading" fontWeight="600" typography="display" color="$fg">
+                    <Text
+                      size="heading"
+                      fontWeight="600"
+                      typography="display"
+                      color="$fg"
+                      accessibilityRole="header">
                       {t("qada.home.done.title")}
                     </Text>
                     <Text size="md" color="$mutedSky">

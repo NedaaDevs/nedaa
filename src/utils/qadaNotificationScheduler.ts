@@ -6,6 +6,7 @@ import { toZonedTime } from "date-fns-tz";
 // Utils
 import { scheduleNotification, scheduleRecurringNotification } from "@/utils/notifications";
 import { channelSoundOption } from "@/utils/channelSound";
+import { AppLogger } from "@/utils/appLogger";
 import { createChannelWithCustomSound } from "@/utils/customSoundManager";
 import { timeZonedNow } from "@/utils/date";
 import { nextHijriOccurrence } from "@/utils/importantDays";
@@ -23,6 +24,8 @@ import { PlatformType } from "@/enums/app";
 // Constants
 import { QADA_REMINDER_TYPE, type QadaReminderType } from "@/constants/Qada";
 import { QADA_CHANNEL_PREFIX, SYSTEM_SOUND } from "@/constants/Notification";
+
+const log = AppLogger.create("qada");
 
 /** The reminder types that fire on a date. */
 type DatedReminderType = Exclude<QadaReminderType, typeof QADA_REMINDER_TYPE.NONE>;
@@ -250,7 +253,8 @@ let lastRun: Promise<void> = Promise.resolve();
  * Handles all 3 reminder types (none, ramadan, custom)
  * Smart Ramadan tracking: if scheduled date passed but Ramadan is coming, still sends notification
  * Runs one at a time, in call order, whoever calls it. Each run reads the stored
- * settings and count when its turn comes, so the last run books from the latest.
+ * Qada settings and count when its turn comes; the sound settings and custom
+ * sounds are the caller's, so the last caller's win.
  * A run logs its own failure and resolves: no caller can act on it, and a full
  * reschedule must not fail because the Qada reminder did.
  */
@@ -279,7 +283,7 @@ const runStoredQadaSchedule = async (
     const remainingCount = await QadaDB.getRemainingCount();
     await runQadaSchedule(settings, remainingCount, t, notificationSettings, customSounds);
   } catch (error) {
-    console.error("[Qada Notification] Error reading Qada data:", error);
+    log.e("Notification", "reading Qada data failed", error instanceof Error ? error : undefined);
   }
 };
 

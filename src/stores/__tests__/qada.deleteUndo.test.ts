@@ -106,6 +106,17 @@ describe("Qada batch delete undo on SQLite", () => {
     expect(await QadaDB.getHistory()).toEqual(history);
   });
 
+  it("adds a batch that names its Ramadan, and an undone delete keeps it", async () => {
+    await state().addMissed(30, undefined, 1446);
+    const [batch] = state().pendingEntries;
+    expect(batch).toMatchObject({ count: 30, notes: null, ramadan_year: 1446 });
+
+    const undo = await state().deleteEntryWithUndo(batch.id);
+    await state().restoreDeletedEntry(undo!);
+
+    expect(state().pendingEntries).toEqual([batch]);
+  });
+
   it("clamps deletion and restores only the total actually removed", async () => {
     await state().addMissed(5);
     await QadaDB.updateQadaFast(2, 0);

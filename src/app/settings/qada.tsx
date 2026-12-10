@@ -213,7 +213,8 @@ const QadaSettings = () => {
 
   const saveDate = (selected: Date) => {
     const picked = customDateFromPicker(selected);
-    if (picked === useQadaStore.getState().customDate) return;
+    // The shown date is the latest asked for; the stored one lags a write in flight.
+    if (picked === date) return;
     const at = new Date();
     setCheckedAt(at);
     if (customReminderPassed(picked, timezone, at)) {

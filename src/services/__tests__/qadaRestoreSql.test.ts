@@ -46,8 +46,10 @@ jest.mock("expo-sqlite", () => {
           }
         },
         getAllAsync: async (sql: string, params: unknown[] = []) => db.prepare(sql).all(...params),
-        getFirstAsync: async (sql: string, params: unknown[] = []) =>
-          db.prepare(sql).get(...params) ?? null,
+        getFirstAsync: async (sql: string, params: unknown[] = []) => {
+          if (mockFault?.kind === "throw" && mockFault.match.test(sql)) throw new Error("fault");
+          return db.prepare(sql).get(...params) ?? null;
+        },
         closeAsync: async () => db.close(),
       };
     },
@@ -297,6 +299,17 @@ describe("QadaDB completions on SQLite", () => {
     ]);
     expect(await totals()).toEqual({ missed: 2, completed: 0 });
     expect(await QadaDB.getCompletions()).toEqual([]);
+  });
+
+  // A failed read is not zero days owed: the reminder must not be cancelled on it.
+  it("fails the count of days owed when the read fails, rather than giving 0", async () => {
+    await QadaDB.addMissedFasts(2);
+    mockFault = { match: new RegExp(`^SELECT \\* FROM ${QADA_FASTS_TABLE}`), kind: "throw" };
+
+    await expect(QadaDB.getRemainingCount()).rejects.toThrow("fault");
+
+    mockFault = null;
+    expect(await QadaDB.getRemainingCount()).toBe(2);
   });
 
   it("returns the id of the days it records at once", async () => {
