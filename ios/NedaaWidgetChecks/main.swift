@@ -233,7 +233,9 @@ check(label(PrayerTimelineUtils.shownPhase(
 )) == "up maghrib", "Maghrib's count-up over the hour before Isha")
 
 // Riyadh's Ramadan on a New York phone: the days are the city's.
-NSTimeZone.default = TimeZone(identifier: "America/New_York")!
+let launchZone = ProcessInfo.processInfo.environment["TZ"]
+setenv("TZ", "America/New_York", 1)
+NSTimeZone.resetSystemTimeZone()
 var riyadh = Calendar(identifier: .gregorian)
 riyadh.timeZone = TimeZone(identifier: "Asia/Riyadh")!
 var newYork = Calendar(identifier: .gregorian)
@@ -262,7 +264,8 @@ let eidMorning = PrayerTimelineUtils.timerEntries(
     imsakCandidates: [eidImsak], timerEnabled: true, isRamadan: fasting
 )
 check(eidMorning.map(\.isRamadan) == [false] && eidMorning.first?.imsak == nil, "Eid morning is not Ramadan")
-NSTimeZone.default = .current
+if let launchZone { setenv("TZ", launchZone, 1) } else { unsetenv("TZ") }
+NSTimeZone.resetSystemTimeZone()
 
 // The circular arc: ticks on 10-minute marks, the share of the wait left.
 let ticks = PrayerTimelineUtils.tickDates(from: night.addingTimeInterval(65), every: 600, until: atHour(1))
@@ -502,6 +505,58 @@ check(DateUtils.cityDayInt(riyadhNight, zoneID: "Asia/Riyadh") == 20270219
       && DateUtils.dateToInt(riyadhNight, in: .current) == 20270218, "the Athkar day is the city's")
 check(DateUtils.cityDayInt(riyadhNight, zoneID: "") == 20270218, "no city zone falls back to the phone's")
 if let deviceZone { setenv("TZ", deviceZone, 1) } else { unsetenv("TZ") }
+NSTimeZone.resetSystemTimeZone()
+
+// Prayer days roll at the city's midnight, with the phone ahead or behind:
+// the home and Lock Screen timelines, then the inline one.
+let nyDay = newYork.startOfDay(for: ISO8601DateFormatter().date(from: "2026-12-10T17:00:00Z")!)
+func nyList(_ dayStart: Date) -> [PrayerData] {
+    zip(["fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"], [5.75, 7.15, 11.9, 14.5, 16.5, 20.0])
+        .map { PrayerData(name: $0, date: dayStart.addingTimeInterval($1 * 3600)) }
+}
+let nyToday = nyList(nyDay), nyTomorrow = nyList(nyDay.addingTimeInterval(86400))
+let nyMidnight = nyDay.addingTimeInterval(86400)
+let phoneTZ = ProcessInfo.processInfo.environment["TZ"]
+for phone in ["UTC", "Pacific/Honolulu"] {
+    setenv("TZ", phone, 1)
+    NSTimeZone.resetSystemTimeZone()
+    let built = nyDay.addingTimeInterval(18 * 3600)
+    let phoneMidnight = Calendar.current.startOfDay(
+        for: Calendar.current.date(byAdding: .day, value: 1, to: built)!)
+    check(phoneMidnight != nyMidnight, "\(phone): the phone's midnight is not the city's")
+    for (sunrise, sky) in [(true, true), (false, false)] {
+        let moments = PrayerTimelineUtils.prayerMoments(
+            from: built, today: nyToday, tomorrow: nyTomorrow, yesterday: nil,
+            showSunrise: sunrise, showTimer: true, skyChanges: sky, ramadanMarks: sky,
+            imsak: nil, imsakCandidates: [], isRamadan: { _ in false }, timeZone: newYork.timeZone
+        )
+        let label = "\(phone), \(sky ? "home" : "inline")"
+        check(moments.contains { $0.timer.date == nyMidnight }, "\(label): an entry starts the city's day")
+        for moment in moments where moment.timer.date < nyMidnight.addingTimeInterval(6 * 3600) {
+            let at = moment.timer.date
+            let cityDay = (at < nyMidnight ? nyToday : nyTomorrow).filter { sunrise || $0.name != "sunrise" }
+            let following = nyTomorrow.filter { sunrise || $0.name != "sunrise" }
+            check(moment.afterMidnight == (at >= nyMidnight)
+                  && moment.next?.date == (cityDay.first { $0.date > at } ?? following.first { $0.date > at })?.date,
+                  "\(label): the entry at \(at) reads the city's day")
+        }
+    }
+}
+
+// Days to an occasion count from the city's day. 1 Ramadan on 8 February;
+// at 00:30 on the 7th in Riyadh it starts tomorrow, wherever the phone is.
+let riyadhCalendar = PrayerTimelineUtils.calendar(in: TimeZone(identifier: "Asia/Riyadh")!)
+let riyadhEarly = ISO8601DateFormatter().date(from: "2027-02-06T21:30:00Z")!
+let riyadhLate = ISO8601DateFormatter().date(from: "2027-02-06T20:30:00Z")!
+for phone in ["America/New_York", "Pacific/Kiritimati"] {
+    setenv("TZ", phone, 1)
+    NSTimeZone.resetSystemTimeZone()
+    check(ImportantDaysDataService.daysUntil("2027-02-08", from: riyadhEarly, calendar: riyadhCalendar) == 1,
+          "\(phone): 00:30 in Riyadh, Ramadan starts tomorrow")
+    check(ImportantDaysDataService.daysUntil("2027-02-08", from: riyadhLate, calendar: riyadhCalendar) == 2,
+          "\(phone): 23:30 in Riyadh, Ramadan is two days off")
+}
+if let phoneTZ { setenv("TZ", phoneTZ, 1) } else { unsetenv("TZ") }
 NSTimeZone.resetSystemTimeZone()
 
 check(QadaWidgetState.of(remaining: 3, completed: 0) == .counting, "Qada with days left counts")

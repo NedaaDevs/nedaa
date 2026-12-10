@@ -30,8 +30,7 @@ struct HijriLockProvider: TimelineProvider {
         if !context.isPreview { WidgetHeartbeat.stamp(kind: "HijriLockWidget") }
         let now = Date()
         let widgetContext = WidgetContext.read()
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = widgetContext.timeZone
+        let calendar = widgetContext.calendar
         let midnights = (1...2).compactMap {
             calendar.date(byAdding: .day, value: $0, to: calendar.startOfDay(for: now))
         }

@@ -6,6 +6,8 @@ protocol NamedTime {
     var date: Date { get }
 }
 
+extension PrayerData: NamedTime {}
+
 /// The prayer-day phases, as the app's src/utils/phase.ts reads them.
 enum WidgetPhase: String, CaseIterable {
     case dawn

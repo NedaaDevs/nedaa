@@ -71,7 +71,7 @@ struct ImportantDaysProvider: TimelineProvider {
                 )
             },
             soonestDays: upcoming.first.flatMap {
-                ImportantDaysDataService.daysUntil($0.dateISO, from: date)
+                ImportantDaysDataService.daysUntil($0.dateISO, from: date, calendar: day.calendar)
             }
         )
     }

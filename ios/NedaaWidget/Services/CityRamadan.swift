@@ -3,13 +3,15 @@ import Foundation
 /// Ramadan as the city counts it. Apart from PrayerTimelineUtils, so the
 /// checks build that file without the database.
 extension PrayerTimelineUtils {
-    /// Gregorian in the city's zone: a widget's day is the city's, not the phone's.
-    static func cityCalendar() -> Calendar {
+    /// The city's zone, which a widget's day follows rather than the phone's.
+    static func cityTimeZone() -> TimeZone {
         let db = DatabaseService()
         db.getTimezone()
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: db.timeZone) ?? .current
-        return calendar
+        return TimeZone(identifier: db.timeZone) ?? .current
+    }
+
+    static func cityCalendar() -> Calendar {
+        calendar(in: cityTimeZone())
     }
 
     /// Whether a date is in Ramadan, with the app's window and the city read once.
