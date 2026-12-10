@@ -1,7 +1,8 @@
 import { parseISO } from "date-fns";
 
 import { COUNT_AXIS, COUNT_WIDEST, PRAYER_FOCUS, type CountAxis } from "@/constants/Countdown";
-import { PRAYER_IDS, type PrayerId } from "@/constants/Prayer";
+import { PRAYER_ID, PRAYER_IDS, type PrayerId } from "@/constants/Prayer";
+import { isRamadanAt } from "@/utils/hijriDay";
 import { storedDayList, type StoredDays } from "@/utils/phase";
 
 /** A prayer at its moment, with the timezone of the day it belongs to. */
@@ -24,6 +25,20 @@ export type FocusCount = {
   /** Whether the figure shows seconds. */
   precise: boolean;
 };
+
+/** In Ramadan, a count down to Maghrib's athan is a count down to iftar. */
+export const countsToIftar = (count: FocusCount, hijriOffset: number): boolean =>
+  count.axis === COUNT_AXIS.UNTIL &&
+  count.counted.id === PRAYER_ID.MAGHRIB &&
+  isRamadanAt(count.counted.time, count.counted.timezone, hijriOffset);
+
+/** The spoken count's key: until iftar, until the prayer, or since it. */
+export const spokenCountKey = (count: FocusCount, hijriOffset: number) =>
+  countsToIftar(count, hijriOffset)
+    ? "a11y.today.untilIftarSpoken"
+    : count.axis === COUNT_AXIS.UNTIL
+      ? "a11y.today.untilSpoken"
+      : "a11y.today.sinceSpoken";
 
 /** Whether a time that came in at `startedAt` is still in its focus window. */
 export const inFocusWindow = (startedAt: number, now: number) =>

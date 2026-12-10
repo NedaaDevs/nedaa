@@ -12,6 +12,8 @@ import { A11Y_ACTION } from "@/constants/Accessibility";
 import { APP_STATE } from "@/constants/AppState";
 import { COUNT_AXIS, FOCUS_LAYOUT, type FocusLayout } from "@/constants/Countdown";
 import { useFocusPrayer } from "@/hooks/useFocusPrayer";
+import { useAppStore } from "@/stores/app";
+import { spokenCountKey } from "@/utils/focusCount";
 import { spokenDuration } from "@/utils/spokenDuration";
 
 export const FOCUS_COUNTDOWN_PART = {
@@ -33,6 +35,7 @@ export const FocusCountdown = ({ paused = false, layout = FOCUS_LAYOUT.ROW }: Pr
   const { t } = useTranslation();
   const [flipped, setFlipped] = useState(false);
   const focus = useFocusPrayer({ flipped, paused });
+  const hijriOffset = useAppStore((state) => state.hijriDaysOffset);
 
   // Each return to the app whirls the figure up from zero again.
   const [opened, setOpened] = useState(0);
@@ -111,7 +114,7 @@ export const FocusCountdown = ({ paused = false, layout = FOCUS_LAYOUT.ROW }: Pr
           {/* The caption lines up with the figure: its start edge, or centred. */}
           <VStack
             accessible
-            accessibilityLabel={t(until ? "a11y.today.untilSpoken" : "a11y.today.sinceSpoken", {
+            accessibilityLabel={t(spokenCountKey(count, hijriOffset), {
               prayer: counted,
               duration,
             })}

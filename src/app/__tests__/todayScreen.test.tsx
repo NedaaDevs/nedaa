@@ -2,6 +2,7 @@
 // as it loads, and the screen must bind to the mock below, not to its empty one.
 import TodayScreen from "@/app/(tabs)/index";
 import { StyleSheet } from "react-native";
+import { PermissionStatus } from "expo-notifications";
 import { act, userEvent, within } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 
@@ -58,6 +59,12 @@ jest.mock("@/utils/date", () => {
   };
 });
 
+// null: the permission has not been read yet, so nothing asks for it.
+const mockPermission: { status: PermissionStatus | null } = { status: null };
+jest.mock("@/hooks/useNotificationPermission", () => ({
+  useNotificationPermission: () => mockPermission.status,
+}));
+
 const hidden = { includeHiddenElements: true };
 const ALARM_ID = "alarm-1";
 const ALARM_TITLE = "Fajr";
@@ -83,6 +90,7 @@ const renderToday = () =>
 describe("Today", () => {
   beforeEach(async () => {
     mockActiveAlarm = null;
+    mockPermission.status = null;
     jest.useFakeTimers({ now: new Date("2026-09-23T14:02:00.000Z") });
     await act(() => i18n.changeLanguage(AppLocale.EN));
     useAppStore.setState({
@@ -257,6 +265,23 @@ describe("Today", () => {
           screen.getByRole("button", { name: new RegExp(`^${i18n.t("otherTimings.title")}`) })
         );
       expect(sunrise()).toHaveLength(1);
+    });
+
+    // The note above already asks; the open list does not ask a second time.
+    it("asks for notifications once, in the note, with the list open", async () => {
+      mockPermission.status = PermissionStatus.UNDETERMINED;
+      await renderToday();
+      await userEvent
+        .setup({ advanceTimers: jest.advanceTimersByTime })
+        .press(
+          screen.getByRole("button", { name: new RegExp(`^${i18n.t("otherTimings.title")}`) })
+        );
+
+      expect(
+        screen.getAllByRole("button", { name: i18n.t("alerts.permission.allow") })
+      ).toHaveLength(1);
+      expect(screen.getByText(i18n.t("today.notice.notifications.notAsked"))).toBeTruthy();
+      expect(screen.queryByText(i18n.t("otherTimes.permission.notAsked"))).toBeNull();
     });
 
     // The day's prayers come first; the invitation to upgrade waits below them.

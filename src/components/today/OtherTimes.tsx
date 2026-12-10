@@ -21,11 +21,12 @@ import { useClockTime } from "@/hooks/useClockTime";
 import { useFocusWhenUnblocked, useNotificationAccess } from "@/hooks/useNotificationAccess";
 import { useShownDay } from "@/hooks/useShownDay";
 import { useScreenshotSeed } from "@/screenshot-mode/useScreenshotSeed";
+import { useAppStore } from "@/stores/app";
 import { useNotificationStore } from "@/stores/notification";
 import { useProviderSettingsStore } from "@/stores/providerSettings";
 import type { AladhanMidnightModeId } from "@/types/providers/aladhan";
 import { otherTimingTime } from "@/utils/otherTimingCalculations";
-import { todayOtherTimes } from "@/utils/todayOtherTimes";
+import { leadOtherTime, todayOtherTimes } from "@/utils/todayOtherTimes";
 
 /** The morning's times that can remind, before the provider's own. */
 const MORNING_TIMES = [OTHER_TIMING.ISHRAQ, OTHER_TIMING.DUHA] as const;
@@ -53,10 +54,16 @@ const NIGHT_NOTE_KEY: Record<AladhanMidnightModeId, string> = {
   [MIDNIGHT_MODE.JAFARI]: "notification.otherTiming.group.night.description.jafari",
 };
 
-// Sunrise when closed; opened, every time, with a switch where it can remind.
-export const OtherTimes = () => {
+type Props = {
+  /** A note above already asks for notifications, so the list does not ask again. */
+  askedAbove?: boolean;
+};
+
+// One time when closed; opened, every time, with a switch where it can remind.
+export const OtherTimes = ({ askedAbove = false }: Props) => {
   const { t } = useTranslation();
-  const { day } = useShownDay();
+  const { day, following, now } = useShownDay();
+  const hijriOffset = useAppStore((state) => state.hijriDaysOffset);
   const clock = useClockTime();
   const access = useNotificationAccess();
   const { blocked } = access;
@@ -73,7 +80,11 @@ export const OtherTimes = () => {
 
   if (!day) return null;
 
+  const lead = leadOtherTime(day, following, now, hijriOffset);
+
   const timeOf = (name: ListedTime) => {
+    // A coming Imsak on the closed row is the one the open list shows too.
+    if (name === lead.name) return clock(parseISO(lead.at), lead.timezone);
     const time = canRemind(name)
       ? otherTimingTime(name, day, duhaTime)
       : parseISO(day.otherTimings[name]);
@@ -120,18 +131,18 @@ export const OtherTimes = () => {
     );
   };
 
-  const sunriseLabel = t(OTHER_TIME_LABEL_KEY[OTHER_TIMING.SUNRISE]);
-  const sunrise = clock(parseISO(day.otherTimings[OTHER_TIMING.SUNRISE]), day.timezone);
-  // Sunrise stays in sight on the closed row; the drawn pair reads as one line.
+  const leadLabel = t(OTHER_TIME_LABEL_KEY[lead.name]);
+  const leadFace = clock(parseISO(lead.at), lead.timezone);
+  // One time stays in sight on the closed row; the drawn pair reads as one line.
   const summary = {
-    spoken: t("a11y.join", { first: sunriseLabel, second: sunrise.spoken }),
+    spoken: t("a11y.join", { first: leadLabel, second: leadFace.spoken }),
     content: (
       <HStack alignItems="baseline" gap="$1.5" flexShrink={1}>
         <Text size="md" typography="helper" color="$mutedSky" flexShrink={1}>
-          {sunriseLabel}
+          {leadLabel}
         </Text>
         <Text size="md" fontWeight="600" numeric color="$fg">
-          {sunrise.shown}
+          {leadFace.shown}
         </Text>
       </HStack>
     ),
@@ -149,11 +160,13 @@ export const OtherTimes = () => {
       quiet
       summary={summary}>
       <VStack gap="$1" paddingBottom="$2">
-        <NotificationAccessCallout
-          access={access}
-          notAsked={t("otherTimes.permission.notAsked")}
-          denied={t("otherTimes.permission.denied")}
-        />
+        {askedAbove ? null : (
+          <NotificationAccessCallout
+            access={access}
+            notAsked={t("otherTimes.permission.notAsked")}
+            denied={t("otherTimes.permission.denied")}
+          />
+        )}
         <VStack>{listed.map(row)}</VStack>
         <Text size="sm" typography="helper" color="$mutedSky" paddingTop="$2">
           {t(NIGHT_NOTE_KEY[midnightMode])}

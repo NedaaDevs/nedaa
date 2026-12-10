@@ -1,5 +1,5 @@
 import { MOON_PHASE_LAST_DAY, SIGHTING_DAY, type MoonPhaseId } from "@/constants/MoonPhase";
-import { HijriNative } from "@/utils/date";
+import { hijriDateAt } from "@/utils/hijriDay";
 
 /** Days from one new moon to the next. */
 const SYNODIC_MONTH_DAYS = 29.53;
@@ -25,9 +25,7 @@ export const isSightingDay = (hijriDay: number) => hijriDay === SIGHTING_DAY;
 /** The Hijri day at `now` in the times' timezone, with the user's offset. */
 export const hijriDayAt = (now: Date, timezone: string, offset: number) => {
   try {
-    // hijri-native reads Unix seconds.
-    const date = HijriNative.fromTimestamp(Math.floor(now.getTime() / 1000), timezone);
-    return (offset === 0 ? date : HijriNative.addDays(date, offset)).day;
+    return hijriDateAt(now, timezone, offset).day;
   } catch {
     return undefined;
   }

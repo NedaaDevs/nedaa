@@ -10,6 +10,7 @@ import { ROLE_RATIO } from "@/components/ui/text/sizing";
 import { A11Y_ACTION } from "@/constants/Accessibility";
 import { APP_STATE } from "@/constants/AppState";
 import { FOCUS_LAYOUT } from "@/constants/Countdown";
+import { RAMADAN_MONTH } from "@/constants/Hijri";
 import { OTHER_TIMING, PRAYER_ID } from "@/constants/Prayer";
 import { TextSize } from "@/enums/app";
 import i18n from "@/localization/i18n";
@@ -52,8 +53,18 @@ const renderAt = (
 const name = (key: string) => i18n.t(key);
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+// A Maghrib count reads the Hijri month, from a native module.
+jest.mock("@/utils/date", () => jest.requireActual("@/test-helpers/hijriDateMock"));
 
 const hidden = { includeHiddenElements: true };
+
+/** Puts every date in Ramadan for one test; the mock's default month is not. */
+const inRamadan = () => {
+  const native = jest.requireMock<typeof import("@/utils/date")>("@/utils/date").HijriNative;
+  jest
+    .spyOn(native, "fromTimestamp")
+    .mockReturnValue({ year: 1448, month: RAMADAN_MONTH, day: 14 });
+};
 
 /** The spoken figure at 14:02, 1 hour 18 minutes before Asr. */
 const untilAsr = () =>
@@ -73,7 +84,10 @@ describe("FocusCountdown", () => {
       textSize: TextSize.DEFAULT,
     });
   });
-  afterEach(() => jest.useRealTimers());
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
 
   // Jest lays nothing out, so this pins the rule: the row wraps, no part shrinks.
   it.each(Object.values(TextSize))(
@@ -157,6 +171,24 @@ describe("FocusCountdown", () => {
 
     expect(screen.getAllByText(i18n.t("today.focus.untilAthan"), hidden).length).toBeGreaterThan(0);
     expect(screen.getByLabelText(untilAsr())).toBeTruthy();
+  });
+
+  // What the screen shows and what VoiceOver says agree: iftar, both.
+  it("speaks a Ramadan count to Maghrib as until iftar", async () => {
+    inRamadan();
+    await renderAt("2026-09-23", "17:00");
+
+    expect(
+      screen.getByLabelText(
+        i18n.t("a11y.today.untilIftarSpoken", {
+          duration: i18n.t("a11y.today.durationBoth", {
+            hours: i18n.t("common.hourPart", { count: 1 }),
+            minutes: i18n.t("common.minutePart", { count: 5 }),
+          }),
+        })
+      )
+    ).toBeTruthy();
+    expect(screen.getAllByText(i18n.t("today.focus.untilIftar"), hidden).length).toBeGreaterThan(0);
   });
 
   // Counting from another prayer, the caption names it.
