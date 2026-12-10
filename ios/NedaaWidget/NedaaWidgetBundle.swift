@@ -39,7 +39,9 @@ struct WidgetsBundle26: WidgetBundle {
         MorningPrayerWidget()
         EveningPrayerWidget()
         AllPrayersCombinedWidget()
+        TodayPrayersLockWidget()
         NedaaLauncherWidget()
+        HijriLockWidget()
 
         // Home Screen Widgets
         PrayerTimesHomeScreen()
@@ -70,7 +72,9 @@ struct WidgetsBundle17: WidgetBundle {
         MorningPrayerWidget()
         EveningPrayerWidget()
         AllPrayersCombinedWidget()
+        TodayPrayersLockWidget()
         NedaaLauncherWidget()
+        HijriLockWidget()
 
         // Home Screen Widgets
         PrayerTimesHomeScreen()

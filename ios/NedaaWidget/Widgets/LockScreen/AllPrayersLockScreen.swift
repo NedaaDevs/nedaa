@@ -19,215 +19,41 @@ struct AllPrayersConfigurationIntent: WidgetConfigurationIntent {
     var showRamadanLabels: Bool
 }
 
-// MARK: - Timeline Entry
-
-struct AllPrayersEntry: TimelineEntry, RedactableEntry {
-    let date: Date
-    let allPrayers: [PrayerData]?
-    let nextPrayer: PrayerData?
-    let previousPrayer: PrayerData?
-    let showTimer: Bool
-    let showSunrise: Bool
-    let isRamadan: Bool
-    let showRamadanLabels: Bool
-    var isUnavailable = false
-
-    var relevance: TimelineEntryRelevance? {
-        guard !isUnavailable else { return nil }
-        return prayerTimelineRelevance(
-            nextPrayerDate: nextPrayer?.date,
-            previousPrayerDate: previousPrayer?.date,
-            currentDate: date,
-            isRamadan: isRamadan,
-            imsakDate: nil,
-            maghribDate: isRamadan ? allPrayers?.first(where: { $0.name == "maghrib" })?.date : nil
-        )
-    }
-}
-
-// MARK: - Preview Data
-
-let morningPrayers: [PrayerData] = [
-    PrayerData(name: NSLocalizedString("fajr", comment: ""), date: Date()),
-    PrayerData(name: NSLocalizedString("sunrise", comment: ""), date: Date()),
-    PrayerData(name: NSLocalizedString("dhuhr", comment: ""), date: Date()),
-]
-
-let eveningPrayers: [PrayerData] = [
-    PrayerData(name: NSLocalizedString("asr", comment: ""), date: Date()),
-    PrayerData(name: NSLocalizedString("maghrib", comment: ""), date: Date()),
-    PrayerData(name: NSLocalizedString("isha", comment: ""), date: Date()),
-]
-
 // MARK: - Timeline Provider
 
 @available(iOS 17.0, *)
-struct SplitPrayerProvider: AppIntentTimelineProvider {
-    let isFirstHalf: Bool
-    
-    typealias Entry = AllPrayersEntry
+/// Every lock list's timeline: the prayer timeline, stamped with its own kind.
+struct LockListProvider: AppIntentTimelineProvider {
+    /// Neither protocol exposes the widget's kind, so each widget passes its own.
+    let kind: String
+
+    typealias Entry = PrayerHomeScreenEntry
     typealias Intent = AllPrayersConfigurationIntent
-    
-    private let prayerService = PrayerDataService()
-    
-    func placeholder(in context: Context) -> AllPrayersEntry {
-        AllPrayersEntry(
-            date: Date(),
-            allPrayers: isFirstHalf ? morningPrayers : eveningPrayers,
-            nextPrayer: PrayerData(name: "Fajr", date: Date()),
-            previousPrayer: nil,
-            showTimer: true,
-            showSunrise: true,
-            isRamadan: false,
-            showRamadanLabels: true
+
+    func placeholder(in context: Context) -> PrayerHomeScreenEntry {
+        .preview
+    }
+
+    func snapshot(for configuration: AllPrayersConfigurationIntent, in context: Context) async -> PrayerHomeScreenEntry {
+        PrayerEntries.snapshot(
+            showSunrise: configuration.showSunrise,
+            showTimer: configuration.showTimer,
+            showRamadanLabels: PrayerTimelineUtils.ramadanLabels(configuration.showRamadanLabels, kind: kind),
+            isPreview: context.isPreview
         )
     }
 
-    func snapshot(for configuration: AllPrayersConfigurationIntent, in context: Context) async -> AllPrayersEntry {
-        let sample = placeholder(in: context)
-        return makeEntries(for: configuration, from: Date())?.first
-            ?? (context.isPreview ? sample : sample.markedUnavailable)
-    }
-    
-    func timeline(for configuration: AllPrayersConfigurationIntent, in context: Context) async -> Timeline<AllPrayersEntry> {
-        // This provider backs both halves; neither protocol exposes the widget's kind.
-        if !context.isPreview {
-            WidgetHeartbeat.stamp(kind: isFirstHalf ? "MorningPrayerWidget" : "EveningPrayerWidget")
-        }
-        let currentDate = Date()
-
-        guard let entries = makeEntries(for: configuration, from: currentDate) else {
-            let fallback = placeholder(in: context).markedUnavailable
-            return Timeline(entries: [fallback], policy: .after(currentDate.addingTimeInterval(3600)))
-        }
-        return Timeline(entries: entries, policy: .atEnd)
-    }
-
-    /// Entries starting at `currentDate`; nil when today's times are missing.
-    private func makeEntries(
-        for configuration: AllPrayersConfigurationIntent, from currentDate: Date
-    ) -> [AllPrayersEntry]? {
-        let showSunrise = configuration.showSunrise
-        let showTimer = configuration.showTimer
-
-        guard let allTodayPrayers = prayerService.getTodaysPrayerTimes(showSunrise: showSunrise) else {
-            return nil
-        }
-        let tomorrowsPrayers = prayerService.getTomorrowsPrayerTimes(showSunrise: showSunrise)
-
-        let entryDates = PrayerTimelineUtils.generateEntryDates(
-            from: currentDate,
-            todayPrayers: allTodayPrayers,
-            tomorrowPrayers: tomorrowsPrayers,
-            showTimer: showTimer
+    func timeline(for configuration: AllPrayersConfigurationIntent, in context: Context) async -> Timeline<PrayerHomeScreenEntry> {
+        if !context.isPreview { WidgetHeartbeat.stamp(kind: kind) }
+        return PrayerEntries.timeline(
+            showSunrise: configuration.showSunrise,
+            showTimer: configuration.showTimer,
+            showRamadanLabels: PrayerTimelineUtils.ramadanLabels(configuration.showRamadanLabels, kind: kind)
         )
-
-        var entries: [AllPrayersEntry] = []
-        for entryDate in entryDates {
-            let isAfterMidnight = entryDate >= Calendar.current.startOfDay(
-                for: Calendar.current.date(byAdding: .day, value: 1, to: currentDate) ?? currentDate
-            )
-
-            let allPrayers = isAfterMidnight ? (tomorrowsPrayers ?? allTodayPrayers) : allTodayPrayers
-            let yesterdayPrayers = isAfterMidnight ? allTodayPrayers : nil
-
-            let isAfterLastPrayer = entryDate > (allPrayers.last?.date ?? Date())
-            let sourcePrayers: [PrayerData]
-            if isAfterLastPrayer, let tomorrow = (isAfterMidnight ? nil : tomorrowsPrayers) {
-                sourcePrayers = tomorrow
-            } else {
-                sourcePrayers = allPrayers
-            }
-
-            let displayPrayers = sourcePrayers.enumerated().filter { index, _ in
-                isFirstHalf ? index < 3 : index >= 3
-            }.map { $0.element }
-
-            let nextPrayer = PrayerTimelineUtils.nextPrayer(
-                at: entryDate, todayPrayers: allPrayers, tomorrowPrayers: isAfterMidnight ? nil : tomorrowsPrayers
-            )
-            let previousPrayer = PrayerTimelineUtils.previousPrayer(
-                at: entryDate, todayPrayers: allPrayers, yesterdayPrayers: yesterdayPrayers
-            )
-
-            entries.append(AllPrayersEntry(
-                date: entryDate,
-                allPrayers: displayPrayers,
-                nextPrayer: nextPrayer,
-                previousPrayer: previousPrayer,
-                showTimer: showTimer,
-                showSunrise: showSunrise,
-                isRamadan: PrayerTimelineUtils.isRamadan(currentDate),
-                showRamadanLabels: configuration.showRamadanLabels
-            ))
-        }
-
-        return entries
     }
 }
 
-@available(iOSApplicationExtension 17.0, *)
-struct PrayerView: View {
-    var entry: AllPrayersEntry
-    @Environment(\.widgetFamily) var family
-
-    var body: some View {
-        if let prayers = entry.allPrayers {
-            VStack(alignment: .leading, spacing: 2) {
-                ForEach(prayers, id: \.id) { prayer in
-                    let isNext = prayer.isSame(as: entry.nextPrayer)
-                    let isPast = prayer.isPast(at: entry.date)
-                    let minutesToPrayer = Calendar.current.dateComponents(
-                        [.minute], from: entry.date, to: prayer.date
-                    ).minute ?? 0
-                    let showCountdown = isNext && minutesToPrayer > 0 && minutesToPrayer <= 60 && entry.showTimer
-                    let minutesSincePrayer = Calendar.current.dateComponents(
-                        [.minute], from: prayer.date, to: entry.date
-                    ).minute ?? 0
-                    let isPreviousActive = prayer.isSame(as: entry.previousPrayer) && minutesSincePrayer >= 0 && minutesSincePrayer <= 30 && entry.showTimer
-
-                    HStack(spacing: 8) {
-                        Circle()
-                            .stroke(Color.white.opacity(0.6), lineWidth: 1)
-                            .overlay(
-                                Circle()
-                                    .fill(isNext || isPreviousActive ? .white : .clear)
-                                    .frame(width: 6, height: 6)
-                            )
-                            .frame(width: 8, height: 8)
-
-                        Text(NSLocalizedString(prayer.name, comment: ""))
-                            .font(.system(size: 14, weight: .medium))
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .opacity(isPast && !isPreviousActive ? 0.6 : 1.0)
-
-                        if isPreviousActive {
-                            Text(prayer.date, style: .timer)
-                                .font(.system(size: 12, weight: .medium))
-                                .monospacedDigit()
-                                .contentTransition(.numericText())
-                        } else if showCountdown {
-                            Text(prayer.date, style: .timer)
-                                .font(.system(size: 12, weight: .medium))
-                                .monospacedDigit()
-                                .contentTransition(.numericText())
-                        } else {
-                            Text(prayer.date, format: .dateTime.hour().minute())
-                                .font(.system(size: 12, weight: .medium))
-                                .monospacedDigit()
-                                .opacity(isPast ? 0.6 : 1.0)
-                        }
-                    }
-                }
-            }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .foregroundStyle(.white)
-            .accessibilityElement(children: .combine)
-        }
-    }
-}
+// MARK: - Widgets
 
 @available(iOSApplicationExtension 17.0, *)
 struct MorningPrayerWidget: Widget {
@@ -237,15 +63,13 @@ struct MorningPrayerWidget: Widget {
         AppIntentConfiguration(
             kind: kind,
             intent: AllPrayersConfigurationIntent.self,
-            provider: SplitPrayerProvider(isFirstHalf: true)
+            provider: LockListProvider(kind: kind)
         ) { entry in
-            PrayerView(entry: entry)
-                .unavailable(entry.isUnavailable)
+            LockHalfView(entry: entry, half: .morning)
                 .widgetURL(URL(string: "myapp:///"))
+                .widgetBackground(Color.clear)
         }
-        .configurationDisplayName(
-            NSLocalizedString("morningPrayersWidgetTitle", comment: "")
-        )
+        .configurationDisplayName(NSLocalizedString("morningPrayersWidgetTitle", comment: ""))
         .description(NSLocalizedString("morningPrayersWidgetDesc", comment: ""))
         .supportedFamilies([.accessoryRectangular])
         .contentMarginsDisabledIfAvailable()
@@ -260,15 +84,13 @@ struct EveningPrayerWidget: Widget {
         AppIntentConfiguration(
             kind: kind,
             intent: AllPrayersConfigurationIntent.self,
-            provider: SplitPrayerProvider(isFirstHalf: false)
+            provider: LockListProvider(kind: kind)
         ) { entry in
-            PrayerView(entry: entry)
-                .unavailable(entry.isUnavailable)
+            LockHalfView(entry: entry, half: .evening)
                 .widgetURL(URL(string: "myapp:///"))
+                .widgetBackground(Color.clear)
         }
-        .configurationDisplayName(
-            NSLocalizedString("eveningPrayersWidgetTitle", comment: "")
-        )
+        .configurationDisplayName(NSLocalizedString("eveningPrayersWidgetTitle", comment: ""))
         .description(NSLocalizedString("eveningPrayersWidgetDesc", comment: ""))
         .supportedFamilies([.accessoryRectangular])
         .contentMarginsDisabledIfAvailable()

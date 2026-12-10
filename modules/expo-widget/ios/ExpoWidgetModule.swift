@@ -10,6 +10,7 @@ private let prayerWidgetKinds = [
     "MorningPrayerWidget",
     "EveningPrayerWidget",
     "AllPrayersCombinedWidget",
+    "TodayPrayersLockWidget",
     "PrayerAthkarWidget",
     "SuhoorIftarWidget",
     "RamadanProgressWidget",

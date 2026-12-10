@@ -164,7 +164,7 @@ if case .none = PrayerTimelineUtils.shownPhase(at: lastIshaTime, previousPrayer:
 let night = Date(timeIntervalSince1970: 1_803_513_600)
 func atHour(_ h: Double) -> Date { night.addingTimeInterval(h * 3600) }
 let isha = PrayerData(name: "isha", date: atHour(-5.3))
-let imsak = PrayerData(name: "imsak", date: atHour(4 + 10.0 / 60))
+let imsak = PrayerData(name: PrayerData.imsakName, date: atHour(4 + 10.0 / 60))
 let fajr = PrayerData(name: "fajr", date: atHour(4 + 20.0 / 60))
 let sunrise = PrayerData(name: "sunrise", date: atHour(5 + 40.0 / 60))
 func target(_ t: Date, timer: Bool, imsaks: [PrayerData]) -> (String, String)? {
@@ -185,10 +185,10 @@ func fastingNightErrors(_ times: [Date]) -> Int {
     var errors = 0
     for t in times {
         if target(t, timer: false, imsaks: [imsak]) != nil { errors += 1 }
-        if target(t, timer: true, imsaks: [])?.1 == "imsak" { errors += 1 }
+        if target(t, timer: true, imsaks: [])?.1 == PrayerData.imsakName { errors += 1 }
         let got = target(t, timer: true, imsaks: [imsak])
         let inImsakHour = t >= imsak.date.addingTimeInterval(-3600) && t < imsak.date
-        if (got?.1 == "imsak") != inImsakHour { errors += 1 }
+        if (got?.1 == PrayerData.imsakName) != inImsakHour { errors += 1 }
         if inImsakHour && got?.0 != "down" { errors += 1 }
         if t >= imsak.date && t < fajr.date && !(got?.0 == "down" && got?.1 == "fajr") { errors += 1 }
         if t >= fajr.date && t < fajr.date.addingTimeInterval(1800) && !(got?.0 == "up" && got?.1 == "fajr") {
@@ -263,6 +263,166 @@ let eidMorning = PrayerTimelineUtils.timerEntries(
 )
 check(eidMorning.map(\.isRamadan) == [false] && eidMorning.first?.imsak == nil, "Eid morning is not Ramadan")
 NSTimeZone.default = .current
+
+// The circular arc: ticks on 10-minute marks, the share of the wait left.
+let ticks = PrayerTimelineUtils.tickDates(from: night.addingTimeInterval(65), every: 600, until: atHour(1))
+check(ticks.first == night.addingTimeInterval(600) && ticks.last == atHour(1) && ticks.count == 6,
+      "ticks start on the next mark and end at the horizon")
+check(PrayerTimelineUtils.tickDates(from: night, every: 0, until: atHour(1)).isEmpty, "no ticks at zero")
+let share = { (h: Double) in
+    PrayerTimelineUtils.remainingShare(at: atHour(h), previous: atHour(1), next: atHour(3))
+}
+check(share(1) == 1 && share(2) == 0.5 && share(3) == 0, "the arc empties as the prayer nears")
+check(share(0) == 1 && share(4) == 0, "the arc holds its ends outside the wait")
+check(PrayerTimelineUtils.remainingShare(at: night, previous: nil, next: atHour(1)) == nil,
+      "no arc without the prayer before")
+
+// Morning, Evening and All Prayers: which three rows a lock list shows.
+let base = atHour(-12)
+func dayOf(_ start: Date) -> [PrayerData] {
+    zip(["fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"], [5.0, 6.5, 12.0, 15.5, 18.0, 19.5])
+        .map { PrayerData(name: $0, date: start.addingTimeInterval($1 * 3600)) }
+}
+let listToday = dayOf(base), listTomorrow = dayOf(base.addingTimeInterval(86400))
+func names(_ list: [PrayerData]) -> [String] { list.map(\.name) }
+func listed(at hour: Double, sunrise: Bool = true, timer: Bool = true) -> [PrayerData] {
+    PrayerTimelineUtils.listedDay(
+        today: listToday, nextDay: listTomorrow, at: base.addingTimeInterval(hour * 3600), showSunrise: sunrise,
+        timerEnabled: timer
+    )
+}
+check(listed(at: 19).first?.date == listToday[0].date, "before Isha the list is today's")
+check(listed(at: 19.75).first?.date == listToday[0].date, "in Isha's count-up the list stays today's")
+check(listed(at: 20).first?.date == listTomorrow[0].date, "after Isha's count-up the list is tomorrow's")
+check(listed(at: 19.5, timer: false).first?.date == listTomorrow[0].date, "with the timer off, at Isha")
+check(PrayerTimelineUtils.listedDay(today: listToday, nextDay: nil, at: base.addingTimeInterval(20 * 3600),
+                                    showSunrise: true, timerEnabled: true).first?.date == listToday[0].date,
+      "after Isha with no tomorrow, today's stays")
+check(names(PrayerTimelineUtils.half(of: listed(at: 8), first: true)) == ["fajr", "sunrise", "dhuhr"], "Morning")
+check(names(PrayerTimelineUtils.half(of: listed(at: 8), first: false)) == ["asr", "maghrib", "isha"], "Evening")
+check(names(PrayerTimelineUtils.half(of: listed(at: 8, sunrise: false), first: true)) == ["fajr", "dhuhr", "asr"],
+      "Morning without Sunrise")
+// Previous and next as the providers pass them: across today and tomorrow.
+func around(_ t: Date, sunrise: Bool = true) -> (PrayerData?, PrayerData?) {
+    let both = (listToday + listTomorrow).filter { sunrise || $0.name != "sunrise" }
+    return (both.last { $0.date <= t }, both.first { $0.date > t })
+}
+func turning(at hour: Double, timer: Bool = true, sunrise: Bool = true) -> [String] {
+    let t = base.addingTimeInterval(hour * 3600)
+    let (previous, next) = around(t, sunrise: sunrise)
+    return names(PrayerTimelineUtils.listedHalf(
+        .turning, today: listToday, nextDay: listTomorrow, at: t,
+        previousPrayer: previous, nextPrayer: next, timerEnabled: timer, showSunrise: sunrise
+    ))
+}
+check(turning(at: 12.25) == ["fajr", "sunrise", "dhuhr"], "All Prayers holds the morning in Dhuhr's count-up")
+check(turning(at: 13) == ["asr", "maghrib", "isha"], "All Prayers turns once Dhuhr's count-up ends")
+check(turning(at: 11.9, timer: false) == ["fajr", "sunrise", "dhuhr"]
+      && turning(at: 12.05, timer: false) == ["asr", "maghrib", "isha"], "with the timer off, at Dhuhr")
+check(turning(at: 15.75, sunrise: false) == ["fajr", "dhuhr", "asr"]
+      && turning(at: 16.1, sunrise: false) == ["maghrib", "isha"], "without Sunrise, once Asr's count-up ends")
+check(turning(at: 20.5) == ["fajr", "sunrise", "dhuhr"], "All Prayers after Isha shows tomorrow's morning")
+
+// The lit row is the hero's prayer, over a day with the timer on and off.
+var litOff = 0
+for minute in stride(from: 0, to: 24 * 60, by: 5) {
+    for timer in [true, false] {
+        let t = base.addingTimeInterval(Double(minute) * 60)
+        let (previous, next) = around(t)
+        let shown = PrayerTimelineUtils.shownPhase(
+            at: t, previousPrayer: previous, nextPrayer: next, timerEnabled: timer
+        )
+        let rows = PrayerTimelineUtils.listedHalf(
+            .turning, today: listToday, nextDay: listTomorrow, at: t,
+            previousPrayer: previous, nextPrayer: next, timerEnabled: timer, showSunrise: true
+        )
+        let lit = rows.filter { PrayerTimelineUtils.isLit($0, shown: shown) }
+        if lit.count != 1 || !lit[0].isSame(as: shown.prayer) { litOff += 1 }
+    }
+}
+check(litOff == 0, "All Prayers lights one row, the hero's prayer, all day")
+
+// Lock list rows: which row ticks, walked over a day with the timer on and off.
+func rowClocks(at t: Date, timer: Bool, imsak: PrayerData? = nil) -> [PrayerTimelineUtils.RowClock] {
+    let previous = listToday.last { $0.date <= t }, next = listToday.first { $0.date > t }
+    let shown = PrayerTimelineUtils.shownPhase(
+        at: t, previousPrayer: previous, nextPrayer: next, timerEnabled: timer, imsak: imsak
+    )
+    return listToday.map { PrayerTimelineUtils.rowClock(for: $0, shown: shown) }
+}
+var walkOn = 0, walkOff = 0
+for minute in stride(from: 4 * 60, to: 21 * 60, by: 5) {
+    let t = base.addingTimeInterval(Double(minute) * 60)
+    let on = rowClocks(at: t, timer: true), off = rowClocks(at: t, timer: false)
+    if on.filter({ $0 != .time }).count > 1 { walkOn += 1 }
+    if off.contains(where: { $0 != .time }) { walkOff += 1 }
+    for (i, prayer) in listToday.enumerated() {
+        let gap = prayer.date.timeIntervalSince(t) / 60
+        let want: PrayerTimelineUtils.RowClock =
+            gap > 0 && gap <= 60 ? .countdown : gap <= 0 && gap > -30 ? .countUp : .time
+        let earlier = i > 0 && t.timeIntervalSince(listToday[i - 1].date) < 30 * 60
+            && t >= listToday[i - 1].date
+        if on[i] != want && !(want == .countdown && earlier) { walkOn += 1 }
+    }
+}
+check(walkOn == 0, "timer on: the row ticks 60 min before its time and 30 min after, one at most")
+check(walkOff == 0, "timer off: every row shows its time all day")
+let imsakRow = PrayerData(name: PrayerData.imsakName, date: listToday[0].date.addingTimeInterval(-10 * 60))
+let imsakHour = listToday[0].date.addingTimeInterval(-30 * 60)
+let imsakShown = PrayerTimelineUtils.shownPhase(
+    at: imsakHour, previousPrayer: listToday.last.map {
+        PrayerData(name: $0.name, date: $0.date.addingTimeInterval(-86400)) },
+    nextPrayer: listToday[0], timerEnabled: true, imsak: imsakRow
+)
+if case .countdown(let p) = imsakShown { check(p.name == PrayerData.imsakName, "the Imsak hour counts to Imsak") }
+else { check(false, "the Imsak hour counts to Imsak") }
+check(listToday.allSatisfy { PrayerTimelineUtils.rowClock(for: $0, shown: imsakShown) == .time },
+      "the Imsak hour ticks on no row")
+check(!listToday.contains { PrayerTimelineUtils.isLit($0, shown: imsakShown) }, "the Imsak hour lights no row")
+
+// A reload at 02:00 reads the stored day before: Isha, then Fajr, and the arc.
+let listYesterday = dayOf(base.addingTimeInterval(-86400))
+let twoAM = base.addingTimeInterval(2 * 3600)
+let reloadDays = PrayerTimelineUtils.entryDays(
+    at: twoAM, tomorrowStart: base.addingTimeInterval(86400),
+    yesterday: listYesterday, today: listToday, tomorrow: listTomorrow
+)
+let twoPrevious = PrayerTimelineUtils.previousPrayer(
+    at: twoAM, todayPrayers: reloadDays.today, yesterdayPrayers: reloadDays.yesterday
+)
+let twoNext = PrayerTimelineUtils.nextPrayer(
+    at: twoAM, todayPrayers: reloadDays.today, tomorrowPrayers: reloadDays.tomorrow
+)
+check(names(PrayerTimelineUtils.aroundRows(previous: twoPrevious, next: twoNext, today: listToday,
+                                           nextDay: listTomorrow, showSunrise: true))
+      == ["isha", "fajr", "sunrise"], "a 02:00 reload lists Isha, Fajr and Sunrise")
+let twoShare = PrayerTimelineUtils.remainingShare(at: twoAM, previous: twoPrevious?.date, next: twoNext?.date)
+check(twoShare.map { $0 > 0 && $0 < 1 } == true, "a 02:00 reload draws the arc")
+let pastMidnight = PrayerTimelineUtils.entryDays(
+    at: base.addingTimeInterval(26 * 3600), tomorrowStart: base.addingTimeInterval(86400),
+    yesterday: listYesterday, today: listToday, tomorrow: listTomorrow
+)
+check(pastMidnight.today.first?.date == listTomorrow[0].date
+      && pastMidnight.yesterday?.first?.date == listToday[0].date, "past midnight, today is the day before")
+
+// After the last stored Isha: the day's last three, Isha lit as in the hero.
+let lastRows = PrayerTimelineUtils.aroundRows(
+    previous: listToday.last, next: nil, today: listToday, nextDay: nil, showSunrise: true
+)
+let lastShown = PrayerTimelineUtils.shownPhase(
+    at: base.addingTimeInterval(21 * 3600), previousPrayer: listToday.last, nextPrayer: nil, timerEnabled: true
+)
+check(names(lastRows) == ["asr", "maghrib", "isha"]
+      && lastRows.filter { PrayerTimelineUtils.isLit($0, shown: lastShown) }.map(\.name) == ["isha"],
+      "after the last stored Isha, three rows with Isha lit")
+
+// Ramadan labels: the 2.x lock lists keep plain names.
+for kind in ["MorningPrayerWidget", "EveningPrayerWidget", "AllPrayersCombinedWidget"] {
+    check(!PrayerTimelineUtils.ramadanLabels(true, kind: kind), "\(kind) draws plain names")
+}
+check(PrayerTimelineUtils.ramadanLabels(true, kind: "TodayPrayersLockWidget")
+      && !PrayerTimelineUtils.ramadanLabels(false, kind: "TodayPrayersLockWidget"),
+      "Today's prayers follows the labels option")
 
 if failures > 0 {
     print("\(failures) failed")

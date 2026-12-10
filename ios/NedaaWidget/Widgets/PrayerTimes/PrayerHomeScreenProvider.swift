@@ -73,7 +73,9 @@ struct PrayerHomeScreenEntry: TimelineEntry, RedactableEntry {
     let isRamadan: Bool
     let showRamadanLabels: Bool
     /// The coming Imsak on a fasting day; nil otherwise.
-    var imsak: PrayerData?
+    let imsak: PrayerData?
+    /// Tomorrow's times until midnight, for lists that run past Isha.
+    var nextDay: [PrayerData]?
     var isUnavailable = false
     var city = ""
     var hijri = ""
@@ -124,7 +126,8 @@ struct PrayerHomeScreenEntry: TimelineEntry, RedactableEntry {
             showTimer: true,
             showSunrise: true,
             isRamadan: false,
-            showRamadanLabels: true
+            showRamadanLabels: true,
+            imsak: nil
         )
     }
 }
@@ -164,81 +167,11 @@ struct PrayerHomeScreenProvider: AppIntentTimelineProvider {
 
     func timeline(for configuration: PrayerTimesConfigurationIntent, in context: Context) async -> Timeline<PrayerHomeScreenEntry> {
         if !context.isPreview { WidgetHeartbeat.stamp(kind: "PrayerTimesHomeScreen") }
-        let currentDate = Date()
-        let showSunrise = configuration.showSunrise
-        let showTimer = configuration.showTimer
-
-        let context = WidgetContext.read()
-        guard let todayAll = prayerService.getTodaysPrayerTimes(showSunrise: true) else {
-            let fallback = context.apply(to: PrayerHomeScreenEntry.preview.markedUnavailable)
-            return Timeline(entries: [fallback], policy: .after(currentDate.addingTimeInterval(3600)))
-        }
-        let tomorrowAll = prayerService.getTomorrowsPrayerTimes(showSunrise: true)
-        // Sunrise always starts the day's sky; the setting only lets the hero count to it.
-        let todayPrayers = showSunrise ? todayAll : todayAll.filter { $0.name != "sunrise" }
-        let tomorrowPrayers = tomorrowAll.map { list in
-            showSunrise ? list : list.filter { $0.name != "sunrise" }
-        }
-
-        let ramadan = PrayerTimelineUtils.ramadanTest()
-        let isRamadan = ramadan(currentDate)
-        let imsakTime = isRamadan ? prayerService.getImsakTime()?.date : nil
-        let maghribTime = isRamadan ? todayPrayers.first(where: { $0.name == "maghrib" })?.date : nil
-
-        var entryDates = PrayerTimelineUtils.generateEntryDates(
-            from: currentDate,
-            todayPrayers: todayPrayers,
-            tomorrowPrayers: tomorrowPrayers,
-            isRamadan: isRamadan,
-            imsakTime: imsakTime,
-            maghribTime: maghribTime,
-            showTimer: showTimer
+        return PrayerEntries.timeline(
+            showSunrise: configuration.showSunrise,
+            showTimer: configuration.showTimer,
+            showRamadanLabels: configuration.showRamadanLabels
         )
-        // A new entry at each sky change, so the background turns with the day.
-        let horizon = entryDates.max() ?? currentDate
-        var cursor = currentDate
-        while let next = WidgetPhase.nextStart(after: cursor, times: todayAll + (tomorrowAll ?? [])),
-              next <= horizon {
-            entryDates.append(next)
-            cursor = next
-        }
-        let moments = PrayerTimelineUtils.timerEntries(
-            at: entryDates, from: currentDate,
-            imsakCandidates: prayerService.imsakCandidates(from: currentDate),
-            timerEnabled: showTimer, isRamadan: ramadan
-        )
-
-        var entries: [PrayerHomeScreenEntry] = []
-        for moment in moments {
-            let entryDate = moment.date
-            let isAfterMidnight = entryDate >= Calendar.current.startOfDay(
-                for: Calendar.current.date(byAdding: .day, value: 1, to: currentDate) ?? currentDate
-            )
-
-            let prayers = isAfterMidnight ? (tomorrowPrayers ?? todayPrayers) : todayPrayers
-            let dayAll = isAfterMidnight ? (tomorrowAll ?? todayAll) : todayAll
-            let yesterdayPrayers = isAfterMidnight ? todayPrayers : nil
-
-            let previousPrayer = PrayerTimelineUtils.previousPrayer(
-                at: entryDate, todayPrayers: prayers, yesterdayPrayers: yesterdayPrayers
-            )
-            let nextPrayer = PrayerTimelineUtils.nextPrayer(
-                at: entryDate, todayPrayers: prayers, tomorrowPrayers: isAfterMidnight ? nil : tomorrowPrayers
-            )
-
-            let entry = PrayerHomeScreenEntry(
-                moment: moment,
-                previousPrayer: previousPrayer,
-                nextPrayer: nextPrayer,
-                allPrayers: dayAll,
-                showTimer: showTimer,
-                showSunrise: showSunrise,
-                showRamadanLabels: configuration.showRamadanLabels
-            )
-            entries.append(context.apply(to: entry))
-        }
-
-        return Timeline(entries: entries, policy: .atEnd)
     }
 
     private func createEntry(for date: Date, configuration: PrayerTimesConfigurationIntent) -> PrayerHomeScreenEntry? {
@@ -314,5 +247,125 @@ struct WidgetContext {
             .prefix(2)
             .map { $0 }
         return entry
+    }
+}
+
+/// The prayer entries every prayer widget draws, Home and Lock alike.
+@available(iOS 17.0, *)
+enum PrayerEntries {
+    /// Entries from now to the last stored change; one unavailable entry if none.
+    /// `tick` adds an entry every that many seconds, for drawings the clock moves.
+    static func timeline(
+        showSunrise: Bool,
+        showTimer: Bool,
+        showRamadanLabels: Bool,
+        tick: TimeInterval? = nil,
+        from currentDate: Date = Date()
+    ) -> Timeline<PrayerHomeScreenEntry> {
+        let context = WidgetContext.read()
+        guard let entries = make(
+            showSunrise: showSunrise, showTimer: showTimer,
+            showRamadanLabels: showRamadanLabels, tick: tick,
+            from: currentDate, context: context
+        ) else {
+            let fallback = context.apply(to: PrayerHomeScreenEntry.preview.markedUnavailable)
+            return Timeline(entries: [fallback], policy: .after(currentDate.addingTimeInterval(3600)))
+        }
+        return Timeline(entries: entries, policy: .atEnd)
+    }
+
+    /// The first entry, for the gallery; the greyed sample without times.
+    static func snapshot(
+        showSunrise: Bool, showTimer: Bool, showRamadanLabels: Bool, isPreview: Bool
+    ) -> PrayerHomeScreenEntry {
+        let context = WidgetContext.read()
+        let sample = context.apply(to: PrayerHomeScreenEntry.preview)
+        let first = make(
+            showSunrise: showSunrise, showTimer: showTimer,
+            showRamadanLabels: showRamadanLabels, tick: nil,
+            from: Date(), context: context
+        )?.first
+        return first ?? (isPreview ? sample : sample.markedUnavailable)
+    }
+
+    private static func make(
+        showSunrise: Bool,
+        showTimer: Bool,
+        showRamadanLabels: Bool,
+        tick: TimeInterval?,
+        from currentDate: Date,
+        context: WidgetContext
+    ) -> [PrayerHomeScreenEntry]? {
+        let prayerService = PrayerDataService()
+        guard let todayAll = prayerService.getTodaysPrayerTimes(showSunrise: true) else {
+            return nil
+        }
+        let tomorrowAll = prayerService.getTomorrowsPrayerTimes(showSunrise: true)
+        // Sunrise always starts the day's sky; the setting only lets the hero count to it.
+        let todayPrayers = showSunrise ? todayAll : todayAll.filter { $0.name != "sunrise" }
+        let tomorrowPrayers = tomorrowAll.map { list in
+            showSunrise ? list : list.filter { $0.name != "sunrise" }
+        }
+        let yesterdayPrayers = prayerService.getYesterdaysPrayerTimes()
+
+        let ramadan = PrayerTimelineUtils.ramadanTest()
+        let isRamadan = ramadan(currentDate)
+        let imsakTime = isRamadan ? prayerService.getImsakTime()?.date : nil
+        let maghribTime = isRamadan ? todayPrayers.first(where: { $0.name == "maghrib" })?.date : nil
+
+        var entryDates = PrayerTimelineUtils.generateEntryDates(
+            from: currentDate,
+            todayPrayers: todayPrayers,
+            tomorrowPrayers: tomorrowPrayers,
+            isRamadan: isRamadan,
+            imsakTime: imsakTime,
+            maghribTime: maghribTime,
+            showTimer: showTimer
+        )
+        // A new entry at each sky change, so the background turns with the day.
+        let horizon = entryDates.max() ?? currentDate
+        var cursor = currentDate
+        while let next = WidgetPhase.nextStart(after: cursor, times: todayAll + (tomorrowAll ?? [])),
+              next <= horizon {
+            entryDates.append(next)
+            cursor = next
+        }
+        if let tick {
+            entryDates += PrayerTimelineUtils.tickDates(from: currentDate, every: tick, until: horizon)
+        }
+        let moments = PrayerTimelineUtils.timerEntries(
+            at: entryDates, from: currentDate,
+            imsakCandidates: prayerService.imsakCandidates(from: currentDate),
+            timerEnabled: showTimer, isRamadan: ramadan
+        )
+
+        let tomorrowStart = Calendar.current.startOfDay(
+            for: Calendar.current.date(byAdding: .day, value: 1, to: currentDate) ?? currentDate
+        )
+        return moments.map { moment in
+            let entryDate = moment.date
+            let isAfterMidnight = entryDate >= tomorrowStart
+            let days = PrayerTimelineUtils.entryDays(
+                at: entryDate, tomorrowStart: tomorrowStart,
+                yesterday: yesterdayPrayers, today: todayPrayers, tomorrow: tomorrowPrayers
+            )
+            let dayAll = isAfterMidnight ? (tomorrowAll ?? todayAll) : todayAll
+
+            var entry = PrayerHomeScreenEntry(
+                moment: moment,
+                previousPrayer: PrayerTimelineUtils.previousPrayer(
+                    at: entryDate, todayPrayers: days.today, yesterdayPrayers: days.yesterday
+                ),
+                nextPrayer: PrayerTimelineUtils.nextPrayer(
+                    at: entryDate, todayPrayers: days.today, tomorrowPrayers: days.tomorrow
+                ),
+                allPrayers: dayAll,
+                showTimer: showTimer,
+                showSunrise: showSunrise,
+                showRamadanLabels: showRamadanLabels
+            )
+            entry.nextDay = isAfterMidnight ? nil : tomorrowAll
+            return context.apply(to: entry)
+        }
     }
 }
