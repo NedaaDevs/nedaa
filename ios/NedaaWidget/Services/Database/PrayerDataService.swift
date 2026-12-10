@@ -156,10 +156,7 @@ struct PrayerDataService {
     }
 
     private func getDateInt(for date: Date, in timeZone: TimeZone) -> Int {
-        var calendar = Calendar.current
-        calendar.timeZone = timeZone
-        let components = calendar.dateComponents([.year, .month, .day], from: date)
-        return components.year! * 10000 + components.month! * 100 + components.day!
+        DateUtils.dateToInt(date, in: timeZone)
     }
     
 }
