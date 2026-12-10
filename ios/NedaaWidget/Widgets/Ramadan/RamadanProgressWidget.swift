@@ -179,7 +179,7 @@ struct RamadanProgressProvider: AppIntentTimelineProvider {
             date: date,
             isRamadan: true,
             ramadanDay: ramadanDay,
-            totalDays: 30,
+            totalDays: PrayerTimelineUtils.ramadanLength(date),
             iftarTime: maghribTime,
             imsakTime: imsakTime,
             tomorrowImsakTime: tomorrowImsakTime,

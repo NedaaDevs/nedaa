@@ -16,6 +16,8 @@ const mockDeleted: DeletedQadaEntry = {
 };
 const mockSync = jest.fn(async () => {});
 jest.mock("@/services/widgetSnapshot", () => ({ syncWidgetSnapshot: () => mockSync() }));
+const mockReloadQada = jest.fn();
+jest.mock("expo-widget", () => ({ reloadQadaWidgets: () => mockReloadQada() }));
 
 jest.mock("@/services/qada-db", () => ({
   QadaDB: {
@@ -137,6 +139,30 @@ describe("qada store writes", () => {
     await write();
     expect(writes()).toBe(before + 1);
     expect(mockSync).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([
+    ["addMissed", () => useQadaStore.getState().addMissed(2)],
+    ["completeEntry", () => useQadaStore.getState().completeEntry(1)],
+    ["completeSpecificEntry", () => useQadaStore.getState().completeSpecificEntry(1)],
+    ["completeAllEntries", () => useQadaStore.getState().completeAllEntries()],
+    ["deleteEntryWithUndo", () => useQadaStore.getState().deleteEntryWithUndo(1)],
+    ["restoreDeletedEntry", () => useQadaStore.getState().restoreDeletedEntry(mockDeleted)],
+    ["restoreDay", () => useQadaStore.getState().restoreDay(7)],
+    ["resetAll", () => useQadaStore.getState().resetAll()],
+  ])("%s reloads the iOS Qada widget", async (_name, write) => {
+    await write();
+    expect(mockReloadQada).toHaveBeenCalledTimes(1);
+  });
+
+  test("loading without a write leaves the iOS Qada widget alone", async () => {
+    await useQadaStore.getState().loadData();
+    expect(mockReloadQada).not.toHaveBeenCalled();
+  });
+
+  test("a write that changes nothing leaves the iOS Qada widget alone", async () => {
+    await useQadaStore.getState().restoreDay(0);
+    expect(mockReloadQada).not.toHaveBeenCalled();
   });
 
   test("a write that changes nothing is not counted", async () => {

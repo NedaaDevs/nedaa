@@ -63,11 +63,11 @@ class SuhoorIftarWidget : GlanceAppWidget() {
          * Ramadan already started so its next occurrence rolled to next year, making Eid the
          * sooner of the two. False if either row is missing.
          */
-        fun isRamadan(days: List<ImportantDay>): Boolean {
+        fun isRamadan(days: List<ImportantDay>, zone: TimeZone): Boolean {
             val ramadan = days.firstOrNull { it.id == "ramadan" } ?: return false
             val eidAlFitr = days.firstOrNull { it.id == "eid-al-fitr" } ?: return false
-            return ImportantDaysDataService.daysUntil(eidAlFitr.dateISO) <
-                ImportantDaysDataService.daysUntil(ramadan.dateISO)
+            return ImportantDaysDataService.daysUntil(eidAlFitr.dateISO, zone) <
+                ImportantDaysDataService.daysUntil(ramadan.dateISO, zone)
         }
     }
 
@@ -77,13 +77,13 @@ class SuhoorIftarWidget : GlanceAppWidget() {
             LocalState.current
             // Loaded per composition: a warm session recomposes without re-entering
             // provideGlance, so values read out here would redraw stale.
+            val config = WidgetConfig.get(context)
             val days = ImportantDaysDataService(context).getUpcoming(10)
             val ramadanDay = days.firstOrNull { it.id == "ramadan" }
-            val inRamadan = isRamadan(days)
+            val inRamadan = isRamadan(days, config.timezone)
             val todaysPrayers = if (inRamadan) PrayerDataService(context).getTodaysPrayerTimes() else null
             val fajr = todaysPrayers?.prayers?.firstOrNull { it.name == PrayerData.FAJR }
             val maghrib = todaysPrayers?.prayers?.firstOrNull { it.name == PrayerData.MAGHRIB }
-            val config = WidgetConfig.get(context)
 
             NedaaWidgetTheme {
                 val size = LocalSize.current
@@ -175,7 +175,7 @@ private fun MealBlock(label: String, time: String, emphasized: Boolean, modifier
 
 @Composable
 private fun RamadanCountdown(context: Context, ramadanDay: ImportantDay, config: WidgetConfig) {
-    val remaining = ImportantDaysDataService.daysUntil(ramadanDay.dateISO)
+    val remaining = ImportantDaysDataService.daysUntil(ramadanDay.dateISO, config.timezone)
     Column(
         modifier = GlanceModifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -281,7 +281,7 @@ class SuhoorIftarWorker(
             val todaysPrayers = PrayerDataService(context).getTodaysPrayerTimes()
             val nextFajr = todaysPrayers?.prayers?.firstOrNull { it.name == PrayerData.FAJR }?.time?.time
             val nextMaghrib = todaysPrayers?.prayers?.firstOrNull { it.name == PrayerData.MAGHRIB }?.time?.time
-            val nextMidnight = WidgetBoundaries.nextMidnight(now, TimeZone.getDefault())
+            val nextMidnight = WidgetBoundaries.nextMidnight(now, WidgetConfig.get(context).timezone)
             val next = WidgetBoundaries.nextBoundary(now, listOf(nextFajr, nextMaghrib, nextMidnight))
             scheduleUpdate(context, next - now)
             Result.success()

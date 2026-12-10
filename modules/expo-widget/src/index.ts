@@ -23,6 +23,16 @@ export function reloadPrayerWidgets(): void {
   ExpoWidget?.reloadPrayerWidgets();
 }
 
+// Athkar and Qada widgets read the database directly; the app asks for a reload
+// after it writes, so the widget does not wait for its next timeline entry.
+export const reloadAthkarWidgets = (): void => {
+  ExpoWidget?.reloadAthkarWidgets();
+};
+
+export const reloadQadaWidgets = (): void => {
+  ExpoWidget?.reloadQadaWidgets();
+};
+
 export function reloadAllWidgets(): void {
   ExpoWidget?.reloadAllWidgets();
 }

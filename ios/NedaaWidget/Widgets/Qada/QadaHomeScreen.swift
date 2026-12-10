@@ -42,16 +42,18 @@ struct QadaHomeScreenEntryView: View {
                 SmallQadaView(entry: entry)
             }
         }
+        .unavailable(entry.isUnavailable)
         .widgetURL(URL(string: "myapp:///qada"))
     }
 }
 
 // MARK: - Timeline Entry
-struct QadaHomeScreenEntry: TimelineEntry {
+struct QadaHomeScreenEntry: TimelineEntry, RedactableEntry {
     let date: Date
     let totalRemaining: Int
     let totalCompleted: Int
     let todayCompleted: Int
+    var isUnavailable = false
 
     var totalFasts: Int {
         totalRemaining + totalCompleted
@@ -80,18 +82,17 @@ struct QadaHomeScreenEntry: TimelineEntry {
 // MARK: - Timeline Provider
 struct QadaHomeScreenProvider: TimelineProvider {
     func placeholder(in context: Context) -> QadaHomeScreenEntry {
-        QadaHomeScreenEntry.preview
+        QadaHomeScreenEntry.preview.markedUnavailable
     }
-    
+
     func getSnapshot(in context: Context, completion: @escaping (QadaHomeScreenEntry) -> Void) {
-        let entry = QadaHomeScreenEntry.preview
-        completion(entry)
+        completion(.real(createEntry(for: Date()), orUnavailable: .preview))
     }
     
     func getTimeline(in context: Context, completion: @escaping (Timeline<QadaHomeScreenEntry>) -> Void) {
         if !context.isPreview { WidgetHeartbeat.stamp(kind: "QadaHomeScreen") }
         let currentDate = Date()
-        let entry = createEntry(for: currentDate)
+        let entry = QadaHomeScreenEntry.real(createEntry(for: currentDate), orUnavailable: .preview)
 
         // Update widget every hour
         let nextUpdateDate = Calendar.current.date(byAdding: .hour, value: 1, to: currentDate)!
@@ -100,9 +101,8 @@ struct QadaHomeScreenProvider: TimelineProvider {
         completion(timeline)
     }
 
-    private func createEntry(for date: Date) -> QadaHomeScreenEntry {
-        let qadaService = QadaDataService()
-        let summary = qadaService.getQadaSummary()
+    private func createEntry(for date: Date) -> QadaHomeScreenEntry? {
+        guard let summary = QadaDataService().getQadaSummary() else { return nil }
 
         return QadaHomeScreenEntry(
             date: date,

@@ -4,8 +4,10 @@ import dev.nedaa.android.widgets.importantdays.ImportantDay
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.TimeZone
 
 class SuhoorIftarTest {
+    private val riyadh = TimeZone.getTimeZone("Asia/Riyadh")
 
     @Test
     fun `ramadan sooner than eid means Ramadan has not started`() {
@@ -13,7 +15,7 @@ class SuhoorIftarTest {
             ImportantDay(id = "ramadan", name = "Ramadan", hijriLabel = "1 Ramadan 1448", dateISO = "2027-02-08"),
             ImportantDay(id = "eid-al-fitr", name = "Eid al-Fitr", hijriLabel = "1 Shawwal 1448", dateISO = "2027-03-10")
         )
-        assertFalse(SuhoorIftarWidget.isRamadan(days))
+        assertFalse(SuhoorIftarWidget.isRamadan(days, riyadh))
     }
 
     @Test
@@ -22,7 +24,7 @@ class SuhoorIftarTest {
             ImportantDay(id = "ramadan", name = "Ramadan", hijriLabel = "1 Ramadan 1449", dateISO = "2028-01-28"),
             ImportantDay(id = "eid-al-fitr", name = "Eid al-Fitr", hijriLabel = "1 Shawwal 1448", dateISO = "2027-03-10")
         )
-        assertTrue(SuhoorIftarWidget.isRamadan(days))
+        assertTrue(SuhoorIftarWidget.isRamadan(days, riyadh))
     }
 
     @Test
@@ -30,6 +32,6 @@ class SuhoorIftarTest {
         val days = listOf(
             ImportantDay(id = "ramadan", name = "Ramadan", hijriLabel = "1 Ramadan 1448", dateISO = "2027-02-08")
         )
-        assertFalse(SuhoorIftarWidget.isRamadan(days))
+        assertFalse(SuhoorIftarWidget.isRamadan(days, riyadh))
     }
 }

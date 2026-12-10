@@ -6,11 +6,15 @@ enum PrayerTimelineUtils {
     // MARK: - Ramadan Detection
 
     static func isRamadan(_ date: Date = Date()) -> Bool {
-        Calendar(identifier: .islamicUmmAlQura).component(.month, from: date) == 9
+        RamadanCalendar.isRamadan(date)
     }
 
     static func ramadanDay(_ date: Date = Date()) -> Int {
-        Calendar(identifier: .islamicUmmAlQura).component(.day, from: date)
+        RamadanCalendar.day(date)
+    }
+
+    static func ramadanLength(_ date: Date = Date()) -> Int {
+        RamadanCalendar.monthLength(date)
     }
 
     // MARK: - Timeline Entry Date Generation

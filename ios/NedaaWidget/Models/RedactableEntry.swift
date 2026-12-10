@@ -12,6 +12,12 @@ extension RedactableEntry {
         entry.isUnavailable = true
         return entry
     }
+
+    /// The entry read from real data, or the sample greyed out when there is none.
+    /// The gallery takes this too, so it never shows the sample's numbers as the user's own.
+    static func real(_ entry: Self?, orUnavailable sample: Self) -> Self {
+        entry ?? sample.markedUnavailable
+    }
 }
 
 extension View {

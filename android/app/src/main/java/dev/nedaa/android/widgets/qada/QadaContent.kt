@@ -40,7 +40,7 @@ import dev.nedaa.android.widgets.importantdays.ImportantDaysDataService
 internal fun ramadanDeadlineLine(context: Context, config: WidgetConfig): String? {
     val ramadan = ImportantDaysDataService(context).getUpcoming(10).firstOrNull { it.id == "ramadan" }
         ?: return null
-    val days = config.localizeNumber(ImportantDaysDataService.daysUntil(ramadan.dateISO))
+    val days = config.localizeNumber(ImportantDaysDataService.daysUntil(ramadan.dateISO, config.timezone))
     return "${ramadan.name} · $days ${context.getString(R.string.widget_days_unit)}"
 }
 
