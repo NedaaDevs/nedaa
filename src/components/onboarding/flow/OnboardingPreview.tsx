@@ -45,14 +45,15 @@ const PULSE_HALF = {
 type ChipProps = {
   id: PrayerId;
   name: string;
-  time: string;
+  figure: string;
+  period: string;
   index: number;
   next: boolean;
   muted: boolean;
 };
 
 /** One prayer's chip; its value fades in place, so the chip keeps its size. */
-const PreviewChip = ({ id, name, time, index, next, muted }: ChipProps) => {
+const PreviewChip = ({ id, name, figure, period, index, next, muted }: ChipProps) => {
   const reduced = useReducedMotion();
   // Starts hidden, so a mount fades in without a blink first.
   const opacity = useSharedValue(reduced ? 1 : 0);
@@ -72,7 +73,7 @@ const PreviewChip = ({ id, name, time, index, next, muted }: ChipProps) => {
   });
   useEffect(() => {
     fade();
-  }, [time]);
+  }, [figure, period]);
 
   const style = useAnimatedStyle(() => ({ opacity: opacity.get() }));
   return (
@@ -84,7 +85,14 @@ const PreviewChip = ({ id, name, time, index, next, muted }: ChipProps) => {
       borderWidth={1}
       borderColor={next ? "$accent" : "transparent"}
       backgroundColor={next ? "$accentSoft" : "$surface2"}>
-      <PrayerTimeCell name={name} time={time} centered muted={muted} timeStyle={style} />
+      <PrayerTimeCell
+        name={name}
+        figure={figure}
+        period={period}
+        centered
+        muted={muted}
+        timeStyle={style}
+      />
     </VStack>
   );
 };
@@ -133,7 +141,8 @@ export const OnboardingPreview = ({ placeNote, timesNote, loading = false }: Pro
     return {
       id,
       name,
-      shown: time?.shown ?? TIME_PLACEHOLDER,
+      figure: time?.figure ?? TIME_PLACEHOLDER,
+      period: time?.period ?? "",
       spoken: time ? t("a11y.join", { first: name, second: time.spoken }) : null,
     };
   });
@@ -188,7 +197,8 @@ export const OnboardingPreview = ({ placeNote, timesNote, loading = false }: Pro
                 key={chip.id}
                 id={chip.id}
                 name={chip.name}
-                time={chip.shown}
+                figure={chip.figure}
+                period={chip.period}
                 index={index}
                 next={focus?.count.named.id === chip.id}
                 muted={loading}

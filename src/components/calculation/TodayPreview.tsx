@@ -82,11 +82,12 @@ export const TodayPreview = ({ draft }: Props) => {
           paddingTop="$2.5"
           borderTopWidth={1}
           borderColor="$hairline">
-          {prayers.map(({ prayer, name, shown }) => (
+          {prayers.map(({ prayer, name, figure, period }) => (
             <PrayerTimeCell
               key={prayer}
               name={name}
-              time={shown}
+              figure={figure}
+              period={period}
               timeTestID={previewTimeId(prayer)}
             />
           ))}

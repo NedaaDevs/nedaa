@@ -39,11 +39,14 @@ describe("ClockFigure", () => {
     expect(screen.queryAllByText(/\S/).map((node) => node.props.children)).toEqual([FIGURE]);
   });
 
-  it("quiets the sheet's period and inks the card's like its figure", async () => {
+  it("quiets the sheet's period and inks a card's or a cell's like its figure", async () => {
     await renderFigure(CLOCK_FIGURE_SIZE.SHEET);
     expect(screen.getByText(PERIOD)).toHaveStyle({ color: config.themes.light.muted.val });
 
     await renderFigure(CLOCK_FIGURE_SIZE.CARD);
+    expect(screen.getByText(PERIOD)).toHaveStyle({ color: config.themes.light.fg.val });
+
+    await renderFigure(CLOCK_FIGURE_SIZE.CELL);
     expect(screen.getByText(PERIOD)).toHaveStyle({ color: config.themes.light.fg.val });
   });
 
