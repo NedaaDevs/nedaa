@@ -25,6 +25,7 @@ import {
 } from "@/constants/HijriCalendar";
 import { HIJRI_CONVERTER_TEST_ID } from "@/constants/HijriConverter";
 import { IMPORTANT_DAYS, ImportantDayId } from "@/constants/ImportantDays";
+import { CLOCK_FIGURE_LOOK } from "@/components/today/ClockFigure";
 import { PRAYER_TIME_CELL_TEXT } from "@/components/today/PrayerTimeCell";
 import { ERROR_LINE_PART } from "@/components/ui/error-line";
 import { sizeValuesOf } from "@/components/ui/text/sizing";
@@ -1392,7 +1393,9 @@ describe("Hijri calendar fast times", () => {
     await renderAt(nov(24, 4));
     expect(await screen.findByText("04:54")).toBeTruthy();
 
-    const large = sizeValuesOf(PRAYER_TIME_CELL_TEXT[PRAYER_TIME_CELL_SIZE.LARGE].time).fontSize;
+    const large = sizeValuesOf(
+      CLOCK_FIGURE_LOOK[PRAYER_TIME_CELL_TEXT[PRAYER_TIME_CELL_SIZE.LARGE].clock].figure
+    ).fontSize;
     for (const { id } of FAST_PRAYERS) {
       const time = fastRow(id).getByText(/\d\d:\d\d/);
       expect(styleOf(time).fontSize).toBe(large);

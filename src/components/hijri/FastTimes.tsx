@@ -37,7 +37,8 @@ const Row = ({ row }: { row: FastDayRow }) => {
         <PrayerTimeCell
           name={row.name}
           size={PRAYER_TIME_CELL_SIZE.LARGE}
-          time={row.time?.shown ?? TIME_PLACEHOLDER}
+          figure={row.time?.figure ?? TIME_PLACEHOLDER}
+          period={row.time?.period ?? ""}
           muted={row.time === undefined}
         />
       </Box>

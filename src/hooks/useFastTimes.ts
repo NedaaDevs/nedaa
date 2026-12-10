@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { parseISO } from "date-fns";
 
 import { FAST_PRAYERS, FAST_TIMES_STATE } from "@/constants/HijriCalendar";
-import { useClockTime, type ClockTime } from "@/hooks/useClockTime";
+import { useClockTime, type ClockFace } from "@/hooks/useClockTime";
 import { useHijriCalendarText } from "@/hooks/useHijriCalendarText";
 import { usePlace } from "@/hooks/usePlace";
 import { useStoredPrayerDay } from "@/hooks/useStoredPrayerDay";
@@ -17,7 +17,7 @@ export type FastDayRow = {
   /** What the time marks: the fast's beginning or its end. */
   role: string;
   /** Undefined while the day is read. */
-  time?: ClockTime;
+  time?: ClockFace;
   /** The time still to come first, on today only. */
   next: boolean;
   /** The row as a screen reader says it, with the time in words. */

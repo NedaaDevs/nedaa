@@ -105,8 +105,9 @@ it("mounts each chip's value shown under Reduce Motion", async () => {
   expect(useSharedValue).not.toHaveBeenCalledWith(0);
 });
 
-// Arabic writes "ص" after the digits; the whole time is not one LTR run.
-it("writes an Arabic 12-hour time as Today's prayer grid does", async () => {
+// The preview draws a time as the screen it previews: the figure and its
+// period apart. Arabic writes "ص" after the digits.
+it("draws an Arabic 12-hour time as Today's prayer grid does", async () => {
   await act(() => i18n.changeLanguage(AppLocale.AR));
   useAppStore.setState({ locale: AppLocale.AR });
   usePreferencesStore.setState({ use24HourTime: false, useWesternNumerals: false });
@@ -119,12 +120,14 @@ it("writes an Arabic 12-hour time as Today's prayer grid does", async () => {
     { isRTL: true }
   );
 
-  const shown = within(screen.getByTestId(chipId(PRAYER_ID.FAJR))).getByText(/[٠-٩]/);
-  // The grid sets the figure and its period apart, in the chip's digits.
-  const [figure, period] = String(shown.props.children).split(/\s+/);
-  const fajr = within(screen.getByTestId(prayerCardId(PRAYER_ID.FAJR)));
-  expect(fajr.getByText(figure)).toBeTruthy();
-  expect(fajr.getByText(period)).toBeTruthy();
+  const chip = within(screen.getByTestId(chipId(PRAYER_ID.FAJR)));
+  const card = within(screen.getByTestId(prayerCardId(PRAYER_ID.FAJR)));
+  const figure = String(card.getByText(/[٠-٩]/).props.children);
+  // Arabic marks the morning "ص" and the evening "م".
+  const period = String(card.getByText(/^[صم]$/).props.children);
+
+  expect(chip.getByText(figure)).toBeTruthy();
+  expect(chip.getByText(period)).toBeTruthy();
 });
 
 describe("the next prayer's chip", () => {

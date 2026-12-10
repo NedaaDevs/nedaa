@@ -507,13 +507,11 @@ const ONE_RENDERER: readonly Rule[] = [
     drawsWith: /<StepCityPicker\b/,
     home: "components/onboarding/flow/CityChoice.tsx",
   },
-  // PrayerGrid (cells) and PrayerDetailHero (one prayer) draw their own rows.
   {
     concept: "a prayer's name and time in a row of times",
     shows:
       /\bprayerNameKey\([\s\S]*\b(useClockTime|formatPrayerTime)\(|\b(useClockTime|formatPrayerTime)\([\s\S]*\bprayerNameKey\(/,
-    within:
-      /^(app|components)\/(?!today\/PrayerGrid\.tsx$|prayer-detail\/PrayerDetailHero\.tsx$).*\.tsx$/,
+    within: /^(app|components)\/.*\.tsx$/,
     drawsWith: /<PrayerTimeCell\b/,
     home: "components/today/PrayerTimeCell.tsx",
   },
