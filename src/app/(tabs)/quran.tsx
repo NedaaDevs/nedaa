@@ -19,6 +19,7 @@ import { useTranslation } from "react-i18next";
 
 import { Text } from "@/components/ui/text";
 import { useQuranStore } from "@/stores/quran";
+import { useQuranReaderStore } from "@/stores/quranReader";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { QURAN_PLAYER_STATE } from "@/types/quran-audio";
 import { QuranContentDB } from "@/services/quran-content-db";
@@ -35,6 +36,7 @@ import { MushafVersion, DownloadStatus, ReaderViewMode } from "@/enums/quran";
 import { PlatformType } from "@/enums/app";
 import { QuranDownload } from "@/services/quran-download";
 import QuranReader from "@/components/quran/QuranReader";
+import EngineReader from "@/components/quran/engine/EngineReader";
 import QuranDbGate from "@/components/quran/QuranDbGate";
 import PageSlider from "@/components/quran/PageSlider";
 import AutoScrollControl from "@/components/quran/AutoScrollControl";
@@ -98,6 +100,7 @@ const QuranScreen = () => {
   // owns background playback.
   useStopReaderAudioOnLeave();
   const quranTheme = useResolvedQuranTheme();
+  const engineEnabled = useQuranReaderStore((state) => state.engineEnabled);
   const prefersDark = usePrefersDarkReader();
   const { state: dbState, retry: retryDb } = useQuranContentDbReady();
   // Screenshot runs open on a fixed page so every capture frames the same spread.
@@ -376,30 +379,41 @@ const QuranScreen = () => {
             animated
             style={isDarkPaper(quranTheme) ? "light" : "dark"}
           />
-          <QuranReader
+          <EngineReader
+            enabled={__DEV__ && engineEnabled}
             currentPage={currentPage}
             version={currentVersion}
             quranTheme={quranTheme}
-            readerMode={readerMode}
             fontSize={fontSize}
+            legacyInstalled={versionDownloads[currentVersion]?.status === DownloadStatus.COMPLETE}
             onPageChange={setCurrentPage}
-            onFontSizeChange={setFontSize}
-            onTap={() => setShowOverlay((prev) => !prev)}
-            onAyahLongPress={(surah, ayah) => {
-              // The ayah sheet is the focus — clear the reader chrome behind it.
-              setShowOverlay(false);
-              setActionAyah({ surah, ayah });
-            }}
-            onSurahLongPress={(surah) => {
-              setShowOverlay(false);
-              setInfoSurah(surah);
-            }}
-            onWaqfPress={(signId) => {
-              const entry = guideEntryById(signId);
-              if (entry) setGuideSheet({ entries: [entry], titleKey: "quran.guide.category.waqf" });
-            }}
-            selectedAyah={actionAyah}
-          />
+            onTap={() => setShowOverlay((prev) => !prev)}>
+            <QuranReader
+              currentPage={currentPage}
+              version={currentVersion}
+              quranTheme={quranTheme}
+              readerMode={readerMode}
+              fontSize={fontSize}
+              onPageChange={setCurrentPage}
+              onFontSizeChange={setFontSize}
+              onTap={() => setShowOverlay((prev) => !prev)}
+              onAyahLongPress={(surah, ayah) => {
+                // The ayah sheet is the focus — clear the reader chrome behind it.
+                setShowOverlay(false);
+                setActionAyah({ surah, ayah });
+              }}
+              onSurahLongPress={(surah) => {
+                setShowOverlay(false);
+                setInfoSurah(surah);
+              }}
+              onWaqfPress={(signId) => {
+                const entry = guideEntryById(signId);
+                if (entry)
+                  setGuideSheet({ entries: [entry], titleKey: "quran.guide.category.waqf" });
+              }}
+              selectedAyah={actionAyah}
+            />
+          </EngineReader>
 
           {/* Floating controls above the bottom chrome (≈120pt), suppressed while a
           sheet has focus. `box-none` lets taps through when faded out. The reader

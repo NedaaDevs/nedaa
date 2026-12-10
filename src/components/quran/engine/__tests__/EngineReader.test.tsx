@@ -1,0 +1,163 @@
+import { act, screen } from "@testing-library/react-native";
+import { Text } from "react-native";
+import { State } from "react-native-gesture-handler";
+import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
+
+import EngineReader from "@/components/quran/engine/EngineReader";
+import { ENGINE_TEXT_GESTURE } from "@/components/quran/engine/EngineReaderBody";
+import { DownloadStatus, MushafVersion, QuranTheme } from "@/enums/quran";
+import i18n from "@/localization/i18n";
+import { renderWithTheme } from "@/test-helpers/theme";
+
+jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers/qvpMock"));
+jest.mock("react-native-safe-area-context", () =>
+  jest.requireActual("@/test-helpers/safeAreaMock")
+);
+jest.mock("@/components/quran/PageNumber", () => ({ __esModule: true, default: () => null }));
+jest.mock("@/components/quran/TextPage", () => {
+  const { Text: MockText } = jest.requireActual("react-native");
+  return {
+    __esModule: true,
+    default: ({ page }: { page: number }) => <MockText>{`text ${page}`}</MockText>,
+  };
+});
+
+const mockState = {
+  status: DownloadStatus.IDLE as DownloadStatus,
+  progress: 0,
+  dataVersion: "v1",
+  held: false,
+  byReader: false,
+};
+jest.mock("@/services/quran-engine/engineData", () => ({
+  EngineData: {
+    pageUri: (page: number) => `file:///v1/${String(page).padStart(3, "0")}.qvp`,
+    wordsUri: () => "",
+  },
+}));
+jest.mock("@/services/quran-engine/engineAtlas", () => ({
+  getEnginePageIndex: () => {
+    const { pageIndexFromAtlas } = jest.requireActual("@/utils/mushafAddress");
+    return pageIndexFromAtlas(jest.requireActual("@/utils/__tests__/fixtures/engine/atlas.json"));
+  },
+}));
+jest.mock("@/hooks/useEngineOrnaments", () => ({ useEngineOrnaments: () => null }));
+jest.mock("@/hooks/useEngineData", () => ({
+  useEngineData: () => ({
+    state: mockState,
+    sizeBytes: 40 * 1024 * 1024,
+    spendsMobileData: true,
+    offline: false,
+    resumesOnline: false,
+    download: jest.fn(),
+    pause: jest.fn(),
+    remove: jest.fn(),
+  }),
+}));
+
+const onPageChange = jest.fn();
+const onTap = jest.fn();
+
+const readerAt = (
+  page: number,
+  enabled: boolean,
+  version: MushafVersion,
+  legacyInstalled: boolean
+) => (
+  <EngineReader
+    enabled={enabled}
+    currentPage={page}
+    version={version}
+    quranTheme={QuranTheme.NEDAA_LIGHT}
+    fontSize={24}
+    legacyInstalled={legacyInstalled}
+    onPageChange={onPageChange}
+    onTap={onTap}>
+    <Text>{"today's reader"}</Text>
+  </EngineReader>
+);
+
+const renderReader = (enabled: boolean, version: MushafVersion, legacyInstalled: boolean) =>
+  renderWithTheme(readerAt(7, enabled, version, legacyInstalled));
+
+// The page in hand; its neighbours are hidden from assistive tech.
+const pageInHand = () => screen.getByTestId("qvp-page-view").props.pageUri as string;
+
+const swipe = (id: string) =>
+  act(() =>
+    fireGestureHandler(getByGestureTestId(id), [{ state: State.BEGAN }, { state: State.END }])
+  );
+
+beforeEach(() => {
+  mockState.status = DownloadStatus.IDLE;
+  onPageChange.mockClear();
+  onTap.mockClear();
+});
+
+describe("EngineReader", () => {
+  it("leaves today's reader alone when switched off", async () => {
+    await renderReader(false, MushafVersion.V4, true);
+    expect(screen.getByText("today's reader")).toBeTruthy();
+    expect(screen.queryByText(i18n.t("quran.engine.onPhone"))).toBeNull();
+  });
+
+  it("keeps today's pages with the download row until the data is in", async () => {
+    await renderReader(true, MushafVersion.V4, true);
+    expect(screen.getByText("today's reader")).toBeTruthy();
+    expect(screen.getByText(i18n.t("quran.engine.onPhone"))).toBeTruthy();
+  });
+
+  it("reads the page as text, and says so, when no pages are on the phone", async () => {
+    await renderReader(true, MushafVersion.V1, true);
+    expect(screen.getByText("text 7")).toBeTruthy();
+    expect(screen.getByText(i18n.t("quran.engine.notDownloaded"))).toBeTruthy();
+  });
+
+  it("draws engine pages once the data is in", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    await renderReader(true, MushafVersion.V4, true);
+    expect(screen.queryByText("today's reader")).toBeNull();
+    expect(screen.getAllByTestId("qvp-page-view", { includeHiddenElements: true }).length).toBe(3);
+  });
+
+  it("follows the saved place when it moves from elsewhere", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    await renderReader(true, MushafVersion.V4, true);
+    expect(pageInHand()).toBe("file:///v1/007.qvp");
+
+    await screen.rerender(readerAt(300, true, MushafVersion.V4, true));
+    expect(pageInHand()).toBe("file:///v1/300.qvp");
+  });
+
+  it("saves a V1 page that opens where the reader turned to", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    // V1 page 121 opens on engine page 120.
+    await renderWithTheme(readerAt(121, true, MushafVersion.V1, true));
+    expect(pageInHand()).toBe("file:///v1/120.qvp");
+
+    const view = screen.getByTestId("qvp-page-view");
+    await act(() => view.props.onSwipe({ pages: 1 }));
+    expect(onPageChange).toHaveBeenCalledWith(122);
+    // The tab saves the place and renders the reader with it.
+    await screen.rerender(readerAt(122, true, MushafVersion.V1, true));
+    expect(pageInHand()).toBe("file:///v1/121.qvp");
+  });
+
+  it("opens the saved V1 place once the data finishes installing", async () => {
+    // A cold start: the data is still being checked when the reader mounts.
+    await renderWithTheme(readerAt(121, true, MushafVersion.V1, true));
+    mockState.status = DownloadStatus.COMPLETE;
+    await screen.rerender(readerAt(121, true, MushafVersion.V1, true));
+    expect(pageInHand()).toBe("file:///v1/120.qvp");
+  });
+
+  it("turns a text page by swipe and opens the controls by tap", async () => {
+    await renderReader(true, MushafVersion.V1, true);
+    await swipe(ENGINE_TEXT_GESTURE.NEXT);
+    expect(onPageChange).toHaveBeenLastCalledWith(8);
+    await swipe(ENGINE_TEXT_GESTURE.PREVIOUS);
+    expect(onPageChange).toHaveBeenLastCalledWith(6);
+    await swipe(ENGINE_TEXT_GESTURE.TAP);
+    expect(onTap).toHaveBeenCalled();
+  });
+});

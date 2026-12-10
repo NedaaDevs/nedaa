@@ -3534,5 +3534,13 @@
   "whatsNew.notNow": "ليس الآن",
   "whatsNew.textSize.description": "جهازك يستخدم خطًا أكبر. فعّله في $t(brand.name) أيضًا.",
   "whatsNew.textSize.title": "خط أكبر",
-  "whatsNew.title": "ما الجديد"
+  "whatsNew.title": "ما الجديد",
+  "a11y.quran.engine.remove": "حذف صفحات المصحف من هذا الهاتف",
+  "quran.engine.devSwitch": "قارئ المصحف الجديد",
+  "quran.engine.download": "تنزيل صفحات المصحف · {{size}}",
+  "quran.engine.failed": "توقّف التنزيل. موضع قراءتك محفوظ، ويمكنك إعادة المحاولة متى شئت.",
+  "quran.engine.notDownloaded": "لم تُنزَّل صفحات المصحف على هذا الهاتف بعد. يمكنك قراءة هذه الصفحة نصًّا حتى يكتمل التنزيل.",
+  "quran.engine.offline": "يُستأنف التنزيل عند عودة الاتصال.",
+  "quran.engine.onPhone": "المصحف على هذا الهاتف",
+  "quran.engine.saved": "الصفحات محفوظة · {{size}}"
 }

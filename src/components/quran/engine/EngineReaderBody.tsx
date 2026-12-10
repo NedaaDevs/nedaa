@@ -1,0 +1,190 @@
+import { useMemo, useState, type ReactNode } from "react";
+import { useWindowDimensions } from "react-native";
+import { Gesture, GestureDetector, Directions } from "react-native-gesture-handler";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTranslation } from "react-i18next";
+
+import EnginePager from "@/components/quran/engine/EnginePager";
+import MushafOnPhoneRow from "@/components/quran/engine/settings/MushafOnPhoneRow";
+import TextPage from "@/components/quran/TextPage";
+import { Card } from "@/components/ui/card";
+import { VStack } from "@/components/ui/vstack";
+import { TOTAL_PAGES } from "@/constants/Quran";
+import { DownloadStatus, type MushafVersion, type QuranThemeType } from "@/enums/quran";
+import { ReaderSurface } from "@/enums/quranReader";
+import { useEngineData } from "@/hooks/useEngineData";
+import { useEngineOrnaments } from "@/hooks/useEngineOrnaments";
+import { getEnginePageIndex } from "@/services/quran-engine/engineAtlas";
+import { EngineData } from "@/services/quran-engine/engineData";
+import { readerDress } from "@/utils/engineDress";
+import { engineLookFor, engineThemeFor } from "@/utils/engineTheme";
+import { resolveStoredPage, storedPageFor } from "@/utils/mushafAddress";
+import { selectReaderSurface } from "@/utils/readerSurface";
+
+export type EngineReaderBodyProps = {
+  currentPage: number;
+  version: MushafVersion;
+  quranTheme: QuranThemeType;
+  fontSize: number;
+  // Today's page images for this edition are on the phone.
+  legacyInstalled: boolean;
+  onPageChange: (page: number) => void;
+  onTap: () => void;
+  // Today's reader, shown until the engine data is installed.
+  children: ReactNode;
+};
+
+export const ENGINE_TEXT_GESTURE = {
+  NEXT: "engine-text-next",
+  PREVIOUS: "engine-text-previous",
+  TAP: "engine-text-tap",
+} as const;
+
+// A text page that turns by swipe and opens the reader's controls by tap.
+const TurningTextPage = ({
+  page,
+  onPageChange,
+  onTap,
+  ...props
+}: {
+  page: number;
+  quranTheme: QuranThemeType;
+  width: number;
+  fontSize: number;
+  onPageChange: (page: number) => void;
+  onTap: () => void;
+}) => {
+  const turn = (by: number) => {
+    const next = Math.min(TOTAL_PAGES, Math.max(1, page + by));
+    if (next !== page) onPageChange(next);
+  };
+  // Pages run right to left: a swipe to the right turns forward.
+  const gesture = Gesture.Exclusive(
+    Gesture.Fling()
+      .direction(Directions.RIGHT)
+      .withTestId(ENGINE_TEXT_GESTURE.NEXT)
+      .runOnJS(true)
+      .onEnd(() => turn(1)),
+    Gesture.Fling()
+      .direction(Directions.LEFT)
+      .withTestId(ENGINE_TEXT_GESTURE.PREVIOUS)
+      .runOnJS(true)
+      .onEnd(() => turn(-1)),
+    Gesture.Tap().withTestId(ENGINE_TEXT_GESTURE.TAP).runOnJS(true).onEnd(onTap)
+  );
+  return (
+    <GestureDetector gesture={gesture}>
+      <VStack flex={1}>
+        <TextPage page={page} topInset={8} {...props} />
+      </VStack>
+    </GestureDetector>
+  );
+};
+
+const EngineReaderBody = ({
+  currentPage,
+  version,
+  quranTheme,
+  fontSize,
+  legacyInstalled,
+  onPageChange,
+  onTap,
+  children,
+}: EngineReaderBodyProps) => {
+  const { t } = useTranslation();
+  const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const data = useEngineData();
+  const installed = data.state.status === DownloadStatus.COMPLETE;
+  const surface = selectReaderSurface({
+    engineEnabled: true,
+    engineInstalled: installed,
+    currentVersion: version,
+    legacyInstalled,
+  });
+
+  const { tone, scheme } = engineLookFor(quranTheme);
+  const colors = useMemo(() => engineThemeFor({ tone, scheme }), [tone, scheme]);
+  const ornaments = useEngineOrnaments(installed);
+  const dress = useMemo(
+    () => (ornaments ? readerDress(ornaments, colors.ornamentInk) : null),
+    [ornaments, colors.ornamentInk]
+  );
+
+  // A V1 place opens where its first ayah is printed. A turn holds its page
+  // until the slider, a jump or audio moves the saved place.
+  const index = installed ? getEnginePageIndex() : null;
+  const enginePage = (index && resolveStoredPage(index, currentPage, version)?.page) ?? currentPage;
+  const [turned, setTurned] = useState<{ savedAs: number; page: number } | null>(null);
+  const page = turned?.savedAs === currentPage ? turned.page : enginePage;
+  const turnTo = (next: number) => {
+    const savedAs = index ? storedPageFor(index, next, version) : next;
+    setTurned({ savedAs, page: next });
+    onPageChange(savedAs);
+  };
+
+  const row = (
+    <MushafOnPhoneRow
+      status={data.state.status}
+      progress={data.state.progress}
+      sizeBytes={data.sizeBytes}
+      spendsMobileData={data.spendsMobileData}
+      offline={data.offline}
+      resumesOnline={data.resumesOnline}
+      download={data.download}
+      pause={data.pause}
+      remove={data.remove}
+      note={surface === ReaderSurface.ENGINE_TEXT ? t("quran.engine.notDownloaded") : undefined}
+    />
+  );
+
+  if (surface === ReaderSurface.ENGINE) {
+    return (
+      <EnginePager
+        page={page}
+        pageUri={EngineData.pageUri}
+        wordsUri={EngineData.wordsUri}
+        colors={colors}
+        dress={dress}
+        version={version}
+        tone={tone}
+        scheme={scheme}
+        onPageChange={turnTo}
+        onTap={onTap}
+      />
+    );
+  }
+
+  const banner = (
+    <Card marginHorizontal="$4" marginTop={insets.top + 8}>
+      {row}
+    </Card>
+  );
+
+  if (surface === ReaderSurface.ENGINE_TEXT) {
+    return (
+      <VStack flex={1}>
+        {banner}
+        <TurningTextPage
+          page={currentPage}
+          quranTheme={quranTheme}
+          width={width}
+          fontSize={fontSize}
+          onPageChange={onPageChange}
+          onTap={onTap}
+        />
+      </VStack>
+    );
+  }
+
+  return (
+    <VStack flex={1}>
+      {children}
+      <VStack position="absolute" top={0} left={0} right={0} zIndex={20}>
+        {banner}
+      </VStack>
+    </VStack>
+  );
+};
+
+export default EngineReaderBody;
