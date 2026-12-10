@@ -9,6 +9,7 @@ internal data class Occasion(val id: String, val name: String, val days: Int)
 
 internal object Occasions {
     const val RAMADAN = "ramadan"
+    const val EID_AL_FITR = "eid-al-fitr"
 
     fun upcoming(context: Context, config: WidgetConfig, limit: Int, now: Long): List<Occasion> =
         ImportantDaysDataService(context).getUpcoming(limit).map {

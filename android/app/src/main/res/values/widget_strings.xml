@@ -7,6 +7,7 @@
     <string name="prayer_asr">Asr</string>
     <string name="prayer_maghrib">Maghrib</string>
     <string name="prayer_isha">Isha</string>
+    <string name="prayer_imsak">Imsak</string>
     <string name="prayer_jumuah">Jumuah</string>
 
     <!-- Widget labels -->
@@ -88,6 +89,7 @@
     <string name="widget_prayer_description">The next prayer and today\'s times</string>
     <string name="widget_prayer_at">%1$s at %2$s</string>
     <string name="widget_until_athan">until the athan</string>
+    <string name="widget_until_imsak">until Imsak</string>
     <string name="widget_since_athan">since the athan</string>
     <string name="widget_unavailable_title">No times for today</string>
     <string name="widget_unavailable_body">Open Nedaa to update them.</string>
@@ -119,4 +121,9 @@
         <item quantity="one">%1$d of %2$d days made up</item>
         <item quantity="other">%1$d of %2$d days made up</item>
     </plurals>
+    <string name="widget_suhoor_ends">Suhoor ends</string>
+    <string name="widget_until_iftar">until iftar</string>
+    <string name="widget_until_suhoor_ends">until suhoor ends</string>
+    <string name="widget_ramadan_day_of">Day %1$s of %2$s</string>
+    <string name="widget_ramadan_off_body">Times for suhoor and iftar appear here in Ramadan.</string>
 </resources>

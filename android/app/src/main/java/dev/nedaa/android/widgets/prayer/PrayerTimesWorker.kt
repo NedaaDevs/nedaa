@@ -88,7 +88,8 @@ class PrayerTimesWorker(
         val prayerService = PrayerDataService(context)
         val now = System.currentTimeMillis()
         val next = prayerService.getNextPrayer(false)
-        val ticks = next?.let { PrayerHero.redraws(prayerService.getPreviousPrayer(false), it) }.orEmpty()
+        val imsak = prayerService.getRamadanImsak(now)
+        val ticks = next?.let { PrayerHero.redraws(prayerService.getPreviousPrayer(false), it, imsak) }.orEmpty()
         val at = WidgetBoundaries.nextPrayerRedraw(
             now,
             prayerService.getNextPrayer(true)?.time?.time,

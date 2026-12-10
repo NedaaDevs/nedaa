@@ -51,4 +51,24 @@ class PrayerDataServiceTest {
         assertNull(PrayerDataService.dayFrom(snapshot, 20260909, showSunrise = true, timezone = "Asia/Riyadh"))
         assertNull(PrayerDataService.dayFrom(null, 20260906, showSunrise = true, timezone = "Asia/Riyadh"))
     }
+
+    @Test
+    fun `reads the day's Imsak, and none when missing or garbled`() {
+        val withImsak = JSONObject("""{ "imsak": "2026-09-06T04:20:00+03:00" }""")
+        val garbled = JSONObject("""{ "imsak": "soon" }""")
+        val s = SnapshotPrayerTimes(
+            "Asia/Riyadh",
+            listOf(
+                SnapshotDay(20260906, timings, withImsak),
+                SnapshotDay(20260907, timings, other),
+                SnapshotDay(20260908, timings, garbled),
+            ),
+        )
+        val imsak = PrayerDataService.imsakFrom(s, 20260906)!!
+        assertEquals(PrayerData.IMSAK, imsak.name)
+        assertEquals(java.time.Instant.parse("2026-09-06T01:20:00Z").toEpochMilli(), imsak.time.time)
+        assertNull(PrayerDataService.imsakFrom(s, 20260907))
+        assertNull(PrayerDataService.imsakFrom(s, 20260908))
+        assertNull(PrayerDataService.imsakFrom(s, 20260909))
+    }
 }

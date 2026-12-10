@@ -7,6 +7,7 @@
   <string name="prayer_asr">العصر</string>
   <string name="prayer_maghrib">المغرب</string>
   <string name="prayer_isha">العشاء</string>
+  <string name="prayer_imsak">الإمساك</string>
   <string name="prayer_jumuah">الجمعة</string>
 
   <!-- Widget labels -->
@@ -85,9 +86,10 @@
 
     <!-- Responsive prayer widget -->
     <string name="widget_prayer_name">أوقات الصلاة</string>
-    <string name="widget_prayer_description">الصلاة القادمة وأوقات اليوم</string>
+    <string name="widget_prayer_description">الصلاة القادمة ومواقيت اليوم</string>
     <string name="widget_prayer_at">%1$s الساعة %2$s</string>
     <string name="widget_until_athan">حتى الأذان</string>
+    <string name="widget_until_imsak">حتى الإمساك</string>
     <string name="widget_since_athan">منذ الأذان</string>
     <string name="widget_unavailable_title">لا توجد أوقات لهذا اليوم</string>
     <string name="widget_unavailable_body">افتح نِداء لتحديثها.</string>
@@ -133,4 +135,9 @@
     <item quantity="many">قُضي %1$d يومًا من %2$d</item>
     <item quantity="other">قُضي %1$d يوم من %2$d</item>
   </plurals>
+  <string name="widget_suhoor_ends">ينتهي السحور</string>
+  <string name="widget_until_iftar">حتى الإفطار</string>
+  <string name="widget_until_suhoor_ends">حتى نهاية السحور</string>
+  <string name="widget_ramadan_day_of">اليوم %1$s من %2$s</string>
+  <string name="widget_ramadan_off_body">تظهر هنا أوقات السحور والإفطار في رمضان.</string>
 </resources>

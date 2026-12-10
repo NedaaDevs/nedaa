@@ -21,6 +21,7 @@ class WidgetSnapshotTest {
             ]
           },
           "hijriToday": { "date": 20260906, "hijriLabel": "14 Rabi I 1448" },
+          "ramadan": { "ramadanStartISO": "2027-02-08", "ramadanLength": 29 },
           "importantDays": [ { "id": "eid", "name": "Eid", "hijriLabel": "1 Shawwal", "dateISO": "2026-09-20" } ],
           "athkar": {
             "date": 20260906,
@@ -50,6 +51,15 @@ class WidgetSnapshotTest {
         assertEquals(SnapshotStreak(5, 12), s.athkar!!.streak)
         assertEquals(SnapshotQada(20260906, 30, 12, 1), s.qada)
         assertEquals("Riyadh", s.city)
+        assertEquals(SnapshotRamadan("2027-02-08", 29), s.ramadan)
+    }
+
+    @Test
+    fun `a missing or empty Ramadan window reads as none`() {
+        assertNull(WidgetSnapshot.parse("""{ "version": 1 }""")!!.ramadan)
+        assertNull(WidgetSnapshot.parse("""{ "version": 1, "ramadan": null }""")!!.ramadan)
+        val empty = """{ "version": 1, "ramadan": { "ramadanStartISO": "", "ramadanLength": 0 } }"""
+        assertNull(WidgetSnapshot.parse(empty)!!.ramadan)
     }
 
     @Test

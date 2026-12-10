@@ -133,6 +133,15 @@ describe("buildWidgetSnapshot", () => {
     expect(buildWidgetSnapshot(makeInputs({ city: "Riyadh" })).city).toBe("Riyadh");
   });
 
+  test("carries the app's Ramadan window for the Ramadan widget", () => {
+    const ramadan = { ramadanStartISO: "2027-02-08", ramadanLength: 29 };
+    expect(buildWidgetSnapshot(makeInputs({ ramadan })).ramadan).toEqual(ramadan);
+  });
+
+  test("no Ramadan window is null, never a missing field", () => {
+    expect(buildWidgetSnapshot(makeInputs()).ramadan).toBeNull();
+  });
+
   test("an unknown city is an empty name, never a missing field", () => {
     expect(buildWidgetSnapshot(makeInputs()).city).toBe("");
   });

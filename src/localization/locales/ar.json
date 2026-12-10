@@ -3144,6 +3144,8 @@
   "settings.widgets.persistentNotification": "مواقيت الصلاة في إشعاراتك",
   "settings.widgets.persistentNotificationDenied": "فعّل إشعارات $t(brand.name) من إعدادات جهازك أولًا.",
   "settings.widgets.persistentNotificationDesc": "أبقِ مواقيت الصلوات الخمس لليوم في شريط الإشعارات.",
+  "settings.widgets.prayer": "مواقيت الصلاة",
+  "settings.widgets.prayerDesc": "الصلاة القادمة ومواقيت اليوم",
   "settings.widgets.prayerAthkar": "الصلاة والأذكار",
   "settings.widgets.prayerAthkarDesc": "مواقيت الصلاة والأذكار معًا",
   "settings.widgets.prayerLarge": "مواقيت الصلاة (كبير)",

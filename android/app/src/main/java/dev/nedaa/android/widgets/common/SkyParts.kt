@@ -3,9 +3,13 @@ package dev.nedaa.android.widgets.common
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
+import android.util.TypedValue
+import android.widget.RemoteViews
 import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -17,6 +21,7 @@ import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.action.clickable
+import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.appwidget.LinearProgressIndicator
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.appWidgetBackground
@@ -124,16 +129,50 @@ internal fun OccasionRow(
 ) {
     val context = LocalContext.current
     val until = Occasions.until(context, WidgetConfig.get(context), occasion.days)
+    SkyRow(occasion.name, until, lit = lit, vertical = vertical, horizontal = horizontal)
+}
+
+/** A name on the start side and its value on the end; lit when next, dimmed when past. */
+@Composable
+internal fun SkyRow(
+    name: String,
+    value: String,
+    lit: Boolean = false,
+    past: Boolean = false,
+    vertical: Dp = 4.dp,
+    horizontal: Dp = 0.dp,
+) {
     var box = GlanceModifier.fillMaxWidth()
     if (lit) box = box.background(ImageProvider(R.drawable.widget_row_lit))
     Row(
         modifier = box.padding(horizontal = horizontal, vertical = vertical),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val name = if (lit) SkyColors.accentText else SkyColors.mutedSky
-        val value = if (lit) SkyColors.accentText else SkyColors.fg
-        Text(occasion.name, style = skyStyle(name, 13.5.sp, if (lit) FontWeight.Medium else FontWeight.Normal), maxLines = 1)
+        val nameColor = when {
+            lit -> SkyColors.accentText
+            past -> SkyColors.pastMutedSky
+            else -> SkyColors.mutedSky
+        }
+        val valueColor = when {
+            lit -> SkyColors.accentText
+            past -> SkyColors.pastFg
+            else -> SkyColors.fg
+        }
+        Text(name, style = skyStyle(nameColor, 13.5.sp, if (lit) FontWeight.Medium else FontWeight.Normal), maxLines = 1)
         Spacer(GlanceModifier.defaultWeight())
-        Text(until, style = skyStyle(value, 13.5.sp), maxLines = 1)
+        Text(value, style = skyStyle(valueColor, 13.5.sp), maxLines = 1)
     }
+}
+
+/** A Chronometer that counts down to [target], or up from it. */
+@Composable
+internal fun SkyTicker(target: Long, now: Long, countDown: Boolean, size: TextUnit) {
+    val context = LocalContext.current
+    val views = RemoteViews(context.packageName, R.layout.widget_hero_chronometer).apply {
+        setChronometer(R.id.hero_chronometer, SystemClock.elapsedRealtime() + (target - now), null, true)
+        setChronometerCountDown(R.id.hero_chronometer, countDown)
+        setTextViewTextSize(R.id.hero_chronometer, TypedValue.COMPLEX_UNIT_SP, size.value)
+        setTextColor(R.id.hero_chronometer, SkyColors.accentText.getColor(context).toArgb())
+    }
+    AndroidRemoteViews(views)
 }
