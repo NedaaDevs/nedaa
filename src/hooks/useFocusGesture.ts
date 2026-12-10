@@ -13,7 +13,9 @@ import {
 } from "@/constants/AthkarFocus";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { SHEET_CURVE } from "@/constants/Motion";
+import { COUNT_SURFACE, useCountFeedback } from "@/hooks/useCountFeedback";
 import { useHaptic } from "@/hooks/useHaptic";
+import { COUNT_CHANGE, type CountChange } from "@/utils/countFeedback";
 import { lockMode, nextSign, releaseOutcome, slotX, undoArmed } from "@/utils/focusGesture";
 
 export const FOCUS_GESTURE_ID = "athkar-focus-gesture";
@@ -31,6 +33,10 @@ export type FocusGestureOptions = {
   canUndo: boolean;
   /** What a hold would add; a hold needs room. */
   holdRoom: number;
+  /** The repeats the current dhikr has left. */
+  left: number;
+  /** Counts the session's own moves to the next dhikr. */
+  arrivals: number;
   /** Where long text scrolls, in the surface's y; a drag down there scrolls. */
   scrollZone: { top: number; bottom: number } | null;
   onTouch: () => void;
@@ -58,6 +64,8 @@ export type FocusGesture = {
   point: SharedValue<{ x: number; y: number }>;
   holding: boolean;
   undoArmed: boolean;
+  /** Plays a count change's feel, for a change made without the gesture. */
+  feel: (change: CountChange) => void;
 };
 
 const glide = { duration: FOCUS_MOTION.GLIDE_MS, easing: Easing.bezier(...SHEET_CURVE) };
@@ -73,7 +81,7 @@ const build = { duration: FOCUS_GESTURE.HOLD_BUILD_MS, easing: Easing.linear };
 export const useFocusGesture = (options: FocusGestureOptions): FocusGesture => {
   const { index, width, rtl, reduceMotion, canPrevious, canNext, canTap, canUndo, holdRoom } =
     options;
-  const { scrollZone } = options;
+  const { scrollZone, left, arrivals } = options;
   const { onTouch, onTap, onStep, onEdge, onUndo, onHold } = options;
 
   const rest = -slotX(index, width, rtl);
@@ -97,10 +105,8 @@ export const useFocusGesture = (options: FocusGestureOptions): FocusGesture => {
   // A lift reports no movement: the last drag sample is kept for it.
   const moved = useRef(AT_REST);
 
-  const tapHaptic = useHaptic(HAPTIC_FEEDBACK.LIGHT);
-  const stepHaptic = useHaptic(HAPTIC_FEEDBACK.SELECTION);
+  const feel = useCountFeedback(arrivals, COUNT_SURFACE.FOCUS);
   const edgeHaptic = useHaptic(HAPTIC_FEEDBACK.MEDIUM);
-  const holdHaptic = useHaptic(HAPTIC_FEEDBACK.HEAVY);
 
   // One step glides; a longer move, or Reduce Motion, arrives with a fade.
   useEffect(() => {
@@ -143,7 +149,7 @@ export const useFocusGesture = (options: FocusGestureOptions): FocusGesture => {
     mode.current = moved ? FOCUS_MODE.DEAD : FOCUS_MODE.HELD;
     stopHold();
     if (moved) return;
-    void holdHaptic();
+    feel({ kind: COUNT_CHANGE.ADD, by: holdRoom, left });
     onHold(holdRoom);
   };
   const startHold = () => {
@@ -224,16 +230,16 @@ export const useFocusGesture = (options: FocusGestureOptions): FocusGesture => {
       settle();
       switch (outcome) {
         case FOCUS_OUTCOME.TAP:
-          void tapHaptic();
+          feel({ kind: COUNT_CHANGE.ADD, by: 1, left });
           return onTap();
         case FOCUS_OUTCOME.NEXT:
-          void stepHaptic();
+          feel({ kind: COUNT_CHANGE.STEP });
           return onStep(STEP.NEXT);
         case FOCUS_OUTCOME.PREVIOUS:
-          void stepHaptic();
+          feel({ kind: COUNT_CHANGE.STEP });
           return onStep(STEP.PREVIOUS);
         case FOCUS_OUTCOME.UNDO:
-          void tapHaptic();
+          feel({ kind: COUNT_CHANGE.UNDO });
           return onUndo();
         case FOCUS_OUTCOME.EDGE_NEXT:
           void edgeHaptic();
@@ -261,5 +267,6 @@ export const useFocusGesture = (options: FocusGestureOptions): FocusGesture => {
     point,
     holding,
     undoArmed: armed,
+    feel,
   };
 };

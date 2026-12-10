@@ -34,7 +34,14 @@ export type AthkarSession = {
   next: { text: DhikrText } | null;
   marks: readonly PositionMark[];
   canUndo: boolean;
+  /**
+   * A tap counts: a repeat is left and audio does not own the count. The pause
+   * before a move always holds a finished dhikr, so it closes the tap too.
+   */
+  canTap: boolean;
   advancePending: boolean;
+  /** Counts the session's own moves to the next dhikr; a move by hand leaves it. */
+  arrivals: number;
   /** Whether the session has a dhikr on each side of the place. */
   canStep: { previous: boolean; next: boolean };
   add: () => void;
@@ -54,6 +61,7 @@ export type SessionPort = {
   counts: Counts;
   index: number;
   advancePending: boolean;
+  arrivals: number;
   /** Audio counts this dhikr; taps do not. */
   audioOwnsCount: (id: string) => boolean;
   add: (id: string) => void;
@@ -102,6 +110,7 @@ export const useAthkarSession = (port: SessionPort): AthkarSession => {
   const count = item ? Math.min(counts[item.id] ?? 0, item.target) : 0;
   const nextIndex = index === null ? null : nextOpenIndex(items, counts, index);
   const shown = item && textAt(item, counts);
+  const audioOwnsCount = item ? port.audioOwnsCount(item.id) : false;
 
   return {
     status,
@@ -116,12 +125,14 @@ export const useAthkarSession = (port: SessionPort): AthkarSession => {
         count,
         target: item.target,
         done: count >= item.target,
-        audioOwnsCount: port.audioOwnsCount(item.id),
+        audioOwnsCount,
       },
     next: nextIndex === null ? null : { text: textAt(items[nextIndex], counts).text },
     marks: positionMarks(items, counts, index),
     canUndo: count > 0,
+    canTap: item !== null && !audioOwnsCount && count < item.target,
     advancePending,
+    arrivals: port.arrivals,
     canStep: {
       previous: index !== null && index > 0,
       next: index !== null && index < items.length - 1,

@@ -151,7 +151,12 @@ const startAdvance = (get: Get, set: Set, athkarId: string) => {
       toCounts(now.currentProgress),
       from
     );
-    set({ advancePending: false, ...(next === null ? {} : placeAt(type, next)) });
+    if (next === null) return set({ advancePending: false });
+    set({
+      ...placeAt(type, next),
+      advancePending: false,
+      advanceArrivals: get().advanceArrivals + 1,
+    });
   });
 };
 
@@ -215,6 +220,7 @@ export const useAthkarStore = create<AthkarStore>()(
         },
         currentAthkarIndex: 0,
         advancePending: false,
+        advanceArrivals: 0,
         progressDay: null,
         currentType: ATHKAR_TYPE.MORNING,
         todayCompleted: {

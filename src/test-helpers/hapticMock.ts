@@ -7,6 +7,7 @@ export const HAPTIC: Record<HapticFeedback, ReturnType<typeof feedback>> = {
   [HAPTIC_FEEDBACK.LIGHT]: feedback(),
   [HAPTIC_FEEDBACK.MEDIUM]: feedback(),
   [HAPTIC_FEEDBACK.HEAVY]: feedback(),
+  [HAPTIC_FEEDBACK.RIGID]: feedback(),
   [HAPTIC_FEEDBACK.SELECTION]: feedback(),
   [HAPTIC_FEEDBACK.SUCCESS]: feedback(),
   [HAPTIC_FEEDBACK.WARNING]: feedback(),

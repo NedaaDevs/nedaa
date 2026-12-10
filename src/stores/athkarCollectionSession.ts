@@ -47,12 +47,15 @@ type CollectionSessionState = {
   places: Readonly<Record<string, CollectionPlace>>;
   /** The collection whose finished dhikr is held before the next one opens. */
   pending: string | null;
+  /** Counts each collection's own moves to the next dhikr, by its key. */
+  arrivals: Readonly<Record<string, number>>;
 };
 
 /** Where a collection's session is. Its counts stay in the store that saves them. */
 export const useAthkarCollectionSession = create<CollectionSessionState>()(() => ({
   places: {},
   pending: null,
+  arrivals: {},
 }));
 
 const { getState, setState } = useAthkarCollectionSession;
@@ -92,8 +95,11 @@ const startAdvance = (source: CollectionSource, from: number) => {
   advance.start(() => {
     const { items, counts } = readCollection(source);
     const next = nextOpenIndex(items, counts, from);
-    if (next === null) setState({ pending: null });
-    else placeAt(key, items, next);
+    if (next === null) return setState({ pending: null });
+    placeAt(key, items, next);
+    setState((state) => ({
+      arrivals: { ...state.arrivals, [key]: (state.arrivals[key] ?? 0) + 1 },
+    }));
   });
 };
 

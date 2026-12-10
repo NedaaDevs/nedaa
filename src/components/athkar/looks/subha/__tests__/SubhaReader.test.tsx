@@ -19,6 +19,8 @@ import type { AthkarSession } from "@/hooks/useAthkarSession";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
+import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
+import { clearHaptics, firedHaptics } from "@/test-helpers/hapticMock";
 import { dhikrTextBox, measureReaderRoom } from "@/test-helpers/readerRoom";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { SAMPLE_SESSION } from "@/utils/athkarSampleSession";
@@ -36,13 +38,18 @@ const sample = SAMPLE_SESSION.current!;
 
 type Over = Partial<NonNullable<AthkarSession["current"]>>;
 
-const sessionWith = (over: Over = {}, canUndo = true): AthkarSession => ({
-  ...SAMPLE_SESSION,
-  current: { ...sample, ...over },
-  canUndo,
-  add: jest.fn(),
-  undo: jest.fn(),
-});
+const sessionWith = (over: Over = {}, canUndo = true, advancePending = false): AthkarSession => {
+  const current = { ...sample, ...over };
+  return {
+    ...SAMPLE_SESSION,
+    current,
+    canUndo,
+    canTap: !current.audioOwnsCount && current.count < current.target,
+    advancePending,
+    add: jest.fn(),
+    undo: jest.fn(),
+  };
+};
 
 const renderReader = async (over: Partial<AthkarLookProps> = {}) => {
   const props: AthkarLookProps = {
@@ -254,5 +261,39 @@ describe("SubhaReader", () => {
         justifyContent: "center",
       });
     });
+  });
+});
+
+describe("SubhaReader's feel", () => {
+  beforeEach(clearHaptics);
+
+  it("gives a press a light tick", async () => {
+    const { props, user } = await renderReader();
+    await user.press(screen.getByTestId(SUBHA_READER_PART.TEXT));
+    expect(props.session.add).toHaveBeenCalledTimes(1);
+    expect(firedHaptics()).toEqual([HAPTIC_FEEDBACK.LIGHT]);
+  });
+
+  it("moves on from a finished dhikr at a press, with no success", async () => {
+    const session = sessionWith({ count: sample.target, done: true });
+    const { user } = await renderReader({ session });
+    await user.press(screen.getByTestId(SUBHA_READER_PART.TEXT));
+    expect(session.add).toHaveBeenCalledTimes(1);
+    expect(firedHaptics()).toEqual([]);
+  });
+
+  it("counts nothing and plays nothing for a press during the pause", async () => {
+    const session = sessionWith({ count: sample.target, done: true }, true, true);
+    const { user } = await renderReader({ session });
+    await user.press(screen.getByTestId(SUBHA_READER_PART.TEXT));
+    expect(session.add).not.toHaveBeenCalled();
+    expect(firedHaptics()).toEqual([]);
+  });
+
+  it("gives an undo its own feel", async () => {
+    const { props, user } = await renderReader();
+    await user.press(screen.getByRole("button", { name: t("athkar.session.undo") }));
+    expect(props.session.undo).toHaveBeenCalledTimes(1);
+    expect(firedHaptics()).toEqual([HAPTIC_FEEDBACK.RIGID]);
   });
 });

@@ -34,6 +34,7 @@ export const useHaptic = (feedbackType: HapticFeedback = HAPTIC_FEEDBACK.SELECTI
       [HAPTIC_FEEDBACK.LIGHT]: createHapticHandler(Haptics.ImpactFeedbackStyle.Light),
       [HAPTIC_FEEDBACK.MEDIUM]: createHapticHandler(Haptics.ImpactFeedbackStyle.Medium),
       [HAPTIC_FEEDBACK.HEAVY]: createHapticHandler(Haptics.ImpactFeedbackStyle.Heavy),
+      [HAPTIC_FEEDBACK.RIGID]: createHapticHandler(Haptics.ImpactFeedbackStyle.Rigid),
       [HAPTIC_FEEDBACK.SELECTION]:
         Platform.OS === "web" || !hapticsEnabled ? noop : Haptics.selectionAsync,
       [HAPTIC_FEEDBACK.SUCCESS]: createNotificationFeedback(

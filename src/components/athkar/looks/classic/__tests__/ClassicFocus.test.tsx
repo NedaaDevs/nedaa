@@ -17,6 +17,8 @@ import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
 import { useAthkarStore } from "@/stores/athkar";
 import { usePreferencesStore } from "@/stores/preferences";
+import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
+import { clearHaptics, firedHaptics } from "@/test-helpers/hapticMock";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { positionMarks, textAt, type SessionItem } from "@/utils/athkarSession";
 import { LTR_ISOLATE } from "@/utils/digits";
@@ -94,7 +96,9 @@ const sessionOf = ({
     next: place < TOTAL - 1 ? { text: keyText(textOf(place + 1)) } : null,
     marks: positionMarks(list, counts, place),
     canUndo: count > 0,
+    canTap: !audioOwnsCount && count < TARGET,
     advancePending: false,
+    arrivals: 0,
     canStep: { previous: place > 0, next: place < TOTAL - 1 },
     add: jest.fn(),
     addMany: jest.fn(),
@@ -277,6 +281,23 @@ describe("ClassicFocus", () => {
     expect(props.session.addMany).not.toHaveBeenCalled();
     expect(props.session.undo).not.toHaveBeenCalled();
   });
+
+  it.each([
+    [A11Y_ACTION.ACTIVATE, 4, HAPTIC_FEEDBACK.LIGHT],
+    [A11Y_ACTION.ACTIVATE, TARGET - 1, HAPTIC_FEEDBACK.SUCCESS],
+    [FOCUS_ACTION.ADD_MANY, TARGET - 3, HAPTIC_FEEDBACK.SUCCESS],
+    [FOCUS_ACTION.UNDO, 4, HAPTIC_FEEDBACK.RIGID],
+    [FOCUS_ACTION.NEXT, 4, HAPTIC_FEEDBACK.SELECTION],
+    [FOCUS_ACTION.PREVIOUS, 4, HAPTIC_FEEDBACK.SELECTION],
+  ])(
+    "plays the %s action's feel at a count of %i, as its gesture would",
+    async (name, count, feel) => {
+      await renderFocus({ count });
+      clearHaptics();
+      await run(name);
+      expect(firedHaptics()).toEqual([feel]);
+    }
+  );
 
   it("hints at the tap while a tap can count", async () => {
     const { view } = await renderFocus();

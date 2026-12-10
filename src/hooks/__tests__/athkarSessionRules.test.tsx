@@ -321,9 +321,10 @@ describe.each(SOURCES)("the session rules over $name", ({ seed, useSession, writ
     const { session, countAt, tap, pass } = await open();
     await tap();
     await act(() => session().undo());
+    expect(session().advancePending).toBe(false);
+    expect(session().canTap).toBe(true);
     await pass();
     expect(session().index).toBe(A);
-    expect(session().advancePending).toBe(false);
     expect(countAt(A)).toBe(0);
   });
 
@@ -364,6 +365,43 @@ describe.each(SOURCES)("the session rules over $name", ({ seed, useSession, writ
     await pass();
     expect(session().status).toBe(SESSION_STATUS.DONE);
     expect(session().index).toBeNull();
+  });
+
+  test("the session's own move counts an arrival; a move by hand does not", async () => {
+    const { session, tap, pass } = await open();
+    const before = session().arrivals;
+    await tap();
+    await pass();
+    expect(session().index).toBe(B);
+    expect(session().arrivals).toBe(before + 1);
+    await act(() => session().step(STEP.PREVIOUS));
+    await act(() => session().jumpTo(C));
+    expect(session().arrivals).toBe(before + 1);
+  });
+
+  test("a move by hand during the pause cancels it, and counts no arrival", async () => {
+    const { session, tap, pass } = await open();
+    const before = session().arrivals;
+    await tap();
+    await act(() => session().jumpTo(C));
+    await pass();
+    expect(session().index).toBe(C);
+    expect(session().arrivals).toBe(before);
+  });
+
+  test("a tap counts only on an unfinished dhikr, and the pause holds a finished one", async () => {
+    const { session, tap } = await open({ counts: [0, 2, 0] });
+    expect(session().canTap).toBe(true);
+    await tap();
+    expect(session().advancePending).toBe(true);
+    expect(session().current?.done).toBe(true);
+    expect(session().canTap).toBe(false);
+    await act(() => session().jumpTo(B));
+    expect(session().current?.done).toBe(false);
+    expect(session().canTap).toBe(true);
+    await act(() => session().jumpTo(A));
+    expect(session().current?.done).toBe(true);
+    expect(session().canTap).toBe(false);
   });
 
   test("a tap on a finished dhikr moves on after the pause", async () => {

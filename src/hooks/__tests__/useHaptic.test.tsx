@@ -24,6 +24,8 @@ const PLAYS: Record<HapticFeedback, () => void> = {
     expect(Haptics.impactAsync).toHaveBeenCalledWith(Haptics.ImpactFeedbackStyle.Medium),
   [HAPTIC_FEEDBACK.HEAVY]: () =>
     expect(Haptics.impactAsync).toHaveBeenCalledWith(Haptics.ImpactFeedbackStyle.Heavy),
+  [HAPTIC_FEEDBACK.RIGID]: () =>
+    expect(Haptics.impactAsync).toHaveBeenCalledWith(Haptics.ImpactFeedbackStyle.Rigid),
   [HAPTIC_FEEDBACK.SELECTION]: () => expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1),
   [HAPTIC_FEEDBACK.SUCCESS]: () =>
     expect(Haptics.notificationAsync).toHaveBeenCalledWith(

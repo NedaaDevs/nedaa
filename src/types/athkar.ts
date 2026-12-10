@@ -44,6 +44,8 @@ export type AthkarState = {
   currentAthkarIndex: number;
   /** A finished dhikr is held on screen before the next one opens. Taps do not count. */
   advancePending: boolean;
+  /** Counts the session's own moves to the next dhikr; a move by hand leaves it. */
+  advanceArrivals: number;
   /** The day the counts in memory belong to; null before the first load. */
   progressDay: number | null;
   lastMorningIndex: number;
