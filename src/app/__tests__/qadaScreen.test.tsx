@@ -19,11 +19,17 @@ import { QADA_ENTRY_STATUS, QADA_ENTRY_TYPE, QADA_SCREEN_PART } from "@/constant
 import { TOAST_KIND } from "@/constants/Toast";
 import { AppDirection, AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
-import { QadaDB, type DeletedQadaEntry, type QadaHistory } from "@/services/qada-db";
+import {
+  QadaDB,
+  type DeletedQadaEntry,
+  type EditedQadaEntry,
+  type QadaHistory,
+} from "@/services/qada-db";
 import { useAppStore } from "@/stores/app";
 import { useQadaStore } from "@/stores/qada";
 import { useToastStore } from "@/stores/toast";
 import { MIN_TARGET, controlProblems } from "@/test-helpers/controls";
+import { holdSheetsLeaving, modalProps } from "@/test-helpers/bottomSheetMock";
 import { growingDownColumns, hostNodesIn } from "@/test-helpers/text";
 import { ThemeProvider } from "@/test-helpers/theme";
 import { PHONE, WINDOW_ROWS, cappedSpan, setWindow } from "@/test-helpers/window";
@@ -83,6 +89,8 @@ const completeEntry = jest.fn(async (): Promise<number | null> => RECORDED_ID);
 const restoreDay = jest.fn(async () => true);
 const deleteEntryWithUndo = jest.fn(async (): Promise<DeletedQadaEntry | null> => null);
 const restoreDeletedEntry = jest.fn(async () => true);
+const updateEntry = jest.fn(async (): Promise<EditedQadaEntry | null> => null);
+const restoreEditedEntry = jest.fn(async () => true);
 const addMissed = jest.fn(async () => true);
 /** The ledger id a batch's record-all write returns. */
 const RECORDED_ALL_ID = 43;
@@ -102,6 +110,8 @@ const seed = (history: QadaHistory[], totals: { missed: number; completed: numbe
     restoreDay,
     deleteEntryWithUndo,
     restoreDeletedEntry,
+    updateEntry,
+    restoreEditedEntry,
     addMissed,
     completeSpecificEntry,
   });
@@ -1004,11 +1014,123 @@ const METRICS = {
   insets: { top: 0, left: 0, right: 0, bottom: 0 },
 };
 
+describe("editing a batch", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    useAppStore.setState({ locale: AppLocale.EN });
+    useToastStore.setState({ toast: null });
+    jest.mocked(QadaDB.getCompletions).mockResolvedValue([]);
+  });
+
+  const MISTYPED = row({ id: 4, count: 300, ramadan_year: 1447 });
+  const saveButton = () => screen.getByRole("button", { name: t("common.save") });
+  const editBatch = async (batch: QadaHistory, name: string) => {
+    seed([batch], { missed: batch.count, completed: 0 });
+    await renderBatches();
+    await userEvent.press(screen.getAllByRole("button", { name: opensWith(name) })[0]);
+    await userEvent.press(screen.getByRole("button", { name: t("qada.batch.edit") }));
+  };
+
+  it("opens the batch filled in and saves the change, with Undo", async () => {
+    const edited: EditedQadaEntry = {
+      entry: MISTYPED,
+      change: { count: 30, notes: null, ramadanYear: 1446 },
+      editedAt: new Date().toISOString(),
+    };
+    updateEntry.mockResolvedValueOnce(edited);
+    await editBatch(MISTYPED, ramadan(1447));
+
+    expect(screen.getByRole("radio", { name: ramadan(1447) })).toBeSelected();
+    expect(screen.getByText(t("qada.editBatch.daysLeft"))).toBeTruthy();
+    await userEvent.press(screen.getByRole("radio", { name: t("qada.days", { count: 30 }) }));
+    await userEvent.press(screen.getByRole("radio", { name: ramadan(1446) }));
+    await userEvent.press(saveButton());
+
+    expect(updateEntry).toHaveBeenCalledWith(MISTYPED, edited.change);
+    expect(addMissed).not.toHaveBeenCalled();
+    const toast = useToastStore.getState().toast;
+    expect(toast).toMatchObject({
+      message: t("qada.batch.edited"),
+      action: { label: t("athkar.session.undo") },
+    });
+    const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+    await act(async () => toast!.action!.onPress());
+    expect(restoreEditedEntry).toHaveBeenCalledWith(edited);
+    expect(announce).toHaveBeenLastCalledWith(t("a11y.qada.editUndone"));
+  });
+
+  it("keeps a batch's older Ramadan among the choices", async () => {
+    await editBatch({ ...MISTYPED, ramadan_year: 1440 }, ramadan(1440));
+
+    expect(screen.getByRole("radio", { name: ramadan(1440) })).toBeSelected();
+    expect(screen.getByRole("radio", { name: ramadan(1447) })).not.toBeSelected();
+  });
+
+  it("fills in a batch named in the reader's own words, and saves nothing unchanged", async () => {
+    const named = row({ id: 5, count: 3, notes: "Travel" });
+    await editBatch(named, "Travel");
+
+    expect(screen.getByRole("radio", { name: t("qada.addBatch.otherRamadan") })).toBeSelected();
+    const note = screen.getByLabelText(t("qada.notes"));
+    expect(note.props.value).toBe("Travel");
+    // The keyboard waits for a tap, so the filled-in sheet shows whole.
+    expect(note.props.autoFocus).toBe(false);
+    await userEvent.press(saveButton());
+
+    expect(updateEntry).not.toHaveBeenCalled();
+    expect(useToastStore.getState().toast).toBeNull();
+  });
+
+  it("says an edit could not be saved", async () => {
+    await editBatch(MISTYPED, ramadan(1447));
+    await userEvent.press(screen.getByRole("radio", { name: t("qada.days", { count: 30 }) }));
+    await userEvent.press(saveButton());
+
+    expect(useToastStore.getState().toast).toMatchObject({
+      kind: TOAST_KIND.ERROR,
+      message: t("qada.saveFailed"),
+    });
+  });
+});
+
 describe("the add sheet", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     useAppStore.setState({ locale: AppLocale.EN });
     seed([], { missed: 0, completed: 0 });
+  });
+
+  const addSheet = (onClose: () => void, open: boolean, batch: QadaHistory | null = null) => (
+    <SafeAreaProvider initialMetrics={METRICS}>
+      <ThemeProvider>
+        <AddBatchSheet open={open} onClose={onClose} batch={batch} />
+      </ThemeProvider>
+    </SafeAreaProvider>
+  );
+
+  // gorhom calls the onDismiss it held while open after the sheet slides away.
+  it("tells the screen once when the screen closes it", async () => {
+    const onClose = jest.fn();
+    holdSheetsLeaving(true);
+    const { rerender } = await render(addSheet(onClose, true));
+    const heldDismiss = modalProps.mock.lastCall?.[0].onDismiss;
+    await userEvent.press(screen.getByRole("button", { name: i18n.t("common.cancel") }));
+    await rerender(addSheet(onClose, false));
+    await act(() => heldDismiss?.());
+    holdSheetsLeaving(false);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens Add at one day after an edit is cancelled", async () => {
+    const onClose = jest.fn();
+    const batch = row({ id: 4, count: 7, ramadan_year: 1447 });
+    // The screen mounts the sheet closed; each opening seeds the form.
+    const { rerender } = await render(addSheet(onClose, false));
+    await rerender(addSheet(onClose, true, batch));
+    await userEvent.press(screen.getByRole("button", { name: i18n.t("common.cancel") }));
+    await rerender(addSheet(onClose, false, batch));
+    await rerender(addSheet(onClose, true));
+    expect(screen.getByRole("button", { name: t("qada.addBatch.add", { count: 1 }) })).toBeTruthy();
   });
 
   // The sheet stays on screen while it slides away, and its button still takes taps.

@@ -29,7 +29,13 @@ import { selectScreenshotSeed } from "@/screenshot-mode/useScreenshotSeed";
 import type { QadaSeed } from "@/screenshot-mode/presets/qada";
 
 // Types
-import type { DeletedQadaEntry, QadaHistory, QadaSettings } from "@/services/qada-db";
+import type {
+  DeletedQadaEntry,
+  EditedQadaEntry,
+  QadaEntryChange,
+  QadaHistory,
+  QadaSettings,
+} from "@/services/qada-db";
 
 import { AppLogger } from "@/utils/appLogger";
 // iOS widgets read the Qada tables directly, so each write asks WidgetKit to reload
@@ -139,6 +145,9 @@ export type QadaState = {
   completeAllEntries: () => Promise<boolean>;
   deleteEntryWithUndo: (id: number) => Promise<DeletedQadaEntry | null>;
   restoreDeletedEntry: (deleted: DeletedQadaEntry) => Promise<boolean>;
+  /** Rewrite an open batch as it was opened; resolves to what Undo needs, or null. */
+  updateEntry: (opened: QadaHistory, change: QadaEntryChange) => Promise<EditedQadaEntry | null>;
+  restoreEditedEntry: (edited: EditedQadaEntry) => Promise<boolean>;
   /** Unrecords a made-up day; it is owed again, on `batchId` while that batch is kept. */
   restoreDay: (completionId: number, batchId?: number) => Promise<boolean>;
   resetAll: () => Promise<boolean>;
@@ -480,6 +489,36 @@ export const useQadaStore = create<QadaState>()(
               "restoreDeletedEntry failed",
               error instanceof Error ? error : undefined
             );
+            return false;
+          }
+        },
+
+        updateEntry: async (opened, change) => {
+          try {
+            const edited = await QadaDB.updateEntry(opened, change);
+            if (edited) {
+              set(wrote);
+              reloadQadaWidgets();
+              await get().loadData();
+            }
+            return edited;
+          } catch (error) {
+            log.e("Store", "updateEntry failed", error instanceof Error ? error : undefined);
+            return null;
+          }
+        },
+
+        restoreEditedEntry: async (edited) => {
+          try {
+            const restored = await QadaDB.restoreEditedEntry(edited);
+            if (restored) {
+              set(wrote);
+              reloadQadaWidgets();
+              await get().loadData();
+            }
+            return restored;
+          } catch (error) {
+            log.e("Store", "restoreEditedEntry failed", error instanceof Error ? error : undefined);
             return false;
           }
         },

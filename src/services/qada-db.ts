@@ -503,6 +503,86 @@ const restoreDeletedEntry = (deleted: DeletedQadaEntry): Promise<boolean> =>
     return true;
   });
 
+/** What an edit sets on an open batch: its days left and the name it goes by. */
+export type QadaEntryChange = { count: number; notes: string | null; ramadanYear: number | null };
+
+export type EditedQadaEntry = {
+  /** The batch as it was before the edit. */
+  entry: QadaHistory;
+  change: QadaEntryChange;
+  editedAt: string;
+};
+
+/** Is the row still an open batch holding exactly these values, untouched since? */
+const stillHolds = (row: QadaHistory, held: QadaEntryChange, updatedAt: string) =>
+  row.type === QADA_ENTRY_TYPE.ADDED &&
+  row.status === QADA_ENTRY_STATUS.PENDING &&
+  row.updated_at === updatedAt &&
+  row.count === held.count &&
+  (row.notes ?? null) === held.notes &&
+  (row.ramadan_year ?? null) === held.ramadanYear;
+
+/**
+ * Rewrite an open batch, moving the days owed by the change in its days left.
+ * Refuses when the batch has changed since `opened` was read, as a recorded or
+ * returned day would, so the edit never writes over a count it did not see.
+ */
+const updateEntry = (
+  opened: QadaHistory,
+  change: QadaEntryChange
+): Promise<EditedQadaEntry | null> =>
+  sharedDb.run(async (db) => {
+    const entry = await db.getFirstAsync<QadaHistory>(
+      `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE id = ?;`,
+      [opened.id]
+    );
+    const totals = await getQadaFastWith(db);
+    const seen = {
+      count: opened.count,
+      notes: opened.notes ?? null,
+      ramadanYear: opened.ramadan_year ?? null,
+    };
+    if (!entry || !totals || !stillHolds(entry, seen, opened.updated_at) || change.count < 1)
+      return null;
+    const editedAt = new Date().toISOString();
+    await db.withTransactionAsync(async () => {
+      await db.runAsync(
+        `UPDATE ${QADA_HISTORY_TABLE} SET count = ?, notes = ?, ramadan_year = ?, updated_at = ? WHERE id = ?;`,
+        [change.count, change.notes, change.ramadanYear, editedAt, entry.id]
+      );
+      await updateQadaFastWith(
+        db,
+        Math.max(0, totals.total_missed + change.count - entry.count),
+        totals.total_completed
+      );
+    });
+    return { entry, change, editedAt };
+  });
+
+/** Put an edited batch back, unless a later write has changed it since. */
+const restoreEditedEntry = (edited: EditedQadaEntry): Promise<boolean> =>
+  sharedDb.run(async (db) => {
+    const { entry, change } = edited;
+    const row = await db.getFirstAsync<QadaHistory>(
+      `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE id = ?;`,
+      [entry.id]
+    );
+    const totals = await getQadaFastWith(db);
+    if (!row || !totals || !stillHolds(row, change, edited.editedAt)) return false;
+    await db.withTransactionAsync(async () => {
+      await db.runAsync(
+        `UPDATE ${QADA_HISTORY_TABLE} SET count = ?, notes = ?, ramadan_year = ?, updated_at = ? WHERE id = ?;`,
+        [entry.count, entry.notes ?? null, entry.ramadan_year ?? null, entry.updated_at, entry.id]
+      );
+      await updateQadaFastWith(
+        db,
+        Math.max(0, totals.total_missed + entry.count - change.count),
+        totals.total_completed
+      );
+    });
+    return true;
+  });
+
 /**
  * Get pending entries only
  */
@@ -710,6 +790,8 @@ export const QadaDB = {
   completeAllDaysFromEntry,
   deleteEntryWithUndo,
   restoreDeletedEntry,
+  updateEntry,
+  restoreEditedEntry,
   completeOneDayFromEntry,
   getNewestCompletionId,
   getCompletions,

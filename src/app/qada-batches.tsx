@@ -38,6 +38,7 @@ const QadaBatches = () => {
   const { rows: completions, failed: historyFailed, retry: rereadHistory } = useQadaCompletions();
   const [acting, setActing] = useState<QadaHistory | null>(null);
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<QadaHistory | null>(null);
   const light = useHaptic(HAPTIC_FEEDBACK.LIGHT);
 
   const entries = history.filter(({ status }) => status !== QADA_ENTRY_STATUS.DELETED).reverse();
@@ -157,8 +158,15 @@ const QadaBatches = () => {
         </SkyOccluder>
       </SkyScrollView>
 
-      <BatchActionsSheet batch={acting} onClose={() => setActing(null)} />
-      <AddBatchSheet open={adding} onClose={() => setAdding(false)} />
+      <BatchActionsSheet batch={acting} onClose={() => setActing(null)} onEdit={setEditing} />
+      <AddBatchSheet
+        open={adding || editing !== null}
+        batch={editing}
+        onClose={() => {
+          setAdding(false);
+          setEditing(null);
+        }}
+      />
     </ScreenSky>
   );
 };
