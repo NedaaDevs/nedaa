@@ -115,9 +115,12 @@ const QadaBatches = () => {
                   action={{ label: t("common.retry"), onPress: rereadHistory }}
                 />
               ) : completions === null ? null : completions.length === 0 ? (
-                <Text size="label" color="$mutedSky">
-                  {t("qada.noHistory")}
-                </Text>
+                // A finished batch alone is history enough.
+                finished.length === 0 ? (
+                  <Text size="label" color="$mutedSky">
+                    {t("qada.noHistory")}
+                  </Text>
+                ) : null
               ) : (
                 <ListGroup>
                   {completions.map((day) => {

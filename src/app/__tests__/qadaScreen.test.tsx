@@ -896,6 +896,19 @@ describe("Qada batches", () => {
     expect(await screen.findByText(t("qada.noHistory"))).toBeTruthy();
   });
 
+  // Removing a recorded day can send it to another batch, so a finished batch
+  // may have no recorded day left.
+  it("says no history only when nothing at all is made up", async () => {
+    jest.mocked(QadaDB.getCompletions).mockResolvedValue([]);
+    seed([DONE, OLDER], { missed: 3, completed: 2 });
+    await renderBatches();
+    await screen.findByText(DONE.notes!);
+    await act(async () => {});
+
+    expect(QadaDB.getCompletions).toHaveBeenCalled();
+    expect(screen.queryByText(t("qada.noHistory"))).toBeNull();
+  });
+
   it("says nothing about the history until it is read", async () => {
     let finish = (_rows: QadaHistory[]) => {};
     jest
