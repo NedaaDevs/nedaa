@@ -116,6 +116,7 @@ jest.mock("react-native-safe-area-context", () =>
 // The header reads the navigator for a route back; this one is handled by the screen.
 jest.mock("@/components/ui/screen-header/useBackDestination", () => ({
   useBackDestination: () => undefined,
+  useBackBehind: () => ({}),
 }));
 jest.mock("@/components/athkar/AudioOnboarding", () => ({ __esModule: true, default: () => null }));
 jest.mock("@/components/athkar/looks/registry", () =>

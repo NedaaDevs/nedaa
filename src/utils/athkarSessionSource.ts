@@ -1,46 +1,53 @@
 import type { Href } from "expo-router";
 
+import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import {
   ATHKAR_FOCUS_HREF,
-  FOCUS_PARAM,
+  COLLECTION_PARAM,
   SESSION_SOURCE,
+  type CollectionSource,
   type SessionSource,
 } from "@/constants/AthkarSession";
 
 export const DAILY_SOURCE: SessionSource = { kind: SESSION_SOURCE.DAILY };
 
-const collectionHref = (kind: string, id: number): Href => ({
-  pathname: ATHKAR_FOCUS_HREF,
-  params: { [FOCUS_PARAM.SOURCE]: kind, [FOCUS_PARAM.ID]: id },
+const collectionId = (source: CollectionSource): number =>
+  source.kind === SESSION_SOURCE.HISN ? source.categoryId : source.groupId;
+
+const withCollection = (pathname: string, source: CollectionSource): Href => ({
+  pathname,
+  params: { [COLLECTION_PARAM.SOURCE]: source.kind, [COLLECTION_PARAM.ID]: collectionId(source) },
 });
 
+/** Where a collection opens on its own screen. */
+export const collectionHref = (source: CollectionSource): Href =>
+  withCollection(BACK_DESTINATION.ATHKAR_COLLECTION.href, source);
+
 /** Where Focus opens on a source. */
-export const focusHref = (source: SessionSource): Href => {
-  switch (source.kind) {
-    case SESSION_SOURCE.DAILY:
-      return ATHKAR_FOCUS_HREF;
-    case SESSION_SOURCE.HISN:
-      return collectionHref(source.kind, source.categoryId);
-    case SESSION_SOURCE.CUSTOM:
-      return collectionHref(source.kind, source.groupId);
-  }
-};
+export const focusHref = (source: SessionSource): Href =>
+  source.kind === SESSION_SOURCE.DAILY
+    ? ATHKAR_FOCUS_HREF
+    : withCollection(ATHKAR_FOCUS_HREF, source);
 
 type RouteParams = Readonly<Record<string, string | string[] | undefined>>;
 
 const WHOLE_NUMBER = /^\d+$/;
 
-/** The source Focus was opened on; params that name no collection are the daily session. */
-export const parseSessionSource = (params: RouteParams): SessionSource => {
-  const raw = params[FOCUS_PARAM.ID];
-  if (typeof raw !== "string" || !WHOLE_NUMBER.test(raw)) return DAILY_SOURCE;
+/** The collection a route's params name; null when they name none. */
+export const parseCollectionSource = (params: RouteParams): CollectionSource | null => {
+  const raw = params[COLLECTION_PARAM.ID];
+  if (typeof raw !== "string" || !WHOLE_NUMBER.test(raw)) return null;
   const id = Number(raw);
-  switch (params[FOCUS_PARAM.SOURCE]) {
+  switch (params[COLLECTION_PARAM.SOURCE]) {
     case SESSION_SOURCE.HISN:
       return { kind: SESSION_SOURCE.HISN, categoryId: id };
     case SESSION_SOURCE.CUSTOM:
       return { kind: SESSION_SOURCE.CUSTOM, groupId: id };
     default:
-      return DAILY_SOURCE;
+      return null;
   }
 };
+
+/** The source Focus was opened on; params that name no collection are the daily session. */
+export const parseSessionSource = (params: RouteParams): SessionSource =>
+  parseCollectionSource(params) ?? DAILY_SOURCE;

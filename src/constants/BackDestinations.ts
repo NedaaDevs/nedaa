@@ -23,6 +23,13 @@ export const BACK_DESTINATION = {
     title: "athkar.session.focus.title",
     sky: true,
   },
+  // A collection belongs to My Athkar; its own name is the person's.
+  ATHKAR_COLLECTION: {
+    route: "athkar-collection",
+    href: "/athkar-collection",
+    title: "athkar.myAthkar",
+    sky: true,
+  },
   QADA: { route: "(tabs)/qada", href: "/qada", title: "qada.home.title", sky: true },
   QADA_BATCHES: {
     route: "qada-batches",

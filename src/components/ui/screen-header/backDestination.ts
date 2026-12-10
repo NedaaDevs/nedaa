@@ -77,6 +77,26 @@ const focusedNames = (route: NamedRoute): string[] => {
 export const chainFor = (root: NestedState, own: NavigatorState, key: string): NavigatorState[] =>
   chainTo(root, key) ?? [own, ...focusedChain(root)];
 
+/** The route `router.back()` lands on and the chain level that holds it. */
+const findBehind = (chain: readonly NavigatorState[], ownKey: string) => {
+  let key = ownKey;
+  for (const [level, state] of chain.entries()) {
+    const behind = routeBehind(state, key);
+    if (behind) return { level, behind };
+    const parent = chain[level + 1];
+    if (!parent) return undefined;
+    key = holderOf(parent, state).key;
+  }
+  return undefined;
+};
+
+/** The route a route is showing, down to the screen itself. */
+const focusedLeaf = (route: NamedRoute): NamedRoute => {
+  const nested = route.state;
+  if (!nested?.routes.length) return route;
+  return focusedLeaf(nested.routes[focusedIndex(nested)]);
+};
+
 /**
  * The screen `router.back()` lands on, as its file path under src/app. `chain` runs
  * from the screen's own navigator out to the root; a navigator with nothing behind
@@ -86,21 +106,23 @@ export const backDestination = (
   chain: readonly NavigatorState[],
   ownKey: string
 ): string | undefined => {
-  let key = ownKey;
-  for (const [level, state] of chain.entries()) {
-    const behind = routeBehind(state, key);
-    if (behind) {
-      const holders = chain
-        .slice(level + 1)
-        .map((parent, i) => holderOf(parent, chain[level + i]).name)
-        .reverse();
-      return [...holders, ...focusedNames(behind)]
-        .filter((name) => name !== ROOT_LAYOUT_ROUTE)
-        .join("/");
-    }
-    const parent = chain[level + 1];
-    if (!parent) return undefined;
-    key = holderOf(parent, state).key;
-  }
-  return undefined;
+  const found = findBehind(chain, ownKey);
+  if (!found) return undefined;
+  const { level, behind } = found;
+  const holders = chain
+    .slice(level + 1)
+    .map((parent, i) => holderOf(parent, chain[level + i]).name)
+    .reverse();
+  return [...holders, ...focusedNames(behind)]
+    .filter((name) => name !== ROOT_LAYOUT_ROUTE)
+    .join("/");
+};
+
+/** The key of the screen `router.back()` lands on. */
+export const backRouteKey = (
+  chain: readonly NavigatorState[],
+  ownKey: string
+): string | undefined => {
+  const found = findBehind(chain, ownKey);
+  return found && focusedLeaf(found.behind).key;
 };

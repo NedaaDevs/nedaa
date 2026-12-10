@@ -16,8 +16,8 @@ export type SessionStatus = (typeof SESSION_STATUS)[keyof typeof SESSION_STATUS]
 /** The Focus screen's route. */
 export const ATHKAR_FOCUS_HREF = "/athkar-focus";
 
-/** The search params that name the collection Focus opens; none is the daily session. */
-export const FOCUS_PARAM = { SOURCE: "source", ID: "id" } as const;
+/** The search params that name a collection; Focus with none is the daily session. */
+export const COLLECTION_PARAM = { SOURCE: "source", ID: "id" } as const;
 
 /** Count writes wait this long for taps to settle. */
 export const COUNT_WRITE_DELAY_MS = 300;

@@ -6,6 +6,7 @@ import { SESSION_SOURCE } from "@/constants/AthkarSession";
 import { AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { renderWithTheme } from "@/test-helpers/theme";
+import { collectionHref } from "@/utils/athkarSessionSource";
 import { PLAYER_STATE } from "@/types/athkar-audio";
 
 type Period = typeof ATHKAR_TYPE.MORNING | typeof ATHKAR_TYPE.EVENING;
@@ -37,16 +38,13 @@ jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/re
 jest.mock("@/hooks/useAthkarLookChooser", () => ({ useAthkarLookChooser: () => null }));
 jest.mock("@/hooks/useTabBarInset", () => ({ useTabBarInset: () => 0 }));
 jest.mock("@/services/athkar-player", () => ({ athkarPlayer: { stop: jest.fn() } }));
-jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn() }) }));
+const mockPush = jest.fn();
+jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock("@/components/athkar/session/AthkarSessionScreen", () => {
   const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
   return { AthkarSessionScreen: () => <Text>session-screen</Text> };
 });
 const mockGroup = { kind: SESSION_SOURCE.CUSTOM, groupId: 3 } as const;
-let mockTitle: string | null = "After prayer";
-jest.mock("@/hooks/useCollectionTitle", () => ({
-  useCollectionTitle: (source: unknown) => (source ? mockTitle : null),
-}));
 jest.mock("@/components/athkar/MyAthkarList", () => {
   const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
   return {
@@ -56,24 +54,9 @@ jest.mock("@/components/athkar/MyAthkarList", () => {
     ),
   };
 });
-jest.mock("@/components/athkar/session/CollectionSessionScreen", () => {
-  const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
-  return {
-    CollectionSessionScreen: ({
-      source,
-      title,
-      onBack,
-    }: {
-      source: typeof mockGroup;
-      title: string;
-      onBack: () => void;
-    }) => <Text onPress={onBack}>{`reader ${source.kind} ${source.groupId} ${title}`}</Text>,
-  };
-});
 
 const SESSION = "session-screen";
 const MY_ATHKAR = "my-athkar-list";
-const READER = `reader ${mockGroup.kind} ${mockGroup.groupId} After prayer`;
 
 const tab = (key: string) => screen.getByRole("tab", { name: i18n.t(key) });
 
@@ -83,7 +66,6 @@ describe("AthkarTabs", () => {
     mockPeriod = ATHKAR_TYPE.MORNING;
     mockSeedPeriod = null;
     mockStore.currentType = ATHKAR_TYPE.MORNING;
-    mockTitle = "After prayer";
   });
   afterEach(() => act(() => i18n.changeLanguage(AppLocale.EN)));
 
@@ -153,31 +135,14 @@ describe("AthkarTabs", () => {
     expect(tab("athkar.myAthkar").props.accessibilityState).toMatchObject({ selected: true });
   });
 
-  it("reads a collection in place of the list, and back returns to the list", async () => {
+  it("opens a collection on its own screen, and keeps the list under it", async () => {
     await renderWithTheme(<AthkarTabs />);
     await userEvent.press(tab("athkar.myAthkar"));
     await userEvent.press(screen.getByText(MY_ATHKAR));
 
-    const reader = screen.getByText(READER);
-    expect(screen.queryByText(MY_ATHKAR)).toBeNull();
-
-    await userEvent.press(reader);
+    expect(mockPush).toHaveBeenCalledWith(collectionHref(mockGroup));
     expect(screen.getByText(MY_ATHKAR)).toBeOnTheScreen();
-  });
-
-  it("closes a collection that is gone, so it does not reopen when it comes back", async () => {
-    const { rerender } = await renderWithTheme(<AthkarTabs />);
-    await userEvent.press(tab("athkar.myAthkar"));
-    await userEvent.press(screen.getByText(MY_ATHKAR));
-
-    mockTitle = null;
-    await rerender(<AthkarTabs />);
-    expect(screen.getByText(MY_ATHKAR)).toBeOnTheScreen();
-
-    mockTitle = "After prayer";
-    await rerender(<AthkarTabs />);
-    expect(screen.getByText(MY_ATHKAR)).toBeOnTheScreen();
-    expect(screen.queryByText(READER)).toBeNull();
+    expect(tab("athkar.myAthkar").props.accessibilityState).toMatchObject({ selected: true });
   });
 
   it("shows the session's period when a language without My Athkar takes its tab away", async () => {

@@ -1,6 +1,7 @@
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import {
   backDestination,
+  backRouteKey,
   chainFor,
   type NavigatorRoute,
   type NavigatorState,
@@ -103,6 +104,30 @@ describe("backDestination", () => {
     const app = stack("app", [alarm]);
 
     expect(backDestination([app, container(app)], alarm.key)).toBeUndefined();
+  });
+});
+
+describe("backRouteKey", () => {
+  it("keys the screen behind in the same stack", () => {
+    const collection = route("athkar-collection");
+    const editor = route("custom-athkar/[id]");
+    const app = stack("app", [route("(tabs)", tabs([home, tools], 1)), collection, editor]);
+
+    expect(backRouteKey([app, container(app)], editor.key)).toBe(collection.key);
+  });
+
+  it("keys the tab that was showing, not its navigator", () => {
+    const alarm = route("settings/alarm");
+    const app = stack("app", [route("(tabs)", tabs([home, tools], 1)), alarm]);
+
+    expect(backRouteKey([app, container(app)], alarm.key)).toBe(tools.key);
+  });
+
+  it("keys nothing behind a screen opened cold", () => {
+    const alarm = route("settings/alarm");
+    const app = stack("app", [alarm]);
+
+    expect(backRouteKey([app, container(app)], alarm.key)).toBeUndefined();
   });
 });
 
