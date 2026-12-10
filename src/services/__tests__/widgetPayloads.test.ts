@@ -28,6 +28,8 @@ jest.mock("@/utils/date", () => {
     timeZonedNow: () => new Date(epochGregorian),
     HijriNative: {
       today: () => ({ ...todayHijri }),
+      // Every moment falls on the mock's today.
+      fromTimestamp: () => ({ ...todayHijri }),
       toGregorian: (year: number, month: number, day: number) => {
         const offsetDays = serial({ year, month, day }) - todaySerial();
         const g = new Date(epochGregorian + offsetDays * 86400000);

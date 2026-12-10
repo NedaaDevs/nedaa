@@ -4,9 +4,9 @@ import { useTodayClock } from "@/hooks/useTodayClock";
 import { useAppStore } from "@/stores/app";
 import { useLocationStore } from "@/stores/location";
 import { usePreferencesStore } from "@/stores/preferences";
-import { HijriNative, type HijriDate } from "@/utils/date";
+import type { HijriDate } from "@/utils/date";
 import { localizeDigits } from "@/utils/digits";
-import { HIJRI_NO_OFFSET } from "@/utils/hijriAdjustment";
+import { hijriDateAtPlace } from "@/utils/hijriDay";
 import { dayLabelOf } from "@/utils/qadaDays";
 
 /** A Qada row's day: whether it is today, and how it reads. */
@@ -21,11 +21,7 @@ export const useQadaDayText = () => {
   const timezone = useLocationStore((state) => state.locationDetails.timezone);
   const now = useTodayClock();
 
-  // hijri-native reads Unix seconds.
-  const hijriAt = (ms: number): HijriDate => {
-    const date = HijriNative.fromTimestamp(Math.floor(ms / 1000), timezone);
-    return offset === HIJRI_NO_OFFSET ? date : HijriNative.addDays(date, offset);
-  };
+  const hijriAt = (ms: number): HijriDate => hijriDateAtPlace(new Date(ms), timezone, offset);
   const today = hijriAt(now.getTime());
 
   return (iso: string): QadaDayText => {

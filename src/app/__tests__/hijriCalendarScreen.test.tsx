@@ -49,7 +49,7 @@ import { useLocationStore } from "@/stores/location";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { usePreferencesStore } from "@/stores/preferences";
 import { controlProblems } from "@/test-helpers/controls";
-import { gregorianOf } from "@/test-helpers/hijriCalendarModel";
+import { gregorianOf, hijriCalendarModel } from "@/test-helpers/hijriCalendarModel";
 import { hijriDateRaw, hijriDateUrl, routesNamed } from "@/test-helpers/hijriDateRoute";
 import { fontSizeOf, hostNodesIn, styleOf } from "@/test-helpers/text";
 import { ThemeProvider } from "@/test-helpers/theme";
@@ -207,6 +207,30 @@ describe("Hijri calendar", () => {
     expect(screen.getByText(t("hijriCalendar.observances.whiteDays"))).toBeTruthy();
     expect(screen.queryByRole("button", { name: t("a11y.hijriCalendar.today") })).toBeNull();
     expect(controlProblems()).toEqual([]);
+  });
+
+  // Android's calendar throws on a place zone its time-zone data lacks, such
+  // as one newer than that data.
+  it("opens on the phone zone's today when the calendar cannot read the place's", async () => {
+    const place = useLocationStore.getState().locationDetails;
+    const read = hijriCalendarModel.fromTimestamp;
+    const unread = jest
+      .spyOn(hijriCalendarModel, "fromTimestamp")
+      .mockImplementation((seconds, timezone) => {
+        if (timezone !== deviceTimeZone()) throw new Error("Unknown time-zone ID");
+        return read(seconds, timezone);
+      });
+    useLocationStore.setState({ locationDetails: { ...place, timezone: "America/Ciudad_Juarez" } });
+
+    try {
+      await renderAt(TODAY);
+
+      expect(monthTitle(JUMADA_THANI)).toBeTruthy();
+      expect(selectedLabel()).toMatch(/^Tuesday 14 /);
+    } finally {
+      unread.mockRestore();
+      useLocationStore.setState({ locationDetails: place });
+    }
   });
 
   it("selects nothing in another month and comes back to today", async () => {

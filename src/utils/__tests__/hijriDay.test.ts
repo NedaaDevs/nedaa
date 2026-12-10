@@ -1,11 +1,17 @@
 import { RAMADAN_MONTH } from "@/constants/Hijri";
 import { gregorianOf, hijriCalendarModel } from "@/test-helpers/hijriCalendarModel";
 import { HIJRI_NO_OFFSET } from "@/utils/hijriAdjustment";
-import { hijriDateAt, isRamadanAt } from "@/utils/hijriDay";
+import { hijriDateAt, hijriDateAtPlace, isRamadanAt } from "@/utils/hijriDay";
 
 jest.mock("@/utils/date", () => ({
   ...jest.requireActual("@/utils/date"),
   HijriNative: jest.requireActual("@/test-helpers/hijriCalendarModel").hijriCalendarModel,
+}));
+const mockLogWarn = jest.fn();
+jest.mock("@/utils/appLogger", () => ({
+  AppLogger: {
+    create: () => ({ i: jest.fn(), w: (...args: unknown[]) => mockLogWarn(...args), e: jest.fn() }),
+  },
 }));
 
 const TZ = "UTC";
@@ -51,12 +57,52 @@ describe("isRamadanAt", () => {
     expect(isRamadanAt(firstOfRamadan, TZ, -1)).toBe(false);
   });
 
-  // Android's calendar throws on a zone it does not know; a caption must not.
-  it("counts a date the calendar cannot read as not Ramadan", () => {
+  // Android's calendar throws on a zone it does not know.
+  it("reads a place zone the calendar cannot read on the phone's zone", () => {
     jest.spyOn(hijriCalendarModel, "fromTimestamp").mockImplementationOnce(() => {
       throw new Error("Unknown time-zone ID");
     });
 
-    expect(isRamadanAt(firstOfRamadan, "Nowhere/Unknown", HIJRI_NO_OFFSET)).toBe(false);
+    expect(isRamadanAt(firstOfRamadan, "Nowhere/Unknown", HIJRI_NO_OFFSET)).toBe(true);
+  });
+});
+
+describe("hijriDateAtPlace", () => {
+  // The calendar throws on these zones and reads every other.
+  const UNREAD = ["Nowhere/First", "Nowhere/Second", "Nowhere/Third"];
+  const read = hijriCalendarModel.fromTimestamp;
+
+  beforeEach(() =>
+    jest.spyOn(hijriCalendarModel, "fromTimestamp").mockImplementation((seconds, timezone) => {
+      if (timezone && UNREAD.includes(timezone)) throw new Error("Unknown time-zone ID");
+      return read(seconds, timezone);
+    })
+  );
+  beforeEach(() => mockLogWarn.mockClear());
+  afterEach(() => jest.restoreAllMocks());
+
+  it("logs each zone it cannot read once", () => {
+    hijriDateAtPlace(firstOfRamadan, UNREAD[0], HIJRI_NO_OFFSET);
+    hijriDateAtPlace(lastOfRamadan, UNREAD[0], HIJRI_NO_OFFSET);
+    expect(mockLogWarn).toHaveBeenCalledTimes(1);
+
+    hijriDateAtPlace(firstOfRamadan, UNREAD[1], HIJRI_NO_OFFSET);
+    expect(mockLogWarn).toHaveBeenCalledTimes(2);
+  });
+
+  // hijri-native throws on a timestamp that is no number, in any zone.
+  it("does not count a moment that is no time against the zone", () => {
+    const noTime = new Date(Number.NaN);
+
+    expect(isRamadanAt(noTime, UNREAD[2], HIJRI_NO_OFFSET)).toBe(false);
+    expect(mockLogWarn).not.toHaveBeenCalled();
+
+    hijriDateAtPlace(firstOfRamadan, UNREAD[2], HIJRI_NO_OFFSET);
+    expect(mockLogWarn).toHaveBeenCalledTimes(1);
+  });
+
+  it("logs nothing for a zone the calendar reads", () => {
+    hijriDateAtPlace(firstOfRamadan, TZ, HIJRI_NO_OFFSET);
+    expect(mockLogWarn).not.toHaveBeenCalled();
   });
 });

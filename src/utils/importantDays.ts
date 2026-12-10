@@ -1,4 +1,5 @@
 import { HijriNative } from "@/utils/date";
+import { hijriDateAtPlace } from "@/utils/hijriDay";
 import { IMPORTANT_DAYS, type ImportantDayDef } from "@/constants/ImportantDays";
 
 export type NextOccurrence = {
@@ -22,10 +23,7 @@ export const nextHijriOccurrence = (args: {
   now?: Date;
 }): NextOccurrence => {
   const { hijriMonth, hijriDay, timezone, hijriDaysOffset = 0, now } = args;
-  const rawToday = now
-    ? HijriNative.fromTimestamp(Math.floor(now.getTime() / 1000), timezone)
-    : HijriNative.today(timezone);
-  const today = hijriDaysOffset !== 0 ? HijriNative.addDays(rawToday, hijriDaysOffset) : rawToday;
+  const today = hijriDateAtPlace(now ?? new Date(), timezone, hijriDaysOffset);
 
   const passedThisYear =
     today.month > hijriMonth || (today.month === hijriMonth && today.day > hijriDay);
