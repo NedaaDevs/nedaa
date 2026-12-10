@@ -1,6 +1,6 @@
 import { Text } from "react-native";
 import { usePathname } from "expo-router";
-import { userEvent, within } from "@testing-library/react-native";
+import { fireEvent, userEvent, within } from "@testing-library/react-native";
 import { act, renderRouter, screen } from "expo-router/testing-library";
 
 import config from "../../../../tamagui.config";
@@ -18,6 +18,7 @@ import { normalizeRoutePath } from "@/test-helpers/routeTree";
 import { ThemeProvider } from "@/test-helpers/theme";
 import { controlProblems } from "@/test-helpers/controls";
 import { fontSizeOf, hostNodesIn, lineRatioOf } from "@/test-helpers/text";
+import { PHONE, setWindow } from "@/test-helpers/window";
 
 // hijri-native is a native module; the header reads today's Hijri date from it.
 const mockFromTimestamp = jest.fn((_seconds: number, _timezone: string) => ({
@@ -177,6 +178,114 @@ describe("TodayHeader", () => {
       color: LIGHT.mutedSky.val,
     });
     expect(screen.getByText(PLACE)).toHaveStyle({ color: LIGHT.mutedSky.val });
+  });
+
+  describe("on a short window", () => {
+    const SE = { width: 375, height: 667 };
+    afterEach(() => setWindow(PHONE));
+
+    // The brand gives way so the cards start higher on a small phone.
+    it("drops the brand and sets both dates on one line", async () => {
+      await setWindow(SE);
+      await renderHeader();
+      const line = screen.getByTestId(TODAY_HEADER_PART.DATE_LINE);
+
+      expect(screen.queryByText(i18n.t("brand.name"))).toBeNull();
+      expect(line).toHaveStyle({ flexDirection: "row", flexWrap: "wrap" });
+      expect(within(line).getByRole("header")).toBeOnTheScreen();
+      expect(
+        within(line).getByText(
+          i18n.t("today.gregorianDate", { day: "Wednesday", date: "23 September 2026" })
+        )
+      ).toBeOnTheScreen();
+    });
+
+    // Real windows on both sides of Tamagui's `short` query (≤820 pt high).
+    const BRAND_BY_WINDOW = [
+      { window: "iPhone SE", height: 667, short: true },
+      { window: "iPhone 13 mini", height: 812, short: true },
+      { window: "the short query's edge", height: 820, short: true },
+      { window: "one point over the edge", height: 821, short: false },
+      { window: "iPhone 16e", height: 844, short: false },
+      { window: "iPhone 16 Plus", height: 932, short: false },
+      // Android's adjustResize takes the keyboard off the window's height.
+      { window: "a 932 pt phone with the keyboard open", height: 600, short: true },
+    ];
+
+    it.each(BRAND_BY_WINDOW)(
+      "on $window ($height pt) the header is short: $short",
+      async ({ height, short }) => {
+        await setWindow({ width: 390, height });
+        await renderHeader();
+
+        expect(screen.queryByText(i18n.t("brand.name")) === null).toBe(short);
+        expect(screen.getByTestId(TODAY_HEADER_PART.DATE_LINE)).toHaveStyle({
+          flexDirection: short ? "row" : "column",
+        });
+      }
+    );
+
+    /** Lays the header out at `line` wide, with each date at its own width. */
+    const layOutAt = (line: number, hijri: number, gregorian: number) =>
+      act(() => {
+        const at = (testID: string, width: number) =>
+          fireEvent(screen.getByTestId(testID), "layout", {
+            nativeEvent: { layout: { x: 0, y: 0, width, height: 24 } },
+          });
+        at(TODAY_HEADER_PART.HEADER, line);
+        at(TODAY_HEADER_PART.HIJRI, hijri);
+        at(TODAY_HEADER_PART.GREGORIAN, gregorian);
+      });
+
+    const separator = () =>
+      screen.queryByTestId(TODAY_HEADER_PART.SEPARATOR, { includeHiddenElements: true });
+
+    // Arabic, or a larger text size, can make the two dates overrun one line.
+    it("drops the dot and gives the Gregorian date its own line when the dates wrap", async () => {
+      await setWindow(SE);
+      await renderHeader();
+
+      await layOutAt(343, 190, 170);
+
+      expect(separator()).toBeNull();
+      expect(screen.getByTestId(TODAY_HEADER_PART.GREGORIAN_LINE)).toHaveStyle({
+        flexBasis: "100%",
+      });
+    });
+
+    it("joins the dates with the dot again once they fit one line", async () => {
+      await setWindow(SE);
+      await renderHeader();
+      await layOutAt(343, 190, 170);
+
+      await layOutAt(343, 120, 170);
+
+      expect(separator()).toBeOnTheScreen();
+      expect(screen.getByTestId(TODAY_HEADER_PART.GREGORIAN_LINE)).not.toHaveStyle({
+        flexBasis: "100%",
+      });
+    });
+
+    // Before the first layout nothing says the dates fit, so no dot can sit alone.
+    it("draws no dot and stacks the dates until the header is measured", async () => {
+      await setWindow(SE);
+      await renderHeader();
+
+      expect(separator()).toBeNull();
+      expect(screen.getByTestId(TODAY_HEADER_PART.GREGORIAN_LINE)).toHaveStyle({
+        flexBasis: "100%",
+      });
+    });
+
+    // The joining dot is drawn, not read: the header and the date are spoken.
+    it("hides the joining dot from screen readers", async () => {
+      await setWindow(SE);
+      await renderHeader();
+      await layOutAt(343, 120, 170);
+
+      expect(screen.queryByText("·")).toBeNull();
+      expect(screen.getByText("·", { includeHiddenElements: true })).toBeTruthy();
+    });
   });
 
   // One quiet line under the Gregorian date: city and country together.

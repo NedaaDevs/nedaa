@@ -71,8 +71,8 @@ const toDate = (date: HijriDate) => toCalendar(hijriDateParams(date));
 
 /**
  * Today's occasions under Today's cards, drawn as the calendar draws them.
- * Every one that falls today gets its row: the list's days fall on distinct
- * dates now, and one added on a date already listed must still show.
+ * Every occasion that falls today gets its own row, so two listed on one date
+ * both show.
  */
 export const TodayOccasion = () => {
   const { t } = useTranslation();
