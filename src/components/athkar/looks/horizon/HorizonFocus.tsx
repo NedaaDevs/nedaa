@@ -114,7 +114,7 @@ export const HorizonFocus = ({ period, close, audio, ...rules }: AthkarFocusProp
           />
         </View>
         <Box minHeight="$6" paddingHorizontal="$5">
-          {stage.hinting && <FocusSideMarks visible={stage.hintVisible} />}
+          {stage.hinting && <FocusSideMarks visible={stage.hintVisible} {...stage.hintSides} />}
         </Box>
 
         <FocusPager stage={stage} />

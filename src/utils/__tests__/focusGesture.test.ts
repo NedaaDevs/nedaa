@@ -26,7 +26,6 @@ const release = (over: Partial<Release>): Release => ({
   dy: 0,
   vx: 0,
   vy: 0,
-  elapsedMs: 100,
   width: WIDTH,
   rtl: false,
   canPrevious: true,
@@ -121,21 +120,22 @@ describe("holdAmount", () => {
 });
 
 describe("releaseOutcome", () => {
-  it("counts a still touch lifted within the tap time", () => {
-    expect(releaseOutcome(release({ dx: 6, dy: 6, elapsedMs: 240 }))).toBe(FOCUS_OUTCOME.TAP);
+  it("counts a still touch within the slop", () => {
+    expect(releaseOutcome(release({ dx: 6, dy: 6 }))).toBe(FOCUS_OUTCOME.TAP);
   });
 
-  it("adds nothing for a still touch lifted after the tap time", () => {
-    expect(releaseOutcome(release({ elapsedMs: FOCUS_GESTURE.TAP_MAX_MS }))).toBe(
-      FOCUS_OUTCOME.TAP
-    );
-    expect(releaseOutcome(release({ elapsedMs: FOCUS_GESTURE.TAP_MAX_MS + 1 }))).toBe(
-      FOCUS_OUTCOME.NONE
-    );
+  it("counts a still touch whose hold has not landed, however late its lift is handled", () => {
+    // A landed hold leaves the touch HELD; one still pending has added nothing.
+    expect(releaseOutcome(release({ mode: FOCUS_MODE.PENDING }))).toBe(FOCUS_OUTCOME.TAP);
+    expect(releaseOutcome(release({ mode: FOCUS_MODE.HELD }))).toBe(FOCUS_OUTCOME.NONE);
+  });
+
+  it("counts no press while the count is closed", () => {
+    expect(releaseOutcome(release({ canTap: false }))).toBe(FOCUS_OUTCOME.NONE);
   });
 
   it("never counts a touch that locked a direction", () => {
-    const quick = { dx: 0, dy: 0, elapsedMs: 50 };
+    const quick = { dx: 0, dy: 0 };
     expect(releaseOutcome(release({ ...quick, mode: FOCUS_MODE.SIDE }))).toBe(FOCUS_OUTCOME.NONE);
     expect(releaseOutcome(release({ ...quick, mode: FOCUS_MODE.DOWN }))).toBe(FOCUS_OUTCOME.NONE);
     expect(releaseOutcome(release({ ...quick, mode: FOCUS_MODE.DEAD }))).toBe(FOCUS_OUTCOME.NONE);
@@ -143,13 +143,13 @@ describe("releaseOutcome", () => {
   });
 
   it("moves to the next or the previous dhikr on a committed side drag", () => {
-    const side = { mode: FOCUS_MODE.SIDE, elapsedMs: 300 };
+    const side = { mode: FOCUS_MODE.SIDE };
     expect(releaseOutcome(release({ ...side, dx: -0.5 * WIDTH }))).toBe(FOCUS_OUTCOME.NEXT);
     expect(releaseOutcome(release({ ...side, dx: 0.5 * WIDTH }))).toBe(FOCUS_OUTCOME.PREVIOUS);
   });
 
   it("hits the edge when the session has no dhikr that way", () => {
-    const side = { mode: FOCUS_MODE.SIDE, elapsedMs: 300 };
+    const side = { mode: FOCUS_MODE.SIDE };
     expect(releaseOutcome(release({ ...side, dx: -0.5 * WIDTH, canNext: false }))).toBe(
       FOCUS_OUTCOME.EDGE_NEXT
     );
@@ -159,7 +159,7 @@ describe("releaseOutcome", () => {
   });
 
   it("undoes on a committed downward drag", () => {
-    const down = { mode: FOCUS_MODE.DOWN, elapsedMs: 300 };
+    const down = { mode: FOCUS_MODE.DOWN };
     expect(releaseOutcome(release({ ...down, dy: FOCUS_GESTURE.UNDO_AT }))).toBe(
       FOCUS_OUTCOME.UNDO
     );

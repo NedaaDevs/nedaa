@@ -37,7 +37,7 @@ export const ClassicFocus = ({ period, close, audio, ...rules }: AthkarFocusProp
           </HStack>
         </FocusPlace>
         <Box minHeight="$6" paddingHorizontal="$5">
-          {stage.hinting && <FocusSideMarks visible={stage.hintVisible} />}
+          {stage.hinting && <FocusSideMarks visible={stage.hintVisible} {...stage.hintSides} />}
         </Box>
 
         <FocusPager stage={stage} />

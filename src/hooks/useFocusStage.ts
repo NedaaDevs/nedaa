@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useWindowDimensions, type AccessibilityActionEvent } from "react-native";
 import { useTranslation } from "react-i18next";
 
@@ -43,9 +43,11 @@ export type FocusStage = {
   width: number;
   isRTL: boolean;
   reduceMotion: boolean;
-  /** The first-visit hint is drawn, until the first touch. */
+  /** The first-visit hint is drawn, until the first move to another dhikr. */
   hintVisible: boolean;
   hinting: boolean;
+  /** The moves the hint marks: those open from the place Focus opened on. */
+  hintSides: AthkarSession["canStep"];
   /** Taps counted so far; each one landed at the gesture's point. */
   taps: number;
   /** The session position shows: after a move, and at an edge. */
@@ -76,6 +78,9 @@ export type FocusStage = {
 
 type Options = Pick<AthkarFocusProps, "session" | "hintSeen" | "onHintSeen" | "onStep">;
 
+type Opened = { place: number; sides: AthkarSession["canStep"] };
+const NO_SIDES: AthkarSession["canStep"] = { previous: false, next: false };
+
 /** The place and count last drawn, and what was said for them. */
 type Said = { place: number; count: number; line: string | null };
 
@@ -104,9 +109,14 @@ export const useFocusStage = ({
   const canUndo = !locked && session.canUndo;
   const room = locked ? 0 : holdAmount(count, target);
 
-  // The hint is drawn on a first visit only, and goes at the first touch.
+  // The hint is drawn on a first visit only, until the first move to another dhikr.
   const [hinting] = useState(!hintSeen);
-  const [touched, setTouched] = useState(false);
+  // The place Focus opened on and the moves open from it, once it has one.
+  const [opened, setOpened] = useState<Opened | null>(null);
+  if (opened === null && current) setOpened({ place, sides: session.canStep });
+  const [moved, setMoved] = useState(false);
+  if (!moved && opened !== null && place !== opened.place) setMoved(true);
+  const told = useRef(false);
   const [taps, setTaps] = useState(0);
   const [edgeTry, setEdgeTry] = useState<{ by: StepDirection; place: number } | null>(null);
   // The line belongs to the place it was tried on, and goes with it.
@@ -122,11 +132,11 @@ export const useFocusStage = ({
     return () => clearTimeout(timer);
   }, [edgeTry]);
 
-  const touch = () => {
-    if (touched) return;
-    setTouched(true);
-    if (hinting) onHintSeen();
-  };
+  useEffect(() => {
+    if (!moved || !hinting || told.current) return;
+    told.current = true;
+    onHintSeen();
+  }, [moved, hinting, onHintSeen]);
 
   // Text not yet measured holds its zone: a drag down there is no undo.
   const fits = current ? tall[current.textId] === false : true;
@@ -143,7 +153,6 @@ export const useFocusStage = ({
     left: target - count,
     arrivals: session.arrivals,
     scrollZone: fits ? null : textZone,
-    onTouch: touch,
     onTap: () => {
       setTaps((n) => n + 1);
       session.add();
@@ -245,7 +254,8 @@ export const useFocusStage = ({
     isRTL,
     reduceMotion,
     hinting,
-    hintVisible: !touched,
+    hintVisible: !moved,
+    hintSides: opened?.sides ?? NO_SIDES,
     taps,
     placeVisible: placeShown || edge !== null,
     figures: ratioText(place + 1, items.length),

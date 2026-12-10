@@ -6,7 +6,7 @@ import { HORIZON_ARC_PART } from "@/components/athkar/looks/horizon/HorizonArc";
 import { HORIZON_FOCUS_PART, HorizonFocus } from "@/components/athkar/looks/horizon/HorizonFocus";
 import { HORIZON_ORB_PART } from "@/components/athkar/looks/horizon/HorizonOrb";
 import type { AthkarFocusProps } from "@/components/athkar/looks/types";
-import { FOCUS_STAGE_PART } from "@/components/athkar/session/FocusStage";
+import { FOCUS_PLACE_REST, FOCUS_STAGE_PART } from "@/components/athkar/session/FocusStage";
 import { HORIZON_BLOOM, HORIZON_ORB } from "@/constants/AthkarHorizon";
 import { AppLocale } from "@/enums/app";
 import type { AthkarSession } from "@/hooks/useAthkarSession";
@@ -111,6 +111,16 @@ describe("HorizonFocus", () => {
     const before = discScale();
     await view.rerender(<HorizonFocus {...props} session={sessionAt(9)} />);
     expect(discScale()).toBeLessThan(before);
+  });
+
+  it("keeps the arc and the figures drawn faintly at rest", async () => {
+    await renderFocus();
+    expect(screen.getByTestId(FOCUS_STAGE_PART.PLACE, hidden)).toHaveStyle({
+      opacity: FOCUS_PLACE_REST,
+    });
+    expect(screen.getByTestId(HORIZON_FOCUS_PART.FIGURES, hidden)).toHaveStyle({
+      opacity: FOCUS_PLACE_REST,
+    });
   });
 
   it("draws the session on the sun's arc, with the place in figures", async () => {

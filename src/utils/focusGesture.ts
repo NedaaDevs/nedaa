@@ -55,23 +55,20 @@ export type Release = {
   dy: number;
   vx: number;
   vy: number;
-  elapsedMs: number;
   width: number;
   rtl: boolean;
   canPrevious: boolean;
   canNext: boolean;
-  /** False while audio owns the count. */
+  /** False when a tap counts nothing: audio owns the count, or it is full. */
   canTap: boolean;
   canUndo: boolean;
 };
 
 /** What a lifted touch does. */
 export const releaseOutcome = (release: Release): FocusOutcome => {
-  const { mode, dx, dy, vx, vy, elapsedMs, width, rtl, canPrevious, canNext, canTap, canUndo } =
-    release;
-  if (mode === FOCUS_MODE.PENDING) {
-    return canTap && elapsedMs <= FOCUS_GESTURE.TAP_MAX_MS ? FOCUS_OUTCOME.TAP : FOCUS_OUTCOME.NONE;
-  }
+  const { mode, dx, dy, vx, vy, width, rtl, canPrevious, canNext, canTap, canUndo } = release;
+  // A landed hold leaves the touch HELD, so one still pending has added nothing.
+  if (mode === FOCUS_MODE.PENDING) return canTap ? FOCUS_OUTCOME.TAP : FOCUS_OUTCOME.NONE;
   if (mode === FOCUS_MODE.SIDE) {
     const step = sideStep(dx, vx, width, rtl);
     if (step === null) return FOCUS_OUTCOME.NONE;

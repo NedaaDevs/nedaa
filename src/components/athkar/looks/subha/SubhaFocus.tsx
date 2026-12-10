@@ -44,7 +44,7 @@ export const SubhaFocus = ({ period, close, audio, ...rules }: AthkarFocusProps)
           </VStack>
         </FocusPlace>
         <Box minHeight="$6" marginTop="$10" paddingHorizontal="$5">
-          {stage.hinting && <FocusSideMarks visible={stage.hintVisible} />}
+          {stage.hinting && <FocusSideMarks visible={stage.hintVisible} {...stage.hintSides} />}
         </Box>
 
         <FocusPager stage={stage} />

@@ -17,7 +17,7 @@ import { RTLProvider } from "@/contexts/RTLContext";
 
 import { AppMode } from "@/enums/app";
 
-import { TAB_GROUP } from "@/constants/BackDestinations";
+import { BACK_DESTINATION, TAB_GROUP } from "@/constants/BackDestinations";
 import { fontLanguageOf } from "@/constants/Fonts";
 import { Face } from "@/components/ui/text/face";
 import { ONBOARDING_PATH } from "@/constants/Onboarding";
@@ -115,6 +115,11 @@ function AppShell({ launchedByAlert }: { launchedByAlert: boolean }) {
               <OnboardingGate path={gatePath}>
                 <Stack screenOptions={{ headerShown: false }} screenLayout={rootScreenLayout}>
                   <Stack.Screen name={TAB_GROUP} />
+                  {/* Focus counts by swipes; iOS's edge swipe would close it. */}
+                  <Stack.Screen
+                    name={BACK_DESTINATION.ATHKAR_FOCUS.route}
+                    options={{ gestureEnabled: false }}
+                  />
                 </Stack>
               </OnboardingGate>
             </AlertLaunchContext>

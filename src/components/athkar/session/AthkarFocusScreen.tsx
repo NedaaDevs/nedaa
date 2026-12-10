@@ -87,6 +87,11 @@ const FocusScreen = ({
   // A session that ends here is said aloud; focus reads one opened finished.
   const [wasReady, setWasReady] = useState(false);
   if (status === SESSION_STATUS.READY && !wasReady) setWasReady(true);
+  // Finishing here, with or without a move, has used what the hint shows.
+  const finishedHere = wasReady && status === SESSION_STATUS.DONE;
+  useEffect(() => {
+    if (finishedHere && !hintSeen) markHintSeen();
+  }, [finishedHere, hintSeen, markHintSeen]);
 
   const close = (
     <FocusControl
