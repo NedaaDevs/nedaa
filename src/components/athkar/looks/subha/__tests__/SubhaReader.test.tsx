@@ -1,3 +1,5 @@
+import { StyleSheet } from "react-native";
+import { EDGE_FADE_LENGTH, EDGE_FADE_PART } from "@/components/ui/edge-fade-scroll";
 import { screen, userEvent, within } from "@testing-library/react-native";
 
 import { SUBHA_KNOTS_PART } from "@/components/athkar/looks/subha/SubhaKnots";
@@ -102,6 +104,15 @@ describe("SubhaReader", () => {
       <SubhaReader session={sessionWith({ textId: `${sample.textId}-next` })} {...props} />
     );
     expect(screen.getByTestId(SUBHA_READER_PART.SCROLL)).not.toBe(before);
+  });
+
+  it("fades a long text at the scroll's edges, clear of the count", async () => {
+    await renderReader();
+    const scroll = screen.getByTestId(SUBHA_READER_PART.SCROLL);
+    expect(screen.getByTestId(EDGE_FADE_PART.MASK)).toContainElement(scroll);
+    const content = StyleSheet.flatten(scroll.props.contentContainerStyle);
+    expect(content.paddingTop).toBeGreaterThanOrEqual(EDGE_FADE_LENGTH);
+    expect(content.paddingBottom).toBeGreaterThanOrEqual(EDGE_FADE_LENGTH);
   });
 
   it("counts a repeat when the dhikr is pressed", async () => {

@@ -52,7 +52,6 @@ jest.mock("react-i18next", () => ({
 }));
 
 // The font context reads the locale from the app store, which persists to SQLite.
-jest.mock("@/contexts/FontContext", () => ({ useFontFamily: () => "IBMPlexSansArabic-Regular" }));
 
 jest.mock("@/components/ui/screen-header", () => ({
   ScreenHeader: (props: Props) => mockScreenHeader(props),

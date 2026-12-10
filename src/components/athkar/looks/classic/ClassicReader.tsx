@@ -1,4 +1,4 @@
-import { ScrollView, StyleSheet } from "react-native";
+import { StyleSheet } from "react-native";
 import { useTranslation } from "react-i18next";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { Headphones } from "lucide-react-native";
@@ -10,6 +10,7 @@ import type { AthkarLookProps } from "@/components/athkar/looks/types";
 import { NextDhikr } from "@/components/athkar/session/NextDhikr";
 import { Box } from "@/components/ui/box";
 import { Button } from "@/components/ui/button";
+import { EdgeFadeScrollView } from "@/components/ui/edge-fade-scroll";
 import { HStack } from "@/components/ui/hstack";
 import { Icon } from "@/components/ui/icon";
 import { ListRow } from "@/components/ui/list-row";
@@ -87,7 +88,7 @@ export const ClassicReader = ({
         </HStack>
 
         {/* Keyed so each dhikr opens at the top of its text. */}
-        <ScrollView
+        <EdgeFadeScrollView
           key={current.textId}
           testID={CLASSIC_READER_PART.TEXT_SCROLL}
           style={styles.scroll}
@@ -99,7 +100,7 @@ export const ClassicReader = ({
               <AthkarTextDisplay text={current.text} size="headline" fontWeight="500" color="$fg" />
             </Animated.View>
           </Box>
-        </ScrollView>
+        </EdgeFadeScrollView>
 
         <CountRing
           count={count}

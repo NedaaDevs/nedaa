@@ -1,4 +1,4 @@
-import { ScrollView, StyleSheet } from "react-native";
+import { StyleSheet } from "react-native";
 import { useTranslation } from "react-i18next";
 
 import AthkarTextDisplay from "@/components/athkar/AthkarTextDisplay";
@@ -10,6 +10,7 @@ import type { AthkarLookProps } from "@/components/athkar/looks/types";
 import { ReaderCount } from "@/components/athkar/session/ReaderCount";
 import { ReaderFoot } from "@/components/athkar/session/ReaderFoot";
 import { SessionFigures } from "@/components/athkar/session/SessionFigures";
+import { EdgeFadeScrollView } from "@/components/ui/edge-fade-scroll";
 import { SpokenStatus } from "@/components/ui/live-region";
 import { Pressable } from "@/components/ui/pressable";
 import { VStack } from "@/components/ui/vstack";
@@ -69,15 +70,15 @@ export const SubhaReader = ({
           accessibilityState={{ disabled: locked }}
           onPress={locked ? undefined : reader.add}>
           {/* Keyed: a group's next text opens at its top. */}
-          <ScrollView
+          <EdgeFadeScrollView
             key={current.textId}
             testID={SUBHA_READER_PART.SCROLL}
             style={styles.scroll}
             contentContainerStyle={styles.scrollContent}
             showsVerticalScrollIndicator={false}>
             <AthkarTextDisplay text={current.text} size="headline" fontWeight="500" color="$fg" />
-          </ScrollView>
-          <VStack marginTop="$4" pointerEvents="none">
+          </EdgeFadeScrollView>
+          <VStack pointerEvents="none">
             {/* Keyed: a new dhikr starts on a fresh string. */}
             <SubhaString
               key={current.item.id}
