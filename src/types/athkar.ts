@@ -4,6 +4,9 @@ import type { PlayerState } from "@/types/athkar-audio";
 
 export type AthkarType = (typeof ATHKAR_TYPE)[keyof typeof ATHKAR_TYPE];
 
+/** A daily session: morning or evening. */
+export type AthkarSessionType = typeof ATHKAR_TYPE.MORNING | typeof ATHKAR_TYPE.EVENING;
+
 export type AthkarGroupInfo = {
   texts: string[];
   audioIds: string[];
@@ -50,7 +53,7 @@ export type AthkarState = {
   progressDay: number | null;
   lastMorningIndex: number;
   lastEveningIndex: number;
-  currentType: Exclude<AthkarType, "all">;
+  currentType: AthkarSessionType;
   shortVersion: boolean;
   /** The Focus gesture marks have been shown and touched away. */
   focusHintSeen: boolean;
@@ -117,23 +120,24 @@ export type AthkarActions = {
   setEveningAthkarList: (list: Athkar[]) => void;
   incrementCount: (athkarId: string, skipAutoMove?: boolean) => void;
   incrementCountBy: (athkarId: string, by: number) => void;
-  decrementCount: (athkarId: string) => void;
+  /** With `day`, an undo for that day only: on another it does nothing. */
+  decrementCount: (athkarId: string, day?: number) => void;
   markFocusHintSeen: () => void;
   setLook: (look: AthkarLookId) => void;
   setGroupOrder: (groupOrder: AthkarGroupOrder) => void;
-  findOptimalAthkarIndex: (type: Exclude<AthkarType, "all">) => number;
+  findOptimalAthkarIndex: (type: AthkarSessionType) => number;
   moveToNext: () => void;
   moveToPrevious: () => void;
   setCurrentAthkarIndex: (index: number) => void;
   /** Moves to a dhikr of the current period. An index outside the list changes nothing. */
   jumpToIndex: (index: number) => void;
-  setCurrentType: (type: Exclude<AthkarType, "all">) => void;
+  setCurrentType: (type: AthkarSessionType) => void;
   toggleAutoMove: () => void;
   toggleShowStreak: () => void;
   toggleShowTranslation: () => void;
   toggleShortVersion: () => void;
-  updateLastIndex: (type: Exclude<AthkarType, "all">, index: number) => void;
-  getLastIndex: (type: Exclude<AthkarType, "all">) => number;
+  updateLastIndex: (type: AthkarSessionType, index: number) => void;
+  getLastIndex: (type: AthkarSessionType) => number;
 
   // Asynchronous
   initializeStore: () => Promise<void>;
@@ -143,7 +147,7 @@ export type AthkarActions = {
   /** Writes the pending counts at once, for when the app or the screen goes away. */
   flushCounts: () => Promise<void>;
   updateAthkarLists: (morningList: Athkar[], eveningList: Athkar[]) => Promise<void>;
-  initializeSession: (type: Exclude<AthkarType, "all">) => Promise<void>;
+  initializeSession: (type: AthkarSessionType) => Promise<void>;
   loadTodayProgress: () => Promise<void>;
   checkAndUpdateSessionCompletion: (athkarId: string) => Promise<void>;
   pauseStreak: () => Promise<void>;

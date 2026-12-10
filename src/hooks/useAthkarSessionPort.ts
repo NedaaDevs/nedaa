@@ -67,6 +67,7 @@ export const useDailyPort = (): SessionPort => {
   const jumpTo = useAthkarStore((s) => s.jumpToIndex);
   const flush = useAthkarStore((s) => s.flushCounts);
   const syncDay = useAthkarStore((s) => s.syncDay);
+  const day = useAthkarStore((s) => s.progressDay);
 
   return {
     ready: useHasDailySession(),
@@ -79,6 +80,7 @@ export const useDailyPort = (): SessionPort => {
     add: (id) => add(id),
     addMany,
     undo,
+    day,
     jumpTo,
     flush,
     syncDay,
@@ -92,6 +94,8 @@ const noAudio = () => false;
 export type CollectionPort = SessionPort & { load: SessionLoad };
 
 type CollectionDay = Pick<SessionPort, "items" | "counts" | "flush" | "syncDay"> & {
+  // Required: an undo without its day would land on whatever day is loaded.
+  day: number | null;
   loaded: boolean;
   failed: boolean;
   retry: () => Promise<void>;
@@ -100,24 +104,24 @@ type CollectionDay = Pick<SessionPort, "items" | "counts" | "flush" | "syncDay">
 /** A collection's port: its own store's counts, and the place the collection store keeps. */
 const useCollectionPort = (
   source: CollectionSource,
-  { loaded, failed, retry, ...day }: CollectionDay
+  { loaded, failed, retry, ...port }: CollectionDay
 ): CollectionPort => {
   const key = collectionKey(source);
   const place = useAthkarCollectionSession((s) => s.places[key]);
   const advancePending = useAthkarCollectionSession((s) => s.pending === key);
   const arrivals = useAthkarCollectionSession((s) => s.arrivals[key] ?? 0);
   return {
-    ...day,
+    ...port,
     // What a failed load left in memory may be missing or out of date.
     ready: loaded && !failed,
     load: { settled: failed, retry: () => void retry() },
-    index: placeIndex(day.items, place),
+    index: placeIndex(port.items, place),
     advancePending,
     arrivals,
     audioOwnsCount: noAudio,
     add: (id) => collectionSession.add(source, id, 1),
     addMany: (id, by) => collectionSession.add(source, id, by),
-    undo: (id) => collectionSession.undo(source, id),
+    undo: (id, day) => collectionSession.undo(source, id, day),
     jumpTo: (to) => collectionSession.jumpTo(source, to),
   };
 };
@@ -130,6 +134,7 @@ export const useHisnPort = (categoryId: number): CollectionPort => {
   const progress = useMyAthkarStore((s) => s.progress);
   const flush = useMyAthkarStore((s) => s.flushCounts);
   const syncDay = useMyAthkarStore((s) => s.syncDay);
+  const day = useMyAthkarStore((s) => s.progressDay);
 
   return useCollectionPort(
     { kind: SESSION_SOURCE.HISN, categoryId },
@@ -140,6 +145,7 @@ export const useHisnPort = (categoryId: number): CollectionPort => {
       ...hisnCollection({ items, displayData, progress }, categoryId),
       flush,
       syncDay,
+      day,
     }
   );
 };
@@ -151,6 +157,7 @@ export const useCustomPort = (groupId: number): CollectionPort => {
   const progress = useCustomAthkarStore((s) => s.progress);
   const flush = useCustomAthkarStore((s) => s.flushCounts);
   const syncDay = useCustomAthkarStore((s) => s.syncDay);
+  const day = useCustomAthkarStore((s) => s.progressDay);
 
   return useCollectionPort(
     { kind: SESSION_SOURCE.CUSTOM, groupId },
@@ -161,6 +168,7 @@ export const useCustomPort = (groupId: number): CollectionPort => {
       ...customCollection({ items, progress }, groupId),
       flush,
       syncDay,
+      day,
     }
   );
 };

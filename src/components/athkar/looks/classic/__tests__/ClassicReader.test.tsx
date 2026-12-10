@@ -99,6 +99,7 @@ const sessionOf = ({
     next: last ? null : { text: keyText(nextKey) },
     marks: positionMarks(list, counts, place),
     canUndo: count > 0,
+    undoLast: null,
     canTap: !audioOwnsCount && count < TARGET,
     advancePending,
     arrivals,

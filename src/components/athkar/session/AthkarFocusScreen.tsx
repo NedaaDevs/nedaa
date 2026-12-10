@@ -8,6 +8,7 @@ import AudioOnboarding from "@/components/athkar/AudioOnboarding";
 import { FocusAudioButton } from "@/components/athkar/session/FocusAudioButton";
 import { FocusControl } from "@/components/athkar/session/FocusControl";
 import { SessionDone } from "@/components/athkar/session/SessionDone";
+import { SessionListSheet } from "@/components/athkar/session/SessionListSheet";
 import { Box } from "@/components/ui/box";
 import { HStack } from "@/components/ui/hstack";
 import { ClaimSkyBodies } from "@/components/ui/sky-background/bodies";
@@ -36,6 +37,7 @@ import { athkarPlayer } from "@/services/athkar-player";
 import { useAthkarStore } from "@/stores/athkar";
 import { PLAYER_STATE } from "@/types/athkar-audio";
 import { DAILY_SOURCE } from "@/utils/athkarSessionSource";
+import { useAthkarNextLine } from "@/hooks/useAthkarNextLine";
 
 /** Test ids for the screen's states and parts. */
 export const ATHKAR_FOCUS_SCREEN_PART = {
@@ -61,6 +63,8 @@ type StageProps = {
   title: string;
   /** Said and shown when every dhikr is finished. */
   doneMessage: string;
+  /** When the other period starts, under the finished card. */
+  doneNext?: string;
   /** Shown once the load ends with no session. */
   load: SessionLoad;
   onStep: (by: StepDirection) => void;
@@ -76,6 +80,7 @@ const FocusScreen = ({
   session,
   title,
   doneMessage,
+  doneNext,
   load,
   onStep,
   playing,
@@ -99,8 +104,11 @@ const FocusScreen = ({
   // A session that ends here is said aloud; focus reads one opened finished.
   const [wasReady, setWasReady] = useState(false);
   if (status === SESSION_STATUS.READY && !wasReady) setWasReady(true);
+  // Leaving the screen ends the undo.
+  if (wasReady && !front && status === SESSION_STATUS.DONE) setWasReady(false);
   // Finishing here, with or without a move, has used what the hint shows.
   const finishedHere = wasReady && status === SESSION_STATUS.DONE;
+  const [listOpen, setListOpen] = useState(false);
   useEffect(() => {
     if (finishedHere && !hintSeen) markHintSeen();
   }, [finishedHere, hintSeen, markHintSeen]);
@@ -117,7 +125,13 @@ const FocusScreen = ({
     if (status === SESSION_STATUS.DONE) {
       return (
         <Plain close={close}>
-          <SessionDone message={doneMessage} announce={wasReady} />
+          <SessionDone
+            message={doneMessage}
+            announce={wasReady}
+            onSeeAll={() => setListOpen(true)}
+            onUndo={finishedHere ? session.undoLast : null}
+            next={doneNext}
+          />
         </Plain>
       );
     }
@@ -171,6 +185,15 @@ const FocusScreen = ({
         {body()}
         {children}
       </Box>
+      {/* Read only: Focus lists a session only once it is finished. */}
+      <SessionListSheet
+        open={listOpen && status === SESSION_STATUS.DONE}
+        title={title}
+        items={session.items}
+        counts={session.counts}
+        index={session.index}
+        onClose={() => setListOpen(false)}
+      />
     </Ground>
   );
 };
@@ -191,7 +214,9 @@ const DailyFocus = () => {
     if (done && playing) void athkarPlayer.stop();
   }, [done, playing]);
 
-  const period = t(type === ATHKAR_TYPE.MORNING ? "athkar.morning" : "athkar.evening");
+  const morning = type === ATHKAR_TYPE.MORNING;
+  const doneNext = useAthkarNextLine(type);
+  const period = t(morning ? "athkar.morning" : "athkar.evening");
 
   // Playing audio owns the place: the player moves to the dhikr beside it.
   const step = (by: StepDirection) => {
@@ -205,6 +230,7 @@ const DailyFocus = () => {
       session={session}
       title={period}
       doneMessage={t("athkar.session.done", { type: period })}
+      doneNext={doneNext}
       load={day}
       onStep={step}
       playing={playerState === PLAYER_STATE.PLAYING}

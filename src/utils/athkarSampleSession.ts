@@ -46,6 +46,7 @@ const sampleSession = (): AthkarSession => {
     next: after ? { text: textAt(after, counts).text } : null,
     marks: positionMarks(items, counts, index),
     canUndo: true,
+    undoLast: null,
     canTap: true,
     advancePending: false,
     arrivals: 0,

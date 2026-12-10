@@ -50,7 +50,8 @@ type CustomAthkarActions = {
   deleteGroup: (id: number) => Promise<boolean>;
   incrementCount: (customItemId: number) => void;
   incrementCountBy: (customItemId: number, by: number) => void;
-  decrementCount: (customItemId: number) => void;
+  /** With `day`, an undo for that day only. */
+  decrementCount: (customItemId: number, day?: number) => void;
   getGroupItems: (groupId: number) => CustomAthkarItem[];
   getGroupProgress: (groupId: number) => CustomAthkarProgress[];
 };
@@ -289,7 +290,9 @@ export const useCustomAthkarStore = create<CustomAthkarStore>()(
         queueCountWrite(get().progressDay, customItemId, newCount);
       },
 
-      decrementCount: (customItemId) => {
+      decrementCount: (customItemId, day) => {
+        // An undo never lands on a later day.
+        if (day !== undefined && day !== get().progressDay) return;
         const { progress } = get();
         const item = progress.find((p) => p.customItemId === customItemId);
         if (!item || item.currentCount <= 0) return;

@@ -1,5 +1,5 @@
 import { StyleSheet } from "react-native";
-import { act, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { act, screen, userEvent, waitFor, within } from "@testing-library/react-native";
 
 const mockPush = jest.fn();
 const mockBack = jest.fn();
@@ -132,7 +132,7 @@ import {
 import { COLLECTION_EDIT_PART } from "@/components/athkar/session/CollectionEditSheet";
 import { CollectionSessionScreen } from "@/components/athkar/session/CollectionSessionScreen";
 import { MessageToast } from "@/components/feedback";
-import { SESSION_DONE_ID } from "@/components/athkar/session/SessionDone";
+import { SESSION_DONE_ID, SESSION_DONE_PART } from "@/components/athkar/session/SessionDone";
 import { SkyBackground } from "@/components/ui/sky-background";
 import { customAthkarEditHref } from "@/constants/Athkar";
 import {
@@ -329,8 +329,17 @@ describe.each(COLLECTIONS)("$name as a session", ({ source, title, words, unload
     await renderReader(source, title);
 
     const done = screen.getByTestId(SESSION_DONE_ID);
-    expect(done).toHaveTextContent(t("athkar.session.collectionDone"));
+    expect(within(done).getByText(t("athkar.session.collectionDone"))).toBeOnTheScreen();
     expect(done).not.toHaveTextContent(CELEBRATION);
+  });
+
+  // Only morning and evening have a next period.
+  test("a finished collection names no next period", async () => {
+    seed(ALL_DONE);
+    await renderReader(source, title);
+
+    expect(screen.getByText(t("athkar.focus.mayAllahAccept"))).toBeOnTheScreen();
+    expect(screen.queryByTestId(SESSION_DONE_PART.NEXT)).toBeNull();
   });
 
   test("opened on a new day, it reads that day's counts", async () => {
