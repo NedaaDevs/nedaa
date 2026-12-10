@@ -1000,6 +1000,18 @@ const ONE_RENDERER: readonly Rule[] = [
     home: "components/alarm/challenges/QuietBanner.tsx",
     fails: { path: "components/alarm/Fixture.tsx", text: 't("alarm.quiet.banner", { time })' },
   },
+  // The alarm screen and Today's banner say when a quiet ends alike.
+  {
+    concept: "the time an emergency quiet rings the alarm again",
+    shows: /\balarm\.(quiet\.banner|banner\.ringsAgain)\b/,
+    within: /^(app|components)\/.*\.tsx$/,
+    drawsWith: /\buseQuietEndTime\(/,
+    home: "hooks/useQuietEndTime.ts",
+    fails: {
+      path: "components/Fixture.tsx",
+      text: 't("alarm.banner.ringsAgain", { time: useClockTime()(end, zone).shown })',
+    },
+  },
   // The ringing screen and the stopped panel read the alarm's prayer alike.
   {
     concept: "an alarm's prayer time",

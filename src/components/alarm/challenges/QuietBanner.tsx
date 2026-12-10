@@ -8,14 +8,13 @@ import { Icon } from "@/components/ui/icon";
 import { SpokenStatus } from "@/components/ui/live-region";
 import { Text } from "@/components/ui/text";
 import { EMERGENCY_QUIET_PART } from "@/constants/EmergencyQuiet";
-import { useClockTime } from "@/hooks/useClockTime";
+import { useQuietEndTime } from "@/hooks/useQuietEndTime";
 import { focusOn } from "@/utils/accessibilityFocus";
-import { deviceTimeZone } from "@/utils/date";
 
 /** The running emergency quiet and the time the alarm rings again. */
 const QuietBanner = ({ until }: { until: number }) => {
   const { t } = useTranslation();
-  const time = useClockTime()(new Date(until), deviceTimeZone());
+  const time = useQuietEndTime()(until);
   const banner = useRef<ViewInstance>(null);
 
   // It replaces the confirm under the reader's focus, so focus moves to it.
