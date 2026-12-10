@@ -1,3 +1,5 @@
+import { StyleSheet } from "react-native";
+import { EDGE_FADE_LENGTH, EDGE_FADE_PART } from "@/components/ui/edge-fade-scroll";
 import { screen, userEvent } from "@testing-library/react-native";
 
 import { HORIZON_ARC_PART } from "@/components/athkar/looks/horizon/HorizonArc";
@@ -57,6 +59,15 @@ describe("HorizonReader", () => {
   it("is registered as a look named Horizon", () => {
     expect(ATHKAR_LOOKS[ATHKAR_LOOK.HORIZON].Reader).toBe(HorizonReader);
     expect(t(ATHKAR_LOOKS[ATHKAR_LOOK.HORIZON].name)).toBe("Horizon");
+  });
+
+  it("fades a long text at the scroll's edges, clear of the count", async () => {
+    await renderReader();
+    const scroll = screen.getByTestId(HORIZON_READER_PART.TEXT_SCROLL);
+    expect(screen.getByTestId(EDGE_FADE_PART.MASK)).toContainElement(scroll);
+    const content = StyleSheet.flatten(scroll.props.contentContainerStyle);
+    expect(content.paddingTop).toBeGreaterThanOrEqual(EDGE_FADE_LENGTH);
+    expect(content.paddingBottom).toBeGreaterThanOrEqual(EDGE_FADE_LENGTH);
   });
 
   it("counts a repeat when the dhikr is pressed", async () => {

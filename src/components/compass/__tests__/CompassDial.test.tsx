@@ -1,7 +1,7 @@
 import React from "react";
 import { render, screen } from "@testing-library/react-native";
 
-import { COMPASS_DIAL_PART, CompassDial } from "@/components/compass/CompassDial";
+import { CARDINALS, COMPASS_DIAL_PART, CompassDial } from "@/components/compass/CompassDial";
 import { QiblaGuidanceKind, QiblaTurnSide } from "@/enums/compass";
 
 // Every shared value the dial makes, in order; the first is the rotation.
@@ -29,7 +29,8 @@ jest.mock("react-native-reanimated", () => {
       }
       return ref.current;
     },
-    useAnimatedStyle: () => ({}),
+    // Runs the style once, so a test can read the turn each layer is given.
+    useAnimatedStyle: (style: () => unknown) => style(),
     withSpring: (value: unknown) => value,
     withTiming: (value: unknown) => value,
   };
@@ -68,7 +69,6 @@ const baseProps = {
   accessibilityLabel: "dial",
   translateDirection: (key: string) => key,
   headingDirection: "SW",
-  fontFamily: "IBMPlexSansArabic-Regular",
 };
 
 type DialProps = React.ComponentProps<typeof CompassDial>;
@@ -76,7 +76,6 @@ const renderDial = (props: Partial<DialProps> = {}) =>
   render(<CompassDial {...baseProps} {...props} />);
 
 // The dial face is hidden from accessibility; queries include hidden nodes.
-type SvgNode = { type: string; props: { font: { fontSize: number } }; children: unknown };
 
 const find = (testID: string) =>
   screen.queryAllByTestId(testID, { includeHiddenElements: true })[0] ?? null;
@@ -154,21 +153,44 @@ describe("CompassDial", () => {
   });
 
   it("keeps the cardinal letters at the smallest text size on a small dial", async () => {
-    const size = 150;
-    await renderDial({ size });
-    // SVG letters are not host Text; the native text node carries the font.
-    const sizes: number[] = [];
-    const walk = (node: unknown): void => {
-      if (!node || typeof node !== "object") return;
-      if (Array.isArray(node)) return node.forEach(walk);
-      const { type, props, children } = node as SvgNode;
-      if (type === "RNSVGText") sizes.push(props.font.fontSize);
-      walk(children);
-    };
-    walk(screen.toJSON());
-    expect(sizes).toHaveLength(4);
-    for (const fontSize of sizes) {
-      expect((fontSize * size) / 300).toBeGreaterThanOrEqual(12);
+    await renderDial({ size: 150 });
+    const sizes = CARDINALS.map(
+      ({ key }) =>
+        screen.getByText(`compass.directions.${key}`, { includeHiddenElements: true }).props
+          .fontSize as number
+    );
+    for (const fontSize of sizes) expect(fontSize).toBeGreaterThanOrEqual(12);
+  });
+
+  it("keeps every cardinal word upright whatever the heading", async () => {
+    const words = CARDINALS.map(({ key }) => `compass.directions.${key}`);
+    for (const heading of [0, 90, 152, 270]) {
+      // One dial at a time, so each heading's turns are its own.
+      const { unmount } = await renderDial({ heading });
+      // The turn a word is drawn at: the sum of the rotations of the views around it.
+      const turns = new Map<string, number>();
+      const walk = (node: unknown, turn: number): void => {
+        if (!node || typeof node !== "object") return;
+        if (Array.isArray(node)) return node.forEach((child) => walk(child, turn));
+        const { props, children } = node as {
+          props: { style?: unknown; content?: unknown };
+          children: unknown[] | null;
+        };
+        // An SVG word is held in its span's content, not as a child string.
+        const said = [props.content, ...(children ?? [])];
+        const styles = [props.style].flat(Infinity) as { transform?: { rotate?: string }[] }[];
+        const own = styles
+          .flatMap((style) => style?.transform ?? [])
+          .reduce((sum, step) => sum + (step.rotate ? parseFloat(step.rotate) : 0), 0);
+        for (const child of said) {
+          if (typeof child === "string" && words.includes(child)) turns.set(child, turn + own);
+          else if (typeof child !== "string") walk(child, turn + own);
+        }
+      };
+      walk(screen.toJSON(), 0);
+      expect([...turns.keys()].sort()).toEqual([...words].sort());
+      for (const turn of turns.values()) expect(turn % 360).toBeCloseTo(0);
+      await unmount();
     }
   });
 

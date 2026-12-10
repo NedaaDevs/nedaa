@@ -26,7 +26,6 @@ import { VStack } from "@/components/ui/vstack";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { STATE_PANEL_KIND, type StatePanelKind } from "@/constants/StatePanel";
-import { useFontFamily } from "@/contexts/FontContext";
 import {
   CompassLocationSource,
   CompassNorthReference,
@@ -193,7 +192,6 @@ const CompassScreen = () => {
   const tabBarInset = useTabBarInset();
   const { width: windowWidth } = useWindowDimensions();
   const deviceClass = useDeviceClass();
-  const dialFontFamily = useFontFamily("regular");
   const isFocused = useIsFocused();
   const { isActive: isAppActive } = useAppVisibility();
   const now = useMinuteClock();
@@ -535,7 +533,6 @@ const CompassScreen = () => {
                   <Box>
                     <CompassDial
                       size={dialSize}
-                      fontFamily={dialFontFamily}
                       heading={compass.heading}
                       qiblaDirection={qiblaDirection}
                       guidance={guidance}

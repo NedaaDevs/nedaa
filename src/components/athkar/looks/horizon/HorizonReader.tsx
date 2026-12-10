@@ -1,4 +1,4 @@
-import { ScrollView, StyleSheet } from "react-native";
+import { StyleSheet } from "react-native";
 import { useTranslation } from "react-i18next";
 import Animated, { FadeInDown } from "react-native-reanimated";
 
@@ -9,6 +9,7 @@ import { ReaderCount } from "@/components/athkar/session/ReaderCount";
 import { ReaderFoot } from "@/components/athkar/session/ReaderFoot";
 import { SessionFigures } from "@/components/athkar/session/SessionFigures";
 import { Box } from "@/components/ui/box";
+import { EdgeFadeScrollView } from "@/components/ui/edge-fade-scroll";
 import { SpokenStatus } from "@/components/ui/live-region";
 import { Pressable } from "@/components/ui/pressable";
 import { VStack } from "@/components/ui/vstack";
@@ -56,7 +57,7 @@ export const HorizonReader = ({
         accessibilityState={{ disabled: locked }}
         onPress={locked ? undefined : reader.add}>
         {/* Keyed so each dhikr opens at the top of its text. */}
-        <ScrollView
+        <EdgeFadeScrollView
           key={current.textId}
           testID={HORIZON_READER_PART.TEXT_SCROLL}
           style={styles.scroll}
@@ -66,7 +67,7 @@ export const HorizonReader = ({
             entering={reduceMotion ? undefined : FadeInDown.duration(DURATION_MS.GENTLE)}>
             <AthkarTextDisplay text={current.text} size="headline" fontWeight="500" color="$fg" />
           </Animated.View>
-        </ScrollView>
+        </EdgeFadeScrollView>
       </Pressable>
 
       <ReaderCount reader={reader} session={session} />

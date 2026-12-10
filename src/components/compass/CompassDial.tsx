@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { StyleSheet } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { MotiView } from "moti";
 import { ArrowDown, ArrowLeft, ArrowRight } from "lucide-react-native";
@@ -12,17 +13,18 @@ import {
 import { Box } from "@/components/ui/box";
 import { Card } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
-import { Text as SvgText } from "@/components/ui/svg-geometry";
 import { Text } from "@/components/ui/text";
 import { sizeValuesOf } from "@/components/ui/text/sizing";
 import { useThemeColor } from "@/components/ui/theme-color";
 import { accentGlowShadow } from "@/constants/Elevation";
+import { TEXT_SIZE_MULTIPLIERS } from "@/constants/TextSize";
+import { TextSize } from "@/enums/app";
 import { QiblaGuidanceKind, QiblaTurnSide } from "@/enums/compass";
+import { TextScaleContext } from "@/hooks/useTextScale";
 import { applyHeadingDeadband, unwrapHeading } from "@/utils/compass";
 import { formatDegrees } from "@/utils/qiblaDegrees";
 import { isQiblaBand, type QiblaGuidance } from "@/utils/qiblaGuidance";
 import { polarPoint, wedgePath } from "@/utils/qiblaDialGeometry";
-import { reshapeArabic } from "@/utils/reshaper";
 
 /** Test ids for the parts of the dial that carry meaning. */
 export const COMPASS_DIAL_PART = {
@@ -66,9 +68,9 @@ const TICKS = Array.from({ length: 72 }, (_, index) => index * 5)
     return { bearing, long, from, to };
   });
 
-const CARDINAL = { N: "N", E: "E", S: "S", W: "W" } as const;
+export const CARDINAL = { N: "N", E: "E", S: "S", W: "W" } as const;
 
-const CARDINALS = [
+export const CARDINALS = [
   { key: CARDINAL.N, bearing: 0 },
   { key: CARDINAL.E, bearing: 90 },
   { key: CARDINAL.S, bearing: 180 },
@@ -76,7 +78,9 @@ const CARDINALS = [
 ] as const;
 
 /** Letter sizes in viewBox units, before the floor. */
-const LETTER_SIZE = { NORTH: 18, OTHER: 16 } as const;
+export const LETTER_SIZE = { NORTH: 18, OTHER: 16 } as const;
+/** The square each word is centred in, in viewBox units; it turns about its centre. */
+const LETTER_BOX = 80;
 /** The smallest a letter renders, in points: the smallest text token. */
 const LETTER_FLOOR = sizeValuesOf("xs").fontSize;
 
@@ -97,8 +101,6 @@ type CompassDialProps = {
   translateDirection: (key: string) => string;
   /** The heading's compass point, shown in the centre without a Qibla. */
   headingDirection: string;
-  /** The dial letters are Arabic in ar and ur, so the face follows the locale. */
-  fontFamily: string;
   dimmed?: boolean;
 };
 
@@ -113,7 +115,6 @@ export const CompassDial = ({
   accessibilityLabel,
   translateDirection,
   headingDirection,
-  fontFamily,
   dimmed = false,
 }: CompassDialProps) => {
   const fg = useThemeColor("$fg");
@@ -224,27 +225,6 @@ export const CompassDial = ({
             ))}
             <Polygon testID={COMPASS_DIAL_PART.NORTH} points={NORTH_TRIANGLE} fill={fg} />
 
-            {CARDINALS.map(({ key, bearing }) => {
-              const at = polarPoint(CENTER, LETTER_RADIUS, bearing);
-              return (
-                <SvgText
-                  key={key}
-                  x={at.x}
-                  y={at.y}
-                  textAnchor="middle"
-                  alignmentBaseline="middle"
-                  fontSize={Math.max(
-                    key === CARDINAL.N ? LETTER_SIZE.NORTH : LETTER_SIZE.OTHER,
-                    LETTER_FLOOR / scale
-                  )}
-                  fontWeight={key === CARDINAL.N ? "700" : "600"}
-                  fontFamily={fontFamily}
-                  fill={fg}>
-                  {reshapeArabic(translateDirection(`compass.directions.${key}`))}
-                </SvgText>
-              );
-            })}
-
             {bearingFrom && bearingTo && (
               <Line
                 testID={COMPASS_DIAL_PART.BEARING}
@@ -259,6 +239,41 @@ export const CompassDial = ({
               />
             )}
           </Svg>
+
+          {/* Each word keeps its place on the face and turns back to stay upright.
+              The words belong to the drawing: they keep its scale, not the text size. */}
+          <TextScaleContext value={TEXT_SIZE_MULTIPLIERS[TextSize.DEFAULT]}>
+            {CARDINALS.map(({ key, bearing }) => {
+              const at = polarPoint(CENTER, LETTER_RADIUS, bearing);
+              const north = key === CARDINAL.N;
+              return (
+                <Animated.View
+                  key={key}
+                  style={[
+                    uprightStyle,
+                    styles.letter,
+                    {
+                      left: (at.x - LETTER_BOX / 2) * scale,
+                      top: (at.y - LETTER_BOX / 2) * scale,
+                      width: LETTER_BOX * scale,
+                      height: LETTER_BOX * scale,
+                    },
+                  ]}>
+                  <Text
+                    fontSize={Math.max(
+                      (north ? LETTER_SIZE.NORTH : LETTER_SIZE.OTHER) * scale,
+                      LETTER_FLOOR
+                    )}
+                    fontWeight={north ? "700" : "600"}
+                    color="$fg"
+                    numberOfLines={1}
+                    glyph>
+                    {translateDirection(`compass.directions.${key}`)}
+                  </Text>
+                </Animated.View>
+              );
+            })}
+          </TextScaleContext>
 
           {marker && !inBand && (
             <Animated.View
@@ -374,3 +389,7 @@ const DialCentre = ({ heading, guidance, headingDirection, reduceMotion }: DialC
     </Box>
   );
 };
+
+const styles = StyleSheet.create({
+  letter: { position: "absolute", alignItems: "center", justifyContent: "center" },
+});
