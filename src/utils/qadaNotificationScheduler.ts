@@ -242,12 +242,25 @@ export const getQadaSoundSettings = (
   };
 };
 
+// Each run cancels the reminder and books a new id; two at once would book it twice.
+let lastRun: Promise<void> = Promise.resolve();
+
 /**
  * Main scheduler for qada notifications
  * Handles all 3 reminder types (none, ramadan, custom)
  * Smart Ramadan tracking: if scheduled date passed but Ramadan is coming, still sends notification
+ * Runs one at a time, in call order, whoever calls it.
  */
-export const scheduleQadaNotifications = async (
+export const scheduleQadaNotifications = (
+  ...args: Parameters<typeof runQadaSchedule>
+): Promise<void> => {
+  const run = lastRun.then(() => runQadaSchedule(...args));
+  // A failed run still lets the next one start; its caller sees the failure.
+  lastRun = run.catch(() => undefined);
+  return run;
+};
+
+const runQadaSchedule = async (
   settings: QadaSettings,
   remainingCount: number,
   t: (key: string, options?: any) => string,

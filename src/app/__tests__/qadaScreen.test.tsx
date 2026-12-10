@@ -82,7 +82,9 @@ const restoreDay = jest.fn(async () => true);
 const deleteEntryWithUndo = jest.fn(async (): Promise<DeletedQadaEntry | null> => null);
 const restoreDeletedEntry = jest.fn(async () => true);
 const addMissed = jest.fn(async () => true);
-const completeSpecificEntry = jest.fn(async () => true);
+/** The ledger id a batch's record-all write returns. */
+const RECORDED_ALL_ID = 43;
+const completeSpecificEntry = jest.fn(async (): Promise<number | null> => RECORDED_ALL_ID);
 
 const seed = (history: QadaHistory[], totals: { missed: number; completed: number }) => {
   const pending = history.filter(({ status }) => status === QADA_ENTRY_STATUS.PENDING);
@@ -187,7 +189,7 @@ describe("Qada home", () => {
 
     await userEvent.press(undoButton()!);
 
-    expect(announce).toHaveBeenLastCalledWith(t("a11y.qada.dayReturned"));
+    expect(announce).toHaveBeenLastCalledWith(t("a11y.qada.daysReturned", { count: 1 }));
     expect(focus).toHaveBeenCalledWith(expect.anything(), "focus");
   });
 
@@ -230,7 +232,7 @@ describe("Qada home", () => {
 
     expect(screen.getByLabelText(heroLabel(1))).toBeTruthy();
     expect(undoButton()).toBeNull();
-    expect(announce).toHaveBeenLastCalledWith(t("a11y.qada.dayReturned"));
+    expect(announce).toHaveBeenLastCalledWith(t("a11y.qada.daysReturned", { count: 1 }));
     expect(focus).toHaveBeenCalledWith(expect.anything(), "focus");
   });
 
@@ -651,7 +653,7 @@ describe("Qada batches", () => {
     await renderBatches();
     await userEvent.press(screen.getAllByRole("button", { name: opensWith(OLDER.notes!) })[0]);
 
-    await userEvent.press(screen.getByRole("button", { name: t("common.delete") }));
+    await userEvent.press(screen.getByRole("button", { name: t("qada.batch.delete") }));
 
     expect(deleteEntryWithUndo).toHaveBeenCalledWith(OLDER.id);
     const toast = useToastStore.getState().toast;
@@ -676,7 +678,7 @@ describe("Qada batches", () => {
     restoreDeletedEntry.mockResolvedValueOnce(false);
     await renderBatches();
     await userEvent.press(screen.getAllByRole("button", { name: opensWith(OLDER.notes!) })[0]);
-    await userEvent.press(screen.getByRole("button", { name: t("common.delete") }));
+    await userEvent.press(screen.getByRole("button", { name: t("qada.batch.delete") }));
 
     const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
     await act(async () => useToastStore.getState().toast!.action!.onPress());
@@ -690,7 +692,7 @@ describe("Qada batches", () => {
     await renderBatches();
     await userEvent.press(screen.getAllByRole("button", { name: opensWith(OLDER.notes!) })[0]);
 
-    await userEvent.press(screen.getByRole("button", { name: t("common.delete") }));
+    await userEvent.press(screen.getByRole("button", { name: t("qada.batch.delete") }));
 
     expect(deleteEntryWithUndo).toHaveBeenCalledWith(OLDER.id);
     expect(useToastStore.getState().toast).toMatchObject(saveFailed);
@@ -703,19 +705,99 @@ describe("Qada batches", () => {
     await renderBatches();
 
     await userEvent.press(screen.getAllByRole("button", { name: opensWith(OLDER.notes!) })[0]);
-    await userEvent.press(screen.getByRole("button", { name: t("common.complete") }));
+    await userEvent.press(screen.getByRole("button", { name: t("qada.batch.recordOne") }));
 
     expect(useToastStore.getState().toast).toMatchObject(saveFailed);
   });
 
-  it("says nothing failed when a batch action saves", async () => {
+  it("offers Undo after recording one day and gives the day back to that batch", async () => {
     seed([NEWER, OLDER], { missed: 5, completed: 2 });
     await renderBatches();
-
     await userEvent.press(screen.getAllByRole("button", { name: opensWith(OLDER.notes!) })[0]);
-    await userEvent.press(screen.getByRole("button", { name: t("common.complete") }));
 
-    expect(useToastStore.getState().toast).toBeNull();
+    await userEvent.press(screen.getByRole("button", { name: t("qada.batch.recordOne") }));
+
+    expect(completeEntry).toHaveBeenCalledWith(OLDER.id);
+    const toast = useToastStore.getState().toast;
+    expect(toast).toMatchObject({
+      kind: TOAST_KIND.INFO,
+      message: t("qada.batch.recorded", { count: 1, name: OLDER.notes }),
+      action: { label: t("athkar.session.undo") },
+    });
+    const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+    await act(async () => toast!.action!.onPress());
+    expect(restoreDay).toHaveBeenCalledWith(RECORDED_ID, OLDER.id);
+    expect(announce).toHaveBeenLastCalledWith(t("a11y.qada.daysReturned", { count: 1 }));
+  });
+
+  it("offers Undo after recording every day and gives them back to that batch", async () => {
+    seed([NEWER, OLDER], { missed: 5, completed: 2 });
+    await renderBatches();
+    await userEvent.press(screen.getAllByRole("button", { name: opensWith(OLDER.notes!) })[0]);
+
+    await userEvent.press(screen.getByRole("button", { name: t("qada.batch.recordAll") }));
+
+    expect(completeSpecificEntry).toHaveBeenCalledWith(OLDER.id);
+    const toast = useToastStore.getState().toast;
+    expect(toast).toMatchObject({
+      message: t("qada.batch.recorded", { count: OLDER.count, name: OLDER.notes }),
+      action: { label: t("athkar.session.undo") },
+    });
+    const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+    await act(async () => toast!.action!.onPress());
+    expect(restoreDay).toHaveBeenCalledWith(RECORDED_ALL_ID, OLDER.id);
+    expect(announce).toHaveBeenLastCalledWith(t("a11y.qada.daysReturned", { count: OLDER.count }));
+  });
+
+  it("names an unnamed batch in the toast", async () => {
+    seed([NEWER, OLDER], { missed: 5, completed: 2 });
+    await renderBatches();
+    await userEvent.press(
+      screen.getAllByRole("button", { name: opensWith(t("qada.batch.unnamed")) })[0]
+    );
+
+    await userEvent.press(screen.getByRole("button", { name: t("qada.batch.recordOne") }));
+
+    expect(useToastStore.getState().toast?.message).toBe(
+      t("qada.batch.recorded", { count: 1, name: t("qada.batch.unnamed") })
+    );
+  });
+
+  it("says an undone record could not be saved", async () => {
+    restoreDay.mockResolvedValueOnce(false);
+    seed([NEWER, OLDER], { missed: 5, completed: 2 });
+    await renderBatches();
+    await userEvent.press(screen.getAllByRole("button", { name: opensWith(OLDER.notes!) })[0]);
+    await userEvent.press(screen.getByRole("button", { name: t("qada.batch.recordAll") }));
+
+    const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+    await act(async () => useToastStore.getState().toast!.action!.onPress());
+
+    expect(useToastStore.getState().toast).toMatchObject(saveFailed);
+    expect(announce).not.toHaveBeenCalled();
+  });
+
+  it("offers no Undo when recording every day fails", async () => {
+    completeSpecificEntry.mockResolvedValueOnce(null);
+    seed([NEWER, OLDER], { missed: 5, completed: 2 });
+    await renderBatches();
+    await userEvent.press(screen.getAllByRole("button", { name: opensWith(OLDER.notes!) })[0]);
+
+    await userEvent.press(screen.getByRole("button", { name: t("qada.batch.recordAll") }));
+
+    expect(useToastStore.getState().toast).toMatchObject(saveFailed);
+    expect(useToastStore.getState().toast?.action).toBeUndefined();
+  });
+
+  it("offers Record all only when the batch has more than one day", async () => {
+    const single = row({ id: 5, count: 1, notes: "Single", created_at: isoDaysAgo(50) });
+    seed([NEWER, single], { missed: 3, completed: 0 });
+    await renderBatches();
+
+    await userEvent.press(screen.getAllByRole("button", { name: opensWith(single.notes!) })[0]);
+
+    expect(screen.getByRole("button", { name: t("qada.batch.recordOne") })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: t("qada.batch.recordAll") })).toBeNull();
   });
 
   it("says a recorded day could not be returned", async () => {
@@ -764,10 +846,9 @@ describe("Qada batches", () => {
 
     await userEvent.press(open[0]);
 
-    expect(screen.getByRole("button", { name: t("common.complete") })).toBeTruthy();
-    const all = `${t("common.all")} (${OLDER.count})`;
-    await userEvent.press(screen.getByRole("button", { name: all }));
-    expect(completeSpecificEntry).toHaveBeenCalledWith(OLDER.id);
+    expect(screen.getByRole("button", { name: t("qada.batch.recordOne") })).toBeTruthy();
+    expect(screen.getByRole("button", { name: t("qada.batch.recordAll") })).toBeTruthy();
+    expect(screen.getByRole("button", { name: t("qada.batch.delete") })).toBeTruthy();
   });
 
   it("returns a recorded day through the row's remove action", async () => {

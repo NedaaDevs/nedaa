@@ -15,10 +15,7 @@ import {
 import { mapSnakeToCamel } from "@/utils/caseConversion";
 
 // Utils
-import {
-  cancelAllQadaNotifications,
-  scheduleQadaNotifications,
-} from "@/utils/qadaNotificationScheduler";
+import { scheduleQadaNotifications } from "@/utils/qadaNotificationScheduler";
 import i18next from "@/localization/i18n";
 
 // Stores
@@ -52,10 +49,10 @@ const syncWidgetSnapshot = () => {
 };
 
 /**
- * Sync qada notifications with current settings
- * Handles both scheduling new notifications and cancelling when disabled
+ * Writes the reminder schedule for the current settings and count, or cancels it
+ * when reminders are off. Never rejects: a failure is logged.
  */
-const syncQadaNotifications = async () => {
+const runReminderSync = async () => {
   try {
     const qadaStore = useQadaStore.getState();
     const notificationStore = useNotificationStore.getState();
@@ -83,6 +80,41 @@ const syncQadaNotifications = async () => {
   } catch (error) {
     log.e("Sync", "qada notification sync failed", error instanceof Error ? error : undefined);
   }
+};
+
+let syncRunning: Promise<void> | null = null;
+let syncQueued: Promise<void> | null = null;
+
+const startReminderSync = (): Promise<void> => {
+  syncRunning = runReminderSync().finally(() => {
+    syncRunning = null;
+  });
+  return syncRunning;
+};
+
+/**
+ * One sync runs at a time. Calls made while one runs share a single follow-up,
+ * which reads the state as it is then, so the schedule ends on the latest count.
+ * Resolves once a sync that started after this call has finished.
+ */
+const syncQadaNotifications = (): Promise<void> => {
+  if (syncQueued) return syncQueued;
+  if (!syncRunning) return startReminderSync();
+  syncQueued = syncRunning.then(() => {
+    syncQueued = null;
+    return startReminderSync();
+  });
+  return syncQueued;
+};
+
+/**
+ * Starts a sync without waiting for it: a write is done once its row and state
+ * are, and a slow or stuck notification center must not hold it.
+ */
+const syncQadaNotificationsLater = (): void => {
+  syncQadaNotifications().catch((error: unknown) =>
+    log.e("Sync", "qada notification sync failed", error instanceof Error ? error : undefined)
+  );
 };
 
 export type QadaState = {
@@ -118,12 +150,13 @@ export type QadaState = {
   loadPendingEntries: () => Promise<void>;
   /** Makes up one day; resolves to its ledger id, or null when nothing was recorded. */
   completeEntry: (id: number) => Promise<number | null>;
-  completeSpecificEntry: (id: number) => Promise<boolean>;
+  /** Makes up every day left on a batch; resolves to its ledger id, or null when nothing was recorded. */
+  completeSpecificEntry: (id: number) => Promise<number | null>;
   completeAllEntries: () => Promise<boolean>;
   deleteEntryWithUndo: (id: number) => Promise<DeletedQadaEntry | null>;
   restoreDeletedEntry: (deleted: DeletedQadaEntry) => Promise<boolean>;
-  /** Unrecords a made-up day; the day is owed again. */
-  restoreDay: (completionId: number) => Promise<boolean>;
+  /** Unrecords a made-up day; it is owed again, on `batchId` while that batch is kept. */
+  restoreDay: (completionId: number, batchId?: number) => Promise<boolean>;
   resetAll: () => Promise<boolean>;
   clearError: () => void;
   seedScreenshotState: (seed: QadaSeed) => void;
@@ -212,8 +245,8 @@ export const useQadaStore = create<QadaState>()(
             const pendingEntries = await QadaDB.getPendingEntries();
             set({ pendingEntries, loaded: true });
 
-            // Sync notifications after loading data
-            await syncQadaNotifications();
+            // The reminder schedule follows the data; nothing here waits for it.
+            syncQadaNotificationsLater();
 
             set({ isLoading: false });
             syncWidgetSnapshot();
@@ -248,7 +281,7 @@ export const useQadaStore = create<QadaState>()(
               await get().loadPendingEntries();
 
               // Sync notifications with new count
-              await syncQadaNotifications();
+              syncQadaNotificationsLater();
               syncWidgetSnapshot();
               reloadQadaWidgets();
             }
@@ -367,7 +400,7 @@ export const useQadaStore = create<QadaState>()(
             if (completionId !== null) {
               set(wrote);
               reloadQadaWidgets();
-              // Reload data to update totals and entries
+              // Reloads totals and entries, and syncs the reminder with them
               await get().loadData();
 
               const newState = get();
@@ -381,9 +414,6 @@ export const useQadaStore = create<QadaState>()(
                 "pending entries:",
                 newState.pendingEntries.length
               );
-
-              // Sync notifications with new count
-              await syncQadaNotifications();
             }
             return completionId;
           } catch (error) {
@@ -394,20 +424,17 @@ export const useQadaStore = create<QadaState>()(
 
         completeSpecificEntry: async (id: number) => {
           try {
-            const success = await QadaDB.updateEntryStatus(id, QADA_ENTRY_STATUS.COMPLETED);
-            if (success) {
+            const completionId = await QadaDB.completeAllDaysFromEntry(id);
+            if (completionId !== null) {
               set(wrote);
               reloadQadaWidgets();
-              // Reload data to update totals and entries
+              // Reloads totals and entries, and syncs the reminder with them
               await get().loadData();
-
-              // Sync notifications with new count
-              await syncQadaNotifications();
             }
-            return success;
+            return completionId;
           } catch (error) {
             console.error("[Qada Store] Error completing specific entry:", error);
-            return false;
+            return null;
           }
         },
 
@@ -421,16 +448,13 @@ export const useQadaStore = create<QadaState>()(
 
             // Complete all pending entries
             for (const entry of pendingEntries) {
-              await QadaDB.updateEntryStatus(entry.id, QADA_ENTRY_STATUS.COMPLETED);
+              await QadaDB.completeAllDaysFromEntry(entry.id);
             }
             set(wrote);
             reloadQadaWidgets();
 
-            // Reload data to update totals and entries
+            // Reloads totals and entries, and syncs the reminder with them
             await get().loadData();
-
-            // Sync notifications with new count
-            await syncQadaNotifications();
             return true;
           } catch (error) {
             console.error("[Qada Store] Error completing all entries:", error);
@@ -476,9 +500,9 @@ export const useQadaStore = create<QadaState>()(
           }
         },
 
-        restoreDay: async (completionId: number) => {
+        restoreDay: async (completionId, batchId) => {
           try {
-            const success = await QadaDB.restoreCompletion(completionId);
+            const success = await QadaDB.restoreCompletion(completionId, batchId);
             if (success) {
               set(wrote);
               reloadQadaWidgets();
@@ -509,8 +533,8 @@ export const useQadaStore = create<QadaState>()(
                 ...wrote(state),
               }));
 
-              // Cancel notifications since all data is reset
-              await cancelAllQadaNotifications();
+              // Queued behind any sync in flight; a zero count cancels the reminder.
+              await syncQadaNotifications();
               syncWidgetSnapshot();
               reloadQadaWidgets();
             }

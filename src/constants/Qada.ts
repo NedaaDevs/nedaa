@@ -17,8 +17,9 @@ export type QadaEntryStatus = (typeof QADA_ENTRY_STATUS)[keyof typeof QADA_ENTRY
 /** Days a new batch can hold. */
 export const QADA_BATCH_DAYS = { MIN: 1, MAX: 999 } as const;
 
-/** Days before Ramadan the reminder can fire, and the count it starts on. */
-export const QADA_REMINDER_DAYS = { MIN: 1, MAX: 365, DEFAULT: 30 } as const;
+/** "Start reminding" choices, in days before Ramadan. */
+export const QADA_LEAD_DAYS = { WEEK: 7, TWO_WEEKS: 14, MONTH: 30, TWO_MONTHS: 60 } as const;
+export type QadaLeadDays = (typeof QADA_LEAD_DAYS)[keyof typeof QADA_LEAD_DAYS];
 
 /** One-tap sizes in the add sheet. */
 export const QADA_QUICK_DAYS = [1, 3, 7] as const;
