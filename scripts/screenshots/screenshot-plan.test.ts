@@ -5,15 +5,19 @@ import {
   SCREEN_STATE,
   STORE_PLAN,
   fileStem,
-  parseScreensFilter,
   planFor,
   rawMatrix,
+  rawFile,
   readyCells,
+  seedFor,
   validatePlan,
   type PlanCell,
   type ScreenKey,
+  type ScreenEntry,
   type ScreenRegistry,
 } from "./screenshot-plan.ts";
+import { AppLocale } from "@/enums/app";
+import { LOCALES, THEMES } from "./locales.ts";
 
 const ready = (seed = "default") => ({ state: SCREEN_STATE.READY, seed }) as const;
 const notReady = (why = "not built") =>
@@ -136,24 +140,12 @@ describe("readyCells", () => {
   });
 });
 
-describe("parseScreensFilter", () => {
-  test("reads a comma list of keys", () => {
-    expect(parseScreensFilter("umrah, prayer-times")).toEqual(["umrah", "prayer-times"]);
-  });
-
-  test("rejects an unknown key and names the valid ones", () => {
-    expect(() => parseScreensFilter("umrah,nope")).toThrow(/nope.*prayer-times/s);
-  });
-
-  test("rejects an empty list", () => {
-    expect(() => parseScreensFilter(" , ")).toThrow();
-  });
-});
-
 describe("rawMatrix", () => {
-  test("captures every ready screen in en and ar, light and dark, in registry order", () => {
+  const two = { locales: [AppLocale.EN, AppLocale.AR], themes: THEMES };
+
+  test("captures each ready screen in each locale and theme asked, in registry order", () => {
     const screens = { ...allReady(), quran: notReady() };
-    const { jobs } = rawMatrix({ screens, only: ["umrah", "prayer-times"] });
+    const { jobs } = rawMatrix({ ...two, screens, only: ["umrah", "prayer-times"] });
     expect(jobs.map((j) => `${j.screen}/${j.locale}/${j.theme}`)).toEqual([
       "prayer-times/en/light",
       "prayer-times/en/dark",
@@ -168,29 +160,66 @@ describe("rawMatrix", () => {
 
   test("skips a screen that is not ready, even when the filter names it", () => {
     const screens = { ...allReady(), quran: notReady("being rebuilt") };
-    const { jobs, skipped } = rawMatrix({ screens, only: ["quran", "qada"] });
+    const { jobs, skipped } = rawMatrix({ ...two, screens, only: ["quran", "qada"] });
     expect(new Set(jobs.map((j) => j.screen))).toEqual(new Set(["qada"]));
     expect(skipped).toEqual([{ label: "quran", why: "being rebuilt" }]);
   });
 
   test("leaves out a screen drawn only as text", () => {
     const screens = { ...allReady(), privacy: { state: SCREEN_STATE.READY, seed: null } } as const;
-    const { jobs, skipped } = rawMatrix({ screens });
+    const { jobs, skipped } = rawMatrix({ ...two, screens });
     expect(jobs.some((j) => j.screen === "privacy")).toBe(false);
     expect(skipped.map((s) => s.label)).toContain("privacy");
   });
 
   test("runs the whole registry without a filter", () => {
-    const { jobs } = rawMatrix({ screens: allReady() });
+    const { jobs } = rawMatrix({ ...two, screens: allReady() });
     expect(jobs).toHaveLength(SCREEN_KEYS.length * 4);
+  });
+});
+
+describe("every app locale", () => {
+  const { jobs } = rawMatrix({ locales: LOCALES, themes: THEMES });
+  const capturable = SCREEN_KEYS.filter((key) => {
+    const entry: ScreenEntry = SCREENS[key];
+    return entry.state === SCREEN_STATE.READY && entry.seed !== null;
+  });
+
+  test("gets a capture of every ready screen in every theme", () => {
+    expect(jobs).toHaveLength(capturable.length * LOCALES.length * THEMES.length);
+    for (const locale of LOCALES) {
+      expect(new Set(jobs.filter((j) => j.locale === locale).map((j) => j.screen))).toEqual(
+        new Set(capturable)
+      );
+    }
+  });
+
+  test("resolves each capture to a seed and a file of its own", () => {
+    const where = { platform: "ios", device: "some-device" } as const;
+    const files = jobs.map((job) => rawFile({ ...job, ...where }));
+    expect(new Set(files).size).toBe(jobs.length);
+    for (const job of jobs) {
+      expect(seedFor(job.screen)).toEqual(expect.any(String));
+      expect(rawFile({ ...job, ...where })).toBe(
+        `ios/${job.locale}/${job.theme}/some-device/${job.screen}.png`
+      );
+    }
   });
 });
 
 describe("screen registry", () => {
   test("marks the screens with no V3 build as not ready", () => {
-    for (const key of ["quran", "reliable-alarms", "tools"] as const) {
+    for (const key of ["quran", "tools"] as const) {
       expect(SCREENS[key].state).toBe(SCREEN_STATE.NOT_READY);
     }
+  });
+
+  test("captures the ringing alarm and its task from one seeded alarm", () => {
+    const ringing = SCREENS["reliable-alarms"];
+    const challenge = SCREENS["alarm-challenge"];
+    expect(ringing.state).toBe(SCREEN_STATE.READY);
+    expect(challenge.state).toBe(SCREEN_STATE.READY);
+    expect(challenge.seed).toBe(ringing.seed);
   });
 
   test("marks the lead three as ready", () => {

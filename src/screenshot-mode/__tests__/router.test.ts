@@ -1,5 +1,7 @@
 import { installScreenshotRouter } from "@/screenshot-mode/router";
+import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { useScreenshotStore } from "@/stores/screenshotStore";
+import type { DayPrayerTimes } from "@/types/prayerTimes";
 
 const URL = "myapp://screenshot/qibla?locale=en&seed=istanbul-pointing-141&shot=t-1";
 
@@ -11,7 +13,16 @@ jest.mock("expo-linking", () => ({
   addEventListener: () => ({ remove: jest.fn() }),
 }));
 
-beforeEach(() => jest.useFakeTimers());
+// The shot loads its city's day first; here only that a day is there counts.
+const loadDay = async () => {
+  usePrayerTimesStore.setState({ todayTimings: { date: 20260513 } as DayPrayerTimes });
+  return true;
+};
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  usePrayerTimesStore.setState({ todayTimings: null, loadPrayerTimesAtCurrentPlace: loadDay });
+});
 afterEach(() => {
   jest.useRealTimers();
   useScreenshotStore.getState().reset();

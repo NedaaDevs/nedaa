@@ -33,7 +33,11 @@ import { useLocationStore } from "@/stores/location";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { usePreferencesStore } from "@/stores/preferences";
 import { useQuranStore } from "@/stores/quran";
-import { ALARM_SCREENSHOT_SCREENS, SCREENSHOT_ALARM_TASK } from "@/constants/Screenshot";
+import {
+  ALARM_SCREENSHOT_SCREENS,
+  SCREENSHOT_ALARM_TASK,
+  type ScreenshotPlace,
+} from "@/constants/Screenshot";
 import { TODAY_STYLE } from "@/constants/Today";
 import { AppMode } from "@/enums/app";
 import { ScheduledAlarmType } from "@/enums/alarm";
@@ -47,6 +51,8 @@ const SETTLE_MS = 900;
 let settleTimer: ReturnType<typeof setTimeout> | undefined;
 // Counts shots opened; a scenario's load that finds a later shot drops its own.
 let opened = 0;
+// The city whose day this router last loaded; times can't name their city.
+let loadedFor: ScreenshotPlace | undefined;
 // The alarm rang this long before the shot's clock.
 const RANG_FOR_MS = 60_000;
 
@@ -100,15 +106,13 @@ function handleUrl(url: string | null | undefined) {
   usePreferencesStore.getState().setTodayStyle(TODAY_STYLE.BOWL);
 
   const shot = ++opened;
-  // Times stored for another city would show beside this shot's city.
-  const stored = usePrayerTimesStore.getState().todayTimings;
-  const otherCity = stored !== null && stored.timezone !== SCREENSHOT_PLACES[place].timezone;
-  if (scenario === undefined && !otherCity) {
+  if (scenario === undefined && holdsDayOf(place, moment)) {
     open(link, payload);
     return;
   }
   // The day is fetched; then a scenario's alarm can ring at its Fajr.
   // A failed fetch may leave another city's stored day: no shot is opened then.
+  loadedFor = undefined;
   void usePrayerTimesStore
     .getState()
     .loadPrayerTimesAtCurrentPlace()
@@ -123,6 +127,7 @@ function handleUrl(url: string | null | undefined) {
         console.error(`[screenshot] no prayer times for ${place}; the shot is not opened`);
         return;
       }
+      loadedFor = place;
       if (scenario === undefined) {
         open(link, payload);
         return;
@@ -136,6 +141,17 @@ function handleUrl(url: string | null | undefined) {
       open(link, payload, wallClock(moment));
     });
 }
+
+/** Whether the stored day is the one loaded here for this place and date. */
+const holdsDayOf = (place: ScreenshotPlace, moment: number) => {
+  const day = usePrayerTimesStore.getState().todayTimings;
+  const { timezone } = SCREENSHOT_PLACES[place];
+  return (
+    loadedFor === place &&
+    day?.timezone === timezone &&
+    day.date === Number(formatInTimeZone(moment, timezone, "yyyyMMdd"))
+  );
+};
 
 const isAlarmShot = (link: ScreenshotDeepLink) => ALARM_SCREENSHOT_SCREENS.has(link.screen);
 
