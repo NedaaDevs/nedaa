@@ -8,7 +8,6 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.LocalContext
-import androidx.glance.LocalSize
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
@@ -30,7 +29,6 @@ import dev.nedaa.android.R
 import dev.nedaa.android.widgets.common.DateUtils
 import dev.nedaa.android.widgets.common.NedaaColors
 import dev.nedaa.android.widgets.common.WidgetConfig
-import dev.nedaa.android.widgets.common.WidgetSizes
 import dev.nedaa.android.widgets.data.DayPrayers
 import dev.nedaa.android.widgets.data.PrayerData
 import java.util.Date
@@ -43,35 +41,6 @@ enum class WidgetSize {
     SMALL,
     MEDIUM,
     LARGE
-}
-
-/**
- * Picks the [WidgetSize] bucket from the current Glance size and renders [PrayerTimesContent].
- * Used by all three prayer receivers (Small/Medium/Large) under SizeMode.Responsive so a
- * resized widget switches layout instead of clipping.
- */
-@Composable
-fun ResponsivePrayerTimesContent(
-    dayPrayers: DayPrayers?,
-    nextPrayer: PrayerData?,
-    previousPrayer: PrayerData?,
-    config: WidgetConfig,
-    modifier: GlanceModifier = GlanceModifier
-) {
-    val size = LocalSize.current
-    val widgetSize = when {
-        size.width >= WidgetSizes.MEDIUM.width && size.height >= WidgetSizes.WIDE.height -> WidgetSize.LARGE
-        size.width >= WidgetSizes.MEDIUM.width -> WidgetSize.MEDIUM
-        else -> WidgetSize.SMALL
-    }
-    PrayerTimesContent(
-        dayPrayers = dayPrayers,
-        nextPrayer = nextPrayer,
-        previousPrayer = previousPrayer,
-        widgetSize = widgetSize,
-        config = config,
-        modifier = modifier
-    )
 }
 
 /**

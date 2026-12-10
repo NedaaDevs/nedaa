@@ -82,4 +82,22 @@
   <string name="widget_suhoor">السحور</string>
   <string name="widget_iftar">الإفطار</string>
   <string name="widget_hijri_date_name">التاريخ الهجري</string>
+
+    <!-- Responsive prayer widget -->
+    <string name="widget_prayer_name">أوقات الصلاة</string>
+    <string name="widget_prayer_description">الصلاة القادمة وأوقات اليوم</string>
+    <string name="widget_prayer_at">%1$s الساعة %2$s</string>
+    <string name="widget_until_athan">حتى الأذان</string>
+    <string name="widget_since_athan">منذ الأذان</string>
+    <string name="widget_unavailable_title">لا توجد أوقات لهذا اليوم</string>
+    <string name="widget_unavailable_body">افتح نِداء لتحديثها.</string>
+    <string name="widget_occasion_today">اليوم</string>
+    <plurals name="widget_occasion_in_days">
+        <item quantity="zero">اليوم</item>
+        <item quantity="one">غدًا</item>
+        <item quantity="two">بعد يومين</item>
+        <item quantity="few">بعد %d أيام</item>
+        <item quantity="many">بعد %d يومًا</item>
+        <item quantity="other">بعد %d يوم</item>
+    </plurals>
 </resources>

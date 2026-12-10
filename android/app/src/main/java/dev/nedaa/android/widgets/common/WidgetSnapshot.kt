@@ -36,6 +36,8 @@ data class Snapshot(
     val importantDays: List<SnapshotImportantDay>?,
     val athkar: SnapshotAthkar?,
     val qada: SnapshotQada?,
+    /** The place the times are for, as the app names it; null when unknown. */
+    val city: String?,
 )
 
 /**
@@ -117,6 +119,7 @@ object WidgetSnapshot {
                     it.optInt("completedToday", 0),
                 )
             },
+            city = root.optString("city", "").takeIf { it.isNotBlank() },
         )
     }
 

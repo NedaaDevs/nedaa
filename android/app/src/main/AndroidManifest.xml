@@ -52,10 +52,18 @@
     <receiver android:name=".widgets.common.WidgetSystemReceiver" android:exported="false">
       <intent-filter>
         <action android:name="android.intent.action.BOOT_COMPLETED"/>
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
         <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
         <action android:name="android.intent.action.TIME_SET"/>
         <action android:name="android.intent.action.LOCALE_CHANGED"/>
       </intent-filter>
+    </receiver>
+    <receiver android:name=".widgets.prayer.PrayerTimesReceiver" android:exported="true" android:label="@string/widget_prayer_name">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+        <action android:name="dev.nedaa.android.ACTION_UPDATE_PRAYER_WIDGET"/>
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/prayer_times_widget_info"/>
     </receiver>
     <receiver android:name=".widgets.prayer.PrayerTimesReceiverSmall" android:exported="true" android:label="@string/widget_prayer_times_small_name">
       <intent-filter>

@@ -20,6 +20,7 @@ private const val KEY_PERSISTENT_NOTIFICATION_ENABLED = "persistentNotificationE
 private const val TAG = "ExpoWidgetsModule"
 private const val NOTIFICATION_PUBLISHER_CLASS =
     "dev.nedaa.android.widgets.notification.PrayerNotificationPublisher"
+private const val PRAYER_RECEIVER = "dev.nedaa.android.widgets.prayer.PrayerTimesReceiver"
 
 class ExpoWidgetsModule : Module() {
 
@@ -30,19 +31,29 @@ class ExpoWidgetsModule : Module() {
         get() = appContext.currentActivity
 
     private val widgetReceiverMap = mapOf(
-        "prayer_small" to "dev.nedaa.android.widgets.prayer.PrayerTimesReceiverSmall",
-        "prayer_medium" to "dev.nedaa.android.widgets.prayer.PrayerTimesReceiverMedium",
-        "prayer_large" to "dev.nedaa.android.widgets.prayer.PrayerTimesReceiverLarge",
+        "prayer" to PRAYER_RECEIVER,
         "athkar" to "dev.nedaa.android.widgets.athkar.AthkarReceiver",
         "athkar_medium" to "dev.nedaa.android.widgets.athkar.AthkarReceiverMedium",
         "qada" to "dev.nedaa.android.widgets.qada.QadaReceiver",
         "qada_medium" to "dev.nedaa.android.widgets.qada.QadaReceiverMedium",
-        "prayer_athkar" to "dev.nedaa.android.widgets.combined.PrayerAthkarReceiver",
         "important_days" to "dev.nedaa.android.widgets.importantdays.ImportantDaysReceiver",
-        "all_prayers" to "dev.nedaa.android.widgets.allprayers.AllPrayersReceiver",
         "suhoor_iftar" to "dev.nedaa.android.widgets.ramadan.SuhoorIftarReceiver",
         "hijri_date" to "dev.nedaa.android.widgets.hijri.HijriDateReceiver"
     )
+
+    // Keys of the prayer widgets merged into "prayer"; pinning one pins the new entry.
+    private val legacyPrayerKeys = setOf("prayer_small", "prayer_medium", "prayer_large", "prayer_athkar", "all_prayers")
+
+    // Hidden from the picker but still bound to widgets placed on 2.x.
+    private val legacyPrayerReceivers = listOf(
+        "dev.nedaa.android.widgets.prayer.PrayerTimesReceiverSmall",
+        "dev.nedaa.android.widgets.prayer.PrayerTimesReceiverMedium",
+        "dev.nedaa.android.widgets.prayer.PrayerTimesReceiverLarge",
+        "dev.nedaa.android.widgets.combined.PrayerAthkarReceiver",
+        "dev.nedaa.android.widgets.allprayers.AllPrayersReceiver"
+    )
+
+    private val placedReceivers = widgetReceiverMap.values + legacyPrayerReceivers
 
     override fun definition() = ModuleDefinition {
         Name("ExpoWidgets")
@@ -66,6 +77,7 @@ class ExpoWidgetsModule : Module() {
             }
 
             val receiverClassName = widgetReceiverMap[widgetType]
+                ?: PRAYER_RECEIVER.takeIf { widgetType in legacyPrayerKeys }
                 ?: return@AsyncFunction false
 
             val ctx = activity ?: context
@@ -84,7 +96,7 @@ class ExpoWidgetsModule : Module() {
         AsyncFunction("refreshAllWidgets") {
             val ctx = context
             val mgr = AppWidgetManager.getInstance(ctx)
-            widgetReceiverMap.values.forEach { className ->
+            placedReceivers.forEach { className ->
                 val provider = ComponentName(ctx.packageName, className)
                 val ids = mgr.getAppWidgetIds(provider)
                 if (ids.isNotEmpty()) {
@@ -137,7 +149,7 @@ class ExpoWidgetsModule : Module() {
 
         Function("getPlacedWidgetCount") {
             val mgr = AppWidgetManager.getInstance(context)
-            return@Function widgetReceiverMap.values.sumOf { className ->
+            return@Function placedReceivers.sumOf { className ->
                 mgr.getAppWidgetIds(ComponentName(context.packageName, className)).size
             }
         }

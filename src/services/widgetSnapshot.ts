@@ -7,6 +7,7 @@ import i18n from "@/localization/i18n";
 import { AthkarDB } from "@/services/athkar-db";
 import { PrayerTimesDB } from "@/services/db";
 import { QadaDB } from "@/services/qada-db";
+import { widgetCity } from "@/services/widgetCity";
 import { buildHijriTodayPayload, buildImportantDaysPayload } from "@/services/widgetPayloads";
 import {
   buildWidgetSnapshot,
@@ -51,6 +52,8 @@ const gatherSnapshotInputs = async (): Promise<WidgetSnapshotInputs> => {
     timezone,
     hijriDaysOffset,
     useWesternNumerals,
+    // The place the stored times belong to, as the app names it.
+    city: widgetCity(t),
     prayerDays,
     hijriLabel: buildHijriTodayPayload(t, timezone, hijriDaysOffset).hijriLabel,
     importantDays: buildImportantDaysPayload(t, timezone, hijriDaysOffset),

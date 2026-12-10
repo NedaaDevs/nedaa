@@ -13,12 +13,14 @@ object WidgetPlacement {
     enum class Family(val receivers: List<String>) {
         PRAYER(
             listOf(
+                "dev.nedaa.android.widgets.prayer.PrayerTimesReceiver",
                 "dev.nedaa.android.widgets.prayer.PrayerTimesReceiverSmall",
                 "dev.nedaa.android.widgets.prayer.PrayerTimesReceiverMedium",
                 "dev.nedaa.android.widgets.prayer.PrayerTimesReceiverLarge",
+                "dev.nedaa.android.widgets.combined.PrayerAthkarReceiver",
+                "dev.nedaa.android.widgets.allprayers.AllPrayersReceiver",
             )
         ),
-        PRAYER_ATHKAR(listOf("dev.nedaa.android.widgets.combined.PrayerAthkarReceiver")),
         ATHKAR(
             listOf(
                 "dev.nedaa.android.widgets.athkar.AthkarReceiver",
@@ -32,7 +34,6 @@ object WidgetPlacement {
             )
         ),
         IMPORTANT_DAYS(listOf("dev.nedaa.android.widgets.importantdays.ImportantDaysReceiver")),
-        ALL_PRAYERS(listOf("dev.nedaa.android.widgets.allprayers.AllPrayersReceiver")),
         SUHOOR_IFTAR(listOf("dev.nedaa.android.widgets.ramadan.SuhoorIftarReceiver")),
         HIJRI_DATE(listOf("dev.nedaa.android.widgets.hijri.HijriDateReceiver")),
     }

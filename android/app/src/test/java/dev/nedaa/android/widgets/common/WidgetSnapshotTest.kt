@@ -28,7 +28,8 @@ class WidgetSnapshotTest {
             "evening": { "completed": 0, "total": 22, "completedAt": null },
             "streak": { "current": 5, "longest": 12 }
           },
-          "qada": { "date": 20260906, "totalMissed": 30, "totalCompleted": 12, "completedToday": 1 }
+          "qada": { "date": 20260906, "totalMissed": 30, "totalCompleted": 12, "completedToday": 1 },
+          "city": "Riyadh"
         }
     """.trimIndent()
 
@@ -48,6 +49,13 @@ class WidgetSnapshotTest {
         assertEquals(SnapshotSession(0, 22, null), s.athkar!!.evening)
         assertEquals(SnapshotStreak(5, 12), s.athkar!!.streak)
         assertEquals(SnapshotQada(20260906, 30, 12, 1), s.qada)
+        assertEquals("Riyadh", s.city)
+    }
+
+    @Test
+    fun `a snapshot without a city reads as no city`() {
+        assertNull(WidgetSnapshot.parse("""{ "version": 1 }""")!!.city)
+        assertNull(WidgetSnapshot.parse("""{ "version": 1, "city": "" }""")!!.city)
     }
 
     @Test

@@ -28,6 +28,8 @@ export type WidgetSnapshot = {
   importantDays: WidgetImportantDay[];
   athkar: { date: number } & AthkarWidgetSnapshotData;
   qada: { date: number; totalMissed: number; totalCompleted: number; completedToday: number };
+  /** The place the times are for, as the app names it; empty when unknown. */
+  city: string;
 };
 
 export type WidgetSnapshotInputs = {
@@ -41,6 +43,7 @@ export type WidgetSnapshotInputs = {
   athkar: AthkarWidgetSnapshotData;
   qadaTotals: { totalMissed: number; totalCompleted: number };
   qadaCompletedToday: number;
+  city?: string;
 };
 
 // Three days: today, and enough to survive a full day with no app run plus one failed
@@ -69,6 +72,7 @@ export const buildWidgetSnapshot = (input: WidgetSnapshotInputs): WidgetSnapshot
     importantDays: input.importantDays,
     athkar: { date: today, ...input.athkar },
     qada: { date: today, ...input.qadaTotals, completedToday: input.qadaCompletedToday },
+    city: input.city ?? "",
   };
 };
 

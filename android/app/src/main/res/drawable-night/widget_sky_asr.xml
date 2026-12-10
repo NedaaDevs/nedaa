@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- V3 night sky with the Asr gold glow. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="24dp" />
+            <solid android:color="#071C3B" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="24dp" />
+            <gradient android:type="radial" android:centerX="0.72" android:centerY="0.35" android:gradientRadius="100%" android:startColor="#24D8B260" android:centerColor="#12D8B260" android:endColor="#00D8B260" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="24dp" />
+            <gradient android:type="radial" android:centerX="0.86" android:centerY="0.05" android:gradientRadius="110dp" android:startColor="#8C083171" android:centerColor="#80083171" android:endColor="#00083171" />
+        </shape>
+    </item>
+</layer-list>
