@@ -5,19 +5,20 @@
 // First: expo-router's testing library re-mocks Reanimated as it loads, and
 // the screen must bind to the mock below, not to its empty one.
 import QadaSettings from "@/app/settings/qada";
-import { AccessibilityInfo } from "react-native";
-import { act, userEvent, within } from "@testing-library/react-native";
+import { AccessibilityInfo, Alert, Platform } from "react-native";
+import { act, fireEvent, userEvent, within } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 import { formatInTimeZone } from "date-fns-tz";
 import { PermissionStatus } from "expo-notifications";
 
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
-import { SYSTEM_SOUND } from "@/constants/Notification";
-import { QADA_REMINDER_TYPE } from "@/constants/Qada";
-import { AppLocale } from "@/enums/app";
+import { QADA_LEAD_DAYS, QADA_REMINDER_TYPE } from "@/constants/Qada";
+import { TOAST_KIND } from "@/constants/Toast";
+import { AppLocale, PlatformType } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
 import { useLocationStore } from "@/stores/location";
+import { useToastStore } from "@/stores/toast";
 import { initialLocationDetails } from "@/types/location";
 import { ThemeProvider } from "@/test-helpers/theme";
 import type { CustomSound } from "@/types/customSound";
@@ -37,17 +38,22 @@ jest.mock("@/hooks/useNotificationPermission", () => ({
   useNotificationPermission: () => mockPermission.status,
 }));
 
-type Saved = { reminder_type: string; custom_date: string | null };
+type Saved = {
+  reminder_type?: string;
+  reminder_days?: number;
+  custom_date?: string | null;
+  privacy_mode?: number;
+};
 const mockQada = {
   reminderType: QADA_REMINDER_TYPE.NONE as string,
-  reminderDays: 30,
+  reminderDays: 30 as number,
   customDate: null as string | null,
   privacyMode: false,
-  totalMissed: 0,
-  totalCompleted: 0,
+  totalMissed: 0 as number,
+  totalCompleted: 0 as number,
   updateSettings: jest.fn(async (_settings: Saved) => true),
   getRemaining: () => 4,
-  resetAll: jest.fn(async () => {}),
+  resetAll: jest.fn(async () => true),
   loadData: jest.fn(async () => {}),
 };
 
@@ -56,7 +62,11 @@ jest.mock("expo-router", () => {
   return { ...actual, router: { ...actual.router, back: () => mockBack() } };
 });
 // The real store opens SQLite and reaches the notification scheduler.
-jest.mock("@/stores/qada", () => ({ useQadaStore: () => mockQada }));
+jest.mock("@/stores/qada", () => {
+  const useQadaStore = () => mockQada;
+  useQadaStore.getState = () => mockQada;
+  return { useQadaStore };
+});
 const mockUpdateDefault = jest.fn(async (..._args: unknown[]) => {});
 jest.mock("@/stores/notification", () => {
   const { SYSTEM_SOUND } = jest.requireActual("@/constants/Notification");
@@ -98,14 +108,27 @@ const renderScreen = () =>
     }
   );
 const mockBack = jest.fn();
-const save = () => screen.getByRole("button", { name: t("common.save") });
 const choose = (key: string) => userEvent.press(screen.getByRole("radio", { name: t(key) }));
+const radioGroup = (key: string) =>
+  screen.getAllByLabelText(t(key)).find((node) => node.props.accessibilityRole === "radiogroup")!;
+const dateRow = (status: string) =>
+  screen.getByRole("button", {
+    name: t("a11y.join", { first: t("qada.reminderDate"), second: status }),
+  });
 
 beforeEach(() => {
   jest.clearAllMocks();
   mockPermission.status = PermissionStatus.GRANTED;
   useAppStore.setState({ locale: AppLocale.EN });
-  Object.assign(mockQada, { reminderType: QADA_REMINDER_TYPE.NONE, customDate: null });
+  Object.assign(mockQada, {
+    reminderType: QADA_REMINDER_TYPE.NONE,
+    reminderDays: QADA_LEAD_DAYS.MONTH,
+    customDate: null,
+    privacyMode: false,
+    totalMissed: 0,
+    totalCompleted: 0,
+  });
+  useToastStore.setState({ toast: null });
   useLocationStore.setState({ locationDetails: initialLocationDetails });
 });
 
@@ -120,206 +143,229 @@ const atPlace = (timezone: string, now: string) => {
   useLocationStore.setState({ locationDetails: { ...initialLocationDetails, timezone } });
   return userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
 };
-const holdCustomDate = (customDate: string) =>
+const holdCustomDate = (customDate: string | null) =>
   Object.assign(mockQada, { reminderType: QADA_REMINDER_TYPE.CUSTOM, customDate });
 const openPicker = async (user: ReturnType<typeof userEvent.setup>) => {
-  await user.press(screen.getByRole("button", { name: new RegExp(`^${t("qada.customDate")}`) }));
+  await user.press(screen.getByRole("button", { name: new RegExp(`^${t("qada.reminderDate")}`) }));
   return screen.getByTestId("date-picker");
 };
 const dayOf = (date: Date) => [date.getFullYear(), date.getMonth(), date.getDate()];
 
-describe("Qada reminder settings", () => {
+describe("Qada settings", () => {
+  it("is titled Qada Settings and has no Save", async () => {
+    await renderScreen();
+
+    expect(screen.getByRole("header", { name: t("qada.settings.title") })).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: t("common.save") })).toBeNull();
+  });
+
+  // A screen opened from here shows this title on its back button.
+  it("gives screens it opens a back label that names it as its header does", async () => {
+    await renderScreen();
+
+    expect(screen.getByRole("header", { name: t(ROUTE.title) })).toBeOnTheScreen();
+  });
+
   it("offers the reminder types as one named choice, the stored one selected", async () => {
     await renderScreen();
 
-    const group = screen
-      .getAllByLabelText(t("qada.reminderType"))
-      .find((node) => node.props.accessibilityRole === "radiogroup")!;
+    const group = radioGroup("qada.settings.reminder");
     expect(within(group).getAllByRole("radio")).toHaveLength(3);
-    expect(within(group).getByRole("radio", { name: t("qada.reminderNone") })).toBeSelected();
-    expect(screen.getByRole("header", { name: t("qada.reminderType") })).toBeOnTheScreen();
+    expect(within(group).getByRole("radio", { name: t("qada.settings.off") })).toBeSelected();
+    expect(screen.getByRole("header", { name: t("qada.settings.reminder") })).toBeOnTheScreen();
   });
 
-  it("saves the chosen type with its sound and vibration, then goes back", async () => {
+  // The enabled flag must be set before the write that schedules the reminder.
+  it("turns reminders on, then writes the type with the stored lead time", async () => {
+    mockQada.reminderDays = 14;
     await renderScreen();
-    await choose("qada.reminderRamadan");
 
-    await userEvent.press(save());
+    await choose("qada.settings.beforeRamadan");
 
     expect(mockUpdateDefault).toHaveBeenCalledWith("qada", "enabled", true);
-    expect(mockUpdateDefault).toHaveBeenCalledWith("qada", "sound", SYSTEM_SOUND);
-    expect(mockUpdateDefault).toHaveBeenCalledWith("qada", "vibration", true);
     expect(mockQada.updateSettings).toHaveBeenCalledWith({
       reminder_type: QADA_REMINDER_TYPE.RAMADAN,
-      reminder_days: 30,
-      custom_date: null,
-      privacy_mode: 0,
+      reminder_days: 14,
     });
-    expect(mockBack).toHaveBeenCalledTimes(1);
+    expect(mockUpdateDefault.mock.invocationCallOrder[0]).toBeLessThan(
+      mockQada.updateSettings.mock.invocationCallOrder[0]!
+    );
+    expect(screen.getByRole("radio", { name: t("qada.settings.beforeRamadan") })).toBeSelected();
+    expect(mockBack).not.toHaveBeenCalled();
   });
 
-  it("titles the sound section as a header and draws privacy and vibration as switches", async () => {
+  it("turns reminders off with Off", async () => {
+    mockQada.reminderType = QADA_REMINDER_TYPE.RAMADAN;
     await renderScreen();
-    await choose("qada.reminderRamadan");
 
-    expect(
-      screen.getByRole("header", { name: t("notification.soundAndVibration") })
-    ).toBeOnTheScreen();
-    expect(
-      screen.getByRole("switch", { name: new RegExp(`^${t("qada.privacyMode")}`) })
-    ).not.toBeChecked();
-    expect(screen.getByRole("switch", { name: t("notification.vibration") })).toBeChecked();
+    await choose("qada.settings.off");
+
+    expect(mockUpdateDefault).toHaveBeenCalledWith("qada", "enabled", false);
+    expect(mockQada.updateSettings).toHaveBeenCalledWith({
+      reminder_type: QADA_REMINDER_TYPE.NONE,
+    });
   });
 
-  it("stores privacy mode once its row is pressed", async () => {
+  it("puts the old choice back and says so when a write fails", async () => {
+    mockQada.updateSettings.mockResolvedValueOnce(false);
     await renderScreen();
-    await choose("qada.reminderRamadan");
+
+    await choose("qada.settings.beforeRamadan");
+
+    expect(screen.getByRole("radio", { name: t("qada.settings.off") })).toBeSelected();
+    expect(useToastStore.getState().toast).toMatchObject({
+      kind: TOAST_KIND.ERROR,
+      message: t("qada.saveFailed"),
+    });
+  });
+
+  // Each failed write reads the type still stored, not the one shown when it began.
+  it("leaves the reminder flag on the stored type when quick type writes fail", async () => {
+    const writes: ((written: boolean) => void)[] = [];
+    const pending = () => new Promise<boolean>((resolve) => writes.push(resolve));
+    mockQada.updateSettings.mockImplementationOnce(pending).mockImplementationOnce(pending);
+    await renderScreen();
+
+    await choose("qada.settings.beforeRamadan");
+    await choose("qada.settings.onDate");
+    await act(async () => writes[0](false));
+    await act(async () => writes[1](false));
+
+    expect(mockUpdateDefault).toHaveBeenLastCalledWith("qada", "enabled", false);
+  });
+
+  it("offers four lead times, the stored one selected", async () => {
+    mockQada.reminderType = QADA_REMINDER_TYPE.RAMADAN;
+    await renderScreen();
+
+    const group = radioGroup("qada.settings.startReminding");
+    expect(within(group).getAllByRole("radio")).toHaveLength(4);
+    expect(
+      within(group).getByRole("radio", { name: t("qada.settings.lead.month") })
+    ).toBeSelected();
+  });
+
+  it("writes a lead time as it is chosen", async () => {
+    mockQada.reminderType = QADA_REMINDER_TYPE.RAMADAN;
+    await renderScreen();
+
+    await choose("qada.settings.lead.twoWeeks");
+
+    expect(mockQada.updateSettings).toHaveBeenCalledWith({
+      reminder_days: QADA_LEAD_DAYS.TWO_WEEKS,
+    });
+    expect(screen.getByRole("radio", { name: t("qada.settings.lead.twoWeeks") })).toBeSelected();
+  });
+
+  it("keeps a stored lead time outside the four as a fifth choice", async () => {
+    Object.assign(mockQada, { reminderType: QADA_REMINDER_TYPE.RAMADAN, reminderDays: 45 });
+    await renderScreen();
+    const stored = t("qada.settings.leadDays", { count: 45 });
+    expect(screen.getByRole("radio", { name: stored })).toBeSelected();
+
+    await choose("qada.settings.lead.week");
+
+    expect(within(radioGroup("qada.settings.startReminding")).getAllByRole("radio")).toHaveLength(
+      5
+    );
+    expect(screen.getByRole("radio", { name: stored })).not.toBeSelected();
+  });
+
+  it("hides the count at once, and the preview with it", async () => {
+    mockQada.reminderType = QADA_REMINDER_TYPE.RAMADAN;
+    await renderScreen();
 
     await userEvent.press(
-      screen.getByRole("switch", { name: new RegExp(`^${t("qada.privacyMode")}`) })
+      screen.getByRole("switch", { name: new RegExp(`^${t("qada.settings.hideCount")}`) })
     );
-    await userEvent.press(save());
 
-    expect(mockQada.updateSettings).toHaveBeenCalledWith(
-      expect.objectContaining({ privacy_mode: 1 })
-    );
+    expect(mockQada.updateSettings).toHaveBeenCalledWith({ privacy_mode: 1 });
+    expect(screen.getByText(t("notification.qada.bodyPrivacy"))).toBeOnTheScreen();
   });
 
-  it("says an out-of-range day count, and on the field itself", async () => {
-    const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+  it.each([
+    ["a bundled sound", () => getSoundChoices("qada", [], t)[0]!],
+    ["a custom sound", () => ({ value: mockCustomSound.id, label: mockCustomSound.name })],
+  ])("writes %s and vibration as they change", async (_kind, sound) => {
+    const { value, label } = sound();
+    mockQada.reminderType = QADA_REMINDER_TYPE.RAMADAN;
     await renderScreen();
-    await choose("qada.reminderRamadan");
-    const field = screen.getByLabelText(t("qada.daysBeforeRamadan"));
 
-    // Erase the 30 and type 400, still in the field: a blur puts an
-    // out-of-range count back to 30.
-    await userEvent.type(field, "{Backspace}{Backspace}400", { skipBlur: true });
-
-    const error = t("qada.daysError", { min: "1", max: "365" });
-    expect(screen.getByText(error)).toBeOnTheScreen();
-    expect(screen.getByLabelText(t("qada.daysBeforeRamadan"))).toHaveProp(
-      "accessibilityHint",
-      error
+    await userEvent.press(
+      screen.getByRole("button", { name: new RegExp(`^${t("notification.sound")}, `) })
     );
-    expect(announce).toHaveBeenCalledWith(error);
-    expect(save()).toBeDisabled();
+    await userEvent.press(screen.getByRole("radio", { name: label }));
+    await userEvent.press(screen.getByRole("switch", { name: t("notification.vibration") }));
+
+    expect(mockUpdateDefault).toHaveBeenCalledWith("qada", "sound", value);
+    expect(mockUpdateDefault).toHaveBeenCalledWith("qada", "vibration", false);
+    expect(screen.getByRole("switch", { name: t("notification.vibration") })).not.toBeChecked();
   });
 
-  it("writes the day count's placeholder in the reader's digits", async () => {
-    useAppStore.setState({ locale: AppLocale.AR });
-    await act(() => i18n.changeLanguage(AppLocale.AR));
-    await renderScreen();
-    await choose("qada.reminderRamadan");
-
-    expect(screen.getByLabelText(t("qada.daysBeforeRamadan"))).toHaveProp("placeholder", "٣٠");
-  });
-
-  it("speaks the chosen date on the date button, and warns when it has passed", async () => {
+  it("speaks the chosen date on the date row, and warns when it has passed", async () => {
     const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
-    Object.assign(mockQada, {
-      reminderType: QADA_REMINDER_TYPE.CUSTOM,
-      customDate: "2020-03-05T12:00:00.000Z",
-    });
+    holdCustomDate("2020-03-05T12:00:00.000Z");
     await renderScreen();
 
     expect(
-      screen.getByRole("button", { name: new RegExp(`^${t("qada.customDate")}.*2020`) })
+      screen.getByRole("button", { name: new RegExp(`^${t("qada.reminderDate")}.*2020`) })
     ).toBeOnTheScreen();
     expect(screen.getByText(t("qada.dateInPast"))).toBeOnTheScreen();
     expect(announce).toHaveBeenCalledWith(t("qada.dateInPast"));
   });
 
   it("asks for a date while none is chosen", async () => {
-    Object.assign(mockQada, { reminderType: QADA_REMINDER_TYPE.CUSTOM, customDate: null });
+    holdCustomDate(null);
     await renderScreen();
 
-    expect(
-      screen.getByRole("button", {
-        name: t("a11y.join", { first: t("qada.customDate"), second: t("qada.selectDate") }),
-      })
-    ).toBeOnTheScreen();
+    expect(dateRow(t("qada.selectDate"))).toBeOnTheScreen();
   });
 
-  it("keeps Save's name while it saves", async () => {
-    let finish = (_saved: boolean) => {};
-    mockQada.updateSettings.mockImplementationOnce(
-      () => new Promise<boolean>((resolve) => (finish = resolve))
-    );
-    await renderScreen();
-
-    await userEvent.press(save());
-
-    expect(save()).toBeOnTheScreen();
-    await act(async () => finish(true));
-  });
-
-  it("saves a picked date with the custom type", async () => {
+  it("writes the date type at once, then each picked date", async () => {
     const picked = new Date(2099, 2, 5, 12);
     await renderScreen();
-    await choose("qada.reminderCustom");
 
-    await userEvent.press(
-      screen.getByRole("button", {
-        name: t("a11y.join", { first: t("qada.customDate"), second: t("qada.selectDate") }),
-      })
-    );
-    await act(() => screen.getByTestId("date-picker").props.onValueChange({}, picked));
-    await userEvent.press(save());
-
-    expect(screen.queryByText(t("qada.dateInPast"))).toBeNull();
-    expect(mockQada.updateSettings).toHaveBeenCalledWith({
+    await choose("qada.settings.onDate");
+    expect(mockQada.updateSettings).toHaveBeenLastCalledWith({
       reminder_type: QADA_REMINDER_TYPE.CUSTOM,
-      reminder_days: null,
-      custom_date: picked.toISOString(),
-      privacy_mode: 0,
+      custom_date: null,
     });
+    await userEvent.press(dateRow(t("qada.selectDate")));
+    await act(() => screen.getByTestId("date-picker").props.onValueChange({}, picked));
+    await userEvent.press(screen.getByRole("button", { name: t("common.confirm") }));
+
+    expect(mockQada.updateSettings).toHaveBeenLastCalledWith({ custom_date: picked.toISOString() });
+    expect(screen.queryByText(t("qada.dateInPast"))).toBeNull();
   });
 
-  // A held date that has passed cannot fire as a one-time reminder.
-  it("holds Save back while a held date has passed, and says so", async () => {
-    const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+  // A passed date would fire every day; it is read against the clock at the write.
+  it.each([
+    ["has passed", "2030-06-15T10:01:00Z", null],
+    ["is still ahead", "2030-06-15T09:30:00Z", "2030-06-15T12:00:00.000Z"],
+  ])("writes a held date with the date type only while it %s", async (_when, at, written) => {
+    const user = atPlace("UTC", "2030-06-15T09:00:00Z");
     Object.assign(mockQada, {
-      reminderType: QADA_REMINDER_TYPE.CUSTOM,
-      customDate: "2020-03-05T12:00:00.000Z",
+      reminderType: QADA_REMINDER_TYPE.RAMADAN,
+      customDate: "2030-06-15T12:00:00.000Z",
     });
     await renderScreen();
 
-    expect(screen.getByText(t("qada.dateInPast"))).toBeOnTheScreen();
-    expect(announce).toHaveBeenCalledWith(t("qada.dateInPast"));
-    expect(save()).toBeDisabled();
+    jest.setSystemTime(new Date(at));
+    await user.press(screen.getByRole("radio", { name: t("qada.settings.onDate") }));
+
+    expect(mockQada.updateSettings).toHaveBeenCalledWith({
+      reminder_type: QADA_REMINDER_TYPE.CUSTOM,
+      custom_date: written,
+    });
+    expect(screen.queryByText(t("qada.dateInPast"))).toBeNull();
   });
-
-  it.each([QADA_REMINDER_TYPE.NONE, QADA_REMINDER_TYPE.RAMADAN])(
-    "lets Save through once %s replaces a passed custom date",
-    async (type) => {
-      Object.assign(mockQada, {
-        reminderType: QADA_REMINDER_TYPE.CUSTOM,
-        customDate: "2020-03-05T12:00:00.000Z",
-      });
-      await renderScreen();
-      expect(save()).toBeDisabled();
-
-      await userEvent.press(
-        screen.getByRole("radio", {
-          name: t(type === QADA_REMINDER_TYPE.NONE ? "qada.reminderNone" : "qada.reminderRamadan"),
-        })
-      );
-
-      expect(screen.queryByText(t("qada.dateInPast"))).toBeNull();
-      expect(save()).toBeEnabled();
-      await userEvent.press(save());
-      expect(mockQada.updateSettings).toHaveBeenCalledWith(
-        expect.objectContaining({ reminder_type: type, custom_date: null })
-      );
-    }
-  );
 
   // The picker starts at tomorrow on the place's calendar, not the phone's.
   it("offers no date before tomorrow in the place's time zone", async () => {
     // 09:00 UTC is 23:00 on the 15th in Kiritimati.
     const user = atPlace("Pacific/Kiritimati", "2030-06-15T09:00:00Z");
+    holdCustomDate(null);
     await renderScreen();
-    await choose("qada.reminderCustom");
 
     const picker = await openPicker(user);
 
@@ -345,95 +391,119 @@ describe("Qada reminder settings", () => {
     await renderScreen();
 
     expect(screen.queryByText(t("qada.dateInPast"))).toBeNull();
-    expect(save()).toBeEnabled();
     const picker = await openPicker(user);
     expect(picker.props.value).toBe(picker.props.minimumDate);
-  });
-
-  it("holds the save back once the reminder hour passes while the screen is open", async () => {
-    const user = atPlace("UTC", "2030-06-15T09:59:00Z");
-    holdCustomDate("2030-06-15T12:00:00.000Z");
-    await renderScreen();
-    expect(save()).toBeEnabled();
-
-    jest.setSystemTime(new Date("2030-06-15T10:01:00Z"));
-    await user.press(save());
-
-    expect(mockQada.updateSettings).not.toHaveBeenCalled();
-    expect(screen.getByText(t("qada.dateInPast"))).toBeOnTheScreen();
-    expect(save()).toBeDisabled();
-  });
-
-  // The block follows the clock, not a verdict kept from the press.
-  it("opens Save again once the clock reads before the reminder hour", async () => {
-    const user = atPlace("UTC", "2030-06-15T09:59:00Z");
-    holdCustomDate("2030-06-15T12:00:00.000Z");
-    await renderScreen();
-    jest.setSystemTime(new Date("2030-06-15T10:01:00Z"));
-    await user.press(save());
-    expect(save()).toBeDisabled();
-
-    jest.setSystemTime(new Date("2030-06-15T09:30:00Z"));
-    await user.press(screen.getByRole("radio", { name: t("qada.reminderNone") }));
-    await user.press(screen.getByRole("radio", { name: t("qada.reminderCustom") }));
-
-    expect(screen.queryByText(t("qada.dateInPast"))).toBeNull();
-    expect(save()).toBeEnabled();
-    await user.press(save());
-    expect(mockQada.updateSettings).toHaveBeenCalledWith(
-      expect.objectContaining({ custom_date: "2030-06-15T12:00:00.000Z" })
-    );
   });
 
   // A picker may hand back the day at midnight; on a phone ahead of the place
   // that instant falls on the place's day before.
   it("stores a picked day at midday, so the place reads the same day", async () => {
     const user = atPlace("America/Los_Angeles", "2030-06-15T09:00:00Z");
+    holdCustomDate(null);
     await renderScreen();
-    await choose("qada.reminderCustom");
 
     const picker = await openPicker(user);
     await act(() => picker.props.onValueChange({}, new Date(2030, 6, 5, 0, 0)));
-    await user.press(save());
+    await user.press(screen.getByRole("button", { name: t("common.confirm") }));
 
-    const saved = mockQada.updateSettings.mock.calls[0]![0].custom_date!;
+    const saved = mockQada.updateSettings.mock.calls.at(-1)![0].custom_date!;
     expect(saved).toBe(new Date(2030, 6, 5, 12).toISOString());
     expect(formatInTimeZone(saved, "America/Los_Angeles", "yyyy-MM-dd")).toBe("2030-07-05");
   });
+});
 
-  it.each([
-    ["a bundled sound", () => getSoundChoices("qada", [], t)[0]!],
-    ["a custom sound", () => ({ value: mockCustomSound.id, label: mockCustomSound.name })],
-  ])("saves %s with vibration off", async (_kind, sound) => {
-    const { value, label } = sound();
-    await renderScreen();
-    await choose("qada.reminderRamadan");
+describe("Qada settings date picker", () => {
+  const PLATFORM = Platform.OS;
+  const confirm = () => screen.queryByRole("button", { name: t("common.confirm") });
+  const wheel = () => screen.getByTestId("date-picker");
+  const turn = (to: Date) => act(() => wheel().props.onValueChange({}, to));
+  const writtenDates = () =>
+    mockQada.updateSettings.mock.calls.filter(([saved]) => "custom_date" in saved);
 
-    await userEvent.press(
-      screen.getByRole("button", { name: new RegExp(`^${t("notification.sound")}, `) })
-    );
-    await userEvent.press(screen.getByRole("radio", { name: label }));
-    await userEvent.press(screen.getByRole("switch", { name: t("notification.vibration") }));
-    await userEvent.press(save());
-
-    expect(mockUpdateDefault).toHaveBeenCalledWith("qada", "sound", value);
-    expect(mockUpdateDefault).toHaveBeenCalledWith("qada", "vibration", false);
+  beforeEach(() => holdCustomDate(null));
+  afterEach(() => {
+    Platform.OS = PLATFORM;
   });
 
-  // Leaving the day count for another type hides its error, so Save opens again.
-  it("lets Save through once another type hides an out-of-range count", async () => {
+  it("holds the turned wheel on iOS and writes the date it rests on at Confirm", async () => {
     await renderScreen();
-    await choose("qada.reminderRamadan");
-    await userEvent.type(
-      screen.getByLabelText(t("qada.daysBeforeRamadan")),
-      "{Backspace}{Backspace}400",
-      { skipBlur: true }
+    await userEvent.press(dateRow(t("qada.selectDate")));
+
+    await turn(new Date(2099, 2, 5, 12));
+    await turn(new Date(2099, 2, 9, 12));
+    expect(writtenDates()).toEqual([]);
+    await userEvent.press(confirm()!);
+
+    expect(writtenDates()).toEqual([[{ custom_date: new Date(2099, 2, 9, 12).toISOString() }]]);
+    expect(screen.queryByTestId("date-picker")).toBeNull();
+  });
+
+  it("writes a turned wheel when the date row closes it, and an untouched one not at all", async () => {
+    await renderScreen();
+    await userEvent.press(dateRow(t("qada.selectDate")));
+    await userEvent.press(dateRow(t("qada.selectDate")));
+    expect(writtenDates()).toEqual([]);
+
+    await userEvent.press(dateRow(t("qada.selectDate")));
+    await turn(new Date(2099, 2, 5, 12));
+    await userEvent.press(dateRow(t("qada.selectDate")));
+
+    expect(writtenDates()).toEqual([[{ custom_date: new Date(2099, 2, 5, 12).toISOString() }]]);
+  });
+
+  it("writes the Android dialog's date when it is set, and nothing when it is dismissed", async () => {
+    Platform.OS = PlatformType.ANDROID;
+    await renderScreen();
+
+    await userEvent.press(dateRow(t("qada.selectDate")));
+    expect(confirm()).toBeNull();
+    await act(() => wheel().props.onDismiss());
+    expect(writtenDates()).toEqual([]);
+    expect(screen.queryByTestId("date-picker")).toBeNull();
+
+    await userEvent.press(dateRow(t("qada.selectDate")));
+    await turn(new Date(2099, 2, 5, 12));
+
+    expect(writtenDates()).toEqual([[{ custom_date: new Date(2099, 2, 5, 12).toISOString() }]]);
+    expect(screen.queryByTestId("date-picker")).toBeNull();
+  });
+});
+
+describe("Qada settings delete all", () => {
+  const deleteAll = () => screen.queryByRole("button", { name: t("qada.settings.deleteAll") });
+
+  it("offers no Delete all Qada data while there is none", async () => {
+    await renderScreen();
+
+    expect(deleteAll()).toBeNull();
+  });
+
+  it("offers Delete all Qada data as the last row while days are owed", async () => {
+    mockQada.totalMissed = 3;
+    await renderScreen();
+
+    expect(deleteAll()).toBeOnTheScreen();
+  });
+
+  it("asks a screen reader's person, then deletes and reloads", async () => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    mockQada.totalCompleted = 2;
+    await renderScreen();
+
+    await act(() => fireEvent(deleteAll()!, "accessibilityTap"));
+
+    expect(alert).toHaveBeenCalledWith(
+      t("qada.settings.deleteAll"),
+      t("qada.dangerZone.resetDescription"),
+      expect.any(Array)
     );
-    expect(save()).toBeDisabled();
+    expect(mockQada.resetAll).not.toHaveBeenCalled();
+    const buttons = alert.mock.calls[0]![2]!;
+    await act(async () => buttons.find((b) => b.style === "destructive")!.onPress!());
 
-    await choose("qada.reminderNone");
-
-    expect(save()).toBeEnabled();
+    expect(mockQada.resetAll).toHaveBeenCalledTimes(1);
+    expect(mockQada.loadData).toHaveBeenCalledTimes(1);
+    alert.mockRestore();
   });
 });
 
@@ -457,7 +527,7 @@ describe("Qada reminder settings without notifications", () => {
     expect(screen.getByText(t(body))).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: t(action) })).toBeOnTheScreen();
     expect(screen.queryAllByRole("radio")).toHaveLength(0);
-    expect(screen.queryByText(t("qada.daysBeforeRamadan"))).toBeNull();
+    expect(screen.queryByText(t("qada.settings.startReminding"))).toBeNull();
     expect(screen.queryByText(t("notification.sound"))).toBeNull();
     expect(screen.queryByRole("button", { name: t("common.save") })).toBeNull();
     expect(mockUpdateDefault).not.toHaveBeenCalled();

@@ -255,7 +255,7 @@ const Qada = () => {
               recordedText
                 ? t("a11y.qada.recordedFrom", { name: recordedText.name })
                 : returned
-                  ? t("a11y.qada.dayReturned")
+                  ? t("a11y.qada.daysReturned", { count: 1 })
                   : null
             }
           />

@@ -58,7 +58,7 @@ export const BACK_DESTINATION = {
   SETTINGS_QADA: {
     route: "settings/qada",
     href: "/settings/qada",
-    title: "qada.notificationSettings",
+    title: "qada.settings.title",
     sky: true,
   },
   SETTINGS_WIDGETS: {

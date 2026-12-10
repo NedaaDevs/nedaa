@@ -16,35 +16,60 @@ import { VStack } from "@/components/ui/vstack";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { useBatchText } from "@/hooks/useBatchText";
 import { useHaptic } from "@/hooks/useHaptic";
-import { useCountText } from "@/hooks/useRatioText";
 import type { QadaHistory } from "@/services/qada-db";
 import { useQadaStore } from "@/stores/qada";
 
 /** The batch to act on; null closes the sheet. */
 type Props = { batch: QadaHistory | null; onClose: () => void };
 
-/** An open batch's actions: make up one day, all of them, or remove the batch. */
+/** An open batch's actions: record one day, record all of them, or remove the batch. */
 export const BatchActionsSheet = ({ batch, onClose }: Props) => {
   const { t } = useTranslation();
-  const countText = useCountText();
   const batchText = useBatchText();
   const completeEntry = useQadaStore((s) => s.completeEntry);
   const completeSpecificEntry = useQadaStore((s) => s.completeSpecificEntry);
   const deleteEntryWithUndo = useQadaStore((s) => s.deleteEntryWithUndo);
   const restoreDeletedEntry = useQadaStore((s) => s.restoreDeletedEntry);
+  const restoreDay = useQadaStore((s) => s.restoreDay);
   const success = useHaptic(HAPTIC_FEEDBACK.SUCCESS);
   const light = useHaptic(HAPTIC_FEEDBACK.LIGHT);
   // The closing sheet keeps showing the batch it was opened for.
   const [shown, setShown] = useState(batch);
   if (batch && batch !== shown) setShown(batch);
 
-  const act =
-    (write: (id: number) => Promise<boolean>, haptic: () => Promise<void>) => async () => {
-      if (!batch) return;
-      onClose();
-      if (await write(batch.id)) await haptic();
-      else MessageToast.showError(t("qada.saveFailed"));
-    };
+  // Every write ends in the same toast: Undo reverses it, then says so.
+  const offerUndo = (message: string, undo: () => Promise<boolean>, undone: string) =>
+    MessageToast.showInfo(message, {
+      action: {
+        label: t("athkar.session.undo"),
+        onPress: async () => {
+          if (!(await undo())) {
+            MessageToast.showError(t("qada.saveFailed"));
+            return;
+          }
+          AccessibilityInfo.announceForAccessibility(undone);
+        },
+      },
+    });
+
+  const record = (write: (id: number) => Promise<number | null>, days: number) => async () => {
+    if (!batch) return;
+    const { id } = batch;
+    const { name } = batchText(batch);
+    onClose();
+    const completionId = await write(id);
+    if (completionId === null) {
+      MessageToast.showError(t("qada.saveFailed"));
+      return;
+    }
+    // The days go back to this batch, not the oldest open one.
+    offerUndo(
+      t("qada.batch.recorded", { count: days, name }),
+      () => restoreDay(completionId, id),
+      t("a11y.qada.daysReturned", { count: days })
+    );
+    await success();
+  };
 
   const remove = async () => {
     if (!batch) return;
@@ -54,22 +79,10 @@ export const BatchActionsSheet = ({ batch, onClose }: Props) => {
       MessageToast.showError(t("qada.saveFailed"));
       return;
     }
-    MessageToast.showInfo(t("qada.removed"), {
-      action: {
-        label: t("athkar.session.undo"),
-        onPress: async () => {
-          if (!(await restoreDeletedEntry(deleted))) {
-            MessageToast.showError(t("qada.saveFailed"));
-            return;
-          }
-          AccessibilityInfo.announceForAccessibility(t("a11y.qada.batchReturned"));
-        },
-      },
-    });
+    offerUndo(t("qada.removed"), () => restoreDeletedEntry(deleted), t("a11y.qada.batchReturned"));
     await light();
   };
 
-  const all = shown ? `${t("common.all")} (${countText(shown.count)})` : "";
   const text = shown ? batchText(shown) : null;
 
   return (
@@ -91,29 +104,29 @@ export const BatchActionsSheet = ({ batch, onClose }: Props) => {
             <Button
               size="lg"
               borderRadius="$pill"
-              accessibilityLabel={t("common.complete")}
+              accessibilityLabel={t("qada.batch.recordOne")}
               accessibilityHint={t("a11y.qada.completeOneHint")}
-              onPress={act(async (id) => (await completeEntry(id)) !== null, success)}>
-              <Button.Text>{t("common.complete")}</Button.Text>
+              onPress={record(completeEntry, 1)}>
+              <Button.Text>{t("qada.batch.recordOne")}</Button.Text>
             </Button>
             {shown && shown.count > 1 ? (
               <Button
                 size="lg"
                 intent="outline"
                 borderRadius="$pill"
-                accessibilityLabel={all}
+                accessibilityLabel={t("qada.batch.recordAll")}
                 accessibilityHint={t("a11y.qada.completeAllHint")}
-                onPress={act(completeSpecificEntry, success)}>
-                <Button.Text>{all}</Button.Text>
+                onPress={record(completeSpecificEntry, shown.count)}>
+                <Button.Text>{t("qada.batch.recordAll")}</Button.Text>
               </Button>
             ) : null}
             <Button
               size="lg"
               intent="destructive"
-              accessibilityLabel={t("common.delete")}
+              accessibilityLabel={t("qada.batch.delete")}
               accessibilityHint={t("a11y.qada.deleteHint")}
               onPress={remove}>
-              <Button.Text>{t("common.delete")}</Button.Text>
+              <Button.Text>{t("qada.batch.delete")}</Button.Text>
             </Button>
           </VStack>
         </VStack>

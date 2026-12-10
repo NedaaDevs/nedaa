@@ -388,77 +388,41 @@ const completeOneDayFromEntry = (id: number): Promise<number | null> =>
   });
 
 /**
- * Update entry status (for swipe actions)
+ * Records every day left on an open batch at once; resolves to the ledger id, or null.
  */
-const updateEntryStatus = (
-  id: number,
-  status: typeof QADA_ENTRY_STATUS.COMPLETED
-): Promise<boolean> =>
+const completeAllDaysFromEntry = (id: number): Promise<number | null> =>
   sharedDb.run(async (db) => {
     try {
       const now = new Date().toISOString();
-
-      // Get the entry to check current status and update totals if needed
       const entry = await db.getFirstAsync<QadaHistory>(
         `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE id = ?;`,
         [id]
       );
-
-      if (!entry) {
-        console.error("[Qada DB] Entry not found for ID:", id);
-        return false;
+      // A stale tap on a closed batch records nothing.
+      if (
+        !entry ||
+        entry.type !== QADA_ENTRY_TYPE.ADDED ||
+        entry.status !== QADA_ENTRY_STATUS.PENDING
+      ) {
+        return null;
       }
-
-      console.log(
-        "[Qada DB] Updating entry ID:",
-        id,
-        "from status:",
-        entry.status,
-        "to status:",
-        status
-      );
-
-      const currentData = await getQadaFastWith(db);
-      if (!currentData) {
-        console.error("[Qada DB] No Qada data found");
-        return false;
-      }
+      const totals = await getQadaFastWith(db);
+      if (!totals) return null;
 
       // The status, the totals and the ledger row commit together or not at all.
+      let completionId: number | null = null;
       await db.withTransactionAsync(async () => {
         await db.runAsync(
           `UPDATE ${QADA_HISTORY_TABLE} SET status = ?, updated_at = ? WHERE id = ?;`,
-          [status, now, id]
+          [QADA_ENTRY_STATUS.COMPLETED, now, id]
         );
-
-        // If marking a pending entry as completed
-        if (
-          entry.status === QADA_ENTRY_STATUS.PENDING &&
-          status === QADA_ENTRY_STATUS.COMPLETED &&
-          entry.type === QADA_ENTRY_TYPE.ADDED
-        ) {
-          const newTotalCompleted = currentData.total_completed + entry.count;
-          const removed = await removeMissedWith(db, currentData, entry.count, newTotalCompleted);
-          await recordCompletionWith(db, entry.count, now);
-
-          console.log(
-            "[Qada DB] Completed entry ID:",
-            entry.id,
-            "- completed",
-            entry.count,
-            "days.",
-            "New total_missed:",
-            currentData.total_missed - removed,
-            "total_completed:",
-            newTotalCompleted
-          );
-        }
+        await removeMissedWith(db, totals, entry.count, totals.total_completed + entry.count);
+        completionId = await recordCompletionWith(db, entry.count, now);
       });
-
-      return true;
+      return completionId;
     } catch (error) {
-      console.error("[Qada DB] Error updating entry status:", error);
-      return false;
+      log.e("DB", "completeAllDaysFromEntry failed", error instanceof Error ? error : undefined);
+      return null;
     }
   });
 
@@ -549,9 +513,30 @@ const getCompletions = (limit?: number): Promise<QadaHistory[]> =>
     }
   });
 
-// The ledger row names no batch, so the days go to the oldest open batch, else
-// back into the batch finished last, else into a new batch.
-const returnDaysWith = async (db: SQLiteDatabase, days: number, now: string): Promise<void> => {
+// The days go back to the named batch while it is kept; the ledger row names no
+// batch, so otherwise they go to the oldest open batch, else back into the batch
+// finished last, else into a new batch.
+const returnDaysWith = async (
+  db: SQLiteDatabase,
+  days: number,
+  now: string,
+  batchId?: number
+): Promise<void> => {
+  const named =
+    batchId === undefined
+      ? null
+      : await db.getFirstAsync<QadaHistory>(
+          `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE id = ? AND type = ? AND status != ?;`,
+          [batchId, QADA_ENTRY_TYPE.ADDED, QADA_ENTRY_STATUS.DELETED]
+        );
+  if (named) {
+    const open = named.status === QADA_ENTRY_STATUS.PENDING;
+    await db.runAsync(
+      `UPDATE ${QADA_HISTORY_TABLE} SET count = ?, status = ?, updated_at = ? WHERE id = ?;`,
+      [open ? named.count + days : days, QADA_ENTRY_STATUS.PENDING, now, named.id]
+    );
+    return;
+  }
   const open = await db.getFirstAsync<QadaHistory>(
     `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE type = ? AND status = ? ORDER BY created_at ASC, id ASC LIMIT 1;`,
     [QADA_ENTRY_TYPE.ADDED, QADA_ENTRY_STATUS.PENDING]
@@ -603,8 +588,9 @@ class RestoreMissed extends Error {}
 
 /**
  * Unrecords a day: drops its ledger row and owes its days again, all or nothing.
+ * `batchId` names the batch the days came off.
  */
-const restoreCompletion = (completionId: number): Promise<boolean> =>
+const restoreCompletion = (completionId: number, batchId?: number): Promise<boolean> =>
   sharedDb.run(async (db) => {
     try {
       const row = await db.getFirstAsync<QadaHistory>(
@@ -621,7 +607,7 @@ const restoreCompletion = (completionId: number): Promise<boolean> =>
           [completionId, QADA_ENTRY_TYPE.COMPLETED]
         );
         if (changes !== 1) throw new RestoreMissed();
-        await returnDaysWith(db, row.count, now);
+        await returnDaysWith(db, row.count, now, batchId);
         await updateQadaFastWith(
           db,
           totals.total_missed + row.count,
@@ -701,7 +687,7 @@ export const QadaDB = {
   addMissedFasts,
   getHistory,
   getPendingEntries,
-  updateEntryStatus,
+  completeAllDaysFromEntry,
   deleteEntryWithUndo,
   restoreDeletedEntry,
   completeOneDayFromEntry,

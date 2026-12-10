@@ -181,7 +181,7 @@ describe("QadaDB completions on SQLite", () => {
   it("returns every day of a batch finished at once", async () => {
     await QadaDB.addMissedFasts(4);
     const [batch] = await batches();
-    await QadaDB.updateEntryStatus(batch.id, QADA_ENTRY_STATUS.COMPLETED);
+    await QadaDB.completeAllDaysFromEntry(batch.id);
 
     await QadaDB.restoreCompletion((await latestCompletion()).id);
 
@@ -196,9 +196,7 @@ describe("QadaDB completions on SQLite", () => {
     const [batch] = await batches();
     mockFault = { match: new RegExp(`^INSERT INTO ${QADA_HISTORY_TABLE}`), kind: "throw" };
 
-    await expect(QadaDB.updateEntryStatus(batch.id, QADA_ENTRY_STATUS.COMPLETED)).resolves.toBe(
-      false
-    );
+    await expect(QadaDB.completeAllDaysFromEntry(batch.id)).resolves.toBeNull();
 
     mockFault = null;
     expect(await batches()).toEqual([
@@ -299,6 +297,73 @@ describe("QadaDB completions on SQLite", () => {
     ]);
     expect(await totals()).toEqual({ missed: 2, completed: 0 });
     expect(await QadaDB.getCompletions()).toEqual([]);
+  });
+
+  it("returns the id of the days it records at once", async () => {
+    await QadaDB.addMissedFasts(4);
+    const [batch] = await batches();
+
+    const id = await QadaDB.completeAllDaysFromEntry(batch.id);
+
+    expect(id).toBe((await latestCompletion()).id);
+    expect(await latestCompletion()).toMatchObject({ count: 4 });
+    expect(await totals()).toEqual({ missed: 0, completed: 4 });
+  });
+
+  it("records nothing at once off a batch that is already done", async () => {
+    await QadaDB.addMissedFasts(1);
+    const [batch] = await batches();
+    await QadaDB.completeOneDayFromEntry(batch.id);
+
+    await expect(QadaDB.completeAllDaysFromEntry(batch.id)).resolves.toBeNull();
+
+    expect(await QadaDB.getCompletions()).toHaveLength(1);
+    expect(await totals()).toEqual({ missed: 0, completed: 1 });
+  });
+
+  it("gives an undone day back to the batch named, past an older open one", async () => {
+    await QadaDB.addMissedFasts(2, "older");
+    await QadaDB.addMissedFasts(5, "newer");
+    const [newer, older] = await batches();
+    const id = await QadaDB.completeOneDayFromEntry(newer.id);
+
+    await expect(QadaDB.restoreCompletion(id!, newer.id)).resolves.toBe(true);
+
+    expect(await batches()).toEqual([
+      { id: newer.id, count: 5, status: QADA_ENTRY_STATUS.PENDING },
+      { id: older.id, count: 2, status: QADA_ENTRY_STATUS.PENDING },
+    ]);
+    expect(await totals()).toEqual({ missed: 7, completed: 0 });
+  });
+
+  it("reopens the named batch an undone record-all finished", async () => {
+    await QadaDB.addMissedFasts(2, "older");
+    await QadaDB.addMissedFasts(5, "newer");
+    const [newer, older] = await batches();
+    const id = await QadaDB.completeAllDaysFromEntry(newer.id);
+
+    await QadaDB.restoreCompletion(id!, newer.id);
+
+    expect(await batches()).toEqual([
+      { id: newer.id, count: 5, status: QADA_ENTRY_STATUS.PENDING },
+      { id: older.id, count: 2, status: QADA_ENTRY_STATUS.PENDING },
+    ]);
+    expect(await totals()).toEqual({ missed: 7, completed: 0 });
+  });
+
+  it("gives the days to the oldest open batch when the named one was removed", async () => {
+    await QadaDB.addMissedFasts(2, "older");
+    await QadaDB.addMissedFasts(5, "newer");
+    const [newer, older] = await batches();
+    const id = await QadaDB.completeOneDayFromEntry(newer.id);
+    await QadaDB.deleteEntryWithUndo(newer.id);
+
+    await QadaDB.restoreCompletion(id!, newer.id);
+
+    expect(await batches()).toEqual([
+      { id: newer.id, count: 4, status: QADA_ENTRY_STATUS.DELETED },
+      { id: older.id, count: 3, status: QADA_ENTRY_STATUS.PENDING },
+    ]);
   });
 
   it("refuses a row that is not a recorded day", async () => {
