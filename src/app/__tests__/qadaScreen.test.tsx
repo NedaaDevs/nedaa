@@ -223,7 +223,7 @@ describe("Qada home", () => {
 
     await userEvent.press(recordButton());
 
-    expect(screen.getByText(t("qada.home.doneTitle"))).toBeTruthy();
+    expect(screen.getByText(t("qada.home.done.title"))).toBeTruthy();
     expect(undoButton()).toBeTruthy();
     expect(announce).toHaveBeenLastCalledWith(t("a11y.qada.recordedFrom", { name: LAST.notes }));
 
@@ -236,7 +236,7 @@ describe("Qada home", () => {
     expect(focus).toHaveBeenCalledWith(expect.anything(), "focus");
   });
 
-  it("orders the done state: title, context, undo line, row, then Add", async () => {
+  it("orders the done state: title, blessing, context, undo line, row, then Add", async () => {
     const LAST = row({ id: 9, count: 1, notes: "Last one" });
     seed([LAST], { missed: 1, completed: 4 });
     completeEntry.mockImplementationOnce(async () => {
@@ -255,7 +255,8 @@ describe("Qada home", () => {
     const column = screen.getByTestId(QADA_SCREEN_PART.COLUMN);
     const order = hostNodesIn(column);
     const parts = [
-      screen.getByText(t("qada.home.doneTitle")),
+      screen.getByText(t("qada.home.done.title")),
+      screen.getByText(t("qada.home.done.body")),
       screen.getByText(t("qada.home.madeUpOf", { count: 5, done: 5 })),
       undoButton()!,
       screen.getByRole("button", { name: opensWith(t("qada.home.owedAndMadeUp")) }),
@@ -358,7 +359,7 @@ describe("Qada home", () => {
 
     expect(loadData).toHaveBeenCalledTimes(1);
 
-    expect(screen.queryByText(t("qada.home.emptyTitle"))).toBeNull();
+    expect(screen.queryByText(t("qada.home.empty.title"))).toBeNull();
     expect(screen.queryByRole("button", { name: t("qada.home.addBatch") })).toBeNull();
     expect(screen.queryByRole("button", { name: t("qada.home.recordFast") })).toBeNull();
 
@@ -412,7 +413,7 @@ describe("Qada home", () => {
     await renderHome();
 
     expect(screen.getByText(t("qada.home.loadFailed.title"))).toBeTruthy();
-    expect(screen.queryByText(t("qada.home.emptyTitle"))).toBeNull();
+    expect(screen.queryByText(t("qada.home.empty.title"))).toBeNull();
     expect(screen.queryByRole("button", { name: t("qada.home.addBatch") })).toBeNull();
 
     await userEvent.press(screen.getByRole("button", { name: t("common.retry") }));
@@ -458,7 +459,7 @@ describe("Qada home", () => {
       seed([DONE], { missed: 0, completed: 2 });
       await renderHome();
 
-      expect(screen.getByText(t("qada.home.doneTitle"))).toBeTruthy();
+      expect(screen.getByText(t("qada.home.done.title"))).toBeTruthy();
       expect(screen.queryByLabelText(heroLabel(0))).toBeNull();
       expect(screen.queryByText(countText(0, locale, false))).toBeNull();
     });
@@ -562,14 +563,16 @@ describe("Qada home", () => {
     );
   });
 
-  it("asks for a first batch while there is none", async () => {
+  it("says how qada works and offers to add the missed days while there are none", async () => {
     seed([], { missed: 0, completed: 0 });
     await renderHome();
 
-    expect(screen.getByText(t("qada.home.emptyTitle"))).toBeTruthy();
+    expect(screen.getByText(t("qada.home.empty.title"))).toBeTruthy();
+    expect(screen.getByText(t("qada.home.empty.body"))).toBeTruthy();
     expect(screen.queryByRole("button", { name: t("qada.home.recordFast") })).toBeNull();
+    expect(screen.queryByRole("button", { name: t("qada.home.addBatch") })).toBeNull();
 
-    await userEvent.press(screen.getByRole("button", { name: t("qada.home.addBatch") }));
+    await userEvent.press(screen.getByRole("button", { name: t("qada.home.empty.add") }));
 
     expect(screen.getByText(t("qada.addBatch.title"))).toBeTruthy();
   });
@@ -577,7 +580,7 @@ describe("Qada home", () => {
   it("adds a batch from the sheet, with a quick size and a note", async () => {
     seed([], { missed: 0, completed: 0 });
     await renderHome();
-    await userEvent.press(screen.getByRole("button", { name: t("qada.home.addBatch") }));
+    await userEvent.press(screen.getByRole("button", { name: t("qada.home.empty.add") }));
 
     await userEvent.press(screen.getByRole("button", { name: t("qada.days", { count: 3 }) }));
     expect(
@@ -597,7 +600,7 @@ describe("Qada home", () => {
     addMissed.mockImplementationOnce(() => new Promise<boolean>((resolve) => (finish = resolve)));
     seed([], { missed: 0, completed: 0 });
     await renderHome();
-    await userEvent.press(screen.getByRole("button", { name: t("qada.home.addBatch") }));
+    await userEvent.press(screen.getByRole("button", { name: t("qada.home.empty.add") }));
 
     const submit = screen.getByRole("button", { name: t("qada.addBatch.submit") });
     await userEvent.press(submit);
@@ -610,18 +613,19 @@ describe("Qada home", () => {
   it("meets the control checklist with the add sheet open", async () => {
     seed([], { missed: 0, completed: 0 });
     await renderHome();
-    await userEvent.press(screen.getByRole("button", { name: t("qada.home.addBatch") }));
+    await userEvent.press(screen.getByRole("button", { name: t("qada.home.empty.add") }));
 
     // The scrim fills the screen; under jest it has no frame to measure.
     const scrim = `${t("a11y.dismiss")}: under 44pt`;
     expect(controlProblems().filter((problem) => problem !== scrim)).toEqual([]);
   });
 
-  it("says plainly that nothing remains", async () => {
+  it("marks every day made up with praise and a prayer for acceptance", async () => {
     seed([DONE], { missed: 0, completed: 2 });
     await renderHome();
 
-    expect(screen.getByText(t("qada.home.doneTitle"))).toBeTruthy();
+    expect(screen.getByText(t("qada.home.done.title"))).toBeTruthy();
+    expect(screen.getByText(t("qada.home.done.body"))).toBeTruthy();
     expect(screen.getByText(t("qada.home.madeUpOf", { count: 2, done: 2 }))).toBeTruthy();
     expect(
       screen.getByRole("button", { name: opensWith(t("qada.home.owedAndMadeUp")) })

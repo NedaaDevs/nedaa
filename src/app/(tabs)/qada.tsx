@@ -79,6 +79,7 @@ const Qada = () => {
   const hasBatches =
     pendingEntries.length > 0 || history.some(({ status }) => status !== QADA_ENTRY_STATUS.DELETED);
   const done = hasBatches && remaining === 0;
+  const addLabel = hasBatches ? t("qada.home.addBatch") : t("qada.home.empty.add");
   const recordedText = last ? batchText(last.batch) : null;
   const newestDay = completions.rows?.[0];
   const lastMadeUp = newestDay ? dayText(newestDay.created_at) : null;
@@ -171,15 +172,25 @@ const Qada = () => {
                 action={{ label: t("common.retry"), onPress: () => void loadData() }}
               />
             ) : !loaded ? null : !hasBatches ? (
-              <Text size="heading" fontWeight="600" typography="display" color="$fg">
-                {t("qada.home.emptyTitle")}
-              </Text>
+              <VStack gap="$2">
+                <Text size="heading" fontWeight="600" typography="display" color="$fg">
+                  {t("qada.home.empty.title")}
+                </Text>
+                <Text size="md" color="$mutedSky">
+                  {t("qada.home.empty.body")}
+                </Text>
+              </VStack>
             ) : (
               <VStack gap="$stack">
                 {done ? (
-                  <Text size="heading" fontWeight="600" typography="display" color="$fg">
-                    {t("qada.home.doneTitle")}
-                  </Text>
+                  <VStack gap="$2">
+                    <Text size="heading" fontWeight="600" typography="display" color="$fg">
+                      {t("qada.home.done.title")}
+                    </Text>
+                    <Text size="md" color="$mutedSky">
+                      {t("qada.home.done.body")}
+                    </Text>
+                  </VStack>
                 ) : (
                   // The figure and its caption are one stop for a screen reader.
                   <VStack
@@ -243,9 +254,9 @@ const Qada = () => {
                 size="lg"
                 intent={done ? "outline" : "primary"}
                 borderRadius="$pill"
-                accessibilityLabel={t("qada.home.addBatch")}
+                accessibilityLabel={addLabel}
                 onPress={() => setAdding(true)}>
-                <Button.Text>{t("qada.home.addBatch")}</Button.Text>
+                <Button.Text>{addLabel}</Button.Text>
               </Button>
             </VStack>
           )}
