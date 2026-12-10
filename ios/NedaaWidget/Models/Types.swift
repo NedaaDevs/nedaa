@@ -202,9 +202,10 @@ func prayerTimelineRelevance(
 
 /// Utility class for date operations
 class DateUtils {
-    /// Converts a date to YYYYMMDD integer format
+    /// Converts a date to YYYYMMDD integer format, Gregorian always:
+    /// the app writes Gregorian keys whatever the phone's calendar.
     static func dateToInt(_ date: Date, in timeZone: TimeZone) -> Int {
-        var calendar = Calendar.current
+        var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         let components = calendar.dateComponents([.year, .month, .day], from: date)
         return (components.year ?? 0) * 10000 + (components.month ?? 0) * 100

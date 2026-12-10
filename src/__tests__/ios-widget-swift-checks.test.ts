@@ -23,6 +23,13 @@ const SOURCES = [
   "ios/NedaaWidgetChecks/main.swift",
 ];
 
+const DAY_KEY_SOURCES = [
+  "ios/NedaaWidget/Models/Types.swift",
+  "ios/NedaaWidget/Services/Database/DatabaseService.swift",
+  "ios/NedaaWidget/Services/Logger.swift",
+  "ios/NedaaWidgetChecks/DayKeys/main.swift",
+];
+
 (hasSwift ? describe : describe.skip)("widget Swift checks", () => {
   test("the Ramadan rules hold", () => {
     const dir = mkdtempSync(join(tmpdir(), "widget-checks-"));
@@ -37,4 +44,35 @@ const SOURCES = [
       rmSync(dir, { recursive: true, force: true });
     }
   }, 180_000);
+
+  // The phone's calendar must not reach the day keys or the stored times.
+  test.each([
+    ["ar_SA", "islamic-umalqura"],
+    ["th_TH@calendar=buddhist", "buddhist"],
+    ["en_US", "gregorian"],
+  ])(
+    "day keys hold under %s",
+    (locale, calendar) => {
+      const dir = mkdtempSync(join(tmpdir(), "widget-day-keys-"));
+      const binary = join(dir, "day-keys");
+      try {
+        execFileSync(
+          "xcrun",
+          ["swiftc", "-o", binary, ...DAY_KEY_SOURCES.map((s) => join(REPO_ROOT, s))],
+          {
+            stdio: "pipe",
+            timeout: 150_000,
+          }
+        );
+        const out = execFileSync(binary, [calendar, "-AppleLocale", locale], {
+          encoding: "utf8",
+          timeout: 20_000,
+        });
+        expect(out).toContain("all passed");
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    180_000
+  );
 });
