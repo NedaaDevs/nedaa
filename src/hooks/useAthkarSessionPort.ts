@@ -57,6 +57,7 @@ export const useDailyPort = (): SessionPort => {
   const progress = useAthkarStore((s) => s.currentProgress);
   const index = useAthkarStore((s) => s.currentAthkarIndex);
   const advancePending = useAthkarStore((s) => s.advancePending);
+  const arrivals = useAthkarStore((s) => s.advanceArrivals);
   const playerState = useAthkarStore((s) => s.playerState);
   const currentAthkarId = useAthkarStore((s) => s.currentAthkarId);
   const loadingAthkarId = useAthkarStore((s) => s.loadingAthkarId);
@@ -73,6 +74,7 @@ export const useDailyPort = (): SessionPort => {
     counts: toCounts(progress),
     index,
     advancePending,
+    arrivals,
     audioOwnsCount: (id) => audioOwnsCount({ playerState, currentAthkarId, loadingAthkarId }, id),
     add: (id) => add(id),
     addMany,
@@ -103,6 +105,7 @@ const useCollectionPort = (
   const key = collectionKey(source);
   const place = useAthkarCollectionSession((s) => s.places[key]);
   const advancePending = useAthkarCollectionSession((s) => s.pending === key);
+  const arrivals = useAthkarCollectionSession((s) => s.arrivals[key] ?? 0);
   return {
     ...day,
     // What a failed load left in memory may be missing or out of date.
@@ -110,6 +113,7 @@ const useCollectionPort = (
     load: { settled: failed, retry: () => void retry() },
     index: placeIndex(day.items, place),
     advancePending,
+    arrivals,
     audioOwnsCount: noAudio,
     add: (id) => collectionSession.add(source, id, 1),
     addMany: (id, by) => collectionSession.add(source, id, by),

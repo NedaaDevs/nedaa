@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import type { AthkarSession } from "@/hooks/useAthkarSession";
 import { useChangeOnly } from "@/hooks/useChangeOnly";
-import { useHaptic } from "@/hooks/useHaptic";
+import { COUNT_SURFACE, useCountFeedback } from "@/hooks/useCountFeedback";
 import { useCountText, useRatioText } from "@/hooks/useRatioText";
+import { COUNT_CHANGE } from "@/utils/countFeedback";
 
 /** What every look's reader says and counts, for the look to draw. */
 export type AthkarReader = {
@@ -25,8 +25,13 @@ export type AthkarReader = {
   hint: string;
   /** The line to speak as the count or the place changes. */
   said: string | null;
-  /** Counts one repeat, with its haptics. */
+  /**
+   * Counts one repeat, with its haptics. On a finished dhikr it counts nothing
+   * and starts the move where moving on is set. A closed count ignores it.
+   */
   add: () => void;
+  /** Takes back the last repeat, with its haptics. */
+  undo: () => void;
 };
 
 /** The place and count last drawn, and what was said for them. */
@@ -37,11 +42,9 @@ export const useAthkarReader = (session: AthkarSession): AthkarReader | null => 
   const { t } = useTranslation();
   const countText = useCountText();
   const ratioText = useRatioText();
-  const hapticSelection = useHaptic(HAPTIC_FEEDBACK.SELECTION);
-  const hapticSuccess = useHaptic(HAPTIC_FEEDBACK.SUCCESS);
-
   const { current, index, items } = session;
   const place = index ?? 0;
+  const feel = useCountFeedback(session.arrivals, COUNT_SURFACE.READER);
   const count = current?.count ?? 0;
   const target = current?.target ?? 0;
   // Spoken as words; a reader says the slash of the drawn figures as a symbol.
@@ -70,9 +73,16 @@ export const useAthkarReader = (session: AthkarSession): AthkarReader | null => 
       : t("athkar.focus.tapToIncrement");
 
   const add = () => {
-    void hapticSelection();
-    if (count + 1 === target) void hapticSuccess();
+    // Finished: the tap starts the move where moving on is set, with no feel.
+    const movesOn = current.done && !current.audioOwnsCount && !session.advancePending;
+    if (movesOn) return session.add();
+    if (!session.canTap) return;
+    feel({ kind: COUNT_CHANGE.ADD, by: 1, left: target - count });
     session.add();
+  };
+  const undo = () => {
+    feel({ kind: COUNT_CHANGE.UNDO });
+    session.undo();
   };
 
   return {
@@ -88,5 +98,6 @@ export const useAthkarReader = (session: AthkarSession): AthkarReader | null => 
     hint,
     said,
     add,
+    undo,
   };
 };

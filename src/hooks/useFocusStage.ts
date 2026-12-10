@@ -13,6 +13,7 @@ import { useDhikrText } from "@/hooks/useDhikrText";
 import { useFocusGesture, type FocusGesture } from "@/hooks/useFocusGesture";
 import { useCountText, useRatioText } from "@/hooks/useRatioText";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { COUNT_CHANGE } from "@/utils/countFeedback";
 import { holdAmount } from "@/utils/focusGesture";
 
 type Zone = { top: number; bottom: number };
@@ -99,8 +100,7 @@ export const useFocusStage = ({
   const target = current?.target ?? 0;
   // Audio that owns the count closes the tap, the hold and the undo.
   const locked = current?.audioOwnsCount ?? false;
-  // A tap counts only where a repeat is left and no move is waiting.
-  const canTap = !locked && !(current?.done ?? true) && !session.advancePending;
+  const { canTap } = session;
   const canUndo = !locked && session.canUndo;
   const room = locked ? 0 : holdAmount(count, target);
 
@@ -140,6 +140,8 @@ export const useFocusStage = ({
     canTap,
     canUndo,
     holdRoom: room,
+    left: target - count,
+    arrivals: session.arrivals,
     scrollZone: fits ? null : textZone,
     onTouch: touch,
     onTap: () => {
@@ -209,14 +211,26 @@ export const useFocusStage = ({
   ];
   const act = ({ nativeEvent: { actionName } }: AccessibilityActionEvent) => {
     // An action can arrive after audio took the count and its entry went.
+    // Each action plays the feel its gesture would.
+    const { feel } = gesture;
     if (actionName === A11Y_ACTION.ACTIVATE) {
-      if (canTap) session.add();
+      if (!canTap) return;
+      feel({ kind: COUNT_CHANGE.ADD, by: 1, left: target - count });
+      session.add();
     } else if (actionName === FOCUS_ACTION.ADD_MANY) {
-      if (room > 0) session.addMany(room);
+      if (room <= 0) return;
+      feel({ kind: COUNT_CHANGE.ADD, by: room, left: target - count });
+      session.addMany(room);
     } else if (actionName === FOCUS_ACTION.UNDO) {
-      if (canUndo) session.undo();
-    } else if (actionName === FOCUS_ACTION.NEXT) onStep(STEP.NEXT);
-    else if (actionName === FOCUS_ACTION.PREVIOUS) onStep(STEP.PREVIOUS);
+      if (!canUndo) return;
+      feel({ kind: COUNT_CHANGE.UNDO });
+      session.undo();
+    } else if (actionName === FOCUS_ACTION.NEXT || actionName === FOCUS_ACTION.PREVIOUS) {
+      const next = actionName === FOCUS_ACTION.NEXT;
+      if (!(next ? session.canStep.next : session.canStep.previous)) return;
+      feel({ kind: COUNT_CHANGE.STEP });
+      onStep(next ? STEP.NEXT : STEP.PREVIOUS);
+    }
   };
 
   return {

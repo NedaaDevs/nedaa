@@ -67,6 +67,7 @@ type SessionOptions = {
   last?: boolean;
   advancePending?: boolean;
   audioOwnsCount?: boolean;
+  arrivals?: number;
 };
 
 const sessionOf = ({
@@ -77,6 +78,7 @@ const sessionOf = ({
   last = false,
   advancePending = false,
   audioOwnsCount = false,
+  arrivals = 0,
 }: SessionOptions = {}): AthkarSession => {
   const list = items();
   const counts = { [list[place].id]: count };
@@ -97,7 +99,9 @@ const sessionOf = ({
     next: last ? null : { text: keyText(nextKey) },
     marks: positionMarks(list, counts, place),
     canUndo: count > 0,
+    canTap: !audioOwnsCount && count < TARGET,
     advancePending,
+    arrivals,
     canStep: { previous: true, next: !last },
     add: jest.fn(),
     addMany: jest.fn(),
@@ -128,7 +132,11 @@ beforeAll(() => {
   usePreferencesStore.setState({ useWesternNumerals: true });
 });
 
-beforeEach(() => Object.values(mockHaptics).forEach((haptic) => haptic.mockClear()));
+beforeEach(() => {
+  Object.values(mockHaptics).forEach((haptic) => haptic.mockClear());
+  // A test that moves the place announces it; the next test starts unheard.
+  jest.mocked(AccessibilityInfo.announceForAccessibility).mockClear();
+});
 
 describe("ClassicReader", () => {
   it("draws the current dhikr from its text key", async () => {
@@ -439,17 +447,61 @@ describe("ClassicReader", () => {
     expect(screen.queryByHintText(PERCENT)).toBeNull();
   });
 
-  it("gives a selection haptic on a tap, and success on the tap that reaches the target", async () => {
+  /** The feels that fired, each with its number of calls. */
+  const fired = () =>
+    Object.fromEntries(
+      Object.entries(mockHaptics)
+        .filter(([, haptic]) => haptic.mock.calls.length > 0)
+        .map(([type, haptic]) => [type, haptic.mock.calls.length])
+    );
+
+  it("gives a tap a light tick", async () => {
     await renderReader({ count: TARGET - 2 });
     await userEvent.press(ring());
-    expect(mockHaptics[HAPTIC_FEEDBACK.SELECTION]).toHaveBeenCalledTimes(1);
-    expect(mockHaptics[HAPTIC_FEEDBACK.SUCCESS]).not.toHaveBeenCalled();
-    await screen.unmount();
+    expect(fired()).toEqual({ [HAPTIC_FEEDBACK.LIGHT]: 1 });
+  });
 
+  it("gives the tap that reaches the target success alone", async () => {
     await renderReader({ count: TARGET - 1 });
     await userEvent.press(ring());
-    expect(mockHaptics[HAPTIC_FEEDBACK.SELECTION]).toHaveBeenCalledTimes(2);
-    expect(mockHaptics[HAPTIC_FEEDBACK.SUCCESS]).toHaveBeenCalledTimes(1);
+    expect(fired()).toEqual({ [HAPTIC_FEEDBACK.SUCCESS]: 1 });
+  });
+
+  it("gives an undo its own feel", async () => {
+    await renderReader();
+    await userEvent.press(undo());
+    expect(fired()).toEqual({ [HAPTIC_FEEDBACK.RIGID]: 1 });
+  });
+
+  it("ticks as the session's own move lands on the next dhikr", async () => {
+    const view = await renderWithTheme(
+      <ClassicReader {...propsOf({ count: TARGET, advancePending: true })} />
+    );
+    await view.rerender(
+      <ClassicReader {...propsOf({ place: PLACE + 1, count: 0, arrivals: 1 })} />
+    );
+    expect(fired()).toEqual({ [HAPTIC_FEEDBACK.SELECTION]: 1 });
+  });
+
+  it("moves on from a finished dhikr at a press, with no success", async () => {
+    const { session } = await renderReader({ count: TARGET });
+    expect(ring()).not.toBeDisabled();
+    await userEvent.press(ring());
+    expect(session.add).toHaveBeenCalledTimes(1);
+    expect(fired()).toEqual({});
+  });
+
+  it("counts nothing and plays nothing for a press during the pause", async () => {
+    const { session } = await renderReader({ count: TARGET, advancePending: true });
+    await userEvent.press(ring());
+    expect(session.add).not.toHaveBeenCalled();
+    expect(fired()).toEqual({});
+  });
+
+  it("does not tick for a move by hand", async () => {
+    const view = await renderWithTheme(<ClassicReader {...propsOf()} />);
+    await view.rerender(<ClassicReader {...propsOf({ place: PLACE + 1, count: 0 })} />);
+    expect(fired()).toEqual({});
   });
 
   it("opens each dhikr at the top of its text", async () => {

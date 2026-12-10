@@ -3,6 +3,7 @@ export const HAPTIC_FEEDBACK = {
   LIGHT: "light",
   MEDIUM: "medium",
   HEAVY: "heavy",
+  RIGID: "rigid",
   SELECTION: "selection",
   SUCCESS: "success",
   WARNING: "warning",

@@ -13,7 +13,7 @@ import {
   type FocusGesture,
   type FocusGestureOptions,
 } from "@/hooks/useFocusGesture";
-import { clearHaptics, firedHaptics } from "@/test-helpers/hapticMock";
+import { HAPTIC, clearHaptics, firedHaptics } from "@/test-helpers/hapticMock";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
@@ -44,6 +44,8 @@ const Probe = (options: Partial<FocusGestureOptions>) => {
     canNext: true,
     canUndo: true,
     holdRoom: FOCUS_GESTURE.HOLD_ADD,
+    left: 50,
+    arrivals: 0,
     scrollZone: null,
     ...on,
     ...options,
@@ -108,6 +110,42 @@ describe("useFocusGesture", () => {
     expect(on.onTap).toHaveBeenCalledTimes(1);
     expect(on.onHold).not.toHaveBeenCalled();
     expect(firedHaptics()).toEqual([HAPTIC_FEEDBACK.LIGHT]);
+  });
+
+  test("a tap on the last repeat lands as success, with no tick", async () => {
+    const { touch } = await mount({ left: 1, holdRoom: 1 });
+    await press(touch, 100);
+    expect(on.onTap).toHaveBeenCalledTimes(1);
+    expect(firedHaptics()).toEqual([HAPTIC_FEEDBACK.SUCCESS]);
+  });
+
+  test("a hold that finishes the dhikr lands as success", async () => {
+    const { touch } = await mount({ left: 3, holdRoom: 3 });
+    await act(() => touch.begin(STILL));
+    await wait(HOLD_LANDS_MS);
+    expect(on.onHold).toHaveBeenCalledWith(3);
+    expect(firedHaptics()).toEqual([HAPTIC_FEEDBACK.SUCCESS]);
+  });
+
+  test("the session's own move ticks as the next dhikr arrives", async () => {
+    const view = await mount();
+    await view.rerender(<Probe index={2} arrivals={1} />);
+    expect(firedHaptics()).toEqual([HAPTIC_FEEDBACK.SELECTION]);
+    expect(HAPTIC[HAPTIC_FEEDBACK.SELECTION]).toHaveBeenCalledTimes(1);
+  });
+
+  test("a move by hand arrives without a tick", async () => {
+    const view = await mount();
+    await view.rerender(<Probe index={2} />);
+    expect(firedHaptics()).toEqual([]);
+  });
+
+  test("a swipe ticks once, and the place it brings ticks no more", async () => {
+    const view = await mount();
+    await drag(view.touch, x(-0.6 * WIDTH));
+    await view.rerender(<Probe index={2} />);
+    expect(firedHaptics()).toEqual([HAPTIC_FEEDBACK.SELECTION]);
+    expect(HAPTIC[HAPTIC_FEEDBACK.SELECTION]).toHaveBeenCalledTimes(1);
   });
 
   test("every touch reports itself", async () => {
@@ -211,7 +249,7 @@ describe("useFocusGesture", () => {
     await act(() => touch.end(y(FOCUS_GESTURE.UNDO_AT + 6)));
     expect(on.onUndo).toHaveBeenCalledTimes(1);
     expect(latest.undoArmed).toBe(false);
-    expect(firedHaptics()).toEqual([HAPTIC_FEEDBACK.LIGHT]);
+    expect(firedHaptics()).toEqual([HAPTIC_FEEDBACK.RIGID]);
   });
 
   test("an upward drag does nothing", async () => {

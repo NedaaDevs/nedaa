@@ -166,7 +166,7 @@ export const ClassicReader = ({
                 intent="link"
                 marginEnd="$-2.5"
                 disabled={!session.canUndo}
-                onPress={session.undo}>
+                onPress={reader.undo}>
                 <Button.Text>{t("athkar.session.undo")}</Button.Text>
               </Button>
             </HStack>

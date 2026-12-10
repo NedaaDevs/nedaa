@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react-native";
+import { screen, userEvent } from "@testing-library/react-native";
 
 import { ReaderCount } from "@/components/athkar/session/ReaderCount";
 import type { AthkarSession } from "@/hooks/useAthkarSession";
@@ -24,6 +24,7 @@ const reader: AthkarReader = {
   hint: HINT,
   said: null,
   add: jest.fn(),
+  undo: jest.fn(),
 };
 const session: AthkarSession = { ...SAMPLE_SESSION, canUndo: true, undo: jest.fn() };
 
@@ -36,5 +37,12 @@ describe("ReaderCount", () => {
     expect(flat(screen.getByText(HINT)).flexShrink).toBe(1);
     const undo = screen.getByRole("button", { name: t("athkar.session.undo") });
     expect(flat(undo).flexShrink).toBe(0);
+  });
+
+  it("takes back a repeat through the reader, which plays its feel", async () => {
+    await renderWithTheme(<ReaderCount reader={reader} session={session} />);
+    await userEvent.press(screen.getByRole("button", { name: t("athkar.session.undo") }));
+    expect(reader.undo).toHaveBeenCalledTimes(1);
+    expect(session.undo).not.toHaveBeenCalled();
   });
 });
