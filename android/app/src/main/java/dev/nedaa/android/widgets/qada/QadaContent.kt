@@ -7,8 +7,6 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceModifier
 import androidx.glance.LocalContext
 import androidx.glance.layout.Alignment
-import androidx.glance.layout.Column
-import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.height
@@ -26,6 +24,9 @@ import dev.nedaa.android.widgets.common.SkyGlyph
 import dev.nedaa.android.widgets.common.SkyRoot
 import dev.nedaa.android.widgets.common.WidgetConfig
 import dev.nedaa.android.widgets.common.skyStyle
+import dev.nedaa.android.widgets.common.ReadingColumn
+import dev.nedaa.android.widgets.common.ReadingRow
+import dev.nedaa.android.widgets.common.reading
 import dev.nedaa.android.widgets.data.QadaSummary
 import dev.nedaa.android.widgets.prayer.SkyPhase
 
@@ -74,22 +75,22 @@ private fun Remaining(data: QadaWidgetData, layout: CardLayout, config: WidgetCo
 
     SkyRoot(data.phase.background, spoken, link = LINK) {
         when (layout) {
-            CardLayout.SLIM, CardLayout.ROW -> Row(
+            CardLayout.SLIM, CardLayout.ROW -> ReadingRow(
                 modifier = GlanceModifier.fillMaxSize(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (figure != null) {
                     val size = if (layout == CardLayout.SLIM) 22.sp else 40.sp
-                    Text(figure, style = skyStyle(SkyColors.accentText, size), maxLines = 1)
-                    Spacer(GlanceModifier.width(10.dp))
+                    cell { Text(figure, style = skyStyle(SkyColors.accentText, size), maxLines = 1) }
+                    cell { Spacer(GlanceModifier.width(10.dp)) }
                 }
-                Text(caption, style = skyStyle(SkyColors.mutedSky, 13.sp), maxLines = 2)
+                cell { Text(caption, style = skyStyle(SkyColors.mutedSky, 13.sp).reading(), maxLines = 2) }
             }
-            CardLayout.TALL -> Column(modifier = GlanceModifier.fillMaxSize()) {
+            CardLayout.TALL -> ReadingColumn(modifier = GlanceModifier.fillMaxSize()) {
                 if (figure != null) Text(figure, style = skyStyle(SkyColors.accentText, 48.sp), maxLines = 1)
-                Text(caption, style = skyStyle(SkyColors.mutedSky, 13.sp), maxLines = 2)
+                Text(caption, style = skyStyle(SkyColors.mutedSky, 13.sp).reading(), maxLines = 2)
                 Spacer(GlanceModifier.defaultWeight())
-                Text(madeUp, style = skyStyle(SkyColors.fg, 13.sp), maxLines = 2)
+                Text(madeUp, style = skyStyle(SkyColors.fg, 13.sp).reading(), maxLines = 2)
                 Spacer(GlanceModifier.height(6.dp))
                 SkyBar(data.summary.completionFraction)
                 if (deadline != null) {
@@ -108,19 +109,21 @@ private fun Done(data: QadaWidgetData, layout: CardLayout) {
     val body = context.getString(R.string.widget_qada_zero_body)
     SkyRoot(data.phase.background, "$title. $body", link = LINK) {
         if (layout == CardLayout.TALL) {
-            Column(modifier = GlanceModifier.fillMaxSize()) {
+            ReadingColumn(modifier = GlanceModifier.fillMaxSize()) {
                 SkyGlyph(R.drawable.widget_glyph_check, SkyColors.accent, 28.dp)
                 Spacer(GlanceModifier.defaultWeight())
-                Text(title, style = skyStyle(SkyColors.fg, 17.sp, FontWeight.Bold), maxLines = 2)
-                Text(body, style = skyStyle(SkyColors.mutedSky, 13.sp), maxLines = 2)
+                Text(title, style = skyStyle(SkyColors.fg, 17.sp, FontWeight.Bold).reading(), maxLines = 2)
+                Text(body, style = skyStyle(SkyColors.mutedSky, 13.sp).reading(), maxLines = 2)
             }
         } else {
-            Row(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                SkyGlyph(R.drawable.widget_glyph_check, SkyColors.accent, 22.dp)
-                Spacer(GlanceModifier.width(10.dp))
-                Column {
-                    Text(title, style = skyStyle(SkyColors.fg, 15.sp, FontWeight.Bold), maxLines = 1)
-                    if (layout == CardLayout.ROW) Text(body, style = skyStyle(SkyColors.mutedSky, 13.sp), maxLines = 1)
+            ReadingRow(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                cell { SkyGlyph(R.drawable.widget_glyph_check, SkyColors.accent, 22.dp) }
+                cell { Spacer(GlanceModifier.width(10.dp)) }
+                cell {
+                    ReadingColumn {
+                        Text(title, style = skyStyle(SkyColors.fg, 15.sp, FontWeight.Bold), maxLines = 1)
+                        if (layout == CardLayout.ROW) Text(body, style = skyStyle(SkyColors.mutedSky, 13.sp), maxLines = 1)
+                    }
                 }
             }
         }
@@ -133,11 +136,11 @@ private fun Empty(data: QadaWidgetData, layout: CardLayout) {
     val title = context.getString(R.string.widget_qada)
     val body = context.getString(R.string.widget_no_qada)
     SkyRoot(data.phase.background, "$title. $body", link = LINK) {
-        Column(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+        ReadingColumn(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             if (layout != CardLayout.SLIM) {
                 Text(title, style = skyStyle(SkyColors.fg, 15.sp, FontWeight.Bold), maxLines = 1)
             }
-            Text(body, style = skyStyle(SkyColors.mutedSky, 13.sp), maxLines = 2)
+            Text(body, style = skyStyle(SkyColors.mutedSky, 13.sp).reading(), maxLines = 2)
         }
     }
 }

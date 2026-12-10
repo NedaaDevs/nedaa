@@ -6,8 +6,6 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceModifier
 import androidx.glance.LocalContext
 import androidx.glance.layout.Alignment
-import androidx.glance.layout.Column
-import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
@@ -25,6 +23,8 @@ import dev.nedaa.android.widgets.common.SkyGlyph
 import dev.nedaa.android.widgets.common.SkyRoot
 import dev.nedaa.android.widgets.common.WidgetConfig
 import dev.nedaa.android.widgets.common.skyStyle
+import dev.nedaa.android.widgets.common.ReadingColumn
+import dev.nedaa.android.widgets.common.ReadingRow
 import dev.nedaa.android.widgets.prayer.SkyPhase
 
 internal data class AthkarWidgetData(
@@ -69,21 +69,21 @@ internal fun AthkarWidgetContent(data: AthkarWidgetData, layout: CardLayout, con
 
     SkyRoot(data.phase.background, spoken, link = LINK) {
         when (layout) {
-            CardLayout.SLIM -> Row(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                Text(name, modifier = GlanceModifier.defaultWeight(), style = skyStyle(SkyColors.fg, 15.sp, FontWeight.Bold), maxLines = 1)
-                Text(status, style = skyStyle(SkyColors.accentText, 15.sp), maxLines = 1)
+            CardLayout.SLIM -> ReadingRow(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                cell { Text(name, modifier = GlanceModifier.defaultWeight(), style = skyStyle(SkyColors.fg, 15.sp, FontWeight.Bold), maxLines = 1) }
+                cell { Text(status, style = skyStyle(SkyColors.accentText, 15.sp), maxLines = 1) }
             }
-            CardLayout.ROW -> Column(modifier = GlanceModifier.fillMaxSize()) {
+            CardLayout.ROW -> ReadingColumn(modifier = GlanceModifier.fillMaxSize()) {
                 Text(name, style = skyStyle(SkyColors.fg, 15.sp, FontWeight.Bold), maxLines = 1)
                 Spacer(GlanceModifier.defaultWeight())
                 Status(figure, status, 26)
                 SkyBar(data.fraction)
             }
-            CardLayout.TALL -> Column(modifier = GlanceModifier.fillMaxSize()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SkyGlyph(R.drawable.widget_glyph_book, SkyColors.accent)
-                    Spacer(GlanceModifier.width(8.dp))
-                    Text(name, style = skyStyle(SkyColors.fg, 17.sp, FontWeight.Bold), maxLines = 1)
+            CardLayout.TALL -> ReadingColumn(modifier = GlanceModifier.fillMaxSize()) {
+                ReadingRow(verticalAlignment = Alignment.CenterVertically) {
+                    cell { SkyGlyph(R.drawable.widget_glyph_book, SkyColors.accent) }
+                    cell { Spacer(GlanceModifier.width(8.dp)) }
+                    cell { Text(name, style = skyStyle(SkyColors.fg, 17.sp, FontWeight.Bold), maxLines = 1) }
                 }
                 Spacer(GlanceModifier.height(4.dp))
                 Status(figure, status, 34)
@@ -109,12 +109,12 @@ private fun Status(figure: String?, status: String, size: Int) {
 
 @Composable
 private fun MorningDone(text: String) {
-    Row(
+    ReadingRow(
         modifier = GlanceModifier.fillMaxWidth().padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text, modifier = GlanceModifier.defaultWeight(), style = skyStyle(SkyColors.pastMutedSky, 13.5.sp), maxLines = 1)
-        SkyGlyph(R.drawable.widget_glyph_check, SkyColors.pastFg, 16.dp)
+        cell { Text(text, modifier = GlanceModifier.defaultWeight(), style = skyStyle(SkyColors.pastMutedSky, 13.5.sp), maxLines = 1) }
+        cell { SkyGlyph(R.drawable.widget_glyph_check, SkyColors.pastFg, 16.dp) }
     }
 }
 

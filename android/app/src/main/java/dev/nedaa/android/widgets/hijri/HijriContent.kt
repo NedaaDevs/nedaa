@@ -6,8 +6,6 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceModifier
 import androidx.glance.LocalContext
 import androidx.glance.layout.Alignment
-import androidx.glance.layout.Column
-import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.height
@@ -22,6 +20,9 @@ import dev.nedaa.android.widgets.common.SkyColors
 import dev.nedaa.android.widgets.common.SkyRoot
 import dev.nedaa.android.widgets.common.WidgetConfig
 import dev.nedaa.android.widgets.common.skyStyle
+import dev.nedaa.android.widgets.common.ReadingColumn
+import dev.nedaa.android.widgets.common.ReadingRow
+import dev.nedaa.android.widgets.common.reading
 import dev.nedaa.android.widgets.prayer.SkyPhase
 
 internal data class HijriWidgetData(
@@ -60,33 +61,33 @@ internal fun HijriWidgetContent(data: HijriWidgetData, layout: HijriLayout, conf
 
     SkyRoot(data.phase.background, spoken, link = LINK) {
         when (layout) {
-            HijriLayout.SLIM -> Row(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                Text(data.dayMonth, style = skyStyle(SkyColors.fg, 15.sp, FontWeight.Bold), maxLines = 1)
-                Spacer(GlanceModifier.width(8.dp))
-                Caption(data.weekday, GlanceModifier.defaultWeight())
+            HijriLayout.SLIM -> ReadingRow(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                cell { Text(data.dayMonth, style = skyStyle(SkyColors.fg, 15.sp, FontWeight.Bold), maxLines = 1) }
+                cell { Spacer(GlanceModifier.width(8.dp)) }
+                cell { Caption(data.weekday, GlanceModifier.defaultWeight()) }
             }
-            HijriLayout.ROW -> Column(modifier = GlanceModifier.fillMaxSize()) {
+            HijriLayout.ROW -> ReadingColumn(modifier = GlanceModifier.fillMaxSize()) {
                 Text(data.dayMonth, style = skyStyle(SkyColors.fg, 18.sp, FontWeight.Bold), maxLines = 1)
                 Caption(data.weekday)
                 Spacer(GlanceModifier.defaultWeight())
                 lines.firstOrNull()?.let { Lead(it) }
             }
-            HijriLayout.ROW_WIDE -> Column(modifier = GlanceModifier.fillMaxSize()) {
+            HijriLayout.ROW_WIDE -> ReadingColumn(modifier = GlanceModifier.fillMaxSize()) {
                 Caption("${data.weekday} · ${data.gregorian}")
                 Head(data.dayMonth, year, 20)
                 Spacer(GlanceModifier.defaultWeight())
                 lines.firstOrNull()?.let { Lead(it) }
             }
-            HijriLayout.TALL -> Column(modifier = GlanceModifier.fillMaxSize()) {
+            HijriLayout.TALL -> ReadingColumn(modifier = GlanceModifier.fillMaxSize()) {
                 Caption(data.weekday)
-                Text(data.dayMonth, style = skyStyle(SkyColors.fg, 26.sp, FontWeight.Bold), maxLines = 2)
+                Text(data.dayMonth, style = skyStyle(SkyColors.fg, 26.sp, FontWeight.Bold).reading(), maxLines = 2)
                 year?.let { Text(it, style = skyStyle(SkyColors.mutedSky, 13.sp), maxLines = 1) }
                 Spacer(GlanceModifier.defaultWeight())
                 lines.forEachIndexed { i, line ->
                     if (i == 0) Lead(line) else Caption(line)
                 }
             }
-            HijriLayout.WIDE -> Column(modifier = GlanceModifier.fillMaxSize()) {
+            HijriLayout.WIDE -> ReadingColumn(modifier = GlanceModifier.fillMaxSize()) {
                 Caption("${data.weekday} · ${data.gregorian}", size = 13)
                 Head(data.dayMonth, year, 26)
                 Spacer(GlanceModifier.defaultWeight())
@@ -101,11 +102,11 @@ internal fun HijriWidgetContent(data: HijriWidgetData, layout: HijriLayout, conf
 
 @Composable
 private fun Head(dayMonth: String, year: String?, size: Int) {
-    Row(verticalAlignment = Alignment.Bottom) {
-        Text(dayMonth, style = skyStyle(SkyColors.fg, size.sp, FontWeight.Bold), maxLines = 1)
+    ReadingRow(verticalAlignment = Alignment.Bottom) {
+        cell { Text(dayMonth, style = skyStyle(SkyColors.fg, size.sp, FontWeight.Bold), maxLines = 1) }
         if (year != null) {
-            Spacer(GlanceModifier.width(8.dp))
-            Text(year, style = skyStyle(SkyColors.mutedSky, 13.sp), maxLines = 1)
+            cell { Spacer(GlanceModifier.width(8.dp)) }
+            cell { Text(year, style = skyStyle(SkyColors.mutedSky, 13.sp), maxLines = 1) }
         }
     }
 }
@@ -118,7 +119,7 @@ private fun Caption(text: String, modifier: GlanceModifier = GlanceModifier, siz
 /** The occasion the small layouts lead with, in the accent text colour. */
 @Composable
 private fun Lead(text: String) {
-    Text(text, style = skyStyle(SkyColors.accentText, 12.sp, FontWeight.Medium), maxLines = 2)
+    Text(text, style = skyStyle(SkyColors.accentText, 12.sp, FontWeight.Medium).reading(), maxLines = 2)
 }
 
 private const val LINK = "myapp:///hijri-calendar"

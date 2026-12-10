@@ -12,6 +12,7 @@ import dev.nedaa.android.widgets.common.NedaaWidgetTheme
 import dev.nedaa.android.widgets.common.Occasions
 import dev.nedaa.android.widgets.common.SkyRedraw
 import dev.nedaa.android.widgets.common.WidgetConfig
+import dev.nedaa.android.widgets.common.WidgetLanguage
 import dev.nedaa.android.widgets.data.QadaDataService
 
 /** Days of fasting left to make up: from 2x1 up to 2x2, a layout per breakpoint. */
@@ -27,13 +28,15 @@ class QadaWidget : GlanceAppWidget() {
             val now = System.currentTimeMillis()
             val data = QadaWidgetData(
                 summary = QadaDataService(context).getQadaSummary(),
-                ramadan = Occasions.upcoming(context, config, OCCASIONS, now)
+                ramadan = Occasions.upcoming(config.localized(context), config, OCCASIONS, now)
                     .firstOrNull { it.id == Occasions.RAMADAN },
                 phase = SkyRedraw.phase(context, now),
             )
             val size = LocalSize.current
-            NedaaWidgetTheme {
-                QadaWidgetContent(data, CardLayout.forSize(size.width.value, size.height.value), config)
+            WidgetLanguage(config) {
+                NedaaWidgetTheme {
+                    QadaWidgetContent(data, CardLayout.forSize(size.width.value, size.height.value), config)
+                }
             }
         }
     }

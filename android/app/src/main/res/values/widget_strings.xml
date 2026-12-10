@@ -98,6 +98,18 @@
         <item quantity="one">tomorrow</item>
         <item quantity="other">in %d days</item>
     </plurals>
+    <!-- An occasion and how far off it is, said once: "Ramadan in 60 days". -->
+    <string name="widget_occasion_line_today">%1$s today</string>
+    <plurals name="widget_occasion_line">
+        <item quantity="one">%1$s tomorrow</item>
+        <item quantity="other">%1$s in %2$s days</item>
+    </plurals>
+    <string name="widget_occasion_ramadan">Ramadan</string>
+    <string name="widget_occasion_eid_al_fitr">Eid al-Fitr</string>
+    <string name="widget_occasion_arafah">Day of Arafah</string>
+    <string name="widget_occasion_eid_al_adha">Eid al-Adha</string>
+    <string name="widget_occasion_hijri_new_year">Islamic New Year</string>
+    <string name="widget_occasion_ashura">Ashura</string>
     <!-- Hijri, Athkar and Qada widgets -->
     <string name="widget_hijri_name">Hijri date</string>
     <string name="widget_hijri_description">Today\'s Hijri date and the coming occasions</string>

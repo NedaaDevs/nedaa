@@ -46,14 +46,20 @@ export const buildImportantDaysPayload = (
     dateISO: iso(d.expectedGregorian),
   }));
 
+export type HijriDateParts = { day: number; month: number; year: number };
+
+// The parts let a widget in another language name the same day.
 export const buildHijriTodayPayload = (
   t: TFunction,
   timezone: string,
   hijriDaysOffset: number
-): { hijriLabel: string } => {
+): { hijriLabel: string; hijriDate: HijriDateParts } => {
   const raw = HijriNative.today(timezone);
   const today = hijriDaysOffset !== 0 ? HijriNative.addDays(raw, hijriDaysOffset) : raw;
-  return { hijriLabel: hijriLabelOf(t, today.day, today.month, today.year) };
+  return {
+    hijriLabel: hijriLabelOf(t, today.day, today.month, today.year),
+    hijriDate: { day: today.day, month: today.month, year: today.year },
+  };
 };
 
 export type WidgetRamadan = { ramadanStartISO: string; ramadanLength: number };

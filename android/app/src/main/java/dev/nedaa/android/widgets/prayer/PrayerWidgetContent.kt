@@ -15,10 +15,8 @@ import androidx.glance.LocalContext
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
-import androidx.glance.layout.Column
 import androidx.glance.layout.ColumnScope
 import androidx.glance.layout.ContentScale
-import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxHeight
 import androidx.glance.layout.fillMaxSize
@@ -41,6 +39,9 @@ import dev.nedaa.android.widgets.common.SkyRoot
 import dev.nedaa.android.widgets.common.SkyTicker
 import dev.nedaa.android.widgets.common.WidgetConfig
 import dev.nedaa.android.widgets.common.skyStyle
+import dev.nedaa.android.widgets.common.ReadingColumn
+import dev.nedaa.android.widgets.common.ReadingRow
+import dev.nedaa.android.widgets.common.reading
 import dev.nedaa.android.widgets.data.PrayerData
 import java.text.SimpleDateFormat
 
@@ -109,39 +110,45 @@ private fun Available(data: PrayerWidgetData, rows: PrayerRows, layout: PrayerLa
     val followers = rows.prayers.drop(rows.nextIndex + 1).take(2)
     val hijriCity = listOfNotNull(data.hijri, data.city).joinToString(" · ")
     when (layout) {
-        PrayerLayout.SLIM, PrayerLayout.SLIM_WIDE -> Row(
+        PrayerLayout.SLIM, PrayerLayout.SLIM_WIDE -> ReadingRow(
             modifier = GlanceModifier.fillMaxSize(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(modifier = GlanceModifier.defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
-                Head(hero.prayer, PrayerType.HEAD_SMALL.sp, clock = clock)
-                Spacer(GlanceModifier.defaultWeight())
-                Figure(hero, data.now, clock, PrayerType.FIGURE_SLIM.sp)
+            cell {
+                ReadingRow(modifier = GlanceModifier.defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
+                    cell { Head(hero.prayer, PrayerType.HEAD_SMALL.sp, clock = clock) }
+                    cell { Spacer(GlanceModifier.defaultWeight()) }
+                    cell { Figure(hero, data.now, clock, PrayerType.FIGURE_SLIM.sp) }
+                }
             }
             if (layout == PrayerLayout.SLIM_WIDE && followers.isNotEmpty()) {
-                Spacer(GlanceModifier.width(16.dp))
-                FollowerLine(followers, clock, GlanceModifier.defaultWeight())
+                cell { Spacer(GlanceModifier.width(16.dp)) }
+                cell { FollowerLine(followers, clock, GlanceModifier.defaultWeight()) }
             }
         }
-        PrayerLayout.ROW, PrayerLayout.ROW_WIDE -> Row(modifier = GlanceModifier.fillMaxSize()) {
-            Column(
-                modifier = GlanceModifier.defaultWeight().fillMaxHeight(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Head(hero.prayer, PrayerType.HEAD_SMALL.sp, glyph = false, clock = clock)
-                Figure(hero, data.now, clock, PrayerType.FIGURE_ROW.sp)
-            }
-            if (layout == PrayerLayout.ROW_WIDE && followers.isNotEmpty()) {
-                Spacer(GlanceModifier.width(16.dp))
-                Column(
+        PrayerLayout.ROW, PrayerLayout.ROW_WIDE -> ReadingRow(modifier = GlanceModifier.fillMaxSize()) {
+            cell {
+                ReadingColumn(
                     modifier = GlanceModifier.defaultWeight().fillMaxHeight(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    followers.forEach { PrayerLine(it, clock, past = false, lit = false, vertical = 2.dp, horizontal = 0.dp) }
+                    Head(hero.prayer, PrayerType.HEAD_SMALL.sp, glyph = false, clock = clock)
+                    Figure(hero, data.now, clock, PrayerType.FIGURE_ROW.sp)
+                }
+            }
+            if (layout == PrayerLayout.ROW_WIDE && followers.isNotEmpty()) {
+                cell { Spacer(GlanceModifier.width(16.dp)) }
+                cell {
+                    ReadingColumn(
+                        modifier = GlanceModifier.defaultWeight().fillMaxHeight(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        followers.forEach { PrayerLine(it, clock, past = false, lit = false, vertical = 2.dp, horizontal = 0.dp) }
+                    }
                 }
             }
         }
-        PrayerLayout.SQUARE -> Column(modifier = GlanceModifier.fillMaxSize()) {
+        PrayerLayout.SQUARE -> ReadingColumn(modifier = GlanceModifier.fillMaxSize()) {
             Head(hero.prayer, PrayerType.HEAD.sp, clock = clock)
             Figure(hero, data.now, clock, PrayerType.FIGURE.sp)
             Spacer(GlanceModifier.defaultWeight())
@@ -149,26 +156,30 @@ private fun Available(data: PrayerWidgetData, rows: PrayerRows, layout: PrayerLa
             Spacer(GlanceModifier.height(6.dp))
             SkyFoot(data.city.orEmpty())
         }
-        PrayerLayout.WIDE -> Row(modifier = GlanceModifier.fillMaxSize()) {
-            Column(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) {
-                Head(hero.prayer, PrayerType.HEAD.sp, clock = clock)
-                Figure(hero, data.now, clock, PrayerType.FIGURE.sp)
-                Spacer(GlanceModifier.defaultWeight())
-                SkyFoot(hijriCity)
+        PrayerLayout.WIDE -> ReadingRow(modifier = GlanceModifier.fillMaxSize()) {
+            cell {
+                ReadingColumn(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) {
+                    Head(hero.prayer, PrayerType.HEAD.sp, clock = clock)
+                    Figure(hero, data.now, clock, PrayerType.FIGURE.sp)
+                    Spacer(GlanceModifier.defaultWeight())
+                    SkyFoot(hijriCity)
+                }
             }
-            Spacer(GlanceModifier.width(16.dp))
-            Column(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) {
-                rows.prayers.forEachIndexed { i, prayer ->
-                    if (i > 0) Spacer(GlanceModifier.height(4.dp))
-                    PrayerLine(
-                        prayer, clock, past = rows.isPast(i), lit = i == lit,
-                        vertical = 0.dp, horizontal = 8.dp, size = PrayerType.LINE_WIDE.sp,
-                        modifier = GlanceModifier.defaultWeight(),
-                    )
+            cell { Spacer(GlanceModifier.width(16.dp)) }
+            cell {
+                ReadingColumn(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) {
+                    rows.prayers.forEachIndexed { i, prayer ->
+                        if (i > 0) Spacer(GlanceModifier.height(4.dp))
+                        PrayerLine(
+                            prayer, clock, past = rows.isPast(i), lit = i == lit,
+                            vertical = 0.dp, horizontal = 8.dp, size = PrayerType.LINE_WIDE.sp,
+                            modifier = GlanceModifier.defaultWeight(),
+                        )
+                    }
                 }
             }
         }
-        PrayerLayout.LARGE -> Column(modifier = GlanceModifier.fillMaxSize()) {
+        PrayerLayout.LARGE -> ReadingColumn(modifier = GlanceModifier.fillMaxSize()) {
             Head(hero.prayer, PrayerType.HEAD.sp, clock = clock)
             Figure(hero, data.now, clock, PrayerType.FIGURE.sp)
             Bowl(rows)
@@ -185,15 +196,15 @@ private fun Available(data: PrayerWidgetData, rows: PrayerRows, layout: PrayerLa
 private fun Head(prayer: PrayerData, size: TextUnit, glyph: Boolean = true, clock: WidgetClock? = null) {
     val context = LocalContext.current
     val imsak = prayer.name == PrayerData.IMSAK
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    ReadingRow(verticalAlignment = Alignment.CenterVertically) {
         if (glyph && !imsak) {
-            Glyph(prayer.name, SkyColors.accent)
-            Spacer(GlanceModifier.width(8.dp))
+            cell { Glyph(prayer.name, SkyColors.accent) }
+            cell { Spacer(GlanceModifier.width(8.dp)) }
         }
-        Text(getPrayerDisplayName(prayer.name, context), style = style(SkyColors.fg, size, FontWeight.Bold), maxLines = 1)
+        cell { Text(getPrayerDisplayName(prayer.name, context), style = style(SkyColors.fg, size, FontWeight.Bold), maxLines = 1) }
         if (imsak && clock != null) {
-            Spacer(GlanceModifier.width(6.dp))
-            Text(clock.full(prayer), style = style(SkyColors.mutedSky, size * 0.8f), maxLines = 1)
+            cell { Spacer(GlanceModifier.width(6.dp)) }
+            cell { Text(clock.full(prayer), style = style(SkyColors.mutedSky, size * 0.8f), maxLines = 1) }
         }
     }
 }
@@ -230,11 +241,11 @@ internal fun Clock(
     color: ColorProvider,
     markerScale: Float = 0.78f,
 ) {
-    Row(verticalAlignment = Alignment.Bottom) {
-        Text(clock.clock(prayer), style = style(color, size), maxLines = 1)
+    ReadingRow(verticalAlignment = Alignment.Bottom) {
+        cell { Text(clock.clock(prayer), style = style(color, size), maxLines = 1) }
         clock.marker(prayer)?.let {
-            Spacer(GlanceModifier.width(2.dp))
-            Text(it, style = style(color, size * markerScale), maxLines = 1)
+            cell { Spacer(GlanceModifier.width(2.dp)) }
+            cell { Text(it, style = style(color, size * markerScale), maxLines = 1) }
         }
     }
 }
@@ -263,14 +274,16 @@ private fun PrayerLine(
     }
     var box = modifier.fillMaxWidth()
     if (lit) box = box.background(ImageProvider(R.drawable.widget_row_lit))
-    Row(modifier = box.padding(horizontal = horizontal, vertical = vertical), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            getPrayerDisplayName(prayer.name, context),
-            style = style(nameColor, size, if (lit) FontWeight.Medium else FontWeight.Normal),
-            maxLines = 1,
-        )
-        Spacer(GlanceModifier.defaultWeight())
-        Clock(prayer, clock, size, timeColor)
+    ReadingRow(modifier = box.padding(horizontal = horizontal, vertical = vertical), verticalAlignment = Alignment.CenterVertically) {
+        cell {
+            Text(
+                getPrayerDisplayName(prayer.name, context),
+                style = style(nameColor, size, if (lit) FontWeight.Medium else FontWeight.Normal),
+                maxLines = 1,
+            )
+        }
+        cell { Spacer(GlanceModifier.defaultWeight()) }
+        cell { Clock(prayer, clock, size, timeColor) }
     }
 }
 
@@ -317,9 +330,9 @@ private fun BowlLayer(bitmap: android.graphics.Bitmap, color: ColorProvider) {
 @Composable
 private fun Columns(rows: PrayerRows, litIndex: Int, clock: WidgetClock) {
     val context = LocalContext.current
-    Row(modifier = GlanceModifier.fillMaxWidth()) {
+    ReadingRow(modifier = GlanceModifier.fillMaxWidth()) {
         rows.prayers.forEachIndexed { i, prayer ->
-            if (i > 0) Spacer(GlanceModifier.width(5.dp))
+            if (i > 0) cell { Spacer(GlanceModifier.width(5.dp)) }
             val lit = i == litIndex
             val past = rows.isPast(i)
             val ink = when {
@@ -337,21 +350,23 @@ private fun Columns(rows: PrayerRows, litIndex: Int, clock: WidgetClock) {
                 past -> SkyColors.pastMuted
                 else -> SkyColors.muted
             }
-            Column(
-                modifier = GlanceModifier.defaultWeight()
-                    .background(ImageProvider(if (lit) R.drawable.widget_col_lit else R.drawable.widget_col))
-                    .padding(vertical = 8.dp, horizontal = 2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Glyph(prayer.name, glyph)
-                Spacer(GlanceModifier.height(3.dp))
-                Text(
-                    getPrayerDisplayName(prayer.name, context),
-                    style = style(ink, PrayerType.COLUMN_NAME.sp).copy(textAlign = TextAlign.Center),
-                    maxLines = 1,
-                )
-                Spacer(GlanceModifier.height(3.dp))
-                Clock(prayer, clock, PrayerType.COLUMN_TIME.sp, time, markerScale = 0.7f)
+            cell {
+                ReadingColumn(
+                    modifier = GlanceModifier.defaultWeight()
+                        .background(ImageProvider(if (lit) R.drawable.widget_col_lit else R.drawable.widget_col))
+                        .padding(vertical = 8.dp, horizontal = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Glyph(prayer.name, glyph)
+                    Spacer(GlanceModifier.height(3.dp))
+                    Text(
+                        getPrayerDisplayName(prayer.name, context),
+                        style = style(ink, PrayerType.COLUMN_NAME.sp).copy(textAlign = TextAlign.Center),
+                        maxLines = 1,
+                    )
+                    Spacer(GlanceModifier.height(3.dp))
+                    Clock(prayer, clock, PrayerType.COLUMN_TIME.sp, time, markerScale = 0.7f)
+                }
             }
         }
     }
@@ -360,48 +375,49 @@ private fun Columns(rows: PrayerRows, litIndex: Int, clock: WidgetClock) {
 @Composable
 private fun Unavailable(data: PrayerWidgetData, layout: PrayerLayout) {
     val context = LocalContext.current
+    val title = context.getString(R.string.widget_unavailable_title)
     when (layout) {
-        PrayerLayout.SLIM, PrayerLayout.SLIM_WIDE -> Row(
+        PrayerLayout.SLIM, PrayerLayout.SLIM_WIDE -> ReadingRow(
             modifier = GlanceModifier.fillMaxSize(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                context.getString(R.string.widget_unavailable_title),
-                modifier = GlanceModifier.defaultWeight(),
-                style = style(SkyColors.fg, PrayerType.HEAD_SMALL.sp),
-                maxLines = 1,
-            )
-            Spacer(GlanceModifier.width(8.dp))
-            Dashes(PrayerType.FIGURE_SLIM.sp)
+            cell {
+                Text(
+                    title,
+                    modifier = GlanceModifier.defaultWeight(),
+                    style = style(SkyColors.fg, PrayerType.HEAD_SMALL.sp).reading(),
+                    maxLines = 1,
+                )
+            }
+            cell { Spacer(GlanceModifier.width(8.dp)) }
+            cell { Dashes(PrayerType.FIGURE_SLIM.sp) }
         }
-        PrayerLayout.ROW, PrayerLayout.ROW_WIDE -> Column(
+        PrayerLayout.ROW, PrayerLayout.ROW_WIDE -> ReadingColumn(
             modifier = GlanceModifier.fillMaxSize(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Dashes(PrayerType.FIGURE_ROW.sp)
-            Text(
-                context.getString(R.string.widget_unavailable_title),
-                style = style(SkyColors.fg, PrayerType.EMPTY_TITLE.sp),
-                maxLines = 1,
-            )
+            Text(title, style = style(SkyColors.fg, PrayerType.EMPTY_TITLE.sp).reading(), maxLines = 1)
         }
-        PrayerLayout.WIDE -> Row(modifier = GlanceModifier.fillMaxSize()) {
-            Column(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) {
-                Spacer(GlanceModifier.defaultWeight())
-                UnavailableText(bodyLines = 3)
-                Spacer(GlanceModifier.height(8.dp))
-                SkyFoot(listOfNotNull(data.hijri, data.city).joinToString(" · "))
+        PrayerLayout.WIDE -> ReadingRow(modifier = GlanceModifier.fillMaxSize()) {
+            cell {
+                ReadingColumn(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) {
+                    Spacer(GlanceModifier.defaultWeight())
+                    UnavailableText(bodyLines = 3)
+                    Spacer(GlanceModifier.height(8.dp))
+                    SkyFoot(listOfNotNull(data.hijri, data.city).joinToString(" · "))
+                }
             }
-            Spacer(GlanceModifier.width(16.dp))
-            Column(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) { DashedRows() }
+            cell { Spacer(GlanceModifier.width(16.dp)) }
+            cell { ReadingColumn(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) { DashedRows() } }
         }
-        PrayerLayout.SQUARE -> Column(modifier = GlanceModifier.fillMaxSize()) {
+        PrayerLayout.SQUARE -> ReadingColumn(modifier = GlanceModifier.fillMaxSize()) {
             Spacer(GlanceModifier.defaultWeight())
             Dashes(PrayerType.FIGURE.sp)
             Spacer(GlanceModifier.height(4.dp))
             UnavailableText(bodyLines = 2)
         }
-        PrayerLayout.LARGE -> Column(modifier = GlanceModifier.fillMaxSize()) {
+        PrayerLayout.LARGE -> ReadingColumn(modifier = GlanceModifier.fillMaxSize()) {
             Spacer(GlanceModifier.defaultWeight())
             Dashes(PrayerType.FIGURE.sp)
             Spacer(GlanceModifier.height(4.dp))
@@ -423,13 +439,13 @@ internal fun UnavailableText(bodyLines: Int) {
     val context = LocalContext.current
     Text(
         context.getString(R.string.widget_unavailable_title),
-        style = style(SkyColors.fg, PrayerType.EMPTY_TITLE.sp),
+        style = style(SkyColors.fg, PrayerType.EMPTY_TITLE.sp).reading(),
         maxLines = 2,
     )
     Spacer(GlanceModifier.height(4.dp))
     Text(
         context.getString(R.string.widget_unavailable_body),
-        style = style(SkyColors.mutedSky, PrayerType.EMPTY_BODY.sp),
+        style = style(SkyColors.mutedSky, PrayerType.EMPTY_BODY.sp).reading(),
         maxLines = bodyLines,
     )
 }
@@ -438,10 +454,10 @@ internal fun UnavailableText(bodyLines: Int) {
 private fun ColumnScope.DashedRows() {
     val context = LocalContext.current
     FIVE.forEach { name ->
-        Row(modifier = GlanceModifier.defaultWeight().fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(getPrayerDisplayName(name, context), style = style(SkyColors.mutedSky, PrayerType.LINE.sp, FontWeight.Normal), maxLines = 1)
-            Spacer(GlanceModifier.defaultWeight())
-            Text(DASHES, style = style(SkyColors.muted, PrayerType.LINE.sp), maxLines = 1)
+        ReadingRow(modifier = GlanceModifier.defaultWeight().fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            cell { Text(getPrayerDisplayName(name, context), style = style(SkyColors.mutedSky, PrayerType.LINE.sp, FontWeight.Normal), maxLines = 1) }
+            cell { Spacer(GlanceModifier.defaultWeight()) }
+            cell { Text(DASHES, style = style(SkyColors.muted, PrayerType.LINE.sp), maxLines = 1) }
         }
     }
 }

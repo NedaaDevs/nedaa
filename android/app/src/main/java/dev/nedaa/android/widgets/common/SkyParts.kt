@@ -30,7 +30,6 @@ import androidx.glance.background
 import androidx.glance.color.ColorProvider
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
-import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
@@ -144,23 +143,23 @@ internal fun SkyRow(
 ) {
     var box = GlanceModifier.fillMaxWidth()
     if (lit) box = box.background(ImageProvider(R.drawable.widget_row_lit))
-    Row(
+    val nameColor = when {
+        lit -> SkyColors.accentText
+        past -> SkyColors.pastMutedSky
+        else -> SkyColors.mutedSky
+    }
+    val valueColor = when {
+        lit -> SkyColors.accentText
+        past -> SkyColors.pastFg
+        else -> SkyColors.fg
+    }
+    ReadingRow(
         modifier = box.padding(horizontal = horizontal, vertical = vertical),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val nameColor = when {
-            lit -> SkyColors.accentText
-            past -> SkyColors.pastMutedSky
-            else -> SkyColors.mutedSky
-        }
-        val valueColor = when {
-            lit -> SkyColors.accentText
-            past -> SkyColors.pastFg
-            else -> SkyColors.fg
-        }
-        Text(name, style = skyStyle(nameColor, 13.5.sp, if (lit) FontWeight.Medium else FontWeight.Normal), maxLines = 1)
-        Spacer(GlanceModifier.defaultWeight())
-        Text(value, style = skyStyle(valueColor, 13.5.sp), maxLines = 1)
+        cell { Text(name, style = skyStyle(nameColor, 13.5.sp, if (lit) FontWeight.Medium else FontWeight.Normal), maxLines = 1) }
+        cell { Spacer(GlanceModifier.defaultWeight()) }
+        cell { Text(value, style = skyStyle(valueColor, 13.5.sp), maxLines = 1) }
     }
 }
 

@@ -74,8 +74,10 @@ const makeInputs = (overrides: Partial<WidgetSnapshotInputs> = {}): WidgetSnapsh
   timezone: "Asia/Riyadh",
   hijriDaysOffset: 0,
   useWesternNumerals: false,
+  language: "ar",
   prayerDays: [day(20260905), day(20260906), day(20260907), day(20260908), day(20260909)],
   hijriLabel: "١٤ ربيع الأول ١٤٤٨",
+  hijriDate: { day: 14, month: 3, year: 1448 },
   importantDays: [{ id: "eid", name: "Eid", hijriLabel: "x", dateISO: "2026-09-20" }],
   athkar: {
     morning: { completed: 22, total: 22, completedAt: "2026-09-06T04:10:00.000Z" },
@@ -102,7 +104,13 @@ describe("buildWidgetSnapshot", () => {
 
   test("stamps every today-keyed group with the same date", () => {
     const s = buildWidgetSnapshot(makeInputs());
-    expect(s.hijriToday.date).toBe(20260906);
+    expect(s.hijriToday).toEqual({
+      date: 20260906,
+      hijriLabel: "١٤ ربيع الأول ١٤٤٨",
+      day: 14,
+      month: 3,
+      year: 1448,
+    });
     expect(s.athkar.date).toBe(20260906);
     expect(s.qada.date).toBe(20260906);
   });
@@ -119,6 +127,7 @@ describe("buildWidgetSnapshot", () => {
       useWesternNumerals: false,
       timezone: "Asia/Riyadh",
       hijriDaysOffset: 0,
+      language: "ar",
     });
     expect(s.athkar.streak).toEqual({ current: 5, longest: 12 });
     expect(s.qada).toEqual({

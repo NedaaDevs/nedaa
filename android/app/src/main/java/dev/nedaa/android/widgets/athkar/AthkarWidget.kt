@@ -10,6 +10,7 @@ import androidx.glance.appwidget.provideContent
 import dev.nedaa.android.widgets.common.CardLayout
 import dev.nedaa.android.widgets.common.NedaaWidgetTheme
 import dev.nedaa.android.widgets.common.WidgetConfig
+import dev.nedaa.android.widgets.common.WidgetLanguage
 import dev.nedaa.android.widgets.common.SkyRedraw
 import dev.nedaa.android.widgets.data.AthkarDataService
 import dev.nedaa.android.widgets.data.PrayerData
@@ -38,8 +39,10 @@ class AthkarWidget : GlanceAppWidget() {
                 phase = SkyRedraw.phase(context, now),
             )
             val size = LocalSize.current
-            NedaaWidgetTheme {
-                AthkarWidgetContent(data, CardLayout.forSize(size.width.value, size.height.value), config)
+            WidgetLanguage(config) {
+                NedaaWidgetTheme {
+                    AthkarWidgetContent(data, CardLayout.forSize(size.width.value, size.height.value), config)
+                }
             }
         }
     }

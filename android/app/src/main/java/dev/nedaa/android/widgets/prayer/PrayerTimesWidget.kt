@@ -10,6 +10,7 @@ import androidx.glance.appwidget.provideContent
 import dev.nedaa.android.widgets.common.NedaaWidgetTheme
 import dev.nedaa.android.widgets.common.Occasions
 import dev.nedaa.android.widgets.common.WidgetConfig
+import dev.nedaa.android.widgets.common.WidgetLanguage
 import dev.nedaa.android.widgets.data.PrayerDataService
 import dev.nedaa.android.widgets.hijri.hijriTodayLabel
 
@@ -23,6 +24,7 @@ class PrayerTimesWidget : GlanceAppWidget() {
             // Observe update events so the reads below rerun in a warm session.
             LocalState.current
             val config = WidgetConfig.get(context)
+            val local = config.localized(context)
             val prayers = PrayerDataService(context)
             val now = System.currentTimeMillis()
             val data = PrayerWidgetData(
@@ -32,15 +34,17 @@ class PrayerTimesWidget : GlanceAppWidget() {
                     prayers.getTomorrowsPrayerTimes(showSunrise = false)?.prayers.orEmpty(),
                 ),
                 phase = SkyPhase.at(now, prayers.getTodaysPrayerTimes(showSunrise = true)?.prayers.orEmpty()),
-                hijri = hijriTodayLabel(context, config),
-                city = prayers.city,
-                occasions = Occasions.upcoming(context, config, OCCASIONS, now),
+                hijri = hijriTodayLabel(local, config),
+                city = config.snapshotText(prayers.city),
+                occasions = Occasions.upcoming(local, config, OCCASIONS, now),
                 now = now,
                 imsak = prayers.getRamadanImsak(now),
             )
             val size = LocalSize.current
-            NedaaWidgetTheme {
-                PrayerWidgetContent(data, PrayerLayout.forSize(size.width.value, size.height.value), WidgetClock(context, config))
+            WidgetLanguage(config) {
+                NedaaWidgetTheme {
+                    PrayerWidgetContent(data, PrayerLayout.forSize(size.width.value, size.height.value), WidgetClock(local, config))
+                }
             }
         }
     }
