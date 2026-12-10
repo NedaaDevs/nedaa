@@ -19,7 +19,6 @@ import prayerTimesStore from "@/stores/prayerTimes";
 import { clearTransientSchedulingState } from "@/stores/notificationTransientState";
 
 // Services
-import { QadaDB } from "@/services/qada-db";
 
 // Types
 import {
@@ -429,21 +428,6 @@ export const useNotificationStore = create<NotificationStore>()(
             // Get two weeks worth of prayer data
             const prayersData = prayerTimesStore.getState().twoWeeksTimings;
 
-            // Get qada settings and remaining count
-            let qadaData = null;
-            try {
-              const qadaSettings = await QadaDB.getSettings();
-              const qadaRemainingCount = await QadaDB.getRemainingCount();
-              if (qadaSettings) {
-                qadaData = {
-                  settings: qadaSettings,
-                  remainingCount: qadaRemainingCount,
-                };
-              }
-            } catch (error) {
-              console.warn("[Notification Store] Failed to load qada data:", error);
-            }
-
             const result = await scheduleAllNotifications(
               settings,
               {
@@ -452,7 +436,7 @@ export const useNotificationStore = create<NotificationStore>()(
               },
               prayersData,
               timezone,
-              qadaData,
+              true,
               { fullAthanPlayback, fullIqamaPlayback },
               {},
               otherTimingNotifications,

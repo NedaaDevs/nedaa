@@ -77,7 +77,7 @@ describe("a run with no prayer days", () => {
   });
 
   it("keeps every existing booking", async () => {
-    const result = await scheduleAllNotifications(SETTINGS, ATHKAR, [], "UTC", null, {
+    const result = await scheduleAllNotifications(SETTINGS, ATHKAR, [], "UTC", false, {
       fullAthanPlayback: true,
       fullIqamaPlayback: true,
     });

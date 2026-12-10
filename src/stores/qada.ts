@@ -54,28 +54,11 @@ const syncWidgetSnapshot = () => {
  */
 const runReminderSync = async () => {
   try {
-    const qadaStore = useQadaStore.getState();
-    const notificationStore = useNotificationStore.getState();
-    const customSoundsStore = useCustomSoundsStore.getState();
-
-    // Get current settings from database
-    const settings = await QadaDB.getSettings();
-
-    // Validate settings exist before proceeding
-    if (!settings) {
-      log.w("Sync", "no qada settings found — notification sync skipped");
-      return;
-    }
-
-    const remainingCount = qadaStore.getRemaining();
-
-    // Call the scheduler - it handles cancellation when disabled/none
+    // The scheduler reads the stored settings and count when the run starts.
     await scheduleQadaNotifications(
-      settings,
-      remainingCount,
       i18next.t,
-      notificationStore.settings,
-      customSoundsStore.customSounds
+      useNotificationStore.getState().settings,
+      useCustomSoundsStore.getState().customSounds
     );
   } catch (error) {
     log.e("Sync", "qada notification sync failed", error instanceof Error ? error : undefined);

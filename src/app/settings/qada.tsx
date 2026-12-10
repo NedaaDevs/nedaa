@@ -141,18 +141,28 @@ const QadaSettings = () => {
   const pickerStart = date && new Date(date) >= earliestDate ? new Date(date) : earliestDate;
   const android = Platform.OS === PlatformType.ANDROID;
 
-  // Shows the change at once; a failed write puts the old value back and says so.
+  // Shows the change at once; a failed write shows the kept value again and says so.
   const apply = async <T,>(
     show: Dispatch<SetStateAction<T>>,
-    from: T,
+    kept: () => T,
     to: T,
     write: () => Promise<boolean>
   ) => {
     show(to);
     if (await write()) return;
     // A later change keeps its own value.
-    show((current) => (current === to ? from : current));
+    show((current) => (current === to ? kept() : current));
     MessageToast.showError(t("qada.saveFailed"));
+  };
+
+  // A failed write leaves the Qada store as it was; a rollback shows what it holds.
+  // Notification defaults keep the value shown before the change: their store
+  // takes the new value before the write that can fail.
+  const storedQada = {
+    reminderType: () => useQadaStore.getState().reminderType,
+    lead: () => useQadaStore.getState().reminderDays || QADA_LEAD_DAYS.MONTH,
+    date: () => useQadaStore.getState().customDate,
+    hideCount: () => useQadaStore.getState().privacyMode,
   };
 
   // A notification default reports a failed write by throwing.
@@ -190,23 +200,27 @@ const QadaSettings = () => {
     setCheckedAt(at);
     const heldDate = date !== null && !customReminderPassed(date, timezone, at) ? date : null;
     if (next === QADA_REMINDER_TYPE.CUSTOM) setDate(heldDate);
-    void apply(setType, type, next, () => writeType(next, heldDate));
+    // The picker belongs to the date type; it reopens on the stored date.
+    setPickerOpen(false);
+    setDraft(null);
+    void apply(setType, storedQada.reminderType, next, () => writeType(next, heldDate));
   };
 
   const chooseLead = (days: number) => {
     if (days === lead) return;
-    void apply(setLead, lead, days, () => updateSettings({ reminder_days: days }));
+    void apply(setLead, storedQada.lead, days, () => updateSettings({ reminder_days: days }));
   };
 
   const saveDate = (selected: Date) => {
     const picked = customDateFromPicker(selected);
+    if (picked === useQadaStore.getState().customDate) return;
     const at = new Date();
     setCheckedAt(at);
     if (customReminderPassed(picked, timezone, at)) {
       MessageToast.showError(t("qada.dateInPast"));
       return;
     }
-    void apply(setDate, date, picked, () => updateSettings({ custom_date: picked }));
+    void apply(setDate, storedQada.date, picked, () => updateSettings({ custom_date: picked }));
   };
 
   // Closes the picker; writes the date given, if any.
@@ -342,7 +356,7 @@ const QadaSettings = () => {
                           summary={t("qada.settings.hideCountSummary")}
                           value={hideCount}
                           onValueChange={(next) =>
-                            void apply(setHideCount, hideCount, next, () =>
+                            void apply(setHideCount, storedQada.hideCount, next, () =>
                               updateSettings({ privacy_mode: next ? 1 : 0 })
                             )
                           }
@@ -375,8 +389,11 @@ const QadaSettings = () => {
                           value={sound}
                           onChange={(next) => {
                             const chosen = next as QadaNotificationConfig["sound"];
-                            void apply(setSound, sound, chosen, () =>
-                              writeDefault("sound", chosen)
+                            void apply(
+                              setSound,
+                              () => sound,
+                              chosen,
+                              () => writeDefault("sound", chosen)
                             );
                           }}
                         />
@@ -387,8 +404,11 @@ const QadaSettings = () => {
                           label={t("notification.vibration")}
                           value={vibration}
                           onValueChange={(next) =>
-                            void apply(setVibration, vibration, next, () =>
-                              writeDefault("vibration", next)
+                            void apply(
+                              setVibration,
+                              () => vibration,
+                              next,
+                              () => writeDefault("vibration", next)
                             )
                           }
                         />

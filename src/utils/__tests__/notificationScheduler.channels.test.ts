@@ -101,7 +101,7 @@ const dayOfPrayers = (): DayPrayerTimes => {
 };
 
 const runScheduler = (playback: { fullAthanPlayback: boolean; fullIqamaPlayback: boolean }) =>
-  scheduleAllNotifications(SETTINGS, ATHKAR, [dayOfPrayers()], TIMEZONE, null, playback);
+  scheduleAllNotifications(SETTINGS, ATHKAR, [dayOfPrayers()], TIMEZONE, false, playback);
 
 const OTHER_TIMINGS_ON: OtherTimingNotifications = {
   [OTHER_TIMING.ISHRAQ]: true,
@@ -202,7 +202,7 @@ describe("the scheduler and the iOS Time Sensitive mark", () => {
       ATHKAR,
       [dayOfPrayers()],
       TIMEZONE,
-      null,
+      false,
       {},
       {},
       OTHER_TIMINGS_ON

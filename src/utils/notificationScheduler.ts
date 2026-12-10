@@ -290,7 +290,8 @@ export const scheduleAllNotifications = async (
   },
   data: DayPrayerTimes[] | null,
   timezone: string,
-  qadaSettings: { settings: any; remainingCount: number } | null = null,
+  // Books the Qada reminder from the settings and count stored when it runs.
+  withQada = false,
   androidOptions: { fullAthanPlayback?: boolean; fullIqamaPlayback?: boolean } = {},
   options: Partial<SchedulingOptions> = {},
   otherTimingNotifications: OtherTimingNotifications | null = null,
@@ -422,15 +423,7 @@ export const scheduleAllNotifications = async (
     const quranReminders = useQuranRemindersStore.getState().reminders;
     await scheduleQuranReminderNotifications(quranReminders, t);
 
-    if (qadaSettings && qadaSettings.settings) {
-      await scheduleQadaNotifications(
-        qadaSettings.settings,
-        qadaSettings.remainingCount,
-        t,
-        settings,
-        customSounds
-      );
-    }
+    if (withQada) await scheduleQadaNotifications(t, settings, customSounds);
 
     // Sort notifications by time
     notificationsToSchedule.sort((a, b) => a.time.getTime() - b.time.getTime());

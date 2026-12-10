@@ -117,7 +117,7 @@ const JEDDAH = [
   day(20261027, "2026-10-27", "14:55", "16:25"),
 ];
 const run = (rows: DayPrayerTimes[], androidOptions = {}, settings = SETTINGS, zone = ZONE) =>
-  scheduleAllNotifications(settings, ATHKAR, rows, zone, null, androidOptions);
+  scheduleAllNotifications(settings, ATHKAR, rows, zone, false, androidOptions);
 const bookings = () =>
   jest.mocked(scheduleNotification).mock.calls.map(([date, input]) => ({
     type: input.data?.type,
@@ -163,7 +163,7 @@ const JEDDAH_IMSAK = [
 const imsakAt = async (iso: string, rows: DayPrayerTimes[]) => {
   jest.setSystemTime(new Date(iso));
   jest.mocked(scheduleNotification).mockClear();
-  await scheduleAllNotifications(SETTINGS, ATHKAR, rows, ZONE, null, {}, {}, IMSAK_ONLY);
+  await scheduleAllNotifications(SETTINGS, ATHKAR, rows, ZONE, false, {}, {}, IMSAK_ONLY);
   return bookings()
     .filter((b) => b.type === NOTIFICATION_TYPE.OTHER_TIMING && b.prayerId === OTHER_TIMING.IMSAK)
     .map((b) => b.at);
