@@ -3,7 +3,7 @@ import { parseISO } from "date-fns";
 import { PRAYER_CARD_STATE, type PrayerCardState } from "@/constants/PrayerCard";
 import { PRAYER_ID, PRAYER_IDS, type PrayerId } from "@/constants/Prayer";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
-import { inFocusWindow } from "@/utils/focusCount";
+import { inFocusWindow } from "@/utils/focusWindow";
 
 export type PrayerCard = { id: PrayerId; time: string; state: PrayerCardState };
 
@@ -23,7 +23,9 @@ export const prayerCards = (
   day: DayPrayerTimes,
   now: Date,
   /** The day after, whose Fajr is next once today's Isha is in. */
-  following?: DayPrayerTimes | null
+  following?: DayPrayerTimes | null,
+  /** The day before, whose Isha the bar to Fajr runs from after midnight. */
+  previous?: DayPrayerTimes | null
 ): PrayerCards => {
   const clock = now.getTime();
   const timeOf = (id: PrayerId) => parseISO(day.timings[id]).getTime();
@@ -56,9 +58,15 @@ export const prayerCards = (
     : following
       ? parseISO(following.timings[PRAYER_ID.FAJR]).getTime()
       : undefined;
+  // Before Fajr the last prayer in is the day before's Isha.
+  const lastTime = latest
+    ? timeOf(latest)
+    : previous
+      ? parseISO(previous.timings[PRAYER_ID.ISHA]).getTime()
+      : undefined;
   const progress =
-    latest && nextTime !== undefined
-      ? (clock - timeOf(latest)) / (nextTime - timeOf(latest))
+    lastTime !== undefined && nextTime !== undefined
+      ? (clock - lastTime) / (nextTime - lastTime)
       : null;
   return { lead: cards[PRAYER_IDS.indexOf(leading)], cards, progress };
 };

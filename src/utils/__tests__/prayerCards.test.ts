@@ -138,8 +138,27 @@ describe("prayerCards", () => {
       expect(at("22:00").progress).toBeNull();
     });
 
-    it("has none before the day's first prayer", () => {
+    it("has none before the day's first prayer with no day before it", () => {
       expect(at("03:00").progress).toBeNull();
+    });
+
+    // After midnight the cards show the new date: the bar runs from last night's Isha.
+    it("runs from the day before's Isha to Fajr before Fajr", () => {
+      const YESTERDAY: DayPrayerTimes = {
+        ...DAY,
+        date: 20260922,
+        timings: { ...DAY.timings, [PRAYER_ID.ISHA]: "2026-09-22T19:30:00.000Z" },
+      };
+      // Isha 19:30 to Fajr 04:30 is nine hours; 00:00 is half way.
+      const { progress, lead } = prayerCards(
+        DAY,
+        new Date("2026-09-23T00:00:00.000Z"),
+        null,
+        YESTERDAY
+      );
+
+      expect(progress).toBeCloseTo(0.5, 5);
+      expect([lead.id, lead.state]).toEqual([PRAYER_ID.FAJR, NEXT]);
     });
   });
 });

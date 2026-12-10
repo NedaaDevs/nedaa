@@ -100,11 +100,19 @@ describe("prayerCount", () => {
       expect(result.seconds).toBe(330 * 60);
     });
 
-    it("keeps the night's Isha after midnight", () => {
+    // The cards turn at midnight with the dates, so Isha's card is tonight's.
+    it("counts to tonight's Isha after midnight", () => {
       const result = prayerCount(PRAYER_ID.ISHA, at("2026-09-24T02:00:00"), DAYS, OFF, false)!;
 
+      expect(result.axis).toBe(COUNT_AXIS.UNTIL);
+      expect(result.named.time).toEqual(at("2026-09-24T19:25:00"));
+    });
+
+    it("counts from last night's Isha after midnight when flipped", () => {
+      const result = prayerCount(PRAYER_ID.ISHA, at("2026-09-24T02:00:00"), DAYS, OFF, true)!;
+
       expect(result.axis).toBe(COUNT_AXIS.SINCE);
-      expect(result.named.time).toEqual(at("2026-09-23T19:25:00"));
+      expect(result.counted.time).toEqual(at("2026-09-23T19:25:00"));
     });
   });
 

@@ -6,8 +6,8 @@ import { useAlarmTypeFor } from "@/hooks/useAlarmTypeFor";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 
 let mockDay: DayPrayerTimes | null = null;
-jest.mock("@/hooks/useShownDay", () => ({
-  useShownDay: () => ({ now: new Date(0), day: mockDay, following: null }),
+jest.mock("@/hooks/useCardDay", () => ({
+  useCardDay: () => ({ now: new Date(0), day: mockDay, previous: null, following: null }),
 }));
 
 let mockSupported = true;

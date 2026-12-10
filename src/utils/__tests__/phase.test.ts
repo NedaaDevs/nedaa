@@ -2,7 +2,9 @@ import { PHASE } from "@/constants/Phase";
 import { OTHER_TIMING, PRAYER_ID, type PrayerId } from "@/constants/Prayer";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 import { BRIGHTNESS } from "@/constants/Palette";
+import { focusCount } from "@/utils/focusCount";
 import {
+  cardDayAt,
   lightSpans,
   nextPhaseStart,
   PHASE_BRIGHTNESS,
@@ -173,5 +175,52 @@ describe("the shared phase table", () => {
     const days = slots((c.stored ?? table.days.map((_d, i) => i)).map((i) => toDay(table.days[i])));
     expect(phaseAt(at(c.at), days) ?? null).toBe(c.phase);
     expect(nextPhaseStart(at(c.at), days) ?? null).toEqual(c.next ? at(c.next) : null);
+  });
+});
+
+describe("cardDayAt", () => {
+  // The header's dates turn at midnight; the cards turn with them.
+  it("shows the new date's day after midnight, before its Fajr", () => {
+    expect(cardDayAt(at("2026-09-24T01:00"), DAYS)).toBe(DAYS.tomorrow);
+  });
+
+  it("keeps the day until midnight after its Isha", () => {
+    expect(cardDayAt(at("2026-09-23T23:00"), DAYS)).toBe(DAYS.today);
+  });
+
+  // Far north in summer Isha can fall after midnight: its card must not be lost.
+  it("keeps the night's day until Fajr when its Isha comes after midnight", () => {
+    const lateIsha = {
+      ...DAYS.today!,
+      timings: { ...DAYS.today!.timings, [PRAYER_ID.ISHA]: "2026-09-24T00:40:00.000Z" },
+    };
+    const days = { ...DAYS, today: lateIsha };
+
+    expect(cardDayAt(at("2026-09-24T00:50"), days)).toBe(lateIsha);
+  });
+
+  it("falls back to the night's day when today's date is not stored", () => {
+    expect(cardDayAt(at("2026-09-24T01:00"), { today: DAYS.today })).toBe(DAYS.today);
+  });
+});
+
+// Isha at 23:45 is counted up from for its window; the cards keep its night
+// for as long, so the hero and the cards name the same Isha, then both turn.
+describe("cardDayAt and the focus count after a late Isha", () => {
+  const night = day("2026-09-23", { ...TIMES, [PRAYER_ID.ISHA]: "23:45" });
+  const days: StoredDays = { today: night, tomorrow: DAYS.tomorrow };
+
+  it.each([
+    ["2026-09-23T23:59", true],
+    ["2026-09-24T00:05", true],
+    ["2026-09-24T00:14", true],
+    ["2026-09-24T00:16", false],
+  ])("at %s, Isha still counted up: %s", (instant, ishaHeld) => {
+    const now = at(instant);
+    const count = focusCount(now, days, { seconds: false }, false)!;
+    const countsIsha = count.current && count.named.id === PRAYER_ID.ISHA;
+
+    expect(countsIsha).toBe(ishaHeld);
+    expect(cardDayAt(now, days)).toBe(ishaHeld ? night : DAYS.tomorrow);
   });
 });

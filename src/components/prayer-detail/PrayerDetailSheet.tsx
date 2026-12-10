@@ -24,7 +24,7 @@ import type { PrayerId } from "@/constants/Prayer";
 import { useAlarmTypeFor } from "@/hooks/useAlarmTypeFor";
 import { useNotificationSettingsHydrated } from "@/hooks/useNotificationSettingsHydrated";
 import { useRetryPrayerTimes } from "@/hooks/useRetryPrayerTimes";
-import { useShownDay } from "@/hooks/useShownDay";
+import { useCardDay } from "@/hooks/useCardDay";
 import { SimulatedClockContext, useClockOverride } from "@/hooks/useTodayClock";
 import { selectTimesLoading, usePrayerTimesStore } from "@/stores/prayerTimes";
 import { prayerDetailState } from "@/utils/prayerDetailState";
@@ -50,7 +50,7 @@ type BodyProps = { prayerId: PrayerId; onClose: () => void };
 /** The prayer's sections, or the state that stands in for them. */
 const PrayerDetailBody = ({ prayerId, onClose }: BodyProps) => {
   const { t } = useTranslation();
-  const { day } = useShownDay();
+  const { day } = useCardDay();
   const isLoading = usePrayerTimesStore(selectTimesLoading);
   const hasError = usePrayerTimesStore((state) => state.hasError);
   const settingsHydrated = useNotificationSettingsHydrated();

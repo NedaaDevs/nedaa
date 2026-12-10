@@ -11,18 +11,18 @@ import { VStack } from "@/components/ui/vstack";
 import type { PrayerId } from "@/constants/Prayer";
 import { usePrayerCountdown } from "@/hooks/useCountdownTimer";
 import { usePrayerCardText } from "@/hooks/usePrayerCardText";
-import { useShownDay } from "@/hooks/useShownDay";
+import { useCardDay } from "@/hooks/useCardDay";
 import { isLitCard, prayerCards } from "@/utils/prayerCards";
 
 /** The prayer's name and time, and how long until or since its athan. */
 export const PrayerDetailHero = ({ prayerId }: { prayerId: PrayerId }) => {
   const [flipped, setFlipped] = useState(false);
   const count = usePrayerCountdown(prayerId, flipped);
-  const { now, day, following } = useShownDay();
+  const { now, day, following, previous } = useCardDay();
   const cardText = usePrayerCardText();
 
   if (!day) return null;
-  const { cards } = prayerCards(day, now, following);
+  const { cards } = prayerCards(day, now, following, previous);
   const card = cards.find((each) => each.id === prayerId);
   if (!card) return null;
 

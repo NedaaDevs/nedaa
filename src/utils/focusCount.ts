@@ -1,7 +1,8 @@
 import { parseISO } from "date-fns";
 
-import { COUNT_AXIS, COUNT_WIDEST, PRAYER_FOCUS, type CountAxis } from "@/constants/Countdown";
+import { COUNT_AXIS, COUNT_WIDEST, type CountAxis } from "@/constants/Countdown";
 import { PRAYER_ID, PRAYER_IDS, type PrayerId } from "@/constants/Prayer";
+import { inFocusWindow } from "@/utils/focusWindow";
 import { isRamadanAt } from "@/utils/hijriDay";
 import { storedDayList, type StoredDays } from "@/utils/phase";
 
@@ -39,10 +40,6 @@ export const spokenCountKey = (count: FocusCount, hijriOffset: number) =>
     : count.axis === COUNT_AXIS.UNTIL
       ? "a11y.today.untilSpoken"
       : "a11y.today.sinceSpoken";
-
-/** Whether a time that came in at `startedAt` is still in its focus window. */
-export const inFocusWindow = (startedAt: number, now: number) =>
-  now >= startedAt && now - startedAt < PRAYER_FOCUS.activeMs;
 
 /** Every stored prayer at its moment, in time order. */
 export const prayersIn = (days: StoredDays): FocusPrayer[] =>

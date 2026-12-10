@@ -3,7 +3,7 @@ import { parseISO } from "date-fns";
 import { OTHER_TIMING, PRAYER_ID, type PrayerId } from "@/constants/Prayer";
 import { TICK_STATE, type TickState } from "@/constants/Timeline";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
-import { inFocusWindow } from "@/utils/focusCount";
+import { inFocusWindow } from "@/utils/focusWindow";
 import { ONE_DAY_MS } from "@/utils/phase";
 
 export type RhythmTimingId = PrayerId | typeof OTHER_TIMING.SUNRISE;
