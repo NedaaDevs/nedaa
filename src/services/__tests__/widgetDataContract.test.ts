@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { REPO_ROOT } from "@/test-helpers/routeTree";
@@ -14,7 +14,10 @@ const read = (...path: string[]) => readFileSync(join(REPO_ROOT, ...path), "utf8
 const ANDROID_SNAPSHOT = read(
   "android/app/src/main/java/dev/nedaa/android/widgets/common/WidgetSnapshot.kt"
 );
-const IOS_IMPORTANT_DAYS = read("ios/NedaaWidget/Services/Database/ImportantDaysDataService.swift");
+const IOS_DB_DIR = join(REPO_ROOT, "ios/NedaaWidget/Services/Database");
+const IOS_DATA_SERVICES = readdirSync(IOS_DB_DIR)
+  .filter((f) => f.endsWith(".swift"))
+  .map((f) => readFileSync(join(IOS_DB_DIR, f), "utf8"));
 const JS_PAYLOADS = read("src/services/widgetPayloads.ts");
 
 const keysIn = (value: unknown, into = new Set<string>()): Set<string> => {
@@ -58,13 +61,33 @@ describe("widget data the native widgets read", () => {
     expect(parsed.filter((k) => !written.has(k))).toEqual([]);
   });
 
-  test("every column the iOS Important Days widget selects is one the app inserts", () => {
-    const selected = IOS_IMPORTANT_DAYS.match(/SELECT (.+?) FROM \\\(importantDaysTable\)/)?.[1];
-    const inserted = JS_PAYLOADS.match(/INSERT INTO widget_important_days \((.+?)\)/)?.[1];
+  // Every SELECT from a widget_* table in the widget's Swift, table names resolved where
+  // the query interpolates a `let name = "widget_…"` constant.
+  test("every column an iOS widget selects is one the app inserts", () => {
+    const selects = IOS_DATA_SERVICES.flatMap((source) => {
+      const constants = new Map(
+        [...source.matchAll(/let (\w+) = "(widget_\w+)"/g)].map((m) => [m[1], m[2]])
+      );
+      return [...source.matchAll(/SELECT (.+?) FROM (?:\\\((\w+)\)|(widget_\w+))/g)].flatMap(
+        (m) => {
+          const table = m[2] ? constants.get(m[2]) : m[3];
+          return table ? [{ table, columns: columnList(m[1]) }] : [];
+        }
+      );
+    });
+    const inserted = (table: string) =>
+      columnList(
+        JS_PAYLOADS.match(new RegExp(`INSERT (?:OR REPLACE )?INTO ${table} \\((.+?)\\)`))?.[1] ?? ""
+      );
 
-    expect(selected).toBeDefined();
-    expect(inserted).toBeDefined();
-    const columns = columnList(inserted!);
-    expect(columnList(selected!).filter((c) => !columns.includes(c))).toEqual([]);
+    expect(selects.map((s) => s.table)).toEqual(
+      expect.arrayContaining(["widget_important_days", "widget_hijri_today"])
+    );
+    for (const { table, columns } of selects) {
+      expect({ table, missing: columns.filter((c) => !inserted(table).includes(c)) }).toEqual({
+        table,
+        missing: [],
+      });
+    }
   });
 });
