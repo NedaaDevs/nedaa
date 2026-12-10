@@ -1,7 +1,11 @@
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 // Components
-import { ComingOccasions, OCCASIONS_SURFACE } from "@/components/hijri/ComingOccasions";
+import {
+  ComingOccasions,
+  OCCASIONS_SURFACE,
+  TodayOccasion,
+} from "@/components/hijri/ComingOccasions";
 import { Box } from "@/components/ui/box";
 import { ScreenContent } from "@/components/ui/screen-content";
 import { ScreenSky, SkyScrollView } from "@/components/ui/sky-background";
@@ -59,6 +63,7 @@ export default function MainScreen() {
                 <TodayHero todayStyle={todayStyle} selected={detail.prayerId} paused={!live} />
               </Box>
               <PrayerGrid selected={detail.prayerId} onSelect={detail.open} progress={!bowl} />
+              {showOccasions ? <TodayOccasion /> : null}
               <UpgradeCard />
               <OtherTimes askedAbove={note === TODAY_NOTE.NOTIFICATIONS} />
               <PrayerTimesState />
