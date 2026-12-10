@@ -1,6 +1,7 @@
 package dev.nedaa.android.widgets.hijri
 
 import dev.nedaa.android.widgets.common.Occasion
+import dev.nedaa.android.widgets.common.SnapshotHijriToday
 import dev.nedaa.android.widgets.prayer.SkyPhase
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -14,6 +15,28 @@ class HijriWidgetTest {
 
     private fun data(label: String, occasions: List<Occasion> = emptyList()) =
         HijriWidgetData(label, "Thursday", "10 December 2026", occasions, SkyPhase.DAY)
+
+    private val today = SnapshotHijriToday(20260906, "١٤ ربيع الأول ١٤٤٨", 14, 3, 1448)
+    private val named = { d: Int, m: Int, y: Int -> "$d/$m/$y" }
+
+    @Test
+    fun `the app's label leads when the languages match`() {
+        val label = pickHijriLabel(today, { it }, named) { error("device table") }
+        assertEquals("١٤ ربيع الأول ١٤٤٨", label)
+    }
+
+    @Test
+    fun `another language names the app's day, not the device table's`() {
+        val label = pickHijriLabel(today, { null }, named) { error("device table") }
+        assertEquals("14/3/1448", label)
+    }
+
+    @Test
+    fun `the device table is used only without the app's date`() {
+        assertEquals("device", pickHijriLabel(null, { it }, named) { "device" })
+        val older = SnapshotHijriToday(20260906, "14 Rabi I 1448")
+        assertEquals("device", pickHijriLabel(older, { null }, named) { "device" })
+    }
 
     @Test
     fun `each cell size gets its layout`() {

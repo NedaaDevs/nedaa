@@ -12,7 +12,7 @@ class WidgetSnapshotTest {
         {
           "version": 1,
           "writtenAt": 1788700633236,
-          "config": { "useWesternNumerals": true, "timezone": "Asia/Riyadh", "hijriDaysOffset": -1 },
+          "config": { "useWesternNumerals": true, "timezone": "Asia/Riyadh", "hijriDaysOffset": -1, "language": "ar" },
           "prayerTimes": {
             "timezone": "Asia/Riyadh",
             "days": [
@@ -20,7 +20,7 @@ class WidgetSnapshotTest {
               { "date": 20260907, "timings": { "fajr": "2026-09-07T04:31:00+03:00" }, "otherTimings": {} }
             ]
           },
-          "hijriToday": { "date": 20260906, "hijriLabel": "14 Rabi I 1448" },
+          "hijriToday": { "date": 20260906, "hijriLabel": "14 Rabi I 1448", "day": 14, "month": 3, "year": 1448 },
           "ramadan": { "ramadanStartISO": "2027-02-08", "ramadanLength": 29 },
           "importantDays": [ { "id": "eid", "name": "Eid", "hijriLabel": "1 Shawwal", "dateISO": "2026-09-20" } ],
           "athkar": {
@@ -40,11 +40,11 @@ class WidgetSnapshotTest {
         assertNotNull(s)
         s!!
         assertEquals(1788700633236L, s.writtenAt)
-        assertEquals(SnapshotConfig(true, "Asia/Riyadh", -1), s.config)
+        assertEquals(SnapshotConfig(true, "Asia/Riyadh", -1, "ar"), s.config)
         assertEquals("Asia/Riyadh", s.prayerTimes!!.timezone)
         assertEquals(listOf(20260906, 20260907), s.prayerTimes!!.days.map { it.date })
         assertEquals("2026-09-06T04:30:00+03:00", s.prayerTimes!!.days[0].timings.getString("fajr"))
-        assertEquals(SnapshotHijriToday(20260906, "14 Rabi I 1448"), s.hijriToday)
+        assertEquals(SnapshotHijriToday(20260906, "14 Rabi I 1448", 14, 3, 1448), s.hijriToday)
         assertEquals(listOf(SnapshotImportantDay("eid", "Eid", "1 Shawwal", "2026-09-20")), s.importantDays)
         assertEquals(SnapshotSession(22, 22, "2026-09-06T04:10:00.000Z"), s.athkar!!.morning)
         assertEquals(SnapshotSession(0, 22, null), s.athkar!!.evening)

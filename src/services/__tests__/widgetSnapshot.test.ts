@@ -37,8 +37,9 @@ jest.mock("@/services/qada-db", () => ({
   },
 }));
 jest.mock("@/services/widgetPayloads", () => ({
-  buildHijriTodayPayload: () => ({ hijriLabel: "H" }),
+  buildHijriTodayPayload: () => ({ hijriLabel: "H", hijriDate: { day: 1, month: 9, year: 1448 } }),
   buildImportantDaysPayload: () => [],
+  buildRamadanPayload: () => ({ ramadanStartISO: "2027-02-08", ramadanLength: 29 }),
 }));
 jest.mock("@/stores/app", () => ({ useAppStore: { getState: () => ({ hijriDaysOffset: 1 }) } }));
 jest.mock("@/stores/location", () => ({
@@ -108,12 +109,16 @@ describe("writeWidgetSnapshot", () => {
     const written = mockWriteSnapshotFile.mock.calls[0][0] as {
       config: unknown;
       city: string;
+      hijriToday: unknown;
       qada: unknown;
+      ramadan: unknown;
     };
     expect(written.config).toEqual({
       useWesternNumerals: true,
       timezone: "Asia/Riyadh",
       hijriDaysOffset: 1,
+      // The language the snapshot text is in.
+      language: "ar",
     });
     expect(written.city).toBe("مكة المكرمة");
     expect(mockStoredPlace).toHaveBeenCalledWith(expect.any(Function), "ar");
@@ -122,6 +127,14 @@ describe("writeWidgetSnapshot", () => {
       totalMissed: 7,
       totalCompleted: 3,
       completedToday: 2,
+    });
+    expect(written.ramadan).toEqual({ ramadanStartISO: "2027-02-08", ramadanLength: 29 });
+    expect(written.hijriToday).toEqual({
+      date: 20260906,
+      hijriLabel: "H",
+      day: 1,
+      month: 9,
+      year: 1448,
     });
   });
 

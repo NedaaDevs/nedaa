@@ -74,4 +74,18 @@ describe("buildHijriTodayPayload", () => {
     const p = buildHijriTodayPayload(t, "Asia/Riyadh", 0);
     expect(p.hijriLabel).toContain("L(hijriMonths.0)"); // month 1 in the fixed mock (17 Muharram)
   });
+
+  it("gives the label's day, month and year after the offset", () => {
+    const t = ((k: string) => k) as never;
+    expect(buildHijriTodayPayload(t, "Asia/Riyadh", 0).hijriDate).toEqual({
+      day: 17,
+      month: 1,
+      year: 1448,
+    });
+    expect(buildHijriTodayPayload(t, "Asia/Riyadh", -1).hijriDate).toEqual({
+      day: 16,
+      month: 1,
+      year: 1448,
+    });
+  });
 });

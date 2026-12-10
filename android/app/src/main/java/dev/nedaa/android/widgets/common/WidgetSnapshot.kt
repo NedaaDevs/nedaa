@@ -9,10 +9,23 @@ import java.io.File
 import java.util.Calendar
 import java.util.TimeZone
 
-data class SnapshotConfig(val useWesternNumerals: Boolean, val timezone: String, val hijriDaysOffset: Int)
+data class SnapshotConfig(
+    val useWesternNumerals: Boolean,
+    val timezone: String,
+    val hijriDaysOffset: Int,
+    /** The app language the snapshot text is written in. */
+    val language: String? = null,
+)
 data class SnapshotDay(val date: Int, val timings: JSONObject, val otherTimings: JSONObject)
 data class SnapshotPrayerTimes(val timezone: String, val days: List<SnapshotDay>)
-data class SnapshotHijriToday(val date: Int, val hijriLabel: String)
+/** Today's Hijri date as the app shows it; the parts are 0 in an older snapshot. */
+data class SnapshotHijriToday(
+    val date: Int,
+    val hijriLabel: String,
+    val day: Int = 0,
+    val month: Int = 0,
+    val year: Int = 0,
+)
 /** The current Ramadan, or the next one outside it, as the app counts it. */
 data class SnapshotRamadan(val startISO: String, val length: Int)
 data class SnapshotImportantDay(val id: String, val name: String, val hijriLabel: String, val dateISO: String)
@@ -81,6 +94,7 @@ object WidgetSnapshot {
                     useWesternNumerals = it.optBoolean("useWesternNumerals", false),
                     timezone = it.optString("timezone", ""),
                     hijriDaysOffset = it.optInt("hijriDaysOffset", 0),
+                    language = it.optString("language", "").ifEmpty { null },
                 )
             },
             prayerTimes = root.optJSONObject("prayerTimes")?.let { p ->
@@ -93,7 +107,13 @@ object WidgetSnapshot {
                 )
             },
             hijriToday = root.optJSONObject("hijriToday")?.let {
-                SnapshotHijriToday(it.optInt("date", 0), it.optString("hijriLabel", ""))
+                SnapshotHijriToday(
+                    it.optInt("date", 0),
+                    it.optString("hijriLabel", ""),
+                    it.optInt("day", 0),
+                    it.optInt("month", 0),
+                    it.optInt("year", 0),
+                )
             },
             ramadan = root.optJSONObject("ramadan")?.let {
                 SnapshotRamadan(it.optString("ramadanStartISO", ""), it.optInt("ramadanLength", 0))

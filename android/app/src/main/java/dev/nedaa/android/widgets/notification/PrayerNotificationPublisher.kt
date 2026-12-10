@@ -19,6 +19,7 @@ import androidx.glance.appwidget.GlanceRemoteViews
 import dev.nedaa.android.R
 import dev.nedaa.android.widgets.common.NedaaWidgetTheme
 import dev.nedaa.android.widgets.common.WidgetConfig
+import dev.nedaa.android.widgets.common.WidgetLanguage
 import dev.nedaa.android.widgets.common.WidgetHeartbeat
 import dev.nedaa.android.widgets.common.WidgetPlacement
 import dev.nedaa.android.widgets.data.DayPrayers
@@ -61,8 +62,10 @@ object PrayerNotificationPublisher {
             context = context,
             size = DpSize(WIDTH_DP.dp, COLLAPSED_HEIGHT_DP.dp),
             content = {
-                NedaaWidgetTheme {
-                    PrayerNotificationCompact(day, nextPrayer, config)
+                WidgetLanguage(config) {
+                    NedaaWidgetTheme {
+                        PrayerNotificationCompact(day, nextPrayer, config)
+                    }
                 }
             }
         ).remoteViews
@@ -70,8 +73,10 @@ object PrayerNotificationPublisher {
             context = context,
             size = DpSize(WIDTH_DP.dp, EXPANDED_HEIGHT_DP.dp),
             content = {
-                NedaaWidgetTheme {
-                    PrayerNotificationExpanded(day, nextPrayer, config)
+                WidgetLanguage(config) {
+                    NedaaWidgetTheme {
+                        PrayerNotificationExpanded(day, nextPrayer, config)
+                    }
                 }
             }
         ).remoteViews

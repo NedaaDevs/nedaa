@@ -7,9 +7,7 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceModifier
 import androidx.glance.LocalContext
 import androidx.glance.layout.Alignment
-import androidx.glance.layout.Column
 import androidx.glance.layout.ColumnScope
-import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxHeight
 import androidx.glance.layout.fillMaxSize
@@ -30,6 +28,9 @@ import dev.nedaa.android.widgets.common.SkyRow
 import dev.nedaa.android.widgets.common.SkyTicker
 import dev.nedaa.android.widgets.common.WidgetConfig
 import dev.nedaa.android.widgets.common.skyStyle
+import dev.nedaa.android.widgets.common.ReadingColumn
+import dev.nedaa.android.widgets.common.ReadingRow
+import dev.nedaa.android.widgets.common.reading
 import dev.nedaa.android.widgets.prayer.Clock
 import dev.nedaa.android.widgets.prayer.SkyPhase
 import dev.nedaa.android.widgets.prayer.UnavailableText
@@ -88,7 +89,7 @@ internal fun RamadanWidgetContent(data: RamadanWidgetData, layout: RamadanLayout
         when (data.state) {
             RamadanState.IN_RAMADAN -> InRamadan(data, data.lead!!, dayOf.orEmpty(), layout, clock)
             RamadanState.OFF_SEASON -> OffSeason(offLine, offBody, layout)
-            RamadanState.UNAVAILABLE -> Column(
+            RamadanState.UNAVAILABLE -> ReadingColumn(
                 modifier = GlanceModifier.fillMaxSize(),
                 verticalAlignment = Alignment.CenterVertically,
             ) { UnavailableText(bodyLines = if (layout == RamadanLayout.SLIM) 1 else 3) }
@@ -99,46 +100,54 @@ internal fun RamadanWidgetContent(data: RamadanWidgetData, layout: RamadanLayout
 @Composable
 private fun InRamadan(data: RamadanWidgetData, lead: MealTime, dayOf: String, layout: RamadanLayout, clock: WidgetClock) {
     when (layout) {
-        RamadanLayout.SLIM -> Row(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            Text(mealName(lead.meal), style = skyStyle(SkyColors.fg, 15.sp, FontWeight.Bold), maxLines = 1)
-            Spacer(GlanceModifier.defaultWeight())
-            Clock(lead.prayer, clock, 15.sp, SkyColors.accentText, markerScale = 0.78f)
+        RamadanLayout.SLIM -> ReadingRow(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            cell { Text(mealName(lead.meal), style = skyStyle(SkyColors.fg, 15.sp, FontWeight.Bold), maxLines = 1) }
+            cell { Spacer(GlanceModifier.defaultWeight()) }
+            cell { Clock(lead.prayer, clock, 15.sp, SkyColors.accentText, markerScale = 0.78f) }
         }
-        RamadanLayout.ROW -> Column(modifier = GlanceModifier.fillMaxSize()) {
+        RamadanLayout.ROW -> ReadingColumn(modifier = GlanceModifier.fillMaxSize()) {
             Head(lead.meal, 15.sp)
             Figure(data, lead, clock, 22.sp, caption = false)
             Spacer(GlanceModifier.defaultWeight())
             SkyFoot(dayOf)
         }
-        RamadanLayout.ROW_WIDE -> Row(modifier = GlanceModifier.fillMaxSize()) {
-            Column(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) {
-                Head(lead.meal, 15.sp)
-                Figure(data, lead, clock, 26.sp, caption = false)
-                Spacer(GlanceModifier.defaultWeight())
-                SkyFoot(dayOf)
+        RamadanLayout.ROW_WIDE -> ReadingRow(modifier = GlanceModifier.fillMaxSize()) {
+            cell {
+                ReadingColumn(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) {
+                    Head(lead.meal, 15.sp)
+                    Figure(data, lead, clock, 26.sp, caption = false)
+                    Spacer(GlanceModifier.defaultWeight())
+                    SkyFoot(dayOf)
+                }
             }
-            Spacer(GlanceModifier.width(16.dp))
-            Column(
-                modifier = GlanceModifier.defaultWeight().fillMaxHeight(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) { MealRows(data.rows, clock) }
+            cell { Spacer(GlanceModifier.width(16.dp)) }
+            cell {
+                ReadingColumn(
+                    modifier = GlanceModifier.defaultWeight().fillMaxHeight(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) { MealRows(data.rows, clock) }
+            }
         }
-        RamadanLayout.SQUARE -> Column(modifier = GlanceModifier.fillMaxSize()) { Lead(data, lead, dayOf, clock) }
-        RamadanLayout.WIDE -> Row(modifier = GlanceModifier.fillMaxSize()) {
-            Column(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) { Lead(data, lead, dayOf, clock) }
-            Spacer(GlanceModifier.width(16.dp))
-            Column(
-                modifier = GlanceModifier.defaultWeight().fillMaxHeight(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                MealRows(data.rows, clock)
-                Text(
-                    dayOf,
-                    modifier = GlanceModifier.padding(start = 8.dp, top = 6.dp, end = 8.dp),
-                    style = skyStyle(SkyColors.mutedSky, 12.sp),
-                    maxLines = 1,
-                )
-                Column(modifier = GlanceModifier.padding(horizontal = 8.dp, vertical = 4.dp)) { SkyBar(data.fraction) }
+        RamadanLayout.SQUARE -> ReadingColumn(modifier = GlanceModifier.fillMaxSize()) { Lead(data, lead, dayOf, clock) }
+        RamadanLayout.WIDE -> ReadingRow(modifier = GlanceModifier.fillMaxSize()) {
+            cell {
+                ReadingColumn(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) { Lead(data, lead, dayOf, clock) }
+            }
+            cell { Spacer(GlanceModifier.width(16.dp)) }
+            cell {
+                ReadingColumn(
+                    modifier = GlanceModifier.defaultWeight().fillMaxHeight(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    MealRows(data.rows, clock)
+                    Text(
+                        dayOf,
+                        modifier = GlanceModifier.padding(start = 8.dp, top = 6.dp, end = 8.dp),
+                        style = skyStyle(SkyColors.mutedSky, 12.sp),
+                        maxLines = 1,
+                    )
+                    ReadingColumn(modifier = GlanceModifier.padding(horizontal = 8.dp, vertical = 4.dp)) { SkyBar(data.fraction) }
+                }
             }
         }
     }
@@ -185,26 +194,26 @@ private fun Head(meal: Meal, size: TextUnit) {
 
 @Composable
 private fun HeadRow(glyph: Int, text: String, size: TextUnit, maxLines: Int) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        SkyGlyph(glyph, SkyColors.accent)
-        Spacer(GlanceModifier.width(6.dp))
-        Text(text, style = skyStyle(SkyColors.fg, size, FontWeight.Bold), maxLines = maxLines)
+    ReadingRow(verticalAlignment = Alignment.CenterVertically) {
+        cell { SkyGlyph(glyph, SkyColors.accent) }
+        cell { Spacer(GlanceModifier.width(6.dp)) }
+        cell { Text(text, style = skyStyle(SkyColors.fg, size, FontWeight.Bold).reading(), maxLines = maxLines) }
     }
 }
 
 @Composable
 private fun OffSeason(line: String, body: String, layout: RamadanLayout) {
     when (layout) {
-        RamadanLayout.SLIM -> Row(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            Text(line, style = skyStyle(SkyColors.fg, 15.sp, FontWeight.Bold), maxLines = 1)
+        RamadanLayout.SLIM -> ReadingRow(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            cell { Text(line, style = skyStyle(SkyColors.fg, 15.sp, FontWeight.Bold), maxLines = 1) }
         }
-        RamadanLayout.ROW -> Column(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+        RamadanLayout.ROW -> ReadingColumn(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             HeadRow(R.drawable.widget_glyph_moon, line, 16.sp, maxLines = 2)
         }
-        else -> Column(modifier = GlanceModifier.fillMaxSize()) {
+        else -> ReadingColumn(modifier = GlanceModifier.fillMaxSize()) {
             HeadRow(R.drawable.widget_glyph_moon, line, 16.sp, maxLines = 2)
             Spacer(GlanceModifier.defaultWeight())
-            Text(body, style = skyStyle(SkyColors.mutedSky, 12.5.sp), maxLines = 3)
+            Text(body, style = skyStyle(SkyColors.mutedSky, 12.5.sp).reading(), maxLines = 3)
         }
     }
 }

@@ -6,7 +6,7 @@ import { dateToInt } from "@/utils/date";
 import { writeFileSync } from "@/utils/writeFileSync";
 
 import type { AthkarWidgetSnapshotData } from "@/services/athkar-db";
-import type { WidgetImportantDay, WidgetRamadan } from "@/services/widgetPayloads";
+import type { HijriDateParts, WidgetImportantDay, WidgetRamadan } from "@/services/widgetPayloads";
 import type { DayPrayerTimes, OtherTimings, PrayerTimings } from "@/types/prayerTimes";
 
 export const WIDGET_SNAPSHOT_VERSION = 1 as const;
@@ -22,9 +22,15 @@ export type SnapshotDay = { date: number; timings: PrayerTimings; otherTimings: 
 export type WidgetSnapshot = {
   version: typeof WIDGET_SNAPSHOT_VERSION;
   writtenAt: number;
-  config: { useWesternNumerals: boolean; timezone: string; hijriDaysOffset: number };
+  config: {
+    useWesternNumerals: boolean;
+    timezone: string;
+    hijriDaysOffset: number;
+    /** The language the snapshot's text is written in. */
+    language: string;
+  };
   prayerTimes: { timezone: string; days: SnapshotDay[] };
-  hijriToday: { date: number; hijriLabel: string };
+  hijriToday: { date: number; hijriLabel: string } & HijriDateParts;
   importantDays: WidgetImportantDay[];
   /** The current Ramadan, or the next one outside it; null until the app computes it. */
   ramadan: WidgetRamadan | null;
@@ -39,8 +45,10 @@ export type WidgetSnapshotInputs = {
   timezone: string;
   hijriDaysOffset: number;
   useWesternNumerals: boolean;
+  language: string;
   prayerDays: DayPrayerTimes[];
   hijriLabel: string;
+  hijriDate: HijriDateParts;
   importantDays: WidgetImportantDay[];
   ramadan?: WidgetRamadan;
   athkar: AthkarWidgetSnapshotData;
@@ -63,6 +71,7 @@ export const buildWidgetSnapshot = (input: WidgetSnapshotInputs): WidgetSnapshot
       useWesternNumerals: input.useWesternNumerals,
       timezone: input.timezone,
       hijriDaysOffset: input.hijriDaysOffset,
+      language: input.language,
     },
     prayerTimes: {
       timezone: input.timezone,
@@ -71,7 +80,7 @@ export const buildWidgetSnapshot = (input: WidgetSnapshotInputs): WidgetSnapshot
         return d ? [{ date, timings: d.timings, otherTimings: d.otherTimings }] : [];
       }),
     },
-    hijriToday: { date: today, hijriLabel: input.hijriLabel },
+    hijriToday: { date: today, hijriLabel: input.hijriLabel, ...input.hijriDate },
     importantDays: input.importantDays,
     ramadan: input.ramadan ?? null,
     athkar: { date: today, ...input.athkar },

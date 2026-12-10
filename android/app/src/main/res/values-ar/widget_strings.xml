@@ -85,13 +85,13 @@
   <string name="widget_hijri_date_name">التاريخ الهجري</string>
 
     <!-- Responsive prayer widget -->
-    <string name="widget_prayer_name">أوقات الصلاة</string>
+    <string name="widget_prayer_name">مواقيت الصلاة</string>
     <string name="widget_prayer_description">الصلاة القادمة ومواقيت اليوم</string>
     <string name="widget_prayer_at">%1$s الساعة %2$s</string>
     <string name="widget_until_athan">حتى الأذان</string>
     <string name="widget_until_imsak">حتى الإمساك</string>
     <string name="widget_since_athan">منذ الأذان</string>
-    <string name="widget_unavailable_title">لا توجد أوقات لهذا اليوم</string>
+    <string name="widget_unavailable_title">لا توجد مواقيت لهذا اليوم</string>
     <string name="widget_unavailable_body">افتح نِداء لتحديثها.</string>
     <string name="widget_occasion_today">اليوم</string>
     <plurals name="widget_occasion_in_days">
@@ -102,6 +102,21 @@
         <item quantity="many">بعد %d يومًا</item>
         <item quantity="other">بعد %d يوم</item>
     </plurals>
+    <string name="widget_occasion_line_today">%1$s اليوم</string>
+    <plurals name="widget_occasion_line">
+        <item quantity="zero">%1$s اليوم</item>
+        <item quantity="one">%1$s غدًا</item>
+        <item quantity="two">%1$s بعد يومين</item>
+        <item quantity="few">%1$s بعد %2$s أيام</item>
+        <item quantity="many">%1$s بعد %2$s يومًا</item>
+        <item quantity="other">%1$s بعد %2$s يوم</item>
+    </plurals>
+    <string name="widget_occasion_ramadan">رمضان</string>
+    <string name="widget_occasion_eid_al_fitr">عيد الفطر</string>
+    <string name="widget_occasion_arafah">يوم عرفة</string>
+    <string name="widget_occasion_eid_al_adha">عيد الأضحى</string>
+    <string name="widget_occasion_hijri_new_year">رأس السنة الهجرية</string>
+    <string name="widget_occasion_ashura">عاشوراء</string>
   <!-- Hijri, Athkar and Qada widgets -->
   <string name="widget_hijri_name">التاريخ الهجري</string>
   <string name="widget_hijri_description">التاريخ الهجري لليوم والمناسبات القادمة</string>

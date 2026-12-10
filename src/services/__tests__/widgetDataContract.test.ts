@@ -42,9 +42,12 @@ describe("widget data the native widgets read", () => {
       timezone: "Asia/Riyadh",
       hijriDaysOffset: 0,
       useWesternNumerals: false,
+      language: "ar",
       prayerDays: [],
       hijriLabel: "",
+      hijriDate: { day: 1, month: 1, year: 1448 },
       importantDays: [{ id: "", name: "", hijriLabel: "", dateISO: "" }],
+      ramadan: { ramadanStartISO: "", ramadanLength: 0 },
       athkar: {
         morning: { completed: 0, total: 0, completedAt: null },
         evening: { completed: 0, total: 0, completedAt: null },

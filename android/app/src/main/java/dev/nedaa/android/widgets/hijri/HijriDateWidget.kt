@@ -20,7 +20,9 @@ import androidx.work.WorkerParameters
 import dev.nedaa.android.widgets.common.NedaaWidgetTheme
 import dev.nedaa.android.widgets.common.Occasions
 import dev.nedaa.android.widgets.common.SkyRedraw
+import dev.nedaa.android.widgets.common.SnapshotHijriToday
 import dev.nedaa.android.widgets.common.WidgetConfig
+import dev.nedaa.android.widgets.common.WidgetLanguage
 import dev.nedaa.android.widgets.common.WidgetPlacement
 import dev.nedaa.android.widgets.common.WidgetSnapshot
 import java.text.SimpleDateFormat
@@ -30,18 +32,42 @@ import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
-/** The Hijri label JS computed for today, from the widget snapshot. */
+/** The Hijri date JS computed for today, from the widget snapshot. */
 class HijriTodayService(private val context: Context) {
 
     /**
-     * The stored label, or null when it was computed for a different day.
+     * The stored date, or null when it was computed for a different day.
      *
      * JS writes the snapshot only when the app runs. A widget waking after midnight would
      * otherwise show yesterday's Hijri date beside today's Gregorian one, so a stale entry
      * falls through to the on-device computation.
      */
-    fun get(todayDateInt: Int): String? =
-        WidgetSnapshot.load(context)?.hijriToday?.takeIf { it.date == todayDateInt }?.hijriLabel
+    fun get(todayDateInt: Int): SnapshotHijriToday? =
+        WidgetSnapshot.load(context)?.hijriToday?.takeIf { it.date == todayDateInt }
+}
+
+/** The app's Hijri date: its label, else its parts [named], else [onDevice]. */
+// The device's Hijri table can be a day off the app's, so it comes last.
+internal fun pickHijriLabel(
+    today: SnapshotHijriToday?,
+    sameLanguage: (String) -> String?,
+    named: (day: Int, month: Int, year: Int) -> String,
+    onDevice: () -> String,
+): String {
+    today?.let { sameLanguage(it.hijriLabel) }?.let { return it }
+    today?.takeIf { it.day in 1..30 && it.month in 1..12 && it.year > 0 }
+        ?.let { return named(it.day, it.month, it.year) }
+    return onDevice()
+}
+
+/** "14 Rabi I 1448" with ICU's month name in [locale]. */
+private fun hijriLabelFromParts(day: Int, month: Int, year: Int, locale: Locale): String {
+    val calendar = IslamicCalendar().apply {
+        calculationType = IslamicCalendar.CalculationType.ISLAMIC_UMALQURA
+        set(year, month - 1, 1)
+    }
+    val monthName = DateFormat.getPatternInstance(calendar, "MMMM", locale).format(calendar.time)
+    return "$day $monthName $year"
 }
 
 /**
@@ -70,8 +96,14 @@ internal fun hijriTodayLabel(context: Context, config: WidgetConfig): String {
     val today = Calendar.getInstance(config.timezone).let {
         it.get(Calendar.YEAR) * 10000 + (it.get(Calendar.MONTH) + 1) * 100 + it.get(Calendar.DAY_OF_MONTH)
     }
-    return HijriTodayService(context).get(today)
-        ?: config.localizeNumber(computeHijriLabelFallback(config.locale, config.timezone, config.hijriDaysOffset))
+    return pickHijriLabel(
+        HijriTodayService(context).get(today),
+        sameLanguage = config::snapshotText,
+        named = { d, m, y -> config.localizeNumber(hijriLabelFromParts(d, m, y, config.locale)) },
+        onDevice = {
+            config.localizeNumber(computeHijriLabelFallback(config.locale, config.timezone, config.hijriDaysOffset))
+        },
+    )
 }
 
 /** Today's Hijri date and the coming occasions: from 2x1 up to 4x2. */
@@ -84,17 +116,20 @@ class HijriDateWidget : GlanceAppWidget() {
             // Observe update events so the reads below rerun in a warm session.
             LocalState.current
             val config = WidgetConfig.get(context)
+            val local = config.localized(context)
             val now = System.currentTimeMillis()
             val data = HijriWidgetData(
-                label = hijriTodayLabel(context, config),
+                label = hijriTodayLabel(local, config),
                 weekday = format(config, "EEEE", now),
                 gregorian = config.localizeNumber(format(config, "d MMMM yyyy", now)),
-                occasions = Occasions.upcoming(context, config, OCCASIONS, now),
+                occasions = Occasions.upcoming(local, config, OCCASIONS, now),
                 phase = SkyRedraw.phase(context, now),
             )
             val size = LocalSize.current
-            NedaaWidgetTheme {
-                HijriWidgetContent(data, HijriLayout.forSize(size.width.value, size.height.value), config)
+            WidgetLanguage(config) {
+                NedaaWidgetTheme {
+                    HijriWidgetContent(data, HijriLayout.forSize(size.width.value, size.height.value), config)
+                }
             }
         }
     }

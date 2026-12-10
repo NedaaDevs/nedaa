@@ -19,6 +19,7 @@ import dev.nedaa.android.widgets.common.NedaaWidgetTheme
 import dev.nedaa.android.widgets.common.Occasions
 import dev.nedaa.android.widgets.common.SkyRedraw
 import dev.nedaa.android.widgets.common.WidgetConfig
+import dev.nedaa.android.widgets.common.WidgetLanguage
 import dev.nedaa.android.widgets.common.WidgetSnapshot
 import dev.nedaa.android.widgets.data.PrayerData
 import dev.nedaa.android.widgets.data.PrayerDataService
@@ -36,15 +37,18 @@ class SuhoorIftarWidget : GlanceAppWidget() {
             // Observe update events so the reads below rerun in a warm session.
             LocalState.current
             val config = WidgetConfig.get(context)
-            val data = load(context, config, System.currentTimeMillis())
+            val local = config.localized(context)
+            val data = load(local, config, System.currentTimeMillis())
             val size = LocalSize.current
-            NedaaWidgetTheme {
-                RamadanWidgetContent(
-                    data,
-                    RamadanLayout.forSize(size.width.value, size.height.value),
-                    config,
-                    WidgetClock(context, config),
-                )
+            WidgetLanguage(config) {
+                NedaaWidgetTheme {
+                    RamadanWidgetContent(
+                        data,
+                        RamadanLayout.forSize(size.width.value, size.height.value),
+                        config,
+                        WidgetClock(local, config),
+                    )
+                }
             }
         }
     }

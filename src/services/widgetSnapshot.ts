@@ -8,7 +8,11 @@ import { AthkarDB } from "@/services/athkar-db";
 import { PrayerTimesDB } from "@/services/db";
 import { QadaDB } from "@/services/qada-db";
 import { widgetCity } from "@/services/widgetCity";
-import { buildHijriTodayPayload, buildImportantDaysPayload } from "@/services/widgetPayloads";
+import {
+  buildHijriTodayPayload,
+  buildImportantDaysPayload,
+  buildRamadanPayload,
+} from "@/services/widgetPayloads";
 import {
   buildWidgetSnapshot,
   todayUtcBounds,
@@ -46,17 +50,22 @@ const gatherSnapshotInputs = async (): Promise<WidgetSnapshotInputs> => {
   const { startIso, endIso } = todayUtcBounds(nowMs, timezone);
   const qadaCompletedToday = await QadaDB.getCompletedCountBetween(startIso, endIso);
   const { totalMissed, totalCompleted } = useQadaStore.getState();
+  const hijri = buildHijriTodayPayload(t, timezone, hijriDaysOffset);
 
   return {
     nowMs,
     timezone,
     hijriDaysOffset,
     useWesternNumerals,
+    // The text below is written in the app's language.
+    language: i18n.language,
     // The place the stored times belong to, as the app names it.
     city: widgetCity(t),
     prayerDays,
-    hijriLabel: buildHijriTodayPayload(t, timezone, hijriDaysOffset).hijriLabel,
+    hijriLabel: hijri.hijriLabel,
+    hijriDate: hijri.hijriDate,
     importantDays: buildImportantDaysPayload(t, timezone, hijriDaysOffset),
+    ramadan: buildRamadanPayload({ timezone, hijriDaysOffset }),
     athkar,
     qadaTotals: { totalMissed, totalCompleted },
     qadaCompletedToday,
