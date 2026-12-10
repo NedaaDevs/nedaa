@@ -6,15 +6,16 @@ enum PrayerTimelineUtils {
     // MARK: - Ramadan Detection
 
     static func isRamadan(_ date: Date = Date()) -> Bool {
-        RamadanCalendar.isRamadan(date)
+        RamadanCalendar.isRamadan(date, window: RamadanDataService.current())
     }
 
+    /// 0 outside Ramadan.
     static func ramadanDay(_ date: Date = Date()) -> Int {
-        RamadanCalendar.day(date)
+        RamadanCalendar.day(date, window: RamadanDataService.current()) ?? 0
     }
 
     static func ramadanLength(_ date: Date = Date()) -> Int {
-        RamadanCalendar.monthLength(date)
+        RamadanCalendar.monthLength(date, window: RamadanDataService.current())
     }
 
     // MARK: - Timeline Entry Date Generation
