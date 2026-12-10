@@ -20,7 +20,7 @@ import { useLocationUpdateStore } from "@/stores/locationUpdate";
 import { LocationFixError } from "@/utils/location";
 import { PlatformType } from "@/enums/app";
 import i18n from "@/localization/i18n";
-import { RIYADH_CITY } from "@/test-helpers/place";
+import { DUBAI_CITY, DUBAI_ZONE, RIYADH_CITY } from "@/test-helpers/place";
 
 const mockReadLocation = jest.fn();
 const mockLoadPrayerTimes = jest.fn();
@@ -36,6 +36,13 @@ const mockLoadWithFix = jest.fn(async () => {
 const mockScheduleNotifications = jest.fn();
 const mockRescheduleAlarms = jest.fn();
 const mockReloadPrayerWidgets = jest.fn();
+// The zone the widget data is written for: the store's at the moment of the write.
+const mockWidgetSyncZones: (string | null)[] = [];
+const mockSyncWidgetPayloads = jest.fn(async () => {
+  mockWidgetSyncZones.push(
+    jest.requireActual("@/stores/location").useLocationStore.getState().locationDetails.timezone
+  );
+});
 
 jest.mock("expo-location", () => ({
   reverseGeocodeAsync: jest.fn(),
@@ -87,6 +94,10 @@ jest.mock("@/utils/alarmScheduler", () => ({
 
 jest.mock("expo-widget", () => ({
   reloadPrayerWidgets: (...args: unknown[]) => mockReloadPrayerWidgets(...args),
+}));
+
+jest.mock("@/services/widgetPayloads", () => ({
+  syncWidgetPayloads: () => mockSyncWidgetPayloads(),
 }));
 
 jest.mock("@/utils/appLogger", () => ({
@@ -146,6 +157,28 @@ describe("applyManualLocation", () => {
     expect(mockScheduleNotifications).toHaveBeenCalled();
     expect(mockRescheduleAlarms).toHaveBeenCalled();
     expect(mockReloadPrayerWidgets).toHaveBeenCalled();
+  });
+
+  // The widgets' Hijri date and Ramadan days turn at the place's midnight.
+  it("rewrites the widgets' Hijri data in the new place's time zone", async () => {
+    mockWidgetSyncZones.length = 0;
+    const { result } = await mountHook();
+    await act(async () => {
+      await result.current.applyManualLocation(DUBAI_CITY);
+    });
+
+    expect(mockWidgetSyncZones).toEqual([DUBAI_ZONE]);
+  });
+
+  it("rewrites the widgets' Hijri data when the prayer times fail to load", async () => {
+    mockLoadPrayerTimes.mockRejectedValue(new Error("offline"));
+    const { result } = await mountHook();
+    await act(async () => {
+      await result.current.applyManualLocation(DUBAI_CITY);
+    });
+
+    expect(mockSyncWidgetPayloads).toHaveBeenCalledTimes(1);
+    expect(mockReloadPrayerWidgets).not.toHaveBeenCalled();
   });
 
   it("reports success so the caller can dismiss the picker", async () => {
