@@ -10,6 +10,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { AddBatchSheet } from "@/components/Qada/AddBatchSheet";
 import { screenGutterWidth } from "@/components/ui/screen-content";
+import { SECTION_PART } from "@/components/ui/section";
 import { A11Y_ACTION } from "@/constants/Accessibility";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
@@ -260,7 +261,7 @@ describe("Qada home", () => {
       screen.getByText(t("qada.home.madeUpOf", { count: 5, done: 5 })),
       undoButton()!,
       screen.getByRole("button", { name: opensWith(t("qada.home.owedAndMadeUp")) }),
-      screen.getByRole("button", { name: t("qada.home.addBatch") }),
+      screen.getByRole("button", { name: t("qada.home.empty.add") }),
     ].map((view) => order.indexOf(view));
 
     expect(parts.every((index) => index >= 0)).toBe(true);
@@ -360,7 +361,7 @@ describe("Qada home", () => {
     expect(loadData).toHaveBeenCalledTimes(1);
 
     expect(screen.queryByText(t("qada.home.empty.title"))).toBeNull();
-    expect(screen.queryByRole("button", { name: t("qada.home.addBatch") })).toBeNull();
+    expect(screen.queryByRole("button", { name: t("qada.home.empty.add") })).toBeNull();
     expect(screen.queryByRole("button", { name: t("qada.home.recordFast") })).toBeNull();
 
     await act(() =>
@@ -414,7 +415,7 @@ describe("Qada home", () => {
 
     expect(screen.getByText(t("qada.home.loadFailed.title"))).toBeTruthy();
     expect(screen.queryByText(t("qada.home.empty.title"))).toBeNull();
-    expect(screen.queryByRole("button", { name: t("qada.home.addBatch") })).toBeNull();
+    expect(screen.queryByRole("button", { name: t("qada.home.empty.add") })).toBeNull();
 
     await userEvent.press(screen.getByRole("button", { name: t("common.retry") }));
 
@@ -570,7 +571,7 @@ describe("Qada home", () => {
     expect(screen.getByText(t("qada.home.empty.title"))).toBeTruthy();
     expect(screen.getByText(t("qada.home.empty.body"))).toBeTruthy();
     expect(screen.queryByRole("button", { name: t("qada.home.recordFast") })).toBeNull();
-    expect(screen.queryByRole("button", { name: t("qada.home.addBatch") })).toBeNull();
+    expect(screen.getAllByRole("button", { name: t("qada.home.empty.add") })).toHaveLength(1);
 
     await userEvent.press(screen.getByRole("button", { name: t("qada.home.empty.add") }));
 
@@ -630,7 +631,7 @@ describe("Qada home", () => {
     expect(
       screen.getByRole("button", { name: opensWith(t("qada.home.owedAndMadeUp")) })
     ).toBeTruthy();
-    expect(screen.getByRole("button", { name: t("qada.home.addBatch") })).toBeTruthy();
+    expect(screen.getByRole("button", { name: t("qada.home.empty.add") })).toBeTruthy();
     expect(screen.queryByRole("button", { name: t("qada.home.recordFast") })).toBeNull();
   });
 });
@@ -853,6 +854,26 @@ describe("Qada batches", () => {
     expect(screen.getByRole("button", { name: t("qada.batch.recordOne") })).toBeTruthy();
     expect(screen.getByRole("button", { name: t("qada.batch.recordAll") })).toBeTruthy();
     expect(screen.getByRole("button", { name: t("qada.batch.delete") })).toBeTruthy();
+  });
+
+  it("keeps what is owed apart from what is made up", async () => {
+    seed([DONE, NEWER, OLDER], { missed: 5, completed: 2 });
+    await renderBatches();
+    await screen.findByHintText(removeHint(COMPLETION.count));
+    const section = (title: string) =>
+      screen
+        .getAllByTestId(SECTION_PART.FRAME)
+        .find((frame) => within(frame).queryByRole("header", { name: title }))!;
+
+    expect(screen.getByRole("header", { name: t("qada.home.owedAndMadeUp") })).toBeTruthy();
+    const owed = section(t("qada.batches.owed"));
+    expect(within(owed).getByRole("button", { name: opensWith(OLDER.notes!) })).toBeTruthy();
+    expect(within(owed).getByRole("button", { name: t("qada.home.empty.add") })).toBeTruthy();
+    expect(within(owed).queryByLabelText(opensWith(DONE.notes!))).toBeNull();
+    const madeUp = section(t("qada.batches.madeUp"));
+    expect(within(madeUp).getByLabelText(opensWith(DONE.notes!))).toBeTruthy();
+    expect(within(madeUp).getByHintText(removeHint(COMPLETION.count))).toBeTruthy();
+    expect(within(madeUp).queryByRole("button", { name: opensWith(OLDER.notes!) })).toBeNull();
   });
 
   it("returns a recorded day through the row's remove action", async () => {
