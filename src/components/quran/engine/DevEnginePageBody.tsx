@@ -2,7 +2,6 @@ import type { DressInfo, PageInfo } from "@quran.ws/qvp-react-native";
 import { Paths, File } from "expo-file-system";
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import EnginePager from "@/components/quran/engine/EnginePager";
@@ -14,6 +13,7 @@ import { EngineScheme, PageTone } from "@/enums/quranReader";
 import { useEngineData } from "@/hooks/useEngineData";
 import { useEngineOrnaments } from "@/hooks/useEngineOrnaments";
 import { useEngineReaderLayout } from "@/hooks/useEngineReaderLayout";
+import { useMeasuredFrame } from "@/hooks/useMeasuredFrame";
 import { usePrefersDarkReader } from "@/hooks/useResolvedQuranTheme";
 import { EngineData } from "@/services/quran-engine/engineData";
 import { readerDress } from "@/utils/engineDress";
@@ -51,7 +51,7 @@ const DevEnginePageBody = () => {
     turns?: string;
   }>();
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
+  const { frame, onLayout: onFrameLayout } = useMeasuredFrame();
   const layout = useEngineReaderLayout();
   const prefersDark = usePrefersDarkReader();
   const data = useEngineData();
@@ -154,21 +154,25 @@ const DevEnginePageBody = () => {
 
   return (
     <VStack flex={1} paddingTop={insets.top} style={{ backgroundColor: colors.paperColor }}>
-      <EnginePager
-        page={page}
-        layout={layout}
-        frame={{ width, height: height - insets.top }}
-        pageUri={EngineData.pageUri}
-        wordsUri={EngineData.wordsUri}
-        colors={colors}
-        dress={dress}
-        version={MushafVersion.V4}
-        tone={PageTone.NEDAA}
-        scheme={scheme}
-        onPageChange={setPage}
-        onPageLoad={onPageLoad}
-        onDressChanged={onDressChanged}
-      />
+      <VStack flex={1} onLayout={onFrameLayout}>
+        {frame && (
+          <EnginePager
+            page={page}
+            layout={layout}
+            frame={frame}
+            pageUri={EngineData.pageUri}
+            wordsUri={EngineData.wordsUri}
+            colors={colors}
+            dress={dress}
+            version={MushafVersion.V4}
+            tone={PageTone.NEDAA}
+            scheme={scheme}
+            onPageChange={setPage}
+            onPageLoad={onPageLoad}
+            onDressChanged={onDressChanged}
+          />
+        )}
+      </VStack>
     </VStack>
   );
 };

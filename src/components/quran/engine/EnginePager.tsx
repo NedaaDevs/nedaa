@@ -41,6 +41,7 @@ type EnginePagerProps = {
   onPageChange: (page: number) => void;
   onTap?: () => void;
   onPageLoad?: (info: PageInfo) => void;
+  // The saved page's dress only; a spread's facing page does not report.
   onDressChanged?: (info: DressInfo | null) => void;
 };
 
@@ -119,7 +120,7 @@ const EnginePager = ({
                 onSwipe={current ? turn : undefined}
                 onTap={current ? onTap : undefined}
                 onPageLoad={onPageLoad}
-                onDressChanged={current ? onDressChanged : undefined}
+                onDressChanged={p === page ? onDressChanged : undefined}
                 {...look}
               />
             ))}

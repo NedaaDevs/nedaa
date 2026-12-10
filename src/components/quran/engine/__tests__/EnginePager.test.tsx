@@ -279,3 +279,27 @@ describe("EnginePager taps", () => {
     expect(onTap).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("EnginePager page dress", () => {
+  it("reports the dress of the saved page only, not its facing page", async () => {
+    const onDressChanged = jest.fn();
+    const props: PagerProps = {
+      page: 42,
+      frame: IPAD_LANDSCAPE,
+      layout: layoutOf(IPAD_LANDSCAPE),
+      onPageChange: jest.fn(),
+      pageUri: uri,
+      wordsUri: uri,
+      colors: engineThemeFor({ tone: PageTone.NEDAA, scheme: "light" }),
+      dress: null,
+      version: MushafVersion.V4,
+      tone: PageTone.NEDAA,
+      scheme: "light",
+      onDressChanged,
+    };
+    await renderWithTheme(<EnginePager {...props} />);
+    expect(viewOf(41).props.onDressChanged).toBeUndefined();
+    await act(async () => viewOf(42).props.onDressChanged({ info: null }));
+    expect(onDressChanged).toHaveBeenCalledTimes(1);
+  });
+});
