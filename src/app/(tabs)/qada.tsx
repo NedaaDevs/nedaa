@@ -79,7 +79,7 @@ const Qada = () => {
   const hasBatches =
     pendingEntries.length > 0 || history.some(({ status }) => status !== QADA_ENTRY_STATUS.DELETED);
   const done = hasBatches && remaining === 0;
-  const addLabel = hasBatches ? t("qada.home.addBatch") : t("qada.home.empty.add");
+  const addLabel = t("qada.home.empty.add");
   const recordedText = last ? batchText(last.batch) : null;
   const newestDay = completions.rows?.[0];
   const lastMadeUp = newestDay ? dayText(newestDay.created_at) : null;

@@ -27,7 +27,7 @@ export const BACK_DESTINATION = {
   QADA_BATCHES: {
     route: "qada-batches",
     href: "/qada-batches",
-    title: "qada.batches.title",
+    title: "qada.home.owedAndMadeUp",
     sky: true,
   },
   QURAN: { route: "(tabs)/quran", href: "/quran", title: "a11y.tab.quran" },

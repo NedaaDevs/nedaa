@@ -27,7 +27,7 @@ import { useQadaDayText } from "@/hooks/useQadaDayText";
 import type { QadaHistory } from "@/services/qada-db";
 import { useQadaStore } from "@/stores/qada";
 
-/** Every batch, oldest first, then the days recorded, newest first. */
+/** What is owed, oldest first; then what is made up: finished entries and the days recorded. */
 const QadaBatches = () => {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -40,7 +40,9 @@ const QadaBatches = () => {
   const [adding, setAdding] = useState(false);
   const light = useHaptic(HAPTIC_FEEDBACK.LIGHT);
 
-  const batches = history.filter(({ status }) => status !== QADA_ENTRY_STATUS.DELETED).reverse();
+  const entries = history.filter(({ status }) => status !== QADA_ENTRY_STATUS.DELETED).reverse();
+  const owed = entries.filter(({ status }) => status === QADA_ENTRY_STATUS.PENDING);
+  const finished = entries.filter(({ status }) => status !== QADA_ENTRY_STATUS.PENDING);
   const unrecord = async (id: number) => {
     if (await restoreDay(id)) await light();
     else MessageToast.showError(t("qada.saveFailed"));
@@ -56,46 +58,56 @@ const QadaBatches = () => {
         }}>
         <SkyOccluder column>
           <ScreenHeader
-            title={t("qada.batches.title")}
+            title={t("qada.home.owedAndMadeUp")}
             back={{ fallback: BACK_DESTINATION.QADA }}
           />
         </SkyOccluder>
 
         <SkyOccluder column>
           <ScreenContent paddingTop="$2" paddingBottom="$8" gap="$section">
-            <ListGroup>
-              {batches.map((batch) => {
-                const text = batchText(batch);
-                return batch.status === QADA_ENTRY_STATUS.PENDING ? (
-                  <ListRow
-                    key={batch.id}
-                    variant={LIST_ROW_VARIANT.GROUPED}
-                    title={text.name}
-                    status={text.added}
-                    value={text.left}
-                    hint={t("a11y.qada.batchActionsHint")}
-                    onPress={() => setActing(batch)}
-                  />
-                ) : (
-                  <ListRow
-                    key={batch.id}
-                    variant={LIST_ROW_VARIANT.GROUPED}
-                    title={text.name}
-                    status={t("a11y.join", { first: text.added, second: text.left })}
-                    item
-                  />
-                );
-              })}
-              <ListRow
-                key="add"
-                variant={LIST_ROW_VARIANT.GROUPED}
-                icon={Plus}
-                title={t("qada.home.addBatch")}
-                onPress={() => setAdding(true)}
-              />
-            </ListGroup>
+            <Section title={t("qada.batches.owed")} kind={SECTION_KIND.LABEL}>
+              <ListGroup>
+                {owed.map((entry) => {
+                  const text = batchText(entry);
+                  return (
+                    <ListRow
+                      key={entry.id}
+                      variant={LIST_ROW_VARIANT.GROUPED}
+                      title={text.name}
+                      status={text.added}
+                      value={text.left}
+                      hint={t("a11y.qada.batchActionsHint")}
+                      onPress={() => setActing(entry)}
+                    />
+                  );
+                })}
+                <ListRow
+                  key="add"
+                  variant={LIST_ROW_VARIANT.GROUPED}
+                  icon={Plus}
+                  title={t("qada.home.empty.add")}
+                  onPress={() => setAdding(true)}
+                />
+              </ListGroup>
+            </Section>
 
-            <Section title={t("qada.history.title")} kind={SECTION_KIND.LABEL}>
+            <Section title={t("qada.batches.madeUp")} kind={SECTION_KIND.LABEL}>
+              {finished.length > 0 ? (
+                <ListGroup>
+                  {finished.map((entry) => {
+                    const text = batchText(entry);
+                    return (
+                      <ListRow
+                        key={entry.id}
+                        variant={LIST_ROW_VARIANT.GROUPED}
+                        title={text.name}
+                        status={t("a11y.join", { first: text.added, second: text.left })}
+                        item
+                      />
+                    );
+                  })}
+                </ListGroup>
+              ) : null}
               {historyFailed ? (
                 <StatePanel
                   title={t("qada.history.loadFailed.title")}
