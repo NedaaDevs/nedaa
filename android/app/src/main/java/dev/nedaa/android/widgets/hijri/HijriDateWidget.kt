@@ -84,6 +84,15 @@ private fun computeHijriLabelFallback(locale: Locale, zone: TimeZone, daysOffset
     return "$day $monthName $year"
 }
 
+/** Today's Hijri date in the configured zone, from the snapshot or computed. */
+internal fun hijriTodayLabel(context: Context, config: WidgetConfig): String {
+    val today = Calendar.getInstance(config.timezone).let {
+        it.get(Calendar.YEAR) * 10000 + (it.get(Calendar.MONTH) + 1) * 100 + it.get(Calendar.DAY_OF_MONTH)
+    }
+    return HijriTodayService(context).get(today)
+        ?: config.localizeNumber(computeHijriLabelFallback(config.locale, config.timezone, config.hijriDaysOffset))
+}
+
 /** Today's Hijri date at a glance (1x1, resizable to 2x1). */
 class HijriDateWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Responsive(setOf(WidgetSizes.COMPACT))
@@ -98,14 +107,7 @@ class HijriDateWidget : GlanceAppWidget() {
             // hijriLabel from the DB is a JS-computed payload already localized to the app's
             // locale/numerals; the on-device fallback is the only Kotlin-computed case that
             // needs config applied here.
-            val todayDateInt = Calendar.getInstance(config.timezone).let {
-                it.get(Calendar.YEAR) * 10000 + (it.get(Calendar.MONTH) + 1) * 100 +
-                    it.get(Calendar.DAY_OF_MONTH)
-            }
-            val hijriLabel = HijriTodayService(context).get(todayDateInt)
-                ?: config.localizeNumber(
-                    computeHijriLabelFallback(config.locale, config.timezone, config.hijriDaysOffset)
-                )
+            val hijriLabel = hijriTodayLabel(context, config)
             val gregorianLabel = config.localizeNumber(
                 SimpleDateFormat("d MMM yyyy", config.locale)
                     .apply { timeZone = config.timezone }

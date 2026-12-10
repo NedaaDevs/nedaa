@@ -85,6 +85,9 @@ class PrayerDataService(private val context: Context) {
     private val timezone: String
         get() = snapshot?.prayerTimes?.timezone?.takeIf { it.isNotEmpty() } ?: TimeZone.getDefault().id
 
+    /** The place the times are for, as the app names it. */
+    val city: String? get() = snapshot?.city
+
     fun getTodaysPrayerTimes(showSunrise: Boolean = true): DayPrayers? {
         val tz = timezone
         return dayFrom(snapshot?.prayerTimes, todayInt(tz), showSunrise, tz)

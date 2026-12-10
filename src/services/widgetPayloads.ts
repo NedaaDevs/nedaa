@@ -14,7 +14,7 @@ import { formatNumberToLocale } from "@/utils/number";
 import { refreshAllWidgets } from "expo-widgets";
 import { reloadAllWidgets } from "expo-widget";
 import { AppLogger } from "@/utils/appLogger";
-import { storedPlace } from "@/hooks/usePlace";
+import { widgetCity } from "@/services/widgetCity";
 
 const log = AppLogger.create("widgets");
 
@@ -75,17 +75,6 @@ export const buildRamadanPayload = (args: {
     ramadanStartISO: iso(new Date(g.year, g.month - 1, g.day - hijriDaysOffset)),
     ramadanLength: HijriNative.getDaysInMonth(RAMADAN_MONTH, year),
   };
-};
-
-// The city as Today's header names it, for the iOS prayer widget's footer.
-// A failed lookup leaves the footer without a city; the times still sync.
-const widgetCity = (t: TFunction): string => {
-  try {
-    return storedPlace(t, i18n.language).city ?? "";
-  } catch (e) {
-    log.w("Sync", `widget city lookup failed: ${e instanceof Error ? e.message : String(e)}`);
-    return "";
-  }
 };
 
 // Writes Important Days + today's Hijri date + widget config into the DB the

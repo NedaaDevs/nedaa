@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- V3 night sky; dawn draws no tint at night. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="24dp" />
+            <solid android:color="#071C3B" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="24dp" />
+            <gradient android:type="radial" android:centerX="0.86" android:centerY="0.05" android:gradientRadius="110dp" android:startColor="#8C083171" android:centerColor="#80083171" android:endColor="#00083171" />
+        </shape>
+    </item>
+</layer-list>

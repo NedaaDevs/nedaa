@@ -50,7 +50,16 @@ jest.mock("@/stores/preferences", () => ({
 jest.mock("@/stores/qada", () => ({
   useQadaStore: { getState: () => ({ totalMissed: 7, totalCompleted: 3 }) },
 }));
-jest.mock("@/localization/i18n", () => ({ __esModule: true, default: { t: (k: string) => k } }));
+jest.mock("@/localization/i18n", () => ({
+  __esModule: true,
+  default: { t: (k: string) => k, language: "ar" },
+}));
+const mockStoredPlace = jest.fn<{ city: string | undefined }, [unknown, string]>(() => ({
+  city: "مكة المكرمة",
+}));
+jest.mock("@/hooks/usePlace", () => ({
+  storedPlace: (t: unknown, language: string) => mockStoredPlace(t, language),
+}));
 // The module under test calls AppLogger.create() at import time, before an outer
 // const would be initialised, so the stub is built inside the factory and read back
 // through the mocked import.
@@ -96,18 +105,35 @@ describe("writeWidgetSnapshot", () => {
       "2026-09-06T21:00:00.000Z"
     );
     expect(mockWriteSnapshotFile).toHaveBeenCalledTimes(1);
-    const written = mockWriteSnapshotFile.mock.calls[0][0] as { config: unknown; qada: unknown };
+    const written = mockWriteSnapshotFile.mock.calls[0][0] as {
+      config: unknown;
+      city: string;
+      qada: unknown;
+    };
     expect(written.config).toEqual({
       useWesternNumerals: true,
       timezone: "Asia/Riyadh",
       hijriDaysOffset: 1,
     });
+    expect(written.city).toBe("مكة المكرمة");
+    expect(mockStoredPlace).toHaveBeenCalledWith(expect.any(Function), "ar");
     expect(written.qada).toEqual({
       date: 20260906,
       totalMissed: 7,
       totalCompleted: 3,
       completedToday: 2,
     });
+  });
+
+  test("a failed place read still writes the snapshot, with no city", async () => {
+    mockStoredPlace.mockImplementationOnce(() => {
+      throw new Error("no place");
+    });
+    await writeWidgetSnapshot();
+
+    expect(mockWriteSnapshotFile).toHaveBeenCalledTimes(1);
+    expect((mockWriteSnapshotFile.mock.calls[0][0] as { city: string }).city).toBe("");
+    expect(mockLog.w).toHaveBeenCalledWith("Sync", "widget city lookup failed: no place");
   });
 
   test("is a no-op off Android", async () => {

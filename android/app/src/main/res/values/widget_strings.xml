@@ -82,4 +82,18 @@
     <string name="widget_suhoor">Suhoor</string>
     <string name="widget_iftar">Iftar</string>
     <string name="widget_hijri_date_name">Hijri Date</string>
+
+    <!-- Responsive prayer widget -->
+    <string name="widget_prayer_name">Prayer times</string>
+    <string name="widget_prayer_description">The next prayer and today\'s times</string>
+    <string name="widget_prayer_at">%1$s at %2$s</string>
+    <string name="widget_until_athan">until the athan</string>
+    <string name="widget_since_athan">since the athan</string>
+    <string name="widget_unavailable_title">No times for today</string>
+    <string name="widget_unavailable_body">Open Nedaa to update them.</string>
+    <string name="widget_occasion_today">today</string>
+    <plurals name="widget_occasion_in_days">
+        <item quantity="one">tomorrow</item>
+        <item quantity="other">in %d days</item>
+    </plurals>
 </resources>

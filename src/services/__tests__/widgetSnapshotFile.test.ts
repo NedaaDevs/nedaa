@@ -128,6 +128,14 @@ describe("buildWidgetSnapshot", () => {
       completedToday: 1,
     });
   });
+
+  test("carries the city the widgets name in their footer", () => {
+    expect(buildWidgetSnapshot(makeInputs({ city: "Riyadh" })).city).toBe("Riyadh");
+  });
+
+  test("an unknown city is an empty name, never a missing field", () => {
+    expect(buildWidgetSnapshot(makeInputs()).city).toBe("");
+  });
 });
 
 describe("todayUtcBounds", () => {

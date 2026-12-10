@@ -15,6 +15,16 @@ object WidgetBoundaries {
         candidates.filterNotNull().filter { it > now + MIN_LEAD_MS }.minOrNull()
             ?: (now + FALLBACK_MS)
 
+    /**
+     * The prayer widget's next redraw: the next prayer or sunrise (each moves the
+     * highlight or the sky), midnight in [tz] (the date lines), or a hero [ticks].
+     */
+    fun nextPrayerRedraw(now: Long, nextPrayer: Long?, ticks: List<Long>, tz: TimeZone): Long {
+        // A prayer or midnight inside the minimum lead redraws just after it.
+        val soon = { at: Long -> maxOf(at, now + MIN_LEAD_MS + 1_000) }
+        return nextBoundary(now, listOf(nextPrayer?.let(soon), soon(nextMidnight(now, tz))) + ticks)
+    }
+
     /** Start of the next day in the given zone. */
     fun nextMidnight(now: Long, tz: TimeZone): Long =
         Calendar.getInstance(tz).apply {

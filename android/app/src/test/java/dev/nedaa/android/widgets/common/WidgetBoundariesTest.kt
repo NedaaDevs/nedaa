@@ -35,4 +35,60 @@ class WidgetBoundariesTest {
         assertEquals(0, cal.get(Calendar.MINUTE))
         assertTrue(midnight > now)
     }
+
+    private val riyadh = TimeZone.getTimeZone("Asia/Riyadh")
+
+    /** [hour]:[minute] on 2026-12-11 in Riyadh. */
+    private fun at(hour: Int, minute: Int = 0): Long = Calendar.getInstance(riyadh).apply {
+        clear()
+        set(2026, Calendar.DECEMBER, 11, hour, minute)
+    }.timeInMillis
+
+    @Test
+    fun `the prayer widget redraws at the next prayer`() {
+        assertEquals(at(15, 10), WidgetBoundaries.nextPrayerRedraw(at(13), at(15, 10), emptyList(), riyadh))
+    }
+
+    @Test
+    fun `a prayer ten minutes away redraws at the prayer, not after it`() {
+        assertEquals(at(15, 10), WidgetBoundaries.nextPrayerRedraw(at(15), at(15, 10), emptyList(), riyadh))
+    }
+
+    @Test
+    fun `a prayer inside the minimum lead redraws just after the lead`() {
+        val now = at(15, 10) - 30_000
+        val next = WidgetBoundaries.nextPrayerRedraw(now, at(15, 10), emptyList(), riyadh)
+        assertTrue(next > now + WidgetBoundaries.MIN_LEAD_MS)
+        assertTrue(next < now + 2 * WidgetBoundaries.MIN_LEAD_MS)
+    }
+
+    @Test
+    fun `after Isha the prayer widget redraws at midnight in the zone`() {
+        val midnight = Calendar.getInstance(riyadh).apply {
+            clear()
+            set(2026, Calendar.DECEMBER, 12, 0, 0)
+        }.timeInMillis
+        assertEquals(midnight, WidgetBoundaries.nextPrayerRedraw(at(21), null, emptyList(), riyadh))
+    }
+
+    @Test
+    fun `midnight comes before a Fajr the next day`() {
+        val fajr = at(5) + 24 * 3_600_000L
+        val next = WidgetBoundaries.nextPrayerRedraw(at(23), fajr, emptyList(), riyadh)
+        assertEquals(at(0) + 24 * 3_600_000L, next)
+    }
+
+    @Test
+    fun `midnight inside the minimum lead redraws just after the lead`() {
+        val now = at(0) + 24 * 3_600_000L - 30_000
+        val next = WidgetBoundaries.nextPrayerRedraw(now, at(5) + 24 * 3_600_000L, emptyList(), riyadh)
+        assertTrue(next > now + WidgetBoundaries.MIN_LEAD_MS)
+        assertTrue(next < now + 2 * WidgetBoundaries.MIN_LEAD_MS)
+    }
+
+    @Test
+    fun `a hero tick before the prayer comes first`() {
+        val tick = at(15)
+        assertEquals(tick, WidgetBoundaries.nextPrayerRedraw(at(13), at(15, 10), listOf(tick), riyadh))
+    }
 }
