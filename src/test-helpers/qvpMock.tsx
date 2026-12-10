@@ -8,12 +8,15 @@ export const qvpApi = {
   divisions: jest.fn(async () => [] as unknown[]),
   lines: jest.fn(async () => [] as unknown[]),
   wordBoundsView: jest.fn(async () => null as unknown),
+  // Called with the page the view shows, so a suite can vary it per page.
+  layoutLineSpacingToFill: jest.fn(async (_page?: number) => 1),
 };
 
 export const resetQvpApi = (): void => {
   qvpApi.divisions.mockReset().mockResolvedValue([]);
   qvpApi.lines.mockReset().mockResolvedValue([]);
   qvpApi.wordBoundsView.mockReset().mockResolvedValue(null);
+  qvpApi.layoutLineSpacingToFill.mockReset().mockResolvedValue(1);
 };
 
 type MockViewProps = {
@@ -26,7 +29,15 @@ const pageOf = (uri?: string) => Number(/(\d{3})\.qvp$/.exec(uri ?? "")?.[1] ?? 
 export const QvpPageView = forwardRef<unknown, MockViewProps>((props, ref) => {
   const onPageLoad = props.onPageLoad as MockViewProps["onPageLoad"];
   const pageUri = props.pageUri as string | undefined;
-  useImperativeHandle(ref, () => ({ tag: () => 1, ...qvpApi }), []);
+  useImperativeHandle(
+    ref,
+    () => ({
+      tag: () => 1,
+      ...qvpApi,
+      layoutLineSpacingToFill: () => qvpApi.layoutLineSpacingToFill(pageOf(pageUri)),
+    }),
+    [pageUri]
+  );
   useEffect(() => {
     onPageLoad?.({ page: pageOf(pageUri), width: 345, height: 550, loadMs: 1 });
   }, [onPageLoad, pageUri]);

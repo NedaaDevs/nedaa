@@ -4,6 +4,7 @@ import { useEffect, useState, type RefObject } from "react";
 import PageNumber from "@/components/quran/PageNumber";
 import type { MushafVersion, QuranThemeType } from "@/enums/quran";
 import { EngineDivision } from "@/enums/quranReader";
+import type { PageSide } from "@/utils/enginePageBox";
 
 type PageFacts = { rub: number | null; lowestInk: number | null };
 
@@ -30,6 +31,7 @@ type EnginePageHolderProps = {
   loadedPage: number | null;
   version: MushafVersion;
   quranTheme: QuranThemeType;
+  side: PageSide;
 };
 
 // Today's page-number cartouche and hizb plaque under an engine page. The
@@ -42,6 +44,7 @@ const EnginePageHolder = ({
   loadedPage,
   version,
   quranTheme,
+  side,
 }: EnginePageHolderProps) => {
   const [facts, setFacts] = useState<PageFacts>({ rub: null, lowestInk: null });
 
@@ -66,7 +69,7 @@ const EnginePageHolder = ({
       quranTheme={quranTheme}
       version={version}
       rub={facts.rub}
-      side="single"
+      side={side}
       clearance={clearance}
     />
   );

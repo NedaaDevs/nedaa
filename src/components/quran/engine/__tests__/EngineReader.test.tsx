@@ -1,4 +1,5 @@
-import { act, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen } from "@testing-library/react-native";
+import type { ReactElement } from "react";
 import { Text } from "react-native";
 import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
@@ -77,8 +78,23 @@ const readerAt = (
   </EngineReader>
 );
 
+// Lays out the reader's frame, as the phone does once it is on screen.
+const layOutFrame = async () => {
+  const frame = screen.queryByTestId("engine-reader-frame");
+  if (!frame) return;
+  await fireEvent(frame, "layout", {
+    nativeEvent: { layout: { x: 0, y: 0, width: 430, height: 839 } },
+  });
+};
+
+const renderLaidOut = async (ui: ReactElement) => {
+  const view = await renderWithTheme(ui);
+  await layOutFrame();
+  return view;
+};
+
 const renderReader = (enabled: boolean, version: MushafVersion, legacyInstalled: boolean) =>
-  renderWithTheme(readerAt(7, enabled, version, legacyInstalled));
+  renderLaidOut(readerAt(7, enabled, version, legacyInstalled));
 
 // The page in hand; its neighbours are hidden from assistive tech.
 const pageInHand = () => screen.getByTestId("qvp-page-view").props.pageUri as string;
@@ -120,6 +136,16 @@ describe("EngineReader", () => {
     expect(screen.getAllByTestId("qvp-page-view", { includeHiddenElements: true }).length).toBe(3);
   });
 
+  it("sizes no page before the reader's own box is measured", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    await renderWithTheme(readerAt(7, true, MushafVersion.V4, true));
+    expect(screen.queryAllByTestId("qvp-page-view", { includeHiddenElements: true })).toHaveLength(
+      0
+    );
+    await layOutFrame();
+    expect(screen.getAllByTestId("qvp-page-view", { includeHiddenElements: true })).toHaveLength(3);
+  });
+
   it("follows the saved place when it moves from elsewhere", async () => {
     mockState.status = DownloadStatus.COMPLETE;
     await renderReader(true, MushafVersion.V4, true);
@@ -132,7 +158,7 @@ describe("EngineReader", () => {
   it("saves a V1 page that opens where the reader turned to", async () => {
     mockState.status = DownloadStatus.COMPLETE;
     // V1 page 121 opens on engine page 120.
-    await renderWithTheme(readerAt(121, true, MushafVersion.V1, true));
+    await renderLaidOut(readerAt(121, true, MushafVersion.V1, true));
     expect(pageInHand()).toBe("file:///v1/120.qvp");
 
     const view = screen.getByTestId("qvp-page-view");
@@ -145,9 +171,10 @@ describe("EngineReader", () => {
 
   it("opens the saved V1 place once the data finishes installing", async () => {
     // A cold start: the data is still being checked when the reader mounts.
-    await renderWithTheme(readerAt(121, true, MushafVersion.V1, true));
+    await renderLaidOut(readerAt(121, true, MushafVersion.V1, true));
     mockState.status = DownloadStatus.COMPLETE;
     await screen.rerender(readerAt(121, true, MushafVersion.V1, true));
+    await layOutFrame();
     expect(pageInHand()).toBe("file:///v1/120.qvp");
   });
 

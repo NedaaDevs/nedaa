@@ -1,92 +1,256 @@
-import { act, screen } from "@testing-library/react-native";
+import { act, screen, waitFor } from "@testing-library/react-native";
 import { useState, type ComponentProps } from "react";
+import { StyleSheet } from "react-native";
 
 import EnginePager from "@/components/quran/engine/EnginePager";
-import { MushafVersion } from "@/enums/quran";
+import { MushafVersion, SpreadPreference } from "@/enums/quran";
 import { PageTone } from "@/enums/quranReader";
-import { resetQvpApi } from "@/test-helpers/qvpMock";
+import { qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
 import { renderWithTheme } from "@/test-helpers/theme";
+import { enginePageBox, ordinaryFillSpacing } from "@/utils/enginePageBox";
 import { engineThemeFor } from "@/utils/engineTheme";
+import { juzForPage } from "@/utils/juz";
+import { pageIndexFromAtlas } from "@/utils/mushafAddress";
+import atlas from "@/utils/__tests__/fixtures/engine/atlas.json";
+import { ReaderLayoutMode, resolveReaderLayout, SPREAD_GUTTER } from "@/utils/readerSpread";
 
+jest.mock("react-native-safe-area-context", () => ({
+  ...jest.requireActual("react-native-safe-area-context"),
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
 jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers/qvpMock"));
-jest.mock("@/components/quran/PageNumber", () => ({ __esModule: true, default: () => null }));
+jest.mock("@/services/quran-engine/engineAtlas", () => ({
+  getEnginePageIndex: () => {
+    const { pageIndexFromAtlas } = jest.requireActual("@/utils/mushafAddress");
+    return pageIndexFromAtlas(jest.requireActual("@/utils/__tests__/fixtures/engine/atlas.json"));
+  },
+}));
+// Today's header and cartouche; this suite checks what each page hands them.
+jest.mock("@/components/quran/PageHeader", () => {
+  const { Text: MockText } = jest.requireActual("react-native");
+  return {
+    __esModule: true,
+    default: ({ surahNumber, juz }: { surahNumber: number; juz: number }) => (
+      <MockText testID="page-header">{`surah ${surahNumber} juz ${juz}`}</MockText>
+    ),
+  };
+});
+jest.mock("@/components/quran/PageNumber", () => {
+  const { Text: MockText } = jest.requireActual("react-native");
+  return {
+    __esModule: true,
+    default: ({ page, side }: { page: number; side: string }) => (
+      <MockText testID="page-number">{`page ${page} ${side}`}</MockText>
+    ),
+  };
+});
 
 type PagerProps = ComponentProps<typeof EnginePager>;
+
+const PHONE = { width: 430, height: 839 };
+const IPAD_LANDSCAPE = { width: 1194, height: 810 };
+
+const layoutOf = (frame: { width: number; height: number }) =>
+  resolveReaderLayout({ ...frame, spreadPreference: SpreadPreference.AUTO });
 
 // The reader holds the page; the pager asks it to turn.
 const Host = ({
   start,
   onPageChange,
-  ...rest
-}: Omit<PagerProps, "page" | "onPageChange"> & {
+  frame,
+}: {
   start: number;
   onPageChange: (page: number) => void;
+  frame: { width: number; height: number };
 }) => {
   const [page, setPage] = useState(start);
-  return (
-    <EnginePager
-      {...rest}
-      page={page}
-      onPageChange={(next) => {
-        setPage(next);
-        onPageChange(next);
-      }}
-    />
-  );
+  const props: PagerProps = {
+    page,
+    frame,
+    layout: layoutOf(frame),
+    pageUri: uri,
+    wordsUri: (p) => uri(p).replace(".qvp", ".words.json"),
+    colors: engineThemeFor({ tone: PageTone.NEDAA, scheme: "light" }),
+    dress: null,
+    version: MushafVersion.V4,
+    tone: PageTone.NEDAA,
+    scheme: "light",
+    onPageChange: (next) => {
+      setPage(next);
+      onPageChange(next);
+    },
+  };
+  return <EnginePager {...props} />;
 };
 
 const uri = (page: number) => `file:///e/${String(page).padStart(3, "0")}.qvp`;
 
-const renderPager = async (initialPage: number, onPageChange = jest.fn()) => {
-  await renderWithTheme(
-    <Host
-      start={initialPage}
-      pageUri={uri}
-      wordsUri={(p) => uri(p).replace(".qvp", ".words.json")}
-      colors={engineThemeFor({ tone: PageTone.NEDAA, scheme: "light" })}
-      dress={null}
-      version={MushafVersion.V4}
-      tone={PageTone.NEDAA}
-      scheme="light"
-      onPageChange={onPageChange}
-    />
+const renderPager = async (
+  start: number,
+  { frame = PHONE, isRTL = false, onPageChange = jest.fn() } = {}
+) => {
+  const view = await renderWithTheme(
+    <Host start={start} frame={frame} onPageChange={onPageChange} />,
+    { isRTL }
   );
-  return onPageChange;
+  return { onPageChange, rerender: view.rerender };
 };
 
+const views = () => screen.getAllByTestId("qvp-page-view", { includeHiddenElements: true });
+const pageOfView = (v: { props: Record<string, unknown> }) =>
+  Number(/(\d{3})\.qvp$/.exec(String(v.props.pageUri))?.[1]);
+const mounted = () =>
+  views()
+    .map(pageOfView)
+    .sort((a, b) => a - b);
+const viewOf = (page: number) => views().find((v) => pageOfView(v) === page)!;
+// The pages a reader can see; the rest are hidden from touch and VoiceOver.
 const shown = () =>
   screen
-    .getAllByTestId("qvp-page-view", { includeHiddenElements: true })
-    .map((v) => Number(/(\d{3})\.qvp$/.exec(v.props.pageUri)?.[1]));
+    .queryAllByTestId("qvp-page-view")
+    .map(pageOfView)
+    .sort((a, b) => a - b);
 
 const swipe = async (page: number, pages: number) => {
-  const view = screen
-    .getAllByTestId("qvp-page-view", { includeHiddenElements: true })
-    .find((v) => v.props.pageUri === uri(page));
-  await act(async () => view?.props.onSwipe({ pages }));
+  await act(async () => viewOf(page).props.onSwipe({ pages }));
 };
 
 beforeEach(resetQvpApi);
 
-describe("EnginePager", () => {
+describe("EnginePager on a phone", () => {
   it("keeps the page and its two neighbours mounted", async () => {
     await renderPager(10);
-    expect(shown().sort((a, b) => a - b)).toEqual([9, 10, 11]);
+    expect(mounted()).toEqual([9, 10, 11]);
+    expect(shown()).toEqual([10]);
   });
 
   it("turns by the engine's page count, in reading order", async () => {
-    const onPageChange = await renderPager(10);
+    const { onPageChange } = await renderPager(10);
     await swipe(10, 1);
     expect(onPageChange).toHaveBeenLastCalledWith(11);
-    expect(shown().sort((a, b) => a - b)).toEqual([10, 11, 12]);
+    expect(mounted()).toEqual([10, 11, 12]);
     await swipe(11, -1);
     expect(onPageChange).toHaveBeenLastCalledWith(10);
   });
 
   it("stops at the first and last page", async () => {
-    const onPageChange = await renderPager(604);
-    expect(shown().sort((a, b) => a - b)).toEqual([603, 604]);
+    const { onPageChange } = await renderPager(604);
+    expect(mounted()).toEqual([603, 604]);
     await swipe(604, 1);
+    expect(onPageChange).not.toHaveBeenCalled();
+  });
+
+  it("sizes the page view between today's header and page number", async () => {
+    await renderPager(262);
+    const box = enginePageBox({
+      mode: ReaderLayoutMode.PHONE,
+      slotWidth: PHONE.width,
+      availHeight: PHONE.height,
+    });
+    expect(StyleSheet.flatten(viewOf(262).props.style)).toMatchObject({
+      width: box.w,
+      height: box.h,
+    });
+    const surah = pageIndexFromAtlas(atlas as never).firstAyahOn(262)?.surah;
+    expect(screen.getByText(`surah ${surah} juz ${juzForPage(262)}`)).toBeTruthy();
+    expect(screen.getByText("page 262 single")).toBeTruthy();
+  });
+
+  it("fills the height on an ordinary page", async () => {
+    await renderPager(262);
+    expect(viewOf(262).props.fillHeight).toBe(true);
+    expect(viewOf(262).props.lineSpacing).toBeUndefined();
+  });
+
+  it("gives pages 1 and 2 an ordinary page's spacing until the engine measures one", async () => {
+    await renderPager(1);
+    const box = enginePageBox({
+      mode: ReaderLayoutMode.PHONE,
+      slotWidth: PHONE.width,
+      availHeight: PHONE.height,
+    });
+    for (const page of [1, 2]) {
+      expect(viewOf(page).props.fillHeight).toBe(false);
+      expect(viewOf(page).props.lineSpacing).toBeCloseTo(ordinaryFillSpacing(box), 5);
+    }
+  });
+
+  it("takes the engine's spacing from an ordinary page for pages 1 and 2", async () => {
+    qvpApi.layoutLineSpacingToFill.mockResolvedValue(1.13);
+    await renderPager(2);
+    await waitFor(() => expect(viewOf(1).props.lineSpacing).toBe(1.13));
+    expect(viewOf(2).props.lineSpacing).toBe(1.13);
+  });
+});
+
+describe("EnginePager spacing for pages 1 and 2", () => {
+  const settle = (ms: number, value: number) =>
+    new Promise<number>((resolve) => setTimeout(() => resolve(value), ms));
+
+  it("takes it from the first ordinary page in hand, whichever page answers first", async () => {
+    // The other ordinary pages answer later with another figure.
+    qvpApi.layoutLineSpacingToFill.mockImplementation((page?: number) =>
+      page === 3 ? settle(0, 1.13) : settle(30, 1.2)
+    );
+    await renderPager(3, { frame: IPAD_LANDSCAPE });
+    await waitFor(() => expect(viewOf(1).props.lineSpacing).toBe(1.13));
+    await act(() => settle(60, 0));
+    expect(viewOf(1).props.lineSpacing).toBe(1.13);
+    expect(viewOf(2).props.lineSpacing).toBe(1.13);
+  });
+});
+
+describe("EnginePager on an iPad in landscape", () => {
+  it.each([false, true])("shows the odd page on the right (RTL %s)", async (isRTL) => {
+    await renderPager(42, { frame: IPAD_LANDSCAPE, isRTL });
+    expect(shown()).toEqual([41, 42]);
+    const row = screen.getByTestId("engine-spread-21");
+    expect(StyleSheet.flatten(row.props.style)).toMatchObject({
+      direction: "ltr",
+      flexDirection: "row-reverse",
+      gap: SPREAD_GUTTER,
+    });
+    // row-reverse lays the first child at the right edge.
+    expect(
+      views()
+        .filter((v) => shown().includes(pageOfView(v)))
+        .map(pageOfView)
+    ).toEqual([41, 42]);
+    expect(screen.getByText("page 41 right")).toBeTruthy();
+    expect(screen.getByText("page 42 left")).toBeTruthy();
+  });
+
+  it("keeps the spread and its neighbours mounted", async () => {
+    await renderPager(41, { frame: IPAD_LANDSCAPE });
+    expect(mounted()).toEqual([39, 40, 41, 42, 43, 44]);
+  });
+
+  it("turns a whole spread at a time", async () => {
+    const { onPageChange } = await renderPager(41, { frame: IPAD_LANDSCAPE });
+    await swipe(41, 1);
+    expect(onPageChange).toHaveBeenLastCalledWith(43);
+    expect(shown()).toEqual([43, 44]);
+    await swipe(44, -1);
+    expect(onPageChange).toHaveBeenLastCalledWith(41);
+  });
+
+  it("fits both pages and the gutter across the screen", async () => {
+    await renderPager(41, { frame: IPAD_LANDSCAPE });
+    const { width } = StyleSheet.flatten(viewOf(41).props.style) as { width: number };
+    expect(width * 2 + SPREAD_GUTTER).toBeLessThanOrEqual(IPAD_LANDSCAPE.width);
+  });
+
+  it("keeps the same page when the screen turns or folds", async () => {
+    const onPageChange = jest.fn();
+    const { rerender } = await renderPager(42, { frame: IPAD_LANDSCAPE, onPageChange });
+    await act(async () =>
+      rerender(<Host start={42} frame={{ width: 810, height: 1194 }} onPageChange={onPageChange} />)
+    );
+    expect(shown()).toEqual([42]);
+    await act(async () =>
+      rerender(<Host start={42} frame={IPAD_LANDSCAPE} onPageChange={onPageChange} />)
+    );
+    expect(shown()).toEqual([41, 42]);
     expect(onPageChange).not.toHaveBeenCalled();
   });
 });
@@ -94,20 +258,21 @@ describe("EnginePager", () => {
 describe("EnginePager taps", () => {
   it("passes a tap on the page or a word to the reader", async () => {
     const onTap = jest.fn();
-    await renderWithTheme(
-      <Host
-        start={3}
-        onPageChange={jest.fn()}
-        pageUri={uri}
-        wordsUri={uri}
-        colors={engineThemeFor({ tone: PageTone.NEDAA, scheme: "light" })}
-        dress={null}
-        version={MushafVersion.V4}
-        tone={PageTone.NEDAA}
-        scheme="light"
-        onTap={onTap}
-      />
-    );
+    const props: PagerProps = {
+      page: 3,
+      frame: PHONE,
+      layout: layoutOf(PHONE),
+      onPageChange: jest.fn(),
+      pageUri: uri,
+      wordsUri: uri,
+      colors: engineThemeFor({ tone: PageTone.NEDAA, scheme: "light" }),
+      dress: null,
+      version: MushafVersion.V4,
+      tone: PageTone.NEDAA,
+      scheme: "light",
+      onTap,
+    };
+    await renderWithTheme(<EnginePager {...props} />);
     const view = screen.getByTestId("qvp-page-view");
     await act(async () => view.props.onEmptyTap());
     await act(async () => view.props.onWordTap({}));

@@ -2,6 +2,7 @@ import type { DressInfo, PageInfo } from "@quran.ws/qvp-react-native";
 import { Paths, File } from "expo-file-system";
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import EnginePager from "@/components/quran/engine/EnginePager";
@@ -12,6 +13,7 @@ import { DownloadStatus, MushafVersion } from "@/enums/quran";
 import { EngineScheme, PageTone } from "@/enums/quranReader";
 import { useEngineData } from "@/hooks/useEngineData";
 import { useEngineOrnaments } from "@/hooks/useEngineOrnaments";
+import { useEngineReaderLayout } from "@/hooks/useEngineReaderLayout";
 import { usePrefersDarkReader } from "@/hooks/useResolvedQuranTheme";
 import { EngineData } from "@/services/quran-engine/engineData";
 import { readerDress } from "@/utils/engineDress";
@@ -49,6 +51,8 @@ const DevEnginePageBody = () => {
     turns?: string;
   }>();
   const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const layout = useEngineReaderLayout();
   const prefersDark = usePrefersDarkReader();
   const data = useEngineData();
   const installed = data.state.status === DownloadStatus.COMPLETE;
@@ -149,13 +153,11 @@ const DevEnginePageBody = () => {
   }
 
   return (
-    <VStack
-      flex={1}
-      paddingTop={insets.top}
-      paddingBottom={insets.bottom}
-      style={{ backgroundColor: colors.paperColor }}>
+    <VStack flex={1} paddingTop={insets.top} style={{ backgroundColor: colors.paperColor }}>
       <EnginePager
         page={page}
+        layout={layout}
+        frame={{ width, height: height - insets.top }}
         pageUri={EngineData.pageUri}
         wordsUri={EngineData.wordsUri}
         colors={colors}
