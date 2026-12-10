@@ -5,15 +5,17 @@ import {
   type PageInfo,
   type QvpPageViewHandle,
 } from "@quran.ws/qvp-react-native";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { LayoutChangeEvent } from "react-native";
 
 import { VStack } from "@/components/ui/vstack";
 import EnginePageHolder from "@/components/quran/engine/EnginePageHolder";
+import PageHeader from "@/components/quran/PageHeader";
 import type { MushafVersion } from "@/enums/quran";
 import type { EngineScheme, PageTone } from "@/enums/quranReader";
 import { getEnginePageIndex } from "@/services/quran-engine/engineAtlas";
+import type { EngineFill, EnginePageBox, PageSide } from "@/utils/enginePageBox";
 import { legacyThemeFor, type EngineThemeColors } from "@/utils/engineTheme";
 import { juzForPage } from "@/utils/juz";
 import { localizedSurahName } from "@/utils/surahName";
@@ -27,13 +29,19 @@ type EnginePageProps = {
   version: MushafVersion;
   tone: PageTone;
   scheme: EngineScheme;
+  // The page view between the header and the page number, and how it fills it.
+  box: EnginePageBox;
+  fill: EngineFill;
+  side: PageSide;
+  // The spacing that fills this box, measured on an ordinary page.
+  onFillSpacing?: (spacing: number) => void;
   onSwipe?: (pages: number) => void;
   onPageLoad?: (info: PageInfo) => void;
   onTap?: () => void;
   onDressChanged?: (info: DressInfo | null) => void;
 };
 
-// One engine page with today's cartouche and plaque beneath it.
+// One engine page between today's running header and its cartouche.
 const EnginePage = ({
   page,
   pageUri,
@@ -43,6 +51,10 @@ const EnginePage = ({
   version,
   tone,
   scheme,
+  box,
+  fill,
+  side,
+  onFillSpacing,
   onSwipe,
   onPageLoad,
   onTap,
@@ -67,17 +79,37 @@ const EnginePage = ({
   const handleSwipe = useCallback((e: { pages: number }) => onSwipe?.(e.pages), [onSwipe]);
   const { t } = useTranslation();
   const surah = getEnginePageIndex()?.firstAyahOn(page)?.surah ?? 1;
-  const label = t("a11y.quran.pageInfo", {
-    page,
-    surah: localizedSurahName(surah),
-    juz: juzForPage(page),
-  });
+  const juz = juzForPage(page);
+  const surahName = localizedSurahName(surah);
+  const label = t("a11y.quran.pageInfo", { page, surah: surahName, juz });
+  const quranTheme = legacyThemeFor({ tone, scheme });
+
+  useEffect(() => {
+    const api = viewRef.current;
+    if (!onFillSpacing || !fill.fillHeight || loadedPage !== page || !api) return;
+    let live = true;
+    api
+      .layoutLineSpacingToFill()
+      .then((spacing) => live && spacing >= 1 && onFillSpacing(spacing))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [onFillSpacing, fill.fillHeight, loadedPage, page, box.w, box.h]);
 
   return (
-    <VStack flex={1} style={{ backgroundColor: colors.paperColor }}>
+    <VStack style={{ backgroundColor: colors.paperColor }}>
+      <PageHeader
+        surahName={surahName}
+        surahNumber={surah}
+        juz={juz}
+        version={version}
+        quranTheme={quranTheme}
+        side={side}
+      />
       <QvpPageView
         ref={viewRef}
-        style={{ flex: 1 }}
+        style={{ width: box.w, height: box.h, alignSelf: "center" }}
         accessible
         accessibilityRole="image"
         accessibilityLabel={label}
@@ -87,6 +119,8 @@ const EnginePage = ({
         defaultInk={colors.defaultInk}
         theme={colors.theme}
         dress={dress}
+        fillHeight={fill.fillHeight}
+        lineSpacing={fill.fillHeight ? undefined : fill.lineSpacing}
         zoomEnabled
         onPageLoad={handleLoad}
         onSwipe={handleSwipe}
@@ -103,7 +137,8 @@ const EnginePage = ({
         zoom={zoom}
         loadedPage={loadedPage}
         version={version}
-        quranTheme={legacyThemeFor({ tone, scheme })}
+        quranTheme={quranTheme}
+        side={side}
       />
     </VStack>
   );

@@ -43,6 +43,9 @@ const renderPage = (page: number) =>
       version={MushafVersion.V4}
       scheme={EngineScheme.LIGHT}
       tone={PageTone.NEDAA}
+      box={{ w: 430, h: 766 }}
+      fill={{ fillHeight: true }}
+      side="single"
     />
   );
 

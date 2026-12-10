@@ -1,16 +1,36 @@
 import type { Dress, DressInfo, PageInfo } from "@quran.ws/qvp-react-native";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import EnginePage from "@/components/quran/engine/EnginePage";
 import type { MushafVersion } from "@/enums/quran";
 import type { EngineScheme, PageTone } from "@/enums/quranReader";
 import type { EngineThemeColors } from "@/utils/engineTheme";
 import { TOTAL_PAGES } from "@/constants/Quran";
+import {
+  engineFillFor,
+  enginePageBox,
+  ordinaryFillSpacing,
+  spacingSourcePage,
+  unitPages,
+} from "@/utils/enginePageBox";
 import { mountedPages } from "@/utils/pagerWindow";
+import {
+  pagesOfSpread,
+  ReaderLayoutMode,
+  SPREAD_GUTTER,
+  SPREAD_TOP_PAD,
+  spreadOf,
+  TOTAL_SPREADS,
+  type ReaderLayout,
+} from "@/utils/readerSpread";
 
 type EnginePagerProps = {
   page: number;
+  layout: ReaderLayout;
+  // The reader's own size: the window less what sits outside the reader.
+  frame: { width: number; height: number };
   pageUri: (page: number) => string;
   wordsUri: (page: number) => string;
   colors: EngineThemeColors;
@@ -24,10 +44,12 @@ type EnginePagerProps = {
   onDressChanged?: (info: DressInfo | null) => void;
 };
 
-// Engine pages turned by the engine's own swipe. The page in hand and its
-// neighbours stay mounted so a turn shows a page that is already drawn.
+// Engine pages, one at a time or as facing spreads, turned by the engine's
+// own swipe. The unit in hand and its neighbours stay mounted and drawn.
 const EnginePager = ({
   page,
+  layout,
+  frame,
   pageUri,
   wordsUri,
   onPageChange,
@@ -36,36 +58,71 @@ const EnginePager = ({
   onDressChanged,
   ...look
 }: EnginePagerProps) => {
-  // The engine counts pages in reading order; add them to the page in hand.
+  const insets = useSafeAreaInsets();
+  const isSpread = layout.mode === ReaderLayoutMode.SPREAD;
+  const topPad = layout.isLarge ? SPREAD_TOP_PAD : 0;
+  const box = enginePageBox({
+    mode: layout.mode,
+    slotWidth: isSpread ? (frame.width - SPREAD_GUTTER) / 2 : frame.width,
+    availHeight: frame.height - topPad - insets.bottom,
+  });
+
+  // A spread turns a spread at a time; the page in hand stays the saved one,
+  // so turning or folding the screen keeps it in view.
+  const unit = isSpread ? spreadOf(page) : page;
+
+  // Pages 1 and 2 take the first spacing one ordinary page measures in this
+  // box, or the estimate until it does.
+  const boxKey = `${box.w}x${box.h}`;
+  const sourcePage = spacingSourcePage(unit, isSpread);
+  const [measured, setMeasured] = useState<{ boxKey: string; spacing: number } | null>(null);
+  const spacing = measured?.boxKey === boxKey ? measured.spacing : ordinaryFillSpacing(box);
+  const handleFillSpacing = (next: number) =>
+    setMeasured((prev) => (prev?.boxKey === boxKey ? prev : { boxKey, spacing: next }));
+  const total = isSpread ? TOTAL_SPREADS : TOTAL_PAGES;
   const turn = useCallback(
-    (pages: number) => {
-      const next = Math.min(TOTAL_PAGES, Math.max(1, page + pages));
-      if (next !== page) onPageChange(next);
+    (by: number) => {
+      const next = Math.min(total, Math.max(1, unit + by));
+      if (next === unit) return;
+      onPageChange(isSpread ? pagesOfSpread(next)[0] : next);
     },
-    [page, onPageChange]
+    [unit, total, isSpread, onPageChange]
   );
 
   return (
-    <View style={styles.fill}>
-      {mountedPages(page).map((p) => {
-        const current = p === page;
+    <View style={[styles.fill, { backgroundColor: look.colors.paperColor }]}>
+      {mountedPages(unit, total).map((u) => {
+        const current = u === unit;
         return (
           <View
-            key={p}
-            style={[styles.fill, StyleSheet.absoluteFill, !current && styles.hidden]}
+            key={`${layout.mode}-${u}`}
+            testID={isSpread ? `engine-spread-${u}` : undefined}
+            style={[
+              StyleSheet.absoluteFill,
+              isSpread ? styles.spread : styles.single,
+              layout.isLarge && styles.large,
+              !current && styles.hidden,
+            ]}
             pointerEvents={current ? "auto" : "none"}
             accessibilityElementsHidden={!current}
             importantForAccessibility={current ? "auto" : "no-hide-descendants"}>
-            <EnginePage
-              page={p}
-              pageUri={pageUri(p)}
-              wordsUri={wordsUri(p)}
-              onSwipe={current ? turn : undefined}
-              onTap={current ? onTap : undefined}
-              onPageLoad={onPageLoad}
-              onDressChanged={current ? onDressChanged : undefined}
-              {...look}
-            />
+            {unitPages(u, isSpread).map(({ page: p, side }) => (
+              <EnginePage
+                key={p}
+                page={p}
+                pageUri={pageUri(p)}
+                wordsUri={wordsUri(p)}
+                box={box}
+                fill={engineFillFor(p, spacing)}
+                side={side}
+                onFillSpacing={p === sourcePage ? handleFillSpacing : undefined}
+                onSwipe={current ? turn : undefined}
+                onTap={current ? onTap : undefined}
+                onPageLoad={onPageLoad}
+                onDressChanged={current ? onDressChanged : undefined}
+                {...look}
+              />
+            ))}
           </View>
         );
       })}
@@ -76,6 +133,16 @@ const EnginePager = ({
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   hidden: { opacity: 0 },
+  single: { alignItems: "center" },
+  // Pinned LTR, so row-reverse puts the earlier page right in every language.
+  spread: {
+    direction: "ltr",
+    flexDirection: "row-reverse",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: SPREAD_GUTTER,
+  },
+  large: { justifyContent: "center", paddingTop: SPREAD_TOP_PAD },
 });
 
 export default EnginePager;

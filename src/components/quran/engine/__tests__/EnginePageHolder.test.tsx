@@ -32,6 +32,7 @@ const holder = (api: { current: never }, viewHeight: number, zoom: number) => (
     zoom={zoom}
     version={MushafVersion.V4}
     quranTheme={QuranTheme.NEDAA_LIGHT}
+    side="single"
   />
 );
 
