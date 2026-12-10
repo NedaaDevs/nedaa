@@ -138,7 +138,7 @@ describe("Today", () => {
     mockActiveAlarm = { alarmId: ALARM_ID, alarmType: ALARM_TYPE.FAJR, title: ALARM_TITLE };
     await renderToday();
     const name = i18n.t("a11y.join", {
-      first: i18n.t("alarm.banner.activeAlarm"),
+      first: i18n.t("alarm.banner.ringing"),
       second: ALARM_TITLE,
     });
 
