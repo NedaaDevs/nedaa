@@ -15,8 +15,17 @@ const PERIOD = "AM";
 const timeSize = (size: PrayerTimeCellSize) =>
   CLOCK_FIGURE_LOOK[PRAYER_TIME_CELL_TEXT[size].clock].figure;
 
-const renderCell = (size?: PrayerTimeCellSize) =>
-  renderWithTheme(<PrayerTimeCell name={NAME} figure={TIME} period={PERIOD} size={size} />);
+const renderCell = (size?: PrayerTimeCellSize, centered?: boolean) =>
+  renderWithTheme(
+    <PrayerTimeCell name={NAME} figure={TIME} period={PERIOD} size={size} centered={centered} />
+  );
+
+/** The row that holds the figure and its period, and wraps the period under it. */
+const clockRow = () => {
+  let node = screen.getByText(TIME).parent;
+  while (node && node.type !== "View") node = node.parent;
+  return node;
+};
 
 describe("PrayerTimeCell", () => {
   it.each(Object.values(PRAYER_TIME_CELL_SIZE))(
@@ -63,4 +72,14 @@ describe("PrayerTimeCell", () => {
       expect(time.lineHeight).toBeGreaterThanOrEqual(time.fontSize * ROLE_RATIO.display);
     }
   );
+
+  // At a large text size the period wraps; in a centred cell it sits under the
+  // figure's middle, not at the start edge.
+  it("centres the time's lines only in a centred cell", async () => {
+    await renderCell(undefined, true);
+    expect(clockRow()).toHaveStyle({ justifyContent: "center" });
+
+    await renderCell();
+    expect(clockRow()).not.toHaveStyle({ justifyContent: "center" });
+  });
 });

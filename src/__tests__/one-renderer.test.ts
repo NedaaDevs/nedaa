@@ -514,6 +514,20 @@ const ONE_RENDERER: readonly Rule[] = [
     within: /^(app|components)\/.*\.tsx$/,
     drawsWith: /<PrayerTimeCell\b/,
     home: "components/today/PrayerTimeCell.tsx",
+    // Beside the cell, the time is not drawn again as one plain string, and the
+    // cell is not handed the whole time as its figure with the period dropped.
+    never:
+      /^(?=[\s\S]*<PrayerTimeCell\b)[\s\S]*(>\s*\{\w+\??\.shown\}\s*<|\bfigure=\{[^}]*\.shown\}|\bperiod="")/,
+    fails: [
+      {
+        path: "components/today/Fixture.tsx",
+        text: "<PrayerTimeCell name={name} figure={time.figure} period={time.period} />\n<Text>\n  {time.shown}\n</Text>",
+      },
+      {
+        path: "components/today/Fixture.tsx",
+        text: '<PrayerTimeCell name={name} figure={time.shown} period="" />',
+      },
+    ],
   },
   // The day's timings placed by rhythmLine are drawn on the one bowl.
   {

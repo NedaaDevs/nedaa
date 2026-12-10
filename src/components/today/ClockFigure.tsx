@@ -23,12 +23,21 @@ type Props = {
   color?: "$fg" | "$mutedSky";
   /** The time in words; given, the row is one stop for a screen reader. */
   spoken?: string;
+  /** Centres each line, so a wrapped period sits under the figure's middle. */
+  centered?: boolean;
 };
 
 /** A prayer's clock time: the figure, with its AM/PM mark beside it. Only the
  * sheet's period is quiet and kept on the figure's line; in a card or a cell the
  * period takes the figure's ink and wraps under it when the space is narrow. */
-export const ClockFigure = ({ figure, period, size, color = "$fg", spoken }: Props) => {
+export const ClockFigure = ({
+  figure,
+  period,
+  size,
+  color = "$fg",
+  spoken,
+  centered = false,
+}: Props) => {
   const look = CLOCK_FIGURE_LOOK[size];
   const sheet = size === CLOCK_FIGURE_SIZE.SHEET;
   return (
@@ -36,6 +45,7 @@ export const ClockFigure = ({ figure, period, size, color = "$fg", spoken }: Pro
       accessible={spoken !== undefined}
       accessibilityLabel={spoken}
       alignItems="baseline"
+      justifyContent={centered ? "center" : undefined}
       gap={look.gap}
       flexWrap={sheet ? "nowrap" : "wrap"}>
       <Text size={look.figure} fontWeight="600" typography="title" numeric color={color}>
