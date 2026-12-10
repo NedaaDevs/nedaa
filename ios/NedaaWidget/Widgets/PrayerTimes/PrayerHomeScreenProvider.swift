@@ -72,6 +72,8 @@ struct PrayerHomeScreenEntry: TimelineEntry, RedactableEntry {
     let showSunrise: Bool
     let isRamadan: Bool
     let showRamadanLabels: Bool
+    /// The coming Imsak on a fasting day; nil otherwise.
+    var imsak: PrayerData?
     var isUnavailable = false
     var city = ""
     var hijri = ""
@@ -178,7 +180,8 @@ struct PrayerHomeScreenProvider: AppIntentTimelineProvider {
             showSunrise ? list : list.filter { $0.name != "sunrise" }
         }
 
-        let isRamadan = PrayerTimelineUtils.isRamadan(currentDate)
+        let ramadan = PrayerTimelineUtils.ramadanTest()
+        let isRamadan = ramadan(currentDate)
         let imsakTime = isRamadan ? prayerService.getImsakTime()?.date : nil
         let maghribTime = isRamadan ? todayPrayers.first(where: { $0.name == "maghrib" })?.date : nil
 
@@ -199,10 +202,15 @@ struct PrayerHomeScreenProvider: AppIntentTimelineProvider {
             entryDates.append(next)
             cursor = next
         }
-        entryDates = Array(Set(entryDates)).sorted()
+        let moments = PrayerTimelineUtils.timerEntries(
+            at: entryDates, from: currentDate,
+            imsakCandidates: prayerService.imsakCandidates(from: currentDate),
+            timerEnabled: showTimer, isRamadan: ramadan
+        )
 
         var entries: [PrayerHomeScreenEntry] = []
-        for entryDate in entryDates {
+        for moment in moments {
+            let entryDate = moment.date
             let isAfterMidnight = entryDate >= Calendar.current.startOfDay(
                 for: Calendar.current.date(byAdding: .day, value: 1, to: currentDate) ?? currentDate
             )
@@ -219,13 +227,12 @@ struct PrayerHomeScreenProvider: AppIntentTimelineProvider {
             )
 
             let entry = PrayerHomeScreenEntry(
-                date: entryDate,
+                moment: moment,
                 previousPrayer: previousPrayer,
                 nextPrayer: nextPrayer,
                 allPrayers: dayAll,
                 showTimer: showTimer,
                 showSunrise: showSunrise,
-                isRamadan: isRamadan,
                 showRamadanLabels: configuration.showRamadanLabels
             )
             entries.append(context.apply(to: entry))
@@ -245,21 +252,41 @@ struct PrayerHomeScreenProvider: AppIntentTimelineProvider {
         // Get previous and next prayers
         let previousPrayer = prayerService.getPreviousPrayer(showSunrise: showSunrise)
         let nextPrayer = prayerService.getNextPrayer(showSunrise: showSunrise)
+        // The same moment the timeline would hold, so the snapshot names Imsak too.
+        guard let moment = PrayerTimelineUtils.timerEntries(
+            at: [date], from: date, imsakCandidates: prayerService.imsakCandidates(from: date),
+            timerEnabled: showTimer, isRamadan: PrayerTimelineUtils.ramadanTest()
+        ).first(where: { $0.date == date }) else { return nil }
 
         return WidgetContext.read().apply(to: PrayerHomeScreenEntry(
-            date: date,
+            moment: moment,
             previousPrayer: previousPrayer,
             nextPrayer: nextPrayer,
             allPrayers: prayers,
             showTimer: showTimer,
             showSunrise: showSunrise,
-            isRamadan: PrayerTimelineUtils.isRamadan(date),
             showRamadanLabels: configuration.showRamadanLabels
         ))
     }
 }
 
 /// What every prayer entry shows beside the times: city, Hijri date, occasions.
+
+@available(iOS 17.0, *)
+extension PrayerHomeScreenEntry {
+    /// A timeline entry: the moment brings its date, Ramadan and Imsak together.
+    init(
+        moment: PrayerTimelineUtils.TimerEntry, previousPrayer: PrayerData?, nextPrayer: PrayerData?,
+        allPrayers: [PrayerData], showTimer: Bool, showSunrise: Bool, showRamadanLabels: Bool
+    ) {
+        self.init(
+            date: moment.date, previousPrayer: previousPrayer, nextPrayer: nextPrayer,
+            allPrayers: allPrayers, showTimer: showTimer, showSunrise: showSunrise,
+            isRamadan: moment.isRamadan, showRamadanLabels: showRamadanLabels, imsak: moment.imsak
+        )
+    }
+}
+
 @available(iOS 17.0, *)
 struct WidgetContext {
     let config: WidgetConfig

@@ -3,21 +3,6 @@ import WidgetKit
 
 enum PrayerTimelineUtils {
 
-    // MARK: - Ramadan Detection
-
-    static func isRamadan(_ date: Date = Date()) -> Bool {
-        RamadanCalendar.isRamadan(date, window: RamadanDataService.current())
-    }
-
-    /// 0 outside Ramadan.
-    static func ramadanDay(_ date: Date = Date()) -> Int {
-        RamadanCalendar.day(date, window: RamadanDataService.current()) ?? 0
-    }
-
-    static func ramadanLength(_ date: Date = Date()) -> Int {
-        RamadanCalendar.monthLength(date, window: RamadanDataService.current())
-    }
-
     // MARK: - Timeline Entry Date Generation
 
     /// Generates all dates at which the widget should have a fresh entry.
@@ -147,7 +132,8 @@ enum PrayerTimelineUtils {
         at entryDate: Date,
         previousPrayer: PrayerData?,
         nextPrayer: PrayerData?,
-        timerEnabled: Bool
+        timerEnabled: Bool,
+        imsak: PrayerData? = nil
     ) -> TimerPhase {
         guard timerEnabled else {
             if let next = nextPrayer {
@@ -161,6 +147,14 @@ enum PrayerTimelineUtils {
             let sincePrev = entryDate.timeIntervalSince(prev.date)
             if sincePrev >= 0 && sincePrev < 1800 {
                 return .countUp(prayer: prev)
+            }
+        }
+
+        // On a fasting day the last hour before Imsak counts to Imsak, not Fajr.
+        if let imsak {
+            let toImsak = imsak.date.timeIntervalSince(entryDate)
+            if toImsak > 0 && toImsak <= 3600 {
+                return .countdown(prayer: imsak)
             }
         }
 
@@ -184,10 +178,12 @@ enum PrayerTimelineUtils {
         at entryDate: Date,
         previousPrayer: PrayerData?,
         nextPrayer: PrayerData?,
-        timerEnabled: Bool
+        timerEnabled: Bool,
+        imsak: PrayerData? = nil
     ) -> TimerPhase {
         let phase = timerPhase(
-            at: entryDate, previousPrayer: previousPrayer, nextPrayer: nextPrayer, timerEnabled: timerEnabled
+            at: entryDate, previousPrayer: previousPrayer, nextPrayer: nextPrayer, timerEnabled: timerEnabled,
+            imsak: imsak
         )
         if case .none = phase, let last = previousPrayer { return .absoluteTime(prayer: last) }
         return phase
@@ -221,5 +217,41 @@ enum PrayerTimelineUtils {
             return true
         }
         return index < 3
+    }
+
+    // MARK: - Timer Entries
+
+    /// A timeline moment: its date, whether it is Ramadan, and the Imsak ahead.
+    struct TimerEntry: Equatable {
+        let date: Date
+        let isRamadan: Bool
+        let imsak: PrayerData?
+    }
+
+    /// Every prayer timeline and snapshot is built from these: `dates`, plus the
+    /// Imsak changes on fasting nights when the timer is on.
+    static func timerEntries(
+        at dates: [Date],
+        from now: Date,
+        imsakCandidates: [PrayerData],
+        timerEnabled: Bool,
+        isRamadan: (Date) -> Bool
+    ) -> [TimerEntry] {
+        // By Imsak's own date: the eve of 1 Ramadan fasts, the eve of Eid does not.
+        let imsaks = imsakCandidates.filter { isRamadan($0.date) }
+        let changes = timerEnabled ? imsakEntryDates(imsaks, after: now) : []
+        return Array(Set(dates + changes)).sorted().map {
+            TimerEntry(date: $0, isRamadan: isRamadan($0), imsak: comingImsak(imsaks, at: $0))
+        }
+    }
+
+    /// The hour before each Imsak and Imsak itself, where the count changes target.
+    static func imsakEntryDates(_ imsaks: [PrayerData], after date: Date) -> [Date] {
+        imsaks.flatMap { [$0.date.addingTimeInterval(-3600), $0.date] }.filter { $0 > date }
+    }
+
+    /// The Imsak still ahead at `date`, if any.
+    static func comingImsak(_ imsaks: [PrayerData], at date: Date) -> PrayerData? {
+        imsaks.first { $0.date > date }
     }
 }

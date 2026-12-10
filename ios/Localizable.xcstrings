@@ -3711,6 +3711,24 @@
         }
       }
     },
+    "widget_until_imsak": {
+      "comment": "Caption under the countdown to Imsak in Ramadan",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حتى الإمساك"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "until Imsak"
+          }
+        }
+      }
+    },
     "widget_until_sunrise": {
       "comment": "Caption under the countdown to sunrise",
       "extractionState": "manual",

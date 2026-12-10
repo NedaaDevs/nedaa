@@ -14,6 +14,9 @@ struct PrayerData: Decodable, Hashable, Identifiable {
     var name: String
     let date: Date
 
+    /// The name Imsak's entries carry; it has no row of its own.
+    static let imsakName = "imsak"
+
     func isSame(as other: PrayerData?) -> Bool {
         guard let other = other else { return false }
         return self.name == other.name && self.date == other.date

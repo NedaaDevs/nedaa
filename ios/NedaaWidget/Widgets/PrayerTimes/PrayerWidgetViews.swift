@@ -114,10 +114,12 @@ enum PrayerHero {
         }
     }
 
-    /// Sunrise has no athan, so its count names sunrise instead.
+    /// Sunrise and Imsak have no athan, so their counts name them instead.
     var caption: String? {
-        let sunrise = prayer.name.lowercased() == "sunrise"
+        let name = prayer.name.lowercased()
+        let sunrise = name == "sunrise"
         switch self {
+        case .until where name == PrayerData.imsakName: return "widget_until_imsak"
         case .until: return sunrise ? "widget_until_sunrise" : "widget_until_athan"
         case .since: return sunrise ? "widget_since_sunrise" : "widget_since_athan"
         case .at: return nil
@@ -131,7 +133,8 @@ enum PrayerHero {
             at: entry.date,
             previousPrayer: entry.previousPrayer,
             nextPrayer: entry.nextPrayer,
-            timerEnabled: entry.showTimer
+            timerEnabled: entry.showTimer,
+            imsak: entry.imsak
         ) {
         case .countUp(let p): return .since(p)
         case .countdown(let p): return .until(p)

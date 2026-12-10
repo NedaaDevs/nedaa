@@ -159,6 +159,111 @@ if case .none = PrayerTimelineUtils.shownPhase(at: lastIshaTime, previousPrayer:
     check(false, "nothing with no times at all")
 }
 
+// A fasting night, walked the way every provider builds it: timerEntries, then
+// shownPhase. Imsak counts in its last hour, then Fajr, then Fajr's count-up.
+let night = Date(timeIntervalSince1970: 1_803_513_600)
+func atHour(_ h: Double) -> Date { night.addingTimeInterval(h * 3600) }
+let isha = PrayerData(name: "isha", date: atHour(-5.3))
+let imsak = PrayerData(name: "imsak", date: atHour(4 + 10.0 / 60))
+let fajr = PrayerData(name: "fajr", date: atHour(4 + 20.0 / 60))
+let sunrise = PrayerData(name: "sunrise", date: atHour(5 + 40.0 / 60))
+func target(_ t: Date, timer: Bool, imsaks: [PrayerData]) -> (String, String)? {
+    let prev = [isha, fajr, sunrise].last(where: { $0.date <= t })
+    let next = [fajr, sunrise].first(where: { $0.date > t })
+    let moment = PrayerTimelineUtils.timerEntries(
+        at: [t], from: t, imsakCandidates: imsaks, timerEnabled: timer, isRamadan: { _ in true }
+    ).first { $0.date == t }
+    switch PrayerTimelineUtils.shownPhase(
+        at: t, previousPrayer: prev, nextPrayer: next, timerEnabled: timer, imsak: moment?.imsak
+    ) {
+    case .countdown(let p): return ("down", p.name)
+    case .countUp(let p): return ("up", p.name)
+    default: return nil
+    }
+}
+func fastingNightErrors(_ times: [Date]) -> Int {
+    var errors = 0
+    for t in times {
+        if target(t, timer: false, imsaks: [imsak]) != nil { errors += 1 }
+        if target(t, timer: true, imsaks: [])?.1 == "imsak" { errors += 1 }
+        let got = target(t, timer: true, imsaks: [imsak])
+        let inImsakHour = t >= imsak.date.addingTimeInterval(-3600) && t < imsak.date
+        if (got?.1 == "imsak") != inImsakHour { errors += 1 }
+        if inImsakHour && got?.0 != "down" { errors += 1 }
+        if t >= imsak.date && t < fajr.date && !(got?.0 == "down" && got?.1 == "fajr") { errors += 1 }
+        if t >= fajr.date && t < fajr.date.addingTimeInterval(1800) && !(got?.0 == "up" && got?.1 == "fajr") {
+            errors += 1
+        }
+    }
+    return errors
+}
+check(fastingNightErrors((0..<(6 * 60)).map { atHour(Double($0) / 60) }) == 0, "a fasting night, minute by minute")
+let marks = [imsak.date.addingTimeInterval(-3600), imsak.date, fajr.date, fajr.date.addingTimeInterval(1800)]
+check(fastingNightErrors(marks.flatMap { m in (-5...5).map { m.addingTimeInterval(Double($0)) } }) == 0,
+      "a fasting night, second by second at each change")
+func imsakChanges(after date: Date, _ candidates: [PrayerData], timer: Bool = true,
+                  isRamadan: (Date) -> Bool = { _ in true }) -> [Date] {
+    PrayerTimelineUtils.timerEntries(
+        at: [], from: date, imsakCandidates: candidates, timerEnabled: timer, isRamadan: isRamadan
+    ).map(\.date)
+}
+check(imsakChanges(after: atHour(0), [imsak]) == [imsak.date.addingTimeInterval(-3600), imsak.date],
+      "entries where the Imsak count starts and ends")
+check(imsakChanges(after: imsak.date, [imsak]).isEmpty, "no entries for a past Imsak")
+check(imsakChanges(after: atHour(0), [imsak], timer: false).isEmpty, "no Imsak entries with the timer off")
+
+func label(_ phase: PrayerTimelineUtils.TimerPhase) -> String {
+    switch phase {
+    case .countUp(let p): return "up \(p.name)"
+    case .countdown(let p): return "down \(p.name)"
+    case .absoluteTime(let p): return "at \(p.name)"
+    case .none: return "none"
+    }
+}
+// Overlaps: a count-up wins, since its athan has just been called.
+let lateIsha = PrayerData(name: "isha", date: imsak.date.addingTimeInterval(-50 * 60))
+check(label(PrayerTimelineUtils.shownPhase(
+    at: lateIsha.date.addingTimeInterval(600), previousPrayer: lateIsha, nextPrayer: fajr,
+    timerEnabled: true, imsak: imsak
+)) == "up isha", "Isha's count-up over the hour before Imsak")
+let maghrib = PrayerData(name: "maghrib", date: atHour(-7))
+let earlyIsha = PrayerData(name: "isha", date: atHour(-7 + 0.75))
+check(label(PrayerTimelineUtils.shownPhase(
+    at: maghrib.date.addingTimeInterval(600), previousPrayer: maghrib, nextPrayer: earlyIsha, timerEnabled: true
+)) == "up maghrib", "Maghrib's count-up over the hour before Isha")
+
+// Riyadh's Ramadan on a New York phone: the days are the city's.
+NSTimeZone.default = TimeZone(identifier: "America/New_York")!
+var riyadh = Calendar(identifier: .gregorian)
+riyadh.timeZone = TimeZone(identifier: "Asia/Riyadh")!
+var newYork = Calendar(identifier: .gregorian)
+newYork.timeZone = TimeZone(identifier: "America/New_York")!
+func inRiyadh(_ y: Int, _ m: Int, _ d: Int, _ h: Int, _ min: Int) -> Date {
+    riyadh.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: min))!
+}
+let ramadan1448 = RamadanWindow(startISO: "2027-02-08", length: 29)!
+let fasting = { (d: Date) in RamadanCalendar.isRamadan(d, window: ramadan1448, calendar: riyadh) }
+// 04:50 in Riyadh on 1 Ramadan is 20:50 the evening before in New York.
+let firstImsak = PrayerData(name: PrayerData.imsakName, date: inRiyadh(2027, 2, 8, 4, 50))
+check(!RamadanCalendar.isRamadan(firstImsak.date, window: ramadan1448, calendar: newYork),
+      "the phone's own days would miss the first night")
+check(imsakChanges(after: inRiyadh(2027, 2, 7, 21, 0), [firstImsak], isRamadan: fasting)
+        == [firstImsak.date.addingTimeInterval(-3600), firstImsak.date], "the eve of 1 Ramadan counts to Imsak")
+let lastImsak = PrayerData(name: PrayerData.imsakName, date: inRiyadh(2027, 3, 8, 4, 40))
+let eidImsak = PrayerData(name: PrayerData.imsakName, date: inRiyadh(2027, 3, 9, 4, 40))
+check(RamadanCalendar.isRamadan(eidImsak.date, window: ramadan1448, calendar: newYork),
+      "the phone's own days would count the night before Eid")
+check(imsakChanges(after: inRiyadh(2027, 3, 7, 21, 0), [lastImsak, eidImsak], isRamadan: fasting)
+        == [lastImsak.date.addingTimeInterval(-3600), lastImsak.date], "the last fasting night counts to Imsak")
+check(imsakChanges(after: inRiyadh(2027, 3, 8, 21, 0), [eidImsak], isRamadan: fasting).isEmpty,
+      "the night before Eid has no Imsak count")
+let eidMorning = PrayerTimelineUtils.timerEntries(
+    at: [inRiyadh(2027, 3, 9, 4, 0)], from: inRiyadh(2027, 3, 9, 4, 0),
+    imsakCandidates: [eidImsak], timerEnabled: true, isRamadan: fasting
+)
+check(eidMorning.map(\.isRamadan) == [false] && eidMorning.first?.imsak == nil, "Eid morning is not Ramadan")
+NSTimeZone.default = .current
+
 if failures > 0 {
     print("\(failures) failed")
     exit(1)
