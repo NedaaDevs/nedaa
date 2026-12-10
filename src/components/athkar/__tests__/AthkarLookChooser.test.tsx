@@ -6,12 +6,12 @@ import type { getCurrentAthkarPeriod } from "@/utils/athkar";
 const mockBack = jest.fn();
 const mockNavigate = jest.fn();
 let mockSeedPeriod: ReturnType<typeof getCurrentAthkarPeriod> | null = null;
-let mockFocused = true;
 let mockBehind: string | undefined;
+let mockTabBarInset = 0;
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn(), back: mockBack, navigate: mockNavigate }),
-  useIsFocused: () => mockFocused,
+  useIsFocused: () => true,
 }));
 jest.mock("@/components/ui/screen-header/useBackDestination", () => ({
   useBackDestination: () => mockBehind,
@@ -61,7 +61,7 @@ jest.mock("@/components/athkar/useAthkarScreenshotSeed", () => ({
   useAthkarLandingScreenshotSeed: () => mockSeedPeriod,
 }));
 jest.mock("@/hooks/useInitializeAthkar", () => ({ useInitializeAthkar: () => {} }));
-jest.mock("@/hooks/useTabBarInset", () => ({ useTabBarInset: () => 0 }));
+jest.mock("@/hooks/useTabBarInset", () => ({ useTabBarInset: () => mockTabBarInset }));
 jest.mock("@/utils/athkar", () => ({
   ...jest.requireActual("@/utils/athkar"),
   getCurrentAthkarPeriod: () => jest.requireActual("@/constants/Athkar").ATHKAR_TYPE.MORNING,
@@ -69,10 +69,12 @@ jest.mock("@/utils/athkar", () => ({
 
 /* eslint-disable import/first -- imports must follow jest.mock hoisting */
 import AthkarTabs from "@/components/athkar/AthkarTabs";
+import { LOOK_DOCK_PART } from "@/components/athkar/looks/LookDock";
 import { ATHKAR_TYPE } from "@/constants/Athkar";
 import { ATHKAR_LOOK, type AthkarLookId } from "@/constants/AthkarLook";
 import { CHOOSER_MODE } from "@/constants/AthkarLookChooser";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { TAB_BAR_EDGE_GAP } from "@/constants/TabBar";
 import { AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
@@ -139,8 +141,8 @@ beforeAll(() => useAppStore.setState({ locale: AppLocale.EN }));
 beforeEach(() => {
   jest.clearAllMocks();
   mockSeedPeriod = null;
-  mockFocused = true;
   mockBehind = BACK_DESTINATION.SETTINGS.route;
+  mockTabBarInset = 0;
   seed(null);
   announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => {});
 });
@@ -159,25 +161,29 @@ describe("the look chooser on a first visit", () => {
     expect(ring()).toBeOnTheScreen();
   });
 
-  it("takes the tab bar's place, and keeps My Athkar out of the way", async () => {
+  it("leaves the tab bar uncovered and keeps My Athkar out of the way", async () => {
     await renderWithTheme(<AthkarTabs />);
 
-    expect(barCovered()).toBe(true);
+    expect(barCovered()).toBe(false);
     expect(myAthkar()).toBeNull();
   });
 
-  it("gives the tab bar back while another screen is in front, and when it closes", async () => {
+  it("sits above the tab bar, a bar's gap clear of it", async () => {
+    mockTabBarInset = 92;
+    await renderWithTheme(<AthkarTabs />);
+
+    expect(screen.getByTestId(LOOK_DOCK_PART.DOCK)).toHaveStyle({
+      marginBottom: 92 + TAB_BAR_EDGE_GAP,
+    });
+  });
+
+  it("opens again on the next visit until a look is chosen", async () => {
     const view = await renderWithTheme(<AthkarTabs />);
-
-    mockFocused = false;
-    await view.rerender(<AthkarTabs />);
-    expect(barCovered()).toBe(false);
-
-    mockFocused = true;
-    await view.rerender(<AthkarTabs />);
-    expect(barCovered()).toBe(true);
-
     await view.unmount();
+    expect(storedLook()).toBeNull();
+
+    await renderWithTheme(<AthkarTabs />);
+    expect(dockTitle()).toBeOnTheScreen();
     expect(barCovered()).toBe(false);
   });
 
@@ -262,6 +268,13 @@ describe("the look chooser from settings", () => {
     expect(screen.getByText(t("athkar.look.current", { name: TEST_LOOK_NAME }))).toBeOnTheScreen();
     expect(screen.queryByText(t("athkar.look.changeLater"))).toBeNull();
     expect(barCovered()).toBe(false);
+  });
+
+  it("sits a bar's gap above the screen's edge", async () => {
+    seed(ATHKAR_LOOK.CLASSIC);
+    await renderChooser();
+
+    expect(screen.getByTestId(LOOK_DOCK_PART.DOCK)).toHaveStyle({ marginBottom: TAB_BAR_EDGE_GAP });
   });
 
   it("opens on the session's period and leaves it there", async () => {

@@ -1,6 +1,6 @@
 import { AccessibilityInfo, Platform } from "react-native";
 import { useTranslation } from "react-i18next";
-import { useIsFocused, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ATHKAR_LOOKS } from "@/components/athkar/looks/registry";
@@ -16,11 +16,13 @@ import { ATHKAR_LOOK_IDS, type AthkarLookId } from "@/constants/AthkarLook";
 import { CHOOSER_MODE } from "@/constants/AthkarLookChooser";
 import { E2E_ID } from "@/constants/E2E";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { TAB_BAR_EDGE_GAP } from "@/constants/TabBar";
 import { PlatformType } from "@/enums/app";
 import type { AthkarLookChooser } from "@/hooks/useAthkarLookChooser";
-import { useCoverTabBar } from "@/hooks/useCoverTabBar";
 import { useTabBarInset } from "@/hooks/useTabBarInset";
 import { tabBarEdgeGap } from "@/utils/safeArea";
+
+export const LOOK_DOCK_PART = { DOCK: "look-dock" } as const;
 
 type LookDockProps = { chooser: AthkarLookChooser };
 
@@ -30,10 +32,16 @@ export const LookDock = ({ chooser }: LookDockProps) => {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const tabBarInset = useTabBarInset();
-  const focused = useIsFocused();
   const first = chooser.mode === CHOOSER_MODE.FIRST;
-  // On a first visit the dock sits where the tab bar's pill was.
-  useCoverTabBar(first && focused);
+  // Over a tab the dock floats above the bar, as far from it as the bar is
+  // from the edge; on a screen of its own it keeps the bar's place.
+  const bottom =
+    tabBarInset > 0
+      ? tabBarInset + TAB_BAR_EDGE_GAP
+      : tabBarEdgeGap({
+          android: Platform.OS === PlatformType.ANDROID,
+          insetBottom: insets.bottom,
+        });
 
   // A chooser opened with no screen behind it leaves for Athkar.
   const behind = useBackDestination();
@@ -53,15 +61,7 @@ export const LookDock = ({ chooser }: LookDockProps) => {
   };
 
   return (
-    <Box
-      marginHorizontal="$2.5"
-      marginBottom={
-        tabBarInset +
-        tabBarEdgeGap({
-          android: Platform.OS === PlatformType.ANDROID,
-          insetBottom: insets.bottom,
-        })
-      }>
+    <Box testID={LOOK_DOCK_PART.DOCK} marginHorizontal="$2.5" marginBottom={bottom}>
       <Material material={MATERIAL.FLOAT} radius="$hero">
         <VStack gap="$2.5" paddingHorizontal="$3" paddingTop="$3" paddingBottom="$2.5">
           <Text
