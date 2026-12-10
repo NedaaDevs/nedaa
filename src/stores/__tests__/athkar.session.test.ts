@@ -4,25 +4,56 @@ jest.mock("@/services/widgetSnapshot", () => ({ syncWidgetSnapshot: () => mockSy
 type CountWrite = [date: number, id: string, count: number, target: number];
 const mockWriteCount = jest.fn<Promise<boolean>, CountWrite>(async () => true);
 const mockSessionItems = jest.fn<Promise<unknown[]>, [number, string]>(async () => []);
-const mockSessionCompleted = jest.fn(async () => false);
+const mockSessionCompleted = jest.fn<Promise<boolean>, [number, string]>(async () => false);
+const mockBothDone = jest.fn<Promise<boolean>, [number]>(async () => false);
+const mockStreakDay = jest.fn<Promise<void>, [number]>(async () => {});
+const mockValidate = jest.fn<Promise<null>, [number]>(async () => null);
+const mockResetSession = jest.fn<Promise<void>, [number, string]>(async () => {});
+const mockTotals = jest.fn<Promise<void>, [number]>(async () => {});
+// The stored prayer times load after launch; a test can hold them back.
+let mockTimesHydrated = true;
+const mockTimesHydration = new Set<() => void>();
 jest.mock("@/services/athkar-db", () => ({
   AthkarDB: {
     updateAthkarCount: (...write: CountWrite) => mockWriteCount(...write),
     initialize: jest.fn(async () => {}),
     initializeDailyItems: jest.fn(async () => true),
     getSessionItems: (date: number, session: string) => mockSessionItems(date, session),
-    isSessionCompleted: () => mockSessionCompleted(),
-    resetSessionCounts: jest.fn(async () => {}),
+    isSessionCompleted: (date: number, session: string) => mockSessionCompleted(date, session),
+    resetSessionCounts: (date: number, session: string) => mockResetSession(date, session),
+    updateTotalCounts: (date: number) => mockTotals(date),
     checkAndMarkSessionComplete: jest.fn(async () => {}),
-    areBothSessionsCompleted: jest.fn(async () => false),
-    updateStreakForDay: jest.fn(async () => {}),
+    areBothSessionsCompleted: (date: number) => mockBothDone(date),
+    updateStreakForDay: (date: number) => mockStreakDay(date),
+    validateStreakForToday: (date: number) => mockValidate(date),
     getStreakData: jest.fn(async () => null),
   },
 }));
 jest.mock("@/stores/location", () => ({
   __esModule: true,
-  default: { getState: () => ({ locationDetails: { timezone: "Asia/Riyadh" } }) },
+  default: {
+    getState: () => ({ locationDetails: { timezone: "Asia/Riyadh" } }),
+    // Built here: a factory runs before the file's own consts exist.
+    persist: { hasHydrated: () => true, onFinishHydration: () => () => {} },
+  },
 }));
+// No prayer times by default: the clock's noon splits the calendar day.
+jest.mock("@/stores/prayerTimes", () => {
+  const state: Record<string, unknown> = {};
+  return {
+    usePrayerTimesStore: {
+      getState: () => state,
+      setState: (next: object) => Object.assign(state, next),
+      persist: {
+        hasHydrated: () => mockTimesHydrated,
+        onFinishHydration: (done: () => void) => {
+          mockTimesHydration.add(done);
+          return () => mockTimesHydration.delete(done);
+        },
+      },
+    },
+  };
+});
 jest.mock("expo-sqlite/kv-store", () => ({
   __esModule: true,
   default: {
@@ -39,6 +70,8 @@ jest.mock("@/utils/appLogger", () => ({
 import { ATHKAR_TYPE, DEFAULT_ATHKAR_GROUP_ORDER } from "@/constants/Athkar";
 import { ADVANCE_PAUSE_MS, COUNT_WRITE_DELAY_MS } from "@/constants/AthkarSession";
 import { useAthkarStore } from "@/stores/athkar";
+import { usePrayerTimesStore } from "@/stores/prayerTimes";
+import type { DayPrayerTimes } from "@/types/prayerTimes";
 import type { Athkar } from "@/types/athkar";
 import { PLAYER_STATE } from "@/types/athkar-audio";
 /* eslint-enable import/first */
@@ -77,6 +110,8 @@ const finish = (item: Athkar) => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockTimesHydrated = true;
+  mockTimesHydration.clear();
   jest.useFakeTimers();
   goToDay(TODAY);
   // A day's rows start at zero.
@@ -85,6 +120,11 @@ beforeEach(() => {
       ? list.map((a) => ({ thikr_id: a.id, current_count: 0, total_count: a.count }))
       : []
   );
+  usePrayerTimesStore.setState({
+    yesterdayTimings: null,
+    todayTimings: null,
+    tomorrowTimings: null,
+  });
   useAthkarStore.setState({
     progressDay: TODAY,
     morningAthkarList: list,
@@ -538,6 +578,198 @@ describe("the day changes with no tap", () => {
     await state().syncDay();
     expect(state().currentAthkarIndex).toBe(0);
     expect(state().lastMorningIndex).toBe(0);
+  });
+});
+
+/** A Makkah day: Fajr at 05:13 and Asr at 15:15. */
+const makkahDay = (date: string): DayPrayerTimes => ({
+  date: Number(date.replaceAll("-", "")),
+  timezone: "Asia/Riyadh",
+  timings: {
+    fajr: `${date}T05:13:00+03:00`,
+    dhuhr: `${date}T11:50:00+03:00`,
+    asr: `${date}T15:15:00+03:00`,
+    maghrib: `${date}T17:35:00+03:00`,
+    isha: `${date}T19:05:00+03:00`,
+  },
+  otherTimings: {} as DayPrayerTimes["otherTimings"],
+});
+
+// A period belongs to the day whose Fajr or Asr opened it.
+describe("the day of the period, not the calendar", () => {
+  const at = (iso: string) => jest.setSystemTime(new Date(`${iso}+03:00`));
+  const timesOn = (yesterday: string, today: string, tomorrow: string) =>
+    usePrayerTimesStore.setState({
+      yesterdayTimings: makkahDay(yesterday),
+      todayTimings: makkahDay(today),
+      tomorrowTimings: makkahDay(tomorrow),
+    });
+
+  beforeEach(() => {
+    useStoredCounts();
+    timesOn("2026-11-15", "2026-11-16", "2026-11-17");
+  });
+
+  test("counts made at 21:00 still show at 01:00", async () => {
+    at("2026-11-16T21:00:00");
+    finish(first);
+    finish(second);
+    await state().flushCounts();
+
+    at("2026-11-17T01:00:00");
+    timesOn("2026-11-16", "2026-11-17", "2026-11-18");
+    await state().syncDay();
+    await state().loadTodayProgress();
+
+    expect(state().progressDay).toBe(TODAY);
+    expect(countOf(first)).toBe(first.count);
+    expect(countOf(second)).toBe(second.count);
+    expect(mockSessionItems).toHaveBeenCalledWith(TODAY, ATHKAR_TYPE.MORNING);
+    expect(mockSessionItems).not.toHaveBeenCalledWith(TOMORROW, expect.anything());
+  });
+
+  test("the session done at 21:00 shows done at 01:00", async () => {
+    mockSessionCompleted.mockImplementation(
+      async (date, session) => date === TODAY && session === ATHKAR_TYPE.EVENING
+    );
+    at("2026-11-17T01:00:00");
+    timesOn("2026-11-16", "2026-11-17", "2026-11-18");
+    await state().loadTodayProgress();
+
+    expect(state().todayCompleted.evening).toBe(true);
+  });
+
+  test("a count made at 01:00 is written under the day before", async () => {
+    at("2026-11-17T01:00:00");
+    timesOn("2026-11-16", "2026-11-17", "2026-11-18");
+    tap(second);
+    await state().flushCounts();
+
+    expect(mockWriteCount.mock.calls).toEqual([[TODAY, second.id, 1, second.count]]);
+  });
+
+  test("the next day starts at its Fajr", async () => {
+    at("2026-11-17T05:13:00");
+    timesOn("2026-11-16", "2026-11-17", "2026-11-18");
+    await state().syncDay();
+
+    expect(state().progressDay).toBe(TOMORROW);
+  });
+
+  test("finishing both at 01:00 keeps the streak of the day before", async () => {
+    mockBothDone.mockResolvedValue(true);
+    at("2026-11-17T01:00:00");
+    timesOn("2026-11-16", "2026-11-17", "2026-11-18");
+    finish(third);
+    await jest.advanceTimersByTimeAsync(5000);
+
+    expect(mockBothDone).toHaveBeenCalledWith(TODAY);
+    expect(mockStreakDay).toHaveBeenCalledWith(TODAY);
+  });
+
+  test("opening the app at 01:00 waits for the stored times to judge the day", async () => {
+    at("2026-11-17T01:00:00");
+    usePrayerTimesStore.setState({
+      yesterdayTimings: null,
+      todayTimings: null,
+      tomorrowTimings: null,
+    });
+    mockTimesHydrated = false;
+    const started = state().initializeStore();
+    await jest.advanceTimersByTimeAsync(100);
+    expect(mockValidate).not.toHaveBeenCalled();
+
+    timesOn("2026-11-16", "2026-11-17", "2026-11-18");
+    mockTimesHydrated = true;
+    mockTimesHydration.forEach((done) => done());
+    await started;
+
+    expect(mockValidate).toHaveBeenCalledWith(TODAY);
+    expect(mockValidate).not.toHaveBeenCalledWith(TOMORROW);
+  });
+
+  test("stored times that never load leave the streak unjudged at start", async () => {
+    at("2026-11-17T01:00:00");
+    mockTimesHydrated = false;
+    const started = state().initializeStore();
+    await jest.advanceTimersByTimeAsync(6000);
+    await started;
+
+    expect(mockValidate).not.toHaveBeenCalled();
+  });
+
+  test("the streak check on the Athkar tab waits for the stored times", async () => {
+    at("2026-11-17T01:00:00");
+    usePrayerTimesStore.setState({
+      yesterdayTimings: null,
+      todayTimings: null,
+      tomorrowTimings: null,
+    });
+    mockTimesHydrated = false;
+    const checked = state().validateDailyStreak();
+    await jest.advanceTimersByTimeAsync(100);
+    expect(mockValidate).not.toHaveBeenCalled();
+
+    timesOn("2026-11-16", "2026-11-17", "2026-11-18");
+    mockTimesHydrated = true;
+    mockTimesHydration.forEach((done) => done());
+    await checked;
+
+    expect(mockValidate).toHaveBeenCalledWith(TODAY);
+  });
+
+  test("the streak check on the Athkar tab is skipped when times never load", async () => {
+    at("2026-11-17T01:00:00");
+    mockTimesHydrated = false;
+    const checked = state().validateDailyStreak();
+    await jest.advanceTimersByTimeAsync(6000);
+    await checked;
+
+    expect(mockValidate).not.toHaveBeenCalled();
+  });
+
+  test("a reset after Fajr on a held evening zeroes the evening's own day", async () => {
+    useAthkarStore.setState({ currentType: ATHKAR_TYPE.EVENING });
+    at("2026-11-17T06:00:00");
+    timesOn("2026-11-16", "2026-11-17", "2026-11-18");
+    await state().resetProgress();
+    await jest.advanceTimersByTimeAsync(1000);
+
+    expect(mockResetSession).toHaveBeenCalledWith(TODAY, ATHKAR_TYPE.EVENING);
+    expect(mockResetSession).not.toHaveBeenCalledWith(TOMORROW, expect.anything());
+  });
+
+  test("a list change after Fajr on a held evening updates the evening's own day", async () => {
+    at("2026-11-17T06:00:00");
+    timesOn("2026-11-16", "2026-11-17", "2026-11-18");
+    await state().updateAthkarLists(list, []);
+    await jest.advanceTimersByTimeAsync(1000);
+
+    expect(mockTotals).toHaveBeenCalledWith(TODAY);
+    expect(mockTotals).not.toHaveBeenCalledWith(TOMORROW);
+  });
+
+  test("opening the app at 01:00 does not judge the evening missed yet", async () => {
+    at("2026-11-17T01:00:00");
+    timesOn("2026-11-16", "2026-11-17", "2026-11-18");
+    await state().validateDailyStreak();
+
+    expect(mockValidate).toHaveBeenCalledWith(TODAY);
+  });
+
+  // The calendar day and the period's day agree between Fajr and midnight.
+  test("an update during the day keeps that day's counts and place", async () => {
+    at("2026-11-16T10:00:00");
+    tap(second);
+    await state().flushCounts();
+    useAthkarStore.setState({ lastMorningIndex: 1 });
+
+    await state().syncDay();
+    await state().loadTodayProgress();
+
+    expect(state().progressDay).toBe(TODAY);
+    expect(countOf(second)).toBe(1);
+    expect(state().lastMorningIndex).toBe(1);
   });
 });
 

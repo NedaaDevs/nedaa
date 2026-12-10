@@ -11,6 +11,9 @@ export const NOTIFICATION_TYPE = {
   QURAN_REMINDER: "quranReminder",
 } as const;
 
+/** The `type` an Athkar reminder carries in its data. */
+export const ATHKAR_REMINDER_DATA_TYPE = "ATHKAR";
+
 /** The types a single prayer can override; qada has defaults only. */
 export const PRAYER_NOTIFICATION_TYPES = [
   NOTIFICATION_TYPE.PRAYER,

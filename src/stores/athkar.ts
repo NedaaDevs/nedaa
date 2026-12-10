@@ -15,10 +15,10 @@ import { COUNT_WRITE_DELAY_MS } from "@/constants/AthkarSession";
 import { AthkarDB } from "@/services/athkar-db";
 
 // Stores
-import locationStore from "@/stores/location";
 
 // Utils
-import { dateIntToString, getTodayInt } from "@/utils/athkar";
+import { dateIntToString } from "@/utils/athkar";
+import { athkarTimesLoaded, currentAthkarDay } from "@/utils/athkarPeriod";
 import {
   audioOwnsCount,
   createAdvance,
@@ -120,7 +120,8 @@ const placeAt = (type: SessionType, index: number): Partial<AthkarState> => ({
 // Every action that changes the place cancels it.
 const advance = createAdvance();
 
-const today = () => getTodayInt(locationStore.getState().locationDetails.timezone);
+// The evening after midnight still belongs to the day whose Asr opened it.
+const today = () => currentAthkarDay();
 
 /** Queues a count write under the day the counts in memory belong to. */
 const queueCountWrite = (state: AthkarState, athkarId: string) => {
@@ -253,11 +254,12 @@ export const useAthkarStore = create<AthkarStore>()(
         initializeStore: async () => {
           try {
             await AthkarDB.initialize();
-
-            // Validate streak for missed days (real-time check)
-            const tz = locationStore.getState().locationDetails.timezone;
-            const todayInt = getTodayInt(tz);
-            await AthkarDB.validateStreakForToday(todayInt);
+            // The day comes from the stored times: before they load, the clock
+            // would put the night under the next day and break the streak.
+            // Times that never load leave the check to validateDailyStreak.
+            if (await athkarTimesLoaded()) {
+              await AthkarDB.validateStreakForToday(currentAthkarDay());
+            }
 
             // Load streak data from DB (now up-to-date after validation)
             const streakData = await AthkarDB.getStreakData();
@@ -295,8 +297,7 @@ export const useAthkarStore = create<AthkarStore>()(
           // component effects query before onRehydrateStorage finishes table creation
           await AthkarDB.initialize();
 
-          const tz = locationStore.getState().locationDetails.timezone;
-          const todayInt = getTodayInt(tz);
+          const todayInt = currentAthkarDay();
           const state = get();
 
           // Process morning and evening lists separately
@@ -326,8 +327,8 @@ export const useAthkarStore = create<AthkarStore>()(
         },
         // Update athkar lists and sync DB total counts
         updateAthkarLists: async (morningList: Athkar[], eveningList: Athkar[]) => {
-          const tz = locationStore.getState().locationDetails.timezone;
-          const todayInt = getTodayInt(tz);
+          // The day of the counts in memory, which a held tab keeps.
+          const todayInt = get().progressDay ?? today();
 
           // Update store state immediately
           set({
@@ -358,8 +359,7 @@ export const useAthkarStore = create<AthkarStore>()(
 
         // Load today's progress from DB
         loadTodayProgress: async () => {
-          const tz = locationStore.getState().locationDetails.timezone;
-          const todayInt = getTodayInt(tz);
+          const todayInt = currentAthkarDay();
 
           try {
             // A count queued during the reads is not in the rows: write and read again.
@@ -460,8 +460,9 @@ export const useAthkarStore = create<AthkarStore>()(
         // Check and validate streak daily (called when app becomes active)
         validateDailyStreak: async () => {
           try {
-            const tz = locationStore.getState().locationDetails.timezone;
-            const todayInt = getTodayInt(tz);
+            // A streak judged on the clock's day can break for good.
+            if (!(await athkarTimesLoaded())) return;
+            const todayInt = currentAthkarDay();
 
             const validationResult = await AthkarDB.validateStreakForToday(todayInt);
 
@@ -807,8 +808,8 @@ export const useAthkarStore = create<AthkarStore>()(
 
         // Check and update session completion after item completion
         checkAndUpdateSessionCompletion: async (athkarId: string) => {
-          const tz = locationStore.getState().locationDetails.timezone;
-          const todayInt = getTodayInt(tz);
+          // The day the finished counts were made on, even past its end.
+          const todayInt = get().progressDay ?? today();
 
           // Determine session from athkar ID
           const session = athkarId.includes("-morning") ? "morning" : "evening";
@@ -837,8 +838,8 @@ export const useAthkarStore = create<AthkarStore>()(
 
         // Reset progress for current session
         resetProgress: async () => {
-          const tz = locationStore.getState().locationDetails.timezone;
-          const todayInt = getTodayInt(tz);
+          // The day of the counts it zeroes, which a held tab keeps.
+          const todayInt = get().progressDay ?? today();
           const type = get().currentType;
           const session = type === ATHKAR_TYPE.MORNING ? ATHKAR_TYPE.MORNING : ATHKAR_TYPE.EVENING;
           advance.cancel();

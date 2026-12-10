@@ -36,6 +36,7 @@ import { otherTimingTime } from "@/utils/otherTimingCalculations";
 
 // Constants
 import {
+  ATHKAR_REMINDER_DATA_TYPE,
   NOTIFICATION_CHANNEL_ID,
   NOTIFICATION_TYPE,
   OPEN_APP_REMINDER_ID,
@@ -121,7 +122,7 @@ const scheduleAthkarNotifications = async (
           body: t("notification.athkar.morning.body"),
           sound: SYSTEM_SOUND,
           data: {
-            type: "ATHKAR",
+            type: ATHKAR_REMINDER_DATA_TYPE,
             athkarType: ATHKAR_TYPE.MORNING,
             screen: "/(tabs)/athkar",
           },
@@ -156,7 +157,7 @@ const scheduleAthkarNotifications = async (
           body: t("notification.athkar.evening.body"),
           sound: SYSTEM_SOUND,
           data: {
-            type: "ATHKAR",
+            type: ATHKAR_REMINDER_DATA_TYPE,
             athkarType: ATHKAR_TYPE.EVENING,
             screen: "/(tabs)/athkar",
           },

@@ -5,6 +5,7 @@ import { Platform } from "react-native";
 
 import { NOTIFICATION_TYPE } from "@/constants/Notification";
 import { PlatformType } from "@/enums/app";
+import { athkarPeriodHref, isAthkarPeriod } from "@/utils/athkarPeriod";
 import { AppLogger } from "@/utils/appLogger";
 
 const log = AppLogger.create("notifications");
@@ -26,7 +27,10 @@ export const handleNotificationResponse = (response: Notifications.NotificationR
     if (Platform.OS === PlatformType.ANDROID && data?.type === NOTIFICATION_TYPE.PRAYER) {
       stopAthan();
     }
-    if (typeof data?.screen === "string") router.navigate(data.screen as Href);
+    // An Athkar reminder opens its own period, whatever the clock says.
+    if (isAthkarPeriod(data?.athkarType))
+      router.navigate(athkarPeriodHref(data.athkarType, delivery));
+    else if (typeof data?.screen === "string") router.navigate(data.screen as Href);
 
     if (data?.type === NOTIFICATION_TYPE.QURAN_REMINDER) {
       // Required on tap so the reader and content DB stay out of startup.

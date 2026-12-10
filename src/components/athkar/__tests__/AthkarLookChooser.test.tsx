@@ -1,11 +1,11 @@
 import { AccessibilityInfo, Dimensions } from "react-native";
 import { act, screen, userEvent } from "@testing-library/react-native";
 
-import type { getCurrentAthkarPeriod } from "@/utils/athkar";
+import type { AthkarPeriod } from "@/utils/athkarPeriod";
 
 const mockBack = jest.fn();
 const mockNavigate = jest.fn();
-let mockSeedPeriod: ReturnType<typeof getCurrentAthkarPeriod> | null = null;
+let mockSeedPeriod: AthkarPeriod | null = null;
 let mockBehind: string | undefined;
 let mockTabBarInset = 0;
 
@@ -34,7 +34,11 @@ jest.mock("@/services/athkar-db", () => ({
 }));
 jest.mock("@/stores/location", () => ({
   __esModule: true,
-  default: { getState: () => ({ locationDetails: { timezone: "Asia/Riyadh" } }) },
+  default: {
+    getState: () => ({ locationDetails: { timezone: "Asia/Riyadh" } }),
+    subscribe: () => () => {},
+    persist: { hasHydrated: () => true, onFinishHydration: () => () => {} },
+  },
 }));
 jest.mock(
   "expo-sqlite/kv-store",
@@ -63,9 +67,13 @@ jest.mock("@/components/athkar/useAthkarScreenshotSeed", () => ({
 }));
 jest.mock("@/hooks/useInitializeAthkar", () => ({ useInitializeAthkar: () => {} }));
 jest.mock("@/hooks/useTabBarInset", () => ({ useTabBarInset: () => mockTabBarInset }));
-jest.mock("@/utils/athkar", () => ({
-  ...jest.requireActual("@/utils/athkar"),
-  getCurrentAthkarPeriod: () => jest.requireActual("@/constants/Athkar").ATHKAR_TYPE.MORNING,
+jest.mock("@/utils/athkarPeriod", () => ({
+  ...jest.requireActual("@/utils/athkarPeriod"),
+  currentAthkarNow: () => ({
+    period: jest.requireActual("@/constants/Athkar").ATHKAR_TYPE.MORNING,
+    day: 20261210,
+    next: null,
+  }),
 }));
 
 /* eslint-disable import/first -- imports must follow jest.mock hoisting */

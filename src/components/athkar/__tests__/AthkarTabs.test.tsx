@@ -1,3 +1,4 @@
+import type { ReactElement } from "react";
 import { act, screen, userEvent } from "@testing-library/react-native";
 
 import AthkarTabs, { TAB_LABEL_MIN_SCALE } from "@/components/athkar/AthkarTabs";
@@ -9,13 +10,14 @@ import { renderWithTheme } from "@/test-helpers/theme";
 import { collectionHref } from "@/utils/athkarSessionSource";
 import { PLAYER_STATE } from "@/types/athkar-audio";
 
-type Period = typeof ATHKAR_TYPE.MORNING | typeof ATHKAR_TYPE.EVENING;
+import { athkarPlayer } from "@/services/athkar-player";
+import type { AthkarPeriod, AthkarPeriodNow } from "@/utils/athkarPeriod";
 
 const mockStore = {
-  currentType: ATHKAR_TYPE.MORNING as Period,
+  currentType: ATHKAR_TYPE.MORNING as AthkarPeriod,
   setCurrentType: jest.fn(),
   validateDailyStreak: jest.fn(),
-  playerState: PLAYER_STATE.IDLE,
+  playerState: PLAYER_STATE.IDLE as string,
 };
 // The real store opens its database; the tabs read only these four.
 jest.mock("@/stores/athkar", () => ({
@@ -23,11 +25,27 @@ jest.mock("@/stores/athkar", () => ({
     select(mockStore),
 }));
 
-let mockPeriod: Period;
-let mockSeedPeriod: Period | null = null;
-jest.mock("@/utils/athkar", () => ({
-  ...jest.requireActual("@/utils/athkar"),
-  getCurrentAthkarPeriod: () => mockPeriod,
+let mockPeriod: AthkarPeriod;
+let mockNext: { period: AthkarPeriod; at: Date } | null = null;
+let mockSeedPeriod: AthkarPeriod | null = null;
+// A test may read the period from the clock instead.
+let mockReading: (() => AthkarPeriodNow) | null = null;
+const mockTimesChanged = new Set<() => void>();
+jest.mock("@/utils/athkarPeriod", () => ({
+  ...jest.requireActual("@/utils/athkarPeriod"),
+  currentAthkarNow: () => mockReading?.() ?? { period: mockPeriod, day: 20261210, next: mockNext },
+  subscribeAthkarTimes: (onChange: () => void) => {
+    mockTimesChanged.add(onChange);
+    return () => mockTimesChanged.delete(onChange);
+  },
+}));
+let mockCounting = false;
+jest.mock("@/hooks/useAthkarCountInProgress", () => ({
+  useAthkarCountInProgress: () => mockCounting,
+}));
+let mockReturnedAt = 0;
+jest.mock("@/hooks/useAppVisibility", () => ({
+  useAppVisibility: () => ({ isActive: true, becameActiveAt: mockReturnedAt }),
 }));
 jest.mock("@/components/athkar/useAthkarScreenshotSeed", () => ({
   useAthkarLandingScreenshotSeed: () => mockSeedPeriod,
@@ -39,7 +57,11 @@ jest.mock("@/hooks/useAthkarLookChooser", () => ({ useAthkarLookChooser: () => n
 jest.mock("@/hooks/useTabBarInset", () => ({ useTabBarInset: () => 0 }));
 jest.mock("@/services/athkar-player", () => ({ athkarPlayer: { stop: jest.fn() } }));
 const mockPush = jest.fn();
-jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
+let mockFocused = true;
+jest.mock("expo-router", () => ({
+  useRouter: () => ({ push: mockPush }),
+  useIsFocused: () => mockFocused,
+}));
 jest.mock("@/components/athkar/session/AthkarSessionScreen", () => {
   const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
   return { AthkarSessionScreen: () => <Text>session-screen</Text> };
@@ -64,8 +86,14 @@ describe("AthkarTabs", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockPeriod = ATHKAR_TYPE.MORNING;
+    mockNext = null;
+    mockReading = null;
+    mockCounting = false;
+    mockStore.playerState = PLAYER_STATE.IDLE;
     mockSeedPeriod = null;
     mockStore.currentType = ATHKAR_TYPE.MORNING;
+    mockReturnedAt = 0;
+    mockFocused = true;
   });
   afterEach(() => act(() => i18n.changeLanguage(AppLocale.EN)));
 
@@ -179,5 +207,185 @@ describe("AthkarTabs", () => {
 
     expect(mockStore.setCurrentType).toHaveBeenLastCalledWith(ATHKAR_TYPE.EVENING);
     expect(tab("athkar.evening").props.accessibilityState).toMatchObject({ selected: true });
+  });
+
+  describe("when the period changes", () => {
+    // Another screen covers this one, then it shows again.
+    const showAgain = async (rerender: (ui: ReactElement) => Promise<void>) => {
+      mockFocused = false;
+      await rerender(<AthkarTabs />);
+      mockFocused = true;
+      await rerender(<AthkarTabs />);
+    };
+
+    it("moves to the new period when the screen shows again", async () => {
+      const { rerender } = await renderWithTheme(<AthkarTabs />);
+      mockPeriod = ATHKAR_TYPE.EVENING;
+      await showAgain(rerender);
+
+      expect(tab("athkar.evening").props.accessibilityState).toMatchObject({ selected: true });
+      expect(mockStore.setCurrentType).toHaveBeenLastCalledWith(ATHKAR_TYPE.EVENING);
+    });
+
+    it("moves to the new period when the app comes back", async () => {
+      const { rerender } = await renderWithTheme(<AthkarTabs />);
+      mockPeriod = ATHKAR_TYPE.EVENING;
+      mockReturnedAt = 1;
+      await rerender(<AthkarTabs />);
+
+      expect(tab("athkar.evening").props.accessibilityState).toMatchObject({ selected: true });
+    });
+
+    it("keeps a period picked by hand while the period has not changed", async () => {
+      const { rerender } = await renderWithTheme(<AthkarTabs />);
+      await userEvent.press(tab("athkar.evening"));
+      await showAgain(rerender);
+
+      expect(tab("athkar.evening").props.accessibilityState).toMatchObject({ selected: true });
+    });
+
+    it("holds the tab while the screen stays in view", async () => {
+      const { rerender } = await renderWithTheme(<AthkarTabs />);
+      mockPeriod = ATHKAR_TYPE.EVENING;
+      await rerender(<AthkarTabs />);
+
+      expect(tab("athkar.morning").props.accessibilityState).toMatchObject({ selected: true });
+    });
+
+    describe("at the boundary, in view", () => {
+      beforeEach(() => jest.useFakeTimers({ now: new Date("2026-12-10T15:00:00+03:00") }));
+      afterEach(() => jest.useRealTimers());
+      const ASR = new Date("2026-12-10T15:22:00+03:00");
+
+      it("moves when the next period starts", async () => {
+        mockNext = { period: ATHKAR_TYPE.EVENING, at: ASR };
+        await renderWithTheme(<AthkarTabs />);
+        mockPeriod = ATHKAR_TYPE.EVENING;
+        await act(() => jest.advanceTimersByTimeAsync(22 * 60_000));
+
+        expect(tab("athkar.evening").props.accessibilityState).toMatchObject({ selected: true });
+        expect(mockStore.setCurrentType).toHaveBeenLastCalledWith(ATHKAR_TYPE.EVENING);
+      });
+
+      // Morning until Asr by the clock, then evening.
+      const byClock = () => {
+        mockReading = () =>
+          Date.now() < ASR.getTime()
+            ? {
+                period: ATHKAR_TYPE.MORNING,
+                day: 20261210,
+                next: { period: ATHKAR_TYPE.EVENING, at: ASR },
+              }
+            : { period: ATHKAR_TYPE.EVENING, day: 20261210, next: null };
+      };
+
+      it("arms again when the clock is set back under its timer", async () => {
+        byClock();
+        await renderWithTheme(<AthkarTabs />);
+        // The timer fires at 15:12 by the clock, ten minutes short.
+        jest.setSystemTime(new Date("2026-12-10T14:50:00+03:00"));
+        await act(() => jest.advanceTimersByTimeAsync(22 * 60_000));
+        expect(tab("athkar.morning").props.accessibilityState).toMatchObject({ selected: true });
+
+        await act(() => jest.advanceTimersByTimeAsync(10 * 60_000));
+        expect(tab("athkar.evening").props.accessibilityState).toMatchObject({ selected: true });
+      });
+
+      it("reads times that arrive after it opens, and moves at their start", async () => {
+        await renderWithTheme(<AthkarTabs />);
+        byClock();
+        await act(async () => mockTimesChanged.forEach((changed) => changed()));
+        await act(() => jest.advanceTimersByTimeAsync(22 * 60_000));
+
+        expect(tab("athkar.evening").props.accessibilityState).toMatchObject({ selected: true });
+      });
+
+      it("waits for the start itself", async () => {
+        mockNext = { period: ATHKAR_TYPE.EVENING, at: ASR };
+        await renderWithTheme(<AthkarTabs />);
+        mockPeriod = ATHKAR_TYPE.EVENING;
+        await act(() => jest.advanceTimersByTimeAsync(22 * 60_000 - 1));
+
+        expect(tab("athkar.morning").props.accessibilityState).toMatchObject({ selected: true });
+      });
+    });
+
+    it("waits for the audio to end", async () => {
+      mockStore.playerState = PLAYER_STATE.PLAYING;
+      const { rerender } = await renderWithTheme(<AthkarTabs />);
+      mockPeriod = ATHKAR_TYPE.EVENING;
+      await showAgain(rerender);
+      expect(tab("athkar.morning").props.accessibilityState).toMatchObject({ selected: true });
+
+      mockStore.playerState = PLAYER_STATE.IDLE;
+      await rerender(<AthkarTabs />);
+      expect(tab("athkar.evening").props.accessibilityState).toMatchObject({ selected: true });
+      expect(athkarPlayer.stop).not.toHaveBeenCalled();
+    });
+
+    it("waits for a count in progress to end", async () => {
+      mockCounting = true;
+      const { rerender } = await renderWithTheme(<AthkarTabs />);
+      mockPeriod = ATHKAR_TYPE.EVENING;
+      await showAgain(rerender);
+      expect(tab("athkar.morning").props.accessibilityState).toMatchObject({ selected: true });
+
+      mockCounting = false;
+      await rerender(<AthkarTabs />);
+      expect(tab("athkar.evening").props.accessibilityState).toMatchObject({ selected: true });
+    });
+
+    it("keeps My Athkar open", async () => {
+      const { rerender } = await renderWithTheme(<AthkarTabs />);
+      await userEvent.press(tab("athkar.myAthkar"));
+      mockPeriod = ATHKAR_TYPE.EVENING;
+      await showAgain(rerender);
+
+      expect(tab("athkar.myAthkar").props.accessibilityState).toMatchObject({ selected: true });
+    });
+  });
+
+  describe("a reminder tap", () => {
+    it("opens the period the reminder names", async () => {
+      await renderWithTheme(<AthkarTabs opened={{ period: ATHKAR_TYPE.EVENING, key: "a" }} />);
+
+      expect(tab("athkar.evening").props.accessibilityState).toMatchObject({ selected: true });
+      expect(mockStore.setCurrentType).toHaveBeenLastCalledWith(ATHKAR_TYPE.EVENING);
+    });
+
+    it("opens it again for the next reminder, even from My Athkar", async () => {
+      const first = { period: ATHKAR_TYPE.EVENING, key: "a" } as const;
+      const { rerender } = await renderWithTheme(<AthkarTabs opened={first} />);
+      await userEvent.press(tab("athkar.myAthkar"));
+      await rerender(<AthkarTabs opened={{ ...first, key: "b" }} />);
+
+      expect(tab("athkar.evening").props.accessibilityState).toMatchObject({ selected: true });
+    });
+
+    it("stops audio playing on the period it leaves", async () => {
+      mockStore.playerState = PLAYER_STATE.PLAYING;
+      const { rerender } = await renderWithTheme(<AthkarTabs />);
+      await rerender(<AthkarTabs opened={{ period: ATHKAR_TYPE.EVENING, key: "a" }} />);
+
+      expect(tab("athkar.evening").props.accessibilityState).toMatchObject({ selected: true });
+      expect(athkarPlayer.stop).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves audio playing on the period it opens", async () => {
+      mockStore.playerState = PLAYER_STATE.PLAYING;
+      const { rerender } = await renderWithTheme(<AthkarTabs />);
+      await rerender(<AthkarTabs opened={{ period: ATHKAR_TYPE.MORNING, key: "a" }} />);
+
+      expect(athkarPlayer.stop).not.toHaveBeenCalled();
+    });
+
+    it("does not reopen a tap already shown", async () => {
+      const opened = { period: ATHKAR_TYPE.EVENING, key: "a" } as const;
+      const { rerender } = await renderWithTheme(<AthkarTabs opened={opened} />);
+      await userEvent.press(tab("athkar.morning"));
+      await rerender(<AthkarTabs opened={opened} />);
+
+      expect(tab("athkar.morning").props.accessibilityState).toMatchObject({ selected: true });
+    });
   });
 });
