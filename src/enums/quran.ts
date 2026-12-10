@@ -99,6 +99,48 @@ export const ShareCardStyle = {
 // eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
 export type ShareCardStyle = (typeof ShareCardStyle)[keyof typeof ShareCardStyle];
 
+// The shared image's pixel size.
+export const ShareSize = {
+  SQUARE: "square",
+  STORY: "story",
+  WIDE: "wide",
+} as const;
+export type ShareSizeType = (typeof ShareSize)[keyof typeof ShareSize];
+
+// A ready-made background for the flowing-text card, with its text colours.
+export const ShareLook = {
+  CREAM: "cream",
+  WHITE: "white",
+  NIGHT_PAPER: "night-paper",
+  TEAL: "teal",
+  OLIVE: "olive",
+  INDIGO: "indigo",
+  ROSE: "rose",
+  SAGE: "sage",
+  SAND: "sand",
+  DAWN: "dawn",
+  MORNING: "morning",
+  AFTERNOON: "afternoon",
+  SUNSET: "sunset",
+  NIGHT: "night",
+} as const;
+export type ShareLookType = (typeof ShareLook)[keyof typeof ShareLook];
+
+export const ShareLookFamily = {
+  PAPER: "paper",
+  COLOUR: "colour",
+  SKY: "sky",
+} as const;
+export type ShareLookFamilyType = (typeof ShareLookFamily)[keyof typeof ShareLookFamily];
+
+// Nedaa's mark at the card's foot: the name line, the logo, or nothing.
+export const ShareMark = {
+  NAME: "name",
+  LOGO: "logo",
+  HIDDEN: "hidden",
+} as const;
+export type ShareMarkType = (typeof ShareMark)[keyof typeof ShareMark];
+
 // Highlight tag colours — each can be relabelled by the user (e.g. "Memorization").
 export const HighlightColor = {
   RED: "red",
