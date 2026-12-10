@@ -86,7 +86,7 @@ describe("the athkar-collection route", () => {
     mockTitle = "After prayer";
     mockLoaded = true;
     mockFailed = false;
-    mockRetry.mockClear();
+    mockRetry.mockReset();
     mockHold.mockClear();
   });
 
@@ -167,6 +167,40 @@ describe("the athkar-collection route", () => {
       await rerender(<AthkarCollectionRoute />);
       expect(screen.getByText(READER)).toBeOnTheScreen();
       expect(screen.queryByText(HEADER)).toBeNull();
+    });
+  });
+
+  describe("while a retry is loading", () => {
+    const HEADER = `header ${i18n.t("athkar.myAthkar")}`;
+    beforeEach(() => {
+      mockLoaded = false;
+      mockFailed = true;
+      mockTitle = null;
+      // The store clears its failure as the load starts again.
+      mockRetry.mockImplementation(async () => {
+        mockFailed = false;
+      });
+    });
+
+    it("keeps its header and shows the load in the panel's place", async () => {
+      const { rerender } = await renderWithTheme(<AthkarCollectionRoute />);
+      await userEvent.press(screen.getByRole("button", { name: i18n.t("common.retry") }));
+      await rerender(<AthkarCollectionRoute />);
+
+      expect(screen.getByText(HEADER)).toBeOnTheScreen();
+      expect(screen.getByLabelText(i18n.t("athkar.loading.initializing"))).toBeOnTheScreen();
+      expect(screen.queryByText(i18n.t("athkar.session.loadError.title"))).toBeNull();
+    });
+
+    it("shows the error again when the retry fails", async () => {
+      const { rerender } = await renderWithTheme(<AthkarCollectionRoute />);
+      await userEvent.press(screen.getByRole("button", { name: i18n.t("common.retry") }));
+      await rerender(<AthkarCollectionRoute />);
+      mockFailed = true;
+      await rerender(<AthkarCollectionRoute />);
+
+      expect(screen.getByText(i18n.t("athkar.session.loadError.title"))).toBeOnTheScreen();
+      expect(screen.getByText(HEADER)).toBeOnTheScreen();
     });
   });
 
