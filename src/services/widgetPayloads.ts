@@ -14,6 +14,7 @@ import { formatNumberToLocale } from "@/utils/number";
 import { refreshAllWidgets } from "expo-widgets";
 import { reloadAllWidgets } from "expo-widget";
 import { AppLogger } from "@/utils/appLogger";
+import { storedPlace } from "@/hooks/usePlace";
 
 const log = AppLogger.create("widgets");
 
@@ -76,6 +77,17 @@ export const buildRamadanPayload = (args: {
   };
 };
 
+// The city as Today's header names it, for the iOS prayer widget's footer.
+// A failed lookup leaves the footer without a city; the times still sync.
+const widgetCity = (t: TFunction): string => {
+  try {
+    return storedPlace(t, i18n.language).city ?? "";
+  } catch (e) {
+    log.w("Sync", `widget city lookup failed: ${e instanceof Error ? e.message : String(e)}`);
+    return "";
+  }
+};
+
 // Writes Important Days + today's Hijri date + widget config into the DB the
 // Android widgets read. Routed through the app's shared serialized connection
 // (a second handle to nedaa.db NPEs mid-session). Widgets are decoration: any
@@ -92,6 +104,7 @@ export const syncWidgetPayloads = async (): Promise<void> => {
     const h = buildHijriTodayPayload(t, timezone, hijriDaysOffset);
     const ramadan = buildRamadanPayload({ timezone, hijriDaysOffset });
     const useWesternNumerals = usePreferencesStore.getState().useWesternNumerals ? 1 : 0;
+    const city = widgetCity(t);
 
     await sharedDb.run(async (db) => {
       await db.execAsync(
@@ -108,6 +121,7 @@ export const syncWidgetPayloads = async (): Promise<void> => {
         `ALTER TABLE widget_config ADD COLUMN hijriDaysOffset INTEGER`,
         `ALTER TABLE widget_hijri_today ADD COLUMN ramadanStartISO TEXT`,
         `ALTER TABLE widget_hijri_today ADD COLUMN ramadanLength INTEGER`,
+        `ALTER TABLE widget_config ADD COLUMN city TEXT`,
       ]) {
         await db.execAsync(alter).catch(() => {});
       }
@@ -137,8 +151,8 @@ export const syncWidgetPayloads = async (): Promise<void> => {
         // Timezone and Hijri offset travel with the config so widgets key their "today"
         // off the user's location the way the app does, not off the device zone.
         await db.runAsync(
-          `INSERT OR REPLACE INTO widget_config (id, useWesternNumerals, timezone, hijriDaysOffset) VALUES (1, ?, ?, ?)`,
-          [useWesternNumerals, timezone, hijriDaysOffset]
+          `INSERT OR REPLACE INTO widget_config (id, useWesternNumerals, timezone, hijriDaysOffset, city) VALUES (1, ?, ?, ?, ?)`,
+          [useWesternNumerals, timezone, hijriDaysOffset, city]
         );
       });
     });

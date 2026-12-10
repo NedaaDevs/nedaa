@@ -55,6 +55,18 @@ export const useNewestPlace = (): Place => {
   return placeOf({ locationMode, manualLocation, localizedLocation, address }, t, i18n.language);
 };
 
+/** The place the stored times belong to, read outside React. */
+export const storedPlace = (t: TFunction, language: string): Place => {
+  const state = useLocationStore.getState();
+  const { locationMode, manualLocation, localizedLocation, previousPlace } = state;
+  const address = state.locationDetails.address;
+  return placeOf(
+    previousPlace ?? { locationMode, manualLocation, localizedLocation, address },
+    t,
+    language
+  );
+};
+
 /** The place the stored times belong to, in the app's language. */
 export const usePlace = (): Place => {
   const { t, i18n } = useTranslation();

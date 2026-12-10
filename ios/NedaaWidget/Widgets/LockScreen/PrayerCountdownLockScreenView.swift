@@ -189,7 +189,7 @@ struct CircularView: View {
 @available(iOSApplicationExtension 17.0, *)
 func dataToShow(entry: PrayerCountdownEntry, geometry: GeometryProxy, widgetFamily: WidgetFamily) -> some View {
     let fontSize: Double = widgetFamily == WidgetFamily.accessoryCircular ? 0.25 : 0.18
-    let phase = PrayerTimelineUtils.timerPhase(
+    let phase = PrayerTimelineUtils.shownPhase(
         at: entry.date,
         previousPrayer: entry.previousPrayer,
         nextPrayer: entry.nextPrayer,
@@ -343,7 +343,7 @@ struct InlinePrayerView: View {
     var entry: PrayerCountdownEntry
 
     private var phase: PrayerTimelineUtils.TimerPhase {
-        PrayerTimelineUtils.timerPhase(
+        PrayerTimelineUtils.shownPhase(
             at: entry.date,
             previousPrayer: entry.previousPrayer,
             nextPrayer: entry.nextPrayer,

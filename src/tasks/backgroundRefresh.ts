@@ -13,7 +13,7 @@ import { TIMES_FETCH } from "@/constants/PrayerTimes";
 // Services
 import { PrayerTimesDB } from "@/services/db";
 import { BackgroundTaskLog } from "@/services/background-task-log";
-import { syncWidgetSnapshot } from "@/services/widgetSnapshot";
+import { syncWidgetPayloads } from "@/services/widgetPayloads";
 
 // Stores
 import { useNotificationStore } from "@/stores/notification";
@@ -216,9 +216,9 @@ const runBackgroundRefresh = async (): Promise<BackgroundTask.BackgroundTaskResu
     // The top-up keeps an armed alarm, so a moved place's alarms move here.
     if (settles && placeMoved) await moveAlarms(placeRevision);
 
-    // A day with no app launch still gets today's timings onto the Android home screen.
-    // Android-only by construction; iOS widgets read the database and get no reload here.
-    await syncWidgetSnapshot();
+    // A day with no app launch still gets today's times, city and Hijri date onto
+    // the widgets: Android's snapshot file, iOS's shared tables and a reload.
+    await syncWidgetPayloads();
 
     // Reschedule notifications
     try {

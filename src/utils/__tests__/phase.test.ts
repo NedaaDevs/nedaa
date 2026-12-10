@@ -136,3 +136,42 @@ describe("lightSpans", () => {
     expect(lightSpans([])).toBeUndefined();
   });
 });
+
+// The same table drives the iOS widget's rule: src/__tests__/ios-widget-swift-checks.test.ts.
+describe("the shared phase table", () => {
+  type FixtureDay = { date: string; fajr: string; sunrise: string; dhuhr: string } & Record<
+    "asr" | "maghrib" | "isha",
+    string
+  >;
+  type FixtureCase = {
+    name: string;
+    stored?: number[];
+    at: string;
+    phase: string | null;
+    next: string | null;
+  };
+  const table = require("./fixtures/phaseCases.json") as {
+    days: FixtureDay[];
+    cases: FixtureCase[];
+  };
+  const toDay = (d: FixtureDay) =>
+    day(d.date, {
+      [PRAYER_ID.FAJR]: d.fajr,
+      [OTHER_TIMING.SUNRISE]: d.sunrise,
+      [PRAYER_ID.DHUHR]: d.dhuhr,
+      [PRAYER_ID.ASR]: d.asr,
+      [PRAYER_ID.MAGHRIB]: d.maghrib,
+      [PRAYER_ID.ISHA]: d.isha,
+    });
+  // Stored days fill the slots in order, as the store holds them.
+  const slots = (list: DayPrayerTimes[]): StoredDays =>
+    list.length === 1
+      ? { today: list[0] }
+      : { yesterday: list[0], today: list[1], tomorrow: list[2] };
+
+  it.each(table.cases.map((c) => [c.name, c] as const))("%s", (_, c) => {
+    const days = slots((c.stored ?? table.days.map((_d, i) => i)).map((i) => toDay(table.days[i])));
+    expect(phaseAt(at(c.at), days) ?? null).toBe(c.phase);
+    expect(nextPhaseStart(at(c.at), days) ?? null).toEqual(c.next ? at(c.next) : null);
+  });
+});

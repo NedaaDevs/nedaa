@@ -20,7 +20,7 @@ import { useLocationUpdateStore } from "@/stores/locationUpdate";
 import { LocationFixError } from "@/utils/location";
 import { PlatformType } from "@/enums/app";
 import i18n from "@/localization/i18n";
-import { DUBAI_CITY, DUBAI_ZONE, RIYADH_CITY } from "@/test-helpers/place";
+import { DUBAI_CITY, DUBAI_ZONE, JEDDAH_CITY, RIYADH_CITY } from "@/test-helpers/place";
 
 const mockReadLocation = jest.fn();
 const mockLoadPrayerTimes = jest.fn();
@@ -38,9 +38,14 @@ const mockRescheduleAlarms = jest.fn();
 const mockReloadPrayerWidgets = jest.fn();
 // The zone the widget data is written for: the store's at the moment of the write.
 const mockWidgetSyncZones: (string | null)[] = [];
+// The city the widget footer is written with: the one the stored times belong to.
+const mockWidgetSyncCities: (string | undefined)[] = [];
 const mockSyncWidgetPayloads = jest.fn(async () => {
   mockWidgetSyncZones.push(
     jest.requireActual("@/stores/location").useLocationStore.getState().locationDetails.timezone
+  );
+  mockWidgetSyncCities.push(
+    jest.requireActual("@/hooks/usePlace").storedPlace(i18n.t.bind(i18n), "en").city
   );
 });
 
@@ -167,7 +172,49 @@ describe("applyManualLocation", () => {
       await result.current.applyManualLocation(DUBAI_CITY);
     });
 
-    expect(mockWidgetSyncZones).toEqual([DUBAI_ZONE]);
+    expect(mockWidgetSyncZones).toEqual([DUBAI_ZONE, DUBAI_ZONE]);
+  });
+
+  it("writes the new city for the widgets once its times land", async () => {
+    useLocationStore.setState({
+      locationMode: LocationMode.MANUAL,
+      manualLocation: RIYADH_CITY,
+      lastKnownCoords: { latitude: RIYADH_CITY.latitude, longitude: RIYADH_CITY.longitude },
+      previousPlace: null,
+    });
+    // The real load settles the place once its times are read back.
+    mockLoadPrayerTimes.mockImplementation(async () => {
+      const { placeRevision, settlePlace } = useLocationStore.getState();
+      settlePlace(placeRevision);
+      return true;
+    });
+    mockWidgetSyncCities.length = 0;
+    const { result } = await mountHook();
+    await act(async () => {
+      await result.current.applyManualLocation(JEDDAH_CITY);
+    });
+
+    expect(mockWidgetSyncCities).toEqual(["Riyadh", "Jeddah"]);
+  });
+
+  it("schedules the alerts without waiting for the widget write", async () => {
+    // Both writes hang: the alerts and alarms still run, after the times land.
+    const hang = () => new Promise<void>(() => {});
+    mockSyncWidgetPayloads.mockImplementationOnce(hang).mockImplementationOnce(hang);
+    const { result } = await mountHook();
+    await act(async () => {
+      await result.current.applyManualLocation(RIYADH_CITY);
+    });
+
+    expect(mockSyncWidgetPayloads).toHaveBeenCalledTimes(2);
+    expect(mockScheduleNotifications).toHaveBeenCalled();
+    expect(mockRescheduleAlarms).toHaveBeenCalled();
+    expect(mockLoadPrayerTimes.mock.invocationCallOrder[0]).toBeLessThan(
+      mockSyncWidgetPayloads.mock.invocationCallOrder[1]
+    );
+    expect(mockSyncWidgetPayloads.mock.invocationCallOrder[1]).toBeLessThan(
+      mockScheduleNotifications.mock.invocationCallOrder[0]
+    );
   });
 
   it("rewrites the widgets' Hijri data when the prayer times fail to load", async () => {

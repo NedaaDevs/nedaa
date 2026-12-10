@@ -67,6 +67,9 @@ const runUpdate = (start: UpdateStart): Promise<UpdateResult> =>
     });
     // Notifications read the stored days, which a failed load leaves stale.
     if (times === STEP_OUTCOME.FAILED) return;
+    // The times now belong to the new place, so the widgets' city follows them.
+    // Not awaited: alerts never wait on a widget write, which logs its own failure.
+    void syncWidgetPayloads();
     await runStep(UPDATE_STEP.NOTIFICATIONS, async () =>
       notificationsOutcome(await useNotificationStore.getState().scheduleAllNotifications())
     );

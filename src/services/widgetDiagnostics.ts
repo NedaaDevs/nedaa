@@ -45,6 +45,11 @@ export const logWidgetReloadModule = (loadError: Error | null): void => {
   log.e("Module", "expo-widget native module missing — widget reloads are no-ops", loadError);
 };
 
+// A native reload that throws is skipped; the on-device log keeps the cause.
+export const logWidgetReloadError = (method: string, error: unknown): void => {
+  log.w("Reload", `${method} failed: ${error instanceof Error ? error.message : String(error)}`);
+};
+
 export const logLaunchWidgetAttachContext = (): void => {
   if (Platform.OS === PlatformType.IOS) {
     logWidgetReloadModule(getWidgetModuleLoadError());
