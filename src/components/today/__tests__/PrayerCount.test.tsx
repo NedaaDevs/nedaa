@@ -1,6 +1,9 @@
-import { act, screen } from "@testing-library/react-native";
+import { act, screen, userEvent } from "@testing-library/react-native";
 
-import { PRAYER_COUNT_SIZE, PrayerCount } from "@/components/today/PrayerCount";
+import config from "../../../../tamagui.config";
+
+import { PRAYER_COUNT_PART, PRAYER_COUNT_SIZE, PrayerCount } from "@/components/today/PrayerCount";
+import { COUNTDOWN_PART } from "@/components/ui/countdown";
 import { COUNT_AXIS, type CountAxis } from "@/constants/Countdown";
 import { RAMADAN_MONTH } from "@/constants/Hijri";
 import { PRAYER_ID } from "@/constants/Prayer";
@@ -10,6 +13,7 @@ import { useAppStore } from "@/stores/app";
 import { gregorianOf } from "@/test-helpers/hijriCalendarModel";
 import { renderWithTheme } from "@/test-helpers/theme";
 import type { FocusCount } from "@/utils/focusCount";
+import { spokenDuration } from "@/utils/spokenDuration";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@/utils/date", () => ({
@@ -34,10 +38,72 @@ const renderIn = async (locale: AppLocale) => {
   useAppStore.setState({ locale });
   const name = i18n.t("prayerTimes.asr");
   await renderWithTheme(
-    <PrayerCount count={COUNT} countedName={name} size={PRAYER_COUNT_SIZE.HERO} openKey={0} />
+    <PrayerCount
+      count={COUNT}
+      countedName={name}
+      size={PRAYER_COUNT_SIZE.HERO}
+      openKey={0}
+      onFlip={jest.fn()}
+    />
   );
   return name;
 };
+
+// One flip pattern for Today's hero and the prayer sheet.
+describe("PrayerCount's flip row", () => {
+  beforeEach(() => useAppStore.setState({ locale: AppLocale.EN }));
+
+  it("is a button under the figure that speaks the count and flips it", async () => {
+    const onFlip = jest.fn();
+    await renderWithTheme(
+      <PrayerCount
+        count={COUNT}
+        countedName={i18n.t("prayerTimes.asr")}
+        size={PRAYER_COUNT_SIZE.SHEET}
+        openKey={0}
+        onFlip={onFlip}
+      />
+    );
+    const spokenCount = i18n.t("a11y.today.untilSpoken", {
+      prayer: i18n.t("prayerTimes.asr"),
+      duration: spokenDuration(COUNT, i18n.t),
+    });
+
+    const button = screen.getByRole("button", { name: spokenCount });
+    expect(button).toBe(screen.getByTestId(PRAYER_COUNT_PART.FLIP));
+    expect(button.props.accessibilityHint).toBe(i18n.t("a11y.today.flipHint"));
+    expect(button).toHaveStyle({ minHeight: 44 });
+    // The button says the count, so the figure is not read a second time.
+    expect(screen.queryByTestId(COUNTDOWN_PART.ROW)).not.toBeOnTheScreen();
+
+    await userEvent.setup().press(button);
+    expect(onFlip).toHaveBeenCalledTimes(1);
+  });
+
+  // The edge is the only sign of a button; the plain border falls under 3:1.
+  it.each([
+    ["the hero, on the sky", PRAYER_COUNT_SIZE.HERO, "mutedSky"],
+    ["the sheet", PRAYER_COUNT_SIZE.SHEET, "muted"],
+  ] as const)("draws its edge in the caption's ink on %s", async (_where, size, ink) => {
+    await renderWithTheme(
+      <PrayerCount
+        count={COUNT}
+        countedName={i18n.t("prayerTimes.asr")}
+        size={size}
+        openKey={0}
+        onFlip={jest.fn()}
+      />
+    );
+
+    const edge = config.themes.light[ink].val;
+    expect(screen.getByTestId(PRAYER_COUNT_PART.FLIP)).toHaveStyle({
+      borderTopColor: edge,
+      borderRightColor: edge,
+      borderBottomColor: edge,
+      borderLeftColor: edge,
+    });
+  });
+});
 
 describe("PrayerCount's caption for the prayer named above it", () => {
   afterAll(() => i18n.changeLanguage(AppLocale.EN));
@@ -75,7 +141,13 @@ describe("PrayerCount's caption in Ramadan", () => {
   const captionFor = async (count: FocusCount, offset = 0) => {
     useAppStore.setState({ locale: AppLocale.EN, hijriDaysOffset: offset });
     await renderWithTheme(
-      <PrayerCount count={count} countedName="" size={PRAYER_COUNT_SIZE.HERO} openKey={0} />
+      <PrayerCount
+        count={count}
+        countedName=""
+        size={PRAYER_COUNT_SIZE.HERO}
+        openKey={0}
+        onFlip={jest.fn()}
+      />
     );
   };
 

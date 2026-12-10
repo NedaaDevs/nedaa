@@ -1,13 +1,13 @@
 import type { ComponentProps } from "react";
 import { AppState, type AppStateStatus } from "react-native";
-import { act, fireEvent, screen, userEvent, within } from "@testing-library/react-native";
+import { act, screen, userEvent, within } from "@testing-library/react-native";
 import { withTiming } from "react-native-reanimated";
 
 import { FOCUS_COUNTDOWN_PART, FocusCountdown } from "@/components/today/FocusCountdown";
+import { PRAYER_COUNT_PART } from "@/components/today/PrayerCount";
 import config from "../../../../tamagui.config";
 import { COUNTDOWN_PART } from "@/components/ui/countdown";
 import { ROLE_RATIO } from "@/components/ui/text/sizing";
-import { A11Y_ACTION } from "@/constants/Accessibility";
 import { APP_STATE } from "@/constants/AppState";
 import { FOCUS_LAYOUT } from "@/constants/Countdown";
 import { RAMADAN_MONTH } from "@/constants/Hijri";
@@ -66,6 +66,9 @@ const inRamadan = () => {
     .mockReturnValue({ year: 1448, month: RAMADAN_MONTH, day: 14 });
 };
 
+/** The caption row under the figure, the one way to flip it. */
+const flipButton = () => screen.getByTestId(PRAYER_COUNT_PART.FLIP);
+
 /** The spoken figure at 14:02, 1 hour 18 minutes before Asr. */
 const untilAsr = () =>
   i18n.t("a11y.today.untilSpoken", {
@@ -110,45 +113,31 @@ describe("FocusCountdown", () => {
   it("starts the caption at the figure's start edge", async () => {
     await renderAt("2026-09-23", "14:02");
 
-    expect(screen.getByLabelText(untilAsr())).toHaveStyle({ alignItems: "flex-start" });
+    expect(screen.getByTestId(PRAYER_COUNT_PART.ROOT)).toHaveStyle({ alignItems: "flex-start" });
   });
 
-  it("names the next prayer on a button that flips the figure", async () => {
+  // One flip pattern with the prayer sheet: the caption row, not the name.
+  it("flips the figure from the caption row, which speaks the whole count", async () => {
     await renderAt("2026-09-23", "14:02");
 
-    const button = screen.getByRole("togglebutton", { name: name("prayerTimes.asr") });
-    expect(button.props.accessibilityState).toMatchObject({ checked: false });
-    expect(button.props.accessibilityHint).toBe(name("a11y.today.showElapsed"));
+    const button = screen.getByRole("button", { name: untilAsr() });
+    expect(button).toBe(flipButton());
+    expect(button.props.accessibilityHint).toBe(name("a11y.today.flipHint"));
+    expect(screen.queryByRole("togglebutton")).not.toBeOnTheScreen();
   });
 
-  // The name alone is the toggle: no mark beside it, the flip one tap away.
-  it("draws the name alone on its toggle, with no swap mark", async () => {
+  it("draws the prayer name as plain text, not a control", async () => {
     await renderAt("2026-09-23", "14:02");
-    const button = screen.getByRole("togglebutton", { name: name("prayerTimes.asr") });
 
-    expect(button.children).toEqual([screen.getByText(name("prayerTimes.asr"))]);
-  });
-
-  it("flips the figure from the screen reader's activate action", async () => {
-    await renderAt("2026-09-23", "14:10");
-    const button = screen.getByRole("togglebutton", { name: name("prayerTimes.asr") });
-
-    expect(button.props.accessibilityActions).toEqual([{ name: A11Y_ACTION.ACTIVATE }]);
-    await act(() =>
-      fireEvent(button, "accessibilityAction", {
-        nativeEvent: { actionName: A11Y_ACTION.ACTIVATE },
-      })
+    // Neither the name nor anything holding it is pressable.
+    let node: ReturnType<typeof screen.getByText> | null = screen.getByText(
+      name("prayerTimes.asr")
     );
-
-    expect(
-      screen.getAllByText(
-        i18n.t("today.focus.since", { prayer: name("prayerTimes.dhuhr") }),
-        hidden
-      ).length
-    ).toBeGreaterThan(0);
-    expect(
-      screen.getByRole("togglebutton", { name: name("prayerTimes.asr") }).props.accessibilityState
-    ).toMatchObject({ checked: true });
+    while (node) {
+      expect(node.props.accessibilityRole).not.toBe("button");
+      expect(node.props.onPress).toBeUndefined();
+      node = node.parent;
+    }
   });
 
   // Level 1: the name and the figure at full ink; the label above in accent.
@@ -196,7 +185,7 @@ describe("FocusCountdown", () => {
     await renderAt("2026-09-23", "14:10");
     const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
 
-    await user.press(screen.getByRole("togglebutton", { name: name("prayerTimes.asr") }));
+    await user.press(flipButton());
 
     expect(
       screen.getAllByText(
@@ -204,9 +193,7 @@ describe("FocusCountdown", () => {
         hidden
       ).length
     ).toBeGreaterThan(0);
-    const button = screen.getByRole("togglebutton", { name: name("prayerTimes.asr") });
-    expect(button.props.accessibilityState).toMatchObject({ checked: true });
-    expect(button.props.accessibilityHint).toBe(name("a11y.today.showRemaining"));
+    expect(flipButton().props.accessibilityHint).toBe(name("a11y.today.flipHint"));
   });
 
   // For a while after its time comes in, the prayer is named and counted up from.
@@ -214,7 +201,7 @@ describe("FocusCountdown", () => {
     await renderAt("2026-09-23", "15:32");
 
     expect(screen.getByText(i18n.t("today.focus.current"))).toBeTruthy();
-    expect(screen.getByRole("togglebutton", { name: name("prayerTimes.asr") })).toBeTruthy();
+    expect(screen.getByText(name("prayerTimes.asr"))).toBeTruthy();
     expect(screen.getAllByText(i18n.t("today.focus.sinceAthan"), hidden).length).toBeGreaterThan(0);
   });
 
@@ -222,17 +209,17 @@ describe("FocusCountdown", () => {
     await renderAt("2026-09-23", "15:32");
     const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
 
-    await user.press(screen.getByRole("togglebutton", { name: name("prayerTimes.asr") }));
+    await user.press(flipButton());
 
     expect(screen.getByText(i18n.t("today.focus.next"))).toBeTruthy();
-    expect(screen.getByRole("togglebutton", { name: name("prayerTimes.maghrib") })).toBeTruthy();
+    expect(screen.getByText(name("prayerTimes.maghrib"))).toBeTruthy();
   });
 
   // The prayer list names Friday's Dhuhr as Jumuah; the focus block agrees.
   it("names Dhuhr as Jumuah on a Friday", async () => {
     await renderAt("2026-09-25", "10:00");
 
-    expect(screen.getByRole("togglebutton", { name: name("prayerTimes.jumuah") })).toBeTruthy();
+    expect(screen.getByText(name("prayerTimes.jumuah"))).toBeTruthy();
   });
 
   describe("with seconds", () => {
@@ -274,7 +261,7 @@ describe("FocusCountdown", () => {
     jest.mocked(withTiming).mockClear();
     const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
 
-    await user.press(screen.getByRole("togglebutton", { name: name("prayerTimes.asr") }));
+    await user.press(flipButton());
 
     expect(withTiming).toHaveBeenCalled();
   });
@@ -341,7 +328,7 @@ describe("FocusCountdown", () => {
         flexDirection: "column",
         alignItems: "center",
       });
-      expect(screen.getByLabelText(untilAsr())).toHaveStyle({ alignItems: "center" });
+      expect(screen.getByTestId(PRAYER_COUNT_PART.ROOT)).toHaveStyle({ alignItems: "center" });
       expect(screen.getByText(i18n.t("today.focus.next"))).toHaveStyle({ textAlign: "center" });
       expect(screen.getByText(name("prayerTimes.asr"))).toHaveStyle({ textAlign: "center" });
     });
@@ -352,21 +339,15 @@ describe("FocusCountdown", () => {
       expect(screen.getByTestId(FOCUS_COUNTDOWN_PART.ROW)).toHaveStyle({ flexDirection: "row" });
     });
 
-    it("flips the figure from a tap and from the screen reader", async () => {
+    it("flips the figure there and back", async () => {
       await renderAt("2026-09-23", "14:10", { layout: FOCUS_LAYOUT.CENTRED });
       const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
       const since = i18n.t("today.focus.since", { prayer: name("prayerTimes.dhuhr") });
 
-      await user.press(screen.getByRole("togglebutton", { name: name("prayerTimes.asr") }));
+      await user.press(flipButton());
       expect(screen.getAllByText(since, hidden).length).toBeGreaterThan(0);
 
-      await act(() =>
-        fireEvent(
-          screen.getByRole("togglebutton", { name: name("prayerTimes.asr") }),
-          "accessibilityAction",
-          { nativeEvent: { actionName: A11Y_ACTION.ACTIVATE } }
-        )
-      );
+      await user.press(flipButton());
       expect(screen.queryAllByText(since, hidden)).toHaveLength(0);
     });
 
