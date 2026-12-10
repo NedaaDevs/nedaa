@@ -6,6 +6,7 @@ import * as Location from "@/adapters/location";
 // Types
 import {
   initialLocationDetails,
+  type Address,
   type Coords,
   type LocationDetails,
   type ManualLocation,
@@ -40,8 +41,9 @@ import {
   type NameSourceValue,
 } from "@/enums/location";
 import type { ReverseGeocodeParams, ReverseGeocodeResponse } from "@/types/geocode";
-import type { ErrorResponse } from "@/types/api";
+import type { ErrorResponse, RequestOptions } from "@/types/api";
 import type { CitySearchResult } from "@/types/cities";
+import type { AppLocale } from "@/enums/app";
 
 // Stores
 import appStore from "@/stores/app";
@@ -64,7 +66,7 @@ import { CitiesDB } from "@/services/cities-db";
 import { trustedCityNear } from "@/utils/cityCheck/cityNear";
 import { cityForDevice } from "@/utils/cityCheck/deviceCity";
 import { countryCodeOf, toPlaceMark } from "@/utils/cityCheck/marks";
-import { resolveLocalizedName } from "@/utils/cities";
+import { hasNamesIn, resolveLocalizedName } from "@/utils/cities";
 import { errorText } from "@/utils/errorText";
 import { IS_SCREENSHOT_MODE } from "@/screenshot-mode/flag";
 
@@ -151,6 +153,55 @@ const rowNames = (row: CitySearchResult, locale: string) => ({
   city: resolveLocalizedName(row.name, row.names, locale),
 });
 
+/** A write of the place's name and the language it is in. */
+type NameWrite = Pick<LocationStore, "localizedLocation" | "localizedLocale">;
+
+/** A row's names in `locale`; without them in it, the English ones, unstamped. */
+const rowNamed = (row: CitySearchResult, locale = appStore.getState().locale): NameWrite => ({
+  localizedLocation: rowNames(row, locale),
+  localizedLocale: hasNamesIn(row, locale) ? locale : null,
+});
+
+/** Device names, in whatever language the device geocoder gave them. */
+const deviceNamed = (address: Address | null): NameWrite => ({
+  localizedLocation: { city: address?.city ?? "", country: address?.country ?? "" },
+  localizedLocale: null,
+});
+
+// One lookup per language and place at a time; start and a return can land together.
+let nameLookup: { locale: AppLocale; revision: number; done: Promise<boolean> } | null = null;
+
+/** A name lookup's language and place; the previous place keys apart from the current one. */
+const nameKey = (locale: AppLocale, revision: number, previous = false) =>
+  `${locale}:${revision}${previous ? ":previous" : ""}`;
+
+/** A background name lookup: a failure shows no banner. */
+const QUIET: RequestOptions = { quiet: true };
+
+/** Whether `record` draws its name from the list in `locale`, with no lookup to make. */
+const listNames = (
+  record: Pick<PlaceRecord, "locationMode" | "manualLocation">,
+  locale: AppLocale
+): boolean =>
+  record.locationMode === LocationMode.MANUAL &&
+  record.manualLocation !== null &&
+  hasNamesIn(record.manualLocation, locale);
+
+/** The names at a point in `locale`: the list's row, else the server's; null when neither has them. */
+const namesAt = async (
+  coords: PlaceRecord["coords"],
+  locale: AppLocale,
+  reverseGeocode: LocationStore["reverseGeocode"]
+): Promise<Address | null> => {
+  const row = await cityForDevice(coords);
+  if (row && hasNamesIn(row, locale)) return rowNames(row, locale);
+  const answer = await reverseGeocode(
+    { lat: coords.latitude, lng: coords.longitude, locale },
+    QUIET
+  ).catch(() => null);
+  return answer ? { city: answer.city, country: answer.countryName } : null;
+};
+
 /** The write of a device point named by a city row. */
 const rowPlaceWrite = (
   state: LocationStore,
@@ -168,7 +219,7 @@ const rowPlaceWrite = (
     countryCode: countryCodeOf(row.countryCode),
     isLoading: false,
   },
-  localizedLocation: rowNames(row, appStore.getState().locale),
+  ...rowNamed(row),
   lastKnownCoords: { latitude: coords.latitude, longitude: coords.longitude },
 });
 
@@ -186,6 +237,8 @@ export type LocationStore = {
     country: string;
     city: string;
   };
+  /** The language `localizedLocation` is in; null when unknown. */
+  localizedLocale: AppLocale | null;
   isLocationPermissionGranted: boolean;
   isGettingLocation: boolean;
   lastKnownCoords: Coords | null;
@@ -209,8 +262,19 @@ export type LocationStore = {
    * again. Resolves false when it writes nothing.
    */
   applyCityCandidate: (candidate: CityCandidate) => Promise<boolean>;
-  reverseGeocode: (params: ReverseGeocodeParams) => Promise<ReverseGeocodeResponse>;
+  reverseGeocode: (
+    params: ReverseGeocodeParams,
+    options?: RequestOptions
+  ) => Promise<ReverseGeocodeResponse>;
   updateAddressTranslation: () => Promise<boolean>;
+  /**
+   * Looks the place's name, and a held previous place's, up again when it is
+   * not in the app's language. A failed lookup is not asked again this
+   * session unless `retry` is set: a language switch or a returned connection.
+   */
+  refreshPlaceName: (options?: { retry?: boolean }) => Promise<boolean>;
+  /** Name lookups that failed this session, as `nameKey`s; not persisted. */
+  nameMisses: readonly string[];
   /** The place's zone, as the times fetched for it state. */
   setTimezone: (tz: string) => void;
   offerCity: (candidate: CityCandidate, reasons: CityCheckOfferReason[]) => void;
@@ -253,6 +317,7 @@ const placeRecordOf = (state: LocationStore): PlaceRecord | null => {
     fixedAt: fix?.at ?? null,
     countryCode: state.locationDetails.countryCode,
     localizedLocation: state.localizedLocation,
+    localizedLocale: state.localizedLocale,
     locationMode: state.locationMode,
     manualLocation: state.manualLocation,
     manualLocationChosenAt: state.manualLocationChosenAt,
@@ -315,6 +380,7 @@ const readDevicePlace = (
           rowPlaceWrite(state, row, location.coords, { source, at: location.timestamp })
         );
         log.i("Name", NameSource.CITY_ROW);
+        void get().refreshPlaceName();
         return NameSource.CITY_ROW;
       }
       log.i("Name", NameSource.DEVICE);
@@ -349,22 +415,11 @@ const readDevicePlace = (
           longitude: location.coords.longitude,
         },
         // A new city's own name shows until its translation lands.
-        ...(address?.city === state.locationDetails.address?.city
-          ? {}
-          : {
-              localizedLocation: {
-                city: address?.city ?? "",
-                country: address?.country ?? "",
-              },
-            }),
+        ...(address?.city === state.locationDetails.address?.city ? {} : deviceNamed(address)),
       }));
 
       // Update the localized address in the background
-      get()
-        .updateAddressTranslation()
-        .catch((error) => {
-          log.w("Geocode", `address translation failed: ${errorText(error)}`);
-        });
+      void get().refreshPlaceName();
       return NameSource.DEVICE;
     } catch (error) {
       const cause = error instanceof Error ? error : new Error("Failed to update location");
@@ -391,6 +446,8 @@ export const useLocationStore = create<LocationStore>()(
         previousPlace: null,
         placeRevision: 0,
         localizedLocation: { country: "", city: "" },
+        localizedLocale: null,
+        nameMisses: [],
         isLocationPermissionGranted: false,
         isGettingLocation: false,
         lastKnownCoords: null,
@@ -457,17 +514,19 @@ export const useLocationStore = create<LocationStore>()(
                   isLocationPermissionGranted: true,
                 }));
                 log.i("Name", NameSource.CITY_ROW);
+                void get().refreshPlaceName();
                 return;
               }
 
               const geocodedAddress = (await deviceAddressAt(location.coords)).address;
 
               // Get localized version
+              const asked = appStore.getState().locale;
               const localizedGeocode = await get()
                 .reverseGeocode({
                   lat: location.coords.latitude,
                   lng: location.coords.longitude,
-                  locale: appStore.getState().locale,
+                  locale: asked,
                 })
                 .catch((error) => {
                   log.w("Geocode", `localized address failed: ${errorText(error)}`);
@@ -503,12 +562,22 @@ export const useLocationStore = create<LocationStore>()(
                     localizedGeocode?.countryName || geocodedAddress?.country || PLACE_UNKNOWN,
                   city: localizedGeocode?.city || geocodedAddress?.city || PLACE_UNKNOWN,
                 },
+                // Without the server's answer the names are the device's.
+                localizedLocale: localizedGeocode ? asked : null,
                 lastKnownCoords: {
                   latitude: location.coords.latitude,
                   longitude: location.coords.longitude,
                 },
                 isLocationPermissionGranted: true,
               }));
+              // The failed ask counts as this session's one attempt.
+              if (!localizedGeocode) {
+                set((state) => ({
+                  nameMisses: [...state.nameMisses, nameKey(asked, state.placeRevision)],
+                }));
+              }
+              // A language switch during the ask was dropped with the old place.
+              void get().refreshPlaceName();
             } catch (error) {
               const cause =
                 error instanceof Error ? error : new Error("Failed to initialize location");
@@ -541,18 +610,16 @@ export const useLocationStore = create<LocationStore>()(
           const address = get().locationDetails.address;
           // The chosen city's name would stand until the translated name lands;
           // a row's name is already in the app's language.
-          const rowNamed = named === NameSource.CITY_ROW;
+          const namedByRow = named === NameSource.CITY_ROW;
           set({
             locationMode: LocationMode.DEVICE,
             manualLocation: null,
             manualLocationChosenAt: null,
-            ...(rowNamed
-              ? {}
-              : {
-                  localizedLocation: { city: address?.city ?? "", country: address?.country ?? "" },
-                }),
+            ...(namedByRow ? {} : deviceNamed(address)),
           });
           log.i("Device", "device location adopted over the chosen city");
+          // The read's own refresh ran while the chosen city still stood.
+          void get().refreshPlaceName();
         },
 
         applyCityCandidate: async (candidate) => {
@@ -624,17 +691,10 @@ export const useLocationStore = create<LocationStore>()(
               longitude: candidate.point.longitude,
             },
             // Without a row, the device's names show until the translation lands.
-            localizedLocation: row
-              ? rowNames(row, locale)
-              : { country: address?.country ?? "", city: address?.city ?? "" },
+            ...(row ? rowNamed(row, locale) : deviceNamed(address)),
           }));
           log.i("Candidate", `offered city applied (${row ? "city row" : "device names"})`);
-          if (row) return true;
-          get()
-            .updateAddressTranslation()
-            .catch(() => {
-              log.w("Geocode", "address translation failed");
-            });
+          void get().refreshPlaceName();
           return true;
         },
 
@@ -670,27 +730,25 @@ export const useLocationStore = create<LocationStore>()(
           const location = get().locationDetails;
           const asked = appStore.getState().locale;
           const revision = get().placeRevision;
+          const device = get().locationMode === LocationMode.DEVICE;
 
           // Only the device's place is named from the list; a chosen city keeps its own.
-          const row =
-            get().locationMode === LocationMode.DEVICE
-              ? await cityForDevice(location.coords)
-              : null;
-          if (row) {
+          const row = device ? await cityForDevice(location.coords) : null;
+          // A row without the language's names leaves the name to the server.
+          if (row && hasNamesIn(row, asked)) {
             if (appStore.getState().locale !== asked) return false;
             if (get().placeRevision !== revision) return false;
             // A language change only renames; the zone stays the times' own.
-            set({ localizedLocation: rowNames(row, asked) });
+            set(rowNamed(row, asked));
             log.i("Name", NameSource.CITY_ROW);
             return true;
           }
 
           const geocodeAdd = await get()
-            .reverseGeocode({
-              lat: location.coords.latitude,
-              lng: location.coords.longitude,
-              locale: asked,
-            })
+            .reverseGeocode(
+              { lat: location.coords.latitude, lng: location.coords.longitude, locale: asked },
+              QUIET
+            )
             .catch(() => {
               log.w("Geocode", "address translation failed");
             });
@@ -708,10 +766,11 @@ export const useLocationStore = create<LocationStore>()(
                 country: geocodeAdd.countryName,
                 city: geocodeAdd.city,
               },
-              locationDetails: {
-                ...get().locationDetails,
-                timezone: geocodeAdd.timezone,
-              },
+              localizedLocale: asked,
+              // A row or a chosen city already holds the zone; a rename keeps it.
+              ...(device && !row
+                ? { locationDetails: { ...get().locationDetails, timezone: geocodeAdd.timezone } }
+                : {}),
             });
             return true;
           }
@@ -719,13 +778,78 @@ export const useLocationStore = create<LocationStore>()(
           return false;
         },
 
-        reverseGeocode: async (params) => {
-          try {
-            const response = await geocodeApi.reverseGeocode({
-              lat: params.lat,
-              lng: params.lng,
-              locale: params.locale,
+        refreshPlaceName: ({ retry = false } = {}) => {
+          // Seeded names stay as seeded.
+          if (IS_SCREENSHOT_MODE) return Promise.resolve(false);
+          const state = get();
+          const locale = appStore.getState().locale;
+          const revision = state.placeRevision;
+          if (nameLookup?.locale === locale && nameLookup.revision === revision) {
+            return nameLookup.done;
+          }
+          const asks = (key: string) => retry || !state.nameMisses.includes(key);
+          const miss = (key: string) => set((now) => ({ nameMisses: [...now.nameMisses, key] }));
+          // The lookup's answer still names this place in this language.
+          const current = () =>
+            appStore.getState().locale === locale && get().placeRevision === revision;
+
+          const currentKey = nameKey(locale, revision);
+          const namesCurrent =
+            state.localizedLocale !== locale &&
+            state.lastKnownCoords !== null &&
+            !listNames(state, locale) &&
+            asks(currentKey);
+          const previous = state.previousPlace;
+          const previousKey = nameKey(locale, revision, true);
+          const namesPrevious =
+            previous !== null &&
+            // A first launch holds a record with no name to rename.
+            Boolean(previous.localizedLocation.city || previous.localizedLocation.country) &&
+            previous.localizedLocale !== locale &&
+            !listNames(previous, locale) &&
+            asks(previousKey);
+          if (!namesCurrent && !namesPrevious) return Promise.resolve(false);
+
+          const renameCurrent = async () => {
+            if (!namesCurrent) return false;
+            const named = await get().updateAddressTranslation();
+            if (!named && current() && get().localizedLocale !== locale) miss(currentKey);
+            return named;
+          };
+          // A held previous place still names the times shown; it is renamed apart.
+          const renamePrevious = async () => {
+            if (!namesPrevious) return;
+            const names = await namesAt(previous.coords, locale, get().reverseGeocode);
+            if (!current() || get().previousPlace !== previous) return;
+            if (!names) return miss(previousKey);
+            set({
+              previousPlace: { ...previous, localizedLocation: names, localizedLocale: locale },
             });
+          };
+
+          const lookup = {
+            locale,
+            revision,
+            done: Promise.all([renameCurrent(), renamePrevious()])
+              .then(([named]) => named)
+              .catch((error) => {
+                log.w("Geocode", `address translation failed: ${errorText(error)}`);
+                return false;
+              })
+              .finally(() => {
+                if (nameLookup === lookup) nameLookup = null;
+              }),
+          };
+          nameLookup = lookup;
+          return lookup.done;
+        },
+
+        reverseGeocode: async (params, options) => {
+          try {
+            const response = await geocodeApi.reverseGeocode(
+              { lat: params.lat, lng: params.lng, locale: params.locale },
+              options
+            );
 
             if (!response.success) {
               throw response as ErrorResponse;
@@ -802,6 +926,7 @@ export const useLocationStore = create<LocationStore>()(
               isLoading: false,
             },
             localizedLocation: previous.localizedLocation,
+            localizedLocale: previous.localizedLocale ?? null,
             lastKnownCoords: {
               latitude: previous.coords.latitude,
               longitude: previous.coords.longitude,
@@ -856,10 +981,12 @@ export const useLocationStore = create<LocationStore>()(
               isLoading: false,
             },
             localizedLocation: { country: location.country.name, city: location.name },
+            localizedLocale: null,
             cityOffer: null,
             lastKnownCoords: { latitude: location.latitude, longitude: location.longitude },
           }));
           log.i("Manual", "manual location set");
+          void get().refreshPlaceName();
         },
 
         clearManualLocation: () => {
@@ -879,6 +1006,7 @@ export const useLocationStore = create<LocationStore>()(
         partialize: (state) => ({
           locationDetails: state.locationDetails,
           localizedLocation: state.localizedLocation,
+          localizedLocale: state.localizedLocale,
           lastKnownCoords: state.lastKnownCoords,
           isLocationPermissionGranted: state.isLocationPermissionGranted,
           travelMode: state.travelMode,

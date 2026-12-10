@@ -3,6 +3,7 @@ import { SCREENSHOT_LOCALES, SCREENSHOT_PLACE, PRAYER_TIMES_PRESET } from "@/con
 import { AppLocale } from "@/enums/app";
 import { getPreset } from "@/screenshot-mode/presets";
 import { seedScreenshotState } from "@/screenshot-mode/seedScreenshotState";
+import { useAppStore } from "@/stores/app";
 import { useLocationStore } from "@/stores/location";
 
 jest.mock("@/screenshot-mode/flag", () => ({ IS_SCREENSHOT_MODE: true }));
@@ -49,6 +50,8 @@ describe("the Istanbul place", () => {
   // App start seeds again with no shot in hand, after the router may have.
   it("stays when app start seeds again with no place", () => {
     seedScreenshotState(AppLocale.AR, SCREENSHOT_PLACE.ISTANBUL);
+    // The router sets the shot's language after it seeds.
+    useAppStore.setState({ locale: AppLocale.AR });
     seedScreenshotState();
 
     expect(useLocationStore.getState().localizedLocation).toEqual({
@@ -74,5 +77,45 @@ describe("the Istanbul place", () => {
     expect(getPreset("prayer-times", PRAYER_TIMES_PRESET.MAKKAH_DHUHR_2H14M)?.place).toBe(
       undefined
     );
+  });
+});
+
+// A saved language restored after the seed, or one set in Settings, leaves no
+// name from the seed's own language behind.
+describe("the seeded names' language", () => {
+  afterEach(() => {
+    useAppStore.setState({ locale: AppLocale.EN });
+  });
+
+  it("follows the app's language when it changes after the seed", () => {
+    useAppStore.setState({ locale: AppLocale.EN });
+    seedScreenshotState(AppLocale.EN, SCREENSHOT_PLACE.MAKKAH);
+
+    useAppStore.setState({ locale: AppLocale.AR });
+
+    expect(useLocationStore.getState().localizedLocation).toEqual({
+      city: "مكة المكرمة",
+      country: "المملكة العربية السعودية",
+    });
+    expect(useLocationStore.getState().localizedLocale).toBe(AppLocale.AR);
+  });
+
+  it("names the place in the app's language when app start seeds with no arguments", () => {
+    seedScreenshotState(AppLocale.EN, SCREENSHOT_PLACE.MAKKAH);
+    useAppStore.setState({ locale: AppLocale.AR });
+
+    seedScreenshotState();
+
+    expect(useLocationStore.getState().localizedLocation.city).toBe("مكة المكرمة");
+  });
+
+  it("keeps the place when the language changes", () => {
+    seedScreenshotState(AppLocale.EN, SCREENSHOT_PLACE.ISTANBUL);
+    const revision = useLocationStore.getState().placeRevision;
+
+    useAppStore.setState({ locale: AppLocale.UR });
+
+    expect(useLocationStore.getState().localizedLocation.city).toBe("استنبول");
+    expect(useLocationStore.getState().placeRevision).toBe(revision);
   });
 });

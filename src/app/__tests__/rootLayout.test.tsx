@@ -46,6 +46,7 @@ jest.mock("@/tasks/backgroundRefresh", () => ({}));
 jest.mock("@/config/fonts", () => ({ useLoadFonts: () => [true, null] }));
 jest.mock("@/hooks/usePreferencesHydrated", () => ({ usePreferencesHydrated: () => true }));
 jest.mock("@/hooks/useInitialSetup", () => ({ useInitialSetup: jest.fn() }));
+jest.mock("@/hooks/usePlaceNameRefresh", () => ({ usePlaceNameRefresh: jest.fn() }));
 jest.mock("@/hooks/useNotificationListeners", () => ({ useNotificationListeners: jest.fn() }));
 jest.mock("@/hooks/useAlarmDeepLink", () => ({ useAlarmDeepLink: jest.fn() }));
 jest.mock("@/utils/reviewPrompt", () => ({ trackAppSession: jest.fn() }));

@@ -9,7 +9,7 @@ import { useLocationStore } from "@/stores/location";
 const transition = jest.fn(async (fn: () => void | Promise<void>) => {
   await fn();
 });
-const updateAddressTranslation = jest.fn(async () => true);
+const refreshPlaceName = jest.fn(async () => true);
 // The store's own setLocale syncs widgets through a dynamic import, which
 // throws inside the Jest VM.
 const setLocale = jest.fn((locale: AppLocale) => useAppStore.setState({ locale }));
@@ -17,9 +17,9 @@ const setLocale = jest.fn((locale: AppLocale) => useAppStore.setState({ locale }
 describe("useChooseLanguage", () => {
   beforeEach(() => {
     transition.mockClear();
-    updateAddressTranslation.mockClear();
+    refreshPlaceName.mockClear();
     useAppStore.setState({ locale: AppLocale.EN, setLocale });
-    useLocationStore.setState({ updateAddressTranslation });
+    useLocationStore.setState({ refreshPlaceName });
   });
 
   // Both taps come from one render, before it redraws in the new language.
@@ -35,6 +35,8 @@ describe("useChooseLanguage", () => {
     await choose(AppLocale.AR);
 
     expect(transition).toHaveBeenCalledTimes(1);
-    expect(updateAddressTranslation).toHaveBeenCalledTimes(1);
+    // The refresh asks only where the cities list has no name in the language.
+    expect(refreshPlaceName).toHaveBeenCalledTimes(1);
+    expect(refreshPlaceName).toHaveBeenCalledWith({ retry: true });
   });
 });

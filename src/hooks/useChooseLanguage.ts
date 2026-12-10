@@ -9,14 +9,15 @@ import { useLocationStore } from "@/stores/location";
  */
 export const useChooseLanguage = () => {
   const setLocale = useAppStore((state) => state.setLocale);
-  const updateAddressTranslation = useLocationStore((state) => state.updateAddressTranslation);
+  const refreshPlaceName = useLocationStore((state) => state.refreshPlaceName);
   const withThemeTransition = useThemeTransition();
   return async (next: AppLocale) => {
     // Read at tap time: a second tap can land before the screen redraws.
     if (next === useAppStore.getState().locale) return;
     await withThemeTransition(() => {
       setLocale(next);
-      void updateAddressTranslation();
+      // A new language is a new ask, even after a failure this session.
+      void refreshPlaceName({ retry: true });
     });
   };
 };

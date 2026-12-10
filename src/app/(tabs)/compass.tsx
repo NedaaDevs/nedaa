@@ -46,13 +46,13 @@ import { DEVICE_CLASS, useDeviceClass } from "@/hooks/useDeviceClass";
 import { useHaptic } from "@/hooks/useHaptic";
 import { useQiblaHaptics } from "@/hooks/useQiblaHaptics";
 import { useMinuteClock } from "@/hooks/useMinuteClock";
+import { useNewestPlace } from "@/hooks/usePlace";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useTabBarInset } from "@/hooks/useTabBarInset";
 import { useScreenshotSeed } from "@/screenshot-mode/useScreenshotSeed";
 import { useLocationStore } from "@/stores/location";
 import type { CompassLocationFix } from "@/types/compass";
 import { AppLogger } from "@/utils/appLogger";
-import { resolveLocalizedName } from "@/utils/cities";
 import {
   calculateBearingUncertaintyDegrees,
   calculateDistanceToMecca,
@@ -187,7 +187,9 @@ const trustLabel = ({ level, degrees }: QiblaTrust, t: TFunction): TrustLabel =>
 };
 
 const CompassScreen = () => {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  // The chosen city the bearing is from, named as everywhere else.
+  const chosenCity = useNewestPlace().city;
   const insets = useSafeAreaInsets();
   const tabBarInset = useTabBarInset();
   const { width: windowWidth } = useWindowDimensions();
@@ -430,9 +432,7 @@ const CompassScreen = () => {
   // Where the bearing came from, when it is not a live reading: the city by name.
   const placeHelper =
     usesChosenCity && manualLocation
-      ? t("compass.source.city", {
-          city: resolveLocalizedName(manualLocation.name, manualLocation.names, i18n.language),
-        })
+      ? t("compass.source.city", { city: chosenCity })
       : savedAgeText;
   const isNearKaaba = distanceKm !== null && distanceKm < 1;
 

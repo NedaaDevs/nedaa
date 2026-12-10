@@ -42,6 +42,7 @@ import CrashReportPrompt from "@/components/CrashReportPrompt";
 import WhatsNewSheet from "@/components/WhatsNewSheet";
 
 import { useInitialSetup } from "@/hooks/useInitialSetup";
+import { usePlaceNameRefresh } from "@/hooks/usePlaceNameRefresh";
 import { useLoadFonts } from "@/config/fonts";
 import { useNotificationListeners } from "@/hooks/useNotificationListeners";
 import { useNotificationResponses } from "@/hooks/useNotificationResponses";
@@ -170,6 +171,7 @@ export default function RootLayout() {
   const prefsHydrated = usePreferencesHydrated();
   const launch = useLaunchSource();
   useInitialSetup();
+  usePlaceNameRefresh();
 
   const phase = usePrayerPhaseSource();
 

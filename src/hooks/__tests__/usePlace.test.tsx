@@ -13,6 +13,7 @@ import { MAKKAH_CITY, RIYADH_CITY } from "@/test-helpers/place";
 const LOCALIZED = { city: "الرياض", country: "السعودية" };
 const ADDRESS = { city: "Riyadh", country: "Saudi Arabia" };
 const NONE = { city: "", country: "" };
+const NO_NAMES = { ar: null, ur: null, ms: null };
 
 const setPlace = (
   localizedLocation: { city: string; country: string },
@@ -48,6 +49,7 @@ describe("usePlace", () => {
   });
 
   it("names the place in the app's language", async () => {
+    await act(() => i18n.changeLanguage(AppLocale.AR));
     setPlace(LOCALIZED, ADDRESS);
 
     const { result } = await renderHook(() => usePlace());
@@ -114,6 +116,61 @@ describe("usePlace", () => {
       country: LOCALIZED.country,
       name: LOCALIZED.country,
     });
+  });
+
+  // The name has not been looked up in Arabic yet: the joint follows its letters.
+  it("joins Latin names with the Latin joint in Arabic", async () => {
+    await act(() => i18n.changeLanguage(AppLocale.AR));
+    setPlace(ADDRESS, ADDRESS);
+
+    const { result } = await renderHook(() => usePlace());
+
+    expect(result.current.name).toBe(i18n.t("place.name", { ...ADDRESS, lng: AppLocale.EN }));
+    expect(result.current.name).not.toContain("،");
+  });
+
+  it("joins Arabic names with the Arabic joint in English", async () => {
+    setPlace(LOCALIZED, ADDRESS);
+    const { result } = await renderHook(() => usePlace());
+
+    expect(result.current.name).toBe(i18n.t("place.name", { ...LOCALIZED, lng: AppLocale.AR }));
+  });
+
+  // A chosen city without an Arabic name draws its base, Latin one.
+  it("joins a chosen city's Latin fallback with the Latin joint", async () => {
+    useLocationStore.setState({
+      locationMode: LocationMode.MANUAL,
+      manualLocation: {
+        ...RIYADH_CITY,
+        names: NO_NAMES,
+        country: { ...RIYADH_CITY.country, names: NO_NAMES },
+      },
+    });
+    await act(() => i18n.changeLanguage(AppLocale.AR));
+
+    const { result } = await renderHook(() => usePlace());
+
+    expect(result.current.name).not.toContain("،");
+  });
+
+  // The list has no Arabic name for the city; the server's answer stands in.
+  it("names a chosen city from the server where the list has no name", async () => {
+    useLocationStore.setState({
+      locationMode: LocationMode.MANUAL,
+      manualLocation: {
+        ...RIYADH_CITY,
+        names: NO_NAMES,
+        country: { ...RIYADH_CITY.country, names: NO_NAMES },
+      },
+      localizedLocation: LOCALIZED,
+      localizedLocale: AppLocale.AR,
+    });
+    await act(() => i18n.changeLanguage(AppLocale.AR));
+
+    const { result } = await renderHook(() => usePlace());
+
+    expect(result.current.city).toBe(LOCALIZED.city);
+    expect(result.current.country).toBe(LOCALIZED.country);
   });
 
   it("knows no place before any is found", async () => {
