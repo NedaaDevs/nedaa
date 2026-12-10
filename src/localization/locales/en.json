@@ -3046,5 +3046,13 @@
   "whatsNew.notNow": "Not now",
   "whatsNew.textSize.description": "Your device uses larger text. Turn it on for $t(brand.name) too.",
   "whatsNew.textSize.title": "Larger text",
-  "whatsNew.title": "What's New"
+  "whatsNew.title": "What's New",
+  "a11y.quran.engine.remove": "Delete the Mushaf pages from this phone",
+  "quran.engine.devSwitch": "New Mushaf reader",
+  "quran.engine.download": "Download the pages · {{size}}",
+  "quran.engine.failed": "The download stopped. Your place is kept. You can try again when you're ready.",
+  "quran.engine.notDownloaded": "The Mushaf pages aren't on this phone yet. You can read this page as text until the download finishes.",
+  "quran.engine.offline": "The download carries on when you're back online.",
+  "quran.engine.onPhone": "Mushaf on this phone",
+  "quran.engine.saved": "Pages saved · {{size}}"
 }
