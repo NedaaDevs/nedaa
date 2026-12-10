@@ -26,6 +26,14 @@ jest.mock("@/stores/location", () => ({
 jest.mock("@/stores/app", () => ({
   useAppStore: { getState: () => ({ hijriDaysOffset: 0 }) },
 }));
+// What the Qada tables hold; a run reads it when its turn comes.
+const mockStored = { settings: null as QadaSettings | null, remaining: 4 };
+jest.mock("@/services/qada-db", () => ({
+  QadaDB: {
+    getSettings: async () => mockStored.settings,
+    getRemainingCount: async () => mockStored.remaining,
+  },
+}));
 
 const getAll = Notifications.getAllScheduledNotificationsAsync as jest.Mock;
 const recurring = scheduleRecurringNotification as jest.Mock;
@@ -43,11 +51,13 @@ const SETTINGS = {
 } as unknown as QadaSettings;
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const run = () => scheduleQadaNotifications((k) => k, NOTIFICATION_SETTINGS);
 
 describe("qada reminder runs", () => {
-  it("never overlap, so two callers cannot both cancel before either books", async () => {
-    const events: string[] = [];
-    let booked = 0;
+  let events: string[];
+  beforeEach(() => {
+    Object.assign(mockStored, { settings: SETTINGS, remaining: 4 });
+    events = [];
     getAll.mockImplementation(async () => {
       events.push("cancel");
       await wait(20);
@@ -55,17 +65,43 @@ describe("qada reminder runs", () => {
     });
     recurring.mockImplementation(async () => {
       await wait(20);
-      booked += 1;
       events.push("book");
       return { success: true };
     });
+  });
 
-    await Promise.all([
-      scheduleQadaNotifications(SETTINGS, 4, (k) => k, NOTIFICATION_SETTINGS),
-      scheduleQadaNotifications(SETTINGS, 3, (k) => k, NOTIFICATION_SETTINGS),
-    ]);
+  it("never overlap, so two callers cannot both cancel before either books", async () => {
+    await Promise.all([run(), run()]);
 
-    expect(booked).toBe(2);
     expect(events).toEqual(["cancel", "book", "cancel", "book"]);
+  });
+
+  it("books from the count stored when its turn comes, not when it was asked for", async () => {
+    const first = run();
+    await wait(5);
+    const second = run();
+    mockStored.remaining = 0;
+    await Promise.all([first, second]);
+
+    expect(events).toEqual(["cancel", "book", "cancel"]);
+  });
+
+  it("logs a failed run and resolves, and the next run still books", async () => {
+    const error = jest.spyOn(console, "error").mockImplementation(() => {});
+    recurring.mockRejectedValueOnce(new Error("notification center unavailable"));
+
+    await expect(Promise.all([run(), run()])).resolves.toBeDefined();
+
+    expect(events).toEqual(["cancel", "cancel", "book"]);
+    expect(error).toHaveBeenCalled();
+    error.mockRestore();
+  });
+
+  it("books nothing while no Qada settings are stored", async () => {
+    mockStored.settings = null;
+
+    await run();
+
+    expect(events).toEqual([]);
   });
 });

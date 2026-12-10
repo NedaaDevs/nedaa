@@ -13,7 +13,7 @@ import locationStore from "@/stores/location";
 import { useAppStore } from "@/stores/app";
 
 // Types
-import type { QadaSettings } from "@/services/qada-db";
+import { QadaDB, type QadaSettings } from "@/services/qada-db";
 import type { CustomSound } from "@/types/customSound";
 import type { NotificationSettings } from "@/types/notification";
 
@@ -249,15 +249,38 @@ let lastRun: Promise<void> = Promise.resolve();
  * Main scheduler for qada notifications
  * Handles all 3 reminder types (none, ramadan, custom)
  * Smart Ramadan tracking: if scheduled date passed but Ramadan is coming, still sends notification
- * Runs one at a time, in call order, whoever calls it.
+ * Runs one at a time, in call order, whoever calls it. Each run reads the stored
+ * settings and count when its turn comes, so the last run books from the latest.
+ * A run logs its own failure and resolves: no caller can act on it, and a full
+ * reschedule must not fail because the Qada reminder did.
  */
 export const scheduleQadaNotifications = (
-  ...args: Parameters<typeof runQadaSchedule>
+  t: (key: string, options?: any) => string,
+  notificationSettings: NotificationSettings,
+  customSounds: CustomSound[] = []
 ): Promise<void> => {
-  const run = lastRun.then(() => runQadaSchedule(...args));
-  // A failed run still lets the next one start; its caller sees the failure.
+  const run = lastRun.then(() => runStoredQadaSchedule(t, notificationSettings, customSounds));
+  // Keeps the chain going should a run ever reject.
   lastRun = run.catch(() => undefined);
   return run;
+};
+
+const runStoredQadaSchedule = async (
+  t: (key: string, options?: any) => string,
+  notificationSettings: NotificationSettings,
+  customSounds: CustomSound[]
+): Promise<void> => {
+  try {
+    const settings = await QadaDB.getSettings();
+    if (!settings) {
+      console.warn("[Qada Notification] No Qada settings stored; nothing to schedule");
+      return;
+    }
+    const remainingCount = await QadaDB.getRemainingCount();
+    await runQadaSchedule(settings, remainingCount, t, notificationSettings, customSounds);
+  } catch (error) {
+    console.error("[Qada Notification] Error reading Qada data:", error);
+  }
 };
 
 const runQadaSchedule = async (

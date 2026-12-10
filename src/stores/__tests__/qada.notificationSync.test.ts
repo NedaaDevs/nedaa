@@ -141,7 +141,9 @@ describe("Qada writes and the reminder sync", () => {
     schedule.mockClear();
     let running = 0;
     let overlapped = false;
+    const countsAtStart: number[] = [];
     schedule.mockImplementation(async () => {
+      countsAtStart.push(await QadaDB.getRemainingCount());
       running += 1;
       if (running > 1) overlapped = true;
       await new Promise((r) => setTimeout(r, 20));
@@ -156,7 +158,7 @@ describe("Qada writes and the reminder sync", () => {
 
     expect(overlapped).toBe(false);
     expect(state().getRemaining()).toBe(2);
-    expect(schedule.mock.calls.at(-1)![1]).toBe(2);
+    expect(countsAtStart.at(-1)).toBe(2);
   });
 
   it("makes a reminder change wait until its schedule is written", async () => {
@@ -202,11 +204,15 @@ describe("Qada writes and the reminder sync", () => {
     expect(schedule).toHaveBeenCalledTimes(2);
     schedule.mockClear();
 
+    const countsAtStart: number[] = [];
+    schedule.mockImplementation(async () => {
+      countsAtStart.push(await QadaDB.getRemainingCount());
+    });
+
     const reset = state().resetAll();
     slow.resolve();
     await reset;
 
-    expect(schedule).toHaveBeenCalledTimes(1);
-    expect(schedule.mock.calls[0][1]).toBe(0);
+    expect(countsAtStart).toEqual([0]);
   });
 });

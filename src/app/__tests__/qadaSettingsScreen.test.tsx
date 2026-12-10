@@ -232,6 +232,7 @@ describe("Qada settings", () => {
     await act(async () => writes[1](false));
 
     expect(mockUpdateDefault).toHaveBeenLastCalledWith("qada", "enabled", false);
+    expect(screen.getByRole("radio", { name: t("qada.settings.off") })).toBeSelected();
   });
 
   it("offers four lead times, the stored one selected", async () => {
@@ -449,6 +450,30 @@ describe("Qada settings date picker", () => {
     await userEvent.press(dateRow(t("qada.selectDate")));
 
     expect(writtenDates()).toEqual([[{ custom_date: new Date(2099, 2, 5, 12).toISOString() }]]);
+  });
+
+  it("writes nothing on iOS when Confirm keeps the stored date", async () => {
+    holdCustomDate(new Date(2099, 2, 5, 12).toISOString());
+    await renderScreen();
+
+    await openPicker(userEvent.setup());
+    await userEvent.press(confirm()!);
+
+    expect(writtenDates()).toEqual([]);
+    expect(screen.queryByTestId("date-picker")).toBeNull();
+  });
+
+  it("closes the picker and drops the turned wheel when the reminder type changes", async () => {
+    await renderScreen();
+    await userEvent.press(dateRow(t("qada.selectDate")));
+    await turn(new Date(2099, 2, 9, 12));
+
+    await choose("qada.settings.beforeRamadan");
+    await choose("qada.settings.onDate");
+
+    expect(screen.queryByTestId("date-picker")).toBeNull();
+    await userEvent.press(dateRow(t("qada.selectDate")));
+    expect(wheel().props.value).toEqual(wheel().props.minimumDate);
   });
 
   it("writes the Android dialog's date when it is set, and nothing when it is dismissed", async () => {
