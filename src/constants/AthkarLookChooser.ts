@@ -7,3 +7,13 @@ export const CHOOSER_MODE = {
 } as const;
 
 export type ChooserMode = (typeof CHOOSER_MODE)[keyof typeof CHOOSER_MODE];
+
+/**
+ * Window height, in points, under which the open chooser gives the reader
+ * more room: iPhone SE and a foldable's outer screen. Window height, since
+ * the device class reads the shorter edge and cannot see it.
+ */
+export const CHOOSER_SHORT_SCREEN = 700;
+
+/** Whether the open chooser keeps only the looks and its buttons. */
+export const isChooserShortScreen = (windowHeight: number) => windowHeight < CHOOSER_SHORT_SCREEN;

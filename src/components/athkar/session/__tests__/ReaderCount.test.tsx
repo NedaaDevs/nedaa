@@ -19,7 +19,6 @@ const reader: AthkarReader = {
   countText: `${sample.count}`,
   targetText: `${sample.target}`,
   figures: "",
-  ratio: "",
   placeLine: "",
   counted: "",
   hint: HINT,

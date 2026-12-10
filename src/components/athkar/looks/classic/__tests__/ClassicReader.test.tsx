@@ -1,4 +1,4 @@
-import { AccessibilityInfo, Platform, StyleSheet } from "react-native";
+import { AccessibilityInfo, Dimensions, Platform, ScrollView, StyleSheet } from "react-native";
 import { EDGE_FADE_LENGTH, EDGE_FADE_PART } from "@/components/ui/edge-fade-scroll";
 
 import { screen, userEvent, within } from "@testing-library/react-native";
@@ -7,15 +7,22 @@ import {
   CLASSIC_READER_PART,
   ClassicReader,
 } from "@/components/athkar/looks/classic/ClassicReader";
+import { dhikrLineHeight } from "@/components/athkar/AthkarTextDisplay";
+import { COUNT_RING_PART } from "@/components/athkar/looks/classic/CountRing";
 import type { AthkarLookProps } from "@/components/athkar/looks/types";
+import { CLASSIC_RING, dhikrTextFloor } from "@/components/athkar/session/readerRoom";
+import { ringDiameter } from "@/components/ui/ring";
+import { CHOOSER_SHORT_SCREEN } from "@/constants/AthkarLookChooser";
+import { TEXT_SIZE_MULTIPLIERS } from "@/constants/TextSize";
 import { SESSION_STATUS } from "@/constants/AthkarSession";
 import { HAPTIC_FEEDBACK, type HapticFeedback } from "@/constants/Haptics";
-import { AppLocale, PlatformType } from "@/enums/app";
+import { AppLocale, PlatformType, TextSize } from "@/enums/app";
 import type { AthkarSession } from "@/hooks/useAthkarSession";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
 import { useAthkarStore } from "@/stores/athkar";
 import { usePreferencesStore } from "@/stores/preferences";
+import { dhikrTextBox, measureReaderRoom } from "@/test-helpers/readerRoom";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { positionMarks, type SessionItem } from "@/utils/athkarSession";
 import { LTR_ISOLATE } from "@/utils/digits";
@@ -138,6 +145,19 @@ describe("ClassicReader", () => {
     expect(ring()).toBeOnTheScreen();
   });
 
+  it("opens the next dhikr at the top of the page", async () => {
+    // The mock's scrollTo is shared across tests: start its calls empty.
+    const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo").mockImplementation(() => {});
+    scrollTo.mockClear();
+    const props = { onOpenList: jest.fn(), onOpenFocus: jest.fn(), onStartAudio: jest.fn() };
+    const view = await renderWithTheme(<ClassicReader session={sessionOf()} {...props} />);
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    await view.rerender(<ClassicReader session={sessionOf({ place: PLACE + 1 })} {...props} />);
+    expect(scrollTo).toHaveBeenCalledWith({ y: 0, animated: false });
+    scrollTo.mockRestore();
+  });
+
   it("fades a long text at the scroll's edges, clear of the count", async () => {
     await renderReader();
     const scroll = screen.getByTestId(CLASSIC_READER_PART.TEXT_SCROLL);
@@ -153,14 +173,19 @@ describe("ClassicReader", () => {
     expect(session.add).toHaveBeenCalledTimes(1);
   });
 
-  it("shows the count, the ratio and the tap hint", async () => {
+  it("shows the count over its target inside the ring, with no second count and no caption", async () => {
     await renderReader({ count: 2 });
     // Spoken as words; the drawn figures keep the slash.
     expect(ring()).toHaveAccessibilityValue({
       text: i18n.t("a11y.athkar.cardProgress", { current: "2", total: `${TARGET}` }),
     });
-    expect(screen.getByText(held(`2 / ${TARGET}`))).toBeOnTheScreen();
-    expect(screen.getByText(i18n.t("athkar.focus.tapToIncrement"))).toBeOnTheScreen();
+    expect(within(ring()).getByText("2")).toBeOnTheScreen();
+    expect(
+      within(ring()).getByText(i18n.t("athkar.focus.ofTarget", { target: `${TARGET}` }))
+    ).toBeOnTheScreen();
+    expect(screen.queryByText(held(`2 / ${TARGET}`))).toBeNull();
+    expect(screen.queryByText(i18n.t("athkar.focus.tapToIncrement"))).toBeNull();
+    expect(ring()).toHaveProp("accessibilityHint", i18n.t("athkar.focus.tapToIncrement"));
   });
 
   it("holds the ring during the pause before the next dhikr, and keeps undo", async () => {
@@ -168,19 +193,98 @@ describe("ClassicReader", () => {
     expect(ring()).toBeDisabled();
     await userEvent.press(ring());
     expect(session.add).not.toHaveBeenCalled();
-    expect(screen.getByText(i18n.t("athkar.session.thikrDone"))).toBeOnTheScreen();
+    expect(screen.queryByText(i18n.t("athkar.session.thikrDone"))).toBeNull();
+    expect(ring()).toHaveProp("accessibilityHint", i18n.t("athkar.session.thikrDone"));
     await userEvent.press(undo());
     expect(session.undo).toHaveBeenCalledTimes(1);
   });
 
-  it("holds the ring while audio counts, and says so", async () => {
+  it("holds the ring while audio counts, and says why on screen and to a screen reader", async () => {
     const { session } = await renderReader({ audioOwnsCount: true });
-    const audioCounts = i18n.t("athkar.session.audioCounts");
     expect(ring()).toBeDisabled();
-    expect(screen.getByRole("button", { name: new RegExp(audioCounts) })).toBe(ring());
-    expect(screen.getByText(audioCounts)).toBeOnTheScreen();
+    expect(screen.getByText(i18n.t("athkar.session.audioCounts"))).toBeOnTheScreen();
+    expect(ring()).toHaveProp("accessibilityHint", i18n.t("athkar.session.audioCounts"));
     await userEvent.press(ring());
     expect(session.add).not.toHaveBeenCalled();
+  });
+
+  describe("on a short card", () => {
+    const ringWidth = () =>
+      StyleSheet.flatten(screen.getByTestId(COUNT_RING_PART.RING).props.style).width;
+    const measurePage = (view: number, content: number) =>
+      measureReaderRoom({ view, content }, CLASSIC_READER_PART.TEXT_SCROLL);
+    const measure = (room: { view: number; content: number; text: number }) =>
+      measureReaderRoom(room, CLASSIC_READER_PART.TEXT_SCROLL);
+    afterEach(() => usePreferencesStore.setState({ textSize: TextSize.DEFAULT }));
+
+    it.each(Object.values(TextSize))(
+      "keeps three lines of the dhikr clear of the fades at the %s text size",
+      async (size) => {
+        usePreferencesStore.setState({ textSize: size });
+        await renderReader();
+        const scroll = StyleSheet.flatten(screen.getByTestId(EDGE_FADE_PART.MASK).props.style);
+        const m = TEXT_SIZE_MULTIPLIERS[size];
+        expect(scroll.minHeight).toBe(3 * dhikrLineHeight("headline") * m + 2 * EDGE_FADE_LENGTH);
+      }
+    );
+
+    it("keeps one line of the dhikr while being tried on, so the ring shows above the chooser", async () => {
+      await renderReader(undefined, true);
+      const oneLine = dhikrLineHeight("headline") + 2 * EDGE_FADE_LENGTH;
+      expect(dhikrTextBox().minHeight).toBe(oneLine);
+      // Everything but the text takes 400 pt of a 300 pt page.
+      await measure({ view: 300, content: 700, text: 300 });
+      expect(dhikrTextBox().height).toBe(oneLine);
+    });
+
+    it("settles in two layout passes: the cap arrives, the box takes it, nothing measures again", async () => {
+      await renderReader();
+      // The text at its own height; the rest takes 300 pt of a 600 pt page.
+      await measureReaderRoom(
+        { view: 600, content: 900, text: 600 },
+        CLASSIC_READER_PART.TEXT_SCROLL
+      );
+      expect(dhikrTextBox().height).toBe(300);
+      // The box at the cap, the rest unchanged: the cap holds.
+      await measureReaderRoom({ content: 600, text: 300 }, CLASSIC_READER_PART.TEXT_SCROLL);
+      expect(dhikrTextBox().height).toBe(300);
+      const drawn = screen.getByTestId(EDGE_FADE_PART.MASK).props.style;
+      // The same heights again draw nothing new.
+      await measureReaderRoom(
+        { view: 600, content: 600, text: 300 },
+        CLASSIC_READER_PART.TEXT_SCROLL
+      );
+      expect(screen.getByTestId(EDGE_FADE_PART.MASK).props.style).toBe(drawn);
+    });
+
+    it("keeps the full ring while the text box is still unmeasured", async () => {
+      await renderReader();
+      await measurePage(700, 700);
+      expect(ringWidth()).toBe(ringDiameter(CLASSIC_RING.FULL));
+    });
+
+    it("sizes the text to the room the page leaves, so the ring stays on screen", async () => {
+      await renderReader();
+      expect(dhikrTextBox().height).toBeUndefined();
+      // Everything but the text takes 400 pt of a 700 pt page.
+      await measure({ view: 700, content: 1200, text: 800 });
+      expect(dhikrTextBox().height).toBe(300);
+    });
+
+    it("draws the full ring while the text has its room", async () => {
+      await renderReader();
+      await measure({ view: 700, content: 700, text: 300 });
+      expect(ringWidth()).toBe(ringDiameter(CLASSIC_RING.FULL));
+    });
+
+    it("steps the ring down when the text would fall under its floor, and holds it there", async () => {
+      await renderReader();
+      await measure({ view: 402, content: 402, text: 60 });
+      expect(ringWidth()).toBe(ringDiameter(CLASSIC_RING.COMPACT));
+      // Measured again with the compact ring, the page still lacks room for the full one.
+      await measure({ view: 402, content: 486, text: dhikrTextFloor(1) });
+      expect(ringWidth()).toBe(ringDiameter(CLASSIC_RING.COMPACT));
+    });
   });
 
   it("takes one back on undo", async () => {
@@ -372,5 +476,32 @@ describe("ClassicReader", () => {
       i18n.t("a11y.athkar.cardProgress", { current: "2", total: `${TARGET}` })
     );
     announce.mockRestore();
+  });
+});
+
+describe("the undo row while a look is tried", () => {
+  let windowSize: jest.SpyInstance;
+  const short = () => {
+    const tall = Dimensions.get("window");
+    windowSize = jest
+      .spyOn(Dimensions, "get")
+      .mockReturnValue({ ...tall, width: 375, height: CHOOSER_SHORT_SCREEN - 33 });
+  };
+  afterEach(() => windowSize?.mockRestore());
+  const queryUndo = () => screen.queryByRole("button", { name: i18n.t("athkar.session.undo") });
+
+  it("leaves the row out on a short screen, and brings it back once the chooser closes", async () => {
+    short();
+    const props = propsOf();
+    const { rerender } = await renderWithTheme(<ClassicReader {...props} trying />);
+    expect(queryUndo()).toBeNull();
+
+    await rerender(<ClassicReader {...props} />);
+    expect(undo()).toBeOnTheScreen();
+  });
+
+  it("keeps the row on a taller screen", async () => {
+    await renderReader(undefined, true);
+    expect(undo()).toBeOnTheScreen();
   });
 });

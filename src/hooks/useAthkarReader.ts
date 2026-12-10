@@ -16,9 +16,8 @@ export type AthkarReader = {
   fraction: number;
   countText: string;
   targetText: string;
-  /** The place as drawn, such as "9 / 18", and the count likewise. */
+  /** The place as drawn, such as "9 / 18". */
   figures: string;
-  ratio: string;
   /** The place and the count as a screen reader says them. */
   placeLine: string;
   counted: string;
@@ -84,7 +83,6 @@ export const useAthkarReader = (session: AthkarSession): AthkarReader | null => 
     countText: countText(count),
     targetText: countText(target),
     figures: ratioText(place + 1, items.length),
-    ratio: ratioText(count, target),
     placeLine,
     counted,
     hint,

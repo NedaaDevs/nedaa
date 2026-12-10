@@ -1,7 +1,8 @@
 import { FC, ComponentProps } from "react";
 
-import QuranVerse from "@/components/quran/QuranVerse";
+import QuranVerse, { VERSE_LINE, VERSE_SCALE } from "@/components/quran/QuranVerse";
 import { Text } from "@/components/ui/text";
+import { sizeValuesOf } from "@/components/ui/text/sizing";
 import { VStack } from "@/components/ui/vstack";
 
 import { useDhikrText } from "@/hooks/useDhikrText";
@@ -25,6 +26,12 @@ const ARABIC_LINE_HEIGHT: Record<string, number> = {
   headline: 44,
   "2xl": 40,
   heading: 52,
+};
+
+/** The tallest line a dhikr draws at `size`, at the default text size: a verse's or the text's. */
+export const dhikrLineHeight = (size: NonNullable<Props["size"]>) => {
+  const verseSize = Math.round(sizeValuesOf(size).fontSize * VERSE_SCALE);
+  return Math.max(ARABIC_LINE_HEIGHT[size] ?? 34, Math.round(verseSize * VERSE_LINE));
 };
 
 const AthkarTextDisplay: FC<Props> = ({

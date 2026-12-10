@@ -24,10 +24,14 @@ import { tabBarEdgeGap } from "@/utils/safeArea";
 
 export const LOOK_DOCK_PART = { DOCK: "look-dock" } as const;
 
-type LookDockProps = { chooser: AthkarLookChooser };
+type LookDockProps = {
+  chooser: AthkarLookChooser;
+  /** Keeps the looks and the buttons only, for a short screen. */
+  compact?: boolean;
+};
 
 /** The chooser's bar under the reader: the looks, and the button that keeps one. */
-export const LookDock = ({ chooser }: LookDockProps) => {
+export const LookDock = ({ chooser, compact = false }: LookDockProps) => {
   const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -64,14 +68,16 @@ export const LookDock = ({ chooser }: LookDockProps) => {
     <Box testID={LOOK_DOCK_PART.DOCK} marginHorizontal="$2.5" marginBottom={bottom}>
       <Material material={MATERIAL.FLOAT} radius="$hero">
         <VStack gap="$2.5" paddingHorizontal="$3" paddingTop="$3" paddingBottom="$2.5">
-          <Text
-            size="label"
-            fontWeight="600"
-            color="$fg"
-            textAlign="center"
-            accessibilityRole="header">
-            {t("athkar.look.choose")}
-          </Text>
+          {compact ? null : (
+            <Text
+              size="label"
+              fontWeight="600"
+              color="$fg"
+              textAlign="center"
+              accessibilityRole="header">
+              {t("athkar.look.choose")}
+            </Text>
+          )}
           <SegmentedChoice
             options={ATHKAR_LOOK_IDS}
             value={chooser.look}
@@ -89,11 +95,13 @@ export const LookDock = ({ chooser }: LookDockProps) => {
               </Button>
             )}
           </HStack>
-          <Text size="helper" fontWeight="500" color="$muted" textAlign="center">
-            {first
-              ? t("athkar.look.changeLater")
-              : t("athkar.look.current", { name: nameOf(chooser.current) })}
-          </Text>
+          {compact ? null : (
+            <Text size="helper" fontWeight="500" color="$muted" textAlign="center">
+              {first
+                ? t("athkar.look.changeLater")
+                : t("athkar.look.current", { name: nameOf(chooser.current) })}
+            </Text>
+          )}
         </VStack>
       </Material>
     </Box>

@@ -1,4 +1,4 @@
-import { StyleSheet } from "react-native";
+import { ScrollView, StyleSheet } from "react-native";
 import { EDGE_FADE_LENGTH, EDGE_FADE_PART } from "@/components/ui/edge-fade-scroll";
 import { screen, userEvent } from "@testing-library/react-native";
 
@@ -9,12 +9,16 @@ import {
 } from "@/components/athkar/looks/horizon/HorizonReader";
 import { ATHKAR_LOOKS } from "@/components/athkar/looks/registry";
 import type { AthkarLookProps } from "@/components/athkar/looks/types";
+import { READER_PAGE_PART } from "@/components/athkar/session/ReaderPage";
+import { dhikrLineHeight } from "@/components/athkar/AthkarTextDisplay";
+import { TEXT_SIZE_MULTIPLIERS } from "@/constants/TextSize";
 import { ATHKAR_LOOK } from "@/constants/AthkarLook";
-import { AppLocale } from "@/enums/app";
+import { AppLocale, TextSize } from "@/enums/app";
 import type { AthkarSession } from "@/hooks/useAthkarSession";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
+import { dhikrTextBox, measureReaderRoom } from "@/test-helpers/readerRoom";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { SAMPLE_SESSION } from "@/utils/athkarSampleSession";
 
@@ -68,6 +72,21 @@ describe("HorizonReader", () => {
     const content = StyleSheet.flatten(scroll.props.contentContainerStyle);
     expect(content.paddingTop).toBeGreaterThanOrEqual(EDGE_FADE_LENGTH);
     expect(content.paddingBottom).toBeGreaterThanOrEqual(EDGE_FADE_LENGTH);
+  });
+
+  it("opens the next dhikr at the top of the page", async () => {
+    // The mock's scrollTo is shared across tests: start its calls empty.
+    const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo").mockImplementation(() => {});
+    scrollTo.mockClear();
+    const props = { onOpenList: jest.fn(), onOpenFocus: jest.fn(), onStartAudio: jest.fn() };
+    const view = await renderWithTheme(<HorizonReader session={sessionWith()} {...props} />);
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    await view.rerender(
+      <HorizonReader session={sessionWith({ textId: `${sample.textId}-next` })} {...props} />
+    );
+    expect(scrollTo).toHaveBeenCalledWith({ y: 0, animated: false });
+    scrollTo.mockRestore();
   });
 
   it("counts a repeat when the dhikr is pressed", async () => {
@@ -130,5 +149,67 @@ describe("HorizonReader", () => {
     expect(screen.getByTestId(HORIZON_READER_PART.TEXT)).toBeOnTheScreen();
     expect(screen.queryByTestId(HORIZON_READER_PART.NEXT)).toBeNull();
     expect(screen.queryByRole("button", { name: t("athkar.session.focus.title") })).toBeNull();
+  });
+
+  describe("on a short screen", () => {
+    afterEach(() => usePreferencesStore.setState({ textSize: TextSize.DEFAULT }));
+
+    it("sizes the text to the room the page leaves, so the count stays on screen", async () => {
+      await renderReader();
+      expect(dhikrTextBox().height).toBeUndefined();
+      // Everything but the text takes 400 pt of a 700 pt page.
+      await measureReaderRoom(
+        { view: 700, content: 1200, text: 800 },
+        HORIZON_READER_PART.TEXT_SCROLL
+      );
+      expect(dhikrTextBox().height).toBe(300);
+    });
+
+    it("settles in two layout passes: the cap arrives, the box takes it, nothing measures again", async () => {
+      await renderReader();
+      // The text at its own height; the rest takes 300 pt of a 600 pt page.
+      await measureReaderRoom(
+        { view: 600, content: 900, text: 600 },
+        HORIZON_READER_PART.TEXT_SCROLL
+      );
+      expect(dhikrTextBox().height).toBe(300);
+      // The box at the cap, the rest unchanged: the cap holds.
+      await measureReaderRoom({ content: 600, text: 300 }, HORIZON_READER_PART.TEXT_SCROLL);
+      expect(dhikrTextBox().height).toBe(300);
+      const drawn = screen.getByTestId(EDGE_FADE_PART.MASK).props.style;
+      // The same heights again draw nothing new.
+      await measureReaderRoom(
+        { view: 600, content: 600, text: 300 },
+        HORIZON_READER_PART.TEXT_SCROLL
+      );
+      expect(screen.getByTestId(EDGE_FADE_PART.MASK).props.style).toBe(drawn);
+    });
+
+    it("keeps one line of the dhikr while being tried on, so the count shows above the chooser", async () => {
+      await renderReader({ trying: true });
+      const oneLine = dhikrLineHeight("headline") + 2 * EDGE_FADE_LENGTH;
+      expect(dhikrTextBox().minHeight).toBe(oneLine);
+      // Everything but the text takes 400 pt of a 300 pt page.
+      await measureReaderRoom(
+        { view: 300, content: 700, text: 300 },
+        HORIZON_READER_PART.TEXT_SCROLL
+      );
+      expect(dhikrTextBox().height).toBe(oneLine);
+    });
+
+    it.each(Object.values(TextSize))(
+      "keeps the text at least three lines tall at the %s text size, and lets the page scroll",
+      async (size) => {
+        usePreferencesStore.setState({ textSize: size });
+        await renderReader();
+        const scroll = StyleSheet.flatten(screen.getByTestId(EDGE_FADE_PART.MASK).props.style);
+        const m = TEXT_SIZE_MULTIPLIERS[size];
+        // Three lines at the dhikr's line height, clear of the fades at both ends.
+        expect(scroll.minHeight).toBe(3 * dhikrLineHeight("headline") * m + 2 * EDGE_FADE_LENGTH);
+        expect(screen.getByTestId(READER_PAGE_PART.SCROLL)).toContainElement(
+          screen.getByTestId(EDGE_FADE_PART.MASK)
+        );
+      }
+    );
   });
 });

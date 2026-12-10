@@ -1,4 +1,4 @@
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, Dimensions } from "react-native";
 import { act, screen, userEvent } from "@testing-library/react-native";
 
 import type { getCurrentAthkarPeriod } from "@/utils/athkar";
@@ -72,7 +72,7 @@ import AthkarTabs from "@/components/athkar/AthkarTabs";
 import { LOOK_DOCK_PART } from "@/components/athkar/looks/LookDock";
 import { ATHKAR_TYPE } from "@/constants/Athkar";
 import { ATHKAR_LOOK, type AthkarLookId } from "@/constants/AthkarLook";
-import { CHOOSER_MODE } from "@/constants/AthkarLookChooser";
+import { CHOOSER_MODE, CHOOSER_SHORT_SCREEN } from "@/constants/AthkarLookChooser";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { TAB_BAR_EDGE_GAP } from "@/constants/TabBar";
 import { AppLocale } from "@/enums/app";
@@ -254,6 +254,45 @@ describe("the look chooser on a first visit", () => {
     expect(barCovered()).toBe(false);
     expect(myAthkar()).toBeOnTheScreen();
     expect(mockBack).not.toHaveBeenCalled();
+  });
+});
+
+describe("the look chooser on a short screen", () => {
+  let windowSize: jest.SpyInstance;
+  const periodTabs = () => screen.queryAllByRole("tab");
+  beforeEach(() => {
+    const tall = Dimensions.get("window");
+    windowSize = jest
+      .spyOn(Dimensions, "get")
+      .mockReturnValue({ ...tall, width: 375, height: CHOOSER_SHORT_SCREEN - 33 });
+  });
+  afterEach(() => windowSize.mockRestore());
+
+  it("keeps the looks and the confirm button, and gives the rest to the reader's count", async () => {
+    await renderWithTheme(<AthkarTabs />);
+
+    expect(option(CLASSIC_NAME)).toBeSelected();
+    expect(confirm()).toBeOnTheScreen();
+    expect(ring()).toBeOnTheScreen();
+    expect(dockTitle()).toBeNull();
+    expect(screen.queryByText(t("athkar.look.changeLater"))).toBeNull();
+    expect(periodTabs()).toHaveLength(0);
+  });
+
+  it("keeps the period tabs once a look is chosen", async () => {
+    seed(ATHKAR_LOOK.CLASSIC);
+    await renderWithTheme(<AthkarTabs />);
+
+    expect(tab("athkar.morning")).toBeOnTheScreen();
+  });
+
+  it("keeps the whole chooser on a taller screen", async () => {
+    windowSize.mockRestore();
+    await renderWithTheme(<AthkarTabs />);
+
+    expect(dockTitle()).toBeOnTheScreen();
+    expect(screen.getByText(t("athkar.look.changeLater"))).toBeOnTheScreen();
+    expect(tab("athkar.morning")).toBeOnTheScreen();
   });
 });
 

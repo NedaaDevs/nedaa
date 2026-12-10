@@ -7,6 +7,8 @@ const SIZE_PRESETS = {
   /** A download's progress inside its 44 pt control. */
   download: { size: 32, strokeWidth: 2.5 },
   md: { size: 48, strokeWidth: 5 },
+  /** A count ring on a card short of room. */
+  compact: { size: 88, strokeWidth: 5 },
   lg: { size: 120, strokeWidth: 5 },
 } as const;
 
@@ -22,6 +24,8 @@ type Props = {
   track?: string;
   /** A dashed track, for progress that is waiting rather than moving. */
   dashed?: boolean;
+  /** Multiplies the diameter, for a ring that holds text drawn at the text size. */
+  scale?: number;
 };
 
 const DASH = "3 3";
@@ -33,10 +37,12 @@ export const Ring = ({
   color = "$accent",
   track,
   dashed = false,
+  scale = 1,
 }: Props) => {
   const ringColor = useThemeColor(color);
   const trackColor = useThemeColor(track ?? color);
-  const { size: diameter, strokeWidth } = SIZE_PRESETS[size];
+  const { strokeWidth } = SIZE_PRESETS[size];
+  const diameter = ringDiameter(size, scale);
   const fraction = Math.min(Math.max(progress, 0), 1);
 
   const radius = (diameter - strokeWidth) / 2;
@@ -76,7 +82,7 @@ export const Ring = ({
   );
 };
 
-/** The diameter of a ring size, for a parent that sizes itself to the ring. */
-export const ringDiameter = (size: RingSize) => SIZE_PRESETS[size].size;
+/** The diameter of a ring size at a scale, for a parent that sizes itself to the ring. */
+export const ringDiameter = (size: RingSize, scale = 1) => SIZE_PRESETS[size].size * scale;
 
 export type { RingSize };
