@@ -7,7 +7,6 @@ import android.util.Log
 import dev.nedaa.android.widgets.athkar.AthkarWorker
 import dev.nedaa.android.widgets.common.WidgetPlacement.Family
 import dev.nedaa.android.widgets.hijri.HijriDateWorker
-import dev.nedaa.android.widgets.importantdays.ImportantDaysWorker
 import dev.nedaa.android.widgets.notification.PrayerNotificationPublisher
 import dev.nedaa.android.widgets.prayer.PrayerTimesWorker
 import dev.nedaa.android.widgets.qada.QadaWorker
@@ -41,8 +40,7 @@ class WidgetSystemReceiver : BroadcastReceiver() {
         private fun arm(context: Context, family: Family) = when (family) {
             Family.PRAYER -> PrayerTimesWorker.scheduleUpdate(context, 0)
             Family.ATHKAR -> AthkarWorker.scheduleUpdate(context, 0)
-            Family.QADA -> QadaWorker.schedulePeriodicUpdate(context)
-            Family.IMPORTANT_DAYS -> ImportantDaysWorker.scheduleUpdate(context, 0)
+            Family.QADA -> QadaWorker.scheduleUpdate(context)
             Family.SUHOOR_IFTAR -> SuhoorIftarWorker.scheduleUpdate(context, 0)
             Family.HIJRI_DATE -> HijriDateWorker.scheduleUpdate(context, 0)
         }

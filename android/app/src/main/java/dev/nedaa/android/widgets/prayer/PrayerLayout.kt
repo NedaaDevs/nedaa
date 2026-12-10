@@ -2,6 +2,8 @@ package dev.nedaa.android.widgets.prayer
 
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import dev.nedaa.android.widgets.common.Breakpoint
+import dev.nedaa.android.widgets.common.Breakpoints
 
 /** Text sizes in sp, shared by the prayer widget and its height rule. */
 internal object PrayerType {
@@ -25,7 +27,11 @@ internal object PrayerType {
 }
 
 /** Each layout's smallest dp size and vertical padding; sides pad 14 dp. */
-enum class PrayerLayout(val minWidth: Float, val minHeight: Float, val padV: Float) {
+enum class PrayerLayout(
+    override val minWidth: Float,
+    override val minHeight: Float,
+    val padV: Float,
+) : Breakpoint {
     /** One line, for launcher rows shorter than a 2x1 cell. */
     SLIM(100f, 40f, 6f),
     SLIM_WIDE(250f, 40f, 6f),
@@ -74,12 +80,6 @@ enum class PrayerLayout(val minWidth: Float, val minHeight: Float, val padV: Flo
     companion object {
         val sizes: Set<DpSize> get() = entries.map { it.size }.toSet()
 
-        /** Responsive mode's rule: nearest layout that fits, else the smallest. */
-        fun forSize(width: Float, height: Float): PrayerLayout =
-            entries.filter { it.minWidth <= width && it.minHeight <= height }
-                .minByOrNull { square(width - it.minWidth) + square(height - it.minHeight) }
-                ?: entries.minBy { it.minWidth * it.minHeight }
-
-        private fun square(value: Float) = value * value
+        fun forSize(width: Float, height: Float): PrayerLayout = Breakpoints.pick(entries, width, height)
     }
 }

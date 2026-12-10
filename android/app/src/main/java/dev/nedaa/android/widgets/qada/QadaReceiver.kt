@@ -6,19 +6,19 @@ import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import dev.nedaa.android.widgets.common.WidgetPlacement
 
 /**
- * Broadcast receiver for Qada widget
+ * The Qada widget; its subclass keeps 2.x placements bound.
  */
-class QadaReceiver : GlanceAppWidgetReceiver() {
+open class QadaReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = QadaWidget()
 
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
-        QadaWorker.schedulePeriodicUpdate(context)
+        QadaWorker.scheduleUpdate(context)
     }
 
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
-        // The medium size shares this periodic job.
+        // Every Qada receiver shares this chain.
         if (!WidgetPlacement.has(context, WidgetPlacement.Family.QADA)) QadaWorker.cancelUpdates(context)
     }
 }

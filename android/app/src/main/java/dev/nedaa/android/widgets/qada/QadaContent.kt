@@ -1,233 +1,145 @@
 package dev.nedaa.android.widgets.qada
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
+import android.icu.text.PluralRules
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceModifier
-import androidx.glance.GlanceTheme
 import androidx.glance.LocalContext
-import androidx.glance.LocalSize
-import androidx.glance.action.clickable
-import androidx.glance.appwidget.action.actionStartActivity
-import androidx.glance.appwidget.cornerRadius
-import androidx.glance.background
 import androidx.glance.layout.Alignment
-import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.height
-import androidx.glance.layout.padding
 import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
-import androidx.glance.text.TextStyle
 import dev.nedaa.android.R
-import dev.nedaa.android.widgets.common.NedaaColors
+import dev.nedaa.android.widgets.common.CardLayout
+import dev.nedaa.android.widgets.common.Occasion
+import dev.nedaa.android.widgets.common.Occasions
+import dev.nedaa.android.widgets.common.SkyBar
+import dev.nedaa.android.widgets.common.SkyColors
+import dev.nedaa.android.widgets.common.SkyFoot
+import dev.nedaa.android.widgets.common.SkyGlyph
+import dev.nedaa.android.widgets.common.SkyRoot
 import dev.nedaa.android.widgets.common.WidgetConfig
-import dev.nedaa.android.widgets.common.WidgetSizes
+import dev.nedaa.android.widgets.common.skyStyle
 import dev.nedaa.android.widgets.data.QadaSummary
-import dev.nedaa.android.widgets.importantdays.ImportantDaysDataService
+import dev.nedaa.android.widgets.prayer.SkyPhase
 
-/**
- * "Ramadan · 42 days" make-up deadline line for the Qada widgets, or null if the important-days
- * payload hasn't been written yet or doesn't include a Ramadan row.
- */
-internal fun ramadanDeadlineLine(context: Context, config: WidgetConfig): String? {
-    val ramadan = ImportantDaysDataService(context).getUpcoming(10).firstOrNull { it.id == "ramadan" }
-        ?: return null
-    val days = config.localizeNumber(ImportantDaysDataService.daysUntil(ramadan.dateISO, config.timezone))
-    return "${ramadan.name} · $days ${context.getString(R.string.widget_days_unit)}"
+internal data class QadaWidgetData(
+    val summary: QadaSummary,
+    /** The make-up deadline. */
+    val ramadan: Occasion?,
+    val phase: SkyPhase,
+)
+
+internal object QadaCopy {
+    private val wholeSentence = setOf(PluralRules.KEYWORD_ONE, PluralRules.KEYWORD_TWO)
+
+    /** The "one" and "two" captions name the count, so the figure is left out. */
+    fun showsFigure(category: String): Boolean = category !in wholeSentence
 }
 
-/**
- * Picks Compact vs Medium layout from the current Glance size. Used by both qada receivers
- * under SizeMode.Responsive so a resized widget switches layout instead of clipping.
- */
 @Composable
-fun ResponsiveQadaContent(
-    summary: QadaSummary,
-    config: WidgetConfig,
-    ramadanDeadline: String? = null,
-    modifier: GlanceModifier = GlanceModifier
-) {
-    val size = LocalSize.current
-    if (size.width >= WidgetSizes.MEDIUM.width) {
-        QadaContentMedium(summary = summary, config = config, ramadanDeadline = ramadanDeadline, modifier = modifier)
-    } else {
-        QadaContent(summary = summary, config = config, ramadanDeadline = ramadanDeadline, modifier = modifier)
+internal fun QadaWidgetContent(data: QadaWidgetData, layout: CardLayout, config: WidgetConfig) {
+    val summary = data.summary
+    when {
+        !summary.hasData -> Empty(data, layout)
+        summary.remaining == 0 -> Done(data, layout)
+        else -> Remaining(data, layout, config)
     }
 }
 
-/**
- * Content composable for Qada widget (2x2 fixed).
- * [ramadanDeadline], when present, is a localized make-up deadline line.
- */
 @Composable
-fun QadaContent(
-    summary: QadaSummary,
-    config: WidgetConfig,
-    ramadanDeadline: String? = null,
-    modifier: GlanceModifier = GlanceModifier
-) {
+private fun Remaining(data: QadaWidgetData, layout: CardLayout, config: WidgetConfig) {
     val context = LocalContext.current
-    val deepLinkIntent = Intent(Intent.ACTION_VIEW, Uri.parse("myapp:///qada")).apply {
-        setPackage(context.packageName)
-    }
+    val res = context.resources
+    val left = data.summary.remaining
+    val category = PluralRules.forLocale(res.configuration.locales[0]).select(left.toDouble())
+    val figure = if (QadaCopy.showsFigure(category)) config.localizeNumber("$left") else null
+    val caption = res.getQuantityString(R.plurals.widget_qada_remaining, left)
+    val madeUp = config.localizeNumber(
+        res.getQuantityString(
+            R.plurals.widget_qada_made_up,
+            data.summary.totalCompleted,
+            data.summary.totalCompleted,
+            data.summary.totalFasts,
+        ),
+    )
+    val deadline = data.ramadan?.let { Occasions.line(context, config, it) }
+    val spoken = listOfNotNull(listOfNotNull(figure, caption).joinToString(" "), madeUp, deadline).joinToString(", ")
 
-    Box(
-        modifier = modifier
-            .background(GlanceTheme.colors.background)
-            .cornerRadius(16.dp)
-            .clickable(actionStartActivity(deepLinkIntent))
-            .padding(12.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        if (!summary.hasData) {
-            NoQadaView(context = context)
-        } else {
-            Column(
+    SkyRoot(data.phase.background, spoken, link = LINK) {
+        when (layout) {
+            CardLayout.SLIM, CardLayout.ROW -> Row(
                 modifier = GlanceModifier.fillMaxSize(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Title
-                Text(
-                    text = context.getString(R.string.widget_qada),
-                    style = TextStyle(
-                        color = GlanceTheme.colors.primary,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                )
-
-                Spacer(modifier = GlanceModifier.height(8.dp))
-
-                // Remaining count in a colored box
-                Box(
-                    modifier = GlanceModifier
-                        .background(NedaaColors.GlanceColors.primaryBackground)
-                        .cornerRadius(8.dp)
-                        .padding(horizontal = 20.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = config.localizeNumber(summary.remaining),
-                        style = TextStyle(
-                            color = GlanceTheme.colors.primary,
-                            fontSize = if (summary.remaining >= 100) 24.sp else 32.sp,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        maxLines = 1
-                    )
+                if (figure != null) {
+                    val size = if (layout == CardLayout.SLIM) 22.sp else 40.sp
+                    Text(figure, style = skyStyle(SkyColors.accentText, size), maxLines = 1)
+                    Spacer(GlanceModifier.width(10.dp))
                 }
-
-                Spacer(modifier = GlanceModifier.height(4.dp))
-
-                Text(
-                    text = context.getString(R.string.widget_remaining),
-                    style = TextStyle(
-                        color = GlanceTheme.colors.onSurfaceVariant,
-                        fontSize = 12.sp
-                    )
-                )
-
-                // Today's completions and progress (stacked to prevent overflow on 2x2)
-                Spacer(modifier = GlanceModifier.height(6.dp))
-
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    if (summary.todayCompleted > 0) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = config.localizeNumber("+${summary.todayCompleted}"),
-                                style = TextStyle(
-                                    color = NedaaColors.GlanceColors.success,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            )
-                            Spacer(modifier = GlanceModifier.width(4.dp))
-                            Text(
-                                text = config.localizeNumber("${summary.completionPercentage}%"),
-                                style = TextStyle(
-                                    color = GlanceTheme.colors.onSurfaceVariant,
-                                    fontSize = 10.sp
-                                )
-                            )
-                        }
-                    } else {
-                        Text(
-                            text = config.localizeNumber("${summary.completionPercentage}%"),
-                            style = TextStyle(
-                                color = GlanceTheme.colors.onSurfaceVariant,
-                                fontSize = 10.sp
-                            )
-                        )
-                    }
-                }
-
-                if (ramadanDeadline != null) {
-                    Spacer(modifier = GlanceModifier.height(4.dp))
-                    Text(
-                        text = ramadanDeadline,
-                        style = TextStyle(
-                            color = GlanceTheme.colors.onSurfaceVariant,
-                            fontSize = 10.sp
-                        ),
-                        maxLines = 1
-                    )
+                Text(caption, style = skyStyle(SkyColors.mutedSky, 13.sp), maxLines = 2)
+            }
+            CardLayout.TALL -> Column(modifier = GlanceModifier.fillMaxSize()) {
+                if (figure != null) Text(figure, style = skyStyle(SkyColors.accentText, 48.sp), maxLines = 1)
+                Text(caption, style = skyStyle(SkyColors.mutedSky, 13.sp), maxLines = 2)
+                Spacer(GlanceModifier.defaultWeight())
+                Text(madeUp, style = skyStyle(SkyColors.fg, 13.sp), maxLines = 2)
+                Spacer(GlanceModifier.height(6.dp))
+                SkyBar(data.summary.completionFraction)
+                if (deadline != null) {
+                    Spacer(GlanceModifier.height(6.dp))
+                    SkyFoot(deadline)
                 }
             }
         }
     }
 }
 
-/**
- * View when no Qada data exists
- */
 @Composable
-private fun NoQadaView(context: Context) {
-    Column(
-        modifier = GlanceModifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = context.getString(R.string.widget_qada),
-            style = TextStyle(
-                color = GlanceTheme.colors.primary,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold
-            )
-        )
-
-        Spacer(modifier = GlanceModifier.height(8.dp))
-
-        Text(
-            text = "✓",
-            style = TextStyle(
-                color = NedaaColors.GlanceColors.success,
-                fontSize = 32.sp,
-                fontWeight = FontWeight.Bold
-            )
-        )
-
-        Spacer(modifier = GlanceModifier.height(4.dp))
-
-        Text(
-            text = context.getString(R.string.widget_no_qada),
-            style = TextStyle(
-                color = GlanceTheme.colors.onSurfaceVariant,
-                fontSize = 11.sp
-            )
-        )
+private fun Done(data: QadaWidgetData, layout: CardLayout) {
+    val context = LocalContext.current
+    val title = context.getString(R.string.widget_qada_zero)
+    val body = context.getString(R.string.widget_qada_zero_body)
+    SkyRoot(data.phase.background, "$title. $body", link = LINK) {
+        if (layout == CardLayout.TALL) {
+            Column(modifier = GlanceModifier.fillMaxSize()) {
+                SkyGlyph(R.drawable.widget_glyph_check, SkyColors.accent, 28.dp)
+                Spacer(GlanceModifier.defaultWeight())
+                Text(title, style = skyStyle(SkyColors.fg, 17.sp, FontWeight.Bold), maxLines = 2)
+                Text(body, style = skyStyle(SkyColors.mutedSky, 13.sp), maxLines = 2)
+            }
+        } else {
+            Row(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                SkyGlyph(R.drawable.widget_glyph_check, SkyColors.accent, 22.dp)
+                Spacer(GlanceModifier.width(10.dp))
+                Column {
+                    Text(title, style = skyStyle(SkyColors.fg, 15.sp, FontWeight.Bold), maxLines = 1)
+                    if (layout == CardLayout.ROW) Text(body, style = skyStyle(SkyColors.mutedSky, 13.sp), maxLines = 1)
+                }
+            }
+        }
     }
 }
+
+@Composable
+private fun Empty(data: QadaWidgetData, layout: CardLayout) {
+    val context = LocalContext.current
+    val title = context.getString(R.string.widget_qada)
+    val body = context.getString(R.string.widget_no_qada)
+    SkyRoot(data.phase.background, "$title. $body", link = LINK) {
+        Column(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            if (layout != CardLayout.SLIM) {
+                Text(title, style = skyStyle(SkyColors.fg, 15.sp, FontWeight.Bold), maxLines = 1)
+            }
+            Text(body, style = skyStyle(SkyColors.mutedSky, 13.sp), maxLines = 2)
+        }
+    }
+}
+
+private const val LINK = "myapp:///qada"

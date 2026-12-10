@@ -21,6 +21,9 @@ private const val TAG = "ExpoWidgetsModule"
 private const val NOTIFICATION_PUBLISHER_CLASS =
     "dev.nedaa.android.widgets.notification.PrayerNotificationPublisher"
 private const val PRAYER_RECEIVER = "dev.nedaa.android.widgets.prayer.PrayerTimesReceiver"
+private const val ATHKAR_RECEIVER = "dev.nedaa.android.widgets.athkar.AthkarReceiver"
+private const val QADA_RECEIVER = "dev.nedaa.android.widgets.qada.QadaReceiver"
+private const val HIJRI_RECEIVER = "dev.nedaa.android.widgets.hijri.HijriDateReceiver"
 
 class ExpoWidgetsModule : Module() {
 
@@ -32,28 +35,37 @@ class ExpoWidgetsModule : Module() {
 
     private val widgetReceiverMap = mapOf(
         "prayer" to PRAYER_RECEIVER,
-        "athkar" to "dev.nedaa.android.widgets.athkar.AthkarReceiver",
-        "athkar_medium" to "dev.nedaa.android.widgets.athkar.AthkarReceiverMedium",
-        "qada" to "dev.nedaa.android.widgets.qada.QadaReceiver",
-        "qada_medium" to "dev.nedaa.android.widgets.qada.QadaReceiverMedium",
-        "important_days" to "dev.nedaa.android.widgets.importantdays.ImportantDaysReceiver",
+        "athkar" to ATHKAR_RECEIVER,
+        "qada" to QADA_RECEIVER,
         "suhoor_iftar" to "dev.nedaa.android.widgets.ramadan.SuhoorIftarReceiver",
-        "hijri_date" to "dev.nedaa.android.widgets.hijri.HijriDateReceiver"
+        "hijri_date" to HIJRI_RECEIVER
     )
 
-    // Keys of the prayer widgets merged into "prayer"; pinning one pins the new entry.
-    private val legacyPrayerKeys = setOf("prayer_small", "prayer_medium", "prayer_large", "prayer_athkar", "all_prayers")
+    // Keys of the widgets merged into one entry each; pinning one pins that entry.
+    private val legacyKeys = mapOf(
+        "prayer_small" to PRAYER_RECEIVER,
+        "prayer_medium" to PRAYER_RECEIVER,
+        "prayer_large" to PRAYER_RECEIVER,
+        "prayer_athkar" to PRAYER_RECEIVER,
+        "all_prayers" to PRAYER_RECEIVER,
+        "athkar_medium" to ATHKAR_RECEIVER,
+        "qada_medium" to QADA_RECEIVER,
+        "important_days" to HIJRI_RECEIVER
+    )
 
     // Hidden from the picker but still bound to widgets placed on 2.x.
-    private val legacyPrayerReceivers = listOf(
+    private val legacyReceivers = listOf(
         "dev.nedaa.android.widgets.prayer.PrayerTimesReceiverSmall",
         "dev.nedaa.android.widgets.prayer.PrayerTimesReceiverMedium",
         "dev.nedaa.android.widgets.prayer.PrayerTimesReceiverLarge",
         "dev.nedaa.android.widgets.combined.PrayerAthkarReceiver",
-        "dev.nedaa.android.widgets.allprayers.AllPrayersReceiver"
+        "dev.nedaa.android.widgets.allprayers.AllPrayersReceiver",
+        "dev.nedaa.android.widgets.athkar.AthkarReceiverMedium",
+        "dev.nedaa.android.widgets.qada.QadaReceiverMedium",
+        "dev.nedaa.android.widgets.importantdays.ImportantDaysReceiver"
     )
 
-    private val placedReceivers = widgetReceiverMap.values + legacyPrayerReceivers
+    private val placedReceivers = widgetReceiverMap.values + legacyReceivers
 
     override fun definition() = ModuleDefinition {
         Name("ExpoWidgets")
@@ -77,7 +89,7 @@ class ExpoWidgetsModule : Module() {
             }
 
             val receiverClassName = widgetReceiverMap[widgetType]
-                ?: PRAYER_RECEIVER.takeIf { widgetType in legacyPrayerKeys }
+                ?: legacyKeys[widgetType]
                 ?: return@AsyncFunction false
 
             val ctx = activity ?: context

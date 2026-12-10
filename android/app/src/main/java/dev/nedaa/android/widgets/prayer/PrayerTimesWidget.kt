@@ -8,10 +8,10 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.provideContent
 import dev.nedaa.android.widgets.common.NedaaWidgetTheme
+import dev.nedaa.android.widgets.common.Occasions
 import dev.nedaa.android.widgets.common.WidgetConfig
 import dev.nedaa.android.widgets.data.PrayerDataService
 import dev.nedaa.android.widgets.hijri.hijriTodayLabel
-import dev.nedaa.android.widgets.importantdays.ImportantDaysDataService
 
 /** The prayer widget: one entry from 2x1 to 5x4, a layout per breakpoint. */
 class PrayerTimesWidget : GlanceAppWidget() {
@@ -34,9 +34,7 @@ class PrayerTimesWidget : GlanceAppWidget() {
                 phase = SkyPhase.at(now, prayers.getTodaysPrayerTimes(showSunrise = true)?.prayers.orEmpty()),
                 hijri = hijriTodayLabel(context, config),
                 city = prayers.city,
-                occasions = ImportantDaysDataService(context).getUpcoming(OCCASIONS).map {
-                    it.name to ImportantDaysDataService.daysUntil(it.dateISO, config.timezone, now)
-                },
+                occasions = Occasions.upcoming(context, config, OCCASIONS, now),
                 now = now,
             )
             val size = LocalSize.current

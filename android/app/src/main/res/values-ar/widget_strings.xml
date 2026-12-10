@@ -100,4 +100,37 @@
         <item quantity="many">بعد %d يومًا</item>
         <item quantity="other">بعد %d يوم</item>
     </plurals>
+  <!-- Hijri, Athkar and Qada widgets -->
+  <string name="widget_hijri_name">التاريخ الهجري</string>
+  <string name="widget_hijri_description">التاريخ الهجري لليوم والمناسبات القادمة</string>
+  <string name="widget_hijri_year">%1$s هـ</string>
+  <string name="widget_athkar_morning">أذكار الصباح</string>
+  <string name="widget_athkar_evening">أذكار المساء</string>
+  <string name="widget_athkar_morning_done">أتممت أذكار الصباح</string>
+  <string name="widget_athkar_not_started">لم تبدأها اليوم</string>
+  <string name="widget_athkar_of_count">%1$s من %2$s</string>
+  <plurals name="widget_athkar_streak">
+    <item quantity="two">يومان متتاليان</item>
+    <item quantity="few">%d أيام متتالية</item>
+    <item quantity="many">%d يومًا متتاليًا</item>
+    <item quantity="other">%d يوم متتالٍ</item>
+  </plurals>
+  <string name="widget_qada_zero">أتممت القضاء</string>
+  <string name="widget_qada_zero_body">تقبّل الله منك.</string>
+  <plurals name="widget_qada_remaining">
+    <item quantity="zero">أتممت القضاء</item>
+    <item quantity="one">بقي يوم واحد للقضاء</item>
+    <item quantity="two">بقي يومان للقضاء</item>
+    <item quantity="few">أيام للقضاء</item>
+    <item quantity="many">يومًا للقضاء</item>
+    <item quantity="other">يوم للقضاء</item>
+  </plurals>
+  <plurals name="widget_qada_made_up">
+    <item quantity="zero">لم يُقضَ أي يوم بعد</item>
+    <item quantity="one">قُضي يوم واحد من %2$d</item>
+    <item quantity="two">قُضي يومان من %2$d</item>
+    <item quantity="few">قُضي %1$d أيام من %2$d</item>
+    <item quantity="many">قُضي %1$d يومًا من %2$d</item>
+    <item quantity="other">قُضي %1$d يوم من %2$d</item>
+  </plurals>
 </resources>
