@@ -96,4 +96,27 @@
         <item quantity="one">tomorrow</item>
         <item quantity="other">in %d days</item>
     </plurals>
+    <!-- Hijri, Athkar and Qada widgets -->
+    <string name="widget_hijri_name">Hijri date</string>
+    <string name="widget_hijri_description">Today\'s Hijri date and the coming occasions</string>
+    <string name="widget_hijri_year">%1$s AH</string>
+    <string name="widget_athkar_morning">Morning athkar</string>
+    <string name="widget_athkar_evening">Evening athkar</string>
+    <string name="widget_athkar_morning_done">Morning athkar done</string>
+    <string name="widget_athkar_not_started">Not started today</string>
+    <string name="widget_athkar_of_count">%1$s of %2$s</string>
+    <plurals name="widget_athkar_streak">
+        <item quantity="one">%d day in a row</item>
+        <item quantity="other">%d days in a row</item>
+    </plurals>
+    <string name="widget_qada_zero">Nothing left to make up</string>
+    <string name="widget_qada_zero_body">May Allah accept it.</string>
+    <plurals name="widget_qada_remaining">
+        <item quantity="one">One day left to make up</item>
+        <item quantity="other">days to make up</item>
+    </plurals>
+    <plurals name="widget_qada_made_up">
+        <item quantity="one">%1$d of %2$d days made up</item>
+        <item quantity="other">%1$d of %2$d days made up</item>
+    </plurals>
 </resources>

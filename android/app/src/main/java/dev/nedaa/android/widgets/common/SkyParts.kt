@@ -1,0 +1,139 @@
+package dev.nedaa.android.widgets.common
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import androidx.annotation.DrawableRes
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.nedaa.android.R
+import androidx.glance.ColorFilter
+import androidx.glance.GlanceModifier
+import androidx.glance.Image
+import androidx.glance.ImageProvider
+import androidx.glance.LocalContext
+import androidx.glance.action.clickable
+import androidx.glance.appwidget.LinearProgressIndicator
+import androidx.glance.appwidget.action.actionStartActivity
+import androidx.glance.appwidget.appWidgetBackground
+import androidx.glance.appwidget.cornerRadius
+import androidx.glance.background
+import androidx.glance.color.ColorProvider
+import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
+import androidx.glance.layout.Row
+import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.height
+import androidx.glance.layout.padding
+import androidx.glance.layout.size
+import androidx.glance.semantics.contentDescription
+import androidx.glance.semantics.semantics
+import androidx.glance.text.FontWeight
+import androidx.glance.text.Text
+import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider as GlanceColor
+
+/** V3 sky tokens, light and night; Glance swaps them with the system theme. */
+internal object SkyColors {
+    val fg = ColorProvider(day = Color(0xFF081D36), night = Color(0xFFDCEAF2))
+    val mutedSky = ColorProvider(day = Color(0xFF18364A), night = Color(0xFF96ABBD))
+    val muted = ColorProvider(day = Color(0xFF3B596E), night = Color(0xFF93A7BA))
+    val accent = ColorProvider(day = Color(0xFF005372), night = Color(0xFFDBBB56))
+    val accentText = ColorProvider(day = Color(0xFF00354B), night = Color(0xFFDBBB56))
+    val track = ColorProvider(day = Color(0x2E081D36), night = Color(0x2EDCEAF2))
+
+    // Past items draw at 62% opacity.
+    val pastFg = ColorProvider(day = Color(0x9E081D36), night = Color(0x9EDCEAF2))
+    val pastMutedSky = ColorProvider(day = Color(0x9E18364A), night = Color(0x9E96ABBD))
+    val pastMuted = ColorProvider(day = Color(0x9E3B596E), night = Color(0x9E93A7BA))
+}
+
+internal fun skyStyle(color: GlanceColor, size: TextUnit, weight: FontWeight = FontWeight.Medium) =
+    TextStyle(color = color, fontSize = size, fontWeight = weight)
+
+/** Opens a deep link of the app, or the app itself when [link] is null. */
+// Each link is a full literal, so the route-contract test can check its route.
+internal fun openAppIntent(context: android.content.Context, link: String?): Intent? =
+    if (link == null) {
+        context.packageManager.getLaunchIntentForPackage(context.packageName)
+    } else {
+        Intent(Intent.ACTION_VIEW, Uri.parse(link)).setPackage(context.packageName)
+    }
+
+/** The sky card every V3 widget sits on: phase background, system corners, one tap target. */
+@Composable
+internal fun SkyRoot(
+    @DrawableRes background: Int,
+    description: String,
+    link: String?,
+    padV: Dp = 14.dp,
+    content: @Composable () -> Unit,
+) {
+    val context = LocalContext.current
+    var root = GlanceModifier.fillMaxSize()
+        .background(ImageProvider(background))
+        .appWidgetBackground()
+        .semantics { contentDescription = description }
+    openAppIntent(context, link)?.let { root = root.clickable(actionStartActivity(it)) }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        root = root.cornerRadius(android.R.dimen.system_app_widget_background_radius)
+    }
+    Box(modifier = root.padding(horizontal = 14.dp, vertical = padV)) { content() }
+}
+
+@Composable
+internal fun SkyGlyph(@DrawableRes glyph: Int, color: GlanceColor, size: Dp = 18.dp) {
+    Image(
+        provider = ImageProvider(glyph),
+        contentDescription = null,
+        modifier = GlanceModifier.size(size),
+        colorFilter = ColorFilter.tint(color),
+    )
+}
+
+/** A 5dp progress track in the accent colour. */
+@Composable
+internal fun SkyBar(fraction: Float) {
+    LinearProgressIndicator(
+        progress = fraction.coerceIn(0f, 1f),
+        modifier = GlanceModifier.fillMaxWidth().height(5.dp),
+        color = SkyColors.accent,
+        backgroundColor = SkyColors.track,
+    )
+}
+
+/** One quiet line at the bottom of a widget. */
+@Composable
+internal fun SkyFoot(text: String, color: GlanceColor = SkyColors.mutedSky) {
+    Text(text, style = skyStyle(color, 12.sp), maxLines = 1)
+}
+
+/** An occasion and its countdown; [lit] marks the nearest. */
+@Composable
+internal fun OccasionRow(
+    occasion: Occasion,
+    lit: Boolean = false,
+    vertical: Dp = 4.dp,
+    horizontal: Dp = 0.dp,
+) {
+    val context = LocalContext.current
+    val until = Occasions.until(context, WidgetConfig.get(context), occasion.days)
+    var box = GlanceModifier.fillMaxWidth()
+    if (lit) box = box.background(ImageProvider(R.drawable.widget_row_lit))
+    Row(
+        modifier = box.padding(horizontal = horizontal, vertical = vertical),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val name = if (lit) SkyColors.accentText else SkyColors.mutedSky
+        val value = if (lit) SkyColors.accentText else SkyColors.fg
+        Text(occasion.name, style = skyStyle(name, 13.5.sp, if (lit) FontWeight.Medium else FontWeight.Normal), maxLines = 1)
+        Spacer(GlanceModifier.defaultWeight())
+        Text(until, style = skyStyle(value, 13.5.sp), maxLines = 1)
+    }
+}

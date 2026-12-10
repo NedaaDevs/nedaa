@@ -8,7 +8,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import dev.nedaa.android.widgets.common.WidgetBoundaries
+import dev.nedaa.android.widgets.common.SkyRedraw
 import dev.nedaa.android.widgets.common.WidgetConfig
 import dev.nedaa.android.widgets.data.PrayerData
 import dev.nedaa.android.widgets.data.PrayerDataService
@@ -51,7 +51,6 @@ class AthkarWorker(
         return try {
             Log.d(TAG, "Updating Athkar widgets")
             AthkarWidget().updateAll(context)
-            AthkarWidgetMedium().updateAll(context)
             scheduleNextUpdate()
             Result.success()
         } catch (e: Exception) {
@@ -60,18 +59,13 @@ class AthkarWorker(
         }
     }
 
-    // Re-render at the next of Dhuhr / Asr / midnight so the promoted session
-    // flips on time. Falls back to WidgetBoundaries' 15-min default if today's
-    // prayer times are unavailable.
+    // Re-render at Dhuhr, when the promoted session flips, and at each sky
+    // change and midnight.
     private fun scheduleNextUpdate() {
         val now = System.currentTimeMillis()
-        val prayers = PrayerDataService(context).getTodaysPrayerTimes()?.prayers
-        val dhuhr = prayers?.firstOrNull {
+        val dhuhr = PrayerDataService(context).getTodaysPrayerTimes()?.prayers?.firstOrNull {
             it.name == PrayerData.DHUHR || it.name == PrayerData.JUMUAH
         }?.time?.time
-        val asr = prayers?.firstOrNull { it.name == PrayerData.ASR }?.time?.time
-        val midnight = WidgetBoundaries.nextMidnight(now, WidgetConfig.get(context).timezone)
-        val delay = WidgetBoundaries.nextBoundary(now, listOf(dhuhr, asr, midnight)) - now
-        scheduleUpdate(context, delay)
+        scheduleUpdate(context, SkyRedraw.delay(context, WidgetConfig.get(context), now, listOf(dhuhr)))
     }
 }

@@ -33,9 +33,13 @@ object WidgetPlacement {
                 "dev.nedaa.android.widgets.qada.QadaReceiverMedium",
             )
         ),
-        IMPORTANT_DAYS(listOf("dev.nedaa.android.widgets.importantdays.ImportantDaysReceiver")),
         SUHOOR_IFTAR(listOf("dev.nedaa.android.widgets.ramadan.SuhoorIftarReceiver")),
-        HIJRI_DATE(listOf("dev.nedaa.android.widgets.hijri.HijriDateReceiver")),
+        HIJRI_DATE(
+            listOf(
+                "dev.nedaa.android.widgets.hijri.HijriDateReceiver",
+                "dev.nedaa.android.widgets.importantdays.ImportantDaysReceiver",
+            )
+        ),
     }
 
     fun has(context: Context, family: Family): Boolean {

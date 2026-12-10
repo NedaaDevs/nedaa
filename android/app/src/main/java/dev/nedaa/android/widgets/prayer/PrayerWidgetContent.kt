@@ -1,7 +1,6 @@
 package dev.nedaa.android.widgets.prayer
 
 import android.content.Context
-import android.os.Build
 import android.os.SystemClock
 import android.text.format.DateFormat
 import android.util.TypedValue
@@ -17,11 +16,7 @@ import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
-import androidx.glance.action.clickable
 import androidx.glance.appwidget.AndroidRemoteViews
-import androidx.glance.appwidget.action.actionStartActivity
-import androidx.glance.appwidget.appWidgetBackground
-import androidx.glance.appwidget.cornerRadius
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
@@ -37,15 +32,19 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
-import androidx.glance.semantics.contentDescription
-import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
-import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import dev.nedaa.android.R
+import dev.nedaa.android.widgets.common.Occasion
+import dev.nedaa.android.widgets.common.OccasionRow
+import dev.nedaa.android.widgets.common.SkyColors
+import dev.nedaa.android.widgets.common.SkyFoot
+import dev.nedaa.android.widgets.common.SkyGlyph
+import dev.nedaa.android.widgets.common.SkyRoot
 import dev.nedaa.android.widgets.common.WidgetConfig
+import dev.nedaa.android.widgets.common.skyStyle
 import dev.nedaa.android.widgets.data.PrayerData
 import java.text.SimpleDateFormat
 
@@ -56,7 +55,7 @@ internal data class PrayerWidgetData(
     val hijri: String,
     val city: String?,
     /** The coming occasions: name and whole days until it. */
-    val occasions: List<Pair<String, Int>>,
+    val occasions: List<Occasion>,
     val now: Long,
 )
 
@@ -86,7 +85,7 @@ private fun glyphFor(name: String): Int = when (name) {
 }
 
 private fun style(color: ColorProvider, size: TextUnit, weight: FontWeight = FontWeight.Medium) =
-    TextStyle(color = color, fontSize = size, fontWeight = weight)
+    skyStyle(color, size, weight)
 
 @Composable
 internal fun PrayerWidgetContent(data: PrayerWidgetData, layout: PrayerLayout, clock: WidgetClock) {
@@ -97,16 +96,7 @@ internal fun PrayerWidgetContent(data: PrayerWidgetData, layout: PrayerLayout, c
     } else {
         context.getString(R.string.widget_prayer_at, getPrayerDisplayName(rows.next.name, context), clock.full(rows.next))
     }
-    val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
-    var root = GlanceModifier.fillMaxSize()
-        .background(ImageProvider(data.phase.background))
-        .appWidgetBackground()
-        .semantics { contentDescription = description }
-    if (launch != null) root = root.clickable(actionStartActivity(launch))
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        root = root.cornerRadius(android.R.dimen.system_app_widget_background_radius)
-    }
-    Box(modifier = root.padding(horizontal = 14.dp, vertical = layout.padV.dp)) {
+    SkyRoot(data.phase.background, description, link = null, padV = layout.padV.dp) {
         if (rows == null) Unavailable(data, layout) else Available(data, rows, layout, clock)
     }
 }
@@ -155,14 +145,14 @@ private fun Available(data: PrayerWidgetData, rows: PrayerRows, layout: PrayerLa
             Spacer(GlanceModifier.defaultWeight())
             followers.forEach { PrayerLine(it, clock, past = false, lit = false, vertical = 3.dp, horizontal = 0.dp) }
             Spacer(GlanceModifier.height(6.dp))
-            Foot(data.city.orEmpty())
+            SkyFoot(data.city.orEmpty())
         }
         PrayerLayout.WIDE -> Row(modifier = GlanceModifier.fillMaxSize()) {
             Column(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) {
                 Head(hero.prayer, PrayerType.HEAD.sp)
                 Figure(hero, data.now, clock, PrayerType.FIGURE.sp)
                 Spacer(GlanceModifier.defaultWeight())
-                Foot(hijriCity)
+                SkyFoot(hijriCity)
             }
             Spacer(GlanceModifier.width(16.dp))
             Column(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) {
@@ -182,9 +172,9 @@ private fun Available(data: PrayerWidgetData, rows: PrayerRows, layout: PrayerLa
             Bowl(rows)
             Columns(rows, clock)
             if (data.occasions.isNotEmpty()) Spacer(GlanceModifier.height(12.dp))
-            data.occasions.forEach { (name, days) -> OccasionLine(name, days, clock) }
+            data.occasions.forEach { OccasionRow(it) }
             Spacer(GlanceModifier.height(4.dp))
-            Foot(hijriCity)
+            SkyFoot(hijriCity)
         }
     }
 }
@@ -202,14 +192,7 @@ private fun Head(prayer: PrayerData, size: TextUnit, glyph: Boolean = true) {
 }
 
 @Composable
-private fun Glyph(name: String, color: ColorProvider, size: Dp = PrayerType.GLYPH_DP.dp) {
-    Image(
-        provider = ImageProvider(glyphFor(name)),
-        contentDescription = null,
-        modifier = GlanceModifier.size(size),
-        colorFilter = ColorFilter.tint(color),
-    )
-}
+private fun Glyph(name: String, color: ColorProvider) = SkyGlyph(glyphFor(name), color, PrayerType.GLYPH_DP.dp)
 
 /** The accent figure: the next prayer's time, or a ticking count. */
 @Composable
@@ -298,11 +281,6 @@ private fun FollowerLine(followers: List<PrayerData>, clock: WidgetClock, modifi
 }
 
 @Composable
-private fun Foot(text: String) {
-    Text(text, style = style(SkyColors.mutedSky, PrayerType.FOOT.sp), maxLines = 1)
-}
-
-@Composable
 private fun ColumnScope.Bowl(rows: PrayerRows) {
     val context = LocalContext.current
     val rtl = context.resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
@@ -379,21 +357,6 @@ private fun Columns(rows: PrayerRows, clock: WidgetClock) {
 }
 
 @Composable
-private fun OccasionLine(name: String, days: Int, clock: WidgetClock) {
-    val context = LocalContext.current
-    val until = if (days == 0) {
-        context.getString(R.string.widget_occasion_today)
-    } else {
-        clock.digits(context.resources.getQuantityString(R.plurals.widget_occasion_in_days, days, days))
-    }
-    Row(modifier = GlanceModifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(name, style = style(SkyColors.mutedSky, PrayerType.LINE.sp), maxLines = 1)
-        Spacer(GlanceModifier.defaultWeight())
-        Text(until, style = style(SkyColors.fg, PrayerType.LINE.sp), maxLines = 1)
-    }
-}
-
-@Composable
 private fun Unavailable(data: PrayerWidgetData, layout: PrayerLayout) {
     val context = LocalContext.current
     when (layout) {
@@ -426,7 +389,7 @@ private fun Unavailable(data: PrayerWidgetData, layout: PrayerLayout) {
                 Spacer(GlanceModifier.defaultWeight())
                 UnavailableText(bodyLines = 3)
                 Spacer(GlanceModifier.height(8.dp))
-                Foot(listOfNotNull(data.hijri, data.city).joinToString(" · "))
+                SkyFoot(listOfNotNull(data.hijri, data.city).joinToString(" · "))
             }
             Spacer(GlanceModifier.width(16.dp))
             Column(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) { DashedRows() }
@@ -443,7 +406,7 @@ private fun Unavailable(data: PrayerWidgetData, layout: PrayerLayout) {
             Spacer(GlanceModifier.height(4.dp))
             UnavailableText(bodyLines = 3)
             Spacer(GlanceModifier.height(8.dp))
-            Foot(listOfNotNull(data.hijri, data.city).joinToString(" · "))
+            SkyFoot(listOfNotNull(data.hijri, data.city).joinToString(" · "))
         }
     }
 }

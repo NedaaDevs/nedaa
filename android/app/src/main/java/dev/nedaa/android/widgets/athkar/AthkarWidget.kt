@@ -2,44 +2,44 @@ package dev.nedaa.android.widgets.athkar
 
 import android.content.Context
 import androidx.glance.GlanceId
-import androidx.glance.GlanceModifier
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
+import androidx.glance.LocalSize
 import androidx.glance.LocalState
 import androidx.glance.appwidget.provideContent
-import androidx.glance.layout.fillMaxSize
+import dev.nedaa.android.widgets.common.CardLayout
 import dev.nedaa.android.widgets.common.NedaaWidgetTheme
 import dev.nedaa.android.widgets.common.WidgetConfig
-import dev.nedaa.android.widgets.common.WidgetSizes
+import dev.nedaa.android.widgets.common.SkyRedraw
 import dev.nedaa.android.widgets.data.AthkarDataService
 import dev.nedaa.android.widgets.data.PrayerData
 import dev.nedaa.android.widgets.data.PrayerDataService
 
-/**
- * Athkar Progress home screen widget (2x2), resizable up to the Medium (4x2) layout.
- * Shows morning/evening completion, streaks, and daily progress
- */
+/** The Athkar session due now: from 2x1 up to 4x2, a layout per breakpoint. */
 class AthkarWidget : GlanceAppWidget() {
 
-    override val sizeMode = SizeMode.Responsive(setOf(WidgetSizes.COMPACT, WidgetSizes.MEDIUM))
+    override val sizeMode = SizeMode.Responsive(CardLayout.sizes)
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
-            // Observe update events here so the data reads rerun in a warm session.
+            // Observe update events so the reads below rerun in a warm session.
             LocalState.current
             val config = WidgetConfig.get(context)
+            val now = System.currentTimeMillis()
             val session = promotedAthkarSession(context)
-            val (completed, total) = sessionAthkarProgress(context, session)
+            val (done, total) = sessionAthkarProgress(context, session)
             val summary = AthkarDataService(context).getAthkarSummary()
-                .copy(completedItems = completed, totalItems = total)
-
+            val data = AthkarWidgetData(
+                session = session,
+                done = done,
+                total = total,
+                morningDone = session == ATHKAR_SESSION_EVENING && summary.morningCompleted,
+                streak = summary.currentStreak,
+                phase = SkyRedraw.phase(context, now),
+            )
+            val size = LocalSize.current
             NedaaWidgetTheme {
-                ResponsiveAthkarContent(
-                    summary = summary,
-                    promotedSession = session,
-                    config = config,
-                    modifier = GlanceModifier.fillMaxSize()
-                )
+                AthkarWidgetContent(data, CardLayout.forSize(size.width.value, size.height.value), config)
             }
         }
     }

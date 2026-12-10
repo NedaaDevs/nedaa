@@ -7,8 +7,8 @@ import light from "@nedaa/design-system/theme/light.json";
 import { REPO_ROOT } from "@/test-helpers/routeTree";
 
 const COLORS_PATH = join(
-  "android/app/src/main/java/dev/nedaa/android/widgets/prayer",
-  "PrayerWidgetColors.kt"
+  "android/app/src/main/java/dev/nedaa/android/widgets/common",
+  "SkyParts.kt"
 );
 
 /** Each SkyColors ink and the package key it copies. */
@@ -20,8 +20,13 @@ const INK = {
   accentText: "color.accent-text",
 } as const;
 
-/** Past prayers draw at 62% opacity: 0x9E of 0xFF. */
-const PAST = { pastFg: "fg", pastMutedSky: "mutedSky", pastMuted: "muted" } as const;
+/** Each faded colour, its solid base and its alpha. */
+const FADED = [
+  ["pastFg", "fg", "9E"],
+  ["pastMutedSky", "mutedSky", "9E"],
+  ["pastMuted", "muted", "9E"],
+  ["track", "fg", "2E"],
+] as const;
 
 const token = (theme: typeof light | typeof dark, key: string): string => {
   const value = (theme.semantic as Record<string, unknown>)[key];
@@ -40,7 +45,7 @@ const pair = (name: string): { day: string; night: string } => {
   return { day: match[1], night: match[2] };
 };
 
-describe("Android prayer widget colours", () => {
+describe("Android widget sky colours", () => {
   it.each(Object.entries(INK))("%s copies %s in light and dark", (name, key) => {
     expect(pair(name)).toEqual({
       day: `FF${token(light, key)}`,
@@ -48,11 +53,11 @@ describe("Android prayer widget colours", () => {
     });
   });
 
-  it.each(Object.entries(PAST))("%s is %s at 62%", (name, base) => {
+  it.each(FADED)("%s is %s at alpha %s", (name, base, alpha) => {
     const solid = pair(base);
     expect(pair(name)).toEqual({
-      day: `9E${solid.day.slice(2)}`,
-      night: `9E${solid.night.slice(2)}`,
+      day: `${alpha}${solid.day.slice(2)}`,
+      night: `${alpha}${solid.night.slice(2)}`,
     });
   });
 });

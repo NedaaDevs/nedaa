@@ -28,5 +28,11 @@ enum class SkyPhase(@param:DrawableRes val background: Int) {
                 prayers.firstOrNull { it.name == name }?.let { now >= it.time.time } == true
             }?.second ?: NIGHT
         }
+
+        /** The times today when the sky changes, for a redraw at each. */
+        fun changes(prayers: List<PrayerData>): List<Long> {
+            val names = starts.map { it.first }.toSet()
+            return prayers.filter { it.name in names }.map { it.time.time }
+        }
     }
 }

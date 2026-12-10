@@ -28,4 +28,9 @@ class SkyPhaseTest {
     fun `no times draws the plain day sky`() {
         assertEquals(SkyPhase.DAY, SkyPhase.at(4 * hour, emptyList()))
     }
+
+    @Test
+    fun `the sky changes at every prayer but Dhuhr`() {
+        assertEquals(listOf(5L, 6L, 15L, 18L, 19L).map { it * hour }, SkyPhase.changes(day))
+    }
 }

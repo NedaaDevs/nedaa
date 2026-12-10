@@ -92,7 +92,7 @@
       </intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/prayer_athkar_widget_info"/>
     </receiver>
-    <receiver android:name=".widgets.athkar.AthkarReceiver" android:exported="true" android:label="@string/widget_athkar_name">
+    <receiver android:name=".widgets.athkar.AthkarReceiver" android:exported="true" android:label="@string/widget_athkar">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
       </intent-filter>
@@ -104,7 +104,7 @@
       </intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/athkar_widget_medium_info"/>
     </receiver>
-    <receiver android:name=".widgets.qada.QadaReceiver" android:exported="true" android:label="@string/widget_qada_name">
+    <receiver android:name=".widgets.qada.QadaReceiver" android:exported="true" android:label="@string/widget_qada">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
       </intent-filter>
@@ -128,7 +128,7 @@
       </intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/suhoor_iftar_widget_info"/>
     </receiver>
-    <receiver android:name=".widgets.hijri.HijriDateReceiver" android:exported="true" android:label="@string/widget_hijri_date_name">
+    <receiver android:name=".widgets.hijri.HijriDateReceiver" android:exported="true" android:label="@string/widget_hijri_name">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
       </intent-filter>
