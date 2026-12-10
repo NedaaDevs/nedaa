@@ -351,22 +351,35 @@ describe("count writes", () => {
   });
 });
 
+// The day moves only as the screen shows again or the app returns (syncDay).
 describe("the day changes during a session", () => {
   const settle = () => jest.advanceTimersByTimeAsync(0);
 
-  test("a tap after midnight counts on the new day from zero", async () => {
+  test("a tap after midnight counts on the session's own day", async () => {
     tap(second);
     tap(second);
     goToDay(TOMORROW);
     tap(second);
     await settle();
-    expect(state().progressDay).toBe(TOMORROW);
-    expect(countOf(second)).toBe(1);
+    expect(state().progressDay).toBe(TODAY);
+    expect(countOf(second)).toBe(3);
+    expect(mockSessionItems).not.toHaveBeenCalledWith(TOMORROW, expect.anything());
     await state().flushCounts();
-    expect(mockWriteCount).toHaveBeenLastCalledWith(TOMORROW, second.id, 1, second.count);
+    expect(mockWriteCount).toHaveBeenLastCalledWith(TODAY, second.id, 3, second.count);
   });
 
-  test("the old day's pending count is written before the new day loads", async () => {
+  test("undo after midnight takes back the session's own count", async () => {
+    tap(second);
+    tap(second);
+    goToDay(TOMORROW);
+    state().decrementCount(second.id);
+    await settle();
+    expect(countOf(second)).toBe(1);
+    await state().flushCounts();
+    expect(mockWriteCount).toHaveBeenLastCalledWith(TODAY, second.id, 1, second.count);
+  });
+
+  test("syncDay writes the old day's pending count, then loads the new day", async () => {
     tap(second);
     tap(second);
     goToDay(TOMORROW);
@@ -374,46 +387,28 @@ describe("the day changes during a session", () => {
       expect(mockWriteCount.mock.calls).toEqual([[TODAY, second.id, 2, second.count]]);
       return [];
     });
-    tap(second);
-    await settle();
+    await state().syncDay();
+    expect(state().progressDay).toBe(TOMORROW);
     expect(mockSessionItems).toHaveBeenCalledWith(TOMORROW, ATHKAR_TYPE.MORNING);
-    expect.assertions(2);
+    expect.assertions(3);
   });
 
-  test("taps that arrive while the new day loads all count on it", async () => {
+  test("syncDay waits while audio plays", async () => {
+    useAthkarStore.setState({ playerState: PLAYER_STATE.PLAYING });
     goToDay(TOMORROW);
-    tap(second);
-    tap(second);
-    await settle();
-    expect(countOf(second)).toBe(2);
-    expect(mockSessionItems).toHaveBeenCalledTimes(2);
+    await state().syncDay();
+    expect(state().progressDay).toBe(TODAY);
+    expect(mockSessionItems).not.toHaveBeenCalled();
   });
 
-  test("undo after midnight does not carry the old count over", async () => {
-    tap(second);
-    tap(second);
-    goToDay(TOMORROW);
-    state().decrementCount(second.id);
-    await settle();
-    expect(countOf(second)).toBe(0);
-    await state().flushCounts();
-    expect(mockWriteCount).toHaveBeenLastCalledWith(TOMORROW, second.id, 0, second.count);
-  });
-
-  test("the audio count after midnight is written on the new day", async () => {
-    goToDay(TOMORROW);
-    state().incrementCount(second.id, true);
-    await settle();
-    await state().flushCounts();
-    expect(mockWriteCount.mock.calls).toEqual([[TOMORROW, second.id, 1, second.count]]);
-  });
-
-  test("a tap is dropped when the new day cannot load", async () => {
+  test("a day that cannot load leaves no day loaded, and a tap writes nothing", async () => {
     goToDay(TOMORROW);
     mockSessionItems.mockRejectedValue(new Error("locked"));
+    await state().syncDay();
     tap(second);
     await settle();
     await state().flushCounts();
+    expect(state().progressDay).toBeNull();
     expect(mockWriteCount).not.toHaveBeenCalled();
   });
 });
@@ -435,6 +430,41 @@ const useStoredCounts = () => {
       : []
   );
 };
+
+// Focus mounting, or a return from My Athkar, loads the day without moving it.
+describe("a session view that mounts after the day turns", () => {
+  beforeEach(useStoredCounts);
+
+  test("keeps the session's own day and its counts", async () => {
+    tap(second);
+    tap(second);
+    goToDay(TOMORROW);
+    await state().initializeTodayData();
+
+    expect(state().progressDay).toBe(TODAY);
+    expect(countOf(second)).toBe(2);
+    expect(mockSessionItems).not.toHaveBeenCalledWith(TOMORROW, expect.anything());
+  });
+
+  test("keeps the session's own day when a period opens", async () => {
+    tap(second);
+    goToDay(TOMORROW);
+    await state().initializeSession(ATHKAR_TYPE.MORNING);
+
+    expect(state().progressDay).toBe(TODAY);
+    expect(countOf(second)).toBe(1);
+  });
+
+  test("moves only when syncDay loads the new day", async () => {
+    tap(second);
+    goToDay(TOMORROW);
+    await state().initializeTodayData();
+    await state().syncDay();
+
+    expect(state().progressDay).toBe(TOMORROW);
+    expect(countOf(second)).toBe(0);
+  });
+});
 
 describe("reloading the day's counts", () => {
   beforeEach(useStoredCounts);

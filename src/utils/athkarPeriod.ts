@@ -132,12 +132,6 @@ export const athkarTimesLoaded = async (): Promise<boolean> => {
   return loaded;
 };
 
-/** Calls `onChange` when the stored prayer times or the place change. */
-export const subscribeAthkarTimes = (onChange: () => void): (() => void) => {
-  const stops = [usePrayerTimesStore.subscribe(onChange), locationStore.subscribe(onChange)];
-  return () => stops.forEach((stop) => stop());
-};
-
 /** Whether two readings name the same period, day and next start. */
 export const samePeriodNow = (a: AthkarPeriodNow, b: AthkarPeriodNow) =>
   a.period === b.period && a.day === b.day && a.next?.at.getTime() === b.next?.at.getTime();

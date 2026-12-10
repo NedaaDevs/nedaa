@@ -167,6 +167,7 @@ let dayLoad: Promise<void> | null = null;
 /**
  * Null when the counts in memory are today's or none are loaded. Otherwise the old
  * day's pending writes land and the new day loads; a failed load leaves no day loaded.
+ * Only syncDay runs it: taps count on the day in memory.
  */
 const loadNewDay = (get: Get, set: Set): Promise<void> | null => {
   const { progressDay } = get();
@@ -175,7 +176,7 @@ const loadNewDay = (get: Get, set: Set): Promise<void> | null => {
   dayLoad ??= (async () => {
     advance.cancel();
     set({ advancePending: false });
-    await get().initializeTodayData();
+    await get().initializeTodayData(today());
   })()
     .catch((error: unknown) => {
       log.e(
@@ -191,15 +192,11 @@ const loadNewDay = (get: Get, set: Set): Promise<void> | null => {
   return dayLoad;
 };
 
-/**
- * True when the counts in memory belong to another day: `count` runs once the new
- * day has loaded, and is dropped when the load fails.
- */
-const deferToNewDay = (get: Get, set: Set, count: () => void) => {
-  const load = loadNewDay(get, set);
-  if (load === null) return false;
-  void load.then(() => {
-    if (get().progressDay === today()) count();
+/** True while a new day loads: `count` runs on it once loaded, or is dropped. */
+const deferToDayLoad = (get: Get, count: () => void) => {
+  if (dayLoad === null) return false;
+  void dayLoad.then(() => {
+    if (get().progressDay !== null) count();
   });
   return true;
 };
@@ -292,12 +289,13 @@ export const useAthkarStore = create<AthkarStore>()(
         },
 
         // Auto-initialize today's data if needed
-        initializeTodayData: async () => {
+        initializeTodayData: async (day) => {
           // Ensure DB tables exist before any queries — prevents race where
           // component effects query before onRehydrateStorage finishes table creation
           await AthkarDB.initialize();
 
-          const todayInt = currentAthkarDay();
+          // Only loadNewDay moves the day; a session view that mounts keeps it.
+          const todayInt = day ?? get().progressDay ?? today();
           const state = get();
 
           // Process morning and evening lists separately
@@ -323,7 +321,7 @@ export const useAthkarStore = create<AthkarStore>()(
           }
 
           // Load today's progress
-          await get().loadTodayProgress();
+          await get().loadTodayProgress(todayInt);
         },
         // Update athkar lists and sync DB total counts
         updateAthkarLists: async (morningList: Athkar[], eveningList: Athkar[]) => {
@@ -350,16 +348,16 @@ export const useAthkarStore = create<AthkarStore>()(
               debouncedSessionCheck.add(`${todayInt}-evening-update`, todayInt, "evening");
             }, 1000); // Wait for total count update to complete
 
-            // Reload progress after all updates
+            // Reload progress after all updates; a held day waits for syncDay.
             setTimeout(async () => {
-              await get().loadTodayProgress();
+              if (get().progressDay === todayInt) await get().loadTodayProgress(todayInt);
             }, 1500); // Wait for all DB operations to complete
           }
         },
 
         // Load today's progress from DB
-        loadTodayProgress: async () => {
-          const todayInt = currentAthkarDay();
+        loadTodayProgress: async (day) => {
+          const todayInt = day ?? get().progressDay ?? today();
 
           try {
             // A count queued during the reads is not in the rows: write and read again.
@@ -650,7 +648,7 @@ export const useAthkarStore = create<AthkarStore>()(
         },
 
         incrementCount: (athkarId, skipAutoMove) => {
-          if (deferToNewDay(get, set, () => get().incrementCount(athkarId, skipAutoMove))) return;
+          if (deferToDayLoad(get, () => get().incrementCount(athkarId, skipAutoMove))) return;
           const state = get();
 
           // Audio owns this dhikr's count; the player's own counts pass skipAutoMove.
@@ -716,7 +714,7 @@ export const useAthkarStore = create<AthkarStore>()(
         },
 
         incrementCountBy: (athkarId, by) => {
-          if (deferToNewDay(get, set, () => get().incrementCountBy(athkarId, by))) return;
+          if (deferToDayLoad(get, () => get().incrementCountBy(athkarId, by))) return;
           const state = get();
 
           // Audio that counts this dhikr closes the hand's count.
@@ -760,7 +758,7 @@ export const useAthkarStore = create<AthkarStore>()(
         },
 
         decrementCount: (athkarId) => {
-          if (deferToNewDay(get, set, () => get().decrementCount(athkarId))) return;
+          if (deferToDayLoad(get, () => get().decrementCount(athkarId))) return;
           const state = get();
           const progressItem = state.currentProgress.find((p) => p.athkarId === athkarId);
 
@@ -915,6 +913,8 @@ export const useAthkarStore = create<AthkarStore>()(
           set((state) => ({ settings: { ...state.settings, groupOrder } })),
 
         syncDay: async () => {
+          // Audio owns the counts it plays; the day moves on the next return.
+          if (get().playerState !== PLAYER_STATE.IDLE) return;
           await loadNewDay(get, set);
         },
 

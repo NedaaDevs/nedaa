@@ -19,24 +19,33 @@ import { useTabBarScroll } from "@/contexts/TabBarScrollContext";
 import { isChooserShortScreen, type ChooserMode } from "@/constants/AthkarLookChooser";
 import { ELEVATION_LEVEL } from "@/constants/Elevation";
 import { useAppVisibility } from "@/hooks/useAppVisibility";
-import { useAthkarCountInProgress } from "@/hooks/useAthkarCountInProgress";
 import { useAthkarLookChooser } from "@/hooks/useAthkarLookChooser";
 import { useInitializeAthkar } from "@/hooks/useInitializeAthkar";
 import { useTabBarInset } from "@/hooks/useTabBarInset";
 import { athkarPlayer } from "@/services/athkar-player";
 import { useAthkarStore } from "@/stores/athkar";
+import type { AthkarState } from "@/types/athkar";
 import { PLAYER_STATE } from "@/types/athkar-audio";
 import {
   currentAthkarNow,
   samePeriodNow,
-  subscribeAthkarTimes,
   type AthkarPeriod,
   type OpenedPeriod,
 } from "@/utils/athkarPeriod";
 import { collectionHref } from "@/utils/athkarSessionSource";
-import { currentTime } from "@/utils/date";
+import { toCounts, toSessionItems } from "@/utils/athkarSession";
 
 type TabId = AthkarPeriod | typeof MY_ATHKAR_TAB;
+
+/** The period's current dhikr is part-counted, or the pause after one holds. */
+const isCountInProgress = (s: AthkarState): boolean => {
+  if (s.advancePending) return true;
+  const list = s.currentType === ATHKAR_TYPE.MORNING ? s.morningAthkarList : s.eveningAthkarList;
+  const item = toSessionItems(list, s.settings.groupOrder)[s.currentAthkarIndex];
+  if (!item) return false;
+  const count = toCounts(s.currentProgress)[item.id] ?? 0;
+  return count > 0 && count < item.target;
+};
 
 // `label` is drawn and stays on one line; `name` is spoken in full.
 const TAB_TITLE = {
@@ -149,13 +158,6 @@ const AthkarTabs = ({ chooser: chooserMode, opened }: AthkarTabsProps) => {
     if (screenshotPeriod) setCurrentType(screenshotPeriod);
   }, [screenshotPeriod, setCurrentType]);
 
-  const select = (tab: TabId) => {
-    // Audio belongs to the tab it started on.
-    if (tab !== activeTab && playerState !== PLAYER_STATE.IDLE) void athkarPlayer.stop();
-    setActiveTab(tab);
-    if (tab !== MY_ATHKAR_TAB) setCurrentType(tab);
-  };
-
   // A reminder tap opens its period, once for each tap; audio on another period stops.
   const [taken, setTaken] = useState({ key: opened?.key, stop: false });
   if (opened && opened.key !== taken.key) {
@@ -167,19 +169,51 @@ const AthkarTabs = ({ chooser: chooserMode, opened }: AthkarTabsProps) => {
     if (taken.stop) void athkarPlayer.stop();
   }, [taken]);
 
-  // The period by prayer times moves the tab only when it has changed: as the
-  // screen shows, the app returns or a boundary passes in view.
+  // The period and its day move only as the screen shows again or the app
+  // returns: a session in view finishes on the day and period it began.
   const focused = useIsFocused();
   const { becameActiveAt } = useAppVisibility();
-  // Never under someone reading: a move waits for the audio or the count to end.
-  const busy = useAthkarCountInProgress() || playerState !== PLAYER_STATE.IDLE;
-  // The clock is read only here, in events; a render compares what they read.
-  const [read, setRead] = useState(currentAthkarNow);
+  const syncDay = useAthkarStore((s) => s.syncDay);
+  const [held, setHeld] = useState(currentAthkarNow);
   const reread = useEffectEvent(() => {
+    // Audio playing on return keeps its period; audio stopping moves nothing,
+    // the next show or return does.
+    if (playerState !== PLAYER_STATE.IDLE) return;
     const now = currentAthkarNow();
-    setRead((last) => (samePeriodNow(last, now) ? last : now));
+    // A day kept in memory since an earlier visit is not this one's.
+    const { progressDay } = useAthkarStore.getState();
+    const stale = progressDay !== null && progressDay !== now.day;
+    if (samePeriodNow(held, now) && !stale) return;
+    setHeld(now);
+    const moveTab = now.period !== held.period && !chooser && activeTab !== MY_ATHKAR_TAB;
+    // The tab moves once the new day is in, so it never shows the old day's counts.
+    void syncDay().then(() => moveTab && setActiveTab(now.period));
   });
-  // The screen showing or the app returning is read just after the commit.
+
+  const select = (tab: TabId) => {
+    // Audio belongs to the tab it started on.
+    if (tab !== activeTab && playerState !== PLAYER_STATE.IDLE) void athkarPlayer.stop();
+    // The clock's own period, picked by hand, loads its new day: unless audio
+    // plays, or it is the session in view with a dhikr part-counted.
+    const now = currentAthkarNow();
+    const state = useAthkarStore.getState();
+    const moves =
+      tab === now.period &&
+      !samePeriodNow(held, now) &&
+      playerState === PLAYER_STATE.IDLE &&
+      !(tab === state.currentType && isCountInProgress(state));
+    if (!moves) {
+      setActiveTab(tab);
+      if (tab !== MY_ATHKAR_TAB) setCurrentType(tab);
+      return;
+    }
+    setHeld(now);
+    void syncDay().then(() => {
+      setActiveTab(tab);
+      setCurrentType(tab);
+    });
+  };
+  // Read just after the commit: a render never reads the clock.
   useEffect(() => {
     if (!focused) return;
     let live = true;
@@ -189,30 +223,6 @@ const AthkarTabs = ({ chooser: chooserMode, opened }: AthkarTabsProps) => {
       live = false;
     };
   }, [focused, becameActiveAt]);
-  // Times that load or change after the screen opens are read again.
-  useEffect(() => subscribeAthkarTimes(() => reread()), []);
-  const nextAt = read.next?.at.getTime();
-  useEffect(() => {
-    if (!focused || nextAt === undefined) return;
-    let wait: ReturnType<typeof setTimeout>;
-    // A timer the clock beat arms again for what is left.
-    const arm = () => {
-      wait = setTimeout(
-        () => (currentTime().getTime() < nextAt ? arm() : reread()),
-        Math.max(0, nextAt - currentTime().getTime())
-      );
-    };
-    arm();
-    return () => clearTimeout(wait);
-  }, [focused, nextAt]);
-  // The tab takes a new reading only in view and with no one mid-dhikr.
-  const [held, setHeld] = useState(read);
-  if (focused && !busy && !samePeriodNow(held, read)) {
-    setHeld(read);
-    if (read.period !== held.period && !chooser && activeTab !== MY_ATHKAR_TAB) {
-      setActiveTab(read.period);
-    }
-  }
   // The session follows the tab, whatever moved it.
   useEffect(() => {
     if (activeTab !== MY_ATHKAR_TAB) setCurrentType(activeTab);

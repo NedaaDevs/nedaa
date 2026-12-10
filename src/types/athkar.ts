@@ -137,14 +137,15 @@ export type AthkarActions = {
 
   // Asynchronous
   initializeStore: () => Promise<void>;
-  initializeTodayData: () => Promise<void>;
+  /** Loads `day`'s counts; by default the day in memory, or today's when none is. */
+  initializeTodayData: (day?: number) => Promise<void>;
   /** Loads the new day's counts when the day has changed since the last load. */
   syncDay: () => Promise<void>;
   /** Writes the pending counts at once, for when the app or the screen goes away. */
   flushCounts: () => Promise<void>;
   updateAthkarLists: (morningList: Athkar[], eveningList: Athkar[]) => Promise<void>;
   initializeSession: (type: Exclude<AthkarType, "all">) => Promise<void>;
-  loadTodayProgress: () => Promise<void>;
+  loadTodayProgress: (day?: number) => Promise<void>;
   checkAndUpdateSessionCompletion: (athkarId: string) => Promise<void>;
   pauseStreak: () => Promise<void>;
   resumeStreak: () => Promise<void>;

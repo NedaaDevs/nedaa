@@ -111,6 +111,8 @@ const SOURCES = [
   {
     name: "morning athkar",
     writes: mockWriteDaily,
+    // A tap keeps the day in memory; only the screen shown again moves it.
+    holdsDay: true,
     seed: (counts: readonly number[]) => {
       const list = TARGETS.map((count, i) => ({
         id: dailyId(i),
@@ -139,6 +141,7 @@ const SOURCES = [
   {
     name: "a saved Hisn topic",
     writes: mockWriteHisn,
+    holdsDay: false,
     seed: (counts: readonly number[]) => {
       const items = TARGETS.map((userCount, i) => ({
         id: i + 1,
@@ -180,6 +183,7 @@ const SOURCES = [
   {
     name: "a custom group",
     writes: mockWriteCustom,
+    holdsDay: false,
     seed: (counts: readonly number[]) => {
       const items = TARGETS.map((userCount, i) => ({
         id: i + 1,
@@ -244,7 +248,7 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-describe.each(SOURCES)("the session rules over $name", ({ seed, useSession, writes }) => {
+describe.each(SOURCES)("the session rules over $name", ({ seed, useSession, writes, holdsDay }) => {
   const open = async ({ counts = [], autoMoveToNext = true }: Seed = {}) => {
     seedSettings(autoMoveToNext);
     seed(counts);
@@ -448,13 +452,17 @@ describe.each(SOURCES)("the session rules over $name", ({ seed, useSession, writ
     expect(countAt(B)).toBe(0);
   });
 
-  test("a tap after midnight counts on the new day from zero", async () => {
+  const afterMidnight = holdsDay
+    ? { name: "a tap after midnight counts on the day in memory", day: TODAY, count: 2 }
+    : { name: "a tap after midnight counts on the new day from zero", day: TOMORROW, count: 1 };
+
+  test(afterMidnight.name, async () => {
     const { countAt, tap, settle } = await open({ counts: [1, 1, 0] });
     goToDay(TOMORROW);
     await tap();
     await settle();
-    expect(countAt(B)).toBe(1);
+    expect(countAt(B)).toBe(afterMidnight.count);
     await act(() => jest.advanceTimersByTimeAsync(COUNT_WRITE_DELAY_MS));
-    expect(lastWrite()).toEqual({ day: TOMORROW, count: 1 });
+    expect(lastWrite()).toEqual({ day: afterMidnight.day, count: afterMidnight.count });
   });
 });

@@ -15,14 +15,26 @@ import type { AthkarPeriod, AthkarPeriodNow } from "@/utils/athkarPeriod";
 
 const mockStore = {
   currentType: ATHKAR_TYPE.MORNING as AthkarPeriod,
+  // The day the counts in memory belong to.
+  progressDay: 20261210 as number | null,
   setCurrentType: jest.fn(),
   validateDailyStreak: jest.fn(),
+  syncDay: jest.fn(async () => {}),
   playerState: PLAYER_STATE.IDLE as string,
+  // What a hand-picked tab reads to tell a part-counted dhikr.
+  advancePending: false,
+  morningAthkarList: [] as { id: string; count: number; text: string }[],
+  eveningAthkarList: [] as { id: string; count: number; text: string }[],
+  currentProgress: [] as { athkarId: string; currentCount: number }[],
+  currentAthkarIndex: 0,
+  settings: { groupOrder: undefined },
 };
-// The real store opens its database; the tabs read only these four.
+// The real store opens its database; the tabs read only these.
 jest.mock("@/stores/athkar", () => ({
-  useAthkarStore: (select: (state: typeof mockStore) => unknown = (state) => state) =>
-    select(mockStore),
+  useAthkarStore: Object.assign(
+    (select: (state: typeof mockStore) => unknown = (state) => state) => select(mockStore),
+    { getState: () => mockStore }
+  ),
 }));
 
 let mockPeriod: AthkarPeriod;
@@ -30,18 +42,9 @@ let mockNext: { period: AthkarPeriod; at: Date } | null = null;
 let mockSeedPeriod: AthkarPeriod | null = null;
 // A test may read the period from the clock instead.
 let mockReading: (() => AthkarPeriodNow) | null = null;
-const mockTimesChanged = new Set<() => void>();
 jest.mock("@/utils/athkarPeriod", () => ({
   ...jest.requireActual("@/utils/athkarPeriod"),
   currentAthkarNow: () => mockReading?.() ?? { period: mockPeriod, day: 20261210, next: mockNext },
-  subscribeAthkarTimes: (onChange: () => void) => {
-    mockTimesChanged.add(onChange);
-    return () => mockTimesChanged.delete(onChange);
-  },
-}));
-let mockCounting = false;
-jest.mock("@/hooks/useAthkarCountInProgress", () => ({
-  useAthkarCountInProgress: () => mockCounting,
 }));
 let mockReturnedAt = 0;
 jest.mock("@/hooks/useAppVisibility", () => ({
@@ -88,10 +91,14 @@ describe("AthkarTabs", () => {
     mockPeriod = ATHKAR_TYPE.MORNING;
     mockNext = null;
     mockReading = null;
-    mockCounting = false;
+    mockStore.advancePending = false;
+    mockStore.eveningAthkarList = [];
+    mockStore.morningAthkarList = [];
+    mockStore.currentProgress = [];
     mockStore.playerState = PLAYER_STATE.IDLE;
     mockSeedPeriod = null;
     mockStore.currentType = ATHKAR_TYPE.MORNING;
+    mockStore.progressDay = 20261210;
     mockReturnedAt = 0;
     mockFocused = true;
   });
@@ -236,6 +243,82 @@ describe("AthkarTabs", () => {
       expect(tab("athkar.evening").props.accessibilityState).toMatchObject({ selected: true });
     });
 
+    it("moves the tab only once the new day has loaded", async () => {
+      let loaded = () => {};
+      mockStore.syncDay.mockImplementationOnce(() => new Promise((done) => (loaded = done)));
+      const { rerender } = await renderWithTheme(<AthkarTabs />);
+      mockPeriod = ATHKAR_TYPE.EVENING;
+      await showAgain(rerender);
+      expect(tab("athkar.morning").props.accessibilityState).toMatchObject({ selected: true });
+
+      await act(async () => loaded());
+      expect(tab("athkar.evening").props.accessibilityState).toMatchObject({ selected: true });
+    });
+
+    describe("a tab picked by hand after the period changed in view", () => {
+      // Opened on the evening of the 10th; morning of the 11th by now.
+      const morningNext = () => {
+        mockPeriod = ATHKAR_TYPE.EVENING;
+        mockStore.currentType = ATHKAR_TYPE.EVENING;
+      };
+      const pastFajr = () => {
+        mockReading = () => ({ period: ATHKAR_TYPE.MORNING, day: 20261211, next: null });
+      };
+
+      it("loads the new day for the clock's period, then opens it", async () => {
+        morningNext();
+        await renderWithTheme(<AthkarTabs />);
+        pastFajr();
+        await userEvent.press(tab("athkar.morning"));
+
+        expect(mockStore.syncDay).toHaveBeenCalledTimes(1);
+        expect(tab("athkar.morning").props.accessibilityState).toMatchObject({ selected: true });
+        expect(mockStore.setCurrentType).toHaveBeenLastCalledWith(ATHKAR_TYPE.MORNING);
+      });
+
+      // The evening's counts stay on the 10th; the load writes them first.
+      it("loads the new day when the evening left is part-counted", async () => {
+        morningNext();
+        mockStore.eveningAthkarList = [{ id: "e1", count: 3, text: "e1" }];
+        mockStore.currentProgress = [{ athkarId: "e1", currentCount: 1 }];
+        await renderWithTheme(<AthkarTabs />);
+        pastFajr();
+        await userEvent.press(tab("athkar.morning"));
+
+        expect(mockStore.syncDay).toHaveBeenCalledTimes(1);
+        expect(tab("athkar.morning").props.accessibilityState).toMatchObject({ selected: true });
+      });
+
+      it("keeps the old day for the session in view while a dhikr is part-counted", async () => {
+        // Opened on the morning of the 10th; the morning of the 11th by now.
+        await renderWithTheme(<AthkarTabs />);
+        mockStore.morningAthkarList = [{ id: "m1", count: 3, text: "m1" }];
+        mockStore.currentProgress = [{ athkarId: "m1", currentCount: 1 }];
+        pastFajr();
+        await userEvent.press(tab("athkar.morning"));
+
+        expect(mockStore.syncDay).not.toHaveBeenCalled();
+      });
+
+      it("keeps the old day for a period that is not the clock's", async () => {
+        morningNext();
+        await renderWithTheme(<AthkarTabs />);
+        pastFajr();
+        await userEvent.press(tab("athkar.evening"));
+
+        expect(mockStore.syncDay).not.toHaveBeenCalled();
+      });
+    });
+
+    // Launched the evening before, kept in memory, opened after Fajr.
+    it("loads today on the first show when memory holds an earlier day", async () => {
+      mockStore.progressDay = 20261209;
+      await renderWithTheme(<AthkarTabs />);
+
+      expect(mockStore.syncDay).toHaveBeenCalledTimes(1);
+      expect(tab("athkar.morning").props.accessibilityState).toMatchObject({ selected: true });
+    });
+
     it("keeps a period picked by hand while the period has not changed", async () => {
       const { rerender } = await renderWithTheme(<AthkarTabs />);
       await userEvent.press(tab("athkar.evening"));
@@ -252,65 +335,36 @@ describe("AthkarTabs", () => {
       expect(tab("athkar.morning").props.accessibilityState).toMatchObject({ selected: true });
     });
 
-    describe("at the boundary, in view", () => {
-      beforeEach(() => jest.useFakeTimers({ now: new Date("2026-12-10T15:00:00+03:00") }));
-      afterEach(() => jest.useRealTimers());
-      const ASR = new Date("2026-12-10T15:22:00+03:00");
+    it("loads the new day as it moves, and not before", async () => {
+      const { rerender } = await renderWithTheme(<AthkarTabs />);
+      mockPeriod = ATHKAR_TYPE.EVENING;
+      await rerender(<AthkarTabs />);
+      expect(mockStore.syncDay).not.toHaveBeenCalled();
 
-      it("moves when the next period starts", async () => {
-        mockNext = { period: ATHKAR_TYPE.EVENING, at: ASR };
-        await renderWithTheme(<AthkarTabs />);
-        mockPeriod = ATHKAR_TYPE.EVENING;
-        await act(() => jest.advanceTimersByTimeAsync(22 * 60_000));
-
-        expect(tab("athkar.evening").props.accessibilityState).toMatchObject({ selected: true });
-        expect(mockStore.setCurrentType).toHaveBeenLastCalledWith(ATHKAR_TYPE.EVENING);
-      });
-
-      // Morning until Asr by the clock, then evening.
-      const byClock = () => {
-        mockReading = () =>
-          Date.now() < ASR.getTime()
-            ? {
-                period: ATHKAR_TYPE.MORNING,
-                day: 20261210,
-                next: { period: ATHKAR_TYPE.EVENING, at: ASR },
-              }
-            : { period: ATHKAR_TYPE.EVENING, day: 20261210, next: null };
-      };
-
-      it("arms again when the clock is set back under its timer", async () => {
-        byClock();
-        await renderWithTheme(<AthkarTabs />);
-        // The timer fires at 15:12 by the clock, ten minutes short.
-        jest.setSystemTime(new Date("2026-12-10T14:50:00+03:00"));
-        await act(() => jest.advanceTimersByTimeAsync(22 * 60_000));
-        expect(tab("athkar.morning").props.accessibilityState).toMatchObject({ selected: true });
-
-        await act(() => jest.advanceTimersByTimeAsync(10 * 60_000));
-        expect(tab("athkar.evening").props.accessibilityState).toMatchObject({ selected: true });
-      });
-
-      it("reads times that arrive after it opens, and moves at their start", async () => {
-        await renderWithTheme(<AthkarTabs />);
-        byClock();
-        await act(async () => mockTimesChanged.forEach((changed) => changed()));
-        await act(() => jest.advanceTimersByTimeAsync(22 * 60_000));
-
-        expect(tab("athkar.evening").props.accessibilityState).toMatchObject({ selected: true });
-      });
-
-      it("waits for the start itself", async () => {
-        mockNext = { period: ATHKAR_TYPE.EVENING, at: ASR };
-        await renderWithTheme(<AthkarTabs />);
-        mockPeriod = ATHKAR_TYPE.EVENING;
-        await act(() => jest.advanceTimersByTimeAsync(22 * 60_000 - 1));
-
-        expect(tab("athkar.morning").props.accessibilityState).toMatchObject({ selected: true });
-      });
+      await showAgain(rerender);
+      expect(mockStore.syncDay).toHaveBeenCalledTimes(1);
     });
 
-    it("waits for the audio to end", async () => {
+    it("does not move at the boundary while in view", async () => {
+      jest.useFakeTimers({ now: new Date("2026-12-10T15:00:00+03:00") });
+      const ASR = new Date("2026-12-10T15:22:00+03:00");
+      mockReading = () =>
+        Date.now() < ASR.getTime()
+          ? {
+              period: ATHKAR_TYPE.MORNING,
+              day: 20261210,
+              next: { period: ATHKAR_TYPE.EVENING, at: ASR },
+            }
+          : { period: ATHKAR_TYPE.EVENING, day: 20261210, next: null };
+      await renderWithTheme(<AthkarTabs />);
+      await act(() => jest.advanceTimersByTimeAsync(30 * 60_000));
+      jest.useRealTimers();
+
+      expect(tab("athkar.morning").props.accessibilityState).toMatchObject({ selected: true });
+      expect(mockStore.syncDay).not.toHaveBeenCalled();
+    });
+
+    it("keeps the period of audio playing on return, and moves on the next", async () => {
       mockStore.playerState = PLAYER_STATE.PLAYING;
       const { rerender } = await renderWithTheme(<AthkarTabs />);
       mockPeriod = ATHKAR_TYPE.EVENING;
@@ -319,20 +373,11 @@ describe("AthkarTabs", () => {
 
       mockStore.playerState = PLAYER_STATE.IDLE;
       await rerender(<AthkarTabs />);
-      expect(tab("athkar.evening").props.accessibilityState).toMatchObject({ selected: true });
-      expect(athkarPlayer.stop).not.toHaveBeenCalled();
-    });
-
-    it("waits for a count in progress to end", async () => {
-      mockCounting = true;
-      const { rerender } = await renderWithTheme(<AthkarTabs />);
-      mockPeriod = ATHKAR_TYPE.EVENING;
-      await showAgain(rerender);
       expect(tab("athkar.morning").props.accessibilityState).toMatchObject({ selected: true });
 
-      mockCounting = false;
-      await rerender(<AthkarTabs />);
+      await showAgain(rerender);
       expect(tab("athkar.evening").props.accessibilityState).toMatchObject({ selected: true });
+      expect(athkarPlayer.stop).not.toHaveBeenCalled();
     });
 
     it("keeps My Athkar open", async () => {

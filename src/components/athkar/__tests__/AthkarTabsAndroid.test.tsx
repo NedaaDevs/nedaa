@@ -17,17 +17,21 @@ jest.mock("react-native", () => {
 const mockStore = {
   setCurrentType: jest.fn(),
   validateDailyStreak: jest.fn(),
+  syncDay: jest.fn(async () => {}),
   playerState: PLAYER_STATE.IDLE,
+  // Nothing loaded yet: the first show has no day to move.
+  progressDay: null,
 };
 jest.mock("@/stores/athkar", () => ({
-  useAthkarStore: (select: (state: typeof mockStore) => unknown = (state) => state) =>
-    select(mockStore),
+  useAthkarStore: Object.assign(
+    (select: (state: typeof mockStore) => unknown = (state) => state) => select(mockStore),
+    { getState: () => mockStore }
+  ),
 }));
 jest.mock("@/components/athkar/useAthkarScreenshotSeed", () => ({
   useAthkarLandingScreenshotSeed: () => null,
 }));
 jest.mock("@/hooks/useInitializeAthkar", () => ({ useInitializeAthkar: () => {} }));
-jest.mock("@/hooks/useAthkarCountInProgress", () => ({ useAthkarCountInProgress: () => false }));
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 // The chooser reads the real store; its own suite covers it.
 jest.mock("@/hooks/useAthkarLookChooser", () => ({ useAthkarLookChooser: () => null }));
