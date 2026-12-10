@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { devtools, persist, createJSONStorage } from "zustand/middleware";
-import Storage from "expo-sqlite/kv-store";
+import { seededStoreStorage } from "@/screenshot-mode/shotStorage";
 
 import { ALARM_TIMING_MODE, ALARM_TYPE, timingForMode } from "@/constants/Alarm";
 import {
@@ -116,7 +116,7 @@ export const useAlarmSettingsStore = create<AlarmSettingsStore>()(
       }),
       {
         name: "alarm-settings-storage",
-        storage: createJSONStorage(() => Storage),
+        storage: createJSONStorage(seededStoreStorage),
         merge: (persistedState, currentState) => {
           const persisted = persistedState as AlarmSettingsState | undefined;
           if (!persisted) return currentState;

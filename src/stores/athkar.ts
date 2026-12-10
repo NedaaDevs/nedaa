@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist, createJSONStorage, devtools } from "zustand/middleware";
-import Storage from "expo-sqlite/kv-store";
+import { seededStoreStorage } from "@/screenshot-mode/shotStorage";
 
 // Types
 import { Athkar, AthkarActions, AthkarState, AthkarType } from "@/types/athkar";
@@ -931,7 +931,7 @@ export const useAthkarStore = create<AthkarStore>()(
       }),
       {
         name: "athkar-storage",
-        storage: createJSONStorage(() => Storage),
+        storage: createJSONStorage(seededStoreStorage),
         partialize: (state) => ({
           morningAthkarList: state.morningAthkarList,
           eveningAthkarList: state.eveningAthkarList,

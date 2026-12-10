@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import Storage from "expo-sqlite/kv-store";
+import { seededStoreStorage } from "@/screenshot-mode/shotStorage";
 import { createJSONStorage, devtools, persist } from "zustand/middleware";
 
 // Services
@@ -27,7 +27,9 @@ import { useCustomSoundsStore } from "@/stores/customSounds";
 import { useScreenshotStore } from "@/stores/screenshotStore";
 
 // Screenshot mode
+import { SCREENSHOT_NOW_MS, screenshotNow } from "@/screenshot-mode/clock";
 import { selectScreenshotSeed } from "@/screenshot-mode/useScreenshotSeed";
+import type { QadaSeed } from "@/screenshot-mode/presets/qada";
 
 // Types
 import type { DeletedQadaEntry, QadaHistory, QadaSettings } from "@/services/qada-db";
@@ -124,13 +126,7 @@ export type QadaState = {
   restoreDay: (completionId: number) => Promise<boolean>;
   resetAll: () => Promise<boolean>;
   clearError: () => void;
-  seedScreenshotState: (counts: {
-    fajr: number;
-    dhuhr: number;
-    asr: number;
-    maghrib: number;
-    isha: number;
-  }) => void;
+  seedScreenshotState: (seed: QadaSeed) => void;
 
   // Computed
   getRemaining: () => number;
@@ -546,22 +542,22 @@ export const useQadaStore = create<QadaState>()(
          * believable populated dashboard from the preset's per-prayer missed
          * counts without touching the database or scheduling notifications.
          */
-        seedScreenshotState: (counts) => {
-          const perEntry = [
-            counts.fajr,
-            counts.dhuhr,
-            counts.asr,
-            counts.maghrib,
-            counts.isha,
-          ].filter((count) => count > 0);
+        seedScreenshotState: (seed) => {
+          const perEntry =
+            "batches" in seed
+              ? seed.batches
+              : [seed.fajr, seed.dhuhr, seed.asr, seed.maghrib, seed.isha].filter(
+                  (count) => count > 0
+                );
 
           const totalMissed = perEntry.reduce((sum, count) => sum + count, 0);
-          // A believable history: the user has already completed some days,
-          // so the progress bar and "Completed" stat are non-zero.
-          const totalCompleted = Math.round(totalMissed * 0.6);
+          // A per-prayer seed names no made-up days, so it shows 60% done.
+          const totalCompleted = "batches" in seed ? seed.completed : Math.round(totalMissed * 0.6);
           const totalOriginal = totalMissed + totalCompleted;
 
-          const baseTime = Date.UTC(2025, 4, 1, 9, 0, 0);
+          // A day before the shot's moment, so the history reads as recent.
+          const now = screenshotNow()?.getTime() ?? SCREENSHOT_NOW_MS;
+          const baseTime = now - 86_400_000;
           const pendingEntries: QadaHistory[] = perEntry.map((count, index) => {
             // Space entries a few days apart so the list reads as real history.
             const createdAt = new Date(baseTime - index * 3 * 86_400_000).toISOString();
@@ -599,7 +595,7 @@ export const useQadaStore = create<QadaState>()(
       }),
       {
         name: "qada-storage",
-        storage: createJSONStorage(() => Storage),
+        storage: createJSONStorage(seededStoreStorage),
         partialize: (state) => ({
           totalMissed: state.totalMissed,
           totalCompleted: state.totalCompleted,

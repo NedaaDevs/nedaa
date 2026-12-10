@@ -16,6 +16,7 @@ import {
   EMERGENCY_QUIET_PART,
 } from "@/constants/EmergencyQuiet";
 import { ScheduledAlarmType } from "@/enums/alarm";
+import { SCREENSHOT_ALARM_TASK } from "@/constants/Screenshot";
 import { WAKE_TASK_ID } from "@/constants/WakeTask";
 import { AppLocale, AppMode } from "@/enums/app";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
@@ -45,8 +46,20 @@ jest.mock("react-native-safe-area-context", () => ({
   ...jest.requireActual("react-native-safe-area-context"),
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
+/** The task param a screenshot link adds, and whether screenshot mode is on. */
+const mockShot = { task: undefined as string | undefined, mode: false };
+jest.mock("@/screenshot-mode/flag", () => ({
+  // Some modules read the flag at import, before mockShot is assigned.
+  get IS_SCREENSHOT_MODE() {
+    return mockShot?.mode ?? false;
+  },
+}));
 jest.mock("expo-router", () => ({
-  useLocalSearchParams: () => ({ alarmType: mockAlarmType, alarmId: mockAlarmId }),
+  useLocalSearchParams: () => ({
+    alarmType: mockAlarmType,
+    alarmId: mockAlarmId,
+    task: mockShot.task,
+  }),
   Stack: { Screen: () => null },
 }));
 // 18:10 on the device clock, whatever zone the device is in.
@@ -219,6 +232,8 @@ describe("AlarmTriggeredScreen", () => {
     mockScreen.tasks = [{ id: WAKE_TASK_ID.MATH, steps: 1 }];
     mockScreen.emergency = QUIET_CONTROL;
     mockRun.wayOut = false;
+    mockShot.task = undefined;
+    mockShot.mode = false;
     useAppStore.setState({ locale: AppLocale.AR });
     usePreferencesStore.setState({ use24HourTime: false, useWesternNumerals: false });
     usePrayerTimesStore.setState({ todayTimings: DAY, tomorrowTimings: null });
@@ -452,6 +467,33 @@ describe("AlarmTriggeredScreen", () => {
       let node: HostElement | null = screen.getByRole("button", { name: mockLabel.SOUNDING });
       while (node && styleOf(node)?.maxWidth !== RINGING_MAX_WIDTH) node = node.parent;
       expect(node).not.toBeNull();
+    });
+
+    it("opens with the task running for a screenshot that asks for it", async () => {
+      mockShot.mode = true;
+      mockShot.task = SCREENSHOT_ALARM_TASK.OPEN;
+      await renderWithTheme(<AlarmTriggeredScreen />);
+
+      expect(screen.getByRole("button", { name: mockLabel.SOUNDING })).toBeVisible();
+      expect(screen.queryByRole("button", { name: mockLabel.START })).toBeNull();
+    });
+
+    it("opens the task when a film's step sets the param after the ring", async () => {
+      mockShot.mode = true;
+      const { rerender } = await renderWithTheme(<AlarmTriggeredScreen />);
+      expect(screen.getByRole("button", { name: mockLabel.START })).toBeVisible();
+
+      mockShot.task = SCREENSHOT_ALARM_TASK.OPEN;
+      await rerender(<AlarmTriggeredScreen />);
+
+      expect(screen.getByRole("button", { name: mockLabel.SOUNDING })).toBeVisible();
+    });
+
+    it("ignores the task param outside screenshot mode", async () => {
+      mockShot.task = SCREENSHOT_ALARM_TASK.OPEN;
+      await renderWithTheme(<AlarmTriggeredScreen />);
+
+      expect(screen.getByRole("button", { name: mockLabel.START })).toBeVisible();
     });
 
     it("opens over the ringing screen, and back returns to it", async () => {

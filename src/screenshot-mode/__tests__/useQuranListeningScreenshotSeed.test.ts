@@ -4,8 +4,10 @@ import { getPreset } from "@/screenshot-mode/presets";
 import { useQuranListeningScreenshotSeed } from "@/screenshot-mode/useQuranListeningScreenshotSeed";
 import { quranReciterRegistry } from "@/services/quran-audio/quranReciterRegistry";
 import { useQuranAudioStore } from "@/stores/quranAudio";
+import { useQuranDownloadStore } from "@/stores/quranDownload";
 import { useScreenshotStore } from "@/stores/screenshotStore";
 import { QURAN_PLAYER_STATE, QURAN_QUEUE_KIND } from "@/types/quran-audio";
+import { AppLocale } from "@/enums/app";
 
 jest.mock("@/services/quran-audio/quranReciterRegistry", () => ({
   quranReciterRegistry: { resolveListenRecitation: jest.fn() },
@@ -13,12 +15,12 @@ jest.mock("@/services/quran-audio/quranReciterRegistry", () => ({
 
 const SEED = "al-kahf-paused";
 
-const startShot = () => {
-  const preset = getPreset("quran-listening", SEED);
-  if (!preset) throw new Error(`missing preset ${SEED}`);
+const startShot = (seed = SEED) => {
+  const preset = getPreset("quran-listening", seed);
+  if (!preset) throw new Error(`missing preset ${seed}`);
   useScreenshotStore
     .getState()
-    .setShot({ screen: "quran-listening", locale: "en", seed: SEED, payload: preset });
+    .setShot({ screen: "quran-listening", locale: AppLocale.EN, seed, payload: preset });
   return preset;
 };
 
@@ -63,5 +65,24 @@ describe("useQuranListeningScreenshotSeed", () => {
     await waitFor(() =>
       expect(useQuranAudioStore.getState().queue?.recitationId).toBe("stored-ayah-recitation")
     );
+  });
+
+  test("plays part way, with a few surahs saved that a disk read does not clear", async () => {
+    jest
+      .mocked(quranReciterRegistry.resolveListenRecitation)
+      .mockResolvedValue({ id: "resolved-gapless" } as never);
+    startShot("al-kahf-playing-3-saved");
+
+    renderHook(() => useQuranListeningScreenshotSeed());
+
+    await waitFor(() =>
+      expect(useQuranAudioStore.getState().playerState).toBe(QURAN_PLAYER_STATE.PLAYING)
+    );
+    const saved = { recitationId: "resolved-gapless", downloaded: [1, 18, 36] };
+    expect(useQuranDownloadStore.getState()).toMatchObject(saved);
+
+    // Listen reads the saved surahs from disk as it opens; none are there.
+    useQuranDownloadStore.setState({ downloaded: [] });
+    expect(useQuranDownloadStore.getState()).toMatchObject(saved);
   });
 });

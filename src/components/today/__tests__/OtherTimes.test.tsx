@@ -1,3 +1,4 @@
+import { PRAYER_TIMES_PRESET } from "@/constants/Screenshot";
 import { StyleSheet } from "react-native";
 import { act, screen, userEvent } from "@testing-library/react-native";
 import { PermissionStatus } from "expo-notifications";
@@ -16,6 +17,8 @@ import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
+import { useScreenshotStore } from "@/stores/screenshotStore";
+import { getPreset } from "@/screenshot-mode/presets";
 import { RIYADH_DAY, riyadhAt } from "@/test-helpers/prayerDay";
 import { renderWithTheme } from "@/test-helpers/theme";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
@@ -94,6 +97,24 @@ describe("OtherTimes", () => {
     });
   });
   afterEach(() => jest.useRealTimers());
+
+  it("stands open for a shot whose preset asks, once the shot settles", async () => {
+    await renderWithTheme(<OtherTimes />);
+    expect(openRow().props.accessibilityState).toMatchObject({ expanded: false });
+
+    const seed = PRAYER_TIMES_PRESET.ISTANBUL_DHUHR_OTHER_TIMES;
+    await act(() =>
+      useScreenshotStore.getState().setShot({
+        screen: "prayer-times",
+        locale: AppLocale.EN,
+        seed,
+        payload: getPreset("prayer-times", seed) ?? {},
+      })
+    );
+
+    expect(openRow().props.accessibilityState).toMatchObject({ expanded: true });
+    useScreenshotStore.getState().reset();
+  });
 
   it("opens to the day's other times, each with its time", async () => {
     await show();
