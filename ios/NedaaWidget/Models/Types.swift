@@ -13,6 +13,11 @@ struct PrayerData: Decodable, Hashable, Identifiable {
     var id: String { "\(name)-\(date.timeIntervalSince1970)" }
     var name: String
     let date: Date
+
+    func isSame(as other: PrayerData?) -> Bool {
+        guard let other = other else { return false }
+        return self.name == other.name && self.date == other.date
+    }
 }
 
 /// Prayer timings structure for database storage

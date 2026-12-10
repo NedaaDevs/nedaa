@@ -19,9 +19,9 @@ import { registerAlarmLookSync } from "@/utils/alarmLook";
 import { pushSavedWakeTasks } from "@/utils/alarmSettingsSync";
 import { registerForegroundReschedule } from "@/utils/foregroundReschedule";
 import { finishAlertsSwitchRemoval } from "@/utils/alertsSwitchRemoval";
-import { reloadPrayerWidgets } from "expo-widget";
+import { reloadPrayerWidgets, setWidgetReloadErrorHandler } from "expo-widget";
 import { syncWidgetPayloads } from "@/services/widgetPayloads";
-import { logLaunchWidgetAttachContext } from "@/services/widgetDiagnostics";
+import { logLaunchWidgetAttachContext, logWidgetReloadError } from "@/services/widgetDiagnostics";
 
 // Background task
 import { registerBackgroundRefresh } from "@/tasks/backgroundRefresh";
@@ -37,6 +37,7 @@ export const appSetup = async (
   // Outside the try too: a failed load still syncs native text and theme.
   registerAlarmCopySync();
   registerAlarmLookSync();
+  setWidgetReloadErrorHandler(logWidgetReloadError);
 
   // Not awaited: the check can wait on a fix and must not hold launch scheduling.
   if (!IS_SCREENSHOT_MODE) void runCityCheck(CITY_CHECK_TRIGGER.LAUNCH);

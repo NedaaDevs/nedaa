@@ -1,0 +1,106 @@
+{
+  "days": [
+    {
+      "date": "2026-12-09",
+      "fajr": "04:30",
+      "sunrise": "05:50",
+      "dhuhr": "12:00",
+      "asr": "15:20",
+      "maghrib": "18:05",
+      "isha": "19:25"
+    },
+    {
+      "date": "2026-12-10",
+      "fajr": "04:31",
+      "sunrise": "05:51",
+      "dhuhr": "12:00",
+      "asr": "15:20",
+      "maghrib": "18:05",
+      "isha": "19:25",
+      "jumuah": true
+    },
+    {
+      "date": "2026-12-11",
+      "fajr": "04:31",
+      "sunrise": "05:51",
+      "dhuhr": "12:01",
+      "asr": "15:21",
+      "maghrib": "18:06",
+      "isha": "19:26"
+    }
+  ],
+  "cases": [
+    {
+      "name": "before the first stored Fajr",
+      "at": "2026-12-09T04:29",
+      "phase": null,
+      "next": "2026-12-09T04:30"
+    },
+    {
+      "name": "Fajr begins dawn",
+      "at": "2026-12-09T04:30",
+      "phase": "dawn",
+      "next": "2026-12-09T05:50"
+    },
+    {
+      "name": "sunrise begins the day",
+      "at": "2026-12-09T05:50",
+      "phase": "day",
+      "next": "2026-12-09T15:20"
+    },
+    {
+      "name": "Dhuhr begins nothing",
+      "at": "2026-12-09T12:30",
+      "phase": "day",
+      "next": "2026-12-09T15:20"
+    },
+    {
+      "name": "Jumuah begins nothing",
+      "at": "2026-12-10T12:30",
+      "phase": "day",
+      "next": "2026-12-10T15:20"
+    },
+    { "name": "Asr", "at": "2026-12-09T15:20", "phase": "asr", "next": "2026-12-09T18:05" },
+    { "name": "Maghrib", "at": "2026-12-09T18:05", "phase": "maghrib", "next": "2026-12-09T19:25" },
+    {
+      "name": "Isha begins the night",
+      "at": "2026-12-09T19:25",
+      "phase": "night",
+      "next": "2026-12-10T04:31"
+    },
+    {
+      "name": "after midnight, before Fajr",
+      "at": "2026-12-10T02:00",
+      "phase": "night",
+      "next": "2026-12-10T04:31"
+    },
+    {
+      "name": "the last night",
+      "at": "2026-12-12T04:30",
+      "phase": "night",
+      "next": "2026-12-12T04:31"
+    },
+    { "name": "a day after the last Fajr", "at": "2026-12-12T04:31", "phase": null, "next": null },
+    {
+      "name": "only today stored, before its Fajr",
+      "stored": [1],
+      "at": "2026-12-10T03:00",
+      "phase": null,
+      "next": "2026-12-10T04:31"
+    },
+    {
+      "name": "only today stored, its night",
+      "stored": [1],
+      "at": "2026-12-11T03:00",
+      "phase": "night",
+      "next": "2026-12-11T04:31"
+    },
+    {
+      "name": "no stored days",
+      "stored": [],
+      "at": "2026-12-10T12:00",
+      "phase": null,
+      "next": null
+    }
+  ]
+}

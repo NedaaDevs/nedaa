@@ -62,6 +62,7 @@ extension LocalizedStringResource {
 
 // MARK: - Timeline Entry
 
+@available(iOS 17.0, *)
 struct PrayerHomeScreenEntry: TimelineEntry, RedactableEntry {
     let date: Date
     let previousPrayer: PrayerData?
@@ -72,6 +73,21 @@ struct PrayerHomeScreenEntry: TimelineEntry, RedactableEntry {
     let isRamadan: Bool
     let showRamadanLabels: Bool
     var isUnavailable = false
+    var city = ""
+    var hijri = ""
+    var occasions: [ImportantDayItem] = []
+    var clock = WidgetClock(westernNumerals: true, timeZone: .current)
+
+    /// The five prayers, without Sunrise.
+    var prayers: [PrayerData] { allPrayers.filter { $0.name != "sunrise" } }
+
+    /// The sky's phase now; nil outside the stored times.
+    var phase: WidgetPhase? { WidgetPhase.at(date, times: allPrayers) }
+
+    /// The name key, with Iftar for Maghrib in Ramadan when asked.
+    func displayName(_ prayer: PrayerData) -> String {
+        ramadanDisplayName(for: prayer.name, isRamadan: isRamadan, showLabels: showRamadanLabels)
+    }
 
     var relevance: TimelineEntryRelevance? {
         guard !isUnavailable else { return nil }
@@ -123,10 +139,6 @@ extension PrayerData {
         date < Date()
     }
 
-    func isSame(as other: PrayerData?) -> Bool {
-        guard let other = other else { return false }
-        return self.name == other.name && self.date == other.date
-    }
 }
 
 // MARK: - Timeline Provider
@@ -143,7 +155,7 @@ struct PrayerHomeScreenProvider: AppIntentTimelineProvider {
     }
 
     func snapshot(for configuration: PrayerTimesConfigurationIntent, in context: Context) async -> PrayerHomeScreenEntry {
-        let sample = PrayerHomeScreenEntry.preview
+        let sample = WidgetContext.read().apply(to: PrayerHomeScreenEntry.preview)
         return createEntry(for: Date(), configuration: configuration)
             ?? (context.isPreview ? sample : sample.markedUnavailable)
     }
@@ -154,17 +166,23 @@ struct PrayerHomeScreenProvider: AppIntentTimelineProvider {
         let showSunrise = configuration.showSunrise
         let showTimer = configuration.showTimer
 
-        guard let todayPrayers = prayerService.getTodaysPrayerTimes(showSunrise: showSunrise) else {
-            let fallback = PrayerHomeScreenEntry.preview.markedUnavailable
+        let context = WidgetContext.read()
+        guard let todayAll = prayerService.getTodaysPrayerTimes(showSunrise: true) else {
+            let fallback = context.apply(to: PrayerHomeScreenEntry.preview.markedUnavailable)
             return Timeline(entries: [fallback], policy: .after(currentDate.addingTimeInterval(3600)))
         }
-        let tomorrowPrayers = prayerService.getTomorrowsPrayerTimes(showSunrise: showSunrise)
+        let tomorrowAll = prayerService.getTomorrowsPrayerTimes(showSunrise: true)
+        // Sunrise always starts the day's sky; the setting only lets the hero count to it.
+        let todayPrayers = showSunrise ? todayAll : todayAll.filter { $0.name != "sunrise" }
+        let tomorrowPrayers = tomorrowAll.map { list in
+            showSunrise ? list : list.filter { $0.name != "sunrise" }
+        }
 
         let isRamadan = PrayerTimelineUtils.isRamadan(currentDate)
         let imsakTime = isRamadan ? prayerService.getImsakTime()?.date : nil
         let maghribTime = isRamadan ? todayPrayers.first(where: { $0.name == "maghrib" })?.date : nil
 
-        let entryDates = PrayerTimelineUtils.generateEntryDates(
+        var entryDates = PrayerTimelineUtils.generateEntryDates(
             from: currentDate,
             todayPrayers: todayPrayers,
             tomorrowPrayers: tomorrowPrayers,
@@ -173,6 +191,15 @@ struct PrayerHomeScreenProvider: AppIntentTimelineProvider {
             maghribTime: maghribTime,
             showTimer: showTimer
         )
+        // A new entry at each sky change, so the background turns with the day.
+        let horizon = entryDates.max() ?? currentDate
+        var cursor = currentDate
+        while let next = WidgetPhase.nextStart(after: cursor, times: todayAll + (tomorrowAll ?? [])),
+              next <= horizon {
+            entryDates.append(next)
+            cursor = next
+        }
+        entryDates = Array(Set(entryDates)).sorted()
 
         var entries: [PrayerHomeScreenEntry] = []
         for entryDate in entryDates {
@@ -181,6 +208,7 @@ struct PrayerHomeScreenProvider: AppIntentTimelineProvider {
             )
 
             let prayers = isAfterMidnight ? (tomorrowPrayers ?? todayPrayers) : todayPrayers
+            let dayAll = isAfterMidnight ? (tomorrowAll ?? todayAll) : todayAll
             let yesterdayPrayers = isAfterMidnight ? todayPrayers : nil
 
             let previousPrayer = PrayerTimelineUtils.previousPrayer(
@@ -194,13 +222,13 @@ struct PrayerHomeScreenProvider: AppIntentTimelineProvider {
                 date: entryDate,
                 previousPrayer: previousPrayer,
                 nextPrayer: nextPrayer,
-                allPrayers: prayers,
+                allPrayers: dayAll,
                 showTimer: showTimer,
                 showSunrise: showSunrise,
                 isRamadan: isRamadan,
                 showRamadanLabels: configuration.showRamadanLabels
             )
-            entries.append(entry)
+            entries.append(context.apply(to: entry))
         }
 
         return Timeline(entries: entries, policy: .atEnd)
@@ -210,17 +238,15 @@ struct PrayerHomeScreenProvider: AppIntentTimelineProvider {
         let showSunrise = configuration.showSunrise
         let showTimer = configuration.showTimer
         
-        guard let prayerTimes = prayerService.getTodaysPrayerTimes(showSunrise: showSunrise) else {
+        guard let prayers = prayerService.getTodaysPrayerTimes(showSunrise: true) else {
             return nil
         }
-
-        let prayers = prayerTimes
 
         // Get previous and next prayers
         let previousPrayer = prayerService.getPreviousPrayer(showSunrise: showSunrise)
         let nextPrayer = prayerService.getNextPrayer(showSunrise: showSunrise)
 
-        return PrayerHomeScreenEntry(
+        return WidgetContext.read().apply(to: PrayerHomeScreenEntry(
             date: date,
             previousPrayer: previousPrayer,
             nextPrayer: nextPrayer,
@@ -229,6 +255,37 @@ struct PrayerHomeScreenProvider: AppIntentTimelineProvider {
             showSunrise: showSunrise,
             isRamadan: PrayerTimelineUtils.isRamadan(date),
             showRamadanLabels: configuration.showRamadanLabels
+        ))
+    }
+}
+
+/// What every prayer entry shows beside the times: city, Hijri date, occasions.
+@available(iOS 17.0, *)
+struct WidgetContext {
+    let config: WidgetConfig
+    let occasions: [ImportantDayItem]
+    let timeZone: TimeZone
+
+    static func read() -> WidgetContext {
+        let db = DatabaseService()
+        db.getTimezone()
+        return WidgetContext(
+            config: WidgetConfigService.read(),
+            occasions: ImportantDaysDataService().getUpcomingImportantDays(),
+            timeZone: TimeZone(identifier: db.timeZone) ?? .current
         )
+    }
+
+    func apply(to entry: PrayerHomeScreenEntry) -> PrayerHomeScreenEntry {
+        var entry = entry
+        let clock = WidgetClock(westernNumerals: config.useWesternNumerals, timeZone: timeZone)
+        entry.clock = clock
+        entry.city = config.city
+        entry.hijri = clock.hijri(entry.date, offsetDays: config.hijriDaysOffset)
+        entry.occasions = occasions
+            .filter { (ImportantDaysDataService.daysUntil($0.dateISO, from: entry.date) ?? -1) >= 0 }
+            .prefix(2)
+            .map { $0 }
+        return entry
     }
 }

@@ -178,6 +178,21 @@ enum PrayerTimelineUtils {
         return .none
     }
 
+    /// What a widget shows: the timer state, or with no stored times past today,
+    /// the day's last prayer at its time. Every prayer widget draws from this.
+    static func shownPhase(
+        at entryDate: Date,
+        previousPrayer: PrayerData?,
+        nextPrayer: PrayerData?,
+        timerEnabled: Bool
+    ) -> TimerPhase {
+        let phase = timerPhase(
+            at: entryDate, previousPrayer: previousPrayer, nextPrayer: nextPrayer, timerEnabled: timerEnabled
+        )
+        if case .none = phase, let last = previousPrayer { return .absoluteTime(prayer: last) }
+        return phase
+    }
+
     // MARK: - Combined Widget Half Selection
 
     /// The prayer the timer/highlight currently focuses on: the just-passed prayer during

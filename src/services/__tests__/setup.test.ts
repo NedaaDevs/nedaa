@@ -40,9 +40,15 @@ jest.mock("@/utils/alertsSwitchRemoval", () => ({
   finishAlertsSwitchRemoval: jest.fn(async () => {}),
 }));
 jest.mock("@/utils/foregroundReschedule", () => ({ registerForegroundReschedule: () => {} }));
-jest.mock("expo-widget", () => ({ reloadPrayerWidgets: () => {} }));
+jest.mock("expo-widget", () => ({
+  reloadPrayerWidgets: () => {},
+  setWidgetReloadErrorHandler: () => {},
+}));
 jest.mock("@/services/widgetPayloads", () => ({ syncWidgetPayloads: async () => {} }));
-jest.mock("@/services/widgetDiagnostics", () => ({ logLaunchWidgetAttachContext: () => {} }));
+jest.mock("@/services/widgetDiagnostics", () => ({
+  logLaunchWidgetAttachContext: () => {},
+  logWidgetReloadError: () => {},
+}));
 jest.mock("@/tasks/backgroundRefresh", () => ({ registerBackgroundRefresh: async () => {} }));
 jest.mock("@/services/background-task-log", () => ({
   BackgroundTaskLog: { initialize: async () => {} },

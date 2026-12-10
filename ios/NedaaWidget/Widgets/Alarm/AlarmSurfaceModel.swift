@@ -116,17 +116,18 @@ enum AlarmTypeface: Equatable {
     case latin
     case arabic
 
-    enum Weight {
-        case regular
-        case semibold
+    enum Weight: String {
+        case regular = "Regular"
+        case medium = "Medium"
+        case semibold = "SemiBold"
+        case bold = "Bold"
     }
 
+    /// The PostScript name of a face the extension registers in its Info.plist.
     func face(_ weight: Weight) -> String {
-        switch (self, weight) {
-        case (.latin, .regular): return "IBMPlexSans-Regular"
-        case (.latin, .semibold): return "IBMPlexSans-SemiBold"
-        case (.arabic, .regular): return "IBMPlexSansArabic-Regular"
-        case (.arabic, .semibold): return "IBMPlexSansArabic-SemiBold"
+        switch self {
+        case .latin: return "IBMPlexSans-\(weight.rawValue)"
+        case .arabic: return "IBMPlexSansArabic-\(weight.rawValue)"
         }
     }
 

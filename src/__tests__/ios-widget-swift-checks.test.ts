@@ -20,6 +20,10 @@ const hasSwift = (() => {
 const SOURCES = [
   "ios/NedaaWidget/Services/RamadanCalendar.swift",
   "ios/NedaaWidget/Services/Database/RamadanDataService.swift",
+  "ios/NedaaWidget/Services/PrayerTimelineUtils.swift",
+  "ios/NedaaWidget/Models/Types.swift",
+  "ios/NedaaWidget/Styles/WidgetDesignTokens.swift",
+  "ios/NedaaWidget/Styles/WidgetPhase.swift",
   "ios/NedaaWidgetChecks/main.swift",
 ];
 
@@ -31,7 +35,7 @@ const DAY_KEY_SOURCES = [
 ];
 
 (hasSwift ? describe : describe.skip)("widget Swift checks", () => {
-  test("the Ramadan rules hold", () => {
+  test("the Ramadan and sky-phase rules hold", () => {
     const dir = mkdtempSync(join(tmpdir(), "widget-checks-"));
     const binary = join(dir, "checks");
     try {
@@ -39,7 +43,10 @@ const DAY_KEY_SOURCES = [
         stdio: "pipe",
         timeout: 150_000,
       });
-      expect(execFileSync(binary, { encoding: "utf8", timeout: 20_000 })).toContain("all passed");
+      const table = join(REPO_ROOT, "src/utils/__tests__/fixtures/phaseCases.json");
+      expect(execFileSync(binary, [table], { encoding: "utf8", timeout: 20_000 })).toContain(
+        "all passed"
+      );
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

@@ -24,7 +24,7 @@ const mockAwaitPendingReapply = jest.fn();
 const mockGetByRange = jest.fn();
 const mockBgLog = jest.fn();
 const mockWaitForHydration = jest.fn();
-const mockSyncWidgetSnapshot = jest.fn(async () => {});
+const mockSyncWidgetPayloads = jest.fn(async () => {});
 const mockSyncAlarmLook = jest.fn();
 const mockAppPersist = { name: "app" };
 const mockSettlePlace = jest.fn();
@@ -108,8 +108,8 @@ jest.mock("@/utils/storeHydration", () => ({
   waitForHydration: (...args: unknown[]) => mockWaitForHydration(...args),
 }));
 // The task imports this statically; without a stub its store graph opens a database.
-jest.mock("@/services/widgetSnapshot", () => ({
-  syncWidgetSnapshot: () => mockSyncWidgetSnapshot(),
+jest.mock("@/services/widgetPayloads", () => ({
+  syncWidgetPayloads: () => mockSyncWidgetPayloads(),
 }));
 // A getter, so the task sees the same object the tests compare against.
 jest.mock("@/stores/app", () => ({
@@ -188,13 +188,25 @@ describe("executeBackgroundRefresh", () => {
     expect(mockRefetch).not.toHaveBeenCalled();
   });
 
-  it("writes the widget snapshot once the window has been refreshed", async () => {
+  it("syncs the widget payloads once the window has been refreshed", async () => {
     await executeBackgroundRefresh();
 
-    expect(mockSyncWidgetSnapshot).toHaveBeenCalledTimes(1);
-    // Ordering matters: the snapshot reads the window after the refresh fills it.
+    expect(mockSyncWidgetPayloads).toHaveBeenCalledTimes(1);
+    // Ordering matters: the payloads read the window after the refresh fills it.
     expect(mockRefreshTimings.mock.invocationCallOrder[0]).toBeLessThan(
-      mockSyncWidgetSnapshot.mock.invocationCallOrder[0]
+      mockSyncWidgetPayloads.mock.invocationCallOrder[0]
+    );
+  });
+
+  it("gives the widgets the settled city with the moved place's times", async () => {
+    mockGetByRange.mockResolvedValue([{ date: 1 }]);
+    mockRefetch.mockResolvedValue(LANDED);
+
+    await executeBackgroundRefresh();
+
+    expect(mockSettlePlace).toHaveBeenCalledWith(MOCK_REVISION);
+    expect(mockSettlePlace.mock.invocationCallOrder[0]).toBeLessThan(
+      mockSyncWidgetPayloads.mock.invocationCallOrder[0]
     );
   });
 
