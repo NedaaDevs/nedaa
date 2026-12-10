@@ -20,7 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { XIcon } from "lucide-react-native";
 
 // Constants
-import { NOTIFICATION_TYPE } from "@/constants/Notification";
+import { ATHKAR_REMINDER_DATA_TYPE, NOTIFICATION_TYPE } from "@/constants/Notification";
 
 type NotificationTrigger =
   | {
@@ -84,7 +84,7 @@ const NotificationDebugModalBody: FC<Pick<Props, "onClose">> = ({ onClose }) => 
 
     // Check type first
     if (type === "QADA_REMINDER") return NOTIFICATION_TYPE.QADA;
-    if (type === "ATHKAR") return NOTIFICATION_TYPE.ATHKAR;
+    if (type === ATHKAR_REMINDER_DATA_TYPE) return NOTIFICATION_TYPE.ATHKAR;
 
     // Check categoryId for prayer-related notifications
     if (categoryId?.startsWith("prayer_")) return NOTIFICATION_TYPE.PRAYER;

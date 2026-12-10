@@ -1,14 +1,5 @@
-// Stores
-import locationStore from "@/stores/location";
-
 // Utils
-import { timeZonedNow, timestampToDateInt } from "@/utils/date";
-
-// Constant
-import { ATHKAR_TYPE } from "@/constants/Athkar";
-
-// Types
-import type { AthkarType } from "@/types/athkar";
+import { timestampToDateInt } from "@/utils/date";
 
 // List of locales that support athkar feature
 export const ATHKAR_SUPPORTED_LOCALES = ["ar", "en", "ur"];
@@ -43,28 +34,4 @@ export const getTodayInt = (timezone: string): number => {
 export const dateIntToString = (dateInt: number): string => {
   const dateStr = dateInt.toString();
   return `${dateStr.slice(0, 4)}-${dateStr.slice(4, 6)}-${dateStr.slice(6, 8)}`;
-};
-
-export const getCurrentAthkarPeriod = (): Exclude<AthkarType, "all"> => {
-  const tz = locationStore.getState().locationDetails.timezone;
-  const currentTime = timeZonedNow(tz);
-  const hour = currentTime.getHours();
-
-  // Morning athkar: 00:00 - 11:59 (AM hours)
-  // Evening athkar: 12:00 - 23:59 (PM hours)
-  if (hour >= 0 && hour < 12) {
-    return ATHKAR_TYPE.MORNING;
-  } else {
-    return ATHKAR_TYPE.EVENING;
-  }
-};
-
-// Helper to check if it's currently morning athkar time
-export const isAthkarMorningPeriod = (): boolean => {
-  return getCurrentAthkarPeriod() === ATHKAR_TYPE.MORNING;
-};
-
-// Helper to check if it's currently evening athkar time
-export const isAthkarEveningPeriod = (): boolean => {
-  return getCurrentAthkarPeriod() === ATHKAR_TYPE.EVENING;
 };

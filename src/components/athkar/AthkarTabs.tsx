@@ -1,7 +1,7 @@
 import { useState, useEffect, useEffectEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, useWindowDimensions } from "react-native";
-import { useRouter } from "expo-router";
+import { useIsFocused, useRouter } from "expo-router";
 import type { ParseKeys } from "i18next";
 
 import { LookDock } from "@/components/athkar/looks/LookDock";
@@ -18,17 +18,25 @@ import { ATHKAR_TYPE, MY_ATHKAR_LOCALES, MY_ATHKAR_TAB } from "@/constants/Athka
 import { useTabBarScroll } from "@/contexts/TabBarScrollContext";
 import { isChooserShortScreen, type ChooserMode } from "@/constants/AthkarLookChooser";
 import { ELEVATION_LEVEL } from "@/constants/Elevation";
+import { useAppVisibility } from "@/hooks/useAppVisibility";
+import { useAthkarCountInProgress } from "@/hooks/useAthkarCountInProgress";
 import { useAthkarLookChooser } from "@/hooks/useAthkarLookChooser";
 import { useInitializeAthkar } from "@/hooks/useInitializeAthkar";
 import { useTabBarInset } from "@/hooks/useTabBarInset";
 import { athkarPlayer } from "@/services/athkar-player";
 import { useAthkarStore } from "@/stores/athkar";
 import { PLAYER_STATE } from "@/types/athkar-audio";
-import { getCurrentAthkarPeriod } from "@/utils/athkar";
+import {
+  currentAthkarNow,
+  samePeriodNow,
+  subscribeAthkarTimes,
+  type AthkarPeriod,
+  type OpenedPeriod,
+} from "@/utils/athkarPeriod";
 import { collectionHref } from "@/utils/athkarSessionSource";
+import { currentTime } from "@/utils/date";
 
-type Period = typeof ATHKAR_TYPE.MORNING | typeof ATHKAR_TYPE.EVENING;
-type TabId = Period | typeof MY_ATHKAR_TAB;
+type TabId = AthkarPeriod | typeof MY_ATHKAR_TAB;
 
 // `label` is drawn and stays on one line; `name` is spoken in full.
 const TAB_TITLE = {
@@ -84,9 +92,11 @@ const Tab = ({ label, name, selected, onPress }: TabProps) => {
 type AthkarTabsProps = {
   /** Opens the look chooser in this mode; a first visit opens it unasked. */
   chooser?: ChooserMode;
+  /** The period a reminder tap asked for; each new tap opens it again. */
+  opened?: OpenedPeriod;
 };
 
-const AthkarTabs = ({ chooser: chooserMode }: AthkarTabsProps) => {
+const AthkarTabs = ({ chooser: chooserMode, opened }: AthkarTabsProps) => {
   const { t, i18n } = useTranslation();
   const router = useRouter();
   const tabBarInset = useTabBarInset();
@@ -109,8 +119,8 @@ const AthkarTabs = ({ chooser: chooserMode }: AthkarTabsProps) => {
   // A look is tried on a session, so the chooser keeps to the periods.
   const tabs = MY_ATHKAR_LOCALES.includes(i18n.language) && !chooser ? ALL_TABS : PERIOD_TABS;
   // A chooser asked for opens over a session that is on its period already.
-  const [activeTab, setActiveTab] = useState<TabId>(() =>
-    chooserMode ? currentType : getCurrentAthkarPeriod()
+  const [activeTab, setActiveTab] = useState<TabId>(
+    () => opened?.period ?? (chooserMode ? currentType : currentAthkarNow().period)
   );
   // A tab the language took away gives way to the session's period.
   if (!tabs.includes(activeTab)) setActiveTab(currentType);
@@ -124,7 +134,6 @@ const AthkarTabs = ({ chooser: chooserMode }: AthkarTabsProps) => {
   useInitializeAthkar();
 
   const openTab = useEffectEvent(() => {
-    if (activeTab !== MY_ATHKAR_TAB) setCurrentType(activeTab);
     void validateDailyStreak();
   });
   useEffect(() => {
@@ -146,6 +155,68 @@ const AthkarTabs = ({ chooser: chooserMode }: AthkarTabsProps) => {
     setActiveTab(tab);
     if (tab !== MY_ATHKAR_TAB) setCurrentType(tab);
   };
+
+  // A reminder tap opens its period, once for each tap; audio on another period stops.
+  const [taken, setTaken] = useState({ key: opened?.key, stop: false });
+  if (opened && opened.key !== taken.key) {
+    const moved = opened.period !== activeTab && playerState !== PLAYER_STATE.IDLE;
+    setTaken({ key: opened.key, stop: moved });
+    setActiveTab(opened.period);
+  }
+  useEffect(() => {
+    if (taken.stop) void athkarPlayer.stop();
+  }, [taken]);
+
+  // The period by prayer times moves the tab only when it has changed: as the
+  // screen shows, the app returns or a boundary passes in view.
+  const focused = useIsFocused();
+  const { becameActiveAt } = useAppVisibility();
+  // Never under someone reading: a move waits for the audio or the count to end.
+  const busy = useAthkarCountInProgress() || playerState !== PLAYER_STATE.IDLE;
+  // The clock is read only here, in events; a render compares what they read.
+  const [read, setRead] = useState(currentAthkarNow);
+  const reread = useEffectEvent(() => {
+    const now = currentAthkarNow();
+    setRead((last) => (samePeriodNow(last, now) ? last : now));
+  });
+  // The screen showing or the app returning is read just after the commit.
+  useEffect(() => {
+    if (!focused) return;
+    let live = true;
+    // A promise, not queueMicrotask: fake timers hold that one back.
+    void Promise.resolve().then(() => live && reread());
+    return () => {
+      live = false;
+    };
+  }, [focused, becameActiveAt]);
+  // Times that load or change after the screen opens are read again.
+  useEffect(() => subscribeAthkarTimes(() => reread()), []);
+  const nextAt = read.next?.at.getTime();
+  useEffect(() => {
+    if (!focused || nextAt === undefined) return;
+    let wait: ReturnType<typeof setTimeout>;
+    // A timer the clock beat arms again for what is left.
+    const arm = () => {
+      wait = setTimeout(
+        () => (currentTime().getTime() < nextAt ? arm() : reread()),
+        Math.max(0, nextAt - currentTime().getTime())
+      );
+    };
+    arm();
+    return () => clearTimeout(wait);
+  }, [focused, nextAt]);
+  // The tab takes a new reading only in view and with no one mid-dhikr.
+  const [held, setHeld] = useState(read);
+  if (focused && !busy && !samePeriodNow(held, read)) {
+    setHeld(read);
+    if (read.period !== held.period && !chooser && activeTab !== MY_ATHKAR_TAB) {
+      setActiveTab(read.period);
+    }
+  }
+  // The session follows the tab, whatever moved it.
+  useEffect(() => {
+    if (activeTab !== MY_ATHKAR_TAB) setCurrentType(activeTab);
+  }, [activeTab, setCurrentType]);
 
   const page = () => {
     if (activeTab !== MY_ATHKAR_TAB) {
