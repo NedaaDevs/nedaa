@@ -10,6 +10,7 @@ import {
   DAY_FORMAT,
   OCCASIONS_PART,
   OCCASIONS_SURFACE,
+  TodayOccasion,
 } from "@/components/hijri/ComingOccasions";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { HIJRI_YEAR_MAX } from "@/constants/Hijri";
@@ -24,6 +25,7 @@ import i18n, { I18N_NAMESPACE } from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
 import { useLocationStore } from "@/stores/location";
 import { usePreferencesStore } from "@/stores/preferences";
+import config from "../../../../tamagui.config";
 import { controlProblems } from "@/test-helpers/controls";
 import { normalizeRoutePath } from "@/test-helpers/routeTree";
 import { ThemeProvider } from "@/test-helpers/theme";
@@ -129,6 +131,35 @@ const renderOn = (
   );
 
 const renderToday = (isRTL = false) => renderOn(OCCASIONS_SURFACE.TODAY, isRTL);
+
+const renderTodayRow = () =>
+  renderRouter(
+    {
+      [BACK_DESTINATION.HOME.route]: () => (
+        <>
+          <TodayOccasion />
+          <Pathname />
+        </>
+      ),
+      [BACK_DESTINATION.HIJRI_CALENDAR.route]: () => (
+        <>
+          <Pathname />
+          <Params />
+        </>
+      ),
+    },
+    {
+      initialUrl: BACK_DESTINATION.HOME.href as string,
+      wrapper: ({ children }) => <ThemeProvider>{children}</ThemeProvider>,
+    }
+  );
+
+/** The heading's size, which is the label size a farther count is drawn at. */
+const labelSize = () =>
+  StyleSheet.flatten(screen.getByRole("header", { name: t("importantDays.upcoming") }).props.style)
+    .fontSize;
+
+const INK = config.themes.light.fg.val;
 const renderCalendar = (isRTL = false) => renderOn(OCCASIONS_SURFACE.CALENDAR, isRTL);
 
 const calendarLink = () =>
@@ -217,6 +248,15 @@ describe("ComingOccasions", () => {
       ).toBeTruthy();
     });
 
+    it("leaves today's occasion to its own row and lists the next two", async () => {
+      mockUpcoming.mockReturnValue([occasion(FIRST, 0), occasion(SECOND, 5), occasion(THIRD, 9)]);
+      await renderToday();
+
+      expect(screen.queryByText(t(FIRST.i18nKey))).toBeNull();
+      expect(screen.getByRole("button", { name: labelOf(SECOND, inDays(5)) })).toBeTruthy();
+      expect(screen.getByRole("button", { name: labelOf(THIRD, inDays(9)) })).toBeTruthy();
+    });
+
     it("hides itself, heading and link too, when none remains", async () => {
       mockUpcoming.mockReturnValue([]);
       await renderToday();
@@ -231,6 +271,66 @@ describe("ComingOccasions", () => {
       await renderToday();
 
       expect(controlProblems()).toEqual([]);
+    });
+  });
+
+  describe("today's occasion row", () => {
+    it("names today's occasion and opens its date on the calendar", async () => {
+      mockUpcoming.mockReturnValue([occasion(FIRST, 0), occasion(SECOND, 5)]);
+      await renderTodayRow();
+
+      const row = screen.getByRole("button", { name: labelOf(FIRST, t("importantDays.today")) });
+      expect(within(row).getByText(t(FIRST.i18nKey))).toBeTruthy();
+      expect(screen.queryByText(t(SECOND.i18nKey))).toBeNull();
+      expect(row.props.accessibilityHint).toBe(t("a11y.importantDays.showOnCalendar"));
+      expect(controlProblems()).toEqual([]);
+
+      await press(row);
+
+      expect(screen.getByTestId("pathname")).toHaveTextContent(
+        normalizeRoutePath(BACK_DESTINATION.HIJRI_CALENDAR.href)
+      );
+      expect(JSON.parse(String(screen.getByTestId("params").props.children))).toEqual(
+        hijriDateParams({ year: HIJRI_YEAR, month: FIRST.hijriMonth, day: FIRST.hijriDay })
+      );
+    });
+
+    // The calendar draws the same occasion on its day, so the two must match.
+    it("draws today's row as the calendar's row, with the Today chip", async () => {
+      mockUpcoming.mockReturnValue([occasion(FIRST, 0)]);
+      await renderTodayRow();
+
+      const row = screen.getByTestId(OCCASIONS_PART.TODAY_ROW);
+      expect(within(row).getByTestId(OCCASIONS_PART.CHIP)).toHaveTextContent(
+        t("importantDays.today")
+      );
+      const yearAh = t("hijriCalendar.yearAh", { year: digits(String(HIJRI_YEAR)) });
+      expect(
+        within(row).getByText(`${hijriLine(FIRST, yearAh)} · ${gregorianLine()}`)
+      ).toBeTruthy();
+      expect(StyleSheet.flatten(row.props.style).minHeight).toBeGreaterThanOrEqual(
+        OCCASION_ROW_MIN_HEIGHT
+      );
+    });
+
+    it("gives each occasion that falls today its own row", async () => {
+      mockUpcoming.mockReturnValue([occasion(FIRST, 0), occasion(SECOND, 0), occasion(THIRD, 3)]);
+      await renderTodayRow();
+
+      expect(screen.getAllByTestId(OCCASIONS_PART.TODAY_ROW)).toHaveLength(2);
+      [FIRST, SECOND].forEach((def) =>
+        expect(
+          screen.getByRole("button", { name: labelOf(def, t("importantDays.today")) })
+        ).toBeTruthy()
+      );
+      expect(screen.queryByText(t(THIRD.i18nKey))).toBeNull();
+    });
+
+    it("draws nothing when no occasion falls today", async () => {
+      mockUpcoming.mockReturnValue([occasion(FIRST, 1), occasion(SECOND, 5)]);
+      await renderTodayRow();
+
+      expect(screen.queryByTestId(OCCASIONS_PART.TODAY_ROW)).toBeNull();
     });
   });
 
@@ -313,8 +413,11 @@ describe("ComingOccasions", () => {
 
       const row = screen.getByRole("button", { name: labelOf(FIRST, inDays(2)) });
       expect(drawnCountdown(row)).toEqual(["بعد يومين"]);
-      // Drawn as the word, like Today and Tomorrow, but with no chip.
-      expect(within(row).getByText("بعد يومين")).toHaveStyle({ fontSize: 18 });
+      // Drawn as the word in ink at label size, with no chip.
+      expect(within(row).getByText("بعد يومين")).toHaveStyle({
+        fontSize: labelSize(),
+        color: INK,
+      });
       expect(within(row).queryByText(NUMBER_ONLY)).toBeNull();
       expect(within(row).queryByTestId(OCCASIONS_PART.CHIP)).toBeNull();
     });
@@ -330,6 +433,15 @@ describe("ComingOccasions", () => {
 
       const row = screen.getByRole("button", { name: labelOf(FIRST, inDays(count)) });
       expect(drawnCountdown(row)).toEqual(["بعد", digits(String(count)), unit]);
+    });
+
+    // A farther count is quiet so it does not compete with the next prayer.
+    it("draws a farther count's number in ink at label size", async () => {
+      mockUpcoming.mockReturnValue([occasion(FIRST, 40)]);
+      await renderCalendar();
+
+      const row = screen.getByRole("button", { name: labelOf(FIRST, inDays(40)) });
+      expect(within(row).getByText("40")).toHaveStyle({ fontSize: labelSize(), color: INK });
     });
 
     // Urdu writes its word after the number; the sentence keeps that order.

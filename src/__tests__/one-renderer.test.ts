@@ -1114,15 +1114,30 @@ const ONE_RENDERER: readonly Rule[] = [
   // Today and the Hijri calendar both list the coming occasions.
   {
     concept: "the coming occasions",
-    shows:
-      /\bupcomingImportantDays\(|"importantDays\.upcoming"|\buseImportantDayFormat\(|<ComingOccasions\b/,
+    shows: /\bupcomingImportantDays\(|"importantDays\.upcoming"|<ComingOccasions\b/,
     within: /^(app|components)\/.*\.tsx$/,
     drawsWith: /<ComingOccasions\b/,
     home: "components/hijri/ComingOccasions.tsx",
     fails: [
       { path: "app/fixture.tsx", text: 't("importantDays.upcoming")' },
       { path: "components/today/Fixture.tsx", text: "upcomingImportantDays({ timezone })" },
+    ],
+  },
+  // Today's own row and the calendar's list draw an occasion and its days alike.
+  {
+    concept: "an occasion's row and its days left",
+    shows: /\buseImportantDayFormat\(|"importantDays\.(today|tomorrow|inDays)"|<OccasionRow\b/,
+    within: /^(app|components)\/.*\.tsx$/,
+    drawsWith: /<OccasionRow\b/,
+    // Only the row words the days left and picks the chip.
+    never: /\buseImportantDayFormat\(|"importantDays\.(today|tomorrow|inDays)"/,
+    home: "components/hijri/OccasionRow.tsx",
+    fails: [
       { path: "components/hijri/Row.tsx", text: "const { dayFigure } = useImportantDayFormat();" },
+      {
+        path: "components/hijri/Beside.tsx",
+        text: '<OccasionRow occasion={occasion} /> <Text>{t("importantDays.today")}</Text>',
+      },
     ],
   },
   // The Listen landing and the reciter sheet both say Listen is offline.

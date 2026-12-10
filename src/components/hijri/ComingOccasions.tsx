@@ -4,23 +4,16 @@ import { useTranslation } from "react-i18next";
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
 import { ChevronLeft, ChevronRight } from "lucide-react-native";
 
+import { OCCASION_ROW_PART, OccasionRow } from "@/components/hijri/OccasionRow";
 import { Box } from "@/components/ui/box";
 import { HStack } from "@/components/ui/hstack";
 import { Icon } from "@/components/ui/icon";
 import { ListGroup } from "@/components/ui/list-group";
-import { Pill } from "@/components/ui/pill";
 import { Pressable } from "@/components/ui/pressable";
 import { Text } from "@/components/ui/text";
-import { VStack } from "@/components/ui/vstack";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
-import {
-  HIJRI_CALENDAR_PARAM,
-  HIJRI_CALENDAR_SECTION,
-  OCCASION_ROW_MIN_HEIGHT,
-} from "@/constants/HijriCalendar";
+import { HIJRI_CALENDAR_PARAM, HIJRI_CALENDAR_SECTION } from "@/constants/HijriCalendar";
 import { useRTL } from "@/contexts/RTLContext";
-import { useHijriCalendarText } from "@/hooks/useHijriCalendarText";
-import { useImportantDayFormat, type DayFigure } from "@/hooks/useImportantDayFormat";
 import { useTodayClock } from "@/hooks/useTodayClock";
 import { useAppStore } from "@/stores/app";
 import { useLocationStore } from "@/stores/location";
@@ -32,10 +25,10 @@ import { upcomingImportantDays } from "@/utils/importantDays";
 export const OCCASIONS_SURFACE = { TODAY: "today", CALENDAR: "calendar" } as const;
 export type OccasionsSurface = (typeof OCCASIONS_SURFACE)[keyof typeof OCCASIONS_SURFACE];
 
-/** Test ids: the near-day chip, and the link's chevron by the way it points. */
+/** Test ids: the row's countdown, today's row, and the link's chevron by the way it points. */
 export const OCCASIONS_PART = {
-  CHIP: "occasions-chip",
-  COUNTDOWN: "occasions-countdown",
+  ...OCCASION_ROW_PART,
+  TODAY_ROW: "occasions-today-row",
   CHEVRON_LEFT: "occasions-chevron-left",
   CHEVRON_RIGHT: "occasions-chevron-right",
 } as const;
@@ -54,35 +47,50 @@ type Props =
 // Midday stands for the whole day: a DST jump at midnight cannot move it.
 const middayOf = (day: string, timezone: string) => fromZonedTime(`${day}T12:00`, timezone);
 
-/** The days left: a word (in a chip when near), or the sentence with its number raised. */
-const Countdown = ({ figure }: { figure: DayFigure }) => {
-  if ("word" in figure) {
-    return figure.chip ? (
-      <Pill testID={OCCASIONS_PART.CHIP}>{figure.word}</Pill>
-    ) : (
-      <Box testID={OCCASIONS_PART.COUNTDOWN} flexShrink={0}>
-        <Text size="xl" fontWeight="700" color="$accentText">
-          {figure.word}
-        </Text>
-      </Box>
+/** The landmark occasions from the location's today on, soonest first. */
+const useUpcoming = () => {
+  const now = useTodayClock();
+  const timezone = useLocationStore((state) => state.locationDetails.timezone);
+  const hijriDaysOffset = useAppStore((state) => state.hijriDaysOffset);
+
+  // Keyed by the day, so a minute tick reuses the list and midnight renews it.
+  const day = formatInTimeZone(now, timezone, DAY_FORMAT);
+  return useMemo(() => {
+    const midday = middayOf(day, timezone);
+    // The calendar cannot open a date past its table, so none is offered.
+    return upcomingImportantDays({ timezone, hijriDaysOffset, now: midday }).filter((occasion) =>
+      isTableYear(occasion.hijriYear)
     );
-  }
+  }, [day, timezone, hijriDaysOffset]);
+};
+
+const toCalendar = (params: Record<string, string>) =>
+  router.push({ pathname: BACK_DESTINATION.HIJRI_CALENDAR.href, params });
+
+const toDate = (date: HijriDate) => toCalendar(hijriDateParams(date));
+
+/**
+ * Today's occasions under Today's cards, drawn as the calendar draws them.
+ * Every one that falls today gets its row: the list's days fall on distinct
+ * dates now, and one added on a date already listed must still show.
+ */
+export const TodayOccasion = () => {
+  const { t } = useTranslation();
+  const today = useUpcoming().filter((coming) => coming.daysRemaining === 0);
+  if (today.length === 0) return null;
+
   return (
-    <HStack testID={OCCASIONS_PART.COUNTDOWN} flexShrink={0} alignItems="baseline" gap="$1">
-      {figure.before !== "" && (
-        <Text size="helper" fontWeight="500" color="$muted">
-          {figure.before}
-        </Text>
-      )}
-      <Text size="heading" fontWeight="600" numeric color="$accentText">
-        {figure.value}
-      </Text>
-      {figure.after !== "" && (
-        <Text size="helper" fontWeight="500" color="$muted">
-          {figure.after}
-        </Text>
-      )}
-    </HStack>
+    <ListGroup>
+      {today.map((occasion) => (
+        <OccasionRow
+          key={occasion.id}
+          testID={OCCASIONS_PART.TODAY_ROW}
+          occasion={occasion}
+          hint={t("a11y.importantDays.showOnCalendar")}
+          onOpen={toDate}
+        />
+      ))}
+    </ListGroup>
   );
 };
 
@@ -90,34 +98,17 @@ const Countdown = ({ figure }: { figure: DayFigure }) => {
 export const ComingOccasions = (props: Props) => {
   const { t } = useTranslation();
   const { isRTL } = useRTL();
-  const text = useHijriCalendarText();
-  const { remainingLabel, dayFigure } = useImportantDayFormat();
-  const now = useTodayClock();
-  const timezone = useLocationStore((state) => state.locationDetails.timezone);
-  const hijriDaysOffset = useAppStore((state) => state.hijriDaysOffset);
+  const upcoming = useUpcoming();
   const onToday = props.surface === OCCASIONS_SURFACE.TODAY;
 
-  // Keyed by the day, so a minute tick reuses the list and midnight renews it.
-  const day = formatInTimeZone(now, timezone, DAY_FORMAT);
-  const occasions = useMemo(() => {
-    const midday = middayOf(day, timezone);
-    // The calendar cannot open a date past its table, so none is offered.
-    const all = upcomingImportantDays({ timezone, hijriDaysOffset, now: midday }).filter(
-      (occasion) => isTableYear(occasion.hijriYear)
-    );
-    return onToday ? all.slice(0, TODAY_SHOWN) : all;
-  }, [day, timezone, hijriDaysOffset, onToday]);
+  // Today draws today's occasion in its own row under the cards.
+  const occasions = onToday
+    ? upcoming.filter((occasion) => occasion.daysRemaining > 0).slice(0, TODAY_SHOWN)
+    : upcoming;
 
   if (occasions.length === 0) return null;
-
-  const toCalendar = (params: Record<string, string>) =>
-    router.push({ pathname: BACK_DESTINATION.HIJRI_CALENDAR.href, params });
-  const open =
-    props.surface === OCCASIONS_SURFACE.CALENDAR
-      ? props.onOpen
-      : (date: HijriDate) => toCalendar(hijriDateParams(date));
-  const join = (parts: string[]) =>
-    parts.reduce((first, second) => t("a11y.join", { first, second }));
+  const open = props.surface === OCCASIONS_SURFACE.CALENDAR ? props.onOpen : toDate;
+  const hint = t(onToday ? "a11y.importantDays.showOnCalendar" : "a11y.importantDays.showAbove");
 
   return (
     <ListGroup>
@@ -154,46 +145,9 @@ export const ComingOccasions = (props: Props) => {
           </Pressable>
         )}
       </HStack>
-      {occasions.map((occasion) => {
-        const name = t(occasion.i18nKey);
-        const date = {
-          year: occasion.hijriYear,
-          month: occasion.hijriMonth,
-          day: occasion.hijriDay,
-        };
-        const gregorian = text.gregorianDate(occasion.expectedGregorian);
-        return (
-          <Pressable
-            key={occasion.id}
-            accessibilityRole="button"
-            accessibilityLabel={join([
-              name,
-              text.hijriDate(date, text.digits(date.year)),
-              gregorian,
-              remainingLabel(occasion.daysRemaining),
-            ])}
-            accessibilityHint={t(
-              onToday ? "a11y.importantDays.showOnCalendar" : "a11y.importantDays.showAbove"
-            )}
-            onPress={() => open(date)}
-            flexDirection="row"
-            alignItems="center"
-            gap="$3"
-            minHeight={OCCASION_ROW_MIN_HEIGHT}
-            paddingVertical="$2"
-            paddingHorizontal="$4">
-            <VStack flex={1}>
-              <Text size="lg" fontWeight="600" color="$fg">
-                {name}
-              </Text>
-              <Text size="helper" color="$muted">
-                {`${text.hijriDate(date, text.yearAh(date.year))} · ${gregorian}`}
-              </Text>
-            </VStack>
-            <Countdown figure={dayFigure(occasion.daysRemaining)} />
-          </Pressable>
-        );
-      })}
+      {occasions.map((occasion) => (
+        <OccasionRow key={occasion.id} occasion={occasion} hint={hint} onOpen={open} />
+      ))}
     </ListGroup>
   );
 };

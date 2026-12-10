@@ -10,6 +10,9 @@ import { BOWL_FRAME_PART, RHYTHM_PART } from "@/components/today/CelestialRhythm
 import { PRAYER_GRID_PART } from "@/components/today/PrayerGrid";
 import { TODAY_HEADER_PART } from "@/components/today/TodayHeader";
 import { UPGRADE_CARD_PART } from "@/components/today/UpgradeCard";
+import { OCCASIONS_PART } from "@/components/hijri/ComingOccasions";
+import { IMPORTANT_DAYS } from "@/constants/ImportantDays";
+import type { UpcomingImportantDay, upcomingImportantDays } from "@/utils/importantDays";
 import { GRID_PART } from "@/components/ui/grid";
 import { FOCUS_COUNTDOWN_PART } from "@/components/today/FocusCountdown";
 import { SKY_PART } from "@/components/ui/sky-background";
@@ -33,6 +36,20 @@ import config from "../../../tamagui.config";
 
 // Renders the whole Today screen under a router; a full parallel run passes 5 s.
 jest.setTimeout(20_000);
+type UpcomingArgs = Parameters<typeof upcomingImportantDays>[0];
+// Returns undefined unless a test sets the occasions; the real list is used then.
+const mockUpcoming = jest.fn(
+  (_args: UpcomingArgs): UpcomingImportantDay[] | undefined => undefined
+);
+jest.mock("@/utils/importantDays", () => {
+  const actual = jest.requireActual("@/utils/importantDays");
+  return {
+    ...actual,
+    upcomingImportantDays: (args: UpcomingArgs) =>
+      mockUpcoming(args) ?? actual.upcomingImportantDays(args),
+  };
+});
+
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
 const mockInsets = { top: 59, right: 0, bottom: 0, left: 0 };
@@ -157,6 +174,34 @@ describe("Today", () => {
     expect(
       screen.queryAllByRole("header", { name: i18n.t("importantDays.upcoming") })
     ).toHaveLength(shown);
+  });
+
+  // Today's occasion sits under the cards; the list below keeps the ones to come.
+  it.each([
+    [true, 1],
+    [false, 0],
+  ])("puts today's occasion under the cards when occasions are on (%s)", async (on, rows) => {
+    const [today, later] = IMPORTANT_DAYS;
+    mockUpcoming.mockReturnValue([
+      { ...today, hijriYear: 1448, daysRemaining: 0, expectedGregorian: new Date() },
+      { ...later, hijriYear: 1448, daysRemaining: 5, expectedGregorian: new Date() },
+    ]);
+    usePreferencesStore.setState({ showImportantDaysOnHome: on });
+    try {
+      await renderToday();
+      const ids = hostNodesIn(screen.getByTestId(TODAY_SCREEN_PART.DAY)).flatMap((node) =>
+        node.props.testID ? [String(node.props.testID)] : []
+      );
+
+      expect(ids.filter((id) => id === OCCASIONS_PART.TODAY_ROW)).toHaveLength(rows);
+      if (on) {
+        const row = ids.indexOf(OCCASIONS_PART.TODAY_ROW);
+        expect(row).toBeGreaterThan(ids.lastIndexOf(GRID_PART.ITEM));
+        expect(row).toBeLessThan(ids.indexOf(OCCASIONS_PART.COUNTDOWN));
+      }
+    } finally {
+      mockUpcoming.mockReset();
+    }
   });
 
   it("names the next prayer above its countdown", async () => {
