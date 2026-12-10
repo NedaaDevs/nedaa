@@ -1339,7 +1339,7 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "تبع مواقيت صلاة الفجر والشروق والظهر بلمحة"
+            "value": "تتبع مواقيت صلاة الفجر والشروق والظهر بلمحة"
           }
         },
         "en": {
@@ -3725,6 +3725,78 @@
           "stringUnit": {
             "state": "translated",
             "value": "until Imsak"
+          }
+        }
+      }
+    },
+    "widget_today_prayers_title": {
+      "comment": "Gallery name of the Lock Screen list of nearby prayers",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "صلوات اليوم"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today's prayers"
+          }
+        }
+      }
+    },
+    "widget_today_prayers_desc": {
+      "comment": "Gallery description of the Lock Screen list of nearby prayers",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الصلاة السابقة والقادمة والتي تليها"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The previous prayer, the next one and the one after"
+          }
+        }
+      }
+    },
+    "widget_hijri_date_title": {
+      "comment": "Gallery name of the Lock Screen Hijri date widget",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التاريخ الهجري"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hijri date"
+          }
+        }
+      }
+    },
+    "widget_hijri_date_desc": {
+      "comment": "Gallery description of the Lock Screen Hijri date widget",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تاريخ اليوم الهجري والمناسبات القادمة"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today's Hijri date and the coming occasions"
           }
         }
       }

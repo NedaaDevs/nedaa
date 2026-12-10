@@ -30,7 +30,7 @@ struct PrayerCountdownEntry: TimelineEntry, RedactableEntry {
     let isRamadan: Bool
     let showRamadanLabels: Bool
     /// The coming Imsak on a fasting day; nil otherwise.
-    var imsak: PrayerData?
+    let imsak: PrayerData?
     var isUnavailable = false
 
     var relevance: TimelineEntryRelevance? {
@@ -48,207 +48,59 @@ struct PrayerCountdownEntry: TimelineEntry, RedactableEntry {
 
 @available(iOS 17.0, *)
 struct CountdownLockScreenViewProvider: AppIntentTimelineProvider {
-    typealias Entry = PrayerCountdownEntry
+    typealias Entry = PrayerHomeScreenEntry
     typealias Intent = PrayerCountdownConfigurationIntent
-    
-    private let prayerService = PrayerDataService()
-    
-    func placeholder(in context: Context) -> PrayerCountdownEntry {
-        PrayerCountdownEntry(
-            date: Date(),
-            nextPrayer: PrayerData(name: "isha", date: Date().addingTimeInterval(3600)),
-            previousPrayer: PrayerData(name: "maghrib", date: Date().addingTimeInterval(-1800)),
-            showTimer: true,
-            showSunrise: true,
-            isRamadan: false,
-            showRamadanLabels: true
+
+    /// The circular arc moves this often, in seconds.
+    private static let arcTick: TimeInterval = 600
+
+    func placeholder(in context: Context) -> PrayerHomeScreenEntry {
+        .preview
+    }
+
+    func snapshot(for configuration: PrayerCountdownConfigurationIntent, in context: Context) async -> PrayerHomeScreenEntry {
+        PrayerEntries.snapshot(
+            showSunrise: configuration.showSunrise,
+            showTimer: configuration.showTimer,
+            showRamadanLabels: configuration.showRamadanLabels,
+            isPreview: context.isPreview
         )
     }
 
-    func snapshot(for configuration: PrayerCountdownConfigurationIntent, in context: Context) async -> PrayerCountdownEntry {
-        let sample = placeholder(in: context)
-        return makeEntries(for: configuration, from: Date())?.first
-            ?? (context.isPreview ? sample : sample.markedUnavailable)
-    }
-    
-    func timeline(for configuration: PrayerCountdownConfigurationIntent, in context: Context) async -> Timeline<PrayerCountdownEntry> {
+    func timeline(for configuration: PrayerCountdownConfigurationIntent, in context: Context) async -> Timeline<PrayerHomeScreenEntry> {
         if !context.isPreview { WidgetHeartbeat.stamp(kind: "PrayerCountdownLockScreenWidget") }
-        let currentDate = Date()
-
-        guard let entries = makeEntries(for: configuration, from: currentDate) else {
-            let fallback = placeholder(in: context).markedUnavailable
-            return Timeline(entries: [fallback], policy: .after(currentDate.addingTimeInterval(3600)))
-        }
-        return Timeline(entries: entries, policy: .atEnd)
-    }
-
-    /// Entries starting at `currentDate`; nil when today's times are missing.
-    private func makeEntries(
-        for configuration: PrayerCountdownConfigurationIntent, from currentDate: Date
-    ) -> [PrayerCountdownEntry]? {
-        let showSunrise = configuration.showSunrise
-        let showTimer = configuration.showTimer
-
-        guard let todayPrayers = prayerService.getTodaysPrayerTimes(showSunrise: showSunrise) else {
-            return nil
-        }
-        let tomorrowPrayers = prayerService.getTomorrowsPrayerTimes(showSunrise: showSunrise)
-
-        let ramadan = PrayerTimelineUtils.ramadanTest()
-        let isRamadan = ramadan(currentDate)
-        let imsakTime = isRamadan ? prayerService.getImsakTime()?.date : nil
-        let maghribTime = isRamadan ? todayPrayers.first(where: { $0.name == "maghrib" })?.date : nil
-
-        let entryDates = PrayerTimelineUtils.generateEntryDates(
-            from: currentDate,
-            todayPrayers: todayPrayers,
-            tomorrowPrayers: tomorrowPrayers,
-            isRamadan: isRamadan,
-            imsakTime: imsakTime,
-            maghribTime: maghribTime,
-            showTimer: showTimer
+        return PrayerEntries.timeline(
+            showSunrise: configuration.showSunrise,
+            showTimer: configuration.showTimer,
+            showRamadanLabels: configuration.showRamadanLabels,
+            tick: context.family == .accessoryCircular ? Self.arcTick : nil
         )
-        let moments = PrayerTimelineUtils.timerEntries(
-            at: entryDates, from: currentDate,
-            imsakCandidates: prayerService.imsakCandidates(from: currentDate),
-            timerEnabled: showTimer, isRamadan: ramadan
-        )
-
-        var entries: [PrayerCountdownEntry] = []
-        for moment in moments {
-            let entryDate = moment.date
-            let isAfterMidnight = entryDate >= Calendar.current.startOfDay(
-                for: Calendar.current.date(byAdding: .day, value: 1, to: currentDate) ?? currentDate
-            )
-            let prayers = isAfterMidnight ? (tomorrowPrayers ?? todayPrayers) : todayPrayers
-            let yesterdayPrayers = isAfterMidnight ? todayPrayers : nil
-
-            let previousPrayer = PrayerTimelineUtils.previousPrayer(
-                at: entryDate, todayPrayers: prayers, yesterdayPrayers: yesterdayPrayers
-            )
-            let nextPrayer = PrayerTimelineUtils.nextPrayer(
-                at: entryDate, todayPrayers: prayers, tomorrowPrayers: isAfterMidnight ? nil : tomorrowPrayers
-            )
-
-            entries.append(PrayerCountdownEntry(
-                moment: moment,
-                nextPrayer: nextPrayer,
-                previousPrayer: previousPrayer,
-                showTimer: showTimer,
-                showSunrise: showSunrise,
-                showRamadanLabels: configuration.showRamadanLabels
-            ))
-        }
-
-        return entries
     }
 }
 
 @available(iOSApplicationExtension 17.0, *)
 struct PrayerCountdownLockScreenView: View {
-    var entry: PrayerCountdownEntry
+    var entry: PrayerHomeScreenEntry
 
     @Environment(\.widgetFamily) var family
 
     var body: some View {
         Group {
-            switch family {
-            case .accessoryRectangular:
-                RectangularView(entry: entry)
-            case .accessoryCircular:
-                CircularView(entry: entry)
-            default:
-                Text("Select a family")
+            if family == .accessoryCircular {
+                LockCircularView(entry: entry)
+            } else {
+                LockNextPrayerView(entry: entry)
             }
         }
         .widgetURL(URL(string: "myapp:///"))
-    }
-}
-
-@available(iOSApplicationExtension 17.0, *)
-struct RectangularView: View {
-    var entry: PrayerCountdownEntry
-    
-    var body: some View {
-        GeometryReader { geometry in
-            ZStack {
-                dataToShow(entry: entry, geometry: geometry, widgetFamily: .accessoryRectangular)
-            }
-        }.widgetBackground(Color.clear)
-            .accessibilityElement(children: .combine)
-    }
-}
-
-@available(iOSApplicationExtension 17.0, *)
-struct CircularView: View {
-    var entry: PrayerCountdownEntry
-
-    var body: some View {
-        GeometryReader { geometry in
-            ZStack {
-                dataToShow(entry: entry, geometry: geometry, widgetFamily: .accessoryCircular)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }.widgetBackground(Color.clear)
-            .accessibilityElement(children: .combine)
-    }
-}
-
-@available(iOSApplicationExtension 17.0, *)
-func dataToShow(entry: PrayerCountdownEntry, geometry: GeometryProxy, widgetFamily: WidgetFamily) -> some View {
-    let fontSize: Double = widgetFamily == WidgetFamily.accessoryCircular ? 0.25 : 0.18
-    let phase = PrayerTimelineUtils.shownPhase(
-        at: entry.date,
-        previousPrayer: entry.previousPrayer,
-        nextPrayer: entry.nextPrayer,
-        timerEnabled: entry.showTimer,
-        imsak: entry.imsak
-    )
-    return Group {
-        switch phase {
-        case .countUp(let prayer):
-            VStack {
-                Text(NSLocalizedString(prayer.name, comment: "Previous prayer"))
-                    .multilineTextAlignment(.center)
-                    .font(.system(size: geometry.size.width * fontSize))
-                Text(prayer.date, style: .timer)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(1)
-                    .font(.system(size: geometry.size.width * fontSize))
-                    .contentTransition(.numericText())
-            }
-        case .countdown(let prayer):
-            VStack {
-                Text(NSLocalizedString(prayer.name, comment: "Next prayer"))
-                    .font(.system(size: geometry.size.width * fontSize))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                Text(prayer.date, style: .timer)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(1)
-                    .contentTransition(.numericText())
-            }
-        case .absoluteTime(let prayer):
-            VStack {
-                Text(NSLocalizedString(prayer.name, comment: "Next prayer"))
-                    .font(.system(size: geometry.size.width * fontSize))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                Text(prayer.date, style: .time)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                    .font(.system(size: geometry.size.width * fontSize))
-            }
-        case .none:
-            EmptyView()
-        }
+        .widgetBackground(Color.clear)
     }
 }
 
 @available(iOSApplicationExtension 17.0, *)
 struct PrayerCountdownLockScreenWidget: Widget {
     let kind: String = "PrayerCountdownLockScreenWidget"
-    
+
     var body: some WidgetConfiguration {
         AppIntentConfiguration(
             kind: kind,
@@ -256,7 +108,6 @@ struct PrayerCountdownLockScreenWidget: Widget {
             provider: CountdownLockScreenViewProvider()
         ) { entry in
             PrayerCountdownLockScreenView(entry: entry)
-                .unavailable(entry.isUnavailable)
         }
         .configurationDisplayName(NSLocalizedString("nextPrayerLockScreenWidgetTitle", comment: "Lock screen widget title"))
         .description(NSLocalizedString("nextPrayerLockScreenWidgetDesc", comment: "Lock screen widget description"))
@@ -281,7 +132,8 @@ struct InlinePrayerProvider: TimelineProvider {
             showTimer: true,
             showSunrise: false,
             isRamadan: false,
-            showRamadanLabels: true
+            showRamadanLabels: true,
+            imsak: nil
         )
     }
 
@@ -309,6 +161,10 @@ struct InlinePrayerProvider: TimelineProvider {
             return nil
         }
         let tomorrowPrayers = prayerService.getTomorrowsPrayerTimes(showSunrise: false)
+        let yesterdayPrayers = prayerService.getYesterdaysPrayerTimes()
+        let tomorrowStart = Calendar.current.startOfDay(
+            for: Calendar.current.date(byAdding: .day, value: 1, to: currentDate) ?? currentDate
+        )
 
         let moments = PrayerTimelineUtils.timerEntries(
             at: PrayerTimelineUtils.generateEntryDates(
@@ -326,17 +182,15 @@ struct InlinePrayerProvider: TimelineProvider {
         var entries: [PrayerCountdownEntry] = []
         for moment in moments {
             let entryDate = moment.date
-            let isAfterMidnight = entryDate >= Calendar.current.startOfDay(
-                for: Calendar.current.date(byAdding: .day, value: 1, to: currentDate) ?? currentDate
+            let days = PrayerTimelineUtils.entryDays(
+                at: entryDate, tomorrowStart: tomorrowStart,
+                yesterday: yesterdayPrayers, today: todayPrayers, tomorrow: tomorrowPrayers
             )
-            let prayers = isAfterMidnight ? (tomorrowPrayers ?? todayPrayers) : todayPrayers
-            let yesterdayPrayers = isAfterMidnight ? todayPrayers : nil
-
             let nextPrayer = PrayerTimelineUtils.nextPrayer(
-                at: entryDate, todayPrayers: prayers, tomorrowPrayers: isAfterMidnight ? nil : tomorrowPrayers
+                at: entryDate, todayPrayers: days.today, tomorrowPrayers: days.tomorrow
             )
             let previousPrayer = PrayerTimelineUtils.previousPrayer(
-                at: entryDate, todayPrayers: prayers, yesterdayPrayers: yesterdayPrayers
+                at: entryDate, todayPrayers: days.today, yesterdayPrayers: days.yesterday
             )
 
             entries.append(PrayerCountdownEntry(
@@ -432,18 +286,8 @@ struct InlinePrayerWidget: Widget {
 @available(iOSApplicationExtension 17.0, *)
 struct PrayerCountdownLockScreenView_Previews: PreviewProvider {
     static var previews: some View {
-        PrayerCountdownLockScreenView(
-            entry: PrayerCountdownEntry(
-                date: Date(),
-                nextPrayer: PrayerData(name: "Maghrib", date: Date()),
-                previousPrayer: PrayerData(name: "Asr", date: Date()),
-                showTimer: true,
-                showSunrise: true,
-                isRamadan: false,
-                showRamadanLabels: true
-            )
-        )
-        .previewContext(WidgetPreviewContext(family: .accessoryCircular))
+        PrayerCountdownLockScreenView(entry: .preview)
+            .previewContext(WidgetPreviewContext(family: .accessoryCircular))
     }
 }
 

@@ -2,6 +2,15 @@ import Foundation
 import WidgetKit
 
 enum PrayerTimelineUtils {
+    /// The 2.x lock lists draw plain names; the labels option skips them.
+    static let plainNameKinds: Set<String> = [
+        "MorningPrayerWidget", "EveningPrayerWidget", "AllPrayersCombinedWidget",
+    ]
+
+    static func ramadanLabels(_ option: Bool, kind: String) -> Bool {
+        option && !plainNameKinds.contains(kind)
+    }
+
 
     // MARK: - Timeline Entry Date Generation
 
@@ -118,6 +127,25 @@ enum PrayerTimelineUtils {
         return yesterdayPrayers?.last(where: { $0.date <= date })
     }
 
+    /// The lists an entry reads: its own day, the day before and the day after.
+    struct EntryDays {
+        let today: [PrayerData]
+        let yesterday: [PrayerData]?
+        let tomorrow: [PrayerData]?
+    }
+
+    /// Past `tomorrowStart` an entry reads tomorrow as its day and today as
+    /// the day before; until then it reads the stored day before.
+    static func entryDays(
+        at date: Date, tomorrowStart: Date,
+        yesterday: [PrayerData]?, today: [PrayerData], tomorrow: [PrayerData]?
+    ) -> EntryDays {
+        guard date >= tomorrowStart else {
+            return EntryDays(today: today, yesterday: yesterday, tomorrow: tomorrow)
+        }
+        return EntryDays(today: tomorrow ?? today, yesterday: today, tomorrow: nil)
+    }
+
     // MARK: - Timer State
 
     enum TimerPhase {
@@ -125,6 +153,14 @@ enum PrayerTimelineUtils {
         case countdown(prayer: PrayerData)  // <=60min before next
         case absoluteTime(prayer: PrayerData) // gap: show absolute time
         case none
+
+        /// The prayer the hero names; nil with no times.
+        var prayer: PrayerData? {
+            switch self {
+            case .countUp(let p), .countdown(let p), .absoluteTime(let p): return p
+            case .none: return nil
+            }
+        }
     }
 
     /// Determines what the widget timer should show at a given entry date.
@@ -209,6 +245,79 @@ enum PrayerTimelineUtils {
         }
     }
 
+    /// What a list row shows: its time, or digits while the count is its own.
+    enum RowClock: Equatable { case time, countdown, countUp }
+
+    /// A count to Imsak puts digits on no row: Imsak has no row of its own.
+    static func rowClock(for prayer: PrayerData, shown: TimerPhase) -> RowClock {
+        switch shown {
+        case .countdown(let p) where p.isSame(as: prayer): return .countdown
+        case .countUp(let p) where p.isSame(as: prayer): return .countUp
+        default: return .time
+        }
+    }
+
+    /// The day a list shows: today, or tomorrow once the hero leaves today's
+    /// last time, after its count-up when the timer is on.
+    static func listedDay(
+        today: [PrayerData], nextDay: [PrayerData]?, at date: Date, showSunrise: Bool, timerEnabled: Bool
+    ) -> [PrayerData] {
+        let shown = { (day: [PrayerData]) in day.filter { showSunrise || $0.name != "sunrise" } }
+        guard let last = shown(today).last, let nextDay else { return shown(today) }
+        let leaves = last.date.addingTimeInterval(timerEnabled ? 1800 : 0)
+        return date >= leaves ? shown(nextDay) : shown(today)
+    }
+
+    /// The next listed time after `prayer`, tomorrow's included.
+    static func prayer(
+        after prayer: PrayerData, today: [PrayerData], nextDay: [PrayerData]?, showSunrise: Bool
+    ) -> PrayerData? {
+        (today + (nextDay ?? [])).filter { showSunrise || $0.name != "sunrise" }.first { $0.date > prayer.date }
+    }
+
+    /// Three of the listed day's prayers; tomorrow's once today's last has passed.
+    static func listedHalf(
+        _ half: LockHalf, today: [PrayerData], nextDay: [PrayerData]?, at date: Date,
+        previousPrayer: PrayerData?, nextPrayer: PrayerData?, timerEnabled: Bool, showSunrise: Bool
+    ) -> [PrayerData] {
+        let day = listedDay(
+            today: today, nextDay: nextDay, at: date, showSunrise: showSunrise, timerEnabled: timerEnabled
+        )
+        switch half {
+        case .morning: return Self.half(of: day, first: true)
+        case .evening: return Self.half(of: day, first: false)
+        case .turning:
+            let focus = focusPrayer(
+                at: date, previousPrayer: previousPrayer, nextPrayer: nextPrayer, timerEnabled: timerEnabled
+            )
+            return Self.half(of: day, first: showsFirstHalf(focus: focus, in: day))
+        }
+    }
+
+    /// Today's prayers: the one before, the next and the one after. Past the
+    /// last stored time the hero keeps the day's last, so the list keeps its three.
+    static func aroundRows(
+        previous: PrayerData?, next: PrayerData?,
+        today: [PrayerData], nextDay: [PrayerData]?, showSunrise: Bool
+    ) -> [PrayerData] {
+        guard let next else {
+            return Array(today.filter { showSunrise || $0.name != "sunrise" }.suffix(3))
+        }
+        let after = prayer(after: next, today: today, nextDay: nextDay, showSunrise: showSunrise)
+        return [previous, next, after].compactMap { $0 }
+    }
+
+    /// A row is lit when it is the hero's prayer. The hour before Imsak counts
+    /// to Imsak, which has no row: no row, no lit row.
+    static func isLit(_ prayer: PrayerData, shown: TimerPhase) -> Bool {
+        prayer.isSame(as: shown.prayer)
+    }
+
+    /// The first three of `day`, or the rest.
+    static func half(of day: [PrayerData], first: Bool) -> [PrayerData] {
+        Array(first ? day.prefix(3) : day.dropFirst(3))
+    }
+
     /// Whether the first half (indices 0..<3) of the prayer list should be shown — i.e. it
     /// contains the focus prayer. Defaults to the first half when focus can't be located.
     static func showsFirstHalf(focus: PrayerData?, in prayers: [PrayerData]) -> Bool {
@@ -245,6 +354,21 @@ enum PrayerTimelineUtils {
         }
     }
 
+    /// Dates on whole multiples of `seconds` after `start`, up to `end`.
+    static func tickDates(from start: Date, every seconds: TimeInterval, until end: Date) -> [Date] {
+        guard seconds > 0 else { return [] }
+        let first = (start.timeIntervalSince1970 / seconds).rounded(.down) * seconds + seconds
+        return stride(from: first, through: end.timeIntervalSince1970, by: seconds)
+            .map { Date(timeIntervalSince1970: $0) }
+    }
+
+    /// The share of the wait from `previous` to `next` left at `date`, 0...1.
+    static func remainingShare(at date: Date, previous: Date?, next: Date?) -> Double? {
+        guard let previous, let next, next > previous else { return nil }
+        let share = next.timeIntervalSince(date) / next.timeIntervalSince(previous)
+        return min(max(share, 0), 1)
+    }
+
     /// The hour before each Imsak and Imsak itself, where the count changes target.
     static func imsakEntryDates(_ imsaks: [PrayerData], after date: Date) -> [Date] {
         imsaks.flatMap { [$0.date.addingTimeInterval(-3600), $0.date] }.filter { $0 > date }
@@ -254,4 +378,14 @@ enum PrayerTimelineUtils {
     static func comingImsak(_ imsaks: [PrayerData], at date: Date) -> PrayerData? {
         imsaks.first { $0.date > date }
     }
+}
+
+/// Which three of the day's prayers a list shows.
+enum LockHalf {
+    /// The first three.
+    case morning
+    /// The last three.
+    case evening
+    /// The three that hold the prayer in focus; the list turns at that prayer.
+    case turning
 }

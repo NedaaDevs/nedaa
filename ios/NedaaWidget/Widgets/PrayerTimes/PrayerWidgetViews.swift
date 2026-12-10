@@ -39,7 +39,7 @@ struct WidgetClock {
     }
 
     /// The Umm al-Qura date with the app's offset: "1 Rajab 1448".
-    func hijri(_ date: Date, offsetDays: Int) -> String {
+    func hijri(_ date: Date, offsetDays: Int, format: String = "d MMMM yyyy") -> String {
         var calendar = Calendar(identifier: .islamicUmmAlQura)
         calendar.timeZone = timeZone
         let shifted = calendar.date(byAdding: .day, value: offsetDays, to: date) ?? date
@@ -47,8 +47,32 @@ struct WidgetClock {
         formatter.calendar = calendar
         formatter.locale = locale
         formatter.timeZone = timeZone
-        formatter.dateFormat = "d MMMM yyyy"
+        formatter.dateFormat = format
         return formatter.string(from: shifted)
+    }
+
+    /// The day's name, "Thursday"; the Hijri offset never moves it.
+    func weekday(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.timeZone = timeZone
+        formatter.dateFormat = "EEEE"
+        return formatter.string(from: date)
+    }
+
+    /// "in 12 days", "tomorrow" or "today" from `date`, in this clock's digits.
+    func occasionWhen(_ occasion: ImportantDayItem, from date: Date) -> String? {
+        guard let days = ImportantDaysDataService.daysUntil(occasion.dateISO, from: date),
+              days >= 0 else { return nil }
+        let format = NSLocalizedString("widget_occasion_in_days", comment: "")
+        return String(format: format, locale: locale, days)
+    }
+
+    /// "Ramadan in 60 days": the occasion's name and how far off it is.
+    func occasionLine(_ occasion: ImportantDayItem, from date: Date) -> String? {
+        occasionWhen(occasion, from: date).map {
+            "\(NSLocalizedString("occasion.\(occasion.id)", comment: "")) \($0)"
+        }
     }
 }
 
@@ -97,6 +121,15 @@ extension PrayerHomeScreenEntry {
                       NSLocalizedString(displayName(prayer), comment: ""),
                       clock.spoken(prayer.date, sunset: sunset))
     }
+
+    /// What VoiceOver hears for the hero and for a list's ticking row: the
+    /// prayer and its time, then while a count runs, the count and its direction.
+    func spoken(_ hero: PrayerHero) -> Text {
+        let head = Text(verbatim: spokenNameAndTime(hero.prayer))
+        guard let count = hero.count(now: date), let caption = hero.caption else { return head }
+        return head + Text(verbatim: ", ") + Text(timerInterval: count.range, countsDown: count.down)
+            + Text(verbatim: ", ") + Text(LocalizedStringKey(caption))
+    }
 }
 
 // MARK: - What the hero shows
@@ -123,6 +156,24 @@ enum PrayerHero {
         case .until: return sunrise ? "widget_until_sunrise" : "widget_until_athan"
         case .since: return sunrise ? "widget_since_sunrise" : "widget_since_athan"
         case .at: return nil
+        }
+    }
+
+    /// The span a running count covers and its direction; nil at a time.
+    func count(now: Date) -> (range: ClosedRange<Date>, down: Bool)? {
+        switch self {
+        case .until(let p): return (now...max(p.date, now.addingTimeInterval(1)), true)
+        case .since(let p): return (p.date...p.date.addingTimeInterval(1800), false)
+        case .at: return nil
+        }
+    }
+
+    /// A list row's own hero: its count while the count is its, else its time.
+    static func of(_ prayer: PrayerData, clock: PrayerTimelineUtils.RowClock) -> PrayerHero {
+        switch clock {
+        case .countdown: return .until(prayer)
+        case .countUp: return .since(prayer)
+        case .time: return .at(prayer)
         }
     }
 
@@ -180,22 +231,16 @@ struct WidgetCountdown: View {
             case .at(let p):
                 WidgetTimeText(date: p.date, clock: clock, font: WidgetType.figure,
                                smallFont: WidgetType.subjectTime)
-            case .until(let p):
-                timer(from: now, to: p.date, down: true)
-            case .since(let p):
-                timer(from: p.date, to: p.date.addingTimeInterval(1800), down: false)
+            case .until, .since:
+                if let count = hero.count(now: now) {
+                    Text(timerInterval: count.range, countsDown: count.down).monospacedDigit()
+                }
             }
         }
         .font(font)
         .environment(\.locale, clock.locale)
         .lineLimit(1)
         .minimumScaleFactor(0.7)
-    }
-
-    // Ticking digits, as 2.x drew them; monospaced so the width holds still.
-    private func timer(from start: Date, to end: Date, down: Bool) -> some View {
-        Text(timerInterval: start...max(end, start.addingTimeInterval(1)), countsDown: down)
-            .monospacedDigit()
     }
 }
 
@@ -264,8 +309,6 @@ struct PrayerHeroView: View {
                             font: countFont)
                 .foregroundStyle(ink.accentText)
                 .widgetAccentable()
-                // At a time the figure repeats the time the name line speaks.
-                .accessibilityHidden(isTimeOnly)
             if let caption = hero.caption {
                 Text(LocalizedStringKey(caption))
                     .font(WidgetType.caption)
@@ -273,8 +316,8 @@ struct PrayerHeroView: View {
                     .lineLimit(1)
             }
         }
-        // One sentence: name and time, then the count and its direction.
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(entry.spoken(hero))
     }
 
     private var isTimeOnly: Bool {
@@ -708,17 +751,13 @@ struct PrayerDashRow: View {
 extension PrayerHomeScreenEntry {
     /// "in 12 days", "tomorrow" or "today", in the widget's digits.
     func whenText(_ occasion: ImportantDayItem) -> String? {
-        guard let days = ImportantDaysDataService.daysUntil(occasion.dateISO, from: date),
-              days >= 0 else { return nil }
-        let format = NSLocalizedString("widget_occasion_in_days", comment: "")
-        return String(format: format, locale: clock.locale, days)
+        clock.occasionWhen(occasion, from: date)
     }
 
     /// "Ramadan in 60 days", when Ramadan is among the coming occasions.
     var ramadanLine: String {
         guard !isRamadan,
-              let ramadan = occasions.first(where: { $0.id == "ramadan" }),
-              let when = whenText(ramadan) else { return "" }
-        return "\(NSLocalizedString("occasion.ramadan", comment: "")) \(when)"
+              let ramadan = occasions.first(where: { $0.id == "ramadan" }) else { return "" }
+        return clock.occasionLine(ramadan, from: date) ?? ""
     }
 }
