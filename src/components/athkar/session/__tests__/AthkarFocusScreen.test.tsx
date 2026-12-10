@@ -11,7 +11,11 @@ const mockPlayer = {
   jumpTo: jest.fn(async (_id: string) => {}),
 };
 
-jest.mock("expo-router", () => ({ useRouter: () => ({ back: mockBack }) }));
+let mockFocused = true;
+jest.mock("expo-router", () => ({
+  useRouter: () => ({ back: mockBack }),
+  useIsFocused: () => mockFocused,
+}));
 jest.mock("@/services/athkar-player", () => ({
   // Read at use: the factory runs before `mockPlayer` holds its value.
   get athkarPlayer() {
@@ -44,6 +48,10 @@ jest.mock("expo-sqlite/kv-store", () => ({
 jest.mock("@/utils/appLogger", () => ({
   AppLogger: { create: () => ({ i: jest.fn(), w: jest.fn(), e: jest.fn() }) },
 }));
+jest.mock("expo-keep-awake", () => ({
+  activateKeepAwakeAsync: jest.fn(() => Promise.resolve()),
+  deactivateKeepAwake: jest.fn(() => Promise.resolve()),
+}));
 jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
 jest.mock("expo-blur", () => jest.requireActual("@/test-helpers/blurMock"));
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
@@ -62,6 +70,7 @@ jest.mock("@/components/athkar/AudioOnboarding", () => {
 });
 
 /* eslint-disable import/first -- imports must follow jest.mock hoisting */
+import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { FOCUS_STAGE_PART } from "@/components/athkar/session/FocusStage";
 import {
   ATHKAR_FOCUS_SCREEN_PART,
@@ -72,7 +81,7 @@ import { SKY_PART, SkyBackground } from "@/components/ui/sky-background";
 import { ATHKAR_LOOK } from "@/constants/AthkarLook";
 import { A11Y_ACTION } from "@/constants/Accessibility";
 import { ATHKAR_TYPE } from "@/constants/Athkar";
-import { FOCUS_ACTION } from "@/constants/AthkarFocus";
+import { FOCUS_ACTION, FOCUS_AWAKE_TAG, FOCUS_IDLE_MS } from "@/constants/AthkarFocus";
 import { AppLocale } from "@/enums/app";
 import { FOCUS_GESTURE_ID } from "@/hooks/useFocusGesture";
 import i18n from "@/localization/i18n";
@@ -292,6 +301,48 @@ describe("AthkarFocusScreen", () => {
     seed({ counts: allDone });
     await renderFocus();
     expect(useAthkarStore.getState().focusHintSeen).toBe(false);
+  });
+
+  describe("the screen's sleep", () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => {
+      jest.clearAllTimers();
+      jest.useRealTimers();
+    });
+    const idle = (ms: number) => act(() => jest.advanceTimersByTime(ms));
+
+    it("stays awake while the session is ready, until it sits idle", async () => {
+      await renderFocus();
+      expect(activateKeepAwakeAsync).toHaveBeenCalledWith(FOCUS_AWAKE_TAG);
+      await idle(FOCUS_IDLE_MS);
+      expect(deactivateKeepAwake).toHaveBeenCalledWith(FOCUS_AWAKE_TAG);
+    });
+
+    it("counts a touch anywhere on the screen as use", async () => {
+      await renderFocus();
+      await idle(FOCUS_IDLE_MS - 1000);
+      // A raw touch reaches the frame natively, past every responder inside it.
+      await act(() => fireEvent(screen.getByTestId(ATHKAR_FOCUS_SCREEN_PART.FRAME), "touchStart"));
+      await idle(FOCUS_IDLE_MS - 1000);
+      expect(deactivateKeepAwake).not.toHaveBeenCalled();
+    });
+
+    it("lets the screen sleep while another screen covers Focus", async () => {
+      mockFocused = false;
+      try {
+        await renderFocus();
+        expect(activateKeepAwakeAsync).not.toHaveBeenCalled();
+      } finally {
+        mockFocused = true;
+      }
+    });
+
+    it("stays awake while recitation plays", async () => {
+      useAthkarStore.setState({ playerState: PLAYER_STATE.PLAYING });
+      await renderFocus();
+      await idle(FOCUS_IDLE_MS * 2);
+      expect(deactivateKeepAwake).not.toHaveBeenCalled();
+    });
   });
 
   describe("a step", () => {

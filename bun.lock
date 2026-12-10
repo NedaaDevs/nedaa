@@ -40,6 +40,7 @@
         "expo-hms-compat": "file:./modules/expo-hms-compat",
         "expo-hms-location": "file:./modules/expo-hms-location",
         "expo-hms-notifications": "file:./modules/expo-hms-notifications",
+        "expo-keep-awake": "~58.0.3",
         "expo-linear-gradient": "~58.0.3",
         "expo-linking": "~58.0.15",
         "expo-localization": "~58.0.5",

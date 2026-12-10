@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { useRouter } from "expo-router";
+import { useIsFocused, useRouter } from "expo-router";
 import { X } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -21,6 +21,7 @@ import {
   type SessionSource,
 } from "@/constants/AthkarSession";
 import { useAthkarDayLoad } from "@/hooks/useAthkarDayLoad";
+import { useFocusAwake } from "@/hooks/useFocusAwake";
 import { useAthkarLook } from "@/hooks/useAthkarLook";
 import { useAthkarSession, type AthkarSession, type SessionLoad } from "@/hooks/useAthkarSession";
 import {
@@ -38,6 +39,8 @@ import { DAILY_SOURCE } from "@/utils/athkarSessionSource";
 
 /** Test ids for the screen's states and parts. */
 export const ATHKAR_FOCUS_SCREEN_PART = {
+  /** The frame every state draws in; any touch on it counts as use. */
+  FRAME: "athkar-focus-frame",
   LOADING: "athkar-focus-loading",
   NO_AUDIO: "athkar-focus-no-audio",
 } as const;
@@ -61,6 +64,8 @@ type StageProps = {
   /** Shown once the load ends with no session. */
   load: SessionLoad;
   onStep: (by: StepDirection) => void;
+  /** The session's own recitation is playing. */
+  playing: boolean;
   /** The audio control, or a blank of its size that keeps the title centred. */
   audio: ReactNode;
   children?: ReactNode;
@@ -73,6 +78,7 @@ const FocusScreen = ({
   doneMessage,
   load,
   onStep,
+  playing,
   audio,
   children,
 }: StageProps) => {
@@ -83,6 +89,12 @@ const FocusScreen = ({
   const { status, current } = session;
   const hintSeen = useAthkarStore((s) => s.focusHintSeen);
   const markHintSeen = useAthkarStore((s) => s.markFocusHintSeen);
+  const front = useIsFocused();
+  const touched = useFocusAwake({
+    ready: front && status === SESSION_STATUS.READY,
+    playing,
+    activity: `${session.index}:${current?.count}`,
+  });
 
   // A session that ends here is said aloud; focus reads one opened finished.
   const [wasReady, setWasReady] = useState(false);
@@ -150,7 +162,12 @@ const FocusScreen = ({
     <Ground>
       {/* Focus draws its own count; the sky's sun and moon stay out. */}
       <ClaimSkyBodies />
-      <Box flex={1} paddingTop={insets.top} paddingBottom={insets.bottom}>
+      <Box
+        testID={ATHKAR_FOCUS_SCREEN_PART.FRAME}
+        flex={1}
+        paddingTop={insets.top}
+        paddingBottom={insets.bottom}
+        onTouchStart={touched}>
         {body()}
         {children}
       </Box>
@@ -190,6 +207,7 @@ const DailyFocus = () => {
       doneMessage={t("athkar.session.done", { type: period })}
       load={day}
       onStep={step}
+      playing={playerState === PLAYER_STATE.PLAYING}
       audio={
         <FocusAudioButton
           state={playerState}
@@ -217,6 +235,7 @@ const CollectionFocus = ({ source, port }: { source: CollectionSource; port: Col
       doneMessage={t("athkar.session.collectionDone")}
       load={gone ? { settled: true } : port.load}
       onStep={session.step}
+      playing={false}
       audio={<Box testID={ATHKAR_FOCUS_SCREEN_PART.NO_AUDIO} width="$target" height="$target" />}
     />
   );
