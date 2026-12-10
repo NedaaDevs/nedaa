@@ -505,6 +505,7 @@
   "a11y.toast.progress": "قيد التنفيذ",
   "a11y.toast.success": "نجاح",
   "a11y.toast.warning": "تنبيه",
+  "a11y.today.athanOff": "الأذان متوقف",
   "a11y.today.durationBoth": "{{hours}} و{{minutes}}",
   "a11y.today.flipHint": "يبدّل بين الوقت المتبقي والوقت الذي مضى",
   "a11y.today.locationHint": "يفتح إعدادات الموقع",
