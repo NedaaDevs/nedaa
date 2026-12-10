@@ -1,7 +1,7 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { initialWindowMetrics } from "react-native-safe-area-context";
-import { E2E_ID, screenshotReadyId } from "@/constants/E2E";
+import { E2E_ID, screenshotReadyId, screenshotTokenReadyId } from "@/constants/E2E";
 import { SCREENSHOT_STAGE } from "@/constants/Screenshot";
 import {
   announceScreenshotReady,
@@ -87,12 +87,15 @@ function ScreenshotModeWrapperInner({ children }: { children: ReactNode }) {
   const ready = screen !== null && !loading;
   // A film plays once; a later ready for its token would hide its last stage.
   const played = useRef<string | null>(null);
+  // The token last announced; its marker is what Android reads.
+  const [announced, setAnnounced] = useState<string | null>(null);
   useEffect(() => {
     if (!ready || token === null) return;
     const timer = setTimeout(() => {
       if (played.current === token) return;
       const stage = SCREENSHOT_STAGE.READY;
       announceScreenshotReady({ token, screen, locale, stage, ...(clock ? { clock } : {}) });
+      setAnnounced(token);
       if (steps.length === 0) return;
       played.current = token;
       void playFilm({
@@ -116,6 +119,9 @@ function ScreenshotModeWrapperInner({ children }: { children: ReactNode }) {
         <>
           <Probe id={E2E_ID.SCREENSHOT_READY} style={MARKER_STYLE} />
           <Probe id={screenshotReadyId(screen, locale)} style={MARKER_STYLE} />
+          {announced !== null && announced === token ? (
+            <Probe id={screenshotTokenReadyId(announced)} style={MARKER_STYLE} />
+          ) : null}
         </>
       ) : null}
     </>

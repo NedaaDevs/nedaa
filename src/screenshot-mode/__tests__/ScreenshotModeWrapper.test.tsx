@@ -1,7 +1,7 @@
 import { Text } from "react-native";
 import { act, render, screen } from "@testing-library/react-native";
 
-import { E2E_ID, screenshotReadyId } from "@/constants/E2E";
+import { E2E_ID, screenshotReadyId, screenshotTokenReadyId } from "@/constants/E2E";
 import { ScreenshotModeWrapper } from "@/screenshot-mode/ScreenshotModeWrapper";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { useScreenshotStore } from "@/stores/screenshotStore";
@@ -126,6 +126,33 @@ describe("ScreenshotModeWrapper", () => {
       locale: AppLocale.MS,
       stage: SCREENSHOT_STAGE.READY,
     });
+    jest.useRealTimers();
+  });
+
+  // Android reads this marker; the token rules out an earlier shot.
+  it("shows the token's marker once the shot is announced, not before", async () => {
+    jest.useFakeTimers();
+    await render(
+      <ScreenshotModeWrapper>
+        <Text>app</Text>
+      </ScreenshotModeWrapper>
+    );
+    await act(() =>
+      useScreenshotStore.getState().setShot({
+        screen: "qibla",
+        locale: AppLocale.AR,
+        seed: "default",
+        payload: {},
+        token: "t-9",
+      })
+    );
+    expect(screen.queryByTestId(screenshotTokenReadyId("t-9"), hidden)).toBeNull();
+
+    await act(() => jest.runOnlyPendingTimers());
+
+    const marker = screen.getByTestId(screenshotTokenReadyId("t-9"), hidden);
+    expect(marker.props.accessibilityLabel).toBe("shot-ready-t-9");
+    expect(marker.props.collapsable).toBe(false);
     jest.useRealTimers();
   });
 

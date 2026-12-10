@@ -4,11 +4,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { AppLocale } from "@/enums/app";
 import type { CaptureDriver, CaptureRequest } from "./capture/driver.ts";
+import { createSystemAndroidDriver } from "./capture/android.ts";
 import { createIosDriver } from "./capture/ios.ts";
 import { captureRequest, shotRequest } from "./capture/request.ts";
 import { restoreOnExit } from "./capture/exit.ts";
 import { SHOTS, isFilm, parseShots, shotFile, shotsByTheme, type Shot } from "./shots.ts";
-import { ALL, LIST_COMMAND, parseArgs, pickList, pickOne, splitList } from "./cli.ts";
+import { ALL, LIST_COMMAND, parseArgs, pickList, pickOne, pickSeconds, splitList } from "./cli.ts";
 import {
   DEFAULT_DEVICE,
   PLATFORM,
@@ -95,9 +96,10 @@ type DriverOptions = { devServer?: string; display?: string };
 // Each platform's native driver; one without a driver uses Maestro.
 const NATIVE_DRIVERS: Partial<Record<Platform, (opts: DriverOptions) => CaptureDriver>> = {
   [PLATFORM.IOS]: (opts) => createIosDriver(undefined, opts),
+  [PLATFORM.ANDROID]: (opts) => createSystemAndroidDriver(opts),
 };
 
-// How long a capture waits for the ready signal; a cold bundle is slow.
+// How long a capture waits for the ready signal unless --ready-timeout says.
 const READY_TIMEOUT_MS = 120_000;
 
 /** What a command acts on, read from its flags. */
@@ -116,6 +118,7 @@ type Selection = {
   devServer: string | undefined;
   // One screen of a simulator with two, such as LCD-1.
   display: string | undefined;
+  readyTimeoutMs: number;
 };
 
 const logSkipped = (tag: string, skipped: readonly Skipped[]) => {
@@ -212,10 +215,11 @@ const captureNative = async (
   driver: CaptureDriver,
   request: CaptureRequest,
   target: Target,
-  out: string
+  out: string,
+  readyTimeoutMs: number
 ) => {
   await driver.open(target, request);
-  await driver.waitUntilReady(target, request, READY_TIMEOUT_MS);
+  await driver.waitUntilReady(target, request, readyTimeoutMs);
   mkdirSync(path.dirname(out), { recursive: true });
   const fresh = `${out}.new.png`;
   try {
@@ -286,7 +290,7 @@ const runRaw = async (sel: Selection) => {
             const next = `${job.locale}/${job.theme}`;
             if (next !== look) await native.prepare(target, job);
             look = next;
-            await captureNative(native, captureRequest(job), target, out);
+            await captureNative(native, captureRequest(job), target, out, sel.readyTimeoutMs);
           } else {
             if (!maestroBooted) unpin = bootApp(target);
             maestroBooted = true;
@@ -327,10 +331,13 @@ export const captureFilm = async (opts: {
   request: CaptureRequest;
   target: Target;
   out: string;
+  readyTimeoutMs?: number;
 }) => {
-  const { driver, shot, request, target, out } = opts;
+  const { driver, shot, request, target, out, readyTimeoutMs = READY_TIMEOUT_MS } = opts;
   if (driver.startRecording === undefined || driver.waitUntilStepsDone === undefined) {
-    throw new Error(`the ${target.platform} driver cannot record films`);
+    throw new Error(
+      `films are not supported on ${target.platform}: ${shot.id} is a film; take stills only there`
+    );
   }
   mkdirSync(path.dirname(out), { recursive: true });
   const fresh = `${out}.new.mp4`;
@@ -341,7 +348,7 @@ export const captureFilm = async (opts: {
   try {
     try {
       await driver.open(target, request);
-      await driver.waitUntilReady(target, request, READY_TIMEOUT_MS);
+      await driver.waitUntilReady(target, request, readyTimeoutMs);
       headMs = Date.now() - startedAt;
       await driver.waitUntilStepsDone(target, request, (shot.durationMs ?? 0) + FILM_SLACK_MS);
     } catch (error) {
@@ -387,8 +394,16 @@ const runShots = async (sel: Selection, only: readonly string[] | undefined) => 
             const request = shotRequest(shot, { locale, theme });
             const t0 = Date.now();
             try {
-              if (isFilm(shot)) await captureFilm({ driver, shot, request, target, out });
-              else await captureNative(driver, request, target, out);
+              if (isFilm(shot))
+                await captureFilm({
+                  driver,
+                  shot,
+                  request,
+                  target,
+                  out,
+                  readyTimeoutMs: sel.readyTimeoutMs,
+                });
+              else await captureNative(driver, request, target, out, sel.readyTimeoutMs);
               const secs = ((Date.now() - t0) / 1000).toFixed(1);
               console.log(`[shots] ${label} ✓ ${secs}s → ${relative(out)}`);
             } catch (e) {
@@ -620,7 +635,8 @@ Commands:
   compose           draw the store images from raws (locales with caption copy)
   frame             a framed device for the website, from raws
   feature-graphic   Google Play's 1024x500 banner
-  shots             the stills and films in shots.ts, through the native driver
+  shots             the stills and films in shots.ts, through the native driver;
+                    Android takes stills only: films are not supported there
 
 Flags (each list takes a comma list or "all"):
   --platform=ios|android         default ios
@@ -633,6 +649,7 @@ Flags (each list takes a comma list or "all"):
   --driver=native|maestro        raw: the platform's own tools (default) or Maestro
   --dev-server=<url>             raw: a development build's Metro, e.g. http://localhost:8081
   --display=<name>               raw: one screen of a two-screen simulator (LCD, LCD-1)
+  --ready-timeout=<seconds>      how long each capture waits for the app (default 120)
   --only=<ids>                   shots: the shot ids to take (default every shot)`;
 
 const DEFAULT_LOCALES: Record<Command, readonly Locale[]> = {
@@ -664,6 +681,7 @@ const readSelection = (command: Command, flags: Record<string, string>): Selecti
     driver: pickOne("driver", flags.driver, DRIVER_NAMES, DRIVER.NATIVE),
     devServer: flags["dev-server"],
     display: flags.display,
+    readyTimeoutMs: pickSeconds("ready-timeout", flags["ready-timeout"], READY_TIMEOUT_MS),
   };
 };
 
@@ -678,6 +696,7 @@ const KNOWN_FLAGS = [
   "driver",
   "dev-server",
   "display",
+  "ready-timeout",
   "only",
 ];
 

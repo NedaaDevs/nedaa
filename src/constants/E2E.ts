@@ -23,6 +23,9 @@ export const E2E_ID = {
 export const screenshotReadyId = (screen: ScreenshotScreenKey, locale: ScreenshotLocale) =>
   `shot-ready-${screen}-${locale}`;
 
+/** Shown once the capture with this token is announced ready. */
+export const screenshotTokenReadyId = (token: string) => `shot-ready-${token}`;
+
 /** Delays the alarm-debug screen offers for a test alarm. */
 export const ALARM_DEBUG_TEST_SECONDS = [10, 30, 60, 180] as const;
 

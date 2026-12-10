@@ -1,0 +1,442 @@
+import { execFile, type ExecFileOptions } from "node:child_process";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { E2E_ID, screenshotTokenReadyId } from "@/constants/E2E";
+import type { Target } from "../devices.ts";
+import type { Locale, Theme } from "../locales.ts";
+import type { CaptureDriver, CaptureRequest } from "./driver.ts";
+import {
+  ADB,
+  APP_ID,
+  BUILD,
+  DIALOG,
+  NIGHT,
+  adbTimeoutMs,
+  devLaunchUrl,
+  hasReadyLine,
+  hasReadyView,
+  showsApp,
+  systemDialog,
+  parseAppLocales,
+  parseBuildKind,
+  parseDemoAllowed,
+  parseLaunch,
+  parseRouterMode,
+  parseNightMode,
+  pngSize,
+  reverseTarget,
+  type BuildKind,
+  type NightMode,
+} from "./android-adb.ts";
+
+// timeoutMs shortens a call's own limit, as when a wait has less time left.
+export type AdbOptions = { timeoutMs?: number };
+
+/** Runs `adb -s <serial> <args>`; rejects with adb's error text on failure. */
+export type Adb = {
+  run: (serial: string, args: readonly string[], options?: AdbOptions) => Promise<string>;
+  bytes: (serial: string, args: readonly string[], options?: AdbOptions) => Promise<Buffer>;
+};
+
+type Deps = {
+  adb: Adb;
+  now: () => number;
+  sleep: (ms: number) => Promise<void>;
+  writeFile: (path: string, bytes: Buffer) => Promise<void>;
+  // The Metro a development build loads its bundle from.
+  devServer?: string;
+};
+
+const NIGHT_FOR: Record<Theme, NightMode> = { light: NIGHT.NO, dark: NIGHT.YES };
+
+// A development build logs its ready line: one cheap logcat read a poll.
+// A release bundle drops console calls (metro.config.js) and allows no
+// run-as, so there each poll dumps the view tree for the token's marker.
+const POLL_MS = 500;
+const DEMO_ON = "1";
+// A cold bundle from Metro can take minutes on a loaded machine.
+const BUNDLE_TIMEOUT_MS = 300_000;
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
+
+/** What the device had before the first prepare. */
+type Saved = { night: NightMode; appLocales: string; demoAllowed: string | null };
+const RESTORE_STEP = {
+  DEMO: "demo",
+  DEMO_ALLOWED: "demoAllowed",
+  NIGHT: "night",
+  LOCALES: "locales",
+} as const;
+type RestoreStep = (typeof RESTORE_STEP)[keyof typeof RESTORE_STEP];
+const RESTORE_STEPS: readonly RestoreStep[] = Object.values(RESTORE_STEP);
+
+// demoOn stays false until every demo command has run, so a failed prepare
+// sets the status bar up again on the next. unrestored holds the steps a
+// restore still owes; the state, and what was saved, stay until it is empty.
+type DeviceState = {
+  saved: Saved;
+  demoOn: boolean;
+  unrestored: Set<RestoreStep>;
+  locale?: Locale;
+  night?: NightMode;
+};
+// What open learned about the installed app, kept per device. A release
+// build's screenshot mode is known only from its views: frameSeen once a
+// dump shows the wrapper's frame, appSeen once one shows any app view.
+type AppState = {
+  build: BuildKind;
+  loaded: boolean;
+  frameSeen: boolean;
+  appSeen: boolean;
+  modeOff: boolean;
+};
+
+const MODE_OFF =
+  "runs a release build made without EXPO_PUBLIC_SCREENSHOT_MODE=1: " +
+  "its views never showed the screenshot frame";
+
+// The port is read from the text as written: URL gives "" for a port equal
+// to its scheme's default, as in http://localhost:80.
+const WRITTEN_PORT = /^[a-z][a-z0-9+.-]*:\/\/[^/?#]*:(\d+)(?:[/?#]|$)/i;
+
+/** The port a dev-server URL spells out; adb reverse needs one written. */
+export const writtenPort = (devServer: string): number => {
+  const port = WRITTEN_PORT.exec(devServer)?.[1];
+  if (port === undefined) {
+    throw new Error(
+      `--dev-server=${devServer} names no port: adb reverse needs Metro's, as in http://localhost:8081`
+    );
+  }
+  const value = Number(port);
+  if (value < 1 || value > 65535) {
+    throw new Error(`--dev-server=${devServer} names port ${port}: adb reverse needs 1 to 65535`);
+  }
+  return value;
+};
+
+export const createAndroidDriver = ({
+  adb,
+  now,
+  sleep,
+  writeFile: write,
+  devServer,
+}: Deps): CaptureDriver => {
+  const devices = new Map<string, DeviceState>();
+  const apps = new Map<string, AppState>();
+  // The device port of an adb reverse mapping this run made, by serial.
+  const reversed = new Map<string, number>();
+
+  const stateOf = (target: Target): DeviceState => {
+    const state = devices.get(target.serial);
+    if (!state) throw new Error(`${target.name} was not prepared for capture`);
+    return state;
+  };
+
+  const save = async (serial: string): Promise<Saved> => ({
+    night: parseNightMode(await adb.run(serial, ADB.getNight)),
+    appLocales: parseAppLocales(await adb.run(serial, ADB.getAppLocales)),
+    demoAllowed: parseDemoAllowed(await adb.run(serial, ADB.getDemoAllowed)),
+  });
+
+  const enterDemo = async (serial: string) => {
+    await adb.run(serial, ADB.setDemoAllowed(DEMO_ON));
+    for (const command of ADB.demoEnter) await adb.run(serial, command);
+  };
+
+  // Each read inside a wait passes the time that wait has left; OWN_LIMIT,
+  // for a read outside any wait, keeps the call's own limit (adbTimeoutMs).
+  const OWN_LIMIT: AdbOptions = {};
+  const timeLeft = (deadline: number): AdbOptions => ({
+    timeoutMs: Math.max(1, deadline - now()),
+  });
+
+  // A failed read counts as no line yet; the wait's deadline still applies.
+  const readLog = (serial: string, pid: string | undefined, budget: AdbOptions): Promise<string> =>
+    adb.run(serial, ADB.jsLog(pid), budget).catch(() => "");
+
+  // A dump can fail while the screen is still changing; that counts as absent.
+  const hasView = async (
+    serial: string,
+    app: AppState,
+    id: string,
+    budget: AdbOptions
+  ): Promise<boolean> => {
+    const dump = await adb.bytes(serial, ADB.dumpViews, budget).catch(() => Buffer.alloc(0));
+    const xml = dump.toString("utf8");
+    if (hasReadyView(xml, [E2E_ID.SCREENSHOT_FRAME])) app.frameSeen = true;
+    if (showsApp(xml)) app.appSeen = true;
+    return hasReadyView(xml, [id]);
+  };
+
+  const refuseDialog = async (target: Target) => {
+    const dialog = systemDialog(await adb.run(target.serial, ADB.visibleWindows));
+    if (dialog === undefined) return;
+    const what =
+      dialog.kind === DIALOG.ANR
+        ? `an "isn't responding" (ANR) dialog for ${dialog.process}`
+        : `a crash dialog for ${dialog.process}`;
+    throw new Error(`${what} covers the screen on ${target.name}; no still saved`);
+  };
+
+  const isReady = async (
+    target: Target,
+    request: CaptureRequest,
+    pid: string,
+    budget: AdbOptions
+  ): Promise<boolean> => {
+    const { serial } = target;
+    const app = await appOf(serial);
+    if (app.build === BUILD.DEBUG) {
+      return hasReadyLine(await readLog(serial, pid, budget), request.token);
+    }
+    return hasView(serial, app, screenshotTokenReadyId(request.token), budget);
+  };
+
+  // The app's pids, none when it has no process, undefined when adb failed.
+  // Two pids mean a restart is under way, so neither is taken yet.
+  const pidsRead = (serial: string, budget: AdbOptions): Promise<string[] | undefined> =>
+    adb.run(serial, ADB.appPid, budget).then(
+      (out) => out.split(/\s+/).filter(Boolean),
+      () => undefined
+    );
+
+  const pidOf = async (serial: string, budget: AdbOptions): Promise<string | undefined> => {
+    const pids = await pidsRead(serial, budget);
+    return pids?.length === 1 ? pids[0] : undefined;
+  };
+
+  // Whether the app's screenshot router runs; undefined before it starts.
+  const routerMode = async (serial: string, deadline: number): Promise<boolean | undefined> => {
+    const pid = await pidOf(serial, timeLeft(deadline));
+    if (pid === undefined) return undefined;
+    return parseRouterMode(await readLog(serial, pid, timeLeft(deadline)));
+  };
+
+  const appOf = async (serial: string): Promise<AppState> => {
+    const known = apps.get(serial);
+    if (known) return known;
+    const app: AppState = {
+      build: parseBuildKind(await adb.run(serial, ADB.packageInfo)),
+      loaded: false,
+      frameSeen: false,
+      appSeen: false,
+      modeOff: false,
+    };
+    apps.set(serial, app);
+    return app;
+  };
+
+  const isRunning = async (serial: string): Promise<boolean> =>
+    ((await pidsRead(serial, OWN_LIMIT))?.length ?? 0) > 0;
+
+  // A mapping that already sends the port to the same host port is used as
+  // it is; one that sends it elsewhere belongs to someone else and is refused.
+  const reversePort = async (target: Target, port: number) => {
+    const wanted = `tcp:${port}`;
+    const current = reverseTarget(await adb.run(target.serial, ADB.reverseList), port);
+    if (current === wanted) return;
+    if (current !== undefined) {
+      throw new Error(
+        `${target.name} already sends ${wanted} to ${current}: remove it with adb reverse --remove ${wanted}, or run Metro on another port`
+      );
+    }
+    await adb.run(target.serial, ADB.reverse(port));
+    reversed.set(target.serial, port);
+  };
+
+  // Expo's docs: an app-specific link reaches a development build only once
+  // the project is open in it, so the launcher loads the bundle first.
+  const loadBundle = async (target: Target) => {
+    if (devServer === undefined) {
+      throw new Error(`${target.name} runs a development build: pass --dev-server=<Metro URL>`);
+    }
+    const server = new URL(devServer);
+    if (LOCAL_HOSTS.has(server.hostname)) await reversePort(target, writtenPort(devServer));
+    parseLaunch(await adb.run(target.serial, ADB.open(devLaunchUrl(devServer), BUILD.RELEASE)));
+    const deadline = now() + BUNDLE_TIMEOUT_MS;
+    let mode = await routerMode(target.serial, deadline);
+    while (mode === undefined) {
+      if (now() >= deadline) {
+        throw new Error(
+          `${target.name} did not load the bundle from ${devServer} in ${BUNDLE_TIMEOUT_MS} ms`
+        );
+      }
+      await sleep(POLL_MS);
+      mode = await routerMode(target.serial, deadline);
+    }
+    if (!mode) {
+      throw new Error(
+        `${devServer} serves the app outside screenshot mode: start Metro with EXPO_PUBLIC_SCREENSHOT_MODE=1`
+      );
+    }
+  };
+
+  return {
+    prepare: async (target, { locale, theme }) => {
+      const { serial } = target;
+      if (!devices.has(serial)) {
+        devices.set(serial, { saved: await save(serial), demoOn: false, unrestored: new Set() });
+      }
+      const state = stateOf(target);
+      for (const step of RESTORE_STEPS) state.unrestored.add(step);
+      if (!state.demoOn) {
+        await enterDemo(serial);
+        state.demoOn = true;
+      }
+      if (state.locale !== locale) {
+        await adb.run(serial, ADB.setAppLocales(locale));
+        state.locale = locale;
+      }
+      if (state.night !== NIGHT_FOR[theme]) {
+        await adb.run(serial, ADB.setNight(NIGHT_FOR[theme]));
+        state.night = NIGHT_FOR[theme];
+      }
+    },
+
+    open: async (target, request) => {
+      const app = await appOf(target.serial);
+      if (app.modeOff) throw new Error(`${target.name} ${MODE_OFF}`);
+      if (app.build === BUILD.DEBUG) {
+        if (!app.loaded || !(await isRunning(target.serial))) {
+          app.loaded = false;
+          await loadBundle(target);
+          app.loaded = true;
+        }
+      }
+      parseLaunch(await adb.run(target.serial, ADB.open(request.url, app.build)));
+    },
+
+    // Each poll checks the app still runs, so a crash fails the shot at once;
+    // a failed pid read counts as running. Each read gets only the time left,
+    // and an answer that comes back after the deadline is not taken.
+    waitUntilReady: async (target, request, timeoutMs) => {
+      const shot = `${request.screen} (${request.locale}, token ${request.token})`;
+      const deadline = now() + timeoutMs;
+      let several: string[] = [];
+      for (;;) {
+        const pids = await pidsRead(target.serial, timeLeft(deadline));
+        if (pids?.length === 0) {
+          throw new Error(`${APP_ID} stopped on ${target.name} while ${shot} loaded`);
+        }
+        several = pids !== undefined && pids.length > 1 ? pids : [];
+        const ready =
+          pids?.length === 1 && (await isReady(target, request, pids[0], timeLeft(deadline)));
+        if (ready && now() <= deadline) return;
+        if (now() >= deadline) {
+          const app = await appOf(target.serial);
+          if (app.build === BUILD.RELEASE && app.appSeen && !app.frameSeen) {
+            app.modeOff = true;
+            throw new Error(`${target.name} ${MODE_OFF}`);
+          }
+          const restart =
+            several.length > 0 ? `; ${APP_ID} still had ${several.length} processes` : "";
+          throw new Error(
+            `${shot} was not ready on ${target.name} after ${timeoutMs} ms${restart}`
+          );
+        }
+        await sleep(POLL_MS);
+      }
+    },
+
+    // The ready signal can come while a system dialog covers the app, so the
+    // screen is checked on both sides of the capture.
+    screenshot: async (target, outPath) => {
+      await refuseDialog(target);
+      const png = await adb.bytes(target.serial, ADB.screencap);
+      pngSize(png);
+      await refuseDialog(target);
+      await write(outPath, png);
+    },
+
+    // Every step runs even when one fails, so one bad command does not leave
+    // the rest of the device changed. A failed step stays owed, with what was
+    // saved, so the next restore retries it and the next prepare keeps the
+    // device's own settings as the baseline.
+    restore: async (target) => {
+      const { serial } = target;
+      apps.delete(serial);
+      const errors: string[] = [];
+      const state = devices.get(serial);
+      if (state) {
+        const { night, appLocales, demoAllowed } = state.saved;
+        const commands: Record<RestoreStep, readonly string[]> = {
+          [RESTORE_STEP.DEMO]: ADB.demoExit,
+          [RESTORE_STEP.DEMO_ALLOWED]: ADB.setDemoAllowed(demoAllowed),
+          [RESTORE_STEP.NIGHT]: ADB.setNight(night),
+          [RESTORE_STEP.LOCALES]: ADB.setAppLocales(appLocales),
+        };
+        // The device leaves capture settings; the next prepare sets all again.
+        state.demoOn = false;
+        state.locale = undefined;
+        state.night = undefined;
+        for (const step of RESTORE_STEPS.filter((s) => state.unrestored.has(s))) {
+          await adb.run(serial, commands[step]).then(
+            () => state.unrestored.delete(step),
+            (e: unknown) => errors.push(String(e))
+          );
+        }
+        if (state.unrestored.size === 0) devices.delete(serial);
+      }
+      const port = reversed.get(serial);
+      if (port !== undefined) {
+        await adb.run(serial, ADB.reverseRemove(port)).then(
+          () => reversed.delete(serial),
+          (e: unknown) => errors.push(String(e))
+        );
+      }
+      if (errors.length > 0) {
+        throw new Error(`Could not restore ${target.name}: ${errors.join("; ")}`);
+      }
+    },
+  };
+};
+
+const MAX_OUTPUT = 128 * 1024 * 1024;
+
+/** The part of node's execFile the adb runner uses. */
+export type ExecFile = (
+  file: string,
+  args: readonly string[],
+  options: ExecFileOptions & { encoding: "buffer" },
+  callback: (error: (Error & { killed?: boolean }) | null, stdout: Buffer, stderr: Buffer) => void
+) => void;
+
+// SIGKILL, since a hung adb transfer may ignore SIGTERM.
+export const createAdb = (exec: ExecFile): Adb => {
+  const call = (serial: string, args: readonly string[], options?: AdbOptions) =>
+    new Promise<Buffer>((resolve, reject) => {
+      const timeout = Math.min(adbTimeoutMs(args), options?.timeoutMs ?? Infinity);
+      exec(
+        "adb",
+        ["-s", serial, ...args],
+        { encoding: "buffer", maxBuffer: MAX_OUTPUT, timeout, killSignal: "SIGKILL" },
+        (error, stdout, stderr) => {
+          if (!error) return resolve(stdout);
+          const command = `adb ${args.join(" ")} on ${serial}`;
+          if (error.killed) return reject(new Error(`${command} timed out after ${timeout} ms`));
+          const detail = `${stderr.toString()}${stdout.toString()}`.trim();
+          reject(new Error(`${command} failed: ${detail || error.message}`));
+        }
+      );
+    });
+  return {
+    run: async (serial, args, options) => (await call(serial, args, options)).toString("utf8"),
+    bytes: call,
+  };
+};
+
+const nodeExecFile: ExecFile = (file, args, options, callback) =>
+  void execFile(file, args, options, callback);
+
+export const systemAdb: Adb = createAdb(nodeExecFile);
+
+export const createSystemAndroidDriver = (opts: { devServer?: string }): CaptureDriver =>
+  createAndroidDriver({
+    ...opts,
+    adb: systemAdb,
+    now: Date.now,
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    writeFile: async (file, bytes) => {
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, bytes);
+    },
+  });

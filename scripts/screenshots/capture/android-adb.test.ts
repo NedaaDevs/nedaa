@@ -1,0 +1,397 @@
+import { describe, expect, test } from "bun:test";
+import {
+  ADB,
+  APP_ID,
+  BUILD,
+  DIALOG,
+  NIGHT,
+  devLaunchUrl,
+  hasReadyLine,
+  hasReadyView,
+  ADB_TIMEOUT_MS,
+  adbTimeoutMs,
+  showsApp,
+  systemDialog,
+  parseRouterMode,
+  parseAppLocales,
+  parseDemoAllowed,
+  parseLaunch,
+  parseBuildKind,
+  parseNightMode,
+  pngSize,
+  reverseTarget,
+  shellQuote,
+} from "./android-adb.ts";
+import { completePng } from "./png-fixture.ts";
+
+describe("shellQuote", () => {
+  test("keeps the device shell from splitting a link at its ampersands", () => {
+    expect(shellQuote("myapp://screenshot/qibla?locale=ar&seed=x")).toBe(
+      "'myapp://screenshot/qibla?locale=ar&seed=x'"
+    );
+  });
+
+  test("escapes a single quote inside the value", () => {
+    expect(shellQuote("it's")).toBe(`'it'\\''s'`);
+  });
+
+  test("passes an empty value as an empty argument", () => {
+    expect(shellQuote("")).toBe("''");
+  });
+});
+
+describe("ADB commands", () => {
+  test("in a release build, stops the app, then opens the link in it alone", () => {
+    expect(ADB.open("myapp://screenshot/umrah?locale=en&seed=s", BUILD.RELEASE)).toEqual([
+      "shell",
+      "am",
+      "start",
+      "-S",
+      "-W",
+      "-a",
+      "android.intent.action.VIEW",
+      "-d",
+      "'myapp://screenshot/umrah?locale=en&seed=s'",
+      "-p",
+      APP_ID,
+    ]);
+  });
+
+  // A development build's launcher would take a cold link, so the link goes
+  // to the app that is already running.
+  test("in a development build, opens the link in the running app", () => {
+    expect(ADB.open("myapp://screenshot/umrah?locale=en&seed=s", BUILD.DEBUG)).toEqual([
+      "shell",
+      "am",
+      "start",
+      "-W",
+      "-a",
+      "android.intent.action.VIEW",
+      "-d",
+      "'myapp://screenshot/umrah?locale=en&seed=s'",
+      "-p",
+      APP_ID,
+    ]);
+  });
+
+  test("lets the device reach a dev server on this machine's port", () => {
+    expect(ADB.reverse(8097)).toEqual(["reverse", "tcp:8097", "tcp:8097"]);
+    expect(ADB.reverseList).toEqual(["reverse", "--list"]);
+    expect(ADB.reverseRemove(8097)).toEqual(["reverse", "--remove", "tcp:8097"]);
+  });
+
+  test("sets the app's own language, leaving the device's alone", () => {
+    expect(ADB.setAppLocales("ar")).toEqual([
+      "shell",
+      "cmd",
+      "locale",
+      "set-app-locales",
+      APP_ID,
+      "--user",
+      "0",
+      "--locales",
+      "'ar'",
+    ]);
+  });
+
+  test("clears the app's own language by naming no list", () => {
+    expect(ADB.setAppLocales("")).not.toContain("--locales");
+  });
+
+  test("captures the screen as PNG bytes", () => {
+    expect(ADB.screencap).toEqual(["exec-out", "screencap", "-p"]);
+  });
+});
+
+describe("parseNightMode", () => {
+  test("reads each mode uimode reports", () => {
+    expect(parseNightMode("Night mode: yes\n")).toBe(NIGHT.YES);
+    expect(parseNightMode("Night mode: no")).toBe(NIGHT.NO);
+    expect(parseNightMode("Night mode: auto")).toBe(NIGHT.AUTO);
+  });
+
+  test("names a mode it cannot put back", () => {
+    expect(() => parseNightMode("Night mode: custom_bedtime")).toThrow("custom_bedtime");
+  });
+});
+
+describe("parseAppLocales", () => {
+  test("reads the app's languages", () => {
+    expect(parseAppLocales(`Locales for ${APP_ID} for user 0 are [ar,en-US]\n`)).toBe("ar,en-US");
+  });
+
+  test("reads no language as an empty list", () => {
+    expect(parseAppLocales(`Locales for ${APP_ID} for user 0 are []`)).toBe("");
+  });
+
+  test("throws on output it does not know", () => {
+    expect(() => parseAppLocales("Unknown command")).toThrow("Unknown command");
+  });
+});
+
+describe("parseDemoAllowed", () => {
+  test("reads an unset setting as null, to delete it again on restore", () => {
+    expect(parseDemoAllowed("null\n")).toBeNull();
+    expect(parseDemoAllowed("1")).toBe("1");
+  });
+});
+
+describe("parseLaunch", () => {
+  // AOSP's am prints no Activity line when the app's running activity takes
+  // the link; -p already limits the link to this app.
+  test("accepts a link handed to the app's running activity", () => {
+    const out =
+      "Starting: Intent { act=android.intent.action.VIEW pkg=dev.nedaa.android }\n" +
+      "Warning: Activity not started, intent has been delivered to currently running " +
+      "top-most instance.\nStatus: ok\nLaunchState: UNKNOWN (0)\nComplete\n";
+    expect(parseLaunch(out).state).toBe("UNKNOWN");
+  });
+
+  const ok = [
+    "Starting: Intent { act=android.intent.action.VIEW dat=myapp://screenshot/... pkg=dev.nedaa.android }",
+    "Status: ok",
+    "LaunchState: COLD",
+    `Activity: ${APP_ID}/.MainActivity`,
+    "TotalTime: 812",
+    "WaitTime: 815",
+    "Complete",
+  ].join("\n");
+
+  test("reads the launch state and time of a cold start", () => {
+    expect(parseLaunch(ok)).toEqual({ state: "COLD", totalMs: 812 });
+  });
+
+  test("throws when the intent reached no activity", () => {
+    expect(() => parseLaunch("Error: Activity not started, unable to resolve Intent")).toThrow(
+      "unable to resolve"
+    );
+  });
+
+  test("throws when another app took the link", () => {
+    const chooser = ok.replace(
+      `${APP_ID}/.MainActivity`,
+      "android/com.android.internal.app.ResolverActivity"
+    );
+    expect(() => parseLaunch(chooser)).toThrow("ResolverActivity");
+  });
+});
+
+describe("jsLog", () => {
+  test("dumps the app's JavaScript log as bare messages", () => {
+    expect(ADB.jsLog()).toEqual(["shell", "logcat", "-d", "-v", "raw", "-s", "ReactNativeJS"]);
+  });
+
+  test("keeps to one process when given its pid", () => {
+    expect(ADB.jsLog("4242")).toEqual([
+      "shell",
+      "logcat",
+      "-d",
+      "-v",
+      "raw",
+      "--pid=4242",
+      "-s",
+      "ReactNativeJS",
+    ]);
+  });
+});
+
+describe("hasReadyLine", () => {
+  const log = (...lines: string[]) => ["--------- beginning of main", ...lines, ""].join("\n");
+
+  test("finds the shot's ready line", () => {
+    expect(hasReadyLine(log("[screenshot-ready] t1"), "t1")).toBe(true);
+  });
+
+  test("ignores a token that only starts the same", () => {
+    expect(hasReadyLine(log("[screenshot-ready] t10"), "t1")).toBe(false);
+  });
+
+  test("ignores a film's later stage", () => {
+    expect(hasReadyLine(log("[screenshot-ready] t1 steps-done"), "t1")).toBe(false);
+  });
+
+  test("reads a line Windows-style endings left a carriage return on", () => {
+    expect(hasReadyLine("[screenshot-ready] t1\r\n", "t1")).toBe(true);
+  });
+});
+
+describe("parseRouterMode", () => {
+  const line = (on: boolean) =>
+    `[screenshot] installScreenshotRouter called, IS_SCREENSHOT_MODE=${on}`;
+
+  test("reads whether the router runs in screenshot mode", () => {
+    expect(parseRouterMode(line(true))).toBe(true);
+    expect(parseRouterMode(line(false))).toBe(false);
+  });
+
+  test("reads no router line as not started yet", () => {
+    expect(parseRouterMode('Running "main" with {}')).toBeUndefined();
+  });
+});
+
+describe("hasReadyView", () => {
+  const dump = (desc: string) =>
+    `<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation="0"><node index="0" text="" resource-id="" content-desc="${desc}" bounds="[0,1200][11,1211]" /></hierarchy>`;
+
+  test("finds a view by its accessibility label", () => {
+    expect(hasReadyView(dump("shot-ready-qibla-ar"), ["shot-ready-qibla-ar"])).toBe(true);
+  });
+
+  test("ignores an id that only starts the same", () => {
+    expect(hasReadyView(dump("shot-ready-qibla-ar"), ["shot-ready-qibla"])).toBe(false);
+  });
+
+  test("finds a view by its resource id", () => {
+    const xml = '<node resource-id="shot-ready-t9" content-desc="" />';
+    expect(hasReadyView(xml, ["shot-ready-t9"])).toBe(true);
+  });
+});
+
+describe("systemDialog", () => {
+  // Shaped on AOSP's dumpWindowsNoHeader and WindowState.toString.
+  const windows = (...titles: string[]) =>
+    [
+      "WINDOW MANAGER WINDOWS (dumpsys window windows)",
+      ...titles.map(
+        (title, i) => `  Window #${i} Window{${(0x1a2b3c + i).toString(16)} u0 ${title}}:`
+      ),
+      "    mDisplayId=0 rootTaskId=1 mSession=Session{3f1 1234:u0a10190} mClient=android.os.BinderProxy@9e",
+    ].join("\n");
+  const APP_WINDOW = "dev.nedaa.android/dev.nedaa.android.MainActivity";
+
+  test("names the app an ANR dialog is up for", () => {
+    const dump = windows("Application Not Responding: dev.nedaa.android", APP_WINDOW);
+    expect(systemDialog(dump)).toEqual({ kind: DIALOG.ANR, process: "dev.nedaa.android" });
+  });
+
+  test("names the app a crash dialog is up for", () => {
+    const dump = windows("Application Error: dev.nedaa.android", APP_WINDOW);
+    expect(systemDialog(dump)).toEqual({ kind: DIALOG.CRASH, process: "dev.nedaa.android" });
+  });
+
+  test("names any other process's dialog, which spoils the still too", () => {
+    expect(systemDialog(windows("Application Not Responding: com.android.systemui"))).toEqual({
+      kind: DIALOG.ANR,
+      process: "com.android.systemui",
+    });
+  });
+
+  test("reads the title from any layout of the window token", () => {
+    for (const token of [
+      "Window{5c u0 Application Error: dev.nedaa.android EXITING}",
+      "Window{5c Application Error: dev.nedaa.android}",
+      "Window{5c u10 Application Error: dev.nedaa.android:remote}",
+    ]) {
+      expect(systemDialog(`  Window #0 ${token}:`)?.kind).toBe(DIALOG.CRASH);
+    }
+  });
+
+  test("ignores the titles outside a window token", () => {
+    expect(systemDialog("  mTitle=Application Error: dev.nedaa.android")).toBeUndefined();
+  });
+
+  test("finds nothing on a screen with only the app", () => {
+    expect(systemDialog(windows("StatusBar", APP_WINDOW, "NavigationBar0"))).toBeUndefined();
+  });
+
+  test("finds nothing in an empty dump", () => {
+    expect(systemDialog("")).toBeUndefined();
+  });
+});
+
+describe("showsApp", () => {
+  test("finds a view of the app's package", () => {
+    expect(showsApp('<node package="dev.nedaa.android" content-desc="" />')).toBe(true);
+  });
+
+  test("ignores the launcher's views", () => {
+    expect(showsApp('<node package="com.google.android.apps.nexuslauncher" />')).toBe(false);
+  });
+});
+
+describe("adbTimeoutMs", () => {
+  test("gives a view dump longer than other calls", () => {
+    expect(adbTimeoutMs(ADB.dumpViews)).toBeGreaterThan(ADB_TIMEOUT_MS);
+  });
+
+  test("gives a launch longer than other calls", () => {
+    expect(adbTimeoutMs(ADB.open("myapp://x", BUILD.RELEASE))).toBeGreaterThan(ADB_TIMEOUT_MS);
+  });
+
+  test("gives the rest the plain limit", () => {
+    expect(adbTimeoutMs(ADB.screencap)).toBe(ADB_TIMEOUT_MS);
+    expect(adbTimeoutMs(ADB.appPid)).toBe(ADB_TIMEOUT_MS);
+  });
+});
+
+describe("pngSize", () => {
+  const png = completePng(1080, 2424);
+
+  test("reads the width and height of a complete PNG", () => {
+    expect(pngSize(png)).toEqual({ width: 1080, height: 2424 });
+  });
+
+  test("throws on a PNG cut short", () => {
+    for (const cut of [24, 33, png.length - 1]) {
+      expect(() => pngSize(png.subarray(0, cut))).toThrow("not a complete PNG");
+    }
+  });
+
+  test("throws on a chunk whose checksum does not match", () => {
+    const damaged = Buffer.from(png);
+    damaged[60] ^= 0xff;
+    expect(() => pngSize(damaged)).toThrow("not a complete PNG");
+  });
+
+  test("throws on bytes after the end chunk", () => {
+    expect(() => pngSize(Buffer.concat([png, Buffer.from("\n")]))).toThrow("not a complete PNG");
+  });
+
+  test("throws on bytes that are not a PNG", () => {
+    expect(() => pngSize(Buffer.from("error: no devices/emulators found"))).toThrow("not a PNG");
+  });
+});
+
+describe("reverseTarget", () => {
+  // adb_listeners.cpp format_listeners: "(reverse) <device> <host>".
+  const LIST = "(reverse) tcp:8081 tcp:8097\n(reverse) tcp:9000 tcp:9000\n";
+
+  test("reads where the device sends a port", () => {
+    expect(reverseTarget(LIST, 8081)).toBe("tcp:8097");
+    expect(reverseTarget(LIST, 9000)).toBe("tcp:9000");
+  });
+
+  test("gives undefined for a port the device does not send", () => {
+    expect(reverseTarget(LIST, 8097)).toBeUndefined();
+    expect(reverseTarget("", 8081)).toBeUndefined();
+  });
+});
+
+describe("devLaunchUrl", () => {
+  test("loads the dev server with the launcher's automation flags", () => {
+    expect(devLaunchUrl("http://localhost:8097")).toBe(
+      "exp+nedaa://?__expo_url=http%3A%2F%2Flocalhost%3A8097" +
+        "&__expo_disable_onboarding=1&__expo_disable_fab=1&__expo_disable_auto_launch=1"
+    );
+  });
+});
+
+describe("parseBuildKind", () => {
+  const dump = (flags: string) =>
+    `Packages:\n  Package [dev.nedaa.android] (1a2b):\n    flags=[ ${flags} ]\n` +
+    `    pkgFlags=[ ${flags} ]\n`;
+
+  test("reads a debuggable package as a development build", () => {
+    expect(parseBuildKind(dump("DEBUGGABLE HAS_CODE ALLOW_CLEAR_USER_DATA"))).toBe(BUILD.DEBUG);
+  });
+
+  test("reads any other package as a release build", () => {
+    expect(parseBuildKind(dump("HAS_CODE ALLOW_CLEAR_USER_DATA"))).toBe(BUILD.RELEASE);
+  });
+
+  test("throws when the app is not installed", () => {
+    expect(() => parseBuildKind("Unable to find package: dev.nedaa.android\n")).toThrow(
+      "is not installed"
+    );
+  });
+});

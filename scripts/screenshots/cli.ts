@@ -65,3 +65,20 @@ export const pickOne = <T extends string>(
   if (match === undefined) throw unknown(name, [value], valid);
   return match;
 };
+
+/** A flag in whole seconds, returned in ms; absent gives `fallbackMs`. */
+export const pickSeconds = (
+  name: string,
+  value: string | undefined,
+  fallbackMs: number
+): number => {
+  if (value === undefined) return fallbackMs;
+  if (!/^[1-9]\d*$/.test(value)) {
+    throw new Error(`--${name} takes a whole number of seconds, not "${value}"`);
+  }
+  const ms = Number(value) * 1000;
+  if (!Number.isSafeInteger(ms)) {
+    throw new Error(`--${name} is too large: "${value}" seconds`);
+  }
+  return ms;
+};

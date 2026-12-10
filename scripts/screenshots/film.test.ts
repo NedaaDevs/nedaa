@@ -3,7 +3,9 @@ import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { createAndroidDriver } from "./capture/android";
 import type { CaptureDriver } from "./capture/driver";
+import { PLATFORM, type Target } from "./devices";
 import { captureFilm } from "./run";
 import { SHOTS, type Shot } from "./shots";
 
@@ -59,6 +61,35 @@ describe("a film", () => {
     await expect(
       captureFilm({ driver: filmDriver({ steps: true, stop: true }), shot, request, target, out })
     ).rejects.toThrow("the clock did not run");
+    expect(existsSync(`${out}.new.mp4`)).toBe(false);
+  });
+});
+
+describe("a film on Android", () => {
+  test("is refused in plain words, with no recording started", async () => {
+    const calls: string[] = [];
+    const driver = createAndroidDriver({
+      adb: {
+        run: async (_serial, args) => (calls.push(args.join(" ")), ""),
+        bytes: async (_serial, args) => (calls.push(args.join(" ")), Buffer.alloc(0)),
+      },
+      now: () => 0,
+      sleep: async () => {},
+      writeFile: async () => {},
+    });
+    const android: Target = {
+      platform: PLATFORM.ANDROID,
+      serial: "emulator-5554",
+      name: "Capture_Emulator",
+      model: "Capture_Emulator",
+      running: true,
+    };
+    const out = filmOut();
+
+    await expect(captureFilm({ driver, shot, request, target: android, out })).rejects.toThrow(
+      "films are not supported on android: prayer-countdown is a film; take stills only there"
+    );
+    expect(calls).toEqual([]);
     expect(existsSync(`${out}.new.mp4`)).toBe(false);
   });
 });

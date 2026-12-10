@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { ALL, parseArgs, pickList, pickOne } from "./cli.ts";
+import { ALL, parseArgs, pickList, pickOne, pickSeconds } from "./cli.ts";
 
 describe("parseArgs", () => {
   test("reads the command and its --key=value flags", () => {
@@ -57,5 +57,27 @@ describe("pickOne", () => {
     expect(() => pickOne("platform", "web", ["ios", "android"], "ios")).toThrow(
       "Unknown --platform: web. Valid: ios, android"
     );
+  });
+});
+
+describe("pickSeconds", () => {
+  test("reads whole seconds as milliseconds", () => {
+    expect(pickSeconds("ready-timeout", "600", 120_000)).toBe(600_000);
+  });
+
+  test("gives the fallback when the flag is absent", () => {
+    expect(pickSeconds("ready-timeout", undefined, 120_000)).toBe(120_000);
+  });
+
+  test("throws on a number too large to wait on", () => {
+    for (const big of [`1${"0".repeat(306)}`, "9007199254741"]) {
+      expect(() => pickSeconds("ready-timeout", big, 120_000)).toThrow("--ready-timeout");
+    }
+  });
+
+  test("throws on anything but a positive whole number", () => {
+    for (const bad of ["0", "-5", "1.5", "ten", ""]) {
+      expect(() => pickSeconds("ready-timeout", bad, 120_000)).toThrow("--ready-timeout");
+    }
   });
 });
