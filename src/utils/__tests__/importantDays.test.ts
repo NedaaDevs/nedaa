@@ -23,7 +23,6 @@ jest.mock("@/utils/date", () => {
     },
     timeZonedNow: () => new Date(epochGregorian),
     HijriNative: {
-      today: () => ({ ...todayHijri }),
       // The civil date in the zone, counted in days from the device's today.
       fromTimestamp: (seconds: number, timezone: string) => {
         const { formatInTimeZone } = jest.requireActual("date-fns-tz");
@@ -46,6 +45,10 @@ const dateMock = jest.requireMock("@/utils/date") as {
   __setToday: (d: HijriDate) => void;
 };
 const TZ = "Asia/Riyadh";
+
+// The clock stands on the civil date the mock's today falls on.
+beforeEach(() => jest.useFakeTimers({ now: Date.UTC(2026, 0, 1, 9) }));
+afterEach(() => jest.useRealTimers());
 
 describe("nextHijriOccurrence", () => {
   it("finds an occasion later this Hijri year", () => {

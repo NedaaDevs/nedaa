@@ -8,7 +8,7 @@ import { useLocationStore } from "@/stores/location";
 import { usePreferencesStore } from "@/stores/preferences";
 import { getDateLocale } from "@/utils/date";
 import { localizeDigits } from "@/utils/digits";
-import { hijriDateAt } from "@/utils/hijriDay";
+import { hijriDateAtPlace } from "@/utils/hijriDay";
 
 /** Today's two dates as the app writes them. */
 export type TodayDates = { hijri: string; gregorian: string };
@@ -30,7 +30,7 @@ export const useTodayDates = (offset?: number): TodayDates => {
   const zonedNow = toZonedTime(now, timezone);
   const dateLocale = getDateLocale(locale);
 
-  const hijri = hijriDateAt(now, timezone, days);
+  const hijri = hijriDateAtPlace(now, timezone, days);
 
   return {
     hijri: digits(`${hijri.day} ${t(`hijriMonths.${hijri.month - 1}`)} ${hijri.year}`),

@@ -69,7 +69,7 @@ import { useLocationStore } from "@/stores/location";
 import { usePreferencesStore } from "@/stores/preferences";
 import { focusOn } from "@/utils/accessibilityFocus";
 import { HijriNative, type HijriDate } from "@/utils/date";
-import { HIJRI_NO_OFFSET } from "@/utils/hijriAdjustment";
+import { hijriDateAtPlace } from "@/utils/hijriDay";
 import { readHijriDateParams } from "@/utils/hijriConverter";
 import {
   buildMonthGrid,
@@ -133,9 +133,7 @@ const HijriCalendarScreen = () => {
   const section = params[HIJRI_CALENDAR_PARAM.SECTION];
   const toConverter = section === HIJRI_CALENDAR_SECTION.CONVERTER;
 
-  const calculated = HijriNative.fromTimestamp(now.getTime() / 1000, timezone);
-  const todayAt = (days: number) =>
-    days === HIJRI_NO_OFFSET ? calculated : HijriNative.addDays(calculated, days);
+  const todayAt = (days: number) => hijriDateAtPlace(now, timezone, days);
   const today = todayAt(offset);
 
   // Null follows today's month, so midnight at a month's end moves the view.

@@ -25,6 +25,7 @@ jest.mock("@/utils/date", () => ({
   timeZonedNow: () => new Date(Date.UTC(2026, 0, 1)),
   HijriNative: {
     today: () => ({ year: 1448, month: 1, day: 17 }),
+    fromTimestamp: () => ({ year: 1448, month: 1, day: 17 }),
     toGregorian: () => ({ year: 2026, month: 1, day: 1 }),
     addDays: (d: unknown) => d,
     differenceInDays: () => 0,

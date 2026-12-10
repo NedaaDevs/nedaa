@@ -1,5 +1,5 @@
 import { MOON_PHASE_LAST_DAY, SIGHTING_DAY, type MoonPhaseId } from "@/constants/MoonPhase";
-import { hijriDateAt } from "@/utils/hijriDay";
+import { hijriDateAtPlace } from "@/utils/hijriDay";
 
 /** Days from one new moon to the next. */
 const SYNODIC_MONTH_DAYS = 29.53;
@@ -22,10 +22,13 @@ export const moonPhaseOfDay = (hijriDay: number): MoonPhaseId => {
 /** The evening the next month's crescent is sought. */
 export const isSightingDay = (hijriDay: number) => hijriDay === SIGHTING_DAY;
 
-/** The Hijri day at `now` in the times' timezone, with the user's offset. */
+/**
+ * The Hijri day at `now` in the times' timezone, with the user's offset. With
+ * no Hijri calendar linked at all, there is none and the sky draws no moon.
+ */
 export const hijriDayAt = (now: Date, timezone: string, offset: number) => {
   try {
-    return hijriDateAt(now, timezone, offset).day;
+    return hijriDateAtPlace(now, timezone, offset).day;
   } catch {
     return undefined;
   }

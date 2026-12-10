@@ -118,12 +118,27 @@ describe("leadOtherTime", () => {
   beforeEach(() => {
     jest
       .mocked(HijriNative.fromTimestamp)
-      .mockImplementation((seconds: number, timezone: string) => ({
-        ...HIJRI_DAY,
-        month: mockRamadanDates.includes(localDate(new Date(seconds * 1000), timezone))
-          ? RAMADAN_MONTH
-          : RAMADAN_MONTH - 1,
-      }));
+      .mockImplementation((seconds: number, timezone: string) => {
+        // hijri-native throws on a timestamp that is no number.
+        if (!Number.isFinite(seconds)) throw new Error("Timestamp must be a finite number");
+        return {
+          ...HIJRI_DAY,
+          month: mockRamadanDates.includes(localDate(new Date(seconds * 1000), timezone))
+            ? RAMADAN_MONTH
+            : RAMADAN_MONTH - 1,
+        };
+      });
+  });
+
+  // The store checks only that a time is a string, so a malformed one stays.
+  it("leads with sunrise when the stored Imsak is no time", () => {
+    fasts("2026-09-23", "2026-09-24");
+    const unreadable = {
+      ...TOMORROW,
+      otherTimings: { ...TOMORROW.otherTimings, [OTHER_TIMING.IMSAK]: "not a time" },
+    };
+
+    expect(leadOtherTime(TODAY, unreadable, AFTER_ISHA, HIJRI_NO_OFFSET)).toEqual(sunrise);
   });
 
   it("leads with sunrise outside Ramadan", () => {

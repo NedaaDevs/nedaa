@@ -1,7 +1,7 @@
 import { COUNT_AXIS, PRAYER_FOCUS } from "@/constants/Countdown";
 import { OTHER_TIMING, PRAYER_ID } from "@/constants/Prayer";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
-import { focusCount, formatCount, type CountSettings } from "@/utils/focusCount";
+import { countsToIftar, focusCount, formatCount, type CountSettings } from "@/utils/focusCount";
 
 const day = (date: string): DayPrayerTimes => ({
   date: Number(date.replaceAll("-", "")),
@@ -117,5 +117,14 @@ describe("formatCount", () => {
     ["seconds from an hour up", 78 * 60 + 42, true, COUNT_AXIS.UNTIL, "1:18:42"],
   ])("shows %s", (_name, seconds, precise, axis, shown) => {
     expect(formatCount(seconds, precise, axis)).toBe(shown);
+  });
+});
+
+describe("countsToIftar", () => {
+  it("is no for a Maghrib whose time is no time", () => {
+    const maghrib = { id: PRAYER_ID.MAGHRIB, time: new Date(Number.NaN), timezone: "UTC" };
+    const toMaghrib = { ...count("2026-09-23T17:00:00"), counted: maghrib };
+
+    expect(countsToIftar(toMaghrib, 0)).toBe(false);
   });
 });
