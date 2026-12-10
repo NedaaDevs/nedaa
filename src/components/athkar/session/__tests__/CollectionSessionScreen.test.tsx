@@ -31,7 +31,14 @@ const mockRead = <T,>(rows: () => T) => {
   return rows();
 };
 
-jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush, back: mockBack }) }));
+jest.mock("expo-router", () => ({
+  useRouter: () => ({ push: mockPush, back: mockBack }),
+  useIsFocused: () => true,
+}));
+jest.mock("expo-keep-awake", () => ({
+  activateKeepAwakeAsync: jest.fn(() => Promise.resolve()),
+  deactivateKeepAwake: jest.fn(() => Promise.resolve()),
+}));
 jest.mock("@/services/widgetSnapshot", () => ({ syncWidgetSnapshot: jest.fn(async () => {}) }));
 // The real database is SQLite, which jest lacks.
 jest.mock("@/services/athkar-db", () => ({
@@ -116,6 +123,7 @@ jest.mock("@/components/athkar/looks/registry", () =>
 );
 
 /* eslint-disable import/first -- imports must follow jest.mock hoisting */
+import { deactivateKeepAwake } from "expo-keep-awake";
 import {
   ATHKAR_FOCUS_SCREEN_PART,
   AthkarFocusScreen,
@@ -132,6 +140,7 @@ import {
   DEFAULT_ATHKAR_LOOK,
   type AthkarLookId,
 } from "@/constants/AthkarLook";
+import { FOCUS_AWAKE_TAG, FOCUS_IDLE_MS } from "@/constants/AthkarFocus";
 import { ADVANCE_PAUSE_MS, SESSION_SOURCE, type CollectionSource } from "@/constants/AthkarSession";
 import i18n from "@/localization/i18n";
 import { useAthkarStore } from "@/stores/athkar";
@@ -141,6 +150,7 @@ import { useMyAthkarStore } from "@/stores/my-athkar";
 import { TEST_LOOK_ID, TEST_LOOK_PART } from "@/test-helpers/athkarLooks";
 import { controlProblems } from "@/test-helpers/controls";
 import { renderWithTheme } from "@/test-helpers/theme";
+import { PLAYER_STATE } from "@/types/athkar-audio";
 import { focusHref } from "@/utils/athkarSessionSource";
 /* eslint-enable import/first */
 
@@ -368,6 +378,19 @@ describe.each(COLLECTIONS)("$name as a session", ({ source, title, words, unload
       });
     }
   );
+
+  test("Focus lets the screen sleep while the daily recitation plays elsewhere", async () => {
+    useAthkarStore.setState({ playerState: PLAYER_STATE.PLAYING });
+    jest.useFakeTimers();
+    try {
+      await renderFocus(source);
+      await act(() => jest.advanceTimersByTime(FOCUS_IDLE_MS));
+      expect(deactivateKeepAwake).toHaveBeenCalledWith(FOCUS_AWAKE_TAG);
+    } finally {
+      jest.useRealTimers();
+      useAthkarStore.setState({ playerState: PLAYER_STATE.IDLE });
+    }
+  });
 
   test("Focus keeps the reader's place on a finished dhikr", async () => {
     useSettings({ autoMoveToNext: false });

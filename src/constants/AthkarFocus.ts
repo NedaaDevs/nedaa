@@ -19,6 +19,11 @@ export const FOCUS_GESTURE = {
   EDGE_RESISTANCE: 0.22,
 } as const;
 
+/** Focus's own keep-awake tag, so it never releases another screen's. */
+export const FOCUS_AWAKE_TAG = "athkar-focus";
+/** Untouched this long, with no audio playing, Focus lets the screen sleep. */
+export const FOCUS_IDLE_MS = 3 * 60 * 1000;
+
 /** A still touch held this long has become a hold. */
 export const FOCUS_HOLD_LANDS_MS = FOCUS_GESTURE.HOLD_DELAY_MS + FOCUS_GESTURE.HOLD_BUILD_MS;
 
