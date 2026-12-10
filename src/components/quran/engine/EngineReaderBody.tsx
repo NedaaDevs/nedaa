@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { useWindowDimensions, type LayoutChangeEvent } from "react-native";
+import { useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector, Directions } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
@@ -14,6 +14,7 @@ import { DownloadStatus, type MushafVersion, type QuranThemeType } from "@/enums
 import { ReaderSurface } from "@/enums/quranReader";
 import { useEngineData } from "@/hooks/useEngineData";
 import { useEngineReaderLayout } from "@/hooks/useEngineReaderLayout";
+import { useMeasuredFrame } from "@/hooks/useMeasuredFrame";
 import { useEngineOrnaments } from "@/hooks/useEngineOrnaments";
 import { getEnginePageIndex } from "@/services/quran-engine/engineAtlas";
 import { EngineData } from "@/services/quran-engine/engineData";
@@ -97,11 +98,7 @@ const EngineReaderBody = ({
   const insets = useSafeAreaInsets();
   const layout = useEngineReaderLayout();
   // The pages are sized from the reader's own measured box, so they wait for it.
-  const [frame, setFrame] = useState<{ width: number; height: number } | null>(null);
-  const measureFrame = (e: LayoutChangeEvent) => {
-    const { width: w, height: h } = e.nativeEvent.layout;
-    setFrame((prev) => (prev?.width === w && prev.height === h ? prev : { width: w, height: h }));
-  };
+  const { frame, onLayout: measureFrame } = useMeasuredFrame();
   const data = useEngineData();
   const installed = data.state.status === DownloadStatus.COMPLETE;
   const surface = selectReaderSurface({
