@@ -7,6 +7,7 @@ import { act, renderRouter, screen, within } from "expo-router/testing-library";
 
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { SCREEN_HEADER_TEST_ID, ScreenHeader } from "@/components/ui/screen-header";
+import { useHoldBackTitle } from "@/components/ui/screen-header/heldTitles";
 import { ScreenContent } from "@/components/ui/screen-content";
 import { SkyScrollView } from "@/components/ui/sky-background";
 import { AppDirection, AppLocale } from "@/enums/app";
@@ -32,6 +33,13 @@ const UMRAH_PREPARE_LAYOUT = "umrah/prepare/_layout";
 
 const Pathname = () => <Text testID="pathname">{usePathname()}</Text>;
 
+/** A screen named by the person, as a collection is. */
+const HELD_TITLE = "After prayer";
+const NamedByPerson = () => {
+  useHoldBackTitle(HELD_TITLE);
+  return null;
+};
+
 const HeaderlessStack = () => <Stack screenOptions={{ headerShown: false }} />;
 
 /** The app's navigator shape: a root stack over tabs and nested stacks. */
@@ -51,6 +59,7 @@ const renderApp = async (header: ReactElement, initialUrl = "/", isRTL = false) 
       [BACK_DESTINATION.QURAN.route]: () => null,
       [BACK_DESTINATION.SETTINGS_ALARM.route]: () => header,
       [UNNAMED_ROUTE]: () => null,
+      [BACK_DESTINATION.ATHKAR_COLLECTION.route]: NamedByPerson,
       [UMRAH_LAYOUT]: HeaderlessStack,
       [BACK_DESTINATION.UMRAH.route]: () => header,
       [UMRAH_PREPARE_LAYOUT]: HeaderlessStack,
@@ -165,6 +174,25 @@ describe("ScreenHeader", () => {
       await press(backTo("TOOLS"));
 
       expect(pathname()).toHaveTextContent(normalizeRoutePath(BACK_DESTINATION.TOOLS.href));
+    });
+
+    // The custom-athkar editor's own back, opened from a collection.
+    it("names a screen behind by the title it holds", async () => {
+      await renderApp(<ScreenHeader title={TITLE} back={{ fallback: BACK_DESTINATION.ATHKAR }} />);
+      await go(BACK_DESTINATION.ATHKAR_COLLECTION.href);
+      await go(BACK_DESTINATION.SETTINGS_ALARM.href);
+
+      const name = i18n.t("a11y.backTo", { screen: HELD_TITLE });
+      expect(screen.getByRole("button", { name })).toBeOnTheScreen();
+    });
+
+    it("names the fallback, not a held title, when nothing is behind", async () => {
+      await renderApp(
+        <ScreenHeader title={TITLE} back={{ fallback: BACK_DESTINATION.ATHKAR }} />,
+        BACK_DESTINATION.SETTINGS_ALARM.href
+      );
+
+      expect(screen.getByRole("button", { name: backTo("ATHKAR") })).toBeOnTheScreen();
     });
 
     it("says only 'back' when the destination has no name", async () => {

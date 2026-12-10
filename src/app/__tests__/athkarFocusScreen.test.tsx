@@ -35,7 +35,7 @@ jest.mock("@/components/athkar/useAthkarScreenshotSeed", () => ({
 /* eslint-disable import/first -- imports must follow jest.mock hoisting */
 import AthkarFocusRoute from "@/app/athkar-focus";
 import { SKY_PART } from "@/components/ui/sky-background";
-import { FOCUS_PARAM, SESSION_SOURCE } from "@/constants/AthkarSession";
+import { COLLECTION_PARAM, SESSION_SOURCE } from "@/constants/AthkarSession";
 import { renderWithTheme } from "@/test-helpers/theme";
 /* eslint-enable import/first */
 
@@ -51,7 +51,7 @@ describe("the athkar-focus route", () => {
   });
 
   it("opens the collection its params name", async () => {
-    mockParams = { [FOCUS_PARAM.SOURCE]: SESSION_SOURCE.CUSTOM, [FOCUS_PARAM.ID]: "3" };
+    mockParams = { [COLLECTION_PARAM.SOURCE]: SESSION_SOURCE.CUSTOM, [COLLECTION_PARAM.ID]: "3" };
     await renderWithTheme(<AthkarFocusRoute />);
     expect(mockSource).toHaveBeenLastCalledWith({ kind: SESSION_SOURCE.CUSTOM, groupId: 3 });
   });

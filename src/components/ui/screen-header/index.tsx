@@ -19,7 +19,7 @@ import { Text } from "@/components/ui/text";
 import { Pressable } from "@/components/ui/pressable";
 import { SCREEN_GUTTER, ScreenGutterContext } from "@/components/ui/screen-content";
 import { centredOnExpanded, EXPANDED_WIDTH } from "@/components/ui/expanded";
-import { useBackDestination } from "@/components/ui/screen-header/useBackDestination";
+import { useBackBehind } from "@/components/ui/screen-header/useBackDestination";
 import { BackLink } from "@/components/ui/screen-header/back-link";
 import { useCountText } from "@/hooks/useRatioText";
 
@@ -154,7 +154,7 @@ export const ScreenHeader = ({
   const router = useRouter();
   const { t } = useTranslation();
   const { isRTL } = useRTL();
-  const behind = useBackDestination();
+  const { path: behind, heldTitle } = useBackBehind();
   const gutter = use(ScreenGutterContext);
   const own = back !== undefined && isOwnBack(back) ? back : undefined;
   const plan = back !== undefined && !isOwnBack(back) ? planBack(back, behind) : undefined;
@@ -162,7 +162,10 @@ export const ScreenHeader = ({
 
   // Back points to the start edge.
   const Chevron = isRTL ? ChevronRight : ChevronLeft;
-  const destinationName = own?.name ?? (plan?.destination ? t(plan.destination.title) : undefined);
+  // A screen named by the person, such as a collection, is named by its own title.
+  const behindName = plan?.pop ? heldTitle : undefined;
+  const destinationName =
+    own?.name ?? behindName ?? (plan?.destination ? t(plan.destination.title) : undefined);
   const backLabel = destinationName
     ? t("a11y.backTo", { screen: destinationName })
     : t("a11y.back");

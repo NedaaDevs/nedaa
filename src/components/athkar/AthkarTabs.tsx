@@ -1,12 +1,12 @@
 import { useState, useEffect, useEffectEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, useWindowDimensions } from "react-native";
+import { useRouter } from "expo-router";
 import type { ParseKeys } from "i18next";
 
 import { LookDock } from "@/components/athkar/looks/LookDock";
 import MyAthkarList from "@/components/athkar/MyAthkarList";
 import { AthkarSessionScreen } from "@/components/athkar/session/AthkarSessionScreen";
-import { CollectionSessionScreen } from "@/components/athkar/session/CollectionSessionScreen";
 import { useAthkarLandingScreenshotSeed } from "@/components/athkar/useAthkarScreenshotSeed";
 import { Box } from "@/components/ui/box";
 import { HStack } from "@/components/ui/hstack";
@@ -17,16 +17,15 @@ import { Text } from "@/components/ui/text";
 import { ATHKAR_TYPE, MY_ATHKAR_LOCALES, MY_ATHKAR_TAB } from "@/constants/Athkar";
 import { useTabBarScroll } from "@/contexts/TabBarScrollContext";
 import { isChooserShortScreen, type ChooserMode } from "@/constants/AthkarLookChooser";
-import type { CollectionSource } from "@/constants/AthkarSession";
 import { ELEVATION_LEVEL } from "@/constants/Elevation";
 import { useAthkarLookChooser } from "@/hooks/useAthkarLookChooser";
-import { useCollectionTitle } from "@/hooks/useCollectionTitle";
 import { useInitializeAthkar } from "@/hooks/useInitializeAthkar";
 import { useTabBarInset } from "@/hooks/useTabBarInset";
 import { athkarPlayer } from "@/services/athkar-player";
 import { useAthkarStore } from "@/stores/athkar";
 import { PLAYER_STATE } from "@/types/athkar-audio";
 import { getCurrentAthkarPeriod } from "@/utils/athkar";
+import { collectionHref } from "@/utils/athkarSessionSource";
 
 type Period = typeof ATHKAR_TYPE.MORNING | typeof ATHKAR_TYPE.EVENING;
 type TabId = Period | typeof MY_ATHKAR_TAB;
@@ -89,6 +88,7 @@ type AthkarTabsProps = {
 
 const AthkarTabs = ({ chooser: chooserMode }: AthkarTabsProps) => {
   const { t, i18n } = useTranslation();
+  const router = useRouter();
   const tabBarInset = useTabBarInset();
   // Its list of collections folds the tab bar as it scrolls.
   const List = useTabBarScroll()?.ScrollView ?? ScrollView;
@@ -120,11 +120,6 @@ const AthkarTabs = ({ chooser: chooserMode }: AthkarTabsProps) => {
     setFollowed(currentType);
     if (activeTab !== MY_ATHKAR_TAB) setActiveTab(currentType);
   }
-
-  // The collection open in My Athkar; one renamed shows its new name, one gone closes.
-  const [collection, setCollection] = useState<CollectionSource | null>(null);
-  const collectionTitle = useCollectionTitle(collection);
-  if (collection && collectionTitle === null) setCollection(null);
 
   useInitializeAthkar();
 
@@ -162,25 +157,12 @@ const AthkarTabs = ({ chooser: chooserMode }: AthkarTabsProps) => {
         </SkyOccluder>
       );
     }
-    if (collection && collectionTitle !== null) {
-      return (
-        <SkyOccluder style={{ flex: 1 }}>
-          <Box flex={1} paddingBottom={tabBarInset}>
-            <CollectionSessionScreen
-              source={collection}
-              title={collectionTitle}
-              onBack={() => setCollection(null)}
-            />
-          </Box>
-        </SkyOccluder>
-      );
-    }
     return (
       <List
         style={{ flex: 1, backgroundColor: "transparent" }}
         contentContainerStyle={{ paddingBottom: tabBarInset }}>
         <Box padding="$4">
-          <MyAthkarList onOpen={setCollection} />
+          <MyAthkarList onOpen={(source) => router.push(collectionHref(source))} />
         </Box>
       </List>
     );

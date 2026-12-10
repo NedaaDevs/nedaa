@@ -15,6 +15,7 @@ jest.mock("expo-router", () => ({
 }));
 jest.mock("@/components/ui/screen-header/useBackDestination", () => ({
   useBackDestination: () => mockBehind,
+  useBackBehind: () => ({ path: mockBehind }),
 }));
 jest.mock("@/services/athkar-player", () => ({
   athkarPlayer: { startAndJumpTo: jest.fn(), play: jest.fn(), stop: jest.fn() },
