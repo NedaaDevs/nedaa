@@ -1,479 +1,191 @@
-import AppIntents
 import SwiftUI
 import WidgetKit
 
 // MARK: - Widget Definition
+
+@available(iOS 16.0, *)
 struct QadaHomeScreen: Widget {
     let kind: String = "QadaHomeScreen"
-    
+
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: QadaHomeScreenProvider()) { entry in
-            if #available(iOS 17.0, *) {
-                QadaHomeScreenEntryView(entry: entry)
-                    .standByAware()
-                    .containerBackground(.fill.tertiary, for: .widget)
-            } else {
-                QadaHomeScreenEntryView(entry: entry)
-                    .padding()
-                    .background()
-            }
+            QadaHomeScreenEntryView(entry: entry)
+                .standByAware()
+                .widgetSky(entry.phase)
         }
         .configurationDisplayName(NSLocalizedString("qadaTrackerWidgetTitle", comment: ""))
         .description(NSLocalizedString("qadaTrackerWidgetDesc", comment: ""))
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
-    }
-}
-
-// MARK: - Entry View
-struct QadaHomeScreenEntryView: View {
-    var entry: QadaHomeScreenEntry
-    @Environment(\.widgetFamily) var widgetFamily
-
-    var body: some View {
-        Group {
-            switch widgetFamily {
-            case .systemSmall:
-                SmallQadaView(entry: entry)
-            case .systemMedium:
-                MediumQadaView(entry: entry)
-            case .systemLarge:
-                LargeQadaView(entry: entry)
-            default:
-                SmallQadaView(entry: entry)
-            }
-        }
-        .unavailable(entry.isUnavailable)
-        .widgetURL(URL(string: "myapp:///qada"))
+        .contentMarginsDisabledIfAvailable()
     }
 }
 
 // MARK: - Timeline Entry
+
+@available(iOS 16.0, *)
 struct QadaHomeScreenEntry: TimelineEntry, RedactableEntry {
     let date: Date
+    var phase: WidgetPhase?
     let totalRemaining: Int
     let totalCompleted: Int
-    let todayCompleted: Int
+    /// "Ramadan in 60 days", while Ramadan is ahead.
+    var ramadanLine: String?
+    var clock = WidgetClock(westernNumerals: true, timeZone: .current)
     var isUnavailable = false
 
-    var totalFasts: Int {
-        totalRemaining + totalCompleted
-    }
+    var totalFasts: Int { totalRemaining + totalCompleted }
 
-    var completionPercentage: Int {
-        guard totalFasts > 0 else { return 0 }
-        return Int((Double(totalCompleted) / Double(totalFasts)) * 100)
-    }
+    var state: QadaWidgetState { .of(remaining: totalRemaining, completed: totalCompleted) }
 
     var progress: Double {
-        guard totalFasts > 0 else { return 0 }
-        return Double(totalCompleted) / Double(totalFasts)
+        totalFasts > 0 ? Double(totalCompleted) / Double(totalFasts) : 0
+    }
+
+    /// The count drawn large and the words under it; a sentence that does
+    /// not start with the count, such as "بقي يومان للقضاء", shows alone.
+    var remaining: (figure: String?, caption: String) {
+        let caption = clock.count("widget_qada_remaining_caption", totalRemaining)
+        let figure = String(format: "%lld", locale: clock.locale, totalRemaining)
+        guard caption.hasPrefix(figure + " ") else { return (nil, caption) }
+        return (figure, String(caption.dropFirst(figure.count + 1)))
+    }
+
+    var madeUp: String {
+        clock.count("widget_qada_made_up", totalCompleted, totalFasts)
     }
 
     static var preview: QadaHomeScreenEntry {
-        QadaHomeScreenEntry(
-            date: Date(),
-            totalRemaining: 7,
-            totalCompleted: 2,
-            todayCompleted: 1
-        )
+        QadaHomeScreenEntry(date: Date(), totalRemaining: 7, totalCompleted: 2)
     }
 }
 
 // MARK: - Timeline Provider
+
+@available(iOS 16.0, *)
 struct QadaHomeScreenProvider: TimelineProvider {
     func placeholder(in context: Context) -> QadaHomeScreenEntry {
         QadaHomeScreenEntry.preview.markedUnavailable
     }
 
     func getSnapshot(in context: Context, completion: @escaping (QadaHomeScreenEntry) -> Void) {
-        completion(.real(createEntry(for: Date()), orUnavailable: .preview))
+        let day = WidgetDay.read()
+        completion(entry(at: Date(), day: day, summary: QadaDataService().getQadaSummary()))
     }
-    
+
+    // One read, redrawn at each sky change and city midnight; the app
+    // reloads the widget when a fast is recorded.
     func getTimeline(in context: Context, completion: @escaping (Timeline<QadaHomeScreenEntry>) -> Void) {
         if !context.isPreview { WidgetHeartbeat.stamp(kind: "QadaHomeScreen") }
-        let currentDate = Date()
-        let entry = QadaHomeScreenEntry.real(createEntry(for: currentDate), orUnavailable: .preview)
-
-        // Update widget every hour
-        let nextUpdateDate = Calendar.current.date(byAdding: .hour, value: 1, to: currentDate)!
-
-        let timeline = Timeline(entries: [entry], policy: .after(nextUpdateDate))
-        completion(timeline)
+        let day = WidgetDay.read()
+        let summary = QadaDataService().getQadaSummary()
+        let entries = day.redraws(from: Date()).map { entry(at: $0, day: day, summary: summary) }
+        completion(Timeline(entries: entries, policy: .atEnd))
     }
 
-    private func createEntry(for date: Date) -> QadaHomeScreenEntry? {
-        guard let summary = QadaDataService().getQadaSummary() else { return nil }
-
-        return QadaHomeScreenEntry(
-            date: date,
-            totalRemaining: summary.totalMissed,
-            totalCompleted: summary.totalCompleted,
-            todayCompleted: summary.todayCompleted
+    func entry(at date: Date, day: WidgetDay, summary: QadaSummary?) -> QadaHomeScreenEntry {
+        var entry = QadaHomeScreenEntry.real(
+            summary.map {
+                QadaHomeScreenEntry(date: date, totalRemaining: $0.totalMissed, totalCompleted: $0.totalCompleted)
+            },
+            orUnavailable: .preview
         )
+        entry.phase = day.phase(at: date)
+        entry.ramadanLine = day.occasionLine("ramadan", from: date)
+        entry.clock = day.clock
+        return entry
     }
 }
 
-// MARK: - Small Widget View
-struct SmallQadaView: View {
+// MARK: - Views
+
+@available(iOS 16.0, *)
+struct QadaHomeScreenEntryView: View {
     let entry: QadaHomeScreenEntry
-    @Environment(\.colorScheme) var colorScheme
-    @Environment(\.showsBackground) var showsBackground
+    @Environment(\.widgetFamily) private var family
 
     var body: some View {
-        VStack(spacing: 8) {
-            // Header
-            HStack {
-                Image(systemName: "arrow.circlepath")
-                    .foregroundStyle(NedaaColors.primary(for: colorScheme))
-                Text(NSLocalizedString("qada", comment: ""))
-                    .font(showsBackground ? .caption : .callout)
-                    .fontWeight(.semibold)
-            }
-
-            Spacer()
-
-            // Total Count
-            VStack(spacing: 4) {
-                Text("\(entry.totalRemaining)")
-                    .font(.system(size: showsBackground ? 40 : 48, weight: .bold))
-                    .foregroundStyle(NedaaColors.primary(for: colorScheme))
-                    .numericContentTransition()
-                    .accentableWidget()
-
-                Text(NSLocalizedString("remaining", comment: ""))
-                    .font(showsBackground ? .caption : .callout)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer()
-
-            // Today's progress and the record prompt
-            HStack(spacing: 6) {
-                if entry.todayCompleted > 0 {
-                    HStack(spacing: 4) {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(NedaaColors.success)
-                            .font(.caption2)
-                        Text("+\(entry.todayCompleted)")
-                            .font(.caption2)
-                            .fontWeight(.semibold)
-                    }
+        WidgetFace { ink in
+            switch family {
+            case .systemMedium:
+                WidgetSplit(ratio: 1.05, spacing: 16) {
+                    count(ink)
+                } trailing: {
+                    progress(ink).frame(maxHeight: .infinity, alignment: .center)
                 }
-
-                QadaRecordMark(font: .caption2)
+            case .systemLarge:
+                VStack(alignment: .leading, spacing: 16) {
+                    // Grows past 126 pt with the text size, so no line shrinks.
+                    count(ink).frame(minHeight: 126).fixedSize(horizontal: false, vertical: true)
+                    progress(ink)
+                    Spacer(minLength: 0)
+                }
+            default:
+                count(ink)
             }
         }
-        .padding()
-        .accessibilityElement(children: .combine)
+        .unavailable(entry.isUnavailable)
+        .widgetURL(URL(string: "myapp:///qada"))
     }
-}
 
-// MARK: - Medium Widget View
-struct MediumQadaView: View {
-    let entry: QadaHomeScreenEntry
-    @Environment(\.colorScheme) var colorScheme
-    
-    var body: some View {
-        HStack(spacing: 16) {
-            // Left side - Summary
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Image(systemName: "arrow.circlepath")
-                        .foregroundStyle(NedaaColors.primary(for: colorScheme))
-                    Text(NSLocalizedString("qadaTracker", comment: ""))
-                        .font(.caption)
-                        .fontWeight(.semibold)
+    /// The fasts left, or the done or empty notice when none are.
+    @ViewBuilder
+    private func count(_ ink: WidgetInk) -> some View {
+        if entry.state == .counting {
+            let remaining = entry.remaining
+            VStack(alignment: .leading, spacing: 0) {
+                if let figure = remaining.figure {
+                    Text(figure)
+                        .font(WidgetType.figureLarge)
+                        .foregroundStyle(ink.accentText)
+                        .minimumScaleFactor(0.5)
+                        .padding(.top, 4)
+                    Text(remaining.caption)
+                        .font(WidgetType.detail)
+                        .foregroundStyle(ink.inkMutedOnSky)
+                } else {
+                    Text(remaining.caption)
+                        .font(WidgetType.figureSmall)
+                        .foregroundStyle(ink.accentText)
+                        .lineLimit(3)
+                        .padding(.top, 4)
                 }
-                
-                Spacer()
-                
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("\(entry.totalRemaining)")
-                        .font(.system(size: 36, weight: .bold))
-                        .foregroundStyle(NedaaColors.primary(for: colorScheme))
-                        .numericContentTransition()
-                        .accentableWidget()
-
-                    Text(NSLocalizedString("fastsRemaining", comment: ""))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("\(entry.totalCompleted)")
-                        .font(.title3)
-                        .fontWeight(.bold)
-                        .foregroundStyle(NedaaColors.success)
-
-                    Text(NSLocalizedString("completed", comment: ""))
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-                
-                Spacer()
-                
-                HStack(spacing: 8) {
-                    if entry.todayCompleted > 0 {
-                        HStack(spacing: 4) {
-                            Image(systemName: "checkmark.circle.fill")
-                                .foregroundStyle(NedaaColors.success)
-                                .font(.caption)
-
-                            Text(String(format: NSLocalizedString("completedToday", comment: ""), entry.todayCompleted))
-                                .font(.caption)
-                                .fontWeight(.semibold)
-                        }
-                    }
-
-                    QadaRecordMark(font: .caption)
-                }
+                Spacer(minLength: 0)
+                WidgetFooter(parts: [entry.ramadanLine ?? ""], ink: ink)
             }
+            .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
-
-            Divider()
-
-            // Right side - Progress visualization
-            VStack(alignment: .leading, spacing: 12) {
-                Text(NSLocalizedString("progress", comment: ""))
-                    .font(.caption)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(.secondary)
-
-                // Circular progress or percentage
-                VStack(spacing: 8) {
-                    // Large percentage
-                    Text("\(entry.completionPercentage)%")
-                        .font(.system(size: 32, weight: .bold))
-                        .foregroundStyle(NedaaColors.primary(for: colorScheme))
-
-                    // Progress bar
-                    GeometryReader { geometry in
-                        ZStack(alignment: .leading) {
-                            Rectangle()
-                                .fill(Color.secondary.opacity(0.2))
-
-                            Rectangle()
-                                .fill(NedaaColors.primary(for: colorScheme))
-                                .frame(width: geometry.size.width * entry.progress)
-                        }
-                    }
-                    .frame(height: 8)
-                    .clipShape(Capsule())
-
-                    // Label
-                    Text(NSLocalizedString("complete", comment: ""))
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+        } else {
+            let done = entry.state == .done
+            VStack(alignment: .leading, spacing: 0) {
+                if done {
+                    WidgetGlyph(name: .check, size: 26).foregroundStyle(ink.accent)
+                }
+                Spacer(minLength: 0)
+                Text(LocalizedStringKey(done ? "widget_qada_zero" : "widget_qada_empty"))
+                    .font(WidgetType.noticeTitle)
+                    .foregroundStyle(ink.ink)
+                if done {
+                    Text(LocalizedStringKey("widget_qada_zero_body"))
+                        .font(WidgetType.noticeBody)
+                        .foregroundStyle(ink.inkMutedOnSky)
+                        .padding(.top, 4)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding()
-        .accessibilityElement(children: .combine)
     }
-}
 
-// MARK: - Large Widget View
-struct LargeQadaView: View {
-    let entry: QadaHomeScreenEntry
-    @Environment(\.colorScheme) var colorScheme
-    @Environment(\.showsBackground) var showsBackground
-    
-    var body: some View {
-        VStack(spacing: 16) {
-            // Header
-            HStack {
-                Image(systemName: "arrow.circlepath")
-                    .font(.title2)
-                    .foregroundStyle(NedaaColors.primary(for: colorScheme))
-                
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(NSLocalizedString("qadaTracker", comment: ""))
-                        .font(.headline)
-                        .fontWeight(.bold)
-
-                    Text(NSLocalizedString("missedFasts", comment: ""))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                
-                Spacer()
-
-                HStack(spacing: 8) {
-                    if entry.todayCompleted > 0 {
-                        HStack(spacing: 4) {
-                            Text("+\(entry.todayCompleted)")
-                                .font(.caption)
-                                .fontWeight(.bold)
-                            Image(systemName: "checkmark.circle.fill")
-                                .foregroundStyle(NedaaColors.success)
-                                .font(.caption)
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(showsBackground ? NedaaColors.success.opacity(0.2) : Color.clear)
-                        .clipShape(Capsule())
-                    }
-
-                    QadaRecordMark(font: .caption)
-                }
+    /// How many are made up of all recorded.
+    @ViewBuilder
+    private func progress(_ ink: WidgetInk) -> some View {
+        if entry.totalFasts > 0 {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(entry.madeUp)
+                    .font(WidgetType.detailStrong)
+                    .foregroundStyle(ink.ink)
+                    .minimumScaleFactor(0.7)
+                WidgetBar(value: entry.progress, ink: ink)
             }
-
-            // Summary Stats
-            HStack(spacing: 16) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("\(entry.totalRemaining)")
-                        .font(.system(size: 40, weight: .bold))
-                        .foregroundStyle(NedaaColors.primary(for: colorScheme))
-                        .numericContentTransition()
-                        .accentableWidget()
-
-                    Text(NSLocalizedString("remaining", comment: ""))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding()
-                .background(showsBackground ? NedaaColors.primary(for: colorScheme).opacity(0.1) : Color.clear)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("\(entry.totalCompleted)")
-                        .font(.system(size: 40, weight: .bold))
-                        .foregroundStyle(NedaaColors.success)
-
-                    Text(NSLocalizedString("completed", comment: ""))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding()
-                .background(showsBackground ? NedaaColors.success.opacity(0.1) : Color.clear)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-            }
-            
-            Divider()
-
-            // Progress visualization
-            VStack(spacing: 12) {
-                // Progress bar
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text(NSLocalizedString("progress", comment: ""))
-                            .font(.caption)
-                            .fontWeight(.semibold)
-                            .foregroundStyle(.secondary)
-
-                        Spacer()
-
-                        Text("\(entry.completionPercentage)%")
-                            .font(.caption)
-                            .fontWeight(.bold)
-                            .foregroundStyle(NedaaColors.primary(for: colorScheme))
-                    }
-
-                    GeometryReader { geometry in
-                        ZStack(alignment: .leading) {
-                            Rectangle()
-                                .fill(Color.secondary.opacity(0.2))
-
-                            Rectangle()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [
-                                            NedaaColors.primary(for: colorScheme),
-                                            NedaaColors.primary(for: colorScheme).opacity(0.7)
-                                        ],
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
-                                )
-                                .frame(width: geometry.size.width * entry.progress)
-                        }
-                    }
-                    .frame(height: 12)
-                    .clipShape(Capsule())
-                }
-
-                // Stats
-                HStack(spacing: 16) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(NSLocalizedString("totalFasts", comment: ""))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-
-                        Text("\(entry.totalFasts)")
-                            .font(.title3)
-                            .fontWeight(.bold)
-                    }
-
-                    Spacer()
-
-                    if entry.todayCompleted > 0 {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(NSLocalizedString("todayProgress", comment: ""))
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-
-                            HStack(spacing: 4) {
-                                Text("+\(entry.todayCompleted)")
-                                    .font(.title3)
-                                    .fontWeight(.bold)
-                                    .foregroundStyle(NedaaColors.success)
-
-                                Image(systemName: "checkmark.circle.fill")
-                                    .foregroundStyle(NedaaColors.success)
-                            }
-                        }
-                    }
-                }
-            }
-            .padding()
-            .background(showsBackground ? Color.secondary.opacity(0.05) : Color.clear)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-
-            Spacer()
+            .lineLimit(1)
         }
-        .padding()
-        .accessibilityElement(children: .combine)
-    }
-}
-
-// MARK: - Supporting Views
-
-// MARK: - Previews
-#if swift(>=5.9)
-@available(iOS 17.0, *)
-#Preview("Small", as: .systemSmall) {
-    QadaHomeScreen()
-} timeline: {
-    QadaHomeScreenEntry.preview
-}
-
-@available(iOS 17.0, *)
-#Preview("Medium", as: .systemMedium) {
-    QadaHomeScreen()
-} timeline: {
-    QadaHomeScreenEntry.preview
-}
-
-@available(iOS 17.0, *)
-#Preview("Large", as: .systemLarge) {
-    QadaHomeScreen()
-} timeline: {
-    QadaHomeScreenEntry.preview
-}
-#endif
-
-/// The "+1" prompt; a tap on the widget opens Qada, where the app records it.
-private struct QadaRecordMark: View {
-    let font: Font
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        Label("+1", systemImage: "plus.circle.fill")
-            .font(font.weight(.bold))
-            .foregroundStyle(NedaaColors.primary(for: colorScheme))
-            .accessibilityHidden(true)
     }
 }

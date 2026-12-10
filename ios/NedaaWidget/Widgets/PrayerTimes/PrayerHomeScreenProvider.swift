@@ -220,7 +220,7 @@ extension PrayerHomeScreenEntry {
     }
 }
 
-@available(iOS 17.0, *)
+@available(iOS 16.0, *)
 struct WidgetContext {
     let config: WidgetConfig
     let occasions: [ImportantDayItem]
@@ -236,6 +236,7 @@ struct WidgetContext {
         )
     }
 
+    @available(iOS 17.0, *)
     func apply(to entry: PrayerHomeScreenEntry) -> PrayerHomeScreenEntry {
         var entry = entry
         let clock = WidgetClock(westernNumerals: config.useWesternNumerals, timeZone: timeZone)

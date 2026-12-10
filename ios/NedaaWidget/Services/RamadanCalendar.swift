@@ -74,3 +74,74 @@ enum RamadanCalendar {
         return offset
     }
 }
+
+/// The Imsak and Maghrib a Ramadan moment counts between.
+struct RamadanTimes: Equatable {
+    /// The day's Imsak and Maghrib.
+    let imsak: Date?
+    let iftar: Date?
+    /// The next day's Imsak; nil when that day is not in Ramadan.
+    let nextImsak: Date?
+    /// After the month's last Iftar, with no Suhoor ahead.
+    let ended: Bool
+
+    /// Iftar counts down from Imsak to Maghrib; Suhoor counts down otherwise.
+    func fasting(at date: Date) -> Bool {
+        guard let imsak, let iftar else { return false }
+        return date >= imsak && date < iftar
+    }
+
+    /// The moment the figure counts down to.
+    func target(at date: Date) -> Date? {
+        if fasting(at: date) { return iftar }
+        if let imsak, date < imsak { return imsak }
+        return nextImsak
+    }
+}
+
+extension RamadanCalendar {
+    /// Imsak on the three days a 26-hour timeline can reach, from `read`.
+    static func imsaks(from date: Date, calendar: Calendar, read: (Date) -> Date?) -> [Date] {
+        (0..<3).compactMap { calendar.date(byAdding: .day, value: $0, to: date).flatMap(read) }
+    }
+
+    /// The times at `date`, from the Imsaks and Maghribs read for the timeline.
+    static func times(
+        at date: Date, imsaks: [Date], maghribs: [Date], window: RamadanWindow?, calendar: Calendar
+    ) -> RamadanTimes {
+        let iftar = maghribs.first { calendar.isDate($0, inSameDayAs: date) }
+        let next = calendar.date(byAdding: .day, value: 1, to: date) ?? date
+        let lastDay = day(date, window: window, calendar: calendar) != nil
+            && day(next, window: window, calendar: calendar) == nil
+        return RamadanTimes(
+            imsak: imsaks.first { calendar.isDate($0, inSameDayAs: date) },
+            iftar: iftar,
+            nextImsak: lastDay ? nil : imsaks.first { calendar.isDate($0, inSameDayAs: next) },
+            ended: lastDay && iftar.map { date >= $0 } == true
+        )
+    }
+
+    /// A Ramadan timeline's redraws: the sky's, plus each Imsak and Maghrib.
+    static func timeline(
+        from now: Date, times: [NamedTime], imsaks: [Date], window: RamadanWindow?, calendar: Calendar
+    ) -> [Date] {
+        let maghribs = times.filter { $0.name == "maghrib" }.map(\.date)
+        return counted(
+            WidgetPhase.redraws(from: now, adding: imsaks + maghribs, times: times, calendar: calendar),
+            imsaks: imsaks, maghribs: maghribs, window: window, calendar: calendar
+        )
+    }
+
+    /// The redraws up to the first Ramadan moment with nothing to count to,
+    /// so no entry inside Ramadan draws the face for outside it.
+    static func counted(
+        _ dates: [Date], imsaks: [Date], maghribs: [Date], window: RamadanWindow?, calendar: Calendar
+    ) -> [Date] {
+        let gap = dates.dropFirst().firstIndex { date in
+            let times = times(at: date, imsaks: imsaks, maghribs: maghribs, window: window, calendar: calendar)
+            return day(date, window: window, calendar: calendar) != nil
+                && times.target(at: date) == nil && !times.ended
+        }
+        return gap.map { Array(dates[..<$0]) } ?? dates
+    }
+}

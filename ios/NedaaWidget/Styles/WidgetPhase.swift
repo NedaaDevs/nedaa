@@ -53,6 +53,27 @@ enum WidgetPhase: String, CaseIterable {
         return line.until > now ? line.until : nil
     }
 
+    /// Now, then each sky change, city midnight and `extra` moment until `end`,
+    /// at most 26 hours ahead.
+    static func redraws(
+        from now: Date, until end: Date? = nil, adding extra: [Date] = [], times: [NamedTime], calendar: Calendar
+    ) -> [Date] {
+        let horizon = min(end ?? .distantFuture, now.addingTimeInterval(26 * 3600))
+        var dates: Set<Date> = [now]
+        var cursor = now
+        while let next = nextStart(after: cursor, times: times), next <= horizon {
+            dates.insert(next)
+            cursor = next
+        }
+        var midnight = calendar.startOfDay(for: now)
+        while let next = calendar.date(byAdding: .day, value: 1, to: midnight), next <= horizon {
+            dates.insert(next)
+            midnight = next
+        }
+        dates.formUnion(extra.filter { $0 > now && $0 <= horizon })
+        return dates.sorted()
+    }
+
     /// The design-system sky the phase draws. Day and night share the plain sky.
     var sky: WidgetDesignTokens.Sky {
         switch self {
