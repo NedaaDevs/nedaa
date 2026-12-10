@@ -125,7 +125,8 @@ export type QadaState = {
 
   // Actions
   loadData: () => Promise<void>;
-  addMissed: (count: number, notes?: string) => Promise<boolean>;
+  /** Owes `count` more days, named by a note or by the Hijri year of their Ramadan. */
+  addMissed: (count: number, notes?: string, ramadanYear?: number) => Promise<boolean>;
   updateSettings: (
     settings: Partial<Omit<QadaSettings, "id" | "created_at" | "updated_at">>
   ) => Promise<boolean>;
@@ -246,11 +247,11 @@ export const useQadaStore = create<QadaState>()(
         /**
          * Add missed fasts
          */
-        addMissed: async (count: number, notes?: string) => {
+        addMissed: async (count: number, notes?: string, ramadanYear?: number) => {
           try {
             set({ isLoading: true, hasError: false, errorMessage: "" });
 
-            const success = await QadaDB.addMissedFasts(count, notes);
+            const success = await QadaDB.addMissedFasts(count, notes, ramadanYear);
             if (success) {
               const state = get();
               set({

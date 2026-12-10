@@ -9,6 +9,7 @@ import { renderRouter, screen } from "expo-router/testing-library";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { AddBatchSheet } from "@/components/Qada/AddBatchSheet";
+import { ACTIONSHEET_PART } from "@/components/ui/actionsheet";
 import { screenGutterWidth } from "@/components/ui/screen-content";
 import { SECTION_PART } from "@/components/ui/section";
 import { A11Y_ACTION } from "@/constants/Accessibility";
@@ -135,6 +136,10 @@ const heroLabel = (count: number) => t("a11y.qada.daysLeft", { count });
 /** A stored instant as the mocked Hijri calendar writes it: the UTC day of month 2. */
 const hijriDayOf = (iso: string) => `${new Date(iso).getUTCDate()} ${t("hijriMonths.1")}`;
 
+const ramadan = (year: number) => t("qada.ramadanOf", { year });
+const submitButton = (days: number) =>
+  screen.getByRole("button", { name: t("qada.addBatch.add", { count: days }) });
+
 const undoButton = () => screen.queryByRole("button", { name: t("athkar.session.undo") });
 const recordButton = () => screen.getByRole("button", { name: t("qada.home.recordFast") });
 
@@ -224,7 +229,7 @@ describe("Qada home", () => {
 
     await userEvent.press(recordButton());
 
-    expect(screen.getByText(t("qada.home.done.title"))).toBeTruthy();
+    expect(screen.getByRole("header", { name: t("qada.home.done.title") })).toBeTruthy();
     expect(undoButton()).toBeTruthy();
     expect(announce).toHaveBeenLastCalledWith(t("a11y.qada.recordedFrom", { name: LAST.notes }));
 
@@ -568,32 +573,86 @@ describe("Qada home", () => {
     seed([], { missed: 0, completed: 0 });
     await renderHome();
 
-    expect(screen.getByText(t("qada.home.empty.title"))).toBeTruthy();
+    expect(screen.getByRole("header", { name: t("qada.home.empty.title") })).toBeTruthy();
     expect(screen.getByText(t("qada.home.empty.body"))).toBeTruthy();
     expect(screen.queryByRole("button", { name: t("qada.home.recordFast") })).toBeNull();
     expect(screen.getAllByRole("button", { name: t("qada.home.empty.add") })).toHaveLength(1);
 
     await userEvent.press(screen.getByRole("button", { name: t("qada.home.empty.add") }));
 
-    expect(screen.getByText(t("qada.addBatch.title"))).toBeTruthy();
+    expect(screen.getByText(t("qada.addBatch.missedDays"))).toBeTruthy();
   });
 
-  it("adds a batch from the sheet, with a quick size and a note", async () => {
+  it("names the latest Ramadan that has begun unless another is chosen", async () => {
     seed([], { missed: 0, completed: 0 });
     await renderHome();
     await userEvent.press(screen.getByRole("button", { name: t("qada.home.empty.add") }));
 
-    await userEvent.press(screen.getByRole("button", { name: t("qada.days", { count: 3 }) }));
-    expect(
-      screen.getByRole("button", { name: t("qada.days", { count: 3 }) }).props.accessibilityState
-    ).toMatchObject({ selected: true });
-    await userEvent.press(screen.getByRole("button", { name: opensWith(t("qada.addBatch.note")) }));
+    // The mocked calendar is in Safar 1448, so Ramadan 1447 is the latest begun.
+    expect(screen.getByRole("radio", { name: ramadan(1447) })).toBeSelected();
+    expect(screen.getByRole("radio", { name: ramadan(1446) })).not.toBeSelected();
+    await userEvent.press(screen.getByRole("radio", { name: t("qada.days", { count: 30 }) }));
+    await userEvent.press(submitButton(30));
+
+    expect(addMissed).toHaveBeenCalledWith(30, undefined, 1447);
+  });
+
+  it("names the Ramadan before it when that one is chosen", async () => {
+    seed([], { missed: 0, completed: 0 });
+    await renderHome();
+    await userEvent.press(screen.getByRole("button", { name: t("qada.home.empty.add") }));
+
+    await userEvent.press(screen.getByRole("radio", { name: ramadan(1446) }));
+    await userEvent.press(submitButton(1));
+
+    expect(addMissed).toHaveBeenCalledWith(1, undefined, 1446);
+  });
+
+  it("names a batch in the reader's own words under Other", async () => {
+    seed([], { missed: 0, completed: 0 });
+    await renderHome();
+    await userEvent.press(screen.getByRole("button", { name: t("qada.home.empty.add") }));
+    expect(screen.queryByLabelText(t("qada.notes"))).toBeNull();
+
+    await userEvent.press(screen.getByRole("radio", { name: t("qada.days", { count: 3 }) }));
+    expect(screen.getByRole("radio", { name: t("qada.days", { count: 3 }) })).toBeSelected();
+    await userEvent.press(screen.getByRole("radio", { name: t("qada.addBatch.otherRamadan") }));
     const note = screen.getByLabelText(t("qada.notes"));
     expect(StyleSheet.flatten(note.props.style).minHeight).toBeGreaterThanOrEqual(MIN_TARGET);
     await userEvent.type(note, "Travel");
-    await userEvent.press(screen.getByRole("button", { name: t("qada.addBatch.submit") }));
+    await userEvent.press(submitButton(3));
 
     expect(addMissed).toHaveBeenCalledWith(3, "Travel");
+  });
+
+  // A keyboard raises only the sheet's foot: on a short screen it covers the body's end.
+  it("keeps the note field and the add button in the sheet's foot, above a keyboard", async () => {
+    seed([], { missed: 0, completed: 0 });
+    await renderHome();
+    await userEvent.press(screen.getByRole("button", { name: t("qada.home.empty.add") }));
+    await userEvent.press(screen.getByRole("radio", { name: t("qada.addBatch.otherRamadan") }));
+
+    const foot = screen.getByTestId(ACTIONSHEET_PART.FOOTER);
+    expect(
+      within(foot).getByRole("button", { name: t("qada.addBatch.add", { count: 1 }) })
+    ).toBeTruthy();
+    expect(within(foot).getByLabelText(t("qada.notes"))).toBeTruthy();
+  });
+
+  it("offers three, seven and thirty days as quick sizes", async () => {
+    seed([], { missed: 0, completed: 0 });
+    await renderHome();
+    await userEvent.press(screen.getByRole("button", { name: t("qada.home.empty.add") }));
+
+    // The stepper shares the name; the quick sizes are the choice among them.
+    const [sizes] = screen
+      .getAllByLabelText(t("qada.addBatch.days"))
+      .filter((element) => element.props.accessibilityRole === "radiogroup");
+    expect(
+      within(sizes)
+        .getAllByRole("radio")
+        .map((chip) => chip.props.accessibilityLabel)
+    ).toEqual([3, 7, 30].map((count) => t("qada.days", { count })));
   });
 
   it("adds one batch however fast the button is pressed", async () => {
@@ -603,7 +662,7 @@ describe("Qada home", () => {
     await renderHome();
     await userEvent.press(screen.getByRole("button", { name: t("qada.home.empty.add") }));
 
-    const submit = screen.getByRole("button", { name: t("qada.addBatch.submit") });
+    const submit = submitButton(1);
     await userEvent.press(submit);
     await userEvent.press(submit);
     await act(async () => finish(true));
@@ -833,6 +892,13 @@ describe("Qada batches", () => {
     expect(screen.queryByText(t("qada.history.loadFailed.title"))).toBeNull();
   });
 
+  it("names a batch by its Ramadan in the reader's language", async () => {
+    seed([row({ id: 4, count: 30, ramadan_year: 1446 })], { missed: 30, completed: 0 });
+    await renderBatches();
+
+    expect(screen.getByRole("button", { name: opensWith(ramadan(1446)) })).toBeTruthy();
+  });
+
   it("lists every batch, oldest first, and opens an open one's actions", async () => {
     seed([DONE, NEWER, OLDER], { missed: 5, completed: 2 });
     await renderBatches();
@@ -954,7 +1020,7 @@ describe("the add sheet", () => {
         </ThemeProvider>
       </SafeAreaProvider>
     );
-    const submit = screen.getByRole("button", { name: t("qada.addBatch.submit") });
+    const submit = submitButton(1);
 
     await userEvent.press(submit);
     await userEvent.press(submit);
@@ -971,11 +1037,11 @@ describe("the add sheet", () => {
       </SafeAreaProvider>
     );
     const { rerender } = await render(sheet(true));
-    await userEvent.press(screen.getByRole("button", { name: t("qada.addBatch.submit") }));
+    await userEvent.press(submitButton(1));
 
     await act(() => rerender(sheet(false)));
     await act(() => rerender(sheet(true)));
-    await userEvent.press(screen.getByRole("button", { name: t("qada.addBatch.submit") }));
+    await userEvent.press(submitButton(1));
 
     expect(addMissed).toHaveBeenCalledTimes(2);
   });

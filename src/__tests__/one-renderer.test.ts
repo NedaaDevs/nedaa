@@ -68,6 +68,13 @@ const ONE_RENDERER: readonly Rule[] = [
     drawsWith: /\buseAlarmOn\(/,
     home: "hooks/useAlarmOn.ts",
   },
+  // The add sheet's choices and every batch row name a Ramadan.
+  {
+    concept: "a Ramadan's name",
+    shows: /\buseRamadanName\b|qada\.ramadanOf/,
+    drawsWith: /\buseRamadanName\(/,
+    home: "hooks/useRamadanName.ts",
+  },
   // The switch and the Settings › Alarms city gate both ask if one is armed.
   {
     concept: "whether a real alarm is armed",

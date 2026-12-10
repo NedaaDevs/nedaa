@@ -18,8 +18,6 @@ import locationStore from "@/stores/location";
 import prayerTimesStore from "@/stores/prayerTimes";
 import { clearTransientSchedulingState } from "@/stores/notificationTransientState";
 
-// Services
-
 // Types
 import {
   AthkarNotificationSettings,

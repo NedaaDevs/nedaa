@@ -463,6 +463,31 @@ describe("Qada settings date picker", () => {
     expect(screen.queryByTestId("date-picker")).toBeNull();
   });
 
+  // The stored date lags a write in flight; the latest pick is what must land.
+  it("writes the stored date back when it is picked while another date is saving", async () => {
+    const stored = new Date(2099, 2, 5, 12);
+    const other = new Date(2099, 2, 9, 12);
+    holdCustomDate(stored.toISOString());
+    let finish: (written: boolean) => void = () => {};
+    mockQada.updateSettings.mockImplementationOnce(
+      () => new Promise<boolean>((resolve) => (finish = resolve))
+    );
+    await renderScreen();
+
+    await openPicker(userEvent.setup());
+    await turn(other);
+    await userEvent.press(confirm()!);
+    await openPicker(userEvent.setup());
+    await turn(stored);
+    await userEvent.press(confirm()!);
+    await act(async () => finish(true));
+
+    expect(writtenDates()).toEqual([
+      [{ custom_date: other.toISOString() }],
+      [{ custom_date: stored.toISOString() }],
+    ]);
+  });
+
   it("closes the picker and drops the turned wheel when the reminder type changes", async () => {
     await renderScreen();
     await userEvent.press(dateRow(t("qada.selectDate")));

@@ -26,12 +26,25 @@ jest.mock("@/stores/location", () => ({
 jest.mock("@/stores/app", () => ({
   useAppStore: { getState: () => ({ hijriDaysOffset: 0 }) },
 }));
+const mockLogError = jest.fn();
+jest.mock("@/utils/appLogger", () => ({
+  AppLogger: {
+    create: () => ({
+      i: jest.fn(),
+      w: jest.fn(),
+      e: (...args: unknown[]) => mockLogError(...args),
+    }),
+  },
+}));
 // What the Qada tables hold; a run reads it when its turn comes.
-const mockStored = { settings: null as QadaSettings | null, remaining: 4 };
+const mockStored = { settings: null as QadaSettings | null, remaining: 4, readFails: false };
 jest.mock("@/services/qada-db", () => ({
   QadaDB: {
     getSettings: async () => mockStored.settings,
-    getRemainingCount: async () => mockStored.remaining,
+    getRemainingCount: async () => {
+      if (mockStored.readFails) throw new Error("read failed");
+      return mockStored.remaining;
+    },
   },
 }));
 
@@ -56,7 +69,7 @@ const run = () => scheduleQadaNotifications((k) => k, NOTIFICATION_SETTINGS);
 describe("qada reminder runs", () => {
   let events: string[];
   beforeEach(() => {
-    Object.assign(mockStored, { settings: SETTINGS, remaining: 4 });
+    Object.assign(mockStored, { settings: SETTINGS, remaining: 4, readFails: false });
     events = [];
     getAll.mockImplementation(async () => {
       events.push("cancel");
@@ -68,6 +81,20 @@ describe("qada reminder runs", () => {
       events.push("book");
       return { success: true };
     });
+  });
+
+  // The log file is what a shared report carries; the console reaches no one.
+  it("leaves the reminder booked when the count cannot be read, and logs why", async () => {
+    mockStored.readFails = true;
+
+    await run();
+
+    expect(events).toEqual([]);
+    expect(mockLogError).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.any(String),
+      expect.objectContaining({ message: "read failed" })
+    );
   });
 
   it("never overlap, so two callers cannot both cancel before either books", async () => {

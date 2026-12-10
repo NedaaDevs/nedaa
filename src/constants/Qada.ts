@@ -22,7 +22,10 @@ export const QADA_LEAD_DAYS = { WEEK: 7, TWO_WEEKS: 14, MONTH: 30, TWO_MONTHS: 6
 export type QadaLeadDays = (typeof QADA_LEAD_DAYS)[keyof typeof QADA_LEAD_DAYS];
 
 /** One-tap sizes in the add sheet. */
-export const QADA_QUICK_DAYS = [1, 3, 7] as const;
+export const QADA_QUICK_DAYS = [3, 7, 30] as const;
+
+/** The add sheet's choice beside the two recent Ramadans: a name in the reader's own words. */
+export const QADA_OTHER_RAMADAN = "other" as const;
 
 /** Recorded days the history lists. */
 export const QADA_HISTORY_LIMIT = 60;
