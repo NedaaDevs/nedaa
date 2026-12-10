@@ -257,6 +257,27 @@ describe("PrayerGrid", () => {
     expect(cards()[0]).toBe(label("2026-09-24", PRAYER_ID.FAJR, true));
   });
 
+  // The header's dates turn at midnight, and the cards turn with them: the new
+  // day's prayers wait ahead, not dimmed as passed. The store has not rolled yet.
+  it("turns the cards to the new date after midnight, Fajr next", async () => {
+    const thursday = day("2026-09-24");
+    const tonight = "2026-09-24T19:24:00.000Z";
+    jest.useFakeTimers({ now: new Date("2026-09-24T01:00:00.000Z") });
+    usePrayerTimesStore.setState({
+      yesterdayTimings: null,
+      todayTimings: day("2026-09-23"),
+      tomorrowTimings: { ...thursday, timings: { ...thursday.timings, [PRAYER_ID.ISHA]: tonight } },
+    });
+    await renderWithTheme(<PrayerGrid onSelect={jest.fn()} />);
+    const ishaTonight = i18n.t("a11y.today.prayerCard", {
+      prayer: i18n.t(`prayerTimes.${PRAYER_ID.ISHA}`),
+      time: formatPrayerTime(tonight, "UTC", { locale: AppLocale.EN, use24HourTime: false }),
+    });
+
+    expect(cards()[0]).toBe(label("2026-09-24", PRAYER_ID.FAJR, true));
+    expect(cards()[4]).toBe(ishaTonight);
+  });
+
   it("calls nothing next once Isha is in, with no tomorrow stored", async () => {
     const { rendered } = renderAt("2026-09-23", "22:00");
     await rendered;

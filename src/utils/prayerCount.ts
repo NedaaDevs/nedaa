@@ -4,7 +4,7 @@ import { COUNT_AXIS } from "@/constants/Countdown";
 import type { PrayerId } from "@/constants/Prayer";
 import { PRAYER_CARD_STATE } from "@/constants/PrayerCard";
 import { prayersIn, secondsFrom, type CountSettings, type FocusCount } from "@/utils/focusCount";
-import { prayerDayAt, storedDayList, type StoredDays } from "@/utils/phase";
+import { cardDayAt, storedDayList, type StoredDays } from "@/utils/phase";
 import { prayerCards } from "@/utils/prayerCards";
 
 /** One prayer's figure, to or from the time its Today card shows. */
@@ -15,10 +15,11 @@ export const prayerCount = (
   settings: CountSettings,
   flipped: boolean
 ): FocusCount | null => {
-  const shown = prayerDayAt(now, days);
+  const shown = cardDayAt(now, days);
   if (!shown) return null;
   const stored = storedDayList(days);
-  const { cards } = prayerCards(shown, now, stored[stored.indexOf(shown) + 1]);
+  const at = stored.indexOf(shown);
+  const { cards } = prayerCards(shown, now, stored[at + 1], stored[at - 1]);
   const card = cards.find((each) => each.id === id);
   if (!card) return null;
   const cardTime = parseISO(card.time).getTime();

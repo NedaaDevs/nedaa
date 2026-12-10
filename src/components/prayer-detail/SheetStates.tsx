@@ -8,7 +8,7 @@ import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 import { PRAYER_ID, type PrayerId } from "@/constants/Prayer";
 import { STATE_PANEL_KIND, STATE_PANEL_VARIANT, type StatePanelKind } from "@/constants/StatePanel";
-import { useShownDay } from "@/hooks/useShownDay";
+import { useCardDay } from "@/hooks/useCardDay";
 import { prayerNameKey } from "@/utils/prayerName";
 import { isFridayInTimeZone } from "@/utils/weekdayTimeZone";
 
@@ -32,7 +32,7 @@ type StateProps = { prayerId: PrayerId; kind: StatePanelKind; onRetry?: () => vo
 /** A state panel under the chosen prayer's name; reader focus lands on it. */
 const SheetState = ({ prayerId, kind, onRetry }: StateProps) => {
   const { t } = useTranslation();
-  const { day } = useShownDay();
+  const { day } = useCardDay();
   // Jumu'ah only when the stored day says Friday; with no day, the plain name.
   const dhuhr = day?.timings[PRAYER_ID.DHUHR];
   const friday = !!day && !!dhuhr && isFridayInTimeZone(parseISO(dhuhr), day.timezone);

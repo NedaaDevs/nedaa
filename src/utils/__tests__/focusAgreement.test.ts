@@ -4,7 +4,7 @@ import { OTHER_TIMING, PRAYER_ID, type PrayerId } from "@/constants/Prayer";
 import { PRAYER_CARD_STATE } from "@/constants/PrayerCard";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 import { focusCount, type CountSettings } from "@/utils/focusCount";
-import { prayerDayAt, storedDayList, type StoredDays } from "@/utils/phase";
+import { cardDayAt, prayerDayAt, storedDayList, type StoredDays } from "@/utils/phase";
 import { prayerCards } from "@/utils/prayerCards";
 import { prayerCount } from "@/utils/prayerCount";
 import { rhythmLine } from "@/utils/rhythm";
@@ -36,11 +36,19 @@ const daysWithIsha = (isha: string): StoredDays => ({
 const OFF: CountSettings = { seconds: false };
 const momentOf = (iso: string) => new Date(`${iso}:00.000Z`);
 
-/** The prayer day Today shows at `now`, and the stored day after it. */
+/** The stored day the timeline shows at `now` (Fajr to Fajr), and the day after it. */
 const shownAt = (now: Date, days: StoredDays) => {
   const shown = prayerDayAt(now, days)!;
   const stored = storedDayList(days);
   return { shown, following: stored[stored.indexOf(shown) + 1] ?? null };
+};
+
+/** Today's cards at `now`: they follow the date, so they turn at midnight. */
+const cardsAt = (now: Date, days: StoredDays) => {
+  const shown = cardDayAt(now, days)!;
+  const stored = storedDayList(days);
+  const at = stored.indexOf(shown);
+  return prayerCards(shown, now, stored[at + 1] ?? null, stored[at - 1] ?? null);
 };
 
 /** What each view puts first at `now`: countdown, lead card, timeline. */
@@ -48,7 +56,7 @@ const leadsAt = (iso: string, days: StoredDays) => {
   const now = momentOf(iso);
   const { shown, following } = shownAt(now, days);
   const count = focusCount(now, days, OFF, false)!;
-  const { lead } = prayerCards(shown, now, following);
+  const { lead } = cardsAt(now, days);
   const line = rhythmLine(shown, now, following);
   return {
     countdown: [count.named.id, count.current] as [PrayerId, boolean],
@@ -87,8 +95,7 @@ describe("a prayer's own figure agrees with Today", () => {
 
   it.each(MOMENTS)("on the time each card shows in %s", (_name, isha, iso) => {
     const [now, days] = [momentOf(iso), daysWithIsha(isha)];
-    const { shown, following } = shownAt(now, days);
-    const { cards } = prayerCards(shown, now, following);
+    const { cards } = cardsAt(now, days);
 
     for (const card of cards) {
       const own = prayerCount(card.id, now, days, OFF, false);

@@ -5,6 +5,7 @@ import { BRIGHTNESS, type Brightness } from "@/constants/Palette";
 import { PHASE, type Phase } from "@/constants/Phase";
 import { OTHER_TIMING, PRAYER_ID } from "@/constants/Prayer";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
+import { inFocusWindow } from "@/utils/focusWindow";
 
 /** Maghrib and night draw dark; the daylight phases draw light. */
 export const PHASE_BRIGHTNESS: Record<Phase, Brightness> = {
@@ -50,6 +51,24 @@ export const storedDayOn = (now: Date, days: StoredDays): DayPrayerTimes | undef
 export const prayerDayAt = (now: Date, days: StoredDays): DayPrayerTimes | undefined => {
   const stored = storedDayList(days);
   return stored.findLast((day) => parseISO(day.timings[PRAYER_ID.FAJR]) <= now) ?? stored[0];
+};
+
+const dateIn = (at: Date, timezone: string) => formatInTimeZone(at, timezone, "yyyyMMdd");
+
+/**
+ * The stored day Today's cards show at `now`: the one on today's date, so the
+ * cards turn at midnight with the header's dates and Fajr waits lit as next.
+ * The night keeps its day while Isha is still counted up from, so the cards and
+ * the focus count name the same Isha, and until Fajr where Isha comes after
+ * midnight, so Isha's card is not lost. Without today's date stored, the prayer day.
+ */
+export const cardDayAt = (now: Date, days: StoredDays): DayPrayerTimes | undefined => {
+  const night = prayerDayAt(now, days);
+  const dated = storedDayOn(now, days);
+  if (!dated || !night) return dated ?? night;
+  const isha = parseISO(night.timings[PRAYER_ID.ISHA]);
+  const ishaOnToday = dateIn(isha, night.timezone) === dateIn(now, night.timezone);
+  return ishaOnToday || inFocusWindow(isha.getTime(), now.getTime()) ? night : dated;
 };
 
 /**

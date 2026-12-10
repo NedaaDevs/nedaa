@@ -11,7 +11,8 @@ type ShownDay = {
   following: DayPrayerTimes | null;
 };
 
-/** Today's clock, the prayer day it falls in, and the day after. */
+/** Today's clock, the prayer day it falls in (Fajr to Fajr), and the day after:
+ * the day the sky, the bowl and Other Times show. The cards read useCardDay. */
 export const useShownDay = (): ShownDay => {
   const now = useTodayClock();
   const days = useStoredDays();

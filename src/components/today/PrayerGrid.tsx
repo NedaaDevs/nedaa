@@ -26,7 +26,7 @@ import { NOTIFICATION_TYPE } from "@/constants/Notification";
 import type { PrayerId } from "@/constants/Prayer";
 import { useDeviceClass } from "@/hooks/useDeviceClass";
 import { usePrayerCardText } from "@/hooks/usePrayerCardText";
-import { useShownDay } from "@/hooks/useShownDay";
+import { useCardDay } from "@/hooks/useCardDay";
 import { useNotificationStore } from "@/stores/notification";
 import { usePreferencesStore } from "@/stores/preferences";
 import { getEffectiveConfig } from "@/types/notification";
@@ -238,14 +238,14 @@ type Props = {
 
 /** The day's prayers: two columns, or one row when wide; a lone last card spans. */
 export const PrayerGrid = ({ selected, onSelect, nextOnly = false, progress = false }: Props) => {
-  const { now, day, following } = useShownDay();
+  const { now, day, following, previous } = useCardDay();
   const cardText = usePrayerCardText();
   const device = useDeviceClass();
   const textSize = usePreferencesStore((state) => state.textSize);
 
   if (!day) return null;
 
-  const { lead, cards, progress: share } = prayerCards(day, now, following);
+  const { lead, cards, progress: share } = prayerCards(day, now, following, previous);
   const shown = nextOnly ? [lead] : cards;
   const columns = nextOnly ? 1 : prayerGridColumns(device, textSize, shown.length);
 
