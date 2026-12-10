@@ -1,12 +1,11 @@
 import { screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 
-import PageHeader from "@/components/quran/PageHeader";
+import EnginePageHead from "@/components/quran/engine/EnginePageHead";
 import PageNumber from "@/components/quran/PageNumber";
 import { MushafVersion, QuranTheme } from "@/enums/quran";
 import { renderWithTheme } from "@/test-helpers/theme";
-import { ENGINE_PAGE_FOOTER, enginePageHeader } from "@/utils/enginePageBox";
-import { ReaderLayoutMode } from "@/utils/readerSpread";
+import { ENGINE_PAGE_FOOTER, ENGINE_PAGE_HEADER } from "@/utils/enginePageBox";
 
 const mockWindow = { width: 430, height: 932 };
 jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
@@ -56,12 +55,12 @@ const renderedHeight = () => heightOf(screen.toJSON() as unknown as Node);
 const headerIn = async (width: number, height: number) => {
   Object.assign(mockWindow, { width, height });
   await renderWithTheme(
-    <PageHeader
-      surahName="Al-Baqarah"
+    <EnginePageHead
       surahNumber={2}
       juz={1}
       version={MushafVersion.V4}
       quranTheme={QuranTheme.LIGHT}
+      inset={20}
     />
   );
   return renderedHeight();
@@ -79,17 +78,13 @@ afterEach(() => {
   mockInsets.bottom = 0;
 });
 
-describe("engine page bands match today's header and page number", () => {
-  it("phone header, rule included", async () => {
-    expect(await headerIn(430, 932)).toBe(enginePageHeader(ReaderLayoutMode.PHONE));
+describe("engine page bands: a one-line header and today's page number", () => {
+  it.each([
+    { name: "phone", width: 440, height: 956 },
+    { name: "iPad", width: 1210, height: 834 },
+  ])("header band, no rule: $name", async ({ width, height }) => {
+    expect(await headerIn(width, height)).toBe(ENGINE_PAGE_HEADER);
   });
-
-  it.each([ReaderLayoutMode.SINGLE, ReaderLayoutMode.SPREAD])(
-    "large-screen header, no rule: %s",
-    async (mode) => {
-      expect(await headerIn(1194, 834)).toBe(enginePageHeader(mode));
-    }
-  );
 
   it("page number band, without the bottom inset", async () => {
     expect(await footerWith(0)).toBe(ENGINE_PAGE_FOOTER);

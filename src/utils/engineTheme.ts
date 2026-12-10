@@ -1,17 +1,17 @@
 import type { Theme } from "@quran.ws/qvp-react-native";
 
-import { isDarkPaper, ORNAMENT_INKS } from "@/constants/Quran";
+import { isDarkPaper, ORNAMENT_INKS, QURAN_THEME_COLORS } from "@/constants/Quran";
 import { OrnamentSlot, QuranTheme, type QuranThemeType } from "@/enums/quran";
 import { EngineScheme, PageTone } from "@/enums/quranReader";
 
-export const NIGHT_PAPER = "#14171C";
+export const NIGHT_PAPER = QURAN_THEME_COLORS[QuranTheme.NEDAA_DARK].background;
 const NIGHT_INK = "#E8E0D4";
 
-// Paper and body ink per light page colour.
-const LIGHT_PAGES: Record<PageTone, { paper: string; ink: string }> = {
-  [PageTone.NEDAA]: { paper: "#F5F7FA", ink: "#1C1C1C" },
-  [PageTone.WHITE]: { paper: "#FFFFFF", ink: "#1A1A1A" },
-  [PageTone.SEPIA]: { paper: "#F3F0E9", ink: "#2C1810" },
+// Body ink per light page colour; the paper is the reader theme's background.
+const LIGHT_INKS: Record<PageTone, string> = {
+  [PageTone.NEDAA]: "#1C1C1C",
+  [PageTone.WHITE]: "#1A1A1A",
+  [PageTone.SEPIA]: "#2C1810",
 };
 
 export type EngineLook = { tone: PageTone; scheme: EngineScheme };
@@ -28,13 +28,11 @@ export type EngineThemeColors = {
 export const engineThemeFor = ({
   tone,
   scheme,
-}: {
-  tone: PageTone;
-  scheme: EngineScheme;
-}): EngineThemeColors => {
+  paper = legacyThemeFor({ tone, scheme }),
+}: EngineLook & { paper?: QuranThemeType }): EngineThemeColors => {
   const dark = scheme === EngineScheme.DARK;
-  const paperColor = dark ? NIGHT_PAPER : LIGHT_PAGES[tone].paper;
-  const defaultInk = dark ? NIGHT_INK : LIGHT_PAGES[tone].ink;
+  const paperColor = QURAN_THEME_COLORS[paper].background;
+  const defaultInk = dark ? NIGHT_INK : LIGHT_INKS[tone];
   const ornamentInk = ORNAMENT_INKS[dark ? OrnamentSlot.DARK : OrnamentSlot.SEPIA];
   return {
     paperColor,
@@ -59,3 +57,7 @@ export const engineLookFor = (legacy: QuranThemeType): EngineLook => {
   if (legacy === QuranTheme.SEPIA) return { tone: PageTone.SEPIA, scheme: EngineScheme.LIGHT };
   return { tone: PageTone.NEDAA, scheme: EngineScheme.LIGHT };
 };
+
+// The engine colours for a reader theme, on that theme's own paper.
+export const engineColorsFor = (theme: QuranThemeType): EngineThemeColors =>
+  engineThemeFor({ ...engineLookFor(theme), paper: theme });

@@ -3,12 +3,12 @@ import { ReaderLayoutMode, pagesOfSpread } from "@/utils/readerSpread";
 // Height over width of a printed engine page at its own line spacing.
 export const ENGINE_PAGE_ASPECT = 550 / 345;
 
-// Today's running header: 4 pt padding and a 30 pt ligature line, plus a
-// 6 pt gap and a 1 pt rule on phones (PageHeader).
-const HEADER_LINE = 34;
-const HEADER_RULE = 7;
-export const enginePageHeader = (mode: ReaderLayoutMode): number =>
-  mode === ReaderLayoutMode.PHONE ? HEADER_LINE + HEADER_RULE : HEADER_LINE;
+// The running header: one line of surah and juz names, no rule.
+export const ENGINE_PAGE_HEADER = 22;
+
+// The gap between the two pages of a spread: about one line of text from
+// ink to ink, so facing lines do not read on across it.
+export const ENGINE_SPREAD_GUTTER = 24;
 
 // Today's cartouche: 8 pt padding over a 24 pt holder (PageNumber).
 export const ENGINE_PAGE_FOOTER = 32;
@@ -25,7 +25,7 @@ export const enginePageBox = (a: {
   slotWidth: number;
   availHeight: number;
 }): EnginePageBox => {
-  const h = Math.max(0, a.availHeight - enginePageHeader(a.mode) - ENGINE_PAGE_FOOTER);
+  const h = Math.max(0, a.availHeight - ENGINE_PAGE_HEADER - ENGINE_PAGE_FOOTER);
   const slot = Math.floor(a.slotWidth);
   const w =
     a.mode === ReaderLayoutMode.PHONE ? slot : Math.min(slot, Math.floor(h / ENGINE_PAGE_ASPECT));
@@ -63,3 +63,6 @@ export const unitPages = (unit: number, spread: boolean): PlacedPage[] =>
 // the unit in hand that fills, or page 3 while the opening pages are in hand.
 export const spacingSourcePage = (unit: number, spread: boolean): number =>
   Math.max(FIRST_FILL_PAGE, unitPages(unit, spread)[0].page);
+
+// The page's own side margin as a share of its width, for the header.
+export const ENGINE_INK_INSET = 0.05;

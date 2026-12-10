@@ -1,11 +1,22 @@
-import { useWindowDimensions } from "react-native";
+import { Platform, useWindowDimensions } from "react-native";
 
+import { PlatformType } from "@/enums/app";
 import { SpreadPreference } from "@/enums/quran";
-import { resolveReaderLayout, type ReaderLayout } from "@/utils/readerSpread";
+import { ReaderLayoutMode, resolveReaderLayout, type ReaderLayout } from "@/utils/readerSpread";
 
-// The engine reader spreads wherever two pages fit; the stored two-page
-// choice belongs to today's reader and is left as it is.
+// Spreads wherever two pages fit, and on a sideways iPad that would show one;
+// today's stored two-page choice is left as it is.
+export const engineReaderLayout = (
+  size: { width: number; height: number },
+  isPad: boolean
+): ReaderLayout => {
+  const layout = resolveReaderLayout({ ...size, spreadPreference: SpreadPreference.AUTO });
+  return isPad && layout.mode === ReaderLayoutMode.SINGLE && layout.isLandscape
+    ? { ...layout, mode: ReaderLayoutMode.SPREAD }
+    : layout;
+};
+
 export const useEngineReaderLayout = (): ReaderLayout => {
   const { width, height } = useWindowDimensions();
-  return resolveReaderLayout({ width, height, spreadPreference: SpreadPreference.AUTO });
+  return engineReaderLayout({ width, height }, Platform.OS === PlatformType.IOS && Platform.isPad);
 };

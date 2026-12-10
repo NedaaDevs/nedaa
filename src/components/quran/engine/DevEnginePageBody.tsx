@@ -5,11 +5,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import EnginePager from "@/components/quran/engine/EnginePager";
+import EnginePaperFrame from "@/components/quran/engine/EnginePaperFrame";
 import MushafOnPhoneRow from "@/components/quran/engine/settings/MushafOnPhoneRow";
 import { Card } from "@/components/ui/card";
 import { VStack } from "@/components/ui/vstack";
-import { DownloadStatus, MushafVersion } from "@/enums/quran";
-import { EngineScheme, PageTone } from "@/enums/quranReader";
+import { DownloadStatus, MushafVersion, QuranTheme, type QuranThemeType } from "@/enums/quran";
 import { useEngineData } from "@/hooks/useEngineData";
 import { useEngineOrnaments } from "@/hooks/useEngineOrnaments";
 import { useEngineReaderLayout } from "@/hooks/useEngineReaderLayout";
@@ -17,7 +17,7 @@ import { useMeasuredFrame } from "@/hooks/useMeasuredFrame";
 import { usePrefersDarkReader } from "@/hooks/useResolvedQuranTheme";
 import { EngineData } from "@/services/quran-engine/engineData";
 import { readerDress } from "@/utils/engineDress";
-import { engineThemeFor } from "@/utils/engineTheme";
+import { engineColorsFor, engineLookFor } from "@/utils/engineTheme";
 import { writeFileSync } from "@/utils/writeFileSync";
 import { TOTAL_PAGES } from "@/constants/Quran";
 
@@ -37,16 +37,20 @@ type Sample = {
   dressMs?: number;
 };
 
+const THEMES: readonly QuranThemeType[] = Object.values(QuranTheme);
+const nedaaTheme = (night: boolean) => (night ? QuranTheme.NEDAA_DARK : QuranTheme.NEDAA_LIGHT);
+
 const now = () => performance.now();
 const nextFrame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
-// Developer builds: one engine page (?page=604&night=1); &bench=1&turns=80
-// times the turns into Documents/engine-bench.json.
+// Developer builds: one engine page (?page=604&night=1&theme=dark);
+// &bench=1&turns=80 times the turns into Documents/engine-bench.json.
 const DevEnginePageBody = () => {
   const params = useLocalSearchParams<{
     page?: string;
     night?: string;
+    theme?: string;
     bench?: string;
     turns?: string;
   }>();
@@ -65,8 +69,10 @@ const DevEnginePageBody = () => {
     setStartShown(start);
     setPage(start);
   }
-  const scheme = params.night === "1" || prefersDark ? EngineScheme.DARK : EngineScheme.LIGHT;
-  const colors = useMemo(() => engineThemeFor({ tone: PageTone.NEDAA, scheme }), [scheme]);
+  const night = params.night === "1" || prefersDark;
+  const theme = THEMES.find((value) => value === params.theme) ?? nedaaTheme(night);
+  const { tone, scheme } = engineLookFor(theme);
+  const colors = useMemo(() => engineColorsFor(theme), [theme]);
   const dress = useMemo(
     () => (ornaments ? readerDress(ornaments, colors.ornamentInk) : null),
     [ornaments, colors.ornamentInk]
@@ -153,7 +159,7 @@ const DevEnginePageBody = () => {
   }
 
   return (
-    <VStack flex={1} paddingTop={insets.top} style={{ backgroundColor: colors.paperColor }}>
+    <EnginePaperFrame color={colors.paperColor}>
       <VStack flex={1} onLayout={onFrameLayout}>
         {frame && (
           <EnginePager
@@ -165,7 +171,7 @@ const DevEnginePageBody = () => {
             colors={colors}
             dress={dress}
             version={MushafVersion.V4}
-            tone={PageTone.NEDAA}
+            tone={tone}
             scheme={scheme}
             onPageChange={setPage}
             onPageLoad={onPageLoad}
@@ -173,7 +179,7 @@ const DevEnginePageBody = () => {
           />
         )}
       </VStack>
-    </VStack>
+    </EnginePaperFrame>
   );
 };
 

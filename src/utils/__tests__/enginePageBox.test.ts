@@ -1,43 +1,37 @@
 import { TOTAL_PAGES } from "@/constants/Quran";
-import { SpreadPreference } from "@/enums/quran";
+import { engineReaderLayout } from "@/hooks/useEngineReaderLayout";
 import {
   ENGINE_PAGE_ASPECT,
   ENGINE_PAGE_FOOTER,
   engineFillFor,
+  ENGINE_PAGE_HEADER,
+  ENGINE_SPREAD_GUTTER,
   enginePageBox,
-  enginePageHeader,
   ordinaryFillSpacing,
   spacingSourcePage,
   unitPages,
 } from "@/utils/enginePageBox";
-import {
-  ReaderLayoutMode,
-  resolveReaderLayout,
-  SPREAD_GUTTER,
-  TOTAL_SPREADS,
-} from "@/utils/readerSpread";
+import { ReaderLayoutMode, SPREAD_GUTTER, TOTAL_SPREADS } from "@/utils/readerSpread";
 
 // Real window sizes in pt/dp, with the safe-area insets around the reader.
 const DEVICES = [
-  { name: "iPhone SE", width: 375, height: 667, top: 20, bottom: 0 },
-  { name: "iPhone Pro Max", width: 430, height: 932, top: 59, bottom: 34 },
-  { name: "iPhone Duo outer", width: 466, height: 678, top: 47, bottom: 21 },
-  { name: "iPhone Duo inner", width: 669, height: 951, top: 24, bottom: 20 },
-  { name: "iPad mini portrait", width: 744, height: 1133, top: 24, bottom: 20 },
-  { name: "iPad mini landscape", width: 1133, height: 744, top: 24, bottom: 20 },
-  { name: "iPad Pro 11 portrait", width: 834, height: 1194, top: 24, bottom: 20 },
-  { name: "iPad Pro 11 landscape", width: 1194, height: 834, top: 24, bottom: 20 },
-  { name: "Pixel Fold inner portrait", width: 701, height: 841, top: 24, bottom: 0 },
-  { name: "Pixel Fold inner landscape", width: 841, height: 701, top: 24, bottom: 0 },
+  { name: "iPhone SE", width: 375, height: 667, top: 20, bottom: 0, isPad: false },
+  { name: "iPhone 17 Pro", width: 402, height: 874, top: 62, bottom: 34, isPad: false },
+  { name: "iPhone 17 Pro Max", width: 440, height: 956, top: 62, bottom: 34, isPad: false },
+  { name: "iPhone Duo outer", width: 466, height: 678, top: 47, bottom: 21, isPad: false },
+  { name: "iPhone Duo inner", width: 951, height: 669, top: 24, bottom: 20, isPad: false },
+  { name: "iPad mini portrait", width: 744, height: 1133, top: 24, bottom: 20, isPad: true },
+  { name: "iPad mini landscape", width: 1133, height: 744, top: 24, bottom: 20, isPad: true },
+  { name: "iPad Pro 11 portrait", width: 834, height: 1210, top: 24, bottom: 20, isPad: true },
+  { name: "iPad Pro 11 landscape", width: 1210, height: 834, top: 24, bottom: 20, isPad: true },
+  { name: "Pixel Fold inner portrait", width: 701, height: 841, top: 24, bottom: 0, isPad: false },
+  { name: "Pixel Fold inner landscape", width: 841, height: 701, top: 24, bottom: 0, isPad: false },
 ] as const;
 
 const boxFor = (d: (typeof DEVICES)[number]) => {
-  const { mode } = resolveReaderLayout({
-    width: d.width,
-    height: d.height,
-    spreadPreference: SpreadPreference.AUTO,
-  });
-  const slotWidth = mode === ReaderLayoutMode.SPREAD ? (d.width - SPREAD_GUTTER) / 2 : d.width;
+  const { mode } = engineReaderLayout({ width: d.width, height: d.height }, d.isPad);
+  const slotWidth =
+    mode === ReaderLayoutMode.SPREAD ? (d.width - ENGINE_SPREAD_GUTTER) / 2 : d.width;
   const availHeight = d.height - d.top - d.bottom;
   return { mode, slotWidth, availHeight, box: enginePageBox({ mode, slotWidth, availHeight }) };
 };
@@ -49,8 +43,8 @@ const filledHeight = (box: { w: number; h: number }) =>
 
 describe("enginePageBox", () => {
   it.each(DEVICES)("leaves the page the height between the two bands: $name", (d) => {
-    const { mode, availHeight, box } = boxFor(d);
-    expect(box.h).toBe(availHeight - enginePageHeader(mode) - ENGINE_PAGE_FOOTER);
+    const { availHeight, box } = boxFor(d);
+    expect(box.h).toBe(availHeight - ENGINE_PAGE_HEADER - ENGINE_PAGE_FOOTER);
   });
 
   it.each(DEVICES)("is never wider than its slot: $name", (d) => {
@@ -80,26 +74,64 @@ describe("enginePageBox", () => {
     }
   });
 
-  it("shows a spread on iPad landscape and an open fold, one page on the Duo inner screen", () => {
+  it("shows two pages on a sideways iPad, one on a sideways Duo or fold", () => {
     const modes = Object.fromEntries(DEVICES.map((d) => [d.name, boxFor(d).mode]));
+    expect(modes["iPad mini landscape"]).toBe(ReaderLayoutMode.SPREAD);
     expect(modes["iPad Pro 11 landscape"]).toBe(ReaderLayoutMode.SPREAD);
+    expect(modes["iPad mini portrait"]).toBe(ReaderLayoutMode.SINGLE);
+    expect(modes["iPad Pro 11 portrait"]).toBe(ReaderLayoutMode.SINGLE);
     expect(modes["Pixel Fold inner portrait"]).toBe(ReaderLayoutMode.SPREAD);
+    expect(modes["Pixel Fold inner landscape"]).toBe(ReaderLayoutMode.SINGLE);
     expect(modes["iPhone Duo inner"]).toBe(ReaderLayoutMode.SINGLE);
     expect(modes["iPhone Duo outer"]).toBe(ReaderLayoutMode.PHONE);
+    expect(modes["iPhone 17 Pro"]).toBe(ReaderLayoutMode.PHONE);
+  });
+
+  it("gives each page of a sideways iPad mini the full height", () => {
+    const d = DEVICES.find((x) => x.name === "iPad mini landscape")!;
+    const { availHeight, box } = boxFor(d);
+    expect(box.h).toBe(availHeight - ENGINE_PAGE_HEADER - ENGINE_PAGE_FOOTER);
+    expect(box.w).toBe(Math.floor(box.h / ENGINE_PAGE_ASPECT));
   });
 
   it("fits two pages and the gutter across a spread", () => {
     for (const d of DEVICES) {
       const { mode, box } = boxFor(d);
       if (mode === ReaderLayoutMode.SPREAD) {
-        expect(box.w * 2 + SPREAD_GUTTER).toBeLessThanOrEqual(d.width);
+        expect(box.w * 2 + ENGINE_SPREAD_GUTTER).toBeLessThanOrEqual(d.width);
       }
     }
   });
 
-  it("opens an ordinary page about an eighth on a 430×932 phone", () => {
-    const d = DEVICES.find((x) => x.name === "iPhone Pro Max")!;
-    expect(ordinaryFillSpacing(boxFor(d).box)).toBeCloseTo(1.12, 1);
+  it("leaves 24 pt between spread pages; today's reader keeps its 10", () => {
+    expect(ENGINE_SPREAD_GUTTER).toBe(24);
+    expect(SPREAD_GUTTER).toBe(10);
+  });
+
+  // The same window laid out with today's 10 pt gutter.
+  const boxAtTodayGutter = (d: (typeof DEVICES)[number]) => {
+    const { mode, availHeight } = boxFor(d);
+    return enginePageBox({ mode, slotWidth: (d.width - SPREAD_GUTTER) / 2, availHeight });
+  };
+
+  it.each(DEVICES.filter((d) => d.isPad && d.width > d.height))(
+    "keeps the page size of a height-bound iPad spread: $name",
+    (d) => {
+      expect(boxFor(d).mode).toBe(ReaderLayoutMode.SPREAD);
+      expect(boxFor(d).box).toEqual(boxAtTodayGutter(d));
+    }
+  );
+
+  it("narrows each page of the width-bound open fold by 7 pt", () => {
+    const d = DEVICES.find((x) => x.name === "Pixel Fold inner portrait")!;
+    const { box } = boxFor(d);
+    expect(boxAtTodayGutter(d).w - box.w).toBe(7);
+    expect(box.h).toBe(boxAtTodayGutter(d).h);
+  });
+
+  it("opens an ordinary page about a seventh on a 440×956 phone", () => {
+    const d = DEVICES.find((x) => x.name === "iPhone 17 Pro Max")!;
+    expect(ordinaryFillSpacing(boxFor(d).box)).toBeCloseTo(1.15, 2);
   });
 
   it("leaves a height-bound page at its printed spacing", () => {
