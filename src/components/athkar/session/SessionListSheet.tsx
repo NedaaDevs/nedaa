@@ -40,7 +40,8 @@ type RowProps = {
   /** The row's place in the session, from 1. */
   place: number;
   current: boolean;
-  onPress: () => void;
+  /** Absent in a list read only. */
+  onPress?: () => void;
   onLayout?: (event: LayoutChangeEvent) => void;
 };
 
@@ -62,22 +63,21 @@ const Row = ({ item, count, place, current, onPress, onLayout }: RowProps) => {
     .filter((part) => part !== null)
     .reduce((first, second) => t("a11y.join", { first, second }));
 
-  return (
-    <Pressable
-      testID={SESSION_LIST_PART.ROW}
-      flexDirection="row"
-      alignItems="center"
-      gap="$3"
-      minHeight={SESSION_LIST_ROW_MIN_HEIGHT}
-      paddingVertical="$1"
-      paddingHorizontal="$3"
-      borderRadius="$control"
-      backgroundColor={current ? "$accentTint" : "transparent"}
-      pressStyle={{ opacity: 1, backgroundColor: "$pressed" }}
-      accessibilityLabel={spoken}
-      accessibilityState={{ selected: current }}
-      onPress={onPress}
-      onLayout={onLayout}>
+  const frame = {
+    testID: SESSION_LIST_PART.ROW,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: "$3",
+    minHeight: SESSION_LIST_ROW_MIN_HEIGHT,
+    paddingVertical: "$1",
+    paddingHorizontal: "$3",
+    borderRadius: "$control",
+    backgroundColor: current ? "$accentTint" : "transparent",
+    accessibilityLabel: spoken,
+    onLayout,
+  } as const;
+  const content = (
+    <>
       <Box minWidth={NUMBER_MIN_WIDTH} alignItems="center">
         {/* The box holds two digits on one line: no end room inside it, and it grows with the text size. */}
         <Text
@@ -116,6 +116,24 @@ const Row = ({ item, count, place, current, onPress, onLayout }: RowProps) => {
           </Text>
         )}
       </Box>
+    </>
+  );
+
+  // A row read only is one spoken item, not a button.
+  if (!onPress) {
+    return (
+      <Box {...frame} accessible>
+        {content}
+      </Box>
+    );
+  }
+  return (
+    <Pressable
+      {...frame}
+      pressStyle={{ opacity: 1, backgroundColor: "$pressed" }}
+      accessibilityState={{ selected: current }}
+      onPress={onPress}>
+      {content}
     </Pressable>
   );
 };
@@ -127,7 +145,8 @@ type Props = {
   counts: Counts;
   /** The current dhikr; null for a finished session. */
   index: number | null;
-  onJump: (index: number) => void;
+  /** Absent for a list read only, such as a finished session's. */
+  onJump?: (index: number) => void;
   onClose: () => void;
 };
 
@@ -161,10 +180,13 @@ export const SessionListSheet = ({ open, title, items, counts, index, onJump, on
                 count={counts[item.id] ?? 0}
                 place={i + 1}
                 current={i === index}
-                onPress={() => {
-                  onJump(i);
-                  onClose();
-                }}
+                onPress={
+                  onJump &&
+                  (() => {
+                    onJump(i);
+                    onClose();
+                  })
+                }
                 onLayout={i === index ? showCurrent : undefined}
               />
             ))}

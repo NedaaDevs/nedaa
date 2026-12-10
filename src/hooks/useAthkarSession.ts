@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import type { StepDirection } from "@/constants/AthkarFocus";
 import { SESSION_STATUS, type SessionStatus } from "@/constants/AthkarSession";
@@ -44,6 +44,11 @@ export type AthkarSession = {
   arrivals: number;
   /** Whether the session has a dhikr on each side of the place. */
   canStep: { previous: boolean; next: boolean };
+  /**
+   * On a finished session, takes back the last count: the place keeps the
+   * dhikr finished last, so the session reopens on it. Null otherwise.
+   */
+  undoLast: (() => void) | null;
   add: () => void;
   /** Adds up to `by`, stopping at the target. */
   addMany: (by: number) => void;
@@ -66,7 +71,10 @@ export type SessionPort = {
   audioOwnsCount: (id: string) => boolean;
   add: (id: string) => void;
   addMany: (id: string, by: number) => void;
-  undo: (id: string) => void;
+  /** With `day`, an undo for that day only. */
+  undo: (id: string, day?: number) => void;
+  /** The day the counts belong to, where the source keeps days. */
+  day?: number | null;
   /** An index outside the session changes nothing. */
   jumpTo: (index: number) => void;
   flush: () => Promise<void>;
@@ -111,6 +119,21 @@ export const useAthkarSession = (port: SessionPort): AthkarSession => {
   const nextIndex = index === null ? null : nextOpenIndex(items, counts, index);
   const shown = item && textAt(item, counts);
   const audioOwnsCount = item ? port.audioOwnsCount(item.id) : false;
+  // The undo is for the finish just made: a return to the app or a new day
+  // ends it. Keyed on the return, not the state: a mount can't tell it.
+  const [undoSince, setUndoSince] = useState(becameActiveAt);
+  const [countDay, setCountDay] = useState(port.day);
+  if (status === SESSION_STATUS.READY && (undoSince !== becameActiveAt || countDay !== port.day)) {
+    setUndoSince(becameActiveAt);
+    setCountDay(port.day);
+  }
+  const undoOpen = undoSince === becameActiveAt && countDay === port.day;
+
+  const finishedLast = status === SESSION_STATUS.DONE ? items[port.index] : undefined;
+  const undoLast =
+    undoOpen && finishedLast && (counts[finishedLast.id] ?? 0) > 0
+      ? () => port.undo(finishedLast.id, countDay ?? undefined)
+      : null;
 
   return {
     status,
@@ -137,6 +160,7 @@ export const useAthkarSession = (port: SessionPort): AthkarSession => {
       previous: index !== null && index > 0,
       next: index !== null && index < items.length - 1,
     },
+    undoLast,
     add: () => item && port.add(item.id),
     addMany: (by) => item && port.addMany(item.id, by),
     undo: () => item && port.undo(item.id),

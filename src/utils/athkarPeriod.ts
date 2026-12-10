@@ -114,6 +114,16 @@ export const athkarPeriodAt = (
   };
 };
 
+/** Whether `at` is a day's own Fajr or Asr, not a noon split. */
+export const isPrayerStart = (at: Date, days: readonly (DayPrayerTimes | null)[]) =>
+  days.some(
+    (day) =>
+      day !== null &&
+      [PRAYER_ID.FAJR, PRAYER_ID.ASR].some(
+        (prayer) => parseISO(day.timings[prayer]).getTime() === at.getTime()
+      )
+  );
+
 /** The athkar period now, from the stored prayer times. */
 export const currentAthkarNow = (): AthkarPeriodNow => {
   const { yesterdayTimings, todayTimings, tomorrowTimings } = usePrayerTimesStore.getState();

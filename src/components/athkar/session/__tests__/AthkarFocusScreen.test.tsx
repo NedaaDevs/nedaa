@@ -12,6 +12,9 @@ const mockPlayer = {
 };
 
 let mockFocused = true;
+// The next-period line comes from the prayer times; its own test covers that.
+const mockNextLine = "Next period line";
+jest.mock("@/hooks/useAthkarNextLine", () => ({ useAthkarNextLine: () => mockNextLine }));
 jest.mock("expo-router", () => ({
   useRouter: () => ({ back: mockBack }),
   useIsFocused: () => mockFocused,
@@ -31,6 +34,7 @@ jest.mock("@/services/athkar-db", () => ({
     areBothSessionsCompleted: jest.fn(async () => false),
     updateStreakForDay: jest.fn(async () => {}),
     getStreakData: jest.fn(async () => null),
+    uncreditSession: jest.fn(async () => true),
   },
 }));
 jest.mock("@/stores/location", () => ({
@@ -55,6 +59,7 @@ jest.mock("expo-keep-awake", () => ({
 jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
 jest.mock("expo-blur", () => jest.requireActual("@/test-helpers/blurMock"));
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
 jest.mock("react-native-safe-area-context", () =>
   jest.requireActual("@/test-helpers/safeAreaMock")
 );
@@ -77,6 +82,7 @@ import {
   AthkarFocusScreen,
 } from "@/components/athkar/session/AthkarFocusScreen";
 import { SESSION_DONE_ID } from "@/components/athkar/session/SessionDone";
+import { SESSION_LIST_PART } from "@/components/athkar/session/SessionListSheet";
 import { SKY_PART, SkyBackground } from "@/components/ui/sky-background";
 import { ATHKAR_LOOK } from "@/constants/AthkarLook";
 import { A11Y_ACTION } from "@/constants/Accessibility";
@@ -412,16 +418,42 @@ describe("AthkarFocusScreen", () => {
   });
 
   describe("a finished session", () => {
-    it("ends on the reader's finished card, with the close control only", async () => {
+    const seeAll = () => screen.getByRole("button", { name: t("athkar.done.seeAll") });
+    const undoLast = () => screen.queryByRole("button", { name: t("athkar.done.undoLast") });
+    const finishHere = async () => {
+      seed({ counts: { ...allDone, [list[0].id]: list[0].count - 1 } });
+      await renderFocus();
+      await act(async () => {
+        seed({ counts: allDone });
+      });
+    };
+
+    it("ends on the reader's finished card: the blessing, See all and when the next period starts", async () => {
       seed({ counts: allDone });
       await renderFocus();
 
       expect(screen.getByTestId(SESSION_DONE_ID)).toBeOnTheScreen();
-      expect(
-        screen.getByText(t("athkar.session.done", { type: t("athkar.morning") }))
-      ).toBeOnTheScreen();
-      expect(screen.getAllByRole("button")).toEqual([close()]);
+      expect(screen.getByText(doneLine())).toBeOnTheScreen();
+      expect(screen.getByText(t("athkar.focus.mayAllahAccept"))).toBeOnTheScreen();
+      expect(screen.getByText(mockNextLine)).toBeOnTheScreen();
+      expect(screen.getAllByRole("button")).toEqual([close(), seeAll()]);
       expect(screen.queryByText(CELEBRATION, hidden)).toBeNull();
+    });
+
+    it("opens the finished session's list to read, not to move", async () => {
+      seed({ counts: allDone });
+      await renderFocus();
+      await userEvent.press(seeAll());
+      expect(screen.getAllByTestId(SESSION_LIST_PART.ROW, hidden)).toHaveLength(list.length);
+      expect(screen.getByTestId(SESSION_DONE_ID, hidden)).toBeOnTheScreen();
+    });
+
+    it("takes back the last count of a session that ends here, back to the dhikr", async () => {
+      await finishHere();
+      await userEvent.press(undoLast()!);
+      expect(screen.queryByTestId(SESSION_DONE_ID)).toBeNull();
+      expect(useAthkarStore.getState().currentProgress[0].currentCount).toBe(list[0].count - 1);
+      expect(surface()).toBeOnTheScreen();
     });
 
     it("says a session that ends here", async () => {
@@ -432,10 +464,11 @@ describe("AthkarFocusScreen", () => {
       expect(announce).toHaveBeenCalledWith(doneLine());
     });
 
-    it("leaves one opened finished to the reader's focus", async () => {
+    it("leaves one opened finished to the reader's focus, with no undo", async () => {
       seed({ counts: allDone });
       await renderFocus();
       expect(announce).not.toHaveBeenCalledWith(doneLine());
+      expect(undoLast()).toBeNull();
     });
 
     it("stops audio that is still running", async () => {

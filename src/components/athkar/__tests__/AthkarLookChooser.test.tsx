@@ -29,17 +29,20 @@ jest.mock("@/services/athkar-db", () => ({
     areBothSessionsCompleted: jest.fn(async () => false),
     updateStreakForDay: jest.fn(async () => {}),
     getStreakData: jest.fn(async () => null),
+    uncreditSession: jest.fn(async () => true),
     validateStreakForToday: jest.fn(async () => {}),
   },
 }));
-jest.mock("@/stores/location", () => ({
-  __esModule: true,
-  default: {
-    getState: () => ({ locationDetails: { timezone: "Asia/Riyadh" } }),
+// One store for both imports: the finished card reads it as a hook.
+jest.mock("@/stores/location", () => {
+  const state = { locationDetails: { timezone: "Asia/Riyadh" } };
+  const store = Object.assign((select: (s: typeof state) => unknown) => select(state), {
+    getState: () => state,
     subscribe: () => () => {},
     persist: { hasHydrated: () => true, onFinishHydration: () => () => {} },
-  },
-}));
+  });
+  return { __esModule: true, default: store, useLocationStore: store };
+});
 jest.mock(
   "expo-sqlite/kv-store",
   () => jest.requireActual("@/test-helpers/memoryKvStore").memoryKvStoreModule

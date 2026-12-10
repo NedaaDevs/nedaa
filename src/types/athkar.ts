@@ -117,7 +117,8 @@ export type AthkarActions = {
   setEveningAthkarList: (list: Athkar[]) => void;
   incrementCount: (athkarId: string, skipAutoMove?: boolean) => void;
   incrementCountBy: (athkarId: string, by: number) => void;
-  decrementCount: (athkarId: string) => void;
+  /** With `day`, an undo for that day only: on another it does nothing. */
+  decrementCount: (athkarId: string, day?: number) => void;
   markFocusHintSeen: () => void;
   setLook: (look: AthkarLookId) => void;
   setGroupOrder: (groupOrder: AthkarGroupOrder) => void;

@@ -603,6 +603,47 @@ const resetSessionCounts = (dateInt: number, session: "morning" | "evening"): Pr
     }
   });
 
+/**
+ * Takes back a session's finish in one transaction: its completion, and the
+ * day's streak credit when `before` is the streak from just before it.
+ */
+const uncreditSession = (
+  dateInt: number,
+  session: "morning" | "evening",
+  before: StreakBefore | null
+): Promise<boolean> =>
+  sdb.run(async (db) => {
+    try {
+      const tz = locationStore.getState().locationDetails.timezone;
+      const now = timeZonedNow(tz).toISOString();
+      const columnName = session === "morning" ? "morning_completed_at" : "evening_completed_at";
+      await db.withTransactionAsync(async () => {
+        await db.runAsync(
+          `UPDATE ${ATHKAR_COMPLETED_DAYS_TABLE}
+           SET ${columnName} = NULL, updated_at = ?
+           WHERE date = ?;`,
+          [now, dateInt]
+        );
+        if (!before) return;
+        // Only the credit this day made is given back.
+        await db.runAsync(
+          `UPDATE ${ATHKAR_STREAK_TABLE}
+           SET current_streak = ?, longest_streak = ?, last_streak_date = ?, updated_at = ?
+           WHERE id = 1 AND last_streak_date = ?;`,
+          [before.currentStreak, before.longestStreak, before.lastStreakDate, now, dateInt]
+        );
+      });
+      return true;
+    } catch (error) {
+      log.e(
+        "DB",
+        "uncreditSession failed",
+        error instanceof Error ? error : new Error(String(error))
+      );
+      return false;
+    }
+  });
+
 // Check if a session is completed and mark it
 const checkAndMarkSessionComplete = (
   dateInt: number,
@@ -839,6 +880,13 @@ const getWidgetSnapshotData = (dateInt: number): Promise<AthkarWidgetSnapshotDat
   sdb.run((db) => getWidgetSnapshotDataWith(db, dateInt));
 
 // Update streak when both sessions are completed
+/** The streak as it stood before a day's credit, for an undo to give back. */
+export type StreakBefore = {
+  currentStreak: number;
+  longestStreak: number;
+  lastStreakDate: number | null;
+};
+
 const updateStreakForDay = (
   dateInt: number
 ): Promise<{
@@ -846,6 +894,7 @@ const updateStreakForDay = (
   currentStreak: number;
   longestStreak: number;
   alreadyCompleted?: boolean;
+  before?: StreakBefore;
 } | null> =>
   sdb.run(async (db) => {
     try {
@@ -933,6 +982,11 @@ const updateStreakForDay = (
             currentStreak: newCurrentStreak,
             longestStreak: newLongestStreak,
             alreadyCompleted: false,
+            before: {
+              currentStreak: streakData.current_streak,
+              longestStreak: streakData.longest_streak,
+              lastStreakDate: streakData.last_streak_date,
+            },
           };
         }
       });
@@ -1424,6 +1478,7 @@ export const AthkarDB = {
   getSessionItems,
   updateAthkarCount,
   resetSessionCounts,
+  uncreditSession,
   checkAndMarkSessionComplete,
   isSessionCompleted,
   areBothSessionsCompleted,

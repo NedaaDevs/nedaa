@@ -67,6 +67,7 @@ export const useDailyPort = (): SessionPort => {
   const jumpTo = useAthkarStore((s) => s.jumpToIndex);
   const flush = useAthkarStore((s) => s.flushCounts);
   const syncDay = useAthkarStore((s) => s.syncDay);
+  const day = useAthkarStore((s) => s.progressDay);
 
   return {
     ready: useHasDailySession(),
@@ -79,6 +80,7 @@ export const useDailyPort = (): SessionPort => {
     add: (id) => add(id),
     addMany,
     undo,
+    day,
     jumpTo,
     flush,
     syncDay,
