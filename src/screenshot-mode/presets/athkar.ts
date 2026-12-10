@@ -40,6 +40,15 @@ const raw = {
     first: SHORT_DHIKR,
     counted: 34,
   },
+  // Every dhikr counted, so the session shows its finished state.
+  [ATHKAR_PRESET.MORNING_FINISHED]: {
+    period: "morning",
+    progress: { completed: 10, total: 10 },
+  },
+  [ATHKAR_PRESET.EVENING_FINISHED]: {
+    period: "evening",
+    progress: { completed: 10, total: 10 },
+  },
 } as const satisfies Record<AthkarPresetId, unknown>;
 
 export const athkarPresets: Record<string, AthkarSeed> = Object.fromEntries(

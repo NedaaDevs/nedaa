@@ -91,6 +91,8 @@ export const ATHKAR_PRESET = {
   MORNING_3_OF_10_SHORT_FIRST: "morning-3-of-10-short-first",
   MORNING_34_OF_100: "morning-34-of-100",
   EVENING_34_OF_100: "evening-34-of-100",
+  MORNING_FINISHED: "morning-finished",
+  EVENING_FINISHED: "evening-finished",
 } as const;
 
 export type AthkarPresetId = (typeof ATHKAR_PRESET)[keyof typeof ATHKAR_PRESET];
