@@ -61,7 +61,7 @@ const inRamadan = () => {
     .mockReturnValue({ year: 1448, month: RAMADAN_MONTH, day: 14 });
 };
 const title = () => screen.getByRole("header");
-const toggle = () => screen.getByRole("togglebutton");
+const toggle = () => screen.getByTestId(PRAYER_COUNT_PART.FLIP);
 
 const spoken = (key: string, prayer: string, hours: number, minutes: number) =>
   i18n.t(key, {
@@ -90,7 +90,7 @@ describe("PrayerDetailHero", () => {
   it("sets the count and its caption at the start edge", async () => {
     await renderAt("2026-09-23", "10:00", PRAYER_ID.ASR);
 
-    expect(within(toggle()).getByTestId(PRAYER_COUNT_PART.ROOT)).toHaveStyle({
+    expect(screen.getByTestId(PRAYER_COUNT_PART.ROOT)).toHaveStyle({
       alignItems: "flex-start",
     });
   });
@@ -213,8 +213,8 @@ describe("PrayerDetailHero", () => {
     expect(toggle()).toHaveAccessibleName(
       spoken("a11y.today.untilSpoken", name("prayerTimes.asr"), 1, 18)
     );
-    expect(toggle().props.accessibilityState).toMatchObject({ checked: false });
-    expect(toggle().props.accessibilityHint).toBe(name("a11y.today.showElapsed"));
+    expect(toggle()).toBe(screen.getByRole("button", { name: toggle().props.accessibilityLabel }));
+    expect(toggle().props.accessibilityHint).toBe(name("a11y.today.flipHint"));
     // The same reels and rolling caption as Today's figure.
     expect(screen.getByTestId(COUNTDOWN_PART.ROW, { includeHiddenElements: true })).toBeTruthy();
     // The name is the heading, so the caption names the athan instead.
@@ -244,7 +244,6 @@ describe("PrayerDetailHero", () => {
     expect(toggle()).toHaveAccessibleName(
       spoken("a11y.today.sinceSpoken", name("prayerTimes.dhuhr"), 2, 2)
     );
-    expect(toggle().props.accessibilityState).toMatchObject({ checked: true });
 
     await user.press(toggle());
 
@@ -252,7 +251,6 @@ describe("PrayerDetailHero", () => {
     expect(toggle()).toHaveAccessibleName(
       spoken("a11y.today.untilSpoken", name("prayerTimes.dhuhr"), 21, 58)
     );
-    expect(toggle().props.accessibilityState).toMatchObject({ checked: false });
   });
 
   it("flips an upcoming prayer to the time since its last one", async () => {
@@ -271,8 +269,6 @@ describe("PrayerDetailHero", () => {
     expect(toggle()).toHaveAccessibleName(
       spoken("a11y.today.sinceSpoken", name("prayerTimes.asr"), 22, 42)
     );
-    expect(toggle().props.accessibilityState).toMatchObject({ checked: true });
-    expect(toggle().props.accessibilityHint).toBe(name("a11y.today.showRemaining"));
   });
 
   it("keeps the name and time but drops the row with no figure", async () => {
@@ -280,7 +276,7 @@ describe("PrayerDetailHero", () => {
     await renderAt("2026-09-23", "14:02", PRAYER_ID.ASR);
 
     expect(title()).toHaveTextContent(name("prayerTimes.asr"));
-    expect(screen.queryByRole("togglebutton")).not.toBeOnTheScreen();
+    expect(screen.queryByTestId(PRAYER_COUNT_PART.FLIP)).not.toBeOnTheScreen();
   });
 
   it("renders nothing before times load", async () => {

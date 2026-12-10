@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { act, screen, within } from "@testing-library/react-native";
 
 import { LANGUAGE_HERO_PART, LanguageHero } from "@/components/settings/LanguageHero";
-import { FocusCountdown } from "@/components/today/FocusCountdown";
+import { FOCUS_COUNTDOWN_PART, FocusCountdown } from "@/components/today/FocusCountdown";
 import { TODAY_HEADER_PART, TodayHeader } from "@/components/today/TodayHeader";
 import { OTHER_TIMING, PRAYER_ID } from "@/constants/Prayer";
 import { AppLocale } from "@/enums/app";
@@ -159,7 +159,8 @@ describe("The focus prayer's name", () => {
         </>
       );
 
-      const today = screen.getByRole("togglebutton").props.accessibilityLabel;
+      const today = within(screen.getByTestId(FOCUS_COUNTDOWN_PART.NAME)).getByText(/./).props
+        .children;
       const chip = within(screen.getByTestId(LANGUAGE_HERO_PART.CHIP));
       expect(chip.getByText(today)).toBeOnTheScreen();
       const label = [i18n.t("today.focus.next"), i18n.t("today.focus.current")].find((text) =>
