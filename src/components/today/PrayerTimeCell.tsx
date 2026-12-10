@@ -57,6 +57,7 @@ export const PrayerTimeCell = ({
         period={period}
         size={PRAYER_TIME_CELL_TEXT[size].clock}
         color={muted ? "$mutedSky" : "$fg"}
+        centered={centered}
       />
     </Animated.View>
   </VStack>
