@@ -1,21 +1,63 @@
 import Foundation
 
-/// Ramadan dates on the Umm al-Qura calendar, the calendar the widgets use for Ramadan.
+/// The Ramadan the app wrote into the widget data: the current one, or the next one outside
+/// Ramadan. The app applies the user's Hijri-day adjustment before writing it.
+struct RamadanWindow: Equatable {
+    /// 1 Ramadan, at local midnight.
+    let start: Date
+    /// 29 or 30.
+    let length: Int
+
+    /// Nil for anything that is not a "yyyy-MM-dd" date with a length of 29 or 30.
+    init?(startISO: String, length: Int) {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        guard (29...30).contains(length), let start = formatter.date(from: startISO) else { return nil }
+        self.start = start
+        self.length = length
+    }
+}
+
+/// Ramadan dates for the widgets. The app's Ramadan decides every date until the next Ramadan
+/// could begin, so the widget agrees with the app, the user's adjustment included. Past that,
+/// or before the app has written one, the Umm al-Qura calendar decides.
 enum RamadanCalendar {
     private static let ramadanMonth = 9
-
-    static func isRamadan(_ date: Date, calendar: Calendar = ummAlQura) -> Bool {
-        calendar.component(.month, from: date) == ramadanMonth
-    }
-
-    static func day(_ date: Date, calendar: Calendar = ummAlQura) -> Int {
-        calendar.component(.day, from: date)
-    }
-
-    /// Days in the Hijri month that contains `date`: 29 or 30, set by the calendar's tables.
-    static func monthLength(_ date: Date, calendar: Calendar = ummAlQura) -> Int {
-        calendar.range(of: .day, in: .month, for: date)?.count ?? 30
-    }
+    /// The shortest Hijri year: the next Ramadan cannot begin sooner after this one did.
+    private static let windowLifetimeDays = 354
 
     static var ummAlQura: Calendar { Calendar(identifier: .islamicUmmAlQura) }
+
+    /// Day of Ramadan from 1, or nil outside Ramadan.
+    static func day(_ date: Date, window: RamadanWindow?, calendar: Calendar = .current) -> Int? {
+        if let window, let offset = daysFromStart(date, window: window, calendar: calendar) {
+            return (0..<window.length).contains(offset) ? offset + 1 : nil
+        }
+        guard ummAlQura.component(.month, from: date) == ramadanMonth else { return nil }
+        return ummAlQura.component(.day, from: date)
+    }
+
+    static func isRamadan(_ date: Date, window: RamadanWindow?, calendar: Calendar = .current) -> Bool {
+        day(date, window: window, calendar: calendar) != nil
+    }
+
+    /// Days in the Ramadan that `date` falls in: 29 or 30.
+    static func monthLength(_ date: Date, window: RamadanWindow?, calendar: Calendar = .current) -> Int {
+        if let window, daysFromStart(date, window: window, calendar: calendar) != nil {
+            return window.length
+        }
+        return ummAlQura.range(of: .day, in: .month, for: date)?.count ?? 30
+    }
+
+    /// Whole days from 1 Ramadan to `date`, negative before it. Nil once the next Ramadan
+    /// could have begun: the window then says nothing about `date`.
+    private static func daysFromStart(_ date: Date, window: RamadanWindow, calendar: Calendar) -> Int? {
+        guard let offset = calendar.dateComponents(
+            [.day],
+            from: calendar.startOfDay(for: window.start),
+            to: calendar.startOfDay(for: date)
+        ).day, offset < windowLifetimeDays else { return nil }
+        return offset
+    }
 }

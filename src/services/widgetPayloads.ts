@@ -1,6 +1,7 @@
 import type { TFunction } from "i18next";
 import { Platform } from "react-native";
 
+import { RAMADAN_MONTH } from "@/constants/Hijri";
 import { PlatformType } from "@/enums/app";
 import { HijriNative, dateToInt, timeZonedNow } from "@/utils/date";
 import { upcomingImportantDays } from "@/utils/importantDays";
@@ -54,6 +55,27 @@ export const buildHijriTodayPayload = (
   return { hijriLabel: hijriLabelOf(t, today.day, today.month, today.year) };
 };
 
+export type WidgetRamadan = { ramadanStartISO: string; ramadanLength: number };
+
+// The current Ramadan, or the next one outside it, in the user's Hijri calendar: the
+// same offset and Umm al-Qura math as Important Days, so the iOS widget's Ramadan days
+// match the app's.
+export const buildRamadanPayload = (args: {
+  timezone: string;
+  hijriDaysOffset: number;
+}): WidgetRamadan => {
+  const { timezone, hijriDaysOffset } = args;
+  const raw = HijriNative.today(timezone);
+  const today = hijriDaysOffset !== 0 ? HijriNative.addDays(raw, hijriDaysOffset) : raw;
+  const year = today.month <= RAMADAN_MONTH ? today.year : today.year + 1;
+  const g = HijriNative.toGregorian(year, RAMADAN_MONTH, 1);
+  // +1 offset ⇒ the user's 1 Ramadan is one Gregorian day earlier (see nextHijriOccurrence).
+  return {
+    ramadanStartISO: iso(new Date(g.year, g.month - 1, g.day - hijriDaysOffset)),
+    ramadanLength: HijriNative.getDaysInMonth(RAMADAN_MONTH, year),
+  };
+};
+
 // Writes Important Days + today's Hijri date + widget config into the DB the
 // Android widgets read. Routed through the app's shared serialized connection
 // (a second handle to nedaa.db NPEs mid-session). Widgets are decoration: any
@@ -68,6 +90,7 @@ export const syncWidgetPayloads = async (): Promise<void> => {
     const timezone = useLocationStore.getState().locationDetails.timezone;
     const days = buildImportantDaysPayload(t, timezone, hijriDaysOffset);
     const h = buildHijriTodayPayload(t, timezone, hijriDaysOffset);
+    const ramadan = buildRamadanPayload({ timezone, hijriDaysOffset });
     const useWesternNumerals = usePreferencesStore.getState().useWesternNumerals ? 1 : 0;
 
     await sharedDb.run(async (db) => {
@@ -83,6 +106,8 @@ export const syncWidgetPayloads = async (): Promise<void> => {
         `ALTER TABLE widget_hijri_today ADD COLUMN dateInt INTEGER`,
         `ALTER TABLE widget_config ADD COLUMN timezone TEXT`,
         `ALTER TABLE widget_config ADD COLUMN hijriDaysOffset INTEGER`,
+        `ALTER TABLE widget_hijri_today ADD COLUMN ramadanStartISO TEXT`,
+        `ALTER TABLE widget_hijri_today ADD COLUMN ramadanLength INTEGER`,
       ]) {
         await db.execAsync(alter).catch(() => {});
       }
@@ -97,9 +122,15 @@ export const syncWidgetPayloads = async (): Promise<void> => {
         }
         // The Gregorian date the label was computed for, so a widget waking after
         // midnight can tell the stored label is yesterday's and recompute instead.
+        // The Ramadan window lets the iOS widget count Ramadan days as the app does.
         await db.runAsync(
-          `INSERT OR REPLACE INTO widget_hijri_today (id, hijriLabel, dateInt) VALUES (1, ?, ?)`,
-          [h.hijriLabel, dateToInt(timeZonedNow(timezone))]
+          `INSERT OR REPLACE INTO widget_hijri_today (id, hijriLabel, dateInt, ramadanStartISO, ramadanLength) VALUES (1, ?, ?, ?, ?)`,
+          [
+            h.hijriLabel,
+            dateToInt(timeZonedNow(timezone)),
+            ramadan.ramadanStartISO,
+            ramadan.ramadanLength,
+          ]
         );
         // The numeral preference, so Kotlin-rendered digits match the in-app setting.
         // A widget takes its language from the device, so the config carries no locale.
