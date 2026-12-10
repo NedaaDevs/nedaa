@@ -112,7 +112,7 @@ describe.each([
 
 // A widget shows prayer times when its provider reads them, directly or through
 // the shared prayer timeline. Each kind is matched to the provider it names.
-const PRAYER_READER = /PrayerDataService|PrayerEntries\./;
+const PRAYER_READER = /PrayerDataService|PrayerEntries\.|WidgetDay\.read|RamadanTimeline\./;
 
 const providerSource = (name: string): string =>
   SOURCES.find((s) => new RegExp(`struct ${name}\\b`).test(s)) ?? "";

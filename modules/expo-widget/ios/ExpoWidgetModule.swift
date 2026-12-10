@@ -1,8 +1,8 @@
 import ExpoModulesCore
 import WidgetKit
 
-/// Kinds whose content derives from prayer times. Must stay in step with the
-/// widgets registered in NedaaWidgetBundle.swift.
+/// Kinds whose content or sky derives from prayer times. Must stay in step
+/// with the widgets registered in NedaaWidgetBundle.swift.
 private let prayerWidgetKinds = [
     "PrayerTimesHomeScreen",
     "PrayerCountdownLockScreenWidget",
@@ -14,6 +14,9 @@ private let prayerWidgetKinds = [
     "PrayerAthkarWidget",
     "SuhoorIftarWidget",
     "RamadanProgressWidget",
+    "ImportantDaysWidget",
+    "AthkarProgressWidget",
+    "QadaHomeScreen",
 ]
 
 /// Kinds that show athkar progress or streaks. These lists and the widgets' `kind`

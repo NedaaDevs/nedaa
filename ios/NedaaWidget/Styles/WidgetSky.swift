@@ -152,6 +152,14 @@ enum WidgetType {
     static let figure = font(34, .semibold, relativeTo: .largeTitle).monospacedDigit()
     // The Small widget's figure, a size down so a count fits its width.
     static let figureSmall = font(22, .semibold, relativeTo: .title2).monospacedDigit()
+    /// The Hijri day as a widget's subject.
+    static let date = font(26, .bold, relativeTo: .title)
+    /// A session's name beside its glyph.
+    static let session = font(16, .bold, relativeTo: .headline)
+    /// A lone count, such as the days left to make up.
+    static let figureLarge = font(44, .semibold, relativeTo: .largeTitle).monospacedDigit()
+    static let detail = font(13, .medium, relativeTo: .footnote)
+    static let detailStrong = font(13, .semibold, relativeTo: .footnote)
     static let caption = font(12, .medium, relativeTo: .caption)
     static let footer = font(12, .medium, relativeTo: .caption)
     static let rowLabel = font(13.5, .medium, relativeTo: .footnote)
@@ -177,6 +185,8 @@ struct WidgetGlyph: View {
 
 enum WidgetGlyphName: String, CaseIterable {
     case fajr, dhuhr, asr, maghrib, isha
+    /// Athkar, Ramadan out of season, and a finished row.
+    case book, moon, check
 
     var asset: String { "glyph.\(rawValue)" }
 

@@ -5,7 +5,7 @@ extension PrayerData: NamedTime {}
 
 // MARK: - Text for the widget's language
 
-@available(iOS 17.0, *)
+@available(iOS 16.0, *)
 /// Times, dates and digits in the widget's language, with the app's numerals.
 struct WidgetClock {
     let locale: Locale
@@ -197,7 +197,7 @@ enum PrayerHero {
 
 // MARK: - Pieces
 
-@available(iOS 17.0, *)
+@available(iOS 16.0, *)
 /// A time with its AM/PM a size smaller, as the app's Today screen sets it.
 struct WidgetTimeText: View {
     let date: Date
@@ -241,6 +241,19 @@ struct WidgetCountdown: View {
         .environment(\.locale, clock.locale)
         .lineLimit(1)
         .minimumScaleFactor(0.7)
+    }
+}
+
+@available(iOS 16.0, *)
+/// Ticking digits, as 2.x drew them; monospaced so the width holds still.
+struct WidgetTimerText: View {
+    let start: Date
+    let end: Date
+    let down: Bool
+
+    var body: some View {
+        Text(timerInterval: start...max(end, start.addingTimeInterval(1)), countsDown: down)
+            .monospacedDigit()
     }
 }
 
@@ -328,7 +341,6 @@ struct PrayerHeroView: View {
 
 }
 
-@available(iOS 17.0, *)
 /// Footer line in the caption ink, joined with a middle dot.
 struct WidgetFooter: View {
     let parts: [String]
@@ -343,11 +355,11 @@ struct WidgetFooter: View {
     }
 }
 
-@available(iOS 17.0, *)
-/// Where a prayer sits against now: done, the one lit, or still ahead.
+/// Where a row sits against now: done, the one lit, or still ahead.
 enum RowState {
     case past, lit, ahead
 
+    @available(iOS 17.0, *)
     static func of(_ prayer: PrayerData, in entry: PrayerHomeScreenEntry, hero: PrayerHero?) -> RowState {
         if let hero, prayer.isSame(as: hero.prayer) { return .lit }
         return prayer.date <= entry.date ? .past : .ahead
@@ -364,33 +376,14 @@ struct PrayerRow: View {
     var large = false
 
     var body: some View {
-        HStack(spacing: 8) {
-            Text(LocalizedStringKey(entry.displayName(prayer)))
-                .font(WidgetType.rowLabel)
-                .foregroundStyle(state == .lit ? ink.accentText : ink.inkMutedOnSky)
-            Spacer(minLength: 4)
+        WidgetDetailRow(
+            label: Text(LocalizedStringKey(entry.displayName(prayer))),
+            state: state, ink: ink, large: large,
+            spoken: entry.spokenNameAndTime(prayer)
+        ) {
             WidgetTimeText(date: prayer.date, clock: entry.clock,
                            font: WidgetType.rowTime, smallFont: WidgetType.caption)
-                .foregroundStyle(state == .lit ? ink.accentText : ink.ink)
-                .layoutPriority(1)
         }
-        // At the largest text sizes the row shrinks to fit rather than clip.
-        .lineLimit(1)
-        .minimumScaleFactor(0.5)
-        .padding(.horizontal, large ? 10 : 8)
-        .padding(.vertical, large ? 7 : 3)
-        .background {
-            if state == .lit {
-                RoundedRectangle(cornerRadius: WidgetDesignTokens.Radius.chip)
-                    .fill(ink.accentSoft)
-                    .overlay(RoundedRectangle(cornerRadius: WidgetDesignTokens.Radius.chip)
-                        .strokeBorder(ink.accentRing, lineWidth: 1))
-                    .widgetAccentable()
-            }
-        }
-        .opacity(state == .past ? 0.62 : 1)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(entry.spokenNameAndTime(prayer))
     }
 }
 
@@ -503,8 +496,7 @@ struct PrayerColumns: View {
 
 // MARK: - Sizes
 
-@available(iOS 17.0, *)
-/// Two columns sharing the width in a fixed ratio, the leading one wider.
+/// Two columns sharing the width: the leading one `ratio` times the trailing.
 struct WidgetSplit<Leading: View, Trailing: View>: View {
     let ratio: CGFloat
     let spacing: CGFloat
@@ -680,19 +672,7 @@ struct PrayerUnavailableNotice: View {
     let footer: [String]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Spacer(minLength: 0)
-            Text(LocalizedStringKey("widget_unavailable_title"))
-                .font(WidgetType.noticeTitle)
-                .foregroundStyle(ink.ink)
-            Text(LocalizedStringKey("widget_unavailable_body"))
-                .font(WidgetType.noticeBody)
-                .foregroundStyle(ink.inkMutedOnSky)
-                .padding(.top, 4)
-            WidgetFooter(parts: footer, ink: ink)
-                .padding(.top, 8)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        WidgetUnavailableNotice(ink: ink, footer: footer)
     }
 }
 

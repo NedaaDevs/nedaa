@@ -416,6 +416,98 @@ check(names(lastRows) == ["asr", "maghrib", "isha"]
       && lastRows.filter { PrayerTimelineUtils.isLit($0, shown: lastShown) }.map(\.name) == ["isha"],
       "after the last stored Isha, three rows with Isha lit")
 
+// Ramadan timelines: Imsak 04:30 and Maghrib 18:15 each day.
+let month30 = RamadanWindow(startISO: "2027-02-08", length: 30)!
+let month29 = RamadanWindow(startISO: "2027-02-08", length: 29)!
+func at(_ iso: String, _ hour: Double) -> Date { calendar.startOfDay(for: day(iso)).addingTimeInterval(hour * 3600) }
+// The widget's own Imsak read, over `imsakDays` stored days.
+func ramadanTimeline(from t: Date, window: RamadanWindow, imsakDays: Int = 3) -> (dates: [Date], kept: [Date]) {
+    let start = calendar.startOfDay(for: t)
+    let days = (0..<3).map { start.addingTimeInterval(Double($0) * 86400) }
+    let stored = start.addingTimeInterval(Double(imsakDays) * 86400)
+    let imsaks = RamadanCalendar.imsaks(from: t, calendar: calendar) { d in
+        let s = calendar.startOfDay(for: d)
+        return s < stored ? s.addingTimeInterval(4.5 * 3600) : nil
+    }
+    let maghribs = days.prefix(2).map { $0.addingTimeInterval(18.25 * 3600) }
+    let dates = Set((0...52).map { t.addingTimeInterval(Double($0) * 1800) } + imsaks + maghribs)
+        .filter { $0 >= t && $0 <= t.addingTimeInterval(26 * 3600) }.sorted()
+    let kept = RamadanCalendar.counted(dates, imsaks: imsaks, maghribs: maghribs, window: window, calendar: calendar)
+    return (dates, kept)
+}
+func ramadanTimes(_ t: Date, _ window: RamadanWindow) -> RamadanTimes {
+    let start = calendar.startOfDay(for: t).addingTimeInterval(-86400)
+    let days = (0..<4).map { start.addingTimeInterval(Double($0) * 86400) }
+    return RamadanCalendar.times(
+        at: t, imsaks: days.map { $0.addingTimeInterval(4.5 * 3600) },
+        maghribs: days.map { $0.addingTimeInterval(18.25 * 3600) }, window: window, calendar: calendar
+    )
+}
+func counts(_ t: Date, _ window: RamadanWindow) -> Bool {
+    RamadanCalendar.day(t, window: window, calendar: calendar) == nil
+        || ramadanTimes(t, window).target(at: t) != nil || ramadanTimes(t, window).ended
+}
+
+let midMonth = ramadanTimeline(from: at("2027-02-18", 18.5), window: month30)
+check(midMonth.kept == midMonth.dates && midMonth.kept.allSatisfy { counts($0, month30) },
+      "mid-Ramadan at 18:30, every entry counts to a time")
+let twoImsaks = ramadanTimeline(from: at("2027-02-18", 18.5), window: month30, imsakDays: 2)
+check(twoImsaks.kept.last.map { $0 < at("2027-02-19", 18.25) } == true,
+      "with two Imsaks read, the timeline ends before the next Maghrib")
+// The redraws RamadanTimeline.entries builds, over two stored days.
+let stored = ["2027-02-18", "2027-02-19"].flatMap { iso in
+    [("fajr", 4.67), ("sunrise", 6.0), ("dhuhr", 12.0), ("asr", 15.5), ("maghrib", 18.25), ("isha", 19.5)]
+        .map { Stored(name: $0.0, date: at(iso, $0.1)) }
+}
+let evening = at("2027-02-18", 18.5)
+let storedImsaks = RamadanCalendar.imsaks(from: evening, calendar: calendar) {
+    calendar.startOfDay(for: $0).addingTimeInterval(4.5 * 3600)
+}
+let redraws = RamadanCalendar.timeline(
+    from: evening, times: stored, imsaks: storedImsaks, window: month30, calendar: calendar
+)
+check(redraws.contains(at("2027-02-19", 4.5)) && redraws.contains(at("2027-02-19", 18.25))
+      && redraws.last.map { $0 > at("2027-02-19", 18.25) } == true && redraws.allSatisfy { counts($0, month30) },
+      "the widget's redraws at 18:30 run past the next Maghrib, each counting to a time")
+check(ramadanTimes(at("2027-02-19", 18.5), month30).target(at: at("2027-02-19", 18.5))
+      == at("2027-02-20", 4.5), "after Iftar, Suhoor counts to the next Imsak")
+
+let eve = at("2027-02-07", 18.5)
+check(RamadanCalendar.day(eve, window: month30, calendar: calendar) == nil, "the eve of 1 Ramadan is outside it")
+check(ramadanTimes(at("2027-02-08", 0), month30).target(at: at("2027-02-08", 0)) == at("2027-02-08", 4.5),
+      "from midnight on 1 Ramadan, Suhoor counts to its Imsak")
+let eveLine = ramadanTimeline(from: eve, window: month30)
+check(eveLine.kept == eveLine.dates, "the eve's timeline runs its whole length")
+
+for (window, last) in [(month30, "2027-03-09"), (month29, "2027-03-08")] {
+    let length = window.length
+    let fasting = ramadanTimes(at(last, 17), window)
+    check(fasting.target(at: at(last, 17)) == at(last, 18.25), "day \(length): Iftar still counts")
+    let night = ramadanTimes(at(last, 18.5), window)
+    check(night.ended && night.nextImsak == nil && night.target(at: at(last, 18.5)) == nil,
+          "night \(length): no Suhoor on Eid morning")
+    let line = ramadanTimeline(from: at(last, 18.5), window: window)
+    check(line.kept == line.dates, "night \(length): the timeline runs on into Eid")
+    let eid = calendar.date(byAdding: .day, value: 1, to: at(last, 12))!
+    check(RamadanCalendar.day(eid, window: window, calendar: calendar) == nil, "the day after a \(length)-day month")
+}
+check(!ramadanTimes(at("2027-03-08", 18.5), month30).ended, "day 29 of 30 is not the last night")
+
+// Athkar days are the city's: a phone in New York between the two midnights.
+let deviceZone = ProcessInfo.processInfo.environment["TZ"]
+setenv("TZ", "America/New_York", 1)
+NSTimeZone.resetSystemTimeZone()
+let riyadhNight = ISO8601DateFormatter().date(from: "2027-02-18T22:30:00Z")!
+check(DateUtils.cityDayInt(riyadhNight, zoneID: "Asia/Riyadh") == 20270219
+      && DateUtils.dateToInt(riyadhNight, in: .current) == 20270218, "the Athkar day is the city's")
+check(DateUtils.cityDayInt(riyadhNight, zoneID: "") == 20270218, "no city zone falls back to the phone's")
+if let deviceZone { setenv("TZ", deviceZone, 1) } else { unsetenv("TZ") }
+NSTimeZone.resetSystemTimeZone()
+
+check(QadaWidgetState.of(remaining: 3, completed: 0) == .counting, "Qada with days left counts")
+check(QadaWidgetState.of(remaining: 0, completed: 4) == .done, "Qada all made up is done")
+check(QadaWidgetState.of(remaining: 0, completed: 0) == .empty, "Qada with nothing recorded asks")
+
 // Ramadan labels: the 2.x lock lists keep plain names.
 for kind in ["MorningPrayerWidget", "EveningPrayerWidget", "AllPrayersCombinedWidget"] {
     check(!PrayerTimelineUtils.ramadanLabels(true, kind: kind), "\(kind) draws plain names")
