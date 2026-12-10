@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -30,6 +30,10 @@ const AthkarCollectionRoute = () => {
   const loaded = hisn ? isMyAthkarInit : isCustomInit;
   // A load that failed is settled: it shows the error, a retry and a way back.
   const failed = !loaded && (hisn ? myAthkarFailed : customFailed);
+  // A retry clears the failure while it loads; the header stays until it ends.
+  const [stalled, setStalled] = useState(false);
+  if (failed && !stalled) setStalled(true);
+  if (loaded && stalled) setStalled(false);
   // A screen opened above this one names it by its title.
   useHoldBackTitle(title);
 
@@ -53,19 +57,28 @@ const AthkarCollectionRoute = () => {
         <Box flex={1} paddingTop={insets.top} paddingBottom={insets.bottom}>
           {source && title !== null ? (
             <CollectionSessionScreen source={source} title={title} onBack={leave} />
-          ) : failed ? (
+          ) : failed || (stalled && !loaded) ? (
             <>
               <ScreenHeader
                 variant="bar"
                 title={t("athkar.myAthkar")}
                 back={{ onPress: leave, name: t("athkar.myAthkar") }}
               />
-              <Box paddingHorizontal="$4" paddingTop="$3">
-                <StatePanel
-                  title={t("athkar.session.loadError.title")}
-                  body={t("athkar.session.loadError.body")}
-                  action={{ label: t("common.retry"), onPress: () => void retry() }}
-                />
+              <Box flex={1} paddingHorizontal="$4" paddingTop="$3">
+                {failed ? (
+                  <StatePanel
+                    title={t("athkar.session.loadError.title")}
+                    body={t("athkar.session.loadError.body")}
+                    action={{ label: t("common.retry"), onPress: () => void retry() }}
+                  />
+                ) : (
+                  <Box
+                    flex={1}
+                    accessible
+                    accessibilityLabel={t("athkar.loading.initializing")}
+                    accessibilityState={{ busy: true }}
+                  />
+                )}
               </Box>
             </>
           ) : null}
