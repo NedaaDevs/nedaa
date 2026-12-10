@@ -17,6 +17,8 @@ import { usePrayerCountdown } from "@/hooks/useCountdownTimer";
 import { usePrayerCardText } from "@/hooks/usePrayerCardText";
 import { useShownDay } from "@/hooks/useShownDay";
 import { isLitCard, prayerCards } from "@/utils/prayerCards";
+import { useAppStore } from "@/stores/app";
+import { spokenCountKey } from "@/utils/focusCount";
 import { spokenDuration } from "@/utils/spokenDuration";
 
 /** The prayer's name and time, and how long until or since its athan. */
@@ -26,6 +28,7 @@ export const PrayerDetailHero = ({ prayerId }: { prayerId: PrayerId }) => {
   const count = usePrayerCountdown(prayerId, flipped);
   const { now, day, following } = useShownDay();
   const cardText = usePrayerCardText();
+  const hijriOffset = useAppStore((state) => state.hijriDaysOffset);
 
   if (!day) return null;
   const { cards } = prayerCards(day, now, following);
@@ -62,7 +65,7 @@ export const PrayerDetailHero = ({ prayerId }: { prayerId: PrayerId }) => {
         {count && (
           <Pressable
             accessibilityRole="togglebutton"
-            accessibilityLabel={t(until ? "a11y.today.untilSpoken" : "a11y.today.sinceSpoken", {
+            accessibilityLabel={t(spokenCountKey(count, hijriOffset), {
               prayer: name,
               duration: spokenDuration(count, t),
             })}

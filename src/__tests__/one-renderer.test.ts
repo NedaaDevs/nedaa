@@ -306,6 +306,18 @@ const ONE_RENDERER: readonly Rule[] = [
       text: 'const label = t("alerts.permission.allow");',
     },
   },
+  // Today and the reminder screens say alike that alerts can't arrive.
+  {
+    concept: "the note that notifications are not allowed",
+    shows: /"today\.notice\.notifications\.(denied|notAsked)"/,
+    within: /^(app|components)\/.*\.tsx$/,
+    drawsWith: /<NotificationAccessCallout\b/,
+    home: "components/NotificationAccessCallout.tsx",
+    fails: {
+      path: "components/today/Fixture.tsx",
+      text: '<Callout body={t("today.notice.notifications.denied")} />',
+    },
+  },
   // The options row and the speed list write a speed alike.
   {
     concept: "a playback speed",

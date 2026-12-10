@@ -7,7 +7,7 @@ import { I18N_NAMESPACE } from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
 import { localizeDigits } from "@/utils/digits";
-import { countReserve, formatCount, type FocusCount } from "@/utils/focusCount";
+import { countReserve, countsToIftar, formatCount, type FocusCount } from "@/utils/focusCount";
 
 /** The figure's two sizes: Today's hero, and the prayer's sheet. */
 export const PRAYER_COUNT_SIZE = { HERO: "figure", SHEET: "xl" } as const;
@@ -36,11 +36,16 @@ export const PrayerCount = ({ count, countedName, size, openKey, align }: Props)
   const { t, i18n } = useTranslation();
   const locale = useAppStore((state) => state.locale);
   const western = usePreferencesStore((state) => state.useWesternNumerals);
+  const hijriOffset = useAppStore((state) => state.hijriDaysOffset);
   const digits = (text: string) => localizeDigits(text, locale, western);
   const until = count.axis === COUNT_AXIS.UNTIL;
   // The prayer is named above; a figure flipped onto another prayer names it.
   const own = count.counted.id === count.named.id;
-  const athanKey = until ? "today.focus.untilAthan" : "today.focus.sinceAthan";
+  const athanKey = countsToIftar(count, hijriOffset)
+    ? "today.focus.untilIftar"
+    : until
+      ? "today.focus.untilAthan"
+      : "today.focus.sinceAthan";
   const prayerKey = until ? "today.focus.until" : "today.focus.since";
   // A locale without the short caption names the prayer in its own words.
   const athanCaption = i18n.getResource(i18n.language, I18N_NAMESPACE, athanKey) !== undefined;

@@ -1,12 +1,14 @@
 import { Text } from "react-native";
+import { PermissionStatus } from "expo-notifications";
 import { router, usePathname } from "expo-router";
 import { userEvent } from "@testing-library/react-native";
 import { act, renderRouter, screen } from "expo-router/testing-library";
 
-import { LocationNotice } from "@/components/today/LocationNotice";
+import { TodayNote } from "@/components/today/TodayNote";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { LOCATION_FAILURE, UPDATE_START, UPDATE_STEP } from "@/constants/Location";
 import { CITY_OFFER_PART, CITY_OFFER_STAGE, type CityOfferStageKind } from "@/constants/CityOffer";
+import { TODAY_SCREEN_PART } from "@/constants/Today";
 import i18n from "@/localization/i18n";
 import { useLocationStore } from "@/stores/location";
 import { useLocationUpdateStore } from "@/stores/locationUpdate";
@@ -24,6 +26,11 @@ jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/botto
 jest.mock("expo-widget", () => ({ reloadPrayerWidgets: jest.fn() }));
 jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
 jest.mock("@/hooks/useIsOffline", () => ({ useIsOffline: () => false }));
+// The phone's answer, set per test; allowed unless a test says otherwise.
+const mockPermission: { status: PermissionStatus } = { status: PermissionStatus.GRANTED };
+jest.mock("@/hooks/useNotificationPermission", () => ({
+  useNotificationPermission: () => mockPermission.status,
+}));
 jest.mock("@/hooks/useLocationUpdate", () => ({
   useLocationUpdate: () => ({
     run: jest.requireActual("@/stores/locationUpdate").useLocationUpdateStore((s: any) => s.run),
@@ -39,7 +46,7 @@ const renderNotice = () =>
     {
       [BACK_DESTINATION.HOME.route]: () => (
         <>
-          <LocationNotice />
+          <TodayNote />
           <Pathname />
         </>
       ),
@@ -62,9 +69,17 @@ const stageOf = (kind: CityOfferStageKind): CityOfferStage =>
 beforeEach(() => {
   savedRiyadh();
   useLocationUpdateStore.setState({ run: null });
+  mockPermission.status = PermissionStatus.GRANTED;
 });
 
-describe("LocationNotice", () => {
+describe("TodayNote", () => {
+  it("draws no slot at all when there is nothing to say", async () => {
+    placeFacts(false, RIYADH_COORDS);
+    await renderNotice();
+
+    expect(screen.queryByTestId(TODAY_SCREEN_PART.NOTE)).toBeNull();
+  });
+
   // The times fall back to Makkah so the app works without a location; say so.
   it("says the times are Makkah's while no location is known", async () => {
     placeFacts(true, null);
@@ -170,6 +185,58 @@ describe("LocationNotice", () => {
 
       expect(screen.getByTestId(CITY_OFFER_PART.CARD)).toBeTruthy();
       expect(screen.getByText(i18n.t("location.failure.notFound.title"))).toBeTruthy();
+    });
+  });
+
+  describe("notifications not allowed", () => {
+    beforeEach(() => placeFacts(false, RIYADH_COORDS));
+
+    // Every alert is set from Today, so Today says when none can arrive.
+    it("says the athan can't arrive once notifications are refused, with the way to allow them", async () => {
+      mockPermission.status = PermissionStatus.DENIED;
+      await renderNotice();
+
+      expect(screen.getByText(i18n.t("today.notice.notifications.denied"))).toBeTruthy();
+      expect(
+        screen.getByRole("button", { name: i18n.t("notification.permission.openSettings") })
+      ).toBeTruthy();
+    });
+
+    it("asks for notifications that were never asked for", async () => {
+      mockPermission.status = PermissionStatus.UNDETERMINED;
+      await renderNotice();
+
+      expect(screen.getByText(i18n.t("today.notice.notifications.notAsked"))).toBeTruthy();
+      expect(screen.getByRole("button", { name: i18n.t("alerts.permission.allow") })).toBeTruthy();
+    });
+
+    it.each([PermissionStatus.DENIED, PermissionStatus.UNDETERMINED])(
+      "gives the %s note's button a role, a name and a 44pt target",
+      async (status) => {
+        mockPermission.status = status;
+        await renderNotice();
+
+        expect(screen.getByRole("button")).toBeTruthy();
+        expect(controlProblems()).toEqual([]);
+      }
+    );
+
+    it("gives way to the stand-in times notice: one note in the slot", async () => {
+      mockPermission.status = PermissionStatus.DENIED;
+      placeFacts(true, null);
+      await renderNotice();
+
+      expect(screen.getByLabelText(i18n.t("today.defaultLocation.body"))).toBeTruthy();
+      expect(screen.queryByText(i18n.t("today.notice.notifications.denied"))).toBeNull();
+    });
+
+    it("comes before the city offer: one note in the slot", async () => {
+      mockPermission.status = PermissionStatus.DENIED;
+      offerUp();
+      await renderNotice();
+
+      expect(screen.getByText(i18n.t("today.notice.notifications.denied"))).toBeTruthy();
+      expect(screen.queryByTestId(CITY_OFFER_PART.CARD)).toBeNull();
     });
   });
 });

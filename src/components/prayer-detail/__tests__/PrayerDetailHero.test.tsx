@@ -3,6 +3,7 @@ import { act, screen, userEvent, within } from "@testing-library/react-native";
 import { PrayerDetailHero } from "@/components/prayer-detail/PrayerDetailHero";
 import { PRAYER_COUNT_PART } from "@/components/today/PrayerCount";
 import { COUNTDOWN_PART } from "@/components/ui/countdown";
+import { RAMADAN_MONTH } from "@/constants/Hijri";
 import { OTHER_TIMING, PRAYER_ID, type PrayerId } from "@/constants/Prayer";
 import { AppLocale } from "@/enums/app";
 import * as countdown from "@/hooks/useCountdownTimer";
@@ -20,6 +21,8 @@ import { localizeDigits } from "@/utils/digits";
 
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+// A Maghrib count reads the Hijri month, from a native module.
+jest.mock("@/utils/date", () => jest.requireActual("@/test-helpers/hijriDateMock"));
 
 /** Wednesday 23 September 2026; the 25th is a Friday. */
 const day = (date: string): DayPrayerTimes => ({
@@ -49,6 +52,14 @@ const renderAt = (date: string, time: string, id: PrayerId) => {
 };
 
 const name = (key: string) => i18n.t(key);
+
+/** Puts every date in Ramadan for one test; the mock's default month is not. */
+const inRamadan = () => {
+  const native = jest.requireMock<typeof import("@/utils/date")>("@/utils/date").HijriNative;
+  jest
+    .spyOn(native, "fromTimestamp")
+    .mockReturnValue({ year: 1448, month: RAMADAN_MONTH, day: 14 });
+};
 const title = () => screen.getByRole("header");
 const toggle = () => screen.getByRole("togglebutton");
 
@@ -180,6 +191,20 @@ describe("PrayerDetailHero", () => {
     } finally {
       await act(() => i18n.changeLanguage(AppLocale.EN));
     }
+  });
+
+  it("speaks a Ramadan count to Maghrib as until iftar, as it shows", async () => {
+    inRamadan();
+    await renderAt("2026-09-23", "17:00", PRAYER_ID.MAGHRIB);
+
+    expect(toggle()).toHaveAccessibleName(
+      i18n.t("a11y.today.untilIftarSpoken", {
+        duration: i18n.t("a11y.today.durationBoth", {
+          hours: i18n.t("common.hourPart", { count: 1 }),
+          minutes: i18n.t("common.minutePart", { count: 5 }),
+        }),
+      })
+    );
   });
 
   it("speaks the time until the prayer in whole minutes", async () => {

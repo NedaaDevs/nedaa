@@ -8,7 +8,7 @@ import { act, userEvent, within } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 
 import { LOCATION_UPDATE_PART } from "@/components/LocationUpdateProgress";
-import { LocationNotice } from "@/components/today/LocationNotice";
+import { TodayNote } from "@/components/today/TodayNote";
 import { PLACE_HERO_PART } from "@/components/ui/place-hero";
 import { SKY_PART } from "@/components/ui/sky-background";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
@@ -1216,7 +1216,7 @@ describe("Settings › Location", () => {
           [BACK_DESTINATION.SETTINGS_LOCATION.route]: () => (
             <>
               <mockFocusScope.Provider value={false}>
-                <LocationNotice />
+                <TodayNote />
               </mockFocusScope.Provider>
               <mockFocusScope.Provider value>
                 <LocationScreen />

@@ -31,6 +31,14 @@ import { controlProblems } from "@/test-helpers/controls";
 import { fontSizeOf } from "@/test-helpers/text";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+// Every day is in Ramadan, so the clock alone decides the closed row.
+jest.mock("@/utils/date", () => ({
+  ...jest.requireActual("@/utils/date"),
+  HijriNative: {
+    fromTimestamp: () => ({ year: 1448, month: 9, day: 14 }),
+    addDays: (date: object) => date,
+  },
+}));
 jest.mock("@/utils/notifications", () => ({
   cancelAllScheduledNotifications: jest.fn(),
   checkPermissions: jest.fn(),
@@ -215,6 +223,72 @@ describe("OtherTimes", () => {
     expect(screen.getByText(sunrise)).toBeOnTheScreen();
     expect(screen.getByText(i18n.t("otherTimings.sunrise"))).toBeOnTheScreen();
     expect(openRow().props.accessibilityLabel).toContain(i18n.t("otherTimings.sunrise"));
+  });
+
+  it("shows the coming Imsak on the closed row on a Ramadan night", async () => {
+    const tomorrowImsak = "2026-09-24T04:21:00.000Z";
+    usePrayerTimesStore.setState({
+      tomorrowTimings: {
+        ...DAY,
+        date: 20260924,
+        timings: { ...DAY.timings, [PRAYER_ID.FAJR]: "2026-09-24T04:31:00.000Z" },
+        otherTimings: { ...DAY.otherTimings, [OTHER_TIMING.IMSAK]: tomorrowImsak },
+      },
+    });
+    jest.setSystemTime(new Date("2026-09-23T21:00:00.000Z"));
+    await show();
+    const imsak = formatPrayerTime(tomorrowImsak, "UTC", {
+      locale: AppLocale.EN,
+      use24HourTime: false,
+    });
+
+    expect(screen.getByText(imsak)).toBeOnTheScreen();
+    expect(openRow().props.accessibilityLabel).toContain(
+      i18n.t(OTHER_TIME_LABEL_KEY[OTHER_TIMING.IMSAK])
+    );
+    expect(openRow().props.accessibilityLabel).not.toContain(i18n.t("otherTimings.sunrise"));
+  });
+
+  // A trip across zones: the next day's Imsak reads on that day's clock.
+  it("shows the coming Imsak in the next day's own zone", async () => {
+    const tomorrowImsak = "2026-09-24T04:21:00.000Z";
+    usePrayerTimesStore.setState({
+      tomorrowTimings: {
+        ...DAY,
+        date: 20260924,
+        timezone: "Asia/Dubai",
+        timings: { ...DAY.timings, [PRAYER_ID.FAJR]: "2026-09-24T04:31:00.000Z" },
+        otherTimings: { ...DAY.otherTimings, [OTHER_TIMING.IMSAK]: tomorrowImsak },
+      },
+    });
+    jest.setSystemTime(new Date("2026-09-23T21:00:00.000Z"));
+    await show();
+    const face = (timezone: string) =>
+      formatPrayerTime(tomorrowImsak, timezone, { locale: AppLocale.EN, use24HourTime: false });
+
+    expect(screen.getByText(face("Asia/Dubai"))).toBeOnTheScreen();
+    expect(screen.queryByText(face("UTC"))).toBeNull();
+  });
+
+  // One value, one meaning: the open list never shows a past Imsak beside a coming one.
+  it("lists the same coming Imsak as the closed row on a Ramadan night", async () => {
+    const tomorrowImsak = "2026-09-24T04:21:00.000Z";
+    usePrayerTimesStore.setState({
+      tomorrowTimings: {
+        ...DAY,
+        date: 20260924,
+        timings: { ...DAY.timings, [PRAYER_ID.FAJR]: "2026-09-24T04:31:00.000Z" },
+        otherTimings: { ...DAY.otherTimings, [OTHER_TIMING.IMSAK]: tomorrowImsak },
+      },
+    });
+    jest.setSystemTime(new Date("2026-09-23T21:00:00.000Z"));
+    await show();
+    await userEvent.setup({ advanceTimers: jest.advanceTimersByTime }).press(openRow());
+    const face = (iso: string) =>
+      formatPrayerTime(iso, "UTC", { locale: AppLocale.EN, use24HourTime: false });
+
+    expect(screen.queryByText(face(DAY.otherTimings[OTHER_TIMING.IMSAK]))).toBeNull();
+    expect(screen.getAllByText(face(tomorrowImsak)).length).toBeGreaterThan(0);
   });
 
   it("lists sunset, then the night in the order it comes", async () => {

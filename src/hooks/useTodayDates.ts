@@ -6,9 +6,9 @@ import { useTodayClock } from "@/hooks/useTodayClock";
 import { useAppStore } from "@/stores/app";
 import { useLocationStore } from "@/stores/location";
 import { usePreferencesStore } from "@/stores/preferences";
-import { HijriNative, getDateLocale } from "@/utils/date";
+import { getDateLocale } from "@/utils/date";
 import { localizeDigits } from "@/utils/digits";
-import { HIJRI_NO_OFFSET } from "@/utils/hijriAdjustment";
+import { hijriDateAt } from "@/utils/hijriDay";
 
 /** Today's two dates as the app writes them. */
 export type TodayDates = { hijri: string; gregorian: string };
@@ -30,9 +30,7 @@ export const useTodayDates = (offset?: number): TodayDates => {
   const zonedNow = toZonedTime(now, timezone);
   const dateLocale = getDateLocale(locale);
 
-  // hijri-native reads Unix seconds.
-  const today = HijriNative.fromTimestamp(Math.floor(now.getTime() / 1000), timezone);
-  const hijri = days === HIJRI_NO_OFFSET ? today : HijriNative.addDays(today, days);
+  const hijri = hijriDateAt(now, timezone, days);
 
   return {
     hijri: digits(`${hijri.day} ${t(`hijriMonths.${hijri.month - 1}`)} ${hijri.year}`),
