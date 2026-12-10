@@ -1,50 +1,18 @@
-Accurate prayer times with beautiful widgets, smart Fajr alarm, daily Athkar, and a step-by-step Umrah guide — completely free, no ads, and open source.
+Nedaa gives you prayer times wherever you are, with a Fajr alarm, a Quran reader and daily athkar in the same app.
 
-Nedaa (meaning "calling" in Arabic) gives you precise salah times that match your community's practice, with 20+ trusted calculation methods. Whether you follow Muslim World League, ISNA, Umm al-Qura, or your local Islamic authority — Nedaa has you covered.
+PRAYER TIMES
+Choose from 23 calculation methods, Shafi'i or Hanafi Asr, and adjustments for high latitudes. You hear the athan on time, in the sound you pick or one you add.
 
-🕌 ACCURATE PRAYER TIMES
-• Prayer times for Fajr, Dhuhr, Asr, Maghrib, and Isha based on your location
-• 20+ calculation methods from major Islamic authorities worldwide
-• Automatic location detection or manual city selection
-• Download a full year of prayer times for offline access — no internet needed
+FAJR ALARM
+An alarm for Fajr and Friday that rings on silent. Turn on a challenge if you want to be sure you're awake.
 
-⏰ NEVER MISS FAJR AGAIN
-• Smart Fajr alarm with wake-up challenges to make sure you're up
-• Jumu'ah prayer alarm for Friday prayers
-• Custom Athan notifications for each salah with multiple authentic Athan sounds
-• Pre-prayer reminders and Iqama time notifications
+QURAN
+Read a full mushaf in the edition you choose, including one in tajweed colours, or switch to flowing text. Play a recitation and follow each word as the reciter reads it. Download surahs to listen offline.
 
-📖 READ THE QURAN
-• A full Mushaf in the edition you choose, including a tajweed-coloured one
-• A flowing Text mode with adjustable size
-• Recitation with word-by-word read-along and offline per-surah downloads
-• Search across surah names and verse text
-• Colour highlights, saved-place bookmarks, and ayah copy and share
-• A similar-verses tool for memorizers, plus a tajweed and sajda guide
+ATHKAR
+Morning and evening athkar from Hisn al-Muslim, with audio. You can add your own.
 
-📱 HANDY WIDGETS
-• Home screen widgets showing all prayer times or just the next prayer
-• Countdown timers to the next salah
-• Quick access to prayer times without opening the app
+ALSO
+Qibla, a Hijri calendar and date converter, a step-by-step Umrah guide, a qada fasting tracker, and home screen widgets, with suhoor and iftar times in Ramadan.
 
-📿 DAILY ATHKAR
-• Morning and evening Athkar (remembrances)
-• Audio recitations for each dhikr
-• Track your daily Athkar practice
-
-🕋 UMRAH GUIDE
-• Step-by-step guide for your Umrah journey
-• Clear instructions for every ritual
-• Everything you need for Umrah in one place
-
-🔒 WHY NEDAA?
-• Completely free — no ads, no paywalls, no subscriptions, forever
-• Open source — full transparency in how your data is handled
-• Privacy-first — approximate location only, no tracking
-• Community-driven — available in English, Arabic, Malay, and Urdu
-• Offline prayer times — download once, use anywhere
-• Modern design — clean interface focused on what matters
-
-Nedaa is built by Muslims, for Muslims. Whether you're praying at home, traveling, or looking to match your local mosque timing — Nedaa provides accurate prayer times and Athan notifications without the clutter.
-
-Download Nedaa and simplify your daily salah routine.
+Nedaa is open source. No ads, no account, no tracking, no data collection. Available in English, Arabic, Malay and Urdu.
