@@ -115,7 +115,7 @@ struct AthkarProgressWidgetView: View {
                 WidgetSplit(ratio: 1.05, spacing: 16) {
                     session(ink)
                 } trailing: {
-                    sessions(ink).frame(maxHeight: .infinity)
+                    AthkarSessionRows(entry: entry, ink: ink).frame(maxHeight: .infinity)
                 }
             } else {
                 session(ink)
@@ -160,23 +160,32 @@ struct AthkarProgressWidgetView: View {
     private func footer(_ text: String?, _ ink: WidgetInk) -> some View {
         WidgetFooter(parts: [text ?? ""], ink: ink)
     }
+}
 
-    /// Both sessions, the one due now lit; the streak sits under the count.
-    private func sessions(_ ink: WidgetInk) -> some View {
+@available(iOS 16.0, *)
+/// Both sessions, the one due now lit: its count, or a check once done.
+struct AthkarSessionRows: View {
+    let entry: AthkarProgressEntry
+    let ink: WidgetInk
+
+    var body: some View {
         VStack(spacing: 1) {
             ForEach([AthkarSession.morning, .evening], id: \.self) { session in
                 let count = session.count(in: entry.summary)
                 let done = session.isDone(in: entry.summary)
+                let state: RowState = session == entry.session
+                    ? .lit : (session == .morning ? .past : .ahead)
                 WidgetDetailRow(
                     label: Text(session.shortTitle),
-                    state: session == entry.session ? .lit : (session == .morning ? .past : .ahead),
+                    state: state,
                     ink: ink,
                     // The check is hidden from VoiceOver, so the row says it.
                     spoken: done ? session.doneTitle : nil
                 ) {
                     if done {
                         WidgetGlyph(name: .check, size: 16)
-                    } else if count.total > 0 {
+                    } else if count.total > 0 && (state != .ahead || count.done > 0) {
+                        // A session still ahead shows its count once any is done.
                         Text(entry.ofCount(count))
                     }
                 }

@@ -23,11 +23,7 @@ struct WidgetDay {
         WidgetClock(westernNumerals: context.config.useWesternNumerals, timeZone: context.timeZone)
     }
 
-    var calendar: Calendar {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = context.timeZone
-        return calendar
-    }
+    var calendar: Calendar { context.calendar }
 
     /// The sky at `date`; nil outside the stored times draws the plain sky.
     func phase(at date: Date) -> WidgetPhase? {
@@ -38,7 +34,7 @@ struct WidgetDay {
     func occasions(from date: Date) -> [ImportantDayItem] {
         context.occasions
             .compactMap { item in
-                ImportantDaysDataService.daysUntil(item.dateISO, from: date)
+                ImportantDaysDataService.daysUntil(item.dateISO, from: date, calendar: calendar)
                     .flatMap { $0 >= 0 ? (item, $0) : nil }
             }
             .sorted { $0.1 < $1.1 }
@@ -61,7 +57,7 @@ extension WidgetClock {
     /// The Gregorian date in the city: "10 December 2026".
     func gregorian(_ date: Date) -> String {
         let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.calendar = calendar
         formatter.locale = locale
         formatter.timeZone = timeZone
         formatter.dateFormat = "d MMMM y"

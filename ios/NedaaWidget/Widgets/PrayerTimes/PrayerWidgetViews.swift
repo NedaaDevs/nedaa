@@ -1,7 +1,6 @@
 import SwiftUI
 import WidgetKit
 
-extension PrayerData: NamedTime {}
 
 // MARK: - Text for the widget's language
 
@@ -17,6 +16,8 @@ struct WidgetClock {
         self.locale = Locale(components: parts)
         self.timeZone = timeZone
     }
+
+    var calendar: Calendar { PrayerTimelineUtils.calendar(in: timeZone) }
 
     /// "2:54" and "PM", or "14:54" and nil on a 24-hour phone.
     func parts(_ date: Date) -> (time: String, meridiem: String?) {
@@ -62,7 +63,7 @@ struct WidgetClock {
 
     /// "in 12 days", "tomorrow" or "today" from `date`, in this clock's digits.
     func occasionWhen(_ occasion: ImportantDayItem, from date: Date) -> String? {
-        guard let days = ImportantDaysDataService.daysUntil(occasion.dateISO, from: date),
+        guard let days = ImportantDaysDataService.daysUntil(occasion.dateISO, from: date, calendar: calendar),
               days >= 0 else { return nil }
         let format = NSLocalizedString("widget_occasion_in_days", comment: "")
         return String(format: format, locale: locale, days)
@@ -82,8 +83,6 @@ extension WidgetClock {
     /// period, so Arabic hears the hour in words, as the app's labels do.
     func spoken(_ date: Date, sunset: Date?) -> String {
         guard Bundle.main.preferredLocalizations.first?.hasPrefix("ar") == true else { return text(date) }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
         let hour = calendar.component(.hour, from: date)
         let minute = calendar.component(.minute, from: date)
         let hourWord = NSLocalizedString("a11y_time_hour_\(hour % 12 == 0 ? 12 : hour % 12)", comment: "")
@@ -112,8 +111,7 @@ extension WidgetClock {
 extension PrayerHomeScreenEntry {
     /// "Maghrib, 6:05 PM" for VoiceOver; Maghrib stands in for sunset.
     func spokenNameAndTime(_ prayer: PrayerData) -> String {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = clock.timeZone
+        let calendar = clock.calendar
         let sunset = allPrayers.first {
             $0.name == "maghrib" && calendar.isDate($0.date, inSameDayAs: prayer.date)
         }?.date
@@ -681,6 +679,7 @@ struct PrayerUnavailableNotice: View {
 struct PrayerUnavailableHero: View {
     let entry: PrayerHomeScreenEntry
     let ink: WidgetInk
+    var showsFooter = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -697,10 +696,12 @@ struct PrayerUnavailableHero: View {
                 .font(WidgetType.noticeBody)
                 .foregroundStyle(ink.inkMutedOnSky)
                 .padding(.top, 4)
-            Spacer(minLength: 8)
-            WidgetFooter(parts: [entry.hijri, entry.city], ink: ink)
+            if showsFooter {
+                Spacer(minLength: 8)
+                WidgetFooter(parts: [entry.hijri, entry.city], ink: ink)
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: showsFooter ? .infinity : nil, alignment: .topLeading)
     }
 }
 

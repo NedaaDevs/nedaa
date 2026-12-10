@@ -39,18 +39,20 @@ class ImportantDaysDataService {
         return result ?? []
     }
 
-    /// Parses an ISO "yyyy-MM-dd" date to a `Date` at local midnight.
-    static func date(fromISO dateISO: String) -> Date? {
+    /// Parses an ISO "yyyy-MM-dd" date to the start of that day in `calendar`.
+    static func date(fromISO dateISO: String, calendar: Calendar) -> Date? {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
         formatter.dateFormat = "yyyy-MM-dd"
         return formatter.date(from: dateISO)
     }
 
-    /// Whole calendar days from today to `dateISO`; 0 = today. nil if unparseable.
-    static func daysUntil(_ dateISO: String, from now: Date = Date()) -> Int? {
-        guard let target = date(fromISO: dateISO) else { return nil }
-        let calendar = Calendar.current
+    /// Whole days from `now` to `dateISO` in the city's `calendar`; 0 = today.
+    /// nil if unparseable.
+    static func daysUntil(_ dateISO: String, from now: Date, calendar: Calendar) -> Int? {
+        guard let target = date(fromISO: dateISO, calendar: calendar) else { return nil }
         return calendar.dateComponents(
             [.day],
             from: calendar.startOfDay(for: now),

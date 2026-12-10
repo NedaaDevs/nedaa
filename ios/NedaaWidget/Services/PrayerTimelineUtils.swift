@@ -23,7 +23,8 @@ enum PrayerTimelineUtils {
         isRamadan: Bool = false,
         imsakTime: Date? = nil,
         maghribTime: Date? = nil,
-        showTimer: Bool = false
+        showTimer: Bool = false,
+        calendar: Calendar
     ) -> [Date] {
         var dates: Set<Date> = []
 
@@ -75,10 +76,7 @@ enum PrayerTimelineUtils {
         }
 
         // 6. Midnight — day rollover
-        let startOfTomorrow = Calendar.current.startOfDay(
-            for: Calendar.current.date(byAdding: .day, value: 1, to: currentDate) ?? currentDate
-        )
-        dates.insert(startOfTomorrow)
+        dates.insert(nextDayStart(after: currentDate, calendar: calendar))
 
         // 7. Tomorrow's first prayer (so widget shows correct data after midnight)
         //    Include countdown/count-up entries when timer is enabled
@@ -132,6 +130,81 @@ enum PrayerTimelineUtils {
         let today: [PrayerData]
         let yesterday: [PrayerData]?
         let tomorrow: [PrayerData]?
+    }
+
+    /// The city's next midnight, where the stored day rolls over; `calendar`
+    /// carries the city's zone, which the phone's zone may not match.
+    static func nextDayStart(after date: Date, calendar: Calendar) -> Date {
+        calendar.startOfDay(for: calendar.date(byAdding: .day, value: 1, to: date) ?? date)
+    }
+
+    /// Gregorian in `timeZone`: every widget day is counted in it.
+    static func calendar(in timeZone: TimeZone) -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return calendar
+    }
+
+    /// One entry of a prayer timeline, with the prayers around it.
+    struct PrayerMoment {
+        let timer: TimerEntry
+        let previous: PrayerData?
+        let next: PrayerData?
+        /// Past the city's midnight, where tomorrow's list is the entry's day.
+        let afterMidnight: Bool
+    }
+
+    /// The entries every prayer timeline draws, from the stored days (sunrise
+    /// included) and the city's zone, whose midnight rolls the day.
+    static func prayerMoments(
+        from now: Date,
+        today todayAll: [PrayerData],
+        tomorrow tomorrowAll: [PrayerData]?,
+        yesterday: [PrayerData]?,
+        showSunrise: Bool,
+        showTimer: Bool,
+        skyChanges: Bool,
+        ramadanMarks: Bool,
+        tick: TimeInterval? = nil,
+        imsak: Date?,
+        imsakCandidates: [PrayerData],
+        isRamadan: (Date) -> Bool,
+        timeZone: TimeZone
+    ) -> [PrayerMoment] {
+        // Sunrise always starts the day's sky; the setting only lets the hero count to it.
+        let today = showSunrise ? todayAll : todayAll.filter { $0.name != "sunrise" }
+        let tomorrow = tomorrowAll.map { showSunrise ? $0 : $0.filter { $0.name != "sunrise" } }
+        let calendar = calendar(in: timeZone)
+        let fasting = ramadanMarks && isRamadan(now)
+        var dates = generateEntryDates(
+            from: now, todayPrayers: today, tomorrowPrayers: tomorrow, isRamadan: fasting,
+            imsakTime: fasting ? imsak : nil,
+            maghribTime: fasting ? today.first(where: { $0.name == "maghrib" })?.date : nil,
+            showTimer: showTimer, calendar: calendar
+        )
+        // A new entry at each sky change, so the background turns with the day.
+        let horizon = dates.max() ?? now
+        var cursor = now
+        while skyChanges, let next = WidgetPhase.nextStart(after: cursor, times: todayAll + (tomorrowAll ?? [])),
+              next <= horizon {
+            dates.append(next)
+            cursor = next
+        }
+        if let tick { dates += tickDates(from: now, every: tick, until: horizon) }
+        let tomorrowStart = nextDayStart(after: now, calendar: calendar)
+        return timerEntries(
+            at: dates, from: now, imsakCandidates: imsakCandidates, timerEnabled: showTimer, isRamadan: isRamadan
+        ).map { timer in
+            let days = entryDays(
+                at: timer.date, tomorrowStart: tomorrowStart, yesterday: yesterday, today: today, tomorrow: tomorrow
+            )
+            return PrayerMoment(
+                timer: timer,
+                previous: previousPrayer(at: timer.date, todayPrayers: days.today, yesterdayPrayers: days.yesterday),
+                next: nextPrayer(at: timer.date, todayPrayers: days.today, tomorrowPrayers: days.tomorrow),
+                afterMidnight: timer.date >= tomorrowStart
+            )
+        }
     }
 
     /// Past `tomorrowStart` an entry reads tomorrow as its day and today as

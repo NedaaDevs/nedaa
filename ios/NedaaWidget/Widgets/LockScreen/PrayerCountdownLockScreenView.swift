@@ -157,53 +157,27 @@ struct InlinePrayerProvider: TimelineProvider {
 
     /// Entries starting at `currentDate`; nil when today's times are missing.
     private func makeEntries(from currentDate: Date) -> [PrayerCountdownEntry]? {
-        guard let todayPrayers = prayerService.getTodaysPrayerTimes(showSunrise: false) else {
+        guard let todayAll = prayerService.getTodaysPrayerTimes(showSunrise: true) else {
             return nil
         }
-        let tomorrowPrayers = prayerService.getTomorrowsPrayerTimes(showSunrise: false)
-        let yesterdayPrayers = prayerService.getYesterdaysPrayerTimes()
-        let tomorrowStart = Calendar.current.startOfDay(
-            for: Calendar.current.date(byAdding: .day, value: 1, to: currentDate) ?? currentDate
+        let moments = PrayerTimelineUtils.prayerMoments(
+            from: currentDate, today: todayAll,
+            tomorrow: prayerService.getTomorrowsPrayerTimes(showSunrise: true),
+            yesterday: prayerService.getYesterdaysPrayerTimes(),
+            showSunrise: false, showTimer: true, skyChanges: false, ramadanMarks: false,
+            imsak: nil, imsakCandidates: prayerService.imsakCandidates(from: currentDate),
+            isRamadan: PrayerTimelineUtils.ramadanTest(), timeZone: PrayerTimelineUtils.cityTimeZone()
         )
-
-        let moments = PrayerTimelineUtils.timerEntries(
-            at: PrayerTimelineUtils.generateEntryDates(
-                from: currentDate,
-                todayPrayers: todayPrayers,
-                tomorrowPrayers: tomorrowPrayers,
-                showTimer: true
-            ),
-            from: currentDate,
-            imsakCandidates: prayerService.imsakCandidates(from: currentDate),
-            timerEnabled: true,
-            isRamadan: PrayerTimelineUtils.ramadanTest()
-        )
-
-        var entries: [PrayerCountdownEntry] = []
-        for moment in moments {
-            let entryDate = moment.date
-            let days = PrayerTimelineUtils.entryDays(
-                at: entryDate, tomorrowStart: tomorrowStart,
-                yesterday: yesterdayPrayers, today: todayPrayers, tomorrow: tomorrowPrayers
-            )
-            let nextPrayer = PrayerTimelineUtils.nextPrayer(
-                at: entryDate, todayPrayers: days.today, tomorrowPrayers: days.tomorrow
-            )
-            let previousPrayer = PrayerTimelineUtils.previousPrayer(
-                at: entryDate, todayPrayers: days.today, yesterdayPrayers: days.yesterday
-            )
-
-            entries.append(PrayerCountdownEntry(
-                moment: moment,
-                nextPrayer: nextPrayer,
-                previousPrayer: previousPrayer,
+        return moments.map { moment in
+            PrayerCountdownEntry(
+                moment: moment.timer,
+                nextPrayer: moment.next,
+                previousPrayer: moment.previous,
                 showTimer: true,
                 showSunrise: false,
                 showRamadanLabels: true
-            ))
+            )
         }
-
-        return entries
     }
 }
 
