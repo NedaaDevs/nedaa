@@ -92,6 +92,8 @@ data class PrayerData(
         const val ASR = "asr"
         const val MAGHRIB = "maghrib"
         const val ISHA = "isha"
+        /** Not a prayer: the start of the fast, shown only in Ramadan. */
+        const val IMSAK = "imsak"
     }
 }
 

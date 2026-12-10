@@ -5,6 +5,8 @@ import android.util.Log
 import dev.nedaa.android.widgets.common.Snapshot
 import dev.nedaa.android.widgets.common.SnapshotPrayerTimes
 import dev.nedaa.android.widgets.common.WidgetSnapshot
+import dev.nedaa.android.widgets.prayer.PrayerHero
+import dev.nedaa.android.widgets.ramadan.RamadanDays
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -66,7 +68,12 @@ class PrayerDataService(private val context: Context) {
         }
 
         /** The offset travels inside the ISO string, so no zone is applied here. */
-        private fun parseIsoDate(isoString: String): Date {
+        private fun parseIsoDate(isoString: String): Date =
+            parseIsoDateOrNull(isoString) ?: Date().also {
+                Log.e(TAG, "Error parsing date: $isoString - no matching format found")
+            }
+
+        private fun parseIsoDateOrNull(isoString: String): Date? {
             for (pattern in ISO_FORMATS) {
                 try {
                     SimpleDateFormat(pattern, Locale.US).parse(isoString)?.let { return it }
@@ -74,8 +81,14 @@ class PrayerDataService(private val context: Context) {
                     // next format
                 }
             }
-            Log.e(TAG, "Error parsing date: $isoString - no matching format found")
-            return Date()
+            return null
+        }
+
+        /** The day's Imsak, or null when the snapshot lacks or garbles it. */
+        internal fun imsakFrom(snapshot: SnapshotPrayerTimes?, dateInt: Int): PrayerData? {
+            val day = snapshot?.days?.firstOrNull { it.date == dateInt } ?: return null
+            val iso = day.otherTimings.optString(PrayerData.IMSAK, "").takeIf { it.isNotBlank() } ?: return null
+            return parseIsoDateOrNull(iso)?.let { PrayerData(PrayerData.IMSAK, it) }
         }
     }
 
@@ -103,6 +116,19 @@ class PrayerDataService(private val context: Context) {
     fun getNextPrayer(showSunrise: Boolean = true): PrayerData? =
         getTodaysPrayerTimes(showSunrise)?.getNextPrayer()
             ?: getTomorrowsPrayerTimes(showSunrise)?.prayers?.firstOrNull()
+
+    /** The next Imsak that falls on a day of the app's Ramadan, or null. */
+    fun getRamadanImsak(now: Long): PrayerData? {
+        val window = snapshot?.ramadan ?: return null
+        val tz = TimeZone.getTimeZone(timezone)
+        val tomorrow = Calendar.getInstance(tz).apply {
+            timeInMillis = now
+            add(Calendar.DAY_OF_YEAR, 1)
+        }
+        val days = listOf(WidgetSnapshot.dateIntFor(now, tz), WidgetSnapshot.dateIntFor(tomorrow.timeInMillis, tz))
+        val candidates = days.mapNotNull { imsakFrom(snapshot?.prayerTimes, it) }
+        return PrayerHero.nextImsak(now, candidates) { RamadanDays.day(window, tz, it) != null }
+    }
 
     fun getPreviousPrayer(showSunrise: Boolean = true): PrayerData? =
         getTodaysPrayerTimes(showSunrise)?.getPreviousPrayer()

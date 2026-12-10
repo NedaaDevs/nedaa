@@ -2652,6 +2652,8 @@
   "settings.widgets.persistentNotification": "Prayer times in your notifications",
   "settings.widgets.persistentNotificationDenied": "Turn on notifications for Nedaa in your device settings first.",
   "settings.widgets.persistentNotificationDesc": "Keep today's five prayer times in your notification shade.",
+  "settings.widgets.prayer": "Prayer Times",
+  "settings.widgets.prayerDesc": "The next prayer and today's times",
   "settings.widgets.prayerAthkar": "Prayer & Athkar",
   "settings.widgets.prayerAthkarDesc": "Prayer times and athkar together",
   "settings.widgets.prayerLarge": "Prayer Times (Large)",

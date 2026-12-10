@@ -6,7 +6,7 @@ import { dateToInt } from "@/utils/date";
 import { writeFileSync } from "@/utils/writeFileSync";
 
 import type { AthkarWidgetSnapshotData } from "@/services/athkar-db";
-import type { WidgetImportantDay } from "@/services/widgetPayloads";
+import type { WidgetImportantDay, WidgetRamadan } from "@/services/widgetPayloads";
 import type { DayPrayerTimes, OtherTimings, PrayerTimings } from "@/types/prayerTimes";
 
 export const WIDGET_SNAPSHOT_VERSION = 1 as const;
@@ -26,6 +26,8 @@ export type WidgetSnapshot = {
   prayerTimes: { timezone: string; days: SnapshotDay[] };
   hijriToday: { date: number; hijriLabel: string };
   importantDays: WidgetImportantDay[];
+  /** The current Ramadan, or the next one outside it; null until the app computes it. */
+  ramadan: WidgetRamadan | null;
   athkar: { date: number } & AthkarWidgetSnapshotData;
   qada: { date: number; totalMissed: number; totalCompleted: number; completedToday: number };
   /** The place the times are for, as the app names it; empty when unknown. */
@@ -40,6 +42,7 @@ export type WidgetSnapshotInputs = {
   prayerDays: DayPrayerTimes[];
   hijriLabel: string;
   importantDays: WidgetImportantDay[];
+  ramadan?: WidgetRamadan;
   athkar: AthkarWidgetSnapshotData;
   qadaTotals: { totalMissed: number; totalCompleted: number };
   qadaCompletedToday: number;
@@ -70,6 +73,7 @@ export const buildWidgetSnapshot = (input: WidgetSnapshotInputs): WidgetSnapshot
     },
     hijriToday: { date: today, hijriLabel: input.hijriLabel },
     importantDays: input.importantDays,
+    ramadan: input.ramadan ?? null,
     athkar: { date: today, ...input.athkar },
     qada: { date: today, ...input.qadaTotals, completedToday: input.qadaCompletedToday },
     city: input.city ?? "",

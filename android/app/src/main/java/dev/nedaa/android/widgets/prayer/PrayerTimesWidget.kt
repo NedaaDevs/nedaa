@@ -36,6 +36,7 @@ class PrayerTimesWidget : GlanceAppWidget() {
                 city = prayers.city,
                 occasions = Occasions.upcoming(context, config, OCCASIONS, now),
                 now = now,
+                imsak = prayers.getRamadanImsak(now),
             )
             val size = LocalSize.current
             NedaaWidgetTheme {

@@ -614,6 +614,7 @@ internal fun getPrayerDisplayName(name: String, context: Context): String {
         PrayerData.ASR -> context.getString(R.string.prayer_asr)
         PrayerData.MAGHRIB -> context.getString(R.string.prayer_maghrib)
         PrayerData.ISHA -> context.getString(R.string.prayer_isha)
+        PrayerData.IMSAK -> context.getString(R.string.prayer_imsak)
         else -> name.replaceFirstChar { it.uppercase() }
     }
 }

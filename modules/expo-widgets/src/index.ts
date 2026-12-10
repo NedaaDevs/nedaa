@@ -3,6 +3,7 @@ import { requireOptionalNativeModule, Platform } from "expo-modules-core";
 const NativeModule = requireOptionalNativeModule("ExpoWidgets");
 
 export type WidgetType =
+  | "prayer"
   | "prayer_small"
   | "prayer_medium"
   | "prayer_large"

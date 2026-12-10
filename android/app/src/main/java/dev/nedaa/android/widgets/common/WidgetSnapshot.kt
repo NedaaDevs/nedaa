@@ -13,6 +13,8 @@ data class SnapshotConfig(val useWesternNumerals: Boolean, val timezone: String,
 data class SnapshotDay(val date: Int, val timings: JSONObject, val otherTimings: JSONObject)
 data class SnapshotPrayerTimes(val timezone: String, val days: List<SnapshotDay>)
 data class SnapshotHijriToday(val date: Int, val hijriLabel: String)
+/** The current Ramadan, or the next one outside it, as the app counts it. */
+data class SnapshotRamadan(val startISO: String, val length: Int)
 data class SnapshotImportantDay(val id: String, val name: String, val hijriLabel: String, val dateISO: String)
 data class SnapshotSession(val completed: Int, val total: Int, val completedAt: String?)
 data class SnapshotStreak(val current: Int, val longest: Int)
@@ -34,6 +36,7 @@ data class Snapshot(
     val prayerTimes: SnapshotPrayerTimes?,
     val hijriToday: SnapshotHijriToday?,
     val importantDays: List<SnapshotImportantDay>?,
+    val ramadan: SnapshotRamadan?,
     val athkar: SnapshotAthkar?,
     val qada: SnapshotQada?,
     /** The place the times are for, as the app names it; null when unknown. */
@@ -91,6 +94,10 @@ object WidgetSnapshot {
             },
             hijriToday = root.optJSONObject("hijriToday")?.let {
                 SnapshotHijriToday(it.optInt("date", 0), it.optString("hijriLabel", ""))
+            },
+            ramadan = root.optJSONObject("ramadan")?.let {
+                SnapshotRamadan(it.optString("ramadanStartISO", ""), it.optInt("ramadanLength", 0))
+                    .takeIf { r -> r.startISO.isNotBlank() && r.length > 0 }
             },
             importantDays = root.optJSONArray("importantDays")?.let { arr ->
                 objects(arr).map {

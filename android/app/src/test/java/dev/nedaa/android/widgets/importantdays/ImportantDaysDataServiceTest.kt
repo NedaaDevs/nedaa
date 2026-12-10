@@ -47,4 +47,11 @@ class ImportantDaysDataServiceTest {
         val now = at(newYork, 2026, 3, 7, 12)
         assertEquals(2, ImportantDaysDataService.daysUntil("2026-03-09", newYork, now))
     }
+
+    @Test
+    fun `daysBetween is negative for a past date, where daysUntil stops at zero`() {
+        val now = at(riyadh, 2026, 12, 10, 12)
+        assertEquals(-3, ImportantDaysDataService.daysBetween("2026-12-07", riyadh, now))
+        assertEquals(0, ImportantDaysDataService.daysUntil("2026-12-07", riyadh, now))
+    }
 }

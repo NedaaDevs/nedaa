@@ -50,4 +50,58 @@ class PrayerHeroTest {
             PrayerHero.redraws(dhuhr, asr, ticking = true),
         )
     }
+
+    // A Ramadan night: Isha at 1,200, Imsak at 1,500, Fajr at 1,510 (minutes).
+    private val isha = PrayerData(PrayerData.ISHA, Date(1_200 * minute))
+    private val imsak = PrayerData(PrayerData.IMSAK, Date(1_500 * minute))
+    private val fajr = PrayerData(PrayerData.FAJR, Date(1_510 * minute))
+
+    @Test
+    fun `in Imsak's last hour the figure counts down to Imsak, not Fajr`() {
+        val now = 1_460 * minute
+        assertEquals(Hero(HeroMode.COUNTDOWN, imsak), PrayerHero.pick(now, isha, fajr, imsak, ticking = true))
+        assertTrue(PrayerHero.pick(now, isha, fajr, imsak, ticking = true).isImsak)
+    }
+
+    @Test
+    fun `before Imsak's last hour the hero is Fajr's time`() {
+        val now = 1_430 * minute
+        assertEquals(Hero(HeroMode.TIME, fajr), PrayerHero.pick(now, isha, fajr, imsak, ticking = true))
+    }
+
+    @Test
+    fun `at Imsak there is no count-up, the figure counts down to Fajr`() {
+        val now = 1_500 * minute
+        assertEquals(Hero(HeroMode.COUNTDOWN, fajr), PrayerHero.pick(now, isha, fajr, imsak, ticking = true))
+    }
+
+    @Test
+    fun `a prayer's count-up comes before the Imsak countdown`() {
+        val lateIsha = PrayerData(PrayerData.ISHA, Date(1_450 * minute))
+        val now = 1_460 * minute
+        assertEquals(Hero(HeroMode.COUNT_UP, lateIsha), PrayerHero.pick(now, lateIsha, fajr, imsak, ticking = true))
+    }
+
+    @Test
+    fun `with the switch off Imsak changes nothing`() {
+        assertEquals(Hero(HeroMode.TIME, fajr), PrayerHero.pick(1_460 * minute, isha, fajr, imsak, ticking = false))
+        assertTrue(PrayerHero.redraws(isha, fajr, imsak, ticking = false).isEmpty())
+    }
+
+    @Test
+    fun `Imsak adds redraws at its last hour and at Imsak itself`() {
+        val ticks = PrayerHero.redraws(isha, fajr, imsak, ticking = true)
+        assertTrue(ticks.contains(imsak.time.time - 60 * minute))
+        assertTrue(ticks.contains(imsak.time.time))
+    }
+
+    @Test
+    fun `the next Imsak is the first still ahead, kept only on a Ramadan date`() {
+        val today = PrayerData(PrayerData.IMSAK, Date(100 * minute))
+        val tomorrow = PrayerData(PrayerData.IMSAK, Date(1_540 * minute))
+        assertEquals(tomorrow, PrayerHero.nextImsak(200 * minute, listOf(today, tomorrow)) { true })
+        assertEquals(today, PrayerHero.nextImsak(50 * minute, listOf(tomorrow, today)) { true })
+        // The night before Eid: tomorrow's Imsak is not a Ramadan date.
+        assertEquals(null, PrayerHero.nextImsak(200 * minute, listOf(today, tomorrow)) { it < 1_000 * minute })
+    }
 }
