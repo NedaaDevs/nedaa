@@ -29,6 +29,8 @@ struct PrayerCountdownEntry: TimelineEntry, RedactableEntry {
     let showSunrise: Bool
     let isRamadan: Bool
     let showRamadanLabels: Bool
+    /// The coming Imsak on a fasting day; nil otherwise.
+    var imsak: PrayerData?
     var isUnavailable = false
 
     var relevance: TimelineEntryRelevance? {
@@ -92,7 +94,8 @@ struct CountdownLockScreenViewProvider: AppIntentTimelineProvider {
         }
         let tomorrowPrayers = prayerService.getTomorrowsPrayerTimes(showSunrise: showSunrise)
 
-        let isRamadan = PrayerTimelineUtils.isRamadan(currentDate)
+        let ramadan = PrayerTimelineUtils.ramadanTest()
+        let isRamadan = ramadan(currentDate)
         let imsakTime = isRamadan ? prayerService.getImsakTime()?.date : nil
         let maghribTime = isRamadan ? todayPrayers.first(where: { $0.name == "maghrib" })?.date : nil
 
@@ -105,9 +108,15 @@ struct CountdownLockScreenViewProvider: AppIntentTimelineProvider {
             maghribTime: maghribTime,
             showTimer: showTimer
         )
+        let moments = PrayerTimelineUtils.timerEntries(
+            at: entryDates, from: currentDate,
+            imsakCandidates: prayerService.imsakCandidates(from: currentDate),
+            timerEnabled: showTimer, isRamadan: ramadan
+        )
 
         var entries: [PrayerCountdownEntry] = []
-        for entryDate in entryDates {
+        for moment in moments {
+            let entryDate = moment.date
             let isAfterMidnight = entryDate >= Calendar.current.startOfDay(
                 for: Calendar.current.date(byAdding: .day, value: 1, to: currentDate) ?? currentDate
             )
@@ -122,12 +131,11 @@ struct CountdownLockScreenViewProvider: AppIntentTimelineProvider {
             )
 
             entries.append(PrayerCountdownEntry(
-                date: entryDate,
+                moment: moment,
                 nextPrayer: nextPrayer,
                 previousPrayer: previousPrayer,
                 showTimer: showTimer,
                 showSunrise: showSunrise,
-                isRamadan: isRamadan,
                 showRamadanLabels: configuration.showRamadanLabels
             ))
         }
@@ -193,7 +201,8 @@ func dataToShow(entry: PrayerCountdownEntry, geometry: GeometryProxy, widgetFami
         at: entry.date,
         previousPrayer: entry.previousPrayer,
         nextPrayer: entry.nextPrayer,
-        timerEnabled: entry.showTimer
+        timerEnabled: entry.showTimer,
+        imsak: entry.imsak
     )
     return Group {
         switch phase {
@@ -301,15 +310,22 @@ struct InlinePrayerProvider: TimelineProvider {
         }
         let tomorrowPrayers = prayerService.getTomorrowsPrayerTimes(showSunrise: false)
 
-        let entryDates = PrayerTimelineUtils.generateEntryDates(
+        let moments = PrayerTimelineUtils.timerEntries(
+            at: PrayerTimelineUtils.generateEntryDates(
+                from: currentDate,
+                todayPrayers: todayPrayers,
+                tomorrowPrayers: tomorrowPrayers,
+                showTimer: true
+            ),
             from: currentDate,
-            todayPrayers: todayPrayers,
-            tomorrowPrayers: tomorrowPrayers,
-            showTimer: true
+            imsakCandidates: prayerService.imsakCandidates(from: currentDate),
+            timerEnabled: true,
+            isRamadan: PrayerTimelineUtils.ramadanTest()
         )
 
         var entries: [PrayerCountdownEntry] = []
-        for entryDate in entryDates {
+        for moment in moments {
+            let entryDate = moment.date
             let isAfterMidnight = entryDate >= Calendar.current.startOfDay(
                 for: Calendar.current.date(byAdding: .day, value: 1, to: currentDate) ?? currentDate
             )
@@ -324,12 +340,11 @@ struct InlinePrayerProvider: TimelineProvider {
             )
 
             entries.append(PrayerCountdownEntry(
-                date: entryDate,
+                moment: moment,
                 nextPrayer: nextPrayer,
                 previousPrayer: previousPrayer,
                 showTimer: true,
                 showSunrise: false,
-                isRamadan: PrayerTimelineUtils.isRamadan(currentDate),
                 showRamadanLabels: true
             ))
         }
@@ -347,7 +362,8 @@ struct InlinePrayerView: View {
             at: entry.date,
             previousPrayer: entry.previousPrayer,
             nextPrayer: entry.nextPrayer,
-            timerEnabled: true
+            timerEnabled: true,
+            imsak: entry.imsak
         )
     }
 
@@ -428,5 +444,20 @@ struct PrayerCountdownLockScreenView_Previews: PreviewProvider {
             )
         )
         .previewContext(WidgetPreviewContext(family: .accessoryCircular))
+    }
+}
+
+@available(iOSApplicationExtension 17.0, *)
+extension PrayerCountdownEntry {
+    /// A timeline entry: the moment brings its date, Ramadan and Imsak together.
+    init(
+        moment: PrayerTimelineUtils.TimerEntry, nextPrayer: PrayerData?, previousPrayer: PrayerData?,
+        showTimer: Bool, showSunrise: Bool, showRamadanLabels: Bool
+    ) {
+        self.init(
+            date: moment.date, nextPrayer: nextPrayer, previousPrayer: previousPrayer,
+            showTimer: showTimer, showSunrise: showSunrise, isRamadan: moment.isRamadan,
+            showRamadanLabels: showRamadanLabels, imsak: moment.imsak
+        )
     }
 }

@@ -10,7 +10,7 @@ enum WidgetIcons {
         case "asr":      return "sun.haze.fill"
         case "maghrib":  return "sunset.fill"
         case "isha":     return "moon.stars.fill"
-        case "imsak":    return "moon.haze.fill"
+        case PrayerData.imsakName:    return "moon.haze.fill"
         case "iftar":    return "sunset.fill"
         default:         return "clock.fill"
         }
