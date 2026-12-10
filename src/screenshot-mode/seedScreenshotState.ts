@@ -1,19 +1,28 @@
-import { COUNTRY_CODE } from "@/constants/aladhanMethods";
+import { SCREENSHOT_PLACE, type ScreenshotPlace } from "@/constants/Screenshot";
+import { AppLocale } from "@/enums/app";
 import { LocationMode } from "@/enums/location";
+import { SCREENSHOT_PLACES } from "@/screenshot-mode/places";
 import { useLocationStore } from "@/stores/location";
 
-const LOCALIZED_MAKKAH: Record<"en" | "ar", { city: string; country: string }> = {
-  en: { city: "Makkah", country: "Saudi Arabia" },
-  ar: { city: "مكة المكرمة", country: "المملكة العربية السعودية" },
+// The last shot's look; a later seed with no arguments keeps it.
+let last: { locale: AppLocale; at: ScreenshotPlace } = {
+  locale: AppLocale.EN,
+  at: SCREENSHOT_PLACE.MAKKAH,
 };
 
-export function seedScreenshotState(locale: "en" | "ar" = "en") {
-  const place = LOCALIZED_MAKKAH[locale];
+// App start seeds with no arguments, maybe after the router seeded a shot.
+/** Seeds a shot's location; with no arguments, the last shot's. */
+export function seedScreenshotState(locale: AppLocale = last.locale, at = last.at) {
+  // Work begun for the previous city must not write over this one.
+  const moved = at !== last.at;
+  last = { locale, at };
+  const { latitude, longitude, timezone, countryCode, names } = SCREENSHOT_PLACES[at];
+  const place = names[locale] ?? names[AppLocale.EN];
   useLocationStore.setState({
     locationDetails: {
       coords: {
-        latitude: 21.4225,
-        longitude: 39.8262,
+        latitude,
+        longitude,
         altitude: null,
         accuracy: null,
         altitudeAccuracy: null,
@@ -24,10 +33,10 @@ export function seedScreenshotState(locale: "en" | "ar" = "en") {
         city: place.city,
         country: place.country,
       },
-      timezone: "Asia/Riyadh",
+      timezone,
       error: null,
       fix: null,
-      countryCode: COUNTRY_CODE.SAUDI_ARABIA,
+      countryCode,
       isLoading: false,
     },
     localizedLocation: {
@@ -36,11 +45,9 @@ export function seedScreenshotState(locale: "en" | "ar" = "en") {
     },
     isLocationPermissionGranted: true,
     isGettingLocation: false,
-    lastKnownCoords: {
-      latitude: 21.4225,
-      longitude: 39.8262,
-    },
+    lastKnownCoords: { latitude, longitude },
     // A manual city never reads the device position, which would open a system dialog.
     locationMode: LocationMode.MANUAL,
+    ...(moved ? { placeRevision: useLocationStore.getState().placeRevision + 1 } : {}),
   });
 }

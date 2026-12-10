@@ -9,6 +9,7 @@ import type { ScreenshotScreenKey } from "@/constants/Screenshot";
 export const SCREEN_TO_PATH: Record<ScreenshotScreenKey, string> = {
   "prayer-times": "/(tabs)/",
   "reliable-alarms": "/alarm",
+  "alarm-challenge": "/alarm",
   athkar: "/(tabs)/athkar",
   qibla: "/(tabs)/compass",
   qada: "/(tabs)/qada",

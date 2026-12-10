@@ -16,6 +16,10 @@ import { toolsPresets, type ToolsSeed } from "@/screenshot-mode/presets/tools";
 import { umrahPresets, type UmrahSeed } from "@/screenshot-mode/presets/umrah";
 import { staticPresets, type StaticSeed } from "@/screenshot-mode/presets/static";
 import {
+  hijriCalendarPresets,
+  type HijriCalendarSeed,
+} from "@/screenshot-mode/presets/hijri-calendar";
+import {
   quranListeningPresets,
   type QuranListeningSeed,
 } from "@/screenshot-mode/presets/quran-listening";
@@ -23,6 +27,7 @@ import {
 export type PresetMap = {
   "prayer-times": PrayerTimesSeed;
   "reliable-alarms": ReliableAlarmsSeed;
+  "alarm-challenge": ReliableAlarmsSeed;
   athkar: AthkarSeed;
   qibla: QiblaSeed;
   qada: QadaSeed;
@@ -31,12 +36,14 @@ export type PresetMap = {
   tools: ToolsSeed;
   umrah: UmrahSeed;
   "quran-listening": QuranListeningSeed;
-  "hijri-calendar": StaticSeed;
+  "hijri-calendar": HijriCalendarSeed;
 } & { [K in StaticScreenshotScreenKey]: StaticSeed };
 
 export const presets: { [K in ScreenshotScreenKey]: Record<string, PresetMap[K]> } = {
   "prayer-times": prayerTimesPresets,
   "reliable-alarms": reliableAlarmsPresets,
+  // The same ringing alarm, captured after its main button opens the task.
+  "alarm-challenge": reliableAlarmsPresets,
   athkar: athkarPresets,
   qibla: qiblaPresets,
   qada: qadaPresets,
@@ -45,7 +52,7 @@ export const presets: { [K in ScreenshotScreenKey]: Record<string, PresetMap[K]>
   tools: toolsPresets,
   umrah: umrahPresets,
   "quran-listening": quranListeningPresets,
-  "hijri-calendar": staticPresets,
+  "hijri-calendar": hijriCalendarPresets,
   settings: staticPresets,
   "settings-appearance": staticPresets,
   "settings-language": staticPresets,

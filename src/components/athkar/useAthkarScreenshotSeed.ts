@@ -6,6 +6,7 @@ import { useAthkarAudioStore } from "@/stores/athkar-audio";
 
 // Screenshot mode
 import { useScreenshotSeed } from "@/screenshot-mode/useScreenshotSeed";
+import { useScreenshotStore } from "@/stores/screenshotStore";
 
 // Constants
 import { ATHKAR_TYPE } from "@/constants/Athkar";
@@ -30,6 +31,16 @@ function buildMorningList(): Athkar[] {
   return list;
 }
 
+// Moves the dhikr with this `athkar.items` key to `at`, where the session opens;
+// null when the list has no such dhikr.
+const openOn = (list: Athkar[], key: string, at: number): Athkar[] | null => {
+  const text = `athkar.items.${key}`;
+  const moved = list.find((item) => item.text === text);
+  if (moved === undefined) return null;
+  const rest = list.filter((item) => item !== moved);
+  return [...rest.slice(0, at), moved, ...rest.slice(at)];
+};
+
 // Timed re-applies that let the focus reader's seed outlast its async setup.
 const REASSERT_DELAYS_MS = [0, 350, 900, 1600] as const;
 
@@ -42,25 +53,23 @@ const SEEDED_STREAK: Streak = {
   toleranceDays: 0,
 };
 
-function buildSeededProgress(
-  morningIds: string[],
-  perItemCount: number,
-  completed: number
-): AthkarProgress[] {
-  return morningIds.map((athkarId, index) => {
+// Done items carry their full count, which the reader's marks compare against.
+const buildSeededProgress = (
+  list: Athkar[],
+  completed: number,
+  counted?: number
+): AthkarProgress[] =>
+  list.map(({ id: athkarId, count }, index) => {
+    if (index === completed && counted !== undefined) {
+      return { athkarId, currentCount: counted, totalCount: count, completed: false };
+    }
     const isDone = index < completed;
-    return {
-      athkarId,
-      currentCount: isDone ? perItemCount : 0,
-      totalCount: perItemCount,
-      completed: isDone,
-    };
+    return { athkarId, currentCount: isDone ? count : 0, totalCount: count, completed: isDone };
   });
-}
 
 /**
- * Seeds the athkar landing screen for App Store screenshots: forces the morning
- * period, trims the displayed morning list to `total` items, and marks
+ * Seeds the athkar landing screen for App Store screenshots: forces the seeded
+ * period, trims that period's list to `total` items, and marks
  * `completed` of them done so the progress bar reads completed/total. Also seeds
  * a believable streak. Returns the period to display so the tab UI can sync.
  */
@@ -74,25 +83,32 @@ export function useAthkarLandingScreenshotSeed(): "morning" | "evening" | null {
     const total = Math.max(1, seed.progress.total);
     const completed = Math.max(0, Math.min(seed.progress.completed, total));
 
-    let held: Pick<AthkarState, "morningAthkarList" | "currentProgress"> | null = null;
+    const listKey = period === ATHKAR_TYPE.EVENING ? "eveningAthkarList" : "morningAthkarList";
+    let held: { list: Athkar[]; currentProgress: AthkarProgress[] } | null = null;
+    let failed = false;
 
     const apply = () => {
-      const fullMorning = useAthkarStore.getState().morningAthkarList;
-      if (fullMorning.length === 0) return;
+      const full = useAthkarStore.getState()[listKey];
+      if (failed || full.length === 0) return;
 
       // Trim the displayed list to `total` so completed/total maps cleanly to
       // the streak card percentage (completed / displayed list length).
-      const trimmed = fullMorning.slice(0, Math.min(total, fullMorning.length));
-      // Single-count items keep the card UI clean for the screenshot.
-      const seededProgress = buildSeededProgress(
-        trimmed.map((a) => a.id),
-        1,
-        completed
-      );
-      held = { morningAthkarList: trimmed, currentProgress: seededProgress };
+      const ordered = seed.first ? openOn(full, seed.first, completed) : full;
+      if (ordered === null) {
+        // Another dhikr would be captured as a success: the shot never reads ready.
+        failed = true;
+        console.error(`[screenshot] no dhikr "${seed.first}" in the ${period} list`);
+        useScreenshotStore.getState().reset();
+        return;
+      }
+      const trimmed = ordered.slice(0, Math.min(total, ordered.length));
+      const seededProgress = buildSeededProgress(trimmed, completed, seed.counted);
+      held = { list: trimmed, currentProgress: seededProgress };
 
       useAthkarStore.setState({
-        ...held,
+        [listKey]: trimmed,
+        currentProgress: seededProgress,
+        ...(seed.first ? { currentAthkarIndex: completed } : {}),
         currentType: period,
         todayCompleted: { morning: false, evening: false },
         streak: SEEDED_STREAK,
@@ -101,7 +117,7 @@ export function useAthkarLandingScreenshotSeed(): "morning" | "evening" | null {
 
     const drifted = (state: AthkarState) =>
       held === null ||
-      state.morningAthkarList !== held.morningAthkarList ||
+      state[listKey] !== held.list ||
       state.currentProgress !== held.currentProgress ||
       state.streak !== SEEDED_STREAK ||
       state.currentType !== period;

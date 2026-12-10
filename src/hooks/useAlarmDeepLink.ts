@@ -43,6 +43,11 @@ export function markAlarmHandled(alarmId: string) {
   handledAlarmIds.set(alarmId, Date.now());
 }
 
+/** Lets an alarm id ring again: a screenshot reuses one id for every shot. */
+export const forgetAlarmHandled = (alarmId: string) => {
+  handledAlarmIds.delete(alarmId);
+};
+
 export function isAlarmHandled(alarmId: string): boolean {
   return handledAlarmIds.has(alarmId);
 }

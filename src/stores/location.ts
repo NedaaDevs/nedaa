@@ -1,5 +1,5 @@
 import { create, type StoreApi } from "zustand";
-import Storage from "expo-sqlite/kv-store";
+import { seededStoreStorage } from "@/screenshot-mode/shotStorage";
 import { createJSONStorage, devtools, persist } from "zustand/middleware";
 import * as Location from "@/adapters/location";
 
@@ -875,7 +875,7 @@ export const useLocationStore = create<LocationStore>()(
       }),
       {
         name: PRIOR_STATE_KEY.LOCATION,
-        storage: createJSONStorage(() => Storage),
+        storage: createJSONStorage(seededStoreStorage),
         partialize: (state) => ({
           locationDetails: state.locationDetails,
           localizedLocation: state.localizedLocation,

@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import Storage from "expo-sqlite/kv-store";
+import { seededStoreStorage } from "@/screenshot-mode/shotStorage";
 import { createJSONStorage, devtools, persist } from "zustand/middleware";
 
 import { UmrahDB } from "@/services/umrah-db";
@@ -15,6 +15,7 @@ import {
 import type {
   ActiveProgress,
   Gender,
+  LapCounts,
   MiqatId,
   RiteVisit,
   Stage,
@@ -154,6 +155,22 @@ const withoutStaleVisit = (progress: ActiveProgress): ActiveProgress =>
 /** The progress with no rest kept: a rest belongs to the rite just finished. */
 const withoutRest = ({ resting: _resting, ...rest }: ActiveProgress): ActiveProgress => rest;
 
+// A seeded lap took this long; the last one ended a lap's length ago.
+const SEEDED_LAP_MS = 4 * 60_000;
+
+/** The laps a seed counted on its step, each one lap apart, up to `now`. */
+const seededLaps = (now: string, seed?: UmrahSeed): LapCounts => {
+  const laps = noLaps();
+  const counted = seed?.laps ?? 0;
+  const rite = seed && UMRAH_STAGES[seed.stageIndex]?.steps[seed.stepIndex]?.counts;
+  if (!rite) return laps;
+  const end = Date.parse(now);
+  laps[rite] = Array.from({ length: counted }, (_, lap) =>
+    new Date(end - (counted - lap) * SEEDED_LAP_MS).toISOString()
+  );
+  return laps;
+};
+
 const freshProgress = (now: string, seed?: UmrahSeed): ActiveProgress => ({
   currentStageIndex: seed?.stageIndex ?? 0,
   currentStepIndex: seed?.stepIndex ?? 0,
@@ -162,7 +179,7 @@ const freshProgress = (now: string, seed?: UmrahSeed): ActiveProgress => ({
   visits: [],
   openVisit: null,
   legacyStartedAt: null,
-  laps: noLaps(),
+  laps: seededLaps(now, seed),
   updatedAt: now,
 });
 
@@ -687,7 +704,7 @@ export const useUmrahGuideStore = create<UmrahGuideState>()(
       },
       {
         name: UMRAH_GUIDE_STORAGE.KEY,
-        storage: createJSONStorage(() => Storage),
+        storage: createJSONStorage(seededStoreStorage),
         version: UMRAH_GUIDE_STORAGE.VERSION,
         migrate: (persisted) => {
           const state = persisted as Omit<Partial<UmrahGuideState>, "activeProgress"> & {

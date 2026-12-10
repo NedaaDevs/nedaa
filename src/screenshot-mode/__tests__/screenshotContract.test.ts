@@ -40,11 +40,11 @@ const consumedKeys = (): string[] => {
  */
 const SEEDLESS_SCREENS: Record<string, string> = {
   "reliable-alarms":
-    "The router consumes it: it reads ringingPrayer off the payload and passes it as the alarmType param, so the screen shows a real Fajr title rather than the CUSTOM fallback.",
+    "The router consumes it: seedRingingAlarm leaves a Fajr alarm ringing at the seeded moment, and the router opens the alarm route on it (proved in router.scenario.test.ts).",
+  "alarm-challenge":
+    "The router consumes it as it does reliable-alarms, and opens the task with no capture press (proved in router.scenario.test.ts).",
   tools:
     "The Tools menu is static content. Its preset exists only so the router's getPreset() guard returns non-null and navigation proceeds.",
-  "prayer-times":
-    "Today reads the screenshot clock, which holds one moment app-wide in a screenshot build (useTodayClock.test pins it), so the preset only names the shot.",
   "hijri-calendar":
     "The calendar opens on the screenshot clock's month (useTodayClock reads it), so the preset only names the shot.",
   ...Object.fromEntries(
@@ -85,13 +85,6 @@ describe("screenshot contract", () => {
       .map(([key, path]) => `${key} -> ${path}`);
 
     expect(unreachable).toEqual([]);
-  });
-
-  it("re-proves the router's own read of the reliable-alarms seed", () => {
-    const router = readFileSync(`${SRC}/screenshot-mode/router.ts`, "utf8");
-
-    expect(router).toContain("ringingPrayer");
-    expect(router).toContain('link.screen === "reliable-alarms"');
   });
 
   // The router navigates only when the link's seed names a preset.

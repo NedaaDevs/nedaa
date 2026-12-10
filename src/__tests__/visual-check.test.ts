@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { screenshotReadyId } from "@/constants/E2E";
 import { SCREENSHOT_LOCALES, SCREENSHOT_THEMES } from "@/constants/Screenshot";
+import { AppLocale } from "@/enums/app";
 import { parseScreenshotDeepLink } from "@/screenshot-mode/parseScreenshotDeepLink";
 import { getPreset } from "@/screenshot-mode/presets";
 import { REPO_ROOT } from "@/test-helpers/routeTree";
@@ -42,9 +43,11 @@ const shots = SCREENS.flatMap((screen) =>
 );
 
 describe("visual check", () => {
-  it("covers eight screens in both locales and both themes", () => {
+  // One left-to-right and one right-to-left locale cover both layouts.
+  it("covers eight screens in English and Arabic and both themes", () => {
     expect(SCREENS).toHaveLength(8);
-    expect([...LOCALES].sort()).toEqual([...SCREENSHOT_LOCALES].sort());
+    expect([...LOCALES].sort()).toEqual([AppLocale.AR, AppLocale.EN]);
+    expect(LOCALES.every((locale) => SCREENSHOT_LOCALES.includes(locale as AppLocale))).toBe(true);
     expect([...THEMES].sort()).toEqual([...SCREENSHOT_THEMES].sort());
     expect(shots).toHaveLength(32);
   });
@@ -59,7 +62,12 @@ describe("visual check", () => {
     });
 
     const link = parseScreenshotDeepLink(url);
-    expect(link).toEqual({ screen: shot.screen, locale: shot.locale, theme: shot.theme, seed });
+    expect(link).toMatchObject({
+      screen: shot.screen,
+      locale: shot.locale,
+      theme: shot.theme,
+      seed,
+    });
     expect(link && getPreset(link.screen, link.seed)).not.toBeNull();
   });
 

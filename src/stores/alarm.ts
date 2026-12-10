@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, devtools, persist } from "zustand/middleware";
-import Storage from "expo-sqlite/kv-store";
+import { seededStoreStorage } from "@/screenshot-mode/shotStorage";
 import * as ExpoAlarm from "expo-alarm";
 import type { PrayerMomentParams } from "expo-alarm";
 import i18next from "@/localization/i18n";
@@ -485,7 +485,7 @@ export const useAlarmStore = create<AlarmState>()(
       }),
       {
         name: "alarm-storage",
-        storage: createJSONStorage(() => Storage),
+        storage: createJSONStorage(seededStoreStorage),
         merge: (persisted, current) => ({
           ...current,
           ...(persisted as object),

@@ -20,6 +20,7 @@ import { MIDNIGHT_MODE } from "@/constants/providers";
 import { useClockTime } from "@/hooks/useClockTime";
 import { useFocusWhenUnblocked, useNotificationAccess } from "@/hooks/useNotificationAccess";
 import { useShownDay } from "@/hooks/useShownDay";
+import { useScreenshotSeed } from "@/screenshot-mode/useScreenshotSeed";
 import { useNotificationStore } from "@/stores/notification";
 import { useProviderSettingsStore } from "@/stores/providerSettings";
 import type { AladhanMidnightModeId } from "@/types/providers/aladhan";
@@ -67,6 +68,8 @@ export const OtherTimes = () => {
     MIDNIGHT_MODE.STANDARD;
   const first = useRef<ViewInstance>(null);
   useFocusWhenUnblocked(blocked, first);
+  // A shot's seed lands after the screen mounts; the row opens with it.
+  const shownOpen = useScreenshotSeed("prayer-times")?.otherTimesOpen === true;
 
   if (!day) return null;
 
@@ -139,7 +142,12 @@ export const OtherTimes = () => {
   const firstReminder = listed.find((name) => canRemind(name) && timeOf(name));
 
   return (
-    <Disclosure title={t("otherTimings.title")} quiet summary={summary}>
+    <Disclosure
+      key={shownOpen ? "open" : "closed"}
+      defaultOpen={shownOpen}
+      title={t("otherTimings.title")}
+      quiet
+      summary={summary}>
       <VStack gap="$1" paddingBottom="$2">
         <NotificationAccessCallout
           access={access}

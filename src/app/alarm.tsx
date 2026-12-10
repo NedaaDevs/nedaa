@@ -34,6 +34,8 @@ import { deviceTimeZone } from "@/utils/date";
 import { canSnoozeWith } from "@/utils/emergencyQuiet";
 import { localizeDigits } from "@/utils/digits";
 import { focusOn } from "@/utils/accessibilityFocus";
+import { SCREENSHOT_ALARM_TASK } from "@/constants/Screenshot";
+import { IS_SCREENSHOT_MODE } from "@/screenshot-mode/flag";
 import { isAlarmDue } from "@/utils/alarmDue";
 import { ringingHeader, ringingTypeOf, snoozePlace } from "@/utils/alarmRinging";
 import { formatTimeRemaining } from "@/utils/timeRemaining";
@@ -57,9 +59,10 @@ type TaskRun = Readonly<{
 // Links reach this route before the alarm rings (the status bar's next-alarm
 // entry, a stale Live Activity); only a ringing alarm may open the challenge.
 export default function AlarmRoute() {
-  const { alarmType, alarmId } = useLocalSearchParams<{
+  const { alarmType, alarmId, task } = useLocalSearchParams<{
     alarmType: string;
     alarmId: string;
+    task?: string;
   }>();
   const [status, setStatus] = useState<DueStatus>(DUE_STATUS.CHECKING);
 
@@ -87,10 +90,27 @@ export default function AlarmRoute() {
   if (status === DUE_STATUS.CHECKING) return null;
   if (status === DUE_STATUS.NOT_DUE) return <Redirect href="/" />;
   // Keyed, so the next alarm starts with none of this one's state.
-  return <AlarmTriggeredScreen key={alarmId} alarmId={alarmId} alarmType={alarmType} />;
+  // A screenshot of the task opens it with no press; nothing else can.
+  const taskOpen = IS_SCREENSHOT_MODE && task === SCREENSHOT_ALARM_TASK.OPEN;
+  return (
+    <AlarmTriggeredScreen
+      key={alarmId}
+      alarmId={alarmId}
+      alarmType={alarmType}
+      taskOpen={taskOpen}
+    />
+  );
 }
 
-function AlarmTriggeredScreen({ alarmId, alarmType }: { alarmId: string; alarmType: string }) {
+function AlarmTriggeredScreen({
+  alarmId,
+  alarmType,
+  taskOpen,
+}: {
+  alarmId: string;
+  alarmType: string;
+  taskOpen: boolean;
+}) {
   const {
     isSnoozed,
     isDismissed,
@@ -115,10 +135,19 @@ function AlarmTriggeredScreen({ alarmId, alarmType }: { alarmId: string; alarmTy
 
   // The task run of this ring; Back keeps it, a snooze starting or ending
   // drops it.
-  const [run, setRun] = useState<TaskRun | null>(null);
+  const [run, setRun] = useState<TaskRun | null>(() =>
+    taskOpen ? { openedAt: Date.now(), snoozed: false, open: true } : null
+  );
   if (run && run.snoozed !== isSnoozed) setRun(null);
   const openTask = () =>
     setRun({ openedAt: Date.now(), snoozed: isSnoozed, open: true, saved: run?.saved });
+  // A film's open step sets the param once the ringing screen is up.
+  const openedByParam = useRef(taskOpen);
+  useEffect(() => {
+    if (!taskOpen || openedByParam.current) return;
+    openedByParam.current = true;
+    setRun({ openedAt: Date.now(), snoozed: false, open: true });
+  }, [taskOpen]);
   const closeTask = (saved: TaskRunSnapshot) => {
     if (run) setRun({ ...run, open: false, saved });
   };
