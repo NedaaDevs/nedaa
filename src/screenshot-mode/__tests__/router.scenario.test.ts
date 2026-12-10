@@ -11,6 +11,7 @@ import { useLocationStore } from "@/stores/location";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { useScreenshotStore } from "@/stores/screenshotStore";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
+import { formatInTimeZone } from "date-fns-tz";
 
 let mockUrl = "";
 
@@ -61,7 +62,11 @@ const open = async (url: string) => {
 
 beforeEach(() => {
   jest.useFakeTimers();
-  load.mockClear();
+  load.mockReset();
+  load.mockImplementation(async () => {
+    usePrayerTimesStore.setState({ todayTimings: RAMADAN_DAY });
+    return true;
+  });
   usePrayerTimesStore.setState({ todayTimings: null, loadPrayerTimesAtCurrentPlace: load });
 });
 afterEach(() => {
@@ -151,8 +156,53 @@ describe("a shot set in a scenario", () => {
 
     expect(screenshotNow()?.getTime()).toBe(SCREENSHOT_NOW_MS);
     expect(useLocationStore.getState().localizedLocation.city).toBe("Makkah");
-    expect(load).not.toHaveBeenCalled();
     expect(useScreenshotStore.getState().clock).toBeNull();
+  });
+});
+
+describe("a shot over a stored day", () => {
+  const MAKKAH_SHOT = "nedaa://screenshot/prayer-times?locale=en&seed=makkah-dhuhr-2h14m";
+  // Riyadh's day reads as Makkah's: the two share one time zone.
+  const SAUDI_DAY: DayPrayerTimes = {
+    ...RAMADAN_DAY,
+    timezone: "Asia/Riyadh",
+    date: Number(formatInTimeZone(SCREENSHOT_NOW_MS, "Asia/Riyadh", "yyyyMMdd")),
+  };
+  const loadSaudiDay = async () => {
+    usePrayerTimesStore.setState({ todayTimings: SAUDI_DAY });
+    return true;
+  };
+
+  it("loads Makkah's day over a stored day of another city in its time zone", async () => {
+    await open("nedaa://screenshot/prayer-times?locale=en&seed=istanbul-dhuhr");
+    usePrayerTimesStore.setState({ todayTimings: SAUDI_DAY });
+    load.mockClear();
+
+    await open(MAKKAH_SHOT);
+
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the day it loaded for the same city and date", async () => {
+    load.mockImplementation(loadSaudiDay);
+    await open(MAKKAH_SHOT);
+    load.mockClear();
+
+    await open(MAKKAH_SHOT);
+
+    expect(load).not.toHaveBeenCalled();
+    expect(useScreenshotStore.getState().screen).toBe("prayer-times");
+  });
+
+  it("loads again when an earlier scenario left its own day", async () => {
+    load.mockImplementation(loadSaudiDay);
+    await open(MAKKAH_SHOT);
+    usePrayerTimesStore.setState({ todayTimings: { ...SAUDI_DAY, date: 20270228 } });
+    load.mockClear();
+
+    await open(MAKKAH_SHOT);
+
+    expect(load).toHaveBeenCalledTimes(1);
   });
 });
 

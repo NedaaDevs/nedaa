@@ -1,3 +1,6 @@
+import type { Platform } from "./devices.ts";
+import type { Locale, Theme } from "./locales.ts";
+
 export const SCREEN_STATE = { READY: "ready", NOT_READY: "not-ready" } as const;
 
 type ReadyScreen = {
@@ -42,10 +45,12 @@ export const SCREENS = {
     why: "the reader is being rebuilt",
   },
   "reliable-alarms": {
-    state: SCREEN_STATE.NOT_READY,
-    seed: "fajr-madinah-ringing",
-    why: "the ringing screen has no V3 design",
+    state: SCREEN_STATE.READY,
+    seed: "fajr-ringing",
+    content: "emergency-quiet-button",
   },
+  // The link opens the alarm's task; its board shows once the task draws.
+  "alarm-challenge": { state: SCREEN_STATE.READY, seed: "fajr-ringing", content: "dhikr-slot" },
   tools: { state: SCREEN_STATE.NOT_READY, seed: "default", why: "the grid is about to change" },
 } as const satisfies Record<string, ScreenEntry>;
 
@@ -56,10 +61,8 @@ export const isScreenKey = (value: string): value is ScreenKey => Object.hasOwn(
 
 export const SCREEN_KEYS: readonly ScreenKey[] = Object.keys(SCREENS).filter(isScreenKey);
 
-export type TargetPlatform = "ios" | "android";
+export type TargetPlatform = Platform;
 export type Variant = "hero" | "honest" | "athkar";
-export type Theme = "light" | "dark";
-export type Locale = "en" | "ar";
 
 export type PlanCell = {
   idx: number;
@@ -160,31 +163,16 @@ export function planFor(platform: TargetPlatform): PlanCell[] {
   return plan;
 }
 
-/** Reads `--screens=a,b`; throws on an empty list or an unknown key. */
-export function parseScreensFilter(value: string): ScreenKey[] {
-  const names = value
-    .split(",")
-    .map((name) => name.trim())
-    .filter((name) => name !== "");
-  if (names.length === 0) throw new Error("--screens names no screen");
-  const unknown = names.filter((name) => !isScreenKey(name));
-  if (unknown.length > 0) {
-    throw new Error(`Unknown screen: ${unknown.join(", ")}. Valid: ${SCREEN_KEYS.join(", ")}`);
-  }
-  return names.filter(isScreenKey);
-}
-
 export type RawJob = { screen: ScreenKey; locale: Locale; theme: Theme };
 
-const LOCALES: readonly Locale[] = ["en", "ar"];
-const THEMES: readonly Theme[] = ["light", "dark"];
-
-// Ready screens in registry order, each in both locales and themes; a
+// Ready screens in registry order, each in every locale and theme asked; a
 // not-ready or text-only screen is skipped with a reason even when named.
-export function rawMatrix(opts: { screens?: ScreenRegistry; only?: readonly ScreenKey[] } = {}): {
-  jobs: RawJob[];
-  skipped: Skipped[];
-} {
+export const rawMatrix = (opts: {
+  locales: readonly Locale[];
+  themes: readonly Theme[];
+  screens?: ScreenRegistry;
+  only?: readonly ScreenKey[];
+}): { jobs: RawJob[]; skipped: Skipped[] } => {
   const screens = opts.screens ?? SCREENS;
   const wanted = SCREEN_KEYS.filter((key) => opts.only?.includes(key) ?? true);
   const skipped: Skipped[] = [];
@@ -198,7 +186,20 @@ export function rawMatrix(opts: { screens?: ScreenRegistry; only?: readonly Scre
       skipped.push({ label: screen, why: "drawn as text, nothing to capture" });
       return [];
     }
-    return LOCALES.flatMap((locale) => THEMES.map((theme) => ({ screen, locale, theme })));
+    return opts.locales.flatMap((locale) =>
+      opts.themes.map((theme) => ({ screen, locale, theme }))
+    );
   });
   return { jobs, skipped };
-}
+};
+
+/** The seed a screen opens with; only a screen with something to capture has one. */
+export const seedFor = (screen: ScreenKey): string => {
+  const { seed } = SCREENS[screen] as ScreenEntry;
+  if (seed === null) throw new Error(`${screen} is drawn as text and has no seed`);
+  return seed;
+};
+
+/** Where a raw capture lives, under the raw folder. */
+export const rawFile = (job: RawJob & { platform: Platform; device: string }): string =>
+  `${job.platform}/${job.locale}/${job.theme}/${job.device}/${job.screen}.png`;

@@ -1,0 +1,42 @@
+appId: com.apple.springboard
+---
+# Adds one Nedaa widget from Springboard's gallery, captures the home screen,
+# then removes it. PAGE is the widget's gallery page; TITLE and SIZE check it.
+- pressKey: home
+# A second Home press returns to the first page, where stock apps sit.
+- pressKey: home
+- runFlow:
+    when:
+      visible:
+        id: "Nedaa"
+        text: "Widget.*"
+    file: widget-remove.ios.yaml
+# A long press on empty wallpaper starts editing the home screen.
+- longPressOn:
+    point: "50%,70%"
+- tapOn: "Edit"
+- tapOn: "Add Widget"
+- tapOn: "Nedaa"
+- repeat:
+    times: ${PAGE}
+    commands:
+      - swipe:
+          start: "85%,60%"
+          end: "15%,60%"
+          duration: 300
+- waitForAnimationToEnd
+- assertVisible: "Nedaa, ${TITLE}"
+- assertVisible: "Widget, ${SIZE}"
+# The button's label starts with a space, so it matches by pattern.
+- tapOn: ".*Add Widget"
+- waitForAnimationToEnd
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible:
+      id: "Nedaa"
+      text: "Widget.*"
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ${OUT_PATH}
+- runFlow: widget-remove.ios.yaml
