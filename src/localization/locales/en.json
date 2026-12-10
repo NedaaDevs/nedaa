@@ -381,6 +381,7 @@
   "a11y.toast.progress": "In progress",
   "a11y.toast.success": "Success",
   "a11y.toast.warning": "Warning",
+  "a11y.today.athanOff": "athan off",
   "a11y.today.durationBoth": "{{hours}} {{minutes}}",
   "a11y.today.flipHint": "Switches between the time left and the time passed",
   "a11y.today.locationHint": "Opens location settings",

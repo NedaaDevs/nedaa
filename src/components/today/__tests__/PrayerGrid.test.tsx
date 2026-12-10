@@ -2,14 +2,16 @@ import { Component } from "react";
 import { act, screen, userEvent, within } from "@testing-library/react-native";
 
 import config from "../../../../tamagui.config";
-import { PRAYER_GRID_PART, PrayerGrid } from "@/components/today/PrayerGrid";
+import { PRAYER_GRID_PART, PrayerGrid, prayerCardId } from "@/components/today/PrayerGrid";
 import { GRID_PART } from "@/components/ui/grid";
 import { ELEVATION } from "@/constants/Elevation";
 import { PRAYER_BAR_INSET, PRAYER_CELL_HEIGHT } from "@/constants/PrayerCard";
+import { NOTIFICATION_TYPE } from "@/constants/Notification";
 import { OTHER_TIMING, PRAYER_ID, type PrayerId } from "@/constants/Prayer";
 import { AppLocale, TextSize } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
+import { useNotificationStore } from "@/stores/notification";
 import { usePreferencesStore } from "@/stores/preferences";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { DEVICE_CLASS, type DeviceClass } from "@/hooks/useDeviceClass";
@@ -29,6 +31,7 @@ jest.mock("@/hooks/useDeviceClass", () => ({
 }));
 
 const LIGHT = config.themes.light;
+const NOTIFICATION_SETTINGS = useNotificationStore.getState().settings;
 const hidden = { includeHiddenElements: true };
 
 /** Wednesday 23 September 2026; the 25th is a Friday. */
@@ -89,6 +92,7 @@ describe("PrayerGrid", () => {
       useWesternNumerals: true,
       textSize: TextSize.DEFAULT,
     });
+    useNotificationStore.setState({ settings: NOTIFICATION_SETTINGS });
   });
   afterEach(() => jest.useRealTimers());
 
@@ -172,6 +176,66 @@ describe("PrayerGrid", () => {
     }
   });
 
+  describe("a prayer with its athan off", () => {
+    const athanOff = (id: PrayerId) =>
+      useNotificationStore.setState({
+        settings: {
+          ...NOTIFICATION_SETTINGS,
+          overrides: {
+            ...NOTIFICATION_SETTINGS.overrides,
+            [id]: {
+              ...NOTIFICATION_SETTINGS.overrides[id],
+              [NOTIFICATION_TYPE.PRAYER]: { enabled: false },
+            },
+          },
+        },
+      });
+
+    it("draws no mark while every athan is on", async () => {
+      await renderAt("2026-09-23", "14:02").rendered;
+
+      expect(screen.queryByTestId(PRAYER_GRID_PART.ATHAN_OFF, hidden)).toBeNull();
+    });
+
+    it("marks only that card, after its name, and says so", async () => {
+      athanOff(PRAYER_ID.ISHA);
+      await renderAt("2026-09-23", "14:02").rendered;
+
+      const marks = screen.getAllByTestId(PRAYER_GRID_PART.ATHAN_OFF, hidden);
+      expect(marks).toHaveLength(1);
+      const isha = screen.getByTestId(prayerCardId(PRAYER_ID.ISHA));
+      expect(within(isha).getByTestId(PRAYER_GRID_PART.ATHAN_OFF, hidden)).toBe(marks[0]);
+      expect(isha.props.accessibilityLabel).toBe(
+        i18n.t("a11y.join", {
+          first: label("2026-09-23", PRAYER_ID.ISHA),
+          second: i18n.t("a11y.today.athanOff"),
+        })
+      );
+      expect(cards()).toContain(label("2026-09-23", PRAYER_ID.ASR, true));
+    });
+
+    it("keeps the next prayer's state in its label", async () => {
+      athanOff(PRAYER_ID.ASR);
+      await renderAt("2026-09-23", "14:02").rendered;
+
+      expect(screen.getByTestId(prayerCardId(PRAYER_ID.ASR)).props.accessibilityLabel).toBe(
+        i18n.t("a11y.join", {
+          first: label("2026-09-23", PRAYER_ID.ASR, true),
+          second: i18n.t("a11y.today.athanOff"),
+        })
+      );
+    });
+
+    it("drops the mark when the athan is turned back on", async () => {
+      athanOff(PRAYER_ID.ISHA);
+      await renderAt("2026-09-23", "14:02").rendered;
+
+      await act(() => useNotificationStore.setState({ settings: NOTIFICATION_SETTINGS }));
+
+      expect(screen.queryByTestId(PRAYER_GRID_PART.ATHAN_OFF, hidden)).toBeNull();
+    });
+  });
+
   it("names Dhuhr as Jumuah on a Friday", async () => {
     const { rendered } = renderAt("2026-09-25", "10:00");
     await rendered;
@@ -252,7 +316,9 @@ describe("PrayerGrid", () => {
     for (const id of [PRAYER_ID.ASR, PRAYER_ID.FAJR]) {
       const named = screen.getByText(i18n.t(`prayerTimes.${id}`));
       expect(named.props.numberOfLines).toBeUndefined();
-      expect(named.parent).toHaveStyle({ flexShrink: 1 });
+      // The name shrinks beside the athan-off mark, and its column inside the card.
+      expect(named).toHaveStyle({ flexShrink: 1 });
+      expect(named.parent?.parent).toHaveStyle({ flexShrink: 1 });
     }
   });
 
