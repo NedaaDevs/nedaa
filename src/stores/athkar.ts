@@ -3,7 +3,7 @@ import { persist, createJSONStorage, devtools } from "zustand/middleware";
 import { seededStoreStorage } from "@/screenshot-mode/shotStorage";
 
 // Types
-import { Athkar, AthkarActions, AthkarState, AthkarType } from "@/types/athkar";
+import { Athkar, AthkarActions, AthkarSessionType, AthkarState } from "@/types/athkar";
 import { PLAYER_STATE } from "@/types/athkar-audio";
 
 // Constants
@@ -12,7 +12,7 @@ import { isAthkarLookId } from "@/constants/AthkarLook";
 import { COUNT_WRITE_DELAY_MS } from "@/constants/AthkarSession";
 
 // Services
-import { AthkarDB } from "@/services/athkar-db";
+import { AthkarDB, type StreakBefore } from "@/services/athkar-db";
 
 // Stores
 
@@ -68,10 +68,14 @@ const debouncedSessionCheck = createDebouncedQueue(
   500 // 500ms delay
 );
 
+// The streak before each day's credit in this run, for an undo to give back.
+const streakBefore = new Map<number, StreakBefore>();
+
 // Debounced streak update
 const debouncedStreakUpdate = createDebouncedQueue(
   async (dateInt: number) => {
-    await AthkarDB.updateStreakForDay(dateInt);
+    const credit = await AthkarDB.updateStreakForDay(dateInt);
+    if (credit?.before) streakBefore.set(dateInt, credit.before);
   },
   1000 // 1s delay
 );
@@ -106,13 +110,11 @@ const debouncedSessionReset = createDebouncedQueue(
   300 // 300ms delay
 );
 
-type SessionType = Exclude<AthkarType, "all">;
-
-const listOf = (state: AthkarState, type: SessionType) =>
+const listOf = (state: AthkarState, type: AthkarSessionType) =>
   type === ATHKAR_TYPE.MORNING ? state.morningAthkarList : state.eveningAthkarList;
 
 /** A place in a period's list, kept as that period's last place too. */
-const placeAt = (type: SessionType, index: number): Partial<AthkarState> => ({
+const placeAt = (type: AthkarSessionType, index: number): Partial<AthkarState> => ({
   currentAthkarIndex: index,
   ...(type === ATHKAR_TYPE.MORNING ? { lastMorningIndex: index } : { lastEveningIndex: index }),
 });
@@ -135,6 +137,51 @@ const queueCountWrite = (state: AthkarState, athkarId: string) => {
 
 type Get = () => AthkarStore;
 type Set = (partial: Partial<AthkarState>) => void;
+
+/** Logs an undo that could not finish; the queue keeps it to try again. */
+const failed = (reason: string) => {
+  const error = new Error(reason);
+  log.e("Store", "undo of a finish failed", error);
+  return error;
+};
+
+const sessionOf = (athkarId: string): AthkarSessionType =>
+  athkarId.includes(`-${ATHKAR_TYPE.MORNING}`) ? ATHKAR_TYPE.MORNING : ATHKAR_TYPE.EVENING;
+
+/**
+ * Takes back a finished session: completion, streak credit, widgets. A step
+ * that fails stays queued, and the next flush tries it again.
+ */
+const debouncedUncredit = createDebouncedQueue(
+  async (day: number, session: AthkarSessionType, get: Get, set: Set) => {
+    // What the finish queued lands first, so nothing credits it again after.
+    await debouncedDBUpdate.flush();
+    await debouncedSessionCheck.flush();
+    await debouncedStreakUpdate.flush();
+    const { progressDay, currentProgress } = get();
+    const own = currentProgress.filter((p) => sessionOf(p.athkarId) === session);
+    // A finish made again since the undo keeps its credit.
+    if (progressDay === day && own.every((p) => p.completed)) return;
+    const unwritten = debouncedDBUpdate
+      .pending()
+      .some(([d, id]) => d === day && sessionOf(id) === session);
+    // The stored count is still the finished one: the credit stays with it.
+    if (unwritten) throw failed("the undone count is not written yet");
+    // The day may have moved on since: the stored counts tell a new finish.
+    const stored = await AthkarDB.getSessionItems(day, session);
+    if (stored.length > 0 && stored.every((i) => i.current_count >= i.total_count)) return;
+    if (!(await AthkarDB.uncreditSession(day, session, streakBefore.get(day) ?? null))) {
+      throw failed("the finish was not taken back");
+    }
+    streakBefore.delete(day);
+    const { todayCompleted } = get();
+    if (get().progressDay === day) set({ todayCompleted: { ...todayCompleted, [session]: false } });
+    // Reloads the widgets too.
+    await get().reloadStreakFromDB();
+  },
+  0,
+  { retainFailed: true }
+);
 
 /** Holds the finished dhikr for the pause, then opens the next unfinished one. */
 const startAdvance = (get: Get, set: Set, athkarId: string) => {
@@ -589,7 +636,7 @@ export const useAthkarStore = create<AthkarStore>()(
           }),
 
         // Find the optimal starting index for focus mode
-        findOptimalAthkarIndex: (type: Exclude<AthkarType, "all">) => {
+        findOptimalAthkarIndex: (type: AthkarSessionType) => {
           const state = get();
           const currentList =
             type === ATHKAR_TYPE.MORNING ? state.morningAthkarList : state.eveningAthkarList;
@@ -616,7 +663,7 @@ export const useAthkarStore = create<AthkarStore>()(
         },
 
         // Update last index for the current session type
-        updateLastIndex: (type: Exclude<AthkarType, "all">, index: number) => {
+        updateLastIndex: (type: AthkarSessionType, index: number) => {
           if (type === ATHKAR_TYPE.MORNING) {
             set({ lastMorningIndex: index });
           } else {
@@ -625,7 +672,7 @@ export const useAthkarStore = create<AthkarStore>()(
         },
 
         // Get last index for a specific session type
-        getLastIndex: (type: Exclude<AthkarType, "all">) => {
+        getLastIndex: (type: AthkarSessionType) => {
           const state = get();
           return type === ATHKAR_TYPE.MORNING ? state.lastMorningIndex : state.lastEveningIndex;
         },
@@ -759,12 +806,18 @@ export const useAthkarStore = create<AthkarStore>()(
           }
         },
 
-        decrementCount: (athkarId) => {
-          if (deferToNewDay(get, set, () => get().decrementCount(athkarId))) return;
+        decrementCount: (athkarId, day) => {
+          // An undo never lands on a later day: the replay keeps its day.
+          if (day !== undefined && day !== get().progressDay) return;
+          if (deferToNewDay(get, set, () => get().decrementCount(athkarId, day))) return;
           const state = get();
           const progressItem = state.currentProgress.find((p) => p.athkarId === athkarId);
 
           if (!progressItem) return;
+          const session = sessionOf(athkarId);
+          const sessionFinished = state.currentProgress
+            .filter((p) => p.athkarId.endsWith(`-${session}`))
+            .every((p) => p.completed);
 
           advance.cancel();
 
@@ -790,6 +843,10 @@ export const useAthkarStore = create<AthkarStore>()(
           const updatedItem = updatedState.currentProgress.find((p) => p.athkarId === athkarId);
 
           if (updatedItem) queueCountWrite(updatedState, athkarId);
+          if (sessionFinished && updatedItem && !updatedItem.completed) {
+            const day = updatedState.progressDay ?? today();
+            debouncedUncredit.add(`${day}:${session}`, day, session, get, set);
+          }
         },
 
         // Initialize session - switch between morning/evening
@@ -919,9 +976,12 @@ export const useAthkarStore = create<AthkarStore>()(
         },
 
         flushCounts: async () => {
-          if (!debouncedDBUpdate.hasPending()) return;
-          await debouncedDBUpdate.flush();
-          syncWidgetSnapshot();
+          if (debouncedDBUpdate.hasPending()) {
+            await debouncedDBUpdate.flush();
+            syncWidgetSnapshot();
+          }
+          // A finish whose take-back failed tries again.
+          if (debouncedUncredit.hasPending()) await debouncedUncredit.flush();
         },
 
         cleanUpOldData: async () => {

@@ -142,6 +142,16 @@ describe.each(COLLECTIONS)(
       expect(countOf()).toBe(0);
     });
 
+    test("an undo for the old day does nothing on the new day", async () => {
+      goToDay(TOMORROW);
+      await state().syncDay();
+      state().incrementCount(ITEM);
+      state().decrementCount(ITEM, TODAY);
+      expect(countOf()).toBe(1);
+      state().decrementCount(ITEM, TOMORROW);
+      expect(countOf()).toBe(0);
+    });
+
     test("callers arriving during one new-day load share it", async () => {
       goToDay(TOMORROW);
       days.mockClear();

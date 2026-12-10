@@ -17,7 +17,7 @@ import {
 // Types
 import type { NotificationSoundKey } from "@/types/sound";
 import type { CustomSoundKey } from "@/types/customSound";
-import type { AthkarType } from "@/types/athkar";
+import type { AthkarSessionType } from "@/types/athkar";
 
 export type PrayerNotificationConfig = NotificationConfig & {
   sound: PrayerSoundKey | CustomSoundKey;
@@ -55,7 +55,7 @@ export type SchedulingResult = {
 };
 
 export type AthkarNotificationSettings = {
-  type: Exclude<AthkarType, "all">;
+  type: AthkarSessionType;
   enabled: boolean;
   hour: number;
   minute: number;

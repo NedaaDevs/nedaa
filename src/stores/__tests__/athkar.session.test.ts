@@ -6,7 +6,9 @@ const mockWriteCount = jest.fn<Promise<boolean>, CountWrite>(async () => true);
 const mockSessionItems = jest.fn<Promise<unknown[]>, [number, string]>(async () => []);
 const mockSessionCompleted = jest.fn<Promise<boolean>, [number, string]>(async () => false);
 const mockBothDone = jest.fn<Promise<boolean>, [number]>(async () => false);
-const mockStreakDay = jest.fn<Promise<void>, [number]>(async () => {});
+const mockStreakDay = jest.fn<Promise<unknown>, [number]>(async () => null);
+type Uncredit = [date: number, session: string, before: unknown];
+const mockUncredit = jest.fn<Promise<boolean>, Uncredit>(async () => true);
 const mockValidate = jest.fn<Promise<null>, [number]>(async () => null);
 const mockResetSession = jest.fn<Promise<void>, [number, string]>(async () => {});
 const mockTotals = jest.fn<Promise<void>, [number]>(async () => {});
@@ -25,6 +27,7 @@ jest.mock("@/services/athkar-db", () => ({
     checkAndMarkSessionComplete: jest.fn(async () => {}),
     areBothSessionsCompleted: (date: number) => mockBothDone(date),
     updateStreakForDay: (date: number) => mockStreakDay(date),
+    uncreditSession: (...undo: Uncredit) => mockUncredit(...undo),
     validateStreakForToday: (date: number) => mockValidate(date),
     getStreakData: jest.fn(async () => null),
   },
@@ -324,6 +327,128 @@ describe("reset", () => {
     expect(state().advancePending).toBe(false);
     expect(state().currentAthkarIndex).toBe(0);
     expect(countOf(third)).toBe(0);
+  });
+});
+
+describe("undoing the last count of a finished session", () => {
+  const BEFORE = { currentStreak: 4, longestStreak: 9, lastStreakDate: TODAY - 1 };
+  // Lets the finish's checks and the streak credit run.
+  const settle = () => jest.advanceTimersByTimeAsync(5000);
+  const finishAll = async () => {
+    list.forEach(finish);
+    await settle();
+  };
+
+  beforeEach(() => {
+    mockWriteCount.mockImplementation(async () => true);
+    mockBothDone.mockResolvedValue(true);
+    mockStreakDay.mockResolvedValue({ success: true, currentStreak: 5, before: BEFORE });
+  });
+
+  test("takes back the completion and the day's credit, and reloads the widgets", async () => {
+    await finishAll();
+    useAthkarStore.setState({ todayCompleted: { morning: true, evening: true } });
+    mockSync.mockClear();
+
+    state().decrementCount(third.id, TODAY);
+    await settle();
+
+    expect(mockUncredit).toHaveBeenCalledTimes(1);
+    expect(mockUncredit).toHaveBeenCalledWith(TODAY, ATHKAR_TYPE.MORNING, BEFORE);
+    expect(state().todayCompleted).toEqual({ morning: false, evening: true });
+    expect(mockSync).toHaveBeenCalled();
+  });
+
+  test("finishing again credits the day once more", async () => {
+    await finishAll();
+    state().decrementCount(third.id, TODAY);
+    await settle();
+    tap(third);
+    pass();
+    await settle();
+
+    expect(mockStreakDay).toHaveBeenCalledTimes(2);
+    expect(mockUncredit).toHaveBeenCalledTimes(1);
+  });
+
+  test("keeps the finish until the undone count is written", async () => {
+    await finishAll();
+    useAthkarStore.setState({ todayCompleted: { morning: true, evening: true } });
+    const undone = (id: string, count: number) => id === third.id && count === third.count - 1;
+    mockWriteCount.mockImplementation(async (_, id, count) => !undone(id, count));
+
+    state().decrementCount(third.id, TODAY);
+    await settle();
+    expect(mockUncredit).not.toHaveBeenCalled();
+    expect(state().todayCompleted.morning).toBe(true);
+
+    mockWriteCount.mockImplementation(async () => true);
+    await state().flushCounts();
+    await settle();
+    expect(mockWriteCount).toHaveBeenLastCalledWith(TODAY, third.id, third.count - 1, third.count);
+    expect(mockUncredit).toHaveBeenCalledTimes(1);
+    expect(state().todayCompleted.morning).toBe(false);
+  });
+
+  test("keeps the finish and tries again when taking it back fails", async () => {
+    await finishAll();
+    useAthkarStore.setState({ todayCompleted: { morning: true, evening: true } });
+    mockUncredit.mockResolvedValueOnce(false);
+
+    state().decrementCount(third.id, TODAY);
+    await settle();
+    expect(mockUncredit).toHaveBeenCalledTimes(1);
+    expect(state().todayCompleted.morning).toBe(true);
+
+    await state().flushCounts();
+    await settle();
+    expect(mockUncredit).toHaveBeenCalledTimes(2);
+    expect(state().todayCompleted.morning).toBe(false);
+  });
+
+  test("a finish made again drops a take-back still waiting", async () => {
+    await finishAll();
+    mockUncredit.mockResolvedValueOnce(false);
+    state().decrementCount(third.id, TODAY);
+    await settle();
+    tap(third);
+    pass();
+    await settle();
+    // The finish made again is stored; the new day starts at zero.
+    mockSessionItems.mockImplementation(async (day, session) =>
+      session === ATHKAR_TYPE.MORNING
+        ? list.map((a) => ({
+            thikr_id: a.id,
+            current_count: day === TODAY ? a.count : 0,
+            total_count: a.count,
+          }))
+        : []
+    );
+    goToDay(TOMORROW);
+    await state().syncDay();
+
+    await state().flushCounts();
+    await settle();
+    expect(mockUncredit).toHaveBeenCalledTimes(1);
+  });
+
+  test("an undo inside a session takes back nothing", async () => {
+    finish(first);
+    state().decrementCount(first.id);
+    await settle();
+
+    expect(mockUncredit).not.toHaveBeenCalled();
+  });
+
+  test("an undo made before the day turned does nothing on the new day", async () => {
+    await finishAll();
+    goToDay(TOMORROW);
+    state().decrementCount(third.id, TODAY);
+    await settle();
+
+    expect(mockUncredit).not.toHaveBeenCalled();
+    expect(mockWriteCount).not.toHaveBeenCalledWith(TOMORROW, third.id, 0, third.count);
+    expect(mockWriteCount).not.toHaveBeenCalledWith(TODAY, third.id, 0, third.count);
   });
 });
 

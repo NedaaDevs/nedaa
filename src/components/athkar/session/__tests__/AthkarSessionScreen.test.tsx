@@ -1,11 +1,18 @@
-import { screen, userEvent, waitFor } from "@testing-library/react-native";
+import { act, screen, userEvent, waitFor } from "@testing-library/react-native";
 import { FadeIn } from "react-native-reanimated";
 
 const mockPush = jest.fn();
 const mockStartAndJumpTo = jest.fn(async (_id: string) => {});
 const mockPlay = jest.fn(async () => {});
 
-jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
+let mockFocused = true;
+// The next-period line comes from the prayer times; its own test covers that.
+let mockNextLine: string | undefined = "Next period line";
+jest.mock("@/hooks/useAthkarNextLine", () => ({ useAthkarNextLine: () => mockNextLine }));
+jest.mock("expo-router", () => ({
+  useRouter: () => ({ push: mockPush }),
+  useIsFocused: () => mockFocused,
+}));
 jest.mock("@/services/athkar-player", () => ({
   athkarPlayer: {
     startAndJumpTo: (id: string) => mockStartAndJumpTo(id),
@@ -21,6 +28,7 @@ jest.mock("@/services/athkar-db", () => ({
     areBothSessionsCompleted: jest.fn(async () => false),
     updateStreakForDay: jest.fn(async () => {}),
     getStreakData: jest.fn(async () => null),
+    uncreditSession: jest.fn(async () => true),
   },
 }));
 jest.mock("@/stores/location", () => ({
@@ -59,6 +67,7 @@ jest.mock("@/components/athkar/AudioOnboarding", () => {
 
 /* eslint-disable import/first -- imports must follow jest.mock hoisting */
 import { AthkarSessionScreen } from "@/components/athkar/session/AthkarSessionScreen";
+import { SESSION_DONE_ID, SESSION_DONE_PART } from "@/components/athkar/session/SessionDone";
 import { SESSION_LIST_PART } from "@/components/athkar/session/SessionListSheet";
 import { SESSION_READER_PART } from "@/components/athkar/session/SessionReader";
 import { SKY_PART, SkyBackground } from "@/components/ui/sky-background";
@@ -130,6 +139,7 @@ beforeAll(() => useAppStore.setState({ locale: AppLocale.EN }));
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockFocused = true;
   mockInitialize.mockImplementation(async () => {});
   useAthkarAudioStore.setState({ onboardingCompleted: true });
   seed();
@@ -308,6 +318,78 @@ describe("AthkarSessionScreen", () => {
     expect(screen.getByText(t("athkar.session.done", { type: t(name) }))).toBeOnTheScreen();
     expect(ring()).toBeNull();
     expect(screen.queryByText(PERCENT)).toBeNull();
+  });
+
+  describe("a finished session", () => {
+    // A finish starts the store's completion checks (400 ms, then 1000 ms).
+    afterEach(() => act(() => new Promise<void>((done) => setTimeout(done, 1500))));
+    const allDone = Object.fromEntries(list.map((a) => [a.id, a.count]));
+    const seeAll = () => screen.getByRole("button", { name: t("athkar.done.seeAll") });
+    const undoLast = () => screen.queryByRole("button", { name: t("athkar.done.undoLast") });
+    const doneCard = () => screen.queryByTestId(SESSION_DONE_ID);
+    // The last count, on the reader: a slip there is what undo puts right.
+    const finishHere = async () => {
+      seed({ counts: { ...allDone, [list[2].id]: list[2].count - 1 } });
+      useAthkarStore.setState((s) => ({
+        currentAthkarIndex: 2,
+        lastMorningIndex: 2,
+        settings: { ...s.settings, autoMoveToNext: false },
+      }));
+      const view = await renderWithTheme(<AthkarSessionScreen />);
+      await userEvent.press(ring()!);
+      return view;
+    };
+
+    it("blesses, and names when the other period starts", async () => {
+      seed({ counts: allDone });
+      await renderWithTheme(<AthkarSessionScreen />);
+      expect(screen.getByText(t("athkar.focus.mayAllahAccept"))).toBeOnTheScreen();
+      expect(screen.getByText("Next period line")).toBeOnTheScreen();
+    });
+
+    it("leaves the next period out while no prayer times decide it", async () => {
+      mockNextLine = undefined;
+      seed({ counts: allDone });
+      await renderWithTheme(<AthkarSessionScreen />);
+      expect(screen.queryByTestId(SESSION_DONE_PART.NEXT)).toBeNull();
+      mockNextLine = "Next period line";
+    });
+
+    it("opens the list to read again, and a row moves nothing", async () => {
+      seed({ counts: allDone });
+      await renderWithTheme(<AthkarSessionScreen />);
+      await userEvent.press(seeAll());
+      const rows = screen.getAllByTestId(SESSION_LIST_PART.ROW, hidden);
+      expect(rows).toHaveLength(list.length);
+      await userEvent.press(rows[1]);
+      expect(useAthkarStore.getState().currentAthkarIndex).toBe(0);
+      expect(screen.getByTestId(SESSION_DONE_ID, hidden)).toBeOnTheScreen();
+    });
+
+    it("offers no undo for a session opened finished", async () => {
+      seed({ counts: allDone });
+      await renderWithTheme(<AthkarSessionScreen />);
+      expect(undoLast()).toBeNull();
+    });
+
+    it("takes back the last count of a session that ends here", async () => {
+      await finishHere();
+      expect(doneCard()).toBeOnTheScreen();
+      await userEvent.press(undoLast()!);
+      expect(doneCard()).toBeNull();
+      expect(ring()).toBeOnTheScreen();
+      expect(useAthkarStore.getState().currentProgress[2].currentCount).toBe(list[2].count - 1);
+    });
+
+    it("drops the undo once the tab is left", async () => {
+      const { rerender } = await finishHere();
+      expect(undoLast()).not.toBeNull();
+      mockFocused = false;
+      await rerender(<AthkarSessionScreen />);
+      mockFocused = true;
+      await rerender(<AthkarSessionScreen />);
+      expect(undoLast()).toBeNull();
+    });
   });
 
   it("opens Focus from its row", async () => {

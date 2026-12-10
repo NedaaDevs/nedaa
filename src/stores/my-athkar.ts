@@ -70,7 +70,8 @@ type MyAthkarActions = {
   getGroupedByCategory: () => MyAthkarCategoryGroup[];
   incrementCount: (myAthkarId: number) => void;
   incrementCountBy: (myAthkarId: number, by: number) => void;
-  decrementCount: (myAthkarId: number) => void;
+  /** With `day`, an undo for that day only. */
+  decrementCount: (myAthkarId: number, day?: number) => void;
   resetDaily: () => Promise<void>;
   isSourceAdded: (sourceAthkarId: number) => boolean;
   getItemBySourceId: (sourceAthkarId: number) => MyAthkarItem | null;
@@ -398,7 +399,9 @@ export const useMyAthkarStore = create<MyAthkarStore>()(
         queueCountWrite(get().progressDay, myAthkarId, newCount);
       },
 
-      decrementCount: (myAthkarId) => {
+      decrementCount: (myAthkarId, day) => {
+        // An undo never lands on a later day.
+        if (day !== undefined && day !== get().progressDay) return;
         const { progress } = get();
         const item = progress.find((p) => p.myAthkarId === myAthkarId);
         if (!item || item.currentCount <= 0) return;

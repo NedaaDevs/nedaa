@@ -19,11 +19,9 @@ import { reciterRegistry, getLocalizedName } from "@/services/athkar-reciter-reg
 import { AppLogger } from "@/utils/appLogger";
 import { resolveNowPlayingArtwork } from "@/utils/nowPlayingArtwork";
 import { PLAYER_STATE, type PlayerState, type ReciterManifest } from "@/types/athkar-audio";
-import type { Athkar, AthkarType } from "@/types/athkar";
+import type { Athkar, AthkarSessionType } from "@/types/athkar";
 import i18n from "@/localization/i18n";
 import { textIndexAt, textTurnAt, toSessionItems } from "@/utils/athkarSession";
-
-type SessionType = Exclude<AthkarType, typeof ATHKAR_TYPE.ALL>;
 
 const log = AppLogger.create("athkar-audio");
 
@@ -53,7 +51,7 @@ class AthkarPlayer {
   // True while the player holds this session's queue of step files.
   private loaded = false;
 
-  private sessionType: SessionType = ATHKAR_TYPE.MORNING;
+  private sessionType: AthkarSessionType = ATHKAR_TYPE.MORNING;
   private reciterId: string | null = null;
   private manifest: ReciterManifest | null = null;
 
@@ -143,7 +141,7 @@ class AthkarPlayer {
     athkarList: Athkar[],
     manifest: ReciterManifest,
     reciterId: string,
-    sessionType: SessionType
+    sessionType: AthkarSessionType
   ): Promise<void> {
     await this.initialize();
     await this.channel.acquire();

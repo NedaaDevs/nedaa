@@ -75,7 +75,7 @@ type Options = {
   list?: readonly SessionItem[];
   counts?: Counts;
   index?: number | null;
-  onJump?: (index: number) => void;
+  onJump?: ((index: number) => void) | null;
   onClose?: () => void;
 };
 
@@ -94,7 +94,7 @@ const renderSheet = ({
       items={list}
       counts={counts}
       index={index}
-      onJump={onJump}
+      onJump={onJump ?? undefined}
       onClose={onClose}
     />
   );
@@ -217,6 +217,17 @@ describe("SessionListSheet", () => {
     expect(onJump).toHaveBeenCalledWith(2);
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onJump.mock.invocationCallOrder[0]).toBeLessThan(onClose.mock.invocationCallOrder[0]);
+  });
+
+  // A finished session's list is for reading again; a press moves nothing.
+  it("reads without moving when it has no jump", async () => {
+    const onClose = jest.fn();
+    await renderSheet({ index: null, onJump: null, onClose });
+    expect(screen.queryAllByRole("button", { name: /dhikr/, ...hidden })).toHaveLength(0);
+    expect(rows()).toHaveLength(18);
+    expect(rows()[0].props.accessibilityLabel).toContain(textOf(0));
+    await userEvent.press(rows()[2]);
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("closes from its close control without a jump", async () => {

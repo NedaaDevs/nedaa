@@ -120,11 +120,11 @@ const add = (source: CollectionSource, id: string, by: number) => {
   if (countOf(counts, items[index]) >= items[index].target) startAdvance(source, index);
 };
 
-const undo = (source: CollectionSource, id: string) => {
-  if (deferToNewDay(source, () => undo(source, id))) return;
+const undo = (source: CollectionSource, id: string, day?: number) => {
+  if (deferToNewDay(source, () => undo(source, id, day))) return;
   advance.cancel();
   setState({ pending: null });
-  countsOf(source).decrementCount(Number(id));
+  countsOf(source).decrementCount(Number(id), day);
 };
 
 /** Moves to a dhikr of the collection. An index outside it changes nothing. */

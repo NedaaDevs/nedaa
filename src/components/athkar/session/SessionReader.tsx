@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { StyleSheet } from "react-native";
 import { useTranslation } from "react-i18next";
+import { useIsFocused } from "expo-router";
 import Animated, { Easing, FadeIn } from "react-native-reanimated";
 
 import { LookPreview } from "@/components/athkar/looks/LookPreview";
@@ -51,6 +52,8 @@ type SessionReaderProps = {
   title: string;
   /** Said and shown when every dhikr is finished. */
   doneMessage: string;
+  /** When the other period starts; absent for a collection. */
+  doneNext?: string;
   /** Absent where the reader opens only on a session already loaded. */
   load?: SessionLoad;
   onOpenFocus: () => void;
@@ -65,6 +68,7 @@ export const SessionReader = ({
   session,
   title,
   doneMessage,
+  doneNext,
   load,
   onOpenFocus,
   onStartAudio,
@@ -88,12 +92,28 @@ export const SessionReader = ({
   // A session that ends under the reader is said aloud; one opened finished is read by focus.
   const [wasReady, setWasReady] = useState(false);
   if (status === SESSION_STATUS.READY && !wasReady) setWasReady(true);
+  // Leaving the tab, or another session here, ends the undo.
+  const front = useIsFocused();
+  if (wasReady && !front && status === SESSION_STATUS.DONE) setWasReady(false);
+  const [named, setNamed] = useState(title);
+  if (title !== named) {
+    setNamed(title);
+    setWasReady(false);
+  }
 
   const body = () => {
     // A finished session has no count to try a look on.
     if (status === SESSION_STATUS.DONE && trying) return <LookPreview look={trying} />;
     if (status === SESSION_STATUS.DONE) {
-      return <SessionDone message={doneMessage} announce={wasReady} />;
+      return (
+        <SessionDone
+          message={doneMessage}
+          announce={wasReady}
+          onSeeAll={() => setListOpen(true)}
+          onUndo={wasReady ? session.undoLast : null}
+          next={doneNext}
+        />
+      );
     }
     if (status === SESSION_STATUS.READY) {
       return (
@@ -132,12 +152,13 @@ export const SessionReader = ({
         {body()}
       </Animated.View>
       <SessionListSheet
-        open={listOpen && status === SESSION_STATUS.READY}
+        open={listOpen && status !== SESSION_STATUS.LOADING}
         title={title}
         items={session.items}
         counts={session.counts}
         index={session.index}
-        onJump={session.jumpTo}
+        // A finished session's list is read only.
+        onJump={status === SESSION_STATUS.READY ? session.jumpTo : undefined}
         onClose={() => setListOpen(false)}
       />
     </VStack>

@@ -10,6 +10,7 @@ jest.mock("@/services/athkar-db", () => ({
     areBothSessionsCompleted: jest.fn(async () => false),
     updateStreakForDay: jest.fn(async () => {}),
     getStreakData: jest.fn(async () => null),
+    uncreditSession: jest.fn(async () => true),
   },
 }));
 jest.mock("@/stores/location", () => ({
@@ -148,6 +149,64 @@ describe("useAthkarSession", () => {
     await act(() => jest.advanceTimersByTime(ADVANCE_PAUSE_MS));
     expect(result.current.index).toBe(1);
     expect(result.current.advancePending).toBe(false);
+  });
+
+  // A slip on the last count is put right from the finished card.
+  test("finishing offers undoing the last count, which reopens that dhikr", async () => {
+    seed({ [first.id]: 1, [quls.id]: 9 });
+    useAthkarStore.setState({ currentAthkarIndex: 2, lastMorningIndex: 2 });
+    const { result } = await renderSession();
+    expect(result.current.undoLast).toBeNull();
+
+    await act(() => result.current.add());
+    await act(() => jest.advanceTimersByTime(ADVANCE_PAUSE_MS));
+    expect(result.current.status).toBe(SESSION_STATUS.DONE);
+
+    await act(() => result.current.undoLast?.());
+    expect(result.current.status).toBe(SESSION_STATUS.READY);
+    expect(result.current.index).toBe(2);
+    expect(result.current.current).toMatchObject({ count: 0, done: false });
+  });
+
+  test("the undo ends when the app leaves the front, and a return does not bring it back", async () => {
+    seed({ [first.id]: 1, [quls.id]: 9 });
+    useAthkarStore.setState({ currentAthkarIndex: 2, lastMorningIndex: 2 });
+    const { result } = await renderSession();
+    await act(() => result.current.add());
+    await act(() => jest.advanceTimersByTime(ADVANCE_PAUSE_MS));
+    expect(result.current.undoLast).not.toBeNull();
+
+    await act(() => emit(APP_STATE.BACKGROUND));
+    await act(() => emit(APP_STATE.ACTIVE));
+    expect(result.current.status).toBe(SESSION_STATUS.DONE);
+    expect(result.current.undoLast).toBeNull();
+  });
+
+  test("the undo carries the day it was made on", async () => {
+    seed({ [first.id]: 1, [quls.id]: 9 });
+    useAthkarStore.setState({ currentAthkarIndex: 2, lastMorningIndex: 2 });
+    const decrement = jest.spyOn(useAthkarStore.getState(), "decrementCount");
+    const { result } = await renderSession();
+    await act(() => result.current.add());
+    await act(() => jest.advanceTimersByTime(ADVANCE_PAUSE_MS));
+    await act(() => result.current.undoLast?.());
+
+    expect(decrement).toHaveBeenCalledWith(last.id, getTodayInt("Asia/Riyadh"));
+    // The un-credit's writes land before the test ends.
+    await act(() => jest.advanceTimersByTimeAsync(0));
+  });
+
+  // Finished out of order, the place is the dhikr counted last.
+  test("undoing the last count reopens the dhikr finished last, not the last in order", async () => {
+    seed({ [quls.id]: 9, [last.id]: 1 });
+    const { result } = await renderSession();
+    expect(result.current.index).toBe(0);
+
+    await act(() => result.current.add());
+    await act(() => jest.advanceTimersByTime(ADVANCE_PAUSE_MS));
+    await act(() => result.current.undoLast?.());
+    expect(result.current.index).toBe(0);
+    expect(result.current.counts).toMatchObject({ [first.id]: 0, [quls.id]: 9, [last.id]: 1 });
   });
 
   test("undo lowers the current count", async () => {
