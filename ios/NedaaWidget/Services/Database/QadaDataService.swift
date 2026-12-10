@@ -53,9 +53,9 @@ class QadaDataService {
         }
     }
 
-    /// Gets the number of fasts completed today from history
-    /// - Returns: Number of fasts completed today
-    func getTodayCompletedCount() -> Int {
+    /// The number of fasts completed today, or nil when the read failed. SUM over no rows
+    /// is NULL, which `sqlite3_column_int` reads as 0: no completions, not a failure.
+    func getTodayCompletedCount() -> Int? {
         let today = Date()
         let calendar = Calendar.current
         let startOfDay = calendar.startOfDay(for: today)
@@ -92,10 +92,10 @@ class QadaDataService {
                 Logger.database("Error querying today's Qada completions: \(errmsg)", level: .error)
             }
 
-            return 0
+            return nil
         } catch {
             Logger.database("Error getting today's completion count: \(error.localizedDescription)", level: .error)
-            return 0
+            return nil
         }
     }
 
@@ -200,15 +200,15 @@ class QadaDataService {
 // MARK: - Convenience Extensions
 
 extension QadaDataService {
-    /// Gets a complete summary of Qada data
-    /// - Returns: QadaSummary object with all relevant data
-    func getQadaSummary() -> QadaSummary {
-        let qadaData = getQadaFasts()
-        let todayCompleted = getTodayCompletedCount()
-
+    /// The Qada totals with today's progress, or nil when either read failed.
+    /// A failed read must not pass for a count of zero.
+    func getQadaSummary() -> QadaSummary? {
+        guard let qadaData = getQadaFasts(), let todayCompleted = getTodayCompletedCount() else {
+            return nil
+        }
         return QadaSummary(
-            totalMissed: qadaData?.totalMissed ?? 0,
-            totalCompleted: qadaData?.totalCompleted ?? 0,
+            totalMissed: qadaData.totalMissed,
+            totalCompleted: qadaData.totalCompleted,
             todayCompleted: todayCompleted
         )
     }

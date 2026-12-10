@@ -28,6 +28,7 @@ import {
 } from "@/utils/athkarSession";
 import { createDebouncedQueue } from "@/utils/debounce";
 import { AppLogger } from "@/utils/appLogger";
+import { reloadAthkarWidgets } from "expo-widget";
 
 const log = AppLogger.create("athkar");
 
@@ -41,6 +42,8 @@ const syncWidgetSnapshot = () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const m = require("@/services/widgetSnapshot") as typeof import("@/services/widgetSnapshot");
   void m.syncWidgetSnapshot();
+  // iOS widgets read the database, not the snapshot; a no-op on Android.
+  reloadAthkarWidgets();
 };
 
 // Debounced DB update queue - keeps existing pattern for DB lock prevention
@@ -89,6 +92,7 @@ const debouncedTotalCountUpdate = createDebouncedQueue(
     eveningList: { order: number; count: number }[]
   ) => {
     await AthkarDB.updateTotalCounts(dateInt, morningList, eveningList);
+    syncWidgetSnapshot();
   },
   800 // 800ms delay
 );
@@ -97,6 +101,7 @@ const debouncedTotalCountUpdate = createDebouncedQueue(
 const debouncedSessionReset = createDebouncedQueue(
   async (dateInt: number, session: "morning" | "evening") => {
     await AthkarDB.resetSessionCounts(dateInt, session);
+    syncWidgetSnapshot();
   },
   300 // 300ms delay
 );
@@ -467,6 +472,7 @@ export const useAthkarStore = create<AthkarStore>()(
               // If streak was broken, also reload today's progress
               if (validationResult.streakBroken) {
                 console.log("[Athkar Store] Streak was broken due to missed days");
+                syncWidgetSnapshot();
                 await get().initializeTodayData();
               }
             }

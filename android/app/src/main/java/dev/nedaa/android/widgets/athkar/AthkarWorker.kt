@@ -9,9 +9,9 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dev.nedaa.android.widgets.common.WidgetBoundaries
+import dev.nedaa.android.widgets.common.WidgetConfig
 import dev.nedaa.android.widgets.data.PrayerData
 import dev.nedaa.android.widgets.data.PrayerDataService
-import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
 /**
@@ -70,7 +70,7 @@ class AthkarWorker(
             it.name == PrayerData.DHUHR || it.name == PrayerData.JUMUAH
         }?.time?.time
         val asr = prayers?.firstOrNull { it.name == PrayerData.ASR }?.time?.time
-        val midnight = WidgetBoundaries.nextMidnight(now, TimeZone.getDefault())
+        val midnight = WidgetBoundaries.nextMidnight(now, WidgetConfig.get(context).timezone)
         val delay = WidgetBoundaries.nextBoundary(now, listOf(dhuhr, asr, midnight)) - now
         scheduleUpdate(context, delay)
     }

@@ -55,22 +55,27 @@ data class ImportantDay(val id: String, val name: String, val hijriLabel: String
 class ImportantDaysDataService(private val context: Context) {
 
     companion object {
-        /** Whole days from today (device zone) to the ISO date; never negative. */
-        fun daysUntil(dateISO: String, now: Long = System.currentTimeMillis()): Int {
-            val parts = dateISO.split("-").map { it.toInt() }
-            val target = Calendar.getInstance().apply {
-                set(parts[0], parts[1] - 1, parts[2], 0, 0, 0)
-                set(Calendar.MILLISECOND, 0)
-            }
-            val today = Calendar.getInstance().apply {
-                timeInMillis = now
-                set(Calendar.HOUR_OF_DAY, 0)
-                set(Calendar.MINUTE, 0)
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
-            }
-            return (((target.timeInMillis - today.timeInMillis) / 86_400_000L).toInt()).coerceAtLeast(0)
+        /**
+         * Whole days from today in [zone] (the configured timezone) to the ISO date; never
+         * negative. Both dates are counted as UTC calendar days, so a 23- or 25-hour day in
+         * [zone] still counts as one.
+         */
+        fun daysUntil(dateISO: String, zone: TimeZone, now: Long = System.currentTimeMillis()): Int {
+            val (year, month, day) = dateISO.split("-").map { it.toInt() }
+            val today = Calendar.getInstance(zone).apply { timeInMillis = now }
+            val todayDay = utcDayNumber(
+                today.get(Calendar.YEAR),
+                today.get(Calendar.MONTH) + 1,
+                today.get(Calendar.DAY_OF_MONTH),
+            )
+            return (utcDayNumber(year, month, day) - todayDay).toInt().coerceAtLeast(0)
         }
+
+        private fun utcDayNumber(year: Int, month: Int, day: Int): Long =
+            Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+                clear()
+                set(year, month - 1, day)
+            }.timeInMillis / 86_400_000L
     }
 
     /** The next [limit] days in the order JS sorted them; empty when there is no snapshot. */
@@ -120,7 +125,7 @@ private fun launchIntent(context: Context): Intent =
 
 @Composable
 private fun CompactContent(context: Context, config: WidgetConfig, day: ImportantDay) {
-    val remaining = ImportantDaysDataService.daysUntil(day.dateISO)
+    val remaining = ImportantDaysDataService.daysUntil(day.dateISO, config.timezone)
     Column(
         modifier = GlanceModifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -200,7 +205,7 @@ private fun WideContent(context: Context, config: WidgetConfig, days: List<Impor
                     maxLines = 1
                 )
             }
-            DaysPill(context, config, ImportantDaysDataService.daysUntil(days.first().dateISO), prominent = true)
+            DaysPill(context, config, ImportantDaysDataService.daysUntil(days.first().dateISO, config.timezone), prominent = true)
         }
 
         if (days.size > 1) {
@@ -227,7 +232,7 @@ private fun WideContent(context: Context, config: WidgetConfig, days: List<Impor
                         maxLines = 1,
                         modifier = GlanceModifier.defaultWeight()
                     )
-                    DaysPill(context, config, ImportantDaysDataService.daysUntil(day.dateISO), prominent = false)
+                    DaysPill(context, config, ImportantDaysDataService.daysUntil(day.dateISO, config.timezone), prominent = false)
                 }
                 if (index < days.size - 2) {
                     Spacer(modifier = GlanceModifier.height(4.dp))
@@ -328,7 +333,8 @@ class ImportantDaysWorker(
         return try {
             ImportantDaysWidget().updateAll(context)
             val now = System.currentTimeMillis()
-            scheduleUpdate(context, WidgetBoundaries.nextMidnight(now, TimeZone.getDefault()) - now)
+            val zone = WidgetConfig.get(context).timezone
+            scheduleUpdate(context, WidgetBoundaries.nextMidnight(now, zone) - now)
             Result.success()
         } catch (e: Exception) {
             Log.e(TAG, "Error updating widget", e)

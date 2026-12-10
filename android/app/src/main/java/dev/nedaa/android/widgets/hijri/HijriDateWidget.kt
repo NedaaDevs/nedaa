@@ -207,7 +207,9 @@ class HijriDateWorker(
         return try {
             HijriDateWidget().updateAll(context)
             val now = System.currentTimeMillis()
-            scheduleUpdate(context, WidgetBoundaries.nextMidnight(now, TimeZone.getDefault()) - now)
+            // The widget's "today" is the configured timezone's, so it rolls over at that midnight.
+            val zone = WidgetConfig.get(context).timezone
+            scheduleUpdate(context, WidgetBoundaries.nextMidnight(now, zone) - now)
             Result.success()
         } catch (e: Exception) {
             Log.e(TAG, "Error updating widget", e)

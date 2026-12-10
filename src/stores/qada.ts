@@ -33,6 +33,9 @@ import { selectScreenshotSeed } from "@/screenshot-mode/useScreenshotSeed";
 import type { DeletedQadaEntry, QadaHistory, QadaSettings } from "@/services/qada-db";
 
 import { AppLogger } from "@/utils/appLogger";
+// iOS widgets read the Qada tables directly, so each write asks WidgetKit to reload
+// them; a load that wrote nothing leaves the reload budget alone. A no-op on Android.
+import { reloadQadaWidgets } from "expo-widget";
 
 const log = AppLogger.create("qada");
 
@@ -251,6 +254,7 @@ export const useQadaStore = create<QadaState>()(
               // Sync notifications with new count
               await syncQadaNotifications();
               syncWidgetSnapshot();
+              reloadQadaWidgets();
             }
 
             set({ isLoading: false });
@@ -366,6 +370,7 @@ export const useQadaStore = create<QadaState>()(
             const completionId = await QadaDB.completeOneDayFromEntry(id);
             if (completionId !== null) {
               set(wrote);
+              reloadQadaWidgets();
               // Reload data to update totals and entries
               await get().loadData();
 
@@ -396,6 +401,7 @@ export const useQadaStore = create<QadaState>()(
             const success = await QadaDB.updateEntryStatus(id, QADA_ENTRY_STATUS.COMPLETED);
             if (success) {
               set(wrote);
+              reloadQadaWidgets();
               // Reload data to update totals and entries
               await get().loadData();
 
@@ -422,6 +428,7 @@ export const useQadaStore = create<QadaState>()(
               await QadaDB.updateEntryStatus(entry.id, QADA_ENTRY_STATUS.COMPLETED);
             }
             set(wrote);
+            reloadQadaWidgets();
 
             // Reload data to update totals and entries
             await get().loadData();
@@ -440,6 +447,7 @@ export const useQadaStore = create<QadaState>()(
             const deleted = await QadaDB.deleteEntryWithUndo(id);
             if (deleted) {
               set(wrote);
+              reloadQadaWidgets();
               await get().loadData();
             }
             return deleted;
@@ -458,6 +466,7 @@ export const useQadaStore = create<QadaState>()(
             const restored = await QadaDB.restoreDeletedEntry(deleted);
             if (restored) {
               set(wrote);
+              reloadQadaWidgets();
               await get().loadData();
             }
             return restored;
@@ -476,6 +485,7 @@ export const useQadaStore = create<QadaState>()(
             const success = await QadaDB.restoreCompletion(completionId);
             if (success) {
               set(wrote);
+              reloadQadaWidgets();
               await get().loadData();
             }
             return success;
@@ -506,6 +516,7 @@ export const useQadaStore = create<QadaState>()(
               // Cancel notifications since all data is reset
               await cancelAllQadaNotifications();
               syncWidgetSnapshot();
+              reloadQadaWidgets();
             }
 
             set({ isLoading: false });
