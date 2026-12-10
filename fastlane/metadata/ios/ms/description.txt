@@ -1,62 +1,18 @@
-Nedaa ialah aplikasi waktu solat dan teman Islami yang percuma, sumber terbuka dan mengutamakan privasi. Tiada pengumpulan data. Tiada iklan. Tiada akaun. Tiada bayaran tersembunyi. Tiada tahap premium.
+Nedaa memberi anda waktu solat di mana jua anda berada, bersama penggera Subuh, mushaf al-Quran dan azkar harian dalam satu aplikasi.
 
-Nedaa (Arab: نِداء, "seruan" — merujuk kepada Azan) dibina berteraskan waktu solat yang tepat, penggera Subuh sebenar peringkat sistem, Azkar harian, Kiblat, alat Hijri, panduan Umrah, penjejak Qada (puasa), dan pembaca mushaf al-Quran dengan audio bacaan.
+WAKTU SOLAT
+Pilih daripada 23 kaedah pengiraan, waktu Asar mengikut Standard (Syafie) atau Hanafi, dan pelarasan untuk kawasan latitud tinggi. Azan berkumandang tepat pada waktunya dengan bunyi pilihan anda, atau bunyi yang anda tambah sendiri.
 
-WAKTU SOLAT TEPAT — DI MANA SAHAJA
-• 22 kaedah pengiraan (Muslim World League, ISNA, Umm al-Qura, Karachi, Mesir, Diyanet, JAKIM, Kemenag, MUIS Singapura, dan banyak lagi)
-• Mazhab Asar Hanafi dan standard
-• Pelarasan latitud tinggi
-• Berfungsi luar talian selepas penyegerakan pertama — tiada internet diperlukan selepas itu
-• Lapisan API yang boleh ditukar penyedia, kini dikuasakan oleh API Aladhan
+PENGGERA SUBUH
+Penggera Subuh dan Jumaat tetap berbunyi walaupun peranti dalam mod senyap. Hidupkan cabaran bangun tidur jika anda mahu pastikan diri benar-benar terjaga. Memerlukan iOS 26.1 atau lebih baharu.
 
-PENGGERA SOLAT YANG BENAR-BENAR MENGEJUTKAN ANDA
-• Penggera sebenar peringkat sistem — bukan sekadar pemberitahuan
-• Apple AlarmKit di iOS 26+ (ciri penggera memerlukan iOS 26)
-• Tiga jenis penggera utama: Subuh, Jumaat dan tersuai
-• Menembusi mod Jangan Ganggu dan mod senyap
-• Cabaran bangun pilihan (ketik atau matematik)
-• Bunyi Azan tersuai bagi setiap jenis penggera
+AL-QURAN
+Baca mushaf penuh, dengan warna tajwid jika anda mahu, atau tukar ke Mod Teks. Semasa bacaan qari dimainkan, setiap perkataan disorot mengikut bacaannya. Muat turun surah untuk didengar di luar talian.
 
-BACA AL-QURAN
-• Mushaf penuh dalam edisi pilihan anda, termasuk edisi berwarna tajwid
-• Mod Teks yang mengalir dengan saiz boleh laras
-• Bacaan dengan ikutan kata demi kata, dan muat turun setiap surah untuk luar talian
-• Carian merentas nama surah dan teks ayat
-• Sorotan warna, penanda tempat tersimpan, serta salin dan kongsi ayat
-• Alat ayat serupa untuk penghafaz, serta panduan tajwid, tanda waqaf dan sajdah
-• Edisi dimuat turun atas permintaan — tiada kandungan al-Quran dalam fail aplikasi
+AZKAR
+Azkar pagi dan petang daripada Hisnul Muslim, berserta audio. Anda juga boleh menambah zikir sendiri.
 
-AZKAR HARIAN
-• Zikir pagi dan petang daripada himpunan Hisnul Muslim (Sa'id bin Ali bin Wahaf al-Qahtani)
-• Pelbagai suara qari
-• Pembaca mod fokus
-• Azkar tambahan oleh pengguna
-• Penjejakan amalan yang lembut tanpa unsur permainan, dengan jeda/sambung
+CIRI LAIN
+Arah kiblat, kalendar dan penukar tarikh Hijri, panduan Umrah langkah demi langkah, penjejak puasa qada, serta widget untuk Skrin Utama dan Skrin Kunci, termasuk waktu sahur dan berbuka pada bulan Ramadan.
 
-PANDUAN UMRAH
-• Panduan langkah demi langkah bagi setiap amalan
-• Doa Nabi yang lengkap di Safa dan Marwah
-• Segala yang anda perlukan, luar talian, di satu tempat
-
-PENJEJAK PUASA QADA
-• Mengira puasa Ramadan yang tertinggal
-• Peringatan berpaksikan Ramadan untuk tarikh akhir "ganti sebelum Ramadan berikutnya"
-• Sembunyi dengan mod privasi
-
-WIDGET
-• Widget Skrin Utama untuk semua solat atau solat seterusnya sahaja
-• Widget Skrin Kunci dengan pemasa kira detik
-• Sedia untuk Ramadan: widget Sahur dan Berbuka
-
-MENGUTAMAKAN PRIVASI DARI ASASNYA
-• Lokasi berketepatan rendah, kami hantar hanya untuk mendapatkan waktu solat — tiada akaun, tiada ID peranti, tiada apa-apa yang mengenal pasti anda
-• Tiada ID pengiklanan, tiada graf pemasangan, tiada akses kenalan, tiada profil merentas peranti
-• Sumber terbuka — audit cara data anda dikendalikan di github.com/NedaaDevs/nedaa
-• Ketelusan sumber: Projek Tanzil (teks al-Quran, CC-BY 3.0), Hisnul Muslim (azkar), Aladhan (waktu solat) — semuanya dikreditkan dalam aplikasi
-
-BAHASA
-• Inggeris, Arab, Melayu, Urdu — reka bentuk mengutamakan RTL
-
-Nedaa ialah sumber terbuka di bawah lesennya di github.com/NedaaDevs/nedaa. Sumbangan terjemahan dialu-alukan di crowdin.com/project/nedaa-v2.
-
-Muat turun Nedaa dan permudahkan ibadah harian anda.
+Nedaa ialah aplikasi sumber terbuka. Tiada iklan, tiada akaun, tiada penjejakan dan tiada pengumpulan data. Tersedia dalam bahasa Melayu, Inggeris, Arab dan Urdu.
