@@ -32,6 +32,17 @@ describe("preset registry", () => {
     expect(preset?.pausedAtSeconds).toBeLessThan(preset?.totalSeconds ?? 0);
   });
 
+  test.each([
+    ["morning-finished", "morning"],
+    ["evening-finished", "evening"],
+  ] as const)("athkar %s marks every dhikr of the %s done", (seed, period) => {
+    const preset = getPreset("athkar", seed);
+    expect(preset?.period).toBe(period);
+    expect(preset?.progress.completed).toBe(preset?.progress.total);
+    expect(preset?.first).toBeUndefined();
+    expect(preset?.counted).toBeUndefined();
+  });
+
   test("hijri-calendar has the navigate-only default preset", () => {
     expect(getPreset("hijri-calendar", "default")).toEqual({});
   });
