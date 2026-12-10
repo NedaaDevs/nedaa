@@ -1,6 +1,6 @@
 import { useState, useEffect, useEffectEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView } from "react-native";
+import { ScrollView, useWindowDimensions } from "react-native";
 import type { ParseKeys } from "i18next";
 
 import { LookDock } from "@/components/athkar/looks/LookDock";
@@ -16,7 +16,7 @@ import { SkyOccluder } from "@/components/ui/sky-background";
 import { Text } from "@/components/ui/text";
 import { ATHKAR_TYPE, MY_ATHKAR_LOCALES, MY_ATHKAR_TAB } from "@/constants/Athkar";
 import { useTabBarScroll } from "@/contexts/TabBarScrollContext";
-import type { ChooserMode } from "@/constants/AthkarLookChooser";
+import { isChooserShortScreen, type ChooserMode } from "@/constants/AthkarLookChooser";
 import type { CollectionSource } from "@/constants/AthkarSession";
 import { ELEVATION_LEVEL } from "@/constants/Elevation";
 import { useAthkarLookChooser } from "@/hooks/useAthkarLookChooser";
@@ -101,6 +101,10 @@ const AthkarTabs = ({ chooser: chooserMode }: AthkarTabsProps) => {
   // A screenshot run seeds morning progress and names the period to open on.
   const screenshotPeriod = useAthkarLandingScreenshotSeed();
   const chooser = useAthkarLookChooser({ mode: chooserMode, held: screenshotPeriod !== null });
+  // On a short screen the open chooser keeps only what choosing needs, so the
+  // look's count shows above it.
+  const short = isChooserShortScreen(useWindowDimensions().height);
+  const compact = chooser !== null && short;
 
   // A look is tried on a session, so the chooser keeps to the periods.
   const tabs = MY_ATHKAR_LOCALES.includes(i18n.language) && !chooser ? ALL_TABS : PERIOD_TABS;
@@ -185,28 +189,30 @@ const AthkarTabs = ({ chooser: chooserMode }: AthkarTabsProps) => {
   return (
     <Box flex={1}>
       <SkyOccluder>
-        <HStack
-          role="tablist"
-          marginTop="$2"
-          marginHorizontal="$4"
-          gap="$0.5"
-          padding="$0.5"
-          borderRadius="$pill"
-          backgroundColor="$pressed">
-          {tabs.map((tab) => (
-            <Tab
-              key={tab}
-              label={t(TAB_TITLE[tab].label)}
-              name={t(TAB_TITLE[tab].name)}
-              selected={activeTab === tab}
-              onPress={() => select(tab)}
-            />
-          ))}
-        </HStack>
+        {compact ? null : (
+          <HStack
+            role="tablist"
+            marginTop="$2"
+            marginHorizontal="$4"
+            gap="$0.5"
+            padding="$0.5"
+            borderRadius="$pill"
+            backgroundColor="$pressed">
+            {tabs.map((tab) => (
+              <Tab
+                key={tab}
+                label={t(TAB_TITLE[tab].label)}
+                name={t(TAB_TITLE[tab].name)}
+                selected={activeTab === tab}
+                onPress={() => select(tab)}
+              />
+            ))}
+          </HStack>
+        )}
       </SkyOccluder>
 
       {page()}
-      {chooser ? <LookDock chooser={chooser} /> : null}
+      {chooser ? <LookDock chooser={chooser} compact={compact} /> : null}
     </Box>
   );
 };

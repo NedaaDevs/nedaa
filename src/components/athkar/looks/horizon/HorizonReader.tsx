@@ -7,6 +7,7 @@ import { HorizonArc } from "@/components/athkar/looks/horizon/HorizonArc";
 import type { AthkarLookProps } from "@/components/athkar/looks/types";
 import { ReaderCount } from "@/components/athkar/session/ReaderCount";
 import { ReaderFoot } from "@/components/athkar/session/ReaderFoot";
+import { ReaderPage } from "@/components/athkar/session/ReaderPage";
 import { SessionFigures } from "@/components/athkar/session/SessionFigures";
 import { Box } from "@/components/ui/box";
 import { EdgeFadeScrollView } from "@/components/ui/edge-fade-scroll";
@@ -16,6 +17,8 @@ import { VStack } from "@/components/ui/vstack";
 import { HORIZON_ARC, HORIZON_ARC_KIND, HORIZON_PRESS_SCALE } from "@/constants/AthkarHorizon";
 import { DURATION_MS } from "@/constants/Motion";
 import { useAthkarReader } from "@/hooks/useAthkarReader";
+import { useDhikrTextFloor } from "@/hooks/useDhikrTextFloor";
+import { useReaderRoom } from "@/hooks/useReaderRoom";
 import { useReaderTextLabel } from "@/hooks/useReaderTextLabel";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 
@@ -41,71 +44,75 @@ export const HorizonReader = ({
   const reduceMotion = useReducedMotion();
   const reader = useAthkarReader(session);
   const label = useReaderTextLabel(reader);
+  const floor = useDhikrTextFloor(trying);
+  const { cap, onView, onContent, onText } = useReaderRoom(floor);
   if (!reader) return null;
   const { current } = reader;
   const locked = current.audioOwnsCount;
 
   return (
-    <VStack flex={1}>
-      <Pressable
-        testID={HORIZON_READER_PART.TEXT}
-        flex={1}
-        marginTop="$3"
-        pressStyle={locked ? undefined : { scale: HORIZON_PRESS_SCALE }}
-        accessibilityLabel={label}
-        accessibilityHint={reader.hint}
-        accessibilityState={{ disabled: locked }}
-        onPress={locked ? undefined : reader.add}>
-        {/* Keyed so each dhikr opens at the top of its text. */}
-        <EdgeFadeScrollView
-          key={current.textId}
-          testID={HORIZON_READER_PART.TEXT_SCROLL}
-          style={styles.scroll}
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}>
-          <Animated.View
-            entering={reduceMotion ? undefined : FadeInDown.duration(DURATION_MS.GENTLE)}>
-            <AthkarTextDisplay text={current.text} size="headline" fontWeight="500" color="$fg" />
-          </Animated.View>
-        </EdgeFadeScrollView>
-      </Pressable>
+    <ReaderPage shows={current.textId} onView={onView} onContent={onContent}>
+      <VStack>
+        <Pressable
+          testID={HORIZON_READER_PART.TEXT}
+          marginTop="$3"
+          pressStyle={locked ? undefined : { scale: HORIZON_PRESS_SCALE }}
+          accessibilityLabel={label}
+          accessibilityHint={reader.hint}
+          accessibilityState={{ disabled: locked }}
+          onPress={locked ? undefined : reader.add}>
+          {/* Keyed so each dhikr opens at the top of its text. */}
+          <EdgeFadeScrollView
+            key={current.textId}
+            testID={HORIZON_READER_PART.TEXT_SCROLL}
+            style={{ minHeight: floor, height: cap }}
+            contentContainerStyle={styles.scrollContent}
+            showsVerticalScrollIndicator={false}
+            nestedScrollEnabled
+            onLayout={onText}>
+            <Animated.View
+              entering={reduceMotion ? undefined : FadeInDown.duration(DURATION_MS.GENTLE)}>
+              <AthkarTextDisplay text={current.text} size="headline" fontWeight="500" color="$fg" />
+            </Animated.View>
+          </EdgeFadeScrollView>
+        </Pressable>
 
-      <ReaderCount reader={reader} session={session} />
+        <ReaderCount reader={reader} session={session} />
 
-      <Pressable
-        testID={HORIZON_READER_PART.POSITION}
-        alignSelf="center"
-        alignItems="center"
-        width={ARC.WIDTH}
-        height={ARC.HEIGHT}
-        accessibilityLabel={reader.placeLine}
-        accessibilityHint={t("a11y.athkar.sessionListHint")}
-        onPress={onOpenList}>
-        <HorizonArc
-          kind={HORIZON_ARC_KIND.READER}
-          marks={session.marks}
-          fraction={reader.fraction}
-        />
-        <Box position="absolute" bottom={0} pointerEvents="none">
-          <SessionFigures figures={reader.figures} />
-        </Box>
-      </Pressable>
+        <Pressable
+          testID={HORIZON_READER_PART.POSITION}
+          alignSelf="center"
+          alignItems="center"
+          width={ARC.WIDTH}
+          height={ARC.HEIGHT}
+          accessibilityLabel={reader.placeLine}
+          accessibilityHint={t("a11y.athkar.sessionListHint")}
+          onPress={onOpenList}>
+          <HorizonArc
+            kind={HORIZON_ARC_KIND.READER}
+            marks={session.marks}
+            fraction={reader.fraction}
+          />
+          <Box position="absolute" bottom={0} pointerEvents="none">
+            <SessionFigures figures={reader.figures} />
+          </Box>
+        </Pressable>
 
-      {trying ? null : (
-        <ReaderFoot
-          session={session}
-          onOpenFocus={onOpenFocus}
-          onStartAudio={onStartAudio}
-          nextTestID={HORIZON_READER_PART.NEXT}
-        />
-      )}
+        {trying ? null : (
+          <ReaderFoot
+            session={session}
+            onOpenFocus={onOpenFocus}
+            onStartAudio={onStartAudio}
+            nextTestID={HORIZON_READER_PART.NEXT}
+          />
+        )}
 
-      <SpokenStatus message={reader.said} />
-    </VStack>
+        <SpokenStatus message={reader.said} />
+      </VStack>
+    </ReaderPage>
   );
 };
 
 const styles = StyleSheet.create({
-  scroll: { flex: 1 },
   scrollContent: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 8 },
 });
