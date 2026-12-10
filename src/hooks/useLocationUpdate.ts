@@ -14,6 +14,7 @@ import {
 } from "@/stores/locationUpdate";
 import { useNotificationStore } from "@/stores/notification";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
+import { syncWidgetPayloads } from "@/services/widgetPayloads";
 import type { CityCandidate } from "@/types/cityCheck";
 import type { ManualLocation } from "@/types/location";
 import { rescheduleAllAlarms } from "@/utils/alarmScheduler";
@@ -52,6 +53,9 @@ const runUpdate = (start: UpdateStart): Promise<UpdateResult> =>
   useLocationUpdateStore.getState().withRun(start, async (runStep) => {
     const placed = await runStep(UPDATE_STEP.LOCATION, () => takePlace(start));
     if (placed === STEP_OUTCOME.FAILED) return;
+    // The widgets' Hijri date, Important Days and Ramadan follow the place's time zone and
+    // need no prayer times, so they move with the place even when the times fail to load.
+    void syncWidgetPayloads();
     const times = await runStep(UPDATE_STEP.PRAYER_TIMES, async () => {
       const { placeRevision } = useLocationStore.getState();
       // The place step set the place; a second device fix would move it.
