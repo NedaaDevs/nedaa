@@ -9,6 +9,7 @@ import type { EngineScheme, PageTone } from "@/enums/quranReader";
 import type { EngineThemeColors } from "@/utils/engineTheme";
 import { TOTAL_PAGES } from "@/constants/Quran";
 import {
+  ENGINE_SPREAD_GUTTER,
   engineFillFor,
   enginePageBox,
   ordinaryFillSpacing,
@@ -19,7 +20,6 @@ import { mountedPages } from "@/utils/pagerWindow";
 import {
   pagesOfSpread,
   ReaderLayoutMode,
-  SPREAD_GUTTER,
   SPREAD_TOP_PAD,
   spreadOf,
   TOTAL_SPREADS,
@@ -64,7 +64,7 @@ const EnginePager = ({
   const topPad = layout.isLarge ? SPREAD_TOP_PAD : 0;
   const box = enginePageBox({
     mode: layout.mode,
-    slotWidth: isSpread ? (frame.width - SPREAD_GUTTER) / 2 : frame.width,
+    slotWidth: isSpread ? (frame.width - ENGINE_SPREAD_GUTTER) / 2 : frame.width,
     availHeight: frame.height - topPad - insets.bottom,
   });
 
@@ -141,7 +141,7 @@ const styles = StyleSheet.create({
     flexDirection: "row-reverse",
     alignItems: "center",
     justifyContent: "center",
-    gap: SPREAD_GUTTER,
+    gap: ENGINE_SPREAD_GUTTER,
   },
   large: { justifyContent: "center", paddingTop: SPREAD_TOP_PAD },
 });

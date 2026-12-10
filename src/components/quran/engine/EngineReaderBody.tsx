@@ -19,7 +19,7 @@ import { useEngineOrnaments } from "@/hooks/useEngineOrnaments";
 import { getEnginePageIndex } from "@/services/quran-engine/engineAtlas";
 import { EngineData } from "@/services/quran-engine/engineData";
 import { readerDress } from "@/utils/engineDress";
-import { engineLookFor, engineThemeFor } from "@/utils/engineTheme";
+import { engineColorsFor, engineLookFor } from "@/utils/engineTheme";
 import { resolveStoredPage, storedPageFor } from "@/utils/mushafAddress";
 import { selectReaderSurface } from "@/utils/readerSurface";
 
@@ -109,7 +109,7 @@ const EngineReaderBody = ({
   });
 
   const { tone, scheme } = engineLookFor(quranTheme);
-  const colors = useMemo(() => engineThemeFor({ tone, scheme }), [tone, scheme]);
+  const colors = useMemo(() => engineColorsFor(quranTheme), [quranTheme]);
   const ornaments = useEngineOrnaments(installed);
   const dress = useMemo(
     () => (ornaments ? readerDress(ornaments, colors.ornamentInk) : null),

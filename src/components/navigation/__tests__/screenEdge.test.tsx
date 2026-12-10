@@ -19,6 +19,7 @@ import { PlatformType, type PlatformTypeValue } from "@/enums/app";
 import { QuranTheme } from "@/enums/quran";
 import { useQuranStore } from "@/stores/quran";
 import { ThemeProvider } from "@/test-helpers/theme";
+import { engineColorsFor } from "@/utils/engineTheme";
 import config from "../../../../tamagui.config";
 
 const mockInsets = { top: 59, right: 0, bottom: 0, left: 0 };
@@ -188,6 +189,19 @@ describe("screen top edge", () => {
 
       expect(edgeOf(BACK_DESTINATION.QURAN.route)).toEqual(padded(SEPIA_PAPER));
     });
+
+    it.each(Object.values(QuranTheme))(
+      "pads the iOS reader in %s in the engine page's paper",
+      async (quranTheme) => {
+        setPlatform(PlatformType.IOS);
+        useQuranStore.setState({ readerActive: true, quranTheme });
+        await renderApp(BACK_DESTINATION.QURAN.href);
+
+        expect(edgeOf(BACK_DESTINATION.QURAN.route)).toEqual(
+          padded(engineColorsFor(quranTheme).paperColor)
+        );
+      }
+    );
 
     it.each(Object.values(PlatformType))(
       "pads the tab's chrome in the app's background on %s",

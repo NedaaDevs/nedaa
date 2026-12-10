@@ -1,7 +1,7 @@
 import { renderHook } from "@testing-library/react-native";
 
 import { SpreadPreference } from "@/enums/quran";
-import { useEngineReaderLayout } from "@/hooks/useEngineReaderLayout";
+import { engineReaderLayout, useEngineReaderLayout } from "@/hooks/useEngineReaderLayout";
 import { useQuranStore } from "@/stores/quran";
 import { ReaderLayoutMode, resolveReaderLayout } from "@/utils/readerSpread";
 
@@ -46,5 +46,28 @@ describe("useEngineReaderLayout", () => {
   it("ignores a stored two-page On on a phone", async () => {
     useQuranStore.setState({ spreadPreference: SpreadPreference.ON });
     expect((await layoutIn(430, 932)).mode).toBe(ReaderLayoutMode.PHONE);
+  });
+});
+
+describe("engineReaderLayout", () => {
+  it("pairs the pages of a sideways iPad mini", () => {
+    expect(engineReaderLayout({ width: 1133, height: 744 }, true).mode).toBe(
+      ReaderLayoutMode.SPREAD
+    );
+  });
+
+  it("keeps one page on an upright iPad mini", () => {
+    expect(engineReaderLayout({ width: 744, height: 1133 }, true).mode).toBe(
+      ReaderLayoutMode.SINGLE
+    );
+  });
+
+  it.each([
+    { name: "open iPhone Duo", width: 951, height: 669 },
+    { name: "sideways fold", width: 841, height: 701 },
+  ])("keeps one page on a sideways screen that is not an iPad: $name", ({ width, height }) => {
+    expect(engineReaderLayout({ width, height }, false)).toEqual(
+      resolveReaderLayout({ width, height, spreadPreference: SpreadPreference.AUTO })
+    );
   });
 });

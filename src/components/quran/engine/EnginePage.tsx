@@ -10,12 +10,17 @@ import { useTranslation } from "react-i18next";
 import type { LayoutChangeEvent } from "react-native";
 
 import { VStack } from "@/components/ui/vstack";
+import EnginePageHead from "@/components/quran/engine/EnginePageHead";
 import EnginePageHolder from "@/components/quran/engine/EnginePageHolder";
-import PageHeader from "@/components/quran/PageHeader";
 import type { MushafVersion } from "@/enums/quran";
 import type { EngineScheme, PageTone } from "@/enums/quranReader";
 import { getEnginePageIndex } from "@/services/quran-engine/engineAtlas";
-import type { EngineFill, EnginePageBox, PageSide } from "@/utils/enginePageBox";
+import {
+  ENGINE_INK_INSET,
+  type EngineFill,
+  type EnginePageBox,
+  type PageSide,
+} from "@/utils/enginePageBox";
 import { legacyThemeFor, type EngineThemeColors } from "@/utils/engineTheme";
 import { juzForPage } from "@/utils/juz";
 import { localizedSurahName } from "@/utils/surahName";
@@ -99,13 +104,12 @@ const EnginePage = ({
 
   return (
     <VStack style={{ backgroundColor: colors.paperColor }}>
-      <PageHeader
-        surahName={surahName}
+      <EnginePageHead
         surahNumber={surah}
         juz={juz}
         version={version}
         quranTheme={quranTheme}
-        side={side}
+        inset={Math.round(box.w * ENGINE_INK_INSET)}
       />
       <QvpPageView
         ref={viewRef}

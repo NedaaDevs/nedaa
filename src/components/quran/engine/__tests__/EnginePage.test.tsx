@@ -1,4 +1,5 @@
 import { screen, waitFor } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 
 import EnginePage from "@/components/quran/engine/EnginePage";
 import { MushafVersion } from "@/enums/quran";
@@ -7,8 +8,10 @@ import i18n from "@/localization/i18n";
 import { qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { readerDress } from "@/utils/engineDress";
+import { ENGINE_PAGE_HEADER } from "@/utils/enginePageBox";
+import { headerJuzLabel } from "@/utils/juz";
 import { engineThemeFor } from "@/utils/engineTheme";
-import { localizedSurahName } from "@/utils/surahName";
+import { headerSurahLabel, localizedSurahName } from "@/utils/surahName";
 
 jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers/qvpMock"));
 jest.mock("@/services/quran-engine/engineAtlas", () => ({
@@ -70,6 +73,25 @@ describe("EnginePage", () => {
       i18n.t("a11y.quran.pageInfo", { page: 50, surah: localizedSurahName(3), juz: 3 })
     );
     expect(view.props.accessibilityRole).toBe("image");
+  });
+
+  it("heads the page with one line of surah and juz names", async () => {
+    await renderPage(50);
+    const head = screen.getByTestId("engine-page-head");
+    expect(StyleSheet.flatten(head.props.style).height).toBe(ENGINE_PAGE_HEADER);
+  });
+
+  it("speaks the head as surah then juz, leaving the page number to its band", async () => {
+    await renderPage(50);
+    const blankPage = i18n.t("a11y.quran.pageInfo", {
+      page: "",
+      surah: localizedSurahName(3),
+      juz: 3,
+    });
+    expect(screen.queryByLabelText(blankPage)).toBeNull();
+    expect(screen.getByTestId("engine-page-head").props.accessibilityLabel).toBeUndefined();
+    expect(screen.getByLabelText(headerSurahLabel(3)).props.accessibilityRole).toBe("header");
+    expect(screen.getByLabelText(headerJuzLabel(3))).toBeTruthy();
   });
 
   it("shows the page number in the cartouche", async () => {

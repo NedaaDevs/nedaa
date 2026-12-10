@@ -7,12 +7,12 @@ import { MushafVersion, SpreadPreference } from "@/enums/quran";
 import { PageTone } from "@/enums/quranReader";
 import { qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
 import { renderWithTheme } from "@/test-helpers/theme";
-import { enginePageBox, ordinaryFillSpacing } from "@/utils/enginePageBox";
+import { ENGINE_SPREAD_GUTTER, enginePageBox, ordinaryFillSpacing } from "@/utils/enginePageBox";
 import { engineThemeFor } from "@/utils/engineTheme";
 import { juzForPage } from "@/utils/juz";
 import { pageIndexFromAtlas } from "@/utils/mushafAddress";
 import atlas from "@/utils/__tests__/fixtures/engine/atlas.json";
-import { ReaderLayoutMode, resolveReaderLayout, SPREAD_GUTTER } from "@/utils/readerSpread";
+import { ReaderLayoutMode, resolveReaderLayout } from "@/utils/readerSpread";
 
 jest.mock("react-native-safe-area-context", () => ({
   ...jest.requireActual("react-native-safe-area-context"),
@@ -26,7 +26,7 @@ jest.mock("@/services/quran-engine/engineAtlas", () => ({
   },
 }));
 // Today's header and cartouche; this suite checks what each page hands them.
-jest.mock("@/components/quran/PageHeader", () => {
+jest.mock("@/components/quran/engine/EnginePageHead", () => {
   const { Text: MockText } = jest.requireActual("react-native");
   return {
     __esModule: true,
@@ -208,7 +208,7 @@ describe("EnginePager on an iPad in landscape", () => {
     expect(StyleSheet.flatten(row.props.style)).toMatchObject({
       direction: "ltr",
       flexDirection: "row-reverse",
-      gap: SPREAD_GUTTER,
+      gap: ENGINE_SPREAD_GUTTER,
     });
     // row-reverse lays the first child at the right edge.
     expect(
@@ -237,7 +237,7 @@ describe("EnginePager on an iPad in landscape", () => {
   it("fits both pages and the gutter across the screen", async () => {
     await renderPager(41, { frame: IPAD_LANDSCAPE });
     const { width } = StyleSheet.flatten(viewOf(41).props.style) as { width: number };
-    expect(width * 2 + SPREAD_GUTTER).toBeLessThanOrEqual(IPAD_LANDSCAPE.width);
+    expect(width * 2 + ENGINE_SPREAD_GUTTER).toBeLessThanOrEqual(IPAD_LANDSCAPE.width);
   });
 
   it("keeps the same page when the screen turns or folds", async () => {
