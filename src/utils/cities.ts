@@ -15,6 +15,14 @@ const baseLanguage = (locale: string): string => locale.split("-")[0].toLowerCas
 const isCityLang = (locale: string): locale is CityLang =>
   (CITY_LANGS as readonly string[]).includes(locale);
 
+type Named = { names?: LocalizedNames; country: { names?: LocalizedNames } };
+
+/** Whether the list names the place and its country in `locale`; the base names are English. */
+export const hasNamesIn = ({ names, country }: Named, locale: string): boolean => {
+  const lang = baseLanguage(locale);
+  return !isCityLang(lang) || Boolean(names?.[lang] && country.names?.[lang]);
+};
+
 /** The localized name for a locale, or the base (English) name when none is stored. */
 export const resolveLocalizedName = (
   base: string,

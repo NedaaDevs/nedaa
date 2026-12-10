@@ -1,4 +1,5 @@
 // Enum
+import type { AppLocale } from "@/enums/app";
 import type { LocalPermissionStatus, LocationModeValue } from "@/enums/location";
 import { KAABA_COORDINATES } from "@/utils/compass";
 import type { CityCountry, CityRegion, LocalizedNames } from "@/types/cities";
@@ -130,6 +131,8 @@ export type PlaceRecord = {
   fixedAt: number | null;
   countryCode: string | null;
   localizedLocation: Address;
+  /** The language `localizedLocation` is in; absent or null when unknown. */
+  localizedLocale?: AppLocale | null;
   locationMode: LocationModeValue;
   manualLocation: ManualLocation | null;
   /** Absent on a record saved without it. */

@@ -168,10 +168,20 @@ jest.mock("@/utils/appLogger", () => ({
     create: () => ({ d: jest.fn(), i: jest.fn(), w: jest.fn(), e: jest.fn() }),
   },
 }));
-jest.mock("@/stores/location", () => ({
-  useLocationStore: (selector: (state: unknown) => unknown) =>
-    selector({ locationMode: "device", manualLocation: null, manualLocationChosenAt: null }),
-}));
+jest.mock("@/stores/location", () => {
+  // One state object, so a shallow selector sees the same values each render.
+  const state = {
+    locationMode: "device",
+    manualLocation: null,
+    manualLocationChosenAt: null,
+    localizedLocation: { city: "", country: "" },
+    localizedLocale: null,
+    locationDetails: { address: null },
+  };
+  return {
+    useLocationStore: (selector: (current: unknown) => unknown) => selector(state),
+  };
+});
 
 jest.mock("@/utils/number", () => ({
   formatNumberToLocale: (value: string) => value,

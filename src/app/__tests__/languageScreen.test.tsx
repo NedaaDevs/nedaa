@@ -60,7 +60,7 @@ const mockTransition = jest.fn(async (fn: () => void | Promise<void>) => {
 
 /** The locale the city lookup ran in, read when it was asked. */
 const lookups: AppLocale[] = [];
-const updateAddressTranslation = jest.fn(async () => {
+const refreshPlaceName = jest.fn(async () => {
   lookups.push(useAppStore.getState().locale);
   return true;
 });
@@ -118,11 +118,11 @@ describe("Language", () => {
     useLocationStore.setState({
       localizedLocation: PLACE,
       locationDetails: { ...useLocationStore.getState().locationDetails, address: null },
-      updateAddressTranslation,
+      refreshPlaceName,
     });
     mockTransition.mockClear();
     setLocaleAction.mockClear();
-    updateAddressTranslation.mockClear();
+    refreshPlaceName.mockClear();
     lookups.length = 0;
   });
   afterEach(async () => {
@@ -226,7 +226,7 @@ describe("Language", () => {
       .press(screen.getByRole("radio", { name: rowName(AppLocale.EN) }));
 
     expect(mockTransition).not.toHaveBeenCalled();
-    expect(updateAddressTranslation).not.toHaveBeenCalled();
+    expect(refreshPlaceName).not.toHaveBeenCalled();
   });
 
   it("reads the hero as one element: the place, then the next prayer", async () => {

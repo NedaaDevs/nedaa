@@ -88,12 +88,14 @@ const PLACES = [
     { city: "الرياض", country: "السعودية" },
     { city: "Riyadh", country: "Saudi Arabia" },
     ["الرياض", "السعودية"],
+    AppLocale.AR,
   ],
   [
     "not yet localized",
     { city: "", country: "" },
     { city: "Riyadh", country: "Saudi Arabia" },
     ["Riyadh", "Saudi Arabia"],
+    AppLocale.EN,
   ],
   // The localized pair stays whole rather than borrow the address's country.
   [
@@ -101,13 +103,14 @@ const PLACES = [
     { city: "الرياض", country: "" },
     { city: "Riyadh", country: "Saudi Arabia" },
     ["الرياض"],
+    AppLocale.AR,
   ],
 ] as const;
 
 describe("The user's place", () => {
   it.each(PLACES)(
     "reads alike on Today and the Language hero: %s",
-    async (_, localized, address, shown) => {
+    async (_, localized, address, shown, joint) => {
       await at(AppLocale.EN, "2026-09-23T14:02:00.000Z");
       useLocationStore.setState({
         localizedLocation: localized,
@@ -124,10 +127,11 @@ describe("The user's place", () => {
         Boolean
       );
       expect(hero).toEqual(shown);
-      // Today joins the same two parts into its one quiet line.
+      // Today joins the same two parts into its one quiet line, with the
+      // joint of the names' own script.
       const [city, country] = hero;
       expect(textsIn(TODAY_HEADER_PART.PLACE)).toEqual([
-        country ? i18n.t("place.name", { city, country }) : city,
+        country ? i18n.t("place.name", { city, country, lng: joint }) : city,
       ]);
     }
   );

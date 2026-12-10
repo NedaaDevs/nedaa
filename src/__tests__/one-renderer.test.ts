@@ -149,6 +149,14 @@ const ONE_RENDERER: readonly Rule[] = [
     within: /^(app|components|hooks)\//,
     drawsWith: /\busePlace\(/,
     home: "hooks/usePlace.ts",
+    // Watches the names to redraw the widgets; it draws none itself.
+    readers: ["hooks/usePlaceNameRefresh.ts"],
+    // A chosen city named from the list alone misses the server's name for it.
+    never: /\bresolveLocalizedName\(manualLocation\./,
+    fails: {
+      path: "app/(tabs)/compass.tsx",
+      text: "resolveLocalizedName(manualLocation.name, manualLocation.names, language)",
+    },
   },
   // Today's focus block and the Language hero name the same prayer.
   {

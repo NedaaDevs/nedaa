@@ -92,9 +92,19 @@ beforeEach(() => {
     localizedLocation: { city: "", country: "" },
     lastKnownCoords: null,
     previousPlace: null,
+    localizedLocale: null,
+    nameMisses: [],
     reverseGeocode: serverGeocoder,
   });
 });
+
+/** Lets queued lookups run until `done` holds, or fails after a bound. */
+const settle = async (done: () => boolean) => {
+  for (let tick = 0; tick < 50 && !done(); tick++) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  expect(done()).toBe(true);
+};
 
 const expectRowPlace = () => {
   expect(state().locationDetails).toMatchObject({
@@ -251,6 +261,23 @@ describe("a fix the database leaves to the server", () => {
     });
   });
 
+  it("names the adopted device place in the app's language", async () => {
+    CitiesDB.findNearestCity.mockResolvedValue(null);
+    mockDeviceGeocoder.mockResolvedValue([
+      { city: DUBAI_CITY.name, country: DUBAI_CITY.country.name, isoCountryCode: "AE" },
+    ]);
+    state().setManualLocation(DUBAI_CITY);
+
+    await state().adoptDeviceLocation();
+
+    await settle(() => state().localizedLocale === AppLocale.AR);
+    expect(serverGeocoder).toHaveBeenLastCalledWith(
+      expect.objectContaining({ locale: AppLocale.AR }),
+      { quiet: true }
+    );
+    expect(state().localizedLocation.city).toBe("Al Balad");
+  });
+
   it("asks the device geocoder on a refresh with no row near", async () => {
     CitiesDB.findNearestCity.mockResolvedValue(null);
 
@@ -282,5 +309,76 @@ describe("the times' zone", () => {
     state().setTimezone("Asia/Riyadh");
 
     expect(log.i).not.toHaveBeenCalledWith("Zone", expect.any(String));
+  });
+});
+
+// The row has no Urdu names: the server names the place in Urdu, and the
+// row's English names show only when the server has not answered.
+describe("a fix the database names, without the app's language", () => {
+  const URDU = { city: "جدہ", countryName: "سعودی عرب", timezone: "Asia/Riyadh" };
+
+  beforeEach(() => {
+    useAppStore.setState({ locale: AppLocale.UR });
+    serverGeocoder.mockResolvedValue(URDU);
+  });
+
+  it.each([
+    ["first fix", () => state().initializeLocation()],
+    ["refresh", () => state().updateCurrentLocation()],
+  ])("%s: names the place from the server", async (_, read) => {
+    await read();
+    await state().refreshPlaceName();
+
+    expect(serverGeocoder).toHaveBeenCalledWith(expect.objectContaining({ locale: AppLocale.UR }), {
+      quiet: true,
+    });
+    expect(state().localizedLocation).toEqual({ city: URDU.city, country: URDU.countryName });
+    expect(state().localizedLocale).toBe(AppLocale.UR);
+    // A rename keeps the row's zone.
+    expect(state().locationDetails.timezone).toBe(ROW.timezone);
+  });
+
+  it("shows the row's names while the server has not answered, and asks again on a retry", async () => {
+    serverGeocoder.mockRejectedValueOnce(new Error("network unreachable"));
+
+    await state().initializeLocation();
+    await state().refreshPlaceName();
+
+    expect(state().localizedLocation).toEqual({ city: ROW.name, country: ROW.country.name });
+    expect(state().localizedLocale).toBeNull();
+
+    await state().refreshPlaceName();
+    expect(serverGeocoder).toHaveBeenCalledTimes(1);
+
+    await state().refreshPlaceName({ retry: true });
+    expect(state().localizedLocation.city).toBe(URDU.city);
+  });
+});
+
+// The switch's own lookup finds no place yet; the fix's write asks again.
+describe("a language switch while the first fix is named", () => {
+  it("names the place in the new language once the fix lands", async () => {
+    CitiesDB.findNearestCity.mockResolvedValue(null);
+    CitiesDB.citiesWithin.mockResolvedValue([]);
+    let land = () => {};
+    serverGeocoder.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          land = () => resolve({ city: "جدة", countryName: "السعودية", timezone: ROW.timezone });
+        })
+    );
+
+    const init = state().initializeLocation();
+    await settle(() => serverGeocoder.mock.calls.length === 1);
+    useAppStore.setState({ locale: AppLocale.UR });
+    void state().refreshPlaceName({ retry: true });
+    land();
+    await init;
+
+    await settle(() => serverGeocoder.mock.calls.length === 2);
+    expect(serverGeocoder).toHaveBeenLastCalledWith(
+      expect.objectContaining({ locale: AppLocale.UR }),
+      { quiet: true }
+    );
   });
 });
