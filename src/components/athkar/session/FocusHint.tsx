@@ -48,23 +48,32 @@ const Word = ({ children }: { children: string }) => (
   </Text>
 );
 
-/** Next and previous, each at the side its drag moves toward. */
-export const FocusSideMarks = ({ visible }: Props) => {
+type SideProps = Props & { previous: boolean; next: boolean };
+
+/** Next and previous where each is open, at the side its drag moves toward. */
+export const FocusSideMarks = ({ visible, previous, next }: SideProps) => {
   const { t } = useTranslation();
   const { isRTL } = useRTL();
+  if (!previous && !next) return null;
   const [toNext, toPrevious] =
     nextSign(isRTL) > 0 ? [ArrowRight, ArrowLeft] : [ArrowLeft, ArrowRight];
   return (
     <Fading visible={visible} testID={FOCUS_HINT_PART.SIDES}>
       <HStack justifyContent="space-between" alignItems="center">
-        <HStack alignItems="center" gap="$1.5">
-          <Icon as={toNext} size="xs" color="$muted" />
-          <Word>{t("athkar.focus.next")}</Word>
-        </HStack>
-        <HStack alignItems="center" gap="$1.5">
-          <Word>{t("athkar.audio.previous")}</Word>
-          <Icon as={toPrevious} size="xs" color="$muted" />
-        </HStack>
+        {next ? (
+          <HStack alignItems="center" gap="$1.5">
+            <Icon as={toNext} size="xs" color="$muted" />
+            <Word>{t("athkar.focus.next")}</Word>
+          </HStack>
+        ) : (
+          <Box />
+        )}
+        {previous && (
+          <HStack alignItems="center" gap="$1.5">
+            <Word>{t("athkar.audio.previous")}</Word>
+            <Icon as={toPrevious} size="xs" color="$muted" />
+          </HStack>
+        )}
       </HStack>
     </Fading>
   );

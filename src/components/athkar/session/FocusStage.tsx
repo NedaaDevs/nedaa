@@ -28,6 +28,9 @@ export const FOCUS_STAGE_PART = {
   TEXT_SCROLL: "focus-stage-text-scroll",
 } as const;
 
+/** The place's opacity at rest: faint, but there to glance at. */
+export const FOCUS_PLACE_REST = 0.4;
+
 /** The dhikr on each side of the place stays drawn, so a drag shows it. */
 const NEIGHBOURS = [STEP.PREVIOUS, 0, STEP.NEXT] as const;
 
@@ -77,7 +80,7 @@ type PlaceProps = StageProps & {
   testID?: string;
 };
 
-/** The session position: it comes quickly and leaves slowly. */
+/** The session position: faint at rest, full for a while after a move. */
 export const FocusPlace = ({
   stage,
   children,
@@ -85,10 +88,10 @@ export const FocusPlace = ({
   testID = FOCUS_STAGE_PART.PLACE,
 }: PlaceProps) => {
   const { placeVisible } = stage;
-  const opacity = useSharedValue(0);
+  const opacity = useSharedValue(FOCUS_PLACE_REST);
   useEffect(() => {
     opacity.set(
-      withTiming(placeVisible ? 1 : 0, {
+      withTiming(placeVisible ? 1 : FOCUS_PLACE_REST, {
         duration: placeVisible ? DURATION_MS.QUICK : DURATION_MS.DISSOLVE,
       })
     );

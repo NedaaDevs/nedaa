@@ -1,3 +1,5 @@
+import { existsSync } from "fs";
+import { join } from "path";
 import type { ReactNode } from "react";
 import { act, render } from "@testing-library/react-native";
 import * as SplashScreen from "expo-splash-screen";
@@ -21,8 +23,12 @@ let mockSegments: string[] = [];
 jest.mock("expo-router", () => {
   const Screen = () => null;
   const Stack = Object.assign(
-    ({ screenLayout }: { screenLayout?: unknown }) => {
+    ({ screenLayout, children }: { screenLayout?: unknown; children?: ReactNode }) => {
+      const { Children, isValidElement } = jest.requireActual<typeof import("react")>("react");
       mockSeen.screenLayout = screenLayout;
+      mockSeen.screens = Children.toArray(children)
+        .filter(isValidElement)
+        .map(({ props }) => props as ScreenProps);
       return null;
     },
     { Screen }
@@ -62,6 +68,8 @@ jest.mock("@/hooks/useOnboardingPath", () => ({
   useOnboardingPath: () => ({ path: mockPath, alertLaunch: mockAlertLaunch }),
 }));
 
+type ScreenProps = { name: string; options?: { gestureEnabled?: boolean } };
+
 /** What each wired part was last handed. */
 const mockSeen: {
   gatePath?: unknown;
@@ -69,6 +77,7 @@ const mockSeen: {
   alertLaunch?: boolean;
   screenLayout?: unknown;
   edges?: unknown;
+  screens?: ScreenProps[];
 } = {};
 jest.mock("@/hooks/useNotificationResponses", () => ({
   useNotificationResponses: (canNavigate: boolean) => {
@@ -146,6 +155,28 @@ describe("RootLayout wiring", () => {
 
     expect(mockSeen.gatePath).toBeNull();
     expect(mockSeen.canNavigate).toBe(true);
+  });
+});
+
+describe("RootLayout screens", () => {
+  it("turns the edge swipe off on Focus, where a swipe counts and moves", async () => {
+    await renderRoot();
+
+    const focus = mockSeen.screens?.find(
+      ({ name }) => name === BACK_DESTINATION.ATHKAR_FOCUS.route
+    );
+    expect(focus?.options?.gestureEnabled).toBe(false);
+  });
+
+  it("names only screens that exist as routes", async () => {
+    await renderRoot();
+
+    const names = mockSeen.screens?.map(({ name }) => name) ?? [];
+    expect(names).not.toHaveLength(0);
+    for (const name of names) {
+      const route = join(__dirname, "..", name);
+      expect([route, `${route}.tsx`].some((path) => existsSync(path))).toBe(true);
+    }
   });
 });
 

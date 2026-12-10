@@ -3,7 +3,7 @@ import { act, fireEvent, screen, within } from "@testing-library/react-native";
 import { createGestureController } from "react-native-gesture-handler/jest-utils";
 
 import { ClassicFocus } from "@/components/athkar/looks/classic/ClassicFocus";
-import { FOCUS_STAGE_PART } from "@/components/athkar/session/FocusStage";
+import { FOCUS_PLACE_REST, FOCUS_STAGE_PART } from "@/components/athkar/session/FocusStage";
 import { POSITION_PART } from "@/components/athkar/looks/classic/ClassicPosition";
 import type { AthkarFocusProps } from "@/components/athkar/looks/types";
 import { FOCUS_HINT_PART, signedCount } from "@/components/athkar/session/FocusHint";
@@ -416,10 +416,10 @@ describe("ClassicFocus", () => {
     expect(props.onStep).toHaveBeenCalledWith(STEP.NEXT);
   });
 
-  it("shows the place when the dhikr changes, then lets it go", async () => {
+  it("brings the place up when the dhikr changes, then back to rest", async () => {
     const { view } = await renderFocus();
     const place = () => screen.getByTestId(FOCUS_STAGE_PART.PLACE, hidden);
-    expect(place()).toHaveStyle({ opacity: 0 });
+    expect(place()).toHaveStyle({ opacity: FOCUS_PLACE_REST });
     await view.rerender(<ClassicFocus {...propsOf({ place: PLACE + 1 })} />);
     expect(place()).toHaveStyle({ opacity: 1 });
     const figures = `${LTR_ISOLATE.OPEN}${PLACE + 2} / ${TOTAL}${LTR_ISOLATE.CLOSE}`;
@@ -428,7 +428,7 @@ describe("ClassicFocus", () => {
       within(place()).getByTestId(POSITION_PART[MARK_STATE.CURRENT], hidden)
     ).toBeOnTheScreen();
     await wait(FOCUS_TIMING.POSITION_MS);
-    expect(place()).toHaveStyle({ opacity: 0 });
+    expect(place()).toHaveStyle({ opacity: FOCUS_PLACE_REST });
   });
 
   it("says the last dhikr is the last, for a while", async () => {
@@ -480,15 +480,50 @@ describe("ClassicFocus", () => {
     expect(screen.getByText(t("athkar.focus.firstThikr"), hidden)).toBeOnTheScreen();
   });
 
-  it("shows the hint on a first visit and lets it go at the first touch", async () => {
-    const { props, touch } = await renderFocus({}, { hintSeen: false });
-    expect(screen.getByTestId(FOCUS_HINT_PART.SIDES, hidden)).toHaveStyle({ opacity: 1 });
+  it("keeps the first-visit hint through taps, until the first move to another dhikr", async () => {
+    const { props, view, touch } = await renderFocus({}, { hintSeen: false });
+    const sides = () => screen.getByTestId(FOCUS_HINT_PART.SIDES, hidden);
+    expect(sides()).toHaveStyle({ opacity: 1 });
     expect(screen.getByTestId(FOCUS_HINT_PART.GESTURES, hidden)).toHaveStyle({ opacity: 1 });
     await tap(touch);
-    expect(props.onHintSeen).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId(FOCUS_HINT_PART.SIDES, hidden)).toHaveStyle({ opacity: 0 });
     await tap(touch);
+    expect(sides()).toHaveStyle({ opacity: 1 });
+    expect(props.onHintSeen).not.toHaveBeenCalled();
+
+    await view.rerender(<ClassicFocus {...props} session={sessionOf({ place: PLACE + 1 })} />);
+    expect(sides()).toHaveStyle({ opacity: 0 });
     expect(props.onHintSeen).toHaveBeenCalledTimes(1);
+
+    await view.rerender(<ClassicFocus {...props} session={sessionOf({ place: PLACE })} />);
+    expect(sides()).toHaveStyle({ opacity: 0 });
+    expect(props.onHintSeen).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the hint while the session is still loading its place", async () => {
+    const props = propsOf({}, { hintSeen: false });
+    const view = await renderWithTheme(
+      <ClassicFocus {...props} session={{ ...props.session, current: null, index: null }} />
+    );
+    await view.rerender(<ClassicFocus {...props} />);
+    expect(screen.getByTestId(FOCUS_HINT_PART.SIDES, hidden)).toHaveStyle({ opacity: 1 });
+    expect(props.onHintSeen).not.toHaveBeenCalled();
+  });
+
+  it("draws no side marks when no move is possible, and keeps the gesture marks", async () => {
+    const props = propsOf({}, { hintSeen: false });
+    const session = { ...props.session, canStep: { previous: false, next: false } };
+    await renderWithTheme(<ClassicFocus {...props} session={session} />);
+    expect(screen.queryByTestId(FOCUS_HINT_PART.SIDES, hidden)).toBeNull();
+    expect(screen.getByTestId(FOCUS_HINT_PART.GESTURES, hidden)).toHaveStyle({ opacity: 1 });
+  });
+
+  it("marks only the side a move can go to", async () => {
+    const props = propsOf({}, { hintSeen: false });
+    const session = { ...props.session, canStep: { previous: true, next: false } };
+    await renderWithTheme(<ClassicFocus {...props} session={session} />);
+    const sides = within(screen.getByTestId(FOCUS_HINT_PART.SIDES, hidden));
+    expect(sides.getByText(t("athkar.audio.previous"), hidden)).toBeOnTheScreen();
+    expect(sides.queryByText(t("athkar.focus.next"), hidden)).toBeNull();
   });
 
   it("shows no hint once it has been seen", async () => {

@@ -2,8 +2,10 @@
 export const FOCUS_GESTURE = {
   /** Movement under this is still a press. */
   SLOP: 10,
-  TAP_MAX_MS: 250,
-  /** A still touch starts the hold, which lands after the build. */
+  /**
+   * A still touch starts the hold, which lands after the build; a press
+   * lifted before it lands counts one.
+   */
   HOLD_DELAY_MS: 200,
   HOLD_BUILD_MS: 500,
   HOLD_ADD: 10,
@@ -16,6 +18,9 @@ export const FOCUS_GESTURE = {
   /** Share of the drag the text follows toward a closed edge. */
   EDGE_RESISTANCE: 0.22,
 } as const;
+
+/** A still touch held this long has become a hold. */
+export const FOCUS_HOLD_LANDS_MS = FOCUS_GESTURE.HOLD_DELAY_MS + FOCUS_GESTURE.HOLD_BUILD_MS;
 
 /** What a touch has become since it landed. */
 export const FOCUS_MODE = {

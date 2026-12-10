@@ -39,7 +39,6 @@ export type FocusGestureOptions = {
   arrivals: number;
   /** Where long text scrolls, in the surface's y; a drag down there scrolls. */
   scrollZone: { top: number; bottom: number } | null;
-  onTouch: () => void;
   onTap: () => void;
   onStep: (by: StepDirection) => void;
   /** A step the session has no dhikr for. */
@@ -82,7 +81,7 @@ export const useFocusGesture = (options: FocusGestureOptions): FocusGesture => {
   const { index, width, rtl, reduceMotion, canPrevious, canNext, canTap, canUndo, holdRoom } =
     options;
   const { scrollZone, left, arrivals } = options;
-  const { onTouch, onTap, onStep, onEdge, onUndo, onHold } = options;
+  const { onTap, onStep, onEdge, onUndo, onHold } = options;
 
   const rest = -slotX(index, width, rtl);
   const offset = useSharedValue(rest);
@@ -95,7 +94,6 @@ export const useFocusGesture = (options: FocusGestureOptions): FocusGesture => {
   const [armed, setArmed] = useState(false);
 
   const mode = useRef<FocusMode>(FOCUS_MODE.PENDING);
-  const startedAt = useRef(0);
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const shownIndex = useRef(index);
   // The place a touch began on; audio can move it under the finger.
@@ -177,8 +175,6 @@ export const useFocusGesture = (options: FocusGestureOptions): FocusGesture => {
       beganOn.current = index;
       taken.current = false;
       onScroll.current = scrollZone !== null && y >= scrollZone.top && y <= scrollZone.bottom;
-      startedAt.current = Date.now();
-      onTouch();
       if (holdRoom > 0) {
         holdTimer.current = setTimeout(startHold, FOCUS_GESTURE.HOLD_DELAY_MS);
       }
@@ -218,7 +214,6 @@ export const useFocusGesture = (options: FocusGestureOptions): FocusGesture => {
             dy,
             vx,
             vy,
-            elapsedMs: Date.now() - startedAt.current,
             width,
             rtl,
             canPrevious,

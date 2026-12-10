@@ -8,7 +8,7 @@ import { SUBHA_STRING_PART } from "@/components/athkar/looks/subha/SubhaString";
 import { SUBHA_TENS_PART } from "@/components/athkar/looks/subha/SubhaTens";
 import { ATHKAR_LOOKS } from "@/components/athkar/looks/registry";
 import type { AthkarFocusProps } from "@/components/athkar/looks/types";
-import { FOCUS_STAGE_PART } from "@/components/athkar/session/FocusStage";
+import { FOCUS_PLACE_REST, FOCUS_STAGE_PART } from "@/components/athkar/session/FocusStage";
 import { ATHKAR_LOOK } from "@/constants/AthkarLook";
 import { SUBHA_BEADS } from "@/constants/AthkarSubha";
 import { AppLocale } from "@/enums/app";
@@ -102,6 +102,13 @@ describe("SubhaFocus", () => {
       SUBHA_BEADS.ROUND
     );
     expect(screen.getAllByTestId(SUBHA_TENS_PART.LIT, hidden)).toHaveLength(1);
+  });
+
+  it("keeps the knots and the figures drawn faintly at rest", async () => {
+    await renderFocus();
+    expect(screen.getByTestId(SUBHA_FOCUS_PART.PLACE, hidden)).toHaveStyle({
+      opacity: FOCUS_PLACE_REST,
+    });
   });
 
   it("draws the session as knots, with the place in figures", async () => {

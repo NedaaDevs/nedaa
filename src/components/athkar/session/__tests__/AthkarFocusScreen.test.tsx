@@ -272,11 +272,26 @@ describe("AthkarFocusScreen", () => {
     expect(useAthkarStore.getState().currentProgress[0].currentCount).toBe(1);
   });
 
-  it("marks the hint seen at the first touch", async () => {
+  it("marks the hint seen at the first move to another dhikr, not a touch", async () => {
+    await renderFocus();
+    await act(() => createGestureController(FOCUS_GESTURE_ID).begin(STILL));
+    expect(useAthkarStore.getState().focusHintSeen).toBe(false);
+    await perform(FOCUS_ACTION.NEXT);
+    expect(useAthkarStore.getState().focusHintSeen).toBe(true);
+  });
+
+  it("marks the hint seen when the session finishes here without a move", async () => {
+    await renderFocus();
+    await act(async () => {
+      seed({ counts: allDone });
+    });
+    expect(useAthkarStore.getState().focusHintSeen).toBe(true);
+  });
+
+  it("keeps the hint for a session opened finished, where it never showed", async () => {
+    seed({ counts: allDone });
     await renderFocus();
     expect(useAthkarStore.getState().focusHintSeen).toBe(false);
-    await act(() => createGestureController(FOCUS_GESTURE_ID).begin(STILL));
-    expect(useAthkarStore.getState().focusHintSeen).toBe(true);
   });
 
   describe("a step", () => {

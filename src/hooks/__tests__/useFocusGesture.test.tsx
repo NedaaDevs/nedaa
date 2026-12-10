@@ -5,7 +5,7 @@ import { withTiming } from "react-native-reanimated";
 import { GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import { createGestureController } from "react-native-gesture-handler/jest-utils";
 
-import { FOCUS_GESTURE, FOCUS_MOTION, STEP } from "@/constants/AthkarFocus";
+import { FOCUS_GESTURE, FOCUS_HOLD_LANDS_MS, FOCUS_MOTION, STEP } from "@/constants/AthkarFocus";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import {
   FOCUS_GESTURE_ID,
@@ -19,10 +19,8 @@ jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/re
 jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
 
 const WIDTH = 400;
-const HOLD_LANDS_MS = FOCUS_GESTURE.HOLD_DELAY_MS + FOCUS_GESTURE.HOLD_BUILD_MS;
 
 const handlers = () => ({
-  onTouch: jest.fn(),
   onTap: jest.fn(),
   onStep: jest.fn(),
   onEdge: jest.fn(),
@@ -122,7 +120,7 @@ describe("useFocusGesture", () => {
   test("a hold that finishes the dhikr lands as success", async () => {
     const { touch } = await mount({ left: 3, holdRoom: 3 });
     await act(() => touch.begin(STILL));
-    await wait(HOLD_LANDS_MS);
+    await wait(FOCUS_HOLD_LANDS_MS);
     expect(on.onHold).toHaveBeenCalledWith(3);
     expect(firedHaptics()).toEqual([HAPTIC_FEEDBACK.SUCCESS]);
   });
@@ -148,21 +146,17 @@ describe("useFocusGesture", () => {
     expect(HAPTIC[HAPTIC_FEEDBACK.SELECTION]).toHaveBeenCalledTimes(1);
   });
 
-  test("every touch reports itself", async () => {
+  test("a slow press lifted before the hold lands counts one, and the hold drains", async () => {
     const { touch } = await mount();
-    await press(touch, 100);
-    await drag(touch, x(-200));
-    expect(on.onTouch).toHaveBeenCalledTimes(2);
-  });
-
-  test("a touch lifted between the tap time and the hold adds nothing", async () => {
-    const { touch } = await mount();
-    await press(touch, 400);
-    expect(on.onTap).not.toHaveBeenCalled();
+    await act(() => touch.begin(STILL));
+    await wait(400);
+    expect(latest.holding).toBe(true);
+    await act(() => touch.fail(STILL));
+    expect(on.onTap).toHaveBeenCalledTimes(1);
+    expect(latest.holding).toBe(false);
+    await wait(FOCUS_HOLD_LANDS_MS);
     expect(on.onHold).not.toHaveBeenCalled();
-    await wait(HOLD_LANDS_MS);
-    expect(on.onHold).not.toHaveBeenCalled();
-    expect(firedHaptics()).toEqual([]);
+    expect(firedHaptics()).toEqual([HAPTIC_FEEDBACK.LIGHT]);
   });
 
   test("a hold lands once and its release adds nothing", async () => {
@@ -185,7 +179,7 @@ describe("useFocusGesture", () => {
   test("a hold does not start with no room to add", async () => {
     const { touch } = await mount({ holdRoom: 0 });
     await act(() => touch.begin(STILL));
-    await wait(HOLD_LANDS_MS);
+    await wait(FOCUS_HOLD_LANDS_MS);
     expect(latest.holding).toBe(false);
     expect(on.onHold).not.toHaveBeenCalled();
   });
@@ -197,7 +191,7 @@ describe("useFocusGesture", () => {
     expect(latest.holding).toBe(true);
     await dragTo(touch, x(-20));
     expect(latest.holding).toBe(false);
-    await wait(HOLD_LANDS_MS);
+    await wait(FOCUS_HOLD_LANDS_MS);
     expect(on.onHold).not.toHaveBeenCalled();
   });
 
@@ -255,14 +249,14 @@ describe("useFocusGesture", () => {
   test("an upward drag does nothing", async () => {
     const { touch } = await mount();
     await drag(touch, y(-120));
-    expect(Object.values(on).filter((fn) => fn !== on.onTouch && fn.mock.calls.length)).toEqual([]);
+    expect(Object.values(on).filter((fn) => fn.mock.calls.length)).toEqual([]);
   });
 
   test("with the count closed nothing changes by hand, and a step still works", async () => {
     const { touch } = await mount({ canTap: false, canUndo: false, holdRoom: 0 });
     await press(touch, 100);
     await act(() => touch.begin(STILL));
-    await wait(HOLD_LANDS_MS);
+    await wait(FOCUS_HOLD_LANDS_MS);
     await act(() => touch.fail(STILL));
     await act(() => touch.begin(STILL));
     await dragTo(touch, y(FOCUS_GESTURE.UNDO_AT + 6));
@@ -298,7 +292,7 @@ describe("useFocusGesture", () => {
   test("a hold lands at the end of its build, not before", async () => {
     const { touch } = await mount();
     await act(() => touch.begin(STILL));
-    await wait(HOLD_LANDS_MS - 1);
+    await wait(FOCUS_HOLD_LANDS_MS - 1);
     expect(on.onHold).not.toHaveBeenCalled();
     await wait(1);
     expect(on.onHold).toHaveBeenCalledTimes(1);
@@ -422,7 +416,7 @@ describe("useFocusGesture", () => {
     await act(() => touch.begin(STILL));
     await wait(FOCUS_GESTURE.HOLD_DELAY_MS);
     await unmount();
-    await wait(HOLD_LANDS_MS);
+    await wait(FOCUS_HOLD_LANDS_MS);
     expect(on.onHold).not.toHaveBeenCalled();
   });
 });
