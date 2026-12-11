@@ -24,8 +24,9 @@ class PrayerEdgeAlarmTest {
     fun `it arms each edge in turn, the athan included`() {
         assertEquals(dhuhr.time.time + 30 * minute, edge(dhuhr.time.time + 5 * minute))
         assertEquals(asr.time.time - 60 * minute + 1_000, edge(dhuhr.time.time + 30 * minute))
-        // Inside the countdown the next edge is the athan itself, not the end of its count-up.
-        assertEquals(asr.time.time, edge(asr.time.time - 30 * minute))
+        // Inside the countdown the athan is armed early, then on time.
+        assertEquals(asr.time.time - PrayerHero.EDGE_LEAD_MS, edge(asr.time.time - 30 * minute))
+        assertEquals(asr.time.time, edge(asr.time.time - PrayerHero.EDGE_LEAD_MS))
         assertEquals(asr.time.time + 30 * minute, edge(asr.time.time))
     }
 

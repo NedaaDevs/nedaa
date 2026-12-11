@@ -4,12 +4,10 @@ import android.content.Context
 import android.util.Log
 import androidx.glance.GlanceId
 import androidx.glance.LocalSize
-import androidx.glance.LocalState
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.provideContent
-import androidx.glance.appwidget.updateAll
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -21,7 +19,9 @@ import dev.nedaa.android.widgets.common.SkyRedraw
 import dev.nedaa.android.widgets.common.WidgetBoundaries
 import dev.nedaa.android.widgets.common.WidgetConfig
 import dev.nedaa.android.widgets.common.WidgetLanguage
+import dev.nedaa.android.widgets.common.WidgetRedraw
 import dev.nedaa.android.widgets.common.WidgetSnapshot
+import dev.nedaa.android.widgets.common.redrawStamp
 import dev.nedaa.android.widgets.data.PrayerData
 import dev.nedaa.android.widgets.data.PrayerDataService
 import dev.nedaa.android.widgets.prayer.WidgetClock
@@ -34,11 +34,10 @@ class SuhoorIftarWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
-            // Observe update events so the reads below rerun in a warm session.
-            LocalState.current
+            val now = WidgetRedraw.drawnAt(redrawStamp(), System.currentTimeMillis())
             val config = WidgetConfig.get(context)
             val local = config.localized(context)
-            val data = load(local, config, System.currentTimeMillis())
+            val data = load(local, config, now)
             val size = LocalSize.current
             WidgetLanguage(config) {
                 NedaaWidgetTheme {
@@ -121,7 +120,7 @@ class SuhoorIftarWorker(
 
     override suspend fun doWork(): Result {
         return try {
-            val wait = WidgetBoundaries.redrawThenWait(System::currentTimeMillis, { SuhoorIftarWidget().updateAll(context) }) {
+            val wait = WidgetBoundaries.redrawThenWait(System::currentTimeMillis, { WidgetRedraw.all(context, SuhoorIftarWidget(), it) }) {
                 it + SkyRedraw.delay(context, WidgetConfig.get(context), it)
             }
             scheduleUpdate(context, wait)

@@ -2,7 +2,6 @@ package dev.nedaa.android.widgets.athkar
 
 import android.content.Context
 import android.util.Log
-import androidx.glance.appwidget.updateAll
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -11,6 +10,7 @@ import androidx.work.WorkerParameters
 import dev.nedaa.android.widgets.common.SkyRedraw
 import dev.nedaa.android.widgets.common.WidgetBoundaries
 import dev.nedaa.android.widgets.common.WidgetConfig
+import dev.nedaa.android.widgets.common.WidgetRedraw
 import dev.nedaa.android.widgets.data.AthkarDataService
 import java.util.concurrent.TimeUnit
 
@@ -49,7 +49,7 @@ class AthkarWorker(
     override suspend fun doWork(): Result {
         return try {
             Log.d(TAG, "Updating Athkar widgets")
-            val wait = WidgetBoundaries.redrawThenWait(System::currentTimeMillis, { AthkarWidget().updateAll(context) }, ::nextUpdate)
+            val wait = WidgetBoundaries.redrawThenWait(System::currentTimeMillis, { WidgetRedraw.all(context, AthkarWidget(), it) }, ::nextUpdate)
             scheduleUpdate(context, wait)
             Result.success()
         } catch (e: Exception) {

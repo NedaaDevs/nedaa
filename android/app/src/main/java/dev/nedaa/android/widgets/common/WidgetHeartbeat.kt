@@ -23,8 +23,8 @@ object WidgetHeartbeat {
 /**
  * Stamps the heartbeat on every committed composition, which the session observes
  * just before publishing to the host. Reading LocalState is what keeps this out of
- * Compose's skipping path: Glance swaps that value on every update event, so a warm
- * session still invalidates this scope. LocalContext is static and would not.
+ * Compose's skipping path: each redraw writes a new instant there ([WidgetRedraw]),
+ * so a running session still invalidates this scope. LocalContext is static and would not.
  */
 @Composable
 fun WidgetRenderHeartbeat() {

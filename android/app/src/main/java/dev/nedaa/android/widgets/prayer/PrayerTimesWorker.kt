@@ -2,7 +2,6 @@ package dev.nedaa.android.widgets.prayer
 
 import android.content.Context
 import android.util.Log
-import androidx.glance.appwidget.updateAll
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -10,6 +9,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dev.nedaa.android.widgets.common.WidgetBoundaries
 import dev.nedaa.android.widgets.common.WidgetConfig
+import dev.nedaa.android.widgets.common.WidgetRedraw
 import dev.nedaa.android.widgets.data.PrayerDataService
 import dev.nedaa.android.widgets.notification.PrayerNotificationPublisher
 import java.util.concurrent.TimeUnit
@@ -53,9 +53,9 @@ class PrayerTimesWorker(
          * next run. The worker runs it, and so does [PrayerEdgeReceiver] at an edge.
          */
         suspend fun refresh(context: Context) {
-            val wait = WidgetBoundaries.redrawThenWait(System::currentTimeMillis, {
+            val wait = WidgetBoundaries.redrawThenWait(System::currentTimeMillis, { now ->
                 // Repaints every receiver class, old ones included.
-                PrayerTimesWidget().updateAll(context)
+                WidgetRedraw.all(context, PrayerTimesWidget(), drawnAt(context, now))
                 // A notification failure must not prevent the widget refresh or its next boundary.
                 try {
                     PrayerNotificationPublisher.publish(context)
@@ -64,6 +64,12 @@ class PrayerTimesWorker(
                 }
             }, { nextUpdate(context, it) })
             scheduleUpdate(context, wait)
+        }
+
+        private fun drawnAt(context: Context, now: Long): Long {
+            val prayers = PrayerDataService(context)
+            val ticking = CountdownSwitch.on(context, WidgetConfig.get(context))
+            return PrayerHero.drawnAt(now, PrayerHero.ends(prayers.rows(now), prayers.getRamadanImsak(now), ticking))
         }
 
         private fun nextUpdate(context: Context, now: Long): Long {

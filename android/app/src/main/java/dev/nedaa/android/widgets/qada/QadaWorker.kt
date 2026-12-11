@@ -2,7 +2,6 @@ package dev.nedaa.android.widgets.qada
 
 import android.content.Context
 import android.util.Log
-import androidx.glance.appwidget.updateAll
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -11,6 +10,7 @@ import androidx.work.WorkerParameters
 import dev.nedaa.android.widgets.common.SkyRedraw
 import dev.nedaa.android.widgets.common.WidgetBoundaries
 import dev.nedaa.android.widgets.common.WidgetConfig
+import dev.nedaa.android.widgets.common.WidgetRedraw
 import java.util.concurrent.TimeUnit
 
 /** Redraws the Qada widget at each sky change and at midnight. */
@@ -43,7 +43,7 @@ class QadaWorker(
     override suspend fun doWork(): Result {
         return try {
             WorkManager.getInstance(context).cancelUniqueWork(LEGACY_WORK_NAME)
-            val wait = WidgetBoundaries.redrawThenWait(System::currentTimeMillis, { QadaWidget().updateAll(context) }) {
+            val wait = WidgetBoundaries.redrawThenWait(System::currentTimeMillis, { WidgetRedraw.all(context, QadaWidget(), it) }) {
                 it + SkyRedraw.delay(context, WidgetConfig.get(context), it)
             }
             scheduleUpdate(context, wait)

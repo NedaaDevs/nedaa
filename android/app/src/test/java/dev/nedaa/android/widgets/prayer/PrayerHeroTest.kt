@@ -104,6 +104,7 @@ class PrayerHeroTest {
         assertEquals(
             listOf(
                 asr.time.time - 60 * minute + 1_000,
+                asr.time.time - PrayerHero.EDGE_LEAD_MS,
                 asr.time.time,
                 asr.time.time + 30 * minute,
                 dhuhr.time.time + 30 * minute,
@@ -150,10 +151,10 @@ class PrayerHeroTest {
     }
 
     @Test
-    fun `Imsak adds redraws at its last hour and at Imsak itself`() {
+    fun `Imsak adds redraws at its last hour and just before Imsak`() {
         val ticks = PrayerHero.redraws(isha, fajr, imsak, ticking = true)
         assertTrue(ticks.contains(imsak.time.time - 60 * minute + 1_000))
-        assertTrue(ticks.contains(imsak.time.time))
+        assertTrue(ticks.contains(imsak.time.time - PrayerHero.EDGE_LEAD_MS))
     }
 
     @Test
