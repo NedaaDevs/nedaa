@@ -94,23 +94,21 @@ export const AddBatchSheet = ({ open, onClose, batch = null }: Props) => {
   // Unchosen, the latest Ramadan that has begun names the batch.
   const naming = chosen ?? years[0];
 
-  const close = () => onClose();
-
   // A batch already changed since the sheet opened refuses the edit; the sheet
   // closes, so opening it again shows the batch as it now is.
   const save = async (opened: QadaHistory, change: QadaEntryChange) => {
     if (changesNothing(opened, change)) {
-      close();
+      onClose();
       return;
     }
     const edited = await updateEntry(opened, change);
     if (!edited) {
       MessageToast.showError(t("qada.saveFailed"));
-      close();
+      onClose();
       return;
     }
     setSent(true);
-    close();
+    onClose();
     offerUndo(t("qada.batch.edited"), () => restoreEditedEntry(edited), t("a11y.qada.editUndone"));
     await success();
   };
@@ -123,7 +121,7 @@ export const AddBatchSheet = ({ open, onClose, batch = null }: Props) => {
     if (added) {
       setSent(true);
       await success();
-      close();
+      onClose();
     }
   };
 
@@ -182,12 +180,12 @@ export const AddBatchSheet = ({ open, onClose, batch = null }: Props) => {
   );
 
   return (
-    <Actionsheet isOpen={open} onClose={close} fitContent footer={footer}>
+    <Actionsheet isOpen={open} onClose={onClose} fitContent footer={footer}>
       <ActionsheetContent>
         <VStack gap="$group" paddingBottom={footerHeight}>
           <HStack alignItems="center">
             <Box flex={1} alignItems="flex-start">
-              <Button intent="link" onPress={close} accessibilityLabel={t("common.cancel")}>
+              <Button intent="link" onPress={onClose} accessibilityLabel={t("common.cancel")}>
                 <Button.Text>{t("common.cancel")}</Button.Text>
               </Button>
             </Box>
