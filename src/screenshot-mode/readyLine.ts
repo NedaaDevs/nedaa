@@ -13,6 +13,9 @@ const STAGES: readonly string[] = Object.values(SCREENSHOT_STAGE);
 
 const isStage = (value: string): value is ScreenshotStage => STAGES.includes(value);
 
+/** Whether a value is a status-bar clock as the app writes it, HH:mm. */
+export const isShotClock = (value: string): boolean => CLOCK_PATTERN.test(value);
+
 /** The log line: the token, a later stage's name, then the clock. */
 export const formatReadyLine = ({ token, stage, clock }: ReadyLine): string =>
   [
@@ -28,7 +31,7 @@ export const parseReadyLine = (line: string): ReadyLine | null => {
   if (tag !== SCREENSHOT_READY_LOG || !token) return null;
   const field = rest.at(-1)?.startsWith(CLOCK_FIELD) ? rest.pop() : undefined;
   const clock = field?.slice(CLOCK_FIELD.length);
-  if (clock !== undefined && !CLOCK_PATTERN.test(clock)) return null;
+  if (clock !== undefined && !isShotClock(clock)) return null;
   const [stage = SCREENSHOT_STAGE.READY, ...extra] = rest;
   if (extra.length > 0 || !isStage(stage)) return null;
   return clock === undefined ? { token, stage } : { token, stage, clock };

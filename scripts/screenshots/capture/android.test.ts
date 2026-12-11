@@ -723,6 +723,14 @@ describe("waitUntilReady in a development build", () => {
     ]);
   });
 
+  test("fails, saying why, when the ready line's clock cannot be read", async () => {
+    const { driver, ran } = debug("[screenshot-ready] t1 clock=9:41\n");
+    await expect(driver.waitUntilReady(TARGET, REQUEST, 1_000)).rejects.toThrow(
+      "after 1000 ms; its log's ready line could not be read"
+    );
+    expect(ran().some((call) => call.includes("-e command clock"))).toBe(false);
+  });
+
   test("does not take the previous capture's token", async () => {
     const { driver } = debug("[screenshot-ready] t0\n");
     await expect(driver.waitUntilReady(TARGET, REQUEST, 1_000)).rejects.toThrow("token t1");
