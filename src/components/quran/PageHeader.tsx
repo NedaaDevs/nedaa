@@ -22,7 +22,7 @@ import {
   surahNameLigatureFont,
 } from "@/utils/surahName";
 
-interface PageHeaderProps {
+type PageHeadNames = {
   surahName: string;
   // Enables the vocalized print-form label; fallback is prefix + surahName.
   surahNumber?: number | null;
@@ -33,14 +33,26 @@ interface PageHeaderProps {
   quranTheme: QuranThemeType;
   // Spread page side (unused for ordering — the print convention is fixed).
   side?: "left" | "right" | "single";
+};
+
+// Ruled unless the page asks for the one-line head. Each form takes its own
+// spacing, so the other form's does not compile.
+type RuledHeadProps = PageHeadNames & {
+  form?: typeof PageHeadForm.RULED;
   // Top safe-area clearance, set only by layouts that render the page flush to
   // the screen edge. Boxed and scroll-padded layouts already clear the edge.
   topInset?: number;
-  // Ruled unless the page asks for the one-line head.
-  form?: PageHeadForm;
-  // The one-line head's side margin, so the names line up with the page's ink.
+  inset?: never;
+};
+
+type LineHeadProps = PageHeadNames & {
+  form: typeof PageHeadForm.LINE;
+  // The side margin, so the names line up with the page's ink.
   inset?: number;
-}
+  topInset?: never;
+};
+
+type PageHeaderProps = RuledHeadProps | LineHeadProps;
 
 // The one-line head's test id.
 export const PAGE_HEAD = "page-head";

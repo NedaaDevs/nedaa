@@ -29,6 +29,8 @@ type EnginePageHolderProps = {
   // The page's zoom: word bounds come in the view's current geometry.
   zoom: number;
   loadedPage: number | null;
+  // How many times the engine has loaded a page into the view.
+  loads: number;
   version: MushafVersion;
   quranTheme: QuranThemeType;
   side: PageSide;
@@ -42,12 +44,15 @@ const EnginePageHolder = ({
   viewHeight,
   zoom,
   loadedPage,
+  loads,
   version,
   quranTheme,
   side,
 }: EnginePageHolderProps) => {
   const [facts, setFacts] = useState<PageFacts>({ rub: null, lowestInk: null });
 
+  // Reads again after every load, the same page's included: a view mounted
+  // again answers nothing until its own load.
   useEffect(() => {
     const api = viewRef.current;
     if (loadedPage !== page || !api) return;
@@ -58,7 +63,7 @@ const EnginePageHolder = ({
     return () => {
       live = false;
     };
-  }, [viewRef, page, loadedPage, viewHeight, zoom]);
+  }, [viewRef, page, loadedPage, loads, viewHeight, zoom]);
 
   const clearance =
     facts.lowestInk !== null && viewHeight > 0 ? Math.max(0, viewHeight - facts.lowestInk) : null;

@@ -1,11 +1,8 @@
 import { useTranslation } from "react-i18next";
 
-import {
-  ENGINE_PAGE_SIZE_LABEL,
-  ENGINE_PAGE_SIZES,
-} from "@/components/quran/engine/pageSizeLabels";
+import EnginePageSizeControl from "@/components/quran/engine/EnginePageSizeControl";
 import MushafOnPhoneRow from "@/components/quran/engine/settings/MushafOnPhoneRow";
-import { Section, Segmented, SettingRow } from "@/components/quran/settings/SettingsControls";
+import { Section, SettingRow } from "@/components/quran/settings/SettingsControls";
 import { Switch } from "@/components/ui/switch";
 import type { QuranChromeColors } from "@/hooks/useQuranChromeColors";
 import { useEngineData } from "@/hooks/useEngineData";
@@ -36,20 +33,9 @@ const PageSizeRow = ({ chrome }: { chrome: QuranChromeColors }) => {
   const setPageSize = useQuranReaderStore((state) => state.setPageSize);
   const offered = useEnginePageSizeOffered();
   if (!offered) return null;
-  const label = t("quran.engine.pageSize.label");
-
   return (
-    <SettingRow label={label} chrome={chrome} stacked>
-      <Segmented
-        options={ENGINE_PAGE_SIZES.map((value) => ({
-          value,
-          label: t(ENGINE_PAGE_SIZE_LABEL[value]),
-        }))}
-        selected={enginePageSizeOf(stored)}
-        onSelect={setPageSize}
-        chrome={chrome}
-        label={label}
-      />
+    <SettingRow label={t("quran.engine.pageSize.label")} chrome={chrome} stacked>
+      <EnginePageSizeControl value={enginePageSizeOf(stored)} onChange={setPageSize} />
     </SettingRow>
   );
 };

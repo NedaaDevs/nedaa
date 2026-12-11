@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 
 import EnginePage from "@/components/quran/engine/EnginePage";
 import { PAGE_HEAD } from "@/components/quran/PageHeader";
@@ -94,6 +94,26 @@ describe("EnginePage", () => {
       { division: "rubuAlHizb", number: 2, surah: 2, ayah: 26, line: 5, ayahIndex: 0 },
     ]);
     await renderPage(5);
+    await waitFor(() => expect(screen.getByText("page 5 rub 2")).toBeTruthy());
+  });
+
+  it("reads the plaque again when the engine loads the same page anew", async () => {
+    const quarter = [
+      { division: "rubuAlHizb", number: 2, surah: 2, ayah: 26, line: 5, ayahIndex: 0 },
+    ];
+    qvpApi.divisions.mockResolvedValue(quarter);
+    await renderPage(5);
+    await waitFor(() => expect(screen.getByText("page 5 rub 2")).toBeTruthy());
+
+    // A view mounted again is laid out before its load: it has no page yet.
+    const view = screen.getByTestId("qvp-page-view");
+    qvpApi.divisions.mockRejectedValueOnce(new Error("has no page loaded"));
+    await fireEvent(view, "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width: 430, height: 700 } },
+    });
+    await waitFor(() => expect(screen.getByText("page 5 rub none")).toBeTruthy());
+
+    await act(async () => view.props.onPageLoad({ page: 5, width: 345, height: 550, loadMs: 1 }));
     await waitFor(() => expect(screen.getByText("page 5 rub 2")).toBeTruthy());
   });
 });

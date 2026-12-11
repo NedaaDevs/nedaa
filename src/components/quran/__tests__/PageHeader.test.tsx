@@ -24,7 +24,8 @@ const JUZ = 4;
 
 const renderHead = async (
   window: { width: number; height: number },
-  props: { form?: PageHeadForm; inset?: number } = {}
+  props:
+    { form?: typeof PageHeadForm.RULED } | { form: typeof PageHeadForm.LINE; inset?: number } = {}
 ) => {
   Object.assign(mockWindow, window);
   await renderWithTheme(
@@ -67,7 +68,7 @@ describe("PageHeader, ruled", () => {
 });
 
 describe("PageHeader, one line", () => {
-  const line = { form: PageHeadForm.LINE, inset: 21 };
+  const line = { form: PageHeadForm.LINE, inset: 21 } as const;
 
   it("is one line as high as the engine page's header band", async () => {
     await renderHead(PHONE, line);
@@ -122,5 +123,19 @@ describe("PageHeader, one line", () => {
     expect(head.props.accessibilityElementsHidden).toBe(true);
     expect(head.props.importantForAccessibility).toBe("no-hide-descendants");
     expect(screen.queryByLabelText(headerSurahLabel(SURAH), hidden)).toBeNull();
+  });
+
+  it("takes no top inset: the type refuses it", () => {
+    const names = {
+      surahName: "Al Imran",
+      juz: JUZ,
+      version: MushafVersion.V4,
+      quranTheme: QuranTheme.LIGHT,
+    };
+    // @ts-expect-error the one-line head has no top inset
+    const refused = <PageHeader {...names} form={PageHeadForm.LINE} topInset={8} />;
+    // @ts-expect-error the ruled head has no side inset
+    const alsoRefused = <PageHeader {...names} inset={8} />;
+    expect([refused, alsoRefused]).toHaveLength(2);
   });
 });

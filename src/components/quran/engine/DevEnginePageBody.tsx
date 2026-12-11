@@ -132,12 +132,14 @@ const DevEnginePageBody = () => {
         await wait(MARK_HOLD_MS);
       };
       await hold(0);
+      // A spread turns two pages at a time; one step would stay on it.
+      const step = layout.mode === ReaderLayoutMode.SPREAD ? 2 : 1;
       let p = start;
-      for (let i = 0; i < turns && p < TOTAL_PAGES; i += 1) {
+      // Stops before a turn that would pass the last page.
+      for (let i = 0; i < turns && p + step <= TOTAL_PAGES; i += 1) {
         await wait(BENCH_GAP_MS);
         const t0 = now();
-        // A spread turns two pages at a time; one step would stay on it.
-        p += layout.mode === ReaderLayoutMode.SPREAD ? 2 : 1;
+        p += step;
         setPage(p);
         await nextFrame();
         await nextFrame();

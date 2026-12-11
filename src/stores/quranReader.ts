@@ -1,9 +1,13 @@
 import Storage from "expo-sqlite/kv-store";
-import { useSyncExternalStore } from "react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
+import { QURAN_READER_STORE_KEY } from "@/constants/DB";
 import type { EnginePageSize } from "@/enums/quranReader";
+import { AppLogger } from "@/utils/appLogger";
+import { reportPersistUnreadable } from "@/utils/persistRead";
+
+const log = AppLogger.create("quran-reader");
 
 type QuranReaderState = {
   // The engine reader, in developer builds.
@@ -25,17 +29,16 @@ export const useQuranReaderStore = create<QuranReaderState>()(
       setPageSize: (size) => set({ pageSize: size }),
     }),
     {
-      name: "quran-reader",
+      name: QURAN_READER_STORE_KEY,
       version: 1,
       storage: createJSONStorage(() => Storage),
       partialize: ({ engineEnabled, pageSize }) => ({ engineEnabled, pageSize }),
+      // A failed read leaves the defaults; the reader opens on them.
+      onRehydrateStorage: () => (_state, error) => {
+        if (!error) return;
+        log.w("Store", `Stored reader settings not read: ${String(error)}`);
+        reportPersistUnreadable(useQuranReaderStore.persist);
+      },
     }
   )
 );
-
-// False until the stored settings are read; the defaults stand in till then.
-export const useQuranReaderHydrated = (): boolean =>
-  useSyncExternalStore(
-    useQuranReaderStore.persist.onFinishHydration,
-    useQuranReaderStore.persist.hasHydrated
-  );

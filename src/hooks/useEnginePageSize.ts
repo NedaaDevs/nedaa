@@ -4,8 +4,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { EnginePageSize } from "@/enums/quranReader";
 import { useEngineReaderLayout } from "@/hooks/useEngineReaderLayout";
+import { usePersistHydrated } from "@/hooks/usePersistHydrated";
 import type { Frame } from "@/hooks/useMeasuredFrame";
-import { useQuranReaderHydrated, useQuranReaderStore } from "@/stores/quranReader";
+import { useQuranReaderStore } from "@/stores/quranReader";
 import {
   DEFAULT_ENGINE_PAGE_SIZE,
   enginePagePlace,
@@ -32,7 +33,7 @@ export const useEnginePageSizeOffered = (frame?: Frame | null): boolean => {
 export const enginePageSizeOf = (stored: EnginePageSize | null): EnginePageSize =>
   stored ?? DEFAULT_ENGINE_PAGE_SIZE;
 
-export type EnginePageSizeChoice = {
+export type EnginePageSizeState = {
   // False until the stored pick is read: the pages wait, so a stored size
   // never shows as the default first.
   ready: boolean;
@@ -51,11 +52,11 @@ export type EnginePageSizeChoice = {
 export const useEnginePageSize = (
   frame: Frame | null,
   { ask = false }: { ask?: boolean } = {}
-): EnginePageSizeChoice => {
+): EnginePageSizeState => {
   const stored = useQuranReaderStore((state) => state.pageSize);
-  const store = useQuranReaderStore((state) => state.setPageSize);
+  const setPageSize = useQuranReaderStore((state) => state.setPageSize);
   const offered = useEnginePageSizeOffered(frame);
-  const ready = useQuranReaderHydrated();
+  const ready = usePersistHydrated(useQuranReaderStore.persist);
   const [tried, setTried] = useState<EnginePageSize | null>(null);
   const [asked, setAsked] = useState(false);
 
@@ -69,7 +70,7 @@ export const useEnginePageSize = (
     asking,
     tryOut: setTried,
     confirm: () => {
-      store(pageSize);
+      setPageSize(pageSize);
       setAsked(true);
     },
   };
