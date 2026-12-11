@@ -5,7 +5,8 @@ import { Platform } from "react-native";
 
 import { NOTIFICATION_TYPE } from "@/constants/Notification";
 import { PlatformType } from "@/enums/app";
-import { athkarPeriodHref, isAthkarPeriod } from "@/utils/athkarPeriod";
+import { athkarPeriodHref } from "@/utils/athkarPeriod";
+import { isAthkarPeriod } from "@/utils/athkarPeriodRule";
 import { AppLogger } from "@/utils/appLogger";
 
 const log = AppLogger.create("notifications");

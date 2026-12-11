@@ -30,9 +30,9 @@ import {
   currentAthkarNow,
   samePeriodNow,
   subscribeAthkarTimes,
-  type AthkarPeriod,
   type OpenedPeriod,
 } from "@/utils/athkarPeriod";
+import type { AthkarPeriod } from "@/utils/athkarPeriodRule";
 import { collectionHref } from "@/utils/athkarSessionSource";
 import { currentTime } from "@/utils/date";
 

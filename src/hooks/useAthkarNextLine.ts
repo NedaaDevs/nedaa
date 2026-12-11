@@ -5,7 +5,8 @@ import { ATHKAR_TYPE } from "@/constants/Athkar";
 import { useMinuteClock } from "@/hooks/useMinuteClock";
 import { useLocationStore } from "@/stores/location";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
-import { athkarPeriodAt, isPrayerStart, type AthkarPeriod } from "@/utils/athkarPeriod";
+import { isPrayerStart } from "@/utils/athkarPeriod";
+import { athkarPeriodAt, type AthkarPeriod } from "@/utils/athkarPeriodRule";
 
 /**
  * When the period after the session shown starts, by the rule that opens it.

@@ -1,13 +1,12 @@
 import { ATHKAR_TYPE } from "@/constants/Athkar";
 import { PRAYER_ID } from "@/constants/Prayer";
 import {
-  athkarPeriodAt,
   athkarPeriodHref,
   currentAthkarDay,
   currentAthkarPeriod,
-  isAthkarPeriod,
   parseOpenedPeriod,
 } from "@/utils/athkarPeriod";
+import { athkarPeriodAt, isAthkarPeriod } from "@/utils/athkarPeriodRule";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 
