@@ -12,12 +12,9 @@ import { engineThemeFor } from "@/utils/engineTheme";
 import { localizedSurahName } from "@/utils/surahName";
 
 jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers/qvpMock"));
-jest.mock("@/services/quran-engine/engineAtlas", () => ({
-  getEnginePageIndex: () => {
-    const { pageIndexFromAtlas } = jest.requireActual("@/utils/mushafAddress");
-    return pageIndexFromAtlas(jest.requireActual("@/utils/__tests__/fixtures/engine/atlas.json"));
-  },
-}));
+jest.mock("@/services/quran-engine/engineAtlas", () =>
+  jest.requireActual("@/test-helpers/engineAtlasMock")
+);
 // The cartouche and the plaque are the image reader's component; this suite checks what
 // the engine page hands it.
 jest.mock("@/components/quran/PageNumber", () => {

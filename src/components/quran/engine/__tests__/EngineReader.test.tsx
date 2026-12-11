@@ -1,16 +1,19 @@
-import { act, fireEvent, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen, userEvent } from "@testing-library/react-native";
 import type { ReactElement } from "react";
-import { Text } from "react-native";
+import { StyleSheet, Text } from "react-native";
 import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 
 import EngineReader from "@/components/quran/engine/EngineReader";
+import { ENGINE_PAGE_SIZE_CHOICE } from "@/components/quran/engine/EnginePageSizeChoice";
 import {
   ENGINE_READER_PART,
   ENGINE_TEXT_GESTURE,
 } from "@/components/quran/engine/EngineReaderBody";
 import { DownloadStatus, MushafVersion, QuranTheme } from "@/enums/quran";
 import i18n from "@/localization/i18n";
+import { useQuranReaderStore } from "@/stores/quranReader";
+import { holdHydration } from "@/test-helpers/hydration";
 import { renderWithTheme } from "@/test-helpers/theme";
 
 jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers/qvpMock"));
@@ -41,12 +44,20 @@ jest.mock("@/services/quran-engine/engineData", () => ({
     wordsUri: () => "",
   },
 }));
-jest.mock("@/services/quran-engine/engineAtlas", () => ({
-  getEnginePageIndex: () => {
-    const { pageIndexFromAtlas } = jest.requireActual("@/utils/mushafAddress");
-    return pageIndexFromAtlas(jest.requireActual("@/utils/__tests__/fixtures/engine/atlas.json"));
-  },
-}));
+jest.mock("@/services/quran-engine/engineAtlas", () =>
+  jest.requireActual("@/test-helpers/engineAtlasMock")
+);
+// The device the reader lays out for: the test's iPad, or the jest window.
+const IPAD_LANDSCAPE = { width: 1194, height: 810 };
+let mockIpad = false;
+jest.mock("@/hooks/useEngineReaderLayout", () => {
+  const actual = jest.requireActual("@/hooks/useEngineReaderLayout");
+  return {
+    ...actual,
+    useEngineReaderLayout: () =>
+      mockIpad ? actual.engineReaderLayout(IPAD_LANDSCAPE, true) : actual.useEngineReaderLayout(),
+  };
+});
 jest.mock("@/hooks/useEngineOrnaments", () => ({ useEngineOrnaments: () => null }));
 jest.mock("@/hooks/useEngineData", () => ({
   useEngineData: () => ({
@@ -83,13 +94,13 @@ const readerAt = (
   </EngineReader>
 );
 
-// Lays out the reader's frame, as the phone does once it is on screen.
-const layOutFrame = async () => {
+const PHONE = { width: 430, height: 839 };
+
+// Lays out the reader's frame, as the device does once it is on screen.
+const layOutFrame = async (size = PHONE) => {
   const frame = screen.queryByTestId(ENGINE_READER_PART.FRAME);
   if (!frame) return;
-  await fireEvent(frame, "layout", {
-    nativeEvent: { layout: { x: 0, y: 0, width: 430, height: 839 } },
-  });
+  await fireEvent(frame, "layout", { nativeEvent: { layout: { x: 0, y: 0, ...size } } });
 };
 
 const renderLaidOut = async (ui: ReactElement) => {
@@ -191,5 +202,38 @@ describe("EngineReader", () => {
     expect(onPageChange).toHaveBeenLastCalledWith(6);
     await swipe(ENGINE_TEXT_GESTURE.TAP);
     expect(onTap).toHaveBeenCalled();
+  });
+});
+
+describe("EngineReader on an iPad held sideways", () => {
+  const t = i18n.t.bind(i18n);
+  const pageWidth = () =>
+    (StyleSheet.flatten(screen.getAllByTestId("qvp-page-view")[0].props.style) as { width: number })
+      .width;
+
+  beforeEach(() => {
+    mockState.status = DownloadStatus.COMPLETE;
+    mockIpad = true;
+    useQuranReaderStore.setState({ pageSize: null });
+  });
+  afterEach(() => {
+    mockIpad = false;
+  });
+
+  it("waits for the stored pick, asks over the larger page, and draws the whole page on Whole", async () => {
+    const hold = holdHydration(useQuranReaderStore);
+    await renderWithTheme(readerAt(41, true, MushafVersion.V4, true));
+    await layOutFrame(IPAD_LANDSCAPE);
+    expect(screen.queryAllByTestId("qvp-page-view")).toHaveLength(0);
+
+    await act(async () => hold.land());
+    expect(screen.getByTestId(ENGINE_PAGE_SIZE_CHOICE.CARD)).toBeTruthy();
+    const larger = pageWidth();
+
+    await userEvent
+      .setup()
+      .press(screen.getByRole("radio", { name: t("quran.engine.pageSize.whole") }));
+    expect(pageWidth()).toBeLessThan(larger);
+    hold.restore();
   });
 });

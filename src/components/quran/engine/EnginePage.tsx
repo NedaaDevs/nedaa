@@ -14,7 +14,7 @@ import EnginePageRunningHead from "@/components/quran/engine/EnginePageRunningHe
 import EnginePageHolder from "@/components/quran/engine/EnginePageHolder";
 import type { MushafVersion } from "@/enums/quran";
 import type { EngineScheme, PageSide, PageTone } from "@/enums/quranReader";
-import { getEnginePageIndex } from "@/services/quran-engine/engineAtlas";
+import { surahForPage } from "@/services/quran-engine/engineAtlas";
 import { type EngineFill, type EnginePageBox } from "@/utils/enginePageBox";
 import { AppLogger } from "@/utils/appLogger";
 import { legacyThemeFor, type EngineThemeColors } from "@/utils/engineTheme";
@@ -108,7 +108,7 @@ const EnginePage = ({
   // A page that leaves takes its zoom with it.
   useEffect(() => () => onZoomed?.(page, false), [onZoomed, page]);
   const { t } = useTranslation();
-  const surah = getEnginePageIndex()?.firstAyahOn(page)?.surah ?? 1;
+  const surah = surahForPage(page);
   const juz = juzForPage(page);
   const surahName = localizedSurahName(surah);
   const label = t("a11y.quran.pageInfo", { page, surah: surahName, juz });

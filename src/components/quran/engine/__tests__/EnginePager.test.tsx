@@ -21,21 +21,20 @@ import { pageIndexFromAtlas } from "@/utils/mushafAddress";
 import atlas from "@/utils/__tests__/fixtures/engine/atlas.json";
 import { ReaderLayoutMode, resolveReaderLayout } from "@/utils/readerSpread";
 
+const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
+let mockInsets = NO_INSETS;
 jest.mock("react-native-safe-area-context", () => ({
   ...jest.requireActual("react-native-safe-area-context"),
-  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+  useSafeAreaInsets: () => mockInsets,
 }));
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 // A screen reader's scroller is a plain scroll view, whose lock a test can read.
 let mockScreenReader = false;
 jest.mock("@/hooks/useScreenReader", () => ({ useScreenReader: () => mockScreenReader }));
 jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers/qvpMock"));
-jest.mock("@/services/quran-engine/engineAtlas", () => ({
-  getEnginePageIndex: () => {
-    const { pageIndexFromAtlas } = jest.requireActual("@/utils/mushafAddress");
-    return pageIndexFromAtlas(jest.requireActual("@/utils/__tests__/fixtures/engine/atlas.json"));
-  },
-}));
+jest.mock("@/services/quran-engine/engineAtlas", () =>
+  jest.requireActual("@/test-helpers/engineAtlasMock")
+);
 // The header and the cartouche; this suite checks what each page hands them.
 jest.mock("@/components/quran/PageHeader", () => {
   const { Text: MockText } = jest.requireActual("react-native");
@@ -143,6 +142,7 @@ const swipe = async (page: number, pages: number) => {
 beforeEach(() => {
   resetQvpApi();
   mockScreenReader = false;
+  mockInsets = NO_INSETS;
 });
 
 describe("EnginePager on a phone", () => {
@@ -381,6 +381,35 @@ describe("EnginePager page size on an iPad in landscape", () => {
     expect(scrollers()[0]).toHaveProp("scrollEnabled", false);
     await zoom(41, 1);
     expect(scrollers()[0]).toHaveProp("scrollEnabled", true);
+  });
+
+  it("leaves the scroll free after the page size goes to whole and back with a page zoomed", async () => {
+    mockScreenReader = true;
+    const onPageChange = jest.fn();
+    const { rerender } = await renderPager(41, { ...larger, onPageChange });
+    const sized = (pageSize: EnginePageSize) =>
+      act(async () =>
+        rerender(
+          <Host start={41} frame={IPAD_LANDSCAPE} pageSize={pageSize} onPageChange={onPageChange} />
+        )
+      );
+    await act(async () => viewOf(42).props.onZoomChanged({ zoom: 2 }));
+    expect(scrollers()[0]).toHaveProp("scrollEnabled", false);
+    await sized(EnginePageSize.WHOLE);
+    await act(async () => viewOf(42).props.onZoomChanged({ zoom: 2 }));
+    await sized(EnginePageSize.LARGER);
+    expect(scrollers()[0]).toHaveProp("scrollEnabled", true);
+    await act(async () => viewOf(42).props.onZoomChanged({ zoom: 2 }));
+    expect(scrollers()[0]).toHaveProp("scrollEnabled", false);
+  });
+
+  it("brings the foot of the pages to rest above the home indicator", async () => {
+    mockInsets = { ...NO_INSETS, bottom: 20 };
+    await renderPager(41, larger);
+    const content = scrollers()[0].children[0] as ReturnType<typeof scrollers>[number];
+    expect(StyleSheet.flatten(content.props.style)).toMatchObject({ paddingBottom: 20 });
+    // The page keeps the size the place maths gives it.
+    expect(styleOf(41).width).toBe(slot);
   });
 
   it("forgets the zoom of a page that leaves", async () => {

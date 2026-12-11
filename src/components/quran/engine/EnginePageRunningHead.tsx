@@ -3,7 +3,7 @@ import { View } from "react-native";
 import PageHeader from "@/components/quran/PageHeader";
 import type { MushafVersion, QuranThemeType } from "@/enums/quran";
 import { PageHeadForm } from "@/enums/quranReader";
-import { getEnginePageIndex } from "@/services/quran-engine/engineAtlas";
+import { surahForPage } from "@/services/quran-engine/engineAtlas";
 import { ENGINE_INK_INSET } from "@/utils/enginePageBox";
 import { juzForPage } from "@/utils/juz";
 
@@ -26,7 +26,7 @@ const EnginePageRunningHead = ({
     <PageHeader
       form={PageHeadForm.LINE}
       surahName=""
-      surahNumber={getEnginePageIndex()?.firstAyahOn(page)?.surah ?? 1}
+      surahNumber={surahForPage(page)}
       juz={juzForPage(page)}
       version={version}
       quranTheme={quranTheme}
