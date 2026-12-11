@@ -3,6 +3,7 @@ import { LogBox } from "react-native";
 import { router as expoRouter } from "expo-router";
 import { useScreenshotStore } from "@/stores/screenshotStore";
 import { getPreset } from "@/screenshot-mode/presets";
+import { announceScreenshotReady } from "@/screenshot-mode/announceScreenshotReady";
 import { IS_SCREENSHOT_MODE } from "@/screenshot-mode/flag";
 import { launchShotUrl } from "@/screenshot-mode/launchShotUrl";
 import { parseScreenshotDeepLink } from "@/screenshot-mode/parseScreenshotDeepLink";
@@ -36,6 +37,7 @@ import { useQuranStore } from "@/stores/quran";
 import {
   ALARM_SCREENSHOT_SCREENS,
   SCREENSHOT_ALARM_TASK,
+  SCREENSHOT_STAGE,
   type ScreenshotPlace,
 } from "@/constants/Screenshot";
 import { TODAY_STYLE } from "@/constants/Today";
@@ -45,7 +47,10 @@ import { ScheduledAlarmType } from "@/enums/alarm";
 // How long to let the target screen mount and settle before re-arming the
 // readiness marker. Keeps a single long-lived app session from letting the
 // capture fire against the previous screen during an in-place navigation.
-const SETTLE_MS = 900;
+export const SETTLE_MS = 900;
+// A store still loading after this long fails the shot: a failed read never
+// finishes, and a slow one would overwrite the shot once it opened.
+export const SAVED_SETTINGS_WAIT_MS = 10_000;
 
 // The pending settle; a shot opened again replaces it, so only the last counts.
 let settleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -195,6 +200,63 @@ const open = (link: ScreenshotDeepLink, payload: unknown, clock?: string) => {
   }, SETTLE_MS);
 };
 
+// The stores a shot writes that load their saved state from disk after launch.
+const DISK_STORES = [useAppStore, useQuranStore, usePreferencesStore, usePrayerTimesStore];
+
+/**
+ * Resolves once every store a shot writes has loaded its saved state. Rejects,
+ * naming the stores, if any is still loading after the wait: one that loaded
+ * after the shot opened would overwrite what the shot set.
+ */
+const savedSettingsLoaded = (): Promise<void> => {
+  const pending = new Set(DISK_STORES.filter((store) => !store.persist.hasHydrated()));
+  if (pending.size === 0) return Promise.resolve();
+  console.log(`[screenshot] waiting for saved settings`);
+  return new Promise((resolve, reject) => {
+    const late = setTimeout(() => {
+      const names = [...pending].map((store) => store.persist.getOptions().name).join(", ");
+      reject(
+        new Error(`saved settings still loading after ${SAVED_SETTINGS_WAIT_MS} ms: ${names}`)
+      );
+    }, SAVED_SETTINGS_WAIT_MS);
+    for (const store of pending) {
+      const stop = store.persist.onFinishHydration(() => {
+        stop();
+        pending.delete(store);
+        if (pending.size > 0) return;
+        clearTimeout(late);
+        resolve();
+      });
+    }
+  });
+};
+
+/**
+ * Fails a link's shot where the capture tool reads it. The capture takes a
+ * still as soon as a shot is ready, so a shot that cannot be trusted is
+ * never opened.
+ */
+const failShot = (url: string | null | undefined, error: unknown) => {
+  const message = error instanceof Error ? error.message : String(error);
+  console.error(`[screenshot] ${message}`);
+  const link = url ? parseScreenshotDeepLink(url) : null;
+  if (link?.shot === undefined) return;
+  announceScreenshotReady({
+    token: link.shot,
+    screen: link.screen,
+    locale: link.locale,
+    stage: SCREENSHOT_STAGE.STEPS_FAILED,
+    error: message,
+  });
+};
+
+/** Opens a link's shot once the saved settings have loaded, else fails it. */
+const applyWhenLoaded = (url: string | null | undefined) =>
+  savedSettingsLoaded().then(
+    () => handleUrl(url),
+    (error: unknown) => failShot(url, error)
+  );
+
 export function installScreenshotRouter(): (() => void) | undefined {
   console.log(
     `[screenshot] installScreenshotRouter called, IS_SCREENSHOT_MODE=${IS_SCREENSHOT_MODE}`
@@ -205,9 +267,13 @@ export function installScreenshotRouter(): (() => void) | undefined {
   // iOS capture tools pass the shot as a launch argument, which shows no
   // prompt; a deep link still works on both platforms.
   const launched = launchShotUrl();
+  // The saved settings load after the root mounts and would overwrite what
+  // the shot sets, so each link waits for them.
   (launched ? Promise.resolve(launched) : Linking.getInitialURL())
-    .then(handleUrl)
+    .then(applyWhenLoaded)
     .catch((e) => console.error(`[screenshot] initial URL failed:`, e));
-  const sub = Linking.addEventListener("url", ({ url }) => handleUrl(url));
+  const sub = Linking.addEventListener("url", ({ url }) => {
+    applyWhenLoaded(url).catch((e) => console.error(`[screenshot] URL failed:`, e));
+  });
   return () => sub.remove();
 }
