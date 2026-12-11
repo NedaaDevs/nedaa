@@ -11,7 +11,7 @@ import { collectionHref } from "@/utils/athkarSessionSource";
 import { PLAYER_STATE } from "@/types/athkar-audio";
 
 import { athkarPlayer } from "@/services/athkar-player";
-import type { AthkarPeriod, AthkarPeriodNow } from "@/utils/athkarPeriod";
+import type { AthkarPeriod, AthkarPeriodNow } from "@/utils/athkarPeriodRule";
 
 const mockStore = {
   currentType: ATHKAR_TYPE.MORNING as AthkarPeriod,

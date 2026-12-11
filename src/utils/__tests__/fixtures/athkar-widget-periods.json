@@ -1,0 +1,813 @@
+{
+  "about": "Shared by the athkar period rule's jest test and the widget tests (Android AthkarPeriodsTest). Days, times and answers are written by hand; spans are what athkarSpans builds, checked by jest. A widget looks up the span holding now; outside every span the clock's noon split in the scenario's zone decides, and that half ends at noon or the next midnight, or at the next span's start if sooner. until is when the answer ends. phoneZone is a device zone a widget test sets, to show the device zone never decides.",
+  "phoneZone": "America/New_York",
+  "scenarios": [
+    {
+      "name": "Riyadh, four stored days",
+      "days": [
+        {
+          "date": 20261209,
+          "timezone": "Asia/Riyadh",
+          "timings": {
+            "fajr": "2026-12-09T05:20:00+03:00",
+            "dhuhr": "2026-12-09T12:15:00+03:00",
+            "asr": "2026-12-09T15:21:00+03:00",
+            "maghrib": "2026-12-09T17:40:00+03:00",
+            "isha": "2026-12-09T19:10:00+03:00"
+          },
+          "otherTimings": {}
+        },
+        {
+          "date": 20261210,
+          "timezone": "Asia/Riyadh",
+          "timings": {
+            "fajr": "2026-12-10T05:21:00+03:00",
+            "dhuhr": "2026-12-10T12:15:00+03:00",
+            "asr": "2026-12-10T15:22:00+03:00",
+            "maghrib": "2026-12-10T17:40:00+03:00",
+            "isha": "2026-12-10T19:10:00+03:00"
+          },
+          "otherTimings": {}
+        },
+        {
+          "date": 20261211,
+          "timezone": "Asia/Riyadh",
+          "timings": {
+            "fajr": "2026-12-11T05:22:00+03:00",
+            "dhuhr": "2026-12-11T12:15:00+03:00",
+            "asr": "2026-12-11T15:22:00+03:00",
+            "maghrib": "2026-12-11T17:40:00+03:00",
+            "isha": "2026-12-11T19:10:00+03:00"
+          },
+          "otherTimings": {}
+        },
+        {
+          "date": 20261212,
+          "timezone": "Asia/Riyadh",
+          "timings": {
+            "fajr": "2026-12-12T05:22:00+03:00",
+            "dhuhr": "2026-12-12T12:15:00+03:00",
+            "asr": "2026-12-12T15:23:00+03:00",
+            "maghrib": "2026-12-12T17:40:00+03:00",
+            "isha": "2026-12-12T19:10:00+03:00"
+          },
+          "otherTimings": {}
+        }
+      ],
+      "spans": [
+        {
+          "from": 1796732460000,
+          "until": 1796782800000,
+          "period": "evening",
+          "day": 20261208
+        },
+        {
+          "from": 1796782800000,
+          "until": 1796818860000,
+          "period": "morning",
+          "day": 20261209
+        },
+        {
+          "from": 1796818860000,
+          "until": 1796869260000,
+          "period": "evening",
+          "day": 20261209
+        },
+        {
+          "from": 1796869260000,
+          "until": 1796905320000,
+          "period": "morning",
+          "day": 20261210
+        },
+        {
+          "from": 1796905320000,
+          "until": 1796955720000,
+          "period": "evening",
+          "day": 20261210
+        },
+        {
+          "from": 1796955720000,
+          "until": 1796991720000,
+          "period": "morning",
+          "day": 20261211
+        },
+        {
+          "from": 1796991720000,
+          "until": 1797042120000,
+          "period": "evening",
+          "day": 20261211
+        },
+        {
+          "from": 1797042120000,
+          "until": 1797078180000,
+          "period": "morning",
+          "day": 20261212
+        },
+        {
+          "from": 1797078180000,
+          "until": 1797128520000,
+          "period": "evening",
+          "day": 20261212
+        }
+      ],
+      "cases": [
+        {
+          "name": "00:30 is yesterday's evening",
+          "now": "2026-12-10T00:30:00+03:00",
+          "period": "evening",
+          "day": 20261209,
+          "until": "2026-12-10T02:21:00Z"
+        },
+        {
+          "name": "a minute before Fajr is still yesterday's evening",
+          "now": "2026-12-10T05:20:00+03:00",
+          "period": "evening",
+          "day": 20261209,
+          "until": "2026-12-10T02:21:00Z"
+        },
+        {
+          "name": "Fajr opens today's morning",
+          "now": "2026-12-10T05:21:00+03:00",
+          "period": "morning",
+          "day": 20261210,
+          "until": "2026-12-10T12:22:00Z"
+        },
+        {
+          "name": "12:30 is still the morning",
+          "now": "2026-12-10T12:30:00+03:00",
+          "period": "morning",
+          "day": 20261210,
+          "until": "2026-12-10T12:22:00Z"
+        },
+        {
+          "name": "a minute before Asr is still the morning",
+          "now": "2026-12-10T15:21:00+03:00",
+          "period": "morning",
+          "day": 20261210,
+          "until": "2026-12-10T12:22:00Z"
+        },
+        {
+          "name": "Asr opens today's evening",
+          "now": "2026-12-10T15:22:00+03:00",
+          "period": "evening",
+          "day": 20261210,
+          "until": "2026-12-11T02:22:00Z"
+        },
+        {
+          "name": "01:00 after a 23:00 write is the written day's evening",
+          "now": "2026-12-11T01:00:00+03:00",
+          "period": "evening",
+          "day": 20261210,
+          "until": "2026-12-11T02:22:00Z"
+        },
+        {
+          "name": "the night before the first stored Fajr is the day before",
+          "now": "2026-12-08T23:00:00+03:00",
+          "period": "evening",
+          "day": 20261208,
+          "until": "2026-12-09T02:20:00Z"
+        },
+        {
+          "name": "app not opened: the last span holds to a day after the last Fajr",
+          "now": "2026-12-13T05:21:00+03:00",
+          "period": "evening",
+          "day": 20261212,
+          "until": "2026-12-13T02:22:00Z"
+        },
+        {
+          "name": "app not opened: past the last span the clock decides",
+          "now": "2026-12-13T05:22:00+03:00",
+          "period": "morning",
+          "day": 20261213,
+          "until": "2026-12-13T09:00:00Z"
+        },
+        {
+          "name": "app not opened: after noon the clock says evening",
+          "now": "2026-12-13T12:30:00+03:00",
+          "period": "evening",
+          "day": 20261213,
+          "until": "2026-12-13T21:00:00Z"
+        },
+        {
+          "name": "read on a phone in another zone at 21:30 UTC: the city's 00:30: yesterday's evening",
+          "now": "2026-12-10T21:30:00Z",
+          "period": "evening",
+          "day": 20261210,
+          "until": "2026-12-11T02:22:00Z"
+        }
+      ],
+      "timezone": "Asia/Riyadh"
+    },
+    {
+      "name": "Riyadh, no stored times",
+      "days": [],
+      "spans": [],
+      "cases": [
+        {
+          "name": "00:30 is the calendar day's morning",
+          "now": "2026-12-10T00:30:00+03:00",
+          "period": "morning",
+          "day": 20261210,
+          "until": "2026-12-10T09:00:00Z"
+        },
+        {
+          "name": "a minute before noon is the morning",
+          "now": "2026-12-10T11:59:00+03:00",
+          "period": "morning",
+          "day": 20261210,
+          "until": "2026-12-10T09:00:00Z"
+        },
+        {
+          "name": "noon opens the evening",
+          "now": "2026-12-10T12:00:00+03:00",
+          "period": "evening",
+          "day": 20261210,
+          "until": "2026-12-10T21:00:00Z"
+        },
+        {
+          "name": "read on a phone in another zone at 10:00 UTC: the city's 13:00: evening",
+          "now": "2026-12-10T10:00:00Z",
+          "period": "evening",
+          "day": 20261210,
+          "until": "2026-12-10T21:00:00Z"
+        },
+        {
+          "name": "read on a phone in another zone at 22:30 UTC: the city's 01:30 on the next day: morning",
+          "now": "2026-12-10T22:30:00Z",
+          "period": "morning",
+          "day": 20261211,
+          "until": "2026-12-11T09:00:00Z"
+        }
+      ],
+      "timezone": "Asia/Riyadh"
+    },
+    {
+      "name": "London, stored up to the day before the spring change (2026-03-29 is 23 h)",
+      "timezone": "Europe/London",
+      "days": [
+        {
+          "date": 20260325,
+          "timezone": "Europe/London",
+          "timings": {
+            "fajr": "2026-03-25T04:52:00+00:00",
+            "dhuhr": "2026-03-25T13:05:00+00:00",
+            "asr": "2026-03-25T16:18:00+00:00",
+            "maghrib": "2026-03-25T19:30:00+00:00",
+            "isha": "2026-03-25T21:00:00+00:00"
+          },
+          "otherTimings": {}
+        },
+        {
+          "date": 20260326,
+          "timezone": "Europe/London",
+          "timings": {
+            "fajr": "2026-03-26T04:50:00+00:00",
+            "dhuhr": "2026-03-26T13:05:00+00:00",
+            "asr": "2026-03-26T16:19:00+00:00",
+            "maghrib": "2026-03-26T19:30:00+00:00",
+            "isha": "2026-03-26T21:00:00+00:00"
+          },
+          "otherTimings": {}
+        },
+        {
+          "date": 20260327,
+          "timezone": "Europe/London",
+          "timings": {
+            "fajr": "2026-03-27T04:47:00+00:00",
+            "dhuhr": "2026-03-27T13:05:00+00:00",
+            "asr": "2026-03-27T16:20:00+00:00",
+            "maghrib": "2026-03-27T19:30:00+00:00",
+            "isha": "2026-03-27T21:00:00+00:00"
+          },
+          "otherTimings": {}
+        },
+        {
+          "date": 20260328,
+          "timezone": "Europe/London",
+          "timings": {
+            "fajr": "2026-03-28T04:45:00+00:00",
+            "dhuhr": "2026-03-28T13:05:00+00:00",
+            "asr": "2026-03-28T16:21:00+00:00",
+            "maghrib": "2026-03-28T19:30:00+00:00",
+            "isha": "2026-03-28T21:00:00+00:00"
+          },
+          "otherTimings": {}
+        }
+      ],
+      "spans": [
+        {
+          "from": 1774369080000,
+          "until": 1774414320000,
+          "period": "evening",
+          "day": 20260324
+        },
+        {
+          "from": 1774414320000,
+          "until": 1774455480000,
+          "period": "morning",
+          "day": 20260325
+        },
+        {
+          "from": 1774455480000,
+          "until": 1774500600000,
+          "period": "evening",
+          "day": 20260325
+        },
+        {
+          "from": 1774500600000,
+          "until": 1774541940000,
+          "period": "morning",
+          "day": 20260326
+        },
+        {
+          "from": 1774541940000,
+          "until": 1774586820000,
+          "period": "evening",
+          "day": 20260326
+        },
+        {
+          "from": 1774586820000,
+          "until": 1774628400000,
+          "period": "morning",
+          "day": 20260327
+        },
+        {
+          "from": 1774628400000,
+          "until": 1774673100000,
+          "period": "evening",
+          "day": 20260327
+        },
+        {
+          "from": 1774673100000,
+          "until": 1774714860000,
+          "period": "morning",
+          "day": 20260328
+        },
+        {
+          "from": 1774714860000,
+          "until": 1774759500000,
+          "period": "evening",
+          "day": 20260328
+        }
+      ],
+      "cases": [
+        {
+          "name": "00:30 GMT on the change day: the stored evening of the 28th",
+          "now": "2026-03-29T00:30:00+00:00",
+          "period": "evening",
+          "day": 20260328,
+          "until": "2026-03-29T04:45:00Z"
+        },
+        {
+          "name": "05:44 BST: the stored evening still holds, a day after the last Fajr less a minute",
+          "now": "2026-03-29T05:44:00+01:00",
+          "period": "evening",
+          "day": 20260328,
+          "until": "2026-03-29T04:45:00Z"
+        },
+        {
+          "name": "05:45 BST: 24 h after the last stored Fajr (04:45 GMT), the clock decides",
+          "now": "2026-03-29T05:45:00+01:00",
+          "period": "morning",
+          "day": 20260329,
+          "until": "2026-03-29T11:00:00Z"
+        },
+        {
+          "name": "11:59 BST: the clock's morning, until noon BST",
+          "now": "2026-03-29T11:59:00+01:00",
+          "period": "morning",
+          "day": 20260329,
+          "until": "2026-03-29T11:00:00Z"
+        },
+        {
+          "name": "12:00 BST: the clock's evening, until midnight BST",
+          "now": "2026-03-29T12:00:00+01:00",
+          "period": "evening",
+          "day": 20260329,
+          "until": "2026-03-29T23:00:00Z"
+        },
+        {
+          "name": "00:30 BST on the next day: the clock's morning",
+          "now": "2026-03-30T00:30:00+01:00",
+          "period": "morning",
+          "day": 20260330,
+          "until": "2026-03-30T11:00:00Z"
+        }
+      ]
+    },
+    {
+      "name": "London, stored up to the day before the autumn change (2026-10-25 is 25 h)",
+      "timezone": "Europe/London",
+      "days": [
+        {
+          "date": 20261021,
+          "timezone": "Europe/London",
+          "timings": {
+            "fajr": "2026-10-21T05:43:00+01:00",
+            "dhuhr": "2026-10-21T13:05:00+01:00",
+            "asr": "2026-10-21T14:58:00+01:00",
+            "maghrib": "2026-10-21T19:30:00+01:00",
+            "isha": "2026-10-21T21:00:00+01:00"
+          },
+          "otherTimings": {}
+        },
+        {
+          "date": 20261022,
+          "timezone": "Europe/London",
+          "timings": {
+            "fajr": "2026-10-22T05:45:00+01:00",
+            "dhuhr": "2026-10-22T13:05:00+01:00",
+            "asr": "2026-10-22T14:56:00+01:00",
+            "maghrib": "2026-10-22T19:30:00+01:00",
+            "isha": "2026-10-22T21:00:00+01:00"
+          },
+          "otherTimings": {}
+        },
+        {
+          "date": 20261023,
+          "timezone": "Europe/London",
+          "timings": {
+            "fajr": "2026-10-23T05:46:00+01:00",
+            "dhuhr": "2026-10-23T13:05:00+01:00",
+            "asr": "2026-10-23T14:54:00+01:00",
+            "maghrib": "2026-10-23T19:30:00+01:00",
+            "isha": "2026-10-23T21:00:00+01:00"
+          },
+          "otherTimings": {}
+        },
+        {
+          "date": 20261024,
+          "timezone": "Europe/London",
+          "timings": {
+            "fajr": "2026-10-24T05:48:00+01:00",
+            "dhuhr": "2026-10-24T13:05:00+01:00",
+            "asr": "2026-10-24T14:52:00+01:00",
+            "maghrib": "2026-10-24T19:30:00+01:00",
+            "isha": "2026-10-24T21:00:00+01:00"
+          },
+          "otherTimings": {}
+        }
+      ],
+      "spans": [
+        {
+          "from": 1792504680000,
+          "until": 1792557780000,
+          "period": "evening",
+          "day": 20261020
+        },
+        {
+          "from": 1792557780000,
+          "until": 1792591080000,
+          "period": "morning",
+          "day": 20261021
+        },
+        {
+          "from": 1792591080000,
+          "until": 1792644300000,
+          "period": "evening",
+          "day": 20261021
+        },
+        {
+          "from": 1792644300000,
+          "until": 1792677360000,
+          "period": "morning",
+          "day": 20261022
+        },
+        {
+          "from": 1792677360000,
+          "until": 1792730760000,
+          "period": "evening",
+          "day": 20261022
+        },
+        {
+          "from": 1792730760000,
+          "until": 1792763640000,
+          "period": "morning",
+          "day": 20261023
+        },
+        {
+          "from": 1792763640000,
+          "until": 1792817280000,
+          "period": "evening",
+          "day": 20261023
+        },
+        {
+          "from": 1792817280000,
+          "until": 1792849920000,
+          "period": "morning",
+          "day": 20261024
+        },
+        {
+          "from": 1792849920000,
+          "until": 1792903680000,
+          "period": "evening",
+          "day": 20261024
+        }
+      ],
+      "cases": [
+        {
+          "name": "the first 01:30 (BST): the stored evening of the 24th",
+          "now": "2026-10-25T01:30:00+01:00",
+          "period": "evening",
+          "day": 20261024,
+          "until": "2026-10-25T04:48:00Z"
+        },
+        {
+          "name": "the second 01:30 (GMT): the stored evening of the 24th",
+          "now": "2026-10-25T01:30:00+00:00",
+          "period": "evening",
+          "day": 20261024,
+          "until": "2026-10-25T04:48:00Z"
+        },
+        {
+          "name": "04:47 GMT: the stored evening still holds",
+          "now": "2026-10-25T04:47:00+00:00",
+          "period": "evening",
+          "day": 20261024,
+          "until": "2026-10-25T04:48:00Z"
+        },
+        {
+          "name": "04:48 GMT: 24 h after the last stored Fajr (05:48 BST), the clock decides",
+          "now": "2026-10-25T04:48:00+00:00",
+          "period": "morning",
+          "day": 20261025,
+          "until": "2026-10-25T12:00:00Z"
+        },
+        {
+          "name": "11:59 GMT: the clock's morning, until noon GMT",
+          "now": "2026-10-25T11:59:00+00:00",
+          "period": "morning",
+          "day": 20261025,
+          "until": "2026-10-25T12:00:00Z"
+        },
+        {
+          "name": "12:00 GMT: the clock's evening, until midnight GMT",
+          "now": "2026-10-25T12:00:00+00:00",
+          "period": "evening",
+          "day": 20261025,
+          "until": "2026-10-26T00:00:00Z"
+        }
+      ]
+    },
+    {
+      "name": "London, no stored times, on both change days",
+      "timezone": "Europe/London",
+      "days": [],
+      "spans": [],
+      "cases": [
+        {
+          "name": "spring 00:30 GMT: morning until noon BST",
+          "now": "2026-03-29T00:30:00+00:00",
+          "period": "morning",
+          "day": 20260329,
+          "until": "2026-03-29T11:00:00Z"
+        },
+        {
+          "name": "spring 11:59 BST: morning",
+          "now": "2026-03-29T11:59:00+01:00",
+          "period": "morning",
+          "day": 20260329,
+          "until": "2026-03-29T11:00:00Z"
+        },
+        {
+          "name": "spring 12:00 BST: evening until midnight BST",
+          "now": "2026-03-29T12:00:00+01:00",
+          "period": "evening",
+          "day": 20260329,
+          "until": "2026-03-29T23:00:00Z"
+        },
+        {
+          "name": "autumn 00:30 BST: morning until noon GMT",
+          "now": "2026-10-25T00:30:00+01:00",
+          "period": "morning",
+          "day": 20261025,
+          "until": "2026-10-25T12:00:00Z"
+        },
+        {
+          "name": "autumn second 01:30 (GMT): morning",
+          "now": "2026-10-25T01:30:00+00:00",
+          "period": "morning",
+          "day": 20261025,
+          "until": "2026-10-25T12:00:00Z"
+        },
+        {
+          "name": "autumn 11:59 GMT: morning",
+          "now": "2026-10-25T11:59:00+00:00",
+          "period": "morning",
+          "day": 20261025,
+          "until": "2026-10-25T12:00:00Z"
+        },
+        {
+          "name": "autumn 12:00 GMT: evening until midnight GMT",
+          "now": "2026-10-25T12:00:00+00:00",
+          "period": "evening",
+          "day": 20261025,
+          "until": "2026-10-26T00:00:00Z"
+        }
+      ]
+    },
+    {
+      "name": "London in June: a day without Fajr, a Fajr after midnight, a day with Asr before Fajr",
+      "timezone": "Europe/London",
+      "days": [
+        {
+          "date": 20260620,
+          "timezone": "Europe/London",
+          "timings": {
+            "fajr": "2026-06-20T02:40:00+01:00",
+            "dhuhr": "2026-06-20T13:05:00+01:00",
+            "asr": "2026-06-20T17:35:00+01:00",
+            "maghrib": "2026-06-20T19:30:00+01:00",
+            "isha": "2026-06-20T21:00:00+01:00"
+          },
+          "otherTimings": {}
+        },
+        {
+          "date": 20260621,
+          "timezone": "Europe/London",
+          "timings": {
+            "fajr": "",
+            "dhuhr": "2026-06-21T13:05:00+01:00",
+            "asr": "2026-06-21T17:35:00+01:00",
+            "maghrib": "2026-06-21T19:30:00+01:00",
+            "isha": "2026-06-21T21:00:00+01:00"
+          },
+          "otherTimings": {}
+        },
+        {
+          "date": 20260622,
+          "timezone": "Europe/London",
+          "timings": {
+            "fajr": "2026-06-22T00:40:00+01:00",
+            "dhuhr": "2026-06-22T13:05:00+01:00",
+            "asr": "2026-06-22T17:36:00+01:00",
+            "maghrib": "2026-06-22T19:30:00+01:00",
+            "isha": "2026-06-22T21:00:00+01:00"
+          },
+          "otherTimings": {}
+        },
+        {
+          "date": 20260623,
+          "timezone": "Europe/London",
+          "timings": {
+            "fajr": "2026-06-23T23:10:00+01:00",
+            "dhuhr": "2026-06-23T13:05:00+01:00",
+            "asr": "2026-06-23T17:36:00+01:00",
+            "maghrib": "2026-06-23T19:30:00+01:00",
+            "isha": "2026-06-23T21:00:00+01:00"
+          },
+          "otherTimings": {}
+        }
+      ],
+      "spans": [
+        {
+          "from": 1781886900000,
+          "until": 1781919600000,
+          "period": "evening",
+          "day": 20260619
+        },
+        {
+          "from": 1781919600000,
+          "until": 1781973300000,
+          "period": "morning",
+          "day": 20260620
+        },
+        {
+          "from": 1781973300000,
+          "until": 1781996400000,
+          "period": "evening",
+          "day": 20260620
+        },
+        {
+          "from": 1781996400000,
+          "until": 1782039600000,
+          "period": "morning",
+          "day": 20260621
+        },
+        {
+          "from": 1782039600000,
+          "until": 1782085200000,
+          "period": "evening",
+          "day": 20260621
+        },
+        {
+          "from": 1782085200000,
+          "until": 1782146160000,
+          "period": "morning",
+          "day": 20260622
+        },
+        {
+          "from": 1782146160000,
+          "until": 1782232560000,
+          "period": "evening",
+          "day": 20260622
+        },
+        {
+          "from": 1782232560000,
+          "until": 1782252600000,
+          "period": "evening",
+          "day": 20260623
+        },
+        {
+          "from": 1782252600000,
+          "until": 1782318960000,
+          "period": "morning",
+          "day": 20260623
+        }
+      ],
+      "cases": [
+        {
+          "name": "02:39 on the 20th: the night before the first Fajr is the 19th's evening",
+          "now": "2026-06-20T02:39:00+01:00",
+          "period": "evening",
+          "day": 20260619,
+          "until": "2026-06-20T01:40:00Z"
+        },
+        {
+          "name": "02:40 on the 20th: morning",
+          "now": "2026-06-20T02:40:00+01:00",
+          "period": "morning",
+          "day": 20260620,
+          "until": "2026-06-20T16:35:00Z"
+        },
+        {
+          "name": "23:59 on the 20th: evening",
+          "now": "2026-06-20T23:59:00+01:00",
+          "period": "evening",
+          "day": 20260620,
+          "until": "2026-06-20T23:00:00Z"
+        },
+        {
+          "name": "00:00 on the 21st, a day without Fajr: it opens at its own midnight",
+          "now": "2026-06-21T00:00:00+01:00",
+          "period": "morning",
+          "day": 20260621,
+          "until": "2026-06-21T11:00:00Z"
+        },
+        {
+          "name": "11:59 on the 21st: morning",
+          "now": "2026-06-21T11:59:00+01:00",
+          "period": "morning",
+          "day": 20260621,
+          "until": "2026-06-21T11:00:00Z"
+        },
+        {
+          "name": "12:00 on the 21st: the day without Fajr turns at its own noon, not at Asr",
+          "now": "2026-06-21T12:00:00+01:00",
+          "period": "evening",
+          "day": 20260621,
+          "until": "2026-06-21T23:40:00Z"
+        },
+        {
+          "name": "00:30 on the 22nd, before a Fajr at 00:40: still the 21st's evening",
+          "now": "2026-06-22T00:30:00+01:00",
+          "period": "evening",
+          "day": 20260621,
+          "until": "2026-06-21T23:40:00Z"
+        },
+        {
+          "name": "00:40 on the 22nd: morning",
+          "now": "2026-06-22T00:40:00+01:00",
+          "period": "morning",
+          "day": 20260622,
+          "until": "2026-06-22T16:36:00Z"
+        },
+        {
+          "name": "17:35 on the 23rd, Asr before Fajr: the 22nd's evening runs to the 23rd's Asr",
+          "now": "2026-06-23T17:35:00+01:00",
+          "period": "evening",
+          "day": 20260622,
+          "until": "2026-06-23T16:36:00Z"
+        },
+        {
+          "name": "17:36 on the 23rd: the 23rd's evening",
+          "now": "2026-06-23T17:36:00+01:00",
+          "period": "evening",
+          "day": 20260623,
+          "until": "2026-06-23T22:10:00Z"
+        },
+        {
+          "name": "23:10 on the 23rd: a Fajr after Asr opens the 23rd's morning",
+          "now": "2026-06-23T23:10:00+01:00",
+          "period": "morning",
+          "day": 20260623,
+          "until": "2026-06-24T16:36:00Z"
+        },
+        {
+          "name": "12:00 on the 24th: that morning holds until a day after the 23rd's Asr",
+          "now": "2026-06-24T12:00:00+01:00",
+          "period": "morning",
+          "day": 20260623,
+          "until": "2026-06-24T16:36:00Z"
+        },
+        {
+          "name": "17:36 on the 24th: past it, the clock decides",
+          "now": "2026-06-24T17:36:00+01:00",
+          "period": "evening",
+          "day": 20260624,
+          "until": "2026-06-24T23:00:00Z"
+        }
+      ]
+    }
+  ]
+}

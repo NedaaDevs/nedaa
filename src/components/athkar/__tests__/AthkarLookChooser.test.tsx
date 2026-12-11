@@ -1,7 +1,7 @@
 import { AccessibilityInfo, Dimensions } from "react-native";
 import { act, screen, userEvent } from "@testing-library/react-native";
 
-import type { AthkarPeriod } from "@/utils/athkarPeriod";
+import type { AthkarPeriod } from "@/utils/athkarPeriodRule";
 
 const mockBack = jest.fn();
 const mockNavigate = jest.fn();

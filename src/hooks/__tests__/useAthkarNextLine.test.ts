@@ -5,7 +5,7 @@ import { PRAYER_ID } from "@/constants/Prayer";
 import { useAthkarNextLine } from "@/hooks/useAthkarNextLine";
 import i18n from "@/localization/i18n";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
-import type { AthkarPeriod } from "@/utils/athkarPeriod";
+import type { AthkarPeriod } from "@/utils/athkarPeriodRule";
 
 const ZONE = "+03:00";
 const at = (date: string, time: string) => new Date(`${date}T${time}:00${ZONE}`);
