@@ -12,7 +12,8 @@ import { isAthkarLookId } from "@/constants/AthkarLook";
 import { COUNT_WRITE_DELAY_MS } from "@/constants/AthkarSession";
 
 // Services
-import { AthkarDB, type StreakBefore } from "@/services/athkar-db";
+import { AthkarDB, type TakenBack } from "@/services/athkar-db";
+import { RESET_FINISH, type ResetFinish } from "@/enums/athkar";
 
 // Stores
 
@@ -26,6 +27,7 @@ import {
   toCounts,
   toSessionItems,
 } from "@/utils/athkarSession";
+import { asError } from "@/utils/asError";
 import { createDebouncedQueue } from "@/utils/debounce";
 import { AppLogger } from "@/utils/appLogger";
 import { reloadAthkarWidgets } from "expo-widget";
@@ -61,24 +63,35 @@ let countRevision = 0;
 
 // Debounced session completion check
 const debouncedSessionCheck = createDebouncedQueue(
-  async (dateInt: number, session: "morning" | "evening") => {
+  async (dateInt: number, session: AthkarSessionType) => {
     await AthkarDB.checkAndMarkSessionComplete(dateInt, session);
     syncWidgetSnapshot();
   },
   500 // 500ms delay
 );
 
-// The streak before each day's credit in this run, for an undo to give back.
-const streakBefore = new Map<number, StreakBefore>();
-
 // Debounced streak update
 const debouncedStreakUpdate = createDebouncedQueue(
   async (dateInt: number) => {
-    const credit = await AthkarDB.updateStreakForDay(dateInt);
-    if (credit?.before) streakBefore.set(dateInt, credit.before);
+    try {
+      await AthkarDB.updateStreakForDay(dateInt);
+    } finally {
+      creditLanded(dateInt);
+    }
   },
   1000 // 1s delay
 );
+
+// The finish that last set streakCrediting. Its own check, or the day's
+// streak write, clears the field; earlier finishes' checks leave it.
+let creditingFinish = 0;
+
+// Settings reads a day still crediting as credited, until this clears it.
+const creditLanded = (dateInt: number) => {
+  if (useAthkarStore.getState().streakCrediting === dateInt) {
+    useAthkarStore.setState({ streakCrediting: null });
+  }
+};
 
 // Debounced cleanup operations
 const debouncedCleanup = createDebouncedQueue(
@@ -101,11 +114,44 @@ const debouncedTotalCountUpdate = createDebouncedQueue(
   800 // 800ms delay
 );
 
+/** Shows a session finished only when the DB holds its finish. */
+const showStoredFinish = async (dateInt: number, session: AthkarSessionType) => {
+  const { progressDay, todayCompleted } = useAthkarStore.getState();
+  if (dateInt !== progressDay || !todayCompleted[session]) return;
+  // A read that fails keeps the finish shown.
+  if ((await AthkarDB.isSessionCompleted(dateInt, session)) !== false) return;
+  // A finish can land during the read: write against the state as it is now.
+  useAthkarStore.setState((state) =>
+    dateInt === state.progressDay && state.todayCompleted[session]
+      ? { todayCompleted: { ...state.todayCompleted, [session]: false } }
+      : {}
+  );
+};
+
 // Debounced session reset
 const debouncedSessionReset = createDebouncedQueue(
-  async (dateInt: number, session: "morning" | "evening") => {
-    await AthkarDB.resetSessionCounts(dateInt, session);
-    syncWidgetSnapshot();
+  async (dateInt: number, session: AthkarSessionType, finish: ResetFinish) => {
+    // The finish shown is marked before the reset keeps or gives it back.
+    await debouncedDBUpdate.flush();
+    await debouncedSessionCheck.flush();
+    // A finish shown whose own check ran before its counts landed.
+    if (finish === RESET_FINISH.KEEP && useAthkarStore.getState().todayCompleted[session]) {
+      await AthkarDB.checkAndMarkSessionComplete(dateInt, session);
+    }
+    if (!(await AthkarDB.resetSessionCounts(dateInt, session, finish))) {
+      // A reset the DB did not take shows the counts it still holds.
+      log.e("Store", `the ${session} reset was not written`);
+      const store = useAthkarStore.getState();
+      if (dateInt === store.progressDay) await store.loadTodayProgress();
+      return;
+    }
+    if (finish === RESET_FINISH.KEEP) await showStoredFinish(dateInt, session);
+    // A give-back can move the streak; its reload syncs the widgets too.
+    if (finish === RESET_FINISH.GIVE_BACK) {
+      await useAthkarStore.getState().reloadStreakFromDB();
+    } else {
+      syncWidgetSnapshot();
+    }
   },
   300 // 300ms delay
 );
@@ -148,9 +194,20 @@ const failed = (reason: string) => {
 const sessionOf = (athkarId: string): AthkarSessionType =>
   athkarId.includes(`-${ATHKAR_TYPE.MORNING}`) ? ATHKAR_TYPE.MORNING : ATHKAR_TYPE.EVENING;
 
+/** Shows what the stored take-backs undid: today's finishes, the streak, widgets. */
+const applyTakenBack = async (taken: TakenBack[], get: Get, set: Set) => {
+  if (taken.length === 0) return;
+  const { progressDay, todayCompleted } = get();
+  const own: Partial<Record<AthkarSessionType, boolean>> = {};
+  taken.filter((t) => t.date === progressDay).forEach((t) => (own[t.session] = false));
+  set({ todayCompleted: { ...todayCompleted, ...own } });
+  // Reloads the widgets too.
+  await get().reloadStreakFromDB();
+};
+
 /**
- * Takes back a finished session: completion, streak credit, widgets. A step
- * that fails stays queued, and the next flush tries it again.
+ * Takes back a finished session. The undone count stores the take-back with
+ * it, so one that fails here runs again on the next flush or launch.
  */
 const debouncedUncredit = createDebouncedQueue(
   async (day: number, session: AthkarSessionType, get: Get, set: Set) => {
@@ -158,26 +215,16 @@ const debouncedUncredit = createDebouncedQueue(
     await debouncedDBUpdate.flush();
     await debouncedSessionCheck.flush();
     await debouncedStreakUpdate.flush();
-    const { progressDay, currentProgress } = get();
-    const own = currentProgress.filter((p) => sessionOf(p.athkarId) === session);
-    // A finish made again since the undo keeps its credit.
-    if (progressDay === day && own.every((p) => p.completed)) return;
     const unwritten = debouncedDBUpdate
       .pending()
       .some(([d, id]) => d === day && sessionOf(id) === session);
     // The stored count is still the finished one: the credit stays with it.
     if (unwritten) throw failed("the undone count is not written yet");
-    // The day may have moved on since: the stored counts tell a new finish.
-    const stored = await AthkarDB.getSessionItems(day, session);
-    if (stored.length > 0 && stored.every((i) => i.current_count >= i.total_count)) return;
-    if (!(await AthkarDB.uncreditSession(day, session, streakBefore.get(day) ?? null))) {
-      throw failed("the finish was not taken back");
-    }
-    streakBefore.delete(day);
-    const { todayCompleted } = get();
-    if (get().progressDay === day) set({ todayCompleted: { ...todayCompleted, [session]: false } });
-    // Reloads the widgets too.
-    await get().reloadStreakFromDB();
+    const taken = await AthkarDB.runPendingTakebacks();
+    if (!taken) throw failed("the finish was not taken back");
+    await applyTakenBack(taken, get, set);
+    // An undo before the finish was marked leaves nothing to take back.
+    await showStoredFinish(day, session);
   },
   0,
   { retainFailed: true }
@@ -225,11 +272,7 @@ const loadNewDay = (get: Get, set: Set): Promise<void> | null => {
     await get().initializeTodayData();
   })()
     .catch((error: unknown) => {
-      log.e(
-        "Store",
-        "the new day did not load",
-        error instanceof Error ? error : new Error(String(error))
-      );
+      log.e("Store", "the new day did not load", asError(error));
       set({ currentProgress: [], progressDay: null });
     })
     .finally(() => {
@@ -296,6 +339,7 @@ export const useAthkarStore = create<AthkarStore>()(
         repeatProgress: { current: 0, total: 0 },
         sessionProgress: { current: 0, total: 0 },
         groupProgress: null,
+        streakCrediting: null,
 
         // Initialize DB and load data
         initializeStore: async () => {
@@ -305,10 +349,14 @@ export const useAthkarStore = create<AthkarStore>()(
             // would put the night under the next day and break the streak.
             // Times that never load leave the check to validateDailyStreak.
             if (await athkarTimesLoaded()) {
-              await AthkarDB.validateStreakForToday(currentAthkarDay());
+              // A stored take-back first, or it could revive a broken streak.
+              // One that fails leaves the streak to be judged after it runs.
+              if (await AthkarDB.runPendingTakebacks()) {
+                await AthkarDB.validateStreakForToday(currentAthkarDay());
+              }
             }
 
-            // Load streak data from DB (now up-to-date after validation)
+            // The streak as stored, judged once the stored take-backs ran.
             const streakData = await AthkarDB.getStreakData();
             if (streakData) {
               set({
@@ -409,6 +457,8 @@ export const useAthkarStore = create<AthkarStore>()(
           const todayInt = currentAthkarDay();
 
           try {
+            // A take-back stored before a kill runs before the day is read.
+            const taken = await AthkarDB.runPendingTakebacks();
             // A count queued during the reads is not in the rows: write and read again.
             let revision, morningItems, eveningItems, morningCompleted, eveningCompleted;
             do {
@@ -416,8 +466,9 @@ export const useAthkarStore = create<AthkarStore>()(
               await debouncedDBUpdate.flush();
               morningItems = await AthkarDB.getSessionItems(todayInt, "morning");
               eveningItems = await AthkarDB.getSessionItems(todayInt, "evening");
-              morningCompleted = await AthkarDB.isSessionCompleted(todayInt, "morning");
-              eveningCompleted = await AthkarDB.isSessionCompleted(todayInt, "evening");
+              // A read that fails shows the session unfinished.
+              morningCompleted = (await AthkarDB.isSessionCompleted(todayInt, "morning")) === true;
+              eveningCompleted = (await AthkarDB.isSessionCompleted(todayInt, "evening")) === true;
             } while (revision !== countRevision);
 
             // A count the DB did not take is newer than its row.
@@ -470,13 +521,11 @@ export const useAthkarStore = create<AthkarStore>()(
                 evening: eveningCompleted,
               },
             });
+            // Reloads the widgets too.
+            if (taken?.length) await get().reloadStreakFromDB();
           } catch (error) {
             console.error("Error loading today's progress:", error);
-            log.e(
-              "Store",
-              "loadTodayProgress failed",
-              error instanceof Error ? error : new Error(String(error))
-            );
+            log.e("Store", "loadTodayProgress failed", asError(error));
             // Start with empty progress if loading fails
             set({
               currentProgress: [],
@@ -510,6 +559,11 @@ export const useAthkarStore = create<AthkarStore>()(
             // A streak judged on the clock's day can break for good.
             if (!(await athkarTimesLoaded())) return;
             const todayInt = currentAthkarDay();
+
+            // A take-back still stored would be judged on the broken streak.
+            const taken = await AthkarDB.runPendingTakebacks();
+            if (!taken) return;
+            await applyTakenBack(taken, get, set);
 
             const validationResult = await AthkarDB.validateStreakForToday(todayInt);
 
@@ -816,7 +870,7 @@ export const useAthkarStore = create<AthkarStore>()(
           if (!progressItem) return;
           const session = sessionOf(athkarId);
           const sessionFinished = state.currentProgress
-            .filter((p) => p.athkarId.endsWith(`-${session}`))
+            .filter((p) => sessionOf(p.athkarId) === session)
             .every((p) => p.completed);
 
           advance.cancel();
@@ -869,14 +923,35 @@ export const useAthkarStore = create<AthkarStore>()(
           const todayInt = get().progressDay ?? today();
 
           // Determine session from athkar ID
-          const session = athkarId.includes("-morning") ? "morning" : "evening";
+          const session = sessionOf(athkarId);
 
           // Debounce session completion check
           debouncedSessionCheck.add(`${todayInt}-${session}`, todayInt, session);
 
+          // Settings offers its reset choice only on a finished session.
+          const { currentProgress, todayCompleted } = get();
+          const items = currentProgress.filter((p) => sessionOf(p.athkarId) === session);
+          let finishing: number | undefined;
+          if (items.length > 0 && items.every((p) => p.completed) && !todayCompleted[session]) {
+            finishing = ++creditingFinish;
+            set({
+              todayCompleted: { ...todayCompleted, [session]: true },
+              streakCrediting: todayInt,
+            });
+          }
+
           // Set up a callback to check for streak updates after session completion
           setTimeout(async () => {
-            const bothCompleted = await AthkarDB.areBothSessionsCompleted(todayInt);
+            // The finish's own check reads the session once it is marked.
+            if (finishing !== undefined) await debouncedSessionCheck.flush();
+            const bothCompleted = await AthkarDB.areBothSessionsCompleted(todayInt).catch(
+              (error: unknown) => {
+                log.e("Store", "the day's finish could not be read", asError(error));
+                // The streak write re-checks the day, then clears the field.
+                return true;
+              }
+            );
+            if (!bothCompleted && finishing === creditingFinish) creditLanded(todayInt);
             if (bothCompleted) {
               console.log(
                 `[Athkar Store] Both sessions complete for day ${todayInt}, updating streak...`
@@ -894,7 +969,7 @@ export const useAthkarStore = create<AthkarStore>()(
         },
 
         // Reset progress for current session
-        resetProgress: async () => {
+        resetProgress: async (finish = RESET_FINISH.KEEP) => {
           // The day of the counts it zeroes, which a held tab keeps.
           const todayInt = get().progressDay ?? today();
           const type = get().currentType;
@@ -916,12 +991,12 @@ export const useAthkarStore = create<AthkarStore>()(
             }),
             todayCompleted: {
               ...state.todayCompleted,
-              [session]: false,
+              [session]: finish === RESET_FINISH.KEEP && state.todayCompleted[session],
             },
           }));
 
           // Debounce the DB reset operation
-          debouncedSessionReset.add(`${todayInt}-${session}`, todayInt, session);
+          debouncedSessionReset.add(`${todayInt}-${session}`, todayInt, session, finish);
         },
 
         // Streak Management
@@ -982,6 +1057,10 @@ export const useAthkarStore = create<AthkarStore>()(
           }
           // A finish whose take-back failed tries again.
           if (debouncedUncredit.hasPending()) await debouncedUncredit.flush();
+          // A finish and its credit are written before the app can be killed;
+          // a flush also waits for a write already running.
+          await debouncedSessionCheck.flush();
+          await debouncedStreakUpdate.flush();
         },
 
         cleanUpOldData: async () => {

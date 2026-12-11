@@ -7,6 +7,7 @@ jest.mock("@/services/athkar-db", () => ({
     initializeDailyItems: jest.fn(async () => true),
     getSessionItems: jest.fn(async () => []),
     isSessionCompleted: jest.fn(async () => false),
+    runPendingTakebacks: jest.fn(async () => []),
     areBothSessionsCompleted: jest.fn(async () => false),
     getStreakData: jest.fn(async () => null),
   },

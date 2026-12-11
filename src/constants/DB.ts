@@ -15,6 +15,9 @@ export const WIDGET_ATHKAR_PERIODS_COLUMNS = {
 export const ATHKAR_STREAK_TABLE = "athkar_streak" as const;
 export const ATHKAR_COMPLETED_DAYS_TABLE = "athkar_completed_days" as const;
 export const ATHKAR_DAILY_ITEMS_TABLE = "athkar_daily_items" as const;
+export const ATHKAR_STREAK_CREDITS_TABLE = "athkar_streak_credits" as const;
+export const ATHKAR_PENDING_TAKEBACKS_TABLE = "athkar_pending_takebacks" as const;
+export const ATHKAR_KEPT_FINISHES_TABLE = "athkar_kept_finishes" as const;
 export const ATHKAR_AUDIO_DOWNLOADS_TABLE = "athkar_audio_downloads" as const;
 
 export const HISN_MUSLIM_DB_NAME = "hisn-muslim.db" as const;

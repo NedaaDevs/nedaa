@@ -8,6 +8,12 @@ export const ATHKAR_TYPE = {
   ALL: "all",
 } as const;
 
+/** The two daily sessions. */
+export const ATHKAR_SESSIONS = [ATHKAR_TYPE.MORNING, ATHKAR_TYPE.EVENING] as const;
+
+export const isAthkarSession = (value: unknown): value is (typeof ATHKAR_SESSIONS)[number] =>
+  ATHKAR_SESSIONS.some((session) => session === value);
+
 /** The Athkar screen's third tab, beside the two periods. */
 export const MY_ATHKAR_TAB = "my-athkar";
 
