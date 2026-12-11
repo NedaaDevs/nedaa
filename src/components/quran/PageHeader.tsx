@@ -4,7 +4,9 @@ import { useTranslation } from "react-i18next";
 
 import { Text } from "@/components/ui/text";
 import { MushafVersion, QuranThemeType } from "@/enums/quran";
+import { PageHeadForm } from "@/enums/quranReader";
 import { QURAN_THEME_COLORS, quranBodyInk } from "@/constants/Quran";
+import { ENGINE_PAGE_HEADER, ENGINE_PAGE_HEADER_GLYPH } from "@/utils/enginePageBox";
 import { LARGE_DEVICE_MIN_DP } from "@/utils/readerSpread";
 import { headerJuzLabel } from "@/utils/juz";
 import {
@@ -30,12 +32,31 @@ interface PageHeaderProps {
   // Top safe-area clearance, set only by layouts that render the page flush to
   // the screen edge. Boxed and scroll-padded layouts already clear the edge.
   topInset?: number;
+  // Ruled unless the page asks for the one-line head.
+  form?: PageHeadForm;
+  // The one-line head's side margin, so the names line up with the page's ink.
+  inset?: number;
 }
+
+// The one-line head's test id.
+export const PAGE_HEAD = "page-head";
+
+// The glyphs of each form: their size, their line, and the lift of the juz
+// glyph, which sits low in its em box.
+const GLYPHS = {
+  [PageHeadForm.RULED]: { fontSize: 20, lineHeight: 30, juzLift: -2 },
+  [PageHeadForm.LINE]: {
+    fontSize: ENGINE_PAGE_HEADER_GLYPH,
+    lineHeight: ENGINE_PAGE_HEADER,
+    juzLift: -1.5,
+  },
+} as const;
 
 // Running header, print-mushaf convention: surah at the physical left, juz at
 // the physical right on every page, one uniform script on both sides (the
 // calligraphic name belongs to the surah frame band, not here). Hairline rule
-// on phones only.
+// on phones only. The one-line form has no rule and is for the eye only: its
+// page speaks the surah and the juz itself.
 const PageHeader = ({
   surahName,
   surahNumber,
@@ -43,6 +64,8 @@ const PageHeader = ({
   version,
   quranTheme,
   topInset = 0,
+  form = PageHeadForm.RULED,
+  inset = 0,
 }: PageHeaderProps) => {
   const { t } = useTranslation();
   const { width, height } = useWindowDimensions();
@@ -65,6 +88,44 @@ const PageHeader = ({
         ? `${t("quran.goto.surah")} ${surahName}`
         : "";
   const juzText = juz ? headerJuzLabel(juz) : "";
+  const glyphs = GLYPHS[form];
+
+  if (form === PageHeadForm.LINE) {
+    return (
+      <XStack
+        testID={PAGE_HEAD}
+        height={ENGINE_PAGE_HEADER}
+        paddingHorizontal={inset}
+        alignItems="flex-end"
+        justifyContent="space-between"
+        // direction ltr pins physical sides under RTL locales.
+        style={{ direction: "ltr" }}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants">
+        <Text
+          style={{
+            color: textColor,
+            fontFamily: surahNameLigatureFont(version),
+            fontSize: glyphs.fontSize,
+            lineHeight: glyphs.lineHeight,
+            includeFontPadding: false,
+          }}>
+          {surahLig}
+        </Text>
+        <Text
+          style={{
+            color: textColor,
+            fontFamily: JUZ_NAME_LIGATURE_FONT,
+            fontSize: glyphs.fontSize,
+            lineHeight: glyphs.lineHeight,
+            includeFontPadding: false,
+            transform: [{ translateY: glyphs.juzLift }],
+          }}>
+          {juzLig}
+        </Text>
+      </XStack>
+    );
+  }
 
   return (
     <YStack
@@ -81,10 +142,10 @@ const PageHeader = ({
             style={{
               color: textColor,
               fontFamily: surahLig ? surahNameLigatureFont(version) : fontFamily,
-              fontSize: surahLig ? 20 : 14,
+              fontSize: surahLig ? glyphs.fontSize : 14,
               // Calligraphic glyphs overflow the default text box — give them
               // headroom so marks/descenders don't clip.
-              lineHeight: surahLig ? 30 : undefined,
+              lineHeight: surahLig ? glyphs.lineHeight : undefined,
               includeFontPadding: false,
             }}>
             {surahLig}
@@ -94,11 +155,11 @@ const PageHeader = ({
             style={{
               color: textColor,
               fontFamily: juzLig ? JUZ_NAME_LIGATURE_FONT : fontFamily,
-              fontSize: juzLig ? 20 : 14,
-              lineHeight: juzLig ? 30 : undefined,
+              fontSize: juzLig ? glyphs.fontSize : 14,
+              lineHeight: juzLig ? glyphs.lineHeight : undefined,
               includeFontPadding: false,
               // Optical lift — the juz glyph sits low in its em box.
-              transform: juzLig ? [{ translateY: -2 }] : undefined,
+              transform: juzLig ? [{ translateY: glyphs.juzLift }] : undefined,
             }}>
             {juzLig}
           </Text>

@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react-native";
 
 import EnginePage from "@/components/quran/engine/EnginePage";
-import { ENGINE_PAGE_HEAD } from "@/components/quran/engine/EnginePageHead";
+import { PAGE_HEAD } from "@/components/quran/PageHeader";
 import { MushafVersion } from "@/enums/quran";
 import { EngineScheme, PageTone } from "@/enums/quranReader";
 import i18n from "@/localization/i18n";
@@ -75,12 +75,12 @@ describe("EnginePage", () => {
 
   it("heads the page with the surah and juz names, for the eye only", async () => {
     await renderPage(50);
-    const head = screen.getByTestId(ENGINE_PAGE_HEAD, { includeHiddenElements: true });
+    const head = screen.getByTestId(PAGE_HEAD, { includeHiddenElements: true });
     expect(within(head).getAllByText(/.+/, { includeHiddenElements: true })).toHaveLength(2);
     // The page view speaks the page, its surah and its juz once.
     expect(head.props.accessibilityElementsHidden).toBe(true);
     expect(head.props.importantForAccessibility).toBe("no-hide-descendants");
-    expect(screen.queryByTestId(ENGINE_PAGE_HEAD)).toBeNull();
+    expect(screen.queryByTestId(PAGE_HEAD)).toBeNull();
   });
 
   it("shows the page number in the cartouche", async () => {

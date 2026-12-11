@@ -26,7 +26,7 @@ jest.mock("@/services/quran-engine/engineAtlas", () => ({
   },
 }));
 // The header and the cartouche; this suite checks what each page hands them.
-jest.mock("@/components/quran/engine/EnginePageHead", () => {
+jest.mock("@/components/quran/PageHeader", () => {
   const { Text: MockText } = jest.requireActual("react-native");
   return {
     __esModule: true,
