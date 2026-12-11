@@ -5,7 +5,8 @@ import { ALARM_OUTCOME } from "expo-alarm";
 import { ACTIVE_ALARM_SOURCE, ALARM_DEFAULTS } from "@/constants/Alarm";
 import { ScheduledAlarmType } from "@/enums/alarm";
 import { nativeResults, resetNativeLog } from "@/test-helpers/expoAlarmLog";
-import { detectActiveAlarm, endsByAge } from "@/utils/activeAlarmDetector";
+import { detectActiveAlarm, detectSnoozedAlarm, endsByAge } from "@/utils/activeAlarmDetector";
+import { generateDeterministicUUID, getQuietKey } from "@/utils/alarmId";
 
 const mockComplete = jest.fn((_id: string, _ending: object) => Promise.resolve());
 jest.mock("expo-alarm", () => jest.requireActual("@/test-helpers/expoAlarmLog").expoAlarmLogModule);
@@ -195,5 +196,50 @@ describe("detectActiveAlarm", () => {
     nativeResults.getFutureAlarmIds = [ALARM_ID];
 
     expect(await detectActiveAlarm(pastDueRecord(5 * 60 * 1000))).toBeNull();
+  });
+});
+
+describe("detectSnoozedAlarm", () => {
+  const MINUTE = 60 * 1000;
+  const snoozed = (alarmId: string, inMs: number, extra: object = {}) => ({
+    alarmId,
+    alarmType: ScheduledAlarmType.FAJR,
+    title: "Fajr (snoozed 1x)",
+    baseTitle: "Fajr",
+    triggerTime: Date.now() + inMs,
+    liveActivityId: null,
+    snoozeCount: 1,
+    ...extra,
+  });
+
+  it("finds an alarm waiting out its snooze", async () => {
+    const alarm = snoozed(ALARM_ID, 5 * MINUTE);
+    expect(await detectSnoozedAlarm({ [ALARM_ID]: alarm })).toEqual(alarm);
+  });
+
+  it("shows the snooze that rings first", async () => {
+    const later = snoozed(ALARM_ID, 9 * MINUTE);
+    const first = snoozed(OTHER_ID, 4 * MINUTE);
+    expect(await detectSnoozedAlarm({ [ALARM_ID]: later, [OTHER_ID]: first })).toEqual(first);
+  });
+
+  it.each([
+    ["an alarm never snoozed", snoozed(ALARM_ID, 5 * MINUTE, { snoozeCount: 0 })],
+    ["a snooze whose time has come", snoozed(ALARM_ID, -MINUTE)],
+    ["a settings preview", snoozed(ALARM_ID, 5 * MINUTE, { isPreview: true })],
+  ])("skips %s", async (_, alarm) => {
+    expect(await detectSnoozedAlarm({ [ALARM_ID]: alarm })).toBeNull();
+  });
+
+  it("skips a snooze already completed", async () => {
+    nativeResults.getCompletedAlarmIds = [ALARM_ID];
+    expect(await detectSnoozedAlarm({ [ALARM_ID]: snoozed(ALARM_ID, 5 * MINUTE) })).toBeNull();
+  });
+
+  it("skips a quiet's re-ring, which the quiet state shows", async () => {
+    const at = Date.now() + 5 * MINUTE;
+    const quietId = generateDeterministicUUID(getQuietKey(ScheduledAlarmType.FAJR, new Date(at)));
+    const quiet = { ...snoozed(quietId, 5 * MINUTE, { quietUsed: true }), triggerTime: at };
+    expect(await detectSnoozedAlarm({ [quietId]: quiet })).toBeNull();
   });
 });

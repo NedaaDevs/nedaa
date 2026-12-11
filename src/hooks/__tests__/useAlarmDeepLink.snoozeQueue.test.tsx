@@ -71,6 +71,40 @@ describe("an alarm snoozed from the Android overlay", () => {
     });
   });
 
+  it("names the snooze after the alarm, not the overlay's snoozed title", async () => {
+    nativeResults.getSnoozeQueue = [
+      {
+        id: 1,
+        originalAlarmId: ORIGINAL_ID,
+        snoozeAlarmId: SNOOZE_ID,
+        alarmType: ScheduledAlarmType.FAJR,
+        title: "Fajr Alarm (Snoozed 1/3)",
+        snoozeCount: 1,
+        snoozeEndTime: SNOOZE_ENDS,
+      },
+    ];
+    useAlarmStore.setState({
+      scheduledAlarms: {
+        [ORIGINAL_ID]: {
+          alarmId: ORIGINAL_ID,
+          alarmType: ScheduledAlarmType.FAJR,
+          title: "Fajr Alarm",
+          triggerTime: FIRST_RING,
+          liveActivityId: null,
+          snoozeCount: 0,
+        },
+      },
+    });
+
+    await renderHook(() => useAlarmDeepLink());
+    await act(async () => undefined);
+
+    expect(useAlarmStore.getState().scheduledAlarms[SNOOZE_ID]).toMatchObject({
+      title: "Fajr Alarm (Snoozed 1/3)",
+      baseTitle: "Fajr Alarm",
+    });
+  });
+
   it("keeps them when a replayed row finds only the snooze it wrote", async () => {
     useAlarmStore.setState({
       scheduledAlarms: {

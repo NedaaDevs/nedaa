@@ -563,6 +563,8 @@
   "alarm.banner.quiet": "صوت المنبّه متوقف",
   "alarm.banner.ringing": "المنبّه يرنّ",
   "alarm.banner.ringsAgain": "يرنّ مجددًا الساعة {{time}}",
+  "alarm.banner.snoozed": "المنبّه في غفوة",
+  "alarm.banner.snoozedStatus": "{{name}} · {{when}}",
   "alarm.challenge.count": "العدد",
   "alarm.challenge.dhikr": "ذِكر",
   "alarm.challenge.dhikrInstruction_few": "اكتب {{count}} أذكار للإيقاف",

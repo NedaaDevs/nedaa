@@ -117,3 +117,31 @@ export async function detectActiveAlarm(
 
   return null;
 }
+
+/**
+ * The snoozed alarm that rings first, or null. A quiet's re-ring is not a
+ * snooze: the quiet state shows it.
+ */
+export const detectSnoozedAlarm = async (
+  scheduledAlarms: Record<string, ScheduledAlarm>
+): Promise<ScheduledAlarm | null> => {
+  const completedIds = new Set(
+    await ExpoAlarm.getCompletedAlarmIds().catch((e) => {
+      alarmLog.w("Detector", `getCompletedAlarmIds failed: ${e?.message ?? e}`);
+      return [];
+    })
+  );
+  const now = Date.now();
+  const waiting = Object.values(scheduledAlarms).filter(
+    (alarm) =>
+      alarm.snoozeCount > 0 &&
+      alarm.triggerTime > now &&
+      alarm.isPreview !== true &&
+      runningQuietEnd(alarm, now) === null &&
+      !completedIds.has(alarm.alarmId)
+  );
+  return waiting.reduce<ScheduledAlarm | null>(
+    (first, alarm) => (first === null || alarm.triggerTime < first.triggerTime ? alarm : first),
+    null
+  );
+};
