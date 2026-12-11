@@ -29,8 +29,10 @@ export const enginePageBox = (a: PagePlace): EnginePageBox => {
 
 // The larger page is at least a tenth wider than the whole one: about one
 // step of type size, the least a reader sees at a glance. Under that, the
-// whole page is the only size.
-export const ENGINE_LARGER_MIN_GAIN = 1.1;
+// whole page is the only size. A percent, so the test runs on whole points
+// and a page exactly a tenth wider is admitted.
+export const ENGINE_LARGER_MIN_GAIN_PERCENT = 110;
+const PERCENT = 100;
 
 // The page size a reader gets until they choose one.
 export const DEFAULT_ENGINE_PAGE_SIZE: EnginePageSize = EnginePageSize.LARGER;
@@ -64,7 +66,7 @@ export const enginePageFrame = (a: PagePlace & { size: EnginePageSize }): Engine
   const box = enginePageBox(a);
   const slot = Math.floor(a.slotWidth);
   const whole: EnginePageFrame = { view: box, shown: box };
-  if (box.w <= 0 || slot < box.w * ENGINE_LARGER_MIN_GAIN) return whole;
+  if (box.w <= 0 || slot * PERCENT < box.w * ENGINE_LARGER_MIN_GAIN_PERCENT) return whole;
   switch (a.size) {
     case EnginePageSize.WHOLE:
       return whole;

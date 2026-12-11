@@ -225,6 +225,27 @@ describe("enginePageSizeApplies", () => {
     else expect(larger).toEqual(whole);
   });
 
+  // A window just tall enough for a whole page of the given width.
+  const placeFor = (whole: number, width: number) => ({
+    mode: ReaderLayoutMode.SINGLE,
+    slotWidth: width,
+    availHeight: Math.ceil(whole * ENGINE_PAGE_ASPECT) + ENGINE_PAGE_HEADER + ENGINE_PAGE_FOOTER,
+  });
+
+  it.each([
+    { whole: 650, width: 715, offered: true },
+    { whole: 650, width: 714, offered: false },
+    { whole: 700, width: 770, offered: true },
+    { whole: 700, width: 769, offered: false },
+  ])(
+    "takes a page exactly a tenth wider and refuses one a point less: $whole to $width",
+    ({ whole, width, offered }) => {
+      const place = placeFor(whole, width);
+      expect(enginePageBox(place).w).toBe(whole);
+      expect(enginePageSizeApplies(place)).toBe(offered);
+    }
+  );
+
   it("offers it on a sideways Duo or fold, where one page leaves the sides empty", () => {
     for (const name of ["iPhone Duo inner", "Pixel Fold inner landscape"]) {
       expect(enginePageSizeApplies(placeOf(DEVICES.find((x) => x.name === name)!))).toBe(true);
