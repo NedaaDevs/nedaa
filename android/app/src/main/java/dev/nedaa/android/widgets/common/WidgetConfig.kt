@@ -129,14 +129,22 @@ data class WidgetConfig(
             return if (locales.isEmpty) Locale.getDefault() else locales[0]
         }
 
-        /** The launcher's direction, read from the platform. */
-        private fun launcherRtl(context: Context): Boolean {
-            val system = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        /**
+         * The phone's own language, the one the launcher inflates widgets in. In-process system
+         * resources carry the per-app language on API 33+, so there it comes from LocaleManager.
+         * Null when the platform does not say.
+         */
+        internal fun systemLocale(context: Context): Locale? =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 context.getSystemService(LocaleManager::class.java)?.systemLocales
                     ?.takeUnless { it.isEmpty }?.get(0)
             } else {
                 null
             }
+
+        /** The launcher's direction, read from the platform. */
+        private fun launcherRtl(context: Context): Boolean {
+            val system = systemLocale(context)
             val resourcesRtl =
                 Resources.getSystem().configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
             return launcherRtl(Build.VERSION.SDK_INT, system, resourcesRtl)

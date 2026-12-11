@@ -3,7 +3,6 @@ package dev.nedaa.android.widgets.prayer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.ceil
 
 class PrayerLayoutTest {
 
@@ -51,23 +50,18 @@ class PrayerLayoutTest {
         }
     }
 
-    // The heights CountdownSwitch's note gives; the other layouts already fit.
-    private val countdownHeights = mapOf(
-        PrayerLayout.ROW to 94f, PrayerLayout.ROW_WIDE to 94f, PrayerLayout.SQUARE to 186f,
-    )
-
     @Test
-    fun `with the countdown on, the 2x1 and 2x2 sizes need the heights its switch names`() {
+    fun `with the count ticking every layout still holds its tallest column`() {
         PrayerLayout.entries.forEach {
             val needs = it.contentHeight(ticking = true) + 2 * it.padV
-            val named = countdownHeights[it]
-            if (named == null) {
-                assertTrue("$it needs $needs dp, gets ${it.minHeight}", needs <= it.minHeight)
-            } else {
-                assertEquals("$it with the countdown", named, ceil(needs), 0f)
-                assertTrue("$it already fits; drop it from the switch's note", named > it.minHeight)
-            }
+            assertTrue("$it needs $needs dp, gets ${it.minHeight}", needs <= it.minHeight)
         }
+    }
+
+    @Test
+    fun `the one-line and 1-row layouts show the time, the taller ones the count`() {
+        val counting = PrayerLayout.entries.filter { it.holdsCountdown }
+        assertEquals(listOf(PrayerLayout.SQUARE, PrayerLayout.WIDE, PrayerLayout.LARGE), counting)
     }
 
     // Pixel 4 portrait cells, a short launcher row, and the XML minResize size.

@@ -33,10 +33,11 @@ object WidgetBoundaries {
      * highlight or the sky), midnight in [tz] (the date lines), or a hero [ticks].
      */
     fun nextPrayerRedraw(now: Long, nextPrayer: Long?, ticks: List<Long>, tz: TimeZone): Long {
-        // A prayer or midnight inside the minimum lead redraws just after it.
+        // A prayer, midnight or hero tick inside the minimum lead redraws just after it.
         return nextBoundary(
             now,
-            listOf(nextPrayer?.let { soon(now, it) }, soon(now, nextMidnight(now, tz))) + ticks,
+            listOf(nextPrayer?.let { soon(now, it) }, soon(now, nextMidnight(now, tz))) +
+                ticks.filter { it > now }.map { soon(now, it) },
         )
     }
 

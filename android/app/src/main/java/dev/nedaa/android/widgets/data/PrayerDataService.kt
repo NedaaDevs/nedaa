@@ -6,6 +6,7 @@ import dev.nedaa.android.widgets.common.Snapshot
 import dev.nedaa.android.widgets.common.SnapshotPrayerTimes
 import dev.nedaa.android.widgets.common.WidgetSnapshot
 import dev.nedaa.android.widgets.prayer.PrayerHero
+import dev.nedaa.android.widgets.prayer.PrayerRows
 import dev.nedaa.android.widgets.ramadan.RamadanDays
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -136,4 +137,17 @@ class PrayerDataService(private val context: Context) {
 
     fun getPreviousPrayer(now: Long, showSunrise: Boolean = true): PrayerData? =
         getTodaysPrayerTimes(now, showSunrise)?.getPreviousPrayer(now)
+
+    /** The prayer widget's rows, without sunrise; the widget and its worker both read these. */
+    fun rows(now: Long): PrayerRows? {
+        val tz = TimeZone.getTimeZone(timezone)
+        val (today, tomorrow) = datesAt(now, tz)
+        val dayBefore = Calendar.getInstance(tz).apply {
+            timeInMillis = now
+            add(Calendar.DAY_OF_YEAR, -1)
+        }
+        val yesterday = WidgetSnapshot.dateIntFor(dayBefore.timeInMillis, tz)
+        fun day(date: Int) = dayFrom(snapshot?.prayerTimes, date, showSunrise = false, timezone = tz.id)?.prayers.orEmpty()
+        return PrayerRows.build(now, day(today), day(tomorrow), day(yesterday))
+    }
 }

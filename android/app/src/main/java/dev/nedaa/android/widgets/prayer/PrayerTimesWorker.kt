@@ -85,14 +85,15 @@ class PrayerTimesWorker(
 
     private fun nextUpdate(now: Long): Long {
         val prayerService = PrayerDataService(context)
-        val next = prayerService.getNextPrayer(now, showSunrise = false)
-        val imsak = prayerService.getRamadanImsak(now)
-        val ticks = next?.let { PrayerHero.redraws(prayerService.getPreviousPrayer(now, showSunrise = false), it, imsak) }.orEmpty()
+        val config = WidgetConfig.get(context)
+        val ticking = CountdownSwitch.on(context, config)
+        // The same rows the widget draws from, so each tick is a change of its figure.
+        val ticks = PrayerHero.ticks(prayerService.rows(now), prayerService.getRamadanImsak(now), ticking)
         return WidgetBoundaries.nextPrayerRedraw(
             now,
             prayerService.getNextPrayer(now, showSunrise = true)?.time?.time,
             ticks,
-            WidgetConfig.get(context).timezone,
+            config.timezone,
         )
     }
 }

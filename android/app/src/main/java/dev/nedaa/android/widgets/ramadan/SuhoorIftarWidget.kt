@@ -24,7 +24,6 @@ import dev.nedaa.android.widgets.common.WidgetLanguage
 import dev.nedaa.android.widgets.common.WidgetSnapshot
 import dev.nedaa.android.widgets.data.PrayerData
 import dev.nedaa.android.widgets.data.PrayerDataService
-import dev.nedaa.android.widgets.prayer.CountdownSwitch
 import dev.nedaa.android.widgets.prayer.WidgetClock
 import java.util.concurrent.TimeUnit
 
@@ -73,7 +72,7 @@ class SuhoorIftarWidget : GlanceAppWidget() {
         val rows = if (lead != null && fajr != null && maghrib != null) RamadanDays.rows(now, lead, fajr, maghrib) else emptyList()
         return RamadanWidgetData(
             phase, day, window.length, lead, rows, coming,
-            ticking = CountdownSwitch.ENABLED, now = now,
+            now = now,
         )
     }
 

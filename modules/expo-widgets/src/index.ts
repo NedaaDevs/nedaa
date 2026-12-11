@@ -68,6 +68,18 @@ export const isPersistentNotificationEnabled = (): boolean => {
   return NativeModule.isPersistentNotificationEnabled();
 };
 
+// Whether the prayer widget shows its countdown near a prayer. On unless the user turned it off.
+export const isShowTimerEnabled = (): boolean => {
+  if (Platform.OS !== "android" || !NativeModule) return true;
+  return NativeModule.isShowTimerEnabled();
+};
+
+// Stores the choice and redraws the placed prayer widgets. Resolves false when it was not saved.
+export const setShowTimerEnabled = async (enabled: boolean): Promise<boolean> => {
+  if (Platform.OS !== "android" || !NativeModule) return false;
+  return NativeModule.setShowTimerEnabled(enabled);
+};
+
 // Resolves false when the system will not show the notification, so the caller can undo the
 // switch rather than leave it reading on with nothing in the shade.
 export const setPersistentNotificationEnabled = async (enabled: boolean): Promise<boolean> => {

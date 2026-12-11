@@ -56,6 +56,8 @@ internal data class PrayerWidgetData(
     val now: Long,
     /** The next Imsak in Ramadan, or null outside it. */
     val imsak: PrayerData? = null,
+    /** Whether the launcher can draw the ticking count in the widget's digits. */
+    val ticking: Boolean = false,
 )
 
 /** Prayer times as the widget prints them: the clock and its AM/PM apart. */
@@ -104,7 +106,8 @@ internal fun PrayerWidgetContent(data: PrayerWidgetData, layout: PrayerLayout, c
 
 @Composable
 private fun Available(data: PrayerWidgetData, rows: PrayerRows, layout: PrayerLayout, clock: WidgetClock) {
-    val hero = PrayerHero.pick(data.now, rows.previous, rows.next, data.imsak)
+    val ticking = data.ticking && layout.holdsCountdown
+    val hero = PrayerHero.pick(data.now, rows.previous, rows.next, data.imsak, ticking)
     // Imsak is not a row, so no row lights while it leads.
     val lit = if (hero.isImsak) NO_ROW else rows.nextIndex
     val followers = rows.prayers.drop(rows.nextIndex + 1).take(2)
@@ -152,7 +155,9 @@ private fun Available(data: PrayerWidgetData, rows: PrayerRows, layout: PrayerLa
             Head(hero.prayer, PrayerType.HEAD.sp, clock = clock)
             Figure(hero, data.now, clock, PrayerType.FIGURE.sp)
             Spacer(GlanceModifier.defaultWeight())
-            followers.forEach { PrayerLine(it, clock, past = false, lit = false, vertical = 3.dp, horizontal = 0.dp) }
+            followers.take(layout.followers(ticking)).forEach {
+                PrayerLine(it, clock, past = false, lit = false, vertical = 3.dp, horizontal = 0.dp)
+            }
             Spacer(GlanceModifier.height(6.dp))
             SkyFoot(data.city.orEmpty())
         }

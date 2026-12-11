@@ -2,10 +2,10 @@ package dev.nedaa.android.widgets.prayer
 
 import dev.nedaa.android.widgets.data.PrayerData
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Date
+import java.util.Locale
 
 class PrayerHeroTest {
 
@@ -13,16 +13,46 @@ class PrayerHeroTest {
     private val dhuhr = PrayerData(PrayerData.DHUHR, Date(1_000 * minute))
     private val asr = PrayerData(PrayerData.ASR, Date(1_200 * minute))
 
+    private val ar = Locale.forLanguageTag("ar")
+    private val en = Locale.forLanguageTag("en")
+    private val ur = Locale.forLanguageTag("ur")
+
+    private data class Case(val system: Locale, val zero: Char, val widget: Locale, val arabic: Boolean, val ticks: Boolean)
+
     @Test
-    fun `the countdown switch is off`() {
-        assertFalse(CountdownSwitch.ENABLED)
+    fun `the count ticks only with Show Timer on and the phone writing the widget's language and digits`() {
+        // Phone language and its zero, the widget's language and Arabic numerals, and whether it
+        // ticks with Show Timer on. With it off, no case ticks.
+        val cases = listOf(
+            Case(en, '0', en, false, true),
+            Case(ar, '\u0660', ar, true, true),
+            Case(Locale.forLanguageTag("ar-SA"), '\u0660', ar, true, true),
+            // App in Arabic on an English phone, and the other way round.
+            Case(en, '0', ar, true, false),
+            Case(ar, '\u0660', en, false, false),
+            // Same language, but the app writes Western digits.
+            Case(ar, '\u0660', ar, false, false),
+            // An Arabic phone that writes Western digits, under an Arabic widget with Arabic digits.
+            Case(Locale.forLanguageTag("ar-MA"), '0', ar, true, false),
+            Case(ur, '\u06F0', ur, false, false),
+            Case(ur, '0', ur, false, true),
+        )
+        for (showTimer in listOf(true, false)) {
+            cases.forEach { (system, zero, widget, arabic, ticks) ->
+                assertEquals(
+                    "Show Timer $showTimer, phone $system ($zero), widget $widget, arabic $arabic",
+                    showTimer && ticks,
+                    CountdownSwitch.on(showTimer, system, zero, widget, arabic),
+                )
+            }
+        }
     }
 
     @Test
-    fun `with the switch off the hero always shows the next prayer's time`() {
+    fun `without ticking the hero always shows the next prayer's time`() {
         val near = asr.time.time - 10 * minute
-        assertEquals(Hero(HeroMode.TIME, asr), PrayerHero.pick(near, dhuhr, asr))
-        assertTrue(PrayerHero.redraws(dhuhr, asr).isEmpty())
+        assertEquals(Hero(HeroMode.TIME, asr), PrayerHero.pick(near, dhuhr, asr, ticking = false))
+        assertTrue(PrayerHero.redraws(dhuhr, asr, ticking = false).isEmpty())
     }
 
     @Test
@@ -33,8 +63,33 @@ class PrayerHeroTest {
 
     @Test
     fun `ticking counts down in the last hour before a prayer`() {
-        val now = asr.time.time - 60 * minute
+        val now = asr.time.time - 59 * minute
         assertEquals(Hero(HeroMode.COUNTDOWN, asr), PrayerHero.pick(now, dhuhr, asr, ticking = true))
+    }
+
+    @Test
+    fun `the countdown opens one second into the hour, so the Chronometer never draws 1 00 00`() {
+        val edge = asr.time.time - 60 * minute
+        assertEquals(Hero(HeroMode.TIME, asr), PrayerHero.pick(edge, dhuhr, asr, ticking = true))
+        assertEquals(Hero(HeroMode.TIME, asr), PrayerHero.pick(edge + 999, dhuhr, asr, ticking = true))
+        assertEquals(Hero(HeroMode.COUNTDOWN, asr), PrayerHero.pick(edge + 1_000, dhuhr, asr, ticking = true))
+        assertTrue(PrayerHero.redraws(dhuhr, asr, ticking = true).contains(edge + 1_000))
+    }
+
+    @Test
+    fun `at the athan instant the prayer counts up from zero, never down to it`() {
+        val now = asr.time.time
+        assertEquals(Hero(HeroMode.COUNT_UP, asr), PrayerHero.pick(now, dhuhr, asr, ticking = true))
+        assertTrue(PrayerHero.redraws(dhuhr, asr, ticking = true).contains(asr.time.time + 30 * minute))
+    }
+
+    @Test
+    fun `when a count-up overlaps the next prayer's last hour, the count-up shows`() {
+        // Maghrib 19:00, Isha 20:15; at 19:20 the figure counts up from Maghrib.
+        val maghrib = PrayerData(PrayerData.MAGHRIB, Date(1_140 * minute))
+        val isha = PrayerData(PrayerData.ISHA, Date(1_215 * minute))
+        assertEquals(Hero(HeroMode.COUNT_UP, maghrib), PrayerHero.pick(1_160 * minute, maghrib, isha, ticking = true))
+        assertEquals(Hero(HeroMode.COUNTDOWN, isha), PrayerHero.pick(1_170 * minute, maghrib, isha, ticking = true))
     }
 
     @Test
@@ -44,9 +99,9 @@ class PrayerHeroTest {
     }
 
     @Test
-    fun `ticking redraws when the countdown starts and when the count-up ends`() {
+    fun `ticking redraws when the countdown starts and when each count-up ends`() {
         assertEquals(
-            listOf(asr.time.time - 60 * minute, dhuhr.time.time + 30 * minute),
+            listOf(asr.time.time - 60 * minute + 1_000, asr.time.time + 30 * minute, dhuhr.time.time + 30 * minute),
             PrayerHero.redraws(dhuhr, asr, ticking = true),
         )
     }
@@ -91,7 +146,7 @@ class PrayerHeroTest {
     @Test
     fun `Imsak adds redraws at its last hour and at Imsak itself`() {
         val ticks = PrayerHero.redraws(isha, fajr, imsak, ticking = true)
-        assertTrue(ticks.contains(imsak.time.time - 60 * minute))
+        assertTrue(ticks.contains(imsak.time.time - 60 * minute + 1_000))
         assertTrue(ticks.contains(imsak.time.time))
     }
 
