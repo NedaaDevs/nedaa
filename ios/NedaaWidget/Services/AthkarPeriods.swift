@@ -27,6 +27,22 @@ enum AthkarSession: String {
     func isDone(in summary: AthkarSummary) -> Bool {
         self == .morning ? summary.morningCompleted : summary.eveningCompleted
     }
+
+    /// What a face draws: a finished session reads full whatever its
+    /// counts, since a reset keeps the finish.
+    func face(in summary: AthkarSummary) -> AthkarFace {
+        let count = count(in: summary)
+        guard isDone(in: summary) else { return AthkarFace(count: count, finished: false) }
+        return AthkarFace(count: AthkarSessionCount(done: count.total, total: count.total), finished: true)
+    }
+}
+
+/// The session's count as drawn, and whether it is finished.
+struct AthkarFace {
+    let count: AthkarSessionCount
+    let finished: Bool
+
+    var started: Bool { finished || count.done > 0 }
 }
 
 /// One span the app wrote: a session, and the city's day (yyyyMMdd) that
