@@ -194,11 +194,14 @@ private fun Available(data: PrayerWidgetData, rows: PrayerRows, layout: PrayerLa
             if (layout == PrayerLayout.TALL_ARC) {
                 Bowl(rows, TALL_BOWL, GlanceModifier.height(PrayerType.ARC_BOX_DP.dp).fillMaxWidth(), ContentScale.Fit)
             }
-            rows.prayers.forEachIndexed { i, prayer ->
-                PrayerLine(
-                    prayer, clock, past = rows.isPast(i), lit = i == lit,
-                    vertical = PrayerType.TALL_ROW_PAD_V.dp, horizontal = 10.dp, size = PrayerType.LINE_WIDE.sp,
-                )
+            // Its own column: a Glance column draws at most 10 children.
+            ReadingColumn(modifier = GlanceModifier.fillMaxWidth()) {
+                rows.prayers.forEachIndexed { i, prayer ->
+                    PrayerLine(
+                        prayer, clock, past = rows.isPast(i), lit = i == lit,
+                        vertical = PrayerType.TALL_ROW_PAD_V.dp, horizontal = 10.dp, size = PrayerType.LINE_WIDE.sp,
+                    )
+                }
             }
             Spacer(GlanceModifier.height(4.dp))
             SkyFoot(hijriCity)
