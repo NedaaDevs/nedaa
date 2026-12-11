@@ -14,6 +14,10 @@ const mockSyncWidgetSnapshot = jest.fn();
 jest.mock("@/services/widgetSnapshot", () => ({
   syncWidgetSnapshot: () => mockSyncWidgetSnapshot(),
 }));
+const mockSyncAthkarSpans = jest.fn();
+jest.mock("@/services/widgetAthkarPeriods", () => ({
+  syncAthkarSpans: () => mockSyncAthkarSpans(),
+}));
 const mockRunCityCheck = jest.fn();
 const mockMarkAppLeft = jest.fn();
 jest.mock("@/services/cityCheck", () => ({
@@ -132,6 +136,7 @@ beforeEach(() => {
   mockLocationState.lastKnownCoords = { latitude: 24.7136, longitude: 46.6753 };
   mockLocationState.locationDetails = { coords: { latitude: 24.7136, longitude: 46.6753 } };
   mockSyncWidgetSnapshot.mockClear().mockResolvedValue(undefined);
+  mockSyncAthkarSpans.mockClear().mockResolvedValue(undefined);
   mockHydration.landed = true;
   mockHydration.listeners = [];
 });
@@ -197,6 +202,11 @@ describe("registerForegroundReschedule", () => {
     );
     expect(mockSyncWidgetSnapshot.mock.invocationCallOrder[0]).toBeLessThan(
       mockRescheduleIfNeeded.mock.invocationCallOrder[0]
+    );
+    // The athkar spans roll forward from the refreshed window on each return.
+    expect(mockSyncAthkarSpans).toHaveBeenCalledTimes(1);
+    expect(mockRefreshTimings.mock.invocationCallOrder[0]).toBeLessThan(
+      mockSyncAthkarSpans.mock.invocationCallOrder[0]
     );
     // The window refresh must precede the reschedule.
     expect(mockRefreshTimings.mock.invocationCallOrder[0]).toBeLessThan(

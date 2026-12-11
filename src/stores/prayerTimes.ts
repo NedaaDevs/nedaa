@@ -18,6 +18,7 @@ import type { Coords } from "@/types/location";
 
 // Api
 import { prayerTimesApi } from "@/api/prayerTimes.api";
+import { syncAthkarSpans } from "@/services/widgetAthkarPeriods";
 
 // Services
 import { PrayerTimesDB } from "@/services/db";
@@ -232,6 +233,7 @@ const storeYear = async (
     }
     reloadPrayerWidgets();
     await syncWidgetSnapshot();
+    await syncAthkarSpans();
     log.i("Fetch", `stored prayer times (${asked})`);
     return TIMES_FETCH.STORED;
   } catch (error: unknown) {

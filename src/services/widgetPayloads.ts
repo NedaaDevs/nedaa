@@ -6,6 +6,7 @@ import { PlatformType } from "@/enums/app";
 import { HijriNative, dateToInt, timeZonedNow } from "@/utils/date";
 import { upcomingImportantDays } from "@/utils/importantDays";
 import { sharedDb } from "@/services/db";
+import { syncAthkarSpans } from "@/services/widgetAthkarPeriods";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
 import { useLocationStore } from "@/stores/location";
@@ -83,10 +84,8 @@ export const buildRamadanPayload = (args: {
   };
 };
 
-// Writes Important Days + today's Hijri date + widget config into the DB the
-// Android widgets read. Routed through the app's shared serialized connection
-// (a second handle to nedaa.db NPEs mid-session). Widgets are decoration: any
-// failure here must never break the app.
+// Writes Important Days, the Hijri date, the config and, on iOS, the athkar
+// spans over the shared connection (a second one NPEs); failures stay inside.
 export const syncWidgetPayloads = async (): Promise<void> => {
   // Android reads these tables from nedaa.db directly; iOS reads the same DB
   // via the App Group container (see getDirectory in services/db).
@@ -152,6 +151,7 @@ export const syncWidgetPayloads = async (): Promise<void> => {
       });
     });
     if (Platform.OS === PlatformType.IOS) {
+      await syncAthkarSpans();
       reloadAllWidgets();
     } else {
       // The Android widgets read a file, not these tables. Resolved at call time
