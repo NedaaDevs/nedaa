@@ -154,6 +154,19 @@ const ONE_RENDERER: readonly Rule[] = [
       text: "<Text>{juzNameLigature(juz)}</Text>",
     },
   },
+  // The first-open card and the settings row show the engine page size alike.
+  {
+    concept: "the engine page size",
+    shows: /"quran\.engine\.pageSize\.(whole|larger)"|<EnginePageSizeControl\b/,
+    within: /\.tsx$/,
+    drawsWith: /<EnginePageSizeControl\b/,
+    home: "components/quran/engine/EnginePageSizeControl.tsx",
+    never: /"quran\.engine\.pageSize\.(whole|larger)"/,
+    fails: {
+      path: "components/quran/engine/Fixture.tsx",
+      text: 'const label = t("quran.engine.pageSize.whole");',
+    },
+  },
   // The page sky and the Appearance previews paint one scene the same way.
   {
     concept: "the app's sky",

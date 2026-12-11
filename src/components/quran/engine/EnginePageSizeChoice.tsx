@@ -3,14 +3,10 @@ import { AccessibilityInfo } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import {
-  ENGINE_PAGE_SIZE_LABEL,
-  ENGINE_PAGE_SIZES,
-} from "@/components/quran/engine/pageSizeLabels";
+import EnginePageSizeControl from "@/components/quran/engine/EnginePageSizeControl";
 import { Button } from "@/components/ui/button";
 import { BUTTON_INTENT } from "@/components/ui/button/intents";
 import { HStack } from "@/components/ui/hstack";
-import { SegmentedChoice } from "@/components/ui/segmented-choice";
 import { Text } from "@/components/ui/text";
 import { useBrightness } from "@/components/ui/theme-color";
 import { VStack } from "@/components/ui/vstack";
@@ -70,13 +66,7 @@ const EnginePageSizeChoice = ({ value, onChange, onConfirm }: EnginePageSizeChoi
         style={{ boxShadow: shadow }}>
         <HStack gap="$3" alignItems="center">
           <VStack flex={1}>
-            <SegmentedChoice
-              options={ENGINE_PAGE_SIZES}
-              value={value}
-              onChange={onChange}
-              accessibilityLabel={t("quran.engine.pageSize.label")}
-              label={(size) => t(ENGINE_PAGE_SIZE_LABEL[size])}
-            />
+            <EnginePageSizeControl value={value} onChange={onChange} />
           </VStack>
           <Button
             testID={ENGINE_PAGE_SIZE_CHOICE.DONE}

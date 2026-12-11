@@ -82,10 +82,13 @@ const EnginePage = ({
   const [viewHeight, setViewHeight] = useState(0);
   const [zoom, setZoom] = useState(1);
   const [loadedPage, setLoadedPage] = useState<number | null>(null);
+  // Counts the engine's loads: a view mounted again loads the same page anew.
+  const [loads, setLoads] = useState(0);
 
   const handleLoad = useCallback(
     (info: PageInfo) => {
       setLoadedPage(info.page);
+      setLoads((count) => count + 1);
       onPageLoad?.(info);
     },
     [onPageLoad]
@@ -179,6 +182,7 @@ const EnginePage = ({
         viewHeight={Math.max(0, viewHeight - above)}
         zoom={zoom}
         loadedPage={loadedPage}
+        loads={loads}
         version={version}
         quranTheme={quranTheme}
         side={side}

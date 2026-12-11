@@ -28,6 +28,7 @@ const holder = (api: { current: never }, viewHeight: number, zoom: number) => (
     viewRef={api}
     page={5}
     loadedPage={5}
+    loads={1}
     viewHeight={viewHeight}
     zoom={zoom}
     version={MushafVersion.V4}
