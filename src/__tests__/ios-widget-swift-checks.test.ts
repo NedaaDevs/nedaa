@@ -18,6 +18,7 @@ const hasSwift = (() => {
 })();
 
 const SOURCES = [
+  "ios/NedaaWidget/Services/AthkarPeriods.swift",
   "ios/NedaaWidget/Services/RamadanCalendar.swift",
   "ios/NedaaWidget/Services/Database/RamadanDataService.swift",
   "ios/NedaaWidget/Services/PrayerTimelineUtils.swift",
@@ -48,9 +49,10 @@ const DAY_KEY_SOURCES = [
         timeout: 150_000,
       });
       const table = join(REPO_ROOT, "src/utils/__tests__/fixtures/phaseCases.json");
-      expect(execFileSync(binary, [table], { encoding: "utf8", timeout: 20_000 })).toContain(
-        "all passed"
-      );
+      const periods = join(REPO_ROOT, "src/utils/__tests__/fixtures/athkar-widget-periods.json");
+      expect(
+        execFileSync(binary, [table, periods], { encoding: "utf8", timeout: 20_000 })
+      ).toContain("all passed");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

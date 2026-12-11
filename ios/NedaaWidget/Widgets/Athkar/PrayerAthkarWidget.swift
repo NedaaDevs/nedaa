@@ -37,7 +37,7 @@ struct PrayerAthkarEntry: TimelineEntry {
             prayer: prayer,
             athkar: AthkarProgressEntry(
                 date: prayer.date, phase: prayer.phase,
-                session: AthkarSession.at(prayer.date, calendar: Calendar.current),
+                session: AthkarPeriods.at(prayer.date, spans: [], timeZone: .current).session,
                 summary: summary, clock: prayer.clock
             )
         )
@@ -60,11 +60,13 @@ struct PrayerAthkarProvider: AppIntentTimelineProvider {
             showSunrise: configuration.showSunrise, showTimer: configuration.showCountdown,
             showRamadanLabels: false, isPreview: context.isPreview
         )
-        return Self.entry(prayer, day: WidgetDay.read(), summary: AthkarDataService().getAthkarSummary())
+        let zone = WidgetDay.read().context.timeZone
+        let period = AthkarPeriods.at(prayer.date, spans: AthkarPeriods.read(), timeZone: zone)
+        return Self.entry(prayer, period: period, summary: AthkarDataService().getAthkarSummary(day: period.day))
     }
 
-    // The prayer entries up to the city's midnight, plus noon, when the
-    // session turns; a fresh read at midnight starts the new day's athkar.
+    // The prayer entries through the first turn after the city's midnight,
+    // plus each turn; a late midnight read still shows the morning at Fajr.
     func timeline(for configuration: PrayerAthkarConfigurationIntent, in context: Context) async -> Timeline<PrayerAthkarEntry> {
         if !context.isPreview { WidgetHeartbeat.stamp(kind: "PrayerAthkarWidget") }
         let now = Date()
@@ -73,32 +75,37 @@ struct PrayerAthkarProvider: AppIntentTimelineProvider {
             showRamadanLabels: false, from: now
         )
         let day = WidgetDay.read()
-        let summary = AthkarDataService().getAthkarSummary()
+        let spans = AthkarPeriods.read()
+        let zone = day.context.timeZone
+        let summaries = AthkarSummaries()
+        let entry = { (prayer: PrayerHomeScreenEntry, date: Date) -> PrayerAthkarEntry in
+            let period = AthkarPeriods.at(date, spans: spans, timeZone: zone)
+            return Self.entry(prayer, at: date, period: period, summary: summaries[period.day])
+        }
         let calendar = day.calendar
         let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))!
-        let today = prayers.entries.filter { $0.date < midnight }
-        var entries = (today.isEmpty ? Array(prayers.entries.prefix(1)) : today)
-            .map { Self.entry($0, day: day, summary: summary) }
-        let noon = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: now)!
-        if let before = today.last(where: { $0.date <= noon }), before.date < noon {
-            entries.append(Self.entry(before, at: noon, day: day, summary: summary))
-            entries.sort { $0.date < $1.date }
+        let end = AthkarPeriods.firstTurn(atOrAfter: midnight, spans: spans, timeZone: zone)
+        let shown = prayers.entries.filter { $0.date <= end }
+        var entries = (shown.isEmpty ? Array(prayers.entries.prefix(1)) : shown).map { entry($0, $0.date) }
+        let turns = AthkarPeriods.turns(from: now, through: end, spans: spans, timeZone: zone)
+        for split in AthkarPeriods.splits(shown.map(\.date), at: turns) {
+            entries.append(entry(shown[split.index], split.at))
         }
-        let cut = today.count < prayers.entries.count
+        entries.sort { $0.date < $1.date }
+        let cut = shown.count < prayers.entries.count
         return Timeline(entries: entries, policy: cut ? .after(midnight) : prayers.policy)
     }
 
     /// The athkar at `date`, beside the prayer entry in force then.
     static func entry(
-        _ prayer: PrayerHomeScreenEntry, at date: Date? = nil, day: WidgetDay, summary: AthkarSummary
+        _ prayer: PrayerHomeScreenEntry, at date: Date? = nil, period: AthkarPeriod, summary: AthkarSummary
     ) -> PrayerAthkarEntry {
         let date = date ?? prayer.date
         return PrayerAthkarEntry(
             prayer: prayer,
             athkar: AthkarProgressEntry(
                 date: date, phase: prayer.phase,
-                session: AthkarSession.at(date, calendar: day.calendar),
-                summary: summary, clock: prayer.clock
+                session: period.session, summary: summary, clock: prayer.clock
             )
         )
     }

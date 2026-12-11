@@ -1,41 +1,6 @@
 import SwiftUI
 import WidgetKit
 
-// MARK: - Sessions
-
-/// The athkar session of the hour, as the app splits the day: morning
-/// until noon, evening after it.
-enum AthkarSession {
-    case morning, evening
-
-    static func at(_ date: Date, calendar: Calendar) -> AthkarSession {
-        calendar.component(.hour, from: date) < 12 ? .morning : .evening
-    }
-
-    var title: String {
-        NSLocalizedString(self == .morning ? "widget_athkar_morning" : "widget_athkar_evening", comment: "")
-    }
-
-    /// "Morning", where the row already sits under athkar.
-    var shortTitle: String {
-        NSLocalizedString(self == .morning ? "morning" : "evening", comment: "")
-    }
-
-    var doneTitle: String {
-        NSLocalizedString(
-            self == .morning ? "widget_athkar_morning_done" : "widget_athkar_evening_done", comment: ""
-        )
-    }
-
-    func count(in summary: AthkarSummary) -> AthkarSessionCount {
-        self == .morning ? summary.morning : summary.evening
-    }
-
-    func isDone(in summary: AthkarSummary) -> Bool {
-        self == .morning ? summary.morningCompleted : summary.eveningCompleted
-    }
-}
-
 // MARK: - Timeline Entry
 
 @available(iOS 16.0, *)
@@ -69,35 +34,45 @@ struct AthkarProgressEntry: TimelineEntry {
 @available(iOS 16.0, *)
 struct AthkarProgressProvider: TimelineProvider {
     func placeholder(in context: Context) -> AthkarProgressEntry {
-        entry(at: Date(), day: WidgetDay.read(), summary: AthkarDataService().getAthkarSummary())
+        let now = Date()
+        let day = WidgetDay.read()
+        let period = AthkarPeriods.at(now, spans: AthkarPeriods.read(), timeZone: day.context.timeZone)
+        return entry(at: now, period: period, day: day, summary: AthkarDataService().getAthkarSummary(day: period.day))
     }
 
     func getSnapshot(in context: Context, completion: @escaping (AthkarProgressEntry) -> Void) {
         completion(placeholder(in: context))
     }
 
-    // Today's counts until midnight, redrawn at noon and each sky change; a
-    // fresh read at midnight starts the new day. The app reloads on a change.
+    // Until midnight, redrawn at each sky change and each turn of the
+    // period; a fresh read at midnight. The app reloads on a change.
     func getTimeline(in context: Context, completion: @escaping (Timeline<AthkarProgressEntry>) -> Void) {
         if !context.isPreview { WidgetHeartbeat.stamp(kind: "AthkarProgressWidget") }
         let now = Date()
         let day = WidgetDay.read()
-        let summary = AthkarDataService().getAthkarSummary()
+        let spans = AthkarPeriods.read()
+        let zone = day.context.timeZone
         let calendar = day.calendar
         let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))!
-        let noon = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: now)!
-        let dates = day.redraws(from: now, until: midnight, adding: [noon]).filter { $0 < midnight }
+        // Through the first turn after midnight, so a late midnight read
+        // still shows the morning at Fajr.
+        let end = AthkarPeriods.firstTurn(atOrAfter: midnight, spans: spans, timeZone: zone)
+        let turns = AthkarPeriods.turns(from: now, through: end, spans: spans, timeZone: zone)
+        let dates = day.redraws(from: now, until: midnight, adding: turns).filter { $0 < midnight }
+            + turns.filter { $0 >= midnight }
+        let summaries = AthkarSummaries()
         completion(Timeline(
-            entries: dates.map { entry(at: $0, day: day, summary: summary) },
+            entries: dates.map { date in
+                let period = AthkarPeriods.at(date, spans: spans, timeZone: zone)
+                return entry(at: date, period: period, day: day, summary: summaries[period.day])
+            },
             policy: .after(midnight)
         ))
     }
 
-    func entry(at date: Date, day: WidgetDay, summary: AthkarSummary) -> AthkarProgressEntry {
+    func entry(at date: Date, period: AthkarPeriod, day: WidgetDay, summary: AthkarSummary) -> AthkarProgressEntry {
         AthkarProgressEntry(
-            date: date, phase: day.phase(at: date),
-            session: AthkarSession.at(date, calendar: day.calendar),
-            summary: summary, clock: day.clock
+            date: date, phase: day.phase(at: date), session: period.session, summary: summary, clock: day.clock
         )
     }
 }
@@ -210,5 +185,17 @@ struct AthkarProgressWidget: Widget {
         .description(NSLocalizedString("athkar_progress_widget_desc", comment: "Track your daily Athkar completion and progress"))
         .supportedFamilies([.systemSmall, .systemMedium])
         .contentMarginsDisabledIfAvailable()
+    }
+}
+
+/// Each day's summary, read once per timeline.
+final class AthkarSummaries {
+    private var byDay: [Int: AthkarSummary] = [:]
+
+    subscript(day: Int) -> AthkarSummary {
+        if let summary = byDay[day] { return summary }
+        let summary = AthkarDataService().getAthkarSummary(day: day)
+        byDay[day] = summary
+        return summary
     }
 }

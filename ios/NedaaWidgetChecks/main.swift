@@ -574,6 +574,124 @@ check(QadaWidgetState.of(remaining: 3, completed: 0) == .counting, "Qada with da
 check(QadaWidgetState.of(remaining: 0, completed: 4) == .done, "Qada all made up is done")
 check(QadaWidgetState.of(remaining: 0, completed: 0) == .empty, "Qada with nothing recorded asks")
 
+// Athkar periods: the app's spans in Riyadh, Fajr 05:00 and Asr 15:00.
+let riyadhZone = TimeZone(identifier: "Asia/Riyadh")!
+// The phone sits in Los Angeles; the city decides the day.
+let phoneZone = ProcessInfo.processInfo.environment["TZ"]
+setenv("TZ", "America/Los_Angeles", 1)
+NSTimeZone.resetSystemTimeZone()
+check(TimeZone.current.identifier == "America/Los_Angeles", "the phone sits in Los Angeles")
+func riyadhAt(_ iso: String) -> Date {
+    let f = ISO8601DateFormatter()
+    f.timeZone = riyadhZone
+    f.formatOptions = [.withFullDate, .withTime, .withColonSeparatorInTime, .withDashSeparatorInDate]
+    return f.date(from: iso)!
+}
+let starts = ["2026-12-10T05:00:00", "2026-12-10T15:00:00", "2026-12-11T05:00:00",
+              "2026-12-11T15:00:00", "2026-12-12T05:00:00", "2026-12-12T15:00:00"].map(riyadhAt)
+let spans = (0..<starts.count - 1).map { i in
+    AthkarSpan(from: starts[i], until: starts[i + 1], session: i % 2 == 0 ? .morning : .evening,
+               day: 20261210 + i / 2)
+}
+func period(_ iso: String, _ spans: [AthkarSpan]) -> AthkarPeriod {
+    AthkarPeriods.at(riyadhAt(iso), spans: spans, timeZone: riyadhZone)
+}
+// Without spans noon splits the city's day, whatever the phone's zone.
+check(period("2026-12-11T00:30:00", []).day == 20261211, "no spans: the city's day, not Los Angeles'")
+let fromNight = riyadhAt("2026-12-11T00:30:00"), toMidnight = riyadhAt("2026-12-12T00:00:00")
+check(AthkarPeriods.turns(from: fromNight, until: toMidnight, spans: spans, timeZone: riyadhZone)
+      == [riyadhAt("2026-12-11T05:00:00"), riyadhAt("2026-12-11T15:00:00")], "turns at Fajr and Asr")
+check(AthkarPeriods.turns(from: fromNight, until: toMidnight, spans: [], timeZone: riyadhZone)
+      == [riyadhAt("2026-12-11T12:00:00")], "no spans: one turn at noon")
+// Both timelines run to the first turn after midnight: Fajr, else midnight.
+let fajrAfter = AthkarPeriods.firstTurn(atOrAfter: toMidnight, spans: spans, timeZone: riyadhZone)
+check(fajrAfter == riyadhAt("2026-12-12T05:00:00")
+      && AthkarPeriods.at(fajrAfter, spans: spans, timeZone: riyadhZone).session == .morning,
+      "the timeline ends at the morning's Fajr after midnight")
+check(AthkarPeriods.turns(from: riyadhAt("2026-12-11T20:00:00"), through: fajrAfter,
+                          spans: spans, timeZone: riyadhZone) == [fajrAfter],
+      "the evening's last turn is Fajr, past midnight")
+check(AthkarPeriods.firstTurn(atOrAfter: toMidnight, spans: [], timeZone: riyadhZone) == toMidnight,
+      "no spans: the timeline ends at midnight")
+// A rebuild 5 s before Asr's turn keeps the turn as its own entry in both
+// timelines; at "now" the morning still shows.
+let asrTurn = riyadhAt("2026-12-11T15:00:00"), justBefore = asrTurn.addingTimeInterval(-5)
+let nearTurns = AthkarPeriods.turns(from: justBefore, until: toMidnight, spans: spans, timeZone: riyadhZone)
+let nearDates = WidgetPhase.redraws(
+    from: justBefore, until: toMidnight, adding: nearTurns, times: [], calendar: riyadhCalendar)
+check(nearTurns.first == asrTurn && nearDates.prefix(2) == [justBefore, asrTurn]
+      && AthkarPeriods.at(justBefore, spans: spans, timeZone: riyadhZone).session == .morning
+      && AthkarPeriods.at(asrTurn, spans: spans, timeZone: riyadhZone).session == .evening,
+      "Athkar progress: a turn 5 s away gets its own entry")
+let nearSplits = AthkarPeriods.splits([justBefore, riyadhAt("2026-12-11T17:00:00")], at: nearTurns)
+check(nearSplits.map(\.index) == [0] && nearSplits.map(\.at) == [asrTurn],
+      "Prayer and Athkar: a turn 5 s away copies the entry in force")
+check(AthkarPeriods.splits([justBefore, asrTurn], at: [asrTurn]).isEmpty,
+      "Prayer and Athkar: a prayer entry at the turn needs no copy")
+if let phoneZone { setenv("TZ", phoneZone, 1) } else { unsetenv("TZ") }
+NSTimeZone.resetSystemTimeZone()
+
+// The widgets' answers match the jest lookup on the shared fixture.
+let periodsPath = CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : ""
+guard let periodsData = FileManager.default.contents(atPath: periodsPath),
+      let periodsTable = try? JSONSerialization.jsonObject(with: periodsData) as? [String: Any],
+      let periodScenarios = periodsTable["scenarios"] as? [[String: Any]],
+      let periodPhone = periodsTable["phoneZone"] as? String
+else {
+    print("FAIL: no athkar periods fixture at \(periodsPath)")
+    exit(1)
+}
+setenv("TZ", periodPhone, 1)
+NSTimeZone.resetSystemTimeZone()
+check(TimeZone.current.identifier == periodPhone, "the phone sits in the fixture's \(periodPhone)")
+let offsetTime = ISO8601DateFormatter()
+var periodCases = 0
+for scenario in periodScenarios {
+    let name = scenario["name"] as! String
+    let zone = TimeZone(identifier: scenario["timezone"] as! String)!
+    let fixtureSpans = (scenario["spans"] as! [[String: Any]]).map { s in
+        AthkarSpan(
+            from: Date(timeIntervalSince1970: (s["from"] as! Double) / 1000),
+            until: Date(timeIntervalSince1970: (s["until"] as! Double) / 1000),
+            session: AthkarSession(rawValue: s["period"] as! String)!, day: s["day"] as! Int
+        )
+    }
+    for c in scenario["cases"] as! [[String: Any]] {
+        let label = "\(name): \(c["name"] as! String)"
+        guard let until = (c["until"] as? String).flatMap(offsetTime.date(from:)) else {
+            check(false, "\(label) carries until")
+            continue
+        }
+        let found = AthkarPeriods.at(offsetTime.date(from: c["now"] as! String)!, spans: fixtureSpans, timeZone: zone)
+        check(found.session.rawValue == c["period"] as! String && found.day == c["day"] as! Int
+              && found.until == until, label)
+        periodCases += 1
+    }
+}
+check(periodCases > 0, "the athkar periods fixture has cases")
+print("athkar periods: \(periodCases) cases checked")
+if let phoneZone { setenv("TZ", phoneZone, 1) } else { unsetenv("TZ") }
+NSTimeZone.resetSystemTimeZone()
+
+// The table: absent in a database an older app wrote, else read whole.
+let periodsFile = NSTemporaryDirectory() + "widget-athkar-\(UUID().uuidString).db"
+var periodsDB: OpaquePointer?
+sqlite3_open(periodsFile, &periodsDB)
+sqlite3_exec(periodsDB, "CREATE TABLE widget_config (id INTEGER PRIMARY KEY)", nil, nil, nil)
+check(AthkarPeriods.read(path: periodsFile).isEmpty, "no table: no spans")
+sqlite3_exec(periodsDB, """
+    CREATE TABLE widget_athkar_periods (fromMs INTEGER, untilMs INTEGER, period TEXT, day INTEGER);
+    INSERT INTO widget_athkar_periods VALUES
+      (\(Int64(starts[1].timeIntervalSince1970 * 1000)), \(Int64(starts[2].timeIntervalSince1970 * 1000)),
+       'evening', 20261210),
+      (\(Int64(starts[0].timeIntervalSince1970 * 1000)), \(Int64(starts[1].timeIntervalSince1970 * 1000)),
+       'morning', 20261210),
+      (0, 1000, 'noon', 20261210);
+    """, nil, nil, nil)
+sqlite3_close(periodsDB)
+check(AthkarPeriods.read(path: periodsFile) == Array(spans.prefix(2)), "rows in order, unknown periods skipped")
+try? FileManager.default.removeItem(atPath: periodsFile)
+
 if failures > 0 {
     print("\(failures) failed")
     exit(1)
