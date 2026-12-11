@@ -2,6 +2,7 @@ package dev.nedaa.android.widgets.prayer
 
 import android.appwidget.AppWidgetManager
 import android.content.Context
+import android.os.Bundle
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import dev.nedaa.android.widgets.common.WidgetPlacement
@@ -20,11 +21,20 @@ abstract class PrayerWidgetReceiver : GlanceAppWidgetReceiver() {
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
         // Another receiver may still be placed, and the shade card rides this chain.
-        if (!WidgetPlacement.has(context, WidgetPlacement.Family.PRAYER) &&
-            !PrayerNotificationPublisher.isEnabled(context)
-        ) {
-            PrayerTimesWorker.cancelUpdates(context)
-        }
+        val placed = WidgetPlacement.has(context, WidgetPlacement.Family.PRAYER)
+        if (!placed) PrayerEdgeAlarm.cancel(context)
+        if (!placed && !PrayerNotificationPublisher.isEnabled(context)) PrayerTimesWorker.cancelUpdates(context)
+    }
+
+    // A resize can change whether the widget shows a count, so the edge alarm is decided again.
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle,
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        PrayerTimesWorker.scheduleUpdate(context)
     }
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {

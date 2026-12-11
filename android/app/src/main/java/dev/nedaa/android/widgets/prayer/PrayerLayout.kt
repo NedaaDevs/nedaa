@@ -51,14 +51,17 @@ enum class PrayerLayout(
     /** Whether the ticking count and its caption fit under the name here; elsewhere the figure is the time. */
     val holdsCountdown: Boolean get() = this == SQUARE || this == WIDE || this == LARGE
 
-    /** Following prayers under a 2x2's figure; a ticking count makes room for its caption. */
-    fun followers(ticking: Boolean): Int = if (this == SQUARE && ticking) 1 else 2
+    /** Following prayers under a 2x2's figure: one while a count and its caption show, else two. */
+    fun followers(counting: Boolean): Int = if (this == SQUARE && counting) 1 else 2
 
-    /** Tallest column, prayers or empty, in dp at font scale 1. */
+    /** The following prayers under [hero]'s figure. */
+    fun followers(hero: Hero): Int = followers(hero.mode != HeroMode.TIME)
+
+    /** Tallest column, prayers or empty, in dp at font scale 1, with or without a count showing. */
     // Each sum follows PrayerWidgetContent.
-    internal fun contentHeight(ticking: Boolean = false): Float = with(PrayerType) {
+    internal fun contentHeight(counting: Boolean = false): Float = with(PrayerType) {
         val follower = line(LINE) + 6f
-        val caption = if (ticking && holdsCountdown) line(CAPTION) else 0f
+        val caption = if (counting && holdsCountdown) line(CAPTION) else 0f
         when (this@PrayerLayout) {
             SLIM, SLIM_WIDE -> maxOf(GLYPH_DP, line(HEAD_SMALL), line(FIGURE_SLIM))
             ROW, ROW_WIDE -> maxOf(
@@ -66,7 +69,7 @@ enum class PrayerLayout(
                 line(FIGURE_ROW) + line(EMPTY_TITLE),
             )
             SQUARE -> maxOf(
-                line(HEAD) + line(FIGURE) + caption + followers(ticking) * follower + 6f + line(FOOT),
+                line(HEAD) + line(FIGURE) + caption + followers(counting) * follower + 6f + line(FOOT),
                 line(FIGURE) + 4f + 2 * line(EMPTY_TITLE) + 4f + 2 * line(EMPTY_BODY),
             )
             WIDE -> maxOf(

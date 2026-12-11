@@ -10,7 +10,7 @@ import java.text.DecimalFormatSymbols
 import java.util.Locale
 
 /**
- * Whether a widget shows the ticking count (owner ruling 14 B). It ticks while Show Timer is on
+ * Whether a widget shows the ticking count. It ticks while Show Timer is on
  * (Settings > Widgets, on by default) and the launcher can draw it right: the launcher draws the
  * Chronometer in the phone's system language, so that language must be the widget's and its
  * digits the widget's digits. Otherwise the figure is the prayer time.
@@ -87,7 +87,7 @@ object PrayerHero {
         }
     }
 
-    /** The extra redraws a ticking figure needs to change mode on time. */
+    /** The redraws a ticking figure needs to change mode on time, the athan instant included. */
     fun redraws(
         previous: PrayerData?,
         next: PrayerData,
@@ -97,6 +97,7 @@ object PrayerHero {
         if (!ticking) emptyList()
         else listOfNotNull(
             next.time.time - COUNTDOWN_OPENS_MS,
+            next.time.time,
             next.time.time + COUNT_UP_MS,
             previous?.let { it.time.time + COUNT_UP_MS },
             imsak?.let { it.time.time - COUNTDOWN_OPENS_MS },

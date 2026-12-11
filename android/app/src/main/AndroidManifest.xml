@@ -58,6 +58,7 @@
         <action android:name="android.intent.action.LOCALE_CHANGED"/>
       </intent-filter>
     </receiver>
+    <receiver android:name=".widgets.prayer.PrayerEdgeReceiver" android:exported="false"/>
     <receiver android:name=".widgets.prayer.PrayerTimesReceiver" android:exported="true" android:label="@string/widget_prayer_name">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>

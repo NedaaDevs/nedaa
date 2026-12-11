@@ -53,7 +53,7 @@ class PrayerLayoutTest {
     @Test
     fun `with the count ticking every layout still holds its tallest column`() {
         PrayerLayout.entries.forEach {
-            val needs = it.contentHeight(ticking = true) + 2 * it.padV
+            val needs = it.contentHeight(counting = true) + 2 * it.padV
             assertTrue("$it needs $needs dp, gets ${it.minHeight}", needs <= it.minHeight)
         }
     }

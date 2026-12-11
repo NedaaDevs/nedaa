@@ -36,13 +36,11 @@ class PrayerTicksTest {
     }
 
     @Test
-    fun `every change of the figure falls on a redraw the worker schedules`() {
+    fun `every change of the figure falls on one of its ticks, the edges the alarm arms`() {
         var now = day
         while (now < 2 * day) {
             val r = rows(now)!!
-            // What the worker schedules from here: its ticks and the next prayer.
-            val redraws = PrayerHero.ticks(r, null, ticking = true) + r.next.time.time
-            val nextRedraw = redraws.filter { it > now }.min()
+            val nextRedraw = PrayerHero.ticks(r, null, ticking = true).filter { it > now }.min()
             // Second by second up to that redraw, the figure stays what was drawn at now.
             val drawn = hero(now)
             var t = now + 1_000
