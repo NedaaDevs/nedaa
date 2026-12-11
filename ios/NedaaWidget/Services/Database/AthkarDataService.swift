@@ -140,11 +140,11 @@ class AthkarDataService {
         }
     }
 
-    /// Gets complete athkar summary for widgets
-    /// - Returns: AthkarSummary with all relevant data
-    func getAthkarSummary() -> AthkarSummary {
+    /// The athkar summary for the city's day (yyyyMMdd) the period credits;
+    /// today when nil.
+    func getAthkarSummary(day: Int? = nil) -> AthkarSummary {
         // The city's zone is read once, for every query of the summary.
-        let today = getTodayDateInt()
+        let today = day ?? getTodayDateInt()
         let completion = getTodayCompletion(today: today)
         let streak = getStreakData()
         let progress = getTodayProgress(today: today)
