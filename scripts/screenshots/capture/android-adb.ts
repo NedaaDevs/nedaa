@@ -1,6 +1,6 @@
 /** adb commands the Android capture driver runs, and their readers. */
 
-import { SCREENSHOT_STAGE } from "@/constants/Screenshot";
+import { SCREENSHOT_READY_LOG, SCREENSHOT_STAGE } from "@/constants/Screenshot";
 import { parseReadyLine, type ReadyLine } from "@/screenshot-mode/readyLine";
 import { crc32 } from "node:zlib";
 import { PINNED_CLOCK, androidDemoClock } from "@/screenshot-mode/statusClock";
@@ -163,6 +163,10 @@ export const readyLineOf = (log: string, token: string): ReadyLine | undefined =
   logLines(log)
     .map(parseReadyLine)
     .find((line) => line?.token === token && line.stage === SCREENSHOT_STAGE.READY) ?? undefined;
+
+/** Whether any line names this token as a ready line, read or not. */
+export const namesReadyToken = (log: string, token: string): boolean =>
+  logLines(log).some((line) => line.startsWith(`${SCREENSHOT_READY_LOG} ${token} `));
 
 /** Whether the log holds the ready line for this shot's token. */
 export const hasReadyLine = (log: string, token: string): boolean =>

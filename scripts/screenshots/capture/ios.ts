@@ -11,6 +11,7 @@ import { AppLocale } from "@/enums/app";
 import type { Target } from "../devices.ts";
 import type { Locale } from "../locales.ts";
 import type { CaptureDriver, CaptureRequest, Recording } from "./driver.ts";
+import { isShotClock } from "@/screenshot-mode/readyLine";
 import { PINNED_CLOCK, iosStatusTime } from "@/screenshot-mode/statusClock";
 
 const BUNDLE_ID = "dev.nedaa.app";
@@ -216,9 +217,12 @@ export const createIosDriver = (io: IosIo = HOST_IO, opts: IosOptions = {}) => {
 
     // Any stage counts: a film may finish its steps before the first poll.
     // The status bar shows the clock the shot names; a build older than that
-    // field keeps the pinned clock.
+    // field keeps the pinned clock, and a clock it cannot read fails the shot.
     waitUntilReady: async ({ serial }, request, timeoutMs) => {
       const signal = await waitFor(serial, request, timeoutMs, "ready signal", () => true);
+      if (signal.clock !== undefined && !isShotClock(signal.clock)) {
+        throw new Error(`${label(request)}: the app named a clock it cannot read: ${signal.clock}`);
+      }
       if (signal.clock === undefined) {
         warn(
           `[capture] ${label(request)}: the app named no clock; the status bar shows ${PINNED_CLOCK}`

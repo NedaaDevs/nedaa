@@ -130,6 +130,14 @@ describe("iOS driver", () => {
     ]);
   });
 
+  test("fails, setting no clock, when the app names one it cannot read", async () => {
+    const { io, calls } = fakeIo({ [READY]: JSON.stringify({ token: "t-1", clock: "garbage" }) });
+    await expect(createIosDriver(io).waitUntilReady(target, request, 1_000)).rejects.toThrow(
+      "qibla/ur/dark: the app named a clock it cannot read: garbage"
+    );
+    expect(calls.some((call) => call.includes("--time"))).toBe(false);
+  });
+
   test("names the capture and its token when the app never signals", async () => {
     const { io } = fakeIo();
     await expect(createIosDriver(io).waitUntilReady(target, request, 1_000)).rejects.toThrow(
