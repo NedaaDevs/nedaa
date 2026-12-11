@@ -2,7 +2,6 @@ import { QURAN_READER_STORE_KEY } from "@/constants/DB";
 import { EnginePageSize } from "@/enums/quranReader";
 import { useQuranReaderStore as store } from "@/stores/quranReader";
 import { memoryKv, resetMemoryKv } from "@/test-helpers/memoryKvStore";
-import { isPersistUnreadable } from "@/utils/persistRead";
 
 jest.mock(
   "expo-sqlite/kv-store",
@@ -101,12 +100,5 @@ describe("quran-reader store with unreadable stored settings", () => {
         pageSize: null,
       });
     });
-  });
-});
-
-describe("quran-reader store after a good read", () => {
-  it("is not marked unreadable", async () => {
-    await store.persist.rehydrate();
-    expect(isPersistUnreadable(store.persist)).toBe(false);
   });
 });

@@ -53,3 +53,22 @@ describe("getEnginePageIndex", () => {
     expect(mockWarn).toHaveBeenCalled();
   });
 });
+
+describe("surahForPage", () => {
+  it.each([
+    [1, 1],
+    [3, 2],
+    [50, 3],
+    [293, 17],
+    [604, 112],
+  ])("names the surah of the first ayah on page %i: %i", (page, surah) => {
+    mockAtlasUri = "file:///v1/atlas.json";
+    mockFiles.set(mockAtlasUri, JSON.stringify(atlasJson));
+    expect(load().surahForPage(page)).toBe(surah);
+  });
+
+  it("names Al-Fatiha for any page until the data is installed", () => {
+    mockAtlasUri = "";
+    expect(load().surahForPage(293)).toBe(1);
+  });
+});
