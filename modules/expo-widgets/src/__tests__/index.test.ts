@@ -3,6 +3,8 @@ type NativeWidgetsModule = {
   setPersistentNotificationEnabled: jest.Mock;
   isShowTimerEnabled?: jest.Mock;
   setShowTimerEnabled?: jest.Mock;
+  isAppLanguageEnabled?: jest.Mock;
+  setAppLanguageEnabled?: jest.Mock;
 };
 
 const loadSubject = (nativeModule: NativeWidgetsModule | null) => {
@@ -82,5 +84,34 @@ describe("Show Timer widget bindings", () => {
 
     expect(subject.isShowTimerEnabled()).toBe(true);
     await expect(subject.setShowTimerEnabled(false)).resolves.toBe(false);
+  });
+});
+
+describe("app language widget bindings", () => {
+  afterEach(() => {
+    jest.dontMock("expo-modules-core");
+    jest.resetModules();
+  });
+
+  it("reads and writes the native value", async () => {
+    const nativeModule: NativeWidgetsModule = {
+      isPersistentNotificationEnabled: jest.fn(),
+      setPersistentNotificationEnabled: jest.fn(),
+      isAppLanguageEnabled: jest.fn(() => true),
+      setAppLanguageEnabled: jest.fn(() => Promise.resolve(true)),
+    };
+    const subject = loadSubject(nativeModule);
+
+    expect(subject.isAppLanguageEnabled()).toBe(true);
+    await expect(subject.setAppLanguageEnabled(false)).resolves.toBe(true);
+
+    expect(nativeModule.setAppLanguageEnabled).toHaveBeenCalledWith(false);
+  });
+
+  it("reads off when the native module is absent, as the widgets default to", async () => {
+    const subject = loadSubject(null);
+
+    expect(subject.isAppLanguageEnabled()).toBe(false);
+    await expect(subject.setAppLanguageEnabled(true)).resolves.toBe(false);
   });
 });
