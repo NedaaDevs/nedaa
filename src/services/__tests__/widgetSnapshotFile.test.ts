@@ -53,6 +53,10 @@ import {
 } from "@/services/widgetSnapshotFile";
 // eslint-disable-next-line import/first
 import type { WidgetSnapshotInputs } from "@/services/widgetSnapshotFile";
+// eslint-disable-next-line import/first
+import type { DayPrayerTimes } from "@/types/prayerTimes";
+// eslint-disable-next-line import/first
+import fixture from "@/utils/__tests__/fixtures/athkar-widget-periods.json";
 
 const day = (date: number) => ({
   date,
@@ -87,6 +91,30 @@ const makeInputs = (overrides: Partial<WidgetSnapshotInputs> = {}): WidgetSnapsh
   qadaTotals: { totalMissed: 30, totalCompleted: 12 },
   qadaCompletedToday: 1,
   ...overrides,
+});
+
+describe("buildWidgetSnapshot athkar period", () => {
+  const stored = fixture.scenarios[0];
+  const inputsAt = (iso: string) =>
+    makeInputs({ nowMs: Date.parse(iso), prayerDays: stored.days as unknown as DayPrayerTimes[] });
+
+  test("writes the spans the app's rule builds over every stored day", () => {
+    expect(buildWidgetSnapshot(inputsAt("2026-12-10T23:00:00+03:00")).athkar.periods).toEqual(
+      stored.spans
+    );
+  });
+
+  test("credits the day of the period at the write, not the calendar day", () => {
+    const night = buildWidgetSnapshot(inputsAt("2026-12-10T00:30:00+03:00")).athkar;
+    expect(night).toMatchObject({ date: 20261210, creditedDay: 20261209 });
+    const evening = buildWidgetSnapshot(inputsAt("2026-12-10T23:00:00+03:00")).athkar;
+    expect(evening).toMatchObject({ date: 20261210, creditedDay: 20261210 });
+  });
+
+  test("with no stored times, writes no spans and credits the calendar day", () => {
+    const s = buildWidgetSnapshot(makeInputs({ prayerDays: [] }));
+    expect(s.athkar).toMatchObject({ periods: [], creditedDay: 20260906 });
+  });
 });
 
 describe("buildWidgetSnapshot", () => {

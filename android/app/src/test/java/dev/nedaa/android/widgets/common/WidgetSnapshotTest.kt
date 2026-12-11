@@ -49,9 +49,41 @@ class WidgetSnapshotTest {
         assertEquals(SnapshotSession(22, 22, "2026-09-06T04:10:00.000Z"), s.athkar!!.morning)
         assertEquals(SnapshotSession(0, 22, null), s.athkar!!.evening)
         assertEquals(SnapshotStreak(5, 12), s.athkar!!.streak)
+        // A snapshot without the period fields credits its calendar day and has no spans.
+        assertEquals(20260906, s.athkar!!.creditedDay)
+        assertEquals(emptyList<AthkarSpan>(), s.athkar!!.periods)
         assertEquals(SnapshotQada(20260906, 30, 12, 1), s.qada)
         assertEquals("Riyadh", s.city)
         assertEquals(SnapshotRamadan("2027-02-08", 29), s.ramadan)
+    }
+
+    @Test
+    fun `reads the athkar credited day and periods, skipping a broken span, an unknown period or a missing day`() {
+        val s = WidgetSnapshot.parse(
+            """
+            { "version": ${WidgetSnapshot.VERSION}, "writtenAt": 1, "athkar": {
+                "date": 20261210, "creditedDay": 20261209,
+                "morning": {}, "evening": {}, "streak": {},
+                "periods": [
+                  { "from": 100, "until": 200, "period": "evening", "day": 20261209 },
+                  { "from": 300, "until": 300, "period": "morning", "day": 20261210 },
+                  { "from": 150, "until": 250, "period": "night", "day": 20261210 },
+                  { "from": 150, "until": 250, "period": "", "day": 20261210 },
+                  { "from": 150, "until": 250, "period": "morning" },
+                  { "from": 150, "until": 250, "period": "evening", "day": 0 },
+                  { "from": 200, "until": 400, "period": "morning", "day": 20261210 }
+                ]
+            } }
+            """.trimIndent()
+        )!!
+        assertEquals(20261209, s.athkar!!.creditedDay)
+        assertEquals(
+            listOf(
+                AthkarSpan(100, 200, ATHKAR_SESSION_EVENING, 20261209),
+                AthkarSpan(200, 400, ATHKAR_SESSION_MORNING, 20261210),
+            ),
+            s.athkar!!.periods,
+        )
     }
 
     @Test

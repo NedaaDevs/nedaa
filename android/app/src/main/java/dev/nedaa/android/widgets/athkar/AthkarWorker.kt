@@ -9,9 +9,9 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dev.nedaa.android.widgets.common.SkyRedraw
+import dev.nedaa.android.widgets.common.WidgetBoundaries
 import dev.nedaa.android.widgets.common.WidgetConfig
-import dev.nedaa.android.widgets.data.PrayerData
-import dev.nedaa.android.widgets.data.PrayerDataService
+import dev.nedaa.android.widgets.data.AthkarDataService
 import java.util.concurrent.TimeUnit
 
 /**
@@ -27,9 +27,8 @@ class AthkarWorker(
         private const val WORK_NAME = "athkar_widget_update"
 
         /**
-         * One-time update that re-chains to the next boundary. The promoted
-         * athkar session flips at Dhuhr and Asr, so those (plus midnight) are
-         * the boundaries that must re-render the widget.
+         * One-time update that re-chains to the next boundary: the period's turn at
+         * Fajr or Asr, a sky change, or midnight.
          */
         fun scheduleUpdate(context: Context, delayMillis: Long = 0) {
             val workRequest = OneTimeWorkRequestBuilder<AthkarWorker>()
@@ -59,13 +58,12 @@ class AthkarWorker(
         }
     }
 
-    // Re-render at Dhuhr, when the promoted session flips, and at each sky
-    // change and midnight.
+    // Re-render when the athkar period turns (Fajr, Asr, or the clock's noon split
+    // without stored times), and at each sky change and midnight.
     private fun scheduleNextUpdate() {
         val now = System.currentTimeMillis()
-        val dhuhr = PrayerDataService(context).getTodaysPrayerTimes()?.prayers?.firstOrNull {
-            it.name == PrayerData.DHUHR || it.name == PrayerData.JUMUAH
-        }?.time?.time
-        scheduleUpdate(context, SkyRedraw.delay(context, WidgetConfig.get(context), now, listOf(dhuhr)))
+        // A turn inside the minimum lead redraws just after it, not at the next sky change.
+        val turn = WidgetBoundaries.soon(now, AthkarDataService(context).periodNow(now).until)
+        scheduleUpdate(context, SkyRedraw.delay(context, WidgetConfig.get(context), now, listOf(turn)))
     }
 }

@@ -75,6 +75,8 @@ import { Platform } from "react-native";
 import { syncWidgetSnapshot, writeWidgetSnapshot } from "@/services/widgetSnapshot";
 // eslint-disable-next-line import/first
 import { AppLogger } from "@/utils/appLogger";
+// eslint-disable-next-line import/first
+import fixture from "@/utils/__tests__/fixtures/athkar-widget-periods.json";
 
 const mockLog = AppLogger.create("widgets") as unknown as {
   i: jest.Mock;
@@ -96,10 +98,21 @@ beforeEach(() => {
 afterEach(() => jest.useRealTimers());
 
 describe("writeWidgetSnapshot", () => {
+  test("reads the athkar counts of the day the period credits, yesterday before Fajr", async () => {
+    mockGetByRange.mockResolvedValueOnce(fixture.scenarios[0].days);
+    jest.setSystemTime(Date.parse("2026-12-10T00:30:00+03:00"));
+
+    await writeWidgetSnapshot();
+
+    expect(mockGetByRange).toHaveBeenCalledWith(20261209, 20261212);
+    expect(mockAthkar).toHaveBeenCalledWith(20261209);
+  });
+
   test("gathers from both databases and the stores, then writes", async () => {
     await writeWidgetSnapshot();
 
-    expect(mockGetByRange).toHaveBeenCalledWith(20260906, 20260908);
+    expect(mockGetByRange).toHaveBeenCalledWith(20260905, 20260908);
+    // No stored times: the clock's noon split credits the calendar day.
     expect(mockAthkar).toHaveBeenCalledWith(20260906);
     expect(mockQadaCount).toHaveBeenCalledWith(
       "2026-09-05T21:00:00.000Z",

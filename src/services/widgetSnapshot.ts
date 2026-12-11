@@ -1,4 +1,4 @@
-import { addDays } from "date-fns";
+import { addDays, subDays } from "date-fns";
 import { toZonedTime } from "date-fns-tz";
 import { Platform } from "react-native";
 
@@ -14,6 +14,7 @@ import {
   buildRamadanPayload,
 } from "@/services/widgetPayloads";
 import {
+  athkarDayAt,
   buildWidgetSnapshot,
   todayUtcBounds,
   writeSnapshotFile,
@@ -40,13 +41,14 @@ const gatherSnapshotInputs = async (): Promise<WidgetSnapshotInputs> => {
   const timezone = useLocationStore.getState().locationDetails.timezone;
   const useWesternNumerals = usePreferencesStore.getState().useWesternNumerals;
   const zonedNow = toZonedTime(nowMs, timezone);
-  const today = dateToInt(zonedNow);
 
+  // Yesterday too: before today's Fajr the athkar period is yesterday's evening.
   const prayerDays = await PrayerTimesDB.getPrayerTimesByDateRange(
-    today,
+    dateToInt(subDays(zonedNow, 1)),
     dateToInt(addDays(zonedNow, 2))
   );
-  const athkar = await AthkarDB.getWidgetSnapshotData(today);
+  // The counts of the day the current period credits, which is yesterday before Fajr.
+  const athkar = await AthkarDB.getWidgetSnapshotData(athkarDayAt(nowMs, prayerDays, timezone));
   const { startIso, endIso } = todayUtcBounds(nowMs, timezone);
   const qadaCompletedToday = await QadaDB.getCompletedCountBetween(startIso, endIso);
   const { totalMissed, totalCompleted } = useQadaStore.getState();

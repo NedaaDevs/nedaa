@@ -7,14 +7,13 @@ import androidx.glance.appwidget.SizeMode
 import androidx.glance.LocalSize
 import androidx.glance.LocalState
 import androidx.glance.appwidget.provideContent
+import dev.nedaa.android.widgets.common.ATHKAR_SESSION_EVENING
 import dev.nedaa.android.widgets.common.CardLayout
 import dev.nedaa.android.widgets.common.NedaaWidgetTheme
 import dev.nedaa.android.widgets.common.WidgetConfig
 import dev.nedaa.android.widgets.common.WidgetLanguage
 import dev.nedaa.android.widgets.common.SkyRedraw
 import dev.nedaa.android.widgets.data.AthkarDataService
-import dev.nedaa.android.widgets.data.PrayerData
-import dev.nedaa.android.widgets.data.PrayerDataService
 
 /** The Athkar session due now: from 2x1 up to 4x2, a layout per breakpoint. */
 class AthkarWidget : GlanceAppWidget() {
@@ -27,15 +26,15 @@ class AthkarWidget : GlanceAppWidget() {
             LocalState.current
             val config = WidgetConfig.get(context)
             val now = System.currentTimeMillis()
-            val session = promotedAthkarSession(context)
-            val (done, total) = sessionAthkarProgress(context, session)
-            val summary = AthkarDataService(context).getAthkarSummary()
+            val service = AthkarDataService(context)
+            // The app's own period: morning from Fajr, evening from Asr until the next Fajr.
+            val due = service.sessionAt(now)
             val data = AthkarWidgetData(
-                session = session,
-                done = done,
-                total = total,
-                morningDone = session == ATHKAR_SESSION_EVENING && summary.morningCompleted,
-                streak = summary.currentStreak,
+                session = due.period,
+                done = due.done,
+                total = due.total,
+                morningDone = due.period == ATHKAR_SESSION_EVENING && due.summary.morningCompleted,
+                streak = due.summary.currentStreak,
                 phase = SkyRedraw.phase(context, now),
             )
             val size = LocalSize.current
@@ -47,35 +46,3 @@ class AthkarWidget : GlanceAppWidget() {
         }
     }
 }
-
-/**
- * Which Athkar session to surface right now: morning before Dhuhr, evening after Asr,
- * and — between the two — whichever is still incomplete (evening if both are done).
- */
-internal fun promotedAthkarSession(context: Context): String {
-    val dayPrayers = PrayerDataService(context).getTodaysPrayerTimes(showSunrise = false)
-    val dhuhr = dayPrayers?.prayers?.firstOrNull {
-        it.name == PrayerData.DHUHR || it.name == PrayerData.JUMUAH
-    }?.time
-    val asr = dayPrayers?.prayers?.firstOrNull { it.name == PrayerData.ASR }?.time
-    val now = System.currentTimeMillis()
-
-    return when {
-        dhuhr != null && now < dhuhr.time -> ATHKAR_SESSION_MORNING
-        asr != null && now >= asr.time -> ATHKAR_SESSION_EVENING
-        else -> {
-            val summary = AthkarDataService(context).getAthkarSummary()
-            when {
-                !summary.morningCompleted -> ATHKAR_SESSION_MORNING
-                else -> ATHKAR_SESSION_EVENING
-            }
-        }
-    }
-}
-
-/** Completed/total items for a single Athkar session today (thikr_id suffix `-morning`/`-evening`). */
-internal fun sessionAthkarProgress(context: Context, session: String): Pair<Int, Int> =
-    AthkarDataService(context).sessionProgress(session)
-
-internal const val ATHKAR_SESSION_MORNING = "morning"
-internal const val ATHKAR_SESSION_EVENING = "evening"

@@ -1,5 +1,6 @@
 package dev.nedaa.android.widgets.athkar
 
+import dev.nedaa.android.widgets.common.ATHKAR_SESSION_EVENING
 import dev.nedaa.android.widgets.prayer.SkyPhase
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

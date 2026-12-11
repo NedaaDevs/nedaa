@@ -31,11 +31,20 @@ data class SnapshotRamadan(val startISO: String, val length: Int)
 data class SnapshotImportantDay(val id: String, val name: String, val hijriLabel: String, val dateISO: String)
 data class SnapshotSession(val completed: Int, val total: Int, val completedAt: String?)
 data class SnapshotStreak(val current: Int, val longest: Int)
+internal const val ATHKAR_SESSION_MORNING = "morning"
+internal const val ATHKAR_SESSION_EVENING = "evening"
+
+/** One stretch of an athkar period, credited to [day]; [until] is not part of it. */
+data class AthkarSpan(val from: Long, val until: Long, val period: String, val day: Int)
 data class SnapshotAthkar(
     val date: Int,
     val morning: SnapshotSession,
     val evening: SnapshotSession,
     val streak: SnapshotStreak,
+    /** The day the counts belong to; a snapshot from before this field carries [date]. */
+    val creditedDay: Int = date,
+    /** The periods the app worked out from its stored times, in order. */
+    val periods: List<AthkarSpan> = emptyList(),
 )
 data class SnapshotQada(val date: Int, val totalMissed: Int, val totalCompleted: Int, val completedToday: Int)
 
@@ -136,6 +145,8 @@ object WidgetSnapshot {
                     morning = session(a.optJSONObject("morning")),
                     evening = session(a.optJSONObject("evening")),
                     streak = SnapshotStreak(streak?.optInt("current", 0) ?: 0, streak?.optInt("longest", 0) ?: 0),
+                    creditedDay = a.optInt("creditedDay", a.optInt("date", 0)),
+                    periods = objects(a.optJSONArray("periods")).mapNotNull(::athkarSpan),
                 )
             },
             qada = root.optJSONObject("qada")?.let {
@@ -154,6 +165,18 @@ object WidgetSnapshot {
     internal fun dateIntFor(nowMillis: Long, tz: TimeZone): Int {
         val c = Calendar.getInstance(tz).apply { timeInMillis = nowMillis }
         return c.get(Calendar.YEAR) * 10000 + (c.get(Calendar.MONTH) + 1) * 100 + c.get(Calendar.DAY_OF_MONTH)
+    }
+
+    private val ATHKAR_SESSIONS = setOf(ATHKAR_SESSION_MORNING, ATHKAR_SESSION_EVENING)
+
+    internal fun athkarSpan(o: JSONObject): AthkarSpan? {
+        val from = o.optLong("from", -1)
+        val until = o.optLong("until", -1)
+        val period = o.optString("period", "")
+        val day = o.optInt("day", 0)
+        // An unknown period or a missing day would draw the wrong session; drop the span.
+        if (from < 0 || until <= from || period !in ATHKAR_SESSIONS || day <= 0) return null
+        return AthkarSpan(from, until, period, day)
     }
 
     private fun objects(arr: JSONArray?): List<JSONObject> =

@@ -15,6 +15,7 @@ import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import dev.nedaa.android.R
+import dev.nedaa.android.widgets.common.ATHKAR_SESSION_MORNING
 import dev.nedaa.android.widgets.common.CardLayout
 import dev.nedaa.android.widgets.common.SkyBar
 import dev.nedaa.android.widgets.common.SkyColors
