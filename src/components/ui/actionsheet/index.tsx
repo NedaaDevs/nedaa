@@ -234,6 +234,7 @@ const ModalLayer = ({ fade, children }: ModalLayerProps) => {
 
 type ActionsheetProps = {
   isOpen?: boolean;
+  /** Once per close the person makes; never when the screen sets isOpen false. */
   onClose?: () => void;
   /** Each detent as a percentage of the screen's height. */
   snapPoints?: number[];
@@ -324,6 +325,19 @@ const Actionsheet: React.FC<ActionsheetProps> = ({
   const title = useRef<ViewInstance>(null);
   const blurTarget = useRef<ViewInstance>(null);
   const hasPresented = useRef(false);
+  // gorhom ignores a present until a dismiss it runs reports.
+  const dismissing = useRef(false);
+  // Set when the screen closed the sheet; gorhom's report is then not news.
+  const byScreen = useRef(false);
+  // Read when gorhom reports, which may be an old render's handler.
+  const openNow = useRef(isOpen);
+  const onCloseNow = useRef(onClose);
+  useLayoutEffect(() => {
+    openNow.current = isOpen;
+    onCloseNow.current = onClose;
+  });
+  // Bumped to present again a reopen that waited out the last close.
+  const [reopens, setReopens] = useState(0);
   const leaving = useRef(false);
   // Set once the sheet first settles; a later snap is the user's own move.
   const settled = useRef(false);
@@ -451,6 +465,8 @@ const Actionsheet: React.FC<ActionsheetProps> = ({
 
   // Under Reduce Motion the sheet fades in where it stands.
   const present = useEffectEvent(() => {
+    if (dismissing.current) return;
+    byScreen.current = false;
     hasPresented.current = true;
     fade.set(reduced ? 0 : 1);
     if (reduced) fade.set(withTiming(1, REDUCED_FADE));
@@ -461,13 +477,20 @@ const Actionsheet: React.FC<ActionsheetProps> = ({
 
   // Under Reduce Motion the sheet fades out, then goes at once.
   const leave = useEffectEvent(() => {
+    byScreen.current = true;
     if (!reduced) {
       fadeOut();
+      dismissing.current = true;
       ref.current?.dismiss(LEAVE);
       return;
     }
     fade.set(withTiming(0, REDUCED_FADE));
-    const timer = setTimeout(() => ref.current?.dismiss(), SHEET_MOTION.REDUCED_FADE_MS);
+    const timer = setTimeout(() => {
+      // A close that already reported leaves nothing to dismiss.
+      if (!hasPresented.current) return;
+      dismissing.current = true;
+      ref.current?.dismiss();
+    }, SHEET_MOTION.REDUCED_FADE_MS);
     return () => clearTimeout(timer);
   });
 
@@ -478,7 +501,7 @@ const Actionsheet: React.FC<ActionsheetProps> = ({
   useEffect(() => {
     if (isOpen) return present();
     if (hasPresented.current) return leave();
-  }, [isOpen]);
+  }, [isOpen, reopens]);
 
   const handleChange = useCallback(
     (index: number) => {
@@ -507,8 +530,10 @@ const Actionsheet: React.FC<ActionsheetProps> = ({
     [leftFrom, scrim, fadeOut, raise]
   );
 
+  // The screen hears once of each close it did not make itself.
   const handleDismiss = useCallback(() => {
     hasPresented.current = false;
+    dismissing.current = false;
     settled.current = false;
     setHeld(null);
     factor.set(0);
@@ -517,11 +542,16 @@ const Actionsheet: React.FC<ActionsheetProps> = ({
     leftFrom.set(null);
     setShown(false);
     setClosing(false);
-    onClose?.();
-  }, [leftFrom, onClose, factor, keyboardUp, leavingNow]);
+    const screenClosed = byScreen.current;
+    byScreen.current = false;
+    if (!screenClosed) onCloseNow.current?.();
+    // A reopen that came while this close ran goes up once it ends.
+    else if (openNow.current) setReopens((n) => n + 1);
+  }, [leftFrom, factor, keyboardUp, leavingNow]);
 
   const dismissOnCurve = useCallback(() => {
     fadeOut();
+    dismissing.current = true;
     ref.current?.dismiss(LEAVE);
   }, [fadeOut]);
 

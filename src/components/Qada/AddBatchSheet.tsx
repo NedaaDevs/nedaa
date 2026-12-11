@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -86,13 +86,6 @@ export const AddBatchSheet = ({ open, onClose, batch = null }: Props) => {
       setNote(batch?.notes ?? "");
     }
   }
-  // Set once the screen is told of this opening's close. gorhom calls the
-  // onClose it held while open once more after the sheet leaves.
-  const told = useRef(!open);
-  useEffect(() => {
-    told.current = !open;
-  }, [open]);
-
   const years = recentRamadanYears({ now, timezone, hijriDaysOffset });
   // An edited batch keeps its own Ramadan among the choices, however old.
   const own = editing?.ramadan_year;
@@ -101,11 +94,7 @@ export const AddBatchSheet = ({ open, onClose, batch = null }: Props) => {
   // Unchosen, the latest Ramadan that has begun names the batch.
   const naming = chosen ?? years[0];
 
-  const close = () => {
-    if (told.current) return;
-    told.current = true;
-    onClose();
-  };
+  const close = () => onClose();
 
   // A batch already changed since the sheet opened refuses the edit; the sheet
   // closes, so opening it again shows the batch as it now is.

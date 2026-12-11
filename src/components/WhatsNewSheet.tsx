@@ -28,9 +28,6 @@ const WhatsNewSheet = () => {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const presented = useRef(false);
-  // Navigate actions mark only their own entry; the rest of the wave returns
-  // on a later launch instead of being swept as seen.
-  const navigating = useRef(false);
   const { entries, allEntries, shouldPresent, markSeen } = useWhatsNew();
   const openRequests = useWhatsNewSheetStore((s) => s.openRequests);
   const clearOpener = useWhatsNewSheetStore((s) => s.clearOpener);
@@ -72,11 +69,11 @@ const WhatsNewSheet = () => {
     (entry: WhatsNewEntry) => {
       if (entry.action.type !== WHATS_NEW_ACTION.NAVIGATE) return;
       markSeen([entry.id]);
-      navigating.current = true;
       setOpen(false);
+      clearOpener();
       router.push(entry.action.route);
     },
-    [markSeen, router]
+    [markSeen, router, clearOpener]
   );
 
   // Enable / Not now settle a row in place; the sheet stays open.
@@ -92,10 +89,6 @@ const WhatsNewSheet = () => {
   const handleClose = useCallback(() => {
     setOpen(false);
     clearOpener();
-    if (navigating.current) {
-      navigating.current = false;
-      return;
-    }
     markSeen(shownEntries.map((e) => e.id));
   }, [markSeen, shownEntries, clearOpener]);
 
@@ -125,7 +118,7 @@ const WhatsNewSheet = () => {
             size="lg"
             width="100%"
             marginTop="$1"
-            onPress={() => setOpen(false)}
+            onPress={handleClose}
             accessibilityLabel={t("whatsNew.done")}>
             <Button.Text>{t("whatsNew.done")}</Button.Text>
           </Button>

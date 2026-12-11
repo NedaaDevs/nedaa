@@ -448,6 +448,19 @@ describe("AthkarFocusScreen", () => {
       expect(screen.getByTestId(SESSION_DONE_ID, hidden)).toBeOnTheScreen();
     });
 
+    // A new day takes the finish away, and the list with it.
+    it("keeps the list shut when the session is finished again", async () => {
+      seed({ counts: allDone });
+      await renderFocus();
+      await userEvent.press(seeAll());
+      await act(async () => seed());
+
+      await act(async () => seed({ counts: allDone }));
+
+      expect(screen.getByTestId(SESSION_DONE_ID)).toBeOnTheScreen();
+      expect(screen.queryAllByTestId(SESSION_LIST_PART.ROW, hidden)).toHaveLength(0);
+    });
+
     it("takes back the last count of a session that ends here, back to the dhikr", async () => {
       await finishHere();
       await userEvent.press(undoLast()!);
