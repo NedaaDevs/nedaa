@@ -13,6 +13,7 @@ import {
 } from "@/constants/Athkar";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { AppLocale } from "@/enums/app";
+import { RESET_FINISH, type ResetFinish } from "@/enums/athkar";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
@@ -38,21 +39,42 @@ jest.mock("react-native-safe-area-context", () =>
 );
 // The real stores open SQLite and reach the notification scheduler.
 jest.mock("@/stores/notification", () => ({ useNotificationStore: () => mockReminders }));
-const mockResetProgress = jest.fn(async () => {});
+const mockResetProgress = jest.fn(async (_finish?: ResetFinish) => {});
+// The day's finishes and the streak's pause, set per test.
+const mockDay = { morning: false, evening: false, paused: false };
 const mockPeriod: { current: AthkarState["currentType"] } = { current: ATHKAR_TYPE.MORNING };
 const mockGroupOrder: { current: AthkarGroupOrder } = { current: DEFAULT_ATHKAR_GROUP_ORDER };
 const mockSetGroupOrder = jest.fn((order: AthkarGroupOrder) => {
   mockGroupOrder.current = order;
 });
+// Whether giving the finish back would move the streak, set per test.
+const mockCredit: { held: boolean | Error | Promise<boolean>; crediting: number | null } = {
+  held: true,
+  crediting: null,
+};
+jest.mock("@/services/athkar-db", () => ({
+  AthkarDB: {
+    holdsStreakCredit: async () => {
+      const held = await mockCredit.held;
+      if (held instanceof Error) throw held;
+      return held;
+    },
+  },
+}));
 jest.mock("@/stores/athkar", () => ({
   useAthkarStore: () => ({
     settings: { showStreak: false, showTranslation: false, groupOrder: mockGroupOrder.current },
     shortVersion: false,
     currentType: mockPeriod.current,
-    resetProgress: () => mockResetProgress(),
+    todayCompleted: { morning: mockDay.morning, evening: mockDay.evening },
+    progressDay: 20261118,
+    streakCrediting: mockCredit.crediting,
+    streak: { isPaused: mockDay.paused },
+    resetProgress: (finish?: ResetFinish) => mockResetProgress(finish),
     setGroupOrder: (order: AthkarGroupOrder) => mockSetGroupOrder(order),
   }),
 }));
+const user = () => userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
 // The choice's sliding mark is reanimated, which cannot load under jest.
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 // The fill is reanimated, which cannot load under jest; it is drawing only.
@@ -265,7 +287,7 @@ describe("Athkar settings reset", () => {
   afterEach(() => jest.useRealTimers());
 
   const hold = (ms: number) =>
-    userEvent.setup({ advanceTimers: jest.advanceTimersByTime }).longPress(reset(), {
+    user().longPress(reset(), {
       duration: ms,
     });
 
@@ -313,6 +335,179 @@ describe("Athkar settings reset", () => {
     expect(
       screen.getByText(t("a11y.athkar.holdToResetHint"), { includeHiddenElements: true })
     ).toBeOnTheScreen();
+  });
+});
+
+describe("Athkar settings reset of a finished session", () => {
+  // The row reads its label, then the streak line when it shows one.
+  const label = () =>
+    new RegExp(
+      `^${t("athkar.session.resetKeep.label.morning").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`
+    );
+  const keep = () =>
+    screen.getByRole("switch", {
+      name: label(),
+    });
+  const reset = () => screen.getByRole("button", { name: t("common.resetDailyProgress") });
+  const hold = () =>
+    user().longPress(reset(), {
+      duration: HOLD.DEFAULT_MS + HOLD.TICK_MS / 10,
+    });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.useFakeTimers();
+    Object.assign(mockDay, { morning: true, evening: false, paused: false });
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+    Object.assign(mockDay, { morning: false, evening: false, paused: false });
+    Object.assign(mockCredit, { held: true, crediting: null });
+  });
+
+  it("offers no choice while the session is unfinished", async () => {
+    mockDay.morning = false;
+    await renderWithTheme(<Settings />);
+
+    expect(screen.queryByRole("switch", { name: label() })).toBeNull();
+    await hold();
+    expect(mockResetProgress).toHaveBeenCalledWith(undefined);
+  });
+
+  it("keeps the finish by default, and again after the screen opens anew", async () => {
+    const first = await renderWithTheme(<Settings />);
+    expect(keep()).toBeChecked();
+    await user().press(keep());
+    expect(keep()).not.toBeChecked();
+    await first.unmount();
+
+    await renderWithTheme(<Settings />);
+    expect(keep()).toBeChecked();
+    await hold();
+    expect(mockResetProgress).toHaveBeenCalledWith(RESET_FINISH.KEEP);
+  });
+
+  it("gives the finish back when the switch is off", async () => {
+    await renderWithTheme(<Settings />);
+    await user().press(keep());
+    await hold();
+
+    expect(mockResetProgress).toHaveBeenCalledWith(RESET_FINISH.GIVE_BACK);
+  });
+
+  it("says nothing of the streak with only this session finished", async () => {
+    await renderWithTheme(<Settings />);
+
+    expect(screen.queryByText(t("athkar.session.resetKeep.streakStays"))).toBeNull();
+    expect(screen.queryByText(t("athkar.session.resetKeep.streakLeaves"))).toBeNull();
+  });
+
+  it("says what the switch does to the streak when the day counts", async () => {
+    mockDay.evening = true;
+    await renderWithTheme(<Settings />);
+    expect(screen.getByText(t("athkar.session.resetKeep.streakStays"))).toBeOnTheScreen();
+
+    await user().press(keep());
+    expect(screen.getByText(t("athkar.session.resetKeep.streakLeaves"))).toBeOnTheScreen();
+  });
+
+  it.each([
+    [true, "athkar.session.resetKeep.streakLeaves"],
+    [false, "athkar.session.resetKeep.streakUnchanged"],
+  ] as const)("follows the day's credit alone, paused or not: held %s", async (held, line) => {
+    Object.assign(mockDay, { evening: true, paused: true });
+    mockCredit.held = held;
+    await renderWithTheme(<Settings />);
+    await user().press(keep());
+
+    expect(await screen.findByText(t(line))).toBeOnTheScreen();
+  });
+
+  it("says the streak stays when the day holds no credit to give back", async () => {
+    mockDay.evening = true;
+    mockCredit.held = false;
+    await renderWithTheme(<Settings />);
+    await user().press(keep());
+
+    expect(
+      await screen.findByText(t("athkar.session.resetKeep.streakUnchanged"))
+    ).toBeOnTheScreen();
+    expect(screen.queryByText(t("athkar.session.resetKeep.streakLeaves"))).toBeNull();
+  });
+
+  it("reads the day's credit again once its write lands", async () => {
+    mockDay.evening = true;
+    mockCredit.held = false;
+    const { rerender } = await renderWithTheme(<Settings />);
+    await user().press(keep());
+    const unchanged = t("athkar.session.resetKeep.streakUnchanged");
+    expect(await screen.findByText(unchanged)).toBeOnTheScreen();
+
+    mockCredit.crediting = 20261118;
+    await rerender(<Settings />);
+    // The read after the write has not landed yet.
+    let land!: (held: boolean) => void;
+    const read = new Promise<boolean>((resolve) => (land = resolve));
+    Object.assign(mockCredit, { crediting: null, held: read });
+    await rerender(<Settings />);
+    expect(screen.getByText(t("athkar.session.resetKeep.streakLeaves"))).toBeOnTheScreen();
+
+    await act(async () => land(false));
+    expect(await screen.findByText(unchanged)).toBeOnTheScreen();
+  });
+
+  it("counts a finish whose credit is still being written as credited", async () => {
+    mockDay.evening = true;
+    Object.assign(mockCredit, { held: false, crediting: 20261118 });
+    await renderWithTheme(<Settings />);
+    await user().press(keep());
+    await act(async () => jest.advanceTimersByTimeAsync(100));
+
+    expect(screen.getByText(t("athkar.session.resetKeep.streakLeaves"))).toBeOnTheScreen();
+    expect(screen.queryByText(t("athkar.session.resetKeep.streakUnchanged"))).toBeNull();
+  });
+
+  it("warns the day may leave the streak when the credit cannot be read", async () => {
+    mockDay.evening = true;
+    mockCredit.held = new Error("db closed");
+    await renderWithTheme(<Settings />);
+    await user().press(keep());
+    await act(async () => jest.advanceTimersByTimeAsync(100));
+
+    expect(screen.getByText(t("athkar.session.resetKeep.streakLeaves"))).toBeOnTheScreen();
+  });
+
+  it("tells a screen reader's person the same outcome the switch chose", async () => {
+    mockDay.evening = true;
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    const message = (...keys: Parameters<typeof t>[0][]) => keys.map((k) => t(k)).join(" ");
+    await renderWithTheme(<Settings />);
+
+    await act(async () => fireEvent(reset(), "accessibilityTap"));
+    expect(alert).toHaveBeenLastCalledWith(
+      t("common.resetDailyProgress"),
+      message(
+        "athkar.session.resetMessage.morning",
+        "athkar.session.resetKeep.kept.morning",
+        "athkar.session.resetKeep.streakStays"
+      ),
+      expect.any(Array)
+    );
+
+    await user().press(keep());
+    await act(async () => fireEvent(reset(), "accessibilityTap"));
+    expect(alert).toHaveBeenLastCalledWith(
+      t("common.resetDailyProgress"),
+      message(
+        "athkar.session.resetMessage.morning",
+        "athkar.session.resetKeep.removed.morning",
+        "athkar.session.resetKeep.streakLeaves"
+      ),
+      expect.any(Array)
+    );
+    const buttons = alert.mock.calls.at(-1)?.[2] ?? [];
+    await act(async () => buttons.find((b) => b.style !== "cancel")?.onPress?.());
+    expect(mockResetProgress).toHaveBeenCalledWith(RESET_FINISH.GIVE_BACK);
   });
 });
 

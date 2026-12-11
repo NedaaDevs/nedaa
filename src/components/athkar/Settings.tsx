@@ -1,6 +1,6 @@
 import type { ParseKeys } from "i18next";
 import { useTranslation } from "react-i18next";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Card } from "@/components/ui/card";
@@ -23,11 +23,13 @@ import { NotificationAccessCallout } from "@/components/NotificationAccessCallou
 import TimePicker from "@/components/TimePicker";
 
 // Store
+import { AthkarDB } from "@/services/athkar-db";
 import { useAthkarStore } from "@/stores/athkar";
 import { useNotificationStore } from "@/stores/notification";
 
 // Constants
 import { ATHKAR_GROUP_ORDERS, ATHKAR_TYPE } from "@/constants/Athkar";
+import { RESET_FINISH } from "@/enums/athkar";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 
 // Types
@@ -38,6 +40,8 @@ import { useClockTime } from "@/hooks/useClockTime";
 import { useNotificationAccess } from "@/hooks/useNotificationAccess";
 
 // Utils
+import { AppLogger } from "@/utils/appLogger";
+import { asError } from "@/utils/asError";
 import { deviceTimeZone } from "@/utils/date";
 
 // The two reminders, each with its own time.
@@ -47,6 +51,22 @@ const RESET_MESSAGE = {
   [ATHKAR_TYPE.MORNING]: "athkar.session.resetMessage.morning",
   [ATHKAR_TYPE.EVENING]: "athkar.session.resetMessage.evening",
 } as const satisfies Record<AthkarState["currentType"], ParseKeys>;
+
+const log = AppLogger.create("athkar");
+
+// A finished session's reset: the switch, and what the dialog adds to the message.
+const RESET_KEEP = {
+  [ATHKAR_TYPE.MORNING]: {
+    label: "athkar.session.resetKeep.label.morning",
+    kept: "athkar.session.resetKeep.kept.morning",
+    removed: "athkar.session.resetKeep.removed.morning",
+  },
+  [ATHKAR_TYPE.EVENING]: {
+    label: "athkar.session.resetKeep.label.evening",
+    kept: "athkar.session.resetKeep.kept.evening",
+    removed: "athkar.session.resetKeep.removed.evening",
+  },
+} as const satisfies Record<AthkarState["currentType"], Record<string, ParseKeys>>;
 
 type Props = {
   /** Scrolls with the settings, above them. */
@@ -68,7 +88,60 @@ const Settings = ({ header }: Props) => {
     toggleShortVersion,
     setGroupOrder,
     resetProgress,
+    todayCompleted,
+    progressDay,
+    streakCrediting,
   } = useAthkarStore();
+  // On by default each time the screen opens; never saved.
+  const [keepFinish, setKeepFinish] = useState(true);
+  const finished = todayCompleted[currentType];
+  // The streak credits a day once both sessions finish.
+  const dayCounts = todayCompleted.morning && todayCompleted.evening;
+  // A day finished before credits were kept gives its finish back, not the day.
+  // Unread, still being written or unreadable, the day counts as credited.
+  const [dayHoldsCredit, setDayHoldsCredit] = useState(true);
+  const creditHeld = dayHoldsCredit || streakCrediting === progressDay;
+  useEffect(() => {
+    if (!dayCounts || progressDay === null || streakCrediting === progressDay) return;
+    let live = true;
+    const day = progressDay;
+    void (async () => {
+      let held = true;
+      try {
+        held = await AthkarDB.holdsStreakCredit(day);
+      } catch (error) {
+        log.e("Settings", "the streak credit could not be read", asError(error));
+      }
+      if (live) setDayHoldsCredit(held);
+    })();
+    return () => {
+      live = false;
+      // The next read starts over as credited until it lands.
+      setDayHoldsCredit(true);
+    };
+  }, [dayCounts, progressDay, streakCrediting]);
+  const streakLine = !dayCounts
+    ? undefined
+    : t(
+        keepFinish
+          ? "athkar.session.resetKeep.streakStays"
+          : creditHeld
+            ? "athkar.session.resetKeep.streakLeaves"
+            : "athkar.session.resetKeep.streakUnchanged"
+      );
+  const resetMessage = finished
+    ? [
+        t(RESET_MESSAGE[currentType]),
+        t(keepFinish ? RESET_KEEP[currentType].kept : RESET_KEEP[currentType].removed),
+        streakLine,
+      ]
+        .filter(Boolean)
+        .join(" ")
+    : t(RESET_MESSAGE[currentType]);
+  const onReset = () =>
+    void resetProgress(
+      finished ? (keepFinish ? RESET_FINISH.KEEP : RESET_FINISH.GIVE_BACK) : undefined
+    );
 
   const { morningNotification, eveningNotification, updateAthkarNotificationSetting } =
     useNotificationStore();
@@ -212,13 +285,22 @@ const Settings = ({ header }: Props) => {
                 <Text size="sm" color="$muted">
                   {t(RESET_MESSAGE[currentType])}
                 </Text>
+                {finished && (
+                  <SwitchGroup
+                    variant={LIST_ROW_VARIANT.PLAIN}
+                    label={t(RESET_KEEP[currentType].label)}
+                    summary={streakLine}
+                    value={keepFinish}
+                    onValueChange={setKeepFinish}
+                  />
+                )}
                 <HoldToConfirm
                   label={t("common.resetDailyProgress")}
                   icon={RotateCcw}
-                  onConfirm={() => void resetProgress()}
+                  onConfirm={onReset}
                   screenReaderConfirm={{
                     title: t("common.resetDailyProgress"),
-                    message: t(RESET_MESSAGE[currentType]),
+                    message: resetMessage,
                     confirmLabel: t("athkar.myAthkar.reset"),
                     cancelLabel: t("common.cancel"),
                   }}

@@ -8,17 +8,22 @@ import { getDirectory } from "@/services/db";
 import { dateToInt, timeZonedNow } from "@/utils/date";
 import { daysBetweenDateInts } from "@/utils/streak";
 import { AppLogger } from "@/utils/appLogger";
+import { asError } from "@/utils/asError";
 import { createSerializedDatabase } from "@/utils/serializedDatabase";
 
 // Services
 import { initializeDailyItemsCore } from "@/services/athkar-daily-init";
 
 // Constants
-import { ATHKAR_TYPE } from "@/constants/Athkar";
+import { ATHKAR_TYPE, isAthkarSession } from "@/constants/Athkar";
+import { RESET_FINISH, type ResetFinish } from "@/enums/athkar";
 import {
   ATHKAR_STREAK_TABLE,
   ATHKAR_COMPLETED_DAYS_TABLE,
   ATHKAR_DAILY_ITEMS_TABLE,
+  ATHKAR_STREAK_CREDITS_TABLE,
+  ATHKAR_PENDING_TAKEBACKS_TABLE,
+  ATHKAR_KEPT_FINISHES_TABLE,
   ATHKAR_AUDIO_DOWNLOADS_TABLE,
   ATHKAR_DB_NAME,
   MY_ATHKAR_TABLE,
@@ -213,6 +218,37 @@ const setupSchema = async (db: SQLite.SQLiteDatabase): Promise<void> => {
 
     // Handle migration from old schema if needed
     await migrateCompletedDaysTable(db);
+
+    // The streak each day's credit replaced, for an undo to give back.
+    await db.execAsync(
+      `CREATE TABLE IF NOT EXISTS ${ATHKAR_STREAK_CREDITS_TABLE} (
+        date INTEGER PRIMARY KEY,
+        prev_current_streak INTEGER NOT NULL,
+        prev_longest_streak INTEGER NOT NULL,
+        prev_last_streak_date INTEGER NULL,
+        created_at TEXT NOT NULL
+      );`
+    );
+
+    // An undone finish waiting to be taken back; kept until it is.
+    await db.execAsync(
+      `CREATE TABLE IF NOT EXISTS ${ATHKAR_PENDING_TAKEBACKS_TABLE} (
+        date INTEGER NOT NULL,
+        session TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (date, session)
+      );`
+    );
+
+    // A finish a reset kept: an undo of the next reading cannot take it back.
+    await db.execAsync(
+      `CREATE TABLE IF NOT EXISTS ${ATHKAR_KEPT_FINISHES_TABLE} (
+        date INTEGER NOT NULL,
+        session TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (date, session)
+      );`
+    );
 
     // Create indexes for faster queries
     await db.execAsync(
@@ -541,7 +577,19 @@ const getSessionItems = (
   session: "morning" | "evening"
 ): Promise<AthkarDailyItem[]> => sdb.run((db) => getSessionItemsWith(db, dateInt, session));
 
-// Writes one dhikr's count for a day. A day with no row for it gets one; a stored target stays.
+const completedColumn = (session: AthkarSessionType) =>
+  session === ATHKAR_TYPE.MORNING ? "morning_completed_at" : "evening_completed_at";
+
+const sessionOfThikr = (thikrId: string): AthkarSessionType | null => {
+  if (thikrId.endsWith(`-${ATHKAR_TYPE.MORNING}`)) return ATHKAR_TYPE.MORNING;
+  if (thikrId.endsWith(`-${ATHKAR_TYPE.EVENING}`)) return ATHKAR_TYPE.EVENING;
+  return null;
+};
+
+/**
+ * Writes one dhikr's count for a day. A day with no row for it gets one; a stored target stays.
+ * A count taken below its target in a finished session stores a take-back with it.
+ */
 const updateAthkarCount = (
   dateInt: number,
   thikrId: string,
@@ -553,15 +601,33 @@ const updateAthkarCount = (
       const tz = locationStore.getState().locationDetails.timezone;
       const now = timeZonedNow(tz).toISOString();
 
-      await db.runAsync(
-        `INSERT INTO ${ATHKAR_DAILY_ITEMS_TABLE}
-           (date, thikr_id, current_count, total_count, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT(date, thikr_id) DO UPDATE SET
-           current_count = excluded.current_count,
-           updated_at = excluded.updated_at;`,
-        [dateInt, thikrId, currentCount, totalCount, now, now]
-      );
+      await db.withTransactionAsync(async () => {
+        const stored = await db.getFirstAsync<{ current_count: number; total_count: number }>(
+          `SELECT current_count, total_count FROM ${ATHKAR_DAILY_ITEMS_TABLE}
+           WHERE date = ? AND thikr_id = ?;`,
+          [dateInt, thikrId]
+        );
+        await db.runAsync(
+          `INSERT INTO ${ATHKAR_DAILY_ITEMS_TABLE}
+             (date, thikr_id, current_count, total_count, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(date, thikr_id) DO UPDATE SET
+             current_count = excluded.current_count,
+             updated_at = excluded.updated_at;`,
+          [dateInt, thikrId, currentCount, totalCount, now, now]
+        );
+        const session = sessionOfThikr(thikrId);
+        const undone =
+          stored && stored.current_count >= stored.total_count && currentCount < stored.total_count;
+        if (!session || !undone) return;
+        // Only an undo of a finish: a day that just reads unfinished stays.
+        await db.runAsync(
+          `INSERT OR IGNORE INTO ${ATHKAR_PENDING_TAKEBACKS_TABLE} (date, session, created_at)
+           SELECT ?, ?, ? FROM ${ATHKAR_COMPLETED_DAYS_TABLE}
+           WHERE date = ? AND ${completedColumn(session)} IS NOT NULL;`,
+          [dateInt, session, now, dateInt]
+        );
+      });
 
       return true;
     } catch (error) {
@@ -574,28 +640,104 @@ const updateAthkarCount = (
     }
   });
 
-// Reset all counts for a specific session (morning/evening)
-const resetSessionCounts = (dateInt: number, session: "morning" | "evening"): Promise<boolean> =>
+/**
+ * Takes back a session's finish: its completion, the day's credit if it still
+ * holds the streak, and its pending row. The caller holds the transaction.
+ */
+const takeBackWith = async (
+  db: SQLite.SQLiteDatabase,
+  dateInt: number,
+  session: AthkarSessionType,
+  now: string
+) => {
+  await db.runAsync(
+    `UPDATE ${ATHKAR_COMPLETED_DAYS_TABLE}
+     SET ${completedColumn(session)} = NULL, updated_at = ?
+     WHERE date = ?;`,
+    [now, dateInt]
+  );
+  // Only the credit this day made is given back, once, to a streak not broken.
+  await db.runAsync(
+    `UPDATE ${ATHKAR_STREAK_TABLE}
+     SET (current_streak, longest_streak, last_streak_date) = (
+           SELECT prev_current_streak, prev_longest_streak, prev_last_streak_date
+           FROM ${ATHKAR_STREAK_CREDITS_TABLE} WHERE date = ?),
+         updated_at = ?
+     WHERE id = 1 AND last_streak_date = ? AND current_streak > 0
+       AND EXISTS (SELECT 1 FROM ${ATHKAR_STREAK_CREDITS_TABLE} WHERE date = ?);`,
+    [dateInt, now, dateInt, dateInt]
+  );
+  await db.runAsync(`DELETE FROM ${ATHKAR_STREAK_CREDITS_TABLE} WHERE date = ?;`, [dateInt]);
+  await db.runAsync(
+    `DELETE FROM ${ATHKAR_PENDING_TAKEBACKS_TABLE} WHERE date = ? AND session = ?;`,
+    [dateInt, session]
+  );
+};
+
+/** Whether a give-back on this day moves the streak, as takeBackWith would. */
+const holdsStreakCredit = (dateInt: number): Promise<boolean> =>
+  sdb.run(async (db) => {
+    const row = await db.getFirstAsync<{ held: number }>(
+      `SELECT EXISTS (
+         SELECT 1 FROM ${ATHKAR_STREAK_TABLE} s
+         JOIN ${ATHKAR_STREAK_CREDITS_TABLE} c ON c.date = s.last_streak_date
+         WHERE s.id = 1 AND s.last_streak_date = ? AND s.current_streak > 0
+       ) AS held;`,
+      [dateInt]
+    );
+    return row?.held === 1;
+  });
+
+/**
+ * Zeroes a session's counts. A finished session keeps its finish and the
+ * day's credit, or gives both back; an unfinished one has none to keep.
+ */
+const resetSessionCounts = (
+  dateInt: number,
+  session: AthkarSessionType,
+  finish: ResetFinish
+): Promise<boolean> =>
   sdb.run(async (db) => {
     try {
       const tz = locationStore.getState().locationDetails.timezone;
       const now = timeZonedNow(tz).toISOString();
+      const column = completedColumn(session);
 
-      await db.runAsync(
-        `UPDATE ${ATHKAR_DAILY_ITEMS_TABLE}
-         SET current_count = 0, updated_at = ?
-         WHERE date = ? AND thikr_id LIKE ?;`,
-        [now, dateInt, `%-${session}`]
-      );
-
-      // Also reset completion status
-      const columnName = session === "morning" ? "morning_completed_at" : "evening_completed_at";
-      await db.runAsync(
-        `UPDATE ${ATHKAR_COMPLETED_DAYS_TABLE}
-         SET ${columnName} = NULL, updated_at = ?
-         WHERE date = ?;`,
-        [now, dateInt]
-      );
+      await db.withTransactionAsync(async () => {
+        await db.runAsync(
+          `UPDATE ${ATHKAR_DAILY_ITEMS_TABLE}
+           SET current_count = 0, updated_at = ?
+           WHERE date = ? AND thikr_id LIKE ?;`,
+          [now, dateInt, `%-${session}`]
+        );
+        const day = await db.getFirstAsync<Record<string, string | null>>(
+          `SELECT ${column} FROM ${ATHKAR_COMPLETED_DAYS_TABLE} WHERE date = ?;`,
+          [dateInt]
+        );
+        if (day?.[column] && finish === RESET_FINISH.KEEP) {
+          // A later undo here belongs to the next reader, not to this finish.
+          await db.runAsync(
+            `INSERT OR IGNORE INTO ${ATHKAR_KEPT_FINISHES_TABLE} (date, session, created_at)
+             VALUES (?, ?, ?);`,
+            [dateInt, session, now]
+          );
+          return;
+        }
+        await db.runAsync(
+          `DELETE FROM ${ATHKAR_KEPT_FINISHES_TABLE} WHERE date = ? AND session = ?;`,
+          [dateInt, session]
+        );
+        if (day?.[column]) {
+          await takeBackWith(db, dateInt, session, now);
+          return;
+        }
+        await db.runAsync(
+          `UPDATE ${ATHKAR_COMPLETED_DAYS_TABLE}
+           SET ${column} = NULL, updated_at = ?
+           WHERE date = ?;`,
+          [now, dateInt]
+        );
+      });
 
       return true;
     } catch (error) {
@@ -604,52 +746,62 @@ const resetSessionCounts = (dateInt: number, session: "morning" | "evening"): Pr
     }
   });
 
+export type TakenBack = { date: number; session: AthkarSessionType };
+
 /**
- * Takes back a session's finish in one transaction: its completion, and the
- * day's streak credit when `before` is the streak from just before it.
+ * Runs every stored take-back in one transaction. One whose session is
+ * finished again in the stored counts is dropped. Returns what was taken back,
+ * or null on an error, which leaves every row for the next run.
  */
-const uncreditSession = (
-  dateInt: number,
-  session: AthkarSessionType,
-  before: StreakBefore | null
-): Promise<boolean> =>
+const runPendingTakebacks = (): Promise<TakenBack[] | null> =>
   sdb.run(async (db) => {
     try {
       const tz = locationStore.getState().locationDetails.timezone;
       const now = timeZonedNow(tz).toISOString();
-      const columnName =
-        session === ATHKAR_TYPE.MORNING ? "morning_completed_at" : "evening_completed_at";
+      const pending = await db.getAllAsync<TakenBack>(
+        `SELECT date, session FROM ${ATHKAR_PENDING_TAKEBACKS_TABLE} ORDER BY date;`
+      );
+      const taken: TakenBack[] = [];
       await db.withTransactionAsync(async () => {
-        await db.runAsync(
-          `UPDATE ${ATHKAR_COMPLETED_DAYS_TABLE}
-           SET ${columnName} = NULL, updated_at = ?
-           WHERE date = ?;`,
-          [now, dateInt]
-        );
-        if (!before) return;
-        // Only the credit this day made is given back.
-        await db.runAsync(
-          `UPDATE ${ATHKAR_STREAK_TABLE}
-           SET current_streak = ?, longest_streak = ?, last_streak_date = ?, updated_at = ?
-           WHERE id = 1 AND last_streak_date = ?;`,
-          [before.currentStreak, before.longestStreak, before.lastStreakDate, now, dateInt]
-        );
+        for (const { date, session } of pending) {
+          const known = isAthkarSession(session);
+          const kept = await db.getFirstAsync(
+            `SELECT 1 FROM ${ATHKAR_KEPT_FINISHES_TABLE} WHERE date = ? AND session = ?;`,
+            [date, session]
+          );
+          const open = await db.getFirstAsync<{ open: number; total: number }>(
+            `SELECT COUNT(*) AS total,
+                    COALESCE(SUM(current_count < total_count), 0) AS open
+             FROM ${ATHKAR_DAILY_ITEMS_TABLE}
+             WHERE date = ? AND thikr_id LIKE ?;`,
+            [date, `%-${session}`]
+          );
+          if (!known || kept || (open && open.total > 0 && open.open === 0)) {
+            await db.runAsync(
+              `DELETE FROM ${ATHKAR_PENDING_TAKEBACKS_TABLE} WHERE date = ? AND session = ?;`,
+              [date, session]
+            );
+            continue;
+          }
+          await takeBackWith(db, date, session, now);
+          taken.push({ date, session });
+        }
       });
-      return true;
+      return taken;
     } catch (error) {
       log.e(
         "DB",
-        "uncreditSession failed",
+        "runPendingTakebacks failed",
         error instanceof Error ? error : new Error(String(error))
       );
-      return false;
+      return null;
     }
   });
 
 // Check if a session is completed and mark it
 const checkAndMarkSessionComplete = (
   dateInt: number,
-  session: "morning" | "evening"
+  session: AthkarSessionType
 ): Promise<boolean> =>
   sdb.run(async (db) => {
     try {
@@ -664,7 +816,13 @@ const checkAndMarkSessionComplete = (
       if (allCompleted) {
         const tz = locationStore.getState().locationDetails.timezone;
         const now = timeZonedNow(tz).toISOString();
-        const columnName = session === "morning" ? "morning_completed_at" : "evening_completed_at";
+        const columnName = completedColumn(session);
+
+        // A finish made again keeps its credit: nothing is left to take back.
+        await db.runAsync(
+          `DELETE FROM ${ATHKAR_PENDING_TAKEBACKS_TABLE} WHERE date = ? AND session = ?;`,
+          [dateInt, session]
+        );
 
         // Check if already marked as completed
         const completedDay = await db.getFirstAsync(
@@ -691,43 +849,35 @@ const checkAndMarkSessionComplete = (
   });
 
 // Check if morning/evening is completed for a day
-const isSessionCompleted = (dateInt: number, session: "morning" | "evening"): Promise<boolean> =>
+/** Whether a session of a day is finished, or null when the read fails. */
+const isSessionCompleted = (dateInt: number, session: AthkarSessionType): Promise<boolean | null> =>
   sdb.run(async (db) => {
     try {
-      const columnName = session === "morning" ? "morning_completed_at" : "evening_completed_at";
-      const result: any = await db.getFirstAsync(
+      const columnName = completedColumn(session);
+      const result = await db.getFirstAsync<Record<string, string | null>>(
         `SELECT ${columnName} FROM ${ATHKAR_COMPLETED_DAYS_TABLE} WHERE date = ?;`,
         [dateInt]
       );
-
-      return result && result[columnName] !== null;
+      return result !== null && result[columnName] !== null;
     } catch (error) {
-      console.error("Error checking session completion:", error);
-      return false;
+      log.e("DB", "the session's finish could not be read", asError(error));
+      return null;
     }
   });
 
-// Check if both sessions are completed for streak calculation
+/** Whether both sessions of a day are finished; a failed read rejects. */
 const areBothSessionsCompleted = (dateInt: number): Promise<boolean> =>
   sdb.run(async (db) => {
-    try {
-      const result = await db.getFirstAsync(
-        `SELECT morning_completed_at, evening_completed_at
-         FROM ${ATHKAR_COMPLETED_DAYS_TABLE}
-         WHERE date = ?;`,
-        [dateInt]
-      );
-
-      if (!result) return false;
-
-      const completedDay = result as any;
-      return (
-        completedDay.morning_completed_at !== null && completedDay.evening_completed_at !== null
-      );
-    } catch (error) {
-      console.error("Error checking both sessions completion:", error);
-      return false;
-    }
+    const day = await db.getFirstAsync<{
+      morning_completed_at: string | null;
+      evening_completed_at: string | null;
+    }>(
+      `SELECT morning_completed_at, evening_completed_at
+       FROM ${ATHKAR_COMPLETED_DAYS_TABLE}
+       WHERE date = ?;`,
+      [dateInt]
+    );
+    return day !== null && day.morning_completed_at !== null && day.evening_completed_at !== null;
   });
 
 // Update total counts for existing items (used when shortVersion changes)
@@ -797,6 +947,14 @@ const cleanOldData = (daysToKeep: number = 5): Promise<boolean> =>
         await db.runAsync(`DELETE FROM ${ATHKAR_COMPLETED_DAYS_TABLE} WHERE date < ?;`, [
           cutoffDateInt,
         ]);
+        // A take-back not yet run keeps its row and the day's credit.
+        for (const table of [ATHKAR_STREAK_CREDITS_TABLE, ATHKAR_KEPT_FINISHES_TABLE]) {
+          await db.runAsync(
+            `DELETE FROM ${table} WHERE date < ?
+               AND date NOT IN (SELECT date FROM ${ATHKAR_PENDING_TAKEBACKS_TABLE});`,
+            [cutoffDateInt]
+          );
+        }
       });
 
       console.log(`[Athkar-DB] Cleaned data older than ${cutoffDate.toDateString()}`);
@@ -882,13 +1040,6 @@ const getWidgetSnapshotData = (dateInt: number): Promise<AthkarWidgetSnapshotDat
   sdb.run((db) => getWidgetSnapshotDataWith(db, dateInt));
 
 // Update streak when both sessions are completed
-/** The streak as it stood before a day's credit, for an undo to give back. */
-export type StreakBefore = {
-  currentStreak: number;
-  longestStreak: number;
-  lastStreakDate: number | null;
-};
-
 const updateStreakForDay = (
   dateInt: number
 ): Promise<{
@@ -896,7 +1047,6 @@ const updateStreakForDay = (
   currentStreak: number;
   longestStreak: number;
   alreadyCompleted?: boolean;
-  before?: StreakBefore;
 } | null> =>
   sdb.run(async (db) => {
     try {
@@ -978,17 +1128,24 @@ const updateStreakForDay = (
              WHERE id = 1;`,
             [newCurrentStreak, newLongestStreak, dateInt, now]
           );
+          await db.runAsync(
+            `INSERT OR REPLACE INTO ${ATHKAR_STREAK_CREDITS_TABLE}
+               (date, prev_current_streak, prev_longest_streak, prev_last_streak_date, created_at)
+             VALUES (?, ?, ?, ?, ?);`,
+            [
+              dateInt,
+              streakData.current_streak,
+              streakData.longest_streak,
+              streakData.last_streak_date,
+              now,
+            ]
+          );
 
           result = {
             success: true,
             currentStreak: newCurrentStreak,
             longestStreak: newLongestStreak,
             alreadyCompleted: false,
-            before: {
-              currentStreak: streakData.current_streak,
-              longestStreak: streakData.longest_streak,
-              lastStreakDate: streakData.last_streak_date,
-            },
           };
         }
       });
@@ -1480,7 +1637,7 @@ export const AthkarDB = {
   getSessionItems,
   updateAthkarCount,
   resetSessionCounts,
-  uncreditSession,
+  runPendingTakebacks,
   checkAndMarkSessionComplete,
   isSessionCompleted,
   areBothSessionsCompleted,
@@ -1492,6 +1649,7 @@ export const AthkarDB = {
   resetCurrentStreak,
   updateStreakSettings,
   validateStreakForToday,
+  holdsStreakCredit,
 
   // Audio downloads
   insertAudioDownload,

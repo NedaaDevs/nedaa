@@ -1,11 +1,12 @@
-import { ATHKAR_TYPE, type AthkarGroupOrder } from "@/constants/Athkar";
+import { ATHKAR_TYPE, type ATHKAR_SESSIONS, type AthkarGroupOrder } from "@/constants/Athkar";
 import type { AthkarLookId } from "@/constants/AthkarLook";
+import type { ResetFinish } from "@/enums/athkar";
 import type { PlayerState } from "@/types/athkar-audio";
 
 export type AthkarType = (typeof ATHKAR_TYPE)[keyof typeof ATHKAR_TYPE];
 
 /** A daily session: morning or evening. */
-export type AthkarSessionType = typeof ATHKAR_TYPE.MORNING | typeof ATHKAR_TYPE.EVENING;
+export type AthkarSessionType = (typeof ATHKAR_SESSIONS)[number];
 
 export type AthkarGroupInfo = {
   texts: string[];
@@ -51,6 +52,8 @@ export type AthkarState = {
   advanceArrivals: number;
   /** The day the counts in memory belong to; null before the first load. */
   progressDay: number | null;
+  // A finished day whose streak credit is not yet written.
+  streakCrediting: number | null;
   lastMorningIndex: number;
   lastEveningIndex: number;
   currentType: AthkarSessionType;
@@ -153,7 +156,8 @@ export type AthkarActions = {
   pauseStreak: () => Promise<void>;
   resumeStreak: () => Promise<void>;
   updateToleranceDays: (days: number) => Promise<void>;
-  resetProgress: () => Promise<void>;
+  /** Zeroes the session; a finished one keeps its finish unless told to give it back. */
+  resetProgress: (finish?: ResetFinish) => Promise<void>;
   reloadStreakFromDB: () => Promise<void>;
   validateDailyStreak: () => Promise<void>;
   cleanUpOldData: () => Promise<void>;

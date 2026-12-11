@@ -29,7 +29,6 @@ jest.mock("@/services/athkar-db", () => ({
     areBothSessionsCompleted: jest.fn(async () => false),
     updateStreakForDay: jest.fn(async () => {}),
     getStreakData: jest.fn(async () => null),
-    uncreditSession: jest.fn(async () => true),
     validateStreakForToday: jest.fn(async () => {}),
   },
 }));

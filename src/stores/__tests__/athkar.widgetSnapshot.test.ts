@@ -17,6 +17,7 @@ jest.mock("@/services/athkar-db", () => ({
     getStreakData: () => mockGetStreak(),
     resetSessionCounts: jest.fn(async () => {
       mockCalls.push("reset");
+      return true;
     }),
     updateTotalCounts: jest.fn(async () => {
       mockCalls.push("totals");
