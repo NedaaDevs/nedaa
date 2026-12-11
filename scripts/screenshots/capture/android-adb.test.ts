@@ -300,8 +300,31 @@ describe("systemDialog", () => {
 });
 
 describe("showsApp", () => {
-  test("finds a view of the app's package", () => {
-    expect(showsApp('<node package="dev.nedaa.android" content-desc="" />')).toBe(true);
+  test("finds text in a view of the app's package", () => {
+    expect(showsApp('<node text="Dhuhr" package="dev.nedaa.android" content-desc="" />')).toBe(
+      true
+    );
+  });
+
+  test("finds a label in a view of the app's package", () => {
+    expect(showsApp('<node text="" package="dev.nedaa.android" content-desc="Qibla" />')).toBe(
+      true
+    );
+  });
+
+  // The splash screen is the app's window with no text or label in it.
+  test("does not count the splash screen", () => {
+    const splash =
+      '<node text="" resource-id="" package="dev.nedaa.android" content-desc="" />' +
+      '<node text="" resource-id="dev.nedaa.android:id/action_bar_root"' +
+      ' package="dev.nedaa.android" content-desc="" />';
+    expect(showsApp(splash)).toBe(false);
+  });
+
+  test("does not count another package's text", () => {
+    expect(showsApp('<node text="12:04" package="com.android.systemui" content-desc="" />')).toBe(
+      false
+    );
   });
 
   test("ignores the launcher's views", () => {

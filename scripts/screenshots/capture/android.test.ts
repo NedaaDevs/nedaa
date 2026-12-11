@@ -469,7 +469,8 @@ describe("waitUntilReady in a release build", () => {
     await driver.waitUntilReady(TARGET, REQUEST, 5_000);
   });
 
-  const APP_VIEW = '<node package="dev.nedaa.android" content-desc="" />';
+  const APP_VIEW = '<node text="Dhuhr" package="dev.nedaa.android" content-desc="" />';
+  const SPLASH_VIEW = '<node text="" package="dev.nedaa.android" content-desc="" />';
   const FRAME_VIEW = '<node package="dev.nedaa.android" content-desc="screenshot-frame" />';
   const LAUNCH = line(ADB.open(REQUEST.url, BUILD.RELEASE));
 
@@ -490,6 +491,13 @@ describe("waitUntilReady in a release build", () => {
 
   test("keeps the plain timeout once the frame has shown", async () => {
     const { driver } = driverWith({ [line(ADB.dumpViews)]: FRAME_VIEW });
+    await expect(driver.waitUntilReady(TARGET, REQUEST, 1_000)).rejects.toThrow(
+      "was not ready on Capture_Emulator after 1000 ms"
+    );
+  });
+
+  test("keeps the plain timeout when only the splash screen showed", async () => {
+    const { driver } = driverWith({ [line(ADB.dumpViews)]: SPLASH_VIEW });
     await expect(driver.waitUntilReady(TARGET, REQUEST, 1_000)).rejects.toThrow(
       "was not ready on Capture_Emulator after 1000 ms"
     );
