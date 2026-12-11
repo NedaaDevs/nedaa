@@ -21,6 +21,15 @@ export const PageSide = {
 // eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
 export type PageSide = (typeof PageSide)[keyof typeof PageSide];
 
+// The running page head: two lines' height over a rule, or one line with
+// no rule, inset to the page's ink.
+export const PageHeadForm = {
+  RULED: "ruled",
+  LINE: "line",
+} as const;
+// eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
+export type PageHeadForm = (typeof PageHeadForm)[keyof typeof PageHeadForm];
+
 // The light page colours; dark mode always draws the Night page.
 export const PageTone = {
   NEDAA: "nedaa",

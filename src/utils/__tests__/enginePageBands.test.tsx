@@ -1,9 +1,10 @@
 import { screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 
-import EnginePageHead from "@/components/quran/engine/EnginePageHead";
+import PageHeader from "@/components/quran/PageHeader";
 import PageNumber from "@/components/quran/PageNumber";
 import { MushafVersion, QuranTheme } from "@/enums/quran";
+import { PageHeadForm } from "@/enums/quranReader";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { ENGINE_PAGE_FOOTER, ENGINE_PAGE_HEADER } from "@/utils/enginePageBox";
 
@@ -55,7 +56,9 @@ const renderedHeight = () => heightOf(screen.toJSON() as unknown as Node);
 const headerIn = async (width: number, height: number) => {
   Object.assign(mockWindow, { width, height });
   await renderWithTheme(
-    <EnginePageHead
+    <PageHeader
+      form={PageHeadForm.LINE}
+      surahName=""
       surahNumber={2}
       juz={1}
       version={MushafVersion.V4}

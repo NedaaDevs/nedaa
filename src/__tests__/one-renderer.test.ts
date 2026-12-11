@@ -141,6 +141,19 @@ const ONE_RENDERER: readonly Rule[] = [
     drawsWith: /<(Debug)?VersionLine\b/,
     home: "components/about/VersionLine.tsx",
   },
+  // The image reader's pages and the engine's pages head a page alike.
+  {
+    concept: "the running page head",
+    shows: /\bjuzNameLigature\(|<PageHeader\b/,
+    within: /\.tsx$/,
+    drawsWith: /<PageHeader\b/,
+    home: "components/quran/PageHeader.tsx",
+    never: /\bjuzNameLigature\(/,
+    fails: {
+      path: "components/quran/engine/Fixture.tsx",
+      text: "<Text>{juzNameLigature(juz)}</Text>",
+    },
+  },
   // The page sky and the Appearance previews paint one scene the same way.
   {
     concept: "the app's sky",
