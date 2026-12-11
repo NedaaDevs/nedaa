@@ -79,15 +79,20 @@ data class WidgetConfig(
 
         fun get(context: Context): WidgetConfig {
             val phone = phoneLocale(context)
-            // Through Locale, so a marker "id" matches the "in" Android reports.
             val marked = Locale.forLanguageTag(context.getString(R.string.widget_strings_language))
             return fromSnapshot(
                 WidgetSnapshot.load(context)?.config,
                 phone,
                 launcherRtl(context),
-                stringsComplete = marked.language == phone.language,
+                stringsComplete = sameLanguage(marked, phone),
             )
         }
+
+        /** Whether two locales share a language, legacy codes ("in", "iw") included. */
+        internal fun sameLanguage(a: Locale, b: Locale): Boolean = languageOf(a) == languageOf(b)
+
+        // Both sides pass through the same tag round trip, so each code lands on one spelling.
+        private fun languageOf(locale: Locale): String = Locale.forLanguageTag(locale.toLanguageTag()).language
 
         /**
          * [phone] is the widget's language when [stringsComplete] says its widget strings are
