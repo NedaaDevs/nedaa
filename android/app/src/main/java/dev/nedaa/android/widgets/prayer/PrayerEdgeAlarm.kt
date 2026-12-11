@@ -16,13 +16,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-/**
- * One exact alarm at the next edge of the count's window, the athan included, so the figure
- * changes on time when WorkManager runs late. It is RTC, not a wakeup: it fires once the phone is
- * awake, which is when a widget can be seen. One is pending at a time, and each firing arms the
- * next through [PrayerTimesWorker.refresh]. The worker's own chain still redraws at the same
- * edges, as the fallback.
- */
+// One exact alarm at the next count edge; the worker's chain is the fallback.
+// Early end edges wake the phone, in Doze too; others wait until it wakes.
 object PrayerEdgeAlarm {
     private const val TAG = "PrayerEdgeAlarm"
 
@@ -40,19 +35,25 @@ object PrayerEdgeAlarm {
     internal fun edge(now: Long, ticks: List<Long>, counting: Boolean, exactAllowed: Boolean): Long? =
         if (!counting || !exactAllowed) null else ticks.filter { it > now }.minOrNull()
 
-    /**
-     * Arms the next edge after [now], or cancels the alarm when there is none to arm. It never
-     * throws, so the worker's chain is always scheduled after it.
-     */
-    fun sync(context: Context, now: Long, ticks: List<Long>) = guarded {
+    /** Whether [at] is one of [wakeAt], the early redraws before each end. */
+    internal fun wakes(at: Long, wakeAt: List<Long>): Boolean = at in wakeAt
+
+    // Arms the next edge after [now], waking for one in [wakeAt], or cancels.
+    // It never throws, so the worker's chain is always scheduled after it.
+    fun sync(context: Context, now: Long, ticks: List<Long>, wakeAt: List<Long>) = guarded {
         val manager = context.getSystemService(AlarmManager::class.java) ?: return@guarded
         val at = edge(now, ticks, countingPlaced(context), exactAllowed(manager))
         if (at == null) {
             cancel(context)
         } else {
-            arm(at, { manager.setExact(AlarmManager.RTC, it, pending(context, PendingIntent.FLAG_UPDATE_CURRENT)!!) }) {
-                cancel(context)
+            val pending = pending(context, PendingIntent.FLAG_UPDATE_CURRENT)!!
+            // Same PendingIntent either way, so either call replaces the armed edge.
+            val set: (Long) -> Unit = if (wakes(at, wakeAt)) {
+                { manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, it, pending) }
+            } else {
+                { manager.setExact(AlarmManager.RTC, it, pending) }
             }
+            arm(at, set) { cancel(context) }
         }
     }
 
