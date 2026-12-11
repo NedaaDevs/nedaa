@@ -75,4 +75,64 @@
     <string name="widget_important_days_description">رمضان، عید اور مزید کی الٹی گنتی</string>
     <string name="widget_days_today">آج</string>
     <string name="widget_days_unit">دن</string>
+
+    <string name="prayer_imsak">امساک</string>
+    <string name="widget_all_prayers_name">تمام نمازیں</string>
+    <string name="widget_suhoor_iftar_name">سحری و افطار</string>
+    <string name="widget_suhoor">سحری</string>
+    <string name="widget_iftar">افطار</string>
+    <string name="widget_hijri_date_name">ہجری تاریخ</string>
+    <string name="widget_prayer_name">نماز کے اوقات</string>
+    <string name="widget_prayer_description">اگلی نماز اور آج کے اوقات</string>
+    <string name="widget_prayer_at">%1$s کا وقت %2$s</string>
+    <string name="widget_until_athan">اذان تک</string>
+    <string name="widget_until_imsak">امساک تک</string>
+    <string name="widget_since_athan">اذان کے بعد سے</string>
+    <string name="widget_unavailable_title">آج کے اوقات دستیاب نہیں</string>
+    <string name="widget_unavailable_body">اوقات تازہ کرنے کے لیے نِداء کھولیں۔</string>
+    <string name="widget_occasion_today">آج</string>
+    <plurals name="widget_occasion_in_days">
+        <item quantity="one">کل</item>
+        <item quantity="other">%d دن میں</item>
+    </plurals>
+    <string name="widget_occasion_line_today">%1$s آج</string>
+    <plurals name="widget_occasion_line">
+        <item quantity="one">%1$s کل</item>
+        <item quantity="other">%1$s %2$s دن میں</item>
+    </plurals>
+    <string name="widget_occasion_ramadan">رمضان</string>
+    <string name="widget_occasion_eid_al_fitr">عید الفطر</string>
+    <string name="widget_occasion_arafah">یومِ عرفہ</string>
+    <string name="widget_occasion_eid_al_adha">عید الاضحیٰ</string>
+    <string name="widget_occasion_hijri_new_year">نیا ہجری سال</string>
+    <string name="widget_occasion_ashura">عاشورا</string>
+    <string name="widget_hijri_name">ہجری تاریخ</string>
+    <string name="widget_hijri_description">آج کی ہجری تاریخ اور آنے والے مواقع</string>
+    <string name="widget_hijri_year">%1$s ہجری</string>
+    <string name="widget_athkar_morning">صبح کے اذکار</string>
+    <string name="widget_athkar_evening">شام کے اذکار</string>
+    <string name="widget_athkar_morning_done">صبح کے اذکار مکمل ہو گئے</string>
+    <string name="widget_athkar_not_started">آج ابھی شروع نہیں کیے</string>
+    <string name="widget_athkar_of_count">%2$s میں سے %1$s</string>
+    <plurals name="widget_athkar_streak">
+        <item quantity="one">مسلسل %d دن</item>
+        <item quantity="other">مسلسل %d دن</item>
+    </plurals>
+    <string name="widget_qada_zero">کوئی قضا باقی نہیں</string>
+    <string name="widget_qada_zero_body">اللہ قبول فرمائے۔</string>
+    <plurals name="widget_qada_remaining">
+        <item quantity="one">قضا کا ایک دن باقی ہے</item>
+        <item quantity="other">دن کی قضا باقی</item>
+    </plurals>
+    <plurals name="widget_qada_made_up">
+        <item quantity="one">%2$d میں سے %1$d دن کی قضا ہو گئی</item>
+        <item quantity="other">%2$d میں سے %1$d دن کی قضا ہو گئی</item>
+    </plurals>
+    <string name="widget_suhoor_ends">سحری کا اختتام</string>
+    <string name="widget_until_iftar">افطار تک</string>
+    <string name="widget_until_suhoor_ends">سحری ختم ہونے تک</string>
+    <string name="widget_ramadan_day_of">%2$s میں سے دن %1$s</string>
+    <string name="widget_ramadan_off_body">رمضان میں سحری اور افطار کے اوقات یہاں نظر آئیں گے۔</string>
+    <!-- Every widget string above is translated: see WidgetStringsCompleteTest. -->
+    <string name="widget_strings_language">ur</string>
 </resources>
