@@ -105,4 +105,17 @@ class WidgetBoundariesTest {
             assertTrue(next >= turn)
         }
     }
+
+    @Test
+    fun `the Hijri date redraws just after midnight even from the last minute before it`() {
+        val tz = TimeZone.getTimeZone("Asia/Riyadh")
+        val midnight = WidgetBoundaries.nextMidnight(1_800_000_000_000L, tz)
+        val sunrise = midnight + 6 * 3_600_000L
+        // The Hijri widget's call: sky changes only, no extra boundary.
+        for ((before, expected) in listOf(30_000L to midnight + 31_000, 61_000L to midnight)) {
+            val now = midnight - before
+            val next = WidgetBoundaries.nextSkyRedraw(now, listOf(sunrise), emptyList(), tz)
+            assertEquals("$before ms before midnight", expected, next)
+        }
+    }
 }

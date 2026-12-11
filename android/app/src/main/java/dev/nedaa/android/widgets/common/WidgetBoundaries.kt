@@ -30,6 +30,13 @@ object WidgetBoundaries {
         )
     }
 
+    /**
+     * The next redraw of a sky widget: a sky change, an [extra] boundary, or midnight in
+     * [tz]. Midnight inside the minimum lead redraws just after it, as the date turns.
+     */
+    fun nextSkyRedraw(now: Long, skyChanges: List<Long>, extra: List<Long?>, tz: TimeZone): Long =
+        nextBoundary(now, skyChanges + extra + soon(now, nextMidnight(now, tz)))
+
     /** Start of the next day in the given zone. */
     fun nextMidnight(now: Long, tz: TimeZone): Long =
         Calendar.getInstance(tz).apply {
