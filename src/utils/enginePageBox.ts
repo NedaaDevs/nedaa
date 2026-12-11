@@ -1,4 +1,4 @@
-import { PageSide } from "@/enums/quranReader";
+import { EnginePageSize, PageSide } from "@/enums/quranReader";
 import { ReaderLayoutMode, SPREAD_TOP_PAD, pagesOfSpread } from "@/utils/readerSpread";
 
 // Height over width of a printed engine page at its own line spacing.
@@ -29,6 +29,16 @@ export const enginePageBox = (a: PagePlace): EnginePageBox => {
   return { w, h };
 };
 
+// The page size a reader gets until they choose one.
+export const DEFAULT_ENGINE_PAGE_SIZE: EnginePageSize = EnginePageSize.LARGER;
+
+export type EnginePageFrame = {
+  // The engine view's own size.
+  view: EnginePageBox;
+  // The part of the screen the page shows through; a taller view scrolls in it.
+  shown: EnginePageBox;
+};
+
 export type PagePlace = { mode: ReaderLayoutMode; slotWidth: number; availHeight: number };
 
 // One page's place in the reader's own box: the whole width, or half of it
@@ -44,6 +54,35 @@ export const enginePagePlace = (a: {
     a.mode === ReaderLayoutMode.SPREAD ? (a.frame.width - ENGINE_SPREAD_GUTTER) / 2 : a.frame.width,
   availHeight: a.frame.height - (a.isLarge ? SPREAD_TOP_PAD : 0) - a.bottomInset,
 });
+
+// The engine scales a printed page as one piece, so a page wider than the
+// whole page in view is also taller than the screen.
+export const enginePageFrame = (a: PagePlace & { size: EnginePageSize }): EnginePageFrame => {
+  const box = enginePageBox(a);
+  const slot = Math.floor(a.slotWidth);
+  const whole: EnginePageFrame = { view: box, shown: box };
+  if (box.w >= slot || box.w <= 0) return whole;
+  switch (a.size) {
+    case EnginePageSize.WHOLE:
+      return whole;
+    case EnginePageSize.LARGER:
+      return {
+        view: { w: slot, h: Math.ceil(slot * ENGINE_PAGE_ASPECT) },
+        shown: { w: slot, h: box.h },
+      };
+    default: {
+      const unhandled: never = a.size;
+      throw new Error(`unhandled page size: ${String(unhandled)}`);
+    }
+  }
+};
+
+// True where the larger page differs from the whole one: not on a phone, nor
+// on a screen whose page already spans its place.
+export const enginePageSizeApplies = (a: PagePlace): boolean => {
+  const { view, shown } = enginePageFrame({ ...a, size: EnginePageSize.LARGER });
+  return view.h > shown.h;
+};
 
 // Spacing that fills a box with an ordinary page; 1 when height-bound.
 // The engine's own figure replaces it once an ordinary page is laid out.
@@ -74,6 +113,9 @@ export const unitPages = (unit: number, spread: boolean): PlacedPage[] =>
         side: i === 0 ? PageSide.RIGHT : PageSide.LEFT,
       }))
     : [{ page: unit, side: PageSide.SINGLE }];
+
+// Pages 1 and 2: a few centred lines, shown whole at every page size.
+export const isOpeningPage = (page: number): boolean => page < FIRST_FILL_PAGE;
 
 // The one page whose measured spacing pages 1 and 2 take: the first page of
 // the unit in hand that fills, or page 3 while the opening pages are in hand.

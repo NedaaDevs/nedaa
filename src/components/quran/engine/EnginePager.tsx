@@ -4,15 +4,19 @@ import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import EnginePage from "@/components/quran/engine/EnginePage";
+import EnginePageRunningHead from "@/components/quran/engine/EnginePageRunningHead";
+import EnginePageScroller from "@/components/quran/engine/EnginePageScroller";
 import type { MushafVersion } from "@/enums/quran";
-import type { EngineScheme, PageTone } from "@/enums/quranReader";
-import type { EngineThemeColors } from "@/utils/engineTheme";
+import type { EnginePageSize, EngineScheme, PageTone } from "@/enums/quranReader";
+import { legacyThemeFor, type EngineThemeColors } from "@/utils/engineTheme";
 import { TOTAL_PAGES } from "@/constants/Quran";
 import {
   ENGINE_SPREAD_GUTTER,
   engineFillFor,
-  enginePageBox,
+  DEFAULT_ENGINE_PAGE_SIZE,
+  enginePageFrame,
   enginePagePlace,
+  isOpeningPage,
   ordinaryFillSpacing,
   spacingSourcePage,
   unitPages,
@@ -32,6 +36,8 @@ type EnginePagerProps = {
   layout: ReaderLayout;
   // The reader's own size: the window less what sits outside the reader.
   frame: { width: number; height: number };
+  // How much of a page a large screen shows at once.
+  pageSize?: EnginePageSize;
   pageUri: (page: number) => string;
   wordsUri: (page: number) => string;
   colors: EngineThemeColors;
@@ -54,6 +60,7 @@ const EnginePager = ({
   page,
   layout,
   frame,
+  pageSize = DEFAULT_ENGINE_PAGE_SIZE,
   pageUri,
   wordsUri,
   onPageChange,
@@ -64,14 +71,19 @@ const EnginePager = ({
 }: EnginePagerProps) => {
   const insets = useSafeAreaInsets();
   const isSpread = layout.mode === ReaderLayoutMode.SPREAD;
-  const box = enginePageBox(
-    enginePagePlace({
+  const pageFrame = enginePageFrame({
+    ...enginePagePlace({
       mode: layout.mode,
       isLarge: layout.isLarge,
       frame,
       bottomInset: insets.bottom,
-    })
-  );
+    }),
+    size: pageSize,
+  });
+  const box = pageFrame.view;
+  // A page taller than its place scrolls under its pinned header.
+  const taller = box.h > pageFrame.shown.h;
+  const quranTheme = legacyThemeFor({ tone: look.tone, scheme: look.scheme });
 
   // A spread turns a spread at a time; the page in hand stays the saved one,
   // so turning or folding the screen keeps it in view.
@@ -106,36 +118,62 @@ const EnginePager = ({
     <View style={[styles.fill, { backgroundColor: look.colors.paperColor }]}>
       {units.map((u) => {
         const current = u === unit;
+        const placed = unitPages(u, isSpread);
+        // The opening pages show their centred lines whole and do not scroll.
+        const scrolls = taller && !placed.every(({ page: p }) => isOpeningPage(p));
+        const row = isSpread ? styles.spread : styles.single;
+        const pages = placed.map(({ page: p, side }) => (
+          <EnginePage
+            key={p}
+            page={p}
+            pageUri={pageUri(p)}
+            wordsUri={wordsUri(p)}
+            box={box}
+            shown={scrolls ? box : pageFrame.shown}
+            head={!scrolls}
+            fill={engineFillFor(p, spacing)}
+            side={side}
+            onFillSpacing={p === sourcePage ? handleFillSpacing : undefined}
+            onSwipe={current ? turn : undefined}
+            onTap={current ? onTap : undefined}
+            onPageLoad={onPageLoad}
+            onDressChanged={p === page ? onDressChanged : undefined}
+            {...look}
+          />
+        ));
         return (
           <View
             key={`${layout.mode}-${u}`}
             testID={isSpread ? `${ENGINE_PAGER_PART.SPREAD}-${u}` : undefined}
             style={[
               StyleSheet.absoluteFill,
-              isSpread ? styles.spread : styles.single,
-              layout.isLarge && styles.large,
+              !scrolls && row,
+              layout.isLarge && (scrolls ? styles.largeScrolling : styles.large),
               !current && styles.hidden,
             ]}
             pointerEvents={current ? "auto" : "none"}
             accessibilityElementsHidden={!current}
             importantForAccessibility={current ? "auto" : "no-hide-descendants"}>
-            {unitPages(u, isSpread).map(({ page: p, side }) => (
-              <EnginePage
-                key={p}
-                page={p}
-                pageUri={pageUri(p)}
-                wordsUri={wordsUri(p)}
-                box={box}
-                fill={engineFillFor(p, spacing)}
-                side={side}
-                onFillSpacing={p === sourcePage ? handleFillSpacing : undefined}
-                onSwipe={current ? turn : undefined}
-                onTap={current ? onTap : undefined}
-                onPageLoad={onPageLoad}
-                onDressChanged={p === page ? onDressChanged : undefined}
-                {...look}
-              />
-            ))}
+            {scrolls ? (
+              <>
+                <View style={row}>
+                  {placed.map(({ page: p }) => (
+                    <EnginePageRunningHead
+                      key={p}
+                      page={p}
+                      version={look.version}
+                      quranTheme={quranTheme}
+                      width={box.w}
+                    />
+                  ))}
+                </View>
+                <EnginePageScroller current={current}>
+                  <View style={row}>{pages}</View>
+                </EnginePageScroller>
+              </>
+            ) : (
+              pages
+            )}
           </View>
         );
       })}
@@ -156,6 +194,7 @@ const styles = StyleSheet.create({
     gap: ENGINE_SPREAD_GUTTER,
   },
   large: { justifyContent: "center", paddingTop: SPREAD_TOP_PAD },
+  largeScrolling: { paddingTop: SPREAD_TOP_PAD },
 });
 
 export default EnginePager;

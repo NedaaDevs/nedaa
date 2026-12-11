@@ -1,13 +1,20 @@
-import { act, screen, waitFor } from "@testing-library/react-native";
+import { act, screen, waitFor, within } from "@testing-library/react-native";
 import { useState, type ComponentProps } from "react";
 import { StyleSheet } from "react-native";
 
+import { ENGINE_PAGE_WINDOW } from "@/components/quran/engine/EnginePage";
+import { ENGINE_PAGE_SCROLLER } from "@/components/quran/engine/EnginePageScroller";
 import EnginePager, { ENGINE_PAGER_PART } from "@/components/quran/engine/EnginePager";
 import { MushafVersion, SpreadPreference } from "@/enums/quran";
-import { PageTone } from "@/enums/quranReader";
+import { EnginePageSize, PageTone } from "@/enums/quranReader";
 import { qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
 import { renderWithTheme } from "@/test-helpers/theme";
-import { ENGINE_SPREAD_GUTTER, enginePageBox, ordinaryFillSpacing } from "@/utils/enginePageBox";
+import {
+  ENGINE_PAGE_ASPECT,
+  ENGINE_SPREAD_GUTTER,
+  enginePageBox,
+  ordinaryFillSpacing,
+} from "@/utils/enginePageBox";
 import { engineThemeFor } from "@/utils/engineTheme";
 import { juzForPage } from "@/utils/juz";
 import { pageIndexFromAtlas } from "@/utils/mushafAddress";
@@ -18,6 +25,7 @@ jest.mock("react-native-safe-area-context", () => ({
   ...jest.requireActual("react-native-safe-area-context"),
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
+jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers/qvpMock"));
 jest.mock("@/services/quran-engine/engineAtlas", () => ({
   getEnginePageIndex: () => {
@@ -58,15 +66,18 @@ const Host = ({
   start,
   onPageChange,
   frame,
+  pageSize,
 }: {
   start: number;
   onPageChange: (page: number) => void;
   frame: { width: number; height: number };
+  pageSize?: EnginePageSize;
 }) => {
   const [page, setPage] = useState(start);
   const props: PagerProps = {
     page,
     frame,
+    pageSize,
     layout: layoutOf(frame),
     pageUri: uri,
     wordsUri: (p) => uri(p).replace(".qvp", ".words.json"),
@@ -87,10 +98,21 @@ const uri = (page: number) => `file:///e/${String(page).padStart(3, "0")}.qvp`;
 
 const renderPager = async (
   start: number,
-  { frame = PHONE, isRTL = false, onPageChange = jest.fn() } = {}
+  {
+    frame = PHONE,
+    isRTL = false,
+    onPageChange = jest.fn(),
+    // Tests size the whole page unless they name another; null leaves it unset.
+    pageSize = EnginePageSize.WHOLE as EnginePageSize | null,
+  } = {}
 ) => {
   const view = await renderWithTheme(
-    <Host start={start} frame={frame} onPageChange={onPageChange} />,
+    <Host
+      start={start}
+      frame={frame}
+      onPageChange={onPageChange}
+      pageSize={pageSize ?? undefined}
+    />,
     { isRTL }
   );
   return { onPageChange, rerender: view.rerender };
@@ -267,6 +289,84 @@ describe("EnginePager on an iPad in landscape", () => {
     );
     expect(shown()).toEqual([41, 42]);
     expect(onPageChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("EnginePager page size on an iPad in landscape", () => {
+  const slot = Math.floor((IPAD_LANDSCAPE.width - ENGINE_SPREAD_GUTTER) / 2);
+  const styleOf = (page: number) => StyleSheet.flatten(viewOf(page).props.style);
+  const scrollers = () => screen.queryAllByTestId(ENGINE_PAGE_SCROLLER);
+  const larger = { frame: IPAD_LANDSCAPE, pageSize: EnginePageSize.LARGER };
+
+  it("shows the larger page until the reader chooses", async () => {
+    await renderPager(41, { frame: IPAD_LANDSCAPE, pageSize: null });
+    expect(styleOf(41).width).toBe(slot);
+    expect(scrollers()).toHaveLength(1);
+  });
+
+  it("keeps the whole page in view when the reader chose it", async () => {
+    await renderPager(41, { frame: IPAD_LANDSCAPE, pageSize: EnginePageSize.WHOLE });
+    expect(styleOf(41).width).toBeLessThan(slot);
+    expect(scrollers()).toHaveLength(0);
+  });
+
+  it("draws both pages as wide as their places inside one scroller", async () => {
+    await renderPager(41, larger);
+    for (const page of [41, 42]) {
+      expect(styleOf(page)).toMatchObject({
+        width: slot,
+        height: Math.ceil(slot * ENGINE_PAGE_ASPECT),
+      });
+    }
+    expect(scrollers()).toHaveLength(1);
+    expect(within(scrollers()[0]).getAllByTestId("qvp-page-view")).toHaveLength(2);
+  });
+
+  it("pins the surah and juz names above the scroller and ends each page with its number", async () => {
+    await renderPager(41, larger);
+    const scroller = scrollers()[0];
+    expect(screen.getAllByTestId("page-header")).toHaveLength(2);
+    expect(within(scroller).queryAllByTestId("page-header")).toHaveLength(0);
+    expect(within(scroller).getAllByTestId("page-number")).toHaveLength(2);
+  });
+
+  it("keeps the odd page on the right", async () => {
+    await renderPager(41, larger);
+    expect(shown()).toEqual([41, 42]);
+    const pages = within(scrollers()[0]).getAllByTestId("qvp-page-view").map(pageOfView);
+    // Laid out row-reverse, pinned LTR: the first child sits at the right.
+    expect(pages).toEqual([41, 42]);
+    const headsRow = screen.getAllByTestId("page-header")[0].parent!.parent!;
+    expect(StyleSheet.flatten(headsRow.props.style)).toMatchObject({
+      direction: "ltr",
+      flexDirection: "row-reverse",
+    });
+  });
+
+  it("shows pages 1 and 2 whole and centred, without a scroller", async () => {
+    await renderPager(1, larger);
+    expect(shown()).toEqual([1, 2]);
+    expect(screen.queryAllByTestId(ENGINE_PAGE_SCROLLER)).toHaveLength(0);
+    const windows = screen.getAllByTestId(ENGINE_PAGE_WINDOW);
+    expect(windows).toHaveLength(2);
+    const windowHeight = StyleSheet.flatten(windows[0].props.style).height;
+    expect(windowHeight).toBeLessThan(styleOf(1).height);
+    // The same letter size as every other page.
+    expect(styleOf(1).width).toBe(slot);
+    expect(screen.getAllByTestId("page-header")).toHaveLength(2);
+  });
+
+  it("still turns by the engine's swipe and passes a tap on", async () => {
+    const { onPageChange } = await renderPager(41, larger);
+    await swipe(41, 1);
+    expect(onPageChange).toHaveBeenLastCalledWith(43);
+  });
+
+  it("changes nothing on a phone", async () => {
+    await renderPager(41, { pageSize: EnginePageSize.LARGER });
+    expect(styleOf(41).width).toBe(PHONE.width);
+    expect(scrollers()).toHaveLength(0);
+    expect(screen.queryByTestId(ENGINE_PAGE_WINDOW)).toBeNull();
   });
 });
 
