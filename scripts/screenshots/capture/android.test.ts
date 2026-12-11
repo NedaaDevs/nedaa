@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { E2E_ID } from "@/constants/E2E";
 import { AppLocale } from "@/enums/app";
 import { PLATFORM, type Target } from "../devices.ts";
 import { ADB, BUILD, NIGHT, devLaunchUrl } from "./android-adb.ts";
@@ -84,15 +85,17 @@ const driverWith = (
 ) => {
   const { adb, calls, limits } = fakeAdb({ ...DEVICE_STATE, ...replies });
   const written: { path: string; bytes: Buffer }[] = [];
+  const warnings: string[] = [];
   const driver = createAndroidDriver({
     adb,
     now: clock.now,
     sleep: clock.sleep,
     writeFile: async (path, bytes) => void written.push({ path, bytes }),
+    warn: (message) => void warnings.push(message),
     ...(devServer === undefined ? {} : { devServer }),
   });
   const ran = () => calls.map((call) => call.replace(`${TARGET.serial}: `, ""));
-  return { driver, calls, ran, written, limits };
+  return { driver, calls, ran, written, limits, warnings };
 };
 
 const line = (args: readonly string[]) => args.join(" ");
@@ -647,9 +650,108 @@ describe("screenshot", () => {
     await driver.screenshot(TARGET, "/out/qibla.png");
     expect(ran()).toEqual([
       line(ADB.visibleWindows),
+      line(ADB.dumpViews),
       line(ADB.screencap),
       line(ADB.visibleWindows),
+      line(ADB.dumpViews),
     ]);
+  });
+
+  const SHEET_VIEW = `<hierarchy><node resource-id="${E2E_ID.CRASH_REPORT_PROMPT}" package="dev.nedaa.android" /></hierarchy>`;
+
+  test("saves nothing while the app's crash report sheet is up", async () => {
+    const { driver, ran, written } = driverWith({
+      [line(ADB.dumpViews)]: SHEET_VIEW,
+      [line(ADB.screencap)]: PNG.toString("latin1"),
+    });
+    await expect(driver.screenshot(TARGET, "/out/qibla.png")).rejects.toThrow(
+      "the app's crash report sheet covers the screen on Capture_Emulator; no still saved"
+    );
+    expect(ran()).not.toContain(line(ADB.screencap));
+    expect(written).toEqual([]);
+  });
+
+  test("drops a capture the crash report sheet came up during", async () => {
+    const { driver, written } = driverWith({
+      [line(ADB.dumpViews)]: (n) => (n < 2 ? "" : SHEET_VIEW),
+      [line(ADB.screencap)]: PNG.toString("latin1"),
+    });
+    await expect(driver.screenshot(TARGET, "/out/qibla.png")).rejects.toThrow(
+      "the app's crash report sheet covers the screen on Capture_Emulator; no still saved"
+    );
+    expect(written).toEqual([]);
+  });
+
+  const IDLE_ERROR = new Error("ERROR: could not get idle state.");
+  const NULL_ROOT = "ERROR: null root node returned by UiTestAutomationBridge.\n";
+
+  test("warns once per failed sheet check, naming the device and the error", async () => {
+    const { driver, written, warnings } = driverWith({
+      [line(ADB.dumpViews)]: IDLE_ERROR,
+      [line(ADB.screencap)]: PNG.toString("latin1"),
+    });
+    await driver.screenshot(TARGET, "/out/qibla.png");
+    expect(written).toHaveLength(1);
+    expect(warnings).toEqual([
+      "[capture] Capture_Emulator: no view dump for the crash report sheet check (ERROR: could not get idle state.); the capture goes on unchecked",
+      "[capture] Capture_Emulator: no view dump for the crash report sheet check (ERROR: could not get idle state.); the capture goes on unchecked",
+    ]);
+  });
+
+  test("counts a dump that printed an error instead of views as failed", async () => {
+    const { driver, written, warnings } = driverWith({
+      [line(ADB.dumpViews)]: NULL_ROOT,
+      [line(ADB.screencap)]: PNG.toString("latin1"),
+    });
+    await driver.screenshot(TARGET, "/out/qibla.png");
+    expect(written).toHaveLength(1);
+    expect(warnings[0]).toBe(
+      "[capture] Capture_Emulator: no view dump for the crash report sheet check (ERROR: null root node returned by UiTestAutomationBridge.); the capture goes on unchecked"
+    );
+  });
+
+  test("names a reason when the dump printed nothing", async () => {
+    const { driver, warnings } = driverWith({
+      [line(ADB.dumpViews)]: "  \n",
+      [line(ADB.screencap)]: PNG.toString("latin1"),
+    });
+    await driver.screenshot(TARGET, "/out/qibla.png");
+    expect(warnings[0]).toBe(
+      "[capture] Capture_Emulator: no view dump for the crash report sheet check (the dump printed nothing); the capture goes on unchecked"
+    );
+  });
+
+  test("says at the end of the run how many sheet checks had no dump", async () => {
+    const { driver, warnings } = driverWith({
+      [line(ADB.dumpViews)]: (n) =>
+        n === 2 ? SHEET_VIEW.replace(E2E_ID.CRASH_REPORT_PROMPT, "x") : IDLE_ERROR,
+      [line(ADB.screencap)]: PNG.toString("latin1"),
+    });
+    await driver.screenshot(TARGET, "/out/qibla.png");
+    await driver.screenshot(TARGET, "/out/today.png");
+    await driver.restore(TARGET);
+    expect(warnings.at(-1)).toBe(
+      "[capture] Capture_Emulator: 3 of 4 crash report sheet checks had no view dump; those checks could not look for the sheet"
+    );
+  });
+
+  test("says nothing at the end of the run when every sheet check had a dump", async () => {
+    const { driver, warnings } = driverWith({
+      [line(ADB.dumpViews)]: "<hierarchy></hierarchy>",
+      [line(ADB.screencap)]: PNG.toString("latin1"),
+    });
+    await driver.screenshot(TARGET, "/out/qibla.png");
+    await driver.restore(TARGET);
+    expect(warnings).toEqual([]);
+  });
+
+  test("takes the still when the dump fails", async () => {
+    const { driver, written } = driverWith({
+      [line(ADB.dumpViews)]: new Error("ERROR: null root node"),
+      [line(ADB.screencap)]: PNG.toString("latin1"),
+    });
+    await driver.screenshot(TARGET, "/out/qibla.png");
+    expect(written).toEqual([{ path: "/out/qibla.png", bytes: PNG }]);
   });
 
   test("saves nothing while an ANR dialog is up", async () => {

@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getTokenValue } from "tamagui";
 
 import CrashReportPrompt from "@/components/CrashReportPrompt";
+import { E2E_ID } from "@/constants/E2E";
 import { CRASH_REPORT_STATUS_ID } from "@/constants/Feedback";
 import { PlatformType } from "@/enums/app";
 import i18n from "@/localization/i18n";
@@ -15,7 +16,7 @@ import { later } from "@/test-helpers/promises";
 import { DYNAMIC_ISLAND_INSETS } from "@/test-helpers/safeAreaInsets";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { Attachment, Tier, type OutgoingAttachment } from "@/types/feedback";
-import { clearPendingReport } from "@/utils/crashHandler";
+import { clearPendingReport, readPendingReport } from "@/utils/crashHandler";
 
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
 jest.mock("react-native-safe-area-context", () => ({
@@ -30,7 +31,7 @@ jest.mock("@/services/feedback", () => ({
 }));
 // A report from the last launch that is still worth sending.
 jest.mock("@/utils/crashHandler", () => ({
-  readPendingReport: () => ({}),
+  readPendingReport: jest.fn(),
   isPendingReportActionable: () => true,
   clearPendingReport: jest.fn(),
 }));
@@ -51,6 +52,7 @@ const pressButton = (key: string) => userEvent.press(screen.getByRole("button", 
 describe("CrashReportPrompt", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.mocked(readPendingReport).mockReturnValue({} as ReturnType<typeof readPendingReport>);
     resetOffline();
     jest.mocked(useSafeAreaInsets).mockReturnValue(DYNAMIC_ISLAND_INSETS);
     jest.mocked(buildLogAttachment).mockResolvedValue(LOG);
@@ -60,6 +62,19 @@ describe("CrashReportPrompt", () => {
     await renderWithTheme(<CrashReportPrompt />);
 
     expect(gorhomStops()).toEqual([]);
+  });
+
+  it("carries the id the capture tool refuses a still by", async () => {
+    await renderWithTheme(<CrashReportPrompt />);
+
+    expect(screen.getByTestId(E2E_ID.CRASH_REPORT_PROMPT)).toBeOnTheScreen();
+  });
+
+  it("leaves the id off the screen when no crash is pending", async () => {
+    jest.mocked(readPendingReport).mockReturnValue(null);
+    await renderWithTheme(<CrashReportPrompt />);
+
+    expect(screen.queryByTestId(E2E_ID.CRASH_REPORT_PROMPT)).toBeNull();
   });
 
   // The keyboard lifts the sheet no higher than its top inset.

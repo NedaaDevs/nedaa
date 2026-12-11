@@ -45,6 +45,8 @@ type Deps = {
   writeFile: (path: string, bytes: Buffer) => Promise<void>;
   // The Metro a development build loads its bundle from.
   devServer?: string;
+  // Where the driver reports what it could not check; console.warn by default.
+  warn?: (message: string) => void;
 };
 
 const NIGHT_FOR: Record<Theme, NightMode> = { light: NIGHT.NO, dark: NIGHT.YES };
@@ -119,8 +121,11 @@ export const createAndroidDriver = ({
   sleep,
   writeFile: write,
   devServer,
+  warn = console.warn,
 }: Deps): CaptureDriver => {
   const devices = new Map<string, DeviceState>();
+  // Crash report sheet checks this run, and those with no view dump, by serial.
+  const sheetChecks = new Map<string, { checks: number; failed: number }>();
   const apps = new Map<string, AppState>();
   // The device port of an adb reverse mapping this run made, by serial.
   const reversed = new Map<string, number>();
@@ -154,14 +159,16 @@ export const createAndroidDriver = ({
     adb.run(serial, ADB.jsLog(pid), budget).catch(() => "");
 
   // A dump can fail while the screen is still changing; that counts as absent.
+  const dumpXml = async (serial: string, budget: AdbOptions = OWN_LIMIT): Promise<string> =>
+    (await adb.bytes(serial, ADB.dumpViews, budget).catch(() => Buffer.alloc(0))).toString("utf8");
+
   const hasView = async (
     serial: string,
     app: AppState,
     id: string,
     budget: AdbOptions
   ): Promise<boolean> => {
-    const dump = await adb.bytes(serial, ADB.dumpViews, budget).catch(() => Buffer.alloc(0));
-    const xml = dump.toString("utf8");
+    const xml = await dumpXml(serial, budget);
     if (hasReadyView(xml, [E2E_ID.SCREENSHOT_FRAME])) app.frameSeen = true;
     if (showsApp(xml)) app.appSeen = true;
     return hasReadyView(xml, [id]);
@@ -175,6 +182,40 @@ export const createAndroidDriver = ({
         ? `an "isn't responding" (ANR) dialog for ${dialog.process}`
         : `a crash dialog for ${dialog.process}`;
     throw new Error(`${what} covers the screen on ${target.name}; no still saved`);
+  };
+
+  // The view dump's text, or why there is none. uiautomator can print an error
+  // in place of the views and still exit 0.
+  const sheetDump = async (serial: string): Promise<{ xml: string } | { error: string }> => {
+    try {
+      const out = (await adb.bytes(serial, ADB.dumpViews)).toString("utf8");
+      return out.includes("<hierarchy")
+        ? { xml: out }
+        : { error: out.trim().split("\n")[0] || "the dump printed nothing" };
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : String(e) };
+    }
+  };
+
+  // The app's own crash report sheet is drawn inside the app, so dumpsys does
+  // not see it. A failed dump cannot show it: the capture goes on with a
+  // warning, and restore says how many checks went without a dump.
+  const refuseCrashSheet = async (target: Target) => {
+    const tally = sheetChecks.get(target.serial) ?? { checks: 0, failed: 0 };
+    sheetChecks.set(target.serial, tally);
+    tally.checks += 1;
+    const dump = await sheetDump(target.serial);
+    if ("error" in dump) {
+      tally.failed += 1;
+      warn(
+        `[capture] ${target.name}: no view dump for the crash report sheet check (${dump.error}); the capture goes on unchecked`
+      );
+      return;
+    }
+    if (!hasReadyView(dump.xml, [E2E_ID.CRASH_REPORT_PROMPT])) return;
+    throw new Error(
+      `the app's crash report sheet covers the screen on ${target.name}; no still saved`
+    );
   };
 
   const isReady = async (
@@ -337,13 +378,15 @@ export const createAndroidDriver = ({
       }
     },
 
-    // The ready signal can come while a system dialog covers the app, so the
-    // screen is checked on both sides of the capture.
+    // The ready signal can come while a dialog or the crash report sheet
+    // covers the app, so the screen is checked on both sides of the capture.
     screenshot: async (target, outPath) => {
       await refuseDialog(target);
+      await refuseCrashSheet(target);
       const png = await adb.bytes(target.serial, ADB.screencap);
       pngSize(png);
       await refuseDialog(target);
+      await refuseCrashSheet(target);
       await write(outPath, png);
     },
 
@@ -354,6 +397,13 @@ export const createAndroidDriver = ({
     restore: async (target) => {
       const { serial } = target;
       apps.delete(serial);
+      const tally = sheetChecks.get(serial);
+      sheetChecks.delete(serial);
+      if (tally && tally.failed > 0) {
+        warn(
+          `[capture] ${target.name}: ${tally.failed} of ${tally.checks} crash report sheet checks had no view dump; those checks could not look for the sheet`
+        );
+      }
       const errors: string[] = [];
       const state = devices.get(serial);
       if (state) {

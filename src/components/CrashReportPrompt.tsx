@@ -21,6 +21,7 @@ import { Icon } from "@/components/ui/icon";
 import { Pressable } from "@/components/ui/pressable";
 import { Button } from "@/components/ui/button";
 import { SpokenStatus } from "@/components/ui/live-region";
+import { E2E_ID } from "@/constants/E2E";
 import { CRASH_REPORT_STATUS_ID } from "@/constants/Feedback";
 import {
   readPendingReport,
@@ -106,6 +107,7 @@ const CrashReportPrompt = () => {
       }}>
       {/* Scrolls when the body is taller than the room under the top inset. */}
       <BottomSheetScrollView
+        testID={E2E_ID.CRASH_REPORT_PROMPT}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
           paddingHorizontal: 20,

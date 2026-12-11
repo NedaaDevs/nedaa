@@ -17,6 +17,8 @@ export const E2E_ID = {
   ATHKAR_LOOK_USE: "athkar-look-use",
   SCREENSHOT_READY: "screenshot-ready",
   SCREENSHOT_FRAME: "screenshot-frame",
+  /** The crash report sheet; Android capture saves no still while it shows. */
+  CRASH_REPORT_PROMPT: "crash-report-prompt",
 } as const;
 
 /** Shown once a screenshot deep link's screen has settled. */
