@@ -91,4 +91,18 @@ class WidgetBoundariesTest {
         val tick = at(15)
         assertEquals(tick, WidgetBoundaries.nextPrayerRedraw(at(13), at(15, 10), listOf(tick), riyadh))
     }
+
+    @Test
+    fun `an athkar turn inside the minimum lead still redraws just after it`() {
+        val turn = 1_800_000_000_000L
+        val skyLater = turn + 3 * 3_600_000L
+        // Without the clamp the turn is dropped and the chain sleeps to the sky change.
+        assertEquals(skyLater, WidgetBoundaries.nextBoundary(turn - 30_000, listOf(turn, skyLater)))
+        for ((before, expected) in listOf(30_000L to turn + 31_000, 59_000L to turn + 2_000, 61_000L to turn)) {
+            val now = turn - before
+            val next = WidgetBoundaries.nextBoundary(now, listOf(WidgetBoundaries.soon(now, turn), skyLater))
+            assertEquals("$before ms before the turn", expected, next)
+            assertTrue(next >= turn)
+        }
+    }
 }

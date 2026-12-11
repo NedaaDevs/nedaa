@@ -7,6 +7,8 @@ jest.mock("expo-file-system", () => ({ Directory: class {}, File: class {}, Path
 
 /* eslint-disable import/first -- imports must follow jest.mock hoisting */
 import { buildWidgetSnapshot } from "@/services/widgetSnapshotFile";
+import type { DayPrayerTimes } from "@/types/prayerTimes";
+import fixture from "@/utils/__tests__/fixtures/athkar-widget-periods.json";
 /* eslint-enable import/first */
 
 const read = (...path: string[]) => readFileSync(join(REPO_ROOT, ...path), "utf8");
@@ -38,12 +40,13 @@ describe("widget data the native widgets read", () => {
   test("every key the Android snapshot parser reads is in the snapshot the app writes", () => {
     const parsed = [...ANDROID_SNAPSHOT.matchAll(/\.(?:opt\w+|isNull)\("(\w+)"/g)].map((m) => m[1]);
     const snapshot = buildWidgetSnapshot({
-      nowMs: Date.UTC(2027, 1, 10, 9),
+      nowMs: Date.parse("2026-12-10T12:00:00+03:00"),
       timezone: "Asia/Riyadh",
       hijriDaysOffset: 0,
       useWesternNumerals: false,
       language: "ar",
-      prayerDays: [],
+      // Stored days, so the per-day keys and the athkar spans are written.
+      prayerDays: fixture.scenarios[0].days as unknown as DayPrayerTimes[],
       hijriLabel: "",
       hijriDate: { day: 1, month: 1, year: 1448 },
       importantDays: [{ id: "", name: "", hijriLabel: "", dateISO: "" }],
@@ -56,9 +59,7 @@ describe("widget data the native widgets read", () => {
       qadaTotals: { totalMissed: 0, totalCompleted: 0 },
       qadaCompletedToday: 0,
     });
-    // prayerTimes.days is empty here, so add the per-day keys SnapshotDay declares.
     const written = keysIn(snapshot);
-    ["date", "timings", "otherTimings"].forEach((k) => written.add(k));
 
     expect(parsed.length).toBeGreaterThan(0);
     expect(parsed.filter((k) => !written.has(k))).toEqual([]);

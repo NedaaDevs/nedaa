@@ -15,14 +15,19 @@ object WidgetBoundaries {
         candidates.filterNotNull().filter { it > now + MIN_LEAD_MS }.minOrNull()
             ?: (now + FALLBACK_MS)
 
+    /** A turn inside the minimum lead, moved to just past it so the chain keeps it. */
+    fun soon(now: Long, at: Long): Long = maxOf(at, now + MIN_LEAD_MS + 1_000)
+
     /**
      * The prayer widget's next redraw: the next prayer or sunrise (each moves the
      * highlight or the sky), midnight in [tz] (the date lines), or a hero [ticks].
      */
     fun nextPrayerRedraw(now: Long, nextPrayer: Long?, ticks: List<Long>, tz: TimeZone): Long {
         // A prayer or midnight inside the minimum lead redraws just after it.
-        val soon = { at: Long -> maxOf(at, now + MIN_LEAD_MS + 1_000) }
-        return nextBoundary(now, listOf(nextPrayer?.let(soon), soon(nextMidnight(now, tz))) + ticks)
+        return nextBoundary(
+            now,
+            listOf(nextPrayer?.let { soon(now, it) }, soon(now, nextMidnight(now, tz))) + ticks,
+        )
     }
 
     /** Start of the next day in the given zone. */

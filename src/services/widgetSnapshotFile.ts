@@ -2,6 +2,8 @@ import { addDays, startOfDay } from "date-fns";
 import { fromZonedTime, toZonedTime } from "date-fns-tz";
 import { Directory, File, Paths } from "expo-file-system";
 
+import { athkarPeriodAt, athkarSpans } from "@/utils/athkarPeriodRule";
+import type { AthkarSpan } from "@/utils/athkarPeriodRule";
 import { dateToInt } from "@/utils/date";
 import { writeFileSync } from "@/utils/writeFileSync";
 
@@ -34,7 +36,11 @@ export type WidgetSnapshot = {
   importantDays: WidgetImportantDay[];
   /** The current Ramadan, or the next one outside it; null until the app computes it. */
   ramadan: WidgetRamadan | null;
-  athkar: { date: number } & AthkarWidgetSnapshotData;
+  /**
+   * `date` is the calendar day. The counts belong to `creditedDay`, the day the period
+   * at the write credits. `periods` lets the widget turn at Fajr and Asr on its own.
+   */
+  athkar: { date: number; creditedDay: number; periods: AthkarSpan[] } & AthkarWidgetSnapshotData;
   qada: { date: number; totalMissed: number; totalCompleted: number; completedToday: number };
   /** The place the times are for, as the app names it; empty when unknown. */
   city: string;
@@ -56,6 +62,13 @@ export type WidgetSnapshotInputs = {
   qadaCompletedToday: number;
   city?: string;
 };
+
+/** The day the athkar period at `nowMs` credits, by the app's own rule. */
+export const athkarDayAt = (
+  nowMs: number,
+  prayerDays: DayPrayerTimes[],
+  timezone: string
+): number => athkarPeriodAt(new Date(nowMs), prayerDays, timezone).day;
 
 // Three days: today, and enough to survive a full day with no app run plus one failed
 // background refresh. Days absent from the database are left out, not fabricated.
@@ -83,7 +96,13 @@ export const buildWidgetSnapshot = (input: WidgetSnapshotInputs): WidgetSnapshot
     hijriToday: { date: today, hijriLabel: input.hijriLabel, ...input.hijriDate },
     importantDays: input.importantDays,
     ramadan: input.ramadan ?? null,
-    athkar: { date: today, ...input.athkar },
+    athkar: {
+      date: today,
+      creditedDay: athkarDayAt(input.nowMs, input.prayerDays, input.timezone),
+      // Every stored day, yesterday included, so the night before today's Fajr is covered.
+      periods: athkarSpans(input.prayerDays, input.timezone),
+      ...input.athkar,
+    },
     qada: { date: today, ...input.qadaTotals, completedToday: input.qadaCompletedToday },
     city: input.city ?? "",
   };
