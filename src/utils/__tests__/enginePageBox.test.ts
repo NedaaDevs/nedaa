@@ -1,4 +1,5 @@
 import { TOTAL_PAGES } from "@/constants/Quran";
+import { EnginePageSize } from "@/enums/quranReader";
 import { engineReaderLayout } from "@/hooks/useEngineReaderLayout";
 import {
   ENGINE_PAGE_ASPECT,
@@ -7,12 +8,16 @@ import {
   ENGINE_PAGE_HEADER,
   ENGINE_SPREAD_GUTTER,
   enginePageBox,
+  enginePageFrame,
+  enginePageSizeApplies,
+  DEFAULT_ENGINE_PAGE_SIZE,
   enginePagePlace,
+  isOpeningPage,
   ordinaryFillSpacing,
   spacingSourcePage,
   unitPages,
 } from "@/utils/enginePageBox";
-import { ReaderLayoutMode, TOTAL_SPREADS } from "@/utils/readerSpread";
+import { ReaderLayoutMode, SPREAD_TOP_PAD, TOTAL_SPREADS } from "@/utils/readerSpread";
 
 // Real window sizes in pt/dp, with the safe-area insets around the reader.
 const DEVICES = [
@@ -113,6 +118,103 @@ describe("enginePageBox", () => {
   it("leaves a height-bound page at its printed spacing", () => {
     const d = DEVICES.find((x) => x.name === "iPhone SE")!;
     expect(ordinaryFillSpacing(boxFor(d).box)).toBe(1);
+  });
+});
+
+const placeOf = (d: (typeof DEVICES)[number]) => {
+  const { mode, slotWidth, availHeight } = boxFor(d);
+  return { mode, slotWidth, availHeight };
+};
+const frameFor = (d: (typeof DEVICES)[number], size: EnginePageSize) => ({
+  box: boxFor(d).box,
+  slot: Math.floor(boxFor(d).slotWidth),
+  frame: enginePageFrame({ ...placeOf(d), size }),
+});
+const SIZES = Object.values(EnginePageSize);
+const IPADS = DEVICES.filter((d) => d.isPad);
+const NOT_IPADS = DEVICES.filter((d) => !d.isPad);
+
+describe("enginePageFrame", () => {
+  it.each(DEVICES)("keeps the whole page in view under WHOLE: $name", (d) => {
+    const { box, frame } = frameFor(d, EnginePageSize.WHOLE);
+    expect(frame).toEqual({ view: box, shown: box });
+  });
+
+  it.each(IPADS)("LARGER makes the page as wide as its place and taller than it: $name", (d) => {
+    const { box, slot, frame } = frameFor(d, EnginePageSize.LARGER);
+    expect(frame.view).toEqual({ w: slot, h: Math.ceil(slot * ENGINE_PAGE_ASPECT) });
+    expect(frame.shown).toEqual({ w: slot, h: box.h });
+    expect(frame.view.h).toBeGreaterThan(frame.shown.h);
+  });
+
+  it("makes a sideways iPad page about a third larger, an upright one about a fifth", () => {
+    const gain = (name: string) => {
+      const d = DEVICES.find((x) => x.name === name)!;
+      return (
+        frameFor(d, EnginePageSize.LARGER).frame.view.w /
+        frameFor(d, EnginePageSize.WHOLE).frame.view.w
+      );
+    };
+    expect(gain("iPad Pro 11 landscape")).toBeCloseTo(1.3, 1);
+    expect(gain("iPad mini landscape")).toBeCloseTo(1.39, 1);
+    expect(gain("iPad Pro 11 portrait")).toBeCloseTo(1.2, 1);
+    expect(gain("iPad mini portrait")).toBeCloseTo(1.16, 1);
+  });
+
+  it("starts a reader on the larger page", () => {
+    expect(DEFAULT_ENGINE_PAGE_SIZE).toBe(EnginePageSize.LARGER);
+  });
+});
+
+describe("enginePagePlace", () => {
+  it("is half the box less the gutter in a spread, under the large screen's top padding", () => {
+    const frame = { width: 1210, height: 810 };
+    expect(
+      enginePagePlace({ mode: ReaderLayoutMode.SPREAD, isLarge: true, frame, bottomInset: 20 })
+    ).toEqual({
+      mode: ReaderLayoutMode.SPREAD,
+      slotWidth: (1210 - ENGINE_SPREAD_GUTTER) / 2,
+      availHeight: 810 - SPREAD_TOP_PAD - 20,
+    });
+  });
+
+  it("is the whole box on a phone, above the home bar", () => {
+    const frame = { width: 430, height: 839 };
+    expect(
+      enginePagePlace({ mode: ReaderLayoutMode.PHONE, isLarge: false, frame, bottomInset: 34 })
+    ).toEqual({ mode: ReaderLayoutMode.PHONE, slotWidth: 430, availHeight: 805 });
+  });
+});
+
+describe("enginePageSizeApplies", () => {
+  it.each(IPADS)("offers the choice on an iPad: $name", (d) => {
+    expect(enginePageSizeApplies(placeOf(d))).toBe(true);
+  });
+
+  it.each(NOT_IPADS.filter((d) => boxFor(d).mode === ReaderLayoutMode.PHONE))(
+    "hides the choice on a phone, where both sizes are one: $name",
+    (d) => {
+      expect(enginePageSizeApplies(placeOf(d))).toBe(false);
+      const whole = frameFor(d, EnginePageSize.WHOLE).frame;
+      for (const size of SIZES) expect(frameFor(d, size).frame).toEqual(whole);
+    }
+  );
+
+  it("hides the choice on an open fold whose pages already span their place", () => {
+    const d = DEVICES.find((x) => x.name === "Pixel Fold inner portrait")!;
+    expect(enginePageSizeApplies(placeOf(d))).toBe(false);
+  });
+
+  it("offers it on a sideways Duo or fold, where one page leaves the sides empty", () => {
+    for (const name of ["iPhone Duo inner", "Pixel Fold inner landscape"]) {
+      expect(enginePageSizeApplies(placeOf(DEVICES.find((x) => x.name === name)!))).toBe(true);
+    }
+  });
+});
+
+describe("isOpeningPage", () => {
+  it("is pages 1 and 2 only", () => {
+    expect([1, 2, 3, 604].map(isOpeningPage)).toEqual([true, true, false, false]);
   });
 });
 

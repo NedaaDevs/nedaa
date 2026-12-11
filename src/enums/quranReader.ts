@@ -46,6 +46,16 @@ export const EngineScheme = {
 // eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
 export type EngineScheme = (typeof EngineScheme)[keyof typeof EngineScheme];
 
+// How much of a Mushaf page a large screen shows at once.
+export const EnginePageSize = {
+  // The whole page in view.
+  WHOLE: "whole",
+  // The page as wide as its place on the screen; the rest by scrolling down.
+  LARGER: "larger",
+} as const;
+// eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
+export type EnginePageSize = (typeof EnginePageSize)[keyof typeof EnginePageSize];
+
 // The engine's names for the divisions and ornaments the reader reads.
 export const EngineDivision = {
   RUBU_AL_HIZB: "rubuAlHizb",

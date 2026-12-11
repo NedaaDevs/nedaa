@@ -9,6 +9,8 @@ jest.mock("@quran.ws/qvp-react-native", () => {
   mockEngineLoaded = true;
   return jest.requireActual("@/test-helpers/qvpMock");
 });
+jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
 jest.mock("expo-router", () => ({
   Redirect: () => null,
   useLocalSearchParams: () => ({}),
