@@ -222,7 +222,6 @@ class ExpoWidgetsModule : Module() {
         }
     }
 
-    /** Asks each placed widget of [receivers] to redraw. */
     // Every placed widget, and the shade card when it is on.
     private fun redrawAll(context: Context) {
         broadcastUpdate(context, placedReceivers)
@@ -234,6 +233,7 @@ class ExpoWidgetsModule : Module() {
         }
     }
 
+    /** Asks each placed widget of [receivers] to redraw. */
     private fun broadcastUpdate(context: Context, receivers: List<String>) {
         val mgr = AppWidgetManager.getInstance(context)
         receivers.forEach { className ->
