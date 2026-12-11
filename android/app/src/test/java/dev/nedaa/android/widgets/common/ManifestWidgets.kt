@@ -6,9 +6,9 @@ import javax.xml.parsers.DocumentBuilderFactory
 
 // Gradle runs unit tests from the app module; paths are relative to it.
 object ManifestWidgets {
-    private const val ANDROID_NS = "http://schemas.android.com/apk/res/android"
+    const val ANDROID_NS = "http://schemas.android.com/apk/res/android"
 
-    private fun parse(path: String): Element =
+    fun parse(path: String): Element =
         DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
             .newDocumentBuilder().parse(File(path)).documentElement
 

@@ -17,7 +17,7 @@
     <TextView android:layout_marginTop="4dp"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="12"
+        android:text="@string/widget_preview_qada_count"
         android:textColor="#FF9800"
         android:textSize="32sp"
         android:textStyle="bold" />

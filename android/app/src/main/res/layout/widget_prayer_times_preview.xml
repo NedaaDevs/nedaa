@@ -11,7 +11,7 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="25 Jumada I 1446"
+        android:text="@string/widget_preview_hijri_date"
         android:textColor="#666666"
         android:textSize="10sp" />
 
@@ -35,7 +35,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="7:30 PM"
+            android:text="@string/widget_preview_isha_time"
             android:textColor="#666666"
             android:textSize="12sp" />
 
@@ -56,7 +56,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="2dp"
-        android:text="5:30 AM"
+        android:text="@string/widget_preview_fajr_time"
         android:textColor="#333333"
         android:textSize="18sp" />
 

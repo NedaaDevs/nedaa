@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_preview_hijri_date">18 محرم 1448</string>
+    <string name="widget_preview_gregorian_date">3 جولائی 2026</string>
+    <string name="widget_preview_qada_count">12</string>
+    <string name="widget_preview_athkar_count">24 میں سے 9</string>
+    <string name="widget_preview_suhoor_time">4:15 AM</string>
+    <string name="widget_preview_iftar_time">7:07 PM</string>
+    <string name="widget_preview_isha_time">8:37 PM</string>
+    <string name="widget_preview_fajr_time">4:15 AM</string>
+</resources>
