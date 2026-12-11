@@ -19,6 +19,8 @@ private const val KEY_LAST_RENDER = "widgetLastRenderedAt"
 private const val KEY_PERSISTENT_NOTIFICATION_ENABLED = "persistentNotificationEnabled"
 // Read by the prayer widget's CountdownSwitch; missing means on.
 private const val KEY_SHOW_TIMER = "widgetShowTimer"
+// Read by the widgets' WidgetConfig; missing means off, so widgets follow the phone's language.
+private const val KEY_APP_LANGUAGE = "widgetUseAppLanguage"
 private const val TAG = "ExpoWidgetsModule"
 private const val NOTIFICATION_PUBLISHER_CLASS =
     "dev.nedaa.android.widgets.notification.PrayerNotificationPublisher"
@@ -115,14 +117,7 @@ class ExpoWidgetsModule : Module() {
         // Broadcasts ACTION_APPWIDGET_UPDATE — this module can't reference the
         // app's receiver classes directly.
         AsyncFunction("refreshAllWidgets") {
-            val ctx = context
-            broadcastUpdate(ctx, placedReceivers)
-            // The broadcast above is skipped when no widget is placed, and it is what would
-            // otherwise start the worker that repaints the shade card. Refresh the card directly
-            // so a data change reaches it without a home-screen widget.
-            if (isPersistentNotificationEnabled(ctx)) {
-                invokeNotificationPublisher(ctx, "publishFromBridge")
-            }
+            redrawAll(context)
             return@AsyncFunction null
         }
 
@@ -176,6 +171,22 @@ class ExpoWidgetsModule : Module() {
             return@AsyncFunction saved
         }
 
+        Function("isAppLanguageEnabled") {
+            return@Function context
+                .getSharedPreferences(WIDGET_PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_APP_LANGUAGE, false)
+        }
+
+        AsyncFunction("setAppLanguageEnabled") { enabled: Boolean ->
+            val ctx = context
+            val prefs = ctx.getSharedPreferences(WIDGET_PREFS, Context.MODE_PRIVATE)
+            // commit, not apply: the redraws below read the value straight away.
+            val saved = prefs.edit().putBoolean(KEY_APP_LANGUAGE, enabled).commit()
+            // Every widget and the notification shade take their language from this.
+            if (saved) redrawAll(ctx)
+            return@AsyncFunction saved
+        }
+
         Function("getPlacedWidgetCount") {
             val mgr = AppWidgetManager.getInstance(context)
             return@Function placedReceivers.sumOf { className ->
@@ -212,6 +223,17 @@ class ExpoWidgetsModule : Module() {
     }
 
     /** Asks each placed widget of [receivers] to redraw. */
+    // Every placed widget, and the shade card when it is on.
+    private fun redrawAll(context: Context) {
+        broadcastUpdate(context, placedReceivers)
+        // The broadcast above is skipped when no widget is placed, and it is what would
+        // otherwise start the worker that repaints the shade card. Refresh the card directly
+        // so a change reaches it without a home-screen widget.
+        if (isPersistentNotificationEnabled(context)) {
+            invokeNotificationPublisher(context, "publishFromBridge")
+        }
+    }
+
     private fun broadcastUpdate(context: Context, receivers: List<String>) {
         val mgr = AppWidgetManager.getInstance(context)
         receivers.forEach { className ->

@@ -11,8 +11,9 @@ import java.util.Locale
 import java.util.TimeZone
 
 /**
- * How a widget formats itself: strings, dates, digits and direction. They follow the phone's
- * language when its widget strings are complete, and English otherwise.
+ * How a widget formats itself: strings, dates, digits and direction. They follow the requested
+ * language (the phone's, or the app's with the Settings > Widgets switch on) if its widget
+ * strings are complete, and English otherwise.
  */
 data class WidgetConfig(
     /** The widget's language. Strings, dates and times resolve against it. */
@@ -83,15 +84,49 @@ data class WidgetConfig(
         internal fun localeChange(currentFirst: Locale?, widget: Locale): Locale? =
             widget.takeUnless { it == currentFirst }
 
+        /** The Settings > Widgets choice to draw widgets in the app's language; missing means off. */
+        const val KEY_APP_LANGUAGE = "widgetUseAppLanguage"
+
         fun get(context: Context): WidgetConfig {
-            val phone = phoneLocale(context)
-            val marked = Locale.forLanguageTag(context.getString(R.string.widget_strings_language))
+            val useApp = context.getSharedPreferences(WidgetHeartbeat.PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_APP_LANGUAGE, false)
+            return resolve(WidgetSnapshot.load(context)?.config, phoneLocale(context), useApp, launcherRtl(context)) {
+                markerIn(context, it)
+            }
+        }
+
+        /**
+         * The config for the language the widget asks for, gated on [marker]: the completeness
+         * marker as that language's resources resolve it.
+         */
+        internal fun resolve(
+            snapshot: SnapshotConfig?,
+            phone: Locale,
+            useApp: Boolean,
+            launcherRtl: Boolean,
+            marker: (Locale) -> String,
+        ): WidgetConfig {
+            val requested = chosenLocale(phone, snapshot?.language, useApp)
             return fromSnapshot(
-                WidgetSnapshot.load(context)?.config,
-                phone,
-                launcherRtl(context),
-                stringsComplete = sameLanguage(marked, phone),
+                snapshot,
+                requested,
+                launcherRtl,
+                stringsComplete = sameLanguage(Locale.forLanguageTag(marker(requested)), requested),
             )
+        }
+
+        /** The language a widget asks for: the app's when [useApp] and it is known, else the phone's. */
+        internal fun chosenLocale(phone: Locale, appLanguage: String?, useApp: Boolean): Locale =
+            appLanguage?.takeIf { useApp && it.isNotEmpty() }?.let(Locale::forLanguageTag) ?: phone
+
+        // The completeness marker as [locale]'s resources resolve it.
+        private fun markerIn(context: Context, locale: Locale): String {
+            val current = context.resources.configuration
+            if (current.locales.size() > 0 && sameLanguage(current.locales[0], locale)) {
+                return context.getString(R.string.widget_strings_language)
+            }
+            val config = Configuration(current).apply { setLocale(locale) }
+            return context.createConfigurationContext(config).getString(R.string.widget_strings_language)
         }
 
         /** Whether two locales share a language, legacy codes ("in", "iw") included. */
@@ -101,17 +136,18 @@ data class WidgetConfig(
         private fun languageOf(locale: Locale): String = Locale.forLanguageTag(locale.toLanguageTag()).language
 
         /**
-         * [phone] is the widget's language when [stringsComplete] says its widget strings are
-         * all translated; otherwise the whole widget is English, so no row mixes two languages.
+         * [requested] is the language the widget asks for, the phone's or the app's. It is the
+         * widget's language when [stringsComplete] says its widget strings are all translated;
+         * otherwise the whole widget is English, so no row mixes two languages.
          * [launcherRtl] is the direction rows lay out in.
          */
         internal fun fromSnapshot(
             config: SnapshotConfig?,
-            phone: Locale,
-            launcherRtl: Boolean = isRtl(phone),
+            requested: Locale,
+            launcherRtl: Boolean = isRtl(requested),
             stringsComplete: Boolean = true,
         ): WidgetConfig {
-            val locale = if (stringsComplete) phone else Locale.ENGLISH
+            val locale = if (stringsComplete) requested else Locale.ENGLISH
             val useWestern = config?.useWesternNumerals ?: false
             val arabicNumerals = locale.language == "ar" && !useWestern
             val zone = config?.timezone?.takeIf { it.isNotEmpty() }?.let { TimeZone.getTimeZone(it) }
