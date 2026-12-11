@@ -185,8 +185,9 @@ struct WidgetGlyph: View {
 
 enum WidgetGlyphName: String, CaseIterable {
     case fajr, dhuhr, asr, maghrib, isha
-    /// Athkar, Ramadan out of season, and a finished row.
-    case book, moon, check
+    /// Athkar, Ramadan out of season, a finished row, and Qada (the app's
+    /// calendar-check).
+    case book, moon, check, qada
 
     var asset: String { "glyph.\(rawValue)" }
 

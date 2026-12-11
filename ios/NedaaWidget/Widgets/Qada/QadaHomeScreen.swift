@@ -159,6 +159,8 @@ struct QadaHomeScreenEntryView: View {
             VStack(alignment: .leading, spacing: 0) {
                 if done {
                     WidgetGlyph(name: .check, size: 26).foregroundStyle(ink.accent)
+                } else {
+                    WidgetGlyph(name: .qada, size: 26).foregroundStyle(ink.inkMutedOnSky)
                 }
                 Spacer(minLength: 0)
                 Text(LocalizedStringKey(done ? "widget_qada_zero" : "widget_qada_empty"))
@@ -171,6 +173,7 @@ struct QadaHomeScreenEntryView: View {
                         .padding(.top, 4)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
