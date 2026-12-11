@@ -435,6 +435,8 @@
   "alarm.banner.quiet": "Alarm sound off",
   "alarm.banner.ringing": "Alarm ringing",
   "alarm.banner.ringsAgain": "Rings again at {{time}}",
+  "alarm.banner.snoozed": "Alarm snoozed",
+  "alarm.banner.snoozedStatus": "{{name}} · {{when}}",
   "alarm.challenge.count": "Challenges",
   "alarm.challenge.dhikr": "Dhikr",
   "alarm.challenge.dhikrInstruction": "Type {{count}} dhikr to dismiss",

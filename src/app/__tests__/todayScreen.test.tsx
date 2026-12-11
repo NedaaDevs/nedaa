@@ -61,6 +61,7 @@ jest.mock("react-native-safe-area-context", () => ({
 let mockActiveAlarm: Omit<ActiveAlarmInfo, "source"> | null = null;
 jest.mock("@/utils/activeAlarmDetector", () => ({
   detectActiveAlarm: () => Promise.resolve(mockActiveAlarm),
+  detectSnoozedAlarm: () => Promise.resolve(null),
 }));
 jest.mock("@/utils/date", () => {
   // A 30-day-month calendar, enough for the occasions to count their days.

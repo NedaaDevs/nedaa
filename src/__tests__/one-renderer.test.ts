@@ -1029,11 +1029,11 @@ const ONE_RENDERER: readonly Rule[] = [
   },
   // The alarm screen and Today's banner say when a quiet ends alike.
   {
-    concept: "the time an emergency quiet rings the alarm again",
+    concept: "the time a quiet or a snooze rings the alarm again",
     shows: /\balarm\.(quiet\.banner|banner\.ringsAgain)\b/,
     within: /^(app|components)\/.*\.tsx$/,
-    drawsWith: /\buseQuietEndTime\(/,
-    home: "hooks/useQuietEndTime.ts",
+    drawsWith: /\buseRingAgainTime\(/,
+    home: "hooks/useRingAgainTime.ts",
     fails: {
       path: "components/Fixture.tsx",
       text: 't("alarm.banner.ringsAgain", { time: useClockTime()(end, zone).shown })',

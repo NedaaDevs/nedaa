@@ -143,6 +143,8 @@ async function processSnoozeQueue() {
             alarmId: item.snoozeAlarmId,
             alarmType: item.alarmType as ScheduledAlarmType,
             title: item.title,
+            // The overlay's title carries the snooze count; the name does not.
+            baseTitle: original?.baseTitle ?? original?.title,
             triggerTime: item.snoozeEndTime,
             liveActivityId: null,
             snoozeCount: item.snoozeCount,
