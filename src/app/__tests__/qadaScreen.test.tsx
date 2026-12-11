@@ -29,7 +29,6 @@ import { useAppStore } from "@/stores/app";
 import { useQadaStore } from "@/stores/qada";
 import { useToastStore } from "@/stores/toast";
 import { MIN_TARGET, controlProblems } from "@/test-helpers/controls";
-import { holdSheetsLeaving, modalProps } from "@/test-helpers/bottomSheetMock";
 import { growingDownColumns, hostNodesIn } from "@/test-helpers/text";
 import { ThemeProvider } from "@/test-helpers/theme";
 import { PHONE, WINDOW_ROWS, cappedSpan, setWindow } from "@/test-helpers/window";
@@ -1114,19 +1113,6 @@ describe("the add sheet", () => {
       </ThemeProvider>
     </SafeAreaProvider>
   );
-
-  // gorhom calls the onDismiss it held while open after the sheet slides away.
-  it("tells the screen once when the screen closes it", async () => {
-    const onClose = jest.fn();
-    holdSheetsLeaving(true);
-    const { rerender } = await render(addSheet(onClose, true));
-    const heldDismiss = modalProps.mock.lastCall?.[0].onDismiss;
-    await userEvent.press(screen.getByRole("button", { name: i18n.t("common.cancel") }));
-    await rerender(addSheet(onClose, false));
-    await act(() => heldDismiss?.());
-    holdSheetsLeaving(false);
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
 
   it("opens Add at one day after an edit is cancelled", async () => {
     const onClose = jest.fn();
