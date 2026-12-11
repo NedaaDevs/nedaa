@@ -84,6 +84,24 @@ class WidgetStringsCompleteTest {
         }
     }
 
+    // A stand-in value of each conversion's type, to run a string through Formatter.
+    private val sample = mapOf('d' to 1, 'o' to 1, 'x' to 1, 'f' to 1.0, 'e' to 1.0, 'g' to 1.0, 'c' to 'x', 'b' to true)
+
+    /**
+     * Why [text] would throw when a widget formats it: a "%" the pattern does not read as a
+     * conversion ("%d%"), or a flag or precision its type refuses ("%,s", "%.2d").
+     */
+    private fun formatProblem(text: String): String? {
+        // "%%" reads two percent signs, every other match one.
+        val read = specPattern.findAll(text).sumOf { if (it.groupValues[2] == "%") 2 else 1 }
+        if (text.count { it == '%' } != read) return "has a \"%\" that is not a conversion"
+        val arguments = specs(text) ?: return null
+        val values = Array<Any>(arguments.maxOfOrNull { it.position } ?: 0) { "x" }
+        arguments.forEach { values[it.position - 1] = sample[it.conversion] ?: "x" }
+        return runCatching { String.format(Locale.US, text, *values) }.exceptionOrNull()
+            ?.let { "throws ${it::class.simpleName} when formatted" }
+    }
+
     /** Why [text] cannot replace [english]: an argument missing, extra or retyped. */
     private fun argumentsProblem(text: String, english: String): String? {
         val own = specs(text) ?: return "mixes numbered and plain arguments"
@@ -99,7 +117,12 @@ class WidgetStringsCompleteTest {
             val text = own.strings[name]
             when {
                 text.isNullOrBlank() -> "$name: missing"
-                else -> argumentsProblem(text, base.strings.getValue(name))?.let { "$name: $it" }
+                else -> {
+                    val english = base.strings.getValue(name)
+                    // Only a string the widget formats can throw; others are drawn as written.
+                    val formatted = specs(english).orEmpty().isNotEmpty()
+                    (argumentsProblem(text, english) ?: formatProblem(text)?.takeIf { formatted })?.let { "$name: $it" }
+                }
             }
         }
         val categories = pluralCategories[language]
@@ -108,6 +131,8 @@ class WidgetStringsCompleteTest {
             val items = own.plurals[name] ?: return@flatMap listOf("$name: missing")
             // A form may drop the count ("tomorrow") but adds no argument.
             val allowed = english.values.flatMap { specs(it).orEmpty() }.toSet()
+            // Only a plural the widget formats can throw; one read without arguments is drawn as written.
+            val formatted = allowed.isNotEmpty()
             (categories - items.keys - neverDrawn[name].orEmpty()).map { "$name: no $it" } +
                 items.mapNotNull { (quantity, text) ->
                     val read = specs(text)
@@ -115,6 +140,7 @@ class WidgetStringsCompleteTest {
                         text.isBlank() -> "$name $quantity: empty"
                         read == null -> "$name $quantity: mixes numbered and plain arguments"
                         !allowed.containsAll(read) -> "$name $quantity: reads an argument the English does not"
+                        formatted -> formatProblem(text)?.let { "$name $quantity: $it" }
                         else -> null
                     }
                 } +
@@ -167,7 +193,10 @@ class WidgetStringsCompleteTest {
     fun `a translation that reads its arguments wrongly is not complete`() {
         val english = Strings(
             mapOf("pair" to "%1\$s in %2\$s days", "plain" to "%s at %d", "count" to "%d days", "percent" to "%d%% done"),
-            mapOf("left" to mapOf("one" to "tomorrow", "other" to "in %d days")),
+            mapOf(
+                "left" to mapOf("one" to "tomorrow", "other" to "in %d days"),
+                "caption" to mapOf("one" to "One day left", "other" to "days left"),
+            ),
         )
         fun problems(vararg strings: Pair<String, String>, plurals: Map<String, Map<String, String>> = english.plurals) =
             gaps(english, Strings(english.strings + strings, plurals), "en")
@@ -182,10 +211,31 @@ class WidgetStringsCompleteTest {
         }
         assertTrue(problems("count" to "%d %d days").any { it.startsWith("count:") })
         assertTrue(problems("percent" to "%d% done").any { it.startsWith("percent:") })
+        // A "%" left over, or a flag or precision the type refuses, throws when drawn.
+        for (bad in listOf("%d%", "%d%.", "%d %")) {
+            assertTrue("\"$bad\" must not pass", problems("count" to bad).any { it.startsWith("count:") })
+        }
+        assertTrue(problems("plain" to "%,s at %d").any { it.startsWith("plain:") })
+        assertTrue(problems("count" to "%.2d days").any { it.startsWith("count:") })
+        // A formatted plural checks every form, the ones without the count too.
         assertTrue(
-            problems(plurals = mapOf("left" to mapOf("one" to "%s", "other" to "in %d days")))
+            problems(plurals = english.plurals + ("left" to mapOf("one" to "tomorrow %", "other" to "in %d days")))
                 .any { it.startsWith("left one:") },
         )
-        assertTrue(problems(plurals = mapOf("left" to mapOf("other" to "in %d days"))).any { it == "left: no one" })
+        // A plural read without arguments is drawn as written, so a percent sign is text.
+        assertEquals(
+            emptyList<String>(),
+            problems(plurals = english.plurals + ("caption" to mapOf("one" to "One day (50%)", "other" to "days left (50%)"))),
+        )
+        // But it still reads no argument.
+        assertTrue(
+            problems(plurals = english.plurals + ("caption" to mapOf("one" to "One day", "other" to "%d days left")))
+                .any { it.startsWith("caption other:") },
+        )
+        assertTrue(
+            problems(plurals = english.plurals + ("left" to mapOf("one" to "%s", "other" to "in %d days")))
+                .any { it.startsWith("left one:") },
+        )
+        assertTrue(problems(plurals = english.plurals + ("left" to mapOf("other" to "in %d days"))).any { it == "left: no one" })
     }
 }

@@ -18,12 +18,6 @@ data class PrayerData(
     /** Whether this prayer time is before [now]. */
     fun isPast(now: Long): Boolean = time.time < now
 
-    /** Milliseconds from [now] to this prayer; negative once it has passed. */
-    fun timeUntil(now: Long): Long = time.time - now
-
-    /** Milliseconds from this prayer to [now]; negative before it. */
-    fun timeSince(now: Long): Long = now - time.time
-
     /**
      * Format the time in 12-hour format with AM/PM (locale-aware, default timezone)
      */
@@ -53,23 +47,6 @@ data class PrayerData(
         val formatter = SimpleDateFormat(pattern, locale)
         formatter.timeZone = tz
         return formatter.format(time)
-    }
-
-    /**
-     * Format time until prayer as human readable string
-     */
-    fun formatTimeUntil(now: Long): String {
-        val millis = timeUntil(now)
-        if (millis < 0) return ""
-
-        val totalMinutes = millis / (1000 * 60)
-        val hours = totalMinutes / 60
-        val minutes = totalMinutes % 60
-
-        return when {
-            hours > 0 -> "${hours}h ${minutes}m"
-            else -> "${minutes}m"
-        }
     }
 
     companion object {
