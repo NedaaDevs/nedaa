@@ -189,8 +189,15 @@ export const systemDialog = (dump: string): { kind: DialogKind; process: string 
   return { kind, process: match[2] };
 };
 
-/** Whether a uiautomator dump shows any of the app's own views. */
-export const showsApp = (xml: string): boolean => xml.includes(`package="${APP_ID}"`);
+const NODE = /<node\b[^>]*>/g;
+const FILLED = /\b(?:text|content-desc)="[^"]+"/;
+
+/**
+ * Whether a uiautomator dump shows the app's own text or labels. The splash
+ * screen is the app's window with neither, so it does not count.
+ */
+export const showsApp = (xml: string): boolean =>
+  (xml.match(NODE) ?? []).some((node) => node.includes(`package="${APP_ID}"`) && FILLED.test(node));
 
 // One adb call may take this long before it is killed.
 export const ADB_TIMEOUT_MS = 30_000;
