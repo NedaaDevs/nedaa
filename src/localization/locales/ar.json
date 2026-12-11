@@ -3613,6 +3613,7 @@
   "quran.engine.pageSize.done": "تم",
   "quran.engine.pageSize.label": "حجم الصفحة",
   "quran.engine.pageSize.larger": "الصفحة مكبّرة",
+  "quran.engine.pageSize.spoken": "يمكن اختيار حجم الصفحة من أسفلها.",
   "quran.engine.pageSize.whole": "الصفحة كاملة",
   "quran.engine.saved": "الصفحات محفوظة · {{size}}"
 }

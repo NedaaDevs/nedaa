@@ -2,12 +2,13 @@ import { screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 
 import PageHeader, { PAGE_HEAD } from "@/components/quran/PageHeader";
+import { PAGE_HEAD_LINE, PAGE_HEAD_LINE_GLYPH } from "@/constants/Quran";
+import { TEXT_SIZE_MULTIPLIERS } from "@/constants/TextSize";
+import { TextSize } from "@/enums/app";
 import { MushafVersion, QuranTheme } from "@/enums/quran";
 import { PageHeadForm } from "@/enums/quranReader";
-import i18n from "@/localization/i18n";
+import { usePreferencesStore } from "@/stores/preferences";
 import { renderWithTheme } from "@/test-helpers/theme";
-import { ENGINE_PAGE_HEADER, ENGINE_PAGE_HEADER_GLYPH } from "@/utils/enginePageBox";
-import { headerJuzLabel } from "@/utils/juz";
 import { headerSurahLabel, juzNameLigature, surahNameLigature } from "@/utils/surahName";
 
 const mockWindow = { width: 430, height: 932 };
@@ -38,6 +39,8 @@ const renderHead = async (
   );
 };
 
+afterEach(() => usePreferencesStore.setState({ textSize: TextSize.DEFAULT }));
+
 const styleOf = (node: { props: { style?: unknown } }) =>
   StyleSheet.flatten(node.props.style as never) as Record<string, unknown>;
 const hidden = { includeHiddenElements: true };
@@ -52,31 +55,14 @@ const rulesIn = (node: Node): Node[] => [
 ];
 const rules = () => rulesIn(screen.toJSON() as unknown as Node);
 
+// PageHeader.ruled.test.tsx holds the ruled head's whole output.
 describe("PageHeader, ruled", () => {
-  it("is the form a page gets unasked", async () => {
+  it("draws the same head asked by name as unasked", async () => {
     await renderHead(PHONE);
-    expect(styleOf(surahGlyph())).toMatchObject({ fontSize: 20, lineHeight: 30 });
-    expect(styleOf(juzGlyph())).toMatchObject({
-      fontSize: 20,
-      lineHeight: 30,
-      transform: [{ translateY: -2 }],
-    });
-  });
-
-  it("speaks as a header naming the surah and the juz", async () => {
-    await renderHead(PHONE, { form: PageHeadForm.RULED });
-    const label = i18n.t("a11y.quran.pageInfo", { page: "", surah: "Al Imran", juz: JUZ });
-    expect(screen.getByLabelText(label)).toHaveProp("accessibilityRole", "header");
-    expect(screen.getByLabelText(headerSurahLabel(SURAH))).toBeTruthy();
-    expect(screen.getByLabelText(headerJuzLabel(JUZ))).toBeTruthy();
-  });
-
-  it("draws its rule on a phone and none on a large screen", async () => {
-    await renderHead(PHONE);
-    expect(rules()).toHaveLength(1);
+    const unasked = screen.toJSON();
     await screen.unmount();
-    await renderHead(IPAD);
-    expect(rules()).toHaveLength(0);
+    await renderHead(PHONE, { form: PageHeadForm.RULED });
+    expect(screen.toJSON()).toEqual(unasked);
   });
 });
 
@@ -86,13 +72,26 @@ describe("PageHeader, one line", () => {
   it("is one line as high as the engine page's header band", async () => {
     await renderHead(PHONE, line);
     const head = screen.getByTestId(PAGE_HEAD, hidden);
-    expect(styleOf(head)).toMatchObject({ height: ENGINE_PAGE_HEADER, direction: "ltr" });
+    expect(styleOf(head)).toMatchObject({ height: PAGE_HEAD_LINE, direction: "ltr" });
     for (const glyph of [surahGlyph(), juzGlyph()]) {
       expect(styleOf(glyph)).toMatchObject({
-        fontSize: ENGINE_PAGE_HEADER_GLYPH,
-        lineHeight: ENGINE_PAGE_HEADER,
+        fontSize: PAGE_HEAD_LINE_GLYPH,
+        lineHeight: PAGE_HEAD_LINE,
       });
     }
+  });
+
+  it("keeps its glyphs inside the band at the largest text size", async () => {
+    usePreferencesStore.setState({ textSize: TextSize.MAX });
+    expect(TEXT_SIZE_MULTIPLIERS[TextSize.MAX]).toBeGreaterThan(1);
+    await renderHead(PHONE, line);
+    for (const glyph of [surahGlyph(), juzGlyph()]) {
+      expect(styleOf(glyph)).toMatchObject({
+        fontSize: PAGE_HEAD_LINE_GLYPH,
+        lineHeight: PAGE_HEAD_LINE,
+      });
+    }
+    expect(styleOf(screen.getByTestId(PAGE_HEAD, hidden)).height).toBe(PAGE_HEAD_LINE);
   });
 
   it("insets the names to the page's ink", async () => {

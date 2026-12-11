@@ -26,6 +26,9 @@ jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+// A screen reader's scroller is a plain scroll view, whose lock a test can read.
+let mockScreenReader = false;
+jest.mock("@/hooks/useScreenReader", () => ({ useScreenReader: () => mockScreenReader }));
 jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers/qvpMock"));
 jest.mock("@/services/quran-engine/engineAtlas", () => ({
   getEnginePageIndex: () => {
@@ -137,7 +140,10 @@ const swipe = async (page: number, pages: number) => {
   await act(async () => viewOf(page).props.onSwipe({ pages }));
 };
 
-beforeEach(resetQvpApi);
+beforeEach(() => {
+  resetQvpApi();
+  mockScreenReader = false;
+});
 
 describe("EnginePager on a phone", () => {
   it("keeps the page and its two neighbours mounted", async () => {
@@ -360,6 +366,31 @@ describe("EnginePager page size on an iPad in landscape", () => {
     const { onPageChange } = await renderPager(41, larger);
     await swipe(41, 1);
     expect(onPageChange).toHaveBeenLastCalledWith(43);
+  });
+
+  it("holds the scroll while either page of the spread is zoomed in", async () => {
+    mockScreenReader = true;
+    await renderPager(41, larger);
+    const zoom = (page: number, to: number) =>
+      act(async () => viewOf(page).props.onZoomChanged({ zoom: to }));
+    expect(scrollers()[0]).toHaveProp("scrollEnabled", true);
+    await zoom(42, 2);
+    expect(scrollers()[0]).toHaveProp("scrollEnabled", false);
+    await zoom(41, 1.5);
+    await zoom(42, 1);
+    expect(scrollers()[0]).toHaveProp("scrollEnabled", false);
+    await zoom(41, 1);
+    expect(scrollers()[0]).toHaveProp("scrollEnabled", true);
+  });
+
+  it("forgets the zoom of a page that leaves", async () => {
+    mockScreenReader = true;
+    await renderPager(41, larger);
+    await act(async () => viewOf(41).props.onZoomChanged({ zoom: 2 }));
+    for (const turn of [41, 43, 45]) await swipe(turn, 1);
+    for (const turn of [47, 45, 43]) await swipe(turn, -1);
+    expect(shown()).toEqual([41, 42]);
+    expect(scrollers()[0]).toHaveProp("scrollEnabled", true);
   });
 
   it("changes nothing on a phone", async () => {
