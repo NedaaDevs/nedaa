@@ -246,8 +246,17 @@ export const holdSheetsRising = (held: boolean) => {
 
 /** While set, a dismissed sheet stays mounted, as one sliding out is. */
 let leaving = false;
+/** The held dismissal's end: unmount, then the onDismiss gorhom captured. */
+let heldLeave: (() => void) | null = null;
 export const holdSheetsLeaving = (held: boolean) => {
   leaving = held;
+  heldLeave = null;
+};
+/** Ends the held dismissal, as gorhom does once the sheet is off screen. */
+export const finishLeaving = () => {
+  const end = heldLeave;
+  heldLeave = null;
+  end?.();
 };
 
 /** Rests the newest sheet on its first detent. */
@@ -295,13 +304,26 @@ export const BottomSheetModal = forwardRef<ModalMethods, ModalProps>((props, ref
     latest.current.onDismiss?.();
   }, []);
 
+  // gorhom ignores a present while its forced close runs.
+  const closingNow = useRef(false);
   useImperativeHandle(
     ref,
     () => ({
-      present: () => setMounted(true),
+      present: () => {
+        if (!closingNow.current) setMounted(true);
+      },
       dismiss: (animationConfigs?: object) => {
         dismissConfigs(animationConfigs);
-        if (!leaving) close();
+        if (!leaving) return close();
+        // gorhom reports the end to the onDismiss it held when the close began.
+        const report = latest.current.onDismiss;
+        closingNow.current = true;
+        heldLeave = () => {
+          closingNow.current = false;
+          sheet = { ...FRESH_SHEET };
+          setMounted(false);
+          report?.();
+        };
       },
     }),
     [close]

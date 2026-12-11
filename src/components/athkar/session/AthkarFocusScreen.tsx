@@ -109,6 +109,8 @@ const FocusScreen = ({
   // Finishing here, with or without a move, has used what the hint shows.
   const finishedHere = wasReady && status === SESSION_STATUS.DONE;
   const [listOpen, setListOpen] = useState(false);
+  // The list shuts with the state it reads, and stays shut when it returns.
+  if (listOpen && status !== SESSION_STATUS.DONE) setListOpen(false);
   useEffect(() => {
     if (finishedHere && !hintSeen) markHintSeen();
   }, [finishedHere, hintSeen, markHintSeen]);
@@ -187,7 +189,7 @@ const FocusScreen = ({
       </Box>
       {/* Read only: Focus lists a session only once it is finished. */}
       <SessionListSheet
-        open={listOpen && status === SESSION_STATUS.DONE}
+        open={listOpen}
         title={title}
         items={session.items}
         counts={session.counts}

@@ -101,6 +101,15 @@ const AlarmGuide = ({ open, onClose, onTryTask, finalFocusRef }: Props) => {
   const [index, setIndex] = useState(0);
   // Set by Next and Back, so focus moves only on a card change.
   const [moves, setMoves] = useState(0);
+  // Each open starts again from the first card, however the last one closed.
+  const [shown, setShown] = useState(open);
+  if (open !== shown) {
+    setShown(open);
+    if (open) {
+      setIndex(0);
+      setMoves(0);
+    }
+  }
   const headingRef = useRef<ViewInstance>(null);
 
   useEffect(() => {
@@ -122,20 +131,13 @@ const AlarmGuide = ({ open, onClose, onTryTask, finalFocusRef }: Props) => {
     setMoves((count) => count + 1);
   };
 
-  // Each open starts again from the first card.
-  const handleClose = () => {
-    setIndex(0);
-    setMoves(0);
-    onClose();
-  };
-
   const done = t("alarm.guide.done");
   const closeHint = t("a11y.alarm.guide.closeHint");
 
   return (
     <Actionsheet
       isOpen={open}
-      onClose={handleClose}
+      onClose={onClose}
       fitContent
       initialFocusRef={headingRef}
       finalFocusRef={finalFocusRef}>

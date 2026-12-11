@@ -89,6 +89,8 @@ export const SessionReader = ({
   }
 
   const [listOpen, setListOpen] = useState(false);
+  // The list shuts with the state it reads, and stays shut when it returns.
+  if (listOpen && status === SESSION_STATUS.LOADING) setListOpen(false);
   // A session that ends under the reader is said aloud; one opened finished is read by focus.
   const [wasReady, setWasReady] = useState(false);
   if (status === SESSION_STATUS.READY && !wasReady) setWasReady(true);
@@ -152,7 +154,7 @@ export const SessionReader = ({
         {body()}
       </Animated.View>
       <SessionListSheet
-        open={listOpen && status !== SESSION_STATUS.LOADING}
+        open={listOpen}
         title={title}
         items={session.items}
         counts={session.counts}
