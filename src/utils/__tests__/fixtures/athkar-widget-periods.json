@@ -112,6 +112,13 @@
       ],
       "cases": [
         {
+          "name": "14:00 on the 8th, before the first stored span, ends where it starts",
+          "now": "2026-12-08T14:00:00+03:00",
+          "period": "evening",
+          "day": 20261208,
+          "until": "2026-12-08T12:21:00Z"
+        },
+        {
           "name": "00:30 is yesterday's evening",
           "now": "2026-12-10T00:30:00+03:00",
           "period": "evening",

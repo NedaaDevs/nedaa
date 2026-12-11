@@ -9,6 +9,7 @@ import { useNotificationStore } from "@/stores/notification";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { markAppLeft, runCityCheck } from "@/services/cityCheck";
 import { syncWidgetSnapshot } from "@/services/widgetSnapshot";
+import { syncAthkarSpans } from "@/services/widgetAthkarPeriods";
 import {
   ensureAlarmsScheduled,
   rescheduleAllAlarms,
@@ -53,8 +54,10 @@ const runForegroundWork = async (): Promise<void> => {
     if (repaired) await rescheduleAllAlarms();
     else await ensureAlarmsScheduled();
   });
-  // Widgets draw from the refreshed window too.
+  // Widgets draw from the refreshed window too; on iOS the athkar spans
+  // roll forward so the four stored days never lapse.
   await step("widgets", syncWidgetSnapshot);
+  await step("athkarSpans", syncAthkarSpans);
   await step("reschedule", () => useNotificationStore.getState().rescheduleIfNeeded(false));
 };
 
