@@ -10,7 +10,6 @@ import dev.nedaa.android.widgets.common.NedaaWidgetTheme
 import dev.nedaa.android.widgets.common.Occasions
 import dev.nedaa.android.widgets.common.WidgetConfig
 import dev.nedaa.android.widgets.common.WidgetLanguage
-import dev.nedaa.android.widgets.common.WidgetRedraw
 import dev.nedaa.android.widgets.common.redrawStamp
 import dev.nedaa.android.widgets.data.PrayerDataService
 import dev.nedaa.android.widgets.hijri.hijriTodayLabel
@@ -23,11 +22,14 @@ class PrayerTimesWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
             val clock = System.currentTimeMillis()
-            // A count's end is drawn from its early redraw on.
-            val now = WidgetRedraw.drawnAt(redrawStamp(), clock, PrayerHero.EDGE_LEAD_MS)
             val config = WidgetConfig.get(context)
             val local = config.localized(context)
             val prayers = PrayerDataService(context)
+            val ticking = CountdownSwitch.on(context, config)
+            // Inside the lead of a count end, the end is drawn.
+            val now = PrayerHero.drawInstant(redrawStamp(), clock) {
+                PrayerHero.ends(prayers.rows(it), prayers.getRamadanImsak(it), ticking)
+            }
             val data = PrayerWidgetData(
                 rows = prayers.rows(now),
                 phase = SkyPhase.at(now, prayers.getTodaysPrayerTimes(now, showSunrise = true)?.prayers.orEmpty()),
@@ -37,7 +39,7 @@ class PrayerTimesWidget : GlanceAppWidget() {
                 now = now,
                 clock = clock,
                 imsak = prayers.getRamadanImsak(now),
-                ticking = CountdownSwitch.on(context, config),
+                ticking = ticking,
             )
             val size = LocalSize.current
             WidgetLanguage(config) {

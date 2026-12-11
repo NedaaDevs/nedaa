@@ -7,7 +7,6 @@ import android.util.Log
 import androidx.glance.GlanceId
 import androidx.glance.LocalSize
 import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.provideContent
 import androidx.work.CoroutineWorker
@@ -23,6 +22,7 @@ import dev.nedaa.android.widgets.common.WidgetBoundaries
 import dev.nedaa.android.widgets.common.WidgetConfig
 import dev.nedaa.android.widgets.common.WidgetLanguage
 import dev.nedaa.android.widgets.common.WidgetPlacement
+import dev.nedaa.android.widgets.common.WidgetReceiver
 import dev.nedaa.android.widgets.common.WidgetRedraw
 import dev.nedaa.android.widgets.common.WidgetSnapshot
 import dev.nedaa.android.widgets.common.redrawStamp
@@ -143,7 +143,7 @@ class HijriDateWidget : GlanceAppWidget() {
 }
 
 /** The Hijri widget; its subclass keeps Islamic Occasions widgets from 2.x bound. */
-open class HijriDateReceiver : GlanceAppWidgetReceiver() {
+open class HijriDateReceiver : WidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = HijriDateWidget()
 
     override fun onEnabled(context: Context) {
@@ -156,6 +156,8 @@ open class HijriDateReceiver : GlanceAppWidgetReceiver() {
         // Every Hijri receiver shares this chain.
         if (!WidgetPlacement.has(context, WidgetPlacement.Family.HIJRI_DATE)) HijriDateWorker.cancelUpdates(context)
     }
+
+    override fun redraw(context: Context) = HijriDateWorker.scheduleUpdate(context)
 }
 
 /** Redraws the Hijri widget at each sky change and at midnight. */

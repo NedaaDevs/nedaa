@@ -4,12 +4,12 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.os.Bundle
 import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import dev.nedaa.android.widgets.common.WidgetPlacement
+import dev.nedaa.android.widgets.common.WidgetReceiver
 import dev.nedaa.android.widgets.notification.PrayerNotificationPublisher
 
 /** Every prayer receiver draws the one responsive widget and shares its worker. */
-abstract class PrayerWidgetReceiver : GlanceAppWidgetReceiver() {
+abstract class PrayerWidgetReceiver : WidgetReceiver() {
 
     override val glanceAppWidget: GlanceAppWidget = PrayerTimesWidget()
 
@@ -37,10 +37,7 @@ abstract class PrayerWidgetReceiver : GlanceAppWidgetReceiver() {
         PrayerTimesWorker.scheduleUpdate(context)
     }
 
-    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        super.onUpdate(context, appWidgetManager, appWidgetIds)
-        PrayerTimesWorker.scheduleUpdate(context)
-    }
+    override fun redraw(context: Context) = PrayerTimesWorker.scheduleUpdate(context)
 }
 
 /** The picker's prayer widget. */

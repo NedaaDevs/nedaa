@@ -2,13 +2,13 @@ package dev.nedaa.android.widgets.athkar
 
 import android.content.Context
 import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import dev.nedaa.android.widgets.common.WidgetPlacement
+import dev.nedaa.android.widgets.common.WidgetReceiver
 
 /**
  * The Athkar widget; its subclasses keep 2.x placements bound.
  */
-open class AthkarReceiver : GlanceAppWidgetReceiver() {
+open class AthkarReceiver : WidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = AthkarWidget()
 
     override fun onEnabled(context: Context) {
@@ -21,4 +21,6 @@ open class AthkarReceiver : GlanceAppWidgetReceiver() {
         // Every Athkar receiver shares this chain.
         if (!WidgetPlacement.has(context, WidgetPlacement.Family.ATHKAR)) AthkarWorker.cancelUpdates(context)
     }
+
+    override fun redraw(context: Context) = AthkarWorker.scheduleUpdate(context)
 }
