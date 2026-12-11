@@ -26,7 +26,7 @@ import { SHOTS, parseShots } from "../../../scripts/screenshots/shots";
 // The Bun scripts use .ts import paths, so they are required: tsc skips them.
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { captureRequest, shotRequest } = require("../../../scripts/screenshots/capture/request");
-const { SCREENS } = require("../../../scripts/screenshots/screenshot-plan");
+const { SCREENS, SCREEN_STATE } = require("../../../scripts/screenshots/screenshot-plan");
 const { ADB } = require("../../../scripts/screenshots/capture/android-adb");
 const { createAndroidDriver } = require("../../../scripts/screenshots/capture/android");
 const { createIosDriver } = require("../../../scripts/screenshots/capture/ios");
@@ -94,11 +94,14 @@ type Request = {
   locale: ScreenshotLocale;
 };
 type Link = { name: string; request: Request };
-const plan: Record<string, { seed: string | null }> = SCREENS;
+const plan: Record<string, { seed: string | null; state: string }> = SCREENS;
 
-// Every link the capture scripts send: each shot and each app plan screen.
+// The shots' links and the store plan's: each app screen it captures, as
+// readyCells keeps them. The widget run's scenario links are not here.
 const appScreen = (screen: string) =>
-  (SCREENSHOT_SCREENS as readonly string[]).includes(screen) && plan[screen].seed !== null;
+  (SCREENSHOT_SCREENS as readonly string[]).includes(screen) &&
+  plan[screen].seed !== null &&
+  plan[screen].state === SCREEN_STATE.READY;
 const LINKS: Link[] = [
   ...parseShots(SHOTS).map((shot) => ({
     name: `shot ${shot.id}`,
@@ -199,7 +202,7 @@ afterEach(() => {
 });
 
 describe("the status bar's clock", () => {
-  it("covers every link the capture scripts send", () => {
+  it("takes the plan's app screens as well as the shots", () => {
     expect(LINKS.length).toBeGreaterThan(parseShots(SHOTS).length);
   });
 
@@ -214,9 +217,13 @@ describe("the status bar's clock", () => {
   // Each driver reads what the app wrote: iOS the ready file, Android the log.
   it.each(LINKS)("is what both drivers set for $name", async ({ request }) => {
     const log = jest.spyOn(console, "log").mockImplementation(() => {});
-    await openShot(request);
-    const lines = log.mock.calls.map((args) => `${args.join(" ")}\n`).join("");
-    log.mockRestore();
+    let lines = "";
+    try {
+      await openShot(request);
+      lines = log.mock.calls.map((args) => `${args.join(" ")}\n`).join("");
+    } finally {
+      log.mockRestore();
+    }
     const warnings: string[] = [];
     const warn = (message: string) => void warnings.push(message);
 

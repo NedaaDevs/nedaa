@@ -1,10 +1,10 @@
-import { SCREENSHOT_STAGE } from "@/constants/Screenshot";
+import { SCREENSHOT_READY_LOG, SCREENSHOT_STAGE } from "@/constants/Screenshot";
 import { formatReadyLine, parseReadyLine } from "@/screenshot-mode/readyLine";
 
 describe("the ready log line", () => {
   it("is the token alone for a ready shot with no clock", () => {
     expect(formatReadyLine({ token: "t1", stage: SCREENSHOT_STAGE.READY })).toBe(
-      "[screenshot-ready] t1"
+      `${SCREENSHOT_READY_LOG} t1`
     );
   });
 
@@ -14,7 +14,7 @@ describe("the ready log line", () => {
       stage: SCREENSHOT_STAGE.STEPS_DONE,
       clock: "06:06",
     });
-    expect(line).toBe("[screenshot-ready] t1 steps-done clock=06:06");
+    expect(line).toBe(`${SCREENSHOT_READY_LOG} t1 ${SCREENSHOT_STAGE.STEPS_DONE} clock=06:06`);
   });
 
   it.each([
@@ -31,6 +31,9 @@ describe("the ready log line", () => {
     "[screenshot-ready] t1 rested",
     "[screenshot-ready] t1 clock=9:41",
     "[screenshot-ready] t1 steps-done steps-done",
+    "[screenshot-ready] clock=10:46",
+    "[screenshot-ready] t1 clock=24:00",
+    "[screenshot-ready] t1 clock=12:60",
   ])("reads %j as no ready line", (line) => {
     expect(parseReadyLine(line)).toBeNull();
   });

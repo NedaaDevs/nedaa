@@ -164,13 +164,11 @@ export const readyLineOf = (log: string, token: string): ReadyLine | undefined =
     .map(parseReadyLine)
     .find((line) => line?.token === token && line.stage === SCREENSHOT_STAGE.READY) ?? undefined;
 
-/** Whether any line names this token as a ready line, read or not. */
-export const namesReadyToken = (log: string, token: string): boolean =>
-  logLines(log).some((line) => line.startsWith(`${SCREENSHOT_READY_LOG} ${token} `));
-
-/** Whether the log holds the ready line for this shot's token. */
-export const hasReadyLine = (log: string, token: string): boolean =>
-  readyLineOf(log, token) !== undefined;
+/** Whether a line names this token as a ready line but cannot be read. */
+export const hasUnreadableReadyLine = (log: string, token: string): boolean =>
+  logLines(log).some(
+    (line) => line.startsWith(`${SCREENSHOT_READY_LOG} ${token} `) && parseReadyLine(line) === null
+  );
 
 // The line the app's screenshot router logs as it starts listening for
 // links (src/screenshot-mode/router.ts).
