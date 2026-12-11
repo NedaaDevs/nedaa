@@ -1,7 +1,9 @@
 /** adb commands the Android capture driver runs, and their readers. */
 
-import { SCREENSHOT_READY_LOG } from "@/constants/Screenshot";
+import { SCREENSHOT_STAGE } from "@/constants/Screenshot";
+import { parseReadyLine, type ReadyLine } from "@/screenshot-mode/readyLine";
 import { crc32 } from "node:zlib";
+import { PINNED_CLOCK, androidDemoClock } from "@/screenshot-mode/statusClock";
 
 export const APP_ID = "dev.nedaa.android";
 
@@ -29,6 +31,7 @@ export const shellQuote = (value: string): string => `'${value.replaceAll("'", `
 const shell = (...args: string[]): string[] => ["shell", ...args];
 const demo = (command: string, ...extras: string[]): string[] =>
   shell("am", "broadcast", "-a", DEMO_ACTION, "-e", "command", command, ...extras);
+const demoClock = (clock: string) => demo("clock", "-e", "hhmm", androidDemoClock(clock));
 
 /** Arguments after `adb -s <serial>`. */
 export const ADB = {
@@ -46,15 +49,17 @@ export const ADB = {
     value === null
       ? shell("settings", "delete", "global", DEMO_ALLOWED)
       : shell("settings", "put", "global", DEMO_ALLOWED, value),
-  // 09:41, a full charged battery, full bars, no notification icons.
+  // The pinned clock, a full charged battery, full bars, no notification icons.
   demoEnter: [
     demo("enter"),
-    demo("clock", "-e", "hhmm", "0941"),
+    demoClock(PINNED_CLOCK),
     demo("battery", "-e", "level", "100", "-e", "plugged", "false", "-e", "powersave", "false"),
     demo("network", "-e", "wifi", "show", "-e", "level", "4", "-e", "fully", "true"),
     demo("network", "-e", "mobile", "show", "-e", "level", "4", "-e", "datatype", "none"),
     demo("notifications", "-e", "visible", "false"),
   ],
+  // The status bar's clock, from HH:mm.
+  demoClock,
   demoExit: demo("exit"),
   // -p sends the link to this app alone, so no chooser or prompt can show.
   // A release build is stopped first (-S), so the link is read on a cold
@@ -153,9 +158,15 @@ export const parseLaunch = (out: string): Launch => {
 
 const logLines = (log: string): string[] => log.split("\n").map((line) => line.trimEnd());
 
+/** The ready line for this shot's token, or undefined while the log has none. */
+export const readyLineOf = (log: string, token: string): ReadyLine | undefined =>
+  logLines(log)
+    .map(parseReadyLine)
+    .find((line) => line?.token === token && line.stage === SCREENSHOT_STAGE.READY) ?? undefined;
+
 /** Whether the log holds the ready line for this shot's token. */
 export const hasReadyLine = (log: string, token: string): boolean =>
-  logLines(log).includes(`${SCREENSHOT_READY_LOG} ${token}`);
+  readyLineOf(log, token) !== undefined;
 
 // The line the app's screenshot router logs as it starts listening for
 // links (src/screenshot-mode/router.ts).

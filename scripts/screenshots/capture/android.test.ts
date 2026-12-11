@@ -448,7 +448,27 @@ describe("waitUntilReady in a release build", () => {
     await driver.waitUntilReady(TARGET, REQUEST, 5_000);
     const PID = line(ADB.appPid);
     const DUMP = line(ADB.dumpViews);
-    expect(ran()).toEqual([PID, line(ADB.packageInfo), RELEASE_LOG, DUMP, PID, DUMP, PID, DUMP]);
+    expect(ran()).toEqual([
+      PID,
+      line(ADB.packageInfo),
+      RELEASE_LOG,
+      DUMP,
+      PID,
+      DUMP,
+      PID,
+      DUMP,
+      RELEASE_LOG,
+      line(ADB.demoClock("09:41")),
+    ]);
+  });
+
+  test("sets the status bar to the clock the ready line names", async () => {
+    const { driver, ran } = driverWith({
+      [RELEASE_LOG]: `${ROUTER_LINE(true)}[screenshot-ready] t1 clock=10:46\n`,
+      [line(ADB.dumpViews)]: TOKEN_VIEW,
+    });
+    await driver.waitUntilReady(TARGET, REQUEST, 5_000);
+    expect(ran().at(-1)).toBe(line(ADB.demoClock("10:46")));
   });
 
   test("does not take the previous capture's token", async () => {
@@ -541,13 +561,13 @@ describe("waitUntilReady in a release build", () => {
     );
   });
 
-  test("reads the router's line until it has shown, then no more", async () => {
+  test("reads the router's line until it has shown, then once for the clock", async () => {
     const { driver, ran } = driverWith({
       [RELEASE_LOG]: (n) => (n < 3 ? "" : ROUTER_LINE(true)),
       [line(ADB.dumpViews)]: (n) => (n < 6 ? SPLASH_VIEW : TOKEN_VIEW),
     });
     await driver.waitUntilReady(TARGET, REQUEST, 120_000);
-    expect(ran().filter((call) => call === RELEASE_LOG)).toHaveLength(3);
+    expect(ran().filter((call) => call === RELEASE_LOG)).toHaveLength(4);
   });
 
   test("keeps the plain timeout when no dump showed the app", async () => {
@@ -601,7 +621,7 @@ describe("waitUntilReady within its budget", () => {
     });
     await driver.waitUntilReady(TARGET, REQUEST, 1_000);
     const reads = limits.filter((l) => l.line !== line(ADB.packageInfo));
-    expect(reads.map((l) => l.timeoutMs)).toEqual([1_000, 1_000, 1_000, 500, 500]);
+    expect(reads.map((l) => l.timeoutMs)).toEqual([1_000, 1_000, 1_000, 500, 500, 500, undefined]);
   });
 });
 
@@ -659,7 +679,23 @@ describe("waitUntilReady in a development build", () => {
     );
     await driver.waitUntilReady(TARGET, REQUEST, 5_000);
     const PID = line(ADB.appPid);
-    expect(ran()).toEqual([PID, line(ADB.packageInfo), LOG, PID, LOG, PID, LOG]);
+    expect(ran()).toEqual([
+      PID,
+      line(ADB.packageInfo),
+      LOG,
+      PID,
+      LOG,
+      PID,
+      LOG,
+      line(ADB.demoClock("09:41")),
+    ]);
+  });
+
+  test("sets the status bar to the clock the ready line names", async () => {
+    const { driver, ran } = debug("[screenshot-ready] t1 clock=04:24\n");
+    await driver.waitUntilReady(TARGET, REQUEST, 5_000);
+    expect(ran().at(-1)).toBe(line(ADB.demoClock("04:24")));
+    expect(line(ADB.demoClock("04:24"))).toContain("-e hhmm 0424");
   });
 
   test("does not take the previous capture's token", async () => {

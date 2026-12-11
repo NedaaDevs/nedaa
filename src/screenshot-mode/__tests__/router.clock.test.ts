@@ -1,12 +1,14 @@
 import { formatInTimeZone } from "date-fns-tz";
 
 import { OTHER_TIMING, PRAYER_ID } from "@/constants/Prayer";
-import { SCREENSHOT_SCREENS } from "@/constants/Screenshot";
+import { SCREENSHOT_SCREENS, SCREENSHOT_STAGE } from "@/constants/Screenshot";
 import { AppLocale } from "@/enums/app";
 import { SCREENSHOT_NOW_MS, pinScreenshotMoment, screenshotNow } from "@/screenshot-mode/clock";
 import { SETTLE_MS, installScreenshotRouter } from "@/screenshot-mode/router";
+import { formatReadyLine } from "@/screenshot-mode/readyLine";
 import { RANG_FOR_MS } from "@/screenshot-mode/seedRingingAlarm";
 import { SCREENSHOT_ALARM_ID } from "@/screenshot-mode/shotAlarm";
+import { PINNED_CLOCK, iosStatusTime } from "@/screenshot-mode/statusClock";
 import { useAlarmStore } from "@/stores/alarm";
 import { useLocationStore } from "@/stores/location";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
@@ -19,6 +21,7 @@ import { SHOTS, parseShots } from "../../../scripts/screenshots/shots";
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { captureRequest, shotRequest } = require("../../../scripts/screenshots/capture/request");
 const { SCREENS } = require("../../../scripts/screenshots/screenshot-plan");
+const { ADB, readyLineOf } = require("../../../scripts/screenshots/capture/android-adb");
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 let mockUrl = "";
@@ -116,5 +119,18 @@ describe("the status bar's clock", () => {
     const shot = useScreenshotStore.getState();
     expect(shot).toMatchObject({ token, screen });
     expect(shot.clock).toBe(contentTime());
+  });
+
+  // iOS reads the ready file's clock; Android reads the ready log line's.
+  it.each(LINKS)("is what both drivers set for $name", async ({ url, token }) => {
+    mockUrl = url;
+    installScreenshotRouter();
+    await jest.advanceTimersByTimeAsync(SETTLE_MS + 100);
+
+    const clock = useScreenshotStore.getState().clock ?? undefined;
+    const line = formatReadyLine({ token, stage: SCREENSHOT_STAGE.READY, clock });
+    const fromLog = readyLineOf(line, token)?.clock ?? PINNED_CLOCK;
+    expect(iosStatusTime(clock ?? PINNED_CLOCK)).toBe(iosStatusTime(contentTime()));
+    expect(ADB.demoClock(fromLog)).toEqual(ADB.demoClock(contentTime()));
   });
 });

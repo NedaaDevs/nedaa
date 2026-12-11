@@ -13,7 +13,7 @@ import {
   NIGHT,
   adbTimeoutMs,
   devLaunchUrl,
-  hasReadyLine,
+  readyLineOf,
   hasReadyView,
   showsApp,
   systemDialog,
@@ -28,6 +28,7 @@ import {
   type BuildKind,
   type NightMode,
 } from "./android-adb.ts";
+import { PINNED_CLOCK } from "@/screenshot-mode/statusClock";
 
 // timeoutMs shortens a call's own limit, as when a wait has less time left.
 export type AdbOptions = { timeoutMs?: number };
@@ -236,11 +237,11 @@ export const createAndroidDriver = ({
     request: CaptureRequest,
     pid: string,
     budget: AdbOptions
-  ): Promise<boolean> => {
+  ): Promise<{ clock?: string } | undefined> => {
     const { serial } = target;
     const app = await appOf(serial);
     if (app.build === BUILD.DEBUG) {
-      return hasReadyLine(await readLog(serial, pid, budget), request.token);
+      return readyLineOf(await readLog(serial, pid, budget), request.token);
     }
     // Hermes builds skip terser, so the router's line reaches logcat; with
     // no line, the frame rule decides at the deadline.
@@ -251,7 +252,9 @@ export const createAndroidDriver = ({
         throw new Error(`${target.name} ${LOGGED_OFF}`);
       }
     }
-    return hasView(serial, app, screenshotTokenReadyId(request.token), budget);
+    if (!(await hasView(serial, app, screenshotTokenReadyId(request.token), budget))) return;
+    // The view says ready; the log line names the shot's clock.
+    return readyLineOf(await readLog(serial, pid, budget), request.token) ?? {};
   };
 
   // The app's pids, none when it has no process, undefined when adb failed.
@@ -383,8 +386,13 @@ export const createAndroidDriver = ({
         }
         several = pids !== undefined && pids.length > 1 ? pids : [];
         const ready =
-          pids?.length === 1 && (await isReady(target, request, pids[0], timeLeft(deadline)));
-        if (ready && now() <= deadline) return;
+          pids?.length === 1
+            ? await isReady(target, request, pids[0], timeLeft(deadline))
+            : undefined;
+        if (ready && now() <= deadline) {
+          await adb.run(target.serial, ADB.demoClock(ready.clock ?? PINNED_CLOCK));
+          return;
+        }
         if (now() >= deadline) {
           const app = await appOf(target.serial);
           const guess = app.routerOn === undefined && app.appSeen && !app.frameSeen;
