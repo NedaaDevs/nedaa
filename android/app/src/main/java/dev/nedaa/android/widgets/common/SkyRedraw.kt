@@ -9,10 +9,8 @@ internal object SkyRedraw {
     fun phase(context: Context, now: Long): SkyPhase = SkyPhase.at(now, today(context))
 
     /** Delay to the next sky change, [extra] boundary or midnight in [config]'s zone. */
-    fun delay(context: Context, config: WidgetConfig, now: Long, extra: List<Long?> = emptyList()): Long {
-        val midnight = WidgetBoundaries.nextMidnight(now, config.timezone)
-        return WidgetBoundaries.nextBoundary(now, SkyPhase.changes(today(context)) + extra + midnight) - now
-    }
+    fun delay(context: Context, config: WidgetConfig, now: Long, extra: List<Long?> = emptyList()): Long =
+        WidgetBoundaries.nextSkyRedraw(now, SkyPhase.changes(today(context)), extra, config.timezone) - now
 
     private fun today(context: Context) =
         PrayerDataService(context).getTodaysPrayerTimes(showSunrise = true)?.prayers.orEmpty()
