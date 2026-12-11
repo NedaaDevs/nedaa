@@ -6,6 +6,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.util.TimeZone
 
 class PrayerDataServiceTest {
 
@@ -70,5 +71,14 @@ class PrayerDataServiceTest {
         assertNull(PrayerDataService.imsakFrom(s, 20260907))
         assertNull(PrayerDataService.imsakFrom(s, 20260908))
         assertNull(PrayerDataService.imsakFrom(s, 20260909))
+    }
+
+    @Test
+    fun `at the last millisecond before midnight today and tomorrow come from that instant`() {
+        val riyadh = TimeZone.getTimeZone("Asia/Riyadh")
+        // 2026-09-06 23:59:59.999 in Riyadh (UTC+3).
+        val lastMs = 1_788_728_399_999L
+        assertEquals(Pair(20260906, 20260907), PrayerDataService.datesAt(lastMs, riyadh))
+        assertEquals(Pair(20260907, 20260908), PrayerDataService.datesAt(lastMs + 1, riyadh))
     }
 }

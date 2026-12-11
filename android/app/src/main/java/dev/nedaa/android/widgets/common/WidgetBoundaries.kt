@@ -15,6 +15,16 @@ object WidgetBoundaries {
         candidates.filterNotNull().filter { it > now + MIN_LEAD_MS }.minOrNull()
             ?: (now + FALLBACK_MS)
 
+    /**
+     * Reads [clock] once, before [redraw], and returns the wait from that instant to the
+     * redraw [next] picks for it. A later read could pass a boundary the redraw missed.
+     */
+    suspend fun redrawThenWait(clock: () -> Long, redraw: suspend () -> Unit, next: (Long) -> Long): Long {
+        val now = clock()
+        redraw()
+        return next(now) - now
+    }
+
     /** A turn inside the minimum lead, moved to just past it so the chain keeps it. */
     fun soon(now: Long, at: Long): Long = maxOf(at, now + MIN_LEAD_MS + 1_000)
 
@@ -32,10 +42,10 @@ object WidgetBoundaries {
 
     /**
      * The next redraw of a sky widget: a sky change, an [extra] boundary, or midnight in
-     * [tz]. Midnight inside the minimum lead redraws just after it, as the date turns.
+     * [tz]. A sky change or midnight inside the minimum lead redraws just after it.
      */
     fun nextSkyRedraw(now: Long, skyChanges: List<Long>, extra: List<Long?>, tz: TimeZone): Long =
-        nextBoundary(now, skyChanges + extra + soon(now, nextMidnight(now, tz)))
+        nextBoundary(now, skyChanges.filter { it > now }.map { soon(now, it) } + extra + soon(now, nextMidnight(now, tz)))
 
     /** Start of the next day in the given zone. */
     fun nextMidnight(now: Long, tz: TimeZone): Long =

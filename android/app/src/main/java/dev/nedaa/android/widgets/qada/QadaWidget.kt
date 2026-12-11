@@ -27,7 +27,7 @@ class QadaWidget : GlanceAppWidget() {
             val config = WidgetConfig.get(context)
             val now = System.currentTimeMillis()
             val data = QadaWidgetData(
-                summary = QadaDataService(context).getQadaSummary(),
+                summary = QadaDataService(context).getQadaSummary(now),
                 ramadan = Occasions.upcoming(config.localized(context), config, OCCASIONS, now)
                     .firstOrNull { it.id == Occasions.RAMADAN },
                 phase = SkyRedraw.phase(context, now),

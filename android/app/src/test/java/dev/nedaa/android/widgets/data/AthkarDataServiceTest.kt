@@ -86,7 +86,7 @@ class AthkarDataServiceTest {
         val beforeFajr = athkar.copy(date = 20260907, creditedDay = 20260906, periods = spans)
         // The first read falls a millisecond before Fajr, any later read after it.
         var reads = 0
-        val due = AthkarDataService.sessionAt(beforeFajr, TimeZone.getTimeZone("UTC")) {
+        val due = AthkarDataService.sessionAt(beforeFajr, utc) {
             if (reads++ == 0) fajr - 1 else fajr + 1
         }
         assertEquals(1, reads)
@@ -95,6 +95,9 @@ class AthkarDataServiceTest {
             due,
         )
     }
+
+    private val utc = TimeZone.getTimeZone("UTC")
+    private val eveningFinishedAt = "2026-09-06T16:40:00.000Z"
 
     // An hour before Fajr on the 7th: the evening period that credits the 6th.
     private val fajrOn7th = 1_000_000L
@@ -110,8 +113,8 @@ class AthkarDataServiceTest {
 
     @Test
     fun `before Fajr a reset that kept yesterday's evening finish reads finished with its counts at zero`() {
-        val kept = beforeFajr(SnapshotSession(0, 22, "2026-09-06T16:40:00.000Z"))
-        val due = AthkarDataService.sessionAt(kept, TimeZone.getTimeZone("UTC")) { fajrOn7th - 1 }
+        val kept = beforeFajr(SnapshotSession(0, 22, eveningFinishedAt))
+        val due = AthkarDataService.sessionAt(kept, utc) { fajrOn7th - 1 }
         assertEquals(ATHKAR_SESSION_EVENING, due.period)
         assertEquals(0, due.done)
         assertTrue(due.finished)
@@ -119,7 +122,7 @@ class AthkarDataServiceTest {
 
     @Test
     fun `an evening with no finish on the credited day is not finished`() {
-        val due = AthkarDataService.sessionAt(beforeFajr(SnapshotSession(3, 22, null)), TimeZone.getTimeZone("UTC")) { fajrOn7th - 1 }
+        val due = AthkarDataService.sessionAt(beforeFajr(SnapshotSession(3, 22, null)), utc) { fajrOn7th - 1 }
         assertEquals(3, due.done)
         assertFalse(due.finished)
     }

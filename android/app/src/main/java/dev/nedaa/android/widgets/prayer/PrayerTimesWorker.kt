@@ -64,18 +64,17 @@ class PrayerTimesWorker(
             val workManager = WorkManager.getInstance(context)
             LEGACY_WORK_NAMES.forEach { workManager.cancelUniqueWork(it) }
 
-            // Repaints every receiver class, old ones included.
-            PrayerTimesWidget().updateAll(context)
-
-            // A notification failure must not prevent the widget refresh or its next boundary.
-            try {
-                PrayerNotificationPublisher.publish(context)
-            } catch (e: Exception) {
-                Log.e(TAG, "Error updating prayer notification", e)
-            }
-
-            // Schedule next update
-            scheduleNextUpdate()
+            val wait = WidgetBoundaries.redrawThenWait(System::currentTimeMillis, {
+                // Repaints every receiver class, old ones included.
+                PrayerTimesWidget().updateAll(context)
+                // A notification failure must not prevent the widget refresh or its next boundary.
+                try {
+                    PrayerNotificationPublisher.publish(context)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error updating prayer notification", e)
+                }
+            }, ::nextUpdate)
+            scheduleUpdate(context, wait)
 
             Result.success()
         } catch (e: Exception) {
@@ -84,18 +83,16 @@ class PrayerTimesWorker(
         }
     }
 
-    private fun scheduleNextUpdate() {
+    private fun nextUpdate(now: Long): Long {
         val prayerService = PrayerDataService(context)
-        val now = System.currentTimeMillis()
-        val next = prayerService.getNextPrayer(false)
+        val next = prayerService.getNextPrayer(now, showSunrise = false)
         val imsak = prayerService.getRamadanImsak(now)
-        val ticks = next?.let { PrayerHero.redraws(prayerService.getPreviousPrayer(false), it, imsak) }.orEmpty()
-        val at = WidgetBoundaries.nextPrayerRedraw(
+        val ticks = next?.let { PrayerHero.redraws(prayerService.getPreviousPrayer(now, showSunrise = false), it, imsak) }.orEmpty()
+        return WidgetBoundaries.nextPrayerRedraw(
             now,
-            prayerService.getNextPrayer(true)?.time?.time,
+            prayerService.getNextPrayer(now, showSunrise = true)?.time?.time,
             ticks,
             WidgetConfig.get(context).timezone,
         )
-        scheduleUpdate(context, at - now)
     }
 }

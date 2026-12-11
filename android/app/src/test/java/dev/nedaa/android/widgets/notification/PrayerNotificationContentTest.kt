@@ -32,7 +32,7 @@ class PrayerNotificationContentTest {
         )
         val next = tomorrow.prayers.single()
 
-        assertEquals(tomorrow, PrayerNotificationPublisher.selectDay(today, tomorrow))
+        assertEquals(tomorrow, PrayerNotificationPublisher.selectDay(today, tomorrow, now))
         assertTrue(isNextPrayer(tomorrow.prayers.single(), next))
     }
 }

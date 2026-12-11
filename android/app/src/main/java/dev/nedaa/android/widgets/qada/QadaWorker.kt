@@ -9,6 +9,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dev.nedaa.android.widgets.common.SkyRedraw
+import dev.nedaa.android.widgets.common.WidgetBoundaries
 import dev.nedaa.android.widgets.common.WidgetConfig
 import java.util.concurrent.TimeUnit
 
@@ -42,9 +43,10 @@ class QadaWorker(
     override suspend fun doWork(): Result {
         return try {
             WorkManager.getInstance(context).cancelUniqueWork(LEGACY_WORK_NAME)
-            QadaWidget().updateAll(context)
-            val now = System.currentTimeMillis()
-            scheduleUpdate(context, SkyRedraw.delay(context, WidgetConfig.get(context), now))
+            val wait = WidgetBoundaries.redrawThenWait(System::currentTimeMillis, { QadaWidget().updateAll(context) }) {
+                it + SkyRedraw.delay(context, WidgetConfig.get(context), it)
+            }
+            scheduleUpdate(context, wait)
             Result.success()
         } catch (e: Exception) {
             Log.e(TAG, "Error updating widget", e)

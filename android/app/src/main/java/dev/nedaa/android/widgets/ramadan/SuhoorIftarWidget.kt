@@ -18,6 +18,7 @@ import androidx.work.WorkerParameters
 import dev.nedaa.android.widgets.common.NedaaWidgetTheme
 import dev.nedaa.android.widgets.common.Occasions
 import dev.nedaa.android.widgets.common.SkyRedraw
+import dev.nedaa.android.widgets.common.WidgetBoundaries
 import dev.nedaa.android.widgets.common.WidgetConfig
 import dev.nedaa.android.widgets.common.WidgetLanguage
 import dev.nedaa.android.widgets.common.WidgetSnapshot
@@ -64,10 +65,10 @@ class SuhoorIftarWidget : GlanceAppWidget() {
             return RamadanWidgetData(phase, null, 0, null, emptyList(), coming, unknown)
         }
         val service = PrayerDataService(context)
-        val today = service.getTodaysPrayerTimes()?.prayers.orEmpty()
+        val today = service.getTodaysPrayerTimes(now)?.prayers.orEmpty()
         val fajr = today.firstOrNull { it.name == PrayerData.FAJR }
         val maghrib = today.firstOrNull { it.name == PrayerData.MAGHRIB }
-        val tomorrowFajr = service.getTomorrowsPrayerTimes()?.prayers?.firstOrNull { it.name == PrayerData.FAJR }
+        val tomorrowFajr = service.getTomorrowsPrayerTimes(now)?.prayers?.firstOrNull { it.name == PrayerData.FAJR }
         val lead = RamadanDays.lead(now, fajr, maghrib, tomorrowFajr, lastDay = day == window.length)
         val rows = if (lead != null && fajr != null && maghrib != null) RamadanDays.rows(now, lead, fajr, maghrib) else emptyList()
         return RamadanWidgetData(
@@ -121,9 +122,10 @@ class SuhoorIftarWorker(
 
     override suspend fun doWork(): Result {
         return try {
-            SuhoorIftarWidget().updateAll(context)
-            val now = System.currentTimeMillis()
-            scheduleUpdate(context, SkyRedraw.delay(context, WidgetConfig.get(context), now))
+            val wait = WidgetBoundaries.redrawThenWait(System::currentTimeMillis, { SuhoorIftarWidget().updateAll(context) }) {
+                it + SkyRedraw.delay(context, WidgetConfig.get(context), it)
+            }
+            scheduleUpdate(context, wait)
             Result.success()
         } catch (e: Exception) {
             Log.e(TAG, "Error updating widget", e)

@@ -84,6 +84,15 @@ class PrayerDataService(private val context: Context) {
             return null
         }
 
+        /** Today's and tomorrow's dates (yyyyMMdd) in [tz], both from the one instant [now]. */
+        internal fun datesAt(now: Long, tz: TimeZone): Pair<Int, Int> {
+            val tomorrow = Calendar.getInstance(tz).apply {
+                timeInMillis = now
+                add(Calendar.DAY_OF_YEAR, 1)
+            }
+            return Pair(WidgetSnapshot.dateIntFor(now, tz), WidgetSnapshot.dateIntFor(tomorrow.timeInMillis, tz))
+        }
+
         /** The day's Imsak, or null when the snapshot lacks or garbles it. */
         internal fun imsakFrom(snapshot: SnapshotPrayerTimes?, dateInt: Int): PrayerData? {
             val day = snapshot?.days?.firstOrNull { it.date == dateInt } ?: return null
@@ -101,38 +110,30 @@ class PrayerDataService(private val context: Context) {
     /** The place the times are for, as the app names it. */
     val city: String? get() = snapshot?.city
 
-    fun getTodaysPrayerTimes(showSunrise: Boolean = true): DayPrayers? {
+    fun getTodaysPrayerTimes(now: Long, showSunrise: Boolean = true): DayPrayers? {
         val tz = timezone
-        return dayFrom(snapshot?.prayerTimes, todayInt(tz), showSunrise, tz)
+        return dayFrom(snapshot?.prayerTimes, datesAt(now, TimeZone.getTimeZone(tz)).first, showSunrise, tz)
     }
 
-    fun getTomorrowsPrayerTimes(showSunrise: Boolean = true): DayPrayers? {
+    fun getTomorrowsPrayerTimes(now: Long, showSunrise: Boolean = true): DayPrayers? {
         val tz = timezone
-        val cal = Calendar.getInstance(TimeZone.getTimeZone(tz)).apply { add(Calendar.DAY_OF_YEAR, 1) }
-        return dayFrom(snapshot?.prayerTimes, WidgetSnapshot.dateIntFor(cal.timeInMillis, cal.timeZone), showSunrise, tz)
+        return dayFrom(snapshot?.prayerTimes, datesAt(now, TimeZone.getTimeZone(tz)).second, showSunrise, tz)
     }
 
     /** The next prayer today, or tomorrow's first when today's have all passed. */
-    fun getNextPrayer(showSunrise: Boolean = true): PrayerData? =
-        getTodaysPrayerTimes(showSunrise)?.getNextPrayer()
-            ?: getTomorrowsPrayerTimes(showSunrise)?.prayers?.firstOrNull()
+    fun getNextPrayer(now: Long, showSunrise: Boolean = true): PrayerData? =
+        getTodaysPrayerTimes(now, showSunrise)?.getNextPrayer(now)
+            ?: getTomorrowsPrayerTimes(now, showSunrise)?.prayers?.firstOrNull()
 
     /** The next Imsak that falls on a day of the app's Ramadan, or null. */
     fun getRamadanImsak(now: Long): PrayerData? {
         val window = snapshot?.ramadan ?: return null
         val tz = TimeZone.getTimeZone(timezone)
-        val tomorrow = Calendar.getInstance(tz).apply {
-            timeInMillis = now
-            add(Calendar.DAY_OF_YEAR, 1)
-        }
-        val days = listOf(WidgetSnapshot.dateIntFor(now, tz), WidgetSnapshot.dateIntFor(tomorrow.timeInMillis, tz))
+        val days = datesAt(now, tz).toList()
         val candidates = days.mapNotNull { imsakFrom(snapshot?.prayerTimes, it) }
         return PrayerHero.nextImsak(now, candidates) { RamadanDays.day(window, tz, it) != null }
     }
 
-    fun getPreviousPrayer(showSunrise: Boolean = true): PrayerData? =
-        getTodaysPrayerTimes(showSunrise)?.getPreviousPrayer()
-
-    private fun todayInt(tz: String): Int =
-        WidgetSnapshot.dateIntFor(System.currentTimeMillis(), TimeZone.getTimeZone(tz))
+    fun getPreviousPrayer(now: Long, showSunrise: Boolean = true): PrayerData? =
+        getTodaysPrayerTimes(now, showSunrise)?.getPreviousPrayer(now)
 }

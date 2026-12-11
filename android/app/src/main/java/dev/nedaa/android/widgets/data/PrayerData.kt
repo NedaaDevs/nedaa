@@ -15,25 +15,14 @@ data class PrayerData(
     val name: String,
     val time: Date
 ) {
-    /**
-     * Check if this prayer time has passed
-     */
-    val isPast: Boolean
-        get() = time.time < System.currentTimeMillis()
+    /** Whether this prayer time is before [now]. */
+    fun isPast(now: Long): Boolean = time.time < now
 
-    /**
-     * Get time until this prayer in milliseconds
-     * Negative if prayer has passed
-     */
-    val timeUntil: Long
-        get() = time.time - System.currentTimeMillis()
+    /** Milliseconds from [now] to this prayer; negative once it has passed. */
+    fun timeUntil(now: Long): Long = time.time - now
 
-    /**
-     * Get time since this prayer in milliseconds
-     * Negative if prayer hasn't happened yet
-     */
-    val timeSince: Long
-        get() = System.currentTimeMillis() - time.time
+    /** Milliseconds from this prayer to [now]; negative before it. */
+    fun timeSince(now: Long): Long = now - time.time
 
     /**
      * Format the time in 12-hour format with AM/PM (locale-aware, default timezone)
@@ -69,8 +58,8 @@ data class PrayerData(
     /**
      * Format time until prayer as human readable string
      */
-    fun formatTimeUntil(): String {
-        val millis = timeUntil
+    fun formatTimeUntil(now: Long): String {
+        val millis = timeUntil(now)
         if (millis < 0) return ""
 
         val totalMinutes = millis / (1000 * 60)
@@ -127,14 +116,14 @@ data class DayPrayers(
     /**
      * Get the next upcoming prayer
      */
-    fun getNextPrayer(): PrayerData? {
-        return prayers.firstOrNull { !it.isPast }
+    fun getNextPrayer(now: Long): PrayerData? {
+        return prayers.firstOrNull { it.time.time >= now }
     }
 
     /**
      * Get the most recently passed prayer
      */
-    fun getPreviousPrayer(): PrayerData? {
-        return prayers.lastOrNull { it.isPast }
+    fun getPreviousPrayer(now: Long): PrayerData? {
+        return prayers.lastOrNull { it.time.time < now }
     }
 }

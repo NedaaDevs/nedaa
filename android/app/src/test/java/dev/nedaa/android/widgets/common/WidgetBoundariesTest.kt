@@ -2,6 +2,7 @@ package dev.nedaa.android.widgets.common
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import java.util.Calendar
 import java.util.TimeZone
@@ -117,5 +118,31 @@ class WidgetBoundariesTest {
             val next = WidgetBoundaries.nextSkyRedraw(now, listOf(sunrise), emptyList(), tz)
             assertEquals("$before ms before midnight", expected, next)
         }
+    }
+
+    @Test
+    fun `a sky change inside the minimum lead redraws just after it, and a past one adds nothing`() {
+        val tz = TimeZone.getTimeZone("Asia/Riyadh")
+        val midnight = WidgetBoundaries.nextMidnight(1_800_000_000_000L, tz)
+        val maghrib = midnight - 6 * 3_600_000L
+        val now = maghrib - 30_000
+        assertEquals(now + WidgetBoundaries.MIN_LEAD_MS + 1_000, WidgetBoundaries.nextSkyRedraw(now, listOf(maghrib), emptyList(), tz))
+        val past = maghrib + 1
+        assertEquals(midnight, WidgetBoundaries.nextSkyRedraw(past, listOf(maghrib), emptyList(), tz))
+    }
+
+    @Test
+    fun `a redraw just before a boundary waits for that boundary, though the clock passes it during the redraw`() {
+        val fajr = now + 3_600_000
+        val asr = fajr + 8 * 3_600_000
+        // The period turns at Fajr, then at Asr.
+        val next = { at: Long -> WidgetBoundaries.soon(at, if (at < fajr) fajr else asr) }
+        var reads = 0
+        val clock = { if (reads++ == 0) fajr - 1 else fajr + 5 }
+        var drawnAt = -1L
+        val wait = runBlocking { WidgetBoundaries.redrawThenWait(clock, { drawnAt = clock() }, next) }
+        assertEquals(fajr + 5, drawnAt)
+        assertEquals(next(fajr - 1) - (fajr - 1), wait)
+        assertTrue("waits past Fajr's lead, not until Asr", fajr - 1 + wait < asr)
     }
 }
