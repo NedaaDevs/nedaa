@@ -148,7 +148,7 @@ describe("a shot set in a scenario", () => {
     expect(useLocationStore.getState().localizedLocation.city).toBe("Istanbul");
     expect(load).toHaveBeenCalled();
     expect(useScreenshotStore.getState().screen).toBe("prayer-times");
-    expect(useScreenshotStore.getState().clock).toBeNull();
+    expect(useScreenshotStore.getState().clock).toBe("10:46");
   });
 
   it("opens nothing when a preset city's day fails to load", async () => {
@@ -164,7 +164,7 @@ describe("a shot set in a scenario", () => {
 
     expect(screenshotNow()?.getTime()).toBe(SCREENSHOT_NOW_MS);
     expect(useLocationStore.getState().localizedLocation.city).toBe("Makkah");
-    expect(useScreenshotStore.getState().clock).toBeNull();
+    expect(useScreenshotStore.getState().clock).toBe("10:46");
   });
 });
 

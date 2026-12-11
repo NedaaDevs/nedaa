@@ -163,9 +163,9 @@ const isAlarmShot = (link: ScreenshotDeepLink) => ALARM_SCREENSHOT_SCREENS.has(l
 const ringingClock = (seed: ReliableAlarmsSeed) =>
   wallClock(seed.ringsAt + RANG_FOR_MS, seed.timezone);
 
-/** A preset shot's status bar: an alarm's own time, else the device's. */
+/** A preset shot's status bar: an alarm's own time, else the pinned moment's. */
 const presetClock = (link: ScreenshotDeepLink, payload: unknown) =>
-  isAlarmShot(link) ? ringingClock(payload as ReliableAlarmsSeed) : undefined;
+  isAlarmShot(link) ? ringingClock(payload as ReliableAlarmsSeed) : wallClock(SCREENSHOT_NOW_MS);
 
 /** Opens the shot's screen, then marks it ready once it has settled. */
 const open = (link: ScreenshotDeepLink, payload: unknown, clock?: string) => {
