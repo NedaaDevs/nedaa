@@ -302,8 +302,8 @@ describe("a take-back stored with the undone count", () => {
 
     raw((r) => r.exec(`DROP TRIGGER stop;`));
     await expect(db.runPendingTakebacks()).resolves.toEqual([
-      { date: DAY, session: ATHKAR_TYPE.MORNING },
       { date: NEXT, session: ATHKAR_TYPE.MORNING },
+      { date: DAY, session: ATHKAR_TYPE.MORNING },
     ]);
     await expect(db.isSessionCompleted(DAY, ATHKAR_TYPE.MORNING)).resolves.toBe(false);
     await expect(db.isSessionCompleted(NEXT, ATHKAR_TYPE.MORNING)).resolves.toBe(false);
@@ -379,6 +379,45 @@ describe("a take-back stored with the undone count", () => {
     await finish(db, DAY, EVENING_ID);
     await db.updateStreakForDay(DAY);
     expect(await streakOf(db)).toEqual({ current: 5, longest: 5, day: DAY });
+  });
+
+  it.each([
+    // Each give-back steps back over the credit made last.
+    ["newest first", [NEXT, DAY], { current: 4, longest: 4, day: BEFORE }],
+    // DAY finds NEXT holding the streak; NEXT then steps back onto DAY.
+    ["oldest first", [DAY, NEXT], { current: 5, longest: 5, day: DAY }],
+  ])("gives back two credited days %s", async (_, order, streak) => {
+    const db = launch();
+    await finishDay(db, DAY);
+    await finishDay(db, NEXT);
+    for (const day of order) {
+      await db.resetSessionCounts(day, ATHKAR_TYPE.MORNING, RESET_FINISH.GIVE_BACK);
+    }
+    expect(await streakOf(db)).toEqual(streak);
+  });
+
+  it("runs two stored take-backs newest first, counting neither day", async () => {
+    const db = launch();
+    await finishDay(db, DAY);
+    await finishDay(db, NEXT);
+    await undo(db, DAY, MORNING_ID);
+    await undo(db, NEXT, MORNING_ID);
+
+    await expect(db.runPendingTakebacks()).resolves.toEqual([
+      { date: NEXT, session: ATHKAR_TYPE.MORNING },
+      { date: DAY, session: ATHKAR_TYPE.MORNING },
+    ]);
+    expect(await streakOf(db)).toEqual({ current: 4, longest: 4, day: BEFORE });
+    expect(rows(CREDITS)).toEqual([]);
+  });
+
+  it("credits a day once when its streak write runs twice", async () => {
+    const db = launch();
+    await finishDay(db, DAY);
+    await db.updateStreakForDay(DAY);
+
+    expect(await streakOf(db)).toEqual({ current: 5, longest: 5, day: DAY });
+    expect(rows(CREDITS)).toHaveLength(1);
   });
 
   it("leaves a later day's streak alone and drains", async () => {

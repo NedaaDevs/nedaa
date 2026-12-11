@@ -14,13 +14,14 @@ const mockResetSession = jest.fn<Promise<boolean>, [number, string, string]>(asy
 const mockTotals = jest.fn<Promise<void>, [number]>(async () => {});
 const mockStreakRow = jest.fn<Promise<unknown>, []>(async () => null);
 const mockMark = jest.fn<Promise<void>, [number, string]>(async () => {});
+const mockInitDB = jest.fn<Promise<void>, []>(async () => {});
 // The stored prayer times load after launch; a test can hold them back.
 let mockTimesHydrated = true;
 const mockTimesHydration = new Set<() => void>();
 jest.mock("@/services/athkar-db", () => ({
   AthkarDB: {
     updateAthkarCount: (...write: CountWrite) => mockWriteCount(...write),
-    initialize: jest.fn(async () => {}),
+    initialize: () => mockInitDB(),
     initializeDailyItems: jest.fn(async () => true),
     getSessionItems: (date: number, session: string) => mockSessionItems(date, session),
     isSessionCompleted: (date: number, session: string) => mockSessionCompleted(date, session),
@@ -68,8 +69,16 @@ jest.mock("expo-sqlite/kv-store", () => ({
     removeItem: jest.fn(async () => {}),
   },
 }));
+const mockLogW = jest.fn();
+const mockLogE = jest.fn();
 jest.mock("@/utils/appLogger", () => ({
-  AppLogger: { create: () => ({ i: jest.fn(), w: jest.fn(), e: jest.fn() }) },
+  AppLogger: {
+    create: () => ({
+      i: jest.fn(),
+      w: (...line: unknown[]) => mockLogW(...line),
+      e: (...line: unknown[]) => mockLogE(...line),
+    }),
+  },
 }));
 
 /* eslint-disable import/first -- imports must follow jest.mock hoisting */
@@ -147,6 +156,7 @@ beforeEach(() => {
     lastMorningIndex: 0,
     lastEveningIndex: 0,
     advancePending: false,
+    finishRead: { morning: false, evening: false },
     playerState: PLAYER_STATE.IDLE,
     currentAthkarId: null,
     loadingAthkarId: null,
@@ -310,6 +320,87 @@ describe("jumping", () => {
 });
 
 describe("going to the background", () => {
+  /** Counts every item to its target at once, with no pause between. */
+  const tapAll = () => {
+    useAthkarStore.setState((s) => ({ settings: { ...s.settings, autoMoveToNext: false } }));
+    for (const item of list) for (let i = 0; i < item.count; i += 1) tap(item);
+  };
+
+  test("marks and credits a finish whose check has not started", async () => {
+    tapAll();
+    // The finish's check starts 400 ms after the last tap.
+    await jest.advanceTimersByTimeAsync(200);
+    await state().flushCounts();
+    // The app is killed here: no timer runs after the flush.
+    jest.clearAllTimers();
+
+    expect(mockMark).toHaveBeenCalledWith(TODAY, ATHKAR_TYPE.MORNING);
+    expect(mockStreakDay).toHaveBeenCalledWith(TODAY);
+    expect(mockMark.mock.invocationCallOrder[0]).toBeLessThan(
+      mockStreakDay.mock.invocationCallOrder[0]
+    );
+  });
+
+  test("writes the widgets after the mark and the credit", async () => {
+    tapAll();
+    await jest.advanceTimersByTimeAsync(200);
+    await state().flushCounts();
+    jest.clearAllTimers();
+
+    const synced = mockSync.mock.invocationCallOrder.at(-1) ?? 0;
+    expect(synced).toBeGreaterThan(mockStreakDay.mock.invocationCallOrder[0]);
+  });
+
+  test("a mark that fails is logged and the credit is still written", async () => {
+    mockMark.mockRejectedValueOnce(new Error("closed"));
+    tapAll();
+    await jest.advanceTimersByTimeAsync(200);
+    await expect(state().flushCounts()).resolves.toBeUndefined();
+    jest.clearAllTimers();
+
+    expect(mockStreakDay).toHaveBeenCalledWith(TODAY);
+    expect(mockLogE).toHaveBeenCalledWith("Store", expect.any(String), new Error("closed"));
+  });
+
+  test("writes a reset made just before", async () => {
+    finish(first);
+    finish(second);
+    finish(third);
+    await jest.advanceTimersByTimeAsync(2000);
+    mockMark.mockClear();
+    void state().resetProgress(RESET_FINISH.GIVE_BACK);
+    await state().flushCounts();
+    jest.clearAllTimers();
+
+    expect(mockResetSession).toHaveBeenCalledWith(
+      TODAY,
+      ATHKAR_TYPE.MORNING,
+      RESET_FINISH.GIVE_BACK
+    );
+    // The zeroed session is not marked again after its reset.
+    expect(mockMark).not.toHaveBeenCalled();
+  });
+
+  test("the finish's own timers after a return write the credit again, once each", async () => {
+    mockBothDone.mockResolvedValue(true);
+    tapAll();
+    await jest.advanceTimersByTimeAsync(200);
+    await state().flushCounts();
+    // The app comes back: the finish's own timers run.
+    await jest.advanceTimersByTimeAsync(5000);
+
+    // The second write finds the day credited and changes nothing (SQL suite).
+    expect(mockStreakDay.mock.calls).toEqual([[TODAY], [TODAY]]);
+  });
+
+  test("leaves an unfinished session to its own check", async () => {
+    tap(first);
+    await state().flushCounts();
+
+    expect(mockMark).not.toHaveBeenCalled();
+    expect(mockStreakDay).not.toHaveBeenCalled();
+  });
+
   test("marks a finish whose check is still queued", async () => {
     void state().checkAndUpdateSessionCompletion(third.id);
     expect(mockMark).not.toHaveBeenCalled();
@@ -414,6 +505,91 @@ describe("reset", () => {
     await jest.advanceTimersByTimeAsync(1000);
 
     expect(state().todayCompleted).toEqual({ morning: false, evening: true });
+  });
+
+  test("the same session finished again during the kept-finish read stays shown", async () => {
+    finish(first);
+    finish(second);
+    finish(third);
+    await jest.advanceTimersByTimeAsync(2000);
+    mockSessionCompleted.mockImplementation(async () => {
+      useAthkarStore.setState((s) => ({
+        currentProgress: s.currentProgress.map((p) => ({
+          ...p,
+          currentCount: p.totalCount,
+          completed: true,
+        })),
+      }));
+      return false;
+    });
+    await state().resetProgress(RESET_FINISH.KEEP);
+    await jest.advanceTimersByTimeAsync(1000);
+
+    expect(state().todayCompleted.morning).toBe(true);
+  });
+
+  test("a reset before the finish shows gives the stored finish back", async () => {
+    useAthkarStore.setState((s) => ({
+      settings: { ...s.settings, autoMoveToNext: false },
+      todayCompleted: { morning: false, evening: false },
+    }));
+    // The day's load reads no stored finish.
+    await state().loadTodayProgress();
+    for (const item of list) for (let i = 0; i < item.count; i += 1) tap(item);
+    // The finish shows 400 ms after the last tap; its check runs 500 ms later.
+    await jest.advanceTimersByTimeAsync(200);
+    expect(state().todayCompleted.morning).toBe(false);
+    await state().resetProgress();
+    await jest.advanceTimersByTimeAsync(1300);
+
+    // The check marks the stored finish before the reset lands.
+    expect(mockMark.mock.invocationCallOrder[0]).toBeLessThan(
+      mockResetSession.mock.invocationCallOrder[0]
+    );
+    expect(mockResetSession).toHaveBeenCalledWith(
+      TODAY,
+      ATHKAR_TYPE.MORNING,
+      RESET_FINISH.GIVE_BACK
+    );
+    expect(state().todayCompleted.morning).toBe(false);
+  });
+
+  test.each([
+    ["its finish read fails", () => mockSessionCompleted.mockResolvedValue(null)],
+    ["the day's read fails", () => mockSessionItems.mockRejectedValue(new Error("closed"))],
+  ])("a cold launch keeps a stored finish it could not read: %s", async (_, fail) => {
+    // Every item was counted and the finish stored before the kill.
+    mockSessionItems.mockImplementation(async (_date, session) =>
+      session === ATHKAR_TYPE.MORNING
+        ? list.map((a) => ({ thikr_id: a.id, current_count: a.count, total_count: a.count }))
+        : []
+    );
+    useAthkarStore.setState({
+      progressDay: null,
+      todayCompleted: { morning: false, evening: false },
+    });
+    fail();
+    await state().loadTodayProgress();
+    expect(state().todayCompleted.morning).toBe(false);
+    await state().resetProgress();
+    await jest.advanceTimersByTimeAsync(1000);
+
+    expect(mockResetSession).toHaveBeenCalledWith(TODAY, ATHKAR_TYPE.MORNING, RESET_FINISH.KEEP);
+  });
+
+  test("a reset keeps a finish that shows", async () => {
+    useAthkarStore.setState({ todayCompleted: { morning: false, evening: false } });
+    mockSessionCompleted.mockResolvedValue(true);
+    finish(first);
+    finish(second);
+    finish(third);
+    await jest.advanceTimersByTimeAsync(2000);
+    expect(state().todayCompleted.morning).toBe(true);
+    await state().resetProgress();
+    await jest.advanceTimersByTimeAsync(1000);
+
+    expect(mockResetSession).toHaveBeenCalledWith(TODAY, ATHKAR_TYPE.MORNING, RESET_FINISH.KEEP);
+    expect(state().todayCompleted.morning).toBe(true);
   });
 
   test("a reset the DB did not take shows the counts it still holds", async () => {
@@ -818,6 +994,23 @@ describe("the day changes during a session", () => {
     expect(mockWriteCount.mock.calls).toEqual([[TOMORROW, second.id, 1, second.count]]);
   });
 
+  test("a reset after a failed new-day load keeps an unread finish", async () => {
+    // The old day read no stored morning finish.
+    useAthkarStore.setState({
+      todayCompleted: { morning: false, evening: false },
+      finishRead: { morning: true, evening: true },
+    });
+    goToDay(TOMORROW);
+    mockInitDB.mockRejectedValueOnce(new Error("locked"));
+    tap(second);
+    await settle();
+    expect(state().progressDay).toBeNull();
+    await state().resetProgress();
+    await jest.advanceTimersByTimeAsync(1000);
+
+    expect(mockResetSession).toHaveBeenCalledWith(TOMORROW, ATHKAR_TYPE.MORNING, RESET_FINISH.KEEP);
+  });
+
   test("a tap is dropped when the new day cannot load", async () => {
     goToDay(TOMORROW);
     mockSessionItems.mockRejectedValue(new Error("locked"));
@@ -848,6 +1041,29 @@ const useStoredCounts = () => {
 
 describe("reloading the day's counts", () => {
   beforeEach(useStoredCounts);
+
+  test.each([
+    ["the day shown keeps it", TODAY, true],
+    ["another day's finish is not carried", 20261115, false],
+  ])("a completion read that fails leaves the finish as shown: %s", async (_, day, kept) => {
+    useAthkarStore.setState({
+      progressDay: day,
+      todayCompleted: { morning: true, evening: false },
+    });
+    mockSessionCompleted.mockResolvedValue(null);
+    await state().loadTodayProgress();
+
+    expect(state().todayCompleted).toEqual({ morning: kept, evening: false });
+  });
+
+  test("a finish taken back at load shows unfinished when its read fails", async () => {
+    useAthkarStore.setState({ todayCompleted: { morning: true, evening: false } });
+    mockRunPending.mockResolvedValue([{ date: TODAY, session: ATHKAR_TYPE.MORNING }]);
+    mockSessionCompleted.mockResolvedValue(null);
+    await state().loadTodayProgress();
+
+    expect(state().todayCompleted.morning).toBe(false);
+  });
 
   test("a reload keeps a count not yet written", async () => {
     tap(second);
@@ -1180,6 +1396,7 @@ describe("the day of the period, not the calendar", () => {
     await state().resetProgress();
     await jest.advanceTimersByTimeAsync(1000);
 
+    // The evening's stored finish was never read: whatever it is, it is kept.
     expect(mockResetSession).toHaveBeenCalledWith(TODAY, ATHKAR_TYPE.EVENING, RESET_FINISH.KEEP);
     expect(mockResetSession).not.toHaveBeenCalledWith(
       TOMORROW,
@@ -1230,5 +1447,18 @@ describe("the Focus hint", () => {
     expect(stored()).toMatchObject({ focusHintSeen: false });
     useAthkarStore.getState().markFocusHintSeen();
     expect(stored()).toMatchObject({ focusHintSeen: true });
+  });
+});
+
+describe("a stored take-back that does not run", () => {
+  test.each([
+    ["at launch", () => state().initializeStore()],
+    ["on the way back", () => state().validateDailyStreak()],
+  ])("leaves a trace %s", async (_, judge) => {
+    mockRunPending.mockResolvedValue(null);
+    await judge();
+
+    expect(mockValidate).not.toHaveBeenCalled();
+    expect(mockLogW).toHaveBeenCalledWith("Store", expect.stringContaining("take-back"));
   });
 });
