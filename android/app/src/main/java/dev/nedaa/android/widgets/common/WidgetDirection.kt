@@ -16,6 +16,11 @@ import androidx.glance.text.TextStyle
 // Glance views take the launcher's direction; true when it is not the widget's.
 internal val LocalMirrored = staticCompositionLocalOf { false }
 
+// The config the widget was drawn with, so a part reads it instead of deriving it again.
+internal val LocalWidgetConfig = staticCompositionLocalOf<WidgetConfig> {
+    error("LocalWidgetConfig is provided by WidgetLanguage")
+}
+
 /** Runs [content] with strings and direction in [config]'s language. */
 @Composable
 internal fun WidgetLanguage(config: WidgetConfig, content: @Composable () -> Unit) {
@@ -23,6 +28,7 @@ internal fun WidgetLanguage(config: WidgetConfig, content: @Composable () -> Uni
     CompositionLocalProvider(
         LocalContext provides config.localized(base),
         LocalMirrored provides config.mirrored,
+        LocalWidgetConfig provides config,
         content = content,
     )
 }
