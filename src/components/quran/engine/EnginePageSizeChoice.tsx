@@ -2,12 +2,12 @@ import { useEffect } from "react";
 import { AccessibilityInfo } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { getTokenValue } from "tamagui";
 
 import EnginePageSizeControl from "@/components/quran/engine/EnginePageSizeControl";
 import { Button } from "@/components/ui/button";
 import { BUTTON_INTENT } from "@/components/ui/button/intents";
 import { HStack } from "@/components/ui/hstack";
+import { spaceValue } from "@/components/ui/media";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 import { useElevationShadow } from "@/components/ui/material/edge";
@@ -48,7 +48,7 @@ const EnginePageSizeChoice = ({ value, onChange, onConfirm }: EnginePageSizeChoi
       position="absolute"
       left={0}
       right={0}
-      bottom={insets.bottom + getTokenValue(CHOICE_MARGIN, "space")}
+      bottom={insets.bottom + spaceValue(CHOICE_MARGIN)}
       paddingHorizontal={CHOICE_MARGIN}
       alignItems="center"
       pointerEvents="box-none"
