@@ -69,10 +69,7 @@ class SuhoorIftarWidget : GlanceAppWidget() {
         val tomorrowFajr = service.getTomorrowsPrayerTimes(now)?.prayers?.firstOrNull { it.name == PrayerData.FAJR }
         val lead = RamadanDays.lead(now, fajr, maghrib, tomorrowFajr, lastDay = day == window.length)
         val rows = if (lead != null && fajr != null && maghrib != null) RamadanDays.rows(now, lead, fajr, maghrib) else emptyList()
-        return RamadanWidgetData(
-            phase, day, window.length, lead, rows, coming,
-            now = now,
-        )
+        return RamadanWidgetData(phase, day, window.length, lead, rows, coming)
     }
 
     private companion object {

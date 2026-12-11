@@ -25,7 +25,6 @@ import dev.nedaa.android.widgets.common.SkyFoot
 import dev.nedaa.android.widgets.common.SkyGlyph
 import dev.nedaa.android.widgets.common.SkyRoot
 import dev.nedaa.android.widgets.common.SkyRow
-import dev.nedaa.android.widgets.common.SkyTicker
 import dev.nedaa.android.widgets.common.WidgetConfig
 import dev.nedaa.android.widgets.common.skyStyle
 import dev.nedaa.android.widgets.common.ReadingColumn
@@ -51,8 +50,6 @@ internal data class RamadanWidgetData(
     val coming: Occasion?,
     /** Ramadan by the occasions, but the app has not written its Ramadan yet. */
     val unknown: Boolean = false,
-    val ticking: Boolean = false,
-    val now: Long = System.currentTimeMillis(),
 ) {
     val state: RamadanState
         get() = when {
@@ -107,7 +104,7 @@ private fun InRamadan(data: RamadanWidgetData, lead: MealTime, dayOf: String, la
         }
         RamadanLayout.ROW -> ReadingColumn(modifier = GlanceModifier.fillMaxSize()) {
             Head(lead.meal, 15.sp)
-            Figure(data, lead, clock, 22.sp, caption = false)
+            Figure(lead, clock, 22.sp)
             Spacer(GlanceModifier.defaultWeight())
             SkyFoot(dayOf)
         }
@@ -115,7 +112,7 @@ private fun InRamadan(data: RamadanWidgetData, lead: MealTime, dayOf: String, la
             cell {
                 ReadingColumn(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) {
                     Head(lead.meal, 15.sp)
-                    Figure(data, lead, clock, 26.sp, caption = false)
+                    Figure(lead, clock, 26.sp)
                     Spacer(GlanceModifier.defaultWeight())
                     SkyFoot(dayOf)
                 }
@@ -128,10 +125,10 @@ private fun InRamadan(data: RamadanWidgetData, lead: MealTime, dayOf: String, la
                 ) { MealRows(data.rows, clock) }
             }
         }
-        RamadanLayout.SQUARE -> ReadingColumn(modifier = GlanceModifier.fillMaxSize()) { Lead(data, lead, dayOf, clock) }
+        RamadanLayout.SQUARE -> ReadingColumn(modifier = GlanceModifier.fillMaxSize()) { Lead(lead, dayOf, clock) }
         RamadanLayout.WIDE -> ReadingRow(modifier = GlanceModifier.fillMaxSize()) {
             cell {
-                ReadingColumn(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) { Lead(data, lead, dayOf, clock) }
+                ReadingColumn(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) { Lead(lead, dayOf, clock) }
             }
             cell { Spacer(GlanceModifier.width(16.dp)) }
             cell {
@@ -155,28 +152,18 @@ private fun InRamadan(data: RamadanWidgetData, lead: MealTime, dayOf: String, la
 
 /** The 2x2 card: the meal, its figure, and a foot with the day. */
 @Composable
-private fun ColumnScope.Lead(data: RamadanWidgetData, lead: MealTime, dayOf: String, clock: WidgetClock) {
+private fun ColumnScope.Lead(lead: MealTime, dayOf: String, clock: WidgetClock) {
     Head(lead.meal, 15.sp)
     Spacer(GlanceModifier.height(4.dp))
-    Figure(data, lead, clock, 34.sp, caption = true)
+    Figure(lead, clock, 34.sp)
     Spacer(GlanceModifier.defaultWeight())
-    // A ticking figure leaves the time to the foot.
-    SkyFoot(if (data.ticking) "${clock.full(lead.prayer)} · $dayOf" else dayOf)
+    SkyFoot(dayOf)
 }
 
-/** The meal's time, or a countdown to it while the countdown is on. */
+/** The meal's time. */
 @Composable
-private fun Figure(data: RamadanWidgetData, lead: MealTime, clock: WidgetClock, size: TextUnit, caption: Boolean) {
-    if (!data.ticking) {
-        Clock(lead.prayer, clock, size, SkyColors.accentText, markerScale = 0.5f)
-        return
-    }
-    SkyTicker(lead.prayer.time.time, data.now, countDown = true, size = size)
-    if (caption) {
-        val until = if (lead.meal == Meal.IFTAR) R.string.widget_until_iftar else R.string.widget_until_suhoor_ends
-        Text(LocalContext.current.getString(until), style = skyStyle(SkyColors.mutedSky, 12.sp), maxLines = 1)
-    }
-}
+private fun Figure(lead: MealTime, clock: WidgetClock, size: TextUnit) =
+    Clock(lead.prayer, clock, size, SkyColors.accentText, markerScale = 0.5f)
 
 @Composable
 private fun MealRows(rows: List<MealTime>, clock: WidgetClock) {
