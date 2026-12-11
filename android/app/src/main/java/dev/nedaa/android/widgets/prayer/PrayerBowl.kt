@@ -6,7 +6,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import kotlin.math.min
 
-// The 5x4 bowl: the day's arc from Fajr to Isha, the sun at the last prayer.
+// The day's arc from Fajr to Isha, the sun at the last prayer.
 // Each layer is white on clear so the widget tints it per theme.
 internal class PrayerBowl(
     /** Where each prayer sits along the arc, 0 to 1. */
