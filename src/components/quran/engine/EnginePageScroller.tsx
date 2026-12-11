@@ -80,6 +80,11 @@ const EnginePageScroller = ({
     plain.current?.scrollTo({ y: 0, animated: false });
   }, [current, y]);
 
+  // A pinch that zooms the page stops a fling under way, where it has got to.
+  useEffect(() => {
+    if (locked) cancelAnimation(y);
+  }, [locked, y]);
+
   const moved = useAnimatedStyle(() => ({
     transform: [{ translateY: -Math.min(y.get(), furthest) }],
   }));

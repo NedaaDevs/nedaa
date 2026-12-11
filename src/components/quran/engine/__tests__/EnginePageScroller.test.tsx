@@ -13,13 +13,35 @@ import EnginePageScroller, {
 } from "@/components/quran/engine/EnginePageScroller";
 import { renderWithTheme } from "@/test-helpers/theme";
 
-// A fling lands where it would come to rest: the end it was heading for.
+// A fling lands where it would come to rest: the end it was heading for. While
+// `hold` is set it stays under way instead, where the finger lifted, until
+// finishFling lands it; cancelAnimation on its value stops it, as in reanimated.
+type MockValue = { get: () => number; set: (next: number) => void };
+const mockFling = {
+  hold: false,
+  value: null as MockValue | null,
+  running: null as { value: MockValue; end: number } | null,
+};
 jest.mock("react-native-reanimated", () => ({
   __esModule: true,
   ...jest.requireActual("@/test-helpers/reanimatedMock"),
-  withDecay: ({ velocity, clamp }: { velocity: number; clamp: [number, number] }) =>
-    velocity > 0 ? clamp[1] : clamp[0],
+  cancelAnimation: jest.fn((value: MockValue) => {
+    mockFling.value = value;
+    if (mockFling.running?.value === value) mockFling.running = null;
+  }),
+  withDecay: ({ velocity, clamp }: { velocity: number; clamp: [number, number] }) => {
+    const end = velocity > 0 ? clamp[1] : clamp[0];
+    if (!mockFling.hold || !mockFling.value) return end;
+    mockFling.running = { value: mockFling.value, end };
+    return mockFling.value.get();
+  },
 }));
+const finishFling = () =>
+  act(() => {
+    const fling = mockFling.running;
+    mockFling.running = null;
+    fling?.value.set(fling.end);
+  });
 
 let mockScreenReader = false;
 jest.mock("@/hooks/useScreenReader", () => ({ useScreenReader: () => mockScreenReader }));
@@ -63,6 +85,8 @@ const dragBy = (translationY: number) =>
 
 beforeEach(() => {
   mockScreenReader = false;
+  mockFling.hold = false;
+  mockFling.running = null;
   jest.mocked(cancelAnimation).mockClear();
 });
 
@@ -160,6 +184,40 @@ describe("EnginePageScroller", () => {
     await renderScroller();
     await drag([{ state: State.BEGAN }, { state: State.FAILED }]);
     expect(cancelAnimation).toHaveBeenCalled();
+  });
+
+  describe("a fling under way", () => {
+    const fling = () =>
+      drag([
+        { state: State.BEGAN },
+        { state: State.ACTIVE, translationY: 0 },
+        { state: State.ACTIVE, translationY: -40 },
+        { state: State.END, translationY: -40, velocityY: -900 },
+      ]);
+
+    beforeEach(() => {
+      mockFling.hold = true;
+    });
+
+    it("carries the pages on while the scroll is free", async () => {
+      await renderScroller();
+      await fling();
+      expect(scrolled()).toBe(40);
+      await finishFling();
+      expect(scrolled()).toBe(FURTHEST);
+    });
+
+    it("stops where it has got to when a pinch locks the scroll", async () => {
+      const view = await renderScroller();
+      await fling();
+      await view.rerender(
+        <EnginePageScroller current locked>
+          <Text>page</Text>
+        </EnginePageScroller>
+      );
+      await finishFling();
+      expect(scrolled()).toBe(40);
+    });
   });
 
   it("starts no fling when a pinch or the page takes the drag over", async () => {
