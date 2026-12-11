@@ -100,6 +100,14 @@ describe("a shot set in a scenario", () => {
     expect(useScreenshotStore.getState().clock).toBe("06:06");
   });
 
+  it("announces a ringing alarm's own time a minute on, with no scenario", async () => {
+    // The preset rings at 04:23 in Riyadh.
+    await open("nedaa://screenshot/reliable-alarms?locale=en&seed=fajr-ringing");
+
+    expect(useScreenshotStore.getState().screen).toBe("reliable-alarms");
+    expect(useScreenshotStore.getState().clock).toBe("04:24");
+  });
+
   it("opens nothing when the scenario's day has no prayer times", async () => {
     load.mockImplementationOnce(async () => false);
     await open(
