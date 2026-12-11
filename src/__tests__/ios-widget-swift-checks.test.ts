@@ -27,6 +27,7 @@ const SOURCES = [
   "ios/NedaaWidget/Models/Types.swift",
   "ios/NedaaWidget/Styles/WidgetDesignTokens.swift",
   "ios/NedaaWidget/Styles/WidgetPhase.swift",
+  "ios/NedaaWidget/Styles/WidgetFigure.swift",
   "ios/NedaaWidgetChecks/main.swift",
 ];
 
