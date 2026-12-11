@@ -216,8 +216,10 @@ describe("hasReadyLine", () => {
   });
 
   test("finds a ready line that names the shot's clock", () => {
-    expect(hasReadyLine(log("[screenshot-ready] t1 clock=10:46"), "t1")).toBe(true);
-    expect(readyLineOf(log("[screenshot-ready] t1 clock=10:46"), "t1")?.clock).toBe("10:46");
+    const SHOT_CLOCK = "10:46";
+    const ready = log(`[screenshot-ready] t1 clock=${SHOT_CLOCK}`);
+    expect(hasReadyLine(ready, "t1")).toBe(true);
+    expect(readyLineOf(ready, "t1")?.clock).toBe(SHOT_CLOCK);
   });
 });
 

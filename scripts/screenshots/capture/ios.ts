@@ -121,11 +121,14 @@ export type IosOptions = Readonly<{
   display?: string;
   // A development build's Metro URL; its launcher opens it with no tap.
   devServer?: string;
+  // Where the driver reports what it could not check; console.warn by default.
+  warn?: (message: string) => void;
 }>;
 
 /** Captures on an iOS simulator with simctl alone. */
 export const createIosDriver = (io: IosIo = HOST_IO, opts: IosOptions = {}) => {
   const simctl = (...args: string[]) => io.exec("xcrun", ["simctl", ...args]);
+  const warn = opts.warn ?? console.warn;
   const containers = new Map<string, string>();
   const appearances = new Map<string, string>();
 
@@ -212,9 +215,15 @@ export const createIosDriver = (io: IosIo = HOST_IO, opts: IosOptions = {}) => {
     },
 
     // Any stage counts: a film may finish its steps before the first poll.
-    // The status bar shows the clock the shot names.
+    // The status bar shows the clock the shot names; a build older than that
+    // field keeps the pinned clock.
     waitUntilReady: async ({ serial }, request, timeoutMs) => {
       const signal = await waitFor(serial, request, timeoutMs, "ready signal", () => true);
+      if (signal.clock === undefined) {
+        warn(
+          `[capture] ${label(request)}: the app named no clock; the status bar shows ${PINNED_CLOCK}`
+        );
+      }
       const time = iosStatusTime(signal.clock ?? PINNED_CLOCK);
       await simctl("status_bar", serial, "override", "--time", time);
     },

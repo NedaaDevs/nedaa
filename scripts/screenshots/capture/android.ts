@@ -28,6 +28,7 @@ import {
   type BuildKind,
   type NightMode,
 } from "./android-adb.ts";
+import type { ReadyLine } from "@/screenshot-mode/readyLine";
 import { PINNED_CLOCK } from "@/screenshot-mode/statusClock";
 
 // timeoutMs shortens a call's own limit, as when a wait has less time left.
@@ -56,6 +57,11 @@ const NIGHT_FOR: Record<Theme, NightMode> = { light: NIGHT.NO, dark: NIGHT.YES }
 // A release build polls the view tree for the token's marker; its log is
 // read only until the router's line says whether the flag is on.
 const POLL_MS = 500;
+// `am broadcast` returns once SystemUI's receiver has set the demo clock;
+// this covers the frames its redraw takes before the screencap.
+const CLOCK_SETTLE_MS = 250;
+// A release build's view can show ready before its ready line is read.
+const VIEW_ONLY = "view-only";
 // A failed dump's warning keeps this many of its lines.
 const ONE_LINE_PARTS = 3;
 const DEMO_ON = "1";
@@ -237,7 +243,7 @@ export const createAndroidDriver = ({
     request: CaptureRequest,
     pid: string,
     budget: AdbOptions
-  ): Promise<{ clock?: string } | undefined> => {
+  ): Promise<ReadyLine | typeof VIEW_ONLY | undefined> => {
     const { serial } = target;
     const app = await appOf(serial);
     if (app.build === BUILD.DEBUG) {
@@ -253,8 +259,15 @@ export const createAndroidDriver = ({
       }
     }
     if (!(await hasView(serial, app, screenshotTokenReadyId(request.token), budget))) return;
-    // The view says ready; the log line names the shot's clock.
-    return readyLineOf(await readLog(serial, pid, budget), request.token) ?? {};
+    // The ready line names the clock; a read that missed it polls again.
+    return readyLineOf(await readLog(serial, pid, budget), request.token) ?? VIEW_ONLY;
+  };
+
+  // A build older than the clock on the ready line keeps the pinned clock.
+  const clockOf = (line: ReadyLine, shot: string): string => {
+    if (line.clock !== undefined) return line.clock;
+    warn(`[capture] ${shot}: the app named no clock; the status bar shows ${PINNED_CLOCK}`);
+    return PINNED_CLOCK;
   };
 
   // The app's pids, none when it has no process, undefined when adb failed.
@@ -379,6 +392,7 @@ export const createAndroidDriver = ({
       const shot = `${request.screen} (${request.locale}, token ${request.token})`;
       const deadline = now() + timeoutMs;
       let several: string[] = [];
+      let viewOnly = false;
       for (;;) {
         const pids = await pidsRead(target.serial, timeLeft(deadline));
         if (pids?.length === 0) {
@@ -389,8 +403,10 @@ export const createAndroidDriver = ({
           pids?.length === 1
             ? await isReady(target, request, pids[0], timeLeft(deadline))
             : undefined;
-        if (ready && now() <= deadline) {
-          await adb.run(target.serial, ADB.demoClock(ready.clock ?? PINNED_CLOCK));
+        if (ready === VIEW_ONLY) viewOnly = true;
+        else if (ready && now() <= deadline) {
+          await adb.run(target.serial, ADB.demoClock(clockOf(ready, shot)));
+          await sleep(CLOCK_SETTLE_MS);
           return;
         }
         if (now() >= deadline) {
@@ -402,8 +418,9 @@ export const createAndroidDriver = ({
           }
           const restart =
             several.length > 0 ? `; ${APP_ID} still had ${several.length} processes` : "";
+          const noLine = viewOnly ? "; its view showed ready, but its log had no ready line" : "";
           throw new Error(
-            `${shot} was not ready on ${target.name} after ${timeoutMs} ms${restart}`
+            `${shot} was not ready on ${target.name} after ${timeoutMs} ms${restart}${noLine}`
           );
         }
         await sleep(POLL_MS);
