@@ -55,8 +55,12 @@ class WidgetStringsCompleteTest {
 
     private val files: Map<String, Strings> by lazy {
         File("src/main/res").listFiles().orEmpty()
-            .mapNotNull { dir -> File(dir, "widget_strings.xml").takeIf { it.exists() }?.let { dir.name to read(it) } }
-            .toMap()
+            .filter { dir -> File(dir, "widget_strings.xml").exists() }
+            // widget_strings.xml and the files beside it, such as widget_preview_strings.xml.
+            .associate { dir ->
+                val parts = dir.listFiles { f -> f.name.matches(Regex("widget_\\w*strings\\.xml")) }.orEmpty().sortedBy { it.name }
+                dir.name to parts.map(::read).reduce { all, part -> all.under(part) }
+            }
     }
 
     /** Each folder's strings as a phone in that folder's locale resolves them. */
