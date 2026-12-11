@@ -2,16 +2,6 @@ import Foundation
 import WidgetKit
 
 enum PrayerTimelineUtils {
-    /// The 2.x lock lists draw plain names; the labels option skips them.
-    static let plainNameKinds: Set<String> = [
-        "MorningPrayerWidget", "EveningPrayerWidget", "AllPrayersCombinedWidget",
-    ]
-
-    static func ramadanLabels(_ option: Bool, kind: String) -> Bool {
-        option && !plainNameKinds.contains(kind)
-    }
-
-
     // MARK: - Timeline Entry Date Generation
 
     /// Generates all dates at which the widget should have a fresh entry.
