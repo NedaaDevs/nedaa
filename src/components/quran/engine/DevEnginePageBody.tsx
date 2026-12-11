@@ -4,14 +4,17 @@ import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import EnginePageSizeChoice from "@/components/quran/engine/EnginePageSizeChoice";
 import EnginePager from "@/components/quran/engine/EnginePager";
 import EnginePaperFrame from "@/components/quran/engine/EnginePaperFrame";
 import MushafOnPhoneRow from "@/components/quran/engine/settings/MushafOnPhoneRow";
 import { Card } from "@/components/ui/card";
 import { VStack } from "@/components/ui/vstack";
 import { DownloadStatus, MushafVersion, QuranTheme, type QuranThemeType } from "@/enums/quran";
+import { EnginePageSize } from "@/enums/quranReader";
 import { useEngineData } from "@/hooks/useEngineData";
 import { useEngineOrnaments } from "@/hooks/useEngineOrnaments";
+import { useEnginePageSize } from "@/hooks/useEnginePageSize";
 import { useEngineReaderLayout } from "@/hooks/useEngineReaderLayout";
 import { useMeasuredFrame } from "@/hooks/useMeasuredFrame";
 import { usePrefersDarkReader } from "@/hooks/useResolvedQuranTheme";
@@ -39,19 +42,24 @@ type Sample = {
 };
 
 const THEMES: readonly QuranThemeType[] = Object.values(QuranTheme);
+const PAGE_SIZES: readonly EnginePageSize[] = Object.values(EnginePageSize);
 const nedaaTheme = (night: boolean) => (night ? QuranTheme.NEDAA_DARK : QuranTheme.NEDAA_LIGHT);
 
 const now = () => performance.now();
 const nextFrame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
-// Developer builds: engine pages from one page on (?page=604&night=1&theme=dark);
+// Developer builds: engine pages from one page on
+// (?page=604&night=1&theme=dark&size=larger); &ask=1 reopens the first-open
+// pick of a page size;
 // &bench=1&turns=80 times the turns into Documents/engine-bench.json.
 const DevEnginePageBody = () => {
   const params = useLocalSearchParams<{
     page?: string;
     night?: string;
     theme?: string;
+    size?: string;
+    ask?: string;
     bench?: string;
     turns?: string;
   }>();
@@ -72,6 +80,8 @@ const DevEnginePageBody = () => {
   }
   const night = params.night === "1" || prefersDark;
   const theme = THEMES.find((value) => value === params.theme) ?? nedaaTheme(night);
+  const choice = useEnginePageSize(frame, { ask: params.ask === "1" });
+  const pageSize = PAGE_SIZES.find((value) => value === params.size) ?? choice.pageSize;
   const { tone, scheme } = engineLookFor(theme);
   const colors = useMemo(() => engineColorsFor(theme), [theme]);
   const dress = useMemo(
@@ -168,6 +178,7 @@ const DevEnginePageBody = () => {
             page={page}
             layout={layout}
             frame={frame}
+            pageSize={pageSize}
             pageUri={EngineData.pageUri}
             wordsUri={EngineData.wordsUri}
             colors={colors}
@@ -180,6 +191,13 @@ const DevEnginePageBody = () => {
             onDressChanged={onDressChanged}
           />
         )}
+        {choice.asking && !params.size ? (
+          <EnginePageSizeChoice
+            value={choice.pageSize}
+            onChange={choice.tryOut}
+            onConfirm={choice.confirm}
+          />
+        ) : null}
       </VStack>
     </EnginePaperFrame>
   );

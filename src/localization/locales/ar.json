@@ -3609,5 +3609,10 @@
   "quran.engine.notDownloaded": "لم تُنزَّل صفحات المصحف على هذا الهاتف بعد. يمكنك قراءة هذه الصفحة نصًّا حتى يكتمل التنزيل.",
   "quran.engine.offline": "يُستأنف التنزيل عند عودة الاتصال.",
   "quran.engine.onPhone": "المصحف على هذا الهاتف",
+  "quran.engine.pageSize.changeLater": "يمكنك تغيير حجم الصفحة في أي وقت من الإعدادات.",
+  "quran.engine.pageSize.done": "تم",
+  "quran.engine.pageSize.label": "حجم الصفحة",
+  "quran.engine.pageSize.larger": "الصفحة مكبّرة",
+  "quran.engine.pageSize.whole": "الصفحة كاملة",
   "quran.engine.saved": "الصفحات محفوظة · {{size}}"
 }

@@ -1,0 +1,134 @@
+import { screen, userEvent } from "@testing-library/react-native";
+import { Text } from "react-native";
+
+import EnginePageSizeChoice from "@/components/quran/engine/EnginePageSizeChoice";
+import { EnginePageSize } from "@/enums/quranReader";
+import { useEnginePageSize } from "@/hooks/useEnginePageSize";
+import type { Frame } from "@/hooks/useMeasuredFrame";
+import i18n from "@/localization/i18n";
+import { useQuranReaderStore as store } from "@/stores/quranReader";
+import { renderWithTheme } from "@/test-helpers/theme";
+
+jest.mock(
+  "expo-sqlite/kv-store",
+  () => jest.requireActual("@/test-helpers/memoryKvStore").memoryKvStoreModule
+);
+jest.mock("react-native-safe-area-context", () =>
+  jest.requireActual("@/test-helpers/safeAreaMock")
+);
+jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
+
+const IPAD_LANDSCAPE = { width: 1210, height: 810 };
+const IPAD_PORTRAIT = { width: 834, height: 1186 };
+const PHONE = { width: 430, height: 839 };
+
+let mockWindow: Frame = IPAD_LANDSCAPE;
+let mockIsPad = true;
+jest.mock("@/hooks/useEngineReaderLayout", () => {
+  const actual = jest.requireActual("@/hooks/useEngineReaderLayout");
+  return {
+    ...actual,
+    useEngineReaderLayout: () => actual.engineReaderLayout(mockWindow, mockIsPad),
+  };
+});
+
+const t = i18n.t.bind(i18n);
+const whole = () => screen.getByRole("radio", { name: t("quran.engine.pageSize.whole") });
+const larger = () => screen.getByRole("radio", { name: t("quran.engine.pageSize.larger") });
+const done = () => screen.getByRole("button", { name: t("quran.engine.pageSize.done") });
+
+// A reader body: the size its pages take, and the pick while it is asked.
+const Host = ({ frame, ask }: { frame: Frame | null; ask?: boolean }) => {
+  const size = useEnginePageSize(frame, { ask });
+  return (
+    <>
+      <Text>{`pages: ${size.pageSize}`}</Text>
+      {size.asking ? (
+        <EnginePageSizeChoice
+          value={size.pageSize}
+          onChange={size.tryOut}
+          onConfirm={size.confirm}
+        />
+      ) : null}
+    </>
+  );
+};
+
+const renderOn = (frame: Frame | null, isPad: boolean, ask?: boolean) => {
+  mockWindow = frame ?? IPAD_LANDSCAPE;
+  mockIsPad = isPad;
+  return renderWithTheme(<Host frame={frame} ask={ask} />);
+};
+
+beforeEach(() => store.setState({ pageSize: null }));
+
+describe("the first-open pick of a page size", () => {
+  it.each([
+    ["sideways", IPAD_LANDSCAPE],
+    ["upright", IPAD_PORTRAIT],
+  ])("opens an iPad held %s on the larger page, with the pick over it", async (_, frame) => {
+    await renderOn(frame, true);
+    expect(screen.getByText(`pages: ${EnginePageSize.LARGER}`)).toBeTruthy();
+    expect(larger()).toBeSelected();
+    expect(whole()).not.toBeSelected();
+    expect(screen.getByText(t("quran.engine.pageSize.changeLater"))).toBeTruthy();
+  });
+
+  it("names the group and its two values for a screen reader", async () => {
+    await renderOn(IPAD_LANDSCAPE, true);
+    expect(screen.getByLabelText(t("quran.engine.pageSize.label"))).toHaveProp(
+      "accessibilityRole",
+      "radiogroup"
+    );
+    expect(screen.getAllByRole("radio")).toHaveLength(2);
+  });
+
+  it("redraws the live page at each value without storing it", async () => {
+    await renderOn(IPAD_LANDSCAPE, true);
+    await userEvent.press(whole());
+    expect(screen.getByText(`pages: ${EnginePageSize.WHOLE}`)).toBeTruthy();
+    expect(store.getState().pageSize).toBeNull();
+    await userEvent.press(larger());
+    expect(screen.getByText(`pages: ${EnginePageSize.LARGER}`)).toBeTruthy();
+  });
+
+  it("stores the value in view on Done and leaves the page", async () => {
+    await renderOn(IPAD_LANDSCAPE, true);
+    await userEvent.press(whole());
+    await userEvent.press(done());
+    expect(store.getState().pageSize).toBe(EnginePageSize.WHOLE);
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.getByText(`pages: ${EnginePageSize.WHOLE}`)).toBeTruthy();
+  });
+
+  it("stores the larger page when Done is the first press", async () => {
+    await renderOn(IPAD_LANDSCAPE, true);
+    await userEvent.press(done());
+    expect(store.getState().pageSize).toBe(EnginePageSize.LARGER);
+  });
+
+  it("does not ask a reader who already picked", async () => {
+    store.setState({ pageSize: EnginePageSize.WHOLE });
+    await renderOn(IPAD_LANDSCAPE, true);
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.getByText(`pages: ${EnginePageSize.WHOLE}`)).toBeTruthy();
+  });
+
+  it("asks nothing on a phone, and stores nothing", async () => {
+    await renderOn(PHONE, false);
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(store.getState().pageSize).toBeNull();
+  });
+
+  it("waits for the reader's box before it asks", async () => {
+    await renderOn(null, true);
+    expect(screen.queryByRole("radio")).toBeNull();
+  });
+
+  it("reopens over a stored pick when a developer route asks", async () => {
+    store.setState({ pageSize: EnginePageSize.WHOLE });
+    await renderOn(IPAD_LANDSCAPE, true, true);
+    expect(whole()).toBeSelected();
+  });
+});

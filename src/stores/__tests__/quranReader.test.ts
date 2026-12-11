@@ -1,3 +1,4 @@
+import { EnginePageSize } from "@/enums/quranReader";
 import { useQuranReaderStore as store } from "@/stores/quranReader";
 import { memoryKv, resetMemoryKv } from "@/test-helpers/memoryKvStore";
 
@@ -13,7 +14,7 @@ const QURAN_2X = JSON.stringify({
 });
 
 beforeEach(() => {
-  store.setState({ engineEnabled: false });
+  store.setState({ engineEnabled: false, pageSize: null });
   resetMemoryKv();
 });
 
@@ -40,5 +41,30 @@ describe("quran-reader store", () => {
     memoryKv.set("quran-reader", JSON.stringify({ state: { engineEnabled: true }, version: 1 }));
     await store.persist.rehydrate();
     expect(store.getState().engineEnabled).toBe(true);
+  });
+
+  it("has no page size until the reader picks one, and keeps the pick", async () => {
+    await store.persist.rehydrate();
+    expect(store.getState().pageSize).toBeNull();
+
+    store.getState().setPageSize(EnginePageSize.WHOLE);
+    expect(JSON.parse(memoryKv.get("quran-reader")!)).toMatchObject({
+      state: { pageSize: EnginePageSize.WHOLE },
+    });
+  });
+
+  it("reads a stored page size back", async () => {
+    memoryKv.set(
+      "quran-reader",
+      JSON.stringify({ state: { engineEnabled: true, pageSize: EnginePageSize.WHOLE }, version: 1 })
+    );
+    await store.persist.rehydrate();
+    expect(store.getState().pageSize).toBe(EnginePageSize.WHOLE);
+  });
+
+  it("reads a store written before the page size as not picked", async () => {
+    memoryKv.set("quran-reader", JSON.stringify({ state: { engineEnabled: true }, version: 1 }));
+    await store.persist.rehydrate();
+    expect(store.getState().pageSize).toBeNull();
   });
 });
