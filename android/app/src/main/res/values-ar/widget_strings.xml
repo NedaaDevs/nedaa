@@ -155,4 +155,8 @@
   <string name="widget_until_suhoor_ends">حتى نهاية السحور</string>
   <string name="widget_ramadan_day_of">اليوم %1$s من %2$s</string>
   <string name="widget_ramadan_off_body">تظهر هنا أوقات السحور والإفطار في رمضان.</string>
+    <!-- The language every widget string in this folder is translated for. Set it only when
+         the folder is complete: WidgetStringsCompleteTest checks it. Any other phone language
+         shows the whole widget in English. -->
+    <string name="widget_strings_language">ar</string>
 </resources>

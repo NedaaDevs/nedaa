@@ -41,7 +41,7 @@ internal data class AthkarWidgetData(
     /** The streak line shows from two days on. */
     val showsStreak: Boolean get() = streak >= MIN_STREAK
 
-    private companion object {
+    internal companion object {
         const val MIN_STREAK = 2
     }
 }
