@@ -433,17 +433,22 @@ describe("open in a development build", () => {
 });
 
 describe("waitUntilReady in a release build", () => {
-  // A release bundle drops console calls, so the marker view is the signal.
+  const RELEASE_LOG = line(ADB.jsLog("4242"));
+  const ROUTER_LINE = (on: boolean) =>
+    `[screenshot] installScreenshotRouter called, IS_SCREENSHOT_MODE=${on}\n`;
+
+  // A release capture reads readiness from the marker view.
   const TOKEN_VIEW = '<node content-desc="shot-ready-t1" />';
 
   test("resolves once the view tree shows this capture's token", async () => {
     const { driver, ran } = driverWith({
+      [RELEASE_LOG]: ROUTER_LINE(true),
       [line(ADB.dumpViews)]: (n) => (n < 3 ? "<hierarchy />" : TOKEN_VIEW),
     });
     await driver.waitUntilReady(TARGET, REQUEST, 5_000);
     const PID = line(ADB.appPid);
     const DUMP = line(ADB.dumpViews);
-    expect(ran()).toEqual([PID, line(ADB.packageInfo), DUMP, PID, DUMP, PID, DUMP]);
+    expect(ran()).toEqual([PID, line(ADB.packageInfo), RELEASE_LOG, DUMP, PID, DUMP, PID, DUMP]);
   });
 
   test("does not take the previous capture's token", async () => {
@@ -503,6 +508,48 @@ describe("waitUntilReady in a release build", () => {
     );
   });
 
+  test("names the missing flag at once when the router logs it off", async () => {
+    const clock = fakeClock();
+    const { driver } = driverWith(
+      { [RELEASE_LOG]: ROUTER_LINE(false), [line(ADB.dumpViews)]: SPLASH_VIEW },
+      undefined,
+      clock
+    );
+    await expect(driver.waitUntilReady(TARGET, REQUEST, 120_000)).rejects.toThrow(
+      "Capture_Emulator runs a release build made without EXPO_PUBLIC_SCREENSHOT_MODE=1: " +
+        "its screenshot router logged IS_SCREENSHOT_MODE=false"
+    );
+    expect(clock.now()).toBe(0);
+  });
+
+  test("fails the next shots at once after the router logged it off", async () => {
+    const { driver, ran } = driverWith({ [RELEASE_LOG]: ROUTER_LINE(false) });
+    await driver.waitUntilReady(TARGET, REQUEST, 120_000).catch(() => {});
+    const first = ran().length;
+    await expect(driver.open(TARGET, REQUEST)).rejects.toThrow("IS_SCREENSHOT_MODE=false");
+    expect(ran().slice(first)).not.toContain(LAUNCH);
+  });
+
+  // A dialog in its own window shows app text without the frame.
+  test("keeps the plain timeout when the router logged it on", async () => {
+    const { driver } = driverWith({
+      [RELEASE_LOG]: ROUTER_LINE(true),
+      [line(ADB.dumpViews)]: APP_VIEW,
+    });
+    await expect(driver.waitUntilReady(TARGET, REQUEST, 1_000)).rejects.toThrow(
+      "was not ready on Capture_Emulator after 1000 ms"
+    );
+  });
+
+  test("reads the router's line until it has shown, then no more", async () => {
+    const { driver, ran } = driverWith({
+      [RELEASE_LOG]: (n) => (n < 3 ? "" : ROUTER_LINE(true)),
+      [line(ADB.dumpViews)]: (n) => (n < 6 ? SPLASH_VIEW : TOKEN_VIEW),
+    });
+    await driver.waitUntilReady(TARGET, REQUEST, 120_000);
+    expect(ran().filter((call) => call === RELEASE_LOG)).toHaveLength(3);
+  });
+
   test("keeps the plain timeout when no dump showed the app", async () => {
     const { driver } = driverWith({ [line(ADB.dumpViews)]: new Error("ERROR: null root node") });
     await expect(driver.waitUntilReady(TARGET, REQUEST, 1_000)).rejects.toThrow(
@@ -548,11 +595,13 @@ describe("waitUntilReady within its budget", () => {
 
   test("gives each read no more time than the wait has left", async () => {
     const { driver, limits } = driverWith({
+      [line(ADB.jsLog("4242"))]:
+        "[screenshot] installScreenshotRouter called, IS_SCREENSHOT_MODE=true\n",
       [line(ADB.dumpViews)]: (n) => (n < 2 ? "<hierarchy />" : TOKEN_VIEW),
     });
     await driver.waitUntilReady(TARGET, REQUEST, 1_000);
     const reads = limits.filter((l) => l.line !== line(ADB.packageInfo));
-    expect(reads.map((l) => l.timeoutMs)).toEqual([1_000, 1_000, 500, 500]);
+    expect(reads.map((l) => l.timeoutMs)).toEqual([1_000, 1_000, 1_000, 500, 500]);
   });
 });
 
@@ -716,6 +765,30 @@ describe("screenshot", () => {
     expect(warnings[0]).toBe(
       "[capture] Capture_Emulator: no view dump for the crash report sheet check (ERROR: null root node returned by UiTestAutomationBridge.); the capture goes on unchecked"
     );
+  });
+
+  test("keeps every line of the dump's error, on one line", async () => {
+    const { driver, warnings } = driverWith({
+      [line(ADB.dumpViews)]: (n) =>
+        n === 1
+          ? "ERROR: could not get idle state.\nat UiDevice.waitForIdle\n"
+          : new Error("adb shell failed: line one\n  line two"),
+      [line(ADB.screencap)]: PNG.toString("latin1"),
+    });
+    await driver.screenshot(TARGET, "/out/qibla.png");
+    expect(warnings).toEqual([
+      "[capture] Capture_Emulator: no view dump for the crash report sheet check (ERROR: could not get idle state. / at UiDevice.waitForIdle); the capture goes on unchecked",
+      "[capture] Capture_Emulator: no view dump for the crash report sheet check (adb shell failed: line one / line two); the capture goes on unchecked",
+    ]);
+  });
+
+  test("names a reason when the dump fails with no message", async () => {
+    const { driver, warnings } = driverWith({
+      [line(ADB.dumpViews)]: new Error(""),
+      [line(ADB.screencap)]: PNG.toString("latin1"),
+    });
+    await driver.screenshot(TARGET, "/out/qibla.png");
+    expect(warnings[0]).toContain("sheet check (the dump failed)");
   });
 
   test("names a reason when the dump printed nothing", async () => {

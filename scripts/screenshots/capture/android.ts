@@ -52,8 +52,8 @@ type Deps = {
 const NIGHT_FOR: Record<Theme, NightMode> = { light: NIGHT.NO, dark: NIGHT.YES };
 
 // A development build logs its ready line: one cheap logcat read a poll.
-// A release bundle drops console calls (metro.config.js) and allows no
-// run-as, so there each poll dumps the view tree for the token's marker.
+// A release build polls the view tree for the token's marker; its log is
+// read only until the router's line says whether the flag is on.
 const POLL_MS = 500;
 const DEMO_ON = "1";
 // A cold bundle from Metro can take minutes on a loaded machine.
@@ -89,12 +89,15 @@ type AppState = {
   loaded: boolean;
   frameSeen: boolean;
   appSeen: boolean;
-  modeOff: boolean;
+  // What the screenshot router logged; undefined until its line shows.
+  routerOn: boolean | undefined;
+  // Why the build cannot take shots, once that is known.
+  modeOff: string | undefined;
 };
 
-const MODE_OFF =
-  "runs a release build made without EXPO_PUBLIC_SCREENSHOT_MODE=1: " +
-  "its views never showed the screenshot frame";
+const NO_FLAG = "runs a release build made without EXPO_PUBLIC_SCREENSHOT_MODE=1";
+const NO_FRAME = `${NO_FLAG}: its views never showed the screenshot frame`;
+const LOGGED_OFF = `${NO_FLAG}: its screenshot router logged IS_SCREENSHOT_MODE=false`;
 
 // The port is read from the text as written: URL gives "" for a port equal
 // to its scheme's default, as in http://localhost:80.
@@ -184,22 +187,29 @@ export const createAndroidDriver = ({
     throw new Error(`${what} covers the screen on ${target.name}; no still saved`);
   };
 
-  // The view dump's text, or why there is none. uiautomator can print an error
-  // in place of the views and still exit 0.
+  // Output that may span lines, as one line for a warning.
+  const oneLine = (text: string): string =>
+    text
+      .split("\n")
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .join(" / ");
+
+  // The view dump's text, or why there is none, as uiautomator can print an
+  // error in place of the views and still exit 0.
   const sheetDump = async (serial: string): Promise<{ xml: string } | { error: string }> => {
     try {
       const out = (await adb.bytes(serial, ADB.dumpViews)).toString("utf8");
       return out.includes("<hierarchy")
         ? { xml: out }
-        : { error: out.trim().split("\n")[0] || "the dump printed nothing" };
+        : { error: oneLine(out) || "the dump printed nothing" };
     } catch (e) {
-      return { error: e instanceof Error ? e.message : String(e) };
+      return { error: oneLine(e instanceof Error ? e.message : String(e)) || "the dump failed" };
     }
   };
 
-  // The app's own crash report sheet is drawn inside the app, so dumpsys does
-  // not see it. A failed dump cannot show it: the capture goes on with a
-  // warning, and restore says how many checks went without a dump.
+  // The app's crash report sheet is drawn inside the app, where only a view
+  // dump sees it; with no dump the capture goes on, warned and counted.
   const refuseCrashSheet = async (target: Target) => {
     const tally = sheetChecks.get(target.serial) ?? { checks: 0, failed: 0 };
     sheetChecks.set(target.serial, tally);
@@ -228,6 +238,15 @@ export const createAndroidDriver = ({
     const app = await appOf(serial);
     if (app.build === BUILD.DEBUG) {
       return hasReadyLine(await readLog(serial, pid, budget), request.token);
+    }
+    // Hermes builds skip terser, so the router's line reaches logcat; with
+    // no line, the frame rule decides at the deadline.
+    if (app.routerOn === undefined) {
+      app.routerOn = parseRouterMode(await readLog(serial, pid, budget));
+      if (app.routerOn === false) {
+        app.modeOff = LOGGED_OFF;
+        throw new Error(`${target.name} ${LOGGED_OFF}`);
+      }
     }
     return hasView(serial, app, screenshotTokenReadyId(request.token), budget);
   };
@@ -260,7 +279,8 @@ export const createAndroidDriver = ({
       loaded: false,
       frameSeen: false,
       appSeen: false,
-      modeOff: false,
+      routerOn: undefined,
+      modeOff: undefined,
     };
     apps.set(serial, app);
     return app;
@@ -335,7 +355,7 @@ export const createAndroidDriver = ({
 
     open: async (target, request) => {
       const app = await appOf(target.serial);
-      if (app.modeOff) throw new Error(`${target.name} ${MODE_OFF}`);
+      if (app.modeOff !== undefined) throw new Error(`${target.name} ${app.modeOff}`);
       if (app.build === BUILD.DEBUG) {
         if (!app.loaded || !(await isRunning(target.serial))) {
           app.loaded = false;
@@ -364,9 +384,10 @@ export const createAndroidDriver = ({
         if (ready && now() <= deadline) return;
         if (now() >= deadline) {
           const app = await appOf(target.serial);
-          if (app.build === BUILD.RELEASE && app.appSeen && !app.frameSeen) {
-            app.modeOff = true;
-            throw new Error(`${target.name} ${MODE_OFF}`);
+          const guess = app.routerOn === undefined && app.appSeen && !app.frameSeen;
+          if (app.build === BUILD.RELEASE && guess) {
+            app.modeOff = NO_FRAME;
+            throw new Error(`${target.name} ${NO_FRAME}`);
           }
           const restart =
             several.length > 0 ? `; ${APP_ID} still had ${several.length} processes` : "";
