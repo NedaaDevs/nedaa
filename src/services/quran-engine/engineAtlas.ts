@@ -23,3 +23,7 @@ export const getEnginePageIndex = (): PageIndex | null => {
   }
   return cached.index;
 };
+
+// The surah of the first ayah on a page; 1 until the page index is read.
+export const surahForPage = (page: number): number =>
+  getEnginePageIndex()?.firstAyahOn(page)?.surah ?? 1;

@@ -16,6 +16,7 @@ import {
   DEFAULT_ENGINE_PAGE_SIZE,
   enginePageFrame,
   enginePagePlace,
+  enginePageScrolls,
   isOpeningPage,
   ordinaryFillSpacing,
   spacingSourcePage,
@@ -82,7 +83,7 @@ const EnginePager = ({
   });
   const box = pageFrame.view;
   // A page taller than its place scrolls under its pinned header.
-  const taller = box.h > pageFrame.shown.h;
+  const taller = enginePageScrolls(pageFrame);
   const quranTheme = legacyThemeFor({ tone: look.tone, scheme: look.scheme });
 
   // A spread turns a spread at a time; the page in hand stays the saved one,
@@ -148,7 +149,7 @@ const EnginePager = ({
             onTap={current ? onTap : undefined}
             onPageLoad={onPageLoad}
             onDressChanged={p === page ? onDressChanged : undefined}
-            onZoomed={scrolls ? handleZoomed : undefined}
+            onZoomed={handleZoomed}
             {...look}
           />
         ));
@@ -180,7 +181,8 @@ const EnginePager = ({
                 </View>
                 <EnginePageScroller
                   current={current}
-                  locked={placed.some(({ page: p }) => zoomed.includes(p))}>
+                  locked={placed.some(({ page: p }) => zoomed.includes(p))}
+                  footRoom={insets.bottom}>
                   <View style={row}>{pages}</View>
                 </EnginePageScroller>
               </>

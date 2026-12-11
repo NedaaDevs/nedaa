@@ -1,11 +1,15 @@
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { ScrollView, StyleSheet, Text } from "react-native";
 import { State } from "react-native-gesture-handler";
+import { cancelAnimation } from "react-native-reanimated";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 
 import EnginePageScroller, {
   ENGINE_PAGE_SCROLLER,
   ENGINE_PAGE_SCROLL_GESTURE,
+  SCROLL_DRAG,
+  ScrollClaim,
+  scrollClaimFor,
 } from "@/components/quran/engine/EnginePageScroller";
 import { renderWithTheme } from "@/test-helpers/theme";
 
@@ -35,14 +39,14 @@ const scrolled = () => {
   return -translateY;
 };
 
-const renderScroller = async (current = true, locked = false) => {
+const renderScroller = async (current = true, locked = false, footRoom = 0) => {
   const view = await renderWithTheme(
-    <EnginePageScroller current={current} locked={locked}>
+    <EnginePageScroller current={current} locked={locked} footRoom={footRoom}>
       <Text>page</Text>
     </EnginePageScroller>
   );
   await fireEvent(scroller(), "layout", height(WINDOW));
-  await fireEvent(pages(), "layout", height(PAGE));
+  await fireEvent(pages(), "layout", height(PAGE + footRoom));
   return view;
 };
 
@@ -59,6 +63,56 @@ const dragBy = (translationY: number) =>
 
 beforeEach(() => {
   mockScreenReader = false;
+  jest.mocked(cancelAnimation).mockClear();
+});
+
+// A straight drag from where the finger went down, in steps of a quarter point:
+// what the scroll does first, and how far the finger had gone by then.
+const STEP = 0.25;
+const firstClaim = (degrees: number, upTo: number) => {
+  const rad = (degrees * Math.PI) / 180;
+  for (let d = STEP; d <= upTo; d += STEP) {
+    const claim = scrollClaimFor(d * Math.cos(rad), -d * Math.sin(rad));
+    if (claim !== ScrollClaim.WAIT) return { claim, at: d };
+  }
+  return { claim: ScrollClaim.WAIT, at: upTo };
+};
+// The engine's own drag starts at 10 pt (UIKit's pan); the scroll must be first.
+const ENGINE_DRAG = 10;
+const DRIFTING_TAP = 6;
+
+describe("which drags the scroll takes", () => {
+  it.each([
+    ["straight up", 90, ScrollClaim.SCROLL],
+    ["60 degrees", 60, ScrollClaim.SCROLL],
+    ["45 degrees, a diagonal page turn", 45, ScrollClaim.LEAVE],
+    ["30 degrees", 30, ScrollClaim.LEAVE],
+    ["sideways, a page turn", 0, ScrollClaim.LEAVE],
+  ])("%s: %s", (_, degrees, claim) => {
+    const first = firstClaim(degrees, 40);
+    expect(first.claim).toBe(claim);
+    if (claim === ScrollClaim.SCROLL) expect(first.at).toBeLessThan(ENGINE_DRAG);
+  });
+
+  it.each([0, 30, 45, 60, 90])(
+    "leaves a tap that drifts 6 pt at %s degrees to the page",
+    (degrees) => {
+      expect(firstClaim(degrees, DRIFTING_TAP).claim).not.toBe(ScrollClaim.SCROLL);
+    }
+  );
+
+  it("sets the gesture's own thresholds from the same pair", async () => {
+    await renderScroller();
+    const { config } = getByGestureTestId(ENGINE_PAGE_SCROLL_GESTURE) as unknown as {
+      config: Record<string, number>;
+    };
+    expect(config).toMatchObject({
+      activeOffsetYStart: -SCROLL_DRAG.STARTS_AT,
+      activeOffsetYEnd: SCROLL_DRAG.STARTS_AT,
+      failOffsetXStart: -SCROLL_DRAG.SIDEWAYS,
+      failOffsetXEnd: SCROLL_DRAG.SIDEWAYS,
+    });
+  });
 });
 
 describe("EnginePageScroller", () => {
@@ -91,6 +145,42 @@ describe("EnginePageScroller", () => {
     expect(scrolled()).toBe(FURTHEST);
   });
 
+  it("moves the pages from where the scroll takes the drag, without a jump", async () => {
+    await renderScroller();
+    await drag([
+      { state: State.BEGAN },
+      { state: State.ACTIVE, translationY: -SCROLL_DRAG.STARTS_AT },
+      { state: State.ACTIVE, translationY: -SCROLL_DRAG.STARTS_AT - 100 },
+      { state: State.END, translationY: -SCROLL_DRAG.STARTS_AT - 100, velocityY: 0 },
+    ]);
+    expect(scrolled()).toBe(100);
+  });
+
+  it("stops a running fling as soon as a finger comes down", async () => {
+    await renderScroller();
+    await drag([{ state: State.BEGAN }, { state: State.FAILED }]);
+    expect(cancelAnimation).toHaveBeenCalled();
+  });
+
+  it("starts no fling when a pinch or the page takes the drag over", async () => {
+    await renderScroller();
+    await drag([
+      { state: State.BEGAN },
+      { state: State.ACTIVE, translationY: 0 },
+      { state: State.ACTIVE, translationY: -40 },
+      { state: State.CANCELLED, translationY: -40, velocityY: -900 },
+    ]);
+    expect(scrolled()).toBe(40);
+  });
+
+  it("brings the foot of the last page to rest above the home indicator", async () => {
+    const room = 34;
+    await renderScroller(true, false, room);
+    expect(StyleSheet.flatten(pages().props.style)).toMatchObject({ paddingBottom: room });
+    await dragBy(-2000);
+    expect(scrolled()).toBe(FURTHEST + room);
+  });
+
   it("goes back to the top once its pages leave the screen", async () => {
     const view = await renderScroller();
     await dragBy(-100);
@@ -118,11 +208,13 @@ describe("EnginePageScroller", () => {
   it("gives a screen reader a plain scroll view its own gestures can scroll", async () => {
     mockScreenReader = true;
     await renderWithTheme(
-      <EnginePageScroller current>
+      <EnginePageScroller current footRoom={34}>
         <Text>page</Text>
       </EnginePageScroller>
     );
-    expect(scroller().type).toBe("RCTScrollView");
+    expect(scroller()).toHaveProp("scrollEnabled", true);
+    expect(scroller()).toHaveProp("contentContainerStyle", { paddingBottom: 34 });
+    expect(() => getByGestureTestId(ENGINE_PAGE_SCROLL_GESTURE)).toThrow();
   });
 
   it("takes a screen reader's scroll view back to the top once its pages leave the screen", async () => {

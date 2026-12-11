@@ -80,12 +80,13 @@ export const enginePageFrame = (a: PagePlace & { size: EnginePageSize }): Engine
   }
 };
 
+// True where a page is taller than its place on the screen, so it scrolls.
+export const enginePageScrolls = ({ view, shown }: EnginePageFrame): boolean => view.h > shown.h;
+
 // True where the larger page differs from the whole one: not on a phone, nor
 // on a screen whose page already spans its place or comes close to it.
-export const enginePageSizeApplies = (a: PagePlace): boolean => {
-  const { view, shown } = enginePageFrame({ ...a, size: EnginePageSize.LARGER });
-  return view.h > shown.h;
-};
+export const enginePageSizeApplies = (a: PagePlace): boolean =>
+  enginePageScrolls(enginePageFrame({ ...a, size: EnginePageSize.LARGER }));
 
 // Spacing that fills a box with an ordinary page; 1 when height-bound.
 // The engine's own figure replaces it once an ordinary page is laid out.

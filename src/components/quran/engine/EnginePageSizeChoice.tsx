@@ -2,15 +2,16 @@ import { useEffect } from "react";
 import { AccessibilityInfo } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { getTokenValue } from "tamagui";
 
 import EnginePageSizeControl from "@/components/quran/engine/EnginePageSizeControl";
 import { Button } from "@/components/ui/button";
 import { BUTTON_INTENT } from "@/components/ui/button/intents";
 import { HStack } from "@/components/ui/hstack";
 import { Text } from "@/components/ui/text";
-import { useBrightness } from "@/components/ui/theme-color";
 import { VStack } from "@/components/ui/vstack";
-import { ELEVATION, ELEVATION_LEVEL } from "@/constants/Elevation";
+import { useElevationShadow } from "@/components/ui/material/edge";
+import { ELEVATION_LEVEL } from "@/constants/Elevation";
 import type { EnginePageSize } from "@/enums/quranReader";
 
 export const ENGINE_PAGE_SIZE_CHOICE = {
@@ -20,7 +21,7 @@ export const ENGINE_PAGE_SIZE_CHOICE = {
 
 // Both values and Done on one line, so the card hides little of the page.
 const CHOICE_MAX_WIDTH = 480;
-const CHOICE_MARGIN = 16;
+const CHOICE_MARGIN = "$4";
 
 type EnginePageSizeChoiceProps = {
   value: EnginePageSize;
@@ -33,7 +34,7 @@ type EnginePageSizeChoiceProps = {
 const EnginePageSizeChoice = ({ value, onChange, onConfirm }: EnginePageSizeChoiceProps) => {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const shadow = ELEVATION[ELEVATION_LEVEL.E2].boxShadow[useBrightness()] ?? undefined;
+  const shadow = useElevationShadow(ELEVATION_LEVEL.E2);
   const done = t("quran.engine.pageSize.done");
 
   // The card sits after the page in a screen reader's order, so it is spoken
@@ -47,7 +48,7 @@ const EnginePageSizeChoice = ({ value, onChange, onConfirm }: EnginePageSizeChoi
       position="absolute"
       left={0}
       right={0}
-      bottom={insets.bottom + CHOICE_MARGIN}
+      bottom={insets.bottom + getTokenValue(CHOICE_MARGIN, "space")}
       paddingHorizontal={CHOICE_MARGIN}
       alignItems="center"
       pointerEvents="box-none"

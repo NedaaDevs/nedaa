@@ -1,10 +1,8 @@
-import { renderHook } from "@testing-library/react-native";
-
 import { QURAN_READER_STORE_KEY } from "@/constants/DB";
 import { EnginePageSize } from "@/enums/quranReader";
-import { usePersistHydrated } from "@/hooks/usePersistHydrated";
 import { useQuranReaderStore as store } from "@/stores/quranReader";
 import { memoryKv, resetMemoryKv } from "@/test-helpers/memoryKvStore";
+import { isPersistUnreadable } from "@/utils/persistRead";
 
 jest.mock(
   "expo-sqlite/kv-store",
@@ -77,12 +75,38 @@ describe("quran-reader store", () => {
     await store.persist.rehydrate();
     expect(store.getState().pageSize).toBeNull();
   });
+});
 
-  it("is ready on the defaults when its stored settings cannot be read", async () => {
-    memoryKv.set(QURAN_READER_STORE_KEY, "{ not json");
+// The unreadable mark has no reset, so this case runs on its own copy of the
+// store and of the mark.
+describe("quran-reader store with unreadable stored settings", () => {
+  it("reports itself unreadable and keeps the defaults", async () => {
+    await jest.isolateModulesAsync(async () => {
+      // A static import is hoisted out of the callback, so each fresh load is a require.
+      // The record goes in through the storage the fresh store reads.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const kv: typeof import("expo-sqlite/kv-store") = require("expo-sqlite/kv-store");
+      kv.default.setItemSync(QURAN_READER_STORE_KEY, "{ not json");
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const fresh: typeof import("@/stores/quranReader") = require("@/stores/quranReader");
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const read: typeof import("@/utils/persistRead") = require("@/utils/persistRead");
+      // The store reads its settings once, as it is created, as on an app launch.
+      await new Promise(process.nextTick);
+
+      expect(fresh.useQuranReaderStore.persist.hasHydrated()).toBe(false);
+      expect(read.isPersistUnreadable(fresh.useQuranReaderStore.persist)).toBe(true);
+      expect(fresh.useQuranReaderStore.getState()).toMatchObject({
+        engineEnabled: false,
+        pageSize: null,
+      });
+    });
+  });
+});
+
+describe("quran-reader store after a good read", () => {
+  it("is not marked unreadable", async () => {
     await store.persist.rehydrate();
-    expect(store.persist.hasHydrated()).toBe(false);
-    expect((await renderHook(() => usePersistHydrated(store.persist))).result.current).toBe(true);
-    expect(store.getState()).toMatchObject({ engineEnabled: false, pageSize: null });
+    expect(isPersistUnreadable(store.persist)).toBe(false);
   });
 });

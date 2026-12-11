@@ -3,8 +3,8 @@ import { useTranslation } from "react-i18next";
 import { SegmentedChoice } from "@/components/ui/segmented-choice";
 import { EnginePageSize } from "@/enums/quranReader";
 
-// The page sizes in the order a reader sees them, and each one's locale key.
-const SIZES = [EnginePageSize.WHOLE, EnginePageSize.LARGER] as const;
+// Every page size, in the enum's order, and each one's locale key.
+const SIZES = Object.values(EnginePageSize);
 const LABEL = {
   [EnginePageSize.WHOLE]: "quran.engine.pageSize.whole",
   [EnginePageSize.LARGER]: "quran.engine.pageSize.larger",

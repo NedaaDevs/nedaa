@@ -33,11 +33,13 @@ export const useQuranReaderStore = create<QuranReaderState>()(
       version: 1,
       storage: createJSONStorage(() => Storage),
       partialize: ({ engineEnabled, pageSize }) => ({ engineEnabled, pageSize }),
-      // A failed read leaves the defaults; the reader opens on them.
+      // A failed read leaves the defaults; the reader opens on them. The read
+      // is async, so this runs after create() returns and can name the store.
+      // The report comes first, so a failing log cannot skip it.
       onRehydrateStorage: () => (_state, error) => {
         if (!error) return;
-        log.w("Store", `Stored reader settings not read: ${String(error)}`);
         reportPersistUnreadable(useQuranReaderStore.persist);
+        log.w("Store", `Stored reader settings not read: ${String(error)}`);
       },
     }
   )

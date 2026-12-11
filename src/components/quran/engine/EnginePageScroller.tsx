@@ -19,10 +19,29 @@ import { useScreenReader } from "@/hooks/useScreenReader";
 export const ENGINE_PAGE_SCROLLER = "engine-page-scroll";
 export const ENGINE_PAGE_SCROLL_GESTURE = "engine-page-scroll-drag";
 
-// The drag starts the scroll before the engine view's own drag begins (10 pt),
-// and a drag this far sideways is left to the page turn.
-const SCROLL_STARTS_AT = 3;
-const SIDEWAYS_GIVES_UP_AT = 8;
+// A drag is the scroll's once it has gone this far up or down, and the page
+// turn's once it goes further than SIDEWAYS sideways first. Together they take
+// drags steeper than about 58 degrees from the horizontal: a straight or 45
+// degree page turn and a tap that drifts 6 pt stay the engine view's, and a
+// scroll starts before the engine's own drag (10 pt on iOS).
+export const SCROLL_DRAG = { STARTS_AT: 8, SIDEWAYS: 5 } as const;
+
+export const ScrollClaim = {
+  WAIT: "wait",
+  SCROLL: "scroll",
+  LEAVE: "leave",
+} as const;
+// eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
+export type ScrollClaim = (typeof ScrollClaim)[keyof typeof ScrollClaim];
+
+// The gesture's own test of a finger's move from where it went down, in the
+// order the native pan checks it: too far sideways fails it first.
+export const scrollClaimFor = (dx: number, dy: number): ScrollClaim => {
+  if (Math.abs(dx) > SCROLL_DRAG.SIDEWAYS) return ScrollClaim.LEAVE;
+  if (Math.abs(dy) > SCROLL_DRAG.STARTS_AT) return ScrollClaim.SCROLL;
+  return ScrollClaim.WAIT;
+};
+
 // A finger lifted slower than this, in points a second, leaves the page where it is.
 const FLING_STARTS_AT = 50;
 
@@ -31,6 +50,8 @@ type EnginePageScrollerProps = {
   current: boolean;
   // A zoomed page pans under the finger, so the scroll waits for it.
   locked?: boolean;
+  // Room under the last page, so its foot comes to rest above the home indicator.
+  footRoom?: number;
   children: ReactNode;
 };
 
@@ -38,7 +59,12 @@ type EnginePageScrollerProps = {
 // the screen. The engine view takes a finger drag before a scroll view above
 // it can, so a drag moves the pages itself; a screen reader scrolls a plain
 // scroll view, which its own gestures reach.
-const EnginePageScroller = ({ current, locked = false, children }: EnginePageScrollerProps) => {
+const EnginePageScroller = ({
+  current,
+  locked = false,
+  footRoom = 0,
+  children,
+}: EnginePageScrollerProps) => {
   const screenReader = useScreenReader();
   const plain = useRef<ScrollViewInstance>(null);
   const [window, setWindow] = useState(0);
@@ -64,6 +90,7 @@ const EnginePageScroller = ({ current, locked = false, children }: EnginePageScr
         ref={plain}
         testID={ENGINE_PAGE_SCROLLER}
         style={styles.fill}
+        contentContainerStyle={{ paddingBottom: footRoom }}
         scrollEnabled={!locked}>
         {children}
       </ScrollView>
@@ -74,17 +101,23 @@ const EnginePageScroller = ({ current, locked = false, children }: EnginePageScr
     .withTestId(ENGINE_PAGE_SCROLL_GESTURE)
     .enabled(!locked)
     .maxPointers(1)
-    .activeOffsetY([-SCROLL_STARTS_AT, SCROLL_STARTS_AT])
-    .failOffsetX([-SIDEWAYS_GIVES_UP_AT, SIDEWAYS_GIVES_UP_AT])
-    .onStart(() => {
+    .activeOffsetY([-SCROLL_DRAG.STARTS_AT, SCROLL_DRAG.STARTS_AT])
+    .failOffsetX([-SCROLL_DRAG.SIDEWAYS, SCROLL_DRAG.SIDEWAYS])
+    // A finger that comes down stops a running fling, whatever it goes on to do.
+    .onBegin(() => {
       cancelAnimation(y);
-      from.set(Math.min(y.get(), furthest));
+    })
+    // The pages move from where the scroll takes the drag, not from where the
+    // finger went down, so they do not jump by the distance it waited for.
+    .onStart((e) => {
+      from.set(Math.min(y.get(), furthest) + e.translationY);
     })
     .onUpdate((e) => {
       y.set(Math.min(furthest, Math.max(0, from.get() - e.translationY)));
     })
-    .onEnd((e) => {
-      if (Math.abs(e.velocityY) < FLING_STARTS_AT) return;
+    // A drag taken over by a pinch or the engine ends without a fling.
+    .onEnd((e, success) => {
+      if (!success || Math.abs(e.velocityY) < FLING_STARTS_AT) return;
       y.set(withDecay({ velocity: -e.velocityY, clamp: [0, furthest] }));
     });
 
@@ -94,7 +127,7 @@ const EnginePageScroller = ({ current, locked = false, children }: EnginePageScr
   return (
     <GestureDetector gesture={drag}>
       <View testID={ENGINE_PAGE_SCROLLER} style={styles.window} onLayout={measure(setWindow)}>
-        <Animated.View style={moved} onLayout={measure(setContent)}>
+        <Animated.View style={[moved, { paddingBottom: footRoom }]} onLayout={measure(setContent)}>
           {children}
         </Animated.View>
       </View>
