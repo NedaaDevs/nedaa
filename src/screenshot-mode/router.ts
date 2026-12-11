@@ -10,6 +10,7 @@ import { parseScreenshotDeepLink } from "@/screenshot-mode/parseScreenshotDeepLi
 import {
   clearRingingAlarm,
   ringingAtFajr,
+  RANG_FOR_MS,
   seedRingingAlarm,
 } from "@/screenshot-mode/seedRingingAlarm";
 import { seedScreenshotState } from "@/screenshot-mode/seedScreenshotState";
@@ -58,12 +59,10 @@ let settleTimer: ReturnType<typeof setTimeout> | undefined;
 let opened = 0;
 // The city whose day this router last loaded; times can't name their city.
 let loadedFor: ScreenshotPlace | undefined;
-// The alarm rang this long before the shot's clock.
-const RANG_FOR_MS = 60_000;
 
-/** The moment as HH:mm on the shot city's wall clock. */
-const wallClock = (ms: number) =>
-  formatInTimeZone(ms, useLocationStore.getState().locationDetails.timezone, "HH:mm");
+/** The moment as HH:mm on a wall clock, the shot city's by default. */
+const wallClock = (ms: number, timezone = useLocationStore.getState().locationDetails.timezone) =>
+  formatInTimeZone(ms, timezone, "HH:mm");
 
 function handleUrl(url: string | null | undefined) {
   if (!url) return;
@@ -112,7 +111,7 @@ function handleUrl(url: string | null | undefined) {
 
   const shot = ++opened;
   if (scenario === undefined && holdsDayOf(place, moment)) {
-    open(link, payload);
+    open(link, payload, presetClock(link, payload));
     return;
   }
   // The day is fetched; then a scenario's alarm can ring at its Fajr.
@@ -134,13 +133,13 @@ function handleUrl(url: string | null | undefined) {
       }
       loadedFor = place;
       if (scenario === undefined) {
-        open(link, payload);
+        open(link, payload, presetClock(link, payload));
         return;
       }
       if (isAlarmShot(link)) {
         const seed = ringingAtFajr(payload as ReliableAlarmsSeed, day);
         pinScreenshotMoment(seed.ringsAt + RANG_FOR_MS);
-        open(link, seed, wallClock(seed.ringsAt + RANG_FOR_MS));
+        open(link, seed, ringingClock(seed));
         return;
       }
       open(link, payload, wallClock(moment));
@@ -159,6 +158,14 @@ const holdsDayOf = (place: ScreenshotPlace, moment: number) => {
 };
 
 const isAlarmShot = (link: ScreenshotDeepLink) => ALARM_SCREENSHOT_SCREENS.has(link.screen);
+
+/** A ringing alarm's status bar: its own time, a minute after it rang. */
+const ringingClock = (seed: ReliableAlarmsSeed) =>
+  wallClock(seed.ringsAt + RANG_FOR_MS, seed.timezone);
+
+/** A preset shot's status bar: an alarm's own time, else the device's. */
+const presetClock = (link: ScreenshotDeepLink, payload: unknown) =>
+  isAlarmShot(link) ? ringingClock(payload as ReliableAlarmsSeed) : undefined;
 
 /** Opens the shot's screen, then marks it ready once it has settled. */
 const open = (link: ScreenshotDeepLink, payload: unknown, clock?: string) => {

@@ -11,8 +11,9 @@ import { DEFAULT_SNOOZE_CONFIG } from "@/types/alarm";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 import { PRAYER_ID } from "@/constants/Prayer";
 
-// A minute late, so the alarm route counts it as ringing on any clock.
-const RANG_AGO_MS = 60_000;
+// A minute late, so the alarm route counts it as ringing on any clock; the
+// shot's status bar shows the ringing time this much on.
+export const RANG_FOR_MS = 60_000;
 
 /**
  * Leaves a Fajr alarm ringing for the alarm route to open: a record whose
@@ -29,7 +30,7 @@ export const seedRingingAlarm = (seed: ReliableAlarmsSeed, now: number): string 
         alarmId: SCREENSHOT_ALARM_ID,
         alarmType: ScheduledAlarmType.FAJR,
         title: "",
-        triggerTime: now - RANG_AGO_MS,
+        triggerTime: now - RANG_FOR_MS,
         liveActivityId: null,
         snoozeCount: 0,
         prayerMoment: { at: seed.ringsAt, timezone: seed.timezone },
