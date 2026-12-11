@@ -28,13 +28,15 @@ export type EngineReaderBodyProps = {
   version: MushafVersion;
   quranTheme: QuranThemeType;
   fontSize: number;
-  // Today's page images for this edition are on the phone.
+  // The image reader's pages for this edition are on the phone.
   legacyInstalled: boolean;
   onPageChange: (page: number) => void;
   onTap: () => void;
-  // Today's reader, shown until the engine data is installed.
+  // The image reader, shown until the engine data is installed.
   children: ReactNode;
 };
+
+export const ENGINE_READER_PART = { FRAME: "engine-reader-frame" } as const;
 
 export const ENGINE_TEXT_GESTURE = {
   NEXT: "engine-text-next",
@@ -145,7 +147,7 @@ const EngineReaderBody = ({
 
   if (surface === ReaderSurface.ENGINE) {
     return (
-      <VStack flex={1} onLayout={measureFrame} testID="engine-reader-frame">
+      <VStack flex={1} onLayout={measureFrame} testID={ENGINE_READER_PART.FRAME}>
         {frame && (
           <EnginePager
             page={page}

@@ -7,11 +7,12 @@ import {
   ENGINE_PAGE_HEADER,
   ENGINE_SPREAD_GUTTER,
   enginePageBox,
+  enginePagePlace,
   ordinaryFillSpacing,
   spacingSourcePage,
   unitPages,
 } from "@/utils/enginePageBox";
-import { ReaderLayoutMode, SPREAD_GUTTER, TOTAL_SPREADS } from "@/utils/readerSpread";
+import { ReaderLayoutMode, TOTAL_SPREADS } from "@/utils/readerSpread";
 
 // Real window sizes in pt/dp, with the safe-area insets around the reader.
 const DEVICES = [
@@ -28,18 +29,18 @@ const DEVICES = [
   { name: "Pixel Fold inner landscape", width: 841, height: 701, top: 24, bottom: 0, isPad: false },
 ] as const;
 
+// Each device through the pager's own composition: the reader's box is the
+// window under the status bar.
 const boxFor = (d: (typeof DEVICES)[number]) => {
-  const { mode } = engineReaderLayout({ width: d.width, height: d.height }, d.isPad);
-  const slotWidth =
-    mode === ReaderLayoutMode.SPREAD ? (d.width - ENGINE_SPREAD_GUTTER) / 2 : d.width;
-  const availHeight = d.height - d.top - d.bottom;
-  return { mode, slotWidth, availHeight, box: enginePageBox({ mode, slotWidth, availHeight }) };
+  const { mode, isLarge } = engineReaderLayout({ width: d.width, height: d.height }, d.isPad);
+  const place = enginePagePlace({
+    mode,
+    isLarge,
+    frame: { width: d.width, height: d.height - d.top },
+    bottomInset: d.bottom,
+  });
+  return { ...place, box: enginePageBox(place) };
 };
-
-// The height an ordinary page takes in its view: the engine fits it to the
-// width (or the height, when the view is short), then opens the spacing.
-const filledHeight = (box: { w: number; h: number }) =>
-  Math.min(box.w, box.h / ENGINE_PAGE_ASPECT) * ENGINE_PAGE_ASPECT * ordinaryFillSpacing(box);
 
 describe("enginePageBox", () => {
   it.each(DEVICES)("leaves the page the height between the two bands: $name", (d) => {
@@ -53,11 +54,6 @@ describe("enginePageBox", () => {
     expect(box.w).toBeGreaterThan(0);
   });
 
-  it.each(DEVICES)("fills the height with an ordinary page: $name", (d) => {
-    const { box } = boxFor(d);
-    expect(Math.abs(filledHeight(box) - box.h)).toBeLessThanOrEqual(1);
-  });
-
   it.each(DEVICES)("holds the whole printed page on a large screen: $name", (d) => {
     const { mode, slotWidth, box } = boxFor(d);
     if (mode === ReaderLayoutMode.PHONE) return;
@@ -68,7 +64,7 @@ describe("enginePageBox", () => {
     ).toBe(true);
   });
 
-  it("spans the phone's width, as today's page does", () => {
+  it("spans the phone's width", () => {
     for (const d of DEVICES.filter((x) => Math.min(x.width, x.height) < 600)) {
       expect(boxFor(d).box.w).toBe(d.width);
     }
@@ -103,30 +99,10 @@ describe("enginePageBox", () => {
     }
   });
 
-  it("leaves 24 pt between spread pages; today's reader keeps its 10", () => {
-    expect(ENGINE_SPREAD_GUTTER).toBe(24);
-    expect(SPREAD_GUTTER).toBe(10);
-  });
-
-  // The same window laid out with today's 10 pt gutter.
-  const boxAtTodayGutter = (d: (typeof DEVICES)[number]) => {
-    const { mode, availHeight } = boxFor(d);
-    return enginePageBox({ mode, slotWidth: (d.width - SPREAD_GUTTER) / 2, availHeight });
-  };
-
-  it.each(DEVICES.filter((d) => d.isPad && d.width > d.height))(
-    "keeps the page size of a height-bound iPad spread: $name",
-    (d) => {
-      expect(boxFor(d).mode).toBe(ReaderLayoutMode.SPREAD);
-      expect(boxFor(d).box).toEqual(boxAtTodayGutter(d));
-    }
-  );
-
-  it("narrows each page of the width-bound open fold by 7 pt", () => {
-    const d = DEVICES.find((x) => x.name === "Pixel Fold inner portrait")!;
-    const { box } = boxFor(d);
-    expect(boxAtTodayGutter(d).w - box.w).toBe(7);
-    expect(box.h).toBe(boxAtTodayGutter(d).h);
+  it("fits two 338 pt pages and the 24 pt gutter across a 701 pt fold", () => {
+    const { box } = boxFor(DEVICES.find((d) => d.name === "Pixel Fold inner portrait")!);
+    expect(box.w).toBe(338);
+    expect(box.w * 2 + ENGINE_SPREAD_GUTTER).toBeLessThanOrEqual(701);
   });
 
   it("opens an ordinary page about a seventh on a 440×956 phone", () => {

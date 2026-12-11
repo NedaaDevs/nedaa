@@ -12,6 +12,7 @@ import {
   ENGINE_SPREAD_GUTTER,
   engineFillFor,
   enginePageBox,
+  enginePagePlace,
   ordinaryFillSpacing,
   spacingSourcePage,
   unitPages,
@@ -45,6 +46,8 @@ type EnginePagerProps = {
   onDressChanged?: (info: DressInfo | null) => void;
 };
 
+export const ENGINE_PAGER_PART = { SPREAD: "engine-spread" } as const;
+
 // Engine pages, one at a time or as facing spreads, turned by the engine's
 // own swipe. The unit in hand and its neighbours stay mounted and drawn.
 const EnginePager = ({
@@ -61,26 +64,35 @@ const EnginePager = ({
 }: EnginePagerProps) => {
   const insets = useSafeAreaInsets();
   const isSpread = layout.mode === ReaderLayoutMode.SPREAD;
-  const topPad = layout.isLarge ? SPREAD_TOP_PAD : 0;
-  const box = enginePageBox({
-    mode: layout.mode,
-    slotWidth: isSpread ? (frame.width - ENGINE_SPREAD_GUTTER) / 2 : frame.width,
-    availHeight: frame.height - topPad - insets.bottom,
-  });
+  const box = enginePageBox(
+    enginePagePlace({
+      mode: layout.mode,
+      isLarge: layout.isLarge,
+      frame,
+      bottomInset: insets.bottom,
+    })
+  );
 
   // A spread turns a spread at a time; the page in hand stays the saved one,
   // so turning or folding the screen keeps it in view.
   const unit = isSpread ? spreadOf(page) : page;
 
   // Pages 1 and 2 take the first spacing one ordinary page measures in this
-  // box, or the estimate until it does.
+  // box, or the estimate until it does. Each box keeps its figure, so a
+  // screen that turns back finds it.
   const boxKey = `${box.w}x${box.h}`;
   const sourcePage = spacingSourcePage(unit, isSpread);
-  const [measured, setMeasured] = useState<{ boxKey: string; spacing: number } | null>(null);
-  const spacing = measured?.boxKey === boxKey ? measured.spacing : ordinaryFillSpacing(box);
-  const handleFillSpacing = (next: number) =>
-    setMeasured((prev) => (prev?.boxKey === boxKey ? prev : { boxKey, spacing: next }));
+  const [measured, setMeasured] = useState<Record<string, number>>({});
+  const spacing = measured[boxKey] ?? ordinaryFillSpacing(box);
+  const handleFillSpacing = useCallback(
+    (next: number) => setMeasured((prev) => (boxKey in prev ? prev : { ...prev, [boxKey]: next })),
+    [boxKey]
+  );
   const total = isSpread ? TOTAL_SPREADS : TOTAL_PAGES;
+  // The page that measures stays mounted while the opening pages are in hand.
+  const sourceUnit = isSpread ? spreadOf(sourcePage) : sourcePage;
+  const nearby = mountedPages(unit, total);
+  const units = nearby.includes(sourceUnit) ? nearby : [...nearby, sourceUnit];
   const turn = useCallback(
     (by: number) => {
       const next = Math.min(total, Math.max(1, unit + by));
@@ -92,12 +104,12 @@ const EnginePager = ({
 
   return (
     <View style={[styles.fill, { backgroundColor: look.colors.paperColor }]}>
-      {mountedPages(unit, total).map((u) => {
+      {units.map((u) => {
         const current = u === unit;
         return (
           <View
             key={`${layout.mode}-${u}`}
-            testID={isSpread ? `engine-spread-${u}` : undefined}
+            testID={isSpread ? `${ENGINE_PAGER_PART.SPREAD}-${u}` : undefined}
             style={[
               StyleSheet.absoluteFill,
               isSpread ? styles.spread : styles.single,

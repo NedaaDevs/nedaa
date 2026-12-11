@@ -12,6 +12,16 @@ describe("useMeasuredFrame", () => {
     expect(result.current.frame).toBeNull();
   });
 
+  it.each([
+    [0, 0],
+    [812, 0],
+    [0, 375],
+  ])("does not take a %i by %i layout for a size", async (width, height) => {
+    const { result } = await renderHook(() => useMeasuredFrame());
+    await act(async () => result.current.onLayout(layoutEvent(width, height)));
+    expect(result.current.frame).toBeNull();
+  });
+
   it("takes the laid-out size and keeps it while the size holds", async () => {
     const { result } = await renderHook(() => useMeasuredFrame());
     await act(async () => result.current.onLayout(layoutEvent(812, 375)));

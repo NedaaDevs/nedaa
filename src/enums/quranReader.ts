@@ -12,6 +12,15 @@ export const ReaderSurface = {
 // eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
 export type ReaderSurface = (typeof ReaderSurface)[keyof typeof ReaderSurface];
 
+// Where a page sits: alone, or as the right or left leaf of a spread.
+export const PageSide = {
+  SINGLE: "single",
+  RIGHT: "right",
+  LEFT: "left",
+} as const;
+// eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
+export type PageSide = (typeof PageSide)[keyof typeof PageSide];
+
 // The light page colours; dark mode always draws the Night page.
 export const PageTone = {
   NEDAA: "nedaa",

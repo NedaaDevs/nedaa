@@ -5,7 +5,10 @@ import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 
 import EngineReader from "@/components/quran/engine/EngineReader";
-import { ENGINE_TEXT_GESTURE } from "@/components/quran/engine/EngineReaderBody";
+import {
+  ENGINE_READER_PART,
+  ENGINE_TEXT_GESTURE,
+} from "@/components/quran/engine/EngineReaderBody";
 import { DownloadStatus, MushafVersion, QuranTheme } from "@/enums/quran";
 import i18n from "@/localization/i18n";
 import { renderWithTheme } from "@/test-helpers/theme";
@@ -80,7 +83,7 @@ const readerAt = (
 
 // Lays out the reader's frame, as the phone does once it is on screen.
 const layOutFrame = async () => {
-  const frame = screen.queryByTestId("engine-reader-frame");
+  const frame = screen.queryByTestId(ENGINE_READER_PART.FRAME);
   if (!frame) return;
   await fireEvent(frame, "layout", {
     nativeEvent: { layout: { x: 0, y: 0, width: 430, height: 839 } },

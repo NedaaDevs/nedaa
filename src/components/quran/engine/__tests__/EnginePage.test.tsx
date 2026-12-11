@@ -1,17 +1,15 @@
-import { screen, waitFor } from "@testing-library/react-native";
-import { StyleSheet } from "react-native";
+import { screen, waitFor, within } from "@testing-library/react-native";
 
 import EnginePage from "@/components/quran/engine/EnginePage";
+import { ENGINE_PAGE_HEAD } from "@/components/quran/engine/EnginePageHead";
 import { MushafVersion } from "@/enums/quran";
 import { EngineScheme, PageTone } from "@/enums/quranReader";
 import i18n from "@/localization/i18n";
 import { qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { readerDress } from "@/utils/engineDress";
-import { ENGINE_PAGE_HEADER } from "@/utils/enginePageBox";
-import { headerJuzLabel } from "@/utils/juz";
 import { engineThemeFor } from "@/utils/engineTheme";
-import { headerSurahLabel, localizedSurahName } from "@/utils/surahName";
+import { localizedSurahName } from "@/utils/surahName";
 
 jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers/qvpMock"));
 jest.mock("@/services/quran-engine/engineAtlas", () => ({
@@ -20,7 +18,7 @@ jest.mock("@/services/quran-engine/engineAtlas", () => ({
     return pageIndexFromAtlas(jest.requireActual("@/utils/__tests__/fixtures/engine/atlas.json"));
   },
 }));
-// The cartouche and the plaque are today's component; this suite checks what
+// The cartouche and the plaque are the image reader's component; this suite checks what
 // the engine page hands it.
 jest.mock("@/components/quran/PageNumber", () => {
   const { Text: MockText } = jest.requireActual("react-native");
@@ -75,23 +73,14 @@ describe("EnginePage", () => {
     expect(view.props.accessibilityRole).toBe("image");
   });
 
-  it("heads the page with one line of surah and juz names", async () => {
+  it("heads the page with the surah and juz names, for the eye only", async () => {
     await renderPage(50);
-    const head = screen.getByTestId("engine-page-head");
-    expect(StyleSheet.flatten(head.props.style).height).toBe(ENGINE_PAGE_HEADER);
-  });
-
-  it("speaks the head as surah then juz, leaving the page number to its band", async () => {
-    await renderPage(50);
-    const blankPage = i18n.t("a11y.quran.pageInfo", {
-      page: "",
-      surah: localizedSurahName(3),
-      juz: 3,
-    });
-    expect(screen.queryByLabelText(blankPage)).toBeNull();
-    expect(screen.getByTestId("engine-page-head").props.accessibilityLabel).toBeUndefined();
-    expect(screen.getByLabelText(headerSurahLabel(3)).props.accessibilityRole).toBe("header");
-    expect(screen.getByLabelText(headerJuzLabel(3))).toBeTruthy();
+    const head = screen.getByTestId(ENGINE_PAGE_HEAD, { includeHiddenElements: true });
+    expect(within(head).getAllByText(/.+/, { includeHiddenElements: true })).toHaveLength(2);
+    // The page view speaks the page, its surah and its juz once.
+    expect(head.props.accessibilityElementsHidden).toBe(true);
+    expect(head.props.importantForAccessibility).toBe("no-hide-descendants");
+    expect(screen.queryByTestId(ENGINE_PAGE_HEAD)).toBeNull();
   });
 
   it("shows the page number in the cartouche", async () => {
