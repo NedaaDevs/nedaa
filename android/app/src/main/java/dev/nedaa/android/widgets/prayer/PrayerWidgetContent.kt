@@ -155,7 +155,7 @@ private fun Available(data: PrayerWidgetData, rows: PrayerRows, layout: PrayerLa
             Head(hero.prayer, PrayerType.HEAD.sp, clock = clock)
             Figure(hero, data.now, clock, PrayerType.FIGURE.sp)
             Spacer(GlanceModifier.defaultWeight())
-            followers.take(layout.followers(ticking)).forEach {
+            followers.take(layout.followers(hero)).forEach {
                 PrayerLine(it, clock, past = false, lit = false, vertical = 3.dp, horizontal = 0.dp)
             }
             Spacer(GlanceModifier.height(6.dp))

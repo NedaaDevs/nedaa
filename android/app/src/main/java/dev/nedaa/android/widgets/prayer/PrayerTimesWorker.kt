@@ -49,6 +49,40 @@ class PrayerTimesWorker(
         }
 
         /**
+         * Redraws the prayer widgets and the shade card, arms the next edge alarm, and chains the
+         * next run. The worker runs it, and so does [PrayerEdgeReceiver] at an edge.
+         */
+        suspend fun refresh(context: Context) {
+            val wait = WidgetBoundaries.redrawThenWait(System::currentTimeMillis, {
+                // Repaints every receiver class, old ones included.
+                PrayerTimesWidget().updateAll(context)
+                // A notification failure must not prevent the widget refresh or its next boundary.
+                try {
+                    PrayerNotificationPublisher.publish(context)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error updating prayer notification", e)
+                }
+            }, { nextUpdate(context, it) })
+            scheduleUpdate(context, wait)
+        }
+
+        private fun nextUpdate(context: Context, now: Long): Long {
+            val prayerService = PrayerDataService(context)
+            val config = WidgetConfig.get(context)
+            val ticking = CountdownSwitch.on(context, config)
+            // The same rows the widget draws from, so each tick is a change of its figure.
+            val ticks = PrayerHero.ticks(prayerService.rows(now), prayerService.getRamadanImsak(now), ticking)
+            // Never throws, so the chain below is always scheduled.
+            PrayerEdgeAlarm.sync(context, now, ticks)
+            return WidgetBoundaries.nextPrayerRedraw(
+                now,
+                prayerService.getNextPrayer(now, showSunrise = true)?.time?.time,
+                ticks,
+                config.timezone,
+            )
+        }
+
+        /**
          * Cancel widget updates
          */
         fun cancelUpdates(context: Context) {
@@ -60,40 +94,13 @@ class PrayerTimesWorker(
     override suspend fun doWork(): Result {
         return try {
             Log.d(TAG, "Updating Prayer Times widgets")
-
             val workManager = WorkManager.getInstance(context)
             LEGACY_WORK_NAMES.forEach { workManager.cancelUniqueWork(it) }
-
-            val wait = WidgetBoundaries.redrawThenWait(System::currentTimeMillis, {
-                // Repaints every receiver class, old ones included.
-                PrayerTimesWidget().updateAll(context)
-                // A notification failure must not prevent the widget refresh or its next boundary.
-                try {
-                    PrayerNotificationPublisher.publish(context)
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error updating prayer notification", e)
-                }
-            }, ::nextUpdate)
-            scheduleUpdate(context, wait)
-
+            refresh(context)
             Result.success()
         } catch (e: Exception) {
             Log.e(TAG, "Error updating widget", e)
             Result.retry()
         }
-    }
-
-    private fun nextUpdate(now: Long): Long {
-        val prayerService = PrayerDataService(context)
-        val config = WidgetConfig.get(context)
-        val ticking = CountdownSwitch.on(context, config)
-        // The same rows the widget draws from, so each tick is a change of its figure.
-        val ticks = PrayerHero.ticks(prayerService.rows(now), prayerService.getRamadanImsak(now), ticking)
-        return WidgetBoundaries.nextPrayerRedraw(
-            now,
-            prayerService.getNextPrayer(now, showSunrise = true)?.time?.time,
-            ticks,
-            config.timezone,
-        )
     }
 }

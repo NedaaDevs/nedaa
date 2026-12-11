@@ -80,6 +80,7 @@ class PrayerHeroTest {
     fun `at the athan instant the prayer counts up from zero, never down to it`() {
         val now = asr.time.time
         assertEquals(Hero(HeroMode.COUNT_UP, asr), PrayerHero.pick(now, dhuhr, asr, ticking = true))
+        assertTrue(PrayerHero.redraws(dhuhr, asr, ticking = true).contains(asr.time.time))
         assertTrue(PrayerHero.redraws(dhuhr, asr, ticking = true).contains(asr.time.time + 30 * minute))
     }
 
@@ -101,7 +102,12 @@ class PrayerHeroTest {
     @Test
     fun `ticking redraws when the countdown starts and when each count-up ends`() {
         assertEquals(
-            listOf(asr.time.time - 60 * minute + 1_000, asr.time.time + 30 * minute, dhuhr.time.time + 30 * minute),
+            listOf(
+                asr.time.time - 60 * minute + 1_000,
+                asr.time.time,
+                asr.time.time + 30 * minute,
+                dhuhr.time.time + 30 * minute,
+            ),
             PrayerHero.redraws(dhuhr, asr, ticking = true),
         )
     }
