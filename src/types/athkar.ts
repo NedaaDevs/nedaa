@@ -64,6 +64,8 @@ export type AthkarState = {
     morning: boolean;
     evening: boolean;
   };
+  /** Whether the stored finish of each session of progressDay was read. */
+  finishRead: Record<AthkarSessionType, boolean>;
   settings: {
     autoMoveToNext: boolean;
     showStreak: boolean;

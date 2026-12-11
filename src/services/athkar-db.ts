@@ -563,11 +563,7 @@ const getSessionItemsWith = async (
 
     return valid;
   } catch (error) {
-    log.e(
-      "DB",
-      "getSessionItems failed",
-      error instanceof Error ? error : new Error(String(error))
-    );
+    log.e("DB", "getSessionItems failed", asError(error));
     return [];
   }
 };
@@ -631,11 +627,7 @@ const updateAthkarCount = (
 
       return true;
     } catch (error) {
-      log.e(
-        "DB",
-        "updateAthkarCount failed",
-        error instanceof Error ? error : new Error(String(error))
-      );
+      log.e("DB", "updateAthkarCount failed", asError(error));
       return false;
     }
   });
@@ -749,7 +741,8 @@ const resetSessionCounts = (
 export type TakenBack = { date: number; session: AthkarSessionType };
 
 /**
- * Runs every stored take-back in one transaction. One whose session is
+ * Runs every stored take-back in one transaction, newest day first: each
+ * give-back steps back over the credit made last. One whose session is
  * finished again in the stored counts is dropped. Returns what was taken back,
  * or null on an error, which leaves every row for the next run.
  */
@@ -759,7 +752,7 @@ const runPendingTakebacks = (): Promise<TakenBack[] | null> =>
       const tz = locationStore.getState().locationDetails.timezone;
       const now = timeZonedNow(tz).toISOString();
       const pending = await db.getAllAsync<TakenBack>(
-        `SELECT date, session FROM ${ATHKAR_PENDING_TAKEBACKS_TABLE} ORDER BY date;`
+        `SELECT date, session FROM ${ATHKAR_PENDING_TAKEBACKS_TABLE} ORDER BY date DESC;`
       );
       const taken: TakenBack[] = [];
       await db.withTransactionAsync(async () => {
@@ -789,11 +782,7 @@ const runPendingTakebacks = (): Promise<TakenBack[] | null> =>
       });
       return taken;
     } catch (error) {
-      log.e(
-        "DB",
-        "runPendingTakebacks failed",
-        error instanceof Error ? error : new Error(String(error))
-      );
+      log.e("DB", "runPendingTakebacks failed", asError(error));
       return null;
     }
   });
