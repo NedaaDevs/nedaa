@@ -631,6 +631,30 @@ check(AthkarPeriods.splits([justBefore, asrTurn], at: [asrTurn]).isEmpty,
 if let phoneZone { setenv("TZ", phoneZone, 1) } else { unsetenv("TZ") }
 NSTimeZone.resetSystemTimeZone()
 
+// A reset keeps the finish: counts 0 with completed_at set reads finished.
+let keptFinish = AthkarSummary(
+    morningCompleted: true, eveningCompleted: false, currentStreak: 3, longestStreak: 3,
+    totalItems: 20, completedItems: 0,
+    morning: AthkarSessionCount(done: 0, total: 10), evening: AthkarSessionCount(done: 4, total: 10)
+)
+let keptMorning = AthkarSession.morning.face(in: keptFinish)
+check(keptMorning.finished && keptMorning.count.done == 10 && keptMorning.count.progress == 1,
+      "a finished session with its counts reset draws full on the single face")
+check(AthkarSession.morning.isDone(in: keptFinish), "its row in both widgets shows the check")
+let counting = AthkarSession.evening.face(in: keptFinish)
+check(!counting.finished && counting.started && counting.count.done == 4, "an unfinished session draws its counts")
+let fresh = AthkarSummary(
+    morningCompleted: false, eveningCompleted: false, currentStreak: 0, longestStreak: 0,
+    totalItems: 10, completedItems: 0, morning: AthkarSessionCount(done: 0, total: 10)
+)
+check(!AthkarSession.morning.face(in: fresh).started, "a session with nothing done is not started")
+let unread = AthkarSummary(
+    morningCompleted: true, eveningCompleted: false, currentStreak: 0, longestStreak: 0,
+    totalItems: 0, completedItems: 0
+)
+let unreadFace = AthkarSession.morning.face(in: unread)
+check(unreadFace.finished && unreadFace.started, "a finish with no items read still draws finished")
+
 // The widgets' answers match the jest lookup on the shared fixture.
 let periodsPath = CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : ""
 guard let periodsData = FileManager.default.contents(atPath: periodsPath),

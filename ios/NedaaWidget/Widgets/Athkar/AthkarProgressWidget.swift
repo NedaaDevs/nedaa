@@ -11,7 +11,7 @@ struct AthkarProgressEntry: TimelineEntry {
     let summary: AthkarSummary
     let clock: WidgetClock
 
-    var current: AthkarSessionCount { session.count(in: summary) }
+    var current: AthkarFace { session.face(in: summary) }
 
     func ofCount(_ count: AthkarSessionCount) -> String {
         clock.count("widget_athkar_of_count", count.done, count.total)
@@ -101,8 +101,8 @@ struct AthkarProgressWidgetView: View {
 
     /// The session due now: its count and bar, or that it is not started.
     private func session(_ ink: WidgetInk) -> some View {
-        let count = entry.current
-        let started = count.done > 0
+        let face = entry.current
+        let count = face.count
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 WidgetGlyph(name: .book).foregroundStyle(ink.accent)
@@ -111,13 +111,14 @@ struct AthkarProgressWidgetView: View {
                     .minimumScaleFactor(0.8)
                     .foregroundStyle(ink.ink)
             }
-            if started {
-                Text(entry.ofCount(count))
+            if face.started {
+                // A finish with no items read has no count to show.
+                Text(count.total > 0 ? entry.ofCount(count) : entry.session.doneTitle)
                     .font(WidgetType.figure)
                     .foregroundStyle(ink.accentText)
                     .minimumScaleFactor(0.5)
                     .padding(.top, 8)
-                WidgetBar(value: count.progress, ink: ink)
+                WidgetBar(value: face.finished ? 1 : count.progress, ink: ink)
                 Spacer(minLength: 0)
                 footer(family == .systemMedium ? entry.streak : entry.footer, ink)
             } else {
@@ -146,8 +147,9 @@ struct AthkarSessionRows: View {
     var body: some View {
         VStack(spacing: 1) {
             ForEach([AthkarSession.morning, .evening], id: \.self) { session in
-                let count = session.count(in: entry.summary)
-                let done = session.isDone(in: entry.summary)
+                let face = session.face(in: entry.summary)
+                let count = face.count
+                let done = face.finished
                 let state: RowState = session == entry.session
                     ? .lit : (session == .morning ? .past : .ahead)
                 WidgetDetailRow(
