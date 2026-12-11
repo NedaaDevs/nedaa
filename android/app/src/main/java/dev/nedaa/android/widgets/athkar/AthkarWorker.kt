@@ -49,8 +49,8 @@ class AthkarWorker(
     override suspend fun doWork(): Result {
         return try {
             Log.d(TAG, "Updating Athkar widgets")
-            AthkarWidget().updateAll(context)
-            scheduleNextUpdate()
+            val wait = WidgetBoundaries.redrawThenWait(System::currentTimeMillis, { AthkarWidget().updateAll(context) }, ::nextUpdate)
+            scheduleUpdate(context, wait)
             Result.success()
         } catch (e: Exception) {
             Log.e(TAG, "Error updating widget", e)
@@ -60,10 +60,9 @@ class AthkarWorker(
 
     // Re-render when the athkar period turns (Fajr, Asr, or the clock's noon split
     // without stored times), and at each sky change and midnight.
-    private fun scheduleNextUpdate() {
-        val now = System.currentTimeMillis()
+    private fun nextUpdate(now: Long): Long {
         // A turn inside the minimum lead redraws just after it, not at the next sky change.
         val turn = WidgetBoundaries.soon(now, AthkarDataService(context).periodNow(now).until)
-        scheduleUpdate(context, SkyRedraw.delay(context, WidgetConfig.get(context), now, listOf(turn)))
+        return now + SkyRedraw.delay(context, WidgetConfig.get(context), now, listOf(turn))
     }
 }

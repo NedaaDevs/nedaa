@@ -23,17 +23,17 @@ class QadaDataService(private val context: Context) {
 
     private val snapshot: Snapshot? by lazy { WidgetSnapshot.load(context) }
 
-    private fun today(): Int {
+    private fun dayAt(now: Long): Int {
         val zone = snapshot?.config?.timezone?.takeIf { it.isNotEmpty() }?.let { TimeZone.getTimeZone(it) }
             ?: TimeZone.getDefault()
-        return WidgetSnapshot.dateIntFor(System.currentTimeMillis(), zone)
+        return WidgetSnapshot.dateIntFor(now, zone)
     }
 
-    fun getQadaSummary(): QadaSummary = summaryFrom(snapshot?.qada, today())
+    fun getQadaSummary(now: Long): QadaSummary = summaryFrom(snapshot?.qada, dayAt(now))
 
-    fun getRemainingCount(): Int = getQadaSummary().totalMissed
+    fun getRemainingCount(now: Long): Int = getQadaSummary(now).totalMissed
 
-    fun getCompletedCount(): Int = getQadaSummary().totalCompleted
+    fun getCompletedCount(now: Long): Int = getQadaSummary(now).totalCompleted
 
-    fun hasQadaData(): Boolean = getQadaSummary().hasData
+    fun hasQadaData(now: Long): Boolean = getQadaSummary(now).hasData
 }

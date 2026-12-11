@@ -30,10 +30,10 @@ class PrayerTimesWidget : GlanceAppWidget() {
             val data = PrayerWidgetData(
                 rows = PrayerRows.build(
                     now,
-                    prayers.getTodaysPrayerTimes(showSunrise = false)?.prayers.orEmpty(),
-                    prayers.getTomorrowsPrayerTimes(showSunrise = false)?.prayers.orEmpty(),
+                    prayers.getTodaysPrayerTimes(now, showSunrise = false)?.prayers.orEmpty(),
+                    prayers.getTomorrowsPrayerTimes(now, showSunrise = false)?.prayers.orEmpty(),
                 ),
-                phase = SkyPhase.at(now, prayers.getTodaysPrayerTimes(showSunrise = true)?.prayers.orEmpty()),
+                phase = SkyPhase.at(now, prayers.getTodaysPrayerTimes(now, showSunrise = true)?.prayers.orEmpty()),
                 hijri = hijriTodayLabel(local, config),
                 city = config.snapshotText(prayers.city),
                 occasions = Occasions.upcoming(local, config, OCCASIONS, now),

@@ -21,6 +21,7 @@ import dev.nedaa.android.widgets.common.NedaaWidgetTheme
 import dev.nedaa.android.widgets.common.Occasions
 import dev.nedaa.android.widgets.common.SkyRedraw
 import dev.nedaa.android.widgets.common.SnapshotHijriToday
+import dev.nedaa.android.widgets.common.WidgetBoundaries
 import dev.nedaa.android.widgets.common.WidgetConfig
 import dev.nedaa.android.widgets.common.WidgetLanguage
 import dev.nedaa.android.widgets.common.WidgetPlacement
@@ -188,9 +189,10 @@ class HijriDateWorker(
     override suspend fun doWork(): Result {
         return try {
             WorkManager.getInstance(context).cancelUniqueWork(LEGACY_WORK_NAME)
-            HijriDateWidget().updateAll(context)
-            val now = System.currentTimeMillis()
-            scheduleUpdate(context, SkyRedraw.delay(context, WidgetConfig.get(context), now))
+            val wait = WidgetBoundaries.redrawThenWait(System::currentTimeMillis, { HijriDateWidget().updateAll(context) }) {
+                it + SkyRedraw.delay(context, WidgetConfig.get(context), it)
+            }
+            scheduleUpdate(context, wait)
             Result.success()
         } catch (e: Exception) {
             Log.e(TAG, "Error updating widget", e)

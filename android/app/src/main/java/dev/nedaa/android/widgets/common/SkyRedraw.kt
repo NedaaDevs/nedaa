@@ -6,12 +6,12 @@ import dev.nedaa.android.widgets.prayer.SkyPhase
 
 /** The sky every V3 widget draws on, and when it next changes. */
 internal object SkyRedraw {
-    fun phase(context: Context, now: Long): SkyPhase = SkyPhase.at(now, today(context))
+    fun phase(context: Context, now: Long): SkyPhase = SkyPhase.at(now, today(context, now))
 
     /** Delay to the next sky change, [extra] boundary or midnight in [config]'s zone. */
     fun delay(context: Context, config: WidgetConfig, now: Long, extra: List<Long?> = emptyList()): Long =
-        WidgetBoundaries.nextSkyRedraw(now, SkyPhase.changes(today(context)), extra, config.timezone) - now
+        WidgetBoundaries.nextSkyRedraw(now, SkyPhase.changes(today(context, now)), extra, config.timezone) - now
 
-    private fun today(context: Context) =
-        PrayerDataService(context).getTodaysPrayerTimes(showSunrise = true)?.prayers.orEmpty()
+    private fun today(context: Context, now: Long) =
+        PrayerDataService(context).getTodaysPrayerTimes(now, showSunrise = true)?.prayers.orEmpty()
 }

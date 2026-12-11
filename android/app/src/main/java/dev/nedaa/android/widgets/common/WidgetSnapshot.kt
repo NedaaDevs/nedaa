@@ -31,6 +31,7 @@ data class SnapshotRamadan(val startISO: String, val length: Int)
 data class SnapshotImportantDay(val id: String, val name: String, val hijriLabel: String, val dateISO: String)
 data class SnapshotSession(val completed: Int, val total: Int, val completedAt: String?)
 data class SnapshotStreak(val current: Int, val longest: Int)
+
 internal const val ATHKAR_SESSION_MORNING = "morning"
 internal const val ATHKAR_SESSION_EVENING = "evening"
 

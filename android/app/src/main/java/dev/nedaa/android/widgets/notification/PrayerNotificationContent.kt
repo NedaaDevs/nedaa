@@ -103,7 +103,8 @@ fun PrayerNotificationCompact(
 fun PrayerNotificationExpanded(
     dayPrayers: DayPrayers?,
     nextPrayer: PrayerData?,
-    config: WidgetConfig
+    config: WidgetConfig,
+    now: Long,
 ) {
     PrayerTimesContent(
         dayPrayers = dayPrayers,
@@ -111,6 +112,7 @@ fun PrayerNotificationExpanded(
         previousPrayer = null,
         widgetSize = WidgetSize.MEDIUM,
         config = config,
+        now = now,
         modifier = GlanceModifier.fillMaxWidth()
     )
 }

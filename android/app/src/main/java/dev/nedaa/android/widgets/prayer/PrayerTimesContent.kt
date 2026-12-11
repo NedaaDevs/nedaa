@@ -55,6 +55,8 @@ fun PrayerTimesContent(
     previousPrayer: PrayerData?,
     widgetSize: WidgetSize,
     config: WidgetConfig,
+    /** The instant the rows are drawn for: past prayers are those before it. */
+    now: Long,
     modifier: GlanceModifier = GlanceModifier
 ) {
     val context = LocalContext.current
@@ -92,7 +94,8 @@ fun PrayerTimesContent(
                     timezone = timezone,
                     currentDate = currentDate,
                     context = context,
-                    config = config
+                    config = config,
+                    now = now
                 )
                 WidgetSize.MEDIUM -> MediumPrayerTimesView(
                     prayers = dayPrayers.prayers,
@@ -100,7 +103,8 @@ fun PrayerTimesContent(
                     timezone = timezone,
                     currentDate = currentDate,
                     context = context,
-                    config = config
+                    config = config,
+                    now = now
                 )
             }
         }
@@ -248,7 +252,8 @@ private fun MediumPrayerTimesView(
     timezone: TimeZone,
     currentDate: Date,
     context: Context,
-    config: WidgetConfig
+    config: WidgetConfig,
+    now: Long
 ) {
     Column(
         modifier = GlanceModifier
@@ -320,7 +325,7 @@ private fun MediumPrayerTimesView(
         ) {
             prayers.forEach { prayer ->
                 val isNext = isNextPrayer(prayer, nextPrayer)
-                val isPast = prayer.isPast
+                val isPast = prayer.isPast(now)
 
                 // Each prayer column
                 cell {
@@ -388,7 +393,8 @@ private fun LargePrayerTimesView(
     timezone: TimeZone,
     currentDate: Date,
     context: Context,
-    config: WidgetConfig
+    config: WidgetConfig,
+    now: Long
 ) {
     Column(
         modifier = GlanceModifier
@@ -473,7 +479,7 @@ private fun LargePrayerTimesView(
             prayers.forEach { prayer ->
                 val isNext = isNextPrayer(prayer, nextPrayer)
                 val isPrevious = prayer.name == previousPrayer?.name && prayer.time == previousPrayer?.time
-                val isPast = prayer.isPast
+                val isPast = prayer.isPast(now)
 
                 PrayerRowLarge(
                     prayer = prayer,
