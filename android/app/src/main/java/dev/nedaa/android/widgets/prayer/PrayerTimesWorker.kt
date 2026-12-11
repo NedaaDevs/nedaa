@@ -77,9 +77,11 @@ class PrayerTimesWorker(
             val config = WidgetConfig.get(context)
             val ticking = CountdownSwitch.on(context, config)
             // The same rows the widget draws from, so each tick is a change of its figure.
-            val ticks = PrayerHero.ticks(prayerService.rows(now), prayerService.getRamadanImsak(now), ticking)
+            val rows = prayerService.rows(now)
+            val imsak = prayerService.getRamadanImsak(now)
+            val ticks = PrayerHero.ticks(rows, imsak, ticking)
             // Never throws, so the chain below is always scheduled.
-            PrayerEdgeAlarm.sync(context, now, ticks)
+            PrayerEdgeAlarm.sync(context, now, ticks, PrayerHero.earlyEnds(rows, imsak, ticking))
             return WidgetBoundaries.nextPrayerRedraw(
                 now,
                 prayerService.getNextPrayer(now, showSunrise = true)?.time?.time,

@@ -117,6 +117,10 @@ object PrayerHero {
     fun ends(rows: PrayerRows?, imsak: PrayerData?, ticking: Boolean): List<Long> =
         if (!ticking || rows == null) emptyList() else listOfNotNull(rows.next.time.time, imsak?.time?.time)
 
+    /** The early redraws before each count's end; their alarms wake the phone. */
+    fun earlyEnds(rows: PrayerRows?, imsak: PrayerData?, ticking: Boolean): List<Long> =
+        ends(rows, imsak, ticking).map { it - EDGE_LEAD_MS }
+
     /** A count's end at most [EDGE_LEAD_MS] after [now], else [now]. */
     fun drawnAt(now: Long, ends: List<Long>): Long =
         ends.filter { it > now && it - now <= EDGE_LEAD_MS }.minOrNull() ?: now

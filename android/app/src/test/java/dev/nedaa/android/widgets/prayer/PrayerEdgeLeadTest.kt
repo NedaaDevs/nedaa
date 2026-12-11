@@ -133,6 +133,20 @@ class PrayerEdgeLeadTest {
     }
 
     @Test
+    fun `only the early redraw before each end wakes the phone`() {
+        val ends = (days[1] + imsaks[1]).map { it.time.time }.toSet()
+        val waking = mutableListOf<Long>()
+        redraws().dropLast(1).forEach { at ->
+            val armed = PrayerEdgeAlarm.edge(at, ticks(at), counting = true, exactAllowed = true) ?: return@forEach
+            val wakes = PrayerEdgeAlarm.wakes(armed, PrayerHero.earlyEnds(rows(at), imsak(at), ticking = true))
+            assertEquals("edge $armed armed at $at", armed + PrayerHero.EDGE_LEAD_MS in ends, wakes)
+            if (wakes) waking += armed
+        }
+        // Each athan and Imsak, once: the openings and the on-time edges stay plain.
+        assertEquals(ends.map { it - PrayerHero.EDGE_LEAD_MS }.sorted(), waking.filter { it < 2 * day }.sorted())
+    }
+
+    @Test
     fun `only an end inside the lead is drawn ahead`() {
         val end = 10_000_000L
         assertEquals(end, PrayerHero.drawnAt(end - PrayerHero.EDGE_LEAD_MS, listOf(end)))

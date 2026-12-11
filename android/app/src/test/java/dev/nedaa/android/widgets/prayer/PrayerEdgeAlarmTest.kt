@@ -47,6 +47,15 @@ class PrayerEdgeAlarmTest {
     }
 
     @Test
+    fun `the early edge before the athan wakes, the opening and the athan itself do not`() {
+        val wakeAt = listOf(asr.time.time - PrayerHero.EDGE_LEAD_MS)
+        assertTrue(PrayerEdgeAlarm.wakes(asr.time.time - PrayerHero.EDGE_LEAD_MS, wakeAt))
+        assertFalse(PrayerEdgeAlarm.wakes(asr.time.time - 60 * minute + 1_000, wakeAt))
+        assertFalse(PrayerEdgeAlarm.wakes(asr.time.time, wakeAt))
+        assertFalse(PrayerEdgeAlarm.wakes(asr.time.time + 30 * minute, wakeAt))
+    }
+
+    @Test
     fun `an armed edge is set once and nothing is cancelled`() {
         val set = mutableListOf<Long>()
         var cancelled = false
