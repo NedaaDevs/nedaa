@@ -6,6 +6,7 @@ import { ADB, BUILD, NIGHT, devLaunchUrl } from "./android-adb.ts";
 import { createAdb, createAndroidDriver, writtenPort, type Adb, type ExecFile } from "./android.ts";
 import { completePng } from "./png-fixture.ts";
 import type { CaptureRequest } from "./driver.ts";
+import { PINNED_CLOCK } from "@/screenshot-mode/statusClock";
 
 const TARGET: Target = {
   platform: PLATFORM.ANDROID,
@@ -24,6 +25,10 @@ const REQUEST: CaptureRequest = {
   url: "myapp://screenshot/qibla?locale=ar&seed=istanbul-pointing-141&theme=dark&shot=t1",
   steps: [],
 };
+
+// A shot's clock that differs from the pinned one, so a fallback shows.
+const SHOT_CLOCK = "10:46";
+const READY_LINE = `[screenshot-ready] t1 clock=${SHOT_CLOCK}\n`;
 
 const COLD_LAUNCH =
   "Status: ok\nLaunchState: COLD\nActivity: dev.nedaa.android/.MainActivity\nTotalTime: 900\n";
@@ -442,7 +447,7 @@ describe("waitUntilReady in a release build", () => {
 
   test("resolves once the view tree shows this capture's token", async () => {
     const { driver, ran } = driverWith({
-      [RELEASE_LOG]: ROUTER_LINE(true),
+      [RELEASE_LOG]: `${ROUTER_LINE(true)}${READY_LINE}`,
       [line(ADB.dumpViews)]: (n) => (n < 3 ? "<hierarchy />" : TOKEN_VIEW),
     });
     await driver.waitUntilReady(TARGET, REQUEST, 5_000);
@@ -458,17 +463,32 @@ describe("waitUntilReady in a release build", () => {
       PID,
       DUMP,
       RELEASE_LOG,
-      line(ADB.demoClock("09:41")),
+      line(ADB.demoClock(SHOT_CLOCK)),
     ]);
   });
 
-  test("sets the status bar to the clock the ready line names", async () => {
+  test("polls again when the view shows ready before the log has its line", async () => {
     const { driver, ran } = driverWith({
-      [RELEASE_LOG]: `${ROUTER_LINE(true)}[screenshot-ready] t1 clock=10:46\n`,
+      [RELEASE_LOG]: (n) => (n < 3 ? ROUTER_LINE(true) : `${ROUTER_LINE(true)}${READY_LINE}`),
       [line(ADB.dumpViews)]: TOKEN_VIEW,
     });
     await driver.waitUntilReady(TARGET, REQUEST, 5_000);
-    expect(ran().at(-1)).toBe(line(ADB.demoClock("10:46")));
+    expect(ran().filter((call) => call === line(ADB.dumpViews))).toHaveLength(2);
+    expect(ran().at(-1)).toBe(line(ADB.demoClock(SHOT_CLOCK)));
+  });
+
+  test.each([
+    ["no ready line", ""],
+    ["a clock it cannot read", "[screenshot-ready] t1 clock=9:41\n"],
+  ])("fails, saying why, when the log has %s", async (_, ready) => {
+    const { driver, ran } = driverWith({
+      [RELEASE_LOG]: `${ROUTER_LINE(true)}${ready}`,
+      [line(ADB.dumpViews)]: TOKEN_VIEW,
+    });
+    await expect(driver.waitUntilReady(TARGET, REQUEST, 1_000)).rejects.toThrow(
+      "after 1000 ms; its view showed ready, but its log had no ready line"
+    );
+    expect(ran().some((call) => call.includes("-e command clock"))).toBe(false);
   });
 
   test("does not take the previous capture's token", async () => {
@@ -489,6 +509,7 @@ describe("waitUntilReady in a release build", () => {
 
   test("keeps polling through a failed dump", async () => {
     const { driver } = driverWith({
+      [RELEASE_LOG]: READY_LINE,
       [line(ADB.dumpViews)]: (n) => (n < 2 ? new Error("ERROR: null root node") : TOKEN_VIEW),
     });
     await driver.waitUntilReady(TARGET, REQUEST, 5_000);
@@ -563,7 +584,7 @@ describe("waitUntilReady in a release build", () => {
 
   test("reads the router's line until it has shown, then once for the clock", async () => {
     const { driver, ran } = driverWith({
-      [RELEASE_LOG]: (n) => (n < 3 ? "" : ROUTER_LINE(true)),
+      [RELEASE_LOG]: (n) => (n < 3 ? "" : `${ROUTER_LINE(true)}${READY_LINE}`),
       [line(ADB.dumpViews)]: (n) => (n < 6 ? SPLASH_VIEW : TOKEN_VIEW),
     });
     await driver.waitUntilReady(TARGET, REQUEST, 120_000);
@@ -602,6 +623,7 @@ describe("waitUntilReady within its budget", () => {
     const clock = fakeClock();
     const { driver } = driverWith(
       {
+        [line(ADB.jsLog("4242"))]: READY_LINE,
         [line(ADB.dumpViews)]: () => {
           clock.advance(900);
           return TOKEN_VIEW;
@@ -616,7 +638,7 @@ describe("waitUntilReady within its budget", () => {
   test("gives each read no more time than the wait has left", async () => {
     const { driver, limits } = driverWith({
       [line(ADB.jsLog("4242"))]:
-        "[screenshot] installScreenshotRouter called, IS_SCREENSHOT_MODE=true\n",
+        `[screenshot] installScreenshotRouter called, IS_SCREENSHOT_MODE=true\n${READY_LINE}`,
       [line(ADB.dumpViews)]: (n) => (n < 2 ? "<hierarchy />" : TOKEN_VIEW),
     });
     await driver.waitUntilReady(TARGET, REQUEST, 1_000);
@@ -675,7 +697,7 @@ describe("waitUntilReady in a development build", () => {
 
   test("resolves once the app logs this capture's token, with no view dump", async () => {
     const { driver, ran } = debug((n) =>
-      n < 3 ? "[screenshot] navigating to /qibla\n" : "[screenshot-ready] t1\n"
+      n < 3 ? "[screenshot] navigating to /qibla\n" : READY_LINE
     );
     await driver.waitUntilReady(TARGET, REQUEST, 5_000);
     const PID = line(ADB.appPid);
@@ -687,15 +709,18 @@ describe("waitUntilReady in a development build", () => {
       LOG,
       PID,
       LOG,
-      line(ADB.demoClock("09:41")),
+      line(ADB.demoClock(SHOT_CLOCK)),
     ]);
+    expect(line(ADB.demoClock(SHOT_CLOCK))).toContain("-e hhmm 1046");
   });
 
-  test("sets the status bar to the clock the ready line names", async () => {
-    const { driver, ran } = debug("[screenshot-ready] t1 clock=04:24\n");
+  test("keeps the pinned clock, warning, for a build that names none", async () => {
+    const { driver, ran, warnings } = debug("[screenshot-ready] t1\n");
     await driver.waitUntilReady(TARGET, REQUEST, 5_000);
-    expect(ran().at(-1)).toBe(line(ADB.demoClock("04:24")));
-    expect(line(ADB.demoClock("04:24"))).toContain("-e hhmm 0424");
+    expect(ran().at(-1)).toBe(line(ADB.demoClock(PINNED_CLOCK)));
+    expect(warnings).toEqual([
+      `[capture] qibla (ar, token t1): the app named no clock; the status bar shows ${PINNED_CLOCK}`,
+    ]);
   });
 
   test("does not take the previous capture's token", async () => {

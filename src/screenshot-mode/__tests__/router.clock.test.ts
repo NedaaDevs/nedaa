@@ -1,14 +1,20 @@
 import { formatInTimeZone } from "date-fns-tz";
 
 import { OTHER_TIMING, PRAYER_ID } from "@/constants/Prayer";
-import { SCREENSHOT_SCREENS, SCREENSHOT_STAGE } from "@/constants/Screenshot";
+import {
+  SCREENSHOT_READY_FILE,
+  SCREENSHOT_SCREENS,
+  SCREENSHOT_STAGE,
+  type ScreenshotLocale,
+  type ScreenshotScreenKey,
+} from "@/constants/Screenshot";
 import { AppLocale } from "@/enums/app";
+import { announceScreenshotReady } from "@/screenshot-mode/announceScreenshotReady";
 import { SCREENSHOT_NOW_MS, pinScreenshotMoment, screenshotNow } from "@/screenshot-mode/clock";
 import { SETTLE_MS, installScreenshotRouter } from "@/screenshot-mode/router";
-import { formatReadyLine } from "@/screenshot-mode/readyLine";
 import { RANG_FOR_MS } from "@/screenshot-mode/seedRingingAlarm";
 import { SCREENSHOT_ALARM_ID } from "@/screenshot-mode/shotAlarm";
-import { PINNED_CLOCK, iosStatusTime } from "@/screenshot-mode/statusClock";
+import { iosStatusTime } from "@/screenshot-mode/statusClock";
 import { useAlarmStore } from "@/stores/alarm";
 import { useLocationStore } from "@/stores/location";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
@@ -21,10 +27,28 @@ import { SHOTS, parseShots } from "../../../scripts/screenshots/shots";
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { captureRequest, shotRequest } = require("../../../scripts/screenshots/capture/request");
 const { SCREENS } = require("../../../scripts/screenshots/screenshot-plan");
-const { ADB, readyLineOf } = require("../../../scripts/screenshots/capture/android-adb");
+const { ADB } = require("../../../scripts/screenshots/capture/android-adb");
+const { createAndroidDriver } = require("../../../scripts/screenshots/capture/android");
+const { createIosDriver } = require("../../../scripts/screenshots/capture/ios");
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 let mockUrl = "";
+const mockFiles = new Map<string, string>();
+
+jest.mock("expo-file-system", () => ({
+  ...jest.requireActual("expo-file-system"),
+  Paths: { document: "doc" },
+  File: class {
+    path: string;
+    constructor(dir: string, name: string) {
+      this.path = `${dir}/${name}`;
+    }
+    create() {}
+    writeSync(content: string) {
+      mockFiles.set(this.path, content);
+    }
+  },
+}));
 
 jest.mock("@/screenshot-mode/flag", () => ({ IS_SCREENSHOT_MODE: true }));
 jest.mock("@/screenshot-mode/launchShotUrl", () => ({ launchShotUrl: () => mockUrl }));
@@ -63,18 +87,86 @@ const DAY: DayPrayerTimes = {
 
 const LOOK = { locale: AppLocale.EN, theme: "light" } as const;
 
-type Link = { name: string; url: string; token: string; screen: string };
+type Request = {
+  url: string;
+  token: string;
+  screen: ScreenshotScreenKey;
+  locale: ScreenshotLocale;
+};
+type Link = { name: string; request: Request };
 const plan: Record<string, { seed: string | null }> = SCREENS;
 
 // Every link the capture scripts send: each shot and each app plan screen.
 const appScreen = (screen: string) =>
   (SCREENSHOT_SCREENS as readonly string[]).includes(screen) && plan[screen].seed !== null;
 const LINKS: Link[] = [
-  ...parseShots(SHOTS).map((shot) => ({ name: `shot ${shot.id}`, ...shotRequest(shot, LOOK) })),
+  ...parseShots(SHOTS).map((shot) => ({
+    name: `shot ${shot.id}`,
+    request: shotRequest(shot, LOOK),
+  })),
   ...Object.keys(plan)
     .filter(appScreen)
-    .map((screen) => ({ name: `screen ${screen}`, ...captureRequest({ ...LOOK, screen }) })),
+    .map((screen) => ({ name: `screen ${screen}`, request: captureRequest({ ...LOOK, screen }) })),
 ];
+
+// Opens a link and announces it as the wrapper does once the screen is drawn.
+const openShot = async ({ url, token, screen, locale }: Request) => {
+  mockUrl = url;
+  installScreenshotRouter();
+  await jest.advanceTimersByTimeAsync(SETTLE_MS + 100);
+  const { clock } = useScreenshotStore.getState();
+  const stage = SCREENSHOT_STAGE.READY;
+  announceScreenshotReady({ token, screen, locale, stage, ...(clock ? { clock } : {}) });
+};
+
+const fakeClock = () => {
+  let t = 0;
+  return { now: () => t, sleep: async (ms: number) => void (t += ms) };
+};
+
+const SIM = "SIM-1";
+const CONTAINER = "/sim/app";
+
+// The status-bar time the iOS driver sets from the app's ready file.
+const iosTime = async (request: Request, warn: (message: string) => void) => {
+  const calls: string[][] = [];
+  const clock = fakeClock();
+  const ready = mockFiles.get(`doc/${SCREENSHOT_READY_FILE}`) ?? null;
+  const io = {
+    exec: async (_cmd: string, args: readonly string[]) => {
+      calls.push([...args]);
+      return args.includes("get_app_container") ? `${CONTAINER}\n` : "";
+    },
+    readText: (file: string) =>
+      file === `${CONTAINER}/Documents/${SCREENSHOT_READY_FILE}` ? ready : null,
+    record: async () => ({ stop: async () => {} }),
+    remove: () => {},
+    ...clock,
+  };
+  await createIosDriver(io, { warn }).waitUntilReady({ serial: SIM }, request, 1_000);
+  const override = calls.findLast((args) => args.includes("--time"));
+  return override?.at(-1);
+};
+
+// The demo-mode clock the Android driver sets from the app's log line.
+const androidClock = async (request: Request, log: string, warn: (m: string) => void) => {
+  const ran: string[] = [];
+  const replies: Record<string, string> = {
+    [ADB.packageInfo.join(" ")]: "    pkgFlags=[ DEBUGGABLE HAS_CODE ]\n",
+    [ADB.appPid.join(" ")]: "4242",
+    [ADB.jsLog("4242").join(" ")]: log,
+  };
+  const adb = {
+    run: async (_serial: string, args: readonly string[]) => {
+      ran.push(args.join(" "));
+      return replies[args.join(" ")] ?? "";
+    },
+    bytes: async () => Buffer.alloc(0),
+  };
+  const driver = createAndroidDriver({ adb, ...fakeClock(), writeFile: async () => {}, warn });
+  await driver.waitUntilReady({ serial: "emu-1", name: "emu" }, request, 1_000);
+  return ran.findLast((line) => line.includes("-e command clock"));
+};
 
 // The screen's moment as HH:mm where it is set: a ringing alarm's own time a
 // minute on, else the app's pinned clock.
@@ -111,26 +203,25 @@ describe("the status bar's clock", () => {
     expect(LINKS.length).toBeGreaterThan(parseShots(SHOTS).length);
   });
 
-  it.each(LINKS)("shows the moment $name is drawn from", async ({ url, token, screen }) => {
-    mockUrl = url;
-    installScreenshotRouter();
-    await jest.advanceTimersByTimeAsync(SETTLE_MS + 100);
+  it.each(LINKS)("shows the moment $name is drawn from", async ({ request }) => {
+    await openShot(request);
 
     const shot = useScreenshotStore.getState();
-    expect(shot).toMatchObject({ token, screen });
+    expect(shot).toMatchObject({ token: request.token, screen: request.screen });
     expect(shot.clock).toBe(contentTime());
   });
 
-  // iOS reads the ready file's clock; Android reads the ready log line's.
-  it.each(LINKS)("is what both drivers set for $name", async ({ url, token }) => {
-    mockUrl = url;
-    installScreenshotRouter();
-    await jest.advanceTimersByTimeAsync(SETTLE_MS + 100);
+  // Each driver reads what the app wrote: iOS the ready file, Android the log.
+  it.each(LINKS)("is what both drivers set for $name", async ({ request }) => {
+    const log = jest.spyOn(console, "log").mockImplementation(() => {});
+    await openShot(request);
+    const lines = log.mock.calls.map((args) => `${args.join(" ")}\n`).join("");
+    log.mockRestore();
+    const warnings: string[] = [];
+    const warn = (message: string) => void warnings.push(message);
 
-    const clock = useScreenshotStore.getState().clock ?? undefined;
-    const line = formatReadyLine({ token, stage: SCREENSHOT_STAGE.READY, clock });
-    const fromLog = readyLineOf(line, token)?.clock ?? PINNED_CLOCK;
-    expect(iosStatusTime(clock ?? PINNED_CLOCK)).toBe(iosStatusTime(contentTime()));
-    expect(ADB.demoClock(fromLog)).toEqual(ADB.demoClock(contentTime()));
+    expect(await iosTime(request, warn)).toBe(iosStatusTime(contentTime()));
+    expect(await androidClock(request, lines, warn)).toBe(ADB.demoClock(contentTime()).join(" "));
+    expect(warnings).toEqual([]);
   });
 });
