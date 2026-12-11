@@ -23,6 +23,10 @@ internal object PrayerType {
     const val EMPTY_BODY = 12.5f
     const val GLYPH_DP = 18f
 
+    /** The tall layouts' arc box and the vertical padding of each of their rows. */
+    const val ARC_BOX_DP = 76f
+    const val TALL_ROW_PAD_V = 4f
+
     /** A TextView line with font padding: Roboto's bounds are 1.33 em. */
     fun line(sp: Float): Float = sp * 1.33f
 }
@@ -44,13 +48,17 @@ enum class PrayerLayout(
     SQUARE(100f, 172f, 14f),
     /** 4x2, where the picker places it. */
     WIDE(250f, 160f, 14f),
+    /** 3 or 4 columns by 3 rows: the hero over the five rows. */
+    TALL(200f, 270f, 14f),
+    /** 3 or 4 columns by 4 rows and up: as [TALL], with the day's arc. */
+    TALL_ARC(200f, 350f, 14f),
     /** 5x4 */
     LARGE(300f, 380f, 14f);
 
     val size: DpSize get() = DpSize(minWidth.dp, minHeight.dp)
 
     /** Whether the ticking count and its caption fit under the name here; elsewhere the figure is the time. */
-    val holdsCountdown: Boolean get() = this == SQUARE || this == WIDE || this == LARGE
+    val holdsCountdown: Boolean get() = this != SLIM && this != SLIM_WIDE && this != ROW && this != ROW_WIDE
 
     /** Following prayers under a 2x2's figure: one while a count and its caption show, else two. */
     fun followers(counting: Boolean): Int = if (this == SQUARE && counting) 1 else 2
@@ -83,6 +91,11 @@ enum class PrayerLayout(
                 line(HEAD) + line(FIGURE) + caption + line(FOOT),
                 5 * line(LINE_WIDE) + 4 * 4f,
                 2 * line(EMPTY_TITLE) + 4f + 3 * line(EMPTY_BODY) + 8f + line(FOOT),
+            )
+            TALL, TALL_ARC -> maxOf(
+                line(HEAD) + line(FIGURE) + caption + (if (this@PrayerLayout == TALL_ARC) ARC_BOX_DP else 0f) +
+                    5 * (line(LINE_WIDE) + 2 * TALL_ROW_PAD_V) + 4f + line(FOOT),
+                line(FIGURE) + 4f + 2 * line(EMPTY_TITLE) + 4f + 3 * line(EMPTY_BODY) + 8f + line(FOOT),
             )
             LARGE -> maxOf(
                 line(HEAD) + line(FIGURE) + caption + 16f +
