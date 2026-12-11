@@ -31,9 +31,9 @@ class PrayerEdgeLeadTest {
     // What the refresh at [now] stamps.
     private fun stamp(now: Long) = PrayerHero.drawnAt(now, PrayerHero.ends(rows(now), imsak(now), ticking = true))
 
-    // What a composition at [clock] draws for that stamp.
-    private fun hero(stamp: Long, clock: Long): Hero {
-        val now = WidgetRedraw.drawnAt(stamp, clock, PrayerHero.EDGE_LEAD_MS)
+    // What a composition at [clock] draws; [stamp] is null in a new session.
+    private fun hero(stamp: Long?, clock: Long): Hero {
+        val now = PrayerHero.drawInstant(stamp, clock) { PrayerHero.ends(rows(it), imsak(it), ticking = true) }
         val r = rows(now)
         return PrayerHero.pick(now, r.previous, r.next, imsak(now), ticking = true)
     }
@@ -108,6 +108,28 @@ class PrayerEdgeLeadTest {
         val imsak = imsaks[1].time.time
         assertTrue(imsak - PrayerHero.EDGE_LEAD_MS in ticks(imsak - 5 * minute))
         assertEquals(Hero(HeroMode.COUNTDOWN, days[1][0]), hero(stamp(imsak - PrayerHero.EDGE_LEAD_MS), imsak - 1_500))
+    }
+
+    @Test
+    fun `a session drawn without a fresh stamp inside the lead draws the end`() {
+        val lead = PrayerHero.EDGE_LEAD_MS
+        val ends = days[1].map { it.time.time } + imsaks[1].time.time
+        for (end in ends) {
+            for (clock in (end - lead) until end step 50) {
+                // A cold session has no stamp; a resize finds the last one.
+                for (stamp in listOf(null, clock - 10 * minute)) {
+                    val hero = hero(stamp, clock)
+                    if (hero.mode == HeroMode.TIME) continue
+                    val countDown = hero.mode == HeroMode.COUNTDOWN
+                    if (countDown) assertTrue("$hero at $clock", hero.prayer.time.time - end > lead)
+                    // The on-time redraw has landed by the end plus the lead.
+                    val target = PrayerHero.tickerTarget(hero, clock)
+                    for (at in listOf(clock, end + lead)) {
+                        shown(countDown, target, at).forEach { assertTrue("$hero from $clock reads $it at $at", it >= 0) }
+                    }
+                }
+            }
+        }
     }
 
     @Test

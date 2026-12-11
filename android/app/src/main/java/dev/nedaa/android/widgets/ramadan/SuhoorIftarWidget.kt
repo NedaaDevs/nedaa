@@ -5,7 +5,6 @@ import android.util.Log
 import androidx.glance.GlanceId
 import androidx.glance.LocalSize
 import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.provideContent
 import androidx.work.CoroutineWorker
@@ -19,6 +18,7 @@ import dev.nedaa.android.widgets.common.SkyRedraw
 import dev.nedaa.android.widgets.common.WidgetBoundaries
 import dev.nedaa.android.widgets.common.WidgetConfig
 import dev.nedaa.android.widgets.common.WidgetLanguage
+import dev.nedaa.android.widgets.common.WidgetReceiver
 import dev.nedaa.android.widgets.common.WidgetRedraw
 import dev.nedaa.android.widgets.common.WidgetSnapshot
 import dev.nedaa.android.widgets.common.redrawStamp
@@ -81,7 +81,7 @@ class SuhoorIftarWidget : GlanceAppWidget() {
     }
 }
 
-class SuhoorIftarReceiver : GlanceAppWidgetReceiver() {
+class SuhoorIftarReceiver : WidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = SuhoorIftarWidget()
 
     override fun onEnabled(context: Context) {
@@ -93,6 +93,8 @@ class SuhoorIftarReceiver : GlanceAppWidgetReceiver() {
         super.onDisabled(context)
         SuhoorIftarWorker.cancelUpdates(context)
     }
+
+    override fun redraw(context: Context) = SuhoorIftarWorker.scheduleUpdate(context)
 }
 
 /** Redraws the Ramadan widget at each sky change, Fajr and Maghrib among them, and at midnight. */

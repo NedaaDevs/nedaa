@@ -5,6 +5,7 @@ import android.content.res.Resources
 import android.os.Build
 import dev.nedaa.android.widgets.common.WidgetConfig
 import dev.nedaa.android.widgets.common.WidgetHeartbeat
+import dev.nedaa.android.widgets.common.WidgetRedraw
 import dev.nedaa.android.widgets.data.PrayerData
 import java.text.DecimalFormatSymbols
 import java.util.Locale
@@ -119,6 +120,13 @@ object PrayerHero {
     /** A count's end at most [EDGE_LEAD_MS] after [now], else [now]. */
     fun drawnAt(now: Long, ends: List<Long>): Long =
         ends.filter { it > now && it - now <= EDGE_LEAD_MS }.minOrNull() ?: now
+
+    // What a composition draws: a fresh early stamp, else the wall clock;
+    // inside the lead of a count end it draws that end, stamped or not.
+    fun drawInstant(stamp: Long?, clock: Long, ends: (Long) -> List<Long>): Long {
+        val base = WidgetRedraw.drawnAt(stamp, clock, EDGE_LEAD_MS)
+        return drawnAt(base, ends(base))
+    }
 
     // The Chronometer's target against the wall [clock]; a count-up drawn early
     // starts no more than its slack ahead, so it never reads negative.
