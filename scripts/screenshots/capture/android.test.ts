@@ -478,17 +478,41 @@ describe("waitUntilReady in a release build", () => {
   });
 
   test.each([
-    ["no ready line", ""],
-    ["a clock it cannot read", "[screenshot-ready] t1 clock=9:41\n"],
-  ])("fails, saying why, when the log has %s", async (_, ready) => {
+    ["no ready line", "", "its view showed ready, but its log had no ready line"],
+    [
+      "a clock it cannot read",
+      "[screenshot-ready] t1 clock=9:41\n",
+      "its log's ready line could not be read",
+    ],
+  ])("fails, saying why, when the log has %s", async (_, ready, why) => {
     const { driver, ran } = driverWith({
       [RELEASE_LOG]: `${ROUTER_LINE(true)}${ready}`,
       [line(ADB.dumpViews)]: TOKEN_VIEW,
     });
     await expect(driver.waitUntilReady(TARGET, REQUEST, 1_000)).rejects.toThrow(
-      "after 1000 ms; its view showed ready, but its log had no ready line"
+      `after 1000 ms; ${why}`
     );
     expect(ran().some((call) => call.includes("-e command clock"))).toBe(false);
+  });
+
+  test("blames only the last read when a line comes after the deadline", async () => {
+    const clock = fakeClock();
+    const { driver } = driverWith(
+      {
+        [RELEASE_LOG]: (n) => {
+          if (n < 3) return ROUTER_LINE(true);
+          clock.advance(5_000);
+          return READY_LINE;
+        },
+        [line(ADB.dumpViews)]: TOKEN_VIEW,
+      },
+      undefined,
+      clock
+    );
+    const failed = driver.waitUntilReady(TARGET, REQUEST, 1_000).catch((e: Error) => e.message);
+    expect(await failed).toBe(
+      "qibla (ar, token t1) was not ready on Capture_Emulator after 1000 ms"
+    );
   });
 
   test("does not take the previous capture's token", async () => {

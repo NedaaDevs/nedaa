@@ -29,6 +29,9 @@ const film: CaptureRequest = { ...request, id: "page-turn", steps: [{ do: "next-
 // A fake device: records each command, serves files, and moves a clock.
 const fakeIo = (files: Record<string, string> = {}, appearance = "light") => {
   const calls: string[][] = [];
+  const warnings: string[] = [];
+  // Passed as the driver's warn, so a test can read what it reported.
+  const warn = (message: string) => void warnings.push(message);
   let clock = 0;
   const io: IosIo = {
     exec: async (cmd, args) => {
@@ -54,7 +57,7 @@ const fakeIo = (files: Record<string, string> = {}, appearance = "light") => {
     },
     now: () => clock,
   };
-  return { io, calls, files };
+  return { io, calls, files, warn, warnings };
 };
 
 describe("iOS driver", () => {
@@ -94,16 +97,19 @@ describe("iOS driver", () => {
   });
 
   test("waits past another capture's token for its own", async () => {
-    const { io, files } = fakeIo({ [READY]: '{"token":"old"}' });
-    const driver = createIosDriver(io);
+    const { io, files, warn } = fakeIo({ [READY]: '{"token":"old"}' });
+    const driver = createIosDriver(io, { warn });
     const waiting = driver.waitUntilReady(target, request, 10_000);
     files[READY] = JSON.stringify({ token: "t-1", screen: "qibla", locale: "ur" });
     await expect(waiting).resolves.toBeUndefined();
   });
 
   test("sets the status bar to the clock the shot shows", async () => {
-    const { io, calls } = fakeIo({ [READY]: JSON.stringify({ token: "t-1", clock: "17:10" }) });
-    await createIosDriver(io).waitUntilReady(target, request, 1_000);
+    const { io, calls, warn, warnings } = fakeIo({
+      [READY]: JSON.stringify({ token: "t-1", clock: "17:10" }),
+    });
+    await createIosDriver(io, { warn }).waitUntilReady(target, request, 1_000);
+    expect(warnings).toEqual([]);
     expect(calls.at(-1)).toEqual([
       "xcrun",
       "simctl",
@@ -117,8 +123,11 @@ describe("iOS driver", () => {
 
   // A run mixes shots; one with no clock must not keep the last shot's.
   test("puts the status bar back to 9:41 when the shot names no clock", async () => {
-    const { io, calls } = fakeIo({ [READY]: JSON.stringify({ token: "t-1" }) });
-    await createIosDriver(io).waitUntilReady(target, request, 1_000);
+    const { io, calls, warn, warnings } = fakeIo({ [READY]: JSON.stringify({ token: "t-1" }) });
+    await createIosDriver(io, { warn }).waitUntilReady(target, request, 1_000);
+    expect(warnings).toEqual([
+      "[capture] qibla/ur/dark: the app named no clock; the status bar shows 09:41",
+    ]);
     expect(calls.at(-1)).toEqual([
       "xcrun",
       "simctl",
@@ -130,12 +139,20 @@ describe("iOS driver", () => {
     ]);
   });
 
-  test("fails, setting no clock, when the app names one it cannot read", async () => {
-    const { io, calls } = fakeIo({ [READY]: JSON.stringify({ token: "t-1", clock: "garbage" }) });
-    await expect(createIosDriver(io).waitUntilReady(target, request, 1_000)).rejects.toThrow(
-      "qibla/ur/dark: the app named a clock it cannot read: garbage"
-    );
+  test.each([
+    ["garbage", '"garbage"'],
+    [17, "17"],
+    ["24:00", '"24:00"'],
+    ["12:60", '"12:60"'],
+  ])("fails, setting no clock, when the app names %p", async (clock, named) => {
+    const { io, calls, warn, warnings } = fakeIo({
+      [READY]: JSON.stringify({ token: "t-1", clock }),
+    });
+    await expect(
+      createIosDriver(io, { warn }).waitUntilReady(target, request, 1_000)
+    ).rejects.toThrow(`qibla/ur/dark: the app named a clock it cannot read: ${named}`);
     expect(calls.some((call) => call.includes("--time"))).toBe(false);
+    expect(warnings).toEqual([]);
   });
 
   test("names the capture and its token when the app never signals", async () => {

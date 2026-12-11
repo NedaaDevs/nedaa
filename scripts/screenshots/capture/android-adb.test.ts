@@ -6,7 +6,7 @@ import {
   DIALOG,
   NIGHT,
   devLaunchUrl,
-  hasReadyLine,
+  hasUnreadableReadyLine,
   readyLineOf,
   hasReadyView,
   ADB_TIMEOUT_MS,
@@ -196,30 +196,47 @@ describe("jsLog", () => {
   });
 });
 
-describe("hasReadyLine", () => {
+describe("readyLineOf", () => {
   const log = (...lines: string[]) => ["--------- beginning of main", ...lines, ""].join("\n");
 
   test("finds the shot's ready line", () => {
-    expect(hasReadyLine(log("[screenshot-ready] t1"), "t1")).toBe(true);
+    expect(readyLineOf(log("[screenshot-ready] t1"), "t1")).toEqual({
+      token: "t1",
+      stage: "ready",
+    });
   });
 
   test("ignores a token that only starts the same", () => {
-    expect(hasReadyLine(log("[screenshot-ready] t10"), "t1")).toBe(false);
+    expect(readyLineOf(log("[screenshot-ready] t10"), "t1")).toBeUndefined();
   });
 
   test("ignores a film's later stage", () => {
-    expect(hasReadyLine(log("[screenshot-ready] t1 steps-done"), "t1")).toBe(false);
+    expect(readyLineOf(log("[screenshot-ready] t1 steps-done"), "t1")).toBeUndefined();
   });
 
   test("reads a line Windows-style endings left a carriage return on", () => {
-    expect(hasReadyLine("[screenshot-ready] t1\r\n", "t1")).toBe(true);
+    expect(readyLineOf("[screenshot-ready] t1\r\n", "t1")?.token).toBe("t1");
   });
 
   test("finds a ready line that names the shot's clock", () => {
     const SHOT_CLOCK = "10:46";
-    const ready = log(`[screenshot-ready] t1 clock=${SHOT_CLOCK}`);
-    expect(hasReadyLine(ready, "t1")).toBe(true);
-    expect(readyLineOf(ready, "t1")?.clock).toBe(SHOT_CLOCK);
+    expect(readyLineOf(log(`[screenshot-ready] t1 clock=${SHOT_CLOCK}`), "t1")?.clock).toBe(
+      SHOT_CLOCK
+    );
+  });
+});
+
+describe("hasUnreadableReadyLine", () => {
+  test("finds this token's line with a clock it cannot read", () => {
+    expect(hasUnreadableReadyLine("[screenshot-ready] t1 clock=9:41\n", "t1")).toBe(true);
+  });
+
+  test.each([
+    ["a readable ready line", "[screenshot-ready] t1 clock=09:41\n"],
+    ["a film's later stage", "[screenshot-ready] t1 steps-done clock=09:41\n"],
+    ["another token's line", "[screenshot-ready] t10 clock=9:41\n"],
+  ])("ignores %s", (_, line) => {
+    expect(hasUnreadableReadyLine(line, "t1")).toBe(false);
   });
 });
 

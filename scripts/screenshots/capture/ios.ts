@@ -89,7 +89,8 @@ const HOST_IO: IosIo = {
   now: () => Date.now(),
 };
 
-type Signal = { token: string; stage: string; error?: string; clock?: string };
+// The clock is kept as the file had it, so a malformed one can be refused.
+type Signal = { token: string; stage: string; error?: string; clock?: unknown };
 
 // Reads a ready file; a half-written file reads as no signal yet. A file
 // with no stage is the ready stage.
@@ -102,7 +103,7 @@ const readSignal = (text: string | null): Signal | null => {
       token,
       stage: typeof stage === "string" ? stage : SCREENSHOT_STAGE.READY,
       error: typeof error === "string" ? error : undefined,
-      clock: typeof clock === "string" ? clock : undefined,
+      clock,
     };
   } catch {
     return null;
@@ -130,6 +131,20 @@ export type IosOptions = Readonly<{
 export const createIosDriver = (io: IosIo = HOST_IO, opts: IosOptions = {}) => {
   const simctl = (...args: string[]) => io.exec("xcrun", ["simctl", ...args]);
   const warn = opts.warn ?? console.warn;
+
+  // The clock the shot names; a build older than that field keeps the pinned
+  // clock, and a clock that cannot be read fails the shot.
+  const clockShown = (clock: unknown, request: CaptureRequest): string => {
+    if (isShotClock(clock)) return clock;
+    if (clock !== undefined) {
+      const named = JSON.stringify(clock);
+      throw new Error(`${label(request)}: the app named a clock it cannot read: ${named}`);
+    }
+    warn(
+      `[capture] ${label(request)}: the app named no clock; the status bar shows ${PINNED_CLOCK}`
+    );
+    return PINNED_CLOCK;
+  };
   const containers = new Map<string, string>();
   const appearances = new Map<string, string>();
 
@@ -216,19 +231,9 @@ export const createIosDriver = (io: IosIo = HOST_IO, opts: IosOptions = {}) => {
     },
 
     // Any stage counts: a film may finish its steps before the first poll.
-    // The status bar shows the clock the shot names; a build older than that
-    // field keeps the pinned clock, and a clock it cannot read fails the shot.
     waitUntilReady: async ({ serial }, request, timeoutMs) => {
       const signal = await waitFor(serial, request, timeoutMs, "ready signal", () => true);
-      if (signal.clock !== undefined && !isShotClock(signal.clock)) {
-        throw new Error(`${label(request)}: the app named a clock it cannot read: ${signal.clock}`);
-      }
-      if (signal.clock === undefined) {
-        warn(
-          `[capture] ${label(request)}: the app named no clock; the status bar shows ${PINNED_CLOCK}`
-        );
-      }
-      const time = iosStatusTime(signal.clock ?? PINNED_CLOCK);
+      const time = iosStatusTime(clockShown(signal.clock, request));
       await simctl("status_bar", serial, "override", "--time", time);
     },
 

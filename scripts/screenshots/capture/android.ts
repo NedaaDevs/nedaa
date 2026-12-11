@@ -13,7 +13,7 @@ import {
   NIGHT,
   adbTimeoutMs,
   devLaunchUrl,
-  namesReadyToken,
+  hasUnreadableReadyLine,
   readyLineOf,
   hasReadyView,
   showsApp,
@@ -55,15 +55,15 @@ type Deps = {
 const NIGHT_FOR: Record<Theme, NightMode> = { light: NIGHT.NO, dark: NIGHT.YES };
 
 // A development build logs its ready line: one cheap logcat read a poll.
-// A release build polls the view tree for the token's marker; its log is
-// read only until the router's line says whether the flag is on.
+// A release build polls the view tree for the token's marker and reads its
+// log for the router's line; once the marker shows, for the ready line.
 const POLL_MS = 500;
 // The wait after the demo clock broadcast, for SystemUI to redraw it
 // before the screencap.
 const CLOCK_SETTLE_MS = 250;
 // A release build's view can show ready before its ready line is read.
 const VIEW_ONLY = "view-only";
-// A development build logged this token's ready line in a form it cannot read.
+// The log holds this token's ready line in a form it cannot read.
 const UNREADABLE = "unreadable";
 // A failed dump's warning keeps this many of its lines.
 const ONE_LINE_PARTS = 3;
@@ -241,6 +241,10 @@ export const createAndroidDriver = ({
     );
   };
 
+  // The token's ready line, else why it is missing; `none` if no line names it.
+  const lineOf = <None>(log: string, token: string, none: None) =>
+    readyLineOf(log, token) ?? (hasUnreadableReadyLine(log, token) ? UNREADABLE : none);
+
   const isReady = async (
     target: Target,
     request: CaptureRequest,
@@ -250,10 +254,7 @@ export const createAndroidDriver = ({
     const { serial } = target;
     const app = await appOf(serial);
     if (app.build === BUILD.DEBUG) {
-      const log = await readLog(serial, pid, budget);
-      const line = readyLineOf(log, request.token);
-      if (line !== undefined) return line;
-      return namesReadyToken(log, request.token) ? UNREADABLE : undefined;
+      return lineOf(await readLog(serial, pid, budget), request.token, undefined);
     }
     // Hermes builds skip terser, so the router's line reaches logcat; with
     // no line, the frame rule decides at the deadline.
@@ -266,7 +267,7 @@ export const createAndroidDriver = ({
     }
     if (!(await hasView(serial, app, screenshotTokenReadyId(request.token), budget))) return;
     // The ready line names the clock; a read that missed it polls again.
-    return readyLineOf(await readLog(serial, pid, budget), request.token) ?? VIEW_ONLY;
+    return lineOf(await readLog(serial, pid, budget), request.token, VIEW_ONLY);
   };
 
   // A build older than the clock on the ready line keeps the pinned clock.
@@ -409,8 +410,9 @@ export const createAndroidDriver = ({
           pids?.length === 1
             ? await isReady(target, request, pids[0], timeLeft(deadline))
             : undefined;
-        if (ready === VIEW_ONLY || ready === UNREADABLE) missed = ready;
-        else if (ready && now() <= deadline) {
+        // Each poll's read replaces what an earlier one missed.
+        missed = ready === VIEW_ONLY || ready === UNREADABLE ? ready : undefined;
+        if (typeof ready === "object" && now() <= deadline) {
           await adb.run(target.serial, ADB.demoClock(clockOf(ready, shot)));
           await sleep(CLOCK_SETTLE_MS);
           return;
@@ -424,12 +426,12 @@ export const createAndroidDriver = ({
           }
           const restart =
             several.length > 0 ? `; ${APP_ID} still had ${several.length} processes` : "";
-          const noLine =
-            missed === VIEW_ONLY
-              ? "; its view showed ready, but its log had no ready line"
-              : missed === UNREADABLE
-                ? "; its log's ready line could not be read"
-                : "";
+          let noLine = "";
+          if (missed === VIEW_ONLY) {
+            noLine = "; its view showed ready, but its log had no ready line";
+          } else if (missed === UNREADABLE) {
+            noLine = "; its log's ready line could not be read";
+          }
           throw new Error(
             `${shot} was not ready on ${target.name} after ${timeoutMs} ms${restart}${noLine}`
           );

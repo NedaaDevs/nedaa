@@ -168,7 +168,7 @@ const presetClock = (link: ScreenshotDeepLink, payload: unknown) =>
   isAlarmShot(link) ? ringingClock(payload as ReliableAlarmsSeed) : wallClock(SCREENSHOT_NOW_MS);
 
 /** Opens the shot's screen, then marks it ready once it has settled. */
-const open = (link: ScreenshotDeepLink, payload: unknown, clock?: string) => {
+const open = (link: ScreenshotDeepLink, payload: unknown, clock: string) => {
   pinScreenshotDhikr(link.screen, payload);
   console.log(`[screenshot] navigating to ${SCREEN_TO_PATH[link.screen]}`);
   if (isAlarmShot(link)) {
