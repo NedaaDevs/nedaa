@@ -36,7 +36,9 @@ class AthkarDataService(private val context: Context) {
         internal fun sessionAt(athkar: SnapshotAthkar?, zone: TimeZone, clock: () -> Long): AthkarSession {
             val now = AthkarPeriods.at(clock(), athkar?.periods.orEmpty(), zone)
             val (done, total) = sessionFrom(athkar, now.day, now.period)
-            return AthkarSession(now.period, done, total, summaryFrom(athkar, now.day))
+            val summary = summaryFrom(athkar, now.day)
+            val finished = if (now.period == ATHKAR_SESSION_MORNING) summary.morningCompleted else summary.eveningCompleted
+            return AthkarSession(now.period, done, total, summary, finished)
         }
 
         /** Completed/total for one session (`morning` / `evening`) on the credited [day]. */
@@ -69,4 +71,11 @@ class AthkarDataService(private val context: Context) {
     fun isEveningCompleted(): Boolean = getAthkarSummary().eveningCompleted
 }
 
-internal data class AthkarSession(val period: String, val done: Int, val total: Int, val summary: AthkarSummary)
+/** The session due; [finished] holds through a reset that keeps the finish and zeroes the counts. */
+internal data class AthkarSession(
+    val period: String,
+    val done: Int,
+    val total: Int,
+    val summary: AthkarSummary,
+    val finished: Boolean,
+)

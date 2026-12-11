@@ -117,6 +117,7 @@
     <string name="widget_athkar_morning">Morning athkar</string>
     <string name="widget_athkar_evening">Evening athkar</string>
     <string name="widget_athkar_morning_done">Morning athkar done</string>
+    <string name="widget_athkar_evening_done">Evening athkar done</string>
     <string name="widget_athkar_not_started">Not started today</string>
     <string name="widget_athkar_of_count">%1$s of %2$s</string>
     <plurals name="widget_athkar_streak">

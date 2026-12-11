@@ -35,6 +35,7 @@ class AthkarWidget : GlanceAppWidget() {
                 total = due.total,
                 morningDone = due.period == ATHKAR_SESSION_EVENING && due.summary.morningCompleted,
                 streak = due.summary.currentStreak,
+                finished = due.finished,
                 phase = SkyRedraw.phase(context, now),
             )
             val size = LocalSize.current
