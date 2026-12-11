@@ -622,12 +622,13 @@ describe("Qada home", () => {
     seed([], { missed: 0, completed: 0 });
     await renderHome();
     await userEvent.press(screen.getByRole("button", { name: t("qada.home.empty.add") }));
-    expect(screen.queryByLabelText(t("qada.notes"))).toBeNull();
+    expect(screen.queryByLabelText(t("qada.addBatch.name"))).toBeNull();
+    expect(screen.queryByText(t("qada.addBatch.name"))).toBeNull();
 
     await userEvent.press(screen.getByRole("radio", { name: t("qada.days", { count: 3 }) }));
     expect(screen.getByRole("radio", { name: t("qada.days", { count: 3 }) })).toBeSelected();
     await userEvent.press(screen.getByRole("radio", { name: t("qada.addBatch.otherRamadan") }));
-    const note = screen.getByLabelText(t("qada.notes"));
+    const note = screen.getByLabelText(t("qada.addBatch.name"));
     expect(StyleSheet.flatten(note.props.style).minHeight).toBeGreaterThanOrEqual(MIN_TARGET);
     await userEvent.type(note, "Travel");
     await userEvent.press(submitButton(3));
@@ -646,7 +647,11 @@ describe("Qada home", () => {
     expect(
       within(foot).getByRole("button", { name: t("qada.addBatch.add", { count: 1 }) })
     ).toBeTruthy();
-    expect(within(foot).getByLabelText(t("qada.notes"))).toBeTruthy();
+    // The card says what the field is for, as the body's cards do.
+    expect(within(foot).getByText(t("qada.addBatch.name"))).toBeTruthy();
+    expect(within(foot).getByLabelText(t("qada.addBatch.name")).props.placeholder).toBe(
+      t("qada.addBatch.nameHint")
+    );
   });
 
   it("offers three, seven and thirty days as quick sizes", async () => {
@@ -1071,8 +1076,10 @@ describe("editing a batch", () => {
     await editBatch(named, "Travel");
 
     expect(screen.getByRole("radio", { name: t("qada.addBatch.otherRamadan") })).toBeSelected();
-    const note = screen.getByLabelText(t("qada.notes"));
+    const note = screen.getByLabelText(t("qada.addBatch.name"));
     expect(note.props.value).toBe("Travel");
+    expect(screen.getByText(t("qada.addBatch.name"))).toBeTruthy();
+    expect(note.props.placeholder).toBe(t("qada.addBatch.nameHint"));
     // The keyboard waits for a tap, so the filled-in sheet shows whole.
     expect(note.props.autoFocus).toBe(false);
     await userEvent.press(saveButton());

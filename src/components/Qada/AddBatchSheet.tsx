@@ -168,7 +168,10 @@ export const AddBatchSheet = ({ open, onClose, batch = null }: Props) => {
       <VStack gap="$group" paddingHorizontal="$screen" paddingVertical="$stack">
         {naming === QADA_OTHER_RAMADAN ? (
           <ListGroup>
-            <Box paddingHorizontal="$3.5" paddingVertical="$stack">
+            <VStack gap="$stack" paddingHorizontal="$3.5" paddingVertical="$stack">
+              <Text size="label" fontWeight="500" color="$muted">
+                {t("qada.addBatch.name")}
+              </Text>
               <SheetInput
                 // An edit opens on what is there; the keyboard waits for a tap.
                 autoFocus={!editing}
@@ -176,10 +179,10 @@ export const AddBatchSheet = ({ open, onClose, batch = null }: Props) => {
                 value={note}
                 onChangeText={setNote}
                 maxLength={NOTE_MAX_LENGTH}
-                placeholder={t("qada.notesPlaceholder")}
-                accessibilityLabel={t("qada.notes")}
+                placeholder={t("qada.addBatch.nameHint")}
+                accessibilityLabel={t("qada.addBatch.name")}
               />
-            </Box>
+            </VStack>
           </ListGroup>
         ) : null}
         <Button size="lg" borderRadius="$pill" accessibilityLabel={words.submit} onPress={submit}>
