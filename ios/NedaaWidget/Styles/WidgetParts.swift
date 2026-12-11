@@ -68,6 +68,44 @@ extension WidgetClock {
     func count(_ key: String, _ values: CVarArg...) -> String {
         String(format: NSLocalizedString(key, comment: ""), locale: locale, arguments: values)
     }
+
+    /// A count through a plural key: a large number over words, or a sentence.
+    func figure(_ key: String, _ value: Int) -> WidgetFigure {
+        WidgetFigure(
+            sentence: count(key, value), number: String(format: "%lld", locale: locale, value), value: value
+        )
+    }
+}
+
+@available(iOS 16.0, *)
+/// The large number and the words under it, or the sentence alone.
+struct WidgetFigureView: View {
+    let count: WidgetFigure
+    let ink: WidgetInk
+
+    var body: some View {
+        if let figure = count.figure {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(figure)
+                    .font(WidgetType.figureLarge)
+                    .foregroundStyle(ink.accentText)
+                    .minimumScaleFactor(0.5)
+                    .padding(.top, 4)
+                Text(count.caption)
+                    .font(WidgetType.detail)
+                    .foregroundStyle(ink.inkMutedOnSky)
+            }
+            .lineLimit(1)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(count.spoken)
+        } else {
+            Text(count.caption)
+                .font(WidgetType.figureSmall)
+                .foregroundStyle(ink.accentText)
+                .lineLimit(3)
+                .padding(.top, 4)
+        }
+    }
 }
 
 // MARK: - The face

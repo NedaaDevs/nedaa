@@ -4213,6 +4213,72 @@
         }
       }
     },
+    "widget_ramadan_days_until": {
+      "comment": "Ramadan widget, Medium, outside Ramadan: days until 1 Ramadan; a leading number is drawn large above the rest",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "يبدأ رمضان اليوم"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "يبدأ رمضان غدًا"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "بقي يومان على رمضان"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld أيام على رمضان"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld يومًا على رمضان"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld يوم على رمضان"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ramadan starts tomorrow"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld days until Ramadan"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "widget_ramadan_off_body": {
       "comment": "Ramadan widget outside Ramadan",
       "extractionState": "manual",

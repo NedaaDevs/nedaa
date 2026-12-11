@@ -15,6 +15,8 @@ struct RamadanEntry: TimelineEntry {
     let times: RamadanTimes
     /// "Ramadan in 60 days" outside Ramadan; "Eid al-Fitr tomorrow" once it ends.
     let occasionLine: String?
+    /// Days until 1 Ramadan, while it is ahead and the app wrote its date.
+    var daysToRamadan: Int? = nil
 
     var imsak: Date? { times.imsak }
     var iftar: Date? { times.iftar }
@@ -91,6 +93,7 @@ enum RamadanTimeline {
         let times = RamadanCalendar.times(
             at: date, imsaks: imsaks, maghribs: maghribs(in: day), window: window, calendar: calendar
         )
+        let ramadan = day.occasions(from: date).first { $0.id == "ramadan" }
         return RamadanEntry(
             date: date, phase: day.phase(at: date), clock: day.clock,
             day: RamadanCalendar.day(date, window: window, calendar: calendar),
@@ -99,7 +102,10 @@ enum RamadanTimeline {
             occasionLine: times.ended
                 ? day.occasionLine("eid-al-fitr", from: date)
                     ?? NSLocalizedString("occasion.eid-al-fitr", comment: "")
-                : day.occasionLine("ramadan", from: date)
+                : ramadan.flatMap { day.clock.occasionLine($0, from: date) },
+            daysToRamadan: ramadan.flatMap {
+                ImportantDaysDataService.daysUntil($0.dateISO, from: date, calendar: calendar)
+            }
         )
     }
 }
@@ -220,15 +226,37 @@ struct RamadanWidgetView: View {
         }
     }
 
-    /// Outside Ramadan: how far it is, and what the widget will show.
+    /// Outside Ramadan: how far it is, and what the widget will show. Medium
+    /// draws the days through WidgetFigureView, as Qada draws its days.
+    @ViewBuilder
     private func offSeason(_ ink: WidgetInk) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            heading(.moon, entry.occasionLine ?? NSLocalizedString("ramadan", comment: ""), ink)
-            Spacer(minLength: 0)
-            Text(LocalizedStringKey("widget_ramadan_off_body"))
-                .font(WidgetType.noticeBody)
-                .foregroundStyle(ink.inkMutedOnSky)
-                .fixedSize(horizontal: false, vertical: true)
+        if family == .systemMedium, let days = entry.daysToRamadan, days > 0 {
+            WidgetSplit(ratio: 1.05, spacing: 16) {
+                VStack(alignment: .leading, spacing: 0) {
+                    WidgetFigureView(count: entry.clock.figure("widget_ramadan_days_until", days), ink: ink)
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } trailing: {
+                VStack(alignment: .leading, spacing: 8) {
+                    WidgetGlyph(name: .moon).foregroundStyle(ink.accent)
+                    offSeasonBody(ink)
+                }
+                .frame(maxHeight: .infinity, alignment: .center)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                heading(.moon, entry.occasionLine ?? NSLocalizedString("ramadan", comment: ""), ink)
+                Spacer(minLength: 0)
+                offSeasonBody(ink)
+            }
         }
+    }
+
+    private func offSeasonBody(_ ink: WidgetInk) -> some View {
+        Text(LocalizedStringKey("widget_ramadan_off_body"))
+            .font(WidgetType.noticeBody)
+            .foregroundStyle(ink.inkMutedOnSky)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

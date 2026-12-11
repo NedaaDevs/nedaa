@@ -559,6 +559,17 @@ for phone in ["America/New_York", "Pacific/Kiritimati"] {
 if let phoneTZ { setenv("TZ", phoneTZ, 1) } else { unsetenv("TZ") }
 NSTimeZone.resetSystemTimeZone()
 
+// 1 and 2 read as a sentence in both languages; from 3 the number stands out.
+for (value, sentence) in [(1, "1 day to make up"), (2, "2 days to make up"), (2, "بقي يومان للقضاء")] {
+    check(WidgetFigure(sentence: sentence, number: "\(value)", value: value).figure == nil,
+          "\(sentence) shows as one sentence")
+}
+let threeDays = WidgetFigure(sentence: "3 days until Ramadan", number: "3", value: 3)
+let threeArabic = WidgetFigure(sentence: "٣ أيام على رمضان", number: "٣", value: 3)
+check(threeDays.figure == "3" && threeDays.caption == "days until Ramadan"
+      && threeArabic.figure == "٣" && threeArabic.caption == "أيام على رمضان"
+      && threeDays.spoken == "3 days until Ramadan", "from 3 days the number is drawn large")
+
 check(QadaWidgetState.of(remaining: 3, completed: 0) == .counting, "Qada with days left counts")
 check(QadaWidgetState.of(remaining: 0, completed: 4) == .done, "Qada all made up is done")
 check(QadaWidgetState.of(remaining: 0, completed: 0) == .empty, "Qada with nothing recorded asks")

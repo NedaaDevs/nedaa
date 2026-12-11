@@ -41,13 +41,9 @@ struct QadaHomeScreenEntry: TimelineEntry, RedactableEntry {
         totalFasts > 0 ? Double(totalCompleted) / Double(totalFasts) : 0
     }
 
-    /// The count drawn large and the words under it; a sentence that does
-    /// not start with the count, such as "بقي يومان للقضاء", shows alone.
-    var remaining: (figure: String?, caption: String) {
-        let caption = clock.count("widget_qada_remaining_caption", totalRemaining)
-        let figure = String(format: "%lld", locale: clock.locale, totalRemaining)
-        guard caption.hasPrefix(figure + " ") else { return (nil, caption) }
-        return (figure, String(caption.dropFirst(figure.count + 1)))
+    /// The fasts left: "12" over "days to make up", or "بقي يومان للقضاء".
+    var remaining: WidgetFigure {
+        clock.figure("widget_qada_remaining_caption", totalRemaining)
     }
 
     var madeUp: String {
@@ -131,24 +127,8 @@ struct QadaHomeScreenEntryView: View {
     @ViewBuilder
     private func count(_ ink: WidgetInk) -> some View {
         if entry.state == .counting {
-            let remaining = entry.remaining
             VStack(alignment: .leading, spacing: 0) {
-                if let figure = remaining.figure {
-                    Text(figure)
-                        .font(WidgetType.figureLarge)
-                        .foregroundStyle(ink.accentText)
-                        .minimumScaleFactor(0.5)
-                        .padding(.top, 4)
-                    Text(remaining.caption)
-                        .font(WidgetType.detail)
-                        .foregroundStyle(ink.inkMutedOnSky)
-                } else {
-                    Text(remaining.caption)
-                        .font(WidgetType.figureSmall)
-                        .foregroundStyle(ink.accentText)
-                        .lineLimit(3)
-                        .padding(.top, 4)
-                }
+                WidgetFigureView(count: entry.remaining, ink: ink)
                 Spacer(minLength: 0)
                 WidgetFooter(parts: [entry.ramadanLine ?? ""], ink: ink)
             }
