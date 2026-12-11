@@ -1,0 +1,67 @@
+import { useState } from "react";
+import { useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import type { EnginePageSize } from "@/enums/quranReader";
+import { useEngineReaderLayout } from "@/hooks/useEngineReaderLayout";
+import type { Frame } from "@/hooks/useMeasuredFrame";
+import { useQuranReaderStore } from "@/stores/quranReader";
+import {
+  DEFAULT_ENGINE_PAGE_SIZE,
+  enginePagePlace,
+  enginePageSizeApplies,
+} from "@/utils/enginePageBox";
+
+// Whether this screen has two page sizes to pick from. Without the reader's
+// measured box it goes by the window under the status bar.
+export const useEnginePageSizeOffered = (frame?: Frame | null): boolean => {
+  const layout = useEngineReaderLayout();
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  return enginePageSizeApplies(
+    enginePagePlace({
+      mode: layout.mode,
+      isLarge: layout.isLarge,
+      frame: frame ?? { width, height: height - insets.top },
+      bottomInset: insets.bottom,
+    })
+  );
+};
+
+export type EnginePageSizeChoice = {
+  // The size the pages take now: the stored pick, or the one being tried.
+  pageSize: EnginePageSize;
+  // True while the reader has yet to pick on a screen that offers the choice.
+  asking: boolean;
+  // Tries a size on the live page without storing it.
+  tryOut: (size: EnginePageSize) => void;
+  // Stores the size being tried.
+  confirm: () => void;
+};
+
+// The reader's page size, and the first-open pick on the live page.
+// `ask` reopens the pick over a stored one, for developer routes.
+export const useEnginePageSize = (
+  frame: Frame | null,
+  { ask = false }: { ask?: boolean } = {}
+): EnginePageSizeChoice => {
+  const stored = useQuranReaderStore((state) => state.pageSize);
+  const store = useQuranReaderStore((state) => state.setPageSize);
+  const offered = useEnginePageSizeOffered(frame);
+  const [tried, setTried] = useState<EnginePageSize | null>(null);
+  const [asked, setAsked] = useState(false);
+
+  const asking = frame !== null && offered && !asked && (ask || stored === null);
+  const fallback = stored ?? DEFAULT_ENGINE_PAGE_SIZE;
+  const pageSize = asking ? (tried ?? fallback) : fallback;
+
+  return {
+    pageSize,
+    asking,
+    tryOut: setTried,
+    confirm: () => {
+      store(pageSize);
+      setAsked(true);
+    },
+  };
+};

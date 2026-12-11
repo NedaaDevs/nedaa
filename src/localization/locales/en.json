@@ -3105,5 +3105,10 @@
   "quran.engine.notDownloaded": "The Mushaf pages aren't on this phone yet. You can read this page as text until the download finishes.",
   "quran.engine.offline": "The download carries on when you're back online.",
   "quran.engine.onPhone": "Mushaf on this phone",
+  "quran.engine.pageSize.changeLater": "You can change the page size any time in Settings.",
+  "quran.engine.pageSize.done": "Done",
+  "quran.engine.pageSize.label": "Page size",
+  "quran.engine.pageSize.larger": "Larger page",
+  "quran.engine.pageSize.whole": "Whole page",
   "quran.engine.saved": "Pages saved · {{size}}"
 }

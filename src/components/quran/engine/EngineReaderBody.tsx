@@ -4,6 +4,7 @@ import { Gesture, GestureDetector, Directions } from "react-native-gesture-handl
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
+import EnginePageSizeChoice from "@/components/quran/engine/EnginePageSizeChoice";
 import EnginePager from "@/components/quran/engine/EnginePager";
 import MushafOnPhoneRow from "@/components/quran/engine/settings/MushafOnPhoneRow";
 import TextPage from "@/components/quran/TextPage";
@@ -16,6 +17,7 @@ import { useEngineData } from "@/hooks/useEngineData";
 import { useEngineReaderLayout } from "@/hooks/useEngineReaderLayout";
 import { useMeasuredFrame } from "@/hooks/useMeasuredFrame";
 import { useEngineOrnaments } from "@/hooks/useEngineOrnaments";
+import { useEnginePageSize } from "@/hooks/useEnginePageSize";
 import { getEnginePageIndex } from "@/services/quran-engine/engineAtlas";
 import { EngineData } from "@/services/quran-engine/engineData";
 import { readerDress } from "@/utils/engineDress";
@@ -101,6 +103,7 @@ const EngineReaderBody = ({
   const layout = useEngineReaderLayout();
   // The pages are sized from the reader's own measured box, so they wait for it.
   const { frame, onLayout: measureFrame } = useMeasuredFrame();
+  const size = useEnginePageSize(frame);
   const data = useEngineData();
   const installed = data.state.status === DownloadStatus.COMPLETE;
   const surface = selectReaderSurface({
@@ -153,6 +156,7 @@ const EngineReaderBody = ({
             page={page}
             layout={layout}
             frame={frame}
+            pageSize={size.pageSize}
             pageUri={EngineData.pageUri}
             wordsUri={EngineData.wordsUri}
             colors={colors}
@@ -164,6 +168,13 @@ const EngineReaderBody = ({
             onTap={onTap}
           />
         )}
+        {size.asking ? (
+          <EnginePageSizeChoice
+            value={size.pageSize}
+            onChange={size.tryOut}
+            onConfirm={size.confirm}
+          />
+        ) : null}
       </VStack>
     );
   }
