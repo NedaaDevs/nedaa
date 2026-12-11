@@ -124,6 +124,7 @@
   <string name="widget_athkar_morning">أذكار الصباح</string>
   <string name="widget_athkar_evening">أذكار المساء</string>
   <string name="widget_athkar_morning_done">أتممت أذكار الصباح</string>
+  <string name="widget_athkar_evening_done">أتممت أذكار المساء</string>
   <string name="widget_athkar_not_started">لم تبدأها اليوم</string>
   <string name="widget_athkar_of_count">%1$s من %2$s</string>
   <plurals name="widget_athkar_streak">

@@ -36,8 +36,22 @@ internal data class AthkarWidgetData(
     val morningDone: Boolean,
     val streak: Int,
     val phase: SkyPhase,
+    /** Finished on the credited day; a reset can keep this with the counts at zero. */
+    val finished: Boolean = false,
 ) {
-    val fraction: Float get() = if (total > 0) done.toFloat() / total else 0f
+    /** A finished session reads full whatever its counts. */
+    val shownDone: Int get() = if (finished) total else done
+
+    val started: Boolean get() = finished || done > 0
+
+    /** A finish with no items has no count to show. */
+    val hasCount: Boolean get() = total > 0
+
+    val fraction: Float get() = when {
+        finished -> 1f
+        total > 0 -> done.toFloat() / total
+        else -> 0f
+    }
 
     /** The streak line shows from two days on. */
     val showsStreak: Boolean get() = streak >= MIN_STREAK
@@ -50,14 +64,17 @@ internal data class AthkarWidgetData(
 @Composable
 internal fun AthkarWidgetContent(data: AthkarWidgetData, layout: CardLayout, config: WidgetConfig) {
     val context = LocalContext.current
+    val morningSession = data.session == ATHKAR_SESSION_MORNING
     val name = context.getString(
-        if (data.session == ATHKAR_SESSION_MORNING) R.string.widget_athkar_morning else R.string.widget_athkar_evening,
+        if (morningSession) R.string.widget_athkar_morning else R.string.widget_athkar_evening,
     )
-    // "9 of 24", or a caption before the first dhikr.
-    val figure = if (data.done > 0) {
-        config.localizeNumber(context.getString(R.string.widget_athkar_of_count, "${data.done}", "${data.total}"))
-    } else {
-        null
+    // "9 of 24", the done title for a finish with no items, or a caption before the first dhikr.
+    val figure = when {
+        !data.started -> null
+        data.hasCount -> config.localizeNumber(
+            context.getString(R.string.widget_athkar_of_count, "${data.shownDone}", "${data.total}"),
+        )
+        else -> context.getString(if (morningSession) R.string.widget_athkar_morning_done else R.string.widget_athkar_evening_done)
     }
     val status = figure ?: context.getString(R.string.widget_athkar_not_started)
     val streak = if (data.showsStreak) {

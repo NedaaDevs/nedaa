@@ -112,6 +112,7 @@
     <string name="widget_athkar_morning">Azkar pagi</string>
     <string name="widget_athkar_evening">Azkar petang</string>
     <string name="widget_athkar_morning_done">Azkar pagi selesai</string>
+    <string name="widget_athkar_evening_done">Azkar petang selesai</string>
     <string name="widget_athkar_not_started">Belum dimulakan hari ini</string>
     <string name="widget_athkar_of_count">%1$s daripada %2$s</string>
     <plurals name="widget_athkar_streak">

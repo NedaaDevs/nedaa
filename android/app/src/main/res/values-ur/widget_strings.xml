@@ -112,6 +112,7 @@
     <string name="widget_athkar_morning">صبح کے اذکار</string>
     <string name="widget_athkar_evening">شام کے اذکار</string>
     <string name="widget_athkar_morning_done">صبح کے اذکار مکمل ہو گئے</string>
+    <string name="widget_athkar_evening_done">شام کے اذکار مکمل ہو گئے</string>
     <string name="widget_athkar_not_started">آج ابھی شروع نہیں کیے</string>
     <string name="widget_athkar_of_count">%2$s میں سے %1$s</string>
     <plurals name="widget_athkar_streak">
