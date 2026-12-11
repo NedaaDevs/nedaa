@@ -128,7 +128,7 @@ internal fun OccasionRow(
     horizontal: Dp = 0.dp,
 ) {
     val context = LocalContext.current
-    val until = Occasions.until(context, WidgetConfig.get(context), occasion.days)
+    val until = Occasions.until(context, LocalWidgetConfig.current, occasion.days)
     SkyRow(occasion.name, until, lit = lit, vertical = vertical, horizontal = horizontal)
 }
 
