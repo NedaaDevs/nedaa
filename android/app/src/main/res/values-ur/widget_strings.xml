@@ -130,8 +130,6 @@
         <item quantity="other">%2$d میں سے %1$d دن کی قضا ہو گئی</item>
     </plurals>
     <string name="widget_suhoor_ends">سحری کا اختتام</string>
-    <string name="widget_until_iftar">افطار تک</string>
-    <string name="widget_until_suhoor_ends">سحری ختم ہونے تک</string>
     <string name="widget_ramadan_day_of">%2$s میں سے دن %1$s</string>
     <string name="widget_ramadan_off_body">رمضان میں سحری اور افطار کے اوقات یہاں نظر آئیں گے۔</string>
     <!-- Every widget string above is translated: see WidgetStringsCompleteTest. -->

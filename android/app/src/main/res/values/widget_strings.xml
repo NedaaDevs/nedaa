@@ -135,8 +135,6 @@
         <item quantity="other">%1$d of %2$d days made up</item>
     </plurals>
     <string name="widget_suhoor_ends">Suhoor ends</string>
-    <string name="widget_until_iftar">until iftar</string>
-    <string name="widget_until_suhoor_ends">until suhoor ends</string>
     <string name="widget_ramadan_day_of">Day %1$s of %2$s</string>
     <string name="widget_ramadan_off_body">Times for suhoor and iftar appear here in Ramadan.</string>
     <!-- The language every widget string in this folder is translated for. Set it only when
