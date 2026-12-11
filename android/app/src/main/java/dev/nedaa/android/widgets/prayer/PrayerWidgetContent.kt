@@ -187,10 +187,26 @@ private fun Available(data: PrayerWidgetData, rows: PrayerRows, layout: PrayerLa
                 }
             }
         }
+        PrayerLayout.TALL, PrayerLayout.TALL_ARC -> ReadingColumn(modifier = GlanceModifier.fillMaxSize()) {
+            Head(hero.prayer, PrayerType.HEAD.sp, clock = clock)
+            Figure(hero, data.clock, clock, PrayerType.FIGURE.sp)
+            Spacer(GlanceModifier.defaultWeight())
+            if (layout == PrayerLayout.TALL_ARC) {
+                Bowl(rows, TALL_BOWL, GlanceModifier.height(PrayerType.ARC_BOX_DP.dp).fillMaxWidth(), ContentScale.Fit)
+            }
+            rows.prayers.forEachIndexed { i, prayer ->
+                PrayerLine(
+                    prayer, clock, past = rows.isPast(i), lit = i == lit,
+                    vertical = PrayerType.TALL_ROW_PAD_V.dp, horizontal = 10.dp, size = PrayerType.LINE_WIDE.sp,
+                )
+            }
+            Spacer(GlanceModifier.height(4.dp))
+            SkyFoot(hijriCity)
+        }
         PrayerLayout.LARGE -> ReadingColumn(modifier = GlanceModifier.fillMaxSize()) {
             Head(hero.prayer, PrayerType.HEAD.sp, clock = clock)
             Figure(hero, data.clock, clock, PrayerType.FIGURE.sp)
-            Bowl(rows)
+            Bowl(rows, LARGE_BOWL, GlanceModifier.defaultWeight().fillMaxWidth(), ContentScale.FillBounds)
             Columns(rows, lit, clock)
             if (data.occasions.isNotEmpty()) Spacer(GlanceModifier.height(12.dp))
             data.occasions.forEach { OccasionRow(it) }
@@ -302,35 +318,38 @@ private fun FollowerLine(followers: List<PrayerData>, clock: WidgetClock, modifi
     Text(line, modifier = modifier, style = style(SkyColors.mutedSky, 12.sp), maxLines = 1)
 }
 
+/** Arc bitmap size in dp: 5x4 stretches it to its box, tall keeps its shape. */
+private class BowlSize(val widthDp: Float, val heightDp: Float)
+
+private val LARGE_BOWL = BowlSize(321f, 100f)
+private val TALL_BOWL = BowlSize(193f, PrayerType.ARC_BOX_DP - 16f)
+
 @Composable
-private fun ColumnScope.Bowl(rows: PrayerRows) {
+private fun Bowl(rows: PrayerRows, size: BowlSize, modifier: GlanceModifier, scale: ContentScale) {
     val context = LocalContext.current
     val rtl = context.resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
     val bowl = PrayerBowl(
         ticks = PrayerBowl.ticksFor(rows.prayers.map { it.time.time }),
         sunIndex = rows.lastPassedIndex,
         rtl = rtl,
-        widthDp = BOWL_WIDTH_DP,
-        heightDp = BOWL_HEIGHT_DP,
+        widthDp = size.widthDp,
+        heightDp = size.heightDp,
         density = context.resources.displayMetrics.density,
     )
-    Box(modifier = GlanceModifier.defaultWeight().fillMaxWidth().padding(top = 10.dp, bottom = 6.dp)) {
-        BowlLayer(bowl.track(), SkyColors.fg)
-        BowlLayer(bowl.ticks(), SkyColors.muted)
-        BowlLayer(bowl.progress(), SkyColors.accent)
+    Box(modifier = modifier.padding(top = 10.dp, bottom = 6.dp)) {
+        BowlLayer(bowl.track(), SkyColors.fg, scale)
+        BowlLayer(bowl.ticks(), SkyColors.muted, scale)
+        BowlLayer(bowl.progress(), SkyColors.accent, scale)
     }
 }
 
-private const val BOWL_WIDTH_DP = 321f
-private const val BOWL_HEIGHT_DP = 100f
-
 @Composable
-private fun BowlLayer(bitmap: android.graphics.Bitmap, color: ColorProvider) {
+private fun BowlLayer(bitmap: android.graphics.Bitmap, color: ColorProvider, scale: ContentScale) {
     Image(
         provider = ImageProvider(bitmap),
         contentDescription = null,
         modifier = GlanceModifier.fillMaxSize(),
-        contentScale = ContentScale.FillBounds,
+        contentScale = scale,
         colorFilter = ColorFilter.tint(color),
     )
 }
@@ -425,7 +444,7 @@ private fun Unavailable(data: PrayerWidgetData, layout: PrayerLayout) {
             Spacer(GlanceModifier.height(4.dp))
             UnavailableText(bodyLines = 2)
         }
-        PrayerLayout.LARGE -> ReadingColumn(modifier = GlanceModifier.fillMaxSize()) {
+        PrayerLayout.TALL, PrayerLayout.TALL_ARC, PrayerLayout.LARGE -> ReadingColumn(modifier = GlanceModifier.fillMaxSize()) {
             Spacer(GlanceModifier.defaultWeight())
             Dashes(PrayerType.FIGURE.sp)
             Spacer(GlanceModifier.height(4.dp))
