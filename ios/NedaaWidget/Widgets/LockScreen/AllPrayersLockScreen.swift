@@ -38,7 +38,7 @@ struct LockListProvider: AppIntentTimelineProvider {
         PrayerEntries.snapshot(
             showSunrise: configuration.showSunrise,
             showTimer: configuration.showTimer,
-            showRamadanLabels: PrayerTimelineUtils.ramadanLabels(configuration.showRamadanLabels, kind: kind),
+            showRamadanLabels: configuration.showRamadanLabels,
             isPreview: context.isPreview
         )
     }
@@ -48,7 +48,7 @@ struct LockListProvider: AppIntentTimelineProvider {
         return PrayerEntries.timeline(
             showSunrise: configuration.showSunrise,
             showTimer: configuration.showTimer,
-            showRamadanLabels: PrayerTimelineUtils.ramadanLabels(configuration.showRamadanLabels, kind: kind)
+            showRamadanLabels: configuration.showRamadanLabels
         )
     }
 }

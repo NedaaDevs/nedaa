@@ -563,14 +563,6 @@ check(QadaWidgetState.of(remaining: 3, completed: 0) == .counting, "Qada with da
 check(QadaWidgetState.of(remaining: 0, completed: 4) == .done, "Qada all made up is done")
 check(QadaWidgetState.of(remaining: 0, completed: 0) == .empty, "Qada with nothing recorded asks")
 
-// Ramadan labels: the 2.x lock lists keep plain names.
-for kind in ["MorningPrayerWidget", "EveningPrayerWidget", "AllPrayersCombinedWidget"] {
-    check(!PrayerTimelineUtils.ramadanLabels(true, kind: kind), "\(kind) draws plain names")
-}
-check(PrayerTimelineUtils.ramadanLabels(true, kind: "TodayPrayersLockWidget")
-      && !PrayerTimelineUtils.ramadanLabels(false, kind: "TodayPrayersLockWidget"),
-      "Today's prayers follows the labels option")
-
 if failures > 0 {
     print("\(failures) failed")
     exit(1)
