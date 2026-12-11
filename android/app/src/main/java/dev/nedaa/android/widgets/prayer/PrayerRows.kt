@@ -17,12 +17,20 @@ data class PrayerRows(
     val lastPassedIndex: Int get() = if (nextIndex == 0) prayers.lastIndex else nextIndex - 1
 
     companion object {
-        /** Today's rows, tomorrow's after Isha; null when times are missing. */
-        fun build(now: Long, today: List<PrayerData>, tomorrow: List<PrayerData>): PrayerRows? {
+        /**
+         * Today's rows, tomorrow's after Isha; null when times are missing. Before Fajr the
+         * previous prayer is [yesterday]'s last, so an Isha count-up runs on past midnight.
+         */
+        fun build(
+            now: Long,
+            today: List<PrayerData>,
+            tomorrow: List<PrayerData>,
+            yesterday: List<PrayerData> = emptyList(),
+        ): PrayerRows? {
             if (today.isEmpty()) return null
             val next = today.indexOfFirst { it.time.time >= now }
             return when {
-                next >= 0 -> PrayerRows(today, next, today.getOrNull(next - 1))
+                next >= 0 -> PrayerRows(today, next, today.getOrNull(next - 1) ?: yesterday.lastOrNull())
                 tomorrow.isNotEmpty() -> PrayerRows(tomorrow, 0, today.last())
                 else -> null
             }

@@ -94,6 +94,14 @@ class WidgetBoundariesTest {
     }
 
     @Test
+    fun `a hero tick inside the minimum lead redraws just after it, and a past one adds nothing`() {
+        val tick = at(15)
+        val now = tick - 30_000
+        assertEquals(now + WidgetBoundaries.MIN_LEAD_MS + 1_000, WidgetBoundaries.nextPrayerRedraw(now, at(15, 10), listOf(tick), riyadh))
+        assertEquals(at(15, 10), WidgetBoundaries.nextPrayerRedraw(tick + 1, at(15, 10), listOf(tick), riyadh))
+    }
+
+    @Test
     fun `an athkar turn inside the minimum lead still redraws just after it`() {
         val turn = 1_800_000_000_000L
         val skyLater = turn + 3 * 3_600_000L

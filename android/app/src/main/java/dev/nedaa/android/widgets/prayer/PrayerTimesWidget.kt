@@ -28,17 +28,14 @@ class PrayerTimesWidget : GlanceAppWidget() {
             val prayers = PrayerDataService(context)
             val now = System.currentTimeMillis()
             val data = PrayerWidgetData(
-                rows = PrayerRows.build(
-                    now,
-                    prayers.getTodaysPrayerTimes(now, showSunrise = false)?.prayers.orEmpty(),
-                    prayers.getTomorrowsPrayerTimes(now, showSunrise = false)?.prayers.orEmpty(),
-                ),
+                rows = prayers.rows(now),
                 phase = SkyPhase.at(now, prayers.getTodaysPrayerTimes(now, showSunrise = true)?.prayers.orEmpty()),
                 hijri = hijriTodayLabel(local, config),
                 city = config.snapshotText(prayers.city),
                 occasions = Occasions.upcoming(local, config, OCCASIONS, now),
                 now = now,
                 imsak = prayers.getRamadanImsak(now),
+                ticking = CountdownSwitch.on(context, config),
             )
             val size = LocalSize.current
             WidgetLanguage(config) {

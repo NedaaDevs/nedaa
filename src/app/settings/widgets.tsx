@@ -43,6 +43,7 @@ import {
   ChevronDown,
   Moon,
   CalendarRange,
+  Timer,
 } from "lucide-react-native";
 
 // Widget module
@@ -53,6 +54,8 @@ import {
   requestDisableBatteryOptimization,
   isPersistentNotificationEnabled,
   setPersistentNotificationEnabled,
+  isShowTimerEnabled,
+  setShowTimerEnabled,
   type WidgetType,
 } from "expo-widgets";
 import { PlatformType } from "@/enums/app";
@@ -183,14 +186,21 @@ const WidgetCard = ({
   );
 };
 
-const PersistentNotificationCard = ({
+// An Android widget setting: icon, what it does, and its switch.
+const WidgetSwitchCard = ({
+  icon,
+  title,
+  description,
+  accessibilityLabel,
   enabled,
   onValueChange,
-  t,
 }: {
+  icon: typeof Clock;
+  title: string;
+  description: string;
+  accessibilityLabel: string;
   enabled: boolean;
   onValueChange: (value: boolean) => void;
-  t: (key: string) => string;
 }) => (
   <Card variant="grouped" borderRadius="$7" borderWidth={1} borderColor="$outline">
     <HStack padding="$4" alignItems="center" gap="$3">
@@ -201,14 +211,14 @@ const PersistentNotificationCard = ({
         backgroundColor="$primarySubtle"
         alignItems="center"
         justifyContent="center">
-        <Icon as={Clock} size="sm" color="$primary" />
+        <Icon as={icon} size="sm" color="$primary" />
       </Box>
       <VStack flex={1} gap="$0.5">
         <Text size="lg" fontWeight="600">
-          {t("settings.widgets.persistentNotification")}
+          {title}
         </Text>
         <Text size="xs" color="$typographySecondary">
-          {t("settings.widgets.persistentNotificationDesc")}
+          {description}
         </Text>
       </VStack>
       <Switch
@@ -216,7 +226,7 @@ const PersistentNotificationCard = ({
         onValueChange={onValueChange}
         style={{ minWidth: 44, minHeight: 44 }}
         accessibilityRole="switch"
-        accessibilityLabel={t("a11y.settings.widgets.persistentNotification")}
+        accessibilityLabel={accessibilityLabel}
         accessibilityState={{ checked: enabled }}
       />
     </HStack>
@@ -290,6 +300,22 @@ const WidgetSettings = () => {
     },
     [persistentNotificationEnabled, t]
   );
+
+  const [showTimerEnabled, setShowTimerEnabledState] = useState(true);
+
+  const refreshShowTimerState = useCallback(() => {
+    if (Platform.OS !== PlatformType.ANDROID) return;
+    setShowTimerEnabledState(isShowTimerEnabled());
+  }, []);
+
+  useFocusEffect(refreshShowTimerState);
+
+  const handleShowTimer = useCallback(async (enabled: boolean) => {
+    setShowTimerEnabledState(enabled);
+    // A write that did not take leaves the stored value, so the switch shows that one.
+    const saved = await setShowTimerEnabled(enabled).catch(() => false);
+    if (!saved) setShowTimerEnabledState(isShowTimerEnabled());
+  }, []);
 
   const handleBatteryOptimization = () => {
     awaitingBatteryGrant.current = true;
@@ -424,10 +450,25 @@ const WidgetSettings = () => {
 
             {/* Notification shade card (Android only) */}
             {Platform.OS === PlatformType.ANDROID && (
-              <PersistentNotificationCard
+              <WidgetSwitchCard
+                icon={Clock}
+                title={t("settings.widgets.persistentNotification")}
+                description={t("settings.widgets.persistentNotificationDesc")}
+                accessibilityLabel={t("a11y.settings.widgets.persistentNotification")}
                 enabled={persistentNotificationEnabled}
                 onValueChange={handlePersistentNotification}
-                t={t}
+              />
+            )}
+
+            {/* Prayer widget countdown (Android only) */}
+            {Platform.OS === PlatformType.ANDROID && (
+              <WidgetSwitchCard
+                icon={Timer}
+                title={t("settings.widgets.showTimer")}
+                description={t("settings.widgets.showTimerDesc")}
+                accessibilityLabel={t("a11y.settings.widgets.showTimer")}
+                enabled={showTimerEnabled}
+                onValueChange={handleShowTimer}
               />
             )}
 

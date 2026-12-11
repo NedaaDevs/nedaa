@@ -36,6 +36,7 @@ import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
+import androidx.glance.layout.wrapContentSize
 import androidx.glance.semantics.contentDescription
 import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
@@ -173,5 +174,6 @@ internal fun SkyTicker(target: Long, now: Long, countDown: Boolean, size: TextUn
         setTextViewTextSize(R.id.hero_chronometer, TypedValue.COMPLEX_UNIT_SP, size.value)
         setTextColor(R.id.hero_chronometer, SkyColors.accentText.getColor(context).toArgb())
     }
-    AndroidRemoteViews(views)
+    // Unsized, the frame fills its column on API 33+ and hides the rows below.
+    AndroidRemoteViews(views, GlanceModifier.wrapContentSize())
 }
