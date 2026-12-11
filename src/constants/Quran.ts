@@ -798,3 +798,7 @@ export const QURAN_LIBRARY_TAB = {
   REMINDERS: "reminders",
   GUIDE: "guide",
 } as const;
+
+// The one-line page head: the height of its line and the size of its glyphs.
+export const PAGE_HEAD_LINE = 22;
+export const PAGE_HEAD_LINE_GLYPH = 15;

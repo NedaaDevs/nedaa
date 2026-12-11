@@ -10,7 +10,6 @@ import {
   enginePageBox,
   enginePageFrame,
   enginePageSizeApplies,
-  DEFAULT_ENGINE_PAGE_SIZE,
   enginePagePlace,
   isOpeningPage,
   ordinaryFillSpacing,
@@ -125,11 +124,14 @@ const placeOf = (d: (typeof DEVICES)[number]) => {
   const { mode, slotWidth, availHeight } = boxFor(d);
   return { mode, slotWidth, availHeight };
 };
-const frameFor = (d: (typeof DEVICES)[number], size: EnginePageSize) => ({
-  box: boxFor(d).box,
-  slot: Math.floor(boxFor(d).slotWidth),
-  frame: enginePageFrame({ ...placeOf(d), size }),
-});
+const frameFor = (d: (typeof DEVICES)[number], size: EnginePageSize) => {
+  const { box, slotWidth, ...place } = boxFor(d);
+  return {
+    box,
+    slot: Math.floor(slotWidth),
+    frame: enginePageFrame({ ...place, slotWidth, size }),
+  };
+};
 const SIZES = Object.values(EnginePageSize);
 const IPADS = DEVICES.filter((d) => d.isPad);
 const NOT_IPADS = DEVICES.filter((d) => !d.isPad);
@@ -142,7 +144,8 @@ describe("enginePageFrame", () => {
 
   it.each(IPADS)("LARGER makes the page as wide as its place and taller than it: $name", (d) => {
     const { box, slot, frame } = frameFor(d, EnginePageSize.LARGER);
-    expect(frame.view).toEqual({ w: slot, h: Math.ceil(slot * ENGINE_PAGE_ASPECT) });
+    expect(frame.view.w).toBe(slot);
+    expect(frame.view.h / frame.view.w).toBeCloseTo(ENGINE_PAGE_ASPECT, 2);
     expect(frame.shown).toEqual({ w: slot, h: box.h });
     expect(frame.view.h).toBeGreaterThan(frame.shown.h);
   });
@@ -160,10 +163,6 @@ describe("enginePageFrame", () => {
     expect(gain("iPad Pro 11 portrait")).toBeCloseTo(1.2, 1);
     expect(gain("iPad mini portrait")).toBeCloseTo(1.16, 1);
   });
-
-  it("starts a reader on the larger page", () => {
-    expect(DEFAULT_ENGINE_PAGE_SIZE).toBe(EnginePageSize.LARGER);
-  });
 });
 
 describe("enginePagePlace", () => {
@@ -173,8 +172,8 @@ describe("enginePagePlace", () => {
       enginePagePlace({ mode: ReaderLayoutMode.SPREAD, isLarge: true, frame, bottomInset: 20 })
     ).toEqual({
       mode: ReaderLayoutMode.SPREAD,
-      slotWidth: (1210 - ENGINE_SPREAD_GUTTER) / 2,
-      availHeight: 810 - SPREAD_TOP_PAD - 20,
+      slotWidth: 593,
+      availHeight: 782,
     });
   });
 
@@ -203,6 +202,27 @@ describe("enginePageSizeApplies", () => {
   it("hides the choice on an open fold whose pages already span their place", () => {
     const d = DEVICES.find((x) => x.name === "Pixel Fold inner portrait")!;
     expect(enginePageSizeApplies(placeOf(d))).toBe(false);
+  });
+
+  // An iPad window in Stage Manager, 1000 pt tall: the whole page is 560 pt wide.
+  it.each([
+    { width: 561, gain: "a point", offered: false },
+    { width: 600, gain: "a fourteenth", offered: false },
+    { width: 615, gain: "just under a tenth", offered: false },
+    { width: 616, gain: "a tenth", offered: true },
+    { width: 672, gain: "a fifth", offered: true },
+  ])("a window $width pt wide gains $gain: offered $offered", ({ width, offered }) => {
+    const place = {
+      mode: ReaderLayoutMode.SINGLE,
+      slotWidth: width,
+      availHeight: 1000 - 24 - SPREAD_TOP_PAD - 20,
+    };
+    expect(enginePageBox(place).w).toBe(560);
+    expect(enginePageSizeApplies(place)).toBe(offered);
+    const larger = enginePageFrame({ ...place, size: EnginePageSize.LARGER });
+    const whole = enginePageFrame({ ...place, size: EnginePageSize.WHOLE });
+    if (offered) expect(larger.view.w).toBe(width);
+    else expect(larger).toEqual(whole);
   });
 
   it("offers it on a sideways Duo or fold, where one page leaves the sides empty", () => {

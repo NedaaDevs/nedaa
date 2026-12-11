@@ -1,5 +1,5 @@
 import { act, fireEvent, screen } from "@testing-library/react-native";
-import { StyleSheet, Text } from "react-native";
+import { ScrollView, StyleSheet, Text } from "react-native";
 import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 
@@ -35,9 +35,9 @@ const scrolled = () => {
   return -translateY;
 };
 
-const renderScroller = async (current = true) => {
+const renderScroller = async (current = true, locked = false) => {
   const view = await renderWithTheme(
-    <EnginePageScroller current={current}>
+    <EnginePageScroller current={current} locked={locked}>
       <Text>page</Text>
     </EnginePageScroller>
   );
@@ -102,6 +102,19 @@ describe("EnginePageScroller", () => {
     expect(scrolled()).toBe(0);
   });
 
+  it("leaves the drag to a zoomed page, and scrolls again once it is back at its size", async () => {
+    const view = await renderScroller(true, true);
+    await dragBy(-100);
+    expect(scrolled()).toBe(0);
+    await view.rerender(
+      <EnginePageScroller current>
+        <Text>page</Text>
+      </EnginePageScroller>
+    );
+    await dragBy(-100);
+    expect(scrolled()).toBe(100);
+  });
+
   it("gives a screen reader a plain scroll view its own gestures can scroll", async () => {
     mockScreenReader = true;
     await renderWithTheme(
@@ -110,5 +123,33 @@ describe("EnginePageScroller", () => {
       </EnginePageScroller>
     );
     expect(scroller().type).toBe("RCTScrollView");
+  });
+
+  it("takes a screen reader's scroll view back to the top once its pages leave the screen", async () => {
+    mockScreenReader = true;
+    const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo");
+    const view = await renderWithTheme(
+      <EnginePageScroller current>
+        <Text>page</Text>
+      </EnginePageScroller>
+    );
+    expect(scrollTo).not.toHaveBeenCalled();
+    await view.rerender(
+      <EnginePageScroller current={false}>
+        <Text>page</Text>
+      </EnginePageScroller>
+    );
+    expect(scrollTo).toHaveBeenCalledWith({ y: 0, animated: false });
+    scrollTo.mockRestore();
+  });
+
+  it("holds a screen reader's scroll view still under a zoomed page", async () => {
+    mockScreenReader = true;
+    await renderWithTheme(
+      <EnginePageScroller current locked>
+        <Text>page</Text>
+      </EnginePageScroller>
+    );
+    expect(scroller()).toHaveProp("scrollEnabled", false);
   });
 });

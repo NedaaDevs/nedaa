@@ -45,9 +45,14 @@ type EnginePageProps = {
   onPageLoad?: (info: PageInfo) => void;
   onTap?: () => void;
   onDressChanged?: (info: DressInfo | null) => void;
+  // Whether the reader has this page zoomed in.
+  onZoomed?: (page: number, zoomed: boolean) => void;
 };
 
 export const ENGINE_PAGE_WINDOW = "engine-page-window";
+
+// The engine's zoom of a page at its own size.
+const UNZOOMED = 1;
 
 const log = AppLogger.create("quran-engine");
 
@@ -71,6 +76,7 @@ const EnginePage = ({
   onPageLoad,
   onTap,
   onDressChanged,
+  onZoomed,
 }: EnginePageProps) => {
   const viewRef = useRef<QvpPageViewHandle>(null);
   const [viewHeight, setViewHeight] = useState(0);
@@ -89,6 +95,15 @@ const EnginePage = ({
     []
   );
   const handleSwipe = useCallback((e: { pages: number }) => onSwipe?.(e.pages), [onSwipe]);
+  const handleZoom = useCallback(
+    (e: { zoom: number }) => {
+      setZoom(e.zoom);
+      onZoomed?.(page, e.zoom > UNZOOMED);
+    },
+    [onZoomed, page]
+  );
+  // A page that leaves takes its zoom with it.
+  useEffect(() => () => onZoomed?.(page, false), [onZoomed, page]);
   const { t } = useTranslation();
   const surah = getEnginePageIndex()?.firstAyahOn(page)?.surah ?? 1;
   const juz = juzForPage(page);
@@ -134,7 +149,7 @@ const EnginePage = ({
       onWordTap={onTap}
       onDressChanged={onDressChanged ? (e) => onDressChanged(e.info) : undefined}
       onLayout={handleLayout}
-      onZoomChanged={(z) => setZoom(z.zoom)}
+      onZoomChanged={handleZoom}
     />
   );
 

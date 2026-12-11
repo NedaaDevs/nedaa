@@ -1,5 +1,11 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { ScrollView, StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  ScrollView,
+  StyleSheet,
+  View,
+  type LayoutChangeEvent,
+  type ScrollViewInstance,
+} from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   cancelAnimation,
@@ -23,6 +29,8 @@ const FLING_STARTS_AT = 50;
 type EnginePageScrollerProps = {
   // The unit in hand; a unit that leaves the screen goes back to its top.
   current: boolean;
+  // A zoomed page pans under the finger, so the scroll waits for it.
+  locked?: boolean;
   children: ReactNode;
 };
 
@@ -30,8 +38,9 @@ type EnginePageScrollerProps = {
 // the screen. The engine view takes a finger drag before a scroll view above
 // it can, so a drag moves the pages itself; a screen reader scrolls a plain
 // scroll view, which its own gestures reach.
-const EnginePageScroller = ({ current, children }: EnginePageScrollerProps) => {
+const EnginePageScroller = ({ current, locked = false, children }: EnginePageScrollerProps) => {
   const screenReader = useScreenReader();
+  const plain = useRef<ScrollViewInstance>(null);
   const [window, setWindow] = useState(0);
   const [content, setContent] = useState(0);
   const furthest = Math.max(0, content - window);
@@ -42,6 +51,7 @@ const EnginePageScroller = ({ current, children }: EnginePageScrollerProps) => {
     if (current) return;
     cancelAnimation(y);
     y.set(0);
+    plain.current?.scrollTo({ y: 0, animated: false });
   }, [current, y]);
 
   const moved = useAnimatedStyle(() => ({
@@ -50,7 +60,11 @@ const EnginePageScroller = ({ current, children }: EnginePageScrollerProps) => {
 
   if (screenReader) {
     return (
-      <ScrollView testID={ENGINE_PAGE_SCROLLER} style={styles.fill}>
+      <ScrollView
+        ref={plain}
+        testID={ENGINE_PAGE_SCROLLER}
+        style={styles.fill}
+        scrollEnabled={!locked}>
         {children}
       </ScrollView>
     );
@@ -58,6 +72,7 @@ const EnginePageScroller = ({ current, children }: EnginePageScrollerProps) => {
 
   const drag = Gesture.Pan()
     .withTestId(ENGINE_PAGE_SCROLL_GESTURE)
+    .enabled(!locked)
     .maxPointers(1)
     .activeOffsetY([-SCROLL_STARTS_AT, SCROLL_STARTS_AT])
     .failOffsetX([-SIDEWAYS_GIVES_UP_AT, SIDEWAYS_GIVES_UP_AT])

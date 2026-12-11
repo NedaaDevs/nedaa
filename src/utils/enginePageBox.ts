@@ -1,3 +1,4 @@
+import { PAGE_HEAD_LINE } from "@/constants/Quran";
 import { EnginePageSize, PageSide } from "@/enums/quranReader";
 import { ReaderLayoutMode, SPREAD_TOP_PAD, pagesOfSpread } from "@/utils/readerSpread";
 
@@ -5,10 +6,7 @@ import { ReaderLayoutMode, SPREAD_TOP_PAD, pagesOfSpread } from "@/utils/readerS
 export const ENGINE_PAGE_ASPECT = 550 / 345;
 
 // The running header: one line of surah and juz names, no rule.
-export const ENGINE_PAGE_HEADER = 22;
-
-// The size of the names' glyphs inside that line.
-export const ENGINE_PAGE_HEADER_GLYPH = 15;
+export const ENGINE_PAGE_HEADER = PAGE_HEAD_LINE;
 
 // The gap between the two pages of a spread: about one line of text from
 // ink to ink, so facing lines do not read on across it.
@@ -28,6 +26,11 @@ export const enginePageBox = (a: PagePlace): EnginePageBox => {
     a.mode === ReaderLayoutMode.PHONE ? slot : Math.min(slot, Math.floor(h / ENGINE_PAGE_ASPECT));
   return { w, h };
 };
+
+// The larger page is at least a tenth wider than the whole one: about one
+// step of type size, the least a reader sees at a glance. Under that, the
+// whole page is the only size.
+export const ENGINE_LARGER_MIN_GAIN = 1.1;
 
 // The page size a reader gets until they choose one.
 export const DEFAULT_ENGINE_PAGE_SIZE: EnginePageSize = EnginePageSize.LARGER;
@@ -61,7 +64,7 @@ export const enginePageFrame = (a: PagePlace & { size: EnginePageSize }): Engine
   const box = enginePageBox(a);
   const slot = Math.floor(a.slotWidth);
   const whole: EnginePageFrame = { view: box, shown: box };
-  if (box.w >= slot || box.w <= 0) return whole;
+  if (box.w <= 0 || slot < box.w * ENGINE_LARGER_MIN_GAIN) return whole;
   switch (a.size) {
     case EnginePageSize.WHOLE:
       return whole;
@@ -78,7 +81,7 @@ export const enginePageFrame = (a: PagePlace & { size: EnginePageSize }): Engine
 };
 
 // True where the larger page differs from the whole one: not on a phone, nor
-// on a screen whose page already spans its place.
+// on a screen whose page already spans its place or comes close to it.
 export const enginePageSizeApplies = (a: PagePlace): boolean => {
   const { view, shown } = enginePageFrame({ ...a, size: EnginePageSize.LARGER });
   return view.h > shown.h;
@@ -96,12 +99,13 @@ export type EngineFill = { fillHeight: true } | { fillHeight: false; lineSpacing
 // The first page that fills its box; pages 1 and 2 hold only a few lines.
 const FIRST_FILL_PAGE = 3;
 
+// Pages 1 and 2: a few centred lines, shown whole at every page size.
+export const isOpeningPage = (page: number): boolean => page < FIRST_FILL_PAGE;
+
 // Pages 1 and 2 would drift apart if filled, so they take an ordinary
 // page's spacing and sit centred.
 export const engineFillFor = (page: number, ordinarySpacing: number): EngineFill =>
-  page < FIRST_FILL_PAGE
-    ? { fillHeight: false, lineSpacing: ordinarySpacing }
-    : { fillHeight: true };
+  isOpeningPage(page) ? { fillHeight: false, lineSpacing: ordinarySpacing } : { fillHeight: true };
 
 export type PlacedPage = { page: number; side: PageSide };
 
@@ -113,9 +117,6 @@ export const unitPages = (unit: number, spread: boolean): PlacedPage[] =>
         side: i === 0 ? PageSide.RIGHT : PageSide.LEFT,
       }))
     : [{ page: unit, side: PageSide.SINGLE }];
-
-// Pages 1 and 2: a few centred lines, shown whole at every page size.
-export const isOpeningPage = (page: number): boolean => page < FIRST_FILL_PAGE;
 
 // The one page whose measured spacing pages 1 and 2 take: the first page of
 // the unit in hand that fills, or page 3 while the opening pages are in hand.

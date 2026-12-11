@@ -5,8 +5,12 @@ import { useTranslation } from "react-i18next";
 import { Text } from "@/components/ui/text";
 import { MushafVersion, QuranThemeType } from "@/enums/quran";
 import { PageHeadForm } from "@/enums/quranReader";
-import { QURAN_THEME_COLORS, quranBodyInk } from "@/constants/Quran";
-import { ENGINE_PAGE_HEADER, ENGINE_PAGE_HEADER_GLYPH } from "@/utils/enginePageBox";
+import {
+  PAGE_HEAD_LINE,
+  PAGE_HEAD_LINE_GLYPH,
+  QURAN_THEME_COLORS,
+  quranBodyInk,
+} from "@/constants/Quran";
 import { LARGE_DEVICE_MIN_DP } from "@/utils/readerSpread";
 import { headerJuzLabel } from "@/utils/juz";
 import {
@@ -46,8 +50,8 @@ export const PAGE_HEAD = "page-head";
 const GLYPHS = {
   [PageHeadForm.RULED]: { fontSize: 20, lineHeight: 30, juzLift: -2 },
   [PageHeadForm.LINE]: {
-    fontSize: ENGINE_PAGE_HEADER_GLYPH,
-    lineHeight: ENGINE_PAGE_HEADER,
+    fontSize: PAGE_HEAD_LINE_GLYPH,
+    lineHeight: PAGE_HEAD_LINE,
     juzLift: -1.5,
   },
 } as const;
@@ -81,20 +85,13 @@ const PageHeader = ({
   // text survives as the accessibility labels.
   const surahLig = surahNumber != null ? surahNameLigature(surahNumber, version) : null;
   const juzLig = juz ? juzNameLigature(juz) : null;
-  const surahText =
-    surahNumber != null
-      ? headerSurahLabel(surahNumber)
-      : surahName
-        ? `${t("quran.goto.surah")} ${surahName}`
-        : "";
-  const juzText = juz ? headerJuzLabel(juz) : "";
   const glyphs = GLYPHS[form];
 
   if (form === PageHeadForm.LINE) {
     return (
       <XStack
         testID={PAGE_HEAD}
-        height={ENGINE_PAGE_HEADER}
+        height={PAGE_HEAD_LINE}
         paddingHorizontal={inset}
         alignItems="flex-end"
         justifyContent="space-between"
@@ -103,6 +100,7 @@ const PageHeader = ({
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants">
         <Text
+          glyph
           style={{
             color: textColor,
             fontFamily: surahNameLigatureFont(version),
@@ -113,6 +111,7 @@ const PageHeader = ({
           {surahLig}
         </Text>
         <Text
+          glyph
           style={{
             color: textColor,
             fontFamily: JUZ_NAME_LIGATURE_FONT,
@@ -126,6 +125,14 @@ const PageHeader = ({
       </XStack>
     );
   }
+
+  const surahText =
+    surahNumber != null
+      ? headerSurahLabel(surahNumber)
+      : surahName
+        ? `${t("quran.goto.surah")} ${surahName}`
+        : "";
+  const juzText = juz ? headerJuzLabel(juz) : "";
 
   return (
     <YStack

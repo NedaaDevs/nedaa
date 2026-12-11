@@ -25,6 +25,8 @@ jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
 }));
 
 // The hook reads the device kind from the platform.
+const realOS = Platform.OS;
+const realIsPad = Object.getOwnPropertyDescriptor(Platform, "isPad");
 const onDevice = (isPad: boolean) => {
   Platform.OS = PlatformType.IOS;
   Object.defineProperty(Platform, "isPad", { configurable: true, get: () => isPad });
@@ -38,6 +40,9 @@ const layoutIn = async (width: number, height: number, isPad = false) => {
 
 afterEach(() => {
   useQuranStore.setState({ spreadPreference: SpreadPreference.AUTO });
+  Platform.OS = realOS;
+  if (realIsPad) Object.defineProperty(Platform, "isPad", realIsPad);
+  else Reflect.deleteProperty(Platform, "isPad");
 });
 
 describe("useEngineReaderLayout", () => {
@@ -69,7 +74,7 @@ describe("useEngineReaderLayout", () => {
 
   it("ignores a stored two-page On where it would pair the pages", async () => {
     useQuranStore.setState({ spreadPreference: SpreadPreference.ON });
-    // The automatic choice keeps one page here; a read preference would pair them.
+    // The automatic choice keeps one page here; the stored preference would pair them.
     expect((await layoutIn(1133, 744, false)).mode).toBe(ReaderLayoutMode.SINGLE);
   });
 });

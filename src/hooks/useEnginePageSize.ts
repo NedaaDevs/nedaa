@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { EnginePageSize } from "@/enums/quranReader";
 import { useEngineReaderLayout } from "@/hooks/useEngineReaderLayout";
 import type { Frame } from "@/hooks/useMeasuredFrame";
-import { useQuranReaderStore } from "@/stores/quranReader";
+import { useQuranReaderHydrated, useQuranReaderStore } from "@/stores/quranReader";
 import {
   DEFAULT_ENGINE_PAGE_SIZE,
   enginePagePlace,
@@ -28,7 +28,14 @@ export const useEnginePageSizeOffered = (frame?: Frame | null): boolean => {
   );
 };
 
+// The size a stored pick stands for: the default until the reader picks.
+export const enginePageSizeOf = (stored: EnginePageSize | null): EnginePageSize =>
+  stored ?? DEFAULT_ENGINE_PAGE_SIZE;
+
 export type EnginePageSizeChoice = {
+  // False until the stored pick is read: the pages wait, so a stored size
+  // never shows as the default first.
+  ready: boolean;
   // The size the pages take now: the stored pick, or the one being tried.
   pageSize: EnginePageSize;
   // True while the reader has yet to pick on a screen that offers the choice.
@@ -48,14 +55,16 @@ export const useEnginePageSize = (
   const stored = useQuranReaderStore((state) => state.pageSize);
   const store = useQuranReaderStore((state) => state.setPageSize);
   const offered = useEnginePageSizeOffered(frame);
+  const ready = useQuranReaderHydrated();
   const [tried, setTried] = useState<EnginePageSize | null>(null);
   const [asked, setAsked] = useState(false);
 
-  const asking = frame !== null && offered && !asked && (ask || stored === null);
-  const fallback = stored ?? DEFAULT_ENGINE_PAGE_SIZE;
+  const asking = ready && frame !== null && offered && !asked && (ask || stored === null);
+  const fallback = enginePageSizeOf(stored);
   const pageSize = asking ? (tried ?? fallback) : fallback;
 
   return {
+    ready,
     pageSize,
     asking,
     tryOut: setTried,

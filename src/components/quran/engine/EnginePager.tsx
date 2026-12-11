@@ -100,6 +100,16 @@ const EnginePager = ({
     (next: number) => setMeasured((prev) => (boxKey in prev ? prev : { ...prev, [boxKey]: next })),
     [boxKey]
   );
+  // The pages zoomed in: their unit's scroll waits while a finger pans them.
+  const [zoomed, setZoomed] = useState<number[]>([]);
+  const handleZoomed = useCallback(
+    (p: number, on: boolean) =>
+      setZoomed((prev) => {
+        if (on === prev.includes(p)) return prev;
+        return on ? [...prev, p] : prev.filter((other) => other !== p);
+      }),
+    []
+  );
   const total = isSpread ? TOTAL_SPREADS : TOTAL_PAGES;
   // The page that measures stays mounted while the opening pages are in hand.
   const sourceUnit = isSpread ? spreadOf(sourcePage) : sourcePage;
@@ -138,6 +148,7 @@ const EnginePager = ({
             onTap={current ? onTap : undefined}
             onPageLoad={onPageLoad}
             onDressChanged={p === page ? onDressChanged : undefined}
+            onZoomed={scrolls ? handleZoomed : undefined}
             {...look}
           />
         ));
@@ -167,7 +178,9 @@ const EnginePager = ({
                     />
                   ))}
                 </View>
-                <EnginePageScroller current={current}>
+                <EnginePageScroller
+                  current={current}
+                  locked={placed.some(({ page: p }) => zoomed.includes(p))}>
                   <View style={row}>{pages}</View>
                 </EnginePageScroller>
               </>

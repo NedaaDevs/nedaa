@@ -3109,6 +3109,7 @@
   "quran.engine.pageSize.done": "Done",
   "quran.engine.pageSize.label": "Page size",
   "quran.engine.pageSize.larger": "Larger page",
+  "quran.engine.pageSize.spoken": "You can choose the page size at the bottom of the page.",
   "quran.engine.pageSize.whole": "Whole page",
   "quran.engine.saved": "Pages saved · {{size}}"
 }

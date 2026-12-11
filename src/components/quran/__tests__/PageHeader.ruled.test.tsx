@@ -3,7 +3,9 @@ import { StyleSheet } from "react-native";
 
 import PageHeader from "@/components/quran/PageHeader";
 import { MushafVersion, QuranTheme } from "@/enums/quran";
+import { AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
+import { useAppStore } from "@/stores/app";
 import { renderWithTheme } from "@/test-helpers/theme";
 
 const mockWindow = { width: 430, height: 932 };
@@ -47,22 +49,28 @@ const drawn = (node: Rendered): Drawn => {
 // The head is the one child of the theme wrapper.
 const head = () => drawn(screen.toJSON() as unknown as Rendered).children?.[0];
 
-// Only a phone draws the hairline rule.
+// Every value below is written out, never imported from the code under test:
+// this suite holds the old reader's head still, so a changed constant fails it.
+
+// Only a phone draws the hairline rule, held either way.
 const WINDOWS = [
   { device: "phone", width: 430, height: 932, ruled: true },
+  { device: "phone sideways", width: 932, height: 430, ruled: true },
   { device: "iPad upright", width: 834, height: 1210, ruled: false },
   { device: "iPad sideways", width: 1210, height: 834, ruled: false },
 ] as const;
 // The glyphs are the mushaf's in every language; only the spoken labels change.
 const LANGUAGES = [
   {
-    language: "en",
+    language: AppLocale.EN,
+    direction: "ltr",
     spoken: "Page , Surah Al Imran, Juz 4",
     surah: "Surah Ali 'Imran",
     juz: "Part 4",
   },
   {
-    language: "ar",
+    language: AppLocale.AR,
+    direction: "rtl",
     spoken: "صفحة ، سورة Al Imran، الجزء ٤",
     surah: "سُورَةُ آلِ عِمْرَانَ",
     juz: "الجُزْءُ الرَّابِعُ",
@@ -81,15 +89,21 @@ const STATES = WINDOWS.flatMap((w) =>
 );
 type State = (typeof STATES)[number];
 
-const glyph = (ink: string, fontFamily: string, label: string, text: string, lift?: number) => ({
+const glyph = (
+  s: State,
+  fontFamily: string,
+  label: string,
+  text: string,
+  lift?: number
+): Drawn => ({
   type: "Text",
   style: {
-    color: ink,
+    color: s.ink,
     fontFamily,
     fontWeight: "400",
     fontSize: 20,
     lineHeight: 30,
-    writingDirection: "ltr",
+    writingDirection: s.direction,
     includeFontPadding: false,
     ...(lift === undefined ? {} : { transform: [{ translateY: lift }] }),
   },
@@ -124,8 +138,8 @@ const ruledHead = (s: State): Drawn => ({
             direction: "ltr",
           },
           children: [
-            glyph(s.ink, "SurahNames-v4", s.surah, "surah003 surah-icon"),
-            glyph(s.ink, "QuranCommon", s.juz, "juz004", -2),
+            glyph(s, "SurahNames-v4", s.surah, "surah003 surah-icon"),
+            glyph(s, "QuranCommon", s.juz, "juz004", -2),
           ],
         },
       ],
@@ -141,12 +155,18 @@ const ruledHead = (s: State): Drawn => ({
   ],
 });
 
-afterAll(() => i18n.changeLanguage("en"));
+// The app's language: the spoken labels and each glyph's writing direction.
+const speak = async (language: AppLocale) => {
+  useAppStore.setState({ locale: language });
+  await i18n.changeLanguage(language);
+};
+
+afterAll(() => speak(AppLocale.EN));
 
 describe("PageHeader, the ruled head a page gets unasked", () => {
   it.each(STATES)("$device, $language, $name", async (s) => {
     Object.assign(mockWindow, { width: s.width, height: s.height });
-    await i18n.changeLanguage(s.language);
+    await speak(s.language);
     await renderWithTheme(
       <PageHeader
         surahName="Al Imran"
@@ -157,5 +177,60 @@ describe("PageHeader, the ruled head a page gets unasked", () => {
       />
     );
     expect(head()).toEqual(ruledHead(s));
+  });
+
+  it("moves down by the top inset a flush page gives it", async () => {
+    Object.assign(mockWindow, { width: 430, height: 932 });
+    await speak(AppLocale.EN);
+    await renderWithTheme(
+      <PageHeader
+        surahName="Al Imran"
+        surahNumber={3}
+        juz={4}
+        version={MushafVersion.V4}
+        quranTheme={QuranTheme.LIGHT}
+        topInset={47}
+      />
+    );
+    const flush = ruledHead(STATES[0]);
+    expect(head()).toEqual({ ...flush, style: { ...flush.style, marginTop: 47 } });
+  });
+
+  // A page still downloading: no surah number and no juz, so no glyphs.
+  it("draws no glyphs and keeps the surah's spoken name while the page has no numbers", async () => {
+    Object.assign(mockWindow, { width: 430, height: 932 });
+    await speak(AppLocale.EN);
+    await renderWithTheme(
+      <PageHeader
+        surahName="Al Imran"
+        juz={null}
+        version={MushafVersion.V4}
+        quranTheme={QuranTheme.LIGHT}
+      />
+    );
+    const plain = (label: string) => ({
+      type: "Text",
+      style: {
+        color: "#1A1A1A",
+        fontWeight: "400",
+        fontSize: 14,
+        writingDirection: "ltr",
+        includeFontPadding: false,
+      },
+      label,
+    });
+    const full = ruledHead(STATES[0]);
+    const row = full.children![0].children![0];
+    expect(head()).toEqual({
+      ...full,
+      label: "Page , Surah Al Imran, Juz ",
+      children: [
+        {
+          ...full.children![0],
+          children: [{ ...row, children: [plain("Surah Al Imran"), plain("")] }],
+        },
+        full.children![1],
+      ],
+    });
   });
 });

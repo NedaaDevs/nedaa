@@ -151,7 +151,7 @@ const EngineReaderBody = ({
   if (surface === ReaderSurface.ENGINE) {
     return (
       <VStack flex={1} onLayout={measureFrame} testID={ENGINE_READER_PART.FRAME}>
-        {frame && (
+        {frame && size.ready && (
           <EnginePager
             page={page}
             layout={layout}

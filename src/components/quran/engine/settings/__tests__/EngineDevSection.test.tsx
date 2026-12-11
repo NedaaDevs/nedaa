@@ -29,6 +29,7 @@ jest.mock("@/hooks/useEngineData", () => ({
 
 let mockOffered = true;
 jest.mock("@/hooks/useEnginePageSize", () => ({
+  ...jest.requireActual("@/hooks/useEnginePageSize"),
   useEnginePageSizeOffered: () => mockOffered,
 }));
 
@@ -63,7 +64,7 @@ describe("EngineDevSection page size", () => {
 
   it("stores the size the reader picks", async () => {
     await renderWithTheme(<EngineDevSection chrome={chrome} />);
-    await userEvent.press(radio("quran.engine.pageSize.whole")!);
+    await userEvent.press(screen.getByRole("radio", { name: t("quran.engine.pageSize.whole") }));
     expect(store.getState().pageSize).toBe(EnginePageSize.WHOLE);
     expect(radio("quran.engine.pageSize.whole")).toBeSelected();
   });

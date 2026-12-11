@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+import { AccessibilityInfo } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -37,6 +39,12 @@ const EnginePageSizeChoice = ({ value, onChange, onConfirm }: EnginePageSizeChoi
   const insets = useSafeAreaInsets();
   const shadow = ELEVATION[ELEVATION_LEVEL.E2].boxShadow[useBrightness()] ?? undefined;
   const done = t("quran.engine.pageSize.done");
+
+  // The card sits after the page in a screen reader's order, so it is spoken
+  // once as it opens.
+  useEffect(() => {
+    AccessibilityInfo.announceForAccessibility(t("quran.engine.pageSize.spoken"));
+  }, [t]);
 
   return (
     <VStack

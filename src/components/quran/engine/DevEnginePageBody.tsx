@@ -173,7 +173,7 @@ const DevEnginePageBody = () => {
   return (
     <EnginePaperFrame color={colors.paperColor}>
       <VStack flex={1} onLayout={onFrameLayout}>
-        {frame && (
+        {frame && choice.ready && (
           <EnginePager
             page={page}
             layout={layout}

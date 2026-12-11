@@ -9,9 +9,8 @@ import { Section, Segmented, SettingRow } from "@/components/quran/settings/Sett
 import { Switch } from "@/components/ui/switch";
 import type { QuranChromeColors } from "@/hooks/useQuranChromeColors";
 import { useEngineData } from "@/hooks/useEngineData";
-import { useEnginePageSizeOffered } from "@/hooks/useEnginePageSize";
+import { enginePageSizeOf, useEnginePageSizeOffered } from "@/hooks/useEnginePageSize";
 import { useQuranReaderStore } from "@/stores/quranReader";
-import { DEFAULT_ENGINE_PAGE_SIZE } from "@/utils/enginePageBox";
 
 const EngineDataRow = () => {
   const data = useEngineData();
@@ -46,7 +45,7 @@ const PageSizeRow = ({ chrome }: { chrome: QuranChromeColors }) => {
           value,
           label: t(ENGINE_PAGE_SIZE_LABEL[value]),
         }))}
-        selected={stored ?? DEFAULT_ENGINE_PAGE_SIZE}
+        selected={enginePageSizeOf(stored)}
         onSelect={setPageSize}
         chrome={chrome}
         label={label}

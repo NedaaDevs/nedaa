@@ -1,4 +1,5 @@
 import Storage from "expo-sqlite/kv-store";
+import { useSyncExternalStore } from "react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
@@ -31,3 +32,10 @@ export const useQuranReaderStore = create<QuranReaderState>()(
     }
   )
 );
+
+// False until the stored settings are read; the defaults stand in till then.
+export const useQuranReaderHydrated = (): boolean =>
+  useSyncExternalStore(
+    useQuranReaderStore.persist.onFinishHydration,
+    useQuranReaderStore.persist.hasHydrated
+  );
