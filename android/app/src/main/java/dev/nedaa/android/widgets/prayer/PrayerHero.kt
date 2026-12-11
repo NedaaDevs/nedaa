@@ -61,6 +61,12 @@ object PrayerHero {
     // second reads 1:00:00, wider than 59:59. The window opens one second in.
     private const val COUNTDOWN_OPENS_MS = COUNTDOWN_MS - 1_000
 
+    // A redraw lands 1.0 to 1.4 s after its alarm, so a count's end redraws early.
+    const val EDGE_LEAD_MS = 2_000L
+
+    // A count-up whose start is over half a second ahead of the clock reads -00:01.
+    private const val COUNT_UP_SLACK_MS = 499L
+
     /**
      * Count up for 30 min after a prayer, from its athan instant; in Ramadan, down to Imsak in
      * its last hour; down in a prayer's last hour; else its time. Imsak never counts up.
@@ -87,7 +93,8 @@ object PrayerHero {
         }
     }
 
-    /** The redraws a ticking figure needs to change mode on time, the athan instant included. */
+    // The redraws that change the figure's mode on time. A count's end redraws early;
+    // the athan redraws again on time to set its count-up's start exactly.
     fun redraws(
         previous: PrayerData?,
         next: PrayerData,
@@ -97,12 +104,27 @@ object PrayerHero {
         if (!ticking) emptyList()
         else listOfNotNull(
             next.time.time - COUNTDOWN_OPENS_MS,
+            next.time.time - EDGE_LEAD_MS,
             next.time.time,
             next.time.time + COUNT_UP_MS,
             previous?.let { it.time.time + COUNT_UP_MS },
             imsak?.let { it.time.time - COUNTDOWN_OPENS_MS },
-            imsak?.time?.time,
+            imsak?.let { it.time.time - EDGE_LEAD_MS },
         )
+
+    /** Where each count ends: the next athan, and Imsak in Ramadan. */
+    fun ends(rows: PrayerRows?, imsak: PrayerData?, ticking: Boolean): List<Long> =
+        if (!ticking || rows == null) emptyList() else listOfNotNull(rows.next.time.time, imsak?.time?.time)
+
+    /** A count's end at most [EDGE_LEAD_MS] after [now], else [now]. */
+    fun drawnAt(now: Long, ends: List<Long>): Long =
+        ends.filter { it > now && it - now <= EDGE_LEAD_MS }.minOrNull() ?: now
+
+    // The Chronometer's target against the wall [clock]; a count-up drawn early
+    // starts no more than its slack ahead, so it never reads negative.
+    fun tickerTarget(hero: Hero, clock: Long): Long =
+        if (hero.mode == HeroMode.COUNT_UP) minOf(hero.prayer.time.time, clock + COUNT_UP_SLACK_MS)
+        else hero.prayer.time.time
 
     /** The redraws for the widget's [rows]; none without times. */
     fun ticks(rows: PrayerRows?, imsak: PrayerData?, ticking: Boolean): List<Long> =

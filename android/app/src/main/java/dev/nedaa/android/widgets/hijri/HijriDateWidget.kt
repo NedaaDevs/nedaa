@@ -6,12 +6,10 @@ import android.icu.util.IslamicCalendar
 import android.util.Log
 import androidx.glance.GlanceId
 import androidx.glance.LocalSize
-import androidx.glance.LocalState
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.provideContent
-import androidx.glance.appwidget.updateAll
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -25,7 +23,9 @@ import dev.nedaa.android.widgets.common.WidgetBoundaries
 import dev.nedaa.android.widgets.common.WidgetConfig
 import dev.nedaa.android.widgets.common.WidgetLanguage
 import dev.nedaa.android.widgets.common.WidgetPlacement
+import dev.nedaa.android.widgets.common.WidgetRedraw
 import dev.nedaa.android.widgets.common.WidgetSnapshot
+import dev.nedaa.android.widgets.common.redrawStamp
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -114,11 +114,9 @@ class HijriDateWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
-            // Observe update events so the reads below rerun in a warm session.
-            LocalState.current
+            val now = WidgetRedraw.drawnAt(redrawStamp(), System.currentTimeMillis())
             val config = WidgetConfig.get(context)
             val local = config.localized(context)
-            val now = System.currentTimeMillis()
             val data = HijriWidgetData(
                 label = hijriTodayLabel(local, config),
                 weekday = format(config, "EEEE", now),
@@ -189,7 +187,7 @@ class HijriDateWorker(
     override suspend fun doWork(): Result {
         return try {
             WorkManager.getInstance(context).cancelUniqueWork(LEGACY_WORK_NAME)
-            val wait = WidgetBoundaries.redrawThenWait(System::currentTimeMillis, { HijriDateWidget().updateAll(context) }) {
+            val wait = WidgetBoundaries.redrawThenWait(System::currentTimeMillis, { WidgetRedraw.all(context, HijriDateWidget(), it) }) {
                 it + SkyRedraw.delay(context, WidgetConfig.get(context), it)
             }
             scheduleUpdate(context, wait)

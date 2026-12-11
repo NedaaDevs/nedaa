@@ -25,6 +25,9 @@ class PrayerTicksTest {
 
     private fun hero(now: Long) = rows(now)?.let { PrayerHero.pick(now, it.previous, it.next, ticking = true) }
 
+    // A redraw at [now] draws a count's end when it is inside the lead.
+    private fun drawn(now: Long) = hero(PrayerHero.drawnAt(now, PrayerHero.ends(rows(now), null, ticking = true)))
+
     @Test
     fun `Isha's count-up runs past midnight and stops at its 30 minutes`() {
         val isha = days[0].last()
@@ -42,10 +45,10 @@ class PrayerTicksTest {
             val r = rows(now)!!
             val nextRedraw = PrayerHero.ticks(r, null, ticking = true).filter { it > now }.min()
             // Second by second up to that redraw, the figure stays what was drawn at now.
-            val drawn = hero(now)
+            val drawn = drawn(now)
             var t = now + 1_000
             while (t < nextRedraw) {
-                assertEquals("drawn at $now, changed by $t", drawn, hero(t))
+                assertEquals("drawn at $now, changed by $t", drawn, drawn(t))
                 t += 1_000
             }
             now = nextRedraw

@@ -16,12 +16,12 @@ object WidgetBoundaries {
             ?: (now + FALLBACK_MS)
 
     /**
-     * Reads [clock] once, before [redraw], and returns the wait from that instant to the
+     * Reads [clock] once, redraws for that instant, and returns the wait from it to the
      * redraw [next] picks for it. A later read could pass a boundary the redraw missed.
      */
-    suspend fun redrawThenWait(clock: () -> Long, redraw: suspend () -> Unit, next: (Long) -> Long): Long {
+    suspend fun redrawThenWait(clock: () -> Long, redraw: suspend (Long) -> Unit, next: (Long) -> Long): Long {
         val now = clock()
-        redraw()
+        redraw(now)
         return next(now) - now
     }
 

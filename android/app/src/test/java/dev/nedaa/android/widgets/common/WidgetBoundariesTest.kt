@@ -148,8 +148,12 @@ class WidgetBoundariesTest {
         var reads = 0
         val clock = { if (reads++ == 0) fajr - 1 else fajr + 5 }
         var drawnAt = -1L
-        val wait = runBlocking { WidgetBoundaries.redrawThenWait(clock, { drawnAt = clock() }, next) }
+        var drawnFor = -1L
+        val wait = runBlocking {
+            WidgetBoundaries.redrawThenWait(clock, { drawnFor = it; drawnAt = clock() }, next)
+        }
         assertEquals(fajr + 5, drawnAt)
+        assertEquals(fajr - 1, drawnFor)
         assertEquals(next(fajr - 1) - (fajr - 1), wait)
         assertTrue("waits past Fajr's lead, not until Asr", fajr - 1 + wait < asr)
     }
