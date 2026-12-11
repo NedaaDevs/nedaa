@@ -55,6 +55,8 @@ const NIGHT_FOR: Record<Theme, NightMode> = { light: NIGHT.NO, dark: NIGHT.YES }
 // A release build polls the view tree for the token's marker; its log is
 // read only until the router's line says whether the flag is on.
 const POLL_MS = 500;
+// A failed dump's warning keeps this many of its lines.
+const ONE_LINE_PARTS = 3;
 const DEMO_ON = "1";
 // A cold bundle from Metro can take minutes on a loaded machine.
 const BUNDLE_TIMEOUT_MS = 300_000;
@@ -187,12 +189,13 @@ export const createAndroidDriver = ({
     throw new Error(`${what} covers the screen on ${target.name}; no still saved`);
   };
 
-  // Output that may span lines, as one line for a warning.
+  // Output that may span lines, as one line for a warning: its first lines.
   const oneLine = (text: string): string =>
     text
       .split("\n")
       .map((part) => part.trim())
       .filter(Boolean)
+      .slice(0, ONE_LINE_PARTS)
       .join(" / ");
 
   // The view dump's text, or why there is none, as uiautomator can print an

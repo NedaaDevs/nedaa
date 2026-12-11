@@ -782,6 +782,15 @@ describe("screenshot", () => {
     ]);
   });
 
+  test("keeps only the first three lines of a long dump error", async () => {
+    const { driver, warnings } = driverWith({
+      [line(ADB.dumpViews)]: new Error("one\ntwo\nthree\nfour\nfive"),
+      [line(ADB.screencap)]: PNG.toString("latin1"),
+    });
+    await driver.screenshot(TARGET, "/out/qibla.png");
+    expect(warnings[0]).toContain("sheet check (one / two / three)");
+  });
+
   test("names a reason when the dump fails with no message", async () => {
     const { driver, warnings } = driverWith({
       [line(ADB.dumpViews)]: new Error(""),

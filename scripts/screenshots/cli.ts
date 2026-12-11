@@ -74,7 +74,7 @@ export const pickSeconds = (
 ): number => {
   if (value === undefined) return fallbackMs;
   if (!/^[1-9]\d*$/.test(value)) {
-    throw new Error(`--${name} takes a whole number of seconds, not "${value}"`);
+    throw new Error(`--${name} takes a positive whole number of seconds, not "${value}"`);
   }
   const ms = Number(value) * 1000;
   if (!Number.isSafeInteger(ms)) {

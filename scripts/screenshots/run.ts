@@ -336,7 +336,7 @@ export const captureFilm = async (opts: {
   const { driver, shot, request, target, out, readyTimeoutMs = READY_TIMEOUT_MS } = opts;
   if (driver.startRecording === undefined || driver.waitUntilStepsDone === undefined) {
     throw new Error(
-      `films are not supported on ${target.platform}: ${shot.id} is a film; take stills only there`
+      `the ${target.platform} driver cannot record: ${shot.id} is a film; take stills only with it`
     );
   }
   mkdirSync(path.dirname(out), { recursive: true });
@@ -365,6 +365,26 @@ export const captureFilm = async (opts: {
   }
 };
 
+/**
+ * The shots a driver takes. One that cannot record skips the films of an
+ * every-shot run, and refuses a film asked for by id or a run left empty.
+ */
+export const shotsForDriver = (
+  shots: readonly Shot[],
+  driver: CaptureDriver,
+  asked?: readonly string[]
+) => {
+  const records = driver.startRecording !== undefined && driver.waitUntilStepsDone !== undefined;
+  const taken = records ? shots : shots.filter((shot) => !isFilm(shot));
+  const skipped = records ? [] : shots.filter(isFilm).map((shot) => shot.id);
+  const refused = skipped.filter((id) => asked?.includes(id));
+  if (refused.length > 0) {
+    throw new Error(`this driver cannot record ${refused.join(", ")}; ask for stills only`);
+  }
+  if (taken.length === 0) throw new Error("no shot is left for this driver");
+  return { taken, skipped };
+};
+
 // Takes each shot asked, still or film, in each locale and theme, on each
 // device, through the native driver. A pinned shot runs in its own theme only.
 const runShots = async (sel: Selection, only: readonly string[] | undefined) => {
@@ -376,12 +396,17 @@ const runShots = async (sel: Selection, only: readonly string[] | undefined) => 
   if (makeNative === undefined) throw new Error(`no native driver for ${sel.platform} yet`);
   const failures: string[] = [];
   for (const device of resolveAll(sel)) {
-    const target = startTarget(device.target);
     const driver = makeNative({ devServer: sel.devServer, display: sel.display });
+    // Checked before the device starts, so a refused run boots nothing.
+    const { taken: shotsHere, skipped } = shotsForDriver(shots, driver, only);
+    if (skipped.length > 0) {
+      console.log(`[shots] ${device.id}: this driver cannot record; skipped ${skipped.join(", ")}`);
+    }
+    const target = startTarget(device.target);
     const finish = restoreDevice(driver, target);
     try {
       for (const locale of sel.locales) {
-        for (const { theme, shots: taken } of shotsByTheme(shots, sel.themes)) {
+        for (const { theme, shots: taken } of shotsByTheme(shotsHere, sel.themes)) {
           await driver.prepare(target, { locale, theme });
           for (const shot of taken) {
             const where = { platform: sel.platform, locale, theme, device: device.id };
@@ -636,7 +661,7 @@ Commands:
   frame             a framed device for the website, from raws
   feature-graphic   Google Play's 1024x500 banner
   shots             the stills and films in shots.ts, through the native driver;
-                    Android takes stills only: films are not supported there
+                    a driver that cannot record (Android) skips the films
 
 Flags (each list takes a comma list or "all"):
   --platform=ios|android         default ios
@@ -649,7 +674,7 @@ Flags (each list takes a comma list or "all"):
   --driver=native|maestro        raw: the platform's own tools (default) or Maestro
   --dev-server=<url>             raw: a development build's Metro, e.g. http://localhost:8081
   --display=<name>               raw: one screen of a two-screen simulator (LCD, LCD-1)
-  --ready-timeout=<seconds>      how long each capture waits for the app (default 120)
+  --ready-timeout=<seconds>      how long each capture waits for the app (default ${READY_TIMEOUT_MS / 1000})
   --only=<ids>                   shots: the shot ids to take (default every shot)`;
 
 const DEFAULT_LOCALES: Record<Command, readonly Locale[]> = {

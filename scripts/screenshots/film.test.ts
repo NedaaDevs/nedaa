@@ -6,31 +6,38 @@ import path from "node:path";
 import { createAndroidDriver } from "./capture/android";
 import type { CaptureDriver } from "./capture/driver";
 import { PLATFORM, type Target } from "./devices";
-import { captureFilm } from "./run";
-import { SHOTS, type Shot } from "./shots";
+import { captureFilm, shotsForDriver } from "./run";
+import { SHOTS, isFilm, parseShots, type Shot } from "./shots";
 
 const found = SHOTS.find((s) => s.id === "prayer-countdown")!;
 const shot: Shot = { ...found, steps: found.steps ?? [] };
 const target = { platform: "ios", serial: "sim-1", device: "store-captures-2" } as never;
 const request = { screen: shot.screen, locale: "en", theme: "light", steps: [] } as never;
 
+// A driver that takes stills only.
+const stillsDriver: CaptureDriver = {
+  prepare: async () => {},
+  open: async () => {},
+  waitUntilReady: async () => {},
+  screenshot: async () => {},
+  restore: async () => {},
+};
+
 // A driver whose recording writes the file before stop fails, when asked to.
-const filmDriver = (fails: { steps?: boolean; stop?: boolean }): CaptureDriver =>
-  ({
-    open: async () => {},
-    waitUntilReady: async () => {},
-    waitUntilStepsDone: async () => {
-      if (fails.steps) {
-        throw new Error("prayer-countdown (prayer-times/en/light): the clock did not run");
-      }
+const filmDriver = (fails: { steps?: boolean; stop?: boolean }): CaptureDriver => ({
+  ...stillsDriver,
+  waitUntilStepsDone: async () => {
+    if (fails.steps) {
+      throw new Error("prayer-countdown (prayer-times/en/light): the clock did not run");
+    }
+  },
+  startRecording: async (_target, outPath) => ({
+    stop: async () => {
+      writeFileSync(outPath, "film");
+      if (fails.stop) throw new Error("the recorder did not stop");
     },
-    startRecording: async (_target: unknown, outPath: string) => ({
-      stop: async () => {
-        writeFileSync(outPath, "film");
-        if (fails.stop) throw new Error("the recorder did not stop");
-      },
-    }),
-  }) as unknown as CaptureDriver;
+  }),
+});
 
 const filmOut = () => path.join(mkdtempSync(path.join(tmpdir(), "film-")), "prayer-countdown.mp4");
 
@@ -87,9 +94,52 @@ describe("a film on Android", () => {
     const out = filmOut();
 
     await expect(captureFilm({ driver, shot, request, target: android, out })).rejects.toThrow(
-      "films are not supported on android: prayer-countdown is a film; take stills only there"
+      "the android driver cannot record: prayer-countdown is a film; take stills only with it"
     );
     expect(calls).toEqual([]);
     expect(existsSync(`${out}.new.mp4`)).toBe(false);
+  });
+});
+
+describe("the shots a driver takes", () => {
+  const all = parseShots(SHOTS);
+  const films = all.filter(isFilm).map((s) => s.id);
+
+  const stills = all.filter((s) => !isFilm(s)).map((s) => s.id);
+
+  test("skips every film on a driver that cannot record, and takes the stills", () => {
+    const { taken, skipped } = shotsForDriver(all, stillsDriver);
+
+    expect(films.length).toBeGreaterThan(0);
+    expect(skipped).toEqual(films);
+    expect(taken.map((s) => s.id)).toEqual(all.filter((s) => !isFilm(s)).map((s) => s.id));
+  });
+
+  test("takes every shot on a driver that records", () => {
+    const { taken, skipped } = shotsForDriver(all, filmDriver({}));
+
+    expect(taken).toEqual(all);
+    expect(skipped).toEqual([]);
+  });
+
+  test("refuses a film asked for by id on a driver that cannot record", () => {
+    const asked = [films[0], stills[0]];
+    const shots = all.filter((s) => asked.includes(s.id));
+
+    expect(() => shotsForDriver(shots, stillsDriver, asked)).toThrow(
+      `this driver cannot record ${films[0]}`
+    );
+  });
+
+  test("takes stills asked for by id on a driver that cannot record", () => {
+    const shots = all.filter((s) => s.id === stills[0]);
+
+    expect(shotsForDriver(shots, stillsDriver, [stills[0]]).taken).toEqual(shots);
+  });
+
+  test("refuses a run that leaves the driver no shot", () => {
+    expect(() => shotsForDriver(all.filter(isFilm), stillsDriver)).toThrow(
+      "no shot is left for this driver"
+    );
   });
 });

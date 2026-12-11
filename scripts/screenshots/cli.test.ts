@@ -71,13 +71,17 @@ describe("pickSeconds", () => {
 
   test("throws on a number too large to wait on", () => {
     for (const big of [`1${"0".repeat(306)}`, "9007199254741"]) {
-      expect(() => pickSeconds("ready-timeout", big, 120_000)).toThrow("--ready-timeout");
+      expect(() => pickSeconds("ready-timeout", big, 120_000)).toThrow(
+        "--ready-timeout is too large"
+      );
     }
   });
 
   test("throws on anything but a positive whole number", () => {
     for (const bad of ["0", "-5", "1.5", "ten", ""]) {
-      expect(() => pickSeconds("ready-timeout", bad, 120_000)).toThrow("--ready-timeout");
+      expect(() => pickSeconds("ready-timeout", bad, 120_000)).toThrow(
+        "--ready-timeout takes a positive whole number of seconds"
+      );
     }
   });
 });
