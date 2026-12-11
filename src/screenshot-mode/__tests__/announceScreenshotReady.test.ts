@@ -54,4 +54,17 @@ describe("announceScreenshotReady", () => {
     expect(log).toHaveBeenCalledWith(`${SCREENSHOT_READY_LOG} t-2 steps-done`);
     log.mockRestore();
   });
+
+  it("puts the shot's clock on the log line for a tool that reads only the log", () => {
+    const log = jest.spyOn(console, "log").mockImplementation(() => {});
+    announceScreenshotReady({
+      token: "t-3",
+      screen: "prayer-times",
+      locale: AppLocale.EN,
+      stage: SCREENSHOT_STAGE.READY,
+      clock: "10:46",
+    });
+    expect(log).toHaveBeenCalledWith(`${SCREENSHOT_READY_LOG} t-3 clock=10:46`);
+    log.mockRestore();
+  });
 });

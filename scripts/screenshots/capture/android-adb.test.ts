@@ -7,6 +7,7 @@ import {
   NIGHT,
   devLaunchUrl,
   hasReadyLine,
+  readyLineOf,
   hasReadyView,
   ADB_TIMEOUT_MS,
   adbTimeoutMs,
@@ -212,6 +213,11 @@ describe("hasReadyLine", () => {
 
   test("reads a line Windows-style endings left a carriage return on", () => {
     expect(hasReadyLine("[screenshot-ready] t1\r\n", "t1")).toBe(true);
+  });
+
+  test("finds a ready line that names the shot's clock", () => {
+    expect(hasReadyLine(log("[screenshot-ready] t1 clock=10:46"), "t1")).toBe(true);
+    expect(readyLineOf(log("[screenshot-ready] t1 clock=10:46"), "t1")?.clock).toBe("10:46");
   });
 });
 

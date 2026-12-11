@@ -11,6 +11,7 @@ import { AppLocale } from "@/enums/app";
 import type { Target } from "../devices.ts";
 import type { Locale } from "../locales.ts";
 import type { CaptureDriver, CaptureRequest, Recording } from "./driver.ts";
+import { PINNED_CLOCK, iosStatusTime } from "@/screenshot-mode/statusClock";
 
 const BUNDLE_ID = "dev.nedaa.app";
 // Expo's documented launch-URL flags for automation: no onboarding, no
@@ -107,15 +108,6 @@ const readSignal = (text: string | null): Signal | null => {
   }
 };
 
-// The status bar's time for a shot that names no clock.
-const PINNED_TIME = "9:41";
-
-// The shot names HH:mm; the iOS status bar shows h:mm.
-const statusTime = (clock: string) => {
-  const [hours = "0", minutes = "00"] = clock.split(":");
-  return `${Number(hours) % 12 || 12}:${minutes}`;
-};
-
 const ms = (value: number) => (value / 1000).toFixed(3).replace(/\.?0+$/, "");
 
 // A film's errors lead with its shot id, so a failed sweep says which shot.
@@ -188,7 +180,7 @@ export const createIosDriver = (io: IosIo = HOST_IO, opts: IosOptions = {}) => {
         serial,
         "override",
         "--time",
-        PINNED_TIME,
+        iosStatusTime(PINNED_CLOCK),
         "--batteryState",
         "charged",
         "--batteryLevel",
@@ -220,10 +212,10 @@ export const createIosDriver = (io: IosIo = HOST_IO, opts: IosOptions = {}) => {
     },
 
     // Any stage counts: a film may finish its steps before the first poll.
-    // A scenario shot names its clock, and the status bar shows it too.
+    // The status bar shows the clock the shot names.
     waitUntilReady: async ({ serial }, request, timeoutMs) => {
       const signal = await waitFor(serial, request, timeoutMs, "ready signal", () => true);
-      const time = signal.clock === undefined ? PINNED_TIME : statusTime(signal.clock);
+      const time = iosStatusTime(signal.clock ?? PINNED_CLOCK);
       await simctl("status_bar", serial, "override", "--time", time);
     },
 

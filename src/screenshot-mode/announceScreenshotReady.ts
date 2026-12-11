@@ -1,13 +1,12 @@
 import { File, Paths } from "expo-file-system";
 
 import {
-  SCREENSHOT_STAGE,
   SCREENSHOT_READY_FILE,
-  SCREENSHOT_READY_LOG,
   type ScreenshotLocale,
   type ScreenshotStage,
   type ScreenshotScreenKey,
 } from "@/constants/Screenshot";
+import { formatReadyLine } from "@/screenshot-mode/readyLine";
 import { writeFileSync } from "@/utils/writeFileSync";
 
 export type ScreenshotReady = {
@@ -17,7 +16,7 @@ export type ScreenshotReady = {
   stage: ScreenshotStage;
   // Why a film's steps stopped, with its shot's name.
   error?: string;
-  // A scenario shot's wall clock, HH:mm, for the capture tool's status bar.
+  // The shot's wall clock, HH:mm, for the capture tool's status bar.
   clock?: string;
 };
 
@@ -31,7 +30,5 @@ export const announceScreenshotReady = (ready: ScreenshotReady): void => {
     // The previous shot's file is still there; the write replaces it.
   }
   writeFileSync(file, JSON.stringify(ready));
-  // The ready line stays the token alone; a film's later stages name theirs.
-  const stage = ready.stage === SCREENSHOT_STAGE.READY ? "" : ` ${ready.stage}`;
-  console.log(`${SCREENSHOT_READY_LOG} ${ready.token}${stage}`);
+  console.log(formatReadyLine(ready));
 };
