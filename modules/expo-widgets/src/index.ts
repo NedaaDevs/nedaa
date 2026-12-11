@@ -80,6 +80,18 @@ export const setShowTimerEnabled = async (enabled: boolean): Promise<boolean> =>
   return NativeModule.setShowTimerEnabled(enabled);
 };
 
+// Whether widgets use the language chosen in the app instead of the phone's. Off unless turned on.
+export const isAppLanguageEnabled = (): boolean => {
+  if (Platform.OS !== "android" || !NativeModule) return false;
+  return NativeModule.isAppLanguageEnabled();
+};
+
+// Stores the choice and redraws every placed widget. Resolves false when it was not saved.
+export const setAppLanguageEnabled = async (enabled: boolean): Promise<boolean> => {
+  if (Platform.OS !== "android" || !NativeModule) return false;
+  return NativeModule.setAppLanguageEnabled(enabled);
+};
+
 // Resolves false when the system will not show the notification, so the caller can undo the
 // switch rather than leave it reading on with nothing in the shade.
 export const setPersistentNotificationEnabled = async (enabled: boolean): Promise<boolean> => {

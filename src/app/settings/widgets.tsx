@@ -44,6 +44,7 @@ import {
   Moon,
   CalendarRange,
   Timer,
+  Globe,
 } from "lucide-react-native";
 
 // Widget module
@@ -56,6 +57,8 @@ import {
   setPersistentNotificationEnabled,
   isShowTimerEnabled,
   setShowTimerEnabled,
+  isAppLanguageEnabled,
+  setAppLanguageEnabled,
   type WidgetType,
 } from "expo-widgets";
 import { PlatformType } from "@/enums/app";
@@ -323,6 +326,22 @@ const WidgetSettings = () => {
     [showTimerEnabled, t]
   );
 
+  const [appLanguageEnabled, setAppLanguageEnabledState] = useState(false);
+
+  const refreshAppLanguageState = useCallback(() => {
+    if (Platform.OS !== PlatformType.ANDROID) return;
+    setAppLanguageEnabledState(isAppLanguageEnabled());
+  }, []);
+
+  useFocusEffect(refreshAppLanguageState);
+
+  const handleAppLanguage = useCallback(async (enabled: boolean) => {
+    setAppLanguageEnabledState(enabled);
+    // A write that did not take leaves the stored value, so the switch shows that one.
+    const saved = await setAppLanguageEnabled(enabled).catch(() => false);
+    if (!saved) setAppLanguageEnabledState(isAppLanguageEnabled());
+  }, []);
+
   const handleBatteryOptimization = () => {
     awaitingBatteryGrant.current = true;
     requestDisableBatteryOptimization();
@@ -463,6 +482,18 @@ const WidgetSettings = () => {
                 accessibilityLabel={t("a11y.settings.widgets.persistentNotification")}
                 enabled={persistentNotificationEnabled}
                 onValueChange={handlePersistentNotification}
+              />
+            )}
+
+            {/* Widget language: the app's or the phone's (Android only) */}
+            {Platform.OS === PlatformType.ANDROID && (
+              <WidgetSwitchCard
+                icon={Globe}
+                title={t("settings.widgets.appLanguage")}
+                description={t("settings.widgets.appLanguageDesc")}
+                accessibilityLabel={t("a11y.settings.widgets.appLanguage")}
+                enabled={appLanguageEnabled}
+                onValueChange={handleAppLanguage}
               />
             )}
 
