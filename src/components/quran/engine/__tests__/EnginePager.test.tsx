@@ -2,7 +2,7 @@ import { act, screen, waitFor } from "@testing-library/react-native";
 import { useState, type ComponentProps } from "react";
 import { StyleSheet } from "react-native";
 
-import EnginePager from "@/components/quran/engine/EnginePager";
+import EnginePager, { ENGINE_PAGER_PART } from "@/components/quran/engine/EnginePager";
 import { MushafVersion, SpreadPreference } from "@/enums/quran";
 import { PageTone } from "@/enums/quranReader";
 import { qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
@@ -25,7 +25,7 @@ jest.mock("@/services/quran-engine/engineAtlas", () => ({
     return pageIndexFromAtlas(jest.requireActual("@/utils/__tests__/fixtures/engine/atlas.json"));
   },
 }));
-// Today's header and cartouche; this suite checks what each page hands them.
+// The header and the cartouche; this suite checks what each page hands them.
 jest.mock("@/components/quran/engine/EnginePageHead", () => {
   const { Text: MockText } = jest.requireActual("react-native");
   return {
@@ -140,7 +140,7 @@ describe("EnginePager on a phone", () => {
     expect(onPageChange).not.toHaveBeenCalled();
   });
 
-  it("sizes the page view between today's header and page number", async () => {
+  it("sizes the page view between the header and the page number", async () => {
     await renderPager(262);
     const box = enginePageBox({
       mode: ReaderLayoutMode.PHONE,
@@ -163,6 +163,8 @@ describe("EnginePager on a phone", () => {
   });
 
   it("gives pages 1 and 2 an ordinary page's spacing until the engine measures one", async () => {
+    // The engine has not answered.
+    qvpApi.layoutLineSpacingToFill.mockReturnValue(new Promise<number>(() => undefined));
     await renderPager(1);
     const box = enginePageBox({
       mode: ReaderLayoutMode.PHONE,
@@ -187,16 +189,29 @@ describe("EnginePager spacing for pages 1 and 2", () => {
   const settle = (ms: number, value: number) =>
     new Promise<number>((resolve) => setTimeout(() => resolve(value), ms));
 
-  it("takes it from the first ordinary page in hand, whichever page answers first", async () => {
-    // The other ordinary pages answer later with another figure.
-    qvpApi.layoutLineSpacingToFill.mockImplementation((page?: number) =>
-      page === 3 ? settle(0, 1.13) : settle(30, 1.2)
-    );
+  it("takes it from the one ordinary page that measures, the first of the unit in hand", async () => {
+    qvpApi.layoutLineSpacingToFill.mockImplementation(() => settle(0, 1.13));
     await renderPager(3, { frame: IPAD_LANDSCAPE });
     await waitFor(() => expect(viewOf(1).props.lineSpacing).toBe(1.13));
-    await act(() => settle(60, 0));
-    expect(viewOf(1).props.lineSpacing).toBe(1.13);
     expect(viewOf(2).props.lineSpacing).toBe(1.13);
+    expect(qvpApi.layoutLineSpacingToFill).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps page 3 mounted to measure while page 1 is in hand", async () => {
+    qvpApi.layoutLineSpacingToFill.mockResolvedValue(1.13);
+    await renderPager(1);
+    expect(mounted()).toEqual([1, 2, 3]);
+    expect(shown()).toEqual([1]);
+    await waitFor(() => expect(viewOf(1).props.lineSpacing).toBe(1.13));
+  });
+
+  it("does not measure again when the pager draws again in the same box", async () => {
+    qvpApi.layoutLineSpacingToFill.mockResolvedValue(1.13);
+    const { rerender } = await renderPager(10);
+    await waitFor(() => expect(qvpApi.layoutLineSpacingToFill).toHaveBeenCalledTimes(1));
+    // The reader draws again with a new callback; the page and its box are the same.
+    await act(async () => rerender(<Host start={10} frame={PHONE} onPageChange={jest.fn()} />));
+    expect(qvpApi.layoutLineSpacingToFill).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -204,7 +219,7 @@ describe("EnginePager on an iPad in landscape", () => {
   it.each([false, true])("shows the odd page on the right (RTL %s)", async (isRTL) => {
     await renderPager(42, { frame: IPAD_LANDSCAPE, isRTL });
     expect(shown()).toEqual([41, 42]);
-    const row = screen.getByTestId("engine-spread-21");
+    const row = screen.getByTestId(`${ENGINE_PAGER_PART.SPREAD}-21`);
     expect(StyleSheet.flatten(row.props.style)).toMatchObject({
       direction: "ltr",
       flexDirection: "row-reverse",
@@ -255,24 +270,25 @@ describe("EnginePager on an iPad in landscape", () => {
   });
 });
 
+const pagerProps = (overrides: Partial<PagerProps>): PagerProps => ({
+  page: 3,
+  frame: PHONE,
+  layout: layoutOf(overrides.frame ?? PHONE),
+  onPageChange: jest.fn(),
+  pageUri: uri,
+  wordsUri: uri,
+  colors: engineThemeFor({ tone: PageTone.NEDAA, scheme: "light" }),
+  dress: null,
+  version: MushafVersion.V4,
+  tone: PageTone.NEDAA,
+  scheme: "light",
+  ...overrides,
+});
+
 describe("EnginePager taps", () => {
   it("passes a tap on the page or a word to the reader", async () => {
     const onTap = jest.fn();
-    const props: PagerProps = {
-      page: 3,
-      frame: PHONE,
-      layout: layoutOf(PHONE),
-      onPageChange: jest.fn(),
-      pageUri: uri,
-      wordsUri: uri,
-      colors: engineThemeFor({ tone: PageTone.NEDAA, scheme: "light" }),
-      dress: null,
-      version: MushafVersion.V4,
-      tone: PageTone.NEDAA,
-      scheme: "light",
-      onTap,
-    };
-    await renderWithTheme(<EnginePager {...props} />);
+    await renderWithTheme(<EnginePager {...pagerProps({ onTap })} />);
     const view = screen.getByTestId("qvp-page-view");
     await act(async () => view.props.onEmptyTap());
     await act(async () => view.props.onWordTap({}));
@@ -283,21 +299,9 @@ describe("EnginePager taps", () => {
 describe("EnginePager page dress", () => {
   it("reports the dress of the saved page only, not its facing page", async () => {
     const onDressChanged = jest.fn();
-    const props: PagerProps = {
-      page: 42,
-      frame: IPAD_LANDSCAPE,
-      layout: layoutOf(IPAD_LANDSCAPE),
-      onPageChange: jest.fn(),
-      pageUri: uri,
-      wordsUri: uri,
-      colors: engineThemeFor({ tone: PageTone.NEDAA, scheme: "light" }),
-      dress: null,
-      version: MushafVersion.V4,
-      tone: PageTone.NEDAA,
-      scheme: "light",
-      onDressChanged,
-    };
-    await renderWithTheme(<EnginePager {...props} />);
+    await renderWithTheme(
+      <EnginePager {...pagerProps({ page: 42, frame: IPAD_LANDSCAPE, onDressChanged })} />
+    );
     expect(viewOf(41).props.onDressChanged).toBeUndefined();
     await act(async () => viewOf(42).props.onDressChanged({ info: null }));
     expect(onDressChanged).toHaveBeenCalledTimes(1);

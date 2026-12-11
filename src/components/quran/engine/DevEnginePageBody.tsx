@@ -18,6 +18,7 @@ import { usePrefersDarkReader } from "@/hooks/useResolvedQuranTheme";
 import { EngineData } from "@/services/quran-engine/engineData";
 import { readerDress } from "@/utils/engineDress";
 import { engineColorsFor, engineLookFor } from "@/utils/engineTheme";
+import { ReaderLayoutMode } from "@/utils/readerSpread";
 import { writeFileSync } from "@/utils/writeFileSync";
 import { TOTAL_PAGES } from "@/constants/Quran";
 
@@ -44,7 +45,7 @@ const now = () => performance.now();
 const nextFrame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
-// Developer builds: one engine page (?page=604&night=1&theme=dark);
+// Developer builds: engine pages from one page on (?page=604&night=1&theme=dark);
 // &bench=1&turns=80 times the turns into Documents/engine-bench.json.
 const DevEnginePageBody = () => {
   const params = useLocalSearchParams<{
@@ -125,7 +126,8 @@ const DevEnginePageBody = () => {
       for (let i = 0; i < turns && p < TOTAL_PAGES; i += 1) {
         await wait(BENCH_GAP_MS);
         const t0 = now();
-        p += 1;
+        // A spread turns two pages at a time; one step would stay on it.
+        p += layout.mode === ReaderLayoutMode.SPREAD ? 2 : 1;
         setPage(p);
         await nextFrame();
         await nextFrame();
@@ -136,7 +138,7 @@ const DevEnginePageBody = () => {
       writeFileSync(new File(Paths.document, "engine-bench.json"), json);
       console.log(`ENGINE_BENCH ${json}`);
     })();
-  }, [params.bench, params.turns, firstReady, start]);
+  }, [params.bench, params.turns, firstReady, start, layout.mode]);
 
   if (!installed) {
     return (

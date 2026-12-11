@@ -13,14 +13,10 @@ import { VStack } from "@/components/ui/vstack";
 import EnginePageHead from "@/components/quran/engine/EnginePageHead";
 import EnginePageHolder from "@/components/quran/engine/EnginePageHolder";
 import type { MushafVersion } from "@/enums/quran";
-import type { EngineScheme, PageTone } from "@/enums/quranReader";
+import type { EngineScheme, PageSide, PageTone } from "@/enums/quranReader";
 import { getEnginePageIndex } from "@/services/quran-engine/engineAtlas";
-import {
-  ENGINE_INK_INSET,
-  type EngineFill,
-  type EnginePageBox,
-  type PageSide,
-} from "@/utils/enginePageBox";
+import { ENGINE_INK_INSET, type EngineFill, type EnginePageBox } from "@/utils/enginePageBox";
+import { AppLogger } from "@/utils/appLogger";
 import { legacyThemeFor, type EngineThemeColors } from "@/utils/engineTheme";
 import { juzForPage } from "@/utils/juz";
 import { localizedSurahName } from "@/utils/surahName";
@@ -46,7 +42,9 @@ type EnginePageProps = {
   onDressChanged?: (info: DressInfo | null) => void;
 };
 
-// One engine page between today's running header and its cartouche.
+const log = AppLogger.create("quran-engine");
+
+// One engine page between its running header and its page-number band.
 const EnginePage = ({
   page,
   pageUri,
@@ -96,7 +94,10 @@ const EnginePage = ({
     api
       .layoutLineSpacingToFill()
       .then((spacing) => live && spacing >= 1 && onFillSpacing(spacing))
-      .catch(() => undefined);
+      // Pages 1 and 2 keep the estimated spacing; the failure is on record.
+      .catch((error: unknown) =>
+        log.w("Page", `Fill spacing not measured on page ${page}: ${String(error)}`)
+      );
     return () => {
       live = false;
     };
