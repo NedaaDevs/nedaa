@@ -78,4 +78,24 @@ class WidgetLanguageTest {
         assertEquals(TextAlign.Center, TextAlign.Center.readingOrder(mirrored = true))
         assertEquals(TextAlign.Start, TextAlign.Start.readingOrder(mirrored = false))
     }
+
+    @Test
+    fun `a phone language with missing widget strings shows the whole widget in English`() {
+        val c = WidgetConfig.fromSnapshot(snapshot("ur"), Locale("ur"), launcherRtl = true, stringsComplete = false)
+        assertEquals("en", c.locale.language)
+        assertFalse(c.rtl)
+        assertFalse(c.arabicNumerals)
+        // English rows on a right-to-left launcher are laid out reversed to read left to right.
+        assertTrue(c.mirrored)
+        assertNull(c.snapshotText("رمضان"))
+    }
+
+    @Test
+    fun `a phone language with every widget string keeps its own language`() {
+        val c = WidgetConfig.fromSnapshot(snapshot("ur"), Locale("ur"), launcherRtl = true, stringsComplete = true)
+        assertEquals("ur", c.locale.language)
+        assertTrue(c.rtl)
+        assertFalse(c.mirrored)
+        assertEquals("رمضان", c.snapshotText("رمضان"))
+    }
 }

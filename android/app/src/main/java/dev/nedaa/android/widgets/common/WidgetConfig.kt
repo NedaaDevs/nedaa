@@ -6,10 +6,14 @@ import android.content.res.Resources
 import android.os.Build
 import android.content.res.Configuration
 import android.view.View
+import dev.nedaa.android.R
 import java.util.Locale
 import java.util.TimeZone
 
-/** How a widget formats itself: strings, dates, digits and direction, in the phone's language. */
+/**
+ * How a widget formats itself: strings, dates, digits and direction. They follow the phone's
+ * language when its widget strings are complete, and English otherwise.
+ */
 data class WidgetConfig(
     /** The widget's language. Strings, dates and times resolve against it. */
     val locale: Locale,
@@ -73,16 +77,30 @@ data class WidgetConfig(
 
         internal fun isRtl(locale: Locale): Boolean = locale.language in RTL_LANGUAGES
 
-        fun get(context: Context): WidgetConfig =
-            fromSnapshot(WidgetSnapshot.load(context)?.config, phoneLocale(context), launcherRtl(context))
+        fun get(context: Context): WidgetConfig {
+            val phone = phoneLocale(context)
+            // Through Locale, so a marker "id" matches the "in" Android reports.
+            val marked = Locale.forLanguageTag(context.getString(R.string.widget_strings_language))
+            return fromSnapshot(
+                WidgetSnapshot.load(context)?.config,
+                phone,
+                launcherRtl(context),
+                stringsComplete = marked.language == phone.language,
+            )
+        }
 
-        /** [phone] is the widget's language; [launcherRtl] is the direction rows lay out in. */
+        /**
+         * [phone] is the widget's language when [stringsComplete] says its widget strings are
+         * all translated; otherwise the whole widget is English, so no row mixes two languages.
+         * [launcherRtl] is the direction rows lay out in.
+         */
         internal fun fromSnapshot(
             config: SnapshotConfig?,
             phone: Locale,
             launcherRtl: Boolean = isRtl(phone),
+            stringsComplete: Boolean = true,
         ): WidgetConfig {
-            val locale = phone
+            val locale = if (stringsComplete) phone else Locale.ENGLISH
             val useWestern = config?.useWesternNumerals ?: false
             val arabicNumerals = locale.language == "ar" && !useWestern
             val zone = config?.timezone?.takeIf { it.isNotEmpty() }?.let { TimeZone.getTimeZone(it) }
