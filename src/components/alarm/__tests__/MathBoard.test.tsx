@@ -11,6 +11,7 @@ import {
   WRONG_CARD_HOLD_MS,
 } from "@/constants/WakeTaskBoards";
 import i18n from "@/localization/i18n";
+import { pinScreenshotDraw } from "@/screenshot-mode/screenshotTaskRng";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { mathRound, type MathQuestion, type MathRound } from "@/utils/mathCards";
 import { seededRng } from "@/utils/rng";
@@ -203,6 +204,31 @@ describe("MathBoard", () => {
       });
 
       expect(onComplete).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("its draw with no rng given", () => {
+    afterEach(() => {
+      pinScreenshotDraw("qibla", null);
+      jest.restoreAllMocks();
+    });
+
+    it("asks a screenshot's pinned sum, never drawing at random", async () => {
+      pinScreenshotDraw("alarm-challenge", { drawSeed: SEED });
+      const random = jest.spyOn(Math, "random");
+      await renderWithTheme(<MathBoard difficulty={DIFFICULTY} onComplete={jest.fn()} />);
+      expect(screen.getByTestId(BOARD_PART.MATH_SUM)).toHaveProp(
+        "accessibilityLabel",
+        spoken(roundsFor(1)[0].question)
+      );
+      expect(random).not.toHaveBeenCalled();
+    });
+
+    it("draws at random when no shot pins it", async () => {
+      pinScreenshotDraw("qibla", null);
+      const random = jest.spyOn(Math, "random");
+      await renderWithTheme(<MathBoard difficulty={DIFFICULTY} onComplete={jest.fn()} />);
+      expect(random).toHaveBeenCalled();
     });
   });
 });
