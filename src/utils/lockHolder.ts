@@ -1,4 +1,8 @@
-import { LOCK_HOLD_STATUS, type LockHoldAction } from "@/constants/DevLockHold";
+import {
+  LOCK_HOLD_MAX_SECONDS,
+  LOCK_HOLD_STATUS,
+  type LockHoldAction,
+} from "@/constants/DevLockHold";
 
 export type LockHoldState =
   | { status: typeof LOCK_HOLD_STATUS.IDLE }
@@ -62,7 +66,7 @@ export const createLockHolder = (
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-/** Local HH:MM:SS, to match against a crash report's timestamp. */
+/** Local HH:MM:SS, to match a system log timestamp. */
 const clockOf = (ms: number) => {
   const d = new Date(ms);
   return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
@@ -87,10 +91,10 @@ export const describeLockHoldState = (state: LockHoldState): string => {
 
 const WHOLE_SECONDS = /^\d+$/;
 
-/** A whole number of seconds, at least one; null for anything else. */
+/** Whole seconds from one to the cap; null for anything else. */
 export const parseHoldSeconds = (text: string): number | null => {
   const trimmed = text.trim();
   if (!WHOLE_SECONDS.test(trimmed)) return null;
   const seconds = Number(trimmed);
-  return seconds >= 1 ? seconds : null;
+  return seconds >= 1 && seconds <= LOCK_HOLD_MAX_SECONDS ? seconds : null;
 };

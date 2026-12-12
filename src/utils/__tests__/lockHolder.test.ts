@@ -1,4 +1,9 @@
-import { LOCK_HOLD_ACTION, LOCK_HOLD_STATUS, type LockHoldAction } from "@/constants/DevLockHold";
+import {
+  LOCK_HOLD_ACTION,
+  LOCK_HOLD_MAX_SECONDS,
+  LOCK_HOLD_STATUS,
+  type LockHoldAction,
+} from "@/constants/DevLockHold";
 import {
   createLockHolder,
   describeLockHoldState,
@@ -160,5 +165,10 @@ describe("parseHoldSeconds", () => {
 
   it.each(["", "0", "-3", "1.5", "abc", "12s"])("refuses %p", (text) => {
     expect(parseHoldSeconds(text)).toBeNull();
+  });
+
+  it("takes the cap and refuses anything above it", () => {
+    expect(parseHoldSeconds(String(LOCK_HOLD_MAX_SECONDS))).toBe(LOCK_HOLD_MAX_SECONDS);
+    expect(parseHoldSeconds(String(LOCK_HOLD_MAX_SECONDS + 1))).toBeNull();
   });
 });

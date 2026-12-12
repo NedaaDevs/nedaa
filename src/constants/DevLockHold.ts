@@ -12,6 +12,6 @@ export const LOCK_HOLD_STATUS = {
   HOLDING: "holding",
   RELEASED: "released",
 } as const;
-export type LockHoldStatus = (typeof LOCK_HOLD_STATUS)[keyof typeof LOCK_HOLD_STATUS];
 
 export const LOCK_HOLD_DEFAULT_SECONDS = 60;
+export const LOCK_HOLD_MAX_SECONDS = 600;
