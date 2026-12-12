@@ -8,6 +8,7 @@ import { createSystemAndroidDriver } from "./capture/android.ts";
 import { createIosDriver } from "./capture/ios.ts";
 import { captureRequest, shotRequest } from "./capture/request.ts";
 import { restoreOnExit } from "./capture/exit.ts";
+import { ISLAND_DRAWN, captureWithoutIsland, islandDrawn, type Island } from "./capture/island.ts";
 import { SHOTS, isFilm, parseShots, shotFile, shotsByTheme, type Shot } from "./shots.ts";
 import { ALL, LIST_COMMAND, parseArgs, pickList, pickOne, pickSeconds, splitList } from "./cli.ts";
 import {
@@ -216,14 +217,24 @@ const captureNative = async (
   request: CaptureRequest,
   target: Target,
   out: string,
-  readyTimeoutMs: number
+  readyTimeoutMs: number,
+  check: Readonly<{ label: string; island?: Island }>
 ) => {
+  const deadline = Date.now() + readyTimeoutMs;
   await driver.open(target, request);
   await driver.waitUntilReady(target, request, readyTimeoutMs);
   mkdirSync(path.dirname(out), { recursive: true });
   const fresh = `${out}.new.png`;
   try {
-    await driver.screenshot(target, fresh);
+    const tries = await captureWithoutIsland({
+      ...check,
+      deadline,
+      now: Date.now,
+      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+      capture: () => driver.screenshot(target, fresh),
+      drawn: (island) => islandDrawn(readFileSync(fresh), island),
+    });
+    if (tries > 1) console.log(`[capture] ${check.label}: ${ISLAND_DRAWN}; clean on try ${tries}`);
     renameSync(fresh, out);
   } finally {
     rmSync(fresh, { force: true });
@@ -290,7 +301,10 @@ const runRaw = async (sel: Selection) => {
             const next = `${job.locale}/${job.theme}`;
             if (next !== look) await native.prepare(target, job);
             look = next;
-            await captureNative(native, captureRequest(job), target, out, sel.readyTimeoutMs);
+            await captureNative(native, captureRequest(job), target, out, sel.readyTimeoutMs, {
+              label,
+              island: device.island,
+            });
           } else {
             if (!maestroBooted) unpin = bootApp(target);
             maestroBooted = true;
@@ -428,7 +442,11 @@ const runShots = async (sel: Selection, only: readonly string[] | undefined) => 
                   out,
                   readyTimeoutMs: sel.readyTimeoutMs,
                 });
-              else await captureNative(driver, request, target, out, sel.readyTimeoutMs);
+              else
+                await captureNative(driver, request, target, out, sel.readyTimeoutMs, {
+                  label,
+                  island: device.island,
+                });
               const secs = ((Date.now() - t0) / 1000).toFixed(1);
               console.log(`[shots] ${label} ✓ ${secs}s → ${relative(out)}`);
             } catch (e) {
