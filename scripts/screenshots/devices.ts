@@ -1,3 +1,5 @@
+import type { Island } from "./capture/island.ts";
+
 export const PLATFORM = { IOS: "ios", ANDROID: "android" } as const;
 export type Platform = (typeof PLATFORM)[keyof typeof PLATFORM];
 export const PLATFORMS: readonly Platform[] = Object.values(PLATFORM);
@@ -14,7 +16,14 @@ export type Canvas = StoreSlot & { platform: Platform };
 
 // A device the store images are made for. `model` matches an iOS simulator's
 // device type or an Android emulator's AVD name on this machine.
-export type Device = { id: string; platform: Platform; model: RegExp; store?: StoreSlot };
+export type Device = {
+  id: string;
+  platform: Platform;
+  model: RegExp;
+  store?: StoreSlot;
+  // A Dynamic Island the simulator may draw into a capture; none, no check.
+  island?: Island;
+};
 
 export const DEVICES = [
   {
@@ -22,6 +31,7 @@ export const DEVICES = [
     platform: PLATFORM.IOS,
     model: /^iPhone-\d+-Pro-Max$/,
     store: { width: 1290, height: 2796, chrome: CHROME.IPHONE },
+    island: { x: 660, y: 97, halfWidth: 142 },
   },
   {
     id: "iphone-6.5",
@@ -76,7 +86,7 @@ export type Target = {
   running: boolean;
 };
 
-export type Resolved = { id: string; target: Target; store?: StoreSlot };
+export type Resolved = { id: string; target: Target; store?: StoreSlot; island?: Island };
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
@@ -99,7 +109,7 @@ export const resolveDevice = (opts: {
   registry?: readonly Device[];
 }): Resolved => {
   const { query, on, targets, registry = DEVICES } = opts;
-  const entry = registry.find((device) => device.id === query);
+  const entry: Device | undefined = registry.find((device) => device.id === query);
   if (entry) {
     const pick = on === undefined ? undefined : named(targets, on);
     if (on !== undefined && !pick) {
@@ -113,7 +123,7 @@ export const resolveDevice = (opts: {
           `Create one, or name the one to use with --on=<name>.`
       );
     }
-    return { id: entry.id, target, store: entry.store };
+    return { id: entry.id, target, store: entry.store, island: entry.island };
   }
   const target = named(targets, query);
   if (!target) {
