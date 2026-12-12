@@ -51,6 +51,15 @@ internal data class HijriWidgetData(
     }
 }
 
+/** "2 Rajab 1448" as its day and the rest; null without a leading day. */
+internal fun splitHijriDay(label: String): Pair<String, String>? {
+    val trimmed = label.trim()
+    val cut = trimmed.indexOf(' ')
+    if (cut <= 0) return null
+    val day = trimmed.substring(0, cut)
+    return if (day.all { it.isDigit() }) day to trimmed.substring(cut + 1).trim() else null
+}
+
 @Composable
 internal fun HijriWidgetContent(data: HijriWidgetData, layout: HijriLayout, config: WidgetConfig) {
     val context = LocalContext.current

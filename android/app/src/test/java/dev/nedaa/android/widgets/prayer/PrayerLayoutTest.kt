@@ -20,7 +20,7 @@ class PrayerLayoutTest {
     fun `sizes between the cells take the nearest layout that fits`() {
         assertEquals(PrayerLayout.WIDE, PrayerLayout.forSize(349f, 220f))
         assertEquals(PrayerLayout.SQUARE, PrayerLayout.forSize(130f, 455f))
-        assertEquals(PrayerLayout.WIDE, PrayerLayout.forSize(276f, 455f))
+        assertEquals(PrayerLayout.TALL_LEAF_WIDE, PrayerLayout.forSize(276f, 455f))
         assertEquals(PrayerLayout.ROW_WIDE, PrayerLayout.forSize(349f, 102f))
     }
 
@@ -68,7 +68,8 @@ class PrayerLayoutTest {
     @Test
     fun `the one-line and 1-row layouts show the time, the taller ones the count`() {
         val counting = PrayerLayout.entries.filter { it.holdsCountdown }
-        assertEquals(listOf(PrayerLayout.SQUARE, PrayerLayout.WIDE, PrayerLayout.LARGE), counting)
+        val tall = listOf(PrayerLayout.TALL, PrayerLayout.TALL_ARC, PrayerLayout.TALL_LEAF, PrayerLayout.TALL_LEAF_WIDE)
+        assertEquals(listOf(PrayerLayout.SQUARE, PrayerLayout.WIDE) + tall + PrayerLayout.LARGE, counting)
     }
 
     // Pixel 4 portrait cells, a short launcher row, and the XML minResize size.
@@ -83,6 +84,49 @@ class PrayerLayoutTest {
             val layout = PrayerLayout.forSize(width, height)
             val needs = layout.contentHeight() + 2 * layout.padV
             assertTrue("$width x $height gets $layout, needs $needs dp", needs <= height)
+        }
+    }
+
+    // Portrait spans in dp on a 5-column grid (Pixel 4): the measured cells,
+    // with 3 columns and 3 rows stepped from them (73 dp a column, 118 a row).
+    private val fiveColumns = listOf(
+        Triple("3x2", 203f to 220f, PrayerLayout.SQUARE),
+        Triple("4x2", 276f to 220f, PrayerLayout.WIDE),
+        Triple("3x3", 203f to 338f, PrayerLayout.TALL_ARC),
+        Triple("4x3", 276f to 338f, PrayerLayout.TALL_ARC),
+        Triple("3x4", 203f to 455f, PrayerLayout.TALL_LEAF),
+        Triple("4x4", 276f to 455f, PrayerLayout.TALL_LEAF_WIDE),
+        Triple("5x4", 349f to 455f, PrayerLayout.LARGE),
+    )
+
+    // Portrait spans in dp on a 4-column grid: 3 columns measure 266 dp and
+    // 5 rows 464 dp; the other heights are stepped evenly from that.
+    private val fourColumns = listOf(
+        Triple("3x2", 266f to 186f, PrayerLayout.WIDE),
+        Triple("3x3", 266f to 278f, PrayerLayout.TALL),
+        Triple("3x4", 266f to 371f, PrayerLayout.TALL_ARC),
+        Triple("3x5", 266f to 464f, PrayerLayout.TALL_LEAF_WIDE),
+    )
+
+    private val grids = mapOf("5-column" to fiveColumns, "4-column" to fourColumns)
+
+    @Test
+    fun `each span of both phone grids gets its layout`() {
+        grids.forEach { (grid, spans) ->
+            spans.forEach { (span, size, layout) ->
+                assertEquals("$grid $span", layout, PrayerLayout.forSize(size.first, size.second))
+            }
+        }
+    }
+
+    @Test
+    fun `the layout each span gets fits its height`() {
+        grids.forEach { (grid, spans) ->
+            spans.forEach { (span, size, _) ->
+                val layout = PrayerLayout.forSize(size.first, size.second)
+                val needs = layout.contentHeight(counting = true) + 2 * layout.padV
+                assertTrue("$grid $span gets $layout, needs $needs dp", needs <= size.second)
+            }
         }
     }
 }

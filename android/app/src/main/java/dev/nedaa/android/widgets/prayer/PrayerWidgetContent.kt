@@ -43,6 +43,7 @@ import dev.nedaa.android.widgets.common.ReadingColumn
 import dev.nedaa.android.widgets.common.ReadingRow
 import dev.nedaa.android.widgets.common.reading
 import dev.nedaa.android.widgets.data.PrayerData
+import dev.nedaa.android.widgets.hijri.splitHijriDay
 import java.text.SimpleDateFormat
 
 /** Everything one render of the prayer widget draws. */
@@ -61,6 +62,9 @@ internal data class PrayerWidgetData(
     val ticking: Boolean = false,
     /** The wall clock the count is set against. */
     val clock: Long = now,
+    /** Today's weekday and Gregorian date, for the date leaf. */
+    val weekday: String = "",
+    val gregorian: String = "",
 )
 
 /** Prayer times as the widget prints them: the clock and its AM/PM apart. */
@@ -187,10 +191,42 @@ private fun Available(data: PrayerWidgetData, rows: PrayerRows, layout: PrayerLa
                 }
             }
         }
+        PrayerLayout.TALL, PrayerLayout.TALL_ARC, PrayerLayout.TALL_LEAF, PrayerLayout.TALL_LEAF_WIDE ->
+            // Glance draws 10 children at most: the blocks and a gap between each two.
+            ReadingColumn(modifier = GlanceModifier.fillMaxSize()) {
+                layout.tallBlocks.forEachIndexed { i, block ->
+                    if (i > 0) Spacer(GlanceModifier.defaultWeight())
+                    when (block) {
+                        TallBlock.HIJRI -> Text(data.hijri, style = style(SkyColors.fg, PrayerType.HEAD.sp, FontWeight.Bold), maxLines = 1)
+                        TallBlock.LEAF -> Leaf(data)
+                        TallBlock.ARC -> Bowl(
+                            rows,
+                            BowlSize(layout.arcDp / PrayerType.ARC_RATIO, layout.arcDp),
+                            GlanceModifier.height(layout.arcDp.dp).fillMaxWidth(),
+                        )
+                        TallBlock.COUNT -> ReadingColumn(
+                            modifier = GlanceModifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Head(hero.prayer, PrayerType.TALL_NAME.sp, clock = clock, color = SkyColors.accentText)
+                            Figure(hero, data.clock, clock, PrayerType.TALL_FIGURE.sp)
+                        }
+                        TallBlock.ROWS -> ReadingColumn(modifier = GlanceModifier.fillMaxWidth()) {
+                            rows.prayers.forEachIndexed { r, prayer ->
+                                PrayerLine(
+                                    prayer, clock, past = rows.isPast(r), lit = r == lit,
+                                    vertical = PrayerType.TALL_ROW_PAD_V.dp, horizontal = 10.dp, size = PrayerType.LINE_WIDE.sp,
+                                )
+                            }
+                        }
+                        TallBlock.CITY -> SkyFoot(data.city.orEmpty())
+                    }
+                }
+            }
         PrayerLayout.LARGE -> ReadingColumn(modifier = GlanceModifier.fillMaxSize()) {
             Head(hero.prayer, PrayerType.HEAD.sp, clock = clock)
             Figure(hero, data.clock, clock, PrayerType.FIGURE.sp)
-            Bowl(rows)
+            Bowl(rows, LARGE_BOWL, GlanceModifier.defaultWeight().fillMaxWidth().padding(top = 10.dp, bottom = 6.dp))
             Columns(rows, lit, clock)
             if (data.occasions.isNotEmpty()) Spacer(GlanceModifier.height(12.dp))
             data.occasions.forEach { OccasionRow(it) }
@@ -200,8 +236,37 @@ private fun Available(data: PrayerWidgetData, rows: PrayerRows, layout: PrayerLa
     }
 }
 
+/** The Hijri day large, by its month and year, the weekday and Gregorian. */
 @Composable
-private fun Head(prayer: PrayerData, size: TextUnit, glyph: Boolean = true, clock: WidgetClock? = null) {
+private fun Leaf(data: PrayerWidgetData) {
+    val split = splitHijriDay(data.hijri)
+    ReadingRow(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (split != null) {
+            cell { Text(split.first, style = style(SkyColors.accentText, PrayerType.LEAF_DAY.sp), maxLines = 1) }
+            cell { Spacer(GlanceModifier.width(12.dp)) }
+        }
+        cell {
+            ReadingColumn(modifier = GlanceModifier.defaultWeight()) {
+                Text(
+                    split?.second ?: data.hijri,
+                    style = style(SkyColors.fg, PrayerType.HEAD.sp, FontWeight.Bold).reading(),
+                    maxLines = 2,
+                )
+                Text(data.weekday, style = style(SkyColors.mutedSky, PrayerType.LEAF_LINE.sp), maxLines = 1)
+                Text(data.gregorian, style = style(SkyColors.mutedSky, PrayerType.LEAF_LINE.sp).reading(), maxLines = 2)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Head(
+    prayer: PrayerData,
+    size: TextUnit,
+    glyph: Boolean = true,
+    clock: WidgetClock? = null,
+    color: ColorProvider = SkyColors.fg,
+) {
     val context = LocalContext.current
     val imsak = prayer.name == PrayerData.IMSAK
     ReadingRow(verticalAlignment = Alignment.CenterVertically) {
@@ -209,7 +274,7 @@ private fun Head(prayer: PrayerData, size: TextUnit, glyph: Boolean = true, cloc
             cell { Glyph(prayer.name, SkyColors.accent) }
             cell { Spacer(GlanceModifier.width(8.dp)) }
         }
-        cell { Text(getPrayerDisplayName(prayer.name, context), style = style(SkyColors.fg, size, FontWeight.Bold), maxLines = 1) }
+        cell { Text(getPrayerDisplayName(prayer.name, context), style = style(color, size, FontWeight.Bold), maxLines = 1) }
         if (imsak && clock != null) {
             cell { Spacer(GlanceModifier.width(6.dp)) }
             cell { Text(clock.full(prayer), style = style(SkyColors.mutedSky, size * 0.8f), maxLines = 1) }
@@ -302,27 +367,29 @@ private fun FollowerLine(followers: List<PrayerData>, clock: WidgetClock, modifi
     Text(line, modifier = modifier, style = style(SkyColors.mutedSky, 12.sp), maxLines = 1)
 }
 
+/** Arc bitmap size in dp; the box fits it whole, never stretched. */
+internal class BowlSize(val widthDp: Float, val heightDp: Float)
+
+internal val LARGE_BOWL = BowlSize(321f, 100f)
+
 @Composable
-private fun ColumnScope.Bowl(rows: PrayerRows) {
+private fun Bowl(rows: PrayerRows, size: BowlSize, modifier: GlanceModifier) {
     val context = LocalContext.current
     val rtl = context.resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
     val bowl = PrayerBowl(
         ticks = PrayerBowl.ticksFor(rows.prayers.map { it.time.time }),
         sunIndex = rows.lastPassedIndex,
         rtl = rtl,
-        widthDp = BOWL_WIDTH_DP,
-        heightDp = BOWL_HEIGHT_DP,
+        widthDp = size.widthDp,
+        heightDp = size.heightDp,
         density = context.resources.displayMetrics.density,
     )
-    Box(modifier = GlanceModifier.defaultWeight().fillMaxWidth().padding(top = 10.dp, bottom = 6.dp)) {
+    Box(modifier = modifier) {
         BowlLayer(bowl.track(), SkyColors.fg)
         BowlLayer(bowl.ticks(), SkyColors.muted)
         BowlLayer(bowl.progress(), SkyColors.accent)
     }
 }
-
-private const val BOWL_WIDTH_DP = 321f
-private const val BOWL_HEIGHT_DP = 100f
 
 @Composable
 private fun BowlLayer(bitmap: android.graphics.Bitmap, color: ColorProvider) {
@@ -330,7 +397,7 @@ private fun BowlLayer(bitmap: android.graphics.Bitmap, color: ColorProvider) {
         provider = ImageProvider(bitmap),
         contentDescription = null,
         modifier = GlanceModifier.fillMaxSize(),
-        contentScale = ContentScale.FillBounds,
+        contentScale = ContentScale.Fit,
         colorFilter = ColorFilter.tint(color),
     )
 }
@@ -425,6 +492,7 @@ private fun Unavailable(data: PrayerWidgetData, layout: PrayerLayout) {
             Spacer(GlanceModifier.height(4.dp))
             UnavailableText(bodyLines = 2)
         }
+        PrayerLayout.TALL, PrayerLayout.TALL_ARC, PrayerLayout.TALL_LEAF, PrayerLayout.TALL_LEAF_WIDE,
         PrayerLayout.LARGE -> ReadingColumn(modifier = GlanceModifier.fillMaxSize()) {
             Spacer(GlanceModifier.defaultWeight())
             Dashes(PrayerType.FIGURE.sp)
