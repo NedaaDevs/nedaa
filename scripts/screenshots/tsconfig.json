@@ -8,7 +8,11 @@
     "resolveJsonModule": true,
     "allowImportingTsExtensions": true,
     "noEmit": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "types": ["bun"],
+    "paths": {
+      "@/*": ["../../src/*"]
+    }
   },
   "include": ["**/*.ts"]
 }

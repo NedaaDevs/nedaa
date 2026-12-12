@@ -4,7 +4,7 @@ import { Platform } from "react-native";
 import { Asset } from "expo-asset";
 
 // Constants
-import { HISN_MUSLIM_DB_NAME, FTS_DB_OPEN_OPTIONS } from "@/constants/DB";
+import { HISN_MUSLIM_DB_NAME, HISN_MUSLIM_DB_VERSION, FTS_DB_OPEN_OPTIONS } from "@/constants/DB";
 import { appGroupId } from "@/constants/App";
 
 // Types
@@ -15,8 +15,7 @@ import { PlatformType } from "@/enums/app";
 
 // Utils
 import { stripTashkeel } from "@/utils/tashkeel";
-
-const HISN_MUSLIM_DB_VERSION = 1;
+import { writeFileSync } from "@/utils/writeFileSync";
 
 // Use Paths objects directly — they provide proper file:// URIs on all platforms.
 // iOS: app group container (shared with widgets). Android: document directory.
@@ -61,7 +60,7 @@ const ensureDbCopied = async (): Promise<void> => {
   // the next open re-copies instead of opening an empty DB forever.
   if (versionFile.exists) versionFile.delete();
   versionFile.create();
-  versionFile.write(String(HISN_MUSLIM_DB_VERSION));
+  writeFileSync(versionFile, String(HISN_MUSLIM_DB_VERSION));
 
   console.log(
     `[HisnMuslim-DB] Copied hisn-muslim.db v${HISN_MUSLIM_DB_VERSION} to ${targetDir.uri}`
@@ -184,15 +183,17 @@ const getCategoryForAthkar = async (
   return map;
 };
 
+/** The FTS5 MATCH for a query: each word a quoted prefix, its quotes doubled. */
+export const hisnMatchQuery = (query: string) =>
+  stripTashkeel(query.trim())
+    .split(/\s+/)
+    .map((word) => `"${word.replace(/"/g, '""')}"*`)
+    .join(" ");
+
 const search = async (query: string): Promise<HisnSearchResult[]> => {
   if (!query.trim()) return [];
   const db = await openDatabase();
-
-  const stripped = stripTashkeel(query.trim());
-  const ftsQuery = stripped
-    .split(/\s+/)
-    .map((word) => `"${word}"*`)
-    .join(" ");
+  const ftsQuery = hisnMatchQuery(query);
 
   const rows = await db.getAllAsync<{
     id: number;

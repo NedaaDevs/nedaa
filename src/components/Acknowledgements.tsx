@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ScrollView, LayoutAnimation } from "react-native";
+import { LayoutAnimation } from "react-native";
 import Animated, { FadeInDown, useReducedMotion } from "react-native-reanimated";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "expo-router";
@@ -14,6 +14,7 @@ import { Icon } from "@/components/ui/icon";
 import { Pressable } from "@/components/ui/pressable";
 import { ExternalLink } from "@/components/ExternalLink";
 import { CREDITS, GENERAL_CREDITS, CONTRIBUTORS } from "@/constants/Acknowledgements";
+import { BACK_DESTINATION } from "@/constants/BackDestinations";
 
 // Icons
 import {
@@ -51,8 +52,8 @@ const Acknowledgements = () => {
     reduceMotion ? undefined : FadeInDown.duration(ENTER_MS).delay(index * STAGGER_MS);
 
   return (
-    <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
-      <VStack padding="$4" gap="$3.5">
+    <VStack paddingBottom={40}>
+      <VStack paddingVertical="$4" gap="$3.5">
         {visibleCredits.map((credit, index) => (
           <Animated.View key={credit.titleKey} entering={enter(index)}>
             <Card padding="$5" borderWidth={1} borderColor="$borderColor">
@@ -67,7 +68,12 @@ const Acknowledgements = () => {
                     justifyContent="center">
                     <Icon color="$accentPrimary" size="md" as={credit.icon} />
                   </Box>
-                  <Text size="lg" fontWeight="600" color="$typography" flexShrink={1}>
+                  <Text
+                    size="lg"
+                    fontWeight="600"
+                    color="$typography"
+                    flexShrink={1}
+                    accessibilityRole="header">
                     {t(credit.titleKey)}
                   </Text>
                 </HStack>
@@ -80,7 +86,6 @@ const Acknowledgements = () => {
                   {credit.links.map((link) => (
                     <ExternalLink key={link.href} href={link.href} asChild>
                       <Pressable
-                        hitSlop={8}
                         accessibilityRole="link"
                         accessibilityLabel={t("a11y.acknowledgements.openLink", {
                           name: link.label,
@@ -157,7 +162,7 @@ const Acknowledgements = () => {
         )}
 
         {/* Closing: gratitude to the sources and the user, then an open invite
-            to contribute (any kind of help), routing to the Contact screen. */}
+            to contribute (any kind of help) through the feedback screen. */}
         <Animated.View entering={enter(SHOW_CONTRIBUTORS ? creditsCount + 1 : creditsCount)}>
           <Card padding="$5" borderWidth={1} borderColor="$borderColor">
             <VStack gap="$4">
@@ -168,7 +173,7 @@ const Acknowledgements = () => {
                 {t("settings.acknowledgements.contribute.body")}
               </Text>
               <Pressable
-                onPress={() => router.push("/settings/feedback" as never)}
+                onPress={() => router.push(BACK_DESTINATION.SETTINGS_FEEDBACK.href)}
                 accessibilityRole="button"
                 accessibilityLabel={t("settings.acknowledgements.contribute.cta")}
                 accessibilityHint={t("a11y.acknowledgements.contribute")}>
@@ -192,7 +197,7 @@ const Acknowledgements = () => {
           </Card>
         </Animated.View>
       </VStack>
-    </ScrollView>
+    </VStack>
   );
 };
 

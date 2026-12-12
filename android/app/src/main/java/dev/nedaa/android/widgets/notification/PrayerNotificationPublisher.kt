@@ -19,6 +19,7 @@ import androidx.glance.appwidget.GlanceRemoteViews
 import dev.nedaa.android.R
 import dev.nedaa.android.widgets.common.NedaaWidgetTheme
 import dev.nedaa.android.widgets.common.WidgetConfig
+import dev.nedaa.android.widgets.common.WidgetLanguage
 import dev.nedaa.android.widgets.common.WidgetHeartbeat
 import dev.nedaa.android.widgets.common.WidgetPlacement
 import dev.nedaa.android.widgets.data.DayPrayers
@@ -49,20 +50,24 @@ object PrayerNotificationPublisher {
         if (!shouldPublish(isEnabled(context), hasNotificationPermission(context))) return
 
         val service = PrayerDataService(context)
+        val now = System.currentTimeMillis()
         // Both states read one day so they cannot disagree once the last prayer has passed.
         val day = selectDay(
-            service.getTodaysPrayerTimes(showSunrise = false),
-            service.getTomorrowsPrayerTimes(showSunrise = false)
+            service.getTodaysPrayerTimes(now, showSunrise = false),
+            service.getTomorrowsPrayerTimes(now, showSunrise = false),
+            now,
         )
-        val nextPrayer = service.getNextPrayer(showSunrise = false)
+        val nextPrayer = service.getNextPrayer(now, showSunrise = false)
         val config = WidgetConfig.get(context)
 
         val collapsed = GlanceRemoteViews().compose(
             context = context,
             size = DpSize(WIDTH_DP.dp, COLLAPSED_HEIGHT_DP.dp),
             content = {
-                NedaaWidgetTheme {
-                    PrayerNotificationCompact(day, nextPrayer, config)
+                WidgetLanguage(config) {
+                    NedaaWidgetTheme {
+                        PrayerNotificationCompact(day, nextPrayer, config)
+                    }
                 }
             }
         ).remoteViews
@@ -70,8 +75,10 @@ object PrayerNotificationPublisher {
             context = context,
             size = DpSize(WIDTH_DP.dp, EXPANDED_HEIGHT_DP.dp),
             content = {
-                NedaaWidgetTheme {
-                    PrayerNotificationExpanded(day, nextPrayer, config)
+                WidgetLanguage(config) {
+                    NedaaWidgetTheme {
+                        PrayerNotificationExpanded(day, nextPrayer, config, now)
+                    }
                 }
             }
         ).remoteViews
@@ -161,6 +168,6 @@ object PrayerNotificationPublisher {
     internal fun shouldPublish(enabled: Boolean, notificationPermissionGranted: Boolean): Boolean =
         enabled && notificationPermissionGranted
 
-    internal fun selectDay(today: DayPrayers?, tomorrow: DayPrayers?): DayPrayers? =
-        if (today?.getNextPrayer() == null) tomorrow ?: today else today
+    internal fun selectDay(today: DayPrayers?, tomorrow: DayPrayers?, now: Long): DayPrayers? =
+        if (today?.getNextPrayer(now) == null) tomorrow ?: today else today
 }

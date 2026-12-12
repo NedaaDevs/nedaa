@@ -26,7 +26,7 @@ jest.mock("expo-file-system", () => {
       mockFs.files.set(this.uri, "");
       mockFs.ops.push(`create ${this.uri}`);
     }
-    write(contents: string) {
+    writeSync(contents: string) {
       mockFs.files.set(this.uri, contents);
       mockFs.ops.push(`write ${this.uri}`);
     }
@@ -53,6 +53,10 @@ import {
 } from "@/services/widgetSnapshotFile";
 // eslint-disable-next-line import/first
 import type { WidgetSnapshotInputs } from "@/services/widgetSnapshotFile";
+// eslint-disable-next-line import/first
+import type { DayPrayerTimes } from "@/types/prayerTimes";
+// eslint-disable-next-line import/first
+import fixture from "@/utils/__tests__/fixtures/athkar-widget-periods.json";
 
 const day = (date: number) => ({
   date,
@@ -74,8 +78,10 @@ const makeInputs = (overrides: Partial<WidgetSnapshotInputs> = {}): WidgetSnapsh
   timezone: "Asia/Riyadh",
   hijriDaysOffset: 0,
   useWesternNumerals: false,
+  language: "ar",
   prayerDays: [day(20260905), day(20260906), day(20260907), day(20260908), day(20260909)],
   hijriLabel: "١٤ ربيع الأول ١٤٤٨",
+  hijriDate: { day: 14, month: 3, year: 1448 },
   importantDays: [{ id: "eid", name: "Eid", hijriLabel: "x", dateISO: "2026-09-20" }],
   athkar: {
     morning: { completed: 22, total: 22, completedAt: "2026-09-06T04:10:00.000Z" },
@@ -87,12 +93,47 @@ const makeInputs = (overrides: Partial<WidgetSnapshotInputs> = {}): WidgetSnapsh
   ...overrides,
 });
 
+describe("buildWidgetSnapshot athkar period", () => {
+  const stored = fixture.scenarios[0];
+  const inputsAt = (iso: string) =>
+    makeInputs({ nowMs: Date.parse(iso), prayerDays: stored.days as unknown as DayPrayerTimes[] });
+
+  test("writes the spans the app's rule builds over every stored day", () => {
+    expect(buildWidgetSnapshot(inputsAt("2026-12-10T23:00:00+03:00")).athkar.periods).toEqual(
+      stored.spans
+    );
+  });
+
+  test("credits the day of the period at the write, not the calendar day", () => {
+    const night = buildWidgetSnapshot(inputsAt("2026-12-10T00:30:00+03:00")).athkar;
+    expect(night).toMatchObject({ date: 20261210, creditedDay: 20261209 });
+    const evening = buildWidgetSnapshot(inputsAt("2026-12-10T23:00:00+03:00")).athkar;
+    expect(evening).toMatchObject({ date: 20261210, creditedDay: 20261210 });
+  });
+
+  test("with no stored times, writes no spans and credits the calendar day", () => {
+    const s = buildWidgetSnapshot(makeInputs({ prayerDays: [] }));
+    expect(s.athkar).toMatchObject({ periods: [], creditedDay: 20260906 });
+  });
+});
+
 describe("buildWidgetSnapshot", () => {
-  test("carries today and the next two days, in the snapshot timezone", () => {
+  test("carries yesterday, today and the next two days, in the snapshot timezone", () => {
     const s = buildWidgetSnapshot(makeInputs());
     expect(s.version).toBe(WIDGET_SNAPSHOT_VERSION);
-    expect(s.prayerTimes.days.map((d) => d.date)).toEqual([20260906, 20260907, 20260908]);
+    expect(s.prayerTimes.days.map((d) => d.date)).toEqual([20260905, 20260906, 20260907, 20260908]);
     expect(s.prayerTimes.timezone).toBe("Asia/Riyadh");
+  });
+
+  test("after midnight yesterday still comes from the database", () => {
+    // 00:05 in Riyadh on the 7th: yesterday is the 6th, whose Isha may still be counting up.
+    const s = buildWidgetSnapshot(makeInputs({ nowMs: Date.parse("2026-09-06T21:05:00Z") }));
+    expect(s.prayerTimes.days.map((d) => d.date)).toEqual([20260906, 20260907, 20260908, 20260909]);
+  });
+
+  test("leaves yesterday out when the database lacks it", () => {
+    const s = buildWidgetSnapshot(makeInputs({ prayerDays: [day(20260906), day(20260907)] }));
+    expect(s.prayerTimes.days.map((d) => d.date)).toEqual([20260906, 20260907]);
   });
 
   test("drops a missing day rather than inventing one", () => {
@@ -102,7 +143,13 @@ describe("buildWidgetSnapshot", () => {
 
   test("stamps every today-keyed group with the same date", () => {
     const s = buildWidgetSnapshot(makeInputs());
-    expect(s.hijriToday.date).toBe(20260906);
+    expect(s.hijriToday).toEqual({
+      date: 20260906,
+      hijriLabel: "١٤ ربيع الأول ١٤٤٨",
+      day: 14,
+      month: 3,
+      year: 1448,
+    });
     expect(s.athkar.date).toBe(20260906);
     expect(s.qada.date).toBe(20260906);
   });
@@ -119,6 +166,7 @@ describe("buildWidgetSnapshot", () => {
       useWesternNumerals: false,
       timezone: "Asia/Riyadh",
       hijriDaysOffset: 0,
+      language: "ar",
     });
     expect(s.athkar.streak).toEqual({ current: 5, longest: 12 });
     expect(s.qada).toEqual({
@@ -127,6 +175,23 @@ describe("buildWidgetSnapshot", () => {
       totalCompleted: 12,
       completedToday: 1,
     });
+  });
+
+  test("carries the city the widgets name in their footer", () => {
+    expect(buildWidgetSnapshot(makeInputs({ city: "Riyadh" })).city).toBe("Riyadh");
+  });
+
+  test("carries the app's Ramadan window for the Ramadan widget", () => {
+    const ramadan = { ramadanStartISO: "2027-02-08", ramadanLength: 29 };
+    expect(buildWidgetSnapshot(makeInputs({ ramadan })).ramadan).toEqual(ramadan);
+  });
+
+  test("no Ramadan window is null, never a missing field", () => {
+    expect(buildWidgetSnapshot(makeInputs()).ramadan).toBeNull();
+  });
+
+  test("an unknown city is an empty name, never a missing field", () => {
+    expect(buildWidgetSnapshot(makeInputs()).city).toBe("");
   });
 });
 

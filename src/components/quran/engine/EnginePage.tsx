@@ -1,0 +1,196 @@
+import {
+  QvpPageView,
+  type Dress,
+  type DressInfo,
+  type PageInfo,
+  type QvpPageViewHandle,
+} from "@quran.ws/qvp-react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
+
+import { VStack } from "@/components/ui/vstack";
+import EnginePageRunningHead from "@/components/quran/engine/EnginePageRunningHead";
+import EnginePageHolder from "@/components/quran/engine/EnginePageHolder";
+import type { MushafVersion } from "@/enums/quran";
+import type { EngineScheme, PageSide, PageTone } from "@/enums/quranReader";
+import { surahForPage } from "@/services/quran-engine/engineAtlas";
+import { type EngineFill, type EnginePageBox } from "@/utils/enginePageBox";
+import { AppLogger } from "@/utils/appLogger";
+import { legacyThemeFor, type EngineThemeColors } from "@/utils/engineTheme";
+import { juzForPage } from "@/utils/juz";
+import { localizedSurahName } from "@/utils/surahName";
+
+type EnginePageProps = {
+  page: number;
+  pageUri: string;
+  wordsUri: string;
+  colors: EngineThemeColors;
+  dress: Dress | null;
+  version: MushafVersion;
+  tone: PageTone;
+  scheme: EngineScheme;
+  // The page view between the header and the page number, and how it fills it.
+  box: EnginePageBox;
+  fill: EngineFill;
+  // The part of the screen the page shows through. A taller box shows its
+  // middle there: the opening pages' few lines sit centred in the page.
+  shown?: EnginePageBox;
+  // Off where the reader draws the header itself, above a scrolling page.
+  head?: boolean;
+  side: PageSide;
+  // The spacing that fills this box, measured on an ordinary page.
+  onFillSpacing?: (spacing: number) => void;
+  onSwipe?: (pages: number) => void;
+  onPageLoad?: (info: PageInfo) => void;
+  onTap?: () => void;
+  onDressChanged?: (info: DressInfo | null) => void;
+  // Whether the reader has this page zoomed in.
+  onZoomed?: (page: number, zoomed: boolean) => void;
+};
+
+export const ENGINE_PAGE_WINDOW = "engine-page-window";
+
+// The engine's zoom of a page at its own size.
+const UNZOOMED = 1;
+
+const log = AppLogger.create("quran-engine");
+
+// One engine page between its running header and its page-number band.
+const EnginePage = ({
+  page,
+  pageUri,
+  wordsUri,
+  colors,
+  dress,
+  version,
+  tone,
+  scheme,
+  box,
+  fill,
+  shown = box,
+  head = true,
+  side,
+  onFillSpacing,
+  onSwipe,
+  onPageLoad,
+  onTap,
+  onDressChanged,
+  onZoomed,
+}: EnginePageProps) => {
+  const viewRef = useRef<QvpPageViewHandle>(null);
+  const [viewHeight, setViewHeight] = useState(0);
+  const [zoom, setZoom] = useState(1);
+  const [loadedPage, setLoadedPage] = useState<number | null>(null);
+  // Counts the engine's loads: a view mounted again loads the same page anew.
+  const [loads, setLoads] = useState(0);
+
+  const handleLoad = useCallback(
+    (info: PageInfo) => {
+      setLoadedPage(info.page);
+      setLoads((count) => count + 1);
+      onPageLoad?.(info);
+    },
+    [onPageLoad]
+  );
+  const handleLayout = useCallback(
+    (e: LayoutChangeEvent) => setViewHeight(e.nativeEvent.layout.height),
+    []
+  );
+  const handleSwipe = useCallback((e: { pages: number }) => onSwipe?.(e.pages), [onSwipe]);
+  const handleZoom = useCallback(
+    (e: { zoom: number }) => {
+      setZoom(e.zoom);
+      onZoomed?.(page, e.zoom > UNZOOMED);
+    },
+    [onZoomed, page]
+  );
+  // A page that leaves takes its zoom with it.
+  useEffect(() => () => onZoomed?.(page, false), [onZoomed, page]);
+  const { t } = useTranslation();
+  const surah = surahForPage(page);
+  const juz = juzForPage(page);
+  const surahName = localizedSurahName(surah);
+  const label = t("a11y.quran.pageInfo", { page, surah: surahName, juz });
+  const quranTheme = legacyThemeFor({ tone, scheme });
+
+  useEffect(() => {
+    const api = viewRef.current;
+    if (!onFillSpacing || !fill.fillHeight || loadedPage !== page || !api) return;
+    let live = true;
+    api
+      .layoutLineSpacingToFill()
+      .then((spacing) => live && spacing >= 1 && onFillSpacing(spacing))
+      // Pages 1 and 2 keep the estimated spacing; the failure is on record.
+      .catch((error: unknown) =>
+        log.w("Page", `Fill spacing not measured on page ${page}: ${String(error)}`)
+      );
+    return () => {
+      live = false;
+    };
+  }, [onFillSpacing, fill.fillHeight, loadedPage, page, box.w, box.h]);
+
+  const pageView = (
+    <QvpPageView
+      ref={viewRef}
+      style={{ width: box.w, height: box.h, alignSelf: "center" }}
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={label}
+      pageUri={pageUri}
+      wordsUri={wordsUri}
+      paperColor={colors.paperColor}
+      defaultInk={colors.defaultInk}
+      theme={colors.theme}
+      dress={dress}
+      fillHeight={fill.fillHeight}
+      lineSpacing={fill.fillHeight ? undefined : fill.lineSpacing}
+      zoomEnabled
+      onPageLoad={handleLoad}
+      onSwipe={handleSwipe}
+      onEmptyTap={onTap}
+      onWordTap={onTap}
+      onDressChanged={onDressChanged ? (e) => onDressChanged(e.info) : undefined}
+      onLayout={handleLayout}
+      onZoomChanged={handleZoom}
+    />
+  );
+
+  // The part of the box above the window, in a box taller than its window.
+  const above = Math.max(0, (box.h - shown.h) / 2);
+
+  return (
+    <VStack style={{ width: shown.w, backgroundColor: colors.paperColor }}>
+      {head && (
+        <EnginePageRunningHead
+          page={page}
+          version={version}
+          quranTheme={quranTheme}
+          width={shown.w}
+        />
+      )}
+      {above > 0 ? (
+        <View testID={ENGINE_PAGE_WINDOW} style={[styles.window, { height: shown.h }]}>
+          <View style={{ marginTop: -above }}>{pageView}</View>
+        </View>
+      ) : (
+        pageView
+      )}
+      <EnginePageHolder
+        viewRef={viewRef}
+        page={page}
+        viewHeight={Math.max(0, viewHeight - above)}
+        zoom={zoom}
+        loadedPage={loadedPage}
+        loads={loads}
+        version={version}
+        quranTheme={quranTheme}
+        side={side}
+      />
+    </VStack>
+  );
+};
+
+const styles = StyleSheet.create({ window: { overflow: "hidden" } });
+
+export default EnginePage;

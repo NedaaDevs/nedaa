@@ -1,0 +1,91 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { REPO_ROOT } from "@/test-helpers/routeTree";
+
+// The widget extension has no test target. These checks build its pure Swift files with
+// swiftc and run them on the Mac; elsewhere, without Xcode, they are skipped.
+const hasSwift = (() => {
+  if (process.platform !== "darwin") return false;
+  try {
+    execFileSync("xcrun", ["--find", "swiftc"], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+const SOURCES = [
+  "ios/NedaaWidget/Services/AthkarPeriods.swift",
+  "ios/NedaaWidget/Services/RamadanCalendar.swift",
+  "ios/NedaaWidget/Services/Database/RamadanDataService.swift",
+  "ios/NedaaWidget/Services/PrayerTimelineUtils.swift",
+  "ios/NedaaWidget/Services/Database/ImportantDaysDataService.swift",
+  "ios/NedaaWidget/Services/Database/DatabaseService.swift",
+  "ios/NedaaWidget/Services/Logger.swift",
+  "ios/NedaaWidget/Models/Types.swift",
+  "ios/NedaaWidget/Styles/WidgetDesignTokens.swift",
+  "ios/NedaaWidget/Styles/WidgetPhase.swift",
+  "ios/NedaaWidget/Styles/WidgetFigure.swift",
+  "ios/NedaaWidgetChecks/main.swift",
+];
+
+const DAY_KEY_SOURCES = [
+  "ios/NedaaWidget/Models/Types.swift",
+  "ios/NedaaWidget/Services/Database/DatabaseService.swift",
+  "ios/NedaaWidget/Services/Logger.swift",
+  "ios/NedaaWidgetChecks/DayKeys/main.swift",
+];
+
+(hasSwift ? describe : describe.skip)("widget Swift checks", () => {
+  test("the Ramadan and sky-phase rules hold", () => {
+    const dir = mkdtempSync(join(tmpdir(), "widget-checks-"));
+    const binary = join(dir, "checks");
+    try {
+      execFileSync("xcrun", ["swiftc", "-o", binary, ...SOURCES.map((s) => join(REPO_ROOT, s))], {
+        stdio: "pipe",
+        timeout: 150_000,
+      });
+      const table = join(REPO_ROOT, "src/utils/__tests__/fixtures/phaseCases.json");
+      const periods = join(REPO_ROOT, "src/utils/__tests__/fixtures/athkar-widget-periods.json");
+      expect(
+        execFileSync(binary, [table, periods], { encoding: "utf8", timeout: 20_000 })
+      ).toContain("all passed");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 180_000);
+
+  // The phone's calendar must not reach the day keys or the stored times.
+  test.each([
+    ["ar_SA", "islamic-umalqura"],
+    ["th_TH@calendar=buddhist", "buddhist"],
+    ["en_US", "gregorian"],
+  ])(
+    "day keys hold under %s",
+    (locale, calendar) => {
+      const dir = mkdtempSync(join(tmpdir(), "widget-day-keys-"));
+      const binary = join(dir, "day-keys");
+      try {
+        execFileSync(
+          "xcrun",
+          ["swiftc", "-o", binary, ...DAY_KEY_SOURCES.map((s) => join(REPO_ROOT, s))],
+          {
+            stdio: "pipe",
+            timeout: 150_000,
+          }
+        );
+        const out = execFileSync(binary, [calendar, "-AppleLocale", locale], {
+          encoding: "utf8",
+          timeout: 20_000,
+        });
+        expect(out).toContain("all passed");
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    180_000
+  );
+});

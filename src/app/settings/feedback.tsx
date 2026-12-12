@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, Image } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeInDown, useReducedMotion } from "react-native-reanimated";
 import { useTranslation } from "react-i18next";
-import { router, useLocalSearchParams } from "expo-router";
+import { router } from "expo-router";
 
 import {
   AlertTriangle,
@@ -18,8 +19,16 @@ import {
   WifiOff,
 } from "lucide-react-native";
 
-import { Background } from "@/components/ui/background";
-import TopBar from "@/components/TopBar";
+import {
+  ScreenSky,
+  SkyOccluder,
+  SkyScrollView,
+  SkyStaticView,
+} from "@/components/ui/sky-background";
+import { ScreenContent } from "@/components/ui/screen-content";
+import { ScreenHeader } from "@/components/ui/screen-header";
+import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { FEEDBACK_STATUS_ID } from "@/constants/Feedback";
 import { VStack } from "@/components/ui/vstack";
 import { HStack } from "@/components/ui/hstack";
 import { Box } from "@/components/ui/box";
@@ -29,6 +38,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Pressable } from "@/components/ui/pressable";
+import { SpokenStatus } from "@/components/ui/live-region";
 
 import {
   submitFeedback,
@@ -38,6 +48,7 @@ import {
 } from "@/services/feedback";
 import { useIsOffline } from "@/hooks/useIsOffline";
 import { Report, type ReportType, type OutgoingAttachment } from "@/types/feedback";
+import { formatFileSizeLocale } from "@/utils/number";
 
 type SubmitStatus = "idle" | "submitting" | "success" | "error";
 
@@ -70,26 +81,15 @@ const AREA_KEY: Record<(typeof AREAS)[number], string> = {
   other: "feedback.area.other",
 };
 
-const REPORT_VALUES = Object.values(Report) as string[];
-const validType = (value?: string): ReportType | null =>
-  value && REPORT_VALUES.includes(value) ? (value as ReportType) : null;
-
 const logsDefaultFor = (type: ReportType): boolean => type === Report.CRASH || type === Report.BUG;
-
-const formatBytes = (b: number): string => {
-  if (b < 1024) return `${b} B`;
-  if (b < 1024 * 1024) return `${Math.round(b / 1024)} KB`;
-  return `${(b / 1024 / 1024).toFixed(1)} MB`;
-};
 
 const FeedbackScreen = () => {
   const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion();
   const offline = useIsOffline();
-  const params = useLocalSearchParams<{ type?: string }>();
-  const initialType = validType(params.type);
 
-  const [type, setType] = useState<ReportType | null>(initialType);
+  const [type, setType] = useState<ReportType | null>(null);
   const [message, setMessage] = useState("");
   const [contact, setContact] = useState("");
   const [area, setArea] = useState<string | undefined>(undefined);
@@ -158,443 +158,481 @@ const FeedbackScreen = () => {
   const onSend = useCallback(async () => {
     if (!type) return;
     if (!clientKey.current) clientKey.current = generateClientKey();
+    const key = clientKey.current;
     submittingRef.current = true;
     setStatus("submitting");
     setProgress(0);
-    try {
-      const attachments: OutgoingAttachment[] = [];
-      if (logsAttached) {
-        attachments.push(logAttachment ?? (await buildLogAttachment({ category: type })));
-      }
-      if (image) attachments.push(image);
-      const receipt = await submitFeedback(
-        { type, message, contact, area, attachments, clientKey: clientKey.current },
+    const send = async () => {
+      const logs = logsAttached
+        ? [logAttachment ?? (await buildLogAttachment({ category: type }))]
+        : [];
+      const attachments = image ? [...logs, image] : logs;
+      return submitFeedback(
+        { type, message, contact, area, attachments, clientKey: key },
         setProgress
       );
-      setReceiptId(receipt.id);
-      setStatus("success");
-    } catch {
-      setStatus("error");
-    } finally {
-      submittingRef.current = false;
-    }
+    };
+    // A chain, not a try: the React Compiler cannot lower a try that holds a
+    // `finally` or a `??`, and skips the whole screen.
+    await send()
+      .then((receipt) => {
+        setReceiptId(receipt.id);
+        setStatus("success");
+      })
+      .catch(() => setStatus("error"));
+    submittingRef.current = false;
   }, [type, logsAttached, logAttachment, image, message, contact, area]);
 
   const enter = (i: number) => (reduceMotion ? undefined : FadeInDown.duration(320).delay(i * 55));
 
   if (status === "success") {
     return (
-      <Background>
-        <TopBar title={t("feedback.title")} href="/settings" backOnClick />
-        <VStack flex={1} padding="$4" gap="$4" justifyContent="center" alignItems="center">
-          <VStack
-            width={56}
-            height={56}
-            borderRadius={28}
-            backgroundColor="$backgroundMuted"
-            alignItems="center"
-            justifyContent="center">
-            <Icon as={Check} size={28} color="$accentPrimary" />
+      <ScreenSky>
+        <SkyStaticView paddingTop={insets.top}>
+          <SkyOccluder column>
+            <ScreenHeader
+              title={t("feedback.title")}
+              back={{ fallback: BACK_DESTINATION.SETTINGS_ABOUT }}
+            />
+          </SkyOccluder>
+          <VStack flex={1} justifyContent="center">
+            <SkyOccluder column>
+              <ScreenContent paddingVertical="$4" gap="$4" alignItems="center">
+                <VStack
+                  width={56}
+                  height={56}
+                  borderRadius={28}
+                  backgroundColor="$backgroundMuted"
+                  alignItems="center"
+                  justifyContent="center">
+                  <Icon as={Check} size={28} color="$accentPrimary" />
+                </VStack>
+                <Text size="lg" fontWeight="700" color="$typography" textAlign="center">
+                  {t("feedback.success.title")}
+                </Text>
+                <Text size="sm" color="$mutedSky" textAlign="center" lineHeight={20}>
+                  {t("feedback.success.body")}
+                </Text>
+                <SpokenStatus
+                  testID={FEEDBACK_STATUS_ID.SENT}
+                  message={t("feedback.success.body")}
+                />
+                {receiptId ? (
+                  <Text size="xs" color="$mutedSky" selectable>
+                    {t("feedback.success.reference", { id: receiptId })}
+                  </Text>
+                ) : null}
+                <Button
+                  intent="outline"
+                  width="100%"
+                  onPress={() => router.back()}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("feedback.success.done")}>
+                  <Button.Text>{t("feedback.success.done")}</Button.Text>
+                </Button>
+              </ScreenContent>
+            </SkyOccluder>
           </VStack>
-          <Text size="lg" fontWeight="700" color="$typography" textAlign="center">
-            {t("feedback.success.title")}
-          </Text>
-          <Text
-            size="sm"
-            color="$typographySecondary"
-            textAlign="center"
-            lineHeight={20}
-            accessibilityLiveRegion="polite">
-            {t("feedback.success.body")}
-          </Text>
-          {receiptId ? (
-            <Text size="xs" color="$typographySecondary" selectable>
-              {t("feedback.success.reference", { id: receiptId })}
-            </Text>
-          ) : null}
-          <Button
-            variant="outline"
-            width="100%"
-            onPress={() => router.back()}
-            accessibilityRole="button"
-            accessibilityLabel={t("feedback.success.done")}>
-            <Button.Text>{t("feedback.success.done")}</Button.Text>
-          </Button>
-        </VStack>
-      </Background>
+        </SkyStaticView>
+      </ScreenSky>
     );
   }
 
   const submitting = status === "submitting";
 
   return (
-    <Background>
-      <TopBar title={t("feedback.title")} href="/settings" backOnClick />
-      <ScrollView
+    <ScreenSky>
+      <SkyScrollView
+        automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 40 }}>
-        <VStack padding="$4" gap="$5">
-          <Animated.View entering={enter(0)}>
-            <Text size="sm" color="$typographySecondary" lineHeight={20}>
-              {t("feedback.intro")}
-            </Text>
-          </Animated.View>
-
-          {/* Type */}
-          <Animated.View entering={enter(1)}>
-            <VStack gap="$2">
-              <Text size="sm" fontWeight="600" color="$typography">
-                {t("feedback.typeLabel")}
+        contentContainerStyle={{ paddingTop: insets.top, paddingBottom: 40 }}>
+        <SkyOccluder column>
+          <ScreenHeader
+            title={t("feedback.title")}
+            back={{ fallback: BACK_DESTINATION.SETTINGS_ABOUT }}
+          />
+        </SkyOccluder>
+        <SkyOccluder column>
+          <ScreenContent paddingVertical="$4" gap="$5">
+            <Animated.View entering={enter(0)}>
+              <Text size="sm" color="$mutedSky" lineHeight={20}>
+                {t("feedback.intro")}
               </Text>
-              <HStack gap="$2" flexWrap="wrap">
-                {TYPES.map(({ type: value, icon, labelKey }) => {
-                  const selected = type === value;
-                  return (
-                    <Pressable
-                      key={value}
-                      onPress={() => selectType(value)}
-                      disabled={submitting}
-                      flexBasis="48%"
-                      flexGrow={1}
-                      borderWidth={1}
-                      borderColor={selected ? "$accentPrimary" : "$borderColor"}
-                      backgroundColor={selected ? "$backgroundMuted" : "$backgroundSecondary"}
-                      borderRadius="$4"
-                      paddingVertical="$3"
-                      paddingHorizontal="$3"
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected }}
-                      accessibilityLabel={t(labelKey)}>
-                      <HStack gap="$2" alignItems="center">
-                        <Icon
-                          as={icon}
-                          size={18}
-                          color={selected ? "$accentPrimary" : "$typographySecondary"}
-                        />
-                        <Text
-                          size="sm"
-                          fontWeight={selected ? "600" : "400"}
-                          color={selected ? "$accentPrimary" : "$typography"}>
-                          {t(labelKey)}
-                        </Text>
-                      </HStack>
-                    </Pressable>
-                  );
-                })}
-              </HStack>
-            </VStack>
-          </Animated.View>
-
-          {/* Message */}
-          <Animated.View entering={enter(2)}>
-            <VStack gap="$2">
-              <Text size="sm" fontWeight="600" color="$typography">
-                {t("feedback.messageLabel")}
-              </Text>
-              <Input
-                value={message}
-                onChangeText={(v) => {
-                  setMessage(v);
-                  markEdited();
-                }}
-                placeholder={t(
-                  type ? `feedback.messagePlaceholder.${type}` : "feedback.messagePlaceholder"
-                )}
-                multiline
-                size="$4"
-                minHeight={120}
-                paddingTop="$3"
-                fontSize={16}
-                textAlignVertical="top"
-                maxLength={4000}
-                accessibilityLabel={t("feedback.messageLabel")}
-              />
-            </VStack>
-          </Animated.View>
-
-          {/* Diagnostics (crash/bug) */}
-          {supportsLogs ? (
-            <Animated.View entering={enter(3)}>
-              <Card padding="$3">
-                <VStack gap="$2">
-                  <HStack alignItems="center" justifyContent="space-between" gap="$3">
-                    <HStack gap="$2" alignItems="center" flexShrink={1}>
-                      <Icon as={FileText} size={18} color="$typographySecondary" />
-                      <VStack flexShrink={1}>
-                        <Text size="sm" fontWeight="600" color="$typography">
-                          {logsAttached ? t("feedback.logs.attached") : t("feedback.logs.title")}
-                        </Text>
-                        <Text size="xs" color="$typographySecondary" lineHeight={16}>
-                          {logsAttached && logAttachment
-                            ? formatBytes(logAttachment.bytes)
-                            : t("feedback.logs.subtitle")}
-                        </Text>
-                      </VStack>
-                    </HStack>
-                    {logsAttached ? (
-                      <Pressable
-                        onPress={() => {
-                          setLogsRemoved(true);
-                          setShowLogPreview(false);
-                          markEdited();
-                        }}
-                        hitSlop={8}
-                        accessibilityRole="button"
-                        accessibilityLabel={t("feedback.logs.remove")}>
-                        <Text size="sm" color="$accentPrimary">
-                          {t("feedback.logs.remove")}
-                        </Text>
-                      </Pressable>
-                    ) : (
-                      <Pressable
-                        onPress={() => {
-                          setLogsRemoved(false);
-                          markEdited();
-                        }}
-                        hitSlop={8}
-                        accessibilityRole="button"
-                        accessibilityLabel={t("feedback.logs.addBack")}>
-                        <Text size="sm" color="$accentPrimary">
-                          {t("feedback.logs.addBack")}
-                        </Text>
-                      </Pressable>
-                    )}
-                  </HStack>
-
-                  {logsAttached && logAttachment && typeof logAttachment.body === "string" ? (
-                    <>
-                      <Pressable
-                        onPress={() => setShowLogPreview((v) => !v)}
-                        hitSlop={6}
-                        accessibilityRole="button"
-                        accessibilityLabel={t("feedback.logs.preview")}>
-                        <Text size="xs" color="$accentPrimary">
-                          {showLogPreview
-                            ? t("feedback.logs.hidePreview")
-                            : t("feedback.logs.preview")}
-                        </Text>
-                      </Pressable>
-                      {showLogPreview ? (
-                        <ScrollView
-                          style={{ maxHeight: 200 }}
-                          nestedScrollEnabled
-                          showsVerticalScrollIndicator>
-                          <Text size="xs" color="$typographySecondary">
-                            {logAttachment.body.slice(0, 8000)}
-                          </Text>
-                        </ScrollView>
-                      ) : null}
-                    </>
-                  ) : null}
-                </VStack>
-              </Card>
             </Animated.View>
-          ) : null}
 
-          {/* Contact */}
-          <Animated.View entering={enter(4)}>
-            <VStack gap="$2">
-              <Text size="sm" fontWeight="600" color="$typography">
-                {t("feedback.contactLabel")}
-              </Text>
-              <Input
-                value={contact}
-                onChangeText={(v) => {
-                  setContact(v);
-                  markEdited();
-                }}
-                placeholder={t("feedback.contactPlaceholder")}
-                autoCapitalize="none"
-                keyboardType="email-address"
-                size="$4"
-                height={48}
-                fontSize={16}
-                maxLength={256}
-                accessibilityLabel={t("feedback.contactLabel")}
-              />
-              <Text size="xs" color="$typographySecondary">
-                {t("feedback.contactHint")}
-              </Text>
-            </VStack>
-          </Animated.View>
-
-          {/* Add details disclosure */}
-          <Animated.View entering={enter(5)}>
-            <VStack gap="$3">
-              <Pressable
-                onPress={() => setDetailsOpen((v) => !v)}
-                minHeight={44}
-                accessibilityRole="button"
-                accessibilityState={{ expanded: detailsOpen }}
-                accessibilityLabel={t(
-                  detailsOpen ? "feedback.details.hide" : "feedback.details.show"
-                )}>
-                <HStack alignItems="center" gap="$2">
-                  <Icon
-                    as={detailsOpen ? ChevronUp : ChevronDown}
-                    size={18}
-                    color="$accentPrimary"
-                  />
-                  <Text size="sm" fontWeight="600" color="$accentPrimary">
-                    {t(detailsOpen ? "feedback.details.hide" : "feedback.details.show")}
-                  </Text>
-                </HStack>
-              </Pressable>
-
-              {detailsOpen ? (
-                <VStack gap="$4">
-                  {/* Area */}
-                  <VStack gap="$2">
-                    <Text size="sm" fontWeight="600" color="$typography">
-                      {t("feedback.area.label")}
-                    </Text>
-                    <HStack gap="$2" flexWrap="wrap">
-                      {AREAS.map((value) => {
-                        const selected = area === value;
-                        return (
-                          <Pressable
-                            key={value}
-                            onPress={() => {
-                              setArea(selected ? undefined : value);
-                              markEdited();
-                            }}
-                            disabled={submitting}
-                            borderWidth={1}
-                            borderColor={selected ? "$accentPrimary" : "$borderColor"}
-                            backgroundColor={selected ? "$backgroundMuted" : "$backgroundSecondary"}
-                            borderRadius="$10"
-                            paddingVertical="$2"
-                            paddingHorizontal="$3"
-                            accessibilityRole="radio"
-                            accessibilityState={{ selected }}
-                            accessibilityLabel={t(AREA_KEY[value])}>
-                            <Text
-                              size="sm"
-                              color={selected ? "$accentPrimary" : "$typography"}
-                              fontWeight={selected ? "600" : "400"}>
-                              {t(AREA_KEY[value])}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                    </HStack>
-                  </VStack>
-
-                  {/* Image */}
-                  <VStack gap="$2">
-                    <Text size="sm" fontWeight="600" color="$typography">
-                      {t("feedback.image.label")}
-                    </Text>
-                    {image ? (
-                      <HStack gap="$3" alignItems="center">
-                        <Image
-                          source={{ uri: (image.body as { uri: string }).uri }}
-                          style={{ width: 56, height: 56, borderRadius: 8 }}
-                        />
-                        <Text size="xs" color="$typographySecondary" flexShrink={1}>
-                          {formatBytes(image.bytes)}
-                        </Text>
-                        <Pressable
-                          onPress={() => {
-                            setImage(null);
-                            markEdited();
-                          }}
-                          hitSlop={8}
-                          accessibilityRole="button"
-                          accessibilityLabel={t("feedback.image.remove")}>
-                          <Icon as={X} size={18} color="$typographySecondary" />
-                        </Pressable>
-                      </HStack>
-                    ) : (
-                      <Card.Pressable
-                        onPress={onPickImage}
-                        disabled={submitting}
-                        borderWidth={1}
-                        borderColor="$borderColor"
-                        paddingVertical="$3"
-                        paddingHorizontal="$3"
-                        accessibilityRole="button"
-                        accessibilityLabel={t("feedback.image.add")}>
-                        <HStack gap="$2" alignItems="center">
-                          <Icon as={ImagePlus} size={18} color="$typographySecondary" />
-                          <Text size="sm" color="$typography">
-                            {t("feedback.image.add")}
-                          </Text>
-                        </HStack>
-                      </Card.Pressable>
-                    )}
-                    {imageError ? (
-                      <Text size="xs" color="$error" accessibilityLiveRegion="polite">
-                        {imageError}
-                      </Text>
-                    ) : null}
-                  </VStack>
-                </VStack>
-              ) : null}
-            </VStack>
-          </Animated.View>
-
-          {/* Submit — the button itself becomes the progress indicator while sending. */}
-          <Animated.View entering={enter(6)}>
-            <VStack gap="$3">
-              {offline ? (
+            {/* Type */}
+            <Animated.View entering={enter(1)}>
+              <VStack gap="$2">
+                <Text size="sm" fontWeight="600" color="$typography">
+                  {t("feedback.typeLabel")}
+                </Text>
                 <HStack
                   gap="$2"
-                  alignItems="center"
-                  justifyContent="center"
-                  accessibilityLiveRegion="polite">
-                  <Icon as={WifiOff} size={16} color="$typographySecondary" />
-                  <Text size="sm" color="$typographySecondary">
-                    {t("feedback.offline")}
-                  </Text>
+                  flexWrap="wrap"
+                  accessibilityRole="radiogroup"
+                  accessibilityLabel={t("feedback.typeLabel")}>
+                  {TYPES.map(({ type: value, icon, labelKey }) => {
+                    const selected = type === value;
+                    return (
+                      <Pressable
+                        key={value}
+                        onPress={() => selectType(value)}
+                        disabled={submitting}
+                        flexBasis="48%"
+                        flexGrow={1}
+                        borderWidth={1}
+                        borderColor={selected ? "$accentPrimary" : "$borderColor"}
+                        backgroundColor={selected ? "$backgroundMuted" : "$backgroundSecondary"}
+                        borderRadius="$4"
+                        paddingVertical="$3"
+                        paddingHorizontal="$3"
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected }}
+                        accessibilityLabel={t(labelKey)}>
+                        <HStack gap="$2" alignItems="center">
+                          <Icon
+                            as={icon}
+                            size={18}
+                            color={selected ? "$accentPrimary" : "$typographySecondary"}
+                          />
+                          <Text
+                            size="sm"
+                            fontWeight={selected ? "600" : "400"}
+                            color={selected ? "$accentPrimary" : "$typography"}>
+                            {t(labelKey)}
+                          </Text>
+                        </HStack>
+                      </Pressable>
+                    );
+                  })}
                 </HStack>
-              ) : null}
+              </VStack>
+            </Animated.View>
 
-              {status === "error" ? (
-                <Text
-                  size="sm"
-                  color="$error"
-                  textAlign="center"
-                  accessibilityLiveRegion="assertive">
-                  {t("feedback.error")}
+            {/* Message */}
+            <Animated.View entering={enter(2)}>
+              <VStack gap="$2">
+                <Text size="sm" fontWeight="600" color="$typography">
+                  {t("feedback.messageLabel")}
                 </Text>
-              ) : null}
+                <Input
+                  value={message}
+                  onChangeText={(v) => {
+                    setMessage(v);
+                    markEdited();
+                  }}
+                  placeholder={t(
+                    type ? `feedback.messagePlaceholder.${type}` : "feedback.messagePlaceholder"
+                  )}
+                  multiline
+                  size="md"
+                  minHeight={120}
+                  paddingTop="$3"
+                  textAlignVertical="top"
+                  maxLength={4000}
+                  accessibilityLabel={t("feedback.messageLabel")}
+                />
+              </VStack>
+            </Animated.View>
 
-              <Button
-                variant="outline"
-                width="100%"
-                position="relative"
-                overflow="hidden"
-                disabled={!type || submitting || offline}
-                opacity={!type || offline ? 0.5 : 1}
-                onPress={onSend}
-                accessibilityRole="button"
-                accessibilityLabel={t(status === "error" ? "feedback.retry" : "feedback.send")}>
-                {submitting ? (
-                  <>
-                    <Box
-                      position="absolute"
-                      left={0}
-                      top={0}
-                      bottom={0}
-                      width={`${Math.round(progress * 100)}%`}
-                      backgroundColor="$accentPrimary"
-                      opacity={0.18}
+            {/* Diagnostics (crash/bug) */}
+            {supportsLogs ? (
+              <Animated.View entering={enter(3)}>
+                <Card padding="$3">
+                  <VStack gap="$2">
+                    <HStack alignItems="center" justifyContent="space-between" gap="$3">
+                      <HStack gap="$2" alignItems="center" flexShrink={1}>
+                        <Icon as={FileText} size={18} color="$typographySecondary" />
+                        <VStack flexShrink={1}>
+                          <Text size="sm" fontWeight="600" color="$typography">
+                            {logsAttached ? t("feedback.logs.attached") : t("feedback.logs.title")}
+                          </Text>
+                          <Text size="xs" color="$typographySecondary" lineHeight={16}>
+                            {logsAttached && logAttachment
+                              ? formatFileSizeLocale(logAttachment.bytes, t)
+                              : t("feedback.logs.subtitle")}
+                          </Text>
+                        </VStack>
+                      </HStack>
+                      {logsAttached ? (
+                        <Pressable
+                          onPress={() => {
+                            setLogsRemoved(true);
+                            setShowLogPreview(false);
+                            markEdited();
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={t("feedback.logs.remove")}>
+                          <Text size="sm" color="$accentPrimary">
+                            {t("feedback.logs.remove")}
+                          </Text>
+                        </Pressable>
+                      ) : (
+                        <Pressable
+                          onPress={() => {
+                            setLogsRemoved(false);
+                            markEdited();
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={t("feedback.logs.addBack")}>
+                          <Text size="sm" color="$accentPrimary">
+                            {t("feedback.logs.addBack")}
+                          </Text>
+                        </Pressable>
+                      )}
+                    </HStack>
+
+                    {logsAttached && logAttachment && typeof logAttachment.body === "string" ? (
+                      <>
+                        <Pressable
+                          onPress={() => setShowLogPreview((v) => !v)}
+                          accessibilityRole="button"
+                          accessibilityState={{ expanded: showLogPreview }}
+                          accessibilityLabel={t(
+                            showLogPreview ? "feedback.logs.hidePreview" : "feedback.logs.preview"
+                          )}>
+                          <Text size="xs" color="$accentPrimary">
+                            {t(
+                              showLogPreview ? "feedback.logs.hidePreview" : "feedback.logs.preview"
+                            )}
+                          </Text>
+                        </Pressable>
+                        {showLogPreview ? (
+                          <ScrollView
+                            style={{ maxHeight: 200 }}
+                            nestedScrollEnabled
+                            showsVerticalScrollIndicator>
+                            <Text size="xs" color="$typographySecondary">
+                              {logAttachment.body.slice(0, 8000)}
+                            </Text>
+                          </ScrollView>
+                        ) : null}
+                      </>
+                    ) : null}
+                  </VStack>
+                </Card>
+              </Animated.View>
+            ) : null}
+
+            {/* Contact */}
+            <Animated.View entering={enter(4)}>
+              <VStack gap="$2">
+                <Text size="sm" fontWeight="600" color="$typography">
+                  {t("feedback.contactLabel")}
+                </Text>
+                <Input
+                  value={contact}
+                  onChangeText={(v) => {
+                    setContact(v);
+                    markEdited();
+                  }}
+                  placeholder={t("feedback.contactPlaceholder")}
+                  autoCapitalize="none"
+                  keyboardType="email-address"
+                  size="md"
+                  maxLength={256}
+                  accessibilityLabel={t("feedback.contactLabel")}
+                />
+                <Text size="xs" color="$mutedSky">
+                  {t("feedback.contactHint")}
+                </Text>
+              </VStack>
+            </Animated.View>
+
+            {/* Add details disclosure */}
+            <Animated.View entering={enter(5)}>
+              <VStack gap="$3">
+                <Pressable
+                  onPress={() => setDetailsOpen((v) => !v)}
+                  minHeight={44}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: detailsOpen }}
+                  accessibilityLabel={t(
+                    detailsOpen ? "feedback.details.hide" : "feedback.details.show"
+                  )}>
+                  <HStack alignItems="center" gap="$2">
+                    <Icon
+                      as={detailsOpen ? ChevronUp : ChevronDown}
+                      size={18}
+                      color="$accentPrimary"
                     />
-                    <Button.Text>{t("feedback.sending")}</Button.Text>
-                  </>
-                ) : (
-                  <Button.Text>
-                    {t(status === "error" ? "feedback.retry" : "feedback.send")}
-                  </Button.Text>
-                )}
-              </Button>
-            </VStack>
-          </Animated.View>
-        </VStack>
-      </ScrollView>
-    </Background>
+                    <Text size="sm" fontWeight="600" color="$accentPrimary">
+                      {t(detailsOpen ? "feedback.details.hide" : "feedback.details.show")}
+                    </Text>
+                  </HStack>
+                </Pressable>
+
+                {detailsOpen ? (
+                  <VStack gap="$4">
+                    {/* Area */}
+                    <VStack gap="$2">
+                      <Text size="sm" fontWeight="600" color="$typography">
+                        {t("feedback.area.label")}
+                      </Text>
+                      <HStack
+                        gap="$2"
+                        flexWrap="wrap"
+                        accessibilityRole="radiogroup"
+                        accessibilityLabel={t("feedback.area.label")}>
+                        {AREAS.map((value) => {
+                          const selected = area === value;
+                          return (
+                            <Pressable
+                              key={value}
+                              onPress={() => {
+                                setArea(selected ? undefined : value);
+                                markEdited();
+                              }}
+                              disabled={submitting}
+                              borderWidth={1}
+                              borderColor={selected ? "$accentPrimary" : "$borderColor"}
+                              backgroundColor={
+                                selected ? "$backgroundMuted" : "$backgroundSecondary"
+                              }
+                              borderRadius="$10"
+                              paddingVertical="$2"
+                              paddingHorizontal="$3"
+                              accessibilityRole="radio"
+                              accessibilityState={{ selected }}
+                              accessibilityLabel={t(AREA_KEY[value])}
+                              accessibilityHint={
+                                selected ? t("a11y.feedback.clearAreaHint") : undefined
+                              }>
+                              <Text
+                                size="sm"
+                                color={selected ? "$accentPrimary" : "$typography"}
+                                fontWeight={selected ? "600" : "400"}>
+                                {t(AREA_KEY[value])}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </HStack>
+                    </VStack>
+
+                    {/* Image */}
+                    <VStack gap="$2">
+                      <Text size="sm" fontWeight="600" color="$typography">
+                        {t("feedback.image.label")}
+                      </Text>
+                      {image ? (
+                        <HStack gap="$3" alignItems="center">
+                          <Image
+                            source={{ uri: (image.body as { uri: string }).uri }}
+                            style={{ width: 56, height: 56, borderRadius: 8 }}
+                          />
+                          <Text size="xs" color="$mutedSky" flexShrink={1}>
+                            {formatFileSizeLocale(image.bytes, t)}
+                          </Text>
+                          <Pressable
+                            onPress={() => {
+                              setImage(null);
+                              markEdited();
+                            }}
+                            accessibilityRole="button"
+                            accessibilityLabel={t("feedback.image.remove")}>
+                            <Icon as={X} size={18} color="$mutedSky" />
+                          </Pressable>
+                        </HStack>
+                      ) : (
+                        <Card.Pressable
+                          onPress={onPickImage}
+                          disabled={submitting}
+                          borderWidth={1}
+                          borderColor="$borderColor"
+                          paddingVertical="$3"
+                          paddingHorizontal="$3"
+                          accessibilityRole="button"
+                          accessibilityLabel={t("feedback.image.add")}>
+                          <HStack gap="$2" alignItems="center">
+                            <Icon as={ImagePlus} size={18} color="$typographySecondary" />
+                            <Text size="sm" color="$typography">
+                              {t("feedback.image.add")}
+                            </Text>
+                          </HStack>
+                        </Card.Pressable>
+                      )}
+                      {imageError ? (
+                        <Text size="xs" color="$error">
+                          {imageError}
+                        </Text>
+                      ) : null}
+                      <SpokenStatus testID={FEEDBACK_STATUS_ID.IMAGE} message={imageError} />
+                    </VStack>
+                  </VStack>
+                ) : null}
+              </VStack>
+            </Animated.View>
+
+            {/* Submit — the button itself becomes the progress indicator while sending. */}
+            <Animated.View entering={enter(6)}>
+              <VStack gap="$3">
+                {offline ? (
+                  <HStack gap="$2" alignItems="center" justifyContent="center">
+                    <Icon as={WifiOff} size={16} color="$mutedSky" />
+                    <Text size="sm" color="$mutedSky">
+                      {t("feedback.offline")}
+                    </Text>
+                  </HStack>
+                ) : null}
+
+                {status === "error" ? (
+                  <Text size="sm" color="$error" textAlign="center">
+                    {t("feedback.error")}
+                  </Text>
+                ) : null}
+                {/* Mounted before either status, so TalkBack hears each change. */}
+                <SpokenStatus
+                  testID={FEEDBACK_STATUS_ID.OFFLINE}
+                  message={offline ? t("feedback.offline") : null}
+                />
+                <SpokenStatus
+                  testID={FEEDBACK_STATUS_ID.FAILED}
+                  message={status === "error" ? t("feedback.error") : null}
+                />
+
+                <Button
+                  intent="outline"
+                  width="100%"
+                  position="relative"
+                  overflow="hidden"
+                  disabled={!type || submitting || offline}
+                  opacity={!type || offline ? 0.5 : 1}
+                  onPress={onSend}
+                  accessibilityRole="button"
+                  accessibilityLabel={t(
+                    submitting
+                      ? "feedback.sending"
+                      : status === "error"
+                        ? "feedback.retry"
+                        : "feedback.send"
+                  )}>
+                  {submitting ? (
+                    <>
+                      <Box
+                        position="absolute"
+                        start={0}
+                        top={0}
+                        bottom={0}
+                        width={`${Math.round(progress * 100)}%`}
+                        backgroundColor="$accentPrimary"
+                        opacity={0.18}
+                      />
+                      <Button.Text>{t("feedback.sending")}</Button.Text>
+                    </>
+                  ) : (
+                    <Button.Text>
+                      {t(status === "error" ? "feedback.retry" : "feedback.send")}
+                    </Button.Text>
+                  )}
+                </Button>
+              </VStack>
+            </Animated.View>
+          </ScreenContent>
+        </SkyOccluder>
+      </SkyScrollView>
+    </ScreenSky>
   );
 };
 

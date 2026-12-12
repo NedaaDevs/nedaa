@@ -82,4 +82,53 @@
     <string name="widget_suhoor">Sahur</string>
     <string name="widget_iftar">Berbuka</string>
     <string name="widget_hijri_date_name">Tarikh Hijri</string>
+
+    <string name="prayer_imsak">Imsak</string>
+    <string name="widget_prayer_name">Waktu solat</string>
+    <string name="widget_prayer_description">Solat seterusnya dan waktu solat hari ini</string>
+    <string name="widget_prayer_at">%1$s pukul %2$s</string>
+    <string name="widget_until_athan">sebelum azan</string>
+    <string name="widget_until_imsak">sebelum imsak</string>
+    <string name="widget_since_athan">sejak azan</string>
+    <string name="widget_unavailable_title">Tiada waktu solat untuk hari ini</string>
+    <string name="widget_unavailable_body">Buka Nedaa untuk mengemas kini waktu solat.</string>
+    <string name="widget_occasion_today">hari ini</string>
+    <plurals name="widget_occasion_in_days">
+        <item quantity="other">dalam %d hari</item>
+    </plurals>
+    <string name="widget_occasion_line_today">%1$s hari ini</string>
+    <plurals name="widget_occasion_line">
+        <item quantity="other">%1$s dalam %2$s hari</item>
+    </plurals>
+    <string name="widget_occasion_ramadan">Ramadan</string>
+    <string name="widget_occasion_eid_al_fitr">Hari Raya Aidilfitri</string>
+    <string name="widget_occasion_arafah">Hari Arafah</string>
+    <string name="widget_occasion_eid_al_adha">Hari Raya Aidiladha</string>
+    <string name="widget_occasion_hijri_new_year">Tahun Baru Hijrah</string>
+    <string name="widget_occasion_ashura">Asyura</string>
+    <string name="widget_hijri_name">Tarikh Hijri</string>
+    <string name="widget_hijri_description">Tarikh Hijri hari ini dan peristiwa yang akan datang</string>
+    <string name="widget_hijri_year">%1$s H</string>
+    <string name="widget_athkar_morning">Azkar pagi</string>
+    <string name="widget_athkar_evening">Azkar petang</string>
+    <string name="widget_athkar_morning_done">Azkar pagi selesai</string>
+    <string name="widget_athkar_evening_done">Azkar petang selesai</string>
+    <string name="widget_athkar_not_started">Belum dimulakan hari ini</string>
+    <string name="widget_athkar_of_count">%1$s daripada %2$s</string>
+    <plurals name="widget_athkar_streak">
+        <item quantity="other">%d hari berturut-turut</item>
+    </plurals>
+    <string name="widget_qada_zero">Tiada lagi puasa untuk diqada</string>
+    <string name="widget_qada_zero_body">Semoga Allah menerimanya.</string>
+    <plurals name="widget_qada_remaining">
+        <item quantity="other">hari lagi perlu diqada</item>
+    </plurals>
+    <plurals name="widget_qada_made_up">
+        <item quantity="other">%1$d daripada %2$d hari telah diqada</item>
+    </plurals>
+    <string name="widget_suhoor_ends">Sahur berakhir</string>
+    <string name="widget_ramadan_day_of">Hari %1$s daripada %2$s</string>
+    <string name="widget_ramadan_off_body">Waktu sahur dan berbuka dipaparkan di sini pada bulan Ramadan.</string>
+    <!-- Every widget string above is translated: see WidgetStringsCompleteTest. -->
+    <string name="widget_strings_language">ms</string>
 </resources>

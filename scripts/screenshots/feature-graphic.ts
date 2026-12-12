@@ -1,4 +1,6 @@
 import type { Page } from "playwright";
+import { AppLocale } from "@/enums/app";
+import { TEXT_DIRECTION, textDirection, type CaptionLocale } from "./locales.ts";
 import { FONT_FACES, getBrowser } from "./render-variant.ts";
 
 // Google Play feature graphic: fixed 1024x500 banner shown atop the listing.
@@ -10,7 +12,7 @@ type FeatureCopy = {
   tagline: string;
 };
 
-const COPY: Record<"en" | "ar", FeatureCopy> = {
+const COPY: Record<CaptionLocale, FeatureCopy> = {
   en: {
     headlineLead: "Never miss",
     headlineAccent: "a prayer.",
@@ -30,11 +32,12 @@ function escapeHtml(s: string): string {
   );
 }
 
-function featureGraphicHtml(opts: { locale: "en" | "ar"; rawPngBase64?: string }): string {
+function featureGraphicHtml(opts: { locale: CaptionLocale; rawPngBase64?: string }): string {
   const { locale, rawPngBase64 } = opts;
   const { width: W, height: H } = FEATURE_GRAPHIC;
-  const isAr = locale === "ar";
-  const dir = isAr ? "rtl" : "ltr";
+  const isAr = locale === AppLocale.AR;
+  const dir = textDirection(locale);
+  const isRtl = dir === TEXT_DIRECTION.RTL;
   const fontFamily = isAr ? "IBM Plex Sans Arabic" : "Asap";
   const copy = COPY[locale];
 
@@ -68,8 +71,8 @@ function featureGraphicHtml(opts: { locale: "en" | "ar"; rawPngBase64?: string }
   .tagline { font-size: 28px; color: #4B5563; margin: 24px 0 0; line-height: 1.3; max-width: 19ch; }
   .stage {
     position: absolute; top: 50%;
-    ${isAr ? "left" : "right"}: 70px;
-    transform: translateY(-50%) rotate(${isAr ? 6 : -6}deg);
+    ${isRtl ? "left" : "right"}: 70px;
+    transform: translateY(-50%) rotate(${isRtl ? 6 : -6}deg);
     width: ${FRAME_W}px; height: ${FRAME_H}px;
     filter: drop-shadow(0 24px 40px rgba(15,44,68,0.28));
   }
@@ -102,7 +105,7 @@ function featureGraphicHtml(opts: { locale: "en" | "ar"; rawPngBase64?: string }
 }
 
 export async function renderFeatureGraphic(opts: {
-  locale: "en" | "ar";
+  locale: CaptionLocale;
   rawPng?: Buffer;
 }): Promise<Buffer> {
   const html = featureGraphicHtml({

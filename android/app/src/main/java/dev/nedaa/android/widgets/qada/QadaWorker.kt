@@ -2,19 +2,18 @@ package dev.nedaa.android.widgets.qada
 
 import android.content.Context
 import android.util.Log
-import androidx.glance.appwidget.updateAll
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import dev.nedaa.android.widgets.common.SkyRedraw
+import dev.nedaa.android.widgets.common.WidgetBoundaries
+import dev.nedaa.android.widgets.common.WidgetConfig
+import dev.nedaa.android.widgets.common.WidgetRedraw
 import java.util.concurrent.TimeUnit
 
-/**
- * Background worker for updating Qada widget
- * Updates hourly to reflect any changes
- */
+/** Redraws the Qada widget at each sky change and at midnight. */
 class QadaWorker(
     private val context: Context,
     params: WorkerParameters
@@ -22,43 +21,32 @@ class QadaWorker(
 
     companion object {
         private const val TAG = "QadaWorker"
-        private const val WORK_NAME = "qada_widget_update"
+        private const val WORK_NAME = "qada_widget_redraw"
 
-        /**
-         * Schedule hourly updates
-         */
-        fun schedulePeriodicUpdate(context: Context) {
-            val constraints = Constraints.Builder()
-                .setRequiresBatteryNotLow(true)
+        // The hourly periodic job this chain replaces.
+        private const val LEGACY_WORK_NAME = "qada_widget_update"
+
+        fun scheduleUpdate(context: Context, delayMillis: Long = 0) {
+            val workRequest = OneTimeWorkRequestBuilder<QadaWorker>()
+                .setInitialDelay(delayMillis, TimeUnit.MILLISECONDS)
                 .build()
-
-            val workRequest = PeriodicWorkRequestBuilder<QadaWorker>(1, TimeUnit.HOURS)
-                .setConstraints(constraints)
-                .build()
-
             WorkManager.getInstance(context)
-                .enqueueUniquePeriodicWork(
-                    WORK_NAME,
-                    ExistingPeriodicWorkPolicy.UPDATE,
-                    workRequest
-                )
-
-            Log.d(TAG, "Scheduled hourly qada widget update")
+                .enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.REPLACE, workRequest)
         }
 
-        /**
-         * Cancel periodic updates
-         */
         fun cancelUpdates(context: Context) {
             WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
+            WorkManager.getInstance(context).cancelUniqueWork(LEGACY_WORK_NAME)
         }
     }
 
     override suspend fun doWork(): Result {
         return try {
-            Log.d(TAG, "Updating Qada widgets")
-            QadaWidget().updateAll(context)
-            QadaWidgetMedium().updateAll(context)
+            WorkManager.getInstance(context).cancelUniqueWork(LEGACY_WORK_NAME)
+            val wait = WidgetBoundaries.redrawThenWait(System::currentTimeMillis, { WidgetRedraw.all(context, QadaWidget(), it) }) {
+                it + SkyRedraw.delay(context, WidgetConfig.get(context), it)
+            }
+            scheduleUpdate(context, wait)
             Result.success()
         } catch (e: Exception) {
             Log.e(TAG, "Error updating widget", e)

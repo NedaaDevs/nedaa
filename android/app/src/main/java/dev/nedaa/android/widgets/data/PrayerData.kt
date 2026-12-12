@@ -15,25 +15,8 @@ data class PrayerData(
     val name: String,
     val time: Date
 ) {
-    /**
-     * Check if this prayer time has passed
-     */
-    val isPast: Boolean
-        get() = time.time < System.currentTimeMillis()
-
-    /**
-     * Get time until this prayer in milliseconds
-     * Negative if prayer has passed
-     */
-    val timeUntil: Long
-        get() = time.time - System.currentTimeMillis()
-
-    /**
-     * Get time since this prayer in milliseconds
-     * Negative if prayer hasn't happened yet
-     */
-    val timeSince: Long
-        get() = System.currentTimeMillis() - time.time
+    /** Whether this prayer time is before [now]. */
+    fun isPast(now: Long): Boolean = time.time < now
 
     /**
      * Format the time in 12-hour format with AM/PM (locale-aware, default timezone)
@@ -66,23 +49,6 @@ data class PrayerData(
         return formatter.format(time)
     }
 
-    /**
-     * Format time until prayer as human readable string
-     */
-    fun formatTimeUntil(): String {
-        val millis = timeUntil
-        if (millis < 0) return ""
-
-        val totalMinutes = millis / (1000 * 60)
-        val hours = totalMinutes / 60
-        val minutes = totalMinutes % 60
-
-        return when {
-            hours > 0 -> "${hours}h ${minutes}m"
-            else -> "${minutes}m"
-        }
-    }
-
     companion object {
         // Prayer name constants matching iOS
         const val FAJR = "fajr"
@@ -92,6 +58,8 @@ data class PrayerData(
         const val ASR = "asr"
         const val MAGHRIB = "maghrib"
         const val ISHA = "isha"
+        /** Not a prayer: the start of the fast, shown only in Ramadan. */
+        const val IMSAK = "imsak"
     }
 }
 
@@ -125,14 +93,14 @@ data class DayPrayers(
     /**
      * Get the next upcoming prayer
      */
-    fun getNextPrayer(): PrayerData? {
-        return prayers.firstOrNull { !it.isPast }
+    fun getNextPrayer(now: Long): PrayerData? {
+        return prayers.firstOrNull { it.time.time >= now }
     }
 
     /**
      * Get the most recently passed prayer
      */
-    fun getPreviousPrayer(): PrayerData? {
-        return prayers.lastOrNull { it.isPast }
+    fun getPreviousPrayer(now: Long): PrayerData? {
+        return prayers.lastOrNull { it.time.time < now }
     }
 }

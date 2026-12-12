@@ -1,62 +1,18 @@
-Nedaa is a free, open-source, privacy-first prayer-times and Islamic-companion app. No data collection. No ads. No accounts. No paywalls. No premium tier.
+Nedaa gives you prayer times wherever you are, with a Fajr alarm, a Quran reader and daily athkar in the same app.
 
-Nedaa (Arabic: نداء, "the call" — a reference to the Adhan) is built around accurate prayer times, real OS-level Fajr alarms, daily Athkar, Qibla, Hijri tools, an Umrah guide, a Qada (fasting) tracker, and a Quran mushaf reader with recitation audio.
+PRAYER TIMES
+Choose from 23 calculation methods, Shafi'i or Hanafi Asr, and adjustments for high latitudes. You hear the athan on time, in the sound you pick or one you add.
 
-ACCURATE PRAYER TIMES — ANYWHERE
-• 22 calculation methods (Muslim World League, ISNA, Umm al-Qura, Karachi, Egyptian, Diyanet, JAKIM, Kemenag, Singapore MUIS, and more)
-• Both Hanafi and standard Asr juristic schools
-• High-latitude adjustment
-• Works offline after first sync — no internet needed afterwards
-• Provider-abstracted at the API layer, currently powered by the Aladhan API
+FAJR ALARM
+An alarm for Fajr and Friday that rings on silent. Turn on a challenge if you want to be sure you're awake. Requires iOS 26.1 or later.
 
-A PRAYER ALARM THAT ACTUALLY WAKES YOU
-• Real OS-level alarms — not notifications
-• Apple AlarmKit on iOS 26+ (alarm feature requires iOS 26)
-• Three first-class alarm types: Fajr, Jummah, and custom
-• Bypasses Do Not Disturb and silent mode
-• Optional wake-up challenges (tap or math)
-• Custom Athan sound per alarm type
+QURAN
+Read a full mushaf in the edition you choose, including one in tajweed colours, or switch to flowing text. Play a recitation and follow each word as the reciter reads it. Download surahs to listen offline.
 
-READ THE QURAN
-• A full Mushaf in the edition you choose, including a tajweed-coloured one
-• A flowing Text mode with adjustable size
-• Recitation with word-by-word read-along, and per-surah downloads for offline listening
-• Search across surah names and verse text
-• Colour highlights, saved-place bookmarks, and ayah copy and share
-• A similar-verses tool for memorizers, plus a tajweed, stop-sign and sajda guide
-• Editions download on demand — nothing Quran ships inside the app
+ATHKAR
+Morning and evening athkar from Hisn al-Muslim, with audio. You can add your own.
 
-DAILY ATHKAR
-• Morning and evening remembrances from the Hisn al-Muslim dataset (Sa'id ibn Ali ibn Wahaf al-Qahtani)
-• Multiple reciter audio voices
-• Focus-mode reader
-• Custom user-added athkar
-• Gentle, non-gamified habit tracking with pause/resume
+ALSO
+Qibla, a Hijri calendar and date converter, a step-by-step Umrah guide, a qada fasting tracker, and widgets for the Home Screen and Lock Screen, with suhoor and iftar times in Ramadan.
 
-UMRAH GUIDE
-• Step-by-step guide for every ritual
-• Full Prophetic dua at Safa and Marwa
-• Everything you need offline, in one place
-
-QADA FASTING TRACKER
-• Counts down missed Ramadan fasts
-• Ramadan-anchored reminder for the canonical "make up before next Ramadan" deadline
-• Privacy-mode hide
-
-WIDGETS
-• Home Screen widgets for all prayers or just the next one
-• Lock Screen widgets with countdown timers
-• Ramadan-ready: Suhoor and Iftar widgets
-
-PRIVACY-FIRST BY DESIGN
-• Low-accuracy location, used only to compute prayer times — stays on device
-• No advertising ID, no install graph, no contacts access, no profile across devices
-• Open source — audit how your data is handled at github.com/NedaaDevs/nedaa
-• Source transparency: Tanzil Project (Quran text, CC-BY 3.0), Hisn al-Muslim (athkar), Aladhan (prayer times) — all credited in the app
-
-LANGUAGES
-• English, Arabic, Malay, Urdu — RTL-first design
-
-Nedaa is open source under its license at github.com/NedaaDevs/nedaa. Translation contributions welcome at crowdin.com/project/nedaa-v2.
-
-Download Nedaa and simplify your daily worship.
+Nedaa is open source. No ads, no account, no tracking, no data collection. Available in English, Arabic, Malay and Urdu.

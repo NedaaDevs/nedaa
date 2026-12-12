@@ -131,6 +131,12 @@ struct PrayerDataService {
     
     
     
+    /// Imsak today and tomorrow in the city; the timeline keeps the fasting ones.
+    func imsakCandidates(from date: Date = Date()) -> [PrayerData] {
+        let tomorrow = PrayerTimelineUtils.cityCalendar().date(byAdding: .day, value: 1, to: date) ?? date
+        return [getImsakTime(for: date), getImsakTime(for: tomorrow)].compactMap { $0 }
+    }
+
     func getImsakTime(for date: Date? = nil) -> PrayerData? {
         if dbService.timeZone.isEmpty {
             dbService.getTimezone()
@@ -149,17 +155,14 @@ struct PrayerDataService {
 
         do {
             let imsakDate = try dbService.convertStringToDate(timeString: imsakString)
-            return PrayerData(name: "imsak", date: imsakDate)
+            return PrayerData(name: PrayerData.imsakName, date: imsakDate)
         } catch {
             return nil
         }
     }
 
     private func getDateInt(for date: Date, in timeZone: TimeZone) -> Int {
-        var calendar = Calendar.current
-        calendar.timeZone = timeZone
-        let components = calendar.dateComponents([.year, .month, .day], from: date)
-        return components.year! * 10000 + components.month! * 100 + components.day!
+        DateUtils.dateToInt(date, in: timeZone)
     }
     
 }

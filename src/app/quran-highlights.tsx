@@ -14,7 +14,7 @@ import { HighlightColor } from "@/enums/quran";
 import { useHighlightStore } from "@/stores/quranHighlights";
 import { useQuranChromeColors } from "@/hooks/useQuranChromeColors";
 import { useRTL } from "@/contexts/RTLContext";
-import { formatNumberToLocale } from "@/utils/number";
+import { touchBox } from "@/components/ui/pressable/touchPad";
 
 // Colour-label manager — the 7 highlight colours with verse counts + inline
 // rename. Embeddable (no frame) so it serves as a standalone route and the
@@ -73,7 +73,7 @@ export const HighlightColors = () => {
               <XStack flex={1} alignItems="center" gap="$2">
                 <Input
                   flex={1}
-                  size="$4"
+                  size="md"
                   height={48}
                   fontSize={16}
                   value={draft}
@@ -108,9 +108,7 @@ export const HighlightColors = () => {
                     <Text fontSize={12} color={chrome.subtleText}>
                       {count === 0
                         ? t("quran.highlight.noVerses")
-                        : t("quran.highlight.verseCount", {
-                            count: formatNumberToLocale(String(count)),
-                          })}
+                        : t("quran.highlight.verseCount", { count })}
                     </Text>
                   </YStack>
                   <Pencil color={chrome.subtleText} size={17} />
@@ -155,8 +153,7 @@ const QuranHighlightsScreen = () => {
           onPress={() => router.back()}
           accessibilityRole="button"
           accessibilityLabel={t("common.back")}
-          hitSlop={8}
-          style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>
+          style={touchBox(36)}>
           <BackIcon color={chrome.accent} size={24} />
         </Pressable>
         <YStack flex={1}>

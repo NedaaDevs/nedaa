@@ -11,16 +11,9 @@ class QadaDataService {
 
     // Table and column names
     private let qadaFastsTable = "qada_fasts"
-    private let qadaHistoryTable = "qada_history"
     private let columnId = "id"
     private let columnTotalMissed = "total_missed"
     private let columnTotalCompleted = "total_completed"
-    private let columnCreatedAt = "created_at"
-
-    // History table columns
-    private let columnCount = "count"
-    private let columnType = "type"
-    private let columnStatus = "status"
 
     // Retry configuration
     private let maxRetries = 3
@@ -50,52 +43,6 @@ class QadaDataService {
         } else {
             Logger.database("Failed to retrieve Qada fasts after \(maxRetries) attempts", level: .error)
             return nil
-        }
-    }
-
-    /// Gets the number of fasts completed today from history
-    /// - Returns: Number of fasts completed today
-    func getTodayCompletedCount() -> Int {
-        let today = Date()
-        let calendar = Calendar.current
-        let startOfDay = calendar.startOfDay(for: today)
-        let endOfDay = calendar.date(byAdding: .day, value: 1, to: startOfDay) ?? today
-
-        do {
-            try openDB()
-            defer { closeDB() }
-
-            var statement: OpaquePointer?
-            let query = """
-                SELECT SUM(\(columnCount))
-                FROM \(qadaHistoryTable)
-                WHERE \(columnType) = 'completed'
-                AND \(columnStatus) = 'completed'
-                AND datetime(\(columnCreatedAt)) >= datetime(?)
-                AND datetime(\(columnCreatedAt)) < datetime(?)
-                """
-
-            defer { sqlite3_finalize(statement) }
-
-            if sqlite3_prepare_v2(db, query, -1, &statement, nil) == SQLITE_OK {
-                let dateFormatter = ISO8601DateFormatter()
-                sqlite3_bind_text(statement, 1, (dateFormatter.string(from: startOfDay) as NSString).utf8String, -1, nil)
-                sqlite3_bind_text(statement, 2, (dateFormatter.string(from: endOfDay) as NSString).utf8String, -1, nil)
-
-                if sqlite3_step(statement) == SQLITE_ROW {
-                    let count = sqlite3_column_int(statement, 0)
-                    Logger.database("Today's completed Qada count: \(count)", level: .info)
-                    return Int(count)
-                }
-            } else {
-                let errmsg = String(cString: sqlite3_errmsg(db)!)
-                Logger.database("Error querying today's Qada completions: \(errmsg)", level: .error)
-            }
-
-            return 0
-        } catch {
-            Logger.database("Error getting today's completion count: \(error.localizedDescription)", level: .error)
-            return 0
         }
     }
 
@@ -200,16 +147,11 @@ class QadaDataService {
 // MARK: - Convenience Extensions
 
 extension QadaDataService {
-    /// Gets a complete summary of Qada data
-    /// - Returns: QadaSummary object with all relevant data
-    func getQadaSummary() -> QadaSummary {
-        let qadaData = getQadaFasts()
-        let todayCompleted = getTodayCompletedCount()
-
-        return QadaSummary(
-            totalMissed: qadaData?.totalMissed ?? 0,
-            totalCompleted: qadaData?.totalCompleted ?? 0,
-            todayCompleted: todayCompleted
-        )
+    /// The Qada totals, or nil when the read failed: a failed read must not
+    /// pass for a count of zero.
+    func getQadaSummary() -> QadaSummary? {
+        getQadaFasts().map {
+            QadaSummary(totalMissed: $0.totalMissed, totalCompleted: $0.totalCompleted)
+        }
     }
 }

@@ -1,8 +1,8 @@
 import ExpoModulesCore
 import WidgetKit
 
-/// Kinds whose content derives from prayer times. Must stay in step with the
-/// widgets registered in NedaaWidgetBundle.swift.
+/// Kinds whose content or sky derives from prayer times. Must stay in step
+/// with the widgets registered in NedaaWidgetBundle.swift.
 private let prayerWidgetKinds = [
     "PrayerTimesHomeScreen",
     "PrayerCountdownLockScreenWidget",
@@ -10,9 +10,25 @@ private let prayerWidgetKinds = [
     "MorningPrayerWidget",
     "EveningPrayerWidget",
     "AllPrayersCombinedWidget",
+    "TodayPrayersLockWidget",
     "PrayerAthkarWidget",
     "SuhoorIftarWidget",
     "RamadanProgressWidget",
+    "ImportantDaysWidget",
+    "AthkarProgressWidget",
+    "QadaHomeScreen",
+]
+
+/// Kinds that show athkar progress or streaks. These lists and the widgets' `kind`
+/// live in separate targets; src/__tests__/ios-widget-reload-kinds.test.ts keeps them in step.
+private let athkarWidgetKinds = [
+    "AthkarProgressWidget",
+    "PrayerAthkarWidget",
+]
+
+/// Kinds that show the Qada count.
+private let qadaWidgetKinds = [
+    "QadaHomeScreen",
 ]
 
 public class ExpoWidgetModule: Module {
@@ -22,6 +38,20 @@ public class ExpoWidgetModule: Module {
         Function("reloadPrayerWidgets") {
             if #available(iOS 14.0, *) {
                 prayerWidgetKinds.forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0) }
+            }
+        }
+
+        // A reload asked for while the app is in the foreground does not count
+        // against the widget's daily budget, so each data write may ask for one.
+        Function("reloadAthkarWidgets") {
+            if #available(iOS 14.0, *) {
+                athkarWidgetKinds.forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0) }
+            }
+        }
+
+        Function("reloadQadaWidgets") {
+            if #available(iOS 14.0, *) {
+                qadaWidgetKinds.forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0) }
             }
         }
 

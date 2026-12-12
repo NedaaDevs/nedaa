@@ -2,27 +2,83 @@
 const { defineConfig } = require("eslint/config");
 const expoConfig = require("eslint-config-expo/flat");
 
+const LOCAL_MODULE_ALIAS_MESSAGE =
+  "Local modules run from a copy in node_modules, where `@/` does not resolve; keep app code out of them.";
+
+// Only the audio engine knows the player library, so a change to the
+// library stays in one file.
+const AUDIO_LIBRARY_MESSAGE = "Play audio through @/services/audio/audioEngine.";
+const AUDIO_LIBRARY_PATHS = [{ name: "react-native-nitro-player", message: AUDIO_LIBRARY_MESSAGE }];
+const AUDIO_LIBRARY_PATTERNS = [
+  { group: ["react-native-nitro-player/*"], message: AUDIO_LIBRARY_MESSAGE },
+];
+
+// Gesture Handler 3 marks its `Gesture` builder and factories @deprecated.
+const GESTURE_BUILDER_DEPRECATIONS = {
+  from: "package",
+  package: "react-native-gesture-handler",
+  name: [
+    "Gesture",
+    "Tap",
+    "Pan",
+    "Pinch",
+    "Rotation",
+    "Fling",
+    "LongPress",
+    "ForceTouch",
+    "Native",
+    "Manual",
+    "Hover",
+    "Race",
+    "Simultaneous",
+    "Exclusive",
+  ],
+};
+
+const HAND_PAINTED_CARD = {
+  selector: 'JSXAttribute[name.name="backgroundColor"][value.value="$backgroundSecondary"]',
+  message: "Use <Card> (or Card.Pressable) instead of painting $backgroundSecondary by hand.",
+};
+
+// ui/Text scales its fontSize prop by the in-app text size; a fontSize in
+// `style` wins over that prop and stays fixed.
+const TEXT_STYLE_FONT_SIZE = {
+  selector:
+    'JSXOpeningElement[name.name="Text"] > JSXAttribute[name.name="style"] Property[key.name="fontSize"]',
+  message: "Pass the size to Text as `size` or `fontSize`, not inside `style`, so it scales.",
+};
+
+// Routes in this list may import the opaque ground: alarm-complete draws its
+// own themed ground; the rest are debug tools.
+const OPAQUE_GROUND_ROUTES = [
+  "src/app/alarm-complete.tsx",
+  "src/app/settings/alarm-debug.tsx",
+  "src/app/settings/athkar-audio-debug.tsx",
+  "src/app/settings/background-debug.tsx",
+  "src/app/settings/diagnostics-debug.tsx",
+  "src/app/settings/quran-audio-debug.tsx",
+  "src/app/settings/widgets-debug.tsx",
+];
+
+const OPAQUE_GROUND_MESSAGE =
+  "Routes may not import OpaqueBackground unless listed in OPAQUE_GROUND_ROUTES.";
+
 module.exports = defineConfig([
   expoConfig,
   {
-    // dist: build output. scripts: standalone bun/node tooling (bun:sqlite,
-    // import.meta) outside the Expo app's tsconfig, so the app lint can't
-    // resolve their imports.
-    ignores: ["dist/*", "scripts/**"],
+    // dist: build output. .expo, .tamagui: generated locally by the dev server
+    // and `tamagui generate-prompt`. docs/design, .agents: local design and agent
+    // files, not app code. scripts: standalone bun/node tooling (bun:sqlite,
+    // import.meta) outside the Expo app's tsconfig, so the app lint can't resolve
+    // their imports.
+    ignores: ["dist/*", ".expo/**", ".tamagui/**", "docs/design/**", ".agents/**", "scripts/**"],
   },
   {
-    // React Compiler checks (eslint-plugin-react-hooks v6, enabled as errors by
-    // eslint-config-expo 56) flag many pre-existing patterns across the app.
-    // They're advisory and don't change runtime, so keep them visible as
-    // warnings during migration instead of blocking CI. The classic
-    // rules-of-hooks / exhaustive-deps rules stay at their default (error).
-    rules: {
-      "react-hooks/purity": "warn",
-      "react-hooks/refs": "warn",
-      "react-hooks/set-state-in-effect": "warn",
-      "react-hooks/immutability": "warn",
-      "react-hooks/preserve-manual-memoization": "warn",
-    },
+    // Every React Compiler rule runs at the preset severity (error): a hit is a
+    // compiler bail-out for that component, not advisory noise. Reanimated shared
+    // values read with .get() and write with .set(); the compiler treats
+    // `.value =` as an illegal mutation.
+    rules: {},
   },
   {
     // Type-aware pass flagging every use of an @deprecated API (e.g. reanimated's
@@ -35,16 +91,15 @@ module.exports = defineConfig([
       },
     },
     rules: {
-      "@typescript-eslint/no-deprecated": "warn",
+      "@typescript-eslint/no-deprecated": ["warn", { allow: [GESTURE_BUILDER_DEPRECATIONS] }],
     },
   },
   {
-    // Test suites still render through react-test-renderer, deprecated in React 19.
-    // Silence the deprecation for tests until they move to
-    // @testing-library/react-native; production code keeps the check.
-    files: ["src/**/__tests__/**/*.{ts,tsx}"],
+    // tsc checks namespace members. The rule's ESM sniff misses Expo 58's
+    // compiled files, where `export` follows a comment on the same line.
+    files: ["**/*.{ts,tsx}"],
     rules: {
-      "@typescript-eslint/no-deprecated": "off",
+      "import/namespace": "off",
     },
   },
   {
@@ -54,19 +109,13 @@ module.exports = defineConfig([
     // legitimately paint their own surface are exempt below.
     files: ["src/**/*.tsx"],
     rules: {
-      "no-restricted-syntax": [
-        "warn",
-        {
-          selector: 'JSXAttribute[name.name="backgroundColor"][value.value="$backgroundSecondary"]',
-          message:
-            "Use <Card> (or Card.Pressable) instead of painting $backgroundSecondary by hand.",
-        },
-      ],
+      "no-restricted-syntax": ["warn", HAND_PAINTED_CARD, TEXT_STYLE_FONT_SIZE],
     },
   },
   {
     // Primitives and chrome that own their surface: the ui/ building blocks, the
-    // tab bar, and the audio player bars and sheet frames.
+    // tab bar, and the audio player bars and sheet frames. The text size rule
+    // still holds there.
     files: [
       "src/components/ui/**/*.tsx",
       "src/app/(tabs)/_layout.tsx",
@@ -75,7 +124,84 @@ module.exports = defineConfig([
       "src/components/athkar/PlayerBottomSheet.tsx",
     ],
     rules: {
-      "no-restricted-syntax": "off",
+      "no-restricted-syntax": ["warn", TEXT_STYLE_FONT_SIZE],
+    },
+  },
+  {
+    // The Mushaf page and its overlays size their text from the reader's own
+    // Quran text size, not the app's.
+    files: [
+      "src/components/quran/AyahMarker.tsx",
+      "src/components/quran/PageHeader.tsx",
+      "src/components/quran/PageNumber.tsx",
+      "src/components/quran/QuranSearchOverlay.tsx",
+      "src/components/quran/SurahFrame.tsx",
+      "src/components/quran/SurahInfoCard.tsx",
+      "src/components/quran/TextPage.tsx",
+      "src/components/quran/sheets/AyahActionSheet.tsx",
+    ],
+    rules: {
+      "no-restricted-syntax": ["warn", HAND_PAINTED_CARD],
+    },
+  },
+  {
+    files: ["src/**/*.{ts,tsx,js,jsx}"],
+    ignores: [
+      "src/services/audio/audioEngine.ts",
+      "src/services/audio/__tests__/audioEngine.test.ts",
+    ],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        { paths: AUDIO_LIBRARY_PATHS, patterns: AUDIO_LIBRARY_PATTERNS },
+      ],
+    },
+  },
+  {
+    // A later entry replaces the rule's options, so routes restate the audio restriction.
+    files: ["src/app/**/*.{ts,tsx}"],
+    ignores: ["src/app/**/__tests__/**", ...OPAQUE_GROUND_ROUTES],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: AUDIO_LIBRARY_PATHS,
+          patterns: [
+            ...AUDIO_LIBRARY_PATTERNS,
+            {
+              // The alias or a relative path, with or without /index.
+              regex: "(^@/|/)components/ui/background(/index)?$",
+              message: OPAQUE_GROUND_MESSAGE,
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // bun copies local modules into node_modules, where Metro has no `@/` alias.
+    files: ["modules/**/*.{ts,tsx,js,jsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: AUDIO_LIBRARY_PATHS,
+          patterns: [
+            { group: ["@/*"], message: LOCAL_MODULE_ALIAS_MESSAGE },
+            ...AUDIO_LIBRARY_PATTERNS,
+          ],
+        },
+      ],
+      "no-restricted-syntax": [
+        "error",
+        ...["ImportExpression", "CallExpression[callee.name='require']"].flatMap((call) => [
+          { selector: `${call} > Literal[value=/^@\\//]`, message: LOCAL_MODULE_ALIAS_MESSAGE },
+          {
+            selector: `${call} > TemplateLiteral > TemplateElement:first-child[value.raw=/^@\\//]`,
+            message: LOCAL_MODULE_ALIAS_MESSAGE,
+          },
+        ]),
+      ],
     },
   },
 ]);

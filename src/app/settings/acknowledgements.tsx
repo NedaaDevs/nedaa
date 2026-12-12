@@ -1,14 +1,38 @@
+import { useTranslation } from "react-i18next";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 // Components
-import { Background } from "@/components/ui/background";
 import Acknowledgements from "@/components/Acknowledgements";
-import TopBar from "@/components/TopBar";
+import { ScreenContent } from "@/components/ui/screen-content";
+import { ScreenHeader } from "@/components/ui/screen-header";
+import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
+import { BACK_DESTINATION } from "@/constants/BackDestinations";
 
 const AcknowledgementsSettings = () => {
+  const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
+
   return (
-    <Background>
-      <TopBar title="settings.acknowledgements.title" href="/settings" backOnClick />
-      <Acknowledgements />
-    </Background>
+    // The sky runs under the status bar; the content pads itself clear of it.
+    <ScreenSky>
+      <SkyScrollView
+        contentContainerStyle={{
+          flexGrow: 1,
+          paddingTop: insets.top,
+          paddingBottom: insets.bottom,
+        }}>
+        <SkyOccluder column>
+          <ScreenHeader
+            title={t("settings.acknowledgements.title")}
+            back={{ fallback: BACK_DESTINATION.SETTINGS_ABOUT }}
+          />
+        </SkyOccluder>
+        <SkyOccluder column>
+          <ScreenContent>
+            <Acknowledgements />
+          </ScreenContent>
+        </SkyOccluder>
+      </SkyScrollView>
+    </ScreenSky>
   );
 };
 

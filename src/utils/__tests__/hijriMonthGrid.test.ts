@@ -1,4 +1,4 @@
-import { buildMonthGrid, stepMonth } from "@/utils/hijriMonthGrid";
+import { buildMonthGrid, readHijriYear, stepMonth } from "@/utils/hijriMonthGrid";
 import { HIJRI_YEAR_MIN, HIJRI_YEAR_MAX } from "@/constants/Hijri";
 
 // Real Umm al-Qura values for the months under test, so the weekday maths is
@@ -82,5 +82,26 @@ describe("stepMonth", () => {
   it("returns null at the clamp instead of leaving the Umm al-Qura table", () => {
     expect(stepMonth(HIJRI_YEAR_MAX, 12, 1)).toBeNull();
     expect(stepMonth(HIJRI_YEAR_MIN, 1, -1)).toBeNull();
+  });
+});
+
+describe("readHijriYear", () => {
+  it("reads a year in the table, in Western, Arabic-Indic or Extended Arabic-Indic digits", () => {
+    expect(readHijriYear(String(HIJRI_YEAR_MIN))).toBe(HIJRI_YEAR_MIN);
+    expect(readHijriYear(" 1448 ")).toBe(1448);
+    expect(readHijriYear("١٤٤٨")).toBe(1448);
+    expect(readHijriYear("۱۴۴۸")).toBe(1448);
+  });
+
+  it("rejects a year outside the table", () => {
+    expect(readHijriYear(String(HIJRI_YEAR_MIN - 1))).toBeNull();
+    expect(readHijriYear(String(HIJRI_YEAR_MAX + 1))).toBeNull();
+  });
+
+  it("rejects an entry that is not a whole number", () => {
+    expect(readHijriYear("")).toBeNull();
+    expect(readHijriYear("14a8")).toBeNull();
+    expect(readHijriYear("1448.5")).toBeNull();
+    expect(readHijriYear("-1448")).toBeNull();
   });
 });

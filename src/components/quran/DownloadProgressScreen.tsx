@@ -30,6 +30,7 @@ import ReportThisButton from "@/components/ReportThisButton";
 import { formatNumberToLocale } from "@/utils/number";
 import { useQuranStore } from "@/stores/quran";
 import { useHaptic } from "@/hooks/useHaptic";
+import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import {
   MushafVersion,
   QuranTheme,
@@ -41,6 +42,10 @@ import { DOWNLOAD_STEP_LABEL_KEYS, QURAN_THEME_COLORS, isColoredVersion } from "
 import { useQuranChromeColors } from "@/hooks/useQuranChromeColors";
 import { QuranManifestService, type QuranPreviewImage } from "@/services/quran-manifest";
 import { QuranDownload } from "@/services/quran-download";
+import { touchFloor, touchPad } from "@/components/ui/pressable/touchPad";
+
+/** The back mark's drawn size. */
+const BACK_ICON = 24;
 
 interface DownloadProgressScreenProps {
   version: MushafVersion;
@@ -81,7 +86,7 @@ const DownloadProgressScreen = ({
   const { isRTL } = useRTL();
   const BackIcon = isRTL ? ArrowRight : ArrowLeft;
   const insets = useSafeAreaInsets();
-  const hapticSuccess = useHaptic("success");
+  const hapticSuccess = useHaptic(HAPTIC_FEEDBACK.SUCCESS);
   const chrome = useQuranChromeColors();
   const reduceMotion = useReducedMotion();
 
@@ -139,13 +144,13 @@ const DownloadProgressScreen = ({
   const fill = useSharedValue(0);
 
   useEffect(() => {
-    fill.value = reduceMotion
-      ? fillTarget
-      : withTiming(fillTarget, { duration: 350, easing: Easing.linear });
+    fill.set(
+      reduceMotion ? fillTarget : withTiming(fillTarget, { duration: 350, easing: Easing.linear })
+    );
   }, [fillTarget, reduceMotion, fill]);
 
-  const clipStyle = useAnimatedStyle(() => ({ height: `${fill.value}%` }));
-  const opacityStyle = useAnimatedStyle(() => ({ opacity: fill.value / 100 }));
+  const clipStyle = useAnimatedStyle(() => ({ height: `${fill.get()}%` }));
+  const opacityStyle = useAnimatedStyle(() => ({ opacity: fill.get() / 100 }));
 
   useEffect(() => {
     if (isComplete) hapticSuccess();
@@ -195,16 +200,16 @@ const DownloadProgressScreen = ({
       {onBack && (
         <Pressable
           onPress={onBack}
-          hitSlop={12}
           accessibilityRole="button"
           accessibilityLabel={t("a11y.back")}
           style={{
+            ...touchPad(BACK_ICON),
             position: "absolute",
             top: insets.top + 12,
-            ...(isRTL ? { right: 16 } : { left: 16 }),
+            start: 16,
             zIndex: 10,
           }}>
-          <BackIcon size={24} color={chrome.subtleText} />
+          <BackIcon size={BACK_ICON} color={chrome.subtleText} />
         </Pressable>
       )}
 
@@ -340,7 +345,8 @@ const DownloadProgressScreen = ({
         <Pressable
           onPress={onStartReading}
           accessibilityRole="button"
-          accessibilityLabel={t("quran.onboarding.startReading")}>
+          accessibilityLabel={t("quran.onboarding.startReading")}
+          style={touchFloor()}>
           <XStack
             backgroundColor={chrome.accent}
             paddingHorizontal="$5"
@@ -348,8 +354,8 @@ const DownloadProgressScreen = ({
             borderRadius={14}
             alignItems="center"
             gap="$2">
-            <BookOpen size={18} color="#fff" />
-            <Text color="#fff" fontWeight="700" fontSize={15}>
+            <BookOpen size={18} color={chrome.onAccent} />
+            <Text color={chrome.onAccent} fontWeight="700" fontSize={15}>
               {t("quran.onboarding.startReading")}
             </Text>
           </XStack>
@@ -359,14 +365,15 @@ const DownloadProgressScreen = ({
           <Pressable
             onPress={() => QuranDownload.start(version)}
             accessibilityRole="button"
-            accessibilityLabel={t("quran.download.retry")}>
+            accessibilityLabel={t("quran.download.retry")}
+            style={{ ...touchFloor(), justifyContent: "center" }}>
             <XStack
               backgroundColor={chrome.accent}
               paddingHorizontal="$4"
               paddingVertical="$2.5"
               borderRadius="$3"
               alignItems="center">
-              <Text color="#fff" fontWeight="600">
+              <Text color={chrome.onAccent} fontWeight="600">
                 {t("quran.download.retry")}
               </Text>
             </XStack>
@@ -383,7 +390,8 @@ const DownloadProgressScreen = ({
           <Pressable
             onPress={() => QuranDownload.resume(version)}
             accessibilityRole="button"
-            accessibilityLabel={t("quran.download.resume")}>
+            accessibilityLabel={t("quran.download.resume")}
+            style={touchFloor()}>
             <XStack
               backgroundColor={chrome.accent}
               paddingHorizontal="$5"
@@ -391,8 +399,8 @@ const DownloadProgressScreen = ({
               borderRadius={14}
               alignItems="center"
               gap="$2">
-              <Play size={18} color="#fff" />
-              <Text color="#fff" fontWeight="700" fontSize={15}>
+              <Play size={18} color={chrome.onAccent} />
+              <Text color={chrome.onAccent} fontWeight="700" fontSize={15}>
                 {t("quran.download.resume")}
               </Text>
             </XStack>
@@ -406,7 +414,7 @@ const DownloadProgressScreen = ({
               onPress={() => QuranDownload.pause(version)}
               accessibilityRole="button"
               accessibilityLabel={t("quran.download.pause")}
-              hitSlop={8}>
+              style={{ ...touchFloor(), justifyContent: "center" }}>
               <XStack alignItems="center" gap="$1.5">
                 <Pause size={15} color={chrome.subtleText} />
                 <Text color={chrome.subtleText} fontSize={14} fontWeight="600">
@@ -431,7 +439,11 @@ const CancelControl = ({
   color: `#${string}`;
   label: string;
 }) => (
-  <Pressable onPress={onCancel} accessibilityRole="button" accessibilityLabel={label} hitSlop={8}>
+  <Pressable
+    onPress={onCancel}
+    accessibilityRole="button"
+    accessibilityLabel={label}
+    style={{ ...touchFloor(), justifyContent: "center" }}>
     <XStack alignItems="center" gap="$1.5">
       <X size={15} color={color} />
       <Text color={color} fontSize={14} fontWeight="600">

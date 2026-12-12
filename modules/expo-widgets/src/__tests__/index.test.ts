@@ -1,6 +1,8 @@
 type NativeWidgetsModule = {
   isPersistentNotificationEnabled: jest.Mock;
   setPersistentNotificationEnabled: jest.Mock;
+  isShowTimerEnabled?: jest.Mock;
+  setShowTimerEnabled?: jest.Mock;
 };
 
 const loadSubject = (nativeModule: NativeWidgetsModule | null) => {
@@ -51,5 +53,34 @@ describe("persistent notification widget bindings", () => {
 
     expect(subject.isPersistentNotificationEnabled()).toBe(false);
     await expect(subject.setPersistentNotificationEnabled(true)).resolves.toBe(false);
+  });
+});
+
+describe("Show Timer widget bindings", () => {
+  afterEach(() => {
+    jest.dontMock("expo-modules-core");
+    jest.resetModules();
+  });
+
+  it("reads and writes the native value", async () => {
+    const nativeModule: NativeWidgetsModule = {
+      isPersistentNotificationEnabled: jest.fn(),
+      setPersistentNotificationEnabled: jest.fn(),
+      isShowTimerEnabled: jest.fn(() => false),
+      setShowTimerEnabled: jest.fn(() => Promise.resolve(true)),
+    };
+    const subject = loadSubject(nativeModule);
+
+    expect(subject.isShowTimerEnabled()).toBe(false);
+    await expect(subject.setShowTimerEnabled(true)).resolves.toBe(true);
+
+    expect(nativeModule.setShowTimerEnabled).toHaveBeenCalledWith(true);
+  });
+
+  it("reads on when the native module is absent, as the widget defaults to", async () => {
+    const subject = loadSubject(null);
+
+    expect(subject.isShowTimerEnabled()).toBe(true);
+    await expect(subject.setShowTimerEnabled(false)).resolves.toBe(false);
   });
 });

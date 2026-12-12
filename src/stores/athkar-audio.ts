@@ -2,7 +2,8 @@ import { create } from "zustand";
 import { persist, createJSONStorage, devtools } from "zustand/middleware";
 import Storage from "expo-sqlite/kv-store";
 
-import { PLAYBACK_MODE, DEFAULT_PLAYBACK_RATE } from "@/constants/AthkarAudio";
+import { PLAYBACK_MODE } from "@/constants/AthkarAudio";
+import { AUDIO_NORMAL_RATE } from "@/constants/AudioEngine";
 
 import type {
   AthkarAudioState,
@@ -14,10 +15,9 @@ import type {
 
 type AthkarAudioStore = AthkarAudioState & AthkarAudioActions;
 
-const initialPlaybackState: Pick<AthkarAudioState, "position" | "duration" | "showBottomSheet"> = {
+const initialPlaybackState: Pick<AthkarAudioState, "position" | "duration"> = {
   position: 0,
   duration: 0,
-  showBottomSheet: false,
 };
 
 export const useAthkarAudioStore = create<AthkarAudioStore>()(
@@ -28,9 +28,8 @@ export const useAthkarAudioStore = create<AthkarAudioStore>()(
         playbackMode: PLAYBACK_MODE.OFF as PlaybackMode,
         selectedReciterId: null,
         repeatLimit: "all" as RepeatLimit,
-        comfortMode: false,
         onboardingCompleted: false,
-        playbackRate: DEFAULT_PLAYBACK_RATE,
+        playbackRate: AUDIO_NORMAL_RATE,
 
         // Runtime playback state
         ...initialPlaybackState,
@@ -43,7 +42,6 @@ export const useAthkarAudioStore = create<AthkarAudioStore>()(
         // --- State setters ---
         setPosition: (position: number) => set({ position }),
         setDuration: (duration: number) => set({ duration }),
-        setShowBottomSheet: (show: boolean) => set({ showBottomSheet: show }),
 
         // --- Settings actions ---
         setPlaybackMode: (mode: PlaybackMode) => set({ playbackMode: mode }),
@@ -53,7 +51,6 @@ export const useAthkarAudioStore = create<AthkarAudioStore>()(
         },
 
         setRepeatLimit: (limit: RepeatLimit) => set({ repeatLimit: limit }),
-        toggleComfortMode: () => set((state) => ({ comfortMode: !state.comfortMode })),
         setOnboardingCompleted: (completed: boolean) => set({ onboardingCompleted: completed }),
         setPlaybackRate: (rate: number) => set({ playbackRate: rate }),
 
@@ -79,10 +76,15 @@ export const useAthkarAudioStore = create<AthkarAudioStore>()(
           playbackMode: state.playbackMode,
           selectedReciterId: state.selectedReciterId,
           repeatLimit: state.repeatLimit,
-          comfortMode: state.comfortMode,
           onboardingCompleted: state.onboardingCompleted,
           playbackRate: state.playbackRate,
         }),
+        // Only keys the store has load; a saved record may hold retired settings.
+        merge: (persisted, current) => {
+          const saved = typeof persisted === "object" && persisted !== null ? persisted : {};
+          const known = Object.fromEntries(Object.entries(saved).filter(([key]) => key in current));
+          return { ...current, ...known };
+        },
       }
     ),
     { name: "athkar-audio-store" }

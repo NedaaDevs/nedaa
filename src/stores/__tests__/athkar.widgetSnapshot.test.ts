@@ -1,5 +1,10 @@
-const mockSync = jest.fn(async () => {});
+const mockCalls: string[] = [];
+const mockSync = jest.fn(async () => {
+  mockCalls.push("sync");
+});
 jest.mock("@/services/widgetSnapshot", () => ({ syncWidgetSnapshot: () => mockSync() }));
+const mockReloadAthkar = jest.fn();
+jest.mock("expo-widget", () => ({ reloadAthkarWidgets: () => mockReloadAthkar() }));
 
 const mockCheckAndMark = jest.fn<Promise<void>, [number, string]>(async () => {});
 const mockGetStreak = jest.fn<Promise<null>, []>(async () => null);
@@ -10,6 +15,13 @@ jest.mock("@/services/athkar-db", () => ({
     areBothSessionsCompleted: jest.fn(async () => false),
     updateStreakForDay: jest.fn(async () => {}),
     getStreakData: () => mockGetStreak(),
+    resetSessionCounts: jest.fn(async () => {
+      mockCalls.push("reset");
+      return true;
+    }),
+    updateTotalCounts: jest.fn(async () => {
+      mockCalls.push("totals");
+    }),
   },
 }));
 jest.mock("@/stores/location", () => ({
@@ -33,6 +45,7 @@ import { useAthkarStore } from "@/stores/athkar";
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockCalls.length = 0;
   jest.useFakeTimers();
 });
 afterEach(() => jest.useRealTimers());
@@ -49,11 +62,30 @@ describe("athkar store → widget snapshot", () => {
 
     expect(mockCheckAndMark).toHaveBeenCalledWith(expect.any(Number), "morning");
     expect(mockSync).toHaveBeenCalledTimes(1);
+    expect(mockReloadAthkar).toHaveBeenCalledTimes(1);
   });
 
   test("syncs after the streak is reloaded", async () => {
     await useAthkarStore.getState().reloadStreakFromDB();
     expect(mockGetStreak).toHaveBeenCalledTimes(1);
     expect(mockSync).toHaveBeenCalledTimes(1);
+    expect(mockReloadAthkar).toHaveBeenCalledTimes(1);
+  });
+
+  test("syncs after a session reset is written", async () => {
+    await useAthkarStore.getState().resetProgress();
+    await jest.advanceTimersByTimeAsync(400);
+
+    expect(mockCalls).toEqual(["reset", "sync"]);
+    expect(mockReloadAthkar).toHaveBeenCalledTimes(1);
+  });
+
+  test("syncs after new totals from a shorter list are written", async () => {
+    const item = { id: "a-morning", order: 1, count: 3 } as never;
+    await useAthkarStore.getState().updateAthkarLists([item], []);
+    await jest.advanceTimersByTimeAsync(900);
+
+    expect(mockCalls).toEqual(["totals", "sync"]);
+    expect(mockReloadAthkar).toHaveBeenCalledTimes(1);
   });
 });

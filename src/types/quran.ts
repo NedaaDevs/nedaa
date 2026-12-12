@@ -16,7 +16,7 @@ import {
   ScrollDirection,
   SpreadPreference,
 } from "@/enums/quran";
-import type { OrnamentPackMeta } from "@/constants/Quran";
+import type { OrnamentPackMeta, QURAN_LIBRARY_TAB } from "@/constants/Quran";
 
 export type { DownloadPhase, DownloadStep };
 
@@ -190,10 +190,21 @@ export type QuranManifest = {
   ornaments?: QuranOrnaments;
   // Recitation audio catalog; absent until at least one reciter is published.
   audio?: QuranAudioManifest;
+  // Vector page data for the engine reader; absent until published.
+  engine?: QuranEngineData;
 };
 
-export type QuranLibraryTab =
-  "index" | "highlights" | "bookmarks" | "khatmah" | "reminders" | "guide";
+// One file inside an engine data zip, checked after unzipping.
+export type QuranEngineFile = { name: string; bytes: number; sha256: string };
+
+export type QuranEngineZip = QuranAsset & { files: QuranEngineFile[] };
+
+export type QuranEngineData = {
+  dataVersion: string;
+  pages: QuranEngineZip;
+};
+
+export type QuranLibraryTab = (typeof QURAN_LIBRARY_TAB)[keyof typeof QURAN_LIBRARY_TAB];
 
 export type QuranState = {
   currentPage: number;
@@ -325,3 +336,16 @@ export type QuranState = {
   isVersionComplete: (version: MushafVersion) => boolean;
   isDarkComplete: (version: MushafVersion) => boolean;
 };
+
+/** Ayahs `from` to `to` of a surah; `firstWord` and `lastWord`, from 1,
+ *  cut the first and last ayah, and without them the ayahs are whole. */
+export type QuranRef = {
+  surah: number;
+  from: number;
+  to: number;
+  firstWord?: number;
+  lastWord?: number;
+};
+
+/** One ayah's page and text, as the verse table holds it. */
+export type QuranVerseEntry = { page: number; text: string };

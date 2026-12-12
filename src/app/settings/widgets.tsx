@@ -1,11 +1,13 @@
 import { useState, useCallback, useEffect, useRef } from "react";
-import { Platform, ScrollView, Alert, LayoutAnimation } from "react-native";
+import { Platform, Alert, LayoutAnimation } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { useFocusEffect } from "expo-router";
 
 // Components
-import { Background } from "@/components/ui/background";
-import TopBar from "@/components/TopBar";
+import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
+import { ScreenContent } from "@/components/ui/screen-content";
+import { ScreenHeader } from "@/components/ui/screen-header";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 import { HStack } from "@/components/ui/hstack";
@@ -17,7 +19,7 @@ import { Pressable } from "@/components/ui/pressable";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { useAppVisibility } from "@/hooks/useAppVisibility";
-import { useToastStore } from "@/stores/toast";
+import { MessageToast } from "@/components/feedback/MessageToast";
 
 import { refreshWidgets, CONFIRM_TIMEOUT_MS } from "@/services/widgetRefresh";
 import {
@@ -35,14 +37,13 @@ import {
   Clock,
   BookOpen,
   RotateCcw,
-  Layers,
   Info,
   BatteryWarning,
   CircleCheck,
   ChevronDown,
-  CalendarDays,
   Moon,
   CalendarRange,
+  Timer,
 } from "lucide-react-native";
 
 // Widget module
@@ -53,10 +54,12 @@ import {
   requestDisableBatteryOptimization,
   isPersistentNotificationEnabled,
   setPersistentNotificationEnabled,
+  isShowTimerEnabled,
+  setShowTimerEnabled,
   type WidgetType,
 } from "expo-widgets";
 import { PlatformType } from "@/enums/app";
-import { applyPersistentNotificationToggle } from "@/utils/widgets/persistentNotificationToggle";
+import { applySettingToggle } from "@/utils/widgets/settingToggle";
 
 type WidgetItem = {
   type: WidgetType;
@@ -68,74 +71,25 @@ type WidgetItem = {
 
 const WIDGETS: WidgetItem[] = [
   {
-    type: "prayer_small",
-    nameKey: "settings.widgets.prayerSmall",
-    descKey: "settings.widgets.prayerSmallDesc",
-    icon: Clock,
-    size: "2×2",
-  },
-  {
-    type: "prayer_medium",
-    nameKey: "settings.widgets.prayerMedium",
-    descKey: "settings.widgets.prayerMediumDesc",
+    type: "prayer",
+    nameKey: "settings.widgets.prayer",
+    descKey: "settings.widgets.prayerDesc",
     icon: Clock,
     size: "4×2",
-  },
-  {
-    type: "prayer_large",
-    nameKey: "settings.widgets.prayerLarge",
-    descKey: "settings.widgets.prayerLargeDesc",
-    icon: Clock,
-    size: "4×4",
   },
   {
     type: "athkar",
     nameKey: "settings.widgets.athkar",
     descKey: "settings.widgets.athkarDesc",
     icon: BookOpen,
-    size: "2×2",
-  },
-  {
-    type: "athkar_medium",
-    nameKey: "settings.widgets.athkarMedium",
-    descKey: "settings.widgets.athkarMediumDesc",
-    icon: BookOpen,
-    size: "4×2",
+    size: "2×1",
   },
   {
     type: "qada",
     nameKey: "settings.widgets.qada",
     descKey: "settings.widgets.qadaDesc",
     icon: RotateCcw,
-    size: "2×2",
-  },
-  {
-    type: "qada_medium",
-    nameKey: "settings.widgets.qadaMedium",
-    descKey: "settings.widgets.qadaMediumDesc",
-    icon: RotateCcw,
-    size: "4×2",
-  },
-  {
-    type: "prayer_athkar",
-    nameKey: "settings.widgets.prayerAthkar",
-    descKey: "settings.widgets.prayerAthkarDesc",
-    icon: Layers,
-    size: "4×2",
-  },
-  {
-    type: "important_days",
-    nameKey: "settings.widgets.importantDays",
-    descKey: "settings.widgets.importantDaysDesc",
-    icon: CalendarDays,
-    size: "2×2",
-  },
-  {
-    type: "all_prayers",
-    nameKey: "settings.widgets.allPrayers",
-    descKey: "settings.widgets.allPrayersDesc",
-    icon: Clock,
-    size: "4×2",
+    size: "2×1",
   },
   {
     type: "suhoor_iftar",
@@ -223,7 +177,7 @@ const WidgetCard = ({
             {t(widget.descKey)}
           </Text>
           <Button size="md" width="100%" onPress={handlePin} disabled={!canPin}>
-            <Icon as={Plus} size="sm" color="$typographyContrast" />
+            <Button.Icon as={Plus} />
             <Button.Text fontWeight="500">{t("settings.widgets.addToHomeScreen")}</Button.Text>
           </Button>
         </VStack>
@@ -232,14 +186,21 @@ const WidgetCard = ({
   );
 };
 
-const PersistentNotificationCard = ({
+// An Android widget setting: icon, what it does, and its switch.
+const WidgetSwitchCard = ({
+  icon,
+  title,
+  description,
+  accessibilityLabel,
   enabled,
   onValueChange,
-  t,
 }: {
+  icon: typeof Clock;
+  title: string;
+  description: string;
+  accessibilityLabel: string;
   enabled: boolean;
   onValueChange: (value: boolean) => void;
-  t: (key: string) => string;
 }) => (
   <Card variant="grouped" borderRadius="$7" borderWidth={1} borderColor="$outline">
     <HStack padding="$4" alignItems="center" gap="$3">
@@ -250,14 +211,14 @@ const PersistentNotificationCard = ({
         backgroundColor="$primarySubtle"
         alignItems="center"
         justifyContent="center">
-        <Icon as={Clock} size="sm" color="$primary" />
+        <Icon as={icon} size="sm" color="$primary" />
       </Box>
       <VStack flex={1} gap="$0.5">
         <Text size="lg" fontWeight="600">
-          {t("settings.widgets.persistentNotification")}
+          {title}
         </Text>
         <Text size="xs" color="$typographySecondary">
-          {t("settings.widgets.persistentNotificationDesc")}
+          {description}
         </Text>
       </VStack>
       <Switch
@@ -265,7 +226,7 @@ const PersistentNotificationCard = ({
         onValueChange={onValueChange}
         style={{ minWidth: 44, minHeight: 44 }}
         accessibilityRole="switch"
-        accessibilityLabel={t("a11y.settings.widgets.persistentNotification")}
+        accessibilityLabel={accessibilityLabel}
         accessibilityState={{ checked: enabled }}
       />
     </HStack>
@@ -273,13 +234,14 @@ const PersistentNotificationCard = ({
 );
 
 const REFRESH_TOASTS = {
-  confirmed: { key: "settings.widgets.refreshConfirmed", type: "success" },
-  pending: { key: "settings.widgets.refreshPending", type: "info" },
-  "none-placed": { key: "settings.widgets.refreshNonePlaced", type: "info" },
-  unavailable: { key: "settings.widgets.refreshFailed", type: "error" },
-} as const satisfies Record<WidgetRefreshResult, { key: string; type: string }>;
+  confirmed: { key: "settings.widgets.refreshConfirmed", show: MessageToast.showSuccess },
+  pending: { key: "settings.widgets.refreshPending", show: MessageToast.showInfo },
+  "none-placed": { key: "settings.widgets.refreshNonePlaced", show: MessageToast.showInfo },
+  unavailable: { key: "settings.widgets.refreshFailed", show: MessageToast.showError },
+} as const satisfies Record<WidgetRefreshResult, { key: string; show: (message: string) => void }>;
 
 const WidgetSettings = () => {
+  const insets = useSafeAreaInsets();
   const { t } = useTranslation();
   let canPin = false;
   try {
@@ -293,7 +255,6 @@ const WidgetSettings = () => {
   // the app can confirm success with a toast rather than a silent card swap.
   const awaitingBatteryGrant = useRef(false);
   const { becameActiveAt } = useAppVisibility();
-  const showToast = useToastStore((s) => s.showToast);
 
   // Re-read on navigation focus AND every foreground return — the battery
   // dialog is a separate system Activity, so RN navigation focus never fires
@@ -304,9 +265,9 @@ const WidgetSettings = () => {
     setBatteryOptDisabled(disabled);
     if (disabled && awaitingBatteryGrant.current) {
       awaitingBatteryGrant.current = false;
-      showToast(t("settings.widgets.batteryOptEnabled"), "success");
+      MessageToast.showSuccess(t("settings.widgets.batteryOptEnabled"));
     }
-  }, [showToast, t]);
+  }, [t]);
 
   useFocusEffect(refreshBatteryState);
 
@@ -326,18 +287,40 @@ const WidgetSettings = () => {
     async (enabled: boolean) => {
       const previous = persistentNotificationEnabled;
       try {
-        const accepted = await applyPersistentNotificationToggle(enabled, previous, {
+        const accepted = await applySettingToggle(enabled, previous, {
           setLocalEnabled: setPersistentNotificationEnabledState,
           setNativeEnabled: setPersistentNotificationEnabled,
         });
         if (!accepted && enabled) {
-          showToast(t("settings.widgets.persistentNotificationDenied"), "error");
+          MessageToast.showError(t("settings.widgets.persistentNotificationDenied"));
         }
       } catch {
         // The helper restores the previous value when the native write fails.
       }
     },
-    [persistentNotificationEnabled, showToast, t]
+    [persistentNotificationEnabled, t]
+  );
+
+  const [showTimerEnabled, setShowTimerEnabledState] = useState(true);
+
+  const refreshShowTimerState = useCallback(() => {
+    if (Platform.OS !== PlatformType.ANDROID) return;
+    setShowTimerEnabledState(isShowTimerEnabled());
+  }, []);
+
+  useFocusEffect(refreshShowTimerState);
+
+  const handleShowTimer = useCallback(
+    async (enabled: boolean) => {
+      const previous = showTimerEnabled;
+      // The helper puts the switch back when the write is refused or fails.
+      const saved = await applySettingToggle(enabled, previous, {
+        setLocalEnabled: setShowTimerEnabledState,
+        setNativeEnabled: setShowTimerEnabled,
+      }).catch(() => false);
+      if (!saved) MessageToast.showError(t("errors.failedToUpdateSettings"));
+    },
+    [showTimerEnabled, t]
   );
 
   const handleBatteryOptimization = () => {
@@ -352,7 +335,9 @@ const WidgetSettings = () => {
     setRefreshing(true);
     // Outlives the poll window so the outcome replaces it rather than following a
     // gap of silence — the pending path runs slightly past the deadline itself.
-    showToast(t("settings.widgets.refreshStarted"), "muted", undefined, CONFIRM_TIMEOUT_MS + 2000);
+    MessageToast.showProgress(t("settings.widgets.refreshStarted"), {
+      durationMs: CONFIRM_TIMEOUT_MS + 2000,
+    });
     try {
       const result = await refreshWidgets({
         isReloadAvailable: isWidgetRefreshAvailable,
@@ -363,135 +348,154 @@ const WidgetSettings = () => {
         sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
       });
       const toast = REFRESH_TOASTS[result];
-      showToast(t(toast.key), toast.type);
+      toast.show(t(toast.key));
     } finally {
       setRefreshing(false);
     }
-  }, [refreshing, showToast, t]);
+  }, [refreshing, t]);
 
   return (
-    <Background>
-      <TopBar title="settings.widgets.title" backOnClick />
-      <ScrollView
+    <ScreenSky>
+      <SkyScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 40 }}>
-        <VStack gap="$3" paddingHorizontal="$4" paddingTop="$6" paddingBottom="$4">
-          {/* Description */}
-          <Text size="sm" color="$typographySecondary">
-            {t("settings.widgets.description")}
-          </Text>
+        contentContainerStyle={{ paddingTop: insets.top, paddingBottom: 40 }}>
+        <SkyOccluder column>
+          <ScreenHeader title={t("settings.widgets.title")} back />
+        </SkyOccluder>
+        <SkyOccluder column>
+          <ScreenContent gap="$3" paddingTop="$6" paddingBottom="$4">
+            {/* Description */}
+            <Text size="sm" color="$mutedSky">
+              {t("settings.widgets.description")}
+            </Text>
 
-          {/* iOS info note */}
-          {Platform.OS === PlatformType.IOS && (
-            <Card
-              flexDirection="row"
-              gap="$3"
+            {/* iOS info note */}
+            {Platform.OS === PlatformType.IOS && (
+              <Card
+                flexDirection="row"
+                gap="$3"
+                borderRadius="$7"
+                borderWidth={1}
+                borderColor="$outline"
+                alignItems="flex-start">
+                <Icon as={Info} size="sm" color="$primary" style={{ marginTop: 2 }} />
+                <Text size="sm" flex={1}>
+                  {t("settings.widgets.iosNote")}
+                </Text>
+              </Card>
+            )}
+
+            {/* Manual escape hatch: rebuild every widget timeline from current data. */}
+            <Card.Pressable
+              onPress={handleRefresh}
+              disabled={refreshing}
               borderRadius="$7"
               borderWidth={1}
               borderColor="$outline"
-              alignItems="flex-start">
-              <Icon as={Info} size="sm" color="$primary" style={{ marginTop: 2 }} />
-              <Text size="sm" flex={1}>
-                {t("settings.widgets.iosNote")}
-              </Text>
-            </Card>
-          )}
-
-          {/* Manual escape hatch: rebuild every widget timeline from current data. */}
-          <Card.Pressable
-            onPress={handleRefresh}
-            disabled={refreshing}
-            borderRadius="$7"
-            borderWidth={1}
-            borderColor="$outline"
-            accessibilityRole="button"
-            accessibilityState={{ disabled: refreshing }}
-            accessibilityLabel={t("settings.widgets.refreshNow")}>
-            <HStack gap="$3" alignItems="center">
-              {refreshing ? (
-                <Spinner size="small" color="$primary" />
-              ) : (
-                <Icon as={RotateCcw} size="sm" color="$primary" />
-              )}
-              <VStack flex={1} gap="$0.5">
-                <Text size="sm" fontWeight="600">
-                  {t("settings.widgets.refreshNow")}
-                </Text>
-                <Text size="xs" color="$typographySecondary">
-                  {t("settings.widgets.refreshNowDesc")}
-                </Text>
-              </VStack>
-            </HStack>
-          </Card.Pressable>
-
-          {/* Battery optimization banner (Android only) */}
-          {Platform.OS === PlatformType.ANDROID && !batteryOptDisabled && (
-            <Pressable
-              onPress={handleBatteryOptimization}
-              padding="$4"
-              borderRadius="$7"
-              borderWidth={1}
-              borderColor="$warning"
-              backgroundColor="$warningSubtle"
               accessibilityRole="button"
-              accessibilityLabel={t("settings.widgets.batteryOptTitle")}>
-              <HStack gap="$3" alignItems="flex-start">
-                <Icon as={BatteryWarning} size="md" color="$warning" style={{ marginTop: 2 }} />
-                <VStack flex={1} gap="$1">
+              accessibilityState={{ disabled: refreshing }}
+              accessibilityLabel={t("settings.widgets.refreshNow")}>
+              <HStack gap="$3" alignItems="center">
+                {refreshing ? (
+                  <Spinner size="small" color="$primary" />
+                ) : (
+                  <Icon as={RotateCcw} size="sm" color="$primary" />
+                )}
+                <VStack flex={1} gap="$0.5">
                   <Text size="sm" fontWeight="600">
-                    {t("settings.widgets.batteryOptTitle")}
+                    {t("settings.widgets.refreshNow")}
                   </Text>
                   <Text size="xs" color="$typographySecondary">
-                    {t("settings.widgets.batteryOptDesc")}
+                    {t("settings.widgets.refreshNowDesc")}
                   </Text>
                 </VStack>
               </HStack>
-            </Pressable>
-          )}
+            </Card.Pressable>
 
-          {Platform.OS === PlatformType.ANDROID && batteryOptDisabled && (
-            <Card
-              flexDirection="row"
-              gap="$2"
-              paddingHorizontal="$4"
-              paddingVertical="$3"
-              borderRadius="$7"
-              borderWidth={1}
-              borderColor="$outline"
-              alignItems="center">
-              <Icon as={CircleCheck} size="sm" color="$success" />
-              <Text size="xs" color="$typographySecondary" flex={1}>
-                {t("settings.widgets.batteryOptDone")}
-              </Text>
-            </Card>
-          )}
+            {/* Battery optimization banner (Android only) */}
+            {Platform.OS === PlatformType.ANDROID && !batteryOptDisabled && (
+              <Pressable
+                onPress={handleBatteryOptimization}
+                padding="$4"
+                borderRadius="$7"
+                borderWidth={1}
+                borderColor="$warning"
+                backgroundColor="$warningSubtle"
+                accessibilityRole="button"
+                accessibilityLabel={t("settings.widgets.batteryOptTitle")}>
+                <HStack gap="$3" alignItems="flex-start">
+                  <Icon as={BatteryWarning} size="md" color="$warning" style={{ marginTop: 2 }} />
+                  <VStack flex={1} gap="$1">
+                    <Text size="sm" fontWeight="600">
+                      {t("settings.widgets.batteryOptTitle")}
+                    </Text>
+                    <Text size="xs" color="$typographySecondary">
+                      {t("settings.widgets.batteryOptDesc")}
+                    </Text>
+                  </VStack>
+                </HStack>
+              </Pressable>
+            )}
 
-          {/* Notification shade card (Android only) */}
-          {Platform.OS === PlatformType.ANDROID && (
-            <PersistentNotificationCard
-              enabled={persistentNotificationEnabled}
-              onValueChange={handlePersistentNotification}
-              t={t}
-            />
-          )}
-
-          {/* Android widget list */}
-          {Platform.OS === PlatformType.ANDROID && (
-            <VStack gap="$2">
-              {WIDGETS.map((widget) => (
-                <WidgetCard key={widget.type} widget={widget} canPin={canPin} t={t} />
-              ))}
-
-              {!canPin && (
-                <Text size="xs" color="$typographySecondary" textAlign="center" marginTop="$2">
-                  {t("settings.widgets.notSupported")}
+            {Platform.OS === PlatformType.ANDROID && batteryOptDisabled && (
+              <Card
+                flexDirection="row"
+                gap="$2"
+                paddingHorizontal="$4"
+                paddingVertical="$3"
+                borderRadius="$7"
+                borderWidth={1}
+                borderColor="$outline"
+                alignItems="center">
+                <Icon as={CircleCheck} size="sm" color="$success" />
+                <Text size="xs" color="$typographySecondary" flex={1}>
+                  {t("settings.widgets.batteryOptDone")}
                 </Text>
-              )}
-            </VStack>
-          )}
-        </VStack>
-      </ScrollView>
-    </Background>
+              </Card>
+            )}
+
+            {/* Notification shade card (Android only) */}
+            {Platform.OS === PlatformType.ANDROID && (
+              <WidgetSwitchCard
+                icon={Clock}
+                title={t("settings.widgets.persistentNotification")}
+                description={t("settings.widgets.persistentNotificationDesc")}
+                accessibilityLabel={t("a11y.settings.widgets.persistentNotification")}
+                enabled={persistentNotificationEnabled}
+                onValueChange={handlePersistentNotification}
+              />
+            )}
+
+            {/* Prayer widget countdown (Android only) */}
+            {Platform.OS === PlatformType.ANDROID && (
+              <WidgetSwitchCard
+                icon={Timer}
+                title={t("settings.widgets.showTimer")}
+                description={t("settings.widgets.showTimerDesc")}
+                accessibilityLabel={t("settings.widgets.showTimer")}
+                enabled={showTimerEnabled}
+                onValueChange={handleShowTimer}
+              />
+            )}
+
+            {/* Android widget list */}
+            {Platform.OS === PlatformType.ANDROID && (
+              <VStack gap="$2">
+                {WIDGETS.map((widget) => (
+                  <WidgetCard key={widget.type} widget={widget} canPin={canPin} t={t} />
+                ))}
+
+                {!canPin && (
+                  <Text size="xs" color="$mutedSky" textAlign="center" marginTop="$2">
+                    {t("settings.widgets.notSupported")}
+                  </Text>
+                )}
+              </VStack>
+            )}
+          </ScreenContent>
+        </SkyOccluder>
+      </SkyScrollView>
+    </ScreenSky>
   );
 };
 

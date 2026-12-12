@@ -5,6 +5,8 @@ import { toZonedTime } from "date-fns-tz";
 
 // Utils
 import { scheduleNotification, scheduleRecurringNotification } from "@/utils/notifications";
+import { channelSoundOption } from "@/utils/channelSound";
+import { AppLogger } from "@/utils/appLogger";
 import { createChannelWithCustomSound } from "@/utils/customSoundManager";
 import { timeZonedNow } from "@/utils/date";
 import { nextHijriOccurrence } from "@/utils/importantDays";
@@ -12,12 +14,111 @@ import locationStore from "@/stores/location";
 import { useAppStore } from "@/stores/app";
 
 // Types
-import type { QadaSettings } from "@/services/qada-db";
+import { QadaDB, type QadaSettings } from "@/services/qada-db";
 import type { CustomSound } from "@/types/customSound";
 import type { NotificationSettings } from "@/types/notification";
 
 // Enums
 import { PlatformType } from "@/enums/app";
+
+// Constants
+import { QADA_REMINDER_TYPE, type QadaReminderType } from "@/constants/Qada";
+import { QADA_CHANNEL_PREFIX, SYSTEM_SOUND } from "@/constants/Notification";
+
+const log = AppLogger.create("qada");
+
+/** The reminder types that fire on a date. */
+type DatedReminderType = Exclude<QadaReminderType, typeof QADA_REMINDER_TYPE.NONE>;
+
+// Every dated reminder fires at this hour, on the place's clock.
+const REMINDER_HOUR = 10;
+// The picker's dates sit at midday, so a phone a few hours from the place
+// keeps the same calendar day.
+const CUSTOM_DATE_HOUR = 12;
+
+/** The stored form of a date the picker returned: its day, at midday. */
+export const customDateFromPicker = (picked: Date): string => {
+  const stored = new Date(picked);
+  stored.setHours(CUSTOM_DATE_HOUR, 0, 0, 0);
+  return stored.toISOString();
+};
+
+/** When a custom date's reminder fires, as a place-clock date like `timeZonedNow`. */
+const customReminderStart = (customDate: string, timezone: string): Date => {
+  const start = toZonedTime(new Date(customDate), timezone);
+  start.setHours(REMINDER_HOUR, 0, 0, 0);
+  return start;
+};
+
+/** Whether a custom date's reminder time had come at `at`, so it can no longer fire once. */
+export const customReminderPassed = (customDate: string, timezone: string, at: Date): boolean =>
+  customReminderStart(customDate, timezone) <= toZonedTime(at, timezone);
+
+/** The first date a custom reminder may take: tomorrow on the place's calendar. */
+export const earliestCustomDate = (timezone: string): Date => {
+  const today = timeZonedNow(timezone);
+  return new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1, CUSTOM_DATE_HOUR);
+};
+
+const QADA_CHANNEL_NAME = "Qada Reminders";
+const QADA_DEFAULT_CHANNEL_ID = `${QADA_CHANNEL_PREFIX}_default`;
+
+// Each sound and vibration gets its own id, so only the one in use is kept.
+const deleteOtherQadaChannels = async (keepId: string): Promise<void> => {
+  try {
+    const existing = await Notifications.getNotificationChannelsAsync();
+    for (const { id } of existing) {
+      if (id !== keepId && id.startsWith(`${QADA_CHANNEL_PREFIX}_`)) {
+        await Notifications.deleteNotificationChannelAsync(id);
+      }
+    }
+  } catch (error) {
+    console.error("[Qada Notification] Failed to delete old channels:", error);
+  }
+};
+
+const createDefaultSoundChannel = async (vibrationEnabled: boolean): Promise<string> => {
+  await Notifications.setNotificationChannelAsync(QADA_DEFAULT_CHANNEL_ID, {
+    name: QADA_CHANNEL_NAME,
+    importance: Notifications.AndroidImportance.HIGH,
+    ...channelSoundOption(SYSTEM_SOUND),
+    vibrationPattern: vibrationEnabled ? [0, 500, 200, 500] : undefined,
+    enableVibrate: vibrationEnabled,
+  });
+  return QADA_DEFAULT_CHANNEL_ID;
+};
+
+const createQadaChannel = async (
+  soundKey: string,
+  customSounds: CustomSound[],
+  vibrationEnabled: boolean
+): Promise<string> => {
+  if (soundKey === SYSTEM_SOUND) {
+    return createDefaultSoundChannel(vibrationEnabled);
+  }
+
+  const channelId = `${QADA_CHANNEL_PREFIX}_${soundKey}_${vibrationEnabled ? "vib" : "silent"}`;
+
+  try {
+    // Handles both custom and bundled sounds.
+    await createChannelWithCustomSound(
+      channelId,
+      QADA_CHANNEL_NAME,
+      soundKey,
+      customSounds,
+      Notifications.AndroidImportance.HIGH,
+      vibrationEnabled
+    );
+
+    console.log(
+      `[Qada Notification] Created channel: ${channelId} with sound: ${soundKey}, vibration: ${vibrationEnabled}`
+    );
+    return channelId;
+  } catch (error) {
+    console.error(`[Qada Notification] Failed to create channel ${channelId}:`, error);
+    return createDefaultSoundChannel(vibrationEnabled);
+  }
+};
 
 /**
  * Calculate next Ramadan date using Hijri calendar with timezone awareness
@@ -56,30 +157,30 @@ export const buildNotificationContent = (
   remainingCount: number,
   privacyMode: boolean,
   t: (key: string, options?: any) => string,
-  type: "ramadan" | "custom",
+  type: DatedReminderType,
   daysUntilRamadan?: number
 ): { title: string; body: string } => {
   if (privacyMode) {
     // Use generic app name for privacy
-    if (type === "ramadan") {
+    if (type === QADA_REMINDER_TYPE.RAMADAN) {
       return {
-        title: t("common.nedaa"),
+        title: t("brand.name"),
         body: t("notification.qada.bodyPrivacyRamadan"),
       };
     }
     return {
-      title: t("common.nedaa"),
+      title: t("brand.name"),
       body: t("notification.qada.bodyPrivacy"),
     };
   }
 
-  if (type === "ramadan" && daysUntilRamadan) {
+  if (type === QADA_REMINDER_TYPE.RAMADAN && daysUntilRamadan) {
     return {
       title: t("notification.qada.titleRamadan"),
-      body: t("notification.qada.bodyRamadan", {
-        days: daysUntilRamadan,
-        count: remainingCount,
-      }),
+      body: `${t("notification.qada.ramadanIn", { count: daysUntilRamadan })} ${t(
+        "notification.qada.fastsOwed",
+        { count: remainingCount }
+      )}`,
     };
   }
 
@@ -90,50 +191,18 @@ export const buildNotificationContent = (
 };
 
 /**
- * Setup Android notification channel for qada using centralized custom sound manager
+ * Sets up the Android qada channel for a sound and deletes the ones it replaces.
  */
 export const setupQadaNotificationChannel = async (
   soundKey: string,
   customSounds: CustomSound[],
   vibrationEnabled: boolean
-): Promise<string> => {
-  const channelId = `qada_reminder_${soundKey}_${vibrationEnabled ? "vib" : "silent"}`;
+): Promise<string | undefined> => {
+  if (Platform.OS !== PlatformType.ANDROID) return undefined;
 
-  if (Platform.OS !== PlatformType.ANDROID) {
-    return channelId;
-  }
-
-  try {
-    // Use the centralized createChannelWithCustomSound function
-    // This handles both custom and bundled sounds automatically
-    await createChannelWithCustomSound(
-      channelId,
-      "Qada Reminders",
-      soundKey,
-      customSounds,
-      Notifications.AndroidImportance.HIGH,
-      vibrationEnabled
-    );
-
-    console.log(
-      `[Qada Notification] Created channel: ${channelId} with sound: ${soundKey}, vibration: ${vibrationEnabled}`
-    );
-    return channelId;
-  } catch (error) {
-    console.error(`[Qada Notification] Failed to create channel ${channelId}:`, error);
-
-    // Fallback to system default channel
-    const fallbackChannelId = "qada_reminder_default";
-    await Notifications.setNotificationChannelAsync(fallbackChannelId, {
-      name: "Qada Reminders",
-      importance: Notifications.AndroidImportance.HIGH,
-      sound: "default",
-      vibrationPattern: vibrationEnabled ? [0, 500, 200, 500] : undefined,
-      enableVibrate: vibrationEnabled,
-    });
-
-    return fallbackChannelId;
-  }
+  const channelId = await createQadaChannel(soundKey, customSounds, vibrationEnabled);
+  await deleteOtherQadaChannels(channelId);
+  return channelId;
 };
 
 /**
@@ -176,12 +245,49 @@ export const getQadaSoundSettings = (
   };
 };
 
+// Each run cancels the reminder and books a new id; two at once would book it twice.
+let lastRun: Promise<void> = Promise.resolve();
+
 /**
  * Main scheduler for qada notifications
  * Handles all 3 reminder types (none, ramadan, custom)
  * Smart Ramadan tracking: if scheduled date passed but Ramadan is coming, still sends notification
+ * Runs one at a time, in call order, whoever calls it. Each run reads the stored
+ * Qada settings and count when its turn comes; the sound settings and custom
+ * sounds are the caller's, so the last caller's win.
+ * A run logs its own failure and resolves: no caller can act on it, and a full
+ * reschedule must not fail because the Qada reminder did.
  */
-export const scheduleQadaNotifications = async (
+export const scheduleQadaNotifications = (
+  t: (key: string, options?: any) => string,
+  notificationSettings: NotificationSettings,
+  customSounds: CustomSound[] = []
+): Promise<void> => {
+  const run = lastRun.then(() => runStoredQadaSchedule(t, notificationSettings, customSounds));
+  // Keeps the chain going should a run ever reject.
+  lastRun = run.catch(() => undefined);
+  return run;
+};
+
+const runStoredQadaSchedule = async (
+  t: (key: string, options?: any) => string,
+  notificationSettings: NotificationSettings,
+  customSounds: CustomSound[]
+): Promise<void> => {
+  try {
+    const settings = await QadaDB.getSettings();
+    if (!settings) {
+      console.warn("[Qada Notification] No Qada settings stored; nothing to schedule");
+      return;
+    }
+    const remainingCount = await QadaDB.getRemainingCount();
+    await runQadaSchedule(settings, remainingCount, t, notificationSettings, customSounds);
+  } catch (error) {
+    log.e("Notification", "reading Qada data failed", error instanceof Error ? error : undefined);
+  }
+};
+
+const runQadaSchedule = async (
   settings: QadaSettings,
   remainingCount: number,
   t: (key: string, options?: any) => string,
@@ -192,7 +298,11 @@ export const scheduleQadaNotifications = async (
     // Check if qada notifications are enabled in notification settings
     const qadaSoundSettings = getQadaSoundSettings(notificationSettings);
 
-    if (!qadaSoundSettings.enabled || settings.reminder_type === "none" || remainingCount <= 0) {
+    if (
+      !qadaSoundSettings.enabled ||
+      settings.reminder_type === QADA_REMINDER_TYPE.NONE ||
+      remainingCount <= 0
+    ) {
       await cancelAllQadaNotifications();
       return;
     }
@@ -205,21 +315,21 @@ export const scheduleQadaNotifications = async (
     const now = timeZonedNow(timezone);
 
     let notificationDate: Date | null = null;
-    let notificationType: "ramadan" | "custom" = "custom";
+    let notificationType: DatedReminderType = QADA_REMINDER_TYPE.CUSTOM;
     let daysUntilRamadan: number | undefined;
 
     // Determine the start date for daily reminders
     let startDate: Date | null = null;
     let useRecurring = false;
 
-    if (settings.reminder_type === "ramadan" && settings.reminder_days) {
+    if (settings.reminder_type === QADA_REMINDER_TYPE.RAMADAN && settings.reminder_days) {
       const nextRamadan = calculateNextRamadan();
 
       // Convert to timezone-aware date and calculate start date
-      // Start reminding X days before Ramadan at 10 AM
+      // Start reminding X days before Ramadan
       startDate = toZonedTime(nextRamadan, timezone);
       startDate.setDate(startDate.getDate() - settings.reminder_days);
-      startDate.setHours(10, 0, 0, 0);
+      startDate.setHours(REMINDER_HOUR, 0, 0, 0);
 
       // Convert nextRamadan to timezone-aware for comparison
       const nextRamadanZoned = toZonedTime(nextRamadan, timezone);
@@ -228,7 +338,7 @@ export const scheduleQadaNotifications = async (
       if (startDate <= now && nextRamadanZoned > now) {
         // Start date has passed, use daily recurring reminders
         useRecurring = true;
-        notificationType = "ramadan";
+        notificationType = QADA_REMINDER_TYPE.RAMADAN;
 
         // Calculate actual days until Ramadan for notification content
         daysUntilRamadan = calculateDaysUntilRamadan(now, nextRamadanZoned);
@@ -239,7 +349,7 @@ export const scheduleQadaNotifications = async (
         // Start date is in the future, schedule one-time for that date
         notificationDate = startDate;
         daysUntilRamadan = settings.reminder_days;
-        notificationType = "ramadan";
+        notificationType = QADA_REMINDER_TYPE.RAMADAN;
         console.log(
           `[Qada Notification] Scheduling one-time reminder for start date: ${format(startDate, "PPP")}`
         );
@@ -248,12 +358,9 @@ export const scheduleQadaNotifications = async (
         console.log("[Qada Notification] Ramadan has passed for this year");
         return;
       }
-    } else if (settings.reminder_type === "custom" && settings.custom_date) {
-      // Parse custom date in user's timezone and set to 10 AM
-      const customDate = new Date(settings.custom_date);
-      startDate = toZonedTime(customDate, timezone);
-      startDate.setHours(10, 0, 0, 0);
-      notificationType = "custom";
+    } else if (settings.reminder_type === QADA_REMINDER_TYPE.CUSTOM && settings.custom_date) {
+      startDate = customReminderStart(settings.custom_date, timezone);
+      notificationType = QADA_REMINDER_TYPE.CUSTOM;
 
       // Check if we should use recurring notifications
       if (startDate <= now) {
@@ -275,30 +382,12 @@ export const scheduleQadaNotifications = async (
       return;
     }
 
-    // Handle "default" sound - don't pass to channel creation
-    let soundKey = qadaSoundSettings.sound;
-    let channelId: string;
-
-    if (soundKey === "default") {
-      // For default system sound, use a simple channel without custom sound
-      channelId = "qada_reminder_default";
-      if (Platform.OS === PlatformType.ANDROID) {
-        await Notifications.setNotificationChannelAsync(channelId, {
-          name: "Qada Reminders",
-          importance: Notifications.AndroidImportance.HIGH,
-          sound: "default",
-          vibrationPattern: qadaSoundSettings.vibration ? [0, 500, 200, 500] : undefined,
-          enableVibrate: qadaSoundSettings.vibration,
-        });
-      }
-    } else {
-      // For custom/bundled sounds, use the channel setup function
-      channelId = await setupQadaNotificationChannel(
-        soundKey,
-        customSounds,
-        qadaSoundSettings.vibration
-      );
-    }
+    const soundKey = qadaSoundSettings.sound;
+    const channelId = await setupQadaNotificationChannel(
+      soundKey,
+      customSounds,
+      qadaSoundSettings.vibration
+    );
 
     // Build notification content
     const content = buildNotificationContent(
@@ -310,7 +399,7 @@ export const scheduleQadaNotifications = async (
     );
 
     // For iOS, custom sounds aren't supported, always use system default
-    const finalSoundKey = Platform.OS === PlatformType.IOS ? "default" : soundKey;
+    const finalSoundKey = Platform.OS === PlatformType.IOS ? SYSTEM_SOUND : soundKey;
 
     // Schedule notification (either one-time or recurring daily)
     let result: { success: boolean; id?: string; message?: string };

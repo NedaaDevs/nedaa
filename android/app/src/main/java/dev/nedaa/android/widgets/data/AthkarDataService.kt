@@ -1,7 +1,8 @@
 package dev.nedaa.android.widgets.data
 
 import android.content.Context
-import dev.nedaa.android.widgets.athkar.ATHKAR_SESSION_MORNING
+import dev.nedaa.android.widgets.athkar.AthkarPeriods
+import dev.nedaa.android.widgets.common.ATHKAR_SESSION_MORNING
 import dev.nedaa.android.widgets.common.Snapshot
 import dev.nedaa.android.widgets.common.SnapshotAthkar
 import dev.nedaa.android.widgets.common.WidgetSnapshot
@@ -12,12 +13,13 @@ class AthkarDataService(private val context: Context) {
 
     companion object {
         /**
-         * Today's progress resets at midnight; the streak and the per-session totals are the
-         * last known values. A stale day therefore reads as 0/total, never as yesterday's count.
+         * Progress is the credited day's: [day] is the day the period now credits. The
+         * streak and the per-session totals are the last known values, so a period on a
+         * later day reads as 0/total, never as the written day's count.
          */
-        internal fun summaryFrom(athkar: SnapshotAthkar?, today: Int): AthkarSummary {
+        internal fun summaryFrom(athkar: SnapshotAthkar?, day: Int): AthkarSummary {
             if (athkar == null) return AthkarSummary.empty()
-            val fresh = athkar.date == today
+            val fresh = athkar.creditedDay == day
             val morningDone = fresh && athkar.morning.completedAt != null
             val eveningDone = fresh && athkar.evening.completedAt != null
             return AthkarSummary(
@@ -30,28 +32,50 @@ class AthkarDataService(private val context: Context) {
             )
         }
 
-        /** Completed/total for one session (`morning` / `evening`) today. */
-        internal fun sessionFrom(athkar: SnapshotAthkar?, today: Int, session: String): Pair<Int, Int> {
+        /** The session due, its progress and the summary, from one read of [clock]. */
+        internal fun sessionAt(athkar: SnapshotAthkar?, zone: TimeZone, clock: () -> Long): AthkarSession {
+            val now = AthkarPeriods.at(clock(), athkar?.periods.orEmpty(), zone)
+            val (done, total) = sessionFrom(athkar, now.day, now.period)
+            val summary = summaryFrom(athkar, now.day)
+            val finished = if (now.period == ATHKAR_SESSION_MORNING) summary.morningCompleted else summary.eveningCompleted
+            return AthkarSession(now.period, done, total, summary, finished)
+        }
+
+        /** Completed/total for one session (`morning` / `evening`) on the credited [day]. */
+        internal fun sessionFrom(athkar: SnapshotAthkar?, day: Int, session: String): Pair<Int, Int> {
             if (athkar == null) return Pair(0, 0)
             val s = if (session == ATHKAR_SESSION_MORNING) athkar.morning else athkar.evening
-            return if (athkar.date == today) Pair(s.completed, s.total) else Pair(0, s.total)
+            return if (athkar.creditedDay == day) Pair(s.completed, s.total) else Pair(0, s.total)
         }
     }
 
     private val snapshot: Snapshot? by lazy { WidgetSnapshot.load(context) }
 
     // The app keys athkar days to the location zone, which the snapshot carries in config.
-    private fun today(): Int {
-        val zone = snapshot?.config?.timezone?.takeIf { it.isNotEmpty() }?.let { TimeZone.getTimeZone(it) }
+    private fun zone(): TimeZone =
+        snapshot?.config?.timezone?.takeIf { it.isNotEmpty() }?.let { TimeZone.getTimeZone(it) }
             ?: TimeZone.getDefault()
-        return WidgetSnapshot.dateIntFor(System.currentTimeMillis(), zone)
-    }
 
-    fun getAthkarSummary(): AthkarSummary = summaryFrom(snapshot?.athkar, today())
+    /** The period now and the day it credits, by the spans the app wrote. */
+    fun periodNow(now: Long = System.currentTimeMillis()): AthkarPeriods.Now =
+        AthkarPeriods.at(now, snapshot?.athkar?.periods.orEmpty(), zone())
+
+    /** The session due at [now], its progress and the summary. */
+    internal fun sessionAt(now: Long): AthkarSession = sessionAt(snapshot?.athkar, zone()) { now }
+
+    fun getAthkarSummary(now: Long = System.currentTimeMillis()): AthkarSummary =
+        summaryFrom(snapshot?.athkar, periodNow(now).day)
 
     fun isMorningCompleted(): Boolean = getAthkarSummary().morningCompleted
 
     fun isEveningCompleted(): Boolean = getAthkarSummary().eveningCompleted
-
-    fun sessionProgress(session: String): Pair<Int, Int> = sessionFrom(snapshot?.athkar, today(), session)
 }
+
+/** The session due; [finished] holds through a reset that keeps the finish and zeroes the counts. */
+internal data class AthkarSession(
+    val period: String,
+    val done: Int,
+    val total: Int,
+    val summary: AthkarSummary,
+    val finished: Boolean,
+)

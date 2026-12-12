@@ -7,6 +7,7 @@
     <string name="prayer_asr">Asr</string>
     <string name="prayer_maghrib">Maghrib</string>
     <string name="prayer_isha">Isha</string>
+    <string name="prayer_imsak">Imsak</string>
     <string name="prayer_jumuah">Jumuah</string>
 
     <!-- Widget labels -->
@@ -82,4 +83,62 @@
     <string name="widget_suhoor">Suhoor</string>
     <string name="widget_iftar">Iftar</string>
     <string name="widget_hijri_date_name">Hijri Date</string>
+
+    <!-- Responsive prayer widget -->
+    <string name="widget_prayer_name">Prayer times</string>
+    <string name="widget_prayer_description">The next prayer and today\'s times</string>
+    <string name="widget_prayer_at">%1$s at %2$s</string>
+    <string name="widget_until_athan">until the athan</string>
+    <string name="widget_until_imsak">until Imsak</string>
+    <string name="widget_since_athan">since the athan</string>
+    <string name="widget_unavailable_title">No times for today</string>
+    <string name="widget_unavailable_body">Open Nedaa to update them.</string>
+    <string name="widget_occasion_today">today</string>
+    <plurals name="widget_occasion_in_days">
+        <item quantity="one">tomorrow</item>
+        <item quantity="other">in %d days</item>
+    </plurals>
+    <!-- An occasion and how far off it is, said once: "Ramadan in 60 days". -->
+    <string name="widget_occasion_line_today">%1$s today</string>
+    <plurals name="widget_occasion_line">
+        <item quantity="one">%1$s tomorrow</item>
+        <item quantity="other">%1$s in %2$s days</item>
+    </plurals>
+    <string name="widget_occasion_ramadan">Ramadan</string>
+    <string name="widget_occasion_eid_al_fitr">Eid al-Fitr</string>
+    <string name="widget_occasion_arafah">Day of Arafah</string>
+    <string name="widget_occasion_eid_al_adha">Eid al-Adha</string>
+    <string name="widget_occasion_hijri_new_year">Islamic New Year</string>
+    <string name="widget_occasion_ashura">Ashura</string>
+    <!-- Hijri, Athkar and Qada widgets -->
+    <string name="widget_hijri_name">Hijri date</string>
+    <string name="widget_hijri_description">Today\'s Hijri date and the coming occasions</string>
+    <string name="widget_hijri_year">%1$s AH</string>
+    <string name="widget_athkar_morning">Morning athkar</string>
+    <string name="widget_athkar_evening">Evening athkar</string>
+    <string name="widget_athkar_morning_done">Morning athkar done</string>
+    <string name="widget_athkar_evening_done">Evening athkar done</string>
+    <string name="widget_athkar_not_started">Not started today</string>
+    <string name="widget_athkar_of_count">%1$s of %2$s</string>
+    <plurals name="widget_athkar_streak">
+        <item quantity="one">%d day in a row</item>
+        <item quantity="other">%d days in a row</item>
+    </plurals>
+    <string name="widget_qada_zero">Nothing left to make up</string>
+    <string name="widget_qada_zero_body">May Allah accept it.</string>
+    <plurals name="widget_qada_remaining">
+        <item quantity="one">One day left to make up</item>
+        <item quantity="other">days to make up</item>
+    </plurals>
+    <plurals name="widget_qada_made_up">
+        <item quantity="one">%1$d of %2$d days made up</item>
+        <item quantity="other">%1$d of %2$d days made up</item>
+    </plurals>
+    <string name="widget_suhoor_ends">Suhoor ends</string>
+    <string name="widget_ramadan_day_of">Day %1$s of %2$s</string>
+    <string name="widget_ramadan_off_body">Times for suhoor and iftar appear here in Ramadan.</string>
+    <!-- The language every widget string in this folder is translated for. Set it only when
+         the folder is complete: WidgetStringsCompleteTest checks it. Any other phone language
+         shows the whole widget in English. -->
+    <string name="widget_strings_language">en</string>
 </resources>

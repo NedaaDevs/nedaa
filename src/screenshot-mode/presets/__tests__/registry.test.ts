@@ -1,3 +1,4 @@
+import { STATIC_SCREENSHOT_SCREENS } from "@/constants/Screenshot";
 import { presets, getPreset } from "@/screenshot-mode/presets";
 
 describe("preset registry", () => {
@@ -22,5 +23,31 @@ describe("preset registry", () => {
   test("umrah seeds a mid-journey position (2 of 4 stages)", () => {
     const preset = getPreset("umrah", "sai-2-of-4");
     expect(preset).toEqual({ stageIndex: 2, stepIndex: 1 });
+  });
+
+  test("quran-listening pauses a surah partway through", () => {
+    const preset = getPreset("quran-listening", "al-kahf-paused");
+    expect(preset).not.toBeNull();
+    expect(preset?.pausedAtSeconds).toBeGreaterThan(0);
+    expect(preset?.pausedAtSeconds).toBeLessThan(preset?.totalSeconds ?? 0);
+  });
+
+  test.each([
+    ["morning-finished", "morning"],
+    ["evening-finished", "evening"],
+  ] as const)("athkar %s marks every dhikr of the %s done", (seed, period) => {
+    const preset = getPreset("athkar", seed);
+    expect(preset?.period).toBe(period);
+    expect(preset?.progress.completed).toBe(preset?.progress.total);
+    expect(preset?.first).toBeUndefined();
+    expect(preset?.counted).toBeUndefined();
+  });
+
+  test("hijri-calendar has the navigate-only default preset", () => {
+    expect(getPreset("hijri-calendar", "default")).toEqual({});
+  });
+
+  test.each(STATIC_SCREENSHOT_SCREENS)("%s has the navigate-only default preset", (screen) => {
+    expect(getPreset(screen, "default")).toEqual({});
   });
 });

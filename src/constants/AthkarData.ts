@@ -3,6 +3,24 @@ import { Athkar } from "@/types/athkar";
 
 // Constants
 import { ATHKAR_TYPE } from "@/constants/Athkar";
+import type en from "@/localization/locales/en.json";
+import type { QuranRef } from "@/types/quran";
+
+type AthkarItemKey = `athkar.items.${Extract<keyof (typeof en)["athkar.items"], string>}`;
+
+/** Text keys whose Arabic is Quran: the verse draws from its reference.
+ *  The locale value holds the same Arabic in every language. */
+export const ATHKAR_TEXT_VERSES = {
+  "athkar.items.ayatAlKursi": { surah: 2, from: 255, to: 255 },
+  "athkar.items.surahAlIkhlas": { surah: 112, from: 1, to: 4 },
+  "athkar.items.surahAlFalaq": { surah: 113, from: 1, to: 5 },
+  "athkar.items.surahAnNas": { surah: 114, from: 1, to: 6 },
+} as const satisfies Partial<Record<AthkarItemKey, QuranRef>>;
+
+export type AthkarVerseKey = keyof typeof ATHKAR_TEXT_VERSES;
+
+export const isAthkarVerseKey = (key: string): key is AthkarVerseKey =>
+  Object.prototype.hasOwnProperty.call(ATHKAR_TEXT_VERSES, key);
 
 export const DEFAULT_ATHKAR_DATA: Athkar[] = [
   {

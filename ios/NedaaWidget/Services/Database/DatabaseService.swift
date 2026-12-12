@@ -261,7 +261,9 @@ class DatabaseService {
     /// - Returns: Parsed Date object
     /// - Throws: Error if parsing fails
     func convertStringToDate(timeString: String) throws -> Date {
+        // POSIX locale: a Hijri or Buddhist phone would read "yyyy" in its own era.
         let dateFormatter = DateFormatter()
+        dateFormatter.locale = Locale(identifier: "en_US_POSIX")
         dateFormatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSSZ"
         
         guard let date = dateFormatter.date(from: timeString) else {

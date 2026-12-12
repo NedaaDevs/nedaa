@@ -2,7 +2,7 @@ import axios, { AxiosRequestConfig } from "axios";
 import { File } from "expo-file-system";
 
 // Types
-import type { TData, RequestMethod, Response } from "@/types/api";
+import type { TData, RequestMethod, RequestOptions, Response } from "@/types/api";
 
 // Feedback
 import { NetworkStatusBanner } from "@/components/feedback/NetworkStatusBanner";
@@ -12,6 +12,9 @@ import { getUserAgent } from "@/utils/userAgent";
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
 
+// The rule sees that axios also exports a named `create`. This is the documented factory on the
+// default instance, which is a different thing.
+// eslint-disable-next-line import/no-named-as-default-member
 const apiInstance = axios.create({
   baseURL: API_URL,
   timeout: 10000,
@@ -36,7 +39,8 @@ const makeApiRequest = (
   method: RequestMethod,
   url: string,
   data: TData,
-  contentType = "application/json"
+  contentType = "application/json",
+  { quiet = false }: RequestOptions = {}
 ): Promise<Response> => {
   // Check if API_URL is available before proceeding
   if (!validateApiUrl()) {
@@ -80,35 +84,39 @@ const makeApiRequest = (
       } as Response;
     })
     .catch((error) => {
+      const banner = quiet ? null : NetworkStatusBanner;
       let message = error?.response?.data?.error;
       const statusNumber = error?.response?.status;
       let errors = [];
 
       if (error.code === "NETWORK_ERROR" || error.code === "ERR_NETWORK") {
         message = "Network Error";
-        NetworkStatusBanner.showOffline(i18n.t("network.messages.serverUnavailable"));
+        banner?.showOffline(i18n.t("network.messages.serverUnavailable"));
       } else if (error.code === "ECONNABORTED" || error.message.includes("timeout")) {
         message = "Request timeout";
-        NetworkStatusBanner.showSlow(i18n.t("network.messages.timeout"));
+        banner?.showSlow(i18n.t("network.messages.timeout"));
       } else if (error.response) {
         message = error.response.data?.error || error.message;
         errors = error.response.data?.errors ?? [];
 
         if (statusNumber >= 500) {
-          NetworkStatusBanner.showError(i18n.t("network.messages.serverError"));
+          banner?.showError(i18n.t("network.messages.serverError"));
         } else if (statusNumber === 0) {
-          NetworkStatusBanner.showOffline(i18n.t("network.messages.offline"));
+          banner?.showOffline(i18n.t("network.messages.offline"));
         }
       } else {
-        NetworkStatusBanner.showError(i18n.t("network.messages.error"));
+        banner?.showError(i18n.t("network.messages.error"));
       }
 
       return { message, status: statusNumber, success: false, errors };
     });
 };
 
-export const apiGet = <T = any>(url: string, params: TData = {}): Promise<Response<T>> =>
-  makeApiRequest("GET", url, params);
+export const apiGet = <T = any>(
+  url: string,
+  params: TData = {},
+  options: RequestOptions = {}
+): Promise<Response<T>> => makeApiRequest("GET", url, params, undefined, options);
 
 // ─── Reusable file download ─────────────────────────────────────────────────
 

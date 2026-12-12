@@ -1,129 +1,120 @@
-import { ScrollView } from "react-native";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Background } from "@/components/ui/background";
-import { Card } from "@/components/ui/card";
 import { Box } from "@/components/ui/box";
-import { Text } from "@/components/ui/text";
-import { VStack } from "@/components/ui/vstack";
-import { Icon } from "@/components/ui/icon";
-import TopBar from "@/components/TopBar";
-
-import {
-  Shirt,
-  HardHat,
-  EyeOff,
-  Hand,
-  SprayCan,
-  Scissors,
-  Minus,
-  Target,
-  Heart,
-  CircleX,
-  TreePine,
-} from "lucide-react-native";
+import { Callout, CALLOUT_TONE } from "@/components/ui/callout";
+import { Disclosure } from "@/components/ui/disclosure";
+import { ListGroup } from "@/components/ui/list-group";
+import { LIST_ROW_VARIANT, ListRow } from "@/components/ui/list-row";
+import { ScreenHeader } from "@/components/ui/screen-header";
+import { ScreenContent } from "@/components/ui/screen-content";
+import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
+import { Section } from "@/components/ui/section";
+import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { BelowFixedBar } from "@/contexts/UnderStatusBarContext";
+import { SECTION_KIND } from "@/constants/Section";
 import { IHRAM_PROHIBITIONS } from "@/constants/UmrahProhibitions";
-import type { IhramProhibition } from "@/types/umrah";
+import { AppLocale } from "@/enums/app";
+import { UMRAH_AUDIENCE, type Gender } from "@/enums/umrah";
+import { useAppStore } from "@/stores/app";
+import { usePreferencesStore } from "@/stores/preferences";
+import { useUmrahGuideStore } from "@/stores/umrahGuide";
+import { localizeDigits } from "@/utils/digits";
 
-const ICON_MAP: Record<string, any> = {
-  shirt: Shirt,
-  "hard-hat": HardHat,
-  "eye-off": EyeOff,
-  hand: Hand,
-  "spray-can": SprayCan,
-  scissors: Scissors,
-  minus: Minus,
-  target: Target,
-  heart: Heart,
-  "x-circle": CircleX,
-  "tree-pine": TreePine,
+/** Each audience's group heading. */
+const GROUP_KEY: Record<Gender, string> = {
+  [UMRAH_AUDIENCE.BOTH]: "umrah.prepare.prohibitions.both",
+  [UMRAH_AUDIENCE.MAN]: "umrah.prepare.prohibitions.menOnly",
+  [UMRAH_AUDIENCE.WOMAN]: "umrah.prepare.prohibitions.womenOnly",
 };
 
-const GROUP_KEYS: Record<string, string> = {
-  men: "umrah.prepare.prohibitions.menOnly",
-  women: "umrah.prepare.prohibitions.womenOnly",
-  both: "umrah.prepare.prohibitions.both",
-};
+const forAudience = (audience: Gender) =>
+  IHRAM_PROHIBITIONS.filter((item) => item.appliesTo === audience);
 
-export default function ProhibitionsScreen() {
-  const { t, i18n } = useTranslation();
-  const isArabic = i18n.language === "ar";
+/** What Ihram forbids: everyone's first, then by the chosen audience. */
+const PrepareProhibitionsScreen = () => {
+  const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
+  const locale = useAppStore((state) => state.locale);
+  const western = usePreferencesStore((state) => state.useWesternNumerals);
+  const audience = useUmrahGuideStore((state) => state.selectedGender);
+  const arabic = locale === AppLocale.AR;
 
-  const menOnly = IHRAM_PROHIBITIONS.filter((p) => p.appliesTo === "men");
-  const womenOnly = IHRAM_PROHIBITIONS.filter((p) => p.appliesTo === "women");
-  const both = IHRAM_PROHIBITIONS.filter((p) => p.appliesTo === "both");
+  const title = (group: Gender) =>
+    t("umrah.prepare.prohibitions.group", {
+      group: t(GROUP_KEY[group]),
+      count: localizeDigits(String(forAudience(group).length), locale, western),
+    });
 
-  const groups = [
-    { key: "men", items: menOnly },
-    { key: "women", items: womenOnly },
-    { key: "both", items: both },
-  ];
-
-  return (
-    <Background>
-      <TopBar title="umrah.prepare.prohibitions" backOnClick />
-
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40, gap: 20 }}>
-        {groups.map((group) => (
-          <VStack key={group.key} gap="$3" paddingTop="$4">
-            <Text size="md" fontWeight="600" color="$typography" accessibilityRole="header">
-              {t(GROUP_KEYS[group.key])}
-            </Text>
-            {group.items.map((item) => (
-              <ProhibitionItem key={item.id} item={item} isArabic={isArabic} />
-            ))}
-          </VStack>
-        ))}
-
-        <Card
-          padding="$3"
-          borderRadius="$3"
-          style={{ borderCurve: "continuous" }}
-          accessibilityRole="summary">
-          <Text size="xs" color="$typographySecondary">
-            {t("umrah.prepare.prohibitions.fidyah")}
-          </Text>
-        </Card>
-      </ScrollView>
-    </Background>
+  const list = (group: Gender): ReactNode => (
+    <ListGroup>
+      {forAudience(group).map((item) => (
+        <ListRow
+          key={item.id}
+          item
+          variant={LIST_ROW_VARIANT.GROUPED}
+          title={arabic ? item.titleAr : item.titleEn}
+          status={arabic ? item.descriptionAr : item.descriptionEn}
+        />
+      ))}
+    </ListGroup>
   );
-}
 
-const ProhibitionItem = ({ item, isArabic }: { item: IhramProhibition; isArabic: boolean }) => {
-  const IconComponent = ICON_MAP[item.icon] ?? CircleX;
-  const title = isArabic ? item.titleAr : item.titleEn;
-  const description = isArabic ? item.descriptionAr : item.descriptionEn;
+  const section = (group: Gender) => (
+    <Section key={group} title={title(group)} kind={SECTION_KIND.LABEL}>
+      {list(group)}
+    </Section>
+  );
+
+  // One audience chosen: the other's rulings wait behind a row.
+  const other =
+    audience === UMRAH_AUDIENCE.MAN
+      ? UMRAH_AUDIENCE.WOMAN
+      : audience === UMRAH_AUDIENCE.WOMAN
+        ? UMRAH_AUDIENCE.MAN
+        : null;
 
   return (
-    <Card
-      padding="$3"
-      borderRadius="$3"
-      flexDirection="row"
-      style={{ borderCurve: "continuous" }}
-      alignItems="center"
-      gap="$3"
-      accessible
-      accessibilityLabel={`${title}: ${description}`}>
-      <Box
-        width={40}
-        height={40}
-        borderRadius={20}
-        borderWidth={1.5}
-        borderColor="$error"
-        backgroundColor="$background"
-        alignItems="center"
-        justifyContent="center"
-        importantForAccessibility="no-hide-descendants">
-        <Icon as={IconComponent} size="sm" color="$error" />
+    <ScreenSky>
+      <Box paddingTop={insets.top}>
+        <SkyOccluder>
+          <ScreenHeader
+            variant="bar"
+            title={t("umrah.prepare.prohibitions.title")}
+            back={{ fallback: BACK_DESTINATION.UMRAH_PREPARE }}
+          />
+        </SkyOccluder>
       </Box>
-      <VStack flex={1} gap="$0.5">
-        <Text size="sm" fontWeight="600" color="$typography">
-          {title}
-        </Text>
-        <Text size="xs" color="$typographySecondary">
-          {description}
-        </Text>
-      </VStack>
-    </Card>
+      <BelowFixedBar>
+        <SkyScrollView contentContainerStyle={{ paddingBottom: insets.bottom }}>
+          <SkyOccluder column>
+            <ScreenContent paddingTop="$group" paddingBottom="$section" gap="$section">
+              {section(UMRAH_AUDIENCE.BOTH)}
+              {other && audience ? (
+                <>
+                  {section(audience)}
+                  <Disclosure title={title(other)} quiet>
+                    {list(other)}
+                  </Disclosure>
+                </>
+              ) : (
+                <>
+                  {section(UMRAH_AUDIENCE.MAN)}
+                  {section(UMRAH_AUDIENCE.WOMAN)}
+                </>
+              )}
+              <Callout
+                tone={CALLOUT_TONE.INFO}
+                live={false}
+                body={t("umrah.prepare.prohibitions.fidyah")}
+              />
+            </ScreenContent>
+          </SkyOccluder>
+        </SkyScrollView>
+      </BelowFixedBar>
+    </ScreenSky>
   );
 };
+
+export default PrepareProhibitionsScreen;

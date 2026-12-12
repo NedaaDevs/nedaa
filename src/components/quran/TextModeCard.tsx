@@ -5,6 +5,7 @@ import { Check, Type } from "lucide-react-native";
 
 import { Text } from "@/components/ui/text";
 import { useQuranChromeColors, type QuranChromeColors } from "@/hooks/useQuranChromeColors";
+import { touchFloor } from "@/components/ui/pressable/touchPad";
 
 interface TextModeCardProps {
   selected: boolean;
@@ -41,6 +42,7 @@ const TextModeCard = ({ selected, onSelect }: TextModeCardProps) => {
         shadowOpacity: 0.06,
         shadowRadius: 8,
         elevation: 2,
+        ...touchFloor(),
       }}>
       <XStack gap={14} alignItems="flex-start">
         <YStack
@@ -63,7 +65,12 @@ const TextModeCard = ({ selected, onSelect }: TextModeCardProps) => {
                 {t("quran.onboarding.textModeCardDesc")}
               </Text>
             </YStack>
-            <Radio on={selected} accent={chrome.accent} border={chrome.cardBorder} />
+            <Radio
+              on={selected}
+              accent={chrome.accent}
+              ink={chrome.onAccent}
+              border={chrome.cardBorder}
+            />
           </XStack>
 
           <XStack gap="$1.5" flexWrap="wrap">
@@ -80,10 +87,12 @@ const TextModeCard = ({ selected, onSelect }: TextModeCardProps) => {
 const Radio = ({
   on,
   accent,
+  ink,
   border,
 }: {
   on: boolean;
   accent: `#${string}`;
+  ink: `#${string}`;
   border: `#${string}`;
 }) => (
   <YStack
@@ -95,7 +104,7 @@ const Radio = ({
     backgroundColor={on ? accent : "transparent"}
     alignItems="center"
     justifyContent="center">
-    {on && <Check size={12} color="#fff" />}
+    {on && <Check size={12} color={ink} />}
   </YStack>
 );
 

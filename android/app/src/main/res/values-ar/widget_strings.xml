@@ -1,85 +1,161 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Prayer names -->
-    <string name="prayer_fajr">الفجر</string>
-    <string name="prayer_sunrise">الشروق</string>
-    <string name="prayer_dhuhr">الظهر</string>
-    <string name="prayer_asr">العصر</string>
-    <string name="prayer_maghrib">المغرب</string>
-    <string name="prayer_isha">العشاء</string>
-    <string name="prayer_jumuah">الجمعة</string>
+  <!-- Prayer names -->
+  <string name="prayer_fajr">الفجر</string>
+  <string name="prayer_sunrise">الشروق</string>
+  <string name="prayer_dhuhr">الظهر</string>
+  <string name="prayer_asr">العصر</string>
+  <string name="prayer_maghrib">المغرب</string>
+  <string name="prayer_isha">العشاء</string>
+  <string name="prayer_imsak">الإمساك</string>
+  <string name="prayer_jumuah">الجمعة</string>
 
-    <!-- Widget labels -->
-    <string name="widget_next_prayer">الصلاة القادمة</string>
-    <string name="widget_previous">السابقة</string>
-    <string name="widget_next">القادمة</string>
-    <string name="widget_in_minutes">خلال %1$d دقيقة</string>
-    <string name="widget_in_hours_minutes">خلال %1$d ساعة و%2$d دقيقة</string>
-    <string name="widget_prayer_times">أوقات الصلاة</string>
-    <string name="widget_prayer_times_title">أوقات الصلاة</string>
-    <string name="widget_next_prayer_in">الصلاة القادمة خلال</string>
-    <string name="widget_no_data">لا توجد بيانات</string>
-    <string name="widget_open_app">افتح التطبيق لتحميل البيانات</string>
+  <!-- Widget labels -->
+  <string name="widget_next_prayer">الصلاة القادمة</string>
+  <string name="widget_previous">السابقة</string>
+  <string name="widget_next">القادمة</string>
+  <string name="widget_in_minutes">خلال %1$d دقيقة</string>
+  <string name="widget_in_hours_minutes">خلال %1$d ساعة و%2$d دقيقة</string>
+  <string name="widget_prayer_times">أوقات الصلاة</string>
+  <string name="widget_prayer_times_title">أوقات الصلاة</string>
+  <string name="widget_next_prayer_in">الصلاة القادمة خلال</string>
+  <string name="widget_no_data">لا توجد بيانات</string>
+  <string name="widget_open_app">افتح التطبيق لتحميل البيانات</string>
 
-    <!-- Athkar labels -->
-    <string name="widget_athkar">الأذكار</string>
-    <string name="widget_athkar_progress">تقدم الأذكار</string>
-    <string name="widget_morning">الصباح</string>
-    <string name="widget_evening">المساء</string>
-    <string name="widget_today_progress">تقدم اليوم</string>
-    <string name="widget_current_streak">الحالي</string>
-    <string name="widget_best_streak">الأفضل</string>
-    <string name="widget_day_streak">يوم متتالي</string>
-    <string name="widget_days_streak">أيام متتالية</string>
-    <string name="widget_complete">مكتمل</string>
-    <string name="widget_completed">مكتمل</string>
+  <!-- Athkar labels -->
+  <string name="widget_athkar">الأذكار</string>
+  <string name="widget_athkar_progress">تقدم الأذكار</string>
+  <string name="widget_morning">الصباح</string>
+  <string name="widget_evening">المساء</string>
+  <string name="widget_today_progress">تقدم اليوم</string>
+  <string name="widget_current_streak">الحالي</string>
+  <string name="widget_best_streak">الأفضل</string>
+  <string name="widget_day_streak">يوم متتالي</string>
+  <string name="widget_days_streak">أيام متتالية</string>
+  <string name="widget_complete">مكتمل</string>
+  <string name="widget_completed">مكتمل</string>
 
-    <!-- Qada labels -->
-    <string name="widget_qada">القضاء</string>
-    <string name="widget_qada_tracker">متتبع القضاء</string>
-    <string name="widget_remaining">المتبقي</string>
-    <string name="widget_fasts_remaining">صيام متبقي</string>
-    <string name="widget_today_completed">%1$d اليوم</string>
-    <string name="widget_progress">التقدم</string>
-    <string name="widget_no_qada">لا يوجد قضاء للتتبع</string>
+  <!-- Qada labels -->
+  <string name="widget_qada">القضاء</string>
+  <string name="widget_qada_tracker">متتبع القضاء</string>
+  <string name="widget_remaining">المتبقي</string>
+  <string name="widget_fasts_remaining">صيام متبقي</string>
+  <string name="widget_today_completed">%1$d اليوم</string>
+  <string name="widget_progress">التقدم</string>
+  <string name="widget_no_qada">لا يوجد قضاء للتتبع</string>
 
-    <!-- Important Days labels -->
-    <string name="widget_days_today">اليوم</string>
-    <string name="widget_days_unit">يوم</string>
+  <!-- Important Days labels -->
+  <string name="widget_days_today">اليوم</string>
+  <string name="widget_days_unit">يوم</string>
 
-    <!-- Widget descriptions (shown in widget picker) -->
-    <string name="widget_prayer_times_description">يعرض أوقات الصلاة والعد التنازلي للصلاة القادمة</string>
-    <string name="widget_prayer_times_small_description">يعرض الصلاة القادمة والسابقة (٢×٢)</string>
-    <string name="widget_prayer_times_medium_description">يعرض جميع أوقات الصلاة في صف (٤×٢)</string>
-    <string name="widget_prayer_times_large_description">يعرض جميع أوقات الصلاة بالتفصيل (٤×٤)</string>
-    <string name="widget_athkar_description">تتبع تقدم أذكارك اليومية وسلسلة المواظبة</string>
-    <string name="widget_athkar_medium_description">تقدم الأذكار مع حالة الصباح والمساء وسلسلة المواظبة (٤×٢)</string>
-    <string name="widget_qada_description">تتبع صيام القضاء</string>
-    <string name="widget_qada_medium_description">متتبع القضاء مع العدد المتبقي والتقدم (٤×٢)</string>
-    <string name="widget_combined_description">أوقات الصلاة وتقدم الأذكار معاً</string>
-    <string name="widget_important_days_description">عدّ تنازلي لرمضان والعيدين وغيرها</string>
+  <!-- Widget descriptions (shown in widget picker) -->
+  <string name="widget_prayer_times_description">يعرض أوقات الصلاة والعد التنازلي للصلاة القادمة</string>
+  <string name="widget_prayer_times_small_description">يعرض الصلاة القادمة والسابقة (٢×٢)</string>
+  <string name="widget_prayer_times_medium_description">يعرض جميع أوقات الصلاة في صف (٤×٢)</string>
+  <string name="widget_prayer_times_large_description">يعرض جميع أوقات الصلاة بالتفصيل (٤×٤)</string>
+  <string name="widget_athkar_description">تتبع تقدم أذكارك اليومية وسلسلة المواظبة</string>
+  <string name="widget_athkar_medium_description">تقدم الأذكار مع حالة الصباح والمساء وسلسلة المواظبة (٤×٢)</string>
+  <string name="widget_qada_description">تتبع صيام القضاء</string>
+  <string name="widget_qada_medium_description">متتبع القضاء مع العدد المتبقي والتقدم (٤×٢)</string>
+  <string name="widget_combined_description">أوقات الصلاة وتقدم الأذكار معاً</string>
+  <string name="widget_important_days_description">عدّ تنازلي لرمضان والعيدين وغيرها</string>
 
-    <!-- Widget names (shown in widget picker) -->
-    <string name="widget_prayer_times_name">نداء - أوقات الصلاة</string>
-    <string name="widget_prayer_times_small_name">أوقات الصلاة (صغير)</string>
-    <string name="widget_prayer_times_medium_name">أوقات الصلاة (متوسط)</string>
-    <string name="widget_prayer_times_large_name">أوقات الصلاة (كبير)</string>
-    <string name="widget_athkar_name">نداء - الأذكار</string>
-    <string name="widget_athkar_medium_name">الأذكار (متوسط)</string>
-    <string name="widget_qada_name">نداء - القضاء</string>
-    <string name="widget_qada_medium_name">القضاء (متوسط)</string>
-    <string name="widget_combined_name">نداء - الصلاة والأذكار</string>
-    <string name="widget_important_days_name">المناسبات الإسلامية</string>
+  <!-- Widget names (shown in widget picker) -->
+  <string name="widget_prayer_times_name">نِداء - أوقات الصلاة</string>
+  <string name="widget_prayer_times_small_name">أوقات الصلاة (صغير)</string>
+  <string name="widget_prayer_times_medium_name">أوقات الصلاة (متوسط)</string>
+  <string name="widget_prayer_times_large_name">أوقات الصلاة (كبير)</string>
+  <string name="widget_athkar_name">نِداء - الأذكار</string>
+  <string name="widget_athkar_medium_name">الأذكار (متوسط)</string>
+  <string name="widget_qada_name">نِداء - القضاء</string>
+  <string name="widget_qada_medium_name">القضاء (متوسط)</string>
+  <string name="widget_combined_name">نِداء - الصلاة والأذكار</string>
+  <string name="widget_important_days_name">المناسبات الإسلامية</string>
 
-    <!-- Configuration -->
-    <string name="widget_config_title">إعدادات الودجت</string>
-    <string name="widget_config_show_timer">إظهار العد التنازلي</string>
-    <string name="widget_config_show_sunrise">إظهار وقت الشروق</string>
-    <string name="widget_config_save">حفظ</string>
-    <string name="widget_config_cancel">إلغاء</string>
-    <string name="widget_all_prayers_name">جميع الصلوات</string>
-    <string name="widget_suhoor_iftar_name">السحور والإفطار</string>
-    <string name="widget_suhoor">السحور</string>
-    <string name="widget_iftar">الإفطار</string>
-    <string name="widget_hijri_date_name">التاريخ الهجري</string>
+  <!-- Configuration -->
+  <string name="widget_config_title">إعدادات التطبيق المصغّر</string>
+  <string name="widget_config_show_timer">إظهار العد التنازلي</string>
+  <string name="widget_config_show_sunrise">إظهار وقت الشروق</string>
+  <string name="widget_config_save">حفظ</string>
+  <string name="widget_config_cancel">إلغاء</string>
+  <string name="widget_all_prayers_name">جميع الصلوات</string>
+  <string name="widget_suhoor_iftar_name">السحور والإفطار</string>
+  <string name="widget_suhoor">السحور</string>
+  <string name="widget_iftar">الإفطار</string>
+  <string name="widget_hijri_date_name">التاريخ الهجري</string>
+
+    <!-- Responsive prayer widget -->
+    <string name="widget_prayer_name">مواقيت الصلاة</string>
+    <string name="widget_prayer_description">الصلاة القادمة ومواقيت اليوم</string>
+    <string name="widget_prayer_at">%1$s الساعة %2$s</string>
+    <string name="widget_until_athan">حتى الأذان</string>
+    <string name="widget_until_imsak">حتى الإمساك</string>
+    <string name="widget_since_athan">منذ الأذان</string>
+    <string name="widget_unavailable_title">لا توجد مواقيت لهذا اليوم</string>
+    <string name="widget_unavailable_body">افتح نِداء لتحديثها.</string>
+    <string name="widget_occasion_today">اليوم</string>
+    <plurals name="widget_occasion_in_days">
+        <item quantity="zero">اليوم</item>
+        <item quantity="one">غدًا</item>
+        <item quantity="two">بعد يومين</item>
+        <item quantity="few">بعد %d أيام</item>
+        <item quantity="many">بعد %d يومًا</item>
+        <item quantity="other">بعد %d يوم</item>
+    </plurals>
+    <string name="widget_occasion_line_today">%1$s اليوم</string>
+    <plurals name="widget_occasion_line">
+        <item quantity="zero">%1$s اليوم</item>
+        <item quantity="one">%1$s غدًا</item>
+        <item quantity="two">%1$s بعد يومين</item>
+        <item quantity="few">%1$s بعد %2$s أيام</item>
+        <item quantity="many">%1$s بعد %2$s يومًا</item>
+        <item quantity="other">%1$s بعد %2$s يوم</item>
+    </plurals>
+    <string name="widget_occasion_ramadan">رمضان</string>
+    <string name="widget_occasion_eid_al_fitr">عيد الفطر</string>
+    <string name="widget_occasion_arafah">يوم عرفة</string>
+    <string name="widget_occasion_eid_al_adha">عيد الأضحى</string>
+    <string name="widget_occasion_hijri_new_year">رأس السنة الهجرية</string>
+    <string name="widget_occasion_ashura">عاشوراء</string>
+  <!-- Hijri, Athkar and Qada widgets -->
+  <string name="widget_hijri_name">التاريخ الهجري</string>
+  <string name="widget_hijri_description">التاريخ الهجري لليوم والمناسبات القادمة</string>
+  <string name="widget_hijri_year">%1$s هـ</string>
+  <string name="widget_athkar_morning">أذكار الصباح</string>
+  <string name="widget_athkar_evening">أذكار المساء</string>
+  <string name="widget_athkar_morning_done">أتممت أذكار الصباح</string>
+  <string name="widget_athkar_evening_done">أتممت أذكار المساء</string>
+  <string name="widget_athkar_not_started">لم تبدأها اليوم</string>
+  <string name="widget_athkar_of_count">%1$s من %2$s</string>
+  <plurals name="widget_athkar_streak">
+    <item quantity="two">يومان متتاليان</item>
+    <item quantity="few">%d أيام متتالية</item>
+    <item quantity="many">%d يومًا متتاليًا</item>
+    <item quantity="other">%d يوم متتالٍ</item>
+  </plurals>
+  <string name="widget_qada_zero">أتممت القضاء</string>
+  <string name="widget_qada_zero_body">تقبّل الله منك.</string>
+  <plurals name="widget_qada_remaining">
+    <item quantity="zero">أتممت القضاء</item>
+    <item quantity="one">بقي يوم واحد للقضاء</item>
+    <item quantity="two">بقي يومان للقضاء</item>
+    <item quantity="few">أيام للقضاء</item>
+    <item quantity="many">يومًا للقضاء</item>
+    <item quantity="other">يوم للقضاء</item>
+  </plurals>
+  <plurals name="widget_qada_made_up">
+    <item quantity="zero">لم يُقضَ أي يوم بعد</item>
+    <item quantity="one">قُضي يوم واحد من %2$d</item>
+    <item quantity="two">قُضي يومان من %2$d</item>
+    <item quantity="few">قُضي %1$d أيام من %2$d</item>
+    <item quantity="many">قُضي %1$d يومًا من %2$d</item>
+    <item quantity="other">قُضي %1$d يوم من %2$d</item>
+  </plurals>
+  <string name="widget_suhoor_ends">ينتهي السحور</string>
+  <string name="widget_ramadan_day_of">اليوم %1$s من %2$s</string>
+  <string name="widget_ramadan_off_body">تظهر هنا أوقات السحور والإفطار في رمضان.</string>
+    <!-- The language every widget string in this folder is translated for. Set it only when
+         the folder is complete: WidgetStringsCompleteTest checks it. Any other phone language
+         shows the whole widget in English. -->
+    <string name="widget_strings_language">ar</string>
 </resources>

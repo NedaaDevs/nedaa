@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_preview_hijri_date">١٨ محرم ١٤٤٨</string>
+    <string name="widget_preview_gregorian_date">٣ يوليو ٢٠٢٦</string>
+    <string name="widget_preview_qada_count">١٢</string>
+    <string name="widget_preview_athkar_count">٩ من ٢٤</string>
+    <string name="widget_preview_suhoor_time">٤:١٥ ص</string>
+    <string name="widget_preview_iftar_time">٧:٠٧ م</string>
+    <string name="widget_preview_isha_time">٨:٣٧ م</string>
+    <string name="widget_preview_fajr_time">٤:١٥ ص</string>
+</resources>

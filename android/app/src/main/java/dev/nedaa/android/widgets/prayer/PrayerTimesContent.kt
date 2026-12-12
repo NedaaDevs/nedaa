@@ -8,7 +8,6 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.LocalContext
-import androidx.glance.LocalSize
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
@@ -29,8 +28,8 @@ import androidx.glance.text.TextStyle
 import dev.nedaa.android.R
 import dev.nedaa.android.widgets.common.DateUtils
 import dev.nedaa.android.widgets.common.NedaaColors
+import dev.nedaa.android.widgets.common.ReadingRow
 import dev.nedaa.android.widgets.common.WidgetConfig
-import dev.nedaa.android.widgets.common.WidgetSizes
 import dev.nedaa.android.widgets.data.DayPrayers
 import dev.nedaa.android.widgets.data.PrayerData
 import java.util.Date
@@ -46,35 +45,6 @@ enum class WidgetSize {
 }
 
 /**
- * Picks the [WidgetSize] bucket from the current Glance size and renders [PrayerTimesContent].
- * Used by all three prayer receivers (Small/Medium/Large) under SizeMode.Responsive so a
- * resized widget switches layout instead of clipping.
- */
-@Composable
-fun ResponsivePrayerTimesContent(
-    dayPrayers: DayPrayers?,
-    nextPrayer: PrayerData?,
-    previousPrayer: PrayerData?,
-    config: WidgetConfig,
-    modifier: GlanceModifier = GlanceModifier
-) {
-    val size = LocalSize.current
-    val widgetSize = when {
-        size.width >= WidgetSizes.MEDIUM.width && size.height >= WidgetSizes.WIDE.height -> WidgetSize.LARGE
-        size.width >= WidgetSizes.MEDIUM.width -> WidgetSize.MEDIUM
-        else -> WidgetSize.SMALL
-    }
-    PrayerTimesContent(
-        dayPrayers = dayPrayers,
-        nextPrayer = nextPrayer,
-        previousPrayer = previousPrayer,
-        widgetSize = widgetSize,
-        config = config,
-        modifier = modifier
-    )
-}
-
-/**
  * Main content composable for Prayer Times widget
  * Uses explicit widget size selection
  */
@@ -85,6 +55,8 @@ fun PrayerTimesContent(
     previousPrayer: PrayerData?,
     widgetSize: WidgetSize,
     config: WidgetConfig,
+    /** The instant the rows are drawn for: past prayers are those before it. */
+    now: Long,
     modifier: GlanceModifier = GlanceModifier
 ) {
     val context = LocalContext.current
@@ -122,7 +94,8 @@ fun PrayerTimesContent(
                     timezone = timezone,
                     currentDate = currentDate,
                     context = context,
-                    config = config
+                    config = config,
+                    now = now
                 )
                 WidgetSize.MEDIUM -> MediumPrayerTimesView(
                     prayers = dayPrayers.prayers,
@@ -130,7 +103,8 @@ fun PrayerTimesContent(
                     timezone = timezone,
                     currentDate = currentDate,
                     context = context,
-                    config = config
+                    config = config,
+                    now = now
                 )
             }
         }
@@ -278,7 +252,8 @@ private fun MediumPrayerTimesView(
     timezone: TimeZone,
     currentDate: Date,
     context: Context,
-    config: WidgetConfig
+    config: WidgetConfig,
+    now: Long
 ) {
     Column(
         modifier = GlanceModifier
@@ -287,51 +262,61 @@ private fun MediumPrayerTimesView(
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Header with moon icon, Hijri date and Gregorian date
-        Row(
+        ReadingRow(
             modifier = GlanceModifier
                 .fillMaxWidth()
                 .padding(bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Moon icon
-            Text(
-                text = "☪",
-                style = TextStyle(
-                    color = GlanceTheme.colors.primary,
-                    fontSize = 14.sp
+            cell {
+                Text(
+                    text = "☪",
+                    style = TextStyle(
+                        color = GlanceTheme.colors.primary,
+                        fontSize = 14.sp
+                    )
                 )
-            )
+            }
 
-            Spacer(modifier = GlanceModifier.width(6.dp))
+            cell {
+                Spacer(modifier = GlanceModifier.width(6.dp))
+            }
 
             // Hijri date
-            Text(
-                text = config.localizeNumber(
-                    DateUtils.getHijriDateString(currentDate, timezone, config.locale)
-                ),
-                style = TextStyle(
-                    color = GlanceTheme.colors.onSurfaceVariant,
-                    fontSize = 12.sp
-                ),
-                maxLines = 1
-            )
+            cell {
+                Text(
+                    text = config.localizeNumber(
+                        DateUtils.getHijriDateString(currentDate, timezone, config.locale)
+                    ),
+                    style = TextStyle(
+                        color = GlanceTheme.colors.onSurfaceVariant,
+                        fontSize = 12.sp
+                    ),
+                    maxLines = 1
+                )
+            }
 
-            Spacer(modifier = GlanceModifier.defaultWeight())
+            cell {
+                Spacer(modifier = GlanceModifier.defaultWeight())
+            }
 
             // Gregorian date
-            Text(
-                text = config.localizeNumber(
-                    DateUtils.getGregorianDateShort(currentDate, timezone, config.locale)
-                ),
-                style = TextStyle(
-                    color = GlanceTheme.colors.onSurfaceVariant,
-                    fontSize = 12.sp
+            cell {
+                Text(
+                    text = config.localizeNumber(
+                        DateUtils.getGregorianDateShort(currentDate, timezone, config.locale)
+                    ),
+                    style = TextStyle(
+                        color = GlanceTheme.colors.onSurfaceVariant,
+                        fontSize = 12.sp
+                    )
                 )
-            )
+            }
         }
 
         // Prayer times in horizontal layout
-        Row(
+        ReadingRow(
             modifier = GlanceModifier
                 .fillMaxWidth()
                 .defaultWeight(),
@@ -340,55 +325,57 @@ private fun MediumPrayerTimesView(
         ) {
             prayers.forEach { prayer ->
                 val isNext = isNextPrayer(prayer, nextPrayer)
-                val isPast = prayer.isPast
+                val isPast = prayer.isPast(now)
 
                 // Each prayer column
-                Column(
-                    modifier = GlanceModifier
-                        .defaultWeight()
-                        .padding(horizontal = 2.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Prayer name
-                    Text(
-                        text = getPrayerDisplayName(prayer.name, context),
-                        style = TextStyle(
-                            color = if (isNext) GlanceTheme.colors.primary else GlanceTheme.colors.onBackground,
-                            fontSize = if (prayers.size > 5) 11.sp else 13.sp,
-                            fontWeight = if (isNext) FontWeight.Bold else FontWeight.Medium
-                        ),
-                        maxLines = 1
-                    )
-
-                    Spacer(modifier = GlanceModifier.height(4.dp))
-
-                    // Prayer time
-                    Text(
-                        text = config.localizeNumber(prayer.formatTime12Hour(timezone, config.locale)),
-                        style = TextStyle(
-                            color = GlanceTheme.colors.onSurfaceVariant,
-                            fontSize = if (prayers.size > 5) 10.sp else 12.sp
-                        ),
-                        maxLines = 1
-                    )
-
-                    Spacer(modifier = GlanceModifier.height(6.dp))
-
-                    // Status dot
-                    Box(
+                cell {
+                    Column(
                         modifier = GlanceModifier
-                            .width(6.dp)
-                            .height(6.dp)
-                            .cornerRadius(3.dp)
-                            .background(
-                                when {
-                                    isNext -> GlanceTheme.colors.primary
-                                    isPast -> NedaaColors.GlanceColors.success
-                                    else -> NedaaColors.GlanceColors.divider
-                                }
-                            )
-                    ) {}
+                            .defaultWeight()
+                            .padding(horizontal = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Prayer name
+                        Text(
+                            text = getPrayerDisplayName(prayer.name, context),
+                            style = TextStyle(
+                                color = if (isNext) GlanceTheme.colors.primary else GlanceTheme.colors.onBackground,
+                                fontSize = if (prayers.size > 5) 11.sp else 13.sp,
+                                fontWeight = if (isNext) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            maxLines = 1
+                        )
+
+                        Spacer(modifier = GlanceModifier.height(4.dp))
+
+                        // Prayer time
+                        Text(
+                            text = config.localizeNumber(prayer.formatTime12Hour(timezone, config.locale)),
+                            style = TextStyle(
+                                color = GlanceTheme.colors.onSurfaceVariant,
+                                fontSize = if (prayers.size > 5) 10.sp else 12.sp
+                            ),
+                            maxLines = 1
+                        )
+
+                        Spacer(modifier = GlanceModifier.height(6.dp))
+
+                        // Status dot
+                        Box(
+                            modifier = GlanceModifier
+                                .width(6.dp)
+                                .height(6.dp)
+                                .cornerRadius(3.dp)
+                                .background(
+                                    when {
+                                        isNext -> GlanceTheme.colors.primary
+                                        isPast -> NedaaColors.GlanceColors.success
+                                        else -> NedaaColors.GlanceColors.divider
+                                    }
+                                )
+                        ) {}
+                    }
                 }
             }
         }
@@ -406,7 +393,8 @@ private fun LargePrayerTimesView(
     timezone: TimeZone,
     currentDate: Date,
     context: Context,
-    config: WidgetConfig
+    config: WidgetConfig,
+    now: Long
 ) {
     Column(
         modifier = GlanceModifier
@@ -491,7 +479,7 @@ private fun LargePrayerTimesView(
             prayers.forEach { prayer ->
                 val isNext = isNextPrayer(prayer, nextPrayer)
                 val isPrevious = prayer.name == previousPrayer?.name && prayer.time == previousPrayer?.time
-                val isPast = prayer.isPast
+                val isPast = prayer.isPast(now)
 
                 PrayerRowLarge(
                     prayer = prayer,
@@ -645,6 +633,7 @@ internal fun getPrayerDisplayName(name: String, context: Context): String {
         PrayerData.ASR -> context.getString(R.string.prayer_asr)
         PrayerData.MAGHRIB -> context.getString(R.string.prayer_maghrib)
         PrayerData.ISHA -> context.getString(R.string.prayer_isha)
+        PrayerData.IMSAK -> context.getString(R.string.prayer_imsak)
         else -> name.replaceFirstChar { it.uppercase() }
     }
 }

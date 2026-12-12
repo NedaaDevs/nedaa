@@ -8,7 +8,9 @@ import { useDebugModeStore } from "@/stores/debugMode";
 import * as Sharing from "expo-sharing";
 import { AppState, Platform } from "react-native";
 
+import { APP_STATE } from "@/constants/AppState";
 import { sessionMarker, pruneByAge, pruneGlobalBySize, buildBundle } from "@/utils/logBundle";
+import { writeFileSync } from "@/utils/writeFileSync";
 
 // Logging convention (keep shared diagnostic bundles signal, not noise):
 //   ERROR — a failure that breaks a user-visible operation; pass the Error.
@@ -19,7 +21,6 @@ import { sessionMarker, pruneByAge, pruneGlobalBySize, buildBundle } from "@/uti
 // `tag` is a short area label ("Download", "Player"); the message says what happened,
 // the identifier, and the outcome.
 
-const logDir = new Directory(Paths.document, "logs");
 const FLUSH_INTERVAL = 5000; // 5 seconds
 const FLUSH_THRESHOLD = 20; // entries
 const MAX_TOTAL_BYTES = 5 * 1024 * 1024; // global cap across all logs/*.log (no per-domain cap)
@@ -33,12 +34,18 @@ const registry: Map<string, DomainLogger> = new Map();
 // Providers are registered at module load and rendered into every full bundle.
 const sectionProviders: Map<string, () => Promise<string>> = new Map();
 
+// The folder handle is built on first use, so importing the logger touches
+// no file system. A failed build is retried on the next call.
+let logDirHandle: Directory | null = null;
+const logDir = (): Directory => (logDirHandle ??= new Directory(Paths.document, "logs"));
+
 let dirReady = false;
 
 function ensureLogDir(): void {
   if (dirReady) return;
-  if (!logDir.exists) {
-    logDir.create({ intermediates: true });
+  const dir = logDir();
+  if (!dir.exists) {
+    dir.create({ intermediates: true });
   }
   dirReady = true;
 }
@@ -51,7 +58,7 @@ function listDomains(): string[] {
   const domains = new Set(registry.keys());
   try {
     ensureLogDir();
-    for (const entry of logDir.list()) {
+    for (const entry of logDir().list()) {
       if (entry instanceof File && entry.name.endsWith(".log")) {
         domains.add(entry.name.slice(0, -".log".length));
       }
@@ -109,7 +116,7 @@ function writeReportFile(text: string, baseName: string): string {
   } catch {
     // may already exist
   }
-  file.write(text);
+  writeFileSync(file, text);
   return file.uri;
 }
 
@@ -125,12 +132,22 @@ async function shareReportFile(text: string, baseName: string): Promise<void> {
   }
 }
 
-// One shared flush interval drives every domain (avoids leaking one timer per logger).
+// One shared flush interval drives every domain. It runs only while a buffer
+// holds entries, so an idle logger keeps no timer alive.
 let flushTimer: ReturnType<typeof setInterval> | null = null;
-function ensureFlushTimer(): void {
+
+const flushTick = (): void => {
+  AppLogger.flushAll();
+  const pending = [...registry.values()].some((logger) => logger.hasPending());
+  if (pending || !flushTimer) return;
+  clearInterval(flushTimer);
+  flushTimer = null;
+};
+
+const ensureFlushTimer = (): void => {
   if (flushTimer) return;
-  flushTimer = setInterval(() => AppLogger.flushAll(), FLUSH_INTERVAL);
-}
+  flushTimer = setInterval(flushTick, FLUSH_INTERVAL);
+};
 
 class DomainLogger {
   private domain: string;
@@ -169,6 +186,7 @@ class DomainLogger {
     const time = formatTime(new Date());
     const line = `${time} [${level}] ${tag}: ${msg}`;
     this.buffer.push(line);
+    ensureFlushTimer();
 
     // Console output is dev-only. In production we still persist INFO/WARN/
     // ERROR to file (for the in-app "share log" diagnostic) but emit nothing
@@ -196,6 +214,10 @@ class DomainLogger {
     }
   }
 
+  hasPending(): boolean {
+    return this.buffer.length > 0;
+  }
+
   // Synchronous: appends a session marker (first flush of a session) + buffered
   // entries to logs/<domain>.log. No per-file header, no size rotation — retention is
   // handled globally by prune().
@@ -208,7 +230,7 @@ class DomainLogger {
 
     try {
       ensureLogDir();
-      const logFile = new File(logDir, `${this.domain}.log`);
+      const logFile = new File(logDir(), `${this.domain}.log`);
       const marker = this.sessionMarked ? "" : sessionMarkerNow() + "\n";
       this.sessionMarked = true;
       const existing = logFile.exists ? logFile.textSync() : "";
@@ -219,7 +241,7 @@ class DomainLogger {
           // may already exist
         }
       }
-      logFile.write(existing + marker + entries.join("\n") + "\n");
+      writeFileSync(logFile, existing + marker + entries.join("\n") + "\n");
     } catch (error) {
       this.buffer.unshift(...entries);
       console.error(`[AppLogger] Flush failed for ${this.domain}:`, error);
@@ -231,7 +253,7 @@ class DomainLogger {
   async getLogText(): Promise<string> {
     this.flush();
     try {
-      const logFile = new File(logDir, `${this.domain}.log`);
+      const logFile = new File(logDir(), `${this.domain}.log`);
       return logFile.exists ? logFile.textSync() : "";
     } catch {
       return "";
@@ -242,7 +264,7 @@ class DomainLogger {
     this.buffer = [];
     this.sessionMarked = false;
     try {
-      const logFile = new File(logDir, `${this.domain}.log`);
+      const logFile = new File(logDir(), `${this.domain}.log`);
       if (logFile.exists) logFile.delete();
     } catch {
       // ignore
@@ -269,7 +291,7 @@ class DomainLogger {
 }
 
 AppState.addEventListener("change", (state) => {
-  if (state === "background") {
+  if (state === APP_STATE.BACKGROUND) {
     AppLogger.flushAll();
     AppLogger.prune();
   }
@@ -283,7 +305,6 @@ export interface BuildReportOptions {
 
 export const AppLogger = {
   create(domain: string): DomainLogger {
-    ensureFlushTimer();
     const existing = registry.get(domain);
     if (existing) return existing;
 
@@ -315,7 +336,7 @@ export const AppLogger = {
     }
     const domains = listDomains();
     const files = domains.map((domain) => {
-      const f = new File(logDir, `${domain}.log`);
+      const f = new File(logDir(), `${domain}.log`);
       return { domain, text: f.exists ? f.textSync() : "" };
     });
     const now = new Date();
@@ -326,13 +347,13 @@ export const AppLogger = {
     pruned = pruneGlobalBySize(pruned, MAX_TOTAL_BYTES);
     for (const { domain, text } of pruned) {
       try {
-        const f = new File(logDir, `${domain}.log`);
+        const f = new File(logDir(), `${domain}.log`);
         if (!text) {
           if (f.exists) f.delete();
           continue;
         }
         if (!f.exists) f.create();
-        f.write(text);
+        writeFileSync(f, text);
       } catch (e) {
         console.error(`[AppLogger] prune write failed for ${domain}:`, e);
       }
@@ -353,7 +374,7 @@ export const AppLogger = {
     AppLogger.flushAll();
     const domains = opts.domains ?? listDomains();
     const sections = domains.map((domain) => {
-      const f = new File(logDir, `${domain}.log`);
+      const f = new File(logDir(), `${domain}.log`);
       return { domain, text: f.exists ? f.textSync() : "" };
     });
     // Full (unscoped) reports also carry the registered external sections.
@@ -415,7 +436,7 @@ export const AppLogger = {
     const domains = opts.domains ?? listDomains();
     const issues: string[] = [];
     for (const domain of domains) {
-      const f = new File(logDir, `${domain}.log`);
+      const f = new File(logDir(), `${domain}.log`);
       if (!f.exists) continue;
       for (const line of f.textSync().split("\n")) {
         if (line.includes("[ERROR]") || line.includes("[WARN]"))

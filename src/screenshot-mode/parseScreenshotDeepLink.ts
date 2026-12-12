@@ -1,25 +1,31 @@
 import { z } from "zod";
-import type { ScreenshotScreenKey } from "@/stores/screenshotStore";
+import {
+  SCREENSHOT_SCREENS,
+  SCREENSHOT_THEMES,
+  SCREENSHOT_TOKEN_PATTERN,
+  SCREENSHOT_SCENARIO,
+} from "@/constants/Screenshot";
+import { AppLocale } from "@/enums/app";
+import { decodeShotSteps, shotStepSchema } from "@/screenshot-mode/shotSteps";
 
-const SCREEN_KEYS: readonly ScreenshotScreenKey[] = [
-  "prayer-times",
-  "reliable-alarms",
-  "athkar",
-  "qibla",
-  "privacy",
-  "qada",
-  "quran",
-  "athkar-with-audio",
-  "tools",
-  "umrah",
-] as const;
-
-const schema = z.object({
-  screen: z.enum(SCREEN_KEYS as [ScreenshotScreenKey, ...ScreenshotScreenKey[]]),
-  locale: z.enum(["en", "ar"]),
-  seed: z.string().min(1),
-  theme: z.enum(["light", "dark"]).optional(),
-});
+const schema = z
+  .object({
+    screen: z.enum(SCREENSHOT_SCREENS),
+    locale: z.enum(AppLocale),
+    seed: z.string().min(1),
+    theme: z.enum(SCREENSHOT_THEMES).optional(),
+    // The day, city and clock the shot is set in; none keeps the presets' own.
+    scenario: z.enum(SCREENSHOT_SCENARIO).optional(),
+    // The capture tool's id for this shot; the ready signal echoes it.
+    shot: z.string().regex(SCREENSHOT_TOKEN_PATTERN).optional(),
+    // A film's name, for errors, and what the app does once the screen is ready.
+    id: z.string().regex(SCREENSHOT_TOKEN_PATTERN).optional(),
+    steps: z.array(shotStepSchema),
+  })
+  // A film reports its stages under the shot's token, so it needs one.
+  .refine((link) => link.steps.length === 0 || link.shot !== undefined, {
+    message: "a shot with steps needs a token",
+  });
 
 export type ScreenshotDeepLink = z.infer<typeof schema>;
 
@@ -33,7 +39,11 @@ export function parseScreenshotDeepLink(url: string): ScreenshotDeepLink | null 
     const locale = parsed.searchParams.get("locale");
     const seed = parsed.searchParams.get("seed");
     const theme = parsed.searchParams.get("theme") ?? undefined;
-    const result = schema.safeParse({ screen, locale, seed, theme });
+    const scenario = parsed.searchParams.get("scenario") ?? undefined;
+    const shot = parsed.searchParams.get("shot") ?? undefined;
+    const id = parsed.searchParams.get("id") ?? undefined;
+    const steps = decodeShotSteps(parsed.searchParams.get("steps"));
+    const result = schema.safeParse({ screen, locale, seed, theme, scenario, shot, id, steps });
     return result.success ? result.data : null;
   } catch {
     return null;

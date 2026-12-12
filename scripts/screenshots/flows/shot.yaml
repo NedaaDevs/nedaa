@@ -21,4 +21,16 @@ appId: dev.nedaa.app
     visible:
       id: ${READY_ID}
     timeout: 20000
+# The ready marker is a timer; these wait for the screen's own content and for
+# its loading state to clear, and fail the capture if either never happens.
+- extendedWaitUntil:
+    visible:
+      id: ${CONTENT_ID}
+    timeout: 30000
+- extendedWaitUntil:
+    notVisible:
+      id: ${LOADING_ID}
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
 - takeScreenshot: ${OUT_PATH}

@@ -1,0 +1,548 @@
+@gorhom/bottom-sheet 5.2.14, patched in lib/commonjs, lib/module and src.
+Each rule below has a test: src/__tests__/bottomSheetClosePatch*.test.ts*
+and src/__tests__/bottomSheetDetachedPatch.test.ts.
+`bun patch --commit` rewrites this file without this header; copy it back.
+
+BottomSheet: a detached sheet keeps its body at index -1, because Android
+  otherwise hides the body of a dialog that is still on screen.
+BottomSheet: stopAnimation keeps isForcedClosing. A pan's start stops the
+  running animation, and the close it interrupts must still decide the end.
+BottomSheet: a gesture animation during a forced close goes to the closed
+  detent. A finger released at an open detent cannot cancel a dismiss.
+BottomSheet: a forced close returns early only while its animation runs, so
+  a pan that ends without a move does not block the next close.
+BottomSheetModal: a dismiss cancels the frame a present waits for, so the
+  present cannot snap the sheet open after the dismiss.
+BottomSheetModal: a present cancels a pending present frame, so two presents
+  in one frame leave one frame for a dismiss to cancel.
+BottomSheetModal: a dismiss at INITIAL unmounts and reports onDismiss, as at
+  CLOSED. A modal mounted but not yet moved otherwise stays up for good.
+BottomSheetModal: unmount marks the modal unmounted at once, and a portal
+  unmount after that does nothing: an owner that removes the modal in
+  onDismiss gets one onDismiss, not two.
+BottomSheetModal: a portal unmount at INITIAL unmounts the modal, so a sheet
+  whose owner leaves first does not stay mounted.
+
+diff --git a/lib/commonjs/components/bottomSheet/BottomSheet.js b/lib/commonjs/components/bottomSheet/BottomSheet.js
+index a7748c0f8b934746ff35546899bae5233267ca0b..27b725ea55475047c4844ec80890a28c31071367 100644
+--- a/lib/commonjs/components/bottomSheet/BottomSheet.js
++++ b/lib/commonjs/components/bottomSheet/BottomSheet.js
+@@ -341,9 +341,15 @@ const BottomSheetComponent = /*#__PURE__*/(0, _react.forwardRef)(function Bottom
+     'worklet';
+ 
+     (0, _reactNativeReanimated.cancelAnimation)(animatedPosition);
+-    animatedAnimationState.set({
+-      status: _constants.ANIMATION_STATUS.STOPPED,
+-      source: _constants.ANIMATION_SOURCE.NONE
++    // a forced close outlives the stop, such as a pan's start.
++    animatedAnimationState.set(state => {
++      'worklet';
++
++      return {
++        status: _constants.ANIMATION_STATUS.STOPPED,
++        source: _constants.ANIMATION_SOURCE.NONE,
++        isForcedClosing: state.isForcedClosing
++      };
+     });
+   }, [animatedPosition, animatedAnimationState]);
+   const animateToPositionCompleted = (0, _react.useCallback)(function animateToPositionCompleted(isFinished) {
+@@ -405,6 +411,12 @@ const BottomSheetComponent = /*#__PURE__*/(0, _react.forwardRef)(function Bottom
+         }
+       });
+     }
++    /**
++     * a forced close outranks a pan: its release goes to the closed detent.
++     */
++    if (source === _constants.ANIMATION_SOURCE.GESTURE && animatedAnimationState.get().isForcedClosing) {
++      position = animatedDetentsState.get().closedDetentPosition ?? position;
++    }
+     if (position === undefined) {
+       return;
+     }
+@@ -906,9 +918,11 @@ const BottomSheetComponent = /*#__PURE__*/(0, _react.forwardRef)(function Bottom
+      */
+     const {
+       nextPosition,
+-      isForcedClosing
++      isForcedClosing,
++      status
+     } = animatedAnimationState.get();
+-    if (targetPosition === nextPosition || isForcedClosing) {
++    // a forced close that no running animation carries is retried.
++    if (targetPosition === nextPosition || isForcedClosing && status === _constants.ANIMATION_STATUS.RUNNING) {
+       return;
+     }
+ 
+@@ -1272,6 +1286,7 @@ const BottomSheetComponent = /*#__PURE__*/(0, _react.forwardRef)(function Bottom
+           style: _providedContainerStyle,
+           children: /*#__PURE__*/(0, _jsxRuntime.jsxs)(_BottomSheetBody.BottomSheetBody, {
+             style: style,
++            detached: detached,
+             children: [backgroundComponent === null ? null : /*#__PURE__*/(0, _jsxRuntime.jsx)(_bottomSheetBackground.BottomSheetBackgroundContainer, {
+               animatedIndex: animatedIndex,
+               animatedPosition: animatedPosition,
+diff --git a/lib/commonjs/components/bottomSheet/BottomSheetBody.js b/lib/commonjs/components/bottomSheet/BottomSheetBody.js
+index d24edbab1af4be1b84dadeef118058fbda87b24b..5b873557f182e748afa3d986c110af189dee071a 100644
+--- a/lib/commonjs/components/bottomSheet/BottomSheetBody.js
++++ b/lib/commonjs/components/bottomSheet/BottomSheetBody.js
+@@ -13,6 +13,7 @@ var _jsxRuntime = require("react/jsx-runtime");
+ function _interopRequireWildcard(e, t) { if ("function" == typeof WeakMap) var r = new WeakMap(), n = new WeakMap(); return (_interopRequireWildcard = function (e, t) { if (!t && e && e.__esModule) return e; var o, i, f = { __proto__: null, default: e }; if (null === e || "object" != typeof e && "function" != typeof e) return f; if (o = t ? n : r) { if (o.has(e)) return o.get(e); o.set(e, f); } for (const t in e) "default" !== t && {}.hasOwnProperty.call(e, t) && ((i = (o = Object.defineProperty) && Object.getOwnPropertyDescriptor(e, t)) && (i.get || i.set) ? o(f, t, i) : f[t] = e[t]); return f; })(e, t); }
+ function BottomSheetBodyComponent({
+   style,
++  detached,
+   children
+ }) {
+   //#region hooks
+@@ -24,11 +25,11 @@ function BottomSheetBodyComponent({
+ 
+   //#region styles
+   const containerAnimatedStyle = (0, _reactNativeReanimated.useAnimatedStyle)(() => ({
+-    opacity: _reactNative.Platform.OS === 'android' && animatedIndex.get() === -1 ? 0 : 1,
++    opacity: _reactNative.Platform.OS === 'android' && !detached && animatedIndex.get() === -1 ? 0 : 1,
+     transform: [{
+       translateY: animatedPosition.get()
+     }]
+-  }), [animatedPosition, animatedIndex]);
++  }), [animatedPosition, animatedIndex, detached]);
+   const containerStyle = (0, _react.useMemo)(() => [style, _styles.styles.container, containerAnimatedStyle], [style, containerAnimatedStyle]);
+   //#endregion
+ 
+diff --git a/lib/commonjs/components/bottomSheetModal/BottomSheetModal.js b/lib/commonjs/components/bottomSheetModal/BottomSheetModal.js
+index ee51e76824b2ac36661a1dc2eb41d90726fd22d4..e92f608c7a88134c969e8694d1b93c58becd339d 100644
+--- a/lib/commonjs/components/bottomSheetModal/BottomSheetModal.js
++++ b/lib/commonjs/components/bottomSheetModal/BottomSheetModal.js
+@@ -69,6 +69,7 @@ function BottomSheetModalComponent(props, ref) {
+   const currentIndexRef = (0, _react.useRef)(!animateOnMount ? index : -1);
+   const nextIndexRef = (0, _react.useRef)(null);
+   const restoreIndexRef = (0, _react.useRef)(-1);
++  const presentFrameRef = (0, _react.useRef)(null);
+   //#endregion
+ 
+   //#region variables
+@@ -95,6 +96,8 @@ function BottomSheetModalComponent(props, ref) {
+       });
+     }
+     const hadReactMount = mountRef.current;
++    // a portal cleanup in the same batch must see the modal as gone.
++    mountRef.current = false;
+ 
+     // reset variables
+     resetVariables();
+@@ -168,7 +171,12 @@ function BottomSheetModalComponent(props, ref) {
+         }
+       });
+     }
+-    requestAnimationFrame(() => {
++    // one present frame at a time, so a dismiss can cancel it.
++    if (presentFrameRef.current !== null) {
++      cancelAnimationFrame(presentFrameRef.current);
++    }
++    presentFrameRef.current = requestAnimationFrame(() => {
++      presentFrameRef.current = null;
+       if (mount && bottomSheetRef.current) {
+         statusRef.current = _constants.MODAL_STATUS.ANIMATING;
+         bottomSheetRef.current.snapToIndex(index);
+@@ -192,10 +200,18 @@ function BottomSheetModalComponent(props, ref) {
+     }
+ 
+     /**
+-     * if the modal position is already in a closed position,
++     * a dismiss cancels a present that is still waiting for its frame.
++     */
++    if (presentFrameRef.current !== null) {
++      cancelAnimationFrame(presentFrameRef.current);
++      presentFrameRef.current = null;
++    }
++
++    /**
++     * if the modal is not presented yet, or already in a closed position,
+      * then we unmount the node and early exit.
+      */
+-    if ([_constants.MODAL_STATUS.CLOSED, _constants.MODAL_STATUS.MINIMIZED].includes(statusRef.current) || statusRef.current === _constants.MODAL_STATUS.DISMISSING && currentIndexRef.current === -1) {
++    if ([_constants.MODAL_STATUS.INITIAL, _constants.MODAL_STATUS.CLOSED, _constants.MODAL_STATUS.MINIMIZED].includes(statusRef.current) || statusRef.current === _constants.MODAL_STATUS.DISMISSING && currentIndexRef.current === -1) {
+       statusRef.current = _constants.MODAL_STATUS.DISMISSED;
+       unmount();
+       return;
+@@ -271,7 +287,18 @@ function BottomSheetModalComponent(props, ref) {
+         }
+       });
+     }
++    /**
++     * a portal that outlives its modal's own unmount has nothing left to do.
++     */
++    if (!mountRef.current) {
++      return;
++    }
++
++    /**
++     * a sheet that has not moved yet leaves with its owner.
++     */
+     if (statusRef.current === _constants.MODAL_STATUS.INITIAL) {
++      unmount();
+       return;
+     }
+ 
+diff --git a/lib/module/components/bottomSheet/BottomSheet.js b/lib/module/components/bottomSheet/BottomSheet.js
+index ca4bb3ba798101bf1deb8732172435433a56267b..b6540b5383bdf8a80d87f0f1d11c79117b751660 100644
+--- a/lib/module/components/bottomSheet/BottomSheet.js
++++ b/lib/module/components/bottomSheet/BottomSheet.js
+@@ -334,9 +334,15 @@ const BottomSheetComponent = /*#__PURE__*/forwardRef(function BottomSheet(props,
+     'worklet';
+ 
+     cancelAnimation(animatedPosition);
+-    animatedAnimationState.set({
+-      status: ANIMATION_STATUS.STOPPED,
+-      source: ANIMATION_SOURCE.NONE
++    // a forced close outlives the stop, such as a pan's start.
++    animatedAnimationState.set(state => {
++      'worklet';
++
++      return {
++        status: ANIMATION_STATUS.STOPPED,
++        source: ANIMATION_SOURCE.NONE,
++        isForcedClosing: state.isForcedClosing
++      };
+     });
+   }, [animatedPosition, animatedAnimationState]);
+   const animateToPositionCompleted = useCallback(function animateToPositionCompleted(isFinished) {
+@@ -398,6 +404,12 @@ const BottomSheetComponent = /*#__PURE__*/forwardRef(function BottomSheet(props,
+         }
+       });
+     }
++    /**
++     * a forced close outranks a pan: its release goes to the closed detent.
++     */
++    if (source === ANIMATION_SOURCE.GESTURE && animatedAnimationState.get().isForcedClosing) {
++      position = animatedDetentsState.get().closedDetentPosition ?? position;
++    }
+     if (position === undefined) {
+       return;
+     }
+@@ -899,9 +911,11 @@ const BottomSheetComponent = /*#__PURE__*/forwardRef(function BottomSheet(props,
+      */
+     const {
+       nextPosition,
+-      isForcedClosing
++      isForcedClosing,
++      status
+     } = animatedAnimationState.get();
+-    if (targetPosition === nextPosition || isForcedClosing) {
++    // a forced close that no running animation carries is retried.
++    if (targetPosition === nextPosition || isForcedClosing && status === ANIMATION_STATUS.RUNNING) {
+       return;
+     }
+ 
+@@ -1265,6 +1279,7 @@ const BottomSheetComponent = /*#__PURE__*/forwardRef(function BottomSheet(props,
+           style: _providedContainerStyle,
+           children: /*#__PURE__*/_jsxs(BottomSheetBody, {
+             style: style,
++            detached: detached,
+             children: [backgroundComponent === null ? null : /*#__PURE__*/_jsx(BottomSheetBackgroundContainer, {
+               animatedIndex: animatedIndex,
+               animatedPosition: animatedPosition,
+diff --git a/lib/module/components/bottomSheet/BottomSheetBody.js b/lib/module/components/bottomSheet/BottomSheetBody.js
+index a139ede5e8e07548d97f9cea9162126d803be34f..ba6366ec802b37fb5b37490034c0158b5a97fd62 100644
+--- a/lib/module/components/bottomSheet/BottomSheetBody.js
++++ b/lib/module/components/bottomSheet/BottomSheetBody.js
+@@ -8,6 +8,7 @@ import { styles } from './styles';
+ import { jsx as _jsx } from "react/jsx-runtime";
+ function BottomSheetBodyComponent({
+   style,
++  detached,
+   children
+ }) {
+   //#region hooks
+@@ -19,11 +20,11 @@ function BottomSheetBodyComponent({
+ 
+   //#region styles
+   const containerAnimatedStyle = useAnimatedStyle(() => ({
+-    opacity: Platform.OS === 'android' && animatedIndex.get() === -1 ? 0 : 1,
++    opacity: Platform.OS === 'android' && !detached && animatedIndex.get() === -1 ? 0 : 1,
+     transform: [{
+       translateY: animatedPosition.get()
+     }]
+-  }), [animatedPosition, animatedIndex]);
++  }), [animatedPosition, animatedIndex, detached]);
+   const containerStyle = useMemo(() => [style, styles.container, containerAnimatedStyle], [style, containerAnimatedStyle]);
+   //#endregion
+ 
+diff --git a/lib/module/components/bottomSheetModal/BottomSheetModal.js b/lib/module/components/bottomSheetModal/BottomSheetModal.js
+index 94fabdb5fd49cbd7deb0e971f9bf6b3ca3639010..9b8afb0648e979c1249f2f800ae60a83a90f5e54 100644
+--- a/lib/module/components/bottomSheetModal/BottomSheetModal.js
++++ b/lib/module/components/bottomSheetModal/BottomSheetModal.js
+@@ -62,6 +62,7 @@ function BottomSheetModalComponent(props, ref) {
+   const currentIndexRef = useRef(!animateOnMount ? index : -1);
+   const nextIndexRef = useRef(null);
+   const restoreIndexRef = useRef(-1);
++  const presentFrameRef = useRef(null);
+   //#endregion
+ 
+   //#region variables
+@@ -88,6 +89,8 @@ function BottomSheetModalComponent(props, ref) {
+       });
+     }
+     const hadReactMount = mountRef.current;
++    // a portal cleanup in the same batch must see the modal as gone.
++    mountRef.current = false;
+ 
+     // reset variables
+     resetVariables();
+@@ -161,7 +164,12 @@ function BottomSheetModalComponent(props, ref) {
+         }
+       });
+     }
+-    requestAnimationFrame(() => {
++    // one present frame at a time, so a dismiss can cancel it.
++    if (presentFrameRef.current !== null) {
++      cancelAnimationFrame(presentFrameRef.current);
++    }
++    presentFrameRef.current = requestAnimationFrame(() => {
++      presentFrameRef.current = null;
+       if (mount && bottomSheetRef.current) {
+         statusRef.current = MODAL_STATUS.ANIMATING;
+         bottomSheetRef.current.snapToIndex(index);
+@@ -185,10 +193,18 @@ function BottomSheetModalComponent(props, ref) {
+     }
+ 
+     /**
+-     * if the modal position is already in a closed position,
++     * a dismiss cancels a present that is still waiting for its frame.
++     */
++    if (presentFrameRef.current !== null) {
++      cancelAnimationFrame(presentFrameRef.current);
++      presentFrameRef.current = null;
++    }
++
++    /**
++     * if the modal is not presented yet, or already in a closed position,
+      * then we unmount the node and early exit.
+      */
+-    if ([MODAL_STATUS.CLOSED, MODAL_STATUS.MINIMIZED].includes(statusRef.current) || statusRef.current === MODAL_STATUS.DISMISSING && currentIndexRef.current === -1) {
++    if ([MODAL_STATUS.INITIAL, MODAL_STATUS.CLOSED, MODAL_STATUS.MINIMIZED].includes(statusRef.current) || statusRef.current === MODAL_STATUS.DISMISSING && currentIndexRef.current === -1) {
+       statusRef.current = MODAL_STATUS.DISMISSED;
+       unmount();
+       return;
+@@ -264,7 +280,18 @@ function BottomSheetModalComponent(props, ref) {
+         }
+       });
+     }
++    /**
++     * a portal that outlives its modal's own unmount has nothing left to do.
++     */
++    if (!mountRef.current) {
++      return;
++    }
++
++    /**
++     * a sheet that has not moved yet leaves with its owner.
++     */
+     if (statusRef.current === MODAL_STATUS.INITIAL) {
++      unmount();
+       return;
+     }
+ 
+diff --git a/lib/typescript/components/bottomSheet/BottomSheetBody.d.ts b/lib/typescript/components/bottomSheet/BottomSheetBody.d.ts
+index 929fef50810929810eb8afb027d2309413ae53f8..478f71fa81fceab99f7aa5c6b6dde7ed94b60951 100644
+--- a/lib/typescript/components/bottomSheet/BottomSheetBody.d.ts
++++ b/lib/typescript/components/bottomSheet/BottomSheetBody.d.ts
+@@ -2,9 +2,10 @@ import React from 'react';
+ import type { BottomSheetProps } from '../bottomSheet/types';
+ type BottomSheetBodyProps = {
+     style?: BottomSheetProps['style'];
++    detached?: boolean;
+     children?: React.ReactNode;
+ };
+-declare function BottomSheetBodyComponent({ style, children }: BottomSheetBodyProps): React.JSX.Element;
++declare function BottomSheetBodyComponent({ style, detached, children, }: BottomSheetBodyProps): React.JSX.Element;
+ export declare const BottomSheetBody: React.MemoExoticComponent<typeof BottomSheetBodyComponent>;
+ export {};
+ //# sourceMappingURL=BottomSheetBody.d.ts.map
+\ No newline at end of file
+diff --git a/src/components/bottomSheet/BottomSheet.tsx b/src/components/bottomSheet/BottomSheet.tsx
+index fc520337115ce7a2c7aacb0f81f16b9046ce2c89..ecf9164305cca7fa97d9f709ab8afe4ca110fe80 100644
+--- a/src/components/bottomSheet/BottomSheet.tsx
++++ b/src/components/bottomSheet/BottomSheet.tsx
+@@ -522,9 +522,14 @@ const BottomSheetComponent = forwardRef<BottomSheet, BottomSheetProps>(
+     const stopAnimation = useCallback(() => {
+       'worklet';
+       cancelAnimation(animatedPosition);
+-      animatedAnimationState.set({
+-        status: ANIMATION_STATUS.STOPPED,
+-        source: ANIMATION_SOURCE.NONE,
++      // a forced close outlives the stop, such as a pan's start.
++      animatedAnimationState.set(state => {
++        'worklet';
++        return {
++          status: ANIMATION_STATUS.STOPPED,
++          source: ANIMATION_SOURCE.NONE,
++          isForcedClosing: state.isForcedClosing,
++        };
+       });
+     }, [animatedPosition, animatedAnimationState]);
+     const animateToPositionCompleted = useCallback(
+@@ -603,6 +608,17 @@ const BottomSheetComponent = forwardRef<BottomSheet, BottomSheetProps>(
+           });
+         }
+ 
++        /**
++         * a forced close outranks a pan: its release goes to the closed detent.
++         */
++        if (
++          source === ANIMATION_SOURCE.GESTURE &&
++          animatedAnimationState.get().isForcedClosing
++        ) {
++          position =
++            animatedDetentsState.get().closedDetentPosition ?? position;
++        }
++
+         if (position === undefined) {
+           return;
+         }
+@@ -1286,8 +1302,13 @@ const BottomSheetComponent = forwardRef<BottomSheet, BottomSheetProps>(
+          * - already animating to next position.
+          * - sheet is forced closing.
+          */
+-        const { nextPosition, isForcedClosing } = animatedAnimationState.get();
+-        if (targetPosition === nextPosition || isForcedClosing) {
++        const { nextPosition, isForcedClosing, status } =
++          animatedAnimationState.get();
++        // a forced close that no running animation carries is retried.
++        if (
++          targetPosition === nextPosition ||
++          (isForcedClosing && status === ANIMATION_STATUS.RUNNING)
++        ) {
+           return;
+         }
+ 
+@@ -1814,7 +1835,7 @@ const BottomSheetComponent = forwardRef<BottomSheet, BottomSheetProps>(
+               detached={detached}
+               style={_providedContainerStyle}
+             >
+-              <BottomSheetBody style={style}>
++              <BottomSheetBody style={style} detached={detached}>
+                 {backgroundComponent === null ? null : (
+                   <BottomSheetBackgroundContainer
+                     key="BottomSheetBackgroundContainer"
+diff --git a/src/components/bottomSheet/BottomSheetBody.tsx b/src/components/bottomSheet/BottomSheetBody.tsx
+index 91b6a6a6291bbd3ef8df100b21f328e591ae180a..4ba68f1378fc33ade87f5441dd12810031d61f10 100644
+--- a/src/components/bottomSheet/BottomSheetBody.tsx
++++ b/src/components/bottomSheet/BottomSheetBody.tsx
+@@ -7,10 +7,15 @@ import { styles } from './styles';
+ 
+ type BottomSheetBodyProps = {
+   style?: BottomSheetProps['style'];
++  detached?: boolean;
+   children?: React.ReactNode;
+ };
+ 
+-function BottomSheetBodyComponent({ style, children }: BottomSheetBodyProps) {
++function BottomSheetBodyComponent({
++  style,
++  detached,
++  children,
++}: BottomSheetBodyProps) {
+   //#region hooks
+   const { animatedIndex, animatedPosition } = useBottomSheetInternal();
+   //#endregion
+@@ -18,14 +23,17 @@ function BottomSheetBodyComponent({ style, children }: BottomSheetBodyProps) {
+   //#region styles
+   const containerAnimatedStyle = useAnimatedStyle(
+     () => ({
+-      opacity: Platform.OS === 'android' && animatedIndex.get() === -1 ? 0 : 1,
++      opacity:
++        Platform.OS === 'android' && !detached && animatedIndex.get() === -1
++          ? 0
++          : 1,
+       transform: [
+         {
+           translateY: animatedPosition.get(),
+         },
+       ],
+     }),
+-    [animatedPosition, animatedIndex]
++    [animatedPosition, animatedIndex, detached]
+   );
+   const containerStyle = useMemo(
+     () => [style, styles.container, containerAnimatedStyle],
+diff --git a/src/components/bottomSheetModal/BottomSheetModal.tsx b/src/components/bottomSheetModal/BottomSheetModal.tsx
+index 2954b3f4282e28c1973ab88f479eb2d7889913c5..ddbd720391ae37fbdbd35cf4a95db553178753b4 100644
+--- a/src/components/bottomSheetModal/BottomSheetModal.tsx
++++ b/src/components/bottomSheetModal/BottomSheetModal.tsx
+@@ -85,6 +85,7 @@ function BottomSheetModalComponent<T = never>(
+   const currentIndexRef = useRef(!animateOnMount ? index : -1);
+   const nextIndexRef = useRef<number | null>(null);
+   const restoreIndexRef = useRef(-1);
++  const presentFrameRef = useRef<number | null>(null);
+   //#endregion
+ 
+   //#region variables
+@@ -112,6 +113,8 @@ function BottomSheetModalComponent<T = never>(
+         });
+       }
+       const hadReactMount = mountRef.current;
++      // a portal cleanup in the same batch must see the modal as gone.
++      mountRef.current = false;
+ 
+       // reset variables
+       resetVariables();
+@@ -240,7 +243,12 @@ function BottomSheetModalComponent<T = never>(
+         });
+       }
+ 
+-      requestAnimationFrame(() => {
++      // one present frame at a time, so a dismiss can cancel it.
++      if (presentFrameRef.current !== null) {
++        cancelAnimationFrame(presentFrameRef.current);
++      }
++      presentFrameRef.current = requestAnimationFrame(() => {
++        presentFrameRef.current = null;
+         if (mount && bottomSheetRef.current) {
+           statusRef.current = MODAL_STATUS.ANIMATING;
+           bottomSheetRef.current.snapToIndex(index);
+@@ -273,13 +281,23 @@ function BottomSheetModalComponent<T = never>(
+       }
+ 
+       /**
+-       * if the modal position is already in a closed position,
++       * a dismiss cancels a present that is still waiting for its frame.
++       */
++      if (presentFrameRef.current !== null) {
++        cancelAnimationFrame(presentFrameRef.current);
++        presentFrameRef.current = null;
++      }
++
++      /**
++       * if the modal is not presented yet, or already in a closed position,
+        * then we unmount the node and early exit.
+        */
+       if (
+-        [MODAL_STATUS.CLOSED, MODAL_STATUS.MINIMIZED].includes(
+-          statusRef.current
+-        ) ||
++        [
++          MODAL_STATUS.INITIAL,
++          MODAL_STATUS.CLOSED,
++          MODAL_STATUS.MINIMIZED,
++        ].includes(statusRef.current) ||
+         (statusRef.current === MODAL_STATUS.DISMISSING &&
+           currentIndexRef.current === -1)
+       ) {
+@@ -373,7 +391,18 @@ function BottomSheetModalComponent<T = never>(
+         });
+       }
+ 
++      /**
++       * a portal that outlives its modal's own unmount has nothing left to do.
++       */
++      if (!mountRef.current) {
++        return;
++      }
++
++      /**
++       * a sheet that has not moved yet leaves with its owner.
++       */
+       if (statusRef.current === MODAL_STATUS.INITIAL) {
++        unmount();
+         return;
+       }
+ 

@@ -1,26 +1,54 @@
 package dev.nedaa.android.widgets.common
 
+import android.app.LocaleManager
 import android.content.Context
+import android.content.res.Resources
+import android.os.Build
+import android.content.res.Configuration
+import android.view.View
+import dev.nedaa.android.R
 import java.util.Locale
 import java.util.TimeZone
 
 /**
- * How a widget formats itself. A widget sits on the home screen next to other
- * widgets, so its language comes from the device and not from the language the
- * user picked inside the app. The numeral toggle, the timezone and the Hijri
- * offset are user preferences, so the JS layer writes those into the widget snapshot.
+ * How a widget formats itself: strings, dates, digits and direction. They follow the phone's
+ * language when its widget strings are complete, and English otherwise.
  */
 data class WidgetConfig(
-    /** The device locale. Android resolves widget string resources against it too. */
+    /** The widget's language. Strings, dates and times resolve against it. */
     val locale: Locale,
     val arabicNumerals: Boolean,
     /** The user's location zone, so a widget's "today" is the day the app is showing. */
     val timezone: TimeZone,
     val hijriDaysOffset: Int,
+    /** The launcher lays out against [locale], so rows are reversed. */
+    val mirrored: Boolean = false,
+    /** The language the snapshot's text was written in; null when unknown. */
+    val textLanguage: String? = null,
 ) {
+    /** True when [locale] reads right to left. */
+    val rtl: Boolean get() = isRtl(locale)
+
+    /** Snapshot text when it is in this widget's language, else null. */
+    fun snapshotText(text: String?): String? =
+        text?.takeIf { it.isNotEmpty() && textLanguage == locale.language }
+
+    /** [base] with its resources resolved in this widget's language. */
+    fun localized(base: Context): Context {
+        val current = base.resources.configuration
+        val first = if (current.locales.isEmpty) null else current.locales[0]
+        val wanted = localeChange(first, locale) ?: return base
+        // A bare `locale` in this block is Configuration's own field, so pass a local.
+        val config = Configuration(current).apply {
+            setLocale(wanted)
+            setLayoutDirection(wanted)
+        }
+        return base.createConfigurationContext(config)
+    }
+
     /**
-     * Normalize digits to the numeral style this widget shows. Date formatters follow
-     * the device locale, so digits arrive in either style and both need a conversion.
+     * Normalize digits to the numeral style this widget shows. Formatters follow
+     * the locale, so digits arrive in either style and both need a conversion.
      */
     fun localizeNumber(value: String): String {
         val builder = StringBuilder(value.length)
@@ -47,26 +75,96 @@ data class WidgetConfig(
         private val ARABIC_DIGITS = charArrayOf('٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩')
         private val PERSIAN_DIGITS = charArrayOf('۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹')
 
-        fun get(context: Context): WidgetConfig =
-            fromSnapshot(WidgetSnapshot.load(context)?.config, deviceLocale(context))
+        private val RTL_LANGUAGES = setOf("ar", "ur", "fa", "he", "iw")
 
-        /** Device defaults for anything the snapshot lacks, so a first launch still renders. */
-        internal fun fromSnapshot(config: SnapshotConfig?, locale: Locale): WidgetConfig {
+        internal fun isRtl(locale: Locale): Boolean = locale.language in RTL_LANGUAGES
+
+        /** What [localized] asks for: [widget], or null if [currentFirst] is it. */
+        internal fun localeChange(currentFirst: Locale?, widget: Locale): Locale? =
+            widget.takeUnless { it == currentFirst }
+
+        fun get(context: Context): WidgetConfig {
+            val phone = phoneLocale(context)
+            val marked = Locale.forLanguageTag(context.getString(R.string.widget_strings_language))
+            return fromSnapshot(
+                WidgetSnapshot.load(context)?.config,
+                phone,
+                launcherRtl(context),
+                stringsComplete = sameLanguage(marked, phone),
+            )
+        }
+
+        /** Whether two locales share a language, legacy codes ("in", "iw") included. */
+        internal fun sameLanguage(a: Locale, b: Locale): Boolean = languageOf(a) == languageOf(b)
+
+        // Both sides pass through the same tag round trip, so each code lands on one spelling.
+        private fun languageOf(locale: Locale): String = Locale.forLanguageTag(locale.toLanguageTag()).language
+
+        /**
+         * [phone] is the widget's language when [stringsComplete] says its widget strings are
+         * all translated; otherwise the whole widget is English, so no row mixes two languages.
+         * [launcherRtl] is the direction rows lay out in.
+         */
+        internal fun fromSnapshot(
+            config: SnapshotConfig?,
+            phone: Locale,
+            launcherRtl: Boolean = isRtl(phone),
+            stringsComplete: Boolean = true,
+        ): WidgetConfig {
+            val locale = if (stringsComplete) phone else Locale.ENGLISH
             val useWestern = config?.useWesternNumerals ?: false
             val arabicNumerals = locale.language == "ar" && !useWestern
             val zone = config?.timezone?.takeIf { it.isNotEmpty() }?.let { TimeZone.getTimeZone(it) }
                 ?: TimeZone.getDefault()
-            return WidgetConfig(locale, arabicNumerals, zone, config?.hijriDaysOffset ?: 0)
+            return WidgetConfig(
+                locale,
+                arabicNumerals,
+                zone,
+                config?.hijriDaysOffset ?: 0,
+                mirrored = isRtl(locale) != launcherRtl,
+                textLanguage = config?.language,
+            )
         }
 
         /**
-         * The locale Android resolves this widget's string resources against, so the
-         * digits and the dates match the strings. Locale.getDefault() can drift from
-         * the resource configuration, so read the configuration itself.
+         * The phone's language for this app: the system language, or the one picked for
+         * Nedaa in Android settings. The resource configuration holds both.
          */
-        private fun deviceLocale(context: Context): Locale {
+        private fun phoneLocale(context: Context): Locale {
             val locales = context.resources.configuration.locales
             return if (locales.isEmpty) Locale.getDefault() else locales[0]
         }
+
+        /**
+         * The phone's own language, the one the launcher inflates widgets in. In-process system
+         * resources carry the per-app language on API 33+, so there it comes from LocaleManager.
+         * Null when the platform does not say.
+         */
+        internal fun systemLocale(context: Context): Locale? =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.getSystemService(LocaleManager::class.java)?.systemLocales
+                    ?.takeUnless { it.isEmpty }?.get(0)
+            } else {
+                null
+            }
+
+        /** The launcher's direction, read from the platform. */
+        private fun launcherRtl(context: Context): Boolean {
+            val system = systemLocale(context)
+            val resourcesRtl =
+                Resources.getSystem().configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+            return launcherRtl(Build.VERSION.SDK_INT, system, resourcesRtl)
+        }
+
+        /**
+         * The launcher inflates widgets in the system language. In-process system
+         * resources carry the per-app language, so API 33+ uses the system locale.
+         */
+        internal fun launcherRtl(sdk: Int, systemLocale: Locale?, systemResourcesRtl: Boolean): Boolean =
+            if (sdk >= Build.VERSION_CODES.TIRAMISU && systemLocale != null) {
+                isRtl(systemLocale)
+            } else {
+                systemResourcesRtl
+            }
     }
 }

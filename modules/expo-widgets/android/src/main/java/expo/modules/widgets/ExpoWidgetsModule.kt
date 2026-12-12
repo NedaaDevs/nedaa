@@ -17,9 +17,15 @@ import expo.modules.kotlin.modules.ModuleDefinition
 private const val WIDGET_PREFS = "nedaa_widgets"
 private const val KEY_LAST_RENDER = "widgetLastRenderedAt"
 private const val KEY_PERSISTENT_NOTIFICATION_ENABLED = "persistentNotificationEnabled"
+// Read by the prayer widget's CountdownSwitch; missing means on.
+private const val KEY_SHOW_TIMER = "widgetShowTimer"
 private const val TAG = "ExpoWidgetsModule"
 private const val NOTIFICATION_PUBLISHER_CLASS =
     "dev.nedaa.android.widgets.notification.PrayerNotificationPublisher"
+private const val PRAYER_RECEIVER = "dev.nedaa.android.widgets.prayer.PrayerTimesReceiver"
+private const val ATHKAR_RECEIVER = "dev.nedaa.android.widgets.athkar.AthkarReceiver"
+private const val QADA_RECEIVER = "dev.nedaa.android.widgets.qada.QadaReceiver"
+private const val HIJRI_RECEIVER = "dev.nedaa.android.widgets.hijri.HijriDateReceiver"
 
 class ExpoWidgetsModule : Module() {
 
@@ -30,19 +36,45 @@ class ExpoWidgetsModule : Module() {
         get() = appContext.currentActivity
 
     private val widgetReceiverMap = mapOf(
-        "prayer_small" to "dev.nedaa.android.widgets.prayer.PrayerTimesReceiverSmall",
-        "prayer_medium" to "dev.nedaa.android.widgets.prayer.PrayerTimesReceiverMedium",
-        "prayer_large" to "dev.nedaa.android.widgets.prayer.PrayerTimesReceiverLarge",
-        "athkar" to "dev.nedaa.android.widgets.athkar.AthkarReceiver",
-        "athkar_medium" to "dev.nedaa.android.widgets.athkar.AthkarReceiverMedium",
-        "qada" to "dev.nedaa.android.widgets.qada.QadaReceiver",
-        "qada_medium" to "dev.nedaa.android.widgets.qada.QadaReceiverMedium",
-        "prayer_athkar" to "dev.nedaa.android.widgets.combined.PrayerAthkarReceiver",
-        "important_days" to "dev.nedaa.android.widgets.importantdays.ImportantDaysReceiver",
-        "all_prayers" to "dev.nedaa.android.widgets.allprayers.AllPrayersReceiver",
+        "prayer" to PRAYER_RECEIVER,
+        "athkar" to ATHKAR_RECEIVER,
+        "qada" to QADA_RECEIVER,
         "suhoor_iftar" to "dev.nedaa.android.widgets.ramadan.SuhoorIftarReceiver",
-        "hijri_date" to "dev.nedaa.android.widgets.hijri.HijriDateReceiver"
+        "hijri_date" to HIJRI_RECEIVER
     )
+
+    // Keys of the widgets merged into one entry each; pinning one pins that entry.
+    private val legacyKeys = mapOf(
+        "prayer_small" to PRAYER_RECEIVER,
+        "prayer_medium" to PRAYER_RECEIVER,
+        "prayer_large" to PRAYER_RECEIVER,
+        "prayer_athkar" to PRAYER_RECEIVER,
+        "all_prayers" to PRAYER_RECEIVER,
+        "athkar_medium" to ATHKAR_RECEIVER,
+        "qada_medium" to QADA_RECEIVER,
+        "important_days" to HIJRI_RECEIVER
+    )
+
+    // Hidden from the picker but still bound to prayer widgets placed on 2.x.
+    private val legacyPrayerReceivers = listOf(
+        "dev.nedaa.android.widgets.prayer.PrayerTimesReceiverSmall",
+        "dev.nedaa.android.widgets.prayer.PrayerTimesReceiverMedium",
+        "dev.nedaa.android.widgets.prayer.PrayerTimesReceiverLarge",
+        "dev.nedaa.android.widgets.combined.PrayerAthkarReceiver",
+        "dev.nedaa.android.widgets.allprayers.AllPrayersReceiver"
+    )
+
+    // Hidden from the picker but still bound to widgets placed on 2.x.
+    private val legacyReceivers = legacyPrayerReceivers + listOf(
+        "dev.nedaa.android.widgets.athkar.AthkarReceiverMedium",
+        "dev.nedaa.android.widgets.qada.QadaReceiverMedium",
+        "dev.nedaa.android.widgets.importantdays.ImportantDaysReceiver"
+    )
+
+    private val placedReceivers = widgetReceiverMap.values + legacyReceivers
+
+    // Every receiver that draws the prayer widget (PrayerWidgetReceiver), whose figure Show Timer decides.
+    private val prayerReceivers = listOf(PRAYER_RECEIVER) + legacyPrayerReceivers
 
     override fun definition() = ModuleDefinition {
         Name("ExpoWidgets")
@@ -66,6 +98,7 @@ class ExpoWidgetsModule : Module() {
             }
 
             val receiverClassName = widgetReceiverMap[widgetType]
+                ?: legacyKeys[widgetType]
                 ?: return@AsyncFunction false
 
             val ctx = activity ?: context
@@ -83,17 +116,7 @@ class ExpoWidgetsModule : Module() {
         // app's receiver classes directly.
         AsyncFunction("refreshAllWidgets") {
             val ctx = context
-            val mgr = AppWidgetManager.getInstance(ctx)
-            widgetReceiverMap.values.forEach { className ->
-                val provider = ComponentName(ctx.packageName, className)
-                val ids = mgr.getAppWidgetIds(provider)
-                if (ids.isNotEmpty()) {
-                    val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
-                        .setComponent(provider)
-                        .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
-                    ctx.sendBroadcast(intent)
-                }
-            }
+            broadcastUpdate(ctx, placedReceivers)
             // The broadcast above is skipped when no widget is placed, and it is what would
             // otherwise start the worker that repaints the shade card. Refresh the card directly
             // so a data change reaches it without a home-screen widget.
@@ -135,9 +158,27 @@ class ExpoWidgetsModule : Module() {
             return@AsyncFunction true
         }
 
+        Function("isShowTimerEnabled") {
+            return@Function context
+                .getSharedPreferences(WIDGET_PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_SHOW_TIMER, true)
+        }
+
+        AsyncFunction("setShowTimerEnabled") { enabled: Boolean ->
+            val ctx = context
+            // commit, not apply: the redraw below reads the value straight away, and a failed
+            // write resolves false so the switch can go back.
+            val saved = ctx.getSharedPreferences(WIDGET_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_SHOW_TIMER, enabled)
+                .commit()
+            if (saved) broadcastUpdate(ctx, prayerReceivers)
+            return@AsyncFunction saved
+        }
+
         Function("getPlacedWidgetCount") {
             val mgr = AppWidgetManager.getInstance(context)
-            return@Function widgetReceiverMap.values.sumOf { className ->
+            return@Function placedReceivers.sumOf { className ->
                 mgr.getAppWidgetIds(ComponentName(context.packageName, className)).size
             }
         }
@@ -167,6 +208,21 @@ class ExpoWidgetsModule : Module() {
                 }
             }
             return@Function false
+        }
+    }
+
+    /** Asks each placed widget of [receivers] to redraw. */
+    private fun broadcastUpdate(context: Context, receivers: List<String>) {
+        val mgr = AppWidgetManager.getInstance(context)
+        receivers.forEach { className ->
+            val provider = ComponentName(context.packageName, className)
+            val ids = mgr.getAppWidgetIds(provider)
+            if (ids.isNotEmpty()) {
+                val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
+                    .setComponent(provider)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+                context.sendBroadcast(intent)
+            }
         }
     }
 

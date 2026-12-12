@@ -1,26 +1,21 @@
 // Pure label sizing for Button, kept free of Tamagui imports for jest.
+import { FONT_SIZE_STEPS, resolveFontSize } from "@/components/ui/text/sizing";
 
-// Label font size per Button size variant; the app text-scale multiplies it.
+// Label size per Button variant, from the shared type scale.
 export const BUTTON_FONT_SIZE: Record<string, number> = {
-  xs: 10,
-  sm: 12,
-  md: 14,
-  lg: 16,
-  xl: 18,
+  xs: FONT_SIZE_STEPS[1],
+  sm: FONT_SIZE_STEPS[2],
+  md: FONT_SIZE_STEPS[4],
+  lg: FONT_SIZE_STEPS[4],
+  xl: FONT_SIZE_STEPS[5],
 };
 
-/**
- * Final label font size: an explicit numeric fontSize wins over the size
- * variant's base; either way the multiplier applies.
- */
+/** An explicit fontSize (number or `$` token) beats the variant; both scale. */
 export const buttonLabelFontSize = (
   size: string | undefined,
   explicit: unknown,
   m: number
 ): number => {
-  const base =
-    typeof explicit === "number"
-      ? explicit
-      : (BUTTON_FONT_SIZE[size ?? "md"] ?? BUTTON_FONT_SIZE.md);
+  const base = resolveFontSize(explicit) ?? BUTTON_FONT_SIZE[size ?? "md"] ?? BUTTON_FONT_SIZE.md;
   return base * m;
 };

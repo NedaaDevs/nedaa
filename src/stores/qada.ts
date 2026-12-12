@@ -1,18 +1,21 @@
 import { create } from "zustand";
-import Storage from "expo-sqlite/kv-store";
+import { seededStoreStorage } from "@/screenshot-mode/shotStorage";
 import { createJSONStorage, devtools, persist } from "zustand/middleware";
 
 // Services
 import { QadaDB } from "@/services/qada-db";
+import {
+  QADA_ENTRY_STATUS,
+  QADA_ENTRY_TYPE,
+  QADA_REMINDER_TYPE,
+  type QadaReminderType,
+} from "@/constants/Qada";
 
 // Utils
 import { mapSnakeToCamel } from "@/utils/caseConversion";
 
 // Utils
-import {
-  cancelAllQadaNotifications,
-  scheduleQadaNotifications,
-} from "@/utils/qadaNotificationScheduler";
+import { scheduleQadaNotifications } from "@/utils/qadaNotificationScheduler";
 import i18next from "@/localization/i18n";
 
 // Stores
@@ -21,12 +24,23 @@ import { useCustomSoundsStore } from "@/stores/customSounds";
 import { useScreenshotStore } from "@/stores/screenshotStore";
 
 // Screenshot mode
+import { SCREENSHOT_NOW_MS, screenshotNow } from "@/screenshot-mode/clock";
 import { selectScreenshotSeed } from "@/screenshot-mode/useScreenshotSeed";
+import type { QadaSeed } from "@/screenshot-mode/presets/qada";
 
 // Types
-import type { QadaHistory, QadaSettings } from "@/services/qada-db";
+import type {
+  DeletedQadaEntry,
+  EditedQadaEntry,
+  QadaEntryChange,
+  QadaHistory,
+  QadaSettings,
+} from "@/services/qada-db";
 
 import { AppLogger } from "@/utils/appLogger";
+// iOS widgets read the Qada tables directly, so each write asks WidgetKit to reload
+// them; a load that wrote nothing leaves the reload budget alone. A no-op on Android.
+import { reloadQadaWidgets } from "expo-widget";
 
 const log = AppLogger.create("qada");
 
@@ -41,37 +55,55 @@ const syncWidgetSnapshot = () => {
 };
 
 /**
- * Sync qada notifications with current settings
- * Handles both scheduling new notifications and cancelling when disabled
+ * Writes the reminder schedule for the current settings and count, or cancels it
+ * when reminders are off. Never rejects: a failure is logged.
  */
-const syncQadaNotifications = async () => {
+const runReminderSync = async () => {
   try {
-    const qadaStore = useQadaStore.getState();
-    const notificationStore = useNotificationStore.getState();
-    const customSoundsStore = useCustomSoundsStore.getState();
-
-    // Get current settings from database
-    const settings = await QadaDB.getSettings();
-
-    // Validate settings exist before proceeding
-    if (!settings) {
-      log.w("Sync", "no qada settings found — notification sync skipped");
-      return;
-    }
-
-    const remainingCount = qadaStore.getRemaining();
-
-    // Call the scheduler - it handles cancellation when disabled/none
+    // The scheduler reads the stored settings and count when the run starts.
     await scheduleQadaNotifications(
-      settings,
-      remainingCount,
       i18next.t,
-      notificationStore.settings,
-      customSoundsStore.customSounds
+      useNotificationStore.getState().settings,
+      useCustomSoundsStore.getState().customSounds
     );
   } catch (error) {
     log.e("Sync", "qada notification sync failed", error instanceof Error ? error : undefined);
   }
+};
+
+let syncRunning: Promise<void> | null = null;
+let syncQueued: Promise<void> | null = null;
+
+const startReminderSync = (): Promise<void> => {
+  syncRunning = runReminderSync().finally(() => {
+    syncRunning = null;
+  });
+  return syncRunning;
+};
+
+/**
+ * One sync runs at a time. Calls made while one runs share a single follow-up,
+ * which reads the state as it is then, so the schedule ends on the latest count.
+ * Resolves once a sync that started after this call has finished.
+ */
+const syncQadaNotifications = (): Promise<void> => {
+  if (syncQueued) return syncQueued;
+  if (!syncRunning) return startReminderSync();
+  syncQueued = syncRunning.then(() => {
+    syncQueued = null;
+    return startReminderSync();
+  });
+  return syncQueued;
+};
+
+/**
+ * Starts a sync without waiting for it: a write is done once its row and state
+ * are, and a slow or stuck notification center must not hold it.
+ */
+const syncQadaNotificationsLater = (): void => {
+  syncQadaNotifications().catch((error: unknown) =>
+    log.e("Sync", "qada notification sync failed", error instanceof Error ? error : undefined)
+  );
 };
 
 export type QadaState = {
@@ -81,42 +113,52 @@ export type QadaState = {
   totalOriginal: number;
   history: QadaHistory[];
   pendingEntries: QadaHistory[];
+  /** Writes that changed the data this session; a reader holding a result checks it. */
+  writes: number;
+  /** Whether the batches have been read this session; they are not persisted. */
+  loaded: boolean;
   isLoading: boolean;
   hasError: boolean;
   errorMessage: string;
 
   // Settings
-  reminderType: "none" | "ramadan" | "custom";
+  reminderType: QadaReminderType;
   reminderDays: number | null;
   customDate: string | null;
   privacyMode: boolean;
+  /** The reminder's turn-off is not yet on disk; a saved reminder type settles it. */
+  reminderOffPending: boolean;
 
   // Actions
   loadData: () => Promise<void>;
-  addMissed: (count: number, notes?: string) => Promise<boolean>;
+  /** Owes `count` more days, named by a note or by the Hijri year of their Ramadan. */
+  addMissed: (count: number, notes?: string, ramadanYear?: number) => Promise<boolean>;
   updateSettings: (
     settings: Partial<Omit<QadaSettings, "id" | "created_at" | "updated_at">>
   ) => Promise<boolean>;
   loadHistory: (limit?: number) => Promise<void>;
   loadPendingEntries: () => Promise<void>;
-  completeEntry: (id: number) => Promise<boolean>;
-  completeSpecificEntry: (id: number) => Promise<boolean>;
+  /** Makes up one day; resolves to its ledger id, or null when nothing was recorded. */
+  completeEntry: (id: number) => Promise<number | null>;
+  /** Makes up every day left on a batch; resolves to its ledger id, or null when nothing was recorded. */
+  completeSpecificEntry: (id: number) => Promise<number | null>;
   completeAllEntries: () => Promise<boolean>;
-  deleteEntry: (id: number) => Promise<boolean>;
+  deleteEntryWithUndo: (id: number) => Promise<DeletedQadaEntry | null>;
+  restoreDeletedEntry: (deleted: DeletedQadaEntry) => Promise<boolean>;
+  /** Rewrite an open batch as it was opened; resolves to what Undo needs, or null. */
+  updateEntry: (opened: QadaHistory, change: QadaEntryChange) => Promise<EditedQadaEntry | null>;
+  restoreEditedEntry: (edited: EditedQadaEntry) => Promise<boolean>;
+  /** Unrecords a made-up day; it is owed again, on `batchId` while that batch is kept. */
+  restoreDay: (completionId: number, batchId?: number) => Promise<boolean>;
   resetAll: () => Promise<boolean>;
   clearError: () => void;
-  seedScreenshotState: (counts: {
-    fajr: number;
-    dhuhr: number;
-    asr: number;
-    maghrib: number;
-    isha: number;
-  }) => void;
+  seedScreenshotState: (seed: QadaSeed) => void;
 
   // Computed
   getRemaining: () => number;
-  getCompletionPercentage: () => number;
 };
+
+const wrote = (state: QadaState) => ({ writes: state.writes + 1 });
 
 export const useQadaStore = create<QadaState>()(
   devtools(
@@ -128,12 +170,15 @@ export const useQadaStore = create<QadaState>()(
         totalOriginal: 0,
         history: [],
         pendingEntries: [],
+        writes: 0,
+        loaded: false,
         isLoading: false,
         hasError: false,
         errorMessage: "",
 
         // Initial settings
-        reminderType: "none",
+        reminderType: QADA_REMINDER_TYPE.NONE,
+        reminderOffPending: false,
         reminderDays: null,
         customDate: null,
         privacyMode: false,
@@ -185,16 +230,16 @@ export const useQadaStore = create<QadaState>()(
               });
             }
 
-            // Load recent history
-            const history = await QadaDB.getHistory(50); // Last 50 entries
+            // Every batch: the open ones and the counts read from it span all of them.
+            const history = await QadaDB.getHistory();
             set({ history });
 
             // Load pending entries
             const pendingEntries = await QadaDB.getPendingEntries();
-            set({ pendingEntries });
+            set({ pendingEntries, loaded: true });
 
-            // Sync notifications after loading data
-            await syncQadaNotifications();
+            // The reminder schedule follows the data; nothing here waits for it.
+            syncQadaNotificationsLater();
 
             set({ isLoading: false });
             syncWidgetSnapshot();
@@ -211,15 +256,17 @@ export const useQadaStore = create<QadaState>()(
         /**
          * Add missed fasts
          */
-        addMissed: async (count: number, notes?: string) => {
+        addMissed: async (count: number, notes?: string, ramadanYear?: number) => {
           try {
             set({ isLoading: true, hasError: false, errorMessage: "" });
 
-            const success = await QadaDB.addMissedFasts(count, notes);
+            const success = await QadaDB.addMissedFasts(count, notes, ramadanYear);
             if (success) {
               const state = get();
               set({
                 totalMissed: state.totalMissed + count,
+                totalOriginal: state.totalOriginal + count,
+                ...wrote(state),
               });
 
               // Reload history and pending entries
@@ -227,8 +274,9 @@ export const useQadaStore = create<QadaState>()(
               await get().loadPendingEntries();
 
               // Sync notifications with new count
-              await syncQadaNotifications();
+              syncQadaNotificationsLater();
               syncWidgetSnapshot();
+              reloadQadaWidgets();
             }
 
             set({ isLoading: false });
@@ -250,10 +298,17 @@ export const useQadaStore = create<QadaState>()(
         updateSettings: async (
           settings: Partial<Omit<QadaSettings, "id" | "created_at" | "updated_at">>
         ) => {
+          // A reminder type settles an owed turn-off. Claimed before the write, so a
+          // turn-off already queued commits first and this choice lands last.
+          const settlesTurnOff = settings.reminder_type !== undefined && get().reminderOffPending;
+          if (settlesTurnOff) set({ reminderOffPending: false });
+          let written = false;
           try {
             set({ isLoading: true, hasError: false, errorMessage: "" });
 
             const success = await QadaDB.updateSettings(settings);
+            written = success;
+            if (!success && settlesTurnOff) set({ reminderOffPending: true });
             if (success) {
               // Map snake_case DB fields to camelCase state properties using utility
               const mappedSettings = mapSnakeToCamel(settings, {
@@ -281,6 +336,7 @@ export const useQadaStore = create<QadaState>()(
             return success;
           } catch (error) {
             console.error("[Qada Store] Error updating settings:", error);
+            if (settlesTurnOff && !written) set({ reminderOffPending: true });
             set({
               hasError: true,
               errorMessage: error instanceof Error ? error.message : "Failed to update settings",
@@ -333,9 +389,11 @@ export const useQadaStore = create<QadaState>()(
               state.getRemaining()
             );
 
-            const success = await QadaDB.completeOneDayFromEntry(id);
-            if (success) {
-              // Reload data to update totals and entries
+            const completionId = await QadaDB.completeOneDayFromEntry(id);
+            if (completionId !== null) {
+              set(wrote);
+              reloadQadaWidgets();
+              // Reloads totals and entries, and syncs the reminder with them
               await get().loadData();
 
               const newState = get();
@@ -349,31 +407,27 @@ export const useQadaStore = create<QadaState>()(
                 "pending entries:",
                 newState.pendingEntries.length
               );
-
-              // Sync notifications with new count
-              await syncQadaNotifications();
             }
-            return success;
+            return completionId;
           } catch (error) {
             console.error("[Qada Store] Error completing entry:", error);
-            return false;
+            return null;
           }
         },
 
         completeSpecificEntry: async (id: number) => {
           try {
-            const success = await QadaDB.updateEntryStatus(id, "completed");
-            if (success) {
-              // Reload data to update totals and entries
+            const completionId = await QadaDB.completeAllDaysFromEntry(id);
+            if (completionId !== null) {
+              set(wrote);
+              reloadQadaWidgets();
+              // Reloads totals and entries, and syncs the reminder with them
               await get().loadData();
-
-              // Sync notifications with new count
-              await syncQadaNotifications();
             }
-            return success;
+            return completionId;
           } catch (error) {
             console.error("[Qada Store] Error completing specific entry:", error);
-            return false;
+            return null;
           }
         },
 
@@ -387,14 +441,13 @@ export const useQadaStore = create<QadaState>()(
 
             // Complete all pending entries
             for (const entry of pendingEntries) {
-              await QadaDB.updateEntryStatus(entry.id, "completed");
+              await QadaDB.completeAllDaysFromEntry(entry.id);
             }
+            set(wrote);
+            reloadQadaWidgets();
 
-            // Reload data to update totals and entries
+            // Reloads totals and entries, and syncs the reminder with them
             await get().loadData();
-
-            // Sync notifications with new count
-            await syncQadaNotifications();
             return true;
           } catch (error) {
             console.error("[Qada Store] Error completing all entries:", error);
@@ -402,44 +455,85 @@ export const useQadaStore = create<QadaState>()(
           }
         },
 
-        /**
-         * Delete an entry (swipe right action)
-         */
-        deleteEntry: async (id: number) => {
+        deleteEntryWithUndo: async (id) => {
           try {
-            const state = get();
-            console.log(
-              "[Qada Store] Before delete - totalMissed:",
-              state.totalMissed,
-              "totalCompleted:",
-              state.totalCompleted,
-              "remaining:",
-              state.getRemaining()
-            );
-
-            const success = await QadaDB.updateEntryStatus(id, "deleted");
-            if (success) {
-              // Reload data to update totals and entries
+            const deleted = await QadaDB.deleteEntryWithUndo(id);
+            if (deleted) {
+              set(wrote);
+              reloadQadaWidgets();
               await get().loadData();
+            }
+            return deleted;
+          } catch (error) {
+            log.e(
+              "Store",
+              "deleteEntryWithUndo failed",
+              error instanceof Error ? error : undefined
+            );
+            return null;
+          }
+        },
 
-              const newState = get();
-              console.log(
-                "[Qada Store] After delete - totalMissed:",
-                newState.totalMissed,
-                "totalCompleted:",
-                newState.totalCompleted,
-                "remaining:",
-                newState.getRemaining(),
-                "pending entries:",
-                newState.pendingEntries.length
-              );
+        restoreDeletedEntry: async (deleted) => {
+          try {
+            const restored = await QadaDB.restoreDeletedEntry(deleted);
+            if (restored) {
+              set(wrote);
+              reloadQadaWidgets();
+              await get().loadData();
+            }
+            return restored;
+          } catch (error) {
+            log.e(
+              "Store",
+              "restoreDeletedEntry failed",
+              error instanceof Error ? error : undefined
+            );
+            return false;
+          }
+        },
 
-              // Sync notifications with new count
-              await syncQadaNotifications();
+        updateEntry: async (opened, change) => {
+          try {
+            const edited = await QadaDB.updateEntry(opened, change);
+            if (edited) {
+              set(wrote);
+              reloadQadaWidgets();
+              await get().loadData();
+            }
+            return edited;
+          } catch (error) {
+            log.e("Store", "updateEntry failed", error instanceof Error ? error : undefined);
+            return null;
+          }
+        },
+
+        restoreEditedEntry: async (edited) => {
+          try {
+            const restored = await QadaDB.restoreEditedEntry(edited);
+            if (restored) {
+              set(wrote);
+              reloadQadaWidgets();
+              await get().loadData();
+            }
+            return restored;
+          } catch (error) {
+            log.e("Store", "restoreEditedEntry failed", error instanceof Error ? error : undefined);
+            return false;
+          }
+        },
+
+        restoreDay: async (completionId, batchId) => {
+          try {
+            const success = await QadaDB.restoreCompletion(completionId, batchId);
+            if (success) {
+              set(wrote);
+              reloadQadaWidgets();
+              await get().loadData();
             }
             return success;
           } catch (error) {
-            console.error("[Qada Store] Error deleting entry:", error);
+            log.e("Store", "restoreDay failed", error instanceof Error ? error : undefined);
             return false;
           }
         },
@@ -453,16 +547,19 @@ export const useQadaStore = create<QadaState>()(
 
             const success = await QadaDB.resetAll();
             if (success) {
-              set({
+              set((state) => ({
                 totalMissed: 0,
                 totalCompleted: 0,
                 totalOriginal: 0,
                 history: [],
-              });
+                pendingEntries: [],
+                ...wrote(state),
+              }));
 
-              // Cancel notifications since all data is reset
-              await cancelAllQadaNotifications();
+              // Queued behind any sync in flight; a zero count cancels the reminder.
+              await syncQadaNotifications();
               syncWidgetSnapshot();
+              reloadQadaWidgets();
             }
 
             set({ isLoading: false });
@@ -492,30 +589,30 @@ export const useQadaStore = create<QadaState>()(
          * believable populated dashboard from the preset's per-prayer missed
          * counts without touching the database or scheduling notifications.
          */
-        seedScreenshotState: (counts) => {
-          const perEntry = [
-            counts.fajr,
-            counts.dhuhr,
-            counts.asr,
-            counts.maghrib,
-            counts.isha,
-          ].filter((count) => count > 0);
+        seedScreenshotState: (seed) => {
+          const perEntry =
+            "batches" in seed
+              ? seed.batches
+              : [seed.fajr, seed.dhuhr, seed.asr, seed.maghrib, seed.isha].filter(
+                  (count) => count > 0
+                );
 
           const totalMissed = perEntry.reduce((sum, count) => sum + count, 0);
-          // A believable history: the user has already completed some days,
-          // so the progress bar and "Completed" stat are non-zero.
-          const totalCompleted = Math.round(totalMissed * 0.6);
+          // A per-prayer seed names no made-up days, so it shows 60% done.
+          const totalCompleted = "batches" in seed ? seed.completed : Math.round(totalMissed * 0.6);
           const totalOriginal = totalMissed + totalCompleted;
 
-          const baseTime = Date.UTC(2025, 4, 1, 9, 0, 0);
+          // A day before the shot's moment, so the history reads as recent.
+          const now = screenshotNow()?.getTime() ?? SCREENSHOT_NOW_MS;
+          const baseTime = now - 86_400_000;
           const pendingEntries: QadaHistory[] = perEntry.map((count, index) => {
             // Space entries a few days apart so the list reads as real history.
             const createdAt = new Date(baseTime - index * 3 * 86_400_000).toISOString();
             return {
               id: index + 1,
               count,
-              type: "added",
-              status: "pending",
+              type: QADA_ENTRY_TYPE.ADDED,
+              status: QADA_ENTRY_STATUS.PENDING,
               notes: null,
               created_at: createdAt,
               updated_at: createdAt,
@@ -528,6 +625,7 @@ export const useQadaStore = create<QadaState>()(
             totalOriginal,
             pendingEntries,
             history: pendingEntries,
+            loaded: true,
             isLoading: false,
             hasError: false,
             errorMessage: "",
@@ -541,19 +639,10 @@ export const useQadaStore = create<QadaState>()(
           const state = get();
           return Math.max(0, state.totalMissed);
         },
-
-        /**
-         * Get completion percentage
-         */
-        getCompletionPercentage: () => {
-          const state = get();
-          if (state.totalOriginal === 0) return 0;
-          return Math.round((state.totalCompleted / state.totalOriginal) * 100);
-        },
       }),
       {
         name: "qada-storage",
-        storage: createJSONStorage(() => Storage),
+        storage: createJSONStorage(seededStoreStorage),
         partialize: (state) => ({
           totalMissed: state.totalMissed,
           totalCompleted: state.totalCompleted,
@@ -562,6 +651,7 @@ export const useQadaStore = create<QadaState>()(
           reminderDays: state.reminderDays,
           customDate: state.customDate,
           privacyMode: state.privacyMode,
+          reminderOffPending: state.reminderOffPending,
         }),
       }
     )

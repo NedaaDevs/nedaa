@@ -1,18 +1,21 @@
 import type { TFunction } from "i18next";
 import { Platform } from "react-native";
 
+import { RAMADAN_MONTH } from "@/constants/Hijri";
 import { PlatformType } from "@/enums/app";
 import { HijriNative, dateToInt, timeZonedNow } from "@/utils/date";
 import { upcomingImportantDays } from "@/utils/importantDays";
 import { sharedDb } from "@/services/db";
+import { syncAthkarSpans } from "@/services/widgetAthkarPeriods";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
 import { useLocationStore } from "@/stores/location";
 import { usePreferencesStore } from "@/stores/preferences";
 import { formatNumberToLocale } from "@/utils/number";
-import { refreshAllWidgets } from "../../modules/expo-widgets/src";
-import { reloadAllWidgets } from "../../modules/expo-widget/src";
+import { refreshAllWidgets } from "expo-widgets";
+import { reloadAllWidgets } from "expo-widget";
 import { AppLogger } from "@/utils/appLogger";
+import { widgetCity } from "@/services/widgetCity";
 
 const log = AppLogger.create("widgets");
 
@@ -44,20 +47,45 @@ export const buildImportantDaysPayload = (
     dateISO: iso(d.expectedGregorian),
   }));
 
+export type HijriDateParts = { day: number; month: number; year: number };
+
+// The parts let a widget in another language name the same day.
 export const buildHijriTodayPayload = (
   t: TFunction,
   timezone: string,
   hijriDaysOffset: number
-): { hijriLabel: string } => {
+): { hijriLabel: string; hijriDate: HijriDateParts } => {
   const raw = HijriNative.today(timezone);
   const today = hijriDaysOffset !== 0 ? HijriNative.addDays(raw, hijriDaysOffset) : raw;
-  return { hijriLabel: hijriLabelOf(t, today.day, today.month, today.year) };
+  return {
+    hijriLabel: hijriLabelOf(t, today.day, today.month, today.year),
+    hijriDate: { day: today.day, month: today.month, year: today.year },
+  };
 };
 
-// Writes Important Days + today's Hijri date + widget config into the DB the
-// Android widgets read. Routed through the app's shared serialized connection
-// (a second handle to nedaa.db NPEs mid-session). Widgets are decoration: any
-// failure here must never break the app.
+export type WidgetRamadan = { ramadanStartISO: string; ramadanLength: number };
+
+// The current Ramadan, or the next one outside it, in the user's Hijri calendar: the
+// same offset and Umm al-Qura math as Important Days, so the iOS widget's Ramadan days
+// match the app's.
+export const buildRamadanPayload = (args: {
+  timezone: string;
+  hijriDaysOffset: number;
+}): WidgetRamadan => {
+  const { timezone, hijriDaysOffset } = args;
+  const raw = HijriNative.today(timezone);
+  const today = hijriDaysOffset !== 0 ? HijriNative.addDays(raw, hijriDaysOffset) : raw;
+  const year = today.month <= RAMADAN_MONTH ? today.year : today.year + 1;
+  const g = HijriNative.toGregorian(year, RAMADAN_MONTH, 1);
+  // +1 offset ⇒ the user's 1 Ramadan is one Gregorian day earlier (see nextHijriOccurrence).
+  return {
+    ramadanStartISO: iso(new Date(g.year, g.month - 1, g.day - hijriDaysOffset)),
+    ramadanLength: HijriNative.getDaysInMonth(RAMADAN_MONTH, year),
+  };
+};
+
+// Writes Important Days, the Hijri date, the config and, on iOS, the athkar
+// spans over the shared connection (a second one NPEs); failures stay inside.
 export const syncWidgetPayloads = async (): Promise<void> => {
   // Android reads these tables from nedaa.db directly; iOS reads the same DB
   // via the App Group container (see getDirectory in services/db).
@@ -68,7 +96,9 @@ export const syncWidgetPayloads = async (): Promise<void> => {
     const timezone = useLocationStore.getState().locationDetails.timezone;
     const days = buildImportantDaysPayload(t, timezone, hijriDaysOffset);
     const h = buildHijriTodayPayload(t, timezone, hijriDaysOffset);
+    const ramadan = buildRamadanPayload({ timezone, hijriDaysOffset });
     const useWesternNumerals = usePreferencesStore.getState().useWesternNumerals ? 1 : 0;
+    const city = widgetCity(t);
 
     await sharedDb.run(async (db) => {
       await db.execAsync(
@@ -83,6 +113,9 @@ export const syncWidgetPayloads = async (): Promise<void> => {
         `ALTER TABLE widget_hijri_today ADD COLUMN dateInt INTEGER`,
         `ALTER TABLE widget_config ADD COLUMN timezone TEXT`,
         `ALTER TABLE widget_config ADD COLUMN hijriDaysOffset INTEGER`,
+        `ALTER TABLE widget_hijri_today ADD COLUMN ramadanStartISO TEXT`,
+        `ALTER TABLE widget_hijri_today ADD COLUMN ramadanLength INTEGER`,
+        `ALTER TABLE widget_config ADD COLUMN city TEXT`,
       ]) {
         await db.execAsync(alter).catch(() => {});
       }
@@ -97,21 +130,28 @@ export const syncWidgetPayloads = async (): Promise<void> => {
         }
         // The Gregorian date the label was computed for, so a widget waking after
         // midnight can tell the stored label is yesterday's and recompute instead.
+        // The Ramadan window lets the iOS widget count Ramadan days as the app does.
         await db.runAsync(
-          `INSERT OR REPLACE INTO widget_hijri_today (id, hijriLabel, dateInt) VALUES (1, ?, ?)`,
-          [h.hijriLabel, dateToInt(timeZonedNow(timezone))]
+          `INSERT OR REPLACE INTO widget_hijri_today (id, hijriLabel, dateInt, ramadanStartISO, ramadanLength) VALUES (1, ?, ?, ?, ?)`,
+          [
+            h.hijriLabel,
+            dateToInt(timeZonedNow(timezone)),
+            ramadan.ramadanStartISO,
+            ramadan.ramadanLength,
+          ]
         );
         // The numeral preference, so Kotlin-rendered digits match the in-app setting.
         // A widget takes its language from the device, so the config carries no locale.
         // Timezone and Hijri offset travel with the config so widgets key their "today"
         // off the user's location the way the app does, not off the device zone.
         await db.runAsync(
-          `INSERT OR REPLACE INTO widget_config (id, useWesternNumerals, timezone, hijriDaysOffset) VALUES (1, ?, ?, ?)`,
-          [useWesternNumerals, timezone, hijriDaysOffset]
+          `INSERT OR REPLACE INTO widget_config (id, useWesternNumerals, timezone, hijriDaysOffset, city) VALUES (1, ?, ?, ?, ?)`,
+          [useWesternNumerals, timezone, hijriDaysOffset, city]
         );
       });
     });
     if (Platform.OS === PlatformType.IOS) {
+      await syncAthkarSpans();
       reloadAllWidgets();
     } else {
       // The Android widgets read a file, not these tables. Resolved at call time

@@ -1,61 +1,11 @@
-import type { NitroHandlers } from "@/services/audio/nitroSession";
-
-const mockTrackPlayer = {
-  pause: jest.fn().mockResolvedValue(undefined),
-  play: jest.fn().mockResolvedValue(undefined),
-  playSong: jest.fn().mockResolvedValue(undefined),
-  setRepeatMode: jest.fn().mockResolvedValue(undefined),
-};
-
-const mockPlayerQueue = {
-  createPlaylist: jest.fn().mockResolvedValue("preview-playlist"),
-  addTracksToPlaylist: jest.fn().mockResolvedValue(undefined),
-  loadPlaylist: jest.fn().mockResolvedValue(undefined),
-  deletePlaylist: jest.fn().mockResolvedValue(undefined),
-};
-
-let mockOwner: string | null = null;
-let mockHandlers: NitroHandlers = {};
-const mockNitroSession = {
-  register: jest.fn((_owner: string, handlers: NitroHandlers) => {
-    mockHandlers = handlers;
-  }),
-  ensureStarted: jest.fn().mockResolvedValue(undefined),
-  acquire: jest.fn(async (owner: string) => {
-    mockOwner = owner;
-  }),
-  release: jest.fn((owner: string) => {
-    if (mockOwner === owner) mockOwner = null;
-  }),
-  owns: jest.fn((owner: string) => mockOwner === owner),
-};
-
 const mockAssetFromModule = jest.fn();
 
-jest.mock("react-native-nitro-player", () => ({
-  TrackPlayer: mockTrackPlayer,
-  PlayerQueue: mockPlayerQueue,
-}));
+jest.mock("@/services/audio/audioEngine", () =>
+  jest.requireActual("@/test-helpers/audioEngineFake")
+);
 
 jest.mock("expo-asset", () => ({
-  Asset: { fromModule: mockAssetFromModule },
-}));
-
-jest.mock("@/services/audio/nitroSession", () => ({
-  NITRO_STATE: {
-    PLAYING: "playing",
-    PAUSED: "paused",
-    STOPPED: "stopped",
-    BUFFERING: "buffering",
-  },
-  NITRO_REASON: {
-    USER_ACTION: "user_action",
-    SKIP: "skip",
-    END: "end",
-    ERROR: "error",
-    REPEAT: "repeat",
-  },
-  nitroSession: mockNitroSession,
+  Asset: { fromModule: (source: number) => mockAssetFromModule(source) },
 }));
 
 jest.mock("@/utils/appLogger", () => ({
@@ -64,11 +14,20 @@ jest.mock("@/utils/appLogger", () => ({
   },
 }));
 
-type PreviewPlayerModule = typeof import("@/services/audio/previewPlayer");
+/* eslint-disable import/first -- imports must follow jest.mock hoisting */
+import { AUDIO_CAUSE, AUDIO_OWNER, AUDIO_STATE } from "@/constants/AudioEngine";
+import { audioEngine } from "@/services/audio/audioEngine";
+import * as previewPlayer from "@/services/audio/previewPlayer";
+import { audioEngineFake } from "@/test-helpers/audioEngineFake";
+/* eslint-enable import/first */
 
-// CommonJS keeps the module load after Jest registers the native dependency mocks.
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const previewPlayer = require("@/services/audio/previewPlayer") as PreviewPlayerModule;
+const PREVIEW_URL = "https://example.com/preview.mp3";
+const OLDER_PLAY = 1;
+const NEWER_PLAY = 2;
+const PREVIEW_OWNER = "settings.athan";
+
+// Another service that takes the player from the preview.
+const quran = audioEngine.channel(AUDIO_OWNER.QURAN, {});
 
 const flushPromises = async (): Promise<void> => {
   await new Promise<void>((resolve) => setImmediate(resolve));
@@ -77,23 +36,14 @@ const flushPromises = async (): Promise<void> => {
 describe("previewPlayer", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockOwner = null;
-    mockTrackPlayer.pause.mockResolvedValue(undefined);
-    mockTrackPlayer.play.mockResolvedValue(undefined);
-    mockTrackPlayer.playSong.mockResolvedValue(undefined);
-    mockTrackPlayer.setRepeatMode.mockResolvedValue(undefined);
-    mockPlayerQueue.createPlaylist.mockResolvedValue("preview-playlist");
-    mockPlayerQueue.addTracksToPlaylist.mockResolvedValue(undefined);
-    mockPlayerQueue.loadPlaylist.mockResolvedValue(undefined);
-    mockPlayerQueue.deletePlaylist.mockResolvedValue(undefined);
-    mockNitroSession.ensureStarted.mockResolvedValue(undefined);
+    audioEngineFake.reset();
   });
 
   afterEach(async () => {
     await previewPlayer.stopPreview();
   });
 
-  it("extracts a bundled Metro asset and loads its local URI into Nitro", async () => {
+  it("extracts a bundled Metro asset and plays its local URI", async () => {
     const downloadedAsset = {
       localUri: "file:///cache/makkah_athan1.mp3",
       uri: "asset:///makkah_athan1.mp3",
@@ -109,22 +59,18 @@ describe("previewPlayer", () => {
 
     expect(mockAssetFromModule).toHaveBeenCalledWith(42);
     expect(asset.downloadAsync).toHaveBeenCalledTimes(1);
-    expect(mockNitroSession.acquire).toHaveBeenCalledWith("preview");
-    expect(mockPlayerQueue.addTracksToPlaylist).toHaveBeenCalledWith("preview-playlist", [
-      expect.objectContaining({
-        id: "preview-track",
-        url: "file:///cache/makkah_athan1.mp3",
-      }),
+    expect(audioEngine.current()).toBe(AUDIO_OWNER.PREVIEW);
+    expect(audioEngineFake.queue()?.tracks).toEqual([
+      expect.objectContaining({ url: "file:///cache/makkah_athan1.mp3" }),
     ]);
-    expect(mockTrackPlayer.playSong).toHaveBeenCalledWith("preview-track", "preview-playlist");
-    expect(mockTrackPlayer.play).toHaveBeenCalledTimes(1);
+    expect(audioEngineFake.commands).toEqual(["load", "repeat:off", "rate:1", "jump:0", "play"]);
   });
 
-  it("passes a custom sound URI directly to Nitro", async () => {
+  it("plays a custom sound URI as given", async () => {
     await previewPlayer.playPreview("content://sounds/custom.mp3");
 
     expect(mockAssetFromModule).not.toHaveBeenCalled();
-    expect(mockPlayerQueue.addTracksToPlaylist).toHaveBeenCalledWith("preview-playlist", [
+    expect(audioEngineFake.queue()?.tracks).toEqual([
       expect.objectContaining({ url: "content://sounds/custom.mp3" }),
     ]);
   });
@@ -132,18 +78,18 @@ describe("previewPlayer", () => {
   it("ignores stale end and progress events until the current preview reaches PLAYING", async () => {
     const listener = jest.fn();
     const unsubscribe = previewPlayer.addPreviewListener(listener);
-    await previewPlayer.playPreview("https://example.com/preview.mp3");
+    await previewPlayer.playPreview(PREVIEW_URL);
 
-    mockHandlers.onProgress?.(9, 10, false);
-    mockHandlers.onPlaybackStateChange?.("stopped", "end");
+    audioEngineFake.progress(9, 10);
+    audioEngineFake.state(AUDIO_STATE.STOPPED, AUDIO_CAUSE.END);
 
     expect(listener).not.toHaveBeenCalled();
-    expect(mockPlayerQueue.deletePlaylist).not.toHaveBeenCalled();
-    expect(mockNitroSession.release).not.toHaveBeenCalled();
+    expect(audioEngineFake.commands).not.toContain("clear");
+    expect(audioEngine.current()).toBe(AUDIO_OWNER.PREVIEW);
 
-    mockHandlers.onPlaybackStateChange?.("playing");
+    audioEngineFake.state(AUDIO_STATE.PLAYING);
     listener.mockClear();
-    mockHandlers.onProgress?.(2, 8, false);
+    audioEngineFake.progress(2, 8);
 
     expect(listener).toHaveBeenCalledTimes(1);
     expect(listener).toHaveBeenLastCalledWith({
@@ -155,16 +101,16 @@ describe("previewPlayer", () => {
     unsubscribe();
   });
 
-  it("emits natural completion once as an edge and tears down the preview owner", async () => {
+  it("emits natural completion once as an edge and lets the player go", async () => {
     const listener = jest.fn();
     const unsubscribe = previewPlayer.addPreviewListener(listener);
-    await previewPlayer.playPreview("https://example.com/preview.mp3");
-    mockHandlers.onPlaybackStateChange?.("playing");
-    mockHandlers.onProgress?.(7, 7, false);
+    await previewPlayer.playPreview(PREVIEW_URL);
+    audioEngineFake.state(AUDIO_STATE.PLAYING);
+    audioEngineFake.progress(7, 7);
     listener.mockClear();
 
-    mockHandlers.onPlaybackStateChange?.("stopped", "end");
-    mockHandlers.onPlaybackStateChange?.("stopped", "end");
+    audioEngineFake.state(AUDIO_STATE.STOPPED, AUDIO_CAUSE.END);
+    audioEngineFake.state(AUDIO_STATE.STOPPED, AUDIO_CAUSE.END);
     await flushPromises();
 
     expect(listener).toHaveBeenCalledTimes(1);
@@ -174,32 +120,95 @@ describe("previewPlayer", () => {
       currentTime: 7,
       duration: 7,
     });
-    expect(mockPlayerQueue.deletePlaylist).toHaveBeenCalledWith("preview-playlist");
-    expect(mockNitroSession.release).toHaveBeenCalledWith("preview");
+    expect(audioEngineFake.commands).toContain("clear");
+    expect(audioEngine.current()).toBeNull();
     unsubscribe();
   });
 
-  it("stops and releases only the preview-owned player", async () => {
-    await previewPlayer.playPreview("https://example.com/preview.mp3");
+  it("names the play that finished", async () => {
+    const listener = jest.fn();
+    const unsubscribe = previewPlayer.addPreviewListener(listener);
+    await previewPlayer.playPreview(PREVIEW_URL, OLDER_PLAY);
+    audioEngineFake.state(AUDIO_STATE.PLAYING);
 
-    await previewPlayer.stopPreview();
+    audioEngineFake.state(AUDIO_STATE.STOPPED, AUDIO_CAUSE.END);
 
-    expect(mockTrackPlayer.pause).toHaveBeenCalledTimes(1);
-    expect(mockPlayerQueue.deletePlaylist).toHaveBeenCalledWith("preview-playlist");
-    expect(mockNitroSession.release).toHaveBeenCalledWith("preview");
-
-    mockOwner = "quran";
-    mockTrackPlayer.pause.mockClear();
-    await previewPlayer.stopPreview();
-    expect(mockTrackPlayer.pause).not.toHaveBeenCalled();
+    expect(listener).toHaveBeenLastCalledWith(
+      expect.objectContaining({ didJustFinish: true, playId: OLDER_PLAY })
+    );
+    unsubscribe();
   });
 
-  it("deletes its playlist when another Nitro owner evicts it", async () => {
-    await previewPlayer.playPreview("https://example.com/preview.mp3");
+  it("keeps a newer preview loaded when an older one ends during its load", async () => {
+    await previewPlayer.playPreview(PREVIEW_URL, OLDER_PLAY);
+    audioEngineFake.state(AUDIO_STATE.PLAYING);
+    const grant = audioEngineFake.hold("acquire");
+    const newer = previewPlayer.playPreview(PREVIEW_URL, NEWER_PLAY);
+    await flushPromises();
 
-    await mockHandlers.onEvict?.();
+    audioEngineFake.state(AUDIO_STATE.STOPPED, AUDIO_CAUSE.END);
+    grant();
+    await newer;
+    await flushPromises();
 
-    expect(mockPlayerQueue.deletePlaylist).toHaveBeenCalledWith("preview-playlist");
-    expect(mockNitroSession.release).toHaveBeenCalledWith("preview");
+    // The newer load deletes the older queue; nothing clears after it.
+    const { commands } = audioEngineFake;
+    expect(commands).toContain("load");
+    expect(commands.slice(commands.lastIndexOf("load"))).not.toContain("clear");
+    expect(audioEngineFake.queue()).not.toBeNull();
+    expect(audioEngine.current()).toBe(AUDIO_OWNER.PREVIEW);
+  });
+
+  it("stops and lets go only of a player the preview owns", async () => {
+    await previewPlayer.playPreview(PREVIEW_URL);
+
+    await previewPlayer.stopPreview();
+
+    expect(audioEngineFake.commands.slice(-2)).toEqual(["pause", "clear"]);
+    expect(audioEngine.current()).toBeNull();
+
+    await quran.acquire();
+    audioEngineFake.commands.length = 0;
+    await previewPlayer.stopPreview();
+    expect(audioEngineFake.commands).toEqual([]);
+    expect(audioEngine.current()).toBe(AUDIO_OWNER.QURAN);
+  });
+
+  it("clears its queue when another owner takes the player", async () => {
+    await previewPlayer.playPreview(PREVIEW_URL);
+
+    await quran.acquire();
+
+    expect(audioEngineFake.commands).toContain("clear");
+    expect(audioEngine.current()).toBe(AUDIO_OWNER.QURAN);
+  });
+
+  it("reports the play finished when another owner takes the player", async () => {
+    const listener = jest.fn();
+    const unsubscribe = previewPlayer.addPreviewListener(listener);
+    await previewPlayer.playPreview(PREVIEW_URL, OLDER_PLAY);
+    audioEngineFake.state(AUDIO_STATE.PLAYING);
+    listener.mockClear();
+
+    await quran.acquire();
+
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenCalledWith(
+      expect.objectContaining({ playing: false, didJustFinish: true, playId: OLDER_PLAY })
+    );
+    unsubscribe();
+  });
+
+  // Athkar or Quran audio takes the player through an eviction.
+  it("clears the sound preview when another owner takes the player", async () => {
+    const { soundPreviewManager } =
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      require("@/utils/sound") as typeof import("@/utils/sound");
+    await soundPreviewManager.playSource(PREVIEW_OWNER, PREVIEW_URL);
+    audioEngineFake.state(AUDIO_STATE.PLAYING);
+
+    await quran.acquire();
+
+    expect(soundPreviewManager.isCurrentlyPlaying()).toBe(false);
   });
 });

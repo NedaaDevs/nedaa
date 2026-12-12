@@ -9,18 +9,43 @@ import java.io.File
 import java.util.Calendar
 import java.util.TimeZone
 
-data class SnapshotConfig(val useWesternNumerals: Boolean, val timezone: String, val hijriDaysOffset: Int)
+data class SnapshotConfig(
+    val useWesternNumerals: Boolean,
+    val timezone: String,
+    val hijriDaysOffset: Int,
+    /** The app language the snapshot text is written in. */
+    val language: String? = null,
+)
 data class SnapshotDay(val date: Int, val timings: JSONObject, val otherTimings: JSONObject)
 data class SnapshotPrayerTimes(val timezone: String, val days: List<SnapshotDay>)
-data class SnapshotHijriToday(val date: Int, val hijriLabel: String)
+/** Today's Hijri date as the app shows it; the parts are 0 in an older snapshot. */
+data class SnapshotHijriToday(
+    val date: Int,
+    val hijriLabel: String,
+    val day: Int = 0,
+    val month: Int = 0,
+    val year: Int = 0,
+)
+/** The current Ramadan, or the next one outside it, as the app counts it. */
+data class SnapshotRamadan(val startISO: String, val length: Int)
 data class SnapshotImportantDay(val id: String, val name: String, val hijriLabel: String, val dateISO: String)
 data class SnapshotSession(val completed: Int, val total: Int, val completedAt: String?)
 data class SnapshotStreak(val current: Int, val longest: Int)
+
+internal const val ATHKAR_SESSION_MORNING = "morning"
+internal const val ATHKAR_SESSION_EVENING = "evening"
+
+/** One stretch of an athkar period, credited to [day]; [until] is not part of it. */
+data class AthkarSpan(val from: Long, val until: Long, val period: String, val day: Int)
 data class SnapshotAthkar(
     val date: Int,
     val morning: SnapshotSession,
     val evening: SnapshotSession,
     val streak: SnapshotStreak,
+    /** The day the counts belong to; a snapshot from before this field carries [date]. */
+    val creditedDay: Int = date,
+    /** The periods the app worked out from its stored times, in order. */
+    val periods: List<AthkarSpan> = emptyList(),
 )
 data class SnapshotQada(val date: Int, val totalMissed: Int, val totalCompleted: Int, val completedToday: Int)
 
@@ -34,8 +59,11 @@ data class Snapshot(
     val prayerTimes: SnapshotPrayerTimes?,
     val hijriToday: SnapshotHijriToday?,
     val importantDays: List<SnapshotImportantDay>?,
+    val ramadan: SnapshotRamadan?,
     val athkar: SnapshotAthkar?,
     val qada: SnapshotQada?,
+    /** The place the times are for, as the app names it; null when unknown. */
+    val city: String?,
 )
 
 /**
@@ -76,6 +104,7 @@ object WidgetSnapshot {
                     useWesternNumerals = it.optBoolean("useWesternNumerals", false),
                     timezone = it.optString("timezone", ""),
                     hijriDaysOffset = it.optInt("hijriDaysOffset", 0),
+                    language = it.optString("language", "").ifEmpty { null },
                 )
             },
             prayerTimes = root.optJSONObject("prayerTimes")?.let { p ->
@@ -88,7 +117,17 @@ object WidgetSnapshot {
                 )
             },
             hijriToday = root.optJSONObject("hijriToday")?.let {
-                SnapshotHijriToday(it.optInt("date", 0), it.optString("hijriLabel", ""))
+                SnapshotHijriToday(
+                    it.optInt("date", 0),
+                    it.optString("hijriLabel", ""),
+                    it.optInt("day", 0),
+                    it.optInt("month", 0),
+                    it.optInt("year", 0),
+                )
+            },
+            ramadan = root.optJSONObject("ramadan")?.let {
+                SnapshotRamadan(it.optString("ramadanStartISO", ""), it.optInt("ramadanLength", 0))
+                    .takeIf { r -> r.startISO.isNotBlank() && r.length > 0 }
             },
             importantDays = root.optJSONArray("importantDays")?.let { arr ->
                 objects(arr).map {
@@ -107,6 +146,8 @@ object WidgetSnapshot {
                     morning = session(a.optJSONObject("morning")),
                     evening = session(a.optJSONObject("evening")),
                     streak = SnapshotStreak(streak?.optInt("current", 0) ?: 0, streak?.optInt("longest", 0) ?: 0),
+                    creditedDay = a.optInt("creditedDay", a.optInt("date", 0)),
+                    periods = objects(a.optJSONArray("periods")).mapNotNull(::athkarSpan),
                 )
             },
             qada = root.optJSONObject("qada")?.let {
@@ -117,6 +158,7 @@ object WidgetSnapshot {
                     it.optInt("completedToday", 0),
                 )
             },
+            city = root.optString("city", "").takeIf { it.isNotBlank() },
         )
     }
 
@@ -124,6 +166,18 @@ object WidgetSnapshot {
     internal fun dateIntFor(nowMillis: Long, tz: TimeZone): Int {
         val c = Calendar.getInstance(tz).apply { timeInMillis = nowMillis }
         return c.get(Calendar.YEAR) * 10000 + (c.get(Calendar.MONTH) + 1) * 100 + c.get(Calendar.DAY_OF_MONTH)
+    }
+
+    private val ATHKAR_SESSIONS = setOf(ATHKAR_SESSION_MORNING, ATHKAR_SESSION_EVENING)
+
+    internal fun athkarSpan(o: JSONObject): AthkarSpan? {
+        val from = o.optLong("from", -1)
+        val until = o.optLong("until", -1)
+        val period = o.optString("period", "")
+        val day = o.optInt("day", 0)
+        // An unknown period or a missing day would draw the wrong session; drop the span.
+        if (from < 0 || until <= from || period !in ATHKAR_SESSIONS || day <= 0) return null
+        return AthkarSpan(from, until, period, day)
     }
 
     private fun objects(arr: JSONArray?): List<JSONObject> =

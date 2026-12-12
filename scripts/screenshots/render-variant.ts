@@ -2,7 +2,9 @@ import { chromium, type Browser, type Page } from "playwright";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { DeviceSpec } from "./device-matrix.ts";
+import { AppLocale } from "@/enums/app";
+import { CHROME, type Canvas, type Platform } from "./devices.ts";
+import { TEXT_DIRECTION, textDirection, type CaptionLocale } from "./locales.ts";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 
@@ -20,14 +22,14 @@ export const FONT_FACES = `
   @font-face { font-family: 'JetBrains Mono'; font-weight: 500; src: url('data:font/ttf;base64,${fontBase64("JetBrainsMono-500.ttf")}') format('truetype'); }
 `;
 
-export type Variant = "hero" | "fajr" | "athkar" | "honest" | "plate" | "frame";
+export type Variant = "hero" | "fajr" | "athkar" | "honest" | "plate";
 
 export type RenderInput = {
   rawPng?: Buffer;
-  rawPngs?: { en: Buffer; ar: Buffer };
+  rawPngs?: Record<CaptionLocale, Buffer>;
   screen: string;
-  locale: "en" | "ar";
-  device: DeviceSpec;
+  locale: CaptionLocale;
+  device: Canvas;
   variant: Variant;
   theme?: "light" | "dark";
 };
@@ -38,7 +40,7 @@ type BilingualCopy = {
   lede: string;
 };
 
-const BILINGUAL_COPY: Record<"en" | "ar", BilingualCopy> = {
+const BILINGUAL_COPY: Record<CaptionLocale, BilingualCopy> = {
   en: {
     headlineLine1: "Athkar,",
     headlineLine2Italic: "in your tongue.",
@@ -62,7 +64,7 @@ type HeroCopy = {
   footnote?: string;
 };
 
-const HERO_COPY: Record<"en" | "ar", Record<string, HeroCopy>> = {
+const HERO_COPY: Record<CaptionLocale, Record<string, HeroCopy>> = {
   en: {
     "prayer-times": {
       headlineLine1: "The call to prayer,",
@@ -112,7 +114,7 @@ const HERO_COPY: Record<"en" | "ar", Record<string, HeroCopy>> = {
   },
   ar: {
     "prayer-times": {
-      headlineLine1: "نداء الصلاة،",
+      headlineLine1: "نِداء الصلاة،",
       headlineLine2Italic: "بتصميمٍ يليق به.",
     },
     athkar: {
@@ -160,7 +162,7 @@ const HERO_COPY: Record<"en" | "ar", Record<string, HeroCopy>> = {
 };
 
 // iOS reliable alarms need iOS 26.1+ (AlarmKit); soften + footnote the claim.
-const HERO_COPY_IOS_OVERRIDE: Partial<Record<"en" | "ar", Record<string, HeroCopy>>> = {
+const HERO_COPY_IOS_OVERRIDE: Partial<Record<CaptionLocale, Record<string, HeroCopy>>> = {
   en: {
     "reliable-alarms": {
       headlineLine1: "An alarm that wakes you,",
@@ -193,19 +195,30 @@ const pngAspect = (png: Buffer): number => {
   return png.readUInt32BE(20) / png.readUInt32BE(16);
 };
 
+/**
+ * Arabic is cursive and carries diacritics: negative tracking overlaps the letter
+ * joins, and a synthetic oblique has no form in the script. Leading is set per
+ * renderer, since each has its own Latin baseline, but Arabic always needs 1.3+.
+ */
+const scriptMetrics = (isAr: boolean) => ({
+  tracking: isAr ? "normal" : "-0.03em",
+  accentStyle: isAr ? "normal" : "italic",
+});
+
 function heroHtml(opts: {
   rawPngBase64: string;
   rawAspect: number;
   copy: HeroCopy;
-  device: DeviceSpec;
-  locale: "en" | "ar";
+  device: Canvas;
+  locale: CaptionLocale;
 }): string {
   const { copy, device, locale, rawPngBase64, rawAspect } = opts;
-  const isAr = locale === "ar";
-  const dir = isAr ? "rtl" : "ltr";
+  const isAr = locale === AppLocale.AR;
+  const dir = textDirection(locale);
   const fontFamily = isAr ? "IBM Plex Sans Arabic" : "Asap";
+  const { tracking, accentStyle } = scriptMetrics(isAr);
   const isAndroid = device.platform === "android";
-  const isTablet = device.chrome === "ipad";
+  const isTablet = device.chrome === CHROME.TABLET;
   const line2Below = copy.line2Below === true;
   const W = device.width;
   const H = device.height;
@@ -311,13 +324,13 @@ function heroHtml(opts: {
     font-family: '${fontFamily}', system-ui, sans-serif;
     font-weight: 700;
     font-size: ${headlineSize}px;
-    letter-spacing: -0.03em;
-    line-height: 1.0;
+    letter-spacing: ${tracking};
+    line-height: ${isAr ? "1.3" : "1.0"};
     color: #0F2C44;
     margin: 0;
     text-wrap: balance;
   }
-  .italic-accent { font-style: italic; font-weight: 700; color: #1C5D85; }
+  .italic-accent { font-style: ${accentStyle}; font-weight: 700; color: #1C5D85; }
   .stage {
     flex: 1;
     display: flex;
@@ -337,7 +350,7 @@ function heroHtml(opts: {
   }
   .caption {
     font-family: '${fontFamily}', system-ui, sans-serif;
-    font-style: italic;
+    font-style: ${accentStyle};
     font-weight: 700;
     font-size: ${captionSize}px;
     color: #1C5D85;
@@ -462,7 +475,7 @@ export async function closeBrowser(): Promise<void> {
 type PromiseRow = { key: string; body: string };
 
 const PROMISES_COPY: Record<
-  "en" | "ar",
+  CaptionLocale,
   { headlineLine1: string; headlineLine1Italic: string; headlineLine2: string; rows: PromiseRow[] }
 > = {
   en: {
@@ -484,17 +497,18 @@ const PROMISES_COPY: Record<
       { key: "بلا إعلانات", body: "العبادة ليست لوحة إعلانات." },
       { key: "بلا حسابات", body: "بلا تسجيل، ولا بريد، ولا كلمة مرور." },
       { key: "بلا تتبّع", body: "لا أنظمة تتبّع خارجية. لا نعرف من أنت." },
-      { key: "مفتوح المصدر", body: "github.com/NedaaDevs/nedaa. اقرأ كلّ سطر." },
+      { key: "مفتوح المصدر", body: "اقرأ كلّ سطر على github.com/NedaaDevs/nedaa" },
     ],
   },
 };
 
-function promisesHtml(opts: { device: DeviceSpec; locale: "en" | "ar" }): string {
+function promisesHtml(opts: { device: Canvas; locale: CaptionLocale }): string {
   const { device, locale } = opts;
   const copy = PROMISES_COPY[locale];
-  const isAr = locale === "ar";
-  const dir = isAr ? "rtl" : "ltr";
+  const isAr = locale === AppLocale.AR;
+  const dir = textDirection(locale);
   const fontFamily = isAr ? "IBM Plex Sans Arabic" : "Asap";
+  const { tracking, accentStyle } = scriptMetrics(isAr);
   const W = device.width;
   const H = device.height;
 
@@ -562,13 +576,13 @@ function promisesHtml(opts: { device: DeviceSpec; locale: "en" | "ar" }): string
     font-family: '${fontFamily}', system-ui, sans-serif;
     font-weight: 700;
     font-size: ${headlineSize}px;
-    letter-spacing: -0.03em;
-    line-height: 1.0;
+    letter-spacing: ${tracking};
+    line-height: ${isAr ? "1.3" : "1.0"};
     color: #0F2C44;
     margin: 0;
     text-wrap: balance;
   }
-  .italic-accent { font-style: italic; font-weight: 700; color: #1C5D85; }
+  .italic-accent { font-style: ${accentStyle}; font-weight: 700; color: #1C5D85; }
   .promises {
     flex: 1;
     display: flex;
@@ -599,15 +613,15 @@ function promisesHtml(opts: { device: DeviceSpec; locale: "en" | "ar" }): string
     font-size: ${keySize}px;
     font-weight: 700;
     color: #0F2C44;
-    letter-spacing: -0.015em;
-    line-height: 1.0;
+    letter-spacing: ${isAr ? "normal" : "-0.015em"};
+    line-height: ${isAr ? "1.3" : "1.0"};
   }
   .body {
     font-family: '${fontFamily}', system-ui, sans-serif;
     font-size: ${bodySize}px;
     color: #4B5563;
     margin-top: ${Math.round(H * 0.006)}px;
-    line-height: 1.3;
+    line-height: ${isAr ? "1.55" : "1.3"};
   }
 </style>
 </head>
@@ -631,13 +645,14 @@ function bilingualHtml(opts: {
   enPngBase64: string;
   arPngBase64: string;
   copy: BilingualCopy;
-  device: DeviceSpec;
-  locale: "en" | "ar";
+  device: Canvas;
+  locale: CaptionLocale;
 }): string {
   const { copy, device, locale, enPngBase64, arPngBase64 } = opts;
-  const isAr = locale === "ar";
-  const dir = isAr ? "rtl" : "ltr";
+  const isAr = locale === AppLocale.AR;
+  const dir = textDirection(locale);
   const fontFamily = isAr ? "IBM Plex Sans Arabic" : "Asap";
+  const { tracking, accentStyle } = scriptMetrics(isAr);
   const FRAME_W = 520;
   const FRAME_ASPECT = 19.5 / 9;
   const FRAME_H = FRAME_W * FRAME_ASPECT;
@@ -649,8 +664,9 @@ function bilingualHtml(opts: {
   const INNER_RADIUS = FRAME_RADIUS - FRAME_W * 0.02;
   const GAP = 60;
   // In RTL locale we visually mirror so the locale-matching phone leads.
-  const leftPng = isAr ? arPngBase64 : enPngBase64;
-  const rightPng = isAr ? enPngBase64 : arPngBase64;
+  const isRtl = dir === TEXT_DIRECTION.RTL;
+  const leftPng = isRtl ? arPngBase64 : enPngBase64;
+  const rightPng = isRtl ? enPngBase64 : arPngBase64;
 
   const phoneMarkup = (pngBase64: string, extraClass = "") => `
     <div class="phone-wrap ${extraClass}">
@@ -699,14 +715,14 @@ function bilingualHtml(opts: {
     font-family: '${fontFamily}', system-ui, sans-serif;
     font-weight: 700;
     font-size: ${isAr ? 140 : 156}px;
-    letter-spacing: -0.03em;
-    line-height: 0.96;
+    letter-spacing: ${tracking};
+    line-height: ${isAr ? "1.3" : "0.96"};
     color: #0F2C44;
     margin: 0;
     text-wrap: balance;
   }
   .italic-accent {
-    font-style: italic;
+    font-style: ${accentStyle};
     font-weight: 700;
     color: #1C5D85;
   }
@@ -810,7 +826,7 @@ function frameCanvasSize(): { width: number; height: number } {
   };
 }
 
-function frameHtml(opts: { rawPngBase64: string; platform: DeviceSpec["platform"] }): string {
+function frameHtml(opts: { rawPngBase64: string; platform: Platform }): string {
   const { rawPngBase64, platform } = opts;
   const isAndroid = platform === "android";
   const ASPECT = 19.5 / 9;
@@ -893,12 +909,6 @@ export async function renderVariant(input: RenderInput): Promise<Buffer> {
       device: input.device,
       locale: input.locale,
     });
-  } else if (input.variant === "frame") {
-    if (!input.rawPng) throw new Error('Variant "frame" requires rawPng.');
-    html = frameHtml({
-      rawPngBase64: input.rawPng.toString("base64"),
-      platform: input.device.platform,
-    });
   } else if (input.variant === "honest") {
     html = promisesHtml({ device: input.device, locale: input.locale });
   } else if (input.variant === "athkar") {
@@ -916,19 +926,31 @@ export async function renderVariant(input: RenderInput): Promise<Buffer> {
     throw new Error(`Variant ${input.variant} not yet implemented.`);
   }
 
-  // Frame-only is a transparent, tightly-cropped device; store cells fill the
-  // full marketing canvas.
-  const isFrame = input.variant === "frame";
-  const viewport = isFrame
-    ? frameCanvasSize()
-    : { width: input.device.width, height: input.device.height };
+  return shoot(html, { width: input.device.width, height: input.device.height });
+}
 
+// A framed device on a transparent page, cropped tight, for the website. It
+// carries no copy, so it takes a capture in any locale.
+export const renderFrame = (rawPng: Buffer, platform: Platform): Promise<Buffer> =>
+  shoot(frameHtml({ rawPngBase64: rawPng.toString("base64"), platform }), frameCanvasSize(), {
+    transparent: true,
+  });
+
+const shoot = async (
+  html: string,
+  viewport: { width: number; height: number },
+  opts: { transparent?: boolean } = {}
+): Promise<Buffer> => {
   const browser = await getBrowser();
   const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1 });
   const page: Page = await ctx.newPage();
   await page.setContent(html, { waitUntil: "domcontentloaded" });
   await page.evaluate(() => document.fonts.ready);
-  const buf = await page.screenshot({ type: "png", fullPage: false, omitBackground: isFrame });
+  const buf = await page.screenshot({
+    type: "png",
+    fullPage: false,
+    omitBackground: opts.transparent ?? false,
+  });
   await ctx.close();
   return buf;
-}
+};

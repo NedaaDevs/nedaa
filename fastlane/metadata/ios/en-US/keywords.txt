@@ -1,1 +1,1 @@
-adhan,hajj,muslim,qibla,ramadan,dua,hijri,islamic,widget,umrah,iftar,suhoor,dhikr,mushaf,surah,salah
+adhan,azan,muslim,qibla,ramadan,dua,hijri,islamic,widget,umrah,iftar,suhoor,dhikr,mushaf,surah,salah

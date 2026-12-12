@@ -1,7 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
   <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
   <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+  <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" tools:node="remove"/>
   <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" tools:node="remove"/>
+  <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" tools:node="remove"/>
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" tools:node="remove"/>
   <uses-permission android:name="android.permission.INTERNET"/>
   <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
@@ -22,12 +24,14 @@
       <data android:scheme="https"/>
     </intent>
   </queries>
-  <application android:name=".MainApplication" android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:allowBackup="true" android:theme="@style/AppTheme" android:supportsRtl="true" android:enableOnBackInvokedCallback="false">
+  <application android:name=".MainApplication" android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:allowBackup="true" android:fullBackupContent="@xml/backup_rules" android:dataExtractionRules="@xml/data_extraction_rules" android:theme="@style/AppTheme" android:supportsRtl="true" android:enableOnBackInvokedCallback="false">
     <meta-data android:name="${firebaseMessagingMetadataPrefix}default_notification_color" android:resource="@color/notification_icon_color"/>
     <meta-data android:name="${firebaseMessagingMetadataPrefix}default_notification_icon" android:resource="@drawable/notification_icon"/>
     <meta-data android:name="expo.modules.notifications.default_notification_color" android:resource="@color/notification_icon_color"/>
     <meta-data android:name="expo.modules.notifications.default_notification_icon" android:resource="@drawable/notification_icon"/>
     <meta-data android:name="expo.modules.updates.ENABLED" android:value="false"/>
+    <!-- The audio player builds without Cast: drop its Cast options entry. -->
+    <meta-data android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME" tools:node="remove"/>
     <meta-data android:name="expo.modules.updates.ENABLE_BSDIFF_PATCH_SUPPORT" android:value="true"/>
     <meta-data android:name="expo.modules.updates.EXPO_UPDATES_CHECK_ON_LAUNCH" android:value="ALWAYS"/>
     <meta-data android:name="expo.modules.updates.EXPO_UPDATES_LAUNCH_WAIT_MS" android:value="0"/>
@@ -48,10 +52,19 @@
     <receiver android:name=".widgets.common.WidgetSystemReceiver" android:exported="false">
       <intent-filter>
         <action android:name="android.intent.action.BOOT_COMPLETED"/>
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
         <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
         <action android:name="android.intent.action.TIME_SET"/>
         <action android:name="android.intent.action.LOCALE_CHANGED"/>
       </intent-filter>
+    </receiver>
+    <receiver android:name=".widgets.prayer.PrayerEdgeReceiver" android:exported="false"/>
+    <receiver android:name=".widgets.prayer.PrayerTimesReceiver" android:exported="true" android:label="@string/widget_prayer_name">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+        <action android:name="dev.nedaa.android.ACTION_UPDATE_PRAYER_WIDGET"/>
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/prayer_times_widget_info"/>
     </receiver>
     <receiver android:name=".widgets.prayer.PrayerTimesReceiverSmall" android:exported="true" android:label="@string/widget_prayer_times_small_name">
       <intent-filter>
@@ -80,7 +93,7 @@
       </intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/prayer_athkar_widget_info"/>
     </receiver>
-    <receiver android:name=".widgets.athkar.AthkarReceiver" android:exported="true" android:label="@string/widget_athkar_name">
+    <receiver android:name=".widgets.athkar.AthkarReceiver" android:exported="true" android:label="@string/widget_athkar">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
       </intent-filter>
@@ -92,7 +105,7 @@
       </intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/athkar_widget_medium_info"/>
     </receiver>
-    <receiver android:name=".widgets.qada.QadaReceiver" android:exported="true" android:label="@string/widget_qada_name">
+    <receiver android:name=".widgets.qada.QadaReceiver" android:exported="true" android:label="@string/widget_qada">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
       </intent-filter>
@@ -116,7 +129,7 @@
       </intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/suhoor_iftar_widget_info"/>
     </receiver>
-    <receiver android:name=".widgets.hijri.HijriDateReceiver" android:exported="true" android:label="@string/widget_hijri_date_name">
+    <receiver android:name=".widgets.hijri.HijriDateReceiver" android:exported="true" android:label="@string/widget_hijri_name">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
       </intent-filter>

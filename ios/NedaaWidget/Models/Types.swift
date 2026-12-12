@@ -13,6 +13,14 @@ struct PrayerData: Decodable, Hashable, Identifiable {
     var id: String { "\(name)-\(date.timeIntervalSince1970)" }
     var name: String
     let date: Date
+
+    /// The name Imsak's entries carry; it has no row of its own.
+    static let imsakName = "imsak"
+
+    func isSame(as other: PrayerData?) -> Bool {
+        guard let other = other else { return false }
+        return self.name == other.name && self.date == other.date
+    }
 }
 
 /// Prayer timings structure for database storage
@@ -202,9 +210,16 @@ func prayerTimelineRelevance(
 
 /// Utility class for date operations
 class DateUtils {
-    /// Converts a date to YYYYMMDD integer format
+    /// The city's day as yyyyMMdd, as the app keys Athkar days; the phone's
+    /// zone only when no city zone is stored.
+    static func cityDayInt(_ date: Date, zoneID: String) -> Int {
+        dateToInt(date, in: TimeZone(identifier: zoneID) ?? .current)
+    }
+
+    /// Converts a date to YYYYMMDD integer format, Gregorian always:
+    /// the app writes Gregorian keys whatever the phone's calendar.
     static func dateToInt(_ date: Date, in timeZone: TimeZone) -> Int {
-        var calendar = Calendar.current
+        var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         let components = calendar.dateComponents([.year, .month, .day], from: date)
         return (components.year ?? 0) * 10000 + (components.month ?? 0) * 100
@@ -240,11 +255,10 @@ struct QadaFastData {
     }
 }
 
-/// Summary of Qada fasts with today's progress
+/// Qada fasts missed and made up.
 struct QadaSummary {
     let totalMissed: Int
     let totalCompleted: Int
-    let todayCompleted: Int
 
     var totalFasts: Int {
         totalMissed + totalCompleted
@@ -278,6 +292,25 @@ struct AthkarProgressData {
     }
 }
 
+/// What the Qada widget shows. The app cannot know what someone owes, so
+/// nothing recorded asks for the days rather than saying none are owed.
+enum QadaWidgetState: Equatable {
+    case counting, done, empty
+
+    static func of(remaining: Int, completed: Int) -> QadaWidgetState {
+        if remaining > 0 { return .counting }
+        return completed > 0 ? .done : .empty
+    }
+}
+
+/// One session's items today: how many are done of how many.
+struct AthkarSessionCount {
+    var done = 0
+    var total = 0
+
+    var progress: Double { total > 0 ? Double(done) / Double(total) : 0 }
+}
+
 /// Complete summary of athkar data for widgets
 struct AthkarSummary {
     let morningCompleted: Bool
@@ -286,6 +319,9 @@ struct AthkarSummary {
     let longestStreak: Int
     let totalItems: Int
     let completedItems: Int
+    /// Today's items per session: done of total.
+    var morning = AthkarSessionCount()
+    var evening = AthkarSessionCount()
 
     var bothCompleted: Bool {
         morningCompleted && eveningCompleted

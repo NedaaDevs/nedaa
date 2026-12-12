@@ -12,7 +12,7 @@ class WidgetSnapshotTest {
         {
           "version": 1,
           "writtenAt": 1788700633236,
-          "config": { "useWesternNumerals": true, "timezone": "Asia/Riyadh", "hijriDaysOffset": -1 },
+          "config": { "useWesternNumerals": true, "timezone": "Asia/Riyadh", "hijriDaysOffset": -1, "language": "ar" },
           "prayerTimes": {
             "timezone": "Asia/Riyadh",
             "days": [
@@ -20,7 +20,8 @@ class WidgetSnapshotTest {
               { "date": 20260907, "timings": { "fajr": "2026-09-07T04:31:00+03:00" }, "otherTimings": {} }
             ]
           },
-          "hijriToday": { "date": 20260906, "hijriLabel": "14 Rabi I 1448" },
+          "hijriToday": { "date": 20260906, "hijriLabel": "14 Rabi I 1448", "day": 14, "month": 3, "year": 1448 },
+          "ramadan": { "ramadanStartISO": "2027-02-08", "ramadanLength": 29 },
           "importantDays": [ { "id": "eid", "name": "Eid", "hijriLabel": "1 Shawwal", "dateISO": "2026-09-20" } ],
           "athkar": {
             "date": 20260906,
@@ -28,7 +29,8 @@ class WidgetSnapshotTest {
             "evening": { "completed": 0, "total": 22, "completedAt": null },
             "streak": { "current": 5, "longest": 12 }
           },
-          "qada": { "date": 20260906, "totalMissed": 30, "totalCompleted": 12, "completedToday": 1 }
+          "qada": { "date": 20260906, "totalMissed": 30, "totalCompleted": 12, "completedToday": 1 },
+          "city": "Riyadh"
         }
     """.trimIndent()
 
@@ -38,16 +40,64 @@ class WidgetSnapshotTest {
         assertNotNull(s)
         s!!
         assertEquals(1788700633236L, s.writtenAt)
-        assertEquals(SnapshotConfig(true, "Asia/Riyadh", -1), s.config)
+        assertEquals(SnapshotConfig(true, "Asia/Riyadh", -1, "ar"), s.config)
         assertEquals("Asia/Riyadh", s.prayerTimes!!.timezone)
         assertEquals(listOf(20260906, 20260907), s.prayerTimes!!.days.map { it.date })
         assertEquals("2026-09-06T04:30:00+03:00", s.prayerTimes!!.days[0].timings.getString("fajr"))
-        assertEquals(SnapshotHijriToday(20260906, "14 Rabi I 1448"), s.hijriToday)
+        assertEquals(SnapshotHijriToday(20260906, "14 Rabi I 1448", 14, 3, 1448), s.hijriToday)
         assertEquals(listOf(SnapshotImportantDay("eid", "Eid", "1 Shawwal", "2026-09-20")), s.importantDays)
         assertEquals(SnapshotSession(22, 22, "2026-09-06T04:10:00.000Z"), s.athkar!!.morning)
         assertEquals(SnapshotSession(0, 22, null), s.athkar!!.evening)
         assertEquals(SnapshotStreak(5, 12), s.athkar!!.streak)
+        // A snapshot without the period fields credits its calendar day and has no spans.
+        assertEquals(20260906, s.athkar!!.creditedDay)
+        assertEquals(emptyList<AthkarSpan>(), s.athkar!!.periods)
         assertEquals(SnapshotQada(20260906, 30, 12, 1), s.qada)
+        assertEquals("Riyadh", s.city)
+        assertEquals(SnapshotRamadan("2027-02-08", 29), s.ramadan)
+    }
+
+    @Test
+    fun `reads the athkar credited day and periods, skipping a broken span, an unknown period or a missing day`() {
+        val s = WidgetSnapshot.parse(
+            """
+            { "version": ${WidgetSnapshot.VERSION}, "writtenAt": 1, "athkar": {
+                "date": 20261210, "creditedDay": 20261209,
+                "morning": {}, "evening": {}, "streak": {},
+                "periods": [
+                  { "from": 100, "until": 200, "period": "evening", "day": 20261209 },
+                  { "from": 300, "until": 300, "period": "morning", "day": 20261210 },
+                  { "from": 150, "until": 250, "period": "night", "day": 20261210 },
+                  { "from": 150, "until": 250, "period": "", "day": 20261210 },
+                  { "from": 150, "until": 250, "period": "morning" },
+                  { "from": 150, "until": 250, "period": "evening", "day": 0 },
+                  { "from": 200, "until": 400, "period": "morning", "day": 20261210 }
+                ]
+            } }
+            """.trimIndent()
+        )!!
+        assertEquals(20261209, s.athkar!!.creditedDay)
+        assertEquals(
+            listOf(
+                AthkarSpan(100, 200, ATHKAR_SESSION_EVENING, 20261209),
+                AthkarSpan(200, 400, ATHKAR_SESSION_MORNING, 20261210),
+            ),
+            s.athkar!!.periods,
+        )
+    }
+
+    @Test
+    fun `a missing or empty Ramadan window reads as none`() {
+        assertNull(WidgetSnapshot.parse("""{ "version": 1 }""")!!.ramadan)
+        assertNull(WidgetSnapshot.parse("""{ "version": 1, "ramadan": null }""")!!.ramadan)
+        val empty = """{ "version": 1, "ramadan": { "ramadanStartISO": "", "ramadanLength": 0 } }"""
+        assertNull(WidgetSnapshot.parse(empty)!!.ramadan)
+    }
+
+    @Test
+    fun `a snapshot without a city reads as no city`() {
+        assertNull(WidgetSnapshot.parse("""{ "version": 1 }""")!!.city)
+        assertNull(WidgetSnapshot.parse("""{ "version": 1, "city": "" }""")!!.city)
     }
 
     @Test

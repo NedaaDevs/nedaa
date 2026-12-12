@@ -5,8 +5,10 @@ import { VStack } from "@/components/ui/vstack";
 import { Text } from "@/components/ui/text";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import TopBar from "@/components/TopBar";
-import { Background } from "@/components/ui/background";
+import { ScreenHeader } from "@/components/ui/screen-header";
+import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { DEBUG_SCREEN } from "@/constants/DebugScreens";
+import { OpaqueBackground } from "@/components/ui/background";
 
 import { PlatformType } from "@/enums/app";
 import { ExpoDiagnosticsModule } from "../../../modules/expo-diagnostics/src";
@@ -24,8 +26,11 @@ const DiagnosticsDebugScreen = () => {
   const isIOS = Platform.OS === PlatformType.IOS;
 
   return (
-    <Background>
-      <TopBar title="Diagnostics Debug" href="/settings" backOnClick />
+    <OpaqueBackground>
+      <ScreenHeader
+        title={DEBUG_SCREEN.DIAGNOSTICS.label}
+        back={{ fallback: BACK_DESTINATION.SETTINGS_ABOUT }}
+      />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -47,7 +52,7 @@ const DiagnosticsDebugScreen = () => {
               </Text>
 
               <Button
-                variant={armed ? "outline" : "solid"}
+                intent={armed ? "outline" : "primary"}
                 onPress={() => setArmed((v) => !v)}
                 accessibilityRole="button"
                 accessibilityLabel={armed ? "Disarm crash triggers" : "Arm crash triggers"}>
@@ -93,7 +98,7 @@ const DiagnosticsDebugScreen = () => {
           </Card>
         </VStack>
       </ScrollView>
-    </Background>
+    </OpaqueBackground>
   );
 };
 

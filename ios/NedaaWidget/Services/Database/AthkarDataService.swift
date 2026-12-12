@@ -22,7 +22,7 @@ class AthkarDataService {
 
     /// Gets today's athkar completion status (morning and evening)
     /// - Returns: AthkarCompletionData with completion status
-    func getTodayCompletion() -> AthkarCompletionData? {
+    func getTodayCompletion(today: Int) -> AthkarCompletionData? {
         var attempt = 0
         var result: AthkarCompletionData? = nil
 
@@ -32,7 +32,7 @@ class AthkarDataService {
                 Thread.sleep(forTimeInterval: retryDelay * Double(attempt))
             }
 
-            result = fetchTodayCompletion()
+            result = fetchTodayCompletion(today: today)
             attempt += 1
         }
 
@@ -98,8 +98,7 @@ class AthkarDataService {
 
     /// Gets today's athkar progress (completed items)
     /// - Returns: AthkarProgressData with item counts
-    func getTodayProgress() -> AthkarProgressData? {
-        let todayDate = getTodayDateInt()
+    func getTodayProgress(today todayDate: Int) -> AthkarProgressData? {
 
         do {
             try openDB()
@@ -141,12 +140,15 @@ class AthkarDataService {
         }
     }
 
-    /// Gets complete athkar summary for widgets
-    /// - Returns: AthkarSummary with all relevant data
-    func getAthkarSummary() -> AthkarSummary {
-        let completion = getTodayCompletion()
+    /// The athkar summary for the city's day (yyyyMMdd) the period credits;
+    /// today when nil.
+    func getAthkarSummary(day: Int? = nil) -> AthkarSummary {
+        // The city's zone is read once, for every query of the summary.
+        let today = day ?? getTodayDateInt()
+        let completion = getTodayCompletion(today: today)
         let streak = getStreakData()
-        let progress = getTodayProgress()
+        let progress = getTodayProgress(today: today)
+        let sessions = getTodaySessions(today: today)
 
         return AthkarSummary(
             morningCompleted: completion?.morningCompleted ?? false,
@@ -154,15 +156,55 @@ class AthkarDataService {
             currentStreak: streak?.currentStreak ?? 0,
             longestStreak: streak?.longestStreak ?? 0,
             totalItems: progress?.totalItems ?? 0,
-            completedItems: progress?.completedItems ?? 0
+            completedItems: progress?.completedItems ?? 0,
+            morning: sessions?.morning ?? AthkarSessionCount(),
+            evening: sessions?.evening ?? AthkarSessionCount()
         )
+    }
+
+    /// Today's items split by session; an item's id ends in its session.
+    func getTodaySessions(today: Int) -> (morning: AthkarSessionCount, evening: AthkarSessionCount)? {
+        do {
+            try openDB()
+            defer { closeDB() }
+
+            var statement: OpaquePointer?
+            defer { sqlite3_finalize(statement) }
+            let query = """
+                SELECT thikr_id LIKE '%-evening' AS evening,
+                       COUNT(*),
+                       SUM(CASE WHEN current_count >= total_count THEN 1 ELSE 0 END)
+                FROM \(athkarDailyItemsTable)
+                WHERE date = ?
+                GROUP BY evening
+                """
+            guard sqlite3_prepare_v2(db, query, -1, &statement, nil) == SQLITE_OK else {
+                let errmsg = String(cString: sqlite3_errmsg(db)!)
+                Logger.database("Error preparing session query: \(errmsg)", level: .error)
+                return nil
+            }
+            sqlite3_bind_int(statement, 1, Int32(today))
+
+            var morning = AthkarSessionCount()
+            var evening = AthkarSessionCount()
+            while sqlite3_step(statement) == SQLITE_ROW {
+                let count = AthkarSessionCount(
+                    done: Int(sqlite3_column_int(statement, 2)),
+                    total: Int(sqlite3_column_int(statement, 1))
+                )
+                if sqlite3_column_int(statement, 0) == 1 { evening = count } else { morning = count }
+            }
+            return (morning, evening)
+        } catch {
+            Logger.database("Error fetching session data: \(error.localizedDescription)", level: .error)
+            return nil
+        }
     }
 
     // MARK: - Private Methods
 
     /// Fetches today's completion status from the database
-    private func fetchTodayCompletion() -> AthkarCompletionData? {
-        let todayDate = getTodayDateInt()
+    private func fetchTodayCompletion(today todayDate: Int) -> AthkarCompletionData? {
 
         do {
             try openDB()
@@ -261,14 +303,11 @@ class AthkarDataService {
         db = nil
     }
 
-    /// Gets today's date as an integer in YYYYMMDD format
+    /// Today in the city, the day the app writes Athkar progress under.
     private func getTodayDateInt() -> Int {
-        let calendar = Calendar.current
-        let now = Date()
-        let year = calendar.component(.year, from: now)
-        let month = calendar.component(.month, from: now)
-        let day = calendar.component(.day, from: now)
-        return year * 10000 + month * 100 + day
+        let city = DatabaseService()
+        city.getTimezone()
+        return DateUtils.cityDayInt(Date(), zoneID: city.timeZone)
     }
 }
 

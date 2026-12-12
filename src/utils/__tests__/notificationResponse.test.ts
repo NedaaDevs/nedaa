@@ -1,8 +1,10 @@
 import type * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 
-import { NOTIFICATION_TYPE } from "@/constants/Notification";
+import { ATHKAR_TYPE } from "@/constants/Athkar";
+import { ATHKAR_REMINDER_DATA_TYPE, NOTIFICATION_TYPE } from "@/constants/Notification";
 import { PlatformType } from "@/enums/app";
+import { athkarPeriodHref } from "@/utils/athkarPeriod";
 import { handleNotificationResponse } from "@/utils/notificationResponse";
 
 const mockNavigate = jest.fn();
@@ -11,7 +13,10 @@ jest.mock("expo-router", () => ({
 }));
 
 const mockStopAthan = jest.fn();
-jest.mock("expo-alarm", () => ({ stopAthan: () => mockStopAthan() }));
+jest.mock("expo-alarm", () => ({
+  ...jest.requireActual("expo-alarm"),
+  stopAthan: () => mockStopAthan(),
+}));
 
 const mockOpenSurah = jest.fn();
 jest.mock("@/utils/notificationDeepLink", () => ({
@@ -52,6 +57,19 @@ describe("handleNotificationResponse", () => {
     handleNotificationResponse(tapOn({ type: NOTIFICATION_TYPE.ATHKAR, screen: ATHKAR_SCREEN }));
 
     expect(mockNavigate).toHaveBeenCalledWith(ATHKAR_SCREEN);
+  });
+
+  it("opens the period an Athkar reminder names, marked by its delivery", () => {
+    handleNotificationResponse(
+      tapOn(
+        { type: ATHKAR_REMINDER_DATA_TYPE, athkarType: ATHKAR_TYPE.EVENING, screen: ATHKAR_SCREEN },
+        "evening"
+      )
+    );
+
+    expect(mockNavigate).toHaveBeenCalledWith(
+      athkarPeriodHref(ATHKAR_TYPE.EVENING, `evening@${FIRST_DELIVERY}`)
+    );
   });
 
   it("opens the Quran tab and the reminder's surah", () => {

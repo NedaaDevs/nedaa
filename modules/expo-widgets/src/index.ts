@@ -3,6 +3,7 @@ import { requireOptionalNativeModule, Platform } from "expo-modules-core";
 const NativeModule = requireOptionalNativeModule("ExpoWidgets");
 
 export type WidgetType =
+  | "prayer"
   | "prayer_small"
   | "prayer_medium"
   | "prayer_large"
@@ -65,6 +66,18 @@ export function requestDisableBatteryOptimization(): boolean {
 export const isPersistentNotificationEnabled = (): boolean => {
   if (Platform.OS !== "android" || !NativeModule) return false;
   return NativeModule.isPersistentNotificationEnabled();
+};
+
+// Whether the prayer widget shows its countdown near a prayer. On unless the user turned it off.
+export const isShowTimerEnabled = (): boolean => {
+  if (Platform.OS !== "android" || !NativeModule) return true;
+  return NativeModule.isShowTimerEnabled();
+};
+
+// Stores the choice and redraws the placed prayer widgets. Resolves false when it was not saved.
+export const setShowTimerEnabled = async (enabled: boolean): Promise<boolean> => {
+  if (Platform.OS !== "android" || !NativeModule) return false;
+  return NativeModule.setShowTimerEnabled(enabled);
 };
 
 // Resolves false when the system will not show the notification, so the caller can undo the

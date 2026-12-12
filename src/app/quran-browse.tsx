@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView } from "react-native";
-import { XStack, YStack } from "tamagui";
+import { getTokenValue, XStack, YStack } from "tamagui";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -21,8 +21,16 @@ import { useRTL } from "@/contexts/RTLContext";
 import { RevelationPlace } from "@/enums/quran";
 import { Segmented } from "@/components/quran/settings/SettingsControls";
 import type { SurahMeta } from "@/types/quran";
+import { touchBox, touchFloor, touchPad } from "@/components/ui/pressable/touchPad";
 
 type BrowseTab = "surah" | "juz" | "hizb" | "page";
+
+/** The search clear mark's drawn size. */
+const CLEAR_ICON = 16;
+/** The gap between the search field's parts. */
+const FIELD_GAP = "$2";
+/** The search field's side padding. */
+const FIELD_PAD = "$3";
 
 // Full-page browse + search: surah / juz / hizb / page navigation plus general
 // search (surah names + verse full-text via FTS). Embeddable content (no frame)
@@ -110,6 +118,13 @@ export const BrowseIndex = ({
       : "";
   };
 
+  // With the clear mark shown, the field ends where its grown box starts and
+  // the card's end padding holds the box.
+  const clearGrowth = touchPad(CLEAR_ICON).padding;
+  const clearShown = query.length > 0;
+  const clearGap = Math.max(0, clearGrowth - getTokenValue(FIELD_GAP, "space"));
+  const cardEnd = Math.max(clearGrowth, getTokenValue(FIELD_PAD, "space"));
+
   return (
     <YStack flex={1}>
       {/* Search */}
@@ -117,11 +132,12 @@ export const BrowseIndex = ({
         <Card
           flex={1}
           alignItems="center"
-          gap="$2"
+          gap={FIELD_GAP}
           flexDirection="row"
           borderWidth={1}
           borderColor="$borderColor"
-          paddingHorizontal="$3"
+          paddingHorizontal={FIELD_PAD}
+          paddingEnd={clearShown ? cardEnd : FIELD_PAD}
           height={44}>
           <Search color={chrome.subtleText} size={18} />
           <Input
@@ -133,14 +149,15 @@ export const BrowseIndex = ({
             backgroundColor="transparent"
             paddingHorizontal="$0"
             autoCapitalize="none"
+            marginEnd={clearShown ? clearGap : 0}
           />
-          {query.length > 0 && (
+          {clearShown && (
             <Pressable
               onPress={() => setQuery("")}
               accessibilityRole="button"
               accessibilityLabel={t("common.clear")}
-              hitSlop={8}>
-              <X color={chrome.subtleText} size={16} />
+              style={touchPad(CLEAR_ICON)}>
+              <X color={chrome.subtleText} size={CLEAR_ICON} />
             </Pressable>
           )}
         </Card>
@@ -196,7 +213,7 @@ export const BrowseIndex = ({
                 accessibilityRole="button"
                 accessibilityState={{ disabled: !pageValid }}
                 accessibilityLabel={t("quran.goto.go")}
-                style={{ width: "100%" }}>
+                style={{ width: "100%", ...touchFloor() }}>
                 <YStack
                   backgroundColor={pageValid ? chrome.accent : chrome.progressTrack}
                   height={48}
@@ -204,7 +221,10 @@ export const BrowseIndex = ({
                   alignItems="center"
                   justifyContent="center"
                   opacity={pageValid ? 1 : 0.6}>
-                  <Text color="#fff" fontWeight="700" fontSize={15}>
+                  <Text
+                    color={pageValid ? chrome.onAccent : chrome.subtleText}
+                    fontWeight="700"
+                    fontSize={15}>
                     {t("quran.goto.go")}
                   </Text>
                 </YStack>
@@ -349,7 +369,8 @@ const SurahRow = ({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={localizedSurahName(surah.number)}>
+      accessibilityLabel={localizedSurahName(surah.number)}
+      style={touchFloor()}>
       <XStack
         alignItems="center"
         gap="$3"
@@ -378,8 +399,7 @@ const SurahRow = ({
           </Text>
           <Text fontSize={12} color={chrome.subtleText}>
             {t("quran.goto.page")} {formatNumberToLocale(String(surah.pageStart))} ·{" "}
-            {t("quran.surah.ayahCount", { n: formatNumberToLocale(String(surah.ayahCount)) })} ·{" "}
-            {place}
+            {t("quran.surah.ayahCount", { count: surah.ayahCount })} · {place}
           </Text>
         </YStack>
       </XStack>
@@ -407,7 +427,8 @@ const DivisionRow = ({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${title} · ${subtitle}`}>
+      accessibilityLabel={`${title} · ${subtitle}`}
+      style={touchFloor()}>
       <Card
         alignItems="center"
         gap="$3"
@@ -458,7 +479,8 @@ const VerseRow = ({
   <Pressable
     onPress={onPress}
     accessibilityRole="button"
-    accessibilityLabel={`${localizedSurahName(hit.surahNumber)} ${hit.ayahNumber}`}>
+    accessibilityLabel={`${localizedSurahName(hit.surahNumber)} ${hit.ayahNumber}`}
+    style={touchFloor()}>
     <YStack gap="$1.5" paddingVertical="$3" borderBottomWidth={1} borderColor="$borderColor">
       <XStack alignItems="center" justifyContent="space-between">
         <Text
@@ -474,9 +496,9 @@ const VerseRow = ({
       </XStack>
       <Text
         numberOfLines={2}
+        fontSize={18}
+        lineHeight={32}
         style={{
-          fontSize: 18,
-          lineHeight: 32,
           writingDirection: "rtl",
           textAlign: "right",
           fontFamily: QURAN_FONT_FAMILY,
@@ -510,8 +532,7 @@ const QuranBrowseScreen = () => {
           onPress={() => router.back()}
           accessibilityRole="button"
           accessibilityLabel={t("common.back")}
-          hitSlop={8}
-          style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>
+          style={touchBox(36)}>
           <BackIcon color={chrome.accent} size={24} />
         </Pressable>
       </XStack>

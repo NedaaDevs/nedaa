@@ -19,11 +19,11 @@ export type PlayerState = (typeof PLAYER_STATE)[keyof typeof PLAYER_STATE];
 // Download status
 export type DownloadStatus = "pending" | "downloading" | "complete" | "failed";
 
-// Reciter catalog entry (from API) — UNCHANGED
+// Reciter catalog entry (from API). The API also sends an `avatar` photo URL;
+// the app leaves it unread, since every reciter shows a letter mark.
 export type ReciterCatalogEntry = {
   id: string;
   name: Record<string, string>;
-  avatar: string;
   type: "clips" | "session" | "hybrid";
   totalSize: number;
   thikrCount: number;
@@ -85,16 +85,12 @@ export type AthkarAudioState = {
   playbackMode: PlaybackMode;
   selectedReciterId: string | null;
   repeatLimit: RepeatLimit;
-  comfortMode: boolean;
   onboardingCompleted: boolean;
   playbackRate: number;
 
   // High-frequency playback data (stays separate to avoid excessive re-renders)
   position: number;
   duration: number;
-
-  // UI state
-  showBottomSheet: boolean;
 
   // Download state (runtime)
   downloads: Record<string, DownloadStatus>;
@@ -107,13 +103,11 @@ export type AthkarAudioActions = {
   // High-frequency playback data setters
   setPosition: (position: number) => void;
   setDuration: (duration: number) => void;
-  setShowBottomSheet: (show: boolean) => void;
 
   // Settings
   setPlaybackMode: (mode: PlaybackMode) => void;
   selectReciter: (id: string) => void;
   setRepeatLimit: (limit: RepeatLimit) => void;
-  toggleComfortMode: () => void;
   setOnboardingCompleted: (completed: boolean) => void;
   setPlaybackRate: (rate: number) => void;
 

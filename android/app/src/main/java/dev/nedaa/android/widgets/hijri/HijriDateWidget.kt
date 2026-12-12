@@ -1,47 +1,31 @@
 package dev.nedaa.android.widgets.hijri
 
-// Registration (manifest receiver entry, "hijri_date" pin key, settings entry,
-// widget_hijri_date_name string) is owned by the controller task, not this file.
-
 import android.content.Context
-import android.content.Intent
 import android.icu.text.DateFormat
 import android.icu.util.IslamicCalendar
 import android.util.Log
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
-import androidx.glance.GlanceModifier
-import androidx.glance.GlanceTheme
-import androidx.glance.action.clickable
+import androidx.glance.LocalSize
 import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
-import androidx.glance.appwidget.action.actionStartActivity
-import androidx.glance.appwidget.cornerRadius
-import androidx.glance.LocalState
 import androidx.glance.appwidget.provideContent
-import androidx.glance.appwidget.updateAll
-import androidx.glance.background
-import androidx.glance.layout.Alignment
-import androidx.glance.layout.Box
-import androidx.glance.layout.Column
-import androidx.glance.layout.fillMaxSize
-import androidx.glance.layout.padding
-import androidx.glance.text.FontWeight
-import androidx.glance.text.Text
-import androidx.glance.text.TextStyle
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import dev.nedaa.android.widgets.common.WidgetSnapshot
 import dev.nedaa.android.widgets.common.NedaaWidgetTheme
+import dev.nedaa.android.widgets.common.Occasions
+import dev.nedaa.android.widgets.common.SkyRedraw
+import dev.nedaa.android.widgets.common.SnapshotHijriToday
 import dev.nedaa.android.widgets.common.WidgetBoundaries
 import dev.nedaa.android.widgets.common.WidgetConfig
-import dev.nedaa.android.widgets.common.WidgetSizes
+import dev.nedaa.android.widgets.common.WidgetLanguage
+import dev.nedaa.android.widgets.common.WidgetPlacement
+import dev.nedaa.android.widgets.common.WidgetReceiver
+import dev.nedaa.android.widgets.common.WidgetRedraw
+import dev.nedaa.android.widgets.common.WidgetSnapshot
+import dev.nedaa.android.widgets.common.redrawStamp
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -49,18 +33,42 @@ import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
-/** The Hijri label JS computed for today, from the widget snapshot. */
+/** The Hijri date JS computed for today, from the widget snapshot. */
 class HijriTodayService(private val context: Context) {
 
     /**
-     * The stored label, or null when it was computed for a different day.
+     * The stored date, or null when it was computed for a different day.
      *
      * JS writes the snapshot only when the app runs. A widget waking after midnight would
      * otherwise show yesterday's Hijri date beside today's Gregorian one, so a stale entry
      * falls through to the on-device computation.
      */
-    fun get(todayDateInt: Int): String? =
-        WidgetSnapshot.load(context)?.hijriToday?.takeIf { it.date == todayDateInt }?.hijriLabel
+    fun get(todayDateInt: Int): SnapshotHijriToday? =
+        WidgetSnapshot.load(context)?.hijriToday?.takeIf { it.date == todayDateInt }
+}
+
+/** The app's Hijri date: its label, else its parts [named], else [onDevice]. */
+// The device's Hijri table can be a day off the app's, so it comes last.
+internal fun pickHijriLabel(
+    today: SnapshotHijriToday?,
+    sameLanguage: (String) -> String?,
+    named: (day: Int, month: Int, year: Int) -> String,
+    onDevice: () -> String,
+): String {
+    today?.let { sameLanguage(it.hijriLabel) }?.let { return it }
+    today?.takeIf { it.day in 1..30 && it.month in 1..12 && it.year > 0 }
+        ?.let { return named(it.day, it.month, it.year) }
+    return onDevice()
+}
+
+/** "14 Rabi I 1448" with ICU's month name in [locale]. */
+private fun hijriLabelFromParts(day: Int, month: Int, year: Int, locale: Locale): String {
+    val calendar = IslamicCalendar().apply {
+        calculationType = IslamicCalendar.CalculationType.ISLAMIC_UMALQURA
+        set(year, month - 1, 1)
+    }
+    val monthName = DateFormat.getPatternInstance(calendar, "MMMM", locale).format(calendar.time)
+    return "$day $monthName $year"
 }
 
 /**
@@ -84,82 +92,58 @@ private fun computeHijriLabelFallback(locale: Locale, zone: TimeZone, daysOffset
     return "$day $monthName $year"
 }
 
-/** Today's Hijri date at a glance (1x1, resizable to 2x1). */
+/** Today's Hijri date in the configured zone, from the snapshot or computed. */
+internal fun hijriTodayLabel(context: Context, config: WidgetConfig): String {
+    val today = Calendar.getInstance(config.timezone).let {
+        it.get(Calendar.YEAR) * 10000 + (it.get(Calendar.MONTH) + 1) * 100 + it.get(Calendar.DAY_OF_MONTH)
+    }
+    return pickHijriLabel(
+        HijriTodayService(context).get(today),
+        sameLanguage = config::snapshotText,
+        named = { d, m, y -> config.localizeNumber(hijriLabelFromParts(d, m, y, config.locale)) },
+        onDevice = {
+            config.localizeNumber(computeHijriLabelFallback(config.locale, config.timezone, config.hijriDaysOffset))
+        },
+    )
+}
+
+/** Today's Hijri date and the coming occasions: from 2x1 up to 4x2. */
 class HijriDateWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Responsive(setOf(WidgetSizes.COMPACT))
+
+    override val sizeMode = SizeMode.Responsive(HijriLayout.sizes)
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
-            // Observe update events here so the data reads rerun in a warm session.
-            LocalState.current
-            // Loaded per composition: a warm session recomposes without re-entering
-            // provideGlance, so values read out here would redraw stale.
+            val now = WidgetRedraw.drawnAt(redrawStamp(), System.currentTimeMillis())
             val config = WidgetConfig.get(context)
-            // hijriLabel from the DB is a JS-computed payload already localized to the app's
-            // locale/numerals; the on-device fallback is the only Kotlin-computed case that
-            // needs config applied here.
-            val todayDateInt = Calendar.getInstance(config.timezone).let {
-                it.get(Calendar.YEAR) * 10000 + (it.get(Calendar.MONTH) + 1) * 100 +
-                    it.get(Calendar.DAY_OF_MONTH)
-            }
-            val hijriLabel = HijriTodayService(context).get(todayDateInt)
-                ?: config.localizeNumber(
-                    computeHijriLabelFallback(config.locale, config.timezone, config.hijriDaysOffset)
-                )
-            val gregorianLabel = config.localizeNumber(
-                SimpleDateFormat("d MMM yyyy", config.locale)
-                    .apply { timeZone = config.timezone }
-                    .format(Date())
+            val local = config.localized(context)
+            val data = HijriWidgetData(
+                label = hijriTodayLabel(local, config),
+                weekday = format(config, "EEEE", now),
+                gregorian = config.localizeNumber(format(config, "d MMMM yyyy", now)),
+                occasions = Occasions.upcoming(local, config, OCCASIONS, now),
+                phase = SkyRedraw.phase(context, now),
             )
-
-            NedaaWidgetTheme {
-                Box(
-                    modifier = GlanceModifier
-                        .fillMaxSize()
-                        .background(GlanceTheme.colors.background)
-                        .cornerRadius(16.dp)
-                        .clickable(actionStartActivity(launchIntent(context)))
-                        .padding(8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    HijriDateContent(hijriLabel, gregorianLabel)
+            val size = LocalSize.current
+            WidgetLanguage(config) {
+                NedaaWidgetTheme {
+                    HijriWidgetContent(data, HijriLayout.forSize(size.width.value, size.height.value), config)
                 }
             }
         }
     }
-}
 
-private fun launchIntent(context: Context): Intent =
-    context.packageManager.getLaunchIntentForPackage(context.packageName) ?: Intent()
+    private fun format(config: WidgetConfig, pattern: String, now: Long): String =
+        SimpleDateFormat(pattern, config.locale).apply { timeZone = config.timezone }.format(Date(now))
 
-@Composable
-private fun HijriDateContent(hijriLabel: String, gregorianLabel: String) {
-    Column(
-        modifier = GlanceModifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = hijriLabel,
-            style = TextStyle(
-                color = GlanceTheme.colors.onBackground,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold
-            ),
-            maxLines = 2
-        )
-        Text(
-            text = gregorianLabel,
-            style = TextStyle(
-                color = GlanceTheme.colors.onSurfaceVariant,
-                fontSize = 11.sp
-            ),
-            maxLines = 1
-        )
+    private companion object {
+        // Enough rows to find Ramadan.
+        const val OCCASIONS = 10
     }
 }
 
-class HijriDateReceiver : GlanceAppWidgetReceiver() {
+/** The Hijri widget; its subclass keeps Islamic Occasions widgets from 2.x bound. */
+open class HijriDateReceiver : WidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = HijriDateWidget()
 
     override fun onEnabled(context: Context) {
@@ -169,10 +153,14 @@ class HijriDateReceiver : GlanceAppWidgetReceiver() {
 
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
-        HijriDateWorker.cancelUpdates(context)
+        // Every Hijri receiver shares this chain.
+        if (!WidgetPlacement.has(context, WidgetPlacement.Family.HIJRI_DATE)) HijriDateWorker.cancelUpdates(context)
     }
+
+    override fun redraw(context: Context) = HijriDateWorker.scheduleUpdate(context)
 }
 
+/** Redraws the Hijri widget at each sky change and at midnight. */
 class HijriDateWorker(
     private val context: Context,
     params: WorkerParameters
@@ -182,32 +170,29 @@ class HijriDateWorker(
         private const val TAG = "HijriDateWorker"
         private const val WORK_NAME = "hijri_date_widget_update"
 
+        // The Islamic Occasions chain this one replaces.
+        private const val LEGACY_WORK_NAME = "important_days_widget_update"
+
         fun scheduleUpdate(context: Context, delayMillis: Long = 0) {
             val workRequest = OneTimeWorkRequestBuilder<HijriDateWorker>()
                 .setInitialDelay(delayMillis, TimeUnit.MILLISECONDS)
                 .build()
-
             WorkManager.getInstance(context)
-                .enqueueUniqueWork(
-                    WORK_NAME,
-                    ExistingWorkPolicy.REPLACE,
-                    workRequest
-                )
-
-            Log.d(TAG, "Scheduled widget update in ${delayMillis / 1000}s (${delayMillis / 60000}min)")
+                .enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.REPLACE, workRequest)
         }
 
         fun cancelUpdates(context: Context) {
             WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
-            Log.d(TAG, "Canceled widget updates")
         }
     }
 
     override suspend fun doWork(): Result {
         return try {
-            HijriDateWidget().updateAll(context)
-            val now = System.currentTimeMillis()
-            scheduleUpdate(context, WidgetBoundaries.nextMidnight(now, TimeZone.getDefault()) - now)
+            WorkManager.getInstance(context).cancelUniqueWork(LEGACY_WORK_NAME)
+            val wait = WidgetBoundaries.redrawThenWait(System::currentTimeMillis, { WidgetRedraw.all(context, HijriDateWidget(), it) }) {
+                it + SkyRedraw.delay(context, WidgetConfig.get(context), it)
+            }
+            scheduleUpdate(context, wait)
             Result.success()
         } catch (e: Exception) {
             Log.e(TAG, "Error updating widget", e)

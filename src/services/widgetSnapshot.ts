@@ -1,4 +1,4 @@
-import { addDays } from "date-fns";
+import { addDays, subDays } from "date-fns";
 import { toZonedTime } from "date-fns-tz";
 import { Platform } from "react-native";
 
@@ -7,8 +7,14 @@ import i18n from "@/localization/i18n";
 import { AthkarDB } from "@/services/athkar-db";
 import { PrayerTimesDB } from "@/services/db";
 import { QadaDB } from "@/services/qada-db";
-import { buildHijriTodayPayload, buildImportantDaysPayload } from "@/services/widgetPayloads";
+import { widgetCity } from "@/services/widgetCity";
 import {
+  buildHijriTodayPayload,
+  buildImportantDaysPayload,
+  buildRamadanPayload,
+} from "@/services/widgetPayloads";
+import {
+  athkarDayAt,
   buildWidgetSnapshot,
   todayUtcBounds,
   writeSnapshotFile,
@@ -19,7 +25,7 @@ import { usePreferencesStore } from "@/stores/preferences";
 import { useQadaStore } from "@/stores/qada";
 import { AppLogger } from "@/utils/appLogger";
 import { dateToInt } from "@/utils/date";
-import { refreshAllWidgets } from "../../modules/expo-widgets/src";
+import { refreshAllWidgets } from "expo-widgets";
 
 import type { WidgetSnapshotInputs } from "@/services/widgetSnapshotFile";
 
@@ -35,25 +41,33 @@ const gatherSnapshotInputs = async (): Promise<WidgetSnapshotInputs> => {
   const timezone = useLocationStore.getState().locationDetails.timezone;
   const useWesternNumerals = usePreferencesStore.getState().useWesternNumerals;
   const zonedNow = toZonedTime(nowMs, timezone);
-  const today = dateToInt(zonedNow);
 
+  // Yesterday too: before today's Fajr the athkar period is yesterday's evening.
   const prayerDays = await PrayerTimesDB.getPrayerTimesByDateRange(
-    today,
+    dateToInt(subDays(zonedNow, 1)),
     dateToInt(addDays(zonedNow, 2))
   );
-  const athkar = await AthkarDB.getWidgetSnapshotData(today);
+  // The counts of the day the current period credits, which is yesterday before Fajr.
+  const athkar = await AthkarDB.getWidgetSnapshotData(athkarDayAt(nowMs, prayerDays, timezone));
   const { startIso, endIso } = todayUtcBounds(nowMs, timezone);
   const qadaCompletedToday = await QadaDB.getCompletedCountBetween(startIso, endIso);
   const { totalMissed, totalCompleted } = useQadaStore.getState();
+  const hijri = buildHijriTodayPayload(t, timezone, hijriDaysOffset);
 
   return {
     nowMs,
     timezone,
     hijriDaysOffset,
     useWesternNumerals,
+    // The text below is written in the app's language.
+    language: i18n.language,
+    // The place the stored times belong to, as the app names it.
+    city: widgetCity(t),
     prayerDays,
-    hijriLabel: buildHijriTodayPayload(t, timezone, hijriDaysOffset).hijriLabel,
+    hijriLabel: hijri.hijriLabel,
+    hijriDate: hijri.hijriDate,
     importantDays: buildImportantDaysPayload(t, timezone, hijriDaysOffset),
+    ramadan: buildRamadanPayload({ timezone, hijriDaysOffset }),
     athkar,
     qadaTotals: { totalMissed, totalCompleted },
     qadaCompletedToday,

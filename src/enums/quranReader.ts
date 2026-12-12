@@ -1,0 +1,67 @@
+import type { DivisionKind, OrnamentKind } from "@quran.ws/qvp-react-native";
+
+// Which reader the Quran tab shows.
+export const ReaderSurface = {
+  // Engine pages from the downloaded data.
+  ENGINE: "engine",
+  // Text reading while the engine data is not on the phone.
+  ENGINE_TEXT: "engine-text",
+  // Today's image reader.
+  LEGACY: "legacy",
+} as const;
+// eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
+export type ReaderSurface = (typeof ReaderSurface)[keyof typeof ReaderSurface];
+
+// Where a page sits: alone, or as the right or left leaf of a spread.
+export const PageSide = {
+  SINGLE: "single",
+  RIGHT: "right",
+  LEFT: "left",
+} as const;
+// eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
+export type PageSide = (typeof PageSide)[keyof typeof PageSide];
+
+// The running page head: two lines' height over a rule, or one line with
+// no rule, inset to the page's ink.
+export const PageHeadForm = {
+  RULED: "ruled",
+  LINE: "line",
+} as const;
+// eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
+export type PageHeadForm = (typeof PageHeadForm)[keyof typeof PageHeadForm];
+
+// The light page colours; dark mode always draws the Night page.
+export const PageTone = {
+  NEDAA: "nedaa",
+  WHITE: "white",
+  SEPIA: "sepia",
+} as const;
+// eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
+export type PageTone = (typeof PageTone)[keyof typeof PageTone];
+
+export const EngineScheme = {
+  LIGHT: "light",
+  DARK: "dark",
+} as const;
+// eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
+export type EngineScheme = (typeof EngineScheme)[keyof typeof EngineScheme];
+
+// How much of a Mushaf page a large screen shows at once.
+export const EnginePageSize = {
+  // The whole page in view.
+  WHOLE: "whole",
+  // The page as wide as its place on the screen; the rest by scrolling down.
+  LARGER: "larger",
+} as const;
+// eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
+export type EnginePageSize = (typeof EnginePageSize)[keyof typeof EnginePageSize];
+
+// The engine's names for the divisions and ornaments the reader reads.
+export const EngineDivision = {
+  RUBU_AL_HIZB: "rubuAlHizb",
+} as const satisfies Record<string, DivisionKind>;
+
+export const EngineOrnamentKind = {
+  AYAH_MARK: "ayah_mark",
+  SURAH_HEADER: "surah_header",
+} as const satisfies Record<string, OrnamentKind>;

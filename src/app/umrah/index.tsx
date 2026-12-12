@@ -1,222 +1,286 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "expo-router";
-import { Alert, Linking, ScrollView } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BookOpen, Clock, Ellipsis } from "lucide-react-native";
 
-import { Background } from "@/components/ui/background";
-import { Card } from "@/components/ui/card";
 import { Box } from "@/components/ui/box";
-import { Text } from "@/components/ui/text";
-import { HStack } from "@/components/ui/hstack";
-import { VStack } from "@/components/ui/vstack";
-import { Pressable } from "@/components/ui/pressable";
-import { Icon } from "@/components/ui/icon";
-import { Button } from "@/components/ui/button";
-import TopBar from "@/components/TopBar";
-import JourneyTimeline from "@/components/umrah/JourneyTimeline";
-
-import {
-  RotateCcw,
-  Calendar,
-  Clock,
-  Shirt,
-  MapPin,
-  ShieldAlert,
-  ExternalLink,
-} from "lucide-react-native";
-import PrepareCard from "@/components/umrah/PrepareCard";
-import { useUmrahGuideStore } from "@/stores/umrahGuide";
-import { useScreenshotSeed } from "@/screenshot-mode/useScreenshotSeed";
+import { ListGroup } from "@/components/ui/list-group";
+import { LIST_ROW_VARIANT, ListRow } from "@/components/ui/list-row";
+import { ScreenContent } from "@/components/ui/screen-content";
+import { ScreenHeader } from "@/components/ui/screen-header";
+import { Section } from "@/components/ui/section";
+import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
+import { StickyActionBar } from "@/components/ui/sticky-action-bar";
+import { UmrahAudienceSheet } from "@/components/umrah/UmrahAudienceSheet";
+import { UmrahGuideMenu } from "@/components/umrah/UmrahGuideMenu";
+import { UmrahResumeCard, useUmrahPlace } from "@/components/umrah/UmrahResumeCard";
+import { UmrahRiteList } from "@/components/umrah/UmrahRiteList";
+import { UmrahStartOverSheet } from "@/components/umrah/UmrahStartOverSheet";
+import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
+import { BelowFixedBar } from "@/contexts/UnderStatusBarContext";
+import { SECTION_KIND } from "@/constants/Section";
+import { STICKY_ACTION_STATE } from "@/constants/StickyActionBar";
+import { TOAST_KIND } from "@/constants/Toast";
+import { UMRAH_AUDIENCE_TEXT } from "@/constants/UmrahGuide";
+import { UMRAH_AUDIENCE, UMRAH_RESUME, type Gender } from "@/enums/umrah";
 import { useHaptic } from "@/hooks/useHaptic";
-import { UMRAH_STAGES } from "@/constants/UmrahGuide";
-import { getMinistryLink } from "@/constants/UmrahChecklist";
+import { useNextRiteText } from "@/hooks/useNextRiteText";
+import { useTodayClock } from "@/hooks/useTodayClock";
+import { useScreenshotSeed } from "@/screenshot-mode/useScreenshotSeed";
+import { useAppStore } from "@/stores/app";
+import { usePreferencesStore } from "@/stores/preferences";
+import { useToastStore } from "@/stores/toast";
+import { useUmrahGuideStore } from "@/stores/umrahGuide";
+import type { ActiveProgress } from "@/types/umrah";
+import { localizeDigits } from "@/utils/digits";
+import { finishedRiteOf, hasTimedSomething, umrahResumeOf } from "@/utils/umrahResume";
 
-const formatDuration = (minutes: number, t: (key: string) => string): string => {
-  if (minutes < 60) return `${minutes} ${t("umrah.history.min")}`;
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return m > 0
-    ? `${h} ${t("umrah.history.hr")} ${m} ${t("umrah.history.min")}`
-    : `${h} ${t("umrah.history.hr")}`;
+/** Which sheet is open over the screen, if any. */
+const SHEET = {
+  NONE: "none",
+  /** Asked once, on the first start, before the guide opens. */
+  AUDIENCE_START: "audienceStart",
+  /** Opened from the menu, to change the saved choice. */
+  AUDIENCE_CHANGE: "audienceChange",
+  MENU: "menu",
+  /** Clears the Umrah and leaves the screen to start one. */
+  START_OVER: "startOver",
+  /** Clears the Umrah and opens the guide on a new one. */
+  START_NEW: "startNew",
+} as const;
+type Sheet = (typeof SHEET)[keyof typeof SHEET];
+
+/** The bottom button for an Umrah under way, named for its rite. */
+const ContinueBar = ({ progress, onPress }: { progress: ActiveProgress; onPress: () => void }) => {
+  const { t } = useTranslation();
+  const { rite } = useUmrahPlace(progress);
+  const next = finishedRiteOf(progress)?.next;
+  const ahead = useNextRiteText();
+  // A rite just finished: the button starts the next one.
+  const label = next ? ahead(next).start : t("umrah.home.continueRite", { rite });
+  return (
+    <StickyActionBar
+      fullWidth
+      state={STICKY_ACTION_STATE.READY}
+      label={label}
+      busyStatus={label}
+      onPress={onPress}
+    />
+  );
 };
 
-export default function UmrahOverviewScreen() {
-  const { t, i18n } = useTranslation();
-  const router = useRouter();
-  const selectionHaptic = useHaptic("selection");
+/** The guide's home: where the person stands, the rites, and the way in. */
+const UmrahHomeScreen = () => {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const { activeProgress, history, startUmrah, resetProgress, seedScreenshotProgress } =
-    useUmrahGuideStore();
+  const router = useRouter();
+  const selection = useHaptic(HAPTIC_FEEDBACK.SELECTION);
+  const now = useTodayClock();
+  const showToast = useToastStore((state) => state.show);
+  const progress = useUmrahGuideStore((state) => state.activeProgress);
+  const historyCount = useUmrahGuideStore((state) => state.history.length);
+  const historyFailed = useUmrahGuideStore((state) => state.historyFailed);
+  // Offered once one is saved, or when the list couldn't be read to retry it.
+  const openHistory =
+    historyCount > 0 || historyFailed
+      ? () => router.push(BACK_DESTINATION.UMRAH_HISTORY.href)
+      : undefined;
+  const audience = useUmrahGuideStore((state) => state.selectedGender);
+  const locale = useAppStore((state) => state.locale);
+  const western = usePreferencesStore((state) => state.useWesternNumerals);
+  const {
+    startUmrah,
+    resetProgress,
+    setSelectedGender,
+    finishFromAbsence,
+    resumeFromAbsence,
+    moveToNextStage,
+    seedScreenshotProgress,
+  } = useUmrahGuideStore.getState();
+  const [sheet, setSheet] = useState<Sheet>(SHEET.NONE);
+  const close = () => setSheet(SHEET.NONE);
+  // A closing sheet reports late; it must not shut the sheet opened after it.
+  const closeOnly =
+    (...kinds: Sheet[]) =>
+    () =>
+      setSheet((open) => (kinds.includes(open) ? SHEET.NONE : open));
 
   const screenshotSeed = useScreenshotSeed("umrah");
   useEffect(() => {
-    if (!screenshotSeed) return;
-    seedScreenshotProgress(screenshotSeed);
+    if (screenshotSeed) seedScreenshotProgress(screenshotSeed);
   }, [screenshotSeed, seedScreenshotProgress]);
 
-  const handleStagePress = async (stageIndex: number) => {
-    await selectionHaptic();
-    if (!activeProgress) {
-      startUmrah();
-    }
+  const resume = umrahResumeOf(progress, now);
+
+  const openStep = (stageIndex: number) =>
     router.push({ pathname: "/umrah/step", params: { stageIndex: String(stageIndex) } });
-  };
 
-  const handleStart = async () => {
-    await selectionHaptic();
+  const begin = () => {
     startUmrah();
-    router.push({ pathname: "/umrah/step", params: { stageIndex: "0" } });
+    openStep(0);
   };
 
-  const handleContinue = async () => {
-    if (!activeProgress) return;
-    await selectionHaptic();
-    router.push({
-      pathname: "/umrah/step",
-      params: { stageIndex: String(activeProgress.currentStageIndex) },
-    });
+  // Who the guide is for is asked once, before the first Umrah.
+  const beginOrAsk = () => {
+    if (audience === null) setSheet(SHEET.AUDIENCE_START);
+    else begin();
   };
 
-  const handleReset = async () => {
-    await selectionHaptic();
-    Alert.alert(t("umrah.endUmrah.title"), t("umrah.endUmrah.message"), [
-      { text: t("common.cancel"), style: "cancel" },
-      {
-        text: t("umrah.endUmrah.confirm"),
-        style: "destructive",
-        onPress: resetProgress,
-      },
-    ]);
+  const onStart = () => {
+    selection();
+    beginOrAsk();
   };
+
+  const onContinue = () => {
+    if (!progress) return;
+    selection();
+    if (resume === UMRAH_RESUME.LONG_ABSENCE) resumeFromAbsence();
+    // Between rites, the way on starts the next one.
+    if (finishedRiteOf(progress)?.next) {
+      moveToNextStage();
+      openStep(progress.currentStageIndex + 1);
+      return;
+    }
+    openStep(progress.currentStageIndex);
+  };
+
+  const onFinish = async () => {
+    const { saved } = await finishFromAbsence();
+    showToast(
+      saved
+        ? { kind: TOAST_KIND.SUCCESS, message: t("umrah.absence.saved") }
+        : { kind: TOAST_KIND.WARNING, message: t("umrah.absence.saveFailed") }
+    );
+  };
+
+  const onAudience = (chosen: Gender) => {
+    setSelectedGender(chosen);
+    const starting = sheet === SHEET.AUDIENCE_START;
+    close();
+    if (starting) begin();
+  };
+
+  const onClear = () => {
+    const startAgain = sheet === SHEET.START_NEW;
+    close();
+    resetProgress();
+    if (startAgain) beginOrAsk();
+  };
+
+  const audienceValue =
+    audience === UMRAH_AUDIENCE.BOTH
+      ? t("umrah.audience.bothValue")
+      : audience
+        ? t(UMRAH_AUDIENCE_TEXT[audience].title)
+        : "";
 
   return (
-    <Background>
-      <TopBar title="umrah.title" backOnClick />
-
-      <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: activeProgress ? 80 : 100 }}>
-        <VStack paddingHorizontal="$4" paddingTop="$4" gap="$2">
-          <Text size="md" fontWeight="600" color="$typography">
-            {t("umrah.prepare.title")}
-          </Text>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ gap: 12 }}>
-            <PrepareCard
-              titleKey="umrah.prepare.ihram"
-              subtitleKey="umrah.prepare.ihramSubtitle"
-              icon={Shirt}
-              href="/umrah/prepare/ihram"
-            />
-            <PrepareCard
-              titleKey="umrah.prepare.miqat"
-              subtitleKey="umrah.prepare.miqatSubtitle"
-              icon={MapPin}
-              href="/umrah/prepare/miqat"
-            />
-            <PrepareCard
-              titleKey="umrah.prepare.prohibitions"
-              subtitleKey="umrah.prepare.prohibitionsSubtitle"
-              icon={ShieldAlert}
-              href="/umrah/prepare/prohibitions"
-            />
-          </ScrollView>
-        </VStack>
-
-        <JourneyTimeline onStagePress={handleStagePress} />
-
-        {activeProgress && (
-          <Box paddingHorizontal="$4" paddingTop="$4">
-            <Pressable
-              onPress={handleReset}
-              flexDirection="row"
-              alignItems="center"
-              gap="$2"
-              padding="$2"
-              accessibilityRole="button"
-              accessibilityLabel={t("umrah.resetProgress")}>
-              <Icon as={RotateCcw} size="sm" color="$typographySecondary" />
-              <Text size="sm" color="$typographySecondary">
-                {t("umrah.resetProgress")}
-              </Text>
-            </Pressable>
-          </Box>
-        )}
-
-        {history.length > 0 && (
-          <VStack paddingHorizontal="$4" paddingTop="$6" gap="$3">
-            <Text size="md" fontWeight="600" color="$typography">
-              {t("umrah.history.title")}
-            </Text>
-            {history.map((record) => (
-              <Card key={record.id} padding="$3" borderRadius="$3">
-                <HStack justifyContent="space-between" alignItems="center">
-                  <HStack alignItems="center" gap="$2">
-                    <Icon as={Calendar} size="sm" color="$typographySecondary" />
-                    <Text size="sm" color="$typography">
-                      {record.hijriDate}
-                    </Text>
-                  </HStack>
-                  <HStack alignItems="center" gap="$2">
-                    <Icon as={Clock} size="sm" color="$typographySecondary" />
-                    <Text size="xs" color="$typographySecondary">
-                      {formatDuration(record.durationMinutes, t)}
-                    </Text>
-                  </HStack>
-                </HStack>
-              </Card>
-            ))}
-          </VStack>
-        )}
-
-        <Pressable
-          onPress={() => Linking.openURL(getMinistryLink(i18n.language))}
-          accessibilityRole="link"
-          accessibilityLabel={t("umrah.prepare.source")}
-          style={{ paddingHorizontal: 16, paddingTop: 20, paddingBottom: 8 }}>
-          <HStack alignItems="center" justifyContent="center" gap="$1.5">
-            <Icon as={ExternalLink} size="xs" color="$typographySecondary" />
-            <Text size="xs" color="$typographySecondary">
-              {t("umrah.prepare.source")}
-            </Text>
-          </HStack>
-        </Pressable>
-      </ScrollView>
-
-      {/* Bottom action bar */}
-      <Box
-        position="absolute"
-        bottom={0}
-        left={0}
-        right={0}
-        paddingHorizontal="$4"
-        paddingVertical="$3"
-        paddingBottom={Math.max(insets.bottom, 12)}
-        backgroundColor="$backgroundElevated">
-        {activeProgress ? (
-          <HStack gap="$3">
-            <Button
-              flex={1}
-              size="lg"
-              onPress={handleContinue}
-              accessibilityRole="button"
-              accessibilityLabel={t("umrah.continue")}>
-              <Button.Text>
-                {t("umrah.continue")} — {t(UMRAH_STAGES[activeProgress.currentStageIndex].titleKey)}
-              </Button.Text>
-            </Button>
-          </HStack>
-        ) : (
-          <Button
-            size="lg"
-            onPress={handleStart}
-            accessibilityRole="button"
-            accessibilityLabel={t("umrah.startUmrah")}>
-            <Button.Text>{t("umrah.startUmrah")}</Button.Text>
-          </Button>
-        )}
+    <ScreenSky>
+      <Box paddingTop={insets.top}>
+        <SkyOccluder>
+          <ScreenHeader
+            variant="bar"
+            title={t("umrah.title")}
+            back={{ fallback: BACK_DESTINATION.TOOLS }}
+            actions={
+              progress
+                ? [
+                    {
+                      icon: Ellipsis,
+                      label: t("umrah.home.menu"),
+                      hint: t("a11y.umrah.menuHint"),
+                      onPress: () => setSheet(SHEET.MENU),
+                    },
+                  ]
+                : undefined
+            }
+          />
+        </SkyOccluder>
       </Box>
-    </Background>
+
+      <BelowFixedBar>
+        <SkyScrollView>
+          <SkyOccluder column>
+            <ScreenContent paddingTop="$group" paddingBottom="$section" gap="$section">
+              <UmrahResumeCard
+                resume={resume}
+                progress={progress}
+                now={now}
+                onContinue={onContinue}
+                onFinish={progress && hasTimedSomething(progress) ? onFinish : undefined}
+                onStartNew={() => setSheet(SHEET.START_NEW)}
+              />
+
+              <Section title={t("umrah.home.rites")} kind={SECTION_KIND.LABEL}>
+                <UmrahRiteList progress={progress} />
+              </Section>
+
+              <ListGroup>
+                <ListRow
+                  variant={LIST_ROW_VARIANT.GROUPED}
+                  icon={BookOpen}
+                  title={t("umrah.prepare.title")}
+                  status={t("umrah.home.prepareStatus")}
+                  onPress={() => router.push(BACK_DESTINATION.UMRAH_PREPARE.href)}
+                />
+                {openHistory ? (
+                  <ListRow
+                    variant={LIST_ROW_VARIANT.GROUPED}
+                    icon={Clock}
+                    title={t("umrah.history.title")}
+                    status={t("umrah.home.historyStatus")}
+                    value={
+                      historyCount > 0
+                        ? localizeDigits(String(historyCount), locale, western)
+                        : undefined
+                    }
+                    onPress={openHistory}
+                  />
+                ) : null}
+              </ListGroup>
+            </ScreenContent>
+          </SkyOccluder>
+        </SkyScrollView>
+      </BelowFixedBar>
+
+      {/* An unfinished Umrah offers its choices in the card instead. */}
+      {!progress ? (
+        <StickyActionBar
+          fullWidth
+          state={STICKY_ACTION_STATE.READY}
+          label={t("umrah.startUmrah")}
+          busyStatus={t("umrah.startUmrah")}
+          onPress={onStart}
+        />
+      ) : resume !== UMRAH_RESUME.LONG_ABSENCE ? (
+        <ContinueBar progress={progress} onPress={onContinue} />
+      ) : null}
+
+      <UmrahAudienceSheet
+        isOpen={sheet === SHEET.AUDIENCE_START || sheet === SHEET.AUDIENCE_CHANGE}
+        current={audience}
+        confirmLabel={sheet === SHEET.AUDIENCE_START ? t("umrah.continue") : t("common.save")}
+        onConfirm={onAudience}
+        onClose={closeOnly(SHEET.AUDIENCE_START, SHEET.AUDIENCE_CHANGE)}
+      />
+      <UmrahGuideMenu
+        isOpen={sheet === SHEET.MENU}
+        audience={audienceValue}
+        onAudience={() => setSheet(SHEET.AUDIENCE_CHANGE)}
+        onPrepare={() => router.push(BACK_DESTINATION.UMRAH_PREPARE.href)}
+        onHistory={openHistory}
+        onStartOver={() => setSheet(SHEET.START_OVER)}
+        onClose={closeOnly(SHEET.MENU)}
+      />
+      <UmrahStartOverSheet
+        isOpen={sheet === SHEET.START_OVER || sheet === SHEET.START_NEW}
+        onConfirm={onClear}
+        onClose={closeOnly(SHEET.START_OVER, SHEET.START_NEW)}
+      />
+    </ScreenSky>
   );
-}
+};
+
+export default UmrahHomeScreen;

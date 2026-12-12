@@ -1,7 +1,5 @@
 import { useState, useCallback } from "react";
 import { ScrollView } from "react-native";
-import { TrackPlayer, PlayerQueue } from "react-native-nitro-player";
-import type { TrackItem } from "react-native-nitro-player";
 
 import { VStack } from "@/components/ui/vstack";
 import { HStack } from "@/components/ui/hstack";
@@ -9,15 +7,18 @@ import { Text } from "@/components/ui/text";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import TopBar from "@/components/TopBar";
-import { Background } from "@/components/ui/background";
+import { ScreenHeader } from "@/components/ui/screen-header";
+import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { DEBUG_SCREEN } from "@/constants/DebugScreens";
+import { OpaqueBackground } from "@/components/ui/background";
 
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
-import { nitroSession } from "@/services/audio/nitroSession";
+import { audioEngine } from "@/services/audio/audioEngine";
+import { AUDIO_OWNER, AUDIO_REPEAT } from "@/constants/AudioEngine";
 import { QURAN_LISTEN_MODE, type QuranListenMode } from "@/types/quran-audio";
 
-// Three short Al-Fatiha files, used only by the raw nitro spike below.
+// Three short Al-Fatiha files, used only by the auto-advance spike below.
 const SPIKE_BASE = "https://audio-cdn.tarteel.ai/quran/minshawyMurattal";
 const SPIKE_FILES = ["001001", "001002", "001003"];
 
@@ -36,36 +37,29 @@ const QuranAudioDebugScreen = () => {
   const [spikeRunning, setSpikeRunning] = useState(false);
   const push = useCallback((line: string) => setEvents((prev) => [...prev, line]), []);
 
-  // Nitro test: load 3 tracks with RepeatMode "off", play the first, and log
-  // every track change + state change. Confirms whether nitro auto-advances and
-  // emits a clean "stopped" at the end. Routed through the session arbiter (as a
-  // "debug" owner) so it never clobbers the real players' event dispatch.
+  // Loads 3 tracks without repeat, plays the first, and logs each track and
+  // state change: the player should advance alone and stop once at the end.
   const runSpike = useCallback(async () => {
     setEvents([]);
     setSpikeRunning(true);
     try {
-      nitroSession.register("debug", {
-        onChangeTrack: (t, r) => push(`onChangeTrack → ${t.id}${r ? ` (${r})` : ""}`),
-        onPlaybackStateChange: (s, r) => push(`state → ${s}${r ? ` (${r})` : ""}`),
+      const channel = audioEngine.channel(AUDIO_OWNER.DEBUG, {
+        onTrack: (i, c) => push(`track → ${i}${c ? ` (${c})` : ""}`),
+        onState: (s, c) => push(`state → ${s}${c ? ` (${c})` : ""}`),
       });
-      await nitroSession.ensureStarted();
-      await nitroSession.acquire("debug");
-      const tracks: TrackItem[] = SPIKE_FILES.map((n, i) => ({
-        id: `s${i}`,
+      await channel.acquire();
+      const tracks = SPIKE_FILES.map((n, i) => ({
         title: `spike ${i}`,
         artist: "spike",
-        album: "",
-        duration: 0,
         url: `${SPIKE_BASE}/${n}.mp3`,
-        artwork: undefined,
       }));
-      const pid = await PlayerQueue.createPlaylist("nitro-spike");
-      await PlayerQueue.addTracksToPlaylist(pid, tracks);
-      await PlayerQueue.loadPlaylist(pid);
-      await TrackPlayer.setRepeatMode("off");
-      push("loaded 3 tracks, RepeatMode=off — playing s0");
-      await TrackPlayer.playSong("s0", pid);
-      await TrackPlayer.play();
+      if (!(await channel.load(tracks, { repeat: AUDIO_REPEAT.OFF }))) {
+        push("load replaced by another play");
+        return;
+      }
+      push("loaded 3 tracks, no repeat — playing 0");
+      await channel.jumpTo(0);
+      await channel.play();
     } catch (e) {
       push(`ERROR: ${(e as Error)?.message}`);
     } finally {
@@ -80,8 +74,11 @@ const QuranAudioDebugScreen = () => {
   ];
 
   return (
-    <Background>
-      <TopBar title="Quran Audio Debug" href="/settings" backOnClick />
+    <OpaqueBackground>
+      <ScreenHeader
+        title={DEBUG_SCREEN.QURAN_AUDIO.label}
+        back={{ fallback: BACK_DESTINATION.SETTINGS_ABOUT }}
+      />
       <ScrollView contentContainerStyle={{ padding: 12 }}>
         <VStack gap="$3">
           {/* Live player state */}
@@ -119,20 +116,19 @@ const QuranAudioDebugScreen = () => {
             </VStack>
           </Card>
 
-          {/* Raw nitro auto-advance spike */}
+          {/* Auto-advance spike */}
           <Card>
             <VStack gap="$3">
               <Text size="lg" fontWeight="600" color="$typography">
-                Nitro auto-advance spike
+                Auto-advance spike
               </Text>
               <Text size="sm" color="$typographySecondary">
-                Should advance s0 → s1 → s2 on its own, then one stopped event.
+                Should advance 0 → 1 → 2 on its own, then one stopped event.
               </Text>
               <Button
-                variant="solid"
                 onPress={runSpike}
                 disabled={spikeRunning}
-                accessibilityLabel="Run nitro auto-advance spike">
+                accessibilityLabel="Run auto-advance spike">
                 <Button.Text>{spikeRunning ? "Running…" : "Run auto-advance spike"}</Button.Text>
               </Button>
             </VStack>
@@ -146,19 +142,16 @@ const QuranAudioDebugScreen = () => {
               </Text>
               <HStack gap="$2" flexWrap="wrap">
                 <Button
-                  variant="solid"
                   onPress={() => quranAudioPlayer.playFromHere(2, 255)}
                   accessibilityLabel="Play from Al-Baqarah 255">
                   <Button.Text>Play from 2:255</Button.Text>
                 </Button>
                 <Button
-                  variant="solid"
                   onPress={() => quranAudioPlayer.playAyah(1, 1)}
                   accessibilityLabel="Play Al-Fatiha 1">
                   <Button.Text>Play 1:1</Button.Text>
                 </Button>
                 <Button
-                  variant="solid"
                   onPress={() => quranAudioPlayer.playSurah(112)}
                   accessibilityLabel="Play surah Al-Ikhlas">
                   <Button.Text>Play surah 112</Button.Text>
@@ -166,19 +159,19 @@ const QuranAudioDebugScreen = () => {
               </HStack>
               <HStack gap="$2" flexWrap="wrap">
                 <Button
-                  variant="outline"
+                  intent="outline"
                   onPress={() => quranAudioPlayer.pause()}
                   accessibilityLabel="Pause">
                   <Button.Text>Pause</Button.Text>
                 </Button>
                 <Button
-                  variant="outline"
+                  intent="outline"
                   onPress={() => quranAudioPlayer.resume()}
                   accessibilityLabel="Resume">
                   <Button.Text>Resume</Button.Text>
                 </Button>
                 <Button
-                  variant="outline"
+                  intent="outline"
                   onPress={() => quranAudioPlayer.stop()}
                   accessibilityLabel="Stop">
                   <Button.Text>Stop</Button.Text>
@@ -191,7 +184,7 @@ const QuranAudioDebugScreen = () => {
                 {modes.map((m) => (
                   <Button
                     key={m}
-                    variant={listenMode === m ? "solid" : "outline"}
+                    intent={listenMode === m ? "primary" : "outline"}
                     onPress={() => setListenMode(m)}
                     accessibilityLabel={`Set listen mode ${m}`}>
                     <Button.Text>{m}</Button.Text>
@@ -219,7 +212,7 @@ const QuranAudioDebugScreen = () => {
           </Card>
         </VStack>
       </ScrollView>
-    </Background>
+    </OpaqueBackground>
   );
 };
 

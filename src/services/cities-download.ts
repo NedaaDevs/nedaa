@@ -11,7 +11,7 @@ import { appGroupId } from "@/constants/App";
 import { PlatformType } from "@/enums/app";
 
 // Services
-import { invalidateCitiesDb } from "@/services/cities-db";
+import { holdForInstall, invalidateCitiesDb } from "@/services/cities-db";
 import { citiesPackUrl } from "@/services/citiesDbStrategy";
 
 // Utils
@@ -19,6 +19,10 @@ import { getUserAgent } from "@/utils/userAgent";
 import { AppLogger } from "@/utils/appLogger";
 
 const log = AppLogger.create("location");
+
+// The new pack beside the old one, and the old one until the new one lands.
+const INSTALL_SUFFIX = { INCOMING: ".incoming", PREVIOUS: ".previous" } as const;
+const WAL_SIDECARS = ["-wal", "-shm"] as const;
 
 const getDbDirectory = () => {
   if (Platform.OS === PlatformType.IOS) {
@@ -35,6 +39,10 @@ export type CitiesDownloadProgress = {
 export type CitiesDownloadOptions = {
   onProgress: (progress: CitiesDownloadProgress) => void;
   signal?: AbortSignal;
+};
+
+const throwIfCancelled = (signal?: AbortSignal) => {
+  if (signal?.aborted) throw new Error("Cities pack download cancelled");
 };
 
 /**
@@ -68,29 +76,46 @@ export const downloadCitiesPack = async ({
 
   log.i("CitiesDB", `downloading full pack ${CITIES_PACK_VERSION}`);
   const downloaded = await new DownloadTask(url, staging, options).downloadAsync();
+  // Checked first: once cancelled, the staging file is a newer download's.
+  throwIfCancelled(signal);
 
   if (!downloaded || !staging.exists || staging.size === 0) {
     if (staging.exists) staging.delete();
     throw new Error("Cities pack download produced no file");
   }
 
-  const target = new File(getDbDirectory(), CITIES_DB_NAME);
-  // The reader has to let go before the file is replaced. Deleting a database whose WAL
-  // index is still mapped raises SIGBUS in the next reader of that mapping, so a close
-  // that fails abandons the install; the next attempt downloads the pack again.
-  if (!(await invalidateCitiesDb())) {
-    log.w("CitiesDB", "cities.db still open — install deferred");
-    return;
+  const directory = getDbDirectory();
+  // A moved File takes its destination's path, so each step names its own.
+  const packFile = (suffix = "") => new File(directory, `${CITIES_DB_NAME}${suffix}`);
+  // A read during the swap takes the seed, not the file being replaced.
+  holdForInstall(true);
+  try {
+    // A database whose WAL index is still mapped raises SIGBUS when deleted, so
+    // a close that fails abandons the install; a retry downloads it again.
+    if (!(await invalidateCitiesDb())) {
+      throw new Error("Cities pack install deferred: cities.db still open");
+    }
+    // The close awaits, so a cancel can land during it.
+    throwIfCancelled(signal);
+    for (const suffix of Object.values(INSTALL_SUFFIX)) {
+      if (packFile(suffix).exists) packFile(suffix).delete();
+    }
+    // The move across directories can fail; the old pack is still whole then.
+    // Native moves run on a background dispatcher; awaited, the next read sees them.
+    await staging.move(packFile(INSTALL_SUFFIX.INCOMING));
+    // The close merged the WAL, and stale sidecars would shadow the new file.
+    for (const suffix of WAL_SIDECARS) if (packFile(suffix).exists) packFile(suffix).delete();
+    if (packFile().exists) await packFile().move(packFile(INSTALL_SUFFIX.PREVIOUS));
+    try {
+      await packFile(INSTALL_SUFFIX.INCOMING).move(packFile());
+    } catch (error) {
+      const previous = packFile(INSTALL_SUFFIX.PREVIOUS);
+      if (previous.exists) await previous.move(packFile());
+      throw error;
+    }
+    if (packFile(INSTALL_SUFFIX.PREVIOUS).exists) packFile(INSTALL_SUFFIX.PREVIOUS).delete();
+  } finally {
+    holdForInstall(false);
   }
-  // A stale database and its write-ahead sidecars would otherwise shadow the new file.
-  if (target.exists) target.delete();
-  for (const suffix of ["-wal", "-shm"]) {
-    const sidecar = new File(getDbDirectory(), `${CITIES_DB_NAME}${suffix}`);
-    if (sidecar.exists) sidecar.delete();
-  }
-
-  // Awaited because the native side relocates on a background dispatcher; reading the
-  // destination in the same tick would otherwise see a file that has not landed.
-  await staging.move(target);
-  log.i("CitiesDB", `installed full pack ${CITIES_PACK_VERSION} (${target.size} bytes)`);
+  log.i("CitiesDB", `installed full pack ${CITIES_PACK_VERSION} (${packFile().size} bytes)`);
 };

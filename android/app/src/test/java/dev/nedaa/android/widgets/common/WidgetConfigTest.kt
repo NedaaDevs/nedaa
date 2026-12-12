@@ -31,4 +31,35 @@ class WidgetConfigTest {
 
         assertEquals("رمضان · ٤٢", config.localizeNumber("رمضان · 42"))
     }
+
+    @Test
+    fun `a language matches through its legacy and its current code alike`() {
+        // Android reports Indonesian as "in" and Hebrew as "iw"; the markers say "id" and "he".
+        val pairs = listOf(
+            Locale("in") to Locale.forLanguageTag("id"),
+            Locale.forLanguageTag("id") to Locale("in"),
+            Locale("iw") to Locale.forLanguageTag("he"),
+            Locale.forLanguageTag("ar-SA") to Locale.forLanguageTag("ar"),
+        )
+        pairs.forEach { (phone, marker) -> assertEquals("$phone and $marker", true, WidgetConfig.sameLanguage(phone, marker)) }
+        assertEquals(false, WidgetConfig.sameLanguage(Locale.forLanguageTag("ur"), Locale.forLanguageTag("ar")))
+    }
+
+    @Test
+    fun `localeChange asks for the widget's locale unless resources already resolve in it`() {
+        val enUs = Locale.forLanguageTag("en-US")
+        val en = Locale.forLanguageTag("en")
+        val ar = Locale.forLanguageTag("ar")
+        val cases = listOf(
+            Triple(enUs, enUs, null),
+            Triple(ar, enUs, enUs),
+            Triple(enUs, ar, ar),
+            Triple(en, enUs, enUs),
+            Triple(enUs, en, en),
+            Triple(null, enUs, enUs),
+        )
+        cases.forEach { (current, widget, expected) ->
+            assertEquals("$current to $widget", expected, WidgetConfig.localeChange(current, widget))
+        }
+    }
 }

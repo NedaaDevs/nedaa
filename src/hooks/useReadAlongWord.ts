@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
+import { AUDIO_NORMAL_RATE } from "@/constants/AudioEngine";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { QURAN_GRANULARITY, QURAN_PLAYER_STATE, QURAN_QUEUE_KIND } from "@/types/quran-audio";
@@ -156,12 +157,13 @@ export const useReadAlongWord = () => {
     verseRef.current = false;
     loggedRef.current.clear();
     const ayahStartedAt = Date.now();
-    // Best progress anchor (position − receipt time ≈ −track start in wall-clock)
-    // seen this ayah. A progress event delivered late — the JS thread is busy while
-    // the user scrolls — pairs a stale position with a fresh stamp, so extrapolating
-    // from the latest event lags the highlight by the delivery latency. The anchor
-    // with the highest value is the least-delayed event; extrapolate from that.
+    // Best progress anchor seen this ayah: position − rate × receipt time, the
+    // track start in wall-clock scaled by the speed. An event delivered late
+    // (the JS thread is busy while the user scrolls) pairs a stale position
+    // with a fresh stamp, so the latest event lags the highlight. The highest
+    // anchor is the least-delayed event; extrapolate from that.
     let bestAnchor = -Infinity;
+    let anchorRate = AUDIO_NORMAL_RATE;
 
     const resolve = (): number => {
       const s = useQuranAudioStore.getState();
@@ -176,9 +178,15 @@ export const useReadAlongWord = () => {
       let pos = 0;
       if (s.positionUpdatedAt >= ayahStartedAt) {
         if (s.playerState === QURAN_PLAYER_STATE.PLAYING) {
-          const anchor = s.position * 1000 - s.positionUpdatedAt;
+          // A new speed rebases the best anchor at the report's stamp, so a
+          // late report's correction carries over; a seek still resets it.
+          if (s.positionRate !== anchorRate) {
+            bestAnchor += (anchorRate - s.positionRate) * s.positionUpdatedAt;
+          }
+          anchorRate = s.positionRate;
+          const anchor = s.position * 1000 - anchorRate * s.positionUpdatedAt;
           if (anchor > bestAnchor || anchor < bestAnchor - ANCHOR_RESET_MS) bestAnchor = anchor;
-          pos = bestAnchor + Date.now();
+          pos = bestAnchor + anchorRate * Date.now();
         } else {
           bestAnchor = -Infinity; // pause shifts the position↔wall-clock relation
           pos = s.position * 1000;
@@ -186,7 +194,7 @@ export const useReadAlongWord = () => {
       }
       pos = Math.max(0, pos);
       if (s.duration > 0) pos = Math.min(pos, s.duration * 1000);
-      pos += HIGHLIGHT_LEAD_MS;
+      pos += HIGHLIGHT_LEAD_MS * s.positionRate;
 
       // Each fallback reason logs once per ayah (not per tick), so a device run
       // shows exactly why an ayah isn't tracking per-word.
@@ -297,9 +305,14 @@ export const useReadAlongWord = () => {
         currentAyah,
         pos
       );
+      // Audio milliseconds pass `rate` times as fast as the clock's.
+      const { positionRate } = useQuranAudioStore.getState();
       const delay =
         next != null
-          ? Math.min(Math.max(next - pos + BOUNDARY_SLACK_MS, MIN_WAKE_MS), MAX_WAKE_MS)
+          ? Math.min(
+              Math.max((next - pos) / positionRate + BOUNDARY_SLACK_MS, MIN_WAKE_MS),
+              MAX_WAKE_MS
+            )
           : FALLBACK_TICK_MS;
       timer = setTimeout(loop, delay);
     };

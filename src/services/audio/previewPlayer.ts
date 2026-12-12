@@ -1,37 +1,50 @@
 import { Asset } from "expo-asset";
-import { PlayerQueue, TrackPlayer } from "react-native-nitro-player";
-import type { Reason, TrackItem, TrackPlayerState } from "react-native-nitro-player";
 
-import { NITRO_REASON, NITRO_STATE, nitroSession } from "@/services/audio/nitroSession";
+import {
+  AUDIO_CAUSE,
+  AUDIO_OWNER,
+  AUDIO_REPEAT,
+  AUDIO_STATE,
+  type AudioCause,
+  type AudioState,
+} from "@/constants/AudioEngine";
+import { audioEngine } from "@/services/audio/audioEngine";
 import { AppLogger } from "@/utils/appLogger";
 
 const log = AppLogger.create("athkar-audio");
 
-const PREVIEW_OWNER = "preview" as const;
-const PREVIEW_TRACK_ID = "preview-track";
-
 type PreviewStatus = {
   playing: boolean;
+  /** The play ended without a stop: it played out or lost the player. */
   didJustFinish: boolean;
   currentTime: number;
   duration: number;
+  /** The caller's id for the play this status describes. */
+  playId?: number;
 };
 
 const listeners = new Set<(status: PreviewStatus) => void>();
 
-let playlistId: string | null = null;
+// The preview's queue on the player: 0 when none, else a number per load.
+let loaded = 0;
+let loads = 0;
+let loadedPlayId: number | undefined;
 let playing = false;
 let currentTime = 0;
 let duration = 0;
 let reachedPlaying = false;
 let finishing = false;
-let initialized = false;
-let initializationPromise: Promise<void> | null = null;
 let commandTail: Promise<void> = Promise.resolve();
 let latestRequest = 0;
 
 const emitStatus = (didJustFinish = false): void => {
-  const status: PreviewStatus = { playing, didJustFinish, currentTime, duration };
+  const status: PreviewStatus = {
+    playing,
+    didJustFinish,
+    currentTime,
+    duration,
+    playId: loadedPlayId,
+  };
   listeners.forEach((listener) => {
     try {
       listener(status);
@@ -49,42 +62,46 @@ const runCommand = (command: () => Promise<void>): Promise<void> => {
   return result;
 };
 
-const deletePlaylist = async (id: string | null): Promise<void> => {
-  if (!id) return;
-  await PlayerQueue.deletePlaylist(id).catch(() => {});
-};
-
 const teardown = async (notifyStopped: boolean): Promise<void> => {
-  const id = playlistId;
-  const hadPreview = id !== null || playing || currentTime > 0 || duration > 0;
-  playlistId = null;
+  const hadPreview = loaded !== 0 || playing || currentTime > 0 || duration > 0;
+  loaded = 0;
+  loadedPlayId = undefined;
   playing = false;
   currentTime = 0;
   duration = 0;
   reachedPlaying = false;
   finishing = false;
   if (notifyStopped && hadPreview) emitStatus();
-  await deletePlaylist(id);
-  nitroSession.release(PREVIEW_OWNER);
+  await channel.clear().catch(() => {});
+  channel.release();
 };
 
-const onPlaybackStateChange = (state: TrackPlayerState, reason?: Reason): void => {
-  if (!playlistId || finishing) return;
+// Another owner took the player, so the play ends as if it played out.
+const evict = async (): Promise<void> => {
+  if (loaded && !finishing) {
+    playing = false;
+    emitStatus(true);
+  }
+  await teardown(false);
+};
 
-  if (state === NITRO_STATE.PLAYING) {
+const onState = (state: AudioState, cause?: AudioCause): void => {
+  if (!loaded || finishing) return;
+
+  if (state === AUDIO_STATE.PLAYING) {
     reachedPlaying = true;
     playing = true;
     emitStatus();
     return;
   }
 
-  if (state === NITRO_STATE.BUFFERING) {
+  if (state === AUDIO_STATE.BUFFERING) {
     playing = false;
     emitStatus();
     return;
   }
 
-  if (state === NITRO_STATE.PAUSED) {
+  if (state === AUDIO_STATE.PAUSED) {
     // A pause before PLAYING belongs to the queue that Nitro just replaced.
     if (!reachedPlaying) return;
     playing = false;
@@ -92,9 +109,9 @@ const onPlaybackStateChange = (state: TrackPlayerState, reason?: Reason): void =
     return;
   }
 
-  if (state !== NITRO_STATE.STOPPED) return;
+  if (state !== AUDIO_STATE.STOPPED) return;
 
-  if (reason === NITRO_REASON.END) {
+  if (cause === AUDIO_CAUSE.END) {
     // Android can deliver the previous queue's end after preview ownership swaps.
     // A natural end cannot precede PLAYING for the current preview.
     if (!reachedPlaying) {
@@ -105,7 +122,11 @@ const onPlaybackStateChange = (state: TrackPlayerState, reason?: Reason): void =
     reachedPlaying = false;
     playing = false;
     emitStatus(true);
-    void runCommand(() => teardown(false));
+    // A newer preview can load before this runs; its playlist stays.
+    const ended = loaded;
+    void runCommand(async () => {
+      if (loaded === ended) await teardown(false);
+    });
     return;
   }
 
@@ -115,32 +136,17 @@ const onPlaybackStateChange = (state: TrackPlayerState, reason?: Reason): void =
 
 const onProgress = (position: number, totalDuration: number): void => {
   // Drop delayed progress from the queue replaced during ownership handoff.
-  if (!playlistId || !reachedPlaying || finishing) return;
+  if (!loaded || !reachedPlaying || finishing) return;
   currentTime = position;
   duration = totalDuration;
   emitStatus();
 };
 
-const ensureInitialized = async (): Promise<void> => {
-  if (initialized) return;
-  if (!initializationPromise) {
-    nitroSession.register(PREVIEW_OWNER, {
-      onPlaybackStateChange,
-      onProgress,
-      onEvict: () => runCommand(() => teardown(true)),
-    });
-    initializationPromise = nitroSession
-      .ensureStarted()
-      .then(() => {
-        initialized = true;
-      })
-      .catch((error) => {
-        initializationPromise = null;
-        throw error;
-      });
-  }
-  await initializationPromise;
-};
+const channel = audioEngine.channel(AUDIO_OWNER.PREVIEW, {
+  onState,
+  onProgress,
+  onEvict: () => runCommand(evict),
+});
 
 const resolveSourceUri = async (source: string | number): Promise<string> => {
   if (typeof source === "string") return source;
@@ -148,11 +154,12 @@ const resolveSourceUri = async (source: string | number): Promise<string> => {
   return asset.localUri ?? asset.uri;
 };
 
-const loadPreview = async (url: string, request: number): Promise<void> => {
-  await ensureInitialized();
-  if (request !== latestRequest) return;
-
-  await nitroSession.acquire(PREVIEW_OWNER);
+const loadPreview = async (
+  url: string,
+  request: number,
+  playId: number | undefined
+): Promise<void> => {
+  await channel.acquire();
   if (request !== latestRequest) return;
 
   // Invalidate late events before pausing and replacing the current playlist.
@@ -161,42 +168,35 @@ const loadPreview = async (url: string, request: number): Promise<void> => {
   playing = false;
   currentTime = 0;
   duration = 0;
-  if (playlistId) {
-    await TrackPlayer.pause().catch(() => {});
-    const previousPlaylistId = playlistId;
-    playlistId = null;
-    await deletePlaylist(previousPlaylistId);
+  if (loaded) {
+    await channel.pause().catch(() => {});
+    loaded = 0;
   }
 
-  const id = await PlayerQueue.createPlaylist("preview");
-  playlistId = id;
-  const track: TrackItem = {
-    id: PREVIEW_TRACK_ID,
-    title: "Preview",
-    artist: "",
-    album: "",
-    duration: 0,
-    url,
-  };
-  await PlayerQueue.addTracksToPlaylist(id, [track]);
-  await PlayerQueue.loadPlaylist(id);
-  await TrackPlayer.setRepeatMode("off");
-  // Nitro can drop a lone play command immediately after loading a playlist.
-  await TrackPlayer.playSong(PREVIEW_TRACK_ID, id);
-  await TrackPlayer.play();
+  const load = ++loads;
+  loaded = load;
+  loadedPlayId = playId;
+  if (!(await channel.load([{ url, title: "Preview" }], { repeat: AUDIO_REPEAT.OFF }))) {
+    if (loaded === load) loaded = 0;
+    return;
+  }
+  // The player can drop a lone play command right after a load.
+  await channel.jumpTo(0);
+  await channel.play();
 };
 
-export const playPreview = async (source: string | number): Promise<void> => {
+/** Plays `source`; its statuses carry `playId` to name this play. */
+export const playPreview = async (source: string | number, playId?: number): Promise<void> => {
   const request = ++latestRequest;
   try {
     const url = await resolveSourceUri(source);
     if (request !== latestRequest) return;
-    await runCommand(() => loadPreview(url, request));
+    await runCommand(() => loadPreview(url, request, playId));
   } catch (error) {
     if (request === latestRequest) {
       reachedPlaying = false;
       await runCommand(async () => {
-        if (nitroSession.owns(PREVIEW_OWNER)) await TrackPlayer.pause().catch(() => {});
+        await channel.pause().catch(() => {});
         await teardown(true);
       });
     }
@@ -211,7 +211,7 @@ export const stopPreview = async (): Promise<void> => {
   reachedPlaying = false;
   try {
     await runCommand(async () => {
-      if (nitroSession.owns(PREVIEW_OWNER)) await TrackPlayer.pause().catch(() => {});
+      await channel.pause().catch(() => {});
       await teardown(true);
     });
   } catch {
@@ -219,14 +219,7 @@ export const stopPreview = async (): Promise<void> => {
   }
 };
 
-export const addPreviewListener = (
-  cb: (status: {
-    playing: boolean;
-    didJustFinish: boolean;
-    currentTime: number;
-    duration: number;
-  }) => void
-): (() => void) => {
+export const addPreviewListener = (cb: (status: PreviewStatus) => void): (() => void) => {
   listeners.add(cb);
   return () => {
     listeners.delete(cb);

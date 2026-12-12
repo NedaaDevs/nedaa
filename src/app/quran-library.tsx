@@ -16,16 +16,24 @@ import { BookmarksTab } from "@/components/quran/library/BookmarksTab";
 import { HighlightsTab } from "@/components/quran/library/HighlightsTab";
 import { KhatmahTab } from "@/components/quran/library/KhatmahTab";
 import { GuideTab } from "@/components/quran/library/GuideTab";
+import { QURAN_LIBRARY_TAB } from "@/constants/Quran";
+import { touchBox } from "@/components/ui/pressable/touchPad";
 
-type LibTab = "highlights" | "bookmarks" | "khatmah" | "index" | "guide";
+// Tabs this screen renders; reminders live only in the reader's drawer.
+type LibTab =
+  | typeof QURAN_LIBRARY_TAB.INDEX
+  | typeof QURAN_LIBRARY_TAB.BOOKMARKS
+  | typeof QURAN_LIBRARY_TAB.HIGHLIGHTS
+  | typeof QURAN_LIBRARY_TAB.KHATMAH
+  | typeof QURAN_LIBRARY_TAB.GUIDE;
 
 // Khatmah is intentionally kept in the union + render switch but omitted from the
 // visible tab bar until the feature ships.
 const TABS: { id: LibTab; icon: typeof List; labelKey: string }[] = [
-  { id: "index", icon: List, labelKey: "quran.library.index" },
-  { id: "bookmarks", icon: Bookmark, labelKey: "quran.library.bookmarks" },
-  { id: "highlights", icon: Highlighter, labelKey: "quran.library.highlights" },
-  { id: "guide", icon: BookOpen, labelKey: "quran.library.guide" },
+  { id: QURAN_LIBRARY_TAB.INDEX, icon: List, labelKey: "quran.library.index" },
+  { id: QURAN_LIBRARY_TAB.BOOKMARKS, icon: Bookmark, labelKey: "quran.library.bookmarks" },
+  { id: QURAN_LIBRARY_TAB.HIGHLIGHTS, icon: Highlighter, labelKey: "quran.library.highlights" },
+  { id: QURAN_LIBRARY_TAB.GUIDE, icon: BookOpen, labelKey: "quran.library.guide" },
 ];
 
 // The reader's Library hub — one screen hosting Highlights, Bookmarks, Khatmah,
@@ -41,10 +49,13 @@ const QuranLibraryScreen = () => {
   const libraryTab = useQuranStore((s) => s.libraryTab);
   const setLibraryTab = useQuranStore((s) => s.setLibraryTab);
   const params = useLocalSearchParams<{ tab?: string }>();
-  const deepLinked = TABS.some((x) => x.id === params.tab) ? (params.tab as LibTab) : undefined;
 
-  // Open to the deep-linked tab if given, else the last tab the user left on.
-  const [tab, setTab] = useState<LibTab>(deepLinked ?? libraryTab);
+  // Open to the deep-linked tab if given, else the last tab the user left on;
+  // the drawer stores tabs this screen does not show, which fall back to the first.
+  const [tab, setTab] = useState<LibTab>(
+    () =>
+      (TABS.find((x) => x.id === params.tab) ?? TABS.find((x) => x.id === libraryTab) ?? TABS[0]).id
+  );
   const selectTab = (id: LibTab) => {
     setTab(id);
     setLibraryTab(id);
@@ -74,8 +85,7 @@ const QuranLibraryScreen = () => {
           onPress={() => router.back()}
           accessibilityRole="button"
           accessibilityLabel={t("common.back")}
-          hitSlop={8}
-          style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>
+          style={touchBox(36)}>
           <BackIcon color={chrome.accent} size={24} />
         </Pressable>
         <Text flex={1} fontSize={20} fontWeight="700" color={chrome.text}>
@@ -85,11 +95,11 @@ const QuranLibraryScreen = () => {
 
       {/* Active tab content */}
       <YStack flex={1}>
-        {tab === "highlights" && <HighlightsTab onNavigate={navigate} />}
-        {tab === "bookmarks" && <BookmarksTab onNavigate={navigate} />}
-        {tab === "khatmah" && <KhatmahTab />}
-        {tab === "index" && <BrowseIndex onNavigate={navigate} />}
-        {tab === "guide" && <GuideTab />}
+        {tab === QURAN_LIBRARY_TAB.HIGHLIGHTS && <HighlightsTab onNavigate={navigate} />}
+        {tab === QURAN_LIBRARY_TAB.BOOKMARKS && <BookmarksTab onNavigate={navigate} />}
+        {tab === QURAN_LIBRARY_TAB.KHATMAH && <KhatmahTab />}
+        {tab === QURAN_LIBRARY_TAB.INDEX && <BrowseIndex onNavigate={navigate} />}
+        {tab === QURAN_LIBRARY_TAB.GUIDE && <GuideTab />}
       </YStack>
 
       {/* Bottom tab bar */}

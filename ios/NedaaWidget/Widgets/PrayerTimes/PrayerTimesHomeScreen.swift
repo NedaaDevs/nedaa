@@ -9,35 +9,40 @@ struct PrayerTimesHomeScreen: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: kind, intent: PrayerTimesConfigurationIntent.self, provider: PrayerHomeScreenProvider()) { entry in
             PrayerTimesHomeScreenEntryView(entry: entry)
-                .unavailable(entry.isUnavailable)
                 .standByAware()
-                .containerBackground(for: .widget) {
-                    WidgetBackgroundView()
-                }
+                .widgetSky(entry.phase)
         }
         .configurationDisplayName(NSLocalizedString("prayerTimesWidgetTitle", comment: ""))
         .description(NSLocalizedString("prayerTimesWidgetDesc", comment: ""))
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge])
+        .contentMarginsDisabled()
     }
 }
 
+@available(iOS 17.0, *)
 struct PrayerTimesHomeScreenEntryView: View {
     var entry: PrayerHomeScreenEntry
-    @Environment(\.widgetFamily) var widgetFamily
+    @Environment(\.widgetFamily) private var widgetFamily
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.showsBackground) private var showsBackground
 
     var body: some View {
+        // With no sky behind it (StandBy, tinted, clear) the text is light.
+        let ink = WidgetInk.forScheme(showsBackground ? colorScheme : .dark)
         Group {
             switch widgetFamily {
-            case .systemSmall:
-                SmallPrayerTimesView(entry: entry)
             case .systemMedium:
-                MediumPrayerTimesListView(entry: entry)
+                PrayerMediumView(entry: entry, ink: ink)
             case .systemLarge:
-                LargePrayerTimesView(entry: entry)
+                PrayerLargeView(entry: entry, ink: ink)
+            case .systemExtraLarge:
+                PrayerExtraLargeView(entry: entry, ink: ink)
             default:
-                SmallPrayerTimesView(entry: entry)
+                PrayerSmallView(entry: entry, ink: ink)
             }
         }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .widgetURL(URL(string: "myapp:///"))
     }
 }
@@ -59,6 +64,13 @@ struct PrayerTimesHomeScreenEntryView: View {
 
 @available(iOS 17.0, *)
 #Preview(as: .systemLarge) {
+    PrayerTimesHomeScreen()
+} timeline: {
+    PrayerHomeScreenEntry.preview
+}
+
+@available(iOS 17.0, *)
+#Preview(as: .systemExtraLarge) {
     PrayerTimesHomeScreen()
 } timeline: {
     PrayerHomeScreenEntry.preview

@@ -1,4 +1,5 @@
 import { HijriNative } from "@/utils/date";
+import { hijriDateAtPlace } from "@/utils/hijriDay";
 import { IMPORTANT_DAYS, type ImportantDayDef } from "@/constants/ImportantDays";
 
 export type NextOccurrence = {
@@ -13,15 +14,16 @@ export type UpcomingImportantDay = ImportantDayDef & NextOccurrence;
 // hijriDaysOffset shifts today the same way the Hijri converter shifts its
 // Gregorian→Hijri result, so both features always agree. All calendar math is
 // HijriNative (OS Umm al-Qura) — dates are estimates pending moon sighting.
+// Without `now`, the device clock's moment in `timezone`.
 export const nextHijriOccurrence = (args: {
   hijriMonth: number;
   hijriDay: number;
   timezone: string;
   hijriDaysOffset?: number;
+  now?: Date;
 }): NextOccurrence => {
-  const { hijriMonth, hijriDay, timezone, hijriDaysOffset = 0 } = args;
-  const rawToday = HijriNative.today(timezone);
-  const today = hijriDaysOffset !== 0 ? HijriNative.addDays(rawToday, hijriDaysOffset) : rawToday;
+  const { hijriMonth, hijriDay, timezone, hijriDaysOffset = 0, now } = args;
+  const today = hijriDateAtPlace(now ?? new Date(), timezone, hijriDaysOffset);
 
   const passedThisYear =
     today.month > hijriMonth || (today.month === hijriMonth && today.day > hijriDay);
@@ -39,17 +41,13 @@ export const nextHijriOccurrence = (args: {
   return { hijriYear, daysRemaining, expectedGregorian };
 };
 
-// Registry → occurrences, soonest first.
+// Soonest first; Array sort is stable, so a tie keeps registry order.
 export const upcomingImportantDays = (args: {
   timezone: string;
   hijriDaysOffset?: number;
+  now?: Date;
 }): UpcomingImportantDay[] =>
   IMPORTANT_DAYS.map((def) => ({
     ...def,
-    ...nextHijriOccurrence({
-      hijriMonth: def.hijriMonth,
-      hijriDay: def.hijriDay,
-      timezone: args.timezone,
-      hijriDaysOffset: args.hijriDaysOffset,
-    }),
+    ...nextHijriOccurrence({ ...args, hijriMonth: def.hijriMonth, hijriDay: def.hijriDay }),
   })).sort((a, b) => a.daysRemaining - b.daysRemaining);

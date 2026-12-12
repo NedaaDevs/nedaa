@@ -1,7 +1,8 @@
 import React from "react";
-import renderer, { act } from "react-test-renderer";
+import { render, screen } from "@testing-library/react-native";
 
 import { CompassOverlay } from "@/components/compass/CompassOverlay";
+import { CompassOverlayVariant, type CompassOverlayVariantValue } from "@/enums/compass";
 
 jest.mock("moti", () => {
   const { View } = jest.requireActual("react-native");
@@ -16,34 +17,33 @@ jest.mock("@/components/ui/text", () => {
   const { Text } = jest.requireActual("react-native");
   return { Text };
 });
+jest.mock("@/components/ui/card", () => {
+  const { View } = jest.requireActual("react-native");
+  return { Card: (props: object) => <View testID="overlay-backing" {...props} /> };
+});
 jest.mock("@/components/ui/vstack", () => {
   const { View } = jest.requireActual("react-native");
   return { VStack: View };
 });
 
-const renderOverlay = (variant: "holdFlat" | "calibrate") => {
-  let tree!: renderer.ReactTestRenderer;
-  act(() => {
-    tree = renderer.create(<CompassOverlay variant={variant} reduceMotion />);
-  });
-  return tree;
-};
-
-const hasText = (tree: renderer.ReactTestRenderer, text: string) =>
-  tree.root.findAll((node) => node.props.children === text).length > 0;
+const renderOverlay = (variant: CompassOverlayVariantValue) =>
+  render(<CompassOverlay variant={variant} reduceMotion />);
 
 describe("CompassOverlay", () => {
-  it("shows the hold-flat hint", () => {
-    const tree = renderOverlay("holdFlat");
-    expect(hasText(tree, "compass.holdFlat")).toBe(true);
-    expect(hasText(tree, "compass.calibrationNote")).toBe(false);
-    act(() => tree.unmount());
+  it("shows the hold-flat hint", async () => {
+    await renderOverlay(CompassOverlayVariant.HOLD_FLAT);
+    expect(screen.getByText("compass.holdFlat")).toBeOnTheScreen();
+    expect(screen.queryByText("compass.calibrationNote")).not.toBeOnTheScreen();
   });
 
-  it("shows the calibrate title and figure-8 instruction", () => {
-    const tree = renderOverlay("calibrate");
-    expect(hasText(tree, "compass.issue.sensor_uncalibrated.title")).toBe(true);
-    expect(hasText(tree, "compass.calibrationNote")).toBe(true);
-    act(() => tree.unmount());
+  it("leads with what to do, then the figure-8 instruction", async () => {
+    await renderOverlay(CompassOverlayVariant.CALIBRATE);
+    expect(screen.getByText("compass.calibrateTitle")).toBeOnTheScreen();
+    expect(screen.getByText("compass.calibrationNote")).toBeOnTheScreen();
+  });
+
+  it("sits on a round glass backing so the text reads over the dial", async () => {
+    await renderOverlay(CompassOverlayVariant.CALIBRATE);
+    expect(screen.getByTestId("overlay-backing")).toHaveProp("borderRadius", "$pill");
   });
 });

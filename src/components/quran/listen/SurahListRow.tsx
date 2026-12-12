@@ -1,207 +1,229 @@
-import { memo } from "react";
+import { memo, useEffect } from "react";
+import { StyleSheet } from "react-native";
 import { useTranslation } from "react-i18next";
-import { AudioLines, Download, CheckCircle2, Pause, Headphones } from "lucide-react-native";
-import Svg, { Circle } from "react-native-svg";
-import { useTheme } from "tamagui";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
+import { PlaybackMark } from "@/components/audio/PlaybackMark";
+import { DownloadControl } from "@/components/quran/listen/DownloadControl";
+import { DownloadStateLine } from "@/components/quran/listen/DownloadStateLine";
+import { SurahMedallion } from "@/components/quran/listen/SurahMedallion";
+import { SurahName } from "@/components/quran/listen/SurahName";
 import { HStack } from "@/components/ui/hstack";
-import { VStack } from "@/components/ui/vstack";
-import { Text } from "@/components/ui/text";
 import { Pressable } from "@/components/ui/pressable";
-import { Icon } from "@/components/ui/icon";
+import { ScreenContent } from "@/components/ui/screen-content";
 import { Spinner } from "@/components/ui/spinner";
+import { Text } from "@/components/ui/text";
+import { useThemeColor } from "@/components/ui/theme-color";
+import { VStack } from "@/components/ui/vstack";
+import {
+  PLAYING_TINT_FADE_MS,
+  QURAN_LISTEN_ROW_ACTION as ROW_ACTION,
+  QURAN_LISTEN_SIZE,
+  QURAN_LISTEN_TEST_ID,
+  SURAH_DOWNLOAD_STATE,
+  type SurahDownloadState,
+} from "@/constants/QuranListen";
 import { RevelationPlace } from "@/enums/quran";
-import { localizedSurahName, metadataFontFamily } from "@/utils/surahName";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { formatFileSizeLocale, formatNumberToLocale } from "@/utils/number";
+import { formatPlaybackTime } from "@/utils/playbackTime";
+import { canStartDownload, downloadStateLine, spokenSize } from "@/utils/quranListen";
+import { localizedSurahName } from "@/utils/surahName";
+
+/** The surah in the mini player, as this row shows it. */
+export type RowPlayback = {
+  playing: boolean;
+  loading: boolean;
+  position: number;
+  duration: number;
+};
 
 type Props = {
   surah: number;
-  isCurrent: boolean;
-  isLoading: boolean;
-  isDownloaded: boolean;
-  isDownloading: boolean;
-  isPaused: boolean; // interrupted transfer with a saved resume point
-  downloadProgress?: number; // 0..1 while downloading
-  estimatedBytes?: number; // download size in bytes
-  ayahCount?: number; // from the content DB, absent until it loads
+  ayahCount?: number;
   revelationPlace?: RevelationPlace;
+  sizeBytes: number;
+  downloadState: SurahDownloadState;
+  downloadFraction?: number;
+  /** Set only on the surah the player holds. */
+  playback: RowPlayback | null;
+  showDoneMark: boolean;
   onPress: (surah: number) => void;
-  onDownload: (surah: number) => void; // fresh download OR resume a paused one
+  onDownload: (surah: number) => void;
   onPause: (surah: number) => void;
+  /** Opens the row's other actions; long press and the screen reader share it. */
+  onActions: (surah: number) => void;
+  /** Asks to delete a saved surah; a screen reader action on that row. */
   onDelete: (surah: number) => void;
 };
 
-// Compact circular download-progress indicator.
-const RING = 26;
-const RADIUS = 10;
-const CIRC = 2 * Math.PI * RADIUS;
-const DownloadRing = ({ fraction, showPause }: { fraction: number; showPause?: boolean }) => {
-  const theme = useTheme();
-  return (
-    <VStack width={RING} height={RING} alignItems="center" justifyContent="center">
-      <Svg width={RING} height={RING} style={{ position: "absolute" }}>
-        <Circle
-          cx={RING / 2}
-          cy={RING / 2}
-          r={RADIUS}
-          stroke={theme.backgroundInteractive.val}
-          strokeWidth={2.5}
-          fill="none"
-        />
-        <Circle
-          cx={RING / 2}
-          cy={RING / 2}
-          r={RADIUS}
-          stroke={theme.accentPrimary.val}
-          strokeWidth={2.5}
-          fill="none"
-          strokeDasharray={`${CIRC}`}
-          strokeDashoffset={CIRC * (1 - Math.min(1, Math.max(0, fraction)))}
-          strokeLinecap="round"
-          // Start the arc at twelve o'clock, rotating about the ring's centre.
-          transform={`rotate(-90, ${RING / 2}, ${RING / 2})`}
-        />
-      </Svg>
-      {showPause ? <Icon as={Pause} size="xs" color="$accentPrimary" /> : null}
-    </VStack>
-  );
+/** The icon before the playback line: loading, playing or paused. */
+const PlaybackLead = ({ playback }: { playback: RowPlayback }) => {
+  if (playback.loading) return <Spinner size="small" color="$accent" />;
+  return <PlaybackMark playing={playback.playing} />;
 };
 
 const SurahListRowBase = ({
   surah,
-  isCurrent,
-  isLoading,
-  isDownloaded,
-  isDownloading,
-  isPaused,
-  downloadProgress,
-  estimatedBytes,
   ayahCount,
   revelationPlace,
+  sizeBytes,
+  downloadState,
+  downloadFraction,
+  playback,
+  showDoneMark,
   onPress,
   onDownload,
   onPause,
+  onActions,
   onDelete,
 }: Props) => {
   const { t } = useTranslation();
-  const scriptFont = metadataFontFamily();
+  const reduceMotion = useReducedMotion();
+  const tint = useThemeColor("$accentTint");
   const name = localizedSurahName(surah);
+  const current = playback !== null;
 
-  // Ayah count and revelation place come from the content DB and arrive a frame or two
-  // after the list; the download size comes from the audio manifest and is there at once.
-  // Whatever has landed is shown, so the row never waits on the slower source.
-  const metaLine =
-    [
-      ayahCount ? t("quran.surah.ayahCount", { n: formatNumberToLocale(String(ayahCount)) }) : null,
-      revelationPlace
-        ? revelationPlace === RevelationPlace.MAKKAH
-          ? t("quran.surah.makki")
-          : t("quran.surah.madani")
-        : null,
-      estimatedBytes && estimatedBytes > 0 ? formatFileSizeLocale(estimatedBytes, t) : null,
-    ]
-      .filter(Boolean)
-      .join(" · ") || null;
+  // The playing tint fades in; Reduce Motion sets it at once.
+  const tintOpacity = useSharedValue(current ? 1 : 0);
+  useEffect(() => {
+    const target = current ? 1 : 0;
+    tintOpacity.set(reduceMotion ? target : withTiming(target, { duration: PLAYING_TINT_FADE_MS }));
+  }, [current, reduceMotion, tintOpacity]);
+  const tintStyle = useAnimatedStyle(() => ({ opacity: tintOpacity.get() }));
+
+  const place = revelationPlace
+    ? t(revelationPlace === RevelationPlace.MAKKAH ? "quran.surah.makki" : "quran.surah.madani")
+    : null;
+  const ayahs = ayahCount ? t("quran.surah.ayahCount", { count: ayahCount }) : null;
+  const size = sizeBytes > 0 ? formatFileSizeLocale(sizeBytes, t) : null;
+  const meta = [place, ayahs, size].filter(Boolean).join(" · ");
+
+  // Under the meta: playback first, then a transfer; a saved surah has none.
+  const rowState = (): { line: string | null; spoken: string | null } => {
+    // While the player loads, the position and length are not known yet.
+    if (playback?.loading) {
+      const loading = t("quran.listen.loading");
+      return { line: loading, spoken: loading };
+    }
+    if (playback) {
+      const times = {
+        position: formatPlaybackTime(playback.position),
+        duration: formatPlaybackTime(playback.duration),
+      };
+      return playback.playing
+        ? {
+            line: t("quran.listen.rowState.playing", times),
+            spoken: t("a11y.quran.listen.state.playing"),
+          }
+        : {
+            line: t("quran.listen.rowState.playbackPaused", times),
+            spoken: t("a11y.quran.listen.state.playbackPaused"),
+          };
+    }
+    const transfer = downloadStateLine(t, downloadState, downloadFraction);
+    if (transfer) return transfer;
+    const done = downloadState === SURAH_DOWNLOAD_STATE.DONE;
+    return { line: null, spoken: done ? t("quran.listen.onDevice") : null };
+  };
+  const { line: stateLine, spoken: spokenState } = rowState();
+  const saved = downloadState === SURAH_DOWNLOAD_STATE.DONE;
+  const canDownload = canStartDownload(downloadState);
+
+  // "Al-Kahf, surah 18, Meccan, 110 ayahs, 24 megabytes, on this device"
+  const label = [
+    name,
+    t("a11y.quran.listen.surahNumber", { number: formatNumberToLocale(String(surah)) }),
+    place,
+    ayahs,
+    sizeBytes > 0 ? spokenSize(t, sizeBytes) : null,
+    spokenState,
+  ]
+    .filter((part): part is string => Boolean(part))
+    .reduce((first, second) => t("a11y.join", { first, second }));
 
   return (
-    <Pressable
-      onPress={() => onPress(surah)}
-      accessibilityRole="button"
-      accessibilityLabel={name}
-      accessibilityHint={t("a11y.quran.listen.playSurah")}
-      accessibilityState={{ selected: isCurrent }}>
-      <HStack
-        alignItems="center"
-        gap="$3"
-        paddingVertical="$2.5"
-        paddingHorizontal="$2.5"
-        borderRadius="$4"
-        backgroundColor={isCurrent ? "$backgroundInteractive" : "transparent"}>
+    <ScreenContent testID={QURAN_LISTEN_TEST_ID.ROW}>
+      <Animated.View
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFill, { backgroundColor: tint }, tintStyle]}
+      />
+      {current ? (
         <VStack
-          width={40}
-          height={40}
-          borderRadius={20}
+          testID={QURAN_LISTEN_TEST_ID.EDGE_BAR}
+          position="absolute"
+          top={0}
+          bottom={0}
+          start={0}
+          width={QURAN_LISTEN_SIZE.EDGE_BAR}
+          backgroundColor="$accent"
+        />
+      ) : null}
+      <HStack
+        minHeight={QURAN_LISTEN_SIZE.ROW_MIN_HEIGHT}
+        alignItems="center"
+        gap="$1"
+        borderBottomWidth={StyleSheet.hairlineWidth}
+        borderColor="$hairline">
+        <Pressable
+          onPress={() => onPress(surah)}
+          flex={1}
+          minWidth={0}
+          flexDirection="row"
           alignItems="center"
-          justifyContent="center"
-          borderWidth={1.5}
-          borderColor={isCurrent ? "$accentPrimary" : "$backgroundInteractive"}>
-          <Text
-            size="sm"
-            fontWeight="700"
-            color={isCurrent ? "$accentPrimary" : "$typographySecondary"}>
-            {formatNumberToLocale(String(surah))}
-          </Text>
-        </VStack>
-
-        <VStack flex={1} gap="$0.5">
-          <Text
-            size="lg"
-            fontWeight="600"
-            color={isCurrent ? "$accentPrimary" : "$typography"}
-            numberOfLines={1}
-            style={scriptFont ? { fontFamily: scriptFont } : undefined}>
-            {name}
-          </Text>
-          {metaLine ? (
-            <Text size="xs" color="$typographySecondary" numberOfLines={1}>
-              {metaLine}
-            </Text>
-          ) : null}
-        </VStack>
-
-        <HStack alignItems="center" gap="$2">
-          {/* Tap-to-listen affordance; the whole row plays on press. */}
-          {isLoading ? (
-            <Spinner size="small" color="$accentPrimary" />
-          ) : isCurrent ? (
-            <Icon as={AudioLines} size="sm" color="$accentPrimary" />
-          ) : (
-            <Icon as={Headphones} size="sm" color="$typographySecondary" />
-          )}
-
-          {isDownloading ? (
-            // Tap to pause; a paused transfer keeps its partial file and resumes.
-            <Pressable
-              onPress={() => onPause(surah)}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel={t("a11y.quran.listen.pauseDownload")}
-              width={30}
-              height={30}
-              alignItems="center"
-              justifyContent="center">
-              {downloadProgress && downloadProgress > 0 ? (
-                <DownloadRing fraction={downloadProgress} showPause />
-              ) : (
-                <Spinner size="small" color="$typographySecondary" />
-              )}
-            </Pressable>
-          ) : (
-            <Pressable
-              onPress={() => (isDownloaded ? onDelete(surah) : onDownload(surah))}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel={
-                isDownloaded
-                  ? t("a11y.quran.listen.deleteDownload")
-                  : isPaused
-                    ? t("a11y.quran.listen.resumeDownload")
-                    : t("a11y.quran.listen.download")
-              }
-              width={30}
-              height={30}
-              alignItems="center"
-              justifyContent="center">
-              <Icon
-                as={isDownloaded ? CheckCircle2 : Download}
-                size="sm"
-                color={isDownloaded || isPaused ? "$accentPrimary" : "$typographySecondary"}
+          gap="$3"
+          paddingVertical="$1"
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          accessibilityHint={t("a11y.quran.listen.playSurah")}
+          accessibilityState={{ selected: current }}
+          onLongPress={() => onActions(surah)}
+          accessibilityActions={[
+            { name: ROW_ACTION.ACTIONS, label: t("a11y.quran.listen.surahActions", { name }) },
+            { name: ROW_ACTION.PLAY, label: t("a11y.quran.listen.play") },
+            ...(canDownload
+              ? [{ name: ROW_ACTION.DOWNLOAD, label: t("a11y.quran.listen.download") }]
+              : []),
+            ...(saved
+              ? [{ name: ROW_ACTION.DELETE, label: t("a11y.quran.listen.deleteSurah", { name }) }]
+              : []),
+          ]}
+          onAccessibilityAction={({ nativeEvent }) => {
+            const action = nativeEvent.actionName;
+            if (action === ROW_ACTION.ACTIONS) onActions(surah);
+            if (action === ROW_ACTION.PLAY) onPress(surah);
+            if (action === ROW_ACTION.DOWNLOAD) onDownload(surah);
+            if (action === ROW_ACTION.DELETE) onDelete(surah);
+          }}>
+          <SurahMedallion surah={surah} active={current} />
+          <VStack flex={1} minWidth={0}>
+            <SurahName name={name} size="lg" />
+            {meta ? (
+              <Text size="helper" color="$mutedSky" numberOfLines={1}>
+                {meta}
+              </Text>
+            ) : null}
+            {stateLine ? (
+              <DownloadStateLine
+                testID={QURAN_LISTEN_TEST_ID.ROW_STATE}
+                state={playback ? null : downloadState}
+                line={stateLine}
+                lead={playback ? <PlaybackLead playback={playback} /> : undefined}
               />
-            </Pressable>
-          )}
-        </HStack>
+            ) : null}
+          </VStack>
+        </Pressable>
+        <DownloadControl
+          state={downloadState}
+          fraction={downloadFraction}
+          name={name}
+          sizeBytes={sizeBytes}
+          showDoneMark={showDoneMark}
+          onDownload={() => onDownload(surah)}
+          onPause={() => onPause(surah)}
+        />
       </HStack>
-    </Pressable>
+    </ScreenContent>
   );
 };
 

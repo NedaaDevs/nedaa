@@ -18,4 +18,7 @@ export type TData = {
   [key: string]: any;
 };
 
+/** A quiet request shows no network banner on failure: work the reader never asked for. */
+export type RequestOptions = { quiet?: boolean };
+
 export type RequestMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";

@@ -1,221 +1,139 @@
 package dev.nedaa.android.widgets.athkar
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceModifier
-import androidx.glance.GlanceTheme
 import androidx.glance.LocalContext
-import androidx.glance.LocalSize
-import androidx.glance.action.clickable
-import androidx.glance.appwidget.action.actionStartActivity
-import androidx.glance.appwidget.cornerRadius
-import androidx.glance.background
 import androidx.glance.layout.Alignment
-import androidx.glance.layout.Box
-import androidx.glance.layout.Column
-import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
-import androidx.glance.text.TextStyle
 import dev.nedaa.android.R
-import dev.nedaa.android.widgets.common.NedaaColors
+import dev.nedaa.android.widgets.common.ATHKAR_SESSION_MORNING
+import dev.nedaa.android.widgets.common.CardLayout
+import dev.nedaa.android.widgets.common.SkyBar
+import dev.nedaa.android.widgets.common.SkyColors
+import dev.nedaa.android.widgets.common.SkyFoot
+import dev.nedaa.android.widgets.common.SkyGlyph
+import dev.nedaa.android.widgets.common.SkyRoot
 import dev.nedaa.android.widgets.common.WidgetConfig
-import dev.nedaa.android.widgets.common.WidgetSizes
-import dev.nedaa.android.widgets.data.AthkarSummary
+import dev.nedaa.android.widgets.common.skyStyle
+import dev.nedaa.android.widgets.common.ReadingColumn
+import dev.nedaa.android.widgets.common.ReadingRow
+import dev.nedaa.android.widgets.prayer.SkyPhase
 
-/**
- * Picks Compact vs Medium layout from the current Glance size. Used by both athkar receivers
- * under SizeMode.Responsive so a resized widget switches layout instead of clipping.
- */
-@Composable
-fun ResponsiveAthkarContent(
-    summary: AthkarSummary,
-    config: WidgetConfig,
-    promotedSession: String = "morning",
-    modifier: GlanceModifier = GlanceModifier
+internal data class AthkarWidgetData(
+    val session: String,
+    val done: Int,
+    val total: Int,
+    /** Shown under the evening session once the morning one is done. */
+    val morningDone: Boolean,
+    val streak: Int,
+    val phase: SkyPhase,
+    /** Finished on the credited day; a reset can keep this with the counts at zero. */
+    val finished: Boolean = false,
 ) {
-    val size = LocalSize.current
-    if (size.width >= WidgetSizes.MEDIUM.width) {
-        AthkarContentMedium(summary = summary, config = config, promotedSession = promotedSession, modifier = modifier)
-    } else {
-        AthkarContent(summary = summary, config = config, promotedSession = promotedSession, modifier = modifier)
+    /** A finished session reads full whatever its counts. */
+    val shownDone: Int get() = if (finished) total else done
+
+    val started: Boolean get() = finished || done > 0
+
+    /** A finish with no items has no count to show. */
+    val hasCount: Boolean get() = total > 0
+
+    val fraction: Float get() = when {
+        finished -> 1f
+        total > 0 -> done.toFloat() / total
+        else -> 0f
+    }
+
+    /** The streak line shows from two days on. */
+    val showsStreak: Boolean get() = streak >= MIN_STREAK
+
+    internal companion object {
+        const val MIN_STREAK = 2
     }
 }
 
-/** Localized label for the session ("morning"/"evening") surfaced by [promotedAthkarSession]. */
-private fun sessionLabel(session: String, context: Context): String =
-    if (session == "evening") context.getString(R.string.widget_evening) else context.getString(R.string.widget_morning)
-
-/**
- * Content composable for Athkar Progress widget (2x2 fixed).
- * [promotedSession] ("morning"/"evening") picks which session's progress the percentage reflects.
- */
 @Composable
-fun AthkarContent(
-    summary: AthkarSummary,
-    config: WidgetConfig,
-    promotedSession: String = "morning",
-    modifier: GlanceModifier = GlanceModifier
-) {
+internal fun AthkarWidgetContent(data: AthkarWidgetData, layout: CardLayout, config: WidgetConfig) {
     val context = LocalContext.current
-    val deepLinkIntent = Intent(Intent.ACTION_VIEW, Uri.parse("myapp:///athkar")).apply {
-        setPackage(context.packageName)
+    val morningSession = data.session == ATHKAR_SESSION_MORNING
+    val name = context.getString(
+        if (morningSession) R.string.widget_athkar_morning else R.string.widget_athkar_evening,
+    )
+    // "9 of 24", the done title for a finish with no items, or a caption before the first dhikr.
+    val figure = when {
+        !data.started -> null
+        data.hasCount -> config.localizeNumber(
+            context.getString(R.string.widget_athkar_of_count, "${data.shownDone}", "${data.total}"),
+        )
+        else -> context.getString(if (morningSession) R.string.widget_athkar_morning_done else R.string.widget_athkar_evening_done)
     }
+    val status = figure ?: context.getString(R.string.widget_athkar_not_started)
+    val streak = if (data.showsStreak) {
+        config.localizeNumber(context.resources.getQuantityString(R.plurals.widget_athkar_streak, data.streak, data.streak))
+    } else {
+        null
+    }
+    val morning = if (data.morningDone) context.getString(R.string.widget_athkar_morning_done) else null
+    val spoken = listOfNotNull(name, status, morning, streak).joinToString(", ")
 
-    Box(
-        modifier = modifier
-            .background(GlanceTheme.colors.background)
-            .cornerRadius(16.dp)
-            .clickable(actionStartActivity(deepLinkIntent))
-            .padding(12.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            modifier = GlanceModifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Title with the promoted session, e.g. "Athkar · Morning"
-            Text(
-                text = "${context.getString(R.string.widget_athkar)} · ${sessionLabel(promotedSession, context)}",
-                style = TextStyle(
-                    color = GlanceTheme.colors.primary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
-                ),
-                maxLines = 1
-            )
-
-            Spacer(modifier = GlanceModifier.height(8.dp))
-
-            // Progress percentage in a colored box
-            Box(
-                modifier = GlanceModifier
-                    .background(NedaaColors.GlanceColors.successBackground)
-                    .cornerRadius(8.dp)
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = config.localizeNumber("${summary.progressPercentage}%"),
-                    style = TextStyle(
-                        color = NedaaColors.GlanceColors.success,
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                )
+    SkyRoot(data.phase.background, spoken, link = LINK) {
+        when (layout) {
+            CardLayout.SLIM -> ReadingRow(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                cell { Text(name, modifier = GlanceModifier.defaultWeight(), style = skyStyle(SkyColors.fg, 15.sp, FontWeight.Bold), maxLines = 1) }
+                cell { Text(status, style = skyStyle(SkyColors.accentText, 15.sp), maxLines = 1) }
             }
-
-            Spacer(modifier = GlanceModifier.height(8.dp))
-
-            // Morning/Evening status with dots
-            Row(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Morning
-                Text(
-                    text = if (summary.morningCompleted) "●" else "○",
-                    style = TextStyle(
-                        color = if (summary.morningCompleted)
-                            NedaaColors.GlanceColors.success
-                        else
-                            GlanceTheme.colors.onSurfaceVariant,
-                        fontSize = 12.sp
-                    )
-                )
-                Spacer(modifier = GlanceModifier.width(4.dp))
-                Text(
-                    text = context.getString(R.string.widget_morning),
-                    style = TextStyle(
-                        color = GlanceTheme.colors.onSurfaceVariant,
-                        fontSize = 11.sp
-                    )
-                )
-
-                Spacer(modifier = GlanceModifier.width(12.dp))
-
-                // Evening
-                Text(
-                    text = if (summary.eveningCompleted) "●" else "○",
-                    style = TextStyle(
-                        color = if (summary.eveningCompleted)
-                            NedaaColors.GlanceColors.success
-                        else
-                            GlanceTheme.colors.onSurfaceVariant,
-                        fontSize = 12.sp
-                    )
-                )
-                Spacer(modifier = GlanceModifier.width(4.dp))
-                Text(
-                    text = context.getString(R.string.widget_evening),
-                    style = TextStyle(
-                        color = GlanceTheme.colors.onSurfaceVariant,
-                        fontSize = 11.sp
-                    )
-                )
+            CardLayout.ROW -> ReadingColumn(modifier = GlanceModifier.fillMaxSize()) {
+                Text(name, style = skyStyle(SkyColors.fg, 15.sp, FontWeight.Bold), maxLines = 1)
+                Spacer(GlanceModifier.defaultWeight())
+                Status(figure, status, 26)
+                SkyBar(data.fraction)
             }
-
-            // Streaks (stacked vertically to prevent horizontal overflow on 2x2)
-            Spacer(modifier = GlanceModifier.height(4.dp))
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = config.localizeNumber("🔥 ${summary.currentStreak}"),
-                        style = TextStyle(
-                            color = GlanceTheme.colors.onBackground,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    )
-                    Spacer(modifier = GlanceModifier.width(4.dp))
-                    Text(
-                        text = context.getString(R.string.widget_current_streak),
-                        style = TextStyle(
-                            color = GlanceTheme.colors.onSurfaceVariant,
-                            fontSize = 9.sp
-                        ),
-                        maxLines = 1
-                    )
+            CardLayout.TALL -> ReadingColumn(modifier = GlanceModifier.fillMaxSize()) {
+                ReadingRow(verticalAlignment = Alignment.CenterVertically) {
+                    cell { SkyGlyph(R.drawable.widget_glyph_book, SkyColors.accent) }
+                    cell { Spacer(GlanceModifier.width(8.dp)) }
+                    cell { Text(name, style = skyStyle(SkyColors.fg, 17.sp, FontWeight.Bold), maxLines = 1) }
                 }
-
-                Spacer(modifier = GlanceModifier.height(2.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = config.localizeNumber("⭐ ${summary.longestStreak}"),
-                        style = TextStyle(
-                            color = GlanceTheme.colors.onBackground,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    )
-                    Spacer(modifier = GlanceModifier.width(4.dp))
-                    Text(
-                        text = context.getString(R.string.widget_best_streak),
-                        style = TextStyle(
-                            color = GlanceTheme.colors.onSurfaceVariant,
-                            fontSize = 9.sp
-                        ),
-                        maxLines = 1
-                    )
-                }
+                Spacer(GlanceModifier.height(4.dp))
+                Status(figure, status, 34)
+                SkyBar(data.fraction)
+                Spacer(GlanceModifier.defaultWeight())
+                if (morning != null) MorningDone(morning)
+                if (streak != null) SkyFoot(streak)
             }
         }
     }
 }
+
+/** The accent figure, or the not-started caption in its place. */
+@Composable
+private fun Status(figure: String?, status: String, size: Int) {
+    if (figure != null) {
+        Text(figure, style = skyStyle(SkyColors.accentText, size.sp), maxLines = 1)
+    } else {
+        Text(status, style = skyStyle(SkyColors.mutedSky, 13.sp), maxLines = 1)
+    }
+    Spacer(GlanceModifier.height(6.dp))
+}
+
+@Composable
+private fun MorningDone(text: String) {
+    ReadingRow(
+        modifier = GlanceModifier.fillMaxWidth().padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        cell { Text(text, modifier = GlanceModifier.defaultWeight(), style = skyStyle(SkyColors.pastMutedSky, 13.5.sp), maxLines = 1) }
+        cell { SkyGlyph(R.drawable.widget_glyph_check, SkyColors.pastFg, 16.dp) }
+    }
+}
+
+private const val LINK = "myapp:///athkar"

@@ -1,0 +1,98 @@
+import type { ReactElement } from "react";
+
+import { MushafVersion, QuranTheme } from "@/enums/quran";
+
+// Records whether anything required the engine package; its real module
+// reaches for the native engine as it loads.
+let mockEngineLoaded = false;
+jest.mock("@quran.ws/qvp-react-native", () => {
+  mockEngineLoaded = true;
+  return jest.requireActual("@/test-helpers/qvpMock");
+});
+jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
+jest.mock("expo-router", () => ({
+  Redirect: () => null,
+  useLocalSearchParams: () => ({}),
+}));
+
+const realDev = __DEV__;
+const setDev = (on: boolean) => {
+  (globalThis as unknown as { __DEV__: boolean }).__DEV__ = on;
+};
+
+// Each test loads the app afresh, so only what that test loads counts.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const load = <T,>(path: string): T => require(path) as T;
+
+beforeEach(() => {
+  jest.resetModules();
+  mockEngineLoaded = false;
+});
+
+afterEach(() => setDev(realDev));
+
+const TODAY = "today's reader";
+
+// The gates hold no hooks, so they run as plain functions.
+const runReaderGate = (enabled: boolean) => {
+  const { default: EngineReader } = load<typeof import("@/components/quran/engine/EngineReader")>(
+    "@/components/quran/engine/EngineReader"
+  );
+  return EngineReader({
+    enabled,
+    currentPage: 1,
+    version: MushafVersion.V4,
+    quranTheme: QuranTheme.NEDAA_LIGHT,
+    fontSize: 24,
+    legacyInstalled: true,
+    onPageChange: jest.fn(),
+    onTap: jest.fn(),
+    children: TODAY,
+  }) as ReactElement<{ children?: unknown }>;
+};
+
+describe("the engine stays out of today's reader", () => {
+  it("is not loaded while the switch is off", () => {
+    setDev(true);
+    expect(runReaderGate(false).props.children).toBe(TODAY);
+    expect(mockEngineLoaded).toBe(false);
+  });
+
+  it("is not loaded in a Release build, even with the switch on", () => {
+    setDev(false);
+    expect(runReaderGate(true).props.children).toBe(TODAY);
+    expect(mockEngineLoaded).toBe(false);
+  });
+
+  it("is loaded in a developer build with the switch on", () => {
+    setDev(true);
+    runReaderGate(true);
+    expect(mockEngineLoaded).toBe(true);
+  });
+
+  it("is not loaded by the reader's settings section", () => {
+    setDev(true);
+    load("@/components/quran/engine/settings/EngineDevSection");
+    expect(mockEngineLoaded).toBe(false);
+  });
+
+  it("is not loaded by the developer route in a Release build, which goes home", () => {
+    setDev(false);
+    const { Redirect } = load<typeof import("expo-router")>("expo-router");
+    const { default: DevEnginePage } =
+      load<typeof import("@/app/dev-engine-page")>("@/app/dev-engine-page");
+    const shown = DevEnginePage() as ReactElement<{ href?: string }>;
+    expect(shown.type).toBe(Redirect);
+    expect(shown.props.href).toBe("/");
+    expect(mockEngineLoaded).toBe(false);
+  });
+
+  it("is loaded by the developer route in a developer build", () => {
+    setDev(true);
+    const { default: DevEnginePage } =
+      load<typeof import("@/app/dev-engine-page")>("@/app/dev-engine-page");
+    DevEnginePage();
+    expect(mockEngineLoaded).toBe(true);
+  });
+});

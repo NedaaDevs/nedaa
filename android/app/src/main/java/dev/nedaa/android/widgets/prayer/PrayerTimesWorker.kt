@@ -2,24 +2,21 @@ package dev.nedaa.android.widgets.prayer
 
 import android.content.Context
 import android.util.Log
-import androidx.glance.appwidget.updateAll
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dev.nedaa.android.widgets.common.WidgetBoundaries
+import dev.nedaa.android.widgets.common.WidgetConfig
+import dev.nedaa.android.widgets.common.WidgetRedraw
 import dev.nedaa.android.widgets.data.PrayerDataService
 import dev.nedaa.android.widgets.notification.PrayerNotificationPublisher
 import java.util.concurrent.TimeUnit
 
 /**
- * Background worker for updating Prayer Times widget using WorkManager
- *
- * Update strategy:
- * - Schedule update at exact next prayer time
- * - If next prayer is less than 15 min away, schedule 15 min after that prayer
- * - This ensures widget updates exactly when prayer changes
+ * Redraws the prayer widgets, then chains the next run at the next prayer or
+ * sunrise, midnight, or hero tick; see [WidgetBoundaries.nextPrayerRedraw].
  */
 class PrayerTimesWorker(
     private val context: Context,
@@ -30,7 +27,8 @@ class PrayerTimesWorker(
         private const val TAG = "PrayerTimesWorker"
         private const val WORK_NAME = "prayer_times_widget_update"
 
-        private const val FIFTEEN_MINUTES = 15 * 60 * 1000L
+        // Chains of the widgets merged into this one; a 2.x install may still hold them.
+        private val LEGACY_WORK_NAMES = listOf("prayer_athkar_widget_update", "all_prayers_widget_update")
 
         /**
          * Schedule widget update with optional delay
@@ -51,6 +49,48 @@ class PrayerTimesWorker(
         }
 
         /**
+         * Redraws the prayer widgets and the shade card, arms the next edge alarm, and chains the
+         * next run. The worker runs it, and so does [PrayerEdgeReceiver] at an edge.
+         */
+        suspend fun refresh(context: Context) {
+            // One read of the times serves the stamp and the edges it arms.
+            val prayers = PrayerDataService(context)
+            val wait = WidgetBoundaries.redrawThenWait(System::currentTimeMillis, { now ->
+                // Repaints every receiver class, old ones included.
+                WidgetRedraw.all(context, PrayerTimesWidget(), drawnAt(context, prayers, now))
+                // A notification failure must not prevent the widget refresh or its next boundary.
+                try {
+                    PrayerNotificationPublisher.publish(context)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error updating prayer notification", e)
+                }
+            }, { nextUpdate(context, prayers, it) })
+            scheduleUpdate(context, wait)
+        }
+
+        private fun drawnAt(context: Context, prayers: PrayerDataService, now: Long): Long {
+            val ticking = CountdownSwitch.on(context, WidgetConfig.get(context))
+            return PrayerHero.drawnAt(now, PrayerHero.ends(prayers.rows(now), prayers.getRamadanImsak(now), ticking))
+        }
+
+        private fun nextUpdate(context: Context, prayerService: PrayerDataService, now: Long): Long {
+            val config = WidgetConfig.get(context)
+            val ticking = CountdownSwitch.on(context, config)
+            // The same rows the widget draws from, so each tick is a change of its figure.
+            val rows = prayerService.rows(now)
+            val imsak = prayerService.getRamadanImsak(now)
+            val ticks = PrayerHero.ticks(rows, imsak, ticking)
+            // Never throws, so the chain below is always scheduled.
+            PrayerEdgeAlarm.sync(context, now, ticks, PrayerHero.earlyEnds(rows, imsak, ticking))
+            return WidgetBoundaries.nextPrayerRedraw(
+                now,
+                prayerService.getNextPrayer(now, showSunrise = true)?.time?.time,
+                ticks,
+                config.timezone,
+            )
+        }
+
+        /**
          * Cancel widget updates
          */
         fun cancelUpdates(context: Context) {
@@ -62,41 +102,13 @@ class PrayerTimesWorker(
     override suspend fun doWork(): Result {
         return try {
             Log.d(TAG, "Updating Prayer Times widgets")
-
-            // Update all widget sizes
-            PrayerTimesWidgetSmall().updateAll(context)
-            PrayerTimesWidgetMedium().updateAll(context)
-            PrayerTimesWidgetLarge().updateAll(context)
-
-            // A notification failure must not prevent the widget refresh or its next boundary.
-            try {
-                PrayerNotificationPublisher.publish(context)
-            } catch (e: Exception) {
-                Log.e(TAG, "Error updating prayer notification", e)
-            }
-
-            // Schedule next update
-            scheduleNextUpdate()
-
+            val workManager = WorkManager.getInstance(context)
+            LEGACY_WORK_NAMES.forEach { workManager.cancelUniqueWork(it) }
+            refresh(context)
             Result.success()
         } catch (e: Exception) {
             Log.e(TAG, "Error updating widget", e)
             Result.retry()
         }
-    }
-
-    private fun scheduleNextUpdate() {
-        val prayerService = PrayerDataService(context)
-        val nextPrayerTime = prayerService.getNextPrayer(true)?.time?.time
-        val now = System.currentTimeMillis()
-        // A prayer already within 15 min updates 15 min AFTER the prayer instead,
-        // so the widget settles on the new current prayer.
-        val candidate = if (nextPrayerTime != null && nextPrayerTime - now < FIFTEEN_MINUTES) {
-            nextPrayerTime + FIFTEEN_MINUTES
-        } else {
-            nextPrayerTime
-        }
-        val delay = WidgetBoundaries.nextBoundary(now, listOf(candidate)) - now
-        scheduleUpdate(context, delay)
     }
 }

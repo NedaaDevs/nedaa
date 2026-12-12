@@ -2,10 +2,13 @@ import { addDays, startOfDay } from "date-fns";
 import { fromZonedTime, toZonedTime } from "date-fns-tz";
 import { Directory, File, Paths } from "expo-file-system";
 
+import { athkarPeriodAt, athkarSpans } from "@/utils/athkarPeriodRule";
+import type { AthkarSpan } from "@/utils/athkarPeriodRule";
 import { dateToInt } from "@/utils/date";
+import { writeFileSync } from "@/utils/writeFileSync";
 
 import type { AthkarWidgetSnapshotData } from "@/services/athkar-db";
-import type { WidgetImportantDay } from "@/services/widgetPayloads";
+import type { HijriDateParts, WidgetImportantDay, WidgetRamadan } from "@/services/widgetPayloads";
 import type { DayPrayerTimes, OtherTimings, PrayerTimings } from "@/types/prayerTimes";
 
 export const WIDGET_SNAPSHOT_VERSION = 1 as const;
@@ -21,12 +24,26 @@ export type SnapshotDay = { date: number; timings: PrayerTimings; otherTimings: 
 export type WidgetSnapshot = {
   version: typeof WIDGET_SNAPSHOT_VERSION;
   writtenAt: number;
-  config: { useWesternNumerals: boolean; timezone: string; hijriDaysOffset: number };
+  config: {
+    useWesternNumerals: boolean;
+    timezone: string;
+    hijriDaysOffset: number;
+    /** The language the snapshot's text is written in. */
+    language: string;
+  };
   prayerTimes: { timezone: string; days: SnapshotDay[] };
-  hijriToday: { date: number; hijriLabel: string };
+  hijriToday: { date: number; hijriLabel: string } & HijriDateParts;
   importantDays: WidgetImportantDay[];
-  athkar: { date: number } & AthkarWidgetSnapshotData;
+  /** The current Ramadan, or the next one outside it; null until the app computes it. */
+  ramadan: WidgetRamadan | null;
+  /**
+   * `date` is the calendar day. The counts belong to `creditedDay`, the day the period
+   * at the write credits. `periods` lets the widget turn at Fajr and Asr on its own.
+   */
+  athkar: { date: number; creditedDay: number; periods: AthkarSpan[] } & AthkarWidgetSnapshotData;
   qada: { date: number; totalMissed: number; totalCompleted: number; completedToday: number };
+  /** The place the times are for, as the app names it; empty when unknown. */
+  city: string;
 };
 
 export type WidgetSnapshotInputs = {
@@ -34,20 +51,32 @@ export type WidgetSnapshotInputs = {
   timezone: string;
   hijriDaysOffset: number;
   useWesternNumerals: boolean;
+  language: string;
   prayerDays: DayPrayerTimes[];
   hijriLabel: string;
+  hijriDate: HijriDateParts;
   importantDays: WidgetImportantDay[];
+  ramadan?: WidgetRamadan;
   athkar: AthkarWidgetSnapshotData;
   qadaTotals: { totalMissed: number; totalCompleted: number };
   qadaCompletedToday: number;
+  city?: string;
 };
 
-// Three days: today, and enough to survive a full day with no app run plus one failed
-// background refresh. Days absent from the database are left out, not fabricated.
+/** The day the athkar period at `nowMs` credits, by the app's own rule. */
+export const athkarDayAt = (
+  nowMs: number,
+  prayerDays: DayPrayerTimes[],
+  timezone: string
+): number => athkarPeriodAt(new Date(nowMs), prayerDays, timezone).day;
+
+// Yesterday, so an Isha count-up runs on past midnight; then today and enough days to
+// survive a full day with no app run plus one failed background refresh. Days absent
+// from the database are left out, not fabricated. Readers look a day up by its date.
 export const buildWidgetSnapshot = (input: WidgetSnapshotInputs): WidgetSnapshot => {
   const zonedNow = toZonedTime(input.nowMs, input.timezone);
   const today = dateToInt(zonedNow);
-  const wanted = [today, dateToInt(addDays(zonedNow, 1)), dateToInt(addDays(zonedNow, 2))];
+  const wanted = [-1, 0, 1, 2].map((n) => dateToInt(addDays(zonedNow, n)));
   const byDate = new Map(input.prayerDays.map((d) => [d.date, d]));
   return {
     version: WIDGET_SNAPSHOT_VERSION,
@@ -56,6 +85,7 @@ export const buildWidgetSnapshot = (input: WidgetSnapshotInputs): WidgetSnapshot
       useWesternNumerals: input.useWesternNumerals,
       timezone: input.timezone,
       hijriDaysOffset: input.hijriDaysOffset,
+      language: input.language,
     },
     prayerTimes: {
       timezone: input.timezone,
@@ -64,10 +94,18 @@ export const buildWidgetSnapshot = (input: WidgetSnapshotInputs): WidgetSnapshot
         return d ? [{ date, timings: d.timings, otherTimings: d.otherTimings }] : [];
       }),
     },
-    hijriToday: { date: today, hijriLabel: input.hijriLabel },
+    hijriToday: { date: today, hijriLabel: input.hijriLabel, ...input.hijriDate },
     importantDays: input.importantDays,
-    athkar: { date: today, ...input.athkar },
+    ramadan: input.ramadan ?? null,
+    athkar: {
+      date: today,
+      creditedDay: athkarDayAt(input.nowMs, input.prayerDays, input.timezone),
+      // Every stored day, yesterday included, so the night before today's Fajr is covered.
+      periods: athkarSpans(input.prayerDays, input.timezone),
+      ...input.athkar,
+    },
     qada: { date: today, ...input.qadaTotals, completedToday: input.qadaCompletedToday },
+    city: input.city ?? "",
   };
 };
 
@@ -93,7 +131,7 @@ export const writeSnapshotFile = async (snapshot: WidgetSnapshot): Promise<void>
   const tmp = new File(dir, SNAPSHOT_TMP);
   if (tmp.exists) tmp.delete();
   tmp.create();
-  tmp.write(JSON.stringify(snapshot));
+  writeFileSync(tmp, JSON.stringify(snapshot));
   const target = new File(dir, SNAPSHOT_FILE);
   if (target.exists) target.delete();
   await tmp.move(target);

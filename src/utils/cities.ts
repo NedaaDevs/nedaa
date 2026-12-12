@@ -1,3 +1,5 @@
+import { COORDINATE_PROBLEM, type CoordinateProblem } from "@/constants/Cities";
+import { toAsciiNumerals } from "@/utils/digits";
 import {
   CITY_LANGS,
   type CityCountry,
@@ -12,6 +14,14 @@ const baseLanguage = (locale: string): string => locale.split("-")[0].toLowerCas
 
 const isCityLang = (locale: string): locale is CityLang =>
   (CITY_LANGS as readonly string[]).includes(locale);
+
+type Named = { names?: LocalizedNames; country: { names?: LocalizedNames } };
+
+/** Whether the list names the place and its country in `locale`; the base names are English. */
+export const hasNamesIn = ({ names, country }: Named, locale: string): boolean => {
+  const lang = baseLanguage(locale);
+  return !isCityLang(lang) || Boolean(names?.[lang] && country.names?.[lang]);
+};
 
 /** The localized name for a locale, or the base (English) name when none is stored. */
 export const resolveLocalizedName = (
@@ -55,6 +65,22 @@ export const formatCityLabel = (record: CityLabelSource, locale: string): CityLa
   return { city, secondary: region ? `${region}, ${country}` : country };
 };
 
+/** A box's longitude as one or two ranges, split where it crosses ±180. */
+export const longitudeRanges = (box: BoundingBox): [number, number][] => {
+  if (box.maxLng - box.minLng >= 360) return [[-180, 180]];
+  if (box.minLng < -180)
+    return [
+      [box.minLng + 360, 180],
+      [-180, box.maxLng],
+    ];
+  if (box.maxLng > 180)
+    return [
+      [box.minLng, 180],
+      [-180, box.maxLng - 360],
+    ];
+  return [[box.minLng, box.maxLng]];
+};
+
 export type BoundingBox = {
   minLat: number;
   maxLat: number;
@@ -84,32 +110,6 @@ export const boundingBoxFor = (
   };
 };
 
-const ARABIC_INDIC_ZERO = 0x0660;
-const EXTENDED_ARABIC_INDIC_ZERO = 0x06f0;
-/** Arabic decimal separator, produced by Arabic and Urdu keyboards. */
-const ARABIC_DECIMAL_SEPARATOR = "٫";
-
-/**
- * Rewrites Arabic-Indic and extended Arabic-Indic digits — and the Arabic decimal
- * separator — as their ASCII equivalents, so a coordinate typed on an Arabic or Urdu
- * keyboard parses the same as one typed on a Latin keyboard.
- */
-const toAsciiNumerals = (text: string): string =>
-  [...text]
-    .map((character) => {
-      if (character === ARABIC_DECIMAL_SEPARATOR) return ".";
-
-      const code = character.charCodeAt(0);
-      if (code >= ARABIC_INDIC_ZERO && code <= ARABIC_INDIC_ZERO + 9) {
-        return String(code - ARABIC_INDIC_ZERO);
-      }
-      if (code >= EXTENDED_ARABIC_INDIC_ZERO && code <= EXTENDED_ARABIC_INDIC_ZERO + 9) {
-        return String(code - EXTENDED_ARABIC_INDIC_ZERO);
-      }
-      return character;
-    })
-    .join("");
-
 export const CoordinateAxis = {
   LATITUDE: "latitude",
   LONGITUDE: "longitude",
@@ -122,13 +122,25 @@ const AXIS_LIMIT: Record<CoordinateAxisValue, number> = {
   [CoordinateAxis.LONGITUDE]: 180,
 };
 
-/** Decimal degrees, or null when the text is not a coordinate within the axis range. */
-export const parseCoordinate = (text: string, axis: CoordinateAxisValue): number | null => {
+/** A typed coordinate: its decimal degrees, or why it is not one yet. */
+export type CoordinateReading = { value: number } | { problem: CoordinateProblem };
+
+const WHOLE_NUMBER = /^[+-]?\d+(\.\d+)?$/;
+/** Empty, a sign alone, or digits ending in the decimal mark. */
+const PART_TYPED = /^[+-]?(\d+\.)?$/;
+
+/** Reads a coordinate field's text for one axis. */
+export const readCoordinate = (text: string, axis: CoordinateAxisValue): CoordinateReading => {
   const normalized = toAsciiNumerals(text).trim();
-  if (!/^[+-]?\d+(\.\d+)?$/.test(normalized)) return null;
-
-  const value = Number(normalized);
-  if (!Number.isFinite(value)) return null;
-
-  return Math.abs(value) <= AXIS_LIMIT[axis] ? value : null;
+  if (WHOLE_NUMBER.test(normalized)) {
+    const value = Number(normalized);
+    return Math.abs(value) <= AXIS_LIMIT[axis]
+      ? { value }
+      : { problem: COORDINATE_PROBLEM.OUT_OF_RANGE };
+  }
+  return {
+    problem: PART_TYPED.test(normalized)
+      ? COORDINATE_PROBLEM.INCOMPLETE
+      : COORDINATE_PROBLEM.NOT_A_NUMBER,
+  };
 };

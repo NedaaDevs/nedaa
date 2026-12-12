@@ -1,6 +1,9 @@
-import React, { useRef, useEffect, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, type ViewProps } from "react-native";
-import { styled, YStack, useTheme } from "tamagui";
+import React, { useRef, useEffect } from "react";
+import { Animated, Easing, type ViewProps } from "react-native";
+import { styled, YStack } from "tamagui";
+import { useTheme } from "@/components/ui/theme-color";
+
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 
 type SkeletonVariant = "sharp" | "circular" | "rounded";
 
@@ -23,13 +26,10 @@ type SkeletonProps = ViewProps & {
 const Skeleton = React.forwardRef<React.ComponentRef<typeof Animated.View>, SkeletonProps>(
   ({ variant = "rounded", isLoaded = false, startColor, children, style, ...props }, ref) => {
     const theme = useTheme();
-    const resolvedColor = startColor ?? theme.backgroundMuted.val;
+    const resolvedColor = startColor ?? theme.quietTint.val;
     const pulseAnim = useRef(new Animated.Value(1)).current;
 
-    const [reduceMotion, setReduceMotion] = useState(false);
-    useEffect(() => {
-      AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion);
-    }, []);
+    const reduceMotion = useReducedMotion();
 
     useEffect(() => {
       if (isLoaded) return;
@@ -103,7 +103,7 @@ type SkeletonTextProps = ViewProps & {
 const SkeletonText = React.forwardRef<any, SkeletonTextProps>(
   ({ _lines, isLoaded = false, startColor, gap = 8, children, style, ...props }, ref) => {
     const theme = useTheme();
-    const resolvedColor = startColor ?? theme.backgroundMuted.val;
+    const resolvedColor = startColor ?? theme.quietTint.val;
     if (isLoaded) {
       return <>{children}</>;
     }

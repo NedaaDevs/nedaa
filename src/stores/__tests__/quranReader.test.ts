@@ -1,0 +1,104 @@
+import { QURAN_READER_STORE_KEY } from "@/constants/DB";
+import { EnginePageSize } from "@/enums/quranReader";
+import { useQuranReaderStore as store } from "@/stores/quranReader";
+import { memoryKv, resetMemoryKv } from "@/test-helpers/memoryKvStore";
+
+jest.mock(
+  "expo-sqlite/kv-store",
+  () => jest.requireActual("@/test-helpers/memoryKvStore").memoryKvStoreModule
+);
+
+// A 2.x reader's stored state, as quran-storage holds it.
+const QURAN_2X = JSON.stringify({
+  state: { currentPage: 121, quranTheme: "sepia", quranThemeOverride: true },
+  version: 0,
+});
+
+beforeEach(() => {
+  store.setState({ engineEnabled: false, pageSize: null });
+  resetMemoryKv();
+});
+
+describe("quran-reader store", () => {
+  it("starts with the engine off on a fresh install", async () => {
+    await store.persist.rehydrate();
+    expect(store.getState().engineEnabled).toBe(false);
+  });
+
+  it("starts the same on a 2.x install and leaves quran-storage untouched", async () => {
+    memoryKv.set("quran-storage", QURAN_2X);
+    await store.persist.rehydrate();
+    expect(store.getState().engineEnabled).toBe(false);
+
+    store.getState().setEngineEnabled(true);
+    expect(memoryKv.get("quran-storage")).toBe(QURAN_2X);
+    expect(JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY)!)).toMatchObject({
+      state: { engineEnabled: true },
+      version: 1,
+    });
+  });
+
+  it("reads its own stored settings back", async () => {
+    memoryKv.set(
+      QURAN_READER_STORE_KEY,
+      JSON.stringify({ state: { engineEnabled: true }, version: 1 })
+    );
+    await store.persist.rehydrate();
+    expect(store.getState().engineEnabled).toBe(true);
+  });
+
+  it("has no page size until the reader picks one, and keeps the pick", async () => {
+    await store.persist.rehydrate();
+    expect(store.getState().pageSize).toBeNull();
+
+    store.getState().setPageSize(EnginePageSize.WHOLE);
+    expect(JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY)!)).toMatchObject({
+      state: { pageSize: EnginePageSize.WHOLE },
+    });
+  });
+
+  it("reads a stored page size back", async () => {
+    memoryKv.set(
+      QURAN_READER_STORE_KEY,
+      JSON.stringify({ state: { engineEnabled: true, pageSize: EnginePageSize.WHOLE }, version: 1 })
+    );
+    await store.persist.rehydrate();
+    expect(store.getState().pageSize).toBe(EnginePageSize.WHOLE);
+  });
+
+  it("reads a store written before the page size as not picked", async () => {
+    memoryKv.set(
+      QURAN_READER_STORE_KEY,
+      JSON.stringify({ state: { engineEnabled: true }, version: 1 })
+    );
+    await store.persist.rehydrate();
+    expect(store.getState().pageSize).toBeNull();
+  });
+});
+
+// The unreadable mark has no reset, so this case runs on its own copy of the
+// store and of the mark.
+describe("quran-reader store with unreadable stored settings", () => {
+  it("reports itself unreadable and keeps the defaults", async () => {
+    await jest.isolateModulesAsync(async () => {
+      // A static import is hoisted out of the callback, so each fresh load is a require.
+      // The record goes in through the storage the fresh store reads.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const kv: typeof import("expo-sqlite/kv-store") = require("expo-sqlite/kv-store");
+      kv.default.setItemSync(QURAN_READER_STORE_KEY, "{ not json");
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const fresh: typeof import("@/stores/quranReader") = require("@/stores/quranReader");
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const read: typeof import("@/utils/persistRead") = require("@/utils/persistRead");
+      // The store reads its settings once, as it is created, as on an app launch.
+      await new Promise(process.nextTick);
+
+      expect(fresh.useQuranReaderStore.persist.hasHydrated()).toBe(false);
+      expect(read.isPersistUnreadable(fresh.useQuranReaderStore.persist)).toBe(true);
+      expect(fresh.useQuranReaderStore.getState()).toMatchObject({
+        engineEnabled: false,
+        pageSize: null,
+      });
+    });
+  });
+});

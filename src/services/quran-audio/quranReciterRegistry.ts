@@ -69,6 +69,15 @@ const readerReciters = async (): Promise<QuranReciter[]> =>
     }))
     .filter((r) => r.recitations.length > 0);
 
+// The recitation Listen plays: the chosen one when it is gapless, else the
+// first gapless recitation, so a stale or removed id still plays.
+const resolveListenRecitation = async (id: string): Promise<QuranRecitation | null> => {
+  const chosen = await getRecitationById(id);
+  if (chosen && chosen.granularity === QURAN_GRANULARITY.SURAH) return chosen;
+  const reciters = await listenReciters();
+  return reciters[0]?.recitations[0] ?? null;
+};
+
 const reciterOf = async (recitationId: string): Promise<QuranReciter | null> =>
   (await fetchReciters()).find((r) => r.recitations.some((x) => x.id === recitationId)) ?? null;
 
@@ -82,6 +91,7 @@ export const quranReciterRegistry = {
   getDefaultRecitation,
   readerRecitations,
   listenReciters,
+  resolveListenRecitation,
   readerReciters,
   reciterOf,
   localizedName,

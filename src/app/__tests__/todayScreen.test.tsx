@@ -1,0 +1,394 @@
+// First, before expo-router's testing library: that library re-mocks Reanimated
+// as it loads, and the screen must bind to the mock below, not to its empty one.
+import TodayScreen from "@/app/(tabs)/index";
+import { StyleSheet } from "react-native";
+import { PermissionStatus } from "expo-notifications";
+import { act, userEvent, within } from "@testing-library/react-native";
+import { renderRouter, screen } from "expo-router/testing-library";
+
+import { BOWL_FRAME_PART, RHYTHM_PART } from "@/components/today/CelestialRhythm";
+import { PRAYER_GRID_PART } from "@/components/today/PrayerGrid";
+import { TODAY_HEADER_PART } from "@/components/today/TodayHeader";
+import { UPGRADE_CARD_PART } from "@/components/today/UpgradeCard";
+import { OCCASIONS_PART } from "@/components/hijri/ComingOccasions";
+import { IMPORTANT_DAYS } from "@/constants/ImportantDays";
+import type { UpcomingImportantDay, upcomingImportantDays } from "@/utils/importantDays";
+import { GRID_PART } from "@/components/ui/grid";
+import { FOCUS_COUNTDOWN_PART } from "@/components/today/FocusCountdown";
+import { SKY_PART } from "@/components/ui/sky-background";
+import { AppLocale, AppMode } from "@/enums/app";
+import i18n from "@/localization/i18n";
+import { useAppStore } from "@/stores/app";
+import { useLocationStore } from "@/stores/location";
+import { usePreferencesStore } from "@/stores/preferences";
+import { usePrayerTimesStore } from "@/stores/prayerTimes";
+import { controlProblems } from "@/test-helpers/controls";
+import { UTC_DAY } from "@/test-helpers/prayerDay";
+import { hostNodesIn, styleOf, type HostElement } from "@/test-helpers/text";
+import { ThemeProvider } from "@/test-helpers/theme";
+import { ALARM_TYPE } from "@/constants/Alarm";
+import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { UPGRADE_PATH_STATE } from "@/constants/UpgradePath";
+import type { ActiveAlarmInfo } from "@/utils/activeAlarmDetector";
+import type { HijriDate } from "@/utils/date";
+import { TODAY_SCREEN_PART, TODAY_STYLE } from "@/constants/Today";
+import config from "../../../tamagui.config";
+
+// Renders the whole Today screen under a router; a full parallel run passes 5 s.
+jest.setTimeout(20_000);
+type UpcomingArgs = Parameters<typeof upcomingImportantDays>[0];
+// Returns undefined unless a test sets the occasions; the real list is used then.
+const mockUpcoming = jest.fn(
+  (_args: UpcomingArgs): UpcomingImportantDay[] | undefined => undefined
+);
+jest.mock("@/utils/importantDays", () => {
+  const actual = jest.requireActual("@/utils/importantDays");
+  return {
+    ...actual,
+    upcomingImportantDays: (args: UpcomingArgs) =>
+      mockUpcoming(args) ?? actual.upcomingImportantDays(args),
+  };
+});
+
+jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
+const mockInsets = { top: 59, right: 0, bottom: 0, left: 0 };
+jest.mock("react-native-safe-area-context", () => ({
+  ...jest.requireActual("react-native-safe-area-context"),
+  useSafeAreaInsets: () => mockInsets,
+}));
+// The banner reads no alarm's source.
+let mockActiveAlarm: Omit<ActiveAlarmInfo, "source"> | null = null;
+jest.mock("@/utils/activeAlarmDetector", () => ({
+  detectActiveAlarm: () => Promise.resolve(mockActiveAlarm),
+  detectSnoozedAlarm: () => Promise.resolve(null),
+}));
+jest.mock("@/utils/date", () => {
+  // A 30-day-month calendar, enough for the occasions to count their days.
+  const serial = ({ year, month, day }: HijriDate) => year * 360 + (month - 1) * 30 + day;
+  return {
+    ...jest.requireActual("@/utils/date"),
+    HijriNative: {
+      fromTimestamp: () => ({ year: 1448, month: 4, day: 12 }),
+      addDays: (date: { day: number }, days: number) => ({ ...date, day: date.day + days }),
+      toGregorian: () => ({ year: 2026, month: 9, day: 23 }),
+      differenceInDays: (a: HijriDate, b: HijriDate) => serial(b) - serial(a),
+    },
+  };
+});
+
+// null: the permission has not been read yet, so nothing asks for it.
+const mockPermission: { status: PermissionStatus | null } = { status: null };
+jest.mock("@/hooks/useNotificationPermission", () => ({
+  useNotificationPermission: () => mockPermission.status,
+}));
+
+const hidden = { includeHiddenElements: true };
+const ALARM_ID = "alarm-1";
+const ALARM_TITLE = "Fajr";
+
+/** The top padding the views around `element` add above it. */
+const topPaddingAbove = (element: HostElement): number => {
+  let total = 0;
+  for (let node = element.parent; node; node = node.parent) {
+    total += Number(styleOf(node)?.paddingTop ?? 0);
+  }
+  return total;
+};
+
+const renderToday = () =>
+  renderRouter(
+    { [BACK_DESTINATION.HOME.route]: () => <TodayScreen /> },
+    {
+      initialUrl: BACK_DESTINATION.HOME.href as string,
+      wrapper: ({ children }) => <ThemeProvider>{children}</ThemeProvider>,
+    }
+  );
+
+describe("Today", () => {
+  beforeEach(async () => {
+    mockActiveAlarm = null;
+    mockPermission.status = null;
+    jest.useFakeTimers({ now: new Date("2026-09-23T14:02:00.000Z") });
+    await act(() => i18n.changeLanguage(AppLocale.EN));
+    useAppStore.setState({
+      mode: AppMode.LIGHT,
+      locale: AppLocale.EN,
+      hijriDaysOffset: 0,
+      upgradePath: UPGRADE_PATH_STATE.PENDING,
+    });
+    usePreferencesStore.setState({
+      showImportantDaysOnHome: false,
+      todayStyle: TODAY_STYLE.BOWL,
+    });
+    useLocationStore.setState({ localizedLocation: { city: "Makkah", country: "Saudi Arabia" } });
+    usePrayerTimesStore.setState({
+      yesterdayTimings: null,
+      todayTimings: UTC_DAY,
+      tomorrowTimings: null,
+      hasError: false,
+      isLoading: false,
+      usingDefaultLocation: false,
+    });
+  });
+  afterEach(() => jest.useRealTimers());
+
+  it("draws the sky behind its content", async () => {
+    await renderToday();
+
+    expect(
+      screen.getAllByTestId(SKY_PART.CANVAS, { includeHiddenElements: true })
+    ).not.toHaveLength(0);
+  });
+
+  // The status bar's fade lines up with the bar only from the window's top.
+  it("starts its scroll view at the window top, the day below the status bar", async () => {
+    await renderToday();
+    const scroll = screen.getByTestId(TODAY_SCREEN_PART.SCROLL);
+
+    expect(topPaddingAbove(scroll)).toBe(0);
+    expect(StyleSheet.flatten(scroll.props.contentContainerStyle)).toMatchObject({
+      paddingTop: mockInsets.top,
+    });
+  });
+
+  it("scrolls an active alarm's banner with the day", async () => {
+    mockActiveAlarm = { alarmId: ALARM_ID, alarmType: ALARM_TYPE.FAJR, title: ALARM_TITLE };
+    await renderToday();
+    const name = i18n.t("a11y.join", {
+      first: i18n.t("alarm.banner.ringing"),
+      second: ALARM_TITLE,
+    });
+
+    const banner = await screen.findByRole("button", { name });
+    const scroll = screen.getByTestId(TODAY_SCREEN_PART.SCROLL);
+    expect(within(scroll).getByRole("button", { name })).toBe(banner);
+  });
+
+  it.each([
+    [false, 0],
+    [true, 1],
+  ])("lists the coming occasions only when asked (on: %s)", async (on, shown) => {
+    usePreferencesStore.setState({ showImportantDaysOnHome: on });
+    await renderToday();
+
+    expect(
+      screen.queryAllByRole("header", { name: i18n.t("importantDays.upcoming") })
+    ).toHaveLength(shown);
+  });
+
+  // Today's occasion sits under the cards; the list below keeps the ones to come.
+  it.each([
+    [true, 1],
+    [false, 0],
+  ])("puts today's occasion under the cards when occasions are on (%s)", async (on, rows) => {
+    const [today, later] = IMPORTANT_DAYS;
+    mockUpcoming.mockReturnValue([
+      { ...today, hijriYear: 1448, daysRemaining: 0, expectedGregorian: new Date() },
+      { ...later, hijriYear: 1448, daysRemaining: 5, expectedGregorian: new Date() },
+    ]);
+    usePreferencesStore.setState({ showImportantDaysOnHome: on });
+    try {
+      await renderToday();
+      const ids = hostNodesIn(screen.getByTestId(TODAY_SCREEN_PART.DAY)).flatMap((node) =>
+        node.props.testID ? [String(node.props.testID)] : []
+      );
+
+      expect(ids.filter((id) => id === OCCASIONS_PART.TODAY_ROW)).toHaveLength(rows);
+      if (on) {
+        const row = ids.indexOf(OCCASIONS_PART.TODAY_ROW);
+        expect(row).toBeGreaterThan(ids.lastIndexOf(GRID_PART.ITEM));
+        expect(row).toBeLessThan(ids.indexOf(OCCASIONS_PART.COUNTDOWN));
+      }
+    } finally {
+      mockUpcoming.mockReset();
+    }
+  });
+
+  it("names the next prayer above its countdown", async () => {
+    await renderToday();
+
+    expect(screen.getByText(i18n.t("today.focus.next"))).toBeTruthy();
+    expect(screen.getAllByText(i18n.t("prayerTimes.asr")).length).toBeGreaterThan(0);
+  });
+
+  it("opens a prayer's sheet from its card, keeping the card chosen", async () => {
+    await renderToday();
+    const card = screen.getByRole("button", {
+      name: new RegExp(`^${i18n.t("prayerTimes.maghrib")},`),
+    });
+
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    await user.press(card);
+
+    expect(
+      screen.getByRole("header", { name: i18n.t("prayerTimes.maghrib"), hidden: true })
+    ).toBeTruthy();
+    expect(card.props.accessibilityState).toMatchObject({ selected: true });
+  });
+
+  // The air does the separating: a wide gutter, more room around what matters.
+  it("sets the gutter, the hero's air and the day's tighter rhythm", async () => {
+    await renderToday();
+    const space = config.tokens.space;
+
+    expect(screen.getByTestId(TODAY_SCREEN_PART.CONTENT)).toHaveStyle({
+      paddingLeft: space.screen.val,
+      paddingRight: space.screen.val,
+      gap: space.heroGap.val,
+    });
+    expect(screen.getByTestId(TODAY_SCREEN_PART.DAY)).toHaveStyle({ gap: space["3.5"].val });
+  });
+
+  // The countdown and the arc are one hero: the countdown sits in the bowl.
+  it("sets the countdown inside the bowl, first in the day", async () => {
+    await renderToday();
+    const day = screen.getByTestId(TODAY_SCREEN_PART.DAY);
+    const bowl = screen.getByTestId(BOWL_FRAME_PART.INSIDE);
+
+    expect(day.children[0]).toBe(screen.getByTestId(TODAY_SCREEN_PART.FOCUS));
+    expect(within(bowl).getByText(i18n.t("today.focus.next"))).toBeTruthy();
+    expect(within(bowl).getByTestId(FOCUS_COUNTDOWN_PART.ROOT)).toHaveStyle({
+      alignItems: "center",
+    });
+  });
+
+  it("draws no progress bar in the bowl style", async () => {
+    await renderToday();
+
+    expect(screen.queryAllByTestId(PRAYER_GRID_PART.BAR, hidden)).toHaveLength(0);
+  });
+
+  // What the day shows holds in either style the person picked.
+  describe.each(Object.values(TODAY_STYLE))("in the %s style", (todayStyle) => {
+    beforeEach(() => usePreferencesStore.setState({ todayStyle }));
+
+    it("heads the screen with the Hijri date", async () => {
+      await renderToday();
+
+      expect(
+        screen.getByRole("header", { name: `12 ${i18n.t("hijriMonths.3")} 1448` })
+      ).toBeTruthy();
+    });
+
+    it("names the next prayer once in the countdown", async () => {
+      await renderToday();
+      const focus = screen.getByTestId(TODAY_SCREEN_PART.FOCUS);
+
+      expect(within(focus).getAllByText(i18n.t("prayerTimes.asr"))).toHaveLength(1);
+      expect(within(focus).getAllByText(i18n.t("today.focus.untilAthan"), hidden)).not.toHaveLength(
+        0
+      );
+    });
+
+    // Five cards in two columns leave Isha alone, so it takes the whole row.
+    it("draws the five prayers, Isha across the last row", async () => {
+      await renderToday();
+      const cells = screen.getAllByTestId(GRID_PART.ITEM);
+
+      expect(cells).toHaveLength(5);
+      expect(cells[4]).toHaveStyle({ width: "100%" });
+    });
+
+    it("makes the city row a button named for the city", async () => {
+      await renderToday();
+
+      expect(screen.getByRole("button", { name: /Makkah/ })).toBe(
+        screen.getByTestId(TODAY_HEADER_PART.PLACE)
+      );
+    });
+
+    // Sunrise shows once: on the closed Other Times row, never among the prayers.
+    it("shows sunrise once, on the closed Other Times row", async () => {
+      await renderToday();
+      const sunrise = () =>
+        screen.getAllByText(i18n.t("otherTimings.sunrise"), { includeHiddenElements: true });
+
+      expect(sunrise()).toHaveLength(1);
+      await userEvent
+        .setup({ advanceTimers: jest.advanceTimersByTime })
+        .press(
+          screen.getByRole("button", { name: new RegExp(`^${i18n.t("otherTimings.title")}`) })
+        );
+      expect(sunrise()).toHaveLength(1);
+    });
+
+    // The note above already asks; the open list does not ask a second time.
+    it("asks for notifications once, in the note, with the list open", async () => {
+      mockPermission.status = PermissionStatus.UNDETERMINED;
+      await renderToday();
+      await userEvent
+        .setup({ advanceTimers: jest.advanceTimersByTime })
+        .press(
+          screen.getByRole("button", { name: new RegExp(`^${i18n.t("otherTimings.title")}`) })
+        );
+
+      expect(
+        screen.getAllByRole("button", { name: i18n.t("alerts.permission.allow") })
+      ).toHaveLength(1);
+      expect(screen.getByText(i18n.t("today.notice.notifications.notAsked"))).toBeTruthy();
+      expect(screen.queryByText(i18n.t("otherTimes.permission.notAsked"))).toBeNull();
+    });
+
+    // The day's prayers come first; the invitation to upgrade waits below them.
+    it("sets the upgrade card below the prayer cards", async () => {
+      useAppStore.setState({ upgradePath: UPGRADE_PATH_STATE.LATER });
+      await renderToday();
+      const ids = hostNodesIn(screen.getByTestId(TODAY_SCREEN_PART.DAY)).flatMap((node) =>
+        node.props.testID ? [String(node.props.testID)] : []
+      );
+
+      expect(ids.indexOf(UPGRADE_CARD_PART.FRAME)).toBeGreaterThan(ids.lastIndexOf(GRID_PART.ITEM));
+    });
+
+    it("gives every control a role, a name and a 44pt target", async () => {
+      await renderToday();
+
+      expect(controlProblems()).toEqual([]);
+    });
+  });
+
+  // The simple style: no bowl, the countdown in its row, a bar on the lit card.
+  describe("in the simple style", () => {
+    beforeEach(() => usePreferencesStore.setState({ todayStyle: TODAY_STYLE.SIMPLE }));
+
+    it("draws no bowl, the countdown first in the day in its row", async () => {
+      await renderToday();
+      const day = screen.getByTestId(TODAY_SCREEN_PART.DAY);
+      const focus = screen.getByTestId(TODAY_SCREEN_PART.FOCUS);
+
+      expect(screen.queryByTestId(RHYTHM_PART.ROOT, hidden)).toBeNull();
+      expect(screen.queryByTestId(BOWL_FRAME_PART.FRAME, hidden)).toBeNull();
+      expect(day.children[0]).toBe(focus);
+      expect(within(focus).getByText(i18n.t("today.focus.next"))).toBeTruthy();
+      expect(within(focus).getByTestId(FOCUS_COUNTDOWN_PART.ROOT)).not.toHaveStyle({
+        alignItems: "center",
+      });
+    });
+
+    it("keeps the sky's own sun", async () => {
+      await renderToday();
+
+      expect(screen.getAllByTestId(SKY_PART.BODIES, hidden)).not.toHaveLength(0);
+      expect(screen.getAllByTestId(SKY_PART.SUN, hidden)).toHaveLength(1);
+    });
+
+    // 14:02 is between Dhuhr (12:00) and Asr (15:20): Asr's card is lit.
+    it("draws one bar, in the lit card", async () => {
+      await renderToday();
+      const asr = screen.getByRole("button", {
+        name: new RegExp(`^${i18n.t("prayerTimes.asr")},`),
+      });
+
+      expect(screen.getAllByTestId(PRAYER_GRID_PART.BAR, hidden)).toHaveLength(1);
+      expect(within(asr).getByTestId(PRAYER_GRID_PART.BAR, hidden)).toBeTruthy();
+    });
+  });
+
+  it("gives every control a role, a name and a 44pt target", async () => {
+    usePreferencesStore.setState({ showImportantDaysOnHome: true });
+    await renderToday();
+
+    expect(controlProblems()).toEqual([]);
+  });
+});

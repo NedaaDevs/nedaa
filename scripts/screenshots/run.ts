@@ -1,59 +1,133 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { DEVICE_MATRIX, type DeviceSpec } from "./device-matrix.ts";
-import { renderVariant, closeBrowser } from "./render-variant.ts";
+import { AppLocale } from "@/enums/app";
+import type { CaptureDriver, CaptureRequest } from "./capture/driver.ts";
+import { createSystemAndroidDriver } from "./capture/android.ts";
+import { createIosDriver } from "./capture/ios.ts";
+import { captureRequest, shotRequest } from "./capture/request.ts";
+import { restoreOnExit } from "./capture/exit.ts";
+import { ISLAND_DRAWN, captureWithoutIsland, islandDrawn, type Island } from "./capture/island.ts";
+import { SHOTS, isFilm, parseShots, shotFile, shotsByTheme, type Shot } from "./shots.ts";
+import { ALL, LIST_COMMAND, parseArgs, pickList, pickOne, pickSeconds, splitList } from "./cli.ts";
+import {
+  DEFAULT_DEVICE,
+  PLATFORM,
+  PLATFORMS,
+  devicesFor,
+  resolveDevice,
+  type Canvas,
+  type Device,
+  type Platform,
+  type Resolved,
+  type Target,
+} from "./devices.ts";
 import { renderFeatureGraphic } from "./feature-graphic.ts";
 import {
+  CAPTION_LOCALES,
+  LOCALES,
+  STORE_LOCALE_FOLDER,
+  THEMES,
+  hasCaptions,
+  splitByCaptions,
+  textDirection,
+  type CaptionLocale,
+  type Locale,
+  type Theme,
+} from "./locales.ts";
+import { captureInto } from "./maestro-output.ts";
+import { closeBrowser, renderFrame, renderVariant } from "./render-variant.ts";
+import {
+  SCREENS,
   SCREEN_KEYS,
+  SCREEN_STATE,
   fileStem,
   planFor,
+  rawFile,
+  rawMatrix,
+  readyCells,
+  seedFor,
   type PlanCell,
+  type RawJob,
+  type ScreenEntry,
   type ScreenKey,
-  type TargetPlatform,
-  type Variant,
+  type Skipped,
 } from "./screenshot-plan.ts";
-
-type PlatformConfig = {
-  deviceId: DeviceSpec["id"];
-  bootFlow: string;
-  shotFlow: string;
-  // Resolves a booted device serial/udid Maestro can target via `--device`.
-  resolveTarget: () => string;
-  // fastlane output path for a composited store cell, named `NN-screen.png`.
-  outPath: (opts: { locale: "en" | "ar"; deviceId: string; stem: string }) => string;
-  // Play feature graphic output path (Android only; throws on iOS).
-  featurePath: (locale: "en" | "ar") => string;
-};
-
-const DEFAULT_SEED: Record<ScreenKey, string> = {
-  "prayer-times": "makkah-dhuhr-2h14m",
-  "reliable-alarms": "fajr-madinah-ringing",
-  athkar: "morning-3-of-10",
-  qibla: "istanbul-pointing-141",
-  privacy: "default",
-  qada: "missed-3-2-4-1-2",
-  quran: "al-kahf-page-293",
-  "athkar-with-audio": "track-2-at-1m14s",
-  tools: "default",
-  umrah: "sai-2-of-4",
-};
+import { sweepStale } from "./store-output.ts";
+import { findTargets, startTarget } from "./targets.ts";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.resolve(SCRIPT_DIR, "..", "..");
 const RAW_DIR = path.join(PROJECT_ROOT, "tmp", "screenshots-raw");
-const OUT_DIR = path.join(PROJECT_ROOT, "fastlane", "screenshots");
+const APP_STORE_DIR = path.join(PROJECT_ROOT, "fastlane", "screenshots", "ios");
+const PLAY_DIR = path.join(PROJECT_ROOT, "fastlane", "metadata", "android");
 // The site is a sibling repo (Astro), not a directory inside the app.
 const WEBSITE_DIR = path.join(PROJECT_ROOT, "..", "website", "src", "assets", "screenshots");
 
-function sh(cmd: string, args: string[]): void {
-  execFileSync(cmd, args, { stdio: "inherit" });
-}
+const COMMAND = {
+  LIST: LIST_COMMAND,
+  RAW: "raw",
+  COMPOSE: "compose",
+  FRAME: "frame",
+  FEATURE_GRAPHIC: "feature-graphic",
+  SHOTS: "shots",
+} as const;
+type Command = (typeof COMMAND)[keyof typeof COMMAND];
 
-// Run a noisy command quietly; only surface its output if it fails. Keeps the
-// per-cell progress log readable instead of drowning it in Maestro chatter.
-function shQuiet(cmd: string, args: string[]): void {
+const FLOWS: Record<Platform, { boot: string; shot: string }> = {
+  [PLATFORM.IOS]: { boot: "boot.yaml", shot: "shot.yaml" },
+  [PLATFORM.ANDROID]: { boot: "boot.android.yaml", shot: "shot.android.yaml" },
+};
+
+// An id no screen renders, for a screen with no loading state to wait out.
+const NO_LOADING_ID = "shot-loading-none";
+// The screen the feature graphic shows inside its device.
+const FEATURE_SCREEN: ScreenKey = "prayer-times";
+
+const LIGHT: Theme = "light";
+
+// How a capture reaches the device: the platform's own tools, or Maestro.
+const DRIVER = { NATIVE: "native", MAESTRO: "maestro" } as const;
+type DriverName = (typeof DRIVER)[keyof typeof DRIVER];
+const DRIVER_NAMES = Object.values(DRIVER);
+
+type DriverOptions = { devServer?: string; display?: string };
+
+// Each platform's native driver; one without a driver uses Maestro.
+const NATIVE_DRIVERS: Partial<Record<Platform, (opts: DriverOptions) => CaptureDriver>> = {
+  [PLATFORM.IOS]: (opts) => createIosDriver(undefined, opts),
+  [PLATFORM.ANDROID]: (opts) => createSystemAndroidDriver(opts),
+};
+
+// How long a capture waits for the ready signal unless --ready-timeout says.
+const READY_TIMEOUT_MS = 120_000;
+
+/** What a command acts on, read from its flags. */
+type Selection = {
+  platform: Platform;
+  devices: string[];
+  locales: Locale[];
+  themes: Theme[];
+  screens: ScreenKey[];
+  // --screens named a subset; compose then leaves other images alone.
+  screensNamed: boolean;
+  on: string | undefined;
+  force: boolean;
+  driver: DriverName;
+  // A development build's Metro URL; a release build leaves it out.
+  devServer: string | undefined;
+  // One screen of a simulator with two, such as LCD-1.
+  display: string | undefined;
+  readyTimeoutMs: number;
+};
+
+const logSkipped = (tag: string, skipped: readonly Skipped[]) => {
+  for (const { label, why } of skipped) console.log(`[${tag}] skip ${label}: ${why}`);
+};
+
+// Runs a noisy command quietly and shows its output only if it fails.
+const shQuiet = (cmd: string, args: string[]) => {
   try {
     execFileSync(cmd, args, { stdio: "pipe" });
   } catch (e) {
@@ -62,505 +136,645 @@ function shQuiet(cmd: string, args: string[]): void {
     if (err.stderr) process.stderr.write(err.stderr);
     throw e;
   }
-}
+};
 
-function shOut(cmd: string, args: string[]): string {
-  return execFileSync(cmd, args, { encoding: "utf8" });
-}
+const rawPath = (job: RawJob, platform: Platform, device: string) =>
+  path.join(RAW_DIR, rawFile({ ...job, platform, device }));
 
-function findDevice(deviceId: string): DeviceSpec {
-  const device = DEVICE_MATRIX.find((d) => d.id === deviceId);
-  if (!device) throw new Error(`Unknown device: ${deviceId}`);
-  return device;
-}
+const relative = (file: string) => path.relative(PROJECT_ROOT, file);
 
-function getBootedDeviceId(): string {
-  const output = shOut("xcrun", ["simctl", "list", "devices", "booted", "-j"]);
-  const data = JSON.parse(output) as {
-    devices: Record<string, { udid: string; name: string; state: string }[]>;
+// ── Device I/O ──────────────────────────────────────────────────────────────
+
+// iOS draws the real clock, battery and signal; pin them so every capture
+// matches. Cleared on exit, including a failed run or Ctrl-C.
+const pinStatusBar = (udid: string) => {
+  shQuiet("xcrun", [
+    "simctl",
+    "status_bar",
+    udid,
+    "override",
+    "--time",
+    "9:41",
+    "--batteryState",
+    "charged",
+    "--batteryLevel",
+    "100",
+    "--wifiBars",
+    "3",
+    "--cellularMode",
+    "active",
+    "--cellularBars",
+    "4",
+  ]);
+  return restoreOnExit(async () => {
+    try {
+      execFileSync("xcrun", ["simctl", "status_bar", udid, "clear"], { stdio: "ignore" });
+    } catch {
+      console.warn(`[status-bar] could not clear the override on ${udid}`);
+    }
+  });
+};
+
+// Launches the app through Maestro; returns what undoes the status-bar pin.
+const bootApp = (target: Target) => {
+  const unpin = target.platform === PLATFORM.IOS ? pinStatusBar(target.serial) : undefined;
+  console.log(`[boot] launching the app once on ${target.name}`);
+  const flow = path.join(SCRIPT_DIR, "flows", FLOWS[target.platform].boot);
+  shQuiet("maestro", ["--device", target.serial, "test", flow]);
+  return unpin;
+};
+
+const captureRaw = (job: RawJob, target: Target, out: string) => {
+  const { screen, locale, theme } = job;
+  const entry: ScreenEntry = SCREENS[screen];
+  const ready = entry.state === SCREEN_STATE.READY ? entry : undefined;
+  const readyId = `shot-ready-${screen}-${locale}`;
+  const url = `myapp://screenshot/${screen}?locale=${locale}&seed=${seedFor(screen)}&theme=${theme}`;
+  const env = {
+    SCREENSHOT_URL: url,
+    READY_ID: readyId,
+    CONTENT_ID: ready?.content ?? readyId,
+    LOADING_ID: ready?.loading ?? NO_LOADING_ID,
   };
-  for (const runtime of Object.keys(data.devices)) {
-    for (const dev of data.devices[runtime]) {
-      if (dev.state === "Booted") {
-        console.log(`[verify] using booted simulator: ${dev.name} (${dev.udid})`);
-        return dev.udid;
+  const flow = path.join(SCRIPT_DIR, "flows", FLOWS[target.platform].shot);
+  captureInto(out, (scratch, stem) =>
+    shQuiet("maestro", [
+      "--device",
+      target.serial,
+      "test",
+      "--test-output-dir",
+      scratch,
+      ...Object.entries({ ...env, OUT_PATH: stem }).flatMap(([k, v]) => ["-e", `${k}=${v}`]),
+      flow,
+    ])
+  );
+};
+
+// Captures one job through a native driver. The earlier file stays until
+// the new one is written.
+const captureNative = async (
+  driver: CaptureDriver,
+  request: CaptureRequest,
+  target: Target,
+  out: string,
+  readyTimeoutMs: number,
+  check: Readonly<{ label: string; island?: Island }>
+) => {
+  const deadline = Date.now() + readyTimeoutMs;
+  await driver.open(target, request);
+  await driver.waitUntilReady(target, request, readyTimeoutMs);
+  mkdirSync(path.dirname(out), { recursive: true });
+  const fresh = `${out}.new.png`;
+  try {
+    const tries = await captureWithoutIsland({
+      ...check,
+      deadline,
+      now: Date.now,
+      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+      capture: () => driver.screenshot(target, fresh),
+      drawn: (island) => islandDrawn(readFileSync(fresh), island),
+    });
+    if (tries > 1) console.log(`[capture] ${check.label}: ${ISLAND_DRAWN}; clean on try ${tries}`);
+    renameSync(fresh, out);
+  } finally {
+    rmSync(fresh, { force: true });
+  }
+};
+
+// Restores the device once the run ends, Ctrl-C included.
+const restoreDevice = (driver: CaptureDriver, target: Target) =>
+  restoreOnExit(() =>
+    driver.restore(target).catch(() => {
+      console.warn(`[restore] could not reset ${target.name}`);
+    })
+  );
+
+// ── raw ─────────────────────────────────────────────────────────────────────
+
+const resolveAll = (sel: Selection): Resolved[] => {
+  if (sel.on !== undefined && sel.devices.length > 1) {
+    throw new Error("--on fills one device; name a single --devices with it");
+  }
+  const targets = findTargets(sel.platform);
+  const registry = devicesFor(sel.platform);
+  return sel.devices.map((query) => resolveDevice({ query, on: sel.on, targets, registry }));
+};
+
+// Captures every ready screen asked, per locale, theme and device; one on disk
+// stays unless --force. No native driver, or --driver=maestro, uses Maestro.
+const runRaw = async (sel: Selection) => {
+  const { jobs, skipped } = rawMatrix({
+    locales: sel.locales,
+    themes: sel.themes,
+    only: sel.screens,
+  });
+  logSkipped(COMMAND.RAW, skipped);
+  const makeNative = sel.driver === DRIVER.NATIVE ? NATIVE_DRIVERS[sel.platform] : undefined;
+  if (sel.driver === DRIVER.NATIVE && makeNative === undefined) {
+    console.log(`[raw] no native driver for ${sel.platform} yet; capturing through Maestro`);
+  }
+  const failures: string[] = [];
+  const started = Date.now();
+  let captured = 0;
+  for (const device of resolveAll(sel)) {
+    const pending = jobs.filter(
+      (job) => sel.force || !existsSync(rawPath(job, sel.platform, device.id))
+    );
+    const kept = jobs.length - pending.length;
+    if (kept > 0) console.log(`[raw] ${device.id}: ${kept} already on disk (--force redoes them)`);
+    if (pending.length === 0) continue;
+
+    const target = startTarget(device.target);
+    console.log(`[raw] ${device.id} on ${target.name}: ${pending.length} to capture`);
+    const native = makeNative?.({ devServer: sel.devServer, display: sel.display });
+    const finish = native ? restoreDevice(native, target) : undefined;
+    let unpin: (() => Promise<void>) | undefined;
+    let maestroBooted = false;
+    let look = "";
+    try {
+      for (const [i, job] of pending.entries()) {
+        const label = `${device.id}/${job.screen}/${job.locale}/${job.theme}`;
+        const out = rawPath(job, sel.platform, device.id);
+        const t0 = Date.now();
+        try {
+          if (native) {
+            const next = `${job.locale}/${job.theme}`;
+            if (next !== look) await native.prepare(target, job);
+            look = next;
+            await captureNative(native, captureRequest(job), target, out, sel.readyTimeoutMs, {
+              label,
+              island: device.island,
+            });
+          } else {
+            if (!maestroBooted) unpin = bootApp(target);
+            maestroBooted = true;
+            captureRaw(job, target, out);
+          }
+          captured += 1;
+          const secs = ((Date.now() - t0) / 1000).toFixed(1);
+          console.log(`[${i + 1}/${pending.length}] ${label} ✓ ${secs}s → ${relative(out)}`);
+        } catch (e) {
+          console.error(`[${i + 1}/${pending.length}] ${label} ✗`, e);
+          failures.push(label);
+        }
+      }
+    } finally {
+      await finish?.();
+      await unpin?.();
+    }
+  }
+  if (captured > 0) {
+    const total = (Date.now() - started) / 1000;
+    console.log(`[raw] ${captured} captured in ${total.toFixed(1)}s`);
+  }
+  if (failures.length > 0) {
+    throw new Error(`${failures.length} capture(s) failed: ${failures.join(", ")}`);
+  }
+};
+
+// ── shots ───────────────────────────────────────────────────────────────────
+
+// How long a film may overrun its length before the run gives up on it.
+const FILM_SLACK_MS = 20_000;
+
+// Records a film from before the launch, so the opening is never missed,
+// then cuts it to start at the ready signal, where the app begins its steps.
+export const captureFilm = async (opts: {
+  driver: CaptureDriver;
+  shot: Shot;
+  request: CaptureRequest;
+  target: Target;
+  out: string;
+  readyTimeoutMs?: number;
+}) => {
+  const { driver, shot, request, target, out, readyTimeoutMs = READY_TIMEOUT_MS } = opts;
+  if (driver.startRecording === undefined || driver.waitUntilStepsDone === undefined) {
+    throw new Error(
+      `the ${target.platform} driver cannot record: ${shot.id} is a film; take stills only with it`
+    );
+  }
+  mkdirSync(path.dirname(out), { recursive: true });
+  const fresh = `${out}.new.mp4`;
+  const recording = await driver.startRecording(target, fresh);
+  const startedAt = Date.now();
+  let headMs: number | null = null;
+  let kept = false;
+  try {
+    try {
+      await driver.open(target, request);
+      await driver.waitUntilReady(target, request, readyTimeoutMs);
+      headMs = Date.now() - startedAt;
+      await driver.waitUntilStepsDone(target, request, (shot.durationMs ?? 0) + FILM_SLACK_MS);
+    } catch (error) {
+      // A failed film ends its recording; the step's error is the one thrown.
+      await recording.stop({ headMs: headMs ?? 0 }).catch(() => {});
+      throw error;
+    }
+    await recording.stop({ headMs });
+    renameSync(fresh, out);
+    kept = true;
+  } finally {
+    // A film that did not finish keeps no file, partial or whole.
+    if (!kept) rmSync(fresh, { force: true });
+  }
+};
+
+/**
+ * The shots a driver takes. One that cannot record skips the films of an
+ * every-shot run, and refuses a film asked for by id or a run left empty.
+ */
+export const shotsForDriver = (
+  shots: readonly Shot[],
+  driver: CaptureDriver,
+  asked?: readonly string[]
+) => {
+  const records = driver.startRecording !== undefined && driver.waitUntilStepsDone !== undefined;
+  const taken = records ? shots : shots.filter((shot) => !isFilm(shot));
+  const skipped = records ? [] : shots.filter(isFilm).map((shot) => shot.id);
+  const refused = skipped.filter((id) => asked?.includes(id));
+  if (refused.length > 0) {
+    throw new Error(`this driver cannot record ${refused.join(", ")}; ask for stills only`);
+  }
+  if (taken.length === 0) throw new Error("no shot is left for this driver");
+  return { taken, skipped };
+};
+
+// Takes each shot asked, still or film, in each locale and theme, on each
+// device, through the native driver. A pinned shot runs in its own theme only.
+const runShots = async (sel: Selection, only: readonly string[] | undefined) => {
+  const all = parseShots(SHOTS);
+  const unknown = (only ?? []).filter((id) => !all.some((shot) => shot.id === id));
+  if (unknown.length > 0) throw new Error(`Unknown shot: ${unknown.join(", ")}`);
+  const shots = only === undefined ? all : all.filter((shot) => only.includes(shot.id));
+  const makeNative = NATIVE_DRIVERS[sel.platform];
+  if (makeNative === undefined) throw new Error(`no native driver for ${sel.platform} yet`);
+  const failures: string[] = [];
+  for (const device of resolveAll(sel)) {
+    const driver = makeNative({ devServer: sel.devServer, display: sel.display });
+    // Checked before the device starts, so a refused run boots nothing.
+    const { taken: shotsHere, skipped } = shotsForDriver(shots, driver, only);
+    if (skipped.length > 0) {
+      console.log(`[shots] ${device.id}: this driver cannot record; skipped ${skipped.join(", ")}`);
+    }
+    const target = startTarget(device.target);
+    const finish = restoreDevice(driver, target);
+    try {
+      for (const locale of sel.locales) {
+        for (const { theme, shots: taken } of shotsByTheme(shotsHere, sel.themes)) {
+          await driver.prepare(target, { locale, theme });
+          for (const shot of taken) {
+            const where = { platform: sel.platform, locale, theme, device: device.id };
+            const out = path.join(RAW_DIR, shotFile(shot, where));
+            const label = `${device.id}/${locale}/${theme}/${shot.id}`;
+            if (!sel.force && existsSync(out)) {
+              console.log(`[shots] ${label} kept (--force redoes it)`);
+              continue;
+            }
+            const request = shotRequest(shot, { locale, theme });
+            const t0 = Date.now();
+            try {
+              if (isFilm(shot))
+                await captureFilm({
+                  driver,
+                  shot,
+                  request,
+                  target,
+                  out,
+                  readyTimeoutMs: sel.readyTimeoutMs,
+                });
+              else
+                await captureNative(driver, request, target, out, sel.readyTimeoutMs, {
+                  label,
+                  island: device.island,
+                });
+              const secs = ((Date.now() - t0) / 1000).toFixed(1);
+              console.log(`[shots] ${label} ✓ ${secs}s → ${relative(out)}`);
+            } catch (e) {
+              console.error(`[shots] ${label} ✗`, e);
+              failures.push(label);
+            }
+          }
+        }
+      }
+    } finally {
+      await finish();
+    }
+  }
+  if (failures.length > 0) {
+    throw new Error(`${failures.length} shot(s) failed: ${failures.join(", ")}`);
+  }
+};
+
+// ── compose ─────────────────────────────────────────────────────────────────
+
+const storeFile = (opts: {
+  platform: Platform;
+  device: Device;
+  locale: CaptionLocale;
+  stem: string;
+}): string => {
+  const folder = STORE_LOCALE_FOLDER[opts.platform][opts.locale];
+  if (opts.platform === PLATFORM.IOS) {
+    // deliver reads each locale folder flat and sorts images into device slots
+    // by size alone, so each device needs its own file name.
+    return path.join(APP_STORE_DIR, folder, `${opts.stem}-${opts.device.id}.png`);
+  }
+  const playFolder = opts.device.store?.playFolder;
+  if (!playFolder) throw new Error(`${opts.device.id} names no Google Play image folder`);
+  return path.join(PLAY_DIR, folder, "images", playFolder, `${opts.stem}.png`);
+};
+
+const storeDevice = (platform: Platform, id: string): Device & { store: Canvas } => {
+  const device = devicesFor(platform).find((d) => d.id === id);
+  const withStore = devicesFor(platform).filter((d) => d.store);
+  if (!device?.store) {
+    throw new Error(
+      `${id} has no store size to compose for. Valid: ${withStore.map((d) => d.id).join(", ")}`
+    );
+  }
+  return { ...device, store: { ...device.store, platform } };
+};
+
+/** The raws a store cell is drawn from. */
+const rawsFor = (cell: PlanCell, locale: CaptionLocale): RawJob[] => {
+  const theme = cell.theme ?? LIGHT;
+  if (cell.variant === "honest") return [];
+  if (cell.variant === "athkar") {
+    return CAPTION_LOCALES.map((l) => ({ screen: cell.screen, locale: l, theme }));
+  }
+  return [{ screen: cell.screen, locale, theme }];
+};
+
+// Draws the store images from raws on disk: captions, mockup and layout. Runs
+// only for locales with caption copy and says which it leaves out.
+const runCompose = async (sel: Selection) => {
+  const { captioned, uncaptioned } = splitByCaptions(sel.locales);
+  for (const locale of uncaptioned) {
+    console.log(`[compose] skip ${locale}: no caption copy; its raw captures stay as they are`);
+  }
+  const plan = readyCells(planFor(sel.platform));
+  logSkipped(COMMAND.COMPOSE, plan.skipped);
+  const cells = plan.cells.filter((cell) => sel.screens.includes(cell.screen));
+  const work = cells.flatMap((cell) => captioned.map((locale) => ({ cell, locale })));
+  if (work.length === 0) {
+    console.log("[compose] nothing to compose");
+    return;
+  }
+
+  for (const id of sel.devices) {
+    const device = storeDevice(sel.platform, id);
+    const raw = (job: RawJob) => rawPath(job, sel.platform, device.id);
+    const missing = [
+      ...new Set(work.flatMap(({ cell, locale }) => rawsFor(cell, locale)).map(raw)),
+    ].filter((file) => !existsSync(file));
+    if (missing.length > 0) {
+      throw new Error(
+        `${missing.length} raw capture(s) missing for ${device.id}, first ${relative(missing[0])}. ` +
+          `Capture them: bun run.ts raw --platform=${sel.platform} --devices=${device.id} ` +
+          `--locales=${captioned.join(",")} --screens=${[...new Set(cells.map((c) => c.screen))].join(",")}`
+      );
+    }
+
+    const files = work.map(({ cell, locale }) =>
+      storeFile({ platform: sel.platform, device, locale, stem: fileStem(cell) })
+    );
+    if (!sel.screensNamed) sweepStoreFolders(sel.platform, device, files);
+
+    for (const [i, { cell, locale }] of work.entries()) {
+      const raws = rawsFor(cell, locale).map((job) => readFileSync(raw(job)));
+      const buf = await renderVariant({
+        rawPng: raws[0],
+        rawPngs:
+          cell.variant === "athkar"
+            ? (Object.fromEntries(CAPTION_LOCALES.map((l, n) => [l, raws[n]])) as Record<
+                CaptionLocale,
+                Buffer
+              >)
+            : undefined,
+        screen: cell.screen,
+        device: device.store,
+        locale,
+        variant: cell.variant,
+        theme: cell.theme,
+      });
+      mkdirSync(path.dirname(files[i]), { recursive: true });
+      writeFileSync(files[i], buf);
+      console.log(
+        `[${i + 1}/${work.length}] ${device.id}/${locale}/${fileStem(cell)} → ${relative(files[i])}`
+      );
+    }
+  }
+};
+
+// Removes the device's numbered images the plan does not write, so a held or
+// renumbered screen does not ship.
+const sweepStoreFolders = (platform: Platform, device: Device, files: readonly string[]) => {
+  const suffix = platform === PLATFORM.IOS ? `-${device.id}` : "";
+  for (const dir of new Set(files.map((file) => path.dirname(file)))) {
+    const keep = files.filter((file) => path.dirname(file) === dir).map((f) => path.basename(f));
+    for (const file of sweepStale(dir, { suffix, keep })) {
+      console.log(`[sweep] removed ${relative(file)}`);
+    }
+  }
+};
+
+// ── frame and feature graphic ───────────────────────────────────────────────
+
+// A framed device for the website, from a raw on disk, in any locale.
+const runFrame = async (sel: Selection) => {
+  for (const id of sel.devices) {
+    for (const screen of sel.screens) {
+      for (const locale of sel.locales) {
+        for (const theme of sel.themes) {
+          const raw = rawPath({ screen, locale, theme }, sel.platform, id);
+          if (!existsSync(raw)) {
+            throw new Error(`Missing raw ${relative(raw)}. Capture it with the raw command first.`);
+          }
+          const buf = await renderFrame(readFileSync(raw), sel.platform);
+          const out = path.join(
+            WEBSITE_DIR,
+            `frame-${screen}-${sel.platform}-${locale}-${theme}.png`
+          );
+          mkdirSync(WEBSITE_DIR, { recursive: true });
+          writeFileSync(out, buf);
+          console.log(`[frame] → ${out}`);
+        }
       }
     }
   }
-  throw new Error(
-    "No booted iOS simulator found. Boot one with `xcrun simctl boot <UDID>` or open Simulator.app."
-  );
-}
+};
 
-function getBootedAndroidSerial(): string {
-  const output = shOut("adb", ["devices"]);
-  // `adb devices` prints a header line then `<serial>\t<state>` rows.
-  const rows = output
-    .split("\n")
-    .slice(1)
-    .map((line) => line.trim().split(/\s+/))
-    .filter(([serial, state]) => serial && state === "device");
-  // With more than one emulator up, picking the first row silently targets
-  // whichever adb happened to list first. ANDROID_SERIAL names the intended one.
-  const wanted = process.env.ANDROID_SERIAL;
-  if (wanted) {
-    const match = rows.find(([serial]) => serial === wanted);
-    if (!match) {
-      throw new Error(
-        `ANDROID_SERIAL=${wanted} is not an attached device. Attached: ${rows.map(([s]) => s).join(", ") || "none"}`
-      );
-    }
-    console.log(`[verify] using android device from ANDROID_SERIAL: ${wanted}`);
-    return wanted;
-  }
-  for (const [serial, state] of rows) {
-    if (serial && state === "device") {
-      console.log(`[verify] using running android device: ${serial}`);
-      return serial;
-    }
-  }
-  throw new Error(
-    "No running Android device/emulator found. Start one with `emulator -avd <name>` or connect a device."
-  );
-}
-
-// iOS: en → en-US, ar → ar-SA (App Store locale dirs).
-const IOS_LOCALE_DIR: Record<"en" | "ar", string> = { en: "en-US", ar: "ar-SA" };
-// Android/Play: dirs verified on disk at fastlane/metadata/android (en-US, ar).
-const ANDROID_PLAY_LOCALE: Record<"en" | "ar", string> = { en: "en-US", ar: "ar" };
-
-function androidImagesDir(locale: "en" | "ar"): string {
-  return path.join(
-    PROJECT_ROOT,
-    "fastlane",
-    "metadata",
-    "android",
-    ANDROID_PLAY_LOCALE[locale],
-    "images"
-  );
-}
-
-function platformConfig(platform: TargetPlatform): PlatformConfig {
-  if (platform === "android") {
-    return {
-      deviceId: "android-phone",
-      bootFlow: "boot.android.yaml",
-      shotFlow: "shot.android.yaml",
-      resolveTarget: getBootedAndroidSerial,
-      outPath: ({ locale, stem }) =>
-        path.join(androidImagesDir(locale), "phoneScreenshots", `${stem}.png`),
-      featurePath: (locale) => path.join(androidImagesDir(locale), "featureGraphic.png"),
-    };
-  }
-  return {
-    deviceId: "iphone-6.9",
-    bootFlow: "boot.yaml",
-    shotFlow: "shot.yaml",
-    resolveTarget: getBootedDeviceId,
-    // deliver globs screenshots flat per locale dir (no subfolder recursion)
-    // and buckets them into device slots by image resolution alone — so every
-    // iOS device size sharing a locale dir needs a distinct filename or one
-    // silently overwrites another on disk before deliver ever runs.
-    outPath: ({ locale, deviceId, stem }) =>
-      path.join(OUT_DIR, "ios", IOS_LOCALE_DIR[locale], `${stem}-${deviceId}.png`),
-    featurePath: () => {
-      throw new Error("Feature graphic is a Play Store asset; use --platform=android.");
-    },
-  };
-}
-
-function rawPath(opts: {
-  screen: ScreenKey;
-  locale: "en" | "ar";
-  deviceId: string;
-  platform: TargetPlatform;
-  theme?: "light" | "dark";
-}): string {
-  const theme = opts.theme ?? "light";
-  return path.join(RAW_DIR, opts.platform, opts.locale, theme, opts.deviceId, `${opts.screen}.png`);
-}
-
-function captureRaw(opts: {
-  screen: ScreenKey;
-  locale: "en" | "ar";
-  seed: string;
-  deviceId: string;
-  bootedUdid: string;
-  platform: TargetPlatform;
-  theme?: "light" | "dark";
-}): Buffer {
-  const { screen, locale, seed, deviceId, bootedUdid, platform, theme } = opts;
-  const cfg = platformConfig(platform);
-  const out = rawPath({ screen, locale, deviceId, platform, theme });
-  mkdirSync(path.dirname(out), { recursive: true });
-  // Maestro appends `.png`; pass the stem, read back with the extension.
-  const stem = out.replace(/\.png$/, "");
-
-  const themeParam = theme ? `&theme=${theme}` : "";
-  const url = `myapp://screenshot/${screen}?locale=${locale}&seed=${seed}${themeParam}`;
-  const flowPath = path.join(SCRIPT_DIR, "flows", cfg.shotFlow);
-  const readyId = `shot-ready-${screen}-${locale}`;
-
-  shQuiet("maestro", [
-    "--device",
-    bootedUdid,
-    "test",
-    "-e",
-    `SCREENSHOT_URL=${url}`,
-    "-e",
-    `OUT_PATH=${stem}`,
-    "-e",
-    `READY_ID=${readyId}`,
-    flowPath,
-  ]);
-
-  if (!existsSync(out)) {
-    throw new Error(`Maestro did not produce ${out} — check the flow output above`);
-  }
-  return readFileSync(out);
-}
-
-function bootApp(bootedUdid: string, platform: TargetPlatform): void {
-  const flowPath = path.join(SCRIPT_DIR, "flows", platformConfig(platform).bootFlow);
-  console.log(`[boot] cold-launching app once on ${bootedUdid}`);
-  shQuiet("maestro", ["--device", bootedUdid, "test", flowPath]);
-}
-
-// Build one store cell. `honest` is pure HTML; `athkar` needs en+ar captures;
-// `hero` needs the single-locale capture. Pass a capture function so the same
-// builder serves live capture (`all`) and cached re-render (`recomposite`).
-async function buildCell(opts: {
-  cell: PlanCell;
-  locale: "en" | "ar";
-  device: DeviceSpec;
-  getRaw: (screen: ScreenKey, locale: "en" | "ar", theme?: "light" | "dark") => Buffer;
-}): Promise<Buffer> {
-  const { cell, locale, device, getRaw } = opts;
-  if (cell.variant === "honest") {
-    return renderVariant({ screen: cell.screen, device, locale, variant: "honest" });
-  }
-  if (cell.variant === "athkar") {
-    return renderVariant({
-      rawPngs: {
-        en: getRaw(cell.screen, "en", cell.theme),
-        ar: getRaw(cell.screen, "ar", cell.theme),
-      },
-      screen: cell.screen,
-      device,
+// Google Play's 1024x500 banner. Its inset device shows a light prayer-times
+// raw when one is on disk, Android's first, else the banner alone.
+const runFeatureGraphic = async (sel: Selection) => {
+  const { captioned, uncaptioned } = splitByCaptions(sel.locales);
+  for (const locale of uncaptioned)
+    console.log(`[feature-graphic] skip ${locale}: no caption copy`);
+  for (const locale of captioned) {
+    const job = { screen: FEATURE_SCREEN, locale, theme: LIGHT };
+    const inset = [
+      rawPath(job, PLATFORM.ANDROID, DEFAULT_DEVICE[PLATFORM.ANDROID]),
+      rawPath(job, PLATFORM.IOS, DEFAULT_DEVICE[PLATFORM.IOS]),
+    ].find((file) => existsSync(file));
+    if (!inset)
+      console.log(`[feature-graphic] no ${FEATURE_SCREEN} raw for ${locale}; banner only`);
+    const buf = await renderFeatureGraphic({
       locale,
-      variant: "athkar",
+      rawPng: inset ? readFileSync(inset) : undefined,
     });
-  }
-  return renderVariant({
-    rawPng: getRaw(cell.screen, locale, cell.theme),
-    screen: cell.screen,
-    device,
-    locale,
-    variant: "hero",
-    theme: cell.theme,
-  });
-}
-
-function writeCell(opts: {
-  cell: PlanCell;
-  locale: "en" | "ar";
-  device: DeviceSpec;
-  platform: TargetPlatform;
-  buf: Buffer;
-}): string {
-  const cfg = platformConfig(opts.platform);
-  const outPath = cfg.outPath({
-    locale: opts.locale,
-    deviceId: opts.device.id,
-    stem: fileStem(opts.cell),
-  });
-  mkdirSync(path.dirname(outPath), { recursive: true });
-  writeFileSync(outPath, opts.buf);
-  return outPath;
-}
-
-function parseFlags(): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (let i = 3; i < process.argv.length; i++) {
-    const m = process.argv[i].match(/^--(\w[\w-]*)(?:=(.+))?$/);
-    if (m) out[m[1]] = m[2] ?? "true";
-  }
-  return out;
-}
-
-// (cell, locale) pairs for a platform: every store slot in both locales.
-function planCells(platform: TargetPlatform): { cell: PlanCell; locale: "en" | "ar" }[] {
-  return planFor(platform).flatMap((cell) =>
-    (["en", "ar"] as const).map((locale) => ({ cell, locale }))
-  );
-}
-
-async function runAll(opts: {
-  platform: TargetPlatform;
-  deviceOverride?: string;
-  resume?: boolean;
-}): Promise<void> {
-  const { platform, resume } = opts;
-  const cfg = platformConfig(platform);
-  const device = findDevice(opts.deviceOverride ?? cfg.deviceId);
-  const bootedUdid = cfg.resolveTarget();
-  bootApp(bootedUdid, platform);
-
-  // With --resume, reuse a cached raw when present instead of re-capturing —
-  // turns an interrupted run's expensive device I/O into an instant re-render.
-  const getRaw = (screen: ScreenKey, locale: "en" | "ar", theme?: "light" | "dark") => {
-    const cached = rawPath({ screen, locale, deviceId: device.id, platform, theme });
-    if (resume && existsSync(cached)) return readFileSync(cached);
-    return captureRaw({
-      screen,
-      locale,
-      seed: DEFAULT_SEED[screen],
-      deviceId: device.id,
-      bootedUdid,
-      platform,
-      theme,
-    });
-  };
-
-  const cells = planCells(platform);
-  const failures: string[] = [];
-  for (let i = 0; i < cells.length; i++) {
-    const { cell, locale } = cells[i];
-    const label = `${fileStem(cell)}/${locale}`;
-    const startedAt = Date.now();
-    console.log(`[${i + 1}/${cells.length}] ${label} …`);
-    try {
-      const buf = await buildCell({ cell, locale, device, getRaw });
-      const out = writeCell({ cell, locale, device, platform, buf });
-      const secs = ((Date.now() - startedAt) / 1000).toFixed(1);
-      console.log(`[${i + 1}/${cells.length}] ${label} ✓ (${secs}s) → ${out}`);
-    } catch (e) {
-      console.error(`[${i + 1}/${cells.length}] ${label} ✗ FAILED:`, e);
-      failures.push(label);
-    }
-  }
-  await closeBrowser();
-  if (failures.length) {
-    console.error(`\n[all] ${failures.length} cell(s) failed: ${failures.join(", ")}`);
-    process.exit(1);
-  }
-  console.log(`\n[all] ${cells.length} cells composited.`);
-}
-
-async function runRecomposite(opts: {
-  platform: TargetPlatform;
-  deviceOverride?: string;
-}): Promise<void> {
-  const { platform } = opts;
-  const cfg = platformConfig(platform);
-  const device = findDevice(opts.deviceOverride ?? cfg.deviceId);
-
-  const getRaw = (screen: ScreenKey, locale: "en" | "ar", theme?: "light" | "dark") => {
-    const file = rawPath({ screen, locale, deviceId: device.id, platform, theme });
-    if (!existsSync(file)) throw new Error(`Missing cached raw: ${file} — run a capture first`);
-    return readFileSync(file);
-  };
-
-  const failures: string[] = [];
-  for (const { cell, locale } of planCells(platform)) {
-    try {
-      const buf = await buildCell({ cell, locale, device, getRaw });
-      const out = writeCell({ cell, locale, device, platform, buf });
-      console.log(`✓ recomposited ${platform}/${locale}/${fileStem(cell)} → ${out}`);
-    } catch (e) {
-      console.error(`[recomposite] FAILED ${fileStem(cell)}/${locale}:`, e);
-      failures.push(`${fileStem(cell)}/${locale}`);
-    }
-  }
-  await closeBrowser();
-  if (failures.length) {
-    console.error(`\n[recomposite] ${failures.length} failed: ${failures.join(", ")}`);
-    process.exit(1);
-  }
-  console.log(`\n[recomposite] ${planCells(platform).length} cells re-rendered from cached raws.`);
-}
-
-async function runVerify(opts: {
-  platform: TargetPlatform;
-  screen: ScreenKey;
-  locale: "en" | "ar";
-  variant: Variant;
-  seed?: string;
-  theme?: "light" | "dark";
-  deviceOverride?: string;
-}): Promise<void> {
-  const { platform, screen, locale, variant, theme } = opts;
-  const cfg = platformConfig(platform);
-  const device = findDevice(opts.deviceOverride ?? cfg.deviceId);
-  const planned = planFor(platform).find((c) => c.screen === screen);
-  const cell: PlanCell = { idx: planned?.idx ?? 0, screen, variant };
-
-  let bootedUdid: string | null = null;
-  const getRaw = (s: ScreenKey, loc: "en" | "ar") => {
-    bootedUdid ??= cfg.resolveTarget();
-    return captureRaw({
-      screen: s,
-      locale: loc,
-      seed: opts.seed ?? DEFAULT_SEED[s],
-      deviceId: device.id,
-      bootedUdid,
-      platform,
-      theme,
-    });
-  };
-
-  if (variant !== "honest") {
-    bootedUdid = cfg.resolveTarget();
-    bootApp(bootedUdid, platform);
-  }
-  const buf = await buildCell({ cell, locale, device, getRaw });
-  const out = writeCell({ cell, locale, device, platform, buf });
-  await closeBrowser();
-  console.log(`\n✓ Verification cell produced:\n  ${out}\n`);
-  console.log(`Open it (\`open ${out}\`) and approve visually before proceeding.\n`);
-}
-
-// Transparent, tightly-cropped framed device for website use.
-async function runFrame(opts: {
-  platform: TargetPlatform;
-  screen: ScreenKey;
-  locale: "en" | "ar";
-  fromCache: boolean;
-  seed?: string;
-  theme?: "light" | "dark";
-  deviceOverride?: string;
-}): Promise<void> {
-  const { platform, screen, locale, fromCache, theme } = opts;
-  const cfg = platformConfig(platform);
-  const device = findDevice(opts.deviceOverride ?? cfg.deviceId);
-
-  let raw: Buffer;
-  if (fromCache) {
-    const file = rawPath({ screen, locale, deviceId: device.id, platform, theme });
-    if (!existsSync(file)) throw new Error(`Missing cached raw: ${file} — capture first`);
-    raw = readFileSync(file);
-  } else {
-    const bootedUdid = cfg.resolveTarget();
-    bootApp(bootedUdid, platform);
-    raw = captureRaw({
-      screen,
-      locale,
-      seed: opts.seed ?? DEFAULT_SEED[screen],
-      deviceId: device.id,
-      bootedUdid,
-      platform,
-      theme,
-    });
-  }
-
-  const buf = await renderVariant({ rawPng: raw, screen, device, locale, variant: "frame" });
-  await closeBrowser();
-  mkdirSync(WEBSITE_DIR, { recursive: true });
-  const out = path.join(
-    WEBSITE_DIR,
-    `frame-${screen}-${platform}-${locale}-${theme ?? "light"}.png`
-  );
-  writeFileSync(out, buf);
-  console.log(`✓ frame → ${out}`);
-}
-
-// Play feature graphic (1024x500) for en + ar. Uses a cached prayer-times raw
-// for the inset device when present; otherwise renders the banner without it.
-async function runFeatureGraphic(): Promise<void> {
-  const cfg = platformConfig("android");
-
-  for (const locale of ["en", "ar"] as const) {
-    // Inset device is generic, so any cached prayer-times raw works — prefer
-    // android, fall back to the iOS capture.
-    const insetFile = [
-      rawPath({ screen: "prayer-times", locale, deviceId: "android-phone", platform: "android" }),
-      rawPath({ screen: "prayer-times", locale, deviceId: "iphone-6.9", platform: "ios" }),
-    ].find((f) => existsSync(f));
-    const rawPng = insetFile ? readFileSync(insetFile) : undefined;
-    if (!rawPng)
-      console.log(`[feature-graphic] no cached prayer-times raw for ${locale}; banner only`);
-    const buf = await renderFeatureGraphic({ locale, rawPng });
-    const out = cfg.featurePath(locale);
+    const out = path.join(
+      PLAY_DIR,
+      STORE_LOCALE_FOLDER[PLATFORM.ANDROID][locale],
+      "images",
+      "featureGraphic.png"
+    );
     mkdirSync(path.dirname(out), { recursive: true });
     writeFileSync(out, buf);
-    console.log(`✓ feature-graphic ${locale} → ${out}`);
+    console.log(`[feature-graphic] ${locale} → ${relative(out)}`);
   }
-  await closeBrowser();
-}
+};
 
-const USAGE =
-  "Usage:\n" +
-  "  bun run.ts all [--platform=ios|android] [--resume] — full store set in one app session\n" +
-  "  bun run.ts recomposite [--platform=ios|android]    — re-render store set from cached raws\n" +
-  "  bun run.ts verify [--platform=] [--screen=] [--locale=en|ar] [--variant=hero|honest|athkar] [--theme=light|dark] [--seed=]\n" +
-  "  bun run.ts frame --screen=<key> [--platform=] [--locale=en|ar] [--theme=light|dark] [--from-cache]  — website device frame\n" +
-  "  bun run.ts feature-graphic                         — Play 1024x500 banner (en + ar)";
+// ── list ────────────────────────────────────────────────────────────────────
 
-function asPlatform(value: string | undefined): TargetPlatform {
-  if (value === "android") return "android";
-  if (value !== undefined && value !== "ios") {
-    console.error(`Unknown platform: ${value}. Valid: ios, android`);
-    process.exit(2);
+const runList = () => {
+  console.log(`Platforms: ${PLATFORMS.join(", ")}\n`);
+  for (const platform of PLATFORMS) {
+    const targets = findTargets(platform);
+    console.log(`Devices, ${platform} (default ${DEFAULT_DEVICE[platform]}):`);
+    for (const device of devicesFor(platform)) {
+      const size = device.store ? `${device.store.width}x${device.store.height}` : "native size";
+      const found = targets.filter((t) => device.model.test(t.model));
+      const here = found.map((t) => `${t.name}${t.running ? " (running)" : ""}`).join(", ");
+      console.log(`  ${device.id.padEnd(18)} ${size.padEnd(11)} here: ${here || "none"}`);
+    }
+    const names = targets.map((t) => `${t.name}${t.running ? " (running)" : ""}`);
+    console.log(`  On this machine: ${names.join(", ") || "none"}\n`);
   }
-  return "ios";
-}
-
-function asScreen(value: string | undefined, fallback: ScreenKey): ScreenKey {
-  const screen = (value ?? fallback) as ScreenKey;
-  if (!SCREEN_KEYS.includes(screen)) {
-    console.error(`Unknown screen: ${screen}. Valid: ${SCREEN_KEYS.join(", ")}`);
-    process.exit(2);
+  console.log("Locales:");
+  for (const locale of LOCALES) {
+    const store = hasCaptions(locale) ? "captions" : "raw only";
+    console.log(`  ${locale}  ${textDirection(locale)}  ${store}`);
   }
-  return screen;
-}
+  console.log(`\nThemes: ${THEMES.join(", ")}\n\nScreens:`);
+  for (const key of SCREEN_KEYS) {
+    const entry: ScreenEntry = SCREENS[key];
+    const state =
+      entry.state === SCREEN_STATE.NOT_READY
+        ? `not ready: ${entry.why}`
+        : entry.seed === null
+          ? "drawn as text"
+          : `seed ${entry.seed}`;
+    console.log(`  ${key.padEnd(20)} ${state}`);
+  }
+};
+
+// ── flags ───────────────────────────────────────────────────────────────────
+
+const USAGE = `Usage: bun run.ts <command> [flags]
+
+Commands:
+  --list            what exists: platforms, devices, locales, themes, screens
+  raw               capture screens in the app, no captions
+  compose           draw the store images from raws (locales with caption copy)
+  frame             a framed device for the website, from raws
+  feature-graphic   Google Play's 1024x500 banner
+  shots             the stills and films in shots.ts, through the native driver;
+                    a driver that cannot record (Android) skips the films
+
+Flags (each list takes a comma list or "all"):
+  --platform=ios|android         default ios
+  --devices=<id|name|serial>     registry id, or any simulator or emulator by name
+  --locales=<list>               raw: every app locale; compose: caption locales
+  --themes=<list>                default light and dark
+  --screens=<list>               default every ready screen
+  --on=<name|serial>             the simulator or emulator one registry device runs on
+  --force                        recapture raws already on disk
+  --driver=native|maestro        raw: the platform's own tools (default) or Maestro
+  --dev-server=<url>             raw: a development build's Metro, e.g. http://localhost:8081
+  --display=<name>               raw: one screen of a two-screen simulator (LCD, LCD-1)
+  --ready-timeout=<seconds>      how long each capture waits for the app (default ${READY_TIMEOUT_MS / 1000})
+  --only=<ids>                   shots: the shot ids to take (default every shot)`;
+
+const DEFAULT_LOCALES: Record<Command, readonly Locale[]> = {
+  [COMMAND.LIST]: LOCALES,
+  [COMMAND.RAW]: LOCALES,
+  [COMMAND.COMPOSE]: CAPTION_LOCALES,
+  [COMMAND.FRAME]: CAPTION_LOCALES,
+  [COMMAND.FEATURE_GRAPHIC]: CAPTION_LOCALES,
+  [COMMAND.SHOTS]: [AppLocale.EN],
+};
+
+const readSelection = (command: Command, flags: Record<string, string>): Selection => {
+  const platform = pickOne("platform", flags.platform, PLATFORMS, PLATFORM.IOS);
+  const devices =
+    flags.devices === undefined
+      ? [DEFAULT_DEVICE[platform]]
+      : flags.devices.trim() === ALL
+        ? devicesFor(platform).map((device) => device.id)
+        : splitList(flags.devices);
+  return {
+    platform,
+    devices,
+    locales: pickList("locales", flags.locales, LOCALES, DEFAULT_LOCALES[command]),
+    themes: pickList("themes", flags.themes, THEMES, THEMES),
+    screens: pickList("screens", flags.screens, SCREEN_KEYS, SCREEN_KEYS),
+    screensNamed: flags.screens !== undefined && flags.screens.trim() !== ALL,
+    on: flags.on,
+    force: flags.force === "true",
+    driver: pickOne("driver", flags.driver, DRIVER_NAMES, DRIVER.NATIVE),
+    devServer: flags["dev-server"],
+    display: flags.display,
+    readyTimeoutMs: pickSeconds("ready-timeout", flags["ready-timeout"], READY_TIMEOUT_MS),
+  };
+};
+
+const KNOWN_FLAGS = [
+  "platform",
+  "devices",
+  "locales",
+  "themes",
+  "screens",
+  "on",
+  "force",
+  "driver",
+  "dev-server",
+  "display",
+  "ready-timeout",
+  "only",
+];
+
+const main = async () => {
+  const { command, flags } = parseArgs(process.argv.slice(2));
+  const commands = Object.values(COMMAND);
+  const isCommand = (value: string | undefined): value is Command =>
+    commands.some((c) => c === value);
+  if (!isCommand(command)) {
+    console.log(USAGE);
+    process.exit(command === undefined ? 0 : 2);
+  }
+  const unknown = Object.keys(flags).filter((flag) => !KNOWN_FLAGS.includes(flag));
+  if (unknown.length > 0) {
+    throw new Error(
+      `Unknown flag: --${unknown.join(", --")}. Valid: --${KNOWN_FLAGS.join(", --")}`
+    );
+  }
+  const sel = readSelection(command, flags);
+  try {
+    if (command === COMMAND.LIST) runList();
+    else if (command === COMMAND.RAW) await runRaw(sel);
+    else if (command === COMMAND.COMPOSE) await runCompose(sel);
+    else if (command === COMMAND.FRAME) await runFrame(sel);
+    else if (command === COMMAND.SHOTS) {
+      await runShots(sel, flags.only === undefined ? undefined : splitList(flags.only));
+    } else await runFeatureGraphic(sel);
+  } finally {
+    await closeBrowser();
+  }
+};
 
 if (import.meta.main) {
-  const cmd = process.argv[2];
-  const flags = parseFlags();
-  const platform = asPlatform(flags.platform);
-  const deviceOverride = flags.device;
-  const locale = (flags.locale ?? "en") as "en" | "ar";
-  const theme = flags.theme as "light" | "dark" | undefined;
-  if (theme !== undefined && theme !== "light" && theme !== "dark") {
-    console.error(`Unknown theme: ${theme}. Valid: light, dark`);
-    process.exit(2);
-  }
-
-  const run = (p: Promise<void>) =>
-    p.catch((e) => {
-      console.error(e);
-      process.exit(1);
-    });
-
-  if (cmd === "all") {
-    run(runAll({ platform, deviceOverride, resume: flags.resume === "true" }));
-  } else if (cmd === "recomposite") {
-    run(runRecomposite({ platform, deviceOverride }));
-  } else if (cmd === "verify") {
-    const screen = asScreen(flags.screen, "prayer-times");
-    const variant = (flags.variant ?? "hero") as Variant;
-    if (!["hero", "honest", "athkar"].includes(variant)) {
-      console.error(`Unknown variant: ${variant}. Valid: hero, honest, athkar`);
-      process.exit(2);
-    }
-    run(runVerify({ platform, screen, locale, variant, seed: flags.seed, theme, deviceOverride }));
-  } else if (cmd === "frame") {
-    const screen = asScreen(flags.screen, "prayer-times");
-    run(
-      runFrame({
-        platform,
-        screen,
-        locale,
-        fromCache: flags["from-cache"] === "true",
-        seed: flags.seed,
-        theme,
-        deviceOverride,
-      })
-    );
-  } else if (cmd === "feature-graphic") {
-    run(runFeatureGraphic());
-  } else {
-    console.log(USAGE);
-    process.exit(2);
-  }
+  main().catch((e: unknown) => {
+    console.error(e instanceof Error ? e.message : e);
+    process.exit(1);
+  });
 }

@@ -1,29 +1,39 @@
+import type { OtherTimingId } from "@/constants/Prayer";
 // Constants
-import { NOTIFICATION_TYPE } from "@/constants/Notification";
+import type {
+  NOTIFICATION_TYPE,
+  PRAYER_NOTIFICATION_TYPES,
+  SYSTEM_SOUND,
+} from "@/constants/Notification";
 import { IqamaSoundKey, PrayerSoundKey, PreAthanSoundKey, QadaSoundKey } from "@/constants/sounds";
 
 // Enums
-import { LocalPermissionStatus, type SchedulingSkipReasonValue } from "@/enums/notifications";
+import {
+  type AudioStream,
+  LocalPermissionStatus,
+  type SchedulingSkipReasonValue,
+} from "@/enums/notifications";
 
 // Types
 import type { NotificationSoundKey } from "@/types/sound";
-import type { AthkarType } from "@/types/athkar";
+import type { CustomSoundKey } from "@/types/customSound";
+import type { AthkarSessionType } from "@/types/athkar";
 
 export type PrayerNotificationConfig = NotificationConfig & {
-  sound: PrayerSoundKey;
+  sound: PrayerSoundKey | CustomSoundKey;
 };
 
 export type IqamaNotificationConfig = NotificationWithTiming & {
-  sound: IqamaSoundKey;
+  sound: IqamaSoundKey | CustomSoundKey;
 };
 
 export type PreAthanNotificationConfig = NotificationWithTiming & {
-  sound: PreAthanSoundKey;
+  sound: PreAthanSoundKey | CustomSoundKey;
 };
 
 export type QadaNotificationConfig = {
   enabled: boolean;
-  sound: QadaSoundKey | "default";
+  sound: QadaSoundKey | typeof SYSTEM_SOUND;
   vibration: boolean;
 };
 
@@ -45,13 +55,13 @@ export type SchedulingResult = {
 };
 
 export type AthkarNotificationSettings = {
-  type: Exclude<AthkarType, "all">;
+  type: AthkarSessionType;
   enabled: boolean;
   hour: number;
   minute: number;
 };
 
-export type OtherTimingId = "ishraq" | "duha" | "midnight" | "firstthird" | "lastthird" | "imsak";
+export type { OtherTimingId };
 
 export type OtherTimingNotifications = Record<OtherTimingId, boolean>;
 
@@ -64,51 +74,69 @@ export type NotificationOptions = {
   vibrate?: boolean;
   categoryId?: string;
   channelId?: string;
+  /** iOS: asks to come through a Focus; only the athan sets it. */
+  timeSensitive?: boolean;
 };
 
 export type NotificationState = {
   isScheduling: boolean;
+  // Open batches. Writes hold their reschedule while this is above zero.
+  batchDepth: number;
+  // A reschedule the app owes but has not run. Survives a crash so the next launch pays it.
+  pendingReschedule: boolean;
   settings: NotificationSettings;
   lastScheduledDate: string | null;
   migrationVersion: number;
   morningNotification: AthkarNotificationSettings;
   eveningNotification: AthkarNotificationSettings;
   fullAthanPlayback: boolean;
-  athanAudioStream: "media" | "ringer";
+  athanAudioStream: AudioStream;
   fullIqamaPlayback: boolean;
-  iqamaAudioStream: "media" | "ringer";
+  iqamaAudioStream: AudioStream;
   otherTimingNotifications: OtherTimingNotifications;
   duhaTime: DuhaTimePreference;
 };
 
 export type NotificationType = (typeof NOTIFICATION_TYPE)[keyof typeof NOTIFICATION_TYPE];
 
-export type PrayerNotificationType = Exclude<NotificationType, "athkar" | "qada" | "otherTiming">;
+/** The types whose config the store holds. */
+export type ConfiguredNotificationType = keyof NotificationDefaults;
+
+export type PrayerNotificationType = (typeof PRAYER_NOTIFICATION_TYPES)[number];
 
 export type NotificationAction = {
-  openNotificationSettings: () => Promise<void>;
-  updateAllNotificationToggle: (enabled: boolean) => Promise<void>;
   updateFullAthanPlayback: (enabled: boolean) => Promise<void>;
-  updateAthanAudioStream: (stream: "media" | "ringer") => Promise<void>;
+  updateAthanAudioStream: (stream: AudioStream) => Promise<void>;
   updateFullIqamaPlayback: (enabled: boolean) => Promise<void>;
-  updateIqamaAudioStream: (stream: "media" | "ringer") => Promise<void>;
-  updateQuickSetup: (sound: PrayerSoundKey, vibration: boolean) => Promise<void>;
-  updateDefault: <T extends Exclude<NotificationType, "athkar" | "otherTiming">>(
+  updateIqamaAudioStream: (stream: AudioStream) => Promise<void>;
+  updateDefault: <T extends ConfiguredNotificationType>(
     type: T,
     field: keyof ConfigForType<T>,
     value: ConfigForType<T>[keyof ConfigForType<T>]
   ) => Promise<void>;
-  updateOverride: <T extends PrayerNotificationType>(
+  // Sets one field and keeps the rest; a value equal to the default drops the field.
+  updateOverride: <T extends PrayerNotificationType, K extends keyof ConfigForType<T>>(
+    prayerId: string,
+    type: T,
+    field: K,
+    value: ConfigForType<T>[K]
+  ) => Promise<void>;
+  // Replaces the stored config for the type; a field it omits falls back to the default.
+  replaceOverride: <T extends PrayerNotificationType>(
     prayerId: string,
     type: T,
     config: Partial<ConfigForType<T>>
   ) => Promise<void>;
   resetOverride: (prayerId: string, type: PrayerNotificationType) => Promise<void>;
-  resetAllOverrides: () => Promise<void>;
-  getEffectiveConfigForPrayer: <T extends PrayerNotificationType>(
-    prayerId: string,
-    type: T
-  ) => ConfigForType<T>;
+  // Makes this prayer's alerts the defaults and clears every prayer's own.
+  // False when the alerts could not be booked, so the booking is still owed.
+  // Inside an open batch, that batch books on its close, so this is true.
+  applyToAllPrayers: (prayerId: string) => Promise<boolean>;
+  // Runs `run` as one batch, so a run of related writes costs one reschedule rather
+  // than one each. The batch closes even if `run` throws, and the throw propagates.
+  withBatch: <T>(run: () => Promise<T>) => Promise<T>;
+  // Reschedules now, or records that one is owed when a batch is open.
+  requestReschedule: () => Promise<void>;
   scheduleAllNotifications: () => Promise<SchedulingResult>;
   rescheduleIfNeeded: (force: boolean) => Promise<void>;
   updateAthkarNotificationSetting: (option: AthkarNotificationSettings) => Promise<void>;
@@ -136,45 +164,25 @@ export type NotificationDefaults = {
 };
 
 export type NotificationOverride = {
-  [T in NotificationType]?: Partial<ConfigForType<T>>;
+  [T in PrayerNotificationType]?: Partial<ConfigForType<T>>;
 };
 
 export type NotificationSettings = {
-  enabled: boolean; // All notifications toggle
+  // False only until `finishAlertsSwitchRemoval` runs for a person who had the removed switch off.
+  enabled: boolean;
   defaults: NotificationDefaults;
   overrides: Record<string, NotificationOverride>; // keyed by prayer ID
 };
 
-export function getEffectiveConfig<T extends Exclude<NotificationType, "athkar" | "otherTiming">>(
+/** The defaults for a type with this prayer's override on top. */
+export const getEffectiveConfig = <T extends PrayerNotificationType>(
   prayerId: string,
   type: T,
   defaults: NotificationDefaults,
   overrides: Record<string, NotificationOverride>
-): T extends "prayer"
-  ? PrayerNotificationConfig
-  : T extends "iqama"
-    ? IqamaNotificationConfig
-    : T extends "preAthan"
-      ? PreAthanNotificationConfig
-      : T extends "qada"
-        ? QadaNotificationConfig
-        : never {
-  const defaultConfig = defaults[type];
-  const override = overrides[prayerId]?.[type];
+): ConfigForType<T> => ({
+  ...defaults[type],
+  ...overrides[prayerId]?.[type],
+});
 
-  return {
-    ...defaultConfig,
-    ...override,
-  } as any;
-}
-
-// Helper type to extract config type from notification type
-export type ConfigForType<T extends NotificationType> = T extends typeof NOTIFICATION_TYPE.PRAYER
-  ? PrayerNotificationConfig
-  : T extends typeof NOTIFICATION_TYPE.IQAMA
-    ? IqamaNotificationConfig
-    : T extends typeof NOTIFICATION_TYPE.PRE_ATHAN
-      ? PreAthanNotificationConfig
-      : T extends typeof NOTIFICATION_TYPE.QADA
-        ? QadaNotificationConfig
-        : never;
+export type ConfigForType<T extends ConfiguredNotificationType> = NotificationDefaults[T];

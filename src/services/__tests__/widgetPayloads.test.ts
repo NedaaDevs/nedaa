@@ -28,6 +28,8 @@ jest.mock("@/utils/date", () => {
     timeZonedNow: () => new Date(epochGregorian),
     HijriNative: {
       today: () => ({ ...todayHijri }),
+      // Every moment falls on the mock's today.
+      fromTimestamp: () => ({ ...todayHijri }),
       toGregorian: (year: number, month: number, day: number) => {
         const offsetDays = serial({ year, month, day }) - todaySerial();
         const g = new Date(epochGregorian + offsetDays * 86400000);
@@ -71,5 +73,19 @@ describe("buildHijriTodayPayload", () => {
     const t = ((k: string) => `L(${k})`) as never;
     const p = buildHijriTodayPayload(t, "Asia/Riyadh", 0);
     expect(p.hijriLabel).toContain("L(hijriMonths.0)"); // month 1 in the fixed mock (17 Muharram)
+  });
+
+  it("gives the label's day, month and year after the offset", () => {
+    const t = ((k: string) => k) as never;
+    expect(buildHijriTodayPayload(t, "Asia/Riyadh", 0).hijriDate).toEqual({
+      day: 17,
+      month: 1,
+      year: 1448,
+    });
+    expect(buildHijriTodayPayload(t, "Asia/Riyadh", -1).hijriDate).toEqual({
+      day: 16,
+      month: 1,
+      year: 1448,
+    });
   });
 });

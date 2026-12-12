@@ -2,43 +2,46 @@ package dev.nedaa.android.widgets.qada
 
 import android.content.Context
 import androidx.glance.GlanceId
-import androidx.glance.GlanceModifier
+import androidx.glance.LocalSize
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
-import androidx.glance.LocalState
 import androidx.glance.appwidget.provideContent
-import androidx.glance.layout.fillMaxSize
+import dev.nedaa.android.widgets.common.CardLayout
 import dev.nedaa.android.widgets.common.NedaaWidgetTheme
+import dev.nedaa.android.widgets.common.Occasions
+import dev.nedaa.android.widgets.common.SkyRedraw
 import dev.nedaa.android.widgets.common.WidgetConfig
-import dev.nedaa.android.widgets.common.WidgetSizes
+import dev.nedaa.android.widgets.common.WidgetLanguage
+import dev.nedaa.android.widgets.common.WidgetRedraw
+import dev.nedaa.android.widgets.common.redrawStamp
 import dev.nedaa.android.widgets.data.QadaDataService
-import dev.nedaa.android.widgets.importantdays.ImportantDaysDataService
 
-/**
- * Qada (missed fasts) tracker widget (2x2), resizable up to the Medium (4x2) layout.
- * Shows remaining fasts, completion progress, and today's completions
- */
+/** Days of fasting left to make up: from 2x1 up to 2x2, a layout per breakpoint. */
 class QadaWidget : GlanceAppWidget() {
 
-    override val sizeMode = SizeMode.Responsive(setOf(WidgetSizes.COMPACT, WidgetSizes.MEDIUM))
+    override val sizeMode = SizeMode.Responsive(CardLayout.sizes)
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
-            // Observe update events here so the data reads rerun in a warm session.
-            LocalState.current
+            val now = WidgetRedraw.drawnAt(redrawStamp(), System.currentTimeMillis())
             val config = WidgetConfig.get(context)
-            val qadaService = QadaDataService(context)
-            val summary = qadaService.getQadaSummary()
-            val ramadanDeadline = ramadanDeadlineLine(context, config)
-
-            NedaaWidgetTheme {
-                ResponsiveQadaContent(
-                    summary = summary,
-                    ramadanDeadline = ramadanDeadline,
-                    config = config,
-                    modifier = GlanceModifier.fillMaxSize()
-                )
+            val data = QadaWidgetData(
+                summary = QadaDataService(context).getQadaSummary(now),
+                ramadan = Occasions.upcoming(config.localized(context), config, OCCASIONS, now)
+                    .firstOrNull { it.id == Occasions.RAMADAN },
+                phase = SkyRedraw.phase(context, now),
+            )
+            val size = LocalSize.current
+            WidgetLanguage(config) {
+                NedaaWidgetTheme {
+                    QadaWidgetContent(data, CardLayout.forSize(size.width.value, size.height.value), config)
+                }
             }
         }
+    }
+
+    private companion object {
+        // Ramadan is among the first few rows JS writes.
+        const val OCCASIONS = 10
     }
 }

@@ -1,97 +1,127 @@
-import { useRef, useCallback, useState, useEffect } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Platform } from "react-native";
-import { useLocalSearchParams } from "expo-router";
-
-import { Box } from "@/components/ui/box";
-import { VStack } from "@/components/ui/vstack";
-import { HStack } from "@/components/ui/hstack";
-import { Text } from "@/components/ui/text";
-import { Switch } from "@/components/ui/switch";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Icon } from "@/components/ui/icon";
-import { Background } from "@/components/ui/background";
-import TopBar from "@/components/TopBar";
+import { Platform, View, type ScrollViewInstance, type ViewInstance } from "react-native";
+import { router, useLocalSearchParams } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { HelpCircle } from "lucide-react-native";
 
 import {
-  SoundPicker,
-  VolumeSlider,
-  ChallengePicker,
+  EmergencyQuietSettings,
   GentleWakeUpSettings,
-  VibrationSettings,
   SnoozeSettings,
+  SoundPicker,
+  TaskPicker,
   TimingSettings,
+  VibrationSettings,
+  VolumeSlider,
+  type TaskTrialTarget,
 } from "@/components/alarm";
-
-import { Volume2, Brain, Vibrate, Clock, Timer, Sunrise, FlaskConical } from "lucide-react-native";
-
-import * as ExpoAlarm from "expo-alarm";
-
-import { useAlarmSettingsStore } from "@/stores/alarmSettings";
-import { toScheduledAlarmType } from "@/utils/alarmTypes";
-
-// Enums
-import { PlatformType } from "@/enums/app";
-import { useAlarmStore } from "@/stores/alarm";
-import { createAsyncLock } from "@/utils/asyncLock";
+import AlarmGuide from "@/components/alarm/AlarmGuide";
+import { ChoiceCaption } from "@/components/alarm/ChoiceCaption";
+import { Box } from "@/components/ui/box";
+import { BUTTON_INTENT, Button, type ButtonIntent } from "@/components/ui/button";
+import { ListGroup } from "@/components/ui/list-group";
+import { LIST_ROW_STYLE, LIST_ROW_VARIANT, ListRow } from "@/components/ui/list-row";
+import { ScreenContent } from "@/components/ui/screen-content";
+import { ScreenHeader } from "@/components/ui/screen-header";
+import { Section } from "@/components/ui/section";
+import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
+import { SwitchGroup } from "@/components/ui/switch-group";
+import { Text } from "@/components/ui/text";
+import { VStack } from "@/components/ui/vstack";
 import {
-  scheduleFajrAlarm,
-  scheduleFridayAlarm,
-  schedulePreviewAlarm,
-} from "@/utils/alarmScheduler";
-import { alarmLog } from "@/utils/alarmReport";
-import { AlarmType, AlarmTypeSettings } from "@/types/alarm";
+  ALARM_PREVIEW_STATE,
+  ALARM_TYPE,
+  PREVIEW_ALARM_SECONDS,
+  type AlarmPreviewState,
+} from "@/constants/Alarm";
+import {
+  ALARM_GUIDE_RETURN,
+  ALARM_GUIDE_ROW_TEST_ID,
+  ALARM_TASK_SECTION_TEST_ID,
+  type AlarmGuideReturn,
+} from "@/constants/AlarmGuide";
+import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { E2E_ID } from "@/constants/E2E";
+import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
+import { SECTION_KIND } from "@/constants/Section";
+import { TASK_TRIAL_PARAM, TASK_TRIAL_PATH } from "@/constants/WakeTaskShell";
+import { PlatformType } from "@/enums/app";
+import { useAlarmGuide } from "@/hooks/useAlarmGuide";
+import { useAlarmOn } from "@/hooks/useAlarmOn";
+import { useAlarmTypeSettings } from "@/hooks/useAlarmTypeSettings";
 import { useHaptic } from "@/hooks/useHaptic";
-import { getNativeSoundName } from "@/utils/nativeSoundName";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { useStatusBarFade } from "@/hooks/useStatusBarFade";
+import { canTurnOnAlarm } from "@/utils/alarmReadiness";
+import { schedulePreviewAlarm } from "@/utils/alarmScheduler";
+import { toScheduledAlarmType } from "@/utils/alarmTypes";
+import { layoutFocus } from "@/utils/layoutFocus";
 
-type SettingsSectionProps = {
-  title: string;
-  icon: React.ComponentType<any>;
-  children: React.ReactNode;
-};
+const GROUPED_FRAME = LIST_ROW_STYLE[LIST_ROW_VARIANT.GROUPED].frame;
+const PREVIEW_FAILED_MS = 3000;
 
-const SettingsSection = ({ title, icon, children }: SettingsSectionProps) => (
-  <Card marginHorizontal="$4" marginBottom="$4" borderRadius="$8">
-    <VStack gap="$3">
-      <HStack alignItems="center" gap="$2">
-        <Box
-          width={32}
-          height={32}
-          borderRadius="$4"
-          backgroundColor="$surfaceActive"
-          alignItems="center"
-          justifyContent="center">
-          <Icon as={icon} size="md" color="$typography" />
-        </Box>
-        <Text size="md" fontWeight="600" color="$typography">
-          {title}
-        </Text>
-      </HStack>
-      {children}
-    </VStack>
-  </Card>
+/** Filled when ready, quiet while it counts down, in danger once it fails. */
+const PREVIEW_INTENT = {
+  [ALARM_PREVIEW_STATE.IDLE]: BUTTON_INTENT.PRIMARY,
+  [ALARM_PREVIEW_STATE.PENDING]: BUTTON_INTENT.OUTLINE,
+  [ALARM_PREVIEW_STATE.FAILED]: BUTTON_INTENT.DESTRUCTIVE,
+} as const satisfies Record<AlarmPreviewState, ButtonIntent>;
+
+/** A block in a list group, inset as the group's rows are. */
+const Pane = ({ children }: { children: ReactNode }) => (
+  <VStack
+    gap="$3"
+    paddingHorizontal={GROUPED_FRAME.paddingHorizontal}
+    paddingVertical={GROUPED_FRAME.paddingVertical}>
+    {children}
+  </VStack>
 );
 
 const AlarmTypeSettingsScreen = () => {
   const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
   const { type } = useLocalSearchParams<{ type: string }>();
-  const alarmType = type as AlarmType;
-  // Native settings storage and scheduled alarms are keyed by the scheduled type
-  // ("jummah"), not the settings key ("friday") — fire paths look up by it.
+  const alarmType = type === ALARM_TYPE.FAJR ? ALARM_TYPE.FAJR : ALARM_TYPE.FRIDAY;
+  const fajr = alarmType === ALARM_TYPE.FAJR;
+  // Previews fire by scheduled type ("jummah"), not the settings key ("friday").
   const scheduledType = toScheduledAlarmType(alarmType);
-  const hapticSelection = useHaptic("selection");
+  const hapticSelection = useHaptic(HAPTIC_FEEDBACK.SELECTION);
 
-  const settings = useAlarmSettingsStore((state) =>
-    alarmType === "fajr" ? state.fajr : state.friday
-  );
-  const updateSettings = useAlarmSettingsStore((state) => state.updateSettings);
+  const { settings, update, setEnabled } = useAlarmTypeSettings(alarmType);
+  const shownOn = useAlarmOn(alarmType);
+  const reduceMotion = useReducedMotion();
 
-  const rescheduleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const toggleLock = useRef(createAsyncLock()).current;
+  const guide = useAlarmGuide();
+  const scroller = useRef<ScrollViewInstance>(null);
+  const enableRow = useRef<ViewInstance>(null);
+  const guideRow = useRef<ViewInstance>(null);
+  const [pickerTitle] = useState(layoutFocus);
+  // The content's top in the scroll view, and the picker's top in the content.
+  const contentY = useRef(0);
+  const pickerY = useRef(0);
+  const [guideReturn, setGuideReturn] = useState<AlarmGuideReturn>(ALARM_GUIDE_RETURN.TOP);
 
-  const PREVIEW_ALARM_SECONDS = 30;
-  const [previewState, setPreviewState] = useState<"idle" | "pending" | "failed">("idle");
+  const showGuide = () => {
+    setGuideReturn(ALARM_GUIDE_RETURN.ROW);
+    guide.show();
+  };
+
+  // Where the status-bar fade ends; 0 on a screen padded below the bar.
+  const fade = useStatusBarFade();
+  const fadeEnd = fade ? fade.hidden + fade.ramp : 0;
+
+  const tryTaskFromGuide = () => {
+    setGuideReturn(ALARM_GUIDE_RETURN.PICKER);
+    scroller.current?.scrollTo({
+      // The picker's title rests just below the fade.
+      y: Math.max(0, contentY.current + pickerY.current - fadeEnd),
+      animated: !reduceMotion,
+    });
+    guide.close();
+  };
+
+  const [previewState, setPreviewState] = useState<AlarmPreviewState>(ALARM_PREVIEW_STATE.IDLE);
   // Seconds left in the pending window, ticked down live for the button label.
   const [previewRemaining, setPreviewRemaining] = useState(PREVIEW_ALARM_SECONDS);
   const previewIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -105,276 +135,244 @@ const AlarmTypeSettingsScreen = () => {
   useEffect(() => clearPreviewTimers, []);
 
   const handlePreviewAlarm = async () => {
-    if (previewState === "pending") return;
+    if (previewState === ALARM_PREVIEW_STATE.PENDING) return;
     hapticSelection();
     clearPreviewTimers();
 
     const id = await schedulePreviewAlarm(scheduledType, PREVIEW_ALARM_SECONDS);
     if (id) {
-      setPreviewState("pending");
+      setPreviewState(ALARM_PREVIEW_STATE.PENDING);
       setPreviewRemaining(PREVIEW_ALARM_SECONDS);
       const startedAt = Date.now();
       previewIntervalRef.current = setInterval(() => {
         const left = Math.round(PREVIEW_ALARM_SECONDS - (Date.now() - startedAt) / 1000);
         if (left <= 0) {
           clearPreviewTimers();
-          setPreviewState("idle");
+          setPreviewState(ALARM_PREVIEW_STATE.IDLE);
         } else {
           setPreviewRemaining(left);
         }
       }, 1000);
     } else {
-      setPreviewState("failed");
-      previewFailTimerRef.current = setTimeout(() => setPreviewState("idle"), 3000);
+      setPreviewState(ALARM_PREVIEW_STATE.FAILED);
+      previewFailTimerRef.current = setTimeout(
+        () => setPreviewState(ALARM_PREVIEW_STATE.IDLE),
+        PREVIEW_FAILED_MS
+      );
     }
   };
 
-  const debouncedReschedule = useCallback(
-    (afterNativeSync?: Promise<boolean>) => {
-      if (rescheduleTimerRef.current) clearTimeout(rescheduleTimerRef.current);
-      rescheduleTimerRef.current = setTimeout(() => {
-        // Shares the toggle lock: cancel-then-recreate must not interleave with an
-        // enable/disable, or a disable can land between the two and leave a live alarm
-        // behind an Off switch.
-        toggleLock(async () => {
-          // Scheduling rebuilds the alarm from the saved native settings, so a write
-          // that failed would rebuild it from stale values. Keep the existing alarm.
-          if (afterNativeSync && !(await afterNativeSync)) return;
-          await useAlarmStore.getState().cancelAlarmsByType(scheduledType);
-          if (alarmType === "fajr") {
-            await scheduleFajrAlarm();
-          } else {
-            await scheduleFridayAlarm();
-          }
-        });
-      }, 500);
-    },
-    [alarmType, scheduledType, toggleLock]
-  );
+  // One readiness check at a time, so a quick second flip opens no second gate.
+  const checking = useRef(false);
 
-  const handleChange = (changes: Partial<AlarmTypeSettings>) => {
-    updateSettings(alarmType, changes);
-
-    const nativeSettings: Record<string, unknown> = {};
-    if (changes.enabled !== undefined) nativeSettings.enabled = changes.enabled;
-    if (changes.sound !== undefined) nativeSettings.sound = getNativeSoundName(changes.sound);
-    if (changes.volume !== undefined) nativeSettings.volume = changes.volume;
-
-    if (Platform.OS === "android") {
-      if (changes.challenge) {
-        nativeSettings.challengeType = changes.challenge.type;
-        nativeSettings.challengeDifficulty = changes.challenge.difficulty;
-        nativeSettings.challengeCount = changes.challenge.count;
-      }
-      if (changes.vibration) {
-        nativeSettings.vibrationEnabled = changes.vibration.enabled;
-        nativeSettings.vibrationPattern = changes.vibration.pattern;
-      }
-      if (changes.snooze) {
-        nativeSettings.snoozeEnabled = changes.snooze.enabled;
-        nativeSettings.snoozeMaxCount = changes.snooze.maxCount;
-        nativeSettings.snoozeDuration = changes.snooze.durationMinutes;
-      }
-      if (changes.timing) {
-        nativeSettings.timingMode = changes.timing.mode;
-        nativeSettings.timingMinutesBefore = changes.timing.minutesBefore;
-      }
-      if (changes.gentleWakeUp) {
-        nativeSettings.gentleWakeUpEnabled = changes.gentleWakeUp.enabled;
-        nativeSettings.gentleWakeUpDuration = changes.gentleWakeUp.durationMinutes;
-      }
-    }
-
-    // setAlarmSettings resolves false rather than rejecting, so a failure shows up in
-    // the result, not in a catch.
-    const nativeSync =
-      Object.keys(nativeSettings).length > 0
-        ? ExpoAlarm.setAlarmSettings(scheduledType, nativeSettings)
-        : Promise.resolve(true);
-
-    nativeSync.then((ok) => {
-      if (!ok) alarmLog.e("Settings", `native settings sync failed for ${scheduledType}`);
-    });
-
-    // AlarmKit copies the sound into the scheduled alarm, so iOS only picks up a new
-    // one by rebuilding it. Android reads the sound from its database as the alarm
-    // fires, so rescheduling there would risk the alarm for no gain.
-    const soundNeedsReschedule = changes.sound !== undefined && Platform.OS === PlatformType.IOS;
-    if ((changes.timing || soundNeedsReschedule) && settings.enabled) {
-      debouncedReschedule(nativeSync);
-    }
-  };
-
-  const handleEnabledToggle = (enabled: boolean) => {
+  const handleEnabledToggle = async (enabled: boolean) => {
+    if (checking.current) return;
     hapticSelection();
-
-    // Serialize toggles: a disable interleaving with a pending enable's scheduleAlarm
-    // sees no stored alarm yet, finishes, then the enable inserts one that fires
-    // while the UI reads Off.
-    toggleLock(async () => {
-      handleChange({ enabled });
-
-      try {
-        if (enabled) {
-          const id = alarmType === "fajr" ? await scheduleFajrAlarm() : await scheduleFridayAlarm();
-          // enabled is already true in the store (handleChange ran synchronously), so
-          // a null here is a real failure (native refusal / no prayer data), not the
-          // settings-disabled early return — revert to Off.
-          if (id === null) {
-            handleChange({ enabled: false });
-          }
-        } else if (!(await useAlarmStore.getState().cancelAlarmsByType(scheduledType))) {
-          // The alarm is still armed, so the switch must not read Off.
-          handleChange({ enabled: true });
-        }
-      } catch {
-        handleChange({ enabled: !enabled });
+    if (enabled) {
+      checking.current = true;
+      // Never rejects: a failed read is a no.
+      const ready = await canTurnOnAlarm();
+      checking.current = false;
+      // The gate shows what is missing: the city first, then the permissions.
+      if (!ready) {
+        router.push(BACK_DESTINATION.SETTINGS_ALARM.href);
+        return;
       }
-    });
+    }
+    await setEnabled(enabled);
   };
 
-  const title =
-    alarmType === "fajr" ? t("alarm.settings.fajrAlarm") : t("alarm.settings.fridayAlarm");
+  const openTrial = (target: TaskTrialTarget) =>
+    router.push({
+      pathname: TASK_TRIAL_PATH,
+      params: { [TASK_TRIAL_PARAM.ALARM_TYPE]: alarmType, [TASK_TRIAL_PARAM.TASK]: target },
+    });
 
-  const backHref = "/settings/alarm";
+  const previewText =
+    previewState === ALARM_PREVIEW_STATE.PENDING
+      ? t("alarm.settings.previewAlarmPending", { seconds: previewRemaining })
+      : previewState === ALARM_PREVIEW_STATE.FAILED
+        ? t("alarm.settings.previewAlarmFailed")
+        : null;
 
   return (
-    <Background>
-      <TopBar title={title} href={backHref} backOnClick />
-
-      <ScrollView
+    // The sky runs under the status bar; the content pads itself clear of it.
+    <ScreenSky>
+      <SkyScrollView
+        ref={scroller}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 40 }}>
-        <VStack flex={1} paddingTop="$4">
-          {/* Enable Toggle */}
-          <Card marginHorizontal="$4" marginBottom="$4" borderRadius="$8">
-            <HStack justifyContent="space-between" alignItems="center">
-              <VStack flex={1} marginEnd="$4">
-                <Text size="lg" fontWeight="600" color="$typography">
-                  {t("alarm.settings.enableAlarm")}
-                </Text>
-                <Text size="sm" color="$typographySecondary">
-                  {alarmType === "fajr"
-                    ? t("alarm.settings.fajrEnableDescription")
-                    : t("alarm.settings.fridayEnableDescription")}
-                </Text>
-              </VStack>
-              <Switch
-                value={settings.enabled}
-                onValueChange={handleEnabledToggle}
-                size="md"
-                accessibilityLabel={t("alarm.settings.enableAlarm")}
-              />
-            </HStack>
-          </Card>
+        contentContainerStyle={{
+          flexGrow: 1,
+          paddingTop: insets.top,
+          paddingBottom: insets.bottom,
+        }}>
+        <SkyOccluder column>
+          <ScreenHeader
+            title={fajr ? t("alarm.settings.fajrAlarm") : t("alarm.settings.fridayAlarm")}
+            subtitle={
+              fajr
+                ? t("alarm.settings.fajrEnableDescription")
+                : t("alarm.settings.fridayEnableDescription")
+            }
+            back={{ fallback: BACK_DESTINATION.SETTINGS_ALARM }}
+          />
+        </SkyOccluder>
 
-          {settings.enabled && (
-            <>
-              {/* Timing Settings */}
-              <SettingsSection title={t("alarm.settings.timing")} icon={Timer}>
-                <Text size="sm" color="$typographySecondary" marginBottom="$2">
-                  {alarmType === "fajr"
-                    ? t("alarm.settings.timingDescriptionFajr")
-                    : t("alarm.settings.timingDescriptionFriday")}
-                </Text>
-                <TimingSettings
-                  value={settings.timing}
-                  alarmType={alarmType}
-                  onChange={(timing) => handleChange({ timing })}
+        <View onLayout={({ nativeEvent }) => (contentY.current = nativeEvent.layout.y)}>
+          <SkyOccluder column>
+            <ScreenContent paddingTop="$2" paddingBottom="$8" gap="$section">
+              <ListGroup>
+                <SwitchGroup
+                  ref={enableRow}
+                  testID={E2E_ID.ALARM_ENABLE_SWITCH}
+                  variant={LIST_ROW_VARIANT.GROUPED}
+                  label={t("alarm.settings.enableAlarm")}
+                  value={shownOn}
+                  onValueChange={(enabled) => void handleEnabledToggle(enabled)}
                 />
-              </SettingsSection>
+              </ListGroup>
 
-              {/* Sound Settings */}
-              <SettingsSection title={t("alarm.settings.sound")} icon={Volume2}>
-                <SoundPicker value={settings.sound} onChange={(sound) => handleChange({ sound })} />
+              {shownOn && (
+                <>
+                  <Section title={t("alarm.settings.timing")} kind={SECTION_KIND.LABEL}>
+                    <ListGroup>
+                      <Pane>
+                        <Text size="sm" color="$muted">
+                          {fajr
+                            ? t("alarm.settings.timingDescriptionFajr")
+                            : t("alarm.settings.timingDescriptionFriday")}
+                        </Text>
+                        <TimingSettings
+                          value={settings.timing}
+                          alarmType={alarmType}
+                          onChange={(timing) => update({ timing })}
+                        />
+                      </Pane>
+                    </ListGroup>
+                  </Section>
 
-                <VStack
-                  gap="$2"
-                  marginTop="$3"
-                  paddingTop="$3"
-                  borderTopWidth={1}
-                  borderColor="$outlineSecondary">
-                  <Text size="sm" color="$typographySecondary">
-                    {t("alarm.settings.volume")}
-                  </Text>
-                  <VolumeSlider
-                    value={settings.volume}
-                    onChange={(volume) => handleChange({ volume })}
-                  />
-                </VStack>
-              </SettingsSection>
+                  <Section title={t("alarm.settings.sound")} kind={SECTION_KIND.LABEL}>
+                    <ListGroup>
+                      <Pane>
+                        <SoundPicker
+                          value={settings.sound}
+                          onChange={(sound) => update({ sound })}
+                        />
+                      </Pane>
+                      <Pane>
+                        <ChoiceCaption>{t("alarm.settings.volume")}</ChoiceCaption>
+                        <VolumeSlider
+                          value={settings.volume}
+                          onChange={(volume) => update({ volume })}
+                        />
+                      </Pane>
+                      {/* iOS rings at the system's alarm volume, so it has no ramp. */}
+                      {Platform.OS === PlatformType.ANDROID && (
+                        <GentleWakeUpSettings
+                          value={settings.gentleWakeUp}
+                          onChange={(gentleWakeUp) => update({ gentleWakeUp })}
+                        />
+                      )}
+                    </ListGroup>
+                  </Section>
 
-              {/* Gentle Wake-Up Settings (Android-only: iOS alarm sound is OS-controlled) */}
-              {Platform.OS === "android" && (
-                <SettingsSection title={t("alarm.settings.gentleWakeUp")} icon={Sunrise}>
-                  <Text size="sm" color="$typographySecondary" marginBottom="$2">
-                    {t("alarm.settings.gentleWakeUpDescription")}
-                  </Text>
-                  <GentleWakeUpSettings
-                    value={settings.gentleWakeUp}
-                    onChange={(gentleWakeUp) => handleChange({ gentleWakeUp })}
-                  />
-                </SettingsSection>
+                  <Box
+                    testID={ALARM_TASK_SECTION_TEST_ID}
+                    onLayout={({ nativeEvent }) => {
+                      pickerY.current = nativeEvent.layout.y;
+                    }}>
+                    <Section
+                      title={t("alarm.task.picker")}
+                      kind={SECTION_KIND.LABEL}
+                      titleFocus={pickerTitle}>
+                      <ListGroup>
+                        <Pane>
+                          <TaskPicker
+                            tasks={settings.tasks}
+                            onChange={(tasks) => update({ tasks })}
+                            onTry={openTrial}
+                          />
+                        </Pane>
+                        <Pane>
+                          <ChoiceCaption>{t("alarm.quiet.settings.title")}</ChoiceCaption>
+                          <EmergencyQuietSettings />
+                        </Pane>
+                      </ListGroup>
+                    </Section>
+                  </Box>
+
+                  <Section title={t("alarm.editor.snoozeVibration")} kind={SECTION_KIND.LABEL}>
+                    <ListGroup>
+                      <SnoozeSettings
+                        value={settings.snooze}
+                        onChange={(snooze) => update({ snooze })}
+                      />
+                      <VibrationSettings
+                        value={settings.vibration}
+                        onChange={(vibration) => update({ vibration })}
+                      />
+                    </ListGroup>
+                  </Section>
+
+                  {/* A full rehearsal with the saved settings of this alarm. */}
+                  <Section title={t("alarm.settings.previewAlarm")} kind={SECTION_KIND.LABEL}>
+                    <ListGroup>
+                      <Pane>
+                        <Text size="sm" color="$muted">
+                          {t("alarm.settings.previewAlarmHint")}
+                        </Text>
+                        <Button
+                          size="lg"
+                          minHeight="$target"
+                          intent={PREVIEW_INTENT[previewState]}
+                          disabled={previewState === ALARM_PREVIEW_STATE.PENDING}
+                          onPress={handlePreviewAlarm}
+                          accessibilityRole="button"
+                          accessibilityLabel={t("a11y.alarm.previewAlarm", {
+                            seconds: PREVIEW_ALARM_SECONDS,
+                          })}
+                          accessibilityState={{
+                            disabled: previewState === ALARM_PREVIEW_STATE.PENDING,
+                          }}>
+                          <Button.Text>
+                            {previewText ?? t("alarm.settings.previewAlarm")}
+                          </Button.Text>
+                        </Button>
+                      </Pane>
+                    </ListGroup>
+                  </Section>
+                </>
               )}
 
-              {/* Challenge Settings */}
-              <SettingsSection title={t("alarm.settings.challenge")} icon={Brain}>
-                <Text size="sm" color="$typographySecondary" marginBottom="$2">
-                  {t("alarm.settings.challengeDescription")}
-                </Text>
-                <ChallengePicker
-                  value={settings.challenge}
-                  onChange={(challenge) => handleChange({ challenge })}
+              <ListGroup>
+                <ListRow
+                  ref={guideRow}
+                  testID={ALARM_GUIDE_ROW_TEST_ID}
+                  variant={LIST_ROW_VARIANT.GROUPED}
+                  icon={HelpCircle}
+                  title={t("alarm.guide.row")}
+                  hint={t("a11y.alarm.guide.rowHint")}
+                  onPress={showGuide}
                 />
-              </SettingsSection>
+              </ListGroup>
+            </ScreenContent>
+          </SkyOccluder>
+        </View>
+      </SkyScrollView>
 
-              {/* Vibration Settings */}
-              <SettingsSection title={t("alarm.settings.vibration")} icon={Vibrate}>
-                <VibrationSettings
-                  value={settings.vibration}
-                  onChange={(vibration) => handleChange({ vibration })}
-                />
-              </SettingsSection>
-
-              {/* Snooze Settings */}
-              <SettingsSection title={t("alarm.settings.snooze")} icon={Clock}>
-                <SnoozeSettings
-                  value={settings.snooze}
-                  onChange={(snooze) => handleChange({ snooze })}
-                />
-              </SettingsSection>
-
-              {/* Preview Alarm: end-to-end rehearsal using the saved per-type settings */}
-              <SettingsSection title={t("alarm.settings.previewAlarm")} icon={FlaskConical}>
-                <Text size="sm" color="$typographySecondary" marginBottom="$2">
-                  {t("alarm.settings.previewAlarmHint")}
-                </Text>
-                <Button
-                  size="lg"
-                  minHeight={44}
-                  action={previewState === "failed" ? "negative" : "primary"}
-                  variant={previewState === "idle" ? "solid" : "outline"}
-                  disabled={previewState === "pending"}
-                  onPress={handlePreviewAlarm}
-                  accessibilityRole="button"
-                  accessibilityLabel={t("a11y.alarm.previewAlarm", {
-                    seconds: PREVIEW_ALARM_SECONDS,
-                  })}
-                  accessibilityState={{ disabled: previewState === "pending" }}>
-                  <Button.Text>
-                    {previewState === "pending"
-                      ? t("alarm.settings.previewAlarmPending", { seconds: previewRemaining })
-                      : previewState === "failed"
-                        ? t("alarm.settings.previewAlarmFailed")
-                        : t("alarm.settings.previewAlarm")}
-                  </Button.Text>
-                </Button>
-              </SettingsSection>
-            </>
-          )}
-        </VStack>
-      </ScrollView>
-    </Background>
+      <AlarmGuide
+        open={guide.open}
+        onClose={guide.close}
+        onTryTask={shownOn ? tryTaskFromGuide : undefined}
+        finalFocusRef={
+          guideReturn === ALARM_GUIDE_RETURN.ROW
+            ? guideRow
+            : guideReturn === ALARM_GUIDE_RETURN.PICKER
+              ? pickerTitle.ref
+              : enableRow
+        }
+      />
+    </ScreenSky>
   );
 };
 

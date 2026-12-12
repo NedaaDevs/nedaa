@@ -1,25 +1,39 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, Pressable, ScrollView } from "react-native";
-import { useIsFocused } from "expo-router/react-navigation";
-import { Info, LocateFixed } from "lucide-react-native";
+import { useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useIsFocused } from "expo-router";
+import { Info } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 
-import TopBar from "@/components/TopBar";
 import { CompassDetailsSheet } from "@/components/compass/CompassDetailsSheet";
 import { CompassDial } from "@/components/compass/CompassDial";
-import { CompassIssueCard } from "@/components/compass/CompassIssueCard";
 import { CompassOverlay } from "@/components/compass/CompassOverlay";
-import { Background } from "@/components/ui/background";
 import { Box } from "@/components/ui/box";
-import { HStack } from "@/components/ui/hstack";
-import { Icon } from "@/components/ui/icon";
-import { Spinner } from "@/components/ui/spinner";
+import { CALLOUT_TONE, Callout } from "@/components/ui/callout";
+import { centredOnExpanded, EXPANDED_WIDTH } from "@/components/ui/expanded";
+import { ListGroup } from "@/components/ui/list-group";
+import { ListRow } from "@/components/ui/list-row";
+import { SpokenStatus } from "@/components/ui/live-region";
+import { PILL_TONE, Pill, type PillTone } from "@/components/ui/pill";
+import { ScreenContent, screenGutterWidth } from "@/components/ui/screen-content";
+import { ScreenHeader } from "@/components/ui/screen-header";
+import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
+import { StatePanel } from "@/components/ui/state-panel";
 import { Text } from "@/components/ui/text";
+import { TextAction } from "@/components/ui/text-action";
 import { VStack } from "@/components/ui/vstack";
+import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
+import { STATE_PANEL_KIND, type StatePanelKind } from "@/constants/StatePanel";
 import {
   CompassLocationSource,
   CompassNorthReference,
+  CompassOverlayVariant,
   CompassReliabilityIssue,
+  QiblaGuidanceKind,
+  QiblaTrustLevel,
+  QiblaTurnSide,
   type CompassLocationSourceValue,
   type CompassReliabilityIssueValue,
 } from "@/enums/compass";
@@ -28,33 +42,42 @@ import { useAppVisibility } from "@/hooks/useAppVisibility";
 import { useCompass } from "@/hooks/useCompass";
 import { useCompassLocation } from "@/hooks/useCompassLocation";
 import { useDelayedFlag } from "@/hooks/useDelayedFlag";
+import { DEVICE_CLASS, useDeviceClass } from "@/hooks/useDeviceClass";
 import { useHaptic } from "@/hooks/useHaptic";
+import { useQiblaHaptics } from "@/hooks/useQiblaHaptics";
+import { useMinuteClock } from "@/hooks/useMinuteClock";
+import { useNewestPlace } from "@/hooks/usePlace";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { useTabBarInset } from "@/hooks/useTabBarInset";
 import { useScreenshotSeed } from "@/screenshot-mode/useScreenshotSeed";
 import { useLocationStore } from "@/stores/location";
 import type { CompassLocationFix } from "@/types/compass";
 import { AppLogger } from "@/utils/appLogger";
 import {
-  angleDifference,
   calculateBearingUncertaintyDegrees,
   calculateDistanceToMecca,
   calculateQiblaDirection,
-  manualLocationToFix,
-  canProvideAlignmentFeedback,
   getCalibrationOverlayVisible,
-  getCompassLocationAge,
   getCompassSensorReliability,
-  getDetentIndex,
   getHeadingReliabilityIssue,
   getNativeCompassReliabilityIssue,
-  getQiblaHapticStep,
-  getQiblaProximityState,
   getTiltOverlayVisible,
   getTranslatedCompassDirection,
-  getTurnDirection,
-  type QiblaHapticStep,
-  type QiblaProximityState,
+  manualLocationToFix,
 } from "@/utils/compass";
+import { fixAgeOf } from "@/utils/fixAge";
+import { LTR_ISOLATE } from "@/utils/digits";
 import { formatNumberToLocale } from "@/utils/number";
+import { formatDegrees } from "@/utils/qiblaDegrees";
+import { getQiblaDialSize } from "@/utils/qiblaDialGeometry";
+import {
+  getQiblaGuidance,
+  getQiblaTrust,
+  getQiblaWedgeHalfWidth,
+  getSpokenTurnDegrees,
+  type QiblaGuidance,
+  type QiblaTrust,
+} from "@/utils/qiblaGuidance";
 
 const log = AppLogger.create("compass");
 
@@ -82,33 +105,114 @@ const getSensorIssue = (
   );
 };
 
+/** The instruction under the dial, in words. */
+const instructionText = (guidance: QiblaGuidance, t: TFunction): string => {
+  switch (guidance.kind) {
+    case QiblaGuidanceKind.TURN:
+      return guidance.side === QiblaTurnSide.RIGHT
+        ? t("compass.hint.turnRight")
+        : t("compass.hint.turnLeft");
+    case QiblaGuidanceKind.AROUND:
+      return t("compass.guide.turnAround");
+    case QiblaGuidanceKind.ALIGNED:
+      return t("compass.guide.aligned");
+    case QiblaGuidanceKind.CLOSE:
+      return t("compass.guide.close");
+  }
+};
+
+/** The instruction as spoken: a turn in its held 10° step. */
+const spokenInstruction = (
+  guidance: QiblaGuidance,
+  turnStep: number | null,
+  t: TFunction
+): string => {
+  if (guidance.kind !== QiblaGuidanceKind.TURN || turnStep === null) {
+    return instructionText(guidance, t);
+  }
+  const count = turnStep;
+  return guidance.side === QiblaTurnSide.RIGHT
+    ? t("a11y.compass.turnRight", { count })
+    : t("a11y.compass.turnLeft", { count });
+};
+
+/** The log's state when no issue blocks the reading. */
+const RELIABILITY_READY = "ready" as const;
+
+/** The panel's look: a wait, a missing sensor, or a failure with a way on. */
+const panelKindFor = (issue: CompassReliabilityIssueValue): StatePanelKind => {
+  if (issue === CompassReliabilityIssue.SENSOR_STARTING) return STATE_PANEL_KIND.LOADING;
+  if (issue === CompassReliabilityIssue.SENSOR_UNAVAILABLE) return STATE_PANEL_KIND.UNAVAILABLE;
+  return STATE_PANEL_KIND.ERROR;
+};
+
+type TrustLabel = {
+  text: string;
+  spoken: string;
+  tone: PillTone;
+  dot: boolean;
+};
+
+/** The trust pill: its words, its spoken form and its tone. */
+const trustLabel = ({ level, degrees }: QiblaTrust, t: TFunction): TrustLabel => {
+  switch (level) {
+    case QiblaTrustLevel.GOOD:
+      return {
+        text: t("compass.trust.good", { degrees: formatNumberToLocale(`${degrees}`) }),
+        spoken: t("a11y.compass.trustGood", { count: degrees }),
+        tone: PILL_TONE.NEUTRAL,
+        dot: true,
+      };
+    case QiblaTrustLevel.LOW: {
+      if (degrees === null) {
+        const text = t("compass.trust.lowUnbounded");
+        return { text, spoken: text, tone: PILL_TONE.WARN, dot: false };
+      }
+      return {
+        text: t("compass.trust.low", { degrees: formatNumberToLocale(`${degrees}`) }),
+        spoken: t("a11y.compass.trustLow", { count: degrees }),
+        tone: PILL_TONE.WARN,
+        dot: false,
+      };
+    }
+    case QiblaTrustLevel.UNKNOWN: {
+      const text = t("compass.trust.unknown");
+      return { text, spoken: text, tone: PILL_TONE.NEUTRAL, dot: false };
+    }
+    case QiblaTrustLevel.CALIBRATE: {
+      const text = t("compass.sensorReliability.needsCalibration");
+      return { text, spoken: text, tone: PILL_TONE.WARN, dot: false };
+    }
+  }
+};
+
 const CompassScreen = () => {
   const { t } = useTranslation();
+  // The chosen city the bearing is from, named as everywhere else.
+  const chosenCity = useNewestPlace().city;
+  const insets = useSafeAreaInsets();
+  const tabBarInset = useTabBarInset();
+  const { width: windowWidth } = useWindowDimensions();
+  const deviceClass = useDeviceClass();
   const isFocused = useIsFocused();
   const { isActive: isAppActive } = useAppVisibility();
+  const now = useMinuteClock();
   const qiblaSeed = useScreenshotSeed("qibla");
   const isScreenshotMode = qiblaSeed !== null;
   const location = useCompassLocation({
     active: isFocused && isAppActive && !isScreenshotMode,
   });
-  const hapticSelection = useHaptic("selection");
-  const hapticLight = useHaptic("light");
-  const hapticMedium = useHaptic("medium");
-  const [reduceMotion, setReduceMotion] = useState(false);
+  const hapticSelection = useHaptic(HAPTIC_FEEDBACK.SELECTION);
+  const reduceMotion = useReducedMotion();
   const [sensorRestartKey, setSensorRestartKey] = useState(0);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [compassOnly, setCompassOnly] = useState(false);
-  const previousHapticStep = useRef<QiblaHapticStep>(0);
-  const previousDetentIndex = useRef<number | null>(null);
   const locationMode = useLocationStore((state) => state.locationMode);
   const manualLocation = useLocationStore((state) => state.manualLocation);
   const manualChosenAt = useLocationStore((state) => state.manualLocationChosenAt);
 
-  // A chosen city stands in when no device fix is available, so the Qibla still works
-  // for someone who never granted location permission. A live fix still wins: it is
-  // precise, whereas a city centre is only accurate to a few kilometres. The fix is
-  // stamped with when the city was chosen, which keeps it stable across renders — a
-  // fix rebuilt every frame would restart the compass sensor.
+  // A chosen city stands in without a device fix; a live fix wins. Stamped
+  // with the choice time so it stays stable and the sensor does not restart.
   const manualFix = useMemo(
     () =>
       locationMode === LocationMode.MANUAL && manualLocation && manualChosenAt !== null
@@ -126,8 +230,9 @@ const CompassScreen = () => {
         timestamp: 1,
       }
     : (location.fix ?? manualFix);
+  const usesChosenCity = !qiblaSeed && !location.fix && manualFix !== null;
 
-  // A manual stand-in reports as SAVED: usable for a bearing, but not a live reading.
+  // A chosen city reports as SAVED: fine for a bearing, not a live reading.
   const resolveLocationSource = (): CompassLocationSourceValue => {
     if (qiblaSeed) return CompassLocationSource.FRESH;
     if (location.fix) return location.source;
@@ -158,129 +263,95 @@ const CompassScreen = () => {
       }
     : liveCompass;
 
-  useEffect(() => {
-    let mounted = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
-      if (mounted) setReduceMotion(enabled);
-    });
-    const subscription = AccessibilityInfo.addEventListener("reduceMotionChanged", setReduceMotion);
-    return () => {
-      mounted = false;
-      subscription.remove();
-    };
-  }, []);
-
-  // Compass-only mode is the user's escape hatch when true north cannot be resolved
-  // (native heading magnetic and the declination model unavailable): drop the Qibla
-  // requirement and show the magnetic dial rather than a blocking card.
+  // Compass-only drops the Qibla when true north cannot be resolved, so the
+  // magnetic dial shows instead of a blocking panel.
   const requiresTrueNorth = effectiveFix !== null && !compassOnly;
   const sensorIssue = getSensorIssue(compass, requiresTrueNorth);
 
-  // Unusable accuracy drives the calibrate overlay, not a blocking card. Any native error
-  // that maps to the uncalibrated issue (sensor_unreliable, invalid_accuracy) counts.
+  // Unusable accuracy shows the calibrate overlay, not a blocking panel.
   const sensorUnreliable =
     getNativeCompassReliabilityIssue(compass.error) === CompassReliabilityIssue.SENSOR_UNCALIBRATED;
-  /* eslint-disable react-hooks/refs -- hysteresis is a pure fn of the ref's own previous value,
-     mutated in place during render so each frame sees the latest reading without an extra effect tick */
-  const calibrateRawRef = useRef(false);
-  calibrateRawRef.current = getCalibrationOverlayVisible(
+
+  // Each overlay's hysteresis reads its own last state, kept as state and
+  // updated during render so a sample is judged against the one before it.
+  const [calibrateRaw, setCalibrateRaw] = useState(false);
+  const nextCalibrateRaw = getCalibrationOverlayVisible(
     compass.accuracyDegrees,
     sensorUnreliable,
-    calibrateRawRef.current
+    calibrateRaw
   );
-  const showCalibrate = useDelayedFlag(calibrateRawRef.current, CALIBRATE_OVERLAY_DELAY_MS);
+  if (nextCalibrateRaw !== calibrateRaw) setCalibrateRaw(nextCalibrateRaw);
+  const showCalibrate = useDelayedFlag(nextCalibrateRaw, CALIBRATE_OVERLAY_DELAY_MS);
 
-  const tiltRawRef = useRef(false);
-  tiltRawRef.current = getTiltOverlayVisible(compass.tiltDegrees, tiltRawRef.current);
-  const showHoldFlat = useDelayedFlag(tiltRawRef.current, TILT_OVERLAY_DELAY_MS) && !showCalibrate;
-  /* eslint-enable react-hooks/refs */
+  const [tiltRaw, setTiltRaw] = useState(false);
+  const nextTiltRaw = getTiltOverlayVisible(compass.tiltDegrees, tiltRaw);
+  if (nextTiltRaw !== tiltRaw) setTiltRaw(nextTiltRaw);
+  const showHoldFlat = useDelayedFlag(nextTiltRaw, TILT_OVERLAY_DELAY_MS) && !showCalibrate;
 
   const blockingIssue =
     sensorIssue === CompassReliabilityIssue.SENSOR_UNCALIBRATED ? null : sensorIssue;
-  const isStartingSensor = blockingIssue === CompassReliabilityIssue.SENSOR_STARTING;
   const isReady = blockingIssue === null;
 
   const hasTrueNorth =
     compass.northReference === CompassNorthReference.TRUE ||
     compass.northReference === CompassNorthReference.TRUE_COMPUTED;
-  const hasQibla = isReady && effectiveFix !== null && hasTrueNorth;
-  const qiblaDirection =
-    hasQibla && effectiveFix
-      ? calculateQiblaDirection(effectiveFix.latitude, effectiveFix.longitude)
-      : null;
-  const distanceKm =
-    hasQibla && effectiveFix
-      ? calculateDistanceToMecca(effectiveFix.latitude, effectiveFix.longitude)
-      : null;
+  // The bearing and distance hold for any compass, so they show without a sensor.
+  const qiblaBearing = effectiveFix
+    ? calculateQiblaDirection(effectiveFix.latitude, effectiveFix.longitude)
+    : null;
+  const distanceKm = effectiveFix
+    ? calculateDistanceToMecca(effectiveFix.latitude, effectiveFix.longitude)
+    : null;
+  const qiblaDirection = isReady && hasTrueNorth ? qiblaBearing : null;
   const bearingUncertainty =
     effectiveFix && distanceKm !== null
       ? calculateBearingUncertaintyDegrees(effectiveFix.accuracyMeters, distanceKm * 1_000)
       : 0;
-  const canAlign =
-    isReady &&
-    qiblaDirection !== null &&
-    !showCalibrate &&
-    canProvideAlignmentFeedback(compass.accuracyDegrees, bearingUncertainty);
-  const proximityState: QiblaProximityState = canAlign
-    ? getQiblaProximityState(compass.heading, qiblaDirection)
-    : "searching";
 
-  // Motion haptics: ambient detent ticks give the dial a notched feel while searching,
-  // a light ladder escalates toward the Qibla, and a medium pulse marks the lock. Detents
-  // yield to the approach cues near the target so the two never overlap. useHaptic is a
-  // no-op when the global haptics preference is off.
-  useEffect(() => {
-    const active = isReady && compass.isValid && !showCalibrate && !showHoldFlat;
-    if (!active) {
-      previousHapticStep.current = 0;
-      previousDetentIndex.current = null;
-      return;
-    }
+  const trust = getQiblaTrust({
+    headingAccuracyDegrees: compass.accuracyDegrees,
+    bearingUncertaintyDegrees: bearingUncertainty,
+    calibrating: showCalibrate,
+  });
+  const canAlign = qiblaDirection !== null && trust.level === QiblaTrustLevel.GOOD;
 
-    let nearQibla = false;
-    if (canAlign && qiblaDirection !== null) {
-      const previousStep = previousHapticStep.current;
-      const step = getQiblaHapticStep(
-        angleDifference(compass.heading, qiblaDirection),
-        previousStep
-      );
-      previousHapticStep.current = step;
-      nearQibla = step > 0;
-      if (step > previousStep) void (step >= 3 ? hapticMedium() : hapticLight());
-    } else {
-      previousHapticStep.current = 0;
-    }
+  // The last guidance holds each band (aligned, turn around) until the heading
+  // clears its outer edge; stored only when the kind changes.
+  const [previousGuidance, setPreviousGuidance] = useState<QiblaGuidance | null>(null);
+  const guidance =
+    qiblaDirection === null
+      ? null
+      : getQiblaGuidance({
+          heading: compass.heading,
+          qiblaDirection,
+          canAlign,
+          previous: previousGuidance,
+        });
+  if (guidance?.kind !== previousGuidance?.kind) setPreviousGuidance(guidance);
 
-    const nextDetent = getDetentIndex(compass.heading, previousDetentIndex.current);
-    if (
-      !nearQibla &&
-      previousDetentIndex.current !== null &&
-      nextDetent !== previousDetentIndex.current
-    ) {
-      void hapticSelection();
-    }
-    previousDetentIndex.current = nextDetent;
-  }, [
-    canAlign,
-    compass.heading,
-    compass.isValid,
-    hapticLight,
-    hapticMedium,
-    hapticSelection,
-    isReady,
-    qiblaDirection,
-    showCalibrate,
-    showHoldFlat,
-  ]);
+  // The spoken step holds near its edges; stored only when it moves.
+  const [previousTurnStep, setPreviousTurnStep] = useState<number | null>(null);
+  const turnStep =
+    guidance?.kind === QiblaGuidanceKind.TURN
+      ? getSpokenTurnDegrees(guidance.degrees, previousTurnStep)
+      : null;
+  if (turnStep !== previousTurnStep) setPreviousTurnStep(turnStep);
 
-  const reliabilityKey = `${locationSource}:${blockingIssue ?? "ready"}:${showCalibrate}:${compass.source}:${compass.northReference}`;
+  useQiblaHaptics({
+    heading: compass.heading,
+    target: qiblaDirection,
+    graded: canAlign,
+    active: !compassPaused && isReady && compass.isValid && !showCalibrate && !showHoldFlat,
+  });
+
+  const reliabilityKey = `${locationSource}:${blockingIssue ?? RELIABILITY_READY}:${showCalibrate}:${compass.source}:${compass.northReference}`;
   const previousReliabilityKey = useRef<string | null>(null);
   useEffect(() => {
     if (previousReliabilityKey.current === reliabilityKey) return;
     previousReliabilityKey.current = reliabilityKey;
     log.i(
       "Reliability",
-      `state=${blockingIssue ?? "ready"} calibrateOverlay=${showCalibrate} location=${locationSource} source=${compass.source} northReference=${compass.northReference}`
+      `state=${blockingIssue ?? RELIABILITY_READY} calibrateOverlay=${showCalibrate} location=${locationSource} source=${compass.source} northReference=${compass.northReference}`
     );
   }, [
     blockingIssue,
@@ -312,19 +383,9 @@ const CompassScreen = () => {
     setDetailsOpen(true);
   }, [hapticSelection]);
 
-  const turnDirection =
-    qiblaDirection === null ? null : getTurnDirection(compass.heading, qiblaDirection);
-  const hintText =
-    proximityState === "aligned"
-      ? t("compass.facingQibla")
-      : turnDirection === "right"
-        ? t("compass.hint.turnRight")
-        : turnDirection === "left"
-          ? t("compass.hint.turnLeft")
-          : "";
-
   const headingRounded = Math.round(compass.heading) % 360;
-  const headingText = `${formatNumberToLocale(`${headingRounded}`)}° ${getTranslatedCompassDirection(compass.heading, t)}`;
+  const headingDirection = getTranslatedCompassDirection(compass.heading, t);
+  const headingText = `${formatDegrees(headingRounded)} ${headingDirection}`;
   const northReferenceLabel = t(
     compass.northReference === CompassNorthReference.MAGNETIC
       ? "compass.northReference.magnetic"
@@ -334,9 +395,10 @@ const CompassScreen = () => {
   );
   const sensorAccuracyText =
     compass.accuracyDegrees !== null && Number.isFinite(compass.accuracyDegrees)
-      ? t("compass.accuracyDegrees", {
+      ? // The figure alone, isolated so Arabic keeps "±5°" in order.
+        `${LTR_ISOLATE.OPEN}${t("compass.accuracyDegrees", {
           degrees: formatNumberToLocale(`${Math.round(compass.accuracyDegrees)}`),
-        })
+        })}${LTR_ISOLATE.CLOSE}`
       : t("compass.accuracyUnknown");
   const sensorReliabilityText = t(
     `compass.sensorReliability.${getCompassSensorReliability(compass.accuracyDegrees)}`
@@ -345,146 +407,225 @@ const CompassScreen = () => {
     distanceKm === null
       ? null
       : `${formatNumberToLocale(`${Math.round(distanceKm)}`)} ${t("compass.km")}`;
+  const bearingRounded = qiblaBearing === null ? null : Math.round(qiblaBearing) % 360;
   const qiblaText =
-    qiblaDirection === null
+    qiblaBearing === null || bearingRounded === null
       ? null
-      : `${formatNumberToLocale(`${Math.round(qiblaDirection) % 360}`)}° ${getTranslatedCompassDirection(qiblaDirection, t)}`;
+      : `${formatDegrees(bearingRounded)} ${getTranslatedCompassDirection(qiblaBearing, t)}`;
   const savedAge =
-    effectiveFix && locationSource === CompassLocationSource.SAVED
-      ? getCompassLocationAge(effectiveFix.timestamp)
+    effectiveFix && locationSource === CompassLocationSource.SAVED && !usesChosenCity
+      ? fixAgeOf(effectiveFix.timestamp, now.getTime())
       : null;
+  const savedAgeText = savedAge
+    ? t(`compass.locationSavedAge.${savedAge.unit}`, { count: savedAge.count })
+    : null;
   const locationText = effectiveFix
     ? [
         t("compass.locationAccuracyMeters", {
           meters: formatNumberToLocale(`${Math.round(effectiveFix.accuracyMeters)}`),
         }),
-        savedAge ? t(`compass.locationSavedAge.${savedAge.unit}`, { count: savedAge.value }) : null,
+        savedAgeText,
       ]
         .filter(Boolean)
         .join(" · ")
     : null;
+  // Where the bearing came from, when it is not a live reading: the city by name.
+  const placeHelper =
+    usesChosenCity && manualLocation
+      ? t("compass.source.city", { city: chosenCity })
+      : savedAgeText;
   const isNearKaaba = distanceKm !== null && distanceKm < 1;
-  const showOverlay = showCalibrate || showHoldFlat;
+
+  const trustText = guidance ? trustLabel(trust, t) : null;
+  const spokenGuidance = guidance ? spokenInstruction(guidance, turnStep, t) : null;
+  const dialLabel =
+    spokenGuidance && trustText
+      ? t("a11y.sentences", { first: spokenGuidance, second: trustText.spoken })
+      : t("a11y.compass.dial", { count: headingRounded, reference: northReferenceLabel });
+  const dialSize = getQiblaDialSize({
+    windowWidth,
+    gutter: screenGutterWidth(),
+    expanded: deviceClass === DEVICE_CLASS.EXPANDED,
+  });
+
+  // Settings when the system will not ask again; none while a fix is coming.
+  const locationAction = location.isRefreshing
+    ? undefined
+    : {
+        label: t(
+          location.needsSettings ? "compass.action.openSettings" : "compass.action.allowLocation"
+        ),
+        hint: t(
+          location.needsSettings
+            ? "a11y.compass.openSettingsHint"
+            : "a11y.compass.allowLocationHint"
+        ),
+        onPress: requestLocation,
+      };
+  const panelKind = blockingIssue ? panelKindFor(blockingIssue) : null;
+  const panel =
+    blockingIssue && panelKind
+      ? {
+          kind: panelKind,
+          title: t(`compass.issue.${blockingIssue}.title`),
+          body:
+            blockingIssue === CompassReliabilityIssue.SENSOR_UNAVAILABLE && qiblaBearing !== null
+              ? t("compass.noSensor.body")
+              : t(`compass.issue.${blockingIssue}.body`),
+          // A wait has no way on, and retrying cannot add a missing sensor.
+          action:
+            panelKind === STATE_PANEL_KIND.ERROR
+              ? {
+                  label: t("compass.action.retry"),
+                  hint: t("a11y.compass.retryHint"),
+                  onPress: retrySensor,
+                }
+              : undefined,
+        }
+      : null;
 
   return (
-    <Background>
-      <TopBar title="compass.title" href="/(tabs)/tools" backOnClick preferHref />
-
-      <ScrollView
-        contentContainerStyle={{ flexGrow: 1 }}
+    <ScreenSky>
+      <SkyScrollView
+        contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top, paddingBottom: tabBarInset }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled">
-        <VStack
-          flex={1}
-          width="100%"
-          alignItems="center"
-          justifyContent="center"
-          gap="$5"
-          paddingHorizontal="$6"
-          paddingTop="$4"
-          paddingBottom="$8">
-          {isStartingSensor ? (
-            <VStack alignItems="center" gap="$4" accessibilityLiveRegion="polite">
-              <Spinner size="large" />
-              <Text color="$typographySecondary" textAlign="center">
-                {t("compass.issue.sensor_starting.body")}
-              </Text>
-            </VStack>
-          ) : blockingIssue ? (
-            <CompassIssueCard
-              title={t(`compass.issue.${blockingIssue}.title`)}
-              body={t(`compass.issue.${blockingIssue}.body`)}
-              action="retry"
-              onAction={retrySensor}
-              secondaryAction={
-                blockingIssue === CompassReliabilityIssue.TRUE_NORTH_UNAVAILABLE
-                  ? "compassOnly"
-                  : null
-              }
-              onSecondaryAction={enableCompassOnly}
-            />
-          ) : (
-            <>
-              <Text
-                color={proximityState === "aligned" ? "$primary" : "$typographySecondary"}
-                size="lg"
-                fontWeight={proximityState === "aligned" ? "700" : "500"}
-                minHeight={28}
-                accessibilityLiveRegion="polite">
-                {hintText}
-              </Text>
+        <SkyOccluder column>
+          <ScreenHeader
+            title={t(BACK_DESTINATION.COMPASS.title)}
+            back={{ to: BACK_DESTINATION.TOOLS }}
+            actions={[
+              {
+                icon: Info,
+                label: t("compass.details.title"),
+                hint: t("a11y.compass.details"),
+                onPress: openDetails,
+              },
+            ]}
+          />
+        </SkyOccluder>
 
-              <Box>
-                <CompassDial
-                  heading={compass.heading}
-                  qiblaDirection={qiblaDirection}
-                  proximityState={proximityState}
-                  reduceMotion={reduceMotion}
-                  dimmed={showOverlay}
-                  accessibilityLabel={t("a11y.compass.dial", {
-                    heading: `${headingRounded}`,
-                    reference: northReferenceLabel,
-                  })}
-                  translateDirection={t}
-                />
-                {showCalibrate && (
-                  <CompassOverlay variant="calibrate" reduceMotion={reduceMotion} />
-                )}
-                {showHoldFlat && <CompassOverlay variant="holdFlat" reduceMotion={reduceMotion} />}
-              </Box>
-
-              {distanceText !== null && (
-                <Text color="$typographySecondary" size="sm">
-                  {distanceText.concat(" · ", t("compass.details.distance"))}
-                </Text>
-              )}
-
-              {effectiveFix === null && (
-                <Pressable
-                  onPress={requestLocation}
-                  disabled={location.isRefreshing}
-                  accessibilityRole="button"
-                  accessibilityLabel={t("a11y.compass.enableLocation")}
-                  style={{ minHeight: 44, justifyContent: "center" }}>
-                  <HStack alignItems="center" gap="$2">
-                    {location.isRefreshing ? (
-                      <Spinner size="small" />
-                    ) : (
-                      <Icon as={LocateFixed} size="sm" color="$primary" />
+        <ScreenContent flex={1} width="100%" paddingTop="$4" paddingBottom="$8">
+          <VStack flex={1} gap="$5" {...centredOnExpanded(EXPANDED_WIDTH.DIALOG)}>
+            {panel ? (
+              <SkyOccluder>
+                <VStack gap="$3">
+                  <StatePanel
+                    kind={panel.kind}
+                    title={panel.title}
+                    body={panel.body}
+                    action={panel.action}
+                  />
+                  {blockingIssue === CompassReliabilityIssue.TRUE_NORTH_UNAVAILABLE && (
+                    <Box alignSelf="center">
+                      <TextAction
+                        label={t("compass.action.compassOnly")}
+                        hint={t("a11y.compass.compassOnlyHint")}
+                        onPress={enableCompassOnly}
+                      />
+                    </Box>
+                  )}
+                </VStack>
+              </SkyOccluder>
+            ) : (
+              <VStack alignItems="center" gap="$4">
+                <SkyOccluder>
+                  <Box>
+                    <CompassDial
+                      size={dialSize}
+                      heading={compass.heading}
+                      qiblaDirection={qiblaDirection}
+                      guidance={guidance}
+                      wedgeHalfWidth={guidance ? getQiblaWedgeHalfWidth(trust) : null}
+                      reduceMotion={reduceMotion}
+                      dimmed={showCalibrate || showHoldFlat}
+                      accessibilityLabel={dialLabel}
+                      translateDirection={t}
+                      headingDirection={headingDirection}
+                    />
+                    {showCalibrate && (
+                      <CompassOverlay
+                        variant={CompassOverlayVariant.CALIBRATE}
+                        reduceMotion={reduceMotion}
+                      />
                     )}
-                    <Text color="$primary" size="md" fontWeight="600">
-                      {location.isRefreshing ? t("compass.locating") : t("compass.enableLocation")}
-                    </Text>
-                  </HStack>
-                </Pressable>
-              )}
+                    {showHoldFlat && (
+                      <CompassOverlay
+                        variant={CompassOverlayVariant.HOLD_FLAT}
+                        reduceMotion={reduceMotion}
+                      />
+                    )}
+                  </Box>
+                </SkyOccluder>
 
-              {isNearKaaba && (
-                <Text color="$primary" size="lg" bold textAlign="center">
+                {/* The dial already speaks these, so readers skip the repeat. */}
+                {guidance && trustText && (
+                  <SkyOccluder>
+                    <VStack
+                      alignItems="center"
+                      gap="$2"
+                      accessibilityElementsHidden
+                      importantForAccessibility="no-hide-descendants">
+                      <Text size="headline" fontWeight="600" color="$fg" textAlign="center">
+                        {instructionText(guidance, t)}
+                      </Text>
+                      <Pill tone={trustText.tone} dot={trustText.dot}>
+                        {trustText.text}
+                      </Pill>
+                    </VStack>
+                  </SkyOccluder>
+                )}
+                <SpokenStatus message={compassPaused ? null : spokenGuidance} />
+              </VStack>
+            )}
+
+            {effectiveFix === null && !panel && (
+              <SkyOccluder>
+                <Callout
+                  tone={CALLOUT_TONE.INFO}
+                  body={
+                    location.isRefreshing ? t("compass.locating") : t("compass.locationOff.body")
+                  }
+                  action={locationAction}
+                />
+              </SkyOccluder>
+            )}
+
+            {qiblaText !== null && bearingRounded !== null && (
+              <SkyOccluder>
+                <VStack gap="$2">
+                  <ListGroup>
+                    <ListRow
+                      title={t("compass.details.qibla")}
+                      status={qiblaText}
+                      spokenStatus={t("a11y.compass.degrees", { count: bearingRounded })}
+                      item
+                    />
+                    {distanceText !== null && (
+                      <ListRow title={t("compass.details.distance")} status={distanceText} item />
+                    )}
+                  </ListGroup>
+                  {placeHelper !== null && (
+                    <Text size="helper" color="$mutedSky">
+                      {placeHelper}
+                    </Text>
+                  )}
+                </VStack>
+              </SkyOccluder>
+            )}
+
+            {isNearKaaba && (
+              <SkyOccluder>
+                <Text size="headline" fontWeight="600" color="$accentText" textAlign="center">
                   {t("compass.nearKaaba")}
                 </Text>
-              )}
+              </SkyOccluder>
+            )}
+          </VStack>
+        </ScreenContent>
+      </SkyScrollView>
 
-              <Pressable
-                onPress={openDetails}
-                accessibilityRole="button"
-                accessibilityLabel={t("compass.details.title")}
-                accessibilityHint={t("a11y.compass.details")}
-                style={{
-                  minWidth: 44,
-                  minHeight: 44,
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}>
-                <Icon as={Info} size="md" color="$typographySecondary" />
-              </Pressable>
-            </>
-          )}
-        </VStack>
-      </ScrollView>
-
-      {/* Freeze content while closed: the fit-mode sheet re-measures on content change, and these
-          strings would otherwise churn on every sensor sample. */}
+      {/* Frozen while closed: the sheet re-measures on every content change. */}
       <CompassDetailsSheet
         open={detailsOpen}
         onOpenChange={setDetailsOpen}
@@ -499,7 +640,7 @@ const CompassScreen = () => {
         canRefreshLocation={!isScreenshotMode}
         onRefreshLocation={requestLocation}
       />
-    </Background>
+    </ScreenSky>
   );
 };
 

@@ -19,10 +19,10 @@ class WidgetPlacementTest {
     }
 
     @Test
-    fun `every family names at least one receiver and all twelve are covered once`() {
+    fun `every family names at least one receiver and all thirteen are covered once`() {
         val all = WidgetPlacement.Family.values().flatMap { it.receivers }
-        assertEquals(12, all.size)
-        assertEquals(12, all.toSet().size)
+        assertEquals(13, all.size)
+        assertEquals(13, all.toSet().size)
         WidgetPlacement.Family.values().forEach { assertTrue(it.name, it.receivers.isNotEmpty()) }
     }
 }

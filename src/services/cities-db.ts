@@ -7,11 +7,13 @@ import { Asset } from "expo-asset";
 import { CITIES_DB_NAME, CITIES_SEED_DB_NAME, FTS_DB_OPEN_OPTIONS } from "@/constants/DB";
 import { NEAREST_CITY_INITIAL_DEGREES, NEAREST_CITY_MAX_DEGREES } from "@/constants/Cities";
 import { appGroupId } from "@/constants/App";
+import { KM_PER_DEGREE } from "@/constants/Location";
 
 // Enums
 import { PlatformType } from "@/enums/app";
 
 // Types
+import type { Terrain } from "@/constants/Terrain";
 import {
   CitiesTier,
   type CitiesTierValue,
@@ -21,17 +23,25 @@ import {
 
 // Services
 import { activeTier } from "@/services/citiesDbStrategy";
+import {
+  hasTerrainColumn,
+  readPackVersion,
+  resolvePlaceTerrain,
+  terrainOfCity,
+  type TerrainQuery,
+} from "@/services/citiesTerrain";
 
 // Utils
 import { stripTashkeel } from "@/utils/tashkeel";
-import { boundingBoxFor } from "@/utils/cities";
+import { boundingBoxFor, longitudeRanges, type BoundingBox } from "@/utils/cities";
 import { calculateDistance } from "@/utils/location";
 import { AppLogger } from "@/utils/appLogger";
+import { writeFileSync } from "@/utils/writeFileSync";
 
 const log = AppLogger.create("location");
 
 /** Bump when the bundled seed is regenerated so installed copies are replaced. */
-const SEED_VERSION = 1;
+const SEED_VERSION = 2;
 
 // iOS keeps app databases in the shared app-group container so widgets can read them;
 // Android has no equivalent, so the document directory is used.
@@ -73,7 +83,18 @@ export const pickNearest = (
   return best;
 };
 
-const ensureSeedCopied = async (): Promise<void> => {
+// One copy at a time: a second open would delete the file the first is copying.
+let seedCopy: Promise<void> | null = null;
+
+const ensureSeedCopied = (): Promise<void> => {
+  seedCopy ??= copySeed().catch((error: unknown) => {
+    seedCopy = null;
+    throw error;
+  });
+  return seedCopy;
+};
+
+const copySeed = async (): Promise<void> => {
   const targetDir = getDbDirectory();
   const targetFile = new File(targetDir, CITIES_SEED_DB_NAME);
   const versionFile = new File(targetDir, `${CITIES_SEED_DB_NAME}.version`);
@@ -99,7 +120,7 @@ const ensureSeedCopied = async (): Promise<void> => {
   // is never stamped installed and the next open re-copies instead.
   if (versionFile.exists) versionFile.delete();
   versionFile.create();
-  versionFile.write(String(SEED_VERSION));
+  writeFileSync(versionFile, String(SEED_VERSION));
   log.i("CitiesDB", `installed seed v${SEED_VERSION}`);
 };
 
@@ -112,6 +133,15 @@ export const getInstalledTier = (): CitiesTierValue => activeTier(isFullPackInst
 
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 let openedTier: CitiesTierValue | null = null;
+// The seed opened beside a v1 pack, which has no terrain of its own.
+let seedPromise: Promise<SQLite.SQLiteDatabase> | null = null;
+// While a pack replaces cities.db, reads go to the seed, which stays in place.
+let installing = false;
+
+/** Holds reads off cities.db while an install replaces it. */
+export const holdForInstall = (on: boolean): void => {
+  installing = on;
+};
 
 // Detaches the cached connection so the next query reopens. Synchronous, so a caller that
 // only needs a reopen never races a half-cleared cache.
@@ -128,6 +158,10 @@ const detachCitiesDb = (): Promise<SQLite.SQLiteDatabase> | null => {
  * unlinking a file whose WAL index is still mapped raises SIGBUS in the next reader.
  */
 export const invalidateCitiesDb = async (): Promise<boolean> => {
+  const seed = seedPromise;
+  seedPromise = null;
+  // The seed file stays in place, so its close never blocks a replacement.
+  if (seed) void seed.then((db) => db.closeAsync()).catch(() => undefined);
   const previous = detachCitiesDb();
   if (!previous) return true;
   let db: SQLite.SQLiteDatabase;
@@ -147,7 +181,7 @@ export const invalidateCitiesDb = async (): Promise<boolean> => {
 };
 
 const openDatabase = (): Promise<SQLite.SQLiteDatabase> => {
-  const tier = getInstalledTier();
+  const tier = installing ? CitiesTier.SEED : getInstalledTier();
   // A finished download changes the tier underneath an open connection. No file is
   // replaced on this path, so the close can settle in the background; the detach is
   // synchronous, so the reopen below never sees the old connection.
@@ -170,6 +204,23 @@ const openDatabase = (): Promise<SQLite.SQLiteDatabase> => {
   }
 
   return dbPromise;
+};
+
+const openSeedDatabase = (): Promise<SQLite.SQLiteDatabase> => {
+  seedPromise ??= (async () => {
+    try {
+      await ensureSeedCopied();
+      return await SQLite.openDatabaseAsync(
+        CITIES_SEED_DB_NAME,
+        FTS_DB_OPEN_OPTIONS,
+        getDbDirectory().uri
+      );
+    } catch (error) {
+      seedPromise = null;
+      throw error;
+    }
+  })();
+  return seedPromise;
 };
 
 export type CityRow = {
@@ -260,22 +311,33 @@ const getCity = async (gid: number): Promise<CitySearchResult | null> => {
  * nothing is found within the widest window, which leaves the caller to obtain a
  * timezone some other way rather than guessing one.
  */
-const findNearestCity = async (
+const findNearestCity = async (latitude: number, longitude: number): Promise<NearestCity | null> =>
+  nearestCityIn(await openDatabase(), latitude, longitude);
+
+type RowReader = Pick<SQLite.SQLiteDatabase, "getAllAsync">;
+
+/** Every city row in a box, either side of ±180 when it crosses. */
+const citiesInBox = (db: RowReader, box: BoundingBox): Promise<CityRow[]> => {
+  const ranges = longitudeRanges(box);
+  const lng = ranges.map(() => "c.lng BETWEEN ? AND ?").join(" OR ");
+  return db.getAllAsync<CityRow>(`${SELECT_CITY} WHERE c.lat BETWEEN ? AND ? AND (${lng})`, [
+    box.minLat,
+    box.maxLat,
+    ...ranges.flat(),
+  ]);
+};
+
+const nearestCityIn = async (
+  db: SQLite.SQLiteDatabase,
   latitude: number,
   longitude: number
 ): Promise<NearestCity | null> => {
-  const db = await openDatabase();
-
   for (
     let degrees = NEAREST_CITY_INITIAL_DEGREES;
     degrees <= NEAREST_CITY_MAX_DEGREES;
     degrees *= 2
   ) {
-    const box = boundingBoxFor(latitude, longitude, degrees);
-    const rows = await db.getAllAsync<CityRow>(
-      `${SELECT_CITY} WHERE c.lat BETWEEN ? AND ? AND c.lng BETWEEN ? AND ?`,
-      [box.minLat, box.maxLat, box.minLng, box.maxLng]
-    );
+    const rows = await citiesInBox(db, boundingBoxFor(latitude, longitude, degrees));
     if (rows.length === 0) continue;
 
     return pickNearest(latitude, longitude, rows.map(toSearchResult));
@@ -284,10 +346,69 @@ const findNearestCity = async (
   return null;
 };
 
+/** Every city within `km` of a point in `db`, nearest first. */
+export const citiesWithinIn = async (
+  db: RowReader,
+  latitude: number,
+  longitude: number,
+  km: number
+): Promise<NearestCity[]> => {
+  const rows = await citiesInBox(db, boundingBoxFor(latitude, longitude, km / KM_PER_DEGREE));
+  return rows
+    .map(toSearchResult)
+    .map((city) => ({
+      city,
+      distanceKm: calculateDistance(latitude, longitude, city.latitude, city.longitude),
+    }))
+    .filter(({ distanceKm }) => distanceKm <= km)
+    .sort((a, b) => a.distanceKm - b.distanceKm);
+};
+
+const citiesWithin = async (latitude: number, longitude: number, km: number) =>
+  citiesWithinIn(await openDatabase(), latitude, longitude, km);
+
+/** True when some city of `countryCode` in `db` keeps the clock of `zone`. */
+export const countryUsesZoneIn = async (
+  db: RowReader,
+  countryCode: string,
+  zone: string
+): Promise<boolean> => {
+  const rows = await db.getAllAsync<{ found: number }>(
+    "SELECT 1 AS found FROM city c JOIN tz t ON t.id = c.tz_id WHERE c.cc = ? AND t.name = ? LIMIT 1",
+    [countryCode, zone]
+  );
+  return rows.length > 0;
+};
+
+const countryUsesZone = async (countryCode: string, zone: string) =>
+  countryUsesZoneIn(await openDatabase(), countryCode, zone);
+
+const cityTerrain = async (gid: number): Promise<Terrain | null> =>
+  terrainOfCity(gid, await openDatabase(), openSeedDatabase);
+
+/** The nearest city with a terrain: the seed's beside a v1 pack. */
+const nearestTerrainCity = async (latitude: number, longitude: number) => {
+  const active = await openDatabase();
+  const source = (await hasTerrainColumn(active)) ? active : await openSeedDatabase();
+  return nearestCityIn(source, latitude, longitude);
+};
+
+/** The terrain of the place a hero names; null where none is known. */
+const getPlaceTerrain = (query: TerrainQuery): Promise<Terrain | null> =>
+  resolvePlaceTerrain(query, { terrainOfCity: cityTerrain, nearestCity: nearestTerrainCity });
+
+/** The installed full pack's version; null while only the seed is installed. */
+export const getPackVersion = async (): Promise<string | null> =>
+  isFullPackInstalled() ? readPackVersion(await openDatabase()) : null;
+
 export const CitiesDB = {
+  getPlaceTerrain,
+  getPackVersion,
   searchCities,
   getCity,
   findNearestCity,
+  citiesWithin,
+  countryUsesZone,
   isFullPackInstalled,
   getInstalledTier,
   invalidate: invalidateCitiesDb,

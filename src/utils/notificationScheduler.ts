@@ -32,14 +32,21 @@ import {
   type OtherTimingId,
 } from "@/types/notification";
 import { PrayerName, DayPrayerTimes } from "@/types/prayerTimes";
-import { calculateIshraq, calculateDuha } from "@/utils/otherTimingCalculations";
+import { otherTimingTime } from "@/utils/otherTimingCalculations";
 
 // Constants
-import { NOTIFICATION_TYPE } from "@/constants/Notification";
+import {
+  ATHKAR_REMINDER_DATA_TYPE,
+  NOTIFICATION_CHANNEL_ID,
+  NOTIFICATION_TYPE,
+  OPEN_APP_REMINDER_ID,
+  SYSTEM_SOUND,
+} from "@/constants/Notification";
 import { isAthanSound, isIqamaFullSound } from "@/constants/sounds";
 
 // Enums
 import { PermissionStatus } from "expo-notifications";
+import { OTHER_TIMING_IDS, PRAYER_ID, PRAYER_IDS } from "@/constants/Prayer";
 import { SchedulingSkipReason } from "@/enums/notifications";
 import { PlatformType } from "@/enums/app";
 
@@ -87,17 +94,10 @@ type NotificationScheduleItem = {
   vibration: boolean;
   categoryId: string;
   channelId?: string;
+  // iOS: asks to come through a Focus; set only on the per-prayer athan.
+  timeSensitive?: boolean;
 };
 
-const PRAYER_IDS: PrayerName[] = ["fajr", "dhuhr", "asr", "maghrib", "isha"];
-const OTHER_TIMING_IDS: OtherTimingId[] = [
-  "ishraq",
-  "duha",
-  "midnight",
-  "firstthird",
-  "lastthird",
-  "imsak",
-];
 const MAX_IOS_NOTIFICATIONS = 63;
 const MIN_INTERVAL_SECONDS = 60; // Minimum 1 minute
 
@@ -120,9 +120,9 @@ const scheduleAthkarNotifications = async (
         {
           title: t("notification.athkar.morning.title"),
           body: t("notification.athkar.morning.body"),
-          sound: "default",
+          sound: SYSTEM_SOUND,
           data: {
-            type: "ATHKAR",
+            type: ATHKAR_REMINDER_DATA_TYPE,
             athkarType: ATHKAR_TYPE.MORNING,
             screen: "/(tabs)/athkar",
           },
@@ -130,7 +130,7 @@ const scheduleAthkarNotifications = async (
         {
           vibrate: true,
           categoryId: "athkar_morning",
-          channelId: Platform.OS === PlatformType.ANDROID ? "athkar_morning" : undefined,
+          channelId: NOTIFICATION_CHANNEL_ID.ATHKAR_MORNING,
           timezone,
         }
       );
@@ -155,9 +155,9 @@ const scheduleAthkarNotifications = async (
         {
           title: t("notification.athkar.evening.title"),
           body: t("notification.athkar.evening.body"),
-          sound: "default",
+          sound: SYSTEM_SOUND,
           data: {
-            type: "ATHKAR",
+            type: ATHKAR_REMINDER_DATA_TYPE,
             athkarType: ATHKAR_TYPE.EVENING,
             screen: "/(tabs)/athkar",
           },
@@ -165,7 +165,7 @@ const scheduleAthkarNotifications = async (
         {
           vibrate: true,
           categoryId: "athkar_evening",
-          channelId: Platform.OS === PlatformType.ANDROID ? "athkar_evening" : undefined,
+          channelId: NOTIFICATION_CHANNEL_ID.ATHKAR_EVENING,
           timezone,
         }
       );
@@ -186,43 +186,6 @@ const scheduleAthkarNotifications = async (
   } catch (error) {
     console.error("[AthkarScheduler] Failed to schedule Athkar notifications:", error);
     return { success: false, scheduledCount: 0 };
-  }
-};
-
-const getOtherTimingTime = (
-  timingId: OtherTimingId,
-  dayPrayerTimes: DayPrayerTimes,
-  userDuhaTime: { hour: number; minute: number } | null = null
-): Date | null => {
-  switch (timingId) {
-    case "ishraq":
-      return dayPrayerTimes.otherTimings.sunrise
-        ? calculateIshraq(dayPrayerTimes.otherTimings.sunrise)
-        : null;
-    case "duha": {
-      if (!dayPrayerTimes.otherTimings.sunrise || !dayPrayerTimes.timings.dhuhr) return null;
-      const windowStart = calculateIshraq(dayPrayerTimes.otherTimings.sunrise);
-      const windowEnd = parseISO(dayPrayerTimes.timings.dhuhr);
-      if (userDuhaTime) {
-        // Build a Date from the user's chosen hour:minute on the same day
-        const chosen = new Date(windowStart);
-        chosen.setHours(userDuhaTime.hour, userDuhaTime.minute, 0, 0);
-        // Clamp to the valid Duha window
-        if (chosen < windowStart) return windowStart;
-        if (chosen > windowEnd) return windowEnd;
-        return chosen;
-      }
-      return calculateDuha(dayPrayerTimes.otherTimings.sunrise, dayPrayerTimes.timings.dhuhr);
-    }
-    case "midnight":
-    case "firstthird":
-    case "lastthird":
-    case "imsak":
-      return dayPrayerTimes.otherTimings[timingId]
-        ? parseISO(dayPrayerTimes.otherTimings[timingId])
-        : null;
-    default:
-      return null;
   }
 };
 
@@ -271,7 +234,7 @@ const scheduleQuranReminderNotifications = async (
         {
           title: t("notification.alKahf.title"),
           body: t("notification.alKahf.body"),
-          sound: "default",
+          sound: SYSTEM_SOUND,
           data: {
             type: NOTIFICATION_TYPE.QURAN_REMINDER,
             reminderId: reminder.id,
@@ -282,7 +245,7 @@ const scheduleQuranReminderNotifications = async (
         {
           vibrate: true,
           categoryId: "quran_reminder",
-          channelId: Platform.OS === PlatformType.ANDROID ? "quran_reminder" : undefined,
+          channelId: NOTIFICATION_CHANNEL_ID.QURAN_REMINDER,
           weekday,
         }
       );
@@ -328,7 +291,8 @@ export const scheduleAllNotifications = async (
   },
   data: DayPrayerTimes[] | null,
   timezone: string,
-  qadaSettings: { settings: any; remainingCount: number } | null = null,
+  // Books the Qada reminder from the settings and count stored when it runs.
+  withQada = false,
   androidOptions: { fullAthanPlayback?: boolean; fullIqamaPlayback?: boolean } = {},
   options: Partial<SchedulingOptions> = {},
   otherTimingNotifications: OtherTimingNotifications | null = null,
@@ -353,10 +317,6 @@ export const scheduleAllNotifications = async (
   }
 
   const { t } = i18next;
-
-  if (!settings.enabled) {
-    return { success: true, scheduledCount: 0 };
-  }
 
   const booked: LedgerEntry[] = [];
   let generation: number | null = null;
@@ -445,7 +405,7 @@ export const scheduleAllNotifications = async (
         for (const timingId of OTHER_TIMING_IDS) {
           if (!otherTimingNotifications[timingId]) continue;
 
-          const time = getOtherTimingTime(timingId, dayPrayerTimes, duhaTime);
+          const time = otherTimingTime(timingId, dayPrayerTimes, duhaTime);
           if (!time) continue;
 
           const notification = generateOtherTimingNotification(timingId, time, now, t);
@@ -464,15 +424,7 @@ export const scheduleAllNotifications = async (
     const quranReminders = useQuranRemindersStore.getState().reminders;
     await scheduleQuranReminderNotifications(quranReminders, t);
 
-    if (qadaSettings && qadaSettings.settings) {
-      await scheduleQadaNotifications(
-        qadaSettings.settings,
-        qadaSettings.remainingCount,
-        t,
-        settings,
-        customSounds
-      );
-    }
+    if (withQada) await scheduleQadaNotifications(t, settings, customSounds);
 
     // Sort notifications by time
     notificationsToSchedule.sort((a, b) => a.time.getTime() - b.time.getTime());
@@ -507,15 +459,16 @@ export const scheduleAllNotifications = async (
       const reminderTime = addMinutes(lastNotification.time, 10); // 10 minutes after last notification
 
       notificationsToProcess.push({
-        id: "reminder",
+        id: OPEN_APP_REMINDER_ID,
         time: reminderTime,
         title: t("notification.reminder.title"),
         body: t("notification.reminder.body"),
         type: NOTIFICATION_TYPE.PRAYER,
-        prayerId: "fajr",
-        categoryId: "reminder",
+        prayerId: PRAYER_ID.FAJR,
+        categoryId: OPEN_APP_REMINDER_ID,
+        channelId: NOTIFICATION_CHANNEL_ID.OPEN_APP_REMINDER,
         vibration: true,
-        sound: "default",
+        sound: SYSTEM_SOUND,
       });
     }
 
@@ -537,9 +490,10 @@ export const scheduleAllNotifications = async (
       };
 
       const result = await scheduleNotification(notification.time, notificationInput, {
-        vibrate: Platform.OS === PlatformType.ANDROID ? notification.vibration : false,
+        vibrate: notification.vibration,
         categoryId: notification.categoryId,
         channelId: notification.channelId,
+        timeSensitive: notification.timeSensitive,
       });
 
       if (result.success) {
@@ -716,7 +670,7 @@ const generatePrayerNotifications = (
           channelId: preAthanChannelId,
           vibration: preAthanConfig.vibration,
           sound:
-            getNotificationSound(NOTIFICATION_TYPE.PRE_ATHAN, preAthanConfig.sound) || "default",
+            getNotificationSound(NOTIFICATION_TYPE.PRE_ATHAN, preAthanConfig.sound) || SYSTEM_SOUND,
         });
       }
     }
@@ -742,7 +696,7 @@ const generatePrayerNotifications = (
       const prayerSound =
         isAthanSound(prayerConfig.sound) && fullAthanEnabled
           ? false
-          : getNotificationSound(NOTIFICATION_TYPE.PRAYER, prayerConfig.sound) || "default";
+          : getNotificationSound(NOTIFICATION_TYPE.PRAYER, prayerConfig.sound) || SYSTEM_SOUND;
 
       notifications.push({
         id: `prayer_${prayerId}_${prayerTime.getTime()}`,
@@ -756,6 +710,7 @@ const generatePrayerNotifications = (
         vibration: prayerConfig.vibration,
         sound: prayerSound,
         soundKey: prayerConfig.sound,
+        timeSensitive: true,
       });
     }
   }
@@ -779,7 +734,7 @@ const generatePrayerNotifications = (
       const iqamaSound =
         isIqamaFullSound(iqamaConfig.sound) && fullIqamaEnabled
           ? false
-          : getNotificationSound(NOTIFICATION_TYPE.IQAMA, iqamaConfig.sound) || "default";
+          : getNotificationSound(NOTIFICATION_TYPE.IQAMA, iqamaConfig.sound) || SYSTEM_SOUND;
 
       notifications.push({
         id: `iqama_${prayerId}_${prayerTime.getTime()}`,
@@ -813,7 +768,7 @@ const generatePrayerNotifications = (
 const formatPrayerName = (prayerId: PrayerName, date?: Date): string => {
   // Special case for Jumu'ah (Friday Dhuhr)
   const checkDate = date || new Date();
-  if (checkDate.getDay() === 5 && prayerId === "dhuhr") {
+  if (checkDate.getDay() === 5 && prayerId === PRAYER_ID.DHUHR) {
     return "jumuah";
   }
 

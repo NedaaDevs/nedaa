@@ -1,0 +1,149 @@
+import config from "../../../tamagui.config";
+import {
+  BRIGHTNESS,
+  NEDAA_DARK,
+  NEDAA_LIGHT,
+  NIGHT_TINTS,
+  PLACE_HERO_PAINT,
+  RINGING_GROUND,
+} from "@/constants/Palette";
+import { PLACE_HERO_TONE } from "@/constants/PlaceHero";
+import { PHASE } from "@/constants/Phase";
+import { isSourced, oklchToHex } from "@/test-helpers/oklch";
+
+/** App-only colours carry their oklch; package colours are hex alone. */
+/** Each palette carries the least forgiving surface its tokens sit on. */
+const PALETTES = [
+  { name: "light", tokens: NEDAA_LIGHT, worstSurface: NEDAA_LIGHT.bg.hex },
+  { name: "dark", tokens: NEDAA_DARK, worstSurface: NEDAA_DARK.surface2.hex },
+] as const;
+
+/** Relative luminance, then the WCAG ratio. */
+const luminance = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+
+const contrast = (a: string, b: string) => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
+
+describe("palette", () => {
+  // 4.5:1 for text, 3:1 for a graphical object. `warn` is icon-only in the design.
+  const MINIMUM: Record<string, number> = {
+    fg: 4.5,
+    muted: 4.5,
+    accent: 4.5,
+    danger: 4.5,
+    success: 4.5,
+    warn: 3,
+  };
+
+  describe.each(PALETTES)("$name contrast", ({ tokens, worstSurface }) => {
+    it.each(Object.keys(MINIMUM))("%s clears its bar", (token) => {
+      const hex = tokens[token as keyof typeof tokens].hex;
+
+      expect(contrast(hex, worstSurface)).toBeGreaterThanOrEqual(MINIMUM[token]);
+    });
+  });
+
+  // A row tile carries an accent glyph; an icon, so the graphical bar.
+  it.each(PALETTES)("$name accent glyph clears 3:1 on the row tile", ({ tokens }) => {
+    expect(contrast(tokens.accent.hex, tokens.tile.hex)).toBeGreaterThanOrEqual(3);
+  });
+
+  // A filled number badge writes bg ink on an accent fill; text, so 4.5:1.
+  it.each(PALETTES)("$name bg ink clears 4.5:1 on an accent fill", ({ tokens }) => {
+    expect(contrast(tokens.bg.hex, tokens.accent.hex)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe("material and tint tokens", () => {
+  it.each(PALETTES)("$name bar is the surfaceFloat value", ({ tokens }) => {
+    expect(tokens.bar).toEqual(tokens.surfaceFloat);
+  });
+
+  // Sheets, dialogs and the mini bar sit over text; any alpha shows it through.
+  it.each(PALETTES)("$name raised is opaque", ({ tokens }) => {
+    expect(tokens.raised.hex).toHaveLength(7);
+  });
+
+  it("light surface2Soft is the surface2 value", () => {
+    expect(NEDAA_LIGHT.surface2Soft).toEqual(NEDAA_LIGHT.surface2);
+  });
+});
+
+describe("tint tokens", () => {
+  // A tile's fill is its glyph's theme colour at low alpha, so both share a hue.
+  it.each([
+    ["light", config.themes.light],
+    ["dark", config.themes.dark],
+  ] as const)("%s tints the success and danger glyph colours", (_n, theme) => {
+    expect(theme.successTint.val).toBe(`${theme.success.val}24`);
+    expect(theme.dangerTint.val).toBe(`${theme.danger.val}1F`);
+  });
+
+  // A danger note's outline is its ink at half strength, so both share a hue.
+  it.each([
+    ["light", config.themes.light],
+    ["dark", config.themes.dark],
+  ] as const)("%s edges a danger note in the danger colour at half alpha", (_n, theme) => {
+    expect(theme.dangerEdge.val).toBe(`${theme.danger.val}80`);
+  });
+});
+
+describe("night tints", () => {
+  // Gold mixed into the navy greys it, so Asr is lit rather than tinted.
+  it("leaves Asr untinted", () => {
+    expect(Object.keys(NIGHT_TINTS)).not.toContain(PHASE.ASR);
+  });
+});
+
+describe("place hero paints", () => {
+  const paints = Object.entries(PLACE_HERO_PAINT).flatMap(([tone, byBrightness]) =>
+    Object.entries(byBrightness).map(
+      ([brightness, paint]) => [`${tone}/${brightness}`, paint] as const
+    )
+  );
+
+  it.each(paints)("%s draws colours true to their oklch", (_name, paint) => {
+    for (const { color } of paint.stops) expect(oklchToHex(color.oklch)).toBe(color.hex);
+    if (isSourced(paint.skyline)) expect(oklchToHex(paint.skyline.oklch)).toBe(paint.skyline.hex);
+  });
+
+  it.each(paints)("%s runs its stops from 0 to 100 in order", (_name, paint) => {
+    const at = paint.stops.map((stop) => stop.at);
+    expect(at[0]).toBe(0);
+    expect(at[at.length - 1]).toBe(100);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+  });
+
+  it("paints every tone in both brightnesses", () => {
+    expect(Object.keys(PLACE_HERO_PAINT).sort()).toEqual(Object.values(PLACE_HERO_TONE).sort());
+    for (const byBrightness of Object.values(PLACE_HERO_PAINT)) {
+      expect(Object.keys(byBrightness).sort()).toEqual(Object.values(BRIGHTNESS).sort());
+    }
+  });
+});
+
+describe("ringing ground", () => {
+  const grounds = Object.entries(RINGING_GROUND);
+
+  it.each(grounds)("%s draws colours true to their oklch", (_brightness, ground) => {
+    for (const entry of [ground.base, ground.glow, ground.clear]) {
+      if (isSourced(entry)) expect(oklchToHex(entry.oklch)).toBe(entry.hex);
+    }
+  });
+
+  it.each(grounds)("%s fades its glow to nothing", (_brightness, ground) => {
+    expect(ground.clear.hex.slice(-2)).toBe("00");
+  });
+
+  it("declares both brightnesses", () => {
+    expect(Object.keys(RINGING_GROUND).sort()).toEqual(Object.values(BRIGHTNESS).sort());
+  });
+});
