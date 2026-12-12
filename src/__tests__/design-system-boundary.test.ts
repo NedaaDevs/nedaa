@@ -16,8 +16,11 @@ import { appSourceFiles, REPO_ROOT } from "@/test-helpers/routeTree";
  * the ceiling in the same commit. Raising a ceiling is a design decision.
  */
 const CEILING = {
-  /** Files importing any value from `tamagui` or `@tamagui/*`. */
-  tamaguiValueImporters: 51,
+  /**
+   * Files importing any value from `tamagui` or `@tamagui/*`. Chip and
+   * BookmarkPanel, split out of AyahActionSheet as they were, import their own.
+   */
+  tamaguiValueImporters: 53,
   /** `useTheme()` calls on Tamagui's hook. */
   useThemeCalls: 10,
   /** Radius props not set to a named token ($chip, $control, $card, $sheet, $pill). */

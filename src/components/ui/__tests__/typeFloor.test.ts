@@ -26,7 +26,7 @@ const READER_OWNED = [
   "components/quran/AyahShareCard.tsx",
   "components/quran/ReaderDebugGuides.tsx",
   "components/quran/settings/ThemePreviewCard.tsx",
-  "components/quran/sheets/AyahActionSheet.tsx",
+  "components/quran/sheets/BookmarkPanel.tsx",
 ];
 
 const sourceFiles = (dir: string): string[] =>
