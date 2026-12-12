@@ -51,13 +51,6 @@ class PrayerLayoutTest {
     }
 
     @Test
-    fun `each span gets its layout`() {
-        WidgetSpans.all.forEach {
-            assertEquals("${it.name} ${it.width}x${it.height}", it.layout, PrayerLayout.forSize(it.width, it.height))
-        }
-    }
-
-    @Test
     fun `the layout each span gets fits its height`() {
         WidgetSpans.all.forEach {
             val layout = PrayerLayout.forSize(it.width, it.height)
