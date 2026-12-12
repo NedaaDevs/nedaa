@@ -1,7 +1,8 @@
 import { z } from "zod";
 
+import { ATHKAR_WITH_AUDIO_PRESET } from "@/constants/Screenshot";
+
 export const athkarWithAudioSeedSchema = z.object({
-  reciter: z.string().optional(),
   trackIndex: z.number().int().nonnegative(),
   pausedAtSeconds: z.number().nonnegative(),
   totalSeconds: z.number().positive(),
@@ -14,14 +15,13 @@ export const athkarWithAudioSeedSchema = z.object({
 export type AthkarWithAudioSeed = z.infer<typeof athkarWithAudioSeedSchema>;
 
 const raw = {
-  "track-2-at-1m14s": {
-    reciter: "Mishary Alafasy",
+  [ATHKAR_WITH_AUDIO_PRESET.TRACK_2_AT_1M14S]: {
     trackIndex: 2,
     pausedAtSeconds: 74,
     totalSeconds: 240,
   },
   // The ninth morning dhikr, said three of its seven times, with the audio on.
-  "morning-playing": {
+  [ATHKAR_WITH_AUDIO_PRESET.MORNING_PLAYING]: {
     trackIndex: 8,
     pausedAtSeconds: 12,
     totalSeconds: 30,

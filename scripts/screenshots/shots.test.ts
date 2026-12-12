@@ -7,12 +7,12 @@ import { SHOTS, isFilm, parseShots, shotFile, shotsByTheme, type ShotInput } fro
 const S = SCREENSHOT_SCENARIO;
 
 // One scenario for every locale's light shot and one for its dark shot.
-const everyLocale = (light: ScreenshotScenario, dark: ScreenshotScenario) => ({
-  [AppLocale.EN]: { light, dark },
-  [AppLocale.AR]: { light, dark },
-  [AppLocale.MS]: { light, dark },
-  [AppLocale.UR]: { light, dark },
-});
+type ByTheme = { light: ScreenshotScenario; dark: ScreenshotScenario };
+const everyLocale = (light: ScreenshotScenario, dark: ScreenshotScenario) =>
+  Object.fromEntries(Object.values(AppLocale).map((locale) => [locale, { light, dark }])) as Record<
+    AppLocale,
+    ByTheme
+  >;
 
 describe("shot file", () => {
   test("every shot in the file is valid", () => {

@@ -1,8 +1,9 @@
-import { SCREENSHOT_PLACE } from "@/constants/Screenshot";
+import { SCREENSHOT_PLACE, SCREENSHOT_STAGE } from "@/constants/Screenshot";
 import { OTHER_TIMING, PRAYER_ID } from "@/constants/Prayer";
 import { ASR_SCHOOL, PRAYER_TIME_PROVIDERS } from "@/constants/providers";
 import { router as expoRouter } from "expo-router";
 import { SCREENSHOT_NOW_MS, pinScreenshotMoment } from "@/screenshot-mode/clock";
+import { announceScreenshotReady } from "@/screenshot-mode/announceScreenshotReady";
 import { SCREENSHOT_PLACES } from "@/screenshot-mode/places";
 import { installScreenshotRouter } from "@/screenshot-mode/router";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
@@ -34,13 +35,16 @@ jest.mock("expo-sqlite/kv-store", () => ({
     removeItem: jest.fn(() => Promise.resolve()),
   },
 }));
+jest.mock("@/screenshot-mode/announceScreenshotReady", () => ({
+  announceScreenshotReady: jest.fn(),
+}));
 jest.mock("@/utils/alarmReport", () => ({
   alarmLog: { i: jest.fn(), w: jest.fn(), e: jest.fn() },
 }));
 
 const ALADHAN = PRAYER_TIME_PROVIDERS.ALADHAN.id;
 const KARACHI_DAY_URL =
-  "nedaa://screenshot/prayer-times?locale=en&seed=makkah-dhuhr-2h14m&scenario=karachi-day";
+  "nedaa://screenshot/prayer-times?locale=en&seed=makkah-dhuhr-2h14m&scenario=karachi-day&shot=t1";
 
 const methodNamed = (key: string) =>
   PRAYER_TIME_PROVIDERS.ALADHAN.methods.find((method) => method.nameKey === key)?.id;
@@ -66,11 +70,13 @@ const STALE = karachiDay("2027-04-22T12:05:00.000Z");
 const FRESH = karachiDay("2027-04-22T10:59:00.000Z");
 
 let asked: AladhanApiParams | null = null;
+// The day a forced load fetches.
+let fetched = FRESH;
 // A forced load fetches anew; an unforced one keeps the stored rows.
 const load = jest.fn(async (force?: boolean) => {
   if (force) {
     asked = transformAladhanParams();
-    usePrayerTimesStore.setState({ todayTimings: FRESH });
+    usePrayerTimesStore.setState({ todayTimings: fetched });
   }
   return true;
 });
@@ -84,8 +90,16 @@ const open = async (url: string) => {
 beforeEach(() => {
   jest.useFakeTimers();
   asked = null;
+  fetched = FRESH;
   load.mockClear();
-  usePrayerTimesStore.setState({ todayTimings: STALE, loadPrayerTimesAtCurrentPlace: load });
+  jest.mocked(expoRouter.replace).mockClear();
+  jest.mocked(announceScreenshotReady).mockClear();
+  usePrayerTimesStore.setState({
+    yesterdayTimings: null,
+    todayTimings: STALE,
+    tomorrowTimings: null,
+    loadPrayerTimesAtCurrentPlace: load,
+  });
   // The device's own choice, which a shot must not keep.
   useProviderSettingsStore.setState({
     currentProviderId: ALADHAN,
@@ -134,5 +148,37 @@ describe("a shot's calculation method", () => {
       madhab: ASR_SCHOOL.HANAFI,
     });
     expect(load).not.toHaveBeenCalled();
+  });
+});
+
+// Karachi's day scenario stands at 09:40 UTC and promises Asr next.
+describe("a scenario's promised next prayer", () => {
+  it("opens the shot when Today names it next", async () => {
+    await open(KARACHI_DAY_URL);
+
+    expect(expoRouter.replace).toHaveBeenCalled();
+    expect(announceScreenshotReady).not.toHaveBeenCalled();
+  });
+
+  it("fails the shot when another prayer is next", async () => {
+    // Asr came in an hour before, so Maghrib is next.
+    fetched = karachiDay("2027-04-22T08:40:00.000Z");
+    await open(KARACHI_DAY_URL);
+
+    expect(expoRouter.replace).not.toHaveBeenCalled();
+    expect(announceScreenshotReady).toHaveBeenCalledWith(
+      expect.objectContaining({ token: "t1", stage: SCREENSHOT_STAGE.STEPS_FAILED })
+    );
+  });
+
+  it("fails the shot when Today names it as just come in", async () => {
+    // Asr came in a minute before, so Today names it the current prayer.
+    fetched = karachiDay("2027-04-22T09:39:00.000Z");
+    await open(KARACHI_DAY_URL);
+
+    expect(expoRouter.replace).not.toHaveBeenCalled();
+    expect(announceScreenshotReady).toHaveBeenCalledWith(
+      expect.objectContaining({ token: "t1", stage: SCREENSHOT_STAGE.STEPS_FAILED })
+    );
   });
 });

@@ -112,6 +112,11 @@ export const ATHKAR_PRESET = {
 
 export type AthkarPresetId = (typeof ATHKAR_PRESET)[keyof typeof ATHKAR_PRESET];
 
+export const ATHKAR_WITH_AUDIO_PRESET = {
+  TRACK_2_AT_1M14S: "track-2-at-1m14s",
+  MORNING_PLAYING: "morning-playing",
+} as const;
+
 export const HIJRI_CALENDAR_PRESET = {
   DEFAULT: "default",
   // The first nine days are recommended fasts; Eid and Tashreeq follow.

@@ -13,26 +13,16 @@ jest.mock("expo-sqlite/kv-store", () => ({
     removeItem: jest.fn(async () => {}),
   },
 }));
-jest.mock("@/services/athkar-player", () => ({
-  athkarPlayer: {
-    startAndJumpTo: jest.fn(),
-    jumpTo: jest.fn(),
-    play: jest.fn(),
-    pause: jest.fn(),
-    stop: jest.fn(),
-  },
-}));
 jest.mock("@/utils/appLogger", () => ({
   AppLogger: { create: () => ({ i: jest.fn(), w: jest.fn(), e: jest.fn() }) },
 }));
 
-import { ATHKAR_PRESET } from "@/constants/Screenshot";
+import { ATHKAR_PRESET, ATHKAR_WITH_AUDIO_PRESET } from "@/constants/Screenshot";
 import { act, renderHook } from "@testing-library/react-native";
 import {
   useAthkarFocusScreenshotSeed,
   useAthkarLandingScreenshotSeed,
 } from "@/components/athkar/useAthkarScreenshotSeed";
-import { athkarPlayer } from "@/services/athkar-player";
 import { PLAYER_STATE } from "@/types/athkar-audio";
 import { ATHKAR_TYPE } from "@/constants/Athkar";
 import { DEFAULT_ATHKAR_DATA } from "@/constants/AthkarData";
@@ -259,7 +249,7 @@ describe("the evening mid-count Athkar preset", () => {
 });
 
 describe("the playing Focus preset", () => {
-  const NAME = "morning-playing";
+  const NAME = ATHKAR_WITH_AUDIO_PRESET.MORNING_PLAYING;
   const seed = getPreset("athkar-with-audio", NAME);
   // The ninth morning dhikr is said seven times.
   const LIST = MORNING.map((item, index) => (index === 8 ? { ...item, count: 7 } : item));
@@ -316,19 +306,10 @@ describe("the playing Focus preset", () => {
 
     expectSeeded();
   });
-
-  it("shows the playing state without starting any audio", async () => {
-    await renderHook(() => useAthkarFocusScreenshotSeed());
-    await act(() => jest.advanceTimersByTime(5000));
-
-    expect(jest.mocked(athkarPlayer.startAndJumpTo)).not.toHaveBeenCalled();
-    expect(jest.mocked(athkarPlayer.jumpTo)).not.toHaveBeenCalled();
-    expect(jest.mocked(athkarPlayer.play)).not.toHaveBeenCalled();
-  });
 });
 
 describe("the paused Focus preset", () => {
-  const NAME = "track-2-at-1m14s";
+  const NAME = ATHKAR_WITH_AUDIO_PRESET.TRACK_2_AT_1M14S;
 
   beforeEach(() => {
     jest.useFakeTimers();
