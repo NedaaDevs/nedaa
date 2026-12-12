@@ -127,12 +127,22 @@ async function shareReportFile(text: string, baseName: string): Promise<void> {
   }
 }
 
-// One shared flush interval drives every domain (avoids leaking one timer per logger).
+// One shared flush interval drives every domain. It runs only while a buffer
+// holds entries, so an idle logger keeps no timer alive.
 let flushTimer: ReturnType<typeof setInterval> | null = null;
-function ensureFlushTimer(): void {
+
+const flushTick = (): void => {
+  AppLogger.flushAll();
+  const pending = [...registry.values()].some((logger) => logger.hasPending());
+  if (pending || !flushTimer) return;
+  clearInterval(flushTimer);
+  flushTimer = null;
+};
+
+const ensureFlushTimer = (): void => {
   if (flushTimer) return;
-  flushTimer = setInterval(() => AppLogger.flushAll(), FLUSH_INTERVAL);
-}
+  flushTimer = setInterval(flushTick, FLUSH_INTERVAL);
+};
 
 class DomainLogger {
   private domain: string;
@@ -171,6 +181,7 @@ class DomainLogger {
     const time = formatTime(new Date());
     const line = `${time} [${level}] ${tag}: ${msg}`;
     this.buffer.push(line);
+    ensureFlushTimer();
 
     // Console output is dev-only. In production we still persist INFO/WARN/
     // ERROR to file (for the in-app "share log" diagnostic) but emit nothing
@@ -196,6 +207,10 @@ class DomainLogger {
     if (this.buffer.length >= FLUSH_THRESHOLD) {
       this.flush();
     }
+  }
+
+  hasPending(): boolean {
+    return this.buffer.length > 0;
   }
 
   // Synchronous: appends a session marker (first flush of a session) + buffered
@@ -285,7 +300,6 @@ export interface BuildReportOptions {
 
 export const AppLogger = {
   create(domain: string): DomainLogger {
-    ensureFlushTimer();
     const existing = registry.get(domain);
     if (existing) return existing;
 
