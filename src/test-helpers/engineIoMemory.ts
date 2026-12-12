@@ -62,24 +62,39 @@ export const makeEngineIo = () => {
     failRemoving: [] as string[],
     // Names the folder list adds, as a file system might hand them back.
     listedNames: [] as string[],
+    // Paths match without case, as on the simulator's file system.
+    foldCase: false,
+  };
+  // A path as the disk already spells it, when the disk ignores case.
+  const spell = (uri: string): string => {
+    if (!behaviour.foldCase) return uri;
+    const wanted = uri.toLowerCase();
+    for (const key of files.keys()) {
+      const k = key.toLowerCase();
+      if (k === wanted || k.startsWith(`${wanted}/`)) return key.slice(0, uri.length);
+    }
+    return uri;
   };
   const io: EngineIo = {
     documentDir: DOC,
     cacheDir: CACHE,
-    exists: (uri) => files.has(uri) || [...files.keys()].some((k) => k.startsWith(`${uri}/`)),
-    size: (uri) => files.get(uri)?.length ?? 0,
+    exists: (raw) => {
+      const uri = spell(raw);
+      return files.has(uri) || [...files.keys()].some((k) => k.startsWith(`${uri}/`));
+    },
+    size: (uri) => files.get(spell(uri))?.length ?? 0,
     digest: async (uri) => {
-      const bytes = files.get(uri);
+      const bytes = files.get(spell(uri));
       if (!bytes) throw new Error(`no file ${uri}`);
       return sha(bytes);
     },
-    readText: (uri) => files.get(uri)?.toString("utf8") ?? null,
-    writeText: (uri, text) => void files.set(uri, Buffer.from(text, "utf8")),
+    readText: (uri) => files.get(spell(uri))?.toString("utf8") ?? null,
+    writeText: (uri, text) => void files.set(spell(uri), Buffer.from(text, "utf8")),
     remove: (raw) => {
       calls.removed.push(raw);
       if (behaviour.failRemoving.includes(raw)) throw new Error(`cannot remove ${raw}`);
       // Resolves "..", as a real file system does.
-      const uri = `file://${path.posix.normalize(raw.replace("file://", ""))}`;
+      const uri = spell(`file://${path.posix.normalize(raw.replace("file://", ""))}`);
       for (const key of [...files.keys()]) {
         if (key === uri || key.startsWith(`${uri}/`)) files.delete(key);
       }
@@ -124,7 +139,7 @@ export const makeEngineIo = () => {
           behaviour.failNextUnzip = false;
           throw new Error("disk full while unzipping");
         }
-        files.set(`${dir}/${name}`, bytes);
+        files.set(`${spell(dir)}/${name}`, bytes);
       }
     },
   };
