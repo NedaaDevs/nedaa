@@ -29,6 +29,7 @@ import dev.nedaa.android.widgets.common.redrawStamp
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
+import java.util.GregorianCalendar
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.TimeUnit
@@ -94,13 +95,13 @@ private fun computeHijriLabelFallback(locale: Locale, zone: TimeZone, daysOffset
 }
 
 /** The civil date of [at] in [zone], as yyyymmdd. */
-internal fun civilDay(at: Long, zone: TimeZone): Int = Calendar.getInstance(zone).let {
+internal fun civilDay(at: Long, zone: TimeZone): Int = GregorianCalendar(zone).let {
     it.timeInMillis = at
     it.get(Calendar.YEAR) * 10000 + (it.get(Calendar.MONTH) + 1) * 100 + it.get(Calendar.DAY_OF_MONTH)
 }
 
 /** The Hijri date on the civil day of [at], from the snapshot or computed. */
-internal fun hijriTodayLabel(context: Context, config: WidgetConfig, at: Long = System.currentTimeMillis()): String =
+internal fun hijriTodayLabel(context: Context, config: WidgetConfig, at: Long): String =
     pickHijriLabel(
         HijriTodayService(context).get(civilDay(at, config.timezone)),
         sameLanguage = config::snapshotText,
@@ -136,10 +137,11 @@ class HijriDateWidget : GlanceAppWidget() {
             val now = WidgetRedraw.drawnAt(redrawStamp(), System.currentTimeMillis())
             val config = WidgetConfig.get(context)
             val local = config.localized(context)
+            val day = dayLabels(config, now) { hijriTodayLabel(local, config, it) }
             val data = HijriWidgetData(
-                label = hijriTodayLabel(local, config),
-                weekday = weekdayLabel(config, now),
-                gregorian = gregorianLabel(config, now),
+                label = day.hijri,
+                weekday = day.weekday,
+                gregorian = day.gregorian,
                 occasions = Occasions.upcoming(local, config, OCCASIONS, now),
                 phase = SkyRedraw.phase(context, now),
             )

@@ -7,6 +7,8 @@ import dev.nedaa.android.widgets.common.WidgetConfig
 import dev.nedaa.android.widgets.common.WidgetHeartbeat
 import dev.nedaa.android.widgets.common.WidgetRedraw
 import dev.nedaa.android.widgets.data.PrayerData
+import dev.nedaa.android.widgets.hijri.DayLabels
+import dev.nedaa.android.widgets.hijri.dayLabels
 import java.text.DecimalFormatSymbols
 import java.util.Locale
 
@@ -131,6 +133,16 @@ object PrayerHero {
         val base = WidgetRedraw.drawnAt(stamp, clock, EDGE_LEAD_MS)
         return drawnAt(base, ends(base))
     }
+
+    // The instant a composition draws, and its day's dates from the wall clock,
+    // so a count end drawn early never turns the day.
+    internal fun drawnDay(
+        stamp: Long?,
+        clock: Long,
+        config: WidgetConfig,
+        ends: (Long) -> List<Long>,
+        hijri: (Long) -> String,
+    ): Pair<Long, DayLabels> = drawInstant(stamp, clock, ends) to dayLabels(config, clock, hijri)
 
     // The Chronometer's target against the wall [clock]; a count-up drawn early
     // starts no more than its slack ahead, so it never reads negative.

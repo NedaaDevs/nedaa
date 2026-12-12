@@ -12,7 +12,6 @@ import dev.nedaa.android.widgets.common.WidgetConfig
 import dev.nedaa.android.widgets.common.WidgetLanguage
 import dev.nedaa.android.widgets.common.redrawStamp
 import dev.nedaa.android.widgets.data.PrayerDataService
-import dev.nedaa.android.widgets.hijri.dayLabels
 import dev.nedaa.android.widgets.hijri.hijriTodayLabel
 
 /** The prayer widget: one entry from 2x1 to 5x4, a layout per breakpoint. */
@@ -27,12 +26,11 @@ class PrayerTimesWidget : GlanceAppWidget() {
             val local = config.localized(context)
             val prayers = PrayerDataService(context)
             val ticking = CountdownSwitch.on(context, config)
-            // Inside the lead of a count end, the end is drawn.
-            val now = PrayerHero.drawInstant(redrawStamp(), clock) {
-                PrayerHero.ends(prayers.rows(it), prayers.getRamadanImsak(it), ticking)
-            }
-            // The dates read the wall clock: a count end drawn early must not turn the day.
-            val day = dayLabels(config, clock) { hijriTodayLabel(local, config, it) }
+            val (now, day) = PrayerHero.drawnDay(
+                redrawStamp(), clock, config,
+                ends = { PrayerHero.ends(prayers.rows(it), prayers.getRamadanImsak(it), ticking) },
+                hijri = { hijriTodayLabel(local, config, it) },
+            )
             val data = PrayerWidgetData(
                 rows = prayers.rows(now),
                 phase = SkyPhase.at(now, prayers.getTodaysPrayerTimes(now, showSunrise = true)?.prayers.orEmpty()),
