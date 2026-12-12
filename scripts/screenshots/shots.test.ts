@@ -1,7 +1,18 @@
-import { SCREENSHOT_SCENARIO } from "@/constants/Screenshot";
+import { SCREENSHOT_SCENARIO, type ScreenshotScenario } from "@/constants/Screenshot";
+import { AppLocale } from "@/enums/app";
 import { describe, expect, test } from "bun:test";
 import { SHOT_STEP } from "@/screenshot-mode/shotSteps";
-import { SHOTS, isFilm, parseShots, shotFile, shotsByTheme } from "./shots.ts";
+import { SHOTS, isFilm, parseShots, shotFile, shotsByTheme, type ShotInput } from "./shots.ts";
+
+const S = SCREENSHOT_SCENARIO;
+
+// One scenario for every locale's light shot and one for its dark shot.
+type ByTheme = { light: ScreenshotScenario; dark: ScreenshotScenario };
+const everyLocale = (light: ScreenshotScenario, dark: ScreenshotScenario) =>
+  Object.fromEntries(Object.values(AppLocale).map((locale) => [locale, { light, dark }])) as Record<
+    AppLocale,
+    ByTheme
+  >;
 
 describe("shot file", () => {
   test("every shot in the file is valid", () => {
@@ -34,11 +45,49 @@ describe("shot file", () => {
 
   // Today is the widgets' real day, which their own script opens.
   test("every scenario day is taken by a shot", () => {
-    const taken = new Set(parseShots(SHOTS).map((shot) => shot.scenario));
+    const taken = new Set(
+      parseShots(SHOTS).flatMap((shot) => [
+        shot.scenario,
+        ...Object.values(shot.scenarioBy ?? {}).flatMap((byTheme) => Object.values(byTheme)),
+      ])
+    );
     const days = Object.values(SCREENSHOT_SCENARIO).filter(
       (scenario) => scenario !== SCREENSHOT_SCENARIO.TODAY
     );
     expect(days.filter((day) => !taken.has(day))).toEqual([]);
+  });
+
+  test("a shot can set its scenario by locale and theme", () => {
+    const scenarioBy = everyLocale(S.LONDON_DAY, S.LONDON_NIGHT);
+    const [shot] = parseShots([{ id: "t", screen: "prayer-times", seed: "s", scenarioBy }]);
+    expect(shot.scenarioBy).toEqual(scenarioBy);
+  });
+
+  test("a scenario table missing a locale is rejected", () => {
+    const { [AppLocale.UR]: _ur, ...short } = everyLocale(S.LONDON_DAY, S.LONDON_NIGHT);
+    const shot = { id: "t", screen: "prayer-times", seed: "s", scenarioBy: short };
+    // @ts-expect-error A table without every locale fails the build too.
+    const typed: ShotInput = shot;
+    expect(() => parseShots([typed])).toThrow();
+  });
+
+  test("a shot sets one scenario or a table, not both", () => {
+    const scenarioBy = everyLocale(S.LONDON_DAY, S.LONDON_NIGHT);
+    expect(() =>
+      parseShots([
+        { id: "t", screen: "prayer-times", seed: "s", scenario: S.ORDINARY_DAY, scenarioBy },
+      ])
+    ).toThrow();
+  });
+
+  test("the website times are in each language's city: Asr by day, Isha by night", () => {
+    const shot = parseShots(SHOTS).find(({ id }) => id === "website-prayer-times");
+    expect(shot?.scenarioBy).toEqual({
+      [AppLocale.EN]: { light: S.LONDON_DAY, dark: S.LONDON_NIGHT },
+      [AppLocale.AR]: { light: S.MAKKAH_DAY, dark: S.MAKKAH_NIGHT },
+      [AppLocale.MS]: { light: S.KUALA_LUMPUR_DAY, dark: S.KUALA_LUMPUR_NIGHT },
+      [AppLocale.UR]: { light: S.KARACHI_DAY, dark: S.KARACHI_NIGHT },
+    });
   });
 
   test("ids are unique", () => {

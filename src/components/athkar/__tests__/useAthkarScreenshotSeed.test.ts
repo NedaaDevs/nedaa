@@ -17,9 +17,13 @@ jest.mock("@/utils/appLogger", () => ({
   AppLogger: { create: () => ({ i: jest.fn(), w: jest.fn(), e: jest.fn() }) },
 }));
 
-import { ATHKAR_PRESET } from "@/constants/Screenshot";
+import { ATHKAR_PRESET, ATHKAR_WITH_AUDIO_PRESET } from "@/constants/Screenshot";
 import { act, renderHook } from "@testing-library/react-native";
-import { useAthkarLandingScreenshotSeed } from "@/components/athkar/useAthkarScreenshotSeed";
+import {
+  useAthkarFocusScreenshotSeed,
+  useAthkarLandingScreenshotSeed,
+} from "@/components/athkar/useAthkarScreenshotSeed";
+import { PLAYER_STATE } from "@/types/athkar-audio";
 import { ATHKAR_TYPE } from "@/constants/Athkar";
 import { DEFAULT_ATHKAR_DATA } from "@/constants/AthkarData";
 import { getPreset } from "@/screenshot-mode/presets";
@@ -241,5 +245,90 @@ describe("the evening mid-count Athkar preset", () => {
     });
     expect(state.morningAthkarList).toBe(MORNING);
     expect(done()).toBe(3);
+  });
+});
+
+describe("the playing Focus preset", () => {
+  const NAME = ATHKAR_WITH_AUDIO_PRESET.MORNING_PLAYING;
+  const seed = getPreset("athkar-with-audio", NAME);
+  // The ninth morning dhikr is said seven times.
+  const LIST = MORNING.map((item, index) => (index === 8 ? { ...item, count: 7 } : item));
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    useAthkarStore.setState({
+      morningAthkarList: LIST,
+      currentProgress: [],
+      currentAthkarIndex: 0,
+      playerState: PLAYER_STATE.IDLE,
+    });
+    useScreenshotStore.getState().setShot({
+      screen: "athkar-with-audio",
+      locale: AppLocale.EN,
+      seed: NAME,
+      payload: seed ?? {},
+    });
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+    useScreenshotStore.getState().reset();
+  });
+
+  const expectSeeded = () => {
+    const state = useAthkarStore.getState();
+    const open = LIST[8];
+    expect(state.playerState).toBe(PLAYER_STATE.PLAYING);
+    expect(state.currentAthkarIndex).toBe(8);
+    expect(state.currentAthkarId).toBe(open.id);
+    expect(state.currentProgress.find((entry) => entry.athkarId === open.id)).toEqual({
+      athkarId: open.id,
+      currentCount: 3,
+      totalCount: 7,
+      completed: false,
+    });
+    expect(done()).toBe(8);
+  };
+
+  it("stands playing on its dhikr, part way through its count, after the ones done", async () => {
+    await renderHook(() => useAthkarFocusScreenshotSeed());
+    await act(() => jest.advanceTimersByTime(2000));
+    expectSeeded();
+  });
+
+  // The session reloads today's progress from the database after mount.
+  it("keeps the seed after the session reloads from the database", async () => {
+    await renderHook(() => useAthkarFocusScreenshotSeed());
+    await act(() => jest.advanceTimersByTime(5000));
+
+    await act(() =>
+      useAthkarStore.setState({ currentProgress: [], playerState: PLAYER_STATE.IDLE })
+    );
+
+    expectSeeded();
+  });
+});
+
+describe("the paused Focus preset", () => {
+  const NAME = ATHKAR_WITH_AUDIO_PRESET.TRACK_2_AT_1M14S;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    useAthkarStore.setState({ morningAthkarList: MORNING, playerState: PLAYER_STATE.IDLE });
+    useScreenshotStore.getState().setShot({
+      screen: "athkar-with-audio",
+      locale: AppLocale.EN,
+      seed: NAME,
+      payload: getPreset("athkar-with-audio", NAME) ?? {},
+    });
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+    useScreenshotStore.getState().reset();
+  });
+
+  it("stays paused", async () => {
+    await renderHook(() => useAthkarFocusScreenshotSeed());
+    await act(() => jest.advanceTimersByTime(2000));
+    expect(useAthkarStore.getState().playerState).toBe(PLAYER_STATE.PAUSED);
   });
 });

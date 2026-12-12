@@ -70,3 +70,30 @@ describe("scenarioRequest", () => {
     });
   });
 });
+
+describe("shotRequest", () => {
+  test("opens on the scenario its table gives the look", () => {
+    const london = {
+      light: SCREENSHOT_SCENARIO.LONDON_DAY,
+      dark: SCREENSHOT_SCENARIO.LONDON_NIGHT,
+    };
+    const makkah = {
+      light: SCREENSHOT_SCENARIO.MAKKAH_DAY,
+      dark: SCREENSHOT_SCENARIO.MAKKAH_NIGHT,
+    };
+    const shot = {
+      id: "t",
+      screen: "prayer-times" as const,
+      seed: "s",
+      steps: [],
+      scenarioBy: {
+        [AppLocale.EN]: london,
+        [AppLocale.AR]: makkah,
+        [AppLocale.MS]: london,
+        [AppLocale.UR]: london,
+      },
+    };
+    const request = shotRequest(shot, { locale: AppLocale.AR, theme: "dark" });
+    expect(parseScreenshotDeepLink(request.url)?.scenario).toBe(SCREENSHOT_SCENARIO.MAKKAH_NIGHT);
+  });
+});

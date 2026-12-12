@@ -71,7 +71,13 @@ export const SCREENSHOT_STAGE = {
 export type ScreenshotStage = (typeof SCREENSHOT_STAGE)[keyof typeof SCREENSHOT_STAGE];
 
 /** A city a shot can be set in. */
-export const SCREENSHOT_PLACE = { MAKKAH: "makkah", ISTANBUL: "istanbul" } as const;
+export const SCREENSHOT_PLACE = {
+  MAKKAH: "makkah",
+  ISTANBUL: "istanbul",
+  LONDON: "london",
+  KUALA_LUMPUR: "kuala-lumpur",
+  KARACHI: "karachi",
+} as const;
 
 export type ScreenshotPlace = (typeof SCREENSHOT_PLACE)[keyof typeof SCREENSHOT_PLACE];
 
@@ -82,6 +88,15 @@ export const SCREENSHOT_SCENARIO = {
   DHUL_HIJJAH_DAY: "dhul-hijjah-day",
   // The real day and clock: home-screen widgets can read no other.
   TODAY: "today",
+  // One city per language, by day with Asr next and by night with Isha next.
+  LONDON_DAY: "london-day",
+  LONDON_NIGHT: "london-night",
+  MAKKAH_DAY: "makkah-day",
+  MAKKAH_NIGHT: "makkah-night",
+  KUALA_LUMPUR_DAY: "kuala-lumpur-day",
+  KUALA_LUMPUR_NIGHT: "kuala-lumpur-night",
+  KARACHI_DAY: "karachi-day",
+  KARACHI_NIGHT: "karachi-night",
 } as const;
 
 export type ScreenshotScenario = (typeof SCREENSHOT_SCENARIO)[keyof typeof SCREENSHOT_SCENARIO];
@@ -96,6 +111,11 @@ export const ATHKAR_PRESET = {
 } as const;
 
 export type AthkarPresetId = (typeof ATHKAR_PRESET)[keyof typeof ATHKAR_PRESET];
+
+export const ATHKAR_WITH_AUDIO_PRESET = {
+  TRACK_2_AT_1M14S: "track-2-at-1m14s",
+  MORNING_PLAYING: "morning-playing",
+} as const;
 
 export const HIJRI_CALENDAR_PRESET = {
   DEFAULT: "default",
@@ -127,6 +147,8 @@ export type QadaPresetId = (typeof QADA_PRESET)[keyof typeof QADA_PRESET];
 export const RELIABLE_ALARMS_PRESET = {
   FAJR_RINGING: "fajr-ringing",
   FAJR_RINGING_PINNED: "fajr-ringing-pinned",
+  // The same alarm asking one easy sum, drawn the same in every locale.
+  FAJR_RINGING_MATH: "fajr-ringing-math",
 } as const;
 
 export type ReliableAlarmsPresetId =

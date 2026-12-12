@@ -23,7 +23,7 @@ import {
 import { SCREENSHOT_SCENARIOS, scenarioMoment } from "@/screenshot-mode/scenarios";
 import type { ScreenshotDeepLink } from "@/screenshot-mode/parseScreenshotDeepLink";
 import { formatInTimeZone } from "date-fns-tz";
-import { pinScreenshotDhikr } from "@/screenshot-mode/screenshotDhikrRng";
+import { pinScreenshotDraw } from "@/screenshot-mode/screenshotTaskRng";
 import type { ReliableAlarmsSeed } from "@/screenshot-mode/presets/reliable-alarms";
 import {
   hijriCalendarParams,
@@ -34,6 +34,8 @@ import { useAppStore } from "@/stores/app";
 import { useLocationStore } from "@/stores/location";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { usePreferencesStore } from "@/stores/preferences";
+import { useProviderSettingsStore } from "@/stores/providerSettings";
+import { focusCount } from "@/utils/focusCount";
 import { useQuranStore } from "@/stores/quran";
 import {
   ALARM_SCREENSHOT_SCREENS,
@@ -90,6 +92,7 @@ function handleUrl(url: string | null | undefined) {
   const place =
     scenario === undefined ? placeOfPreset(payload) : SCREENSHOT_SCENARIOS[scenario].place;
   seedScreenshotState(link.locale, place);
+  calculateAsPlace(place);
 
   if (useAppStore.getState().locale !== link.locale) {
     console.log(`[screenshot] switching i18n locale to ${link.locale}`);
@@ -114,12 +117,12 @@ function handleUrl(url: string | null | undefined) {
     open(link, payload, presetClock(link, payload));
     return;
   }
-  // The day is fetched; then a scenario's alarm can ring at its Fajr.
+  // Fetched anew, so no other method's row stands; an alarm then rings at Fajr.
   // A failed fetch may leave another city's stored day: no shot is opened then.
   loadedFor = undefined;
   void usePrayerTimesStore
     .getState()
-    .loadPrayerTimesAtCurrentPlace()
+    .loadPrayerTimesAtCurrentPlace(true)
     .catch((error: unknown) => {
       console.error(`[screenshot] the shot's times failed:`, error);
       return false;
@@ -142,9 +145,42 @@ function handleUrl(url: string | null | undefined) {
         open(link, seed, ringingClock(seed));
         return;
       }
+      const promised = SCREENSHOT_SCENARIOS[scenario].next;
+      const named = namedNextAt(moment);
+      if (promised !== undefined && named !== promised) {
+        const shown = named ?? "no prayer";
+        failShot(url, new Error(`${scenario}: Today names ${shown} next, not ${promised}`));
+        return;
+      }
       open(link, payload, wallClock(moment));
     });
 }
+
+/** The prayer Today names as next at `moment`; null when one has just come in. */
+const namedNextAt = (moment: number) => {
+  const { yesterdayTimings, todayTimings, tomorrowTimings } = usePrayerTimesStore.getState();
+  const days = { yesterday: yesterdayTimings, today: todayTimings, tomorrow: tomorrowTimings };
+  const count = focusCount(new Date(moment), days, { seconds: false }, false);
+  return count === null || count.current ? null : count.named.id;
+};
+
+/**
+ * Applies the place's method and Asr school, whatever the device saved.
+ * The capture device keeps them after the shot.
+ */
+const calculateAsPlace = (place: ScreenshotPlace) => {
+  const { method, school } = SCREENSHOT_PLACES[place].calc;
+  useProviderSettingsStore.setState((state) => ({
+    allSettings: {
+      ...state.allSettings,
+      [state.currentProviderId]: {
+        ...state.allSettings[state.currentProviderId],
+        method,
+        madhab: school,
+      },
+    },
+  }));
+};
 
 /** Whether the stored day is the one loaded here for this place and date. */
 const holdsDayOf = (place: ScreenshotPlace, moment: number) => {
@@ -169,7 +205,7 @@ const presetClock = (link: ScreenshotDeepLink, payload: unknown) =>
 
 /** Opens the shot's screen, then marks it ready once it has settled. */
 const open = (link: ScreenshotDeepLink, payload: unknown, clock: string) => {
-  pinScreenshotDhikr(link.screen, payload);
+  pinScreenshotDraw(link.screen, payload);
   console.log(`[screenshot] navigating to ${SCREEN_TO_PATH[link.screen]}`);
   if (isAlarmShot(link)) {
     // The alarm route opens only for a ringing alarm, so one is left ringing first.

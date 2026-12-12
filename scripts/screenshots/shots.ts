@@ -1,11 +1,15 @@
 import { z } from "zod";
 import {
+  ATHKAR_WITH_AUDIO_PRESET,
   SCREENSHOT_SCREENS,
   SCREENSHOT_THEMES,
   type ScreenshotTheme,
   SCREENSHOT_SCENARIO,
 } from "@/constants/Screenshot";
+import { AppLocale } from "@/enums/app";
 import { SHOT_STEP, shotStepSchema } from "@/screenshot-mode/shotSteps";
+
+const scenarioSchema = z.enum(Object.values(SCREENSHOT_SCENARIO));
 
 // One capture: a still when it has no steps and no length, else a film. The
 // app performs the steps itself, in order, once the screen is ready.
@@ -15,7 +19,11 @@ const shotSchema = z
     screen: z.enum(SCREENSHOT_SCREENS),
     seed: z.string().min(1),
     // The day, city and clock the app sets; omitted, the preset's own.
-    scenario: z.enum(Object.values(SCREENSHOT_SCENARIO)).optional(),
+    scenario: scenarioSchema.optional(),
+    // A scenario for each locale's light and dark shot, in place of one.
+    scenarioBy: z
+      .record(z.enum(AppLocale), z.record(z.enum(SCREENSHOT_THEMES), scenarioSchema))
+      .optional(),
     // Pins one theme; omitted, the shot follows the run's themes.
     theme: z.enum(SCREENSHOT_THEMES).optional(),
     // How long the film runs from the ready moment.
@@ -25,10 +33,13 @@ const shotSchema = z
   .strict()
   .refine((shot) => shot.steps.length === 0 || shot.durationMs !== undefined, {
     message: "a shot with steps needs durationMs",
+  })
+  .refine((shot) => shot.scenario === undefined || shot.scenarioBy === undefined, {
+    message: "a shot sets one scenario or a table of them, not both",
   });
 
 export type Shot = z.infer<typeof shotSchema>;
-type ShotInput = z.input<typeof shotSchema>;
+export type ShotInput = z.input<typeof shotSchema>;
 
 export const isFilm = (shot: Shot): boolean => shot.durationMs !== undefined;
 
@@ -70,6 +81,7 @@ export const parseShots = (input: readonly unknown[]): Shot[] => {
 const wait = (ms: number) => ({ do: SHOT_STEP.WAIT, ms });
 
 const { ORDINARY_DAY, RAMADAN_DAY, DHUL_HIJJAH_DAY } = SCREENSHOT_SCENARIO;
+const S = SCREENSHOT_SCENARIO;
 
 // One set per day: the screens agree on the city, the date and the clock.
 const SCENARIO_SHOTS: readonly ShotInput[] = [
@@ -102,6 +114,27 @@ const SCENARIO_SHOTS: readonly ShotInput[] = [
   { id: "dhul-hijjah-umrah", screen: "umrah", seed: "tawaf-lap-4-of-7", scenario: DHUL_HIJJAH_DAY },
 ];
 
+// The home page's stills. The times shot's scenario sets its city and clock.
+const WEBSITE_SHOTS: readonly ShotInput[] = [
+  { id: "website-alarm-math", screen: "alarm-challenge", seed: "fajr-ringing-math" },
+  {
+    id: "website-prayer-times",
+    screen: "prayer-times",
+    seed: "makkah-dhuhr-2h14m",
+    scenarioBy: {
+      [AppLocale.EN]: { light: S.LONDON_DAY, dark: S.LONDON_NIGHT },
+      [AppLocale.AR]: { light: S.MAKKAH_DAY, dark: S.MAKKAH_NIGHT },
+      [AppLocale.MS]: { light: S.KUALA_LUMPUR_DAY, dark: S.KUALA_LUMPUR_NIGHT },
+      [AppLocale.UR]: { light: S.KARACHI_DAY, dark: S.KARACHI_NIGHT },
+    },
+  },
+  {
+    id: "website-athkar-playing",
+    screen: "athkar-with-audio",
+    seed: ATHKAR_WITH_AUDIO_PRESET.MORNING_PLAYING,
+  },
+];
+
 // Stills and films. Their content is a draft; edit this list, not the runner.
 export const SHOTS: readonly ShotInput[] = [
   { id: "qada-batches", screen: "qada", seed: "batches-4-3-2-done-5" },
@@ -120,7 +153,7 @@ export const SHOTS: readonly ShotInput[] = [
   {
     id: "athkar-audio",
     screen: "athkar-with-audio",
-    seed: "track-2-at-1m14s",
+    seed: ATHKAR_WITH_AUDIO_PRESET.TRACK_2_AT_1M14S,
     durationMs: 4000,
     steps: [{ do: SHOT_STEP.PLAY_AUDIO }, wait(4000)],
   },
@@ -147,4 +180,5 @@ export const SHOTS: readonly ShotInput[] = [
     steps: [wait(2000), { do: SHOT_STEP.OPEN, target: "task" }, wait(3000)],
   },
   ...SCENARIO_SHOTS,
+  ...WEBSITE_SHOTS,
 ];

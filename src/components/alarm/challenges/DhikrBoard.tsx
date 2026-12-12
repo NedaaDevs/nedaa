@@ -33,7 +33,7 @@ import {
 import { useHaptic } from "@/hooks/useHaptic";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useScreenReader } from "@/hooks/useScreenReader";
-import { screenshotDhikrRng } from "@/screenshot-mode/screenshotDhikrRng";
+import { screenshotTaskRng } from "@/screenshot-mode/screenshotTaskRng";
 import { focusOn } from "@/utils/accessibilityFocus";
 import { dhikrLineOf, drawDhikrRound, fullDhikr, spokenDhikrLine } from "@/utils/dhikrTask";
 import type { Rng } from "@/utils/rng";
@@ -70,7 +70,7 @@ const Gap = ({ word, fade }: { word: string | null; fade: boolean }) => (
  *  for a moment, then a different dhikr takes its place. */
 const DhikrBoard = ({ onComplete, drawn = NONE_DRAWN, onDraw, rng: given }: Props) => {
   // A screenshot preset may pin the draw; a real ring always draws at random.
-  const [pinned] = useState(screenshotDhikrRng);
+  const [pinned] = useState(screenshotTaskRng);
   const rng = given ?? pinned ?? Math.random;
   const { t } = useTranslation();
   const reduceMotion = useReducedMotion();
