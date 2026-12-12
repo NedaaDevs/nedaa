@@ -16,6 +16,8 @@ import {
   MIN_ALARM_VOLUME,
 } from "@/types/alarm";
 import { readSavedWakeTaskFields, syncWakeTaskFields } from "@/utils/wakeTasks";
+import { ALARM_SETTINGS_STORE_KEY } from "@/constants/DB";
+import { reportFailedRead } from "@/utils/persistRead";
 
 interface AlarmSettingsState {
   fajr: AlarmTypeSettings;
@@ -115,8 +117,12 @@ export const useAlarmSettingsStore = create<AlarmSettingsStore>()(
         },
       }),
       {
-        name: "alarm-settings-storage",
+        name: ALARM_SETTINGS_STORE_KEY,
         storage: createJSONStorage(seededStoreStorage),
+        onRehydrateStorage: reportFailedRead(
+          ALARM_SETTINGS_STORE_KEY,
+          (): object => useAlarmSettingsStore.persist
+        ),
         merge: (persistedState, currentState) => {
           const persisted = persistedState as AlarmSettingsState | undefined;
           if (!persisted) return currentState;

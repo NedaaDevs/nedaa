@@ -41,6 +41,8 @@ import {
 import { asError } from "@/utils/asError";
 import { createDebouncedQueue } from "@/utils/debounce";
 import { AppLogger } from "@/utils/appLogger";
+import { ATHKAR_STORE_KEY } from "@/constants/DB";
+import { reportFailedRead } from "@/utils/persistRead";
 import { reloadAthkarWidgets } from "expo-widget";
 
 const log = AppLogger.create("athkar");
@@ -1162,7 +1164,7 @@ export const useAthkarStore = create<AthkarStore>()(
         },
       }),
       {
-        name: "athkar-storage",
+        name: ATHKAR_STORE_KEY,
         storage: createJSONStorage(seededStoreStorage),
         partialize: (state) => ({
           morningAthkarList: state.morningAthkarList,
@@ -1189,10 +1191,12 @@ export const useAthkarStore = create<AthkarStore>()(
             settings: { ...current.settings, ...saved.settings, look, groupOrder },
           };
         },
-        onRehydrateStorage: () => (state) => {
-          // Initialize DB and load data after rehydration
-          state?.initializeStore();
-        },
+        // Initialize DB and load data after rehydration
+        onRehydrateStorage: reportFailedRead<AthkarStore>(
+          ATHKAR_STORE_KEY,
+          (): object => useAthkarStore.persist,
+          (state) => state?.initializeStore()
+        ),
       }
     )
   )

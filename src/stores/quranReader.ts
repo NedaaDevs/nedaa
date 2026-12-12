@@ -4,10 +4,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 
 import { QURAN_READER_STORE_KEY } from "@/constants/DB";
 import type { EnginePageSize } from "@/enums/quranReader";
-import { AppLogger } from "@/utils/appLogger";
-import { reportPersistUnreadable } from "@/utils/persistRead";
-
-const log = AppLogger.create("quran-reader");
+import { reportFailedRead } from "@/utils/persistRead";
 
 type QuranReaderState = {
   // The engine reader, in developer builds.
@@ -33,14 +30,11 @@ export const useQuranReaderStore = create<QuranReaderState>()(
       version: 1,
       storage: createJSONStorage(() => Storage),
       partialize: ({ engineEnabled, pageSize }) => ({ engineEnabled, pageSize }),
-      // A failed read leaves the defaults; the reader opens on them. The read
-      // is async, so this runs after create() returns and can name the store.
-      // The report comes first, so a failing log cannot skip it.
-      onRehydrateStorage: () => (_state, error) => {
-        if (!error) return;
-        reportPersistUnreadable(useQuranReaderStore.persist);
-        log.w("Store", `Stored reader settings not read: ${String(error)}`);
-      },
+      // A failed read leaves the defaults; the reader opens on them.
+      onRehydrateStorage: reportFailedRead(
+        QURAN_READER_STORE_KEY,
+        (): object => useQuranReaderStore.persist
+      ),
     }
   )
 );

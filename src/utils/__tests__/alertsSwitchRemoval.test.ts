@@ -1,5 +1,6 @@
 import { scheduleAthan } from "expo-alarm";
 
+import { NOTIFICATION_STORE_KEY } from "@/constants/DB";
 import { NOTIFICATION_TYPE } from "@/constants/Notification";
 import { QADA_REMINDER_TYPE } from "@/constants/Qada";
 import { OTHER_TIMING } from "@/constants/Prayer";
@@ -184,7 +185,7 @@ const storedQuranReminders = {
 
 /** Launches on the stored state: every store reads its disk copy. */
 const launchWith = async (switchOn: boolean) => {
-  memoryKv.set("notification-storage", JSON.stringify(storedAlerts(switchOn)));
+  memoryKv.set(NOTIFICATION_STORE_KEY, JSON.stringify(storedAlerts(switchOn)));
   memoryKv.set("quran-reminders-storage", JSON.stringify(storedQuranReminders));
   memoryKv.set(
     "qada-storage",
