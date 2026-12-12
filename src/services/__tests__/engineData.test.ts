@@ -194,6 +194,22 @@ describe("EngineData", () => {
     expect(io.exists(engine.pageUri(1))).toBe(true);
   });
 
+  it("keeps the data when a version that differs only in case fails, on a disk that ignores case", async () => {
+    const { io, files, behaviour } = makeEngineIo();
+    behaviour.foldCase = true;
+    await createEngineData(io, sourceFor(engineDataFor("v0.7.0"))).start();
+    behaviour.failNextUnzip = true;
+    const engine = createEngineData(io, sourceFor(engineDataFor("V0.7.0")));
+    await engine.start();
+    expect(await engine.status()).toMatchObject({
+      status: DownloadStatus.COMPLETE,
+      dataVersion: "v0.7.0",
+    });
+    expect(JSON.parse(files.get(MARKER)!.toString()).dataVersion).toBe("v0.7.0");
+    expect(files.has(`${dirOf("v0.7.0")}/001.qvp`)).toBe(true);
+    expect(io.exists(engine.pageUri(1))).toBe(true);
+  });
+
   it("finishes from the downloaded zip after unzipping failed, leaving no partial folder", async () => {
     const { io, calls, behaviour } = makeEngineIo();
     behaviour.failNextUnzip = true;
