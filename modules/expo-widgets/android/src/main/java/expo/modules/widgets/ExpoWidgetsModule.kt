@@ -164,7 +164,8 @@ class ExpoWidgetsModule : Module() {
             // A failed write resolves false so the switch can go back.
             val prefs = ctx.getSharedPreferences(WIDGET_PREFS, Context.MODE_PRIVATE)
             val saved = SettingCommit.save(prefs, KEY_SHOW_TIMER, enabled)
-            if (saved) broadcastUpdate(ctx, prayerReceivers)
+            // Redrawn after a refused save too: a draw during the write may hold the refused value.
+            broadcastUpdate(ctx, prayerReceivers)
             return@AsyncFunction saved
         }
 
@@ -179,7 +180,8 @@ class ExpoWidgetsModule : Module() {
             val prefs = ctx.getSharedPreferences(WIDGET_PREFS, Context.MODE_PRIVATE)
             val saved = SettingCommit.save(prefs, KEY_APP_LANGUAGE, enabled)
             // Every widget and the notification shade take their language from this.
-            if (saved) redrawAll(ctx)
+            // Redrawn after a refused save too: a draw during the write may hold the refused value.
+            redrawAll(ctx)
             return@AsyncFunction saved
         }
 
