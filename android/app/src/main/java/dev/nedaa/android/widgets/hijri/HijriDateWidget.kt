@@ -107,6 +107,16 @@ internal fun hijriTodayLabel(context: Context, config: WidgetConfig): String {
     )
 }
 
+/** The weekday of [now] in the widget's language and zone. */
+internal fun weekdayLabel(config: WidgetConfig, now: Long): String = format(config, "EEEE", now)
+
+/** The Gregorian date of [now], "12 December 2026", in the widget's digits. */
+internal fun gregorianLabel(config: WidgetConfig, now: Long): String =
+    config.localizeNumber(format(config, "d MMMM yyyy", now))
+
+private fun format(config: WidgetConfig, pattern: String, now: Long): String =
+    SimpleDateFormat(pattern, config.locale).apply { timeZone = config.timezone }.format(Date(now))
+
 /** Today's Hijri date and the coming occasions: from 2x1 up to 4x2. */
 class HijriDateWidget : GlanceAppWidget() {
 
@@ -119,8 +129,8 @@ class HijriDateWidget : GlanceAppWidget() {
             val local = config.localized(context)
             val data = HijriWidgetData(
                 label = hijriTodayLabel(local, config),
-                weekday = format(config, "EEEE", now),
-                gregorian = config.localizeNumber(format(config, "d MMMM yyyy", now)),
+                weekday = weekdayLabel(config, now),
+                gregorian = gregorianLabel(config, now),
                 occasions = Occasions.upcoming(local, config, OCCASIONS, now),
                 phase = SkyRedraw.phase(context, now),
             )
@@ -132,9 +142,6 @@ class HijriDateWidget : GlanceAppWidget() {
             }
         }
     }
-
-    private fun format(config: WidgetConfig, pattern: String, now: Long): String =
-        SimpleDateFormat(pattern, config.locale).apply { timeZone = config.timezone }.format(Date(now))
 
     private companion object {
         // Enough rows to find Ramadan.
