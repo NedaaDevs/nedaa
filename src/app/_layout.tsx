@@ -66,8 +66,11 @@ import "@/tasks/backgroundRefresh";
 
 // const db = SQLite.openDatabaseSync(DB_NAME);
 
+// The static splash fades out over this many milliseconds.
+const SPLASH_FADE_MS = 300;
+
 SplashScreen.setOptions({
-  duration: 1000,
+  duration: SPLASH_FADE_MS,
   fade: true,
 });
 SplashScreen.preventAutoHideAsync();

@@ -80,16 +80,13 @@
           "dev.nedaa.app.alarmWake"
         ]
       },
-      "icon": {
-        "light": "./assets/images/ios-light.png",
-        "dark": "./assets/images/ios-dark.png"
-      }
+      "icon": "./assets/images/Nedaa.icon"
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
-        "monochromeImage": "./assets/images/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "monochromeImage": "./assets/images/adaptive-icon-monochrome.png",
+        "backgroundColor": "#D8EBF6"
       },
       "package": "dev.nedaa.android",
       "scheme": "dev.nedaa.app",
@@ -125,8 +122,10 @@
         "expo-splash-screen",
         {
           "image": "./assets/images/splash-icon.png",
+          "backgroundColor": "#D8EBF6",
           "dark": {
-            "image": "./assets/images/splash-icon-dark.png"
+            "image": "./assets/images/splash-icon-dark.png",
+            "backgroundColor": "#000103"
           },
           "imageWidth": 200
         }
