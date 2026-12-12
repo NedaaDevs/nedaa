@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 import { ALARM_GUIDE_STORE_KEY } from "@/constants/DB";
+import { reportFailedRead } from "@/utils/persistRead";
 
 type AlarmGuideStore = {
   /** Set by any close of the guide, so it opens by itself only once. */
@@ -23,6 +24,10 @@ export const useAlarmGuideStore = create<AlarmGuideStore>()(
       name: ALARM_GUIDE_STORE_KEY,
       storage: createJSONStorage(() => Storage),
       partialize: (state) => ({ hasSeenGuide: state.hasSeenGuide }),
+      onRehydrateStorage: reportFailedRead(
+        ALARM_GUIDE_STORE_KEY,
+        (): object => useAlarmGuideStore.persist
+      ),
       // Seen is a saved true, or a mark made before the read resolved.
       merge: (persisted, current) => ({
         ...current,

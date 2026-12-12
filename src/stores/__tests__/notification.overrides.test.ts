@@ -1,3 +1,4 @@
+import { NOTIFICATION_STORE_KEY } from "@/constants/DB";
 import { useNotificationStore } from "@/stores/notification";
 import { NOTIFICATION_FIELD, NOTIFICATION_TYPE } from "@/constants/Notification";
 import { PRAYER_ID } from "@/constants/Prayer";
@@ -346,7 +347,7 @@ describe("persisted shape", () => {
   it("keeps the persist key and carries no zustand schema version", () => {
     const options = useNotificationStore.persist.getOptions();
 
-    expect(options.name).toBe("notification-storage");
+    expect(options.name).toBe(NOTIFICATION_STORE_KEY);
     // zustand reports version 0 for a store that declares none.
     expect(options.version ?? 0).toBe(0);
     expect(options.migrate).toBeUndefined();

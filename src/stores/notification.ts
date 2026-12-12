@@ -43,6 +43,8 @@ import { DEFAULT_ATHAN_SOUND } from "@/constants/sounds";
 import { NOTIFICATION_TYPE } from "@/constants/Notification";
 import { PlatformType } from "@/enums/app";
 import { AppLogger } from "@/utils/appLogger";
+import { NOTIFICATION_STORE_KEY } from "@/constants/DB";
+import { reportFailedRead } from "@/utils/persistRead";
 
 const log = AppLogger.create("notifications");
 
@@ -489,97 +491,101 @@ export const useNotificationStore = create<NotificationStore>()(
         },
       }),
       {
-        name: "notification-storage",
+        name: NOTIFICATION_STORE_KEY,
         storage: createJSONStorage(() => Storage),
-        onRehydrateStorage: () => (state) => {
-          if (!state) return;
+        onRehydrateStorage: reportFailedRead<NotificationStore>(
+          NOTIFICATION_STORE_KEY,
+          (): object => useNotificationStore.persist,
+          (state) => {
+            if (!state) return;
 
-          clearTransientSchedulingState(state);
+            clearTransientSchedulingState(state);
 
-          // Migration v1: Add qada defaults for old users
-          if (state.migrationVersion < 1) {
-            if (!state.settings?.defaults?.qada) {
-              state.settings = state.settings || { ...defaultSettings };
-              state.settings.defaults = state.settings.defaults || {};
-              state.settings.defaults.qada = {
-                enabled: false,
-                sound: "tasbih",
-                vibration: true,
-              };
-              log.i("Store", "migration v1: added qada defaults");
+            // Migration v1: Add qada defaults for old users
+            if (state.migrationVersion < 1) {
+              if (!state.settings?.defaults?.qada) {
+                state.settings = state.settings || { ...defaultSettings };
+                state.settings.defaults = state.settings.defaults || {};
+                state.settings.defaults.qada = {
+                  enabled: false,
+                  sound: "tasbih",
+                  vibration: true,
+                };
+                log.i("Store", "migration v1: added qada defaults");
+              }
+              state.migrationVersion = 1;
             }
-            state.migrationVersion = 1;
-          }
 
-          // Migration v2: Add fullAthanPlayback for existing users
-          if (state.migrationVersion < 2) {
-            if (state.fullAthanPlayback === undefined) {
-              state.fullAthanPlayback = false;
-              log.i("Store", "migration v2: added fullAthanPlayback default");
+            // Migration v2: Add fullAthanPlayback for existing users
+            if (state.migrationVersion < 2) {
+              if (state.fullAthanPlayback === undefined) {
+                state.fullAthanPlayback = false;
+                log.i("Store", "migration v2: added fullAthanPlayback default");
+              }
+              state.migrationVersion = 2;
             }
-            state.migrationVersion = 2;
-          }
 
-          // Migration v3: Add athanAudioStream for existing users
-          if (state.migrationVersion < 3) {
-            if (state.athanAudioStream === undefined) {
-              state.athanAudioStream = "media";
-              log.i("Store", "migration v3: added athanAudioStream default");
+            // Migration v3: Add athanAudioStream for existing users
+            if (state.migrationVersion < 3) {
+              if (state.athanAudioStream === undefined) {
+                state.athanAudioStream = "media";
+                log.i("Store", "migration v3: added athanAudioStream default");
+              }
+              state.migrationVersion = 3;
             }
-            state.migrationVersion = 3;
-          }
 
-          // Migration v4: Add fullIqamaPlayback and iqamaAudioStream for existing users
-          if (state.migrationVersion < 4) {
-            if (state.fullIqamaPlayback === undefined) {
-              state.fullIqamaPlayback = false;
-              log.i("Store", "migration v4: added fullIqamaPlayback default");
+            // Migration v4: Add fullIqamaPlayback and iqamaAudioStream for existing users
+            if (state.migrationVersion < 4) {
+              if (state.fullIqamaPlayback === undefined) {
+                state.fullIqamaPlayback = false;
+                log.i("Store", "migration v4: added fullIqamaPlayback default");
+              }
+              if (state.iqamaAudioStream === undefined) {
+                state.iqamaAudioStream = "media";
+                log.i("Store", "migration v4: added iqamaAudioStream default");
+              }
+              state.migrationVersion = 4;
             }
-            if (state.iqamaAudioStream === undefined) {
-              state.iqamaAudioStream = "media";
-              log.i("Store", "migration v4: added iqamaAudioStream default");
-            }
-            state.migrationVersion = 4;
-          }
 
-          if (state.migrationVersion < 5) {
-            if (!state.otherTimingNotifications) {
-              state.otherTimingNotifications = defaultOtherTimingNotifications;
-              log.i("Store", "migration v5: added otherTimingNotifications defaults");
+            if (state.migrationVersion < 5) {
+              if (!state.otherTimingNotifications) {
+                state.otherTimingNotifications = defaultOtherTimingNotifications;
+                log.i("Store", "migration v5: added otherTimingNotifications defaults");
+              }
+              state.migrationVersion = 5;
             }
-            state.migrationVersion = 5;
-          }
 
-          if (state.migrationVersion < 6) {
-            if (!state.duhaTime) {
-              state.duhaTime = defaultDuhaTime;
-              log.i("Store", "migration v6: added duhaTime defaults");
+            if (state.migrationVersion < 6) {
+              if (!state.duhaTime) {
+                state.duhaTime = defaultDuhaTime;
+                log.i("Store", "migration v6: added duhaTime defaults");
+              }
+              state.migrationVersion = 6;
             }
-            state.migrationVersion = 6;
-          }
 
-          // Migration v7: the in-app switch is removed. With it off, every alert it silenced
-          // turns off at its own switch; `finishAlertsSwitchRemoval` does the other stores.
-          if (state.migrationVersion < 7) {
-            if (state.settings?.enabled === false) {
-              Object.assign(state, turnOffSilencedAlerts(state));
-              log.i("Store", "migration v7: alerts the switch silenced turned off");
+            // Migration v7: the in-app switch is removed. With it off, every alert it silenced
+            // turns off at its own switch; `finishAlertsSwitchRemoval` does the other stores.
+            if (state.migrationVersion < 7) {
+              if (state.settings?.enabled === false) {
+                Object.assign(state, turnOffSilencedAlerts(state));
+                log.i("Store", "migration v7: alerts the switch silenced turned off");
+              }
+              state.migrationVersion = 7;
             }
-            state.migrationVersion = 7;
-          }
 
-          // Sync native preferences on rehydration
-          if (Platform.OS === "android") {
-            import("expo-alarm")
-              .then(({ setAthanAudioStream, setIqamaAudioStream }) => {
-                setAthanAudioStream(state.athanAudioStream ?? "media");
-                setIqamaAudioStream(state.iqamaAudioStream ?? "media");
-              })
-              .catch((e) => {
-                log.w("Store", `native audio-stream pref sync failed: ${e?.message ?? e}`);
-              });
+            // Sync native preferences on rehydration
+            if (Platform.OS === "android") {
+              import("expo-alarm")
+                .then(({ setAthanAudioStream, setIqamaAudioStream }) => {
+                  setAthanAudioStream(state.athanAudioStream ?? "media");
+                  setIqamaAudioStream(state.iqamaAudioStream ?? "media");
+                })
+                .catch((e) => {
+                  log.w("Store", `native audio-stream pref sync failed: ${e?.message ?? e}`);
+                });
+            }
           }
-        },
+        ),
       }
     ),
     { name: "NotificationStore" }

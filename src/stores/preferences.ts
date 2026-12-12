@@ -3,6 +3,8 @@ import Storage from "expo-sqlite/kv-store";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { getCalendars } from "expo-localization";
 import { TODAY_STYLE, type TodayStyle } from "@/constants/Today";
+import { PREFERENCES_STORE_KEY } from "@/constants/DB";
+import { reportFailedRead } from "@/utils/persistRead";
 import { OpeningTab, type OpeningTabValue, TextSize, type TextSizeValue } from "@/enums/app";
 
 // Seeds the initial 24-hour setting from the device clock; once the user
@@ -82,8 +84,12 @@ export const usePreferencesStore = create<PreferencesState>()(
       markTextSizeOfferHandled: () => set({ textSizeOfferHandled: true }),
     }),
     {
-      name: "display-storage",
+      name: PREFERENCES_STORE_KEY,
       storage: createJSONStorage(() => Storage),
+      onRehydrateStorage: reportFailedRead(
+        PREFERENCES_STORE_KEY,
+        (): object => usePreferencesStore.persist
+      ),
     }
   )
 );

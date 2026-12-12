@@ -3,6 +3,7 @@ import { Platform } from "react-native";
 import Storage from "expo-sqlite/kv-store";
 import * as ExpoAlarm from "expo-alarm";
 
+import { ALARM_SETTINGS_STORE_KEY } from "@/constants/DB";
 import { ALARM_TIMING_MODE, ALARM_TYPE } from "@/constants/Alarm";
 import { WAKE_TASK_ID } from "@/constants/WakeTask";
 import type { SOUND_ASSETS } from "@/constants/sounds";
@@ -51,7 +52,7 @@ const BEFORE_15: TimingConfig = { mode: ALARM_TIMING_MODE.BEFORE_PRAYER_TIME, mi
 const INITIAL = useAlarmSettingsStore.getState();
 
 // Golden bytes: a change here orphans every saved alarm setting.
-const PERSISTED_KEY = "alarm-settings-storage";
+const PERSISTED_KEY = ALARM_SETTINGS_STORE_KEY;
 const PERSISTED =
   '{"state":{"fajr":{"enabled":true,"sound":"makkahAthan1","volume":0.5,"timing":{"mode":"atPrayerTime","minutesBefore":0},"challenge":{"type":"tap","difficulty":"medium","count":1},"tasks":[{"id":"tap"}],"gentleWakeUp":{"enabled":false,"durationMinutes":3},"vibration":{"enabled":true,"pattern":"default"},"snooze":{"enabled":true,"maxCount":3,"durationMinutes":5}},"friday":{"enabled":false,"sound":"beep","volume":1,"timing":{"mode":"beforePrayerTime","minutesBefore":30},"challenge":{"type":"tap","difficulty":"medium","count":1},"tasks":[{"id":"tap"}],"gentleWakeUp":{"enabled":false,"durationMinutes":3},"vibration":{"enabled":true,"pattern":"default"},"snooze":{"enabled":true,"maxCount":3,"durationMinutes":5}}},"version":0}';
 
