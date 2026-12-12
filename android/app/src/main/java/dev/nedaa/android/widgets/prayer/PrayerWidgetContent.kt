@@ -25,6 +25,8 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.semantics.contentDescription
+import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
@@ -192,17 +194,18 @@ private fun Available(data: PrayerWidgetData, rows: PrayerRows, layout: PrayerLa
             }
         }
         PrayerLayout.TALL, PrayerLayout.TALL_ARC, PrayerLayout.TALL_LEAF, PrayerLayout.TALL_LEAF_WIDE ->
-            // Glance draws 10 children at most: the blocks and a gap between each two.
             ReadingColumn(modifier = GlanceModifier.fillMaxSize()) {
-                layout.tallBlocks.forEachIndexed { i, block ->
-                    if (i > 0) Spacer(GlanceModifier.defaultWeight())
+                layout.tallColumn.forEach { block ->
                     when (block) {
+                        null -> Spacer(GlanceModifier.defaultWeight())
                         TallBlock.HIJRI -> Text(data.hijri, style = style(SkyColors.fg, PrayerType.HEAD.sp, FontWeight.Bold), maxLines = 1)
-                        TallBlock.LEAF -> Leaf(data)
+                        TallBlock.LEAF -> Leaf(data, layout)
+                        // The box is the arc's height across the width: the arc fits it whole.
                         TallBlock.ARC -> Bowl(
                             rows,
-                            BowlSize(layout.arcDp / PrayerType.ARC_RATIO, layout.arcDp),
+                            layout.arcBowl,
                             GlanceModifier.height(layout.arcDp.dp).fillMaxWidth(),
+                            ContentScale.Fit,
                         )
                         TallBlock.COUNT -> ReadingColumn(
                             modifier = GlanceModifier.fillMaxWidth(),
@@ -226,7 +229,12 @@ private fun Available(data: PrayerWidgetData, rows: PrayerRows, layout: PrayerLa
         PrayerLayout.LARGE -> ReadingColumn(modifier = GlanceModifier.fillMaxSize()) {
             Head(hero.prayer, PrayerType.HEAD.sp, clock = clock)
             Figure(hero, data.clock, clock, PrayerType.FIGURE.sp)
-            Bowl(rows, LARGE_BOWL, GlanceModifier.defaultWeight().fillMaxWidth().padding(top = 10.dp, bottom = 6.dp))
+            Bowl(
+                rows,
+                LARGE_BOWL,
+                GlanceModifier.defaultWeight().fillMaxWidth().padding(top = 10.dp, bottom = 6.dp),
+                ContentScale.FillBounds,
+            )
             Columns(rows, lit, clock)
             if (data.occasions.isNotEmpty()) Spacer(GlanceModifier.height(12.dp))
             data.occasions.forEach { OccasionRow(it) }
@@ -238,9 +246,14 @@ private fun Available(data: PrayerWidgetData, rows: PrayerRows, layout: PrayerLa
 
 /** The Hijri day large, by its month and year, the weekday and Gregorian. */
 @Composable
-private fun Leaf(data: PrayerWidgetData) {
+private fun Leaf(data: PrayerWidgetData, layout: PrayerLayout) {
     val split = splitHijriDay(data.hijri)
-    ReadingRow(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    // One description, so a screen reader says the date whole, not the day apart.
+    val spoken = listOf(data.hijri, data.weekday, data.gregorian).filter { it.isNotBlank() }.joinToString(", ")
+    ReadingRow(
+        modifier = GlanceModifier.fillMaxWidth().semantics { contentDescription = spoken },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         if (split != null) {
             cell { Text(split.first, style = style(SkyColors.accentText, PrayerType.LEAF_DAY.sp), maxLines = 1) }
             cell { Spacer(GlanceModifier.width(12.dp)) }
@@ -249,8 +262,8 @@ private fun Leaf(data: PrayerWidgetData) {
             ReadingColumn(modifier = GlanceModifier.defaultWeight()) {
                 Text(
                     split?.second ?: data.hijri,
-                    style = style(SkyColors.fg, PrayerType.HEAD.sp, FontWeight.Bold).reading(),
-                    maxLines = 2,
+                    style = style(SkyColors.fg, layout.leafMonthSp.sp, FontWeight.Bold).reading(),
+                    maxLines = layout.leafMonthLines,
                 )
                 Text(data.weekday, style = style(SkyColors.mutedSky, PrayerType.LEAF_LINE.sp), maxLines = 1)
                 Text(data.gregorian, style = style(SkyColors.mutedSky, PrayerType.LEAF_LINE.sp).reading(), maxLines = 2)
@@ -367,13 +380,13 @@ private fun FollowerLine(followers: List<PrayerData>, clock: WidgetClock, modifi
     Text(line, modifier = modifier, style = style(SkyColors.mutedSky, 12.sp), maxLines = 1)
 }
 
-/** Arc bitmap size in dp; the box fits it whole, never stretched. */
-internal class BowlSize(val widthDp: Float, val heightDp: Float)
+/** Arc bitmap size in dp. */
+internal data class BowlSize(val widthDp: Float, val heightDp: Float)
 
 internal val LARGE_BOWL = BowlSize(321f, 100f)
 
 @Composable
-private fun Bowl(rows: PrayerRows, size: BowlSize, modifier: GlanceModifier) {
+private fun Bowl(rows: PrayerRows, size: BowlSize, modifier: GlanceModifier, scale: ContentScale) {
     val context = LocalContext.current
     val rtl = context.resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
     val bowl = PrayerBowl(
@@ -385,19 +398,19 @@ private fun Bowl(rows: PrayerRows, size: BowlSize, modifier: GlanceModifier) {
         density = context.resources.displayMetrics.density,
     )
     Box(modifier = modifier) {
-        BowlLayer(bowl.track(), SkyColors.fg)
-        BowlLayer(bowl.ticks(), SkyColors.muted)
-        BowlLayer(bowl.progress(), SkyColors.accent)
+        BowlLayer(bowl.track(), SkyColors.fg, scale)
+        BowlLayer(bowl.ticks(), SkyColors.muted, scale)
+        BowlLayer(bowl.progress(), SkyColors.accent, scale)
     }
 }
 
 @Composable
-private fun BowlLayer(bitmap: android.graphics.Bitmap, color: ColorProvider) {
+private fun BowlLayer(bitmap: android.graphics.Bitmap, color: ColorProvider, scale: ContentScale) {
     Image(
         provider = ImageProvider(bitmap),
         contentDescription = null,
         modifier = GlanceModifier.fillMaxSize(),
-        contentScale = ContentScale.Fit,
+        contentScale = scale,
         colorFilter = ColorFilter.tint(color),
     )
 }

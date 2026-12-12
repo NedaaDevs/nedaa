@@ -131,11 +131,11 @@ enum class PrayerLayout(
             else -> emptyList()
         }
 
-    /** Each tall block's dp height at font scale 1; the leaf with both wraps. */
+    /** Each tall block's dp height at font scale 1; the leaf with every wrap. */
     internal fun blockHeight(block: TallBlock, counting: Boolean = true): Float = with(PrayerType) {
         when (block) {
             TallBlock.HIJRI -> line(HEAD)
-            TallBlock.LEAF -> maxOf(line(LEAF_DAY), 2 * line(HEAD) + 3 * line(LEAF_LINE))
+            TallBlock.LEAF -> maxOf(line(LEAF_DAY), leafMonthLines * line(leafMonthSp) + 3 * line(LEAF_LINE))
             TallBlock.ARC -> arcDp
             TallBlock.COUNT -> maxOf(GLYPH_DP, line(TALL_NAME)) + line(TALL_FIGURE) + (if (counting) line(CAPTION) else 0f)
             TallBlock.ROWS -> 5 * (line(LINE_WIDE) + 2 * TALL_ROW_PAD_V)
@@ -145,7 +145,7 @@ enum class PrayerLayout(
 
     // Every tall block but the arc, with the least gap between each two.
     private fun tallFixed(counting: Boolean): Float =
-        tallBlocks.filter { it != TallBlock.ARC }.sumOf { blockHeight(it, counting).toDouble() }.toFloat() +
+        tallBlocks.filter { it != TallBlock.ARC }.fold(0f) { sum, it -> sum + blockHeight(it, counting) } +
             (tallBlocks.size - 1) * minGap
 
     // The short fallback sits flush at its smallest height; the rest keep a gap.
@@ -165,13 +165,17 @@ enum class PrayerLayout(
             else -> 0f
         }
 
-    /** Empty dp per gap of a tall layout at [height], the count ticking. */
-    internal fun tallGap(height: Float): Float {
-        val blocks = tallBlocks
-        if (blocks.size < 2) return 0f
-        val used = blocks.sumOf { blockHeight(it).toDouble() }.toFloat()
-        return (height - 2 * padV - used) / (blocks.size - 1)
-    }
+    /** A tall column top to bottom: its blocks, a gap (null) between each two. */
+    val tallColumn: List<TallBlock?>
+        get() = tallBlocks.flatMapIndexed { i, block -> if (i > 0) listOf(null, block) else listOf(block) }
+
+    // Beside the big day the narrow leaf has about 87 dp for the month, so it
+    // takes the smaller head and may wrap a long name twice.
+    val leafMonthSp: Float get() = if (this == TALL_LEAF) PrayerType.HEAD_SMALL else PrayerType.HEAD
+    val leafMonthLines: Int get() = if (this == TALL_LEAF) 3 else 2
+
+    /** The arc bitmap of a tall layout, at its own 20:7 shape. */
+    internal val arcBowl: BowlSize get() = BowlSize(arcDp / PrayerType.ARC_RATIO, arcDp)
 
     companion object {
         private val FOLLOWING = setOf(SLIM_WIDE, ROW_WIDE, SQUARE)
@@ -179,10 +183,26 @@ enum class PrayerLayout(
         /** Side padding in dp. */
         const val SIDE_PAD = 14f
 
-        val sizes: Set<DpSize> get() = entries.map { it.size }.toSet()
+        /** Glance draws at most this many children in one Column or Row. */
+        const val MAX_CHILDREN = 10
 
-        fun forSize(width: Float, height: Float): PrayerLayout = Breakpoints.pick(entries, width, height)
+        // The launcher draws the size nearest the widget's, so from LARGE's width
+        // and the leaf's height a second LARGE size keeps the tall ones away.
+        private val steps: List<Step> by lazy {
+            entries.map { Step(it.minWidth, it.minHeight, it) } +
+                Step(LARGE.minWidth, TALL_LEAF.minHeight, LARGE)
+        }
+
+        val sizes: Set<DpSize> get() = steps.map { DpSize(it.minWidth.dp, it.minHeight.dp) }.toSet()
+
+        fun forSize(width: Float, height: Float): PrayerLayout = Breakpoints.pick(steps, width, height).layout
     }
+
+    private class Step(
+        override val minWidth: Float,
+        override val minHeight: Float,
+        val layout: PrayerLayout,
+    ) : Breakpoint
 }
 
 /** One block of a tall prayer layout. */

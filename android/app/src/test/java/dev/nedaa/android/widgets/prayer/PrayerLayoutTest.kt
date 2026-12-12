@@ -6,30 +6,6 @@ import org.junit.Test
 
 class PrayerLayoutTest {
 
-    // Pixel 4 portrait cells, in dp.
-    @Test
-    fun `each launcher cell size gets its own layout`() {
-        assertEquals(PrayerLayout.ROW, PrayerLayout.forSize(130f, 102f))
-        assertEquals(PrayerLayout.ROW_WIDE, PrayerLayout.forSize(276f, 102f))
-        assertEquals(PrayerLayout.SQUARE, PrayerLayout.forSize(130f, 220f))
-        assertEquals(PrayerLayout.WIDE, PrayerLayout.forSize(276f, 220f))
-        assertEquals(PrayerLayout.LARGE, PrayerLayout.forSize(349f, 455f))
-    }
-
-    @Test
-    fun `sizes between the cells take the nearest layout that fits`() {
-        assertEquals(PrayerLayout.WIDE, PrayerLayout.forSize(349f, 220f))
-        assertEquals(PrayerLayout.SQUARE, PrayerLayout.forSize(130f, 455f))
-        assertEquals(PrayerLayout.TALL_LEAF_WIDE, PrayerLayout.forSize(276f, 455f))
-        assertEquals(PrayerLayout.ROW_WIDE, PrayerLayout.forSize(349f, 102f))
-    }
-
-    @Test
-    fun `a short launcher row falls back to the one-line layouts`() {
-        assertEquals(PrayerLayout.SLIM, PrayerLayout.forSize(130f, 70f))
-        assertEquals(PrayerLayout.SLIM_WIDE, PrayerLayout.forSize(276f, 70f))
-    }
-
     @Test
     fun `a size smaller than every layout gets the smallest one`() {
         assertEquals(PrayerLayout.SLIM, PrayerLayout.forSize(60f, 30f))
@@ -72,60 +48,46 @@ class PrayerLayoutTest {
         assertEquals(listOf(PrayerLayout.SQUARE, PrayerLayout.WIDE) + tall + PrayerLayout.LARGE, counting)
     }
 
-    // Pixel 4 portrait cells, a short launcher row, and the XML minResize size.
-    private val cells = listOf(
-        130f to 102f, 276f to 102f, 130f to 220f, 276f to 220f, 349f to 455f,
-        130f to 70f, 276f to 70f, 110f to 40f,
-    )
-
     @Test
-    fun `the layout each real cell gets fits its height`() {
-        cells.forEach { (width, height) ->
-            val layout = PrayerLayout.forSize(width, height)
-            val needs = layout.contentHeight() + 2 * layout.padV
-            assertTrue("$width x $height gets $layout, needs $needs dp", needs <= height)
-        }
-    }
-
-    // Portrait spans in dp on a 5-column grid (Pixel 4): the measured cells,
-    // with 3 columns and 3 rows stepped from them (73 dp a column, 118 a row).
-    private val fiveColumns = listOf(
-        Triple("3x2", 203f to 220f, PrayerLayout.SQUARE),
-        Triple("4x2", 276f to 220f, PrayerLayout.WIDE),
-        Triple("3x3", 203f to 338f, PrayerLayout.TALL_ARC),
-        Triple("4x3", 276f to 338f, PrayerLayout.TALL_ARC),
-        Triple("3x4", 203f to 455f, PrayerLayout.TALL_LEAF),
-        Triple("4x4", 276f to 455f, PrayerLayout.TALL_LEAF_WIDE),
-        Triple("5x4", 349f to 455f, PrayerLayout.LARGE),
-    )
-
-    // Portrait spans in dp on a 4-column grid: 3 columns measure 266 dp and
-    // 5 rows 464 dp; the other heights are stepped evenly from that.
-    private val fourColumns = listOf(
-        Triple("3x2", 266f to 186f, PrayerLayout.WIDE),
-        Triple("3x3", 266f to 278f, PrayerLayout.TALL),
-        Triple("3x4", 266f to 371f, PrayerLayout.TALL_ARC),
-        Triple("3x5", 266f to 464f, PrayerLayout.TALL_LEAF_WIDE),
-    )
-
-    private val grids = mapOf("5-column" to fiveColumns, "4-column" to fourColumns)
-
-    @Test
-    fun `each span of both phone grids gets its layout`() {
-        grids.forEach { (grid, spans) ->
-            spans.forEach { (span, size, layout) ->
-                assertEquals("$grid $span", layout, PrayerLayout.forSize(size.first, size.second))
-            }
+    fun `each span gets its layout`() {
+        WidgetSpans.all.forEach {
+            assertEquals("${it.name} ${it.width}x${it.height}", it.layout, PrayerLayout.forSize(it.width, it.height))
         }
     }
 
     @Test
     fun `the layout each span gets fits its height`() {
-        grids.forEach { (grid, spans) ->
-            spans.forEach { (span, size, _) ->
-                val layout = PrayerLayout.forSize(size.first, size.second)
-                val needs = layout.contentHeight(counting = true) + 2 * layout.padV
-                assertTrue("$grid $span gets $layout, needs $needs dp", needs <= size.second)
+        WidgetSpans.all.forEach {
+            val layout = PrayerLayout.forSize(it.width, it.height)
+            val needs = layout.contentHeight(counting = true) + 2 * layout.padV
+            assertTrue("${it.name} gets $layout, needs $needs dp", needs <= it.height)
+        }
+    }
+
+    // What a phone draws: the launcher takes the nearest of the widget's sizes
+    // that fits, and the widget lays out that size.
+    private fun drawn(width: Float, height: Float): PrayerLayout {
+        val fits = PrayerLayout.sizes.filter { it.width.value <= width && it.height.value <= height }
+        val size = fits.minByOrNull {
+            val dx = width - it.width.value
+            val dy = height - it.height.value
+            dx * dx + dy * dy
+        } ?: PrayerLayout.sizes.minBy { it.width.value * it.height.value }
+        return PrayerLayout.forSize(size.width.value, size.height.value)
+    }
+
+    @Test
+    fun `the launcher's choice of size draws the span's layout`() {
+        WidgetSpans.all.forEach {
+            assertEquals("${it.name} ${it.width}x${it.height}", it.layout, drawn(it.width, it.height))
+        }
+    }
+
+    @Test
+    fun `from LARGE's width and height every size draws LARGE`() {
+        for (width in 300..720 step 7) {
+            for (height in 380..820 step 9) {
+                assertEquals("$width x $height", PrayerLayout.LARGE, drawn(width.toFloat(), height.toFloat()))
             }
         }
     }
