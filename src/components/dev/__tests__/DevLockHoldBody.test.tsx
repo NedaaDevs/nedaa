@@ -1,4 +1,4 @@
-import { Platform } from "react-native";
+import { AccessibilityInfo, Platform } from "react-native";
 import { screen, userEvent } from "@testing-library/react-native";
 
 import DevLockHoldBody from "@/components/dev/DevLockHoldBody";
@@ -44,18 +44,23 @@ describe("DevLockHoldBody", () => {
     expect(mockRunner).not.toHaveBeenCalled();
   });
 
-  it("holds once on iOS and refuses a second tap while holding", async () => {
+  it("holds once on iOS, says the state line, and refuses a second tap while holding", async () => {
     jest.replaceProperty(Platform, "OS", PlatformType.IOS);
+    const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
     const user = userEvent.setup();
     await renderWithTheme(<DevLockHoldBody />);
     expect(screen.getByText("State: idle")).toBeOnTheScreen();
+    expect(announce).not.toHaveBeenCalled();
     expect(screen.getByText(/alarm database writes fail/i)).toBeOnTheScreen();
     expect(screen.getByText(/every nedaa\.db call, reads included/i)).toBeOnTheScreen();
     expect(screen.getByText(`Seconds (1-${LOCK_HOLD_MAX_SECONDS})`)).toBeOnTheScreen();
 
     await user.press(screen.getByRole("button", { name: ALARM_LABEL }));
     expect(mockRunner).toHaveBeenCalledWith(LOCK_HOLD_DEFAULT_SECONDS);
-    expect(screen.getByText(/^State: holding since \d\d:\d\d:\d\d$/)).toBeOnTheScreen();
+    const holdingLine = /^State: holding since \d\d:\d\d:\d\d$/;
+    expect(screen.getByText(holdingLine)).toBeOnTheScreen();
+    // VoiceOver hears the same line the screen shows.
+    expect(announce).toHaveBeenCalledWith(expect.stringMatching(holdingLine));
     expect(screen.getByRole("button", { name: PRAYER_LABEL })).toBeDisabled();
 
     await user.press(screen.getByRole("button", { name: PRAYER_LABEL }));
