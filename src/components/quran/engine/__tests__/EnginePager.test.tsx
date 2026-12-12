@@ -283,6 +283,19 @@ describe("EnginePager on an iPad in landscape", () => {
     expect(width * 2 + ENGINE_SPREAD_GUTTER).toBeLessThanOrEqual(IPAD_LANDSCAPE.width);
   });
 
+  it("holds the two pages apart by the gutter, side by side", async () => {
+    await renderPager(41, { frame: IPAD_LANDSCAPE });
+    const row = StyleSheet.flatten(
+      screen.getByTestId(`${ENGINE_PAGER_PART.SPREAD}-21`).props.style
+    ) as { gap?: number; flexDirection?: string };
+    const widthOf = (page: number) =>
+      (StyleSheet.flatten(viewOf(page).props.style) as { width: number }).width;
+    // A row with a gap and room for both never lays one page over the other.
+    expect(row.flexDirection).toBe("row-reverse");
+    expect(row.gap).toBeGreaterThan(0);
+    expect(widthOf(41) + row.gap! + widthOf(42)).toBeLessThanOrEqual(IPAD_LANDSCAPE.width);
+  });
+
   it("keeps the same page when the screen turns or folds", async () => {
     const onPageChange = jest.fn();
     const { rerender } = await renderPager(42, { frame: IPAD_LANDSCAPE, onPageChange });

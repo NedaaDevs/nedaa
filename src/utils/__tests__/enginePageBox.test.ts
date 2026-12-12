@@ -103,9 +103,20 @@ describe("enginePageBox", () => {
     }
   });
 
-  it("fits two 338 pt pages and the 24 pt gutter across a 701 pt fold", () => {
+  it.each(DEVICES.filter((d) => boxFor(d).mode === ReaderLayoutMode.SPREAD))(
+    "keeps the gutter clear between the two pages: $name",
+    (d) => {
+      const { slotWidth, box } = boxFor(d);
+      expect(ENGINE_SPREAD_GUTTER).toBeGreaterThan(0);
+      // Each slot gives up half the gutter, and no page outgrows its slot.
+      expect(slotWidth * 2 + ENGINE_SPREAD_GUTTER).toBe(d.width);
+      expect(box.w).toBeLessThanOrEqual(slotWidth);
+    }
+  );
+
+  it("gives each page of a 701 pt fold its whole slot", () => {
     const { box } = boxFor(DEVICES.find((d) => d.name === "Pixel Fold inner portrait")!);
-    expect(box.w).toBe(338);
+    expect(box.w).toBe(Math.floor((701 - ENGINE_SPREAD_GUTTER) / 2));
     expect(box.w * 2 + ENGINE_SPREAD_GUTTER).toBeLessThanOrEqual(701);
   });
 
@@ -172,7 +183,7 @@ describe("enginePagePlace", () => {
       enginePagePlace({ mode: ReaderLayoutMode.SPREAD, isLarge: true, frame, bottomInset: 20 })
     ).toEqual({
       mode: ReaderLayoutMode.SPREAD,
-      slotWidth: 593,
+      slotWidth: (frame.width - ENGINE_SPREAD_GUTTER) / 2,
       availHeight: 782,
     });
   });
