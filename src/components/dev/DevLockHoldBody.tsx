@@ -1,0 +1,90 @@
+import { useState, useSyncExternalStore } from "react";
+import { Platform, ScrollView } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Text } from "@/components/ui/text";
+import { VStack } from "@/components/ui/vstack";
+import {
+  LOCK_HOLD_ACTION,
+  LOCK_HOLD_DEFAULT_SECONDS,
+  LOCK_HOLD_STATUS,
+  type LockHoldAction,
+} from "@/constants/DevLockHold";
+import { PlatformType } from "@/enums/app";
+import { lockHolder } from "@/services/dev-lock-hold";
+import { describeLockHoldState, parseHoldSeconds } from "@/utils/lockHolder";
+
+const ACTION_COPY: Record<LockHoldAction, { label: string; hint: string }> = {
+  [LOCK_HOLD_ACTION.ALARM_DB]: {
+    label: "Hold alarm DB lock",
+    hint: "Holds a write lock on alarm_state.db, then rolls back",
+  },
+  [LOCK_HOLD_ACTION.PRAYER_DB]: {
+    label: "Hold prayer DB lock",
+    hint: "Holds a write lock on nedaa.db, then rolls back",
+  },
+};
+
+const ACTIONS = Object.values(LOCK_HOLD_ACTION);
+
+// The App Group file-lock kill is iOS only, so Android runs nothing here.
+const DevLockHoldBody = () => {
+  const insets = useSafeAreaInsets();
+  const state = useSyncExternalStore(lockHolder.subscribe, lockHolder.getState);
+  const [secondsText, setSecondsText] = useState(String(LOCK_HOLD_DEFAULT_SECONDS));
+  const seconds = parseHoldSeconds(secondsText);
+  const isIOS = Platform.OS === PlatformType.IOS;
+  const holding = state.status === LOCK_HOLD_STATUS.HOLDING;
+
+  return (
+    <ScrollView
+      contentContainerStyle={{ paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }}>
+      <VStack gap="$4" paddingHorizontal="$4">
+        <Text size="xl" bold accessibilityRole="header">
+          Lock hold
+        </Text>
+        {isIOS ? (
+          <>
+            <Text color="$muted">
+              Tap a hold, then send the app to the background before it ends.
+            </Text>
+            <VStack gap="$2">
+              <Text>Seconds</Text>
+              <Input
+                value={secondsText}
+                onChangeText={setSecondsText}
+                keyboardType="number-pad"
+                invalid={seconds === null}
+                accessibilityLabel="Seconds to hold the lock"
+              />
+            </VStack>
+            {ACTIONS.map((action) => {
+              const disabled = holding || seconds === null;
+              return (
+                <Button
+                  key={action}
+                  disabled={disabled}
+                  accessibilityRole="button"
+                  accessibilityLabel={ACTION_COPY[action].label}
+                  accessibilityHint={ACTION_COPY[action].hint}
+                  accessibilityState={{ disabled }}
+                  onPress={() => {
+                    if (seconds !== null) void lockHolder.hold(action, seconds);
+                  }}>
+                  <Button.Text>{ACTION_COPY[action].label}</Button.Text>
+                </Button>
+              );
+            })}
+            <Text accessibilityLiveRegion="polite">State: {describeLockHoldState(state)}</Text>
+          </>
+        ) : (
+          <Text>iOS only: this kill does not happen on Android, so nothing runs here.</Text>
+        )}
+      </VStack>
+    </ScrollView>
+  );
+};
+
+export default DevLockHoldBody;
