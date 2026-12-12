@@ -19,6 +19,7 @@ import { Pressable } from "@/components/ui/pressable";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { useAppVisibility } from "@/hooks/useAppVisibility";
+import { useNativeSettingSwitch } from "@/hooks/useNativeSettingSwitch";
 import { MessageToast } from "@/components/feedback/MessageToast";
 
 import { refreshWidgets, CONFIRM_TIMEOUT_MS } from "@/services/widgetRefresh";
@@ -44,6 +45,7 @@ import {
   Moon,
   CalendarRange,
   Timer,
+  Globe,
 } from "lucide-react-native";
 
 // Widget module
@@ -56,6 +58,8 @@ import {
   setPersistentNotificationEnabled,
   isShowTimerEnabled,
   setShowTimerEnabled,
+  isAppLanguageEnabled,
+  setAppLanguageEnabled,
   type WidgetType,
 } from "expo-widgets";
 import { PlatformType } from "@/enums/app";
@@ -186,11 +190,13 @@ const WidgetCard = ({
   );
 };
 
-// An Android widget setting: icon, what it does, and its switch.
+// An Android widget setting: icon, what it does, and its switch. The optional
+// note is a condition the setting carries, shown under the description.
 const WidgetSwitchCard = ({
   icon,
   title,
   description,
+  note,
   accessibilityLabel,
   enabled,
   onValueChange,
@@ -198,6 +204,7 @@ const WidgetSwitchCard = ({
   icon: typeof Clock;
   title: string;
   description: string;
+  note?: string;
   accessibilityLabel: string;
   enabled: boolean;
   onValueChange: (value: boolean) => void;
@@ -220,6 +227,11 @@ const WidgetSwitchCard = ({
         <Text size="xs" color="$typographySecondary">
           {description}
         </Text>
+        {note ? (
+          <Text size="xs" color="$typographySecondary" marginTop="$1">
+            {note}
+          </Text>
+        ) : null}
       </VStack>
       <Switch
         value={enabled}
@@ -301,27 +313,18 @@ const WidgetSettings = () => {
     [persistentNotificationEnabled, t]
   );
 
-  const [showTimerEnabled, setShowTimerEnabledState] = useState(true);
-
-  const refreshShowTimerState = useCallback(() => {
+  // Android-only settings: the screen reads them back on focus.
+  const showTimer = useNativeSettingSwitch(true, isShowTimerEnabled, setShowTimerEnabled);
+  const appLanguage = useNativeSettingSwitch(false, isAppLanguageEnabled, setAppLanguageEnabled);
+  const { refresh: refreshShowTimer } = showTimer;
+  const { refresh: refreshAppLanguage } = appLanguage;
+  const refreshNativeSwitches = useCallback(() => {
     if (Platform.OS !== PlatformType.ANDROID) return;
-    setShowTimerEnabledState(isShowTimerEnabled());
-  }, []);
+    refreshShowTimer();
+    refreshAppLanguage();
+  }, [refreshShowTimer, refreshAppLanguage]);
 
-  useFocusEffect(refreshShowTimerState);
-
-  const handleShowTimer = useCallback(
-    async (enabled: boolean) => {
-      const previous = showTimerEnabled;
-      // The helper puts the switch back when the write is refused or fails.
-      const saved = await applySettingToggle(enabled, previous, {
-        setLocalEnabled: setShowTimerEnabledState,
-        setNativeEnabled: setShowTimerEnabled,
-      }).catch(() => false);
-      if (!saved) MessageToast.showError(t("errors.failedToUpdateSettings"));
-    },
-    [showTimerEnabled, t]
-  );
+  useFocusEffect(refreshNativeSwitches);
 
   const handleBatteryOptimization = () => {
     awaitingBatteryGrant.current = true;
@@ -466,6 +469,25 @@ const WidgetSettings = () => {
               />
             )}
 
+            {/* Widget language: the app's or the phone's (Android only) */}
+            {Platform.OS === PlatformType.ANDROID && (
+              <WidgetSwitchCard
+                icon={Globe}
+                title={t("settings.widgets.appLanguage")}
+                description={t("settings.widgets.appLanguageDesc")}
+                // The note covers the language this switch can make differ, and
+                // only while Show Timer is on: off, there is no timer to explain.
+                note={
+                  appLanguage.enabled && showTimer.enabled
+                    ? t("settings.widgets.appLanguageTimerNote")
+                    : undefined
+                }
+                accessibilityLabel={t("settings.widgets.appLanguage")}
+                enabled={appLanguage.enabled}
+                onValueChange={appLanguage.onValueChange}
+              />
+            )}
+
             {/* Prayer widget countdown (Android only) */}
             {Platform.OS === PlatformType.ANDROID && (
               <WidgetSwitchCard
@@ -473,8 +495,8 @@ const WidgetSettings = () => {
                 title={t("settings.widgets.showTimer")}
                 description={t("settings.widgets.showTimerDesc")}
                 accessibilityLabel={t("settings.widgets.showTimer")}
-                enabled={showTimerEnabled}
-                onValueChange={handleShowTimer}
+                enabled={showTimer.enabled}
+                onValueChange={showTimer.onValueChange}
               />
             )}
 
