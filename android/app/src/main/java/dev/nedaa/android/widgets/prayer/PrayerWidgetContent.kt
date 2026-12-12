@@ -368,9 +368,9 @@ private fun FollowerLine(followers: List<PrayerData>, clock: WidgetClock, modifi
 }
 
 /** Arc bitmap size in dp; the box fits it whole, never stretched. */
-private class BowlSize(val widthDp: Float, val heightDp: Float)
+internal class BowlSize(val widthDp: Float, val heightDp: Float)
 
-private val LARGE_BOWL = BowlSize(321f, 100f)
+internal val LARGE_BOWL = BowlSize(321f, 100f)
 
 @Composable
 private fun Bowl(rows: PrayerRows, size: BowlSize, modifier: GlanceModifier) {
