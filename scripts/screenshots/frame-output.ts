@@ -1,6 +1,7 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { ScreenshotTheme } from "@/constants/Screenshot";
+import { splitList } from "./cli.ts";
 import { isFilm, shotFile, shotsByTheme, type Shot } from "./shots.ts";
 
 /** One framed device to write: the raw it frames and its file name. */
@@ -25,8 +26,22 @@ export const frameOutDir = (flag: string | undefined, fallback: string): string 
   return path.resolve(dir);
 };
 
+// The stills `--only` names, or undefined when it is not given.
+export const frameShotIds = (flag: string | undefined): string[] | undefined => {
+  if (flag === undefined) return undefined;
+  const ids = splitList(flag);
+  if (ids.length === 0) throw new Error("--only names nothing");
+  return ids;
+};
+
+// Every job whose raw is not on disk, in job order.
+export const missingRaws = (
+  jobs: readonly FrameJob[],
+  exists: (raw: string) => boolean = existsSync
+): string[] => jobs.filter((job) => !exists(job.raw)).map((job) => job.raw);
+
 // Renders each job into `outDir` and nowhere else; returns the files written.
-// Every name is checked before the first render.
+// Every name is checked before the first render: inside `outDir`, and unique.
 export const writeFrames = async (
   jobs: readonly FrameJob[],
   outDir: string,
@@ -39,6 +54,8 @@ export const writeFrames = async (
     }
     return out;
   });
+  const twice = outs.find((out, i) => outs.indexOf(out) !== i);
+  if (twice) throw new Error(`Two frames would be ${path.basename(twice)}`);
   const written: string[] = [];
   for (const [i, job] of jobs.entries()) {
     const buf = await render(job.raw);

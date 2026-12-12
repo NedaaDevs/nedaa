@@ -54,7 +54,14 @@ import {
   type ScreenKey,
   type Skipped,
 } from "./screenshot-plan.ts";
-import { frameName, frameOutDir, shotFrameJobs, writeFrames } from "./frame-output.ts";
+import {
+  frameName,
+  frameOutDir,
+  frameShotIds,
+  missingRaws,
+  shotFrameJobs,
+  writeFrames,
+} from "./frame-output.ts";
 import { sweepStale } from "./store-output.ts";
 import { findTargets, startTarget } from "./targets.ts";
 
@@ -599,10 +606,11 @@ const screenFrameJobs = (sel: Selection) =>
 // screens' raws, or the named stills from the shots command.
 const runFrame = async (sel: Selection, outDir: string, only: readonly string[] | undefined) => {
   const jobs = only ? shotFrameJobs(parseShots(SHOTS), only, sel, RAW_DIR) : screenFrameJobs(sel);
-  const missing = jobs.find((job) => !existsSync(job.raw));
-  if (missing) {
+  const missing = missingRaws(jobs);
+  if (missing.length > 0) {
     const capture = only ? "shots --only" : "raw";
-    throw new Error(`Missing raw ${relative(missing.raw)}. Capture it with ${capture} first.`);
+    const list = missing.map((raw) => `  ${relative(raw)}`).join("\n");
+    throw new Error(`Missing ${missing.length} raw(s); capture with ${capture} first:\n${list}`);
   }
   const render = (raw: string) => renderFrame(readFileSync(raw), sel.platform);
   for (const out of await writeFrames(jobs, outDir, render)) console.log(`[frame] → ${out}`);
@@ -699,7 +707,7 @@ Flags (each list takes a comma list or "all"):
   --ready-timeout=<seconds>      how long each capture waits for the app (default ${READY_TIMEOUT_MS / 1000})
   --only=<ids>                   shots: the shot ids to take (default every shot);
                                  frame: frame those stills, in place of --screens
-  --out=<absolute folder>        frame: where the frames go (default ../website)`;
+  --out=<absolute folder>        frame: where the frames go (default ${path.relative(PROJECT_ROOT, WEBSITE_DIR)})`;
 
 const DEFAULT_LOCALES: Record<Command, readonly Locale[]> = {
   [COMMAND.LIST]: LOCALES,
@@ -777,7 +785,7 @@ const main = async () => {
     else if (command === COMMAND.RAW) await runRaw(sel);
     else if (command === COMMAND.COMPOSE) await runCompose(sel);
     else if (command === COMMAND.FRAME) {
-      const only = flags.only === undefined ? undefined : splitList(flags.only);
+      const only = frameShotIds(flags.only);
       await runFrame(sel, frameOutDir(flags.out, WEBSITE_DIR), only);
     } else if (command === COMMAND.SHOTS) {
       await runShots(sel, flags.only === undefined ? undefined : splitList(flags.only));

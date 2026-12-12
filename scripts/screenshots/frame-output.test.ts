@@ -2,8 +2,22 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { frameName, frameOutDir, shotFrameJobs, writeFrames } from "./frame-output.ts";
+import { SCREENSHOT_THEMES } from "@/constants/Screenshot";
+import { AppLocale } from "@/enums/app";
+import { PLATFORM } from "./devices.ts";
+import {
+  frameName,
+  frameOutDir,
+  frameShotIds,
+  missingRaws,
+  shotFrameJobs,
+  writeFrames,
+} from "./frame-output.ts";
 import { SHOTS, parseShots } from "./shots.ts";
+
+const [LIGHT, DARK] = SCREENSHOT_THEMES;
+const IOS = PLATFORM.IOS;
+const { EN, AR } = AppLocale;
 
 const tmpDirs: string[] = [];
 afterEach(() => {
@@ -18,7 +32,7 @@ const workDir = () => {
   return dir;
 };
 
-const JOB = { screen: "prayer-times", platform: "ios", locale: "en", theme: "light" };
+const JOB = { screen: "prayer-times", platform: IOS, locale: EN, theme: LIGHT };
 const render = async (raw: string) => Buffer.from(`framed ${raw}`);
 
 describe("frameOutDir", () => {
@@ -35,19 +49,48 @@ describe("frameOutDir", () => {
   });
 });
 
+describe("frameShotIds", () => {
+  test("is undefined when --only is not given", () => {
+    expect(frameShotIds(undefined)).toBeUndefined();
+  });
+
+  test("splits the named ids", () => {
+    expect(frameShotIds("website-alarm-math, website-prayer-times")).toEqual([
+      "website-alarm-math",
+      "website-prayer-times",
+    ]);
+  });
+
+  test.each(["", ",", " , "])("refuses %p, which names nothing", (flag) => {
+    expect(() => frameShotIds(flag)).toThrow("--only names nothing");
+  });
+});
+
+describe("missingRaws", () => {
+  test("lists every missing raw, not only the first", () => {
+    const jobs = ["/raws/a.png", "/raws/b.png", "/raws/c.png"].map((raw) => ({
+      raw,
+      name: path.basename(raw),
+    }));
+    const onDisk = new Set(["/raws/b.png"]);
+
+    expect(missingRaws(jobs, (raw) => onDisk.has(raw))).toEqual(["/raws/a.png", "/raws/c.png"]);
+  });
+});
+
 describe("writeFrames", () => {
   test("writes every frame into the named folder", async () => {
     const out = path.join(workDir(), "marketing", "frames");
     const jobs = [
       { raw: "/raws/a.png", name: frameName(JOB) },
-      { raw: "/raws/b.png", name: frameName({ ...JOB, theme: "dark" }) },
+      { raw: "/raws/b.png", name: frameName({ ...JOB, theme: DARK }) },
     ];
 
     const written = await writeFrames(jobs, out, render);
 
     expect(readdirSync(out).sort()).toEqual([
-      "frame-prayer-times-ios-en-dark.png",
-      "frame-prayer-times-ios-en-light.png",
+      `frame-prayer-times-${IOS}-${EN}-${DARK}.png`,
+      `frame-prayer-times-${IOS}-${EN}-${LIGHT}.png`,
     ]);
     expect(written).toEqual(jobs.map((job) => path.join(out, job.name)));
   });
@@ -74,51 +117,56 @@ describe("writeFrames", () => {
     expect(existsSync(out)).toBe(false);
     expect(readdirSync(path.join(parent, "website"))).toEqual([]);
   });
+
+  test("refuses two frames with one name, before writing any", async () => {
+    const out = path.join(workDir(), "frames");
+    const jobs = [
+      { raw: "/raws/iphone-6.9/a.png", name: frameName(JOB) },
+      { raw: "/raws/iphone-6.5/a.png", name: frameName(JOB) },
+    ];
+
+    await expect(writeFrames(jobs, out, render)).rejects.toThrow(
+      `Two frames would be ${frameName(JOB)}`
+    );
+    expect(existsSync(out)).toBe(false);
+  });
 });
 
 describe("shotFrameJobs", () => {
   const ALL = parseShots(SHOTS);
-  const WHERE = { platform: "ios", devices: ["iphone-6.9"], locales: ["en", "ar"] };
+  const WHERE = { platform: IOS, devices: ["iphone-6.9"], locales: [EN, AR] };
+  const SHOT = "website-prayer-times";
 
   test("frames a shot's own raws, in each locale and theme", () => {
-    const jobs = shotFrameJobs(
-      ALL,
-      ["website-prayer-times"],
-      { ...WHERE, themes: ["light"] },
-      "/raw"
-    );
+    const jobs = shotFrameJobs(ALL, [SHOT], { ...WHERE, themes: [LIGHT] }, "/raw");
 
-    expect(jobs).toEqual([
-      {
-        raw: "/raw/ios/en/light/iphone-6.9/website-prayer-times.png",
-        name: "frame-website-prayer-times-ios-en-light.png",
-      },
-      {
-        raw: "/raw/ios/ar/light/iphone-6.9/website-prayer-times.png",
-        name: "frame-website-prayer-times-ios-ar-light.png",
-      },
-    ]);
+    expect(jobs).toEqual(
+      [EN, AR].map((locale) => ({
+        raw: path.join("/raw", IOS, locale, LIGHT, "iphone-6.9", `${SHOT}.png`),
+        name: `frame-${SHOT}-${IOS}-${locale}-${LIGHT}.png`,
+      }))
+    );
   });
 
   test("keeps a pinned shot in its own theme", () => {
-    const pinned = parseShots([{ id: "dark-only", screen: "qibla", seed: "s", theme: "dark" }]);
-    const jobs = shotFrameJobs(pinned, ["dark-only"], { ...WHERE, themes: ["light"] }, "/raw");
+    const pinned = parseShots([{ id: "dark-only", screen: "qibla", seed: "s", theme: DARK }]);
+    const jobs = shotFrameJobs(pinned, ["dark-only"], { ...WHERE, themes: [LIGHT] }, "/raw");
 
     expect(jobs.map((job) => job.name)).toEqual([
-      "frame-dark-only-ios-en-dark.png",
-      "frame-dark-only-ios-ar-dark.png",
+      `frame-dark-only-${IOS}-${EN}-${DARK}.png`,
+      `frame-dark-only-${IOS}-${AR}-${DARK}.png`,
     ]);
   });
 
   test("refuses an id no shot has", () => {
     expect(() =>
-      shotFrameJobs(ALL, ["website-nothing"], { ...WHERE, themes: ["light"] }, "/raw")
+      shotFrameJobs(ALL, ["website-nothing"], { ...WHERE, themes: [LIGHT] }, "/raw")
     ).toThrow("Unknown shot: website-nothing");
   });
 
   test("refuses a film", () => {
     expect(() =>
-      shotFrameJobs(ALL, ["prayer-countdown"], { ...WHERE, themes: ["light"] }, "/raw")
+      shotFrameJobs(ALL, ["prayer-countdown"], { ...WHERE, themes: [LIGHT] }, "/raw")
     ).toThrow("film");
   });
 });
