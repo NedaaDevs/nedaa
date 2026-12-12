@@ -194,7 +194,10 @@ describe("describeLockHoldState", () => {
         error: "disk I/O error",
         stuck: true,
       })
-    ).toBe("prayer DB still locked: rollback failed at 09:06:07, relaunch the app");
+    ).toBe(
+      "prayer DB still locked: rollback failed at 09:06:07, relaunch the app; " +
+        "writes since then are lost"
+    );
   });
 });
 

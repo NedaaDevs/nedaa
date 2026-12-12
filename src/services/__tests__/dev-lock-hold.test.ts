@@ -47,11 +47,14 @@ describe("holdPrayerDbWriteLock", () => {
   // Closing would drop writes queued during the hold that resolved as saved.
   it("fails as stuck and leaves the connection open when the rollback fails", async () => {
     mockExec.mockResolvedValueOnce().mockRejectedValueOnce(new Error("disk I/O error"));
-    const held = holdPrayerDbWriteLock(1).catch((error: unknown) => error);
+    const held = holdPrayerDbWriteLock(1);
+    const failed = expect(held).rejects.toBeInstanceOf(LockHoldStuckError);
+    const named = expect(held).rejects.toMatchObject({
+      message: expect.stringContaining("disk I/O error"),
+    });
     await jest.advanceTimersByTimeAsync(1_000);
-    const error = await held;
-    expect(error).toBeInstanceOf(LockHoldStuckError);
-    expect((error as LockHoldStuckError).message).toContain("disk I/O error");
+    await failed;
+    await named;
     expect(mockExec.mock.calls).toEqual([[BEGIN], [ROLLBACK]]);
     expect(mockClose).not.toHaveBeenCalled();
   });

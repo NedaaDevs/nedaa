@@ -1,7 +1,10 @@
 import { AccessibilityInfo, Platform } from "react-native";
-import { screen, userEvent } from "@testing-library/react-native";
+import { act, screen, userEvent } from "@testing-library/react-native";
 
-import DevLockHoldBody, { LOCK_HOLD_ACTION_COPY } from "@/components/dev/DevLockHoldBody";
+import DevLockHoldBody, {
+  LOCK_HOLD_ACTION_COPY,
+  LOCK_HOLD_STUCK_HINT,
+} from "@/components/dev/DevLockHoldBody";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import {
   LOCK_HOLD_ACTION,
@@ -101,17 +104,31 @@ describe("DevLockHoldBody", () => {
     expect(mockRunner).toHaveBeenCalledTimes(1);
   });
 
-  it("says a stuck prayer DB plainly and refuses to hold it again", async () => {
+  it("keeps saying a stuck prayer DB after a later alarm hold", async () => {
     jest.replaceProperty(Platform, "OS", PlatformType.IOS);
     mockRunner.mockRejectedValueOnce(new LockHoldStuckError(new Error("disk I/O error")));
     const user = userEvent.setup();
     await renderWithTheme(<DevLockHoldBody />);
+    const stuckLine = "prayer DB still locked: relaunch the app; writes since then are lost";
 
     await user.press(screen.getByRole("button", { name: PRAYER_LABEL }));
     expect(
-      screen.getByText(/^State: prayer DB still locked: rollback failed at/)
+      screen.getByText(/^State: prayer DB still locked: rollback failed at .*are lost$/)
     ).toBeOnTheScreen();
+    expect(screen.getByText(stuckLine)).toBeOnTheScreen();
+    const prayer = screen.getByRole("button", { name: PRAYER_LABEL });
+    expect(prayer).toBeDisabled();
+    expect(prayer.props.accessibilityHint).toBe(LOCK_HOLD_STUCK_HINT);
+
+    await user.press(screen.getByRole("button", { name: ALARM_LABEL }));
+    await act(async () => {
+      mockRelease?.();
+    });
+    expect(screen.getByText(/^State: alarm DB released at/)).toBeOnTheScreen();
+    expect(screen.getByText(stuckLine)).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: PRAYER_LABEL })).toBeDisabled();
-    expect(screen.getByRole("button", { name: ALARM_LABEL })).toBeEnabled();
+    expect(screen.getByRole("button", { name: ALARM_LABEL }).props.accessibilityHint).toBe(
+      LOCK_HOLD_ACTION_COPY[LOCK_HOLD_ACTION.ALARM_DB].hint
+    );
   });
 });
