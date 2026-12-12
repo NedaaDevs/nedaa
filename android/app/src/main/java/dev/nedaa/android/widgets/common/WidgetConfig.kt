@@ -121,13 +121,13 @@ data class WidgetConfig(
         internal fun chosenLocale(phone: Locale, appLanguage: String?, useApp: Boolean): Locale =
             appLanguage?.takeIf { useApp && it.isNotEmpty() }?.let(Locale::forLanguageTag) ?: phone
 
-        // The completeness marker as [locale]'s resources resolve it.
-        private fun markerIn(context: Context, locale: Locale): String {
+        // The completeness marker as [wanted]'s resources resolve it.
+        private fun markerIn(context: Context, wanted: Locale): String {
             val current = context.resources.configuration
-            if (current.locales.size() > 0 && sameLanguage(current.locales[0], locale)) {
+            if (current.locales.size() > 0 && sameLanguage(current.locales[0], wanted)) {
                 return context.getString(R.string.widget_strings_language)
             }
-            val config = Configuration(current).apply { setLocale(locale) }
+            val config = Configuration(current).apply { setLocale(wanted) }
             return context.createConfigurationContext(config).getString(R.string.widget_strings_language)
         }
 
