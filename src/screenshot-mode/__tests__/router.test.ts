@@ -1,6 +1,6 @@
+import { recordApplied } from "@/screenshot-mode/__tests__/fixtures/recordApplied";
 import { installScreenshotRouter } from "@/screenshot-mode/router";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
-import { useProviderSettingsStore } from "@/stores/providerSettings";
 import { useScreenshotStore } from "@/stores/screenshotStore";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 
@@ -15,12 +15,6 @@ jest.mock("expo-linking", () => ({
 }));
 
 // The shot loads its city's day first; here only that a day is there counts.
-
-// The fetch records what the API applied; here, the settings it was asked for.
-const recordApplied = () => {
-  const asked = useProviderSettingsStore.getState().getCurrentSettings();
-  useProviderSettingsStore.setState({ inEffect: asked ?? null });
-};
 const loadDay = async () => {
   usePrayerTimesStore.setState({ todayTimings: { date: 20260513 } as DayPrayerTimes });
   recordApplied();

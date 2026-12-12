@@ -171,10 +171,15 @@ const namedNextAt = (moment: number) => {
 
 /**
  * Applies the place's method and Asr school, whatever the device saved.
- * The capture device keeps them after the shot.
+ * The capture device keeps them after the shot. A change counts as a move,
+ * so a load begun under the old settings is dropped at its next guard.
  */
 const calculateAsPlace = (place: ScreenshotPlace) => {
   const { method, school } = SCREENSHOT_PLACES[place].calc;
+  const held = useProviderSettingsStore.getState().getCurrentSettings();
+  if (held?.method !== method || held.madhab !== school) {
+    useLocationStore.setState((state) => ({ placeRevision: state.placeRevision + 1 }));
+  }
   useProviderSettingsStore.setState((state) => ({
     allSettings: {
       ...state.allSettings,
@@ -235,6 +240,12 @@ const open = (link: ScreenshotDeepLink, payload: unknown, clock: string) => {
   // mount. The marker is keyed by screen+locale so the Maestro flow waits for
   // *this* capture specifically, even across an in-place navigation.
   settleTimer = setTimeout(() => {
+    // A load begun before the shot may have stored since the first check.
+    const wrongCalc = loadedFor === undefined ? undefined : calcMismatch(loadedFor);
+    if (wrongCalc !== undefined) {
+      failLink(link, wrongCalc);
+      return;
+    }
     useScreenshotStore.getState().setShot({
       screen: link.screen,
       locale: link.locale,
@@ -292,9 +303,18 @@ const savedSettingsLoaded = (): Promise<void> => {
  */
 const failShot = (url: string | null | undefined, error: unknown) => {
   const message = error instanceof Error ? error.message : String(error);
-  console.error(`[screenshot] ${message}`);
   const link = url ? parseScreenshotDeepLink(url) : null;
-  if (link?.shot === undefined) return;
+  if (link === null) {
+    console.error(`[screenshot] ${message}`);
+    return;
+  }
+  failLink(link, message);
+};
+
+/** Fails a parsed link's shot where the capture tool reads it. */
+const failLink = (link: ScreenshotDeepLink, message: string) => {
+  console.error(`[screenshot] ${message}`);
+  if (link.shot === undefined) return;
   announceScreenshotReady({
     token: link.shot,
     screen: link.screen,
@@ -306,7 +326,7 @@ const failShot = (url: string | null | undefined, error: unknown) => {
 
 /**
  * Names how the stored times' method or school differs from the place's, as
- * the API reported what it applied. A failed refetch keeps an earlier fetch's.
+ * the API reported what it applied: it can apply other settings than asked.
  */
 const calcMismatch = (place: ScreenshotPlace): string | undefined => {
   const applied = useProviderSettingsStore.getState().inEffect;

@@ -12,6 +12,7 @@ import { AppLocale } from "@/enums/app";
 import { announceScreenshotReady } from "@/screenshot-mode/announceScreenshotReady";
 import { SCREENSHOT_NOW_MS, pinScreenshotMoment, screenshotNow } from "@/screenshot-mode/clock";
 import { parseScreenshotDeepLink } from "@/screenshot-mode/parseScreenshotDeepLink";
+import { recordApplied } from "@/screenshot-mode/__tests__/fixtures/recordApplied";
 import { SETTLE_MS, installScreenshotRouter } from "@/screenshot-mode/router";
 import { SCREENSHOT_SCENARIOS } from "@/screenshot-mode/scenarios";
 import { RANG_FOR_MS } from "@/screenshot-mode/seedRingingAlarm";
@@ -20,7 +21,6 @@ import { iosStatusTime } from "@/screenshot-mode/statusClock";
 import { useAlarmStore } from "@/stores/alarm";
 import { useLocationStore } from "@/stores/location";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
-import { useProviderSettingsStore } from "@/stores/providerSettings";
 import { useScreenshotStore } from "@/stores/screenshotStore";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 
@@ -206,11 +206,6 @@ const contentTime = () => {
   return formatInTimeZone(now, timezone, "HH:mm");
 };
 
-// The fetch records what the API applied; here, the settings it was asked for.
-const recordApplied = () => {
-  const asked = useProviderSettingsStore.getState().getCurrentSettings();
-  useProviderSettingsStore.setState({ inEffect: asked ?? null });
-};
 beforeEach(() => {
   jest.useFakeTimers();
   usePrayerTimesStore.setState({

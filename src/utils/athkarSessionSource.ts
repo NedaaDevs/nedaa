@@ -14,7 +14,10 @@ export const DAILY_SOURCE: SessionSource = { kind: SESSION_SOURCE.DAILY };
 const collectionId = (source: CollectionSource): number =>
   source.kind === SESSION_SOURCE.HISN ? source.categoryId : source.groupId;
 
-const withCollection = (pathname: string, source: CollectionSource): Href => ({
+// The screens that open on a collection.
+type CollectionPathname = typeof BACK_DESTINATION.ATHKAR_COLLECTION.href | typeof ATHKAR_FOCUS_HREF;
+
+const withCollection = (pathname: CollectionPathname, source: CollectionSource): Href => ({
   pathname,
   params: { [COLLECTION_PARAM.SOURCE]: source.kind, [COLLECTION_PARAM.ID]: collectionId(source) },
 });
