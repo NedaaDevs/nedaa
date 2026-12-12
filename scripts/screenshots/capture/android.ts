@@ -58,8 +58,8 @@ const NIGHT_FOR: Record<Theme, NightMode> = { light: NIGHT.NO, dark: NIGHT.YES }
 // A release build polls the view tree for the token's marker and reads its
 // log for the router's line; once the marker shows, for the ready line.
 const POLL_MS = 500;
-// The wait after the demo clock broadcast, for SystemUI to redraw it
-// before the screencap.
+// The wait after the demo clock broadcast, for SystemUI to redraw it before
+// the screencap: a fixed cost after the budget, which the broadcast keeps to.
 const CLOCK_SETTLE_MS = 250;
 // A release build's view can show ready before its ready line is read.
 const VIEW_ONLY = "view-only";
@@ -256,8 +256,9 @@ export const createAndroidDriver = ({
     if (app.build === BUILD.DEBUG) {
       return lineOf(await readLog(serial, pid, budget), request.token, undefined);
     }
-    // Hermes builds skip terser, so the router's line reaches logcat; with
-    // no line, the frame rule decides at the deadline.
+    // Hermes release bundles are built with --minify false, so metro's terser
+    // keeps console.log (release-bundle.test.ts); with no router line, the
+    // frame rule decides at the deadline.
     if (app.routerOn === undefined) {
       app.routerOn = parseRouterMode(await readLog(serial, pid, budget));
       if (app.routerOn === false) {
@@ -413,7 +414,11 @@ export const createAndroidDriver = ({
         // Each poll's read replaces what an earlier one missed.
         missed = ready === VIEW_ONLY || ready === UNREADABLE ? ready : undefined;
         if (typeof ready === "object" && now() <= deadline) {
-          await adb.run(target.serial, ADB.demoClock(clockOf(ready, shot)));
+          const setClock = ADB.demoClock(clockOf(ready, shot));
+          await adb.run(target.serial, setClock, timeLeft(deadline));
+          if (now() > deadline) {
+            throw new Error(`${shot} set its status-bar clock after ${timeoutMs} ms`);
+          }
           await sleep(CLOCK_SETTLE_MS);
           return;
         }

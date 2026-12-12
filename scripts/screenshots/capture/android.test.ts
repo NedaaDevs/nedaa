@@ -659,6 +659,43 @@ describe("waitUntilReady within its budget", () => {
     await driver.waitUntilReady(TARGET, REQUEST, 1_000);
   });
 
+  test("gives the clock broadcast only the time the wait has left", async () => {
+    const clock = fakeClock();
+    const { driver, limits } = driverWith(
+      {
+        [line(ADB.jsLog("4242"))]: READY_LINE,
+        [line(ADB.dumpViews)]: () => {
+          clock.advance(900);
+          return TOKEN_VIEW;
+        },
+      },
+      undefined,
+      clock
+    );
+    await driver.waitUntilReady(TARGET, REQUEST, 1_000);
+    const setClock = limits.find((l) => l.line === line(ADB.demoClock(SHOT_CLOCK)));
+    expect(setClock?.timeoutMs).toBe(100);
+  });
+
+  test("fails when the clock broadcast ends after the deadline", async () => {
+    const clock = fakeClock();
+    const { driver } = driverWith(
+      {
+        [line(ADB.jsLog("4242"))]: READY_LINE,
+        [line(ADB.dumpViews)]: TOKEN_VIEW,
+        [line(ADB.demoClock(SHOT_CLOCK))]: () => {
+          clock.advance(5_000);
+          return "";
+        },
+      },
+      undefined,
+      clock
+    );
+    await expect(driver.waitUntilReady(TARGET, REQUEST, 1_000)).rejects.toThrow(
+      "qibla (ar, token t1) set its status-bar clock after 1000 ms"
+    );
+  });
+
   test("gives each read no more time than the wait has left", async () => {
     const { driver, limits } = driverWith({
       [line(ADB.jsLog("4242"))]:
@@ -667,7 +704,7 @@ describe("waitUntilReady within its budget", () => {
     });
     await driver.waitUntilReady(TARGET, REQUEST, 1_000);
     const reads = limits.filter((l) => l.line !== line(ADB.packageInfo));
-    expect(reads.map((l) => l.timeoutMs)).toEqual([1_000, 1_000, 1_000, 500, 500, 500, undefined]);
+    expect(reads.map((l) => l.timeoutMs)).toEqual([1_000, 1_000, 1_000, 500, 500, 500, 500]);
   });
 });
 
