@@ -277,24 +277,30 @@ describe("EnginePager on an iPad in landscape", () => {
     expect(onPageChange).toHaveBeenLastCalledWith(41);
   });
 
-  it("fits both pages and the gutter across the screen", async () => {
-    await renderPager(41, { frame: IPAD_LANDSCAPE });
-    const { width } = StyleSheet.flatten(viewOf(41).props.style) as { width: number };
-    expect(width * 2 + ENGINE_SPREAD_GUTTER).toBeLessThanOrEqual(IPAD_LANDSCAPE.width);
-  });
-
-  it("holds the two pages apart by the gutter, side by side", async () => {
-    await renderPager(41, { frame: IPAD_LANDSCAPE });
-    const row = StyleSheet.flatten(
-      screen.getByTestId(`${ENGINE_PAGER_PART.SPREAD}-21`).props.style
-    ) as { gap?: number; flexDirection?: string };
-    const widthOf = (page: number) =>
-      (StyleSheet.flatten(viewOf(page).props.style) as { width: number }).width;
-    // A row with a gap and room for both never lays one page over the other.
-    expect(row.flexDirection).toBe("row-reverse");
-    expect(row.gap).toBeGreaterThan(0);
-    expect(widthOf(41) + row.gap! + widthOf(42)).toBeLessThanOrEqual(IPAD_LANDSCAPE.width);
-  });
+  // LARGER fills each slot, so its pages and the gap span the screen exactly.
+  it.each([EnginePageSize.WHOLE, EnginePageSize.LARGER])(
+    "holds the two pages apart by the gutter, inside the screen: %s",
+    async (pageSize) => {
+      await renderPager(41, { frame: IPAD_LANDSCAPE, pageSize });
+      // The nearest host view that holds both pages lays them out.
+      const ancestors = (el: ReturnType<typeof viewOf>) => {
+        const up: ReturnType<typeof viewOf>[] = [];
+        for (let at = el.parent; at; at = at.parent) if (typeof at.type === "string") up.push(at);
+        return up;
+      };
+      const above41 = ancestors(viewOf(41));
+      const holder = ancestors(viewOf(42)).find((el) => above41.includes(el))!;
+      const row = StyleSheet.flatten(holder.props.style) as {
+        gap?: number;
+        flexDirection?: string;
+      };
+      const widthOf = (page: number) =>
+        (StyleSheet.flatten(viewOf(page).props.style) as { width: number }).width;
+      expect(row.flexDirection).toBe("row-reverse");
+      expect(row.gap).toBeGreaterThan(0);
+      expect(widthOf(41) + row.gap! + widthOf(42)).toBeLessThanOrEqual(IPAD_LANDSCAPE.width);
+    }
+  );
 
   it("keeps the same page when the screen turns or folds", async () => {
     const onPageChange = jest.fn();
