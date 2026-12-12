@@ -35,14 +35,8 @@ internal data class HijriWidgetData(
     val phase: SkyPhase,
 ) {
     /** The day and month, and the year when the label ends in one. */
-    val dayMonth: String get() = split().first
-    val year: String? get() = split().second
-
-    private fun split(): Pair<String, String?> {
-        val cut = label.trim().lastIndexOf(' ')
-        val tail = if (cut > 0) label.trim().substring(cut + 1) else ""
-        return if (tail.any { it.isDigit() }) label.trim().substring(0, cut) to tail else label.trim() to null
-    }
+    val dayMonth: String get() = splitHijriYear(label).first
+    val year: String? get() = splitHijriYear(label).second
 
     /** The small layouts lead with Ramadan, then the nearest others. */
     fun headlines(count: Int): List<Occasion> {
@@ -51,13 +45,26 @@ internal data class HijriWidgetData(
     }
 }
 
+// The label's words part at any space, a no-break space included; a word's
+// digits are read past the bidi marks a right-to-left label carries.
+private fun digitsOf(word: String): String = word.filter { Character.getType(it) != Character.FORMAT.toInt() }
+
 /** "2 Rajab 1448" as its day and the rest; null without a leading day. */
 internal fun splitHijriDay(label: String): Pair<String, String>? {
     val trimmed = label.trim()
-    val cut = trimmed.indexOf(' ')
+    val cut = trimmed.indexOfFirst { it.isWhitespace() }
     if (cut <= 0) return null
-    val day = trimmed.substring(0, cut)
-    return if (day.all { it.isDigit() }) day to trimmed.substring(cut + 1).trim() else null
+    val day = digitsOf(trimmed.substring(0, cut))
+    if (day.isEmpty() || !day.all { it.isDigit() }) return null
+    return day to trimmed.substring(cut + 1).trim()
+}
+
+/** "2 Rajab 1448" as its day and month, and the year when it ends in one. */
+internal fun splitHijriYear(label: String): Pair<String, String?> {
+    val trimmed = label.trim()
+    val cut = trimmed.indexOfLast { it.isWhitespace() }
+    val tail = if (cut > 0) trimmed.substring(cut + 1) else ""
+    return if (digitsOf(tail).any { it.isDigit() }) trimmed.substring(0, cut).trim() to tail else trimmed to null
 }
 
 @Composable

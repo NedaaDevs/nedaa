@@ -45,10 +45,8 @@ internal class PrayerBowl(
     fun track(): Bitmap {
         val (bitmap, canvas) = canvas()
         val arc = Path().apply {
-            with(BowlGeometry) {
-                moveTo(x(P0X), y(P0Y))
-                quadTo(x(P1X), y(P1Y), x(P2X), y(P2Y))
-            }
+            moveTo(x(BowlGeometry.P0X), y(BowlGeometry.P0Y))
+            quadTo(x(BowlGeometry.P1X), y(BowlGeometry.P1Y), x(BowlGeometry.P2X), y(BowlGeometry.P2Y))
         }
         canvas.drawPath(arc, stroke(2f, TRACK_ALPHA))
         val ground = y(BowlGeometry.GROUND_Y)
@@ -79,7 +77,7 @@ internal class PrayerBowl(
         }
         canvas.drawPath(done, stroke(2.4f, OPAQUE))
         canvas.drawCircle(x(sunX), y(sunY), geometry.glow, fill(GLOW_ALPHA))
-        canvas.drawCircle(x(sunX), y(sunY), BowlGeometry.SUN_RADIUS * scale, fill(OPAQUE))
+        canvas.drawCircle(x(sunX), y(sunY), geometry.sun, fill(OPAQUE))
         return bitmap
     }
 
@@ -109,10 +107,13 @@ internal class BowlGeometry(
     scale: Float,
     private val rtl: Boolean,
 ) {
-    /** The glow's radius in px. */
+    /** The glow's and the sun's radius in px. */
     val glow = GLOW_RADIUS * scale
-    private val sx = (width - 2 * glow) / (P2X - P0X)
-    private val sy = (height - 2 * glow) / (P0Y - PEAK_Y)
+    val sun = SUN_RADIUS * scale
+
+    // A bitmap under two glows wide or tall flattens the arc rather than flip it.
+    private val sx = ((width - 2 * glow) / (P2X - P0X)).coerceAtLeast(0f)
+    private val sy = ((height - 2 * glow) / (P0Y - PEAK_Y)).coerceAtLeast(0f)
 
     fun x(v: Float): Float {
         val px = glow + (v - P0X) * sx

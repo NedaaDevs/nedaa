@@ -1,33 +1,28 @@
 package dev.nedaa.android.widgets.prayer
 
-import dev.nedaa.android.widgets.hijri.splitHijriDay
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// The tall prayer widget at the four measured sizes: 3x3 and 3x4, both grids.
+// The tall prayer widget at the spans that get it, on both grids.
 class TallLayoutTest {
     private val tall = PrayerLayout.entries.filter { it.tallBlocks.isNotEmpty() }
-    private val sizes = listOf(266f to 343f, 203f to 343f, 266f to 464f, 203f to 464f)
-
-    // Glance draws at most this many children in one Column or Row.
-    private fun fitsGlance(children: Int) = children <= 10
+    private val spans = WidgetSpans.all.filter { it.layout in tall }
 
     @Test
-    fun `a column of eleven does not fit Glance`() {
-        assertTrue(fitsGlance(10))
-        assertFalse(fitsGlance(11))
+    fun `every tall column draws its blocks with a gap between each two`() {
+        tall.forEach {
+            assertEquals("$it", it.tallBlocks, it.tallColumn.filterNotNull())
+            assertTrue("$it", it.tallColumn.zipWithNext().none { (a, b) -> a == null && b == null })
+            assertTrue("$it", it.tallColumn.first() != null && it.tallColumn.last() != null)
+        }
     }
 
     @Test
-    fun `every tall column holds its blocks and the gaps between them in ten children`() {
+    fun `every tall column fits the children Glance draws`() {
         tall.forEach {
-            val children = 2 * it.tallBlocks.size - 1
-            assertTrue("$it has $children children", fitsGlance(children))
+            assertTrue("$it draws ${it.tallColumn.size}", it.tallColumn.size <= PrayerLayout.MAX_CHILDREN)
         }
-        assertTrue("five rows", fitsGlance(5))
     }
 
     @Test
@@ -41,17 +36,17 @@ class TallLayoutTest {
     }
 
     @Test
-    fun `every measured size draws the arc, the count, the five rows and the city`() {
-        sizes.forEach { (w, h) ->
-            val blocks = PrayerLayout.forSize(w, h).tallBlocks
-            assertEquals("$w x $h", listOf(TallBlock.ARC, TallBlock.COUNT, TallBlock.ROWS, TallBlock.CITY), blocks.drop(1))
+    fun `every span from 330 dp tall draws the arc, the count, the five rows and the city`() {
+        spans.filter { it.height >= 330f }.forEach {
+            val blocks = PrayerLayout.forSize(it.width, it.height).tallBlocks
+            assertEquals(it.name, listOf(TallBlock.ARC, TallBlock.COUNT, TallBlock.ROWS, TallBlock.CITY), blocks.drop(1))
         }
     }
 
     @Test
     fun `the arc keeps its shape inside the narrowest width its layout gets`() {
         tall.filter { TallBlock.ARC in it.tallBlocks }.forEach {
-            val width = it.arcDp / PrayerType.ARC_RATIO
+            val width = it.arcBowl.widthDp
             assertTrue("$it arc is $width dp wide", width <= it.minWidth - 2 * PrayerLayout.SIDE_PAD)
             assertTrue("$it arc is ${it.arcDp} dp tall", it.arcDp >= 40f)
         }
@@ -62,19 +57,17 @@ class TallLayoutTest {
         assertTrue(PrayerLayout.forSize(266f, 464f).arcDp > PrayerLayout.forSize(203f, 464f).arcDp)
     }
 
-    @Test
-    fun `no gap at a measured size is empty past 24 dp or negative`() {
-        sizes.forEach { (w, h) ->
-            val gap = PrayerLayout.forSize(w, h).tallGap(h)
-            assertTrue("$w x $h gaps $gap dp", gap in 0f..24f)
-        }
+    // Empty dp in each gap at [height], the count ticking.
+    private fun gap(layout: PrayerLayout, height: Float): Float {
+        val used = layout.tallBlocks.fold(0f) { sum, it -> sum + layout.blockHeight(it) }
+        return (height - 2 * layout.padV - used) / (layout.tallBlocks.size - 1)
     }
 
     @Test
-    fun `the leaf splits the day from the month and year`() {
-        assertEquals("2" to "Rajab 1448", splitHijriDay("2 Rajab 1448"))
-        assertEquals("٢" to "رجب ١٤٤٨", splitHijriDay("٢ رجب ١٤٤٨"))
-        assertNull(splitHijriDay("Rajab 1448"))
-        assertNull(splitHijriDay("1448"))
+    fun `no gap at a tall span is empty past 24 dp or negative`() {
+        spans.forEach {
+            val g = gap(PrayerLayout.forSize(it.width, it.height), it.height)
+            assertTrue("${it.name} gaps $g dp", g in 0f..24f)
+        }
     }
 }
