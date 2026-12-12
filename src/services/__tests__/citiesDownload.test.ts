@@ -183,6 +183,11 @@ describe("downloadCitiesPack", () => {
 });
 
 describe("downloadCitiesPack progress", () => {
+  // The open connection lets go, so the install step completes.
+  beforeEach(() => {
+    jest.mocked(invalidateCitiesDb).mockResolvedValue(true);
+  });
+
   it("reports iOS BigInt byte counts as numbers", async () => {
     mockFs.progress = [
       { bytesWritten: BigInt(1_000), totalBytes: BigInt(4_000) },
