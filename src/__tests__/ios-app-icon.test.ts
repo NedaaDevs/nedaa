@@ -15,6 +15,32 @@ const ICON_NAME = basename(ICON_PATH, ".icon");
 /** The Xcode folder that holds the app's sources and assets. */
 const APP_FOLDER = join("ios", "nedaa");
 
+/** The Xcode group and path prefix of that folder. */
+const APP_FOLDER_NAME = "nedaa";
+
+/** The product type of the app target, as against its extensions. */
+const APP_PRODUCT_TYPE = "com.apple.product-type.application";
+
+/** A pbxproj object id: 24 upper-case hex digits. */
+const OBJECT_ID = "[0-9A-F]{24}";
+
+// Every pbxproj object is "ID /* name */ = { … };", one line or a block.
+const objectBody = (id: string): string =>
+  PBXPROJ.match(new RegExp(`\\n\\t\\t${id} (?:/\\*[^*]*\\*/ )?= \\{([\\s\\S]*?)\\};\\n`))?.[1] ??
+  "";
+
+const objectIds = (isa: string): string[] =>
+  [
+    ...PBXPROJ.matchAll(new RegExp(`\\n\\t\\t(${OBJECT_ID}) [^\\n]*?= \\{\\s*isa = ${isa};`, "g")),
+  ].map(([, id]) => id);
+
+const listIn = (body: string, key: string): string[] =>
+  [
+    ...(body.match(new RegExp(`${key} = \\(([^)]*)\\);`))?.[1] ?? "").matchAll(
+      new RegExp(OBJECT_ID, "g")
+    ),
+  ].map(([id]) => id);
+
 const filesIn = (folder: string): string[] =>
   readdirSync(join(REPO_ROOT, folder), { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
@@ -35,7 +61,19 @@ describe("the iOS app icon", () => {
   });
 
   it("is a resource of the app target", () => {
-    expect(PBXPROJ).toContain(`/* ${ICON_FILE} in Resources */`);
+    const fileRef = objectIds("PBXFileReference").find((id) =>
+      objectBody(id).includes(`path = "${APP_FOLDER_NAME}/${ICON_FILE}";`)
+    );
+    const buildFile = objectIds("PBXBuildFile").find(
+      (id) => fileRef && objectBody(id).includes(`fileRef = ${fileRef} `)
+    );
+    const appTarget = objectIds("PBXNativeTarget").find((id) =>
+      objectBody(id).includes(`productType = "${APP_PRODUCT_TYPE}";`)
+    );
+    const phases = listIn(objectBody(appTarget ?? ""), "buildPhases");
+    const resources = phases.find((id) => objectBody(id).includes("isa = PBXResourcesBuildPhase;"));
+    expect(buildFile).toBeDefined();
+    expect(listIn(objectBody(resources ?? ""), "files")).toContain(buildFile);
   });
 
   it("matches its source file by file", () => {
