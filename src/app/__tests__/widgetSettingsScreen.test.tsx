@@ -98,6 +98,7 @@ describe("the app-language switch's timer note", () => {
     mockAppLanguage = true;
     await renderWidgets();
 
+    expect(screen.queryByLabelText(i18n.t("settings.widgets.appLanguage"))).toBeNull();
     expect(note()).toBeNull();
   });
 });

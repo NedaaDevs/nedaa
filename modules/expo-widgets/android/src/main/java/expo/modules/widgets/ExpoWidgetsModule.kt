@@ -161,12 +161,9 @@ class ExpoWidgetsModule : Module() {
 
         AsyncFunction("setShowTimerEnabled") { enabled: Boolean ->
             val ctx = context
-            // commit, not apply: the redraw below reads the value straight away, and a failed
-            // write resolves false so the switch can go back.
-            val saved = ctx.getSharedPreferences(WIDGET_PREFS, Context.MODE_PRIVATE)
-                .edit()
-                .putBoolean(KEY_SHOW_TIMER, enabled)
-                .commit()
+            // A failed write resolves false so the switch can go back.
+            val prefs = ctx.getSharedPreferences(WIDGET_PREFS, Context.MODE_PRIVATE)
+            val saved = SettingCommit.save(prefs, KEY_SHOW_TIMER, enabled)
             if (saved) broadcastUpdate(ctx, prayerReceivers)
             return@AsyncFunction saved
         }
@@ -180,8 +177,7 @@ class ExpoWidgetsModule : Module() {
         AsyncFunction("setAppLanguageEnabled") { enabled: Boolean ->
             val ctx = context
             val prefs = ctx.getSharedPreferences(WIDGET_PREFS, Context.MODE_PRIVATE)
-            // commit, not apply: the redraws below read the value straight away.
-            val saved = prefs.edit().putBoolean(KEY_APP_LANGUAGE, enabled).commit()
+            val saved = SettingCommit.save(prefs, KEY_APP_LANGUAGE, enabled)
             // Every widget and the notification shade take their language from this.
             if (saved) redrawAll(ctx)
             return@AsyncFunction saved
@@ -236,9 +232,10 @@ class ExpoWidgetsModule : Module() {
     // Asks each placed widget of [receivers] to redraw. It runs after a saved
     // write, which stands either way, so a failure is logged, not thrown.
     private fun broadcastUpdate(context: Context, receivers: List<String>) {
-        runCatching {
-            val mgr = AppWidgetManager.getInstance(context)
-            receivers.forEach { className ->
+        // One receiver that throws must not keep the rest from redrawing.
+        receivers.forEach { className ->
+            runCatching {
+                val mgr = AppWidgetManager.getInstance(context)
                 val provider = ComponentName(context.packageName, className)
                 val ids = mgr.getAppWidgetIds(provider)
                 if (ids.isNotEmpty()) {
@@ -247,8 +244,8 @@ class ExpoWidgetsModule : Module() {
                         .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
                     context.sendBroadcast(intent)
                 }
-            }
-        }.onFailure { Log.e(TAG, "Widget redraw request failed", it) }
+            }.onFailure { Log.e(TAG, "Widget redraw request failed: $className", it) }
+        }
     }
 
     private fun areNotificationsEnabled(context: Context): Boolean =

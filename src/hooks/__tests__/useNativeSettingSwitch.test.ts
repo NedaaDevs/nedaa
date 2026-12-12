@@ -83,19 +83,34 @@ describe("useNativeSettingSwitch", () => {
     expect(MessageToast.showError).not.toHaveBeenCalled();
   });
 
-  it("rolls a refused second tap back to the first tap's value, even before it lands", async () => {
-    let landFirst: (saved: boolean) => void = () => {};
-    const write = jest
-      .fn<Promise<boolean>, [boolean]>()
-      .mockImplementationOnce(() => new Promise((resolve) => (landFirst = resolve)))
-      .mockResolvedValueOnce(false);
+  it("ignores a tap made while a write is pending, so two refusals cannot show an unsaved value", async () => {
+    const refusals: ((saved: boolean) => void)[] = [];
+    const write = jest.fn(() => new Promise<boolean>((resolve) => refusals.push(resolve)));
     const { result } = await mount(write);
     const tap = result.current.onValueChange;
     await act(async () => {
       const first = tap(true);
-      await tap(false);
-      landFirst(true);
-      await first;
+      const second = tap(false);
+      refusals.forEach((refuse) => refuse(false));
+      await Promise.all([first, second]);
+    });
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(result.current.enabled).toBe(false);
+  });
+
+  it("keeps a refresh from replacing the switch while a write is pending", async () => {
+    let landWrite: (saved: boolean) => void = () => {};
+    const write = jest.fn(() => new Promise<boolean>((resolve) => (landWrite = resolve)));
+    const { result } = await mount(write, () => false);
+    let pending: Promise<void> = Promise.resolve();
+    await act(async () => {
+      pending = result.current.onValueChange(true);
+    });
+    await act(async () => result.current.refresh());
+    expect(result.current.enabled).toBe(true);
+    await act(async () => {
+      landWrite(true);
+      await pending;
     });
     expect(result.current.enabled).toBe(true);
   });
