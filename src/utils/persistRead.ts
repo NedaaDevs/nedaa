@@ -17,20 +17,30 @@ export const reportPersistUnreadable = (persist: object): void => {
 /** Whether a store reported its saved record as unreadable. */
 export const isPersistUnreadable = (persist: object): boolean => unreadable.has(persist);
 
+/** What a store does after its read: on the saved record, or on its defaults. */
+type AfterRead<S> = {
+  onRead?: (state: S | undefined) => void;
+  onUnreadable?: () => void;
+};
+
 /**
- * onRehydrateStorage for a store a screen waits on: a failed read is marked,
- * then logged; a good read goes to `onRead`. The mark waits a microtask, as a
- * sync storage reads inside create(), before `persist` can name the store.
+ * onRehydrateStorage for a store a screen waits on. A failed read queues the
+ * mark and then `onUnreadable`, and logs; a good read goes to `onRead`. The
+ * queued step waits, as a sync storage reads inside create(), before `persist`
+ * can name the store. A promise, not queueMicrotask: fake timers hold that one.
  */
 export const reportFailedRead =
-  <S>(name: string, persist: () => object, onRead?: (state: S | undefined) => void) =>
+  <S>(name: string, persist: () => object, { onRead, onUnreadable }: AfterRead<S> = {}) =>
   () =>
   (state?: S, error?: unknown): void => {
     if (!error) {
       onRead?.(state);
       return;
     }
-    queueMicrotask(() => reportPersistUnreadable(persist()));
+    void Promise.resolve().then(() => {
+      reportPersistUnreadable(persist());
+      onUnreadable?.();
+    });
     log.w("Store", `Saved record ${name} not read: ${String(error)}`);
   };
 
