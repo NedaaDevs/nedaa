@@ -8,9 +8,9 @@ export const ENGINE_PAGE_ASPECT = 550 / 345;
 // The running header: one line of surah and juz names, no rule.
 export const ENGINE_PAGE_HEADER = PAGE_HEAD_LINE;
 
-// The gap between the two pages of a spread: about one line of text from
-// ink to ink, so facing lines do not read on across it.
-export const ENGINE_SPREAD_GUTTER = 24;
+// The gap between the two pages of a spread: wide enough that facing lines
+// do not read on across it.
+export const ENGINE_SPREAD_GUTTER = 32;
 
 // The page-number band: 8 pt padding over PageNumber's 24 pt holder.
 export const ENGINE_PAGE_FOOTER = 32;
