@@ -171,6 +171,19 @@ export const createEngineData = (
   // A file system that ignores case holds both spellings in one folder.
   const sameVersion = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
+  // Two spellings are two folders only when the listing shows both. With no
+  // listing, a case variant may be the installed folder, so it stays.
+  const mayShareFolder = (version: string, installed: string): boolean => {
+    if (version === installed) return true;
+    if (!sameVersion(version, installed)) return false;
+    try {
+      const names = io.listFolders(root);
+      return !(names.includes(version) && names.includes(installed));
+    } catch {
+      return true;
+    }
+  };
+
   // The zip, and every version folder but the one in use: the one it
   // replaces, and any a killed install left half written. A listed name is
   // built into a path only when it reads as a data version.
@@ -178,8 +191,12 @@ export const createEngineData = (
     tidy("zip", () => io.remove(zipPath));
     if (replaced && !sameVersion(replaced, inUse)) tidy(replaced, () => io.remove(dirOf(replaced)));
     tidy("version list", () => {
-      for (const name of io.listFolders(root)) {
-        if (sameVersion(name, inUse) || !isSafeDataVersion(name)) continue;
+      const names = io.listFolders(root);
+      // Listed under its own name, the folder in use is apart from its variants.
+      const listed = names.includes(inUse);
+      for (const name of names) {
+        if (name === inUse || (!listed && sameVersion(name, inUse))) continue;
+        if (!isSafeDataVersion(name)) continue;
         tidy(name, () => io.remove(dirOf(name)));
       }
     });
@@ -284,7 +301,9 @@ export const createEngineData = (
         return;
       }
       // A half-written folder of a version not yet installed goes.
-      if (wanted && !(marker && sameVersion(marker.dataVersion, wanted))) io.remove(dirOf(wanted));
+      if (wanted && !(marker && mayShareFolder(wanted, marker.dataVersion))) {
+        io.remove(dirOf(wanted));
+      }
       log.e("Install", "Engine pages failed", message);
       set({ status: DownloadStatus.ERROR, progress: 0 });
     }
