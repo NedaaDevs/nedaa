@@ -153,4 +153,37 @@ describe("the notification store", () => {
     });
   });
 });
+// The stores that log a failed read: their log domain and the words naming them.
+const LOGGED: { key: string; domain: string; named: string }[] = [
+  { key: ALARM_SETTINGS_STORE_KEY, domain: "alarm", named: "alarm settings" },
+  { key: ATHKAR_STORE_KEY, domain: "athkar", named: "athkar settings" },
+  {
+    key: NOTIFICATION_STORE_KEY,
+    domain: "notifications",
+    named: "alert settings",
+  },
+  {
+    key: QURAN_READER_STORE_KEY,
+    domain: "quran-reader",
+    named: "reader settings",
+  },
+];
+
+it.each(LOGGED)(
+  "logs a failed read in $domain, naming the $named",
+  async ({ key, domain, named }) => {
+    await jest.isolateModulesAsync(async () => {
+      writeRecord(key, "{ not json");
+      const logger: typeof import("@/utils/appLogger") = require("@/utils/appLogger");
+      const warn = jest.spyOn(logger.AppLogger.create(domain), "w");
+      STORES.find((store) => store.key === key)?.load();
+      await settle();
+
+      expect(warn).toHaveBeenCalledWith(
+        "Store",
+        expect.stringContaining(`Saved ${named} not read`)
+      );
+    });
+  }
+);
 /* eslint-enable @typescript-eslint/no-require-imports */
