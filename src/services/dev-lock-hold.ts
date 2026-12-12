@@ -2,7 +2,7 @@ import { holdAlarmDbWriteLock } from "expo-alarm";
 
 import { LOCK_HOLD_ACTION, LOCK_HOLD_MAX_SECONDS } from "@/constants/DevLockHold";
 import { sharedDb } from "@/services/db";
-import { createLockHolder, isHoldSeconds } from "@/utils/lockHolder";
+import { createLockHolder, isHoldSeconds, LockHoldStuckError } from "@/utils/lockHolder";
 
 const BEGIN_WRITE = "BEGIN IMMEDIATE";
 const ROLLBACK = "ROLLBACK";
@@ -25,12 +25,9 @@ export const holdPrayerDbWriteLock = async (seconds: number): Promise<void> => {
       return { error };
     }
   });
-  if (rollbackFailure) {
-    // An open transaction keeps the lock; closing the connection drops it.
-    // close() waits on the lock run() holds, so it runs after run() settles.
-    await sharedDb.close();
-    throw rollbackFailure.error;
-  }
+  // The connection stays inside the open transaction. Closing it would roll
+  // back writes queued during the hold that already resolved as saved.
+  if (rollbackFailure) throw new LockHoldStuckError(rollbackFailure.error);
 };
 
 export const lockHolder = createLockHolder({
