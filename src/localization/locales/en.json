@@ -363,7 +363,6 @@
   "a11y.settings.rateHint": "Opens $t(brand.name) in the store",
   "a11y.settings.shareHint": "Opens sharing. Long-press to copy the link",
   "a11y.settings.widgets.persistentNotification": "Prayer times in your notifications",
-  "a11y.settings.widgets.showTimer": "Show Timer",
   "a11y.share.background": "Background: {{name}}",
   "a11y.shareStreak": "Share your streak",
   "a11y.shareStreakHint": "Opens a shareable image of your streak",

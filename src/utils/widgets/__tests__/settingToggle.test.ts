@@ -1,12 +1,23 @@
-import { applyPersistentNotificationToggle } from "@/utils/widgets/persistentNotificationToggle";
+import { applySettingToggle } from "@/utils/widgets/settingToggle";
 
-describe("applyPersistentNotificationToggle", () => {
+describe("applySettingToggle", () => {
+  it("puts a switch back on when turning it off is refused", async () => {
+    const setLocalEnabled = jest.fn();
+    const setNativeEnabled = jest.fn(() => Promise.resolve(false));
+
+    await expect(
+      applySettingToggle(false, true, { setLocalEnabled, setNativeEnabled })
+    ).resolves.toBe(false);
+
+    expect(setLocalEnabled.mock.calls).toEqual([[false], [true]]);
+  });
+
   it("updates local state and native state together", async () => {
     const setLocalEnabled = jest.fn();
     const setNativeEnabled = jest.fn(() => Promise.resolve(true));
 
     await expect(
-      applyPersistentNotificationToggle(true, false, { setLocalEnabled, setNativeEnabled })
+      applySettingToggle(true, false, { setLocalEnabled, setNativeEnabled })
     ).resolves.toBe(true);
 
     expect(setLocalEnabled).toHaveBeenCalledWith(true);
@@ -18,7 +29,7 @@ describe("applyPersistentNotificationToggle", () => {
     const setNativeEnabled = jest.fn(() => Promise.resolve(false));
 
     await expect(
-      applyPersistentNotificationToggle(true, false, { setLocalEnabled, setNativeEnabled })
+      applySettingToggle(true, false, { setLocalEnabled, setNativeEnabled })
     ).resolves.toBe(false);
 
     expect(setLocalEnabled).toHaveBeenNthCalledWith(1, true);
@@ -31,7 +42,7 @@ describe("applyPersistentNotificationToggle", () => {
     const setNativeEnabled = jest.fn(() => Promise.reject(error));
 
     await expect(
-      applyPersistentNotificationToggle(true, false, { setLocalEnabled, setNativeEnabled })
+      applySettingToggle(true, false, { setLocalEnabled, setNativeEnabled })
     ).rejects.toThrow(error);
 
     expect(setLocalEnabled).toHaveBeenNthCalledWith(1, true);

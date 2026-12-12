@@ -59,7 +59,7 @@ import {
   type WidgetType,
 } from "expo-widgets";
 import { PlatformType } from "@/enums/app";
-import { applyPersistentNotificationToggle } from "@/utils/widgets/persistentNotificationToggle";
+import { applySettingToggle } from "@/utils/widgets/settingToggle";
 
 type WidgetItem = {
   type: WidgetType;
@@ -287,7 +287,7 @@ const WidgetSettings = () => {
     async (enabled: boolean) => {
       const previous = persistentNotificationEnabled;
       try {
-        const accepted = await applyPersistentNotificationToggle(enabled, previous, {
+        const accepted = await applySettingToggle(enabled, previous, {
           setLocalEnabled: setPersistentNotificationEnabledState,
           setNativeEnabled: setPersistentNotificationEnabled,
         });
@@ -310,12 +310,18 @@ const WidgetSettings = () => {
 
   useFocusEffect(refreshShowTimerState);
 
-  const handleShowTimer = useCallback(async (enabled: boolean) => {
-    setShowTimerEnabledState(enabled);
-    // A write that did not take leaves the stored value, so the switch shows that one.
-    const saved = await setShowTimerEnabled(enabled).catch(() => false);
-    if (!saved) setShowTimerEnabledState(isShowTimerEnabled());
-  }, []);
+  const handleShowTimer = useCallback(
+    async (enabled: boolean) => {
+      const previous = showTimerEnabled;
+      // The helper puts the switch back when the write is refused or fails.
+      const saved = await applySettingToggle(enabled, previous, {
+        setLocalEnabled: setShowTimerEnabledState,
+        setNativeEnabled: setShowTimerEnabled,
+      }).catch(() => false);
+      if (!saved) MessageToast.showError(t("errors.failedToUpdateSettings"));
+    },
+    [showTimerEnabled, t]
+  );
 
   const handleBatteryOptimization = () => {
     awaitingBatteryGrant.current = true;
@@ -466,7 +472,7 @@ const WidgetSettings = () => {
                 icon={Timer}
                 title={t("settings.widgets.showTimer")}
                 description={t("settings.widgets.showTimerDesc")}
-                accessibilityLabel={t("a11y.settings.widgets.showTimer")}
+                accessibilityLabel={t("settings.widgets.showTimer")}
                 enabled={showTimerEnabled}
                 onValueChange={handleShowTimer}
               />

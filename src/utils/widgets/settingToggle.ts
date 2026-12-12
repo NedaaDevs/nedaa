@@ -1,4 +1,4 @@
-export type PersistentNotificationToggleDeps = {
+export type SettingToggleDeps = {
   setLocalEnabled: (enabled: boolean) => void;
   setNativeEnabled: (enabled: boolean) => Promise<boolean>;
 };
@@ -7,10 +7,10 @@ export type PersistentNotificationToggleDeps = {
  * Applies the native setting optimistically and restores the previous value when the write fails
  * or the system refuses it. Resolves false when the setting did not take.
  */
-export const applyPersistentNotificationToggle = async (
+export const applySettingToggle = async (
   enabled: boolean,
   previous: boolean,
-  deps: PersistentNotificationToggleDeps
+  deps: SettingToggleDeps
 ): Promise<boolean> => {
   deps.setLocalEnabled(enabled);
   try {
