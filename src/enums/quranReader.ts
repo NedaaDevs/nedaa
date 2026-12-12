@@ -65,3 +65,11 @@ export const EngineOrnamentKind = {
   AYAH_MARK: "ayah_mark",
   SURAH_HEADER: "surah_header",
 } as const satisfies Record<string, OrnamentKind>;
+
+// The reader tray's actions; the tray draws them in this order.
+export const TrayItem = {
+  INDEX: "index",
+  SETTINGS: "settings",
+} as const;
+// eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
+export type TrayItem = (typeof TrayItem)[keyof typeof TrayItem];

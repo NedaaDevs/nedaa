@@ -5,6 +5,7 @@ import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 
 import EngineReader from "@/components/quran/engine/EngineReader";
+import { FULL_CHROME_PART } from "@/components/quran/engine/chrome/FullChrome";
 import { ENGINE_PAGE_SIZE_CHOICE } from "@/components/quran/engine/EnginePageSizeChoice";
 import {
   ENGINE_READER_PART,
@@ -15,6 +16,7 @@ import i18n from "@/localization/i18n";
 import { useQuranReaderStore } from "@/stores/quranReader";
 import { holdHydration } from "@/test-helpers/hydration";
 import { renderWithTheme } from "@/test-helpers/theme";
+import { TAP_SETTLE_MS } from "@/utils/readerGestures";
 
 jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers/qvpMock"));
 jest.mock("react-native-safe-area-context", () =>
@@ -22,6 +24,10 @@ jest.mock("react-native-safe-area-context", () =>
 );
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
+jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
+jest.mock("@/services/quran-content-db", () => ({
+  QuranContentDB: { openQuranDb: async () => ({ getAllAsync: async () => [] }) },
+}));
 jest.mock("@/components/quran/PageNumber", () => ({ __esModule: true, default: () => null }));
 jest.mock("@/components/quran/TextPage", () => {
   const { Text: MockText } = jest.requireActual("react-native");
@@ -56,6 +62,18 @@ jest.mock("@/hooks/useEngineReaderLayout", () => {
     ...actual,
     useEngineReaderLayout: () =>
       mockIpad ? actual.engineReaderLayout(IPAD_LANDSCAPE, true) : actual.useEngineReaderLayout(),
+  };
+});
+// Go to's index, as one row that picks the page a test sets.
+let mockGoToPage = 121;
+jest.mock("@/app/quran-browse", () => {
+  const { Pressable: MockPressable, Text: MockText } = jest.requireActual("react-native");
+  return {
+    BrowseIndex: ({ onNavigate }: { onNavigate: (page: number) => void }) => (
+      <MockPressable accessibilityRole="button" onPress={() => onNavigate(mockGoToPage)}>
+        <MockText>go to page</MockText>
+      </MockPressable>
+    ),
   };
 });
 jest.mock("@/hooks/useEngineOrnaments", () => ({ useEngineOrnaments: () => null }));
@@ -121,6 +139,7 @@ const swipe = (id: string) =>
   );
 
 beforeEach(() => {
+  mockGoToPage = 121;
   mockState.status = DownloadStatus.IDLE;
   onPageChange.mockClear();
   onTap.mockClear();
@@ -202,6 +221,85 @@ describe("EngineReader", () => {
     expect(onPageChange).toHaveBeenLastCalledWith(6);
     await swipe(ENGINE_TEXT_GESTURE.TAP);
     expect(onTap).toHaveBeenCalled();
+  });
+
+  const chromeReaderAt = (page: number, version: MushafVersion) => (
+    <EngineReader
+      enabled
+      currentPage={page}
+      version={version}
+      quranTheme={QuranTheme.NEDAA_LIGHT}
+      fontSize={24}
+      legacyInstalled
+      onPageChange={onPageChange}
+      onTap={onTap}
+      chrome={{ onBack: jest.fn(), tray: {} }}>
+      <Text>{"today's reader"}</Text>
+    </EngineReader>
+  );
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  // Opens Go to from the title, as a user finds it, and picks its one row.
+  const pickInGoTo = async () => {
+    const user = userEvent.setup();
+    await user.press(screen.getByHintText(i18n.t("a11y.quran.chromeTitleHint")));
+    await user.press(screen.getByRole("button", { name: "go to page" }));
+  };
+
+  // A still finger down and up on the page, then the engine's own tap.
+  const tapPage = async () => {
+    const page = screen.getByTestId(FULL_CHROME_PART.PAGE);
+    await fireEvent(page, "touchStart", { nativeEvent: { pageX: 0, pageY: 0, touches: [{}] } });
+    await fireEvent(page, "touchEnd", { nativeEvent: { pageX: 0, pageY: 0, touches: [] } });
+    await act(() => screen.getByTestId("qvp-page-view").props.onEmptyTap());
+  };
+
+  it("shows its own bars on a tap when the screen gives it their actions", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    jest.spyOn(Date, "now").mockReturnValue(0);
+    await renderLaidOut(chromeReaderAt(7, MushafVersion.V4));
+    jest.mocked(Date.now).mockReturnValue(TAP_SETTLE_MS);
+
+    await tapPage();
+
+    expect(screen.getByTestId(FULL_CHROME_PART.TOP_BAR)).toBeTruthy();
+    expect(onTap).not.toHaveBeenCalled();
+  });
+
+  it("opens the page picked in Go to", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    jest.spyOn(Date, "now").mockReturnValue(0);
+    await renderLaidOut(chromeReaderAt(7, MushafVersion.V1));
+    jest.mocked(Date.now).mockReturnValue(TAP_SETTLE_MS);
+    await tapPage();
+
+    await pickInGoTo();
+    expect(onPageChange).toHaveBeenCalledWith(121);
+    // The tab saves the place and renders the reader with it.
+    await screen.rerender(chromeReaderAt(121, MushafVersion.V1));
+
+    // V1 page 121 opens on engine page 120.
+    expect(pageInHand()).toBe("file:///v1/120.qvp");
+  });
+
+  it("opens a page picked in Go to on its first ayah, even after a turn saved it", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    jest.spyOn(Date, "now").mockReturnValue(0);
+    // V1 page 123 opens on engine page 122; a turn to 123 saves it as 123 too.
+    await renderLaidOut(chromeReaderAt(123, MushafVersion.V1));
+    await act(() => screen.getByTestId("qvp-page-view").props.onSwipe({ pages: 1 }));
+    expect(onPageChange).toHaveBeenLastCalledWith(123);
+    expect(pageInHand()).toBe("file:///v1/123.qvp");
+    jest.mocked(Date.now).mockReturnValue(TAP_SETTLE_MS);
+    await tapPage();
+
+    mockGoToPage = 123;
+    await pickInGoTo();
+
+    expect(pageInHand()).toBe("file:///v1/122.qvp");
   });
 });
 

@@ -6,6 +6,7 @@ import { useRouter, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { StatusBar } from "expo-status-bar";
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Search, X } from "lucide-react-native";
+import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 
 import { Text } from "@/components/ui/text";
 import { Card } from "@/components/ui/card";
@@ -31,6 +32,11 @@ const CLEAR_ICON = 16;
 const FIELD_GAP = "$2";
 /** The search field's side padding. */
 const FIELD_PAD = "$3";
+/** The index's side inset on its own screen; a sheet brings its own. */
+const SIDE_INSET = "$3";
+const LIST_SIDE_INSET = 12;
+
+export const BROWSE_INDEX_PART = { LIST: "browse-index-list" } as const;
 
 // Full-page browse + search: surah / juz / hizb / page navigation plus general
 // search (surah names + verse full-text via FTS). Embeddable content (no frame)
@@ -38,14 +44,18 @@ const FIELD_PAD = "$3";
 export const BrowseIndex = ({
   onNavigate,
   initialTab = "surah",
+  inSheet = false,
 }: {
   onNavigate: (page: number) => void;
   initialTab?: BrowseTab;
+  /** Inside a bottom sheet: scroll through the sheet so its drag yields. */
+  inSheet?: boolean;
 }) => {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const chrome = useQuranChromeColors();
   const { isRTL } = useRTL();
+  const List = inSheet ? BottomSheetScrollView : ScrollView;
 
   const [tab, setTab] = useState<BrowseTab>(initialTab);
   const [query, setQuery] = useState("");
@@ -128,7 +138,11 @@ export const BrowseIndex = ({
   return (
     <YStack flex={1}>
       {/* Search */}
-      <XStack alignItems="center" gap="$2" paddingHorizontal="$3" paddingVertical="$2">
+      <XStack
+        alignItems="center"
+        gap="$2"
+        paddingHorizontal={inSheet ? "$0" : SIDE_INSET}
+        paddingVertical="$2">
         <Card
           flex={1}
           alignItems="center"
@@ -164,7 +178,7 @@ export const BrowseIndex = ({
       </XStack>
 
       {!q && (
-        <YStack paddingHorizontal="$3" paddingBottom="$2" gap="$2">
+        <YStack paddingHorizontal={inSheet ? "$0" : SIDE_INSET} paddingBottom="$2" gap="$2">
           <Segmented
             chrome={chrome}
             compact
@@ -234,9 +248,13 @@ export const BrowseIndex = ({
         </YStack>
       )}
 
-      <ScrollView
+      <List
+        testID={BROWSE_INDEX_PART.LIST}
         style={{ flex: 1 }}
-        contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: insets.bottom + 24 }}
+        contentContainerStyle={{
+          paddingHorizontal: inSheet ? 0 : LIST_SIDE_INSET,
+          paddingBottom: insets.bottom + 24,
+        }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled">
         {q ? (
@@ -325,7 +343,7 @@ export const BrowseIndex = ({
               ))}
           </>
         )}
-      </ScrollView>
+      </List>
     </YStack>
   );
 };

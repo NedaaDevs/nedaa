@@ -11,6 +11,12 @@ jest.mock("@quran.ws/qvp-react-native", () => {
 });
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
+jest.mock("@/components/quran/sheets/ReaderBottomSheet", () => ({
+  __esModule: true,
+  default: () => null,
+}));
+// Go to's index needs the quran database; these tests never open it.
+jest.mock("@/app/quran-browse", () => ({ BrowseIndex: () => null }));
 jest.mock("expo-router", () => ({
   Redirect: () => null,
   useLocalSearchParams: () => ({}),

@@ -19,7 +19,12 @@ interface PageSliderProps {
   currentPage: number;
   quranTheme: QuranThemeType;
   onPageChange: (page: number) => void;
+  /** True from the finger landing on the track to the drag ending. */
+  onSlidingChange?: (sliding: boolean) => void;
 }
+
+export const PAGE_SLIDER_PART = { TRACK: "page-slider-track" } as const;
+export const PAGE_SLIDER_GESTURE = { PAN: "page-slider-pan" } as const;
 
 // Thin track with a small circular handle, flanked by the current page and the
 // total. The track grows with `flex`, so its width is measured (not derived from
@@ -33,7 +38,12 @@ const TOOLTIP_WIDTH = 168;
 // Decorative ink-line widths (%) for the mini mushaf-page thumbnail in the card.
 const THUMB_LINES = [82, 68, 78, 60, 74];
 
-const PageSlider = ({ currentPage, quranTheme, onPageChange }: PageSliderProps) => {
+const PageSlider = ({
+  currentPage,
+  quranTheme,
+  onPageChange,
+  onSlidingChange,
+}: PageSliderProps) => {
   const { t } = useTranslation();
   const themeColors = QURAN_THEME_COLORS[quranTheme];
   const isDark = isDarkPaper(quranTheme);
@@ -108,6 +118,11 @@ const PageSlider = ({ currentPage, quranTheme, onPageChange }: PageSliderProps) 
     [haptic]
   );
 
+  const reportSliding = useCallback(
+    (sliding: boolean) => onSlidingChange?.(sliding),
+    [onSlidingChange]
+  );
+
   const showTooltipFn = useCallback(() => setShowTooltip(true), []);
   const hideTooltipFn = useCallback(() => setShowTooltip(false), []);
 
@@ -132,6 +147,11 @@ const PageSlider = ({ currentPage, quranTheme, onPageChange }: PageSliderProps) 
 
   const panGesture = Gesture.Pan()
     .minDistance(0)
+    .withTestId(PAGE_SLIDER_GESTURE.PAN)
+    .onBegin(() => {
+      "worklet";
+      scheduleOnRN(reportSliding, true);
+    })
     // eslint-disable-next-line react-hooks/refs
     .onStart((event) => {
       "worklet";
@@ -155,6 +175,10 @@ const PageSlider = ({ currentPage, quranTheme, onPageChange }: PageSliderProps) 
       isDragging.set(false);
       const page = xToPage(thumbX.get());
       scheduleOnRN(handlePageCommit, page);
+    })
+    .onFinalize(() => {
+      "worklet";
+      scheduleOnRN(reportSliding, false);
     });
 
   const longPressGesture = Gesture.LongPress()
@@ -209,7 +233,7 @@ const PageSlider = ({ currentPage, quranTheme, onPageChange }: PageSliderProps) 
       </Text>
 
       <GestureDetector gesture={composedGesture}>
-        <View style={styles.touch} onLayout={onTrackLayout}>
+        <View testID={PAGE_SLIDER_PART.TRACK} style={styles.touch} onLayout={onTrackLayout}>
           {showTooltip && (
             <Animated.View
               style={[

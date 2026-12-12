@@ -32,7 +32,9 @@ import {
   isColoredVersion,
   isDarkPaper,
 } from "@/constants/Quran";
+import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { MushafVersion, DownloadStatus, ReaderViewMode } from "@/enums/quran";
+import { TrayItem } from "@/enums/quranReader";
 import { PlatformType } from "@/enums/app";
 import { QuranDownload } from "@/services/quran-download";
 import QuranReader from "@/components/quran/QuranReader";
@@ -109,9 +111,14 @@ const QuranScreen = () => {
   const themeColors = QURAN_THEME_COLORS[quranTheme];
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const leaveReader = () => router.navigate(BACK_DESTINATION.HOME.href);
   const { isRTL } = useRTL();
   const BackIcon = isRTL ? ArrowRight : ArrowLeft;
   const [showOverlay, setShowOverlay] = useState(false);
+  // The engine's bars while they are up; null when today's reader has the page.
+  const [chromeShown, setChromeShown] = useState<boolean | null>(null);
+  const barsShown = chromeShown ?? showOverlay;
+  const todayBarsShown = chromeShown === null && showOverlay;
   const [showSettings, setShowSettings] = useState(false);
   // Entering text mode shows the size rocker briefly, then it follows the chrome.
   const [sizeHintVisible, setSizeHintVisible] = useState(false);
@@ -375,7 +382,7 @@ const QuranScreen = () => {
       <ReaderLibraryDrawer ref={libraryRef}>
         <QuranSearchOverlay ref={searchRef}>
           <StatusBar
-            hidden={!showOverlay}
+            hidden={!barsShown}
             animated
             style={isDarkPaper(quranTheme) ? "light" : "dark"}
           />
@@ -387,7 +394,20 @@ const QuranScreen = () => {
             fontSize={fontSize}
             legacyInstalled={versionDownloads[currentVersion]?.status === DownloadStatus.COMPLETE}
             onPageChange={setCurrentPage}
-            onTap={() => setShowOverlay((prev) => !prev)}>
+            onTap={() => setShowOverlay((prev) => !prev)}
+            chrome={{
+              onBack: leaveReader,
+              // The engine's bars take over from today's, which close.
+              onShownChange: (shown) => {
+                setChromeShown(shown);
+                setShowOverlay(false);
+              },
+              onSearch: () => searchRef.current?.open(),
+              tray: {
+                [TrayItem.INDEX]: () => libraryRef.current?.open(QURAN_LIBRARY_TAB.INDEX),
+                [TrayItem.SETTINGS]: () => setShowSettings(true),
+              },
+            }}>
             <QuranReader
               currentPage={currentPage}
               version={currentVersion}
@@ -435,7 +455,7 @@ const QuranScreen = () => {
               {!readAlong && <AutoScrollControl quranTheme={quranTheme} visible={showOverlay} />}
               <ReaderAudioControl
                 quranTheme={quranTheme}
-                visible={showOverlay}
+                visible={barsShown}
                 onLocate={goToPlaying}
               />
             </YStack>
@@ -477,7 +497,7 @@ const QuranScreen = () => {
               </YStack>
             )}
 
-          {showOverlay && (
+          {todayBarsShown && (
             <>
               {/* Top chrome bar — icon row plus the highlight legend, both on the bar
               so the chips sit on the chrome rather than over the page. */}
@@ -499,7 +519,7 @@ const QuranScreen = () => {
                 borderBottomColor={themeColors.frameColor}>
                 {/* A 2 pt overhang lets 44 pt targets keep the bar height and icon spots. */}
                 <XStack alignItems="center" gap="$1" margin="$-0.5">
-                  <ReaderBarButton onPress={() => router.navigate("/")} label={t("common.back")}>
+                  <ReaderBarButton onPress={leaveReader} label={t("common.back")}>
                     <ReaderIcon
                       sf={isRTL ? "chevron.right" : "chevron.left"}
                       lucide={BackIcon}
