@@ -57,7 +57,10 @@ export const SCREENSHOT_PLACES: Record<ScreenshotPlace, PlaceData> = {
     longitude: 67.0011,
     timezone: "Asia/Karachi",
     countryCode: "PK",
-    names: { [AppLocale.EN]: { city: "Karachi", country: "Pakistan" } },
+    names: {
+      [AppLocale.EN]: { city: "Karachi", country: "Pakistan" },
+      [AppLocale.UR]: { city: "کراچی", country: "پاکستان" },
+    },
   },
 };
 
