@@ -1191,11 +1191,14 @@ export const useAthkarStore = create<AthkarStore>()(
             settings: { ...current.settings, ...saved.settings, look, groupOrder },
           };
         },
-        // Initialize DB and load data after rehydration
+        // The database opens on the saved record or on the defaults.
         onRehydrateStorage: reportFailedRead<AthkarStore>(
           ATHKAR_STORE_KEY,
           (): object => useAthkarStore.persist,
-          (state) => state?.initializeStore()
+          {
+            onRead: (state) => state?.initializeStore(),
+            onUnreadable: (): void => void useAthkarStore.getState().initializeStore(),
+          }
         ),
       }
     )

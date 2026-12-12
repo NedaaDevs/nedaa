@@ -86,19 +86,70 @@ const STORES: { name: string; key: string; load: () => Persist }[] = [
   },
 ];
 
+// Fake timers hold back timers and queueMicrotask, not promise jobs.
+beforeEach(() => jest.useFakeTimers());
+afterEach(() => jest.useRealTimers());
+
+// The read and the queued step run on promise jobs alone.
+const settle = async (): Promise<void> => {
+  for (let job = 0; job < SETTLE_JOBS; job++) await Promise.resolve();
+};
+const SETTLE_JOBS = 20;
+
+// A saved record as the persist middleware writes it, at the stores' version 0.
+const savedRecord = (state: object): string => JSON.stringify({ state, version: 0 });
+
+const writeRecord = (key: string, value: string): void => {
+  const kv: typeof import("expo-sqlite/kv-store") = require("expo-sqlite/kv-store");
+  kv.default.setItemSync(key, value);
+};
+
 describe.each(STORES)("the $name store with an unreadable saved record", ({ key, load }) => {
   // The mark has no reset, so each store loads on its own copy of it.
   it("reports itself unreadable, so its screen stops waiting", async () => {
     await jest.isolateModulesAsync(async () => {
-      const kv: typeof import("expo-sqlite/kv-store") = require("expo-sqlite/kv-store");
-      kv.default.setItemSync(key, "{ not json");
+      writeRecord(key, "{ not json");
       const persist = load();
       const read: typeof import("@/utils/persistRead") = require("@/utils/persistRead");
-      // The record is read at create(); the report follows a microtask later.
-      await new Promise((settle) => setTimeout(settle, 0));
+      await settle();
 
       expect(persist.hasHydrated()).toBe(false);
       expect(read.isPersistUnreadable(persist)).toBe(true);
+    });
+  });
+});
+
+describe("the athkar store", () => {
+  const initializeOn = async (record: string): Promise<jest.Mock> => {
+    let initialize = jest.fn();
+    await jest.isolateModulesAsync(async () => {
+      writeRecord(ATHKAR_STORE_KEY, record);
+      const db: typeof import("@/services/athkar-db") = require("@/services/athkar-db");
+      initialize = jest.mocked(db.AthkarDB.initialize);
+      require("@/stores/athkar");
+      await settle();
+    });
+    return initialize;
+  };
+
+  it("opens its database on the saved record", async () => {
+    expect(await initializeOn(savedRecord({}))).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens its database on the defaults when the record is unreadable", async () => {
+    expect(await initializeOn("{ not json")).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the notification store", () => {
+  it("brings an old saved record up to date as it reads it", async () => {
+    await jest.isolateModulesAsync(async () => {
+      writeRecord(NOTIFICATION_STORE_KEY, savedRecord({ migrationVersion: 0 }));
+      const m: typeof import("@/stores/notification") = require("@/stores/notification");
+      await settle();
+
+      expect(m.useNotificationStore.persist.hasHydrated()).toBe(true);
+      expect(m.useNotificationStore.getState().migrationVersion).toBeGreaterThan(0);
     });
   });
 });
