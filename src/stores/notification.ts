@@ -591,8 +591,8 @@ export const useNotificationStore = create<NotificationStore>()(
               syncNativeAudioStreams(state);
             },
             onUnreadable: (error): void => {
-              syncNativeAudioStreams(useNotificationStore.getState());
               log.w("Store", `Saved alert settings not read: ${String(error)}`);
+              syncNativeAudioStreams(useNotificationStore.getState());
             },
           }
         ),

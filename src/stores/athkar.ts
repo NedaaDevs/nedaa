@@ -1195,8 +1195,8 @@ export const useAthkarStore = create<AthkarStore>()(
         onRehydrateStorage: reportFailedRead<AthkarStore>((): object => useAthkarStore.persist, {
           onRead: (state) => state?.initializeStore(),
           onUnreadable: (error): void => {
-            void useAthkarStore.getState().initializeStore();
             log.w("Store", `Saved athkar settings not read: ${String(error)}`);
+            void useAthkarStore.getState().initializeStore();
           },
         }),
       }
