@@ -24,10 +24,7 @@ export const useAlarmGuideStore = create<AlarmGuideStore>()(
       name: ALARM_GUIDE_STORE_KEY,
       storage: createJSONStorage(() => Storage),
       partialize: (state) => ({ hasSeenGuide: state.hasSeenGuide }),
-      onRehydrateStorage: reportFailedRead(
-        ALARM_GUIDE_STORE_KEY,
-        (): object => useAlarmGuideStore.persist
-      ),
+      onRehydrateStorage: reportFailedRead((): object => useAlarmGuideStore.persist),
       // Seen is a saved true, or a mark made before the read resolved.
       merge: (persisted, current) => ({
         ...current,

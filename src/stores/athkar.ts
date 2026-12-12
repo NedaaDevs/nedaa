@@ -1192,14 +1192,13 @@ export const useAthkarStore = create<AthkarStore>()(
           };
         },
         // The database opens on the saved record or on the defaults.
-        onRehydrateStorage: reportFailedRead<AthkarStore>(
-          ATHKAR_STORE_KEY,
-          (): object => useAthkarStore.persist,
-          {
-            onRead: (state) => state?.initializeStore(),
-            onUnreadable: (): void => void useAthkarStore.getState().initializeStore(),
-          }
-        ),
+        onRehydrateStorage: reportFailedRead<AthkarStore>((): object => useAthkarStore.persist, {
+          onRead: (state) => state?.initializeStore(),
+          onUnreadable: (error): void => {
+            void useAthkarStore.getState().initializeStore();
+            log.w("Store", `Saved athkar settings not read: ${String(error)}`);
+          },
+        }),
       }
     )
   )

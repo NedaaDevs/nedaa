@@ -1,7 +1,3 @@
-import { AppLogger } from "@/utils/appLogger";
-
-const log = AppLogger.create("persist");
-
 // A persisted store whose saved record could not be read stays on its
 // defaults, and zustand never marks it as read. A store reports that here
 // from its onRehydrateStorage, so its waiters stop waiting.
@@ -20,17 +16,18 @@ export const isPersistUnreadable = (persist: object): boolean => unreadable.has(
 /** What a store does after its read: on the saved record, or on its defaults. */
 type AfterRead<S> = {
   onRead?: (state: S | undefined) => void;
-  onUnreadable?: () => void;
+  onUnreadable?: (error: unknown) => void;
 };
 
 /**
  * onRehydrateStorage for a store a screen waits on. A failed read queues the
- * mark and then `onUnreadable`, and logs; a good read goes to `onRead`. The
- * queued step waits, as a sync storage reads inside create(), before `persist`
- * can name the store. A promise, not queueMicrotask: fake timers hold that one.
+ * mark and then `onUnreadable`; a good read goes to `onRead`. The queued step
+ * waits, as a sync storage reads inside create(), before `persist` can name the
+ * store. A promise, not queueMicrotask: fake timers hold that one. No logger
+ * here, so a store that does not log loads no file logger.
  */
 export const reportFailedRead =
-  <S>(name: string, persist: () => object, { onRead, onUnreadable }: AfterRead<S> = {}) =>
+  <S>(persist: () => object, { onRead, onUnreadable }: AfterRead<S> = {}) =>
   () =>
   (state?: S, error?: unknown): void => {
     if (!error) {
@@ -39,9 +36,8 @@ export const reportFailedRead =
     }
     void Promise.resolve().then(() => {
       reportPersistUnreadable(persist());
-      onUnreadable?.();
+      onUnreadable?.(error);
     });
-    log.w("Store", `Saved record ${name} not read: ${String(error)}`);
   };
 
 /** Hears every report; returns the way to stop hearing. */
