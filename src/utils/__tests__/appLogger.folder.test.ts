@@ -1,4 +1,4 @@
-// The log folder is built and created on the first write, not on import.
+// The log folder is built and created on first use, not on import.
 const mockFiles = new Map<string, string>();
 const mockDisk = {
   folderExists: false,
@@ -85,6 +85,24 @@ describe("the log folder", () => {
     expect(mockDisk.built).toBe(1);
     expect(mockDisk.created).toBe(1);
     expect(mockFiles.get("folder-once.log")).toContain("[INFO] Test: second");
+  });
+
+  test("keeps the entries and builds the folder on the next write when building fails", () => {
+    const error = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const logger = loadLogger();
+      const log = logger.create("folder-rebuild");
+      mockDisk.constructorThrows = true;
+      log.i("Test", "kept");
+      expect(() => logger.flushAll()).not.toThrow();
+      expect(mockFiles.has("folder-rebuild.log")).toBe(false);
+      mockDisk.constructorThrows = false;
+      logger.flushAll();
+      expect(mockDisk.built).toBe(1);
+      expect(mockFiles.get("folder-rebuild.log")).toContain("[INFO] Test: kept");
+    } finally {
+      error.mockRestore();
+    }
   });
 
   test("keeps the entries and tries again on the next write when creation fails", () => {
