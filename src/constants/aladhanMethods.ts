@@ -87,7 +87,14 @@ export const METHOD_AUTHORITY: Record<MethodId, Coords | null> = {
 };
 
 /** ISO 3166 codes, upper case, as the device geocoder gives them. */
-export const COUNTRY_CODE = { SAUDI_ARABIA: "SA", BAHRAIN: "BH" } as const;
+export const COUNTRY_CODE = {
+  SAUDI_ARABIA: "SA",
+  BAHRAIN: "BH",
+  TURKEY: "TR",
+  UNITED_KINGDOM: "GB",
+  MALAYSIA: "MY",
+  PAKISTAN: "PK",
+} as const;
 export type CountryCode = (typeof COUNTRY_CODE)[keyof typeof COUNTRY_CODE];
 
 /** Countries where AlAdhan's default is one method, whatever is nearest. */

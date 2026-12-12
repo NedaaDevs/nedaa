@@ -7,6 +7,7 @@ import { formatInTimeZone } from "date-fns-tz";
 
 import { SCREENSHOT_PLACES } from "@/screenshot-mode/places";
 import { AppLocale } from "@/enums/app";
+import { PRAYER_ID } from "@/constants/Prayer";
 import { ASR_SCHOOL, PRAYER_TIME_PROVIDERS } from "@/constants/providers";
 import { SCREENSHOT_SCENARIOS, scenarioMoment } from "@/screenshot-mode/scenarios";
 
@@ -56,6 +57,21 @@ describe("the screenshot scenarios", () => {
 // The method AlAdhan names by this key.
 const methodNamed = (key: string) =>
   PRAYER_TIME_PROVIDERS.ALADHAN.methods.find((method) => method.nameKey === key)?.id;
+
+describe("a scenario's next prayer", () => {
+  it.each([
+    { scenario: SCREENSHOT_SCENARIO.LONDON_DAY, next: PRAYER_ID.ASR },
+    { scenario: SCREENSHOT_SCENARIO.MAKKAH_DAY, next: PRAYER_ID.ASR },
+    { scenario: SCREENSHOT_SCENARIO.KUALA_LUMPUR_DAY, next: PRAYER_ID.ASR },
+    { scenario: SCREENSHOT_SCENARIO.KARACHI_DAY, next: PRAYER_ID.ASR },
+    { scenario: SCREENSHOT_SCENARIO.LONDON_NIGHT, next: PRAYER_ID.ISHA },
+    { scenario: SCREENSHOT_SCENARIO.MAKKAH_NIGHT, next: PRAYER_ID.ISHA },
+    { scenario: SCREENSHOT_SCENARIO.KUALA_LUMPUR_NIGHT, next: PRAYER_ID.ISHA },
+    { scenario: SCREENSHOT_SCENARIO.KARACHI_NIGHT, next: PRAYER_ID.ISHA },
+  ])("$scenario promises $next next", ({ scenario, next }) => {
+    expect(SCREENSHOT_SCENARIOS[scenario].next).toBe(next);
+  });
+});
 
 describe("the screenshot places", () => {
   // The provider's own choice for each city, so a shot matches a fresh install.

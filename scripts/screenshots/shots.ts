@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  ATHKAR_WITH_AUDIO_PRESET,
   SCREENSHOT_SCREENS,
   SCREENSHOT_THEMES,
   type ScreenshotTheme,
@@ -127,7 +128,11 @@ const WEBSITE_SHOTS: readonly ShotInput[] = [
       [AppLocale.UR]: { light: S.KARACHI_DAY, dark: S.KARACHI_NIGHT },
     },
   },
-  { id: "website-athkar-playing", screen: "athkar-with-audio", seed: "morning-playing" },
+  {
+    id: "website-athkar-playing",
+    screen: "athkar-with-audio",
+    seed: ATHKAR_WITH_AUDIO_PRESET.MORNING_PLAYING,
+  },
 ];
 
 // Stills and films. Their content is a draft; edit this list, not the runner.
@@ -148,7 +153,7 @@ export const SHOTS: readonly ShotInput[] = [
   {
     id: "athkar-audio",
     screen: "athkar-with-audio",
-    seed: "track-2-at-1m14s",
+    seed: ATHKAR_WITH_AUDIO_PRESET.TRACK_2_AT_1M14S,
     durationMs: 4000,
     steps: [{ do: SHOT_STEP.PLAY_AUDIO }, wait(4000)],
   },
