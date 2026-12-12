@@ -3,6 +3,8 @@ import { expoEngineIo } from "@/services/quran-engine/engineIo";
 // expo-file-system as the download path uses it: files by URI, and a task
 // whose resume and download the test scripts.
 const mockFiles = new Map<string, bigint>();
+// Folders by URI, each with its entries; a trailing "/" marks a folder.
+const mockDirs = new Map<string, string[]>();
 const mockTask = {
   fromSavable: jest.fn(),
   resumeAsync: jest.fn(),
@@ -25,6 +27,21 @@ jest.mock("expo-file-system", () => {
       mockFiles.delete(this.uri);
     }
   }
+  class MockDirectory extends MockFile {
+    get exists() {
+      return mockDirs.has(this.uri);
+    }
+    get name() {
+      return this.uri.split("/").pop();
+    }
+    list() {
+      return (mockDirs.get(this.uri) ?? []).map((entry) =>
+        entry.endsWith("/")
+          ? new MockDirectory(`${this.uri}/${entry.slice(0, -1)}`)
+          : new MockFile(`${this.uri}/${entry}`)
+      );
+    }
+  }
   class MockDownloadTask {
     constructor(_mockUrl: string, mockFile: MockFile) {
       mockTask.created.push(mockFile.uri);
@@ -37,7 +54,7 @@ jest.mock("expo-file-system", () => {
   }
   return {
     File: MockFile,
-    Directory: MockFile,
+    Directory: MockDirectory,
     DownloadTask: MockDownloadTask,
     Paths: { document: { uri: "file:///doc/" }, cache: { uri: "file:///cache/" } },
   };
@@ -51,11 +68,18 @@ const start = (resumeState: string | null) =>
 
 beforeEach(() => {
   mockFiles.clear();
+  mockDirs.clear();
   mockTask.created = [];
   jest.clearAllMocks();
 });
 
 describe("expoEngineIo", () => {
+  it("lists only the folders directly in a folder", () => {
+    mockDirs.set("file:///doc/quran/engine", ["v1/", "v2/", "notes.txt"]);
+    expect(expoEngineIo.listFolders("file:///doc/quran/engine")).toEqual(["v1", "v2"]);
+    expect(expoEngineIo.listFolders("file:///doc/none")).toEqual([]);
+  });
+
   it("reads a file size the native side reports as a BigInt", () => {
     mockFiles.set(DEST, BigInt(43_000_000));
     expect(expoEngineIo.size(DEST)).toBe(43_000_000);
