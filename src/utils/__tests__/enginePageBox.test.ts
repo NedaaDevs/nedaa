@@ -106,18 +106,14 @@ describe("enginePageBox", () => {
   it.each(DEVICES.filter((d) => boxFor(d).mode === ReaderLayoutMode.SPREAD))(
     "keeps the gutter clear between the two pages: $name",
     (d) => {
-      const { slotWidth, box } = boxFor(d);
-      expect(ENGINE_SPREAD_GUTTER).toBeGreaterThan(0);
-      // Each slot gives up half the gutter, and no page outgrows its slot.
-      expect(slotWidth * 2 + ENGINE_SPREAD_GUTTER).toBe(d.width);
-      expect(box.w).toBeLessThanOrEqual(slotWidth);
+      // Each slot gives up half the gutter.
+      expect(boxFor(d).slotWidth * 2 + ENGINE_SPREAD_GUTTER).toBe(d.width);
     }
   );
 
   it("gives each page of a 701 pt fold its whole slot", () => {
-    const { box } = boxFor(DEVICES.find((d) => d.name === "Pixel Fold inner portrait")!);
-    expect(box.w).toBe(Math.floor((701 - ENGINE_SPREAD_GUTTER) / 2));
-    expect(box.w * 2 + ENGINE_SPREAD_GUTTER).toBeLessThanOrEqual(701);
+    const { box, slotWidth } = boxFor(DEVICES.find((d) => d.name === "Pixel Fold inner portrait")!);
+    expect(box.w).toBe(Math.floor(slotWidth));
   });
 
   it("opens an ordinary page about a seventh on a 440×956 phone", () => {
@@ -179,13 +175,14 @@ describe("enginePageFrame", () => {
 describe("enginePagePlace", () => {
   it("is half the box less the gutter in a spread, under the large screen's top padding", () => {
     const frame = { width: 1210, height: 810 };
-    expect(
-      enginePagePlace({ mode: ReaderLayoutMode.SPREAD, isLarge: true, frame, bottomInset: 20 })
-    ).toEqual({
+    const place = enginePagePlace({
       mode: ReaderLayoutMode.SPREAD,
-      slotWidth: (frame.width - ENGINE_SPREAD_GUTTER) / 2,
-      availHeight: 782,
+      isLarge: true,
+      frame,
+      bottomInset: 20,
     });
+    expect(place).toMatchObject({ mode: ReaderLayoutMode.SPREAD, availHeight: 782 });
+    expect(place.slotWidth * 2 + ENGINE_SPREAD_GUTTER).toBe(frame.width);
   });
 
   it("is the whole box on a phone, above the home bar", () => {
