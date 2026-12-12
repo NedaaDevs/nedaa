@@ -41,11 +41,17 @@ bun run.ts raw --platform=android --devices=android-tablet-10
 bun run.ts compose                                  # caption locales, default device
 bun run.ts compose --devices=all --platform=ios
 bun run.ts frame --screens=prayer-times --locales=ar --themes=dark   # website device frame
+bun run.ts frame --out=/absolute/folder                # frames into that folder only
+bun run.ts frame --only=website-prayer-times          # frames stills from the shots command
+bun run.ts frame --platform=android --screens=qibla   # Android raws; the default is iOS
 bun run.ts feature-graphic                          # Google Play 1024x500 banner
 ```
 
 Compose reads only raw captures. If one is missing, it stops and prints the `raw` command that
 captures it. A run without `--screens` also deletes the numbered images the plan does not write.
+
+The frame step writes to `../website/src/assets/screenshots` unless `--out` names an absolute
+folder; it then writes nothing outside that folder.
 
 Caption copy lives in `render-variant.ts` and `feature-graphic.ts`. Both are keyed by
 `CAPTION_LOCALES` in `locales.ts`. Locales come from the app's own list in `src/enums/app.ts`, and

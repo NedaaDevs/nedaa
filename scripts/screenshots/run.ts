@@ -54,6 +54,7 @@ import {
   type ScreenKey,
   type Skipped,
 } from "./screenshot-plan.ts";
+import { frameName, frameOutDir, shotFrameJobs, writeFrames } from "./frame-output.ts";
 import { sweepStale } from "./store-output.ts";
 import { findTargets, startTarget } from "./targets.ts";
 
@@ -62,7 +63,8 @@ const PROJECT_ROOT = path.resolve(SCRIPT_DIR, "..", "..");
 const RAW_DIR = path.join(PROJECT_ROOT, "tmp", "screenshots-raw");
 const APP_STORE_DIR = path.join(PROJECT_ROOT, "fastlane", "screenshots", "ios");
 const PLAY_DIR = path.join(PROJECT_ROOT, "fastlane", "metadata", "android");
-// The site is a sibling repo (Astro), not a directory inside the app.
+// The site is a sibling repo (Astro), not a directory inside the app. The frame
+// step writes here unless --out names another folder.
 const WEBSITE_DIR = path.join(PROJECT_ROOT, "..", "website", "src", "assets", "screenshots");
 
 const COMMAND = {
@@ -580,28 +582,30 @@ const sweepStoreFolders = (platform: Platform, device: Device, files: readonly s
 
 // ── frame and feature graphic ───────────────────────────────────────────────
 
-// A framed device for the website, from a raw on disk, in any locale.
-const runFrame = async (sel: Selection) => {
-  for (const id of sel.devices) {
-    for (const screen of sel.screens) {
-      for (const locale of sel.locales) {
-        for (const theme of sel.themes) {
-          const raw = rawPath({ screen, locale, theme }, sel.platform, id);
-          if (!existsSync(raw)) {
-            throw new Error(`Missing raw ${relative(raw)}. Capture it with the raw command first.`);
-          }
-          const buf = await renderFrame(readFileSync(raw), sel.platform);
-          const out = path.join(
-            WEBSITE_DIR,
-            `frame-${screen}-${sel.platform}-${locale}-${theme}.png`
-          );
-          mkdirSync(WEBSITE_DIR, { recursive: true });
-          writeFileSync(out, buf);
-          console.log(`[frame] → ${out}`);
-        }
-      }
-    }
+// The frames of the selected screens, from the raw command's captures.
+const screenFrameJobs = (sel: Selection) =>
+  sel.devices.flatMap((id) =>
+    sel.screens.flatMap((screen) =>
+      sel.locales.flatMap((locale) =>
+        sel.themes.map((theme) => ({
+          raw: rawPath({ screen, locale, theme }, sel.platform, id),
+          name: frameName({ screen, platform: sel.platform, locale, theme }),
+        }))
+      )
+    )
+  );
+
+// A framed device for the website, from a raw on disk, in any locale: the
+// screens' raws, or the named stills from the shots command.
+const runFrame = async (sel: Selection, outDir: string, only: readonly string[] | undefined) => {
+  const jobs = only ? shotFrameJobs(parseShots(SHOTS), only, sel, RAW_DIR) : screenFrameJobs(sel);
+  const missing = jobs.find((job) => !existsSync(job.raw));
+  if (missing) {
+    const capture = only ? "shots --only" : "raw";
+    throw new Error(`Missing raw ${relative(missing.raw)}. Capture it with ${capture} first.`);
   }
+  const render = (raw: string) => renderFrame(readFileSync(raw), sel.platform);
+  for (const out of await writeFrames(jobs, outDir, render)) console.log(`[frame] → ${out}`);
 };
 
 // Google Play's 1024x500 banner. Its inset device shows a light prayer-times
@@ -693,7 +697,9 @@ Flags (each list takes a comma list or "all"):
   --dev-server=<url>             raw: a development build's Metro, e.g. http://localhost:8081
   --display=<name>               raw: one screen of a two-screen simulator (LCD, LCD-1)
   --ready-timeout=<seconds>      how long each capture waits for the app (default ${READY_TIMEOUT_MS / 1000})
-  --only=<ids>                   shots: the shot ids to take (default every shot)`;
+  --only=<ids>                   shots: the shot ids to take (default every shot);
+                                 frame: frame those stills, in place of --screens
+  --out=<absolute folder>        frame: where the frames go (default ../website)`;
 
 const DEFAULT_LOCALES: Record<Command, readonly Locale[]> = {
   [COMMAND.LIST]: LOCALES,
@@ -741,6 +747,7 @@ const KNOWN_FLAGS = [
   "display",
   "ready-timeout",
   "only",
+  "out",
 ];
 
 const main = async () => {
@@ -758,13 +765,21 @@ const main = async () => {
       `Unknown flag: --${unknown.join(", --")}. Valid: --${KNOWN_FLAGS.join(", --")}`
     );
   }
+  if (command === COMMAND.FRAME && flags.only !== undefined && flags.screens !== undefined) {
+    throw new Error("frame takes --only or --screens, not both");
+  }
+  if (flags.out !== undefined && command !== COMMAND.FRAME) {
+    throw new Error(`--out applies to the ${COMMAND.FRAME} command only`);
+  }
   const sel = readSelection(command, flags);
   try {
     if (command === COMMAND.LIST) runList();
     else if (command === COMMAND.RAW) await runRaw(sel);
     else if (command === COMMAND.COMPOSE) await runCompose(sel);
-    else if (command === COMMAND.FRAME) await runFrame(sel);
-    else if (command === COMMAND.SHOTS) {
+    else if (command === COMMAND.FRAME) {
+      const only = flags.only === undefined ? undefined : splitList(flags.only);
+      await runFrame(sel, frameOutDir(flags.out, WEBSITE_DIR), only);
+    } else if (command === COMMAND.SHOTS) {
       await runShots(sel, flags.only === undefined ? undefined : splitList(flags.only));
     } else await runFeatureGraphic(sel);
   } finally {
