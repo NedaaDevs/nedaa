@@ -30,6 +30,14 @@ class PrayerRowsTest {
     }
 
     @Test
+    fun `after midnight without yesterday's times, Fajr shows its time and nothing counts`() {
+        val rows = PrayerRows.build(5 * 60_000L, today, tomorrow, yesterday = emptyList())!!
+        assertEquals(0, rows.nextIndex)
+        assertNull(rows.previous)
+        assertEquals(Hero(HeroMode.TIME, today[0]), PrayerHero.pick(5 * 60_000L, rows.previous, rows.next, ticking = true))
+    }
+
+    @Test
     fun `after isha the rows turn to tomorrow with fajr lit`() {
         val rows = PrayerRows.build(21 * hour, today, tomorrow)!!
         assertEquals(tomorrow, rows.prayers)

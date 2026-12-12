@@ -21,6 +21,14 @@ class PrayerEdgeAlarmTest {
     private fun edge(now: Long) = PrayerEdgeAlarm.edge(now, ticks, counting = true, exactAllowed = true)
 
     @Test
+    fun `woken exactly at a tick, it arms the next one, never the same`() {
+        val sorted = ticks.sorted()
+        sorted.forEachIndexed { i, tick ->
+            assertEquals("at tick $i", sorted.getOrNull(i + 1), edge(tick))
+        }
+    }
+
+    @Test
     fun `it arms each edge in turn, the athan included`() {
         assertEquals(dhuhr.time.time + 30 * minute, edge(dhuhr.time.time + 5 * minute))
         assertEquals(asr.time.time - 60 * minute + 1_000, edge(dhuhr.time.time + 30 * minute))

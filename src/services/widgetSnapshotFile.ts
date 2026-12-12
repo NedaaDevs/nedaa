@@ -70,12 +70,13 @@ export const athkarDayAt = (
   timezone: string
 ): number => athkarPeriodAt(new Date(nowMs), prayerDays, timezone).day;
 
-// Three days: today, and enough to survive a full day with no app run plus one failed
-// background refresh. Days absent from the database are left out, not fabricated.
+// Yesterday, so an Isha count-up runs on past midnight; then today and enough days to
+// survive a full day with no app run plus one failed background refresh. Days absent
+// from the database are left out, not fabricated. Readers look a day up by its date.
 export const buildWidgetSnapshot = (input: WidgetSnapshotInputs): WidgetSnapshot => {
   const zonedNow = toZonedTime(input.nowMs, input.timezone);
   const today = dateToInt(zonedNow);
-  const wanted = [today, dateToInt(addDays(zonedNow, 1)), dateToInt(addDays(zonedNow, 2))];
+  const wanted = [-1, 0, 1, 2].map((n) => dateToInt(addDays(zonedNow, n)));
   const byDate = new Map(input.prayerDays.map((d) => [d.date, d]));
   return {
     version: WIDGET_SNAPSHOT_VERSION,

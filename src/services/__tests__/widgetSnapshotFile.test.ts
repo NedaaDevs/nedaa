@@ -118,11 +118,22 @@ describe("buildWidgetSnapshot athkar period", () => {
 });
 
 describe("buildWidgetSnapshot", () => {
-  test("carries today and the next two days, in the snapshot timezone", () => {
+  test("carries yesterday, today and the next two days, in the snapshot timezone", () => {
     const s = buildWidgetSnapshot(makeInputs());
     expect(s.version).toBe(WIDGET_SNAPSHOT_VERSION);
-    expect(s.prayerTimes.days.map((d) => d.date)).toEqual([20260906, 20260907, 20260908]);
+    expect(s.prayerTimes.days.map((d) => d.date)).toEqual([20260905, 20260906, 20260907, 20260908]);
     expect(s.prayerTimes.timezone).toBe("Asia/Riyadh");
+  });
+
+  test("after midnight yesterday still comes from the database", () => {
+    // 00:05 in Riyadh on the 7th: yesterday is the 6th, whose Isha may still be counting up.
+    const s = buildWidgetSnapshot(makeInputs({ nowMs: Date.parse("2026-09-06T21:05:00Z") }));
+    expect(s.prayerTimes.days.map((d) => d.date)).toEqual([20260906, 20260907, 20260908, 20260909]);
+  });
+
+  test("leaves yesterday out when the database lacks it", () => {
+    const s = buildWidgetSnapshot(makeInputs({ prayerDays: [day(20260906), day(20260907)] }));
+    expect(s.prayerTimes.days.map((d) => d.date)).toEqual([20260906, 20260907]);
   });
 
   test("drops a missing day rather than inventing one", () => {
