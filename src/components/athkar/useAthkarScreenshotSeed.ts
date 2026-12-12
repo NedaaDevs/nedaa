@@ -12,6 +12,7 @@ import { useScreenshotStore } from "@/stores/screenshotStore";
 import { ATHKAR_TYPE } from "@/constants/Athkar";
 import { PLAYBACK_MODE } from "@/constants/AthkarAudio";
 import { DEFAULT_ATHKAR_DATA } from "@/constants/AthkarData";
+import { PLAYER_STATE, type PlayerState } from "@/types/athkar-audio";
 
 // Types
 import type { Athkar, AthkarProgress, AthkarState, Streak } from "@/types/athkar";
@@ -134,9 +135,8 @@ export function useAthkarLandingScreenshotSeed(): "morning" | "evening" | null {
 }
 
 /**
- * Seeds the focused athkar reader (athkar-focus route) for App Store
- * screenshots: ensures the morning list exists, selects a reciter, and drives
- * the audio store into a paused mid-playback state at the seeded position.
+ * Seeds athkar-focus for screenshots: the morning list on the seeded dhikr,
+ * its count part way if asked, and the audio paused or playing in the store.
  */
 export function useAthkarFocusScreenshotSeed(): boolean {
   const seed = useScreenshotSeed("athkar-with-audio");
@@ -146,6 +146,9 @@ export function useAthkarFocusScreenshotSeed(): boolean {
     if (!seed) return;
 
     const timers: ReturnType<typeof setTimeout>[] = [];
+    // Shown playing, no audio starts: the control draws from the store.
+    const playerState: PlayerState = seed.playing ? PLAYER_STATE.PLAYING : PLAYER_STATE.PAUSED;
+    let held: { progress: AthkarProgress[] | null; index: number } | null = null;
 
     const apply = () => {
       const state = useAthkarStore.getState();
@@ -158,16 +161,20 @@ export function useAthkarFocusScreenshotSeed(): boolean {
 
       const trackIndex = Math.min(seed.trackIndex, list.length - 1);
       const currentAthkar = list[trackIndex];
+      const progress =
+        seed.counted === undefined ? null : buildSeededProgress(list, trackIndex, seed.counted);
+      held = { progress, index: trackIndex };
 
       useAthkarStore.setState({
         currentType: ATHKAR_TYPE.MORNING,
         currentAthkarIndex: trackIndex,
         lastMorningIndex: trackIndex,
-        playerState: "paused",
+        playerState,
         currentAthkarId: currentAthkar.id,
         currentThikrId: currentAthkar.id,
         repeatProgress: { current: 1, total: 3 },
         sessionProgress: { current: trackIndex + 1, total: list.length },
+        ...(progress ? { currentProgress: progress } : {}),
       });
 
       useAthkarAudioStore.setState({
@@ -179,11 +186,24 @@ export function useAthkarFocusScreenshotSeed(): boolean {
       });
     };
 
+    const drifted = (state: AthkarState) =>
+      held !== null &&
+      (state.playerState !== playerState ||
+        state.currentAthkarIndex !== held.index ||
+        (held.progress !== null && state.currentProgress !== held.progress));
+
     REASSERT_DELAYS_MS.forEach((delay) => {
       timers.push(setTimeout(apply, delay));
     });
+    // The session reloads progress from the database after mount.
+    const unsubscribe = useAthkarStore.subscribe((state) => {
+      if (drifted(state)) apply();
+    });
 
-    return () => timers.forEach(clearTimeout);
+    return () => {
+      timers.forEach(clearTimeout);
+      unsubscribe();
+    };
   }, [seed, morningAthkarList.length]);
 
   return seed !== null;

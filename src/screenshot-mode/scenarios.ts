@@ -29,6 +29,40 @@ export const SCREENSHOT_SCENARIOS: Record<ScreenshotScenario, ScenarioData> = {
     place: SCREENSHOT_PLACE.ISTANBUL,
   },
   [SCREENSHOT_SCENARIO.TODAY]: { now: null, place: SCREENSHOT_PLACE.ISTANBUL },
+  // Thursday 22 April 2027: by day over an hour before Asr, by night after
+  // Maghrib with Isha still ahead, whether Asr is read Shafi'i or Hanafi.
+  [SCREENSHOT_SCENARIO.LONDON_DAY]: {
+    now: "2027-04-22T15:20:00+01:00",
+    place: SCREENSHOT_PLACE.LONDON,
+  },
+  [SCREENSHOT_SCENARIO.LONDON_NIGHT]: {
+    now: "2027-04-22T21:20:00+01:00",
+    place: SCREENSHOT_PLACE.LONDON,
+  },
+  [SCREENSHOT_SCENARIO.MAKKAH_DAY]: {
+    now: "2027-04-22T14:30:00+03:00",
+    place: SCREENSHOT_PLACE.MAKKAH,
+  },
+  [SCREENSHOT_SCENARIO.MAKKAH_NIGHT]: {
+    now: "2027-04-22T19:25:00+03:00",
+    place: SCREENSHOT_PLACE.MAKKAH,
+  },
+  [SCREENSHOT_SCENARIO.KUALA_LUMPUR_DAY]: {
+    now: "2027-04-22T15:10:00+08:00",
+    place: SCREENSHOT_PLACE.KUALA_LUMPUR,
+  },
+  [SCREENSHOT_SCENARIO.KUALA_LUMPUR_NIGHT]: {
+    now: "2027-04-22T19:50:00+08:00",
+    place: SCREENSHOT_PLACE.KUALA_LUMPUR,
+  },
+  [SCREENSHOT_SCENARIO.KARACHI_DAY]: {
+    now: "2027-04-22T14:40:00+05:00",
+    place: SCREENSHOT_PLACE.KARACHI,
+  },
+  [SCREENSHOT_SCENARIO.KARACHI_NIGHT]: {
+    now: "2027-04-22T19:35:00+05:00",
+    place: SCREENSHOT_PLACE.KARACHI,
+  },
 };
 
 /** The scenario's moment, in milliseconds. */

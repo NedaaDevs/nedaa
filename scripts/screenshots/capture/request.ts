@@ -6,6 +6,7 @@ import {
 } from "@/constants/Screenshot";
 import { encodeShotSteps, type ShotStep } from "@/screenshot-mode/shotSteps";
 import { seedFor, type ScreenKey } from "../screenshot-plan.ts";
+import type { Locale, Theme } from "../locales.ts";
 import type { CaptureLook, CaptureRequest } from "./driver.ts";
 
 // The scheme every build answers; the app also accepts nedaa:.
@@ -45,17 +46,22 @@ export const captureRequest = (job: CaptureLook & { screen: ScreenKey }): Captur
   return request({ ...job, screen, seed: seedFor(screen), steps: [] });
 };
 
-/** A shot's request: its own seed and scenario, and its steps when it is a film. */
+/** A shot's request: its seed, its look's scenario, its steps if a film. */
 export const shotRequest = (
-  shot: {
+  {
+    scenarioBy,
+    ...shot
+  }: {
     id: string;
     screen: ScreenshotScreenKey;
     seed: string;
     steps: readonly ShotStep[];
     scenario?: ScreenshotScenario;
+    scenarioBy?: Readonly<Record<Locale, Readonly<Record<Theme, ScreenshotScenario>>>>;
   },
   look: CaptureLook
-): CaptureRequest => request({ ...shot, ...look });
+): CaptureRequest =>
+  request({ ...shot, ...look, scenario: scenarioBy?.[look.locale][look.theme] ?? shot.scenario });
 
 /** A screen opened on a scenario's day, city and clock. */
 export const scenarioRequest = (

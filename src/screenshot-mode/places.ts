@@ -37,6 +37,28 @@ export const SCREENSHOT_PLACES: Record<ScreenshotPlace, PlaceData> = {
       [AppLocale.MS]: { city: "Istanbul", country: "Turki" },
     },
   },
+  [SCREENSHOT_PLACE.LONDON]: {
+    latitude: 51.5072,
+    longitude: -0.1276,
+    timezone: "Europe/London",
+    countryCode: "GB",
+    names: { [AppLocale.EN]: { city: "London", country: "United Kingdom" } },
+  },
+  // The English names are the Malay ones too.
+  [SCREENSHOT_PLACE.KUALA_LUMPUR]: {
+    latitude: 3.139,
+    longitude: 101.6869,
+    timezone: "Asia/Kuala_Lumpur",
+    countryCode: "MY",
+    names: { [AppLocale.EN]: { city: "Kuala Lumpur", country: "Malaysia" } },
+  },
+  [SCREENSHOT_PLACE.KARACHI]: {
+    latitude: 24.8607,
+    longitude: 67.0011,
+    timezone: "Asia/Karachi",
+    countryCode: "PK",
+    names: { [AppLocale.EN]: { city: "Karachi", country: "Pakistan" } },
+  },
 };
 
 /** The place a preset names, or Makkah. */

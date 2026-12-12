@@ -36,6 +36,7 @@ import {
   tapMathCard,
   type MathBoardState,
 } from "@/utils/mathBoard";
+import { screenshotTaskRng } from "@/screenshot-mode/screenshotTaskRng";
 import { formatNumberToLocale } from "@/utils/number";
 import type { Rng } from "@/utils/rng";
 
@@ -47,7 +48,10 @@ type Props = BoardProps & {
 const formatted = (value: number) => formatNumberToLocale(String(value));
 
 /** A sum and four answer cards; a wrong card swaps in a new sum. */
-const MathBoard = ({ difficulty, onComplete, rng = Math.random }: Props) => {
+const MathBoard = ({ difficulty, onComplete, rng: given }: Props) => {
+  // A screenshot preset may pin the draw; a real ring always draws at random.
+  const [pinned] = useState(screenshotTaskRng);
+  const rng = given ?? pinned ?? Math.random;
   const { t } = useTranslation();
   const reduceMotion = useReducedMotion();
   const hapticSuccess = useHaptic(HAPTIC_FEEDBACK.SUCCESS);

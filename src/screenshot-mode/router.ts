@@ -23,7 +23,7 @@ import {
 import { SCREENSHOT_SCENARIOS, scenarioMoment } from "@/screenshot-mode/scenarios";
 import type { ScreenshotDeepLink } from "@/screenshot-mode/parseScreenshotDeepLink";
 import { formatInTimeZone } from "date-fns-tz";
-import { pinScreenshotDhikr } from "@/screenshot-mode/screenshotDhikrRng";
+import { pinScreenshotDraw } from "@/screenshot-mode/screenshotTaskRng";
 import type { ReliableAlarmsSeed } from "@/screenshot-mode/presets/reliable-alarms";
 import {
   hijriCalendarParams,
@@ -169,7 +169,7 @@ const presetClock = (link: ScreenshotDeepLink, payload: unknown) =>
 
 /** Opens the shot's screen, then marks it ready once it has settled. */
 const open = (link: ScreenshotDeepLink, payload: unknown, clock: string) => {
-  pinScreenshotDhikr(link.screen, payload);
+  pinScreenshotDraw(link.screen, payload);
   console.log(`[screenshot] navigating to ${SCREEN_TO_PATH[link.screen]}`);
   if (isAlarmShot(link)) {
     // The alarm route opens only for a ringing alarm, so one is left ringing first.
