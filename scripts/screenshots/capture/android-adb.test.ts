@@ -8,6 +8,7 @@ import {
   devLaunchUrl,
   hasUnreadableReadyLine,
   readyLineOf,
+  stepsFailedOf,
   hasReadyView,
   ADB_TIMEOUT_MS,
   adbTimeoutMs,
@@ -193,6 +194,29 @@ describe("jsLog", () => {
       "-s",
       "ReactNativeJS",
     ]);
+  });
+});
+
+describe("stepsFailedOf", () => {
+  const log = (...lines: string[]) => ["--------- beginning of main", ...lines, ""].join("\n");
+
+  test("names what the app logged before the shot's failed line", () => {
+    const failed = log(
+      "[screenshot] karachi-day: Today names isha next",
+      "[screenshot-ready] t1 steps-failed"
+    );
+    expect(stepsFailedOf(failed, "t1")).toBe("karachi-day: Today names isha next");
+  });
+
+  test("names the stage when the app logged no message", () => {
+    expect(stepsFailedOf(log("[screenshot-ready] t1 steps-failed"), "t1")).toBe(
+      "the app logged no reason"
+    );
+  });
+
+  test("ignores another token's failure and a ready line", () => {
+    expect(stepsFailedOf(log("[screenshot-ready] t0 steps-failed"), "t1")).toBeUndefined();
+    expect(stepsFailedOf(log("[screenshot-ready] t1"), "t1")).toBeUndefined();
   });
 });
 
