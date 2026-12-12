@@ -25,8 +25,8 @@ export const holdPrayerDbWriteLock = async (seconds: number): Promise<void> => {
       return { error };
     }
   });
-  // The connection stays inside the open transaction. Closing it would roll
-  // back writes queued during the hold that already resolved as saved.
+  // Writes after a failed rollback are lost either way. Leaving the connection
+  // open only stops close() reporting writes as saved before rolling them back.
   if (rollbackFailure) throw new LockHoldStuckError(rollbackFailure.error);
 };
 

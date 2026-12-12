@@ -90,6 +90,12 @@ const clockOf = (ms: number) => {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 };
 
+const WRITES_LOST = "writes since then are lost";
+
+/** Standing line for a stuck action, shown whatever the latest hold was. */
+export const describeStuckAction = (action: LockHoldAction): string =>
+  `${LOCK_HOLD_ACTION_NAME[action]} still locked: relaunch the app; ${WRITES_LOST}`;
+
 export const describeLockHoldState = (state: LockHoldState): string => {
   switch (state.status) {
     case LOCK_HOLD_STATUS.IDLE:
@@ -99,7 +105,10 @@ export const describeLockHoldState = (state: LockHoldState): string => {
     case LOCK_HOLD_STATUS.RELEASED: {
       if (state.stuck) {
         const name = LOCK_HOLD_ACTION_NAME[state.action];
-        return `${name} still locked: rollback failed at ${clockOf(state.at)}, relaunch the app`;
+        return (
+          `${name} still locked: rollback failed at ${clockOf(state.at)}, ` +
+          `relaunch the app; ${WRITES_LOST}`
+        );
       }
       const released = `${LOCK_HOLD_ACTION_NAME[state.action]} released at ${clockOf(state.at)}`;
       return state.error === null ? released : `${released} (failed: ${state.error})`;

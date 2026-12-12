@@ -20,7 +20,7 @@ import {
 } from "@/constants/DevLockHold";
 import { PlatformType } from "@/enums/app";
 import { lockHolder } from "@/services/dev-lock-hold";
-import { describeLockHoldState, parseHoldSeconds } from "@/utils/lockHolder";
+import { describeLockHoldState, describeStuckAction, parseHoldSeconds } from "@/utils/lockHolder";
 
 type ActionCopy = { label: string; hint: string; effect: string };
 
@@ -40,6 +40,9 @@ export const LOCK_HOLD_ACTION_COPY: Readonly<Record<LockHoldAction, ActionCopy>>
     effect: "While held, every in-app nedaa.db call, reads included, waits until the hold ends.",
   },
 };
+
+export const LOCK_HOLD_STUCK_HINT =
+  "Unavailable: the rollback failed, so this database stays locked until relaunch";
 
 const ACTIONS = Object.values(LOCK_HOLD_ACTION);
 
@@ -76,14 +79,17 @@ const DevLockHoldBody = () => {
                 />
               </VStack>
               {ACTIONS.map((action) => {
-                const disabled = holding || seconds === null || lockHolder.isStuck(action);
+                const stuck = lockHolder.isStuck(action);
+                const disabled = holding || seconds === null || stuck;
                 return (
                   <VStack key={action} gap="$2">
                     <Button
                       disabled={disabled}
                       accessibilityRole="button"
                       accessibilityLabel={LOCK_HOLD_ACTION_COPY[action].label}
-                      accessibilityHint={LOCK_HOLD_ACTION_COPY[action].hint}
+                      accessibilityHint={
+                        stuck ? LOCK_HOLD_STUCK_HINT : LOCK_HOLD_ACTION_COPY[action].hint
+                      }
                       accessibilityState={{ disabled }}
                       onPress={() => {
                         if (seconds !== null) void lockHolder.hold(action, seconds);
@@ -91,6 +97,7 @@ const DevLockHoldBody = () => {
                       <Button.Text>{LOCK_HOLD_ACTION_COPY[action].label}</Button.Text>
                     </Button>
                     <Text color="$muted">{LOCK_HOLD_ACTION_COPY[action].effect}</Text>
+                    {stuck ? <Text>{describeStuckAction(action)}</Text> : null}
                   </VStack>
                 );
               })}
