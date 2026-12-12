@@ -7,6 +7,12 @@ export const LOCK_HOLD_ACTION = {
 } as const;
 export type LockHoldAction = (typeof LOCK_HOLD_ACTION)[keyof typeof LOCK_HOLD_ACTION];
 
+/** Short database name, shared by the button label and the state line. */
+export const LOCK_HOLD_ACTION_NAME: Readonly<Record<LockHoldAction, string>> = {
+  [LOCK_HOLD_ACTION.ALARM_DB]: "alarm DB",
+  [LOCK_HOLD_ACTION.PRAYER_DB]: "prayer DB",
+};
+
 export const LOCK_HOLD_STATUS = {
   IDLE: "idle",
   HOLDING: "holding",

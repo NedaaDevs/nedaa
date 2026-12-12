@@ -121,7 +121,7 @@ describe("createLockHolder", () => {
 });
 
 describe("describeLockHoldState", () => {
-  it("reads idle, holding since a clock time, and released", () => {
+  it("reads idle, and names the held database with its clock times", () => {
     expect(describeLockHoldState({ status: LOCK_HOLD_STATUS.IDLE })).toBe("idle");
     expect(
       describeLockHoldState({
@@ -129,7 +129,7 @@ describe("describeLockHoldState", () => {
         action: LOCK_HOLD_ACTION.ALARM_DB,
         since: T0,
       })
-    ).toBe("holding since 09:05:07");
+    ).toBe("holding alarm DB since 09:05:07");
     expect(
       describeLockHoldState({
         status: LOCK_HOLD_STATUS.RELEASED,
@@ -138,7 +138,7 @@ describe("describeLockHoldState", () => {
         at: T1,
         error: null,
       })
-    ).toBe("released at 09:06:07");
+    ).toBe("alarm DB released at 09:06:07");
   });
 
   it("names the error of a failed hold", () => {
@@ -150,7 +150,7 @@ describe("describeLockHoldState", () => {
         at: T1,
         error: "database is locked",
       })
-    ).toBe("released at 09:06:07 (failed: database is locked)");
+    ).toBe("prayer DB released at 09:06:07 (failed: database is locked)");
   });
 });
 

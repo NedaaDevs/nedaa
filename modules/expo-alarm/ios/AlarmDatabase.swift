@@ -380,15 +380,26 @@ class AlarmDatabase {
     // MARK: - Debug lock hold
 
     private let debugHoldQueue = DispatchQueue(label: "dev.nedaa.app.alarmdb.debughold", qos: .utility)
+    /// Same bound as the JS side; a huge finite value traps in DispatchTime.
+    private static let debugHoldMaxSeconds: Double = 600
+    /// Read and written on `debugHoldQueue` only.
+    private var debugHoldInFlight = false
 
     /// Holds a write lock on its own connection for `seconds`, then rolls back.
     /// Runs off `queue`; other alarm DB writes fail once the busy timeout ends.
     func debugHoldWriteLock(seconds: Double, completion: @escaping (String?) -> Void) {
-        guard seconds.isFinite, seconds > 0 else {
-            completion("seconds must be above zero")
+        let maxSeconds = Self.debugHoldMaxSeconds
+        guard seconds.isFinite, seconds > 0, seconds <= maxSeconds else {
+            completion("seconds must be above 0 and at most \(Int(maxSeconds))")
             return
         }
         debugHoldQueue.async { [self] in
+            // A second BEGIN would wait out the busy timeout on this queue,
+            // which delays the first hold's ROLLBACK.
+            guard !debugHoldInFlight else {
+                completion("a lock hold is already running")
+                return
+            }
             guard let db = openDB() else {
                 completion("could not open \(dbPath)")
                 return
@@ -400,10 +411,12 @@ class AlarmDatabase {
                 completion("BEGIN IMMEDIATE failed (\(begin)): \(message)")
                 return
             }
+            debugHoldInFlight = true
             // asyncAfter parks no thread while the lock is held.
-            debugHoldQueue.asyncAfter(deadline: .now() + seconds) {
+            debugHoldQueue.asyncAfter(deadline: .now() + seconds) { [self] in
                 sqlite3_exec(db, "ROLLBACK", nil, nil, nil)
                 sqlite3_close(db)
+                debugHoldInFlight = false
                 completion(nil)
             }
         }

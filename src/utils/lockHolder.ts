@@ -1,4 +1,5 @@
 import {
+  LOCK_HOLD_ACTION_NAME,
   LOCK_HOLD_MAX_SECONDS,
   LOCK_HOLD_STATUS,
   type LockHoldAction,
@@ -77,9 +78,9 @@ export const describeLockHoldState = (state: LockHoldState): string => {
     case LOCK_HOLD_STATUS.IDLE:
       return "idle";
     case LOCK_HOLD_STATUS.HOLDING:
-      return `holding since ${clockOf(state.since)}`;
+      return `holding ${LOCK_HOLD_ACTION_NAME[state.action]} since ${clockOf(state.since)}`;
     case LOCK_HOLD_STATUS.RELEASED: {
-      const released = `released at ${clockOf(state.at)}`;
+      const released = `${LOCK_HOLD_ACTION_NAME[state.action]} released at ${clockOf(state.at)}`;
       return state.error === null ? released : `${released} (failed: ${state.error})`;
     }
     default: {
@@ -88,6 +89,10 @@ export const describeLockHoldState = (state: LockHoldState): string => {
     }
   }
 };
+
+/** The seconds every hold runner takes: finite, above zero, up to the cap. */
+export const isHoldSeconds = (seconds: number): boolean =>
+  Number.isFinite(seconds) && seconds > 0 && seconds <= LOCK_HOLD_MAX_SECONDS;
 
 const WHOLE_SECONDS = /^\d+$/;
 
