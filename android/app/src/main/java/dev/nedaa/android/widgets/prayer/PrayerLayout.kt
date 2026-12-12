@@ -4,6 +4,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import dev.nedaa.android.widgets.common.Breakpoint
 import dev.nedaa.android.widgets.common.Breakpoints
+import dev.nedaa.android.widgets.data.PrayerData
 
 /** Text sizes in sp, shared by the prayer widget and its height rule. */
 internal object PrayerType {
@@ -57,6 +58,10 @@ enum class PrayerLayout(
     /** The following prayers under [hero]'s figure. */
     fun followers(hero: Hero): Int = followers(hero.mode != HeroMode.TIME)
 
+    /** The prayers drawn after [hero]'s figure, in the layouts that draw any. */
+    fun followers(rows: PrayerRows, hero: Hero): List<PrayerData> =
+        if (this in FOLLOWING) rows.after(hero.prayer).take(followers(hero)) else emptyList()
+
     /** Tallest column, prayers or empty, in dp at font scale 1, with or without a count showing. */
     // Each sum follows PrayerWidgetContent.
     internal fun contentHeight(counting: Boolean = false): Float = with(PrayerType) {
@@ -70,6 +75,8 @@ enum class PrayerLayout(
             )
             SQUARE -> maxOf(
                 line(HEAD) + line(FIGURE) + caption + followers(counting) * follower + 6f + line(FOOT),
+                // Outside its counts a ticking 2x2 shows the time and two followers.
+                line(HEAD) + line(FIGURE) + followers(false) * follower + 6f + line(FOOT),
                 line(FIGURE) + 4f + 2 * line(EMPTY_TITLE) + 4f + 2 * line(EMPTY_BODY),
             )
             WIDE -> maxOf(
@@ -87,6 +94,8 @@ enum class PrayerLayout(
     }
 
     companion object {
+        private val FOLLOWING = setOf(SLIM_WIDE, ROW_WIDE, SQUARE)
+
         val sizes: Set<DpSize> get() = entries.map { it.size }.toSet()
 
         fun forSize(width: Float, height: Float): PrayerLayout = Breakpoints.pick(entries, width, height)

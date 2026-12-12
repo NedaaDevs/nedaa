@@ -113,7 +113,7 @@ private fun Available(data: PrayerWidgetData, rows: PrayerRows, layout: PrayerLa
     val hero = PrayerHero.pick(data.now, rows.previous, rows.next, data.imsak, ticking)
     // Imsak is not a row, so no row lights while it leads.
     val lit = if (hero.isImsak) NO_ROW else rows.nextIndex
-    val followers = rows.prayers.drop(rows.nextIndex + 1).take(2)
+    val followers = layout.followers(rows, hero)
     val hijriCity = listOfNotNull(data.hijri, data.city).joinToString(" · ")
     when (layout) {
         PrayerLayout.SLIM, PrayerLayout.SLIM_WIDE -> ReadingRow(
@@ -158,7 +158,7 @@ private fun Available(data: PrayerWidgetData, rows: PrayerRows, layout: PrayerLa
             Head(hero.prayer, PrayerType.HEAD.sp, clock = clock)
             Figure(hero, data.clock, clock, PrayerType.FIGURE.sp)
             Spacer(GlanceModifier.defaultWeight())
-            followers.take(layout.followers(hero)).forEach {
+            followers.forEach {
                 PrayerLine(it, clock, past = false, lit = false, vertical = 3.dp, horizontal = 0.dp)
             }
             Spacer(GlanceModifier.height(6.dp))
