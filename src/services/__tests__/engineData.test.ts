@@ -81,6 +81,36 @@ describe("EngineData", () => {
     expect((await moved.status()).dataVersion).toBe("v0.7.0");
   });
 
+  it("removes the older version's folder once the newer one is installed", async () => {
+    const { io, files } = makeEngineIo();
+    await createEngineData(io, sourceFor(engineDataFor("v0.6.0"))).start();
+    expect(io.exists(`${dirOf("v0.6.0")}/001.qvp`)).toBe(true);
+
+    await createEngineData(io, sourceFor(engineDataFor("v0.7.0"))).start();
+    expect(io.exists(dirOf("v0.6.0"))).toBe(false);
+    expect(io.exists(`${dirOf("v0.7.0")}/001.qvp`)).toBe(true);
+    expect(JSON.parse(files.get(MARKER)!.toString()).dataVersion).toBe("v0.7.0");
+    expect(files.has(zipOf("v0.7.0"))).toBe(false);
+  });
+
+  it("keeps the older version and its marker when the newer one fails to install", async () => {
+    const { io, files, behaviour } = makeEngineIo();
+    await createEngineData(io, sourceFor(engineDataFor("v0.6.0"))).start();
+
+    behaviour.failNextUnzip = true;
+    const upgrade = createEngineData(io, sourceFor(engineDataFor("v0.7.0")));
+    await upgrade.start();
+    // The reader goes on with the older data, read from its marker.
+    expect(await upgrade.status()).toMatchObject({
+      status: DownloadStatus.COMPLETE,
+      dataVersion: "v0.6.0",
+    });
+    expect(upgrade.pageUri(1)).toBe(`${dirOf("v0.6.0")}/001.qvp`);
+    expect(io.exists(dirOf("v0.7.0"))).toBe(false);
+    expect(io.exists(`${dirOf("v0.6.0")}/001.qvp`)).toBe(true);
+    expect(JSON.parse(files.get(MARKER)!.toString()).dataVersion).toBe("v0.6.0");
+  });
+
   it("finishes from the downloaded zip after unzipping failed, leaving no partial folder", async () => {
     const { io, calls, behaviour } = makeEngineIo();
     behaviour.failNextUnzip = true;
