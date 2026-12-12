@@ -20,6 +20,7 @@ import { iosStatusTime } from "@/screenshot-mode/statusClock";
 import { useAlarmStore } from "@/stores/alarm";
 import { useLocationStore } from "@/stores/location";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
+import { useProviderSettingsStore } from "@/stores/providerSettings";
 import { useScreenshotStore } from "@/stores/screenshotStore";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 
@@ -205,12 +206,18 @@ const contentTime = () => {
   return formatInTimeZone(now, timezone, "HH:mm");
 };
 
+// The fetch records what the API applied; here, the settings it was asked for.
+const recordApplied = () => {
+  const asked = useProviderSettingsStore.getState().getCurrentSettings();
+  useProviderSettingsStore.setState({ inEffect: asked ?? null });
+};
 beforeEach(() => {
   jest.useFakeTimers();
   usePrayerTimesStore.setState({
     todayTimings: null,
     loadPrayerTimesAtCurrentPlace: async () => {
       usePrayerTimesStore.setState({ todayTimings: dayFor(mockUrl) });
+      recordApplied();
       return true;
     },
   });

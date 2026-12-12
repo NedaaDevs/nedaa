@@ -134,6 +134,11 @@ function handleUrl(url: string | null | undefined) {
         console.error(`[screenshot] no prayer times for ${place}; the shot is not opened`);
         return;
       }
+      const wrongCalc = calcMismatch(place);
+      if (wrongCalc !== undefined) {
+        failShot(url, new Error(wrongCalc));
+        return;
+      }
       loadedFor = place;
       if (scenario === undefined) {
         open(link, payload, presetClock(link, payload));
@@ -244,7 +249,13 @@ const open = (link: ScreenshotDeepLink, payload: unknown, clock: string) => {
 };
 
 // The stores a shot writes that load their saved state from disk after launch.
-const DISK_STORES = [useAppStore, useQuranStore, usePreferencesStore, usePrayerTimesStore];
+const DISK_STORES = [
+  useAppStore,
+  useQuranStore,
+  usePreferencesStore,
+  usePrayerTimesStore,
+  useProviderSettingsStore,
+];
 
 /**
  * Resolves once every store a shot writes has loaded its saved state. Rejects,
@@ -291,6 +302,18 @@ const failShot = (url: string | null | undefined, error: unknown) => {
     stage: SCREENSHOT_STAGE.STEPS_FAILED,
     error: message,
   });
+};
+
+/**
+ * Names how the stored times' method or school differs from the place's, as
+ * the API reported what it applied. A failed refetch keeps an earlier fetch's.
+ */
+const calcMismatch = (place: ScreenshotPlace): string | undefined => {
+  const applied = useProviderSettingsStore.getState().inEffect;
+  const { method, school } = SCREENSHOT_PLACES[place].calc;
+  if (applied?.method === method && applied.madhab === school) return undefined;
+  const got = `method ${applied?.method}, school ${applied?.madhab}`;
+  return `${place}: times fetched under ${got}, not method ${method}, school ${school}`;
 };
 
 /** Opens a link's shot once the saved settings have loaded, else fails it. */
