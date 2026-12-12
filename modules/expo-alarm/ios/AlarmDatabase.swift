@@ -375,4 +375,38 @@ class AlarmDatabase {
         execRaw("DELETE FROM bypass_state")
         PersistentLog.shared.alarm("DB: Cleared bypass state")
     }
+
+    #if DEBUG
+    // MARK: - Debug lock hold
+
+    private let debugHoldQueue = DispatchQueue(label: "dev.nedaa.app.alarmdb.debughold", qos: .utility)
+
+    /// Holds a write lock on its own connection for `seconds`, then rolls back.
+    /// Runs off `queue`: other alarm DB calls wait on the busy timeout only.
+    func debugHoldWriteLock(seconds: Double, completion: @escaping (String?) -> Void) {
+        guard seconds.isFinite, seconds > 0 else {
+            completion("seconds must be above zero")
+            return
+        }
+        debugHoldQueue.async { [self] in
+            guard let db = openDB() else {
+                completion("could not open \(dbPath)")
+                return
+            }
+            let begin = sqlite3_exec(db, "BEGIN IMMEDIATE", nil, nil, nil)
+            guard begin == SQLITE_OK else {
+                let message = String(cString: sqlite3_errmsg(db))
+                sqlite3_close(db)
+                completion("BEGIN IMMEDIATE failed (\(begin)): \(message)")
+                return
+            }
+            // asyncAfter parks no thread while the lock is held.
+            debugHoldQueue.asyncAfter(deadline: .now() + seconds) {
+                sqlite3_exec(db, "ROLLBACK", nil, nil, nil)
+                sqlite3_close(db)
+                completion(nil)
+            }
+        }
+    }
+    #endif
 }

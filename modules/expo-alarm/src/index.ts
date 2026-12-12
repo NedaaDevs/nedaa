@@ -237,6 +237,15 @@ export const getCompletedAlarmIds = async (): Promise<string[]> => {
   return NativeModule.getCompletedAlarmIds();
 };
 
+// iOS Debug builds only: holds the alarm database's write lock for `seconds`,
+// then rolls back. Rejects where the native function is not compiled in.
+export const holdAlarmDbWriteLock = async (seconds: number): Promise<void> => {
+  if (Platform.OS !== "ios" || typeof NativeModule?.debugHoldAlarmDbWriteLock !== "function") {
+    throw new Error("debugHoldAlarmDbWriteLock is not in this build");
+  }
+  await NativeModule.debugHoldAlarmDbWriteLock(seconds);
+};
+
 // How an alarm ended; only a solved one is a wake-up. The overlay writes
 // SOLVED or ABANDONED; STOPPED is the task screen's way out.
 export const ALARM_OUTCOME = {

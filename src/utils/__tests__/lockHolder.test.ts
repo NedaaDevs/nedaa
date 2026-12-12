@@ -1,0 +1,164 @@
+import { LOCK_HOLD_ACTION, LOCK_HOLD_STATUS, type LockHoldAction } from "@/constants/DevLockHold";
+import {
+  createLockHolder,
+  describeLockHoldState,
+  parseHoldSeconds,
+  type LockHoldRunner,
+} from "@/utils/lockHolder";
+
+type Deferred = { resolve: () => void; reject: (error: Error) => void };
+
+// Each runner call parks until the test settles it, as a held lock does.
+const parkedRunners = () => {
+  const calls: { action: LockHoldAction; seconds: number; settle: Deferred }[] = [];
+  const runner =
+    (action: LockHoldAction): LockHoldRunner =>
+    (seconds) =>
+      new Promise<void>((resolve, reject) => {
+        calls.push({ action, seconds, settle: { resolve, reject } });
+      });
+  return {
+    calls,
+    runners: {
+      [LOCK_HOLD_ACTION.ALARM_DB]: runner(LOCK_HOLD_ACTION.ALARM_DB),
+      [LOCK_HOLD_ACTION.PRAYER_DB]: runner(LOCK_HOLD_ACTION.PRAYER_DB),
+    },
+  };
+};
+
+const T0 = new Date(2026, 0, 1, 9, 5, 7).getTime();
+const T1 = new Date(2026, 0, 1, 9, 6, 7).getTime();
+
+describe("createLockHolder", () => {
+  it("starts idle", () => {
+    const { runners } = parkedRunners();
+    expect(createLockHolder(runners).getState()).toEqual({ status: LOCK_HOLD_STATUS.IDLE });
+  });
+
+  it("goes idle -> holding -> released and runs the chosen action once", async () => {
+    const { runners, calls } = parkedRunners();
+    const clock = jest.fn().mockReturnValueOnce(T0).mockReturnValueOnce(T1);
+    const holder = createLockHolder(runners, clock);
+
+    const held = holder.hold(LOCK_HOLD_ACTION.PRAYER_DB, 60);
+    expect(holder.getState()).toEqual({
+      status: LOCK_HOLD_STATUS.HOLDING,
+      action: LOCK_HOLD_ACTION.PRAYER_DB,
+      since: T0,
+    });
+    expect(calls.map((c) => [c.action, c.seconds])).toEqual([[LOCK_HOLD_ACTION.PRAYER_DB, 60]]);
+
+    calls[0].settle.resolve();
+    await expect(held).resolves.toBe(true);
+    expect(holder.getState()).toEqual({
+      status: LOCK_HOLD_STATUS.RELEASED,
+      action: LOCK_HOLD_ACTION.PRAYER_DB,
+      since: T0,
+      at: T1,
+      error: null,
+    });
+  });
+
+  it("refuses a second hold while one is held, of either action", async () => {
+    const { runners, calls } = parkedRunners();
+    const holder = createLockHolder(runners, () => T0);
+
+    const first = holder.hold(LOCK_HOLD_ACTION.ALARM_DB, 60);
+    await expect(holder.hold(LOCK_HOLD_ACTION.ALARM_DB, 60)).resolves.toBe(false);
+    await expect(holder.hold(LOCK_HOLD_ACTION.PRAYER_DB, 60)).resolves.toBe(false);
+    expect(calls).toHaveLength(1);
+    expect(holder.getState().status).toBe(LOCK_HOLD_STATUS.HOLDING);
+
+    calls[0].settle.resolve();
+    await first;
+  });
+
+  it("holds again after a release", async () => {
+    const { runners, calls } = parkedRunners();
+    const holder = createLockHolder(runners, () => T0);
+
+    const first = holder.hold(LOCK_HOLD_ACTION.ALARM_DB, 5);
+    calls[0].settle.resolve();
+    await first;
+
+    void holder.hold(LOCK_HOLD_ACTION.PRAYER_DB, 7);
+    expect(holder.getState().status).toBe(LOCK_HOLD_STATUS.HOLDING);
+    expect(calls).toHaveLength(2);
+  });
+
+  it("releases with the runner's error when the runner fails", async () => {
+    const { runners, calls } = parkedRunners();
+    const holder = createLockHolder(runners, () => T0);
+
+    const held = holder.hold(LOCK_HOLD_ACTION.ALARM_DB, 60);
+    calls[0].settle.reject(new Error("database is locked"));
+    await expect(held).resolves.toBe(true);
+    expect(holder.getState()).toMatchObject({
+      status: LOCK_HOLD_STATUS.RELEASED,
+      error: "database is locked",
+    });
+  });
+
+  it("tells subscribers of each change until they unsubscribe", async () => {
+    const { runners, calls } = parkedRunners();
+    const holder = createLockHolder(runners, () => T0);
+    const seen: string[] = [];
+    const unsubscribe = holder.subscribe(() => seen.push(holder.getState().status));
+
+    const held = holder.hold(LOCK_HOLD_ACTION.ALARM_DB, 60);
+    calls[0].settle.resolve();
+    await held;
+    unsubscribe();
+    void holder.hold(LOCK_HOLD_ACTION.ALARM_DB, 60);
+
+    expect(seen).toEqual([LOCK_HOLD_STATUS.HOLDING, LOCK_HOLD_STATUS.RELEASED]);
+  });
+});
+
+describe("describeLockHoldState", () => {
+  it("reads idle, holding since a clock time, and released", () => {
+    expect(describeLockHoldState({ status: LOCK_HOLD_STATUS.IDLE })).toBe("idle");
+    expect(
+      describeLockHoldState({
+        status: LOCK_HOLD_STATUS.HOLDING,
+        action: LOCK_HOLD_ACTION.ALARM_DB,
+        since: T0,
+      })
+    ).toBe("holding since 09:05:07");
+    expect(
+      describeLockHoldState({
+        status: LOCK_HOLD_STATUS.RELEASED,
+        action: LOCK_HOLD_ACTION.ALARM_DB,
+        since: T0,
+        at: T1,
+        error: null,
+      })
+    ).toBe("released at 09:06:07");
+  });
+
+  it("names the error of a failed hold", () => {
+    expect(
+      describeLockHoldState({
+        status: LOCK_HOLD_STATUS.RELEASED,
+        action: LOCK_HOLD_ACTION.PRAYER_DB,
+        since: T0,
+        at: T1,
+        error: "database is locked",
+      })
+    ).toBe("released at 09:06:07 (failed: database is locked)");
+  });
+});
+
+describe("parseHoldSeconds", () => {
+  it.each([
+    ["60", 60],
+    [" 5 ", 5],
+    ["1", 1],
+  ])("reads %p as %p", (text, seconds) => {
+    expect(parseHoldSeconds(text)).toBe(seconds);
+  });
+
+  it.each(["", "0", "-3", "1.5", "abc", "12s"])("refuses %p", (text) => {
+    expect(parseHoldSeconds(text)).toBeNull();
+  });
+});
