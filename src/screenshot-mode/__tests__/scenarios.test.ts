@@ -6,6 +6,7 @@ import {
 import { formatInTimeZone } from "date-fns-tz";
 
 import { SCREENSHOT_PLACES } from "@/screenshot-mode/places";
+import { AppLocale } from "@/enums/app";
 import { SCREENSHOT_SCENARIOS, scenarioMoment } from "@/screenshot-mode/scenarios";
 
 const SET_DAYS = (Object.keys(SCREENSHOT_SCENARIOS) as ScreenshotScenario[]).flatMap((scenario) => {
@@ -48,5 +49,15 @@ describe("the screenshot scenarios", () => {
     [SCREENSHOT_SCENARIO.KARACHI_NIGHT, SCREENSHOT_PLACE.KARACHI],
   ])("sets %s in %s", (scenario, place) => {
     expect(SCREENSHOT_SCENARIOS[scenario].place).toBe(place);
+  });
+});
+
+describe("the screenshot places", () => {
+  // The Urdu still names Karachi in its own script.
+  it("names Karachi in Urdu", () => {
+    expect(SCREENSHOT_PLACES[SCREENSHOT_PLACE.KARACHI].names[AppLocale.UR]).toEqual({
+      city: "کراچی",
+      country: "پاکستان",
+    });
   });
 });
