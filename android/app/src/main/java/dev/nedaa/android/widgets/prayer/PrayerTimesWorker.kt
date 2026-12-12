@@ -53,27 +53,27 @@ class PrayerTimesWorker(
          * next run. The worker runs it, and so does [PrayerEdgeReceiver] at an edge.
          */
         suspend fun refresh(context: Context) {
+            // One read of the times serves the stamp and the edges it arms.
+            val prayers = PrayerDataService(context)
             val wait = WidgetBoundaries.redrawThenWait(System::currentTimeMillis, { now ->
                 // Repaints every receiver class, old ones included.
-                WidgetRedraw.all(context, PrayerTimesWidget(), drawnAt(context, now))
+                WidgetRedraw.all(context, PrayerTimesWidget(), drawnAt(context, prayers, now))
                 // A notification failure must not prevent the widget refresh or its next boundary.
                 try {
                     PrayerNotificationPublisher.publish(context)
                 } catch (e: Exception) {
                     Log.e(TAG, "Error updating prayer notification", e)
                 }
-            }, { nextUpdate(context, it) })
+            }, { nextUpdate(context, prayers, it) })
             scheduleUpdate(context, wait)
         }
 
-        private fun drawnAt(context: Context, now: Long): Long {
-            val prayers = PrayerDataService(context)
+        private fun drawnAt(context: Context, prayers: PrayerDataService, now: Long): Long {
             val ticking = CountdownSwitch.on(context, WidgetConfig.get(context))
             return PrayerHero.drawnAt(now, PrayerHero.ends(prayers.rows(now), prayers.getRamadanImsak(now), ticking))
         }
 
-        private fun nextUpdate(context: Context, now: Long): Long {
-            val prayerService = PrayerDataService(context)
+        private fun nextUpdate(context: Context, prayerService: PrayerDataService, now: Long): Long {
             val config = WidgetConfig.get(context)
             val ticking = CountdownSwitch.on(context, config)
             // The same rows the widget draws from, so each tick is a change of its figure.

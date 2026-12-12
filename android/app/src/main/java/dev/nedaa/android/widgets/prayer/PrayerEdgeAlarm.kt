@@ -172,13 +172,35 @@ class PrayerEdgeReceiver : BroadcastReceiver() {
         val result = goAsync()
         val app = context.applicationContext
         CoroutineScope(Dispatchers.IO).launch {
+            redraw(
+                refresh = { PrayerTimesWorker.refresh(app) },
+                fallback = { PrayerTimesWorker.scheduleUpdate(app, 0) },
+                failed = { message, e -> Log.e("PrayerEdgeReceiver", message, e) },
+                finish = result::finish,
+            )
+        }
+    }
+
+    internal companion object {
+        // No step may throw out of the receiver's root scope: that would end the
+        // process, and this one-shot alarm would leave nothing to re-arm the chain.
+        suspend fun redraw(
+            refresh: suspend () -> Unit,
+            fallback: () -> Unit,
+            failed: (String, Exception) -> Unit,
+            finish: () -> Unit,
+        ) {
             try {
-                PrayerTimesWorker.refresh(app)
+                refresh()
             } catch (e: Exception) {
-                Log.e("PrayerEdgeReceiver", "Edge redraw failed", e)
-                PrayerTimesWorker.scheduleUpdate(app, 0)
+                failed("Edge redraw failed", e)
+                try {
+                    fallback()
+                } catch (f: Exception) {
+                    failed("Edge fallback failed", f)
+                }
             } finally {
-                result.finish()
+                finish()
             }
         }
     }

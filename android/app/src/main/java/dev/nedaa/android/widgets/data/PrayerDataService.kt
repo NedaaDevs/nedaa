@@ -126,8 +126,14 @@ class PrayerDataService(private val context: Context) {
         getTodaysPrayerTimes(now, showSunrise)?.getNextPrayer(now)
             ?: getTomorrowsPrayerTimes(now, showSunrise)?.prayers?.firstOrNull()
 
+    // A draw asks for the same instant more than once; each answer is kept.
+    private val imsakAt = LastAt(::ramadanImsak)
+    private val rowsAt = LastAt(::buildRows)
+
     /** The next Imsak that falls on a day of the app's Ramadan, or null. */
-    fun getRamadanImsak(now: Long): PrayerData? {
+    fun getRamadanImsak(now: Long): PrayerData? = imsakAt(now)
+
+    private fun ramadanImsak(now: Long): PrayerData? {
         val window = snapshot?.ramadan ?: return null
         val tz = TimeZone.getTimeZone(timezone)
         val days = datesAt(now, tz).toList()
@@ -139,7 +145,9 @@ class PrayerDataService(private val context: Context) {
         getTodaysPrayerTimes(now, showSunrise)?.getPreviousPrayer(now)
 
     /** The prayer widget's rows, without sunrise; the widget and its worker both read these. */
-    fun rows(now: Long): PrayerRows? {
+    fun rows(now: Long): PrayerRows? = rowsAt(now)
+
+    private fun buildRows(now: Long): PrayerRows? {
         val tz = TimeZone.getTimeZone(timezone)
         val (today, tomorrow) = datesAt(now, tz)
         val dayBefore = Calendar.getInstance(tz).apply {
@@ -149,5 +157,16 @@ class PrayerDataService(private val context: Context) {
         val yesterday = WidgetSnapshot.dateIntFor(dayBefore.timeInMillis, tz)
         fun day(date: Int) = dayFrom(snapshot?.prayerTimes, date, showSunrise = false, timezone = tz.id)?.prayers.orEmpty()
         return PrayerRows.build(now, day(today), day(tomorrow), day(yesterday))
+    }
+}
+
+/** [compute] at the last instant asked for, computed once per instant. */
+internal class LastAt<T>(private val compute: (Long) -> T) {
+    private var last: Pair<Long, T>? = null
+
+    operator fun invoke(now: Long): T {
+        val hit = last
+        if (hit != null && hit.first == now) return hit.second
+        return compute(now).also { last = now to it }
     }
 }

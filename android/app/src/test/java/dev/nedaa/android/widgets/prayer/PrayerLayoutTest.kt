@@ -59,6 +59,13 @@ class PrayerLayoutTest {
     }
 
     @Test
+    fun `the ticking envelope holds the time column a ticking widget draws between counts`() {
+        PrayerLayout.entries.forEach {
+            assertTrue("$it", it.contentHeight(counting = true) >= it.contentHeight())
+        }
+    }
+
+    @Test
     fun `the one-line and 1-row layouts show the time, the taller ones the count`() {
         val counting = PrayerLayout.entries.filter { it.holdsCountdown }
         assertEquals(listOf(PrayerLayout.SQUARE, PrayerLayout.WIDE, PrayerLayout.LARGE), counting)

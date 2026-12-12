@@ -13,6 +13,9 @@ data class PrayerRows(
 
     fun isPast(index: Int): Boolean = index < nextIndex
 
+    /** The rows after [prayer]: all of them when it is the day before's. */
+    fun after(prayer: PrayerData): List<PrayerData> = prayers.filter { it.time.time > prayer.time.time }
+
     /** Where the bowl's sun sits: the last prayer that came in. */
     val lastPassedIndex: Int get() = if (nextIndex == 0) prayers.lastIndex else nextIndex - 1
 
