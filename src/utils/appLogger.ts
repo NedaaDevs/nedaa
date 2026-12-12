@@ -21,7 +21,6 @@ import { writeFileSync } from "@/utils/writeFileSync";
 // `tag` is a short area label ("Download", "Player"); the message says what happened,
 // the identifier, and the outcome.
 
-const logDir = new Directory(Paths.document, "logs");
 const FLUSH_INTERVAL = 5000; // 5 seconds
 const FLUSH_THRESHOLD = 20; // entries
 const MAX_TOTAL_BYTES = 5 * 1024 * 1024; // global cap across all logs/*.log (no per-domain cap)
@@ -35,12 +34,18 @@ const registry: Map<string, DomainLogger> = new Map();
 // Providers are registered at module load and rendered into every full bundle.
 const sectionProviders: Map<string, () => Promise<string>> = new Map();
 
+// The folder handle is built on first use, so importing the logger touches
+// no file system. A failed build is retried on the next call.
+let logDirHandle: Directory | null = null;
+const logDir = (): Directory => (logDirHandle ??= new Directory(Paths.document, "logs"));
+
 let dirReady = false;
 
 function ensureLogDir(): void {
   if (dirReady) return;
-  if (!logDir.exists) {
-    logDir.create({ intermediates: true });
+  const dir = logDir();
+  if (!dir.exists) {
+    dir.create({ intermediates: true });
   }
   dirReady = true;
 }
@@ -53,7 +58,7 @@ function listDomains(): string[] {
   const domains = new Set(registry.keys());
   try {
     ensureLogDir();
-    for (const entry of logDir.list()) {
+    for (const entry of logDir().list()) {
       if (entry instanceof File && entry.name.endsWith(".log")) {
         domains.add(entry.name.slice(0, -".log".length));
       }
@@ -225,7 +230,7 @@ class DomainLogger {
 
     try {
       ensureLogDir();
-      const logFile = new File(logDir, `${this.domain}.log`);
+      const logFile = new File(logDir(), `${this.domain}.log`);
       const marker = this.sessionMarked ? "" : sessionMarkerNow() + "\n";
       this.sessionMarked = true;
       const existing = logFile.exists ? logFile.textSync() : "";
@@ -248,7 +253,7 @@ class DomainLogger {
   async getLogText(): Promise<string> {
     this.flush();
     try {
-      const logFile = new File(logDir, `${this.domain}.log`);
+      const logFile = new File(logDir(), `${this.domain}.log`);
       return logFile.exists ? logFile.textSync() : "";
     } catch {
       return "";
@@ -259,7 +264,7 @@ class DomainLogger {
     this.buffer = [];
     this.sessionMarked = false;
     try {
-      const logFile = new File(logDir, `${this.domain}.log`);
+      const logFile = new File(logDir(), `${this.domain}.log`);
       if (logFile.exists) logFile.delete();
     } catch {
       // ignore
@@ -331,7 +336,7 @@ export const AppLogger = {
     }
     const domains = listDomains();
     const files = domains.map((domain) => {
-      const f = new File(logDir, `${domain}.log`);
+      const f = new File(logDir(), `${domain}.log`);
       return { domain, text: f.exists ? f.textSync() : "" };
     });
     const now = new Date();
@@ -342,7 +347,7 @@ export const AppLogger = {
     pruned = pruneGlobalBySize(pruned, MAX_TOTAL_BYTES);
     for (const { domain, text } of pruned) {
       try {
-        const f = new File(logDir, `${domain}.log`);
+        const f = new File(logDir(), `${domain}.log`);
         if (!text) {
           if (f.exists) f.delete();
           continue;
@@ -369,7 +374,7 @@ export const AppLogger = {
     AppLogger.flushAll();
     const domains = opts.domains ?? listDomains();
     const sections = domains.map((domain) => {
-      const f = new File(logDir, `${domain}.log`);
+      const f = new File(logDir(), `${domain}.log`);
       return { domain, text: f.exists ? f.textSync() : "" };
     });
     // Full (unscoped) reports also carry the registered external sections.
@@ -431,7 +436,7 @@ export const AppLogger = {
     const domains = opts.domains ?? listDomains();
     const issues: string[] = [];
     for (const domain of domains) {
-      const f = new File(logDir, `${domain}.log`);
+      const f = new File(logDir(), `${domain}.log`);
       if (!f.exists) continue;
       for (const line of f.textSync().split("\n")) {
         if (line.includes("[ERROR]") || line.includes("[WARN]"))
