@@ -2,7 +2,7 @@ import { Platform } from "react-native";
 import { screen, userEvent } from "@testing-library/react-native";
 
 import DevLockHoldBody from "@/components/dev/DevLockHoldBody";
-import { LOCK_HOLD_DEFAULT_SECONDS } from "@/constants/DevLockHold";
+import { LOCK_HOLD_DEFAULT_SECONDS, LOCK_HOLD_MAX_SECONDS } from "@/constants/DevLockHold";
 import { PlatformType } from "@/enums/app";
 import { renderWithTheme } from "@/test-helpers/theme";
 import type { LockHoldRunner } from "@/utils/lockHolder";
@@ -49,6 +49,9 @@ describe("DevLockHoldBody", () => {
     const user = userEvent.setup();
     await renderWithTheme(<DevLockHoldBody />);
     expect(screen.getByText("State: idle")).toBeOnTheScreen();
+    expect(screen.getByText(/alarm database writes fail/i)).toBeOnTheScreen();
+    expect(screen.getByText(/every nedaa\.db call, reads included/i)).toBeOnTheScreen();
+    expect(screen.getByText(`Seconds (1-${LOCK_HOLD_MAX_SECONDS})`)).toBeOnTheScreen();
 
     await user.press(screen.getByRole("button", { name: ALARM_LABEL }));
     expect(mockRunner).toHaveBeenCalledWith(LOCK_HOLD_DEFAULT_SECONDS);

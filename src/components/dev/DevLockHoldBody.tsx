@@ -9,6 +9,7 @@ import { VStack } from "@/components/ui/vstack";
 import {
   LOCK_HOLD_ACTION,
   LOCK_HOLD_DEFAULT_SECONDS,
+  LOCK_HOLD_MAX_SECONDS,
   LOCK_HOLD_STATUS,
   type LockHoldAction,
 } from "@/constants/DevLockHold";
@@ -16,14 +17,18 @@ import { PlatformType } from "@/enums/app";
 import { lockHolder } from "@/services/dev-lock-hold";
 import { describeLockHoldState, parseHoldSeconds } from "@/utils/lockHolder";
 
-const ACTION_COPY: Record<LockHoldAction, { label: string; hint: string }> = {
+const ACTION_COPY: Record<LockHoldAction, { label: string; hint: string; effect: string }> = {
   [LOCK_HOLD_ACTION.ALARM_DB]: {
     label: "Hold alarm DB lock",
     hint: "Holds a write lock on alarm_state.db, then rolls back",
+    effect:
+      "While held, alarm database writes fail after the 5 s busy timeout and are lost, " +
+      "not queued; synchronous alarm module calls can freeze JS for up to 5 s.",
   },
   [LOCK_HOLD_ACTION.PRAYER_DB]: {
     label: "Hold prayer DB lock",
     hint: "Holds a write lock on nedaa.db, then rolls back",
+    effect: "While held, every nedaa.db call, reads included, waits until the hold ends.",
   },
 };
 
@@ -51,7 +56,7 @@ const DevLockHoldBody = () => {
               Tap a hold, then send the app to the background before it ends.
             </Text>
             <VStack gap="$2">
-              <Text>Seconds</Text>
+              <Text>{`Seconds (1-${LOCK_HOLD_MAX_SECONDS})`}</Text>
               <Input
                 value={secondsText}
                 onChangeText={setSecondsText}
@@ -63,18 +68,20 @@ const DevLockHoldBody = () => {
             {ACTIONS.map((action) => {
               const disabled = holding || seconds === null;
               return (
-                <Button
-                  key={action}
-                  disabled={disabled}
-                  accessibilityRole="button"
-                  accessibilityLabel={ACTION_COPY[action].label}
-                  accessibilityHint={ACTION_COPY[action].hint}
-                  accessibilityState={{ disabled }}
-                  onPress={() => {
-                    if (seconds !== null) void lockHolder.hold(action, seconds);
-                  }}>
-                  <Button.Text>{ACTION_COPY[action].label}</Button.Text>
-                </Button>
+                <VStack key={action} gap="$2">
+                  <Button
+                    disabled={disabled}
+                    accessibilityRole="button"
+                    accessibilityLabel={ACTION_COPY[action].label}
+                    accessibilityHint={ACTION_COPY[action].hint}
+                    accessibilityState={{ disabled }}
+                    onPress={() => {
+                      if (seconds !== null) void lockHolder.hold(action, seconds);
+                    }}>
+                    <Button.Text>{ACTION_COPY[action].label}</Button.Text>
+                  </Button>
+                  <Text color="$muted">{ACTION_COPY[action].effect}</Text>
+                </VStack>
               );
             })}
             <Text accessibilityLiveRegion="polite">State: {describeLockHoldState(state)}</Text>

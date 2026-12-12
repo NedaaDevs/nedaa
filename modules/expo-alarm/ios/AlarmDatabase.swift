@@ -382,7 +382,7 @@ class AlarmDatabase {
     private let debugHoldQueue = DispatchQueue(label: "dev.nedaa.app.alarmdb.debughold", qos: .utility)
 
     /// Holds a write lock on its own connection for `seconds`, then rolls back.
-    /// Runs off `queue`: other alarm DB calls wait on the busy timeout only.
+    /// Runs off `queue`; other alarm DB writes fail once the busy timeout ends.
     func debugHoldWriteLock(seconds: Double, completion: @escaping (String?) -> Void) {
         guard seconds.isFinite, seconds > 0 else {
             completion("seconds must be above zero")
