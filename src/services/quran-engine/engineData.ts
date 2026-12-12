@@ -284,7 +284,7 @@ export const createEngineData = (
         return;
       }
       // A half-written folder of a version not yet installed goes.
-      if (wanted && marker?.dataVersion !== wanted) io.remove(dirOf(wanted));
+      if (wanted && !(marker && sameVersion(marker.dataVersion, wanted))) io.remove(dirOf(wanted));
       log.e("Install", "Engine pages failed", message);
       set({ status: DownloadStatus.ERROR, progress: 0 });
     }
