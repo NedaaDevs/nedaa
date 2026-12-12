@@ -469,7 +469,6 @@
   "a11y.settings.rateHint": "يفتح صفحة $t(brand.name) في المتجر",
   "a11y.settings.shareHint": "يفتح قائمة المشاركة. اضغط مطوّلًا لنسخ الرابط",
   "a11y.settings.widgets.persistentNotification": "مواقيت الصلاة في إشعاراتك",
-  "a11y.settings.widgets.showTimer": "إظهار المؤقت",
   "a11y.share.background": "الخلفية: {{name}}",
   "a11y.shareStreak": "مشاركة السلسلة",
   "a11y.shareStreakHint": "يفتح صورة قابلة للمشاركة لسلسلتك",

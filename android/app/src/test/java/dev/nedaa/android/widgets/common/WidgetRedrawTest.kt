@@ -3,6 +3,7 @@ package dev.nedaa.android.widgets.common
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WidgetRedrawTest {
@@ -21,8 +22,31 @@ class WidgetRedrawTest {
         assertEquals(listOf("stamp 1", "draw 2"), failures.map { it.message })
     }
 
-    @Test(expected = CancellationException::class)
-    fun `a cancelled redraw stops`() = runBlocking {
-        WidgetRedraw.each(listOf(1), stamp = { throw CancellationException("stop") }, draw = {}, failed = {})
+    @Test
+    fun `a cancelled stamp stops before any other widget`() = cancels(stampFails = true)
+
+    @Test
+    fun `a cancelled draw stops before any other widget`() = cancels(stampFails = false)
+
+    private fun cancels(stampFails: Boolean) = runBlocking {
+        val touched = mutableListOf<String>()
+        val failures = mutableListOf<Exception>()
+        val thrown = runCatching {
+            WidgetRedraw.each(
+                listOf(1, 2),
+                stamp = {
+                    touched += "stamp $it"
+                    if (stampFails && it == 1) throw CancellationException("stop")
+                },
+                draw = {
+                    touched += "draw $it"
+                    if (!stampFails && it == 1) throw CancellationException("stop")
+                },
+                failed = { failures += it },
+            )
+        }.exceptionOrNull()
+        assertTrue("rethrows", thrown is CancellationException)
+        assertEquals(if (stampFails) listOf("stamp 1") else listOf("stamp 1", "draw 1"), touched)
+        assertEquals(emptyList<Exception>(), failures)
     }
 }
