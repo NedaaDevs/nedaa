@@ -179,6 +179,21 @@ describe("EngineData", () => {
     expect(io.exists(`${dirOf("v0.7.0")}/001.qvp`)).toBe(true);
   });
 
+  it("keeps the data when a new version differs only in case, on a disk that ignores case", async () => {
+    const { io, files, behaviour } = makeEngineIo();
+    behaviour.foldCase = true;
+    await createEngineData(io, sourceFor(engineDataFor("v0.7.0"))).start();
+    const engine = createEngineData(io, sourceFor(engineDataFor("V0.7.0")));
+    await engine.start();
+    expect(await engine.status()).toMatchObject({
+      status: DownloadStatus.COMPLETE,
+      dataVersion: "V0.7.0",
+    });
+    // One folder under the old spelling holds the live data.
+    expect(files.has(`${dirOf("v0.7.0")}/001.qvp`)).toBe(true);
+    expect(io.exists(engine.pageUri(1))).toBe(true);
+  });
+
   it("finishes from the downloaded zip after unzipping failed, leaving no partial folder", async () => {
     const { io, calls, behaviour } = makeEngineIo();
     behaviour.failNextUnzip = true;

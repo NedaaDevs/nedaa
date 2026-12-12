@@ -90,6 +90,8 @@ export const createEngineData = (
   io: EngineIo,
   getSource: () => Promise<EngineSource | null> = getEngineSource
 ) => {
+  // Holds engine data versions only: after an install, any folder here that
+  // reads as a version and is not in use is removed.
   const root = `${io.documentDir}/quran/engine`;
   const dirOf = (dataVersion: string) => `${root}/${dataVersion}`;
   const markerUri = `${io.documentDir}/${STATE_FILES.MARKER}`;
@@ -166,15 +168,18 @@ export const createEngineData = (
     }
   };
 
+  // A file system that ignores case holds both spellings in one folder.
+  const sameVersion = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+
   // The zip, and every version folder but the one in use: the one it
   // replaces, and any a killed install left half written. A listed name is
   // built into a path only when it reads as a data version.
   const removeLeftovers = (zipPath: string, inUse: string, replaced?: string): void => {
     tidy("zip", () => io.remove(zipPath));
-    if (replaced && replaced !== inUse) tidy(replaced, () => io.remove(dirOf(replaced)));
+    if (replaced && !sameVersion(replaced, inUse)) tidy(replaced, () => io.remove(dirOf(replaced)));
     tidy("version list", () => {
       for (const name of io.listFolders(root)) {
-        if (name === inUse || !isSafeDataVersion(name)) continue;
+        if (sameVersion(name, inUse) || !isSafeDataVersion(name)) continue;
         tidy(name, () => io.remove(dirOf(name)));
       }
     });
