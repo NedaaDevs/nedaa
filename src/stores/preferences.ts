@@ -86,10 +86,7 @@ export const usePreferencesStore = create<PreferencesState>()(
     {
       name: PREFERENCES_STORE_KEY,
       storage: createJSONStorage(() => Storage),
-      onRehydrateStorage: reportFailedRead(
-        PREFERENCES_STORE_KEY,
-        (): object => usePreferencesStore.persist
-      ),
+      onRehydrateStorage: reportFailedRead((): object => usePreferencesStore.persist),
     }
   )
 );

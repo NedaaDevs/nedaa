@@ -119,10 +119,7 @@ export const useAlarmSettingsStore = create<AlarmSettingsStore>()(
       {
         name: ALARM_SETTINGS_STORE_KEY,
         storage: createJSONStorage(seededStoreStorage),
-        onRehydrateStorage: reportFailedRead(
-          ALARM_SETTINGS_STORE_KEY,
-          (): object => useAlarmSettingsStore.persist
-        ),
+        onRehydrateStorage: reportFailedRead((): object => useAlarmSettingsStore.persist),
         merge: (persistedState, currentState) => {
           const persisted = persistedState as AlarmSettingsState | undefined;
           if (!persisted) return currentState;

@@ -509,7 +509,6 @@ export const useNotificationStore = create<NotificationStore>()(
         name: NOTIFICATION_STORE_KEY,
         storage: createJSONStorage(() => Storage),
         onRehydrateStorage: reportFailedRead<NotificationStore>(
-          NOTIFICATION_STORE_KEY,
           (): object => useNotificationStore.persist,
           {
             onRead: (state) => {
@@ -591,7 +590,10 @@ export const useNotificationStore = create<NotificationStore>()(
 
               syncNativeAudioStreams(state);
             },
-            onUnreadable: (): void => syncNativeAudioStreams(useNotificationStore.getState()),
+            onUnreadable: (error): void => {
+              syncNativeAudioStreams(useNotificationStore.getState());
+              log.w("Store", `Saved alert settings not read: ${String(error)}`);
+            },
           }
         ),
       }
