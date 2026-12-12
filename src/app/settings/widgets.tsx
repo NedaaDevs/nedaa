@@ -190,11 +190,13 @@ const WidgetCard = ({
   );
 };
 
-// An Android widget setting: icon, what it does, and its switch.
+// An Android widget setting: icon, what it does, and its switch. The optional
+// note is a condition the setting carries, shown under the description.
 const WidgetSwitchCard = ({
   icon,
   title,
   description,
+  note,
   accessibilityLabel,
   enabled,
   onValueChange,
@@ -202,6 +204,7 @@ const WidgetSwitchCard = ({
   icon: typeof Clock;
   title: string;
   description: string;
+  note?: string;
   accessibilityLabel: string;
   enabled: boolean;
   onValueChange: (value: boolean) => void;
@@ -224,6 +227,11 @@ const WidgetSwitchCard = ({
         <Text size="xs" color="$typographySecondary">
           {description}
         </Text>
+        {note ? (
+          <Text size="xs" color="$typographySecondary" marginTop="$1">
+            {note}
+          </Text>
+        ) : null}
       </VStack>
       <Switch
         value={enabled}
@@ -467,6 +475,9 @@ const WidgetSettings = () => {
                 icon={Globe}
                 title={t("settings.widgets.appLanguage")}
                 description={t("settings.widgets.appLanguageDesc")}
+                // With the switch off the widget follows the phone, so the
+                // timer always matches; the note is true only while it is on.
+                note={appLanguage.enabled ? t("settings.widgets.appLanguageTimerNote") : undefined}
                 accessibilityLabel={t("settings.widgets.appLanguage")}
                 enabled={appLanguage.enabled}
                 onValueChange={appLanguage.onValueChange}
