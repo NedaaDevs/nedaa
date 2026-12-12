@@ -186,7 +186,7 @@ private fun Available(data: PrayerWidgetData, rows: PrayerRows, layout: PrayerLa
                         if (i > 0) Spacer(GlanceModifier.height(4.dp))
                         PrayerLine(
                             prayer, clock, past = rows.isPast(i), lit = i == lit,
-                            vertical = 0.dp, horizontal = 8.dp, size = PrayerType.LINE_WIDE.sp,
+                            vertical = 0.dp, horizontal = 4.dp, size = PrayerType.LINE_WIDE.sp,
                             modifier = GlanceModifier.defaultWeight(),
                         )
                     }
@@ -364,11 +364,12 @@ private fun PrayerLine(
         cell {
             Text(
                 getPrayerDisplayName(prayer.name, context),
-                style = style(nameColor, size, if (lit) FontWeight.Medium else FontWeight.Normal),
+                modifier = GlanceModifier.defaultWeight(),
+                style = style(nameColor, size, if (lit) FontWeight.Medium else FontWeight.Normal).reading(),
                 maxLines = 1,
             )
         }
-        cell { Spacer(GlanceModifier.defaultWeight()) }
+        cell { Spacer(GlanceModifier.width(6.dp)) }
         cell { Clock(prayer, clock, size, timeColor) }
     }
 }
