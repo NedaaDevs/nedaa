@@ -13,6 +13,7 @@ import { ThemeProvider } from "@/test-helpers/theme";
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 
 let mockAppLanguage = false;
+let mockShowTimer = true;
 
 jest.mock("expo-widgets", () => ({
   isPinningSupported: () => true,
@@ -21,7 +22,7 @@ jest.mock("expo-widgets", () => ({
   requestDisableBatteryOptimization: jest.fn(),
   isPersistentNotificationEnabled: () => false,
   setPersistentNotificationEnabled: jest.fn().mockResolvedValue(true),
-  isShowTimerEnabled: () => true,
+  isShowTimerEnabled: () => mockShowTimer,
   setShowTimerEnabled: jest.fn().mockResolvedValue(true),
   isAppLanguageEnabled: () => mockAppLanguage,
   setAppLanguageEnabled: jest.fn((enabled: boolean) => {
@@ -51,9 +52,11 @@ beforeEach(() => {
   useAppStore.setState({ locale: AppLocale.EN });
   jest.replaceProperty(Platform, "OS", PlatformType.ANDROID);
   mockAppLanguage = false;
+  mockShowTimer = true;
 });
 
-// The timer note is true only while widgets use the app's language.
+// The note explains the timer, so it shows only with Show Timer on and the
+// widgets in the app's language.
 describe("the app-language switch's timer note", () => {
   it("shows while the switch is on", async () => {
     mockAppLanguage = true;
@@ -63,6 +66,14 @@ describe("the app-language switch's timer note", () => {
   });
 
   it("is absent while the switch is off", async () => {
+    await renderWidgets();
+
+    expect(note()).toBeNull();
+  });
+
+  it("is absent while Show Timer is off, with no timer to explain", async () => {
+    mockAppLanguage = true;
+    mockShowTimer = false;
     await renderWidgets();
 
     expect(note()).toBeNull();

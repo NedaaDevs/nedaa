@@ -73,13 +73,26 @@ class AppLanguageTest {
         assertTrue(c.mirrored)
     }
 
+    // The block that opens at the first brace after [anchor], with whitespace
+    // removed, so a change of indentation or line breaks does not matter.
+    private fun block(source: String, anchor: String): String {
+        val open = source.indexOf('{', source.indexOf(anchor).also { assertTrue(anchor, it >= 0) })
+        var depth = 0
+        val end = (open until source.length).first { i ->
+            when (source[i]) {
+                '{' -> depth++
+                '}' -> depth--
+            }
+            depth == 0
+        }
+        return source.substring(open, end + 1).filterNot { it.isWhitespace() }
+    }
+
     @Test
     fun `turning the switch redraws every widget family`() {
         val module = File("../../modules/expo-widgets/android/src/main/java/expo/modules/widgets/ExpoWidgetsModule.kt").readText()
-        val setter = Regex("""AsyncFunction\("setAppLanguageEnabled"\)[\s\S]*?\n {8}}""").find(module)!!.value
-        assertTrue(setter.contains("redrawAll(ctx)"))
-        val redrawAll = Regex("""fun redrawAll\([\s\S]*?\n {4}}""").find(module)!!.value
-        assertTrue(redrawAll.contains("broadcastUpdate(context, placedReceivers)"))
+        assertTrue(block(module, "AsyncFunction(\"setAppLanguageEnabled\")").contains("redrawAll(ctx)"))
+        assertTrue(block(module, "fun redrawAll(").contains("broadcastUpdate(context,placedReceivers)"))
         WidgetPlacement.Family.entries.flatMap { it.receivers }.forEach { name ->
             assertTrue("$name is missing from ExpoWidgetsModule", module.contains("\"$name\""))
         }

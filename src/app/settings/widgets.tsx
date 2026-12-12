@@ -475,9 +475,13 @@ const WidgetSettings = () => {
                 icon={Globe}
                 title={t("settings.widgets.appLanguage")}
                 description={t("settings.widgets.appLanguageDesc")}
-                // With the switch off the widget follows the phone, so the
-                // timer always matches; the note is true only while it is on.
-                note={appLanguage.enabled ? t("settings.widgets.appLanguageTimerNote") : undefined}
+                // The note covers the language this switch can make differ, and
+                // only while Show Timer is on: off, there is no timer to explain.
+                note={
+                  appLanguage.enabled && showTimer.enabled
+                    ? t("settings.widgets.appLanguageTimerNote")
+                    : undefined
+                }
                 accessibilityLabel={t("settings.widgets.appLanguage")}
                 enabled={appLanguage.enabled}
                 onValueChange={appLanguage.onValueChange}

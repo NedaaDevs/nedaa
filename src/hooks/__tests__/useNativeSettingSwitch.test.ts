@@ -11,8 +11,11 @@ jest.mock("@/components/feedback/MessageToast", () => ({
   MessageToast: { showError: jest.fn() },
 }));
 
-const mount = (write: (enabled: boolean) => Promise<boolean>, read = () => false) =>
-  renderHook(() => useNativeSettingSwitch(false, read, write));
+const mount = (
+  write: (enabled: boolean) => Promise<boolean>,
+  read = () => false,
+  initial = false
+) => renderHook(() => useNativeSettingSwitch(initial, read, write));
 
 describe("useNativeSettingSwitch", () => {
   beforeEach(() => jest.clearAllMocks());
@@ -46,6 +49,54 @@ describe("useNativeSettingSwitch", () => {
       () => true
     );
     await act(async () => result.current.refresh());
+    expect(result.current.enabled).toBe(true);
+  });
+
+  it("keeps the value on screen when the native read throws", async () => {
+    const { result } = await mount(
+      () => Promise.resolve(true),
+      () => {
+        throw new Error("bridge");
+      },
+      true
+    );
+    await act(async () => result.current.refresh());
+    expect(result.current.enabled).toBe(true);
+  });
+
+  it("puts the switch back on when turning it off is refused", async () => {
+    const { result } = await mount(
+      () => Promise.resolve(false),
+      () => true,
+      true
+    );
+    await act(() => result.current.onValueChange(false));
+    expect(result.current.enabled).toBe(true);
+    expect(MessageToast.showError).toHaveBeenCalledWith("errors.failedToUpdateSettings");
+  });
+
+  it("follows two taps in a row when both writes take", async () => {
+    const { result } = await mount(() => Promise.resolve(true));
+    await act(() => result.current.onValueChange(true));
+    await act(() => result.current.onValueChange(false));
+    expect(result.current.enabled).toBe(false);
+    expect(MessageToast.showError).not.toHaveBeenCalled();
+  });
+
+  it("rolls a refused second tap back to the first tap's value, even before it lands", async () => {
+    let landFirst: (saved: boolean) => void = () => {};
+    const write = jest
+      .fn<Promise<boolean>, [boolean]>()
+      .mockImplementationOnce(() => new Promise((resolve) => (landFirst = resolve)))
+      .mockResolvedValueOnce(false);
+    const { result } = await mount(write);
+    const tap = result.current.onValueChange;
+    await act(async () => {
+      const first = tap(true);
+      await tap(false);
+      landFirst(true);
+      await first;
+    });
     expect(result.current.enabled).toBe(true);
   });
 });

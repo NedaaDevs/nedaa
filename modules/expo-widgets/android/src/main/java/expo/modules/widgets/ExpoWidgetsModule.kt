@@ -233,19 +233,22 @@ class ExpoWidgetsModule : Module() {
         }
     }
 
-    /** Asks each placed widget of [receivers] to redraw. */
+    // Asks each placed widget of [receivers] to redraw. It runs after a saved
+    // write, which stands either way, so a failure is logged, not thrown.
     private fun broadcastUpdate(context: Context, receivers: List<String>) {
-        val mgr = AppWidgetManager.getInstance(context)
-        receivers.forEach { className ->
-            val provider = ComponentName(context.packageName, className)
-            val ids = mgr.getAppWidgetIds(provider)
-            if (ids.isNotEmpty()) {
-                val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
-                    .setComponent(provider)
-                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
-                context.sendBroadcast(intent)
+        runCatching {
+            val mgr = AppWidgetManager.getInstance(context)
+            receivers.forEach { className ->
+                val provider = ComponentName(context.packageName, className)
+                val ids = mgr.getAppWidgetIds(provider)
+                if (ids.isNotEmpty()) {
+                    val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
+                        .setComponent(provider)
+                        .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+                    context.sendBroadcast(intent)
+                }
             }
-        }
+        }.onFailure { Log.e(TAG, "Widget redraw request failed", it) }
     }
 
     private fun areNotificationsEnabled(context: Context): Boolean =
