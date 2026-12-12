@@ -35,6 +35,7 @@ import { useLocationStore } from "@/stores/location";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { usePreferencesStore } from "@/stores/preferences";
 import { useProviderSettingsStore } from "@/stores/providerSettings";
+import { focusCount } from "@/utils/focusCount";
 import { useQuranStore } from "@/stores/quran";
 import {
   ALARM_SCREENSHOT_SCREENS,
@@ -144,9 +145,24 @@ function handleUrl(url: string | null | undefined) {
         open(link, seed, ringingClock(seed));
         return;
       }
+      const promised = SCREENSHOT_SCENARIOS[scenario].next;
+      const named = namedNextAt(moment);
+      if (promised !== undefined && named !== promised) {
+        const shown = named ?? "no prayer";
+        failShot(url, new Error(`${scenario}: Today names ${shown} next, not ${promised}`));
+        return;
+      }
       open(link, payload, wallClock(moment));
     });
 }
+
+/** The prayer Today names as next at `moment`; null when one has just come in. */
+const namedNextAt = (moment: number) => {
+  const { yesterdayTimings, todayTimings, tomorrowTimings } = usePrayerTimesStore.getState();
+  const days = { yesterday: yesterdayTimings, today: todayTimings, tomorrow: tomorrowTimings };
+  const count = focusCount(new Date(moment), days, { seconds: false }, false);
+  return count === null || count.current ? null : count.named.id;
+};
 
 /**
  * Applies the place's method and Asr school, whatever the device saved.

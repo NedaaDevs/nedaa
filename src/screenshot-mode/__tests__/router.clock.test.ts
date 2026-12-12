@@ -11,7 +11,9 @@ import {
 import { AppLocale } from "@/enums/app";
 import { announceScreenshotReady } from "@/screenshot-mode/announceScreenshotReady";
 import { SCREENSHOT_NOW_MS, pinScreenshotMoment, screenshotNow } from "@/screenshot-mode/clock";
+import { parseScreenshotDeepLink } from "@/screenshot-mode/parseScreenshotDeepLink";
 import { SETTLE_MS, installScreenshotRouter } from "@/screenshot-mode/router";
+import { SCREENSHOT_SCENARIOS } from "@/screenshot-mode/scenarios";
 import { RANG_FOR_MS } from "@/screenshot-mode/seedRingingAlarm";
 import { SCREENSHOT_ALARM_ID } from "@/screenshot-mode/shotAlarm";
 import { iosStatusTime } from "@/screenshot-mode/statusClock";
@@ -83,6 +85,24 @@ const DAY: DayPrayerTimes = {
   otherTimings: {
     [OTHER_TIMING.SUNRISE]: "2027-02-28T04:35:00.000Z",
   } as DayPrayerTimes["otherTimings"],
+};
+
+const ORDER = [PRAYER_ID.FAJR, PRAYER_ID.DHUHR, PRAYER_ID.ASR, PRAYER_ID.MAGHRIB, PRAYER_ID.ISHA];
+const HOUR_MS = 60 * 60_000;
+
+// The day a link's load returns: one that keeps its scenario's promised next
+// prayer an hour ahead, else DAY.
+const dayFor = (url: string): DayPrayerTimes => {
+  const scenario = parseScreenshotDeepLink(url)?.scenario;
+  const next = scenario === undefined ? undefined : SCREENSHOT_SCENARIOS[scenario].next;
+  const now = screenshotNow();
+  if (next === undefined || now === null) return DAY;
+  const at = (offset: number) => new Date(now.getTime() + offset * HOUR_MS).toISOString();
+  const promised = ORDER.indexOf(next);
+  // Earlier prayers came in an hour or more ago, out of their focus window.
+  const offsetOf = (i: number) => (i < promised ? i - promised : i - promised + 1);
+  const timings = Object.fromEntries(ORDER.map((id, i) => [id, at(offsetOf(i))]));
+  return { ...DAY, timings: timings as DayPrayerTimes["timings"] };
 };
 
 const LOOK = { locale: AppLocale.EN, theme: "light" } as const;
@@ -190,7 +210,7 @@ beforeEach(() => {
   usePrayerTimesStore.setState({
     todayTimings: null,
     loadPrayerTimesAtCurrentPlace: async () => {
-      usePrayerTimesStore.setState({ todayTimings: DAY });
+      usePrayerTimesStore.setState({ todayTimings: dayFor(mockUrl) });
       return true;
     },
   });
