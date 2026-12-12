@@ -3,7 +3,7 @@ import type { DownloadPauseState, DownloadTaskOptions } from "expo-file-system";
 import { unzip } from "react-native-zip-archive";
 
 import type { EngineIo } from "@/services/quran-engine/engineData";
-import { downloadFraction } from "@/services/quran-engine/engineDataPlan";
+import { downloadFraction } from "@/utils/downloadProgress";
 import { getUserAgent } from "@/utils/userAgent";
 import { writeFileSync } from "@/utils/writeFileSync";
 

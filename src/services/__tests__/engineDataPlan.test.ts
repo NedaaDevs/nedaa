@@ -5,7 +5,6 @@ import {
   resumesWhenOnline,
   startsByItself,
   yieldsToMobileData,
-  downloadFraction,
   type EngineMarker,
 } from "@/services/quran-engine/engineDataPlan";
 
@@ -134,17 +133,5 @@ describe("yieldsToMobileData", () => {
     expect(yieldsToMobileData({ ...running, spendsMobileData: false })).toBe(false);
     expect(yieldsToMobileData({ ...running, spendsMobileData: undefined })).toBe(false);
     expect(yieldsToMobileData({ ...running, status: DownloadStatus.PAUSED })).toBe(false);
-  });
-});
-
-describe("downloadFraction", () => {
-  it("reads iOS BigInt byte counts as a plain fraction", () => {
-    expect(downloadFraction(BigInt(25), BigInt(100))).toBe(0.25);
-    expect(downloadFraction(50, 200)).toBe(0.25);
-  });
-
-  it("is null until the total is known", () => {
-    expect(downloadFraction(BigInt(10), BigInt(0))).toBeNull();
-    expect(downloadFraction(10, -1)).toBeNull();
   });
 });

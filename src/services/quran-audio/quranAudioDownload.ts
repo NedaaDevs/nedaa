@@ -4,6 +4,7 @@ import { unzip } from "react-native-zip-archive";
 import type { QuranRecitation } from "@/types/quran-audio";
 import { remoteSurahUrl } from "@/services/quran-audio/quranAudioUrl";
 import { AppLogger } from "@/utils/appLogger";
+import { downloadFraction, type NativeDownloadProgress } from "@/utils/downloadProgress";
 import { getUserAgent } from "@/utils/userAgent";
 
 const log = AppLogger.create("quran-download");
@@ -198,8 +199,8 @@ const downloadSurahFile = async (
   const options: DownloadTaskOptions = {
     headers: { "User-Agent": getUserAgent() },
     allowsCellularAccess,
-    onProgress: ({ bytesWritten, totalBytes }) =>
-      onProgress?.(totalBytes > 0 ? bytesWritten / totalBytes : 0),
+    onProgress: ({ bytesWritten, totalBytes }: NativeDownloadProgress) =>
+      onProgress?.(downloadFraction(bytesWritten, totalBytes) ?? 0),
   };
   let task: DownloadTask | null = null;
   // The resume point the current task was restored from, if any.

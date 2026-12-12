@@ -86,12 +86,3 @@ export const yieldsToMobileData = ({
 const SAFE_VERSION = /^(?!.*\.\.)[A-Za-z0-9][\w.-]*$/;
 export const isSafeDataVersion = (v: unknown): v is string =>
   typeof v === "string" && SAFE_VERSION.test(v);
-
-// iOS reports byte counts as BigInt, although the type says number.
-export const downloadFraction = (
-  written: number | bigint,
-  total: number | bigint
-): number | null => {
-  const all = Number(total);
-  return all > 0 ? Number(written) / all : null;
-};

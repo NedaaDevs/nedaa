@@ -1,6 +1,14 @@
-// In-memory expo-file-system: each file's size by its path.
-const mockFs: { files: Map<string, number>; onDownloaded?: () => void; failMoveFrom?: string } = {
+// In-memory expo-file-system: each file's size by its path, and the progress
+// events a download reports, as iOS sends them.
+type MockProgress = { bytesWritten: bigint; totalBytes: bigint };
+const mockFs: {
+  files: Map<string, number>;
+  onDownloaded?: () => void;
+  failMoveFrom?: string;
+  progress: MockProgress[];
+} = {
   files: new Map(),
+  progress: [],
 };
 
 jest.mock("expo-file-system", () => {
@@ -28,10 +36,13 @@ jest.mock("expo-file-system", () => {
   }
   class DownloadTask {
     file: File;
-    constructor(_url: string, file: File) {
+    onProgress: (event: MockProgress) => void;
+    constructor(_url: string, file: File, options: { onProgress: (e: MockProgress) => void }) {
       this.file = file;
+      this.onProgress = options.onProgress;
     }
     async downloadAsync() {
+      mockFs.progress.forEach((event) => this.onProgress(event));
       mockFs.files.set(this.file.uri, 6_073_000);
       mockFs.onDownloaded?.();
       return { uri: this.file.uri };
@@ -49,6 +60,8 @@ jest.mock("@/utils/appLogger", () => ({
 }));
 
 // eslint-disable-next-line import/first -- imports follow the hoisted mocks
+import { CITIES_PACK_BYTES } from "@/constants/Cities";
+// eslint-disable-next-line import/first
 import { CITIES_DB_NAME } from "@/constants/DB";
 // eslint-disable-next-line import/first
 import { holdForInstall, invalidateCitiesDb } from "@/services/cities-db";
@@ -64,6 +77,7 @@ beforeEach(() => {
   mockFs.files.clear();
   mockFs.onDownloaded = undefined;
   mockFs.failMoveFrom = undefined;
+  mockFs.progress = [];
   jest.mocked(invalidateCitiesDb).mockReset();
   jest.mocked(holdForInstall).mockReset();
 });
@@ -165,5 +179,34 @@ describe("downloadCitiesPack", () => {
     ).rejects.toThrow();
 
     expect(installed()).toBe(false);
+  });
+});
+
+describe("downloadCitiesPack progress", () => {
+  it("reports iOS BigInt byte counts as numbers", async () => {
+    mockFs.progress = [
+      { bytesWritten: BigInt(1_000), totalBytes: BigInt(4_000) },
+      { bytesWritten: BigInt(2_000), totalBytes: BigInt(4_000) },
+    ];
+    const onProgress = jest.fn();
+
+    await downloadCitiesPack({ onProgress });
+
+    expect(onProgress.mock.calls).toEqual([
+      [{ receivedBytes: 1_000, totalBytes: 4_000 }],
+      [{ receivedBytes: 2_000, totalBytes: 4_000 }],
+    ]);
+  });
+
+  it("falls back to the declared pack size when the BigInt total is -1", async () => {
+    mockFs.progress = [{ bytesWritten: BigInt(1_000), totalBytes: BigInt(-1) }];
+    const onProgress = jest.fn();
+
+    await downloadCitiesPack({ onProgress });
+
+    expect(onProgress).toHaveBeenCalledWith({
+      receivedBytes: 1_000,
+      totalBytes: CITIES_PACK_BYTES,
+    });
   });
 });
