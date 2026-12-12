@@ -10,7 +10,7 @@ import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { useProviderSettingsStore } from "@/stores/providerSettings";
 import { useScreenshotStore } from "@/stores/screenshotStore";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
-import type { AladhanApiParams } from "@/types/providers/aladhan";
+import type { AladhanApiParams, AladhanMethodNameKey } from "@/types/providers/aladhan";
 import { transformAladhanParams } from "@/utils/providers/aladhan";
 
 let mockUrl = "";
@@ -46,7 +46,7 @@ const ALADHAN = PRAYER_TIME_PROVIDERS.ALADHAN.id;
 const KARACHI_DAY_URL =
   "nedaa://screenshot/prayer-times?locale=en&seed=makkah-dhuhr-2h14m&scenario=karachi-day&shot=t1";
 
-const methodNamed = (key: string) =>
+const methodNamed = (key: AladhanMethodNameKey) =>
   PRAYER_TIME_PROVIDERS.ALADHAN.methods.find((method) => method.nameKey === key)?.id;
 
 // A day in Karachi's zone; its Asr shows which school fetched it.

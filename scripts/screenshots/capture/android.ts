@@ -2,6 +2,7 @@ import { execFile, type ExecFileOptions } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { E2E_ID, screenshotTokenReadyId } from "@/constants/E2E";
+import { SCREENSHOT_STAGE } from "@/constants/Screenshot";
 import type { Target } from "../devices.ts";
 import type { Locale, Theme } from "../locales.ts";
 import type { CaptureDriver, CaptureRequest } from "./driver.ts";
@@ -15,6 +16,7 @@ import {
   devLaunchUrl,
   hasUnreadableReadyLine,
   readyLineOf,
+  stepsFailedOf,
   hasReadyView,
   showsApp,
   systemDialog,
@@ -242,8 +244,14 @@ export const createAndroidDriver = ({
   };
 
   // The token's ready line, else why it is missing; `none` if no line names it.
-  const lineOf = <None>(log: string, token: string, none: None) =>
-    readyLineOf(log, token) ?? (hasUnreadableReadyLine(log, token) ? UNREADABLE : none);
+  // A shot whose steps failed fails here, as on iOS.
+  const lineOf = <None>(log: string, token: string, none: None) => {
+    const failed = stepsFailedOf(log, token);
+    if (failed !== undefined) {
+      throw new Error(`token ${token} ${SCREENSHOT_STAGE.STEPS_FAILED}: ${failed}`);
+    }
+    return readyLineOf(log, token) ?? (hasUnreadableReadyLine(log, token) ? UNREADABLE : none);
+  };
 
   const isReady = async (
     target: Target,

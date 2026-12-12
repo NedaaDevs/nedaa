@@ -164,6 +164,24 @@ export const readyLineOf = (log: string, token: string): ReadyLine | undefined =
     .map(parseReadyLine)
     .find((line) => line?.token === token && line.stage === SCREENSHOT_STAGE.READY) ?? undefined;
 
+// The app logs a failed shot's reason on this tag just before its line.
+const APP_LOG = "[screenshot] ";
+
+/** Why the shot's steps failed; undefined while the log names no failure. */
+export const stepsFailedOf = (log: string, token: string): string | undefined => {
+  const lines = logLines(log);
+  const at = lines.findIndex((line) => {
+    const read = parseReadyLine(line);
+    return read?.token === token && read.stage === SCREENSHOT_STAGE.STEPS_FAILED;
+  });
+  if (at === -1) return undefined;
+  const said = lines
+    .slice(0, at)
+    .reverse()
+    .find((line) => line.startsWith(APP_LOG));
+  return said === undefined ? "the app logged no reason" : said.slice(APP_LOG.length);
+};
+
 /** Whether a line names this token as a ready line but cannot be read. */
 export const hasUnreadableReadyLine = (log: string, token: string): boolean =>
   logLines(log).some(

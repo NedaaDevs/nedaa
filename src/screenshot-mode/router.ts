@@ -35,7 +35,6 @@ import { useLocationStore } from "@/stores/location";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { usePreferencesStore } from "@/stores/preferences";
 import { useProviderSettingsStore } from "@/stores/providerSettings";
-import { focusCount } from "@/utils/focusCount";
 import { useQuranStore } from "@/stores/quran";
 import {
   ALARM_SCREENSHOT_SCREENS,
@@ -46,6 +45,7 @@ import {
 import { TODAY_STYLE } from "@/constants/Today";
 import { AppMode } from "@/enums/app";
 import { ScheduledAlarmType } from "@/enums/alarm";
+import { focusCount } from "@/utils/focusCount";
 
 // How long to let the target screen mount and settle before re-arming the
 // readiness marker. Keeps a single long-lived app session from letting the

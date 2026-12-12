@@ -784,6 +784,16 @@ describe("waitUntilReady in a development build", () => {
     ]);
   });
 
+  test("fails at once, with the app's reason, when the shot's steps failed", async () => {
+    const { driver, ran } = debug(
+      "[screenshot] no next prayer\n[screenshot-ready] t1 steps-failed\n"
+    );
+    await expect(driver.waitUntilReady(TARGET, REQUEST, 60_000)).rejects.toThrow(
+      "steps-failed: no next prayer"
+    );
+    expect(ran().some((call) => call.includes("-e command clock"))).toBe(false);
+  });
+
   test("fails, saying why, when the ready line's clock cannot be read", async () => {
     const { driver, ran } = debug("[screenshot-ready] t1 clock=9:41\n");
     await expect(driver.waitUntilReady(TARGET, REQUEST, 1_000)).rejects.toThrow(
