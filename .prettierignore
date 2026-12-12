@@ -1,0 +1,2 @@
+# Icon Composer bundles stay byte-equal to the logo source.
+*.icon/
