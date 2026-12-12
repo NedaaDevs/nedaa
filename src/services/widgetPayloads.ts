@@ -141,7 +141,7 @@ export const syncWidgetPayloads = async (): Promise<void> => {
           ]
         );
         // The numeral preference, so Kotlin-rendered digits match the in-app setting.
-        // The widget's language travels in the snapshot file, not in this config.
+        // On Android the widget's language travels in the snapshot file; iOS follows the device.
         // Timezone and Hijri offset travel with the config so widgets key their "today"
         // off the user's location the way the app does, not off the device zone.
         await db.runAsync(

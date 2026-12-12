@@ -6,7 +6,8 @@ import { applySettingToggle } from "@/utils/widgets/settingToggle";
 
 /**
  * A switch backed by a native setting. [refresh] reads the stored value; a write
- * that is refused or fails puts the switch back and shows an error.
+ * that is refused or fails puts the switch back and shows an error. One write runs
+ * at a time: a tap or a refresh made while it is pending is skipped.
  */
 export const useNativeSettingSwitch = (
   initial: boolean,
@@ -15,28 +16,39 @@ export const useNativeSettingSwitch = (
 ) => {
   const { t } = useTranslation();
   const [enabled, setEnabled] = useState(initial);
-  // The value on screen now, so a tap made while an earlier write is pending
-  // rolls back to what the user saw, not to the value of an older render.
+  // The value on screen now; a callback from an older render would roll back
+  // to that render's value.
   const shown = useRef(initial);
   const show = useCallback((value: boolean) => {
     shown.current = value;
     setEnabled(value);
   }, []);
 
-  // A read that throws keeps the value on screen.
+  // True while a write is pending; only its result may change the switch.
+  const writing = useRef(false);
+
   const refresh = useCallback(() => {
+    if (writing.current) return;
     try {
       show(read());
-    } catch {}
+    } catch {
+      // A read that throws keeps the value on screen.
+    }
   }, [read, show]);
 
   const onValueChange = useCallback(
     async (next: boolean) => {
-      const saved = await applySettingToggle(next, shown.current, {
-        setLocalEnabled: show,
-        setNativeEnabled: write,
-      }).catch(() => false);
-      if (!saved) MessageToast.showError(t("errors.failedToUpdateSettings"));
+      if (writing.current) return;
+      writing.current = true;
+      try {
+        const saved = await applySettingToggle(next, shown.current, {
+          setLocalEnabled: show,
+          setNativeEnabled: write,
+        }).catch(() => false);
+        if (!saved) MessageToast.showError(t("errors.failedToUpdateSettings"));
+      } finally {
+        writing.current = false;
+      }
     },
     [show, write, t]
   );
