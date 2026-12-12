@@ -210,6 +210,71 @@ describe("EngineData", () => {
     expect(io.exists(engine.pageUri(1))).toBe(true);
   });
 
+  it("removes the older spelling once a case variant installs, on a disk that keeps case", async () => {
+    const { io, files } = makeEngineIo();
+    await createEngineData(io, sourceFor(engineDataFor("v0.7.0"))).start();
+    const engine = createEngineData(io, sourceFor(engineDataFor("V0.7.0")));
+    await engine.start();
+    expect(await engine.status()).toMatchObject({
+      status: DownloadStatus.COMPLETE,
+      dataVersion: "V0.7.0",
+    });
+    expect(io.exists(dirOf("v0.7.0"))).toBe(false);
+    expect(files.has(`${dirOf("V0.7.0")}/001.qvp`)).toBe(true);
+  });
+
+  it.each([false, true])(
+    "keeps every spelling when the listing throws after a case variant installs (case-blind: %s)",
+    async (foldCase) => {
+      const { io, files, behaviour } = makeEngineIo();
+      behaviour.foldCase = foldCase;
+      await createEngineData(io, sourceFor(engineDataFor("v0.7.0"))).start();
+      behaviour.failNextList = true;
+      const engine = createEngineData(io, sourceFor(engineDataFor("V0.7.0")));
+      await engine.start();
+      expect(await engine.status()).toMatchObject({
+        status: DownloadStatus.COMPLETE,
+        dataVersion: "V0.7.0",
+      });
+      expect(files.has(`${dirOf("v0.7.0")}/001.qvp`)).toBe(true);
+      expect(io.exists(engine.pageUri(1))).toBe(true);
+    }
+  );
+
+  it("removes a failed case variant's own folder, on a disk that keeps case", async () => {
+    const { io, files, behaviour } = makeEngineIo();
+    await createEngineData(io, sourceFor(engineDataFor("v0.7.0"))).start();
+    behaviour.failNextUnzip = true;
+    const engine = createEngineData(io, sourceFor(engineDataFor("V0.7.0")));
+    await engine.start();
+    expect(await engine.status()).toMatchObject({
+      status: DownloadStatus.COMPLETE,
+      dataVersion: "v0.7.0",
+    });
+    expect(io.exists(dirOf("V0.7.0"))).toBe(false);
+    expect(files.has(`${dirOf("v0.7.0")}/001.qvp`)).toBe(true);
+    expect(JSON.parse(files.get(MARKER)!.toString()).dataVersion).toBe("v0.7.0");
+  });
+
+  it.each([false, true])(
+    "keeps the installed data when a case variant fails and the listing throws (case-blind: %s)",
+    async (foldCase) => {
+      const { io, files, behaviour } = makeEngineIo();
+      behaviour.foldCase = foldCase;
+      await createEngineData(io, sourceFor(engineDataFor("v0.7.0"))).start();
+      behaviour.failNextUnzip = true;
+      behaviour.failNextList = true;
+      const engine = createEngineData(io, sourceFor(engineDataFor("V0.7.0")));
+      await engine.start();
+      expect(await engine.status()).toMatchObject({
+        status: DownloadStatus.COMPLETE,
+        dataVersion: "v0.7.0",
+      });
+      expect(files.has(`${dirOf("v0.7.0")}/001.qvp`)).toBe(true);
+      expect(io.exists(engine.pageUri(1))).toBe(true);
+    }
+  );
+
   it("finishes from the downloaded zip after unzipping failed, leaving no partial folder", async () => {
     const { io, calls, behaviour } = makeEngineIo();
     behaviour.failNextUnzip = true;
