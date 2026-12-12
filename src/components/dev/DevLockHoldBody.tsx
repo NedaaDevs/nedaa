@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SpokenStatus } from "@/components/ui/live-region";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 import {
@@ -42,6 +43,7 @@ const DevLockHoldBody = () => {
   const seconds = parseHoldSeconds(secondsText);
   const isIOS = Platform.OS === PlatformType.IOS;
   const holding = state.status === LOCK_HOLD_STATUS.HOLDING;
+  const stateLine = `State: ${describeLockHoldState(state)}`;
 
   return (
     <ScrollView
@@ -84,7 +86,8 @@ const DevLockHoldBody = () => {
                 </VStack>
               );
             })}
-            <Text accessibilityLiveRegion="polite">State: {describeLockHoldState(state)}</Text>
+            <Text>{stateLine}</Text>
+            <SpokenStatus message={state.status === LOCK_HOLD_STATUS.IDLE ? null : stateLine} />
           </>
         ) : (
           <Text>iOS only: this kill does not happen on Android, so nothing runs here.</Text>
