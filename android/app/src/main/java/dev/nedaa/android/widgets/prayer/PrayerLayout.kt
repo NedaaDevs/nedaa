@@ -5,6 +5,7 @@ import androidx.compose.ui.unit.dp
 import dev.nedaa.android.widgets.common.Breakpoint
 import dev.nedaa.android.widgets.common.Breakpoints
 import dev.nedaa.android.widgets.data.PrayerData
+import kotlin.math.floor
 
 /** Text sizes in sp, shared by the prayer widget and its height rule. */
 internal object PrayerType {
@@ -23,9 +24,20 @@ internal object PrayerType {
     const val EMPTY_BODY = 12.5f
     const val GLYPH_DP = 18f
 
-    /** The tall layouts' arc box and the vertical padding of each of their rows. */
-    const val ARC_BOX_DP = 76f
-    const val TALL_ROW_PAD_V = 4f
+    /** Tall layouts: each row's vertical padding, the count's name and figure. */
+    const val TALL_ROW_PAD_V = 3f
+    const val TALL_NAME = 14f
+    const val TALL_FIGURE = 30f
+
+    /** The date leaf: the Hijri day large, then its lines of text. */
+    const val LEAF_DAY = 64f
+    const val LEAF_LINE = 13f
+
+    /** The arc's height to its width: 20:7. */
+    const val ARC_RATIO = 0.35f
+
+    /** The least gap between two blocks of a tall layout. */
+    const val TALL_GAP = 4f
 
     /** A TextView line with font padding: Roboto's bounds are 1.33 em. */
     fun line(sp: Float): Float = sp * 1.33f
@@ -48,10 +60,14 @@ enum class PrayerLayout(
     SQUARE(100f, 172f, 14f),
     /** 4x2, where the picker places it. */
     WIDE(250f, 160f, 14f),
-    /** 3 or 4 columns by 3 rows: the hero over the five rows. */
+    /** Short 3 rows: the Hijri date, the count, the five rows and the city. */
     TALL(200f, 270f, 14f),
-    /** 3 or 4 columns by 4 rows and up: as [TALL], with the day's arc. */
-    TALL_ARC(200f, 350f, 14f),
+    /** 3 rows: as [TALL], with the day's arc over the count. */
+    TALL_ARC(200f, 330f, 14f),
+    /** 4 rows and up: as [TALL_ARC], led by the date leaf. */
+    TALL_LEAF(200f, 450f, 14f),
+    /** As [TALL_LEAF], with the wider arc 4 columns hold. */
+    TALL_LEAF_WIDE(250f, 450f, 14f),
     /** 5x4 */
     LARGE(300f, 380f, 14f);
 
@@ -92,9 +108,8 @@ enum class PrayerLayout(
                 5 * line(LINE_WIDE) + 4 * 4f,
                 2 * line(EMPTY_TITLE) + 4f + 3 * line(EMPTY_BODY) + 8f + line(FOOT),
             )
-            TALL, TALL_ARC -> maxOf(
-                line(HEAD) + line(FIGURE) + caption + (if (this@PrayerLayout == TALL_ARC) ARC_BOX_DP else 0f) +
-                    5 * (line(LINE_WIDE) + 2 * TALL_ROW_PAD_V) + 4f + line(FOOT),
+            TALL, TALL_ARC, TALL_LEAF, TALL_LEAF_WIDE -> maxOf(
+                tallFixed(counting) + arcDp,
                 line(FIGURE) + 4f + 2 * line(EMPTY_TITLE) + 4f + 3 * line(EMPTY_BODY) + 8f + line(FOOT),
             )
             LARGE -> maxOf(
@@ -106,11 +121,69 @@ enum class PrayerLayout(
         }
     }
 
+    /** The blocks of a tall layout, top to bottom, a gap between each two. */
+    val tallBlocks: List<TallBlock>
+        get() = when (this) {
+            TALL -> listOf(TallBlock.HIJRI, TallBlock.COUNT, TallBlock.ROWS, TallBlock.CITY)
+            TALL_ARC -> listOf(TallBlock.HIJRI, TallBlock.ARC, TallBlock.COUNT, TallBlock.ROWS, TallBlock.CITY)
+            TALL_LEAF, TALL_LEAF_WIDE ->
+                listOf(TallBlock.LEAF, TallBlock.ARC, TallBlock.COUNT, TallBlock.ROWS, TallBlock.CITY)
+            else -> emptyList()
+        }
+
+    /** Each tall block's dp height at font scale 1; the leaf with both wraps. */
+    internal fun blockHeight(block: TallBlock, counting: Boolean = true): Float = with(PrayerType) {
+        when (block) {
+            TallBlock.HIJRI -> line(HEAD)
+            TallBlock.LEAF -> maxOf(line(LEAF_DAY), 2 * line(HEAD) + 3 * line(LEAF_LINE))
+            TallBlock.ARC -> arcDp
+            TallBlock.COUNT -> maxOf(GLYPH_DP, line(TALL_NAME)) + line(TALL_FIGURE) + (if (counting) line(CAPTION) else 0f)
+            TallBlock.ROWS -> 5 * (line(LINE_WIDE) + 2 * TALL_ROW_PAD_V)
+            TallBlock.CITY -> line(FOOT)
+        }
+    }
+
+    // Every tall block but the arc, with the least gap between each two.
+    private fun tallFixed(counting: Boolean): Float =
+        tallBlocks.filter { it != TallBlock.ARC }.sumOf { blockHeight(it, counting).toDouble() }.toFloat() +
+            (tallBlocks.size - 1) * minGap
+
+    // The short fallback sits flush at its smallest height; the rest keep a gap.
+    private val minGap: Float get() = if (this == TALL) 0f else PrayerType.TALL_GAP
+
+    // The arc's dp height at its own 20:7 shape: full width under the leaf,
+    // else what is left at the smallest height; 0 with no arc.
+    val arcDp: Float
+        get() = when (this) {
+            TALL_LEAF, TALL_LEAF_WIDE -> (minWidth - 2 * SIDE_PAD) * PrayerType.ARC_RATIO
+            TALL_ARC -> floor(
+                minOf(
+                    (minWidth - 2 * SIDE_PAD) * PrayerType.ARC_RATIO,
+                    minHeight - 2 * padV - tallFixed(counting = true),
+                ),
+            )
+            else -> 0f
+        }
+
+    /** Empty dp per gap of a tall layout at [height], the count ticking. */
+    internal fun tallGap(height: Float): Float {
+        val blocks = tallBlocks
+        if (blocks.size < 2) return 0f
+        val used = blocks.sumOf { blockHeight(it).toDouble() }.toFloat()
+        return (height - 2 * padV - used) / (blocks.size - 1)
+    }
+
     companion object {
         private val FOLLOWING = setOf(SLIM_WIDE, ROW_WIDE, SQUARE)
+
+        /** Side padding in dp. */
+        const val SIDE_PAD = 14f
 
         val sizes: Set<DpSize> get() = entries.map { it.size }.toSet()
 
         fun forSize(width: Float, height: Float): PrayerLayout = Breakpoints.pick(entries, width, height)
     }
 }
+
+/** One block of a tall prayer layout. */
+enum class TallBlock { HIJRI, LEAF, ARC, COUNT, ROWS, CITY }

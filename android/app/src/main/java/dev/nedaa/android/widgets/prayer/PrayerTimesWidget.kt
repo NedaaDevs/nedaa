@@ -12,7 +12,9 @@ import dev.nedaa.android.widgets.common.WidgetConfig
 import dev.nedaa.android.widgets.common.WidgetLanguage
 import dev.nedaa.android.widgets.common.redrawStamp
 import dev.nedaa.android.widgets.data.PrayerDataService
+import dev.nedaa.android.widgets.hijri.gregorianLabel
 import dev.nedaa.android.widgets.hijri.hijriTodayLabel
+import dev.nedaa.android.widgets.hijri.weekdayLabel
 
 /** The prayer widget: one entry from 2x1 to 5x4, a layout per breakpoint. */
 class PrayerTimesWidget : GlanceAppWidget() {
@@ -34,6 +36,8 @@ class PrayerTimesWidget : GlanceAppWidget() {
                 rows = prayers.rows(now),
                 phase = SkyPhase.at(now, prayers.getTodaysPrayerTimes(now, showSunrise = true)?.prayers.orEmpty()),
                 hijri = hijriTodayLabel(local, config),
+                weekday = weekdayLabel(config, now),
+                gregorian = gregorianLabel(config, now),
                 city = config.snapshotText(prayers.city),
                 occasions = Occasions.upcoming(local, config, OCCASIONS, now),
                 now = now,

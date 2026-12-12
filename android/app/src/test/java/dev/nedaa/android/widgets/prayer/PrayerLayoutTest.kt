@@ -20,7 +20,7 @@ class PrayerLayoutTest {
     fun `sizes between the cells take the nearest layout that fits`() {
         assertEquals(PrayerLayout.WIDE, PrayerLayout.forSize(349f, 220f))
         assertEquals(PrayerLayout.SQUARE, PrayerLayout.forSize(130f, 455f))
-        assertEquals(PrayerLayout.TALL_ARC, PrayerLayout.forSize(276f, 455f))
+        assertEquals(PrayerLayout.TALL_LEAF_WIDE, PrayerLayout.forSize(276f, 455f))
         assertEquals(PrayerLayout.ROW_WIDE, PrayerLayout.forSize(349f, 102f))
     }
 
@@ -68,7 +68,7 @@ class PrayerLayoutTest {
     @Test
     fun `the one-line and 1-row layouts show the time, the taller ones the count`() {
         val counting = PrayerLayout.entries.filter { it.holdsCountdown }
-        val tall = listOf(PrayerLayout.TALL, PrayerLayout.TALL_ARC)
+        val tall = listOf(PrayerLayout.TALL, PrayerLayout.TALL_ARC, PrayerLayout.TALL_LEAF, PrayerLayout.TALL_LEAF_WIDE)
         assertEquals(listOf(PrayerLayout.SQUARE, PrayerLayout.WIDE) + tall + PrayerLayout.LARGE, counting)
     }
 
@@ -92,10 +92,10 @@ class PrayerLayoutTest {
     private val fiveColumns = listOf(
         Triple("3x2", 203f to 220f, PrayerLayout.SQUARE),
         Triple("4x2", 276f to 220f, PrayerLayout.WIDE),
-        Triple("3x3", 203f to 338f, PrayerLayout.TALL),
-        Triple("4x3", 276f to 338f, PrayerLayout.TALL),
-        Triple("3x4", 203f to 455f, PrayerLayout.TALL_ARC),
-        Triple("4x4", 276f to 455f, PrayerLayout.TALL_ARC),
+        Triple("3x3", 203f to 338f, PrayerLayout.TALL_ARC),
+        Triple("4x3", 276f to 338f, PrayerLayout.TALL_ARC),
+        Triple("3x4", 203f to 455f, PrayerLayout.TALL_LEAF),
+        Triple("4x4", 276f to 455f, PrayerLayout.TALL_LEAF_WIDE),
         Triple("5x4", 349f to 455f, PrayerLayout.LARGE),
     )
 
@@ -105,7 +105,7 @@ class PrayerLayoutTest {
         Triple("3x2", 266f to 186f, PrayerLayout.WIDE),
         Triple("3x3", 266f to 278f, PrayerLayout.TALL),
         Triple("3x4", 266f to 371f, PrayerLayout.TALL_ARC),
-        Triple("3x5", 266f to 464f, PrayerLayout.TALL_ARC),
+        Triple("3x5", 266f to 464f, PrayerLayout.TALL_LEAF_WIDE),
     )
 
     private val grids = mapOf("5-column" to fiveColumns, "4-column" to fourColumns)
