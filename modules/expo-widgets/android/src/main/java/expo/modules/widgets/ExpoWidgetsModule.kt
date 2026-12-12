@@ -231,8 +231,8 @@ class ExpoWidgetsModule : Module() {
         }
     }
 
-    // Asks each placed widget of [receivers] to redraw. It runs after a saved
-    // write, which stands either way, so a failure is logged, not thrown.
+    // Asks each placed widget of [receivers] to redraw. A failure is logged,
+    // not thrown: the caller's result stands either way.
     private fun broadcastUpdate(context: Context, receivers: List<String>) {
         // One receiver that throws must not keep the rest from redrawing.
         receivers.forEach { className ->
