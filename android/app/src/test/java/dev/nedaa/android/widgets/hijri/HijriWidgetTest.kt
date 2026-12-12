@@ -88,9 +88,16 @@ class HijriWidgetTest {
     }
 
     @Test
+    fun `a bidi mark and a space at either end leave the day and the year`() {
+        assertEquals("٢" to "رجب ١٤٤٨", splitHijriDay("\u200F ٢ رجب ١٤٤٨ \u200F"))
+        assertEquals("٢ رجب" to "١٤٤٨", splitHijriYear("\u200F ٢ رجب ١٤٤٨ \u200F"))
+        assertEquals("2" to "Rajab 1448", splitHijriDay("\u200E 2 Rajab 1448\u200E "))
+    }
+
+    @Test
     fun `the year splits off at any space and past a bidi mark`() {
         assertEquals("2 Rajab" to "1448", splitHijriYear("2 Rajab 1448"))
-        assertEquals("٢ رجب" to "١٤٤٨\u200F", splitHijriYear("٢ رجب\u00A0١٤٤٨\u200F"))
+        assertEquals("٢ رجب" to "١٤٤٨", splitHijriYear("٢ رجب\u00A0١٤٤٨\u200F"))
         assertEquals("2 Rajab" to null, splitHijriYear("2 Rajab"))
         assertEquals("٢ رجب" to "١٤٤٨", data("٢ رجب ١٤٤٨").dayMonth to data("٢ رجب ١٤٤٨").year)
     }

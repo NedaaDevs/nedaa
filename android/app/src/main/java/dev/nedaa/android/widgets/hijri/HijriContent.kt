@@ -45,13 +45,15 @@ internal data class HijriWidgetData(
     }
 }
 
-// The label's words part at any space, a no-break space included; a word's
-// digits are read past the bidi marks a right-to-left label carries.
-private fun digitsOf(word: String): String = word.filter { Character.getType(it) != Character.FORMAT.toInt() }
+private fun isMark(c: Char) = Character.getType(c) == Character.FORMAT.toInt()
 
-/** "2 Rajab 1448" as its day and the rest; null without a leading day. */
+// A right-to-left label can carry bidi marks at either end and inside a word.
+private fun trimmed(label: String) = label.trim { it.isWhitespace() || isMark(it) }
+private fun digitsOf(word: String) = word.filterNot(::isMark)
+
+/** "2 Rajab 1448" as its day and the rest, cut at any space; else null. */
 internal fun splitHijriDay(label: String): Pair<String, String>? {
-    val trimmed = label.trim()
+    val trimmed = trimmed(label)
     val cut = trimmed.indexOfFirst { it.isWhitespace() }
     if (cut <= 0) return null
     val day = digitsOf(trimmed.substring(0, cut))
@@ -61,7 +63,7 @@ internal fun splitHijriDay(label: String): Pair<String, String>? {
 
 /** "2 Rajab 1448" as its day and month, and the year when it ends in one. */
 internal fun splitHijriYear(label: String): Pair<String, String?> {
-    val trimmed = label.trim()
+    val trimmed = trimmed(label)
     val cut = trimmed.indexOfLast { it.isWhitespace() }
     val tail = if (cut > 0) trimmed.substring(cut + 1) else ""
     return if (digitsOf(tail).any { it.isDigit() }) trimmed.substring(0, cut).trim() to tail else trimmed to null

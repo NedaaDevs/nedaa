@@ -12,9 +12,8 @@ import dev.nedaa.android.widgets.common.WidgetConfig
 import dev.nedaa.android.widgets.common.WidgetLanguage
 import dev.nedaa.android.widgets.common.redrawStamp
 import dev.nedaa.android.widgets.data.PrayerDataService
-import dev.nedaa.android.widgets.hijri.gregorianLabel
+import dev.nedaa.android.widgets.hijri.dayLabels
 import dev.nedaa.android.widgets.hijri.hijriTodayLabel
-import dev.nedaa.android.widgets.hijri.weekdayLabel
 
 /** The prayer widget: one entry from 2x1 to 5x4, a layout per breakpoint. */
 class PrayerTimesWidget : GlanceAppWidget() {
@@ -32,14 +31,16 @@ class PrayerTimesWidget : GlanceAppWidget() {
             val now = PrayerHero.drawInstant(redrawStamp(), clock) {
                 PrayerHero.ends(prayers.rows(it), prayers.getRamadanImsak(it), ticking)
             }
+            // The dates read the wall clock: a count end drawn early must not turn the day.
+            val day = dayLabels(config, clock) { hijriTodayLabel(local, config, it) }
             val data = PrayerWidgetData(
                 rows = prayers.rows(now),
                 phase = SkyPhase.at(now, prayers.getTodaysPrayerTimes(now, showSunrise = true)?.prayers.orEmpty()),
-                hijri = hijriTodayLabel(local, config),
-                weekday = weekdayLabel(config, now),
-                gregorian = gregorianLabel(config, now),
+                hijri = day.hijri,
+                weekday = day.weekday,
+                gregorian = day.gregorian,
                 city = config.snapshotText(prayers.city),
-                occasions = Occasions.upcoming(local, config, OCCASIONS, now),
+                occasions = Occasions.upcoming(local, config, OCCASIONS, clock),
                 now = now,
                 clock = clock,
                 imsak = prayers.getRamadanImsak(now),
