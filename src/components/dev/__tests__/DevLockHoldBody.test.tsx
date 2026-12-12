@@ -10,7 +10,12 @@ import {
 } from "@/constants/DevLockHold";
 import { PlatformType } from "@/enums/app";
 import { renderWithTheme } from "@/test-helpers/theme";
-import type { LockHoldRunner } from "@/utils/lockHolder";
+import {
+  createLockHolder,
+  LockHoldStuckError,
+  type LockHolder,
+  type LockHoldRunner,
+} from "@/utils/lockHolder";
 
 jest.mock("react-native-safe-area-context", () =>
   jest.requireActual("@/test-helpers/safeAreaMock")
@@ -28,23 +33,22 @@ const mockRunner = jest.fn<ReturnType<LockHoldRunner>, Parameters<LockHoldRunner
       mockRelease = resolve;
     })
 );
-jest.mock("@/services/dev-lock-hold", () => {
-  const { createLockHolder: create } =
-    jest.requireActual<typeof import("@/utils/lockHolder")>("@/utils/lockHolder");
-  const { LOCK_HOLD_ACTION: ACTION } =
-    jest.requireActual<typeof import("@/constants/DevLockHold")>("@/constants/DevLockHold");
-  return {
-    lockHolder: create({
-      [ACTION.ALARM_DB]: (seconds: number) => mockRunner(seconds),
-      [ACTION.PRAYER_DB]: (seconds: number) => mockRunner(seconds),
-    }),
-  };
-});
+// A fresh holder per test, so no state carries from one test to the next.
+let mockHolder: LockHolder;
+jest.mock("@/services/dev-lock-hold", () => ({
+  get lockHolder() {
+    return mockHolder;
+  },
+}));
 
 const ALARM_LABEL = LOCK_HOLD_ACTION_COPY[LOCK_HOLD_ACTION.ALARM_DB].label;
 const PRAYER_LABEL = LOCK_HOLD_ACTION_COPY[LOCK_HOLD_ACTION.PRAYER_DB].label;
 
 beforeEach(() => {
+  mockHolder = createLockHolder({
+    [LOCK_HOLD_ACTION.ALARM_DB]: (seconds) => mockRunner(seconds),
+    [LOCK_HOLD_ACTION.PRAYER_DB]: (seconds) => mockRunner(seconds),
+  });
   mockRunner.mockClear();
   mockHeader.mockClear();
 });
@@ -95,5 +99,19 @@ describe("DevLockHoldBody", () => {
 
     await user.press(screen.getByRole("button", { name: PRAYER_LABEL }));
     expect(mockRunner).toHaveBeenCalledTimes(1);
+  });
+
+  it("says a stuck prayer DB plainly and refuses to hold it again", async () => {
+    jest.replaceProperty(Platform, "OS", PlatformType.IOS);
+    mockRunner.mockRejectedValueOnce(new LockHoldStuckError(new Error("disk I/O error")));
+    const user = userEvent.setup();
+    await renderWithTheme(<DevLockHoldBody />);
+
+    await user.press(screen.getByRole("button", { name: PRAYER_LABEL }));
+    expect(
+      screen.getByText(/^State: prayer DB still locked: rollback failed at/)
+    ).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: PRAYER_LABEL })).toBeDisabled();
+    expect(screen.getByRole("button", { name: ALARM_LABEL })).toBeEnabled();
   });
 });

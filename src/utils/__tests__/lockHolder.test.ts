@@ -7,6 +7,7 @@ import {
 import {
   createLockHolder,
   describeLockHoldState,
+  LockHoldStuckError,
   parseHoldSeconds,
   type LockHoldRunner,
 } from "@/utils/lockHolder";
@@ -61,6 +62,7 @@ describe("createLockHolder", () => {
       since: T0,
       at: T1,
       error: null,
+      stuck: false,
     });
   });
 
@@ -104,6 +106,33 @@ describe("createLockHolder", () => {
     });
   });
 
+  // The open transaction outlives the hold, so a new hold there would lie.
+  it("keeps a database whose rollback failed refused until relaunch", async () => {
+    const { runners, calls } = parkedRunners();
+    const holder = createLockHolder(runners, () => T0);
+
+    const held = holder.hold(LOCK_HOLD_ACTION.PRAYER_DB, 60);
+    calls[0].settle.reject(new LockHoldStuckError(new Error("disk I/O error")));
+    await expect(held).resolves.toBe(true);
+    expect(holder.getState()).toMatchObject({
+      status: LOCK_HOLD_STATUS.RELEASED,
+      action: LOCK_HOLD_ACTION.PRAYER_DB,
+      stuck: true,
+    });
+    expect(holder.isStuck(LOCK_HOLD_ACTION.PRAYER_DB)).toBe(true);
+    expect(holder.isStuck(LOCK_HOLD_ACTION.ALARM_DB)).toBe(false);
+
+    await expect(holder.hold(LOCK_HOLD_ACTION.PRAYER_DB, 60)).resolves.toBe(false);
+    expect(calls).toHaveLength(1);
+
+    // The alarm database has its own file and connection.
+    void holder.hold(LOCK_HOLD_ACTION.ALARM_DB, 60);
+    expect(calls.map((c) => c.action)).toEqual([
+      LOCK_HOLD_ACTION.PRAYER_DB,
+      LOCK_HOLD_ACTION.ALARM_DB,
+    ]);
+  });
+
   it("tells subscribers of each change until they unsubscribe", async () => {
     const { runners, calls } = parkedRunners();
     const holder = createLockHolder(runners, () => T0);
@@ -137,6 +166,7 @@ describe("describeLockHoldState", () => {
         since: T0,
         at: T1,
         error: null,
+        stuck: false,
       })
     ).toBe("alarm DB released at 09:06:07");
   });
@@ -149,8 +179,22 @@ describe("describeLockHoldState", () => {
         since: T0,
         at: T1,
         error: "database is locked",
+        stuck: false,
       })
     ).toBe("prayer DB released at 09:06:07 (failed: database is locked)");
+  });
+
+  it("says a database whose rollback failed is still locked", () => {
+    expect(
+      describeLockHoldState({
+        status: LOCK_HOLD_STATUS.RELEASED,
+        action: LOCK_HOLD_ACTION.PRAYER_DB,
+        since: T0,
+        at: T1,
+        error: "disk I/O error",
+        stuck: true,
+      })
+    ).toBe("prayer DB still locked: rollback failed at 09:06:07, relaunch the app");
   });
 });
 

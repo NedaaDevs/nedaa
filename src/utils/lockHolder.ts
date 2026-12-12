@@ -14,7 +14,18 @@ export type LockHoldState =
       since: number;
       at: number;
       error: string | null;
+      /** The rollback failed, so the lock stays held until the app relaunches. */
+      stuck: boolean;
     };
+
+/** A runner's failure that leaves its lock held: the rollback did not run. */
+export class LockHoldStuckError extends Error {
+  constructor(cause: unknown) {
+    const reason = cause instanceof Error ? cause.message : String(cause);
+    super(`rollback failed: ${reason}`, { cause });
+    this.name = "LockHoldStuckError";
+  }
+}
 
 /** Holds the lock for `seconds` and settles once it is released. */
 export type LockHoldRunner = (seconds: number) => Promise<void>;
@@ -22,8 +33,10 @@ export type LockHoldRunner = (seconds: number) => Promise<void>;
 export type LockHolder = {
   getState: () => LockHoldState;
   subscribe: (listener: () => void) => () => void;
-  /** False at once while a hold runs; true once this hold is released. */
+  /** False at once while a hold runs or the action is stuck; else true. */
   hold: (action: LockHoldAction, seconds: number) => Promise<boolean>;
+  /** True once the action's rollback failed; it stays so until relaunch. */
+  isStuck: (action: LockHoldAction) => boolean;
 };
 
 const IDLE: LockHoldState = { status: LOCK_HOLD_STATUS.IDLE };
@@ -33,6 +46,7 @@ export const createLockHolder = (
   now: () => number = Date.now
 ): LockHolder => {
   let state: LockHoldState = IDLE;
+  const stuck = new Set<LockHoldAction>();
   const listeners = new Set<() => void>();
   const set = (next: LockHoldState) => {
     state = next;
@@ -40,7 +54,7 @@ export const createLockHolder = (
   };
 
   const hold = async (action: LockHoldAction, seconds: number): Promise<boolean> => {
-    if (state.status === LOCK_HOLD_STATUS.HOLDING) return false;
+    if (state.status === LOCK_HOLD_STATUS.HOLDING || stuck.has(action)) return false;
     const since = now();
     set({ status: LOCK_HOLD_STATUS.HOLDING, action, since });
     let error: string | null = null;
@@ -48,8 +62,10 @@ export const createLockHolder = (
       await runners[action](seconds);
     } catch (caught) {
       error = caught instanceof Error ? caught.message : String(caught);
+      if (caught instanceof LockHoldStuckError) stuck.add(action);
     }
-    set({ status: LOCK_HOLD_STATUS.RELEASED, action, since, at: now(), error });
+    const isStuck = stuck.has(action);
+    set({ status: LOCK_HOLD_STATUS.RELEASED, action, since, at: now(), error, stuck: isStuck });
     return true;
   };
 
@@ -62,6 +78,7 @@ export const createLockHolder = (
       };
     },
     hold,
+    isStuck: (action) => stuck.has(action),
   };
 };
 
@@ -80,6 +97,10 @@ export const describeLockHoldState = (state: LockHoldState): string => {
     case LOCK_HOLD_STATUS.HOLDING:
       return `holding ${LOCK_HOLD_ACTION_NAME[state.action]} since ${clockOf(state.since)}`;
     case LOCK_HOLD_STATUS.RELEASED: {
+      if (state.stuck) {
+        const name = LOCK_HOLD_ACTION_NAME[state.action];
+        return `${name} still locked: rollback failed at ${clockOf(state.at)}, relaunch the app`;
+      }
       const released = `${LOCK_HOLD_ACTION_NAME[state.action]} released at ${clockOf(state.at)}`;
       return state.error === null ? released : `${released} (failed: ${state.error})`;
     }

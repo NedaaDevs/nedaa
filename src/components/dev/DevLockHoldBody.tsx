@@ -76,7 +76,7 @@ const DevLockHoldBody = () => {
                 />
               </VStack>
               {ACTIONS.map((action) => {
-                const disabled = holding || seconds === null;
+                const disabled = holding || seconds === null || lockHolder.isStuck(action);
                 return (
                   <VStack key={action} gap="$2">
                     <Button
