@@ -90,7 +90,9 @@ data class WidgetConfig(
         fun get(context: Context): WidgetConfig {
             val useApp = context.getSharedPreferences(WidgetHeartbeat.PREFS, Context.MODE_PRIVATE)
                 .getBoolean(KEY_APP_LANGUAGE, false)
-            return resolve(WidgetSnapshot.load(context)?.config, phoneLocale(context), useApp, launcherRtl(context)) {
+            val system = systemLocale(context)
+            val phone = phoneLocale(Build.VERSION.SDK_INT, system, systemResourcesLocale())
+            return resolve(WidgetSnapshot.load(context)?.config, phone, useApp, launcherRtl(system)) {
                 markerIn(context, it)
             }
         }
@@ -162,12 +164,14 @@ data class WidgetConfig(
             )
         }
 
-        /**
-         * The phone's language for this app: the system language, or the one picked for
-         * Nedaa in Android settings. The resource configuration holds both.
-         */
-        private fun phoneLocale(context: Context): Locale {
-            val locales = context.resources.configuration.locales
+        // The phone's language, never Nedaa's own: API 33+ resources carry the app's.
+        // launcherRtl reads the phone the same way, so language and direction agree.
+        internal fun phoneLocale(sdk: Int, systemLocale: Locale?, systemResources: Locale): Locale =
+            systemLocale?.takeIf { sdk >= Build.VERSION_CODES.TIRAMISU } ?: systemResources
+
+        // The system resources' first language, or the JVM default when empty.
+        private fun systemResourcesLocale(): Locale {
+            val locales = Resources.getSystem().configuration.locales
             return if (locales.isEmpty) Locale.getDefault() else locales[0]
         }
 
@@ -185,8 +189,7 @@ data class WidgetConfig(
             }
 
         /** The launcher's direction, read from the platform. */
-        private fun launcherRtl(context: Context): Boolean {
-            val system = systemLocale(context)
+        private fun launcherRtl(system: Locale?): Boolean {
             val resourcesRtl =
                 Resources.getSystem().configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
             return launcherRtl(Build.VERSION.SDK_INT, system, resourcesRtl)
