@@ -1,6 +1,7 @@
 import { OTHER_TIMING, PRAYER_ID } from "@/constants/Prayer";
 import { SCREENSHOT_STAGE } from "@/constants/Screenshot";
 import { TODAY_STYLE } from "@/constants/Today";
+import { ASR_SCHOOL, PRAYER_TIME_PROVIDERS } from "@/constants/providers";
 import { AppLocale, AppMode } from "@/enums/app";
 import {
   SAVED_SETTINGS_WAIT_MS,
@@ -13,6 +14,7 @@ import { getPreset } from "@/screenshot-mode/presets";
 import { useAppStore } from "@/stores/app";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { usePreferencesStore } from "@/stores/preferences";
+import { useProviderSettingsStore } from "@/stores/providerSettings";
 import { useQuranStore } from "@/stores/quran";
 import { useScreenshotStore } from "@/stores/screenshotStore";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
@@ -84,7 +86,13 @@ const APP_KEY = storageKey(useAppStore);
 const QURAN_KEY = storageKey(useQuranStore);
 const PREFERENCES_KEY = storageKey(usePreferencesStore);
 const PRAYER_TIMES_KEY = storageKey(usePrayerTimesStore);
-const ALL_KEYS = [APP_KEY, QURAN_KEY, PREFERENCES_KEY, PRAYER_TIMES_KEY];
+const PROVIDER_KEY = storageKey(useProviderSettingsStore);
+const ALL_KEYS = [APP_KEY, QURAN_KEY, PREFERENCES_KEY, PRAYER_TIMES_KEY, PROVIDER_KEY];
+
+const ALADHAN = PRAYER_TIME_PROVIDERS.ALADHAN.id;
+const SHOT_PLACE = SCREENSHOT_PLACES[placeOfPreset(getPreset("qibla", "istanbul-pointing-141"))];
+// Makkah's method, saved by the shot before; never Istanbul's.
+const SAVED_METHOD = 4;
 
 // A day the shot never asks for, so a saved one that comes back shows.
 const SAVED_DAY = 20250101;
@@ -107,8 +115,15 @@ const SHOT_DAY: DayPrayerTimes = {
 };
 
 // Fetches the shot's day, as the app's own fetch would.
+
+// The fetch records what the API applied; here, the settings it was asked for.
+const recordApplied = () => {
+  const asked = useProviderSettingsStore.getState().getCurrentSettings();
+  useProviderSettingsStore.setState({ inEffect: asked ?? null });
+};
 const loadDay = jest.fn(async () => {
   usePrayerTimesStore.setState({ todayTimings: SHOT_DAY });
+  recordApplied();
   return true;
 });
 
@@ -119,6 +134,10 @@ const SAVED: Record<string, object> = {
   [QURAN_KEY]: { quranThemeOverride: true },
   [PREFERENCES_KEY]: { todayStyle: TODAY_STYLE.SIMPLE },
   [PRAYER_TIMES_KEY]: { todayTimings: { date: SAVED_DAY } },
+  [PROVIDER_KEY]: {
+    currentProviderId: ALADHAN,
+    allSettings: { [ALADHAN]: { method: SAVED_METHOD, madhab: ASR_SCHOOL.HANAFI } },
+  },
 };
 
 const finishRead = async (key: string) => {
@@ -137,6 +156,10 @@ const expectTheShot = () => {
   expect(usePreferencesStore.getState().todayStyle).toBe(TODAY_STYLE.BOWL);
   expect(usePrayerTimesStore.getState().todayTimings?.date).toBe(SHOT_DAY.date);
   expect(useScreenshotStore.getState().screen).toBe("qibla");
+  expect(useProviderSettingsStore.getState().getCurrentSettings()).toMatchObject({
+    method: SHOT_PLACE.calc.method,
+    madhab: SHOT_PLACE.calc.school,
+  });
 };
 
 beforeEach(() => {
@@ -152,7 +175,8 @@ beforeEach(() => {
     hasHydrated: false,
     setLocale: (locale) => useAppStore.setState({ locale }),
   });
-  for (const store of [useAppStore, useQuranStore, usePreferencesStore, usePrayerTimesStore]) {
+  const stores = [useAppStore, useQuranStore, usePreferencesStore, usePrayerTimesStore];
+  for (const store of [...stores, useProviderSettingsStore] as const) {
     void store.persist.rehydrate();
   }
 });
@@ -208,7 +232,7 @@ describe("installScreenshotRouter and the saved settings", () => {
     expectTheShot();
   });
 
-  it.each([QURAN_KEY, PREFERENCES_KEY, PRAYER_TIMES_KEY])(
+  it.each([QURAN_KEY, PREFERENCES_KEY, PRAYER_TIMES_KEY, PROVIDER_KEY])(
     "waits for %s when it loads last",
     async (lateKey) => {
       installScreenshotRouter();

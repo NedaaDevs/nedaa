@@ -9,6 +9,7 @@ import { SCREENSHOT_ALARM_ID } from "@/screenshot-mode/shotAlarm";
 import { useAlarmStore } from "@/stores/alarm";
 import { useLocationStore } from "@/stores/location";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
+import { useProviderSettingsStore } from "@/stores/providerSettings";
 import { useScreenshotStore } from "@/stores/screenshotStore";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 import { formatInTimeZone } from "date-fns-tz";
@@ -49,8 +50,14 @@ const RAMADAN_DAY: DayPrayerTimes = {
   } as DayPrayerTimes["otherTimings"],
 };
 
+// The fetch records what the API applied; here, the settings it was asked for.
+const recordApplied = () => {
+  const asked = useProviderSettingsStore.getState().getCurrentSettings();
+  useProviderSettingsStore.setState({ inEffect: asked ?? null });
+};
 const load = jest.fn(async () => {
   usePrayerTimesStore.setState({ todayTimings: RAMADAN_DAY });
+  recordApplied();
   return true;
 });
 
@@ -65,6 +72,7 @@ beforeEach(() => {
   load.mockReset();
   load.mockImplementation(async () => {
     usePrayerTimesStore.setState({ todayTimings: RAMADAN_DAY });
+    recordApplied();
     return true;
   });
   usePrayerTimesStore.setState({ todayTimings: null, loadPrayerTimesAtCurrentPlace: load });
@@ -120,6 +128,7 @@ describe("a shot set in a scenario", () => {
   it("opens nothing when the fetch fails over another day's stored times", async () => {
     load.mockImplementationOnce(async () => {
       usePrayerTimesStore.setState({ todayTimings: RAMADAN_DAY });
+      recordApplied();
       return false;
     });
     await open(
@@ -132,6 +141,7 @@ describe("a shot set in a scenario", () => {
   it("opens nothing when the fetch throws", async () => {
     load.mockImplementationOnce(async () => {
       usePrayerTimesStore.setState({ todayTimings: RAMADAN_DAY });
+      recordApplied();
       throw new Error("offline");
     });
     await open(
