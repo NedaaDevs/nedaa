@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { MessageToast } from "@/components/feedback/MessageToast";
@@ -15,18 +15,30 @@ export const useNativeSettingSwitch = (
 ) => {
   const { t } = useTranslation();
   const [enabled, setEnabled] = useState(initial);
+  // The value on screen now, so a tap made while an earlier write is pending
+  // rolls back to what the user saw, not to the value of an older render.
+  const shown = useRef(initial);
+  const show = useCallback((value: boolean) => {
+    shown.current = value;
+    setEnabled(value);
+  }, []);
 
-  const refresh = useCallback(() => setEnabled(read()), [read]);
+  // A read that throws keeps the value on screen.
+  const refresh = useCallback(() => {
+    try {
+      show(read());
+    } catch {}
+  }, [read, show]);
 
   const onValueChange = useCallback(
     async (next: boolean) => {
-      const saved = await applySettingToggle(next, enabled, {
-        setLocalEnabled: setEnabled,
+      const saved = await applySettingToggle(next, shown.current, {
+        setLocalEnabled: show,
         setNativeEnabled: write,
       }).catch(() => false);
       if (!saved) MessageToast.showError(t("errors.failedToUpdateSettings"));
     },
-    [enabled, write, t]
+    [show, write, t]
   );
 
   return { enabled, refresh, onValueChange };
