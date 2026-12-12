@@ -6,6 +6,7 @@ import { SCREENSHOT_NOW_MS, pinScreenshotMoment } from "@/screenshot-mode/clock"
 import { announceScreenshotReady } from "@/screenshot-mode/announceScreenshotReady";
 import { SCREENSHOT_PLACES } from "@/screenshot-mode/places";
 import { installScreenshotRouter } from "@/screenshot-mode/router";
+import { useLocationStore } from "@/stores/location";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { useProviderSettingsStore } from "@/stores/providerSettings";
 import { useScreenshotStore } from "@/stores/screenshotStore";
@@ -161,7 +162,7 @@ describe("a shot's calculation method", () => {
   });
 });
 
-// A load can keep rows another method made: a failed refetch leaves them.
+// The API can apply another method or school than the one asked for.
 describe("a shot's times under another method", () => {
   it.each([
     ["another method", { method: methodNamed("makkah"), madhab: ASR_SCHOOL.SHAFI }],
@@ -188,6 +189,52 @@ describe("a shot's times under another method", () => {
     await open(KARACHI_DAY_URL);
 
     expect(expoRouter.replace).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+});
+
+// A load begun before the shot fetches under the method it found then.
+describe("a shot's method change", () => {
+  it("supersedes loads already running, as a move does", async () => {
+    await open(KARACHI_DAY_URL);
+    const before = useLocationStore.getState().placeRevision;
+    // Another method restored after the first shot, the place unchanged.
+    useProviderSettingsStore.setState({
+      allSettings: { [ALADHAN]: { method: methodNamed("isna"), madhab: ASR_SCHOOL.SHAFI } },
+    });
+    await open(KARACHI_DAY_URL.replace("shot=t1", "shot=t2"));
+
+    expect(useLocationStore.getState().placeRevision).toBe(before + 1);
+  });
+
+  it("leaves running loads alone when the method already holds", async () => {
+    await open(KARACHI_DAY_URL);
+    const before = useLocationStore.getState().placeRevision;
+    await open(KARACHI_DAY_URL.replace("shot=t1", "shot=t2"));
+
+    expect(useLocationStore.getState().placeRevision).toBe(before);
+  });
+
+  it("fails the shot when another method lands before it settles", async () => {
+    const error = jest.spyOn(console, "error").mockImplementation(() => {});
+    load.mockImplementationOnce(async () => {
+      usePrayerTimesStore.setState({ todayTimings: FRESH });
+      const asked = useProviderSettingsStore.getState().getCurrentSettings();
+      useProviderSettingsStore.setState({ inEffect: asked ?? null });
+      // A load begun earlier stores its own fetch after this one.
+      setTimeout(() => {
+        useProviderSettingsStore.setState({
+          inEffect: { method: methodNamed("makkah"), madhab: ASR_SCHOOL.SHAFI },
+        });
+      }, 50);
+      return true;
+    });
+    await open(KARACHI_DAY_URL);
+
+    expect(useScreenshotStore.getState().screen).toBeNull();
+    expect(announceScreenshotReady).toHaveBeenCalledWith(
+      expect.objectContaining({ token: "t1", stage: SCREENSHOT_STAGE.STEPS_FAILED })
+    );
     error.mockRestore();
   });
 });

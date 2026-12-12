@@ -1,5 +1,6 @@
+import { recordApplied } from "@/screenshot-mode/__tests__/fixtures/recordApplied";
 import { OTHER_TIMING, PRAYER_ID } from "@/constants/Prayer";
-import { SCREENSHOT_STAGE } from "@/constants/Screenshot";
+import { SCREENSHOT_PLACE, SCREENSHOT_STAGE } from "@/constants/Screenshot";
 import { TODAY_STYLE } from "@/constants/Today";
 import { ASR_SCHOOL, PRAYER_TIME_PROVIDERS } from "@/constants/providers";
 import { AppLocale, AppMode } from "@/enums/app";
@@ -89,10 +90,19 @@ const PRAYER_TIMES_KEY = storageKey(usePrayerTimesStore);
 const PROVIDER_KEY = storageKey(useProviderSettingsStore);
 const ALL_KEYS = [APP_KEY, QURAN_KEY, PREFERENCES_KEY, PRAYER_TIMES_KEY, PROVIDER_KEY];
 
+// Every store the router waits for, each loading its saved state.
+const DISK_STORES = [
+  useAppStore,
+  useQuranStore,
+  usePreferencesStore,
+  usePrayerTimesStore,
+  useProviderSettingsStore,
+] as const;
+
 const ALADHAN = PRAYER_TIME_PROVIDERS.ALADHAN.id;
 const SHOT_PLACE = SCREENSHOT_PLACES[placeOfPreset(getPreset("qibla", "istanbul-pointing-141"))];
-// Makkah's method, saved by the shot before; never Istanbul's.
-const SAVED_METHOD = 4;
+// The method the shot before saved: Makkah's, never Istanbul's.
+const SAVED_METHOD = SCREENSHOT_PLACES[SCREENSHOT_PLACE.MAKKAH].calc.method;
 
 // A day the shot never asks for, so a saved one that comes back shows.
 const SAVED_DAY = 20250101;
@@ -115,12 +125,6 @@ const SHOT_DAY: DayPrayerTimes = {
 };
 
 // Fetches the shot's day, as the app's own fetch would.
-
-// The fetch records what the API applied; here, the settings it was asked for.
-const recordApplied = () => {
-  const asked = useProviderSettingsStore.getState().getCurrentSettings();
-  useProviderSettingsStore.setState({ inEffect: asked ?? null });
-};
 const loadDay = jest.fn(async () => {
   usePrayerTimesStore.setState({ todayTimings: SHOT_DAY });
   recordApplied();
@@ -175,8 +179,7 @@ beforeEach(() => {
     hasHydrated: false,
     setLocale: (locale) => useAppStore.setState({ locale }),
   });
-  const stores = [useAppStore, useQuranStore, usePreferencesStore, usePrayerTimesStore];
-  for (const store of [...stores, useProviderSettingsStore] as const) {
+  for (const store of DISK_STORES) {
     void store.persist.rehydrate();
   }
 });

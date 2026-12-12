@@ -3,13 +3,13 @@ import { OTHER_TIMING, PRAYER_ID } from "@/constants/Prayer";
 import { router as expoRouter } from "expo-router";
 import { ScheduledAlarmType } from "@/enums/alarm";
 import { SCREENSHOT_NOW_MS, pinScreenshotMoment, screenshotNow } from "@/screenshot-mode/clock";
+import { recordApplied } from "@/screenshot-mode/__tests__/fixtures/recordApplied";
 import { installScreenshotRouter } from "@/screenshot-mode/router";
 import { scenarioMoment } from "@/screenshot-mode/scenarios";
 import { SCREENSHOT_ALARM_ID } from "@/screenshot-mode/shotAlarm";
 import { useAlarmStore } from "@/stores/alarm";
 import { useLocationStore } from "@/stores/location";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
-import { useProviderSettingsStore } from "@/stores/providerSettings";
 import { useScreenshotStore } from "@/stores/screenshotStore";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 import { formatInTimeZone } from "date-fns-tz";
@@ -50,11 +50,6 @@ const RAMADAN_DAY: DayPrayerTimes = {
   } as DayPrayerTimes["otherTimings"],
 };
 
-// The fetch records what the API applied; here, the settings it was asked for.
-const recordApplied = () => {
-  const asked = useProviderSettingsStore.getState().getCurrentSettings();
-  useProviderSettingsStore.setState({ inEffect: asked ?? null });
-};
 const load = jest.fn(async () => {
   usePrayerTimesStore.setState({ todayTimings: RAMADAN_DAY });
   recordApplied();
