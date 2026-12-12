@@ -7,6 +7,7 @@ import { formatInTimeZone } from "date-fns-tz";
 
 import { SCREENSHOT_PLACES } from "@/screenshot-mode/places";
 import { AppLocale } from "@/enums/app";
+import { ASR_SCHOOL, PRAYER_TIME_PROVIDERS } from "@/constants/providers";
 import { SCREENSHOT_SCENARIOS, scenarioMoment } from "@/screenshot-mode/scenarios";
 
 const SET_DAYS = (Object.keys(SCREENSHOT_SCENARIOS) as ScreenshotScenario[]).flatMap((scenario) => {
@@ -52,7 +53,25 @@ describe("the screenshot scenarios", () => {
   });
 });
 
+// The method AlAdhan names by this key.
+const methodNamed = (key: string) =>
+  PRAYER_TIME_PROVIDERS.ALADHAN.methods.find((method) => method.nameKey === key)?.id;
+
 describe("the screenshot places", () => {
+  // The provider's own choice for each city, so a shot matches a fresh install.
+  it.each([
+    { place: SCREENSHOT_PLACE.MAKKAH, key: "makkah" },
+    { place: SCREENSHOT_PLACE.ISTANBUL, key: "turkey" },
+    { place: SCREENSHOT_PLACE.LONDON, key: "mwl" },
+    { place: SCREENSHOT_PLACE.KUALA_LUMPUR, key: "malaysia" },
+    { place: SCREENSHOT_PLACE.KARACHI, key: "karachi" },
+  ])("calculates $place by the $key method, with Shafi'i Asr", ({ place, key }) => {
+    expect(SCREENSHOT_PLACES[place].calc).toEqual({
+      method: methodNamed(key),
+      school: ASR_SCHOOL.SHAFI,
+    });
+  });
+
   // The Urdu still names Karachi in its own script.
   it("names Karachi in Urdu", () => {
     expect(SCREENSHOT_PLACES[SCREENSHOT_PLACE.KARACHI].names[AppLocale.UR]).toEqual({
