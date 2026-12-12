@@ -1289,6 +1289,18 @@ const ONE_RENDERER: readonly Rule[] = [
     home: "utils/playbackTime.ts",
     fails: { path: "components/audio/Fixture.tsx", text: 't("a11y.quran.listen.at.minutes")' },
   },
+  // Both Mushaf readers scrub their pages with this slider.
+  {
+    concept: "the Mushaf page slider",
+    shows: /\b(xToPage|pageToX)\b|<PageSlider\b/,
+    within: /^(app|components)\//,
+    drawsWith: /<PageSlider\b/,
+    home: "components/quran/PageSlider.tsx",
+    fails: {
+      path: "components/quran/engine/Fixture.tsx",
+      text: "const xToPage = (x: number) => Math.round(x);",
+    },
+  },
 ];
 
 const FILES: readonly Source[] = sources(SRC).map((path) => ({

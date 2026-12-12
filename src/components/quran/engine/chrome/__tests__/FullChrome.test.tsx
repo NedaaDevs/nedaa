@@ -1,0 +1,340 @@
+import { act, fireEvent, screen, userEvent } from "@testing-library/react-native";
+import { State } from "react-native-gesture-handler";
+import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
+import type { ReactNode } from "react";
+import { Pressable } from "react-native";
+
+import FullChrome, { FULL_CHROME_PART } from "@/components/quran/engine/chrome/FullChrome";
+import { TRAY_PART } from "@/components/quran/engine/chrome/Tray";
+import { PAGE_SLIDER_GESTURE, PAGE_SLIDER_PART } from "@/components/quran/PageSlider";
+import { QuranTheme } from "@/enums/quran";
+import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
+import { TrayItem } from "@/enums/quranReader";
+import { useScreenReader } from "@/hooks/useScreenReader";
+import i18n from "@/localization/i18n";
+import { renderWithTheme } from "@/test-helpers/theme";
+import { juzForPage } from "@/utils/juz";
+import { formatNumberToLocale } from "@/utils/number";
+import { localizedSurahName } from "@/utils/surahName";
+import { CHROME_HIDE_AFTER_MS, TAP_MAX_MS, TAP_SETTLE_MS } from "@/utils/readerGestures";
+
+jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
+jest.mock("react-native-safe-area-context", () =>
+  jest.requireActual("@/test-helpers/safeAreaMock")
+);
+jest.mock("@/hooks/useScreenReader", () => ({ useScreenReader: jest.fn(() => false) }));
+jest.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: jest.fn(() => false) }));
+jest.mock("@/services/quran-engine/engineAtlas", () =>
+  jest.requireActual("@/test-helpers/engineAtlasMock")
+);
+jest.mock("@/services/quran-content-db", () => ({
+  QuranContentDB: { openQuranDb: async () => ({ getAllAsync: async () => [] }) },
+}));
+jest.mock("@/components/quran/sheets/ReaderBottomSheet", () => ({
+  __esModule: true,
+  default: ({ open, children }: { open?: boolean; children: ReactNode }) =>
+    open === false ? null : children,
+}));
+// Any status bar as a line of text, so a test can see one drawn.
+jest.mock("react-native/Libraries/Components/StatusBar/StatusBar", () => {
+  const { Text: MockText } = jest.requireActual("react-native");
+  return {
+    __esModule: true,
+    default: ({ hidden }: { hidden?: boolean }) => (
+      <MockText testID="status-bar">{hidden ? "hidden" : "shown"}</MockText>
+    ),
+  };
+});
+jest.mock("@/app/quran-browse", () => {
+  const { Pressable: MockPressable, Text: MockText } = jest.requireActual("react-native");
+  return {
+    BrowseIndex: ({ onNavigate }: { onNavigate: (page: number) => void }) => (
+      <MockPressable accessibilityRole="button" onPress={() => onNavigate(50)}>
+        <MockText>surah 3</MockText>
+      </MockPressable>
+    ),
+  };
+});
+
+const PAGE = 42;
+const ENGINE_TAP = "engine-tap";
+const QUIET_MS = 1000;
+const HIDE_MS = CHROME_HIDE_AFTER_MS;
+const STATUS_BAR_HEIGHT = 47;
+
+const actions = () => ({
+  onBack: jest.fn(),
+  onSearch: jest.fn(),
+  onShownChange: jest.fn(),
+  tray: { [TrayItem.INDEX]: jest.fn(), [TrayItem.SETTINGS]: jest.fn() },
+});
+
+type Overrides = Partial<Parameters<typeof FullChrome>[0]>;
+
+const chromeAt = (overrides: Overrides = {}) => (
+  <FullChrome
+    page={PAGE}
+    quranTheme={QuranTheme.LIGHT}
+    onTurn={jest.fn()}
+    onGoTo={jest.fn()}
+    actions={actions()}
+    {...overrides}>
+    {(onTap) => (
+      <Pressable
+        testID={ENGINE_TAP}
+        accessibilityRole="button"
+        accessibilityLabel="page"
+        onPress={onTap}
+      />
+    )}
+  </FullChrome>
+);
+
+const wait = (ms: number) => act(() => jest.advanceTimersByTime(ms));
+
+const renderChrome = async (overrides: Overrides = {}) => {
+  const view = await renderWithTheme(chromeAt(overrides));
+  await wait(QUIET_MS);
+  return view;
+};
+
+const touch = (kind: string, x = 100) =>
+  fireEvent(screen.getByTestId(FULL_CHROME_PART.PAGE), kind, {
+    nativeEvent: { pageX: x, pageY: 100, touches: kind === "touchEnd" ? [] : [{}] },
+  });
+
+/** One finger down and up on the page, then the engine's tap. */
+const tap = async ({ holdMs = 80, movedPt = 0 } = {}) => {
+  await touch("touchStart");
+  if (movedPt) await touch("touchMove", 100 + movedPt);
+  await wait(holdMs);
+  await touch("touchEnd", 100 + movedPt);
+  await fireEvent.press(screen.getByTestId(ENGINE_TAP));
+};
+
+const shown = () => screen.queryByTestId(FULL_CHROME_PART.TOP_BAR) !== null;
+
+const titleName = (page = PAGE) =>
+  i18n.t("a11y.quran.chromeTitle", {
+    surah: localizedSurahName(2),
+    juz: formatNumberToLocale(String(juzForPage(page))),
+    page: formatNumberToLocale(String(page)),
+  });
+
+const pressTitle = () =>
+  userEvent
+    .setup({ advanceTimers: jest.advanceTimersByTime })
+    .press(screen.getByRole("button", { name: titleName() }));
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  jest.mocked(useScreenReader).mockReturnValue(false);
+});
+
+afterEach(() => {
+  jest.useRealTimers();
+});
+
+describe("FullChrome taps", () => {
+  it("shows the bars on a clean tap and hides them on the next", async () => {
+    await renderChrome();
+    expect(shown()).toBe(false);
+
+    await tap();
+    expect(shown()).toBe(true);
+    expect(screen.getByTestId(TRAY_PART.FRAME)).toBeTruthy();
+
+    await tap();
+    expect(shown()).toBe(false);
+  });
+
+  it("ignores a long press", async () => {
+    await renderChrome();
+
+    await tap({ holdMs: TAP_MAX_MS });
+
+    expect(shown()).toBe(false);
+  });
+
+  it("ignores a touch that moved", async () => {
+    await renderChrome();
+
+    await tap({ movedPt: 12 });
+
+    expect(shown()).toBe(false);
+  });
+
+  it("ignores a tap while a page turn is settling", async () => {
+    const { rerender } = await renderChrome();
+
+    await rerender(chromeAt({ page: PAGE + 1 }));
+    await wait(TAP_SETTLE_MS - 200);
+    await tap();
+
+    expect(shown()).toBe(false);
+  });
+
+  it("decides a tap the engine reports before the finger lifts", async () => {
+    await renderChrome();
+
+    await touch("touchStart");
+    await wait(60);
+    await fireEvent.press(screen.getByTestId(ENGINE_TAP));
+    expect(shown()).toBe(false);
+    await touch("touchEnd");
+
+    expect(shown()).toBe(true);
+  });
+});
+
+describe("FullChrome hiding", () => {
+  it("hides the bars after four seconds", async () => {
+    await renderChrome();
+    await tap();
+
+    await wait(HIDE_MS - 1);
+    expect(shown()).toBe(true);
+    await wait(1);
+
+    expect(shown()).toBe(false);
+  });
+
+  it("keeps the bars while Go to is open", async () => {
+    await renderChrome();
+    await tap();
+
+    await pressTitle();
+    await wait(HIDE_MS * 3);
+
+    expect(shown()).toBe(true);
+    expect(screen.getByText("surah 3")).toBeTruthy();
+  });
+
+  it.each([
+    ["ends", State.END],
+    ["is cancelled", State.CANCELLED],
+  ])("lets the bars hide once a drag on the slider %s", async (_, last) => {
+    await renderChrome();
+    await tap();
+    await fireEvent(screen.getByTestId(PAGE_SLIDER_PART.TRACK), "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width: 316, height: 40 } },
+    });
+
+    await act(() =>
+      fireGestureHandler(getByGestureTestId(PAGE_SLIDER_GESTURE.PAN), [
+        { state: State.BEGAN, x: 100 },
+        { state: State.ACTIVE, x: 120 },
+        { state: last, x: 120 },
+      ])
+    );
+    expect(shown()).toBe(true);
+    await wait(HIDE_MS);
+
+    expect(shown()).toBe(false);
+  });
+
+  it("keeps the bars shown while a screen reader is on, whatever the taps", async () => {
+    jest.mocked(useScreenReader).mockReturnValue(true);
+    await renderChrome();
+    expect(shown()).toBe(true);
+
+    await tap();
+    await wait(HIDE_MS * 3);
+
+    expect(shown()).toBe(true);
+  });
+});
+
+describe("FullChrome bars", () => {
+  it("reads the top bar, then the page, then the tray", async () => {
+    await renderChrome();
+    await tap();
+
+    const names = screen
+      .getAllByRole(/^(button|adjustable)$/)
+      .map((node) => node.props.accessibilityLabel);
+
+    expect(names).toEqual([
+      i18n.t("common.back"),
+      expect.stringContaining(localizedSurahName(2)),
+      i18n.t("a11y.quran.chromeSearch"),
+      "page",
+      i18n.t("quran.goto.page"),
+      i18n.t("quran.library.index"),
+      i18n.t("settings.title"),
+    ]);
+  });
+
+  it("leaves the status bar to the screen and tells it when the bars show", async () => {
+    const given = actions();
+    const { unmount } = await renderChrome({ actions: given });
+    expect(screen.queryByTestId("status-bar")).toBeNull();
+    expect(given.onShownChange).toHaveBeenLastCalledWith(false);
+
+    await tap();
+    expect(given.onShownChange).toHaveBeenLastCalledWith(true);
+
+    await wait(HIDE_MS);
+    expect(given.onShownChange).toHaveBeenLastCalledWith(false);
+
+    await unmount();
+    expect(given.onShownChange).toHaveBeenLastCalledWith(null);
+  });
+
+  it.each([
+    ["pads its own top", null, 0],
+    ["draws under the status bar", STATUS_BAR_HEIGHT, STATUS_BAR_HEIGHT],
+  ])("pads the top bar to clear the status bar when the screen %s", async (_, under, top) => {
+    await renderWithTheme(
+      <UnderStatusBarContext value={under}>{chromeAt()}</UnderStatusBarContext>
+    );
+    await wait(QUIET_MS);
+    await tap();
+
+    expect(screen.getByTestId(FULL_CHROME_PART.TOP_BAR)).toHaveStyle({ paddingTop: top });
+  });
+
+  it("names the place in the title and opens Go to from it", async () => {
+    await renderChrome();
+    await tap();
+
+    const title = screen.getByTestId(FULL_CHROME_PART.TITLE);
+    expect(title.props.accessibilityRole).toBe("button");
+    expect(title.props.accessibilityLabel).toBe(titleName());
+    expect(title.props.accessibilityHint).toBe(i18n.t("a11y.quran.chromeTitleHint"));
+  });
+
+  it("jumps through Go to and closes it", async () => {
+    const onGoTo = jest.fn();
+    await renderChrome({ onGoTo });
+    await tap();
+
+    await pressTitle();
+    await fireEvent.press(screen.getByText("surah 3"));
+
+    expect(onGoTo).toHaveBeenCalledWith(50);
+    expect(screen.queryByText("surah 3")).toBeNull();
+  });
+
+  it("hides the bars before it opens an action's own screen", async () => {
+    const given = actions();
+    await renderChrome({ actions: given });
+    await tap();
+
+    await fireEvent.press(screen.getByRole("button", { name: i18n.t("quran.library.index") }));
+
+    expect(given.tray[TrayItem.INDEX]).toHaveBeenCalledTimes(1);
+    expect(shown()).toBe(false);
+  });
+
+  it("goes back from the back button", async () => {
+    const given = actions();
+    await renderChrome({ actions: given });
+    await tap();
+
+    await fireEvent.press(screen.getByRole("button", { name: i18n.t("common.back") }));
+
+    expect(given.onBack).toHaveBeenCalledTimes(1);
+  });
+});

@@ -1,0 +1,27 @@
+import { BrowseIndex } from "@/app/quran-browse";
+import ReaderBottomSheet from "@/components/quran/sheets/ReaderBottomSheet";
+import type { QuranThemeType } from "@/enums/quran";
+
+type GoToSheetProps = {
+  open: boolean;
+  quranTheme: QuranThemeType;
+  /** The stored page of the chosen surah, juz, hizb or page. */
+  onJump: (page: number) => void;
+  onClose: () => void;
+};
+
+/** Go to: the reader's index of surahs, juz, hizb and pages, in a sheet. */
+const GoToSheet = ({ open, quranTheme, onJump, onClose }: GoToSheetProps) => {
+  const jump = (page: number) => {
+    onJump(page);
+    onClose();
+  };
+
+  return (
+    <ReaderBottomSheet open={open} onClose={onClose} quranTheme={quranTheme} scrollable name="goTo">
+      <BrowseIndex onNavigate={jump} inSheet />
+    </ReaderBottomSheet>
+  );
+};
+
+export default GoToSheet;

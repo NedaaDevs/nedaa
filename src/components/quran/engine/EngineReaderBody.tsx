@@ -4,6 +4,7 @@ import { Gesture, GestureDetector, Directions } from "react-native-gesture-handl
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
+import FullChrome, { type ChromeActions } from "@/components/quran/engine/chrome/FullChrome";
 import EnginePageSizeChoice from "@/components/quran/engine/EnginePageSizeChoice";
 import EnginePager from "@/components/quran/engine/EnginePager";
 import MushafOnPhoneRow from "@/components/quran/engine/settings/MushafOnPhoneRow";
@@ -34,6 +35,8 @@ export type EngineReaderBodyProps = {
   legacyInstalled: boolean;
   onPageChange: (page: number) => void;
   onTap: () => void;
+  // Given, the engine page draws its own bars; other surfaces keep `onTap`.
+  chrome?: ChromeActions;
   // The image reader, shown until the engine data is installed.
   children: ReactNode;
 };
@@ -95,6 +98,7 @@ const EngineReaderBody = ({
   legacyInstalled,
   onPageChange,
   onTap,
+  chrome,
   children,
 }: EngineReaderBodyProps) => {
   const { t } = useTranslation();
@@ -132,6 +136,11 @@ const EngineReaderBody = ({
     setTurned({ savedAs, page: next });
     onPageChange(savedAs);
   };
+  // A jump opens its stored page where it begins, past any held turn.
+  const jumpTo = (stored: number) => {
+    setTurned(null);
+    onPageChange(stored);
+  };
 
   const row = (
     <MushafOnPhoneRow
@@ -148,26 +157,42 @@ const EngineReaderBody = ({
     />
   );
 
+  const pager = (tap: () => void) =>
+    frame && (
+      <EnginePager
+        page={page}
+        layout={layout}
+        frame={frame}
+        pageSize={size.pageSize}
+        pageUri={EngineData.pageUri}
+        wordsUri={EngineData.wordsUri}
+        colors={colors}
+        dress={dress}
+        version={version}
+        tone={tone}
+        scheme={scheme}
+        onPageChange={turnTo}
+        onTap={tap}
+      />
+    );
+
   if (surface === ReaderSurface.ENGINE) {
     return (
       <VStack flex={1} onLayout={measureFrame} testID={ENGINE_READER_PART.FRAME}>
-        {frame && size.ready && (
-          <EnginePager
-            page={page}
-            layout={layout}
-            frame={frame}
-            pageSize={size.pageSize}
-            pageUri={EngineData.pageUri}
-            wordsUri={EngineData.wordsUri}
-            colors={colors}
-            dress={dress}
-            version={version}
-            tone={tone}
-            scheme={scheme}
-            onPageChange={turnTo}
-            onTap={onTap}
-          />
-        )}
+        {frame &&
+          size.ready &&
+          (chrome ? (
+            <FullChrome
+              page={page}
+              quranTheme={quranTheme}
+              onTurn={turnTo}
+              onGoTo={jumpTo}
+              actions={chrome}>
+              {pager}
+            </FullChrome>
+          ) : (
+            pager(onTap)
+          ))}
         {size.asking ? (
           <EnginePageSizeChoice
             value={size.pageSize}

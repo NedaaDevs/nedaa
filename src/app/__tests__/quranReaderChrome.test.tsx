@@ -1,0 +1,304 @@
+import { act, fireEvent, screen, userEvent } from "@testing-library/react-native";
+import type { ReactNode } from "react";
+
+import QuranScreen from "@/app/(tabs)/quran";
+import { FULL_CHROME_PART, type ChromeActions } from "@/components/quran/engine/chrome/FullChrome";
+import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { QURAN_LIBRARY_TAB } from "@/constants/Quran";
+import { DownloadStatus, MushafVersion, ReaderViewMode } from "@/enums/quran";
+import { TrayItem } from "@/enums/quranReader";
+import i18n from "@/localization/i18n";
+import { useQuranStore } from "@/stores/quran";
+import { useQuranReaderStore } from "@/stores/quranReader";
+import { renderWithTheme } from "@/test-helpers/theme";
+import { TAP_SETTLE_MS } from "@/utils/readerGestures";
+
+const mockRouter = {
+  navigate: jest.fn(),
+  back: jest.fn(),
+  canGoBack: () => true,
+  replace: jest.fn(),
+  push: jest.fn(),
+};
+jest.mock("expo-router", () => ({ useRouter: () => mockRouter }));
+jest.mock("react-native-safe-area-context", () =>
+  jest.requireActual("@/test-helpers/safeAreaMock")
+);
+jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
+jest.mock("@/hooks/useQuranContentDbReady", () => ({
+  useQuranContentDbReady: () => ({ state: "ready", retry: jest.fn() }),
+}));
+jest.mock("@/hooks/useReadAlongWord", () => ({ useReadAlongWord: () => undefined }));
+jest.mock("@/hooks/useStopReaderAudioOnLeave", () => ({
+  useStopReaderAudioOnLeave: () => undefined,
+}));
+jest.mock("@/screenshot-mode/useScreenshotSeed", () => ({ useScreenshotSeed: () => null }));
+jest.mock("@/services/quran-content-db", () => ({
+  QuranContentDB: { openQuranDb: async () => ({ getAllAsync: async () => [] }) },
+}));
+jest.mock("@/services/quran-engine/engineAtlas", () =>
+  jest.requireActual("@/test-helpers/engineAtlasMock")
+);
+jest.mock("@/hooks/useScreenReader", () => ({ useScreenReader: () => false }));
+jest.mock("@/components/quran/sheets/ReaderBottomSheet", () => ({
+  __esModule: true,
+  default: ({ open, children }: { open?: boolean; children: ReactNode }) =>
+    open === false ? null : children,
+}));
+jest.mock("@/app/quran-browse", () => ({ BrowseIndex: () => null }));
+// Every status bar as a line of text, so a test can count them and read one.
+jest.mock("expo-status-bar", () => {
+  const { Text: MockText } = jest.requireActual("react-native");
+  return {
+    StatusBar: ({ hidden }: { hidden?: boolean }) => (
+      <MockText testID="status-bar">{hidden ? "hidden" : "shown"}</MockText>
+    ),
+  };
+});
+jest.mock("react-native/Libraries/Components/StatusBar/StatusBar", () => {
+  const { Text: MockText } = jest.requireActual("react-native");
+  return {
+    __esModule: true,
+    default: ({ hidden }: { hidden?: boolean }) => (
+      <MockText testID="status-bar">{hidden ? "hidden" : "shown"}</MockText>
+    ),
+  };
+});
+jest.mock("@/services/quran-download", () => ({
+  QuranDownload: { ensureOrnamentsInstalled: jest.fn(), cancel: jest.fn() },
+}));
+
+// The search and library wrappers hand the route their open handles.
+const mockOpenSearch = jest.fn();
+const mockOpenLibrary = jest.fn();
+jest.mock("@/components/quran/QuranSearchOverlay", () => {
+  const { forwardRef, useImperativeHandle } = jest.requireActual("react");
+  return {
+    __esModule: true,
+    default: forwardRef(({ children }: { children: ReactNode }, ref: unknown) => {
+      useImperativeHandle(ref, () => ({ open: mockOpenSearch }));
+      return children;
+    }),
+  };
+});
+jest.mock("@/components/quran/ReaderLibraryDrawer", () => {
+  const { forwardRef, useImperativeHandle } = jest.requireActual("react");
+  return {
+    __esModule: true,
+    default: forwardRef(({ children }: { children: ReactNode }, ref: unknown) => {
+      useImperativeHandle(ref, () => ({ open: mockOpenLibrary }));
+      return children;
+    }),
+  };
+});
+
+// Today's page: a tap target that reports through the route's handler.
+jest.mock("@/components/quran/QuranReader", () => {
+  const { Pressable } = jest.requireActual("react-native");
+  return {
+    __esModule: true,
+    default: ({ onTap }: { onTap: () => void }) => (
+      <Pressable accessibilityRole="button" accessibilityLabel="today's page" onPress={onTap} />
+    ),
+  };
+});
+
+// The engine surface: the real bars over a tap target, with what the route
+// hands it kept for the test to read.
+type MockEngineProps = {
+  enabled: boolean;
+  children: ReactNode;
+  currentPage: number;
+  chrome?: ChromeActions;
+  onTap: () => void;
+  onPageChange: (page: number) => void;
+};
+let mockEngineProps: MockEngineProps | null = null;
+jest.mock("@/components/quran/engine/EngineReader", () => {
+  const { Pressable: MockPressable } = jest.requireActual("react-native");
+  const { default: MockFullChrome } = jest.requireActual(
+    "@/components/quran/engine/chrome/FullChrome"
+  );
+  return {
+    __esModule: true,
+    default: (props: MockEngineProps) => {
+      if (!props.enabled) return props.children;
+      mockEngineProps = props;
+      return (
+        <MockFullChrome
+          page={props.currentPage}
+          quranTheme="light"
+          onTurn={props.onPageChange}
+          onGoTo={props.onPageChange}
+          actions={props.chrome}>
+          {(onTap: () => void) => (
+            <MockPressable testID="engine-page" accessibilityRole="button" onPress={onTap} />
+          )}
+        </MockFullChrome>
+      );
+    },
+  };
+});
+
+// Parts of the screen these tests do not look at.
+jest.mock("@/components/quran/VersionSelectionScreen", () => ({
+  __esModule: true,
+  default: () => null,
+}));
+jest.mock("@/components/quran/DownloadProgressScreen", () => ({
+  __esModule: true,
+  default: () => null,
+}));
+jest.mock("@/components/quran/PageSlider", () => ({ __esModule: true, default: () => null }));
+jest.mock("@/components/quran/AutoScrollControl", () => ({
+  __esModule: true,
+  default: () => null,
+}));
+jest.mock("@/components/quran/ReaderAudioControl", () => {
+  const { Text: MockText } = jest.requireActual("react-native");
+  return {
+    __esModule: true,
+    default: ({ visible }: { visible: boolean }) => (
+      <MockText testID="audio">{visible ? "shown" : "hidden"}</MockText>
+    ),
+  };
+});
+jest.mock("@/components/quran/QuranSettingsSheet", () => {
+  const { Text } = jest.requireActual("react-native");
+  return { __esModule: true, default: () => <Text>{"reader settings"}</Text> };
+});
+jest.mock("@/components/quran/DownloadBanner", () => ({ __esModule: true, default: () => null }));
+jest.mock("@/components/quran/DarkOfferBanner", () => ({ __esModule: true, default: () => null }));
+jest.mock("@/components/quran/TextSizeControl", () => ({ __esModule: true, default: () => null }));
+jest.mock("@/components/quran/HighlightLegend", () => ({ __esModule: true, default: () => null }));
+jest.mock("@/components/quran/SurahInfoCard", () => ({ __esModule: true, default: () => null }));
+jest.mock("@/components/quran/sheets/AyahActionSheet", () => ({
+  __esModule: true,
+  default: () => null,
+}));
+jest.mock("@/components/quran/sheets/QuranIntroSheet", () => ({
+  __esModule: true,
+  default: () => null,
+}));
+jest.mock("@/components/quran/sheets/GuideSheet", () => ({
+  __esModule: true,
+  default: () => null,
+}));
+
+const todayIndexLabel = () => i18n.t("quran.library.title");
+// The name today's page mock gives itself.
+const todayPage = () => screen.getByRole("button", { name: "today's page" });
+
+const openReader = async (engine: boolean) => {
+  useQuranStore.setState({
+    onboardingComplete: true,
+    selectedVersion: MushafVersion.V1,
+    currentVersion: MushafVersion.V1,
+    readerMode: ReaderViewMode.MADINAH,
+    hasSeenQuranGuide: true,
+    versionDownloads: {
+      [MushafVersion.V1]: { status: DownloadStatus.COMPLETE, progress: 1 },
+    } as never,
+  });
+  useQuranReaderStore.setState({ engineEnabled: engine });
+  await renderWithTheme(<QuranScreen />);
+};
+
+beforeEach(() => {
+  mockEngineProps = null;
+  jest.clearAllMocks();
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
+// The bars read the clock they start with, so it is held from the first render.
+const holdClock = () => jest.spyOn(Date, "now").mockReturnValue(0);
+
+/** A clean tap on the engine page, once it has settled. */
+const tapEnginePage = async () => {
+  jest.mocked(Date.now).mockReturnValue(TAP_SETTLE_MS);
+  const touch = (kind: string) =>
+    fireEvent(screen.getByTestId(FULL_CHROME_PART.PAGE), kind, {
+      nativeEvent: { pageX: 100, pageY: 100, touches: kind === "touchEnd" ? [] : [{}] },
+    });
+  await touch("touchStart");
+  await touch("touchEnd");
+  await fireEvent.press(screen.getByTestId("engine-page"));
+};
+
+const statusBar = () => screen.getByTestId("status-bar");
+
+describe("the reader's bars", () => {
+  it("toggles today's bars on a tap on today's page", async () => {
+    const user = userEvent.setup();
+    await openReader(false);
+    expect(screen.queryByLabelText(todayIndexLabel())).toBeNull();
+
+    await user.press(todayPage());
+    expect(screen.getByLabelText(todayIndexLabel())).toBeOnTheScreen();
+
+    await user.press(todayPage());
+    expect(screen.queryByLabelText(todayIndexLabel())).toBeNull();
+  });
+
+  it("gives the engine page its own bars, wired to the route's screens", async () => {
+    await openReader(true);
+    expect(screen.queryByLabelText(todayIndexLabel())).toBeNull();
+    expect(screen.queryByText("reader settings")).toBeNull();
+    const chrome = mockEngineProps?.chrome;
+
+    await act(() => {
+      chrome?.onBack();
+      chrome?.onSearch?.();
+      chrome?.tray[TrayItem.INDEX]?.();
+      chrome?.tray[TrayItem.SETTINGS]?.();
+    });
+
+    expect(mockRouter.navigate).toHaveBeenCalledWith(BACK_DESTINATION.HOME.href);
+    expect(mockOpenSearch).toHaveBeenCalledTimes(1);
+    expect(mockOpenLibrary).toHaveBeenCalledWith(QURAN_LIBRARY_TAB.INDEX);
+    expect(screen.getByText("reader settings")).toBeOnTheScreen();
+    expect(screen.queryByLabelText(todayIndexLabel())).toBeNull();
+  });
+
+  it("keeps one status bar, shown with the engine bars across a page turn", async () => {
+    holdClock();
+    await openReader(true);
+    expect(statusBar()).toHaveTextContent("hidden");
+
+    await tapEnginePage();
+    expect(screen.getAllByTestId("status-bar")).toHaveLength(1);
+    expect(statusBar()).toHaveTextContent("shown");
+
+    await act(() => mockEngineProps?.onPageChange(8));
+
+    expect(screen.getAllByTestId("status-bar")).toHaveLength(1);
+    expect(statusBar()).toHaveTextContent("shown");
+  });
+
+  it("shows the audio control with the engine bars", async () => {
+    holdClock();
+    await openReader(true);
+    expect(screen.getByTestId("audio")).toHaveTextContent("hidden");
+
+    await tapEnginePage();
+
+    expect(screen.getByTestId("audio")).toHaveTextContent("shown");
+  });
+
+  it("puts today's bars away when the engine takes the page", async () => {
+    const user = userEvent.setup();
+    await openReader(false);
+    await user.press(todayPage());
+    expect(statusBar()).toHaveTextContent("shown");
+
+    await act(() => useQuranReaderStore.setState({ engineEnabled: true }));
+
+    expect(screen.queryByLabelText(todayIndexLabel())).toBeNull();
+    expect(statusBar()).toHaveTextContent("hidden");
+    expect(screen.getByTestId("audio")).toHaveTextContent("hidden");
+  });
+});
