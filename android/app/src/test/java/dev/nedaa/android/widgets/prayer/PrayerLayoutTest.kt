@@ -1,5 +1,7 @@
 package dev.nedaa.android.widgets.prayer
 
+import dev.nedaa.android.widgets.common.Breakpoint
+import dev.nedaa.android.widgets.common.Breakpoints
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -64,16 +66,13 @@ class PrayerLayoutTest {
         }
     }
 
+    private class Size(override val minWidth: Float, override val minHeight: Float) : Breakpoint
+
     // What a phone draws: the launcher takes the nearest of the widget's sizes
     // that fits, and the widget lays out that size.
     private fun drawn(width: Float, height: Float): PrayerLayout {
-        val fits = PrayerLayout.sizes.filter { it.width.value <= width && it.height.value <= height }
-        val size = fits.minByOrNull {
-            val dx = width - it.width.value
-            val dy = height - it.height.value
-            dx * dx + dy * dy
-        } ?: PrayerLayout.sizes.minBy { it.width.value * it.height.value }
-        return PrayerLayout.forSize(size.width.value, size.height.value)
+        val size = Breakpoints.pick(PrayerLayout.sizes.map { Size(it.width.value, it.height.value) }, width, height)
+        return PrayerLayout.forSize(size.minWidth, size.minHeight)
     }
 
     @Test

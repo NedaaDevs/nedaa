@@ -79,10 +79,11 @@ private fun hijriLabelFromParts(day: Int, month: Int, year: Int, locale: Locale)
  * previous day. Must stay Umm al-Qura to match the app's hijri-native source, and applies
  * the user's day offset the way that source does.
  */
-private fun computeHijriLabelFallback(locale: Locale, zone: TimeZone, daysOffset: Int): String {
+private fun computeHijriLabelFallback(locale: Locale, zone: TimeZone, daysOffset: Int, at: Long): String {
     // ICU keeps its own TimeZone type, so the java.util zone is converted by id.
     val calendar = IslamicCalendar(android.icu.util.TimeZone.getTimeZone(zone.id)).apply {
         calculationType = IslamicCalendar.CalculationType.ISLAMIC_UMALQURA
+        timeInMillis = at
         if (daysOffset != 0) add(IslamicCalendar.DAY_OF_MONTH, daysOffset)
     }
     val day = calendar.get(IslamicCalendar.DAY_OF_MONTH)
@@ -92,20 +93,28 @@ private fun computeHijriLabelFallback(locale: Locale, zone: TimeZone, daysOffset
     return "$day $monthName $year"
 }
 
-/** Today's Hijri date in the configured zone, from the snapshot or computed. */
-internal fun hijriTodayLabel(context: Context, config: WidgetConfig): String {
-    val today = Calendar.getInstance(config.timezone).let {
-        it.get(Calendar.YEAR) * 10000 + (it.get(Calendar.MONTH) + 1) * 100 + it.get(Calendar.DAY_OF_MONTH)
-    }
-    return pickHijriLabel(
-        HijriTodayService(context).get(today),
+/** The civil date of [at] in [zone], as yyyymmdd. */
+internal fun civilDay(at: Long, zone: TimeZone): Int = Calendar.getInstance(zone).let {
+    it.timeInMillis = at
+    it.get(Calendar.YEAR) * 10000 + (it.get(Calendar.MONTH) + 1) * 100 + it.get(Calendar.DAY_OF_MONTH)
+}
+
+/** The Hijri date on the civil day of [at], from the snapshot or computed. */
+internal fun hijriTodayLabel(context: Context, config: WidgetConfig, at: Long = System.currentTimeMillis()): String =
+    pickHijriLabel(
+        HijriTodayService(context).get(civilDay(at, config.timezone)),
         sameLanguage = config::snapshotText,
         named = { d, m, y -> config.localizeNumber(hijriLabelFromParts(d, m, y, config.locale)) },
         onDevice = {
-            config.localizeNumber(computeHijriLabelFallback(config.locale, config.timezone, config.hijriDaysOffset))
+            config.localizeNumber(computeHijriLabelFallback(config.locale, config.timezone, config.hijriDaysOffset, at))
         },
     )
-}
+
+/** A day's three date labels, all read from one instant. */
+internal data class DayLabels(val hijri: String, val weekday: String, val gregorian: String)
+
+internal fun dayLabels(config: WidgetConfig, at: Long, hijri: (Long) -> String) =
+    DayLabels(hijri(at), weekdayLabel(config, at), gregorianLabel(config, at))
 
 /** The weekday of [now] in the widget's language and zone. */
 internal fun weekdayLabel(config: WidgetConfig, now: Long): String = format(config, "EEEE", now)
