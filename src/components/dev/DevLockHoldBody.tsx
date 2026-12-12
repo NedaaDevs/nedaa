@@ -10,6 +10,7 @@ import { ScreenHeader } from "@/components/ui/screen-header";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { DEBUG_SCREEN } from "@/constants/DebugScreens";
 import {
   LOCK_HOLD_ACTION,
   LOCK_HOLD_ACTION_NAME,
@@ -59,8 +60,10 @@ const DevLockHoldBody = () => {
 
   return (
     <OpaqueBackground>
-      {/* Opened by deep link, so there may be no screen to go back to. */}
-      <ScreenHeader title="Lock hold" back={{ fallback: BACK_DESTINATION.HOME }} />
+      <ScreenHeader
+        title={DEBUG_SCREEN.LOCK_HOLD.label}
+        back={{ fallback: BACK_DESTINATION.SETTINGS_ABOUT }}
+      />
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom }}>
         <VStack gap="$4" padding="$4">
           {isIOS ? (

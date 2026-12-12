@@ -11,6 +11,7 @@ import {
   HeartHandshake,
   Layers,
   ListChecks,
+  Lock,
   MapPin,
   MapPinned,
   MessageSquareText,
@@ -82,6 +83,7 @@ const DEBUG_ICON: Record<DebugScreen["route"], IconProps["as"]> = {
   [DEBUG_SCREEN.QURAN_AUDIO.route]: BookText,
   [DEBUG_SCREEN.DIAGNOSTICS.route]: Bug,
   [DEBUG_SCREEN.WIDGETS.route]: Layers,
+  [DEBUG_SCREEN.LOCK_HOLD.route]: Lock,
 };
 
 const DEBUG_ROWS = Object.values(DEBUG_SCREEN).map((entry) => ({

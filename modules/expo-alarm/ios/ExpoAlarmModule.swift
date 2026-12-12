@@ -397,7 +397,6 @@ public class ExpoAlarmModule: Module {
             AlarmDatabase.shared.getCompletedAlarmIds()
         }
 
-        #if DEBUG
         // Resolves once the lock is released; holds no background task assertion.
         AsyncFunction("debugHoldAlarmDbWriteLock") { (seconds: Double, promise: Promise) in
             AlarmDatabase.shared.debugHoldWriteLock(seconds: seconds) { error in
@@ -408,7 +407,6 @@ public class ExpoAlarmModule: Module {
                 }
             }
         }
-        #endif
 
         Function("deleteAlarmFromDB") { (id: String) -> Bool in
             AlarmDatabase.shared.deleteAlarm(id: id)

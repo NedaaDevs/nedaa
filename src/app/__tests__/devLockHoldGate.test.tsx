@@ -7,11 +7,11 @@ jest.mock("@/components/dev/DevLockHoldBody", () => {
   return { __esModule: true, default: () => null };
 });
 jest.mock("expo-router", () => ({ Redirect: () => null }));
-
-const realDev = __DEV__;
-const setDev = (on: boolean) => {
-  (globalThis as unknown as { __DEV__: boolean }).__DEV__ = on;
-};
+let mockDebugEnabled = false;
+jest.mock("@/stores/debugMode", () => ({
+  useDebugModeStore: <T,>(select: (state: { isEnabled: boolean }) => T) =>
+    select({ isEnabled: mockDebugEnabled }),
+}));
 
 // Each test loads the route afresh, so only what that test loads counts.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -22,11 +22,9 @@ beforeEach(() => {
   mockBodyLoaded = false;
 });
 
-afterEach(() => setDev(realDev));
-
-describe("the lock-hold developer route", () => {
-  it("goes home in a Release build and never loads its body", () => {
-    setDev(false);
+describe("the lock-hold route", () => {
+  it("goes home while debug mode is off and never loads its body", () => {
+    mockDebugEnabled = false;
     const { Redirect } = load<typeof import("expo-router")>("expo-router");
     const { default: DevLockHold } =
       load<typeof import("@/app/dev-lock-hold")>("@/app/dev-lock-hold");
@@ -36,8 +34,8 @@ describe("the lock-hold developer route", () => {
     expect(mockBodyLoaded).toBe(false);
   });
 
-  it("loads its body in a developer build", () => {
-    setDev(true);
+  it("loads its body while debug mode is on", () => {
+    mockDebugEnabled = true;
     const { default: DevLockHold } =
       load<typeof import("@/app/dev-lock-hold")>("@/app/dev-lock-hold");
     DevLockHold();

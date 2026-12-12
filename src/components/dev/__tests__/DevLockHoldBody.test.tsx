@@ -73,11 +73,11 @@ describe("DevLockHoldBody", () => {
     expect(mockRunner).not.toHaveBeenCalled();
   });
 
-  // The screen opens from a deep link, so back falls back to Home.
-  it("has a header whose back control falls back to Home", async () => {
+  // About lists the screen, so back falls back to About.
+  it("has a header whose back control falls back to About", async () => {
     await renderWithTheme(<DevLockHoldBody />);
     expect(mockHeader).toHaveBeenCalledWith(
-      expect.objectContaining({ back: { fallback: BACK_DESTINATION.HOME } })
+      expect.objectContaining({ back: { fallback: BACK_DESTINATION.SETTINGS_ABOUT } })
     );
   });
 
