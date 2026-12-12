@@ -94,6 +94,19 @@ class PrayerDataService(private val context: Context) {
             return Pair(WidgetSnapshot.dateIntFor(now, tz), WidgetSnapshot.dateIntFor(tomorrow.timeInMillis, tz))
         }
 
+        /** The widget's rows at [now] from yesterday, today and tomorrow. */
+        internal fun rowsFrom(snapshot: SnapshotPrayerTimes?, now: Long, timezone: String): PrayerRows? {
+            val tz = TimeZone.getTimeZone(timezone)
+            val (today, tomorrow) = datesAt(now, tz)
+            val dayBefore = Calendar.getInstance(tz).apply {
+                timeInMillis = now
+                add(Calendar.DAY_OF_YEAR, -1)
+            }
+            val yesterday = WidgetSnapshot.dateIntFor(dayBefore.timeInMillis, tz)
+            fun day(date: Int) = dayFrom(snapshot, date, showSunrise = false, timezone = timezone)?.prayers.orEmpty()
+            return PrayerRows.build(now, day(today), day(tomorrow), day(yesterday))
+        }
+
         /** The day's Imsak, or null when the snapshot lacks or garbles it. */
         internal fun imsakFrom(snapshot: SnapshotPrayerTimes?, dateInt: Int): PrayerData? {
             val day = snapshot?.days?.firstOrNull { it.date == dateInt } ?: return null
@@ -147,17 +160,7 @@ class PrayerDataService(private val context: Context) {
     /** The prayer widget's rows, without sunrise; the widget and its worker both read these. */
     fun rows(now: Long): PrayerRows? = rowsAt(now)
 
-    private fun buildRows(now: Long): PrayerRows? {
-        val tz = TimeZone.getTimeZone(timezone)
-        val (today, tomorrow) = datesAt(now, tz)
-        val dayBefore = Calendar.getInstance(tz).apply {
-            timeInMillis = now
-            add(Calendar.DAY_OF_YEAR, -1)
-        }
-        val yesterday = WidgetSnapshot.dateIntFor(dayBefore.timeInMillis, tz)
-        fun day(date: Int) = dayFrom(snapshot?.prayerTimes, date, showSunrise = false, timezone = tz.id)?.prayers.orEmpty()
-        return PrayerRows.build(now, day(today), day(tomorrow), day(yesterday))
-    }
+    private fun buildRows(now: Long): PrayerRows? = rowsFrom(snapshot?.prayerTimes, now, timezone)
 }
 
 /** [compute] at the last instant asked for, computed once per instant. */
