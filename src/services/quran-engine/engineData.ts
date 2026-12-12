@@ -39,6 +39,8 @@ export type EngineIo = {
   writeText: (uri: string, text: string) => void;
   // Deletes a file or a folder; nothing when absent.
   remove: (uri: string) => void;
+  // The names of the folders directly in a folder; none when it is absent.
+  listFolders: (uri: string) => string[];
   download: (a: {
     url: string;
     dest: string;
@@ -154,6 +156,30 @@ export const createEngineData = (
     return true;
   };
 
+  // Each removal on its own, so one that throws leaves the rest to run.
+  const tidy = (what: string, removal: () => void): void => {
+    try {
+      removal();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      log.w("Install", `Engine leftover ${what} not removed: ${message}`);
+    }
+  };
+
+  // The zip, and every version folder but the one in use: the one it
+  // replaces, and any a killed install left half written. A listed name is
+  // built into a path only when it reads as a data version.
+  const removeLeftovers = (zipPath: string, inUse: string, replaced?: string): void => {
+    tidy("zip", () => io.remove(zipPath));
+    if (replaced && replaced !== inUse) tidy(replaced, () => io.remove(dirOf(replaced)));
+    tidy("version list", () => {
+      for (const name of io.listFolders(root)) {
+        if (name === inUse || !isSafeDataVersion(name)) continue;
+        tidy(name, () => io.remove(dirOf(name)));
+      }
+    });
+  };
+
   const zipVerified = async (uri: string, zip: QuranEngineZip): Promise<boolean> =>
     io.exists(uri) && io.size(uri) === zip.bytes && (await io.digest(uri)) === zip.sha256;
 
@@ -244,8 +270,7 @@ export const createEngineData = (
       set({ status: DownloadStatus.COMPLETE, progress: 1, dataVersion: version, byReader: false });
       log.i("Install", `Engine pages ${version} installed`);
       // Leftovers only: the new data is in place whatever happens here.
-      io.remove(zipPath);
-      if (marker && marker.dataVersion !== version) io.remove(dirOf(marker.dataVersion));
+      removeLeftovers(zipPath, version, marker?.dataVersion);
     } catch (error) {
       active = null;
       const message = error instanceof Error ? error : undefined;

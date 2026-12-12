@@ -111,6 +111,74 @@ describe("EngineData", () => {
     expect(JSON.parse(files.get(MARKER)!.toString()).dataVersion).toBe("v0.6.0");
   });
 
+  it("removes a version folder a killed install left, once another version is installed", async () => {
+    const { io, files, calls } = makeEngineIo();
+    await createEngineData(io, sourceFor(engineDataFor("v0.6.0"))).start();
+    files.set(`${dirOf("v0.6.5")}/001.qvp`, Buffer.from("half"));
+    const engine = createEngineData(io, sourceFor(engineDataFor("v0.7.0")));
+    await engine.start();
+    expect(io.exists(dirOf("v0.6.5"))).toBe(false);
+    expect(io.exists(dirOf("v0.6.0"))).toBe(false);
+    expect(io.exists(`${dirOf("v0.7.0")}/001.qvp`)).toBe(true);
+    expect(calls.removed).not.toContain(dirOf("v0.7.0"));
+  });
+
+  it("leaves files and folders that are not version folders under the engine root", async () => {
+    const { io, files, calls, behaviour } = makeEngineIo();
+    const root = `${DOC}/quran/engine`;
+    const kept = [`${root}/notes.txt`, `${root}/.cache/a.bin`, `${DOC}/quran/other/a.bin`];
+    kept.forEach((uri) => files.set(uri, Buffer.from("x")));
+    behaviour.listedNames = ["..", "../..", "", ".", "v1/../.."];
+    await createEngineData(io, sourceFor(engineDataFor("v0.7.0"))).start();
+    kept.forEach((uri) => expect(files.has(uri)).toBe(true));
+    // No unsafe listed name becomes part of a removed path.
+    const unsafe = calls.removed.filter((uri) => uri.startsWith(`${root}/`) && uri.includes("/."));
+    expect(unsafe).toEqual([]);
+    expect(calls.removed).not.toContain(root);
+    expect(calls.removed).not.toContain(`${root}/`);
+  });
+
+  it("stays installed when listing the version folders throws", async () => {
+    const { io, files, behaviour } = makeEngineIo();
+    await createEngineData(io, sourceFor(engineDataFor("v0.6.0"))).start();
+    files.set(`${dirOf("v0.6.5")}/001.qvp`, Buffer.from("half"));
+    behaviour.failNextList = true;
+    const engine = createEngineData(io, sourceFor(engineDataFor("v0.7.0")));
+    await engine.start();
+    expect(engine.snapshot()).toMatchObject({
+      status: DownloadStatus.COMPLETE,
+      dataVersion: "v0.7.0",
+    });
+    expect(await engine.status()).toMatchObject({
+      status: DownloadStatus.COMPLETE,
+      dataVersion: "v0.7.0",
+    });
+    expect(io.exists(`${dirOf("v0.7.0")}/001.qvp`)).toBe(true);
+    // The replaced version goes without the list; the stray waits for the next install.
+    expect(io.exists(dirOf("v0.6.0"))).toBe(false);
+    expect(io.exists(dirOf("v0.6.5"))).toBe(true);
+  });
+
+  it("goes on removing leftovers when one removal throws, and stays installed", async () => {
+    const { io, files, behaviour } = makeEngineIo();
+    await createEngineData(io, sourceFor(engineDataFor("v0.6.0"))).start();
+    files.set(`${dirOf("v0.6.5")}/001.qvp`, Buffer.from("half"));
+    behaviour.failRemoving = [`${CACHE}/engine-pages-v0.7.0.zip`, dirOf("v0.6.0")];
+    const engine = createEngineData(io, sourceFor(engineDataFor("v0.7.0")));
+    await engine.start();
+    expect(engine.snapshot()).toMatchObject({
+      status: DownloadStatus.COMPLETE,
+      dataVersion: "v0.7.0",
+    });
+    expect(await engine.status()).toMatchObject({
+      status: DownloadStatus.COMPLETE,
+      dataVersion: "v0.7.0",
+    });
+    expect(JSON.parse(files.get(MARKER)!.toString()).dataVersion).toBe("v0.7.0");
+    expect(io.exists(dirOf("v0.6.5"))).toBe(false);
+    expect(io.exists(`${dirOf("v0.7.0")}/001.qvp`)).toBe(true);
+  });
+
   it("finishes from the downloaded zip after unzipping failed, leaving no partial folder", async () => {
     const { io, calls, behaviour } = makeEngineIo();
     behaviour.failNextUnzip = true;

@@ -48,7 +48,7 @@ export const zipOf = (v: string) => `${CACHE}/engine-pages-${v}.zip`;
 
 export const makeEngineIo = () => {
   const files = new Map<string, Buffer>();
-  const calls = { download: 0, resumedFrom: [] as (string | null)[] };
+  const calls = { download: 0, resumedFrom: [] as (string | null)[], removed: [] as string[] };
   const behaviour = {
     zipEntries: { ...SAMPLE } as Record<string, Buffer>,
     // The next download stops part way, as on a pause.
@@ -56,6 +56,12 @@ export const makeEngineIo = () => {
     // The next download runs until something pauses it.
     holdNextDownload: false,
     failNextUnzip: false,
+    // The next folder list throws.
+    failNextList: false,
+    // Removing any of these throws.
+    failRemoving: [] as string[],
+    // Names the folder list adds, as a file system might hand them back.
+    listedNames: [] as string[],
   };
   const io: EngineIo = {
     documentDir: DOC,
@@ -70,11 +76,26 @@ export const makeEngineIo = () => {
     readText: (uri) => files.get(uri)?.toString("utf8") ?? null,
     writeText: (uri, text) => void files.set(uri, Buffer.from(text, "utf8")),
     remove: (raw) => {
+      calls.removed.push(raw);
+      if (behaviour.failRemoving.includes(raw)) throw new Error(`cannot remove ${raw}`);
       // Resolves "..", as a real file system does.
       const uri = `file://${path.posix.normalize(raw.replace("file://", ""))}`;
       for (const key of [...files.keys()]) {
         if (key === uri || key.startsWith(`${uri}/`)) files.delete(key);
       }
+    },
+    // A folder is any name with a file beneath it.
+    listFolders: (uri) => {
+      if (behaviour.failNextList) {
+        behaviour.failNextList = false;
+        throw new Error("cannot list");
+      }
+      const names = [...files.keys()].flatMap((key) => {
+        if (!key.startsWith(`${uri}/`)) return [];
+        const [name, ...below] = key.slice(uri.length + 1).split("/");
+        return below.length > 0 ? [name] : [];
+      });
+      return [...new Set([...names, ...behaviour.listedNames])];
     },
     download: ({ dest, resumeState }) => {
       calls.download += 1;
