@@ -461,6 +461,31 @@ const ONE_RENDERER: readonly Rule[] = [
       },
     ],
   },
+  // Both ayah sheets set, take off and move a ribbon with one panel.
+  {
+    concept: "the bookmark ribbons an ayah sheet offers",
+    shows: /"quran\.bookmark\.moveConfirm"|<BookmarkPanel\b/,
+    within: /\.tsx$/,
+    drawsWith: /<BookmarkPanel\b/,
+    home: "components/quran/sheets/BookmarkPanel.tsx",
+    never: /"quran\.bookmark\.moveConfirm"/,
+    fails: {
+      path: "components/quran/engine/Fixture.tsx",
+      text: 'const ask = t("quran.bookmark.moveConfirm", { surah, ayah });',
+    },
+  },
+  // The ribbon panel and the bookmarks list draw a ribbon with one glyph.
+  {
+    concept: "a bookmark ribbon to pick",
+    shows: /"quran\.bookmark\.(freeRibbon|ribbonAt)"/,
+    within: /\.tsx$/,
+    drawsWith: /<RibbonGlyph\b/,
+    home: "components/quran/RibbonGlyph.tsx",
+    fails: {
+      path: "components/quran/Fixture.tsx",
+      text: 'const label = t("quran.bookmark.freeRibbon"); <View style={ribbon} />',
+    },
+  },
   // The tab bar and the opening-tab choice offer the same tabs, named alike.
   {
     concept: "the bar's tabs",

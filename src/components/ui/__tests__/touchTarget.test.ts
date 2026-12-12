@@ -71,6 +71,8 @@ const READER_OWNED: Record<string, string> = {
     "32 pt Stepper, drawn only in ReaderOptionsSection's reader layout",
   "components/quran/sheets/AyahActionSheet.tsx": "ayah sheet: 36 and 40 pt icons",
   "components/quran/sheets/AyahSubView.tsx": "ayah sub-view: 32 pt rows",
+  "components/quran/sheets/BookmarkPanel.tsx": "ayah sheet: move-confirm buttons",
+  "components/quran/sheets/Chip.tsx": "ayah sheet: 36 pt colour chips",
   "components/quran/sheets/MutashabihatNote.tsx": "11 pt text link on hitSlop",
   "components/quran/sheets/MutashabihatView.tsx": "ayah sheet rows padded $3",
 };

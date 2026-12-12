@@ -35,12 +35,9 @@ import { Text } from "@/components/ui/text";
 import {
   HIGHLIGHT_COLORS,
   HIGHLIGHT_COLOR_ORDER,
-  BOOKMARK_COLORS,
-  BOOKMARK_COLOR_ORDER,
   QURAN_THEME_COLORS,
   QURAN_TEXT_FONT,
   highlightTint,
-  bookmarkTint,
 } from "@/constants/Quran";
 import {
   AyahSubViewKind,
@@ -63,7 +60,8 @@ import { formatNumberToLocale } from "@/utils/number";
 import ReaderBottomSheet from "@/components/quran/sheets/ReaderBottomSheet";
 import ShareImageSheet from "@/components/quran/sheets/ShareImageSheet";
 import AyahSubView from "@/components/quran/sheets/AyahSubView";
-import RibbonGlyph from "@/components/quran/RibbonGlyph";
+import BookmarkPanel, { type Paper } from "@/components/quran/sheets/BookmarkPanel";
+import Chip from "@/components/quran/sheets/Chip";
 import AyahImage from "@/components/quran/AyahImage";
 import { buildTajweedCards } from "@/components/quran/tajweed-cards";
 import { MutashabihatGroup } from "@/types/mutashabihat";
@@ -553,8 +551,6 @@ const UtilButton = ({
   </Pressable>
 );
 
-type Paper = (typeof QURAN_THEME_COLORS)[QuranThemeType];
-
 // ── Highlight panel: 7 colour chips + active-label pill + Manage link ──
 const HighlightPanel = ({
   chrome,
@@ -650,153 +646,6 @@ const HighlightPanel = ({
           <Chevron size={14} color={chrome.frameColor} />
         </XStack>
       </Pressable>
-    </YStack>
-  );
-};
-
-const Chip = ({
-  color,
-  on,
-  ink,
-  label,
-  onPress,
-}: {
-  color: `#${string}`;
-  on: boolean;
-  ink: `#${string}`;
-  label: string;
-  onPress: () => void;
-}) => (
-  <Pressable
-    onPress={onPress}
-    hitSlop={6}
-    accessibilityRole="button"
-    accessibilityLabel={label}
-    accessibilityState={{ selected: on }}
-    style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>
-    <YStack
-      width={34}
-      height={34}
-      borderRadius={17}
-      borderWidth={on ? 2.5 : 0}
-      borderColor={ink}
-      alignItems="center"
-      justifyContent="center">
-      <YStack
-        width={25}
-        height={25}
-        borderRadius={13}
-        backgroundColor={color}
-        alignItems="center"
-        justifyContent="center">
-        {on ? <Check size={14} color="#fff" /> : null}
-      </YStack>
-    </YStack>
-  </Pressable>
-);
-
-// ── Bookmark panel: 4 ribbon slots + graceful move-confirm ──
-const BookmarkPanel = ({
-  chrome,
-  quranTheme,
-  ink,
-  bookmarks,
-  target,
-  confirm,
-  onPick,
-  onConfirmMove,
-  onCancelMove,
-}: {
-  chrome: Paper;
-  quranTheme: QuranThemeType;
-  ink: `#${string}`;
-  bookmarks: { surah: number; ayah: number; page: number; color: BookmarkColor }[];
-  target: { surah: number; ayah: number };
-  confirm: BookmarkColor | null;
-  onPick: (color: BookmarkColor) => void;
-  onConfirmMove: () => void;
-  onCancelMove: () => void;
-}) => {
-  const { t } = useTranslation();
-  const locOf = (color: BookmarkColor) => bookmarks.find((b) => b.color === color);
-  const confirmAt = confirm ? locOf(confirm) : undefined;
-  return (
-    <YStack>
-      <XStack justifyContent="space-between">
-        {BOOKMARK_COLOR_ORDER.map((color) => {
-          const at = locOf(color);
-          const free = !at;
-          const here = !!at && at.surah === target.surah && at.ayah === target.ayah;
-          return (
-            <YStack key={color} flex={1} alignItems="center" gap="$2">
-              <Pressable
-                onPress={() => onPick(color)}
-                hitSlop={6}
-                accessibilityRole="button"
-                accessibilityState={{ selected: here }}
-                accessibilityLabel={
-                  free
-                    ? t("quran.bookmark.freeRibbon")
-                    : t("quran.bookmark.ribbonAt", {
-                        surah: localizedSurahName(at.surah),
-                        ayah: formatNumberToLocale(String(at.ayah)),
-                      })
-                }
-                style={{ minHeight: 44, alignItems: "center", justifyContent: "center" }}>
-                <YStack padding={4} borderRadius={9} borderWidth={here ? 1.5 : 0} borderColor={ink}>
-                  <RibbonGlyph size={32} color={BOOKMARK_COLORS[color].solid} outlined={free} />
-                </YStack>
-              </Pressable>
-              {!free && (
-                <Text fontSize={9.5} fontWeight="600" color={ink} textAlign="center">
-                  {here
-                    ? t("quran.bookmark.here")
-                    : `${localizedSurahName(at.surah)} ${formatNumberToLocale(String(at.ayah))}`}
-                </Text>
-              )}
-            </YStack>
-          );
-        })}
-      </XStack>
-
-      {confirm && confirmAt ? (
-        <YStack
-          marginTop="$3.5"
-          borderColor={BOOKMARK_COLORS[confirm].solid}
-          borderWidth={1}
-          borderRadius={14}
-          padding="$3"
-          style={{ backgroundColor: bookmarkTint(confirm, quranTheme) }}>
-          <Text fontSize={12.5} fontWeight="600" color={ink} marginBottom="$3" lineHeight={18}>
-            {t("quran.bookmark.moveConfirm", {
-              surah: localizedSurahName(confirmAt.surah),
-              ayah: formatNumberToLocale(String(confirmAt.ayah)),
-            })}
-          </Text>
-          <XStack gap="$2.5">
-            <Pressable onPress={onConfirmMove} accessibilityRole="button" style={{ flex: 1 }}>
-              <YStack
-                backgroundColor={BOOKMARK_COLORS[confirm].solid}
-                borderRadius={11}
-                minHeight={44}
-                alignItems="center"
-                justifyContent="center">
-                <Text fontSize={13.5} fontWeight="700" color="#fff">
-                  {t("quran.bookmark.moveHere")}
-                </Text>
-              </YStack>
-            </Pressable>
-            <Pressable
-              onPress={onCancelMove}
-              accessibilityRole="button"
-              style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 18 }}>
-              <Text fontSize={13.5} fontWeight="600" color={chrome.pageNumberColor}>
-                {t("common.cancel")}
-              </Text>
-            </Pressable>
-          </XStack>
-        </YStack>
-      ) : null}
     </YStack>
   );
 };
