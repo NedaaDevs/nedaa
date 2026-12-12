@@ -240,8 +240,8 @@ export const getCompletedAlarmIds = async (): Promise<string[]> => {
 /** Longest debug lock hold; the native side keeps the same bound. */
 const DEBUG_HOLD_MAX_SECONDS = 600;
 
-// iOS Debug builds only: holds the alarm database's write lock for `seconds`,
-// then rolls back. Rejects where the native function is not compiled in.
+// iOS only: holds the alarm database's write lock for `seconds`, then rolls
+// back. Rejects where the native function is missing.
 export const holdAlarmDbWriteLock = async (seconds: number): Promise<void> => {
   if (Platform.OS !== "ios" || typeof NativeModule?.debugHoldAlarmDbWriteLock !== "function") {
     throw new Error("debugHoldAlarmDbWriteLock is not in this build");

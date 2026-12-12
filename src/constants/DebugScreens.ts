@@ -30,6 +30,11 @@ export const DEBUG_SCREEN = {
     href: "/settings/widgets-debug",
     label: "Widgets Debug",
   },
+  LOCK_HOLD: {
+    route: "dev-lock-hold",
+    href: "/dev-lock-hold",
+    label: "Lock Hold Debug",
+  },
 } as const satisfies Record<string, DebugScreenEntry>;
 
 export type DebugScreen = (typeof DEBUG_SCREEN)[keyof typeof DEBUG_SCREEN];

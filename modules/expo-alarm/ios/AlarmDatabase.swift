@@ -376,7 +376,6 @@ class AlarmDatabase {
         PersistentLog.shared.alarm("DB: Cleared bypass state")
     }
 
-    #if DEBUG
     // MARK: - Debug lock hold
 
     private let debugHoldQueue = DispatchQueue(label: "dev.nedaa.app.alarmdb.debughold", qos: .utility)
@@ -421,5 +420,4 @@ class AlarmDatabase {
             }
         }
     }
-    #endif
 }
