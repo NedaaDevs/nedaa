@@ -19,6 +19,7 @@ import { Pressable } from "@/components/ui/pressable";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { useAppVisibility } from "@/hooks/useAppVisibility";
+import { useNativeSettingSwitch } from "@/hooks/useNativeSettingSwitch";
 import { MessageToast } from "@/components/feedback/MessageToast";
 
 import { refreshWidgets, CONFIRM_TIMEOUT_MS } from "@/services/widgetRefresh";
@@ -304,43 +305,18 @@ const WidgetSettings = () => {
     [persistentNotificationEnabled, t]
   );
 
-  const [showTimerEnabled, setShowTimerEnabledState] = useState(true);
-
-  const refreshShowTimerState = useCallback(() => {
+  // Android-only settings: the screen reads them back on focus.
+  const showTimer = useNativeSettingSwitch(true, isShowTimerEnabled, setShowTimerEnabled);
+  const appLanguage = useNativeSettingSwitch(false, isAppLanguageEnabled, setAppLanguageEnabled);
+  const { refresh: refreshShowTimer } = showTimer;
+  const { refresh: refreshAppLanguage } = appLanguage;
+  const refreshNativeSwitches = useCallback(() => {
     if (Platform.OS !== PlatformType.ANDROID) return;
-    setShowTimerEnabledState(isShowTimerEnabled());
-  }, []);
+    refreshShowTimer();
+    refreshAppLanguage();
+  }, [refreshShowTimer, refreshAppLanguage]);
 
-  useFocusEffect(refreshShowTimerState);
-
-  const handleShowTimer = useCallback(
-    async (enabled: boolean) => {
-      const previous = showTimerEnabled;
-      // The helper puts the switch back when the write is refused or fails.
-      const saved = await applySettingToggle(enabled, previous, {
-        setLocalEnabled: setShowTimerEnabledState,
-        setNativeEnabled: setShowTimerEnabled,
-      }).catch(() => false);
-      if (!saved) MessageToast.showError(t("errors.failedToUpdateSettings"));
-    },
-    [showTimerEnabled, t]
-  );
-
-  const [appLanguageEnabled, setAppLanguageEnabledState] = useState(false);
-
-  const refreshAppLanguageState = useCallback(() => {
-    if (Platform.OS !== PlatformType.ANDROID) return;
-    setAppLanguageEnabledState(isAppLanguageEnabled());
-  }, []);
-
-  useFocusEffect(refreshAppLanguageState);
-
-  const handleAppLanguage = useCallback(async (enabled: boolean) => {
-    setAppLanguageEnabledState(enabled);
-    // A write that did not take leaves the stored value, so the switch shows that one.
-    const saved = await setAppLanguageEnabled(enabled).catch(() => false);
-    if (!saved) setAppLanguageEnabledState(isAppLanguageEnabled());
-  }, []);
+  useFocusEffect(refreshNativeSwitches);
 
   const handleBatteryOptimization = () => {
     awaitingBatteryGrant.current = true;
@@ -491,9 +467,9 @@ const WidgetSettings = () => {
                 icon={Globe}
                 title={t("settings.widgets.appLanguage")}
                 description={t("settings.widgets.appLanguageDesc")}
-                accessibilityLabel={t("a11y.settings.widgets.appLanguage")}
-                enabled={appLanguageEnabled}
-                onValueChange={handleAppLanguage}
+                accessibilityLabel={t("settings.widgets.appLanguage")}
+                enabled={appLanguage.enabled}
+                onValueChange={appLanguage.onValueChange}
               />
             )}
 
@@ -504,8 +480,8 @@ const WidgetSettings = () => {
                 title={t("settings.widgets.showTimer")}
                 description={t("settings.widgets.showTimerDesc")}
                 accessibilityLabel={t("settings.widgets.showTimer")}
-                enabled={showTimerEnabled}
-                onValueChange={handleShowTimer}
+                enabled={showTimer.enabled}
+                onValueChange={showTimer.onValueChange}
               />
             )}
 

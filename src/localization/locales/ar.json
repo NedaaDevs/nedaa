@@ -468,7 +468,6 @@
   "a11y.settings.notification.openHint": "يفتح إعدادات $t(brand.name) في جهازك",
   "a11y.settings.rateHint": "يفتح صفحة $t(brand.name) في المتجر",
   "a11y.settings.shareHint": "يفتح قائمة المشاركة. اضغط مطوّلًا لنسخ الرابط",
-  "a11y.settings.widgets.appLanguage": "الأدوات المصغّرة بلغة $t(brand.name)",
   "a11y.settings.widgets.persistentNotification": "مواقيت الصلاة في إشعاراتك",
   "a11y.share.background": "الخلفية: {{name}}",
   "a11y.shareStreak": "مشاركة السلسلة",
