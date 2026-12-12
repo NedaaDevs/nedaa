@@ -4,13 +4,19 @@ import { quranAudioDownload } from "@/services/quran-audio/quranAudioDownload";
 import { later } from "@/test-helpers/promises";
 import type { QuranRecitation } from "@/types/quran-audio";
 
+type MockProgress = { bytesWritten: bigint; totalBytes: bigint };
+type MockTaskOptions = {
+  allowsCellularAccess?: boolean;
+  onProgress?: (event: MockProgress) => void;
+};
+
 // In-memory expo-file-system whose file move is held by the test.
 // The options each task is built with are kept for the test to read.
 const mockFs: {
   files: Set<string>;
   move: Promise<void> | null;
   steps: string[];
-  options: { allowsCellularAccess?: boolean }[];
+  options: MockTaskOptions[];
   // Set when the transfer ends paused or failed; the resume data pause yields.
   end: "paused" | "failed" | null;
   pauseData: string | undefined;
@@ -74,14 +80,11 @@ jest.mock("expo-file-system", () => {
     file: File;
     paused = false;
     resumeData: string | undefined;
-    constructor(_url: string, file: File, options: { allowsCellularAccess?: boolean }) {
+    constructor(_url: string, file: File, options: MockTaskOptions) {
       this.file = file;
       mockFs.options.push(options);
     }
-    static fromSavable(
-      state: { fileUri: string; resumeData?: string },
-      options: { allowsCellularAccess?: boolean }
-    ) {
+    static fromSavable(state: { fileUri: string; resumeData?: string }, options: MockTaskOptions) {
       if (!state.resumeData) throw new Error("no resume data");
       const task = new DownloadTask("", { uri: state.fileUri } as File, options);
       task.resumeData = state.resumeData;
@@ -225,5 +228,22 @@ describe("a transfer that ends without new resume data", () => {
       done: false,
       resume: expect.objectContaining({ resumeData: "newer" }),
     });
+  });
+});
+
+describe("a transfer's progress", () => {
+  it("reports iOS BigInt byte counts as a moving fraction", async () => {
+    const onProgress = jest.fn();
+    await quranAudioDownload.downloadSurahFile(REC, 5, "https://cdn", {
+      ...CELLULAR_ALLOWED,
+      onProgress,
+    });
+    const report = mockFs.options[0].onProgress;
+
+    report?.({ bytesWritten: BigInt(250), totalBytes: BigInt(1_000) });
+    report?.({ bytesWritten: BigInt(500), totalBytes: BigInt(1_000) });
+    report?.({ bytesWritten: BigInt(500), totalBytes: BigInt(-1) });
+
+    expect(onProgress.mock.calls).toEqual([[0.25], [0.5], [0]]);
   });
 });

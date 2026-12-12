@@ -23,6 +23,7 @@ import { trackDownload } from "@/services/quran-download-stats";
 import { useQuranStore } from "@/stores/quran";
 import { AppLogger } from "@/utils/appLogger";
 import { getUserAgent } from "@/utils/userAgent";
+import { readDownloadProgress, type NativeDownloadProgress } from "@/utils/downloadProgress";
 import { writeFileSync } from "@/utils/writeFileSync";
 import type { DownloadProgress, QuranManifestVersion } from "@/types/quran";
 
@@ -270,11 +271,11 @@ const downloadAndExtractBundle = async (
     const taskOptions: DownloadTaskOptions = {
       signal: active.controller.signal,
       headers: { "User-Agent": getUserAgent() },
-      onProgress: ({ bytesWritten, totalBytes }) => {
-        // Server may omit Content-Length (totalBytes === -1); fall back to the
-        // size declared in the manifest so the bar still advances.
-        const total = totalBytes > 0 ? totalBytes : opts.sizeBytes;
-        opts.emit(DownloadPhase.DOWNLOADING, bytesWritten, total);
+      onProgress: (event: NativeDownloadProgress) => {
+        // An unknown total (no Content-Length) falls back to the size in the
+        // manifest, so the bar still advances.
+        const { written, total } = readDownloadProgress(event);
+        opts.emit(DownloadPhase.DOWNLOADING, written, total ?? opts.sizeBytes);
       },
     };
 

@@ -15,6 +15,7 @@ import { holdForInstall, invalidateCitiesDb } from "@/services/cities-db";
 import { citiesPackUrl } from "@/services/citiesDbStrategy";
 
 // Utils
+import { readDownloadProgress, type NativeDownloadProgress } from "@/utils/downloadProgress";
 import { getUserAgent } from "@/utils/userAgent";
 import { AppLogger } from "@/utils/appLogger";
 
@@ -64,13 +65,11 @@ export const downloadCitiesPack = async ({
   const options: DownloadTaskOptions = {
     signal,
     headers: { "User-Agent": getUserAgent() },
-    onProgress: ({ bytesWritten, totalBytes }) => {
-      // The CDN may omit Content-Length (totalBytes === -1); fall back to the declared
-      // size so the progress bar still advances.
-      onProgress({
-        receivedBytes: bytesWritten,
-        totalBytes: totalBytes > 0 ? totalBytes : CITIES_PACK_BYTES,
-      });
+    onProgress: (event: NativeDownloadProgress) => {
+      // An unknown total (no Content-Length) falls back to the declared size,
+      // so the progress bar still advances.
+      const { written, total } = readDownloadProgress(event);
+      onProgress({ receivedBytes: written, totalBytes: total ?? CITIES_PACK_BYTES });
     },
   };
 
