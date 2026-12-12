@@ -3155,6 +3155,7 @@
   "settings.widgets.allPrayersDesc": "الصلوات الخمس في صف مضغوط",
   "settings.widgets.appLanguage": "الأدوات المصغّرة بلغة $t(brand.name)",
   "settings.widgets.appLanguageDesc": "تظهر الأدوات المصغّرة باللغة التي اخترتها في $t(brand.name) بدلًا من لغة جهازك.",
+  "settings.widgets.appLanguageTimerNote": "يظهر المؤقت عندما تكون لغة جهازك هي لغة $t(brand.name) نفسها.",
   "settings.widgets.athkar": "تقدم الأذكار",
   "settings.widgets.athkarDesc": "دائرة إتمام الأذكار اليومية",
   "settings.widgets.athkarMedium": "تقدم الأذكار (متوسط)",
