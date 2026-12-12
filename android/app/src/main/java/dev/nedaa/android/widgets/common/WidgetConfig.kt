@@ -36,10 +36,12 @@ data class WidgetConfig(
     /** [base] with its resources resolved in this widget's language. */
     fun localized(base: Context): Context {
         val current = base.resources.configuration
-        if (current.locales.size() > 0 && current.locales[0] == locale) return base
+        val first = if (current.locales.isEmpty) null else current.locales[0]
+        val wanted = localeChange(first, locale) ?: return base
+        // A bare `locale` in this block is Configuration's own field, so pass a local.
         val config = Configuration(current).apply {
-            setLocale(locale)
-            setLayoutDirection(locale)
+            setLocale(wanted)
+            setLayoutDirection(wanted)
         }
         return base.createConfigurationContext(config)
     }
@@ -76,6 +78,10 @@ data class WidgetConfig(
         private val RTL_LANGUAGES = setOf("ar", "ur", "fa", "he", "iw")
 
         internal fun isRtl(locale: Locale): Boolean = locale.language in RTL_LANGUAGES
+
+        /** What [localized] asks for: [widget], or null if [currentFirst] is it. */
+        internal fun localeChange(currentFirst: Locale?, widget: Locale): Locale? =
+            widget.takeUnless { it == currentFirst }
 
         fun get(context: Context): WidgetConfig {
             val phone = phoneLocale(context)

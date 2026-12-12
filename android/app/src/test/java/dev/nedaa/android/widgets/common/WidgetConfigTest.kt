@@ -44,4 +44,22 @@ class WidgetConfigTest {
         pairs.forEach { (phone, marker) -> assertEquals("$phone and $marker", true, WidgetConfig.sameLanguage(phone, marker)) }
         assertEquals(false, WidgetConfig.sameLanguage(Locale.forLanguageTag("ur"), Locale.forLanguageTag("ar")))
     }
+
+    @Test
+    fun `localeChange asks for the widget's locale unless resources already resolve in it`() {
+        val enUs = Locale.forLanguageTag("en-US")
+        val en = Locale.forLanguageTag("en")
+        val ar = Locale.forLanguageTag("ar")
+        val cases = listOf(
+            Triple(enUs, enUs, null),
+            Triple(ar, enUs, enUs),
+            Triple(enUs, ar, ar),
+            Triple(en, enUs, enUs),
+            Triple(enUs, en, en),
+            Triple(null, enUs, enUs),
+        )
+        cases.forEach { (current, widget, expected) ->
+            assertEquals("$current to $widget", expected, WidgetConfig.localeChange(current, widget))
+        }
+    }
 }
