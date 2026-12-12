@@ -21,12 +21,12 @@ internal class PrayerBowl(
     private val width = (widthDp * scale).toInt().coerceAtLeast(1)
     private val height = (heightDp * scale).toInt().coerceAtLeast(1)
 
-    // The mock's arc: M10 82 Q150 -36 290 82 in a 300×92 box.
+    // The mock's arc: M10 82 Q150 -36 290 82 in a 300×92 box, cut at the glow.
     private val sx = width / BOX_WIDTH
-    private val sy = height / BOX_HEIGHT
+    private val sy = height / (BOX_HEIGHT - BOX_TOP)
 
     private fun x(v: Float) = (if (rtl) BOX_WIDTH - v else v) * sx
-    private fun y(v: Float) = v * sy
+    private fun y(v: Float) = (v - BOX_TOP) * sy
 
     private fun point(t: Float): Pair<Float, Float> {
         val u = 1 - t
@@ -91,6 +91,9 @@ internal class PrayerBowl(
         private const val MAX_SCALE = 2f
         private const val BOX_WIDTH = 300f
         private const val BOX_HEIGHT = 92f
+
+        // The glow of a sun at the arc's peak reaches no higher than this.
+        private const val BOX_TOP = 10f
         private const val P0X = 10f
         private const val P0Y = 82f
         private const val P1X = 150f
