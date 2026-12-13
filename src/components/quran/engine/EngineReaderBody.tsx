@@ -1,23 +1,26 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
 import { useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector, Directions } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
 import FullChrome, { type ChromeActions } from "@/components/quran/engine/chrome/FullChrome";
+import SimpleChrome from "@/components/quran/engine/chrome/SimpleChrome";
 import EnginePageSizeChoice from "@/components/quran/engine/EnginePageSizeChoice";
 import EnginePager from "@/components/quran/engine/EnginePager";
+import ViewChooser from "@/components/quran/engine/ViewChooser";
 import MushafOnPhoneRow from "@/components/quran/engine/settings/MushafOnPhoneRow";
 import TextPage from "@/components/quran/TextPage";
 import { Card } from "@/components/ui/card";
 import { VStack } from "@/components/ui/vstack";
 import { TOTAL_PAGES } from "@/constants/Quran";
 import { DownloadStatus, type MushafVersion, type QuranThemeType } from "@/enums/quran";
-import { ReaderSurface, ReadingMode } from "@/enums/quranReader";
+import { ReaderSurface, ReaderView, ReadingMode } from "@/enums/quranReader";
 import { useEngineData } from "@/hooks/useEngineData";
 import { useEngineReaderLayout } from "@/hooks/useEngineReaderLayout";
 import { useMeasuredFrame } from "@/hooks/useMeasuredFrame";
 import { useReaderPage } from "@/hooks/useReaderPage";
+import { useReaderView } from "@/hooks/useReaderView";
 import { useEngineOrnaments } from "@/hooks/useEngineOrnaments";
 import { useEnginePageSize } from "@/hooks/useEnginePageSize";
 import { getEnginePageIndex } from "@/services/quran-engine/engineAtlas";
@@ -118,6 +121,15 @@ const EngineReaderBody = ({
 
   // One reading state paints the page, the text and the bars alike.
   const reading = useReaderPage();
+  const readerView = useReaderView();
+  // The chooser opens on the engine page alone; the screen holds its other
+  // first-open questions until the view is kept.
+  const asksView = chrome != null && surface === ReaderSurface.ENGINE && readerView.pending;
+  const reportAsking = useEffectEvent((value: boolean | null) =>
+    chrome?.onViewPendingChange?.(value)
+  );
+  useEffect(() => reportAsking(asksView), [asksView]);
+  useEffect(() => () => reportAsking(null), []);
   const { tone, scheme, theme: quranTheme } = reading;
   const colors = useMemo(() => engineThemeFor({ tone, scheme }), [tone, scheme]);
   const ornaments = useEngineOrnaments(installed);
@@ -188,38 +200,42 @@ const EngineReaderBody = ({
     />
   );
 
-  if (surface === ReaderSurface.ENGINE && reading.readingMode === ReadingMode.TEXT) {
-    return chrome ? (
+  const simple = readerView.view === ReaderView.SIMPLE;
+  // No bars until the saved view is read, so the wrong ones never flash.
+  const bars = (body: (tap: () => void) => ReactNode, actions: ChromeActions) =>
+    !readerView.ready ? (
+      body(onTap)
+    ) : simple ? (
+      <SimpleChrome page={page} quranTheme={quranTheme} onGoTo={jumpTo} actions={actions}>
+        {body}
+      </SimpleChrome>
+    ) : (
       <FullChrome
         page={page}
         quranTheme={quranTheme}
         onTurn={turnTo}
         onGoTo={jumpTo}
-        actions={chrome}>
-        {textPage}
+        actions={actions}>
+        {body}
       </FullChrome>
-    ) : (
-      textPage(onTap)
+    );
+
+  if (surface === ReaderSurface.ENGINE && reading.readingMode === ReadingMode.TEXT) {
+    if (!chrome) return textPage(onTap);
+    return (
+      <>
+        {bars(textPage, chrome)}
+        <ViewChooser choice={readerView} />
+      </>
     );
   }
 
   if (surface === ReaderSurface.ENGINE) {
-    return (
+    // The pages are sized from this box: the screen under Full's floating
+    // bars, or the room between Simple's.
+    const measured = (content: ReactNode) => (
       <VStack flex={1} onLayout={measureFrame} testID={ENGINE_READER_PART.FRAME}>
-        {frame &&
-          size.ready &&
-          (chrome ? (
-            <FullChrome
-              page={page}
-              quranTheme={quranTheme}
-              onTurn={turnTo}
-              onGoTo={jumpTo}
-              actions={chrome}>
-              {pager}
-            </FullChrome>
-          ) : (
-            pager(onTap)
-          ))}
+        {frame && size.ready && content}
         {size.asking ? (
           <EnginePageSizeChoice
             value={size.pageSize}
@@ -228,6 +244,13 @@ const EngineReaderBody = ({
           />
         ) : null}
       </VStack>
+    );
+    if (!chrome) return measured(pager(onTap));
+    return (
+      <>
+        {simple ? bars((tap) => measured(pager(tap)), chrome) : measured(bars(pager, chrome))}
+        <ViewChooser choice={readerView} held={!frame || !size.ready || size.asking} />
+      </>
     );
   }
 

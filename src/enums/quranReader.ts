@@ -90,3 +90,11 @@ export const TrayItem = {
 } as const;
 // eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
 export type TrayItem = (typeof TrayItem)[keyof typeof TrayItem];
+
+// The reader's two views: Simple keeps its bars in place, Full floats them.
+export const ReaderView = {
+  SIMPLE: "simple",
+  FULL: "full",
+} as const;
+// eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
+export type ReaderView = (typeof ReaderView)[keyof typeof ReaderView];

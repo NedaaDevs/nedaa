@@ -802,3 +802,6 @@ export const QURAN_LIBRARY_TAB = {
 // The one-line page head: the height of its line and the size of its glyphs.
 export const PAGE_HEAD_LINE = 22;
 export const PAGE_HEAD_LINE_GLYPH = 15;
+
+/** Test id of the Quran screen's root, which paints behind the page. */
+export const QURAN_SCREEN_ID = "quran-screen";

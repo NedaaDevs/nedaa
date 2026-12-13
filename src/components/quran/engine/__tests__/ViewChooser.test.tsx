@@ -1,0 +1,166 @@
+import { act, screen, userEvent } from "@testing-library/react-native";
+import { Text } from "react-native";
+
+import ViewChooser from "@/components/quran/engine/ViewChooser";
+import { QURAN_THEME_COLORS } from "@/constants/Quran";
+import { MushafVersion, QuranTheme } from "@/enums/quran";
+import { TextSize } from "@/enums/app";
+import { ReaderView } from "@/enums/quranReader";
+import { useReaderView } from "@/hooks/useReaderView";
+import { useScreenReader } from "@/hooks/useScreenReader";
+import i18n from "@/localization/i18n";
+import { usePreferencesStore } from "@/stores/preferences";
+import { useQuranStore } from "@/stores/quran";
+import { useQuranReaderStore } from "@/stores/quranReader";
+import { BOTTOM_SHEET_PART, modalProps } from "@/test-helpers/bottomSheetMock";
+import { resetMemoryKv } from "@/test-helpers/memoryKvStore";
+import { renderWithTheme } from "@/test-helpers/theme";
+
+jest.mock(
+  "expo-sqlite/kv-store",
+  () => jest.requireActual("@/test-helpers/memoryKvStore").memoryKvStoreModule
+);
+jest.mock("react-native-safe-area-context", () =>
+  jest.requireActual("@/test-helpers/safeAreaMock")
+);
+jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
+jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
+jest.mock("@/hooks/useScreenReader", () => ({ useScreenReader: jest.fn(() => false) }));
+let mockFontScale = 1;
+jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
+  __esModule: true,
+  default: () => ({ width: 390, height: 844, scale: 3, fontScale: mockFontScale }),
+}));
+
+const t = i18n.t.bind(i18n);
+const SHOWN = "reader-view-shown";
+const radio = (name: string) => screen.getByRole("radio", { name: new RegExp(`^${name}`) });
+const selected = (name: string) => radio(name).props.accessibilityState?.selected;
+const sheetScrolls = () =>
+  screen.container.queryAll((node) => node.props.nativeID === "bottom-sheet-scroll-view").length >
+  0;
+
+// The reader behind the chooser, showing the view it draws.
+const Reader = () => {
+  const reader = useReaderView();
+  return (
+    <>
+      <Text testID={SHOWN}>{reader.view}</Text>
+      <ViewChooser choice={reader} />
+    </>
+  );
+};
+
+const openReader = async () => {
+  await act(() => useQuranReaderStore.persist.rehydrate());
+  return renderWithTheme(<Reader />);
+};
+
+beforeEach(() => {
+  mockFontScale = 1;
+  jest.mocked(useScreenReader).mockReturnValue(false);
+  usePreferencesStore.setState({ textSize: TextSize.DEFAULT });
+  useQuranReaderStore.setState({ view: null, pageTone: null });
+  useQuranStore.setState({ quranTheme: QuranTheme.SEPIA, quranThemeOverride: true });
+  resetMemoryKv();
+});
+
+describe("ViewChooser", () => {
+  it("opens over the reader while no view is chosen", async () => {
+    await openReader();
+
+    expect(screen.getByRole("button", { name: t("quran.reader.view.start") })).toBeOnTheScreen();
+    expect(screen.getAllByRole("radio")).toHaveLength(2);
+  });
+
+  it("stays shut once a view is chosen", async () => {
+    useQuranReaderStore.setState({ view: ReaderView.FULL });
+    await openReader();
+
+    expect(screen.queryByRole("button", { name: t("quran.reader.view.start") })).toBeNull();
+    expect(screen.getByTestId(SHOWN)).toHaveTextContent(ReaderView.FULL);
+  });
+
+  it("selects Full first, and marks it suggested in words", async () => {
+    await openReader();
+
+    expect(selected(t("quran.reader.view.full"))).toBe(true);
+    expect(radio(t("quran.reader.view.full"))).toHaveTextContent(
+      new RegExp(t("quran.reader.view.suggested"))
+    );
+    expect(radio(t("quran.reader.view.simple"))).not.toHaveTextContent(
+      new RegExp(t("quran.reader.view.suggested"))
+    );
+  });
+
+  it.each([
+    ["large phone text", () => (mockFontScale = 1.3)],
+    ["a screen reader", () => jest.mocked(useScreenReader).mockReturnValue(true)],
+    ["the largest app text", () => usePreferencesStore.setState({ textSize: TextSize.MAX })],
+  ])("selects Simple first for %s", async (_case, given) => {
+    given();
+    await openReader();
+
+    expect(selected(t("quran.reader.view.simple"))).toBe(true);
+    expect(screen.getByTestId(SHOWN)).toHaveTextContent(ReaderView.SIMPLE);
+  });
+
+  it("tries a pick on the reader behind it before it is kept", async () => {
+    await openReader();
+
+    await userEvent.setup().press(radio(t("quran.reader.view.simple")));
+
+    expect(screen.getByTestId(SHOWN)).toHaveTextContent(ReaderView.SIMPLE);
+    expect(useQuranReaderStore.getState().view).toBeNull();
+  });
+
+  it("keeps the pick on Start reading", async () => {
+    await openReader();
+    const user = userEvent.setup();
+
+    await user.press(radio(t("quran.reader.view.simple")));
+    await user.press(screen.getByRole("button", { name: t("quran.reader.view.start") }));
+
+    expect(useQuranReaderStore.getState().view).toBe(ReaderView.SIMPLE);
+  });
+
+  it("keeps the selected view when swiped away", async () => {
+    await openReader();
+
+    await act(() => modalProps.mock.lastCall?.[0].onDismiss?.());
+
+    expect(useQuranReaderStore.getState().view).toBe(ReaderView.FULL);
+  });
+
+  // Today's reader shows Sepia here, as the edition's dark pages are not saved.
+  it("wears the engine's Night page on a dark pick", async () => {
+    useQuranStore.setState({
+      quranTheme: QuranTheme.NEDAA_DARK,
+      quranThemeOverride: true,
+      currentVersion: MushafVersion.V4,
+      versionDownloads: {},
+    });
+    await openReader();
+
+    expect(screen.getByTestId(BOTTOM_SHEET_PART.BACKGROUND)).toHaveStyle({
+      backgroundColor: QURAN_THEME_COLORS[QuranTheme.NEDAA_DARK].background,
+    });
+  });
+
+  it("scrolls at the largest app text, and fits its content otherwise", async () => {
+    await openReader();
+    expect(sheetScrolls()).toBe(false);
+
+    await act(() => usePreferencesStore.setState({ textSize: TextSize.MAX }));
+
+    expect(sheetScrolls()).toBe(true);
+    expect(screen.getByRole("button", { name: t("quran.reader.view.start") })).toBeOnTheScreen();
+  });
+
+  it("says where to switch later", async () => {
+    await openReader();
+
+    expect(screen.getByText(t("quran.reader.view.foot"))).toBeOnTheScreen();
+  });
+});

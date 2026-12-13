@@ -29,6 +29,7 @@ import { useReaderPage } from "@/hooks/useReaderPage";
 import { useResolvedQuranTheme, usePrefersDarkReader } from "@/hooks/useResolvedQuranTheme";
 import {
   QURAN_LIBRARY_TAB,
+  QURAN_SCREEN_ID,
   QURAN_THEME_COLORS,
   isColoredVersion,
   isDarkPaper,
@@ -105,7 +106,8 @@ const QuranScreen = () => {
   useStopReaderAudioOnLeave();
   const quranTheme = useResolvedQuranTheme();
   const engineEnabled = useQuranReaderStore((state) => state.engineEnabled);
-  // The engine paints from the reading state, so the status bar follows it.
+  // The engine paints from the reading state, so the status bar, the screen
+  // behind the page and the sheets over it follow it.
   const readerTheme = useReaderPage().theme;
   const pageTheme = __DEV__ && engineEnabled ? readerTheme : quranTheme;
   const prefersDark = usePrefersDarkReader();
@@ -129,6 +131,8 @@ const QuranScreen = () => {
   // Entering text mode shows the size rocker briefly, then it follows the chrome.
   const [sizeHintVisible, setSizeHintVisible] = useState(false);
   const [showIntro, setShowIntro] = useState(false);
+  // The engine asks for the reader's view first; the walkthrough follows it.
+  const [viewPending, setViewPending] = useState<boolean | null>(null);
   const [actionAyah, setActionAyah] = useState<{ surah: number; ayah: number } | null>(null);
   const [infoSurah, setInfoSurah] = useState<number | null>(null);
   const [guideSheet, setGuideSheet] = useState<{ entries: GuideEntry[]; titleKey: string } | null>(
@@ -382,7 +386,10 @@ const QuranScreen = () => {
     !darkOfferDismissed[currentVersion];
 
   return (
-    <YStack flex={1} style={{ backgroundColor: themeColors.background }}>
+    <YStack
+      flex={1}
+      testID={QURAN_SCREEN_ID}
+      style={{ backgroundColor: QURAN_THEME_COLORS[pageTheme].background }}>
       {/* Wraps the reader so the pull-down search gesture is a parent of (and
           arbitrated with) the reader's tap + page long-press. */}
       <ReaderLibraryDrawer ref={libraryRef}>
@@ -407,6 +414,7 @@ const QuranScreen = () => {
                 setChromeShown(shown);
                 setShowOverlay(false);
               },
+              onViewPendingChange: setViewPending,
               onSearch: () => searchRef.current?.open(),
               tray: {
                 [TrayItem.INDEX]: () => libraryRef.current?.open(QURAN_LIBRARY_TAB.INDEX),
@@ -720,9 +728,9 @@ const QuranScreen = () => {
           )}
 
           {/* First-open (and replayable) reader walkthrough */}
-          {showIntro && (
+          {showIntro && !(__DEV__ && engineEnabled && (viewPending ?? true)) && (
             <QuranIntroSheet
-              quranTheme={quranTheme}
+              quranTheme={pageTheme}
               onClose={() => {
                 setShowIntro(false);
                 setQuranGuideSeen();
@@ -734,7 +742,7 @@ const QuranScreen = () => {
             swap into its body — one sheet, so closing a sub-view returns to the actions. */}
           <AyahActionSheet
             target={actionAyah}
-            quranTheme={quranTheme}
+            quranTheme={pageTheme}
             onClose={() => setActionAyah(null)}
             onGoTo={subGoTo}
             onPlayStarted={() => setShowOverlay(true)}
@@ -743,7 +751,7 @@ const QuranScreen = () => {
           {/* Long-press surah header → surah info sheet (controlled; stays mounted) */}
           <SurahInfoCard
             surahNumber={infoSurah}
-            quranTheme={quranTheme}
+            quranTheme={pageTheme}
             onClose={() => setInfoSurah(null)}
           />
 
@@ -752,7 +760,7 @@ const QuranScreen = () => {
             <GuideSheet
               entries={guideSheet.entries}
               titleKey={guideSheet.titleKey}
-              quranTheme={quranTheme}
+              quranTheme={pageTheme}
               onClose={() => setGuideSheet(null)}
             />
           )}
