@@ -1,0 +1,114 @@
+import { screen, userEvent, within } from "@testing-library/react-native";
+
+import EngineSettingsSheet from "@/components/quran/engine/settings/EngineSettingsSheet";
+import { PAGE_COLOUR_PART } from "@/components/quran/engine/settings/PageColourRow";
+import { READING_PART } from "@/components/quran/engine/settings/ReadingRow";
+import { QuranTheme, ReaderViewMode, ScrollDirection } from "@/enums/quran";
+import { PageTone } from "@/enums/quranReader";
+import i18n from "@/localization/i18n";
+import { useQuranStore } from "@/stores/quran";
+import { useQuranReaderStore } from "@/stores/quranReader";
+import { renderWithTheme } from "@/test-helpers/theme";
+
+jest.mock(
+  "expo-sqlite/kv-store",
+  () => jest.requireActual("@/test-helpers/memoryKvStore").memoryKvStoreModule
+);
+jest.mock("react-native-safe-area-context", () =>
+  jest.requireActual("@/test-helpers/safeAreaMock")
+);
+jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
+jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
+let mockAppIsDark = false;
+jest.mock("@/hooks/useAppIsDark", () => ({ useAppIsDark: () => mockAppIsDark }));
+
+const t = i18n.t.bind(i18n);
+const radio = (name: string) => screen.getByRole("radio", { name });
+const selected = (name: string) => radio(name).props.accessibilityState?.selected;
+
+const renderSheet = () => renderWithTheme(<EngineSettingsSheet open onClose={jest.fn()} />);
+
+beforeEach(() => {
+  mockAppIsDark = false;
+  useQuranReaderStore.setState({ pageTone: null });
+  useQuranStore.setState({
+    quranTheme: QuranTheme.NEDAA_LIGHT,
+    quranThemeOverride: false,
+    readerMode: ReaderViewMode.MADINAH,
+    scrollDirection: ScrollDirection.HORIZONTAL,
+    fontSize: 24,
+  });
+});
+
+describe("EngineSettingsSheet", () => {
+  it("lists Page, then Reading, under the sheet's title", async () => {
+    await renderSheet();
+    const headers = screen.getAllByRole("header");
+    const at = (key: string) => headers.indexOf(screen.getByRole("header", { name: t(key) }));
+    expect(at("quran.settings.title")).toBe(0);
+    expect(at("quran.display.page")).toBe(1);
+    expect(at("quran.display.reading")).toBe(2);
+  });
+
+  it("offers the three page colours that have complete values", async () => {
+    await renderSheet();
+    const group = screen.getByTestId(PAGE_COLOUR_PART.SWATCHES);
+    expect(within(group).getAllByRole("radio")).toHaveLength(3);
+    expect(selected(t("quran.display.tone.nedaa"))).toBe(true);
+  });
+
+  it("paints a 2.x Sepia pick as Light and Sepia", async () => {
+    useQuranStore.setState({ quranTheme: QuranTheme.SEPIA, quranThemeOverride: true });
+    await renderSheet();
+    expect(selected(t("quran.settings.themeLight"))).toBe(true);
+    expect(selected(t("quran.display.tone.sepia"))).toBe(true);
+  });
+
+  it("writes White in Light where today's reader reads it", async () => {
+    useQuranStore.setState({ quranThemeOverride: true });
+    await renderSheet();
+    await userEvent.setup().press(radio(t("quran.display.tone.white")));
+
+    expect(useQuranReaderStore.getState().pageTone).toBe(PageTone.WHITE);
+    expect(useQuranStore.getState().quranTheme).toBe(QuranTheme.LIGHT);
+    expect(selected(t("quran.display.tone.white"))).toBe(true);
+  });
+
+  it("dims the colours in dark, keeps them open, and says when they come back", async () => {
+    mockAppIsDark = true;
+    await renderSheet();
+    expect(screen.getByText(t("quran.display.darkNote"))).toBeTruthy();
+    expect(radio(t("quran.display.tone.sepia")).props.accessibilityHint).toBe(
+      t("quran.display.darkNote")
+    );
+
+    await userEvent.setup().press(radio(t("quran.display.tone.sepia")));
+    expect(useQuranReaderStore.getState().pageTone).toBe(PageTone.SEPIA);
+  });
+
+  it("says nothing about dark on a light page", async () => {
+    await renderSheet();
+    expect(screen.queryByText(t("quran.display.darkNote"))).toBeNull();
+    expect(radio(t("quran.display.tone.sepia")).props.accessibilityHint).toBeUndefined();
+  });
+
+  it("offers Pages and Text, and shows the font size in Text only", async () => {
+    await renderSheet();
+    const group = screen.getByTestId(READING_PART.CHOICE);
+    expect(within(group).getAllByRole("radio")).toHaveLength(2);
+    expect(screen.queryByRole("adjustable", { name: t("quran.settings.fontSize") })).toBeNull();
+
+    await userEvent.setup().press(radio(t("quran.settings.modeText")));
+
+    expect(useQuranStore.getState().readerMode).toBe(ReaderViewMode.TEXT);
+    expect(screen.getByRole("adjustable", { name: t("quran.settings.fontSize") })).toBeTruthy();
+  });
+
+  it("shows a 2.x scrolling reader on Pages until another choice is made", async () => {
+    useQuranStore.setState({ scrollDirection: ScrollDirection.VERTICAL });
+    await renderSheet();
+    expect(selected(t("quran.display.pages"))).toBe(true);
+    expect(useQuranStore.getState().scrollDirection).toBe(ScrollDirection.VERTICAL);
+  });
+});

@@ -25,6 +25,7 @@ import { QURAN_PLAYER_STATE } from "@/types/quran-audio";
 import { QuranContentDB } from "@/services/quran-content-db";
 import { localizedSurahName } from "@/utils/surahName";
 import { useRTL } from "@/contexts/RTLContext";
+import { useReaderPage } from "@/hooks/useReaderPage";
 import { useResolvedQuranTheme, usePrefersDarkReader } from "@/hooks/useResolvedQuranTheme";
 import {
   QURAN_LIBRARY_TAB,
@@ -44,6 +45,7 @@ import PageSlider from "@/components/quran/PageSlider";
 import AutoScrollControl from "@/components/quran/AutoScrollControl";
 import ReaderAudioControl from "@/components/quran/ReaderAudioControl";
 import QuranSettingsSheet from "@/components/quran/QuranSettingsSheet";
+import EngineSettingsSheet from "@/components/quran/engine/settings/EngineSettingsSheet";
 import VersionSelectionScreen from "@/components/quran/VersionSelectionScreen";
 import DownloadProgressScreen from "@/components/quran/DownloadProgressScreen";
 import DownloadBanner from "@/components/quran/DownloadBanner";
@@ -103,6 +105,9 @@ const QuranScreen = () => {
   useStopReaderAudioOnLeave();
   const quranTheme = useResolvedQuranTheme();
   const engineEnabled = useQuranReaderStore((state) => state.engineEnabled);
+  // The engine paints from the reading state, so the status bar follows it.
+  const readerTheme = useReaderPage().theme;
+  const pageTheme = __DEV__ && engineEnabled ? readerTheme : quranTheme;
   const prefersDark = usePrefersDarkReader();
   const { state: dbState, retry: retryDb } = useQuranContentDbReady();
   // Screenshot runs open on a fixed page so every capture frames the same spread.
@@ -120,6 +125,7 @@ const QuranScreen = () => {
   const barsShown = chromeShown ?? showOverlay;
   const todayBarsShown = chromeShown === null && showOverlay;
   const [showSettings, setShowSettings] = useState(false);
+  const [showEngineSettings, setShowEngineSettings] = useState(false);
   // Entering text mode shows the size rocker briefly, then it follows the chrome.
   const [sizeHintVisible, setSizeHintVisible] = useState(false);
   const [showIntro, setShowIntro] = useState(false);
@@ -384,13 +390,12 @@ const QuranScreen = () => {
           <StatusBar
             hidden={!barsShown}
             animated
-            style={isDarkPaper(quranTheme) ? "light" : "dark"}
+            style={isDarkPaper(pageTheme) ? "light" : "dark"}
           />
           <EngineReader
             enabled={__DEV__ && engineEnabled}
             currentPage={currentPage}
             version={currentVersion}
-            quranTheme={quranTheme}
             fontSize={fontSize}
             legacyInstalled={versionDownloads[currentVersion]?.status === DownloadStatus.COMPLETE}
             onPageChange={setCurrentPage}
@@ -405,7 +410,7 @@ const QuranScreen = () => {
               onSearch: () => searchRef.current?.open(),
               tray: {
                 [TrayItem.INDEX]: () => libraryRef.current?.open(QURAN_LIBRARY_TAB.INDEX),
-                [TrayItem.SETTINGS]: () => setShowSettings(true),
+                [TrayItem.SETTINGS]: () => setShowEngineSettings(true),
               },
             }}>
             <QuranReader
@@ -667,6 +672,11 @@ const QuranScreen = () => {
                 />
               </YStack>
             </>
+          )}
+
+          {/* Engine settings bottom sheet; only the engine's tray opens it */}
+          {showEngineSettings && (
+            <EngineSettingsSheet open onClose={() => setShowEngineSettings(false)} />
           )}
 
           {/* Settings bottom sheet */}

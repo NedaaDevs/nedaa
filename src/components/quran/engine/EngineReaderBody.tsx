@@ -13,23 +13,23 @@ import { Card } from "@/components/ui/card";
 import { VStack } from "@/components/ui/vstack";
 import { TOTAL_PAGES } from "@/constants/Quran";
 import { DownloadStatus, type MushafVersion, type QuranThemeType } from "@/enums/quran";
-import { ReaderSurface } from "@/enums/quranReader";
+import { ReaderSurface, ReadingMode } from "@/enums/quranReader";
 import { useEngineData } from "@/hooks/useEngineData";
 import { useEngineReaderLayout } from "@/hooks/useEngineReaderLayout";
 import { useMeasuredFrame } from "@/hooks/useMeasuredFrame";
+import { useReaderPage } from "@/hooks/useReaderPage";
 import { useEngineOrnaments } from "@/hooks/useEngineOrnaments";
 import { useEnginePageSize } from "@/hooks/useEnginePageSize";
 import { getEnginePageIndex } from "@/services/quran-engine/engineAtlas";
 import { EngineData } from "@/services/quran-engine/engineData";
 import { readerDress } from "@/utils/engineDress";
-import { engineColorsFor, engineLookFor } from "@/utils/engineTheme";
+import { engineThemeFor } from "@/utils/engineTheme";
 import { resolveStoredPage, storedPageFor } from "@/utils/mushafAddress";
 import { selectReaderSurface } from "@/utils/readerSurface";
 
 export type EngineReaderBodyProps = {
   currentPage: number;
   version: MushafVersion;
-  quranTheme: QuranThemeType;
   fontSize: number;
   // The image reader's pages for this edition are on the phone.
   legacyInstalled: boolean;
@@ -93,7 +93,6 @@ const TurningTextPage = ({
 const EngineReaderBody = ({
   currentPage,
   version,
-  quranTheme,
   fontSize,
   legacyInstalled,
   onPageChange,
@@ -117,8 +116,10 @@ const EngineReaderBody = ({
     legacyInstalled,
   });
 
-  const { tone, scheme } = engineLookFor(quranTheme);
-  const colors = useMemo(() => engineColorsFor(quranTheme), [quranTheme]);
+  // One reading state paints the page, the text and the bars alike.
+  const reading = useReaderPage();
+  const { tone, scheme, theme: quranTheme } = reading;
+  const colors = useMemo(() => engineThemeFor({ tone, scheme }), [tone, scheme]);
   const ornaments = useEngineOrnaments(installed);
   const dress = useMemo(
     () => (ornaments ? readerDress(ornaments, colors.ornamentInk) : null),
@@ -176,6 +177,32 @@ const EngineReaderBody = ({
       />
     );
 
+  const textPage = (tap: () => void) => (
+    <TurningTextPage
+      page={currentPage}
+      quranTheme={quranTheme}
+      width={width}
+      fontSize={fontSize}
+      onPageChange={onPageChange}
+      onTap={tap}
+    />
+  );
+
+  if (surface === ReaderSurface.ENGINE && reading.readingMode === ReadingMode.TEXT) {
+    return chrome ? (
+      <FullChrome
+        page={page}
+        quranTheme={quranTheme}
+        onTurn={turnTo}
+        onGoTo={jumpTo}
+        actions={chrome}>
+        {textPage}
+      </FullChrome>
+    ) : (
+      textPage(onTap)
+    );
+  }
+
   if (surface === ReaderSurface.ENGINE) {
     return (
       <VStack flex={1} onLayout={measureFrame} testID={ENGINE_READER_PART.FRAME}>
@@ -214,14 +241,7 @@ const EngineReaderBody = ({
     return (
       <VStack flex={1}>
         {banner}
-        <TurningTextPage
-          page={currentPage}
-          quranTheme={quranTheme}
-          width={width}
-          fontSize={fontSize}
-          onPageChange={onPageChange}
-          onTap={onTap}
-        />
+        {textPage(onTap)}
       </VStack>
     );
   }

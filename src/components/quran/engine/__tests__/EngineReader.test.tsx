@@ -11,8 +11,11 @@ import {
   ENGINE_READER_PART,
   ENGINE_TEXT_GESTURE,
 } from "@/components/quran/engine/EngineReaderBody";
-import { DownloadStatus, MushafVersion, QuranTheme } from "@/enums/quran";
+import { DownloadStatus, MushafVersion, QuranTheme, ReaderViewMode } from "@/enums/quran";
+import { PageTone } from "@/enums/quranReader";
+import { NIGHT_PAPER } from "@/utils/engineTheme";
 import i18n from "@/localization/i18n";
+import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
 import { holdHydration } from "@/test-helpers/hydration";
 import { renderWithTheme } from "@/test-helpers/theme";
@@ -33,7 +36,9 @@ jest.mock("@/components/quran/TextPage", () => {
   const { Text: MockText } = jest.requireActual("react-native");
   return {
     __esModule: true,
-    default: ({ page }: { page: number }) => <MockText>{`text ${page}`}</MockText>,
+    default: ({ page, quranTheme }: { page: number; quranTheme: string }) => (
+      <MockText testID={`text-theme-${quranTheme}`}>{`text ${page}`}</MockText>
+    ),
   };
 });
 
@@ -103,7 +108,6 @@ const readerAt = (
     enabled={enabled}
     currentPage={page}
     version={version}
-    quranTheme={QuranTheme.NEDAA_LIGHT}
     fontSize={24}
     legacyInstalled={legacyInstalled}
     onPageChange={onPageChange}
@@ -139,6 +143,8 @@ const swipe = (id: string) =>
   );
 
 beforeEach(() => {
+  useQuranReaderStore.setState({ pageTone: null });
+  useQuranStore.setState({ readerMode: ReaderViewMode.MADINAH, quranThemeOverride: false });
   mockGoToPage = 121;
   mockState.status = DownloadStatus.IDLE;
   onPageChange.mockClear();
@@ -228,7 +234,6 @@ describe("EngineReader", () => {
       enabled
       currentPage={page}
       version={version}
-      quranTheme={QuranTheme.NEDAA_LIGHT}
       fontSize={24}
       legacyInstalled
       onPageChange={onPageChange}
@@ -336,5 +341,49 @@ describe("EngineReader on an iPad held sideways", () => {
     } finally {
       hold.restore();
     }
+  });
+});
+
+describe("EngineReader colours and reading", () => {
+  it("paints the page in the colour picked, on Auto too", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    useQuranReaderStore.setState({ pageTone: PageTone.WHITE });
+    await renderLaidOut(readerAt(7, true, MushafVersion.V4, true));
+
+    const [page] = screen.getAllByTestId("qvp-page-view", { includeHiddenElements: true });
+    expect(page.props.paperColor).toBe("#FFFFFF");
+    expect(page.props.defaultInk).toBe("#1A1A1A");
+  });
+
+  it("reads the saved place as text when Text is the reading choice", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    useQuranStore.setState({ readerMode: ReaderViewMode.TEXT });
+    await renderLaidOut(readerAt(7, true, MushafVersion.V4, true));
+
+    expect(screen.getByText("text 7")).toBeTruthy();
+    expect(screen.queryByTestId("qvp-page-view", { includeHiddenElements: true })).toBeNull();
+    expect(screen.queryByText(i18n.t("quran.engine.notDownloaded"))).toBeNull();
+  });
+
+  it("reads text in the colour picked, on Auto too", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    useQuranReaderStore.setState({ pageTone: PageTone.WHITE });
+    useQuranStore.setState({ readerMode: ReaderViewMode.TEXT });
+    await renderLaidOut(readerAt(7, true, MushafVersion.V4, true));
+
+    expect(screen.getByTestId(`text-theme-${QuranTheme.LIGHT}`)).toBeTruthy();
+  });
+
+  it("draws a dark V4 page at Night without the dark image pages", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    useQuranStore.setState({
+      quranTheme: QuranTheme.NEDAA_DARK,
+      quranThemeOverride: true,
+      versionDownloads: {},
+    });
+    await renderLaidOut(readerAt(7, true, MushafVersion.V4, true));
+
+    const [page] = screen.getAllByTestId("qvp-page-view", { includeHiddenElements: true });
+    expect(page.props.paperColor).toBe(NIGHT_PAPER);
   });
 });
