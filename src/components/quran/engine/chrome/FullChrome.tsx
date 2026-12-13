@@ -8,6 +8,7 @@ import TopBar from "@/components/quran/engine/chrome/TopBar";
 import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
 import Tray, { TRAY_ORDER, type TrayActions } from "@/components/quran/engine/chrome/Tray";
 import { useGoToSheet } from "@/components/quran/engine/chrome/useGoToSheet";
+import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import type { QuranThemeType } from "@/enums/quran";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useScreenReader } from "@/hooks/useScreenReader";
@@ -17,6 +18,8 @@ export const FULL_CHROME_PART = {
   PAGE: "reader-chrome-page",
   TOP_BAR: "reader-chrome-top",
   TITLE: "reader-chrome-title",
+  TOP_VEIL: "reader-chrome-top-veil",
+  TOP_FADE: "reader-chrome-top-fade",
 } as const;
 
 const FADE_MS = 180;
@@ -107,6 +110,11 @@ const FullChrome = ({ page, quranTheme, onTurn, onGoTo, actions, children }: Ful
     if (open) tray[item] = opening(open);
   }
 
+  // Paper behind the top bar hides the running head it would cut; the
+  // title names the same place.
+  const paper = QURAN_THEME_COLORS[quranTheme].background;
+  const paperFade = `linear-gradient(180deg, ${paper}, ${paper.slice(0, 7)}00)`;
+
   const fadeIn = reduceMotion ? undefined : FadeIn.duration(FADE_MS);
   const fadeOut = reduceMotion ? undefined : FadeOut.duration(FADE_MS);
 
@@ -119,6 +127,21 @@ const FullChrome = ({ page, quranTheme, onTurn, onGoTo, actions, children }: Ful
           entering={fadeIn}
           exiting={fadeOut}
           style={[styles.top, { paddingTop: underStatusBar }]}>
+          <View
+            testID={FULL_CHROME_PART.TOP_VEIL}
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, { backgroundColor: paper }]}
+          />
+          <VStack
+            testID={FULL_CHROME_PART.TOP_FADE}
+            pointerEvents="none"
+            position="absolute"
+            top="100%"
+            left={0}
+            right={0}
+            paddingTop="$inline"
+            style={{ experimental_backgroundImage: paperFade }}
+          />
           <VStack paddingHorizontal="$screen" paddingTop="$inline">
             <TopBar
               page={page}

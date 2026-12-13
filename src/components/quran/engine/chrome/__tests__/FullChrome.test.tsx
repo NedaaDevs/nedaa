@@ -2,12 +2,13 @@ import { act, fireEvent, screen, userEvent } from "@testing-library/react-native
 import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import type { ReactNode } from "react";
-import { Pressable } from "react-native";
+import { Pressable, StyleSheet } from "react-native";
 
 import FullChrome, { FULL_CHROME_PART } from "@/components/quran/engine/chrome/FullChrome";
 import { TRAY_PART } from "@/components/quran/engine/chrome/Tray";
 import { PAGE_SLIDER_GESTURE, PAGE_SLIDER_PART } from "@/components/quran/PageSlider";
 import { QuranTheme } from "@/enums/quran";
+import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
 import { TrayItem } from "@/enums/quranReader";
 import { useScreenReader } from "@/hooks/useScreenReader";
@@ -294,6 +295,24 @@ describe("FullChrome bars", () => {
 
     expect(screen.getByTestId(FULL_CHROME_PART.TOP_BAR)).toHaveStyle({ paddingTop: top });
   });
+
+  it.each([QuranTheme.LIGHT, QuranTheme.NEDAA_DARK])(
+    "lays %s paper behind the top bar, so no page edge shows above it",
+    async (quranTheme) => {
+      await renderChrome({ quranTheme });
+      expect(screen.queryByTestId(FULL_CHROME_PART.TOP_VEIL)).toBeNull();
+
+      await tap();
+      const paper = QURAN_THEME_COLORS[quranTheme].background;
+      const veil = screen.getByTestId(FULL_CHROME_PART.TOP_VEIL);
+      expect(veil).toHaveStyle({ backgroundColor: paper, top: 0, bottom: 0 });
+      expect(veil.props.pointerEvents).toBe("none");
+      const fade = screen.getByTestId(FULL_CHROME_PART.TOP_FADE);
+      const { experimental_backgroundImage: image } = StyleSheet.flatten(fade.props.style);
+      expect(String(image)).toContain(paper);
+      expect(fade.props.pointerEvents).toBe("none");
+    }
+  );
 
   it("names the place in the title and opens Go to from it", async () => {
     await renderChrome();
