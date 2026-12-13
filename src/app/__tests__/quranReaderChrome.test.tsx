@@ -7,6 +7,7 @@ import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { QURAN_LIBRARY_TAB, QURAN_SCREEN_ID, QURAN_THEME_COLORS } from "@/constants/Quran";
 import { DownloadStatus, MushafVersion, QuranTheme, ReaderViewMode } from "@/enums/quran";
 import { TrayItem } from "@/enums/quranReader";
+import { AppMode } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
@@ -117,8 +118,18 @@ type MockEngineProps = {
   onPageChange: (page: number) => void;
 };
 let mockEngineProps: MockEngineProps | null = null;
+// The paper the engine reports it paints; null while today's pages stand in.
+let mockEnginePaper: string | null = null;
 jest.mock("@/components/quran/engine/EngineReader", () => {
   const { Pressable: MockPressable } = jest.requireActual("react-native");
+  const { useEffect: mockUseEffect } = jest.requireActual("react");
+  const MockReport = ({ chrome }: { chrome?: ChromeActions }) => {
+    mockUseEffect(() => {
+      chrome?.onPaperChange?.(mockEnginePaper as never);
+      return () => chrome?.onPaperChange?.(null);
+    }, [chrome]);
+    return null;
+  };
   const { default: MockFullChrome } = jest.requireActual(
     "@/components/quran/engine/chrome/FullChrome"
   );
@@ -128,16 +139,19 @@ jest.mock("@/components/quran/engine/EngineReader", () => {
       if (!props.enabled) return props.children;
       mockEngineProps = props;
       return (
-        <MockFullChrome
-          page={props.currentPage}
-          quranTheme="light"
-          onTurn={props.onPageChange}
-          onGoTo={props.onPageChange}
-          actions={props.chrome}>
-          {(onTap: () => void) => (
-            <MockPressable testID="engine-page" accessibilityRole="button" onPress={onTap} />
-          )}
-        </MockFullChrome>
+        <>
+          <MockReport chrome={props.chrome} />
+          <MockFullChrome
+            page={props.currentPage}
+            quranTheme="light"
+            onTurn={props.onPageChange}
+            onGoTo={props.onPageChange}
+            actions={props.chrome}>
+            {(onTap: () => void) => (
+              <MockPressable testID="engine-page" accessibilityRole="button" onPress={onTap} />
+            )}
+          </MockFullChrome>
+        </>
       );
     },
   };
@@ -161,8 +175,10 @@ jest.mock("@/components/quran/ReaderAudioControl", () => {
   const { Text: MockText } = jest.requireActual("react-native");
   return {
     __esModule: true,
-    default: ({ visible }: { visible: boolean }) => (
-      <MockText testID="audio">{visible ? "shown" : "hidden"}</MockText>
+    default: ({ visible, quranTheme }: { visible: boolean; quranTheme: string }) => (
+      <MockText testID="audio" accessibilityHint={quranTheme}>
+        {visible ? "shown" : "hidden"}
+      </MockText>
     ),
   };
 });
@@ -177,7 +193,13 @@ jest.mock("@/components/quran/engine/settings/EngineSettingsSheet", () => {
     default: ({ open }: { open: boolean }) => (open ? <Text>{"engine settings"}</Text> : null),
   };
 });
-jest.mock("@/components/quran/DownloadBanner", () => ({ __esModule: true, default: () => null }));
+jest.mock("@/components/quran/DownloadBanner", () => {
+  const { Text: MockText } = jest.requireActual("react-native");
+  const { useThemeName } = jest.requireActual("tamagui");
+  // Names the scheme it is drawn in.
+  const MockBanner = () => <MockText testID="download-banner">{useThemeName()}</MockText>;
+  return { __esModule: true, default: MockBanner };
+});
 jest.mock("@/components/quran/DarkOfferBanner", () => ({ __esModule: true, default: () => null }));
 jest.mock("@/components/quran/TextSizeControl", () => ({ __esModule: true, default: () => null }));
 jest.mock("@/components/quran/HighlightLegend", () => ({ __esModule: true, default: () => null }));
@@ -226,6 +248,7 @@ const openReader = async (
 
 beforeEach(() => {
   mockEngineProps = null;
+  mockEnginePaper = QuranTheme.NEDAA_DARK;
   jest.clearAllMocks();
 });
 
@@ -383,6 +406,34 @@ describe("QuranScreen status bar text on a dark V4 pick", () => {
   it("dresses the ayah sheet in today's Sepia page with the engine off", async () => {
     await openReader(false, MushafVersion.V4);
     expect(screen.getByTestId("ayah-sheet-theme")).toHaveTextContent(QuranTheme.SEPIA);
+  });
+
+  it("dresses the audio control in the engine's Night page", async () => {
+    await openReader(true, MushafVersion.V4);
+    expect(screen.getByTestId("audio")).toHaveProp("accessibilityHint", QuranTheme.NEDAA_DARK);
+  });
+
+  // The engine is on but its pages are not in, so today's Sepia page shows.
+  it("follows today's Sepia page while the engine has no page to paint", async () => {
+    mockEnginePaper = null;
+    await openReader(true, MushafVersion.V4);
+    expect(statusBar()).toHaveProp("accessibilityHint", "dark");
+    expect(screen.getByTestId("ayah-sheet-theme")).toHaveTextContent(QuranTheme.SEPIA);
+    expect(screen.getByTestId("audio")).toHaveProp("accessibilityHint", QuranTheme.SEPIA);
+    expect(screen.getByTestId(QURAN_SCREEN_ID)).toHaveStyle({
+      backgroundColor: QURAN_THEME_COLORS[QuranTheme.SEPIA].background,
+    });
+  });
+
+  it("draws the top banners in the engine's Night on a light phone", async () => {
+    await openReader(true, MushafVersion.V4);
+    expect(screen.getByTestId("download-banner")).toHaveTextContent(AppMode.DARK);
+  });
+
+  it("leaves the top banners in the phone's scheme over today's page", async () => {
+    mockEnginePaper = null;
+    await openReader(true, MushafVersion.V4);
+    expect(screen.getByTestId("download-banner")).toHaveTextContent(AppMode.LIGHT);
   });
 
   it("paints the screen behind the page in the engine's Night", async () => {

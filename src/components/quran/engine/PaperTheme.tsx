@@ -15,3 +15,12 @@ export const PaperTheme = ({
   quranTheme: QuranThemeType;
   children: ReactNode;
 }) => <BrightnessTheme dark={isDarkPaper(quranTheme)}>{children}</BrightnessTheme>;
+
+/** The paper's scheme while the engine paints one; the phone's otherwise. */
+export const EnginePaperTheme = ({
+  paper,
+  children,
+}: {
+  paper: QuranThemeType | null;
+  children: ReactNode;
+}) => (paper === null ? children : <PaperTheme quranTheme={paper}>{children}</PaperTheme>);

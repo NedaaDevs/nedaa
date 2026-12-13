@@ -1,6 +1,7 @@
 import { QuranTheme, ReaderViewMode, ScrollDirection, type QuranThemeType } from "@/enums/quran";
 import { PageTone, ReaderAppearance, ReadingMode } from "@/enums/quranReader";
-import { derivePageTone, deriveReadingMode, legacyThemeForTone } from "@/utils/readerDerive";
+import { legacyThemeForTone } from "@/utils/engineTheme";
+import { derivePageTone, deriveReadingMode } from "@/utils/readerDerive";
 
 const legacyThemes = Object.values(QuranTheme);
 const themeCases = legacyThemes.flatMap((quranTheme) =>

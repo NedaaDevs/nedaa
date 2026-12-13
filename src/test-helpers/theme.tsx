@@ -7,7 +7,10 @@ import config from "../../tamagui.config";
 import { RTLContext } from "@/contexts/RTLContext";
 import { AppMode } from "@/enums/app";
 
-/** The app root's providers: a theme (light unless given), one direction, gesture root. */
+/** The two schemes the app's Tamagui config defines. */
+export type TestTheme = AppMode.LIGHT | AppMode.DARK;
+
+/** The app root's providers: a scheme (light unless given), direction. */
 export const ThemeProvider = ({
   children,
   isRTL = false,
@@ -15,7 +18,7 @@ export const ThemeProvider = ({
 }: {
   children: ReactNode;
   isRTL?: boolean;
-  theme?: AppMode;
+  theme?: TestTheme;
 }) => (
   <TamaguiProvider config={config} defaultTheme={theme}>
     <RTLContext value={{ isRTL, direction: isRTL ? "rtl" : "ltr" }}>
@@ -26,7 +29,7 @@ export const ThemeProvider = ({
 
 export const renderWithTheme = (
   ui: ReactElement,
-  { isRTL = false, theme = AppMode.LIGHT }: { isRTL?: boolean; theme?: AppMode } = {}
+  { isRTL = false, theme = AppMode.LIGHT }: { isRTL?: boolean; theme?: TestTheme } = {}
 ) =>
   render(ui, {
     wrapper: ({ children }) => (

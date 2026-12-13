@@ -27,7 +27,7 @@ import { usePreferencesStore } from "@/stores/preferences";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
 import { holdHydration } from "@/test-helpers/hydration";
-import { renderWithTheme } from "@/test-helpers/theme";
+import { renderWithTheme, type TestTheme } from "@/test-helpers/theme";
 import config from "../../../../../tamagui.config";
 import { TAP_SETTLE_MS } from "@/utils/readerGestures";
 
@@ -135,7 +135,7 @@ const layOutFrame = async (size = PHONE) => {
   await fireEvent(frame, "layout", { nativeEvent: { layout: { x: 0, y: 0, ...size } } });
 };
 
-const renderLaidOut = async (ui: ReactElement, theme = AppMode.LIGHT) => {
+const renderLaidOut = async (ui: ReactElement, theme: TestTheme = AppMode.LIGHT) => {
   const view = await renderWithTheme(ui, { theme });
   await layOutFrame();
   return view;
@@ -289,7 +289,7 @@ describe("EngineReader", () => {
   });
 
   // The phone's scheme against a picked page colour: the bars follow the page.
-  const BAR_SCHEMES: [AppMode, QuranThemeType, AppMode.LIGHT | AppMode.DARK][] = [
+  const BAR_SCHEMES: [TestTheme, QuranThemeType, TestTheme][] = [
     [AppMode.DARK, QuranTheme.NEDAA_LIGHT, AppMode.LIGHT],
     [AppMode.DARK, QuranTheme.LIGHT, AppMode.LIGHT],
     [AppMode.DARK, QuranTheme.SEPIA, AppMode.LIGHT],
@@ -320,6 +320,50 @@ describe("EngineReader", () => {
       expect(titleColor(FULL_CHROME_PART.TITLE)).toBe(fg);
     }
   );
+
+  // Before the pages are in, the download banner sits over the text page.
+  it("draws the text page's download banner in the page's scheme", async () => {
+    useQuranStore.setState({ quranTheme: QuranTheme.NEDAA_DARK, quranThemeOverride: true });
+    const noteColor = async (phone: TestTheme) => {
+      await renderLaidOut(readerAt(7, true, MushafVersion.V1, true), phone);
+      const note = screen.getByText(i18n.t("quran.engine.notDownloaded"));
+      const color = StyleSheet.flatten(note.props.style).color;
+      await screen.unmount();
+      return color;
+    };
+
+    expect(await noteColor(AppMode.LIGHT)).toBe(await noteColor(AppMode.DARK));
+  });
+
+  it("tells the screen the paper it paints, and none while today's pages show", async () => {
+    useQuranStore.setState({ quranTheme: QuranTheme.NEDAA_DARK, quranThemeOverride: true });
+    const onPaperChange = jest.fn();
+    const at = (status: DownloadStatus) => {
+      mockState.status = status;
+      return (
+        <EngineReader
+          enabled
+          currentPage={7}
+          version={MushafVersion.V4}
+          fontSize={24}
+          legacyInstalled
+          onPageChange={onPageChange}
+          onTap={onTap}
+          chrome={{ onBack: jest.fn(), tray: {}, onPaperChange }}>
+          <Text>{"today's reader"}</Text>
+        </EngineReader>
+      );
+    };
+
+    await renderLaidOut(at(DownloadStatus.IDLE));
+    expect(onPaperChange).toHaveBeenLastCalledWith(null);
+
+    await screen.rerender(at(DownloadStatus.COMPLETE));
+    expect(onPaperChange).toHaveBeenLastCalledWith(QuranTheme.NEDAA_DARK);
+
+    await screen.unmount();
+    expect(onPaperChange).toHaveBeenLastCalledWith(null);
+  });
 
   it("opens the page picked in Go to", async () => {
     mockState.status = DownloadStatus.COMPLETE;

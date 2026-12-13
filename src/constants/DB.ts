@@ -54,6 +54,8 @@ export const ALARM_GUIDE_STORE_KEY = "alarm-guide-storage" as const;
 // Emergency quiet's monthly allowance and uses, in the shared kv-store file.
 export const EMERGENCY_QUIET_STORE_KEY = "emergency-quiet-storage" as const;
 
+// Today's reader settings, as 2.x saved them, in the shared kv-store file.
+export const QURAN_STORE_KEY = "quran-storage" as const;
 // The engine reader's settings, in the shared kv-store file.
 export const QURAN_READER_STORE_KEY = "quran-reader" as const;
 

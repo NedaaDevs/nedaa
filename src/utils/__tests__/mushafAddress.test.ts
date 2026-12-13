@@ -18,6 +18,7 @@ import { useHighlightStore } from "@/stores/quranHighlights";
 import { useQuranRemindersStore } from "@/stores/quranReminders";
 import { QURAN_LISTEN_MODE } from "@/types/quran-audio";
 import { memoryKv } from "@/test-helpers/memoryKvStore";
+import { QURAN_STORE_KEY } from "@/constants/DB";
 import { TOTAL_PAGES } from "@/constants/Quran";
 import {
   type EngineAtlasJson,
@@ -124,7 +125,7 @@ const seed2x = () => {
     "quran-highlights",
     envelope({ highlights: HIGHLIGHTS_2X, labels: { red: "Review" } })
   );
-  memoryKv.set("quran-storage", envelope(READER_2X));
+  memoryKv.set(QURAN_STORE_KEY, envelope(READER_2X));
   memoryKv.set("quran-audio-storage", envelope(AUDIO_2X));
   memoryKv.set("quran-reminders-storage", envelope(REMINDERS_2X));
 };

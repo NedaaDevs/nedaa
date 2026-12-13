@@ -12,6 +12,7 @@ import {
   QURAN_LIBRARY_TAB,
   clampAutoScrollSpeed,
 } from "@/constants/Quran";
+import { QURAN_STORE_KEY } from "@/constants/DB";
 import {
   DownloadStatus,
   MushafVersion,
@@ -245,7 +246,7 @@ export const useQuranStore = create<QuranState>()(
         })),
     }),
     {
-      name: "quran-storage",
+      name: QURAN_STORE_KEY,
       storage: createJSONStorage(() => Storage),
       partialize: (state) => ({
         currentPage: state.currentPage,

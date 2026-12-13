@@ -97,6 +97,16 @@ describe("SimpleChrome", () => {
     }
   });
 
+  // The bars run to the screen's edges, so no corner is rounded.
+  it("draws its bars square, edge to edge", async () => {
+    await renderWithTheme(chromeWith());
+
+    for (const part of [SIMPLE_CHROME_PART.TOP_BAR, SIMPLE_CHROME_PART.BOTTOM_BAR]) {
+      const style = StyleSheet.flatten(screen.getByTestId(part).props.style) ?? {};
+      expect(style.borderRadius ?? 0).toBe(0);
+    }
+  });
+
   it("tells the screen its bars show, and that it left", async () => {
     const chromeActions = actions();
     const { unmount } = await renderWithTheme(chromeWith(chromeActions));

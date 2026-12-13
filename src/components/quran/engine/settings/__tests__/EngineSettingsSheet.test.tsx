@@ -12,7 +12,7 @@ import { PageTone, ReaderView } from "@/enums/quranReader";
 import i18n from "@/localization/i18n";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
-import { renderWithTheme } from "@/test-helpers/theme";
+import { renderWithTheme, type TestTheme } from "@/test-helpers/theme";
 
 jest.mock(
   "expo-sqlite/kv-store",
@@ -57,8 +57,8 @@ beforeEach(() => {
   });
 });
 
-// The phone's scheme against the page's colour: the sheet's text follows the page.
-const PAGE_SCHEMES: [AppMode, QuranThemeType, boolean, AppMode.LIGHT | AppMode.DARK][] = [
+// The phone's scheme against the page's colour: the text follows the page.
+const PAGE_SCHEMES: [TestTheme, QuranThemeType, boolean, TestTheme][] = [
   [AppMode.DARK, QuranTheme.NEDAA_LIGHT, true, AppMode.LIGHT],
   [AppMode.DARK, QuranTheme.LIGHT, true, AppMode.LIGHT],
   [AppMode.DARK, QuranTheme.SEPIA, true, AppMode.LIGHT],
@@ -81,7 +81,7 @@ describe("EngineSettingsSheet text over its page", () => {
 });
 
 describe("EngineSettingsSheet", () => {
-  // The sheet belongs to the engine reader; today's reader comes back without it.
+  // The sheet is the engine reader's; today's reader comes back without it.
   it("closes when its switch turns the engine reader off", async () => {
     useQuranReaderStore.setState({ engineEnabled: true });
     const onClose = jest.fn();
@@ -94,7 +94,7 @@ describe("EngineSettingsSheet", () => {
     );
 
     expect(useQuranReaderStore.getState().engineEnabled).toBe(false);
-    expect(onClose).toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("lists Reader view, then Page, then Reading, under the sheet's title", async () => {

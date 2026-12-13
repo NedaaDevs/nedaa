@@ -114,22 +114,36 @@ describe("the reader's page settings over 2.x values", () => {
     expect(result.current.tone).toBe(PageTone.WHITE);
   });
 
-  it("writes the reading choice where today's reader reads it", async () => {
-    saved2x({ scrollDirection: ScrollDirection.VERTICAL });
-    const { result } = await renderHook(() => useReaderPage());
+  // 2.x values before the press: Text keeps the direction it was saved with.
+  const FROM = [
+    ["Pages", ReaderViewMode.MADINAH, ScrollDirection.HORIZONTAL],
+    ["Continuous", ReaderViewMode.MADINAH, ScrollDirection.VERTICAL],
+    ["Text over pages", ReaderViewMode.TEXT, ScrollDirection.HORIZONTAL],
+    ["Text over continuous", ReaderViewMode.TEXT, ScrollDirection.VERTICAL],
+  ] as const;
+  // What today's reader finds saved after each press.
+  const TO = [
+    [ReadingMode.PAGES, ReaderViewMode.MADINAH, ScrollDirection.HORIZONTAL],
+    [ReadingMode.CONTINUOUS, ReaderViewMode.MADINAH, ScrollDirection.VERTICAL],
+    [ReadingMode.TEXT, ReaderViewMode.TEXT, null],
+  ] as const;
 
-    await act(() => result.current.setReadingMode(ReadingMode.TEXT));
-    expect(legacy()).toMatchObject({
-      readerMode: ReaderViewMode.TEXT,
-      scrollDirection: ScrollDirection.VERTICAL,
-    });
+  it.each(FROM.flatMap((from) => TO.map((to) => [from[0], to[0], from, to] as const)))(
+    "moves from %s to %s, saved where today's reader reads it",
+    async (_from, _to, [, readerMode, scrollDirection], [next, savedMode, savedDirection]) => {
+      saved2x({ readerMode, scrollDirection });
+      const { result } = await renderHook(() => useReaderPage());
 
-    await act(() => result.current.setReadingMode(ReadingMode.PAGES));
-    expect(legacy()).toMatchObject({
-      readerMode: ReaderViewMode.MADINAH,
-      scrollDirection: ScrollDirection.VERTICAL,
-    });
-  });
+      await act(() => result.current.setReadingMode(next));
+
+      expect(result.current.readingMode).toBe(next);
+      expect(legacy()).toMatchObject({
+        readerMode: savedMode,
+        // Text leaves the saved direction for the way back.
+        scrollDirection: savedDirection ?? scrollDirection,
+      });
+    }
+  );
 });
 
 // What each reader paints: the new reader's theme, and today's resolved one.

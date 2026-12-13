@@ -132,6 +132,14 @@ const EngineReaderBody = ({
   useEffect(() => reportAsking(asksView), [asksView]);
   useEffect(() => () => reportAsking(null), []);
   const { tone, scheme, theme: quranTheme } = reading;
+  // The screen dresses what lies around the page in the paper painted here.
+  const paints = surface === ReaderSurface.ENGINE || surface === ReaderSurface.ENGINE_TEXT;
+  const paper = paints ? quranTheme : null;
+  const reportPaper = useEffectEvent((value: QuranThemeType | null) =>
+    chrome?.onPaperChange?.(value)
+  );
+  useEffect(() => reportPaper(paper), [paper]);
+  useEffect(() => () => reportPaper(null), []);
   const colors = useMemo(() => engineThemeFor({ tone, scheme }), [tone, scheme]);
   const ornaments = useEngineOrnaments(installed);
   const dress = useMemo(
@@ -264,7 +272,7 @@ const EngineReaderBody = ({
   if (surface === ReaderSurface.ENGINE_TEXT) {
     return (
       <VStack flex={1}>
-        {banner}
+        <PaperTheme quranTheme={quranTheme}>{banner}</PaperTheme>
         {textPage(onTap)}
       </VStack>
     );
