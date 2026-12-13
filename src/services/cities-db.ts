@@ -37,6 +37,7 @@ import { boundingBoxFor, longitudeRanges, type BoundingBox } from "@/utils/citie
 import { calculateDistance } from "@/utils/location";
 import { AppLogger } from "@/utils/appLogger";
 import { writeFileSync } from "@/utils/writeFileSync";
+import { createUnclosedConnections } from "@/utils/closeDatabase";
 
 const log = AppLogger.create("location");
 
@@ -152,6 +153,11 @@ const detachCitiesDb = (): Promise<SQLite.SQLiteDatabase> | null => {
   return previous;
 };
 
+// Detached connections whose close did not happen; each later invalidate
+// closes them first. The seed's are kept apart: its file is never replaced.
+const unclosed = createUnclosedConnections("CitiesDB.close");
+const unclosedSeeds = createUnclosedConnections("CitiesDB.seedClose");
+
 /**
  * Drops the open connection and resolves true once the files are safe to replace.
  * Callers that delete or overwrite the database must await this and honour `false`:
@@ -161,23 +167,15 @@ export const invalidateCitiesDb = async (): Promise<boolean> => {
   const seed = seedPromise;
   seedPromise = null;
   // The seed file stays in place, so its close never blocks a replacement.
-  if (seed) void seed.then((db) => db.closeAsync()).catch(() => undefined);
+  void (seed ?? Promise.resolve(null)).catch(() => null).then((db) => unclosedSeeds.closeAll(db));
   const previous = detachCitiesDb();
-  if (!previous) return true;
-  let db: SQLite.SQLiteDatabase;
+  let db: SQLite.SQLiteDatabase | null = null;
   try {
-    db = await previous;
+    db = previous ? await previous : null;
   } catch {
     // The open itself failed, so nothing holds the file.
-    return true;
   }
-  try {
-    await db.closeAsync();
-    return true;
-  } catch (error) {
-    log.e("CitiesDB", "closeAsync failed — file replacement unsafe", error as Error);
-    return false;
-  }
+  return unclosed.closeAll(db);
 };
 
 const openDatabase = (): Promise<SQLite.SQLiteDatabase> => {

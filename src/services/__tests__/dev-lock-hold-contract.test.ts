@@ -3,7 +3,7 @@ import { Platform } from "react-native";
 import { LOCK_HOLD_MAX_SECONDS } from "@/constants/DevLockHold";
 import { PlatformType } from "@/enums/app";
 
-type Runner = (seconds: number) => Promise<void>;
+type Runner = (seconds: number) => Promise<unknown>;
 
 const mockExec = jest.fn<Promise<void>, [string]>(() => Promise.resolve());
 jest.mock("@/services/db", () => ({
@@ -14,7 +14,9 @@ jest.mock("@/services/db", () => ({
   },
 }));
 
-const nativeHold = jest.fn<Promise<void>, [number]>(() => Promise.resolve());
+const nativeHold = jest.fn<Promise<{ cutShort: boolean }>, [number]>(() =>
+  Promise.resolve({ cutShort: false })
+);
 
 /** Both runners, the alarm one over a native module that has the debug hold. */
 const loadRunners = (): Record<"alarm" | "prayer", Runner> => {

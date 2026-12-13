@@ -5,7 +5,7 @@ import { ATHKAR_COMPLETED_DAYS_TABLE, ATHKAR_DAILY_ITEMS_TABLE } from "@/constan
 // ─────────────────────────────────────────────────────────────────────────────
 // Fake SQLite driver that enforces the real expo-sqlite invariants the fix
 // relies on:
-//   1. withExclusiveTransactionAsync serializes — re-entering it while one is
+//   1. withTransactionAsync serializes — re-entering it while one is
 //      open throws the same "cannot start a transaction within a transaction"
 //      shape that produced the production crash.
 //   2. INSERT OR IGNORE is idempotent on the PK we use (date, thikr_id).
@@ -24,28 +24,30 @@ class FakeDb {
   dailyItems = new Map<string, Row>();
   // Completed-days keyed by date.
   completedDays = new Set<number>();
-  // Tracks whether an exclusive txn is open right now — used to detect
+  // Tracks whether a transaction is open right now — used to detect
   // "transaction within a transaction" the same way real SQLite does.
-  private inExclusiveTxn = false;
-  // Peak concurrency observed inside withExclusiveTransactionAsync. Must be 1.
-  exclusivePeak = 0;
+  inTransaction = false;
   // Records every error thrown inside the driver so tests can assert "no
   // errors were swallowed by the production catch block".
   driverErrors: Error[] = [];
 
-  async withExclusiveTransactionAsync(task: (txn: FakeTxn) => Promise<void>): Promise<void> {
-    if (this.inExclusiveTxn) {
+  // Statements run on the connection itself, as in withTransactionAsync.
+  private statements = new FakeTxn(this);
+  getFirstAsync = <T>(sql: string, params: unknown[]) =>
+    this.statements.getFirstAsync<T>(sql, params);
+  runAsync = (sql: string, params: unknown[]) => this.statements.runAsync(sql, params);
+
+  async withTransactionAsync(task: () => Promise<void>): Promise<void> {
+    if (this.inTransaction) {
       const err = new Error("cannot start a transaction within a transaction");
       this.driverErrors.push(err);
       throw err;
     }
-    this.inExclusiveTxn = true;
-    this.exclusivePeak = Math.max(this.exclusivePeak, 1);
+    this.inTransaction = true;
     try {
-      const txn = new FakeTxn(this);
-      await task(txn);
+      await task();
     } finally {
-      this.inExclusiveTxn = false;
+      this.inTransaction = false;
     }
   }
 }
@@ -53,7 +55,16 @@ class FakeDb {
 class FakeTxn {
   constructor(private db: FakeDb) {}
 
+  // The guard and the inserts must share one transaction.
+  private requireTransaction(sql: string) {
+    if (this.db.inTransaction) return;
+    const err = new Error(`statement outside a transaction: ${sql}`);
+    this.db.driverErrors.push(err);
+    throw err;
+  }
+
   async getFirstAsync<T>(sql: string, params: unknown[]): Promise<T | null> {
+    this.requireTransaction(sql);
     const trimmed = sql.replace(/\s+/g, " ").trim();
     if (trimmed.includes(`COUNT(*)`) && trimmed.includes(ATHKAR_DAILY_ITEMS_TABLE)) {
       const date = params[0] as number;
@@ -65,6 +76,7 @@ class FakeTxn {
   }
 
   async runAsync(sql: string, params: unknown[]): Promise<void> {
+    this.requireTransaction(sql);
     const trimmed = sql.replace(/\s+/g, " ").trim();
     if (trimmed.startsWith(`INSERT OR IGNORE INTO ${ATHKAR_DAILY_ITEMS_TABLE}`)) {
       const [date, thikr_id, total_count] = params as [number, string, number];
@@ -216,7 +228,7 @@ describe("initializeDailyItemsCore (extracted core of athkar daily init)", () =>
   test("returns false (does not throw) when the driver fails inside the txn", async () => {
     // Simulate a transient driver failure: throw from inside the txn body.
     const failingDb = {
-      withExclusiveTransactionAsync: async () => {
+      withTransactionAsync: async () => {
         throw new Error("database is locked");
       },
     };
@@ -236,7 +248,7 @@ describe("initializeDailyItemsCore (extracted core of athkar daily init)", () =>
 
   test("concurrent callers via asyncLock: no nested-transaction error, exactly 44 rows", async () => {
     // This is the production scenario: 10 callers fire near-simultaneously.
-    // The fake driver throws if a second exclusive txn opens while one is
+    // The fake driver throws if a second transaction opens while one is
     // active — same shape as the real SQLite error. The asyncLock wrapper
     // must keep that from ever happening.
     const db = new FakeDb();
@@ -251,7 +263,6 @@ describe("initializeDailyItemsCore (extracted core of athkar daily init)", () =>
 
     expect(results.every((r) => r === true)).toBe(true);
     expect(countRowsForDate(db, date)).toBe(44);
-    expect(db.exclusivePeak).toBe(1);
     expect(db.driverErrors).toEqual([]);
   });
 

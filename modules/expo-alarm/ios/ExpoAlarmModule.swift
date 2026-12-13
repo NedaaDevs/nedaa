@@ -64,9 +64,14 @@ public class ExpoAlarmModule: Module {
     public func definition() -> ModuleDefinition {
         Name("ExpoAlarm")
 
-        Events("onPlaybackFinished")
+        Events("onPlaybackFinished", "onBackgroundTimeExpiring")
 
-        OnCreate {
+        OnDestroy {
+            // Ids that a reloaded JS began would otherwise hold the task.
+            BackgroundWorkRegistry.endAll()
+        }
+
+        OnCreate { [self] in
             // Legacy entries are keyed "friday" but fired alarms look up "jummah"; rename,
             // keeping an existing "jummah" entry if both are present. Idempotent per launch.
             // TODO(jummah-migration): remove once the installed base has updated past 2.10.
@@ -76,6 +81,11 @@ public class ExpoAlarmModule: Module {
                     defaults.set(legacy, forKey: "alarm_settings_jummah")
                 }
                 defaults.removeObject(forKey: "alarm_settings_friday")
+            }
+
+            // JS stops its App Group database work as background time runs out.
+            AppGroupBackgroundTime.shared.setOnExpire { [weak self] in
+                self?.sendEvent("onBackgroundTimeExpiring", [:])
             }
 
             AlarmObserver.startObserving()
@@ -397,15 +407,25 @@ public class ExpoAlarmModule: Module {
             AlarmDatabase.shared.getCompletedAlarmIds()
         }
 
-        // Resolves once the lock is released; holds no background task assertion.
+        // Resolves once the lock is released; `cutShort` is true when it rolled
+        // back early because background time ran out.
         AsyncFunction("debugHoldAlarmDbWriteLock") { (seconds: Double, promise: Promise) in
-            AlarmDatabase.shared.debugHoldWriteLock(seconds: seconds) { error in
+            AlarmDatabase.shared.debugHoldWriteLock(seconds: seconds) { error, cutShort in
                 if let error {
                     promise.reject("ERR_LOCK_HOLD", error)
                 } else {
-                    promise.resolve(nil)
+                    promise.resolve(["cutShort": cutShort])
                 }
             }
+        }
+
+        // Background time around JS work on App Group databases.
+        Function("beginBackgroundWork") { (name: String) -> Int in
+            BackgroundWorkRegistry.begin(name: name)
+        }
+
+        Function("endBackgroundWork") { (id: Int) in
+            BackgroundWorkRegistry.end(id: id)
         }
 
         Function("deleteAlarmFromDB") { (id: String) -> Bool in
@@ -509,7 +529,6 @@ public class ExpoAlarmModule: Module {
 
         AsyncFunction("clearPendingChallenge") { () -> Bool in
             AlarmDatabase.shared.clearPendingChallenge()
-            return true
         }
 
         AsyncFunction("clearCompletedChallenges") { () -> Bool in

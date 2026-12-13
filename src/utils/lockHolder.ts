@@ -16,19 +16,28 @@ export type LockHoldState =
       error: string | null;
       /** The rollback failed, so the lock stays held until the app relaunches. */
       stuck: boolean;
+      /** The hold ended before its time so the app could be suspended. */
+      cutShort: boolean;
     };
+
+/** How a hold ended: `cutShort` when it rolled back early for suspension. */
+export type LockHoldEnd = { cutShort: boolean };
 
 /** A runner's failure that leaves its lock held: the rollback did not run. */
 export class LockHoldStuckError extends Error {
-  constructor(cause: unknown) {
+  /** How the hold ended before its rollback failed. */
+  readonly end: LockHoldEnd;
+
+  constructor(cause: unknown, end: LockHoldEnd = { cutShort: false }) {
     const reason = cause instanceof Error ? cause.message : String(cause);
     super(`rollback failed: ${reason}`, { cause });
     this.name = "LockHoldStuckError";
+    this.end = end;
   }
 }
 
 /** Holds the lock for `seconds` and settles once it is released. */
-export type LockHoldRunner = (seconds: number) => Promise<void>;
+export type LockHoldRunner = (seconds: number) => Promise<LockHoldEnd>;
 
 export type LockHolder = {
   getState: () => LockHoldState;
@@ -58,14 +67,26 @@ export const createLockHolder = (
     const since = now();
     set({ status: LOCK_HOLD_STATUS.HOLDING, action, since });
     let error: string | null = null;
+    let cutShort = false;
     try {
-      await runners[action](seconds);
+      ({ cutShort } = await runners[action](seconds));
     } catch (caught) {
       error = caught instanceof Error ? caught.message : String(caught);
-      if (caught instanceof LockHoldStuckError) stuck.add(action);
+      if (caught instanceof LockHoldStuckError) {
+        stuck.add(action);
+        ({ cutShort } = caught.end);
+      }
     }
     const isStuck = stuck.has(action);
-    set({ status: LOCK_HOLD_STATUS.RELEASED, action, since, at: now(), error, stuck: isStuck });
+    set({
+      status: LOCK_HOLD_STATUS.RELEASED,
+      action,
+      since,
+      at: now(),
+      error,
+      stuck: isStuck,
+      cutShort,
+    });
     return true;
   };
 
@@ -110,7 +131,10 @@ export const describeLockHoldState = (state: LockHoldState): string => {
           `relaunch the app; ${WRITES_LOST}`
         );
       }
-      const released = `${LOCK_HOLD_ACTION_NAME[state.action]} released at ${clockOf(state.at)}`;
+      const name = LOCK_HOLD_ACTION_NAME[state.action];
+      const released = state.cutShort
+        ? `${name} released early at ${clockOf(state.at)}, before suspension`
+        : `${name} released at ${clockOf(state.at)}`;
       return state.error === null ? released : `${released} (failed: ${state.error})`;
     }
     default: {

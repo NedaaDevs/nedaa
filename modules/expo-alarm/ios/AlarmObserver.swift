@@ -52,6 +52,9 @@ import AppIntents
 
                 plog.observer("Observer started, keepAlive=\(AlarmAudioManager.shared.isKeepAliveRunning())")
 
+                // Each AlarmDatabase call holds background time for itself. A
+                // hold across this update would span AlarmKit and main-actor
+                // awaits, which an expiry blocking main can never see released.
                 for await alarms in AlarmManager.shared.alarmUpdates {
                     let currentAlarms = Dictionary(uniqueKeysWithValues: alarms.map { ($0.id, $0.state) })
 
