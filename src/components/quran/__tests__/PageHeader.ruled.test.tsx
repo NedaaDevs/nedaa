@@ -81,7 +81,7 @@ const THEMES = [
   { name: "sepia", theme: QuranTheme.SEPIA, ink: "#2C1810", rule: "#B1933F" },
   { name: "dark", theme: QuranTheme.DARK, ink: "#E4E6EA", rule: "#8A7438" },
   { name: "Nedaa light", theme: QuranTheme.NEDAA_LIGHT, ink: "#1C1C1C", rule: "#1C5D7D" },
-  { name: "Nedaa Night", theme: QuranTheme.NEDAA_DARK, ink: "#DEDFE1", rule: "#C9A84B" },
+  { name: "Nedaa Night", theme: QuranTheme.NEDAA_DARK, ink: "#DEDFE1", rule: "#7BA6C2" },
 ] as const;
 
 const STATES = WINDOWS.flatMap((w) =>
