@@ -1,10 +1,12 @@
 import { act, screen, userEvent } from "@testing-library/react-native";
-import { Text } from "react-native";
+import { StyleSheet, Text } from "react-native";
+
+import config from "../../../../../tamagui.config";
 
 import ViewChooser from "@/components/quran/engine/ViewChooser";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
-import { MushafVersion, QuranTheme } from "@/enums/quran";
-import { TextSize } from "@/enums/app";
+import { MushafVersion, QuranTheme, type QuranThemeType } from "@/enums/quran";
+import { AppMode, TextSize } from "@/enums/app";
 import { ReaderView } from "@/enums/quranReader";
 import { useReaderView } from "@/hooks/useReaderView";
 import { useScreenReader } from "@/hooks/useScreenReader";
@@ -52,9 +54,9 @@ const Reader = () => {
   );
 };
 
-const openReader = async () => {
+const openReader = async (theme = AppMode.LIGHT) => {
   await act(() => useQuranReaderStore.persist.rehydrate());
-  return renderWithTheme(<Reader />);
+  return renderWithTheme(<Reader />, { theme });
 };
 
 beforeEach(() => {
@@ -104,6 +106,29 @@ describe("ViewChooser", () => {
 
     expect(selected(t("quran.reader.view.simple"))).toBe(true);
     expect(screen.getByTestId(SHOWN)).toHaveTextContent(ReaderView.SIMPLE);
+  });
+
+  it("holds its suggestion while open, though the phone's text size changes", async () => {
+    await openReader();
+
+    mockFontScale = 1.3;
+    await screen.rerender(<Reader />);
+
+    expect(selected(t("quran.reader.view.full"))).toBe(true);
+    expect(radio(t("quran.reader.view.full"))).toHaveTextContent(
+      new RegExp(t("quran.reader.view.suggested"))
+    );
+  });
+
+  it.each<[AppMode, QuranThemeType, AppMode.LIGHT | AppMode.DARK]>([
+    [AppMode.DARK, QuranTheme.SEPIA, AppMode.LIGHT],
+    [AppMode.LIGHT, QuranTheme.NEDAA_DARK, AppMode.DARK],
+  ])("on a %s phone with %s paper reads in the %s scheme", async (phone, quranTheme, expected) => {
+    useQuranStore.setState({ quranTheme, quranThemeOverride: true });
+    await openReader(phone);
+
+    const title = screen.getByRole("header", { name: t("quran.reader.view.title") });
+    expect(StyleSheet.flatten(title.props.style).color).toBe(config.themes[expected].fg.val);
   });
 
   it("tries a pick on the reader behind it before it is kept", async () => {

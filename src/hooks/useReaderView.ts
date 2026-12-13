@@ -17,8 +17,14 @@ export const useReaderView = () => {
   const screenReader = useScreenReader();
   const appTextSize = usePreferencesStore((s) => s.textSize);
   const [picked, setPicked] = useState<ReaderView | null>(null);
+  const [held, setHeld] = useState<ReaderView | null>(null);
 
-  const suggested = suggestReaderView({ fontScale, screenReader, appTextSize });
+  const choosing = hydrated && stored === null;
+  const live = suggestReaderView({ fontScale, screenReader, appTextSize });
+  // Once the chooser is open its suggestion holds, so a text size change
+  // never moves the selection under the reader's finger.
+  if (choosing && held === null) setHeld(live);
+  const suggested = held ?? live;
   // The chooser's selection, shown on the reader behind it until kept.
   const selected = picked ?? suggested;
   return {
@@ -30,7 +36,7 @@ export const useReaderView = () => {
     largeText: isLargeText({ fontScale, appTextSize }),
     suggested,
     selected,
-    choosing: hydrated && stored === null,
+    choosing,
     pick: setPicked,
     keep: () => setView(selected),
   };

@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 
+import { PaperTheme } from "@/components/quran/engine/PaperTheme";
 import EngineDevSection from "@/components/quran/engine/settings/EngineDevSection";
 import PageColourRow from "@/components/quran/engine/settings/PageColourRow";
 import ReaderViewRow from "@/components/quran/engine/settings/ReaderViewRow";
@@ -13,29 +14,35 @@ import { useReaderPage } from "@/hooks/useReaderPage";
 
 type EngineSettingsSheetProps = { open: boolean; onClose: () => void };
 
+// Reads its colours inside the page's theme; the sheet closes with the engine.
+const SheetDevSection = ({ onClose }: { onClose: () => void }) => (
+  <EngineDevSection chrome={useQuranChromeColors()} onSwitchedOff={onClose} />
+);
+
 /** The new reader's settings: its view, the page, then how it reads. */
 const EngineSettingsSheet = ({ open, onClose }: EngineSettingsSheetProps) => {
   const { t } = useTranslation();
-  // The sheet wears the page it changes.
+  // The sheet wears the page it changes, its text included.
   const quranTheme = useReaderPage().theme;
-  const chrome = useQuranChromeColors();
   return (
     <ReaderBottomSheet open={open} onClose={onClose} quranTheme={quranTheme} name="settings">
-      <VStack gap="$5" paddingTop="$2">
-        <Text size="lg" fontWeight="700" color="$fg" accessibilityRole="header">
-          {t("quran.settings.title")}
-        </Text>
-        <Section title={t("quran.reader.view.title")}>
-          <ReaderViewRow />
-        </Section>
-        <Section title={t("quran.display.page")}>
-          <PageColourRow />
-        </Section>
-        <Section title={t("quran.display.reading")}>
-          <ReadingRow />
-        </Section>
-        {__DEV__ ? <EngineDevSection chrome={chrome} /> : null}
-      </VStack>
+      <PaperTheme quranTheme={quranTheme}>
+        <VStack gap="$5" paddingTop="$2">
+          <Text size="lg" fontWeight="700" color="$fg" accessibilityRole="header">
+            {t("quran.settings.title")}
+          </Text>
+          <Section title={t("quran.reader.view.title")}>
+            <ReaderViewRow />
+          </Section>
+          <Section title={t("quran.display.page")}>
+            <PageColourRow />
+          </Section>
+          <Section title={t("quran.display.reading")}>
+            <ReadingRow />
+          </Section>
+          {__DEV__ ? <SheetDevSection onClose={onClose} /> : null}
+        </VStack>
+      </PaperTheme>
     </ReaderBottomSheet>
   );
 };
