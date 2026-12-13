@@ -309,7 +309,7 @@ describe("FullChrome bars", () => {
       expect(veil.props.pointerEvents).toBe("none");
       const fade = screen.getByTestId(FULL_CHROME_PART.TOP_FADE);
       const { experimental_backgroundImage: image } = StyleSheet.flatten(fade.props.style);
-      expect(String(image)).toContain(paper);
+      expect(image).toBe(`linear-gradient(180deg, ${paper}, ${paper}00)`);
       expect(fade.props.pointerEvents).toBe("none");
     }
   );

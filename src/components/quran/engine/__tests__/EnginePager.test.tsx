@@ -1,8 +1,9 @@
-import { act, screen, waitFor, within } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { useState, type ComponentProps } from "react";
 import { StyleSheet } from "react-native";
 
 import { ENGINE_PAGE_WINDOW } from "@/components/quran/engine/EnginePage";
+import { ENGINE_MARGIN_TAP } from "@/components/quran/engine/EnginePageMarginTap";
 import { ENGINE_PAGE_SCROLLER } from "@/components/quran/engine/EnginePageScroller";
 import EnginePager, { ENGINE_PAGER_PART } from "@/components/quran/engine/EnginePager";
 import { MushafVersion, SpreadPreference } from "@/enums/quran";
@@ -485,6 +486,16 @@ describe("EnginePager taps", () => {
     await renderWithTheme(<EnginePager {...pagerProps({ onTap })} />);
     const view = screen.getByTestId("qvp-page-view");
     await act(async () => view.props.onDecorationTap({}));
+    expect(onTap).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes a tap on the names pinned above a scrolling spread", async () => {
+    const onTap = jest.fn();
+    const frame = IPAD_LANDSCAPE;
+    const props = { page: 41, frame, layout: layoutOf(frame), pageSize: EnginePageSize.LARGER };
+    await renderWithTheme(<EnginePager {...pagerProps({ ...props, onTap })} />);
+    expect(screen.getAllByTestId(ENGINE_PAGE_SCROLLER)).toHaveLength(1);
+    await fireEvent.press(screen.getAllByTestId(ENGINE_MARGIN_TAP.HEAD)[0]);
     expect(onTap).toHaveBeenCalledTimes(1);
   });
 });

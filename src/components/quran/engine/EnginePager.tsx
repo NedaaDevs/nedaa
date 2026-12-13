@@ -209,6 +209,7 @@ const EnginePager = ({
                       version={look.version}
                       quranTheme={quranTheme}
                       width={box.w}
+                      onTap={current ? onTap : undefined}
                     />
                   ))}
                 </View>
