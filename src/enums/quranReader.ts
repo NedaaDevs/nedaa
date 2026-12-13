@@ -39,6 +39,23 @@ export const PageTone = {
 // eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
 export type PageTone = (typeof PageTone)[keyof typeof PageTone];
 
+// The reader's Appearance; Auto follows the app's scheme, pinned or not.
+export const ReaderAppearance = {
+  AUTO: "auto",
+  LIGHT: "light",
+  DARK: "dark",
+} as const;
+// eslint-disable-next-line @typescript-eslint/no-redeclare -- value and type
+export type ReaderAppearance = (typeof ReaderAppearance)[keyof typeof ReaderAppearance];
+
+export const ReadingMode = {
+  PAGES: "pages",
+  CONTINUOUS: "continuous",
+  TEXT: "text",
+} as const;
+// eslint-disable-next-line @typescript-eslint/no-redeclare -- value and type
+export type ReadingMode = (typeof ReadingMode)[keyof typeof ReadingMode];
+
 export const EngineScheme = {
   LIGHT: "light",
   DARK: "dark",

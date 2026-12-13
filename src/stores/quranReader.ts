@@ -3,7 +3,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 import { QURAN_READER_STORE_KEY } from "@/constants/DB";
-import type { EnginePageSize } from "@/enums/quranReader";
+import type { EnginePageSize, PageTone } from "@/enums/quranReader";
 import { AppLogger } from "@/utils/appLogger";
 import { reportFailedRead } from "@/utils/persistRead";
 
@@ -16,6 +16,9 @@ type QuranReaderState = {
   // The page size the reader picked on a large screen; null until they pick.
   pageSize: EnginePageSize | null;
   setPageSize: (size: EnginePageSize) => void;
+  // The light page colour the reader picked; null derives it from 2.x values.
+  pageTone: PageTone | null;
+  setPageTone: (tone: PageTone) => void;
 };
 
 // Settings of the engine reader, apart from quran-storage so a 2.x install's
@@ -27,12 +30,18 @@ export const useQuranReaderStore = create<QuranReaderState>()(
       setEngineEnabled: (on) => set({ engineEnabled: on }),
       pageSize: null,
       setPageSize: (size) => set({ pageSize: size }),
+      pageTone: null,
+      setPageTone: (tone) => set({ pageTone: tone }),
     }),
     {
       name: QURAN_READER_STORE_KEY,
       version: 1,
       storage: createJSONStorage(() => Storage),
-      partialize: ({ engineEnabled, pageSize }) => ({ engineEnabled, pageSize }),
+      partialize: ({ engineEnabled, pageSize, pageTone }) => ({
+        engineEnabled,
+        pageSize,
+        pageTone,
+      }),
       // A failed read leaves the defaults; the reader opens on them.
       onRehydrateStorage: reportFailedRead((): object => useQuranReaderStore.persist, {
         onUnreadable: (error) => log.w("Store", `Saved reader settings not read: ${String(error)}`),

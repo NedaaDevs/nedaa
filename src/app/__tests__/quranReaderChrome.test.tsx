@@ -5,7 +5,7 @@ import QuranScreen from "@/app/(tabs)/quran";
 import { FULL_CHROME_PART, type ChromeActions } from "@/components/quran/engine/chrome/FullChrome";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { QURAN_LIBRARY_TAB } from "@/constants/Quran";
-import { DownloadStatus, MushafVersion, ReaderViewMode } from "@/enums/quran";
+import { DownloadStatus, MushafVersion, QuranTheme, ReaderViewMode } from "@/enums/quran";
 import { TrayItem } from "@/enums/quranReader";
 import i18n from "@/localization/i18n";
 import { useQuranStore } from "@/stores/quran";
@@ -51,8 +51,10 @@ jest.mock("@/app/quran-browse", () => ({ BrowseIndex: () => null }));
 jest.mock("expo-status-bar", () => {
   const { Text: MockText } = jest.requireActual("react-native");
   return {
-    StatusBar: ({ hidden }: { hidden?: boolean }) => (
-      <MockText testID="status-bar">{hidden ? "hidden" : "shown"}</MockText>
+    StatusBar: ({ hidden, style }: { hidden?: boolean; style?: string }) => (
+      <MockText testID="status-bar" accessibilityHint={style}>
+        {hidden ? "hidden" : "shown"}
+      </MockText>
     ),
   };
 });
@@ -168,6 +170,13 @@ jest.mock("@/components/quran/QuranSettingsSheet", () => {
   const { Text } = jest.requireActual("react-native");
   return { __esModule: true, default: () => <Text>{"reader settings"}</Text> };
 });
+jest.mock("@/components/quran/engine/settings/EngineSettingsSheet", () => {
+  const { Text } = jest.requireActual("react-native");
+  return {
+    __esModule: true,
+    default: ({ open }: { open: boolean }) => (open ? <Text>{"engine settings"}</Text> : null),
+  };
+});
 jest.mock("@/components/quran/DownloadBanner", () => ({ __esModule: true, default: () => null }));
 jest.mock("@/components/quran/DarkOfferBanner", () => ({ __esModule: true, default: () => null }));
 jest.mock("@/components/quran/TextSizeControl", () => ({ __esModule: true, default: () => null }));
@@ -190,15 +199,15 @@ const todayIndexLabel = () => i18n.t("quran.library.title");
 // The name today's page mock gives itself.
 const todayPage = () => screen.getByRole("button", { name: "today's page" });
 
-const openReader = async (engine: boolean) => {
+const openReader = async (engine: boolean, version: MushafVersion = MushafVersion.V1) => {
   useQuranStore.setState({
     onboardingComplete: true,
-    selectedVersion: MushafVersion.V1,
-    currentVersion: MushafVersion.V1,
+    selectedVersion: version,
+    currentVersion: version,
     readerMode: ReaderViewMode.MADINAH,
     hasSeenQuranGuide: true,
     versionDownloads: {
-      [MushafVersion.V1]: { status: DownloadStatus.COMPLETE, progress: 1 },
+      [version]: { status: DownloadStatus.COMPLETE, progress: 1 },
     } as never,
   });
   useQuranReaderStore.setState({ engineEnabled: engine });
@@ -260,7 +269,8 @@ describe("the reader's bars", () => {
     expect(mockRouter.navigate).toHaveBeenCalledWith(BACK_DESTINATION.HOME.href);
     expect(mockOpenSearch).toHaveBeenCalledTimes(1);
     expect(mockOpenLibrary).toHaveBeenCalledWith(QURAN_LIBRARY_TAB.INDEX);
-    expect(screen.getByText("reader settings")).toBeOnTheScreen();
+    expect(screen.getByText("engine settings")).toBeOnTheScreen();
+    expect(screen.queryByText("reader settings")).toBeNull();
     expect(screen.queryByLabelText(todayIndexLabel())).toBeNull();
   });
 
@@ -300,5 +310,40 @@ describe("the reader's bars", () => {
     expect(screen.queryByLabelText(todayIndexLabel())).toBeNull();
     expect(statusBar()).toHaveTextContent("hidden");
     expect(screen.getByTestId("audio")).toHaveTextContent("hidden");
+  });
+
+  it("with the engine off, keeps today's bars driving the status bar and audio", async () => {
+    const user = userEvent.setup();
+    await openReader(false);
+    expect(screen.queryByTestId(FULL_CHROME_PART.PAGE)).toBeNull();
+    expect(statusBar()).toHaveTextContent("hidden");
+    expect(screen.getByTestId("audio")).toHaveTextContent("hidden");
+
+    await user.press(todayPage());
+
+    expect(statusBar()).toHaveTextContent("shown");
+    expect(screen.getByTestId("audio")).toHaveTextContent("shown");
+
+    await user.press(screen.getByLabelText(i18n.t("quran.settings.title")));
+    expect(screen.getByText("reader settings")).toBeOnTheScreen();
+    expect(screen.queryByText("engine settings")).toBeNull();
+  });
+});
+
+// A V4 dark pick without its dark pages: today's reader falls back to Sepia,
+// the engine draws Night.
+describe("QuranScreen status bar text on a dark V4 pick", () => {
+  beforeEach(() => {
+    useQuranStore.setState({ quranTheme: QuranTheme.NEDAA_DARK, quranThemeOverride: true });
+  });
+
+  it("is light over the engine's Night page", async () => {
+    await openReader(true, MushafVersion.V4);
+    expect(statusBar().props.accessibilityHint).toBe("light");
+  });
+
+  it("stays dark over today's Sepia page with the engine off", async () => {
+    await openReader(false, MushafVersion.V4);
+    expect(statusBar().props.accessibilityHint).toBe("dark");
   });
 });

@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 
-import { MushafVersion, QuranTheme } from "@/enums/quran";
+import { MushafVersion } from "@/enums/quran";
 
 // Records whether anything required the engine package; its real module
 // reaches for the native engine as it loads.
@@ -49,7 +49,6 @@ const runReaderGate = (enabled: boolean) => {
     enabled,
     currentPage: 1,
     version: MushafVersion.V4,
-    quranTheme: QuranTheme.NEDAA_LIGHT,
     fontSize: 24,
     legacyInstalled: true,
     onPageChange: jest.fn(),
