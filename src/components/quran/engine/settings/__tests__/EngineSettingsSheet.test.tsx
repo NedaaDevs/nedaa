@@ -1,9 +1,13 @@
-import { screen, userEvent, within } from "@testing-library/react-native";
+import { fireEvent, screen, userEvent, within } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
+
+import config from "../../../../../../tamagui.config";
 
 import EngineSettingsSheet from "@/components/quran/engine/settings/EngineSettingsSheet";
 import { PAGE_COLOUR_PART } from "@/components/quran/engine/settings/PageColourRow";
 import { READING_PART } from "@/components/quran/engine/settings/ReadingRow";
-import { QuranTheme, ReaderViewMode, ScrollDirection } from "@/enums/quran";
+import { AppMode } from "@/enums/app";
+import { QuranTheme, ReaderViewMode, ScrollDirection, type QuranThemeType } from "@/enums/quran";
 import { PageTone, ReaderView } from "@/enums/quranReader";
 import i18n from "@/localization/i18n";
 import { useQuranStore } from "@/stores/quran";
@@ -20,6 +24,18 @@ jest.mock("react-native-safe-area-context", () =>
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
+jest.mock("@/hooks/useEngineData", () => ({
+  useEngineData: () => ({
+    state: { status: jest.requireActual("@/enums/quran").DownloadStatus.COMPLETE, progress: 1 },
+    sizeBytes: 0,
+    spendsMobileData: false,
+    offline: false,
+    resumesOnline: true,
+    download: jest.fn(),
+    pause: jest.fn(),
+    remove: jest.fn(),
+  }),
+}));
 let mockAppIsDark = false;
 jest.mock("@/hooks/useAppIsDark", () => ({ useAppIsDark: () => mockAppIsDark }));
 
@@ -41,7 +57,46 @@ beforeEach(() => {
   });
 });
 
+// The phone's scheme against the page's colour: the sheet's text follows the page.
+const PAGE_SCHEMES: [AppMode, QuranThemeType, boolean, AppMode.LIGHT | AppMode.DARK][] = [
+  [AppMode.DARK, QuranTheme.NEDAA_LIGHT, true, AppMode.LIGHT],
+  [AppMode.DARK, QuranTheme.LIGHT, true, AppMode.LIGHT],
+  [AppMode.DARK, QuranTheme.SEPIA, true, AppMode.LIGHT],
+  [AppMode.LIGHT, QuranTheme.NEDAA_DARK, true, AppMode.DARK],
+  [AppMode.DARK, QuranTheme.NEDAA_LIGHT, false, AppMode.DARK],
+  [AppMode.LIGHT, QuranTheme.NEDAA_LIGHT, false, AppMode.LIGHT],
+];
+
+describe("EngineSettingsSheet text over its page", () => {
+  it.each(PAGE_SCHEMES)(
+    "on a %s phone with %s paper (picked: %s) reads in the %s scheme",
+    async (phone, quranTheme, picked, expected) => {
+      mockAppIsDark = phone === AppMode.DARK;
+      useQuranStore.setState({ quranTheme, quranThemeOverride: picked });
+      await renderWithTheme(<EngineSettingsSheet open onClose={jest.fn()} />, { theme: phone });
+      const title = screen.getByRole("header", { name: t("quran.settings.title") });
+      expect(StyleSheet.flatten(title.props.style).color).toBe(config.themes[expected].fg.val);
+    }
+  );
+});
+
 describe("EngineSettingsSheet", () => {
+  // The sheet belongs to the engine reader; today's reader comes back without it.
+  it("closes when its switch turns the engine reader off", async () => {
+    useQuranReaderStore.setState({ engineEnabled: true });
+    const onClose = jest.fn();
+    await renderWithTheme(<EngineSettingsSheet open onClose={onClose} />);
+
+    await fireEvent(
+      screen.getByRole("switch", { name: t("quran.engine.devSwitch") }),
+      "valueChange",
+      false
+    );
+
+    expect(useQuranReaderStore.getState().engineEnabled).toBe(false);
+    expect(onClose).toHaveBeenCalled();
+  });
+
   it("lists Reader view, then Page, then Reading, under the sheet's title", async () => {
     await renderSheet();
     const headers = screen.getAllByRole("header");

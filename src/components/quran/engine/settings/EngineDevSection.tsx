@@ -41,7 +41,14 @@ const PageSizeRow = ({ chrome }: { chrome: QuranChromeColors }) => {
 };
 
 // Developer builds: the engine reader's switch, its page size and page data.
-const EngineDevSection = ({ chrome }: { chrome: QuranChromeColors }) => {
+const EngineDevSection = ({
+  chrome,
+  onSwitchedOff,
+}: {
+  chrome: QuranChromeColors;
+  /** Called once the switch turns the engine reader off. */
+  onSwitchedOff?: () => void;
+}) => {
   const { t } = useTranslation();
   const enabled = useQuranReaderStore((state) => state.engineEnabled);
   const setEnabled = useQuranReaderStore((state) => state.setEngineEnabled);
@@ -51,7 +58,10 @@ const EngineDevSection = ({ chrome }: { chrome: QuranChromeColors }) => {
       <SettingRow label={t("quran.engine.devSwitch")} chrome={chrome}>
         <Switch
           value={enabled}
-          onValueChange={setEnabled}
+          onValueChange={(on) => {
+            setEnabled(on);
+            if (!on) onSwitchedOff?.();
+          }}
           accessibilityLabel={t("quran.engine.devSwitch")}
         />
       </SettingRow>

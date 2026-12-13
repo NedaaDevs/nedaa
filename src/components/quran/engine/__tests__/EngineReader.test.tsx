@@ -12,8 +12,14 @@ import {
   ENGINE_READER_PART,
   ENGINE_TEXT_GESTURE,
 } from "@/components/quran/engine/EngineReaderBody";
-import { TextSize } from "@/enums/app";
-import { DownloadStatus, MushafVersion, QuranTheme, ReaderViewMode } from "@/enums/quran";
+import { AppMode, TextSize } from "@/enums/app";
+import {
+  DownloadStatus,
+  MushafVersion,
+  QuranTheme,
+  ReaderViewMode,
+  type QuranThemeType,
+} from "@/enums/quran";
 import { EnginePageSize, PageTone, ReaderView } from "@/enums/quranReader";
 import { NIGHT_PAPER } from "@/utils/engineTheme";
 import i18n from "@/localization/i18n";
@@ -22,6 +28,7 @@ import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
 import { holdHydration } from "@/test-helpers/hydration";
 import { renderWithTheme } from "@/test-helpers/theme";
+import config from "../../../../../tamagui.config";
 import { TAP_SETTLE_MS } from "@/utils/readerGestures";
 
 jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers/qvpMock"));
@@ -128,8 +135,8 @@ const layOutFrame = async (size = PHONE) => {
   await fireEvent(frame, "layout", { nativeEvent: { layout: { x: 0, y: 0, ...size } } });
 };
 
-const renderLaidOut = async (ui: ReactElement) => {
-  const view = await renderWithTheme(ui);
+const renderLaidOut = async (ui: ReactElement, theme = AppMode.LIGHT) => {
+  const view = await renderWithTheme(ui, { theme });
   await layOutFrame();
   return view;
 };
@@ -280,6 +287,39 @@ describe("EngineReader", () => {
     expect(screen.getByTestId(FULL_CHROME_PART.TOP_BAR)).toBeTruthy();
     expect(onTap).not.toHaveBeenCalled();
   });
+
+  // The phone's scheme against a picked page colour: the bars follow the page.
+  const BAR_SCHEMES: [AppMode, QuranThemeType, AppMode.LIGHT | AppMode.DARK][] = [
+    [AppMode.DARK, QuranTheme.NEDAA_LIGHT, AppMode.LIGHT],
+    [AppMode.DARK, QuranTheme.LIGHT, AppMode.LIGHT],
+    [AppMode.DARK, QuranTheme.SEPIA, AppMode.LIGHT],
+    [AppMode.LIGHT, QuranTheme.NEDAA_DARK, AppMode.DARK],
+  ];
+  const titleColor = (part: string) => {
+    const [name] = within(screen.getByTestId(part)).getAllByText(/.+/);
+    return StyleSheet.flatten(name.props.style).color;
+  };
+
+  it.each(BAR_SCHEMES)(
+    "draws the bars of both views on a %s phone with %s paper in the %s scheme",
+    async (phone, quranTheme, expected) => {
+      mockState.status = DownloadStatus.COMPLETE;
+      useQuranStore.setState({ quranTheme, quranThemeOverride: true });
+      const fg = config.themes[expected].fg.val;
+
+      useQuranReaderStore.setState({ view: ReaderView.SIMPLE });
+      await renderLaidOut(chromeReaderAt(7, MushafVersion.V4), phone);
+      expect(titleColor(SIMPLE_CHROME_PART.TITLE)).toBe(fg);
+      await screen.unmount();
+
+      useQuranReaderStore.setState({ view: ReaderView.FULL });
+      jest.spyOn(Date, "now").mockReturnValue(0);
+      await renderLaidOut(chromeReaderAt(7, MushafVersion.V4), phone);
+      jest.mocked(Date.now).mockReturnValue(TAP_SETTLE_MS);
+      await tapPage();
+      expect(titleColor(FULL_CHROME_PART.TITLE)).toBe(fg);
+    }
+  );
 
   it("opens the page picked in Go to", async () => {
     mockState.status = DownloadStatus.COMPLETE;

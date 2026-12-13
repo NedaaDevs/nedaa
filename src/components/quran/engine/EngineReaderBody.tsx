@@ -8,6 +8,7 @@ import FullChrome, { type ChromeActions } from "@/components/quran/engine/chrome
 import SimpleChrome from "@/components/quran/engine/chrome/SimpleChrome";
 import EnginePageSizeChoice from "@/components/quran/engine/EnginePageSizeChoice";
 import EnginePager from "@/components/quran/engine/EnginePager";
+import { PaperTheme } from "@/components/quran/engine/PaperTheme";
 import ViewChooser from "@/components/quran/engine/ViewChooser";
 import MushafOnPhoneRow from "@/components/quran/engine/settings/MushafOnPhoneRow";
 import TextPage from "@/components/quran/TextPage";
@@ -223,10 +224,10 @@ const EngineReaderBody = ({
   if (surface === ReaderSurface.ENGINE && reading.readingMode === ReadingMode.TEXT) {
     if (!chrome) return textPage(onTap);
     return (
-      <>
+      <PaperTheme quranTheme={quranTheme}>
         {bars(textPage, chrome)}
         <ViewChooser choice={readerView} />
-      </>
+      </PaperTheme>
     );
   }
 
@@ -245,12 +246,12 @@ const EngineReaderBody = ({
         ) : null}
       </VStack>
     );
-    if (!chrome) return measured(pager(onTap));
+    if (!chrome) return <PaperTheme quranTheme={quranTheme}>{measured(pager(onTap))}</PaperTheme>;
     return (
-      <>
+      <PaperTheme quranTheme={quranTheme}>
         {simple ? bars((tap) => measured(pager(tap)), chrome) : measured(bars(pager, chrome))}
         <ViewChooser choice={readerView} held={!frame || !size.ready || size.asking} />
-      </>
+      </PaperTheme>
     );
   }
 

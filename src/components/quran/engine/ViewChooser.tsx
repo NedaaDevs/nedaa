@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { TRAY_ORDER } from "@/components/quran/engine/chrome/Tray";
+import { PaperTheme } from "@/components/quran/engine/PaperTheme";
 import ReaderBottomSheet from "@/components/quran/sheets/ReaderBottomSheet";
 import { Box } from "@/components/ui/box";
 import { Button } from "@/components/ui/button";
@@ -113,37 +114,39 @@ const ViewChooser = ({ choice, held = false }: ViewChooserProps) => {
       scrollable={scrolls}
       name="view-chooser">
       {body(
-        <VStack gap="$4" paddingTop="$2">
-          <VStack gap="$tight">
-            <Text size="lg" fontWeight="700" color="$fg" accessibilityRole="header">
-              {t("quran.reader.view.title")}
-            </Text>
-            <Text size="md" color="$muted">
-              {t("quran.reader.view.line")}
-            </Text>
+        <PaperTheme quranTheme={quranTheme}>
+          <VStack gap="$4" paddingTop="$2">
+            <VStack gap="$tight">
+              <Text size="lg" fontWeight="700" color="$fg" accessibilityRole="header">
+                {t("quran.reader.view.title")}
+              </Text>
+              <Text size="md" color="$muted">
+                {t("quran.reader.view.line")}
+              </Text>
+            </VStack>
+            <ChoiceGroup label={t("quran.reader.view.title")}>
+              {VIEW_ORDER.map((view) => (
+                <ChoiceRow
+                  key={view}
+                  title={t(VIEW_KEYS[view].name)}
+                  subtitle={t(VIEW_KEYS[view].line)}
+                  selected={choice.selected === view}
+                  onPress={() => choice.pick(view)}
+                  pill={view === choice.suggested ? t("quran.reader.view.suggested") : undefined}
+                  leading={<ViewDrawing view={view} />}
+                />
+              ))}
+            </ChoiceGroup>
+            <VStack gap="$inline">
+              <Button onPress={choice.keep}>
+                <Button.Text>{t("quran.reader.view.start")}</Button.Text>
+              </Button>
+              <Text size="helper" color="$muted" textAlign="center">
+                {t("quran.reader.view.foot")}
+              </Text>
+            </VStack>
           </VStack>
-          <ChoiceGroup label={t("quran.reader.view.title")}>
-            {VIEW_ORDER.map((view) => (
-              <ChoiceRow
-                key={view}
-                title={t(VIEW_KEYS[view].name)}
-                subtitle={t(VIEW_KEYS[view].line)}
-                selected={choice.selected === view}
-                onPress={() => choice.pick(view)}
-                pill={view === choice.suggested ? t("quran.reader.view.suggested") : undefined}
-                leading={<ViewDrawing view={view} />}
-              />
-            ))}
-          </ChoiceGroup>
-          <VStack gap="$inline">
-            <Button onPress={choice.keep}>
-              <Button.Text>{t("quran.reader.view.start")}</Button.Text>
-            </Button>
-            <Text size="helper" color="$muted" textAlign="center">
-              {t("quran.reader.view.foot")}
-            </Text>
-          </VStack>
-        </VStack>
+        </PaperTheme>
       )}
     </ReaderBottomSheet>
   );
