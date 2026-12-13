@@ -3,6 +3,9 @@ import type { ViewInstance } from "react-native";
 import { styled, View } from "tamagui";
 import type { GetProps } from "tamagui";
 
+/** How far a control fades under a finger. */
+export const PRESSED_OPACITY = 0.7;
+
 const PressableFrame = styled(View, {
   name: "Pressable",
   // A View carrying a role is not yet an accessibility element.
@@ -10,7 +13,7 @@ const PressableFrame = styled(View, {
   minHeight: "$target",
   minWidth: "$target",
   pressStyle: {
-    opacity: 0.7,
+    opacity: PRESSED_OPACITY,
   },
   variants: {
     /** The tab bar sits above the platform floor; everything else sits on it. */

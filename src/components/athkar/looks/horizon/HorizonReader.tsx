@@ -8,6 +8,7 @@ import type { AthkarLookProps } from "@/components/athkar/looks/types";
 import { ReaderCount } from "@/components/athkar/session/ReaderCount";
 import { ReaderFoot } from "@/components/athkar/session/ReaderFoot";
 import { ReaderPage } from "@/components/athkar/session/ReaderPage";
+import { ReaderTap } from "@/components/athkar/session/ReaderTap";
 import { SessionFigures } from "@/components/athkar/session/SessionFigures";
 import { Box } from "@/components/ui/box";
 import { EdgeFadeScrollView } from "@/components/ui/edge-fade-scroll";
@@ -25,6 +26,7 @@ import { useReducedMotion } from "@/hooks/useReducedMotion";
 /** Test ids for the reader's parts. */
 export const HORIZON_READER_PART = {
   TEXT: "horizon-reader-text",
+  TEXT_TAP: "horizon-reader-text-tap",
   TEXT_SCROLL: "horizon-reader-text-scroll",
   POSITION: "horizon-reader-position",
   NEXT: "horizon-reader-next",
@@ -53,29 +55,36 @@ export const HorizonReader = ({
   return (
     <ReaderPage shows={current.textId} onView={onView} onContent={onContent}>
       <VStack>
-        <Pressable
-          testID={HORIZON_READER_PART.TEXT}
-          marginTop="$3"
-          pressStyle={locked ? undefined : { scale: HORIZON_PRESS_SCALE }}
-          accessibilityLabel={label}
-          accessibilityHint={reader.hint}
-          accessibilityState={{ disabled: locked }}
-          onPress={locked ? undefined : reader.add}>
-          {/* Keyed so each dhikr opens at the top of its text. */}
-          <EdgeFadeScrollView
-            key={current.textId}
-            testID={HORIZON_READER_PART.TEXT_SCROLL}
-            style={{ minHeight: floor, height: cap }}
-            contentContainerStyle={styles.scrollContent}
-            showsVerticalScrollIndicator={false}
-            nestedScrollEnabled
-            onLayout={onText}>
-            <Animated.View
-              entering={reduceMotion ? undefined : FadeInDown.duration(DURATION_MS.GENTLE)}>
-              <AthkarTextDisplay text={current.text} size="headline" fontWeight="500" color="$fg" />
-            </Animated.View>
-          </EdgeFadeScrollView>
-        </Pressable>
+        <VStack marginTop="$3">
+          <ReaderTap
+            testID={HORIZON_READER_PART.TEXT}
+            gestureTestID={HORIZON_READER_PART.TEXT_TAP}
+            pressScale={HORIZON_PRESS_SCALE}
+            label={label}
+            hint={reader.hint}
+            disabled={locked}
+            onCount={reader.add}>
+            {/* Keyed so each dhikr opens at the top of its text. */}
+            <EdgeFadeScrollView
+              key={current.textId}
+              testID={HORIZON_READER_PART.TEXT_SCROLL}
+              style={{ minHeight: floor, height: cap }}
+              contentContainerStyle={styles.scrollContent}
+              showsVerticalScrollIndicator={false}
+              nestedScrollEnabled
+              onLayout={onText}>
+              <Animated.View
+                entering={reduceMotion ? undefined : FadeInDown.duration(DURATION_MS.GENTLE)}>
+                <AthkarTextDisplay
+                  text={current.text}
+                  size="headline"
+                  fontWeight="500"
+                  color="$fg"
+                />
+              </Animated.View>
+            </EdgeFadeScrollView>
+          </ReaderTap>
+        </VStack>
 
         <ReaderCount reader={reader} session={session} />
 
