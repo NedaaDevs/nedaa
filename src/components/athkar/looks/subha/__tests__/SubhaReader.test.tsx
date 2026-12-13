@@ -1,6 +1,6 @@
 import { ScrollView, StyleSheet } from "react-native";
 import { EDGE_FADE_LENGTH, EDGE_FADE_PART } from "@/components/ui/edge-fade-scroll";
-import { screen, userEvent, within } from "@testing-library/react-native";
+import { fireEvent, screen, userEvent, within } from "@testing-library/react-native";
 
 import { SUBHA_KNOTS_PART } from "@/components/athkar/looks/subha/SubhaKnots";
 import { SUBHA_READER_PART, SubhaReader } from "@/components/athkar/looks/subha/SubhaReader";
@@ -11,6 +11,7 @@ import type { AthkarLookProps } from "@/components/athkar/looks/types";
 import { READER_PAGE_PART } from "@/components/athkar/session/ReaderPage";
 import { dhikrLineHeight } from "@/components/athkar/AthkarTextDisplay";
 import { TEXT_SIZE_MULTIPLIERS } from "@/constants/TextSize";
+import { A11Y_ACTION } from "@/constants/Accessibility";
 import { ATHKAR_LOOK } from "@/constants/AthkarLook";
 import { MARK_STATE } from "@/constants/AthkarSession";
 import { SUBHA_SLAB } from "@/constants/AthkarSubha";
@@ -21,6 +22,7 @@ import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { clearHaptics, firedHaptics } from "@/test-helpers/hapticMock";
+import { pressClaimsAbove, tapGesture } from "@/test-helpers/pressTarget";
 import { dhikrTextBox, measureReaderRoom } from "@/test-helpers/readerRoom";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { SAMPLE_SESSION } from "@/utils/athkarSampleSession";
@@ -33,6 +35,7 @@ jest.mock("@/utils/appLogger", () => ({
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 
 const t = i18n.t.bind(i18n);
+const ACTIVATE = { nativeEvent: { actionName: A11Y_ACTION.ACTIVATE } };
 const hidden = { includeHiddenElements: true };
 const sample = SAMPLE_SESSION.current!;
 
@@ -141,10 +144,39 @@ describe("SubhaReader", () => {
     expect(content.paddingBottom).toBeGreaterThanOrEqual(EDGE_FADE_LENGTH);
   });
 
+  it("lets a long text scroll: no press above the scroll holds the touch", async () => {
+    await renderReader();
+    expect(pressClaimsAbove(screen.getByTestId(SUBHA_READER_PART.SCROLL))).toEqual([]);
+  });
+
   it("counts a repeat when the dhikr is pressed", async () => {
-    const { props, user } = await renderReader();
-    await user.press(screen.getByTestId(SUBHA_READER_PART.TEXT));
+    const { props } = await renderReader();
+    await tapGesture(SUBHA_READER_PART.TEXT_TAP);
     expect(props.session.add).toHaveBeenCalledTimes(1);
+  });
+
+  it("counts a repeat from a screen reader's activate", async () => {
+    const { props } = await renderReader();
+    fireEvent(screen.getByTestId(SUBHA_READER_PART.TEXT), "accessibilityAction", ACTIVATE);
+    expect(props.session.add).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes no activate while audio owns the count", async () => {
+    const { props } = await renderReader({ session: sessionWith({ audioOwnsCount: true }) });
+    fireEvent(screen.getByTestId(SUBHA_READER_PART.TEXT), "accessibilityAction", ACTIVATE);
+    expect(props.session.add).not.toHaveBeenCalled();
+  });
+
+  it("counts a repeat from VoiceOver's double tap", async () => {
+    const { props } = await renderReader();
+    fireEvent(screen.getByTestId(SUBHA_READER_PART.TEXT), "accessibilityTap");
+    expect(props.session.add).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes no double tap while audio owns the count", async () => {
+    const { props } = await renderReader({ session: sessionWith({ audioOwnsCount: true }) });
+    fireEvent(screen.getByTestId(SUBHA_READER_PART.TEXT), "accessibilityTap");
+    expect(props.session.add).not.toHaveBeenCalled();
   });
 
   it("writes the count against its target under the dhikr", async () => {
@@ -156,8 +188,8 @@ describe("SubhaReader", () => {
   });
 
   it("takes no press while audio owns the count, and says why", async () => {
-    const { props, user } = await renderReader({ session: sessionWith({ audioOwnsCount: true }) });
-    await user.press(screen.getByTestId(SUBHA_READER_PART.TEXT));
+    const { props } = await renderReader({ session: sessionWith({ audioOwnsCount: true }) });
+    await tapGesture(SUBHA_READER_PART.TEXT_TAP);
     expect(props.session.add).not.toHaveBeenCalled();
     expect(screen.getByText(t("athkar.session.audioCounts"))).toBeOnTheScreen();
   });
@@ -268,24 +300,24 @@ describe("SubhaReader's feel", () => {
   beforeEach(clearHaptics);
 
   it("gives a press a light tick", async () => {
-    const { props, user } = await renderReader();
-    await user.press(screen.getByTestId(SUBHA_READER_PART.TEXT));
+    const { props } = await renderReader();
+    await tapGesture(SUBHA_READER_PART.TEXT_TAP);
     expect(props.session.add).toHaveBeenCalledTimes(1);
     expect(firedHaptics()).toEqual([HAPTIC_FEEDBACK.LIGHT]);
   });
 
   it("moves on from a finished dhikr at a press, with no success", async () => {
     const session = sessionWith({ count: sample.target, done: true });
-    const { user } = await renderReader({ session });
-    await user.press(screen.getByTestId(SUBHA_READER_PART.TEXT));
+    await renderReader({ session });
+    await tapGesture(SUBHA_READER_PART.TEXT_TAP);
     expect(session.add).toHaveBeenCalledTimes(1);
     expect(firedHaptics()).toEqual([]);
   });
 
   it("counts nothing and plays nothing for a press during the pause", async () => {
     const session = sessionWith({ count: sample.target, done: true }, true, true);
-    const { user } = await renderReader({ session });
-    await user.press(screen.getByTestId(SUBHA_READER_PART.TEXT));
+    await renderReader({ session });
+    await tapGesture(SUBHA_READER_PART.TEXT_TAP);
     expect(session.add).not.toHaveBeenCalled();
     expect(firedHaptics()).toEqual([]);
   });

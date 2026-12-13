@@ -10,6 +10,7 @@ import type { AthkarLookProps } from "@/components/athkar/looks/types";
 import { ReaderCount } from "@/components/athkar/session/ReaderCount";
 import { ReaderFoot } from "@/components/athkar/session/ReaderFoot";
 import { ReaderPage } from "@/components/athkar/session/ReaderPage";
+import { ReaderTap } from "@/components/athkar/session/ReaderTap";
 import { SessionFigures } from "@/components/athkar/session/SessionFigures";
 import { EdgeFadeScrollView } from "@/components/ui/edge-fade-scroll";
 import { SpokenStatus } from "@/components/ui/live-region";
@@ -26,6 +27,7 @@ import { useReducedMotion } from "@/hooks/useReducedMotion";
 /** Test ids for the reader's parts. */
 export const SUBHA_READER_PART = {
   TEXT: "subha-reader-text",
+  TEXT_TAP: "subha-reader-text-tap",
   SCROLL: "subha-reader-scroll",
   POSITION: "subha-reader-position",
   NEXT: "subha-reader-next",
@@ -67,14 +69,15 @@ export const SubhaReader = ({
         </Pressable>
 
         <SubhaStack itemId={current.item.id} waiting={waiting} reduceMotion={reduceMotion}>
-          <Pressable
+          <ReaderTap
             testID={SUBHA_READER_PART.TEXT}
-            flexShrink={1}
-            pressStyle={locked ? undefined : { scale: SUBHA_SLAB.PRESS_SCALE }}
-            accessibilityLabel={label}
-            accessibilityHint={reader.hint}
-            accessibilityState={{ disabled: locked }}
-            onPress={locked ? undefined : reader.add}>
+            gestureTestID={SUBHA_READER_PART.TEXT_TAP}
+            style={styles.surface}
+            pressScale={SUBHA_SLAB.PRESS_SCALE}
+            label={label}
+            hint={reader.hint}
+            disabled={locked}
+            onCount={reader.add}>
             {/* Keyed: a group's next text opens at its top. */}
             <EdgeFadeScrollView
               key={current.textId}
@@ -97,7 +100,7 @@ export const SubhaReader = ({
               />
               <SubhaTens count={reader.count} target={reader.target} reduceMotion={reduceMotion} />
             </VStack>
-          </Pressable>
+          </ReaderTap>
           <VStack marginTop="$2">
             <ReaderCount reader={reader} session={session} />
           </VStack>
@@ -119,6 +122,7 @@ export const SubhaReader = ({
 };
 
 const styles = StyleSheet.create({
+  surface: { flexShrink: 1 },
   scroll: { flexGrow: 0, flexShrink: 1 },
   scrollContent: {
     flexGrow: 1,
