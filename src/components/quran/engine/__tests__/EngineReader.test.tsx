@@ -53,7 +53,7 @@ jest.mock("@/components/quran/TextPage", () => {
 });
 
 const mockState = {
-  status: DownloadStatus.IDLE as DownloadStatus,
+  status: DownloadStatus.IDLE,
   progress: 0,
   dataVersion: "v1",
   held: false,
@@ -145,7 +145,7 @@ const renderReader = (enabled: boolean, version: MushafVersion, legacyInstalled:
   renderLaidOut(readerAt(7, enabled, version, legacyInstalled));
 
 // The page in hand; its neighbours are hidden from assistive tech.
-const pageInHand = () => screen.getByTestId("qvp-page-view").props.pageUri as string;
+const pageInHand = (): string => screen.getByTestId("qvp-page-view").props.pageUri;
 
 const swipe = (id: string) =>
   act(() =>
@@ -420,7 +420,9 @@ describe("EngineReader", () => {
     await renderLaidOut(chromeReaderAt(7, MushafVersion.V4));
     expect(screen.getByTestId("qvp-page-view")).toBeOnTheScreen();
 
-    await userEvent.setup().press(startReading()!);
+    await userEvent
+      .setup()
+      .press(screen.getByRole("button", { name: i18n.t("quran.reader.view.start") }));
 
     expect(useQuranReaderStore.getState().view).not.toBeNull();
     expect(startReading()).toBeNull();
@@ -458,7 +460,9 @@ describe("EngineReader", () => {
     await renderLaidOut(chromeReaderAt(7, MushafVersion.V4, onViewPendingChange));
     expect(onViewPendingChange).toHaveBeenLastCalledWith(true);
 
-    await userEvent.setup().press(startReading()!);
+    await userEvent
+      .setup()
+      .press(screen.getByRole("button", { name: i18n.t("quran.reader.view.start") }));
 
     expect(onViewPendingChange).toHaveBeenLastCalledWith(false);
     await act(async () => screen.unmount());
@@ -477,8 +481,7 @@ describe("EngineReader", () => {
 describe("EngineReader on an iPad held sideways", () => {
   const t = i18n.t.bind(i18n);
   const pageWidth = () =>
-    (StyleSheet.flatten(screen.getAllByTestId("qvp-page-view")[0].props.style) as { width: number })
-      .width;
+    StyleSheet.flatten(screen.getAllByTestId("qvp-page-view")[0].props.style).width;
 
   beforeEach(() => {
     mockState.status = DownloadStatus.COMPLETE;

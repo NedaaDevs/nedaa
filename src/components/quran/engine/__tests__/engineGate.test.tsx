@@ -31,7 +31,7 @@ const setDev = (on: boolean) => {
 
 // Each test loads the app afresh, so only what that test loads counts.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const load = <T,>(path: string): T => require(path) as T;
+const load = <T,>(path: string): T => require(path);
 
 beforeEach(() => {
   jest.resetModules();
