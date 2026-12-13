@@ -48,12 +48,8 @@ class AthanNotificationManager(private val context: Context) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val iconRes = context.resources.getIdentifier(
-            "notification_icon", "drawable", context.packageName
-        ).takeIf { it != 0 } ?: android.R.drawable.ic_lock_idle_alarm
-
         return NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(iconRes)
+            .setSmallIcon(context.nedaaNotificationIcon())
             .setContentTitle(title)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)

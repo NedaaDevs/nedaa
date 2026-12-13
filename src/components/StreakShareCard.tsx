@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Sunrise, Sparkles } from "lucide-react-native";
 
 import { Text } from "@/components/ui/text";
+import { NEDAA_DARK } from "@/constants/Palette";
 import { TEXT_SIZE_MULTIPLIERS } from "@/constants/TextSize";
 import { TextSize } from "@/enums/app";
 import { TextScaleContext } from "@/hooks/useTextScale";
@@ -11,14 +12,11 @@ import { formatNumberToLocale } from "@/utils/number";
 
 export type StreakVariant = "fajr" | "athkar";
 
-// Gold-on-dark logomark; mirrors the ayah share card's branded footer.
+// Soft-white mark for the dark share card.
 const LOGO = require("../../assets/images/ios-dark.png");
 
-// Brand palette pinned to literals so the card renders identically regardless of
-// the app's active theme (same strategy as the ayah share card's color constants).
+// The share image uses a dark palette in either app theme.
 const BG = "#222831";
-const GOLD = "#E6C469";
-const GOLD_SOFT = "rgba(230, 196, 105, 0.14)";
 const TEXT = "#FFFFFF";
 const TEXT_MUTED = "#8B93A0";
 const HAIRLINE = "rgba(255, 255, 255, 0.12)";
@@ -62,17 +60,17 @@ const StreakShareCard = ({ variant, count }: StreakShareCardProps) => {
               width={60}
               height={60}
               borderRadius={999}
-              backgroundColor={GOLD_SOFT}
+              backgroundColor="$accentTint"
               alignItems="center"
               justifyContent="center">
-              <VariantIcon size={30} color={GOLD} />
+              <VariantIcon size={30} color={NEDAA_DARK.accent.hex} />
             </YStack>
 
             <Text
               fontSize={13}
               fontWeight="700"
               letterSpacing={2}
-              color={GOLD}
+              color="$accentText"
               textAlign="center"
               style={{ textTransform: "uppercase" }}>
               {t(`streakShare.${variant}.title`)}

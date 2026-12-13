@@ -91,3 +91,15 @@ describe("the iOS app icon", () => {
     );
   });
 });
+
+it("uses the current app mark in the Lock Screen launcher widget", () => {
+  const catalog = join("ios", "NedaaWidget", "Assets.xcassets", "LauncherMark.imageset");
+  const launcher = JSON.parse(read(catalog, "Contents.json"));
+  const geometry = (svg: string) =>
+    [...svg.matchAll(/<path\b[^>]*>/g)].map(([path]) => path.replace(/ fill="[^"]*"/g, ""));
+  const appMark = geometry(read(ICON_PATH, "Assets", "mark.svg"));
+
+  expect(appMark.length).toBeGreaterThan(0);
+  expect(launcher.properties["template-rendering-intent"]).toBe("template");
+  expect(geometry(read(catalog, launcher.images[0].filename))).toEqual(appMark);
+});

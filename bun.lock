@@ -10,7 +10,7 @@
         "@expo/app-integrity": "^58.0.2",
         "@expo/vector-icons": "^15.1.1",
         "@gorhom/bottom-sheet": "^5.2.14",
-        "@nedaa/design-system": "github:NedaaDevs/design-system#968d93664fee6bec1c6e9ad615e420b48e24e805",
+        "@nedaa/design-system": "github:NedaaDevs/design-system#b9c6c8ed596a0f207b14b776148e5d5a9f80e82d",
         "@quran.ws/qvp-react-native": "0.11.0",
         "@react-native-community/datetimepicker": "9.2.1",
         "@react-native-masked-view/masked-view": "0.3.2",
@@ -610,7 +610,7 @@
 
     "@napi-rs/wasm-runtime": ["@napi-rs/wasm-runtime@1.1.6", "", { "dependencies": { "@tybys/wasm-util": "^0.10.3" }, "peerDependencies": { "@emnapi/core": "^1.7.1", "@emnapi/runtime": "^1.7.1" } }, "sha512-ZLv/JdUfkvOy9eCnnBaGfiO+XimbjebAeO+MRQqD/B+FR1tnRN0tpKSJHRbE8sFfS6aqsXZ67TQjfwfsxULVbg=="],
 
-    "@nedaa/design-system": ["@nedaa/design-system@github:NedaaDevs/design-system#968d936", {}, "NedaaDevs-design-system-968d936", "sha512-4yyHVfqewbC0XS+hYuI8UowBm/9yRdqYBw/1zrAEdlulZiORPUWklvXZlDRdadl+XrcPtTXfS4OD/XAXNl4pdg=="],
+    "@nedaa/design-system": ["@nedaa/design-system@github:NedaaDevs/design-system#b9c6c8e", {}, "NedaaDevs-design-system-b9c6c8e", "sha512-BQfpCm7ze2Y3dWSuUmJpKfMvmz55urJtBWI5v8uPPvPjOqS8qq5Zu/2rkFW3M6KVqQcfNMb73eKiQflnlaBPNQ=="],
 
     "@nodelib/fs.scandir": ["@nodelib/fs.scandir@2.1.5", "", { "dependencies": { "@nodelib/fs.stat": "2.0.5", "run-parallel": "^1.1.9" } }, "sha512-vq24Bq3ym5HEQm2NKCr3yXDwjc7vTsEThRDnkp2DK9p1uqLR+DHurm/NOTo0KG7HYHU7eppKZj3MyqYuMBf62g=="],
 

@@ -11,6 +11,11 @@ import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 
+// The app provides the same monochrome mark used by its other notifications.
+internal fun Context.nedaaNotificationIcon(): Int =
+    resources.getIdentifier("notification_icon", "drawable", packageName)
+        .takeIf { it != 0 } ?: android.R.drawable.ic_lock_idle_alarm
+
 class AlarmNotificationManager(private val context: Context) {
 
     companion object {
@@ -39,7 +44,7 @@ class AlarmNotificationManager(private val context: Context) {
     fun buildSilentStartNotification(): Notification {
         createOverlayChannel()
         return NotificationCompat.Builder(context, OVERLAY_CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setSmallIcon(context.nedaaNotificationIcon())
             .setContentTitle(context.getString(R.string.overlay_notification_title))
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setSilent(true)
@@ -75,12 +80,8 @@ class AlarmNotificationManager(private val context: Context) {
 
         val pendingIntent = buildAlarmPendingIntent(alarmId, alarmType)
 
-        val iconRes = context.resources.getIdentifier(
-            "notification_icon", "drawable", context.packageName
-        ).takeIf { it != 0 } ?: android.R.drawable.ic_lock_idle_alarm
-
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(iconRes)
+            .setSmallIcon(context.nedaaNotificationIcon())
             .setContentTitle(title)
             .setContentText(AlarmCopy.text(context, "notificationBody", "Tap to stop the alarm"))
             .setPriority(NotificationCompat.PRIORITY_MAX)

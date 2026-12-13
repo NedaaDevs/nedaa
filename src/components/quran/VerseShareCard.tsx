@@ -19,7 +19,7 @@ import {
 import { luminance } from "@/utils/colourContrast";
 import { blockHeight, cardInk, verseBand, type Scrim } from "@/utils/shareCard";
 
-// Gold logomark for dark grounds, teal for light; both transparent.
+// Match the mark variant to the ground behind the footer.
 const LOGO = {
   onDark: require("../../../assets/images/ios-dark.png"),
   onLight: require("../../../assets/images/ios-light.png"),

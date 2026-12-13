@@ -152,16 +152,16 @@ export const QURAN_THEME_COLORS: Record<
     canvasInner: "#F7F9FC",
     canvasOuter: "#E7ECF2",
   },
-  // Nedaa brand paper, dark — deep slate ground, cool dimmed-white ink, gold accents.
+  // Nedaa brand paper, dark — deep slate ground, cool dimmed-white ink, blue accents.
   [QuranTheme.NEDAA_DARK]: {
     background: "#14171C",
     innerBackground: "#14171C",
     textTint: "#DEDFE1",
-    markerColor: "#E6C469",
-    frameColor: "#C9A84B",
-    headerColor: "#E6C469",
-    pageNumberColor: "#A0936A",
-    highlightColor: "rgba(230, 196, 105, 0.15)",
+    markerColor: "#9CCBE6",
+    frameColor: "#7BA6C2",
+    headerColor: "#9CCBE6",
+    pageNumberColor: "#93A7BA",
+    highlightColor: "rgba(156, 203, 230, 0.15)",
     shimmerBase: "#16191F",
     shimmerHighlight: "#23272F",
     canvasInner: "#171B21",

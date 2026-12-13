@@ -49,8 +49,8 @@ internal object SkyColors {
     val fg = ColorProvider(day = Color(0xFF081D36), night = Color(0xFFDCEAF2))
     val mutedSky = ColorProvider(day = Color(0xFF18364A), night = Color(0xFF96ABBD))
     val muted = ColorProvider(day = Color(0xFF3B596E), night = Color(0xFF93A7BA))
-    val accent = ColorProvider(day = Color(0xFF005372), night = Color(0xFFDBBB56))
-    val accentText = ColorProvider(day = Color(0xFF00354B), night = Color(0xFFDBBB56))
+    val accent = ColorProvider(day = Color(0xFF005372), night = Color(0xFF9CCBE6))
+    val accentText = ColorProvider(day = Color(0xFF00354B), night = Color(0xFF9CCBE6))
     val track = ColorProvider(day = Color(0x2E081D36), night = Color(0x2EDCEAF2))
 
     // Past items draw at 62% opacity.

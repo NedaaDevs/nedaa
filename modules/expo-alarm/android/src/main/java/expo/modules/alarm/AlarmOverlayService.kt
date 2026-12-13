@@ -260,7 +260,7 @@ class AlarmOverlayService : Service() {
 
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, AlarmNotificationManager.OVERLAY_CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setSmallIcon(nedaaNotificationIcon())
                 .setContentTitle(getString(R.string.overlay_notification_title))
                 .setContentText(contentText)
                 .setContentIntent(pendingIntent)
@@ -269,7 +269,7 @@ class AlarmOverlayService : Service() {
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
-                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setSmallIcon(nedaaNotificationIcon())
                 .setContentTitle(getString(R.string.overlay_notification_title))
                 .setContentText(contentText)
                 .setContentIntent(pendingIntent)

@@ -30,11 +30,11 @@ struct NedaaColors {
     // MARK: - Dark Theme Colors
 
     struct Dark {
-        /// Primary color - Golden/amber (#E6C469)
-        static let primary = Color(red: 0xE6 / 255.0, green: 0xC4 / 255.0, blue: 0x69 / 255.0)
+        /// The shared night accent.
+        static let primary = Color(widgetRGBA: WidgetDesignTokens.darkInk.accent)
 
-        /// Secondary color - Muted gold (#D4BA76)
-        static let secondary = Color(red: 0xD4 / 255.0, green: 0xBA / 255.0, blue: 0x76 / 255.0)
+        /// Muted blue for secondary accents.
+        static let secondary = Color(hex: "#A3BFD4")
 
         /// Tertiary color - Dark blue-gray (#393E46)
         static let tertiary = Color(red: 0x39 / 255.0, green: 0x3E / 255.0, blue: 0x46 / 255.0)

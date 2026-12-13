@@ -8,7 +8,7 @@ import { QURAN_THEME_COLORS, QURAN_TEXT_FONT, isDarkPaper } from "@/constants/Qu
 import { metadataFontFamily } from "@/utils/surahName";
 import AyahImage from "@/components/quran/AyahImage";
 
-// Theme-aware logomark: gold on dark paper, teal on light — both transparent.
+// Use the mark variant that matches the share card's paper.
 const LOGO = {
   light: require("../../../assets/images/ios-light.png"),
   dark: require("../../../assets/images/ios-dark.png"),

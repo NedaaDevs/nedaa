@@ -43,7 +43,7 @@ class OverlayPalette private constructor(private val colors: Map<OverlayRole, St
                 OverlayRole.CLEAR to "#00083171",
                 OverlayRole.TEXT to "#FFDCEAF2",
                 OverlayRole.TEXT_MUTED to "#FF93A7BA",
-                OverlayRole.PRIMARY to "#FFDBBB56",
+                OverlayRole.PRIMARY to "#FF9CCBE6",
                 OverlayRole.TEXT_ON_ACCENT to "#FF000103",
                 OverlayRole.SURFACE to "#FF071C3B",
                 OverlayRole.HAIRLINE to "#1ADCEAF2",

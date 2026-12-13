@@ -17,7 +17,7 @@ dark	GLOW	ground.glow	#08317199
 dark	CLEAR	ground.clear	#08317100
 dark	TEXT	fg	#DCEAF2
 dark	TEXT_MUTED	muted	#93A7BA
-dark	PRIMARY	accent	#DBBB56
+dark	PRIMARY	accent	#9CCBE6
 dark	TEXT_ON_ACCENT	bg	#000103
 dark	SURFACE	surface	#071C3B
 dark	HAIRLINE	hairline	#DCEAF21A

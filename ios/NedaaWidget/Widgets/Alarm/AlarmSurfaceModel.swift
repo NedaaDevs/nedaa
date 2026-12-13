@@ -95,7 +95,7 @@ struct AlarmSurfacePalette: Equatable {
 
     static let dark = AlarmSurfacePalette(
         surface: 0x071C3B, fg: 0xDCEAF2, muted: 0x93A7BA,
-        accent: 0xDBBB56, onAccent: 0x1F1401, tile: 0x223653)
+        accent: WidgetDesignTokens.darkInk.accent >> 8, onAccent: 0x000103, tile: 0x223653)
 
     /// The Dynamic Island is always black, so it takes the night palette.
     static let island = dark
