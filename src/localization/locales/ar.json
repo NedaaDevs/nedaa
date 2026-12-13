@@ -2464,6 +2464,7 @@
   "quran.ayahSheet.copyAyah": "نسخ الآية",
   "quran.ayahSheet.copyWord": "نسخ الكلمة",
   "quran.ayahSheet.listen": "الاستماع",
+  "quran.ayahSheet.more": "خيارات أخرى للآية",
   "quran.ayahSheet.moreColours_few": "عرض {{count}} ألوان أخرى",
   "quran.ayahSheet.moreColours_many": "عرض {{count}} لونًا آخر",
   "quran.ayahSheet.moreColours_one": "عرض لون آخر",

@@ -1,6 +1,7 @@
 import { act, screen, userEvent } from "@testing-library/react-native";
 
-import QuickActions, { COPIED_MS } from "@/components/quran/engine/sheet/QuickActions";
+import QuickActions from "@/components/quran/engine/sheet/QuickActions";
+import { COPIED_MS } from "@/components/quran/engine/sheet/useCopied";
 import i18n from "@/localization/i18n";
 import { renderWithTheme } from "@/test-helpers/theme";
 

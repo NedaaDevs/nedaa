@@ -193,6 +193,7 @@ const EngineReaderBody = ({
         version={version}
         tone={tone}
         scheme={scheme}
+        view={readerView.view}
         onPageChange={turnTo}
         onTap={tap}
       />
