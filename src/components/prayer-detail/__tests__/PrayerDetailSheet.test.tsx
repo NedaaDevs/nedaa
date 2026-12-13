@@ -3,6 +3,7 @@ import { AccessibilityInfo, View, type ViewInstance } from "react-native";
 import { act, screen, userEvent } from "@testing-library/react-native";
 
 import { PrayerDetailSheet } from "@/components/prayer-detail/PrayerDetailSheet";
+import { ACTIONSHEET_PART } from "@/components/ui/actionsheet";
 import { OTHER_TIMING, PRAYER_ID, type PrayerId } from "@/constants/Prayer";
 import { AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
@@ -15,6 +16,12 @@ import type { DayPrayerTimes } from "@/types/prayerTimes";
 
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+jest.mock("@/utils/appLogger", () => ({
+  AppLogger: {
+    create: () => ({ d: jest.fn(), i: jest.fn(), w: jest.fn(), e: jest.fn() }),
+    registerReportSection: jest.fn(),
+  },
+}));
 jest.mock(
   "react-native-safe-area-context",
   () => jest.requireActual("react-native-safe-area-context/jest/mock").default
@@ -163,7 +170,7 @@ describe("PrayerDetailSheet", () => {
     await renderOn("2026-09-23", PRAYER_ID.ASR, onClose);
 
     const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
-    await user.press(screen.getByRole("button", { name: i18n.t("a11y.dismiss") }));
+    await user.press(screen.getByTestId(ACTIONSHEET_PART.SCRIM, hidden));
 
     expect(onClose).toHaveBeenCalledTimes(1);
   });

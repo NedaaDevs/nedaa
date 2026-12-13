@@ -104,6 +104,7 @@ export const PrayerDetailSheet = ({ prayerId, onClose, finalFocusRef }: Props) =
       isOpen={prayerId !== undefined}
       onClose={onClose}
       fitContent
+      hasCloseButton
       finalFocusRef={finalFocusRef}>
       <ActionsheetContent>
         <SimulatedClockContext value={clock}>

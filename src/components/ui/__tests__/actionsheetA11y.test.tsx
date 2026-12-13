@@ -1,5 +1,12 @@
 import { Component, createRef } from "react";
-import { AccessibilityInfo, StyleSheet, Text, View, type ViewInstance } from "react-native";
+import {
+  AccessibilityInfo,
+  Platform,
+  StyleSheet,
+  Text,
+  View,
+  type ViewInstance,
+} from "react-native";
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
 import { ReduceMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -16,6 +23,7 @@ import {
 } from "@/components/ui/actionsheet";
 import { useAppCovered, useSheetLayerUp } from "@/components/ui/actionsheet/cover";
 import { NEDAA_LIGHT } from "@/constants/Palette";
+import { PlatformType } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { animateSheet, gorhomStops, modalProps, moveSheet } from "@/test-helpers/bottomSheetMock";
 import { DYNAMIC_ISLAND_INSETS } from "@/test-helpers/safeAreaInsets";
@@ -117,6 +125,30 @@ describe("Actionsheet accessibility", () => {
 
     expect(lastFocusIsOpener()).toBe(true);
     expect(coveredAtFocus.at(-1)).toBe(String(false));
+  });
+
+  it("lets Android settle after uncovering the screen and cancels the pending move on reopen", async () => {
+    const platform = jest.replaceProperty(Platform, "OS", PlatformType.ANDROID);
+    jest.useFakeTimers();
+    try {
+      await renderWithTheme(<Screen open />);
+      focusEvent.mockClear();
+      await screen.rerender(<Screen open={false} />);
+
+      expect(focusEvent).not.toHaveBeenCalled();
+      await act(() => jest.runOnlyPendingTimers());
+      expect(lastFocusIsOpener()).toBe(true);
+
+      await screen.rerender(<Screen open />);
+      focusEvent.mockClear();
+      await screen.rerender(<Screen open={false} />);
+      await screen.rerender(<Screen open />);
+      await act(() => jest.runOnlyPendingTimers());
+      expect(focusedRoles()).toEqual([[HEADER, FOCUS]]);
+    } finally {
+      jest.useRealTimers();
+      platform.restore();
+    }
   });
 
   it("closes on the iOS escape gesture", async () => {

@@ -4,13 +4,13 @@ import TodayScreen from "@/app/(tabs)/index";
 import { Component } from "react";
 import { act, userEvent } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
-import { AccessibilityInfo, AppState, Text } from "react-native";
+import { AccessibilityInfo, AppState, Platform, Text } from "react-native";
 import { ACTIONSHEET_PART } from "@/components/ui/actionsheet";
 
 import { APP_STATE } from "@/constants/AppState";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { OTHER_TIMING, PRAYER_ID } from "@/constants/Prayer";
-import { AppLocale } from "@/enums/app";
+import { AppLocale, PlatformType } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
@@ -205,5 +205,24 @@ describe("The prayer sheet's reader focus", () => {
     expect(node instanceof Component && node.props.accessibilityLabel).toBe(
       card.props.accessibilityLabel
     );
+  });
+
+  it("gives VoiceOver one dismiss stop and keeps tap-outside dismissal", async () => {
+    const platform = jest.replaceProperty(Platform, "OS", PlatformType.IOS);
+    try {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      await renderToday();
+      await user.press(
+        screen.getByRole("button", { name: new RegExp(`^${i18n.t("prayerTimes.maghrib")},`) })
+      );
+
+      expect(screen.getByTestId(ACTIONSHEET_PART.CLOSE)).toBeOnTheScreen();
+      expect(screen.queryByTestId(ACTIONSHEET_PART.SCRIM)).toBeNull();
+      await user.press(screen.getByTestId(ACTIONSHEET_PART.SCRIM, hidden));
+      await settle();
+      expect(screen.queryByTestId(ACTIONSHEET_PART.CLOSE, hidden)).toBeNull();
+    } finally {
+      platform.restore();
+    }
   });
 });

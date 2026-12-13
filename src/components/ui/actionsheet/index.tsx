@@ -88,7 +88,7 @@ import { PlatformType } from "@/enums/app";
 import { SHEET_CURVE, SHEET_MOTION, SPRING } from "@/constants/Motion";
 import { useHaptic } from "@/hooks/useHaptic";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
-import { focusOn } from "@/utils/accessibilityFocus";
+import { focusOn, restoreFocusOn } from "@/utils/accessibilityFocus";
 
 /** No size token sits at 5. */
 const GRABBER_HEIGHT = 5;
@@ -112,6 +112,9 @@ const REDUCED_FADE = { duration: SHEET_MOTION.REDUCED_FADE_MS };
 const SCRIM_FADE = { duration: SHEET_MOTION.SCRIM_MS };
 
 const HERO_FADE = { duration: SHEET_MOTION.HERO_FADE_MS };
+
+// After a window change, TalkBack can pick a default stop as the app is uncovered.
+const ANDROID_READER_FOCUS_SETTLE_MS = 600;
 
 /** gorhom's index for a sheet that is closed or closing. */
 export const CLOSED_INDEX = -1;
@@ -187,18 +190,23 @@ type SheetScrimProps = {
   shown: SharedValue<number>;
   onPress: () => void;
   style?: StyleProp<ViewStyle>;
+  hasCloseButton: boolean;
 };
 
 /** The dimmed screen behind a sheet; a tap on it closes the sheet. */
-const SheetScrim = ({ shown, onPress, style }: SheetScrimProps) => {
+const SheetScrim = ({ shown, onPress, style, hasCloseButton }: SheetScrimProps) => {
   const { t } = useTranslation();
   const scrim = useThemeColor("$scrim");
   const faded = useAnimatedStyle(() => ({ opacity: shown.get() }));
+  const hideFromVoiceOver = Platform.OS === PlatformType.IOS && hasCloseButton;
   return (
     <AnimatedPressable
       testID={ACTIONSHEET_PART.SCRIM}
       style={[style, { backgroundColor: scrim }, faded]}
       onPress={onPress}
+      accessible={!hideFromVoiceOver}
+      accessibilityElementsHidden={hideFromVoiceOver}
+      importantForAccessibility={hideFromVoiceOver ? "no-hide-descendants" : undefined}
       accessibilityRole="button"
       accessibilityLabel={t("a11y.dismiss")}
     />
@@ -244,6 +252,8 @@ type ActionsheetProps = {
   finalFocusRef?: RefObject<HostInstance | null>;
   /** Gets screen-reader focus once the sheet is up; the title when unset or empty. */
   initialFocusRef?: RefObject<HostInstance | null>;
+  /** The visible close button supplies VoiceOver's dismiss stop. */
+  hasCloseButton?: boolean;
   /** Pinned to the sheet's bottom edge while the content scrolls behind it. */
   footer?: ReactNode;
   /** A drag moves and closes the sheet; off while the content owns the drag. */
@@ -297,6 +307,7 @@ const Actionsheet: React.FC<ActionsheetProps> = ({
   fitContent = false,
   finalFocusRef,
   initialFocusRef,
+  hasCloseButton = false,
   footer,
   draggable = true,
   children,
@@ -459,12 +470,21 @@ const Actionsheet: React.FC<ActionsheetProps> = ({
     };
   }, [shown, initialFocusRef]);
 
-  // Waits for the app to be uncovered: until then the opener is out of reach.
+  // The opener is reachable once the app is uncovered.
   useEffect(() => {
-    if (shown || covered || !leaving.current) return;
-    leaving.current = false;
-    focusOn(finalFocusRef?.current);
-  }, [shown, covered, finalFocusRef]);
+    if (isOpen || shown || covered || !leaving.current) return;
+    const restore = () => {
+      leaving.current = false;
+      restoreFocusOn(finalFocusRef?.current);
+    };
+
+    if (Platform.OS === PlatformType.ANDROID && finalFocusRef?.current) {
+      const timeout = setTimeout(restore, ANDROID_READER_FOCUS_SETTLE_MS);
+      return () => clearTimeout(timeout);
+    }
+
+    restore();
+  }, [isOpen, shown, covered, finalFocusRef]);
 
   // Under Reduce Motion the sheet fades in where it stands.
   const present = useEffectEvent(() => {
@@ -577,9 +597,14 @@ const Actionsheet: React.FC<ActionsheetProps> = ({
   // The scrim colour carries its own alpha; the fade runs it from 0 to 1.
   const renderBackdrop = useCallback(
     ({ style }: BottomSheetBackdropProps) => (
-      <SheetScrim shown={scrim} onPress={dismissOnCurve} style={style} />
+      <SheetScrim
+        shown={scrim}
+        onPress={dismissOnCurve}
+        style={style}
+        hasCloseButton={hasCloseButton}
+      />
     ),
-    [scrim, dismissOnCurve]
+    [scrim, dismissOnCurve, hasCloseButton]
   );
 
   const [footerSlot] = useState(() => createSlot(footer));
