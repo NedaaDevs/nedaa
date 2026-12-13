@@ -1,6 +1,9 @@
 import { sharedDb } from "@/services/db";
 import { QADA_HISTORY_TABLE, QadaDB } from "@/services/qada-db";
 
+// Each connection the mock opened, as the app's code received it.
+const mockOpened: { getAllAsync: (sql: string, params?: unknown[]) => Promise<unknown[]> }[] = [];
+
 // The expo-sqlite calls under test run on Node's SQLite, so the SQL executes.
 jest.mock("expo-sqlite", () => {
   type MockStatement = {
@@ -24,7 +27,7 @@ jest.mock("expo-sqlite", () => {
         const result = db.prepare(sql).run(...params);
         return { changes: Number(result.changes), lastInsertRowId: Number(result.lastInsertRowid) };
       };
-      return {
+      const connection = {
         execAsync: async (sql: string) => db.exec(sql),
         runAsync: async (sql: string, params: unknown[] = []) => run(sql, params),
         withTransactionAsync: async (task: () => Promise<void>) => {
@@ -42,6 +45,8 @@ jest.mock("expo-sqlite", () => {
           db.prepare(sql).get(...params) ?? null,
         closeAsync: async () => db.close(),
       };
+      mockOpened.push(connection);
+      return connection;
     },
   };
 });
@@ -107,9 +112,9 @@ describe("the Ramadan a batch names, on a database from an older build", () => {
 describe("a migration that fails", () => {
   it("is logged, and the open fails", async () => {
     const failure = new Error("disk I/O error");
-    await sharedDb.run(async (db) => {
-      jest.spyOn(db, "getAllAsync").mockRejectedValueOnce(failure);
-    });
+    // The connection itself: run() hands operations a gated view of it.
+    await sharedDb.run(async () => {});
+    jest.spyOn(mockOpened[mockOpened.length - 1], "getAllAsync").mockRejectedValueOnce(failure);
 
     await expect(QadaDB.initialize()).rejects.toBe(failure);
     expect(mockLogError).toHaveBeenCalledWith(expect.any(String), expect.any(String), failure);

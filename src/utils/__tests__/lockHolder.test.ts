@@ -9,10 +9,13 @@ import {
   describeLockHoldState,
   LockHoldStuckError,
   parseHoldSeconds,
+  type LockHoldEnd,
   type LockHoldRunner,
 } from "@/utils/lockHolder";
 
-type Deferred = { resolve: () => void; reject: (error: Error) => void };
+type Deferred = { resolve: (end: LockHoldEnd) => void; reject: (error: Error) => void };
+
+const ELAPSED: LockHoldEnd = { cutShort: false };
 
 // Each runner call parks until the test settles it, as a held lock does.
 const parkedRunners = () => {
@@ -20,7 +23,7 @@ const parkedRunners = () => {
   const runner =
     (action: LockHoldAction): LockHoldRunner =>
     (seconds) =>
-      new Promise<void>((resolve, reject) => {
+      new Promise<LockHoldEnd>((resolve, reject) => {
         calls.push({ action, seconds, settle: { resolve, reject } });
       });
   return {
@@ -54,7 +57,7 @@ describe("createLockHolder", () => {
     });
     expect(calls.map((c) => [c.action, c.seconds])).toEqual([[LOCK_HOLD_ACTION.PRAYER_DB, 60]]);
 
-    calls[0].settle.resolve();
+    calls[0].settle.resolve(ELAPSED);
     await expect(held).resolves.toBe(true);
     expect(holder.getState()).toEqual({
       status: LOCK_HOLD_STATUS.RELEASED,
@@ -63,6 +66,7 @@ describe("createLockHolder", () => {
       at: T1,
       error: null,
       stuck: false,
+      cutShort: false,
     });
   });
 
@@ -76,7 +80,7 @@ describe("createLockHolder", () => {
     expect(calls).toHaveLength(1);
     expect(holder.getState().status).toBe(LOCK_HOLD_STATUS.HOLDING);
 
-    calls[0].settle.resolve();
+    calls[0].settle.resolve(ELAPSED);
     await first;
   });
 
@@ -85,7 +89,7 @@ describe("createLockHolder", () => {
     const holder = createLockHolder(runners, () => T0);
 
     const first = holder.hold(LOCK_HOLD_ACTION.ALARM_DB, 5);
-    calls[0].settle.resolve();
+    calls[0].settle.resolve(ELAPSED);
     await first;
 
     void holder.hold(LOCK_HOLD_ACTION.PRAYER_DB, 7);
@@ -104,6 +108,16 @@ describe("createLockHolder", () => {
       status: LOCK_HOLD_STATUS.RELEASED,
       error: "database is locked",
     });
+  });
+
+  it("records a hold cut short whose rollback then failed", async () => {
+    const { runners, calls } = parkedRunners();
+    const holder = createLockHolder(runners, () => T0);
+
+    const held = holder.hold(LOCK_HOLD_ACTION.PRAYER_DB, 60);
+    calls[0].settle.reject(new LockHoldStuckError(new Error("disk I/O error"), { cutShort: true }));
+    await held;
+    expect(holder.getState()).toMatchObject({ stuck: true, cutShort: true });
   });
 
   // The open transaction outlives the hold, so a new hold there would lie.
@@ -140,7 +154,7 @@ describe("createLockHolder", () => {
     const unsubscribe = holder.subscribe(() => seen.push(holder.getState().status));
 
     const held = holder.hold(LOCK_HOLD_ACTION.ALARM_DB, 60);
-    calls[0].settle.resolve();
+    calls[0].settle.resolve(ELAPSED);
     await held;
     unsubscribe();
     void holder.hold(LOCK_HOLD_ACTION.ALARM_DB, 60);
@@ -167,8 +181,51 @@ describe("describeLockHoldState", () => {
         at: T1,
         error: null,
         stuck: false,
+        cutShort: false,
       })
     ).toBe("alarm DB released at 09:06:07");
+  });
+
+  it("records a hold its runner cut short before suspension", async () => {
+    const { runners, calls } = parkedRunners();
+    const holder = createLockHolder(runners, () => T0);
+
+    const held = holder.hold(LOCK_HOLD_ACTION.ALARM_DB, 600);
+    calls[0].settle.resolve({ cutShort: true });
+    await expect(held).resolves.toBe(true);
+    expect(holder.getState()).toMatchObject({
+      status: LOCK_HOLD_STATUS.RELEASED,
+      error: null,
+      cutShort: true,
+    });
+  });
+
+  it("says a hold was released early, before suspension", () => {
+    expect(
+      describeLockHoldState({
+        status: LOCK_HOLD_STATUS.RELEASED,
+        action: LOCK_HOLD_ACTION.ALARM_DB,
+        since: T0,
+        at: T1,
+        error: null,
+        stuck: false,
+        cutShort: true,
+      })
+    ).toBe("alarm DB released early at 09:06:07, before suspension");
+  });
+
+  it("names the error of a hold that was also cut short", () => {
+    expect(
+      describeLockHoldState({
+        status: LOCK_HOLD_STATUS.RELEASED,
+        action: LOCK_HOLD_ACTION.ALARM_DB,
+        since: T0,
+        at: T1,
+        error: "disk I/O error",
+        stuck: false,
+        cutShort: true,
+      })
+    ).toBe("alarm DB released early at 09:06:07, before suspension (failed: disk I/O error)");
   });
 
   it("names the error of a failed hold", () => {
@@ -180,6 +237,7 @@ describe("describeLockHoldState", () => {
         at: T1,
         error: "database is locked",
         stuck: false,
+        cutShort: false,
       })
     ).toBe("prayer DB released at 09:06:07 (failed: database is locked)");
   });
@@ -193,6 +251,7 @@ describe("describeLockHoldState", () => {
         at: T1,
         error: "disk I/O error",
         stuck: true,
+        cutShort: false,
       })
     ).toBe(
       "prayer DB still locked: rollback failed at 09:06:07, relaunch the app; " +

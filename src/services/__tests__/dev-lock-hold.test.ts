@@ -1,3 +1,5 @@
+import { AppState, type AppStateStatus } from "react-native";
+
 import { holdPrayerDbWriteLock } from "@/services/dev-lock-hold";
 import { LockHoldStuckError } from "@/utils/lockHolder";
 
@@ -15,7 +17,24 @@ jest.mock("expo-alarm", () => ({ holdAlarmDbWriteLock: jest.fn() }));
 const BEGIN = "BEGIN IMMEDIATE";
 const ROLLBACK = "ROLLBACK";
 
+type StateListener = (state: AppStateStatus) => void;
+const stateListeners = new Set<StateListener>();
+const mockRemove = jest.fn();
+/** Moves the app to `state`, as iOS reports it. */
+const moveTo = (state: AppStateStatus) => stateListeners.forEach((listener) => listener(state));
+
 beforeEach(() => {
+  stateListeners.clear();
+  mockRemove.mockClear();
+  jest.spyOn(AppState, "addEventListener").mockImplementation((_type, listener) => {
+    stateListeners.add(listener as StateListener);
+    return {
+      remove: () => {
+        mockRemove();
+        stateListeners.delete(listener as StateListener);
+      },
+    };
+  });
   jest.useFakeTimers();
   mockExec.mockClear();
   mockClose.mockClear();
@@ -33,8 +52,24 @@ describe("holdPrayerDbWriteLock", () => {
     expect(mockExec.mock.calls).toEqual([[BEGIN]]);
 
     await jest.advanceTimersByTimeAsync(1);
-    await held;
+    await expect(held).resolves.toEqual({ cutShort: false });
     expect(mockExec.mock.calls).toEqual([[BEGIN], [ROLLBACK]]);
+    expect(stateListeners.size).toBe(0);
+  });
+
+  // iOS kills an app suspended with an App Group lock held (0xdead10cc).
+  it("rolls back as soon as the app goes to the background", async () => {
+    const held = holdPrayerDbWriteLock(600);
+    await jest.advanceTimersByTimeAsync(0);
+    moveTo("inactive");
+    await jest.advanceTimersByTimeAsync(0);
+    expect(mockExec.mock.calls).toEqual([[BEGIN]]);
+
+    moveTo("background");
+    await expect(held).resolves.toEqual({ cutShort: true });
+    expect(mockExec.mock.calls).toEqual([[BEGIN], [ROLLBACK]]);
+    expect(mockRemove).toHaveBeenCalledTimes(1);
+    expect(jest.getTimerCount()).toBe(0);
   });
 
   it("rolls nothing back when the lock is never taken", async () => {
@@ -57,5 +92,14 @@ describe("holdPrayerDbWriteLock", () => {
     await named;
     expect(mockExec.mock.calls).toEqual([[BEGIN], [ROLLBACK]]);
     expect(mockClose).not.toHaveBeenCalled();
+  });
+
+  it("keeps the end of a hold cut short whose rollback failed", async () => {
+    mockExec.mockResolvedValueOnce().mockRejectedValueOnce(new Error("disk I/O error"));
+    const held = holdPrayerDbWriteLock(600);
+    const failed = expect(held).rejects.toMatchObject({ end: { cutShort: true } });
+    await jest.advanceTimersByTimeAsync(0);
+    moveTo("background");
+    await failed;
   });
 });

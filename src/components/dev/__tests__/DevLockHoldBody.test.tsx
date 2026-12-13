@@ -32,8 +32,8 @@ jest.mock("@/components/ui/screen-header", () => ({
 let mockRelease: (() => void) | null = null;
 const mockRunner = jest.fn<ReturnType<LockHoldRunner>, Parameters<LockHoldRunner>>(
   () =>
-    new Promise<void>((resolve) => {
-      mockRelease = resolve;
+    new Promise((resolve) => {
+      mockRelease = () => resolve({ cutShort: false });
     })
 );
 // A fresh holder per test, so no state carries from one test to the next.

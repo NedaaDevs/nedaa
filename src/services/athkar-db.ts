@@ -388,7 +388,7 @@ const sdb = createSerializedDatabase(async () => {
 /** DAILY ITEMS OPERATIONS */
 
 // Initialize all athkar items for a specific date. The guard + inserts run as
-// a single exclusive transaction so a partial row set can never be observed as
+// a single transaction so a partial row set can never be observed as
 // "already initialized"; the guard compares against the expected total so a
 // day left partial by an earlier failure self-heals on the next call (the
 // inserts are INSERT OR IGNORE so re-running back-fills the gaps).

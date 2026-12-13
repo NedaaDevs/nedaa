@@ -15,6 +15,7 @@ import { mustDownloadBeforeOpen, needsContentUpdate } from "@/services/quranCont
 import { stripTashkeel } from "@/utils/tashkeel";
 import { AppLogger } from "@/utils/appLogger";
 import { writeFileSync } from "@/utils/writeFileSync";
+import { closeForReplacement, createUnclosedConnections } from "@/utils/closeDatabase";
 
 const log = AppLogger.create("quran-content-db");
 
@@ -287,16 +288,12 @@ const CONTENT_DB_FILES = [
 // Releases a connection and reports whether the file is now safe to replace. Deleting a
 // database while a connection still maps its WAL index raises SIGBUS in the next reader,
 // so callers that delete must treat `false` as "leave the files alone".
-const closeQuietly = async (db: SQLite.SQLiteDatabase | null): Promise<boolean> => {
-  if (!db) return true;
-  try {
-    await db.closeAsync();
-    return true;
-  } catch (error) {
-    log.e("Open", "closeAsync failed — file replacement unsafe", error as Error);
-    return false;
-  }
-};
+const closeQuietly = async (db: SQLite.SQLiteDatabase | null): Promise<boolean> =>
+  !db || closeForReplacement(db, "QuranContentDB.close");
+
+// Content connections the recovery could not close; each later recovery
+// closes them before it wipes.
+const unclosedContent = createUnclosedConnections("QuranContentDB.close");
 
 const openQuranDb = (): Promise<SQLite.SQLiteDatabase> => {
   if (!quranDbPromise) {
@@ -331,7 +328,7 @@ const openQuranDb = (): Promise<SQLite.SQLiteDatabase> => {
             // The connection has to be gone before the files are. Deleting a database
             // whose WAL index is still mapped raises SIGBUS in the next reader of that
             // mapping, so a close that fails cancels the wipe rather than risking it.
-            const released = await closeQuietly(opened);
+            const released = await unclosedContent.closeAll(opened);
             if (released) {
               log.w("Open", "recovery wipe begin");
               removeContentFiles(targetDir, CONTENT_DB_FILES);

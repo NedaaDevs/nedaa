@@ -12,7 +12,9 @@ export type DailyInitLogger = {
 // Pure-ish core of initializeDailyItems: takes the db, lists, a fixed
 // timestamp, and a logger as parameters so it can be tested in isolation
 // against a fake driver. All concurrency safety lives at the caller (lock +
-// withExclusiveTransactionAsync wrapping these statements).
+// withTransactionAsync wrapping these statements). The transaction stays on
+// `db`: withExclusiveTransactionAsync opens a second connection, outside
+// run()'s background time and interrupt.
 export const initializeDailyItemsCore = async (
   db: SQLite.SQLiteDatabase,
   dateInt: number,
@@ -25,8 +27,8 @@ export const initializeDailyItemsCore = async (
     const totalItems = morningList.length + eveningList.length;
     let didInsert = false;
 
-    await db.withExclusiveTransactionAsync(async (txn) => {
-      const existing = await txn.getFirstAsync<{ count: number }>(
+    await db.withTransactionAsync(async () => {
+      const existing = await db.getFirstAsync<{ count: number }>(
         `SELECT COUNT(*) as count FROM ${ATHKAR_DAILY_ITEMS_TABLE} WHERE date = ?;`,
         [dateInt]
       );
@@ -46,7 +48,7 @@ export const initializeDailyItemsCore = async (
       );
 
       for (const athkar of morningList) {
-        await txn.runAsync(
+        await db.runAsync(
           `INSERT OR IGNORE INTO ${ATHKAR_DAILY_ITEMS_TABLE}
            (date, thikr_id, current_count, total_count, created_at, updated_at)
            VALUES (?, ?, 0, ?, ?, ?);`,
@@ -55,7 +57,7 @@ export const initializeDailyItemsCore = async (
       }
 
       for (const athkar of eveningList) {
-        await txn.runAsync(
+        await db.runAsync(
           `INSERT OR IGNORE INTO ${ATHKAR_DAILY_ITEMS_TABLE}
            (date, thikr_id, current_count, total_count, created_at, updated_at)
            VALUES (?, ?, 0, ?, ?, ?);`,
@@ -63,7 +65,7 @@ export const initializeDailyItemsCore = async (
         );
       }
 
-      await txn.runAsync(
+      await db.runAsync(
         `INSERT OR IGNORE INTO ${ATHKAR_COMPLETED_DAYS_TABLE}
          (date, morning_completed_at, evening_completed_at, created_at, updated_at)
          VALUES (?, NULL, NULL, ?, ?);`,
