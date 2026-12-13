@@ -29,7 +29,6 @@ import {
   View as RNView,
   type StyleProp,
   type ViewStyle,
-  type FlatListProps,
   type HostInstance,
   type ViewInstance,
 } from "react-native";
@@ -126,6 +125,7 @@ export const ACTIONSHEET_PART = {
   HEADER: "actionsheet-header",
   GRABBER: "actionsheet-grabber",
   BODY: "actionsheet-body",
+  FRAME: "actionsheet-frame",
   SCRIM: "actionsheet-scrim",
   HERO: "actionsheet-hero",
   FOOTER: "actionsheet-footer",
@@ -246,6 +246,8 @@ type ActionsheetProps = {
   initialFocusRef?: RefObject<HostInstance | null>;
   /** Pinned to the sheet's bottom edge while the content scrolls behind it. */
   footer?: ReactNode;
+  /** A drag moves and closes the sheet; off while the content owns the drag. */
+  draggable?: boolean;
   children?: React.ReactNode;
 };
 
@@ -296,6 +298,7 @@ const Actionsheet: React.FC<ActionsheetProps> = ({
   finalFocusRef,
   initialFocusRef,
   footer,
+  draggable = true,
   children,
 }) => {
   const theme = useTheme();
@@ -614,7 +617,9 @@ const Actionsheet: React.FC<ActionsheetProps> = ({
       gestureEventsHandlersHook={gestures}
       style={dialog ? [{ marginHorizontal: dialogInset(width) }, lifted] : undefined}
       animatedPosition={position}
-      enablePanDownToClose
+      enablePanDownToClose={draggable}
+      enableHandlePanningGesture={draggable}
+      enableContentPanningGesture={draggable}
       onChange={handleChange}
       onAnimate={handleAnimate}
       onDismiss={handleDismiss}
@@ -701,6 +706,27 @@ const ActionsheetContent: React.FC<ActionsheetContentProps> = ({ children, unpad
   );
 };
 ActionsheetContent.displayName = "ActionsheetContent";
+
+// --- ActionsheetFrame ---
+
+// Bounds below the header for content with its own scroll view, unscrolled.
+// Fills the sheet, so the sheet needs fixed snap points: it has no own height.
+const ActionsheetFrame = ({ children }: PropsWithChildren) => {
+  const blurTarget = use(BlurTargetContext);
+  return (
+    <BlurTargetView
+      ref={blurTarget}
+      testID={ACTIONSHEET_PART.FRAME}
+      style={[
+        StyleSheet.absoluteFill,
+        { paddingTop: headerHeight(), paddingHorizontal: getTokenValue("$screen", "space") },
+      ]}>
+      {children}
+    </BlurTargetView>
+  );
+};
+
+ActionsheetFrame.displayName = "ActionsheetFrame";
 
 // --- ActionsheetHero ---
 
@@ -823,7 +849,7 @@ ActionsheetIcon.displayName = "ActionsheetIcon";
 // --- ActionsheetFlatList ---
 // A plain FlatList for consumers that render a list outside an Actionsheet sheet.
 
-const ActionsheetFlatList = FlatList as React.ComponentType<FlatListProps<any>>;
+const ActionsheetFlatList = FlatList;
 
 // --- ActionsheetScrollView ---
 // Passthrough: ActionsheetContent is already the BottomSheetScrollView, so this
@@ -844,6 +870,7 @@ export {
   ActionsheetBackdrop,
   ActionsheetCloseButton,
   ActionsheetContent,
+  ActionsheetFrame,
   ActionsheetOverlay,
   ActionsheetDragIndicatorWrapper,
   ActionsheetDragIndicator,

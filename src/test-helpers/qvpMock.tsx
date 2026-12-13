@@ -1,15 +1,18 @@
 // jest mock of @quran.ws/qvp-react-native: the view renders a plain View that
 // records its props and reports a page load; the page API is jest.fn()s a
 // suite sets with qvpApi.
-import { forwardRef, useEffect, useImperativeHandle } from "react";
+import { forwardRef, useEffect, useImperativeHandle, type ForwardedRef } from "react";
 import { View } from "react-native";
 
 export const qvpApi = {
-  divisions: jest.fn(async () => [] as unknown[]),
-  lines: jest.fn(async () => [] as unknown[]),
-  wordBoundsView: jest.fn(async () => null as unknown),
+  divisions: jest.fn(async (): Promise<unknown[]> => []),
+  lines: jest.fn(async (): Promise<unknown[]> => []),
+  wordBoundsView: jest.fn(async (): Promise<unknown> => null),
   // Called with the page the view shows, so a suite can vary it per page.
   layoutLineSpacingToFill: jest.fn(async (_page?: number) => 1),
+  decorations: jest.fn(async (): Promise<unknown[]> => []),
+  hitTestView: jest.fn(async (_x: number, _y: number, _opts?: unknown): Promise<unknown> => null),
+  wordForm: jest.fn(async (_word: number, _form?: string) => ""),
 };
 
 export const resetQvpApi = (): void => {
@@ -17,18 +20,22 @@ export const resetQvpApi = (): void => {
   qvpApi.lines.mockReset().mockResolvedValue([]);
   qvpApi.wordBoundsView.mockReset().mockResolvedValue(null);
   qvpApi.layoutLineSpacingToFill.mockReset().mockResolvedValue(1);
+  qvpApi.decorations.mockReset().mockResolvedValue([]);
+  qvpApi.hitTestView.mockReset().mockResolvedValue(null);
+  qvpApi.wordForm.mockReset().mockResolvedValue("");
 };
 
 type MockViewProps = {
   pageUri?: string;
   onPageLoad?: (e: { page: number; width: number; height: number; loadMs: number }) => void;
-} & Record<string, unknown>;
+  [prop: string]: unknown;
+};
 
 const pageOf = (uri?: string) => Number(/(\d{3})\.qvp$/.exec(uri ?? "")?.[1] ?? 0);
 
-export const QvpPageView = forwardRef<unknown, MockViewProps>((props, ref) => {
-  const onPageLoad = props.onPageLoad as MockViewProps["onPageLoad"];
-  const pageUri = props.pageUri as string | undefined;
+// Typed apart from forwardRef, whose prop mapping loses the named props.
+const MockPageView = (props: MockViewProps, ref: ForwardedRef<unknown>) => {
+  const { onPageLoad, pageUri } = props;
   useImperativeHandle(
     ref,
     () => ({
@@ -41,8 +48,9 @@ export const QvpPageView = forwardRef<unknown, MockViewProps>((props, ref) => {
   useEffect(() => {
     onPageLoad?.({ page: pageOf(pageUri), width: 345, height: 550, loadMs: 1 });
   }, [onPageLoad, pageUri]);
-  return <View testID="qvp-page-view" {...(props as object)} />;
-});
+  return <View testID="qvp-page-view" {...props} />;
+};
+export const QvpPageView = forwardRef(MockPageView);
 QvpPageView.displayName = "QvpPageView";
 
 export const useQvp = () => ({ ref: { current: null }, tag: () => 1, ...qvpApi });
@@ -52,5 +60,23 @@ export const QvpOrnaments = {
 };
 
 export const DIVISION = { JUZ: 0, HIZB: 1, NISF: 2, RUBU_AL_HIZB: 3 } as const;
+export const DECORATION = { AYAH_MARK: 0, SURAH_NAME: 1, BASMALAH: 2, OTHER: 255 } as const;
+export const LAYER = { BASE: 0, THEME: 10, HIGHLIGHT: 50, SELECTION: 60, TOP: 100 } as const;
+
+// A hit's word or decoration index for none, as both native sides send it.
+export const NONE = -1;
+
+// A hit on word 4 of 2:255, inside the word's ink unless told otherwise.
+export const engineHit = (over: Partial<Record<string, unknown>> = {}) => ({
+  word: 7,
+  path: 0,
+  decoration: NONE,
+  line: 3,
+  distance: 0,
+  isExact: true,
+  wordKey: "2:255:4",
+  ayahKey: "2:255",
+  ...over,
+});
 
 export default QvpPageView;

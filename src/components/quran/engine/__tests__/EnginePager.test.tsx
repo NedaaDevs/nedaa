@@ -7,6 +7,7 @@ import { ENGINE_PAGE_SCROLLER } from "@/components/quran/engine/EnginePageScroll
 import EnginePager, { ENGINE_PAGER_PART } from "@/components/quran/engine/EnginePager";
 import { MushafVersion, SpreadPreference } from "@/enums/quran";
 import { EnginePageSize, PageTone } from "@/enums/quranReader";
+import { getEnginePageIndex } from "@/test-helpers/engineAtlasMock";
 import { qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
 import { renderWithTheme } from "@/test-helpers/theme";
 import {
@@ -17,8 +18,6 @@ import {
 } from "@/utils/enginePageBox";
 import { engineThemeFor } from "@/utils/engineTheme";
 import { juzForPage } from "@/utils/juz";
-import { pageIndexFromAtlas } from "@/utils/mushafAddress";
-import atlas from "@/utils/__tests__/fixtures/engine/atlas.json";
 import { ReaderLayoutMode, resolveReaderLayout } from "@/utils/readerSpread";
 
 const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
@@ -105,7 +104,12 @@ const renderPager = async (
     isRTL = false,
     onPageChange = jest.fn(),
     // Tests size the whole page unless they name another; null leaves it unset.
-    pageSize = EnginePageSize.WHOLE as EnginePageSize | null,
+    pageSize = EnginePageSize.WHOLE,
+  }: {
+    frame?: { width: number; height: number };
+    isRTL?: boolean;
+    onPageChange?: (page: number) => void;
+    pageSize?: EnginePageSize | null;
   } = {}
 ) => {
   const view = await renderWithTheme(
@@ -179,7 +183,7 @@ describe("EnginePager on a phone", () => {
       width: box.w,
       height: box.h,
     });
-    const surah = pageIndexFromAtlas(atlas as never).firstAyahOn(262)?.surah;
+    const surah = getEnginePageIndex().firstAyahOn(262)?.surah;
     expect(screen.getByText(`surah ${surah} juz ${juzForPage(262)}`)).toBeTruthy();
     expect(screen.getByText("page 262 single")).toBeTruthy();
   });
@@ -290,15 +294,18 @@ describe("EnginePager on an iPad in landscape", () => {
       };
       const above41 = ancestors(viewOf(41));
       const holder = ancestors(viewOf(42)).find((el) => above41.includes(el))!;
-      const row = StyleSheet.flatten(holder.props.style) as {
-        gap?: number;
-        flexDirection?: string;
+      // A style length the layout sets in points.
+      const points = (el: ReturnType<typeof viewOf>, key: "gap" | "width"): number => {
+        const value: unknown = StyleSheet.flatten(el.props.style)[key];
+        if (typeof value !== "number") throw new Error(`${key} is not in points`);
+        return value;
       };
-      const widthOf = (page: number) =>
-        (StyleSheet.flatten(viewOf(page).props.style) as { width: number }).width;
-      expect(row.flexDirection).toBe("row-reverse");
-      expect(row.gap).toBeGreaterThan(0);
-      expect(widthOf(41) + row.gap! + widthOf(42)).toBeLessThanOrEqual(IPAD_LANDSCAPE.width);
+      const gap = points(holder, "gap");
+      expect(holder).toHaveStyle({ flexDirection: "row-reverse" });
+      expect(gap).toBeGreaterThan(0);
+      expect(points(viewOf(41), "width") + gap + points(viewOf(42), "width")).toBeLessThanOrEqual(
+        IPAD_LANDSCAPE.width
+      );
     }
   );
 
@@ -425,8 +432,7 @@ describe("EnginePager page size on an iPad in landscape", () => {
   it("brings the foot of the pages to rest above the home indicator", async () => {
     mockInsets = { ...NO_INSETS, bottom: 20 };
     await renderPager(41, larger);
-    const content = scrollers()[0].children[0] as ReturnType<typeof scrollers>[number];
-    expect(StyleSheet.flatten(content.props.style)).toMatchObject({ paddingBottom: 20 });
+    expect(scrollers()[0].children[0]).toHaveStyle({ paddingBottom: 20 });
     // The page keeps the size the place maths gives it.
     expect(styleOf(41).width).toBe(slot);
   });
@@ -472,6 +478,14 @@ describe("EnginePager taps", () => {
     await act(async () => view.props.onEmptyTap());
     await act(async () => view.props.onWordTap({}));
     expect(onTap).toHaveBeenCalledTimes(2);
+  });
+
+  it("passes a tap on a surah band or an ayah mark to the reader", async () => {
+    const onTap = jest.fn();
+    await renderWithTheme(<EnginePager {...pagerProps({ onTap })} />);
+    const view = screen.getByTestId("qvp-page-view");
+    await act(async () => view.props.onDecorationTap({}));
+    expect(onTap).toHaveBeenCalledTimes(1);
   });
 });
 

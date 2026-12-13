@@ -217,7 +217,8 @@ const reactNativePress = (file: ts.SourceFile) => {
   const spaces = new Set<string>();
   for (const node of nodesOf(file)) {
     if (!ts.isImportDeclaration(node)) continue;
-    if ((node.moduleSpecifier as ts.StringLiteral).text !== RN_MODULE) continue;
+    if (!ts.isStringLiteral(node.moduleSpecifier) || node.moduleSpecifier.text !== RN_MODULE)
+      continue;
     const clause = node.importClause;
     if (!clause || clause.phaseModifier === ts.SyntaxKind.TypeKeyword) continue;
     if (clause.name) spaces.add(clause.name.text);
@@ -279,7 +280,7 @@ const stylePairs = (
     }
     const init = attr.initializer;
     const value = init && ts.isJsxExpression(init) ? init.expression : init;
-    return [[attrName(attr), value as ts.Expression | undefined]];
+    return [[attrName(attr), value]];
   });
 
 /** Whether a style pins a box to all four edges of its parent, as a scrim does. */
@@ -329,8 +330,8 @@ const importsFrom = (file: ts.SourceFile, module: string) =>
   new Map(
     nodesOf(file).flatMap((node) => {
       if (!ts.isImportDeclaration(node)) return [];
-      const from = (node.moduleSpecifier as ts.StringLiteral).text;
-      if (from !== module) return [];
+      const spec = node.moduleSpecifier;
+      if (!ts.isStringLiteral(spec) || spec.text !== module) return [];
       return valueImports(node).map((el): [string, string] => [
         el.name.text,
         (el.propertyName ?? el.name).text,
@@ -406,7 +407,7 @@ const marksInside = (element: ts.Node, consts: Map<string, ts.Expression>, props
     if (!ts.isJsxAttribute(node) || !props.has(attrName(node))) return [];
     const init = node.initializer;
     const value = init && ts.isJsxExpression(init) ? init.expression : init;
-    return [readSizes(value as ts.Expression | undefined, consts)];
+    return [readSizes(value, consts)];
   });
 
 /** Why a helper's argument is not the box of the marks it wraps, if it is not. */

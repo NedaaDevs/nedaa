@@ -1,0 +1,32 @@
+import { HighlightColor } from "@/enums/quran";
+
+// The ayah sheet's colour row before any is used, as its approved design sets.
+export const HIGHLIGHT_FIRST_COLOURS: readonly HighlightColor[] = [
+  HighlightColor.AMBER,
+  HighlightColor.GREEN,
+  HighlightColor.BLUE,
+  HighlightColor.RED,
+];
+
+// Ids of the bands an engine page draws.
+export const ENGINE_BAND = {
+  HIGHLIGHT: "highlight",
+  SELECTION: "selection",
+} as const;
+
+// The engine's highlight style modes; a page draws ayahs as bands.
+export const ENGINE_HIGHLIGHT_MODE = {
+  BAND: "band",
+} as const;
+
+// The engine's word forms; the sheet shows the Uthmani rasm.
+export const ENGINE_WORD_FORM = {
+  RASM_UTHMANI: "rasmUthmani",
+} as const;
+
+// The engine view's own long-press on iOS; it wins any press held longer.
+export const ENGINE_LONG_PRESS_MS = 350;
+// The ayah sheet's long-press, set to end before the engine's claims the touch.
+export const AYAH_PRESS_MS = 300;
+// Prefix of the screen reader's action that opens one ayah's sheet.
+export const AYAH_ACTION = "ayah:";

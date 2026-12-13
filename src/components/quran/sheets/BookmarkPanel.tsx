@@ -11,6 +11,7 @@ import {
   bookmarkTint,
 } from "@/constants/Quran";
 import { BookmarkColor, QuranThemeType } from "@/enums/quran";
+import { useBookmarkStore } from "@/stores/quranBookmarks";
 import { localizedSurahName } from "@/utils/surahName";
 import { formatNumberToLocale } from "@/utils/number";
 
@@ -40,6 +41,9 @@ const BookmarkPanel = ({
 }) => {
   const { t } = useTranslation();
   const locOf = (color: BookmarkColor) => bookmarks.find((b) => b.color === color);
+  // A free ribbon speaks its own name, else its colour's, then that it is free.
+  const names = useBookmarkStore((s) => s.labels);
+  const nameOf = (color: BookmarkColor) => names[color] ?? t(`quran.bookmark.color.${color}`);
   const confirmAt = confirm ? locOf(confirm) : undefined;
   return (
     <YStack>
@@ -57,14 +61,19 @@ const BookmarkPanel = ({
                 accessibilityState={{ selected: here }}
                 accessibilityLabel={
                   free
-                    ? t("quran.bookmark.freeRibbon")
+                    ? nameOf(color)
                     : t("quran.bookmark.ribbonAt", {
                         surah: localizedSurahName(at.surah),
                         ayah: formatNumberToLocale(String(at.ayah)),
                       })
                 }
+                accessibilityValue={free ? { text: t("quran.bookmark.freeRibbon") } : undefined}
                 style={{ minHeight: 44, alignItems: "center", justifyContent: "center" }}>
-                <YStack padding={4} borderRadius={9} borderWidth={here ? 1.5 : 0} borderColor={ink}>
+                <YStack
+                  padding="$1"
+                  borderRadius={9}
+                  borderWidth={here ? 1.5 : 0}
+                  borderColor={ink}>
                   <RibbonGlyph size={32} color={BOOKMARK_COLORS[color].solid} outlined={free} />
                 </YStack>
               </Pressable>
@@ -95,14 +104,18 @@ const BookmarkPanel = ({
             })}
           </Text>
           <XStack gap="$2.5">
-            <Pressable onPress={onConfirmMove} accessibilityRole="button" style={{ flex: 1 }}>
+            <Pressable
+              onPress={onConfirmMove}
+              accessibilityRole="button"
+              accessibilityLabel={t("quran.bookmark.moveHere")}
+              style={{ flex: 1 }}>
               <YStack
                 backgroundColor={BOOKMARK_COLORS[confirm].solid}
                 borderRadius={11}
-                minHeight={44}
+                minHeight="$target"
                 alignItems="center"
                 justifyContent="center">
-                <Text fontSize={13.5} fontWeight="700" color="#fff">
+                <Text fontSize={13.5} fontWeight="700" color="$white1">
                   {t("quran.bookmark.moveHere")}
                 </Text>
               </YStack>
@@ -110,6 +123,7 @@ const BookmarkPanel = ({
             <Pressable
               onPress={onCancelMove}
               accessibilityRole="button"
+              accessibilityLabel={t("common.cancel")}
               style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 18 }}>
               <Text fontSize={13.5} fontWeight="600" color={chrome.pageNumberColor}>
                 {t("common.cancel")}

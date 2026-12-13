@@ -474,6 +474,25 @@ const ONE_RENDERER: readonly Rule[] = [
       text: 'const ask = t("quran.bookmark.moveConfirm", { surah, ayah });',
     },
   },
+  // Both ayah sheets offer a highlight colour as one chip.
+  {
+    concept: "a highlight colour an ayah sheet offers",
+    shows: /HIGHLIGHT_COLORS\[\w+\]\.solid/,
+    within: /^components\/quran\/(sheets|engine)\/.*\.tsx$/,
+    // The import, so a local swatch named Chip still fails.
+    drawsWith: /import Chip from "@\/components\/quran\/sheets\/Chip"/,
+    home: "components/quran/sheets/Chip.tsx",
+    fails: [
+      {
+        path: "components/quran/engine/sheet/Fixture.tsx",
+        text: "<View style={{ backgroundColor: HIGHLIGHT_COLORS[c].solid }} />",
+      },
+      {
+        path: "components/quran/engine/sheet/LocalChip.tsx",
+        text: "const Chip = () => null; <Chip color={HIGHLIGHT_COLORS[c].solid} />",
+      },
+    ],
+  },
   // The ribbon panel and the bookmarks list draw a ribbon with one glyph.
   {
     concept: "a bookmark ribbon to pick",

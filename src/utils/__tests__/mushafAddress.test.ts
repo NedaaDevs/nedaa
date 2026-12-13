@@ -20,14 +20,15 @@ import { QURAN_LISTEN_MODE } from "@/types/quran-audio";
 import { memoryKv } from "@/test-helpers/memoryKvStore";
 import { QURAN_STORE_KEY } from "@/constants/DB";
 import { TOTAL_PAGES } from "@/constants/Quran";
+import { fixtureAtlas } from "@/test-helpers/engineAtlasMock";
 import {
   type EngineAtlasJson,
   pageIndexFromAtlas,
+  parseKey,
   resolveStoredPage,
   storedPageFor,
 } from "@/utils/mushafAddress";
 
-import atlasJson from "@/utils/__tests__/fixtures/engine/atlas.json";
 import quranDbFixture from "@/utils/__tests__/fixtures/engine/quran-db-pages.json";
 
 // The kv-store as a 2.x install left it: one JSON envelope per persisted store.
@@ -37,14 +38,17 @@ jest.mock(
 );
 jest.mock("@/utils/reminders/rearmReminders", () => ({ rearmReminders: jest.fn() }));
 
-const atlas = atlasJson as unknown as EngineAtlasJson;
+const atlas = fixtureAtlas;
 const index = pageIndexFromAtlas(atlas);
 
 // Every ayah in reading order, "surah:ayah".
 const allAyahKeys = atlas.surahs.flatMap((s) =>
   Array.from({ length: s.ayahs }, (_, i) => `${s.n}:${i + 1}`)
 );
-const split = (key: string) => key.split(":").map(Number) as [number, number];
+const split = (key: string): [number, number] => {
+  const { surah, ayah } = parseKey(key);
+  return [surah, ayah];
+};
 
 // quran.db's ayahs.page, the page 2.x bookmarks and highlights carry. It prints
 // like the V1 edition, so it differs from the engine page for a few ayahs.
@@ -151,9 +155,7 @@ describe("2.x reader data through today's stores", () => {
     await useQuranStore.persist.rehydrate();
     const s = useQuranStore.getState();
     const { versionDownloads, ...settings } = READER_2X;
-    for (const [key, value] of Object.entries(settings)) {
-      expect([key, s[key as keyof typeof s]]).toEqual([key, value]);
-    }
+    expect(s).toEqual(expect.objectContaining(settings));
     // An interrupted download reopens as idle; finished ones stay finished.
     expect(s.versionDownloads[MushafVersion.V1]?.status).toBe(DownloadStatus.COMPLETE);
     expect(s.versionDownloads[MushafVersion.V4]?.status).toBe(DownloadStatus.COMPLETE);
@@ -195,6 +197,20 @@ describe("2.x addresses on engine pages", () => {
     }
     expect(index.firstAyahOn(1)).toEqual({ surah: 1, ayah: 1 });
     expect(index.firstAyahOn(604)).toEqual({ surah: 112, ayah: 1 });
+  });
+
+  it("lists each page's ayahs in order, every ayah once", () => {
+    const listed: string[] = [];
+    for (let page = 1; page <= TOTAL_PAGES; page++) {
+      const onPage = index.ayahsOn(page);
+      expect(onPage[0]).toEqual(index.firstAyahOn(page));
+      for (const { surah, ayah } of onPage) {
+        expect(index.pageOf(surah, ayah)).toBe(page);
+        listed.push(`${surah}:${ayah}`);
+      }
+    }
+    expect(listed).toEqual(allAyahKeys);
+    expect(index.ayahsOn(0)).toEqual([]);
   });
 
   it("knows nothing outside the Mushaf", () => {

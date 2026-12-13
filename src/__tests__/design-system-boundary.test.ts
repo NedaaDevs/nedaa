@@ -8,6 +8,7 @@ import {
   type BoundaryCounts,
   type BoundaryVocabulary,
 } from "@/test-helpers/designSystemBoundary";
+import { keysOf } from "@/test-helpers/keysOf";
 import { appSourceFiles, REPO_ROOT } from "@/test-helpers/routeTree";
 
 /**
@@ -26,7 +27,7 @@ const CEILING = {
   /** Radius props not set to a named token ($chip, $control, $card, $sheet, $pill). */
   rawRadius: 170,
   /** Width, height and their bounds given a non-zero number. */
-  rawSize: 216,
+  rawSize: 215,
   /** `styled()` belongs in `ui/`, and nowhere else ever. */
   styledCalls: 0,
 } as const;
@@ -148,12 +149,12 @@ describe("design-system boundary", () => {
       expect(files.length).toBeGreaterThan(400);
     });
 
-    it.each(Object.keys(CEILING) as Bucket[])("%s does not rise", (bucket) => {
+    it.each(keysOf(CEILING))("%s does not rise", (bucket) => {
       expect(totals[bucket]).toBeLessThanOrEqual(CEILING[bucket]);
     });
 
     // A ratchet only holds if a paid-down count takes its ceiling with it.
-    it.each(Object.keys(CEILING) as Bucket[])("%s ceiling matches the tree", (bucket) => {
+    it.each(keysOf(CEILING))("%s ceiling matches the tree", (bucket) => {
       expect(CEILING[bucket]).toBe(totals[bucket]);
     });
   });

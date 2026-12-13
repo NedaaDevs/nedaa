@@ -14,9 +14,12 @@ export type AyahRef = { surah: number; ayah: number };
 export type PageIndex = {
   pageOf: (surah: number, ayah: number) => number | null;
   firstAyahOn: (page: number) => AyahRef | null;
+  // In reading order; empty for a page the atlas lacks.
+  ayahsOn: (page: number) => readonly AyahRef[];
 };
 
-const parseKey = (key: string): AyahRef => {
+// Reads an ayah key, "surah:ayah", as the engine writes it.
+export const parseKey = (key: string): AyahRef => {
   const [surah, ayah] = key.split(":").map(Number);
   return { surah, ayah };
 };
@@ -27,12 +30,16 @@ export const pageIndexFromAtlas = (atlas: EngineAtlasJson): PageIndex => {
   const lastSurah = Math.max(0, ...ayahCount.keys());
   const pageByAyah = new Map<string, number>();
   const firstByPage = new Map<number, AyahRef>();
+  const ayahsByPage = new Map<number, AyahRef[]>();
   for (const [page, first, last] of atlas.pages) {
     firstByPage.set(page, parseKey(first));
+    const onPage: AyahRef[] = [];
+    ayahsByPage.set(page, onPage);
     let { surah, ayah } = parseKey(first);
     for (;;) {
       const key = `${surah}:${ayah}`;
       pageByAyah.set(key, page);
+      onPage.push({ surah, ayah });
       if (key === last) break;
       ayah += 1;
       if (ayah > (ayahCount.get(surah) ?? 0)) {
@@ -45,6 +52,7 @@ export const pageIndexFromAtlas = (atlas: EngineAtlasJson): PageIndex => {
   return {
     pageOf: (surah, ayah) => pageByAyah.get(`${surah}:${ayah}`) ?? null,
     firstAyahOn: (page) => firstByPage.get(page) ?? null,
+    ayahsOn: (page) => ayahsByPage.get(page) ?? [],
   };
 };
 
