@@ -7,9 +7,9 @@
 <p align="center">
   <a href="https://nedaa.dev" target="_blank">
    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="./assets/images/ios-dark.png">
-      <source media="(prefers-color-scheme: light)" srcset="./assets/images/ios-light.png">
-      <img alt="Nedaa" title="Nedaa" src="./assets/images/ios-dark.png" width="200">
+      <source media="(prefers-color-scheme: dark)" srcset="./assets/images/readme/nedaa-mark-dark.png">
+      <source media="(prefers-color-scheme: light)" srcset="./assets/images/readme/nedaa-mark-light.png">
+      <img alt="Nedaa" title="Nedaa" src="./assets/images/readme/nedaa-mark-dark.png" width="200">
    </picture>
   </a>
 </p>
