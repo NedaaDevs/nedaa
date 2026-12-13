@@ -3,7 +3,6 @@ import type { Theme } from "@quran.ws/qvp-react-native";
 import { isDarkPaper, ORNAMENT_INKS, QURAN_THEME_COLORS } from "@/constants/Quran";
 import { OrnamentSlot, QuranTheme, type QuranThemeType } from "@/enums/quran";
 import { EngineScheme, PageTone } from "@/enums/quranReader";
-import { legacyThemeForTone } from "@/utils/readerDerive";
 
 export const NIGHT_PAPER = QURAN_THEME_COLORS[QuranTheme.NEDAA_DARK].background;
 const NIGHT_INK = "#E8E0D4";
@@ -42,6 +41,15 @@ export const engineThemeFor = ({
     theme: { ayahMark: ornamentInk, numeral: defaultInk },
   };
 };
+
+const legacyThemeByTone: Record<PageTone, QuranThemeType> = {
+  [PageTone.NEDAA]: QuranTheme.NEDAA_LIGHT,
+  [PageTone.WHITE]: QuranTheme.LIGHT,
+  [PageTone.SEPIA]: QuranTheme.SEPIA,
+};
+
+// Today's light reader theme for a page colour.
+export const legacyThemeForTone = (tone: PageTone): QuranThemeType => legacyThemeByTone[tone];
 
 // Today's reader theme closest to an engine page, for the page-holder art.
 export const legacyThemeFor = ({ tone, scheme }: EngineLook): QuranThemeType => {

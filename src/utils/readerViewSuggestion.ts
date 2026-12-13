@@ -1,8 +1,9 @@
+import { OS_FONT_SCALE_OFFER_THRESHOLD } from "@/constants/TextSize";
 import { TextSize, type TextSizeValue } from "@/enums/app";
 import { ReaderView } from "@/enums/quranReader";
 
 /** The phone text scale from which a reader is offered the Simple view. */
-export const LARGE_FONT_SCALE = 1.15;
+export const LARGE_FONT_SCALE = OS_FONT_SCALE_OFFER_THRESHOLD;
 
 const LARGE_APP_TEXT: readonly TextSizeValue[] = [TextSize.XLARGE, TextSize.MAX];
 

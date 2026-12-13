@@ -10,8 +10,7 @@ import { VStack } from "@/components/ui/vstack";
 import { QURAN_TEXT_FONT, QURAN_THEME_COLORS } from "@/constants/Quran";
 import { EngineScheme, PageTone, ReaderAppearance } from "@/enums/quranReader";
 import { useReaderPage } from "@/hooks/useReaderPage";
-import { engineThemeFor } from "@/utils/engineTheme";
-import { legacyThemeForTone } from "@/utils/readerDerive";
+import { engineThemeFor, legacyThemeForTone } from "@/utils/engineTheme";
 
 export const PAGE_COLOUR_PART = { SWATCHES: "page-colour-swatches" } as const;
 

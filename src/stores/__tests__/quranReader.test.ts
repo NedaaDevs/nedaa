@@ -1,4 +1,4 @@
-import { QURAN_READER_STORE_KEY } from "@/constants/DB";
+import { QURAN_READER_STORE_KEY, QURAN_STORE_KEY } from "@/constants/DB";
 import { EnginePageSize, ReaderView } from "@/enums/quranReader";
 import { useQuranReaderStore as store } from "@/stores/quranReader";
 import { memoryKv, resetMemoryKv } from "@/test-helpers/memoryKvStore";
@@ -15,7 +15,7 @@ const QURAN_2X = JSON.stringify({
 });
 
 beforeEach(() => {
-  store.setState({ engineEnabled: false, pageSize: null, view: null });
+  store.setState({ engineEnabled: false, pageSize: null, view: null, pageTone: null });
   resetMemoryKv();
 });
 
@@ -26,12 +26,12 @@ describe("quran-reader store", () => {
   });
 
   it("starts the same on a 2.x install and leaves quran-storage untouched", async () => {
-    memoryKv.set("quran-storage", QURAN_2X);
+    memoryKv.set(QURAN_STORE_KEY, QURAN_2X);
     await store.persist.rehydrate();
     expect(store.getState().engineEnabled).toBe(false);
 
     store.getState().setEngineEnabled(true);
-    expect(memoryKv.get("quran-storage")).toBe(QURAN_2X);
+    expect(memoryKv.get(QURAN_STORE_KEY)).toBe(QURAN_2X);
     expect(JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY)!)).toMatchObject({
       state: { engineEnabled: true },
       version: 1,
@@ -103,7 +103,7 @@ describe("quran-reader store with unreadable stored settings", () => {
   });
 
   it("has no reader view until the reader chooses one, and keeps the choice", async () => {
-    memoryKv.set("quran-storage", QURAN_2X);
+    memoryKv.set(QURAN_STORE_KEY, QURAN_2X);
     await store.persist.rehydrate();
     expect(store.getState().view).toBeNull();
 
@@ -111,6 +111,6 @@ describe("quran-reader store with unreadable stored settings", () => {
     expect(JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY)!)).toMatchObject({
       state: { view: ReaderView.SIMPLE },
     });
-    expect(memoryKv.get("quran-storage")).toBe(QURAN_2X);
+    expect(memoryKv.get(QURAN_STORE_KEY)).toBe(QURAN_2X);
   });
 });

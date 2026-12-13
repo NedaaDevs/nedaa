@@ -4,10 +4,10 @@ import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { VStack } from "@/components/ui/vstack";
 
-import GoToSheet from "@/components/quran/engine/chrome/GoToSheet";
 import TopBar from "@/components/quran/engine/chrome/TopBar";
 import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
 import Tray, { TRAY_ORDER, type TrayActions } from "@/components/quran/engine/chrome/Tray";
+import { useGoToSheet } from "@/components/quran/engine/chrome/useGoToSheet";
 import type { QuranThemeType } from "@/enums/quran";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useScreenReader } from "@/hooks/useScreenReader";
@@ -30,6 +30,8 @@ export type ChromeActions = {
   onShownChange?: (shown: boolean | null) => void;
   /** Whether the view question is still to come; null once the reader leaves. */
   onViewPendingChange?: (pending: boolean | null) => void;
+  /** The paper the engine paints; null while today's pages stand in. */
+  onPaperChange?: (paper: QuranThemeType | null) => void;
 };
 
 type FullChromeProps = {
@@ -53,7 +55,8 @@ const FullChrome = ({ page, quranTheme, onTurn, onGoTo, actions, children }: Ful
   const screenReader = useScreenReader();
   const reduceMotion = useReducedMotion();
   const [tapShown, setTapShown] = useState(false);
-  const [goToOpen, setGoToOpen] = useState(false);
+  const goTo = useGoToSheet(quranTheme, onGoTo);
+  const goToOpen = goTo.open;
   const [sliding, setSliding] = useState(false);
   const [watch] = useState(createTapWatch);
   const shown = tapShown || screenReader;
@@ -120,7 +123,7 @@ const FullChrome = ({ page, quranTheme, onTurn, onGoTo, actions, children }: Ful
             <TopBar
               page={page}
               onBack={actions.onBack}
-              onGoTo={() => setGoToOpen(true)}
+              onGoTo={goTo.show}
               onSearch={actions.onSearch && opening(actions.onSearch)}
               titleTestID={FULL_CHROME_PART.TITLE}
             />
@@ -152,12 +155,7 @@ const FullChrome = ({ page, quranTheme, onTurn, onGoTo, actions, children }: Ful
           </VStack>
         </Animated.View>
       )}
-      <GoToSheet
-        open={goToOpen}
-        quranTheme={quranTheme}
-        onJump={onGoTo}
-        onClose={() => setGoToOpen(false)}
-      />
+      {goTo.sheet}
     </View>
   );
 };

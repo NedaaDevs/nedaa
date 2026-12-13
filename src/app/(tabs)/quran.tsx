@@ -25,7 +25,6 @@ import { QURAN_PLAYER_STATE } from "@/types/quran-audio";
 import { QuranContentDB } from "@/services/quran-content-db";
 import { localizedSurahName } from "@/utils/surahName";
 import { useRTL } from "@/contexts/RTLContext";
-import { useReaderPage } from "@/hooks/useReaderPage";
 import { useResolvedQuranTheme, usePrefersDarkReader } from "@/hooks/useResolvedQuranTheme";
 import {
   QURAN_LIBRARY_TAB,
@@ -35,12 +34,13 @@ import {
   isDarkPaper,
 } from "@/constants/Quran";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
-import { MushafVersion, DownloadStatus, ReaderViewMode } from "@/enums/quran";
+import { MushafVersion, DownloadStatus, ReaderViewMode, type QuranThemeType } from "@/enums/quran";
 import { TrayItem } from "@/enums/quranReader";
 import { PlatformType } from "@/enums/app";
 import { QuranDownload } from "@/services/quran-download";
 import QuranReader from "@/components/quran/QuranReader";
 import EngineReader from "@/components/quran/engine/EngineReader";
+import { EnginePaperTheme } from "@/components/quran/engine/PaperTheme";
 import QuranDbGate from "@/components/quran/QuranDbGate";
 import PageSlider from "@/components/quran/PageSlider";
 import AutoScrollControl from "@/components/quran/AutoScrollControl";
@@ -106,10 +106,12 @@ const QuranScreen = () => {
   useStopReaderAudioOnLeave();
   const quranTheme = useResolvedQuranTheme();
   const engineEnabled = useQuranReaderStore((state) => state.engineEnabled);
-  // The engine paints from the reading state, so the status bar, the screen
-  // behind the page and the sheets over it follow it.
-  const readerTheme = useReaderPage().theme;
-  const pageTheme = __DEV__ && engineEnabled ? readerTheme : quranTheme;
+  const engineActive = __DEV__ && engineEnabled;
+  // The paper on screen: the engine's while it paints, else today's. The
+  // status bar, the screen behind, the sheets and the bar overlays follow it.
+  const [enginePaper, setEnginePaper] = useState<QuranThemeType | null>(null);
+  const pageTheme = enginePaper ?? quranTheme;
+  const pageColors = QURAN_THEME_COLORS[pageTheme];
   const prefersDark = usePrefersDarkReader();
   const { state: dbState, retry: retryDb } = useQuranContentDbReady();
   // Screenshot runs open on a fixed page so every capture frames the same spread.
@@ -133,6 +135,8 @@ const QuranScreen = () => {
   const [showIntro, setShowIntro] = useState(false);
   // The engine asks for the reader's view first; the walkthrough follows it.
   const [viewPending, setViewPending] = useState<boolean | null>(null);
+  // The walkthrough waits while the engine's view question is open or to come.
+  const introHeldForView = engineActive && (viewPending ?? true);
   const [actionAyah, setActionAyah] = useState<{ surah: number; ayah: number } | null>(null);
   const [infoSurah, setInfoSurah] = useState<number | null>(null);
   const [guideSheet, setGuideSheet] = useState<{ entries: GuideEntry[]; titleKey: string } | null>(
@@ -386,10 +390,7 @@ const QuranScreen = () => {
     !darkOfferDismissed[currentVersion];
 
   return (
-    <YStack
-      flex={1}
-      testID={QURAN_SCREEN_ID}
-      style={{ backgroundColor: QURAN_THEME_COLORS[pageTheme].background }}>
+    <YStack flex={1} testID={QURAN_SCREEN_ID} style={{ backgroundColor: pageColors.background }}>
       {/* Wraps the reader so the pull-down search gesture is a parent of (and
           arbitrated with) the reader's tap + page long-press. */}
       <ReaderLibraryDrawer ref={libraryRef}>
@@ -400,7 +401,7 @@ const QuranScreen = () => {
             style={isDarkPaper(pageTheme) ? "light" : "dark"}
           />
           <EngineReader
-            enabled={__DEV__ && engineEnabled}
+            enabled={engineActive}
             currentPage={currentPage}
             version={currentVersion}
             fontSize={fontSize}
@@ -415,6 +416,7 @@ const QuranScreen = () => {
                 setShowOverlay(false);
               },
               onViewPendingChange: setViewPending,
+              onPaperChange: setEnginePaper,
               onSearch: () => searchRef.current?.open(),
               tray: {
                 [TrayItem.INDEX]: () => libraryRef.current?.open(QURAN_LIBRARY_TAB.INDEX),
@@ -465,9 +467,9 @@ const QuranScreen = () => {
               {/* Hidden while read-along drives the viewport — one thing scrolls
               at a time. Unmounted rather than faded so the audio control closes
               the gap instead of sitting under dead space. */}
-              {!readAlong && <AutoScrollControl quranTheme={quranTheme} visible={showOverlay} />}
+              {!readAlong && <AutoScrollControl quranTheme={pageTheme} visible={showOverlay} />}
               <ReaderAudioControl
-                quranTheme={quranTheme}
+                quranTheme={pageTheme}
                 visible={barsShown}
                 onLocate={goToPlaying}
               />
@@ -477,15 +479,23 @@ const QuranScreen = () => {
           {/* Top banners: an active background download, and/or the one-time dark
           page offer for a colored edition. */}
           {(!bannerDismissed || showDarkOffer) && (
-            <YStack position="absolute" top={insets.top + 8} left={0} right={0} zIndex={5} gap="$2">
-              {!bannerDismissed && <DownloadBanner onDismiss={() => setBannerDismissed(true)} />}
-              {showDarkOffer && (
-                <DarkOfferBanner
-                  version={currentVersion}
-                  onDismiss={() => dismissDarkOffer(currentVersion)}
-                />
-              )}
-            </YStack>
+            <EnginePaperTheme paper={enginePaper}>
+              <YStack
+                position="absolute"
+                top={insets.top + 8}
+                left={0}
+                right={0}
+                zIndex={5}
+                gap="$2">
+                {!bannerDismissed && <DownloadBanner onDismiss={() => setBannerDismissed(true)} />}
+                {showDarkOffer && (
+                  <DarkOfferBanner
+                    version={currentVersion}
+                    onDismiss={() => dismissDarkOffer(currentVersion)}
+                  />
+                )}
+              </YStack>
+            </EnginePaperTheme>
           )}
 
           {/* Reading-size rocker: down the end side, clear of the centred
@@ -504,7 +514,7 @@ const QuranScreen = () => {
                 <TextSizeControl
                   fontSize={fontSize}
                   onFontSizeChange={setFontSize}
-                  quranTheme={quranTheme}
+                  quranTheme={pageTheme}
                   visible={showOverlay || sizeHintVisible}
                 />
               </YStack>
@@ -717,10 +727,10 @@ const QuranScreen = () => {
                 paddingHorizontal="$3.5"
                 borderRadius={22}
                 borderWidth={1}
-                borderColor={themeColors.frameColor}
-                style={{ backgroundColor: `${themeColors.background}F5` }}>
-                <BackIcon size={16} color={themeColors.headerColor} />
-                <Text fontSize={13} fontWeight="700" color={themeColors.headerColor}>
+                borderColor={pageColors.frameColor}
+                style={{ backgroundColor: `${pageColors.background}F5` }}>
+                <BackIcon size={16} color={pageColors.headerColor} />
+                <Text fontSize={13} fontWeight="700" color={pageColors.headerColor}>
                   {t("quran.mutashabihat.return")}
                 </Text>
               </XStack>
@@ -728,7 +738,7 @@ const QuranScreen = () => {
           )}
 
           {/* First-open (and replayable) reader walkthrough */}
-          {showIntro && !(__DEV__ && engineEnabled && (viewPending ?? true)) && (
+          {showIntro && !introHeldForView && (
             <QuranIntroSheet
               quranTheme={pageTheme}
               onClose={() => {

@@ -3,11 +3,11 @@ import { EngineScheme, PageTone, ReaderAppearance, ReadingMode } from "@/enums/q
 import { useAppIsDark } from "@/hooks/useAppIsDark";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
-import { legacyThemeFor } from "@/utils/engineTheme";
-import { derivePageTone, deriveReadingMode, legacyThemeForTone } from "@/utils/readerDerive";
+import { legacyThemeFor, legacyThemeForTone } from "@/utils/engineTheme";
+import { derivePageTone, deriveReadingMode } from "@/utils/readerDerive";
 
-// The reader's page and reading settings: 2.x values are read as saved, and a
-// choice is written where today's reader reads it, so both readers agree.
+// 2.x values read as saved; Light, Dark and the reading choice save where
+// today's reader reads them. An Auto colour stays apart: today's Auto is Nedaa.
 export const useReaderPage = () => {
   const quranTheme = useQuranStore((s) => s.quranTheme);
   const quranThemeOverride = useQuranStore((s) => s.quranThemeOverride);
@@ -49,8 +49,10 @@ export const useReaderPage = () => {
     const store = useQuranStore.getState();
     if (next === ReadingMode.TEXT) return store.setReaderMode(ReaderViewMode.TEXT);
     store.setReaderMode(ReaderViewMode.MADINAH);
-    // Pages keeps the scroll direction today's reader saved.
-    if (next === ReadingMode.CONTINUOUS) store.setScrollDirection(ScrollDirection.VERTICAL);
+    // Pages and Continuous each save the direction that names them.
+    store.setScrollDirection(
+      next === ReadingMode.CONTINUOUS ? ScrollDirection.VERTICAL : ScrollDirection.HORIZONTAL
+    );
   };
 
   return {

@@ -21,9 +21,10 @@ export const useReaderView = () => {
 
   const choosing = hydrated && stored === null;
   const live = suggestReaderView({ fontScale, screenReader, appTextSize });
-  // Once the chooser is open its suggestion holds, so a text size change
-  // never moves the selection under the reader's finger.
+  // From the saved view's read until a view is kept, the suggestion holds,
+  // so a text size change never moves the selection under the finger.
   if (choosing && held === null) setHeld(live);
+  if (!choosing && held !== null) setHeld(null);
   const suggested = held ?? live;
   // The chooser's selection, shown on the reader behind it until kept.
   const selected = picked ?? suggested;

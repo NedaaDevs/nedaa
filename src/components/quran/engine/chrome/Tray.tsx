@@ -15,8 +15,10 @@ import { Pressable } from "@/components/ui/pressable";
 import { Text } from "@/components/ui/text";
 import { useThemeColor } from "@/components/ui/theme-color";
 import { TOTAL_PAGES } from "@/constants/Quran";
+import { TextSize } from "@/enums/app";
 import type { QuranThemeType } from "@/enums/quran";
 import { TrayItem } from "@/enums/quranReader";
+import { usePreferencesStore } from "@/stores/preferences";
 
 export const TRAY_PART = {
   FRAME: "reader-tray",
@@ -32,7 +34,51 @@ export const TRAY_LOOK: Record<TrayItem, { sf: SFSymbol; lucide: LucideIcon; lab
   [TrayItem.SETTINGS]: { sf: "gearshape", lucide: Settings2, label: "settings.title" },
 };
 
-const ICON_SIZE = 22;
+export const TRAY_BUTTON_SIZE = { COMPACT: "compact", LARGE: "large" } as const;
+export type TrayButtonSize = (typeof TRAY_BUTTON_SIZE)[keyof typeof TRAY_BUTTON_SIZE];
+
+// Icons take points. A large button is taller at the largest app text size,
+// which has no token.
+const ICON_SIZE: Record<TrayButtonSize, number> = { compact: 22, large: 24 };
+const LARGE_HEIGHT = "$16";
+const LARGE_HEIGHT_MAX_TEXT = 84;
+
+type TrayButtonProps = { item: TrayItem; onPress: () => void; size: TrayButtonSize };
+
+/** One tray action by icon and word; a large one fills a share of its row. */
+export const TrayButton = ({ item, onPress, size }: TrayButtonProps) => {
+  const { t } = useTranslation();
+  const large = size === TRAY_BUTTON_SIZE.LARGE;
+  const ink = useThemeColor(large ? "$accent" : "$fg");
+  const textSize = usePreferencesStore((s) => s.textSize);
+  const look = TRAY_LOOK[item];
+  const label = t(look.label);
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      alignItems="center"
+      justifyContent="center"
+      gap="$tight"
+      paddingHorizontal="$inline"
+      {...(large && {
+        flex: 1,
+        minHeight: textSize === TextSize.MAX ? LARGE_HEIGHT_MAX_TEXT : LARGE_HEIGHT,
+        borderRadius: "$control",
+        backgroundColor: "$accentSoft",
+      })}>
+      <ReaderIcon sf={look.sf} lucide={look.lucide} size={ICON_SIZE[size]} color={ink} />
+      <Text
+        size={large ? "sm" : "xs"}
+        fontWeight={large ? "600" : undefined}
+        color="$fg"
+        numberOfLines={1}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+};
 
 const ADJUST = { INCREMENT: "increment", DECREMENT: "decrement" } as const;
 const ADJUST_STEP: Record<string, number> = { [ADJUST.INCREMENT]: 1, [ADJUST.DECREMENT]: -1 };
@@ -52,7 +98,6 @@ type TrayProps = {
 /** The floating tray: the page slider, then the actions. */
 const Tray = ({ page, quranTheme, onTurn, actions, onSlidingChange }: TrayProps) => {
   const { t } = useTranslation();
-  const ink = useThemeColor("$fg");
 
   // A drag cut off by the tray leaving never ends, so leaving ends the hold.
   useEffect(() => () => onSlidingChange(false), [onSlidingChange]);
@@ -92,23 +137,13 @@ const Tray = ({ page, quranTheme, onTurn, actions, onSlidingChange }: TrayProps)
           {TRAY_ORDER.flatMap((item) => {
             const onPress = actions[item];
             if (!onPress) return [];
-            const look = TRAY_LOOK[item];
-            const label = t(look.label);
             return [
-              <Pressable
+              <TrayButton
                 key={item}
+                item={item}
                 onPress={onPress}
-                accessibilityRole="button"
-                accessibilityLabel={label}
-                alignItems="center"
-                justifyContent="center"
-                gap="$tight"
-                paddingHorizontal="$inline">
-                <ReaderIcon sf={look.sf} lucide={look.lucide} size={ICON_SIZE} color={ink} />
-                <Text size="xs" color="$fg" numberOfLines={1}>
-                  {label}
-                </Text>
-              </Pressable>,
+                size={TRAY_BUTTON_SIZE.COMPACT}
+              />,
             ];
           })}
         </HStack>

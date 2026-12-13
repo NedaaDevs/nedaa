@@ -1,5 +1,6 @@
-import { QuranTheme, ReaderViewMode, ScrollDirection, type QuranThemeType } from "@/enums/quran";
-import { PageTone, ReaderAppearance, ReadingMode } from "@/enums/quranReader";
+import { ReaderViewMode, ScrollDirection, type QuranThemeType } from "@/enums/quran";
+import { EngineScheme, PageTone, ReaderAppearance, ReadingMode } from "@/enums/quranReader";
+import { engineLookFor } from "@/utils/engineTheme";
 
 export const derivePageTone = ({
   quranTheme,
@@ -9,18 +10,10 @@ export const derivePageTone = ({
   quranThemeOverride: boolean;
 }): { appearance: ReaderAppearance; tone: PageTone } => {
   if (!quranThemeOverride) return { appearance: ReaderAppearance.AUTO, tone: PageTone.NEDAA };
-
-  switch (quranTheme) {
-    case QuranTheme.NEDAA_LIGHT:
-      return { appearance: ReaderAppearance.LIGHT, tone: PageTone.NEDAA };
-    case QuranTheme.LIGHT:
-      return { appearance: ReaderAppearance.LIGHT, tone: PageTone.WHITE };
-    case QuranTheme.SEPIA:
-      return { appearance: ReaderAppearance.LIGHT, tone: PageTone.SEPIA };
-    case QuranTheme.DARK:
-    case QuranTheme.NEDAA_DARK:
-      return { appearance: ReaderAppearance.DARK, tone: PageTone.NEDAA };
-  }
+  // The engine's own reading of a saved theme, so both name one page.
+  const { tone, scheme } = engineLookFor(quranTheme);
+  const appearance = scheme === EngineScheme.DARK ? ReaderAppearance.DARK : ReaderAppearance.LIGHT;
+  return { appearance, tone };
 };
 
 const readingModeByDirection: Record<ScrollDirection, ReadingMode> = {
@@ -42,11 +35,3 @@ export const deriveReadingMode = ({
       return readingModeByDirection[scrollDirection];
   }
 };
-
-const legacyThemeByTone: Record<PageTone, QuranThemeType> = {
-  [PageTone.NEDAA]: QuranTheme.NEDAA_LIGHT,
-  [PageTone.WHITE]: QuranTheme.LIGHT,
-  [PageTone.SEPIA]: QuranTheme.SEPIA,
-};
-
-export const legacyThemeForTone = (tone: PageTone): QuranThemeType => legacyThemeByTone[tone];

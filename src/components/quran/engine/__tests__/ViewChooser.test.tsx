@@ -16,7 +16,7 @@ import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
 import { BOTTOM_SHEET_PART, modalProps } from "@/test-helpers/bottomSheetMock";
 import { resetMemoryKv } from "@/test-helpers/memoryKvStore";
-import { renderWithTheme } from "@/test-helpers/theme";
+import { renderWithTheme, type TestTheme } from "@/test-helpers/theme";
 
 jest.mock(
   "expo-sqlite/kv-store",
@@ -54,7 +54,7 @@ const Reader = () => {
   );
 };
 
-const openReader = async (theme = AppMode.LIGHT) => {
+const openReader = async (theme: TestTheme = AppMode.LIGHT) => {
   await act(() => useQuranReaderStore.persist.rehydrate());
   return renderWithTheme(<Reader />, { theme });
 };
@@ -120,7 +120,20 @@ describe("ViewChooser", () => {
     );
   });
 
-  it.each<[AppMode, QuranThemeType, AppMode.LIGHT | AppMode.DARK]>([
+  // A kept view ends the hold, so a later question suggests afresh.
+  it("lets its suggestion go once a view is kept", async () => {
+    await openReader();
+    await act(() => useQuranReaderStore.setState({ view: ReaderView.FULL }));
+    await screen.rerender(<Reader />);
+
+    mockFontScale = 1.3;
+    await act(() => useQuranReaderStore.setState({ view: null }));
+    await screen.rerender(<Reader />);
+
+    expect(selected(t("quran.reader.view.simple"))).toBe(true);
+  });
+
+  it.each<[TestTheme, QuranThemeType, TestTheme]>([
     [AppMode.DARK, QuranTheme.SEPIA, AppMode.LIGHT],
     [AppMode.LIGHT, QuranTheme.NEDAA_DARK, AppMode.DARK],
   ])("on a %s phone with %s paper reads in the %s scheme", async (phone, quranTheme, expected) => {
