@@ -9,7 +9,7 @@
    <picture>
       <source media="(prefers-color-scheme: dark)" srcset="./assets/images/ios-dark.png">
       <source media="(prefers-color-scheme: light)" srcset="./assets/images/ios-light.png">
-      <img alt="Nedaa" title="Nedaa" src="./assets/images/ios-dark.png" width="200">
+      <img alt="Nedaa" title="Nedaa" src="./assets/images/ios-light.png" width="200">
    </picture>
   </a>
 </p>
