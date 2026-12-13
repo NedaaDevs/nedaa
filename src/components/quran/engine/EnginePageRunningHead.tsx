@@ -1,5 +1,8 @@
 import { View } from "react-native";
 
+import EnginePageMarginTap, {
+  ENGINE_MARGIN_TAP,
+} from "@/components/quran/engine/EnginePageMarginTap";
 import PageHeader from "@/components/quran/PageHeader";
 import type { MushafVersion, QuranThemeType } from "@/enums/quran";
 import { PageHeadForm } from "@/enums/quranReader";
@@ -13,6 +16,7 @@ type EnginePageRunningHeadProps = {
   quranTheme: QuranThemeType;
   // The width of the page's place on the screen.
   width: number;
+  onTap?: () => void;
 };
 
 // The surah and juz names over one page, as wide as the page's place.
@@ -21,18 +25,21 @@ const EnginePageRunningHead = ({
   version,
   quranTheme,
   width,
+  onTap,
 }: EnginePageRunningHeadProps) => (
-  <View style={{ width }}>
-    <PageHeader
-      form={PageHeadForm.LINE}
-      surahName=""
-      surahNumber={surahForPage(page)}
-      juz={juzForPage(page)}
-      version={version}
-      quranTheme={quranTheme}
-      inset={Math.round(width * ENGINE_INK_INSET)}
-    />
-  </View>
+  <EnginePageMarginTap part={ENGINE_MARGIN_TAP.HEAD} onTap={onTap}>
+    <View style={{ width }}>
+      <PageHeader
+        form={PageHeadForm.LINE}
+        surahName=""
+        surahNumber={surahForPage(page)}
+        juz={juzForPage(page)}
+        version={version}
+        quranTheme={quranTheme}
+        inset={Math.round(width * ENGINE_INK_INSET)}
+      />
+    </View>
+  </EnginePageMarginTap>
 );
 
 export default EnginePageRunningHead;

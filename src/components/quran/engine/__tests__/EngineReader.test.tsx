@@ -7,6 +7,10 @@ import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-han
 import EngineReader from "@/components/quran/engine/EngineReader";
 import { FULL_CHROME_PART } from "@/components/quran/engine/chrome/FullChrome";
 import { SIMPLE_CHROME_PART } from "@/components/quran/engine/chrome/SimpleChrome";
+import {
+  ENGINE_MARGIN_TAP,
+  type EngineMarginTapPart,
+} from "@/components/quran/engine/EnginePageMarginTap";
 import { ENGINE_PAGE_SIZE_CHOICE } from "@/components/quran/engine/EnginePageSizeChoice";
 import {
   ENGINE_READER_PART,
@@ -27,11 +31,13 @@ import { usePreferencesStore } from "@/stores/preferences";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
 import { longPressPage } from "@/test-helpers/ayahPress";
+import { getEnginePageIndex } from "@/test-helpers/engineAtlasMock";
 import { holdHydration } from "@/test-helpers/hydration";
-import { engineHit, qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
+import { DECORATION, NONE, engineHit, qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
 import { renderWithTheme, type TestTheme } from "@/test-helpers/theme";
 import config from "../../../../../tamagui.config";
-import { TAP_SETTLE_MS } from "@/utils/readerGestures";
+import { TAP_MAX_MS, TAP_SETTLE_MS } from "@/utils/readerGestures";
+import { AYAH_PRESS_MS } from "@/constants/QuranEngine";
 
 jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers/qvpMock"));
 jest.mock("react-native-safe-area-context", () =>
@@ -285,6 +291,92 @@ describe("EngineReader", () => {
     await fireEvent(page, "touchEnd", { nativeEvent: { pageX: 0, pageY: 0, touches: [] } });
     await act(() => screen.getByTestId("qvp-page-view").props.onEmptyTap());
   };
+
+  // A finger down and up on a part of the page the engine does not draw.
+  // The press may land before the lift or after it.
+  const tapMargin = async (part: EngineMarginTapPart, holdMs = 0, pressFirst = false) => {
+    const margin = screen.getByTestId(part);
+    await fireEvent(margin, "touchStart", { nativeEvent: { pageX: 0, pageY: 0, touches: [{}] } });
+    jest.mocked(Date.now).mockReturnValue(TAP_SETTLE_MS + holdMs);
+    if (pressFirst) await fireEvent.press(margin);
+    await fireEvent(margin, "touchEnd", { nativeEvent: { pageX: 0, pageY: 0, touches: [] } });
+    if (!pressFirst) await fireEvent.press(margin);
+  };
+
+  const openChrome = async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    jest.spyOn(Date, "now").mockReturnValue(0);
+    await renderLaidOut(chromeReaderAt(7, MushafVersion.V4));
+    jest.mocked(Date.now).mockReturnValue(TAP_SETTLE_MS);
+  };
+  const barsShown = () => screen.queryByTestId(FULL_CHROME_PART.TOP_BAR) !== null;
+
+  it.each(Object.values(ENGINE_MARGIN_TAP))(
+    "shows the bars on a tap on the %s, as on the page",
+    async (part) => {
+      await openChrome();
+      await tapMargin(part);
+      expect(barsShown()).toBe(true);
+    }
+  );
+
+  it.each(Object.values(ENGINE_MARGIN_TAP))(
+    "shows the bars when the press on the %s lands before the lift",
+    async (part) => {
+      await openChrome();
+      await tapMargin(part, 0, true);
+      expect(barsShown()).toBe(true);
+    }
+  );
+
+  it("leaves the bars hidden after a long press on the head", async () => {
+    await openChrome();
+    await tapMargin(ENGINE_MARGIN_TAP.HEAD, TAP_MAX_MS);
+    expect(barsShown()).toBe(false);
+  });
+
+  it("shows the bars on a tap on a surah frame or an ayah end mark", async () => {
+    await openChrome();
+    const page = screen.getByTestId(FULL_CHROME_PART.PAGE);
+    await fireEvent(page, "touchStart", { nativeEvent: { pageX: 0, pageY: 0, touches: [{}] } });
+    await fireEvent(page, "touchEnd", { nativeEvent: { pageX: 0, pageY: 0, touches: [] } });
+    await act(() => screen.getByTestId("qvp-page-view").props.onDecorationTap({}));
+    expect(barsShown()).toBe(true);
+  });
+
+  it("opens the sheet on a long press on an ayah end mark and leaves the bars hidden", async () => {
+    const mark = getEnginePageIndex().firstAyahOn(7);
+    if (!mark) throw new Error("The fixture prints no ayah on page 7");
+    qvpApi.decorations.mockResolvedValue([
+      { index: 2, decoration: DECORATION.AYAH_MARK, surah: mark.surah, ayah: mark.ayah },
+    ]);
+    qvpApi.hitTestView.mockResolvedValue(
+      engineHit({ word: NONE, decoration: 2, wordKey: null, ayahKey: null, isExact: false })
+    );
+    await openChrome();
+    const page = screen.getByTestId(FULL_CHROME_PART.PAGE);
+    // Taken now: the open sheet hides the page from queries.
+    const view = screen.getByTestId("qvp-page-view");
+    await fireEvent(page, "touchStart", { nativeEvent: { pageX: 0, pageY: 0, touches: [{}] } });
+    await longPressPage(7);
+    jest.mocked(Date.now).mockReturnValue(TAP_SETTLE_MS + AYAH_PRESS_MS);
+    await fireEvent(page, "touchEnd", { nativeEvent: { pageX: 0, pageY: 0, touches: [] } });
+    // The engine may still call the lift a tap on the mark.
+    await act(() => view.props.onDecorationTap({}));
+
+    const play = { name: i18n.t("quran.listen.playAyah") };
+    expect(await screen.findByRole("button", play)).toBeOnTheScreen();
+    expect(barsShown()).toBe(false);
+  });
+
+  it("keeps the Simple bars as they are on a tap on the head", async () => {
+    useQuranReaderStore.setState({ view: ReaderView.SIMPLE });
+    await openChrome();
+    await fireEvent.press(screen.getByTestId(ENGINE_MARGIN_TAP.HEAD));
+    expect(screen.getByTestId(SIMPLE_CHROME_PART.TOP_BAR)).toBeOnTheScreen();
+    expect(barsShown()).toBe(false);
+    expect(onTap).not.toHaveBeenCalled();
+  });
 
   it("shows its own bars on a tap when the screen gives it their actions", async () => {
     mockState.status = DownloadStatus.COMPLETE;

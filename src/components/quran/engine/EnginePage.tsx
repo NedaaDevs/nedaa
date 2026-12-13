@@ -13,6 +13,9 @@ import { GestureDetector } from "react-native-gesture-handler";
 import { VStack } from "@/components/ui/vstack";
 import EnginePageRunningHead from "@/components/quran/engine/EnginePageRunningHead";
 import EnginePageHolder from "@/components/quran/engine/EnginePageHolder";
+import EnginePageMarginTap, {
+  ENGINE_MARGIN_TAP,
+} from "@/components/quran/engine/EnginePageMarginTap";
 import type { PagePress } from "@/components/quran/engine/sheet/pagePress";
 import { useAyahPress } from "@/components/quran/engine/sheet/useAyahPress";
 import type { MushafVersion, QuranThemeType } from "@/enums/quran";
@@ -195,6 +198,7 @@ const EnginePage = ({
           version={version}
           quranTheme={quranTheme}
           width={shown.w}
+          onTap={onTap}
         />
       )}
       {above > 0 ? (
@@ -204,17 +208,19 @@ const EnginePage = ({
       ) : (
         pageView
       )}
-      <EnginePageHolder
-        viewRef={viewRef}
-        page={page}
-        viewHeight={Math.max(0, viewHeight - above)}
-        zoom={zoom}
-        loadedPage={loadedPage}
-        loads={loads}
-        version={version}
-        quranTheme={quranTheme}
-        side={side}
-      />
+      <EnginePageMarginTap part={ENGINE_MARGIN_TAP.FOOT} onTap={onTap}>
+        <EnginePageHolder
+          viewRef={viewRef}
+          page={page}
+          viewHeight={Math.max(0, viewHeight - above)}
+          zoom={zoom}
+          loadedPage={loadedPage}
+          loads={loads}
+          version={version}
+          quranTheme={quranTheme}
+          side={side}
+        />
+      </EnginePageMarginTap>
       {ayahPress.press && renderPress?.(ayahPress.press, quranTheme, ayahPress.close)}
     </VStack>
   );

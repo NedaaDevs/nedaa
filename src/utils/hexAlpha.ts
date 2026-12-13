@@ -4,3 +4,9 @@ export const hexAlpha = (hex: string, alpha: number): string =>
     .toString(16)
     .padStart(2, "0")
     .toUpperCase()}`;
+
+const SIX_DIGIT_HEX = /^#[0-9A-Fa-f]{6}$/;
+
+/** A `#RRGGBB` colour at no alpha; transparent for any other form. */
+export const clearOf = (hex: string): string =>
+  SIX_DIGIT_HEX.test(hex) ? `${hex}00` : "transparent";

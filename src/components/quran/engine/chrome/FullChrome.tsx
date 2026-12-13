@@ -12,6 +12,7 @@ import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import type { QuranThemeType } from "@/enums/quran";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useScreenReader } from "@/hooks/useScreenReader";
+import { clearOf } from "@/utils/hexAlpha";
 import { CHROME_HIDE_AFTER_MS, createTapWatch, shouldAutoHide } from "@/utils/readerGestures";
 
 export const FULL_CHROME_PART = {
@@ -113,7 +114,7 @@ const FullChrome = ({ page, quranTheme, onTurn, onGoTo, actions, children }: Ful
   // Paper behind the top bar hides the running head it would cut; the
   // title names the same place.
   const paper = QURAN_THEME_COLORS[quranTheme].background;
-  const paperFade = `linear-gradient(180deg, ${paper}, ${paper.slice(0, 7)}00)`;
+  const paperFade = `linear-gradient(180deg, ${paper}, ${clearOf(paper)})`;
 
   const fadeIn = reduceMotion ? undefined : FadeIn.duration(FADE_MS);
   const fadeOut = reduceMotion ? undefined : FadeOut.duration(FADE_MS);
