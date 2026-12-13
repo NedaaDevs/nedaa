@@ -5,18 +5,22 @@ import { AccessibilityInfo, Dimensions, StyleSheet } from "react-native";
 import EngineAyahSheet from "@/components/quran/engine/sheet/EngineAyahSheet";
 import type { AyahPress } from "@/components/quran/engine/sheet/pagePress";
 import { HIGHLIGHT_COLOR_ORDER } from "@/constants/Quran";
+import config from "../../../../../../tamagui.config";
+import { AppMode } from "@/enums/app";
 import { BookmarkColor, HighlightColor, QuranTheme } from "@/enums/quran";
+import { ReaderView } from "@/enums/quranReader";
 import i18n from "@/localization/i18n";
 import { QuranContentDB } from "@/services/quran-content-db";
 import { useBookmarkStore } from "@/stores/quranBookmarks";
 import { useHighlightStore } from "@/stores/quranHighlights";
 import { ACTIONSHEET_PART } from "@/components/ui/actionsheet";
 import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
+import { SHEET_CHROME_PART } from "@/constants/SheetChrome";
 import { BOTTOM_SHEET_PART, modalProps } from "@/test-helpers/bottomSheetMock";
 import { getEnginePageIndex } from "@/test-helpers/engineAtlasMock";
 import { resetQvpApi } from "@/test-helpers/qvpMock";
 import { similarGroup } from "@/test-helpers/mutashabihat";
-import { renderWithTheme } from "@/test-helpers/theme";
+import { renderWithTheme, type TestTheme } from "@/test-helpers/theme";
 import { localizedSurahName } from "@/utils/surahName";
 
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
@@ -98,7 +102,10 @@ const TEXT = "ٱللَّهُ لَآ إِلَٰهَ إِلَّا هُوَ";
 const DB_PAGE = 42;
 const t = i18n.t.bind(i18n);
 
-const renderSheet = async (target: AyahPress, more: { onGoTo?: (page: number) => void } = {}) => {
+const renderSheet = async (
+  target: AyahPress,
+  more: { onGoTo?: (page: number) => void; view?: ReaderView; phone?: TestTheme } = {}
+) => {
   const onClose = jest.fn();
   const utils = await renderWithTheme(
     <EngineAyahSheet
@@ -106,7 +113,9 @@ const renderSheet = async (target: AyahPress, more: { onGoTo?: (page: number) =>
       quranTheme={QuranTheme.LIGHT}
       onClose={onClose}
       onGoTo={more.onGoTo}
-    />
+      view={more.view}
+    />,
+    { theme: more.phone }
   );
   return { ...utils, onClose };
 };
@@ -477,5 +486,161 @@ describe("EngineAyahSheet", () => {
     await userEvent.press(screen.getByRole("button", { name: amber }));
     expect(useHighlightStore.getState().highlights).toEqual([]);
     expect(screen.queryByText(hint)).toBeNull();
+  });
+});
+
+describe("EngineAyahSheet in the Full view", () => {
+  it("hands gorhom a handle and a surface in the page's scheme, not the phone's", async () => {
+    const { unmount } = await renderSheet(
+      { surah: 2, ayah: 255, word: null },
+      { phone: AppMode.DARK }
+    );
+    await settle();
+    const sheet = modalProps.mock.lastCall?.[0];
+    const Handle = sheet?.handleComponent;
+    const Background = sheet?.backgroundComponent;
+    if (!sheet || !Handle || !Background) throw new Error("the sheet drew no handle or surface");
+    await act(async () => unmount());
+    // gorhom's portal host sits at the app's root, in the phone's theme.
+    await renderWithTheme(
+      <>
+        <Handle />
+        <Background style={sheet.backgroundStyle} />
+      </>,
+      { theme: AppMode.DARK }
+    );
+    const light = config.themes[AppMode.LIGHT];
+    const hidden = { includeHiddenElements: true };
+    const grabber = screen.getByTestId(ACTIONSHEET_PART.GRABBER, hidden);
+    expect(StyleSheet.flatten(grabber.props.style).backgroundColor).toBe(light.handle.val);
+    const surface = screen.getByTestId(SHEET_CHROME_PART.BACKGROUND, hidden);
+    expect(StyleSheet.flatten(surface.props.style).backgroundColor).toBe(light.raised.val);
+  });
+
+  it("lays its surface and its ink on the page, with no paper theme above", async () => {
+    await renderSheet({ surah: 2, ayah: 255, word: null }, { phone: AppMode.DARK });
+    await settle();
+    const light = config.themes[AppMode.LIGHT];
+    // The surface is hidden from assistive tech, so the query includes it.
+    const surface = screen.getByTestId(SHEET_CHROME_PART.BACKGROUND, {
+      includeHiddenElements: true,
+    });
+    expect(StyleSheet.flatten(surface.props.style).backgroundColor).toBe(light.raised.val);
+    const row = screen.getByText(t("quran.listen.playFromHere"));
+    expect(StyleSheet.flatten(row.props.style).color).toBe(light.fg.val);
+  });
+
+  it("draws its rows in the page's scheme, whatever the phone's", async () => {
+    await renderSheet({ surah: 2, ayah: 255, word: null }, { phone: AppMode.DARK });
+    await settle();
+    const row = screen.getByText(t("quran.listen.playFromHere"));
+    // The sheet's page is LIGHT paper, so its text is the light scheme's ink.
+    expect(StyleSheet.flatten(row.props.style).color).toBe(config.themes[AppMode.LIGHT].fg.val);
+  });
+});
+
+describe("EngineAyahSheet in the Simple view", () => {
+  const SIMPLE = { view: ReaderView.SIMPLE };
+  const MORE = () => t("quran.ayahSheet.more");
+
+  it("draws the rows in the page's scheme, whatever the phone's", async () => {
+    await renderSheet({ surah: 2, ayah: 255, word: null }, { ...SIMPLE, phone: AppMode.DARK });
+    await settle();
+    const row = screen.getByText(t("quran.listen.playFromHere"));
+    // The sheet's page is LIGHT paper, so its text is the light scheme's ink.
+    expect(StyleSheet.flatten(row.props.style).color).toBe(config.themes[AppMode.LIGHT].fg.val);
+  });
+
+  it("offers four large rows, then the way to the rest", async () => {
+    await renderSheet({ surah: 2, ayah: 255, word: WORD }, SIMPLE);
+    await settle();
+    const order = [
+      t("quran.listen.playFromHere"),
+      t("quran.ayahSheet.bookmark"),
+      t("quran.action.copy"),
+      t("quran.action.share"),
+      MORE(),
+    ];
+    // The scrim's own button closes the sheet; the rest are the sheet's.
+    const scrim = screen.queryAllByRole("button", { name: t("a11y.dismiss") }).length;
+    expect(screen.getAllByRole("button")).toHaveLength(order.length + scrim);
+    const at = positions(order);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(screen.queryByText(`${t("quran.ayahSheet.wordLabel")} ${WORD}`)).toBeNull();
+  });
+
+  it("draws the four as rows of one group", async () => {
+    await renderSheet({ surah: 2, ayah: 255, word: null }, SIMPLE);
+    await settle();
+    const rows = [t("quran.listen.playFromHere"), t("quran.action.share")];
+    for (const name of rows) {
+      const row = screen.getByRole("button", { name });
+      expect(StyleSheet.flatten(row.props.style).backgroundColor).toBe("transparent");
+    }
+  });
+
+  it("plays from the ayah on and closes", async () => {
+    const { onClose } = await renderSheet({ surah: 2, ayah: 255, word: null }, SIMPLE);
+    await userEvent.press(screen.getByRole("button", { name: t("quran.listen.playFromHere") }));
+    expect(mockPlays).toEqual(["from 2:255"]);
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("copies the ayah at once, even after a word press, and says so", async () => {
+    const say = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+    await renderSheet({ surah: 2, ayah: 255, word: WORD }, SIMPLE);
+    await settle();
+    await userEvent.press(screen.getByRole("button", { name: t("quran.action.copy") }));
+    expect(Clipboard.setStringAsync).toHaveBeenCalledWith(`${TEXT}\n${localizedSurahName(2)} 255`);
+    expect(screen.getByRole("button", { name: t("quran.action.copied") })).toBeOnTheScreen();
+    expect(say).toHaveBeenCalledWith(t("quran.action.copied"));
+  });
+
+  it("sets a ribbon in the same sheet and comes back to the four rows", async () => {
+    await renderSheet({ surah: 2, ayah: 255, word: null }, SIMPLE);
+    await settle();
+    await userEvent.press(screen.getByRole("button", { name: t("quran.ayahSheet.bookmark") }));
+    expect(screen.getAllByTestId(BOTTOM_SHEET_PART.CONTENT)).toHaveLength(1);
+    const garnet = {
+      name: t("quran.bookmark.color.garnet"),
+      value: { text: t("quran.bookmark.freeRibbon") },
+    };
+    expect(screen.getByRole("button", garnet)).toBeOnTheScreen();
+    await userEvent.press(screen.getByRole("button", { name: t("a11y.back") }));
+    expect(screen.getByRole("button", { name: MORE() })).toBeOnTheScreen();
+  });
+
+  it("opens the share sheet", async () => {
+    await renderSheet({ surah: 2, ayah: 255, word: null }, SIMPLE);
+    await settle();
+    await userEvent.press(screen.getByRole("button", { name: t("quran.action.share") }));
+    expect(screen.getByTestId("share-sheet", { includeHiddenElements: true })).toBeOnTheScreen();
+  });
+
+  it("waits for quran.db before Bookmark, Copy or Share can act", async () => {
+    jest.mocked(QuranContentDB.getAyah).mockReturnValue(new Promise(() => {}));
+    await renderSheet({ surah: 2, ayah: 255, word: null }, SIMPLE);
+    const waiting = [
+      t("quran.ayahSheet.bookmark"),
+      t("quran.action.copy"),
+      t("quran.action.share"),
+    ];
+    for (const name of waiting) {
+      expect(screen.getByRole("button", { name })).toBeDisabled();
+    }
+    expect(screen.getByRole("button", { name: t("quran.listen.playFromHere") })).toBeEnabled();
+  });
+
+  it("opens the full list in the same sheet from the way to the rest", async () => {
+    await renderSheet({ surah: 2, ayah: 255, word: WORD }, SIMPLE);
+    await settle();
+    await userEvent.press(screen.getByRole("button", { name: MORE() }));
+    expect(screen.getAllByTestId(BOTTOM_SHEET_PART.CONTENT)).toHaveLength(1);
+    expect(screen.getByRole("button", { name: t("quran.listen.playAyah") })).toBeOnTheScreen();
+    expect(
+      screen.getByRole("button", { name: t(`quran.highlight.color.${HighlightColor.AMBER}`) })
+    ).toBeOnTheScreen();
+    expect(screen.getByText(`${t("quran.ayahSheet.wordLabel")} ${WORD}`)).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: MORE() })).toBeNull();
   });
 });

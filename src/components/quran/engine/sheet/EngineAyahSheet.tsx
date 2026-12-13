@@ -6,7 +6,9 @@ import { Gesture } from "react-native-gesture-handler";
 
 import BookmarkRibbons from "@/components/quran/engine/sheet/BookmarkRibbons";
 import HighlightPicker from "@/components/quran/engine/sheet/HighlightPicker";
+import { PLAY_SCOPE, type PlayScope } from "@/components/quran/engine/sheet/ayahActions";
 import QuickActions from "@/components/quran/engine/sheet/QuickActions";
+import SimpleActions from "@/components/quran/engine/sheet/SimpleActions";
 import type { AyahPress } from "@/components/quran/engine/sheet/pagePress";
 import AyahSubView from "@/components/quran/sheets/AyahSubView";
 import ShareImageSheet from "@/components/quran/sheets/ShareImageSheet";
@@ -24,9 +26,10 @@ import { Section } from "@/components/ui/section";
 import { Text } from "@/components/ui/text";
 import { TextAction } from "@/components/ui/text-action";
 import { VStack } from "@/components/ui/vstack";
-import { QURAN_TEXT_FONT } from "@/constants/Quran";
+import { QURAN_TEXT_FONT, isDarkPaper } from "@/constants/Quran";
 import { SECTION_KIND } from "@/constants/Section";
 import { AyahSubViewKind, type QuranThemeType } from "@/enums/quran";
+import { ReaderView } from "@/enums/quranReader";
 import { QuranContentDB } from "@/services/quran-content-db";
 import { getEnginePageIndex } from "@/services/quran-engine/engineAtlas";
 import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
@@ -53,6 +56,8 @@ type Props = {
   onClose: () => void;
   // Opens the engine page that prints an ayah.
   onGoTo?: (page: number) => void;
+  // The Simple view opens on four rows; the full list waits behind More.
+  view?: ReaderView;
 };
 
 // Text and the stored page come from quran.db, as the page reader keeps them.
@@ -68,7 +73,13 @@ const SUB_VIEW = {
 type Panel = (typeof PANEL)[keyof typeof PANEL] | (typeof SUB_VIEW)[keyof typeof SUB_VIEW];
 
 // The ayah sheet of an engine page: actions, highlight, then listen and study.
-const EngineAyahSheet = ({ target, quranTheme, onClose, onGoTo }: Props) => {
+const EngineAyahSheet = ({
+  target,
+  quranTheme,
+  onClose,
+  onGoTo,
+  view = ReaderView.FULL,
+}: Props) => {
   const { t } = useTranslation();
   const { surah, ayah, word } = target;
   const version = useQuranStore((s) => s.currentVersion);
@@ -91,6 +102,9 @@ const EngineAyahSheet = ({ target, quranTheme, onClose, onGoTo }: Props) => {
     },
     []
   );
+  // Outside the Simple view the full list shows; in it, once More is pressed.
+  const [more, setMore] = useState(false);
+  const full = view !== ReaderView.SIMPLE || more;
   // quran.db would not answer: the actions that need the ayah stay off.
   const [unread, setUnread] = useState(false);
   // Bumped by Try again to read quran.db once more.
@@ -159,6 +173,13 @@ const EngineAyahSheet = ({ target, quranTheme, onClose, onGoTo }: Props) => {
     if (started) onClose();
     else setPlayFailed(true);
   };
+  // A quick Play starts the ayah alone or the surah on from it, by the view.
+  const playIn = (scope: PlayScope) =>
+    void play(() =>
+      scope === PLAY_SCOPE.FROM_HERE
+        ? quranAudioPlayer.playFromHere(surah, ayah)
+        : quranAudioPlayer.playAyah(surah, ayah)
+    );
   // True only once the clipboard holds the text.
   const copyAyah = async () =>
     data !== null && Clipboard.setStringAsync(`${data.text}\n${surahName} ${ayahRef}`);
@@ -186,7 +207,7 @@ const EngineAyahSheet = ({ target, quranTheme, onClose, onGoTo }: Props) => {
   const header = (
     <VStack gap="$1">
       {heading(title)}
-      {word ? (
+      {full && word ? (
         <Text size="sm" color="$muted">
           {t("quran.ayahSheet.wordLabel")}{" "}
           <Text size="md" color="$fg" style={WORD_FONT}>
@@ -209,7 +230,7 @@ const EngineAyahSheet = ({ target, quranTheme, onClose, onGoTo }: Props) => {
       {header}
       <QuickActions
         ready={data !== null}
-        onPlay={() => void play(() => quranAudioPlayer.playAyah(surah, ayah))}
+        onPlay={playIn}
         onBookmark={() => setPanel(PANEL.RIBBONS)}
         onCopyAyah={copyAyah}
         onCopyWord={copyWord}
@@ -257,11 +278,25 @@ const EngineAyahSheet = ({ target, quranTheme, onClose, onGoTo }: Props) => {
     </VStack>
   );
 
+  const simpleActions = (
+    <VStack gap="$4">
+      {header}
+      <SimpleActions
+        ready={data !== null}
+        onPlay={playIn}
+        onBookmark={() => setPanel(PANEL.RIBBONS)}
+        onCopyAyah={copyAyah}
+        onShare={() => setSharing(true)}
+        onMore={() => setMore(true)}
+      />
+    </VStack>
+  );
+
   // A sub-view scrolls its own list, so it takes the frame, not the content.
   const body = () => {
     switch (panel) {
       case PANEL.ACTIONS:
-        return <ActionsheetContent>{actions}</ActionsheetContent>;
+        return <ActionsheetContent>{full ? actions : simpleActions}</ActionsheetContent>;
       case PANEL.RIBBONS:
         return (
           <ActionsheetContent>
@@ -301,8 +336,10 @@ const EngineAyahSheet = ({ target, quranTheme, onClose, onGoTo }: Props) => {
         isOpen
         onClose={onClose}
         snapPoints={SNAP_POINTS}
-        // A sub-view's header drag goes back, so the sheet takes no drag there.
-        draggable={panel === PANEL.ACTIONS || panel === PANEL.RIBBONS}>
+        // A sub-view's header drag goes back, so the sheet takes none here.
+        draggable={panel === PANEL.ACTIONS || panel === PANEL.RIBBONS}
+        // Handle, surface and text wear the page, not the phone.
+        dark={isDarkPaper(quranTheme)}>
         {body()}
       </Actionsheet>
       {sharing && data ? (

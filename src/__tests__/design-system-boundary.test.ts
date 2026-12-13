@@ -18,8 +18,8 @@ import { appSourceFiles, REPO_ROOT } from "@/test-helpers/routeTree";
  */
 const CEILING = {
   /**
-   * Files importing any value from `tamagui` or `@tamagui/*`. Chip and
-   * BookmarkPanel, split out of AyahActionSheet as they were, import their own.
+   * Files importing any value, not only types, from `tamagui` or
+   * `@tamagui/*`; each counts once, Chip and BookmarkPanel among them.
    */
   tamaguiValueImporters: 53,
   /** `useTheme()` calls on Tamagui's hook. */

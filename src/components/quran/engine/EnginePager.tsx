@@ -8,7 +8,7 @@ import EnginePageRunningHead from "@/components/quran/engine/EnginePageRunningHe
 import EnginePageScroller from "@/components/quran/engine/EnginePageScroller";
 import type { PagePress } from "@/components/quran/engine/sheet/pagePress";
 import type { MushafVersion, QuranThemeType } from "@/enums/quran";
-import type { EnginePageSize, EngineScheme, PageTone } from "@/enums/quranReader";
+import type { EnginePageSize, EngineScheme, PageTone, ReaderView } from "@/enums/quranReader";
 import { legacyThemeFor, type EngineThemeColors } from "@/utils/engineTheme";
 import { TOTAL_PAGES } from "@/constants/Quran";
 import {
@@ -52,6 +52,8 @@ type EnginePagerProps = {
   onPageLoad?: (info: PageInfo) => void;
   // The saved page's dress only; a spread's facing page does not report.
   onDressChanged?: (info: DressInfo | null) => void;
+  // The reader's view, which picks the ayah sheet's first list.
+  view?: ReaderView;
 };
 
 export const ENGINE_PAGER_PART = { SPREAD: "engine-spread" } as const;
@@ -64,13 +66,19 @@ const showPressSheet = (
   press: PagePress,
   pageTheme: QuranThemeType,
   close: () => void,
-  reader: { onGoTo: (page: number) => void }
+  reader: { onGoTo: (page: number) => void; view?: ReaderView }
 ): ReactNode => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const sheet: PressSheetModule = require("@/components/quran/engine/sheet/EnginePressSheet");
   const { default: EnginePressSheet } = sheet;
   return (
-    <EnginePressSheet press={press} quranTheme={pageTheme} onClose={close} onGoTo={reader.onGoTo} />
+    <EnginePressSheet
+      press={press}
+      quranTheme={pageTheme}
+      onClose={close}
+      onGoTo={reader.onGoTo}
+      view={reader.view}
+    />
   );
 };
 
@@ -87,6 +95,7 @@ const EnginePager = ({
   onTap,
   onPageLoad,
   onDressChanged,
+  view,
   ...look
 }: EnginePagerProps) => {
   const insets = useSafeAreaInsets();
@@ -145,7 +154,7 @@ const EnginePager = ({
   );
   // A jump from the sheet turns to the page that prints the ayah.
   const renderPress = (press: PagePress, pageTheme: QuranThemeType, close: () => void) =>
-    showPressSheet(press, pageTheme, close, { onGoTo: onPageChange });
+    showPressSheet(press, pageTheme, close, { onGoTo: onPageChange, view });
 
   return (
     <View style={[styles.fill, { backgroundColor: look.colors.paperColor }]}>

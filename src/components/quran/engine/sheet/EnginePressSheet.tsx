@@ -2,6 +2,7 @@ import EngineAyahSheet from "@/components/quran/engine/sheet/EngineAyahSheet";
 import EngineSurahSheet from "@/components/quran/engine/sheet/EngineSurahSheet";
 import { PAGE_PRESS, type PagePress } from "@/components/quran/engine/sheet/pagePress";
 import type { QuranThemeType } from "@/enums/quran";
+import type { ReaderView } from "@/enums/quranReader";
 
 type Props = {
   press: PagePress;
@@ -9,10 +10,11 @@ type Props = {
   onClose: () => void;
   // Opens the engine page that prints an ayah.
   onGoTo?: (page: number) => void;
+  view?: ReaderView;
 };
 
 // The sheet a long-press opens: the ayah's actions, or the surah's card.
-const EnginePressSheet = ({ press, quranTheme, onClose, onGoTo }: Props) =>
+const EnginePressSheet = ({ press, quranTheme, onClose, onGoTo, view }: Props) =>
   press.kind === PAGE_PRESS.SURAH ? (
     <EngineSurahSheet
       key={press.surah}
@@ -28,6 +30,7 @@ const EnginePressSheet = ({ press, quranTheme, onClose, onGoTo }: Props) =>
       quranTheme={quranTheme}
       onClose={onClose}
       onGoTo={onGoTo}
+      view={view}
     />
   );
 

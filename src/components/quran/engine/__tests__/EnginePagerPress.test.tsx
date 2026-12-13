@@ -2,7 +2,7 @@ import { screen, userEvent } from "@testing-library/react-native";
 
 import EnginePager from "@/components/quran/engine/EnginePager";
 import { MushafVersion, RevelationPlace, SpreadPreference } from "@/enums/quran";
-import { EnginePageSize, EngineScheme, PageTone } from "@/enums/quranReader";
+import { EnginePageSize, EngineScheme, PageTone, ReaderView } from "@/enums/quranReader";
 import i18n from "@/localization/i18n";
 import { QuranContentDB } from "@/services/quran-content-db";
 import { getEnginePageIndex } from "@/test-helpers/engineAtlasMock";
@@ -55,7 +55,7 @@ const t = i18n.t.bind(i18n);
 
 const uri = (page: number) => `file:///e/${String(page).padStart(3, "0")}.qvp`;
 
-const renderPager = (onPageChange = jest.fn()) =>
+const renderPager = (onPageChange = jest.fn(), view?: ReaderView) =>
   renderWithTheme(
     <EnginePager
       page={PAGE}
@@ -70,6 +70,7 @@ const renderPager = (onPageChange = jest.fn()) =>
       tone={PageTone.NEDAA}
       scheme={EngineScheme.LIGHT}
       onPageChange={onPageChange}
+      view={view}
     />
   );
 
@@ -104,6 +105,20 @@ describe("EnginePager long-press", () => {
     await longPress();
     const title = t("quran.ayahSheet.title", { surah: localizedSurahName(2), ayah: "255" });
     expect(await screen.findByText(title)).toBeOnTheScreen();
+  });
+
+  it("opens the Simple view's four rows in the Simple view", async () => {
+    qvpApi.hitTestView.mockResolvedValue(hit({}));
+    await renderPager(jest.fn(), ReaderView.SIMPLE);
+    await longPress();
+    expect(
+      await screen.findByRole("button", { name: t("quran.ayahSheet.more") })
+    ).toBeOnTheScreen();
+    const rows = ["quran.listen.playFromHere", "quran.ayahSheet.bookmark", "quran.action.copy"];
+    for (const key of [...rows, "quran.action.share"]) {
+      expect(screen.getByRole("button", { name: t(key) })).toBeOnTheScreen();
+    }
+    expect(screen.queryByRole("button", { name: t("quran.listen.playAyah") })).toBeNull();
   });
 
   it("opens the surah card on a surah band", async () => {

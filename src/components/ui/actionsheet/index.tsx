@@ -16,6 +16,7 @@ import React, {
 } from "react";
 import { getTokenValue, styled, View, Text as TamaguiText } from "tamagui";
 import { useTranslation } from "react-i18next";
+import { BrightnessTheme } from "@/components/ui/brightness-theme";
 import { useTheme, useThemeColor } from "@/components/ui/theme-color";
 import { useTextScale } from "@/hooks/useTextScale";
 import type { GetProps } from "tamagui";
@@ -186,6 +187,11 @@ const SheetHeader = ({ blurTarget }: { blurTarget: BlurTarget }) => (
   </Material>
 );
 
+// gorhom portals the handle and the content to the app's root, out of any
+// theme above the sheet, so a set brightness is laid on them again there.
+const wear = (dark: boolean | undefined, node: ReactNode) =>
+  dark === undefined ? node : <BrightnessTheme dark={dark}>{node}</BrightnessTheme>;
+
 type SheetScrimProps = {
   shown: SharedValue<number>;
   onPress: () => void;
@@ -258,6 +264,8 @@ type ActionsheetProps = {
   footer?: ReactNode;
   /** A drag moves and closes the sheet; off while the content owns the drag. */
   draggable?: boolean;
+  /** Draws the whole sheet light or dark, whatever the app's theme. */
+  dark?: boolean;
   children?: React.ReactNode;
 };
 
@@ -300,7 +308,7 @@ const FooterFrame = ({ content, dialog }: { content: Slot<ReactNode>; dialog: Sl
   );
 };
 
-const Actionsheet: React.FC<ActionsheetProps> = ({
+const SheetModal: React.FC<ActionsheetProps> = ({
   isOpen = false,
   onClose,
   snapPoints = [50],
@@ -310,6 +318,7 @@ const Actionsheet: React.FC<ActionsheetProps> = ({
   hasCloseButton = false,
   footer,
   draggable = true,
+  dark,
   children,
 }) => {
   const theme = useTheme();
@@ -587,7 +596,10 @@ const Actionsheet: React.FC<ActionsheetProps> = ({
     return () => sub.remove();
   }, [isOpen, dismissOnCurve]);
 
-  const renderHandle = useCallback(() => <SheetHeader blurTarget={blurTarget} />, []);
+  const renderHandle = useCallback(
+    () => wear(dark, <SheetHeader blurTarget={blurTarget} />),
+    [dark]
+  );
 
   const renderLayer = useCallback(
     ({ children: layer }: PropsWithChildren) => <ModalLayer fade={fade}>{layer}</ModalLayer>,
@@ -663,7 +675,7 @@ const Actionsheet: React.FC<ActionsheetProps> = ({
           <SettledContext value={shown}>
             {dialog ? <KeyboardWatch onChange={onKeyboard} /> : null}
             <SafeAreaInsetsContext value={dialog ? { ...insets, bottom: 0 } : insets}>
-              <OpenContext value={isOpen && !closing}>{children}</OpenContext>
+              <OpenContext value={isOpen && !closing}>{wear(dark, children)}</OpenContext>
             </SafeAreaInsetsContext>
           </SettledContext>
         </BlurTargetContext>
@@ -671,6 +683,16 @@ const Actionsheet: React.FC<ActionsheetProps> = ({
     </BottomSheetModal>
   );
 };
+
+/** The sheet; a set brightness also colours the surface it reads here. */
+const Actionsheet: React.FC<ActionsheetProps> = (props) =>
+  props.dark === undefined ? (
+    <SheetModal {...props} />
+  ) : (
+    <BrightnessTheme dark={props.dark}>
+      <SheetModal {...props} />
+    </BrightnessTheme>
+  );
 Actionsheet.displayName = "Actionsheet";
 
 // --- ActionsheetBackdrop ---

@@ -2003,6 +2003,7 @@
   "quran.ayahSheet.copyAyah": "Copy the ayah",
   "quran.ayahSheet.copyWord": "Copy the word",
   "quran.ayahSheet.listen": "Listen",
+  "quran.ayahSheet.more": "More for this ayah",
   "quran.ayahSheet.moreColours_one": "Show 1 more colour",
   "quran.ayahSheet.moreColours_other": "Show {{count}} more colours",
   "quran.ayahSheet.playFailed": "Couldn't play this ayah. Check the connection, then try again.",

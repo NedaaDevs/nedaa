@@ -26,7 +26,9 @@ import i18n from "@/localization/i18n";
 import { usePreferencesStore } from "@/stores/preferences";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
+import { longPressPage } from "@/test-helpers/ayahPress";
 import { holdHydration } from "@/test-helpers/hydration";
+import { engineHit, qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
 import { renderWithTheme, type TestTheme } from "@/test-helpers/theme";
 import config from "../../../../../tamagui.config";
 import { TAP_SETTLE_MS } from "@/utils/readerGestures";
@@ -39,7 +41,14 @@ jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/re
 jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
 jest.mock("@/services/quran-content-db", () => ({
-  QuranContentDB: { openQuranDb: async () => ({ getAllAsync: async () => [] }) },
+  QuranContentDB: {
+    openQuranDb: async () => ({ getAllAsync: async () => [] }),
+    getAyah: async () => null,
+    getMutashabihatGroupForAyah: async () => null,
+  },
+}));
+jest.mock("@/services/quran-audio/quranAudioPlayer", () => ({
+  quranAudioPlayer: { playAyah: jest.fn(async () => {}), playFromHere: jest.fn(async () => {}) },
 }));
 jest.mock("@/components/quran/PageNumber", () => ({ __esModule: true, default: () => null }));
 jest.mock("@/components/quran/TextPage", () => {
@@ -153,6 +162,7 @@ const swipe = (id: string) =>
   );
 
 beforeEach(() => {
+  resetQvpApi();
   useQuranReaderStore.setState({ pageTone: null, view: ReaderView.FULL });
   useQuranStore.setState({ readerMode: ReaderViewMode.MADINAH, quranThemeOverride: false });
   mockGoToPage = 121;
@@ -400,6 +410,17 @@ describe("EngineReader", () => {
 
   const startReading = () =>
     screen.queryByRole("button", { name: i18n.t("quran.reader.view.start") });
+
+  it("opens the Simple view's ayah sheet from a press in the Simple view", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    useQuranReaderStore.setState({ view: ReaderView.SIMPLE });
+    qvpApi.hitTestView.mockResolvedValue(engineHit({ isExact: false }));
+    await renderReader(true, MushafVersion.V4, true);
+
+    await longPressPage(Number(/(\d+)\.qvp$/.exec(pageInHand())?.[1]));
+    const more = { name: i18n.t("quran.ayahSheet.more") };
+    expect(await screen.findByRole("button", more)).toBeOnTheScreen();
+  });
 
   it("keeps the Simple bars in place and sizes the page between them", async () => {
     mockState.status = DownloadStatus.COMPLETE;
