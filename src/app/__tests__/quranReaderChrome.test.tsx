@@ -5,7 +5,13 @@ import QuranScreen from "@/app/(tabs)/quran";
 import { FULL_CHROME_PART, type ChromeActions } from "@/components/quran/engine/chrome/FullChrome";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { QURAN_LIBRARY_TAB, QURAN_SCREEN_ID, QURAN_THEME_COLORS } from "@/constants/Quran";
-import { DownloadStatus, MushafVersion, QuranTheme, ReaderViewMode } from "@/enums/quran";
+import {
+  DownloadStatus,
+  MushafVersion,
+  QuranTheme,
+  ReaderViewMode,
+  type QuranThemeType,
+} from "@/enums/quran";
 import { TrayItem } from "@/enums/quranReader";
 import { AppMode } from "@/enums/app";
 import i18n from "@/localization/i18n";
@@ -119,13 +125,13 @@ type MockEngineProps = {
 };
 let mockEngineProps: MockEngineProps | null = null;
 // The paper the engine reports it paints; null while today's pages stand in.
-let mockEnginePaper: string | null = null;
+let mockEnginePaper: QuranThemeType | null = null;
 jest.mock("@/components/quran/engine/EngineReader", () => {
   const { Pressable: MockPressable } = jest.requireActual("react-native");
   const { useEffect: mockUseEffect } = jest.requireActual("react");
   const MockReport = ({ chrome }: { chrome?: ChromeActions }) => {
     mockUseEffect(() => {
-      chrome?.onPaperChange?.(mockEnginePaper as never);
+      chrome?.onPaperChange?.(mockEnginePaper);
       return () => chrome?.onPaperChange?.(null);
     }, [chrome]);
     return null;
@@ -240,7 +246,7 @@ const openReader = async (
     hasSeenQuranGuide: guideSeen,
     versionDownloads: {
       [version]: { status: DownloadStatus.COMPLETE, progress: 1 },
-    } as never,
+    },
   });
   useQuranReaderStore.setState({ engineEnabled: engine });
   await renderWithTheme(<QuranScreen />);

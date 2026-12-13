@@ -39,7 +39,10 @@ export type TrayButtonSize = (typeof TRAY_BUTTON_SIZE)[keyof typeof TRAY_BUTTON_
 
 // Icons take points. A large button is taller at the largest app text size,
 // which has no token.
-const ICON_SIZE: Record<TrayButtonSize, number> = { compact: 22, large: 24 };
+const ICON_SIZE: Record<TrayButtonSize, number> = {
+  [TRAY_BUTTON_SIZE.COMPACT]: 22,
+  [TRAY_BUTTON_SIZE.LARGE]: 24,
+};
 const LARGE_HEIGHT = "$16";
 const LARGE_HEIGHT_MAX_TEXT = 84;
 

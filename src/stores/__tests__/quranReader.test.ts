@@ -32,7 +32,7 @@ describe("quran-reader store", () => {
 
     store.getState().setEngineEnabled(true);
     expect(memoryKv.get(QURAN_STORE_KEY)).toBe(QURAN_2X);
-    expect(JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY)!)).toMatchObject({
+    expect(JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY) ?? "null")).toMatchObject({
       state: { engineEnabled: true },
       version: 1,
     });
@@ -52,7 +52,7 @@ describe("quran-reader store", () => {
     expect(store.getState().pageSize).toBeNull();
 
     store.getState().setPageSize(EnginePageSize.WHOLE);
-    expect(JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY)!)).toMatchObject({
+    expect(JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY) ?? "null")).toMatchObject({
       state: { pageSize: EnginePageSize.WHOLE },
     });
   });
@@ -108,7 +108,7 @@ describe("quran-reader store with unreadable stored settings", () => {
     expect(store.getState().view).toBeNull();
 
     store.getState().setView(ReaderView.SIMPLE);
-    expect(JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY)!)).toMatchObject({
+    expect(JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY) ?? "null")).toMatchObject({
       state: { view: ReaderView.SIMPLE },
     });
     expect(memoryKv.get(QURAN_STORE_KEY)).toBe(QURAN_2X);
