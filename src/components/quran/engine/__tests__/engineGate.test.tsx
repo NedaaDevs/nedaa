@@ -11,6 +11,8 @@ jest.mock("@quran.ws/qvp-react-native", () => {
 });
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
+// The view chooser scrolls in a sheet; these tests never draw one.
+jest.mock("@gorhom/bottom-sheet", () => ({ BottomSheetScrollView: () => null }));
 jest.mock("@/components/quran/sheets/ReaderBottomSheet", () => ({
   __esModule: true,
   default: () => null,

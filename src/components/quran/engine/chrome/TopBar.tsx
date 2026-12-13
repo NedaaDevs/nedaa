@@ -26,7 +26,7 @@ type TopBarProps = {
 };
 
 /** Back, the page's surah and place (which opens Go to), and Search. */
-const TopBar = ({ page, onBack, onGoTo, onSearch, titleTestID }: TopBarProps) => {
+export const TopBarRow = ({ page, onBack, onGoTo, onSearch, titleTestID }: TopBarProps) => {
   const { t } = useTranslation();
   const { isRTL } = useRTL();
   const ink = useThemeColor("$fg");
@@ -37,44 +37,49 @@ const TopBar = ({ page, onBack, onGoTo, onSearch, titleTestID }: TopBarProps) =>
   };
 
   return (
-    <Material material={MATERIAL.BAR} radius="$card" ring>
-      <HStack alignItems="center" gap="$tight" padding="$tight">
-        <ReaderBarButton onPress={onBack} label={t("common.back")}>
-          <ReaderIcon
-            sf={isRTL ? "chevron.right" : "chevron.left"}
-            lucide={isRTL ? ChevronRight : ChevronLeft}
-            size={ICON_SIZE}
-            color={ink}
-          />
+    <HStack alignItems="center" gap="$tight" padding="$tight">
+      <ReaderBarButton onPress={onBack} label={t("common.back")}>
+        <ReaderIcon
+          sf={isRTL ? "chevron.right" : "chevron.left"}
+          lucide={isRTL ? ChevronRight : ChevronLeft}
+          size={ICON_SIZE}
+          color={ink}
+        />
+      </ReaderBarButton>
+      <Pressable
+        testID={titleTestID}
+        onPress={onGoTo}
+        accessibilityRole="button"
+        accessibilityLabel={t("a11y.quran.chromeTitle", { surah, ...place })}
+        accessibilityHint={t("a11y.quran.chromeTitleHint")}
+        flex={1}
+        alignItems="center"
+        justifyContent="center">
+        <VStack alignItems="center">
+          <Text size="md" fontWeight="600" color="$fg" numberOfLines={1}>
+            {surah}
+          </Text>
+          <Text size="xs" color="$muted" numberOfLines={1}>
+            {t("quran.reader.chrome.place", place)}
+          </Text>
+        </VStack>
+      </Pressable>
+      {onSearch ? (
+        <ReaderBarButton onPress={onSearch} label={t("a11y.quran.chromeSearch")}>
+          <ReaderIcon sf="magnifyingglass" lucide={Search} size={ICON_SIZE} color={ink} />
         </ReaderBarButton>
-        <Pressable
-          testID={titleTestID}
-          onPress={onGoTo}
-          accessibilityRole="button"
-          accessibilityLabel={t("a11y.quran.chromeTitle", { surah, ...place })}
-          accessibilityHint={t("a11y.quran.chromeTitleHint")}
-          flex={1}
-          alignItems="center"
-          justifyContent="center">
-          <VStack alignItems="center">
-            <Text size="md" fontWeight="600" color="$fg" numberOfLines={1}>
-              {surah}
-            </Text>
-            <Text size="xs" color="$muted" numberOfLines={1}>
-              {t("quran.reader.chrome.place", place)}
-            </Text>
-          </VStack>
-        </Pressable>
-        {onSearch ? (
-          <ReaderBarButton onPress={onSearch} label={t("a11y.quran.chromeSearch")}>
-            <ReaderIcon sf="magnifyingglass" lucide={Search} size={ICON_SIZE} color={ink} />
-          </ReaderBarButton>
-        ) : (
-          <VStack width="$target" />
-        )}
-      </HStack>
-    </Material>
+      ) : (
+        <VStack width="$target" />
+      )}
+    </HStack>
   );
 };
+
+/** The top bar as a floating card. */
+const TopBar = (props: TopBarProps) => (
+  <Material material={MATERIAL.BAR} radius="$card" ring>
+    <TopBarRow {...props} />
+  </Material>
+);
 
 export default TopBar;

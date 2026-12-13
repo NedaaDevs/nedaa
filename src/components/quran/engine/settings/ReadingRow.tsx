@@ -26,7 +26,7 @@ const OFFERED_KEYS = {
 const shownAs = (mode: ReadingMode): Offered =>
   mode === ReadingMode.TEXT ? ReadingMode.TEXT : ReadingMode.PAGES;
 
-// The stepper moves one step at a time; the text sizes go up in pairs.
+// Each press moves the stepper by one; the text sizes go up in pairs.
 const FontSizeRow = () => {
   const { t } = useTranslation();
   const fontSize = useQuranStore((s) => s.fontSize);

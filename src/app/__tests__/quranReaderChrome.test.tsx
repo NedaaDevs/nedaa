@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import QuranScreen from "@/app/(tabs)/quran";
 import { FULL_CHROME_PART, type ChromeActions } from "@/components/quran/engine/chrome/FullChrome";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
-import { QURAN_LIBRARY_TAB } from "@/constants/Quran";
+import { QURAN_LIBRARY_TAB, QURAN_SCREEN_ID, QURAN_THEME_COLORS } from "@/constants/Quran";
 import { DownloadStatus, MushafVersion, QuranTheme, ReaderViewMode } from "@/enums/quran";
 import { TrayItem } from "@/enums/quranReader";
 import i18n from "@/localization/i18n";
@@ -182,14 +182,20 @@ jest.mock("@/components/quran/DarkOfferBanner", () => ({ __esModule: true, defau
 jest.mock("@/components/quran/TextSizeControl", () => ({ __esModule: true, default: () => null }));
 jest.mock("@/components/quran/HighlightLegend", () => ({ __esModule: true, default: () => null }));
 jest.mock("@/components/quran/SurahInfoCard", () => ({ __esModule: true, default: () => null }));
-jest.mock("@/components/quran/sheets/AyahActionSheet", () => ({
-  __esModule: true,
-  default: () => null,
-}));
-jest.mock("@/components/quran/sheets/QuranIntroSheet", () => ({
-  __esModule: true,
-  default: () => null,
-}));
+// The ayah sheet shows the theme it is given, so a test can read it.
+jest.mock("@/components/quran/sheets/AyahActionSheet", () => {
+  const { Text: MockText } = jest.requireActual("react-native");
+  return {
+    __esModule: true,
+    default: ({ quranTheme }: { quranTheme: string }) => (
+      <MockText testID="ayah-sheet-theme">{quranTheme}</MockText>
+    ),
+  };
+});
+jest.mock("@/components/quran/sheets/QuranIntroSheet", () => {
+  const { Text: MockText } = jest.requireActual("react-native");
+  return { __esModule: true, default: () => <MockText testID="intro-sheet" /> };
+});
 jest.mock("@/components/quran/sheets/GuideSheet", () => ({
   __esModule: true,
   default: () => null,
@@ -199,13 +205,17 @@ const todayIndexLabel = () => i18n.t("quran.library.title");
 // The name today's page mock gives itself.
 const todayPage = () => screen.getByRole("button", { name: "today's page" });
 
-const openReader = async (engine: boolean, version: MushafVersion = MushafVersion.V1) => {
+const openReader = async (
+  engine: boolean,
+  version: MushafVersion = MushafVersion.V1,
+  guideSeen = true
+) => {
   useQuranStore.setState({
     onboardingComplete: true,
     selectedVersion: version,
     currentVersion: version,
     readerMode: ReaderViewMode.MADINAH,
-    hasSeenQuranGuide: true,
+    hasSeenQuranGuide: guideSeen,
     versionDownloads: {
       [version]: { status: DownloadStatus.COMPLETE, progress: 1 },
     } as never,
@@ -239,6 +249,24 @@ const tapEnginePage = async () => {
 };
 
 const statusBar = () => screen.getByTestId("status-bar");
+
+describe("the reader's walkthrough on the first open", () => {
+  it("follows the engine's view question", async () => {
+    await openReader(true, MushafVersion.V4, false);
+    expect(screen.queryByTestId("intro-sheet")).toBeNull();
+
+    await act(() => mockEngineProps?.chrome?.onViewPendingChange?.(true));
+    expect(screen.queryByTestId("intro-sheet")).toBeNull();
+
+    await act(() => mockEngineProps?.chrome?.onViewPendingChange?.(false));
+    expect(screen.getByTestId("intro-sheet")).toBeOnTheScreen();
+  });
+
+  it("opens at once in today's reader", async () => {
+    await openReader(false, MushafVersion.V4, false);
+    expect(screen.getByTestId("intro-sheet")).toBeOnTheScreen();
+  });
+});
 
 describe("the reader's bars", () => {
   it("toggles today's bars on a tap on today's page", async () => {
@@ -345,5 +373,22 @@ describe("QuranScreen status bar text on a dark V4 pick", () => {
   it("stays dark over today's Sepia page with the engine off", async () => {
     await openReader(false, MushafVersion.V4);
     expect(statusBar().props.accessibilityHint).toBe("dark");
+  });
+
+  it("dresses the ayah sheet in the engine's Night page", async () => {
+    await openReader(true, MushafVersion.V4);
+    expect(screen.getByTestId("ayah-sheet-theme")).toHaveTextContent(QuranTheme.NEDAA_DARK);
+  });
+
+  it("dresses the ayah sheet in today's Sepia page with the engine off", async () => {
+    await openReader(false, MushafVersion.V4);
+    expect(screen.getByTestId("ayah-sheet-theme")).toHaveTextContent(QuranTheme.SEPIA);
+  });
+
+  it("paints the screen behind the page in the engine's Night", async () => {
+    await openReader(true, MushafVersion.V4);
+    expect(screen.getByTestId(QURAN_SCREEN_ID)).toHaveStyle({
+      backgroundColor: QURAN_THEME_COLORS[QuranTheme.NEDAA_DARK].background,
+    });
   });
 });

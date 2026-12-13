@@ -28,6 +28,8 @@ export type ChromeActions = {
   tray: TrayActions;
   /** Whether the bars show, as it changes; null once the chrome leaves. */
   onShownChange?: (shown: boolean | null) => void;
+  /** Whether the view question is still to come; null once the reader leaves. */
+  onViewPendingChange?: (pending: boolean | null) => void;
 };
 
 type FullChromeProps = {

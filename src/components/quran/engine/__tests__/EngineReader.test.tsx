@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, userEvent } from "@testing-library/react-native";
+import { act, fireEvent, screen, userEvent, within } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { StyleSheet, Text } from "react-native";
 import { State } from "react-native-gesture-handler";
@@ -6,15 +6,18 @@ import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-han
 
 import EngineReader from "@/components/quran/engine/EngineReader";
 import { FULL_CHROME_PART } from "@/components/quran/engine/chrome/FullChrome";
+import { SIMPLE_CHROME_PART } from "@/components/quran/engine/chrome/SimpleChrome";
 import { ENGINE_PAGE_SIZE_CHOICE } from "@/components/quran/engine/EnginePageSizeChoice";
 import {
   ENGINE_READER_PART,
   ENGINE_TEXT_GESTURE,
 } from "@/components/quran/engine/EngineReaderBody";
+import { TextSize } from "@/enums/app";
 import { DownloadStatus, MushafVersion, QuranTheme, ReaderViewMode } from "@/enums/quran";
-import { PageTone } from "@/enums/quranReader";
+import { EnginePageSize, PageTone, ReaderView } from "@/enums/quranReader";
 import { NIGHT_PAPER } from "@/utils/engineTheme";
 import i18n from "@/localization/i18n";
+import { usePreferencesStore } from "@/stores/preferences";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
 import { holdHydration } from "@/test-helpers/hydration";
@@ -143,7 +146,7 @@ const swipe = (id: string) =>
   );
 
 beforeEach(() => {
-  useQuranReaderStore.setState({ pageTone: null });
+  useQuranReaderStore.setState({ pageTone: null, view: ReaderView.FULL });
   useQuranStore.setState({ readerMode: ReaderViewMode.MADINAH, quranThemeOverride: false });
   mockGoToPage = 121;
   mockState.status = DownloadStatus.IDLE;
@@ -229,7 +232,11 @@ describe("EngineReader", () => {
     expect(onTap).toHaveBeenCalled();
   });
 
-  const chromeReaderAt = (page: number, version: MushafVersion) => (
+  const chromeReaderAt = (
+    page: number,
+    version: MushafVersion,
+    onViewPendingChange?: (pending: boolean | null) => void
+  ) => (
     <EngineReader
       enabled
       currentPage={page}
@@ -238,7 +245,7 @@ describe("EngineReader", () => {
       legacyInstalled
       onPageChange={onPageChange}
       onTap={onTap}
-      chrome={{ onBack: jest.fn(), tray: {} }}>
+      chrome={{ onBack: jest.fn(), tray: {}, onViewPendingChange }}>
       <Text>{"today's reader"}</Text>
     </EngineReader>
   );
@@ -306,6 +313,81 @@ describe("EngineReader", () => {
 
     expect(pageInHand()).toBe("file:///v1/122.qvp");
   });
+
+  const startReading = () =>
+    screen.queryByRole("button", { name: i18n.t("quran.reader.view.start") });
+
+  it("keeps the Simple bars in place and sizes the page between them", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    useQuranReaderStore.setState({ view: ReaderView.SIMPLE });
+    await renderLaidOut(chromeReaderAt(7, MushafVersion.V4));
+
+    const frame = screen.getByTestId(ENGINE_READER_PART.FRAME);
+    expect(screen.getByTestId(SIMPLE_CHROME_PART.TOP_BAR)).toBeOnTheScreen();
+    expect(screen.getByTestId(SIMPLE_CHROME_PART.BOTTOM_BAR)).toBeOnTheScreen();
+    expect(within(frame).queryByTestId(SIMPLE_CHROME_PART.TOP_BAR)).toBeNull();
+    expect(within(frame).getByTestId("qvp-page-view")).toBeOnTheScreen();
+    expect(screen.queryByTestId(FULL_CHROME_PART.PAGE)).toBeNull();
+  });
+
+  it("asks for a view over the page on the first open, and reads in the one kept", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    useQuranReaderStore.setState({ view: null });
+    await renderLaidOut(chromeReaderAt(7, MushafVersion.V4));
+    expect(screen.getByTestId("qvp-page-view")).toBeOnTheScreen();
+
+    await userEvent.setup().press(startReading()!);
+
+    expect(useQuranReaderStore.getState().view).not.toBeNull();
+    expect(startReading()).toBeNull();
+  });
+
+  it("draws no bars until the kept view is read", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    // The largest app text suggests Simple; the reader kept Full, read from
+    // disk after the first draw.
+    usePreferencesStore.setState({ textSize: TextSize.MAX });
+    useQuranReaderStore.setState({ view: null });
+    const hold = holdHydration(useQuranReaderStore);
+    try {
+      await renderLaidOut(chromeReaderAt(7, MushafVersion.V4));
+      expect(screen.queryByTestId(SIMPLE_CHROME_PART.TOP_BAR)).toBeNull();
+      expect(screen.queryByTestId(FULL_CHROME_PART.PAGE)).toBeNull();
+
+      await act(async () => {
+        useQuranReaderStore.setState({ view: ReaderView.FULL });
+        hold.land();
+      });
+
+      expect(screen.getByTestId(FULL_CHROME_PART.PAGE)).toBeOnTheScreen();
+      expect(screen.queryByTestId(SIMPLE_CHROME_PART.TOP_BAR)).toBeNull();
+    } finally {
+      hold.restore();
+      usePreferencesStore.setState({ textSize: TextSize.DEFAULT });
+    }
+  });
+
+  it("tells the screen the view question is open until a view is kept", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    useQuranReaderStore.setState({ view: null });
+    const onViewPendingChange = jest.fn();
+    await renderLaidOut(chromeReaderAt(7, MushafVersion.V4, onViewPendingChange));
+    expect(onViewPendingChange).toHaveBeenLastCalledWith(true);
+
+    await userEvent.setup().press(startReading()!);
+
+    expect(onViewPendingChange).toHaveBeenLastCalledWith(false);
+    await act(async () => screen.unmount());
+    expect(onViewPendingChange).toHaveBeenLastCalledWith(null);
+  });
+
+  it("asks for no view where the screen draws its own bars", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    useQuranReaderStore.setState({ view: null });
+    await renderReader(true, MushafVersion.V4, true);
+
+    expect(startReading()).toBeNull();
+  });
 });
 
 describe("EngineReader on an iPad held sideways", () => {
@@ -341,6 +423,32 @@ describe("EngineReader on an iPad held sideways", () => {
     } finally {
       hold.restore();
     }
+  });
+  it("asks for the view once the page size is picked", async () => {
+    useQuranReaderStore.setState({ view: null });
+    await renderWithTheme(
+      <EngineReader
+        enabled
+        currentPage={41}
+        version={MushafVersion.V4}
+        fontSize={24}
+        legacyInstalled
+        onPageChange={onPageChange}
+        onTap={onTap}
+        chrome={{ onBack: jest.fn(), tray: {} }}>
+        <Text>{"today's reader"}</Text>
+      </EngineReader>
+    );
+    await layOutFrame(IPAD_LANDSCAPE);
+    const start = () => screen.queryByRole("button", { name: t("quran.reader.view.start") });
+    expect(screen.getByTestId(ENGINE_PAGE_SIZE_CHOICE.CARD)).toBeTruthy();
+    expect(start()).toBeNull();
+
+    await act(() => useQuranReaderStore.getState().setPageSize(EnginePageSize.WHOLE));
+
+    expect(useQuranReaderStore.getState().view).toBeNull();
+
+    expect(start()).toBeOnTheScreen();
   });
 });
 

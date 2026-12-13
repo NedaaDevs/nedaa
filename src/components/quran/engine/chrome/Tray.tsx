@@ -26,7 +26,8 @@ export const TRAY_PART = {
 
 export const TRAY_ORDER = Object.values(TrayItem);
 
-const TRAY_LOOK: Record<TrayItem, { sf: SFSymbol; lucide: LucideIcon; label: string }> = {
+/** Each action's icon and name, shared by every reader view. */
+export const TRAY_LOOK: Record<TrayItem, { sf: SFSymbol; lucide: LucideIcon; label: string }> = {
   [TrayItem.INDEX]: { sf: "list.bullet", lucide: List, label: "quran.library.index" },
   [TrayItem.SETTINGS]: { sf: "gearshape", lucide: Settings2, label: "settings.title" },
 };

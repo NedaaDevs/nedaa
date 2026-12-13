@@ -4,7 +4,7 @@ import EngineSettingsSheet from "@/components/quran/engine/settings/EngineSettin
 import { PAGE_COLOUR_PART } from "@/components/quran/engine/settings/PageColourRow";
 import { READING_PART } from "@/components/quran/engine/settings/ReadingRow";
 import { QuranTheme, ReaderViewMode, ScrollDirection } from "@/enums/quran";
-import { PageTone } from "@/enums/quranReader";
+import { PageTone, ReaderView } from "@/enums/quranReader";
 import i18n from "@/localization/i18n";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
@@ -31,7 +31,7 @@ const renderSheet = () => renderWithTheme(<EngineSettingsSheet open onClose={jes
 
 beforeEach(() => {
   mockAppIsDark = false;
-  useQuranReaderStore.setState({ pageTone: null });
+  useQuranReaderStore.setState({ pageTone: null, view: ReaderView.FULL });
   useQuranStore.setState({
     quranTheme: QuranTheme.NEDAA_LIGHT,
     quranThemeOverride: false,
@@ -42,13 +42,24 @@ beforeEach(() => {
 });
 
 describe("EngineSettingsSheet", () => {
-  it("lists Page, then Reading, under the sheet's title", async () => {
+  it("lists Reader view, then Page, then Reading, under the sheet's title", async () => {
     await renderSheet();
     const headers = screen.getAllByRole("header");
     const at = (key: string) => headers.indexOf(screen.getByRole("header", { name: t(key) }));
     expect(at("quran.settings.title")).toBe(0);
-    expect(at("quran.display.page")).toBe(1);
-    expect(at("quran.display.reading")).toBe(2);
+    expect(at("quran.reader.view.title")).toBe(1);
+    expect(at("quran.display.page")).toBe(2);
+    expect(at("quran.display.reading")).toBe(3);
+  });
+
+  it("switches the reader view and keeps the choice", async () => {
+    await renderSheet();
+    expect(selected(t("quran.reader.view.full"))).toBe(true);
+
+    await userEvent.setup().press(radio(t("quran.reader.view.simple")));
+
+    expect(useQuranReaderStore.getState().view).toBe(ReaderView.SIMPLE);
+    expect(selected(t("quran.reader.view.simple"))).toBe(true);
   });
 
   it("offers the three page colours that have complete values", async () => {
