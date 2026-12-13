@@ -149,6 +149,24 @@ describe("Actionsheet header", () => {
     expect(sheetProps()?.enableHandlePanningGesture ?? true).toBe(true);
   });
 
+  it("lets a drag move and close the sheet unless the screen turns that off", async () => {
+    const drags = () => [
+      sheetProps()?.enablePanDownToClose,
+      sheetProps()?.enableHandlePanningGesture,
+      sheetProps()?.enableContentPanningGesture,
+    ];
+    await renderWithTheme(<Sheet open />);
+    expect(drags()).toEqual([true, true, true]);
+    await renderWithTheme(
+      <Actionsheet isOpen draggable={false}>
+        <ActionsheetContent>
+          <View testID={BODY} />
+        </ActionsheetContent>
+      </Actionsheet>
+    );
+    expect(drags()).toEqual([false, false, false]);
+  });
+
   it("draws the handle as the blurred header", async () => {
     await renderWithTheme(<Sheet open />);
 

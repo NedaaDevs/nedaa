@@ -10,10 +10,10 @@ import {
   TYPE_FLOOR,
   resolveFontSize,
   tokenLine,
-  type TextSize,
 } from "@/components/ui/text/sizing";
 import { TEXT_SIZE_MULTIPLIERS } from "@/constants/TextSize";
 import { leaves, nodesOf } from "@/test-helpers/ast";
+import { keysOf } from "@/test-helpers/keysOf";
 
 const SRC = join(__dirname, "../../..");
 
@@ -108,7 +108,7 @@ describe("type floor", () => {
     expect(literalSizes("probe.ts", source).map((site) => site.size)).toEqual([10]);
   });
 
-  it.each(Object.keys(SIZE_MAP) as TextSize[])(
+  it.each(keysOf(SIZE_MAP))(
     "size %s renders at or above the floor at the smallest text size",
     (size) => {
       expect(tokenLine(SMALLEST_SCALE, size).fontSize).toBeGreaterThanOrEqual(TYPE_FLOOR);

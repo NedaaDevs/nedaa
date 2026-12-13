@@ -26,8 +26,12 @@ jest.mock("@/stores/quranDownload", () => ({
 }));
 jest.mock("@/stores/quran", () => ({ useQuranStore: { getState: () => ({}) } }));
 jest.mock("@/services/quran-content-db", () => ({ QuranContentDB: {} }));
+// Whether the manifest request comes back empty, as a failed one does.
+const mockManifest = { missing: false };
 jest.mock("@/services/quran-manifest", () => ({
-  QuranManifestService: { fetchManifest: async () => ({ baseUrl: "https://cdn.test" }) },
+  QuranManifestService: {
+    fetchManifest: async () => (mockManifest.missing ? null : { baseUrl: "https://cdn.test" }),
+  },
 }));
 jest.mock("@/utils/network", () => ({ readOffline: jest.fn(async () => true) }));
 jest.mock("@/services/quran-audio/playStats", () => ({ trackPlay: jest.fn() }));
@@ -240,6 +244,43 @@ describe("a surah that fails to play", () => {
 
     expect(store().playError).toBeNull();
     expect(store().fromDevice).toBe(false);
+  });
+});
+
+describe("an ayah play's result", () => {
+  afterEach(() => {
+    mockManifest.missing = false;
+  });
+
+  it("is true once the ayah plays", async () => {
+    await expect(quranAudioPlayer.playAyah(2, 255)).resolves.toBe(true);
+  });
+
+  it("is false when the manifest cannot be read", async () => {
+    mockManifest.missing = true;
+    await expect(quranAudioPlayer.playAyah(2, 255)).resolves.toBe(false);
+  });
+
+  it("is false when a stop comes before the ayah starts", async () => {
+    const releaseJump = audioEngineFake.hold("jump");
+    const result = quranAudioPlayer.playAyah(2, 255);
+    await settle();
+
+    await quranAudioPlayer.stop();
+    releaseJump();
+
+    await expect(result).resolves.toBe(false);
+  });
+
+  it("is false when Athkar takes the player before the ayah starts", async () => {
+    const releaseJump = audioEngineFake.hold("jump");
+    const result = quranAudioPlayer.playAyah(2, 255);
+    await settle();
+
+    await athkar.acquire();
+    releaseJump();
+
+    await expect(result).resolves.toBe(false);
   });
 });
 

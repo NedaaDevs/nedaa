@@ -1,12 +1,13 @@
 import type { Dress, DressInfo, PageInfo } from "@quran.ws/qvp-react-native";
-import { useCallback, useState } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import EnginePage from "@/components/quran/engine/EnginePage";
 import EnginePageRunningHead from "@/components/quran/engine/EnginePageRunningHead";
 import EnginePageScroller from "@/components/quran/engine/EnginePageScroller";
-import type { MushafVersion } from "@/enums/quran";
+import type { PagePress } from "@/components/quran/engine/sheet/pagePress";
+import type { MushafVersion, QuranThemeType } from "@/enums/quran";
 import type { EnginePageSize, EngineScheme, PageTone } from "@/enums/quranReader";
 import { legacyThemeFor, type EngineThemeColors } from "@/utils/engineTheme";
 import { TOTAL_PAGES } from "@/constants/Quran";
@@ -54,6 +55,24 @@ type EnginePagerProps = {
 };
 
 export const ENGINE_PAGER_PART = { SPREAD: "engine-spread" } as const;
+
+type PressSheetModule = typeof import("@/components/quran/engine/sheet/EnginePressSheet");
+
+// The sheet a long-press opens, required on the first press: the sheet's
+// modal and audio code stay out of the pager until a reader asks for it.
+const showPressSheet = (
+  press: PagePress,
+  pageTheme: QuranThemeType,
+  close: () => void,
+  reader: { onGoTo: (page: number) => void }
+): ReactNode => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const sheet: PressSheetModule = require("@/components/quran/engine/sheet/EnginePressSheet");
+  const { default: EnginePressSheet } = sheet;
+  return (
+    <EnginePressSheet press={press} quranTheme={pageTheme} onClose={close} onGoTo={reader.onGoTo} />
+  );
+};
 
 // Engine pages, one at a time or as facing spreads, turned by the engine's
 // own swipe. The unit in hand and its neighbours stay mounted and drawn.
@@ -124,6 +143,9 @@ const EnginePager = ({
     },
     [unit, total, isSpread, onPageChange]
   );
+  // A jump from the sheet turns to the page that prints the ayah.
+  const renderPress = (press: PagePress, pageTheme: QuranThemeType, close: () => void) =>
+    showPressSheet(press, pageTheme, close, { onGoTo: onPageChange });
 
   return (
     <View style={[styles.fill, { backgroundColor: look.colors.paperColor }]}>
@@ -147,6 +169,8 @@ const EnginePager = ({
             onFillSpacing={p === sourcePage ? handleFillSpacing : undefined}
             onSwipe={current ? turn : undefined}
             onTap={current ? onTap : undefined}
+            renderPress={renderPress}
+            active={current}
             onPageLoad={onPageLoad}
             onDressChanged={p === page ? onDressChanged : undefined}
             onZoomed={handleZoomed}

@@ -5,14 +5,17 @@ import {
   type PageInfo,
   type QvpPageViewHandle,
 } from "@quran.ws/qvp-react-native";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import { GestureDetector } from "react-native-gesture-handler";
 
 import { VStack } from "@/components/ui/vstack";
 import EnginePageRunningHead from "@/components/quran/engine/EnginePageRunningHead";
 import EnginePageHolder from "@/components/quran/engine/EnginePageHolder";
-import type { MushafVersion } from "@/enums/quran";
+import type { PagePress } from "@/components/quran/engine/sheet/pagePress";
+import { useAyahPress } from "@/components/quran/engine/sheet/useAyahPress";
+import type { MushafVersion, QuranThemeType } from "@/enums/quran";
 import type { EngineScheme, PageSide, PageTone } from "@/enums/quranReader";
 import { surahForPage } from "@/services/quran-engine/engineAtlas";
 import { type EngineFill, type EnginePageBox } from "@/utils/enginePageBox";
@@ -47,9 +50,14 @@ type EnginePageProps = {
   onDressChanged?: (info: DressInfo | null) => void;
   // Whether the reader has this page zoomed in.
   onZoomed?: (page: number, zoomed: boolean) => void;
+  // The sheet a long-press opens; the reader supplies it. None: no long-press.
+  renderPress?: (press: PagePress, quranTheme: QuranThemeType, close: () => void) => ReactNode;
+  // Whether this page is the one in hand, not a mounted neighbour.
+  active?: boolean;
 };
 
 export const ENGINE_PAGE_WINDOW = "engine-page-window";
+export const ENGINE_PAGE_READER = "engine-page-reader";
 
 // The engine's zoom of a page at its own size.
 const UNZOOMED = 1;
@@ -77,6 +85,8 @@ const EnginePage = ({
   onTap,
   onDressChanged,
   onZoomed,
+  renderPress,
+  active = true,
 }: EnginePageProps) => {
   const viewRef = useRef<QvpPageViewHandle>(null);
   const [viewHeight, setViewHeight] = useState(0);
@@ -113,6 +123,8 @@ const EnginePage = ({
   const surahName = localizedSurahName(surah);
   const label = t("a11y.quran.pageInfo", { page, surah: surahName, juz });
   const quranTheme = legacyThemeFor({ tone, scheme });
+  const opens = renderPress !== undefined;
+  const ayahPress = useAyahPress({ page, viewRef, quranTheme, enabled: opens, active });
 
   useEffect(() => {
     const api = viewRef.current;
@@ -130,30 +142,46 @@ const EnginePage = ({
     };
   }, [onFillSpacing, fill.fillHeight, loadedPage, page, box.w, box.h]);
 
+  // The screen reader's element wraps the engine's view: that native view is a
+  // plain UIView and has no setter for RN's accessibility action events.
   const pageView = (
-    <QvpPageView
-      ref={viewRef}
+    <View
+      testID={ENGINE_PAGE_READER}
       style={{ width: box.w, height: box.h, alignSelf: "center" }}
       accessible
       accessibilityRole="image"
       accessibilityLabel={label}
-      pageUri={pageUri}
-      wordsUri={wordsUri}
-      paperColor={colors.paperColor}
-      defaultInk={colors.defaultInk}
-      theme={colors.theme}
-      dress={dress}
-      fillHeight={fill.fillHeight}
-      lineSpacing={fill.fillHeight ? undefined : fill.lineSpacing}
-      zoomEnabled
-      onPageLoad={handleLoad}
-      onSwipe={handleSwipe}
-      onEmptyTap={onTap}
-      onWordTap={onTap}
-      onDressChanged={onDressChanged ? (e) => onDressChanged(e.info) : undefined}
-      onLayout={handleLayout}
-      onZoomChanged={handleZoom}
-    />
+      accessibilityActions={ayahPress.accessibilityActions}
+      accessibilityHint={ayahPress.accessibilityHint}
+      onAccessibilityAction={ayahPress.onAccessibilityAction}>
+      <GestureDetector gesture={ayahPress.gesture}>
+        <QvpPageView
+          ref={viewRef}
+          style={{ width: box.w, height: box.h }}
+          pageUri={pageUri}
+          wordsUri={wordsUri}
+          paperColor={colors.paperColor}
+          defaultInk={colors.defaultInk}
+          theme={colors.theme}
+          dress={dress}
+          fillHeight={fill.fillHeight}
+          lineSpacing={fill.fillHeight ? undefined : fill.lineSpacing}
+          zoomEnabled
+          onPageLoad={handleLoad}
+          onSwipe={handleSwipe}
+          // Bands and marks are page too: a short tap there toggles the bars.
+          onEmptyTap={onTap}
+          onWordTap={onTap}
+          onDecorationTap={onTap}
+          onDressChanged={onDressChanged ? (e) => onDressChanged(e.info) : undefined}
+          onLayout={handleLayout}
+          onZoomChanged={handleZoom}
+          // The engine's selection owns the long-press while on; the sheet needs it.
+          selectionEnabled={!opens}
+          highlights={ayahPress.bands}
+        />
+      </GestureDetector>
+    </View>
   );
 
   // The part of the box above the window, in a box taller than its window.
@@ -187,6 +215,7 @@ const EnginePage = ({
         quranTheme={quranTheme}
         side={side}
       />
+      {ayahPress.press && renderPress?.(ayahPress.press, quranTheme, ayahPress.close)}
     </VStack>
   );
 };

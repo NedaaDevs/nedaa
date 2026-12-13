@@ -114,6 +114,7 @@ type ModalProps = PropsWithChildren<
     handleIndicatorStyle?: ViewStyle;
     handleComponent?: ComponentType<HandleProps> | null;
     enableHandlePanningGesture?: boolean;
+    enableContentPanningGesture?: boolean;
     backdropComponent?: ComponentType<BackdropProps>;
     containerComponent?: ComponentType<PropsWithChildren>;
     footerComponent?: ComponentType<{ animatedFooterPosition: { value: number } }>;
@@ -139,9 +140,17 @@ export const KEYBOARD_STATUS = { UNDETERMINED: 0, SHOWN: 1, HIDDEN: 2 } as const
 export const KEYBOARD_BLUR_BEHAVIOR = { none: "none", restore: "restore" } as const;
 
 /** The newest sheet's gorhom state, as a test drives it; fresh on mount. */
-const FRESH_SHEET = {
+type SheetState = {
+  highest: number | undefined;
+  closed: number;
+  keyboard: { shown: boolean; height: number };
+  temporary: boolean;
+  held: boolean;
+  panTarget: number | null;
+};
+const FRESH_SHEET: SheetState = {
   /** Detents in gorhom's frame; none known until placed. */
-  highest: undefined as number | undefined,
+  highest: undefined,
   closed: Number.MAX_SAFE_INTEGER,
   /** The keyboard as the system reports it: shown, and how tall. */
   keyboard: { shown: false, height: 0 },
@@ -150,7 +159,7 @@ const FRESH_SHEET = {
   /** Set while a hand is on the sheet. */
   held: false,
   /** The position a released pan heads for; null while none runs. */
-  panTarget: null as number | null,
+  panTarget: null,
 };
 let sheet = { ...FRESH_SHEET };
 

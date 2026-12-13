@@ -358,7 +358,11 @@ class QuranAudioPlayer {
       }
       await this.channel.play();
     } catch (error) {
-      log.e("Player", "playSurah failed", error as Error);
+      log.e(
+        "Player",
+        "playSurah failed",
+        error instanceof Error ? error : new Error(String(error))
+      );
       if (token === this.buildToken) await this.failSurah(surah, QURAN_PLAY_ERROR.STREAM, token);
     }
   }
@@ -442,7 +446,7 @@ class QuranAudioPlayer {
     surah: number,
     fromAyah: number,
     toAyah: number
-  ): Promise<void> {
+  ): Promise<boolean> {
     const token = ++this.buildToken;
     this.startPlay();
     this.store.setPlayError(null);
@@ -459,7 +463,7 @@ class QuranAudioPlayer {
       if (!recitation || !manifest) {
         log.w("Player", "no recitation or manifest");
         await this.teardown();
-        return;
+        return false;
       }
 
       let items: QuranQueueItem[];
@@ -493,12 +497,12 @@ class QuranAudioPlayer {
       const artwork = resolveNowPlayingArtwork();
       const tracks: AudioTrack[] = items.map((item) => ({ title, artist, url: item.url, artwork }));
 
-      if (token !== this.buildToken) return;
+      if (token !== this.buildToken) return false;
 
       this.loaded = false;
       const repeat = this.repeatFor(false);
-      if (!(await this.channel.load(tracks, { repeat }))) return;
-      if (token !== this.buildToken) return;
+      if (!(await this.channel.load(tracks, { repeat }))) return false;
+      if (token !== this.buildToken) return false;
 
       this.items = items;
       this.loaded = true;
@@ -510,9 +514,16 @@ class QuranAudioPlayer {
       await this.applyRepeatMode();
       await this.channel.jumpTo(0);
       await this.channel.play();
+      // A stop or another owner during these awaits leaves the commands unrun.
+      return token === this.buildToken && this.channel.owns();
     } catch (error) {
-      log.e("Player", "playAyahRange failed", error as Error);
+      log.e(
+        "Player",
+        "playAyahRange failed",
+        error instanceof Error ? error : new Error(String(error))
+      );
       if (token === this.buildToken) await this.teardown();
+      return false;
     }
   }
 
@@ -523,13 +534,14 @@ class QuranAudioPlayer {
     playbackTimer.trackMoved(AUDIO_OWNER.QURAN);
   }
 
-  async playAyah(surah: number, ayah: number): Promise<void> {
-    await this.playAyahRange(QURAN_QUEUE_KIND.AYAH, surah, ayah, ayah);
+  // Each resolves true once the ayahs play, false where they did not start.
+  async playAyah(surah: number, ayah: number): Promise<boolean> {
+    return this.playAyahRange(QURAN_QUEUE_KIND.AYAH, surah, ayah, ayah);
   }
 
-  async playFromHere(surah: number, ayah: number): Promise<void> {
+  async playFromHere(surah: number, ayah: number): Promise<boolean> {
     const last = (await QuranContentDB.getSurah(surah))?.ayahCount ?? ayah;
-    await this.playAyahRange(QURAN_QUEUE_KIND.FROM_HERE, surah, ayah, last);
+    return this.playAyahRange(QURAN_QUEUE_KIND.FROM_HERE, surah, ayah, last);
   }
 
   async pause(): Promise<void> {
