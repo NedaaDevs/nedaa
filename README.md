@@ -9,7 +9,7 @@
    <picture>
       <source media="(prefers-color-scheme: dark)" srcset="./assets/images/readme/nedaa-mark-dark.png">
       <source media="(prefers-color-scheme: light)" srcset="./assets/images/readme/nedaa-mark-light.png">
-      <img alt="Nedaa" title="Nedaa" src="./assets/images/readme/nedaa-mark-dark.png" width="200">
+      <img alt="Nedaa" title="Nedaa" src="./assets/images/readme/nedaa-mark-light.png" width="200">
    </picture>
   </a>
 </p>
