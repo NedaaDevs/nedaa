@@ -285,7 +285,13 @@ const AlarmDebugScreen = () => {
       await ExpoAlarm.clearCompletedChallenges();
       await ExpoAlarm.endAllLiveActivities();
       await cancelAllAlarms();
-      setLastResult("Reset: cleared pending, completed, Live Activities, and alarms");
+      // Cancelling every alarm clears the challenge again: report what is left.
+      const cleared = (await ExpoAlarm.getPendingChallenge()) === null;
+      setLastResult(
+        cleared
+          ? "Reset: cleared pending, completed, Live Activities, and alarms"
+          : "Reset: pending challenge NOT cleared; completed, Live Activities, alarms cleared"
+      );
       await checkStatus();
     } catch (error) {
       setLastResult(`Error: ${error}`);

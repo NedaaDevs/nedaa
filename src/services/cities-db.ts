@@ -154,7 +154,8 @@ const detachCitiesDb = (): Promise<SQLite.SQLiteDatabase> | null => {
 };
 
 // Detached connections whose close did not happen; each later invalidate
-// closes them first. The seed's are kept apart: its file is never replaced.
+// closes them first. Seed connections are kept apart: that file is never
+// replaced.
 const unclosed = createUnclosedConnections("CitiesDB.close");
 const unclosedSeeds = createUnclosedConnections("CitiesDB.seedClose");
 

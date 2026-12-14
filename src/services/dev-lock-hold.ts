@@ -1,8 +1,8 @@
 import { holdAlarmDbWriteLock } from "expo-alarm";
-import { AppState } from "react-native";
 
 import { LOCK_HOLD_ACTION, LOCK_HOLD_MAX_SECONDS } from "@/constants/DevLockHold";
 import { sharedDb } from "@/services/db";
+import { waitWhileActive } from "@/utils/appForeground";
 import {
   createLockHolder,
   isHoldSeconds,
@@ -13,21 +13,10 @@ import {
 const BEGIN_WRITE = "BEGIN IMMEDIATE";
 const ROLLBACK = "ROLLBACK";
 
-const BACKGROUND = "background";
-
-/** Waits `ms`, or less if the app goes to the background first. */
-const waitInForeground = (ms: number) =>
-  new Promise<LockHoldEnd>((resolve) => {
-    const finish = (end: LockHoldEnd) => {
-      clearTimeout(timer);
-      subscription.remove();
-      resolve(end);
-    };
-    const timer = setTimeout(() => finish({ cutShort: false }), ms);
-    const subscription = AppState.addEventListener("change", (state) => {
-      if (state === BACKGROUND) finish({ cutShort: true });
-    });
-  });
+/** Waits `ms`, or less if the app is or goes to the background. */
+const waitInForeground = async (ms: number): Promise<LockHoldEnd> => ({
+  cutShort: !(await waitWhileActive(ms)),
+});
 
 // Holds the write lock on the app's open nedaa.db connection, then rolls back.
 // In-app sharedDb calls queue behind the hold; other processes get SQLITE_BUSY.
