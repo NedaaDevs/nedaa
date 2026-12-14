@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Platform, Pressable } from "react-native";
-import { StatusBar } from "expo-status-bar";
 import { XStack, YStack } from "tamagui";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -18,6 +17,7 @@ import {
 import { useTranslation } from "react-i18next";
 
 import { Text } from "@/components/ui/text";
+import { ScreenStatusBar } from "@/components/ui/screen-status-bar";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
 import { useQuranAudioStore } from "@/stores/quranAudio";
@@ -35,6 +35,7 @@ import {
 } from "@/constants/Quran";
 import { AUDIO_HIDES_IN_READER, AUDIO_PLAYER_PLACEMENT } from "@/constants/AudioPlayer";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { BRIGHTNESS } from "@/constants/Palette";
 import { MushafVersion, DownloadStatus, ReaderViewMode, type QuranThemeType } from "@/enums/quran";
 import { TrayItem } from "@/enums/quranReader";
 import { PlatformType } from "@/enums/app";
@@ -409,10 +410,9 @@ const QuranScreen = () => {
           arbitrated with) the reader's tap + page long-press. */}
       <ReaderLibraryDrawer ref={libraryRef}>
         <QuranSearchOverlay ref={searchRef}>
-          <StatusBar
+          <ScreenStatusBar
             hidden={!barsShown}
-            animated
-            style={isDarkPaper(pageTheme) ? "light" : "dark"}
+            style={isDarkPaper(pageTheme) ? BRIGHTNESS.LIGHT : BRIGHTNESS.DARK}
           />
           <EngineReader
             enabled={engineActive}

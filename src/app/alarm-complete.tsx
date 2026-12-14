@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useLocalSearchParams, Stack, router } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { StatusBar } from "expo-status-bar";
 import { Theme } from "tamagui";
 import { LinearGradient } from "expo-linear-gradient";
 
@@ -9,12 +8,14 @@ import { VStack } from "@/components/ui/vstack";
 import { HStack } from "@/components/ui/hstack";
 import StreakShareButton from "@/components/StreakShareButton";
 import { Text } from "@/components/ui/text";
+import { ScreenStatusBar } from "@/components/ui/screen-status-bar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { OpaqueBackground } from "@/components/ui/background";
 import { Icon } from "@/components/ui/icon";
 import { Sun, Building2, CircleCheck } from "lucide-react-native";
 import { PRESENTATION } from "@/constants/Navigation";
+import { BRIGHTNESS } from "@/constants/Palette";
 import { ScheduledAlarmType } from "@/enums/alarm";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { useAlarmStreakStore } from "@/stores/alarmStreak";
@@ -102,7 +103,7 @@ export default function AlarmCompleteScreen() {
         }}
       />
       <Theme name="dark">
-        <StatusBar style="light" />
+        <ScreenStatusBar style={BRIGHTNESS.LIGHT} />
         <OpaqueBackground>
           <LinearGradient
             colors={[

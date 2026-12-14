@@ -68,6 +68,7 @@
       "infoPlist": {
         "CFBundleDisplayName": "Nedaa",
         "ITSAppUsesNonExemptEncryption": false,
+        "UIViewControllerBasedStatusBarAppearance": true,
         "NSMotionUsageDescription": "Nedaa does not use motion data.",
         "NSMicrophoneUsageDescription": "Nedaa does not use the microphone.",
         "NSAlarmKitUsageDescription": "Nedaa needs alarm access to wake you for Fajr and Friday prayers.",
