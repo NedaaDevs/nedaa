@@ -62,6 +62,7 @@ Available for iOS and Android, including Huawei devices without Google services.
 Expo and React Native, TypeScript, Tamagui for the UI, Zustand for state, and SQLite for local storage. The alarms, compass, and widgets are native modules under `modules/`.
 
 Setup instructions are in the [Developer Guide](./docs/DEV-README.md).
+The accessibility rules the app holds, and the test that checks each, are in [Accessibility](./docs/accessibility.md).
 
 ## Permissions
 
