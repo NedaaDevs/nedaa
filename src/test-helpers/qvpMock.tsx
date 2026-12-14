@@ -13,6 +13,7 @@ export const qvpApi = {
   decorations: jest.fn(async (): Promise<unknown[]> => []),
   hitTestView: jest.fn(async (_x: number, _y: number, _opts?: unknown): Promise<unknown> => null),
   wordForm: jest.fn(async (_word: number, _form?: string) => ""),
+  words: jest.fn(async (): Promise<unknown[]> => []),
 };
 
 export const resetQvpApi = (): void => {
@@ -23,6 +24,7 @@ export const resetQvpApi = (): void => {
   qvpApi.decorations.mockReset().mockResolvedValue([]);
   qvpApi.hitTestView.mockReset().mockResolvedValue(null);
   qvpApi.wordForm.mockReset().mockResolvedValue("");
+  qvpApi.words.mockReset().mockResolvedValue([]);
 };
 
 type MockViewProps = {
@@ -62,6 +64,11 @@ export const QvpOrnaments = {
 export const DIVISION = { JUZ: 0, HIZB: 1, NISF: 2, RUBU_AL_HIZB: 3 } as const;
 export const DECORATION = { AYAH_MARK: 0, SURAH_NAME: 1, BASMALAH: 2, OTHER: 255 } as const;
 export const LAYER = { BASE: 0, THEME: 10, HIGHLIGHT: 50, SELECTION: 60, TOP: 100 } as const;
+export const LETTER_PART = { ALL: 0, BODY_AND_DOTS: 1, MARKS: 2 } as const;
+export const Sel = {
+  letter: (a: number, b: number, c: number) => ({ selector: 16, a, b, c }),
+  letterMark: (a: number, b: number, c: number) => ({ selector: 17, a, b, c }),
+};
 
 // A hit's word or decoration index for none, as both native sides send it.
 export const NONE = -1;

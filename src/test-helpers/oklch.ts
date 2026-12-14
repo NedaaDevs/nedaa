@@ -96,7 +96,7 @@ type Oklab = { L: number; a: number; b: number; alpha: number };
 
 const decodeGamma = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 
-const hexToOklab = (hex: string): Oklab => {
+export const hexToOklab = (hex: string): Oklab => {
   const at = (i: number) => decodeGamma(parseInt(hex.slice(i, i + 2), 16) / 255);
   const [r, g, b] = [at(1), at(3), at(5)];
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
