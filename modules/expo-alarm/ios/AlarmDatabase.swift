@@ -256,11 +256,48 @@ class AlarmDatabase {
         }
     }
 
+    /// Deletes the pending challenge naming `id` when it is stale. Run before
+    /// that alarm's row goes: with the row gone, the challenge reads open.
+    static let deleteStaleChallengeSql = """
+        DELETE FROM pending_challenge WHERE alarm_id = ? AND NOT EXISTS (\(openPendingChallengeSql))
+        """
+
+    /// Deletes an alarm row, and a stale challenge naming it, at once. An open
+    /// challenge stays: it still guards its alarm's ring.
     func deleteAlarm(id: String) {
-        let deleted = execute("DELETE FROM alarms WHERE id = ?") { [SQLITE_TRANSIENT] stmt in
-            sqlite3_bind_text(stmt, 1, id, -1, SQLITE_TRANSIENT)
+        let deleted = inTransaction("deleting alarm") { db in
+            step(db, Self.deleteStaleChallengeSql, id)
+                && step(db, "DELETE FROM alarms WHERE id = ?", id)
         }
         if deleted { PersistentLog.shared.alarm("DB: Deleted alarm \(id.prefix(8))") }
+    }
+
+    /// Runs one statement that takes `id` as its only parameter.
+    private func step(_ db: OpaquePointer, _ sql: String, _ id: String) -> Bool {
+        var stmt: OpaquePointer?
+        defer { sqlite3_finalize(stmt) }
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return false }
+        sqlite3_bind_text(stmt, 1, id, -1, SQLITE_TRANSIENT)
+        return sqlite3_step(stmt) == SQLITE_DONE
+    }
+
+    /// Runs `body` in one write transaction; rolls back when it fails.
+    private func inTransaction(_ what: String, _ body: (OpaquePointer) -> Bool) -> Bool {
+        withConnection(false, use: .write) { db in
+            guard sqlite3_exec(db, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK else {
+                let message = String(cString: sqlite3_errmsg(db))
+                PersistentLog.shared.alarm("DB: \(what) failed: \(message)")
+                return false
+            }
+            guard body(db), sqlite3_exec(db, "COMMIT", nil, nil, nil) == SQLITE_OK else {
+                let message = String(cString: sqlite3_errmsg(db))
+                // Fails harmlessly when SQLite already rolled back.
+                sqlite3_exec(db, "ROLLBACK", nil, nil, nil)
+                PersistentLog.shared.alarm("DB: \(what) failed: \(message)")
+                return false
+            }
+            return true
+        }
     }
 
     func deleteAllBackups() {
@@ -269,8 +306,17 @@ class AlarmDatabase {
         }
     }
 
+    /// Every alarm row and the pending challenge. Together, so a challenge is
+    /// never left naming an alarm that is gone.
+    static let deleteAllAlarmsSql = """
+        DELETE FROM pending_challenge; DELETE FROM alarms
+        """
+
     func deleteAllAlarms() {
-        if execRaw("DELETE FROM alarms") { PersistentLog.shared.alarm("DB: Deleted all alarms") }
+        let deleted = inTransaction("deleting all alarms") { db in
+            sqlite3_exec(db, Self.deleteAllAlarmsSql, nil, nil, nil) == SQLITE_OK
+        }
+        if deleted { PersistentLog.shared.alarm("DB: Deleted all alarms") }
     }
 
     // MARK: - Pending Challenge
@@ -292,9 +338,19 @@ class AlarmDatabase {
         PersistentLog.shared.alarm("DB: Set pending challenge \(alarmId.prefix(8))")
     }
 
+    /// The pending challenge every reader sees. A row whose alarm is completed
+    /// is stale and blocks nothing: a failed clear can leave one behind, and
+    /// the ring sites record a new challenge only when this reads none.
+    static let openPendingChallengeSql = """
+        SELECT p.alarm_id, p.alarm_type, p.title, p.timestamp FROM pending_challenge p
+        WHERE p.id = 1 AND NOT EXISTS (
+            SELECT 1 FROM alarms a WHERE a.id = p.alarm_id AND a.completed = 1
+        )
+        """
+
     func getPendingChallenge() -> [String: Any]? {
         querySingle(
-            "SELECT alarm_id, alarm_type, title, timestamp FROM pending_challenge WHERE id = 1",
+            Self.openPendingChallengeSql,
             extract: { stmt in
                 [
                     "alarmId": String(cString: sqlite3_column_text(stmt, 0)),
