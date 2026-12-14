@@ -5,6 +5,7 @@ import EngineDevSection from "@/components/quran/engine/settings/EngineDevSectio
 import PageColourRow from "@/components/quran/engine/settings/PageColourRow";
 import ReaderViewRow from "@/components/quran/engine/settings/ReaderViewRow";
 import ReadingRow from "@/components/quran/engine/settings/ReadingRow";
+import TajweedRow from "@/components/quran/engine/settings/TajweedRow";
 import ReaderBottomSheet from "@/components/quran/sheets/ReaderBottomSheet";
 import { Section } from "@/components/ui/section";
 import { Text } from "@/components/ui/text";
@@ -39,6 +40,7 @@ const EngineSettingsSheet = ({ open, onClose }: EngineSettingsSheetProps) => {
           </Section>
           <Section title={t("quran.display.reading")}>
             <ReadingRow />
+            <TajweedRow />
           </Section>
           {__DEV__ ? <SheetDevSection onClose={onClose} /> : null}
         </VStack>
