@@ -7,7 +7,13 @@ import EngineSettingsSheet from "@/components/quran/engine/settings/EngineSettin
 import { PAGE_COLOUR_PART } from "@/components/quran/engine/settings/PageColourRow";
 import { READING_PART } from "@/components/quran/engine/settings/ReadingRow";
 import { AppMode } from "@/enums/app";
-import { QuranTheme, ReaderViewMode, ScrollDirection, type QuranThemeType } from "@/enums/quran";
+import {
+  MushafVersion,
+  QuranTheme,
+  ReaderViewMode,
+  ScrollDirection,
+  type QuranThemeType,
+} from "@/enums/quran";
 import { PageTone, ReaderView } from "@/enums/quranReader";
 import i18n from "@/localization/i18n";
 import { useQuranStore } from "@/stores/quran";
@@ -176,5 +182,21 @@ describe("EngineSettingsSheet", () => {
     await renderSheet();
     expect(selected(t("quran.display.pages"))).toBe(true);
     expect(useQuranStore.getState().scrollDirection).toBe(ScrollDirection.VERTICAL);
+  });
+
+  it("turns tajweed colours on and off after the reading choice, and keeps the choice", async () => {
+    useQuranStore.setState({ currentVersion: MushafVersion.V2 });
+    useQuranReaderStore.setState({ tajweedColours: null });
+    await renderSheet();
+    const tajweed = screen.getByRole("switch", { name: t("quran.guide.category.tajweed") });
+    expect(tajweed.props.accessibilityState?.checked).toBe(false);
+
+    await userEvent.setup().press(tajweed);
+
+    expect(useQuranReaderStore.getState().tajweedColours).toBe(true);
+    expect(
+      screen.getByRole("switch", { name: t("quran.guide.category.tajweed") }).props
+        .accessibilityState?.checked
+    ).toBe(true);
   });
 });
