@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
-import { StatusBar } from "expo-status-bar";
 
+import { ScreenStatusBar } from "@/components/ui/screen-status-bar";
 import { useBrightness } from "@/components/ui/theme-color";
 import { RINGING_PART } from "@/constants/AlarmRinging";
 import { BRIGHTNESS, RINGING_GROUND } from "@/constants/Palette";
@@ -22,8 +22,7 @@ const RingingGround = ({ children }: { children: ReactNode }) => {
         },
       ]}>
       {/* The screen underneath may have set its own bar; this one matches the ground. */}
-      <StatusBar
-        animated
+      <ScreenStatusBar
         style={brightness === BRIGHTNESS.DARK ? BRIGHTNESS.LIGHT : BRIGHTNESS.DARK}
       />
       {children}
