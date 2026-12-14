@@ -1,3 +1,4 @@
+import { parseTajweedEntries, type TajweedEntry } from "@/constants/tajweedFamilies";
 import { DownloadStatus } from "@/enums/quran";
 import {
   EngineInstallStep,
@@ -62,6 +63,9 @@ const pad = (page: number) => String(page).padStart(3, "0");
 const DATA_FILES = {
   page: (page: number) => `${pad(page)}.qvp`,
   words: (page: number) => `${pad(page)}.words.json`,
+  // The letter layer and its tajweed entries; data without tajweed has neither.
+  letters: (page: number) => `${pad(page)}.qvl`,
+  tajweed: (page: number) => `${pad(page)}.tajweed.json`,
   ATLAS_JSON: "atlas.json",
   ORNAMENTS: "ornaments.qvo",
 } as const;
@@ -374,6 +378,14 @@ export const createEngineData = (
     },
     pageUri: (page: number) => fileUri(DATA_FILES.page(page)),
     wordsUri: (page: number) => fileUri(DATA_FILES.words(page)),
+    lettersUri: (page: number): string | undefined => {
+      const uri = fileUri(DATA_FILES.letters(page));
+      return uri && io.exists(uri) ? uri : undefined;
+    },
+    tajweedEntries: (page: number): TajweedEntry[] => {
+      const uri = fileUri(DATA_FILES.tajweed(page));
+      return (uri && parseTajweedEntries(parseJson(io.readText(uri)))) || [];
+    },
     atlasJsonUri: () => fileUri(DATA_FILES.ATLAS_JSON),
     ornamentsUri: () => fileUri(DATA_FILES.ORNAMENTS),
   };

@@ -300,6 +300,42 @@ describe("EngineData", () => {
     expect(io.exists(dirOf("v0.6.0"))).toBe(false);
   });
 
+  describe("tajweed", () => {
+    const installed = async () => {
+      const made = makeEngineIo();
+      const engine = createEngineData(made.io, sourceFor(engineDataFor("v0.7.0")));
+      await engine.start();
+      return { ...made, engine };
+    };
+
+    it("gives a page's letter layer only when the data carries one", async () => {
+      const { files, engine } = await installed();
+      files.set(`${dirOf("v0.7.0")}/002.qvl`, Buffer.from("qvl"));
+
+      expect(engine.lettersUri(2)).toBe(`${dirOf("v0.7.0")}/002.qvl`);
+      expect(engine.lettersUri(1)).toBeUndefined();
+    });
+
+    it("reads a page's tajweed entries", async () => {
+      const { files, engine } = await installed();
+      const entries = [
+        ["1:2:1", 0, "b", "green"],
+        ["1:2:2", 1, 0, "silent"],
+      ];
+      files.set(`${dirOf("v0.7.0")}/001.tajweed.json`, Buffer.from(JSON.stringify(entries)));
+
+      expect(engine.tajweedEntries(1)).toEqual(entries);
+    });
+
+    it("gives no entries for a missing or malformed file", async () => {
+      const { files, engine } = await installed();
+      files.set(`${dirOf("v0.7.0")}/002.tajweed.json`, Buffer.from('[["1:1:1", 0, "b", "pink"]]'));
+
+      expect(engine.tajweedEntries(1)).toEqual([]);
+      expect(engine.tajweedEntries(2)).toEqual([]);
+    });
+  });
+
   it("reads installed data offline", async () => {
     const { io } = makeEngineIo();
     await createEngineData(io, sourceFor(engineDataFor("v0.7.0"))).start();

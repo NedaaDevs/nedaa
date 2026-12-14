@@ -18,6 +18,7 @@ import EnginePageMarginTap, {
 } from "@/components/quran/engine/EnginePageMarginTap";
 import type { PagePress } from "@/components/quran/engine/sheet/pagePress";
 import { useAyahPress } from "@/components/quran/engine/sheet/useAyahPress";
+import { useEngineTajweed } from "@/components/quran/engine/useEngineTajweed";
 import type { MushafVersion, QuranThemeType } from "@/enums/quran";
 import type { EngineScheme, PageSide, PageTone } from "@/enums/quranReader";
 import { surahForPage } from "@/services/quran-engine/engineAtlas";
@@ -128,6 +129,7 @@ const EnginePage = ({
   const quranTheme = legacyThemeFor({ tone, scheme });
   const opens = renderPress !== undefined;
   const ayahPress = useAyahPress({ page, viewRef, quranTheme, enabled: opens, active });
+  const tajweed = useEngineTajweed({ page, viewRef, loadedPage, tone, scheme });
 
   useEffect(() => {
     const api = viewRef.current;
@@ -163,6 +165,8 @@ const EnginePage = ({
           style={{ width: box.w, height: box.h }}
           pageUri={pageUri}
           wordsUri={wordsUri}
+          lettersUri={tajweed.lettersUri}
+          styles={tajweed.styles}
           paperColor={colors.paperColor}
           defaultInk={colors.defaultInk}
           theme={colors.theme}
