@@ -95,7 +95,7 @@ interface AlarmState {
   getAlarmByType: (alarmType: ScheduledAlarmType) => ScheduledAlarm | undefined;
 }
 
-// A row left behind makes a later alarm's completion skip its clean-up, so a
+// A row left behind blocks later alarms until its alarm reads completed, so a
 // refused or failed clear is logged.
 const clearChallengeOf = async (alarmId: string): Promise<void> => {
   if (!(await ExpoAlarm.clearPendingChallenge(alarmId))) {
