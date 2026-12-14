@@ -43,6 +43,9 @@ jest.mock("expo-sqlite", () => {
         getAllAsync: async (sql: string, params: unknown[] = []) => db.prepare(sql).all(...params),
         getFirstAsync: async (sql: string, params: unknown[] = []) =>
           db.prepare(sql).get(...params) ?? null,
+        // run() rolls back a failed operation through these, outside the gate.
+        isInTransactionSync: () => false,
+        interruptSync: () => {},
         closeAsync: async () => db.close(),
       };
       mockOpened.push(connection);
@@ -116,7 +119,8 @@ describe("a migration that fails", () => {
     await sharedDb.run(async () => {});
     jest.spyOn(mockOpened[mockOpened.length - 1], "getAllAsync").mockRejectedValueOnce(failure);
 
+    mockLogError.mockClear();
     await expect(QadaDB.initialize()).rejects.toBe(failure);
-    expect(mockLogError).toHaveBeenCalledWith(expect.any(String), expect.any(String), failure);
+    expect(mockLogError.mock.calls).toEqual([[expect.any(String), expect.any(String), failure]]);
   });
 });

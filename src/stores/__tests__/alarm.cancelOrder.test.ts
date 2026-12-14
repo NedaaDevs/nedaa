@@ -42,6 +42,10 @@ jest.mock("@/stores/alarmSettings", () => ({
   useAlarmSettingsStore: { getState: () => ({ fajr: { snooze: { maxCount: 3 } } }) },
 }));
 
+const mockAlarmLog = jest.requireMock<{ alarmLog: { w: jest.Mock } }>(
+  "@/utils/alarmReport"
+).alarmLog;
+
 const ALARM_ID = "11111111-1111-4111-8111-111111111111";
 
 // AlarmKit reports a cancelled alerting alarm as a dismissal.
@@ -122,6 +126,31 @@ describe("alarm store cancel order", () => {
     expect(cancelled).toBe(false);
     expect(mockCalls).not.toContain("deleteAlarmFromDB");
     expect(useAlarmStore.getState().scheduledAlarms[ALARM_ID]).toBeDefined();
+  });
+
+  // A challenge left behind makes a later alarm skip its own clean-up.
+  it("logs a pending challenge it could not clear on completion", async () => {
+    mockResults.clearPendingChallenge = false;
+    mockAlarmLog.w.mockClear();
+
+    await useAlarmStore.getState().completeAlarm(ALARM_ID);
+
+    expect(mockAlarmLog.w).toHaveBeenCalledWith(
+      "Store",
+      expect.stringContaining("pending challenge not cleared")
+    );
+  });
+
+  it("logs a pending challenge it could not clear when it replaces an alarm", async () => {
+    mockResults.clearPendingChallenge = false;
+    mockAlarmLog.w.mockClear();
+
+    await useAlarmStore.getState().snoozeAlarm(ALARM_ID, 5);
+
+    expect(mockAlarmLog.w).toHaveBeenCalledWith(
+      "Store",
+      expect.stringContaining("pending challenge not cleared")
+    );
   });
 
   it("leaves another alarm's ringing and challenge alone", async () => {

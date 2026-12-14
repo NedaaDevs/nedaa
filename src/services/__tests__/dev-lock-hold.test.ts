@@ -1,6 +1,8 @@
 import { AppState, type AppStateStatus } from "react-native";
 
 import { holdPrayerDbWriteLock } from "@/services/dev-lock-hold";
+import { APP_STATE } from "@/constants/AppState";
+import { restoreAppState, setAppState } from "@/test-helpers/appStateMock";
 import { LockHoldStuckError } from "@/utils/lockHolder";
 
 const mockExec = jest.fn<Promise<void>, [string]>(() => Promise.resolve());
@@ -40,7 +42,10 @@ beforeEach(() => {
   mockClose.mockClear();
 });
 
-afterEach(() => jest.useRealTimers());
+afterEach(() => {
+  jest.useRealTimers();
+  restoreAppState();
+});
 
 describe("holdPrayerDbWriteLock", () => {
   it("takes the write lock, holds it for the seconds given, then rolls back", async () => {
@@ -69,6 +74,16 @@ describe("holdPrayerDbWriteLock", () => {
     await expect(held).resolves.toEqual({ cutShort: true });
     expect(mockExec.mock.calls).toEqual([[BEGIN], [ROLLBACK]]);
     expect(mockRemove).toHaveBeenCalledTimes(1);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  // No change event comes for a state the app is already in.
+  it("rolls back at once when the hold starts in the background", async () => {
+    setAppState(APP_STATE.BACKGROUND);
+    const held = holdPrayerDbWriteLock(600);
+    await jest.advanceTimersByTimeAsync(0);
+    await expect(held).resolves.toEqual({ cutShort: true });
+    expect(mockExec.mock.calls).toEqual([[BEGIN], [ROLLBACK]]);
     expect(jest.getTimerCount()).toBe(0);
   });
 

@@ -289,7 +289,7 @@ const CONTENT_DB_FILES = [
 // database while a connection still maps its WAL index raises SIGBUS in the next reader,
 // so callers that delete must treat `false` as "leave the files alone".
 const closeQuietly = async (db: SQLite.SQLiteDatabase | null): Promise<boolean> =>
-  !db || closeForReplacement(db, "QuranContentDB.close");
+  !db || closeForReplacement(db, "QuranContentDB.boundsClose");
 
 // Content connections the recovery could not close; each later recovery
 // closes them before it wipes.

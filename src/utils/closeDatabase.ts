@@ -1,5 +1,6 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 
+import { SQLITE_CLOSED_RESOURCE } from "@/constants/DB";
 import { AppLogger } from "@/utils/appLogger";
 import {
   appBackgroundTime,
@@ -11,6 +12,18 @@ import {
 const log = AppLogger.create("db");
 
 type Closable = Pick<SQLiteDatabase, "closeAsync">;
+
+// Android derives the code from the exception's class name, which a minified
+// build can rename, so the message is the second signal.
+const isAlreadyClosed = (error: unknown): boolean => {
+  if (typeof error !== "object" || error === null) return false;
+  if ("code" in error && error.code === SQLITE_CLOSED_RESOURCE.CODE) return true;
+  return (
+    "message" in error &&
+    typeof error.message === "string" &&
+    error.message.includes(SQLITE_CLOSED_RESOURCE.MESSAGE)
+  );
+};
 
 /**
  * Closes `db` inside background time: closing the last WAL connection may
@@ -40,7 +53,8 @@ export const closeWithBackgroundTime = (
   );
 
 /**
- * Closes `db`; true once its files are safe to delete or replace. A caller
+ * Closes `db`; true once its files are safe to delete or replace, also when
+ * it was already closed. A caller
  * that unlinks them must honour false: unlinking a file whose WAL index is
  * still mapped raises SIGBUS in the next reader.
  */
@@ -55,6 +69,9 @@ export const closeForReplacement = async (
   } catch (error) {
     if (error instanceof BackgroundTimeExpiredError) {
       log.w(name, "background time refused, connection kept open");
+    } else if (isAlreadyClosed(error)) {
+      log.w(name, "connection was already closed");
+      return true;
     } else {
       log.e(name, "closeAsync failed, file replacement unsafe", error as Error);
     }
@@ -79,6 +96,12 @@ export const createUnclosedConnections = (
     return unclosed.size === 0;
   };
   return {
+    /** Keeps `db` for the next `closeAll`, without closing it now. */
+    keep: (db: Closable) => {
+      unclosed.add(db);
+    },
+    /** True while a connection waits for its close. */
+    hasKept: () => unclosed.size > 0,
     /** Closes `db` and every kept connection; true once none is left open. */
     closeAll: (db?: Closable | null): Promise<boolean> => {
       if (db) unclosed.add(db);

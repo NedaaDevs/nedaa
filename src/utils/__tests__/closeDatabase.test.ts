@@ -1,3 +1,4 @@
+import { SQLITE_CLOSED_RESOURCE } from "@/constants/DB";
 import { BACKGROUND_TIME_REFUSED, BackgroundTimeExpiredError } from "@/utils/backgroundTime";
 import {
   closeForReplacement,
@@ -34,6 +35,12 @@ const makeTime = (events: string[] = []) => {
     listenerCount: () => listeners.size,
   };
 };
+
+// What expo-sqlite throws from a connection that is already closed.
+const closedError = () =>
+  Object.assign(new Error(SQLITE_CLOSED_RESOURCE.MESSAGE), {
+    code: SQLITE_CLOSED_RESOURCE.CODE,
+  });
 
 const makeDb = (events: string[] = []) => ({
   closeAsync: jest.fn(async () => {
@@ -95,6 +102,26 @@ describe("closeForReplacement", () => {
     expect(mockLog.e).not.toHaveBeenCalled();
   });
 
+  // Nothing maps its files any more.
+  it("answers true for a connection that is already closed", async () => {
+    const db = { closeAsync: jest.fn(() => Promise.reject(closedError())) };
+    await expect(closeForReplacement(db, "Test.close", makeTime())).resolves.toBe(true);
+    expect(mockLog.e).not.toHaveBeenCalled();
+  });
+
+  // A minified Android build can rename the class the code is derived from.
+  it("answers true when only the message says the connection is closed", async () => {
+    const db = {
+      closeAsync: jest.fn(() => Promise.reject(new Error(SQLITE_CLOSED_RESOURCE.MESSAGE))),
+    };
+    await expect(closeForReplacement(db, "Test.close", makeTime())).resolves.toBe(true);
+  });
+
+  it("answers false for a failure that is not an Error", async () => {
+    const db = { closeAsync: jest.fn(() => Promise.reject("database is locked")) };
+    await expect(closeForReplacement(db, "Test.close", makeTime())).resolves.toBe(false);
+  });
+
   it("answers false, as an error, when the close fails", async () => {
     const failure = new Error("database is locked");
     const db = { closeAsync: jest.fn(async () => Promise.reject(failure)) };
@@ -121,6 +148,26 @@ describe("createUnclosedConnections", () => {
     const db = makeDb();
     const unclosed = createUnclosedConnections("Test.close", refusingTime(1));
     await expect(unclosed.closeAll(db)).resolves.toBe(false);
+    expect(db.closeAsync).not.toHaveBeenCalled();
+    await expect(unclosed.closeAll()).resolves.toBe(true);
+    expect(db.closeAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops keeping a connection that turns out already closed", async () => {
+    const db = { closeAsync: jest.fn(() => Promise.reject(closedError())) };
+    const unclosed = createUnclosedConnections("Test.close", makeTime());
+    unclosed.keep(db);
+    expect(unclosed.hasKept()).toBe(true);
+    await expect(unclosed.closeAll()).resolves.toBe(true);
+    expect(unclosed.hasKept()).toBe(false);
+    await unclosed.closeAll();
+    expect(db.closeAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a connection without closing it until the next call", async () => {
+    const db = makeDb();
+    const unclosed = createUnclosedConnections("Test.close", makeTime());
+    unclosed.keep(db);
     expect(db.closeAsync).not.toHaveBeenCalled();
     await expect(unclosed.closeAll()).resolves.toBe(true);
     expect(db.closeAsync).toHaveBeenCalledTimes(1);

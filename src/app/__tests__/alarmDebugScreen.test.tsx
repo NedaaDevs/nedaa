@@ -1,4 +1,5 @@
 import { screen, userEvent } from "@testing-library/react-native";
+import * as ExpoAlarm from "expo-alarm";
 
 import AlarmDebugScreen from "@/app/settings/alarm-debug";
 import VolumeSlider from "@/components/alarm/VolumeSlider";
@@ -58,5 +59,39 @@ describe("Alarm debug volumes", () => {
         text: `${Math.round(volume * 100)}%`,
       });
     }
+  });
+});
+
+describe("Alarm debug reset", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  // The first clear can fail and the cancel of all alarms clear it after.
+  it("reports the pending challenge as it is after the reset", async () => {
+    jest.spyOn(ExpoAlarm, "clearPendingChallenge").mockResolvedValue(false);
+    jest.spyOn(ExpoAlarm, "getPendingChallenge").mockResolvedValue(null);
+    const user = userEvent.setup();
+    await renderWithTheme(<AlarmDebugScreen />);
+    await user.press(screen.getByText("Reset All State (Debug)"));
+    expect(
+      await screen.findByText("Reset: cleared pending, completed, Live Activities, and alarms")
+    ).toBeOnTheScreen();
+  });
+
+  it("reports a pending challenge still there after the reset", async () => {
+    jest.spyOn(ExpoAlarm, "clearPendingChallenge").mockResolvedValue(true);
+    jest.spyOn(ExpoAlarm, "getPendingChallenge").mockResolvedValue({
+      alarmId: "alarm-1",
+      alarmType: ALARM_TYPE.FAJR,
+      title: "Fajr",
+      timestamp: 0,
+    });
+    const user = userEvent.setup();
+    await renderWithTheme(<AlarmDebugScreen />);
+    await user.press(screen.getByText("Reset All State (Debug)"));
+    expect(
+      await screen.findByText(
+        "Reset: pending challenge NOT cleared; completed, Live Activities, alarms cleared"
+      )
+    ).toBeOnTheScreen();
   });
 });

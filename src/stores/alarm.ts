@@ -95,6 +95,14 @@ interface AlarmState {
   getAlarmByType: (alarmType: ScheduledAlarmType) => ScheduledAlarm | undefined;
 }
 
+// A row left behind makes a later alarm's completion skip its clean-up, so a
+// refused or failed clear is logged.
+const clearChallengeOf = async (alarmId: string): Promise<void> => {
+  if (!(await ExpoAlarm.clearPendingChallenge(alarmId))) {
+    alarmLog.w("Store", `${alarmId}: pending challenge not cleared`);
+  }
+};
+
 // A replaced alarm, once its replacement is armed. Completed before the
 // cancel, so its reported dismissal cannot re-arm it. The pending challenge
 // and the backups are global: cleared only while the open challenge is this
@@ -104,7 +112,7 @@ const retireReplaced = async (alarmId: string): Promise<void> => {
   const ownsAlarmState = !pending || pending.alarmId === alarmId;
   const steps = [
     () => ExpoAlarm.markAlarmCompleted(alarmId),
-    ...(ownsAlarmState ? [() => ExpoAlarm.clearPendingChallenge(alarmId)] : []),
+    ...(ownsAlarmState ? [() => clearChallengeOf(alarmId)] : []),
     () => ExpoAlarm.cancelAlarm(alarmId),
     ...(ownsAlarmState ? [() => ExpoAlarm.cancelAllBackups()] : []),
   ];
@@ -222,7 +230,7 @@ export const useAlarmStore = create<AlarmState>()(
           if (ownsAlarmState) ExpoAlarm.stopAllAlarmEffects();
           ExpoAlarm.markAlarmCompleted(alarmId);
           if (ownsAlarmState) {
-            await ExpoAlarm.clearPendingChallenge(alarmId);
+            await clearChallengeOf(alarmId);
             await ExpoAlarm.cancelAllBackups();
           }
           await ExpoAlarm.cancelAlarm(alarmId);

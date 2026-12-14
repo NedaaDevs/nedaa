@@ -192,7 +192,7 @@ class AlarmDatabase {
             (id, alarm_type, title, trigger_time, completed, is_backup, created_at)
             VALUES (?, ?, ?, ?, 0, ?, ?)
         """
-        execute(sql) { [SQLITE_TRANSIENT] stmt in
+        let saved = execute(sql) { [SQLITE_TRANSIENT] stmt in
             sqlite3_bind_text(stmt, 1, id, -1, SQLITE_TRANSIENT)
             sqlite3_bind_text(stmt, 2, alarmType, -1, SQLITE_TRANSIENT)
             sqlite3_bind_text(stmt, 3, title, -1, SQLITE_TRANSIENT)
@@ -200,7 +200,7 @@ class AlarmDatabase {
             sqlite3_bind_int(stmt, 5, isBackup ? 1 : 0)
             sqlite3_bind_double(stmt, 6, Date().timeIntervalSince1970 * 1000)
         }
-        PersistentLog.shared.alarm("DB: Saved alarm \(id.prefix(8)) isBackup=\(isBackup)")
+        if saved { PersistentLog.shared.alarm("DB: Saved alarm \(id.prefix(8)) isBackup=\(isBackup)") }
     }
 
     func getAlarm(id: String) -> (alarmType: String, title: String, triggerTime: Double, completed: Bool)? {
@@ -233,10 +233,10 @@ class AlarmDatabase {
     }
 
     func markCompleted(id: String) {
-        execute("UPDATE alarms SET completed = 1 WHERE id = ?") { [SQLITE_TRANSIENT] stmt in
+        let marked = execute("UPDATE alarms SET completed = 1 WHERE id = ?") { [SQLITE_TRANSIENT] stmt in
             sqlite3_bind_text(stmt, 1, id, -1, SQLITE_TRANSIENT)
         }
-        PersistentLog.shared.alarm("DB: Marked completed \(id.prefix(8))")
+        if marked { PersistentLog.shared.alarm("DB: Marked completed \(id.prefix(8))") }
     }
 
     func isCompleted(id: String) -> Bool {
@@ -257,20 +257,20 @@ class AlarmDatabase {
     }
 
     func deleteAlarm(id: String) {
-        execute("DELETE FROM alarms WHERE id = ?") { [SQLITE_TRANSIENT] stmt in
+        let deleted = execute("DELETE FROM alarms WHERE id = ?") { [SQLITE_TRANSIENT] stmt in
             sqlite3_bind_text(stmt, 1, id, -1, SQLITE_TRANSIENT)
         }
-        PersistentLog.shared.alarm("DB: Deleted alarm \(id.prefix(8))")
+        if deleted { PersistentLog.shared.alarm("DB: Deleted alarm \(id.prefix(8))") }
     }
 
     func deleteAllBackups() {
-        execRaw("DELETE FROM alarms WHERE is_backup = 1")
-        PersistentLog.shared.alarm("DB: Deleted all backup alarms")
+        if execRaw("DELETE FROM alarms WHERE is_backup = 1") {
+            PersistentLog.shared.alarm("DB: Deleted all backup alarms")
+        }
     }
 
     func deleteAllAlarms() {
-        execRaw("DELETE FROM alarms")
-        PersistentLog.shared.alarm("DB: Deleted all alarms")
+        if execRaw("DELETE FROM alarms") { PersistentLog.shared.alarm("DB: Deleted all alarms") }
     }
 
     // MARK: - Pending Challenge
@@ -313,6 +313,8 @@ class AlarmDatabase {
     func clearPendingChallenge() -> Bool {
         let cleared = withConnection(false, use: .write) { db in
             guard sqlite3_exec(db, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK else {
+                let message = String(cString: sqlite3_errmsg(db))
+                PersistentLog.shared.alarm("DB: clearing pending challenge failed: \(message)")
                 return false
             }
             guard markPendingAlarmCompleted(db),
