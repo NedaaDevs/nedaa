@@ -197,22 +197,36 @@ type SheetScrimProps = {
   onPress: () => void;
   style?: StyleProp<ViewStyle>;
   hasCloseButton: boolean;
+  // gorhom's portal drops a dismissing sheet's redraws, so the scrim reads
+  // the close from a slot it watches itself.
+  closingSlot: Slot<boolean>;
+  letsTouchesThroughWhileClosing: boolean;
 };
 
 /** The dimmed screen behind a sheet; a tap on it closes the sheet. */
-const SheetScrim = ({ shown, onPress, style, hasCloseButton }: SheetScrimProps) => {
+const SheetScrim = ({
+  shown,
+  onPress,
+  style,
+  hasCloseButton,
+  closingSlot,
+  letsTouchesThroughWhileClosing,
+}: SheetScrimProps) => {
   const { t } = useTranslation();
+  const closing = useSlot(closingSlot);
   const scrim = useThemeColor("$scrim");
   const faded = useAnimatedStyle(() => ({ opacity: shown.get() }));
-  const hideFromVoiceOver = Platform.OS === PlatformType.IOS && hasCloseButton;
+  // A closing scrim leaves the reader's path.
+  const hideFromReader = closing || (Platform.OS === PlatformType.IOS && hasCloseButton);
   return (
     <AnimatedPressable
       testID={ACTIONSHEET_PART.SCRIM}
       style={[style, { backgroundColor: scrim }, faded]}
+      pointerEvents={closing && letsTouchesThroughWhileClosing ? "none" : "auto"}
       onPress={onPress}
-      accessible={!hideFromVoiceOver}
-      accessibilityElementsHidden={hideFromVoiceOver}
-      importantForAccessibility={hideFromVoiceOver ? "no-hide-descendants" : undefined}
+      accessible={!hideFromReader}
+      accessibilityElementsHidden={hideFromReader}
+      importantForAccessibility={hideFromReader ? "no-hide-descendants" : undefined}
       accessibilityRole="button"
       accessibilityLabel={t("a11y.dismiss")}
     />
@@ -266,10 +280,14 @@ type ActionsheetProps = {
   draggable?: boolean;
   /** Draws the whole sheet light or dark, whatever the app's theme. */
   dark?: boolean;
+  /** Lets touches through while the sheet closes; off, the scrim takes them.
+   *  The reader needs it so a quick tap on the page counts as its sheet
+   *  goes. */
+  letsTouchesThroughWhileClosing?: boolean;
   children?: React.ReactNode;
 };
 
-/** Holds a value outside gorhom's footer type: a change redraws it. */
+/** Holds a value gorhom's portal may drop: a change redraws its readers. */
 type Slot<T> = {
   get: () => T;
   set: (next: T) => void;
@@ -319,6 +337,7 @@ const SheetModal: React.FC<ActionsheetProps> = ({
   footer,
   draggable = true,
   dark,
+  letsTouchesThroughWhileClosing = false,
   children,
 }) => {
   const theme = useTheme();
@@ -463,8 +482,10 @@ const SheetModal: React.FC<ActionsheetProps> = ({
         release: (closes, onKeyboard) => {
           "worklet";
           holding.set(false);
-          if (closes) fadeOut();
-          else comeBack(onKeyboard);
+          if (closes) {
+            fadeOut();
+            scheduleOnRN(setClosing, true);
+          } else comeBack(onKeyboard);
         },
       }),
     [holding, factor, scrim, fadeOut, comeBack]
@@ -498,6 +519,7 @@ const SheetModal: React.FC<ActionsheetProps> = ({
   // Under Reduce Motion the sheet fades in where it stands.
   const present = useEffectEvent(() => {
     if (dismissing.current) return;
+    setClosing(false);
     byScreen.current = false;
     hasPresented.current = true;
     fade.set(reduced ? 0 : 1);
@@ -510,6 +532,7 @@ const SheetModal: React.FC<ActionsheetProps> = ({
   // Under Reduce Motion the sheet fades out, then goes at once.
   const leave = useEffectEvent(() => {
     byScreen.current = true;
+    setClosing(true);
     if (!reduced) {
       fadeOut();
       dismissing.current = true;
@@ -582,6 +605,7 @@ const SheetModal: React.FC<ActionsheetProps> = ({
   }, [leftFrom, factor, keyboardUp, leavingNow]);
 
   const dismissOnCurve = useCallback(() => {
+    setClosing(true);
     fadeOut();
     dismissing.current = true;
     ref.current?.dismiss(LEAVE);
@@ -606,6 +630,8 @@ const SheetModal: React.FC<ActionsheetProps> = ({
     [fade]
   );
 
+  const [closingSlot] = useState(() => createSlot(false));
+  useLayoutEffect(() => closingSlot.set(closing), [closingSlot, closing]);
   // The scrim colour carries its own alpha; the fade runs it from 0 to 1.
   const renderBackdrop = useCallback(
     ({ style }: BottomSheetBackdropProps) => (
@@ -614,9 +640,11 @@ const SheetModal: React.FC<ActionsheetProps> = ({
         onPress={dismissOnCurve}
         style={style}
         hasCloseButton={hasCloseButton}
+        closingSlot={closingSlot}
+        letsTouchesThroughWhileClosing={letsTouchesThroughWhileClosing}
       />
     ),
-    [scrim, dismissOnCurve, hasCloseButton]
+    [scrim, dismissOnCurve, hasCloseButton, closingSlot, letsTouchesThroughWhileClosing]
   );
 
   const [footerSlot] = useState(() => createSlot(footer));

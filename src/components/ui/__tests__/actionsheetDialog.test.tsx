@@ -126,8 +126,11 @@ const expectDialogBottom = (insets: { top: number; bottom: number }) => {
   expect(bottom - Math.max(insets.top, insets.bottom)).toBe(gap);
 };
 
+// A closing scrim leaves the reader's tree, so the lookup reaches past it.
 const scrimOpacity = () =>
-  StyleSheet.flatten(screen.getByTestId(ACTIONSHEET_PART.SCRIM).props.style).opacity;
+  StyleSheet.flatten(
+    screen.getByTestId(ACTIONSHEET_PART.SCRIM, { includeHiddenElements: true }).props.style
+  ).opacity;
 
 const RTL_ROWS = WINDOW_ROWS.flatMap((window) => [false, true].map((isRTL) => ({ window, isRTL })));
 

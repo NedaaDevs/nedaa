@@ -68,7 +68,12 @@ export const useAyahPress = ({
   active?: boolean;
 }) => {
   const { t } = useTranslation();
-  const [press, setPress] = useState<PagePress | null>(null);
+  // Each press is numbered: a sheet's close clears only the press it opened
+  // for, never one that replaced it while that sheet slid out.
+  const [held, setHeld] = useState<{ n: number; press: PagePress } | null>(null);
+  const pressed = useRef(0);
+  const setPress = (press: PagePress) => setHeld({ n: ++pressed.current, press });
+  const press = held?.press ?? null;
   const highlights = useHighlightStore((s) => s.highlights);
   // Hit tests resolve out of order; only the latest press may open.
   const latest = useRef(0);
@@ -116,11 +121,14 @@ export const useAyahPress = ({
     setPress({ kind: PAGE_PRESS.AYAH, ...ref, word: null });
   };
 
+  const n = held?.n;
   return {
     gesture,
     bands,
     press,
-    close: () => setPress(null),
+    // Keys the press's sheet, so a new press draws a new sheet.
+    pressKey: n,
+    close: () => setHeld((was) => (was?.n === n ? null : was)),
     accessibilityActions,
     accessibilityHint,
     onAccessibilityAction,

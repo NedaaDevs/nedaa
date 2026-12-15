@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 
 import { QvpOrnaments } from "@quran.ws/qvp-react-native";
 import { act, fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { useEffect } from "react";
 import { Pressable, Text, type AccessibilityActionInfo } from "react-native";
 import { useLongPressGesture } from "react-native-gesture-handler";
 
@@ -63,12 +64,24 @@ const describePress = (press: PagePress) =>
     ? `surah ${press.surah}`
     : `${press.surah}:${press.ayah} word ${press.word}`;
 
+// Each close the page handed a sheet, newest last, and each sheet drawn.
+const closes: (() => void)[] = [];
+const sheetsDrawn = jest.fn();
+const SheetProbe = () => {
+  useEffect(() => sheetsDrawn(), []);
+  return null;
+};
+
 // The reader's sheet, reduced to what the page hands it.
-const renderPress = (press: PagePress, _theme: unknown, close: () => void) => (
-  <Pressable accessibilityRole="button" accessibilityLabel="close sheet" onPress={close}>
-    <Text testID="press">{describePress(press)}</Text>
-  </Pressable>
-);
+const renderPress = (press: PagePress, _theme: unknown, close: () => void) => {
+  closes.push(close);
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel="close sheet" onPress={close}>
+      <SheetProbe />
+      <Text testID="press">{describePress(press)}</Text>
+    </Pressable>
+  );
+};
 
 type PageOptions = {
   sheet?: boolean;
@@ -125,6 +138,8 @@ const band = (target: string, layer: number) =>
   expect.objectContaining({ target, style: expect.objectContaining({ layer }) });
 
 beforeEach(() => {
+  closes.length = 0;
+  sheetsDrawn.mockClear();
   resetQvpApi();
   qvpApi.wordForm.mockResolvedValue(WORD);
   useHighlightStore.setState({ highlights: [] });
@@ -174,6 +189,42 @@ describe("EnginePage long-press", () => {
     await waitFor(() => expect(screen.getByTestId("press")).toHaveTextContent(/^2:256 /));
     await act(async () => answerFirst(hit({})));
     expect(screen.getByTestId("press")).toHaveTextContent(/^2:256 /);
+  });
+
+  it("keeps a new press when the sheet it replaced reports its close", async () => {
+    qvpApi.hitTestView.mockResolvedValue(hit({}));
+    await renderPage();
+    await longPress();
+    await waitFor(() => expect(screen.getByTestId("press")).toBeTruthy());
+    const firstClose = closes.at(-1);
+
+    // The same ayah again while its sheet slides out, then that close lands.
+    await longPress();
+    await act(async () => firstClose?.());
+
+    expect(screen.getByTestId("press")).toHaveTextContent(`2:255 word ${WORD}`);
+  });
+
+  it("draws a new sheet for each press, even of the same ayah", async () => {
+    qvpApi.hitTestView.mockResolvedValue(hit({}));
+    await renderPage();
+
+    await longPress();
+    await waitFor(() => expect(sheetsDrawn).toHaveBeenCalledTimes(1));
+    await longPress();
+
+    await waitFor(() => expect(sheetsDrawn).toHaveBeenCalledTimes(2));
+  });
+
+  it("closes the sheet of the press in hand", async () => {
+    qvpApi.hitTestView.mockResolvedValue(hit({}));
+    await renderPage();
+    await longPress();
+    await waitFor(() => expect(screen.getByTestId("press")).toBeTruthy());
+
+    await act(async () => closes.at(-1)?.());
+
+    expect(screen.queryByTestId("press")).toBeNull();
   });
 
   it("drops a press whose page was turned away before the engine answered", async () => {
