@@ -120,19 +120,16 @@ export const QURAN_PLAY_ERROR = {
 /** The speeds the player offers for Quran audio; the voice keeps its pitch. */
 export const QURAN_PLAYBACK_RATES = [0.75, AUDIO_NORMAL_RATE, 1.25, 1.5] as const;
 
-/** When a track that moved on was heard, in seconds of its audio. */
+/** When a track that ended was heard, and when unheard tracks end a play. */
 export const QURAN_HEARD = {
-  /** A clock past this, or this long playing, shows the track sounded. */
+  /** A clock past this many seconds shows the track sounded. */
   FROM: AUDIO_PROGRESS_TICK.TICK / 2,
-  /** A track shorter than FROM is heard once this share of it played. */
-  MOST: 0.8,
-  /** With no sample to give its length, the least the shortest ayah file plays. */
-  SHORTEST: 0.25,
-  /** A track this long gets a sample past FROM before it ends, at any speed. */
-  CLOCKED_FROM:
-    Math.max(...QURAN_PLAYBACK_RATES) *
-    AUDIO_PROGRESS_TICK.TICK *
-    AUDIO_PROGRESS_TICK.END_SLACK_TICKS,
+  /** Seconds that count as none: a track that played less, with its clock
+   *  short of FROM, was unheard; the same track reported again this soon is
+   *  one report twice. */
+  NONE: 0.1,
+  /** Unheard tracks in a row that end a play; one alone may be mis-measured. */
+  IN_A_ROW: 2,
 } as const;
 
 /** Where a recently played surah stands: stopped part-way, or played to its end. */
