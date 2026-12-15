@@ -17,6 +17,7 @@ import { useBookmarkStore } from "@/stores/quranBookmarks";
 import { useHighlightStore } from "@/stores/quranHighlights";
 import { useQuranReaderStore } from "@/stores/quranReader";
 import { ACTIONSHEET_PART } from "@/components/ui/actionsheet";
+import { touchBox } from "@/components/ui/pressable/touchPad";
 import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
 import { SHEET_CHROME_PART } from "@/constants/SheetChrome";
 import { BOTTOM_SHEET_PART, holdSheetsLeaving, modalProps } from "@/test-helpers/bottomSheetMock";
@@ -293,6 +294,14 @@ describe("EngineAyahSheet", () => {
       await screen.findByRole("button", { name: t("quran.listen.playFromHere") })
     );
     expect(mockPlays).toEqual(["from 2:255"]);
+  });
+
+  it("gives its colour chips the full touch floor", async () => {
+    await renderSheet({ surah: 2, ayah: 255, word: null });
+    await settle();
+    const amber = t(`quran.highlight.color.${HighlightColor.AMBER}`);
+
+    expect(screen.getByRole("button", { name: amber })).toHaveStyle(touchBox(36));
   });
 
   it("highlights with the page the page reader stores", async () => {
