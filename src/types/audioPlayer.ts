@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import type {
   AUDIO_LIVE_STATE,
   AUDIO_PLAYER_STATE,
@@ -61,6 +63,15 @@ export type AudioPlayerSave = { saved: boolean; onToggle: () => void };
 
 export type AudioPlayerStep = { label: string; onPress: () => void; disabled?: boolean };
 
+/** The round a Repeat plays, of its rounds; null rounds go on until stopped. */
+export type AudioPlayerRepeat = { round: number; rounds: number | null };
+
+/** A host's page in the player sheet, opened from its rows. */
+export type AudioHostPage = { title: string; body: ReactNode };
+export type AudioSheetHost = { open: (page: AudioHostPage) => void; back: () => void };
+/** A host's rows on the sheet's player page, or rows that open its pages. */
+export type AudioPlayerSection = ReactNode | ((sheet: AudioSheetHost) => ReactNode);
+
 /** What failed, what to do, and the way to try again. */
 export type AudioPlayerError = { title: string; help: string; onRetry: () => void };
 
@@ -95,6 +106,7 @@ type AudioPlayerViewBase = {
   speed?: AudioPlayerSpeed;
   output?: AudioPlayerOutput;
   save?: AudioPlayerSave;
+  repeat?: AudioPlayerRepeat;
 };
 
 /** Only a failed audio carries its failure, and with it Try again. */

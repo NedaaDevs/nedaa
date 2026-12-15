@@ -12,6 +12,10 @@ import {
   type QuranListenMode,
   type QuranQueueDescriptor,
 } from "@/types/quran-audio";
+import type { RepeatChoice } from "@/services/quran-audio/repeatPlan";
+
+/** A Repeat that plays: the choice and the round it is on, of rounds or null. */
+export type QuranRepeatRound = { choice: RepeatChoice; round: number; rounds: number | null };
 
 type QuranAudioState = {
   // Reader (ayah) and Listen (gapless) keep separate selections so a Listen pick
@@ -27,6 +31,7 @@ type QuranAudioState = {
   currentSurah: number | null;
   currentAyah: number | null;
   queue: QuranQueueDescriptor | null;
+  repeat: QuranRepeatRound | null;
   following: boolean;
   position: number;
   duration: number;
@@ -47,6 +52,7 @@ type QuranAudioState = {
   setPlayerState: (state: QuranPlayerState) => void;
   setCurrentAyah: (surah: number, ayah: number) => void;
   setQueue: (queue: QuranQueueDescriptor | null) => void;
+  setRepeat: (repeat: QuranRepeatRound | null) => void;
   setFollowing: (on: boolean) => void;
   setPosition: (position: number) => void;
   setDuration: (duration: number) => void;
@@ -68,6 +74,7 @@ export const useQuranAudioStore = create<QuranAudioState>()(
       currentSurah: null,
       currentAyah: null,
       queue: null,
+      repeat: null,
       following: true,
       position: 0,
       duration: 0,
@@ -95,6 +102,7 @@ export const useQuranAudioStore = create<QuranAudioState>()(
       setPlayerState: (playerState) => set({ playerState }),
       setCurrentAyah: (currentSurah, currentAyah) => set({ currentSurah, currentAyah }),
       setQueue: (queue) => set({ queue }),
+      setRepeat: (repeat) => set({ repeat }),
       setFollowing: (following) => set({ following }),
       setPosition: (position) => set({ position }),
       setDuration: (duration) => set({ duration }),
@@ -108,6 +116,7 @@ export const useQuranAudioStore = create<QuranAudioState>()(
           currentSurah: null,
           currentAyah: null,
           queue: null,
+          repeat: null,
           following: true,
           position: 0,
           duration: 0,

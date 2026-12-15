@@ -739,6 +739,29 @@ const CASES: Case[] = [
     away: true,
   },
   {
+    name: "turns back with a repeat's next round, which keeps its queue",
+    run: async (s) => {
+      await s.play(4, QURAN_QUEUE_KIND.REPEAT);
+      await s.reach(6);
+      await s.land();
+      await s.reach(4);
+    },
+    follows: [3, 2],
+    away: false,
+  },
+  {
+    name: "stays away through a repeat's next round once the reader turned away",
+    run: async (s) => {
+      await s.play(4, QURAN_QUEUE_KIND.REPEAT);
+      await s.reach(6);
+      await s.land();
+      await s.turn(4);
+      await s.reach(4);
+    },
+    follows: [3],
+    away: true,
+  },
+  {
     name: "does nothing while switched off",
     mount: { page: 4, enabled: false },
     run: async (s) => s.play(2),

@@ -91,7 +91,11 @@ jest.mock("@/services/quran-content-db", () => ({
   },
 }));
 jest.mock("@/services/quran-audio/quranAudioPlayer", () => ({
-  quranAudioPlayer: { playAyah: jest.fn(async () => {}), playFromHere: jest.fn(async () => {}) },
+  quranAudioPlayer: {
+    playAyah: jest.fn(async () => {}),
+    playFromHere: jest.fn(async () => {}),
+    canRepeat: async () => false,
+  },
 }));
 jest.mock("@/components/quran/PageNumber", () => ({ __esModule: true, default: () => null }));
 jest.mock("@/components/quran/TextPage", () => {

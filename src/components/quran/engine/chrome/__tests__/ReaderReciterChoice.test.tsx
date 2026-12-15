@@ -24,7 +24,7 @@ jest.mock("react-native-safe-area-context", () => ({
 }));
 jest.mock("@/hooks/useIsOffline", () => jest.requireActual("@/test-helpers/offlineMock"));
 jest.mock("@/services/quran-audio/quranAudioPlayer", () => ({
-  quranAudioPlayer: { playFromHere: jest.fn() },
+  quranAudioPlayer: { playFromHere: jest.fn(), canRepeat: async () => false },
 }));
 jest.mock("@/services/quran-audio/quranAudioDownload", () => ({
   quranAudioDownload: { downloadedAyahSurahs: () => [], deleteAyahSurah: jest.fn() },

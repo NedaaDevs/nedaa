@@ -31,6 +31,7 @@ export const AUDIO_PLAYER_PART = {
   EXTRA: "audio-player-extra",
   OPTIONS: "audio-player-options",
   VOICE: "audio-player-voice",
+  REPEAT: "audio-player-repeat",
 } as const;
 
 /** The player's fixed measures, in points. */

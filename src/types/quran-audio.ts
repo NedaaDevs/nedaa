@@ -72,6 +72,7 @@ export const QURAN_QUEUE_KIND = {
   AYAH: "ayah", // a single ayah
   FROM_HERE: "from-here", // this ayah to the end of the surah
   SURAH: "surah", // a whole surah (gapless)
+  REPEAT: "repeat", // a passage played round after round, across surahs
 } as const;
 export type QuranQueueKind = (typeof QURAN_QUEUE_KIND)[keyof typeof QURAN_QUEUE_KIND];
 

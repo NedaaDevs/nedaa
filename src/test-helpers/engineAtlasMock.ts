@@ -23,3 +23,7 @@ const index = pageIndexFromAtlas(fixtureAtlas);
 export const getEnginePageIndex = () => index;
 
 export const surahForPage = (page: number): number => index.firstAyahOn(page)?.surah ?? 1;
+
+const ayahs = new Map(fixtureAtlas.surahs.map((s) => [s.n, s.ayahs]));
+
+export const getEngineAyahsIn = () => (surah: number) => ayahs.get(surah) ?? 0;

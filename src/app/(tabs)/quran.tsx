@@ -456,8 +456,9 @@ const QuranScreen = () => {
                   ref={playerRef}
                   placement={AUDIO_PLAYER_PLACEMENT.TRAY}
                   hides={AUDIO_HIDES_IN_READER}
-                  section={
+                  section={(sheet) => (
                     <ReaderListeningSection
+                      sheet={sheet}
                       onReciter={() => reciterChoiceRef.current?.choose()}
                       // The sheet steps aside so the page it turns to shows.
                       reader={
@@ -470,7 +471,7 @@ const QuranScreen = () => {
                         }
                       }
                     />
-                  }
+                  )}
                   {...host}
                 />
               ),

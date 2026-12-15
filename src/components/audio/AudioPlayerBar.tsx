@@ -14,6 +14,7 @@ import {
 } from "@/components/audio/AudioPlayerParts";
 import { TimerLine } from "@/components/audio/PlaybackTimer";
 import { ProgressLine } from "@/components/audio/ProgressLine";
+import { RepeatRound, repeatRoundText } from "@/components/audio/RepeatRound";
 import { ReciterMark } from "@/components/quran/listen/ReciterMark";
 import { HStack } from "@/components/ui/hstack";
 import { Icon, ICON_SIZES } from "@/components/ui/icon";
@@ -85,10 +86,9 @@ export const AudioPlayerBar = ({ view, onOpen, openerRef, voice, quietTimer, flu
           testID={AUDIO_PLAYER_PART.BAR_BODY}
           onPress={onOpen}
           accessibilityRole="button"
-          accessibilityLabel={t("a11y.join", {
-            first: view.title,
-            second: audioStatusText(view, t),
-          })}
+          accessibilityLabel={[view.title, audioStatusText(view, t)]
+            .concat(view.repeat ? repeatRoundText(view.repeat, t) : [])
+            .reduce((first, second) => t("a11y.join", { first, second }))}
           accessibilityHint={t("a11y.audioPlayer.openHint")}
           // A list's place is in the label's line; time gets a value.
           accessibilityValue={
@@ -106,7 +106,13 @@ export const AudioPlayerBar = ({ view, onOpen, openerRef, voice, quietTimer, flu
             <Text size="md" fontWeight="600" color="$fg" numberOfLines={1}>
               {view.title}
             </Text>
-            <AudioStatusLine view={view} />
+            {/* The round rides the status line, so the title keeps the width. */}
+            <HStack alignItems="center" gap="$2">
+              <VStack flex={1}>
+                <AudioStatusLine view={view} />
+              </VStack>
+              {view.repeat ? <RepeatRound repeat={view.repeat} /> : null}
+            </HStack>
           </VStack>
         </Pressable>
         <Pressable

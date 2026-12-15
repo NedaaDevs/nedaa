@@ -17,6 +17,7 @@ import { audioStateText } from "@/components/audio/AudioPlayerParts";
 import { AudioPlayerSheet } from "@/components/audio/AudioPlayerSheet";
 import { Box } from "@/components/ui/box";
 import { useAudioPlayerView } from "@/hooks/useAudioPlayerView";
+import type { AudioPlayerSection } from "@/types/audioPlayer";
 import {
   AUDIO_PLAYER_PLACEMENT,
   AUDIO_SOURCE,
@@ -42,7 +43,7 @@ type Props = {
   /** Lets the screen open the sheet, as the bar's body does. */
   ref?: Ref<AudioPlayerHandle>;
   /** A host's own rows, last on the sheet's player page. */
-  section?: ReactNode;
+  section?: AudioPlayerSection;
 } & Partial<AudioPlayerHost>;
 
 /** What a host draws: the bar, null while none shows, and whether it shows. */

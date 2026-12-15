@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode, type RefObject } from "react";
+import { useMemo, useState, type RefObject } from "react";
 import { View, type HostInstance } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useTranslation } from "react-i18next";
@@ -20,6 +20,7 @@ import {
   usePlayControl,
 } from "@/components/audio/AudioPlayerParts";
 import { TimerControl, TimerLine, TimerPage } from "@/components/audio/PlaybackTimer";
+import { RepeatRound } from "@/components/audio/RepeatRound";
 import { ReciterMark } from "@/components/quran/listen/ReciterMark";
 import { SurahName } from "@/components/quran/listen/SurahName";
 import { Actionsheet, ActionsheetContent, ActionsheetTitle } from "@/components/ui/actionsheet";
@@ -58,6 +59,8 @@ import {
   type AudioPlayerSpeed,
   type AudioPlayerStep,
   type AudioPlayerView,
+  type AudioPlayerSection,
+  type AudioHostPage,
 } from "@/types/audioPlayer";
 import { formatPlaybackSpeed, playbackSpeedValue, playbackSpeedWord } from "@/utils/playbackSpeed";
 import { formatPlaybackTime } from "@/utils/playbackTime";
@@ -434,7 +437,7 @@ type Props = {
   /** Controls left out. A running timer and a changed speed still show. */
   hides?: readonly AudioControl[];
   /** A host's own rows, last on the player page. */
-  section?: ReactNode;
+  section?: AudioPlayerSection;
 };
 
 const NO_HIDES: readonly AudioControl[] = [];
@@ -465,21 +468,32 @@ export const AudioPlayerSheet = ({
   // The page in place of the player: a setting's list, or an options page.
   const [page, setPage] = useState<AudioExtra | AudioSheetPage | null>(null);
   const list = view.extras.find((extra) => extra.key === page);
+  const [hosted, setHosted] = useState<AudioHostPage | null>(null);
   const hasOptions = !!view.speed || !!view.output || !!view.save;
   // A failed audio cannot play, so it offers no timer.
   const timer = failed ? undefined : view.timer;
   const close = () => {
     setPage(null);
+    setHosted(null);
     onClose();
   };
-  const toPlayer = () => setPage(null);
+  const toPlayer = () => {
+    setPage(null);
+    setHosted(null);
+  };
+  const host = { open: setHosted, back: toPlayer };
   const toOptions = () => setPage(AUDIO_SHEET_PAGE.OPTIONS);
 
   return (
     <Actionsheet isOpen={isOpen} onClose={close} fitContent finalFocusRef={finalFocusRef}>
       <ActionsheetContent>
         <SpokenStatus message={voice} testID={AUDIO_PLAYER_PART.VOICE} />
-        {list ? (
+        {hosted ? (
+          <VStack gap="$group">
+            <PageHead back={t("common.back")} title={hosted.title} onBack={toPlayer} />
+            {hosted.body}
+          </VStack>
+        ) : list ? (
           <ExtraList extra={list} onDone={toPlayer} />
         ) : page === AUDIO_SHEET_PAGE.TIMER && timer && setsTimer ? (
           <TimerPage
@@ -524,6 +538,7 @@ export const AudioPlayerSheet = ({
               </Text>
               {/* The failure has its own slot; the audio's line sits in the progress. */}
               {failed ? null : <AudioStatusLine view={view} short />}
+              {view.repeat && !failed ? <RepeatRound repeat={view.repeat} /> : null}
             </VStack>
 
             {failed ? (
@@ -583,7 +598,7 @@ export const AudioPlayerSheet = ({
                 }}
               />
             ) : null}
-            {section}
+            {typeof section === "function" ? section(host) : section}
           </VStack>
         )}
       </ActionsheetContent>

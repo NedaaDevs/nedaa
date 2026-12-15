@@ -1,5 +1,5 @@
 import * as Clipboard from "expo-clipboard";
-import { BookOpen, ListMusic, Palette, Repeat2 } from "lucide-react-native";
+import { BookOpen, ListMusic, Palette, Repeat, Repeat2 } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Gesture } from "react-native-gesture-handler";
@@ -8,6 +8,7 @@ import BookmarkRibbons from "@/components/quran/engine/sheet/BookmarkRibbons";
 import HighlightPicker from "@/components/quran/engine/sheet/HighlightPicker";
 import { PLAY_SCOPE, type PlayScope } from "@/components/quran/engine/sheet/ayahActions";
 import QuickActions from "@/components/quran/engine/sheet/QuickActions";
+import { RepeatPanel } from "@/components/quran/engine/sheet/RepeatPanel";
 import SimpleActions from "@/components/quran/engine/sheet/SimpleActions";
 import type { AyahPress } from "@/components/quran/engine/sheet/pagePress";
 import { useAyahTajweed } from "@/components/quran/engine/sheet/useAyahTajweed";
@@ -33,7 +34,7 @@ import { SECTION_KIND } from "@/constants/Section";
 import { AyahSubViewKind, type QuranThemeType } from "@/enums/quran";
 import { ReaderView } from "@/enums/quranReader";
 import { QuranContentDB } from "@/services/quran-content-db";
-import { getEnginePageIndex } from "@/services/quran-engine/engineAtlas";
+import { getEngineAyahsIn, getEnginePageIndex } from "@/services/quran-engine/engineAtlas";
 import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
 import { SAJDA_AYAHS } from "@/services/guide-content";
 import { useQuranStore } from "@/stores/quran";
@@ -67,7 +68,7 @@ type Props = {
 type AyahData = { text: string; page: number };
 
 // What the sheet shows in place of its actions.
-const PANEL = { ACTIONS: "actions", RIBBONS: "ribbons" } as const;
+const PANEL = { ACTIONS: "actions", RIBBONS: "ribbons", REPEAT: "repeat" } as const;
 // The sub-views the engine opens.
 const SUB_VIEW = {
   MUTASHABIHAT: AyahSubViewKind.MUTASHABIHAT,
@@ -113,6 +114,19 @@ const EngineAyahSheet = ({
   const [unread, setUnread] = useState(false);
   // Bumped by Try again to read quran.db once more.
   const [attempt, setAttempt] = useState(0);
+  // Repeat shows once the reader's reciter is known to have ayah files.
+  const [canRepeat, setCanRepeat] = useState(false);
+  const ayahsIn = getEngineAyahsIn();
+  useEffect(() => {
+    let live = true;
+    void quranAudioPlayer
+      .canRepeat()
+      .catch(() => false)
+      .then((can) => live && setCanRepeat(can));
+    return () => {
+      live = false;
+    };
+  }, []);
 
   // The sheet mounts per press, so the loads run per ayah and per Try again.
   useEffect(() => {
@@ -261,6 +275,14 @@ const EngineAyahSheet = ({
             title={t("quran.listen.playFromHere")}
             onPress={() => void play(() => quranAudioPlayer.playFromHere(surah, ayah))}
           />
+          {canRepeat && ayahsIn ? (
+            <ListRow
+              variant={LIST_ROW_VARIANT.GROUPED}
+              icon={Repeat}
+              title={t("quran.repeat.thisAyah")}
+              onPress={() => setPanel(PANEL.REPEAT)}
+            />
+          ) : null}
         </ListGroup>
       </Section>
       {similar || isSajda || tajweedCount > 0 ? (
@@ -332,6 +354,28 @@ const EngineAyahSheet = ({
             </VStack>
           </ActionsheetContent>
         );
+      case PANEL.REPEAT:
+        return (
+          <ActionsheetContent>
+            <VStack gap="$4">
+              <VStack gap="$1">
+                <BackLink onPress={backToActions} label={t("a11y.back")} name={title} />
+                {heading(t("quran.repeat.title"))}
+              </VStack>
+              {ayahsIn ? (
+                <RepeatPanel
+                  start={{ surah, ayah }}
+                  ayahsIn={ayahsIn}
+                  onStart={async (choice) => {
+                    const started = await quranAudioPlayer.playRepeat(choice);
+                    if (started) onClose();
+                    return started;
+                  }}
+                />
+              ) : null}
+            </VStack>
+          </ActionsheetContent>
+        );
       default:
         return (
           <ActionsheetFrame>
@@ -358,7 +402,7 @@ const EngineAyahSheet = ({
         onClose={onClose}
         snapPoints={SNAP_POINTS}
         // A sub-view's header drag goes back, so the sheet takes none here.
-        draggable={panel === PANEL.ACTIONS || panel === PANEL.RIBBONS}
+        draggable={panel === PANEL.ACTIONS || panel === PANEL.RIBBONS || panel === PANEL.REPEAT}
         // Handle, surface and text wear the page, not the phone.
         letsTouchesThroughWhileClosing
         dark={isDarkPaper(quranTheme)}>
