@@ -179,7 +179,15 @@ const EnginePage = ({
   const hide = usePageHide({ page, viewRef, loadedPage, loads, colors });
   // The body's touches carry the stamps the long-press and the reveal go by.
   const meantForBars = use(BarsArrivingContext);
-  const bodyDownAt = useRef<number | undefined>(undefined);
+  // While the page hides words, a tap on its text shows the next one.
+  const reveal = hide.nextWord;
+  const bodyTap = usePageBodyTap(
+    reveal
+      ? (touch) => {
+          if (!meantForBars(touch?.downAt)) reveal();
+        }
+      : onTap
+  );
   const ayahPress = useAyahPress({
     page,
     viewRef,
@@ -187,7 +195,7 @@ const EnginePage = ({
     enabled: opens,
     active,
     hidden: hide.ayahHidden,
-    arriving: () => meantForBars(bodyDownAt.current),
+    arriving: () => meantForBars(bodyTap.lastDownAt()),
   });
   const tajweed = useEngineTajweed({ page, viewRef, loadedPage, tone, scheme });
   const pressOpen = ayahPress.press != null;
@@ -203,18 +211,6 @@ const EnginePage = ({
   const recited = index && recitationBand({ playing, page, index, colour: wash, still });
   // The recitation's band sits under the pressed ayah's.
   const bands = recited ? [...ayahPress.bands, recited] : ayahPress.bands;
-  // While the page hides words, a tap on its text shows the next one.
-  const reveal = hide.nextWord;
-  const bodyTap = usePageBodyTap(
-    reveal
-      ? (touch) => {
-          if (!meantForBars(touch?.downAt)) reveal();
-        }
-      : onTap,
-    (at) => {
-      bodyDownAt.current = at;
-    }
-  );
 
   useEffect(() => {
     const api = viewRef.current;
@@ -248,7 +244,7 @@ const EnginePage = ({
       <View
         testID={pageTapId(page, PAGE_TAP_PART.BODY)}
         style={{ width: box.w, height: box.h }}
-        {...bodyTap}>
+        {...bodyTap.touches}>
         <GestureDetector gesture={ayahPress.gesture}>
           <QvpPageView
             ref={viewRef}

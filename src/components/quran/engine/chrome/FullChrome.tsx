@@ -178,10 +178,8 @@ const FullChrome = ({
     return () => clearTimeout(timer);
   }, [tapShown, goToOpen, playerOpen, holdsBars, sliding, screenReader, page, kept, arrival]);
 
-  // The page and its margins judge the touch; the gate keeps one toggle
-  // for a double tap and none while a turn settles.
-  // A tap that went down as the bars arrived was meant for them, so it
-  // keeps them up.
+  // A down within BARS_ARRIVAL_MS of the showing lift keeps the bars up, a
+  // double tap's second too; a slower double tap leaves them as they were.
   const onTap: PageTapHandler = (touch) => {
     if (screenReader || !gate.admit()) return;
     if (!tapShown) {
