@@ -1,4 +1,4 @@
-import { View } from "react-native";
+import { AccessibilityInfo, View } from "react-native";
 import { fireEvent, screen, userEvent, within } from "@testing-library/react-native";
 
 import { BUTTON_PAIR_PART, ButtonPair, type PairAction } from "@/components/ui/button-pair";
@@ -147,5 +147,39 @@ describe("ButtonPair", () => {
       expect(copy).toHaveProp("importantForAccessibility", "no-hide-descendants");
       expect(copy).toHaveProp("pointerEvents", "none");
     }
+  });
+
+  it("moves the reader's focus to the main action once, when asked", async () => {
+    const focus = jest
+      .spyOn(AccessibilityInfo, "sendAccessibilityEvent")
+      .mockImplementation(() => {});
+    await renderWithTheme(
+      <ButtonPair
+        focusFirst
+        primary={{ label: "Use Jeddah", onPress: jest.fn(), testID: "main" }}
+        secondary={SECONDARY}
+      />
+    );
+    // Measuring turns the stack into a row; the focus does not move again.
+    await measure(350, [90, 110]);
+    expect(screen.getByTestId(BUTTON_PAIR_PART.ROW)).toHaveStyle({ flexDirection: "row" });
+
+    expect(focus).toHaveBeenCalledTimes(1);
+    const [node, kind] = focus.mock.calls[0];
+    expect(kind).toBe("focus");
+    // The host view the main button draws, found by the id it carries.
+    expect(node).toEqual(
+      expect.objectContaining({ props: expect.objectContaining({ testID: "main" }) })
+    );
+    focus.mockRestore();
+  });
+
+  it("leaves the reader's focus where it is by default", async () => {
+    const focus = jest
+      .spyOn(AccessibilityInfo, "sendAccessibilityEvent")
+      .mockImplementation(() => {});
+    await renderPair();
+    expect(focus).not.toHaveBeenCalled();
+    focus.mockRestore();
   });
 });

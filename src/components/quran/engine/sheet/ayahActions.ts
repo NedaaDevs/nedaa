@@ -2,7 +2,8 @@ import { Bookmark, Check, Copy, Play, Share2, type LucideIcon } from "lucide-rea
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { useCopied } from "@/components/quran/engine/sheet/useCopied";
+import { useDoneMoment } from "@/components/quran/engine/sheet/useDoneMoment";
+import type { PairAction } from "@/components/ui/button-pair";
 import { ReaderView } from "@/enums/quranReader";
 
 export const AYAH_ACTION = {
@@ -61,7 +62,10 @@ export type AyahActionHandlers = {
   onCopyAyah: () => Promise<boolean>;
   // Set only after a press on a word, in a view whose Copy offers the choice.
   onCopyWord?: (() => Promise<boolean>) | null;
-  onShare: () => void;
+  // Resolves true once the reader shares the ayah as text.
+  onShareText: () => Promise<boolean>;
+  // Opens the ayah as an image card.
+  onShareImage: () => void;
 };
 
 export type AyahActionItem = {
@@ -70,57 +74,98 @@ export type AyahActionItem = {
   label: string;
   spoken: string;
   disabled: boolean;
-  // Set on Copy while it opens the ayah-or-word choice.
+  // Set on an action that opens a choice: whether the choice shows.
   expanded?: boolean;
   onPress: () => void;
 };
 
-// The view's actions, ready to draw, with Copy's done state and word choice.
+// What an action shows for a moment once it lands.
+const DONE_LABEL: Partial<Record<AyahAction, string>> = {
+  [AYAH_ACTION.COPY]: "quran.action.copied",
+  [AYAH_ACTION.SHARE]: "quran.action.shared",
+};
+
+// The two ways an action can go, drawn as one pair under the actions.
+export type ActionChoice = { primary: PairAction; secondary: PairAction };
+
+// The view's actions, ready to draw, with Copy's and Share's done states and
+// the choice the open action offers.
 export const useAyahActions = (view: ReaderView, handlers: AyahActionHandlers) => {
   const { t } = useTranslation();
-  const { copied, copyWith: copyNow } = useCopied();
-  const [choosing, setChoosing] = useState(false);
+  const copy = useDoneMoment();
+  // Share's "Shared" lasts as long as Copy's "Copied".
+  const share = useDoneMoment();
+  // The action whose choice shows; one at a time.
+  const [open, setOpen] = useState<AyahAction | null>(null);
   const choice = VIEW_ACTIONS[view];
   const copyWord = choice.copy === COPY_SCOPE.AYAH_OR_WORD ? (handlers.onCopyWord ?? null) : null;
+  const choosesOn = (id: AyahAction) =>
+    id === AYAH_ACTION.SHARE || (id === AYAH_ACTION.COPY && copyWord !== null);
+  const toggle = (id: AyahAction) => setOpen((now) => (now === id ? null : id));
+  const landed: Partial<Record<AyahAction, boolean>> = {
+    [AYAH_ACTION.COPY]: copy.done,
+    [AYAH_ACTION.SHARE]: share.done,
+  };
 
-  const copyWith = (copy: () => Promise<boolean>) => {
-    setChoosing(false);
-    return copyNow(copy);
+  const copyWith = (write: () => Promise<boolean>) => {
+    setOpen(null);
+    return copy.doneWith(write);
+  };
+  const shareText = () => {
+    setOpen(null);
+    return share.doneWith(handlers.onShareText);
+  };
+  const shareImage = () => {
+    setOpen(null);
+    handlers.onShareImage();
   };
   const press: Record<AyahAction, () => void> = {
     [AYAH_ACTION.PLAY]: () => handlers.onPlay(choice.play),
     [AYAH_ACTION.BOOKMARK]: handlers.onBookmark,
     [AYAH_ACTION.COPY]: () =>
-      copyWord ? setChoosing((open) => !open) : void copyWith(handlers.onCopyAyah),
-    [AYAH_ACTION.SHARE]: handlers.onShare,
+      copyWord ? toggle(AYAH_ACTION.COPY) : void copyWith(handlers.onCopyAyah),
+    [AYAH_ACTION.SHARE]: () => toggle(AYAH_ACTION.SHARE),
   };
 
   const items = ayahActionsFor(choice).map((spec): AyahActionItem => {
-    const done = spec.id === AYAH_ACTION.COPY && copied;
-    const label = t(done ? "quran.action.copied" : spec.label);
+    const doneLabel = landed[spec.id] ? DONE_LABEL[spec.id] : undefined;
+    const label = t(doneLabel ?? spec.label);
     return {
       id: spec.id,
-      icon: done ? Check : spec.icon,
+      icon: doneLabel ? Check : spec.icon,
       label,
-      spoken: done || !spec.spoken ? label : t(spec.spoken),
+      spoken: doneLabel || !spec.spoken ? label : t(spec.spoken),
       disabled: spec.needsReady && !handlers.ready,
-      expanded: spec.id === AYAH_ACTION.COPY && copyWord ? choosing : undefined,
+      expanded: choosesOn(spec.id) ? open === spec.id : undefined,
       onPress: press[spec.id],
     };
   });
 
+  const choices: Partial<Record<AyahAction, ActionChoice>> = {
+    [AYAH_ACTION.COPY]: copyWord
+      ? {
+          primary: {
+            label: t("quran.ayahSheet.copyAyah"),
+            onPress: () => void copyWith(handlers.onCopyAyah),
+          },
+          secondary: {
+            label: t("quran.ayahSheet.copyWord"),
+            onPress: () => void copyWith(copyWord),
+          },
+        }
+      : undefined,
+    [AYAH_ACTION.SHARE]: {
+      primary: { label: t("quran.share.styleText"), onPress: () => void shareText() },
+      secondary: { label: t("quran.action.shareImage"), onPress: shareImage },
+    },
+  };
+
   return {
     items,
-    // Said once a copy lands, for a reader who cannot see the icon change.
-    status: copied ? t("quran.action.copied") : null,
-    // The ayah-or-word choice, while Copy holds it open.
-    chooser:
-      choosing && copyWord
-        ? {
-            copyAyah: () => void copyWith(handlers.onCopyAyah),
-            copyWord: () => void copyWith(copyWord),
-          }
-        : null,
+    // Said once a copy or a share lands, for a reader who cannot see the icon.
+    status: copy.done ? t("quran.action.copied") : share.done ? t("quran.action.shared") : null,
+    // The open action and its two ways, or null while none shows.
+    chooser: open === null || !choices[open] ? null : { action: open, ...choices[open] },
   };
 };
 

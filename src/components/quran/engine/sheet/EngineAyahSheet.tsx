@@ -40,6 +40,7 @@ import { useQuranStore } from "@/stores/quran";
 import { useHighlightStore } from "@/stores/quranHighlights";
 import type { MutashabihatGroup } from "@/types/mutashabihat";
 import { AppLogger } from "@/utils/appLogger";
+import { ayahShareText, shareAyahText } from "@/utils/ayahShare";
 import { formatNumberToLocale } from "@/utils/number";
 import { localizedSurahName } from "@/utils/surahName";
 
@@ -186,9 +187,12 @@ const EngineAyahSheet = ({
         ? quranAudioPlayer.playFromHere(surah, ayah)
         : quranAudioPlayer.playAyah(surah, ayah)
     );
+  // The ayah as plain text, the same for Copy and Share.
+  const ayahText = data ? ayahShareText({ text: data.text, surahName, ayahRef }) : null;
   // True only once the clipboard holds the text.
-  const copyAyah = async () =>
-    data !== null && Clipboard.setStringAsync(`${data.text}\n${surahName} ${ayahRef}`);
+  const copyAyah = async () => ayahText !== null && Clipboard.setStringAsync(ayahText);
+  // True only once the reader shares it; the sheet stays open either way.
+  const shareText = async () => ayahText !== null && shareAyahText(ayahText);
   const copyWord = word ? () => Clipboard.setStringAsync(word) : null;
   // An ayah the engine cannot place keeps the sheet open on its list.
   const goTo = (s: number, a: number) => {
@@ -240,7 +244,8 @@ const EngineAyahSheet = ({
         onBookmark={() => setPanel(PANEL.RIBBONS)}
         onCopyAyah={copyAyah}
         onCopyWord={copyWord}
-        onShare={() => setSharing(true)}
+        onShareText={shareText}
+        onShareImage={() => setSharing(true)}
       />
       <HighlightPicker
         selected={highlight?.color ?? null}
@@ -301,7 +306,8 @@ const EngineAyahSheet = ({
         onPlay={playIn}
         onBookmark={() => setPanel(PANEL.RIBBONS)}
         onCopyAyah={copyAyah}
-        onShare={() => setSharing(true)}
+        onShareText={shareText}
+        onShareImage={() => setSharing(true)}
         onMore={() => setMore(true)}
       />
     </VStack>
@@ -368,7 +374,7 @@ const EngineAyahSheet = ({
           surahName={surahName}
           ayahRef={ayahRef}
           quranTheme={quranTheme}
-          // The engine keeps no edition page images: Share makes the text card.
+          // The engine keeps no edition page images: Image makes the ayah card.
           imageAvailable={false}
           onClose={() => setSharing(false)}
         />

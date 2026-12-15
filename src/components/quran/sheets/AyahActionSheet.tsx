@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Pressable, Share, StyleSheet, useWindowDimensions } from "react-native";
+import { Pressable, StyleSheet, useWindowDimensions } from "react-native";
 import { Gesture } from "react-native-gesture-handler";
 import Animated, {
   useSharedValue,
@@ -57,6 +57,7 @@ import { useQuranStore } from "@/stores/quran";
 import { useRTL } from "@/contexts/RTLContext";
 import { localizedSurahName } from "@/utils/surahName";
 import { formatNumberToLocale } from "@/utils/number";
+import { ayahShareText, shareAyahText } from "@/utils/ayahShare";
 import ReaderBottomSheet from "@/components/quran/sheets/ReaderBottomSheet";
 import { ReaderSheetSize } from "@/enums/quranReader";
 import ShareImageSheet from "@/components/quran/sheets/ShareImageSheet";
@@ -180,7 +181,7 @@ const AyahActionSheet = ({
 
   const ref = formatNumberToLocale(String(target.ayah));
   const surahName = localizedSurahName(target.surah);
-  const shareBody = data ? `${data.text}\n${surahName} ${ref}` : "";
+  const shareBody = data ? ayahShareText({ text: data.text, surahName, ayahRef: ref }) : "";
   const isSajda = SAJDA_AYAHS.some((s) => s.surah === target.surah && s.ayah === target.ayah);
 
   const highlight = highlights.find((h) => h.surah === target.surah && h.ayah === target.ayah);
@@ -198,12 +199,7 @@ const AyahActionSheet = ({
   };
   const share = async () => {
     if (!data) return;
-    try {
-      const res = await Share.share({ message: shareBody });
-      if (res.action === Share.sharedAction) flash("share");
-    } catch {
-      // share cancelled / failed — no feedback
-    }
+    if (await shareAyahText(shareBody)) flash("share");
   };
   const openManage = () => {
     onClose();

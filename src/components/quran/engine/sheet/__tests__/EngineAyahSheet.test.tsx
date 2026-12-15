@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, userEvent, within } from "@testing-library/react-native";
 import * as Clipboard from "expo-clipboard";
-import { AccessibilityInfo, Dimensions, StyleSheet } from "react-native";
+import { AccessibilityInfo, Dimensions, Share, StyleSheet } from "react-native";
 
 import EngineAyahSheet from "@/components/quran/engine/sheet/EngineAyahSheet";
 import type { AyahPress } from "@/components/quran/engine/sheet/pagePress";
@@ -410,21 +410,54 @@ describe("EngineAyahSheet", () => {
     expect(screen.queryByText(t("quran.tajweed.row"))).toBeNull();
   });
 
-  it("opens the share sheet", async () => {
-    await renderSheet({ surah: 2, ayah: 255, word: null });
-    await settle();
+  // Opens Share's choice, then takes one of its two ways.
+  const shareAs = async (key: string) => {
     await userEvent.press(screen.getByRole("button", { name: t("quran.action.share") }));
-    // The open sheet is modal, so its sibling reads as hidden in the tree.
-    expect(screen.getByTestId("share-sheet", { includeHiddenElements: true })).toBeOnTheScreen();
-  });
+    await userEvent.press(screen.getByRole("button", { name: t(key) }));
+  };
+  const shareButton = () => screen.getByTestId("ayah-action-share");
 
-  it("shares the text card, since the engine keeps no page images", async () => {
+  it("opens the ayah card from Image, since the engine keeps no page images", async () => {
     await renderSheet({ surah: 2, ayah: 255, word: null });
     await settle();
-    await userEvent.press(screen.getByRole("button", { name: t("quran.action.share") }));
+    await shareAs("quran.action.shareImage");
+    // The open sheet is modal, so its sibling reads as hidden in the tree.
     expect(screen.getByTestId("share-sheet", { includeHiddenElements: true })).toHaveTextContent(
       "image false"
     );
+  });
+
+  it("shares the ayah as text, then stays open with the choice closed", async () => {
+    const share = jest
+      .spyOn(Share, "share")
+      .mockResolvedValue({ action: Share.sharedAction, activityType: undefined });
+    const say = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+    const { onClose } = await renderSheet({ surah: 2, ayah: 255, word: null });
+    await settle();
+    await shareAs("quran.share.styleText");
+
+    expect(share).toHaveBeenCalledTimes(1);
+    expect(share.mock.calls[0][0]).toEqual({ message: expect.stringContaining(TEXT) });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: t("quran.share.styleText") })).toBeNull();
+    expect(shareButton()).not.toBeExpanded();
+    expect(shareButton()).toHaveTextContent(t("quran.action.shared"));
+    expect(say).toHaveBeenCalledWith(t("quran.action.shared"));
+    expect(screen.queryByTestId("share-sheet", { includeHiddenElements: true })).toBeNull();
+  });
+
+  it("stays open with the choice closed when the reader backs out of the share", async () => {
+    jest
+      .spyOn(Share, "share")
+      .mockResolvedValue({ action: Share.dismissedAction, activityType: undefined });
+    const { onClose } = await renderSheet({ surah: 2, ayah: 255, word: null });
+    await settle();
+    await shareAs("quran.share.styleText");
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: t("quran.share.styleText") })).toBeNull();
+    expect(shareButton()).not.toBeExpanded();
+    expect(shareButton()).toHaveTextContent(t("quran.action.share"));
   });
 
   it("waits for quran.db before a colour, a ribbon, Copy or Share can act", async () => {
@@ -680,10 +713,11 @@ describe("EngineAyahSheet in the Simple view", () => {
     expect(screen.getByRole("button", { name: MORE() })).toBeOnTheScreen();
   });
 
-  it("opens the share sheet", async () => {
+  it("opens the share sheet from Image", async () => {
     await renderSheet({ surah: 2, ayah: 255, word: null }, SIMPLE);
     await settle();
     await userEvent.press(screen.getByRole("button", { name: t("quran.action.share") }));
+    await userEvent.press(screen.getByRole("button", { name: t("quran.action.shareImage") }));
     expect(screen.getByTestId("share-sheet", { includeHiddenElements: true })).toBeOnTheScreen();
   });
 
