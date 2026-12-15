@@ -78,6 +78,8 @@ type EngineAyahMarksProps = {
   // Which leaf of a spread the page is: its tab hangs in the outer margin.
   side: PageSide;
   quranTheme: QuranThemeType;
+  // The similar-verse dot's ink on this page.
+  similarInk: string;
   bookmarks: readonly Bookmark[];
 };
 
@@ -95,6 +97,7 @@ const EngineAyahMarks = ({
   dress,
   side,
   quranTheme,
+  similarInk,
   bookmarks,
 }: EngineAyahMarksProps) => {
   const markLines = useEngineDevAids((s) => s.markLines) && __DEV__;
@@ -186,7 +189,7 @@ const EngineAyahMarks = ({
               key={`similar-${m.surah}:${m.ayah}`}
               centreX={m.cx}
               centreY={similarDotY(m)}
-              quranTheme={quranTheme}
+              colour={similarInk}
             />
           ))}
         {markLines

@@ -89,5 +89,5 @@ export const useEngineTajweed = ({
     () => current && tajweedStyles(current, tajweedPaletteFor({ tone, scheme })),
     [current, tone, scheme]
   );
-  return { lettersUri, styles };
+  return { lettersUri, styles, on };
 };
