@@ -1,11 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_preview_hijri_date">18 Muharam 1448</string>
-    <string name="widget_preview_gregorian_date">3 Julai 2026</string>
     <string name="widget_preview_qada_count">12</string>
     <string name="widget_preview_athkar_count">9 daripada 24</string>
-    <string name="widget_preview_suhoor_time">4:15 PG</string>
-    <string name="widget_preview_iftar_time">7:07 PTG</string>
-    <string name="widget_preview_isha_time">8:37 PTG</string>
-    <string name="widget_preview_fajr_time">4:15 PG</string>
+    <string name="widget_preview_weekday">Isnin</string>
+    <string name="widget_preview_hijri_day">15 Ramadan</string>
+    <string name="widget_preview_hijri_city">15 Ramadan 1448 · Makkah</string>
+    <string name="widget_preview_occasion">Hari Raya Aidilfitri dalam 15 hari</string>
+    <string name="widget_preview_ramadan_day">Hari 15 daripada 29</string>
+    <string name="widget_preview_qada_caption">hari lagi perlu diqada</string>
+    <string name="widget_preview_am">PG</string>
+    <string name="widget_preview_pm">PTG</string>
+    <string name="widget_preview_fajr">5:30</string>
+    <string name="widget_preview_dhuhr">12:35</string>
+    <string name="widget_preview_asr">3:53</string>
+    <string name="widget_preview_maghrib">6:21</string>
+    <string name="widget_preview_isha">8:21</string>
 </resources>

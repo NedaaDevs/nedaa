@@ -10,7 +10,7 @@
     android:maxResizeHeight="300dp"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
-    android:previewLayout="@layout/widget_hijri_date_preview"
+    android:previewLayout="@layout/widget_hijri_date_picker"
     android:description="@string/widget_hijri_description"
     android:updatePeriodMillis="0"
     android:initialLayout="@layout/glance_default_loading_layout" />

@@ -1,15 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Sample values for the widget picker's previews. The launcher draws a preview with the
      app's resources in the phone's language, so each sample is written per language, in the
-     numerals, month names and day markers the widget draws. The times are Makkah's on
-     3 July 2026 (18 Muharram 1448), Umm al-Qura; suhoor ends at Fajr. -->
+     numerals, month names and day markers the widget draws. The day is Monday 22 February 2027
+     (15 Ramadan 1448) in Makkah, Umm al-Qura, at 3:10 PM: Asr is next. -->
 <resources>
-    <string name="widget_preview_hijri_date">18 Muharram 1448</string>
-    <string name="widget_preview_gregorian_date">3 July 2026</string>
     <string name="widget_preview_qada_count">12</string>
     <string name="widget_preview_athkar_count">9 of 24</string>
-    <string name="widget_preview_suhoor_time">4:15 AM</string>
-    <string name="widget_preview_iftar_time">7:07 PM</string>
-    <string name="widget_preview_isha_time">8:37 PM</string>
-    <string name="widget_preview_fajr_time">4:15 AM</string>
+    <string name="widget_preview_weekday">Monday</string>
+    <string name="widget_preview_hijri_day">15 Ramadan</string>
+    <string name="widget_preview_hijri_city">15 Ramadan 1448 · Makkah</string>
+    <string name="widget_preview_occasion">Eid al-Fitr in 15 days</string>
+    <string name="widget_preview_ramadan_day">Day 15 of 29</string>
+    <string name="widget_preview_qada_caption">days to make up</string>
+    <string name="widget_preview_am">AM</string>
+    <string name="widget_preview_pm">PM</string>
+    <string name="widget_preview_fajr">5:30</string>
+    <string name="widget_preview_dhuhr">12:35</string>
+    <string name="widget_preview_asr">3:53</string>
+    <string name="widget_preview_maghrib">6:21</string>
+    <string name="widget_preview_isha">8:21</string>
 </resources>

@@ -5,4 +5,12 @@
   <color name="notification_icon_color">#ffffff</color>
   <color name="notification_prayer_lit">#D3EDF6</color>
   <color name="notification_prayer_lit_text">#00354B</color>
+  <!-- The widget picker previews' inks, as SkyColors draws the placed widgets. -->
+  <color name="widget_ink">#081D36</color>
+  <color name="widget_ink_muted_sky">#18364A</color>
+  <color name="widget_accent">#005372</color>
+  <color name="widget_accent_text">#00354B</color>
+  <color name="widget_ink_past">#9E081D36</color>
+  <color name="widget_ink_muted_sky_past">#9E18364A</color>
+  <color name="widget_track">#2E081D36</color>
 </resources>

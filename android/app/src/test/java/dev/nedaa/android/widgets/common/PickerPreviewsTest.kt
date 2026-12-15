@@ -81,6 +81,38 @@ class PickerPreviewsTest {
         }
     }
 
+    /** One plural form a res folder defines, across all its files. */
+    private fun plural(folder: String, name: String, quantity: String): String =
+        File("$res/$folder").listFiles { f -> f.extension == "xml" }.orEmpty().sortedBy { it.name }.firstNotNullOf { file ->
+            val nodes = parse(file.path).getElementsByTagName("plurals")
+            (0 until nodes.length).map { nodes.item(it) as Element }.firstOrNull { it.getAttribute("name") == name }?.let { p ->
+                val items = p.getElementsByTagName("item")
+                (0 until items.length).map { items.item(it) as Element }.first { it.getAttribute("quantity") == quantity }.textContent
+            }
+        }
+
+    @Test
+    fun `the Ramadan, occasion and Qada samples are what the widgets' own strings draw`() {
+        languageFolders.forEach { folder ->
+            val strings = strings(folder)
+            val arabic = strings["widget_strings_language"] == "ar"
+            // 12 and 15 take the "many" form in Arabic and "other" in the others.
+            val form = if (arabic) "many" else "other"
+            fun drawn(text: String) = if (arabic) arabicDigits(text) else text
+            assertEquals(
+                folder,
+                drawn(String.format(strings.getValue("widget_ramadan_day_of"), "15", "29")),
+                strings.getValue("widget_preview_ramadan_day"),
+            )
+            assertEquals(
+                folder,
+                drawn(String.format(plural(folder, "widget_occasion_line", form), strings.getValue("widget_occasion_eid_al_fitr"), "15")),
+                strings.getValue("widget_preview_occasion"),
+            )
+            assertEquals(folder, plural(folder, "widget_qada_remaining", form), strings.getValue("widget_preview_qada_caption"))
+        }
+    }
+
     @Test
     fun `the Arabic preview samples use Arabic digits and no Latin letters`() {
         val latin = strings("values-ar").filterKeys { it.startsWith("widget_preview_") }

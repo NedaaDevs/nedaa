@@ -1,11 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_preview_hijri_date">18 محرم 1448</string>
-    <string name="widget_preview_gregorian_date">3 جولائی 2026</string>
     <string name="widget_preview_qada_count">12</string>
     <string name="widget_preview_athkar_count">24 میں سے 9</string>
-    <string name="widget_preview_suhoor_time">4:15 AM</string>
-    <string name="widget_preview_iftar_time">7:07 PM</string>
-    <string name="widget_preview_isha_time">8:37 PM</string>
-    <string name="widget_preview_fajr_time">4:15 AM</string>
+    <string name="widget_preview_weekday">پیر</string>
+    <string name="widget_preview_hijri_day">15 رمضان</string>
+    <string name="widget_preview_hijri_city">15 رمضان 1448 · مکہ</string>
+    <string name="widget_preview_occasion">عید الفطر 15 دن میں</string>
+    <string name="widget_preview_ramadan_day">29 میں سے دن 15</string>
+    <string name="widget_preview_qada_caption">دن کی قضا باقی</string>
+    <string name="widget_preview_am">AM</string>
+    <string name="widget_preview_pm">PM</string>
+    <string name="widget_preview_fajr">5:30</string>
+    <string name="widget_preview_dhuhr">12:35</string>
+    <string name="widget_preview_asr">3:53</string>
+    <string name="widget_preview_maghrib">6:21</string>
+    <string name="widget_preview_isha">8:21</string>
 </resources>
