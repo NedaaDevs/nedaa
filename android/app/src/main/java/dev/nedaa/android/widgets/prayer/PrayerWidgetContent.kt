@@ -35,6 +35,7 @@ import dev.nedaa.android.R
 import dev.nedaa.android.widgets.common.Occasion
 import dev.nedaa.android.widgets.common.OccasionRow
 import dev.nedaa.android.widgets.common.SkyColors
+import dev.nedaa.android.widgets.common.skyFill
 import dev.nedaa.android.widgets.common.SkyFoot
 import dev.nedaa.android.widgets.common.SkyGlyph
 import dev.nedaa.android.widgets.common.SkyRoot
@@ -352,17 +353,17 @@ private fun PrayerLine(
 ) {
     val context = LocalContext.current
     val nameColor = when {
-        lit -> SkyColors.accentText
+        lit -> SkyColors.litText
         past -> SkyColors.pastMutedSky
         else -> SkyColors.mutedSky
     }
     val timeColor = when {
-        lit -> SkyColors.accentText
+        lit -> SkyColors.litText
         past -> SkyColors.pastFg
         else -> SkyColors.fg
     }
     var box = modifier.fillMaxWidth()
-    if (lit) box = box.background(ImageProvider(R.drawable.widget_row_lit))
+    if (lit) box = box.skyFill(R.drawable.widget_row_lit, SkyColors.litFill)
     ReadingRow(modifier = box.padding(horizontal = horizontal, vertical = vertical), verticalAlignment = Alignment.CenterVertically) {
         cell {
             Text(
@@ -421,30 +422,40 @@ private fun BowlLayer(bitmap: android.graphics.Bitmap, color: ColorProvider, sca
 @Composable
 private fun Columns(rows: PrayerRows, litIndex: Int, clock: WidgetClock) {
     val context = LocalContext.current
+    // The cell builder is not composable, so the inks and fills are read here.
+    val litText = SkyColors.litText
+    val pastMutedSky = SkyColors.pastMutedSky
+    val mutedSky = SkyColors.mutedSky
+    val pastFg = SkyColors.pastFg
+    val fg = SkyColors.fg
+    val pastMuted = SkyColors.pastMuted
+    val muted = SkyColors.muted
+    val litCol = GlanceModifier.skyFill(R.drawable.widget_col_lit, SkyColors.litFill)
+    val col = GlanceModifier.skyFill(R.drawable.widget_col, SkyColors.fill)
     ReadingRow(modifier = GlanceModifier.fillMaxWidth()) {
         rows.prayers.forEachIndexed { i, prayer ->
             if (i > 0) cell { Spacer(GlanceModifier.width(5.dp)) }
             val lit = i == litIndex
             val past = rows.isPast(i)
             val ink = when {
-                lit -> SkyColors.accentText
-                past -> SkyColors.pastMutedSky
-                else -> SkyColors.mutedSky
+                lit -> litText
+                past -> pastMutedSky
+                else -> mutedSky
             }
             val time = when {
-                lit -> SkyColors.accentText
-                past -> SkyColors.pastFg
-                else -> SkyColors.fg
+                lit -> litText
+                past -> pastFg
+                else -> fg
             }
             val glyph = when {
-                lit -> SkyColors.accentText
-                past -> SkyColors.pastMuted
-                else -> SkyColors.muted
+                lit -> litText
+                past -> pastMuted
+                else -> muted
             }
             cell {
                 ReadingColumn(
                     modifier = GlanceModifier.defaultWeight()
-                        .background(ImageProvider(if (lit) R.drawable.widget_col_lit else R.drawable.widget_col))
+                        .then(if (lit) litCol else col)
                         .padding(vertical = 8.dp, horizontal = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {

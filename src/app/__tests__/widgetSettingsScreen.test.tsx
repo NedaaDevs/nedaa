@@ -14,6 +14,8 @@ jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/re
 
 let mockAppLanguage = false;
 let mockShowTimer = true;
+let mockPhoneColoursSupported = true;
+const mockSetPhoneColours = jest.fn((_enabled: boolean) => Promise.resolve(true));
 
 jest.mock("expo-widgets", () => ({
   isPinningSupported: () => true,
@@ -29,6 +31,9 @@ jest.mock("expo-widgets", () => ({
     mockAppLanguage = enabled;
     return Promise.resolve(true);
   }),
+  isPhoneColoursSupported: () => mockPhoneColoursSupported,
+  isPhoneColoursEnabled: () => false,
+  setPhoneColoursEnabled: (enabled: boolean) => mockSetPhoneColours(enabled),
   getWidgetLastRenderedAt: () => 0,
   getPlacedWidgetCount: () => 0,
   isWidgetsModuleAvailable: () => true,
@@ -53,6 +58,8 @@ beforeEach(() => {
   jest.replaceProperty(Platform, "OS", PlatformType.ANDROID);
   mockAppLanguage = false;
   mockShowTimer = true;
+  mockPhoneColoursSupported = true;
+  mockSetPhoneColours.mockClear();
 });
 
 // The note explains the timer, so it shows only with Show Timer on and the
@@ -100,5 +107,26 @@ describe("the app-language switch's timer note", () => {
 
     expect(screen.queryByLabelText(i18n.t("settings.widgets.appLanguage"))).toBeNull();
     expect(note()).toBeNull();
+  });
+});
+
+// Dynamic colours exist from Android 12, so the look switch shows only where they do.
+describe("the phone's-colours switch", () => {
+  const toggle = () => screen.queryByLabelText(i18n.t("settings.widgets.phoneColours"));
+
+  it("stores the choice when turned on", async () => {
+    await renderWidgets();
+
+    const phoneColours = screen.getByLabelText(i18n.t("settings.widgets.phoneColours"));
+    await act(async () => fireEvent(phoneColours, "valueChange", true));
+
+    expect(mockSetPhoneColours).toHaveBeenCalledWith(true);
+  });
+
+  it("is absent on a phone without dynamic colours", async () => {
+    mockPhoneColoursSupported = false;
+    await renderWidgets();
+
+    expect(toggle()).toBeNull();
   });
 });

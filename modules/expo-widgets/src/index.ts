@@ -92,6 +92,24 @@ export const setAppLanguageEnabled = async (enabled: boolean): Promise<boolean> 
   return NativeModule.setAppLanguageEnabled(enabled);
 };
 
+// Whether the phone can colour widgets with its own dynamic colours (Android 12 and later).
+export const isPhoneColoursSupported = (): boolean => {
+  if (Platform.OS !== "android" || !NativeModule) return false;
+  return NativeModule.isPhoneColoursSupported();
+};
+
+// Whether widgets use the phone's colours instead of the sky. Off unless turned on.
+export const isPhoneColoursEnabled = (): boolean => {
+  if (Platform.OS !== "android" || !NativeModule) return false;
+  return NativeModule.isPhoneColoursEnabled();
+};
+
+// Stores the choice and redraws every placed widget. Resolves false when it was not saved.
+export const setPhoneColoursEnabled = async (enabled: boolean): Promise<boolean> => {
+  if (Platform.OS !== "android" || !NativeModule) return false;
+  return NativeModule.setPhoneColoursEnabled(enabled);
+};
+
 // Resolves false when the system will not show the notification, so the caller can undo the
 // switch rather than leave it reading on with nothing in the shade.
 export const setPersistentNotificationEnabled = async (enabled: boolean): Promise<boolean> => {

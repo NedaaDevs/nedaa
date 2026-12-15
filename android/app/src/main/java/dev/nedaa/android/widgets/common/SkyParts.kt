@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.sp
 import dev.nedaa.android.R
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceModifier
+import androidx.glance.GlanceTheme
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
@@ -28,6 +29,7 @@ import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.background
 import androidx.glance.color.ColorProvider
+import androidx.glance.color.ColorProviders
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Spacer
@@ -45,7 +47,7 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider as GlanceColor
 
 /** V3 sky tokens, light and night; Glance swaps them with the system theme. */
-internal object SkyColors {
+private object Sky {
     val fg = ColorProvider(day = Color(0xFF081D36), night = Color(0xFFDCEAF2))
     val mutedSky = ColorProvider(day = Color(0xFF18364A), night = Color(0xFF96ABBD))
     val muted = ColorProvider(day = Color(0xFF3B596E), night = Color(0xFF93A7BA))
@@ -59,6 +61,42 @@ internal object SkyColors {
     val pastMuted = ColorProvider(day = Color(0x9E3B596E), night = Color(0x9E93A7BA))
 }
 
+/**
+ * The widget inks: the sky's, or the phone's dynamic roles when [LocalPhoneColours] is on.
+ * Past times and glyphs take a quieter role there, since dynamic colours carry no alpha.
+ */
+internal object SkyColors {
+    val fg: GlanceColor @Composable get() = ink(Sky.fg) { onSurface }
+    val mutedSky: GlanceColor @Composable get() = ink(Sky.mutedSky) { onSurfaceVariant }
+    val muted: GlanceColor @Composable get() = ink(Sky.muted) { onSurfaceVariant }
+    val accent: GlanceColor @Composable get() = ink(Sky.accent) { primary }
+    val accentText: GlanceColor @Composable get() = ink(Sky.accentText) { primary }
+
+    /** Text on a lit row or column, which sits on [litFill] in the phone's colours. */
+    val litText: GlanceColor @Composable get() = ink(Sky.accentText) { onPrimaryContainer }
+
+    val track: GlanceColor @Composable get() = ink(Sky.track) { secondaryContainer }
+    val pastFg: GlanceColor @Composable get() = ink(Sky.pastFg) { onSurfaceVariant }
+    val pastMutedSky: GlanceColor @Composable get() = ink(Sky.pastMutedSky) { onSurfaceVariant }
+    val pastMuted: GlanceColor @Composable get() = ink(Sky.pastMuted) { outline }
+
+    /** The fill under a lit row or column in the phone's colours. */
+    val litFill: GlanceColor @Composable get() = GlanceTheme.colors.primaryContainer
+
+    /** The fill under an unlit column in the phone's colours. */
+    val fill: GlanceColor @Composable get() = GlanceTheme.colors.surfaceVariant
+
+    @Composable
+    private inline fun ink(sky: GlanceColor, phone: ColorProviders.() -> GlanceColor): GlanceColor =
+        if (LocalPhoneColours.current) GlanceTheme.colors.phone() else sky
+}
+
+/** A shape drawable as a background; in the phone's colours it is tinted [phone]. */
+@Composable
+internal fun GlanceModifier.skyFill(@DrawableRes shape: Int, phone: GlanceColor): GlanceModifier =
+    if (LocalPhoneColours.current) background(ImageProvider(shape), colorFilter = ColorFilter.tint(phone))
+    else background(ImageProvider(shape))
+
 internal fun skyStyle(color: GlanceColor, size: TextUnit, weight: FontWeight = FontWeight.Medium) =
     TextStyle(color = color, fontSize = size, fontWeight = weight)
 
@@ -71,7 +109,7 @@ internal fun openAppIntent(context: android.content.Context, link: String?): Int
         Intent(Intent.ACTION_VIEW, Uri.parse(link)).setPackage(context.packageName)
     }
 
-/** The sky card every V3 widget sits on: phase background, system corners, one tap target. */
+/** The card every V3 widget sits on: the phase sky or the phone's surface, system corners, one tap target. */
 @Composable
 internal fun SkyRoot(
     @DrawableRes background: Int,
@@ -81,8 +119,12 @@ internal fun SkyRoot(
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    var root = GlanceModifier.fillMaxSize()
-        .background(ImageProvider(background))
+    var root = if (LocalPhoneColours.current) {
+        GlanceModifier.fillMaxSize().background(GlanceTheme.colors.widgetBackground)
+    } else {
+        GlanceModifier.fillMaxSize().background(ImageProvider(background))
+    }
+    root = root
         .appWidgetBackground()
         .semantics { contentDescription = description }
     openAppIntent(context, link)?.let { root = root.clickable(actionStartActivity(it)) }
@@ -143,14 +185,14 @@ internal fun SkyRow(
     horizontal: Dp = 0.dp,
 ) {
     var box = GlanceModifier.fillMaxWidth()
-    if (lit) box = box.background(ImageProvider(R.drawable.widget_row_lit))
+    if (lit) box = box.skyFill(R.drawable.widget_row_lit, SkyColors.litFill)
     val nameColor = when {
-        lit -> SkyColors.accentText
+        lit -> SkyColors.litText
         past -> SkyColors.pastMutedSky
         else -> SkyColors.mutedSky
     }
     val valueColor = when {
-        lit -> SkyColors.accentText
+        lit -> SkyColors.litText
         past -> SkyColors.pastFg
         else -> SkyColors.fg
     }
