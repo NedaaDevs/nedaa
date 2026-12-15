@@ -91,6 +91,8 @@ type EnginePageProps = {
   active?: boolean;
   // The recited word, given only to a page that prints its ayah.
   recitedWord?: RecitedWord | null;
+  // How far the number band rises into the empty foot of the page view.
+  footLift?: number;
 };
 
 export const ENGINE_PAGE_WINDOW = "engine-page-window";
@@ -102,6 +104,7 @@ const TURN_ACTION = { increment: 1, decrement: -1 } as const;
 type TurnAction = keyof typeof TURN_ACTION;
 const TURN_ACTIONS = Object.keys(TURN_ACTION).map((name) => ({ name }));
 const isTurnAction = (name: string): name is TurnAction => Object.hasOwn(TURN_ACTION, name);
+export const ENGINE_PAGE_FOOT = "engine-page-foot";
 
 const log = AppLogger.create("quran-engine");
 
@@ -133,6 +136,7 @@ const EnginePage = ({
   onPressOpen,
   active = true,
   recitedWord = null,
+  footLift = 0,
 }: EnginePageProps) => {
   const viewRef = useRef<QvpPageViewHandle>(null);
   const [viewHeight, setViewHeight] = useState(0);
@@ -389,35 +393,38 @@ const EnginePage = ({
       ) : (
         pageView
       )}
-      <EnginePageMarginTap
-        page={page}
-        part={PAGE_TAP_PART.FOOT}
-        onTap={onTap}
-        onSwipe={onSwipe}
-        zoomed={bandsZoomed}>
-        <View
-          testID={ENGINE_PAGE_TURNER}
-          nativeID={pageA11yId(page, PAGE_A11Y_PART.TURNER)}
-          accessible={screenReader}
-          accessibilityRole={screenReader ? "adjustable" : undefined}
-          accessibilityLabel={screenReader ? label : undefined}
-          accessibilityActions={screenReader && onTurn ? TURN_ACTIONS : undefined}
-          onAccessibilityAction={screenReader ? onTurnAction : undefined}>
-          <EnginePageHolder
-            viewRef={viewRef}
-            page={page}
-            viewHeight={Math.max(0, viewHeight - above)}
-            zoom={zoom}
-            loadedPage={loadedPage}
-            loads={loads}
-            version={version}
-            quranTheme={quranTheme}
-            side={side}
-            onLowestInk={reportLowestInk}
-            bottomInset={footerInset}
-          />
-        </View>
-      </EnginePageMarginTap>
+      <View testID={ENGINE_PAGE_FOOT} style={{ marginTop: footLift > 0 ? -footLift : 0 }}>
+        <EnginePageMarginTap
+          page={page}
+          part={PAGE_TAP_PART.FOOT}
+          onTap={onTap}
+          onSwipe={onSwipe}
+          zoomed={bandsZoomed}>
+          <View
+            testID={ENGINE_PAGE_TURNER}
+            nativeID={pageA11yId(page, PAGE_A11Y_PART.TURNER)}
+            accessible={screenReader}
+            accessibilityRole={screenReader ? "adjustable" : undefined}
+            accessibilityLabel={screenReader ? label : undefined}
+            accessibilityActions={screenReader && onTurn ? TURN_ACTIONS : undefined}
+            onAccessibilityAction={screenReader ? onTurnAction : undefined}>
+            <EnginePageHolder
+              viewRef={viewRef}
+              page={page}
+              // The lifted band keeps the hizb plaque as far from the ink.
+              viewHeight={Math.max(0, viewHeight - above - footLift)}
+              zoom={zoom}
+              loadedPage={loadedPage}
+              loads={loads}
+              version={version}
+              quranTheme={quranTheme}
+              side={side}
+              onLowestInk={reportLowestInk}
+              bottomInset={footerInset}
+            />
+          </View>
+        </EnginePageMarginTap>
+      </View>
       {ayahPress.press ? (
         <Fragment key={ayahPress.pressKey}>
           {renderPress?.(ayahPress.press, quranTheme, ayahPress.close)}
