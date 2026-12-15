@@ -13,7 +13,8 @@ import { touchFloor } from "@/components/ui/pressable/touchPad";
 
 interface MushafSectionProps {
   chrome: QuranChromeColors;
-  onDownloadMore: () => void;
+  /** Absent while the new reader is on: it brings its own pages. */
+  onDownloadMore?: () => void;
   onClose: () => void;
 }
 
@@ -31,18 +32,20 @@ const MushafSection = ({ chrome, onDownloadMore, onClose }: MushafSectionProps) 
         <LibraryRow key={version} version={version} state={state} onClose={onClose} />
       ))}
 
-      <Pressable
-        onPress={onDownloadMore}
-        accessibilityRole="button"
-        accessibilityLabel={t("quran.settings.downloadMore")}
-        style={touchFloor()}>
-        <XStack alignItems="center" gap="$2" minHeight={44} paddingHorizontal="$3">
-          <Download size={16} color={chrome.accent} />
-          <Text fontSize={15} color={chrome.accent} fontWeight="600">
-            {t("quran.settings.downloadMore")}
-          </Text>
-        </XStack>
-      </Pressable>
+      {onDownloadMore ? (
+        <Pressable
+          onPress={onDownloadMore}
+          accessibilityRole="button"
+          accessibilityLabel={t("quran.settings.downloadMore")}
+          style={touchFloor()}>
+          <XStack alignItems="center" gap="$2" minHeight={44} paddingHorizontal="$3">
+            <Download size={16} color={chrome.accent} />
+            <Text fontSize={15} color={chrome.accent} fontWeight="600">
+              {t("quran.settings.downloadMore")}
+            </Text>
+          </XStack>
+        </Pressable>
+      ) : null}
     </Section>
   );
 };

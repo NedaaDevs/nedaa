@@ -93,8 +93,8 @@ type FullChromeProps = {
   quranTheme: QuranThemeType;
   /** Turns to an engine page. */
   onTurn: (page: number) => void;
-  /** Jumps to a stored page chosen in Go to. */
-  onGoTo: (page: number) => void;
+  /** Jumps to a stored page chosen in Go to, on its engine page if given. */
+  onGoTo: (page: number, enginePage?: number) => void;
   actions: ChromeActions;
   /** The page, given the handler for the engine's taps. */
   children: (onTap: PageTapHandler) => ReactNode;

@@ -20,6 +20,7 @@ import { formatNumberToLocale } from "@/utils/number";
 import { Segmented } from "@/components/quran/settings/SettingsControls";
 import AyahImage from "@/components/quran/AyahImage";
 import { touchFloor } from "@/components/ui/pressable/touchPad";
+import { openAtAyah, type OpenPage } from "@/services/quran-engine/ayahJump";
 
 type View = "colors" | "surah";
 
@@ -38,7 +39,7 @@ interface Group {
 
 const sortItems = (a: HlItem, b: HlItem) => a.surah - b.surah || a.ayah - b.ayah;
 
-export const HighlightsTab = ({ onNavigate }: { onNavigate: (page: number) => void }) => {
+export const HighlightsTab = ({ onNavigate }: { onNavigate: OpenPage }) => {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -170,7 +171,7 @@ export const HighlightsTab = ({ onNavigate }: { onNavigate: (page: number) => vo
                   g.items.map((it) => (
                     <Pressable
                       key={`${it.surah}:${it.ayah}`}
-                      onPress={() => onNavigate(it.page)}
+                      onPress={() => openAtAyah(onNavigate, it)}
                       accessibilityRole="button"
                       accessibilityLabel={t("a11y.quran.ayahText", {
                         surah: it.surah,

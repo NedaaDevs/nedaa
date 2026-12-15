@@ -50,6 +50,8 @@ import { useHaptic } from "@/hooks/useHaptic";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { useRTL } from "@/contexts/RTLContext";
 import type { SurahMeta } from "@/types/quran";
+import { openAtAyah } from "@/services/quran-engine/ayahJump";
+import type { AyahRef } from "@/utils/mushafAddress";
 
 type HighlightHit = {
   surah: number;
@@ -303,11 +305,17 @@ const QuranSearchOverlay = forwardRef<QuranSearchHandle, { children: ReactNode }
     }, [matchedBookmarks]);
 
     // A verse/highlight result also flags its ayah so the reader pulse-highlights
-    // it on arrival; a surah result jumps to the page only (no single target).
-    const jumpTo = (page: number, ayah?: { surah: number; ayah: number }) => {
+    // it on arrival.
+    const jumpTo = (at: AyahRef & { page: number }) => {
       selectHaptic();
-      setCurrentPage(page);
-      if (ayah) setFlashAyah(ayah);
+      openAtAyah(setCurrentPage, at);
+      setFlashAyah({ surah: at.surah, ayah: at.ayah });
+      closeForSelect();
+    };
+    // A surah opens at its first ayah, with no flag.
+    const openSurah = (surah: number, page: number) => {
+      selectHaptic();
+      openAtAyah(setCurrentPage, { surah, ayah: 1, page });
       closeForSelect();
     };
 
@@ -482,7 +490,7 @@ const QuranSearchOverlay = forwardRef<QuranSearchHandle, { children: ReactNode }
                             chrome={chrome}
                             hit={b}
                             label={bmLabels[b.color] ?? t(`quran.bookmark.color.${b.color}`)}
-                            onPress={() => jumpTo(b.page, { surah: b.surah, ayah: b.ayah })}
+                            onPress={() => jumpTo(b)}
                           />
                         ))}
                       </>
@@ -496,7 +504,7 @@ const QuranSearchOverlay = forwardRef<QuranSearchHandle, { children: ReactNode }
                             chrome={chrome}
                             hit={h}
                             label={labels[h.color] ?? t(`quran.highlight.color.${h.color}`)}
-                            onPress={() => jumpTo(h.page, { surah: h.surah, ayah: h.ayah })}
+                            onPress={() => jumpTo(h)}
                           />
                         ))}
                       </>
@@ -509,7 +517,7 @@ const QuranSearchOverlay = forwardRef<QuranSearchHandle, { children: ReactNode }
                             key={`s-${s.number}`}
                             chrome={chrome}
                             surah={s}
-                            onPress={() => jumpTo(s.pageStart)}
+                            onPress={() => openSurah(s.number, s.pageStart)}
                           />
                         ))}
                       </>
@@ -523,7 +531,11 @@ const QuranSearchOverlay = forwardRef<QuranSearchHandle, { children: ReactNode }
                             chrome={chrome}
                             hit={hit}
                             onPress={() =>
-                              jumpTo(hit.page, { surah: hit.surahNumber, ayah: hit.ayahNumber })
+                              jumpTo({
+                                surah: hit.surahNumber,
+                                ayah: hit.ayahNumber,
+                                page: hit.page,
+                              })
                             }
                           />
                         ))}

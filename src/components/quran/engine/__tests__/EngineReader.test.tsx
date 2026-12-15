@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, userEvent, waitFor, within } from "@testing-library/react-native";
 import * as EnginePageModule from "@/components/quran/engine/EnginePage";
-import type { ReactElement } from "react";
+import { cloneElement, type ReactElement, type ReactNode } from "react";
 import { AccessibilityInfo, StyleSheet, Text } from "react-native";
 import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
@@ -34,7 +34,9 @@ import {
 import {
   EnginePageSize,
   HIDE_MASK_MODE,
+  PAGE_ARRIVAL,
   PageTone,
+  type PageArrival,
   ReaderView,
   RecitedPlace,
   RecitationFollowLevel,
@@ -212,10 +214,19 @@ let mockGoToPage = 121;
 jest.mock("@/app/quran-browse", () => {
   const { Pressable: MockPressable, Text: MockText } = jest.requireActual("react-native");
   return {
-    BrowseIndex: ({ onNavigate }: { onNavigate: (page: number) => void }) => (
-      <MockPressable accessibilityRole="button" onPress={() => onNavigate(mockGoToPage)}>
-        <MockText>go to page</MockText>
-      </MockPressable>
+    BrowseIndex: ({
+      onNavigate,
+      header,
+    }: {
+      onNavigate: (page: number) => void;
+      header?: ReactNode;
+    }) => (
+      <>
+        {header}
+        <MockPressable accessibilityRole="button" onPress={() => onNavigate(mockGoToPage)}>
+          <MockText>go to page</MockText>
+        </MockPressable>
+      </>
     ),
   };
 });
@@ -224,13 +235,14 @@ let mockScreenReader = false;
 jest.mock("@/hooks/useScreenReader", () => ({ useScreenReader: () => mockScreenReader }));
 // Whether the install check has answered.
 let mockSettled = true;
+let mockOffline = false;
 jest.mock("@/hooks/useEngineData", () => ({
   useEngineData: () => ({
     state: mockState,
     settled: mockSettled,
     sizeBytes: 40 * 1024 * 1024,
     spendsMobileData: true,
-    offline: false,
+    offline: mockOffline,
     resumesOnline: false,
     download: jest.fn(),
     pause: jest.fn(),
@@ -238,26 +250,34 @@ jest.mock("@/hooks/useEngineData", () => ({
   }),
 }));
 
-const onPageChange = jest.fn();
+// The tab's write: the stored page, with the engine page when given.
+const onPageChange = jest.fn((page: number, enginePage?: number, arrival?: PageArrival) =>
+  useQuranStore.getState().setCurrentPage(page, enginePage, arrival)
+);
 const onTap = jest.fn();
+// The edition the tab reads, as the reader drawn with it.
+const inEdition = (version: MushafVersion) => useQuranStore.setState({ currentVersion: version });
 
 const readerAt = (
   page: number,
   enabled: boolean,
   version: MushafVersion,
   legacyInstalled: boolean
-) => (
-  <EngineReader
-    enabled={enabled}
-    currentPage={page}
-    version={version}
-    fontSize={24}
-    legacyInstalled={legacyInstalled}
-    onPageChange={onPageChange}
-    onTap={onTap}>
-    <Text>{"today's reader"}</Text>
-  </EngineReader>
-);
+) => {
+  inEdition(version);
+  return (
+    <EngineReader
+      enabled={enabled}
+      currentPage={page}
+      version={version}
+      fontSize={24}
+      legacyInstalled={legacyInstalled}
+      onPageChange={onPageChange}
+      onTap={onTap}>
+      <Text>{"today's reader"}</Text>
+    </EngineReader>
+  );
+};
 
 const PHONE = { width: 430, height: 839 };
 
@@ -301,11 +321,15 @@ beforeEach(() => {
     readerMode: ReaderViewMode.MADINAH,
     scrollDirection: ScrollDirection.HORIZONTAL,
     quranThemeOverride: false,
+    enginePlace: null,
+    turnedTo: null,
+    pendingAyah: null,
   });
   mockGoToPage = 121;
   mockScreenReader = false;
   mockState.status = DownloadStatus.IDLE;
   mockSettled = true;
+  mockOffline = false;
   onPageChange.mockClear();
   onTap.mockClear();
 });
@@ -353,9 +377,28 @@ describe("EngineReader", () => {
   });
 
   it("reads the page as text, and says so, when no pages are on the phone", async () => {
-    await renderReader(true, MushafVersion.V1, true);
+    await renderReader(true, MushafVersion.V1, false);
     expect(screen.getByText("text 7")).toBeTruthy();
     expect(screen.getByText(i18n.t("quran.engine.notDownloaded"))).toBeTruthy();
+  });
+
+  // The first start after the update, offline, before the data is in.
+  it.each([MushafVersion.V1, MushafVersion.V2, MushafVersion.V4])(
+    "opens a %s reader's own pages offline until the data is in",
+    async (version) => {
+      mockOffline = true;
+      await renderReader(true, version, true);
+      expect(screen.getByText("today's reader")).toBeTruthy();
+      expect(screen.getByText(i18n.t("quran.engine.needsConnection"))).toBeTruthy();
+    }
+  );
+
+  it("reads text offline with nothing on the phone, and says what is missing", async () => {
+    mockOffline = true;
+    await renderReader(true, MushafVersion.V4, false);
+    expect(screen.getByText("text 7")).toBeTruthy();
+    expect(screen.getByText(i18n.t("quran.engine.notDownloaded"))).toBeTruthy();
+    expect(screen.getByText(i18n.t("quran.engine.needsConnection"))).toBeTruthy();
   });
 
   it("draws engine pages once the data is in", async () => {
@@ -384,7 +427,46 @@ describe("EngineReader", () => {
     expect(pageInHand()).toBe("file:///v1/300.qvp");
   });
 
-  it("saves a V1 page that opens where the reader turned to", async () => {
+  it("reopens on the engine page it wrote while its stored page stands", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    // V1 page 121 opens on engine page 120 unless the engine wrote 121 there.
+    useQuranStore.setState({ enginePlace: { page: 121, stored: 121, version: MushafVersion.V1 } });
+    try {
+      await renderLaidOut(readerAt(121, true, MushafVersion.V1, true));
+      expect(pageInHand()).toBe("file:///v1/121.qvp");
+      await screen.rerender(readerAt(122, true, MushafVersion.V1, true));
+      expect(pageInHand()).toBe("file:///v1/121.qvp");
+      await screen.rerender(readerAt(123, true, MushafVersion.V1, true));
+      expect(pageInHand()).toBe("file:///v1/122.qvp");
+    } finally {
+      useQuranStore.setState({ enginePlace: null });
+    }
+  });
+
+  // A reminder from a cold start jumps to 5:80 before the index is read; it is
+  // printed on engine page 121, while V1 page 121 begins on 120.
+  it("opens a jump made before the index on the page that prints its ayah", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    useQuranStore.setState({ pendingAyah: { surah: 5, ayah: 80, page: 121 } });
+    await renderLaidOut(readerAt(121, true, MushafVersion.V1, true));
+    expect(pageInHand()).toBe("file:///v1/121.qvp");
+    expect(onPageChange).toHaveBeenLastCalledWith(121, 121);
+  });
+
+  // Search's 5:77 is on V1 page 121, printed on engine page 120.
+  it("opens an outside arrival at the page it turned to where that page begins", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    await renderLaidOut(readerAt(121, true, MushafVersion.V1, true));
+    await act(() => screen.getByTestId("qvp-page-view").props.onSwipe({ pages: 1 }));
+    await screen.rerender(readerAt(121, true, MushafVersion.V1, true));
+    expect(pageInHand()).toBe("file:///v1/121.qvp");
+
+    await act(() => useQuranStore.getState().setCurrentPage(121));
+    await screen.rerender(readerAt(121, true, MushafVersion.V1, true));
+    expect(pageInHand()).toBe("file:///v1/120.qvp");
+  });
+
+  it("saves the V1 page that prints the top of the page turned to", async () => {
     mockState.status = DownloadStatus.COMPLETE;
     // V1 page 121 opens on engine page 120.
     await renderLaidOut(readerAt(121, true, MushafVersion.V1, true));
@@ -392,7 +474,7 @@ describe("EngineReader", () => {
 
     const view = screen.getByTestId("qvp-page-view");
     await act(() => view.props.onSwipe({ pages: 1 }));
-    expect(onPageChange).toHaveBeenCalledWith(122);
+    expect(onPageChange).toHaveBeenCalledWith(121, 121, PAGE_ARRIVAL.TURN);
     // The tab saves the place and renders the reader with it.
     await screen.rerender(readerAt(122, true, MushafVersion.V1, true));
     expect(pageInHand()).toBe("file:///v1/121.qvp");
@@ -408,11 +490,11 @@ describe("EngineReader", () => {
   });
 
   it("turns a text page by swipe and opens the controls by tap", async () => {
-    await renderReader(true, MushafVersion.V1, true);
+    await renderReader(true, MushafVersion.V1, false);
     await swipe(ENGINE_TEXT_GESTURE.NEXT);
-    expect(onPageChange).toHaveBeenLastCalledWith(8);
+    expect(onPageChange).toHaveBeenLastCalledWith(8, undefined, PAGE_ARRIVAL.TURN);
     await swipe(ENGINE_TEXT_GESTURE.PREVIOUS);
-    expect(onPageChange).toHaveBeenLastCalledWith(6);
+    expect(onPageChange).toHaveBeenLastCalledWith(6, undefined, PAGE_ARRIVAL.TURN);
     await swipe(ENGINE_TEXT_GESTURE.TAP);
     expect(onTap).toHaveBeenCalled();
   });
@@ -422,19 +504,22 @@ describe("EngineReader", () => {
     version: MushafVersion,
     onViewPendingChange?: (pending: boolean | null) => void,
     openPlayer?: () => boolean
-  ) => (
-    <EngineReader
-      enabled
-      currentPage={page}
-      version={version}
-      fontSize={24}
-      legacyInstalled
-      onPageChange={onPageChange}
-      onTap={onTap}
-      chrome={{ onBack: jest.fn(), tray: {}, onViewPendingChange, openPlayer }}>
-      <Text>{"today's reader"}</Text>
-    </EngineReader>
-  );
+  ) => {
+    inEdition(version);
+    return (
+      <EngineReader
+        enabled
+        currentPage={page}
+        version={version}
+        fontSize={24}
+        legacyInstalled
+        onPageChange={onPageChange}
+        onTap={onTap}
+        chrome={{ onBack: jest.fn(), tray: {}, onViewPendingChange, openPlayer }}>
+        <Text>{"today's reader"}</Text>
+      </EngineReader>
+    );
+  };
 
   // What the body hands the player's rows, as the last render left it.
   const handed: { current: ReaderListening | null } = { current: null };
@@ -926,12 +1011,12 @@ describe("EngineReader", () => {
         { state: State.END, x: 260, y: 20 },
       ])
     );
-    expect(onPageChange).toHaveBeenLastCalledWith(47);
+    expect(onPageChange).toHaveBeenLastCalledWith(47, 47, PAGE_ARRIVAL.TURN);
     await screen.rerender(chromeReaderAt(47, MushafVersion.V4));
 
     const back = { name: i18n.t("quran.goto.back", { page: "7" }) };
     await userEvent.press(screen.getByRole("button", back));
-    expect(onPageChange).toHaveBeenLastCalledWith(7);
+    expect(onPageChange).toHaveBeenLastCalledWith(7, 7, PAGE_ARRIVAL.TURN);
     expect(screen.queryByRole("button", back)).toBeNull();
   });
 
@@ -965,7 +1050,7 @@ describe("EngineReader", () => {
         { state: State.END, x: 260, y: 20 },
       ])
     );
-    expect(onPageChange).toHaveBeenLastCalledWith(47);
+    expect(onPageChange).toHaveBeenLastCalledWith(47, 47, PAGE_ARRIVAL.TURN);
     await screen.rerender(chromeReaderAt(47, MushafVersion.V4));
     // The list opened on page 7, so its first offset is six slots.
     const slot = mockAutoScroll.mock.calls[0][0].initialOffset / 6;
@@ -1053,7 +1138,7 @@ describe("EngineReader", () => {
     await openChrome();
     await tapPage();
     await slide(1);
-    expect(onPageChange).toHaveBeenLastCalledWith(8);
+    expect(onPageChange).toHaveBeenLastCalledWith(8, 8, PAGE_ARRIVAL.TURN);
     await screen.rerender(chromeReaderAt(8, MushafVersion.V4));
     const back = { name: i18n.t("quran.goto.back", { page: "7" }) };
     expect(screen.queryByRole("button", back)).toBeNull();
@@ -1134,7 +1219,7 @@ describe("EngineReader", () => {
         playState({ surah: recited.surah, fromAyah: recited.ayah, toAyah: recited.ayah + 2 })
       )
     );
-    expect(onPageChange).toHaveBeenLastCalledWith(stored);
+    expect(onPageChange).toHaveBeenLastCalledWith(stored, 9, PAGE_ARRIVAL.TURN);
     await screen.rerender(chromeReaderAt(stored, MushafVersion.V4));
     expect(screen.queryByRole("button", toPage)).toBeNull();
     await act(async () => useQuranAudioStore.getState().resetPlayback());
@@ -1150,7 +1235,7 @@ describe("EngineReader", () => {
         playState({ surah: recited.surah, fromAyah: recited.ayah, toAyah: recited.ayah + 5 })
       )
     );
-    expect(onPageChange).toHaveBeenLastCalledWith(stored);
+    expect(onPageChange).toHaveBeenLastCalledWith(stored, 9, PAGE_ARRIVAL.TURN);
     await screen.rerender(chromeReaderAt(stored, MushafVersion.V4));
     const back = { name: i18n.t("quran.goto.backToRecitation") };
     expect(screen.queryByRole("button", back)).toBeNull();
@@ -1166,7 +1251,7 @@ describe("EngineReader", () => {
 
     await userEvent.press(screen.getByRole("button", back));
     expect(screen.queryByRole("button", back)).toBeNull();
-    expect(onPageChange).toHaveBeenLastCalledWith(stored);
+    expect(onPageChange).toHaveBeenLastCalledWith(stored, 9, PAGE_ARRIVAL.TURN);
     await act(async () => useQuranAudioStore.getState().resetPlayback());
   });
 
@@ -1189,7 +1274,7 @@ describe("EngineReader", () => {
     expect(handed.current?.surah).toBe(recited.surah);
 
     await act(async () => handed.current?.locate());
-    expect(onPageChange).toHaveBeenLastCalledWith(stored);
+    expect(onPageChange).toHaveBeenLastCalledWith(stored, 9, PAGE_ARRIVAL.TURN);
     await screen.rerender(listeningReaderAt(stored));
     expect(handed.current?.place).toBe(RecitedPlace.SHOWN);
     await act(async () => useQuranAudioStore.getState().resetPlayback());
@@ -1204,7 +1289,7 @@ describe("EngineReader", () => {
     expect(onPageChange).not.toHaveBeenCalled();
 
     await act(async () => handed.current?.locate());
-    expect(onPageChange).toHaveBeenLastCalledWith(stored);
+    expect(onPageChange).toHaveBeenLastCalledWith(stored, 9, PAGE_ARRIVAL.TURN);
     await screen.rerender(listeningReaderAt(stored));
     expect(screen.getByText(`text ${stored}`)).toBeTruthy();
     await act(async () => useQuranAudioStore.getState().resetPlayback());
@@ -1551,7 +1636,7 @@ describe("EngineReader", () => {
   it("draws the text page's download banner in the page's scheme", async () => {
     useQuranStore.setState({ quranTheme: QuranTheme.NEDAA_DARK, quranThemeOverride: true });
     const noteColor = async (phone: TestTheme) => {
-      await renderLaidOut(readerAt(7, true, MushafVersion.V1, true), phone);
+      await renderLaidOut(readerAt(7, true, MushafVersion.V1, false), phone);
       const note = screen.getByText(i18n.t("quran.engine.notDownloaded"));
       const color = StyleSheet.flatten(note.props.style).color;
       await screen.unmount();
@@ -1599,12 +1684,29 @@ describe("EngineReader", () => {
     await tapPage();
 
     await pickInGoTo();
-    expect(onPageChange).toHaveBeenCalledWith(121);
+    expect(onPageChange).toHaveBeenCalledWith(121, 120, PAGE_ARRIVAL.JUMP);
     // The tab saves the place and renders the reader with it.
     await screen.rerender(chromeReaderAt(121, MushafVersion.V1));
 
     // V1 page 121 opens on engine page 120.
     expect(pageInHand()).toBe("file:///v1/120.qvp");
+  });
+
+  // V1 page 121 opens on engine page 120; 5:80 is printed on 121.
+  it("opens Go to's saved place on the engine page that prints it", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    useQuranReaderStore.setState({ lastRead: { surah: 5, ayah: 80 } });
+    jest.spyOn(Date, "now").mockReturnValue(0);
+    await renderLaidOut(chromeReaderAt(7, MushafVersion.V1));
+    jest.mocked(Date.now).mockReturnValue(TAP_SETTLE_MS);
+    await tapPage();
+
+    const user = userEvent.setup();
+    await user.press(screen.getByHintText(i18n.t("a11y.quran.chromeTitleHint")));
+    await user.press(screen.getByText(i18n.t("quran.continue.title")));
+    expect(onPageChange).toHaveBeenLastCalledWith(121, 121, PAGE_ARRIVAL.JUMP);
+    await screen.rerender(chromeReaderAt(121, MushafVersion.V1));
+    expect(pageInHand()).toBe("file:///v1/121.qvp");
   });
 
   it("opens a page picked in Go to on its first ayah, even after a turn saved it", async () => {
@@ -1613,7 +1715,7 @@ describe("EngineReader", () => {
     // V1 page 123 opens on engine page 122; a turn to 123 saves it as 123 too.
     await renderLaidOut(chromeReaderAt(123, MushafVersion.V1));
     await act(() => screen.getByTestId("qvp-page-view").props.onSwipe({ pages: 1 }));
-    expect(onPageChange).toHaveBeenLastCalledWith(123);
+    expect(onPageChange).toHaveBeenLastCalledWith(123, 123, PAGE_ARRIVAL.TURN);
     expect(pageInHand()).toBe("file:///v1/123.qvp");
     jest.mocked(Date.now).mockReturnValue(TAP_SETTLE_MS);
     await tapPage(123);
@@ -1644,7 +1746,7 @@ describe("EngineReader", () => {
     await renderLaidOut(chromeReaderAt(7, MushafVersion.V4));
 
     await userEvent.press(screen.getByRole("button", continueTo(18, kahf)));
-    expect(onPageChange).toHaveBeenLastCalledWith(kahf);
+    expect(onPageChange).toHaveBeenLastCalledWith(kahf, kahf, PAGE_ARRIVAL.TURN);
     await screen.rerender(chromeReaderAt(kahf, MushafVersion.V4));
     expect(screen.queryByRole("button", continueTo(18, kahf))).toBeNull();
   });
@@ -1659,6 +1761,50 @@ describe("EngineReader", () => {
       expect(screen.getByRole("button", continueTo(18, kahf))).toBeOnTheScreen();
       await act(() => jest.advanceTimersByTime(BACK_PILL_MS));
       expect(screen.queryByRole("button", continueTo(18, kahf))).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  // Reads the text page in the Mushaf's edition, offer and all.
+  it("offers no saved place after a swipe of the text page", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    useQuranStore.setState({ readerMode: ReaderViewMode.TEXT });
+    useQuranReaderStore.setState({ lastRead: { surah: 18, ayah: 1 } });
+    const offered = continueTo(18, getEnginePageIndex().pageOf(18, 1)!);
+    jest.useFakeTimers();
+    try {
+      await renderLaidOut(chromeReaderAt(7, MushafVersion.V4));
+      expect(screen.getByRole("button", offered)).toBeOnTheScreen();
+      await act(() => jest.advanceTimersByTime(BACK_PILL_MS));
+
+      await swipe(ENGINE_TEXT_GESTURE.NEXT);
+      expect(onPageChange).toHaveBeenLastCalledWith(8, undefined, PAGE_ARRIVAL.TURN);
+      await screen.rerender(chromeReaderAt(8, MushafVersion.V4));
+      expect(screen.queryByRole("button", offered)).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  // A turn's store write may render before anything else the turn sets.
+  it("tells the reader's own turn from a jump by the store's write alone", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    useQuranReaderStore.setState({ lastRead: { surah: 18, ayah: 1 } });
+    const offered = continueTo(18, getEnginePageIndex().pageOf(18, 1)!);
+    jest.useFakeTimers();
+    try {
+      await renderLaidOut(chromeReaderAt(7, MushafVersion.V4));
+      await act(() => jest.advanceTimersByTime(BACK_PILL_MS));
+      const { setCurrentPage } = useQuranStore.getState();
+
+      await act(() => setCurrentPage(8, 8, PAGE_ARRIVAL.TURN));
+      await screen.rerender(chromeReaderAt(8, MushafVersion.V4));
+      expect(screen.queryByRole("button", offered)).toBeNull();
+
+      await act(() => setCurrentPage(40, 40));
+      await screen.rerender(chromeReaderAt(40, MushafVersion.V4));
+      expect(screen.getByRole("button", offered)).toBeOnTheScreen();
     } finally {
       jest.useRealTimers();
     }
@@ -1682,7 +1828,7 @@ describe("EngineReader", () => {
       expect(savedPage()).toBe(47);
 
       await act(() => screen.getByTestId("qvp-page-view").props.onSwipe({ pages: 1 }));
-      expect(onPageChange).toHaveBeenLastCalledWith(48);
+      expect(onPageChange).toHaveBeenLastCalledWith(48, 48, PAGE_ARRIVAL.TURN);
       await screen.rerender(chromeReaderAt(48, MushafVersion.V4));
       expect(screen.queryByRole("button", back)).toBeNull();
       expect(
@@ -1709,7 +1855,7 @@ describe("EngineReader", () => {
       expect(screen.getByRole("button", back)).toBeOnTheScreen();
 
       await slide(1);
-      expect(onPageChange).toHaveBeenLastCalledWith(48);
+      expect(onPageChange).toHaveBeenLastCalledWith(48, 48, PAGE_ARRIVAL.TURN);
       await screen.rerender(chromeReaderAt(48, MushafVersion.V4));
       expect(screen.queryByRole("button", back)).toBeNull();
       expect(screen.queryByRole("button", offered)).toBeNull();
@@ -1731,7 +1877,7 @@ describe("EngineReader", () => {
       const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
       await user.press(screen.getByHintText(i18n.t("a11y.quran.chromeTitleHint")));
       await user.press(screen.getByRole("button", { name: "go to page" }));
-      expect(onPageChange).toHaveBeenLastCalledWith(121);
+      expect(onPageChange).toHaveBeenLastCalledWith(121, 121, PAGE_ARRIVAL.JUMP);
       await screen.rerender(chromeReaderAt(121, MushafVersion.V4));
       jest.mocked(onPageChange).mockClear();
 
@@ -1739,7 +1885,7 @@ describe("EngineReader", () => {
       expect(savedPage()).toBe(121);
 
       await user.press(screen.getByRole("button", continueTo(18, kahfPage)));
-      expect(onPageChange).toHaveBeenLastCalledWith(kahfPage);
+      expect(onPageChange).toHaveBeenLastCalledWith(kahfPage, kahfPage, PAGE_ARRIVAL.TURN);
     } finally {
       jest.useRealTimers();
     }
@@ -1767,6 +1913,17 @@ describe("EngineReader", () => {
 
     await renderLaidOut(chromeReaderAt(7, MushafVersion.V1));
     expect(screen.queryByText(title)).toBeNull();
+  });
+
+  // A new install, a text reader and one who deleted every edition read V1
+  // by default, on quran.db's pages: no 1405 pages to tell them of.
+  it("tells a V1 reader without V1's pages nothing about the 1405 pages", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    await renderLaidOut(
+      cloneElement(chromeReaderAt(7, MushafVersion.V1), { legacyInstalled: false })
+    );
+    expect(screen.queryByText(i18n.t("quran.note1405.title"))).toBeNull();
+    expect(useQuranReaderStore.getState().note1405Seen).toBe(false);
   });
 
   it("tells V4 readers nothing about the 1405 pages", async () => {
@@ -1822,7 +1979,7 @@ describe("EngineReader", () => {
       (n) => typeof n.type === "string" && n.props.nativeID === pageA11yId(7, PAGE_A11Y_PART.TURNER)
     );
     await fireEvent(turner, "accessibilityAction", { nativeEvent: { actionName: "increment" } });
-    expect(onPageChange).toHaveBeenLastCalledWith(8);
+    expect(onPageChange).toHaveBeenLastCalledWith(8, 8, PAGE_ARRIVAL.TURN);
     await screen.rerender(chromeReaderAt(8, MushafVersion.V4));
     expect(mockJumpTo).toHaveBeenLastCalledWith((mockLive.start / 6) * 7);
     expect(said()).toEqual([pageSaid(8)]);
@@ -1839,7 +1996,7 @@ describe("EngineReader", () => {
     await longPressPage(7);
     await screen.findByRole("button", { name: i18n.t("quran.listen.playAyah") });
     await act(async () => mockSheetGoTo?.(9));
-    expect(onPageChange).toHaveBeenLastCalledWith(9);
+    expect(onPageChange).toHaveBeenLastCalledWith(9, 9, PAGE_ARRIVAL.TURN);
     await screen.rerender(chromeReaderAt(9, MushafVersion.V4));
     expect(screen.queryByRole("button", offered)).toBeNull();
   });
@@ -1906,11 +2063,11 @@ describe("EngineReader", () => {
       await openColumn();
       await act(async () => mockMoving.set(true));
       const { recited, stored } = await recitePage9();
-      expect(onPageChange).not.toHaveBeenCalledWith(stored);
+      expect(onPageChange).not.toHaveBeenCalledWith(stored, stored, PAGE_ARRIVAL.TURN);
       await coastTo(8);
 
       await userEvent.press(screen.getByRole("button", back));
-      expect(onPageChange).toHaveBeenLastCalledWith(stored);
+      expect(onPageChange).toHaveBeenLastCalledWith(stored, stored, PAGE_ARRIVAL.TURN);
       await screen.rerender(chromeReaderAt(stored, MushafVersion.V4));
       expect(mockJumpTo).toHaveBeenLastCalledWith((mockLive.start / 6) * (stored - 1));
       expect(screen.queryByRole("button", back)).toBeNull();
@@ -1941,7 +2098,7 @@ describe("EngineReader", () => {
       (n) => typeof n.type === "string" && n.props.nativeID === pageA11yId(7, PAGE_A11Y_PART.TURNER)
     );
     await fireEvent(turner, "accessibilityAction", { nativeEvent: { actionName: "increment" } });
-    expect(onPageChange).toHaveBeenLastCalledWith(8);
+    expect(onPageChange).toHaveBeenLastCalledWith(8, 8, PAGE_ARRIVAL.TURN);
     await screen.rerender(chromeReaderAt(8, MushafVersion.V4));
     expect(said()).toEqual([pageSaid(8)]);
   });

@@ -90,17 +90,17 @@ describe("the 2.x place on engine pages", () => {
 });
 
 describe("the 1405 note", () => {
-  it("shows to a V1 reader who has not seen it", () => {
-    expect(shows1405Note({ version: MushafVersion.V1, seen: false })).toBe(true);
+  it("shows to a reader of V1's pages who has not seen it", () => {
+    expect(shows1405Note({ readV1Pages: true, seen: false })).toBe(true);
   });
 
   it("does not show again once seen", () => {
-    expect(shows1405Note({ version: MushafVersion.V1, seen: true })).toBe(false);
+    expect(shows1405Note({ readV1Pages: true, seen: true })).toBe(false);
   });
 
-  it("never shows to V2 or V4 readers", () => {
-    expect(shows1405Note({ version: MushafVersion.V2, seen: false })).toBe(false);
-    expect(shows1405Note({ version: MushafVersion.V4, seen: false })).toBe(false);
+  // V2, V4, and a default V1 with no pages on the phone (quran.db's).
+  it("never shows to a reader who has not read V1's pages", () => {
+    expect(shows1405Note({ readV1Pages: false, seen: false })).toBe(false);
   });
 });
 
@@ -128,7 +128,7 @@ describe("the reading place in the reader store", () => {
     expect(memoryKv.get(QURAN_STORE_KEY)).toBe(QURAN_2X);
     expect(JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY) ?? "null")).toMatchObject({
       state: { lastRead: { surah: 5, ayah: 77 } },
-      version: 2,
+      version: 3,
     });
   });
 

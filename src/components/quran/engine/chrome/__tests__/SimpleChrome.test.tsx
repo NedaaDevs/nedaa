@@ -172,7 +172,7 @@ describe("SimpleChrome", () => {
     await user().press(screen.getByRole("button", { name: titleName() }));
     await user().press(screen.getByRole("button", { name: "surah 3" }));
 
-    expect(onGoTo).toHaveBeenCalledWith(50);
+    expect(onGoTo).toHaveBeenCalledWith(50, undefined);
   });
 
   it("reads the top bar, then the page, then the large buttons", async () => {

@@ -16,10 +16,11 @@ import { localizedSurahName } from "@/utils/surahName";
 import { formatNumberToLocale } from "@/utils/number";
 import RibbonGlyph from "@/components/quran/RibbonGlyph";
 import { touchFloor } from "@/components/ui/pressable/touchPad";
+import { openAtAyah, type OpenPage } from "@/services/quran-engine/ayahJump";
 
 // The 4 ribbon slots and where each currently sits; tap an in-use one to jump, or
 // the pencil to rename it (a custom name like "Revision" follows the ribbon).
-export const BookmarksTab = ({ onNavigate }: { onNavigate: (page: number) => void }) => {
+export const BookmarksTab = ({ onNavigate }: { onNavigate: OpenPage }) => {
   const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
   const chrome = useQuranChromeColors();
@@ -97,7 +98,7 @@ export const BookmarksTab = ({ onNavigate }: { onNavigate: (page: number) => voi
               <>
                 <Pressable
                   disabled={!at}
-                  onPress={() => at && onNavigate(at.page)}
+                  onPress={() => at && openAtAyah(onNavigate, at)}
                   accessibilityRole="button"
                   accessibilityState={{ disabled: !at }}
                   accessibilityLabel={

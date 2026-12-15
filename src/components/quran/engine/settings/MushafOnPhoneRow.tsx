@@ -11,6 +11,9 @@ import { formatFileSizeLocale, formatNumberToLocale } from "@/utils/number";
 
 const MB = 1024 * 1024;
 
+// Nothing is under way, so nothing carries on once back online.
+const STARTS_ON_TAP: readonly DownloadStatus[] = [DownloadStatus.IDLE, DownloadStatus.ERROR];
+
 type MushafOnPhoneRowProps = {
   status: DownloadStatus;
   // 0 to 1, of the running download.
@@ -136,6 +139,11 @@ const MushafOnPhoneRow = ({
       {offline && resumesOnline ? (
         <Text size="sm" color="$muted">
           {t("quran.engine.offline")}
+        </Text>
+      ) : null}
+      {offline && STARTS_ON_TAP.includes(status) ? (
+        <Text size="sm" color="$muted">
+          {t("quran.engine.needsConnection")}
         </Text>
       ) : null}
       {body}

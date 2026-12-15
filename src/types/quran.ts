@@ -1,4 +1,5 @@
 import type { QuranAudioManifest } from "@/types/quran-audio";
+import type { PageArrival } from "@/enums/quranReader";
 import {
   MushafVersion,
   MushafImageType,
@@ -17,6 +18,7 @@ import {
   SpreadPreference,
 } from "@/enums/quran";
 import type { OrnamentPackMeta, QURAN_LIBRARY_TAB } from "@/constants/Quran";
+import type { AyahRef, EnginePlace } from "@/utils/mushafAddress";
 
 export type { DownloadPhase, DownloadStep };
 
@@ -206,6 +208,10 @@ export type QuranEngineData = {
 
 export type QuranLibraryTab = (typeof QURAN_LIBRARY_TAB)[keyof typeof QURAN_LIBRARY_TAB];
 
+// Where a jump's return pill goes: the stored page, and the engine's own
+// page on it when the engine wrote one.
+export type JumpReturn = { page: number; enginePage: number | null };
+
 export type QuranState = {
   currentPage: number;
   currentVersion: MushafVersion;
@@ -217,6 +223,11 @@ export type QuranState = {
   // hook, not `quranTheme` directly.
   quranThemeOverride: boolean;
   lastReadPage: number;
+  // The engine's own place; null until the engine turns, or once damaged.
+  enginePlace: EnginePlace | null;
+  // Not persisted: the stored page the reader turned to itself; null after
+  // any other write, so the reader tells its own turn from a jump.
+  turnedTo: number | null;
   readerMode: ReaderViewMode;
   fontSize: number;
   // Two-page spread on large landscape: AUTO lets geometry decide; ON/OFF are explicit.
@@ -249,8 +260,11 @@ export type QuranState = {
   // Transient — an ayah to briefly pulse-highlight after a search jump, so the
   // reader can spot it on the page. Cleared automatically once the pulse ends.
   flashAyah: { surah: number; ayah: number } | null;
-  // Transient — the page to return to after a mutashabihat "go to" jump.
-  jumpReturn: number | null;
+  // Transient — the place to return to after a mutashabihat "go to" jump.
+  jumpReturn: JumpReturn | null;
+  // Transient — a jump's ayah while its engine page is unknown: the engine
+  // opens where it is printed once it reads its index.
+  pendingAyah: (AyahRef & { page: number }) | null;
   // Audio read-along mode: tint the recited ayah (and, in vertical mode, follow
   // it). Opt-in, persisted so it stays on across launches.
   readAlong: boolean;
@@ -291,7 +305,8 @@ export type QuranState = {
   // Persisted — whether the first-open reader walkthrough has been seen.
   hasSeenQuranGuide: boolean;
 
-  setCurrentPage: (page: number) => void;
+  // Keeps an engine page given as the engine's place; without one, drops it.
+  setCurrentPage: (page: number, enginePage?: number, arrival?: PageArrival) => void;
   setCurrentVersion: (version: MushafVersion) => void;
   setQuranTheme: (theme: QuranThemeType) => void;
   setQuranThemeAuto: () => void;
@@ -316,7 +331,10 @@ export type QuranState = {
   setReadAlongGranularity: (granularity: ReadAlongGranularity) => void;
   setReadAlongWord: (word: QuranState["readAlongWord"]) => void;
   setReadAlongVerse: (on: boolean) => void;
-  setJumpReturn: (page: number | null) => void;
+  setJumpReturn: (place: JumpReturn | null) => void;
+  // Holds the page on screen, and the engine's own page there, as the return.
+  holdJumpReturn: () => void;
+  awaitEnginePage: (at: AyahRef & { page: number }) => void;
   setShowMutashabihatMarkers: (on: boolean) => void;
   setMutashabihatNote: (groupId: string, text: string) => void;
   setQuranGuideSeen: () => void;

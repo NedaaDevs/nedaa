@@ -115,6 +115,7 @@ export const ReaderSettingsRow = {
   ALL_SETTINGS: "allSettings",
   SIMILAR_VERSES: "similarVerses",
   LARGE_CONTROLS: "largeControls",
+  CLASSIC_READER: "classicReader",
   DEVELOPER: "developer",
 } as const;
 // eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
@@ -192,3 +193,16 @@ export const RecitationFollowLevel = {
 // eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
 export type RecitationFollowLevel =
   (typeof RecitationFollowLevel)[keyof typeof RecitationFollowLevel];
+
+/** How the reader came to a page: by its own turn, or by any other write. */
+export const PAGE_ARRIVAL = { TURN: "turn", JUMP: "jump" } as const;
+export type PageArrival = (typeof PAGE_ARRIVAL)[keyof typeof PAGE_ARRIVAL];
+
+/** Android ABIs, as the phone reports them in its supported list. */
+export const ANDROID_ABI = {
+  ARM64: "arm64-v8a",
+  ARM32: "armeabi-v7a",
+  X86_64: "x86_64",
+  X86: "x86",
+} as const;
+export type AndroidAbi = (typeof ANDROID_ABI)[keyof typeof ANDROID_ABI];

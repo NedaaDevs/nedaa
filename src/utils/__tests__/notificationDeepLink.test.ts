@@ -1,7 +1,14 @@
 import { openQuranReminderTarget } from "@/utils/notificationDeepLink";
 import { QuranContentDB } from "@/services/quran-content-db";
 import { useQuranStore } from "@/stores/quran";
+import { fixtureAtlas } from "@/test-helpers/engineAtlasMock";
+import { pageIndexFromAtlas, resolveStoredPage, type PageIndex } from "@/utils/mushafAddress";
+import { MushafVersion } from "@/enums/quran";
 
+let mockIndex: PageIndex | null = null;
+jest.mock("@/services/quran-engine/engineAtlas", () => ({
+  getEnginePageIndex: () => mockIndex,
+}));
 jest.mock("@/services/quran-content-db", () => ({
   QuranContentDB: { getSurah: jest.fn() },
 }));
@@ -19,13 +26,29 @@ describe("openQuranReminderTarget", () => {
     getSurah.mockReset();
     mockSetCurrentPage.mockReset();
     getState.mockReturnValue({ setCurrentPage: mockSetCurrentPage });
+    mockIndex = pageIndexFromAtlas(fixtureAtlas);
   });
 
   it("navigates the reader to the surah's pageStart", async () => {
     getSurah.mockResolvedValue({ number: 18, pageStart: 293 });
     await openQuranReminderTarget({ surah: 18 });
     expect(getSurah).toHaveBeenCalledWith(18);
-    expect(mockSetCurrentPage).toHaveBeenCalledWith(293);
+    expect(mockSetCurrentPage).toHaveBeenCalledWith(293, 293);
+  });
+
+  it("opens the engine on the page that prints the surah's first ayah", async () => {
+    // V1 page 534 begins on engine page 533, with the end of surah 55.
+    expect(resolveStoredPage(mockIndex!, 534, MushafVersion.V1)?.page).toBe(533);
+    getSurah.mockResolvedValue({ number: 56, pageStart: 534 });
+    await openQuranReminderTarget({ surah: 56 });
+    expect(mockSetCurrentPage).toHaveBeenCalledWith(534, 534);
+  });
+
+  it("leaves the engine page to the stored page while the engine's data is missing", async () => {
+    mockIndex = null;
+    getSurah.mockResolvedValue({ number: 56, pageStart: 534 });
+    await openQuranReminderTarget({ surah: 56 });
+    expect(mockSetCurrentPage).toHaveBeenCalledWith(534, undefined);
   });
 
   it("no-ops when surah is missing", async () => {

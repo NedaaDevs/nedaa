@@ -1,4 +1,4 @@
-import { MushafVersion } from "@/enums/quran";
+import type { MushafVersion } from "@/enums/quran";
 import { resolveStoredPage, type AyahRef, type PageIndex } from "@/utils/mushafAddress";
 
 const FIRST_AYAH: AyahRef = { surah: 1, ayah: 1 };
@@ -23,6 +23,7 @@ export const initialEngineAyah = ({
   return resolved ? { surah: resolved.surah, ayah: resolved.ayah } : FIRST_AYAH;
 };
 
-// The note on the 1405 pages, for V1 readers who have not seen it.
-export const shows1405Note = ({ version, seen }: { version: MushafVersion; seen: boolean }) =>
-  version === MushafVersion.V1 && !seen;
+// The note on the 1405 pages, for readers of V1's own pages who have not
+// seen it; a default V1 with no pages read quran.db's text pages.
+export const shows1405Note = ({ readV1Pages, seen }: { readV1Pages: boolean; seen: boolean }) =>
+  readV1Pages && !seen;

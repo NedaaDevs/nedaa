@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Platform, Pressable, type ViewInstance } from "react-native";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { Alert, BackHandler, Platform, Pressable, type ViewInstance } from "react-native";
 import { XStack, YStack } from "tamagui";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useIsFocused, useRouter } from "expo-router";
 import {
   ArrowLeft,
   ArrowRight,
@@ -20,9 +20,12 @@ import { Text } from "@/components/ui/text";
 import { ScreenStatusBar } from "@/components/ui/screen-status-bar";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
+import { usePersistHydrated } from "@/hooks/usePersistHydrated";
+import { canRunEngine, useEngineOn } from "@/services/quran-engine/engineSupport";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { QURAN_PLAYER_STATE } from "@/types/quran-audio";
 import { QuranContentDB } from "@/services/quran-content-db";
+import { openAtAyah } from "@/services/quran-engine/ayahJump";
 import { localizedSurahName } from "@/utils/surahName";
 import { useRTL } from "@/contexts/RTLContext";
 import { useResolvedQuranTheme, usePrefersDarkReader } from "@/hooks/useResolvedQuranTheme";
@@ -97,6 +100,7 @@ const QuranScreen = () => {
     fontSize,
     jumpReturn,
     setJumpReturn,
+    holdJumpReturn,
     setFlashAyah,
     setCurrentPage,
     setOnboardingComplete,
@@ -119,9 +123,11 @@ const QuranScreen = () => {
   // owns background playback.
   useStopReaderAudioOnLeave();
   const quranTheme = useResolvedQuranTheme();
-  const engineEnabled = useQuranReaderStore((state) => state.engineEnabled);
+  const setEngineEnabled = useQuranReaderStore((state) => state.setEngineEnabled);
+  // The reader's choice loads late and defaults to on; the reader waits for it.
+  const choiceLoaded = usePersistHydrated(useQuranReaderStore.persist);
   const largeReaderControls = useLargeReaderControls();
-  const engineActive = __DEV__ && engineEnabled;
+  const engineActive = useEngineOn();
   // The paper on screen: the engine's while it paints, else today's. The
   // status bar, the screen behind, the sheets and the bar overlays follow it.
   const [enginePaper, setEnginePaper] = useState<QuranThemeType | null>(null);
@@ -191,11 +197,15 @@ const QuranScreen = () => {
   const inDownloadFlow = !!selectedVersion && downloadFlowVersion === selectedVersion;
   // The immersive reader is the visible surface only when no chrome screen wins
   // (mirrors the render branches below). Drives the status-bar safe-area theme.
+  // The new reader brings its own pages, so it skips the edition screens.
   const showReader =
-    onboardingComplete &&
-    !showVersionPicker &&
-    !inDownloadFlow &&
-    !(selectedVersion && needsMushaf);
+    choiceLoaded &&
+    (engineActive ||
+      (onboardingComplete &&
+        !showVersionPicker &&
+        !inDownloadFlow &&
+        !(selectedVersion && needsMushaf)));
+  const legacyInstalled = versionDownloads[currentVersion]?.status === DownloadStatus.COMPLETE;
 
   useEffect(() => {
     setReaderActive(showReader);
@@ -222,15 +232,21 @@ const QuranScreen = () => {
     return () => clearTimeout(id);
   }, [jumpReturn, setJumpReturn]);
 
+  // Today's reader reports the page it opens on; only a new page is a turn,
+  // so merely opening it keeps the engine's place.
+  const classicTurn = (page: number) => {
+    if (page !== useQuranStore.getState().currentPage) setCurrentPage(page);
+  };
+
   // Mutashabihat "go to": close the action sheet and jump the reader to the picked verse.
   const subGoTo = useCallback(
     (surah: number, ayah: number, page: number) => {
       setActionAyah(null);
-      setJumpReturn(currentPage);
-      setCurrentPage(page);
+      holdJumpReturn();
+      openAtAyah(setCurrentPage, { surah, ayah, page });
       setFlashAyah({ surah, ayah });
     },
-    [currentPage, setJumpReturn, setCurrentPage, setFlashAyah]
+    [holdJumpReturn, setCurrentPage, setFlashAyah]
   );
 
   // Jump the reader to the verse the player is currently reciting.
@@ -240,12 +256,12 @@ const QuranScreen = () => {
     QuranContentDB.getAyahMetadata(playingSurah, ayah)
       .then((meta) => {
         if (!meta) return;
-        setJumpReturn(currentPage);
-        setCurrentPage(meta.page);
+        holdJumpReturn();
+        openAtAyah(setCurrentPage, { surah: playingSurah, ayah, page: meta.page });
         setFlashAyah({ surah: playingSurah, ayah });
       })
       .catch(() => {});
-  }, [playingSurah, playingAyah, currentPage, setJumpReturn, setCurrentPage, setFlashAyah]);
+  }, [playingSurah, playingAyah, holdJumpReturn, setCurrentPage, setFlashAyah]);
 
   useEffect(() => {
     if (screenshotSeed) setCurrentPage(screenshotSeed.page);
@@ -253,10 +269,10 @@ const QuranScreen = () => {
 
   // Ensure the edition's ayah-marker frames are installed (covers editions added
   // before the ornament pack shipped). Idempotent + tiny (~20KB); no-ops once on
-  // disk. New downloads already include markers via the edition download.
+  // disk. Only an edition on the phone gets them.
   useEffect(() => {
-    if (showReader) QuranDownload.ensureOrnamentsInstalled(currentVersion);
-  }, [showReader, currentVersion]);
+    if (showReader && legacyInstalled) QuranDownload.ensureOrnamentsInstalled(currentVersion);
+  }, [showReader, legacyInstalled, currentVersion]);
 
   // First time the reader is shown, run the gesture walkthrough.
   useEffect(() => {
@@ -325,25 +341,59 @@ const QuranScreen = () => {
     else router.replace("/(tabs)");
   }, [router]);
 
+  // The Classic reader's way in (its edition picker and its download screen):
+  // Back returns to the new reader where the phone runs it.
+  const classicBack = canRunEngine() ? () => setEngineEnabled(true) : handleExitQuran;
+  const downloading =
+    downloadStatus === DownloadStatus.DOWNLOADING || downloadStatus === DownloadStatus.PAUSED;
+  const onClassicWayIn =
+    choiceLoaded &&
+    !engineActive &&
+    (!onboardingComplete ||
+      (!showVersionPicker && !!selectedVersion && (inDownloadFlow || downloading || needsMushaf)));
+  const focused = useIsFocused();
+  const backsToEngine = focused && onClassicWayIn && canRunEngine();
+  const takeBack = useEffectEvent(() => setEngineEnabled(true));
+  useEffect(() => {
+    if (!backsToEngine) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      takeBack();
+      return true;
+    });
+    return () => sub.remove();
+  }, [backsToEngine]);
+
   const handleDownloadMore = useCallback(() => {
     setShowSettings(false);
     setShowVersionPicker(true);
   }, []);
 
-  // Route: onboarding → progress → reader
-  if (!onboardingComplete) {
+  // Until the reader's choice loads, the page ground alone: no reader of
+  // either kind shows first.
+  if (!choiceLoaded) {
+    return (
+      <YStack
+        flex={1}
+        testID={QURAN_SCREEN_ID}
+        style={{ backgroundColor: pageColors.background }}
+      />
+    );
+  }
+
+  // Route: onboarding → progress → reader; the new reader skips to the reader.
+  if (!engineActive && !onboardingComplete) {
     return (
       <VersionSelectionScreen
         onSelectVersion={handleSelectVersion}
         onSelectTextMode={handleSelectTextMode}
-        onBack={handleExitQuran}
+        onBack={classicBack}
       />
     );
   }
 
   // "Download more" version picker — selecting an edition switches to it and
   // shows its download progress screen (or opens it if already installed).
-  if (showVersionPicker) {
+  if (!engineActive && showVersionPicker) {
     return (
       <VersionSelectionScreen
         onSelectVersion={(manifest) => {
@@ -363,19 +413,14 @@ const QuranScreen = () => {
   // of the selected edition (so it survives a remount that drops the ephemeral
   // flow flag), and kept up through completion via the flow so the user can tap
   // "Start reading".
-  if (
-    selectedVersion &&
-    (inDownloadFlow ||
-      downloadStatus === DownloadStatus.DOWNLOADING ||
-      downloadStatus === DownloadStatus.PAUSED)
-  ) {
+  if (!engineActive && selectedVersion && (inDownloadFlow || downloading)) {
     return (
       <DownloadProgressScreen
         version={selectedVersion}
         versionName={t(`quran.version.${selectedVersion}`)}
         onStartReading={handleStartReading}
         onCancel={handleCancelDownload}
-        onBack={handleExitQuran}
+        onBack={classicBack}
       />
     );
   }
@@ -383,12 +428,12 @@ const QuranScreen = () => {
   // Selected version isn't on disk and no download is running (interrupted,
   // errored, or cleared on a previous launch) → picker, so the user can choose
   // or re-download instead of being trapped on a frozen progress screen.
-  if (selectedVersion && needsMushaf) {
+  if (!engineActive && selectedVersion && needsMushaf) {
     return (
       <VersionSelectionScreen
         onSelectVersion={handleSelectVersion}
         onSelectTextMode={handleSelectTextMode}
-        onBack={handleExitQuran}
+        onBack={classicBack}
       />
     );
   }
@@ -403,9 +448,9 @@ const QuranScreen = () => {
   // Offer the dark page bundle only while reading a colored edition in dark
   // mode without it — and only until downloaded or dismissed (persisted).
   const darkStatus = versionDownloads[currentVersion]?.dark?.status;
-  // Only today's image pages draw the bundle; the engine's paper means its own.
+  // Only the Classic reader's image pages draw the bundle.
   const showDarkOffer =
-    enginePaper === null &&
+    !engineActive &&
     isColoredVersion(currentVersion) &&
     prefersDark &&
     darkStatus !== DownloadStatus.COMPLETE &&
@@ -437,7 +482,7 @@ const QuranScreen = () => {
             currentPage={currentPage}
             version={currentVersion}
             fontSize={fontSize}
-            legacyInstalled={versionDownloads[currentVersion]?.status === DownloadStatus.COMPLETE}
+            legacyInstalled={legacyInstalled}
             onPageChange={setCurrentPage}
             onTap={() => setShowOverlay((prev) => !prev)}
             chrome={{
@@ -488,9 +533,10 @@ const QuranScreen = () => {
               currentPage={currentPage}
               version={currentVersion}
               quranTheme={quranTheme}
-              readerMode={readerMode}
+              // In the new reader's place, Classic reads text: no edition.
+              readerMode={engineActive && !legacyInstalled ? ReaderViewMode.TEXT : readerMode}
               fontSize={fontSize}
-              onPageChange={setCurrentPage}
+              onPageChange={classicTurn}
               onFontSizeChange={setFontSize}
               onTap={() => setShowOverlay((prev) => !prev)}
               onAyahLongPress={(surah, ayah) => {
@@ -696,7 +742,9 @@ const QuranScreen = () => {
                   <ReaderBarButton
                     onPress={() => {
                       setShowOverlay(false);
-                      setShowSettings(true);
+                      // Over stand-in pages the new reader's settings open.
+                      if (engineActive) setShowEngineSettings(true);
+                      else setShowSettings(true);
                     }}
                     label={t("quran.settings.title")}>
                     <ReaderIcon
@@ -777,7 +825,7 @@ const QuranScreen = () => {
           {showSettings && (
             <QuranSettingsSheet
               onClose={() => setShowSettings(false)}
-              onDownloadMore={handleDownloadMore}
+              onDownloadMore={engineActive ? undefined : handleDownloadMore}
             />
           )}
 
@@ -785,7 +833,7 @@ const QuranScreen = () => {
           {jumpReturn !== null && (
             <Pressable
               onPress={() => {
-                setCurrentPage(jumpReturn);
+                setCurrentPage(jumpReturn.page, jumpReturn.enginePage ?? undefined);
                 setJumpReturn(null);
               }}
               accessibilityRole="button"

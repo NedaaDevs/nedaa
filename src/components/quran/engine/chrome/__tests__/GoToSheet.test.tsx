@@ -3,10 +3,20 @@ import type { ReactNode } from "react";
 
 import GoToSheet from "@/components/quran/engine/chrome/GoToSheet";
 import { AppMode } from "@/enums/app";
-import { QuranTheme, type QuranThemeType } from "@/enums/quran";
+import { MushafVersion, QuranTheme, type QuranThemeType } from "@/enums/quran";
+import i18n from "@/localization/i18n";
+import { useQuranStore } from "@/stores/quran";
+import { useQuranReaderStore } from "@/stores/quranReader";
 import { modalAround } from "@/test-helpers/screenReaderModal";
 import { renderWithTheme, type TestTheme } from "@/test-helpers/theme";
 
+jest.mock("@/services/quran-engine/engineAtlas", () =>
+  jest.requireActual("@/test-helpers/engineAtlasMock")
+);
+jest.mock(
+  "expo-sqlite/kv-store",
+  () => jest.requireActual("@/test-helpers/memoryKvStore").memoryKvStoreModule
+);
 jest.mock("@/components/quran/sheets/ReaderBottomSheet", () => ({
   __esModule: true,
   default: ({
@@ -28,11 +38,20 @@ jest.mock("@/app/quran-browse", () => {
   // Names the scheme it is drawn in.
   const MockScheme = () => <MockText testID="index-scheme">{useThemeName()}</MockText>;
   return {
-    BrowseIndex: ({ onNavigate }: { onNavigate: (page: number) => void }) => (
-      <MockPressable accessibilityRole="button" onPress={() => onNavigate(282)}>
-        <MockText>juz 15</MockText>
-        <MockScheme />
-      </MockPressable>
+    BrowseIndex: ({
+      onNavigate,
+      header,
+    }: {
+      onNavigate: (page: number) => void;
+      header?: ReactNode;
+    }) => (
+      <>
+        {header}
+        <MockPressable accessibilityRole="button" onPress={() => onNavigate(282)}>
+          <MockText>juz 15</MockText>
+          <MockScheme />
+        </MockPressable>
+      </>
     ),
   };
 });
@@ -50,7 +69,7 @@ describe("GoToSheet", () => {
 
     await fireEvent.press(screen.getByText("juz 15"));
 
-    expect(onJump).toHaveBeenCalledWith(282);
+    expect(onJump).toHaveBeenCalledWith(282, undefined);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
@@ -65,6 +84,23 @@ describe("GoToSheet", () => {
     );
 
     expect(screen.getByTestId("index-scheme")).toHaveTextContent(expected);
+  });
+
+  // V1 page 121 opens on engine page 120; 5:80 is printed on 121.
+  it("opens the saved place on the engine page that prints it", async () => {
+    useQuranReaderStore.setState({ lastRead: { surah: 5, ayah: 80 } });
+    useQuranStore.setState({ currentVersion: MushafVersion.V1 });
+    const onJump = jest.fn();
+    const onClose = jest.fn();
+    try {
+      await renderSheet(true, onJump, onClose);
+      await fireEvent.press(screen.getByText(i18n.t("quran.continue.title")));
+
+      expect(onJump).toHaveBeenCalledWith(121, 121);
+      expect(onClose).toHaveBeenCalledTimes(1);
+    } finally {
+      useQuranReaderStore.setState({ lastRead: null });
+    }
   });
 
   it("draws nothing while closed", async () => {

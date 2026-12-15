@@ -1,27 +1,19 @@
-import { MushafVersion } from "@/enums/quran";
 import { ReaderSurface } from "@/enums/quranReader";
 import { selectReaderSurface } from "@/utils/readerSurface";
 
-const VERSIONS = [MushafVersion.V1, MushafVersion.V2, MushafVersion.V4];
 const BOOLS = [false, true];
 
 describe("selectReaderSurface", () => {
-  it.each(VERSIONS)("chooses the reader for every combination on %s", (currentVersion) => {
+  it("chooses the reader for every combination", () => {
     for (const engineEnabled of BOOLS) {
       for (const engineInstalled of BOOLS) {
         for (const legacyInstalled of BOOLS) {
-          const surface = selectReaderSurface({
-            engineEnabled,
-            engineInstalled,
-            currentVersion,
-            legacyInstalled,
-          });
-          const imagesReader = legacyInstalled && currentVersion !== MushafVersion.V1;
+          const surface = selectReaderSurface({ engineEnabled, engineInstalled, legacyInstalled });
           const expected = !engineEnabled
             ? ReaderSurface.LEGACY
             : engineInstalled
               ? ReaderSurface.ENGINE
-              : imagesReader
+              : legacyInstalled
                 ? ReaderSurface.LEGACY
                 : ReaderSurface.ENGINE_TEXT;
           expect([engineEnabled, engineInstalled, legacyInstalled, surface]).toEqual([
@@ -35,14 +27,16 @@ describe("selectReaderSurface", () => {
     }
   });
 
-  it("keeps today's reader for everyone while the engine is off", () => {
+  // A V1 reader too: their own pages open offline until the data is in.
+  it("opens a reader's own pages while the engine data is not on the phone", () => {
     expect(
-      selectReaderSurface({
-        engineEnabled: false,
-        engineInstalled: true,
-        currentVersion: MushafVersion.V4,
-        legacyInstalled: false,
-      })
+      selectReaderSurface({ engineEnabled: true, engineInstalled: false, legacyInstalled: true })
+    ).toBe(ReaderSurface.LEGACY);
+  });
+
+  it("keeps the Classic reader for everyone while the engine is off", () => {
+    expect(
+      selectReaderSurface({ engineEnabled: false, engineInstalled: true, legacyInstalled: false })
     ).toBe(ReaderSurface.LEGACY);
   });
 });

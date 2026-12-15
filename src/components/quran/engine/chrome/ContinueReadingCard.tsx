@@ -13,13 +13,13 @@ import { useRTL } from "@/contexts/RTLContext";
 import { getEnginePageIndex } from "@/services/quran-engine/engineAtlas";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
-import { storedPageFor } from "@/utils/mushafAddress";
+import { storedPageOf } from "@/utils/mushafAddress";
 import { formatNumberToLocale } from "@/utils/number";
 import { localizedSurahName } from "@/utils/surahName";
 
 type ContinueReadingCardProps = {
-  // Opens the reader at a stored page of the reader's edition.
-  onOpen: (page: number) => void;
+  // Opens the reader at a stored page of its edition, on this engine page.
+  onOpen: (page: number, enginePage: number) => void;
 };
 
 /** The saved reading place, one tap from being read again. */
@@ -42,7 +42,7 @@ const ContinueReadingCard = ({ onOpen }: ContinueReadingCardProps) => {
     <Card.Pressable
       variant="panel"
       backgroundColor="$accentTint"
-      onPress={() => onOpen(storedPageFor(index, page, version))}
+      onPress={() => onOpen(storedPageOf(index, lastRead, version) ?? page, page)}
       accessibilityRole="button"
       accessibilityLabel={t("quran.continue.pill", words)}
       accessibilityHint={t("a11y.quran.continueReadingHint")}>

@@ -62,8 +62,8 @@ const QuranLibraryScreen = () => {
   };
   const BackIcon = isRTL ? ArrowRight : ArrowLeft;
 
-  const navigate = (page: number) => {
-    setCurrentPage(page);
+  const navigate = (page: number, enginePage?: number) => {
+    setCurrentPage(page, enginePage);
     router.back();
   };
 

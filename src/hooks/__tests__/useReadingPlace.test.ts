@@ -203,19 +203,19 @@ describe("the way back to the saved place", () => {
 
 describe("the 1405 note", () => {
   it("opens once for a V1 reader and stays closed on the next open", async () => {
-    const first = await renderHook(() => use1405Note(true, MushafVersion.V1));
+    const first = await renderHook(() => use1405Note(true, true));
     expect(first.result.current.open).toBe(true);
     expect(store.getState().note1405Seen).toBe(true);
 
     await act(() => first.result.current.close());
     expect(first.result.current.open).toBe(false);
 
-    const next = await renderHook(() => use1405Note(true, MushafVersion.V1));
+    const next = await renderHook(() => use1405Note(true, true));
     expect(next.result.current.open).toBe(false);
   });
 
   it("waits for the engine pages before it opens", async () => {
-    const hook = await renderHook((active: boolean) => use1405Note(active, MushafVersion.V1), {
+    const hook = await renderHook((active: boolean) => use1405Note(active, true), {
       initialProps: false,
     });
     expect(hook.result.current.open).toBe(false);
@@ -225,8 +225,9 @@ describe("the 1405 note", () => {
     expect(hook.result.current.open).toBe(true);
   });
 
-  it("never opens for a V4 reader", async () => {
-    const hook = await renderHook(() => use1405Note(true, MushafVersion.V4));
+  // V4, and a V1 with no pages on the phone: quran.db's pages, never 1405's.
+  it("never opens for a reader who has not read V1's pages", async () => {
+    const hook = await renderHook(() => use1405Note(true, false));
     expect(hook.result.current.open).toBe(false);
     expect(store.getState().note1405Seen).toBe(false);
   });

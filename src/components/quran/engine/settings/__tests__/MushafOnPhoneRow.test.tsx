@@ -78,6 +78,19 @@ describe("MushafOnPhoneRow", () => {
     expect(screen.getByText(t("quran.engine.offline"))).toBeTruthy();
   });
 
+  it.each([DownloadStatus.IDLE, DownloadStatus.ERROR])(
+    "asks for a connection offline before anything is on the phone (%s)",
+    async (status) => {
+      await renderRow(controls({ status, offline: true, resumesOnline: false }));
+      expect(screen.getByText(t("quran.engine.needsConnection"))).toBeTruthy();
+    }
+  );
+
+  it("asks for no connection while online", async () => {
+    await renderRow(controls({ resumesOnline: false }));
+    expect(screen.queryByText(t("quran.engine.needsConnection"))).toBeNull();
+  });
+
   it("promises nothing offline when the download waits for the reader", async () => {
     const held = { status: DownloadStatus.PAUSED, offline: true, resumesOnline: false };
     await renderRow(controls(held));

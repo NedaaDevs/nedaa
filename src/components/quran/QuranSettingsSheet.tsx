@@ -23,11 +23,13 @@ import QuickSettingsRow from "@/components/quran/settings/QuickSettingsRow";
 import MushafSection from "@/components/quran/settings/MushafSection";
 import ReaderOptionsSection from "@/components/quran/settings/ReaderOptionsSection";
 import ReaderControlsSection from "@/components/quran/settings/ReaderControlsSection";
+import { ClassicReaderSection } from "@/components/quran/engine/settings/ClassicReaderRow";
 import EngineDevSection from "@/components/quran/engine/settings/EngineDevSection";
 
 interface QuranSettingsSheetProps {
   onClose: () => void;
-  onDownloadMore: () => void;
+  /** Absent while the new reader is on: it brings its own pages. */
+  onDownloadMore?: () => void;
 }
 
 const QuranSettingsSheet = ({ onClose, onDownloadMore }: QuranSettingsSheetProps) => {
@@ -126,6 +128,7 @@ const QuranSettingsSheet = ({ onClose, onDownloadMore }: QuranSettingsSheetProps
             <MushafSection chrome={chrome} onDownloadMore={onDownloadMore} onClose={onClose} />
             <ReaderOptionsSection chrome={chrome} />
             <ReaderControlsSection chrome={chrome} />
+            <ClassicReaderSection chrome={chrome} onClose={onClose} />
             {__DEV__ ? <EngineDevSection chrome={chrome} /> : null}
           </YStack>
         </ScrollView>

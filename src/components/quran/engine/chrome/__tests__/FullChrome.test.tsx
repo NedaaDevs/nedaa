@@ -673,7 +673,7 @@ describe("FullChrome bars", () => {
     await pressTitle();
     await fireEvent.press(screen.getByText("surah 3"));
 
-    expect(onGoTo).toHaveBeenCalledWith(50);
+    expect(onGoTo).toHaveBeenCalledWith(50, undefined);
     expect(screen.queryByText("surah 3")).toBeNull();
   });
 
