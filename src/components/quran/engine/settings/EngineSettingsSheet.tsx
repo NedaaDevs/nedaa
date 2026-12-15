@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 
 import { PaperTheme } from "@/components/quran/engine/PaperTheme";
 import EngineDevSection from "@/components/quran/engine/settings/EngineDevSection";
+import MutashabihatRow from "@/components/quran/engine/settings/MutashabihatRow";
 import PageColourRow from "@/components/quran/engine/settings/PageColourRow";
 import ReaderViewRow from "@/components/quran/engine/settings/ReaderViewRow";
 import ReadingRow from "@/components/quran/engine/settings/ReadingRow";
@@ -47,6 +48,7 @@ const EngineSettingsSheet = ({ open, onClose }: EngineSettingsSheetProps) => {
           <Section title={t("quran.display.reading")}>
             <ReadingRow />
             <TajweedRow />
+            <MutashabihatRow />
           </Section>
           {__DEV__ ? <SheetDevSection onClose={onClose} /> : null}
         </VStack>

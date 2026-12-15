@@ -11,7 +11,7 @@ import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 
 import { VStack } from "@/components/ui/vstack";
-import EngineBookmarkMarks from "@/components/quran/engine/EngineBookmarkMarks";
+import EngineAyahMarks from "@/components/quran/engine/EngineAyahMarks";
 import EnginePageRunningHead from "@/components/quran/engine/EnginePageRunningHead";
 import EnginePageHolder from "@/components/quran/engine/EnginePageHolder";
 import EnginePageMarginTap, {
@@ -214,7 +214,7 @@ const EnginePage = ({
           highlights={bands}
         />
       </GestureDetector>
-      <EngineBookmarkMarks
+      <EngineAyahMarks
         viewRef={viewRef}
         page={page}
         loadedPage={loadedPage}

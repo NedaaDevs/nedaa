@@ -167,6 +167,19 @@ const ONE_RENDERER: readonly Rule[] = [
       text: "<Path d={bookmarkTabPath(bookmarkTabPlace(at))} />",
     },
   },
+  // The engine page draws the similar-verse dot with the shared renderer. The
+  // old reader's QuranPage and TextPage draw their own until that reader goes.
+  {
+    concept: "a similar-verse dot over an ayah mark on the engine page",
+    shows: /\buseEngineMutashabihat\(|\bMUTASHABIHAT_DOT\b/,
+    within: /^components\/quran\/engine\/.*\.tsx$/,
+    drawsWith: /<MutashabihatDot\b/,
+    home: "components/quran/MutashabihatDot.tsx",
+    fails: {
+      path: "components/quran/engine/Fixture.tsx",
+      text: "const similar = useEngineMutashabihat(page);",
+    },
+  },
   // The first-open card and the settings row show the engine page size alike.
   {
     concept: "the engine page size",
