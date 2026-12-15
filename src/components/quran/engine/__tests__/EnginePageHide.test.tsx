@@ -94,6 +94,18 @@ describe("EnginePage with Hide ayahs", () => {
     expect(hide.setWords).toHaveBeenCalledWith(PAGE, PAGE_WORDS);
   });
 
+  it("reports a page whose words cannot be read as empty, so the steps go on", async () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    qvpApi.words.mockRejectedValue(new Error("no words"));
+    const hide = hideWith({ cursor: { surah: 2, ayah: 300, word: 2 } });
+    await renderPage(hide);
+
+    await waitFor(() => expect(hide.setWords).toHaveBeenCalledWith(PAGE, []));
+    expect(mask()).toBeNull();
+    expect(warn).toHaveBeenCalledWith(expect.anything(), expect.stringContaining(`page ${PAGE}`));
+    warn.mockRestore();
+  });
+
   it("shows the next word on a body tap while this page hides words", async () => {
     const onTap = jest.fn();
     const hide = hideWith({ cursor: { surah: 2, ayah: 301, word: 1 } });

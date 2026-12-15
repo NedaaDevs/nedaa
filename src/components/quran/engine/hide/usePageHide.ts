@@ -39,7 +39,13 @@ export const usePageHide = ({
         setWords(list);
         report(list);
       })
-      .catch((error: unknown) => log.w("Hide", `No words on page ${page}: ${String(error)}`));
+      .catch((error: unknown) => {
+        log.w("Hide", `No words on page ${page}: ${String(error)}`);
+        if (!live) return;
+        // A page without its words draws no mask, so none of it is hidden.
+        setWords([]);
+        report([]);
+      });
     return () => {
       live = false;
     };

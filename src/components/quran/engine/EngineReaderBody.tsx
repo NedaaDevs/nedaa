@@ -273,10 +273,9 @@ const EngineReaderBody = ({
     surah: index ? (recited?.surah ?? firstAyahShown(index, page, spread)?.surah ?? null) : null,
   };
   // Hide ayahs, for this visit: Full's engine pages only.
-  const hide = useHideAyahs(shownPagesOf(page, spread));
   const simple = readerView.view === ReaderView.SIMPLE;
   const hides = surface === ReaderSurface.ENGINE && reading.readingMode !== ReadingMode.TEXT;
-  if (hide.hiding && (simple || !hides)) hide.showAll();
+  const hide = useHideAyahs(shownPagesOf(page, spread), hides && !simple);
   const toggleHide = () => {
     if (hide.hiding) return hide.showAll();
     const first = index && firstAyahShown(index, page, spread);
