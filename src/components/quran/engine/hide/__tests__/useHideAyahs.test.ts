@@ -48,6 +48,66 @@ describe("useHideAyahs", () => {
     expect(hideMask(result.current.state, left)).toEqual({ from: 1, mode: "block" });
   });
 
+  const startOn = async (result: { current: ReturnType<typeof useHideAyahs> }, ayah = 2) => {
+    await act(async () => {
+      result.current.setWords(3, left);
+      result.current.setWords(2, right);
+      result.current.start({ surah: 2, ayah });
+    });
+  };
+
+  it("stops next ayah at the end of what is in view", async () => {
+    const { result } = await render();
+    await startOn(result);
+    await act(async () => result.current.nextAyah());
+    expect(hideMask(result.current.state, left)).toEqual({ from: 0, mode: "block" });
+    expect(result.current.shownHere).toBe(false);
+
+    await act(async () => result.current.nextAyah());
+    expect(hideMask(result.current.state, left)).toBeNull();
+    expect(result.current.shownHere).toBe(true);
+    const done = result.current.state;
+    await act(async () => result.current.nextAyah());
+    expect(result.current.state).toBe(done);
+  });
+
+  it("counts nothing as shown before every page in view reports its words", async () => {
+    const { result } = await render();
+    await act(async () => {
+      result.current.setWords(2, right);
+      result.current.start({ surah: 2, ayah: 3 });
+    });
+    expect(result.current.shownHere).toBe(false);
+  });
+
+  it("forgets the pages' words on show all", async () => {
+    const { result } = await render();
+    await startOn(result, 1);
+    await act(async () => result.current.showAll());
+    await act(async () => result.current.start({ surah: 2, ayah: 1 }));
+    const started = result.current.state;
+    await act(async () => result.current.nextWord());
+    expect(result.current.state).toBe(started);
+  });
+
+  it("says what each step showed by its number, never its words", async () => {
+    const { result } = await render();
+    await startOn(result, 3);
+    expect(result.current.said).toBeNull();
+
+    await act(async () => result.current.nextWord());
+    expect(result.current.said).toBe(i18n.t("a11y.quran.hideWordShown", { word: "1", ayah: "3" }));
+    await act(async () => result.current.nextAyah());
+    expect(result.current.said).toBe(i18n.t("a11y.quran.hideAllShownHere"));
+  });
+
+  it("says which ayah next ayah showed while words stay hidden", async () => {
+    const { result } = await render();
+    await startOn(result, 1);
+    await act(async () => result.current.nextAyah());
+    expect(result.current.said).toBe(i18n.t("a11y.quran.hideAyahShown", { ayah: "1" }));
+  });
+
   it("ends on show all", async () => {
     const { result } = await render();
     await act(async () => result.current.start({ surah: 2, ayah: 1 }));

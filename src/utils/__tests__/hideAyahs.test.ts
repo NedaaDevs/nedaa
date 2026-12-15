@@ -4,6 +4,7 @@ import { engineThemeFor } from "@/utils/engineTheme";
 import {
   HIDE_ACTION,
   hiddenWordColor,
+  hiddenInView,
   hideMask,
   hideReducer,
   type PageWord,
@@ -28,6 +29,23 @@ const nextPage: PageWord[] = [
 const start = hideReducer(null, { type: HIDE_ACTION.START, from: { surah: 1, ayah: 6 } });
 const nextWord = (state: ReturnType<typeof hideReducer>) =>
   hideReducer(state, { type: HIDE_ACTION.NEXT_WORD, words });
+const nextAyah = (state: ReturnType<typeof hideReducer>, inView: readonly PageWord[] = words) =>
+  hideReducer(state, { type: HIDE_ACTION.NEXT_AYAH, words: inView });
+
+// A page that ends at 2:5, and the page after it, from 2:6.
+const endsAt5: PageWord[] = [
+  { index: 0, surah: 2, ayah: 4, word: 1 },
+  { index: 1, surah: 2, ayah: 4, word: 2 },
+  { index: 2, surah: 2, ayah: 5, word: 1 },
+  { index: 3, surah: 2, ayah: 5, word: 2 },
+];
+const from6: PageWord[] = [
+  { index: 0, surah: 2, ayah: 6, word: 1 },
+  { index: 1, surah: 2, ayah: 7, word: 1 },
+  { index: 2, surah: 2, ayah: 7, word: 2 },
+];
+const at = (surah: number, ayah: number) =>
+  hideReducer(null, { type: HIDE_ACTION.START, from: { surah, ayah } });
 
 describe("hideReducer and hideMask", () => {
   it("shows the page whole while not hiding", () => {
@@ -46,7 +64,7 @@ describe("hideReducer and hideMask", () => {
   });
 
   it("shows the rest of the ayah on next ayah", () => {
-    const state = hideReducer(nextWord(start), { type: HIDE_ACTION.NEXT_AYAH });
+    const state = nextAyah(nextWord(start));
     expect(hideMask(state, words)).toEqual({ from: 3, mode: "block" });
   });
 
@@ -65,9 +83,43 @@ describe("hideReducer and hideMask", () => {
 
   it("carries next ayah over the end of a surah", () => {
     const from7 = hideReducer(null, { type: HIDE_ACTION.START, from: { surah: 1, ayah: 7 } });
-    const state = hideReducer(from7, { type: HIDE_ACTION.NEXT_AYAH });
+    const state = nextAyah(from7, [...words, ...nextPage]);
     expect(hideMask(state, words)).toBeNull();
     expect(hideMask(state, nextPage)).toEqual({ from: 0, mode: "block" });
+  });
+
+  describe("next ayah past the end of the view", () => {
+    it("stops at the end of a single page and keeps the next page hidden", () => {
+      const shown = nextAyah(at(2, 5), endsAt5);
+      expect(hideMask(shown, endsAt5)).toBeNull();
+      expect(hiddenInView(shown, endsAt5)).toBe(false);
+
+      // More presses change nothing: the next page still starts hidden.
+      const pressedOn = nextAyah(nextAyah(nextAyah(shown, endsAt5), endsAt5), endsAt5);
+      expect(pressedOn).toBe(shown);
+      expect(hideMask(pressedOn, from6)).toEqual({ from: 0, mode: "block" });
+    });
+
+    it("crosses into the second page of a spread, and stops at its end", () => {
+      const spread = [...endsAt5, ...from6];
+      const into6 = nextAyah(at(2, 5), spread);
+      expect(hideMask(into6, endsAt5)).toBeNull();
+      expect(hideMask(into6, from6)).toEqual({ from: 0, mode: "block" });
+
+      const done = nextAyah(nextAyah(nextAyah(into6, spread), spread), spread);
+      expect(hiddenInView(done, spread)).toBe(false);
+      expect(nextAyah(done, spread)).toBe(done);
+      expect(hideMask(done, [{ index: 0, surah: 2, ayah: 8, word: 1 }])).toEqual({
+        from: 0,
+        mode: "block",
+      });
+    });
+  });
+
+  it("knows whether any word in view is still hidden", () => {
+    expect(hiddenInView(null, words)).toBe(false);
+    expect(hiddenInView(start, words)).toBe(true);
+    expect(hiddenInView(start, [])).toBe(false);
   });
 
   it("stops hiding on show all", () => {
@@ -76,7 +128,7 @@ describe("hideReducer and hideMask", () => {
 
   it("ignores next word and next ayah while not hiding", () => {
     expect(nextWord(null)).toBeNull();
-    expect(hideReducer(null, { type: HIDE_ACTION.NEXT_AYAH })).toBeNull();
+    expect(nextAyah(null)).toBeNull();
   });
 });
 

@@ -6,7 +6,8 @@ import { pageTapId } from "@/components/quran/engine/usePageTap";
 import { MushafVersion } from "@/enums/quran";
 import { EngineScheme, PageSide, PageTone } from "@/enums/quranReader";
 import { tapPagePart, touchTap } from "@/test-helpers/pageTap";
-import { qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
+import { longPressPage } from "@/test-helpers/ayahPress";
+import { engineHit, qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { readerDress } from "@/utils/engineDress";
 import { engineThemeFor } from "@/utils/engineTheme";
@@ -41,6 +42,8 @@ const PAGE_WORDS = ENGINE_WORDS.map(({ index, surah, ayah, word }) => ({
 const hideWith = (state: HideState): HideAyahs => ({
   state,
   hiding: state !== null,
+  shownHere: false,
+  said: null,
   start: jest.fn(),
   nextWord: jest.fn(),
   nextAyah: jest.fn(),
@@ -48,7 +51,7 @@ const hideWith = (state: HideState): HideAyahs => ({
   setWords: jest.fn(),
 });
 
-const renderPage = (hide: HideAyahs | null, onTap = jest.fn()) =>
+const renderPage = (hide: HideAyahs | null, onTap = jest.fn(), renderPress?: jest.Mock) =>
   renderWithTheme(
     <HideAyahsContext value={hide}>
       <EnginePage
@@ -64,6 +67,7 @@ const renderPage = (hide: HideAyahs | null, onTap = jest.fn()) =>
         fill={{ fillHeight: true }}
         side={PageSide.SINGLE}
         onTap={onTap}
+        renderPress={renderPress}
       />
     </HideAyahsContext>
   );
@@ -125,5 +129,25 @@ describe("EnginePage with Hide ayahs", () => {
     expect(mask()).toBeNull();
     expect(onTap).toHaveBeenCalledTimes(1);
     expect(hide.nextWord).not.toHaveBeenCalled();
+  });
+
+  describe("a long-press while hiding", () => {
+    const pressWith = async (word: number, wordKey: string, ayahKey: string) => {
+      const renderPress = jest.fn((_press: unknown) => null);
+      const hide = hideWith({ cursor: { surah: 2, ayah: 300, word: 2 } });
+      await renderPage(hide, jest.fn(), renderPress);
+      await waitFor(() => expect(mask()).not.toBeNull());
+      qvpApi.hitTestView.mockResolvedValue(engineHit({ word, wordKey, ayahKey }));
+      await longPressPage(PAGE);
+      return renderPress.mock.calls.at(-1)?.[0] ?? null;
+    };
+
+    it("opens nothing on a hidden word, so the sheet never shows it", async () => {
+      expect(await pressWith(1, "2:300:2", "2:300")).toBeNull();
+    });
+
+    it("opens the ayah of a word already shown", async () => {
+      expect(await pressWith(0, "2:300:1", "2:300")).toMatchObject({ surah: 2, ayah: 300 });
+    });
   });
 });

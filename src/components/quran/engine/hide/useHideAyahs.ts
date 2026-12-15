@@ -1,14 +1,26 @@
-import { createContext, useReducer, useRef } from "react";
+import { createContext, useReducer, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { MessageToast } from "@/components/feedback/MessageToast";
 import { useHideAyahsHintStore } from "@/stores/hideAyahsHint";
-import { HIDE_ACTION, hideReducer, type HideState, type PageWord } from "@/utils/hideAyahs";
+import {
+  firstHidden,
+  HIDE_ACTION,
+  hiddenInView,
+  hideReducer,
+  type HideState,
+  type PageWord,
+} from "@/utils/hideAyahs";
 import type { AyahRef } from "@/utils/mushafAddress";
+import { formatNumberToLocale } from "@/utils/number";
 
 export type HideAyahs = {
   state: HideState;
   hiding: boolean;
+  // Every word on the pages in view shows, though hiding goes on past them.
+  shownHere: boolean;
+  // What the last step showed, by number, for a screen reader; never the text.
+  said: string | null;
   start: (from: AyahRef) => void;
   nextWord: () => void;
   nextAyah: () => void;
@@ -20,13 +32,19 @@ export type HideAyahs = {
 // The reader's Hide ayahs, for its pages; none outside the engine reader.
 export const HideAyahsContext = createContext<HideAyahs | null>(null);
 
+type Step = typeof HIDE_ACTION.NEXT_WORD | typeof HIDE_ACTION.NEXT_AYAH;
+
 // Hide ayahs for this visit to the reader; `shown` are the pages in view.
 export const useHideAyahs = (shown: readonly number[]): HideAyahs => {
   const { t } = useTranslation();
   const [state, dispatch] = useReducer(hideReducer, null);
-  const words = useRef(new Map<number, readonly PageWord[]>());
+  const [words, setWordMap] = useState<ReadonlyMap<number, readonly PageWord[]>>(new Map());
+  const [said, setSaid] = useState<string | null>(null);
+  const inView = shown.flatMap((page) => words.get(page) ?? []);
+  const reported = shown.every((page) => words.has(page));
 
   const start = (from: AyahRef) => {
+    setSaid(null);
     dispatch({ type: HIDE_ACTION.START, from });
     // Shown once, and only once the stored mark says it is still owed.
     const hint = useHideAyahsHintStore;
@@ -35,19 +53,35 @@ export const useHideAyahs = (shown: readonly number[]): HideAyahs => {
     hint.getState().markHintSeen();
   };
 
+  // Takes one step and says what it showed.
+  const step = (type: Step) => {
+    const action = { type, words: inView };
+    const next = hideReducer(state, action);
+    const showing = firstHidden(state, inView);
+    if (next === state || !showing) return;
+    dispatch(action);
+    const ayah = formatNumberToLocale(String(showing.ayah));
+    if (!hiddenInView(next, inView)) setSaid(t("a11y.quran.hideAllShownHere"));
+    else if (type === HIDE_ACTION.NEXT_AYAH) setSaid(t("a11y.quran.hideAyahShown", { ayah }));
+    else
+      setSaid(
+        t("a11y.quran.hideWordShown", { ayah, word: formatNumberToLocale(String(showing.word)) })
+      );
+  };
+
   return {
     state,
     hiding: state !== null,
+    shownHere: state !== null && reported && !hiddenInView(state, inView),
+    said,
     start,
-    nextWord: () =>
-      dispatch({
-        type: HIDE_ACTION.NEXT_WORD,
-        words: shown.flatMap((page) => words.current.get(page) ?? []),
-      }),
-    nextAyah: () => dispatch({ type: HIDE_ACTION.NEXT_AYAH }),
-    showAll: () => dispatch({ type: HIDE_ACTION.SHOW_ALL }),
-    setWords: (page, list) => {
-      words.current.set(page, list);
+    nextWord: () => step(HIDE_ACTION.NEXT_WORD),
+    nextAyah: () => step(HIDE_ACTION.NEXT_AYAH),
+    showAll: () => {
+      dispatch({ type: HIDE_ACTION.SHOW_ALL });
+      setWordMap(new Map());
+      setSaid(null);
     },
+    setWords: (page, list) => setWordMap((prev) => new Map(prev).set(page, list)),
   };
 };

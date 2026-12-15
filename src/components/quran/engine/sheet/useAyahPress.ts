@@ -31,9 +31,16 @@ const decorationOf = async (api: QvpPageViewHandle, hit: Hit) => {
 };
 
 // The press under a point of the view, or null where it finds no ayah.
-const pressAt = async (api: QvpPageViewHandle, x: number, y: number): Promise<PagePress | null> => {
+const pressAt = async (
+  api: QvpPageViewHandle,
+  x: number,
+  y: number,
+  hiddenFrom: number | null
+): Promise<PagePress | null> => {
   const hit = await api.hitTestView(x, y, PRESS_HIT);
   if (!hit) return null;
+  // A hidden word stays hidden: its sheet would show it.
+  if (hiddenFrom !== null && hit.wordKey !== null && hit.word >= hiddenFrom) return null;
   // A band wins over the ayah a gap-aware hit names beside it.
   const decoration = await decorationOf(api, hit);
   if (decoration?.decoration === DECORATION.SURAH_NAME) {
@@ -59,6 +66,7 @@ export const useAyahPress = ({
   quranTheme,
   enabled,
   active = true,
+  hiddenFrom = null,
 }: {
   page: number;
   viewRef: RefObject<QvpPageViewHandle | null>;
@@ -66,6 +74,8 @@ export const useAyahPress = ({
   enabled: boolean;
   // The page in hand; a page turned away drops the press it was asked.
   active?: boolean;
+  // The page's first hidden word; a press from it on opens nothing.
+  hiddenFrom?: number | null;
 }) => {
   const { t } = useTranslation();
   // Each press is numbered: a sheet's close clears only the press it opened
@@ -80,6 +90,11 @@ export const useAyahPress = ({
   useEffect(() => {
     if (!active) latest.current++;
   }, [active]);
+  // Read when a press lands, which may come after the words it names change.
+  const hidden = useRef(hiddenFrom);
+  useEffect(() => {
+    hidden.current = hiddenFrom;
+  }, [hiddenFrom]);
 
   const gesture = useLongPressGesture({
     testID: ayahPressId(page),
@@ -90,7 +105,7 @@ export const useAyahPress = ({
       const api = viewRef.current;
       if (!api) return;
       const asked = ++latest.current;
-      pressAt(api, x, y)
+      pressAt(api, x, y, hidden.current)
         .then((found) => {
           if (found && asked === latest.current) setPress(found);
         })

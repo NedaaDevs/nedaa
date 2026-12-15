@@ -24,6 +24,8 @@ export const TRAY_PART = {
 } as const;
 
 export const TRAY_ORDER = Object.values(TrayItem);
+// Simple's tray: Hide ayahs belongs to Full only.
+export const SIMPLE_TRAY_ORDER = TRAY_ORDER.filter((item) => item !== TrayItem.HIDE);
 
 type TrayLook = { sf: SFSymbol; lucide: LucideIcon; label: string; hint?: string };
 

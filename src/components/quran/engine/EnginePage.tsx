@@ -148,7 +148,16 @@ const EnginePage = ({
     .join(". ");
   const quranTheme = legacyThemeFor({ tone, scheme });
   const opens = renderPress !== undefined;
-  const ayahPress = useAyahPress({ page, viewRef, quranTheme, enabled: opens, active });
+  const hide = usePageHide({ page, viewRef, loadedPage, loads, colors });
+  const hiddenFrom = hide.mask?.from ?? null;
+  const ayahPress = useAyahPress({
+    page,
+    viewRef,
+    quranTheme,
+    enabled: opens,
+    active,
+    hiddenFrom,
+  });
   const tajweed = useEngineTajweed({ page, viewRef, loadedPage, tone, scheme });
   const pressOpen = ayahPress.press != null;
   useEffect(() => {
@@ -163,7 +172,6 @@ const EnginePage = ({
   const recited = index && recitationBand({ playing, page, index, colour: wash, still });
   // The recitation's band sits under the pressed ayah's.
   const bands = recited ? [...ayahPress.bands, recited] : ayahPress.bands;
-  const hide = usePageHide({ page, viewRef, loadedPage, loads, colors });
   // While the page hides words, a tap on its text shows the next one.
   const bodyTap = usePageBodyTap(hide.nextWord ?? onTap);
 

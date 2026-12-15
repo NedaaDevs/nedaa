@@ -29,7 +29,7 @@ export const HIDE_ACTION = {
 export type HideAction =
   | { type: typeof HIDE_ACTION.START; from: AyahRef }
   | { type: typeof HIDE_ACTION.NEXT_WORD; words: readonly WordKey[] }
-  | { type: typeof HIDE_ACTION.NEXT_AYAH }
+  | { type: typeof HIDE_ACTION.NEXT_AYAH; words: readonly WordKey[] }
   | { type: typeof HIDE_ACTION.SHOW_ALL };
 
 // Reading order across the whole mushaf.
@@ -49,6 +49,23 @@ const nextWord = (cursor: WordKey, words: readonly WordKey[]): WordKey | null =>
   return firstFrom(words, past) ?? past;
 };
 
+// Moves the cursor to the next ayah, or just past the last word in view.
+const nextAyah = (cursor: WordKey, words: readonly WordKey[]): WordKey | null => {
+  const shown = firstFrom(words, cursor);
+  if (!shown) return null;
+  const next = { surah: shown.surah, ayah: shown.ayah + 1, word: 1 };
+  const last = words.reduce((a, b) => (compare(a, b) >= 0 ? a : b));
+  return compare(next, last) > 0 ? { ...last, word: last.word + 1 } : next;
+};
+
+// The first hidden word in view; null when none is hidden or not hiding.
+export const firstHidden = <W extends WordKey>(state: HideState, words: readonly W[]): W | null =>
+  state ? firstFrom(words, state.cursor) : null;
+
+// Whether a word in view is still hidden.
+export const hiddenInView = (state: HideState, words: readonly WordKey[]): boolean =>
+  firstHidden(state, words) !== null;
+
 export const hideReducer = (state: HideState, action: HideAction): HideState => {
   switch (action.type) {
     case HIDE_ACTION.START:
@@ -60,9 +77,11 @@ export const hideReducer = (state: HideState, action: HideAction): HideState => 
       const cursor = nextWord(state.cursor, action.words);
       return cursor ? { cursor } : state;
     }
-    case HIDE_ACTION.NEXT_AYAH:
+    case HIDE_ACTION.NEXT_AYAH: {
       if (!state) return state;
-      return { cursor: { surah: state.cursor.surah, ayah: state.cursor.ayah + 1, word: 1 } };
+      const cursor = nextAyah(state.cursor, action.words);
+      return cursor ? { cursor } : state;
+    }
   }
 };
 

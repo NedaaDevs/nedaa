@@ -817,6 +817,20 @@ describe("EngineReader", () => {
       expect(screen.getByRole("button", { name: hideName() })).not.toBeSelected();
     });
 
+    it("turns its steps off once the page shows whole, and says so", async () => {
+      const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+      await startHiding();
+      await waitFor(() => expect(mask()).not.toBeNull());
+      const step = (key: string) => screen.getByRole("button", { name: i18n.t(key) });
+
+      await userEvent.press(step("quran.hideAyahs.nextAyah"));
+
+      expect(mask()).toBeNull();
+      expect(step("quran.hideAyahs.nextWord")).toBeDisabled();
+      expect(step("quran.hideAyahs.nextAyah")).toBeDisabled();
+      expect(announce).toHaveBeenCalledWith(i18n.t("a11y.quran.hideAllShownHere"));
+    });
+
     it("is left out of the Simple view", async () => {
       useQuranReaderStore.setState({ view: ReaderView.SIMPLE });
       await openChrome();
