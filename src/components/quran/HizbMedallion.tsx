@@ -1,6 +1,12 @@
 import { Image, Text, View } from "react-native";
 
-import { OrnamentPanel, QURAN_FONT_FAMILY, quranBodyInk, toHafsDigits } from "@/constants/Quran";
+import {
+  HIZB_MEDALLION_PART,
+  OrnamentPanel,
+  QURAN_FONT_FAMILY,
+  quranBodyInk,
+  toHafsDigits,
+} from "@/constants/Quran";
 import { MushafVersion, OrnamentAsset, OrnamentCategory, QuranThemeType } from "@/enums/quran";
 import { resolveOrnamentImage } from "@/utils/quranOrnaments";
 import { rubForHizbQuarter, rubLabel, rubMarkParts } from "@/utils/juz";
@@ -100,7 +106,13 @@ const HizbMedallion = ({
       style={{ width, height }}>
       {/* The tint is baked into the art's whole silhouette, so there is no fill
           rect here. */}
-      <Image source={source} style={{ width, height }} resizeMode="contain" fadeDuration={0} />
+      <Image
+        testID={HIZB_MEDALLION_PART.ART}
+        source={source}
+        style={{ width, height }}
+        resizeMode="contain"
+        fadeDuration={0}
+      />
       <View style={panelBox}>
         {/* allowFontScaling is off because the art can't grow with the OS font
             size — the type shrinks to the panel instead. Only the quarter line

@@ -16,6 +16,7 @@ import { QURAN_STORE_KEY } from "@/constants/DB";
 import {
   DownloadStatus,
   MushafVersion,
+  OrnamentCategory,
   QuranTheme,
   ReadAlongGranularity,
   ReaderViewMode,
@@ -24,6 +25,16 @@ import {
   SpreadPreference,
 } from "@/enums/quran";
 import { QuranState, VersionDownloadState } from "@/types/quran";
+
+// One edition's style dropped from one category; every other record stays.
+const withoutResolved = (
+  resolved: QuranState["ornamentResolved"],
+  category: OrnamentCategory,
+  version: MushafVersion
+): QuranState["ornamentResolved"] => {
+  const { [version]: _gone, ...kept } = resolved[category] ?? {};
+  return { ...resolved, [category]: kept };
+};
 
 // Auto-scroll needs the continuous reader, so starting it may switch the axis.
 // The previous axis is stashed on that switch and put back on stop, leaving the
@@ -143,6 +154,10 @@ export const useQuranStore = create<QuranState>()(
             [category]: { ...prev.ornamentResolved[category], [version]: styleId },
           },
         })),
+      forgetOrnamentResolved: (category, version) =>
+        set((prev) => ({
+          ornamentResolved: withoutResolved(prev.ornamentResolved, category, version),
+        })),
       setOrnamentMeta: (category, meta) =>
         set((prev) => ({ ornamentMeta: { ...prev.ornamentMeta, [category]: meta } })),
       setCurrentPage: (page) => set({ currentPage: page, lastReadPage: page }),
@@ -219,8 +234,15 @@ export const useQuranStore = create<QuranState>()(
             ([, v]) => (v as VersionDownloadState | undefined)?.status === DownloadStatus.COMPLETE
           );
           const hasRemainingComplete = remainingComplete.length > 0;
+          // Its page holder pack goes too, so the reader draws the bundled art.
+          const ornamentResolved = withoutResolved(
+            prev.ornamentResolved,
+            OrnamentCategory.PAGE_HOLDER,
+            version
+          );
           return {
             versionDownloads: remainingDownloads,
+            ornamentResolved,
             selectedVersion: prev.selectedVersion === version ? null : prev.selectedVersion,
             // If the reader was on the deleted version, fall back to any other
             // complete one (so the reader keeps working) or to the default
