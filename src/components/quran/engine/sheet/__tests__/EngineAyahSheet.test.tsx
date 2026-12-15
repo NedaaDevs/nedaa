@@ -1,8 +1,10 @@
 import { act, fireEvent, screen, userEvent, within } from "@testing-library/react-native";
 import * as Clipboard from "expo-clipboard";
 import { AccessibilityInfo, Dimensions, Share, StyleSheet } from "react-native";
+import { getTokenValue } from "tamagui";
 
 import EngineAyahSheet from "@/components/quran/engine/sheet/EngineAyahSheet";
+import { HIGHLIGHT_PICKER } from "@/components/quran/engine/sheet/HighlightPicker";
 import type { AyahPress } from "@/components/quran/engine/sheet/pagePress";
 import { HIGHLIGHT_COLOR_ORDER } from "@/constants/Quran";
 import config from "../../../../../../tamagui.config";
@@ -17,7 +19,7 @@ import { useBookmarkStore } from "@/stores/quranBookmarks";
 import { useHighlightStore } from "@/stores/quranHighlights";
 import { useQuranReaderStore } from "@/stores/quranReader";
 import { ACTIONSHEET_PART } from "@/components/ui/actionsheet";
-import { touchBox } from "@/components/ui/pressable/touchPad";
+import { touchShare } from "@/components/ui/pressable/touchPad";
 import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
 import { SHEET_CHROME_PART } from "@/constants/SheetChrome";
 import { BOTTOM_SHEET_PART, holdSheetsLeaving, modalProps } from "@/test-helpers/bottomSheetMock";
@@ -296,12 +298,53 @@ describe("EngineAyahSheet", () => {
     expect(mockPlays).toEqual(["from 2:255"]);
   });
 
-  it("gives its colour chips the full touch floor", async () => {
+  // Each box in the row, in order, as laid out from its own style.
+  const highlightBoxes = () => {
+    const names = [
+      ...HIGHLIGHT_COLOR_ORDER.map((c) => t(`quran.highlight.color.${c}`)),
+      t("quran.ayahSheet.moreColours", { count: 3 }),
+    ];
+    const row = screen.getByTestId(HIGHLIGHT_PICKER.ROW);
+    let x = 0;
+    return within(row)
+      .getAllByRole("button")
+      .filter((b) => names.includes(b.props.accessibilityLabel))
+      .map((b) => {
+        const style = StyleSheet.flatten(b.props.style);
+        const start = x + (style.marginLeft ?? style.marginHorizontal ?? style.margin ?? 0);
+        const end = start + style.width;
+        x = end + (style.marginRight ?? style.marginHorizontal ?? style.margin ?? 0);
+        return { start, end, height: style.height };
+      });
+  };
+  const layOutLine = (width: number) =>
+    fireEvent(screen.getByTestId(HIGHLIGHT_PICKER.LINE), "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width, height: 44 } },
+    });
+
+  it.each([
+    ["a 393 pt phone", 361, false],
+    ["a 320 pt phone", 288, false],
+    ["a 320 pt phone, all colours", 288, true],
+  ])("tiles its colour boxes with no overlap on %s", async (_name, line, all) => {
     await renderSheet({ surah: 2, ayah: 255, word: null });
     await settle();
-    const amber = t(`quran.highlight.color.${HighlightColor.AMBER}`);
+    if (all) {
+      await userEvent.press(
+        screen.getByRole("button", { name: t("quran.ayahSheet.moreColours", { count: 3 }) })
+      );
+    }
+    await layOutLine(line);
+    const boxes = highlightBoxes();
 
-    expect(screen.getByRole("button", { name: amber })).toHaveStyle(touchBox(36));
+    expect(boxes).toHaveLength(all ? 7 : 5);
+    for (const box of boxes) {
+      expect(box.height).toBe(getTokenValue("$target", "size"));
+      expect(box.end - box.start).toBe(touchShare(line, boxes.length));
+    }
+    for (let i = 1; i < boxes.length; i += 1) {
+      expect(boxes[i].start).toBeGreaterThanOrEqual(boxes[i - 1].end);
+    }
   });
 
   it("highlights with the page the page reader stores", async () => {

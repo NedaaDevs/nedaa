@@ -34,3 +34,11 @@ export const touchFloor = () => {
   const floor = getTokenValue("$target", "size");
   return { minHeight: floor, minWidth: floor };
 };
+
+/** Each box's width when `count` boxes tile a row `row` points wide: the floor
+ *  when they fit, else an even share, never under $9. Unmeasured: the floor. */
+export const touchShare = (row: number | null, count: number) => {
+  const floor = getTokenValue("$target", "size");
+  if (row === null) return floor;
+  return Math.max(getTokenValue("$9", "size"), Math.min(floor, Math.floor(row / count)));
+};
