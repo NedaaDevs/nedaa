@@ -23,6 +23,9 @@ export const qvpApi = {
   attachLetters: jest.fn(async (_uri: string) => true),
   // The fit that takes engine px to view units; none until a page lays out.
   currentLayout: jest.fn(async (): Promise<unknown> => IDENTITY_FIT),
+  ayahs: jest.fn(async (): Promise<unknown[]> => []),
+  surahHeadersView: jest.fn(async (): Promise<unknown[]> => []),
+  text: jest.fn(async (_target?: unknown, _opts?: unknown) => ""),
 };
 
 export const resetQvpApi = (): void => {
@@ -38,6 +41,9 @@ export const resetQvpApi = (): void => {
   qvpApi.hasLetters.mockReset().mockResolvedValue(true);
   qvpApi.attachLetters.mockReset().mockResolvedValue(true);
   qvpApi.currentLayout.mockReset().mockResolvedValue(IDENTITY_FIT);
+  qvpApi.ayahs.mockReset().mockResolvedValue([]);
+  qvpApi.surahHeadersView.mockReset().mockResolvedValue([]);
+  qvpApi.text.mockReset().mockResolvedValue("");
 };
 
 type MockViewProps = {
@@ -75,6 +81,7 @@ export const QvpOrnaments = {
   load: jest.fn(async () => ({ id: 1, list: [], count: 0, free: jest.fn() })),
 };
 
+export const T = { ayah: (s: number, a: number) => ({ target: 2, a: s, b: a }) };
 export const DIVISION = { JUZ: 0, HIZB: 1, NISF: 2, RUBU_AL_HIZB: 3 } as const;
 export const DECORATION = { AYAH_MARK: 0, SURAH_NAME: 1, BASMALAH: 2, OTHER: 255 } as const;
 // The engine's swipe defaults, as its header states them.

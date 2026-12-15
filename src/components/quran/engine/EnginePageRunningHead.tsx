@@ -18,6 +18,7 @@ type EnginePageRunningHeadProps = {
   onTap?: PageTapHandler;
   onSwipe?: (pages: number) => void;
   zoomed?: boolean;
+  nativeID?: string;
 };
 
 // The surah and juz names over one page, as wide as the page's place.
@@ -29,6 +30,7 @@ const EnginePageRunningHead = ({
   onTap,
   onSwipe,
   zoomed,
+  nativeID,
 }: EnginePageRunningHeadProps) => (
   <EnginePageMarginTap
     page={page}
@@ -36,7 +38,7 @@ const EnginePageRunningHead = ({
     onTap={onTap}
     onSwipe={onSwipe}
     zoomed={zoomed}>
-    <View style={{ width }}>
+    <View nativeID={nativeID} style={{ width }}>
       <PageHeader
         form={PageHeadForm.LINE}
         surahName=""

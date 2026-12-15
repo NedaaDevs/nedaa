@@ -74,6 +74,7 @@ import {
   type PageTapPart,
 } from "@/utils/readerGestures";
 import { BACK_PILL_MS, PLACE_DWELL_MS } from "@/constants/QuranEngine";
+import { PAGE_A11Y_PART, pageA11yId } from "@/utils/pageA11yOrder";
 
 jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers/qvpMock"));
 jest.mock("react-native-safe-area-context", () =>
@@ -1452,6 +1453,22 @@ describe("EngineReader", () => {
     expect(screen.getByHintText(i18n.t("a11y.quran.chromeTitleHint"))).toHaveAccessibleName(
       new RegExp(`page ${121}$`)
     );
+  });
+
+  it("says where the footer's turner lands", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    mockScreenReader = true;
+    const say = jest.mocked(AccessibilityInfo.announceForAccessibilityWithOptions);
+    say.mockClear();
+    const said = () => say.mock.calls.map(([line]) => line).filter((l) => l === pageSaid(8));
+    await renderLaidOut(chromeReaderAt(7, MushafVersion.V4));
+    const [turner] = screen.container.queryAll(
+      (n) => typeof n.type === "string" && n.props.nativeID === pageA11yId(7, PAGE_A11Y_PART.TURNER)
+    );
+    await fireEvent(turner, "accessibilityAction", { nativeEvent: { actionName: "increment" } });
+    expect(onPageChange).toHaveBeenLastCalledWith(8);
+    await screen.rerender(chromeReaderAt(8, MushafVersion.V4));
+    expect(said()).toEqual([pageSaid(8)]);
   });
 
   it("says the way back again on a second return to the same page", async () => {

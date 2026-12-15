@@ -336,6 +336,11 @@ const EngineReaderBody = ({
     setBackTo(page);
     readerTurn(next);
   };
+  // The footer's turner says the page it lands on, as a Go to does.
+  const footerTurn = (next: number) => {
+    turnPast(next);
+    land(next);
+  };
   const goBack = (to: number) => {
     setBackTo(null);
     readerTurn(to);
@@ -411,6 +416,7 @@ const EngineReaderBody = ({
         scheme={scheme}
         view={readerView.view}
         onPageChange={turnPast}
+        onFooterTurn={footerTurn}
         onPressOpen={onPressOpen}
         onTap={tap}
       />

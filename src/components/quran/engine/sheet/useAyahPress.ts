@@ -1,5 +1,5 @@
 import { DECORATION, type Hit, type QvpPageViewHandle } from "@quran.ws/qvp-react-native";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import type { AccessibilityActionEvent } from "react-native";
 import { useLongPressGesture } from "react-native-gesture-handler";
@@ -79,7 +79,7 @@ export const useAyahPress = ({
   // for, never one that replaced it while that sheet slid out.
   const [held, setHeld] = useState<{ n: number; press: PagePress } | null>(null);
   const pressed = useRef(0);
-  const setPress = (press: PagePress) => setHeld({ n: ++pressed.current, press });
+  const setPress = useCallback((press: PagePress) => setHeld({ n: ++pressed.current, press }), []);
   const press = held?.press ?? null;
   const highlights = useHighlightStore((s) => s.highlights);
   // Hit tests resolve out of order; only the latest press may open.
@@ -130,11 +130,20 @@ export const useAyahPress = ({
       }))
     : undefined;
   const accessibilityHint = ayahs.length ? t("a11y.quran.pageAyahsHint") : undefined;
+  // A press made without a touch, by a screen reader; stable across renders.
+  // An ayah with a hidden word opens nothing, as a long-press does.
+  const open = useCallback(
+    (found: PagePress) => {
+      if (found.kind === PAGE_PRESS.AYAH && hiding.current?.(found)) return;
+      latest.current++;
+      setPress(found);
+    },
+    [setPress]
+  );
   const onAccessibilityAction = ({ nativeEvent }: AccessibilityActionEvent) => {
     if (!nativeEvent.actionName.startsWith(AYAH_ACTION)) return;
     const ref = parseKey(nativeEvent.actionName.slice(AYAH_ACTION.length));
-    latest.current++;
-    setPress({ kind: PAGE_PRESS.AYAH, ...ref, word: null });
+    open({ kind: PAGE_PRESS.AYAH, ...ref, word: null });
   };
 
   const n = held?.n;
@@ -145,6 +154,7 @@ export const useAyahPress = ({
     // Keys the press's sheet, so a new press draws a new sheet.
     pressKey: n,
     close: () => setHeld((was) => (was?.n === n ? null : was)),
+    open,
     accessibilityActions,
     accessibilityHint,
     onAccessibilityAction,
