@@ -1,12 +1,15 @@
 import { DownloadStatus } from "@/enums/quran";
 import {
   EngineInstallStep,
+  EngineUpdate,
   planEngineInstall,
   resumesWhenOnline,
   startsByItself,
   yieldsToMobileData,
   type EngineMarker,
 } from "@/services/quran-engine/engineDataPlan";
+
+const NO_UPDATE: EngineUpdate = EngineUpdate.NONE;
 
 const marker = (dataVersion: string): EngineMarker => ({
   dataVersion,
@@ -77,6 +80,7 @@ describe("startsByItself", () => {
     foreground: true,
     held: false,
     byReader: false,
+    update: NO_UPDATE,
   };
 
   it("starts on Wi-Fi", () => {
@@ -103,6 +107,17 @@ describe("startsByItself", () => {
     expect(startsByItself({ ...base, status: DownloadStatus.COMPLETE })).toBe(false);
     expect(startsByItself({ ...base, status: DownloadStatus.ERROR })).toBe(false);
   });
+
+  it("starts an update on Wi-Fi in the foreground, as a first download", () => {
+    const waiting = { ...base, status: DownloadStatus.COMPLETE, update: EngineUpdate.WAITING };
+    expect(startsByItself(waiting)).toBe(true);
+    expect(startsByItself({ ...waiting, spendsMobileData: true })).toBe(false);
+    expect(startsByItself({ ...waiting, spendsMobileData: undefined })).toBe(false);
+    expect(startsByItself({ ...waiting, offline: true })).toBe(false);
+    expect(startsByItself({ ...waiting, foreground: false })).toBe(false);
+    expect(startsByItself({ ...waiting, held: true })).toBe(false);
+    expect(startsByItself({ ...waiting, update: EngineUpdate.RUNNING })).toBe(false);
+  });
 });
 
 describe("resumesWhenOnline", () => {
@@ -122,6 +137,7 @@ describe("yieldsToMobileData", () => {
     status: DownloadStatus.DOWNLOADING,
     spendsMobileData: true as boolean | undefined,
     byReader: false,
+    update: NO_UPDATE,
   };
 
   it("stops a download the app started once the phone is on mobile data", () => {
@@ -133,5 +149,12 @@ describe("yieldsToMobileData", () => {
     expect(yieldsToMobileData({ ...running, spendsMobileData: false })).toBe(false);
     expect(yieldsToMobileData({ ...running, spendsMobileData: undefined })).toBe(false);
     expect(yieldsToMobileData({ ...running, status: DownloadStatus.PAUSED })).toBe(false);
+  });
+
+  it("stops an update once the phone is on mobile data", () => {
+    const updating = { ...running, status: DownloadStatus.COMPLETE, update: EngineUpdate.RUNNING };
+    expect(yieldsToMobileData(updating)).toBe(true);
+    expect(yieldsToMobileData({ ...updating, spendsMobileData: false })).toBe(false);
+    expect(yieldsToMobileData({ ...updating, update: EngineUpdate.WAITING })).toBe(false);
   });
 });

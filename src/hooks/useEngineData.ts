@@ -11,8 +11,8 @@ import {
 } from "@/services/quran-engine/engineDataPlan";
 import { getEngineSource } from "@/services/quran-engine/engineManifest";
 
-// The engine page data: by itself on Wi-Fi, by tap on mobile data. Leaving
-// the front saves its place, so a kill there resumes.
+// The engine page data and its updates: by itself on Wi-Fi, by tap on mobile
+// data. Leaving the front saves its place, so a kill there resumes.
 export const useEngineData = () => {
   const state = useSyncExternalStore(EngineData.subscribe, EngineData.snapshot);
   const spendsMobileData = useSpendsMobileData();
@@ -34,15 +34,17 @@ export const useEngineData = () => {
     if (!foreground) EngineData.suspend();
   }, [foreground]);
 
-  const { status, held, byReader } = state;
+  const { status, held, byReader, update } = state;
   useEffect(() => {
     if (!checked) return;
-    if (yieldsToMobileData({ status, spendsMobileData, byReader })) {
+    if (yieldsToMobileData({ status, spendsMobileData, byReader, update })) {
       EngineData.suspend();
-    } else if (startsByItself({ status, spendsMobileData, offline, foreground, held, byReader })) {
+    } else if (
+      startsByItself({ status, spendsMobileData, offline, foreground, held, byReader, update })
+    ) {
       void EngineData.start();
     }
-  }, [checked, status, spendsMobileData, offline, foreground, held, byReader]);
+  }, [checked, status, spendsMobileData, offline, foreground, held, byReader, update]);
 
   const download = useCallback(() => void EngineData.start({ byReader: true }), []);
   const pause = useCallback(() => EngineData.pause(), []);

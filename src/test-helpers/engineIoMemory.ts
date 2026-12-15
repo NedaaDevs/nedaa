@@ -156,12 +156,18 @@ export const mockEngineHarness = () => {
   let service: EngineDataService | null = null;
   let mobile = false;
   const listeners = new Set<() => void>();
-  const source = sourceFor(engineDataFor("v0.7.0"));
+  // The version the source publishes; a test moves it to offer an update.
+  let published = "v0.7.0";
+  const source = () => sourceFor(engineDataFor(published))();
   return {
     reset: () => {
       phone = makeEngineIo();
       service = null;
       mobile = false;
+      published = "v0.7.0";
+    },
+    publish: (version: string) => {
+      published = version;
     },
     service: (create: typeof createEngineData) => (service ??= create(phone.io, source)),
     source,
