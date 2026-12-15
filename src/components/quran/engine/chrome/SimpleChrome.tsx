@@ -29,10 +29,19 @@ type SimpleChromeProps = {
   actions: ChromeActions;
   /** The page, sized between the bars; a tap there changes nothing. */
   children: (onTap: () => void) => ReactNode;
+  /** A pill at the foot of the page, above the bottom bar. */
+  notice?: ReactNode;
 };
 
 /** Bars that stay in place above and below the page, with named buttons. */
-const SimpleChrome = ({ page, quranTheme, onGoTo, actions, children }: SimpleChromeProps) => {
+const SimpleChrome = ({
+  page,
+  quranTheme,
+  onGoTo,
+  actions,
+  children,
+  notice,
+}: SimpleChromeProps) => {
   const insets = useSafeAreaInsets();
   // The screen pads its top unless it draws under the status bar.
   const underStatusBar = use(UnderStatusBarContext) ?? 0;
@@ -61,7 +70,14 @@ const SimpleChrome = ({ page, quranTheme, onGoTo, actions, children }: SimpleChr
           />
         </VStack>
       </Material>
-      <View style={styles.fill}>{children(noTap)}</View>
+      <View style={styles.fill}>
+        {children(noTap)}
+        {notice ? (
+          <VStack style={styles.foot} paddingBottom="$inline" pointerEvents="box-none">
+            {notice}
+          </VStack>
+        ) : null}
+      </View>
       <Material
         material={MATERIAL.BAR}
         radius="$0"
@@ -82,6 +98,9 @@ const SimpleChrome = ({ page, quranTheme, onGoTo, actions, children }: SimpleChr
   );
 };
 
-const styles = StyleSheet.create({ fill: { flex: 1 } });
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  foot: { position: "absolute", bottom: 0, left: 0, right: 0 },
+});
 
 export default SimpleChrome;

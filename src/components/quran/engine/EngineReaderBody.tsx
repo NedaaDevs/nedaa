@@ -1,10 +1,11 @@
-import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
 import { useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector, Directions } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
 import FullChrome, { type ChromeActions } from "@/components/quran/engine/chrome/FullChrome";
+import ReturnPill, { RETURN_ICON } from "@/components/quran/engine/chrome/ReturnPill";
 import SimpleChrome from "@/components/quran/engine/chrome/SimpleChrome";
 import EnginePageSizeChoice from "@/components/quran/engine/EnginePageSizeChoice";
 import EnginePager from "@/components/quran/engine/EnginePager";
@@ -22,6 +23,7 @@ import { useEngineReaderLayout } from "@/hooks/useEngineReaderLayout";
 import { useMeasuredFrame } from "@/hooks/useMeasuredFrame";
 import { useReaderPage } from "@/hooks/useReaderPage";
 import { useReaderView } from "@/hooks/useReaderView";
+import { useRecitationFollow } from "@/hooks/useRecitationFollow";
 import { useEngineOrnaments } from "@/hooks/useEngineOrnaments";
 import { useEnginePageSize } from "@/hooks/useEnginePageSize";
 import { getEnginePageIndex } from "@/services/quran-engine/engineAtlas";
@@ -29,6 +31,7 @@ import { EngineData } from "@/services/quran-engine/engineData";
 import { readerDress } from "@/utils/engineDress";
 import { engineThemeFor } from "@/utils/engineTheme";
 import { resolveStoredPage, storedPageFor } from "@/utils/mushafAddress";
+import { ReaderLayoutMode } from "@/utils/readerSpread";
 import { selectReaderSurface } from "@/utils/readerSurface";
 
 export type EngineReaderBodyProps = {
@@ -164,6 +167,39 @@ const EngineReaderBody = ({
     onPageChange(stored);
   };
 
+  // The pages with an ayah's sheet open; the follow waits while there are any.
+  const [sheetsOn, setSheetsOn] = useState<readonly number[]>([]);
+  const onPressOpen = useCallback(
+    (p: number, open: boolean) =>
+      setSheetsOn((prev) => (open ? [...prev, p] : prev.filter((other) => other !== p))),
+    []
+  );
+
+  // The page follows the reader's recitation until the reader turns away.
+  const follow = useRecitationFollow({
+    page,
+    spread: layout.mode === ReaderLayoutMode.SPREAD,
+    index,
+    enabled: surface === ReaderSurface.ENGINE && reading.readingMode !== ReadingMode.TEXT,
+    held: sheetsOn.length > 0,
+    onFollow: turnTo,
+  });
+  const readerTurn = (next: number) => {
+    follow.turned(next);
+    turnTo(next);
+  };
+  const readerJump = (stored: number) => {
+    follow.turned((index && resolveStoredPage(index, stored, version)?.page) ?? stored);
+    jumpTo(stored);
+  };
+  const notice = follow.away ? (
+    <ReturnPill
+      label={t("quran.goto.backToRecitation")}
+      icon={RETURN_ICON.RECITATION}
+      onPress={follow.back}
+    />
+  ) : null;
+
   const row = (
     <MushafOnPhoneRow
       status={data.state.status}
@@ -194,7 +230,8 @@ const EngineReaderBody = ({
         tone={tone}
         scheme={scheme}
         view={readerView.view}
-        onPageChange={turnTo}
+        onPageChange={readerTurn}
+        onPressOpen={onPressOpen}
         onTap={tap}
       />
     );
@@ -216,16 +253,22 @@ const EngineReaderBody = ({
     !readerView.ready ? (
       body(onTap)
     ) : simple ? (
-      <SimpleChrome page={page} quranTheme={quranTheme} onGoTo={jumpTo} actions={actions}>
+      <SimpleChrome
+        page={page}
+        quranTheme={quranTheme}
+        onGoTo={readerJump}
+        actions={actions}
+        notice={notice}>
         {body}
       </SimpleChrome>
     ) : (
       <FullChrome
         page={page}
         quranTheme={quranTheme}
-        onTurn={turnTo}
-        onGoTo={jumpTo}
-        actions={actions}>
+        onTurn={readerTurn}
+        onGoTo={readerJump}
+        actions={actions}
+        notice={notice}>
         {body}
       </FullChrome>
     );

@@ -10,6 +10,7 @@ import {
   HIGHLIGHT_FIRST_COLOURS,
 } from "@/constants/QuranEngine";
 import { ayahKey } from "@/utils/quranVerse";
+import { toEngineColour } from "@/utils/engineColour";
 
 type PageHighlightInputs = {
   page: number;
@@ -22,7 +23,7 @@ type PageHighlightInputs = {
 const band = (id: string, ref: AyahRef, colour: string, layer: number): EngineHighlight => ({
   id,
   target: ayahKey(ref),
-  style: { mode: ENGINE_HIGHLIGHT_MODE.BAND, band: colour, layer },
+  style: { mode: ENGINE_HIGHLIGHT_MODE.BAND, band: toEngineColour(colour), layer },
 });
 
 // The bands an engine page draws. Ayahs are placed by the page index, never by

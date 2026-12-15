@@ -19,13 +19,17 @@ import EnginePageMarginTap, {
 import type { PagePress } from "@/components/quran/engine/sheet/pagePress";
 import { useAyahPress } from "@/components/quran/engine/sheet/useAyahPress";
 import { useEngineTajweed } from "@/components/quran/engine/useEngineTajweed";
+import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import type { MushafVersion, QuranThemeType } from "@/enums/quran";
 import type { EngineScheme, PageSide, PageTone } from "@/enums/quranReader";
-import { surahForPage } from "@/services/quran-engine/engineAtlas";
+import { useRecitation } from "@/hooks/useRecitation";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { getEnginePageIndex, surahForPage } from "@/services/quran-engine/engineAtlas";
 import { type EngineFill, type EnginePageBox } from "@/utils/enginePageBox";
 import { AppLogger } from "@/utils/appLogger";
 import { legacyThemeFor, type EngineThemeColors } from "@/utils/engineTheme";
 import { juzForPage } from "@/utils/juz";
+import { recitationBand } from "@/utils/recitationFollow";
 import { localizedSurahName } from "@/utils/surahName";
 
 type EnginePageProps = {
@@ -56,6 +60,8 @@ type EnginePageProps = {
   onZoomed?: (page: number, zoomed: boolean) => void;
   // The sheet a long-press opens; the reader supplies it. None: no long-press.
   renderPress?: (press: PagePress, quranTheme: QuranThemeType, close: () => void) => ReactNode;
+  // Whether the sheet a long-press opened is open on this page.
+  onPressOpen?: (page: number, open: boolean) => void;
   // Whether this page is the one in hand, not a mounted neighbour.
   active?: boolean;
 };
@@ -90,6 +96,7 @@ const EnginePage = ({
   onDressChanged,
   onZoomed,
   renderPress,
+  onPressOpen,
   active = true,
 }: EnginePageProps) => {
   const viewRef = useRef<QvpPageViewHandle>(null);
@@ -130,6 +137,19 @@ const EnginePage = ({
   const opens = renderPress !== undefined;
   const ayahPress = useAyahPress({ page, viewRef, quranTheme, enabled: opens, active });
   const tajweed = useEngineTajweed({ page, viewRef, loadedPage, tone, scheme });
+  const pressOpen = ayahPress.press != null;
+  useEffect(() => {
+    if (!pressOpen) return;
+    onPressOpen?.(page, true);
+    return () => onPressOpen?.(page, false);
+  }, [pressOpen, onPressOpen, page]);
+  const playing = useRecitation();
+  const still = useReducedMotion();
+  const index = getEnginePageIndex();
+  const wash = QURAN_THEME_COLORS[quranTheme].highlightColor;
+  const recited = index && recitationBand({ playing, page, index, colour: wash, still });
+  // The recitation's band sits under the pressed ayah's.
+  const bands = recited ? [...ayahPress.bands, recited] : ayahPress.bands;
 
   useEffect(() => {
     const api = viewRef.current;
@@ -185,7 +205,7 @@ const EnginePage = ({
           onZoomChanged={handleZoom}
           // The engine's selection owns the long-press while on; the sheet needs it.
           selectionEnabled={!opens}
-          highlights={ayahPress.bands}
+          highlights={bands}
         />
       </GestureDetector>
     </View>

@@ -52,6 +52,8 @@ type EnginePagerProps = {
   onPageLoad?: (info: PageInfo) => void;
   // The saved page's dress only; a spread's facing page does not report.
   onDressChanged?: (info: DressInfo | null) => void;
+  // Whether an ayah's sheet is open on a page.
+  onPressOpen?: (page: number, open: boolean) => void;
   // The reader's view, which picks the ayah sheet's first list.
   view?: ReaderView;
 };
@@ -95,6 +97,7 @@ const EnginePager = ({
   onTap,
   onPageLoad,
   onDressChanged,
+  onPressOpen,
   view,
   ...look
 }: EnginePagerProps) => {
@@ -179,6 +182,7 @@ const EnginePager = ({
             onSwipe={current ? turn : undefined}
             onTap={current ? onTap : undefined}
             renderPress={renderPress}
+            onPressOpen={onPressOpen}
             active={current}
             onPageLoad={onPageLoad}
             onDressChanged={p === page ? onDressChanged : undefined}

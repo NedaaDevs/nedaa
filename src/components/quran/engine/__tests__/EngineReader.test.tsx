@@ -26,8 +26,13 @@ import {
 } from "@/enums/quran";
 import { EnginePageSize, PageTone, ReaderView } from "@/enums/quranReader";
 import { NIGHT_PAPER } from "@/utils/engineTheme";
+import { formatNumberToLocale } from "@/utils/number";
+import { localizedSurahName } from "@/utils/surahName";
 import i18n from "@/localization/i18n";
 import { usePreferencesStore } from "@/stores/preferences";
+import { useQuranAudioStore } from "@/stores/quranAudio";
+import { playState } from "@/test-helpers/quranRecitation";
+import { storedPageFor } from "@/utils/mushafAddress";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
 import { longPressPage } from "@/test-helpers/ayahPress";
@@ -367,9 +372,94 @@ describe("EngineReader", () => {
     // The engine may still call the lift a tap on the mark.
     await act(() => view.props.onDecorationTap({}));
 
-    const play = { name: i18n.t("quran.listen.playAyah") };
-    expect(await screen.findByRole("button", play)).toBeOnTheScreen();
+    const title = i18n.t("quran.ayahSheet.title", {
+      surah: localizedSurahName(mark.surah),
+      ayah: formatNumberToLocale(String(mark.ayah)),
+    });
+    expect(await screen.findByText(title)).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: i18n.t("quran.listen.playAyah") })).toBeOnTheScreen();
     expect(barsShown()).toBe(false);
+  });
+
+  it("follows the recitation, and offers the way back once the reader turns away", async () => {
+    await openChrome();
+    const recited = getEnginePageIndex().firstAyahOn(9);
+    if (!recited) throw new Error("The fixture prints no ayah on page 9");
+    const stored = storedPageFor(getEnginePageIndex(), 9, MushafVersion.V4);
+    await act(async () =>
+      useQuranAudioStore.setState(
+        playState({ surah: recited.surah, fromAyah: recited.ayah, toAyah: recited.ayah + 5 })
+      )
+    );
+    expect(onPageChange).toHaveBeenLastCalledWith(stored);
+    await screen.rerender(chromeReaderAt(stored, MushafVersion.V4));
+    const back = { name: i18n.t("quran.goto.backToRecitation") };
+    expect(screen.queryByRole("button", back)).toBeNull();
+
+    await act(() => screen.getByTestId("qvp-page-view").props.onSwipe({ pages: 1 }));
+    await screen.rerender(chromeReaderAt(stored + 1, MushafVersion.V4));
+    expect(screen.getByRole("button", back)).toBeOnTheScreen();
+
+    // A view change mid-recitation keeps the way back.
+    await act(async () => useQuranReaderStore.setState({ view: ReaderView.SIMPLE }));
+    expect(screen.getByRole("button", back)).toBeOnTheScreen();
+    await act(async () => useQuranReaderStore.setState({ view: ReaderView.FULL }));
+
+    await userEvent.press(screen.getByRole("button", back));
+    expect(screen.queryByRole("button", back)).toBeNull();
+    expect(onPageChange).toHaveBeenLastCalledWith(stored);
+    await act(async () => useQuranAudioStore.getState().resetPlayback());
+  });
+
+  // Search, the index, a bookmark and a deep link move the saved page
+  // themselves; the reader sees only its page change.
+  it("counts a jump made outside the page as a turn away from the recitation", async () => {
+    await openChrome();
+    const recited = getEnginePageIndex().firstAyahOn(9);
+    if (!recited) throw new Error("The fixture prints no ayah on page 9");
+    const stored = storedPageFor(getEnginePageIndex(), 9, MushafVersion.V4);
+    await act(async () =>
+      useQuranAudioStore.setState(
+        playState({ surah: recited.surah, fromAyah: recited.ayah, toAyah: recited.ayah + 5 })
+      )
+    );
+    await screen.rerender(chromeReaderAt(stored, MushafVersion.V4));
+    onPageChange.mockClear();
+
+    await screen.rerender(chromeReaderAt(300, MushafVersion.V4));
+    expect(
+      screen.getByRole("button", { name: i18n.t("quran.goto.backToRecitation") })
+    ).toBeOnTheScreen();
+    await act(async () => useQuranAudioStore.setState({ currentAyah: recited.ayah + 1 }));
+    expect(onPageChange).not.toHaveBeenCalled();
+    await act(async () => useQuranAudioStore.getState().resetPlayback());
+  });
+
+  it("holds the follow's turn while an ayah's sheet is open on the page", async () => {
+    await openChrome();
+    const index = getEnginePageIndex();
+    const recited = index.firstAyahOn(9);
+    const after = index.firstAyahOn(10);
+    if (!recited || !after) throw new Error("The fixture prints no ayah on page 9 or 10");
+    const stored = storedPageFor(index, 9, MushafVersion.V4);
+    await act(async () =>
+      useQuranAudioStore.setState(
+        playState({ surah: recited.surah, fromAyah: recited.ayah, toAyah: after.ayah })
+      )
+    );
+    await screen.rerender(chromeReaderAt(stored, MushafVersion.V4));
+    qvpApi.hitTestView.mockResolvedValue(engineHit({ isExact: false }));
+    await longPressPage(9);
+    expect(
+      await screen.findByRole("button", { name: i18n.t("quran.listen.playAyah") })
+    ).toBeOnTheScreen();
+    onPageChange.mockClear();
+
+    await act(async () =>
+      useQuranAudioStore.setState({ currentSurah: after.surah, currentAyah: after.ayah })
+    );
+    expect(onPageChange).not.toHaveBeenCalled();
+    await act(async () => useQuranAudioStore.getState().resetPlayback());
   });
 
   it("keeps the Simple bars as they are on a tap on the head", async () => {

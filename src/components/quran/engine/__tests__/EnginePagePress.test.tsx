@@ -8,10 +8,11 @@ import { useLongPressGesture } from "react-native-gesture-handler";
 
 import EnginePage, { ENGINE_PAGE_READER } from "@/components/quran/engine/EnginePage";
 import { PAGE_PRESS, type PagePress } from "@/components/quran/engine/sheet/pagePress";
-import { AYAH_ACTION, AYAH_PRESS_MS, ENGINE_WORD_FORM } from "@/constants/QuranEngine";
+import { AYAH_ACTION, AYAH_PRESS_MS, ENGINE_BAND, ENGINE_WORD_FORM } from "@/constants/QuranEngine";
 import { HighlightColor, MushafVersion } from "@/enums/quran";
 import { EngineScheme, PageTone } from "@/enums/quranReader";
 import i18n from "@/localization/i18n";
+import { useQuranAudioStore } from "@/stores/quranAudio";
 import { useHighlightStore } from "@/stores/quranHighlights";
 import { getEnginePageIndex } from "@/test-helpers/engineAtlasMock";
 import { longPressPage } from "@/test-helpers/ayahPress";
@@ -28,6 +29,8 @@ import { readerDress } from "@/utils/engineDress";
 import { engineThemeFor } from "@/utils/engineTheme";
 import { formatNumberToLocale } from "@/utils/number";
 import { localizedSurahName } from "@/utils/surahName";
+import { playState } from "@/test-helpers/quranRecitation";
+import { QURAN_PLAYER_STATE, QURAN_QUEUE_KIND, type QuranQueueKind } from "@/types/quran-audio";
 
 // The real hook, watched for the duration the press is built with.
 jest.mock("react-native-gesture-handler", () => {
@@ -67,7 +70,13 @@ const renderPress = (press: PagePress, _theme: unknown, close: () => void) => (
   </Pressable>
 );
 
-const pageOf = (page = PAGE, { sheet = true, active = true } = {}) => (
+type PageOptions = {
+  sheet?: boolean;
+  active?: boolean;
+  onPressOpen?: (page: number, open: boolean) => void;
+};
+
+const pageOf = (page = PAGE, { sheet = true, active = true, onPressOpen }: PageOptions = {}) => (
   <EnginePage
     page={page}
     pageUri={`file:///doc/quran/engine/v0.7.0/${String(page).padStart(3, "0")}.qvp`}
@@ -82,10 +91,11 @@ const pageOf = (page = PAGE, { sheet = true, active = true } = {}) => (
     side="single"
     renderPress={sheet ? renderPress : undefined}
     active={active}
+    onPressOpen={onPressOpen}
   />
 );
 
-const renderPage = (page = PAGE, options: { sheet?: boolean } = {}) =>
+const renderPage = (page = PAGE, options: PageOptions = {}) =>
   renderWithTheme(pageOf(page, options));
 
 const t = i18n.t.bind(i18n);
@@ -118,7 +128,12 @@ beforeEach(() => {
   resetQvpApi();
   qvpApi.wordForm.mockResolvedValue(WORD);
   useHighlightStore.setState({ highlights: [] });
+  useQuranAudioStore.getState().resetPlayback();
 });
+
+// The player on an ayah, as the given queue plays it.
+const recite = (kind: QuranQueueKind, surah = AYAH.surah, ayah = AYAH.ayah) =>
+  useQuranAudioStore.setState(playState({ surah, fromAyah: ayah, kind }));
 
 describe("EnginePage long-press", () => {
   it("turns the engine's drag-select off where a long-press opens a sheet", async () => {
@@ -182,6 +197,29 @@ describe("EnginePage long-press", () => {
     expect(pageView()).toHaveProp("highlights", [band("2:255", LAYER.HIGHLIGHT)]);
   });
 
+  it("bands the ayah the reader's recitation is on, by the recitation's own id", async () => {
+    recite(QURAN_QUEUE_KIND.FROM_HERE);
+    await renderPage();
+    expect(pageView()).toHaveProp("highlights", [
+      expect.objectContaining({ id: ENGINE_BAND.RECITATION, target: "2:255" }),
+    ]);
+  });
+
+  it("keeps the recitation's band through a pause", async () => {
+    recite(QURAN_QUEUE_KIND.FROM_HERE);
+    await renderPage();
+    await act(async () => useQuranAudioStore.setState({ playerState: QURAN_PLAYER_STATE.PAUSED }));
+    expect(pageView()).toHaveProp("highlights", [
+      expect.objectContaining({ id: ENGINE_BAND.RECITATION, target: "2:255" }),
+    ]);
+  });
+
+  it("bands no recitation from the Listen screen's surah player", async () => {
+    recite(QURAN_QUEUE_KIND.SURAH);
+    await renderPage();
+    expect(pageView()).toHaveProp("highlights", []);
+  });
+
   it("asks the engine for the ayah under the finger, in view points", async () => {
     qvpApi.hitTestView.mockResolvedValue(hit({}));
     await renderPage();
@@ -200,6 +238,21 @@ describe("EnginePage long-press", () => {
     // A press on a word reads no decoration table.
     expect(qvpApi.decorations).not.toHaveBeenCalled();
     expect(pageView()).toHaveProp("highlights", [band("2:255", LAYER.SELECTION)]);
+  });
+
+  it("tells the reader while its sheet is open, until it closes or the page goes", async () => {
+    qvpApi.hitTestView.mockResolvedValue(hit({}));
+    const onPressOpen = jest.fn();
+    const view = await renderPage(PAGE, { onPressOpen });
+    await longPress();
+    await waitFor(() => expect(onPressOpen).toHaveBeenLastCalledWith(PAGE, true));
+    await userEvent.press(screen.getByRole("button", { name: "close sheet" }));
+    expect(onPressOpen).toHaveBeenLastCalledWith(PAGE, false);
+
+    await longPress();
+    await waitFor(() => expect(onPressOpen).toHaveBeenLastCalledWith(PAGE, true));
+    await view.unmount();
+    expect(onPressOpen).toHaveBeenLastCalledWith(PAGE, false);
   });
 
   it("holds the press for the ayah sheet's own duration", async () => {
