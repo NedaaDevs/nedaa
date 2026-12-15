@@ -132,6 +132,19 @@ class PrayerEdgeAlarmTest {
     }
 
     @Test
+    fun `edges are armed only with a counting widget and exact alarms allowed`() {
+        assertTrue(PrayerEdgeAlarm.armed(counting = true, exactAllowed = true))
+        assertFalse(PrayerEdgeAlarm.armed(counting = false, exactAllowed = true))
+        assertFalse(PrayerEdgeAlarm.armed(counting = true, exactAllowed = false))
+    }
+
+    @Test
+    fun `the shade card alone arms no edge alarm`() {
+        val source = File("src/main/java/dev/nedaa/android/widgets/prayer/PrayerEdgeAlarm.kt").readText()
+        assertFalse(source.contains("isShowing"))
+    }
+
+    @Test
     fun `the receiver is declared and not exported`() {
         val manifest = File("src/main/AndroidManifest.xml").readText()
         val tag = Regex("""<receiver\b[^>]*\.widgets\.prayer\.PrayerEdgeReceiver"[^>]*>""").find(manifest)?.value

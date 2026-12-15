@@ -12,7 +12,6 @@ import android.os.Bundle
 import android.util.Log
 import android.util.SizeF
 import dev.nedaa.android.widgets.common.WidgetPlacement
-import dev.nedaa.android.widgets.notification.PrayerNotificationPublisher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -31,10 +30,19 @@ object PrayerEdgeAlarm {
     /**
      * The edge to arm: the first of [ticks] still ahead, or null to have none. [ticks] is empty
      * when the count is off (Show Timer, or the language rule), so that cancels it too.
-     * [counting] is whether the shade card or a placed prayer widget at a counting size shows it.
+     * [counting] is whether a placed prayer widget at a counting size shows it.
      */
     internal fun edge(now: Long, ticks: List<Long>, counting: Boolean, exactAllowed: Boolean): Long? =
-        if (!counting || !exactAllowed) null else ticks.filter { it > now }.minOrNull()
+        if (!armed(counting, exactAllowed)) null else ticks.filter { it > now }.minOrNull()
+
+    /** Whether edges are armed at all: a counting widget is placed and exact alarms are allowed. */
+    internal fun armed(counting: Boolean, exactAllowed: Boolean): Boolean = counting && exactAllowed
+
+    /** Whether the edges are armed now; the shade counts only then, so it never runs past zero. */
+    fun armsEdges(context: Context): Boolean {
+        val manager = context.getSystemService(AlarmManager::class.java) ?: return false
+        return armed(countingPlaced(context), exactAllowed(manager))
+    }
 
     /** Whether [at] is one of [wakeAt], the early redraws before each end. */
     internal fun wakes(at: Long, wakeAt: List<Long>): Boolean = at in wakeAt
@@ -43,8 +51,7 @@ object PrayerEdgeAlarm {
     // It never throws, so the worker's chain is always scheduled after it.
     fun sync(context: Context, now: Long, ticks: List<Long>, wakeAt: List<Long>) = guarded {
         val manager = context.getSystemService(AlarmManager::class.java) ?: return@guarded
-        // The shade card's header counts at every size, so it needs the edges as a counting widget does.
-        val counting = countingPlaced(context) || PrayerNotificationPublisher.isShowing(context)
+        val counting = countingPlaced(context)
         val at = edge(now, ticks, counting, exactAllowed(manager))
         if (at == null) {
             cancel(context)
