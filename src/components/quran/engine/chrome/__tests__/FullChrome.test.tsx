@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, userEvent, within } from "@testing-library/react-native";
 import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, type ReactElement, type ReactNode } from "react";
 import { Pressable, StyleSheet } from "react-native";
 import { getTokenValue } from "tamagui";
 
@@ -39,6 +39,9 @@ jest.mock("react-native-safe-area-context", () => ({
 }));
 jest.mock("@/hooks/useScreenReader", () => ({ useScreenReader: jest.fn(() => false) }));
 jest.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: jest.fn(() => false) }));
+// The reader's tab in focus, unless a test blurs it.
+let mockFocused = true;
+jest.mock("expo-router", () => ({ useIsFocused: () => mockFocused }));
 jest.mock("@/services/quran-engine/engineAtlas", () =>
   jest.requireActual("@/test-helpers/engineAtlasMock")
 );
@@ -243,7 +246,18 @@ describe("FullChrome toast floor", () => {
       nativeEvent: { layout: { x: 0, y: 874 - height, width: 402, height } },
     });
   const floor = () => useToastFloorStore.getState().floor;
-  beforeEach(() => useToastFloorStore.setState({ floor: 0 }));
+  beforeEach(() => {
+    useToastFloorStore.setState({ floor: 0 });
+    mockFocused = true;
+  });
+  // Another tab, or a screen pushed over the reader, takes the focus.
+  const blurWith = async (
+    view: { rerender: (el: ReactElement) => Promise<void> },
+    el: ReactElement
+  ) => {
+    mockFocused = false;
+    await view.rerender(el);
+  };
 
   it("keeps a toast shown with the bars up above the tray's lower row", async () => {
     await renderChrome();
@@ -278,6 +292,53 @@ describe("FullChrome toast floor", () => {
     await layFoot(FOOT_HEIGHT);
     await view.unmount();
     expect(floor()).toBe(0);
+  });
+
+  it("leaves the toast its own place while Hide ayahs is on off screen", async () => {
+    const mode = <Pressable accessibilityRole="button" accessibilityLabel="next" />;
+    const view = await renderChrome({ mode });
+    await layFoot(72);
+    await blurWith(view, chromeAt({ mode }));
+    expect(floor()).toBe(0);
+  });
+
+  it("leaves the toast its own place while a notice shows off screen", async () => {
+    const notice = <Pressable accessibilityRole="button" accessibilityLabel="back" />;
+    const view = await renderChrome({ notice });
+    await layFoot(64);
+    await blurWith(view, chromeAt({ notice }));
+    expect(floor()).toBe(0);
+  });
+
+  it("leaves the toast its own place off screen with a screen reader on", async () => {
+    jest.mocked(useScreenReader).mockReturnValue(true);
+    try {
+      const view = await renderChrome();
+      await layFoot(FOOT_HEIGHT);
+      expect(floor()).toBe(FOOT_HEIGHT);
+      await blurWith(view, chromeAt());
+      expect(floor()).toBe(0);
+    } finally {
+      jest.mocked(useScreenReader).mockReturnValue(false);
+    }
+  });
+
+  it("leaves the toast its own place under a screen pushed over the reader", async () => {
+    const view = await renderChrome();
+    await tap();
+    await layFoot(FOOT_HEIGHT);
+    await blurWith(view, chromeAt());
+    expect(floor()).toBe(0);
+  });
+
+  it("puts the floor back when the reader takes the focus again", async () => {
+    const mode = <Pressable accessibilityRole="button" accessibilityLabel="next" />;
+    const view = await renderChrome({ mode });
+    await layFoot(72);
+    await blurWith(view, chromeAt({ mode }));
+    mockFocused = true;
+    await view.rerender(chromeAt({ mode }));
+    expect(floor()).toBe(72);
   });
 });
 

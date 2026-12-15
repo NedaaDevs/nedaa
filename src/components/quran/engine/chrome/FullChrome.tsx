@@ -15,6 +15,7 @@ import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import type { MushafVersion, QuranThemeType } from "@/enums/quran";
 import { TrayItem } from "@/enums/quranReader";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { useScreenLive } from "@/hooks/useScreenLive";
 import { useScreenReader } from "@/hooks/useScreenReader";
 import { useToastFloorStore } from "@/stores/toastFloor";
 import { clearOf } from "@/utils/hexAlpha";
@@ -126,9 +127,11 @@ const FullChrome = ({
   const shown = tapShown || screenReader;
   // The foot drops to the inset in the commit that takes the pill away.
   const pillShows = Boolean(mode) && !shown;
-  // A toast sits above the foot while it holds the tray, a notice or the pill.
+  // A toast sits above the foot while it holds the tray, a notice or the pill,
+  // and the reader is the screen in front.
   const setToastFloor = useToastFloorStore((state) => state.setFloor);
-  const footHolds = shown || Boolean(notice) || Boolean(mode);
+  const live = useScreenLive();
+  const footHolds = live && (shown || Boolean(notice) || Boolean(mode));
   const [footHeight, setFootHeight] = useState(0);
   useEffect(() => {
     setToastFloor(footHolds ? footHeight : 0);
