@@ -15,6 +15,10 @@ jest.mock("@/services/widgetSnapshot", () => ({
   syncWidgetSnapshot: () => mockSyncWidgetSnapshot(),
 }));
 const mockSyncAthkarSpans = jest.fn();
+const mockReloadQada = jest.fn();
+jest.mock("@/stores/qada", () => ({
+  useQadaStore: { getState: () => ({ reloadIfChanged: mockReloadQada }) },
+}));
 jest.mock("@/services/widgetAthkarPeriods", () => ({
   syncAthkarSpans: () => mockSyncAthkarSpans(),
 }));
@@ -137,6 +141,7 @@ beforeEach(() => {
   mockLocationState.locationDetails = { coords: { latitude: 24.7136, longitude: 46.6753 } };
   mockSyncWidgetSnapshot.mockClear().mockResolvedValue(undefined);
   mockSyncAthkarSpans.mockClear().mockResolvedValue(undefined);
+  mockReloadQada.mockClear().mockResolvedValue(false);
   mockHydration.landed = true;
   mockHydration.listeners = [];
 });
@@ -174,6 +179,29 @@ describe("registerForegroundReschedule", () => {
     expect(mockRunCityCheck.mock.invocationCallOrder[0]).toBeLessThan(
       mockRefreshTimings.mock.invocationCallOrder[0]
     );
+    expect(mockRescheduleIfNeeded).toHaveBeenCalled();
+  });
+
+  it("reads a widget's Qada write before the widgets redraw", async () => {
+    const handler = registerFresh();
+
+    handler(APP_STATE.ACTIVE);
+    await settle();
+
+    expect(mockReloadQada).toHaveBeenCalledTimes(1);
+    expect(mockReloadQada.mock.invocationCallOrder[0]).toBeLessThan(
+      mockSyncWidgetSnapshot.mock.invocationCallOrder[0]
+    );
+  });
+
+  it("goes on when the Qada reload fails", async () => {
+    mockReloadQada.mockRejectedValue(new Error("db busy"));
+    const handler = registerFresh();
+
+    handler(APP_STATE.ACTIVE);
+    await settle();
+
+    expect(mockSyncWidgetSnapshot).toHaveBeenCalledTimes(1);
     expect(mockRescheduleIfNeeded).toHaveBeenCalled();
   });
 

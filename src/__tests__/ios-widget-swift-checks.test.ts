@@ -39,7 +39,31 @@ const DAY_KEY_SOURCES = [
   "ios/NedaaWidgetChecks/DayKeys/main.swift",
 ];
 
+const QADA_RECORD_SOURCES = [
+  "ios/NedaaWidget/Services/Database/QadaRecordRule.swift",
+  "ios/NedaaWidgetChecks/QadaRecord/main.swift",
+];
+
 (hasSwift ? describe : describe.skip)("widget Swift checks", () => {
+  // The same table the JS rule passes in qadaRecordRule.test.ts.
+  test("the widget records and undoes a Qada day as the app does", () => {
+    const dir = mkdtempSync(join(tmpdir(), "widget-qada-record-"));
+    const binary = join(dir, "qada-record");
+    try {
+      execFileSync(
+        "xcrun",
+        ["swiftc", "-o", binary, ...QADA_RECORD_SOURCES.map((s) => join(REPO_ROOT, s))],
+        { stdio: "pipe", timeout: 150_000 }
+      );
+      const table = join(REPO_ROOT, "src/services/__tests__/fixtures/qada-record-cases.json");
+      expect(execFileSync(binary, [table], { encoding: "utf8", timeout: 20_000 })).toContain(
+        "all passed"
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 180_000);
+
   test("the Ramadan and sky-phase rules hold", () => {
     const dir = mkdtempSync(join(tmpdir(), "widget-checks-"));
     const binary = join(dir, "checks");

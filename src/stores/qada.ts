@@ -131,6 +131,8 @@ export type QadaState = {
 
   // Actions
   loadData: () => Promise<void>;
+  /** Reloads when the database's totals differ from the store's, as after a widget's write. */
+  reloadIfChanged: () => Promise<boolean>;
   /** Owes `count` more days, named by a note or by the Hijri year of their Ramadan. */
   addMissed: (count: number, notes?: string, ramadanYear?: number) => Promise<boolean>;
   updateSettings: (
@@ -251,6 +253,26 @@ export const useQadaStore = create<QadaState>()(
               isLoading: false,
             });
           }
+        },
+
+        reloadIfChanged: async () => {
+          const state = get();
+          // An unread store loads in full when the Qada screen first opens.
+          if (!state.loaded || selectScreenshotSeed(useScreenshotStore.getState(), "qada")) {
+            return false;
+          }
+          const fast = await QadaDB.getQadaFast();
+          if (
+            !fast ||
+            (fast.total_missed === state.totalMissed &&
+              fast.total_completed === state.totalCompleted)
+          ) {
+            return false;
+          }
+          await get().loadData();
+          // An Undo the app offered no longer matches the data.
+          set(wrote);
+          return true;
         },
 
         /**

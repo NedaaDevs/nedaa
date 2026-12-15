@@ -4219,6 +4219,78 @@
         }
       }
     },
+    "widget_qada_record": {
+      "comment": "Qada widget: the button that records one made-up day",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تسجيل يوم"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record a day"
+          }
+        }
+      }
+    },
+    "widget_qada_recorded": {
+      "comment": "Qada widget: beside Undo, after a day is recorded",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سُجّل يوم"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorded"
+          }
+        }
+      }
+    },
+    "widget_qada_undo": {
+      "comment": "Qada widget: the button that reverses the day just recorded",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تراجع"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo"
+          }
+        }
+      }
+    },
+    "widget_qada_undo_label": {
+      "comment": "Qada widget: spoken label of the Undo button",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التراجع عن تسجيل يوم القضاء"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo recording the day"
+          }
+        }
+      }
+    },
     "widget_until_iftar": {
       "comment": "Caption under the countdown to iftar in Ramadan",
       "extractionState": "manual",
