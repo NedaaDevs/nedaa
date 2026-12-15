@@ -1,12 +1,13 @@
 import { act, screen } from "@testing-library/react-native";
 import { createRef, useState } from "react";
-import { AccessibilityInfo, type HostInstance, Text } from "react-native";
+import { AccessibilityInfo, type HostInstance, Platform, Text } from "react-native";
 import { getTokenValue } from "tamagui";
 
 import ReaderBottomSheet from "@/components/quran/sheets/ReaderBottomSheet";
-import { ACTIONSHEET_PART } from "@/components/ui/actionsheet";
+import { ACTIONSHEET_PART, ANDROID_READER_FOCUS_SETTLE_MS } from "@/components/ui/actionsheet";
 import { useAppCovered } from "@/components/ui/actionsheet/cover";
 import { QuranTheme } from "@/enums/quran";
+import { PlatformType } from "@/enums/app";
 import { ReaderSheetSize } from "@/enums/quranReader";
 import {
   holdSheetsRising,
@@ -163,6 +164,51 @@ describe("ReaderBottomSheet", () => {
       await act(async () => modal?.props.onAccessibilityEscape());
       expect(focus.moves).toEqual([{ toOpener: true, layerUp: false }]);
       focus.done();
+    });
+
+    describe("on Android", () => {
+      const platform = Platform.OS;
+      beforeEach(() => {
+        Platform.OS = PlatformType.ANDROID;
+        jest.useFakeTimers();
+      });
+      afterEach(() => {
+        Platform.OS = platform;
+        jest.useRealTimers();
+      });
+
+      it("drops the hand-back when the sheet goes before TalkBack settles", async () => {
+        const { view } = renderModal();
+        const shown = await view;
+        const focus = watchFocus();
+        const modal = modalAround(screen.getByText("body"));
+        await act(async () => modal?.props.onAccessibilityEscape());
+        // The opener stays; only the closed sheet leaves the tree.
+        await shown.rerender(
+          <>
+            <Text ref={opener}>opener</Text>
+          </>
+        );
+        expect(opener.current).not.toBeNull();
+        await act(() => jest.advanceTimersByTime(ANDROID_READER_FOCUS_SETTLE_MS));
+        expect(focus.moves).toEqual([]);
+        focus.done();
+      });
+
+      it("still hands back after TalkBack settles when the screen unmounts the sheet", async () => {
+        const Screen = () => {
+          const [open, setOpen] = useState(true);
+          return open ? modalSheet(() => setOpen(false)) : <Text ref={opener}>opener</Text>;
+        };
+        await renderWithTheme(<Screen />);
+        const focus = watchFocus();
+        const modal = modalAround(screen.getByText("body"));
+        await act(async () => modal?.props.onAccessibilityEscape());
+        expect(focus.moves).toEqual([]);
+        await act(() => jest.advanceTimersByTime(ANDROID_READER_FOCUS_SETTLE_MS));
+        expect(focus.moves).toEqual([{ toOpener: true, layerUp: false }]);
+        focus.done();
+      });
     });
 
     it("hides the app from TalkBack while it is up, and only then", async () => {

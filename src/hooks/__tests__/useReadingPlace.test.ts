@@ -139,13 +139,23 @@ describe("the way back to the saved place", () => {
     expect(store.getState().lastRead).toEqual(first);
   });
 
-  it("stays offered to a screen reader until dismissed, then the stay saves", async () => {
+  it("stays offered to a screen reader, and the stay saves after the pill's time", async () => {
     store.setState({ lastRead: KAHF });
     const hook = await mount({ page: 50, storedPage: 50, turnedTo: null, screenReader: true });
 
+    await act(() => jest.advanceTimersByTime(BACK_PILL_MS + PLACE_DWELL_MS - 1));
+    expect(store.getState().lastRead).toEqual(KAHF);
+    await act(() => jest.advanceTimersByTime(1));
+    expect(store.getState().lastRead).toEqual(index.firstAyahOn(50));
+
+    // The offer still names the place it was made for, with no timer of its own.
     await act(() => jest.advanceTimersByTime(BACK_PILL_MS * 2));
     expect(hook.result.current.offer).toEqual({ ...KAHF, page: KAHF_PAGE });
-    expect(store.getState().lastRead).toEqual(KAHF);
+  });
+
+  it("lets the stay save after the usual wait once a screen reader dismisses it", async () => {
+    store.setState({ lastRead: KAHF });
+    const hook = await mount({ page: 50, storedPage: 50, turnedTo: null, screenReader: true });
 
     await act(() => hook.result.current.dismiss());
     await act(() => jest.advanceTimersByTime(PLACE_DWELL_MS));
