@@ -61,7 +61,7 @@ describe("useControlScreens", () => {
 
   it("leaves the route held until it may navigate", async () => {
     mockHeld = "compass";
-    const { rerender } = await renderHook(({ can }) => useControlScreens(can), {
+    const { rerender } = await renderHook(({ can }: { can: boolean }) => useControlScreens(can), {
       initialProps: { can: false },
     });
     expect(mockNavigate).not.toHaveBeenCalled();
