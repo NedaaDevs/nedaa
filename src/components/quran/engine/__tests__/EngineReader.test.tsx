@@ -55,6 +55,7 @@ import {
   fireTouchLift,
   LIFT_ORDER,
   marginTouch,
+  tapGesture,
   splitTapPagePart,
   tapPagePart,
   TOUCH_AT,
@@ -490,6 +491,7 @@ describe("EngineReader", () => {
 
   // The JS thread may take a held touch and the bars' layout in one batch.
   const BATCH = { LAYOUT_FIRST: "layout first", TOUCH_FIRST: "touch first" } as const;
+  type Batch = (typeof BATCH)[keyof typeof BATCH];
 
   it.each(Object.values(BATCH))(
     "ignores a touch down 80 ms after the showing lift, in a batch with the layout (%s)",
@@ -508,8 +510,11 @@ describe("EngineReader", () => {
 
   // A margin's touch goes by RN's stamps too: its tap gesture carries none.
   describe.each([PAGE_TAP_PART.HEAD, PAGE_TAP_PART.FOOT])("a second touch on the %s", (part) => {
-    const LIFTS = Object.values(LIFT_ORDER);
-    it.each(Object.values(BATCH).flatMap((batch) => LIFTS.map((lift) => [batch, lift])))(
+    const LIFTS: LiftOrder[] = Object.values(LIFT_ORDER);
+    const CASES: [Batch, LiftOrder][] = Object.values(BATCH).flatMap((batch) =>
+      LIFTS.map((lift): [Batch, LiftOrder] => [batch, lift])
+    );
+    it.each(CASES)(
       "keeps the bars up for a down 80 ms after the showing lift (%s, %s)",
       async (batch, lift) => {
         await openChrome();
@@ -520,7 +525,7 @@ describe("EngineReader", () => {
           if (batch === BATCH.LAYOUT_FIRST) fireBarsLayout();
           touch.down();
           if (batch === BATCH.TOUCH_FIRST) fireBarsLayout();
-          touch.lift(lift as LiftOrder);
+          touch.lift(lift);
         });
         expect(barsShown()).toBe(true);
       }
@@ -538,6 +543,19 @@ describe("EngineReader", () => {
       });
       expect(barsShown()).toBe(false);
     });
+  });
+
+  // A margin tap that brings no stamps goes by the bars' arrival instead.
+  it("keeps the bars up for a stampless margin tap while they arrive, not after", async () => {
+    await openChrome();
+    await showBars();
+    jest.mocked(Date.now).mockReturnValue(TAP_SETTLE_MS + 23);
+    await tapGesture(pageTapId(7, PAGE_TAP_PART.HEAD));
+    expect(barsShown()).toBe(true);
+    await layOutBars();
+    jest.mocked(Date.now).mockReturnValue(TAP_SETTLE_MS + 1_000);
+    await tapGesture(pageTapId(7, PAGE_TAP_PART.HEAD));
+    expect(barsShown()).toBe(false);
   });
 
   // The tester's second taps, handled before the bars' layout or bound.

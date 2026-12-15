@@ -1,9 +1,10 @@
+import { fireEvent, screen } from "@testing-library/react-native";
 import { Text } from "react-native";
 import { State } from "react-native-gesture-handler";
 
 import EnginePageMarginTap, { marginSwipeId } from "@/components/quran/engine/EnginePageMarginTap";
 import { DEFAULTS } from "@quran.ws/qvp-react-native";
-import { dragGesture, gestureConfig, tapGesture } from "@/test-helpers/pageTap";
+import { dragGesture, droppedTapGesture, gestureConfig, tapGesture } from "@/test-helpers/pageTap";
 import { SWIPE_ROWS } from "@/test-helpers/swipeRows";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { PAGE_TAP_PART, TAP_MAX_MOVE_PT } from "@/utils/readerGestures";
@@ -91,5 +92,37 @@ describe("EnginePageMarginTap", () => {
     const { onTap } = await renderMargin(PAGE_TAP_PART.HEAD);
     await tapGesture(pageTapId(50, PAGE_TAP_PART.HEAD));
     expect(onTap).toHaveBeenCalledTimes(1);
+  });
+
+  // RN's touch on the margin: `fingers` counts every finger on the screen.
+  const touchOn = (id: string, type: string, fingers: number, timestamp: number) =>
+    fireEvent(screen.getByTestId(id), type, {
+      nativeEvent: { touches: Array.from({ length: fingers }, () => ({})), timestamp },
+    });
+  const tapId = pageTapId(50, PAGE_TAP_PART.HEAD);
+
+  it("leaves no stamps from an earlier touch at a start with another finger down", async () => {
+    const { onTap } = await renderMargin(PAGE_TAP_PART.HEAD);
+    await touchOn(tapId, "touchStart", 1, 1_000);
+    await touchOn(tapId, "touchStart", 2, 2_000);
+    await tapGesture(tapId);
+    expect(onTap.mock.calls).toEqual([[undefined]]);
+  });
+
+  it("drops the stamps of a touch that ends untold", async () => {
+    const { onTap } = await renderMargin(PAGE_TAP_PART.HEAD);
+    await touchOn(tapId, "touchStart", 1, 1_000);
+    await droppedTapGesture(tapId, State.FAILED);
+    await tapGesture(tapId);
+    expect(onTap.mock.calls).toEqual([[undefined]]);
+  });
+
+  it("tells a tap whose lift leaves a finger down elsewhere", async () => {
+    const { onTap } = await renderMargin(PAGE_TAP_PART.HEAD);
+    await touchOn(tapId, "touchStart", 1, 1_000);
+    await tapGesture(tapId);
+    expect(onTap).not.toHaveBeenCalled();
+    await touchOn(tapId, "touchEnd", 1, 1_100);
+    expect(onTap.mock.calls).toEqual([[{ downAt: 1_000, upAt: 1_100 }]]);
   });
 });
