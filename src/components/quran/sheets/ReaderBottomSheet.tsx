@@ -84,15 +84,16 @@ const ReaderBottomSheet = ({
   // dismiss() on a never-presented modal wedges its state so the later present()
   // is swallowed. gorhom's onDismiss still fires onClose for swipe/backdrop/back.
   const hasPresented = useRef(false);
-  // Set when gorhom dismisses the sheet itself (swipe/backdrop/back) — onDismiss has
-  // already torn it down, so the open→false effect must NOT call dismiss() again. A
-  // redundant dismiss() on an already-gone modal routes to the current top of the
-  // stack and dismisses the wrong sheet (a stacked sub-sheet's parent).
+  // Set when gorhom closed the sheet itself; a dismiss() on the gone modal
+  // would fire onDismiss, and so onClose, a second time.
   const dismissedBySheet = useRef(false);
   // Set while the effect's own dismiss() runs, so its onDismiss is not a swipe.
   const dismissedByProp = useRef(false);
   useEffect(() => {
     if (open) {
+      // What they hold belongs to the last showing.
+      dismissedBySheet.current = false;
+      dismissedByProp.current = false;
       hasPresented.current = true;
       log.d("sheet", `${name}: present()`);
       ref.current?.present();
