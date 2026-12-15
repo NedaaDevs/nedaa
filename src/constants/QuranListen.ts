@@ -1,4 +1,4 @@
-import { AUDIO_NORMAL_RATE } from "@/constants/AudioEngine";
+import { AUDIO_NORMAL_RATE, AUDIO_PROGRESS_TICK } from "@/constants/AudioEngine";
 
 /** Where one surah's download stands for the chosen recitation. */
 export const SURAH_DOWNLOAD_STATE = {
@@ -115,6 +115,13 @@ export type SavedSheetPage = (typeof SAVED_SHEET_PAGE)[keyof typeof SAVED_SHEET_
 export const QURAN_PLAY_ERROR = {
   STREAM: "stream",
   DOWNLOAD: "download",
+} as const;
+
+/** When a track that moved on was heard: its clock passed FROM seconds, or,
+ *  shorter than CLOCKED_FROM and so maybe never sampled, it played at all. */
+export const QURAN_HEARD = {
+  FROM: AUDIO_PROGRESS_TICK.TICK / 2,
+  CLOCKED_FROM: AUDIO_PROGRESS_TICK.TICK * 2,
 } as const;
 
 /** The speeds the player offers for Quran audio; the voice keeps its pitch. */

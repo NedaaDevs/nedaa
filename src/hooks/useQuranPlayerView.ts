@@ -134,7 +134,7 @@ export const useQuranPlayerView = (): AudioPlayerView | null => {
   };
 
   // Surah steps and the way to the reader belong to Listen's surah playlist.
-  const listening = playError !== null || queue?.kind === QURAN_QUEUE_KIND.SURAH;
+  const listening = playError ? !playError.queue : queue?.kind === QURAN_QUEUE_KIND.SURAH;
   // A step waits for the load, and needs a surah to reach.
   const loading = !playError && playerState === QURAN_PLAYER_STATE.LOADING;
   const cannotStep = (step: SurahStep) =>

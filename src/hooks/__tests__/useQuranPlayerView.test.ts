@@ -240,6 +240,23 @@ describe("useQuranPlayerView", () => {
     expect(current.onOpenInReader).toBeDefined();
   });
 
+  it("shows a reader play's failure with Try again, and no surah steps", async () => {
+    listening({
+      playerState: QURAN_PLAYER_STATE.IDLE,
+      queue: null,
+      playError: { surah: KAHF, kind: QURAN_PLAY_ERROR.STREAM, queue: QURAN_QUEUE_KIND.REPEAT },
+    });
+    const current = (await view()).current!;
+
+    expect(current.state).toBe(AUDIO_PLAYER_STATE.ERROR);
+    expect(current.error?.title).toBe(t("audioPlayer.quran.couldNotPlaySurah"));
+    expect(current.previous).toBeUndefined();
+    expect(current.next).toBeUndefined();
+    expect(current.onOpenInReader).toBeUndefined();
+    current.error!.onRetry();
+    expect(player.retry).toHaveBeenCalled();
+  });
+
   it("leaves a reader's ayahs without surah steps or a way back to the reader", async () => {
     listening({
       queue: {

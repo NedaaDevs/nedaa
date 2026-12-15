@@ -11,6 +11,7 @@ import {
   type QuranPlayerState,
   type QuranListenMode,
   type QuranQueueDescriptor,
+  type QuranQueueKind,
 } from "@/types/quran-audio";
 import type { RepeatChoice } from "@/services/quran-audio/repeatPlan";
 
@@ -40,8 +41,9 @@ type QuranAudioState = {
   positionUpdatedAt: number;
   // How fast the position moves on from that moment: seconds of audio a second.
   positionRate: number;
-  // A surah that failed to play, kept after teardown so the player can say so.
-  playError: { surah: number; kind: QuranPlayError } | null;
+  // A surah that failed to play, kept after teardown so the player can say so;
+  // a reader play's failure names its queue.
+  playError: { surah: number; kind: QuranPlayError; queue?: QuranQueueKind } | null;
   // Whether the sounding file is on the phone rather than streamed.
   fromDevice: boolean;
 
