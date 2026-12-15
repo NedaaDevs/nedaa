@@ -5,8 +5,9 @@ import {
   useCallback,
   useEffect,
   useRef,
+  useState,
 } from "react";
-import { BackHandler, type HostInstance, View } from "react-native";
+import { BackHandler, type HostInstance, Platform, View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -18,9 +19,11 @@ import {
   type BottomSheetModalProps,
 } from "@gorhom/bottom-sheet";
 
-import { ModalLayer } from "@/components/ui/actionsheet";
+import { ANDROID_READER_FOCUS_SETTLE_MS, ModalLayer } from "@/components/ui/actionsheet";
+import { useCoverApp } from "@/components/ui/actionsheet/cover";
 import { useSheetTopInset } from "@/components/ui/sheet-chrome";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
+import { PlatformType } from "@/enums/app";
 import { QuranThemeType } from "@/enums/quran";
 import { ReaderSheetSize } from "@/enums/quranReader";
 import { RTLContext, useRTL } from "@/contexts/RTLContext";
@@ -119,7 +122,29 @@ const ReaderBottomSheet = ({
   useEffect(() => {
     if (!open) focused.current = false;
   }, [open]);
-  // The modal layer holds backdrop and sheet beside the app, so iOS hides it.
+
+  // Up from its first settle until dismissed; TalkBack skips the app meanwhile.
+  const [shown, setShown] = useState(false);
+  useCoverApp(modal && shown);
+  // Owed from a modal close until the opener has the screen reader again.
+  const handBack = useRef(false);
+  const [dismissals, setDismissals] = useState(0);
+  const latestFinal = useRef(finalFocus);
+  useEffect(() => {
+    latestFinal.current = finalFocus;
+  });
+  // Runs after the commit that removes the layer, or after the screen unmounts it.
+  const settleHandBack = useCallback(() => {
+    if (!handBack.current) return;
+    handBack.current = false;
+    const restore = () => restoreFocusOn(latestFinal.current?.current);
+    if (Platform.OS === PlatformType.ANDROID) setTimeout(restore, ANDROID_READER_FOCUS_SETTLE_MS);
+    else restore();
+  }, []);
+  useEffect(settleHandBack, [dismissals, settleHandBack]);
+  useEffect(() => settleHandBack, [settleHandBack]);
+  // The modal layer holds backdrop and sheet beside the app, so VoiceOver
+  // skips the reader behind it.
   const fade = useSharedValue(1);
   const renderLayer = useCallback(
     ({ children: layer }: PropsWithChildren) => <ModalLayer fade={fade}>{layer}</ModalLayer>,
@@ -179,13 +204,18 @@ const ReaderBottomSheet = ({
       onDismiss={() => {
         dismissedBySheet.current = true;
         log.d("sheet", `${name}: onDismiss`);
-        if (modal) restoreFocusOn(finalFocus?.current);
+        setShown(false);
+        if (modal) {
+          handBack.current = true;
+          setDismissals((count) => count + 1);
+        }
         onClose();
       }}
       // A present() with no following "index → 0" means the modal was swallowed
       // (a wedged provider) — the signature of the dead-sheet bug.
       onChange={(index) => {
         log.d("sheet", `${name}: index → ${index}`);
+        if (index >= 0) setShown(true);
         if (index >= 0 && !focused.current) {
           focused.current = true;
           focusOn(initialFocus?.current);

@@ -1057,7 +1057,7 @@ describe("EngineReader", () => {
       juz: juzForPage(page),
     });
 
-  it("says where a Go to lands, and where the way back lands", async () => {
+  it("says where the way back lands, and leaves a Go to's landing to the title", async () => {
     // React Native's setup shares one mock; earlier tests' calls are cleared.
     const say = jest.mocked(AccessibilityInfo.announceForAccessibilityWithOptions);
     say.mockClear();
@@ -1075,25 +1075,36 @@ describe("EngineReader", () => {
     await screen.rerender(chromeReaderAt(7, MushafVersion.V4));
     expect(saidPlaces()).toEqual([pageSaid(7)]);
 
+    // Focus returns to the title, which names the new place once.
     await pickInGoTo();
     await screen.rerender(chromeReaderAt(121, MushafVersion.V4));
-    expect(saidPlaces()).toEqual([pageSaid(7), pageSaid(121)]);
+    expect(saidPlaces()).toEqual([pageSaid(7)]);
+    expect(screen.getByHintText(i18n.t("a11y.quran.chromeTitleHint"))).toHaveAccessibleName(
+      new RegExp(`page ${121}$`)
+    );
   });
 
-  it("says a second Go to the same page again, behind other speech", async () => {
+  it("says the way back again on a second return to the same page", async () => {
     const say = jest.mocked(AccessibilityInfo.announceForAccessibilityWithOptions);
     say.mockClear();
-    const said = () => say.mock.calls.filter(([line]) => line === pageSaid(121));
+    const said = () => say.mock.calls.filter(([line]) => line === pageSaid(7));
+    const leaveAndReturn = async () => {
+      await slide(40);
+      await screen.rerender(chromeReaderAt(47, MushafVersion.V4));
+      await userEvent.press(
+        screen.getByRole("button", { name: i18n.t("quran.goto.back", { page: "7" }) })
+      );
+      await screen.rerender(chromeReaderAt(7, MushafVersion.V4));
+    };
     await openChrome();
     await tapPage();
 
-    await pickInGoTo();
-    await screen.rerender(chromeReaderAt(121, MushafVersion.V4));
-    await pickInGoTo();
+    await leaveAndReturn();
+    await leaveAndReturn();
 
     expect(said()).toEqual([
-      [pageSaid(121), { queue: true }],
-      [pageSaid(121), { queue: true }],
+      [pageSaid(7), { queue: true }],
+      [pageSaid(7), { queue: true }],
     ]);
   });
 
