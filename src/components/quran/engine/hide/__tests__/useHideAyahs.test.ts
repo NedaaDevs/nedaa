@@ -80,6 +80,30 @@ describe("useHideAyahs", () => {
     expect(result.current.shownHere).toBe(false);
   });
 
+  it("takes no step until every page in view reports its words", async () => {
+    const { result } = await render();
+    await act(async () => {
+      result.current.setWords(2, right);
+      result.current.start({ surah: 2, ayah: 2 });
+    });
+    const started = result.current.state;
+    await act(async () => result.current.nextAyah());
+    await act(async () => result.current.nextWord());
+    expect(result.current.state).toBe(started);
+    expect(result.current.said).toBeNull();
+  });
+
+  it("takes both of two quick presses, and says the second", async () => {
+    const { result } = await render();
+    await startOn(result, 3);
+    await act(async () => {
+      result.current.nextWord();
+      result.current.nextWord();
+    });
+    expect(hideMask(result.current.state, left)).toBeNull();
+    expect(result.current.said).toBe(i18n.t("a11y.quran.hideAllShownHere"));
+  });
+
   it("forgets the pages' words on show all", async () => {
     const { result } = await render();
     await startOn(result, 1);

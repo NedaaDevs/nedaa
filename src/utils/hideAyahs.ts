@@ -62,6 +62,10 @@ const nextAyah = (cursor: WordKey, words: readonly WordKey[]): WordKey | null =>
 export const firstHidden = <W extends WordKey>(state: HideState, words: readonly W[]): W | null =>
   state ? firstFrom(words, state.cursor) : null;
 
+// Whether any word of the ayah is still hidden, wherever it is printed.
+export const ayahHidden = (state: HideState, ref: AyahRef): boolean =>
+  state !== null && compare(state.cursor, { ...ref, word: Number.MAX_SAFE_INTEGER }) <= 0;
+
 // Whether a word in view is still hidden.
 export const hiddenInView = (state: HideState, words: readonly WordKey[]): boolean =>
   firstHidden(state, words) !== null;
