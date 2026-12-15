@@ -3,10 +3,14 @@ package dev.nedaa.android.widgets.prayer
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.os.Bundle
+import android.util.Log
 import androidx.glance.appwidget.GlanceAppWidget
 import dev.nedaa.android.widgets.common.WidgetPlacement
 import dev.nedaa.android.widgets.common.WidgetReceiver
 import dev.nedaa.android.widgets.notification.PrayerNotificationPublisher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /** Every prayer receiver draws the one responsive widget and shares its worker. */
 abstract class PrayerWidgetReceiver : WidgetReceiver() {
@@ -24,11 +28,22 @@ abstract class PrayerWidgetReceiver : WidgetReceiver() {
         if (WidgetPlacement.has(context, WidgetPlacement.Family.PRAYER)) return
         // The edge alarm serves placed widgets only.
         PrayerEdgeAlarm.cancel(context)
-        if (PrayerNotificationPublisher.isEnabled(context)) {
-            // Reposted now, so the shade shows plain times without the alarm.
-            PrayerNotificationPublisher.republish(context)
-        } else {
+        if (!PrayerNotificationPublisher.isEnabled(context)) {
             PrayerTimesWorker.cancelUpdates(context)
+            return
+        }
+        // Reposted now, so the shade shows plain times without the alarm; the broadcast stays
+        // open until it is, so the process is not ended first.
+        val result = goAsync()
+        val app = context.applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                PrayerNotificationPublisher.publish(app)
+            } catch (e: Exception) {
+                Log.e("PrayerWidgetReceiver", "Shade not reposted", e)
+            } finally {
+                result.finish()
+            }
         }
     }
 

@@ -30,18 +30,22 @@ object PrayerEdgeAlarm {
     /**
      * The edge to arm: the first of [ticks] still ahead, or null to have none. [ticks] is empty
      * when the count is off (Show Timer, or the language rule), so that cancels it too.
-     * [counting] is whether a placed prayer widget at a counting size shows it.
+     * [armed] says whether the placed widgets arm edges at all.
      */
-    internal fun edge(now: Long, ticks: List<Long>, counting: Boolean, exactAllowed: Boolean): Long? =
-        if (!armed(counting, exactAllowed)) null else ticks.filter { it > now }.minOrNull()
+    internal fun edge(now: Long, ticks: List<Long>, armed: Boolean): Long? =
+        if (!armed) null else ticks.filter { it > now }.minOrNull()
 
-    /** Whether edges are armed at all: a counting widget is placed and exact alarms are allowed. */
-    internal fun armed(counting: Boolean, exactAllowed: Boolean): Boolean = counting && exactAllowed
+    /**
+     * Whether edges are armed: one of the placed widgets [ids], at the sizes [sizesOf] gives,
+     * shows the count, and exact alarms are allowed. [sync] and [armsEdges] both decide by this.
+     */
+    internal fun armed(ids: List<Int>, sizesOf: (Int) -> List<Pair<Float, Float>>, exactAllowed: Boolean): Boolean =
+        exactAllowed && countingPlaced(ids, sizesOf)
 
     /** Whether the edges are armed now; the shade counts only while they are. */
     fun armsEdges(context: Context): Boolean {
         val manager = context.getSystemService(AlarmManager::class.java) ?: return false
-        return armed(countingPlaced(context), exactAllowed(manager))
+        return armedNow(context, manager)
     }
 
     /** Whether [at] is one of [wakeAt], the early redraws before each end. */
@@ -51,7 +55,7 @@ object PrayerEdgeAlarm {
     // It never throws, so the worker's chain is always scheduled after it.
     fun sync(context: Context, now: Long, ticks: List<Long>, wakeAt: List<Long>) = guarded {
         val manager = context.getSystemService(AlarmManager::class.java) ?: return@guarded
-        val at = edge(now, ticks, countingPlaced(context), exactAllowed(manager))
+        val at = edge(now, ticks, armedNow(context, manager))
         if (at == null) {
             cancel(context)
         } else {
@@ -111,11 +115,12 @@ object PrayerEdgeAlarm {
     internal fun counts(sizes: List<Pair<Float, Float>>): Boolean =
         sizes.isEmpty() || sizes.any { (width, height) -> PrayerLayout.forSize(width, height).holdsCountdown }
 
-    private fun countingPlaced(context: Context): Boolean {
-        val manager = AppWidgetManager.getInstance(context)
+    /** [armed] for the prayer widgets placed now. */
+    private fun armedNow(context: Context, alarms: AlarmManager): Boolean {
+        val widgets = AppWidgetManager.getInstance(context)
         val ids = WidgetPlacement.Family.PRAYER.receivers
-            .flatMap { manager.getAppWidgetIds(ComponentName(context.packageName, it)).toList() }
-        return countingPlaced(ids) { sizesOf(manager.getAppWidgetOptions(it)) }
+            .flatMap { widgets.getAppWidgetIds(ComponentName(context.packageName, it)).toList() }
+        return armed(ids, { sizesOf(widgets.getAppWidgetOptions(it)) }, exactAllowed(alarms))
     }
 
     /** Whether any of the placed widgets [ids], at the sizes [sizesOf] gives, shows the count. */

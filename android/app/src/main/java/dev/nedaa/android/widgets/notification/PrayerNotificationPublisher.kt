@@ -154,11 +154,6 @@ object PrayerNotificationPublisher {
         // started solely by a placed home-screen widget. Start it here so the card stays correct
         // for someone who wants the notification instead of a widget.
         PrayerTimesWorker.scheduleUpdate(context, 0)
-        republish(context)
-    }
-
-    /** Publishes off the caller's thread, logging a failure instead of passing it on. */
-    fun republish(context: Context) {
         bridgeScope.launch {
             try {
                 publish(context)
