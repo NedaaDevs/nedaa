@@ -3,6 +3,8 @@ package dev.nedaa.android.widgets.prayer
 import android.content.Context
 import android.content.res.Resources
 import android.os.Build
+import androidx.annotation.StringRes
+import dev.nedaa.android.R
 import dev.nedaa.android.widgets.common.WidgetConfig
 import dev.nedaa.android.widgets.common.WidgetHeartbeat
 import dev.nedaa.android.widgets.common.WidgetRedraw
@@ -143,6 +145,14 @@ object PrayerHero {
         ends: (Long) -> List<Long>,
         hijri: (Long) -> String,
     ): Pair<Long, DayLabels> = drawInstant(stamp, clock, ends) to dayLabels(config, clock, hijri)
+
+    /** The words under a count, so it reads as until Imsak, until the athan, or since it. */
+    @StringRes
+    fun caption(hero: Hero): Int = when {
+        hero.isImsak -> R.string.widget_until_imsak
+        hero.mode == HeroMode.COUNTDOWN -> R.string.widget_until_athan
+        else -> R.string.widget_since_athan
+    }
 
     // The Chronometer's target against the wall [clock]; a count-up drawn early
     // starts no more than its slack ahead, so it never reads negative.

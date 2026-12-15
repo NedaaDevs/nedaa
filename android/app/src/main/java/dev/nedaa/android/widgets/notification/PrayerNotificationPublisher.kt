@@ -8,80 +8,66 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
+import android.view.View
+import android.widget.RemoteViews
 import androidx.annotation.Keep
-import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
-import androidx.glance.appwidget.GlanceRemoteViews
 import dev.nedaa.android.R
-import dev.nedaa.android.widgets.common.NedaaWidgetTheme
 import dev.nedaa.android.widgets.common.WidgetConfig
-import dev.nedaa.android.widgets.common.WidgetLanguage
 import dev.nedaa.android.widgets.common.WidgetHeartbeat
 import dev.nedaa.android.widgets.common.WidgetPlacement
-import dev.nedaa.android.widgets.data.DayPrayers
 import dev.nedaa.android.widgets.data.PrayerDataService
+import dev.nedaa.android.widgets.prayer.CountdownSwitch
+import dev.nedaa.android.widgets.prayer.PrayerEdgeAlarm
 import dev.nedaa.android.widgets.prayer.PrayerTimesWorker
+import dev.nedaa.android.widgets.prayer.WidgetClock
+import dev.nedaa.android.widgets.prayer.followerLine
+import dev.nedaa.android.widgets.prayer.getPrayerDisplayName
+import dev.nedaa.android.widgets.prayer.prayerAt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
-/** Publishes the optional prayer-times card that lives in the notification shade. */
-@OptIn(ExperimentalGlanceRemoteViewsApi::class)
+/**
+ * Publishes the optional prayer-times card in the notification shade: the standard template with
+ * the prayer widget's count in its header Chronometer, and the day's five times when expanded.
+ */
 @Keep
 object PrayerNotificationPublisher {
     const val CHANNEL_PERSISTENT = "nedaa_persistent"
     const val NOTIFICATION_ID = 0x4E44
 
     private const val TAG = "PrayerNotificationPublisher"
-    private const val WIDTH_DP = 360
-
-    // Android allows a collapsed custom view as little as 48dp and an expanded one 252dp.
-    private const val COLLAPSED_HEIGHT_DP = 48
-    private const val EXPANDED_HEIGHT_DP = 160
+    private const val PAST_ALPHA = 0.55f
 
     private val bridgeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    suspend fun publish(context: Context) {
-        if (!shouldPublish(isEnabled(context), hasNotificationPermission(context))) return
+    fun publish(context: Context, clock: Long = System.currentTimeMillis()) {
+        if (!isShowing(context)) return
 
-        val service = PrayerDataService(context)
-        val now = System.currentTimeMillis()
-        // Both states read one day so they cannot disagree once the last prayer has passed.
-        val day = selectDay(
-            service.getTodaysPrayerTimes(now, showSunrise = false),
-            service.getTomorrowsPrayerTimes(now, showSunrise = false),
-            now,
-        )
-        val nextPrayer = service.getNextPrayer(now, showSunrise = false)
         val config = WidgetConfig.get(context)
-
-        val collapsed = GlanceRemoteViews().compose(
-            context = context,
-            size = DpSize(WIDTH_DP.dp, COLLAPSED_HEIGHT_DP.dp),
-            content = {
-                WidgetLanguage(config) {
-                    NedaaWidgetTheme {
-                        PrayerNotificationCompact(day, nextPrayer, config)
-                    }
-                }
-            }
-        ).remoteViews
-        val expanded = GlanceRemoteViews().compose(
-            context = context,
-            size = DpSize(WIDTH_DP.dp, EXPANDED_HEIGHT_DP.dp),
-            content = {
-                WidgetLanguage(config) {
-                    NedaaWidgetTheme {
-                        PrayerNotificationExpanded(day, nextPrayer, config, now)
-                    }
-                }
-            }
-        ).remoteViews
+        val local = config.localized(context)
+        val prayers = PrayerDataService(context)
+        val shade = PrayerShade.at(
+            clock,
+            rowsAt = prayers::rows,
+            imsakAt = prayers::getRamadanImsak,
+            ticking = CountdownSwitch.on(context, config),
+        )
+        val times = WidgetClock(local, config)
+        val title = if (shade == null) {
+            local.getString(R.string.widget_unavailable_title)
+        } else {
+            prayerAt(shade.hero.prayer, times, local)
+        }
+        val text = if (shade == null) {
+            local.getString(R.string.widget_unavailable_body)
+        } else {
+            followerLine(shade.followers, times, local)
+        }
 
         ensureChannel(context)
         val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
@@ -92,22 +78,68 @@ object PrayerNotificationPublisher {
             launchIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val notification = NotificationCompat.Builder(context, CHANNEL_PERSISTENT)
+        val builder = NotificationCompat.Builder(context, CHANNEL_PERSISTENT)
             .setSmallIcon(R.drawable.notification_icon)
-            .setContentTitle(context.applicationInfo.loadLabel(context.packageManager))
+            .setContentTitle(title)
+            .setContentText(text)
             .setContentIntent(contentIntent)
-            .setCustomContentView(collapsed)
-            .setCustomBigContentView(expanded)
-            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
             .setOngoing(true)
             .setSilent(true)
-            .setShowWhen(false)
             .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .build()
 
-        NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+        val count = shade?.count
+        if (count == null) {
+            builder.setShowWhen(false)
+        } else {
+            // The system draws the Chronometer in the phone's language, which CountdownSwitch requires to match.
+            builder.setShowWhen(true)
+                .setWhen(count.target)
+                .setUsesChronometer(true)
+                .setChronometerCountDown(count.countDown)
+                .setSubText(local.getString(count.caption))
+        }
+        if (shade != null) {
+            // Collapsed keeps the standard template; only the expanded view is custom.
+            builder.setStyle(NotificationCompat.DecoratedCustomViewStyle())
+                .setCustomBigContentView(expanded(local, config.rtl, shade, title, text, times))
+        }
+
+        NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build())
+    }
+
+    // The title, the following prayers, and the five times with the next one lit and past ones dimmed.
+    private fun expanded(
+        local: Context,
+        rtl: Boolean,
+        shade: PrayerShade,
+        title: String,
+        text: String,
+        times: WidgetClock,
+    ): RemoteViews {
+        val views = RemoteViews(local.packageName, R.layout.notification_prayers)
+        // The system inflates in the phone's direction; the card reads in the widget's language.
+        views.setInt(
+            R.id.notification_prayers_root,
+            "setLayoutDirection",
+            if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR,
+        )
+        views.setTextViewText(R.id.notification_prayers_title, title)
+        views.setTextViewText(R.id.notification_prayers_text, text)
+        views.removeAllViews(R.id.notification_prayers_row)
+        shade.rows.prayers.forEachIndexed { index, prayer ->
+            val lit = index == shade.litIndex
+            val cell = RemoteViews(
+                local.packageName,
+                if (lit) R.layout.notification_prayer_cell_lit else R.layout.notification_prayer_cell,
+            )
+            cell.setTextViewText(R.id.notification_prayer_name, getPrayerDisplayName(prayer.name, local))
+            cell.setTextViewText(R.id.notification_prayer_time, times.full(prayer))
+            if (shade.rows.isPast(index)) cell.setFloat(R.id.notification_prayer_cell, "setAlpha", PAST_ALPHA)
+            views.addView(R.id.notification_prayers_row, cell)
+        }
+        return views
     }
 
     fun cancel(context: Context) {
@@ -136,6 +168,7 @@ object PrayerNotificationPublisher {
         cancel(context)
         // A placed widget still needs the chain; only the card's own use of it ends here.
         if (!WidgetPlacement.has(context, WidgetPlacement.Family.PRAYER)) {
+            PrayerEdgeAlarm.cancel(context)
             PrayerTimesWorker.cancelUpdates(context)
         }
     }
@@ -143,6 +176,9 @@ object PrayerNotificationPublisher {
     internal fun isEnabled(context: Context): Boolean = context
         .getSharedPreferences(WidgetHeartbeat.PREFS, Context.MODE_PRIVATE)
         .getBoolean(WidgetHeartbeat.KEY_PERSISTENT_NOTIFICATION_ENABLED, false)
+
+    /** Whether the card is on and the app may post it. */
+    fun isShowing(context: Context): Boolean = shouldPublish(isEnabled(context), hasNotificationPermission(context))
 
     private fun hasNotificationPermission(context: Context): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -167,7 +203,4 @@ object PrayerNotificationPublisher {
 
     internal fun shouldPublish(enabled: Boolean, notificationPermissionGranted: Boolean): Boolean =
         enabled && notificationPermissionGranted
-
-    internal fun selectDay(today: DayPrayers?, tomorrow: DayPrayers?, now: Long): DayPrayers? =
-        if (today?.getNextPrayer(now) == null) tomorrow ?: today else today
 }

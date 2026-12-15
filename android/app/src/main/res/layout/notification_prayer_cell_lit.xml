@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One prayer in the shade card's expanded row: name over time. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/notification_prayer_cell"
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:layout_weight="1"
+    android:layout_marginHorizontal="2dp"
+    android:background="@drawable/notification_prayer_lit"
+    android:gravity="center_horizontal"
+    android:orientation="vertical"
+    android:paddingHorizontal="2dp"
+    android:paddingVertical="6dp">
+
+    <TextView
+        android:id="@+id/notification_prayer_name"
+        style="@style/TextAppearance.Compat.Notification.Info"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textColor="@color/notification_prayer_lit_text"
+        android:singleLine="true" />
+
+    <TextView
+        android:id="@+id/notification_prayer_time"
+        style="@style/TextAppearance.Compat.Notification"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:fontFeatureSettings="tnum"
+        android:textColor="@color/notification_prayer_lit_text"
+        android:singleLine="true"
+        android:textSize="14sp" />
+</LinearLayout>
