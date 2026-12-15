@@ -1,203 +1,107 @@
-import { useState } from "react";
-import { LayoutAnimation } from "react-native";
-import Animated, { FadeInDown, useReducedMotion } from "react-native-reanimated";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "expo-router";
+import * as WebBrowser from "expo-web-browser";
+import { MessageSquareText } from "lucide-react-native";
 
-// Components
-import { Box } from "@/components/ui/box";
-import { Card } from "@/components/ui/card";
+import { ListGroup } from "@/components/ui/list-group";
+import { LIST_ROW_VARIANT, ListRow } from "@/components/ui/list-row";
+import { Section } from "@/components/ui/section";
 import { VStack } from "@/components/ui/vstack";
-import { HStack } from "@/components/ui/hstack";
-import { Text } from "@/components/ui/text";
-import { Icon } from "@/components/ui/icon";
-import { Pressable } from "@/components/ui/pressable";
-import { ExternalLink } from "@/components/ExternalLink";
-import { CREDITS, GENERAL_CREDITS, CONTRIBUTORS } from "@/constants/Acknowledgements";
+import { CONTRIBUTORS, CREDIT_SECTIONS, type Credit } from "@/constants/Acknowledgements";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
+import { SECTION_KIND } from "@/constants/Section";
+import { useHaptic } from "@/hooks/useHaptic";
+import { AppLogger } from "@/utils/appLogger";
 
-// Icons
-import {
-  ExternalLinkIcon,
-  MessageCircleHeart,
-  UsersRound,
-  ChevronDown,
-  ChevronUp,
-} from "lucide-react-native";
+const log = AppLogger.create("app");
 
-const SHOW_CONTRIBUTORS = true;
-
-// One entrance motion per element, staggered top-to-bottom; skipped entirely
-// when the user prefers reduced motion.
-const STAGGER_MS = 70;
-const ENTER_MS = 350;
-
+/** The credits, the people who helped, and a way to join them. */
 const Acknowledgements = () => {
   const { t } = useTranslation();
   const router = useRouter();
-  const reduceMotion = useReducedMotion();
+  const selectionHaptic = useHaptic(HAPTIC_FEEDBACK.SELECTION);
 
-  // General credits cover the whole app; CREDITS are the Qur'an source attributions.
-  const visibleCredits = [...GENERAL_CREDITS, ...CREDITS];
-  const creditsCount = visibleCredits.length;
-
-  // Expanded by default; collapsible so a longer list can't push the closing CTA out of reach.
-  const [contributorsOpen, setContributorsOpen] = useState(true);
-  const toggleContributors = () => {
-    if (!reduceMotion) LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    setContributorsOpen((open) => !open);
+  const openSite = async (href: string) => {
+    await selectionHaptic();
+    await WebBrowser.openBrowserAsync(href).catch((error) =>
+      log.e("Acknowledgements", "Source site failed to open", error)
+    );
   };
 
-  const enter = (index: number) =>
-    reduceMotion ? undefined : FadeInDown.duration(ENTER_MS).delay(index * STAGGER_MS);
+  /** A source: what it gave, in full, then a row for each of its sites. */
+  const creditGroup = ({ icon, titleKey, bodyKey, links }: Credit) => (
+    <ListGroup key={titleKey}>
+      <ListRow
+        variant={LIST_ROW_VARIANT.GROUPED}
+        icon={icon}
+        tile
+        title={t(titleKey)}
+        status={t(bodyKey)}
+      />
+      {links.map(({ label, href }) => (
+        <ListRow
+          key={href}
+          variant={LIST_ROW_VARIANT.GROUPED}
+          title={label}
+          linkLabel={label}
+          hint={t("a11y.acknowledgements.openLink", { name: label })}
+          onPress={() => openSite(href)}
+        />
+      ))}
+    </ListGroup>
+  );
 
   return (
-    <VStack paddingBottom={40}>
-      <VStack paddingVertical="$4" gap="$3.5">
-        {visibleCredits.map((credit, index) => (
-          <Animated.View key={credit.titleKey} entering={enter(index)}>
-            <Card padding="$5" borderWidth={1} borderColor="$borderColor">
-              <VStack gap="$3.5">
-                <HStack alignItems="center" gap="$3">
-                  <Box
-                    width={40}
-                    height={40}
-                    borderRadius="$3"
-                    backgroundColor="$backgroundMuted"
-                    alignItems="center"
-                    justifyContent="center">
-                    <Icon color="$accentPrimary" size="md" as={credit.icon} />
-                  </Box>
-                  <Text
-                    size="lg"
-                    fontWeight="600"
-                    color="$typography"
-                    flexShrink={1}
-                    accessibilityRole="header">
-                    {t(credit.titleKey)}
-                  </Text>
-                </HStack>
+    <>
+      {CREDIT_SECTIONS.map(({ titleKey, credits }) => (
+        <Section key={titleKey} title={t(titleKey)} kind={SECTION_KIND.LABEL}>
+          <VStack gap="$3">{credits.map(creditGroup)}</VStack>
+        </Section>
+      ))}
 
-                <Text size="md" color="$typographySecondary" lineHeight={22}>
-                  {t(credit.bodyKey)}
-                </Text>
-
-                <HStack gap="$2" flexWrap="wrap">
-                  {credit.links.map((link) => (
-                    <ExternalLink key={link.href} href={link.href} asChild>
-                      <Pressable
-                        accessibilityRole="link"
-                        accessibilityLabel={t("a11y.acknowledgements.openLink", {
-                          name: link.label,
-                        })}>
-                        <HStack
-                          alignItems="center"
-                          gap="$1.5"
-                          paddingVertical="$2"
-                          paddingHorizontal="$3"
-                          borderRadius="$3"
-                          borderWidth={1}
-                          borderColor="$borderColor"
-                          backgroundColor="$background">
-                          <Text size="sm" fontWeight="500" color="$accentPrimary">
-                            {link.label}
-                          </Text>
-                          <Icon color="$accentPrimary" size="xs" as={ExternalLinkIcon} />
-                        </HStack>
-                      </Pressable>
-                    </ExternalLink>
-                  ))}
-                </HStack>
-              </VStack>
-            </Card>
-          </Animated.View>
-        ))}
-
-        {/* Contributors — grouped by contribution type, centered so a
-            mixed-script list needs no RTL/LTR alignment. */}
-        {SHOW_CONTRIBUTORS && (
-          <Animated.View entering={enter(creditsCount)}>
-            <Card padding="$5" borderWidth={1} borderColor="$borderColor">
-              <VStack gap="$3.5">
-                <Pressable
-                  onPress={toggleContributors}
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded: contributorsOpen }}
-                  accessibilityLabel={t("settings.acknowledgements.contributors.title")}>
-                  <HStack alignItems="center" justifyContent="center" gap="$2">
-                    <Icon color="$accentPrimary" size="sm" as={UsersRound} />
-                    <Text size="lg" fontWeight="600" color="$typography">
-                      {t("settings.acknowledgements.contributors.title")}
-                    </Text>
-                    <Icon
-                      color="$typographySecondary"
-                      size="md"
-                      as={contributorsOpen ? ChevronUp : ChevronDown}
-                    />
-                  </HStack>
-                </Pressable>
-
-                {contributorsOpen && (
-                  <VStack gap="$4" alignItems="center">
-                    {CONTRIBUTORS.map((group) => (
-                      <VStack key={group.titleKey} gap="$1" alignItems="center">
-                        <Text size="sm" fontWeight="600" color="$typographySecondary">
-                          {t(group.titleKey)}
-                        </Text>
-                        {group.entries.map((entry) => {
-                          const detail = entry.detailKey ? t(entry.detailKey) : entry.detail;
-                          return (
-                            <Text key={entry.name} size="md" color="$typography" textAlign="center">
-                              {detail ? `${entry.name} · ${detail}` : entry.name}
-                            </Text>
-                          );
-                        })}
-                      </VStack>
-                    ))}
-                  </VStack>
-                )}
-              </VStack>
-            </Card>
-          </Animated.View>
-        )}
-
-        {/* Closing: gratitude to the sources and the user, then an open invite
-            to contribute (any kind of help) through the feedback screen. */}
-        <Animated.View entering={enter(SHOW_CONTRIBUTORS ? creditsCount + 1 : creditsCount)}>
-          <Card padding="$5" borderWidth={1} borderColor="$borderColor">
-            <VStack gap="$4">
-              <Text size="md" color="$typography" lineHeight={24}>
-                {t("settings.acknowledgements.thanks")}
-              </Text>
-              <Text size="md" color="$typographySecondary" lineHeight={22}>
-                {t("settings.acknowledgements.contribute.body")}
-              </Text>
-              <Pressable
-                onPress={() => router.push(BACK_DESTINATION.SETTINGS_FEEDBACK.href)}
-                accessibilityRole="button"
-                accessibilityLabel={t("settings.acknowledgements.contribute.cta")}
-                accessibilityHint={t("a11y.acknowledgements.contribute")}>
-                <HStack
-                  alignItems="center"
-                  justifyContent="center"
-                  gap="$2"
-                  paddingVertical="$3.5"
-                  paddingHorizontal="$4"
-                  borderRadius="$3"
-                  borderWidth={1.5}
-                  borderColor="$accentPrimary"
-                  backgroundColor="$background">
-                  <Icon color="$accentPrimary" size="sm" as={MessageCircleHeart} />
-                  <Text size="md" fontWeight="600" color="$accentPrimary">
-                    {t("settings.acknowledgements.contribute.cta")}
-                  </Text>
-                </HStack>
-              </Pressable>
-            </VStack>
-          </Card>
-        </Animated.View>
-      </VStack>
-    </VStack>
+      <Section title={t("settings.acknowledgements.contributors.title")} kind={SECTION_KIND.LABEL}>
+        <VStack gap="$3">
+          <ListGroup>
+            {CONTRIBUTORS.flatMap(({ titleKey, entries }) =>
+              entries.map(({ name, detail, detailKey }) => {
+                const contribution = t(titleKey);
+                const qualifier = detailKey ? t(detailKey) : detail;
+                return (
+                  <ListRow
+                    key={`${titleKey}:${name}`}
+                    variant={LIST_ROW_VARIANT.GROUPED}
+                    item
+                    title={name}
+                    status={qualifier ? `${contribution} · ${qualifier}` : contribution}
+                    spokenStatus={
+                      qualifier
+                        ? t("a11y.join", { first: contribution, second: qualifier })
+                        : contribution
+                    }
+                  />
+                );
+              })
+            )}
+          </ListGroup>
+          <ListGroup>
+            <ListRow
+              variant={LIST_ROW_VARIANT.GROUPED}
+              icon={MessageSquareText}
+              tile
+              title={t("settings.acknowledgements.contribute.cta")}
+              status={t("settings.acknowledgements.contribute.body")}
+              hint={t("a11y.acknowledgements.contribute")}
+              wrapStatus
+              onPress={async () => {
+                await selectionHaptic();
+                router.push(BACK_DESTINATION.SETTINGS_FEEDBACK.href);
+              }}
+            />
+          </ListGroup>
+        </VStack>
+      </Section>
+    </>
   );
 };
 
