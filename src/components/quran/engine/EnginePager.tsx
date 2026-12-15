@@ -1,12 +1,14 @@
 import type { Dress, DressInfo, PageInfo } from "@quran.ws/qvp-react-native";
-import { useCallback, useState, type ReactNode } from "react";
+import { use, useCallback, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import EnginePage from "@/components/quran/engine/EnginePage";
 import EnginePageRunningHead from "@/components/quran/engine/EnginePageRunningHead";
 import EnginePageScroller from "@/components/quran/engine/EnginePageScroller";
+import { HideAyahsContext } from "@/components/quran/engine/hide/useHideAyahs";
 import type { PagePress } from "@/components/quran/engine/sheet/pagePress";
+import { spaceValue } from "@/components/ui/media";
 import type { MushafVersion, QuranThemeType } from "@/enums/quran";
 import type { EnginePageSize, EngineScheme, PageTone, ReaderView } from "@/enums/quranReader";
 import { legacyThemeFor, type EngineThemeColors } from "@/utils/engineTheme";
@@ -23,6 +25,7 @@ import {
   spacingSourcePage,
   unitPages,
 } from "@/utils/enginePageBox";
+import { hidePillFoot, hideStripHeight } from "@/utils/hidePill";
 import { mountedPages } from "@/utils/pagerWindow";
 import {
   pagesOfSpread,
@@ -58,7 +61,7 @@ type EnginePagerProps = {
   view?: ReaderView;
 };
 
-export const ENGINE_PAGER_PART = { SPREAD: "engine-spread" } as const;
+export const ENGINE_PAGER_PART = { SPREAD: "engine-spread", STRIP: "engine-hide-strip" } as const;
 
 type PressSheetModule = typeof import("@/components/quran/engine/sheet/EnginePressSheet");
 
@@ -102,6 +105,10 @@ const EnginePager = ({
   ...look
 }: EnginePagerProps) => {
   const insets = useSafeAreaInsets();
+  // While Hide ayahs is on, a scrolling page ends above the pill's strip.
+  const strip = use(HideAyahsContext)?.hiding
+    ? hideStripHeight(hidePillFoot(insets.bottom, spaceValue("$inline")))
+    : 0;
   const isSpread = layout.mode === ReaderLayoutMode.SPREAD;
   const pageFrame = enginePageFrame({
     ...enginePagePlace({
@@ -222,9 +229,15 @@ const EnginePager = ({
                     />
                   ))}
                 </View>
-                <EnginePageScroller current={current} locked={unitZoomed} footRoom={insets.bottom}>
+                <EnginePageScroller
+                  current={current}
+                  locked={unitZoomed}
+                  footRoom={strip > 0 ? 0 : insets.bottom}>
                   <View style={row}>{pages}</View>
                 </EnginePageScroller>
+                {strip > 0 ? (
+                  <View testID={ENGINE_PAGER_PART.STRIP} style={{ height: strip }} />
+                ) : null}
               </>
             ) : (
               pages

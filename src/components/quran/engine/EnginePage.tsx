@@ -15,7 +15,7 @@ import EngineAyahMarks from "@/components/quran/engine/EngineAyahMarks";
 import EnginePageRunningHead from "@/components/quran/engine/EnginePageRunningHead";
 import EnginePageHolder from "@/components/quran/engine/EnginePageHolder";
 import EnginePageMarginTap from "@/components/quran/engine/EnginePageMarginTap";
-import { PageInkContext } from "@/components/quran/engine/hide/pageInk";
+import { PAGE_SCROLLS, PageInkContext } from "@/components/quran/engine/hide/pageInk";
 import { usePageHide } from "@/components/quran/engine/hide/usePageHide";
 import type { PagePress } from "@/components/quran/engine/sheet/pagePress";
 import { useAyahPress } from "@/components/quran/engine/sheet/useAyahPress";
@@ -116,14 +116,23 @@ const EnginePage = ({
   // The last line's lowest ink in window points, for the Hide ayahs row.
   const reportInk = use(PageInkContext);
   const readerRef = useRef<ViewInstance>(null);
+  // Ink measured after the page left or began to scroll is not reported.
+  const inkLive = useRef(false);
   const reportLowestInk = (lowestInk: number | null) => {
-    if (!reportInk) return;
+    if (!reportInk || !head) return;
     if (lowestInk === null) return reportInk(page, null);
     void measureInWindow(readerRef.current).then((box) => {
-      reportInk(page, box ? box.y + lowestInk : null);
+      if (inkLive.current) reportInk(page, box ? box.y + lowestInk : null);
     });
   };
-  useEffect(() => () => reportInk?.(page, null), [reportInk, page]);
+  useEffect(() => {
+    inkLive.current = head;
+    if (!head) reportInk?.(page, PAGE_SCROLLS);
+    return () => {
+      inkLive.current = false;
+      reportInk?.(page, null);
+    };
+  }, [reportInk, page, head]);
 
   const handleLoad = useCallback(
     (info: PageInfo) => {
