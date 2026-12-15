@@ -9,6 +9,7 @@ import { DOUBLE_TAP_GAP_MS, TAP_MAX_MS, TAP_SETTLE_MS } from "@/utils/readerGest
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
+jest.mock("expo-router", () => ({ useIsFocused: () => true }));
 jest.mock("react-native-safe-area-context", () =>
   jest.requireActual("@/test-helpers/safeAreaMock")
 );

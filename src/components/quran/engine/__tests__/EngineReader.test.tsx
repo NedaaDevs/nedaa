@@ -61,6 +61,7 @@ jest.mock("react-native-safe-area-context", () =>
 );
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
+jest.mock("expo-router", () => ({ useIsFocused: () => true }));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
 jest.mock("@/services/quran-content-db", () => ({
   QuranContentDB: {
