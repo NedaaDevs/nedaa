@@ -206,7 +206,10 @@ jest.mock("@/components/quran/DownloadBanner", () => {
   const MockBanner = () => <MockText testID="download-banner">{useThemeName()}</MockText>;
   return { __esModule: true, default: MockBanner };
 });
-jest.mock("@/components/quran/DarkOfferBanner", () => ({ __esModule: true, default: () => null }));
+jest.mock("@/components/quran/DarkOfferBanner", () => {
+  const { Text: MockText } = jest.requireActual("react-native");
+  return { __esModule: true, default: () => <MockText testID="dark-offer" /> };
+});
 jest.mock("@/components/quran/TextSizeControl", () => ({ __esModule: true, default: () => null }));
 jest.mock("@/components/quran/HighlightLegend", () => ({ __esModule: true, default: () => null }));
 jest.mock("@/components/quran/SurahInfoCard", () => ({ __esModule: true, default: () => null }));
@@ -441,5 +444,29 @@ describe("QuranScreen status bar text on a dark V4 pick", () => {
     expect(screen.getByTestId(QURAN_SCREEN_ID)).toHaveStyle({
       backgroundColor: QURAN_THEME_COLORS[QuranTheme.NEDAA_DARK].background,
     });
+  });
+});
+
+// The offer downloads dark images, which only today's image pages draw.
+describe("the dark page offer", () => {
+  beforeEach(() => {
+    useQuranStore.setState({ quranTheme: QuranTheme.NEDAA_DARK, quranThemeOverride: true });
+    useQuranStore.setState({ darkOfferDismissed: {} });
+  });
+
+  it("is not made over the engine's pages", async () => {
+    await openReader(true, MushafVersion.V4);
+    expect(screen.queryByTestId("dark-offer")).toBeNull();
+  });
+
+  it("is made over today's pages with the engine off", async () => {
+    await openReader(false, MushafVersion.V4);
+    expect(screen.getByTestId("dark-offer")).toBeTruthy();
+  });
+
+  it("is made over today's pages standing in under the engine's download row", async () => {
+    mockEnginePaper = null;
+    await openReader(true, MushafVersion.V4);
+    expect(screen.getByTestId("dark-offer")).toBeTruthy();
   });
 });
