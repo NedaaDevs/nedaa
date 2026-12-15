@@ -941,6 +941,7 @@ type ActionsheetItemProps = GetProps<typeof ActionsheetItem>;
 type ActionsheetItemTextProps = ActionsheetItemTextWrapperProps;
 
 export {
+  ANDROID_READER_FOCUS_SETTLE_MS,
   Actionsheet,
   ActionsheetBackdrop,
   ActionsheetCloseButton,

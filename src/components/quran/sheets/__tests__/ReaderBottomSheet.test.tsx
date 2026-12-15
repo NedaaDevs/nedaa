@@ -1,10 +1,11 @@
 import { act, screen } from "@testing-library/react-native";
-import { createRef } from "react";
+import { createRef, useState } from "react";
 import { AccessibilityInfo, type HostInstance, Text } from "react-native";
 import { getTokenValue } from "tamagui";
 
 import ReaderBottomSheet from "@/components/quran/sheets/ReaderBottomSheet";
 import { ACTIONSHEET_PART } from "@/components/ui/actionsheet";
+import { useAppCovered } from "@/components/ui/actionsheet/cover";
 import { QuranTheme } from "@/enums/quran";
 import { ReaderSheetSize } from "@/enums/quranReader";
 import {
@@ -130,15 +131,58 @@ describe("ReaderBottomSheet", () => {
       focus.mockRestore();
     });
 
-    it("hands the screen reader back to its opener once it closes", async () => {
+    // Each focus move, with whether the modal layer still hid the app then.
+    const watchFocus = () => {
+      const moves: { toOpener: boolean; layerUp: boolean }[] = [];
       const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
+      focus.mockImplementation((node) => {
+        const layerUp = screen.queryByTestId(ACTIONSHEET_PART.LAYER, hidden) !== null;
+        moves.push({ toOpener: node === opener.current, layerUp });
+      });
+      return { moves, done: () => focus.mockRestore() };
+    };
+
+    it("hands the screen reader back to its opener once the layer is gone", async () => {
       const { view } = renderModal();
       await view;
-      focus.mockClear();
+      const focus = watchFocus();
       const modal = modalAround(screen.getByText("body"));
       await act(async () => modal?.props.onAccessibilityEscape());
-      expect(focus).toHaveBeenCalledWith(opener.current, "focus");
-      focus.mockRestore();
+      expect(focus.moves).toEqual([{ toOpener: true, layerUp: false }]);
+      focus.done();
+    });
+
+    it("hands it back too when the screen unmounts the sheet on close", async () => {
+      const Screen = () => {
+        const [open, setOpen] = useState(true);
+        return open ? modalSheet(() => setOpen(false)) : <Text ref={opener}>opener</Text>;
+      };
+      await renderWithTheme(<Screen />);
+      const focus = watchFocus();
+      const modal = modalAround(screen.getByText("body"));
+      await act(async () => modal?.props.onAccessibilityEscape());
+      expect(focus.moves).toEqual([{ toOpener: true, layerUp: false }]);
+      focus.done();
+    });
+
+    it("hides the app from TalkBack while it is up, and only then", async () => {
+      const Covered = () => <Text>{useAppCovered() ? "covered" : "open"}</Text>;
+      const onClose = jest.fn();
+      const view = await renderWithTheme(
+        <>
+          <Covered />
+          {modalSheet(onClose)}
+        </>
+      );
+      expect(screen.getByText("covered", hidden)).toBeTruthy();
+
+      await view.rerender(
+        <>
+          <Covered />
+          {modalSheet(onClose, false)}
+        </>
+      );
+      expect(screen.getByText("open")).toBeOnTheScreen();
     });
 
     it("leaves a sheet that does not ask for it as it was", async () => {

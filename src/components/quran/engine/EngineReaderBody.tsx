@@ -286,11 +286,16 @@ const EngineReaderBody = ({
     follow.turned(next);
     turnTo(next);
   };
-  const readerJump = (stored: number) => {
+  const jump = (stored: number) => {
     const opens = (index && resolveStoredPage(index, stored, version)?.page) ?? stored;
     follow.turned(opens);
     jumpTo(stored);
-    land(opens);
+    return opens;
+  };
+  const readerJump = (stored: number) => land(jump(stored));
+  // Go to hands focus back to the title, which names the new place itself.
+  const goToJump = (stored: number) => {
+    jump(stored);
   };
   // A screen reader's next turn takes both pills with it.
   const pagerTurn = (next: number) => {
@@ -406,7 +411,7 @@ const EngineReaderBody = ({
       <SimpleChrome
         page={page}
         quranTheme={quranTheme}
-        onGoTo={readerJump}
+        onGoTo={goToJump}
         actions={forChrome(actions)}
         notice={notice}>
         {body}
@@ -417,7 +422,7 @@ const EngineReaderBody = ({
         spread={spread}
         quranTheme={quranTheme}
         onTurn={sliderTurn}
-        onGoTo={readerJump}
+        onGoTo={goToJump}
         actions={forChrome(actions)}
         notice={notice}>
         {body}
@@ -462,7 +467,7 @@ const EngineReaderBody = ({
       <PaperTheme quranTheme={quranTheme}>
         {simple ? bars((tap) => measured(pager(tap)), chrome) : measured(bars(pager, chrome))}
         <ViewChooser choice={readerView} held={!frame || !size.ready || size.asking} />
-        {/* Queued: it lands as the sheet closes and focus moves. */}
+        {/* Queued behind what the screen reader says as the pill goes. */}
         <SpokenStatus key={landings} message={landedSaid} queue />
       </PaperTheme>
     );
