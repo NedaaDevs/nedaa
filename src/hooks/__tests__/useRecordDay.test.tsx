@@ -25,7 +25,7 @@ const saves = jest.fn(async (): Promise<number | null> => {
   return RECORDED_ID;
 });
 
-const recordedDay = async (restoreDay: (id: number) => Promise<boolean>) => {
+const recordedDay = async (restoreDay: (id: number, batchId?: number) => Promise<boolean>) => {
   const onFailed = jest.fn();
   useQadaStore.setState({
     pendingEntries: [FIRST],
@@ -72,6 +72,16 @@ describe("useRecordDay", () => {
 
     expect(onFailed).not.toHaveBeenCalled();
     expect(result.current.last?.completionId).toBe(RECORDED_ID);
+  });
+
+  it("returns an undone day to the batch it came off", async () => {
+    jest.spyOn(QadaDB, "getNewestCompletionId").mockResolvedValue(RECORDED_ID);
+    const restoreDay = jest.fn(async () => true);
+    const { result } = await recordedDay(restoreDay);
+
+    await act(() => result.current.undo());
+
+    expect(restoreDay).toHaveBeenCalledWith(RECORDED_ID, FIRST.id);
   });
 
   it("reports an undo that was not saved, and keeps Undo", async () => {

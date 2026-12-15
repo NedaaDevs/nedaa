@@ -54,7 +54,8 @@ export const useRecordDay = (onFailed: () => void) => {
         setRecorded(null);
         return;
       }
-      if (!(await restoreDay(last.completionId))) return onFailed();
+      // The day goes back to the batch it came off, as the widget's Undo does.
+      if (!(await restoreDay(last.completionId, last.batch.id))) return onFailed();
       setRecorded(null);
       setReturnedAt(useQadaStore.getState().writes);
     });

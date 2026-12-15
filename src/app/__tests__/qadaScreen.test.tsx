@@ -191,7 +191,7 @@ describe("Qada home", () => {
 
     await userEvent.press(undoButton()!);
 
-    expect(restoreDay).toHaveBeenCalledWith(RECORDED_ID);
+    expect(restoreDay).toHaveBeenCalledWith(RECORDED_ID, OLDER.id);
     expect(undoButton()).toBeNull();
   });
 
@@ -329,7 +329,7 @@ describe("Qada home", () => {
 
     await userEvent.press(undoButton()!);
 
-    expect(restoreDay).toHaveBeenCalledWith(RECORDED_ID);
+    expect(restoreDay).toHaveBeenCalledWith(RECORDED_ID, OLDER.id);
   });
 
   it("offers no undo when another write lands while the day records", async () => {
