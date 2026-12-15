@@ -10,10 +10,18 @@ import { ReaderListeningSection } from "@/components/quran/engine/chrome/ReaderL
 import { ACTIONSHEET_PART, Actionsheet, ActionsheetContent } from "@/components/ui/actionsheet";
 import { Text } from "@/components/ui/text";
 import i18n from "@/localization/i18n";
+import { REPEAT_CARRY, type RepeatCarry } from "@/constants/QuranRepeat";
+import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
 import { useQuranAudioStore } from "@/stores/quranAudio";
+import { useToastStore } from "@/stores/toast";
 import { finishLeaving, holdSheetsLeaving } from "@/test-helpers/bottomSheetMock";
 import { renderWithTheme } from "@/test-helpers/theme";
-import { QURAN_GRANULARITY, type QuranReciter } from "@/types/quran-audio";
+import {
+  QURAN_GRANULARITY,
+  QURAN_PLAYER_STATE,
+  QURAN_QUEUE_KIND,
+  type QuranReciter,
+} from "@/types/quran-audio";
 
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
@@ -254,4 +262,41 @@ describe("ReaderReciterChoice", () => {
     expect(chooserTitle()).toBeNull();
     expect(mockOpens).not.toHaveBeenCalled();
   });
+
+  it.each([
+    [REPEAT_CARRY.DROPPED, true],
+    [REPEAT_CARRY.KEPT, false],
+    [REPEAT_CARRY.NONE, false],
+  ] as [RepeatCarry, boolean][])(
+    "says so when a new reciter drops the repeat (%s)",
+    async (carry, shown) => {
+      jest.mocked(quranAudioPlayer.continueOnReciter).mockResolvedValueOnce(carry);
+      useToastStore.setState({ toast: null });
+      useQuranAudioStore.setState({
+        playerState: QURAN_PLAYER_STATE.PLAYING,
+        currentSurah: 2,
+        currentAyah: 256,
+        queue: {
+          kind: QURAN_QUEUE_KIND.REPEAT,
+          surah: 2,
+          fromAyah: 255,
+          toAyah: 257,
+          recitationId: MINSHAWI_RECITATION,
+        },
+      });
+      await renderWithTheme(<Reader />);
+      await userEvent.press(await reciterRow("Al-Minshawi"));
+      await act(() => finishLeaving());
+      await userEvent.press(
+        await screen.findByRole("radio", {
+          name: i18n.t("a11y.quran.reciterAyahByAyah", { name: "Al-Husary" }),
+        })
+      );
+
+      expect(quranAudioPlayer.continueOnReciter).toHaveBeenCalledWith(2, 256);
+      expect(useToastStore.getState().toast?.message ?? null).toBe(
+        shown ? i18n.t("quran.repeat.dropped") : null
+      );
+    }
+  );
 });

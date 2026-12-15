@@ -340,6 +340,38 @@ describe("a looped repeat's rounds", () => {
     expect(repeatModes().at(-1)).toBe(`repeat:${AUDIO_REPEAT.OFF}`);
   });
 
+  it("count a round whose first report never came, and end after the last", async () => {
+    await startRepeat({
+      to: { surah: 2, ayah: 257 },
+      each: REPEAT_EACH.FIVE,
+      passage: REPEAT_PASSAGE.TEN,
+    });
+    expect(files()).toHaveLength(15);
+    expect(audioEngineFake.queue()?.repeat).toBe(AUDIO_REPEAT.QUEUE);
+    playOn(1, 14);
+    for (let round = 2; round <= 10; round++) {
+      audioEngineFake.track(1, AUDIO_CAUSE.END);
+      expect(store().repeat?.round).toBe(round);
+      playOn(2, 14);
+    }
+    await settle();
+    expect(repeatModes().at(-1)).toBe(`repeat:${AUDIO_REPEAT.OFF}`);
+
+    audioEngineFake.state(AUDIO_STATE.STOPPED, AUDIO_CAUSE.END);
+    await settle();
+    expect(store().playerState).toBe(QURAN_PLAYER_STATE.IDLE);
+  });
+
+  it("count a doubled report of the first track once", async () => {
+    await startRepeat(LONG);
+    playOn(1, 33);
+    wrap();
+    wrap();
+    audioEngineFake.track(0, AUDIO_CAUSE.END);
+
+    expect(store().repeat?.round).toBe(2);
+  });
+
   it("hold on a move from outside, as a headset's previous", async () => {
     await startRepeat(LONG);
     playOn(1, 33);
@@ -399,6 +431,23 @@ describe("a change of reciter", () => {
     expect(loads()).toBe(queued + 1);
     expect(store().repeat).toMatchObject({ round: 2, rounds: 3 });
     expect(audioEngineFake.commands.at(-2)).toBe("jump:3");
+  });
+
+  it("asks once whether the new reciter can repeat", async () => {
+    await startRepeat();
+    const asks = jest.spyOn(quranAudioPlayer, "canRepeat");
+
+    await quranAudioPlayer.continueOnReciter(2, 256);
+    expect(asks).toHaveBeenCalledTimes(1);
+    asks.mockRestore();
+  });
+
+  it("says a carried-over repeat failed when it cannot start", async () => {
+    await startRepeat();
+    playOn(1, 4);
+    audioEngineFake.fail("load", new Error("no network"));
+
+    await expect(quranAudioPlayer.continueOnReciter(2, 256)).resolves.toBe(REPEAT_CARRY.FAILED);
   });
 
   it("drops a repeat the new reciter cannot play, and recites on from the ayah", async () => {

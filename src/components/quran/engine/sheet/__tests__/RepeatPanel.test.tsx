@@ -4,7 +4,9 @@ import { RepeatRound } from "@/components/audio/RepeatRound";
 import { RepeatPanel } from "@/components/quran/engine/sheet/RepeatPanel";
 import type { RepeatChoice } from "@/services/quran-audio/repeatPlan";
 import { REPEAT_EACH, REPEAT_PASSAGE } from "@/constants/QuranRepeat";
+import { AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
+import { useAppStore } from "@/stores/app";
 import { controlProblems } from "@/test-helpers/controls";
 import { renderWithTheme } from "@/test-helpers/theme";
 
@@ -102,6 +104,20 @@ describe("RepeatRound", () => {
     await renderWithTheme(<RepeatRound repeat={{ round: 4, rounds: null }} />);
     expect(screen.getByText("4")).toBeTruthy();
     expect(screen.getByLabelText("Round 4, repeats until you stop")).toBeTruthy();
+  });
+});
+
+describe("the Repeat panel in Arabic", () => {
+  afterEach(() => useAppStore.setState({ locale: AppLocale.EN }));
+
+  it("writes every count in Arabic digits", async () => {
+    useAppStore.setState({ locale: AppLocale.AR });
+    await i18n.changeLanguage("ar");
+    await renderPanel();
+
+    for (const digits of ["٢", "٥", "١٠"]) expect(screen.getByText(digits)).toBeOnTheScreen();
+    expect(screen.getAllByText("٣")).toHaveLength(2);
+    expect(screen.queryByText(/[0-9]/)).toBeNull();
   });
 });
 

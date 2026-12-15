@@ -603,22 +603,25 @@ class QuranAudioPlayer {
   async continueOnReciter(surah: number, ayah: number): Promise<RepeatCarry> {
     const run = this.repeatRun;
     const round = this.store.repeat?.round;
-    if (run && round !== undefined) {
-      if (await this.canRepeat()) {
-        await this.startRepeat({ choice: run.choice, plan: run.plan, round });
-        return REPEAT_CARRY.KEPT;
-      }
+    if (!run || round === undefined) {
+      await this.playFromHere(surah, ayah);
+      return REPEAT_CARRY.NONE;
+    }
+    if (!(await this.canRepeat())) {
       await this.playFromHere(surah, ayah);
       return REPEAT_CARRY.DROPPED;
     }
-    await this.playFromHere(surah, ayah);
-    return REPEAT_CARRY.NONE;
+    const started = await this.playRun({ choice: run.choice, plan: run.plan, round });
+    return started ? REPEAT_CARRY.KEPT : REPEAT_CARRY.FAILED;
   }
 
   // A Repeat plays only on a reciter with a file per ayah, checked before
   // anything that plays stops.
   private async startRepeat(start: RepeatStart): Promise<boolean> {
-    if (!(await this.canRepeat())) return false;
+    return (await this.canRepeat()) && this.playRun(start);
+  }
+
+  private playRun(start: RepeatStart): Promise<boolean> {
     const { from, to } = start.choice;
     return this.playAyahRange(QURAN_QUEUE_KIND.REPEAT, from.surah, from.ayah, to.ayah, start);
   }
@@ -711,9 +714,9 @@ class QuranAudioPlayer {
     if (natural || fromEnd) this.store.setProgress(0, 0, Date.now(), this.store.playbackRate);
   }
 
-  // A listed round is where its track sits. A looped round counts on the
-  // player's own wrap to its first track; a one-track round, only once that
-  // track reached its end, so a doubled report counts once.
+  // A listed round is where its track sits. A looped round counts on a
+  // played-out move back to an earlier track; a one-track round, only once
+  // that track reached its end, so a doubled report counts once.
   private countRound(index: number, cause?: AudioCause): void {
     const from = this.at;
     const ended = this.trackEnded;
