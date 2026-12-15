@@ -63,6 +63,8 @@ const hideWith = (state: HideState): HideAyahs => ({
   nextAyah: jest.fn(),
   showAll: jest.fn(),
   setWords: jest.fn(),
+  setReadFailed: jest.fn(),
+  clearWords: jest.fn(),
 });
 
 const renderPage = (
@@ -126,16 +128,26 @@ describe("EnginePage with Hide ayahs", () => {
     expect(mask()).toEqual({ from: 0, mode: HIDE_MASK_MODE, blockColor: bar });
   });
 
-  it("reports a page whose words cannot be read as empty, and keeps it covered", async () => {
+  it("reports a page whose words cannot be read as failed, and keeps it covered", async () => {
     const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
     qvpApi.words.mockRejectedValue(new Error("no words"));
     const hide = hideWith({ cursor: { surah: 2, ayah: 300, word: 2 } });
     await renderPage(hide);
 
-    await waitFor(() => expect(hide.setWords).toHaveBeenCalledWith(PAGE, []));
+    await waitFor(() => expect(hide.setReadFailed).toHaveBeenCalledWith(PAGE));
+    expect(hide.setWords).not.toHaveBeenCalled();
     expect(mask()).toEqual({ from: 0, mode: HIDE_MASK_MODE, blockColor: bar });
     expect(warn).toHaveBeenCalledWith(expect.anything(), expect.stringContaining(`page ${PAGE}`));
     warn.mockRestore();
+  });
+
+  it("takes back its words when it leaves, so a remount reads again", async () => {
+    const hide = hideWith({ cursor: { surah: 2, ayah: 300, word: 2 } });
+    const view = await renderPage(hide);
+    await waitFor(() => expect(hide.setWords).toHaveBeenCalledWith(PAGE, PAGE_WORDS));
+
+    await view.unmount();
+    expect(hide.clearWords).toHaveBeenCalledWith(PAGE);
   });
 
   it("shows the next word on a body tap while this page hides words", async () => {

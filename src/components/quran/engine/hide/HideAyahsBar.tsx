@@ -55,7 +55,9 @@ const Step = ({ label, onPress, icon, off, plain = false }: StepProps) => {
       <Pressable
         {...press}
         flex={plain ? undefined : 1}
+        // The box ends at the frame's foot; past it no finger can reach.
         height={box.height}
+        minHeight={box.height}
         paddingTop={box.above + tight}>
         <HStack
           height={box.drawn - 2 * tight}

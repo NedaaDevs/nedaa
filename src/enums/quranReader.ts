@@ -167,8 +167,6 @@ export const HIDE_ACTION = {
   NEXT_AYAH: "nextAyah",
   SHOW_ALL: "showAll",
 } as const;
-// eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
-export type HIDE_ACTION = (typeof HIDE_ACTION)[keyof typeof HIDE_ACTION];
 
 /** How the engine draws a hidden word: a bar over it. */
 export const HIDE_MASK_MODE = "block" as const satisfies MaskMode;

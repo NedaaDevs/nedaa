@@ -204,4 +204,36 @@ describe("useHideAyahs", () => {
     expect(useToastStore.getState().toast).toBeNull();
     expect(useHideAyahsHintStore.getState().hintSeen).toBe(false);
   });
+
+  it("never counts a page whose read failed as shown, and keeps Show all", async () => {
+    const { result } = await render();
+    await act(async () => {
+      result.current.setWords(2, right);
+      result.current.setReadFailed(3);
+      result.current.start({ surah: 2, ayah: 1 });
+    });
+    await act(async () => result.current.nextAyah());
+    await act(async () => result.current.nextAyah());
+
+    expect(hideMask(result.current.state, right)).toBeNull();
+    expect(result.current.shownHere).toBe(false);
+    expect(result.current.said?.text).not.toBe(i18n.t("a11y.quran.hideAllShownHere"));
+    await act(async () => result.current.showAll());
+    expect(result.current.hiding).toBe(false);
+  });
+
+  it("takes no step while a remounted page waits for its new read", async () => {
+    const { result } = await render();
+    await startOn(result);
+    await act(async () => result.current.clearWords(3));
+    const before = result.current.state;
+
+    await act(async () => result.current.nextWord());
+    expect(result.current.state).toBe(before);
+    expect(result.current.said).toBeNull();
+
+    await act(async () => result.current.setWords(3, left));
+    await act(async () => result.current.nextWord());
+    expect(result.current.state).not.toBe(before);
+  });
 });

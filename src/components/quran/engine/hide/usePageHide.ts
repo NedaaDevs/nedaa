@@ -64,6 +64,8 @@ export const usePageHide = ({
   const [read, setRead] = useState<PageRead | null>(null);
   const [failed, setFailed] = useState(false);
   const report = useEffectEvent((list: readonly PageWord[]) => hide?.setWords(page, list));
+  const reportFailed = useEffectEvent(() => hide?.setReadFailed(page));
+  const takeBack = useEffectEvent(() => hide?.clearWords(page));
 
   useEffect(() => {
     const api = viewRef.current;
@@ -81,10 +83,12 @@ export const usePageHide = ({
         if (!live) return;
         // The steps go on past it; its text stays under bars.
         setFailed(true);
-        report([]);
+        reportFailed();
       });
     return () => {
       live = false;
+      // Its next load reads again before a step counts on it.
+      takeBack();
     };
   }, [hiding, loadedPage, loads, page, viewRef]);
 

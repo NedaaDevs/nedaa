@@ -498,10 +498,10 @@ const EngineReaderBody = ({
             {simple ? bars((tap) => measured(pager(tap)), chrome) : measured(bars(pager, chrome))}
           </PageInkContext>
         </HideAyahsContext>
-        <SpokenStatus key={hide.said?.count} message={hide.said?.text ?? null} />
+        <SpokenStatus key={`hide-${hide.said?.count}`} message={hide.said?.text ?? null} />
         <ViewChooser choice={readerView} held={!frame || !size.ready || size.asking} />
         {/* Queued behind what the screen reader says as the pill goes. */}
-        <SpokenStatus key={landings} message={landedSaid} queue />
+        <SpokenStatus key={`landing-${landings}`} message={landedSaid} queue />
       </PaperTheme>
     );
   }
