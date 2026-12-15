@@ -2,4 +2,12 @@
   <color name="splashscreen_background">#000103</color>
   <color name="notification_prayer_lit">#1C344A</color>
   <color name="notification_prayer_lit_text">#9CCBE6</color>
+  <!-- The widget picker previews' inks, as SkyColors draws the placed widgets. -->
+  <color name="widget_ink">#DCEAF2</color>
+  <color name="widget_ink_muted_sky">#96ABBD</color>
+  <color name="widget_accent">#9CCBE6</color>
+  <color name="widget_accent_text">#9CCBE6</color>
+  <color name="widget_ink_past">#9EDCEAF2</color>
+  <color name="widget_ink_muted_sky_past">#9E96ABBD</color>
+  <color name="widget_track">#2EDCEAF2</color>
 </resources>

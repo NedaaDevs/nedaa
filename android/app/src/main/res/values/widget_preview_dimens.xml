@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sizes of the widget picker previews, as the Glance widgets draw them. -->
+<resources>
+    <dimen name="widget_preview_pad">14dp</dimen>
+    <dimen name="widget_preview_column_gap">16dp</dimen>
+    <dimen name="widget_preview_glyph">18dp</dimen>
+    <dimen name="widget_preview_glyph_gap">8dp</dimen>
+    <dimen name="widget_preview_glyph_gap_card">6dp</dimen>
+    <dimen name="widget_preview_marker_gap">2dp</dimen>
+    <dimen name="widget_preview_figure_gap">4dp</dimen>
+    <dimen name="widget_preview_line_gap">4dp</dimen>
+    <dimen name="widget_preview_line_pad">4dp</dimen>
+    <dimen name="widget_preview_name_gap">6dp</dimen>
+    <dimen name="widget_preview_status_gap">6dp</dimen>
+    <dimen name="widget_preview_qada_gap">10dp</dimen>
+    <dimen name="widget_preview_bar">5dp</dimen>
+    <dimen name="widget_preview_head">20sp</dimen>
+    <dimen name="widget_preview_figure">34sp</dimen>
+    <dimen name="widget_preview_figure_marker">17sp</dimen>
+    <dimen name="widget_preview_line">14sp</dimen>
+    <dimen name="widget_preview_line_marker">11sp</dimen>
+    <dimen name="widget_preview_foot">12sp</dimen>
+    <dimen name="widget_preview_card_head">15sp</dimen>
+    <dimen name="widget_preview_hijri_day">18sp</dimen>
+    <dimen name="widget_preview_athkar_figure">26sp</dimen>
+    <dimen name="widget_preview_qada_figure">40sp</dimen>
+    <dimen name="widget_preview_qada_caption">13sp</dimen>
+</resources>

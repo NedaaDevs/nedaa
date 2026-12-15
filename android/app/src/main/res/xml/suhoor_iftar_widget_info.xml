@@ -10,6 +10,6 @@
     android:maxResizeHeight="300dp"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
-    android:previewLayout="@layout/widget_suhoor_iftar_preview"
+    android:previewLayout="@layout/widget_suhoor_iftar_picker"
     android:updatePeriodMillis="0"
     android:initialLayout="@layout/glance_default_loading_layout" />

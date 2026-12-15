@@ -12,7 +12,6 @@
     android:maxResizeHeight="560dp"
     android:widgetFeatures="hide_from_picker"
     android:widgetCategory="home_screen"
-    android:previewLayout="@layout/widget_all_prayers_preview"
     android:description="@string/widget_prayer_times_medium_description"
     android:updatePeriodMillis="0"
     android:initialLayout="@layout/glance_default_loading_layout" />
