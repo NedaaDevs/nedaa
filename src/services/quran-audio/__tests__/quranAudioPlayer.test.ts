@@ -695,6 +695,14 @@ describe("the timer", () => {
     await quranAudioPlayer.playSurah(KAHF);
     audioEngineFake.state(AUDIO_STATE.PLAYING);
   };
+  // The timer reads the time left from Date.now(): a millisecond between a
+  // sample and its check moves a fade off the volume it asserts.
+  beforeEach(() => {
+    jest.spyOn(Date, "now").mockReturnValue(1_000_000);
+  });
+  afterEach(() => {
+    jest.mocked(Date.now).mockRestore();
+  });
 
   it("counts while a surah sounds or buffers, and rests while it pauses", async () => {
     await kahfPlaying();
@@ -730,7 +738,7 @@ describe("the timer", () => {
       await kahfPlaying();
       timers().setItemEnd(TIMER_ITEM.SURAH);
       // The place recorder counts a sample stamped after the play began.
-      await new Promise((resolve) => setTimeout(resolve, 2));
+      jest.mocked(Date.now).mockReturnValue(Date.now() + 2);
       audioEngineFake.progress(SURAH_SECONDS / 2, SURAH_SECONDS);
       await settle();
     });
@@ -785,7 +793,7 @@ describe("the timer", () => {
     it("moves on to the next surah, from its start, when play resumes", async () => {
       await pausedAtEnd();
       // The play comes later than the pause, as a person's does.
-      await new Promise((resolve) => setTimeout(resolve, 2));
+      jest.mocked(Date.now).mockReturnValue(Date.now() + 2);
       const before = audioEngineFake.commands.length;
       await quranAudioPlayer.resume();
       expect(audioEngineFake.commands.slice(before)).toContain("play");
@@ -990,8 +998,7 @@ describe("the timer", () => {
     await kahfPlaying();
     const land = audioEngineFake.hold("pause");
     timers().setMinutes(1, TIMER_ITEM.SURAH);
-    const later = Date.now() + 61_000;
-    jest.spyOn(Date, "now").mockReturnValue(later);
+    jest.mocked(Date.now).mockReturnValue(Date.now() + 61_000);
     // A sample wakes the timer, which finds the minute over.
     audioEngineFake.progress(SURAH_SECONDS / 2, SURAH_SECONDS);
     await settle();
@@ -1002,7 +1009,6 @@ describe("the timer", () => {
     await settle();
 
     expect(store().currentSurah).toBe(KAHF + 1);
-    jest.mocked(Date.now).mockRestore();
   });
 
   it("ends the timer with the surah when the surah's end stops the session", async () => {
