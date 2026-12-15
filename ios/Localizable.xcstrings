@@ -831,6 +831,60 @@
         }
       }
     },
+    "control_athkar": {
+      "comment": "The name of the control that opens Athkar at the session due now, in Control Center and on the Lock Screen",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الأذكار"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Athkar"
+          }
+        }
+      }
+    },
+    "control_prayer_times": {
+      "comment": "The name of the control that opens Today with the prayer times, in Control Center and on the Lock Screen",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أوقات الصلاة"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prayer times"
+          }
+        }
+      }
+    },
+    "control_qibla": {
+      "comment": "The name of the control that opens Qibla, in Control Center and on the Lock Screen",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "القبلة"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qibla"
+          }
+        }
+      }
+    },
     "countdown_hours_minutes": {
       "comment": "in Xh Ym",
       "localizations": {

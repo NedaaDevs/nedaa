@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Written by scripts/widget-control-symbols.swift; edit the source glyph, then run it again. -->
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="3300" height="2200">
+ <g id="Notes">
+  <text id="template-version" x="3036" y="1933">Template v.3.0</text>
+  <text id="source" x="263" y="1973">ios/NedaaWidget/Assets.xcassets/glyph.book.imageset/glyph.book.svg</text>
+  <text id="source-parts" x="263" y="2013">path M4 5.5C4 4.7 4.7 4 5.5 4H11v15H5.5A1.5 1.5 0 0 1 4 17.5zM20 5.5c0-.8-.7-1.5-1.5-1.5H13v15h5.5c.8 0 1.5-.7 1.5-1.5z</text>
+ </g>
+ <g id="Guides">
+  <line id="Baseline-S" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="263" x2="3036" y1="696" y2="696"/>
+  <line id="Capline-S" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="263" x2="3036" y1="625.541" y2="625.541"/>
+  <line id="Baseline-M" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="263" x2="3036" y1="1126" y2="1126"/>
+  <line id="Capline-M" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="263" x2="3036" y1="1055.54" y2="1055.54"/>
+  <line id="Baseline-L" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="263" x2="3036" y1="1556" y2="1556"/>
+  <line id="Capline-L" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="263" x2="3036" y1="1485.54" y2="1485.54"/>
+  <line id="left-margin-Regular-M" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="1300" x2="1300" y1="1030.79" y2="1150.12"/>
+  <line id="right-margin-Regular-M" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="1393.6" x2="1393.6" y1="1030.79" y2="1150.12"/>
+ </g>
+ <g id="Symbols">
+  <g id="Regular-M">
+   <path d="M1346.215 1059.57 L1346.215 1118.07 C1346.215 1119.901 1344.731 1121.385 1342.9 1121.385 L1321.45 1121.385 C1316.388 1121.385 1312.285 1117.282 1312.285 1112.22 L1312.285 1065.42 C1312.285 1060.469 1316.499 1056.255 1321.45 1056.255 L1342.9 1056.255 C1344.731 1056.255 1346.215 1057.739 1346.215 1059.57 Z M1381.315 1065.42 L1381.315 1112.22 C1381.315 1117.171 1377.101 1121.385 1372.15 1121.385 L1350.7 1121.385 C1348.869 1121.385 1347.385 1119.901 1347.385 1118.07 L1347.385 1059.57 C1347.385 1057.739 1348.869 1056.255 1350.7 1056.255 L1372.15 1056.255 C1377.101 1056.255 1381.315 1060.469 1381.315 1065.42 Z M1372.15 1114.755 C1373.439 1114.755 1374.685 1113.509 1374.685 1112.22 L1374.685 1065.42 C1374.685 1064.131 1373.439 1062.885 1372.15 1062.885 L1354.015 1062.885 L1354.015 1114.755 Z M1339.585 1062.885 L1321.45 1062.885 C1320.161 1062.885 1318.915 1064.131 1318.915 1065.42 L1318.915 1112.22 C1318.915 1113.62 1320.05 1114.755 1321.45 1114.755 L1339.585 1114.755 Z"/>
+  </g>
+ </g>
+</svg>
