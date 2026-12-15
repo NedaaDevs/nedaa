@@ -60,9 +60,27 @@ describe("AudioPlayer", () => {
     const { rerender } = await renderWithTheme(<AudioPlayer />);
     await userEvent.press(screen.getByTestId(AUDIO_PLAYER_PART.BAR_BODY));
     expect(screen.queryByTestId(HOST_SECTION_TEST_ID)).toBeNull();
+    expect(screen.queryByText(i18n.t("quran.reader.reciter"))).toBeNull();
 
     await rerender(<AudioPlayer section={section} />);
     expect(screen.getByTestId(HOST_SECTION_TEST_ID)).toBeOnTheScreen();
+  });
+
+  it("closes its sheet from the handle, and a second close changes nothing", async () => {
+    mockView.current = playing(AUDIO_SOURCE.QURAN);
+    const handle = createRef<AudioPlayerHandle>();
+    const onOpenChange = jest.fn();
+    await renderWithTheme(<AudioPlayer ref={handle} onOpenChange={onOpenChange} />);
+
+    await act(() => {
+      handle.current?.open();
+    });
+    expect(onOpenChange).toHaveBeenLastCalledWith(true);
+    await act(() => handle.current?.close());
+    expect(onOpenChange).toHaveBeenLastCalledWith(false);
+    const calls = onOpenChange.mock.calls.length;
+    await act(() => handle.current?.close());
+    expect(onOpenChange).toHaveBeenCalledTimes(calls);
   });
 
   it("opens the sheet from the bar's body", async () => {
@@ -92,12 +110,16 @@ describe("AudioPlayer", () => {
   it("opens its sheet from the screen's handle, and only while audio plays", async () => {
     const handle = createRef<AudioPlayerHandle>();
     const { rerender } = await renderWithTheme(<AudioPlayer ref={handle} />);
-    await act(() => handle.current?.open());
+    await act(() => {
+      handle.current?.open();
+    });
     mockView.current = playing(AUDIO_SOURCE.QURAN);
     await rerender(<AudioPlayer ref={handle} />);
     expect(screen.queryByLabelText("Half")).toBeNull();
 
-    await act(() => handle.current?.open());
+    await act(() => {
+      handle.current?.open();
+    });
     expect(screen.getByLabelText("Half")).toBeOnTheScreen();
   });
 

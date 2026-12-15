@@ -42,6 +42,10 @@ import { QuranDownload } from "@/services/quran-download";
 import QuranReader from "@/components/quran/QuranReader";
 import { AudioPlayer, type AudioPlayerHandle } from "@/components/audio/AudioPlayer";
 import { ReaderListeningSection } from "@/components/quran/engine/chrome/ReaderListeningSection";
+import {
+  ReaderReciterChoice,
+  type ReaderReciterChoiceHandle,
+} from "@/components/quran/engine/chrome/ReaderReciterChoice";
 import EngineReader from "@/components/quran/engine/EngineReader";
 import { EnginePaperTheme } from "@/components/quran/engine/PaperTheme";
 import QuranDbGate from "@/components/quran/QuranDbGate";
@@ -163,6 +167,10 @@ const QuranScreen = () => {
   const searchRef = useRef<QuranSearchHandle>(null);
   const libraryRef = useRef<ReaderLibraryDrawerHandle>(null);
   const playerRef = useRef<AudioPlayerHandle>(null);
+  const reciterChoiceRef = useRef<ReaderReciterChoiceHandle>(null);
+  // The bars hold through the reciter hand-off; an ayah's sheet ends it.
+  const [handingOff, setHandingOff] = useState(false);
+  const [ayahSheet, setAyahSheet] = useState(false);
 
   const downloadState = selectedVersion ? versionDownloads[selectedVersion] : undefined;
   const downloadStatus = downloadState?.status ?? DownloadStatus.IDLE;
@@ -422,6 +430,8 @@ const QuranScreen = () => {
                 setShowOverlay(false);
               },
               onViewPendingChange: setViewPending,
+              holdsBars: handingOff,
+              onAyahSheetChange: setAyahSheet,
               onPaperChange: setEnginePaper,
               onSearch: () => searchRef.current?.open(),
               tray: {
@@ -433,7 +443,9 @@ const QuranScreen = () => {
                   ref={playerRef}
                   placement={AUDIO_PLAYER_PLACEMENT.TRAY}
                   hides={AUDIO_HIDES_IN_READER}
-                  section={<ReaderListeningSection />}
+                  section={
+                    <ReaderListeningSection onReciter={() => reciterChoiceRef.current?.choose()} />
+                  }
                   {...host}
                 />
               ),
@@ -465,6 +477,14 @@ const QuranScreen = () => {
               selectedAyah={actionAyah}
             />
           </EngineReader>
+          {engineActive ? (
+            <ReaderReciterChoice
+              ref={reciterChoiceRef}
+              player={playerRef}
+              ayahSheet={ayahSheet}
+              onActiveChange={setHandingOff}
+            />
+          ) : null}
 
           {/* Floating controls above the bottom chrome (≈120pt), suppressed while a
           sheet has focus. `box-none` lets taps through when faded out. The reader

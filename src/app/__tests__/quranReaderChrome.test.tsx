@@ -173,6 +173,9 @@ jest.mock("@/components/quran/DownloadProgressScreen", () => ({
   default: () => null,
 }));
 jest.mock("@/components/quran/PageSlider", () => ({ __esModule: true, default: () => null }));
+jest.mock("@/components/quran/engine/chrome/ReaderReciterChoice", () => ({
+  ReaderReciterChoice: () => null,
+}));
 jest.mock("@/components/quran/AutoScrollControl", () => ({
   __esModule: true,
   default: () => null,

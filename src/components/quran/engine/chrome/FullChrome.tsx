@@ -38,6 +38,10 @@ export type ChromeActions = {
   player?: (host: AudioPlayerHost) => ReactNode;
   /** Opens the player's sheet; false while no player row shows. */
   openPlayer?: () => boolean;
+  /** Keeps the bars up while the screen hands one of its sheets to the next. */
+  holdsBars?: boolean;
+  /** Hears whether an ayah's sheet is open on the page. */
+  onAyahSheetChange?: (open: boolean) => void;
   /** Whether the bars show, as it changes; null once the chrome leaves. */
   onShownChange?: (shown: boolean | null) => void;
   /** Whether the view question is still to come; null once the reader leaves. */
@@ -93,6 +97,7 @@ const FullChrome = ({
   const goToOpen = goTo.open;
   const [sliding, setSliding] = useState(false);
   const [playerOpen, setPlayerOpen] = useState(false);
+  const holdsBars = actions.holdsBars ?? false;
   const [gate] = useState(() => createTapGate());
   const shown = tapShown || screenReader;
 
@@ -110,11 +115,11 @@ const FullChrome = ({
   useEffect(() => {
     if (!tapShown) return;
     const timer = setTimeout(() => {
-      const sheetOpen = goToOpen || playerOpen;
+      const sheetOpen = goToOpen || playerOpen || holdsBars;
       if (shouldAutoHide({ sheetOpen, sliding, screenReader })) setTapShown(false);
     }, CHROME_HIDE_AFTER_MS);
     return () => clearTimeout(timer);
-  }, [tapShown, goToOpen, playerOpen, sliding, screenReader, page]);
+  }, [tapShown, goToOpen, playerOpen, holdsBars, sliding, screenReader, page]);
 
   // The page and its margins judge the touch; the gate keeps one toggle
   // for a double tap and none while a turn settles.
