@@ -1,12 +1,42 @@
-import type { Mask, QvpPageViewHandle } from "@quran.ws/qvp-react-native";
+import { DECORATION, type Mask, type QvpPageViewHandle } from "@quran.ws/qvp-react-native";
 import { use, useEffect, useEffectEvent, useState, type RefObject } from "react";
 
 import { HideAyahsContext } from "@/components/quran/engine/hide/useHideAyahs";
+import { getEnginePageIndex } from "@/services/quran-engine/engineAtlas";
 import { AppLogger } from "@/utils/appLogger";
 import type { EngineThemeColors } from "@/utils/engineTheme";
-import { hiddenWordColor, hideMask, type HideState, type PageWord } from "@/utils/hideAyahs";
+import {
+  ayahHidden,
+  coveredMask,
+  hiddenWordColor,
+  hideMask,
+  type HideState,
+  type PageWord,
+} from "@/utils/hideAyahs";
+import type { AyahRef } from "@/utils/mushafAddress";
 
 const log = AppLogger.create("quran-engine");
+
+// What a page read: its words, and the last word of each ayah ending on it.
+type PageRead = { words: readonly PageWord[]; ends: ReadonlyMap<string, number> };
+
+const ayahKey = ({ surah, ayah }: AyahRef) => `${surah}:${ayah}`;
+
+// An ayah's end mark is printed on the page where its last word is; with
+// no marks read, no ayah here has a known end.
+const readPage = async (api: QvpPageViewHandle): Promise<PageRead> => {
+  const [found, decorations] = await Promise.all([api.words(), api.decorations().catch(() => [])]);
+  const words = found.map(({ index, surah, ayah, word }) => ({ index, surah, ayah, word }));
+  const ending = new Set(
+    decorations.flatMap((d) => (d.decoration === DECORATION.AYAH_MARK ? [ayahKey(d)] : []))
+  );
+  const ends = new Map<string, number>();
+  for (const w of words) {
+    const key = ayahKey(w);
+    if (ending.has(key)) ends.set(key, Math.max(ends.get(key) ?? 0, w.word));
+  }
+  return { words, ends };
+};
 
 // A page's words, its mask, and the tap that shows its next hidden word.
 export const usePageHide = ({
@@ -21,29 +51,36 @@ export const usePageHide = ({
   loadedPage: number | null;
   loads: number;
   colors: EngineThemeColors;
-}): { mask: Mask | null; state: HideState; nextWord?: () => void } => {
+}): {
+  mask: Mask | null;
+  state: HideState;
+  // Whether an ayah still has a hidden word, by its real last word here.
+  ayahHidden: (ref: AyahRef) => boolean;
+  nextWord?: () => void;
+} => {
   const hide = use(HideAyahsContext);
   const hiding = hide?.hiding ?? false;
-  const [words, setWords] = useState<readonly PageWord[] | null>(null);
+  // Null until the engine answers; a failed read has no words to go by.
+  const [read, setRead] = useState<PageRead | null>(null);
+  const [failed, setFailed] = useState(false);
   const report = useEffectEvent((list: readonly PageWord[]) => hide?.setWords(page, list));
 
   useEffect(() => {
     const api = viewRef.current;
     if (!hiding || loadedPage !== page || !api) return;
     let live = true;
-    api
-      .words()
+    readPage(api)
       .then((found) => {
         if (!live) return;
-        const list = found.map(({ index, surah, ayah, word }) => ({ index, surah, ayah, word }));
-        setWords(list);
-        report(list);
+        setRead(found);
+        setFailed(false);
+        report(found.words);
       })
       .catch((error: unknown) => {
         log.w("Hide", `No words on page ${page}: ${String(error)}`);
         if (!live) return;
-        // A page without its words draws no mask, so none of it is hidden.
-        setWords([]);
+        // The steps go on past it; its text stays under bars.
+        setFailed(true);
         report([]);
       });
     return () => {
@@ -52,11 +89,18 @@ export const usePageHide = ({
   }, [hiding, loadedPage, loads, page, viewRef]);
 
   const state = hide?.state ?? null;
-  const shape = hide && words ? hideMask(state, words) : null;
-  if (!shape || !hide) return { mask: null, state };
+  const known = read && !failed ? read : null;
+  const hiddenAyah = (ref: AyahRef) => ayahHidden(state, ref, known?.ends.get(ayahKey(ref)));
+  const shape = !hide
+    ? null
+    : known
+      ? hideMask(state, known.words)
+      : coveredMask(state, getEnginePageIndex()?.ayahsOn(page).at(-1) ?? null);
+  if (!shape || !hide) return { mask: null, state, ayahHidden: hiddenAyah };
   return {
     mask: { ...shape, blockColor: hiddenWordColor(colors) },
     state,
+    ayahHidden: hiddenAyah,
     nextWord: hide.nextWord,
   };
 };

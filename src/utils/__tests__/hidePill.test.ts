@@ -1,10 +1,5 @@
-import {
-  HIDE_PILL,
-  HidePillZone,
-  hidePillFoot,
-  hidePillPlace,
-  hideStripHeight,
-} from "@/utils/hidePill";
+import { HidePillZone } from "@/enums/quranReader";
+import { HIDE_PILL, hidePillFoot, hidePillPlace, hideStripHeight } from "@/utils/hidePill";
 
 const EDGE = 8;
 const TARGET = 44;

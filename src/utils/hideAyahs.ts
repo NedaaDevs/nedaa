@@ -1,5 +1,6 @@
 import type { Mask } from "@quran.ws/qvp-react-native";
 
+import { HIDE_ACTION, HIDE_MASK_MODE } from "@/enums/quranReader";
 import { mix } from "@/utils/colourContrast";
 import type { EngineThemeColors } from "@/utils/engineTheme";
 import type { AyahRef } from "@/utils/mushafAddress";
@@ -18,13 +19,6 @@ export type PageWord = WordKey & { index: number };
 
 // The first hidden word; every word after it is hidden too. Null: not hiding.
 export type HideState = { cursor: WordKey } | null;
-
-export const HIDE_ACTION = {
-  START: "start",
-  NEXT_WORD: "nextWord",
-  NEXT_AYAH: "nextAyah",
-  SHOW_ALL: "showAll",
-} as const;
 
 export type HideAction =
   | { type: typeof HIDE_ACTION.START; from: AyahRef }
@@ -62,9 +56,11 @@ const nextAyah = (cursor: WordKey, words: readonly WordKey[]): WordKey | null =>
 export const firstHidden = <W extends WordKey>(state: HideState, words: readonly W[]): W | null =>
   state ? firstFrom(words, state.cursor) : null;
 
-// Whether any word of the ayah is still hidden, wherever it is printed.
-export const ayahHidden = (state: HideState, ref: AyahRef): boolean =>
-  state !== null && compare(state.cursor, { ...ref, word: Number.MAX_SAFE_INTEGER }) <= 0;
+// Whether any word of the ayah is still hidden, wherever it is printed;
+// `lastWord` is its last word where known, else any later word may hide.
+export const ayahHidden = (state: HideState, ref: AyahRef, lastWord?: number): boolean =>
+  state !== null &&
+  compare(state.cursor, { ...ref, word: lastWord ?? Number.MAX_SAFE_INTEGER }) <= 0;
 
 // Whether a word in view is still hidden.
 export const hiddenInView = (state: HideState, words: readonly WordKey[]): boolean =>
@@ -93,5 +89,10 @@ export const hideReducer = (state: HideState, action: HideAction): HideState => 
 export const hideMask = (state: HideState, words: readonly PageWord[]): Mask | null => {
   if (!state) return null;
   const first = firstFrom(words, state.cursor);
-  return first ? { from: first.index, mode: "block" } : null;
+  return first ? { from: first.index, mode: HIDE_MASK_MODE } : null;
 };
+
+// A page's mask before its words are known: all of it under bars, unless
+// its last ayah comes before the first hidden word.
+export const coveredMask = (state: HideState, lastAyah: AyahRef | null): Mask | null =>
+  state && (!lastAyah || ayahHidden(state, lastAyah)) ? { from: 0, mode: HIDE_MASK_MODE } : null;

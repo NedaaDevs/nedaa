@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react-native";
 
 import { useHideAyahs } from "@/components/quran/engine/hide/useHideAyahs";
+import { HIDE_MASK_MODE } from "@/enums/quranReader";
 import i18n from "@/localization/i18n";
 import { useHideAyahsHintStore } from "@/stores/hideAyahsHint";
 import { useToastStore } from "@/stores/toast";
@@ -43,9 +44,9 @@ describe("useHideAyahs", () => {
     });
     await act(async () => result.current.nextWord());
     expect(hideMask(result.current.state, right)).toBeNull();
-    expect(hideMask(result.current.state, left)).toEqual({ from: 0, mode: "block" });
+    expect(hideMask(result.current.state, left)).toEqual({ from: 0, mode: HIDE_MASK_MODE });
     await act(async () => result.current.nextWord());
-    expect(hideMask(result.current.state, left)).toEqual({ from: 1, mode: "block" });
+    expect(hideMask(result.current.state, left)).toEqual({ from: 1, mode: HIDE_MASK_MODE });
   });
 
   const startOn = async (result: { current: ReturnType<typeof useHideAyahs> }, ayah = 2) => {
@@ -60,7 +61,7 @@ describe("useHideAyahs", () => {
     const { result } = await render();
     await startOn(result);
     await act(async () => result.current.nextAyah());
-    expect(hideMask(result.current.state, left)).toEqual({ from: 0, mode: "block" });
+    expect(hideMask(result.current.state, left)).toEqual({ from: 0, mode: HIDE_MASK_MODE });
     expect(result.current.shownHere).toBe(false);
 
     await act(async () => result.current.nextAyah());
@@ -101,7 +102,7 @@ describe("useHideAyahs", () => {
       result.current.nextWord();
     });
     expect(hideMask(result.current.state, left)).toBeNull();
-    expect(result.current.said).toBe(i18n.t("a11y.quran.hideAllShownHere"));
+    expect(result.current.said?.text).toBe(i18n.t("a11y.quran.hideAllShownHere"));
   });
 
   it("forgets the pages' words on show all", async () => {
@@ -120,16 +121,43 @@ describe("useHideAyahs", () => {
     expect(result.current.said).toBeNull();
 
     await act(async () => result.current.nextWord());
-    expect(result.current.said).toBe(i18n.t("a11y.quran.hideWordShown", { word: "1", ayah: "3" }));
+    expect(result.current.said?.text).toBe(
+      i18n.t("a11y.quran.hideWordShown", { word: "1", ayah: "3" })
+    );
     await act(async () => result.current.nextAyah());
-    expect(result.current.said).toBe(i18n.t("a11y.quran.hideAllShownHere"));
+    expect(result.current.said?.text).toBe(i18n.t("a11y.quran.hideAllShownHere"));
+  });
+
+  it("says a line again when the next page brings the same one", async () => {
+    const allShown = i18n.t("a11y.quran.hideAllShownHere");
+    const { result, rerender } = await renderHook(
+      ({ shown }: { shown: number[] }) => useHideAyahs(shown),
+      {
+        initialProps: { shown: [2] },
+      }
+    );
+    await act(async () => {
+      result.current.setWords(2, right);
+      result.current.start({ surah: 2, ayah: 1 });
+    });
+    await act(async () => result.current.nextAyah());
+    await act(async () => result.current.nextAyah());
+    const first = result.current.said;
+    expect(first?.text).toBe(allShown);
+
+    await rerender({ shown: [3] });
+    await act(async () => result.current.setWords(3, left));
+    await act(async () => result.current.nextAyah());
+
+    expect(result.current.said?.text).toBe(allShown);
+    expect(result.current.said).not.toEqual(first);
   });
 
   it("says which ayah next ayah showed while words stay hidden", async () => {
     const { result } = await render();
     await startOn(result, 1);
     await act(async () => result.current.nextAyah());
-    expect(result.current.said).toBe(i18n.t("a11y.quran.hideAyahShown", { ayah: "1" }));
+    expect(result.current.said?.text).toBe(i18n.t("a11y.quran.hideAyahShown", { ayah: "1" }));
   });
 
   it("ends when the reader leaves Full's pages, and stays ended on return", async () => {

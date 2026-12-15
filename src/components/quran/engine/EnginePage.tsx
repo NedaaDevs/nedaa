@@ -118,11 +118,15 @@ const EnginePage = ({
   const readerRef = useRef<ViewInstance>(null);
   // Ink measured after the page left or began to scroll is not reported.
   const inkLive = useRef(false);
+  // Each read is numbered: a measure that lands after a newer read is dropped.
+  const inkRead = useRef(0);
   const reportLowestInk = (lowestInk: number | null) => {
+    const read = ++inkRead.current;
     if (!reportInk || !head) return;
     if (lowestInk === null) return reportInk(page, null);
     void measureInWindow(readerRef.current).then((box) => {
-      if (inkLive.current) reportInk(page, box ? inkAt(box.y + lowestInk) : null);
+      if (!inkLive.current || read !== inkRead.current) return;
+      reportInk(page, box ? inkAt(box.y + lowestInk) : null);
     });
   };
   useEffect(() => {
@@ -178,7 +182,7 @@ const EnginePage = ({
     quranTheme,
     enabled: opens,
     active,
-    hidden: hide.state,
+    hidden: hide.ayahHidden,
   });
   const tajweed = useEngineTajweed({ page, viewRef, loadedPage, tone, scheme });
   const pressOpen = ayahPress.press != null;

@@ -629,6 +629,21 @@ describe("FullChrome bars", () => {
     jest.mocked(useReducedMotion).mockReturnValue(false);
   });
 
+  // "none" would pass a touch to the page beneath, where it shows a word.
+  it("keeps a tap on the row from the page under it for that moment", async () => {
+    const mode = <Pressable accessibilityRole="button" accessibilityLabel="mode" />;
+    await renderChrome({ mode, hiding: true, inkBottom: INK_BOTTOM });
+    await tap();
+    await wait(APART_MS);
+    await tap();
+    await layOutPill();
+    const touches = () => screen.getByTestId(HIDE_PILL_PART.ROW).props.pointerEvents;
+
+    expect(touches()).toBe("box-only");
+    await wait(HIDE_PILL_GUARD_MS);
+    expect(touches()).toBe("box-none");
+  });
+
   describe("pill placement", () => {
     const mode = <Pressable accessibilityRole="button" accessibilityLabel="mode" />;
     const rowBox = () => StyleSheet.flatten(screen.getByTestId(HIDE_PILL_PART.ROW).props.style);
