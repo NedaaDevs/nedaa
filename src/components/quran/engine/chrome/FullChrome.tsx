@@ -2,11 +2,11 @@ import { use, useEffect, useEffectEvent, useState, type ReactNode } from "react"
 import { StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Material, MATERIAL } from "@/components/ui/material";
 import { VStack } from "@/components/ui/vstack";
 import type { AudioPlayerHost, AudioPlayerSlot } from "@/components/audio/AudioPlayer";
 
 import type { ReaderListening } from "@/components/quran/engine/chrome/ReaderListeningSection";
+import HidePill from "@/components/quran/engine/chrome/HidePill";
 import TopBar from "@/components/quran/engine/chrome/TopBar";
 import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
 import Tray, { TRAY_ORDER, type TrayActions } from "@/components/quran/engine/chrome/Tray";
@@ -82,6 +82,8 @@ type FullChromeProps = {
   mode?: ReactNode;
   /** Hide ayahs is on. */
   hiding?: boolean;
+  // The lowest ink in view, in window points: the pill sits under it.
+  inkBottom?: number | null;
 };
 
 /** Floating bars over the engine page: a tap shows them, time hides them. */
@@ -96,6 +98,7 @@ const FullChrome = ({
   notice,
   mode,
   hiding = false,
+  inkBottom = null,
 }: FullChromeProps) => {
   const insets = useSafeAreaInsets();
   // The screen pads its top unless it draws under the status bar.
@@ -107,6 +110,7 @@ const FullChrome = ({
   const goToOpen = goTo.open;
   const [sliding, setSliding] = useState(false);
   const [playerOpen, setPlayerOpen] = useState(false);
+  const [kept, setKept] = useState(0);
   const holdsBars = actions.holdsBars ?? false;
   const [gate] = useState(() => createTapGate());
   const shown = tapShown || screenReader;
@@ -129,7 +133,7 @@ const FullChrome = ({
       if (shouldAutoHide({ sheetOpen, sliding, screenReader })) setTapShown(false);
     }, CHROME_HIDE_AFTER_MS);
     return () => clearTimeout(timer);
-  }, [tapShown, goToOpen, playerOpen, holdsBars, sliding, screenReader, page]);
+  }, [tapShown, goToOpen, playerOpen, holdsBars, sliding, screenReader, page, kept]);
 
   // The page and its margins judge the touch; the gate keeps one toggle
   // for a double tap and none while a turn settles.
@@ -138,15 +142,19 @@ const FullChrome = ({
   };
 
   // An action that opens its own screen puts the bars away first. Listen
-  // and Hide ayahs change the tray itself, so the bars stay.
+  // and Hide ayahs change the tray itself, so the bars stay a full wait.
   const opening = (open: () => void) => () => {
     setTapShown(false);
+    open();
+  };
+  const keeping = (open: () => void) => () => {
+    setKept((count) => count + 1);
     open();
   };
   const tray: TrayActions = {};
   for (const item of TRAY_ORDER) {
     const open = actions.tray[item];
-    if (open) tray[item] = STAYS_UP.has(item) ? open : opening(open);
+    if (open) tray[item] = STAYS_UP.has(item) ? keeping(open) : opening(open);
   }
 
   // Paper behind the top bar hides the running head it would cut; the
@@ -216,13 +224,6 @@ const FullChrome = ({
                 {notice}
               </Animated.View>
             ) : null}
-            {mode && !shown ? (
-              <Animated.View entering={fadeIn} exiting={fadeOut}>
-                <Material material={MATERIAL.BAR} radius="$pill" ring padding="$tight">
-                  {mode}
-                </Material>
-              </Animated.View>
-            ) : null}
             {shown && (
               <Animated.View entering={fadeIn} exiting={fadeOut}>
                 <Tray
@@ -240,6 +241,11 @@ const FullChrome = ({
             )}
           </VStack>
         </VStack>
+        {mode && !shown ? (
+          <HidePill inkBottom={inkBottom} entering={fadeIn} exiting={fadeOut}>
+            {mode}
+          </HidePill>
+        ) : null}
         {goTo.sheet}
       </View>
     ),

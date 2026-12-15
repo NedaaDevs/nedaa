@@ -1,5 +1,5 @@
 import type { Division, Line, PageApi, QvpPageViewHandle } from "@quran.ws/qvp-react-native";
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useEffectEvent, useState, type RefObject } from "react";
 
 import PageNumber from "@/components/quran/PageNumber";
 import type { MushafVersion, QuranThemeType } from "@/enums/quran";
@@ -34,6 +34,8 @@ type EnginePageHolderProps = {
   version: MushafVersion;
   quranTheme: QuranThemeType;
   side: PageSide;
+  // Hears the last line's lowest ink in view px after each read.
+  onLowestInk?: (lowestInk: number | null) => void;
 };
 
 // The page-number cartouche and hizb plaque under an engine page. The
@@ -48,8 +50,13 @@ const EnginePageHolder = ({
   version,
   quranTheme,
   side,
+  onLowestInk,
 }: EnginePageHolderProps) => {
   const [facts, setFacts] = useState<PageFacts>({ rub: null, lowestInk: null });
+  const read = useEffectEvent((next: PageFacts) => {
+    setFacts(next);
+    onLowestInk?.(next.lowestInk);
+  });
 
   // Reads again after every load, the same page's included: a view mounted
   // again answers nothing until its own load.
@@ -58,8 +65,8 @@ const EnginePageHolder = ({
     if (loadedPage !== page || !api) return;
     let live = true;
     readPageFacts(api)
-      .then((next) => live && setFacts(next))
-      .catch(() => live && setFacts({ rub: null, lowestInk: null }));
+      .then((next) => live && read(next))
+      .catch(() => live && read({ rub: null, lowestInk: null }));
     return () => {
       live = false;
     };

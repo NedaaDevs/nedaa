@@ -1,7 +1,11 @@
 import { screen, userEvent } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
+import { getTokenValue } from "tamagui";
 
 import HideAyahsBar, { HIDE_AYAHS_BAR } from "@/components/quran/engine/hide/HideAyahsBar";
+import { HidePillHeightContext } from "@/components/quran/engine/hide/pillHeight";
 import i18n from "@/localization/i18n";
+import { DISABLED_OPACITY } from "@/components/ui/button/intents";
 import { controlProblems } from "@/test-helpers/controls";
 import { renderWithTheme } from "@/test-helpers/theme";
 
@@ -57,5 +61,63 @@ describe("HideAyahsBar", () => {
     expect(given.onNextWord).not.toHaveBeenCalled();
     expect(given.onNextAyah).not.toHaveBeenCalled();
     expect(given.onShowAll).toHaveBeenCalledTimes(1);
+  });
+
+  describe("in the pill", () => {
+    const DRAWN = 30;
+    const inPill = (given = handlers()) =>
+      renderWithTheme(
+        <HidePillHeightContext value={DRAWN}>
+          <HideAyahsBar {...given} />
+        </HidePillHeightContext>
+      );
+    const styleOf = (name: string) =>
+      StyleSheet.flatten(screen.getByRole("button", { name }).props.style);
+    const labels = [
+      i18n.t("quran.hideAyahs.nextWord"),
+      i18n.t("quran.hideAyahs.nextAyah"),
+      i18n.t("quran.hideAyahs.showAll"),
+    ];
+
+    it("keeps the order and runs each action", async () => {
+      const given = handlers();
+      await inPill(given);
+      const user = userEvent.setup();
+      expect(screen.getAllByRole("button").map((b) => b.props.accessibilityLabel)).toEqual(labels);
+
+      for (const name of labels) await user.press(screen.getByRole("button", { name }));
+      expect(given.onNextWord).toHaveBeenCalledTimes(1);
+      expect(given.onNextAyah).toHaveBeenCalledTimes(1);
+      expect(given.onShowAll).toHaveBeenCalledTimes(1);
+    });
+
+    it("grows each touch box down from the pill's top edge, never above it", async () => {
+      await inPill();
+      const inset = getTokenValue("$tight", "space");
+      for (const name of labels) {
+        const box = styleOf(name);
+        expect(box.height).toBe(getTokenValue("$target", "size"));
+        expect(box.paddingTop).toBe(inset);
+        expect(box.marginTop ?? 0).toBe(0);
+        expect(screen.getByRole("button", { name }).props.hitSlop).toBeUndefined();
+        const [inner] = screen.getByRole("button", { name }).children;
+        const face = StyleSheet.flatten(typeof inner === "string" ? null : inner.props.style);
+        expect(face.height).toBe(DRAWN - 2 * inset);
+      }
+      expect(controlProblems()).toEqual([]);
+    });
+
+    it("dims the steps at the disabled contrast once every word shows", async () => {
+      await renderWithTheme(
+        <HidePillHeightContext value={DRAWN}>
+          <HideAyahsBar {...handlers()} shownHere />
+        </HidePillHeightContext>
+      );
+      for (const name of labels.slice(0, 2)) {
+        expect(screen.getByRole("button", { name })).toBeDisabled();
+        expect(styleOf(name).opacity).toBe(DISABLED_OPACITY);
+      }
+      expect(screen.getByRole("button", { name: labels[2] })).toBeEnabled();
+    });
   });
 });

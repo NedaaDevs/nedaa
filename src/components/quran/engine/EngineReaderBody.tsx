@@ -13,6 +13,7 @@ import EnginePageSizeChoice from "@/components/quran/engine/EnginePageSizeChoice
 import EnginePager from "@/components/quran/engine/EnginePager";
 import HideAyahsBar from "@/components/quran/engine/hide/HideAyahsBar";
 import { HideAyahsContext, useHideAyahs } from "@/components/quran/engine/hide/useHideAyahs";
+import { PageInkContext, usePageInk } from "@/components/quran/engine/hide/pageInk";
 import { PaperTheme } from "@/components/quran/engine/PaperTheme";
 import MushafOnPhoneRow from "@/components/quran/engine/settings/MushafOnPhoneRow";
 import ViewChooser from "@/components/quran/engine/ViewChooser";
@@ -276,6 +277,7 @@ const EngineReaderBody = ({
   const simple = readerView.view === ReaderView.SIMPLE;
   const hides = surface === ReaderSurface.ENGINE && reading.readingMode !== ReadingMode.TEXT;
   const hide = useHideAyahs(shownPagesOf(page, spread), hides && !simple);
+  const ink = usePageInk(shownPagesOf(page, spread));
   const toggleHide = () => {
     if (hide.hiding) return hide.showAll();
     const first = index && firstAyahShown(index, page, spread);
@@ -447,7 +449,8 @@ const EngineReaderBody = ({
         actions={forChrome(actions)}
         notice={notice}
         mode={hideBar}
-        hiding={hide.hiding}>
+        hiding={hide.hiding}
+        inkBottom={ink.inkBottom}>
         {body}
       </FullChrome>
     );
@@ -489,7 +492,9 @@ const EngineReaderBody = ({
     return (
       <PaperTheme quranTheme={quranTheme}>
         <HideAyahsContext value={hide}>
-          {simple ? bars((tap) => measured(pager(tap)), chrome) : measured(bars(pager, chrome))}
+          <PageInkContext value={ink.report}>
+            {simple ? bars((tap) => measured(pager(tap)), chrome) : measured(bars(pager, chrome))}
+          </PageInkContext>
         </HideAyahsContext>
         <SpokenStatus message={hide.said} />
         <ViewChooser choice={readerView} held={!frame || !size.ready || size.asking} />
