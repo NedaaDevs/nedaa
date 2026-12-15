@@ -1,10 +1,11 @@
 import { screen } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 
 import Chip from "@/components/quran/sheets/Chip";
-import { touchBox } from "@/components/ui/pressable/touchPad";
+import { getTokenValue } from "tamagui";
 import { renderWithTheme } from "@/test-helpers/theme";
 
-const draw = (target?: boolean) =>
+const draw = (target?: number) =>
   renderWithTheme(
     <Chip
       color="#C08A2E"
@@ -30,11 +31,17 @@ describe("Chip", () => {
     expect(chip.props.hitSlop).toBe(6);
   });
 
-  it("grows to the touch floor on a target, keeping its 36 pt footprint", async () => {
-    await draw(true);
+  it("takes the box it is given, the floor high, and draws the same swatch in it", async () => {
+    await draw(41);
     const chip = screen.getByRole("button", { name: "Amber" });
+    const box = StyleSheet.flatten(chip.props.style);
 
-    expect(chip).toHaveStyle(touchBox(36));
+    expect(box).toMatchObject({ width: 41, height: getTokenValue("$target", "size") });
+    expect(box.margin ?? 0).toBe(0);
+    expect(box.marginHorizontal ?? 0).toBe(0);
     expect(chip.props.hitSlop).toBeUndefined();
+    const [inner] = chip.children;
+    const ring = StyleSheet.flatten(typeof inner === "string" ? null : inner.props.style);
+    expect(ring).toMatchObject({ width: 34, height: 34 });
   });
 });
