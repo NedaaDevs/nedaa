@@ -48,6 +48,7 @@ type SlotShared = {
   spacing: number;
   length: number;
   onZoomed: (page: number, zoomed: boolean) => void;
+  onFooterTurn?: (page: number) => void;
   renderPress: NonNullable<ComponentProps<typeof EnginePage>["renderPress"]>;
 };
 
@@ -61,39 +62,47 @@ type SlotProps = {
 };
 
 // One page's slot in the list, with a divider under every page but the last.
-const ContinuousSlotView = ({ page, near, active, recitedWord, shared }: SlotProps) => (
-  <View style={{ height: shared.length, alignItems: "center" }}>
-    {near ? (
-      <View
-        accessibilityElementsHidden={!active}
-        importantForAccessibility={active ? "auto" : "no-hide-descendants"}>
-        <EnginePage
-          {...shared.look}
-          page={page}
-          pageUri={shared.pageUri(page)}
-          wordsUri={shared.wordsUri(page)}
-          box={shared.box}
-          fill={engineFillFor(page, shared.spacing)}
-          side={PageSide.SINGLE}
-          footerInset={0}
-          active={active}
-          recitedWord={recitedWord}
-          onZoomed={shared.onZoomed}
-          renderPress={shared.renderPress}
+const ContinuousSlotView = ({ page, near, active, recitedWord, shared }: SlotProps) => {
+  const { onFooterTurn } = shared;
+  const turn = (by: number) => {
+    const next = Math.min(TOTAL_PAGES, Math.max(1, page + by));
+    if (next !== page) onFooterTurn?.(next);
+  };
+  return (
+    <View style={{ height: shared.length, alignItems: "center" }}>
+      {near ? (
+        <View
+          accessibilityElementsHidden={!active}
+          importantForAccessibility={active ? "auto" : "no-hide-descendants"}>
+          <EnginePage
+            {...shared.look}
+            page={page}
+            pageUri={shared.pageUri(page)}
+            wordsUri={shared.wordsUri(page)}
+            box={shared.box}
+            fill={engineFillFor(page, shared.spacing)}
+            side={PageSide.SINGLE}
+            footerInset={0}
+            active={active}
+            recitedWord={recitedWord}
+            onZoomed={shared.onZoomed}
+            onTurn={active && onFooterTurn ? turn : undefined}
+            renderPress={shared.renderPress}
+          />
+        </View>
+      ) : null}
+      {page < TOTAL_PAGES && (
+        <Divider
+          pointerEvents="none"
+          position="absolute"
+          bottom={0}
+          width={shared.box.w}
+          alignSelf="center"
         />
-      </View>
-    ) : null}
-    {page < TOTAL_PAGES && (
-      <Divider
-        pointerEvents="none"
-        position="absolute"
-        bottom={0}
-        width={shared.box.w}
-        alignSelf="center"
-      />
-    )}
-  </View>
-);
+      )}
+    </View>
+  );
+};
 const ContinuousSlot = memo(ContinuousSlotView);
 
 type Props = PageLook & {
@@ -112,6 +121,8 @@ type Props = PageLook & {
   onPause: () => void;
   onPageChange: (page: number) => void;
   onPageJump: (page: number) => void;
+  /** A screen reader's turn from the foot of the page in view. */
+  onFooterTurn?: (page: number) => void;
   /** The reader's finger or its coast starts or stops moving the list. */
   onMoving?: (moving: boolean) => void;
 };
@@ -130,6 +141,7 @@ const EngineContinuous = ({
   onPause,
   onPageChange,
   onPageJump,
+  onFooterTurn,
   onMoving,
   colors,
   dress,
@@ -251,6 +263,7 @@ const EngineContinuous = ({
       spacing: ordinaryFillSpacing({ w, h }),
       length,
       onZoomed,
+      onFooterTurn,
       renderPress,
     }),
     [
@@ -267,6 +280,7 @@ const EngineContinuous = ({
       h,
       length,
       onZoomed,
+      onFooterTurn,
       renderPress,
     ]
   );
