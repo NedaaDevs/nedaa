@@ -354,9 +354,8 @@ const updateSettings = (
     }
   });
 
-/** Why a record rolled back without writing. */
-const NO_OPEN_DAY = "No open day on the batch";
-const NO_TOTALS = "No Qada totals row";
+/** A stale tap on a closed or empty batch: the record writes nothing. */
+class NoOpenDay extends Error {}
 
 /**
  * Complete one day from an entry; resolves to the recorded day's ledger id, or null.
@@ -367,7 +366,7 @@ const completeOneDayFromEntry = (id: number): Promise<number | null> =>
       const now = new Date().toISOString();
       const open = [id, QADA_ENTRY_TYPE.ADDED, QADA_ENTRY_STATUS.PENDING];
 
-      // Each write is relative and checks the batch itself, so a day the widget's
+      // Each write is relative and checks the batch itself, so a day another
       // process records between these statements is kept, not overwritten.
       let completionId: number | null = null;
       await db.withTransactionAsync(async () => {
@@ -380,20 +379,21 @@ const completeOneDayFromEntry = (id: number): Promise<number | null> =>
             `UPDATE ${QADA_HISTORY_TABLE} SET status = ?, updated_at = ? WHERE id = ? AND type = ? AND status = ? AND count = 1;`,
             [QADA_ENTRY_STATUS.COMPLETED, now, ...open]
           );
-          // A stale tap on a closed or empty batch records nothing.
-          if (closed.changes === 0) throw new Error(NO_OPEN_DAY);
+          if (closed.changes === 0) throw new NoOpenDay();
         }
         const totals = await db.runAsync(
           `UPDATE ${QADA_FASTS_TABLE} SET total_missed = total_missed - 1, total_completed = total_completed + 1, updated_at = ? WHERE id = 1;`,
           [now]
         );
-        if (totals.changes !== 1) throw new Error(NO_TOTALS);
+        if (totals.changes !== 1) throw new Error("No Qada totals row");
         completionId = await recordCompletionWith(db, 1, now);
       });
 
       return completionId;
     } catch (error) {
-      console.error("[Qada DB] Error completing one day from entry:", id, error);
+      if (!(error instanceof NoOpenDay)) {
+        log.e("DB", "completeOneDayFromEntry failed", error instanceof Error ? error : undefined);
+      }
       return null;
     }
   });
