@@ -129,10 +129,11 @@ struct WidgetFace<Content: View>: View {
 extension View {
     /// The lit row or button: accent-soft fill inside an accent ring.
     func widgetLit(_ lit: Bool, ink: WidgetInk,
-                   cornerRadius: CGFloat = WidgetDesignTokens.Radius.chip) -> some View {
+                   cornerRadius: CGFloat = WidgetDesignTokens.Radius.chip,
+                   fill: WidgetLitFill = .fullColorOnly) -> some View {
         background {
             if lit {
-                WidgetLitShape(cornerRadius: cornerRadius, ink: ink)
+                WidgetLitShape(cornerRadius: cornerRadius, ink: ink, fill: fill)
             }
         }
     }
@@ -144,12 +145,13 @@ extension View {
 struct WidgetLitShape: View {
     let cornerRadius: CGFloat
     let ink: WidgetInk
+    var fill: WidgetLitFill = .fullColorOnly
     @Environment(\.widgetRenderingMode) private var renderingMode
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius)
         shape
-            .fill(renderingMode == .accented ? .clear : ink.accentSoft)
+            .fill(fill.shows(accented: renderingMode == .accented) ? ink.accentSoft : .clear)
             .overlay(shape.strokeBorder(ink.accentRing, lineWidth: 1))
             .widgetAccentable()
     }

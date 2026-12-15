@@ -154,6 +154,23 @@ check(shownAfterIsha(10, timer: true) == "up isha", "Isha counts up for its firs
 check(shownAfterIsha(45, timer: true) == "at isha" && shownAfterIsha(300, timer: true) == "at isha",
       "then Isha's time, until midnight and past it")
 check(shownAfterIsha(10, timer: false) == "at isha", "with the timer off, Isha's time")
+// A past Isha the widget keeps is not spoken as next; a time ahead is.
+let pastIshaAt = lastIshaTime.addingTimeInterval(45 * 60)
+if case .absoluteTime(let kept) = PrayerTimelineUtils.shownPhase(
+    at: pastIshaAt, previousPrayer: lastIsha, nextPrayer: nil, timerEnabled: true) {
+    check(!PrayerTimelineUtils.speaksAsNext(kept, at: pastIshaAt), "a kept past Isha is not next")
+} else {
+    check(false, "past Isha is kept at its time")
+}
+let fajrAhead = PrayerData(name: "fajr", date: pastIshaAt.addingTimeInterval(6 * 3600))
+check(PrayerTimelineUtils.speaksAsNext(fajrAhead, at: pastIshaAt), "a time ahead is next")
+
+// A lit row drops its fill when accented; a lit button keeps it.
+check(WidgetLitFill.fullColorOnly.shows(accented: false) && !WidgetLitFill.fullColorOnly.shows(accented: true),
+      "a lit row fills in full colour only")
+check(WidgetLitFill.always.shows(accented: false) && WidgetLitFill.always.shows(accented: true),
+      "a lit button fills in every mode")
+
 if case .none = PrayerTimelineUtils.shownPhase(at: lastIshaTime, previousPrayer: nil, nextPrayer: nil,
                                                timerEnabled: true) {} else {
     check(false, "nothing with no times at all")

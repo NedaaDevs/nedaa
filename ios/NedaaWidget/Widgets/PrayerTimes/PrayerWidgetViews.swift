@@ -127,6 +127,7 @@ extension PrayerHomeScreenEntry {
             return spokenNameAndTime(prayer)
         }
         if case .since = hero { return spokenLit(prayer, now: true) }
+        guard PrayerTimelineUtils.speaksAsNext(prayer, at: date) else { return spokenNameAndTime(prayer) }
         return spokenLit(prayer, now: false)
     }
 

@@ -30,6 +30,11 @@ describe("Literals the app and the widget extension share", () => {
   it("name one App Group everywhere", () => {
     expect(widgetGroup).toBe(appGroupId);
     expect(swiftConstant(MODULE, "appGroupId")).toBe(appGroupId);
+    for (const file of ["AlarmDatabase.swift", "PersistentLog.swift"]) {
+      expect(swiftConstant(read("modules", "expo-alarm", "ios", file), "appGroupId")).toBe(
+        appGroupId
+      );
+    }
     for (const file of [
       ["ios", "nedaa", "nedaa.entitlements"],
       ["ios", "NedaaWidgetExtension.entitlements"],

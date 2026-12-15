@@ -185,7 +185,9 @@ struct LockPrayerRows: View {
 
     // A running count already says its direction; a lit time says it is next.
     private func spoken(_ prayer: PrayerData, lit: Bool, clock: PrayerTimelineUtils.RowClock) -> Text {
-        if lit, case .time = clock { return Text(verbatim: entry.spokenLit(prayer, now: false)) }
+        if lit, case .time = clock, PrayerTimelineUtils.speaksAsNext(prayer, at: entry.date) {
+            return Text(verbatim: entry.spokenLit(prayer, now: false))
+        }
         return entry.spoken(PrayerHero.of(prayer, clock: clock))
     }
 
