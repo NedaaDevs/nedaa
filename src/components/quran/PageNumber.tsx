@@ -30,6 +30,8 @@ interface PageNumberProps {
   // Free space under the page's lowest ink, in points — the room the plaque may
   // rise into. Null when the page hasn't measured or carries no glyph data.
   clearance?: number | null;
+  // Drawn inside another surface, such as the Hide ayahs pill: no footer room.
+  bare?: boolean;
 }
 
 // Height of the footer cartouche; the digits sit centered inside its open panel.
@@ -68,7 +70,15 @@ const DIGIT_NUDGE = Platform.select({
 // boxes disagree between iOS and Android for this font's tall metrics. Bare
 // digits when no holder art resolves. Bottom padding clears the home-indicator /
 // swipe-to-close strip.
-const PageNumber = ({ page, quranTheme, version, rub, side, clearance }: PageNumberProps) => {
+const PageNumber = ({
+  page,
+  quranTheme,
+  version,
+  rub,
+  side,
+  clearance,
+  bare = false,
+}: PageNumberProps) => {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const themeColors = QURAN_THEME_COLORS[quranTheme];
@@ -117,10 +127,10 @@ const PageNumber = ({ page, quranTheme, version, rub, side, clearance }: PageNum
   return (
     <YStack
       alignItems="center"
-      paddingTop={FOOTER_PAD_TOP}
+      paddingTop={bare ? 0 : FOOTER_PAD_TOP}
       // direction ltr pins the plaque's physical side under RTL locales, where
       // RN otherwise resolves left/right against the writing direction.
-      style={{ paddingBottom: insets.bottom, direction: "ltr" }}>
+      style={{ paddingBottom: bare ? 0 : insets.bottom, direction: "ltr" }}>
       {rub != null ? (
         <View
           pointerEvents="none"

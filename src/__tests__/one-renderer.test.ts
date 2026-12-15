@@ -154,6 +154,19 @@ const ONE_RENDERER: readonly Rule[] = [
       text: "<Text>{juzNameLigature(juz)}</Text>",
     },
   },
+  // The page's foot and Hide ayahs' pill number a page alike.
+  {
+    concept: "a mushaf page's number",
+    shows: /"a11y\.quran\.page"|<PageNumber\b/,
+    within: /\.tsx$/,
+    drawsWith: /<PageNumber\b/,
+    home: "components/quran/PageNumber.tsx",
+    never: /"a11y\.quran\.page"/,
+    fails: {
+      path: "components/quran/engine/Fixture.tsx",
+      text: '<Text accessibilityLabel={t("a11y.quran.page", { page })}>{page}</Text>',
+    },
+  },
   // Every page that shows a bookmark's ribbon tab draws it alike.
   {
     concept: "a bookmark's ribbon tab on a page",

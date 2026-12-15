@@ -2,7 +2,7 @@ import { ListEnd } from "lucide-react-native";
 import { use } from "react";
 import { useTranslation } from "react-i18next";
 
-import { HidePillHeightContext } from "@/components/quran/engine/hide/pillHeight";
+import { HidePillBoxContext } from "@/components/quran/engine/hide/pillHeight";
 import ReaderIcon from "@/components/quran/ReaderIcon";
 import { Button } from "@/components/ui/button";
 import { DISABLED_OPACITY } from "@/components/ui/button/intents";
@@ -26,10 +26,10 @@ type StepProps = {
 };
 
 // A soft accent step, filled like the large tray buttons; dimmed while off.
-// In the pill it draws to the pill's height and its touch box grows down.
+// In the pill it draws to the pill's height inside the pill's touch box.
 const Step = ({ label, onPress, icon, off, plain = false }: StepProps) => {
   const accent = useThemeColor("$accentText");
-  const drawn = use(HidePillHeightContext);
+  const box = use(HidePillBoxContext);
   const face = (
     <>
       {icon ? (
@@ -48,11 +48,16 @@ const Step = ({ label, onPress, icon, off, plain = false }: StepProps) => {
     accessibilityState: { disabled: off },
     opacity: off ? DISABLED_OPACITY : 1,
   } as const;
-  if (drawn !== null) {
+  if (box !== null) {
+    const tight = spaceValue("$tight");
     return (
-      <Pressable {...press} flex={plain ? undefined : 1} height="$target" paddingTop="$tight">
+      <Pressable
+        {...press}
+        flex={plain ? undefined : 1}
+        height={box.height}
+        paddingTop={box.above + tight}>
         <HStack
-          height={drawn - 2 * spaceValue("$tight")}
+          height={box.drawn - 2 * tight}
           alignItems="center"
           justifyContent="center"
           gap="$tight"
@@ -93,7 +98,7 @@ type Props = {
 const HideAyahsBar = ({ onNextWord, onNextAyah, onShowAll, shownHere = false }: Props) => {
   const { t } = useTranslation();
   const showAll = t("quran.hideAyahs.showAll");
-  const inPill = use(HidePillHeightContext) !== null;
+  const inPill = use(HidePillBoxContext) !== null;
   if (inPill) {
     return (
       <HStack testID={HIDE_AYAHS_BAR} gap="$tight" paddingHorizontal="$tight">

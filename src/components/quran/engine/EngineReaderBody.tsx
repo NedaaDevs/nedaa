@@ -450,7 +450,9 @@ const EngineReaderBody = ({
         notice={notice}
         mode={hideBar}
         hiding={hide.hiding}
-        inkBottom={ink.inkBottom}>
+        inkBottom={ink.inkBottom}
+        scrolls={ink.scrolls}
+        version={version}>
         {body}
       </FullChrome>
     );

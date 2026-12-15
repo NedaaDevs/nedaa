@@ -1,7 +1,11 @@
-import { screen, waitFor } from "@testing-library/react-native";
+import { act, screen, waitFor } from "@testing-library/react-native";
 
 import EnginePage from "@/components/quran/engine/EnginePage";
-import { PageInkContext, type ReportInk } from "@/components/quran/engine/hide/pageInk";
+import {
+  PAGE_SCROLLS,
+  PageInkContext,
+  type ReportInk,
+} from "@/components/quran/engine/hide/pageInk";
 import { HideAyahsContext, type HideAyahs } from "@/components/quran/engine/hide/useHideAyahs";
 import { pageTapId } from "@/components/quran/engine/usePageTap";
 import { MushafVersion } from "@/enums/quran";
@@ -23,8 +27,11 @@ jest.mock("@/components/quran/PageNumber", () => ({ __esModule: true, default: (
 jest.mock("@/hooks/useRecitation", () => ({ useRecitation: () => null }));
 // The page view stands 120 pt down the window.
 const mockPageTop = 120;
+const mockMeasure = jest.fn(() =>
+  Promise.resolve({ x: 0, y: mockPageTop, width: 430, height: 766 })
+);
 jest.mock("@/utils/measureInWindow", () => ({
-  measureInWindow: () => Promise.resolve({ x: 0, y: mockPageTop, width: 430, height: 766 }),
+  measureInWindow: () => mockMeasure(),
 }));
 
 const PAGE = 50;
@@ -61,7 +68,8 @@ const renderPage = (
   hide: HideAyahs | null,
   onTap = jest.fn(),
   renderPress?: jest.Mock,
-  reportInk: ReportInk | null = null
+  reportInk: ReportInk | null = null,
+  head = true
 ) =>
   renderWithTheme(
     <PageInkContext value={reportInk}>
@@ -78,6 +86,7 @@ const renderPage = (
           box={{ w: 430, h: 766 }}
           fill={{ fillHeight: true }}
           side={PageSide.SINGLE}
+          head={head}
           onTap={onTap}
           renderPress={renderPress}
         />
@@ -90,6 +99,7 @@ const body = pageTapId(PAGE, PAGE_TAP_PART.BODY);
 
 beforeEach(() => {
   resetQvpApi();
+  mockMeasure.mockClear();
   qvpApi.words.mockResolvedValue(ENGINE_WORDS);
 });
 
@@ -214,5 +224,28 @@ describe("EnginePage with Hide ayahs", () => {
 
     await view.unmount();
     expect(report).toHaveBeenLastCalledWith(PAGE, null);
+  });
+
+  it("adds no ink measured after its page left", async () => {
+    const report = jest.fn();
+    qvpApi.lines.mockResolvedValue([{ isHeader: false, nWords: 1, firstWord: 0 }]);
+    qvpApi.wordBoundsView.mockResolvedValue({ x0: 0, y0: 560, x1: 10, y1: 600 });
+    let place = (_box: { x: number; y: number; width: number; height: number }) => {};
+    mockMeasure.mockImplementationOnce(() => new Promise((resolve) => (place = resolve)));
+    const view = await renderPage(hideWith(null), jest.fn(), undefined, report);
+    await waitFor(() => expect(mockMeasure).toHaveBeenCalled());
+
+    await view.unmount();
+    await act(async () => place({ x: 0, y: mockPageTop, width: 430, height: 766 }));
+    expect(report).toHaveBeenLastCalledWith(PAGE, null);
+    expect(report).not.toHaveBeenCalledWith(PAGE, expect.any(Number));
+  });
+
+  it("reports a page that scrolls, not its ink", async () => {
+    const report = jest.fn();
+    await renderPage(hideWith(null), jest.fn(), undefined, report, false);
+    await waitFor(() => expect(report).toHaveBeenCalledWith(PAGE, PAGE_SCROLLS));
+    await waitFor(() => expect(qvpApi.lines).toHaveBeenCalled());
+    expect(report).not.toHaveBeenCalledWith(PAGE, expect.any(Number));
   });
 });

@@ -12,12 +12,13 @@ import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
 import Tray, { TRAY_ORDER, type TrayActions } from "@/components/quran/engine/chrome/Tray";
 import { useGoToSheet } from "@/components/quran/engine/chrome/useGoToSheet";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
-import type { QuranThemeType } from "@/enums/quran";
+import type { MushafVersion, QuranThemeType } from "@/enums/quran";
 import { TrayItem } from "@/enums/quranReader";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useScreenReader } from "@/hooks/useScreenReader";
 import { clearOf } from "@/utils/hexAlpha";
 import { CHROME_HIDE_AFTER_MS, createTapGate, shouldAutoHide } from "@/utils/readerGestures";
+import { pagesOfSpread, spreadOf } from "@/utils/readerSpread";
 
 export const FULL_CHROME_PART = {
   PAGE: "reader-chrome-page",
@@ -84,6 +85,10 @@ type FullChromeProps = {
   hiding?: boolean;
   // The lowest ink in view, in window points: the pill sits under it.
   inkBottom?: number | null;
+  /** A page in view scrolls above the strip kept for Hide ayahs' pill. */
+  scrolls?: boolean;
+  /** The edition, for the page numbers the pill shows. */
+  version?: MushafVersion;
 };
 
 /** Floating bars over the engine page: a tap shows them, time hides them. */
@@ -99,6 +104,8 @@ const FullChrome = ({
   mode,
   hiding = false,
   inkBottom = null,
+  scrolls = false,
+  version,
 }: FullChromeProps) => {
   const insets = useSafeAreaInsets();
   // The screen pads its top unless it draws under the status bar.
@@ -111,6 +118,8 @@ const FullChrome = ({
   const [sliding, setSliding] = useState(false);
   const [playerOpen, setPlayerOpen] = useState(false);
   const [kept, setKept] = useState(0);
+  // How far the pill's touch box rises from the foot; the notice sits above.
+  const [pillLift, setPillLift] = useState<number | null>(null);
   const holdsBars = actions.holdsBars ?? false;
   const [gate] = useState(() => createTapGate());
   const shown = tapShown || screenReader;
@@ -211,7 +220,7 @@ const FullChrome = ({
           The inset sits on the outer node, so the inner spacing adds to it. */}
         <VStack
           testID={FULL_CHROME_PART.FOOT}
-          style={[styles.bottom, { paddingBottom: insets.bottom }]}
+          style={[styles.bottom, { paddingBottom: pillLift ?? insets.bottom }]}
           pointerEvents="box-none">
           <VStack
             testID={FULL_CHROME_PART.FOOT_STACK}
@@ -242,7 +251,17 @@ const FullChrome = ({
           </VStack>
         </VStack>
         {mode && !shown ? (
-          <HidePill inkBottom={inkBottom} entering={fadeIn} exiting={fadeOut}>
+          <HidePill
+            inkBottom={inkBottom}
+            scrolls={scrolls}
+            numbers={
+              version === undefined
+                ? undefined
+                : { pages: spread ? pagesOfSpread(spreadOf(page)) : [page], version, quranTheme }
+            }
+            onLift={setPillLift}
+            entering={fadeIn}
+            exiting={fadeOut}>
             {mode}
           </HidePill>
         ) : null}

@@ -9,10 +9,11 @@ import FullChrome, { FULL_CHROME_PART } from "@/components/quran/engine/chrome/F
 import { HIDE_PILL_GUARD_MS, HIDE_PILL_PART } from "@/components/quran/engine/chrome/HidePill";
 import { TRAY_PART } from "@/components/quran/engine/chrome/Tray";
 import { ENGINE_SLIDER } from "@/components/quran/engine/chrome/EnginePageSlider";
-import { QuranTheme } from "@/enums/quran";
+import { MushafVersion, QuranTheme } from "@/enums/quran";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
 import { TrayItem } from "@/enums/quranReader";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useScreenReader } from "@/hooks/useScreenReader";
 import i18n from "@/localization/i18n";
 import { spaceValue } from "@/components/ui/media";
@@ -464,7 +465,7 @@ describe("FullChrome bars", () => {
 
   it("puts a mode's row in the tray, and in a pill while the bars hide", async () => {
     const mode = <Pressable accessibilityRole="button" accessibilityLabel="mode" />;
-    await renderChrome({ mode, hiding: true });
+    await renderChrome({ mode, hiding: true, inkBottom: INK_BOTTOM });
     await layOutPill();
     const pill = () => within(screen.getByTestId(HIDE_PILL_PART.ROW));
 
@@ -495,12 +496,16 @@ describe("FullChrome bars", () => {
     mockInsets.bottom = 0;
   });
 
-  it("takes no tap for a moment after the bars drop", async () => {
+  it.each([
+    ["", false],
+    [", with Reduce Motion on", true],
+  ])("takes no tap for a moment after the bars drop%s", async (_, reduced) => {
+    jest.mocked(useReducedMotion).mockReturnValue(reduced);
     const onPress = jest.fn();
     const mode = (
       <Pressable accessibilityRole="button" accessibilityLabel="mode" onPress={onPress} />
     );
-    await renderChrome({ mode, hiding: true });
+    await renderChrome({ mode, hiding: true, inkBottom: INK_BOTTOM });
     await tap();
     await wait(APART_MS);
     await tap();
@@ -513,6 +518,111 @@ describe("FullChrome bars", () => {
     await wait(HIDE_PILL_GUARD_MS);
     await fireEvent.press(screen.getByRole("button", { name: "mode" }));
     expect(onPress).toHaveBeenCalledTimes(1);
+    jest.mocked(useReducedMotion).mockReturnValue(false);
+  });
+
+  describe("pill placement", () => {
+    const mode = <Pressable accessibilityRole="button" accessibilityLabel="mode" />;
+    const rowBox = () => StyleSheet.flatten(screen.getByTestId(HIDE_PILL_PART.ROW).props.style);
+    const surfaceBox = () =>
+      StyleSheet.flatten(screen.getByTestId(HIDE_PILL_PART.SURFACE).props.style);
+
+    afterEach(() => {
+      mockInsets.bottom = 0;
+    });
+
+    it("lifts the notice above the pill, the two never overlapping", async () => {
+      mockInsets.bottom = PHONE_INSET;
+      await renderChrome({
+        mode,
+        hiding: true,
+        inkBottom: INK_BOTTOM,
+        notice: <Pressable accessibilityRole="button" accessibilityLabel="back" />,
+      });
+      await layOutPill();
+      const row = rowBox();
+      const foot = StyleSheet.flatten(screen.getByTestId(FULL_CHROME_PART.FOOT).props.style);
+      const stack = screen.getByTestId(FULL_CHROME_PART.FOOT_STACK);
+
+      expect(foot.paddingBottom).toBe(mockWindow.height - row.top);
+      // The notice's bottom edge: the foot's lift, then the stack's own gap.
+      const noticeBottom =
+        mockWindow.height -
+        foot.paddingBottom -
+        StyleSheet.flatten(stack.props.style).paddingBottom;
+      expect(noticeBottom).toBeLessThan(row.top);
+      expect(screen.getByRole("button", { name: "back" })).toBeOnTheScreen();
+      expect(screen.getByRole("button", { name: "mode" })).toBeOnTheScreen();
+
+      await tap();
+      expect(
+        StyleSheet.flatten(screen.getByTestId(FULL_CHROME_PART.FOOT).props.style)
+      ).toMatchObject({ paddingBottom: PHONE_INSET });
+    });
+
+    it("waits for the ink on a phone without a home bar, so it covers no text", async () => {
+      await renderChrome({ mode, hiding: true, inkBottom: null });
+      await layOutPill();
+      expect(screen.queryByTestId(HIDE_PILL_PART.ROW)).toBeNull();
+    });
+
+    it("keeps its touch box on the screen", async () => {
+      await renderChrome({ mode, hiding: true, inkBottom: mockWindow.height - 41 });
+      await layOutPill();
+      const row = rowBox();
+      expect(row.top + row.height).toBeLessThanOrEqual(mockWindow.height);
+      expect(surfaceBox().top).toBe(HIDE_PILL.GAP);
+    });
+
+    it("sits in the strip over the home indicator while the page scrolls", async () => {
+      mockInsets.bottom = PHONE_INSET;
+      await renderChrome({ mode, hiding: true, inkBottom: null, scrolls: true });
+      await layOutPill();
+      expect(rowBox().top).toBe(mockWindow.height - HIDE_PILL.INDICATOR - HIDE_PILL.HEIGHT);
+      expect(surfaceBox()).toMatchObject({ top: 0, height: HIDE_PILL.HEIGHT });
+    });
+
+    it("shows the page's number at the pill's trailing end", async () => {
+      mockInsets.bottom = PHONE_INSET;
+      await renderChrome({ mode, hiding: true, inkBottom: INK_BOTTOM, version: MushafVersion.V4 });
+      await layOutPill();
+      const pill = within(screen.getByTestId(HIDE_PILL_PART.ROW));
+      const number = pill.getByTestId(`${HIDE_PILL_PART.NUMBER}-${PAGE}`);
+      expect(number).toBeOnTheScreen();
+      expect(pill.getByLabelText(i18n.t("a11y.quran.page", { page: PAGE }))).toBeOnTheScreen();
+      const row = number.parent!.parent!;
+      const kids = row.children.filter((c) => typeof c !== "string");
+      expect(kids[kids.length - 1]).toBe(number.parent);
+    });
+
+    // Laid out from the start edge: left in English, right in Arabic.
+    it.each([
+      ["English", false, [PAGE, PAGE - 1]],
+      ["Arabic", true, [PAGE - 1, PAGE]],
+    ])(
+      "shows both numbers on a spread in %s, the earlier page on the right",
+      async (_, isRTL, want) => {
+        mockInsets.bottom = PHONE_INSET;
+        await renderWithTheme(
+          chromeAt({
+            mode,
+            hiding: true,
+            inkBottom: INK_BOTTOM,
+            spread: true,
+            version: MushafVersion.V4,
+          }),
+          { isRTL }
+        );
+        await wait(QUIET_MS);
+        await layOutPill();
+        const pill = within(screen.getByTestId(HIDE_PILL_PART.ROW));
+        // Page 42 shares its spread with 41, the earlier page.
+        const order = pill
+          .getAllByTestId(new RegExp(`^${HIDE_PILL_PART.NUMBER}-`))
+          .map((n) => n.props.testID);
+        expect(order).toEqual(want.map((page) => `${HIDE_PILL_PART.NUMBER}-${page}`));
+      }
+    );
   });
 
   it("goes back from the back button", async () => {

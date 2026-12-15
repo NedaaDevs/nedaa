@@ -3,7 +3,7 @@ import { StyleSheet } from "react-native";
 import { getTokenValue } from "tamagui";
 
 import HideAyahsBar, { HIDE_AYAHS_BAR } from "@/components/quran/engine/hide/HideAyahsBar";
-import { HidePillHeightContext } from "@/components/quran/engine/hide/pillHeight";
+import { HidePillBoxContext, type HidePillBox } from "@/components/quran/engine/hide/pillHeight";
 import i18n from "@/localization/i18n";
 import { DISABLED_OPACITY } from "@/components/ui/button/intents";
 import { controlProblems } from "@/test-helpers/controls";
@@ -65,11 +65,12 @@ describe("HideAyahsBar", () => {
 
   describe("in the pill", () => {
     const DRAWN = 30;
-    const inPill = (given = handlers()) =>
+    const BOX: HidePillBox = { drawn: DRAWN, above: 0, height: 44 };
+    const inPill = (given = handlers(), box = BOX) =>
       renderWithTheme(
-        <HidePillHeightContext value={DRAWN}>
+        <HidePillBoxContext value={box}>
           <HideAyahsBar {...given} />
-        </HidePillHeightContext>
+        </HidePillBoxContext>
       );
     const styleOf = (name: string) =>
       StyleSheet.flatten(screen.getByRole("button", { name }).props.style);
@@ -107,11 +108,22 @@ describe("HideAyahsBar", () => {
       expect(controlProblems()).toEqual([]);
     });
 
+    it("takes the pill's touch box, its face kept on the drawn pill", async () => {
+      await inPill(handlers(), { drawn: 28, above: 3, height: 41 });
+      const inset = getTokenValue("$tight", "space");
+      for (const name of labels) {
+        expect(styleOf(name)).toMatchObject({ height: 41, paddingTop: 3 + inset });
+        const [inner] = screen.getByRole("button", { name }).children;
+        const face = StyleSheet.flatten(typeof inner === "string" ? null : inner.props.style);
+        expect(face.height).toBe(28 - 2 * inset);
+      }
+    });
+
     it("dims the steps at the disabled contrast once every word shows", async () => {
       await renderWithTheme(
-        <HidePillHeightContext value={DRAWN}>
+        <HidePillBoxContext value={BOX}>
           <HideAyahsBar {...handlers()} shownHere />
-        </HidePillHeightContext>
+        </HidePillBoxContext>
       );
       for (const name of labels.slice(0, 2)) {
         expect(screen.getByRole("button", { name })).toBeDisabled();

@@ -8,6 +8,7 @@ import { ENGINE_PAGE_WINDOW } from "@/components/quran/engine/EnginePage";
 import { marginSwipeId } from "@/components/quran/engine/EnginePageMarginTap";
 import { ENGINE_PAGE_SCROLLER } from "@/components/quran/engine/EnginePageScroller";
 import EnginePager, { ENGINE_PAGER_PART } from "@/components/quran/engine/EnginePager";
+import { HideAyahsContext, type HideAyahs } from "@/components/quran/engine/hide/useHideAyahs";
 import { pageTapId } from "@/components/quran/engine/usePageTap";
 import { PAGE_TAP_PART } from "@/utils/readerGestures";
 import { MushafVersion, SpreadPreference } from "@/enums/quran";
@@ -24,6 +25,7 @@ import {
 } from "@/utils/enginePageBox";
 import { engineThemeFor } from "@/utils/engineTheme";
 import { juzForPage } from "@/utils/juz";
+import { hideStripHeight } from "@/utils/hidePill";
 import { ReaderLayoutMode, resolveReaderLayout } from "@/utils/readerSpread";
 
 const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
@@ -68,17 +70,31 @@ const IPAD_LANDSCAPE = { width: 1194, height: 810 };
 const layoutOf = (frame: { width: number; height: number }) =>
   resolveReaderLayout({ ...frame, spreadPreference: SpreadPreference.AUTO });
 
+const HIDING: HideAyahs = {
+  state: { ayahs: [], words: 0 } as never,
+  hiding: true,
+  shownHere: false,
+  said: null,
+  start: jest.fn(),
+  nextWord: jest.fn(),
+  nextAyah: jest.fn(),
+  showAll: jest.fn(),
+  setWords: jest.fn(),
+};
+
 // The reader holds the page; the pager asks it to turn.
 const Host = ({
   start,
   onPageChange,
   frame,
   pageSize,
+  hiding = false,
 }: {
   start: number;
   onPageChange: (page: number) => void;
   frame: { width: number; height: number };
   pageSize?: EnginePageSize;
+  hiding?: boolean;
 }) => {
   const [page, setPage] = useState(start);
   const props: PagerProps = {
@@ -98,7 +114,11 @@ const Host = ({
       onPageChange(next);
     },
   };
-  return <EnginePager {...props} />;
+  return (
+    <HideAyahsContext value={hiding ? HIDING : null}>
+      <EnginePager {...props} />
+    </HideAyahsContext>
+  );
 };
 
 const uri = (page: number) => `file:///e/${String(page).padStart(3, "0")}.qvp`;
@@ -111,11 +131,13 @@ const renderPager = async (
     onPageChange = jest.fn(),
     // Tests size the whole page unless they name another; null leaves it unset.
     pageSize = EnginePageSize.WHOLE,
+    hiding = false,
   }: {
     frame?: { width: number; height: number };
     isRTL?: boolean;
     onPageChange?: (page: number) => void;
     pageSize?: EnginePageSize | null;
+    hiding?: boolean;
   } = {}
 ) => {
   const view = await renderWithTheme(
@@ -124,6 +146,7 @@ const renderPager = async (
       frame={frame}
       onPageChange={onPageChange}
       pageSize={pageSize ?? undefined}
+      hiding={hiding}
     />,
     { isRTL }
   );
@@ -410,6 +433,35 @@ describe("EnginePager page size on an iPad in landscape", () => {
     // The same letter size as every other page.
     expect(styleOf(1).width).toBe(slot);
     expect(screen.getAllByTestId("page-header")).toHaveLength(2);
+  });
+
+  describe("while Hide ayahs is on", () => {
+    const strip = () => screen.queryByTestId(ENGINE_PAGER_PART.STRIP);
+
+    beforeEach(() => {
+      mockInsets = { ...NO_INSETS, bottom: 20 };
+    });
+
+    it("keeps a paper strip for the pill under the scroller", async () => {
+      await renderPager(41, { ...larger, hiding: true });
+      expect(StyleSheet.flatten(strip()!.props.style).height).toBe(hideStripHeight(13));
+      const content = within(scrollers()[0]).getAllByTestId("qvp-page-view")[0];
+      let moved = content.parent;
+      while (moved && StyleSheet.flatten(moved.props.style)?.paddingBottom === undefined) {
+        moved = moved.parent;
+      }
+      expect(StyleSheet.flatten(moved!.props.style).paddingBottom).toBe(0);
+    });
+
+    it("keeps no strip under a page in view whole", async () => {
+      await renderPager(41, { frame: IPAD_LANDSCAPE, hiding: true });
+      expect(strip()).toBeNull();
+    });
+
+    it("scrolls to the screen's foot without Hide ayahs", async () => {
+      await renderPager(41, larger);
+      expect(strip()).toBeNull();
+    });
   });
 
   it("still turns by the engine's swipe and passes a tap on", async () => {
