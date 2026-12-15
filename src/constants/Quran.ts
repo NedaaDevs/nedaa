@@ -60,6 +60,13 @@ export const AUTO_SCROLL_SPEED_PX: Record<AutoScrollSpeed, number> = {
 // Reading-pace levels (points/sec), slow → fast. Deliberately gentle — even the
 // slowest lets a careful reader keep up, and the fastest is still a reading pace.
 export const AUTO_SCROLL_SPEED_LEVELS = [4, 6, 9, 13, 18, 25, 34] as const;
+export const ENGINE_AUTO_SCROLL_SPEED_PX: Record<AutoScrollSpeed, number> = {
+  [AutoScrollSpeed.SLOW]: AUTO_SCROLL_SPEED_LEVELS[1],
+  [AutoScrollSpeed.MEDIUM]: AUTO_SCROLL_SPEED_LEVELS[3],
+  [AutoScrollSpeed.FAST]: AUTO_SCROLL_SPEED_LEVELS[5],
+};
+/** Auto-scroll's own keep-awake tag, so it never releases another screen's. */
+export const AUTO_SCROLL_AWAKE_TAG = "quran-auto-scroll";
 export const AUTO_SCROLL_SPEED_MIN = 4;
 export const AUTO_SCROLL_SPEED_MAX = 40;
 export const AUTO_SCROLL_SPEED_STEP = 4;

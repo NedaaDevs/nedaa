@@ -15,16 +15,13 @@ import { localizeDigits } from "@/utils/digits";
 
 export const READING_PART = { CHOICE: "reading-choice" } as const;
 
-// The engine reader turns pages or reads text; a scrolling reader shows Pages.
-const OFFERED = [ReadingMode.PAGES, ReadingMode.TEXT] as const;
-type Offered = (typeof OFFERED)[number];
+// The engine reader turns pages, scrolls them as one strip, or reads text.
+const OFFERED = Object.values(ReadingMode);
 const OFFERED_KEYS = {
   [ReadingMode.PAGES]: "quran.display.pages",
+  [ReadingMode.CONTINUOUS]: "quran.settings.modeContinuous",
   [ReadingMode.TEXT]: "quran.settings.modeText",
-} as const satisfies Record<Offered, string>;
-
-const shownAs = (mode: ReadingMode): Offered =>
-  mode === ReadingMode.TEXT ? ReadingMode.TEXT : ReadingMode.PAGES;
+} as const satisfies Record<ReadingMode, string>;
 
 // Each press moves the stepper by one; the text sizes go up in pairs.
 const FontSizeRow = () => {
@@ -56,21 +53,19 @@ const FontSizeRow = () => {
   );
 };
 
-/** Pages or Text, and the text size while reading text. */
+/** Pages, Continuous or Text, and the text size while reading text. */
 const ReadingRow = () => {
   const { t } = useTranslation();
   const { readingMode, setReadingMode } = useReaderPage();
-  const value = shownAs(readingMode);
   return (
     <VStack gap="$3">
       <VStack testID={READING_PART.CHOICE}>
         <SegmentedChoice
           options={OFFERED}
-          value={value}
+          value={readingMode}
           onChange={setReadingMode}
           accessibilityLabel={t("quran.display.reading")}
           label={(option) => t(OFFERED_KEYS[option])}
-          standIn={value !== readingMode}
         />
       </VStack>
       {readingMode === ReadingMode.TEXT ? <FontSizeRow /> : null}

@@ -2,6 +2,9 @@ import { use, useEffect, useEffectEvent, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import EngineAutoScrollControl, {
+  type AutoScrollControls,
+} from "@/components/quran/engine/chrome/EngineAutoScrollControl";
 import { aroundPlayer, type ChromeActions } from "@/components/quran/engine/chrome/FullChrome";
 import { TopBarRow } from "@/components/quran/engine/chrome/TopBar";
 import {
@@ -37,6 +40,7 @@ type SimpleChromeProps = {
   children: (onTap: PageTapHandler) => ReactNode;
   /** A pill at the foot of the page, above the bottom bar. */
   notice?: ReactNode;
+  autoScroll?: AutoScrollControls;
 };
 
 /** Bars that stay in place above and below the page, with named buttons. */
@@ -47,6 +51,7 @@ const SimpleChrome = ({
   actions,
   children,
   notice,
+  autoScroll,
 }: SimpleChromeProps) => {
   const insets = useSafeAreaInsets();
   // The screen pads its top unless it draws under the status bar.
@@ -71,7 +76,10 @@ const SimpleChrome = ({
           <TopBarRow
             page={page}
             onBack={actions.onBack}
-            onGoTo={goTo.show}
+            onGoTo={() => {
+              autoScroll?.onPlayingChange(false);
+              goTo.show();
+            }}
             titleRef={goTo.opener}
             titleTestID={SIMPLE_CHROME_PART.TITLE}
           />
@@ -93,7 +101,11 @@ const SimpleChrome = ({
         <VStack gap="$inline" paddingHorizontal="$screen" paddingVertical="$inline">
           {/* The row stays mounted through pause and loading; its height
               changes only when the bar's own content does. */}
-          {shows ? <View testID={SIMPLE_CHROME_PART.PLAYER_ROW}>{bar}</View> : null}
+          {shows ? (
+            <View testID={SIMPLE_CHROME_PART.PLAYER_ROW}>{bar}</View>
+          ) : autoScroll ? (
+            <EngineAutoScrollControl {...autoScroll} />
+          ) : null}
           <HStack gap="$inline">
             {SIMPLE_TRAY_ORDER.flatMap((item) => {
               const onPress = actions.tray[item];
@@ -102,7 +114,10 @@ const SimpleChrome = ({
                 <TrayButton
                   key={item}
                   item={item}
-                  onPress={onPress}
+                  onPress={() => {
+                    autoScroll?.onPlayingChange(false);
+                    onPress();
+                  }}
                   size={TRAY_BUTTON_SIZE.LARGE}
                   live={shows}
                   opener={actions.trayOpeners?.[item]}

@@ -186,10 +186,10 @@ describe("EngineSettingsSheet", () => {
     expect(radio(t("quran.display.tone.sepia")).props.accessibilityHint).toBeUndefined();
   });
 
-  it("offers Pages and Text, and shows the font size in Text only", async () => {
+  it("offers Pages, Continuous and Text, and shows the font size in Text only", async () => {
     await renderSheet();
     const group = screen.getByTestId(READING_PART.CHOICE);
-    expect(within(group).getAllByRole("radio")).toHaveLength(2);
+    expect(within(group).getAllByRole("radio")).toHaveLength(3);
     expect(screen.queryByRole("adjustable", { name: t("quran.settings.fontSize") })).toBeNull();
 
     await userEvent.setup().press(radio(t("quran.settings.modeText")));
@@ -198,10 +198,23 @@ describe("EngineSettingsSheet", () => {
     expect(screen.getByRole("adjustable", { name: t("quran.settings.fontSize") })).toBeTruthy();
   });
 
-  it("shows a 2.x scrolling reader on Pages until another choice is made", async () => {
+  it("reads continuously from a tap on Continuous, and back on Pages", async () => {
+    await renderSheet();
+    const user = userEvent.setup();
+
+    await user.press(radio(t("quran.settings.modeContinuous")));
+    expect(useQuranStore.getState().scrollDirection).toBe(ScrollDirection.VERTICAL);
+    expect(selected(t("quran.settings.modeContinuous"))).toBe(true);
+
+    await user.press(radio(t("quran.display.pages")));
+    expect(useQuranStore.getState().scrollDirection).toBe(ScrollDirection.HORIZONTAL);
+    expect(selected(t("quran.display.pages"))).toBe(true);
+  });
+
+  it("shows a 2.x scrolling reader on Continuous", async () => {
     useQuranStore.setState({ scrollDirection: ScrollDirection.VERTICAL });
     await renderSheet();
-    expect(selected(t("quran.display.pages"))).toBe(true);
+    expect(selected(t("quran.settings.modeContinuous"))).toBe(true);
     expect(useQuranStore.getState().scrollDirection).toBe(ScrollDirection.VERTICAL);
   });
 

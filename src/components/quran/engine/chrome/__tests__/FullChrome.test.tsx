@@ -12,7 +12,7 @@ import FullChrome, {
 import { HIDE_PILL_GUARD_MS, HIDE_PILL_PART } from "@/components/quran/engine/chrome/HidePill";
 import { TRAY_PART } from "@/components/quran/engine/chrome/Tray";
 import { ENGINE_SLIDER } from "@/components/quran/engine/chrome/EnginePageSlider";
-import { MushafVersion, QuranTheme } from "@/enums/quran";
+import { AutoScrollSpeed, MushafVersion, QuranTheme } from "@/enums/quran";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
 import { TrayItem } from "@/enums/quranReader";
@@ -23,6 +23,7 @@ import i18n from "@/localization/i18n";
 import { spaceValue } from "@/components/ui/media";
 import { refTestID } from "@/test-helpers/hostRef";
 import { layOutBars } from "@/test-helpers/readerBars";
+import { hostNodesIn, styleOf } from "@/test-helpers/text";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { juzForPage } from "@/utils/juz";
 import { HIDE_PILL } from "@/utils/hidePill";
@@ -192,9 +193,38 @@ describe("FullChrome notice", () => {
   });
 });
 
+const gliding = () => ({
+  pace: AutoScrollSpeed.MEDIUM,
+  playing: true,
+  disabled: false,
+  onPlayingChange: jest.fn(),
+  onPaceChange: jest.fn(),
+});
+
 describe("FullChrome foot", () => {
   afterEach(() => {
     mockInsets.bottom = 0;
+  });
+
+  // The compact pill floats over a gliding page, so no strip of paper is
+  // kept below the page for it.
+  it("lets a gliding page run to the screen's foot", async () => {
+    mockInsets.bottom = 34;
+    await renderChrome({ autoScroll: gliding() });
+    const kept = hostNodesIn(screen.root!).filter((node) => styleOf(node)?.marginBottom === 34);
+    expect(kept).toHaveLength(0);
+  });
+
+  it("keeps a pill above the compact glide control", async () => {
+    await renderChrome({
+      autoScroll: gliding(),
+      notice: <Pressable accessibilityRole="button" accessibilityLabel="back" />,
+    });
+    const pause = i18n.t("a11y.quran.autoScrollPause");
+    const names = within(screen.getByTestId(FULL_CHROME_PART.FOOT_STACK))
+      .getAllByRole("button")
+      .map((node) => node.props.accessibilityLabel);
+    expect(names.slice(0, 2)).toEqual(["back", pause]);
   });
 
   it("adds the foot's own spacing to the home indicator's inset", async () => {
@@ -287,6 +317,20 @@ describe("FullChrome toast floor", () => {
     });
     await layFoot(64);
     expect(floor()).toBe(64);
+  });
+
+  it("keeps a toast above the compact pause pill while the page glides", async () => {
+    await renderChrome({ autoScroll: gliding() });
+    expect(shown()).toBe(false);
+    await layFoot(72);
+    expect(floor()).toBe(72);
+  });
+
+  it("leaves the toast its own place while the glide is on off screen", async () => {
+    const view = await renderChrome({ autoScroll: gliding() });
+    await layFoot(72);
+    await blurWith(view, chromeAt({ autoScroll: gliding() }));
+    expect(floor()).toBe(0);
   });
 
   it("leaves the toast its own place with nothing at the foot, and on leaving", async () => {
@@ -425,6 +469,27 @@ describe("FullChrome taps", () => {
     await renderChrome({ actions: { ...actions(), trayOpeners: { [TrayItem.SETTINGS]: opener } } });
 
     expect(refTestID(opener.current)).toBe(`${TRAY_PART.ACTIONS}-${TrayItem.SETTINGS}`);
+  });
+
+  it("takes a tap 100 ms after the glide turns the page", async () => {
+    const autoScroll = gliding();
+    const { rerender } = await renderChrome({ autoScroll });
+
+    await rerender(chromeAt({ autoScroll, page: PAGE + 1 }));
+    await wait(100);
+    await tap();
+
+    expect(shown()).toBe(true);
+  });
+
+  it("ignores a tap 100 ms after a swipe turns the page", async () => {
+    const { rerender } = await renderChrome();
+
+    await rerender(chromeAt({ page: PAGE + 1 }));
+    await wait(100);
+    await tap();
+
+    expect(shown()).toBe(false);
   });
 
   it("ignores a tap while a page turn is settling", async () => {

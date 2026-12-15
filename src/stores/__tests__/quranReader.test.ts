@@ -1,4 +1,5 @@
 import { QURAN_READER_STORE_KEY, QURAN_STORE_KEY } from "@/constants/DB";
+import { AutoScrollSpeed } from "@/enums/quran";
 import { EnginePageSize, ReaderView, RecitationFollowLevel } from "@/enums/quranReader";
 import { useQuranReaderStore as store } from "@/stores/quranReader";
 import { memoryKv, resetMemoryKv } from "@/test-helpers/memoryKvStore";
@@ -125,6 +126,26 @@ describe("quran-reader store", () => {
     );
     await store.persist.rehydrate();
     expect(store.getState().pageSize).toBeNull();
+  });
+
+  // A pace this build does not offer, as a later version may save.
+  const readPace = async (autoScrollPace: unknown) => {
+    memoryKv.set(
+      QURAN_READER_STORE_KEY,
+      JSON.stringify({ state: { engineEnabled: true, autoScrollPace }, version: 1 })
+    );
+    await store.persist.rehydrate();
+    return store.getState().autoScrollPace;
+  };
+
+  it("reads a saved pace it does not offer as none picked", async () => {
+    store.setState({ autoScrollPace: AutoScrollSpeed.FAST });
+    expect(await readPace("glide")).toBeNull();
+    expect(store.getState().engineEnabled).toBe(true);
+  });
+
+  it("keeps a saved pace it offers", async () => {
+    expect(await readPace(AutoScrollSpeed.SLOW)).toBe(AutoScrollSpeed.SLOW);
   });
 });
 

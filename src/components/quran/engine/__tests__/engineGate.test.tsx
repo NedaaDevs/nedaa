@@ -26,6 +26,7 @@ jest.mock("@/components/quran/sheets/ReaderBottomSheet", () => ({
 jest.mock("@/app/quran-browse", () => ({ BrowseIndex: () => null }));
 jest.mock("expo-router", () => ({
   Redirect: () => null,
+  useIsFocused: () => true,
   useLocalSearchParams: () => ({}),
 }));
 

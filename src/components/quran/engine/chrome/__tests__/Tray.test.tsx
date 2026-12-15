@@ -42,6 +42,11 @@ const renderTray = (overrides: Overrides = {}, isRTL = false) =>
   );
 
 // A track this wide leaves 300 pt between page 604 (left) and page 1 (right).
+// The rows a test hands the tray, beside the tray's own parts.
+const ROW = { PLAYER: "player-row", MODE: "mode-row" } as const;
+/** Finds the nodes with any of these test ids, in tree order. */
+const idsIn = (...ids: string[]) => new RegExp(`^(${ids.join("|")})$`);
+
 const TRACK_WIDTH = 316;
 
 const layOutTrack = () =>
@@ -104,13 +109,30 @@ describe("Tray", () => {
   });
 
   it("draws the player row first, above the slider", async () => {
-    await renderTray({ player: <Text testID="player-row">playing</Text> });
+    await renderTray({ player: <Text testID={ROW.PLAYER}>playing</Text> });
 
     const frame = within(screen.getByTestId(TRAY_PART.FRAME));
     const order = frame
-      .getAllByTestId(/^(player-row|reader-tray-slider|reader-tray-actions)$/)
+      .getAllByTestId(idsIn(ROW.PLAYER, TRAY_PART.SLIDER, TRAY_PART.ACTIONS))
       .map((node) => node.props.testID);
-    expect(order).toEqual(["player-row", TRAY_PART.SLIDER, TRAY_PART.ACTIONS]);
+    expect(order).toEqual([ROW.PLAYER, TRAY_PART.SLIDER, TRAY_PART.ACTIONS]);
+  });
+
+  const rows = () =>
+    within(screen.getByTestId(TRAY_PART.FRAME))
+      .getAllByTestId(idsIn(ROW.PLAYER, ROW.MODE, TRAY_PART.SLIDER, TRAY_PART.ACTIONS))
+      .map((node) => node.props.testID);
+  const modeRow = <Text testID={ROW.MODE}>mode</Text>;
+  const player = <Text testID={ROW.PLAYER}>playing</Text>;
+
+  it("keeps the slider under a mode's row", async () => {
+    await renderTray({ modeRow, player });
+    expect(rows()).toEqual([ROW.MODE, TRAY_PART.SLIDER, TRAY_PART.ACTIONS]);
+  });
+
+  it("gives the mode's row place to the player while it shows", async () => {
+    await renderTray({ modeRow, player, playerShows: true });
+    expect(rows()).toEqual([ROW.PLAYER, TRAY_PART.SLIDER, TRAY_PART.ACTIONS]);
   });
 
   it("leaves out an action it was not given, with no gap in its place", async () => {
