@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react-native";
-import { Headphones, List, Settings2 } from "lucide-react-native";
+import { EyeOff, Headphones, List, Settings2 } from "lucide-react-native";
 import type { SFSymbol } from "expo-symbols";
 import { useEffect, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -37,6 +37,12 @@ export const TRAY_LOOK: Record<TrayItem, TrayLook> = {
     label: "quran.ayahSheet.listen",
     hint: "a11y.quran.trayListenHint",
   },
+  [TrayItem.HIDE]: {
+    sf: "eye.slash",
+    lucide: EyeOff,
+    label: "quran.hideAyahs.title",
+    hint: "a11y.quran.trayHideHint",
+  },
 };
 
 // While the player row shows, a press on Listen opens the player's sheet.
@@ -44,6 +50,15 @@ const LISTEN_LIVE: TrayLook = {
   ...TRAY_LOOK[TrayItem.LISTEN],
   label: "audioPlayer.group",
   hint: "a11y.audioPlayer.openHint",
+};
+
+// While hiding, a press on Hide ayahs shows every ayah again.
+const HIDE_ON: TrayLook = { ...TRAY_LOOK[TrayItem.HIDE], hint: "a11y.quran.trayHideOnHint" };
+
+const lookOf = (item: TrayItem, live: boolean, hiding: boolean): TrayLook => {
+  if (live && item === TrayItem.LISTEN) return LISTEN_LIVE;
+  if (hiding && item === TrayItem.HIDE) return HIDE_ON;
+  return TRAY_LOOK[item];
 };
 
 export const TRAY_BUTTON_SIZE = { COMPACT: "compact", LARGE: "large" } as const;
@@ -64,15 +79,24 @@ type TrayButtonProps = {
   size: TrayButtonSize;
   /** The player row shows, so Listen opens the player's sheet. */
   live?: boolean;
+  /** Hide ayahs is on. */
+  hiding?: boolean;
 };
 
 /** One tray action by icon and word; a large one fills a share of its row. */
-export const TrayButton = ({ item, onPress, size, live = false }: TrayButtonProps) => {
+export const TrayButton = ({
+  item,
+  onPress,
+  size,
+  live = false,
+  hiding = false,
+}: TrayButtonProps) => {
   const { t } = useTranslation();
   const large = size === TRAY_BUTTON_SIZE.LARGE;
-  const ink = useThemeColor(large ? "$accent" : "$fg");
+  const selected = hiding && item === TrayItem.HIDE;
+  const ink = useThemeColor(large || selected ? "$accent" : "$fg");
   const textSize = usePreferencesStore((s) => s.textSize);
-  const look = live && item === TrayItem.LISTEN ? LISTEN_LIVE : TRAY_LOOK[item];
+  const look = lookOf(item, live, hiding);
   const label = t(look.label);
   return (
     <Pressable
@@ -81,6 +105,7 @@ export const TrayButton = ({ item, onPress, size, live = false }: TrayButtonProp
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={look.hint ? t(look.hint) : undefined}
+      accessibilityState={item === TrayItem.HIDE ? { selected } : undefined}
       alignItems="center"
       justifyContent="center"
       gap="$tight"
@@ -95,7 +120,7 @@ export const TrayButton = ({ item, onPress, size, live = false }: TrayButtonProp
       <Text
         size={large ? "sm" : "xs"}
         fontWeight={large ? "600" : undefined}
-        color="$fg"
+        color={selected ? "$accent" : "$fg"}
         numberOfLines={1}>
         {label}
       </Text>
@@ -117,9 +142,13 @@ type TrayProps = {
   player?: ReactNode;
   /** The player row shows. */
   playerShows?: boolean;
+  /** A mode's row, such as Hide ayahs' bar; it takes the slider's place. */
+  mode?: ReactNode;
+  /** Hide ayahs is on. */
+  hiding?: boolean;
 };
 
-/** The floating tray: the player row, the page slider, then the actions. */
+/** The floating tray: the player row, the slider or a mode, then the actions. */
 const Tray = ({
   page,
   spread,
@@ -128,6 +157,8 @@ const Tray = ({
   onSlidingChange,
   player,
   playerShows = false,
+  mode,
+  hiding = false,
 }: TrayProps) => {
   // A drag cut off by the tray leaving never ends, so leaving ends the hold.
   useEffect(() => () => onSlidingChange(false), [onSlidingChange]);
@@ -136,14 +167,16 @@ const Tray = ({
     <Material material={MATERIAL.BAR} radius="$card" ring testID={TRAY_PART.FRAME}>
       <VStack gap="$inline" paddingHorizontal="$group" paddingVertical="$inline">
         {player}
-        <View testID={TRAY_PART.SLIDER}>
-          <EnginePageSlider
-            page={page}
-            spread={spread}
-            onTurn={onTurn}
-            onSlidingChange={onSlidingChange}
-          />
-        </View>
+        {mode ?? (
+          <View testID={TRAY_PART.SLIDER}>
+            <EnginePageSlider
+              page={page}
+              spread={spread}
+              onTurn={onTurn}
+              onSlidingChange={onSlidingChange}
+            />
+          </View>
+        )}
         <HStack testID={TRAY_PART.ACTIONS} justifyContent="space-around">
           {TRAY_ORDER.flatMap((item) => {
             const onPress = actions[item];
@@ -155,6 +188,7 @@ const Tray = ({
                 onPress={onPress}
                 size={TRAY_BUTTON_SIZE.COMPACT}
                 live={playerShows}
+                hiding={hiding}
               />,
             ];
           })}

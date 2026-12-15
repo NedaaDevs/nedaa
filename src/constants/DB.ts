@@ -59,6 +59,9 @@ export const CITY_CHECK_STORE_KEY = "city-check-storage" as const;
 // The alarm guide's seen mark, in the shared kv-store file.
 export const ALARM_GUIDE_STORE_KEY = "alarm-guide-storage" as const;
 
+// The Hide ayahs hint's seen mark, in the shared kv-store file.
+export const HIDE_AYAHS_HINT_STORE_KEY = "hide-ayahs-hint" as const;
+
 // Emergency quiet's monthly allowance and uses, in the shared kv-store file.
 export const EMERGENCY_QUIET_STORE_KEY = "emergency-quiet-storage" as const;
 

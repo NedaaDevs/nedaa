@@ -2,6 +2,7 @@ import { use, useEffect, useEffectEvent, useState, type ReactNode } from "react"
 import { StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Material, MATERIAL } from "@/components/ui/material";
 import { VStack } from "@/components/ui/vstack";
 import type { AudioPlayerHost, AudioPlayerSlot } from "@/components/audio/AudioPlayer";
 
@@ -29,6 +30,8 @@ export const FULL_CHROME_PART = {
 } as const;
 
 const FADE_MS = 180;
+
+const STAYS_UP: ReadonlySet<TrayItem> = new Set([TrayItem.LISTEN, TrayItem.HIDE]);
 
 /** What the bars open; each lives with the screen that owns it. */
 export type ChromeActions = {
@@ -75,6 +78,10 @@ type FullChromeProps = {
   children: (onTap: () => void) => ReactNode;
   /** A pill at the foot of the page, above the tray while it shows. */
   notice?: ReactNode;
+  /** A mode's row: in the slider's place, or a pill while the bars hide. */
+  mode?: ReactNode;
+  /** Hide ayahs is on. */
+  hiding?: boolean;
 };
 
 /** Floating bars over the engine page: a tap shows them, time hides them. */
@@ -87,6 +94,8 @@ const FullChrome = ({
   actions,
   children,
   notice,
+  mode,
+  hiding = false,
 }: FullChromeProps) => {
   const insets = useSafeAreaInsets();
   // The screen pads its top unless it draws under the status bar.
@@ -129,7 +138,7 @@ const FullChrome = ({
   };
 
   // An action that opens its own screen puts the bars away first. Listen
-  // opens the player's sheet or plays in the tray, so the bars stay.
+  // and Hide ayahs change the tray itself, so the bars stay.
   const opening = (open: () => void) => () => {
     setTapShown(false);
     open();
@@ -137,7 +146,7 @@ const FullChrome = ({
   const tray: TrayActions = {};
   for (const item of TRAY_ORDER) {
     const open = actions.tray[item];
-    if (open) tray[item] = item === TrayItem.LISTEN ? open : opening(open);
+    if (open) tray[item] = STAYS_UP.has(item) ? open : opening(open);
   }
 
   // Paper behind the top bar hides the running head it would cut; the
@@ -207,6 +216,13 @@ const FullChrome = ({
                 {notice}
               </Animated.View>
             ) : null}
+            {mode && !shown ? (
+              <Animated.View entering={fadeIn} exiting={fadeOut}>
+                <Material material={MATERIAL.BAR} radius="$pill" ring padding="$tight">
+                  {mode}
+                </Material>
+              </Animated.View>
+            ) : null}
             {shown && (
               <Animated.View entering={fadeIn} exiting={fadeOut}>
                 <Tray
@@ -217,6 +233,8 @@ const FullChrome = ({
                   onSlidingChange={setSliding}
                   player={bar}
                   playerShows={shows}
+                  mode={mode}
+                  hiding={hiding}
                 />
               </Animated.View>
             )}

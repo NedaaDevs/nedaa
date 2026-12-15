@@ -417,6 +417,33 @@ describe("FullChrome bars", () => {
     expect(shown()).toBe(false);
   });
 
+  it("keeps the bars up when Hide ayahs starts", async () => {
+    const given = { ...actions(), tray: { [TrayItem.HIDE]: jest.fn() } };
+    await renderChrome({ actions: given });
+    await tap();
+
+    await fireEvent.press(screen.getByRole("button", { name: i18n.t("quran.hideAyahs.title") }));
+
+    expect(given.tray[TrayItem.HIDE]).toHaveBeenCalledTimes(1);
+    expect(shown()).toBe(true);
+  });
+
+  it("puts a mode's row in the tray, and at the foot while the bars hide", async () => {
+    const mode = <Pressable accessibilityRole="button" accessibilityLabel="mode" />;
+    await renderChrome({ mode, hiding: true });
+    const foot = () => within(screen.getByTestId(FULL_CHROME_PART.FOOT_STACK));
+
+    expect(foot().getByRole("button", { name: "mode" })).toBeOnTheScreen();
+    expect(screen.queryByTestId(TRAY_PART.FRAME)).toBeNull();
+
+    await tap();
+    const tray = within(screen.getByTestId(TRAY_PART.FRAME));
+    expect(tray.getByRole("button", { name: "mode" })).toBeOnTheScreen();
+    expect(tray.queryByTestId(TRAY_PART.SLIDER)).toBeNull();
+    expect(screen.getAllByRole("button", { name: "mode" })).toHaveLength(1);
+    expect(screen.getByTestId(`${TRAY_PART.ACTIONS}-${TrayItem.INDEX}`)).toBeOnTheScreen();
+  });
+
   it("goes back from the back button", async () => {
     const given = actions();
     await renderChrome({ actions: given });

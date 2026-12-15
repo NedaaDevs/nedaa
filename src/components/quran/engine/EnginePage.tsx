@@ -15,6 +15,7 @@ import EngineAyahMarks from "@/components/quran/engine/EngineAyahMarks";
 import EnginePageRunningHead from "@/components/quran/engine/EnginePageRunningHead";
 import EnginePageHolder from "@/components/quran/engine/EnginePageHolder";
 import EnginePageMarginTap from "@/components/quran/engine/EnginePageMarginTap";
+import { usePageHide } from "@/components/quran/engine/hide/usePageHide";
 import type { PagePress } from "@/components/quran/engine/sheet/pagePress";
 import { useAyahPress } from "@/components/quran/engine/sheet/useAyahPress";
 import { useEngineTajweed } from "@/components/quran/engine/useEngineTajweed";
@@ -162,7 +163,9 @@ const EnginePage = ({
   const recited = index && recitationBand({ playing, page, index, colour: wash, still });
   // The recitation's band sits under the pressed ayah's.
   const bands = recited ? [...ayahPress.bands, recited] : ayahPress.bands;
-  const bodyTap = usePageBodyTap(onTap);
+  const hide = usePageHide({ page, viewRef, loadedPage, loads, colors });
+  // While the page hides words, a tap on its text shows the next one.
+  const bodyTap = usePageBodyTap(hide.nextWord ?? onTap);
 
   useEffect(() => {
     const api = viewRef.current;
@@ -220,6 +223,7 @@ const EnginePage = ({
             // needs it.
             selectionEnabled={!opens}
             highlights={bands}
+            mask={hide.mask}
           />
         </GestureDetector>
       </View>
