@@ -31,16 +31,24 @@ import { useRTL } from "@/contexts/RTLContext";
 import { ReaderReciterSheet } from "@/components/quran/ReaderReciterSheet";
 import { touchBox, touchGrowth } from "@/components/ui/pressable/touchPad";
 
-// The drawn size of each control in the row, at each scale: inputs to the
-// box arithmetic, so plain numbers.
+// The drawn size of each control in the row, at each scale.
 const ROW_SIZES = {
-  regular: { icon: 36, follow: 38, play: 40 },
-  larger: { icon: 44, follow: 44, play: 54 },
+  regular: { icon: "$9", follow: "$9.5", play: "$10" },
+  larger: { icon: "$11", follow: "$11", play: "$13.5" },
 } as const;
+
+type RowPoints = { icon: number; follow: number; play: number };
+
+// The row's sizes in points, for the box arithmetic.
+const rowPoints = (scale: keyof typeof ROW_SIZES): RowPoints => {
+  const { icon, follow, play } = ROW_SIZES[scale];
+  const at = (token: typeof icon | typeof follow | typeof play) => getTokenValue(token, "size");
+  return { icon: at(icon), follow: at(follow), play: at(play) };
+};
 
 // How far the row's frame reaches past its controls: the smallest one's box
 // sideways, the tallest one's up and down.
-const rowGrowth = (sizes: (typeof ROW_SIZES)[keyof typeof ROW_SIZES]) => {
+const rowGrowth = (sizes: RowPoints) => {
   const drawn = Object.values(sizes);
   return { x: touchGrowth(Math.min(...drawn)), y: touchGrowth(Math.max(...drawn)) };
 };
@@ -94,7 +102,7 @@ const ReaderAudioControl = ({
   const { isRTL } = useRTL();
   const colors = QURAN_THEME_COLORS[quranTheme];
   const big = usePreferencesStore((s) => s.largeControls);
-  const sizes = ROW_SIZES[big ? "larger" : "regular"];
+  const sizes = rowPoints(big ? "larger" : "regular");
   const growth = rowGrowth(sizes);
   const space = CARD_SPACE[big ? "larger" : "regular"];
   const reach = reciterReach(space, growth.y);
