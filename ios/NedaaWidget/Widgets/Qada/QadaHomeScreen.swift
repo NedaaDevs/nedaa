@@ -220,6 +220,7 @@ struct QadaHomeScreenEntryView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(LocalizedStringKey("widget_qada_undo_label")))
+                .accessibilityHint(Text(LocalizedStringKey("widget_qada_undo_hint")))
             } else {
                 Button(intent: RecordQadaDayIntent()) {
                     HStack(spacing: 6) {
@@ -231,6 +232,7 @@ struct QadaHomeScreenEntryView: View {
                     .widgetControl(ink)
                 }
                 .buttonStyle(.plain)
+                .accessibilityHint(Text(LocalizedStringKey("widget_qada_record_hint")))
             }
         }
     }

@@ -10,8 +10,10 @@ func fail(_ message: String) {
 }
 
 // The table's step and result words, as the JS test names them.
-enum Step: String { case record, recordElsewhere, undo, undoElsewhere, deleteBatch }
-enum Outcome: String { case recorded, none, undone, stale, deleted }
+enum Step: String {
+    case record, recordElsewhere, undo, undoElsewhere, deleteBatch, editBatch, addDays, loseBatch, loseTotals
+}
+enum Outcome: String { case recorded, none, undone, stale, deleted, edited, added, lost }
 
 // The app's schema (src/services/qada-db.ts initializeDB).
 let schema = """
@@ -57,12 +59,62 @@ func expected(_ step: [String: Any]) -> String {
     return "fasts=\(describe(step["fasts"])) rows=\(rows.joined(separator: ","))"
 }
 
-/// The app's delete of an open batch (`QadaDB.deleteEntryWithUndo`).
-func deleteBatch(_ db: OpaquePointer, _ id: Int) -> Outcome {
-    guard let count = query(db, "SELECT count FROM qada_history WHERE id = \(id) AND type = 'added' AND status = 'pending';").first?.first else { return .none }
-    exec(db, "UPDATE qada_history SET status = 'deleted' WHERE id = \(id);")
-    exec(db, "UPDATE qada_fasts SET total_missed = MAX(0, total_missed - \(count)) WHERE id = 1;")
-    return .deleted
+/// The app's own write, from the table's state after it: the app's rule runs in
+/// JS against the same table, so this program only takes on its result.
+func applyAppWrite(_ db: OpaquePointer, _ step: [String: Any], stamp: String) {
+    if let fasts = step["fasts"] as? [Int] {
+        exec(db, "UPDATE qada_fasts SET total_missed = \(fasts[0]), total_completed = \(fasts[1]), updated_at = '\(stamp)' WHERE id = 1;")
+    }
+    for row in step["rows"] as? [[Any]] ?? [] {
+        let id = row[0] as? Int ?? -1, count = row[1] as? Int ?? -1
+        let type = row[2] as? String ?? "", status = row[3] as? String ?? ""
+        if query(db, "SELECT id FROM qada_history WHERE id = \(id);").isEmpty {
+            exec(db, "INSERT INTO qada_history (id, count, type, status, created_at, updated_at) VALUES (\(id), \(count), '\(type)', '\(status)', '\(stamp)', '\(stamp)');")
+        } else {
+            exec(db, "UPDATE qada_history SET updated_at = '\(stamp)' WHERE id = \(id) AND (count != \(count) OR status != '\(status)');")
+            exec(db, "UPDATE qada_history SET count = \(count), status = '\(status)' WHERE id = \(id);")
+        }
+    }
+}
+
+/// Stamps are the seed's or a step's, exactly; seeded notes and years stay.
+func checkStamps(_ db: OpaquePointer, _ name: String, seeds: [[Any]], stamps: [String]) {
+    for row in query(db, "SELECT id, created_at, updated_at, IFNULL(notes, 'null'), IFNULL(ramadan_year, 'null') FROM qada_history;") {
+        let seed = seeds.first { "\($0[0])" == row[0] }
+        let allowed = Set(stamps + [seed.flatMap { $0[4] as? String }].compactMap { $0 })
+        if !allowed.contains(row[1]) || !allowed.contains(row[2]) { fail("\(name): row \(row[0]) stamped \(row[1]) \(row[2])") }
+        let kept = [seed.map { describe($0.count > 5 ? $0[5] : nil) } ?? "null", seed.map { describe($0.count > 6 ? $0[6] : nil) } ?? "null"]
+        if [row[3], row[4]] != kept { fail("\(name): row \(row[0]) notes \(row[3]) year \(row[4])") }
+    }
+}
+
+// One widget step on an existing database file, opened as the widget opens it:
+// qada-record --step <db> record | undo <completionId> <batchId>. Prints the outcome.
+if CommandLine.arguments.count > 3, CommandLine.arguments[1] == "--step" {
+    let args = Array(CommandLine.arguments.dropFirst(2))
+    var handle: OpaquePointer?
+    guard sqlite3_open_v2(args[0], &handle, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK, let db = handle else {
+        print("failed open")
+        exit(2)
+    }
+    sqlite3_busy_timeout(db, 2000)
+    var said = "failed step"
+    do {
+        switch args[1] {
+        case "record":
+            said = try QadaRecordRule.record(db, now: Date()).map { "recorded \($0.completionId) \($0.batchId)" } ?? "none"
+        case "undo" where args.count > 3:
+            let day = QadaRecordedDay(completionId: Int64(args[2]) ?? -1, batchId: Int64(args[3]) ?? -1, at: Date())
+            said = try QadaRecordRule.undo(db, day, now: Date()) ? "undone" : "stale"
+        default:
+            break
+        }
+    } catch {
+        said = "failed \(error)"
+    }
+    sqlite3_close(db)
+    print(said)
+    exit(0)
 }
 
 let path = CommandLine.arguments.dropFirst().first ?? ""
@@ -73,7 +125,9 @@ guard let data = FileManager.default.contents(atPath: path),
     exit(1)
 }
 
-let now = Date(timeIntervalSince1970: 1_797_000_000)
+let stamps = table["stamps"] as? [String] ?? []
+let reader = ISO8601DateFormatter()
+reader.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
 let file = FileManager.default.temporaryDirectory.appendingPathComponent("qada-record-\(getpid()).db").path
 
 for testCase in cases {
@@ -87,13 +141,16 @@ for testCase in cases {
     if let fasts = testCase["fasts"] as? [Int] {
         exec(db, "INSERT INTO qada_fasts VALUES (1, \(fasts[0]), \(fasts[1]), 'x', 'x');")
     }
-    for row in testCase["rows"] as? [[Any]] ?? [] {
-        exec(db, "INSERT INTO qada_history (id, count, type, status, created_at, updated_at) VALUES (\(row[0]), \(row[1]), '\(row[2])', '\(row[3])', '\(row[4])', '\(row[4])');")
+    let seeds = testCase["rows"] as? [[Any]] ?? []
+    for row in seeds {
+        let notes = row.count > 5 ? "'\(row[5])'" : "NULL", year = row.count > 6 ? "\(row[6])" : "NULL"
+        exec(db, "INSERT INTO qada_history (id, count, type, status, notes, ramadan_year, created_at, updated_at) VALUES (\(row[0]), \(row[1]), '\(row[2])', '\(row[3])', \(notes), \(year), '\(row[4])', '\(row[4])');")
     }
 
     var last: QadaRecordedDay?
-    for step in testCase["steps"] as? [[String: Any]] ?? [] {
+    for (index, step) in (testCase["steps"] as? [[String: Any]] ?? []).enumerated() {
         guard let kind = Step(rawValue: step["do"] as? String ?? "") else { fail("\(name): unknown step"); break }
+        guard index < stamps.count, let now = reader.date(from: stamps[index]) else { fail("\(name): no stamp"); break }
         let outcome: Outcome
         do {
             switch kind {
@@ -107,9 +164,19 @@ for testCase in cases {
                 outcome = try QadaRecordRule.record(db, now: now) == nil ? .none : .recorded
             case .undo, .undoElsewhere:
                 guard let last else { fail("\(name): undo before a record"); continue }
-                outcome = try QadaRecordRule.undo(db, last, now: now) ? .undone : .stale
-            case .deleteBatch:
-                outcome = deleteBatch(db, step["id"] as? Int ?? -1)
+                let could = try QadaRecordRule.canUndo(db, last)
+                let undone = try QadaRecordRule.undo(db, last, now: now)
+                if could != undone { fail("\(name): canUndo said \(could)") }
+                outcome = undone ? .undone : .stale
+            case .deleteBatch, .editBatch, .addDays:
+                applyAppWrite(db, step, stamp: stamps[index])
+                outcome = Outcome(rawValue: step["result"] as? String ?? "") ?? .none
+            case .loseBatch:
+                exec(db, "DELETE FROM qada_history WHERE id = \(step["id"] as? Int ?? -1);")
+                outcome = .lost
+            case .loseTotals:
+                exec(db, "DELETE FROM qada_fasts;")
+                outcome = .lost
             }
         } catch {
             fail("\(name): \(kind) threw \(error)")
@@ -118,12 +185,15 @@ for testCase in cases {
         if outcome.rawValue != step["result"] as? String { fail("\(name): \(kind) gave \(outcome)") }
         if state(db) != expected(step) { fail("\(name): after \(kind)\n  got  \(state(db))\n  want \(expected(step))") }
         if sqlite3_get_autocommit(db) == 0 { fail("\(name): a transaction was left open") }
+        checkStamps(db, name, seeds: seeds, stamps: Array(stamps.prefix(index + 1)))
     }
 }
+print("ran \(cases.count) cases")
 try? FileManager.default.removeItem(atPath: file)
 
 if let window = table["undoWindow"] as? [String: Any], let rows = window["cases"] as? [[String: Any]] {
     if QadaRecordRule.undoWindow != Double(window["minutes"] as? Int ?? 0) * 60 { fail("undo window length") }
+    let now = Date(timeIntervalSince1970: 1_797_000_000)
     let day = QadaRecordedDay(completionId: 1, batchId: 1, at: now)
     for row in rows {
         let after = row["afterSeconds"] as? Double ?? 0
@@ -133,6 +203,18 @@ if let window = table["undoWindow"] as? [String: Any], let rows = window["cases"
     }
 } else {
     fail("no undo window table")
+}
+
+if let settle = table["settle"] as? [String: Any], let rows = settle["cases"] as? [[String: Any]] {
+    if QadaRecordRule.settleTime != settle["seconds"] as? Double { fail("settle time length") }
+    let now = Date(timeIntervalSince1970: 1_797_000_000)
+    for row in rows {
+        let after = row["afterSeconds"] as? Double
+        let day = after.map { QadaRecordedDay(completionId: 1, batchId: 1, at: now.addingTimeInterval(-$0)) }
+        if QadaRecordRule.settled(day, at: now) != (row["counts"] as? Bool) { fail("settle at \(String(describing: after))") }
+    }
+} else {
+    fail("no settle table")
 }
 
 print(failures == 0 ? "all passed" : "\(failures) failed")

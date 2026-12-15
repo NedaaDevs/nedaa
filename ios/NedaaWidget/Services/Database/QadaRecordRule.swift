@@ -8,10 +8,13 @@ struct QadaRecordedDay: Codable, Equatable {
     let at: Date
 }
 
-/// Records and undoes one Qada day with the app's rule and SQL (`qada-db.ts`).
-/// Each write is one immediate transaction: the app sees all of it or none.
+/// Records and undoes one Qada day by the app's rule (`qada-db.ts`).
+/// Each write reads and writes inside one immediate transaction,
+/// so the app sees all of it or none.
 enum QadaRecordRule {
     static let undoWindow: TimeInterval = 10 * 60
+    /// A second tap this soon after a record is taken for the same tap.
+    static let settleTime: TimeInterval = 2
 
     enum Failure: Error, Equatable {
         case sqlite(String)
@@ -31,15 +34,22 @@ enum QadaRecordRule {
         return elapsed >= 0 && elapsed < undoWindow
     }
 
+    /// Whether a tap counts: not within `settleTime` of the last record.
+    static func settled(_ day: QadaRecordedDay?, at now: Date) -> Bool {
+        guard let day else { return true }
+        let elapsed = now.timeIntervalSince(day.at)
+        return elapsed < 0 || elapsed >= settleTime
+    }
+
     /// Whether a record would write: an open batch with a day, and totals.
     static func canRecord(_ db: OpaquePointer) throws -> Bool {
         guard let batch = try oldestOpenBatch(db), batch.count >= 1 else { return false }
         return try totals(db) != nil
     }
 
-    /// Whether the day is still the newest, the only one Undo may reverse.
-    static func isNewest(_ db: OpaquePointer, _ day: QadaRecordedDay) throws -> Bool {
-        try newestCompletionId(db) == day.completionId
+    /// Whether Undo would write: nothing changed the counts or batch since.
+    static func canUndo(_ db: OpaquePointer, _ day: QadaRecordedDay) throws -> Bool {
+        try heldDays(db, day) != nil
     }
 
     /// Takes one day off the oldest open batch; nil when there is none to take.
@@ -62,19 +72,18 @@ enum QadaRecordRule {
         }
     }
 
-    /// Returns the day to its batch while it is the newest; false if not.
+    /// Returns the day to its own batch while nothing changed since; false if not.
     static func undo(_ db: OpaquePointer, _ day: QadaRecordedDay, now: Date) throws -> Bool {
         try immediateIf(db) {
-            guard try newestCompletionId(db) == day.completionId,
-                  let days = try int(db, "SELECT count FROM \(history) WHERE id = ? AND type = ?;",
-                                     [.int(day.completionId), .text(completed)]),
-                  let sums = try totals(db) else { return false }
+            guard let days = try heldDays(db, day), let sums = try totals(db) else { return false }
             let stamp = iso(now)
             try run(db, "DELETE FROM \(history) WHERE id = ? AND type = ?;",
                     [.int(day.completionId), .text(completed)])
             guard sqlite3_changes(db) == 1 else { throw Failure.sqlite("the day was not removed") }
-            try returnDays(db, days, to: day.batchId, stamp: stamp)
-            try setTotals(db, missed: sums.missed + days, completed: max(0, sums.completed - days), stamp: stamp)
+            try run(db, "UPDATE \(history) SET count = CASE WHEN status = ? THEN count + ? ELSE ? END, status = ?, updated_at = ? WHERE id = ?;",
+                    [.text(pending), .int(days), .int(days), .text(pending), .text(stamp), .int(day.batchId)])
+            guard sqlite3_changes(db) == 1 else { throw Failure.sqlite("the batch was not updated") }
+            try setTotals(db, missed: sums.missed + days, completed: sums.completed - days, stamp: stamp)
             return true
         }
     }
@@ -92,40 +101,22 @@ enum QadaRecordRule {
         }
     }
 
-    private static func newestCompletionId(_ db: OpaquePointer) throws -> Int64? {
-        try int(db, "SELECT id FROM \(history) WHERE type = ? ORDER BY id DESC LIMIT 1;", [.text(completed)])
+    /// The day's count while it holds: its record stamped the totals and the
+    /// batch, and no write has stamped either since. Any write to the counts
+    /// or the batch, the app's or another record's, ends it.
+    private static func heldDays(_ db: OpaquePointer, _ day: QadaRecordedDay) throws -> Int64? {
+        try int(db, """
+            SELECT h.count FROM \(history) h WHERE h.id = ? AND h.type = ?
+              AND EXISTS (SELECT 1 FROM \(fasts) f WHERE f.id = 1 AND f.updated_at = h.created_at)
+              AND EXISTS (SELECT 1 FROM \(history) b WHERE b.id = ? AND b.type = ? AND b.status != ?
+                          AND b.updated_at = h.created_at);
+            """, [.int(day.completionId), .text(completed), .int(day.batchId), .text(added), .text(deleted)])
     }
 
+    /// Neither total is stored below zero, as in the app.
     private static func setTotals(_ db: OpaquePointer, missed: Int64, completed: Int64, stamp: String) throws {
-        try run(db, "UPDATE \(fasts) SET total_missed = ?, total_completed = ?, updated_at = ? WHERE id = 1;",
+        try run(db, "UPDATE \(fasts) SET total_missed = MAX(0, ?), total_completed = MAX(0, ?), updated_at = ? WHERE id = 1;",
                 [.int(missed), .int(completed), .text(stamp)])
-    }
-
-    /// Its batch if kept, else the oldest open, else the last finished, else new.
-    private static func returnDays(_ db: OpaquePointer, _ days: Int64, to batchId: Int64, stamp: String) throws {
-        let named = try row(db, "SELECT id, count, status FROM \(history) WHERE id = ? AND type = ? AND status != ?;",
-                            [.int(batchId), .text(added), .text(deleted)]) {
-            (sqlite3_column_int64($0, 0), sqlite3_column_int64($0, 1), String(cString: sqlite3_column_text($0, 2)))
-        }
-        if let named {
-            let count = named.2 == pending ? named.1 + days : days
-            try run(db, "UPDATE \(history) SET count = ?, status = ?, updated_at = ? WHERE id = ?;",
-                    [.int(count), .text(pending), .text(stamp), .int(named.0)])
-            return
-        }
-        if let open = try oldestOpenBatch(db) {
-            try run(db, "UPDATE \(history) SET count = ?, updated_at = ? WHERE id = ?;",
-                    [.int(open.count + days), .text(stamp), .int(open.id)])
-            return
-        }
-        if let finished = try int(db, "SELECT id FROM \(history) WHERE type = ? AND status = ? ORDER BY updated_at DESC, id DESC LIMIT 1;",
-                                  [.text(added), .text(completed)]) {
-            try run(db, "UPDATE \(history) SET count = ?, status = ?, updated_at = ? WHERE id = ?;",
-                    [.int(days), .text(pending), .text(stamp), .int(finished)])
-            return
-        }
-        try run(db, "INSERT INTO \(history) (count, type, status, notes, created_at, updated_at) VALUES (?, ?, ?, NULL, ?, ?);",
-                [.int(days), .text(added), .text(pending), .text(stamp), .text(stamp)])
     }
 
     // MARK: - SQLite

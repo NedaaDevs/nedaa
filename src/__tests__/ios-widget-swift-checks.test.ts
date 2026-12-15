@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -56,9 +56,10 @@ const QADA_RECORD_SOURCES = [
         { stdio: "pipe", timeout: 150_000 }
       );
       const table = join(REPO_ROOT, "src/services/__tests__/fixtures/qada-record-cases.json");
-      expect(execFileSync(binary, [table], { encoding: "utf8", timeout: 20_000 })).toContain(
-        "all passed"
-      );
+      const { cases } = JSON.parse(readFileSync(table, "utf8")) as { cases: unknown[] };
+      const out = execFileSync(binary, [table], { encoding: "utf8", timeout: 20_000 });
+      expect(out).toContain(`ran ${cases.length} cases`);
+      expect(out).toContain("all passed");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

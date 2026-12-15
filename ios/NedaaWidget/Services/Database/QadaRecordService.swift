@@ -16,8 +16,10 @@ enum QadaRecordService {
 
     private static var defaults: UserDefaults? { UserDefaults(suiteName: appGroupId) }
 
-    /// Records one day; false when nothing was written.
+    /// Records one day; false when nothing was written. A tap within the settle
+    /// time of the widget's last record is the same tap, and writes nothing.
     static func record(now: Date = Date()) -> Bool {
+        guard QadaRecordRule.settled(saved(), at: now) else { return false }
         let day = withDatabase { try QadaRecordRule.record($0, now: now) } ?? nil
         guard let day else { return false }
         save(day)
@@ -25,14 +27,16 @@ enum QadaRecordService {
     }
 
     /// Undoes the widget's last day while on offer; false if nothing was written.
+    /// A tap within the settle time of the record is the record's second tap.
     static func undo(now: Date = Date()) -> Bool {
         guard let day = saved(), QadaRecordRule.undoOffered(day, at: now) else {
             clear()
             return false
         }
+        guard QadaRecordRule.settled(day, at: now) else { return false }
         let undone = withDatabase { try QadaRecordRule.undo($0, day, now: now) } ?? false
         // Undone or overtaken ends the offer; a failed write keeps it.
-        if undone || withDatabase({ try QadaRecordRule.isNewest($0, day) }) == false { clear() }
+        if undone || withDatabase({ try QadaRecordRule.canUndo($0, day) }) == false { clear() }
         return undone
     }
 
@@ -40,7 +44,7 @@ enum QadaRecordService {
     static func offer(now: Date = Date()) -> QadaRecordOffer {
         withDatabase { db in
             var offer = QadaRecordOffer(canRecord: try QadaRecordRule.canRecord(db))
-            if let day = saved(), try QadaRecordRule.isNewest(db, day) {
+            if let day = saved(), try QadaRecordRule.canUndo(db, day) {
                 offer.undoable = QadaRecordRule.undoOffered(day, at: now) ? day : nil
             } else {
                 clear()
