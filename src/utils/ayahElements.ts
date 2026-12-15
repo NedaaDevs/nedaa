@@ -25,6 +25,24 @@ export type AyahElement = {
 export type PageAyah = { surah: number; ayah: number; boxes: readonly (ViewBox | null)[] };
 export type PageHeader = { surah: number; box: ViewBox };
 
+// One row of the engine's ayah list: an ayah has a row for each line it is on.
+export type AyahRow = { surah: number; ayah: number; firstWord: number; nWords: number };
+export type AyahWords = { surah: number; ayah: number; words: number[] };
+
+/** Each ayah once, in the page's word order, with the words of all its rows. */
+export const ayahWords = (rows: readonly AyahRow[]): AyahWords[] => {
+  const out = new Map<string, AyahWords>();
+  for (const { surah, ayah, firstWord, nWords } of [...rows].sort(
+    (a, b) => a.firstWord - b.firstWord
+  )) {
+    const key = `${surah}:${ayah}`;
+    const joined = out.get(key) ?? { surah, ayah, words: [] };
+    joined.words.push(...Array.from({ length: nWords }, (_, i) => firstWord + i));
+    out.set(key, joined);
+  }
+  return [...out.values()];
+};
+
 // Surahs whose page prints no basmalah line: Al-Fatiha's is its first ayah.
 const NO_BASMALAH_LINE: ReadonlySet<number> = new Set([1, 9]);
 

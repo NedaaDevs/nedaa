@@ -3,6 +3,7 @@ import {
   ayahElementId,
   ayahElements,
   ayahFrames,
+  ayahWords,
   unionFrame,
   type Frame,
   type PageAyah,
@@ -24,6 +25,30 @@ describe("unionFrame", () => {
     expect(unionFrame([null, box(0, 0, 10, 10)])).toEqual({ x: 0, y: 0, w: 10, h: 10 });
     expect(unionFrame([null])).toBeNull();
     expect(unionFrame([])).toBeNull();
+  });
+});
+
+describe("ayahWords", () => {
+  it("joins an ayah's rows, one per line piece, into one ayah with its words in order", () => {
+    const rows = [
+      { surah: 19, ayah: 65, firstWord: 0, nWords: 2 },
+      { surah: 19, ayah: 66, firstWord: 4, nWords: 1 },
+      { surah: 19, ayah: 65, firstWord: 2, nWords: 2 },
+    ];
+    const joined = [
+      { surah: 19, ayah: 65, words: [0, 1, 2, 3] },
+      { surah: 19, ayah: 66, words: [4] },
+    ];
+    expect(ayahWords(rows)).toEqual(joined);
+    expect(ayahWords([...rows].reverse())).toEqual(joined);
+  });
+
+  it("keeps two surahs' ayahs of one number apart", () => {
+    const rows = [
+      { surah: 113, ayah: 1, firstWord: 0, nWords: 1 },
+      { surah: 114, ayah: 1, firstWord: 1, nWords: 1 },
+    ];
+    expect(ayahWords(rows)).toHaveLength(2);
   });
 });
 

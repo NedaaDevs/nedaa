@@ -3,7 +3,7 @@ import { useEffect, useState, type RefObject } from "react";
 
 import { ENGINE_WORD_FORM } from "@/constants/QuranEngine";
 import { AppLogger } from "@/utils/appLogger";
-import { AYAH_ELEMENT_KIND, ayahElements, type AyahElement } from "@/utils/ayahElements";
+import { AYAH_ELEMENT_KIND, ayahElements, ayahWords, type AyahElement } from "@/utils/ayahElements";
 
 const log = AppLogger.create("quran-engine");
 
@@ -12,17 +12,14 @@ export type SpokenElement = AyahElement & { text: string };
 
 type ElementsApi = Pick<PageApi, "ayahs" | "surahHeadersView" | "text" | "wordBoundsView">;
 
-const wordsFrom = (first: number, count: number) =>
-  Array.from({ length: count }, (_, i) => first + i);
-
 // The page's elements in Mushaf order, each ayah with the words on this page.
 const readElements = async (api: ElementsApi, page: number): Promise<SpokenElement[]> => {
-  const [ayahs, headers] = await Promise.all([api.ayahs(), api.surahHeadersView()]);
+  const [rows, headers] = await Promise.all([api.ayahs(), api.surahHeadersView()]);
   const placed = await Promise.all(
-    ayahs.map(async ({ surah, ayah, firstWord, nWords }) => ({
+    ayahWords(rows).map(async ({ surah, ayah, words }) => ({
       surah,
       ayah,
-      boxes: await Promise.all(wordsFrom(firstWord, nWords).map((w) => api.wordBoundsView(w))),
+      boxes: await Promise.all(words.map((w) => api.wordBoundsView(w))),
     }))
   );
   const elements = ayahElements(
