@@ -10,6 +10,10 @@ type PathInput = {
   alarmScreenSeen: boolean;
 };
 
+/** Whether the upgrade walk is still to be finished. Later closes it. */
+export const isUpgradePathOpen = (upgradePath: UpgradePathState): boolean =>
+  upgradePath === UPGRADE_PATH_STATE.PENDING || upgradePath === UPGRADE_PATH_STATE.RESUMED;
+
 /** The walk the gate opens on this launch, or null for the app itself. */
 export const onboardingPathFor = ({
   isFirstRun,
@@ -20,7 +24,5 @@ export const onboardingPathFor = ({
   if (isFirstRun) return ONBOARDING_PATH.FIRST_RUN;
   // An alarm or an athan never lands on the path; the next launch opens it.
   if (launchedByAlert || alarmScreenSeen) return null;
-  const open =
-    upgradePath === UPGRADE_PATH_STATE.PENDING || upgradePath === UPGRADE_PATH_STATE.RESUMED;
-  return open ? ONBOARDING_PATH.UPGRADE : null;
+  return isUpgradePathOpen(upgradePath) ? ONBOARDING_PATH.UPGRADE : null;
 };

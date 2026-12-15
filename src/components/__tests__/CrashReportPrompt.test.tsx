@@ -4,26 +4,36 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getTokenValue } from "tamagui";
 
 import CrashReportPrompt from "@/components/CrashReportPrompt";
+import { ALARM_SCREEN_PATH } from "@/constants/Alarm";
 import { E2E_ID } from "@/constants/E2E";
 import { CRASH_REPORT_STATUS_ID } from "@/constants/Feedback";
 import { PlatformType } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { buildLogAttachment, submitFeedback, type FeedbackReceipt } from "@/services/feedback";
 import { gorhomStops, modalProps, sheetScrollerOf } from "@/test-helpers/bottomSheetMock";
+import { androidBack } from "@/test-helpers/backHandler";
 import { layOut } from "@/test-helpers/layout";
 import { resetOffline, setOffline } from "@/test-helpers/offlineMock";
 import { later } from "@/test-helpers/promises";
 import { DYNAMIC_ISLAND_INSETS } from "@/test-helpers/safeAreaInsets";
 import { renderWithTheme } from "@/test-helpers/theme";
+import { usePendingReportStore } from "@/stores/pendingReport";
 import { Attachment, Tier, type OutgoingAttachment } from "@/types/feedback";
+import { useCrashPromptTurn } from "@/hooks/useCrashPromptTurn";
 import { clearPendingReport, readPendingReport } from "@/utils/crashHandler";
 
+let mockPathname = "/";
+jest.mock("expo-router", () => ({
+  ...jest.requireActual("expo-router"),
+  usePathname: () => mockPathname,
+}));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
 jest.mock("react-native-safe-area-context", () => ({
   ...jest.requireActual("react-native-safe-area-context"),
   useSafeAreaInsets: jest.fn(),
 }));
 jest.mock("@/hooks/useIsOffline", () => jest.requireActual("@/test-helpers/offlineMock"));
+jest.mock("@/hooks/useCrashPromptTurn", () => ({ useCrashPromptTurn: jest.fn() }));
 jest.mock("@/services/feedback", () => ({
   ...jest.requireActual("@/services/feedback"),
   submitFeedback: jest.fn(),
@@ -56,6 +66,8 @@ describe("CrashReportPrompt", () => {
     resetOffline();
     jest.mocked(useSafeAreaInsets).mockReturnValue(DYNAMIC_ISLAND_INSETS);
     jest.mocked(buildLogAttachment).mockResolvedValue(LOG);
+    jest.mocked(useCrashPromptTurn).mockReturnValue(true);
+    mockPathname = "/";
   });
 
   it("adds no screen-reader stop of gorhom's own", async () => {
@@ -90,6 +102,8 @@ describe("CrashReportPrompt", () => {
   it("scrolls its body, and a tap lands with the keyboard up", async () => {
     await renderWithTheme(<CrashReportPrompt />);
 
+    await pressButton("report.addNote");
+
     const send = screen.getByRole("button", { name: t("crashPrompt.send") });
     expect(sheetScrollerOf(send)).toHaveProp("keyboardShouldPersistTaps", "handled");
   });
@@ -100,6 +114,195 @@ describe("CrashReportPrompt", () => {
     await userEvent.press(screen.getByRole("button", { name: t("a11y.dismiss") }));
 
     expect(clearPendingReport).toHaveBeenCalledTimes(1);
+  });
+
+  describe("while it sends", () => {
+    it("ignores a tap outside", async () => {
+      const sent = later<FeedbackReceipt>();
+      jest.mocked(submitFeedback).mockReturnValue(sent.promise);
+      await renderWithTheme(<CrashReportPrompt />);
+
+      await pressButton("crashPrompt.send");
+      await userEvent.press(screen.getByRole("button", { name: t("a11y.dismiss") }));
+
+      expect(screen.getByTestId(E2E_ID.CRASH_REPORT_PROMPT)).toBeOnTheScreen();
+      expect(clearPendingReport).not.toHaveBeenCalled();
+      await act(async () => sent.release(RECEIPT));
+      expect(screen.getByText(t("feedback.success.title"))).toBeOnTheScreen();
+    });
+
+    it("keeps the report if the sheet closes before the answer", async () => {
+      const sent = later<FeedbackReceipt>();
+      jest.mocked(submitFeedback).mockReturnValue(sent.promise);
+      await renderWithTheme(<CrashReportPrompt />);
+
+      await pressButton("crashPrompt.send");
+      await act(async () => modalProps.mock.lastCall?.[0].onDismiss?.());
+
+      expect(clearPendingReport).not.toHaveBeenCalled();
+    });
+  });
+
+  // An alarm screen opens under the sheet's layer on Android.
+  it("steps aside for an alarm screen and keeps the report", async () => {
+    const view = await renderWithTheme(<CrashReportPrompt />);
+
+    mockPathname = ALARM_SCREEN_PATH.RING;
+    await view.rerender(<CrashReportPrompt />);
+
+    expect(screen.queryByTestId(E2E_ID.CRASH_REPORT_PROMPT)).toBeNull();
+    expect(clearPendingReport).not.toHaveBeenCalled();
+  });
+
+  describe("waits for its turn", () => {
+    it("stays closed while the moment is busy", async () => {
+      jest.mocked(useCrashPromptTurn).mockReturnValue(false);
+      await renderWithTheme(<CrashReportPrompt />);
+
+      expect(screen.queryByTestId(E2E_ID.CRASH_REPORT_PROMPT)).toBeNull();
+      expect(clearPendingReport).not.toHaveBeenCalled();
+    });
+
+    it("opens for a report that lands in a busy moment once it is calm", async () => {
+      jest.mocked(readPendingReport).mockReturnValue(null);
+      jest.mocked(useCrashPromptTurn).mockReturnValue(false);
+      const view = await renderWithTheme(<CrashReportPrompt />);
+
+      jest.mocked(readPendingReport).mockReturnValue({} as ReturnType<typeof readPendingReport>);
+      await act(async () => usePendingReportStore.getState().notify());
+      expect(screen.queryByTestId(E2E_ID.CRASH_REPORT_PROMPT)).toBeNull();
+
+      jest.mocked(useCrashPromptTurn).mockReturnValue(true);
+      await view.rerender(<CrashReportPrompt />);
+      expect(screen.getByTestId(E2E_ID.CRASH_REPORT_PROMPT)).toBeOnTheScreen();
+    });
+
+    it("opens once the moment is calm", async () => {
+      jest.mocked(useCrashPromptTurn).mockReturnValue(false);
+      const view = await renderWithTheme(<CrashReportPrompt />);
+
+      jest.mocked(useCrashPromptTurn).mockReturnValue(true);
+      await view.rerender(<CrashReportPrompt />);
+
+      expect(screen.getByTestId(E2E_ID.CRASH_REPORT_PROMPT)).toBeOnTheScreen();
+    });
+  });
+
+  it("names the problem in a header", async () => {
+    await renderWithTheme(<CrashReportPrompt />);
+
+    expect(screen.getByRole("header", { name: t("crashPrompt.title") })).toBeOnTheScreen();
+  });
+
+  it("drops the report on Don't send", async () => {
+    await renderWithTheme(<CrashReportPrompt />);
+
+    await pressButton("crashPrompt.dontSend");
+
+    expect(screen.queryByTestId(E2E_ID.CRASH_REPORT_PROMPT)).toBeNull();
+    expect(clearPendingReport).toHaveBeenCalledTimes(1);
+    expect(submitFeedback).not.toHaveBeenCalled();
+  });
+
+  it("moves the reader to the list it opens", async () => {
+    const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
+    await renderWithTheme(<CrashReportPrompt />);
+
+    await pressButton("report.seeContents");
+    const title = screen.getByText(t("report.contents.title"));
+    await layOut(title);
+
+    expect(focus).toHaveBeenCalledWith(expect.anything(), "focus");
+  });
+
+  it("lists what is sent, with no way to reach the person", async () => {
+    await renderWithTheme(<CrashReportPrompt />);
+    expect(screen.queryByText(t("report.contents.title"))).toBeNull();
+
+    await pressButton("report.seeContents");
+
+    expect(screen.getByText(t("report.contents.log"))).toBeOnTheScreen();
+    expect(screen.getByText(t("report.contents.device"))).toBeOnTheScreen();
+    expect(screen.getByText(t("report.contents.note"))).toBeOnTheScreen();
+    expect(screen.queryByText(t("feedback.contactLabel"))).toBeNull();
+  });
+
+  it("sends the note the person adds", async () => {
+    jest.mocked(submitFeedback).mockResolvedValue(RECEIPT);
+    await renderWithTheme(<CrashReportPrompt />);
+
+    await pressButton("report.addNote");
+    await userEvent.type(screen.getByLabelText(t("crashPrompt.noteHint")), "Playing a recitation");
+    await pressButton("crashPrompt.send");
+
+    expect(submitFeedback).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "Playing a recitation", attachments: [LOG] })
+    );
+    expect(jest.mocked(submitFeedback).mock.lastCall?.[0]).not.toHaveProperty("contact");
+  });
+
+  describe("offline", () => {
+    beforeEach(() => setOffline(true));
+
+    it("offers no send, and its close keeps the report", async () => {
+      await renderWithTheme(<CrashReportPrompt />);
+      expect(screen.queryByRole("button", { name: t("crashPrompt.send") })).toBeNull();
+
+      await pressButton("common.close");
+
+      expect(screen.queryByTestId(E2E_ID.CRASH_REPORT_PROMPT)).toBeNull();
+      expect(clearPendingReport).not.toHaveBeenCalled();
+    });
+
+    it("asks no second time this launch about a kept report", async () => {
+      const view = await renderWithTheme(<CrashReportPrompt />);
+      await pressButton("common.close");
+
+      jest.mocked(useCrashPromptTurn).mockReturnValue(false);
+      await view.rerender(<CrashReportPrompt />);
+      jest.mocked(useCrashPromptTurn).mockReturnValue(true);
+      await view.rerender(<CrashReportPrompt />);
+
+      expect(screen.queryByTestId(E2E_ID.CRASH_REPORT_PROMPT)).toBeNull();
+    });
+
+    it("keeps the report through the backdrop", async () => {
+      await renderWithTheme(<CrashReportPrompt />);
+
+      await userEvent.press(screen.getByRole("button", { name: t("a11y.dismiss") }));
+
+      expect(clearPendingReport).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("Android's back", () => {
+    beforeEach(() => {
+      Platform.OS = PlatformType.ANDROID;
+    });
+    afterEach(() => {
+      Platform.OS = PLATFORM;
+    });
+
+    it("closes the sheet, not the screen behind it", async () => {
+      const back = androidBack();
+      await renderWithTheme(<CrashReportPrompt />);
+
+      expect(await back()).toBe(true);
+      expect(screen.queryByTestId(E2E_ID.CRASH_REPORT_PROMPT)).toBeNull();
+      expect(clearPendingReport).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves the sheet open while it sends", async () => {
+      const back = androidBack();
+      jest.mocked(submitFeedback).mockReturnValue(later<FeedbackReceipt>().promise);
+      await renderWithTheme(<CrashReportPrompt />);
+
+      await pressButton("crashPrompt.send");
+
+      expect(await back()).toBe(true);
+      expect(screen.getByTestId(E2E_ID.CRASH_REPORT_PROMPT)).toBeOnTheScreen();
+      expect(clearPendingReport).not.toHaveBeenCalled();
+    });
   });
 
   // Jest runs as iOS, which has no live regions.
@@ -137,7 +340,7 @@ describe("CrashReportPrompt", () => {
       await setOffline(true);
       await renderWithTheme(<CrashReportPrompt />);
 
-      expect(announce).toHaveBeenCalledWith(t("feedback.offline"));
+      expect(announce).toHaveBeenCalledWith(t("crashPrompt.offline"));
     });
   });
 
@@ -179,7 +382,7 @@ describe("CrashReportPrompt", () => {
       const region = screen.getByTestId(CRASH_REPORT_STATUS_ID.OFFLINE);
       await layOut(region);
 
-      expect(region).toHaveProp("accessibilityLabel", t("feedback.offline"));
+      expect(region).toHaveProp("accessibilityLabel", t("crashPrompt.offline"));
     });
 
     it("says the phone went offline through a region drawn before it", async () => {
@@ -190,7 +393,7 @@ describe("CrashReportPrompt", () => {
 
       await setOffline(true);
 
-      expect(region).toHaveProp("accessibilityLabel", t("feedback.offline"));
+      expect(region).toHaveProp("accessibilityLabel", t("crashPrompt.offline"));
       expect(screen.getByTestId(CRASH_REPORT_STATUS_ID.OFFLINE)).toBe(region);
     });
   });

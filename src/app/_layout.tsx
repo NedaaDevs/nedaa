@@ -125,8 +125,8 @@ function AppShell({ launchedByAlert }: { launchedByAlert: boolean }) {
                   />
                 </Stack>
               </OnboardingGate>
+              <CrashReportPrompt />
             </AlertLaunchContext>
-            <CrashReportPrompt />
             <WhatsNewSheet />
           </SafeAreaView>
         </BottomSheetModalProvider>
