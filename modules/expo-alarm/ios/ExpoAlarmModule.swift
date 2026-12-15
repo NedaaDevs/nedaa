@@ -527,8 +527,8 @@ public class ExpoAlarmModule: Module {
             return AlarmDatabase.shared.getPendingChallenge()
         }
 
-        AsyncFunction("clearPendingChallenge") { () -> Bool in
-            AlarmDatabase.shared.clearPendingChallenge()
+        AsyncFunction("clearPendingChallenge") { (ownerId: String?) -> Bool in
+            AlarmDatabase.shared.clearPendingChallenge(ownerId: ownerId)
         }
 
         AsyncFunction("clearCompletedChallenges") { () -> Bool in

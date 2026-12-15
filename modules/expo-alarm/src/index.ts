@@ -222,13 +222,18 @@ export const getPendingChallenge = async (): Promise<PendingChallenge | null> =>
   };
 };
 
-// Android clears the row only when it names ownerId, or ownerId is omitted;
-// the iOS function takes no argument.
-export const clearPendingChallenge = async (ownerId?: string): Promise<boolean> => {
+// Completes the alarm and clears its challenge only when the row names
+// ownerId. A missing owner is refused: the native clear without one acts on
+// any alarm's row.
+export const clearPendingChallenge = async (ownerId: string): Promise<boolean> => {
+  if (!isAvailable || typeof ownerId !== "string" || ownerId === "") return false;
+  return NativeModule.clearPendingChallenge(ownerId);
+};
+
+// Completes and clears whichever alarm's challenge is pending.
+export const clearAnyPendingChallenge = async (): Promise<boolean> => {
   if (!isAvailable) return false;
-  return Platform.OS === "android" && ownerId !== undefined
-    ? NativeModule.clearPendingChallenge(ownerId)
-    : NativeModule.clearPendingChallenge();
+  return NativeModule.clearPendingChallenge();
 };
 
 export const clearCompletedChallenges = async (): Promise<boolean> => {
@@ -849,6 +854,7 @@ export default {
   endAllLiveActivities,
   getPendingChallenge,
   clearPendingChallenge,
+  clearAnyPendingChallenge,
   clearCompletedChallenges,
   getCompletedAlarmIds,
   getCompletedQueue,

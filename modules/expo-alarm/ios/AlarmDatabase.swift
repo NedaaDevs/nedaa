@@ -272,12 +272,16 @@ class AlarmDatabase {
         if deleted { PersistentLog.shared.alarm("DB: Deleted alarm \(id.prefix(8))") }
     }
 
-    /// Runs one statement that takes `id` as its only parameter.
-    private func step(_ db: OpaquePointer, _ sql: String, _ id: String) -> Bool {
+    /// Runs one statement that takes `id`, or NULL, as its only parameter.
+    private func step(_ db: OpaquePointer, _ sql: String, _ id: String?) -> Bool {
         var stmt: OpaquePointer?
         defer { sqlite3_finalize(stmt) }
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return false }
-        sqlite3_bind_text(stmt, 1, id, -1, SQLITE_TRANSIENT)
+        if let id {
+            sqlite3_bind_text(stmt, 1, id, -1, SQLITE_TRANSIENT)
+        } else {
+            sqlite3_bind_null(stmt, 1)
+        }
         return sqlite3_step(stmt) == SQLITE_DONE
     }
 
@@ -362,55 +366,29 @@ class AlarmDatabase {
         )
     }
 
+    /// The challenge row a clear acts on: any row when the owner is NULL,
+    /// else only the owner's. Another alarm's row, recorded once the owner
+    /// read completed, stays with its alarm untouched.
+    static let completePendingAlarmSql = """
+        UPDATE alarms SET completed = 1 WHERE id = (
+            SELECT alarm_id FROM pending_challenge WHERE id = 1 AND (?1 IS NULL OR alarm_id = ?1)
+        )
+        """
+    static let deletePendingChallengeSql = """
+        DELETE FROM pending_challenge WHERE id = 1 AND (?1 IS NULL OR alarm_id = ?1)
+        """
+
     /// Marks the challenge's alarm completed and clears the challenge in one
     /// transaction: one statement can fail alone (busy, I/O), so without
     /// it the clear could land while the mark did not.
     @discardableResult
-    func clearPendingChallenge() -> Bool {
-        let cleared = withConnection(false, use: .write) { db in
-            guard sqlite3_exec(db, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK else {
-                let message = String(cString: sqlite3_errmsg(db))
-                PersistentLog.shared.alarm("DB: clearing pending challenge failed: \(message)")
-                return false
-            }
-            guard markPendingAlarmCompleted(db),
-                  sqlite3_exec(db, "DELETE FROM pending_challenge", nil, nil, nil) == SQLITE_OK,
-                  sqlite3_exec(db, "COMMIT", nil, nil, nil) == SQLITE_OK else {
-                let message = String(cString: sqlite3_errmsg(db))
-                // Fails harmlessly when SQLite already rolled back.
-                sqlite3_exec(db, "ROLLBACK", nil, nil, nil)
-                PersistentLog.shared.alarm("DB: clearing pending challenge failed: \(message)")
-                return false
-            }
-            return true
+    func clearPendingChallenge(ownerId: String? = nil) -> Bool {
+        let cleared = inTransaction("clearing pending challenge") { db in
+            step(db, Self.completePendingAlarmSql, ownerId)
+                && step(db, Self.deletePendingChallengeSql, ownerId)
         }
         if cleared { PersistentLog.shared.alarm("DB: Cleared pending challenge") }
         return cleared
-    }
-
-    /// Marks the pending challenge's alarm completed. True when that worked or
-    /// no challenge is pending.
-    private func markPendingAlarmCompleted(_ db: OpaquePointer) -> Bool {
-        var select: OpaquePointer?
-        let selectSql = "SELECT alarm_id FROM pending_challenge WHERE id = 1"
-        guard sqlite3_prepare_v2(db, selectSql, -1, &select, nil) == SQLITE_OK else {
-            sqlite3_finalize(select)
-            return false
-        }
-        let step = sqlite3_step(select)
-        guard step == SQLITE_ROW else {
-            sqlite3_finalize(select)
-            return step == SQLITE_DONE
-        }
-        let alarmId = String(cString: sqlite3_column_text(select, 0))
-        sqlite3_finalize(select)
-
-        var update: OpaquePointer?
-        let updateSql = "UPDATE alarms SET completed = 1 WHERE id = ?"
-        defer { sqlite3_finalize(update) }
-        guard sqlite3_prepare_v2(db, updateSql, -1, &update, nil) == SQLITE_OK else { return false }
-        sqlite3_bind_text(update, 1, alarmId, -1, SQLITE_TRANSIENT)
-        return sqlite3_step(update) == SQLITE_DONE
     }
 
     // MARK: - Scheduling
