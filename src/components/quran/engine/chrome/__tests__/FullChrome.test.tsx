@@ -629,7 +629,7 @@ describe("FullChrome bars", () => {
     jest.mocked(useReducedMotion).mockReturnValue(false);
   });
 
-  // "none" would pass a touch to the page beneath, where it shows a word.
+  // The row takes the touch itself, so the page beneath shows no word.
   it("keeps a tap on the row from the page under it for that moment", async () => {
     const mode = <Pressable accessibilityRole="button" accessibilityLabel="mode" />;
     await renderChrome({ mode, hiding: true, inkBottom: INK_BOTTOM });

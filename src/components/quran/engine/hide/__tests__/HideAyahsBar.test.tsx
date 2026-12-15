@@ -112,7 +112,8 @@ describe("HideAyahsBar", () => {
       await inPill(handlers(), { drawn: 28, above: 3, height: 41 });
       const inset = getTokenValue("$tight", "space");
       for (const name of labels) {
-        expect(styleOf(name)).toMatchObject({ height: 41, paddingTop: 3 + inset });
+        // A box cut short at the frame's foot keeps the button inside it.
+        expect(styleOf(name)).toMatchObject({ height: 41, minHeight: 41, paddingTop: 3 + inset });
         const [inner] = screen.getByRole("button", { name }).children;
         const face = StyleSheet.flatten(typeof inner === "string" ? null : inner.props.style);
         expect(face.height).toBe(28 - 2 * inset);

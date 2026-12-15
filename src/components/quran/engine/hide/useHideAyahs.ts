@@ -29,6 +29,10 @@ export type HideAyahs = {
   showAll: () => void;
   // Each page tells the reader its words once the engine has read them.
   setWords: (page: number, words: readonly PageWord[]) => void;
+  // A page whose read failed stays covered, so nothing counts it as shown.
+  setReadFailed: (page: number) => void;
+  // A page that leaves takes its words back, so a remount waits for its read.
+  clearWords: (page: number) => void;
 };
 
 // The reader's Hide ayahs, for its pages; none outside the engine reader.
@@ -53,7 +57,8 @@ export const useHideAyahs = (shown: readonly number[], allowed = true): HideAyah
     setState(next);
     return true;
   };
-  const [words, setWordMap] = useState<ReadonlyMap<number, readonly PageWord[]>>(new Map());
+  // Each page's words for its current load; null where its read failed.
+  const [words, setWordMap] = useState<ReadonlyMap<number, readonly PageWord[] | null>>(new Map());
   const [said, setSaid] = useState<HideAyahs["said"]>(null);
   const saidCount = useRef(0);
   const say = (text: string) => setSaid({ text, count: ++saidCount.current });
@@ -69,6 +74,7 @@ export const useHideAyahs = (shown: readonly number[], allowed = true): HideAyah
   }, [allowed]);
   const inView = shown.flatMap((page) => words.get(page) ?? []);
   const reported = shown.every((page) => words.has(page));
+  const covered = shown.some((page) => words.get(page) === null);
 
   const start = (from: AyahRef) => {
     setSaid(null);
@@ -87,7 +93,7 @@ export const useHideAyahs = (shown: readonly number[], allowed = true): HideAyah
     if (!showing || !apply({ type, words: inView })) return;
     const next = latest.current;
     const ayah = formatNumberToLocale(String(showing.ayah));
-    if (!hiddenInView(next, inView)) say(t("a11y.quran.hideAllShownHere"));
+    if (!covered && !hiddenInView(next, inView)) say(t("a11y.quran.hideAllShownHere"));
     else if (type === HIDE_ACTION.NEXT_AYAH) say(t("a11y.quran.hideAyahShown", { ayah }));
     else
       say(
@@ -98,7 +104,7 @@ export const useHideAyahs = (shown: readonly number[], allowed = true): HideAyah
   return {
     state,
     hiding: state !== null,
-    shownHere: state !== null && reported && !hiddenInView(state, inView),
+    shownHere: state !== null && reported && !covered && !hiddenInView(state, inView),
     said,
     start,
     nextWord: () => step(HIDE_ACTION.NEXT_WORD),
@@ -110,5 +116,13 @@ export const useHideAyahs = (shown: readonly number[], allowed = true): HideAyah
       setSaid(null);
     },
     setWords: (page, list) => setWordMap((prev) => new Map(prev).set(page, list)),
+    setReadFailed: (page) => setWordMap((prev) => new Map(prev).set(page, null)),
+    clearWords: (page) =>
+      setWordMap((prev) => {
+        if (!prev.has(page)) return prev;
+        const next = new Map(prev);
+        next.delete(page);
+        return next;
+      }),
   };
 };

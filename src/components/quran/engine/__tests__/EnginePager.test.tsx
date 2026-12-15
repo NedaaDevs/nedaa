@@ -80,6 +80,8 @@ const HIDING: HideAyahs = {
   nextAyah: jest.fn(),
   showAll: jest.fn(),
   setWords: jest.fn(),
+  setReadFailed: jest.fn(),
+  clearWords: jest.fn(),
 };
 
 // The reader holds the page; the pager asks it to turn.

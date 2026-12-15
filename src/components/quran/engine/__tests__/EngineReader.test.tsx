@@ -1291,6 +1291,41 @@ describe("EngineReader", () => {
     ]);
   });
 
+  // Each line keeps its own key, so equal counts still say both.
+  it("says a hide step and a way back's landing that share a count", async () => {
+    const error = jest.spyOn(console, "error");
+    const say = jest.mocked(AccessibilityInfo.announceForAccessibilityWithOptions);
+    say.mockClear();
+    const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockClear();
+    const first = getEnginePageIndex().firstAyahOn(7);
+    if (!first) throw new Error("The fixture prints no ayah on page 7");
+    qvpApi.words.mockResolvedValue([
+      { index: 0, ...first, word: 1 },
+      { index: 1, ...first, word: 2 },
+    ]);
+    await openChrome();
+    await tapPage();
+    await slide(40);
+    await screen.rerender(chromeReaderAt(47, MushafVersion.V4));
+    await userEvent.press(
+      screen.getByRole("button", { name: i18n.t("quran.goto.back", { page: "7" }) })
+    );
+    await screen.rerender(chromeReaderAt(7, MushafVersion.V4));
+    const hide = i18n.t("quran.hideAyahs.title");
+    if (!screen.queryByRole("button", { name: hide })) await tapPage();
+    await userEvent.press(screen.getByRole("button", { name: hide }));
+    await waitFor(() => expect(screen.getByTestId("qvp-page-view").props.mask).not.toBeNull());
+
+    await userEvent.press(screen.getByRole("button", { name: i18n.t("quran.hideAyahs.nextWord") }));
+
+    const wordSaid = i18n.t("a11y.quran.hideWordShown", { ayah: String(first.ayah), word: "1" });
+    expect(announce.mock.calls.filter(([line]) => line === wordSaid)).toHaveLength(1);
+    expect(say.mock.calls.filter(([line]) => line === pageSaid(7))).toHaveLength(1);
+    const sameKey = error.mock.calls.filter(([line]) => String(line).includes("same key"));
+    expect(sameKey).toEqual([]);
+    error.mockRestore();
+  });
+
   const startReading = () =>
     screen.queryByRole("button", { name: i18n.t("quran.reader.view.start") });
 
