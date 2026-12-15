@@ -43,6 +43,7 @@ import { useInitialSetup } from "@/hooks/useInitialSetup";
 import { usePlaceNameRefresh } from "@/hooks/usePlaceNameRefresh";
 import { useLoadFonts } from "@/config/fonts";
 import { useNotificationListeners } from "@/hooks/useNotificationListeners";
+import { useControlScreens } from "@/hooks/useControlScreens";
 import { useNotificationResponses } from "@/hooks/useNotificationResponses";
 import { useAlarmDeepLink } from "@/hooks/useAlarmDeepLink";
 import { useLaunchSource } from "@/hooks/useLaunchSource";
@@ -98,6 +99,7 @@ function AppShell({ launchedByAlert }: { launchedByAlert: boolean }) {
   useNotificationListeners();
   // The first run has no tabs to open; the upgrade path keeps the app mounted.
   useNotificationResponses(gatePath !== ONBOARDING_PATH.FIRST_RUN);
+  useControlScreens(gatePath !== ONBOARDING_PATH.FIRST_RUN);
   useAlarmDeepLink();
 
   return (

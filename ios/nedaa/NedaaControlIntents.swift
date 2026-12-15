@@ -1,17 +1,13 @@
 import AppIntents
-import Foundation
 
 /// A screen a Control opens, by its path in the app's routes.
 enum NedaaScreen: String, CaseIterable {
     case qibla = "compass"
     case athkar = "athkar"
     case prayerTimes = ""
-
-    /// The app's deep link to the screen.
-    var url: URL { URL(string: "myapp:///\(rawValue)")! }
 }
 
-/// Opens the app, then hands the screen's link to the app's own URL handling.
+/// Opens the app, then hands the screen to JS, which routes to it.
 @available(iOS 18.0, *)
 struct OpenNedaaScreenIntent: AppIntent {
     static let title: LocalizedStringResource = "Open Nedaa screen"
@@ -28,7 +24,7 @@ struct OpenNedaaScreenIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         let screen = NedaaScreen(rawValue: route) ?? .prayerTimes
-        NedaaRouteOpener.open(screen.url)
+        NedaaRouteOpener.open(screen)
         return .result()
     }
 }

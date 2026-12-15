@@ -1,9 +1,9 @@
-import UIKit
+internal import ExpoWidget
 
-/// Opens the app's own deep link, so the route goes through the app's URL handling.
+/// Hands a Control's screen to JS, which takes it once, cold start or warm.
 enum NedaaRouteOpener {
     @MainActor
-    static func open(_ url: URL) {
-        UIApplication.shared.open(url)
+    static func open(_ screen: NedaaScreen) {
+        PendingScreen.hold(screen.rawValue)
     }
 }

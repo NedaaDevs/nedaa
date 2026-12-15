@@ -37,9 +37,56 @@ private let qadaWidgetKinds = [
     "QadaHomeScreen",
 ]
 
+/// The screen a Control asked for, held until JS takes it: on a cold start the
+/// app opens before JS listens, so a link sent then would reach no one.
+public enum PendingScreen {
+    private static let lock = NSLock()
+    private static var route: String?
+    private static var onHold: (() -> Void)?
+
+    /// Holds the route, replacing an untaken one, and tells a running module.
+    public static func hold(_ route: String) {
+        lock.lock()
+        self.route = route
+        let notify = onHold
+        lock.unlock()
+        notify?()
+    }
+
+    /// The held route, once; nil after it is taken.
+    static func take() -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        let held = route
+        route = nil
+        return held
+    }
+
+    static func setOnHold(_ notify: (() -> Void)?) {
+        lock.lock()
+        onHold = notify
+        lock.unlock()
+    }
+}
+
 public class ExpoWidgetModule: Module {
     public func definition() -> ModuleDefinition {
         Name("ExpoWidget")
+
+        Events("onPendingScreen")
+
+        OnCreate {
+            PendingScreen.setOnHold { [weak self] in self?.sendEvent("onPendingScreen", [:]) }
+        }
+
+        OnDestroy {
+            PendingScreen.setOnHold(nil)
+        }
+
+        // JS asks at mount and on each onPendingScreen; one caller gets the route.
+        Function("takePendingScreen") { () -> String? in
+            PendingScreen.take()
+        }
 
         Function("reloadPrayerWidgets") {
             if #available(iOS 14.0, *) {

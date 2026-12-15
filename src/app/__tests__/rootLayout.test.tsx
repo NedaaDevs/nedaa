@@ -75,6 +75,7 @@ type ScreenProps = { name: string; options?: { gestureEnabled?: boolean } };
 const mockSeen: {
   gatePath?: unknown;
   canNavigate?: boolean;
+  controlsCanNavigate?: boolean;
   alertLaunch?: boolean;
   screenLayout?: unknown;
   edges?: unknown;
@@ -83,6 +84,11 @@ const mockSeen: {
 jest.mock("@/hooks/useNotificationResponses", () => ({
   useNotificationResponses: (canNavigate: boolean) => {
     mockSeen.canNavigate = canNavigate;
+  },
+}));
+jest.mock("@/hooks/useControlScreens", () => ({
+  useControlScreens: (canNavigate: boolean) => {
+    mockSeen.controlsCanNavigate = canNavigate;
   },
 }));
 jest.mock("@/components/onboarding/flow/OnboardingGate", () => ({
@@ -134,6 +140,7 @@ describe("RootLayout wiring", () => {
 
     expect(mockSeen.gatePath).toBe(ONBOARDING_PATH.UPGRADE);
     expect(mockSeen.canNavigate).toBe(true);
+    expect(mockSeen.controlsCanNavigate).toBe(true);
   });
 
   it("holds taps during the first run", async () => {
@@ -142,6 +149,7 @@ describe("RootLayout wiring", () => {
 
     expect(mockSeen.gatePath).toBe(ONBOARDING_PATH.FIRST_RUN);
     expect(mockSeen.canNavigate).toBe(false);
+    expect(mockSeen.controlsCanNavigate).toBe(false);
   });
 
   it.each([true, false])("hands the app the launch's alert latch (%s)", async (latched) => {
@@ -156,6 +164,7 @@ describe("RootLayout wiring", () => {
 
     expect(mockSeen.gatePath).toBeNull();
     expect(mockSeen.canNavigate).toBe(true);
+    expect(mockSeen.controlsCanNavigate).toBe(true);
   });
 });
 
