@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import type { HostInstance } from "react-native";
 
@@ -17,7 +17,12 @@ import { VStack } from "@/components/ui/vstack";
 import { useQuranChromeColors } from "@/hooks/useQuranChromeColors";
 import { useReaderPage } from "@/hooks/useReaderPage";
 
-type EngineSettingsSheetProps = { open: boolean; onClose: () => void };
+type EngineSettingsSheetProps = {
+  open: boolean;
+  onClose: () => void;
+  /** Gets the screen reader back once the sheet closes: its opener. */
+  finalFocus?: RefObject<HostInstance | null>;
+};
 
 // Reads its colours inside the page's theme; the sheet closes with the engine.
 const SheetDevSection = ({ onClose }: { onClose: () => void }) => (
@@ -25,7 +30,7 @@ const SheetDevSection = ({ onClose }: { onClose: () => void }) => (
 );
 
 /** The new reader's settings: its view, the page, then how it reads. */
-const EngineSettingsSheet = ({ open, onClose }: EngineSettingsSheetProps) => {
+const EngineSettingsSheet = ({ open, onClose, finalFocus }: EngineSettingsSheetProps) => {
   const { t } = useTranslation();
   const title = useRef<HostInstance>(null);
   // The sheet wears the page it changes, its text included.
@@ -38,6 +43,7 @@ const EngineSettingsSheet = ({ open, onClose }: EngineSettingsSheetProps) => {
       name="settings"
       modal
       initialFocus={title}
+      finalFocus={finalFocus}
       size={ReaderSheetSize.FIT_THEN_SCROLL}>
       <PaperTheme quranTheme={quranTheme}>
         <VStack gap="$5" paddingTop="$2">

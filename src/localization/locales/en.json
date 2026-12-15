@@ -295,6 +295,7 @@
   "a11y.quran.fontSize": "Font size {{size}}",
   "a11y.quran.hideAllShownHere": "All the ayahs on screen are shown.",
   "a11y.quran.hideAyahShown": "Ayah {{ayah}} shown.",
+  "a11y.quran.hidePageNotLoaded": "Words on this page can't be shown one by one. Choose \"Show all\" to see its text.",
   "a11y.quran.hideWordShown": "Word {{word}} of ayah {{ayah}} shown.",
   "a11y.quran.increaseFontSize": "Increase font size",
   "a11y.quran.juz": "Juz {{number}}",

@@ -1,8 +1,8 @@
 import { act, fireEvent, screen, userEvent, within } from "@testing-library/react-native";
 import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
-import { useEffect, type ReactElement, type ReactNode } from "react";
-import { Pressable, StyleSheet } from "react-native";
+import { createRef, useEffect, type ReactElement, type ReactNode } from "react";
+import { Pressable, StyleSheet, type ViewInstance } from "react-native";
 import { getTokenValue } from "tamagui";
 
 import FullChrome, {
@@ -21,6 +21,7 @@ import { useToastFloorStore } from "@/stores/toastFloor";
 import { useScreenReader } from "@/hooks/useScreenReader";
 import i18n from "@/localization/i18n";
 import { spaceValue } from "@/components/ui/media";
+import { refTestID } from "@/test-helpers/hostRef";
 import { layOutBars } from "@/test-helpers/readerBars";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { juzForPage } from "@/utils/juz";
@@ -409,6 +410,21 @@ describe("FullChrome taps", () => {
     await tap();
 
     expect(shown()).toBe(false);
+  });
+
+  it("shows the bars on a tap made as the reader opens", async () => {
+    await renderWithTheme(chromeAt());
+    await tap();
+
+    expect(shown()).toBe(true);
+  });
+
+  it("hands a sheet's opener the tray button that opened it", async () => {
+    jest.mocked(useScreenReader).mockReturnValue(true);
+    const opener = createRef<ViewInstance>();
+    await renderChrome({ actions: { ...actions(), trayOpeners: { [TrayItem.SETTINGS]: opener } } });
+
+    expect(refTestID(opener.current)).toBe(`${TRAY_PART.ACTIONS}-${TrayItem.SETTINGS}`);
   });
 
   it("ignores a tap while a page turn is settling", async () => {

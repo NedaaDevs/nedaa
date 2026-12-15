@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, userEvent, within } from "@testing-library/react-native";
-import { Text } from "react-native";
+import { createRef } from "react";
+import { Text, type ViewInstance } from "react-native";
 import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 
@@ -9,6 +10,7 @@ import { TOTAL_PAGES } from "@/constants/Quran";
 import { TrayItem } from "@/enums/quranReader";
 import i18n from "@/localization/i18n";
 import { controlProblems } from "@/test-helpers/controls";
+import { refTestID } from "@/test-helpers/hostRef";
 import { renderWithTheme } from "@/test-helpers/theme";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
@@ -165,6 +167,13 @@ describe("Tray", () => {
     await drag(TRACK_WIDTH / 2, -TRACK_WIDTH * 2);
 
     expect(onTurn.mock.calls).toEqual([[1], [TOTAL_PAGES]]);
+  });
+
+  it("hands a sheet's opener the button that opened it", async () => {
+    const opener = createRef<ViewInstance>();
+    await renderTray({ openers: { [TrayItem.SETTINGS]: opener } });
+
+    expect(refTestID(opener.current)).toBe(`${TRAY_PART.ACTIONS}-${TrayItem.SETTINGS}`);
   });
 
   it("turns one page each way from the screen reader's adjust actions", async () => {

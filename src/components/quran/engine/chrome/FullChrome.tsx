@@ -1,4 +1,4 @@
-import { use, useEffect, useEffectEvent, useState, type ReactNode } from "react";
+import { use, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -10,7 +10,11 @@ import { BarsArrivingContext } from "@/components/quran/engine/chrome/barsArrivi
 import HidePill from "@/components/quran/engine/chrome/HidePill";
 import TopBar from "@/components/quran/engine/chrome/TopBar";
 import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
-import Tray, { TRAY_ORDER, type TrayActions } from "@/components/quran/engine/chrome/Tray";
+import Tray, {
+  TRAY_ORDER,
+  type TrayActions,
+  type TrayOpeners,
+} from "@/components/quran/engine/chrome/Tray";
 import { useGoToSheet } from "@/components/quran/engine/chrome/useGoToSheet";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import type { MushafVersion, QuranThemeType } from "@/enums/quran";
@@ -51,6 +55,7 @@ export type ChromeActions = {
   onBack: () => void;
   onSearch?: () => void;
   tray: TrayActions;
+  trayOpeners?: TrayOpeners;
   /** The recitation's player, drawn around the bars; its row tops the tray. */
   player?: (host: AudioPlayerHost, reader?: ReaderListening) => ReactNode;
   /** Opens the player's sheet; false while no player row shows. */
@@ -150,7 +155,11 @@ const FullChrome = ({
   }, [setToastFloor, footHolds, footHeight]);
   useEffect(() => () => setToastFloor(0), [setToastFloor]);
 
+  // Only a turn settles; the reader opening takes a tap at once.
+  const settledPage = useRef(page);
   useEffect(() => {
+    if (settledPage.current === page) return;
+    settledPage.current = page;
     gate.settle();
     arrival.end();
   }, [gate, arrival, page]);
@@ -288,6 +297,7 @@ const FullChrome = ({
                   playerShows={shows}
                   mode={mode}
                   hiding={hiding}
+                  openers={actions.trayOpeners}
                 />
               </Animated.View>
             )}

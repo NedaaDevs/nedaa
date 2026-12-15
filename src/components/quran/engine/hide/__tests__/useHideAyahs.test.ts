@@ -222,6 +222,27 @@ describe("useHideAyahs", () => {
     expect(result.current.hiding).toBe(false);
   });
 
+  it("says a step can show nothing more once only a failed page is left", async () => {
+    const { result } = await render();
+    await act(async () => {
+      result.current.setWords(2, right);
+      result.current.setReadFailed(3);
+      result.current.start({ surah: 2, ayah: 2 });
+    });
+    await act(async () => result.current.nextWord());
+    const notLoaded = i18n.t("a11y.quran.hidePageNotLoaded");
+    expect(result.current.said?.text).not.toBe(notLoaded);
+    const before = result.current.state;
+
+    await act(async () => result.current.nextWord());
+    expect(result.current.state).toBe(before);
+    expect(result.current.said?.text).toBe(notLoaded);
+    const first = result.current.said;
+    await act(async () => result.current.nextAyah());
+    expect(result.current.said?.text).toBe(notLoaded);
+    expect(result.current.said).not.toEqual(first);
+  });
+
   it("takes no step while a remounted page waits for its new read", async () => {
     const { result } = await render();
     await startOn(result);

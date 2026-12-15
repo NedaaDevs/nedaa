@@ -90,6 +90,8 @@ export const useHideAyahs = (shown: readonly number[], allowed = true): HideAyah
   const step = (type: Step) => {
     if (!reported) return;
     const showing = firstHidden(latest.current, inView);
+    // Only a page that failed to load still hides words, so none can show.
+    if (!showing && covered) say(t("a11y.quran.hidePageNotLoaded"));
     if (!showing || !apply({ type, words: inView })) return;
     const next = latest.current;
     const ayah = formatNumberToLocale(String(showing.ayah));

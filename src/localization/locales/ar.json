@@ -389,6 +389,7 @@
   "a11y.quran.fontSize": "حجم الخط {{size}}",
   "a11y.quran.hideAllShownHere": "ظهرت كل الآيات المعروضة.",
   "a11y.quran.hideAyahShown": "ظهرت الآية {{ayah}}.",
+  "a11y.quran.hidePageNotLoaded": "تعذّر إظهار كلمات هذه الصفحة كلمة بكلمة. اختر \"إظهار الكل\" لعرض نصها.",
   "a11y.quran.hideWordShown": "ظهرت الكلمة {{word}} من الآية {{ayah}}.",
   "a11y.quran.increaseFontSize": "تكبير حجم الخط",
   "a11y.quran.juz": "الجزء {{number}}",
