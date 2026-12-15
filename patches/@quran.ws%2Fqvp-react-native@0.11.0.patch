@@ -1,0 +1,14 @@
+diff --git a/ios/vendor/QvpKit/QvpPageView.swift b/ios/vendor/QvpKit/QvpPageView.swift
+index dcb46e3..357e74f 100644
+--- a/ios/vendor/QvpKit/QvpPageView.swift
++++ b/ios/vendor/QvpKit/QvpPageView.swift
+@@ -209,6 +209,9 @@ public final class QvpPageView: UIView, UIGestureRecognizerDelegate, UIScrollVie
+         // A reflowed page is scrolled by the scroll view, so our own drag stands aside rather
+         // than moving the page twice.
+         if g is UIPanGestureRecognizer, g !== scroller.panGestureRecognizer, isReflowed { return false }
++        // Our own drag only moves a magnified page, so any other page leaves the finger to the
++        // scroll around it. The view check keeps this to our own pan.
++        if g is UIPanGestureRecognizer, g.view === self, !zoomEnabled || sideways != .pan { return false }
+         return true
+     }
+ 
