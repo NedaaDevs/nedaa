@@ -1,10 +1,17 @@
+import {
+  BOOKMARK_COLOR_ORDER,
+  HIGHLIGHT_COLOR_ORDER,
+  HIGHLIGHT_COLORS,
+  highlightTint,
+} from "@/constants/Quran";
 import { TAJWEED_FAMILY, type TajweedFamily } from "@/constants/tajweedFamilies";
 import { EngineScheme, PageTone } from "@/enums/quranReader";
-import { contrast, TEXT_AA } from "@/test-helpers/contrast";
+import { contrast, over, TEXT_AA } from "@/test-helpers/contrast";
 import { keysOf } from "@/test-helpers/keysOf";
 import { hexToOklab } from "@/test-helpers/oklch";
-import { engineThemeFor } from "@/utils/engineTheme";
-import { tajweedPaletteFor } from "@/utils/engineTajweed";
+import { bookmarkInk } from "@/utils/bookmarkMarker";
+import { engineThemeFor, legacyThemeFor, type EngineLook } from "@/utils/engineTheme";
+import { similarMarkInkFor, tajweedPaletteFor } from "@/utils/engineTajweed";
 
 jest.mock("@quran.ws/qvp-react-native", () => ({
   LAYER: { THEME: 10 },
@@ -65,5 +72,75 @@ describe("tajweedPaletteFor", () => {
     expect(tajweedPaletteFor({ tone: PageTone.SEPIA, scheme: EngineScheme.DARK })).toEqual(
       tajweedPaletteFor({ tone: PageTone.WHITE, scheme: EngineScheme.DARK })
     );
+  });
+});
+
+// A mark, not text: WCAG's floor for a graphic against its paper.
+const MARK_CONTRAST = 3;
+// Twice the gap two rule colours need, so the dot never reads as a rule.
+const MIN_MARK_DISTANCE = 2 * MIN_FAMILY_DISTANCE;
+
+const SIMILAR_INKS = [
+  { tone: PageTone.NEDAA, scheme: EngineScheme.LIGHT, off: "#1C5D7D", on: "#1C1C1C" },
+  { tone: PageTone.WHITE, scheme: EngineScheme.LIGHT, off: "#7A5C12", on: "#1A1A1A" },
+  { tone: PageTone.SEPIA, scheme: EngineScheme.LIGHT, off: "#7A5C12", on: "#2C1810" },
+  ...keysOf(PageTone).map((tone) => ({
+    tone: PageTone[tone],
+    scheme: EngineScheme.DARK,
+    off: "#9CCBE6",
+    on: "#E8E0D4",
+  })),
+];
+
+// The ribbon and highlight colours a page can carry, washes laid on its paper.
+const otherMarks = (look: EngineLook): string[] => {
+  const quranTheme = legacyThemeFor(look);
+  const { paperColor } = engineThemeFor(look);
+  return [
+    ...BOOKMARK_COLOR_ORDER.map((c) => bookmarkInk(c, quranTheme)),
+    ...HIGHLIGHT_COLOR_ORDER.map((c) => HIGHLIGHT_COLORS[c].solid),
+    ...HIGHLIGHT_COLOR_ORDER.map((c) => over(rgbaHex(highlightTint(c, quranTheme)), paperColor)),
+  ];
+};
+
+const rgbaHex = (rgba: string): string => {
+  const [r, g, b, a] = (rgba.match(/[\d.]+/g) ?? []).map(Number);
+  const byte = (v: number) => Math.round(v).toString(16).padStart(2, "0");
+  return `#${byte(r)}${byte(g)}${byte(b)}${byte(a * 255)}`;
+};
+
+describe("similarMarkInkFor", () => {
+  it.each(SIMILAR_INKS)("keeps the marker ink on $tone $scheme with tajweed off", (row) => {
+    expect(similarMarkInkFor(row, false)).toBe(row.off);
+  });
+
+  it.each(SIMILAR_INKS)("takes the body ink on $tone $scheme with tajweed on", (row) => {
+    expect(similarMarkInkFor(row, true)).toBe(row.on);
+  });
+
+  it.each(LOOKS)("stands at mark contrast on $tone $scheme with tajweed on", (look) => {
+    const ratio = contrast(similarMarkInkFor(look, true), engineThemeFor(look).paperColor);
+    expect(ratio).toBeGreaterThanOrEqual(MARK_CONTRAST);
+  });
+
+  it.each(LOOKS)("stays apart from every rule ink on $tone $scheme", (look) => {
+    const ink = similarMarkInkFor(look, true);
+    const palette = tajweedPaletteFor(look);
+    for (const family of Object.values(TAJWEED_FAMILY)) {
+      expect({ family, apart: distance(ink, palette[family]) >= MIN_MARK_DISTANCE }).toEqual({
+        family,
+        apart: true,
+      });
+    }
+  });
+
+  it.each(LOOKS)("stays apart from the ribbons and highlights on $tone $scheme", (look) => {
+    const ink = similarMarkInkFor(look, true);
+    for (const other of otherMarks(look)) {
+      expect({ other, apart: distance(ink, other) >= MIN_MARK_DISTANCE }).toEqual({
+        other,
+        apart: true,
+      });
+    }
   });
 });

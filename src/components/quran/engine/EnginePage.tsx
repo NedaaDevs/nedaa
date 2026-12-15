@@ -31,6 +31,7 @@ import { AppLogger } from "@/utils/appLogger";
 import { PAGE_TAP_PART } from "@/utils/readerGestures";
 import { legacyThemeFor, type EngineThemeColors } from "@/utils/engineTheme";
 import { isZoomedIn } from "@/utils/engineZoom";
+import { similarMarkInkFor } from "@/utils/engineTajweed";
 import { juzForPage } from "@/utils/juz";
 import { recitationBand } from "@/utils/recitationFollow";
 import { localizedSurahName } from "@/utils/surahName";
@@ -235,6 +236,7 @@ const EnginePage = ({
         dress={dress}
         side={side}
         quranTheme={quranTheme}
+        similarInk={similarMarkInkFor({ tone, scheme }, tajweed.on)}
         bookmarks={bookmarks}
       />
     </View>

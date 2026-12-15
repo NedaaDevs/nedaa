@@ -28,6 +28,7 @@ import i18n from "@/localization/i18n";
 import * as engineAtlas from "@/services/quran-engine/engineAtlas";
 import { useEngineDevAids } from "@/stores/engineDevAids";
 import { useQuranStore } from "@/stores/quran";
+import { useQuranReaderStore } from "@/stores/quranReader";
 import { useBookmarkStore, type Bookmark } from "@/stores/quranBookmarks";
 import { touchTap } from "@/test-helpers/pageTap";
 import { qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
@@ -59,6 +60,7 @@ jest.mock("@/utils/appLogger", () => ({
     }),
   },
 }));
+let mockHasTajweed = false;
 const mockSimilar = jest.fn(async (_ayahs: unknown): Promise<Set<string>> => new Set());
 jest.mock("@/services/quran-content-db", () => ({
   QuranContentDB: { getMutashabihatKeysForAyahs: (ayahs: unknown) => mockSimilar(ayahs) },
@@ -66,7 +68,7 @@ jest.mock("@/services/quran-content-db", () => ({
 jest.mock("@/services/quran-engine/engineData", () => ({
   EngineData: {
     lettersUri: () => undefined,
-    hasTajweed: () => false,
+    hasTajweed: () => mockHasTajweed,
     snapshot: () => mockData,
     subscribe: (listener: () => void) => {
       mockListeners.add(listener);
@@ -128,6 +130,7 @@ let columnEdge = 400;
 let lineLeft = 30;
 
 beforeEach(() => {
+  mockHasTajweed = false;
   resetQvpApi();
   mockWarn.mockReset();
   columnEdge = 400;
@@ -446,6 +449,20 @@ describe("EnginePage similar-verse dots", () => {
     expect(dot.r).toBe(2.5);
     const asked = mockSimilar.mock.calls[0][0];
     expect(asked).toEqual(engineAtlas.getEnginePageIndex()?.ayahsOn(50));
+  });
+
+  it.each([
+    { tajweed: false, ink: "#1C5D7D" },
+    { tajweed: true, ink: "#1C1C1C" },
+  ])("inks the dot $ink with tajweed colours on: $tajweed", async ({ tajweed, ink }) => {
+    mockHasTajweed = tajweed;
+    useQuranReaderStore.setState({ tajweedColours: tajweed });
+    useQuranStore.setState({ showMutashabihatMarkers: true });
+    mockSimilar.mockResolvedValue(new Set(["3:6"]));
+    await renderWithTheme(enginePage(50));
+
+    const dot = (await screen.findByTestId(MUTASHABIHAT_DOT_ID)).props;
+    expect(dot.fill).toEqual({ type: 0, payload: processColor(ink) });
   });
 
   it("asks each page of a spread for its own ayahs", async () => {
