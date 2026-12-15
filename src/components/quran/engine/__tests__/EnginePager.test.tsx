@@ -4,7 +4,11 @@ import { StyleSheet } from "react-native";
 import { DEFAULTS } from "@quran.ws/qvp-react-native";
 import { State } from "react-native-gesture-handler";
 
-import { ENGINE_PAGE_WINDOW } from "@/components/quran/engine/EnginePage";
+import {
+  ENGINE_PAGE_FOOT,
+  ENGINE_PAGE_TURNER,
+  ENGINE_PAGE_WINDOW,
+} from "@/components/quran/engine/EnginePage";
 import { marginSwipeId } from "@/components/quran/engine/EnginePageMarginTap";
 import { ENGINE_PAGE_SCROLLER } from "@/components/quran/engine/EnginePageScroller";
 import EnginePager, { ENGINE_PAGER_PART } from "@/components/quran/engine/EnginePager";
@@ -288,6 +292,29 @@ describe("EnginePager on a phone", () => {
       width: box.w,
       height: box.h,
     });
+  });
+
+  // Simple's number band clears its bottom bar by rising into the empty
+  // foot; Full's sits over the home indicator's room as it is.
+  it.each([
+    [ReaderView.FULL, 0],
+    [ReaderView.SIMPLE, -8],
+  ])("lifts the page number in %s by %s", async (readerView, marginTop) => {
+    mockInsets = { ...NO_INSETS, bottom: 34 };
+    await renderPager(262, { readerView });
+    const feet = screen.getAllByTestId(ENGINE_PAGE_FOOT, { includeHiddenElements: true });
+    for (const foot of feet) expect(foot).toHaveStyle({ marginTop });
+  });
+
+  // The turner rides with the lifted band, and the order still finds it.
+  it("keeps the screen reader's turner in the lifted band in Simple", async () => {
+    mockScreenReader = true;
+    await renderPager(262, { readerView: ReaderView.SIMPLE });
+    const foot = screen.getAllByTestId(ENGINE_PAGE_FOOT)[0];
+    const turner = within(foot).getByTestId(ENGINE_PAGE_TURNER);
+    expect(foot).toHaveStyle({ marginTop: -8 });
+    expect(turner).toHaveProp("accessibilityRole", "adjustable");
+    expect(turner).toHaveProp("nativeID", pageA11yId(262, PAGE_A11Y_PART.TURNER));
   });
 
   it("fills the height on an ordinary page", async () => {
@@ -597,6 +624,16 @@ describe("EnginePager page size on an iPad in landscape", () => {
     expect(scrollers()[0].children[0]).toHaveStyle({ paddingBottom: 20 });
     // The page keeps the size the place maths gives it.
     expect(styleOf(41).width).toBe(slot);
+  });
+
+  it.each([
+    ["whole", EnginePageSize.WHOLE],
+    ["larger", EnginePageSize.LARGER],
+  ])("keeps the %s page's number in place in Simple", async (_, pageSize) => {
+    mockInsets = { ...NO_INSETS, bottom: 20 };
+    await renderPager(41, { frame: IPAD_LANDSCAPE, pageSize, readerView: ReaderView.SIMPLE });
+    const feet = screen.getAllByTestId(ENGINE_PAGE_FOOT, { includeHiddenElements: true });
+    for (const foot of feet) expect(foot).toHaveStyle({ marginTop: 0 });
   });
 
   it("scrolls to the frame's foot in Simple, whose bar holds the inset", async () => {

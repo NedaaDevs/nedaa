@@ -475,7 +475,8 @@ const EngineReaderBody = ({
       version,
       tone,
       scheme,
-      view: readerView.view,
+      // A guessed view would size the page for bars not drawn yet.
+      view: readerView.ready ? readerView.view : undefined,
       onPageChange: turnPast,
       onPressOpen,
       onTap: tap,

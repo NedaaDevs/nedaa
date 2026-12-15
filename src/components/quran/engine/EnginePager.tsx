@@ -94,7 +94,8 @@ const EnginePager = ({
     ? hideStripHeight(hidePillFoot(insets.bottom, spaceValue("$inline")))
     : 0;
   // Simple's bottom bar already sits over the home indicator.
-  const footInset = view === ReaderView.SIMPLE ? 0 : insets.bottom;
+  const simple = view === ReaderView.SIMPLE;
+  const footInset = simple ? 0 : insets.bottom;
   const wordOn = useRecitedWordOn();
   const isSpread = layout.mode === ReaderLayoutMode.SPREAD;
   const pageFrame = enginePageFrame({
@@ -109,6 +110,10 @@ const EnginePager = ({
   const box = pageFrame.view;
   // A page taller than its place scrolls under its pinned header.
   const taller = enginePageScrolls(pageFrame);
+  // On a phone in Simple, the page number stands clear of the bottom bar,
+  // lifted into the space under the last line; the lines keep their place.
+  const footLift =
+    simple && layout.mode === ReaderLayoutMode.PHONE && !taller ? spaceValue("$inline") : 0;
   const quranTheme = legacyThemeFor({ tone: look.tone, scheme: look.scheme });
 
   // A spread turns a spread at a time; the page in hand stays the saved one,
@@ -187,6 +192,7 @@ const EnginePager = ({
             onPressOpen={onPressOpen}
             active={current}
             recitedWord={wordOn(p)}
+            footLift={footLift}
             onPageLoad={onPageLoad}
             onDressChanged={p === page ? onDressChanged : undefined}
             onZoomed={handleZoomed}

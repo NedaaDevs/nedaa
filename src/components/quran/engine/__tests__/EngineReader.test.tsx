@@ -7,6 +7,7 @@ import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-han
 
 import EngineReader from "@/components/quran/engine/EngineReader";
 import { AUTO_SCROLL_PART } from "@/components/quran/engine/chrome/EngineAutoScrollControl";
+import { ENGINE_PAGE_FOOT } from "@/components/quran/engine/EnginePage";
 import { ENGINE_SLIDER } from "@/components/quran/engine/chrome/EnginePageSlider";
 import { BARS_ARRIVAL_MS, FULL_CHROME_PART } from "@/components/quran/engine/chrome/FullChrome";
 import type { ReaderListening } from "@/components/quran/engine/chrome/ReaderListeningSection";
@@ -2029,6 +2030,34 @@ describe("EngineReader", () => {
     expect(within(frame).queryByTestId(SIMPLE_CHROME_PART.TOP_BAR)).toBeNull();
     expect(within(frame).getByTestId("qvp-page-view")).toBeOnTheScreen();
     expect(screen.queryByTestId(FULL_CHROME_PART.PAGE)).toBeNull();
+  });
+
+  it("draws the page only for the saved view, once it is read", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    useQuranReaderStore.setState({ view: ReaderView.SIMPLE });
+    let read = false;
+    let finished = () => {};
+    const persist = useQuranReaderStore.persist;
+    const hasHydrated = jest.spyOn(persist, "hasHydrated").mockImplementation(() => read);
+    const onFinish = jest.spyOn(persist, "onFinishHydration").mockImplementation((listener) => {
+      finished = () => listener(useQuranReaderStore.getState());
+      return () => {};
+    });
+    try {
+      await renderLaidOut(chromeReaderAt(7, MushafVersion.V4));
+      // The page size waits on the same read, so no guessed view sizes a page.
+      expect(screen.queryAllByTestId(ENGINE_PAGE_FOOT)).toEqual([]);
+
+      await act(async () => {
+        read = true;
+        finished();
+      });
+      const foot = screen.getAllByTestId(ENGINE_PAGE_FOOT)[0];
+      expect(StyleSheet.flatten(foot.props.style)).toMatchObject({ marginTop: -8 });
+    } finally {
+      hasHydrated.mockRestore();
+      onFinish.mockRestore();
+    }
   });
 
   it("asks for a view over the page on the first open, and reads in the one kept", async () => {
