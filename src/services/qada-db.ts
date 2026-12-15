@@ -85,10 +85,7 @@ const getQadaFastWith = async (db: SQLiteDatabase): Promise<QadaFast | null> => 
   return result || null;
 };
 
-/**
- * Runs `task` holding the write lock from the start, as the widget's record
- * does, so rows read inside it cannot change before it commits.
- */
+/** The write lock protects reads used by the transaction. */
 const withWriteLock = async <T>(db: SQLiteDatabase, task: () => Promise<T>): Promise<T> => {
   await db.execAsync("BEGIN IMMEDIATE;");
   try {
@@ -96,7 +93,11 @@ const withWriteLock = async <T>(db: SQLiteDatabase, task: () => Promise<T>): Pro
     await db.execAsync("COMMIT;");
     return result;
   } catch (error) {
-    await db.execAsync("ROLLBACK;");
+    try {
+      if (db.isInTransactionSync()) await db.execAsync("ROLLBACK;");
+    } catch (rollbackError) {
+      log.e("DB", "rollback failed", rollbackError instanceof Error ? rollbackError : undefined);
+    }
     throw error;
   }
 };
@@ -141,82 +142,85 @@ const ADDED_HISTORY_COLUMNS = { ramadan_year: "ramadan_year INTEGER" } as const;
  * Initialize Qada database tables
  */
 const initializeDB = () =>
-  sharedDb.run(async (db) => {
-    try {
-      // Create qada_fasts table
-      await db.execAsync(
-        `CREATE TABLE IF NOT EXISTS ${QADA_FASTS_TABLE} (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          total_missed INTEGER NOT NULL DEFAULT 0,
-          total_completed INTEGER NOT NULL DEFAULT 0,
-          created_at TEXT NOT NULL,
-          updated_at TEXT NOT NULL
-        );`
-      );
-
-      // Create qada_history table
-      await db.execAsync(
-        `CREATE TABLE IF NOT EXISTS ${QADA_HISTORY_TABLE} (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          count INTEGER NOT NULL,
-          type TEXT NOT NULL CHECK(type IN ('completed', 'added', 'removed')),
-          status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'completed', 'deleted')),
-          notes TEXT,
-          created_at TEXT NOT NULL,
-          updated_at TEXT NOT NULL
-        );`
-      );
-
-      // Columns added after the first release; an existing table gains them empty.
-      const columns = await db.getAllAsync<{ name: string }>(
-        `PRAGMA table_info(${QADA_HISTORY_TABLE});`
-      );
-      const present = new Set(columns.map((column) => column.name));
-      for (const [name, definition] of Object.entries(ADDED_HISTORY_COLUMNS)) {
-        if (present.has(name)) continue;
-        await db.execAsync(`ALTER TABLE ${QADA_HISTORY_TABLE} ADD COLUMN ${definition};`);
-      }
-
-      // Create qada_settings table
-      await db.execAsync(
-        `CREATE TABLE IF NOT EXISTS ${QADA_SETTINGS_TABLE} (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          reminder_type TEXT NOT NULL DEFAULT 'none' CHECK(reminder_type IN ('none', 'ramadan', 'custom')),
-          reminder_days INTEGER,
-          custom_date TEXT,
-          privacy_mode INTEGER NOT NULL DEFAULT 0,
-          created_at TEXT NOT NULL,
-          updated_at TEXT NOT NULL
-        );`
-      );
-
-      // Initialize default records if they don't exist
-      const existingFast = await getQadaFastWith(db);
-
-      if (!existingFast) {
-        const now = new Date().toISOString();
-        await db.runAsync(
-          `INSERT INTO ${QADA_FASTS_TABLE} (total_missed, total_completed, created_at, updated_at) VALUES (?, ?, ?, ?);`,
-          [0, 0, now, now]
+  sharedDb
+    .run((db) =>
+      withWriteLock(db, async () => {
+        // Create qada_fasts table
+        await db.execAsync(
+          `CREATE TABLE IF NOT EXISTS ${QADA_FASTS_TABLE} (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            total_missed INTEGER NOT NULL DEFAULT 0,
+            total_completed INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+          );`
         );
-      }
 
-      const existingSettings = await getSettingsWith(db);
-
-      if (!existingSettings) {
-        const now = new Date().toISOString();
-        await db.runAsync(
-          `INSERT INTO ${QADA_SETTINGS_TABLE} (reminder_type, reminder_days, custom_date, privacy_mode, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?);`,
-          ["none", null, null, 0, now, now]
+        // Create qada_history table
+        await db.execAsync(
+          `CREATE TABLE IF NOT EXISTS ${QADA_HISTORY_TABLE} (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            count INTEGER NOT NULL,
+            type TEXT NOT NULL CHECK(type IN ('completed', 'added', 'removed')),
+            status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'completed', 'deleted')),
+            notes TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+          );`
         );
-      }
 
+        // Columns added after the first release; an existing table gains them empty.
+        const columns = await db.getAllAsync<{ name: string }>(
+          `PRAGMA table_info(${QADA_HISTORY_TABLE});`
+        );
+        const present = new Set(columns.map((column) => column.name));
+        for (const [name, definition] of Object.entries(ADDED_HISTORY_COLUMNS)) {
+          if (present.has(name)) continue;
+          await db.execAsync(`ALTER TABLE ${QADA_HISTORY_TABLE} ADD COLUMN ${definition};`);
+        }
+
+        // Create qada_settings table
+        await db.execAsync(
+          `CREATE TABLE IF NOT EXISTS ${QADA_SETTINGS_TABLE} (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            reminder_type TEXT NOT NULL DEFAULT 'none' CHECK(reminder_type IN ('none', 'ramadan', 'custom')),
+            reminder_days INTEGER,
+            custom_date TEXT,
+            privacy_mode INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+          );`
+        );
+
+        // Initialize default records if they don't exist
+        const existingFast = await getQadaFastWith(db);
+
+        if (!existingFast) {
+          const now = new Date().toISOString();
+          await db.runAsync(
+            `INSERT INTO ${QADA_FASTS_TABLE} (total_missed, total_completed, created_at, updated_at) VALUES (?, ?, ?, ?);`,
+            [0, 0, now, now]
+          );
+        }
+
+        const existingSettings = await getSettingsWith(db);
+
+        if (!existingSettings) {
+          const now = new Date().toISOString();
+          await db.runAsync(
+            `INSERT INTO ${QADA_SETTINGS_TABLE} (reminder_type, reminder_days, custom_date, privacy_mode, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?);`,
+            ["none", null, null, 0, now, now]
+          );
+        }
+      })
+    )
+    .then(() => {
       console.log("[Qada DB] Database initialized successfully");
-    } catch (error: unknown) {
+    })
+    .catch((error: unknown) => {
       log.e("DB", "initialize failed", error instanceof Error ? error : undefined);
       throw error;
-    }
-  });
+    });
 
 /**
  * Get current Qada fast data
@@ -232,28 +236,13 @@ const getQadaFast = (): Promise<QadaFast | null> =>
   });
 
 /**
- * Sets both totals to the given values, as typed; neither is stored below zero.
- */
-const updateQadaFast = (totalMissed: number, totalCompleted: number): Promise<boolean> =>
-  sharedDb.run(async (db) => {
-    try {
-      await updateQadaFastWith(db, totalMissed, totalCompleted);
-      return true;
-    } catch (error) {
-      console.error("[Qada DB] Error updating Qada fast:", error);
-      return false;
-    }
-  });
-
-/**
  * Add missed fasts
  */
 const addMissedFasts = (count: number, notes?: string, ramadanYear?: number): Promise<boolean> =>
   sharedDb.run(async (db) => {
     try {
-      const now = new Date().toISOString();
-      // Totals and batch commit in one transaction, so a failed call leaves no partial write.
       return await withWriteLock(db, async () => {
+        const now = new Date().toISOString();
         const currentData = await getQadaFastWith(db);
         if (!currentData) {
           console.error("[Qada DB] No Qada data found");
@@ -324,45 +313,47 @@ const updateSettings = (
 ): Promise<boolean> =>
   sharedDb.run(async (db) => {
     try {
-      const now = new Date().toISOString();
+      return await withWriteLock(db, async () => {
+        const now = new Date().toISOString();
 
-      const currentSettings = await getSettingsWith(db);
-      if (!currentSettings) {
-        console.error("[Qada DB] No settings found");
-        return false;
-      }
+        const currentSettings = await getSettingsWith(db);
+        if (!currentSettings) {
+          console.error("[Qada DB] No settings found");
+          return false;
+        }
 
-      const updates: string[] = [];
-      const values: (string | number | null)[] = [];
+        const updates: string[] = [];
+        const values: (string | number | null)[] = [];
 
-      if (settings.reminder_type !== undefined) {
-        updates.push("reminder_type = ?");
-        values.push(settings.reminder_type);
-      }
-      if (settings.reminder_days !== undefined) {
-        updates.push("reminder_days = ?");
-        values.push(settings.reminder_days);
-      }
-      if (settings.custom_date !== undefined) {
-        updates.push("custom_date = ?");
-        values.push(settings.custom_date);
-      }
-      if (settings.privacy_mode !== undefined) {
-        updates.push("privacy_mode = ?");
-        values.push(settings.privacy_mode ? 1 : 0);
-      }
+        if (settings.reminder_type !== undefined) {
+          updates.push("reminder_type = ?");
+          values.push(settings.reminder_type);
+        }
+        if (settings.reminder_days !== undefined) {
+          updates.push("reminder_days = ?");
+          values.push(settings.reminder_days);
+        }
+        if (settings.custom_date !== undefined) {
+          updates.push("custom_date = ?");
+          values.push(settings.custom_date);
+        }
+        if (settings.privacy_mode !== undefined) {
+          updates.push("privacy_mode = ?");
+          values.push(settings.privacy_mode ? 1 : 0);
+        }
 
-      if (updates.length === 0) {
-        return true; // Nothing to update
-      }
+        if (updates.length === 0) {
+          return true; // Nothing to update
+        }
 
-      updates.push("updated_at = ?");
-      values.push(now);
+        updates.push("updated_at = ?");
+        values.push(now);
 
-      const query = `UPDATE ${QADA_SETTINGS_TABLE} SET ${updates.join(", ")} WHERE id = 1;`;
-      await db.runAsync(query, values);
+        const query = `UPDATE ${QADA_SETTINGS_TABLE} SET ${updates.join(", ")} WHERE id = 1;`;
+        await db.runAsync(query, values);
 
-      return true;
+        return true;
+      });
     } catch (error) {
       console.error("[Qada DB] Error updating settings:", error);
       return false;
@@ -378,12 +369,9 @@ class NoOpenDay extends Error {}
 const completeOneDayFromEntry = (id: number): Promise<number | null> =>
   sharedDb.run(async (db) => {
     try {
-      const now = new Date().toISOString();
-      const open = [id, QADA_ENTRY_TYPE.ADDED, QADA_ENTRY_STATUS.PENDING];
-
-      // Each write is relative and checks the batch itself, so a day another
-      // process records between these statements is kept, not overwritten.
       return await withWriteLock(db, async () => {
+        const now = new Date().toISOString();
+        const open = [id, QADA_ENTRY_TYPE.ADDED, QADA_ENTRY_STATUS.PENDING];
         const shortened = await db.runAsync(
           `UPDATE ${QADA_HISTORY_TABLE} SET count = count - 1, updated_at = ? WHERE id = ? AND type = ? AND status = ? AND count > 1;`,
           [now, ...open]
@@ -416,9 +404,8 @@ const completeOneDayFromEntry = (id: number): Promise<number | null> =>
 const completeAllDaysFromEntry = (id: number): Promise<number | null> =>
   sharedDb.run(async (db) => {
     try {
-      const now = new Date().toISOString();
-      // The status, the totals and the ledger row commit together or not at all.
       return await withWriteLock(db, async () => {
+        const now = new Date().toISOString();
         const entry = await db.getFirstAsync<QadaHistory>(
           `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE id = ?;`,
           [id]
@@ -698,8 +685,8 @@ class RestoreMissed extends Error {}
 const restoreCompletion = (completionId: number, batchId?: number): Promise<boolean> =>
   sharedDb.run(async (db) => {
     try {
-      const now = new Date().toISOString();
       return await withWriteLock(db, async () => {
+        const now = new Date().toISOString();
         const row = await db.getFirstAsync<QadaHistory>(
           `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE id = ? AND type = ?;`,
           [completionId, QADA_ENTRY_TYPE.COMPLETED]
@@ -741,18 +728,11 @@ const restoreCompletion = (completionId: number, batchId?: number): Promise<bool
 const resetAll = (): Promise<boolean> =>
   sharedDb.run(async (db) => {
     try {
-      const now = new Date().toISOString();
-
-      // Reset fasts
-      await db.runAsync(
-        `UPDATE ${QADA_FASTS_TABLE} SET total_missed = 0, total_completed = 0, updated_at = ? WHERE id = 1;`,
-        [now]
-      );
-
-      // Clear history
-      await db.runAsync(`DELETE FROM ${QADA_HISTORY_TABLE};`);
-
-      return true;
+      return await withWriteLock(db, async () => {
+        await updateQadaFastWith(db, 0, 0);
+        await db.runAsync(`DELETE FROM ${QADA_HISTORY_TABLE};`);
+        return true;
+      });
     } catch (error) {
       console.error("[Qada DB] Error resetting data:", error);
       return false;
@@ -792,7 +772,6 @@ const getCompletedCountBetween = (startIso: string, endIso: string): Promise<num
 export const QadaDB = {
   initialize: initializeDB,
   getQadaFast,
-  updateQadaFast,
   addMissedFasts,
   getHistory,
   getPendingEntries,
