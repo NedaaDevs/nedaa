@@ -59,6 +59,12 @@ export const CREDITS: Credit[] = [
   },
 ];
 
+// The credits in the order the screen groups them, each group under its own heading.
+export const CREDIT_SECTIONS: readonly { titleKey: string; credits: Credit[] }[] = [
+  { titleKey: "settings.acknowledgements.sections.city", credits: GENERAL_CREDITS },
+  { titleKey: "settings.acknowledgements.sections.quran", credits: CREDITS },
+];
+
 // Contributors grouped by contribution type. Category titles are localized; names are
 // proper nouns and never are. A short qualifier can follow the name — `detail` is shown
 // verbatim (a language's endonym), `detailKey` is a translation key (a translatable

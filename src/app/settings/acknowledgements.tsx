@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-// Components
 import Acknowledgements from "@/components/Acknowledgements";
 import { ScreenContent } from "@/components/ui/screen-content";
 import { ScreenHeader } from "@/components/ui/screen-header";
@@ -23,11 +22,12 @@ const AcknowledgementsSettings = () => {
         <SkyOccluder column>
           <ScreenHeader
             title={t("settings.acknowledgements.title")}
+            subtitle={t("settings.acknowledgements.thanks")}
             back={{ fallback: BACK_DESTINATION.SETTINGS_ABOUT }}
           />
         </SkyOccluder>
         <SkyOccluder column>
-          <ScreenContent>
+          <ScreenContent paddingTop="$2" paddingBottom="$8" gap="$section">
             <Acknowledgements />
           </ScreenContent>
         </SkyOccluder>
