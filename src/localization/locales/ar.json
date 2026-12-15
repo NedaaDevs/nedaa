@@ -383,6 +383,7 @@
   "a11y.quran.chromeSliderValue": "صفحة {{page}} من {{total}}",
   "a11y.quran.chromeTitle": "سورة {{surah}}، الجزء {{juz}}، الصفحة {{page}}",
   "a11y.quran.chromeTitleHint": "الانتقال إلى سورة أو جزء أو صفحة",
+  "a11y.quran.continueReadingHint": "فتح المصحف عند موضع القراءة المحفوظ",
   "a11y.quran.decreaseFontSize": "تصغير حجم الخط",
   "a11y.quran.editionDownloadProgress": "{{step}}، {{phase}}",
   "a11y.quran.fontSize": "حجم الخط {{size}}",
@@ -3687,5 +3688,10 @@
   "quran.engine.pageSize.larger": "الصفحة مكبّرة",
   "quran.engine.pageSize.spoken": "يمكن اختيار حجم الصفحة من أسفلها.",
   "quran.engine.pageSize.whole": "الصفحة كاملة",
-  "quran.engine.saved": "الصفحات محفوظة · {{size}}"
+  "quran.engine.saved": "الصفحات محفوظة · {{size}}",
+  "quran.continue.title": "متابعة القراءة",
+  "quran.continue.place": "{{surah}}، صفحة {{page}}",
+  "quran.continue.pill": "متابعة القراءة · {{surah}}، صفحة {{page}}",
+  "quran.note1405.title": "صفحات جديدة للمصحف",
+  "quran.note1405.body": "تبدأ بعض الصفحات في هذه الطبعة بآية مختلفة، وتبقى فواصلك وتمييزاتك وموضع قراءتك عند آياتها."
 }

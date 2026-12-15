@@ -1,4 +1,5 @@
 import { BrowseIndex } from "@/app/quran-browse";
+import ContinueReadingCard from "@/components/quran/engine/chrome/ContinueReadingCard";
 import { PaperTheme } from "@/components/quran/engine/PaperTheme";
 import ReaderBottomSheet from "@/components/quran/sheets/ReaderBottomSheet";
 import { ReaderSheetSize } from "@/enums/quranReader";
@@ -27,7 +28,7 @@ const GoToSheet = ({ open, quranTheme, onJump, onClose }: GoToSheetProps) => {
       size={ReaderSheetSize.TALL}
       name="goTo">
       <PaperTheme quranTheme={quranTheme}>
-        <BrowseIndex onNavigate={jump} inSheet />
+        <BrowseIndex onNavigate={jump} inSheet header={<ContinueReadingCard onOpen={jump} />} />
       </PaperTheme>
     </ReaderBottomSheet>
   );

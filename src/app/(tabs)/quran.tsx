@@ -47,6 +47,7 @@ import {
   ReaderReciterChoice,
   type ReaderReciterChoiceHandle,
 } from "@/components/quran/engine/chrome/ReaderReciterChoice";
+import ContinueReadingCard from "@/components/quran/engine/chrome/ContinueReadingCard";
 import EngineReader from "@/components/quran/engine/EngineReader";
 import { EnginePaperTheme } from "@/components/quran/engine/PaperTheme";
 import QuranDbGate from "@/components/quran/QuranDbGate";
@@ -408,7 +409,17 @@ const QuranScreen = () => {
     <YStack flex={1} testID={QURAN_SCREEN_ID} style={{ backgroundColor: pageColors.background }}>
       {/* Wraps the reader so the pull-down search gesture is a parent of (and
           arbitrated with) the reader's tap + page long-press. */}
-      <ReaderLibraryDrawer ref={libraryRef}>
+      <ReaderLibraryDrawer
+        ref={libraryRef}
+        header={
+          engineActive
+            ? (navigate) => (
+                <EnginePaperTheme paper={enginePaper}>
+                  <ContinueReadingCard onOpen={navigate} />
+                </EnginePaperTheme>
+              )
+            : undefined
+        }>
         <QuranSearchOverlay ref={searchRef}>
           <ScreenStatusBar
             hidden={!barsShown}

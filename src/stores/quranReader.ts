@@ -5,6 +5,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { QURAN_READER_STORE_KEY } from "@/constants/DB";
 import type { EnginePageSize, PageTone, ReaderView } from "@/enums/quranReader";
 import { AppLogger } from "@/utils/appLogger";
+import type { AyahRef } from "@/utils/mushafAddress";
 import { reportFailedRead } from "@/utils/persistRead";
 
 const log = AppLogger.create("quran-reader");
@@ -28,7 +29,30 @@ type QuranReaderState = {
   // The page turns with the reader's recitation; off, only the band moves.
   followPages: boolean;
   setFollowPages: (on: boolean) => void;
+  // The ayah the reader last stayed on; null until the stored page is read.
+  lastRead: AyahRef | null;
+  saveLastRead: (place: AyahRef) => void;
+  // The 2.x stored page has been read into `lastRead`.
+  v1PlaceMapped: boolean;
+  // Keeps the place read from the 2.x page, unless one is saved already.
+  adoptMappedPlace: (place: AyahRef) => void;
+  // The note on the 1405 pages has been shown.
+  note1405Seen: boolean;
+  see1405Note: () => void;
 };
+
+type Persisted = Pick<
+  QuranReaderState,
+  | "engineEnabled"
+  | "pageSize"
+  | "pageTone"
+  | "view"
+  | "tajweedColours"
+  | "followPages"
+  | "lastRead"
+  | "v1PlaceMapped"
+  | "note1405Seen"
+>;
 
 // Settings of the engine reader, apart from quran-storage so a 2.x install's
 // stored reader state is never rewritten.
@@ -47,19 +71,32 @@ export const useQuranReaderStore = create<QuranReaderState>()(
       setTajweedColours: (on) => set({ tajweedColours: on }),
       followPages: true,
       setFollowPages: (on) => set({ followPages: on }),
+      lastRead: null,
+      saveLastRead: (place) => set({ lastRead: place }),
+      v1PlaceMapped: false,
+      adoptMappedPlace: (place) =>
+        set((prev) => (prev.lastRead ? {} : { lastRead: place, v1PlaceMapped: true })),
+      note1405Seen: false,
+      see1405Note: () => set({ note1405Seen: true }),
     }),
     {
       name: QURAN_READER_STORE_KEY,
-      version: 1,
+      version: 2,
       storage: createJSONStorage(() => Storage),
-      partialize: ({ engineEnabled, pageSize, pageTone, view, tajweedColours, followPages }) => ({
-        engineEnabled,
-        pageSize,
-        pageTone,
-        view,
-        tajweedColours,
-        followPages,
+      partialize: (state): Persisted => ({
+        engineEnabled: state.engineEnabled,
+        pageSize: state.pageSize,
+        pageTone: state.pageTone,
+        view: state.view,
+        tajweedColours: state.tajweedColours,
+        followPages: state.followPages,
+        lastRead: state.lastRead,
+        v1PlaceMapped: state.v1PlaceMapped,
+        note1405Seen: state.note1405Seen,
       }),
+      // Version 1 lacks only the reading place; its fields carry over and the
+      // new ones take their defaults.
+      migrate: (persisted) => persisted as Persisted,
       // A failed read leaves the defaults; the reader opens on them.
       onRehydrateStorage: reportFailedRead((): object => useQuranReaderStore.persist, {
         onUnreadable: (error) => log.w("Store", `Saved reader settings not read: ${String(error)}`),

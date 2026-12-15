@@ -289,6 +289,7 @@
   "a11y.quran.chromeSliderValue": "Page {{page}} of {{total}}",
   "a11y.quran.chromeTitle": "{{surah}}, Juz {{juz}}, page {{page}}",
   "a11y.quran.chromeTitleHint": "Go to a surah, juz or page",
+  "a11y.quran.continueReadingHint": "Opens the Mushaf at your saved place",
   "a11y.quran.decreaseFontSize": "Decrease font size",
   "a11y.quran.editionDownloadProgress": "{{step}}, {{phase}}",
   "a11y.quran.fontSize": "Font size {{size}}",
@@ -3171,5 +3172,10 @@
   "quran.engine.pageSize.larger": "Larger page",
   "quran.engine.pageSize.spoken": "You can choose the page size at the bottom of the page.",
   "quran.engine.pageSize.whole": "Whole page",
-  "quran.engine.saved": "Pages saved · {{size}}"
+  "quran.engine.saved": "Pages saved · {{size}}",
+  "quran.continue.title": "Continue reading",
+  "quran.continue.place": "{{surah}}, page {{page}}",
+  "quran.continue.pill": "Continue reading · {{surah}}, page {{page}}",
+  "quran.note1405.title": "New pages for the Mushaf",
+  "quran.note1405.body": "Some pages start at a different ayah in this print. Your place, bookmarks and highlights stay on their ayahs."
 }

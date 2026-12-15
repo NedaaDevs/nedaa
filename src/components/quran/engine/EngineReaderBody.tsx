@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import type { AudioPlayerHost } from "@/components/audio/AudioPlayer";
 import FullChrome, { type ChromeActions } from "@/components/quran/engine/chrome/FullChrome";
+import PrintChangeNote from "@/components/quran/engine/chrome/PrintChangeNote";
 import ReturnPill, { RETURN_ICON } from "@/components/quran/engine/chrome/ReturnPill";
 import SimpleChrome from "@/components/quran/engine/chrome/SimpleChrome";
 import EnginePageSizeChoice from "@/components/quran/engine/EnginePageSizeChoice";
@@ -23,10 +24,13 @@ import { ReaderSurface, ReaderView, ReadingMode, TrayItem } from "@/enums/quranR
 import { useEngineData } from "@/hooks/useEngineData";
 import { useEngineReaderLayout } from "@/hooks/useEngineReaderLayout";
 import { useMeasuredFrame } from "@/hooks/useMeasuredFrame";
+import { use1405Note } from "@/hooks/use1405Note";
 import { useReaderPage } from "@/hooks/useReaderPage";
+import { useReadingPlace } from "@/hooks/useReadingPlace";
 import { useReaderView } from "@/hooks/useReaderView";
 import { useRecitation } from "@/hooks/useRecitation";
 import { useRecitationFollow } from "@/hooks/useRecitationFollow";
+import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
 import { useEngineOrnaments } from "@/hooks/useEngineOrnaments";
 import { useEnginePageSize } from "@/hooks/useEnginePageSize";
@@ -37,6 +41,7 @@ import { readerDress } from "@/utils/engineDress";
 import { engineThemeFor } from "@/utils/engineTheme";
 import { resolveStoredPage, storedPageFor } from "@/utils/mushafAddress";
 import { formatNumberToLocale } from "@/utils/number";
+import { localizedSurahName } from "@/utils/surahName";
 import { isJump } from "@/utils/pageScrub";
 import { ReaderLayoutMode } from "@/utils/readerSpread";
 import { firstAyahShown } from "@/utils/recitationFollow";
@@ -202,6 +207,19 @@ const EngineReaderBody = ({
     return () => clearTimeout(timer);
   }, [backTo]);
 
+  // The saved place: kept after a stay on a page, offered back after a jump.
+  const lastReadPage = useQuranStore((s) => s.lastReadPage);
+  const place = useReadingPlace({
+    page,
+    spread,
+    index,
+    version,
+    lastReadPage,
+    storedPage: currentPage,
+    turnedTo: turned?.savedAs ?? null,
+  });
+  const note = use1405Note(surface === ReaderSurface.ENGINE, version);
+
   // The page follows the reader's recitation until the reader turns away.
   const followPages = useQuranReaderStore((s) => s.followPages);
   const follow = useRecitationFollow({
@@ -263,7 +281,8 @@ const EngineReaderBody = ({
   // One pill at a time: leaving a recitation offers the way back to it, and
   // drops the way back to the page, so it cannot return once that is done.
   if (follow.away && backTo !== null) setBackTo(null);
-  const notice = follow.away ? (
+  const { offer } = place;
+  const pill = follow.away ? (
     <ReturnPill
       label={t("quran.goto.backToRecitation")}
       icon={RETURN_ICON.RECITATION}
@@ -275,7 +294,27 @@ const EngineReaderBody = ({
       icon={RETURN_ICON.PAGE}
       onPress={() => goBack(backTo)}
     />
+  ) : offer && index ? (
+    <ReturnPill
+      label={t("quran.continue.pill", {
+        surah: localizedSurahName(offer.surah),
+        page: formatNumberToLocale(String(offer.page)),
+      })}
+      icon={RETURN_ICON.PLACE}
+      onPress={() => {
+        place.dismiss();
+        readerJump(storedPageFor(index, offer.page, version));
+      }}
+    />
   ) : null;
+  // The 1405 note stands above any pill.
+  const notice =
+    note.open || pill ? (
+      <VStack gap="$inline">
+        {note.open ? <PrintChangeNote onClose={note.close} /> : null}
+        {pill}
+      </VStack>
+    ) : null;
 
   const row = (
     <MushafOnPhoneRow

@@ -21,8 +21,11 @@ export const ENGINE_BAND = {
 // How long the recitation band glides from one ayah to the next.
 export const RECITATION_GLIDE_MS = 120;
 
-// How long the way back to the page a slider jump left stays offered.
+// How long a way back, to a page or to the saved place, stays offered.
 export const BACK_PILL_MS = 6000;
+
+// How long the reader stays on a page before it becomes the saved place.
+export const PLACE_DWELL_MS = 3000;
 
 // How far above its landing point a finger rises to scrub finely, in pt.
 export const FINE_LIFT_PT = 48;

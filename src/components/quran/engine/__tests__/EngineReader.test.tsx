@@ -187,7 +187,13 @@ const swipe = (id: string) =>
 
 beforeEach(() => {
   resetQvpApi();
-  useQuranReaderStore.setState({ pageTone: null, view: ReaderView.FULL, followPages: true });
+  useQuranReaderStore.setState({
+    pageTone: null,
+    view: ReaderView.FULL,
+    followPages: true,
+    lastRead: null,
+    note1405Seen: false,
+  });
   useQuranStore.setState({ readerMode: ReaderViewMode.MADINAH, quranThemeOverride: false });
   mockGoToPage = 121;
   mockState.status = DownloadStatus.IDLE;
@@ -923,6 +929,73 @@ describe("EngineReader", () => {
     await pickInGoTo();
 
     expect(pageInHand()).toBe("file:///v1/122.qvp");
+  });
+
+  const continueTo = (surah: number, page: number) => ({
+    name: i18n.t("quran.continue.pill", {
+      surah: localizedSurahName(surah),
+      page: formatNumberToLocale(String(page)),
+    }),
+  });
+
+  it("offers the saved place when it opens elsewhere, and goes there on a press", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    useQuranReaderStore.setState({ lastRead: { surah: 18, ayah: 1 } });
+    const kahf = getEnginePageIndex().pageOf(18, 1)!;
+    await renderLaidOut(chromeReaderAt(7, MushafVersion.V4));
+
+    await userEvent.press(screen.getByRole("button", continueTo(18, kahf)));
+    expect(onPageChange).toHaveBeenLastCalledWith(kahf);
+    await screen.rerender(chromeReaderAt(kahf, MushafVersion.V4));
+    expect(screen.queryByRole("button", continueTo(18, kahf))).toBeNull();
+  });
+
+  it("takes the saved place's offer away after a while", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    useQuranReaderStore.setState({ lastRead: { surah: 18, ayah: 1 } });
+    const kahf = getEnginePageIndex().pageOf(18, 1)!;
+    jest.useFakeTimers();
+    try {
+      await renderLaidOut(chromeReaderAt(7, MushafVersion.V4));
+      expect(screen.getByRole("button", continueTo(18, kahf))).toBeOnTheScreen();
+      await act(() => jest.advanceTimersByTime(BACK_PILL_MS));
+      expect(screen.queryByRole("button", continueTo(18, kahf))).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("reads a V1 reader's 2.x page into the place once, and offers nothing there", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    useQuranStore.setState({ lastReadPage: 121, currentPage: 121 });
+    await renderLaidOut(chromeReaderAt(121, MushafVersion.V1));
+
+    expect(useQuranReaderStore.getState()).toMatchObject({
+      lastRead: { surah: 5, ayah: 77 },
+      v1PlaceMapped: true,
+    });
+    expect(useQuranStore.getState().lastReadPage).toBe(121);
+    expect(screen.queryByText(i18n.t("quran.continue.title"))).toBeNull();
+  });
+
+  it("tells a V1 reader once that some pages start at another ayah", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    const title = i18n.t("quran.note1405.title");
+    await renderLaidOut(chromeReaderAt(7, MushafVersion.V1));
+    expect(screen.getByText(title)).toBeOnTheScreen();
+
+    await userEvent.press(screen.getByRole("button", { name: i18n.t("common.ok") }));
+    expect(screen.queryByText(title)).toBeNull();
+    await screen.unmount();
+
+    await renderLaidOut(chromeReaderAt(7, MushafVersion.V1));
+    expect(screen.queryByText(title)).toBeNull();
+  });
+
+  it("tells V4 readers nothing about the 1405 pages", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    await renderLaidOut(chromeReaderAt(7, MushafVersion.V4));
+    expect(screen.queryByText(i18n.t("quran.note1405.title"))).toBeNull();
   });
 
   const startReading = () =>
