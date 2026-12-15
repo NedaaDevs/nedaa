@@ -1,4 +1,4 @@
-import { act, screen, userEvent, within } from "@testing-library/react-native";
+import { act, fireEvent, screen, userEvent, within } from "@testing-library/react-native";
 import * as Clipboard from "expo-clipboard";
 import { AccessibilityInfo, Dimensions, StyleSheet } from "react-native";
 
@@ -19,7 +19,7 @@ import { useQuranReaderStore } from "@/stores/quranReader";
 import { ACTIONSHEET_PART } from "@/components/ui/actionsheet";
 import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
 import { SHEET_CHROME_PART } from "@/constants/SheetChrome";
-import { BOTTOM_SHEET_PART, modalProps } from "@/test-helpers/bottomSheetMock";
+import { BOTTOM_SHEET_PART, holdSheetsLeaving, modalProps } from "@/test-helpers/bottomSheetMock";
 import { getEnginePageIndex } from "@/test-helpers/engineAtlasMock";
 import { resetQvpApi } from "@/test-helpers/qvpMock";
 import { similarGroup } from "@/test-helpers/mutashabihat";
@@ -168,6 +168,20 @@ describe("EngineAyahSheet", () => {
     await settle();
     const first = modalProps.mock.lastCall?.[0].snapPoints?.[0];
     expect(first).toBe(Dimensions.get("window").height / 2);
+  });
+
+  it("lets a quick tap through to the page while the sheet closes", async () => {
+    holdSheetsLeaving(true);
+    try {
+      await renderSheet({ surah: 2, ayah: 255, word: null });
+      const scrim = () =>
+        screen.getByTestId(ACTIONSHEET_PART.SCRIM, { includeHiddenElements: true });
+      expect(scrim().props.pointerEvents).toBe("auto");
+      await act(() => fireEvent.press(scrim()));
+      expect(scrim().props.pointerEvents).toBe("none");
+    } finally {
+      holdSheetsLeaving(false);
+    }
   });
 
   it("heads the sheet with the surah and the ayah, and the pressed word", async () => {

@@ -354,6 +354,7 @@ const EngineAyahSheet = ({
         // A sub-view's header drag goes back, so the sheet takes none here.
         draggable={panel === PANEL.ACTIONS || panel === PANEL.RIBBONS}
         // Handle, surface and text wear the page, not the phone.
+        letsTouchesThroughWhileClosing
         dark={isDarkPaper(quranTheme)}>
         {body()}
       </Actionsheet>

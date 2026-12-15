@@ -5,7 +5,7 @@ import {
   type PageInfo,
   type QvpPageViewHandle,
 } from "@quran.ws/qvp-react-native";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
@@ -245,7 +245,11 @@ const EnginePage = ({
           side={side}
         />
       </EnginePageMarginTap>
-      {ayahPress.press && renderPress?.(ayahPress.press, quranTheme, ayahPress.close)}
+      {ayahPress.press ? (
+        <Fragment key={ayahPress.pressKey}>
+          {renderPress?.(ayahPress.press, quranTheme, ayahPress.close)}
+        </Fragment>
+      ) : null}
     </VStack>
   );
 };

@@ -2,6 +2,7 @@ import {
   createContext,
   Fragment,
   forwardRef,
+  memo,
   use,
   useCallback,
   useEffect,
@@ -11,6 +12,7 @@ import {
   useState,
   type ComponentType,
   type PropsWithChildren,
+  type ReactElement,
 } from "react";
 import {
   FlatList,
@@ -296,6 +298,13 @@ export const BottomSheetHandle = ({ indicatorStyle, ...a11y }: HandleProps) => (
   </View>
 );
 
+/** A part gorhom's portal stops redrawing while a dismiss runs. */
+const PortalPart = memo(
+  ({ draw }: { draw: () => ReactElement; frozen: boolean }) => draw(),
+  (_was, next) => next.frozen
+);
+PortalPart.displayName = "PortalPart";
+
 /** gorhom's modal without reanimated: present mounts, dismiss unmounts. */
 export const BottomSheetModal = forwardRef<ModalMethods, ModalProps>((props, ref) => {
   modalProps(props);
@@ -313,8 +322,10 @@ export const BottomSheetModal = forwardRef<ModalMethods, ModalProps>((props, ref
     latest.current.onDismiss?.();
   }, []);
 
-  // gorhom ignores a present while its forced close runs.
+  // gorhom ignores a present while its forced close runs, and its portal
+  // drops the backdrop's redraws until the close ends.
   const closingNow = useRef(false);
+  const [dismissing, setDismissing] = useState(false);
   useImperativeHandle(
     ref,
     () => ({
@@ -327,8 +338,10 @@ export const BottomSheetModal = forwardRef<ModalMethods, ModalProps>((props, ref
         // gorhom reports the end to the onDismiss it held when the close began.
         const report = latest.current.onDismiss;
         closingNow.current = true;
+        setDismissing(true);
         heldLeave = () => {
           closingNow.current = false;
+          setDismissing(false);
           sheet = { ...FRESH_SHEET };
           setMounted(false);
           report?.();
@@ -396,7 +409,12 @@ export const BottomSheetModal = forwardRef<ModalMethods, ModalProps>((props, ref
   const Footer = props.footerComponent;
   return (
     <Container>
-      {Backdrop ? <Backdrop animatedIndex={SETTLED_INDEX} style={StyleSheet.absoluteFill} /> : null}
+      {Backdrop ? (
+        <PortalPart
+          frozen={dismissing}
+          draw={() => <Backdrop animatedIndex={SETTLED_INDEX} style={StyleSheet.absoluteFill} />}
+        />
+      ) : null}
       {Background ? (
         <Background pointerEvents="none" style={[StyleSheet.absoluteFill, props.backgroundStyle]} />
       ) : null}
