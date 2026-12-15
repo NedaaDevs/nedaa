@@ -210,6 +210,9 @@ const mount = async ({ page = 2, spread = false, enabled = true }: Mount) => {
         })
       );
     },
+    // The reader's finger or its coast starts or stops moving the Continuous
+    // column; the body holds the follow as it does for a sheet.
+    column: (moving: boolean) => steps.sheet(moving),
     // An ayah's sheet opens on the page, or closes.
     sheet: async (open: boolean) => {
       held = open;
@@ -760,6 +763,50 @@ const CASES: Case[] = [
     },
     follows: [3],
     away: true,
+  },
+  {
+    name: "holds its turn while the reader's finger or coast moves the column",
+    run: async (s) => {
+      await s.play(3);
+      await s.column(true);
+      await s.reach(6);
+    },
+    follows: [],
+    away: false,
+  },
+  {
+    name: "goes on to the recited page once the column stops on the page it left",
+    run: async (s) => {
+      await s.play(3);
+      await s.column(true);
+      await s.reach(6);
+      await s.column(false);
+    },
+    follows: [3],
+    away: false,
+  },
+  {
+    name: "counts a column moved onto another page as the reader moving away",
+    run: async (s) => {
+      await s.play(3);
+      await s.column(true);
+      await s.reach(17);
+      await s.turn(3);
+      await s.column(false);
+    },
+    follows: [],
+    away: true,
+    place: RecitedPlace.ELSEWHERE,
+  },
+  {
+    name: "turns nothing for a tap, which starts and stops the column at once",
+    run: async (s) => {
+      await s.play(3);
+      await s.column(true);
+      await s.column(false);
+    },
+    follows: [],
+    away: false,
   },
   {
     name: "does nothing while switched off",

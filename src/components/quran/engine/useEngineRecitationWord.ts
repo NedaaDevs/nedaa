@@ -6,10 +6,11 @@ import { READ_ALONG_STEP } from "@/enums/readAlong";
 import { quranAudioTimings } from "@/services/quran-audio/quranAudioTimings";
 import { createReadAlongTrack, type ReadAlongWords } from "@/services/quran-audio/readAlongTrack";
 import { isAfter } from "@/services/quran-audio/repeatPlan";
+import { getEnginePageIndex } from "@/services/quran-engine/engineAtlas";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { useQuranReaderStore } from "@/stores/quranReader";
 import { isReaderQueue, QURAN_PLAYER_STATE } from "@/types/quran-audio";
-import type { RecitedWord } from "@/utils/recitationFollow";
+import { printsAyah, type RecitedWord } from "@/utils/recitationFollow";
 
 // The page clamps a tail word to the ayah's last, so every timed word marks.
 const ENGINE_WORDS: ReadAlongWords = { last: Number.POSITIVE_INFINITY, has: () => true };
@@ -107,4 +108,13 @@ export const useEngineRecitationWord = (): RecitedWord | null => {
   const word = follow && lit?.follow === follow ? lit.word : null;
   const ahead = word && surah != null && ayah != null && isAfter(word.ayah, { surah, ayah });
   return ahead ? null : word;
+};
+
+// The recited word for each page: only a page that prints its ayah gets it, so
+// the other pages keep their props as the word moves.
+export const useRecitedWordOn = () => {
+  const word = useEngineRecitationWord();
+  const index = getEnginePageIndex();
+  return (page: number): RecitedWord | null =>
+    word && index && printsAyah(index, page, word.ayah) ? word : null;
 };

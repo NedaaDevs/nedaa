@@ -259,6 +259,10 @@ const EngineReaderBody = ({
   });
   const note = use1405Note(surface === ReaderSurface.ENGINE, version);
 
+  // While the reader's finger or its coast moves the Continuous column, the
+  // follow waits; Pages never sets it, and leaving Continuous clears it.
+  const [columnMoving, setColumnMoving] = useState(false);
+  if (columnMoving && !continuous) setColumnMoving(false);
   // The page follows the reader's recitation until the reader turns away.
   const turnsPages = useQuranReaderStore((s) => s.followLevel !== RecitationFollowLevel.OFF);
   const follow = useRecitationFollow({
@@ -267,7 +271,7 @@ const EngineReaderBody = ({
     index,
     enabled: surface === ReaderSurface.ENGINE && reading.readingMode !== ReadingMode.TEXT,
     turnsPages,
-    held: ayahSheet,
+    held: ayahSheet || columnMoving,
     // A followed page is not one to go back from.
     onFollow: (to) => {
       setBackTo(null);
@@ -473,6 +477,7 @@ const EngineReaderBody = ({
         held={ayahSheet}
         onPause={pauseScroll}
         onPageJump={sheetGoTo}
+        onMoving={setColumnMoving}
       />
     ) : (
       <EnginePager
