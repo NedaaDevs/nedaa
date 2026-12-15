@@ -386,62 +386,92 @@ struct PrayerRow: View {
 }
 
 @available(iOS 17.0, *)
-/// The day's arc from Fajr to Isha, with the sun at now.
+/// The day's arc from Fajr to Isha, with the sun at now. The track sits in the
+/// default group and the lit arc and sun in the accent group, so a tinted widget
+/// still tells them apart.
 struct PrayerBowl: View {
     let entry: PrayerHomeScreenEntry
     let ink: WidgetInk
     @Environment(\.layoutDirection) private var direction
 
     var body: some View {
-        Canvas { context, size in
-            let w = size.width, h = size.height
-            let rtl = direction == .rightToLeft
-            func x(_ v: CGFloat) -> CGFloat { rtl ? w - v : v }
-            let start = CGPoint(x: x(w * 0.033), y: h * 0.89)
-            let control = CGPoint(x: w / 2, y: -h * 0.39)
-            let end = CGPoint(x: x(w * 0.967), y: h * 0.89)
-            func point(_ t: CGFloat) -> CGPoint {
-                let u = 1 - t
-                return CGPoint(x: u * u * start.x + 2 * u * t * control.x + t * t * end.x,
-                               y: u * u * start.y + 2 * u * t * control.y + t * t * end.y)
+        ZStack {
+            Canvas { context, size in
+                let arc = BowlArc(size: size, rtl: direction == .rightToLeft, entry: entry)
+                context.stroke(arc.track, with: .color(ink.track), lineWidth: 2)
+                context.stroke(arc.floor, with: .color(ink.hairline), lineWidth: 1)
+                for dot in arc.dots {
+                    context.fill(Path(ellipseIn: dot.insetBy(dx: -2.6, dy: -2.6)), with: .color(ink.inkMuted))
+                }
             }
-            var track = Path()
-            track.move(to: start)
-            track.addQuadCurve(to: end, control: control)
-            context.stroke(track, with: .color(ink.track), lineWidth: 2)
-
-            var floor = Path()
-            floor.move(to: CGPoint(x: 0, y: h * 0.935))
-            floor.addLine(to: CGPoint(x: w, y: h * 0.935))
-            context.stroke(floor, with: .color(ink.hairline), lineWidth: 1)
-
-            let times = entry.prayers.map(\.date)
-            guard let first = times.first, let last = times.last, last > first else { return }
-            let span = last.timeIntervalSince(first)
-            func t(_ d: Date) -> CGFloat { CGFloat(min(max(d.timeIntervalSince(first) / span, 0), 1)) }
-
-            // The sun sits on the last prayer that came in; before Fajr, on Isha.
-            let now = times.last(where: { $0 <= entry.date }).map(t) ?? 1
-            if now > 0 {
-                var lit = Path()
-                lit.move(to: start)
-                for step in 1...40 { lit.addLine(to: point(now * CGFloat(step) / 40)) }
-                context.stroke(lit, with: .color(ink.accent),
-                               style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
+            Canvas { context, size in
+                let arc = BowlArc(size: size, rtl: direction == .rightToLeft, entry: entry)
+                guard let sun = arc.sun else { return }
+                if let lit = arc.lit {
+                    context.stroke(lit, with: .color(ink.accent),
+                                   style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
+                }
+                context.fill(Path(ellipseIn: sun.insetBy(dx: -13, dy: -13)), with: .color(ink.accent.opacity(0.18)))
+                context.fill(Path(ellipseIn: sun.insetBy(dx: -7, dy: -7)), with: .color(ink.accent))
             }
-            for d in times {
-                let p = point(t(d))
-                context.fill(Path(ellipseIn: CGRect(x: p.x - 2.6, y: p.y - 2.6, width: 5.2, height: 5.2)),
-                             with: .color(ink.inkMuted))
-            }
-            let sun = point(now)
-            context.fill(Path(ellipseIn: CGRect(x: sun.x - 13, y: sun.y - 13, width: 26, height: 26)),
-                         with: .color(ink.accent.opacity(0.18)))
-            context.fill(Path(ellipseIn: CGRect(x: sun.x - 7, y: sun.y - 7, width: 14, height: 14)),
-                         with: .color(ink.accent))
+            .widgetAccentable()
         }
-        .widgetAccentable()
         .accessibilityHidden(true)
+    }
+}
+
+@available(iOS 17.0, *)
+/// The bowl's geometry: a quadratic arc with the day's prayers placed by time.
+private struct BowlArc {
+    let track: Path
+    let floor: Path
+    /// Zero-size rects at each prayer's point on the arc.
+    let dots: [CGRect]
+    /// The arc from Fajr to now; nil before any prayer has come in.
+    let lit: Path?
+    /// A zero-size rect at now; nil with no times to place it.
+    let sun: CGRect?
+
+    init(size: CGSize, rtl: Bool, entry: PrayerHomeScreenEntry) {
+        let w = size.width, h = size.height
+        func x(_ v: CGFloat) -> CGFloat { rtl ? w - v : v }
+        let start = CGPoint(x: x(w * 0.033), y: h * 0.89)
+        let control = CGPoint(x: w / 2, y: -h * 0.39)
+        let end = CGPoint(x: x(w * 0.967), y: h * 0.89)
+        func point(_ t: CGFloat) -> CGPoint {
+            let u = 1 - t
+            return CGPoint(x: u * u * start.x + 2 * u * t * control.x + t * t * end.x,
+                           y: u * u * start.y + 2 * u * t * control.y + t * t * end.y)
+        }
+        var track = Path()
+        track.move(to: start)
+        track.addQuadCurve(to: end, control: control)
+        self.track = track
+        var floor = Path()
+        floor.move(to: CGPoint(x: 0, y: h * 0.935))
+        floor.addLine(to: CGPoint(x: w, y: h * 0.935))
+        self.floor = floor
+
+        let times = entry.prayers.map(\.date)
+        guard let first = times.first, let last = times.last, last > first else {
+            dots = []; lit = nil; sun = nil
+            return
+        }
+        let span = last.timeIntervalSince(first)
+        func t(_ d: Date) -> CGFloat { CGFloat(min(max(d.timeIntervalSince(first) / span, 0), 1)) }
+        dots = times.map { CGRect(origin: point(t($0)), size: .zero) }
+
+        // The sun sits on the last prayer that came in; before Fajr, on Isha.
+        let now = times.last(where: { $0 <= entry.date }).map(t) ?? 1
+        if now > 0 {
+            var path = Path()
+            path.move(to: start)
+            for step in 1...40 { path.addLine(to: point(now * CGFloat(step) / 40)) }
+            lit = path
+        } else {
+            lit = nil
+        }
+        sun = CGRect(origin: point(now), size: .zero)
     }
 }
 
@@ -461,6 +491,7 @@ struct PrayerColumns: View {
                     if let glyph = WidgetGlyphName(prayer: prayer.name) {
                         WidgetGlyph(name: glyph)
                             .foregroundStyle(state == .lit ? ink.accentText : ink.inkMuted)
+                            .widgetAccentable(state == .lit)
                     }
                     Text(LocalizedStringKey(entry.displayName(prayer)))
                         .font(WidgetType.caption)
@@ -484,11 +515,13 @@ struct PrayerColumns: View {
         }
     }
 
+    @ViewBuilder
     private func column(lit: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: WidgetDesignTokens.Radius.control)
-        return shape
-            .fill(lit ? ink.accentSoft : ink.surfaceQuiet)
-            .overlay(shape.strokeBorder(lit ? ink.accentRing : .clear, lineWidth: 1))
+        if lit {
+            WidgetLitShape(cornerRadius: WidgetDesignTokens.Radius.control, ink: ink)
+        } else {
+            RoundedRectangle(cornerRadius: WidgetDesignTokens.Radius.control).fill(ink.surfaceQuiet)
+        }
     }
 }
 

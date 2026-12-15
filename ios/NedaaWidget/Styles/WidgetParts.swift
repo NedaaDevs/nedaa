@@ -131,13 +131,26 @@ extension View {
     func widgetLit(_ lit: Bool, ink: WidgetInk) -> some View {
         background {
             if lit {
-                RoundedRectangle(cornerRadius: WidgetDesignTokens.Radius.chip)
-                    .fill(ink.accentSoft)
-                    .overlay(RoundedRectangle(cornerRadius: WidgetDesignTokens.Radius.chip)
-                        .strokeBorder(ink.accentRing, lineWidth: 1))
-                    .widgetAccentable()
+                WidgetLitShape(cornerRadius: WidgetDesignTokens.Radius.chip, ink: ink)
             }
         }
+    }
+}
+
+@available(iOS 16.0, *)
+/// The lit fill and ring in the accent group. Accented mode keeps only alpha,
+/// so an opaque fill turns solid there; the ring alone marks the lit item.
+struct WidgetLitShape: View {
+    let cornerRadius: CGFloat
+    let ink: WidgetInk
+    @Environment(\.widgetRenderingMode) private var renderingMode
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius)
+        shape
+            .fill(renderingMode == .accented ? .clear : ink.accentSoft)
+            .overlay(shape.strokeBorder(ink.accentRing, lineWidth: 1))
+            .widgetAccentable()
     }
 }
 
