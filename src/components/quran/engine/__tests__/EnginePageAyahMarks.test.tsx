@@ -1,4 +1,12 @@
-import { act, configure, renderHook, screen, waitFor, within } from "@testing-library/react-native";
+import {
+  act,
+  configure,
+  fireEvent,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react-native";
 import type { Dress } from "@quran.ws/qvp-react-native";
 import { Animated, PixelRatio, Platform, processColor } from "react-native";
 
@@ -12,6 +20,7 @@ import {
 } from "@/components/quran/engine/EngineAyahMarks";
 import EnginePage, { ENGINE_PAGE_READER } from "@/components/quran/engine/EnginePage";
 import { pageBookmarksLabel, usePageBookmarks } from "@/components/quran/engine/usePageBookmarks";
+import { pageTapId } from "@/components/quran/engine/usePageTap";
 import { BookmarkColor, MushafVersion } from "@/enums/quran";
 import { EngineScheme, PageSide, PageTone } from "@/enums/quranReader";
 import i18n from "@/localization/i18n";
@@ -19,9 +28,11 @@ import * as engineAtlas from "@/services/quran-engine/engineAtlas";
 import { useEngineDevAids } from "@/stores/engineDevAids";
 import { useQuranStore } from "@/stores/quran";
 import { useBookmarkStore, type Bookmark } from "@/stores/quranBookmarks";
+import { touchTap } from "@/test-helpers/pageTap";
 import { qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { engineThemeFor } from "@/utils/engineTheme";
+import { PAGE_TAP_PART } from "@/utils/readerGestures";
 
 jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers/qvpMock"));
 jest.mock("@/services/quran-engine/engineAtlas", () =>
@@ -71,7 +82,12 @@ const look = { tone: PageTone.NEDAA, scheme: EngineScheme.LIGHT };
 const WIDTH = 430;
 
 // Page 50 holds 3:1 to 3:9 and page 51 holds 3:10 to 3:15 in the fixture atlas.
-const enginePage = (page: number, dress: Dress | null = null, side: PageSide = PageSide.SINGLE) => (
+const enginePage = (
+  page: number,
+  dress: Dress | null = null,
+  side: PageSide = PageSide.SINGLE,
+  onTap?: () => void
+) => (
   <EnginePage
     key={page}
     page={page}
@@ -85,6 +101,7 @@ const enginePage = (page: number, dress: Dress | null = null, side: PageSide = P
     box={{ w: WIDTH, h: 766 }}
     fill={{ fillHeight: true }}
     side={side}
+    onTap={onTap}
   />
 );
 
@@ -322,6 +339,28 @@ describe("EnginePage bookmarks", () => {
     await renderWithTheme(enginePage(50));
     await screen.findByTestId(BOOKMARK_RIBBON_TAB);
     expect(screen.getByTestId(ENGINE_AYAH_MARKS)).toHaveProp("pointerEvents", "none");
+  });
+
+  // The layer takes no touch: one on a tab or a dot is the page's, below it.
+  it("toggles the bars once from a tap on a bookmark tab or a similar-verse dot", async () => {
+    useBookmarkStore.getState().setBookmark(3, 5, 50, BookmarkColor.GARNET);
+    useQuranStore.setState({ showMutashabihatMarkers: true });
+    mockSimilar.mockResolvedValue(new Set(["3:6"]));
+    const onTap = jest.fn();
+    await renderWithTheme(enginePage(50, null, PageSide.SINGLE, onTap));
+    const marks = [
+      await screen.findByTestId(BOOKMARK_RIBBON_TAB),
+      await screen.findByTestId(MUTASHABIHAT_DOT_ID),
+    ];
+    const body = pageTapId(50, PAGE_TAP_PART.BODY);
+    expect(within(screen.getByTestId(body)).queryByTestId(ENGINE_AYAH_MARKS)).toBeNull();
+    for (const at of marks) {
+      fireEvent(at, "touchStart", { nativeEvent: { touches: [{}], timestamp: 1_000 } });
+      fireEvent(at, "touchEnd", { nativeEvent: { touches: [], timestamp: 1_001 } });
+    }
+    expect(onTap).not.toHaveBeenCalled();
+    await touchTap(body);
+    expect(onTap).toHaveBeenCalledTimes(1);
   });
 
   it("hides the marks from screen readers", async () => {

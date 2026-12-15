@@ -1,5 +1,5 @@
 import { use, useEffect, useEffectEvent, useState, type ReactNode } from "react";
-import { type GestureResponderEvent, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { VStack } from "@/components/ui/vstack";
@@ -13,7 +13,7 @@ import type { QuranThemeType } from "@/enums/quran";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useScreenReader } from "@/hooks/useScreenReader";
 import { clearOf } from "@/utils/hexAlpha";
-import { CHROME_HIDE_AFTER_MS, createTapWatch, shouldAutoHide } from "@/utils/readerGestures";
+import { CHROME_HIDE_AFTER_MS, createTapGate, shouldAutoHide } from "@/utils/readerGestures";
 
 export const FULL_CHROME_PART = {
   PAGE: "reader-chrome-page",
@@ -74,12 +74,12 @@ const FullChrome = ({
   const goTo = useGoToSheet(quranTheme, onGoTo);
   const goToOpen = goTo.open;
   const [sliding, setSliding] = useState(false);
-  const [watch] = useState(createTapWatch);
+  const [gate] = useState(() => createTapGate());
   const shown = tapShown || screenReader;
 
   useEffect(() => {
-    watch.settle();
-  }, [watch, page]);
+    gate.settle();
+  }, [gate, page]);
 
   // The screen owns the status bar and the controls that ride with the bars.
   const report = useEffectEvent((value: boolean | null) => actions.onShownChange?.(value));
@@ -96,21 +96,11 @@ const FullChrome = ({
     return () => clearTimeout(timer);
   }, [tapShown, goToOpen, sliding, screenReader, page]);
 
-  const toggleIf = (clean: boolean | undefined) => {
-    if (clean) setTapShown((was) => !was);
-  };
-
-  // The engine reports a bare tap, so the touch here measures it.
+  // The page and its margins judge the touch; the gate keeps one toggle
+  // for a double tap and none while a turn settles.
   const onTap = () => {
-    if (!screenReader) toggleIf(watch.tap());
+    if (!screenReader && gate.admit()) setTapShown((was) => !was);
   };
-
-  const onTouchStart = ({ nativeEvent: e }: GestureResponderEvent) =>
-    watch.down(e.pageX, e.pageY, e.touches.length);
-  const onTouchMove = ({ nativeEvent: e }: GestureResponderEvent) =>
-    watch.move(e.pageX, e.pageY, e.touches.length);
-  const onTouchEnd = ({ nativeEvent: e }: GestureResponderEvent) =>
-    toggleIf(watch.up(e.pageX, e.pageY));
 
   // An action that opens its own screen puts the bars away first.
   const opening = (open: () => void) => () => {
@@ -167,13 +157,7 @@ const FullChrome = ({
           </VStack>
         </Animated.View>
       )}
-      <View
-        testID={FULL_CHROME_PART.PAGE}
-        style={styles.fill}
-        onTouchStart={onTouchStart}
-        onTouchMove={onTouchMove}
-        onTouchEnd={onTouchEnd}
-        onTouchCancel={watch.cancel}>
+      <View testID={FULL_CHROME_PART.PAGE} style={styles.fill}>
         {children(onTap)}
       </View>
       {/* One foot stack: the notice stays mounted and slides with the tray.

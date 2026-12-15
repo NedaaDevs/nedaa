@@ -14,13 +14,12 @@ import { VStack } from "@/components/ui/vstack";
 import EngineAyahMarks from "@/components/quran/engine/EngineAyahMarks";
 import EnginePageRunningHead from "@/components/quran/engine/EnginePageRunningHead";
 import EnginePageHolder from "@/components/quran/engine/EnginePageHolder";
-import EnginePageMarginTap, {
-  ENGINE_MARGIN_TAP,
-} from "@/components/quran/engine/EnginePageMarginTap";
+import EnginePageMarginTap from "@/components/quran/engine/EnginePageMarginTap";
 import type { PagePress } from "@/components/quran/engine/sheet/pagePress";
 import { useAyahPress } from "@/components/quran/engine/sheet/useAyahPress";
 import { useEngineTajweed } from "@/components/quran/engine/useEngineTajweed";
 import { pageBookmarksLabel, usePageBookmarks } from "@/components/quran/engine/usePageBookmarks";
+import { pageTapId, usePageBodyTap } from "@/components/quran/engine/usePageTap";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import type { MushafVersion, QuranThemeType } from "@/enums/quran";
 import type { EngineScheme, PageSide, PageTone } from "@/enums/quranReader";
@@ -29,6 +28,7 @@ import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { getEnginePageIndex, surahForPage } from "@/services/quran-engine/engineAtlas";
 import { type EngineFill, type EnginePageBox } from "@/utils/enginePageBox";
 import { AppLogger } from "@/utils/appLogger";
+import { PAGE_TAP_PART } from "@/utils/readerGestures";
 import { legacyThemeFor, type EngineThemeColors } from "@/utils/engineTheme";
 import { isZoomedIn } from "@/utils/engineZoom";
 import { juzForPage } from "@/utils/juz";
@@ -156,6 +156,7 @@ const EnginePage = ({
   const recited = index && recitationBand({ playing, page, index, colour: wash, still });
   // The recitation's band sits under the pressed ayah's.
   const bands = recited ? [...ayahPress.bands, recited] : ayahPress.bands;
+  const bodyTap = usePageBodyTap(onTap);
 
   useEffect(() => {
     const api = viewRef.current;
@@ -185,35 +186,38 @@ const EnginePage = ({
       accessibilityActions={ayahPress.accessibilityActions}
       accessibilityHint={ayahPress.accessibilityHint}
       onAccessibilityAction={ayahPress.onAccessibilityAction}>
-      <GestureDetector gesture={ayahPress.gesture}>
-        <QvpPageView
-          ref={viewRef}
-          style={{ width: box.w, height: box.h }}
-          pageUri={pageUri}
-          wordsUri={wordsUri}
-          lettersUri={tajweed.lettersUri}
-          styles={tajweed.styles}
-          paperColor={colors.paperColor}
-          defaultInk={colors.defaultInk}
-          theme={colors.theme}
-          dress={dress}
-          fillHeight={fill.fillHeight}
-          lineSpacing={fill.fillHeight ? undefined : fill.lineSpacing}
-          zoomEnabled
-          onPageLoad={handleLoad}
-          onSwipe={handleSwipe}
-          // Bands and marks are page too: a short tap there toggles the bars.
-          onEmptyTap={onTap}
-          onWordTap={onTap}
-          onDecorationTap={onTap}
-          onDressChanged={onDressChanged ? (e) => onDressChanged(e.info) : undefined}
-          onLayout={handleLayout}
-          onZoomChanged={handleZoom}
-          // The engine's selection owns the long-press while on; the sheet needs it.
-          selectionEnabled={!opens}
-          highlights={bands}
-        />
-      </GestureDetector>
+      <View
+        testID={pageTapId(page, PAGE_TAP_PART.BODY)}
+        style={{ width: box.w, height: box.h }}
+        {...bodyTap}>
+        <GestureDetector gesture={ayahPress.gesture}>
+          <QvpPageView
+            ref={viewRef}
+            style={{ width: box.w, height: box.h }}
+            pageUri={pageUri}
+            wordsUri={wordsUri}
+            lettersUri={tajweed.lettersUri}
+            styles={tajweed.styles}
+            paperColor={colors.paperColor}
+            defaultInk={colors.defaultInk}
+            theme={colors.theme}
+            dress={dress}
+            fillHeight={fill.fillHeight}
+            lineSpacing={fill.fillHeight ? undefined : fill.lineSpacing}
+            zoomEnabled
+            onPageLoad={handleLoad}
+            onSwipe={handleSwipe}
+            onDressChanged={onDressChanged ? (e) => onDressChanged(e.info) : undefined}
+            onLayout={handleLayout}
+            onZoomChanged={handleZoom}
+            // The engine's selection owns the long-press while on; the sheet
+            // needs it.
+            selectionEnabled={!opens}
+            highlights={bands}
+          />
+        </GestureDetector>
+      </View>
+      {/* The marks take no touch: a tap on one lands on the body below. */}
       <EngineAyahMarks
         viewRef={viewRef}
         page={page}
@@ -252,7 +256,7 @@ const EnginePage = ({
       ) : (
         pageView
       )}
-      <EnginePageMarginTap part={ENGINE_MARGIN_TAP.FOOT} onTap={onTap}>
+      <EnginePageMarginTap page={page} part={PAGE_TAP_PART.FOOT} onTap={onTap}>
         <EnginePageHolder
           viewRef={viewRef}
           page={page}

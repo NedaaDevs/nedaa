@@ -5,7 +5,7 @@ import FullChrome, { FULL_CHROME_PART } from "@/components/quran/engine/chrome/F
 import { QuranTheme } from "@/enums/quran";
 import { TrayItem } from "@/enums/quranReader";
 import { renderWithTheme } from "@/test-helpers/theme";
-import { TAP_SETTLE_MS } from "@/utils/readerGestures";
+import { DOUBLE_TAP_GAP_MS, TAP_MAX_MS, TAP_SETTLE_MS } from "@/utils/readerGestures";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
@@ -42,13 +42,7 @@ const HIDE_MS = 4000;
 
 const wait = (ms: number) => act(() => jest.advanceTimersByTime(ms));
 
-const tap = async () => {
-  const page = screen.getByTestId(FULL_CHROME_PART.PAGE);
-  await fireEvent(page, "touchStart", { nativeEvent: { pageX: 0, pageY: 0, touches: [{}] } });
-  await wait(80);
-  await fireEvent(page, "touchEnd", { nativeEvent: { pageX: 0, pageY: 0, touches: [] } });
-  await fireEvent.press(screen.getByTestId(ENGINE_TAP));
-};
+const tap = () => fireEvent.press(screen.getByTestId(ENGINE_TAP));
 
 const renderChrome = async () => {
   await renderWithTheme(
@@ -64,6 +58,8 @@ const renderChrome = async () => {
   await wait(TAP_SETTLE_MS);
 };
 
+// Taps this far apart are two taps, not one double tap.
+const APART_MS = DOUBLE_TAP_GAP_MS + TAP_MAX_MS;
 const shown = () => screen.queryByTestId(FULL_CHROME_PART.TOP_BAR) !== null;
 
 beforeEach(() => jest.useFakeTimers());
@@ -86,8 +82,10 @@ describe("FullChrome with the slider held", () => {
     await fireEvent.press(screen.getByTestId("finger-lands"));
 
     // A tap hides the bars mid-hold; the next tap shows them again.
+    await wait(APART_MS);
     await tap();
     expect(shown()).toBe(false);
+    await wait(APART_MS);
     await tap();
     await wait(HIDE_MS);
 

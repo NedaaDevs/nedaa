@@ -18,7 +18,12 @@ import { renderWithTheme } from "@/test-helpers/theme";
 import { juzForPage } from "@/utils/juz";
 import { formatNumberToLocale } from "@/utils/number";
 import { localizedSurahName } from "@/utils/surahName";
-import { CHROME_HIDE_AFTER_MS, TAP_MAX_MS, TAP_SETTLE_MS } from "@/utils/readerGestures";
+import {
+  CHROME_HIDE_AFTER_MS,
+  DOUBLE_TAP_GAP_MS,
+  TAP_MAX_MS,
+  TAP_SETTLE_MS,
+} from "@/utils/readerGestures";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
@@ -103,19 +108,10 @@ const renderChrome = async (overrides: Overrides = {}) => {
   return view;
 };
 
-const touch = (kind: string, x = 100) =>
-  fireEvent(screen.getByTestId(FULL_CHROME_PART.PAGE), kind, {
-    nativeEvent: { pageX: x, pageY: 100, touches: kind === "touchEnd" ? [] : [{}] },
-  });
-
-/** One finger down and up on the page, then the engine's tap. */
-const tap = async ({ holdMs = 80, movedPt = 0 } = {}) => {
-  await touch("touchStart");
-  if (movedPt) await touch("touchMove", 100 + movedPt);
-  await wait(holdMs);
-  await touch("touchEnd", 100 + movedPt);
-  await fireEvent.press(screen.getByTestId(ENGINE_TAP));
-};
+/** A tap the page has judged short and still. */
+const tap = () => fireEvent.press(screen.getByTestId(ENGINE_TAP));
+// Taps this far apart are two taps, not one double tap.
+const APART_MS = DOUBLE_TAP_GAP_MS + TAP_MAX_MS;
 
 const shown = () => screen.queryByTestId(FULL_CHROME_PART.TOP_BAR) !== null;
 
@@ -200,7 +196,7 @@ describe("FullChrome foot", () => {
 });
 
 describe("FullChrome taps", () => {
-  it("shows the bars on a clean tap and hides them on the next", async () => {
+  it("shows the bars on a tap and hides them on the next", async () => {
     await renderChrome();
     expect(shown()).toBe(false);
 
@@ -208,22 +204,17 @@ describe("FullChrome taps", () => {
     expect(shown()).toBe(true);
     expect(screen.getByTestId(TRAY_PART.FRAME)).toBeTruthy();
 
+    await wait(APART_MS);
     await tap();
     expect(shown()).toBe(false);
   });
 
-  it("ignores a long press", async () => {
+  it("leaves the bars as they were after a double tap", async () => {
     await renderChrome();
 
-    await tap({ holdMs: TAP_MAX_MS });
-
-    expect(shown()).toBe(false);
-  });
-
-  it("ignores a touch that moved", async () => {
-    await renderChrome();
-
-    await tap({ movedPt: 12 });
+    await tap();
+    await wait(APART_MS - 1);
+    await tap();
 
     expect(shown()).toBe(false);
   });
@@ -236,18 +227,6 @@ describe("FullChrome taps", () => {
     await tap();
 
     expect(shown()).toBe(false);
-  });
-
-  it("decides a tap the engine reports before the finger lifts", async () => {
-    await renderChrome();
-
-    await touch("touchStart");
-    await wait(60);
-    await fireEvent.press(screen.getByTestId(ENGINE_TAP));
-    expect(shown()).toBe(false);
-    await touch("touchEnd");
-
-    expect(shown()).toBe(true);
   });
 });
 

@@ -1,16 +1,30 @@
-import { act, fireEvent, screen, userEvent, waitFor, within } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
+import { State } from "react-native-gesture-handler";
 
 import EnginePage from "@/components/quran/engine/EnginePage";
-import { ENGINE_MARGIN_TAP } from "@/components/quran/engine/EnginePageMarginTap";
+import { ayahPressId } from "@/components/quran/engine/sheet/useAyahPress";
+import { pageTapId } from "@/components/quran/engine/usePageTap";
+import { AYAH_PRESS_MS, ENGINE_BAND } from "@/constants/QuranEngine";
 import { PAGE_HEAD } from "@/components/quran/PageHeader";
 import { MushafVersion } from "@/enums/quran";
 import { EngineScheme, PageTone } from "@/enums/quranReader";
 import i18n from "@/localization/i18n";
+import { longPressPage } from "@/test-helpers/ayahPress";
+import {
+  droppedTapGesture,
+  gestureConfig,
+  tapGesture,
+  tapPagePart,
+  touchTap,
+  twoFingerTapGesture,
+} from "@/test-helpers/pageTap";
+import { getEnginePageIndex } from "@/test-helpers/engineAtlasMock";
 import { qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
 import { renderWithTheme } from "@/test-helpers/theme";
-import { TAP_MAX_MS } from "@/utils/readerGestures";
+import { PAGE_TAP_PART, TAP_MAX_MOVE_PT, TAP_MAX_MS } from "@/utils/readerGestures";
 import { readerDress } from "@/utils/engineDress";
 import { engineThemeFor } from "@/utils/engineTheme";
+import type { AyahRef } from "@/utils/mushafAddress";
 import { localizedSurahName } from "@/utils/surahName";
 
 jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers/qvpMock"));
@@ -29,13 +43,18 @@ jest.mock("@/components/quran/PageNumber", () => {
   };
 });
 
+// The ayah the reader's recitation is on; none unless a row sets one.
+let mockRecited: AyahRef | null = null;
+jest.mock("@/hooks/useRecitation", () => ({ useRecitation: () => mockRecited }));
+
 const SET = { id: 3, list: [], count: 0 } as never;
 const colors = engineThemeFor({ tone: PageTone.NEDAA, scheme: EngineScheme.LIGHT });
 
-const renderPage = (page: number, onTap?: () => void) =>
+const renderPage = (page: number, onTap?: () => void, renderPress?: () => null) =>
   renderWithTheme(
     <EnginePage
       onTap={onTap}
+      renderPress={renderPress}
       page={page}
       pageUri={`file:///doc/quran/engine/v0.7.0/${String(page).padStart(3, "0")}.qvp`}
       wordsUri={`file:///doc/quran/engine/v0.7.0/${String(page).padStart(3, "0")}.words.json`}
@@ -50,46 +69,186 @@ const renderPage = (page: number, onTap?: () => void) =>
     />
   );
 
-beforeEach(resetQvpApi);
+beforeEach(() => {
+  resetQvpApi();
+  mockRecited = null;
+});
 
 describe("EnginePage", () => {
-  it.each(Object.values(ENGINE_MARGIN_TAP))(
-    "passes a tap on the %s, which the engine does not draw, to the reader",
+  it.each(Object.values(PAGE_TAP_PART))(
+    "hands a tap on the %s to the reader as the finger lifts",
     async (part) => {
       const onTap = jest.fn();
       await renderPage(50, onTap);
-      await fireEvent.press(screen.getByTestId(part));
+      await tapPagePart(50, part);
       expect(onTap).toHaveBeenCalledTimes(1);
     }
   );
 
-  it("passes a tap on a surah frame or an ayah end mark to the reader", async () => {
+  // The head and the page number take the gesture handler's tap; the body
+  // reads raw touches, as the engine's recognizers beat any handler there.
+  const MARGINS = [PAGE_TAP_PART.HEAD, PAGE_TAP_PART.FOOT];
+  const body = pageTapId(50, PAGE_TAP_PART.BODY);
+
+  it("hands a body tap to the reader while the recitation's band shows", async () => {
+    mockRecited = getEnginePageIndex().firstAyahOn(50);
     const onTap = jest.fn();
     await renderPage(50, onTap);
-    await act(() => screen.getByTestId("qvp-page-view").props.onDecorationTap({}));
+    const bands = screen.getByTestId("qvp-page-view").props.highlights;
+    expect(bands).toEqual([expect.objectContaining({ id: ENGINE_BAND.RECITATION })]);
+    await touchTap(body);
     expect(onTap).toHaveBeenCalledTimes(1);
+  });
+
+  it("hands a tap on the body to the reader once, with no gesture handler tap", async () => {
+    const onTap = jest.fn();
+    await renderPage(50, onTap);
+    expect(() => gestureConfig(body)).toThrow();
+    await touchTap(body);
+    expect(onTap).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes no tap on the body from a finger that slides: a drag, swipe or pan", async () => {
+    const onTap = jest.fn();
+    await renderPage(50, onTap);
+    await touchTap(body, { movedPt: TAP_MAX_MOVE_PT });
+    expect(onTap).not.toHaveBeenCalled();
+    await touchTap(body);
+    expect(onTap).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes no tap on the body from a finger held for the tap time", async () => {
+    const onTap = jest.fn();
+    await renderPage(50, onTap);
+    await touchTap(body, { heldMs: TAP_MAX_MS });
+    expect(onTap).not.toHaveBeenCalled();
+  });
+
+  it("times a body tap by its events, not by a busy JS thread", async () => {
+    const onTap = jest.fn();
+    let clock = 0;
+    const jsClock = jest.spyOn(Date, "now").mockImplementation(() => (clock += TAP_MAX_MS));
+    await renderPage(50, onTap);
+    await touchTap(body);
+    jsClock.mockRestore();
+    expect(onTap).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes no tap on the body from two fingers: a pinch", async () => {
+    const onTap = jest.fn();
+    await renderPage(50, onTap);
+    await touchTap(body, { fingers: 2 });
+    expect(onTap).not.toHaveBeenCalled();
+    await touchTap(body);
+    expect(onTap).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes no tap on the body from a touch the system cancels", async () => {
+    const onTap = jest.fn();
+    await renderPage(50, onTap);
+    const view = screen.getByTestId(body);
+    await act(() => {
+      fireEvent(view, "touchStart", { nativeEvent: { pageX: 0, pageY: 0, touches: [{}] } });
+      fireEvent(view, "touchCancel", { nativeEvent: { pageX: 0, pageY: 0, touches: [] } });
+      fireEvent(view, "touchEnd", { nativeEvent: { pageX: 0, pageY: 0, touches: [] } });
+    });
+    expect(onTap).not.toHaveBeenCalled();
+  });
+
+  it("takes no tap on the body without a reader", async () => {
+    await renderPage(50);
+    expect(screen.getByTestId(body).props.onTouchEnd).toBeUndefined();
+  });
+
+  const DROPPED = [
+    ["fails", State.FAILED],
+    ["is cancelled", State.CANCELLED],
+  ] as const;
+  const MARGIN_DROPS = MARGINS.flatMap((part) =>
+    DROPPED.map(([how, end]) => [part, how, end] as const)
+  );
+
+  it.each(MARGIN_DROPS)("takes no tap on the %s from a touch that %s", async (part, _how, end) => {
+    const onTap = jest.fn();
+    await renderPage(50, onTap);
+    await droppedTapGesture(pageTapId(50, part), end);
+    expect(onTap).not.toHaveBeenCalled();
+    // The next touch is a tap again.
+    await tapGesture(pageTapId(50, part));
+    expect(onTap).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes no tap from the engine, which waits out its own double tap", async () => {
+    await renderPage(50, jest.fn());
+    const view = screen.getByTestId("qvp-page-view");
+    expect(view.props.onEmptyTap).toBeUndefined();
+    expect(view.props.onWordTap).toBeUndefined();
+    expect(view.props.onDecorationTap).toBeUndefined();
+  });
+
+  it.each(MARGINS)("counts only a short, still touch on the %s as a tap", async (part) => {
+    await renderPage(50, jest.fn());
+    expect(gestureConfig(pageTapId(50, part))).toMatchObject({
+      enabled: true,
+      // The handler keeps the native names of maxDuration and maxDistance.
+      maxDurationMs: TAP_MAX_MS,
+      maxDist: TAP_MAX_MOVE_PT,
+    });
+  });
+
+  it.each(MARGINS)("takes no tap on the %s from a touch of two fingers", async (part) => {
+    const onTap = jest.fn();
+    await renderPage(50, onTap);
+    await twoFingerTapGesture(pageTapId(50, part));
+    expect(onTap).not.toHaveBeenCalled();
+    // The next touch of one finger is a tap again.
+    await tapGesture(pageTapId(50, part));
+    expect(onTap).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes a touch held for the press time as a press, and a short one as a tap", async () => {
+    const onTap = jest.fn();
+    await renderPage(50, onTap, () => null);
+    // The handlers time the touch natively; their limits decide which one ends.
+    const HELD_MS = AYAH_PRESS_MS;
+    const SHORT_MS = 200;
+    expect(gestureConfig(ayahPressId(50))).toMatchObject({ minDurationMs: HELD_MS });
+    expect(HELD_MS).toBeGreaterThan(TAP_MAX_MS);
+    expect(SHORT_MS).toBeLessThanOrEqual(TAP_MAX_MS);
+    expect(SHORT_MS).toBeLessThan(HELD_MS);
+
+    await longPressPage(50);
+    expect(qvpApi.hitTestView).toHaveBeenCalledTimes(1);
+    expect(onTap).not.toHaveBeenCalled();
+
+    await touchTap(body);
+    expect(onTap).toHaveBeenCalledTimes(1);
+    expect(qvpApi.hitTestView).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(MARGINS)("takes no tap on the %s without a reader", async (part) => {
+    await renderPage(50);
+    expect(gestureConfig(pageTapId(50, part))).toMatchObject({ enabled: false });
+  });
+
+  // The engine fits the page back on its own double tap when no handler
+  // takes it; a gesture handler's would cancel the second tap's touches.
+  it("leaves a double tap to the engine", async () => {
+    await renderPage(50, jest.fn());
+    const view = screen.getByTestId("qvp-page-view", { includeHiddenElements: true });
+    expect(view.props.onDoubleTap).toBeUndefined();
   });
 
   it("adds nothing for a screen reader around the head and the page number", async () => {
     await renderPage(50, jest.fn());
-    for (const part of Object.values(ENGINE_MARGIN_TAP)) {
-      const margin = screen.getByTestId(part);
+    for (const part of [PAGE_TAP_PART.HEAD, PAGE_TAP_PART.FOOT]) {
+      const margin = screen.getByTestId(pageTapId(50, part));
       expect(margin).toHaveProp("accessible", false);
       // Android would still make it a focus stop for TalkBack and keys.
       expect(margin).toHaveProp("focusable", false);
       expect(margin.props.accessibilityRole).toBeUndefined();
     }
   });
-
-  it.each(Object.values(ENGINE_MARGIN_TAP))(
-    "passes no tap from a long hold on the %s",
-    async (part) => {
-      const onTap = jest.fn();
-      await renderPage(50, onTap);
-      await userEvent.longPress(screen.getByTestId(part), { duration: TAP_MAX_MS + 50 });
-      expect(onTap).not.toHaveBeenCalled();
-    }
-  );
 
   it("draws the page with its data, colours and dress", async () => {
     await renderPage(2);

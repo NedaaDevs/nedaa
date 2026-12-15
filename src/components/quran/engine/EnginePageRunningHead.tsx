@@ -1,8 +1,7 @@
 import { View } from "react-native";
 
-import EnginePageMarginTap, {
-  ENGINE_MARGIN_TAP,
-} from "@/components/quran/engine/EnginePageMarginTap";
+import EnginePageMarginTap from "@/components/quran/engine/EnginePageMarginTap";
+import { PAGE_TAP_PART } from "@/utils/readerGestures";
 import PageHeader from "@/components/quran/PageHeader";
 import type { MushafVersion, QuranThemeType } from "@/enums/quran";
 import { PageHeadForm } from "@/enums/quranReader";
@@ -27,7 +26,7 @@ const EnginePageRunningHead = ({
   width,
   onTap,
 }: EnginePageRunningHeadProps) => (
-  <EnginePageMarginTap part={ENGINE_MARGIN_TAP.HEAD} onTap={onTap}>
+  <EnginePageMarginTap page={page} part={PAGE_TAP_PART.HEAD} onTap={onTap}>
     <View style={{ width }}>
       <PageHeader
         form={PageHeadForm.LINE}

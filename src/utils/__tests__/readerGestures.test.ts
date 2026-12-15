@@ -1,32 +1,12 @@
-import { createTapWatch, isCleanTap, shouldAutoHide } from "@/utils/readerGestures";
-
-const clean = { movedPt: 0, durationMs: 100, msSinceSettle: 1000 };
-
-describe("isCleanTap", () => {
-  it("takes a short, still tap well after the page settled", () => {
-    expect(isCleanTap(clean)).toBe(true);
-  });
-
-  it("allows movement just under 10 pt and refuses 10 pt", () => {
-    expect(isCleanTap({ ...clean, movedPt: 9.9 })).toBe(true);
-    expect(isCleanTap({ ...clean, movedPt: 10 })).toBe(false);
-  });
-
-  it("allows 249 ms and refuses 250 ms", () => {
-    expect(isCleanTap({ ...clean, durationMs: 249 })).toBe(true);
-    expect(isCleanTap({ ...clean, durationMs: 250 })).toBe(false);
-  });
-
-  it("refuses 299 ms after a page settles and allows 300 ms", () => {
-    expect(isCleanTap({ ...clean, msSinceSettle: 299 })).toBe(false);
-    expect(isCleanTap({ ...clean, msSinceSettle: 300 })).toBe(true);
-  });
-
-  it("never takes a long-press, however still", () => {
-    expect(isCleanTap({ ...clean, durationMs: 500 })).toBe(false);
-    expect(isCleanTap({ ...clean, durationMs: 2000 })).toBe(false);
-  });
-});
+import {
+  createTapGate,
+  createTouchTap,
+  DOUBLE_TAP_GAP_MS,
+  shouldAutoHide,
+  TAP_MAX_MOVE_PT,
+  TAP_MAX_MS,
+  TAP_SETTLE_MS,
+} from "@/utils/readerGestures";
 
 const free = {
   sheetOpen: false,
@@ -52,133 +32,150 @@ describe("shouldAutoHide", () => {
   });
 });
 
-describe("createTapWatch", () => {
-  const SETTLED = 1000;
-
-  const watchAt = () => {
-    let now = 0;
-    const watch = createTapWatch(() => now);
-    watch.settle();
-    now = SETTLED;
-    return { watch, tick: (ms: number) => (now += ms) };
+describe("createTapGate", () => {
+  const START = 10_000;
+  const setup = () => {
+    let clockMs = START;
+    const gate = createTapGate(() => clockMs);
+    return { gate, at: (ms: number) => (clockMs = START + ms) };
   };
+  // The second tap of a double tap lands this long after the first.
+  const DOUBLE = DOUBLE_TAP_GAP_MS + TAP_MAX_MS;
 
-  it("calls a short, still touch a clean tap", () => {
-    const { watch, tick } = watchAt();
-    watch.down(10, 10, 1);
-    tick(80);
-    watch.up(12, 11);
-
-    expect(watch.tap()).toBe(true);
+  it("lets the first tap through", () => {
+    const { gate } = setup();
+    expect(gate.admit()).toBe(true);
   });
 
-  it("refuses a touch that wandered away and back", () => {
-    const { watch, tick } = watchAt();
-    watch.down(10, 10, 1);
-    watch.move(40, 10, 1);
-    tick(80);
-    watch.up(10, 10);
-
-    expect(watch.tap()).toBe(false);
+  it("undoes the first tap's toggle with the second tap of a double tap", () => {
+    const { gate, at } = setup();
+    gate.admit();
+    at(DOUBLE - 1);
+    expect(gate.admit()).toBe(true);
   });
 
-  it("refuses a touch of two fingers", () => {
-    const { watch, tick } = watchAt();
-    watch.down(10, 10, 2);
-    tick(80);
-    watch.up(10, 10);
-
-    expect(watch.tap()).toBe(false);
+  it("lets a tap through once the double-tap gap is over", () => {
+    const { gate, at } = setup();
+    gate.admit();
+    at(DOUBLE);
+    expect(gate.admit()).toBe(true);
   });
 
-  it("refuses a long press", () => {
-    const { watch, tick } = watchAt();
-    watch.down(10, 10, 1);
-    tick(250);
-    watch.up(10, 10);
-
-    expect(watch.tap()).toBe(false);
+  it("takes a third quick tap as a new tap", () => {
+    const { gate, at } = setup();
+    gate.admit();
+    at(DOUBLE - 2);
+    gate.admit();
+    at(DOUBLE - 1);
+    expect(gate.admit()).toBe(true);
+    // Its own second tap then undoes it.
+    at(DOUBLE);
+    expect(gate.admit()).toBe(true);
   });
 
-  it("refuses a tap just after a page settled", () => {
-    let now = 0;
-    const watch = createTapWatch(() => now);
-    watch.settle();
-    now = 299;
-    watch.down(10, 10, 1);
-    watch.up(10, 10);
-
-    expect(watch.tap()).toBe(false);
+  it("leaves the bars alone on a double tap while a page turn settles", () => {
+    const { gate, at } = setup();
+    gate.settle();
+    expect(gate.admit()).toBe(false);
+    at(DOUBLE - 1);
+    expect(gate.admit()).toBe(false);
   });
 
-  it("holds a tap reported before the finger lifts and decides it on lift", () => {
-    const { watch, tick } = watchAt();
-    watch.down(10, 10, 1);
-
-    expect(watch.tap()).toBeUndefined();
-    tick(80);
-    expect(watch.up(10, 10)).toBe(true);
+  it("holds back a tap while a page turn settles", () => {
+    const { gate, at } = setup();
+    gate.settle();
+    at(TAP_SETTLE_MS - 1);
+    expect(gate.admit()).toBe(false);
   });
 
-  it("decides nothing on a lift with no tap waiting", () => {
-    const { watch } = watchAt();
-    watch.down(10, 10, 1);
+  it("lets a tap through once the page has settled", () => {
+    const { gate, at } = setup();
+    gate.settle();
+    at(TAP_SETTLE_MS);
+    expect(gate.admit()).toBe(true);
+  });
+});
 
-    expect(watch.up(10, 10)).toBeUndefined();
+describe("createTouchTap", () => {
+  // Times come from the touch events, stamped by the platform.
+  const AT = 1_000;
+
+  it("takes a short, still finger as a tap", () => {
+    const tap = createTouchTap();
+    tap.down(0, 0, 1, AT);
+    expect(tap.up(0, 0, 0, AT + TAP_MAX_MS - 1)).toBe(true);
   });
 
-  it("forgets a cancelled touch", () => {
-    const { watch } = watchAt();
-    watch.down(10, 10, 1);
-    watch.tap();
-    watch.cancel();
-
-    expect(watch.up(10, 10)).toBeUndefined();
-    expect(watch.tap()).toBe(false);
+  it("takes a finger held for the tap time as no tap: a long press", () => {
+    const tap = createTouchTap();
+    tap.down(0, 0, 1, AT);
+    expect(tap.up(0, 0, 0, AT + TAP_MAX_MS)).toBe(false);
   });
 
-  it("decides each touch once, so a second report of it does nothing", () => {
-    const { watch, tick } = watchAt();
-    watch.down(10, 10, 1);
-    tick(80);
-    watch.up(10, 10);
-
-    expect(watch.tap()).toBe(true);
-    expect(watch.tap()).toBe(false);
+  it("times the touch by its events, not by when JS reads them", () => {
+    const clock = jest.fn(() => 0);
+    const tap = createTouchTap(clock);
+    tap.down(0, 0, 1, AT);
+    clock.mockReturnValue(10_000);
+    expect(tap.up(0, 0, 0, AT + 1)).toBe(true);
   });
 
-  it("decides a tap held for the lift once", () => {
-    const { watch, tick } = watchAt();
-    watch.down(10, 10, 1);
-    watch.tap();
-    tick(80);
-    expect(watch.up(10, 10)).toBe(true);
+  // A stamp that is zero, missing or negative reads the JS clock at both ends,
+  // so a hold stays a hold.
+  it.each([
+    ["zero", 0, 0],
+    ["missing", Number.NaN, Number.NaN],
+    ["missing on the lift", AT, Number.NaN],
+    ["negative on the touch", -1, AT],
+  ])("times a %s stamp by the JS clock", (_case, downAt, upAt) => {
+    const clock = jest.fn(() => 0);
+    const short = createTouchTap(clock);
+    short.down(0, 0, 1, downAt);
+    clock.mockReturnValue(TAP_MAX_MS - 1);
+    expect(short.up(0, 0, 0, upAt)).toBe(true);
 
-    expect(watch.tap()).toBe(false);
+    clock.mockReturnValue(0);
+    const hold = createTouchTap(clock);
+    hold.down(0, 0, 1, downAt);
+    clock.mockReturnValue(TAP_MAX_MS);
+    expect(hold.up(0, 0, 0, upAt)).toBe(false);
   });
 
-  it("takes no tap that came with no touch", () => {
-    const { watch } = watchAt();
-    expect(watch.tap()).toBe(false);
+  it("takes a finger that slid the tap distance as no tap, even back home", () => {
+    const tap = createTouchTap();
+    tap.down(0, 0, 1, AT);
+    tap.move(TAP_MAX_MOVE_PT, 0);
+    tap.move(0, 0);
+    expect(tap.up(0, 0, 0, AT)).toBe(false);
   });
 
-  it("refuses a touch that grows a second finger", () => {
-    const { watch, tick } = watchAt();
-    watch.down(10, 10, 1);
-    watch.move(10, 10, 2);
-    tick(80);
-    watch.up(10, 10);
-
-    expect(watch.tap()).toBe(false);
+  it("takes a lift the tap distance away as no tap: a flick", () => {
+    const tap = createTouchTap();
+    tap.down(0, 0, 1, AT);
+    expect(tap.up(0, TAP_MAX_MOVE_PT, 0, AT)).toBe(false);
   });
 
-  it("refuses on lift a held tap that wandered", () => {
-    const { watch, tick } = watchAt();
-    watch.down(10, 10, 1);
-    watch.tap();
-    watch.move(40, 10, 1);
-    tick(80);
+  it("takes two fingers as no tap, and judges only the last lift", () => {
+    const tap = createTouchTap();
+    tap.down(0, 0, 1, AT);
+    tap.down(0, 0, 2, AT);
+    expect(tap.up(0, 0, 1, AT)).toBeUndefined();
+    expect(tap.up(0, 0, 0, AT)).toBe(false);
+  });
 
-    expect(watch.up(10, 10)).toBe(false);
+  it("takes two fingers that lift together as no tap", () => {
+    const tap = createTouchTap();
+    tap.down(0, 0, 1, AT);
+    tap.down(0, 0, 2, AT);
+    expect(tap.up(0, 0, 0, AT)).toBe(false);
+  });
+
+  it("takes a cancelled touch as no tap; the next touch is a tap again", () => {
+    const tap = createTouchTap();
+    tap.down(0, 0, 1, AT);
+    tap.cancel();
+    expect(tap.up(0, 0, 0, AT)).toBe(false);
+    tap.down(0, 0, 1, AT);
+    expect(tap.up(0, 0, 0, AT)).toBe(true);
   });
 });
