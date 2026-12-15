@@ -127,3 +127,23 @@ export const ReciterHandoff = {
 } as const;
 // eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
 export type ReciterHandoff = (typeof ReciterHandoff)[keyof typeof ReciterHandoff];
+
+// Where the recited ayah sits against the pages in view.
+export const RecitedPlace = {
+  NONE: "none",
+  SHOWN: "shown",
+  ELSEWHERE: "elsewhere",
+} as const;
+// eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
+export type RecitedPlace = (typeof RecitedPlace)[keyof typeof RecitedPlace];
+
+// The state of the reader's surah download, as its row shows it.
+export const ReaderSurahDownload = {
+  NONE: "none",
+  DOWNLOADING: "downloading",
+  DONE: "done",
+  FAILED: "failed",
+  OFFLINE: "offline",
+} as const;
+// eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
+export type ReaderSurahDownload = (typeof ReaderSurahDownload)[keyof typeof ReaderSurahDownload];

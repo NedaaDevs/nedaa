@@ -438,13 +438,25 @@ const QuranScreen = () => {
                 [TrayItem.INDEX]: () => libraryRef.current?.open(QURAN_LIBRARY_TAB.INDEX),
                 [TrayItem.SETTINGS]: () => setShowEngineSettings(true),
               },
-              player: (host) => (
+              player: (host, reader) => (
                 <AudioPlayer
                   ref={playerRef}
                   placement={AUDIO_PLAYER_PLACEMENT.TRAY}
                   hides={AUDIO_HIDES_IN_READER}
                   section={
-                    <ReaderListeningSection onReciter={() => reciterChoiceRef.current?.choose()} />
+                    <ReaderListeningSection
+                      onReciter={() => reciterChoiceRef.current?.choose()}
+                      // The sheet steps aside so the page it turns to shows.
+                      reader={
+                        reader && {
+                          ...reader,
+                          locate: () => {
+                            playerRef.current?.close();
+                            reader.locate();
+                          },
+                        }
+                      }
+                    />
                   }
                   {...host}
                 />

@@ -1,5 +1,6 @@
 import { act, renderHook } from "@testing-library/react-native";
 
+import { RecitedPlace } from "@/enums/quranReader";
 import { useRecitationFollow } from "@/hooks/useRecitationFollow";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { playState } from "@/test-helpers/quranRecitation";
@@ -138,7 +139,7 @@ const mount = async ({ page = 2, spread = false, enabled = true }: Mount) => {
           turnsPages: turning,
         });
       }),
-    back: () => act(async () => hook.result.current.back()),
+    locate: () => act(async () => hook.result.current.locate()),
     // The queue arrives in the same render as a page the reader jumped to.
     installOnJump: (fromAyah: number, next: number) =>
       act(async () => {
@@ -237,6 +238,8 @@ type Case = {
   away: boolean;
   // Turns the replaced handler was asked for, where a case replaces it.
   stale?: number[];
+  // Where the recited ayah sits against the pages in view, once the case ends.
+  place?: RecitedPlace;
 };
 
 const CASES: Case[] = [
@@ -401,10 +404,67 @@ const CASES: Case[] = [
       await s.play(3);
       await s.turn(4);
       await s.reach(6);
-      await s.back();
+      await s.locate();
     },
     follows: [3],
     away: false,
+  },
+  {
+    name: "goes to the recited page and keeps following it while pages turn",
+    run: async (s) => {
+      await s.play(3);
+      await s.turn(4);
+      await s.reach(6);
+      await s.locate();
+      await s.land();
+      await s.reach(17);
+    },
+    follows: [3, 4],
+    away: false,
+    place: RecitedPlace.ELSEWHERE,
+  },
+  {
+    name: "turns once to the recited page while the reader keeps pages still",
+    run: async (s) => {
+      await s.turnPages(false);
+      await s.play(6);
+      await s.locate();
+      await s.land();
+      await s.reach(17);
+    },
+    follows: [3],
+    away: false,
+    place: RecitedPlace.ELSEWHERE,
+  },
+  {
+    name: "turns once to the recited page in a view without the band",
+    mount: { page: 4, enabled: false },
+    run: async (s) => {
+      await s.play(6);
+      await s.locate();
+      await s.land();
+      await s.reach(17);
+    },
+    follows: [3],
+    away: false,
+    place: RecitedPlace.ELSEWHERE,
+  },
+  {
+    name: "holds still when the recited page is already in view",
+    run: async (s) => {
+      await s.play(3);
+      await s.locate();
+    },
+    follows: [],
+    away: false,
+    place: RecitedPlace.SHOWN,
+  },
+  {
+    name: "has no recited place while nothing plays",
+    run: async (s) => s.locate(),
+    follows: [],
+    away: false,
+    place: RecitedPlace.NONE,
   },
   {
     name: "follows again when the reader turns back onto the recited page",
@@ -505,7 +565,7 @@ const CASES: Case[] = [
       await s.play(3);
       await s.turn(4);
       await s.rerender();
-      await s.back();
+      await s.locate();
     },
     follows: [2],
     away: false,
@@ -693,11 +753,29 @@ beforeEach(() => {
 });
 
 describe("useRecitationFollow", () => {
-  it.each(CASES)("$name", async ({ mount: options = {}, run, follows, away, stale }) => {
+  it.each(CASES)("$name", async ({ mount: options = {}, run, follows, away, stale, place }) => {
     const { hook, calls, stale: staleCalls, steps } = await mount(options);
     await run(steps);
     expect(calls).toEqual(follows);
     expect(hook.result.current.away).toBe(away);
     if (stale) expect(staleCalls).toEqual(stale);
+    if (place) expect(hook.result.current.place).toBe(place);
+  });
+
+  it.each([
+    ["turn with the recitation", true],
+    ["keep still", false],
+  ])("holds a locate while an ayah's sheet is open, where pages %s", async (_, turning) => {
+    const { calls, steps } = await mount({});
+    await steps.turnPages(turning);
+    await steps.play(3);
+    await steps.turn(4);
+    await steps.reach(6);
+    await steps.sheet(true);
+    await steps.locate();
+    expect(calls).toEqual([]);
+
+    await steps.sheet(false);
+    expect(calls).toEqual([3]);
   });
 });

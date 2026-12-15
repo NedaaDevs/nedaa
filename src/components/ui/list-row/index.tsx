@@ -118,6 +118,8 @@ type Props = BaseProps &
         disabled?: boolean;
         /** Whether the choice the row opens in place shows; unset otherwise. */
         expanded?: boolean;
+        /** Work the row started is under way; screen readers say so. */
+        busy?: boolean;
         /** The row's view, so a sheet it opens can hand focus back to it. */
         ref?: Ref<ViewInstance>;
         /** The row's first layout, where a focus waits for its native view. */
@@ -144,6 +146,7 @@ type Props = BaseProps &
         linkLabel?: never;
         disabled?: never;
         expanded?: never;
+        busy?: never;
         ref?: never;
         onLayout?: never;
         testID?: never;
@@ -178,6 +181,7 @@ export const ListRow = ({
   onPress,
   disabled,
   expanded,
+  busy,
   ref,
   onLayout,
   testID,
@@ -247,7 +251,11 @@ export const ListRow = ({
       testID={testID}
       onPress={onPress}
       disabled={disabled}
-      accessibilityState={expanded === undefined ? undefined : { expanded }}
+      accessibilityState={
+        expanded === undefined && !busy
+          ? undefined
+          : { ...(expanded === undefined ? {} : { expanded }), ...(busy ? { busy } : {}) }
+      }
       accessibilityRole={linkLabel ? "link" : undefined}
       accessibilityLabel={
         linkLabel ??

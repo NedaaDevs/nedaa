@@ -7,6 +7,7 @@ import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-han
 import EngineReader from "@/components/quran/engine/EngineReader";
 import { ENGINE_SLIDER } from "@/components/quran/engine/chrome/EnginePageSlider";
 import { FULL_CHROME_PART } from "@/components/quran/engine/chrome/FullChrome";
+import type { ReaderListening } from "@/components/quran/engine/chrome/ReaderListeningSection";
 import { SIMPLE_CHROME_PART } from "@/components/quran/engine/chrome/SimpleChrome";
 import { ENGINE_PAGE_SIZE_CHOICE } from "@/components/quran/engine/EnginePageSizeChoice";
 import {
@@ -21,7 +22,7 @@ import {
   ReaderViewMode,
   type QuranThemeType,
 } from "@/enums/quran";
-import { EnginePageSize, PageTone, ReaderView } from "@/enums/quranReader";
+import { EnginePageSize, PageTone, ReaderView, RecitedPlace } from "@/enums/quranReader";
 import { NIGHT_PAPER } from "@/utils/engineTheme";
 import { formatNumberToLocale } from "@/utils/number";
 import { localizedSurahName } from "@/utils/surahName";
@@ -286,6 +287,39 @@ describe("EngineReader", () => {
     </EngineReader>
   );
 
+  // What the body hands the player's rows, as the last render left it.
+  const handed: { current: ReaderListening | null } = { current: null };
+  const listeningReaderAt = (page: number) => (
+    <EngineReader
+      enabled
+      currentPage={page}
+      version={MushafVersion.V4}
+      fontSize={24}
+      legacyInstalled
+      onPageChange={onPageChange}
+      onTap={onTap}
+      chrome={{
+        onBack: jest.fn(),
+        tray: {},
+        player: (host, reader) => {
+          handed.current = reader ?? null;
+          return host.children({ bar: null, shows: false });
+        },
+      }}>
+      <Text>{"today's reader"}</Text>
+    </EngineReader>
+  );
+  const recitePage9 = async () => {
+    const recited = getEnginePageIndex().firstAyahOn(9);
+    if (!recited) throw new Error("The fixture prints no ayah on page 9");
+    await act(async () =>
+      useQuranAudioStore.setState(
+        playState({ surah: recited.surah, fromAyah: recited.ayah, toAyah: recited.ayah + 5 })
+      )
+    );
+    return { recited, stored: storedPageFor(getEnginePageIndex(), 9, MushafVersion.V4) };
+  };
+
   afterEach(() => {
     jest.restoreAllMocks();
   });
@@ -505,6 +539,46 @@ describe("EngineReader", () => {
     await act(async () => useQuranAudioStore.getState().resetPlayback());
   });
 
+  it("hands the player's rows the page's surah while nothing is recited", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    await renderLaidOut(listeningReaderAt(7));
+    const first = getEnginePageIndex().firstAyahOn(7);
+    expect(handed.current?.place).toBe(RecitedPlace.NONE);
+    expect(handed.current?.surah).toBe(first?.surah);
+  });
+
+  it("turns once to the recited page from the player while pages keep still", async () => {
+    useQuranReaderStore.setState({ followPages: false });
+    mockState.status = DownloadStatus.COMPLETE;
+    await renderLaidOut(listeningReaderAt(7));
+    onPageChange.mockClear();
+    const { recited, stored } = await recitePage9();
+    expect(onPageChange).not.toHaveBeenCalled();
+    expect(handed.current?.place).toBe(RecitedPlace.ELSEWHERE);
+    expect(handed.current?.surah).toBe(recited.surah);
+
+    await act(async () => handed.current?.locate());
+    expect(onPageChange).toHaveBeenLastCalledWith(stored);
+    await screen.rerender(listeningReaderAt(stored));
+    expect(handed.current?.place).toBe(RecitedPlace.SHOWN);
+    await act(async () => useQuranAudioStore.getState().resetPlayback());
+  });
+
+  it("turns the text page to the recited page from the player", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    useQuranStore.setState({ readerMode: ReaderViewMode.TEXT });
+    await renderLaidOut(listeningReaderAt(7));
+    onPageChange.mockClear();
+    const { stored } = await recitePage9();
+    expect(onPageChange).not.toHaveBeenCalled();
+
+    await act(async () => handed.current?.locate());
+    expect(onPageChange).toHaveBeenLastCalledWith(stored);
+    await screen.rerender(listeningReaderAt(stored));
+    expect(screen.getByText(`text ${stored}`)).toBeTruthy();
+    await act(async () => useQuranAudioStore.getState().resetPlayback());
+  });
+
   it("keeps the page still while the reader keeps pages from turning", async () => {
     useQuranReaderStore.setState({ followPages: false });
     await openChrome();
@@ -610,6 +684,10 @@ describe("EngineReader", () => {
       await screen.findByRole("button", { name: i18n.t("quran.listen.playAyah") })
     ).toBeOnTheScreen();
     expect(onAyahSheetChange).toHaveBeenLastCalledWith(true);
+
+    // A reader that leaves with the sheet open holds no hand-off back.
+    await screen.unmount();
+    expect(onAyahSheetChange).toHaveBeenLastCalledWith(false);
   });
 
   it("holds the follow's turn while an ayah's sheet is open on the page", async () => {

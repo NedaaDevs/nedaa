@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { VStack } from "@/components/ui/vstack";
 import type { AudioPlayerHost, AudioPlayerSlot } from "@/components/audio/AudioPlayer";
 
+import type { ReaderListening } from "@/components/quran/engine/chrome/ReaderListeningSection";
 import TopBar from "@/components/quran/engine/chrome/TopBar";
 import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
 import Tray, { TRAY_ORDER, type TrayActions } from "@/components/quran/engine/chrome/Tray";
@@ -35,7 +36,7 @@ export type ChromeActions = {
   onSearch?: () => void;
   tray: TrayActions;
   /** The recitation's player, drawn around the bars; its row tops the tray. */
-  player?: (host: AudioPlayerHost) => ReactNode;
+  player?: (host: AudioPlayerHost, reader?: ReaderListening) => ReactNode;
   /** Opens the player's sheet; false while no player row shows. */
   openPlayer?: () => boolean;
   /** Keeps the bars up while the screen hands one of its sheets to the next. */

@@ -1408,6 +1408,19 @@ const ONE_RENDERER: readonly Rule[] = [
       text: "const name = quranReciterRegistry.localizedName(reciter, i18n.language);",
     },
   },
+  // The engine reader's surah download goes through one hook, which keeps
+  // it past the sheet's closing and decides when it failed.
+  {
+    concept: "the engine reader's surah download",
+    shows: /\bdownloadSurah\(|\buseReaderSurahDownload\(/,
+    within: /^components\/quran\/engine\//,
+    drawsWith: /\buseReaderSurahDownload\(/,
+    home: "hooks/useReaderSurahDownload.ts",
+    fails: {
+      path: "components/quran/engine/chrome/Fixture.tsx",
+      text: "void quranAudioDownload.downloadSurah(recitation, surah, ayahCount, baseUrl);",
+    },
+  },
 ];
 
 const FILES: readonly Source[] = sources(SRC).map((path) => ({
