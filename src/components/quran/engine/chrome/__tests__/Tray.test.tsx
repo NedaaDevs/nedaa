@@ -21,6 +21,7 @@ const ALL_ACTIONS = {
   [TrayItem.SETTINGS]: jest.fn(),
   [TrayItem.INDEX]: jest.fn(),
   [TrayItem.LISTEN]: jest.fn(),
+  [TrayItem.HIDE]: jest.fn(),
 };
 
 type Overrides = Partial<Parameters<typeof Tray>[0]>;
@@ -63,14 +64,41 @@ const buttonNames = () =>
     .map((b) => b.props.accessibilityLabel);
 
 describe("Tray", () => {
-  it("shows Index, Settings, then Listen", async () => {
+  it("shows Index, Listen, Hide ayahs, then Settings", async () => {
     await renderTray();
 
     expect(buttonNames()).toEqual([
       i18n.t("quran.library.index"),
-      i18n.t("settings.title"),
       i18n.t("quran.ayahSheet.listen"),
+      i18n.t("quran.hideAyahs.title"),
+      i18n.t("settings.title"),
     ]);
+  });
+
+  it("puts a mode's row in the slider's place", async () => {
+    await renderTray({ mode: <Text testID="mode-row">hiding</Text> });
+
+    const frame = within(screen.getByTestId(TRAY_PART.FRAME));
+    const order = frame
+      .getAllByTestId(/^(mode-row|reader-tray-slider|reader-tray-actions)$/)
+      .map((node) => node.props.testID);
+    expect(order).toEqual(["mode-row", TRAY_PART.ACTIONS]);
+  });
+
+  it("marks Hide ayahs selected while hiding, and names what a press does", async () => {
+    await renderTray({ hiding: true });
+
+    const hide = screen.getByTestId(`${TRAY_PART.ACTIONS}-${TrayItem.HIDE}`);
+    expect(hide).toBeSelected();
+    expect(hide).toHaveProp("accessibilityHint", i18n.t("a11y.quran.trayHideOnHint"));
+  });
+
+  it("offers Hide ayahs unselected while not hiding", async () => {
+    await renderTray();
+
+    const hide = screen.getByTestId(`${TRAY_PART.ACTIONS}-${TrayItem.HIDE}`);
+    expect(hide).not.toBeSelected();
+    expect(hide).toHaveProp("accessibilityHint", i18n.t("a11y.quran.trayHideHint"));
   });
 
   it("draws the player row first, above the slider", async () => {

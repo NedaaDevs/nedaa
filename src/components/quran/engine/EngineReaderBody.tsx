@@ -11,6 +11,8 @@ import ReturnPill, { RETURN_ICON } from "@/components/quran/engine/chrome/Return
 import SimpleChrome from "@/components/quran/engine/chrome/SimpleChrome";
 import EnginePageSizeChoice from "@/components/quran/engine/EnginePageSizeChoice";
 import EnginePager from "@/components/quran/engine/EnginePager";
+import HideAyahsBar from "@/components/quran/engine/hide/HideAyahsBar";
+import { HideAyahsContext, useHideAyahs } from "@/components/quran/engine/hide/useHideAyahs";
 import { PaperTheme } from "@/components/quran/engine/PaperTheme";
 import ViewChooser from "@/components/quran/engine/ViewChooser";
 import MushafOnPhoneRow from "@/components/quran/engine/settings/MushafOnPhoneRow";
@@ -47,7 +49,7 @@ import { juzForPage } from "@/utils/juz";
 import { isJump } from "@/utils/pageScrub";
 import { localizedSurahName } from "@/utils/surahName";
 import { ReaderLayoutMode } from "@/utils/readerSpread";
-import { firstAyahShown } from "@/utils/recitationFollow";
+import { firstAyahShown, shownPagesOf } from "@/utils/recitationFollow";
 import { selectReaderSurface } from "@/utils/readerSurface";
 
 export type EngineReaderBodyProps = {
@@ -270,6 +272,20 @@ const EngineReaderBody = ({
     locate: follow.locate,
     surah: index ? (recited?.surah ?? firstAyahShown(index, page, spread)?.surah ?? null) : null,
   };
+  // Hide ayahs, for this visit: Full's engine pages only.
+  const hide = useHideAyahs(shownPagesOf(page, spread));
+  const simple = readerView.view === ReaderView.SIMPLE;
+  const hides = surface === ReaderSurface.ENGINE && reading.readingMode !== ReadingMode.TEXT;
+  if (hide.hiding && (simple || !hides)) hide.showAll();
+  const toggleHide = () => {
+    if (hide.hiding) return hide.showAll();
+    const first = index && firstAyahShown(index, page, spread);
+    if (first) hide.start(first);
+  };
+  const hideBar = hide.hiding ? (
+    <HideAyahsBar onNextWord={hide.nextWord} onNextAyah={hide.nextAyah} onShowAll={hide.showAll} />
+  ) : undefined;
+
   // An open ayah sheet holds the bars as the chrome's own sheets do.
   const forChrome = (screenActions: ChromeActions): ChromeActions => {
     const actions = { ...screenActions, holdsBars: Boolean(screenActions.holdsBars) || ayahSheet };
@@ -277,9 +293,12 @@ const EngineReaderBody = ({
     const withReader = player
       ? { ...actions, player: (host: AudioPlayerHost) => player(host, reader) }
       : actions;
-    return withReader.openPlayer
+    const withListen = withReader.openPlayer
       ? { ...withReader, tray: { ...withReader.tray, [TrayItem.LISTEN]: listen } }
       : withReader;
+    return hides && !simple && index
+      ? { ...withListen, tray: { ...withListen.tray, [TrayItem.HIDE]: toggleHide } }
+      : withListen;
   };
   const readerTurn = (next: number) => {
     setLanded(null);
@@ -401,7 +420,6 @@ const EngineReaderBody = ({
     />
   );
 
-  const simple = readerView.view === ReaderView.SIMPLE;
   // No bars until the saved view is read, so the wrong ones never flash.
   const bars = (body: (tap: () => void) => ReactNode, actions: ChromeActions) =>
     !readerView.ready ? (
@@ -423,7 +441,9 @@ const EngineReaderBody = ({
         onTurn={sliderTurn}
         onGoTo={goToJump}
         actions={forChrome(actions)}
-        notice={notice}>
+        notice={notice}
+        mode={hideBar}
+        hiding={hide.hiding}>
         {body}
       </FullChrome>
     );
@@ -464,7 +484,9 @@ const EngineReaderBody = ({
     if (!chrome) return <PaperTheme quranTheme={quranTheme}>{measured(pager(onTap))}</PaperTheme>;
     return (
       <PaperTheme quranTheme={quranTheme}>
-        {simple ? bars((tap) => measured(pager(tap)), chrome) : measured(bars(pager, chrome))}
+        <HideAyahsContext value={hide}>
+          {simple ? bars((tap) => measured(pager(tap)), chrome) : measured(bars(pager, chrome))}
+        </HideAyahsContext>
         <ViewChooser choice={readerView} held={!frame || !size.ready || size.asking} />
         {/* Queued behind what the screen reader says as the pill goes. */}
         <SpokenStatus key={landings} message={landedSaid} queue />

@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, userEvent, within } from "@testing-library/react-native";
+import { act, fireEvent, screen, userEvent, waitFor, within } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { AccessibilityInfo, StyleSheet, Text } from "react-native";
 import { State } from "react-native-gesture-handler";
@@ -9,6 +9,8 @@ import { ENGINE_SLIDER } from "@/components/quran/engine/chrome/EnginePageSlider
 import { FULL_CHROME_PART } from "@/components/quran/engine/chrome/FullChrome";
 import type { ReaderListening } from "@/components/quran/engine/chrome/ReaderListeningSection";
 import { SIMPLE_CHROME_PART } from "@/components/quran/engine/chrome/SimpleChrome";
+import { TRAY_PART } from "@/components/quran/engine/chrome/Tray";
+import { HIDE_AYAHS_BAR } from "@/components/quran/engine/hide/HideAyahsBar";
 import { ENGINE_PAGE_SIZE_CHOICE } from "@/components/quran/engine/EnginePageSizeChoice";
 import { ACTIONSHEET_PART } from "@/components/ui/actionsheet";
 import {
@@ -764,6 +766,62 @@ describe("EngineReader", () => {
       await tapPage();
       const name = i18n.t("quran.ayahSheet.listen");
       expect(screen.queryByRole("button", { name })).toBeNull();
+    });
+  });
+
+  describe("Hide ayahs", () => {
+    const hideName = () => i18n.t("quran.hideAyahs.title");
+    const mask = () => screen.getByTestId("qvp-page-view").props.mask;
+    const startHiding = async () => {
+      const first = getEnginePageIndex().firstAyahOn(7);
+      if (!first) throw new Error("The fixture prints no ayah on page 7");
+      qvpApi.words.mockResolvedValue([
+        { index: 0, ...first, word: 1 },
+        { index: 1, ...first, word: 2 },
+      ]);
+      await openChrome();
+      await tapPage();
+      await userEvent.press(screen.getByRole("button", { name: hideName() }));
+    };
+
+    it("hides from the first ayah in view, with its bar in the slider's place", async () => {
+      await startHiding();
+
+      await waitFor(() => expect(mask()).toMatchObject({ from: 0, mode: "block" }));
+      expect(barsShown()).toBe(true);
+      expect(screen.getByTestId(HIDE_AYAHS_BAR)).toBeOnTheScreen();
+      expect(screen.queryByTestId(TRAY_PART.SLIDER)).toBeNull();
+      expect(screen.getByRole("button", { name: hideName() })).toBeSelected();
+    });
+
+    it("shows the next word on a tap on the hidden page, and keeps the bars", async () => {
+      await startHiding();
+      await waitFor(() => expect(mask()).toMatchObject({ from: 0 }));
+
+      await tapPage();
+
+      expect(mask()).toMatchObject({ from: 1 });
+      expect(barsShown()).toBe(true);
+    });
+
+    it("shows every ayah again, and the slider, on Show all", async () => {
+      await startHiding();
+      await waitFor(() => expect(mask()).not.toBeNull());
+
+      await userEvent.press(
+        screen.getByRole("button", { name: i18n.t("quran.hideAyahs.showAll") })
+      );
+
+      expect(mask()).toBeNull();
+      expect(screen.getByTestId(TRAY_PART.SLIDER)).toBeOnTheScreen();
+      expect(screen.getByRole("button", { name: hideName() })).not.toBeSelected();
+    });
+
+    it("is left out of the Simple view", async () => {
+      useQuranReaderStore.setState({ view: ReaderView.SIMPLE });
+      await openChrome();
+
+      expect(screen.queryByRole("button", { name: hideName() })).toBeNull();
     });
   });
 

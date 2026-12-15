@@ -1,0 +1,74 @@
+import type { Mask } from "@quran.ws/qvp-react-native";
+
+import { mix } from "@/utils/colourContrast";
+import type { EngineThemeColors } from "@/utils/engineTheme";
+import type { AyahRef } from "@/utils/mushafAddress";
+
+// How much of the ink a hidden word's bar takes: seen, yet quieter than text.
+const HIDDEN_INK_SHARE = 0.12;
+
+// A hidden word's bar: the page's ink thinned into its paper.
+export const hiddenWordColor = ({ paperColor, defaultInk }: EngineThemeColors): string =>
+  mix(paperColor, defaultInk, HIDDEN_INK_SHARE);
+
+// A word by its place in the mushaf; the word counts from 1 in its ayah.
+export type WordKey = { surah: number; ayah: number; word: number };
+// A word of one engine page, with its index on that page.
+export type PageWord = WordKey & { index: number };
+
+// The first hidden word; every word after it is hidden too. Null: not hiding.
+export type HideState = { cursor: WordKey } | null;
+
+export const HIDE_ACTION = {
+  START: "start",
+  NEXT_WORD: "nextWord",
+  NEXT_AYAH: "nextAyah",
+  SHOW_ALL: "showAll",
+} as const;
+
+export type HideAction =
+  | { type: typeof HIDE_ACTION.START; from: AyahRef }
+  | { type: typeof HIDE_ACTION.NEXT_WORD; words: readonly WordKey[] }
+  | { type: typeof HIDE_ACTION.NEXT_AYAH }
+  | { type: typeof HIDE_ACTION.SHOW_ALL };
+
+// Reading order across the whole mushaf.
+const compare = (a: WordKey, b: WordKey) => a.surah - b.surah || a.ayah - b.ayah || a.word - b.word;
+
+const firstFrom = <W extends WordKey>(words: readonly W[], cursor: WordKey) =>
+  words.reduce<W | null>(
+    (best, w) => (compare(w, cursor) >= 0 && (!best || compare(w, best) < 0) ? w : best),
+    null
+  );
+
+// Moves the cursor past the first hidden word in view.
+const nextWord = (cursor: WordKey, words: readonly WordKey[]): WordKey | null => {
+  const shown = firstFrom(words, cursor);
+  if (!shown) return null;
+  const past = { ...shown, word: shown.word + 1 };
+  return firstFrom(words, past) ?? past;
+};
+
+export const hideReducer = (state: HideState, action: HideAction): HideState => {
+  switch (action.type) {
+    case HIDE_ACTION.START:
+      return { cursor: { ...action.from, word: 1 } };
+    case HIDE_ACTION.SHOW_ALL:
+      return null;
+    case HIDE_ACTION.NEXT_WORD: {
+      if (!state) return state;
+      const cursor = nextWord(state.cursor, action.words);
+      return cursor ? { cursor } : state;
+    }
+    case HIDE_ACTION.NEXT_AYAH:
+      if (!state) return state;
+      return { cursor: { surah: state.cursor.surah, ayah: state.cursor.ayah + 1, word: 1 } };
+  }
+};
+
+// A page's mask: a bar over each word from the first hidden one on.
+export const hideMask = (state: HideState, words: readonly PageWord[]): Mask | null => {
+  if (!state) return null;
+  const first = firstFrom(words, state.cursor);
+  return first ? { from: first.index, mode: "block" } : null;
+};
