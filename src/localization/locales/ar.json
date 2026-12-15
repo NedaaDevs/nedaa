@@ -2836,6 +2836,7 @@
   "quran.reminders.permission.prime.allow": "متابعة",
   "quran.reminders.permission.prime.notNow": "ليس الآن",
   "quran.reminders.schedule.weekly": "كل {{day}} · {{time}}",
+  "quran.repeat.dropped": "التكرار غير متاح بصوت هذا القارئ، فتستمر التلاوة دونه.",
   "quran.repeat.each": "كل آية",
   "quran.repeat.from": "من",
   "quran.repeat.passage": "المقطع كله",

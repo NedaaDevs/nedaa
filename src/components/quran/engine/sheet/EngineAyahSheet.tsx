@@ -33,6 +33,7 @@ import { QURAN_TEXT_FONT, isDarkPaper } from "@/constants/Quran";
 import { SECTION_KIND } from "@/constants/Section";
 import { AyahSubViewKind, type QuranThemeType } from "@/enums/quran";
 import { ReaderView } from "@/enums/quranReader";
+import { useCanRepeat } from "@/hooks/useCanRepeat";
 import { QuranContentDB } from "@/services/quran-content-db";
 import { getEngineAyahsIn, getEnginePageIndex } from "@/services/quran-engine/engineAtlas";
 import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
@@ -115,18 +116,8 @@ const EngineAyahSheet = ({
   // Bumped by Try again to read quran.db once more.
   const [attempt, setAttempt] = useState(0);
   // Repeat shows once the reader's reciter is known to have ayah files.
-  const [canRepeat, setCanRepeat] = useState(false);
+  const canRepeat = useCanRepeat();
   const ayahsIn = getEngineAyahsIn();
-  useEffect(() => {
-    let live = true;
-    void quranAudioPlayer
-      .canRepeat()
-      .catch(() => false)
-      .then((can) => live && setCanRepeat(can));
-    return () => {
-      live = false;
-    };
-  }, []);
 
   // The sheet mounts per press, so the loads run per ayah and per Try again.
   useEffect(() => {
@@ -367,7 +358,7 @@ const EngineAyahSheet = ({
                   start={{ surah, ayah }}
                   ayahsIn={ayahsIn}
                   onStart={async (choice) => {
-                    const started = await quranAudioPlayer.playRepeat(choice);
+                    const started = await quranAudioPlayer.playRepeat(choice, ayahsIn);
                     if (started) onClose();
                     return started;
                   }}

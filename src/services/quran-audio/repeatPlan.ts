@@ -1,4 +1,9 @@
-import { REPEAT_PASSAGE, type RepeatEach, type RepeatPassage } from "@/constants/QuranRepeat";
+import {
+  REPEAT_LISTED_TRACKS_MAX,
+  REPEAT_PASSAGE,
+  type RepeatEach,
+  type RepeatPassage,
+} from "@/constants/QuranRepeat";
 import type { AyahRef } from "@/utils/mushafAddress";
 
 /** A listener's Repeat choice: the passage and how often it plays. */
@@ -59,8 +64,7 @@ export const ayahAtOrdinal = (ordinal: number, ayahsIn: AyahsIn): AyahRef | null
   return null;
 };
 
-// The queue holds one round, so it never grows with the rounds: the player
-// loops it until they end.
+// One round, each ayah its times in a row, and how many rounds play.
 export const repeatPlan = (choice: RepeatChoice, ayahsIn: AyahsIn): RepeatQueue => {
   const { from, to, each, passage } = choice;
   if (!exists(from, ayahsIn) || !exists(to, ayahsIn) || isAfter(from, to)) {
@@ -73,6 +77,24 @@ export const repeatPlan = (choice: RepeatChoice, ayahsIn: AyahsIn): RepeatQueue 
   }
   return { round, rounds: passage === REPEAT_PASSAGE.UNTIL_STOP ? null : passage };
 };
+
+/** A Repeat's queue: every round listed in turn, or one round the player loops. */
+export type RepeatTracks = { tracks: readonly AyahRef[]; roundLength: number; loops: boolean };
+
+// Listed rounds show their round from the track that sounds, so no loop
+// event can miscount them; Until I stop and very long passages loop one round.
+export const repeatTracks = ({ round, rounds }: RepeatQueue): RepeatTracks => {
+  const listed = rounds !== null && round.length * rounds <= REPEAT_LISTED_TRACKS_MAX;
+  return {
+    tracks: listed ? Array.from({ length: rounds }, () => round).flat() : round,
+    roundLength: round.length,
+    loops: !listed,
+  };
+};
+
+/** The round a listed queue's track belongs to, counted from 1. */
+export const roundOf = (index: number, roundLength: number): number =>
+  Math.floor(index / roundLength) + 1;
 
 // A move from the round's last track back to its first starts the next
 // round; any other move stays in this one.

@@ -191,7 +191,8 @@ describe("Repeat from the player", () => {
     await userEvent.press(screen.getByRole("button", { name: i18n.t("quran.repeat.start") }));
     const { quranAudioPlayer } = jest.requireMock("@/services/quran-audio/quranAudioPlayer");
     expect(quranAudioPlayer.playRepeat).toHaveBeenLastCalledWith(
-      expect.objectContaining({ from: { surah: 2, ayah: 255 }, to: { surah: 2, ayah: 255 } })
+      expect.objectContaining({ from: { surah: 2, ayah: 255 }, to: { surah: 2, ayah: 255 } }),
+      expect.any(Function)
     );
     expect(sheet.back).toHaveBeenCalledTimes(1);
   });

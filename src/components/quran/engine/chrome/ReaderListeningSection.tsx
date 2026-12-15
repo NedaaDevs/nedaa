@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { RepeatPanel } from "@/components/quran/engine/sheet/RepeatPanel";
@@ -6,6 +5,7 @@ import { LIST_ROW_VARIANT, ListRow } from "@/components/ui/list-row";
 import { SwitchGroup } from "@/components/ui/switch-group";
 import { VStack } from "@/components/ui/vstack";
 import { ReaderSurahDownload, RecitedPlace } from "@/enums/quranReader";
+import { useCanRepeat } from "@/hooks/useCanRepeat";
 import { useReaderReciterName } from "@/hooks/useReaderReciterName";
 import { useReaderSurahDownload } from "@/hooks/useReaderSurahDownload";
 import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
@@ -104,18 +104,7 @@ const useRepeatFromPlayer = (sheet: AudioSheetHost | undefined) => {
   const kind = useQuranAudioStore((s) => s.queue?.kind);
   const surah = useQuranAudioStore((s) => s.currentSurah);
   const ayah = useQuranAudioStore((s) => s.currentAyah);
-  const recitationId = useQuranAudioStore((s) => s.readerRecitationId);
-  const [canRepeat, setCanRepeat] = useState(false);
-  useEffect(() => {
-    let live = true;
-    void quranAudioPlayer
-      .canRepeat()
-      .catch(() => false)
-      .then((can) => live && setCanRepeat(can));
-    return () => {
-      live = false;
-    };
-  }, [recitationId]);
+  const canRepeat = useCanRepeat();
   const ayahsIn = getEngineAyahsIn();
   if (!sheet || !canRepeat || !ayahsIn || !isReaderQueue(kind) || !surah || !ayah) return null;
   return () =>
@@ -126,7 +115,7 @@ const useRepeatFromPlayer = (sheet: AudioSheetHost | undefined) => {
           start={{ surah, ayah }}
           ayahsIn={ayahsIn}
           onStart={async (choice) => {
-            const started = await quranAudioPlayer.playRepeat(choice);
+            const started = await quranAudioPlayer.playRepeat(choice, ayahsIn);
             if (started) sheet.back();
             return started;
           }}

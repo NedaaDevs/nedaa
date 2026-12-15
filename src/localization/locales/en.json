@@ -2349,6 +2349,7 @@
   "quran.reminders.permission.prime.allow": "Continue",
   "quran.reminders.permission.prime.notNow": "Not now",
   "quran.reminders.schedule.weekly": "Every {{day}} · {{time}}",
+  "quran.repeat.dropped": "This reciter can't repeat ayahs, so recitation goes on without Repeat.",
   "quran.repeat.each": "Each ayah",
   "quran.repeat.from": "From",
   "quran.repeat.passage": "The whole passage",

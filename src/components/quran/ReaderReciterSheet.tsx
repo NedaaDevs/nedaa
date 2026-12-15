@@ -27,6 +27,9 @@ import { quranReciterRegistry } from "@/services/quran-audio/quranReciterRegistr
 import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
 import { quranAudioDownload } from "@/services/quran-audio/quranAudioDownload";
 import { useQuranAudioStore } from "@/stores/quranAudio";
+import { useToastStore } from "@/stores/toast";
+import { REPEAT_CARRY } from "@/constants/QuranRepeat";
+import { TOAST_KIND } from "@/constants/Toast";
 import { QURAN_PLAYER_STATE, isReaderQueue } from "@/types/quran-audio";
 import type { QuranReciter } from "@/types/quran-audio";
 import { recitationStyleKey } from "@/utils/quranListen";
@@ -116,7 +119,12 @@ export const ReaderReciterSheet = ({
       s.currentAyah != null &&
       isReaderQueue(s.queue?.kind)
     ) {
-      void quranAudioPlayer.playFromHere(s.currentSurah, s.currentAyah);
+      void quranAudioPlayer.continueOnReciter(s.currentSurah, s.currentAyah).then((carry) => {
+        if (carry !== REPEAT_CARRY.DROPPED) return;
+        useToastStore
+          .getState()
+          .show({ kind: TOAST_KIND.INFO, message: t("quran.repeat.dropped") });
+      });
     }
     onClose();
   };
