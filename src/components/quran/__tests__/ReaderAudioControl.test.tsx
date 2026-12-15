@@ -103,10 +103,21 @@ const renderCard = async (big: boolean) => {
   );
 };
 
-describe.each([
-  ["regular", false],
-  ["larger", true],
-] as const)("ReaderAudioControl, %s controls", (_scale, big) => {
+// The card's height, from its padding, the reciter's 30 pt, the gap and the
+// row's tallest control.
+const cardHeight = (card: Style, tallest: number) => {
+  const flat: Record<string, unknown> = { ...StyleSheet.flatten(card) };
+  const at = (prop: string) => Number(flat[prop] ?? 0);
+  return at("paddingTop") + 30 + at("gap") + tallest + at("paddingBottom");
+};
+
+// Each scale: the reciter box's reach up and down, and the card's height.
+const SCALES = [
+  { scale: "regular", big: false, reach: [10, 4], card: 94 },
+  { scale: "larger", big: true, reach: [8, 6], card: 108 },
+] as const;
+
+describe.each(SCALES)("ReaderAudioControl, $scale controls", ({ big, ...want }) => {
   it.each(CONTROLS)("gives $label a 44 pt box that takes no more room", async (item) => {
     await renderCard(big);
     const own = box(control(item.label).props.style);
@@ -153,25 +164,37 @@ describe.each([
     expect(own.height - own.up - own.down).toBe(30);
     expect(frame).toMatchObject({ padTop: own.up, padBottom: own.down });
     expect([frame.up, frame.down]).toEqual([own.up, own.down]);
-    expect([own.up, own.down]).toEqual(big ? [8, 6] : [6, 0]);
+    expect([own.up, own.down]).toEqual(want.reach);
     expect([own.padTop, own.padBottom]).toEqual([own.up, own.down]);
     // The text and chevron sit where they draw: the box's content area is the
     // 30 pt footprint, from its top edge.
     expect(own.height - own.padTop - own.padBottom).toBe(30);
     expect(own.padTop - own.up).toBe(0);
-    // Regular: the card's 6 pt top padding is the only room; the row's frame
-    // takes the gap below, and iOS drops a touch outside the card's frame.
-    expect(own.height).toBe(big ? target() : 36);
+    expect(own.height).toBe(target());
   });
 
-  it("gives every control a box of at least 44 pt, except the regular reciter", async () => {
+  // iOS drops a touch outside the card, and the row's boxes own their room.
+  it("keeps the reciter's box inside the card's padding and the free gap", async () => {
+    await renderCard(big);
+    const button = control("quran.reader.chooseReciter");
+    const own = reach(button.props.style);
+    const card = button.parent?.parent;
+    const flat: Record<string, unknown> = { ...StyleSheet.flatten(card?.props.style) };
+    const row = box(control("common.stop").parent?.props.style);
+    expect(own.up).toBeLessThanOrEqual(Number(flat.paddingTop));
+    expect(own.down).toBeLessThanOrEqual(Number(flat.gap) - row.padY);
+    const tallest = Math.max(...CONTROLS.map((c) => (big ? c.big : c.small)));
+    expect(cardHeight(card?.props.style, tallest)).toBe(want.card);
+  });
+
+  it("gives every control a box of at least 44 pt, the reciter too", async () => {
     await renderCard(big);
     for (const { label } of CONTROLS) {
       const own = box(control(label).props.style);
       expect(Math.min(own.width, own.height)).toBeGreaterThanOrEqual(target());
     }
     const reciter = reach(control("quran.reader.chooseReciter").props.style);
-    expect(reciter.height).toBe(big ? target() : 36);
+    expect(reciter.height).toBeGreaterThanOrEqual(target());
   });
 });
 
