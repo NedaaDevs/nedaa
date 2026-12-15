@@ -1,11 +1,12 @@
 import { DownloadStatus } from "@/enums/quran";
-import { createEngineData } from "@/services/quran-engine/engineData";
+import { createEngineData, type EngineIo } from "@/services/quran-engine/engineData";
 import { EngineUpdate } from "@/services/quran-engine/engineDataPlan";
 import {
   CACHE,
   DOC,
   FILES,
   MARKER,
+  NEXT_MARKER,
   SAMPLE,
   dirOf,
   engineDataFor,
@@ -28,7 +29,7 @@ const updatablePhone = () => {
   const publish = (version: string) => {
     published = version;
   };
-  const markerVersion = () => JSON.parse(made.files.get(MARKER)!.toString()).dataVersion;
+  const markerVersion = () => JSON.parse(made.files.get(MARKER)?.toString() ?? "null")?.dataVersion;
   return { ...made, engine, publish, markerVersion };
 };
 
@@ -129,6 +130,273 @@ describe("EngineData updates", () => {
     });
     expect(markerVersion()).toBe("v0.6.0");
   });
+
+  it("waits again when an update's download breaks off, and finishes it later", async () => {
+    const { engine, publish, behaviour, markerVersion } = updatablePhone();
+    await engine.start();
+    publish("v0.7.0");
+    await engine.status();
+
+    behaviour.dropNextDownload = true;
+    await engine.start();
+    expect(engine.snapshot()).toMatchObject({
+      status: DownloadStatus.COMPLETE,
+      dataVersion: "v0.6.0",
+      update: EngineUpdate.WAITING,
+    });
+    expect((await engine.status()).update).toBe(EngineUpdate.WAITING);
+    expect(markerVersion()).toBe("v0.6.0");
+
+    await engine.start();
+    expect(markerVersion()).toBe("v0.7.0");
+  });
+
+  it("leaves an update for the next launch after three broken downloads", async () => {
+    const { engine, publish, behaviour, markerVersion } = updatablePhone();
+    await engine.start();
+    publish("v0.7.0");
+    await engine.status();
+
+    for (let i = 0; i < 3; i += 1) {
+      behaviour.dropNextDownload = true;
+      await engine.start();
+    }
+    expect(engine.snapshot().update).toBe(EngineUpdate.NONE);
+    expect((await engine.status()).update).toBe(EngineUpdate.NONE);
+    expect(markerVersion()).toBe("v0.6.0");
+  });
+});
+
+describe("EngineData while pages are open", () => {
+  // Each page's letter layer and tajweed entries.
+  const LETTERS = Object.fromEntries(
+    ["001", "002", "604"].flatMap((page) => [
+      [`${page}.qvl`, Buffer.from(`${page} letters`)],
+      [`${page}.tajweed.json`, Buffer.from("[]")],
+    ])
+  );
+  const withLetters = (dataVersion: string) => {
+    const data = engineDataFor(dataVersion);
+    const extra = Object.entries(LETTERS).map(([name, bytes]) => ({
+      name,
+      bytes: bytes.length,
+      sha256: sha(bytes),
+    }));
+    data.pages.files = [...FILES, ...extra];
+    return data;
+  };
+  const phone = () => {
+    const made = makeEngineIo();
+    made.behaviour.zipEntries = { ...SAMPLE, ...LETTERS };
+    let published = "v0.6.0";
+    const source = () => sourceFor(withLetters(published))();
+    const publish = (version: string) => {
+      published = version;
+    };
+    return { ...made, engine: createEngineData(made.io, source), source, publish };
+  };
+
+  it("keeps a page and its letters on one version when an update lands", async () => {
+    const { io, engine, source, publish } = phone();
+    await engine.start();
+    const page = engine.pageUri(1);
+    const letters = engine.lettersUri(1);
+    expect(page).toBe(`${dirOf("v0.6.0")}/001.qvp`);
+    expect(letters).toBe(`${dirOf("v0.6.0")}/001.qvl`);
+
+    publish("v0.7.0");
+    await engine.start();
+    expect(engine.snapshot().dataVersion).toBe("v0.7.0");
+    // The open pages read on from their own folder until the next launch.
+    expect(engine.pageUri(1)).toBe(page);
+    expect(engine.wordsUri(2)).toBe(`${dirOf("v0.6.0")}/002.words.json`);
+    expect(engine.lettersUri(1)).toBe(letters);
+    expect(engine.hasTajweed()).toBe(true);
+    expect(io.exists(page)).toBe(true);
+    expect(letters && io.exists(letters)).toBe(true);
+
+    const next = createEngineData(io, source);
+    expect(await next.status()).toMatchObject({
+      status: DownloadStatus.COMPLETE,
+      dataVersion: "v0.7.0",
+    });
+    expect(io.exists(dirOf("v0.6.0"))).toBe(false);
+    expect(next.pageUri(1)).toBe(`${dirOf("v0.7.0")}/001.qvp`);
+    expect(next.lettersUri(1)).toBe(`${dirOf("v0.7.0")}/001.qvl`);
+  });
+  it("leaves a version the open pages read from to the next launch", async () => {
+    const { io, calls, behaviour, engine, source, publish } = phone();
+    await engine.start();
+    const page = engine.pageUri(1);
+    publish("v0.7.0");
+    await engine.start();
+
+    // The source goes back to the version on screen.
+    publish("v0.6.0");
+    expect((await engine.status()).update).toBe(EngineUpdate.NONE);
+    const downloads = calls.download;
+    behaviour.failNextUnzip = true;
+    await engine.start();
+    expect(calls.download).toBe(downloads);
+    expect(engine.snapshot()).toMatchObject({
+      status: DownloadStatus.COMPLETE,
+      dataVersion: "v0.7.0",
+    });
+    expect(io.exists(page)).toBe(true);
+
+    const next = createEngineData(io, source);
+    expect((await next.status()).update).toBe(EngineUpdate.WAITING);
+  });
+});
+
+describe("EngineData at launch", () => {
+  it("checks the installed files once a launch", async () => {
+    const made = makeEngineIo();
+    const source = sourceFor(engineDataFor("v0.7.0"));
+    await createEngineData(made.io, source).start();
+
+    let sizes = 0;
+    const io: EngineIo = {
+      ...made.io,
+      size: (uri) => {
+        sizes += 1;
+        return made.io.size(uri);
+      },
+    };
+    const launch = createEngineData(io, source);
+    await launch.status();
+    await launch.start();
+    await launch.status();
+    expect(sizes).toBe(FILES.length);
+  });
+
+  it("keeps a new marker a launch could not move when a later update fails", async () => {
+    const made = makeEngineIo();
+    await createEngineData(made.io, sourceFor(engineDataFor("v0.7.0"))).start();
+    // The only whole marker is the new one: the move over the old one failed.
+    const whole = made.files.get(MARKER);
+    expect(whole).toBeDefined();
+    if (whole) made.files.set(NEXT_MARKER, whole);
+    made.files.delete(MARKER);
+
+    const io: EngineIo = {
+      ...made.io,
+      move: () => {
+        throw new Error("cannot move");
+      },
+    };
+    made.behaviour.failNextUnzip = true;
+    const launch = createEngineData(io, sourceFor(engineDataFor("v0.8.0")));
+    await launch.start();
+    expect(launch.snapshot().dataVersion).toBe("v0.7.0");
+    expect(made.files.has(NEXT_MARKER)).toBe(true);
+
+    const next = createEngineData(made.io, sourceFor(engineDataFor("v0.7.0")));
+    expect(await next.status()).toMatchObject({
+      status: DownloadStatus.COMPLETE,
+      dataVersion: "v0.7.0",
+    });
+  });
+});
+
+describe("EngineData after a kill during an update", () => {
+  type Disk = Map<string, Buffer>;
+  // The disk at each point an update can be killed.
+  const killPoints = async () => {
+    const made = makeEngineIo();
+    let published = "v0.6.0";
+    const source = () => sourceFor(engineDataFor(published))();
+    await createEngineData(made.io, source).start();
+    published = "v0.7.0";
+
+    const disks: Record<string, Disk> = {};
+    const copy = (): Disk => new Map(made.files);
+    const io: EngineIo = {
+      ...made.io,
+      unzip: async (zip, dir) => {
+        disks["after the download"] = copy();
+        await made.io.unzip(zip, dir);
+        const half = copy();
+        half.delete(`${dir}/604.qvp`);
+        disks["mid unzip"] = half;
+      },
+      writeText: (uri, text) => {
+        if (uri === NEXT_MARKER) {
+          disks["after the check"] = copy();
+          made.io.writeText(uri, text.slice(0, 20));
+          disks["mid marker write"] = copy();
+        }
+        made.io.writeText(uri, text);
+        if (uri === NEXT_MARKER) disks["after the marker write"] = copy();
+      },
+      move: (from, to) => {
+        // Both platforms delete the target before the move.
+        const torn = copy();
+        torn.delete(to);
+        disks["mid marker move"] = torn;
+        made.io.move(from, to);
+        disks["before the old folder goes"] = copy();
+      },
+    };
+    await createEngineData(io, source).start();
+    return { disks, source };
+  };
+
+  const EXPECTED: Record<string, string> = {
+    "after the download": "v0.6.0",
+    "mid unzip": "v0.6.0",
+    "after the check": "v0.6.0",
+    "mid marker write": "v0.6.0",
+    "after the marker write": "v0.7.0",
+    "mid marker move": "v0.7.0",
+    "before the old folder goes": "v0.7.0",
+  };
+
+  it("reads the new marker when moving it over the old one fails at launch", async () => {
+    const { disks, source } = await killPoints();
+    const made = makeEngineIo(disks["mid marker move"]);
+    const io: EngineIo = {
+      ...made.io,
+      move: () => {
+        throw new Error("cannot move");
+      },
+    };
+    const launch = createEngineData(io, source);
+
+    expect(await launch.status()).toMatchObject({
+      status: DownloadStatus.COMPLETE,
+      dataVersion: "v0.7.0",
+    });
+    expect(launch.pageUri(1)).toBe(`${dirOf("v0.7.0")}/001.qvp`);
+  });
+
+  it.each(Object.entries(EXPECTED))(
+    "opens one whole version when killed %s",
+    async (point, version) => {
+      const { disks, source } = await killPoints();
+      const disk = disks[point];
+      expect(disk).toBeDefined();
+      const { io, files } = makeEngineIo(disk);
+      const launch = createEngineData(io, source);
+
+      expect(await launch.status()).toMatchObject({
+        status: DownloadStatus.COMPLETE,
+        dataVersion: version,
+      });
+      for (const f of FILES) expect(io.size(`${dirOf(version)}/${f.name}`)).toBe(f.bytes);
+      expect(launch.pageUri(1)).toBe(`${dirOf(version)}/001.qvp`);
+
+      // The update then completes, leaving one version and one marker.
+      await launch.start();
+      expect(launch.snapshot()).toMatchObject({
+        status: DownloadStatus.COMPLETE,
+        dataVersion: "v0.7.0",
+      });
+      expect(files.has(NEXT_MARKER)).toBe(false);
+      expect(JSON.parse(files.get(MARKER)?.toString() ?? "null")?.dataVersion).toBe("v0.7.0");
+      expect(io.listFolders(`${DOC}/quran/engine`)).toContain("v0.7.0");
+    }
+  );
 });
 
 describe("EngineData", () => {
@@ -254,9 +522,11 @@ describe("EngineData", () => {
   it("stays installed when listing the version folders throws", async () => {
     const { io, files, behaviour } = makeEngineIo();
     await createEngineData(io, sourceFor(engineDataFor("v0.6.0"))).start();
+    const engine = createEngineData(io, sourceFor(engineDataFor("v0.7.0")));
+    // The launch's own tidy lists first; the throw comes after the install.
+    await engine.status();
     files.set(`${dirOf("v0.6.5")}/001.qvp`, Buffer.from("half"));
     behaviour.failNextList = true;
-    const engine = createEngineData(io, sourceFor(engineDataFor("v0.7.0")));
     await engine.start();
     expect(engine.snapshot()).toMatchObject({
       status: DownloadStatus.COMPLETE,
@@ -342,8 +612,9 @@ describe("EngineData", () => {
       const { io, files, behaviour } = makeEngineIo();
       behaviour.foldCase = foldCase;
       await createEngineData(io, sourceFor(engineDataFor("v0.7.0"))).start();
-      behaviour.failNextList = true;
       const engine = createEngineData(io, sourceFor(engineDataFor("V0.7.0")));
+      await engine.status();
+      behaviour.failNextList = true;
       await engine.start();
       expect(await engine.status()).toMatchObject({
         status: DownloadStatus.COMPLETE,
@@ -376,8 +647,9 @@ describe("EngineData", () => {
       behaviour.foldCase = foldCase;
       await createEngineData(io, sourceFor(engineDataFor("v0.7.0"))).start();
       behaviour.failNextUnzip = true;
-      behaviour.failNextList = true;
       const engine = createEngineData(io, sourceFor(engineDataFor("V0.7.0")));
+      await engine.status();
+      behaviour.failNextList = true;
       await engine.start();
       expect(await engine.status()).toMatchObject({
         status: DownloadStatus.COMPLETE,

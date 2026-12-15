@@ -5,6 +5,7 @@ import { useIsOffline } from "@/hooks/useIsOffline";
 import { useSpendsMobileData } from "@/hooks/useSpendsMobileData";
 import { EngineData } from "@/services/quran-engine/engineData";
 import {
+  pausesOffline,
   resumesWhenOnline,
   startsByItself,
   yieldsToMobileData,
@@ -37,7 +38,10 @@ export const useEngineData = () => {
   const { status, held, byReader, update } = state;
   useEffect(() => {
     if (!checked) return;
-    if (yieldsToMobileData({ status, spendsMobileData, byReader, update })) {
+    if (
+      yieldsToMobileData({ status, spendsMobileData, byReader, update }) ||
+      pausesOffline({ offline, update })
+    ) {
       EngineData.suspend();
     } else if (
       startsByItself({ status, spendsMobileData, offline, foreground, held, byReader, update })
