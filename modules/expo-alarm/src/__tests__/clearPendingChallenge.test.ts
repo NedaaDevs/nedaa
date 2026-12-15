@@ -14,11 +14,12 @@ const loadOn = (os: OS) => {
     requireOptionalNativeModule: () => native,
   }));
   jest.replaceProperty(Platform, "OS", os);
-  let subject: Subject | undefined;
+  const loaded: { subject?: Subject } = {};
   jest.isolateModules(() => {
-    subject = jest.requireActual<Subject>("../index");
+    loaded.subject = jest.requireActual<Subject>("../index");
   });
-  return { subject: subject!, native: native.clearPendingChallenge };
+  if (!loaded.subject) throw new Error("../index did not load");
+  return { subject: loaded.subject, native: native.clearPendingChallenge };
 };
 
 afterEach(() => {
@@ -27,10 +28,10 @@ afterEach(() => {
   jest.resetModules();
 });
 
-// A clear with no owner acts on any alarm's row, so an owner the caller
-// meant to pass and lost must not reach the native clear as none.
+// A clear with no owner acts on any alarm's row, so a call whose owner went
+// missing must not reach the native clear.
 describe.each<OS>(["ios", "android"])("clearPendingChallenge on %s", (os) => {
-  it("passes the owner to the native clear", async () => {
+  it("sends the owner to the native clear", async () => {
     const { subject, native } = loadOn(os);
     await expect(subject.clearPendingChallenge(OWNER)).resolves.toBe(true);
     expect(native).toHaveBeenCalledWith(OWNER);
@@ -38,7 +39,8 @@ describe.each<OS>(["ios", "android"])("clearPendingChallenge on %s", (os) => {
 
   it.each([undefined, null, ""])("refuses %p as the owner", async (owner) => {
     const { subject, native } = loadOn(os);
-    await expect(subject.clearPendingChallenge(owner as unknown as string)).resolves.toBe(false);
+    // @ts-expect-error: no owner, which the type forbids and a caller can lose.
+    await expect(subject.clearPendingChallenge(owner)).resolves.toBe(false);
     expect(native).not.toHaveBeenCalled();
   });
 

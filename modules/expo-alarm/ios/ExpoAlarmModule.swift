@@ -400,7 +400,6 @@ public class ExpoAlarmModule: Module {
 
         Function("markAlarmCompleted") { (id: String) -> Bool in
             AlarmDatabase.shared.markCompleted(id: id)
-            return true
         }
 
         AsyncFunction("getCompletedAlarmIds") { () -> [String] in
@@ -429,9 +428,9 @@ public class ExpoAlarmModule: Module {
         }
 
         Function("deleteAlarmFromDB") { (id: String) -> Bool in
-            AlarmDatabase.shared.deleteAlarm(id: id)
+            let deleted = AlarmDatabase.shared.deleteAlarm(id: id)
             AlarmBackgroundTaskManager.shared.rescheduleForNextAlarm()
-            return true
+            return deleted
         }
 
         AsyncFunction("startLiveActivity") { (
@@ -533,7 +532,6 @@ public class ExpoAlarmModule: Module {
 
         AsyncFunction("clearCompletedChallenges") { () -> Bool in
             AlarmDatabase.shared.clearAllCompleted()
-            return true
         }
 
         AsyncFunction("cancelAllBackups") { (promise: Promise) in

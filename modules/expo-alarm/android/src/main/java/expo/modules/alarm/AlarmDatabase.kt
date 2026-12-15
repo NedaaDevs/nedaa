@@ -396,7 +396,11 @@ class AlarmDatabase private constructor(private val context: Context) :
             put("completed_at", System.currentTimeMillis() / 1000.0)
             put("outcome", outcome)
         }
-        writableDatabase.insert("completed_queue", null, values)
+        // insert answers -1, without throwing, when it wrote nothing: JS
+        // would then never learn of this completion.
+        if (writableDatabase.insert("completed_queue", null, values) == -1L) {
+            AlarmLogger.getInstance(context).e("AlarmDatabase", "completed queue: row for $alarmId not written")
+        }
     }
 
     data class CompletedAlarmRecord(

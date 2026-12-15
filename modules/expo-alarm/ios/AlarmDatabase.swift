@@ -180,13 +180,19 @@ class AlarmDatabase {
     @discardableResult
     private func execRaw(_ sql: String) -> Bool {
         withConnection(false, use: .write) { db in
-            return sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK
+            let rc = sqlite3_exec(db, sql, nil, nil, nil)
+            if rc != SQLITE_OK {
+                let message = String(cString: sqlite3_errmsg(db))
+                PersistentLog.shared.alarm("DB exec error (\(rc)): \(message)")
+            }
+            return rc == SQLITE_OK
         }
     }
 
     // MARK: - Alarms
 
-    func saveAlarm(id: String, alarmType: String, title: String, triggerTime: Double, isBackup: Bool = false) {
+    @discardableResult
+    func saveAlarm(id: String, alarmType: String, title: String, triggerTime: Double, isBackup: Bool = false) -> Bool {
         let sql = """
             INSERT OR REPLACE INTO alarms
             (id, alarm_type, title, trigger_time, completed, is_backup, created_at)
@@ -200,7 +206,10 @@ class AlarmDatabase {
             sqlite3_bind_int(stmt, 5, isBackup ? 1 : 0)
             sqlite3_bind_double(stmt, 6, Date().timeIntervalSince1970 * 1000)
         }
-        if saved { PersistentLog.shared.alarm("DB: Saved alarm \(id.prefix(8)) isBackup=\(isBackup)") }
+        PersistentLog.shared.alarm(saved
+            ? "DB: Saved alarm \(id.prefix(8)) isBackup=\(isBackup)"
+            : "DB: saving alarm \(id.prefix(8)) failed")
+        return saved
     }
 
     func getAlarm(id: String) -> (alarmType: String, title: String, triggerTime: Double, completed: Bool)? {
@@ -232,11 +241,15 @@ class AlarmDatabase {
         }
     }
 
-    func markCompleted(id: String) {
+    @discardableResult
+    func markCompleted(id: String) -> Bool {
         let marked = execute("UPDATE alarms SET completed = 1 WHERE id = ?") { [SQLITE_TRANSIENT] stmt in
             sqlite3_bind_text(stmt, 1, id, -1, SQLITE_TRANSIENT)
         }
-        if marked { PersistentLog.shared.alarm("DB: Marked completed \(id.prefix(8))") }
+        PersistentLog.shared.alarm(marked
+            ? "DB: Marked completed \(id.prefix(8))"
+            : "DB: marking \(id.prefix(8)) completed failed")
+        return marked
     }
 
     func isCompleted(id: String) -> Bool {
@@ -264,12 +277,14 @@ class AlarmDatabase {
 
     /// Deletes an alarm row, and a stale challenge naming it, at once. An open
     /// challenge stays: it still guards its alarm's ring.
-    func deleteAlarm(id: String) {
+    @discardableResult
+    func deleteAlarm(id: String) -> Bool {
         let deleted = inTransaction("deleting alarm") { db in
             step(db, Self.deleteStaleChallengeSql, id)
                 && step(db, "DELETE FROM alarms WHERE id = ?", id)
         }
         if deleted { PersistentLog.shared.alarm("DB: Deleted alarm \(id.prefix(8))") }
+        return deleted
     }
 
     /// Runs one statement that takes `id`, or NULL, as its only parameter.
@@ -325,7 +340,8 @@ class AlarmDatabase {
 
     // MARK: - Pending Challenge
 
-    func setPendingChallenge(alarmId: String, alarmType: String, title: String) {
+    @discardableResult
+    func setPendingChallenge(alarmId: String, alarmType: String, title: String) -> Bool {
         // Fire time, so the JS stale check sees the alarm's real age.
         let now = Date().timeIntervalSince1970
         let firedAt = getAlarm(id: alarmId).map { min($0.triggerTime / 1000, now) } ?? now
@@ -333,13 +349,18 @@ class AlarmDatabase {
             INSERT OR REPLACE INTO pending_challenge (id, alarm_id, alarm_type, title, timestamp)
             VALUES (1, ?, ?, ?, ?)
         """
-        execute(sql) { [SQLITE_TRANSIENT] stmt in
+        let set = execute(sql) { [SQLITE_TRANSIENT] stmt in
             sqlite3_bind_text(stmt, 1, alarmId, -1, SQLITE_TRANSIENT)
             sqlite3_bind_text(stmt, 2, alarmType, -1, SQLITE_TRANSIENT)
             sqlite3_bind_text(stmt, 3, title, -1, SQLITE_TRANSIENT)
             sqlite3_bind_double(stmt, 4, firedAt)
         }
-        PersistentLog.shared.alarm("DB: Set pending challenge \(alarmId.prefix(8))")
+        if set {
+            PersistentLog.shared.alarm("DB: Set pending challenge \(alarmId.prefix(8))")
+        } else {
+            PersistentLog.shared.alarm("DB: setting pending challenge \(alarmId.prefix(8)) failed")
+        }
+        return set
     }
 
     /// The pending challenge every reader sees. A row whose alarm is completed
@@ -383,11 +404,19 @@ class AlarmDatabase {
     /// it the clear could land while the mark did not.
     @discardableResult
     func clearPendingChallenge(ownerId: String? = nil) -> Bool {
+        var deleted: Int32 = 0
         let cleared = inTransaction("clearing pending challenge") { db in
-            step(db, Self.completePendingAlarmSql, ownerId)
-                && step(db, Self.deletePendingChallengeSql, ownerId)
+            guard step(db, Self.completePendingAlarmSql, ownerId),
+                  step(db, Self.deletePendingChallengeSql, ownerId) else { return false }
+            deleted = sqlite3_changes(db)
+            return true
         }
-        if cleared { PersistentLog.shared.alarm("DB: Cleared pending challenge") }
+        let owner = ownerId.map { " for \($0.prefix(8))" } ?? ""
+        if cleared, deleted > 0 {
+            PersistentLog.shared.alarm("DB: Cleared pending challenge\(owner)")
+        } else if cleared {
+            PersistentLog.shared.alarm("DB: No pending challenge to clear\(owner)")
+        }
         return cleared
     }
 
@@ -410,12 +439,18 @@ class AlarmDatabase {
 
     // MARK: - Completed
 
-    func clearAllCompleted() {
+    @discardableResult
+    func clearAllCompleted() -> Bool {
         let now = Date().timeIntervalSince1970 * 1000
-        execute("UPDATE alarms SET completed = 0 WHERE trigger_time > ? AND is_backup = 0") { stmt in
+        let cleared = execute("UPDATE alarms SET completed = 0 WHERE trigger_time > ? AND is_backup = 0") { stmt in
             sqlite3_bind_double(stmt, 1, now)
         }
-        PersistentLog.shared.alarm("DB: Cleared completed statuses for future non-backup alarms")
+        if cleared {
+            PersistentLog.shared.alarm("DB: Cleared completed statuses for future non-backup alarms")
+        } else {
+            PersistentLog.shared.alarm("DB: clearing completed statuses failed")
+        }
+        return cleared
     }
 
     func getCompletedCount() -> Int {
@@ -428,7 +463,8 @@ class AlarmDatabase {
 
     /// Re-arming the same alarm keeps its first activation time, so the
     /// 30-minute staleness rule counts from the first dismissal.
-    func setBypassState(alarmId: String, alarmType: String, title: String) {
+    @discardableResult
+    func setBypassState(alarmId: String, alarmType: String, title: String) -> Bool {
         let sql = """
             INSERT INTO bypass_state (id, alarm_id, alarm_type, title, activated_at)
             VALUES (1, ?, ?, ?, ?)
@@ -439,13 +475,18 @@ class AlarmDatabase {
                 alarm_type = excluded.alarm_type,
                 title = excluded.title
         """
-        execute(sql) { [SQLITE_TRANSIENT] stmt in
+        let set = execute(sql) { [SQLITE_TRANSIENT] stmt in
             sqlite3_bind_text(stmt, 1, alarmId, -1, SQLITE_TRANSIENT)
             sqlite3_bind_text(stmt, 2, alarmType, -1, SQLITE_TRANSIENT)
             sqlite3_bind_text(stmt, 3, title, -1, SQLITE_TRANSIENT)
             sqlite3_bind_double(stmt, 4, Date().timeIntervalSince1970)
         }
-        PersistentLog.shared.alarm("DB: Set bypass state \(alarmId.prefix(8))")
+        if set {
+            PersistentLog.shared.alarm("DB: Set bypass state \(alarmId.prefix(8))")
+        } else {
+            PersistentLog.shared.alarm("DB: setting bypass state \(alarmId.prefix(8)) failed")
+        }
+        return set
     }
 
     func getBypassState() -> (alarmId: String, alarmType: String, title: String, activatedAt: Double)? {
@@ -462,9 +503,15 @@ class AlarmDatabase {
         )
     }
 
-    func clearBypassState() {
-        execRaw("DELETE FROM bypass_state")
-        PersistentLog.shared.alarm("DB: Cleared bypass state")
+    @discardableResult
+    func clearBypassState() -> Bool {
+        let cleared = execRaw("DELETE FROM bypass_state")
+        if cleared {
+            PersistentLog.shared.alarm("DB: Cleared bypass state")
+        } else {
+            PersistentLog.shared.alarm("DB: clearing bypass state failed")
+        }
+        return cleared
     }
 
     // MARK: - Debug lock hold

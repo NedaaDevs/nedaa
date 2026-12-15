@@ -65,7 +65,7 @@ describe("Alarm debug volumes", () => {
 describe("Alarm debug reset", () => {
   afterEach(() => jest.restoreAllMocks());
 
-  // The first clear can fail and the cancel of all alarms clear it after.
+  // The first clear can fail and the cancel of all alarms clears it after.
   it("reports the pending challenge as it is after the reset", async () => {
     jest.spyOn(ExpoAlarm, "clearAnyPendingChallenge").mockResolvedValue(false);
     jest.spyOn(ExpoAlarm, "getPendingChallenge").mockResolvedValue(null);

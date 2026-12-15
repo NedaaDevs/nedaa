@@ -4,7 +4,7 @@ import { seededStoreStorage } from "@/screenshot-mode/shotStorage";
 import * as ExpoAlarm from "expo-alarm";
 import type { PrayerMomentParams } from "expo-alarm";
 import i18next from "@/localization/i18n";
-import { ScheduledAlarmType } from "@/enums/alarm";
+import { CHALLENGE_OWNER, type ChallengeOwner, ScheduledAlarmType } from "@/enums/alarm";
 import { ALARM_DEFAULTS, LIVE_ACTIVITY_STATE } from "@/constants/Alarm";
 import { generateDeterministicUUID, getQuietKey, getSnoozeKey } from "@/utils/alarmId";
 import { toSettingsAlarmType } from "@/utils/alarmTypes";
@@ -95,34 +95,101 @@ interface AlarmState {
   getAlarmByType: (alarmType: ScheduledAlarmType) => ScheduledAlarm | undefined;
 }
 
-// A row left behind blocks later alarms until its alarm reads completed, so a
-// refused or failed clear is logged.
+// iOS answers false when the database refused or failed a write; Android
+// throws when its database throws. Either is logged, and the caller carries
+// on.
+const recordWrite = (write: () => boolean, failure: string): void => {
+  try {
+    if (!write()) alarmLog.w("Store", failure);
+  } catch (error) {
+    alarmLog.e("Store", failure, error as Error);
+  }
+};
+
+const markCompleted = (alarmId: string): void =>
+  recordWrite(() => ExpoAlarm.markAlarmCompleted(alarmId), `${alarmId}: completion not recorded`);
+
+const deleteAlarmRow = (alarmId: string): void =>
+  recordWrite(() => ExpoAlarm.deleteAlarmFromDB(alarmId), `${alarmId}: alarm row not deleted`);
+
+// A challenge row left behind blocks later alarms until its alarm reads
+// completed. iOS answers false when this alarm's row stays; Android rejects
+// when its write throws.
 const clearChallengeOf = async (alarmId: string): Promise<void> => {
   if (!(await ExpoAlarm.clearPendingChallenge(alarmId))) {
     alarmLog.w("Store", `${alarmId}: pending challenge not cleared`);
   }
 };
 
+// One native call of a completion or a retirement, by name for the log.
+type NativeStop = readonly [name: string, run: () => unknown];
+
+// The stops, or none when `runs` is false.
+const when = (runs: boolean, ...stops: NativeStop[]): NativeStop[] => (runs ? stops : []);
+
+// The alarm's cancel. Both natives answer false when it failed: the alarm
+// may still ring.
+const cancelAlarmOf = async (alarmId: string): Promise<void> => {
+  if (!(await ExpoAlarm.cancelAlarm(alarmId))) {
+    alarmLog.w("Store", `${alarmId}: alarm not cancelled`);
+  }
+};
+
+// Runs each stop in order. One that throws or rejects is logged, and the
+// rest still run: a native failure must not leave an alarm armed.
+const runEach = async (what: string, stops: readonly NativeStop[]): Promise<void> => {
+  for (const [name, run] of stops) {
+    try {
+      await run();
+    } catch (error) {
+      alarmLog.e("Store", `${what}: ${name} failed`, error as Error);
+    }
+  }
+};
+
+// Which stops run for each owner: the global ones (sound, the challenge,
+// backups), and the end of every Live Activity. UNKNOWN leaves the Live
+// Activity to this alarm's own cancel; the rest has only global stops.
+const stopsFor = (owner: ChallengeOwner) => {
+  switch (owner) {
+    case CHALLENGE_OWNER.THIS:
+      return { global: true, liveActivities: true };
+    case CHALLENGE_OWNER.OTHER:
+      return { global: false, liveActivities: false };
+    case CHALLENGE_OWNER.UNKNOWN:
+      return { global: true, liveActivities: false };
+    default: {
+      const unhandled: never = owner;
+      throw new Error(`no stops for challenge owner ${String(unhandled)}`);
+    }
+  }
+};
+
+// Whose challenge is open. A failed read is logged and answers UNKNOWN.
+const challengeOwner = async (alarmId: string, what: string): Promise<ChallengeOwner> => {
+  try {
+    const pending = await ExpoAlarm.getPendingChallenge();
+    return !pending || pending.alarmId === alarmId ? CHALLENGE_OWNER.THIS : CHALLENGE_OWNER.OTHER;
+  } catch (error) {
+    alarmLog.e("Store", `${what}: getPendingChallenge failed`, error as Error);
+    return CHALLENGE_OWNER.UNKNOWN;
+  }
+};
+
 // A replaced alarm, once its replacement is armed. Completed before the
 // cancel, so its reported dismissal cannot re-arm it. The pending challenge
 // and the backups are global: cleared only while the open challenge is this
-// alarm's, or none is. A failed step is logged and the rest still run.
+// alarm's, or none is. When that is not known, both run: the clear acts
+// only on this alarm's row, and the backups have no per-alarm cancel.
 const retireReplaced = async (alarmId: string): Promise<void> => {
-  const pending = await ExpoAlarm.getPendingChallenge().catch(() => null);
-  const ownsAlarmState = !pending || pending.alarmId === alarmId;
-  const steps = [
-    () => ExpoAlarm.markAlarmCompleted(alarmId),
-    ...(ownsAlarmState ? [() => clearChallengeOf(alarmId)] : []),
-    () => ExpoAlarm.cancelAlarm(alarmId),
-    ...(ownsAlarmState ? [() => ExpoAlarm.cancelAllBackups()] : []),
-  ];
-  for (const step of steps) {
-    try {
-      await step();
-    } catch (error) {
-      alarmLog.e("Store", `retiring ${alarmId}: a native step failed`, error as Error);
-    }
-  }
+  const what = `retiring ${alarmId}`;
+  const { global } = stopsFor(await challengeOwner(alarmId, what));
+  await runEach(what, [
+    ["markAlarmCompleted", () => markCompleted(alarmId)],
+    ...when(global, ["clearPendingChallenge", () => clearChallengeOf(alarmId)]),
+    ["cancelAlarm", () => cancelAlarmOf(alarmId)],
+    ...when(global, ["cancelAllBackups", () => ExpoAlarm.cancelAllBackups()]),
+  ]);
   useAlarmStore.setState((state) => {
     const newAlarms = { ...state.scheduledAlarms };
     delete newAlarms[alarmId];
@@ -219,22 +286,33 @@ export const useAlarmStore = create<AlarmState>()(
         completeAlarm: async (alarmId) => {
           const alarm = get().scheduledAlarms[alarmId];
 
-          // Sound, backups, the challenge and the Live Activity are global native
-          // state; they belong to this alarm only when its challenge is the open one.
-          // A queued completion of an older alarm must not silence the current one.
-          const pending = await ExpoAlarm.getPendingChallenge();
-          const ownsAlarmState = !pending || pending.alarmId === alarmId;
+          // Sound, backups, the challenge and the Live Activity are global
+          // native state; they belong to this alarm only when its challenge
+          // is the open one. A queued completion of an older alarm must not
+          // silence the current one. When the owner is not known, a stop
+          // with a per-alarm stand-in is left to it: this alarm's cancel
+          // ends its own Live Activity, and the clear acts only on its row.
+          // Sound and backups have only global stops, so they still run,
+          // and can silence another alarm ringing at that moment.
+          const what = `completing ${alarmId}`;
+          const { global, liveActivities } = stopsFor(await challengeOwner(alarmId, what));
 
           // AlarmKit reports each cancel below as a dismissal; the observer must
           // already see the alarm completed, or it re-arms bypass protection.
-          if (ownsAlarmState) ExpoAlarm.stopAllAlarmEffects();
-          ExpoAlarm.markAlarmCompleted(alarmId);
-          if (ownsAlarmState) {
-            await clearChallengeOf(alarmId);
-            await ExpoAlarm.cancelAllBackups();
-          }
-          await ExpoAlarm.cancelAlarm(alarmId);
-          if (ownsAlarmState) await ExpoAlarm.endAllLiveActivities();
+          await runEach(what, [
+            ...when(global, ["stopAllAlarmEffects", () => ExpoAlarm.stopAllAlarmEffects()]),
+            ["markAlarmCompleted", () => markCompleted(alarmId)],
+            ...when(
+              global,
+              ["clearPendingChallenge", () => clearChallengeOf(alarmId)],
+              ["cancelAllBackups", () => ExpoAlarm.cancelAllBackups()]
+            ),
+            ["cancelAlarm", () => cancelAlarmOf(alarmId)],
+            ...when(liveActivities, [
+              "endAllLiveActivities",
+              () => ExpoAlarm.endAllLiveActivities(),
+            ]),
+          ]);
 
           if (alarm) {
             alarmLog.i("Store", `completed ${alarm.alarmType} alarm ${alarmId}`);
@@ -409,7 +487,7 @@ export const useAlarmStore = create<AlarmState>()(
           const startedAt = Date.now();
           try {
             await ExpoAlarm.cancelAlarm(alarmId);
-            ExpoAlarm.deleteAlarmFromDB(alarmId);
+            deleteAlarmRow(alarmId);
           } catch (error) {
             alarmLog.e("Store", `cancelAlarm: native cancel failed for ${alarmId}`, error as Error);
           }
@@ -434,7 +512,7 @@ export const useAlarmStore = create<AlarmState>()(
           for (const alarm of toCancel) {
             try {
               if (await ExpoAlarm.cancelAlarm(alarm.alarmId)) {
-                ExpoAlarm.deleteAlarmFromDB(alarm.alarmId);
+                deleteAlarmRow(alarm.alarmId);
                 cancelledIds.push(alarm.alarmId);
               } else {
                 alarmLog.e("Store", `cancelAlarms: native refused ${alarm.alarmId}`);
