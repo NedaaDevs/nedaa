@@ -7,12 +7,15 @@ import type { AyahPress } from "@/components/quran/engine/sheet/pagePress";
 import { HIGHLIGHT_COLOR_ORDER } from "@/constants/Quran";
 import config from "../../../../../../tamagui.config";
 import { AppMode } from "@/enums/app";
-import { BookmarkColor, HighlightColor, QuranTheme } from "@/enums/quran";
-import { ReaderView } from "@/enums/quranReader";
+import { AyahSubViewKind, BookmarkColor, HighlightColor, QuranTheme } from "@/enums/quran";
+import { EngineScheme, PageTone, ReaderView } from "@/enums/quranReader";
+import { TAJWEED_FAMILY } from "@/constants/tajweedFamilies";
+import { tajweedPaletteFor } from "@/utils/engineTajweed";
 import i18n from "@/localization/i18n";
 import { QuranContentDB } from "@/services/quran-content-db";
 import { useBookmarkStore } from "@/stores/quranBookmarks";
 import { useHighlightStore } from "@/stores/quranHighlights";
+import { useQuranReaderStore } from "@/stores/quranReader";
 import { ACTIONSHEET_PART } from "@/components/ui/actionsheet";
 import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
 import { SHEET_CHROME_PART } from "@/constants/SheetChrome";
@@ -33,6 +36,18 @@ jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers
 jest.mock("@/services/quran-engine/engineAtlas", () =>
   jest.requireActual("@/test-helpers/engineAtlasMock")
 );
+// Installed pages with a tajweed set; page 456 carries its entries.
+const mockData = { tajweed: false };
+jest.mock("@/services/quran-engine/engineData", () => ({
+  EngineData: {
+    hasTajweed: () => mockData.tajweed,
+    subscribe: () => () => {},
+    tajweedEntries: (page: number) =>
+      page === 456
+        ? jest.requireActual("@/utils/__tests__/fixtures/tajweed/page456").PAGE_456_ENTRIES
+        : [],
+  },
+}));
 jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(async () => true) }));
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn() }) }));
 jest.mock("@/services/quran-content-db", () => ({
@@ -65,12 +80,15 @@ jest.mock("@/components/quran/sheets/AyahSubView", () => {
     __esModule: true,
     default: ({
       kind,
+      tajweed,
       onGoTo,
     }: {
       kind: string;
+      tajweed: { index: number; hex: string }[];
       onGoTo: (surah: number, ayah: number, page: number) => void;
     }) => (
       <>
+        <MockText testID="sub-view-tajweed">{tajweed.map((s) => s.hex).join(" ")}</MockText>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="3:7"
@@ -138,6 +156,8 @@ beforeEach(() => {
   jest.mocked(QuranContentDB.getMutashabihatGroupForAyah).mockResolvedValue(null);
   useHighlightStore.setState({ highlights: [] });
   useBookmarkStore.setState({ bookmarks: [] });
+  useQuranReaderStore.setState({ tajweedColours: true, pageTone: PageTone.NEDAA });
+  mockData.tajweed = false;
 });
 
 afterEach(() => jest.restoreAllMocks());
@@ -338,6 +358,42 @@ describe("EngineAyahSheet", () => {
     await userEvent.press(screen.getByRole("button", { name: "3:7" }));
     expect(onGoTo).toHaveBeenCalledWith(getEnginePageIndex().pageOf(3, 7));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("counts the rules of a coloured ayah and lists them in the page's colours", async () => {
+    mockData.tajweed = true;
+    await renderSheet({ surah: 38, ayah: 43, word: null });
+    // Seven families; the two natural madd inks share one rule card.
+    const row = await screen.findByRole("button", {
+      name: new RegExp(`^${t("quran.tajweed.row")}.*6`),
+    });
+    expect(positions([new RegExp(`^${t("quran.tajweed.row")}`)])[0]).toBeGreaterThan(
+      positions([t("quran.listen.playFromHere")])[0]
+    );
+
+    await userEvent.press(row);
+
+    expect(screen.getByTestId("sub-view")).toHaveTextContent(AyahSubViewKind.TAJWEED);
+    const palette = tajweedPaletteFor({ tone: PageTone.NEDAA, scheme: EngineScheme.LIGHT });
+    expect(screen.getByTestId("sub-view-tajweed")).toHaveTextContent(
+      new RegExp(`^${palette[TAJWEED_FAMILY.LIGHT_BLUE]} ${palette[TAJWEED_FAMILY.RED]}`)
+    );
+  });
+
+  it("shows no tajweed row while the page is drawn in one ink", async () => {
+    mockData.tajweed = true;
+    useQuranReaderStore.setState({ tajweedColours: false });
+    await renderSheet({ surah: 38, ayah: 43, word: null });
+    await screen.findByText(t("quran.listen.playFromHere"));
+
+    expect(screen.queryByText(t("quran.tajweed.row"))).toBeNull();
+  });
+
+  it("shows no tajweed row for installed pages without a tajweed set", async () => {
+    await renderSheet({ surah: 38, ayah: 43, word: null });
+    await screen.findByText(t("quran.listen.playFromHere"));
+
+    expect(screen.queryByText(t("quran.tajweed.row"))).toBeNull();
   });
 
   it("opens the share sheet", async () => {

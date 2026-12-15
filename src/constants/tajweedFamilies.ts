@@ -44,6 +44,18 @@ const isEntry = (v: unknown): v is TajweedEntry =>
 export const parseTajweedEntries = (raw: unknown): TajweedEntry[] | null =>
   Array.isArray(raw) && raw.every(isEntry) ? raw : null;
 
+// The V4 font palette slot of each family; the rule list names rules by slot.
+export const TAJWEED_FAMILY_SLOT: Record<TajweedFamily, number> = {
+  [TAJWEED_FAMILY.SILENT]: 1,
+  [TAJWEED_FAMILY.DARK_RED]: 3,
+  [TAJWEED_FAMILY.ORANGE]: 4,
+  [TAJWEED_FAMILY.GOLD]: 5,
+  [TAJWEED_FAMILY.GREEN]: 6,
+  [TAJWEED_FAMILY.BLUE]: 7,
+  [TAJWEED_FAMILY.LIGHT_BLUE]: 8,
+  [TAJWEED_FAMILY.RED]: 9,
+};
+
 // The design's inks, kept where they reach 4.5:1 on their paper and moved in
 // lightness only, same hue and chroma, where they fell short.
 export const TAJWEED_INKS: Record<EnginePaper, TajweedPalette> = {

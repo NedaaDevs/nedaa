@@ -2,6 +2,7 @@ import { LAYER, LETTER_PART, Sel, type Selector, type StyleRule } from "@quran.w
 
 import {
   TAJWEED_BODY_PART,
+  TAJWEED_FAMILY_SLOT,
   TAJWEED_INKS,
   type TajweedEntry,
   type TajweedFamily,
@@ -66,3 +67,23 @@ const PAPER_BY_SCHEME: Record<EngineScheme, (tone: PageTone) => EnginePaper> = {
 // The rule colours for a page colour; Night has one set for every tone.
 export const tajweedPaletteFor = ({ tone, scheme }: EngineLook): TajweedPalette =>
   TAJWEED_INKS[PAPER_BY_SCHEME[scheme](tone)];
+
+// A rule of an ayah as the rule list takes it: V4 palette slot and colour.
+export type TajweedSwatch = { index: number; hex: string };
+
+// An ayah's rules for the rule list: each family once, in reading order.
+export const ayahTajweedSwatches = (
+  entries: readonly TajweedEntry[],
+  ayahKey: string,
+  palette: TajweedPalette
+): TajweedSwatch[] => {
+  const wordKeyPrefix = `${ayahKey}:`;
+  const families = new Set<TajweedFamily>();
+  for (const [wordKey, , , family] of entries) {
+    if (wordKey.startsWith(wordKeyPrefix)) families.add(family);
+  }
+  return [...families].map((family) => ({
+    index: TAJWEED_FAMILY_SLOT[family],
+    hex: palette[family],
+  }));
+};
