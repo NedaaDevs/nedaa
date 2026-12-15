@@ -9,7 +9,10 @@ import { ReaderSurahDownload, RecitedPlace } from "@/enums/quranReader";
 import i18n from "@/localization/i18n";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { useQuranReaderStore } from "@/stores/quranReader";
+import { playState } from "@/test-helpers/quranRecitation";
 import { renderWithTheme } from "@/test-helpers/theme";
+import type { AudioHostPage, AudioSheetHost } from "@/types/audioPlayer";
+import { QURAN_QUEUE_KIND } from "@/types/quran-audio";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 let mockDownload: { state: ReaderSurahDownload | null; download: jest.Mock } = {
@@ -30,6 +33,18 @@ jest.mock("@/services/quran-audio/quranReciterRegistry", () => {
   };
 });
 
+// Whether the reader's reciter has ayah files, and whether a repeat starts.
+const mockRepeat = { can: true, starts: true };
+jest.mock("@/services/quran-audio/quranAudioPlayer", () => ({
+  quranAudioPlayer: {
+    canRepeat: async () => mockRepeat.can,
+    playRepeat: jest.fn(async () => mockRepeat.starts),
+  },
+}));
+jest.mock("@/services/quran-engine/engineAtlas", () =>
+  jest.requireActual("@/test-helpers/engineAtlasMock")
+);
+
 // The row reads its label, then what Off means.
 const name = {
   name: `${i18n.t("quran.listen.turnPages.title")}, ${i18n.t("quran.listen.turnPages.off")}`,
@@ -47,6 +62,8 @@ const downloadRow = (value: string) => ({
 const locateRow = { name: i18n.t("quran.listen.goToRecited") };
 
 beforeEach(() => {
+  mockRepeat.can = true;
+  mockRepeat.starts = true;
   mockDownload = { state: null, download: jest.fn() };
   useQuranReaderStore.setState({ followPages: true });
   useQuranAudioStore.setState({ readerRecitationId: "minshawi-murattal" });
@@ -151,5 +168,55 @@ describe("ReaderListeningSection", () => {
     expect(screen.queryByRole("button", locateRow)).toBeNull();
     await view.rerender(<ReaderListeningSection />);
     expect(screen.queryByText(i18n.t("quran.listen.surahAudio"))).toBeNull();
+  });
+});
+
+describe("Repeat from the player", () => {
+  const repeatRow = { name: i18n.t("quran.repeat.title") };
+  // The player sheet, keeping the page it was asked to open.
+  const host = () => {
+    const opened: AudioHostPage[] = [];
+    const sheet: AudioSheetHost = { open: (page) => opened.push(page), back: jest.fn() };
+    return { sheet, opened };
+  };
+  const settle = () => act(async () => {});
+
+  it("opens Repeat on the recited ayah and goes back once it plays", async () => {
+    useQuranAudioStore.setState(playState({ surah: 2, fromAyah: 255 }));
+    const { sheet, opened } = host();
+    await renderWithTheme(<ReaderListeningSection sheet={sheet} />);
+    await userEvent.press(await screen.findByRole("button", repeatRow));
+    expect(opened.map((page) => page.title)).toEqual([i18n.t("quran.repeat.title")]);
+    await renderWithTheme(<>{opened[0]?.body}</>);
+    await userEvent.press(screen.getByRole("button", { name: i18n.t("quran.repeat.start") }));
+    const { quranAudioPlayer } = jest.requireMock("@/services/quran-audio/quranAudioPlayer");
+    expect(quranAudioPlayer.playRepeat).toHaveBeenLastCalledWith(
+      expect.objectContaining({ from: { surah: 2, ayah: 255 }, to: { surah: 2, ayah: 255 } })
+    );
+    expect(sheet.back).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["a reciter with only surah files", () => (mockRepeat.can = false)],
+    [
+      "a surah playlist",
+      () =>
+        useQuranAudioStore.setState(
+          playState({ surah: 2, fromAyah: 1, kind: QURAN_QUEUE_KIND.SURAH })
+        ),
+    ],
+  ])("is not offered for %s", async (_, given) => {
+    useQuranAudioStore.setState(playState({ surah: 2, fromAyah: 255 }));
+    given();
+    await renderWithTheme(<ReaderListeningSection sheet={host().sheet} />);
+    await settle();
+    expect(screen.queryByRole("button", repeatRow)).toBeNull();
+  });
+
+  it("is not offered outside the player sheet", async () => {
+    useQuranAudioStore.setState(playState({ surah: 2, fromAyah: 255 }));
+    await renderWithTheme(<ReaderListeningSection />);
+    await settle();
+    expect(screen.queryByRole("button", repeatRow)).toBeNull();
   });
 });

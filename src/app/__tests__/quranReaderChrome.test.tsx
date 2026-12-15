@@ -180,6 +180,10 @@ jest.mock("@/components/quran/AutoScrollControl", () => ({
   __esModule: true,
   default: () => null,
 }));
+// The player sheet's reader rows load the player, which needs native modules.
+jest.mock("@/services/quran-audio/quranAudioPlayer", () => ({
+  quranAudioPlayer: { canRepeat: async () => false },
+}));
 jest.mock("@/components/quran/ReaderAudioControl", () => {
   const { Text: MockText } = jest.requireActual("react-native");
   return {

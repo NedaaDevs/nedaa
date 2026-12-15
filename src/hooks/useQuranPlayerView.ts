@@ -107,6 +107,7 @@ export const useQuranPlayerView = (): AudioPlayerView | null => {
   const positionRate = useQuranAudioStore((s) => s.positionRate);
   const playError = useQuranAudioStore((s) => s.playError);
   const fromDevice = useQuranAudioStore((s) => s.fromDevice);
+  const repeat = useQuranAudioStore((s) => s.repeat);
   const playbackRate = useQuranAudioStore((s) => s.playbackRate);
   const savedForLater = useListenSavedStore((s) => s.saved);
   const toggleSaved = useListenSavedStore((s) => s.toggle);
@@ -180,7 +181,9 @@ export const useQuranPlayerView = (): AudioPlayerView | null => {
           void openQuranReminderTarget({ surah });
         }
       : undefined,
-    extras: [afterSurah],
+    // A Repeat plays its own rounds, so what follows the surah does not apply.
+    extras: repeat ? [] : [afterSurah],
+    repeat: repeat ? { round: repeat.round, rounds: repeat.rounds } : undefined,
     timer: TIMER_ITEM.SURAH,
     // A saved surah is the surah in the voice that plays it; a queue left from
     // another surah, when a request's voice did not resolve, names no voice.

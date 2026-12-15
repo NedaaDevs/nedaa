@@ -13,7 +13,7 @@ import { playbackTimer } from "@/services/audio/playbackTimer";
 import { atTrackEnd } from "@/services/audio/progressTick";
 import { type PlaybackTimer, usePlaybackTimerStore } from "@/stores/playbackTimer";
 import { SECOND_MS, TIMER_KIND } from "@/constants/AudioPlayer";
-import { useQuranAudioStore } from "@/stores/quranAudio";
+import { type QuranRepeatRound, useQuranAudioStore } from "@/stores/quranAudio";
 import { useQuranDownloadStore } from "@/stores/quranDownload";
 import { useQuranStore } from "@/stores/quran";
 import { QuranContentDB } from "@/services/quran-content-db";
@@ -40,6 +40,13 @@ import {
   type QuranPlayError,
   type QuranRecitation,
 } from "@/types/quran-audio";
+import {
+  nextRound,
+  repeatPlan,
+  type AyahsIn,
+  type RepeatChoice,
+  type RepeatQueue,
+} from "@/services/quran-audio/repeatPlan";
 import { localizedSurahName } from "@/utils/surahName";
 import { voiceLine } from "@/utils/quranListen";
 import { adjacentSurah, playErrorOf, stepBetween, SURAH_COUNT } from "@/utils/surahStep";
@@ -88,6 +95,10 @@ class QuranAudioPlayer {
   // The player paused at the surah's end for the timer; its next track change
   // is the move on from there, not another end.
   private endPaused = false;
+  // The Repeat that plays, and the queue index that sounds: rounds count on
+  // a move from the round's last track to its first.
+  private repeating = false;
+  private at: number | null = null;
   private readonly channel = audioEngine.channel(AUDIO_OWNER.QURAN, {
     onTrack: (index, cause) => this.onTrack(index, cause),
     onState: (state, cause) => this.onState(state, cause),
@@ -158,12 +169,11 @@ class QuranAudioPlayer {
   // queue in the reader ("Playlist"). A timer for the surah's end suppresses
   // repeat so the surah actually ends. Every other mode plays through.
   private repeatFor(surahPlaylist: boolean): AudioRepeat {
-    if (
-      waitsForSurahEnd(usePlaybackTimerStore.getState().timer) ||
-      this.store.listenMode !== QURAN_LISTEN_MODE.REPEAT_SURAH
-    ) {
-      return AUDIO_REPEAT.OFF;
-    }
+    if (waitsForSurahEnd(usePlaybackTimerStore.getState().timer)) return AUDIO_REPEAT.OFF;
+    // A Repeat loops its round until its last round starts.
+    if (this.repeating)
+      return roundsLeft(this.store.repeat) ? AUDIO_REPEAT.QUEUE : AUDIO_REPEAT.OFF;
+    if (this.store.listenMode !== QURAN_LISTEN_MODE.REPEAT_SURAH) return AUDIO_REPEAT.OFF;
     return surahPlaylist ? AUDIO_REPEAT.TRACK : AUDIO_REPEAT.QUEUE;
   }
 
@@ -201,6 +211,7 @@ class QuranAudioPlayer {
   }
 
   private get onLastItem(): boolean {
+    if (this.repeating) return this.at === this.items.length - 1;
     const last = this.items.at(-1);
     const { currentSurah, currentAyah } = this.store;
     return currentSurah === last?.surah && currentAyah === last?.ayah;
@@ -445,10 +456,13 @@ class QuranAudioPlayer {
     kind: QuranQueueKind,
     surah: number,
     fromAyah: number,
-    toAyah: number
+    toAyah: number,
+    repeat: RepeatRun | null = null
   ): Promise<boolean> {
     const token = ++this.buildToken;
     this.startPlay();
+    this.repeating = repeat !== null;
+    this.store.setRepeat(repeat && { choice: repeat.choice, round: 1, rounds: repeat.plan.rounds });
     this.store.setPlayError(null);
     this.store.setFromDevice(false);
     this.store.setCurrentAyah(surah, fromAyah);
@@ -467,12 +481,20 @@ class QuranAudioPlayer {
       }
 
       let items: QuranQueueItem[];
-      if (recitation.granularity === QURAN_GRANULARITY.SURAH) {
+      const urlOf = (s: number, a: number) => remoteAyahUrl(manifest.baseUrl, recitation, s, a);
+      if (repeat) {
+        // A Repeat plays ayah files only; a surah file cannot hold a passage.
+        if (recitation.granularity === QURAN_GRANULARITY.SURAH) {
+          await this.teardown();
+          return false;
+        }
+        items = repeat.plan.round.map((ref) => ({ ...ref, url: urlOf(ref.surah, ref.ayah) }));
+      } else if (recitation.granularity === QURAN_GRANULARITY.SURAH) {
         items = [{ surah, ayah: 1, url: remoteSurahUrl(manifest.baseUrl, recitation, surah) }];
       } else {
-        items = buildAyahRange(surah, fromAyah, toAyah, (s, a) =>
-          remoteAyahUrl(manifest.baseUrl, recitation, s, a)
-        );
+        items = buildAyahRange(surah, fromAyah, toAyah, urlOf);
+      }
+      if (recitation.granularity !== QURAN_GRANULARITY.SURAH) {
         for (const item of items) {
           const local = await quranAudioDownload.getLocalPath(
             recitation.id,
@@ -500,8 +522,7 @@ class QuranAudioPlayer {
       if (token !== this.buildToken) return false;
 
       this.loaded = false;
-      const repeat = this.repeatFor(false);
-      if (!(await this.channel.load(tracks, { repeat }))) return false;
+      if (!(await this.channel.load(tracks, { repeat: this.repeatFor(false) }))) return false;
       if (token !== this.buildToken) return false;
 
       this.items = items;
@@ -529,6 +550,9 @@ class QuranAudioPlayer {
 
   // A play moves the player to a new track or queue.
   private startPlay(): void {
+    this.repeating = false;
+    this.at = null;
+    this.store.setRepeat(null);
     this.reachedPlaying = false;
     this.endPaused = false;
     playbackTimer.trackMoved(AUDIO_OWNER.QURAN);
@@ -542,6 +566,31 @@ class QuranAudioPlayer {
   async playFromHere(surah: number, ayah: number): Promise<boolean> {
     const last = (await QuranContentDB.getSurah(surah))?.ayahCount ?? ayah;
     return this.playAyahRange(QURAN_QUEUE_KIND.FROM_HERE, surah, ayah, last);
+  }
+
+  // Plays a passage round after round, as the listener chose.
+  async playRepeat(choice: RepeatChoice): Promise<boolean> {
+    const { from, to } = choice;
+    const counts = new Map<number, number>();
+    for (let surah = from.surah; surah <= Math.min(to.surah, SURAH_COUNT); surah++) {
+      counts.set(surah, (await QuranContentDB.getSurah(surah))?.ayahCount ?? 0);
+    }
+    const ayahsIn: AyahsIn = (surah) => counts.get(surah) ?? 0;
+    let plan;
+    try {
+      plan = repeatPlan(choice, ayahsIn);
+    } catch (error) {
+      log.w("Player", `repeat refused: ${String(error)}`);
+      return false;
+    }
+    const kind = QURAN_QUEUE_KIND.REPEAT;
+    return this.playAyahRange(kind, from.surah, from.ayah, to.ayah, { choice, plan });
+  }
+
+  // Repeat needs a reciter with a file per ayah.
+  async canRepeat(): Promise<boolean> {
+    const recitation = await this.resolveReaderRecitation();
+    return recitation?.granularity === QURAN_GRANULARITY.AYAH;
   }
 
   async pause(): Promise<void> {
@@ -592,6 +641,7 @@ class QuranAudioPlayer {
     if (!this.loaded) return;
     const item = this.items[index];
     if (!item) return;
+    this.countRound(index, cause);
     const natural = cause === AUDIO_CAUSE.END;
     log.i("Player", `track ${item.surah}:${item.ayah} cause=${cause ?? "?"} natural=${natural}`);
     const from = this.store.currentSurah;
@@ -623,6 +673,19 @@ class QuranAudioPlayer {
     this.showItem(item);
     // The next surah starts at 0, so the end never reads as its place.
     if (natural || fromEnd) this.store.setProgress(0, 0, Date.now(), this.store.playbackRate);
+  }
+
+  // The player's own loop starts the next round; a skip from outside does not.
+  private countRound(index: number, cause?: AudioCause): void {
+    const from = this.at;
+    this.at = index;
+    const repeat = this.store.repeat;
+    if (!this.repeating || !repeat) return;
+    if (cause !== AUDIO_CAUSE.END && cause !== AUDIO_CAUSE.REPEAT) return;
+    const round = nextRound({ round: repeat.round, from, to: index, length: this.items.length });
+    if (round === repeat.round) return;
+    this.store.setRepeat({ ...repeat, round });
+    if (!roundsLeft(this.store.repeat)) void this.applyRepeatMode();
   }
 
   private onState(state: AudioState, cause?: AudioCause): void {
@@ -722,6 +785,8 @@ class QuranAudioPlayer {
   private async teardown(token = this.buildToken): Promise<void> {
     this.startAt = null;
     this.endPaused = false;
+    this.repeating = false;
+    this.at = null;
     this.loaded = false;
     this.outsideStep = null;
     this.items = [];
@@ -735,6 +800,12 @@ class QuranAudioPlayer {
     this.channel.release();
   }
 }
+
+type RepeatRun = { choice: RepeatChoice; plan: RepeatQueue };
+
+// Whether more rounds follow the one that plays; until stopped, always.
+const roundsLeft = (repeat: QuranRepeatRound | null) =>
+  repeat !== null && (repeat.rounds === null || repeat.round < repeat.rounds);
 
 const waitsForSurahEnd = (timer: PlaybackTimer | null) => timer?.kind === TIMER_KIND.ITEM_END;
 

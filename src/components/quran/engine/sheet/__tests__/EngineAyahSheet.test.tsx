@@ -59,7 +59,8 @@ jest.mock("@/services/quran-content-db", () => ({
 // What the player was asked to play, in order.
 const mockPlays: string[] = [];
 // Whether the player reports that playback started.
-const mockPlayback = { starts: true };
+const mockPlayback = { starts: true, repeats: true };
+type MockRef = { surah: number; ayah: number };
 jest.mock("@/services/quran-audio/quranAudioPlayer", () => {
   // Prototype methods that read `this`, as the real player's do.
   class MockPlayer {
@@ -72,6 +73,20 @@ jest.mock("@/services/quran-audio/quranAudioPlayer", () => {
     }
     async playFromHere(surah: number, ayah: number) {
       return this.add(`from ${surah}:${ayah}`);
+    }
+    async playRepeat(choice: {
+      from: MockRef;
+      to: MockRef;
+      each: number;
+      passage: number | string;
+    }) {
+      const { from, to, each, passage } = choice;
+      return this.add(
+        `repeat ${from.surah}:${from.ayah}-${to.surah}:${to.ayah} x${each} x${passage}`
+      );
+    }
+    async canRepeat() {
+      return mockPlayback.repeats;
     }
   }
   return { quranAudioPlayer: new MockPlayer() };
@@ -155,6 +170,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockPlays.length = 0;
   mockPlayback.starts = true;
+  mockPlayback.repeats = true;
   jest.mocked(QuranContentDB.getAyah).mockResolvedValue({ text: TEXT, page: DB_PAGE });
   jest.mocked(QuranContentDB.getMutashabihatGroupForAyah).mockResolvedValue(null);
   useHighlightStore.setState({ highlights: [] });
@@ -798,5 +814,34 @@ describe("EngineAyahSheet in the Simple view", () => {
     ).toBeOnTheScreen();
     expect(screen.getByText(`${t("quran.ayahSheet.wordLabel")} ${WORD}`)).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: MORE() })).toBeNull();
+  });
+});
+
+describe("Repeat", () => {
+  const row = () => t("quran.repeat.thisAyah");
+
+  it("repeats the ayah three times from the Listen group and closes", async () => {
+    const { onClose } = await renderSheet({ surah: 2, ayah: 255, word: null });
+    await userEvent.press(await screen.findByRole("button", { name: row() }));
+    expect(screen.getByText(t("quran.repeat.title"))).toBeTruthy();
+    await userEvent.press(screen.getByRole("button", { name: t("quran.repeat.start") }));
+    expect(mockPlays).toEqual(["repeat 2:255-2:255 x1 x3"]);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays open and says so when the repeat does not start", async () => {
+    mockPlayback.starts = false;
+    const { onClose } = await renderSheet({ surah: 2, ayah: 255, word: null });
+    await userEvent.press(await screen.findByRole("button", { name: row() }));
+    await userEvent.press(screen.getByRole("button", { name: t("quran.repeat.start") }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByText(t("quran.ayahSheet.playFailed"))).toBeTruthy();
+  });
+
+  it("is not offered while the reader's reciter has only surah files", async () => {
+    mockPlayback.repeats = false;
+    await renderSheet({ surah: 2, ayah: 255, word: null });
+    await settle();
+    expect(screen.queryByRole("button", { name: row() })).toBeNull();
   });
 });

@@ -1434,6 +1434,19 @@ const ONE_RENDERER: readonly Rule[] = [
       text: "void quranAudioDownload.downloadSurah(recitation, surah, ayahCount, baseUrl);",
     },
   },
+  // The player's bar and its sheet count a Repeat's rounds alike.
+  {
+    concept: "the round a Repeat plays",
+    shows: /\bview\.repeat\b|"audioPlayer\.repeat\.round"/,
+    within: /^(app|components)\//,
+    drawsWith: /<RepeatRound\b/,
+    home: "components/audio/RepeatRound.tsx",
+    fails: {
+      path: "components/audio/Fixture.tsx",
+      text: '<Text>{t("audioPlayer.repeat.round", { round, total })}</Text>',
+    },
+    never: /"audioPlayer\.repeat\.round"|"a11y\.audioPlayer\.repeat(Round|UntilStop)"/,
+  },
 ];
 
 const FILES: readonly Source[] = sources(SRC).map((path) => ({

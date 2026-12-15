@@ -46,7 +46,11 @@ jest.mock("@/components/quran/sheets/AyahSubView", () => {
   };
 });
 jest.mock("@/services/quran-audio/quranAudioPlayer", () => ({
-  quranAudioPlayer: { playAyah: jest.fn(async () => {}), playFromHere: jest.fn(async () => {}) },
+  quranAudioPlayer: {
+    playAyah: jest.fn(async () => {}),
+    playFromHere: jest.fn(async () => {}),
+    canRepeat: async () => false,
+  },
 }));
 
 const PHONE = { width: 430, height: 839 };

@@ -35,7 +35,9 @@ jest.mock("@/services/quran-content-db", () => ({
 jest.mock("@/services/quran-download", () => ({
   QuranDownload: { isPageAvailable: () => false },
 }));
-jest.mock("@/services/quran-audio/quranAudioPlayer", () => ({ quranAudioPlayer: {} }));
+jest.mock("@/services/quran-audio/quranAudioPlayer", () => ({
+  quranAudioPlayer: { canRepeat: async () => false },
+}));
 // Neither sheet's images or sub-views take part in its text.
 jest.mock("@/components/quran/AyahImage", () => ({ __esModule: true, default: () => null }));
 jest.mock("@/components/quran/sheets/AyahSubView", () => ({
