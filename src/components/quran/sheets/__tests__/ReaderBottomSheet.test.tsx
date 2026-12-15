@@ -12,6 +12,8 @@ import { ReaderSheetSize } from "@/enums/quranReader";
 import {
   BOTTOM_SHEET_PART,
   dismissConfigs,
+  finishLeaving,
+  holdSheetsLeaving,
   holdSheetsRising,
   modalProps,
   settleSheet,
@@ -84,12 +86,37 @@ describe("ReaderBottomSheet", () => {
       dismissConfigs.mockClear();
       await userEvent.press(screen.getByTestId(BOTTOM_SHEET_PART.BACKDROP));
       await view.rerender(toggled(false));
-      // gorhom already removed it; a dismiss now would close the sheet below.
+      // gorhom already removed it; a dismiss now would call onClose again.
       expect(dismissConfigs).not.toHaveBeenCalled();
       await view.rerender(toggled(true));
       await view.rerender(toggled(false));
       expect(dismissConfigs).toHaveBeenCalledTimes(1);
       expect(screen.queryByText("body")).toBeNull();
+    });
+    it("closes once when opened again while a close by prop slides out", async () => {
+      const onClose = jest.fn();
+      let setOpen: (open: boolean) => void = () => {};
+      const Host = () => {
+        const [open, set] = useState(true);
+        setOpen = set;
+        return toggled(open, () => {
+          onClose();
+          set(false);
+        });
+      };
+      await renderWithTheme(<Host />);
+      holdSheetsLeaving(true);
+      try {
+        await act(() => setOpen(false));
+        // gorhom ignores this present while its forced close runs.
+        await act(() => setOpen(true));
+        await act(() => finishLeaving());
+        // A dismiss on a modal already gone ends at once in gorhom.
+        await act(() => finishLeaving());
+      } finally {
+        holdSheetsLeaving(false);
+      }
+      expect(onClose).toHaveBeenCalledTimes(1);
     });
   });
 
