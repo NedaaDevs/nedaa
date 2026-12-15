@@ -15,6 +15,7 @@ import MushafThumbnail from "@/components/quran/MushafThumbnail";
 import MushafPreviewModal from "@/components/quran/MushafPreviewModal";
 import type { QuranManifestVersion } from "@/types/quran";
 import { touchFloor, touchPad } from "@/components/ui/pressable/touchPad";
+import { sizeValue } from "@/components/ui/media";
 
 /** The dark edition's delete mark. */
 const DARK_DELETE_ICON = 18;
@@ -160,7 +161,12 @@ const VersionCard = ({ version, selected, onSelect, v4Dark, setV4Dark }: Version
         }}>
         <XStack padding={16} gap={14}>
           {previews.length > 0 && (
-            <MushafThumbnail preview={previews[0]} version={versionId} width={54} radius={9} />
+            <MushafThumbnail
+              preview={previews[0]}
+              version={versionId}
+              width={sizeValue("$13.5")}
+              radius={9}
+            />
           )}
 
           <YStack flex={1} gap="$1.5">

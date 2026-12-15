@@ -2,7 +2,7 @@ import { StyleSheet } from "react-native";
 import { getTokenValue } from "tamagui";
 import { screen } from "@testing-library/react-native";
 
-import ReaderAudioControl from "@/components/quran/ReaderAudioControl";
+import ReaderAudioControl, { RECITER_HEIGHT } from "@/components/quran/ReaderAudioControl";
 import { QuranTheme } from "@/enums/quran";
 import i18n from "@/localization/i18n";
 import { usePreferencesStore } from "@/stores/preferences";
@@ -103,12 +103,12 @@ const renderCard = async (big: boolean) => {
   );
 };
 
-// The card's height, from its padding, the reciter's 30 pt, the gap and the
-// row's tallest control.
+// The card's height: its padding, the reciter's drawn height, the gap and
+// the row's tallest control.
 const cardHeight = (card: Style, tallest: number) => {
   const flat: Record<string, unknown> = { ...StyleSheet.flatten(card) };
   const at = (prop: string) => Number(flat[prop] ?? 0);
-  return at("paddingTop") + 30 + at("gap") + tallest + at("paddingBottom");
+  return at("paddingTop") + RECITER_HEIGHT + at("gap") + tallest + at("paddingBottom");
 };
 
 // Each scale: the reciter box's reach up and down, and the card's height.
@@ -161,14 +161,14 @@ describe.each(SCALES)("ReaderAudioControl, $scale controls", ({ big, ...want }) 
     const own = reach(button.props.style);
     const frame = reach(button.parent?.props.style);
     expect(button.props.hitSlop).toBeUndefined();
-    expect(own.height - own.up - own.down).toBe(30);
+    expect(own.height - own.up - own.down).toBe(RECITER_HEIGHT);
     expect(frame).toMatchObject({ padTop: own.up, padBottom: own.down });
     expect([frame.up, frame.down]).toEqual([own.up, own.down]);
     expect([own.up, own.down]).toEqual(want.reach);
     expect([own.padTop, own.padBottom]).toEqual([own.up, own.down]);
     // The text and chevron sit where they draw: the box's content area is the
-    // 30 pt footprint, from its top edge.
-    expect(own.height - own.padTop - own.padBottom).toBe(30);
+    // drawn footprint, from its top edge.
+    expect(own.height - own.padTop - own.padBottom).toBe(RECITER_HEIGHT);
     expect(own.padTop - own.up).toBe(0);
     expect(own.height).toBe(target());
   });

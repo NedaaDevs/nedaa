@@ -27,7 +27,7 @@ const CEILING = {
   /** Radius props not set to a named token ($chip, $control, $card, $sheet, $pill). */
   rawRadius: 169,
   /** Width, height and their bounds given a non-zero number. */
-  rawSize: 214,
+  rawSize: 209,
   /** `styled()` belongs in `ui/`, and nowhere else ever. */
   styledCalls: 0,
 } as const;

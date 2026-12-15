@@ -37,12 +37,13 @@ const ROW_SIZES = {
   larger: { icon: "$11", follow: "$11", play: "$13.5" },
 } as const;
 
-type RowPoints = { icon: number; follow: number; play: number };
+type RowPoints = Record<keyof (typeof ROW_SIZES)["regular"], number>;
 
 // The row's sizes in points, for the box arithmetic.
 const rowPoints = (scale: keyof typeof ROW_SIZES): RowPoints => {
   const { icon, follow, play } = ROW_SIZES[scale];
-  const at = (token: typeof icon | typeof follow | typeof play) => getTokenValue(token, "size");
+  const at = (token: typeof icon | typeof follow | typeof play): number =>
+    getTokenValue(token, "size");
   return { icon: at(icon), follow: at(follow), play: at(play) };
 };
 
@@ -61,7 +62,7 @@ const CARD_SPACE = {
 } as const;
 
 // The reciter's button is drawn this tall.
-const RECITER_HEIGHT = 30;
+export const RECITER_HEIGHT = 30;
 
 // The reciter's box grows toward the floor into the card's top padding and
 // the gap the row's frame leaves; iOS drops a touch outside the card.
