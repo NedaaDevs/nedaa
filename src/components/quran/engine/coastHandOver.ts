@@ -13,3 +13,15 @@ export const coastHandsOver = (speed: number, glide: number | null): boolean => 
   const floor = speed > 0 ? Math.max(COAST_HAND_OVER_PT_S, glide) : COAST_HAND_OVER_PT_S;
   return Math.abs(speed) <= floor;
 };
+
+/** The most time reanimated's decay moves in one step, in milliseconds. */
+export const COAST_STEP_MAX_MS = 64;
+
+/**
+ * The coast's speed over one frame, in points a second: `moved` points in
+ * `ms`. A stalled frame counts as one capped step, as the decay moved.
+ */
+export const coastSpeed = (moved: number, ms: number): number => {
+  "worklet";
+  return (moved * 1000) / Math.min(ms, COAST_STEP_MAX_MS);
+};

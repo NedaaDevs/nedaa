@@ -35,29 +35,25 @@ const EngineAutoScrollControl = ({
   const { t } = useTranslation();
   const ink = useThemeColor("$accent");
 
-  const toggle = (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={t(playing ? "a11y.quran.autoScrollPause" : "a11y.quran.autoScrollPlay")}
-      accessibilityHint={playing ? undefined : t("a11y.quran.autoScrollHint")}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={() => onPlayingChange(!playing)}
-      flexDirection="row"
-      alignItems="center"
-      justifyContent="center">
-      <ReaderIcon
-        sf={playing ? "pause.fill" : "play.fill"}
-        lucide={playing ? Pause : Play}
-        size={ICON_SIZES.md}
-        color={ink}
-      />
-    </Pressable>
-  );
-
   return (
     <HStack alignItems="center" gap="$tight">
-      {toggle}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t(playing ? "a11y.quran.autoScrollPause" : "a11y.quran.autoScrollPlay")}
+        accessibilityHint={playing ? undefined : t("a11y.quran.autoScrollHint")}
+        accessibilityState={{ disabled }}
+        disabled={disabled}
+        onPress={() => onPlayingChange(!playing)}
+        flexDirection="row"
+        alignItems="center"
+        justifyContent="center">
+        <ReaderIcon
+          sf={playing ? "pause.fill" : "play.fill"}
+          lucide={playing ? Pause : Play}
+          size={ICON_SIZES.md}
+          color={ink}
+        />
+      </Pressable>
       <HStack
         flex={1}
         alignItems="center"

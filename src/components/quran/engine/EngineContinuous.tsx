@@ -216,8 +216,12 @@ const EngineContinuous = ({
     jumpTo((page - 1) * length);
   }, [page, landing, length, jumpTo, manual, stopPan, interacting]);
 
+  // Set when the list leaves: a report that arrives after, as on a remount
+  // mid-touch, is dropped, so it cannot write over a newer place.
+  const gone = useRef(false);
   // A programmatic jump owns the place until its destination is most in view.
   const [reportInView] = useState(() => (next: number) => {
+    if (gone.current) return;
     const current = position.current;
     current.inView = next;
     if (current.pending !== null) {
@@ -228,12 +232,11 @@ const EngineContinuous = ({
     current.page = next;
     current.onPageChange(next);
   });
-  // Says only a change; a list that leaves mid-move says it stopped, and a
-  // report that arrives after it left, as on a remount mid-touch, is dropped.
-  const moving = useRef({ now: false, gone: false });
+  // Says only a change; a list that leaves mid-move says it stopped.
+  const moving = useRef(false);
   const [reportMoving] = useState(() => (next: boolean) => {
-    if (moving.current.gone) return;
-    moving.current.now = next;
+    if (gone.current) return;
+    moving.current = next;
     position.current.onMoving?.(next);
   });
   useAnimatedReaction(
@@ -244,8 +247,8 @@ const EngineContinuous = ({
   );
   useEffect(
     () => () => {
-      moving.current.gone = true;
-      if (moving.current.now) position.current.onMoving?.(false);
+      gone.current = true;
+      if (moving.current) position.current.onMoving?.(false);
     },
     []
   );

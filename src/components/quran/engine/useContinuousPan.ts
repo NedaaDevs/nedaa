@@ -10,7 +10,7 @@ import {
 import { scheduleOnUI } from "react-native-worklets";
 
 import { SCROLL_DRAG } from "@/components/quran/engine/EnginePageScroller";
-import { coastHandsOver } from "@/components/quran/engine/coastHandOver";
+import { coastHandsOver, coastSpeed } from "@/components/quran/engine/coastHandOver";
 import { CONTINUOUS_PAN_GESTURE } from "@/constants/QuranEngine";
 import type { useAutoScroll } from "@/hooks/useAutoScroll";
 
@@ -58,14 +58,14 @@ export const useContinuousPan = (
       scrollTo(animatedRef, 0, next, false);
       if (!coasting.get()) return;
       const last = lastFrame.get();
-      // The decay's first step and a drag's late report do not move the
-      // column; measured, they would read as a stop and drop the flick.
+      // The decay's first step does not move the column; measured, it would
+      // read as a stop and drop the flick.
       if (next === last.offset) return;
       const now = Date.now();
       lastFrame.set({ at: now, offset: next });
       if (
         now > last.at &&
-        coastHandsOver(((next - last.offset) * 1000) / (now - last.at), glideSpeed.get())
+        coastHandsOver(coastSpeed(next - last.offset, now - last.at), glideSpeed.get())
       )
         handOver();
     }

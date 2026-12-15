@@ -422,9 +422,9 @@ describe("the reader moving the list", () => {
     expect(mockJumpTo).toHaveBeenLastCalledWith(topOf(218));
   });
 
-  it("drops a report that arrives after it left, as on a remount mid-touch", async () => {
-    const onMoving = jest.fn();
-    // The module the list calls, so its reports wait until after it left.
+  // Holds the list's reports to the JS thread until `late` runs them, as on a
+  // remount that lands before they do.
+  const holdReports = () => {
     const worklets =
       jest.requireMock<typeof import("react-native-worklets")>("react-native-worklets");
     const late: (() => void)[] = [];
@@ -434,12 +434,33 @@ describe("the reader moving the list", () => {
     ) => {
       late.push(() => fn(...args));
     }) as typeof worklets.scheduleOnRN);
+    return {
+      late: () => {
+        hold.mockRestore();
+        late.forEach((run) => run());
+      },
+    };
+  };
+
+  it("drops a report that arrives after it left, as on a remount mid-touch", async () => {
+    const onMoving = jest.fn();
+    const reports = holdReports();
     await renderWithTheme(<Reader start={30} onMoving={onMoving} onPageChange={jest.fn()} />);
     await move(true);
     await act(() => screen.unmount());
-    late.forEach((run) => run());
+    reports.late();
     expect(onMoving).not.toHaveBeenCalled();
-    hold.mockRestore();
+  });
+
+  it("drops a page in view that arrives after it left, so a newer place stays", async () => {
+    let place = 30;
+    const reports = holdReports();
+    await renderWithTheme(<Reader start={30} onPageChange={(next) => (place = next)} />);
+    await see(31);
+    await act(() => screen.unmount());
+    place = 40;
+    reports.late();
+    expect(place).toBe(40);
   });
 
   it("says it stopped when it leaves mid-move", async () => {
