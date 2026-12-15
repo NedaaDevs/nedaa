@@ -1,7 +1,7 @@
 import { QURAN_READER_STORE_KEY, QURAN_STORE_KEY } from "@/constants/DB";
 import { TOTAL_PAGES } from "@/constants/Quran";
 import { MushafVersion } from "@/enums/quran";
-import { ReaderView } from "@/enums/quranReader";
+import { EnginePageSize, PageTone, ReaderView } from "@/enums/quranReader";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore as store } from "@/stores/quranReader";
 import { fixtureAtlas } from "@/test-helpers/engineAtlasMock";
@@ -30,7 +30,7 @@ const READER_V1 = JSON.stringify({
 });
 
 beforeEach(() => {
-  store.setState({ lastRead: null, v1PlaceMapped: false, note1405Seen: false });
+  store.setState({ lastRead: null, note1405Seen: false });
   resetMemoryKv();
 });
 
@@ -111,11 +111,7 @@ describe("the reading place in the reader store", () => {
     await store.persist.rehydrate();
 
     expect(useQuranStore.getState()).toMatchObject({ currentPage: 121, lastReadPage: 121 });
-    expect(store.getState()).toMatchObject({
-      lastRead: null,
-      v1PlaceMapped: false,
-      note1405Seen: false,
-    });
+    expect(store.getState()).toMatchObject({ lastRead: null, note1405Seen: false });
   });
 
   it("maps the 2.x place once, apart from quran-storage", async () => {
@@ -128,18 +124,15 @@ describe("the reading place in the reader store", () => {
     store.getState().adoptMappedPlace(place);
     store.getState().adoptMappedPlace({ surah: 2, ayah: 1 });
 
-    expect(store.getState()).toMatchObject({
-      lastRead: { surah: 5, ayah: 77 },
-      v1PlaceMapped: true,
-    });
+    expect(store.getState().lastRead).toEqual({ surah: 5, ayah: 77 });
     expect(memoryKv.get(QURAN_STORE_KEY)).toBe(QURAN_2X);
     expect(JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY) ?? "null")).toMatchObject({
-      state: { lastRead: { surah: 5, ayah: 77 }, v1PlaceMapped: true },
-      version: 2,
+      state: { lastRead: { surah: 5, ayah: 77 } },
+      version: 1,
     });
   });
 
-  it("migrates a store written before the reading place, keeping its settings", async () => {
+  it("reads a store written before the reading place, keeping its settings", async () => {
     memoryKv.set(QURAN_READER_STORE_KEY, READER_V1);
     await store.persist.rehydrate();
 
@@ -148,9 +141,31 @@ describe("the reading place in the reader store", () => {
       view: ReaderView.SIMPLE,
       followPages: false,
       lastRead: null,
-      v1PlaceMapped: false,
       note1405Seen: false,
     });
+  });
+
+  it("brings back every saved field on the next launch", async () => {
+    const saved = {
+      engineEnabled: true,
+      pageSize: EnginePageSize.WHOLE,
+      pageTone: PageTone.SEPIA,
+      view: ReaderView.SIMPLE,
+      tajweedColours: true,
+      followPages: false,
+      lastRead: { surah: 18, ayah: 1 },
+      note1405Seen: true,
+    };
+    store.setState(saved);
+    const written = memoryKv.get(QURAN_READER_STORE_KEY) ?? "null";
+    store.setState({ engineEnabled: false, pageSize: null, pageTone: null, view: null });
+    store.setState({ tajweedColours: null, followPages: true });
+    store.setState({ lastRead: null, note1405Seen: false });
+    memoryKv.set(QURAN_READER_STORE_KEY, written);
+
+    await store.persist.rehydrate();
+
+    expect(store.getState()).toMatchObject(saved);
   });
 
   it("saves the place and the seen note across launches", async () => {

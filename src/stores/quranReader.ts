@@ -32,8 +32,6 @@ type QuranReaderState = {
   // The ayah the reader last stayed on; null until the stored page is read.
   lastRead: AyahRef | null;
   saveLastRead: (place: AyahRef) => void;
-  // The 2.x stored page has been read into `lastRead`.
-  v1PlaceMapped: boolean;
   // Keeps the place read from the 2.x page, unless one is saved already.
   adoptMappedPlace: (place: AyahRef) => void;
   // The note on the 1405 pages has been shown.
@@ -50,7 +48,6 @@ type Persisted = Pick<
   | "tajweedColours"
   | "followPages"
   | "lastRead"
-  | "v1PlaceMapped"
   | "note1405Seen"
 >;
 
@@ -73,15 +70,13 @@ export const useQuranReaderStore = create<QuranReaderState>()(
       setFollowPages: (on) => set({ followPages: on }),
       lastRead: null,
       saveLastRead: (place) => set({ lastRead: place }),
-      v1PlaceMapped: false,
-      adoptMappedPlace: (place) =>
-        set((prev) => (prev.lastRead ? {} : { lastRead: place, v1PlaceMapped: true })),
+      adoptMappedPlace: (place) => set((prev) => (prev.lastRead ? {} : { lastRead: place })),
       note1405Seen: false,
       see1405Note: () => set({ note1405Seen: true }),
     }),
     {
       name: QURAN_READER_STORE_KEY,
-      version: 2,
+      version: 1,
       storage: createJSONStorage(() => Storage),
       partialize: (state): Persisted => ({
         engineEnabled: state.engineEnabled,
@@ -91,12 +86,8 @@ export const useQuranReaderStore = create<QuranReaderState>()(
         tajweedColours: state.tajweedColours,
         followPages: state.followPages,
         lastRead: state.lastRead,
-        v1PlaceMapped: state.v1PlaceMapped,
         note1405Seen: state.note1405Seen,
       }),
-      // Version 1 lacks only the reading place; its fields carry over and the
-      // new ones take their defaults.
-      migrate: (persisted) => persisted as Persisted,
       // A failed read leaves the defaults; the reader opens on them.
       onRehydrateStorage: reportFailedRead((): object => useQuranReaderStore.persist, {
         onUnreadable: (error) => log.w("Store", `Saved reader settings not read: ${String(error)}`),

@@ -1,6 +1,7 @@
-import { BookOpen, ChevronLeft, ChevronRight } from "lucide-react-native";
+import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 
+import { RETURN_ICON } from "@/components/quran/engine/chrome/ReturnPill";
 import ReaderIcon from "@/components/quran/ReaderIcon";
 import { Card } from "@/components/ui/card";
 import { ICON_SIZES } from "@/components/ui/icon/sizing";
@@ -46,7 +47,7 @@ const ContinueReadingCard = ({ onOpen }: ContinueReadingCardProps) => {
       accessibilityLabel={t("quran.continue.pill", words)}
       accessibilityHint={t("a11y.quran.continueReadingHint")}>
       <HStack alignItems="center" gap="$group">
-        <ReaderIcon sf="book" lucide={BookOpen} size={ICON_SIZES.md} color={accent} />
+        <ReaderIcon {...RETURN_ICON.PLACE} size={ICON_SIZES.md} color={accent} />
         <VStack flex={1}>
           <Text size="sm" color="$muted">
             {t("quran.continue.title")}

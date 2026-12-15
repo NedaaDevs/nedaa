@@ -40,7 +40,7 @@ const mount = (props: Partial<Props> = {}) =>
 
 beforeEach(() => {
   jest.useFakeTimers();
-  store.setState({ lastRead: null, v1PlaceMapped: false, note1405Seen: false });
+  store.setState({ lastRead: null, note1405Seen: false });
 });
 
 afterEach(() => {
@@ -53,10 +53,7 @@ describe("the place a 2.x reader left", () => {
     expect(store.getState().lastRead).toBeNull();
 
     await hook.rerender({ page: 121, storedPage: 121, turnedTo: null, index, lastReadPage: 121 });
-    expect(store.getState()).toMatchObject({
-      lastRead: { surah: 5, ayah: 77 },
-      v1PlaceMapped: true,
-    });
+    expect(store.getState().lastRead).toEqual({ surah: 5, ayah: 77 });
 
     store.setState({ lastRead: KAHF });
     await hook.rerender({ page: 121, storedPage: 121, turnedTo: null, index, lastReadPage: 2 });

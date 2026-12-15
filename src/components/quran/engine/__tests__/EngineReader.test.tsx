@@ -970,10 +970,7 @@ describe("EngineReader", () => {
     useQuranStore.setState({ lastReadPage: 121, currentPage: 121 });
     await renderLaidOut(chromeReaderAt(121, MushafVersion.V1));
 
-    expect(useQuranReaderStore.getState()).toMatchObject({
-      lastRead: { surah: 5, ayah: 77 },
-      v1PlaceMapped: true,
-    });
+    expect(useQuranReaderStore.getState().lastRead).toEqual({ surah: 5, ayah: 77 });
     expect(useQuranStore.getState().lastReadPage).toBe(121);
     expect(screen.queryByText(i18n.t("quran.continue.title"))).toBeNull();
   });
