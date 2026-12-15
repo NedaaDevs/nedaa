@@ -5,7 +5,7 @@ import {
   type ReaderListening,
 } from "@/components/quran/engine/chrome/ReaderListeningSection";
 import { AppLocale } from "@/enums/app";
-import { ReaderSurahDownload, RecitedPlace } from "@/enums/quranReader";
+import { ReaderSurahDownload, RecitationFollowLevel, RecitedPlace } from "@/enums/quranReader";
 import i18n from "@/localization/i18n";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { useQuranReaderStore } from "@/stores/quranReader";
@@ -22,12 +22,34 @@ let mockDownload: { state: ReaderSurahDownload | null; download: jest.Mock } = {
 jest.mock("@/hooks/useReaderSurahDownload", () => ({
   useReaderSurahDownload: () => mockDownload,
 }));
+const mockRecitation = {
+  TIMED: "timed",
+  VERSES: "verses",
+  SURAHS: "surahs",
+  AYAH_TIMES: "ayah-times",
+} as const;
+
 jest.mock("@/services/quran-audio/quranReciterRegistry", () => {
   const actual = jest.requireActual("@/services/quran-audio/quranReciterRegistry");
+  const { QURAN_GRANULARITY } = jest.requireActual("@/types/quran-audio");
+  const { TimingsLevel } = jest.requireActual("@/enums/quran");
   const minshawi = { id: "minshawi", nameEnglish: "Al-Minshawi", nameArabic: "المنشاوي" };
   return {
     quranReciterRegistry: {
       ...actual.quranReciterRegistry,
+      getRecitationById: (id: string) =>
+        Promise.resolve({
+          id,
+          granularity:
+            id === mockRecitation.SURAHS ? QURAN_GRANULARITY.SURAH : QURAN_GRANULARITY.AYAH,
+          timings:
+            id === mockRecitation.VERSES
+              ? undefined
+              : {
+                  url: "timings.json",
+                  level: id === mockRecitation.AYAH_TIMES ? TimingsLevel.AYAH : undefined,
+                },
+        }),
       reciterOf: (id: string) => Promise.resolve(id === "minshawi-murattal" ? minshawi : null),
     },
   };
@@ -45,10 +67,9 @@ jest.mock("@/services/quran-engine/engineAtlas", () =>
   jest.requireActual("@/test-helpers/engineAtlasMock")
 );
 
-// The row reads its label, then what Off means.
-const name = {
-  name: `${i18n.t("quran.listen.turnPages.title")}, ${i18n.t("quran.listen.turnPages.off")}`,
-};
+const off = { name: i18n.t("common.off") };
+const verse = { name: i18n.t("quran.settings.highlightAyah") };
+const word = { name: i18n.t("quran.settings.highlightWord") };
 
 const reader = (place: RecitedPlace, locate = jest.fn()): ReaderListening => ({
   place,
@@ -65,21 +86,62 @@ beforeEach(() => {
   mockRepeat.can = true;
   mockRepeat.starts = true;
   mockDownload = { state: null, download: jest.fn() };
-  useQuranReaderStore.setState({ followPages: true });
+  useQuranReaderStore.setState({ followLevel: RecitationFollowLevel.VERSE });
+  useQuranAudioStore.getState().resetPlayback();
   useQuranAudioStore.setState({ readerRecitationId: "minshawi-murattal" });
 });
 
 describe("ReaderListeningSection", () => {
-  it("shows the saved choice on a switch, and keeps the reader's change", async () => {
+  it("offers three named radio options for the playing recitation with timings", async () => {
+    useQuranAudioStore.setState({
+      readerRecitationId: mockRecitation.VERSES,
+      queue: {
+        kind: QURAN_QUEUE_KIND.AYAH,
+        surah: 2,
+        fromAyah: 1,
+        toAyah: 1,
+        recitationId: mockRecitation.TIMED,
+      },
+    });
     await renderWithTheme(<ReaderListeningSection />);
-    const row = () => screen.getByRole("switch", name);
-    expect(row()).toBeChecked();
-
-    await userEvent.press(row());
-    expect(useQuranReaderStore.getState().followPages).toBe(false);
-    expect(row()).not.toBeChecked();
-    expect(screen.getByText(i18n.t("quran.listen.turnPages.off"))).toBeOnTheScreen();
+    const wordRadio = await screen.findByRole("radio", word);
+    expect(screen.getAllByRole("radio")).toHaveLength(3);
+    expect(screen.getByRole("radio", verse)).toBeSelected();
+    await userEvent.press(wordRadio);
+    expect(useQuranReaderStore.getState().followLevel).toBe(RecitationFollowLevel.WORD);
+    expect(screen.getByRole("radio", word)).toBeSelected();
+    await userEvent.press(screen.getByRole("radio", off));
+    expect(useQuranReaderStore.getState().followLevel).toBe(RecitationFollowLevel.OFF);
+    expect(screen.getByRole("radio", off)).toBeSelected();
   });
+
+  it.each([mockRecitation.VERSES, mockRecitation.SURAHS, mockRecitation.AYAH_TIMES])(
+    "hides word follow for %s and displays the whole-verse fallback",
+    async (recitationId) => {
+      useQuranReaderStore.setState({ followLevel: RecitationFollowLevel.WORD });
+      useQuranAudioStore.setState({
+        readerRecitationId: mockRecitation.TIMED,
+        queue: {
+          kind: QURAN_QUEUE_KIND.AYAH,
+          surah: 2,
+          fromAyah: 1,
+          toAyah: 1,
+          recitationId: mockRecitation.TIMED,
+        },
+      });
+      await renderWithTheme(<ReaderListeningSection />);
+      expect(await screen.findByRole("radio", word)).toBeSelected();
+      await act(async () =>
+        useQuranAudioStore.setState({
+          queue: { kind: QURAN_QUEUE_KIND.AYAH, surah: 2, fromAyah: 1, toAyah: 1, recitationId },
+        })
+      );
+      expect(screen.getAllByRole("radio")).toHaveLength(2);
+      expect(screen.queryByRole("radio", word)).toBeNull();
+      expect(screen.getByRole("radio", verse)).toBeSelected();
+      expect(useQuranReaderStore.getState().followLevel).toBe(RecitationFollowLevel.WORD);
+    }
+  );
 
   it("names the reader's reciter on a row that opens the chooser", async () => {
     const onReciter = jest.fn();

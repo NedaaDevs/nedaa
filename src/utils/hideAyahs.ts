@@ -64,6 +64,10 @@ export const coveredAyahs = (state: HideState, words: readonly WordKey[]): Set<s
 export const firstHidden = <W extends WordKey>(state: HideState, words: readonly W[]): W | null =>
   state ? firstFrom(words, state.cursor) : null;
 
+// Whether a word is under a bar: the first hidden word or any after it.
+export const wordHidden = (state: HideState, word: WordKey): boolean =>
+  state !== null && compare(state.cursor, word) <= 0;
+
 // Whether any word of the ayah is still hidden, wherever it is printed;
 // `lastWord` is its last word where known, else any later word may hide.
 export const ayahHidden = (state: HideState, ref: AyahRef, lastWord?: number): boolean =>

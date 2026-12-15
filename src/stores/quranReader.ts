@@ -3,7 +3,12 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 import { QURAN_READER_STORE_KEY } from "@/constants/DB";
-import type { EnginePageSize, PageTone, ReaderView } from "@/enums/quranReader";
+import {
+  RecitationFollowLevel,
+  type EnginePageSize,
+  type PageTone,
+  type ReaderView,
+} from "@/enums/quranReader";
 import { AppLogger } from "@/utils/appLogger";
 import type { AyahRef } from "@/utils/mushafAddress";
 import { reportFailedRead } from "@/utils/persistRead";
@@ -26,9 +31,8 @@ type QuranReaderState = {
   // Tajweed colours on the page; null follows the edition read in 2.x.
   tajweedColours: boolean | null;
   setTajweedColours: (on: boolean) => void;
-  // The page turns with the reader's recitation; off, only the band moves.
-  followPages: boolean;
-  setFollowPages: (on: boolean) => void;
+  followLevel: RecitationFollowLevel;
+  setFollowLevel: (level: RecitationFollowLevel) => void;
   // The ayah the reader last stayed on; null until the stored page is read.
   lastRead: AyahRef | null;
   saveLastRead: (place: AyahRef) => void;
@@ -46,7 +50,7 @@ type Persisted = Pick<
   | "pageTone"
   | "view"
   | "tajweedColours"
-  | "followPages"
+  | "followLevel"
   | "lastRead"
   | "note1405Seen"
 >;
@@ -66,8 +70,8 @@ export const useQuranReaderStore = create<QuranReaderState>()(
       setView: (view) => set({ view }),
       tajweedColours: null,
       setTajweedColours: (on) => set({ tajweedColours: on }),
-      followPages: true,
-      setFollowPages: (on) => set({ followPages: on }),
+      followLevel: RecitationFollowLevel.VERSE,
+      setFollowLevel: (followLevel) => set({ followLevel }),
       lastRead: null,
       saveLastRead: (place) => set({ lastRead: place }),
       adoptMappedPlace: (place) => set((prev) => (prev.lastRead ? {} : { lastRead: place })),
@@ -76,7 +80,18 @@ export const useQuranReaderStore = create<QuranReaderState>()(
     }),
     {
       name: QURAN_READER_STORE_KEY,
-      version: 1,
+      version: 2,
+      migrate: (persisted, version): Partial<Persisted> => {
+        if (version !== 1 || !persisted || typeof persisted !== "object") return {};
+        const legacy =
+          "followPages" in persisted ? persisted : { ...persisted, followPages: undefined };
+        const { followPages, ...settings } = legacy;
+        return {
+          ...settings,
+          followLevel:
+            followPages === false ? RecitationFollowLevel.OFF : RecitationFollowLevel.VERSE,
+        };
+      },
       storage: createJSONStorage(() => Storage),
       partialize: (state): Persisted => ({
         engineEnabled: state.engineEnabled,
@@ -84,7 +99,7 @@ export const useQuranReaderStore = create<QuranReaderState>()(
         pageTone: state.pageTone,
         view: state.view,
         tajweedColours: state.tajweedColours,
-        followPages: state.followPages,
+        followLevel: state.followLevel,
         lastRead: state.lastRead,
         note1405Seen: state.note1405Seen,
       }),

@@ -24,7 +24,13 @@ import { VStack } from "@/components/ui/vstack";
 import { TOTAL_PAGES } from "@/constants/Quran";
 import { BACK_PILL_MS } from "@/constants/QuranEngine";
 import { DownloadStatus, type MushafVersion, type QuranThemeType } from "@/enums/quran";
-import { ReaderSurface, ReaderView, ReadingMode, TrayItem } from "@/enums/quranReader";
+import {
+  ReaderSurface,
+  ReaderView,
+  ReadingMode,
+  RecitationFollowLevel,
+  TrayItem,
+} from "@/enums/quranReader";
 import { useEngineData } from "@/hooks/useEngineData";
 import { useEngineReaderLayout } from "@/hooks/useEngineReaderLayout";
 import { useMeasuredFrame } from "@/hooks/useMeasuredFrame";
@@ -246,13 +252,13 @@ const EngineReaderBody = ({
   const note = use1405Note(surface === ReaderSurface.ENGINE, version);
 
   // The page follows the reader's recitation until the reader turns away.
-  const followPages = useQuranReaderStore((s) => s.followPages);
+  const turnsPages = useQuranReaderStore((s) => s.followLevel !== RecitationFollowLevel.OFF);
   const follow = useRecitationFollow({
     page,
     spread,
     index,
     enabled: surface === ReaderSurface.ENGINE && reading.readingMode !== ReadingMode.TEXT,
-    turnsPages: followPages,
+    turnsPages,
     held: ayahSheet,
     // A followed page is not one to go back from.
     onFollow: (to) => {

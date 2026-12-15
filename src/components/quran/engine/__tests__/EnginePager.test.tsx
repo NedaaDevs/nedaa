@@ -12,7 +12,14 @@ import { HideAyahsContext, type HideAyahs } from "@/components/quran/engine/hide
 import { pageTapId } from "@/components/quran/engine/usePageTap";
 import { PAGE_TAP_PART } from "@/utils/readerGestures";
 import { MushafVersion, SpreadPreference } from "@/enums/quran";
-import { EnginePageSize, PageTone, ReaderView } from "@/enums/quranReader";
+import { EnginePageSize, PageTone, ReaderView, RecitationFollowLevel } from "@/enums/quranReader";
+import { ENGINE_BAND } from "@/constants/QuranEngine";
+import { useQuranAudioStore } from "@/stores/quranAudio";
+import { useQuranReaderStore } from "@/stores/quranReader";
+import { QURAN_QUEUE_KIND, QURAN_PLAYER_STATE } from "@/types/quran-audio";
+import { ayahKey } from "@/utils/quranVerse";
+import type { AyahRef } from "@/utils/mushafAddress";
+import { answerTimingsFetch } from "@/test-helpers/quranTimings";
 import { getEnginePageIndex } from "@/test-helpers/engineAtlasMock";
 import { dragGesture, gestureConfig, tapGesture, touchTap } from "@/test-helpers/pageTap";
 import { qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
@@ -28,6 +35,29 @@ import { juzForPage } from "@/utils/juz";
 import { hideStripHeight } from "@/utils/hidePill";
 import { ReaderLayoutMode, resolveReaderLayout } from "@/utils/readerSpread";
 import { PAGE_A11Y_PART, pageA11yId } from "@/utils/pageA11yOrder";
+
+const TIMED_RECITER = "word-timings";
+const VERSE_RECITER = "no-timings";
+const AYAH_TIMED_RECITER = "ayah-timings";
+jest.mock("@/services/quran-audio/quranReciterRegistry", () => {
+  const { TimingsLevel } = jest.requireActual("@/enums/quran");
+  const { timedRecitation } = jest.requireActual("@/test-helpers/quranTimings");
+  return {
+    quranReciterRegistry: {
+      getRecitationById: async (id: string) => {
+        const recitation = timedRecitation(id);
+        if (id === VERSE_RECITER) return { ...recitation, timings: undefined };
+        if (id === AYAH_TIMED_RECITER) {
+          return { ...recitation, timings: { ...recitation.timings, level: TimingsLevel.AYAH } };
+        }
+        return recitation;
+      },
+    },
+  };
+});
+jest.mock("@/services/quran-manifest", () => ({
+  QuranManifestService: { fetchManifest: async () => ({ baseUrl: "https://cdn.test" }) },
+}));
 
 const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
 let mockInsets = NO_INSETS;
@@ -183,6 +213,8 @@ const swipe = async (page: number, pages: number) => {
 
 beforeEach(() => {
   resetQvpApi();
+  useQuranAudioStore.getState().resetPlayback();
+  useQuranReaderStore.setState({ followLevel: RecitationFollowLevel.VERSE });
   mockScreenReader = false;
   mockInsets = NO_INSETS;
 });
@@ -673,5 +705,106 @@ describe("EnginePager's order under a screen reader", () => {
     mockScreenReader = false;
     await renderPager(42, { frame: IPAD_LANDSCAPE });
     expect(spreadOrder()).toBeUndefined();
+  });
+});
+
+describe("EnginePager word follow", () => {
+  const page = 42;
+  const pickAyah = () => {
+    const ayah = getEnginePageIndex().firstAyahOn(page);
+    if (!ayah) throw new Error("Expected an ayah on the facing page");
+    return ayah;
+  };
+  const target = (pageNumber: number) =>
+    viewOf(pageNumber).props.highlights.find(
+      ({ id }: { id: string }) => id === ENGINE_BAND.RECITATION
+    );
+  const progress = (position: number) =>
+    act(async () => useQuranAudioStore.getState().setProgress(position, 5, Date.now(), 1));
+  const playFrom = (ayah: AyahRef, recitationId: string) =>
+    useQuranAudioStore.setState({
+      playerState: QURAN_PLAYER_STATE.PLAYING,
+      queue: {
+        kind: QURAN_QUEUE_KIND.FROM_HERE,
+        surah: ayah.surah,
+        fromAyah: ayah.ayah,
+        toAyah: ayah.ayah + 1,
+        recitationId,
+      },
+      currentSurah: ayah.surah,
+      currentAyah: ayah.ayah,
+    });
+
+  it("marks the recited word, holds it through pauses and breaths, and replays", async () => {
+    const first = pickAyah();
+    const next = { ...first, ayah: first.ayah + 1 };
+    // Word 3 of the first ayah is the timings' tail: the page prints two words.
+    answerTimingsFetch({
+      [ayahKey(first)]: [
+        [1, 0, 1000],
+        [2, 1000, 3000],
+        [3, 3000, 3200],
+      ],
+      [ayahKey(next)]: [
+        [1, 0, 1500],
+        [2, 1500, 3000],
+      ],
+    });
+    qvpApi.words.mockResolvedValue(
+      [first, next].flatMap((at) => [1, 2].map((word) => ({ ayahKey: ayahKey(at), word })))
+    );
+    useQuranReaderStore.setState({ followLevel: RecitationFollowLevel.WORD });
+    playFrom(first, TIMED_RECITER);
+    await renderPager(page - 1, { frame: IPAD_LANDSCAPE, isRTL: true });
+    // Word 1 waits out its lead-in: the verse is marked meanwhile.
+    expect(target(page)?.target).toBe(ayahKey(first));
+
+    await progress(0.6);
+    expect(target(page)).toMatchObject({ target: `${ayahKey(first)}:1`, style: { ms: 0 } });
+    expect(target(page - 1)).toBeUndefined();
+    await progress(1.5);
+    expect(target(page)?.target).toBe(`${ayahKey(first)}:2`);
+    await progress(3.05);
+    expect(target(page)?.target).toBe(`${ayahKey(first)}:2`);
+
+    await act(async () => useQuranAudioStore.getState().setPlayerState(QURAN_PLAYER_STATE.PAUSED));
+    expect(target(page)?.target).toBe(`${ayahKey(first)}:2`);
+    await act(async () => useQuranAudioStore.getState().setPlayerState(QURAN_PLAYER_STATE.PLAYING));
+    expect(target(page)?.target).toBe(`${ayahKey(first)}:2`);
+
+    await act(async () => useQuranAudioStore.getState().setCurrentAyah(next.surah, next.ayah));
+    expect(target(page)?.target).toBe(`${ayahKey(first)}:2`);
+    await progress(0.6);
+    expect(target(page)?.target).toBe(`${ayahKey(next)}:1`);
+    await progress(2.9);
+    expect(target(page)?.target).toBe(`${ayahKey(next)}:2`);
+    // Repeat plays the ayah again from its start.
+    await progress(0.6);
+    expect(target(page)?.target).toBe(`${ayahKey(next)}:1`);
+
+    // A mounted neighbour keeps its mark, as it keeps the verse band.
+    await swipe(page, 1);
+    expect(target(page)?.target).toBe(`${ayahKey(next)}:1`);
+    expect(target(page + 2)).toBeUndefined();
+
+    await act(async () => {
+      const state = useQuranAudioStore.getState();
+      if (state.queue) state.setQueue({ ...state.queue, recitationId: VERSE_RECITER });
+    });
+    expect(target(page)?.target).toBe(ayahKey(next));
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("marks only the verse for a recitation timed by the ayah", async () => {
+    const first = pickAyah();
+    answerTimingsFetch({ [ayahKey(first)]: [[1, 0, 9000]] });
+    qvpApi.words.mockResolvedValue([{ ayahKey: ayahKey(first), word: 1 }]);
+    useQuranReaderStore.setState({ followLevel: RecitationFollowLevel.WORD });
+    playFrom(first, AYAH_TIMED_RECITER);
+    await renderPager(page - 1, { frame: IPAD_LANDSCAPE, isRTL: true });
+    await progress(1);
+
+    expect(target(page)?.target).toBe(ayahKey(first));
+    expect(global.fetch).not.toHaveBeenCalled();
   });
 });

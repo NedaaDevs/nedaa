@@ -10,6 +10,7 @@ import {
   hideMask,
   hideReducer,
   type PageWord,
+  wordHidden,
 } from "@/utils/hideAyahs";
 
 // Al-Fatiha 1:6-7 as a page lists them: 1:6 has 3 words, 1:7 has 4.
@@ -156,6 +157,20 @@ describe("hideReducer and hideMask", () => {
     expect(ayahHidden(after, { surah: 2, ayah: 9 }, 3)).toBe(false);
     expect(ayahHidden(after, { surah: 2, ayah: 9 })).toBe(true);
     expect(ayahHidden(pastEnd, { surah: 2, ayah: 9 }, 3)).toBe(true);
+  });
+
+  it.each([
+    ["the first hidden word", { surah: 2, ayah: 9, word: 2 }, true],
+    ["a later word of its ayah", { surah: 2, ayah: 9, word: 5 }, true],
+    ["a word of a later ayah", { surah: 2, ayah: 10, word: 1 }, true],
+    ["the word before it", { surah: 2, ayah: 9, word: 1 }, false],
+    ["a word of an earlier ayah", { surah: 2, ayah: 8, word: 7 }, false],
+  ])("says whether %s is under a bar", (_, word, hidden) => {
+    expect(wordHidden({ cursor: { surah: 2, ayah: 9, word: 2 } }, word)).toBe(hidden);
+  });
+
+  it("finds no word under a bar while not hiding", () => {
+    expect(wordHidden(null, { surah: 2, ayah: 9, word: 2 })).toBe(false);
   });
 
   it("covers a page whose words are unknown, unless all of it comes before", () => {

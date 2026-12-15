@@ -2,9 +2,11 @@ import { useTranslation } from "react-i18next";
 
 import { RepeatPanel } from "@/components/quran/engine/sheet/RepeatPanel";
 import { LIST_ROW_VARIANT, ListRow } from "@/components/ui/list-row";
-import { SwitchGroup } from "@/components/ui/switch-group";
+import { useWordTimedRecitation } from "@/components/quran/engine/useWordTimedRecitation";
+import { ChoiceSetting } from "@/components/settings/ChoiceSetting";
+import { SegmentedChoice } from "@/components/ui/segmented-choice";
 import { VStack } from "@/components/ui/vstack";
-import { ReaderSurahDownload, RecitedPlace } from "@/enums/quranReader";
+import { ReaderSurahDownload, RecitationFollowLevel, RecitedPlace } from "@/enums/quranReader";
 import { useCanRepeat } from "@/hooks/useCanRepeat";
 import { useReaderReciterName } from "@/hooks/useReaderReciterName";
 import { useReaderSurahDownload } from "@/hooks/useReaderSurahDownload";
@@ -14,6 +16,7 @@ import { useQuranAudioStore } from "@/stores/quranAudio";
 import { useQuranReaderStore } from "@/stores/quranReader";
 import type { AudioSheetHost } from "@/types/audioPlayer";
 import { isReaderQueue } from "@/types/quran-audio";
+import { availableFollowLevel } from "@/utils/recitationFollowLevel";
 
 /** What the reader shows the player: its surah and the recited ayah's place. */
 export type ReaderListening = {
@@ -40,23 +43,43 @@ const DOWNLOAD_VALUE = {
   [ReaderSurahDownload.OFFLINE]: "quran.listen.saved.needsConnection",
 } as const;
 
-/** The reader's rows in the player sheet: turns, reciter, download, locate. */
+const FOLLOW_LEVELS = Object.values(RecitationFollowLevel);
+const VERSE_LEVELS = FOLLOW_LEVELS.filter((level) => level !== RecitationFollowLevel.WORD);
+const FOLLOW_LABEL = {
+  [RecitationFollowLevel.OFF]: "common.off",
+  [RecitationFollowLevel.VERSE]: "quran.settings.highlightAyah",
+  [RecitationFollowLevel.WORD]: "quran.settings.highlightWord",
+} as const satisfies Record<RecitationFollowLevel, string>;
+
+/** The reader's rows in the player sheet. */
 export const ReaderListeningSection = ({ onReciter, reader, sheet }: Props) => {
   const { t } = useTranslation();
   const surah = useReaderSurahDownload(reader?.surah ?? null);
   const downloadValue = surah.state ? DOWNLOAD_VALUE[surah.state] : null;
-  const followPages = useQuranReaderStore((s) => s.followPages);
-  const setFollowPages = useQuranReaderStore((s) => s.setFollowPages);
+  const followLevel = useQuranReaderStore((s) => s.followLevel);
+  const setFollowLevel = useQuranReaderStore((s) => s.setFollowLevel);
+  const hasTimings = useWordTimedRecitation(true) != null;
+  const shownLevel = availableFollowLevel(followLevel, hasTimings);
+  const followLabel = t("quran.listen.followRecitation");
   const reciterName = useReaderReciterName();
   const repeat = useRepeatFromPlayer(sheet);
   return (
     <VStack>
-      <SwitchGroup
-        label={t("quran.listen.turnPages.title")}
-        summary={t("quran.listen.turnPages.off")}
-        value={followPages}
-        onValueChange={setFollowPages}
-      />
+      <ChoiceSetting
+        variant={LIST_ROW_VARIANT.PLAIN}
+        title={followLabel}
+        summary={
+          shownLevel === RecitationFollowLevel.OFF ? t("quran.listen.turnPages.off") : undefined
+        }>
+        <SegmentedChoice
+          options={hasTimings ? FOLLOW_LEVELS : VERSE_LEVELS}
+          value={shownLevel}
+          onChange={setFollowLevel}
+          accessibilityLabel={followLabel}
+          label={(level) => t(FOLLOW_LABEL[level])}
+          standIn={shownLevel !== followLevel}
+        />
+      </ChoiceSetting>
       {onReciter ? (
         <ListRow
           variant={LIST_ROW_VARIANT.PLAIN}

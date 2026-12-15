@@ -10,6 +10,7 @@ import {
 } from "@/components/quran/engine/hide/pageInk";
 import { HideAyahsContext, type HideAyahs } from "@/components/quran/engine/hide/useHideAyahs";
 import { pageTapId } from "@/components/quran/engine/usePageTap";
+import { ENGINE_BAND } from "@/constants/QuranEngine";
 import { MushafVersion } from "@/enums/quran";
 import { EngineScheme, HIDE_MASK_MODE, PAGE_INK, PageSide, PageTone } from "@/enums/quranReader";
 import { fireTouchDown, tapPagePart, TOUCH_AT, touchTap } from "@/test-helpers/pageTap";
@@ -20,13 +21,16 @@ import { readerDress } from "@/utils/engineDress";
 import { engineThemeFor } from "@/utils/engineTheme";
 import { hiddenWordColor, type HideState } from "@/utils/hideAyahs";
 import { createArrival, PAGE_TAP_PART } from "@/utils/readerGestures";
+import type { RecitedWord } from "@/utils/recitationFollow";
 
 jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers/qvpMock"));
 jest.mock("@/services/quran-engine/engineAtlas", () =>
   jest.requireActual("@/test-helpers/engineAtlasMock")
 );
 jest.mock("@/components/quran/PageNumber", () => ({ __esModule: true, default: () => null }));
-jest.mock("@/hooks/useRecitation", () => ({ useRecitation: () => null }));
+// The ayah the reader's recitation is on; none unless a test sets it.
+let mockPlaying: { surah: number; ayah: number } | null = null;
+jest.mock("@/hooks/useRecitation", () => ({ useRecitation: () => mockPlaying }));
 // The page view stands 120 pt down the window.
 const mockPageTop = 120;
 const mockMeasure = jest.fn(() =>
@@ -74,7 +78,8 @@ const renderPage = (
   renderPress?: jest.Mock,
   reportInk: ReportInk | null = null,
   head = true,
-  arriving = () => false
+  arriving = () => false,
+  recitedWord: RecitedWord | null = null
 ) =>
   renderWithTheme(
     <BarsArrivingContext value={arriving}>
@@ -95,6 +100,7 @@ const renderPage = (
             head={head}
             onTap={onTap}
             renderPress={renderPress}
+            recitedWord={recitedWord}
           />
         </HideAyahsContext>
       </PageInkContext>
@@ -105,6 +111,7 @@ const mask = () => screen.getByTestId("qvp-page-view").props.mask;
 const body = pageTapId(PAGE, PAGE_TAP_PART.BODY);
 
 beforeEach(() => {
+  mockPlaying = null;
   resetQvpApi();
   mockMeasure.mockClear();
   qvpApi.words.mockResolvedValue(ENGINE_WORDS);
@@ -375,5 +382,49 @@ describe("EnginePage with Hide ayahs", () => {
     await waitFor(() => expect(report).toHaveBeenCalledWith(PAGE, PAGE_SCROLLS));
     await waitFor(() => expect(qvpApi.lines).toHaveBeenCalled());
     expect(report).not.toHaveBeenCalledWith(PAGE, expect.objectContaining({ kind: PAGE_INK.INK }));
+  });
+});
+
+describe("EnginePage following a recitation while hiding", () => {
+  // The fixture's page 50 opens on 3:1: its words 1 and 2, then 3:2's first.
+  const RECITED_WORDS = [
+    { index: 0, surah: 3, ayah: 1, word: 1, ayahKey: "3:1", text: "a" },
+    { index: 1, surah: 3, ayah: 1, word: 2, ayahKey: "3:1", text: "b" },
+    { index: 2, surah: 3, ayah: 2, word: 1, ayahKey: "3:2", text: "c" },
+  ];
+  const recitation = () =>
+    (
+      screen.getByTestId("qvp-page-view").props.highlights as { id: string; target: unknown }[]
+    ).find((h) => h.id === ENGINE_BAND.RECITATION);
+  const recitedAt = (index: number): RecitedWord => ({ ayah: { surah: 3, ayah: 1 }, index });
+  const hidingFrom = (word: number) => hideWith({ cursor: { surah: 3, ayah: 1, word } });
+
+  beforeEach(() => {
+    qvpApi.words.mockResolvedValue(RECITED_WORDS);
+  });
+
+  it("marks a recited word that shows", async () => {
+    await renderPage(hidingFrom(2), jest.fn(), undefined, null, true, undefined, recitedAt(1));
+    await waitFor(() => expect(recitation()?.target).toBe("3:1:1"));
+  });
+
+  it("marks the recited verse once all of it shows", async () => {
+    mockPlaying = { surah: 3, ayah: 1 };
+    await renderPage(hideWith({ cursor: { surah: 3, ayah: 2, word: 1 } }));
+    await waitFor(() => expect(mask()).toMatchObject({ from: 2, mode: HIDE_MASK_MODE }));
+    expect(recitation()?.target).toBe("3:1");
+  });
+
+  it("marks no recited verse while bars cover any of it", async () => {
+    mockPlaying = { surah: 3, ayah: 1 };
+    await renderPage(hidingFrom(2));
+    await waitFor(() => expect(mask()).toMatchObject({ from: 1, mode: HIDE_MASK_MODE }));
+    expect(recitation()).toBeUndefined();
+  });
+
+  it("marks no recited word under a bar, and the bar stays", async () => {
+    await renderPage(hidingFrom(2), jest.fn(), undefined, null, true, undefined, recitedAt(2));
+    await waitFor(() => expect(mask()).toMatchObject({ from: 1, mode: HIDE_MASK_MODE }));
+    expect(recitation()).toBeUndefined();
   });
 });

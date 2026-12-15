@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 
-import { AUDIO_NORMAL_RATE } from "@/constants/AudioEngine";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { QURAN_GRANULARITY, QURAN_PLAYER_STATE, QURAN_QUEUE_KIND } from "@/types/quran-audio";
@@ -8,39 +7,15 @@ import type { QuranRecitation } from "@/types/quran-audio";
 import type { GlyphBound } from "@/types/quran";
 import { ReadAlongGranularity } from "@/enums/quran";
 import { quranReciterRegistry } from "@/services/quran-audio/quranReciterRegistry";
+import {
+  createReadAlongTrack,
+  READ_ALONG_HOLD,
+  READ_ALONG_STEP,
+  type ReadAlongTrack,
+} from "@/services/quran-audio/readAlongTrack";
 import { quranAudioTimings } from "@/services/quran-audio/quranAudioTimings";
 import { QuranContentDB } from "@/services/quran-content-db";
 import { AppLogger } from "@/utils/appLogger";
-
-// The driver wakes exactly at the next word boundary (scheduled from the timing
-// segments) instead of polling, so words light on time rather than up to a poll
-// interval late. This coarse tick is only the fallback while there is no known
-// upcoming boundary (data still loading, gaps, the tail hold).
-const FALLBACK_TICK_MS = 250;
-
-// Wake-up clamps: MIN guards against zero/negative delays (schedule immediately
-// but yield a frame); MAX keeps long gaps re-checked against live state.
-const MIN_WAKE_MS = 16;
-const MAX_WAKE_MS = 1000;
-// Fire just past the boundary so the position lands inside the new word's window.
-const BOUNDARY_SLACK_MS = 8;
-
-// Constant lead compensating event/bridge/render latency — a highlight that
-// slightly leads the audio reads as simultaneous; one that trails reads as laggy.
-const HIGHLIGHT_LEAD_MS = 110;
-
-// The aligner assigns each file's leading silence to word 1's window (its start is
-// ~0ms), so word 1 would light before the reciter speaks. Until playback passes
-// this mark, the previous ayah's held word stays lit instead.
-const FIRST_WORD_LEAD_IN_MS = 450;
-
-// A word-index drop with playback this close to the track start is a repeat-mode
-// replay; any later drop is interpolation jitter and holds instead.
-const REPLAY_WINDOW_MS = 2000;
-
-// A progress anchor this far below the best one seen is a seek/loop (adopt it),
-// not event-delivery jitter (ignore it) — no bridge delay is seconds long.
-const ANCHOR_RESET_MS = 2000;
 
 // Diagnoses why an ayah highlights per-word vs falls back to the whole-verse tint.
 // Logged once per recitation-resolve and once per ayah (not per tick) to stay quiet.
@@ -80,7 +55,8 @@ export const useReadAlongWord = () => {
   // index — timing indices past it are trailing surplus (= the ayah has ended).
   const wordsRef = useRef<Map<number, GlyphBound>>(new Map());
   const maxWordRef = useRef(0);
-  const lastWordRef = useRef(-1);
+  // The playing ayah's tracking; a new glyph set lights its word again.
+  const trackRef = useRef<ReadAlongTrack | null>(null);
   // Mirrors the published `readAlongVerse` so we only write it on change (not per tick).
   const verseRef = useRef(false);
   // Fallback reasons already logged for the current ayah, so each distinct reason
@@ -113,7 +89,7 @@ export const useReadAlongWord = () => {
   useEffect(() => {
     wordsRef.current = new Map();
     maxWordRef.current = 0;
-    lastWordRef.current = -1;
+    trackRef.current?.forget();
     if (!wordMode || currentSurah == null || currentAyah == null) return;
     let alive = true;
     QuranContentDB.getAyahWordGlyphs(version, currentSurah, currentAyah).then((ws) => {
@@ -146,55 +122,36 @@ export const useReadAlongWord = () => {
       queueKind === QURAN_QUEUE_KIND.SURAH // a Listen (gapless) session — not the reader's
     ) {
       setReadAlongWord(null);
-      lastWordRef.current = -1;
       return;
     }
     // The previous ayah's last word stays lit through the track change — the gap
     // between ayahs is the reciter's breath, and a dark flash there reads as a
     // glitch. It swaps to the new ayah's word 1 once recitation resumes.
     setReadAlongVerse(false);
-    lastWordRef.current = -1;
     verseRef.current = false;
     loggedRef.current.clear();
-    const ayahStartedAt = Date.now();
-    // Best progress anchor seen this ayah: position − rate × receipt time, the
-    // track start in wall-clock scaled by the speed. An event delivered late
-    // (the JS thread is busy while the user scrolls) pairs a stale position
-    // with a fresh stamp, so the latest event lags the highlight. The highest
-    // anchor is the least-delayed event; extrapolate from that.
-    let bestAnchor = -Infinity;
-    let anchorRate = AUDIO_NORMAL_RATE;
+    const track = createReadAlongTrack({
+      recitationId: recitation.id,
+      surah: currentSurah,
+      ayah: currentAyah,
+      startedAt: Date.now(),
+    });
+    trackRef.current = track;
+    const words = {
+      get last() {
+        return maxWordRef.current;
+      },
+      has: (word: number) => wordsRef.current.has(word),
+    };
 
     const resolve = (): number => {
-      const s = useQuranAudioStore.getState();
       // Publish the whole-ayah fallback flag only on change (avoids per-tick sets).
       const setVerse = (on: boolean) => {
         if (verseRef.current === on) return;
         verseRef.current = on;
         setReadAlongVerse(on);
       };
-      // Store position/duration are in SECONDS (matching the scrubber); word
-      // timings are in MILLISECONDS — so convert to ms here before comparing.
-      let pos = 0;
-      if (s.positionUpdatedAt >= ayahStartedAt) {
-        if (s.playerState === QURAN_PLAYER_STATE.PLAYING) {
-          // A new speed rebases the best anchor at the report's stamp, so a
-          // late report's correction carries over; a seek still resets it.
-          if (s.positionRate !== anchorRate) {
-            bestAnchor += (anchorRate - s.positionRate) * s.positionUpdatedAt;
-          }
-          anchorRate = s.positionRate;
-          const anchor = s.position * 1000 - anchorRate * s.positionUpdatedAt;
-          if (anchor > bestAnchor || anchor < bestAnchor - ANCHOR_RESET_MS) bestAnchor = anchor;
-          pos = bestAnchor + anchorRate * Date.now();
-        } else {
-          bestAnchor = -Infinity; // pause shifts the position↔wall-clock relation
-          pos = s.position * 1000;
-        }
-      }
-      pos = Math.max(0, pos);
-      if (s.duration > 0) pos = Math.min(pos, s.duration * 1000);
-      pos += HIGHLIGHT_LEAD_MS * s.positionRate;
+      const pos = track.positionAt(useQuranAudioStore.getState(), Date.now());
 
       // Each fallback reason logs once per ayah (not per tick), so a device run
       // shows exactly why an ayah isn't tracking per-word.
@@ -212,64 +169,49 @@ export const useReadAlongWord = () => {
         logOnce("no-glyphs", `${a} waiting — glyphs not loaded yet`);
         return pos;
       }
-      const timingCount = quranAudioTimings.ayahWordCount(recitation.id, currentSurah, currentAyah);
-      if (timingCount === 0) {
-        // No word entry → whole-ayah fallback once timings are loaded; until then
-        // it's still loading, so show nothing.
-        const loaded = quranAudioTimings.isLoaded(recitation.id);
-        setVerse(loaded);
-        // Release the previous ayah's held word — word rects outrank the verse
-        // tint, so a lingering hold would mask this ayah's fallback entirely.
-        if (loaded && !loggedRef.current.has("released-held")) {
-          loggedRef.current.add("released-held");
-          setReadAlongWord(null);
-        }
-        logOnce(
-          "no-timings",
-          `${a} ${loaded ? "verse — no timings" : "waiting — timings loading"}`
-        );
-        return pos;
+      const result = track.wordAt(pos, words);
+      if (result.restarted) {
+        loggedRef.current.clear();
+        logOnce("replay", `${a} looped — restarting word tracking`);
       }
-
-      const wordIndex = quranAudioTimings.wordAt(recitation.id, currentSurah, currentAyah, pos);
-      if (wordIndex == null) {
-        // Audio hasn't reached word 1 yet — hold whatever is lit (the previous
-        // ayah's last word), not a dark flash.
-        logOnce("before-first", `${a} waiting — pos ${Math.round(pos)}ms before first word`);
-        return pos;
-      }
-      // Word 1's window starts at ~0ms (leading silence included), so hold the
-      // previous ayah's word through the breath until recitation plausibly resumed.
-      if (wordIndex === 1 && lastWordRef.current === -1 && pos < FIRST_WORD_LEAD_IN_MS) {
-        return pos;
-      }
-      // A backward word jump near the track start is a replay (repeat mode looped
-      // this ayah) — restart tracking. Elsewhere it's interpolation jitter around a
-      // progress correction — hold the current word rather than jumping back.
-      if (wordIndex < lastWordRef.current) {
-        if (pos < REPLAY_WINDOW_MS) {
-          lastWordRef.current = -1;
-          loggedRef.current.clear();
-          logOnce("replay", `${a} looped — restarting word tracking`);
-        } else {
+      switch (result.step) {
+        case READ_ALONG_STEP.LOADING:
+        case READ_ALONG_STEP.VERSE: {
+          // No word entry → whole-ayah fallback once timings are loaded; until then
+          // it's still loading, so show nothing.
+          const loaded = result.step === READ_ALONG_STEP.VERSE;
+          setVerse(loaded);
+          // Release the previous ayah's held word — word rects outrank the verse
+          // tint, so a lingering hold would mask this ayah's fallback entirely.
+          if (loaded && !loggedRef.current.has("released-held")) {
+            loggedRef.current.add("released-held");
+            setReadAlongWord(null);
+          }
+          logOnce(
+            "no-timings",
+            `${a} ${loaded ? "verse — no timings" : "waiting — timings loading"}`
+          );
           return pos;
         }
+        case READ_ALONG_STEP.HOLD:
+          if (result.reason === READ_ALONG_HOLD.BEFORE_FIRST) {
+            logOnce("before-first", `${a} waiting — pos ${Math.round(pos)}ms before first word`);
+          } else if (result.reason === READ_ALONG_HOLD.TAIL) {
+            logOnce(
+              "tail",
+              `${a} tail segment w${result.timed} > ${maxWordRef.current} — holding last`
+            );
+          } else if (result.reason === READ_ALONG_HOLD.NO_WORD) {
+            logOnce("oob", `${a} word ${result.timed} has no glyph — holding`);
+          }
+          return pos;
+        case READ_ALONG_STEP.WORD:
+          break;
       }
-      // Some timing files carry trailing surplus segments past the last QPC word
-      // (the pause/end-marker tail). The words are done — hold the last word lit
-      // until the next ayah takes over (a dark gap here reads as a glitch).
-      if (wordIndex > maxWordRef.current) {
-        logOnce("tail", `${a} tail segment w${wordIndex} > ${maxWordRef.current} — holding last`);
-        return pos;
-      }
+      const wordIndex = result.word;
       const glyph = wordsRef.current.get(wordIndex);
-      if (!glyph) {
-        logOnce("oob", `${a} word ${wordIndex} has no glyph — holding`);
-        return pos;
-      }
-      if (wordIndex === lastWordRef.current) return pos;
+      if (!glyph) return pos;
       setVerse(false); // tracking a word → not the whole-ayah fallback
-      lastWordRef.current = wordIndex;
       // Logs on every word advance (not per tick) so a device run shows the
       // word-by-word tracking: which word, playback position, page/line.
       log.d(
@@ -299,22 +241,7 @@ export const useReadAlongWord = () => {
     let timer: ReturnType<typeof setTimeout> | null = null;
     const loop = () => {
       const pos = resolve();
-      const next = quranAudioTimings.nextWordStartAfter(
-        recitation.id,
-        currentSurah,
-        currentAyah,
-        pos
-      );
-      // Audio milliseconds pass `rate` times as fast as the clock's.
-      const { positionRate } = useQuranAudioStore.getState();
-      const delay =
-        next != null
-          ? Math.min(
-              Math.max((next - pos) / positionRate + BOUNDARY_SLACK_MS, MIN_WAKE_MS),
-              MAX_WAKE_MS
-            )
-          : FALLBACK_TICK_MS;
-      timer = setTimeout(loop, delay);
+      timer = setTimeout(loop, track.wakeAfter(pos, useQuranAudioStore.getState().positionRate));
     };
     loop();
     const unsubscribe = useQuranAudioStore.subscribe((now, prev) => {

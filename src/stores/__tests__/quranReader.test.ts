@@ -1,5 +1,5 @@
 import { QURAN_READER_STORE_KEY, QURAN_STORE_KEY } from "@/constants/DB";
-import { EnginePageSize, ReaderView } from "@/enums/quranReader";
+import { EnginePageSize, ReaderView, RecitationFollowLevel } from "@/enums/quranReader";
 import { useQuranReaderStore as store } from "@/stores/quranReader";
 import { memoryKv, resetMemoryKv } from "@/test-helpers/memoryKvStore";
 
@@ -20,7 +20,7 @@ beforeEach(() => {
     pageSize: null,
     view: null,
     pageTone: null,
-    followPages: true,
+    followLevel: RecitationFollowLevel.VERSE,
   });
   resetMemoryKv();
 });
@@ -40,7 +40,7 @@ describe("quran-reader store", () => {
     expect(memoryKv.get(QURAN_STORE_KEY)).toBe(QURAN_2X);
     expect(JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY) ?? "null")).toMatchObject({
       state: { engineEnabled: true },
-      version: 1,
+      version: 2,
     });
   });
 
@@ -72,14 +72,29 @@ describe("quran-reader store", () => {
     expect(store.getState().pageSize).toBe(EnginePageSize.WHOLE);
   });
 
-  it("turns pages with the recitation until the reader switches it off, and keeps that", async () => {
-    await store.persist.rehydrate();
-    expect(store.getState().followPages).toBe(true);
+  it("starts with whole-verse follow and persists a word-by-word choice", async () => {
+    expect(store.getInitialState().followLevel).toBe(RecitationFollowLevel.VERSE);
 
-    store.getState().setFollowPages(false);
+    store.getState().setFollowLevel(RecitationFollowLevel.WORD);
     expect(JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY) ?? "null")).toMatchObject({
-      state: { followPages: false },
+      state: { followLevel: RecitationFollowLevel.WORD },
+      version: 2,
     });
+  });
+
+  it.each([
+    [true, RecitationFollowLevel.VERSE],
+    [false, RecitationFollowLevel.OFF],
+  ])("migrates the version 1 follow switch from %s", async (followPages, followLevel) => {
+    memoryKv.set(
+      QURAN_READER_STORE_KEY,
+      JSON.stringify({ state: { followPages, engineEnabled: true }, version: 1 })
+    );
+    await store.persist.rehydrate();
+    expect(store.getState()).toMatchObject({ followLevel, engineEnabled: true });
+    const written = JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY) ?? "null");
+    expect(written).toMatchObject({ state: { followLevel, engineEnabled: true }, version: 2 });
+    expect(written.state).not.toHaveProperty("followPages");
   });
 
   it("reads a store written before the follow switch as following", async () => {
@@ -98,7 +113,7 @@ describe("quran-reader store", () => {
       expect(fresh.useQuranReaderStore.persist.hasHydrated()).toBe(true);
       expect(fresh.useQuranReaderStore.getState()).toMatchObject({
         engineEnabled: true,
-        followPages: true,
+        followLevel: RecitationFollowLevel.VERSE,
       });
     });
   });
