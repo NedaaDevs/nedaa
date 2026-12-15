@@ -1,15 +1,19 @@
 import { existsSync } from "fs";
 import { join } from "path";
 import type { ReactNode } from "react";
-import { act, render } from "@testing-library/react-native";
+import { act, render, screen } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
+import type { EdgeInsets } from "react-native-safe-area-context";
 import * as SplashScreen from "expo-splash-screen";
 
 import RootLayout from "@/app/_layout";
 import { rootScreenLayout } from "@/components/navigation/screen-edge";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { ROOT_FRAME_ID } from "@/constants/Navigation";
 import { ONBOARDING_PATH, type OnboardingPath } from "@/constants/Onboarding";
+import { AppDirection, AppLocale } from "@/enums/app";
 import { useAppStore } from "@/stores/app";
-import { SAFE_EDGE } from "@/utils/safeArea";
+import { PHONE_APP_PAIRS, drawnSides, onPhone } from "@/test-helpers/nativeSurface";
 
 const passThrough = ({ children }: { children?: ReactNode }) => children;
 
@@ -35,12 +39,10 @@ jest.mock("expo-router", () => {
   );
   return { Stack, useSegments: () => mockSegments };
 });
+let mockInsets: EdgeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 jest.mock("react-native-safe-area-context", () => ({
   ...jest.requireActual("react-native-safe-area-context"),
-  SafeAreaView: ({ edges, children }: { edges?: unknown; children?: ReactNode }) => {
-    mockSeen.edges = edges;
-    return children;
-  },
+  useSafeAreaInsets: () => mockInsets,
 }));
 jest.mock("@/tasks/backgroundRefresh", () => ({}));
 jest.mock("@/config/fonts", () => ({ useLoadFonts: () => [true, null] }));
@@ -78,7 +80,6 @@ const mockSeen: {
   controlsCanNavigate?: boolean;
   alertLaunch?: boolean;
   screenLayout?: unknown;
-  edges?: unknown;
   screens?: ScreenProps[];
 } = {};
 jest.mock("@/hooks/useNotificationResponses", () => ({
@@ -102,6 +103,19 @@ jest.mock("@/components/onboarding/flow/OnboardingGate", () => ({
   },
 }));
 
+const NONE: EdgeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+// A system column of 84 pt on one side, with a status bar and a home bar.
+const AT_RIGHT: EdgeInsets = { top: 59, right: 84, bottom: 34, left: 0 };
+const AT_LEFT: EdgeInsets = { top: 59, right: 0, bottom: 34, left: 84 };
+const LOCALE_OF = { [AppDirection.LTR]: AppLocale.EN, [AppDirection.RTL]: AppLocale.AR };
+
+/** The root frame's style as a phone in `phone` draws it, in an `app` layout. */
+const drawnFrame = (phone: AppDirection, app: AppDirection) =>
+  drawnSides(
+    onPhone(StyleSheet.flatten(screen.getByTestId(ROOT_FRAME_ID).props.style), phone),
+    app
+  );
+
 const renderRoot = async () => {
   const view = await render(<RootLayout />);
   await act(async () => undefined);
@@ -116,7 +130,8 @@ beforeEach(() => {
   mockAlertLaunch = false;
   mockSegments = [];
   for (const key of Object.keys(mockSeen)) delete mockSeen[key as keyof typeof mockSeen];
-  useAppStore.setState({ hasHydrated: true });
+  mockInsets = NONE;
+  useAppStore.setState({ hasHydrated: true, locale: AppLocale.EN });
 });
 
 describe("RootLayout wiring", () => {
@@ -201,11 +216,45 @@ describe("RootLayout frame", () => {
   it.each([
     ["a sky screen", BACK_DESTINATION.SETTINGS_ABOUT.route],
     ["a padded screen", BACK_DESTINATION.SETTINGS_ACKNOWLEDGEMENTS.route],
-  ])("pads the sides and leaves the top to %s", async (_name, route) => {
+  ])("pads the sides and leaves the top and bottom to %s", async (_name, route) => {
     mockSegments = route.split("/");
+    mockInsets = AT_RIGHT;
     await renderRoot();
 
-    expect(mockSeen.edges).toEqual(expect.arrayContaining([SAFE_EDGE.RIGHT, SAFE_EDGE.LEFT]));
-    expect(mockSeen.edges).not.toContain(SAFE_EDGE.TOP);
+    expect(drawnFrame(AppDirection.LTR, AppDirection.LTR)).toMatchObject({
+      paddingLeft: 0,
+      paddingRight: AT_RIGHT.right,
+    });
+    expect(drawnFrame(AppDirection.LTR, AppDirection.LTR)).not.toHaveProperty("paddingTop");
+    expect(drawnFrame(AppDirection.LTR, AppDirection.LTR)).not.toHaveProperty("paddingBottom");
+  });
+
+  it("stays one native view, so a sheet never moves the app to another parent", async () => {
+    await renderRoot();
+
+    expect(screen.getByTestId(ROOT_FRAME_ID).props.collapsable).toBe(false);
+  });
+
+  describe.each(PHONE_APP_PAIRS)("on a $phone phone with the app in $app", ({ phone, app }) => {
+    it.each([
+      ["right", AT_RIGHT],
+      ["left", AT_LEFT],
+    ])("keeps the inset on the %s", async (_side, insets) => {
+      mockInsets = insets;
+      useAppStore.setState({ locale: LOCALE_OF[app] });
+      await renderRoot();
+
+      expect(drawnFrame(phone, app)).toMatchObject({
+        paddingLeft: insets.left,
+        paddingRight: insets.right,
+      });
+    });
+
+    it("pads nothing with no side insets", async () => {
+      useAppStore.setState({ locale: LOCALE_OF[app] });
+      await renderRoot();
+
+      expect(drawnFrame(phone, app)).toMatchObject({ paddingLeft: 0, paddingRight: 0 });
+    });
   });
 });

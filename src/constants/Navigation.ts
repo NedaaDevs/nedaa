@@ -4,3 +4,6 @@ import type { NativeStackNavigationOptions } from "expo-router";
 export const PRESENTATION = {
   FULL_SCREEN_MODAL: "fullScreenModal",
 } as const satisfies Record<string, NativeStackNavigationOptions["presentation"]>;
+
+/** The app's root frame, which keeps screens clear of the side insets. */
+export const ROOT_FRAME_ID = "root-frame";

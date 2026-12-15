@@ -2,8 +2,9 @@ import "@/localization/i18n";
 
 import { useEffect } from "react";
 import { Stack, useSegments } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { isQuranSegments, SAFE_EDGE } from "@/utils/safeArea";
+import { View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { isQuranSegments, sidePadding } from "@/utils/safeArea";
 import * as SplashScreen from "expo-splash-screen";
 
 import { TamaguiProvider } from "tamagui";
@@ -13,11 +14,12 @@ import tamaguiConfig from "../../tamagui.config";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { FontProvider } from "@/contexts/FontContext";
-import { RTLProvider } from "@/contexts/RTLContext";
+import { RTLProvider, useRTL } from "@/contexts/RTLContext";
 
 import { BACK_DESTINATION, TAB_GROUP } from "@/constants/BackDestinations";
 import { fontLanguageOf } from "@/constants/Fonts";
 import { Face } from "@/components/ui/text/face";
+import { ROOT_FRAME_ID } from "@/constants/Navigation";
 import { ONBOARDING_PATH } from "@/constants/Onboarding";
 import { useAppStore } from "@/stores/app";
 import { useQuranStore } from "@/stores/quran";
@@ -74,9 +76,6 @@ SplashScreen.setOptions({
 });
 SplashScreen.preventAutoHideAsync();
 
-// Each screen pads its own top, so the frame never moves in a transition.
-const FRAME_EDGES = [SAFE_EDGE.RIGHT, SAFE_EDGE.LEFT] as const;
-
 function AppShell({ launchedByAlert }: { launchedByAlert: boolean }) {
   const theme = useTheme();
   const { path, alertLaunch } = useOnboardingPath(launchedByAlert);
@@ -95,6 +94,9 @@ function AppShell({ launchedByAlert }: { launchedByAlert: boolean }) {
   const gatePath = showOnboarding ? path : null;
   const appCovered = useAppCovered();
   const sheetLayerUp = useSheetLayerUp();
+  // Sides only: each screen pads its own top, so the frame holds in a transition.
+  const insets = useSafeAreaInsets();
+  const { isRTL } = useRTL();
 
   useNotificationListeners();
   // The first run has no tabs to open; the upgrade path keeps the app mounted.
@@ -108,9 +110,11 @@ function AppShell({ launchedByAlert }: { launchedByAlert: boolean }) {
       <ActionsheetOverlay value={<ToastHost />}>
         <BottomSheetModalProvider>
           {/* TalkBack skips the app under an open sheet; iOS uses the sheet layer. */}
-          <SafeAreaView
-            edges={FRAME_EDGES}
-            style={{ flex: 1, backgroundColor: safeAreaBg }}
+          {/* Kept native: flattened, it would move the whole app each time a sheet covers it. */}
+          <View
+            testID={ROOT_FRAME_ID}
+            collapsable={false}
+            style={[{ flex: 1, backgroundColor: safeAreaBg }, sidePadding(insets, isRTL)]}
             importantForAccessibility={appCovered ? "no-hide-descendants" : "auto"}>
             <ScreenStatusBar />
 
@@ -128,7 +132,7 @@ function AppShell({ launchedByAlert }: { launchedByAlert: boolean }) {
               <CrashReportPrompt />
             </AlertLaunchContext>
             <WhatsNewSheet />
-          </SafeAreaView>
+          </View>
         </BottomSheetModalProvider>
       </ActionsheetOverlay>
       {sheetLayerUp ? null : <ToastHost />}
