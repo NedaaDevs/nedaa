@@ -29,6 +29,7 @@ import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useScreenReader } from "@/hooks/useScreenReader";
 import { useTabBarFrameStore } from "@/stores/tabBarFrame";
 import { useToastStore, type ShownToast } from "@/stores/toast";
+import { useToastFloorStore } from "@/stores/toastFloor";
 import { toastBottom } from "@/utils/safeArea";
 import { announcementFor, SWIPE, swipeOutcome, toastDwellMs } from "@/utils/toast";
 
@@ -55,6 +56,7 @@ export const ToastHost = () => {
   const toast = useToastStore((state) => state.toast);
   const hide = useToastStore((state) => state.hide);
   const tabBarHeight = useTabBarFrameStore((state) => state.height);
+  const floor = useToastFloorStore((state) => state.floor);
   const segments = useSegments();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
@@ -151,7 +153,7 @@ export const ToastHost = () => {
       pointerEvents="box-none"
       style={[
         styles.frame,
-        { bottom: toastBottom({ segments, tabBarHeight, insetBottom: insets.bottom }) },
+        { bottom: toastBottom({ segments, tabBarHeight, insetBottom: insets.bottom, floor }) },
         motion,
       ]}>
       <GestureDetector gesture={swipe}>

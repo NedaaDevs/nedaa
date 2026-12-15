@@ -15,7 +15,7 @@ import EngineAyahMarks from "@/components/quran/engine/EngineAyahMarks";
 import EnginePageRunningHead from "@/components/quran/engine/EnginePageRunningHead";
 import EnginePageHolder from "@/components/quran/engine/EnginePageHolder";
 import EnginePageMarginTap from "@/components/quran/engine/EnginePageMarginTap";
-import { PAGE_SCROLLS, PageInkContext } from "@/components/quran/engine/hide/pageInk";
+import { PAGE_SCROLLS, PageInkContext, inkAt } from "@/components/quran/engine/hide/pageInk";
 import { usePageHide } from "@/components/quran/engine/hide/usePageHide";
 import type { PagePress } from "@/components/quran/engine/sheet/pagePress";
 import { useAyahPress } from "@/components/quran/engine/sheet/useAyahPress";
@@ -122,7 +122,7 @@ const EnginePage = ({
     if (!reportInk || !head) return;
     if (lowestInk === null) return reportInk(page, null);
     void measureInWindow(readerRef.current).then((box) => {
-      if (inkLive.current) reportInk(page, box ? box.y + lowestInk : null);
+      if (inkLive.current) reportInk(page, box ? inkAt(box.y + lowestInk) : null);
     });
   };
   useEffect(() => {

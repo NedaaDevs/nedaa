@@ -73,6 +73,8 @@ export const hidePillPlace = (room: Room, target: number): HidePillPlace | null 
   if (inkBottom === null) {
     return above < insetTop ? null : withTouch(HidePillZone.INSET, above, drawn, frame, 0, target);
   }
-  const top = Math.min(Math.max(above, inkBottom), frame - drawn);
+  // Ink lower than the least pill's top leaves no place clear of it.
+  if (inkBottom > frame - drawn) return null;
+  const top = Math.max(above, inkBottom);
   return withTouch(HidePillZone.INSET, top, drawn, frame, top - inkBottom, target);
 };

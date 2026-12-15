@@ -23,12 +23,19 @@ const SKY_ROUTES: ReadonlySet<string> = new Set(
 /** A screen drawn on the sky, by the navigator's name for it. */
 export const isSkyRoute = (route: string) => SKY_ROUTES.has(route);
 
-type ToastPlacement = { segments: readonly string[]; tabBarHeight: number; insetBottom: number };
+type ToastPlacement = {
+  segments: readonly string[];
+  tabBarHeight: number;
+  insetBottom: number;
+  // How far a screen's own foot controls rise from the screen's bottom.
+  floor?: number;
+};
 
 // On a tab route the measured frame covers the bar and any mini player, the
 // inset its floor; elsewhere that measurement is stale.
-export const toastBottom = ({ segments, tabBarHeight, insetBottom }: ToastPlacement) =>
-  (segments[0] === TAB_GROUP ? Math.max(tabBarHeight, insetBottom) : insetBottom) + TOAST_GAP;
+export const toastBottom = ({ segments, tabBarHeight, insetBottom, floor = 0 }: ToastPlacement) =>
+  Math.max(segments[0] === TAB_GROUP ? Math.max(tabBarHeight, insetBottom) : insetBottom, floor) +
+  TOAST_GAP;
 
 type TabBarEdge = { android: boolean; insetBottom: number };
 

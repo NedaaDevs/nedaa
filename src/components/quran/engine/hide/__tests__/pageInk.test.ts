@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react-native";
 
-import { PAGE_SCROLLS, usePageInk } from "@/components/quran/engine/hide/pageInk";
+import { PAGE_SCROLLS, inkAt, usePageInk } from "@/components/quran/engine/hide/pageInk";
 
 describe("usePageInk", () => {
   it("waits for every page in view, then takes the lowest ink", async () => {
@@ -10,9 +10,9 @@ describe("usePageInk", () => {
     );
     expect(result.current.inkBottom).toBeNull();
 
-    await act(() => result.current.report(50, 800));
+    await act(() => result.current.report(50, inkAt(800)));
     expect(result.current.inkBottom).toBeNull();
-    await act(() => result.current.report(51, 812));
+    await act(() => result.current.report(51, inkAt(812)));
     expect(result.current.inkBottom).toBe(812);
 
     await rerender({ shown: [50] });
@@ -21,7 +21,7 @@ describe("usePageInk", () => {
 
   it("forgets a page that stops reporting", async () => {
     const { result } = await renderHook(() => usePageInk([50]));
-    await act(() => result.current.report(50, 800));
+    await act(() => result.current.report(50, inkAt(800)));
     await act(() => result.current.report(50, null));
     expect(result.current.inkBottom).toBeNull();
   });
