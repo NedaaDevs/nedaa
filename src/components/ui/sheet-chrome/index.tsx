@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import { View, type ViewProps } from "react-native";
 import { useTranslation } from "react-i18next";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { type EdgeInsets, useSafeAreaInsets } from "react-native-safe-area-context";
 import { getTokenValue } from "tamagui";
 import {
   BottomSheetBackdrop,
@@ -11,6 +11,7 @@ import {
   type BottomSheetModalProps,
 } from "@gorhom/bottom-sheet";
 
+import { sideMargins } from "@/components/ui/actionsheet/presentation";
 import { SHEET_CHROME_PART } from "@/constants/SheetChrome";
 
 // gorhom groups its content into one "Bottom Sheet" element by default.
@@ -26,6 +27,12 @@ const SHEET_BAR_GAP = "$5";
 /** gorhom's `topInset`: a tall body or the keyboard stops a sheet here. */
 export const useSheetTopInset = () =>
   useSafeAreaInsets().top + getTokenValue(SHEET_BAR_GAP, "space");
+
+/** A sheet's side margins: it stops at a side inset, such as a camera column. */
+export const sheetSideMargins = (
+  { left, right }: Pick<EdgeInsets, "left" | "right">,
+  isRTL: boolean
+) => sideMargins(left, right, isRTL);
 
 /** A dialog's margin below: the top inset's, or more where the bottom bar is taller. */
 export const useDialogBottomInset = () => {

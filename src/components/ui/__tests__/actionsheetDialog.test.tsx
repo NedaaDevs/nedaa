@@ -62,6 +62,7 @@ const sheetProps = () => {
 
 const bodyStyle = () => StyleSheet.flatten(sheetProps().style) ?? {};
 const topInset = () => sheetProps().topInset ?? 0;
+const sideMargins = (each: number) => ({ marginStart: each, marginEnd: each });
 
 type SheetProps = { snapPoints?: number[]; footer?: React.ReactNode; isOpen?: boolean };
 
@@ -161,7 +162,7 @@ describe("Actionsheet on every window", () => {
       ).toBeTruthy();
       const { width } = cappedSpan(window, EXPANDED_WIDTH.DIALOG, GUTTER);
       // Equal margins centre the dialog in either direction.
-      expect(bodyStyle()).toMatchObject({ marginHorizontal: (window.width - width) / 2 });
+      expect(bodyStyle()).toMatchObject(sideMargins((window.width - width) / 2));
       expectDialogBottom(DYNAMIC_ISLAND_INSETS);
       // The keyboard's blur returns a dialog to its detent, so it centres again.
       expect(sheetProps().keyboardBlurBehavior).toBe(KEYBOARD_BLUR_BEHAVIOR.restore);
@@ -366,7 +367,7 @@ describe("Actionsheet as a dialog", () => {
     await setWindow(to);
 
     const { width } = cappedSpan(to, EXPANDED_WIDTH.DIALOG, GUTTER);
-    expect(bodyStyle()).toMatchObject({ marginHorizontal: (to.width - width) / 2 });
+    expect(bodyStyle()).toMatchObject(sideMargins((to.width - width) / 2));
   });
 
   it("recentres when the window changes height while open", async () => {

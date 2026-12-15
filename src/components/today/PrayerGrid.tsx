@@ -71,14 +71,14 @@ const useAthanOn = (id: PrayerId) =>
   );
 
 /** A thin bar along the card's lower edge, filling from the last prayer. */
-const ProgressBar = ({ share }: { share: number }) => (
+const ProgressBar = ({ share, inset }: { share: number; inset: CardInset }) => (
   <Box
     testID={PRAYER_GRID_PART.BAR}
     accessibilityElementsHidden
     importantForAccessibility="no-hide-descendants"
     position="absolute"
-    start="$3.5"
-    end="$3.5"
+    start={inset}
+    end={inset}
     bottom={PRAYER_BAR_INSET}
     height={PRAYER_BAR_HEIGHT}
     borderRadius="$pill"
@@ -98,19 +98,22 @@ const ProgressBar = ({ share }: { share: number }) => (
 const CARD_FRAME = {
   gap: "$2.5",
   minHeight: PRAYER_CELL_HEIGHT,
-  paddingHorizontal: "$3.5",
   paddingVertical: "$2",
   borderRadius: "$card",
 } as const;
 
-type FaceProps = Pick<CardProps, "card" | "name" | "figure" | "period"> & {
+/** A card's side padding; a card in one long row keeps less, for its time's line. */
+const CARD_INSET = { WIDE: "$3.5", STACKED: "$2.5" } as const;
+type CardInset = (typeof CARD_INSET)[keyof typeof CARD_INSET];
+
+type FaceProps = Pick<CardProps, "card" | "name" | "figure" | "period" | "stacked"> & {
   lit: boolean;
   past: boolean;
   athanOff: boolean;
 };
 
 /** A card's inside: the edge, its glyph, its name, and its time leading. */
-const CardFace = ({ card, name, figure, period, lit, past, athanOff }: FaceProps) => {
+const CardFace = ({ card, name, figure, period, stacked, lit, past, athanOff }: FaceProps) => {
   const ink = past ? "$mutedSky" : "$fg";
   return (
     <>
@@ -139,7 +142,12 @@ const CardFace = ({ card, name, figure, period, lit, past, athanOff }: FaceProps
             </Box>
           ) : null}
         </HStack>
-        <ClockFigure figure={figure} period={period} size={CLOCK_FIGURE_SIZE.CARD} color={ink} />
+        <ClockFigure
+          figure={figure}
+          period={period}
+          size={stacked ? CLOCK_FIGURE_SIZE.ROW : CLOCK_FIGURE_SIZE.CARD}
+          color={ink}
+        />
       </VStack>
     </>
   );
@@ -166,6 +174,7 @@ const PrayerCardView = ({
   const next = isLitCard(card);
   const past = card.state === PRAYER_CARD_STATE.PAST;
   const athanOff = !useAthanOn(card.id);
+  const inset = stacked ? CARD_INSET.STACKED : CARD_INSET.WIDE;
   const stateLabel = t(
     current
       ? "a11y.today.prayerCardCurrent"
@@ -192,6 +201,7 @@ const PrayerCardView = ({
       animateOnly={press.animateOnly}
       pressStyle={press.pressStyle}
       {...CARD_FRAME}
+      paddingHorizontal={inset}
       flexDirection={stacked ? "column" : "row"}
       alignItems={stacked ? "flex-start" : "center"}
       backgroundColor={next ? "$accentSoft" : "$surfaceQuiet"}
@@ -201,6 +211,7 @@ const PrayerCardView = ({
         name={name}
         figure={figure}
         period={period}
+        stacked={stacked}
         lit={next}
         past={past}
         athanOff={athanOff}
@@ -220,7 +231,7 @@ const PrayerCardView = ({
           borderColor={selected ? "$accent" : "$accentRing"}
         />
       ) : null}
-      {next && progress !== null ? <ProgressBar share={progress} /> : null}
+      {next && progress !== null ? <ProgressBar share={progress} inset={inset} /> : null}
     </Pressable>
   );
 };
