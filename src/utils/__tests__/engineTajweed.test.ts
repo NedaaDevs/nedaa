@@ -2,11 +2,12 @@ import { LAYER, LETTER_PART, Sel } from "@quran.ws/qvp-react-native";
 
 import {
   TAJWEED_FAMILY,
+  TAJWEED_FAMILY_SLOT,
   type TajweedEntry,
   type TajweedPalette,
 } from "@/constants/tajweedFamilies";
 import { PAGE_456_ENTRIES, PAGE_456_MARK_COUNTS } from "@/utils/__tests__/fixtures/tajweed/page456";
-import { placeTajweed, tajweedStyles } from "@/utils/engineTajweed";
+import { ayahTajweedSwatches, placeTajweed, tajweedStyles } from "@/utils/engineTajweed";
 import { ayahKey } from "@/utils/quranVerse";
 
 // The SDK loads its native module on import; these stand in for its selectors.
@@ -152,5 +153,36 @@ describe("placeTajweed and tajweedStyles", () => {
     expect(dark?.id).toBe(day?.id);
     expect(dark?.selector).toBe(day?.selector);
     expect(dark?.color).toBe("night-lightblue");
+  });
+});
+
+describe("ayahTajweedSwatches", () => {
+  const EXAMPLE_AYAH = ayahKey({ surah: 38, ayah: 43 });
+
+  it("lists each family in ayah 38:43 once, in reading order, in the palette", () => {
+    const families = [
+      TAJWEED_FAMILY.LIGHT_BLUE,
+      TAJWEED_FAMILY.RED,
+      TAJWEED_FAMILY.GOLD,
+      TAJWEED_FAMILY.GREEN,
+      TAJWEED_FAMILY.SILENT,
+      TAJWEED_FAMILY.BLUE,
+      TAJWEED_FAMILY.ORANGE,
+    ];
+
+    expect(ayahTajweedSwatches(PAGE_456_ENTRIES, EXAMPLE_AYAH, PALETTE)).toEqual(
+      families.map((family) => ({ index: TAJWEED_FAMILY_SLOT[family], hex: PALETTE[family] }))
+    );
+  });
+
+  it("names families by the slot the rule list reads", () => {
+    expect(TAJWEED_FAMILY_SLOT[TAJWEED_FAMILY.GREEN]).toBe(6);
+    expect(TAJWEED_FAMILY_SLOT[TAJWEED_FAMILY.SILENT]).toBe(1);
+  });
+
+  it("gives nothing for an absent ayah whose number shares a prefix", () => {
+    const absent = ayahKey({ surah: 38, ayah: 4 });
+
+    expect(ayahTajweedSwatches(PAGE_456_ENTRIES, absent, PALETTE)).toEqual([]);
   });
 });

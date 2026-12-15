@@ -1,5 +1,5 @@
 import * as Clipboard from "expo-clipboard";
-import { BookOpen, ListMusic, Repeat2 } from "lucide-react-native";
+import { BookOpen, ListMusic, Palette, Repeat2 } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Gesture } from "react-native-gesture-handler";
@@ -10,8 +10,10 @@ import { PLAY_SCOPE, type PlayScope } from "@/components/quran/engine/sheet/ayah
 import QuickActions from "@/components/quran/engine/sheet/QuickActions";
 import SimpleActions from "@/components/quran/engine/sheet/SimpleActions";
 import type { AyahPress } from "@/components/quran/engine/sheet/pagePress";
+import { useAyahTajweed } from "@/components/quran/engine/sheet/useAyahTajweed";
 import AyahSubView from "@/components/quran/sheets/AyahSubView";
 import ShareImageSheet from "@/components/quran/sheets/ShareImageSheet";
+import { buildTajweedCards } from "@/components/quran/tajweed-cards";
 import {
   Actionsheet,
   ActionsheetContent,
@@ -65,9 +67,10 @@ type AyahData = { text: string; page: number };
 
 // What the sheet shows in place of its actions.
 const PANEL = { ACTIONS: "actions", RIBBONS: "ribbons" } as const;
-// The sub-views the engine opens; it has no per-ayah tajweed to show.
+// The sub-views the engine opens.
 const SUB_VIEW = {
   MUTASHABIHAT: AyahSubViewKind.MUTASHABIHAT,
+  TAJWEED: AyahSubViewKind.TAJWEED,
   SAJDA: AyahSubViewKind.SAJDA,
 } as const;
 type Panel = (typeof PANEL)[keyof typeof PANEL] | (typeof SUB_VIEW)[keyof typeof SUB_VIEW];
@@ -148,6 +151,9 @@ const EngineAyahSheet = ({
   const ayahRef = formatNumberToLocale(String(ayah));
   const similar = group && group.members.length > 1 ? group : null;
   const isSajda = SAJDA_AYAHS.some((s) => s.surah === surah && s.ayah === ayah);
+  const tajweed = useAyahTajweed(surah, ayah);
+  // The rule list's cards, so the count matches what the list shows.
+  const tajweedCount = buildTajweedCards(tajweed, t).length;
 
   const backToActions = () => setPanel(PANEL.ACTIONS);
   const backDrag = Gesture.Pan()
@@ -252,7 +258,7 @@ const EngineAyahSheet = ({
           />
         </ListGroup>
       </Section>
-      {similar || isSajda ? (
+      {similar || isSajda || tajweedCount > 0 ? (
         <Section title={t("quran.ayahSheet.study")} kind={SECTION_KIND.LABEL}>
           <ListGroup>
             {similar ? (
@@ -262,6 +268,15 @@ const EngineAyahSheet = ({
                 title={t("quran.mutashabihat.row")}
                 value={formatNumberToLocale(String(similar.members.length))}
                 onPress={() => setPanel(SUB_VIEW.MUTASHABIHAT)}
+              />
+            ) : null}
+            {tajweedCount > 0 ? (
+              <ListRow
+                variant={LIST_ROW_VARIANT.GROUPED}
+                icon={Palette}
+                title={t("quran.tajweed.row")}
+                value={formatNumberToLocale(String(tajweedCount))}
+                onPress={() => setPanel(SUB_VIEW.TAJWEED)}
               />
             ) : null}
             {isSajda ? (
@@ -320,7 +335,7 @@ const EngineAyahSheet = ({
               ayah={ayah}
               quranTheme={quranTheme}
               group={similar}
-              tajweed={[]}
+              tajweed={tajweed}
               onBack={backToActions}
               onGoTo={goTo}
               dragGesture={backDrag}
