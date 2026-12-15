@@ -244,10 +244,18 @@ describe("useQuranPlayerView", () => {
     listening({
       playerState: QURAN_PLAYER_STATE.IDLE,
       queue: null,
-      playError: { surah: KAHF, kind: QURAN_PLAY_ERROR.STREAM, queue: QURAN_QUEUE_KIND.REPEAT },
+      listenRecitationId: "zahrani-murattal",
+      playError: {
+        surah: KAHF,
+        kind: QURAN_PLAY_ERROR.STREAM,
+        queue: QURAN_QUEUE_KIND.REPEAT,
+        recitationId: "minshawi-murattal",
+      },
     });
     const current = (await view()).current!;
 
+    // The card names the voice that failed, not Listen's.
+    expect(registry.reciterOf).toHaveBeenLastCalledWith("minshawi-murattal");
     expect(current.state).toBe(AUDIO_PLAYER_STATE.ERROR);
     expect(current.error?.title).toBe(t("audioPlayer.quran.couldNotPlaySurah"));
     expect(current.previous).toBeUndefined();
