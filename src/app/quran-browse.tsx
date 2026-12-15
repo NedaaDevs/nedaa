@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Pressable, ScrollView } from "react-native";
 import { getTokenValue, XStack, YStack } from "tamagui";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -45,9 +45,12 @@ export const BrowseIndex = ({
   onNavigate,
   initialTab = "surah",
   inSheet = false,
+  header,
 }: {
   onNavigate: (page: number) => void;
   initialTab?: BrowseTab;
+  /** Stands above the search, such as the way back to the saved place. */
+  header?: ReactNode;
   /** Inside a bottom sheet: scroll through the sheet so its drag yields. */
   inSheet?: boolean;
 }) => {
@@ -137,6 +140,11 @@ export const BrowseIndex = ({
 
   return (
     <YStack flex={1}>
+      {header ? (
+        <YStack paddingHorizontal={inSheet ? "$0" : SIDE_INSET} paddingTop="$2">
+          {header}
+        </YStack>
+      ) : null}
       {/* Search */}
       <XStack
         alignItems="center"

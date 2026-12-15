@@ -40,7 +40,7 @@ describe("quran-reader store", () => {
     expect(memoryKv.get(QURAN_STORE_KEY)).toBe(QURAN_2X);
     expect(JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY) ?? "null")).toMatchObject({
       state: { engineEnabled: true },
-      version: 1,
+      version: 2,
     });
   });
 

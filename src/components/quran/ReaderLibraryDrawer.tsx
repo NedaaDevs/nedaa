@@ -34,6 +34,12 @@ import type { QuranLibraryTab } from "@/types/quran";
 
 export type ReaderLibraryDrawerHandle = { open: (tab?: QuranLibraryTab) => void };
 
+type ReaderLibraryDrawerProps = {
+  children: ReactNode;
+  // Stands above every tab; given the drawer's way to open a stored page.
+  header?: (navigate: (page: number) => void) => ReactNode;
+};
+
 // Khatmah stays in the render switch but off the visible tab bar until it ships.
 const TABS: { id: QuranLibraryTab; icon: typeof List; labelKey: string }[] = [
   { id: QURAN_LIBRARY_TAB.INDEX, icon: List, labelKey: "quran.library.index" },
@@ -50,8 +56,8 @@ const SPRING = { damping: 26, stiffness: 240, overshootClamping: true } as const
 // chrome to a tab and closed via the scrim or Android back. Opening is button-only
 // on purpose: a horizontal edge-swipe would fight the reader's page-turn gesture.
 // Wrap the reader: <ReaderLibraryDrawer ref={…}>{reader}</ReaderLibraryDrawer>.
-const ReaderLibraryDrawer = forwardRef<ReaderLibraryDrawerHandle, { children: ReactNode }>(
-  ({ children }, ref) => {
+const ReaderLibraryDrawer = forwardRef<ReaderLibraryDrawerHandle, ReaderLibraryDrawerProps>(
+  ({ children, header }, ref) => {
     const { t } = useTranslation();
     const { isRTL } = useRTL();
     const { width } = useWindowDimensions();
@@ -162,6 +168,11 @@ const ReaderLibraryDrawer = forwardRef<ReaderLibraryDrawerHandle, { children: Re
               </Pressable>
             </XStack>
 
+            {header ? (
+              <YStack paddingHorizontal="$3" paddingTop="$3">
+                {header(navigate)}
+              </YStack>
+            ) : null}
             <YStack flex={1}>
               {tab === QURAN_LIBRARY_TAB.HIGHLIGHTS && <HighlightsTab onNavigate={navigate} />}
               {tab === QURAN_LIBRARY_TAB.BOOKMARKS && <BookmarksTab onNavigate={navigate} />}
