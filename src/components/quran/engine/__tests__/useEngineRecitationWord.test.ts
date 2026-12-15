@@ -17,10 +17,18 @@ jest.mock("@/services/quran-audio/quranReciterRegistry", () => {
   return { quranReciterRegistry: { getRecitationById: async (id: string) => timedRecitation(id) } };
 });
 
+jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers/qvpMock"));
+jest.mock("@/services/quran-engine/engineAtlas", () =>
+  jest.requireActual("@/test-helpers/engineAtlasMock")
+);
+
 /* eslint-disable import/first -- imports must follow jest.mock hoisting */
 import { act, renderHook } from "@testing-library/react-native";
 
-import { useEngineRecitationWord } from "@/components/quran/engine/useEngineRecitationWord";
+import {
+  useEngineRecitationWord,
+  useRecitedWordOn,
+} from "@/components/quran/engine/useEngineRecitationWord";
 import { REPEAT_EACH, REPEAT_PASSAGE } from "@/constants/QuranRepeat";
 import { RecitationFollowLevel } from "@/enums/quranReader";
 import { useQuranAudioStore } from "@/stores/quranAudio";
@@ -179,6 +187,16 @@ describe("useEngineRecitationWord", () => {
       await act(() => useQuranAudioStore.getState().setRepeat({ choice, round: 2, rounds: 3 }));
       await report(0.5, 1);
       expect(word()).toBe(1);
+    });
+
+    it("gives the word only to the page that prints its ayah", async () => {
+      await repeatOf(2, 5, 6);
+      const wordOn = (await renderHook(() => useRecitedWordOn())).result;
+      await settle();
+      await report(0.5, 1);
+      expect(wordOn.current(2)).toEqual({ ayah: { surah: 2, ayah: 5 }, index: 1 });
+      expect(wordOn.current(1)).toBeNull();
+      expect(wordOn.current(3)).toBeNull();
     });
 
     it("starts each round of an ayah at its first word", async () => {

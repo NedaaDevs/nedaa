@@ -12,10 +12,13 @@ import { ENGINE_PAGE_ASPECT, ENGINE_PAGE_FOOTER, ENGINE_PAGE_HEADER } from "@/ut
 import { engineThemeFor } from "@/utils/engineTheme";
 
 const mockJumpTo = jest.fn();
+// True while the reader's finger or its coast moves the list.
+let mockInteracting: { get: () => boolean; set: (next: boolean) => void };
 let mockOffset: { get: () => number; set: (next: number) => void };
 // What the glide, the pan and the list were last given.
 const mockGlide = { playing: false, endOffset: 0, onReachEnd: () => {} };
 const mockPan = { enabled: false };
+const mockStopPan = jest.fn();
 const mockList = { paddingBottom: -1 };
 const mockZoom = { onZoomed: (_page: number, _on: boolean) => {} };
 const mockInsets = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -37,13 +40,18 @@ jest.mock("@/hooks/useAutoScroll", () => {
       Object.assign(mockGlide, args);
       const liveOffset = useSharedValue(args.initialOffset);
       mockOffset = liveOffset;
-      return { jumpTo: mockJumpTo, liveOffset, layoutH: useSharedValue(0) };
+      return {
+        jumpTo: mockJumpTo,
+        liveOffset,
+        layoutH: useSharedValue(0),
+        interacting: (mockInteracting = useSharedValue(false)),
+      };
     },
   };
 });
 jest.mock("@/components/quran/engine/useContinuousPan", () => {
   const { usePanGesture } = jest.requireActual("react-native-gesture-handler");
-  const stopPan = jest.fn();
+  const stopPan = () => mockStopPan();
   return {
     useContinuousPan: (_scroll: unknown, _end: number, enabled: boolean) => {
       mockPan.enabled = enabled;
@@ -77,6 +85,11 @@ jest.mock("react-native-reanimated", () => {
     },
   };
 });
+// Each page's renders, and the recited word it was last given.
+const mockDrawn: { renders: number[]; words: Map<number, unknown> } = {
+  renders: [],
+  words: new Map(),
+};
 jest.mock("@/components/quran/engine/EnginePage", () => {
   const { View } = jest.requireActual("react-native");
   return {
@@ -84,12 +97,39 @@ jest.mock("@/components/quran/engine/EnginePage", () => {
     default: ({
       page,
       onZoomed,
+      recitedWord,
     }: {
       page: number;
       onZoomed: (page: number, on: boolean) => void;
+      recitedWord: unknown;
     }) => {
       mockZoom.onZoomed = onZoomed;
+      mockDrawn.renders.push(page);
+      mockDrawn.words.set(page, recitedWord);
       return <View testID={`mounted-page-${page}`} />;
+    },
+  };
+});
+// The recited word, handed to the pages that print its ayah as the reader does.
+type MockWord = { ayah: { surah: number; ayah: number }; index: number } | null;
+const mockWord: { current: MockWord; listeners: Set<() => void> } = {
+  current: null,
+  listeners: new Set(),
+};
+jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers/qvpMock"));
+jest.mock("@/components/quran/engine/useEngineRecitationWord", () => {
+  const { useSyncExternalStore } = jest.requireActual("react");
+  const { printsAyah } = jest.requireActual("@/utils/recitationFollow");
+  const { getEnginePageIndex } = jest.requireActual("@/test-helpers/engineAtlasMock");
+  const subscribe = (listener: () => void) => {
+    mockWord.listeners.add(listener);
+    return () => mockWord.listeners.delete(listener);
+  };
+  return {
+    useRecitedWordOn: () => {
+      const word: MockWord = useSyncExternalStore(subscribe, () => mockWord.current);
+      return (page: number) =>
+        word && printsAyah(getEnginePageIndex(), page, word.ayah) ? word : null;
     },
   };
 });
@@ -110,6 +150,7 @@ const Reader = ({
   frame = PHONE,
   toScreenFoot,
   playing = false,
+  onMoving,
   onPageChange,
 }: {
   start: number;
@@ -118,6 +159,7 @@ const Reader = ({
   frame?: { width: number; height: number };
   toScreenFoot?: boolean;
   playing?: boolean;
+  onMoving?: (moving: boolean) => void;
   onPageChange: (page: number) => void;
 }) => {
   const [visible, setVisible] = useState(start);
@@ -147,6 +189,7 @@ const Reader = ({
         onPageChange(next);
       }}
       onPageJump={onPageChange}
+      onMoving={onMoving}
     />
   );
 };
@@ -159,7 +202,18 @@ const mounted = () =>
 const scrollTo = (offset: number) => act(() => mockOffset.set(offset));
 const see = (page: number) => scrollTo(topOf(page));
 
-beforeEach(() => mockJumpTo.mockClear());
+beforeEach(() => {
+  mockJumpTo.mockClear();
+  mockStopPan.mockClear();
+  onPause.mockClear();
+  mockWord.current = null;
+});
+
+const recite = (surah: number, ayah: number, index: number) =>
+  act(() => {
+    mockWord.current = { ayah: { surah, ayah }, index };
+    mockWord.listeners.forEach((listener) => listener());
+  });
 
 it("mounts only the visible engine page and its immediate neighbours as the list moves", async () => {
   const onPageChange = jest.fn();
@@ -265,5 +319,85 @@ describe("a zoomed page", () => {
     expect(mockGlide.playing).toBe(false);
     await act(() => mockZoom.onZoomed(10, false));
     expect(mockGlide.playing).toBe(true);
+  });
+});
+
+describe("following the recitation word by word", () => {
+  it("gives the word to the page that prints it and redraws no other page", async () => {
+    await renderWithTheme(<Reader start={50} onPageChange={jest.fn()} />);
+    expect(mounted()).toEqual([49, 50, 51]);
+    mockDrawn.renders = [];
+
+    // Page 50 prints 3:1 to 3:9; 51 opens on 3:10.
+    await recite(3, 1, 1);
+    expect(mockDrawn.renders).toEqual([50]);
+    expect(mockDrawn.words.get(50)).toEqual({ ayah: { surah: 3, ayah: 1 }, index: 1 });
+
+    mockDrawn.renders = [];
+    await recite(3, 1, 2);
+    expect(mockDrawn.renders).toEqual([50]);
+
+    // Crossing onto 51 redraws the page the word leaves and the one it reaches.
+    mockDrawn.renders = [];
+    await recite(3, 10, 1);
+    expect(mockDrawn.renders.sort()).toEqual([50, 51]);
+    expect(mockDrawn.words.get(50)).toBeNull();
+    expect(mockDrawn.words.get(51)).toEqual({ ayah: { surah: 3, ayah: 10 }, index: 1 });
+  });
+});
+
+describe("the glide on a zoomed page", () => {
+  it("stops, so the control shows it stopped, when the page in view zooms in", async () => {
+    await renderWithTheme(<Reader start={10} playing onPageChange={jest.fn()} />);
+    expect(onPause).not.toHaveBeenCalled();
+    await act(() => mockZoom.onZoomed(10, true));
+    expect(onPause).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not start from Play while the page in view is zoomed", async () => {
+    const onPageChange = jest.fn();
+    await renderWithTheme(<Reader start={10} onPageChange={onPageChange} />);
+    await act(() => mockZoom.onZoomed(10, true));
+    await screen.rerender(<Reader start={10} playing onPageChange={onPageChange} />);
+    expect(mockGlide.playing).toBe(false);
+    expect(onPause).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the glide alone for a zoomed neighbour", async () => {
+    await renderWithTheme(<Reader start={10} playing onPageChange={jest.fn()} />);
+    await act(() => mockZoom.onZoomed(11, true));
+    expect(onPause).not.toHaveBeenCalled();
+    expect(mockGlide.playing).toBe(true);
+  });
+});
+
+describe("the reader moving the list", () => {
+  const move = (moving: boolean) => act(() => mockInteracting.set(moving));
+
+  it("says when a finger or its coast starts and stops moving it, once per change", async () => {
+    const onMoving = jest.fn();
+    await renderWithTheme(<Reader start={30} onMoving={onMoving} onPageChange={jest.fn()} />);
+    expect(onMoving).not.toHaveBeenCalled();
+    await move(true);
+    await move(true);
+    expect(onMoving.mock.calls).toEqual([[true]]);
+    await move(false);
+    expect(onMoving.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("lands a jump the reader asks for at once, mid-coast", async () => {
+    const onPageChange = jest.fn();
+    await renderWithTheme(<Reader start={30} onPageChange={onPageChange} />);
+    await move(true);
+    await screen.rerender(<Reader start={30} jump={218} landing={1} onPageChange={onPageChange} />);
+    expect(mockJumpTo).toHaveBeenLastCalledWith(topOf(218));
+  });
+
+  it("says it stopped when it leaves mid-move", async () => {
+    const onMoving = jest.fn();
+    await renderWithTheme(<Reader start={30} onMoving={onMoving} onPageChange={jest.fn()} />);
+    await move(true);
+    await act(() => screen.unmount());
+    expect(onMoving).toHaveBeenLastCalledWith(false);
   });
 });

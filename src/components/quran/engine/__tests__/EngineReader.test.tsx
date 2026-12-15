@@ -114,7 +114,12 @@ jest.mock("@/hooks/useAutoScroll", () => {
     useAutoScroll: (params: { initialOffset: number }) => {
       mockAutoScroll(params);
       const liveOffset = useSharedValue(params.initialOffset);
-      return { jumpTo: mockJumpTo, liveOffset, layoutH: useSharedValue(0) };
+      return {
+        jumpTo: mockJumpTo,
+        liveOffset,
+        layoutH: useSharedValue(0),
+        interacting: useSharedValue(false),
+      };
     },
   };
 });

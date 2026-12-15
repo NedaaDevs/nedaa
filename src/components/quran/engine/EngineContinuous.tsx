@@ -1,4 +1,13 @@
-import { useCallback, useLayoutEffect, useRef, useState, type ComponentProps } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react";
 import { Platform, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedReaction } from "react-native-reanimated";
@@ -8,6 +17,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import EnginePage from "@/components/quran/engine/EnginePage";
 import { showPressSheet } from "@/components/quran/engine/sheet/showPressSheet";
 import { useContinuousPan } from "@/components/quran/engine/useContinuousPan";
+import { useRecitedWordOn } from "@/components/quran/engine/useEngineRecitationWord";
 import { Divider } from "@/components/ui/divider";
 import { ENGINE_AUTO_SCROLL_SPEED_PX, TOTAL_PAGES } from "@/constants/Quran";
 import { PlatformType } from "@/enums/app";
@@ -19,14 +29,74 @@ import { useScreenReader } from "@/hooks/useScreenReader";
 import { continuousSlots, pageMostInView } from "@/utils/continuousPage";
 import { engineFillFor, ordinaryFillSpacing } from "@/utils/enginePageBox";
 import { mountedPages } from "@/utils/pagerWindow";
+import type { RecitedWord } from "@/utils/recitationFollow";
 
 const PAGES = Array.from({ length: TOTAL_PAGES }, (_, i) => i + 1);
 const pageKey = (page: number) => String(page);
 
-type Props = Pick<
+type PageLook = Pick<
   ComponentProps<typeof EnginePage>,
   "colors" | "dress" | "version" | "tone" | "scheme" | "onTap" | "onPressOpen"
-> & {
+>;
+
+// What every slot's page shares; kept still so a slot redraws only for its own props.
+type SlotShared = {
+  look: PageLook;
+  pageUri: (page: number) => string;
+  wordsUri: (page: number) => string;
+  box: { w: number; h: number };
+  spacing: number;
+  length: number;
+  onZoomed: (page: number, zoomed: boolean) => void;
+  renderPress: NonNullable<ComponentProps<typeof EnginePage>["renderPress"]>;
+};
+
+type SlotProps = {
+  page: number;
+  // The slot owns a native page: the page in view or a neighbour.
+  near: boolean;
+  active: boolean;
+  recitedWord: RecitedWord | null;
+  shared: SlotShared;
+};
+
+// One page's slot in the list, with a divider under every page but the last.
+const ContinuousSlotView = ({ page, near, active, recitedWord, shared }: SlotProps) => (
+  <View style={{ height: shared.length, alignItems: "center" }}>
+    {near ? (
+      <View
+        accessibilityElementsHidden={!active}
+        importantForAccessibility={active ? "auto" : "no-hide-descendants"}>
+        <EnginePage
+          {...shared.look}
+          page={page}
+          pageUri={shared.pageUri(page)}
+          wordsUri={shared.wordsUri(page)}
+          box={shared.box}
+          fill={engineFillFor(page, shared.spacing)}
+          side={PageSide.SINGLE}
+          footerInset={0}
+          active={active}
+          recitedWord={recitedWord}
+          onZoomed={shared.onZoomed}
+          renderPress={shared.renderPress}
+        />
+      </View>
+    ) : null}
+    {page < TOTAL_PAGES && (
+      <Divider
+        pointerEvents="none"
+        position="absolute"
+        bottom={0}
+        width={shared.box.w}
+        alignSelf="center"
+      />
+    )}
+  </View>
+);
+const ContinuousSlot = memo(ContinuousSlotView);
+
+type Props = PageLook & {
   page: number;
   /** Changes with each jump, so a jump to the page in view lands at its top. */
   landing?: number;
@@ -42,6 +112,8 @@ type Props = Pick<
   onPause: () => void;
   onPageChange: (page: number) => void;
   onPageJump: (page: number) => void;
+  /** The reader's finger or its coast starts or stops moving the list. */
+  onMoving?: (moving: boolean) => void;
 };
 
 const EngineContinuous = ({
@@ -58,7 +130,14 @@ const EngineContinuous = ({
   onPause,
   onPageChange,
   onPageJump,
-  ...pageProps
+  onMoving,
+  colors,
+  dress,
+  version,
+  tone,
+  scheme,
+  onTap,
+  onPressOpen,
 }: Props) => {
   const screenReader = useScreenReader();
   const [start] = useState(page);
@@ -75,9 +154,14 @@ const EngineContinuous = ({
   const insets = useSafeAreaInsets();
   const foot = toScreenFoot ? insets.bottom : 0;
   const { box, length, endOffset } = continuousSlots(frame, foot);
-  const w = box.w;
+  const { w, h } = box;
   // Only the page in view holds the list while zoomed in.
-  const canScroll = !held && !zoomed.includes(page);
+  const zoomedHere = zoomed.includes(page);
+  const canScroll = !held && !zoomedHere;
+  // A zoomed page in view stops the glide, so its control shows it stopped.
+  useEffect(() => {
+    if (playing && zoomedHere) onPause();
+  }, [playing, zoomedHere, onPause]);
   const manual = Platform.OS === PlatformType.IOS && !screenReader;
   const scroll = useAutoScroll<number>({
     playing: playing && canScroll,
@@ -87,7 +171,7 @@ const EngineContinuous = ({
     onReachEnd: onPause,
     capFrames: true,
   });
-  const { animatedRef, scrollHandler, jumpTo, liveOffset, layoutH } = scroll;
+  const { animatedRef, scrollHandler, jumpTo, liveOffset, layoutH, interacting } = scroll;
   const { gesture, stopPan } = useContinuousPan(scroll, endOffset, manual && canScroll);
 
   const position = useRef<{
@@ -96,10 +180,12 @@ const EngineContinuous = ({
     inView: number;
     pending: number | null;
     onPageChange: (next: number) => void;
-  }>({ page, landing, inView: page, pending: null, onPageChange });
+    onMoving?: (moving: boolean) => void;
+  }>({ page, landing, inView: page, pending: null, onPageChange, onMoving });
   useLayoutEffect(() => {
     position.current.onPageChange = onPageChange;
-  }, [onPageChange]);
+    position.current.onMoving = onMoving;
+  }, [onPageChange, onMoving]);
   useLayoutEffect(() => {
     const current = position.current;
     if (current.page === page && current.landing === landing) return;
@@ -123,6 +209,24 @@ const EngineContinuous = ({
     current.page = next;
     current.onPageChange(next);
   });
+  // Says only a change; a list that leaves mid-move says it stopped.
+  const moving = useRef(false);
+  const [reportMoving] = useState(() => (next: boolean) => {
+    moving.current = next;
+    position.current.onMoving?.(next);
+  });
+  useAnimatedReaction(
+    () => interacting.get(),
+    (next, before) => {
+      if (before !== null && next !== before) scheduleOnRN(reportMoving, next);
+    }
+  );
+  useEffect(
+    () => () => {
+      if (moving.current) position.current.onMoving?.(false);
+    },
+    []
+  );
   const viewHeight = frame.height;
   useAnimatedReaction(
     () => pageMostInView(liveOffset.get(), length, layoutH.get() || viewHeight),
@@ -133,13 +237,45 @@ const EngineContinuous = ({
 
   // Every slot has a fixed extent; only the nearby slots own native pages.
   const nearby = mountedPages(page);
-  const spacing = ordinaryFillSpacing(box);
+  const wordOn = useRecitedWordOn();
+  const renderPress = useCallback<SlotShared["renderPress"]>(
+    (press, theme, close) => showPressSheet(press, theme, close, { onGoTo: onPageJump, view }),
+    [onPageJump, view]
+  );
+  const shared = useMemo<SlotShared>(
+    () => ({
+      look: { colors, dress, version, tone, scheme, onTap, onPressOpen },
+      pageUri,
+      wordsUri,
+      box: { w, h },
+      spacing: ordinaryFillSpacing({ w, h }),
+      length,
+      onZoomed,
+      renderPress,
+    }),
+    [
+      colors,
+      dress,
+      version,
+      tone,
+      scheme,
+      onTap,
+      onPressOpen,
+      pageUri,
+      wordsUri,
+      w,
+      h,
+      length,
+      onZoomed,
+      renderPress,
+    ]
+  );
   const list = (
     <Animated.FlatList
       ref={animatedRef}
       data={PAGES}
       keyExtractor={pageKey}
-      style={{ backgroundColor: pageProps.colors.paperColor }}
+      style={{ backgroundColor: colors.paperColor }}
       contentInsetAdjustmentBehavior="never"
       contentContainerStyle={{ paddingBottom: foot }}
       initialScrollIndex={start - 1}
@@ -153,38 +289,13 @@ const EngineContinuous = ({
       }}
       getItemLayout={(_, index) => ({ index, length, offset: index * length })}
       renderItem={({ item }) => (
-        <View style={{ height: length, alignItems: "center" }}>
-          {nearby.includes(item) ? (
-            <View
-              accessibilityElementsHidden={item !== page}
-              importantForAccessibility={item === page ? "auto" : "no-hide-descendants"}>
-              <EnginePage
-                {...pageProps}
-                page={item}
-                pageUri={pageUri(item)}
-                wordsUri={wordsUri(item)}
-                box={box}
-                fill={engineFillFor(item, spacing)}
-                side={PageSide.SINGLE}
-                footerInset={0}
-                active={item === page}
-                onZoomed={onZoomed}
-                renderPress={(press, theme, close) =>
-                  showPressSheet(press, theme, close, { onGoTo: onPageJump, view })
-                }
-              />
-            </View>
-          ) : null}
-          {item < TOTAL_PAGES && (
-            <Divider
-              pointerEvents="none"
-              position="absolute"
-              bottom={0}
-              width={w}
-              alignSelf="center"
-            />
-          )}
-        </View>
+        <ContinuousSlot
+          page={item}
+          near={nearby.includes(item)}
+          active={item === page}
+          recitedWord={wordOn(item)}
+          shared={shared}
+        />
       )}
     />
   );
