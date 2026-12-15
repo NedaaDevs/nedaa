@@ -1,5 +1,13 @@
-import { type ReactNode, useCallback, useEffect, useRef } from "react";
-import { BackHandler, View } from "react-native";
+import {
+  type PropsWithChildren,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useRef,
+} from "react";
+import { BackHandler, type HostInstance, View } from "react-native";
+import { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   BottomSheetModal,
@@ -10,11 +18,13 @@ import {
   type BottomSheetModalProps,
 } from "@gorhom/bottom-sheet";
 
+import { ModalLayer } from "@/components/ui/actionsheet";
 import { useSheetTopInset } from "@/components/ui/sheet-chrome";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import { QuranThemeType } from "@/enums/quran";
 import { ReaderSheetSize } from "@/enums/quranReader";
 import { RTLContext, useRTL } from "@/contexts/RTLContext";
+import { focusOn, restoreFocusOn } from "@/utils/accessibilityFocus";
 import { AppLogger } from "@/utils/appLogger";
 
 const log = AppLogger.create("quran");
@@ -32,6 +42,12 @@ interface ReaderBottomSheetProps {
   // Swipe-down-to-close. Off while a sub-view is shown so the sub-view's own
   // drag-to-go-back owns the vertical gesture instead of dismissing the whole sheet.
   enablePanDownToClose?: boolean;
+  // Keeps a screen reader inside the sheet; its escape gesture closes it.
+  modal?: boolean;
+  // Where a screen reader's focus goes once the sheet is up, such as its title.
+  initialFocus?: RefObject<HostInstance | null>;
+  // Where a modal sheet hands a screen reader back once it closes.
+  finalFocus?: RefObject<HostInstance | null>;
   children: React.ReactNode;
 }
 
@@ -48,6 +64,9 @@ const ReaderBottomSheet = ({
   size = ReaderSheetSize.FIT,
   name = "sheet",
   enablePanDownToClose = true,
+  modal = false,
+  initialFocus,
+  finalFocus,
   children,
 }: ReaderBottomSheetProps) => {
   const c = QURAN_THEME_COLORS[quranTheme];
@@ -94,6 +113,18 @@ const ReaderBottomSheet = ({
     });
     return () => sub.remove();
   }, [open]);
+
+  // Focus moves in once per presentation, not on each detent change.
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!open) focused.current = false;
+  }, [open]);
+  // The modal layer holds backdrop and sheet beside the app, so iOS hides it.
+  const fade = useSharedValue(1);
+  const renderLayer = useCallback(
+    ({ children: layer }: PropsWithChildren) => <ModalLayer fade={fade}>{layer}</ModalLayer>,
+    [fade]
+  );
 
   const renderBackdrop = useCallback(
     (props: BottomSheetBackdropProps) => (
@@ -148,11 +179,18 @@ const ReaderBottomSheet = ({
       onDismiss={() => {
         dismissedBySheet.current = true;
         log.d("sheet", `${name}: onDismiss`);
+        if (modal) restoreFocusOn(finalFocus?.current);
         onClose();
       }}
       // A present() with no following "index → 0" means the modal was swallowed
       // (a wedged provider) — the signature of the dead-sheet bug.
-      onChange={(index) => log.d("sheet", `${name}: index → ${index}`)}
+      onChange={(index) => {
+        log.d("sheet", `${name}: index → ${index}`);
+        if (index >= 0 && !focused.current) {
+          focused.current = true;
+          focusOn(initialFocus?.current);
+        }
+      }}
       // Keep lower sheets mounted/presented underneath (real stack). The default
       // "switch" minimizes the sheet below, firing its onDismiss → onClose, which
       // would unmount the action sheet (and its child Share sheet) on open.
@@ -161,6 +199,7 @@ const ReaderBottomSheet = ({
       keyboardBlurBehavior="restore"
       android_keyboardInputMode="adjustResize"
       backdropComponent={renderBackdrop}
+      containerComponent={modal ? renderLayer : undefined}
       backgroundStyle={{ backgroundColor: c.background }}
       handleIndicatorStyle={{ backgroundColor: c.frameColor }}
       {...sizing[size]}>

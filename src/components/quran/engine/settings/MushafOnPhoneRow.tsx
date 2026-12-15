@@ -64,7 +64,11 @@ const MushafOnPhoneRow = ({
     if (status === DownloadStatus.DOWNLOADING) {
       return (
         <>
-          <Progress value={Math.round(progress * 100)} size="sm">
+          <Progress
+            value={Math.round(progress * 100)}
+            size="sm"
+            accessible
+            accessibilityLabel={t("quran.engine.onPhone")}>
             <ProgressFilledTrack />
           </Progress>
           {sizeBytes ? (

@@ -19,6 +19,8 @@ type PlaceInputs = {
   // stored page that no turn saved is an arrival by a jump or an open.
   storedPage: number;
   turnedTo: number | null;
+  // A screen reader keeps the offer until the reader turns or dismisses it.
+  screenReader?: boolean;
 };
 
 export type PlaceOffer = AyahRef & { page: number };
@@ -44,6 +46,7 @@ export const useReadingPlace = ({
   lastReadPage,
   storedPage,
   turnedTo,
+  screenReader = false,
 }: PlaceInputs): ReadingPlace => {
   const lastRead = useQuranReaderStore((s) => s.lastRead);
   const saveLastRead = useQuranReaderStore((s) => s.saveLastRead);
@@ -83,10 +86,10 @@ export const useReadingPlace = ({
     return () => clearTimeout(timer);
   }, [index, page, spread, savedInView, offered, saveLastRead]);
   useEffect(() => {
-    if (!offer) return;
+    if (!offer || screenReader) return;
     const timer = setTimeout(() => setOffer(null), BACK_PILL_MS);
     return () => clearTimeout(timer);
-  }, [offer]);
+  }, [offer, screenReader]);
 
   return { offer, dismiss: () => setOffer(null) };
 };

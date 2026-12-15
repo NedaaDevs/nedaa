@@ -1,5 +1,7 @@
 import { ChevronLeft, ChevronRight, Search } from "lucide-react-native";
+import type { RefObject } from "react";
 import { useTranslation } from "react-i18next";
+import type { ViewInstance } from "react-native";
 import { HStack } from "@/components/ui/hstack";
 import { VStack } from "@/components/ui/vstack";
 
@@ -23,10 +25,19 @@ type TopBarProps = {
   onGoTo: () => void;
   onSearch?: () => void;
   titleTestID: string;
+  /** The title's view, for a sheet to hand reader focus back to. */
+  titleRef?: RefObject<ViewInstance | null>;
 };
 
 /** Back, the page's surah and place (which opens Go to), and Search. */
-export const TopBarRow = ({ page, onBack, onGoTo, onSearch, titleTestID }: TopBarProps) => {
+export const TopBarRow = ({
+  page,
+  onBack,
+  onGoTo,
+  onSearch,
+  titleTestID,
+  titleRef,
+}: TopBarProps) => {
   const { t } = useTranslation();
   const { isRTL } = useRTL();
   const ink = useThemeColor("$fg");
@@ -47,6 +58,7 @@ export const TopBarRow = ({ page, onBack, onGoTo, onSearch, titleTestID }: TopBa
         />
       </ReaderBarButton>
       <Pressable
+        ref={titleRef}
         testID={titleTestID}
         onPress={onGoTo}
         accessibilityRole="button"

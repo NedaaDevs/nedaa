@@ -1,5 +1,5 @@
 import { fireEvent, screen, userEvent, within } from "@testing-library/react-native";
-import { StyleSheet } from "react-native";
+import { AccessibilityInfo, StyleSheet } from "react-native";
 import { getTokenValue } from "tamagui";
 
 import config from "../../../../../../tamagui.config";
@@ -20,6 +20,7 @@ import i18n from "@/localization/i18n";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
 import { modalProps, sheetScrollerOf } from "@/test-helpers/bottomSheetMock";
+import { modalAround } from "@/test-helpers/screenReaderModal";
 import { renderWithTheme, type TestTheme } from "@/test-helpers/theme";
 
 jest.mock(
@@ -224,5 +225,18 @@ describe("EngineSettingsSheet", () => {
     await renderSheet();
 
     expect(screen.queryByRole("switch", { name: t("quran.guide.category.tajweed") })).toBeNull();
+  });
+
+  it("keeps a screen reader inside, starting at its title", async () => {
+    const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
+    focus.mockClear();
+    await renderSheet();
+    const title = screen.getByRole("header", { name: t("quran.settings.title") });
+
+    expect(modalAround(title)).not.toBeNull();
+    expect(focus.mock.calls.map(([node]) => node)).toContainEqual(
+      expect.objectContaining({ props: expect.objectContaining({ accessibilityRole: "header" }) })
+    );
+    focus.mockRestore();
   });
 });

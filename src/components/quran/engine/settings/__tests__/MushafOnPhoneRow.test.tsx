@@ -33,6 +33,14 @@ describe("MushafOnPhoneRow", () => {
     expect(screen.getByText(t("quran.download.cellularWarning", { size: "40 MB" }))).toBeTruthy();
   });
 
+  it("names its progress bar for the row, with how far it has come", async () => {
+    await renderRow(controls({ status: DownloadStatus.DOWNLOADING, progress: 0.5 }));
+    expect(screen.getByRole("progressbar", { name: t("quran.engine.onPhone") })).toHaveProp(
+      "accessibilityValue",
+      { min: 0, max: 100, now: 50 }
+    );
+  });
+
   it("pauses a running download and resumes a paused one", async () => {
     const running = controls({ status: DownloadStatus.DOWNLOADING, progress: 0.5 });
     await renderRow(running);

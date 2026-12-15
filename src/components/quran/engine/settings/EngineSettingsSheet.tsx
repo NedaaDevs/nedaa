@@ -1,4 +1,6 @@
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
+import type { HostInstance } from "react-native";
 
 import { PaperTheme } from "@/components/quran/engine/PaperTheme";
 import EngineDevSection from "@/components/quran/engine/settings/EngineDevSection";
@@ -25,6 +27,7 @@ const SheetDevSection = ({ onClose }: { onClose: () => void }) => (
 /** The new reader's settings: its view, the page, then how it reads. */
 const EngineSettingsSheet = ({ open, onClose }: EngineSettingsSheetProps) => {
   const { t } = useTranslation();
+  const title = useRef<HostInstance>(null);
   // The sheet wears the page it changes, its text included.
   const quranTheme = useReaderPage().theme;
   return (
@@ -33,10 +36,12 @@ const EngineSettingsSheet = ({ open, onClose }: EngineSettingsSheetProps) => {
       onClose={onClose}
       quranTheme={quranTheme}
       name="settings"
+      modal
+      initialFocus={title}
       size={ReaderSheetSize.FIT_THEN_SCROLL}>
       <PaperTheme quranTheme={quranTheme}>
         <VStack gap="$5" paddingTop="$2">
-          <Text size="lg" fontWeight="700" color="$fg" accessibilityRole="header">
+          <Text ref={title} size="lg" fontWeight="700" color="$fg" accessibilityRole="header">
             {t("quran.settings.title")}
           </Text>
           <Section title={t("quran.reader.view.title")}>
