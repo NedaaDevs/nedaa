@@ -148,3 +148,7 @@ export const ReaderSurahDownload = {
 } as const;
 // eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
 export type ReaderSurahDownload = (typeof ReaderSurahDownload)[keyof typeof ReaderSurahDownload];
+
+/** What an engine page reports for the Hide ayahs row: its lowest ink, or
+ *  that it scrolls under the kept strip and needs none. */
+export const PAGE_INK = { INK: "ink", SCROLLS: "scrolls" } as const;

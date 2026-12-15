@@ -94,6 +94,11 @@ const HIDDEN = [
     name: "a frame of height 0, scrolling",
     room: { inkBottom: null, insetTop: -8, insetHeight: 8, foot: 8, scrolls: true },
   },
+  {
+    // Ink lower than the least pill's top: any place would cover it.
+    name: "ink inside the inset, 4 pt above the frame's foot",
+    room: { inkBottom: 870, insetTop: 840, insetHeight: 34, foot: 13, scrolls: false },
+  },
 ] as const;
 
 describe("hidePillPlace", () => {
@@ -117,6 +122,15 @@ describe("hidePillPlace", () => {
     expect(place.top + place.drawn).toBeLessThanOrEqual(frame);
     expect(place.drawn).toBeGreaterThanOrEqual(HIDE_PILL.MIN_HEIGHT);
     expect(place.drawn).toBeLessThanOrEqual(HIDE_PILL.HEIGHT);
+  });
+
+  it("never draws the row over ink, wherever the last line ends", () => {
+    const frame = 874;
+    for (let inkBottom = 700; inkBottom <= frame; inkBottom++) {
+      const room = { inkBottom, insetTop: 840, insetHeight: 34, foot: 13, scrolls: false };
+      const place = hidePillPlace(room, TARGET);
+      if (place) expect([inkBottom, place.top >= inkBottom]).toEqual([inkBottom, true]);
+    }
   });
 
   it.each(ROWS.filter(({ room }) => room.inkBottom === null || room.scrolls))(

@@ -3,13 +3,14 @@ import { act, screen, waitFor } from "@testing-library/react-native";
 import EnginePage from "@/components/quran/engine/EnginePage";
 import {
   PAGE_SCROLLS,
+  inkAt,
   PageInkContext,
   type ReportInk,
 } from "@/components/quran/engine/hide/pageInk";
 import { HideAyahsContext, type HideAyahs } from "@/components/quran/engine/hide/useHideAyahs";
 import { pageTapId } from "@/components/quran/engine/usePageTap";
 import { MushafVersion } from "@/enums/quran";
-import { EngineScheme, PageSide, PageTone } from "@/enums/quranReader";
+import { EngineScheme, PAGE_INK, PageSide, PageTone } from "@/enums/quranReader";
 import { tapPagePart, touchTap } from "@/test-helpers/pageTap";
 import { longPressPage } from "@/test-helpers/ayahPress";
 import { DECORATION, engineHit, qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
@@ -220,7 +221,7 @@ describe("EnginePage with Hide ayahs", () => {
       y1: bottoms[word],
     }));
     const view = await renderPage(hideWith(null), jest.fn(), undefined, report);
-    await waitFor(() => expect(report).toHaveBeenLastCalledWith(PAGE, mockPageTop + 712));
+    await waitFor(() => expect(report).toHaveBeenLastCalledWith(PAGE, inkAt(mockPageTop + 712)));
 
     await view.unmount();
     expect(report).toHaveBeenLastCalledWith(PAGE, null);
@@ -238,7 +239,7 @@ describe("EnginePage with Hide ayahs", () => {
     await view.unmount();
     await act(async () => place({ x: 0, y: mockPageTop, width: 430, height: 766 }));
     expect(report).toHaveBeenLastCalledWith(PAGE, null);
-    expect(report).not.toHaveBeenCalledWith(PAGE, expect.any(Number));
+    expect(report).not.toHaveBeenCalledWith(PAGE, expect.objectContaining({ kind: PAGE_INK.INK }));
   });
 
   it("reports a page that scrolls, not its ink", async () => {
@@ -246,6 +247,6 @@ describe("EnginePage with Hide ayahs", () => {
     await renderPage(hideWith(null), jest.fn(), undefined, report, false);
     await waitFor(() => expect(report).toHaveBeenCalledWith(PAGE, PAGE_SCROLLS));
     await waitFor(() => expect(qvpApi.lines).toHaveBeenCalled());
-    expect(report).not.toHaveBeenCalledWith(PAGE, expect.any(Number));
+    expect(report).not.toHaveBeenCalledWith(PAGE, expect.objectContaining({ kind: PAGE_INK.INK }));
   });
 });

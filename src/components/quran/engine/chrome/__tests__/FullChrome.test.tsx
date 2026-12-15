@@ -14,6 +14,7 @@ import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
 import { TrayItem } from "@/enums/quranReader";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { useToastFloorStore } from "@/stores/toastFloor";
 import { useScreenReader } from "@/hooks/useScreenReader";
 import i18n from "@/localization/i18n";
 import { spaceValue } from "@/components/ui/media";
@@ -231,6 +232,52 @@ describe("FullChrome foot", () => {
       node = node.parent;
     }
     expect(blocking).toEqual([]);
+  });
+});
+
+// The toast host is drawn over every screen; the foot tells it where to sit.
+describe("FullChrome toast floor", () => {
+  const FOOT_HEIGHT = 160;
+  const layFoot = (height: number) =>
+    fireEvent(screen.getByTestId(FULL_CHROME_PART.FOOT), "layout", {
+      nativeEvent: { layout: { x: 0, y: 874 - height, width: 402, height } },
+    });
+  const floor = () => useToastFloorStore.getState().floor;
+  beforeEach(() => useToastFloorStore.setState({ floor: 0 }));
+
+  it("keeps a toast shown with the bars up above the tray's lower row", async () => {
+    await renderChrome();
+    await tap();
+    expect(shown()).toBe(true);
+    await layFoot(FOOT_HEIGHT);
+    expect(floor()).toBe(FOOT_HEIGHT);
+  });
+
+  it("keeps a toast above the pill while the bars hide in Hide ayahs", async () => {
+    await renderChrome({
+      mode: <Pressable accessibilityRole="button" accessibilityLabel="next" />,
+    });
+    expect(shown()).toBe(false);
+    await layFoot(72);
+    expect(floor()).toBe(72);
+  });
+
+  it("keeps a toast above a notice while the bars hide", async () => {
+    await renderChrome({
+      notice: <Pressable accessibilityRole="button" accessibilityLabel="back" />,
+    });
+    await layFoot(64);
+    expect(floor()).toBe(64);
+  });
+
+  it("leaves the toast its own place with nothing at the foot, and on leaving", async () => {
+    const view = await renderChrome();
+    await layFoot(8);
+    expect(floor()).toBe(0);
+    await tap();
+    await layFoot(FOOT_HEIGHT);
+    await view.unmount();
+    expect(floor()).toBe(0);
   });
 });
 

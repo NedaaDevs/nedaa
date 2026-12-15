@@ -39,6 +39,16 @@ describe("toastBottom", () => {
   ])("clears %s", (_name, segments, tabBarHeight, clears) => {
     expect(toastBottom({ segments, tabBarHeight, insetBottom: INSET })).toBe(clears + TOAST_GAP);
   });
+
+  it("clears a screen's foot controls when they rise above the inset", () => {
+    const segments = segmentsOf(BACK_DESTINATION.QURAN);
+    expect(toastBottom({ segments, tabBarHeight: 0, insetBottom: INSET, floor: 160 })).toBe(
+      160 + TOAST_GAP
+    );
+    expect(toastBottom({ segments, tabBarHeight: 0, insetBottom: INSET, floor: 20 })).toBe(
+      INSET + TOAST_GAP
+    );
+  });
 });
 
 describe("tabBarEdgeGap", () => {

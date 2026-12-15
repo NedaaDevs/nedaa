@@ -17,6 +17,7 @@ import { AppDirection, AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { useTabBarFrameStore } from "@/stores/tabBarFrame";
 import { useToastStore } from "@/stores/toast";
+import { useToastFloorStore } from "@/stores/toastFloor";
 import { ThemeProvider } from "@/test-helpers/theme";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
@@ -54,6 +55,7 @@ describe("ToastHost", () => {
     await act(() => i18n.changeLanguage(AppLocale.EN));
     useToastStore.setState({ toast: null });
     useTabBarFrameStore.setState({ height: 0 });
+    useToastFloorStore.setState({ floor: 0 });
     announce.mockClear();
     jest.spyOn(AccessibilityInfo, "isScreenReaderEnabled").mockResolvedValue(false);
   });
@@ -258,6 +260,14 @@ describe("ToastHost", () => {
     await act(() => MessageToast.showSuccess("Link copied"));
 
     expect(bottom()).toBe(92 + TOAST_GAP);
+  });
+
+  it("sits above a screen's foot controls, such as the reader's tray", async () => {
+    useToastFloorStore.setState({ floor: 160 });
+    await renderHost(BACK_DESTINATION.SETTINGS_LOCATION.href as string);
+    await act(() => MessageToast.showInfo("Tap to show the next word"));
+
+    expect(bottom()).toBe(160 + TOAST_GAP);
   });
 
   it("ignores the tab bar's last height on a stack screen", async () => {
