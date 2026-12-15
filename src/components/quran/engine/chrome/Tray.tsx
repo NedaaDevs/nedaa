@@ -1,9 +1,9 @@
 import type { LucideIcon } from "lucide-react-native";
 import { EyeOff, Headphones, List, Settings2 } from "lucide-react-native";
 import type { SFSymbol } from "expo-symbols";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import { View } from "react-native";
+import { View, type ViewInstance } from "react-native";
 import { HStack } from "@/components/ui/hstack";
 import { VStack } from "@/components/ui/vstack";
 
@@ -83,6 +83,8 @@ type TrayButtonProps = {
   live?: boolean;
   /** Hide ayahs is on. */
   hiding?: boolean;
+  /** Gets the button, so the sheet it opens can hand focus back to it. */
+  opener?: RefObject<ViewInstance | null>;
 };
 
 /** One tray action by icon and word; a large one fills a share of its row. */
@@ -92,6 +94,7 @@ export const TrayButton = ({
   size,
   live = false,
   hiding = false,
+  opener,
 }: TrayButtonProps) => {
   const { t } = useTranslation();
   const large = size === TRAY_BUTTON_SIZE.LARGE;
@@ -102,6 +105,7 @@ export const TrayButton = ({
   const label = t(look.label);
   return (
     <Pressable
+      ref={opener}
       testID={`${TRAY_PART.ACTIONS}-${item}`}
       onPress={onPress}
       accessibilityRole="button"
@@ -133,6 +137,9 @@ export const TrayButton = ({
 /** The tray's actions; an action left out draws nothing. */
 export type TrayActions = Partial<Record<TrayItem, () => void>>;
 
+/** The tray buttons a sheet hands focus back to once it closes. */
+export type TrayOpeners = Partial<Record<TrayItem, RefObject<ViewInstance | null>>>;
+
 type TrayProps = {
   page: number;
   /** Two pages show side by side. */
@@ -148,6 +155,7 @@ type TrayProps = {
   mode?: ReactNode;
   /** Hide ayahs is on. */
   hiding?: boolean;
+  openers?: TrayOpeners;
 };
 
 /** The floating tray: the player row, the slider or a mode, then the actions. */
@@ -161,6 +169,7 @@ const Tray = ({
   playerShows = false,
   mode,
   hiding = false,
+  openers,
 }: TrayProps) => {
   // A drag cut off by the tray leaving never ends, so leaving ends the hold.
   useEffect(() => () => onSlidingChange(false), [onSlidingChange]);
@@ -191,6 +200,7 @@ const Tray = ({
                 size={TRAY_BUTTON_SIZE.COMPACT}
                 live={playerShows}
                 hiding={hiding}
+                opener={openers?.[item]}
               />,
             ];
           })}

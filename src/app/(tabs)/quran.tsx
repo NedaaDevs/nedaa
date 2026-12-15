@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Platform, Pressable } from "react-native";
+import { Alert, Platform, Pressable, type ViewInstance } from "react-native";
 import { XStack, YStack } from "tamagui";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -139,6 +139,7 @@ const QuranScreen = () => {
   const todayBarsShown = chromeShown === null && showOverlay;
   const [showSettings, setShowSettings] = useState(false);
   const [showEngineSettings, setShowEngineSettings] = useState(false);
+  const settingsOpener = useRef<ViewInstance>(null);
   // Entering text mode shows the size rocker briefly, then it follows the chrome.
   const [sizeHintVisible, setSizeHintVisible] = useState(false);
   const [showIntro, setShowIntro] = useState(false);
@@ -449,6 +450,7 @@ const QuranScreen = () => {
                 [TrayItem.INDEX]: () => libraryRef.current?.open(QURAN_LIBRARY_TAB.INDEX),
                 [TrayItem.SETTINGS]: () => setShowEngineSettings(true),
               },
+              trayOpeners: { [TrayItem.SETTINGS]: settingsOpener },
               player: (host, reader) => (
                 <AudioPlayer
                   ref={playerRef}
@@ -756,7 +758,11 @@ const QuranScreen = () => {
 
           {/* Engine settings bottom sheet; only the engine's tray opens it */}
           {showEngineSettings && (
-            <EngineSettingsSheet open onClose={() => setShowEngineSettings(false)} />
+            <EngineSettingsSheet
+              open
+              onClose={() => setShowEngineSettings(false)}
+              finalFocus={settingsOpener}
+            />
           )}
 
           {/* Settings bottom sheet */}

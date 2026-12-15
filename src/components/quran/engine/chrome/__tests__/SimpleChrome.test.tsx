@@ -1,13 +1,15 @@
 import { act, screen, userEvent } from "@testing-library/react-native";
-import type { ReactNode } from "react";
-import { Pressable, StyleSheet } from "react-native";
+import { createRef, type ReactNode } from "react";
+import { Pressable, StyleSheet, type ViewInstance } from "react-native";
 
 import type { ChromeActions } from "@/components/quran/engine/chrome/FullChrome";
+import { TRAY_PART } from "@/components/quran/engine/chrome/Tray";
 import SimpleChrome, { SIMPLE_CHROME_PART } from "@/components/quran/engine/chrome/SimpleChrome";
 import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
 import { QuranTheme } from "@/enums/quran";
 import { TrayItem } from "@/enums/quranReader";
 import i18n from "@/localization/i18n";
+import { refTestID } from "@/test-helpers/hostRef";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { juzForPage } from "@/utils/juz";
 import { formatNumberToLocale } from "@/utils/number";
@@ -92,6 +94,14 @@ describe("SimpleChrome", () => {
     const notice = <Pressable accessibilityRole="button" accessibilityLabel="back" />;
     await renderWithTheme(chromeWith(actions(), jest.fn(), notice));
     expect(screen.getByRole("button", { name: "back" })).toBeOnTheScreen();
+  });
+
+  it("hands a sheet's opener the large button that opened it", async () => {
+    const opener = createRef<ViewInstance>();
+    const trayOpeners = { [TrayItem.SETTINGS]: opener };
+    await renderWithTheme(chromeWith({ ...actions(), trayOpeners }));
+
+    expect(refTestID(opener.current)).toBe(`${TRAY_PART.ACTIONS}-${TrayItem.SETTINGS}`);
   });
 
   it("keeps its bars through taps and time", async () => {

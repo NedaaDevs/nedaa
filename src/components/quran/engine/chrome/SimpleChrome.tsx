@@ -105,6 +105,7 @@ const SimpleChrome = ({
                   onPress={onPress}
                   size={TRAY_BUTTON_SIZE.LARGE}
                   live={shows}
+                  opener={actions.trayOpeners?.[item]}
                 />,
               ];
             })}

@@ -33,7 +33,8 @@ export const hideStripHeight = (foot: number) => foot + HIDE_PILL.HEIGHT + HIDE_
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
-// The touch box grows down to the screen's edge, then up over clear paper.
+// The touch box grows down to the screen's edge, then up over clear paper;
+// it stays under the target with little paper under the ink, or none measured.
 const withTouch = (
   zone: HidePillZoneType,
   top: number,

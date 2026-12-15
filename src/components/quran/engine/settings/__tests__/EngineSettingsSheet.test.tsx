@@ -1,5 +1,6 @@
-import { fireEvent, screen, userEvent, within } from "@testing-library/react-native";
-import { AccessibilityInfo, StyleSheet } from "react-native";
+import { act, fireEvent, screen, userEvent, within } from "@testing-library/react-native";
+import { createRef, useState } from "react";
+import { AccessibilityInfo, StyleSheet, Text, type HostInstance } from "react-native";
 import { getTokenValue } from "tamagui";
 
 import config from "../../../../../../tamagui.config";
@@ -225,6 +226,29 @@ describe("EngineSettingsSheet", () => {
     await renderSheet();
 
     expect(screen.queryByRole("switch", { name: t("quran.guide.category.tajweed") })).toBeNull();
+  });
+
+  it("hands the screen reader back to the control that opened it", async () => {
+    const opener = createRef<HostInstance>();
+    const Screen = () => {
+      const [open, setOpen] = useState(true);
+      return (
+        <>
+          <Text ref={opener}>opener</Text>
+          {open ? (
+            <EngineSettingsSheet open onClose={() => setOpen(false)} finalFocus={opener} />
+          ) : null}
+        </>
+      );
+    };
+    await renderWithTheme(<Screen />);
+    const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
+    focus.mockClear();
+    const title = screen.getByRole("header", { name: t("quran.settings.title") });
+    await act(async () => modalAround(title)?.props.onAccessibilityEscape());
+
+    expect(focus).toHaveBeenCalledWith(opener.current, "focus");
+    focus.mockRestore();
   });
 
   it("keeps a screen reader inside, starting at its title", async () => {
