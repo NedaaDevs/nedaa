@@ -150,12 +150,11 @@ const FullChrome = ({
   const shown = tapShown || screenReader;
   // The foot drops to the inset in the commit that takes the pill away.
   const pillShows = Boolean(mode) && !shown;
-  // A toast sits above the foot while it holds the tray, a notice, a pill or
-  // the pause control, and the reader is the screen in front.
+  // A toast sits above the foot while it holds the tray, a notice or a pill,
+  // and the reader is the screen in front; a glide alone leaves it its place.
   const setToastFloor = useToastFloorStore((state) => state.setFloor);
   const live = useScreenLive();
-  const gliding = Boolean(autoScroll?.playing);
-  const footHolds = live && (shown || Boolean(notice) || Boolean(mode) || gliding);
+  const footHolds = live && (shown || Boolean(notice) || Boolean(mode));
   const [footHeight, setFootHeight] = useState(0);
   useEffect(() => {
     setToastFloor(footHolds ? footHeight : 0);
@@ -313,7 +312,6 @@ const FullChrome = ({
                 {notice}
               </Animated.View>
             ) : null}
-            {!shown && autoScroll?.playing && <EngineAutoScrollControl {...autoScroll} compact />}
             {shown && (
               <Animated.View entering={fadeIn} exiting={fadeOut}>
                 <Tray
