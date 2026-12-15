@@ -10,7 +10,7 @@ import {
 } from "@/constants/tajweedFamilies";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import { EnginePaper, EngineScheme, type PageTone } from "@/enums/quranReader";
-import { engineThemeFor, legacyThemeFor, type EngineLook } from "@/utils/engineTheme";
+import { legacyThemeFor, type EngineLook } from "@/utils/engineTheme";
 
 // An entry placed on a word of the loaded page; its colour waits for a palette.
 export type PlacedTajweed = { id: string; selector: Selector; family: TajweedFamily };
@@ -69,12 +69,10 @@ const PAPER_BY_SCHEME: Record<EngineScheme, (tone: PageTone) => EnginePaper> = {
 export const tajweedPaletteFor = ({ tone, scheme }: EngineLook): TajweedPalette =>
   TAJWEED_INKS[PAPER_BY_SCHEME[scheme](tone)];
 
-// The similar-verse dot's ink: the page's body ink, which no rule takes, while
-// tajweed colours are on; the reader theme's marker ink otherwise.
-export const similarMarkInkFor = (look: EngineLook, tajweedOn: boolean): string =>
-  tajweedOn
-    ? engineThemeFor(look).defaultInk
-    : QURAN_THEME_COLORS[legacyThemeFor(look)].markerColor;
+// The similar-verse dot's ink: the body ink, which no rule takes, while the
+// page draws tajweed colours; the reader theme's marker ink otherwise.
+export const similarMarkInkFor = (look: EngineLook, bodyInk: string, drawn: boolean): string =>
+  drawn ? bodyInk : QURAN_THEME_COLORS[legacyThemeFor(look)].markerColor;
 
 // A rule of an ayah as the rule list takes it: V4 palette slot and colour.
 export type TajweedSwatch = { index: number; hex: string };
