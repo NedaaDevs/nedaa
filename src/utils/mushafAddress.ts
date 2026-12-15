@@ -102,13 +102,51 @@ export const resolveStoredPage = (
   return { page: enginePage, surah: first.surah, ayah: first.ayah };
 };
 
-// The page of the reader's edition to save for an engine page: the same page
-// for V2 and V4; for V1, its last page that opens at or before it.
-export const storedPageFor = (index: PageIndex, enginePage: number, version: MushafVersion) => {
-  if (version !== MushafVersion.V1) return enginePage;
+const isAtOrBefore = (a: AyahRef, b: AyahRef) =>
+  a.surah < b.surah || (a.surah === b.surah && a.ayah <= b.ayah);
+
+// The page of the reader's edition that prints an ayah, or null outside it.
+export const storedPageOf = (index: PageIndex, ayah: AyahRef, version: MushafVersion) => {
+  const enginePage = index.pageOf(ayah.surah, ayah.ayah);
+  if (enginePage === null || version !== MushafVersion.V1) return enginePage;
   for (let page = Math.min(enginePage + 1, TOTAL_PAGES); page > 1; page--) {
-    const opens = resolveStoredPage(index, page, version)?.page;
-    if (opens !== undefined && opens <= enginePage) return page;
+    const first = resolveStoredPage(index, page, version);
+    if (first && isAtOrBefore(first, ayah)) return page;
   }
   return 1;
+};
+
+// The page of the reader's edition to save for an engine page: the one that
+// prints its top ayah.
+export const storedPageFor = (index: PageIndex, enginePage: number, version: MushafVersion) => {
+  const top = index.firstAyahOn(enginePage);
+  return (top && storedPageOf(index, top, version)) ?? enginePage;
+};
+
+// The engine page last turned to, with the stored page and edition it wrote.
+export type EnginePlace = { page: number; stored: number; version: MushafVersion };
+
+const isPage = (value: unknown): value is number =>
+  Number.isInteger(value) && (value as number) >= 1 && (value as number) <= TOTAL_PAGES;
+
+export const isEnginePlace = (value: unknown): value is EnginePlace => {
+  if (!value || typeof value !== "object") return false;
+  const { page, stored, version } = value as Record<string, unknown>;
+  return (
+    isPage(page) && isPage(stored) && (Object.values(MushafVersion) as unknown[]).includes(version)
+  );
+};
+
+// Where the engine opens a stored page: its own page while the place it wrote
+// still stands, a pending jump's printed page, else where the page begins.
+export const engineOpensAt = (
+  index: PageIndex,
+  stored: number,
+  version: MushafVersion,
+  place: EnginePlace | null,
+  pending: (AyahRef & { page: number }) | null = null
+) => {
+  if (place?.stored === stored && place.version === version) return place.page;
+  const jumped = pending?.page === stored ? index.pageOf(pending.surah, pending.ayah) : null;
+  return jumped ?? resolveStoredPage(index, stored, version)?.page ?? stored;
 };

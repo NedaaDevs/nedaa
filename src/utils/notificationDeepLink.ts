@@ -1,5 +1,6 @@
 import { QuranContentDB } from "@/services/quran-content-db";
 import { useQuranStore } from "@/stores/quran";
+import { openAtAyah } from "@/services/quran-engine/ayahJump";
 
 // Resolves a Quran reminder tap to the surah's first page and drives the reader.
 // The page is resolved from the content DB at runtime (edition-safe); a missing
@@ -9,7 +10,11 @@ export const openQuranReminderTarget = async (data: { surah?: number }): Promise
   try {
     const surah = await QuranContentDB.getSurah(data.surah);
     if (!surah) return;
-    useQuranStore.getState().setCurrentPage(surah.pageStart);
+    openAtAyah(useQuranStore.getState().setCurrentPage, {
+      surah: surah.number,
+      ayah: 1,
+      page: surah.pageStart,
+    });
   } catch (error) {
     console.error("[QuranReminder] deep-link failed:", error);
   }

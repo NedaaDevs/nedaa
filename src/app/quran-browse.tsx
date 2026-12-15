@@ -12,7 +12,13 @@ import { Text } from "@/components/ui/text";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { TOTAL_PAGES, QURAN_FONT_FAMILY } from "@/constants/Quran";
-import { QuranContentDB, type AyahSearchHit } from "@/services/quran-content-db";
+import {
+  QuranContentDB,
+  type AyahSearchHit,
+  type DivisionStart,
+} from "@/services/quran-content-db";
+import { openAtAyah, type OpenPage } from "@/services/quran-engine/ayahJump";
+import type { AyahRef } from "@/utils/mushafAddress";
 import { localizedSurahName, metadataFontFamily } from "@/utils/surahName";
 import { formatNumberToLocale } from "@/utils/number";
 import { juzForPage, juzLabel } from "@/utils/juz";
@@ -47,7 +53,7 @@ export const BrowseIndex = ({
   inSheet = false,
   header,
 }: {
-  onNavigate: (page: number) => void;
+  onNavigate: OpenPage;
   initialTab?: BrowseTab;
   /** Stands above the search, such as the way back to the saved place. */
   header?: ReactNode;
@@ -63,8 +69,8 @@ export const BrowseIndex = ({
   const [tab, setTab] = useState<BrowseTab>(initialTab);
   const [query, setQuery] = useState("");
   const [surahs, setSurahs] = useState<SurahMeta[]>([]);
-  const [juz, setJuz] = useState<{ division: number; page: number }[]>([]);
-  const [hizb, setHizb] = useState<{ division: number; page: number }[]>([]);
+  const [juz, setJuz] = useState<DivisionStart[]>([]);
+  const [hizb, setHizb] = useState<DivisionStart[]>([]);
   const [pageInput, setPageInput] = useState("");
   const [verseHits, setVerseHits] = useState<AyahSearchHit[]>([]);
 
@@ -94,11 +100,12 @@ export const BrowseIndex = ({
     };
   }, [query]);
 
-  const go = onNavigate;
+  // A row that starts at an ayah opens on the engine page that prints it.
+  const openAt = (at: AyahRef & { page: number }) => openAtAyah(onNavigate, at);
 
   const submitPage = () => {
     const n = parseInt(pageInput, 10);
-    if (Number.isFinite(n)) go(Math.max(1, Math.min(TOTAL_PAGES, n)));
+    if (Number.isFinite(n)) onNavigate(Math.max(1, Math.min(TOTAL_PAGES, n)));
   };
 
   // Live destination preview for the page jump: resolve which surah + juz the
@@ -279,7 +286,7 @@ export const BrowseIndex = ({
                     key={`s-${s.number}`}
                     chrome={chrome}
                     surah={s}
-                    onPress={() => go(s.pageStart)}
+                    onPress={() => openAt({ surah: s.number, ayah: 1, page: s.pageStart })}
                     t={t}
                   />
                 ))}
@@ -297,7 +304,9 @@ export const BrowseIndex = ({
                     key={`v-${h.surahNumber}:${h.ayahNumber}`}
                     chrome={chrome}
                     hit={h}
-                    onPress={() => go(h.page)}
+                    onPress={() =>
+                      openAt({ surah: h.surahNumber, ayah: h.ayahNumber, page: h.page })
+                    }
                   />
                 ))}
               </>
@@ -319,7 +328,7 @@ export const BrowseIndex = ({
                   key={s.number}
                   chrome={chrome}
                   surah={s}
-                  onPress={() => go(s.pageStart)}
+                  onPress={() => openAt({ surah: s.number, ayah: 1, page: s.pageStart })}
                   t={t}
                 />
               ))}
@@ -332,7 +341,7 @@ export const BrowseIndex = ({
                   leading={j.division}
                   title={juzLabel(j.division)}
                   subtitle={divisionSubtitle(j.page)}
-                  onPress={() => go(j.page)}
+                  onPress={() => openAt(j)}
                 />
               ))}
             {tab === "hizb" &&
@@ -346,7 +355,7 @@ export const BrowseIndex = ({
                     n: formatNumberToLocale(String(h.division)),
                   })}
                   subtitle={divisionSubtitle(h.page)}
-                  onPress={() => go(h.page)}
+                  onPress={() => openAt(h)}
                 />
               ))}
           </>
@@ -564,8 +573,8 @@ const QuranBrowseScreen = () => {
       </XStack>
       <BrowseIndex
         initialTab={initialTab}
-        onNavigate={(page) => {
-          setCurrentPage(page);
+        onNavigate={(page, enginePage) => {
+          setCurrentPage(page, enginePage);
           router.back();
         }}
       />

@@ -25,20 +25,22 @@ import { SpokenStatus } from "@/components/ui/live-region";
 import { VStack } from "@/components/ui/vstack";
 import { TOTAL_PAGES } from "@/constants/Quran";
 import { BACK_PILL_MS } from "@/constants/QuranEngine";
-import { DownloadStatus, type MushafVersion, type QuranThemeType } from "@/enums/quran";
+import { DownloadStatus, MushafVersion, type QuranThemeType } from "@/enums/quran";
 import {
+  PAGE_ARRIVAL,
   ReaderSurface,
   ReaderView,
   ReadingMode,
   RecitationFollowLevel,
   TrayItem,
+  type PageArrival,
 } from "@/enums/quranReader";
 import { useEngineData } from "@/hooks/useEngineData";
 import { useEngineReaderLayout } from "@/hooks/useEngineReaderLayout";
 import { useMeasuredFrame } from "@/hooks/useMeasuredFrame";
 import { use1405Note } from "@/hooks/use1405Note";
 import { useReaderPage } from "@/hooks/useReaderPage";
-import { useReadingPlace } from "@/hooks/useReadingPlace";
+import { type PlaceOffer, useReadingPlace } from "@/hooks/useReadingPlace";
 import { useReaderView } from "@/hooks/useReaderView";
 import { useAutoScrollAwake } from "@/hooks/useAutoScrollAwake";
 import { useRecitation } from "@/hooks/useRecitation";
@@ -55,7 +57,12 @@ import { getEnginePageIndex, surahForPage } from "@/services/quran-engine/engine
 import { EngineData } from "@/services/quran-engine/engineData";
 import { readerDress } from "@/utils/engineDress";
 import { engineThemeFor } from "@/utils/engineTheme";
-import { resolveStoredPage, storedPageFor } from "@/utils/mushafAddress";
+import {
+  engineOpensAt,
+  resolveStoredPage,
+  storedPageFor,
+  storedPageOf,
+} from "@/utils/mushafAddress";
 import { formatNumberToLocale } from "@/utils/number";
 import { juzForPage } from "@/utils/juz";
 import { isJump } from "@/utils/pageScrub";
@@ -71,7 +78,8 @@ export type EngineReaderBodyProps = {
   fontSize: number;
   // The image reader's pages for this edition are on the phone.
   legacyInstalled: boolean;
-  onPageChange: (page: number) => void;
+  // Given an engine page, the store keeps it beside the stored page.
+  onPageChange: (page: number, enginePage?: number, arrival?: PageArrival) => void;
   onTap: PageTapHandler;
   // Given, the engine page draws its own bars; other surfaces keep `onTap`.
   chrome?: ChromeActions;
@@ -156,7 +164,6 @@ const EngineReaderBody = ({
   const surface = selectReaderSurface({
     engineEnabled: true,
     engineInstalled: installed,
-    currentVersion: version,
     legacyInstalled,
   });
 
@@ -189,22 +196,37 @@ const EngineReaderBody = ({
     [ornaments, colors.ornamentInk]
   );
 
-  // A V1 place opens where its first ayah is printed. A turn holds its page
-  // until the slider, a jump or audio moves the saved place.
+  // The engine reopens its own page while the stored page is the one it
+  // wrote; a page stored elsewhere opens where its first ayah is printed.
   const index = installed ? getEnginePageIndex() : null;
-  const enginePage = (index && resolveStoredPage(index, currentPage, version)?.page) ?? currentPage;
-  const [turned, setTurned] = useState<{ savedAs: number; page: number } | null>(null);
-  const page = turned?.savedAs === currentPage ? turned.page : enginePage;
+  const enginePlace = useQuranStore((s) => s.enginePlace);
+  const pendingAyah = useQuranStore((s) => s.pendingAyah);
+  const page = index
+    ? engineOpensAt(index, currentPage, version, enginePlace, pendingAyah)
+    : currentPage;
+  // A jump made before the index was read keeps the page it opened on.
+  const keepJump = useEffectEvent(() => onPageChange(currentPage, page));
+  const jumpLands = index !== null && pendingAyah?.page === currentPage && !enginePlace;
+  useEffect(() => {
+    if (jumpLands) keepJump();
+  }, [jumpLands]);
+  // The reader's own turn, which the place offer tells from a jump; the
+  // store keeps it in the turn's own write, and any other write drops it.
+  const turnedTo = useQuranStore((s) => s.turnedTo);
+  // Each engine page written stores its edition's page in the same write.
+  const writePlace = (stored: number, at: number | undefined, arrival: PageArrival) =>
+    onPageChange(stored, index ? at : undefined, arrival);
   const turnTo = (next: number) => {
     const savedAs = index ? storedPageFor(index, next, version) : next;
-    setTurned({ savedAs, page: next });
-    onPageChange(savedAs);
+    writePlace(savedAs, next, PAGE_ARRIVAL.TURN);
   };
-  // A jump opens its stored page where it begins, past any held turn.
-  const jumpTo = (stored: number) => {
-    setTurned(null);
-    onPageChange(stored);
-  };
+  // A jump opens its stored page where it begins, or on the engine page given.
+  const jumpTo = (stored: number, at?: number) =>
+    writePlace(
+      stored,
+      at ?? (index ? resolveStoredPage(index, stored, version)?.page : undefined),
+      PAGE_ARRIVAL.JUMP
+    );
 
   // The pages with an ayah's sheet open; the follow waits while there are any.
   const [sheetsOn, setSheetsOn] = useState<readonly number[]>([]);
@@ -256,10 +278,12 @@ const EngineReaderBody = ({
     version,
     lastReadPage,
     storedPage: currentPage,
-    turnedTo: turned?.savedAs ?? null,
+    turnedTo,
     screenReader,
   });
-  const note = use1405Note(surface === ReaderSurface.ENGINE, version);
+  // V1's own pages are on the phone: a default V1 with none is quran.db's.
+  const readV1Pages = version === MushafVersion.V1 && legacyInstalled;
+  const note = use1405Note(surface === ReaderSurface.ENGINE, readV1Pages);
 
   // While the reader's finger or its coast moves the Continuous column, the
   // follow waits; Pages never sets it, and leaving Continuous clears it.
@@ -362,18 +386,24 @@ const EngineReaderBody = ({
     follow.turned(next);
     turnTo(next);
   };
-  const jump = (stored: number) => {
+  const jump = (stored: number, at?: number) => {
     if (continuous) pauseScroll();
     landAtTop();
-    const opens = (index && resolveStoredPage(index, stored, version)?.page) ?? stored;
+    const opens = at ?? (index && resolveStoredPage(index, stored, version)?.page) ?? stored;
     follow.turned(opens);
-    jumpTo(stored);
+    jumpTo(stored, at);
     return opens;
   };
-  const readerJump = (stored: number) => land(jump(stored));
+  // The saved place opens on its own engine page, stored as its ayah's page.
+  const placeJump = (to: PlaceOffer) => {
+    const savedAs = (index && storedPageOf(index, to, version)) ?? to.page;
+    follow.turned(to.page);
+    writePlace(savedAs, to.page, PAGE_ARRIVAL.TURN);
+    land(to.page);
+  };
   // Go to hands focus back to the title, which names the new place itself.
-  const goToJump = (stored: number) => {
-    jump(stored);
+  const goToJump = (stored: number, at?: number) => {
+    jump(stored, at);
   };
   // A screen reader's next turn, by pager or slider, takes both pills with it.
   const turnPast = (next: number) => {
@@ -435,7 +465,7 @@ const EngineReaderBody = ({
       icon={RETURN_ICON.PLACE}
       onPress={() => {
         place.dismiss();
-        readerJump(storedPageFor(index, offer.page, version));
+        placeJump(offer);
       }}
     />
   ) : null;
@@ -506,7 +536,7 @@ const EngineReaderBody = ({
       quranTheme={quranTheme}
       width={width}
       fontSize={fontSize}
-      onPageChange={onPageChange}
+      onPageChange={(next) => onPageChange(next, undefined, PAGE_ARRIVAL.TURN)}
       onTap={tap}
     />
   );

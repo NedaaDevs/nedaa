@@ -33,8 +33,8 @@ type SimpleChromeProps = {
   /** The engine page in view. */
   page: number;
   quranTheme: QuranThemeType;
-  /** Jumps to a stored page chosen in Go to. */
-  onGoTo: (page: number) => void;
+  /** Jumps to a stored page chosen in Go to, on its engine page if given. */
+  onGoTo: (page: number, enginePage?: number) => void;
   actions: ChromeActions;
   /** The page, sized between the bars; a tap there changes nothing. */
   children: (onTap: PageTapHandler) => ReactNode;

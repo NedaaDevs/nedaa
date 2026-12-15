@@ -7,6 +7,7 @@ import { Switch } from "@/components/ui/switch";
 import type { QuranChromeColors } from "@/hooks/useQuranChromeColors";
 import { useEngineData } from "@/hooks/useEngineData";
 import { enginePageSizeOf, useEnginePageSizeOffered } from "@/hooks/useEnginePageSize";
+import { useEngineOn } from "@/services/quran-engine/engineSupport";
 import { useEngineDevAids } from "@/stores/engineDevAids";
 import { useQuranReaderStore } from "@/stores/quranReader";
 
@@ -57,34 +58,17 @@ const PageSizeRow = ({ chrome }: { chrome: QuranChromeColors }) => {
   );
 };
 
-// Developer builds: the engine reader's switch, its page size and page data.
-const EngineDevSection = ({
-  chrome,
-  onSwitchedOff,
-}: {
-  chrome: QuranChromeColors;
-  /** Called once the switch turns the engine reader off. */
-  onSwitchedOff?: () => void;
-}) => {
+// Developer builds: the engine reader's page size and page data.
+const EngineDevSection = ({ chrome }: { chrome: QuranChromeColors }) => {
   const { t } = useTranslation();
-  const enabled = useQuranReaderStore((state) => state.engineEnabled);
-  const setEnabled = useQuranReaderStore((state) => state.setEngineEnabled);
+  const enabled = useEngineOn();
+  if (!enabled) return null;
 
   return (
     <Section title={t("quran.engine.devSwitch")} chrome={chrome}>
-      <SettingRow label={t("quran.engine.devSwitch")} chrome={chrome}>
-        <Switch
-          value={enabled}
-          onValueChange={(on) => {
-            setEnabled(on);
-            if (!on) onSwitchedOff?.();
-          }}
-          accessibilityLabel={t("quran.engine.devSwitch")}
-        />
-      </SettingRow>
-      {enabled ? <PageSizeRow chrome={chrome} /> : null}
-      {enabled ? <EngineDataRow /> : null}
-      {enabled ? <MarkLinesRow chrome={chrome} /> : null}
+      <PageSizeRow chrome={chrome} />
+      <EngineDataRow />
+      <MarkLinesRow chrome={chrome} />
     </Section>
   );
 };

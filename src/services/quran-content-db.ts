@@ -687,27 +687,26 @@ const getAllSurahs = async (): Promise<SurahMeta[]> => {
   return rows.map(mapSurah);
 };
 
-// Start page of each juz / hizb — the first page any ayah of that division
-// appears on. Powers the go-to navigation sheet.
-const getJuzStartPages = async (): Promise<{ division: number; page: number }[]> => {
+// Each juz / hizb from its first ayah, with that ayah's page. Powers the
+// go-to navigation sheet.
+export type DivisionStart = { division: number; surah: number; ayah: number; page: number };
+
+const DIVISION_TABLE = { JUZ: "juzs", HIZB: "hizbs" } as const;
+type DivisionTable = (typeof DIVISION_TABLE)[keyof typeof DIVISION_TABLE];
+
+const divisionStarts = async (table: DivisionTable): Promise<DivisionStart[]> => {
   const db = await openQuranDb();
-  return db.getAllAsync<{ division: number; page: number }>(
-    `SELECT d.juz AS division, MIN(a.page) AS page
-     FROM ayah_divisions d
-     JOIN ayahs a ON a.surah_number = d.surah AND a.ayah_number = d.ayah
-     GROUP BY d.juz ORDER BY d.juz`
+  return db.getAllAsync<DivisionStart>(
+    `SELECT d.number AS division, d.start_surah AS surah, d.start_ayah AS ayah, a.page AS page
+     FROM ${table} d
+     JOIN ayahs a ON a.surah_number = d.start_surah AND a.ayah_number = d.start_ayah
+     ORDER BY d.number`
   );
 };
 
-const getHizbStartPages = async (): Promise<{ division: number; page: number }[]> => {
-  const db = await openQuranDb();
-  return db.getAllAsync<{ division: number; page: number }>(
-    `SELECT d.hizb AS division, MIN(a.page) AS page
-     FROM ayah_divisions d
-     JOIN ayahs a ON a.surah_number = d.surah AND a.ayah_number = d.ayah
-     GROUP BY d.hizb ORDER BY d.hizb`
-  );
-};
+const getJuzStartPages = (): Promise<DivisionStart[]> => divisionStarts(DIVISION_TABLE.JUZ);
+
+const getHizbStartPages = (): Promise<DivisionStart[]> => divisionStarts(DIVISION_TABLE.HIZB);
 
 // Start page of each rub (hizb quarter, 1..240) — drives the footer's hizb
 // plaque on boundary pages.

@@ -37,7 +37,7 @@ export type ReaderLibraryDrawerHandle = { open: (tab?: QuranLibraryTab) => void 
 type ReaderLibraryDrawerProps = {
   children: ReactNode;
   // Stands above every tab; given the drawer's way to open a stored page.
-  header?: (navigate: (page: number) => void) => ReactNode;
+  header?: (navigate: (page: number, enginePage?: number) => void) => ReactNode;
 };
 
 // Khatmah stays in the render switch but off the visible tab bar until it ships.
@@ -109,8 +109,8 @@ const ReaderLibraryDrawer = forwardRef<ReaderLibraryDrawerHandle, ReaderLibraryD
       setTab(id);
       setLibraryTab(id);
     };
-    const navigate = (page: number) => {
-      setCurrentPage(page);
+    const navigate = (page: number, enginePage?: number) => {
+      setCurrentPage(page, enginePage);
       close();
     };
 

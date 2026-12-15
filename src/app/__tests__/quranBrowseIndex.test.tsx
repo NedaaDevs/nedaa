@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react-native";
+import { screen, userEvent } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 
 import { BROWSE_INDEX_PART, BrowseIndex } from "@/app/quran-browse";
@@ -10,11 +10,16 @@ jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/re
 jest.mock("react-native-safe-area-context", () =>
   jest.requireActual("@/test-helpers/safeAreaMock")
 );
+// Hizb 13 begins at 5:82, on V1 page 121, which begins on engine page 120.
+const mockHizbs = [{ division: 13, surah: 5, ayah: 82, page: 121 }];
+jest.mock("@/services/quran-engine/engineAtlas", () =>
+  jest.requireActual("@/test-helpers/engineAtlasMock")
+);
 jest.mock("@/services/quran-content-db", () => ({
   QuranContentDB: {
     getAllSurahs: async () => [],
     getJuzStartPages: async () => [],
-    getHizbStartPages: async () => [],
+    getHizbStartPages: async () => mockHizbs,
     searchAyahs: async () => [],
   },
 }));
@@ -52,5 +57,14 @@ describe("BrowseIndex", () => {
 
     expect(list().props.accessibilityHint).toBe(SHEET_LIST);
     expect(list().props.contentContainerStyle).toMatchObject({ paddingHorizontal: 0 });
+  });
+
+  it("opens a hizb on the engine page that prints its first ayah", async () => {
+    const onNavigate = jest.fn();
+    await renderWithTheme(<BrowseIndex onNavigate={onNavigate} initialTab="hizb" />);
+
+    await userEvent.setup().press(await screen.findByLabelText(/^Hizb 13/));
+
+    expect(onNavigate).toHaveBeenCalledWith(121, 121);
   });
 });

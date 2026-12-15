@@ -27,28 +27,126 @@ beforeEach(() => {
 });
 
 describe("quran-reader store", () => {
-  it("starts with the engine off on a fresh install", async () => {
-    await store.persist.rehydrate();
-    expect(store.getState().engineEnabled).toBe(false);
+  it("starts with the engine on on a fresh install", () => {
+    expect(store.getInitialState().engineEnabled).toBe(true);
   });
 
-  it("starts the same on a 2.x install and leaves quran-storage untouched", async () => {
+  it("turns the engine on for a 2.x install and leaves quran-storage untouched", async () => {
     memoryKv.set(QURAN_STORE_KEY, QURAN_2X);
+    store.setState(store.getInitialState());
     await store.persist.rehydrate();
-    expect(store.getState().engineEnabled).toBe(false);
+    expect(store.getState().engineEnabled).toBe(true);
 
-    store.getState().setEngineEnabled(true);
+    store.getState().setEngineEnabled(false);
     expect(memoryKv.get(QURAN_STORE_KEY)).toBe(QURAN_2X);
     expect(JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY) ?? "null")).toMatchObject({
-      state: { engineEnabled: true },
-      version: 2,
+      state: { engineEnabled: false },
+      version: 3,
+    });
+  });
+
+  describe("moving to version 3", () => {
+    const stored = (state: object, version: number) =>
+      memoryKv.set(QURAN_READER_STORE_KEY, JSON.stringify({ state, version }));
+    const place = { surah: 2, ayah: 255 };
+
+    // Version 1: a follow switch, and the engine a developer choice.
+    it("turns the engine on once from 1 and reads its follow switch as a level", async () => {
+      stored(
+        {
+          engineEnabled: false,
+          pageSize: EnginePageSize.LARGER,
+          view: ReaderView.SIMPLE,
+          followPages: false,
+          lastRead: place,
+          note1405Seen: true,
+        },
+        1
+      );
+      await store.persist.rehydrate();
+      expect(store.getState()).toMatchObject({
+        engineEnabled: true,
+        pageSize: EnginePageSize.LARGER,
+        view: ReaderView.SIMPLE,
+        followLevel: RecitationFollowLevel.OFF,
+        lastRead: place,
+        note1405Seen: true,
+      });
+      expect(store.getState()).not.toHaveProperty("followPages");
+    });
+
+    // Version 2 of the follow level: the engine still a developer choice.
+    it("turns the engine on once from 2 and keeps everything else", async () => {
+      stored(
+        {
+          engineEnabled: false,
+          pageSize: EnginePageSize.LARGER,
+          view: ReaderView.SIMPLE,
+          followLevel: RecitationFollowLevel.WORD,
+          autoScrollPace: AutoScrollSpeed.FAST,
+          lastRead: place,
+          note1405Seen: true,
+        },
+        2
+      );
+      await store.persist.rehydrate();
+      expect(store.getState()).toMatchObject({
+        engineEnabled: true,
+        pageSize: EnginePageSize.LARGER,
+        view: ReaderView.SIMPLE,
+        followLevel: RecitationFollowLevel.WORD,
+        autoScrollPace: AutoScrollSpeed.FAST,
+        lastRead: place,
+        note1405Seen: true,
+      });
+    });
+
+    // The test builds' version 2, written after the engine went on once.
+    it("keeps the engine choice of a 2 with a follow switch", async () => {
+      stored({ engineEnabled: false, followPages: false, lastRead: place }, 2);
+      await store.persist.rehydrate();
+      expect(store.getState()).toMatchObject({
+        engineEnabled: false,
+        followLevel: RecitationFollowLevel.OFF,
+        lastRead: place,
+      });
+    });
+
+    it("keeps Classic once chosen, through every later start", async () => {
+      stored({ engineEnabled: false, followLevel: RecitationFollowLevel.WORD, lastRead: place }, 3);
+      await store.persist.rehydrate();
+      expect(store.getState()).toMatchObject({
+        engineEnabled: false,
+        followLevel: RecitationFollowLevel.WORD,
+        lastRead: place,
+      });
+      await store.persist.rehydrate();
+      expect(store.getState().engineEnabled).toBe(false);
+    });
+
+    it("reads a 3 through migration with every setting kept", () => {
+      const saved = { engineEnabled: false, followLevel: RecitationFollowLevel.OFF };
+      expect(store.persist.getOptions().migrate?.(saved, 3)).toEqual(saved);
+    });
+
+    it.each([
+      ["a version it does not know", { engineEnabled: false }, 9],
+      ["a state that is not an object", "off", 2],
+    ])("starts on the defaults from %s", async (_name, state, version) => {
+      store.setState(store.getInitialState());
+      stored(state as object, version);
+      await store.persist.rehydrate();
+      expect(store.getState()).toMatchObject({
+        engineEnabled: true,
+        followLevel: RecitationFollowLevel.VERSE,
+      });
     });
   });
 
   it("reads its own stored settings back", async () => {
     memoryKv.set(
       QURAN_READER_STORE_KEY,
-      JSON.stringify({ state: { engineEnabled: true }, version: 1 })
+      JSON.stringify({ state: { engineEnabled: true }, version: 2 })
     );
     await store.persist.rehydrate();
     expect(store.getState().engineEnabled).toBe(true);
@@ -79,7 +177,7 @@ describe("quran-reader store", () => {
     store.getState().setFollowLevel(RecitationFollowLevel.WORD);
     expect(JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY) ?? "null")).toMatchObject({
       state: { followLevel: RecitationFollowLevel.WORD },
-      version: 2,
+      version: 3,
     });
   });
 
@@ -94,7 +192,7 @@ describe("quran-reader store", () => {
     await store.persist.rehydrate();
     expect(store.getState()).toMatchObject({ followLevel, engineEnabled: true });
     const written = JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY) ?? "null");
-    expect(written).toMatchObject({ state: { followLevel, engineEnabled: true }, version: 2 });
+    expect(written).toMatchObject({ state: { followLevel, engineEnabled: true }, version: 3 });
     expect(written.state).not.toHaveProperty("followPages");
   });
 
@@ -105,7 +203,7 @@ describe("quran-reader store", () => {
       const kv: typeof import("expo-sqlite/kv-store") = require("expo-sqlite/kv-store");
       kv.default.setItemSync(
         QURAN_READER_STORE_KEY,
-        JSON.stringify({ state: { engineEnabled: true }, version: 1 })
+        JSON.stringify({ state: { engineEnabled: true }, version: 2 })
       );
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const fresh: typeof import("@/stores/quranReader") = require("@/stores/quranReader");
@@ -122,7 +220,7 @@ describe("quran-reader store", () => {
   it("reads a store written before the page size as not picked", async () => {
     memoryKv.set(
       QURAN_READER_STORE_KEY,
-      JSON.stringify({ state: { engineEnabled: true }, version: 1 })
+      JSON.stringify({ state: { engineEnabled: true }, version: 2 })
     );
     await store.persist.rehydrate();
     expect(store.getState().pageSize).toBeNull();
@@ -169,7 +267,7 @@ describe("quran-reader store with unreadable stored settings", () => {
       expect(fresh.useQuranReaderStore.persist.hasHydrated()).toBe(false);
       expect(read.isPersistUnreadable(fresh.useQuranReaderStore.persist)).toBe(true);
       expect(fresh.useQuranReaderStore.getState()).toMatchObject({
-        engineEnabled: false,
+        engineEnabled: true,
         pageSize: null,
       });
     });

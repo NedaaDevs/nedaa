@@ -55,8 +55,15 @@ jest.mock("@/hooks/useEngineData", () => ({
 }));
 let mockAppIsDark = false;
 const mockData = { tajweed: true };
+const mockEngineState = {
+  status: jest.requireActual("@/enums/quran").DownloadStatus.COMPLETE,
+};
 jest.mock("@/services/quran-engine/engineData", () => ({
-  EngineData: { hasTajweed: () => mockData.tajweed, subscribe: () => () => {} },
+  EngineData: {
+    hasTajweed: () => mockData.tajweed,
+    subscribe: () => () => {},
+    snapshot: () => mockEngineState,
+  },
 }));
 jest.mock("@/hooks/useAppIsDark", () => ({ useAppIsDark: () => mockAppIsDark }));
 
@@ -66,6 +73,8 @@ const selected = (name: string) => radio(name).props.accessibilityState?.selecte
 
 const renderSheet = () => renderWithTheme(<EngineSettingsSheet open onClose={jest.fn()} />);
 const LegacyControls = () => <ReaderControlsSection chrome={useQuranChromeColors()} />;
+const classicSwitch = () =>
+  screen.getByRole("switch", { name: new RegExp(t("quran.settings.classicReader")) });
 const sizeSwitch = () => screen.getByRole("switch", { name: t("quran.settings.largeControls") });
 const allSettings = () => screen.getByRole("button", { name: t("quran.settings.allSettings") });
 const rows = () => {
@@ -143,7 +152,7 @@ describe("EngineSettingsSheet", () => {
       screen.getByRole("switch", { name: t("quran.settings.showMutashabihatMarkers") }),
       screen.getByRole("switch", { name: t("quran.settings.largeControls") }),
     ]);
-    expect(screen.getByRole("switch", { name: t("quran.engine.devSwitch") })).toBeOnTheScreen();
+    expect(classicSwitch()).toBeOnTheScreen();
     expect(useQuranReaderStore.getState().view).toBe(ReaderView.SIMPLE);
 
     await user.press(back);
@@ -152,16 +161,19 @@ describe("EngineSettingsSheet", () => {
     expect(screen.getAllByRole("switch")).toEqual([tajweed]);
   });
 
+  // Developer builds list their tools after these.
   it("lists the Full settings in order", async () => {
     await renderSheet();
-    expect(rows()).toEqual([
-      ...screen.getAllByRole("header"),
+    const headers = screen.getAllByRole("header").slice(0, 4);
+    const expected = [
+      ...headers,
       screen.getByRole("switch", { name: t("quran.guide.category.tajweed") }),
       screen.getByRole("switch", { name: t("quran.settings.showMutashabihatMarkers") }),
       sizeSwitch(),
-      screen.getByRole("switch", { name: t("quran.engine.devSwitch") }),
-    ]);
-    expect(screen.getAllByRole("header").map((header) => header.children.join(""))).toEqual([
+      classicSwitch(),
+    ];
+    expect(rows().slice(0, expected.length)).toEqual(expected);
+    expect(headers.map((header) => header.children.join(""))).toEqual([
       t("quran.settings.title"),
       t("quran.reader.view.title"),
       t("quran.display.page"),
@@ -253,17 +265,13 @@ describe("EngineSettingsSheet", () => {
     }
   });
 
-  // The sheet is the engine reader's; today's reader comes back without it.
-  it("closes when its switch turns the engine reader off", async () => {
+  // The sheet is the new reader's; the Classic reader comes back without it.
+  it("closes when its Classic reader row turns the new reader off", async () => {
     useQuranReaderStore.setState({ engineEnabled: true });
     const onClose = jest.fn();
     await renderWithTheme(<EngineSettingsSheet open onClose={onClose} />);
 
-    await fireEvent(
-      screen.getByRole("switch", { name: t("quran.engine.devSwitch") }),
-      "valueChange",
-      false
-    );
+    await userEvent.press(classicSwitch());
 
     expect(useQuranReaderStore.getState().engineEnabled).toBe(false);
     expect(onClose).toHaveBeenCalledTimes(1);

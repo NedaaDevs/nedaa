@@ -19,8 +19,22 @@ import i18n from "@/localization/i18n";
 import { usePreferencesStore } from "@/stores/preferences";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
+import { QuranDownload } from "@/services/quran-download";
+import { androidBack } from "@/test-helpers/backHandler";
+import { holdHydration } from "@/test-helpers/hydration";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { TAP_SETTLE_MS } from "@/utils/readerGestures";
+
+// Whether this phone runs the engine; a 32-bit x86 Android one does not.
+const mockRuns = { engine: true };
+jest.mock("@/services/quran-engine/engineSupport", () => {
+  const { useQuranReaderStore: store } = jest.requireActual("@/stores/quranReader");
+  return {
+    canRunEngine: () => mockRuns.engine,
+    useEngineOn: () =>
+      store((state: { engineEnabled: boolean }) => state.engineEnabled) && mockRuns.engine,
+  };
+});
 
 const mockRouter = {
   navigate: jest.fn(),
@@ -105,13 +119,32 @@ jest.mock("@/components/quran/ReaderLibraryDrawer", () => {
 });
 
 // Today's page: a tap target that reports through the route's handler.
+// Today's reader reports the page it opens on, as its scrolling list does.
+type MockClassicProps = {
+  currentPage: number;
+  readerMode: ReaderViewMode;
+  onTap: () => void;
+  onPageChange: (page: number) => void;
+};
+let mockClassicProps: MockClassicProps | null = null;
 jest.mock("@/components/quran/QuranReader", () => {
   const { Pressable } = jest.requireActual("react-native");
+  const { useEffect: mockUseEffect } = jest.requireActual("react");
   return {
     __esModule: true,
-    default: ({ onTap }: { onTap: () => void }) => (
-      <Pressable accessibilityRole="button" accessibilityLabel="today's page" onPress={onTap} />
-    ),
+    default: (props: MockClassicProps) => {
+      mockClassicProps = props;
+      mockUseEffect(() => {
+        props.onPageChange(props.currentPage);
+      }, []);
+      return (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="today's page"
+          onPress={props.onTap}
+        />
+      );
+    },
   };
 });
 
@@ -128,6 +161,8 @@ type MockEngineProps = {
 let mockEngineProps: MockEngineProps | null = null;
 // The paper the engine reports it paints; null while today's pages stand in.
 let mockEnginePaper: QuranThemeType | null = null;
+// The engine's data is not in: today's pages stand in for its own.
+let mockFallsBack = false;
 jest.mock("@/components/quran/engine/EngineReader", () => {
   const { Pressable: MockPressable } = jest.requireActual("react-native");
   const { useEffect: mockUseEffect } = jest.requireActual("react");
@@ -144,7 +179,7 @@ jest.mock("@/components/quran/engine/EngineReader", () => {
   return {
     __esModule: true,
     default: (props: MockEngineProps) => {
-      if (!props.enabled) return props.children;
+      if (!props.enabled || mockFallsBack) return props.children;
       mockEngineProps = props;
       return (
         <>
@@ -166,14 +201,34 @@ jest.mock("@/components/quran/engine/EngineReader", () => {
 });
 
 // Parts of the screen these tests do not look at.
-jest.mock("@/components/quran/VersionSelectionScreen", () => ({
-  __esModule: true,
-  default: () => null,
-}));
-jest.mock("@/components/quran/DownloadProgressScreen", () => ({
-  __esModule: true,
-  default: () => null,
-}));
+jest.mock("@/components/quran/VersionSelectionScreen", () => {
+  const { Pressable: MockPressable } = jest.requireActual("react-native");
+  return {
+    __esModule: true,
+    default: ({ onBack }: { onBack: () => void }) => (
+      <MockPressable
+        testID="version-picker"
+        accessibilityRole="button"
+        accessibilityLabel="picker back"
+        onPress={onBack}
+      />
+    ),
+  };
+});
+jest.mock("@/components/quran/DownloadProgressScreen", () => {
+  const { Pressable: MockPressable } = jest.requireActual("react-native");
+  return {
+    __esModule: true,
+    default: ({ onBack }: { onBack: () => void }) => (
+      <MockPressable
+        testID="download-progress"
+        accessibilityRole="button"
+        accessibilityLabel="download back"
+        onPress={onBack}
+      />
+    ),
+  };
+});
 jest.mock("@/components/quran/PageSlider", () => ({ __esModule: true, default: () => null }));
 jest.mock("@/components/quran/engine/chrome/ReaderReciterChoice", () => ({
   ReaderReciterChoice: () => null,
@@ -219,7 +274,15 @@ jest.mock("@/components/audio/AudioPlayer", () => {
 });
 jest.mock("@/components/quran/QuranSettingsSheet", () => {
   const { Text } = jest.requireActual("react-native");
-  return { __esModule: true, default: () => <Text>{"reader settings"}</Text> };
+  return {
+    __esModule: true,
+    default: ({ onDownloadMore }: { onDownloadMore?: () => void }) => (
+      <>
+        <Text>{"reader settings"}</Text>
+        {onDownloadMore ? <Text>{"download more"}</Text> : null}
+      </>
+    ),
+  };
 });
 jest.mock("@/components/quran/engine/settings/EngineSettingsSheet", () => {
   const { Text } = jest.requireActual("react-native");
@@ -286,6 +349,9 @@ const openReader = async (
 
 beforeEach(() => {
   mockEngineProps = null;
+  mockClassicProps = null;
+  mockFallsBack = false;
+  mockRuns.engine = true;
   mockEnginePaper = QuranTheme.NEDAA_DARK;
   usePreferencesStore.setState({ largeControls: false });
   jest.clearAllMocks();
@@ -305,6 +371,27 @@ const tapEnginePage = async () => {
 };
 
 const statusBar = () => screen.getByTestId("status-bar");
+
+describe("the engine's place across today's reader", () => {
+  const place = { page: 121, stored: 121, version: MushafVersion.V1 };
+  const classicTurn = (page: number) => act(() => mockClassicProps?.onPageChange(page));
+
+  beforeEach(() => useQuranStore.setState({ currentPage: 121, enginePlace: place }));
+  afterEach(() => useQuranStore.setState({ enginePlace: null }));
+
+  it("keeps the engine's place when today's reader opens on its page", async () => {
+    await openReader(false);
+    expect(useQuranStore.getState().enginePlace).toEqual(place);
+  });
+
+  it("lets go of it once today's reader turns away, even back to the page", async () => {
+    await openReader(false);
+    await classicTurn(122);
+    await classicTurn(121);
+    expect(useQuranStore.getState().currentPage).toBe(121);
+    expect(useQuranStore.getState().enginePlace).toBeNull();
+  });
+});
 
 describe("the reader's walkthrough on the first open", () => {
   it("follows the engine's view question", async () => {
@@ -503,9 +590,172 @@ describe("the dark page offer", () => {
     expect(screen.getByTestId("dark-offer")).toBeTruthy();
   });
 
-  it("is made over today's pages standing in under the engine's download row", async () => {
+  // Those pages give way to the engine's once its data is in.
+  it("is not made over today's pages standing in for the engine's", async () => {
     mockEnginePaper = null;
     await openReader(true, MushafVersion.V4);
-    expect(screen.getByTestId("dark-offer")).toBeTruthy();
+    expect(screen.queryByTestId("dark-offer")).toBeNull();
+  });
+});
+
+describe("which screen opens with the new reader on", () => {
+  const install = (engine: boolean) => {
+    useQuranStore.setState({
+      onboardingComplete: false,
+      selectedVersion: null,
+      currentVersion: MushafVersion.V4,
+      readerMode: ReaderViewMode.MADINAH,
+      hasSeenQuranGuide: true,
+      versionDownloads: {},
+    });
+    useQuranReaderStore.setState({ engineEnabled: engine });
+  };
+
+  it("opens a new install in the reader, with no edition picker", async () => {
+    install(true);
+    await renderWithTheme(<QuranScreen />);
+    expect(screen.queryByTestId("version-picker")).toBeNull();
+    expect(mockEngineProps).not.toBeNull();
+  });
+
+  it("asks a new install in the Classic reader for its edition", async () => {
+    install(false);
+    await renderWithTheme(<QuranScreen />);
+    expect(screen.getByTestId("version-picker")).toBeOnTheScreen();
+  });
+
+  it("opens the reader for an edition whose pages are not on the phone", async () => {
+    install(true);
+    useQuranStore.setState({ onboardingComplete: true, selectedVersion: MushafVersion.V2 });
+    await renderWithTheme(<QuranScreen />);
+    expect(screen.queryByTestId("version-picker")).toBeNull();
+    expect(mockEngineProps).not.toBeNull();
+  });
+
+  // Its own settings: no Classic sheet, edition list or second download.
+  it("opens the new reader's settings while today's pages stand in", async () => {
+    mockFallsBack = true;
+    await openReader(true, MushafVersion.V2);
+    await userEvent.press(todayPage());
+    await userEvent.press(screen.getByRole("button", { name: i18n.t("quran.settings.title") }));
+    expect(screen.getByText("engine settings")).toBeOnTheScreen();
+    expect(screen.queryByText("reader settings")).toBeNull();
+  });
+
+  it("leads the Classic reader's edition picker back to the new reader", async () => {
+    install(false);
+    await renderWithTheme(<QuranScreen />);
+    await userEvent.press(screen.getByRole("button", { name: "picker back" }));
+    expect(useQuranReaderStore.getState().engineEnabled).toBe(true);
+    expect(screen.queryByTestId("version-picker")).toBeNull();
+    expect(mockEngineProps).not.toBeNull();
+    expect(mockRouter.back).not.toHaveBeenCalled();
+  });
+
+  it("leaves the tab from the picker on a phone the new reader cannot run on", async () => {
+    mockRuns.engine = false;
+    install(true);
+    await renderWithTheme(<QuranScreen />);
+    expect(mockEngineProps).toBeNull();
+    await userEvent.press(screen.getByRole("button", { name: "picker back" }));
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("version-picker")).toBeOnTheScreen();
+  });
+
+  it("leads Android's back in the edition picker to the new reader", async () => {
+    const back = androidBack();
+    install(false);
+    await renderWithTheme(<QuranScreen />);
+    expect(await back()).toBe(true);
+    expect(useQuranReaderStore.getState().engineEnabled).toBe(true);
+    expect(screen.queryByTestId("version-picker")).toBeNull();
+    expect(mockRouter.back).not.toHaveBeenCalled();
+  });
+
+  it("leaves Android's back in the picker alone where the new reader cannot run", async () => {
+    mockRuns.engine = false;
+    const back = androidBack();
+    install(true);
+    await renderWithTheme(<QuranScreen />);
+    expect(await back()).toBe(false);
+    expect(screen.getByTestId("version-picker")).toBeOnTheScreen();
+  });
+
+  it.each([
+    [
+      "its Back",
+      async () => userEvent.press(screen.getByRole("button", { name: "download back" })),
+    ],
+    ["Android's back", async (back: () => Promise<boolean>) => expect(await back()).toBe(true)],
+  ])("leads the download screen's back to the new reader, by %s", async (_name, press) => {
+    const back = androidBack();
+    install(false);
+    useQuranStore.setState({
+      onboardingComplete: true,
+      selectedVersion: MushafVersion.V2,
+      versionDownloads: {
+        [MushafVersion.V2]: { status: DownloadStatus.DOWNLOADING, progress: null },
+      },
+    });
+    await renderWithTheme(<QuranScreen />);
+    expect(screen.getByTestId("download-progress")).toBeOnTheScreen();
+    await press(back);
+    expect(useQuranReaderStore.getState().engineEnabled).toBe(true);
+    expect(screen.queryByTestId("download-progress")).toBeNull();
+    expect(mockRouter.back).not.toHaveBeenCalled();
+  });
+
+  // The new reader failing to draw shows Classic; with no edition on the phone,
+  // Classic's text pages, which need none.
+  it("falls back to Classic's text pages where no edition is on the phone", async () => {
+    install(true);
+    mockFallsBack = true;
+    await renderWithTheme(<QuranScreen />);
+    expect(mockClassicProps?.readerMode).toBe(ReaderViewMode.TEXT);
+    expect(useQuranStore.getState().readerMode).toBe(ReaderViewMode.MADINAH);
+  });
+
+  it("falls back to Classic's pages as read where the edition is on the phone", async () => {
+    mockFallsBack = true;
+    await openReader(true, MushafVersion.V2);
+    expect(mockClassicProps?.readerMode).toBe(ReaderViewMode.MADINAH);
+  });
+
+  // The choice defaults to on until it loads, so neither reader shows first.
+  it("waits for a Classic reader's choice before either reader shows", async () => {
+    const hold = holdHydration(useQuranReaderStore);
+    try {
+      useQuranReaderStore.setState({ engineEnabled: true });
+      await openReader(true);
+      expect(mockEngineProps).toBeNull();
+      expect(mockClassicProps).toBeNull();
+      expect(screen.getByTestId(QURAN_SCREEN_ID)).toBeOnTheScreen();
+
+      await act(() => {
+        useQuranReaderStore.setState({ engineEnabled: false });
+        hold.land();
+      });
+      expect(mockEngineProps).toBeNull();
+      expect(mockClassicProps).not.toBeNull();
+    } finally {
+      hold.restore();
+    }
+  });
+
+  it("fetches ornaments only for an edition on the phone", async () => {
+    install(true);
+    await renderWithTheme(<QuranScreen />);
+    expect(QuranDownload.ensureOrnamentsInstalled).not.toHaveBeenCalled();
+    await screen.unmount();
+
+    await openReader(true, MushafVersion.V2);
+    expect(QuranDownload.ensureOrnamentsInstalled).toHaveBeenCalledWith(MushafVersion.V2);
+  });
+
+  it("offers further editions in the Classic reader", async () => {
+    await openReader(false, MushafVersion.V2);
+    await userEvent.press(todayPage());
+    await userEvent.press(screen.getByRole("button", { name: i18n.t("quran.settings.title") }));
+    expect(screen.getByText("download more")).toBeOnTheScreen();
   });
 });

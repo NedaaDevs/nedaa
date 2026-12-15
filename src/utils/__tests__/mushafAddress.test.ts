@@ -11,6 +11,7 @@ import {
   DownloadStatus,
 } from "@/enums/quran";
 import { QURAN_REMINDER_ID, Weekday } from "@/enums/quranReminders";
+import { PAGE_ARRIVAL } from "@/enums/quranReader";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { useBookmarkStore } from "@/stores/quranBookmarks";
@@ -23,6 +24,7 @@ import { TOTAL_PAGES } from "@/constants/Quran";
 import { fixtureAtlas } from "@/test-helpers/engineAtlasMock";
 import {
   type EngineAtlasJson,
+  engineOpensAt,
   pageIndexFromAtlas,
   parseKey,
   resolveStoredPage,
@@ -161,6 +163,9 @@ describe("2.x reader data through today's stores", () => {
     expect(s.versionDownloads[MushafVersion.V4]?.status).toBe(DownloadStatus.COMPLETE);
     expect(s.versionDownloads[MushafVersion.V4]?.dark?.status).toBe(DownloadStatus.IDLE);
     expect(versionDownloads[MushafVersion.V4].dark.status).toBe(DownloadStatus.DOWNLOADING);
+    // A 2.x state has no engine place, so its page resolves as before.
+    expect(s.enginePlace).toBeNull();
+    expect(engineOpensAt(index, s.currentPage, s.currentVersion, s.enginePlace)).toBe(120);
   });
 
   it("keeps the reciter choices and migrates the unversioned audio state", async () => {
@@ -282,12 +287,198 @@ describe("the place a turn writes back", () => {
     }
   });
 
-  it("keeps a V1 place where the reader left it", () => {
-    for (let page = 1; page <= TOTAL_PAGES; page++) {
-      const opened = resolveStoredPage(index, page, MushafVersion.V1)!.page;
-      const back = storedPageFor(index, opened, MushafVersion.V1);
-      expect(resolveStoredPage(index, back, MushafVersion.V1)!.page).toBe(opened);
+  it.each([MushafVersion.V1, MushafVersion.V2, MushafVersion.V4])(
+    "reopens the engine on the %s page turned to, on all 604 pages",
+    (v) => {
+      const misses: number[] = [];
+      for (let page = 1; page <= TOTAL_PAGES; page++) {
+        const stored = storedPageFor(index, page, v);
+        const place = { page, stored, version: v };
+        if (engineOpensAt(index, stored, v, place) !== page) misses.push(page);
+      }
+      expect(misses).toEqual([]);
     }
+  );
+});
+
+// The V1 pages whose first ayah the engine prints on another page, or
+// whose engine page opens on another ayah.
+const movedV1Pages = () => {
+  const moved: number[] = [];
+  for (let page = 1; page <= TOTAL_PAGES; page++) {
+    const resolved = resolveStoredPage(index, page, MushafVersion.V1)!;
+    const first = keyOf(index.firstAyahOn(page)!);
+    if (resolved.page !== page || keyOf(resolved) !== first) moved.push(page);
+  }
+  return moved;
+};
+
+// The Classic reader shows the stored page as a V1 page, unmapped.
+describe("a V1 reader between the engine and the Classic reader", () => {
+  const V1 = MushafVersion.V1;
+
+  it("sees in Classic the top ayah of each of the 604 engine pages turned to", () => {
+    const moved = movedV1Pages();
+    expect(moved).toHaveLength(25);
+    const misses: number[] = [];
+    for (let page = 1; page <= TOTAL_PAGES; page++) {
+      const top = keyOf(index.firstAyahOn(page)!);
+      if (storedPageFor(index, page, V1) !== quranDbPage(top)) misses.push(page);
+    }
+    expect(misses).toEqual([]);
+    // Each moved page's engine page and its neighbours are among the 604.
+    expect(moved.every((p) => p >= 2 && p <= TOTAL_PAGES)).toBe(true);
+  });
+
+  it("opens in the engine each of the 604 Classic pages at its first ayah", () => {
+    const v1First = new Map<number, string>();
+    for (const key of allAyahKeys) {
+      const page = quranDbPage(key);
+      if (!v1First.has(page)) v1First.set(page, key);
+    }
+    // A place the engine wrote for another page does not hold.
+    const elsewhere = { page: 1, stored: 1, version: V1 };
+    const misses: number[] = [];
+    for (let page = 2; page <= TOTAL_PAGES; page++) {
+      const opens = engineOpensAt(index, page, V1, elsewhere);
+      if (opens !== index.pageOf(...split(v1First.get(page)!))) misses.push(page);
+    }
+    expect(misses).toEqual([]);
+  });
+
+  it("keeps the Classic page the reader moved to after an engine turn", () => {
+    for (const page of movedV1Pages()) {
+      const place = { page, stored: storedPageFor(index, page, V1), version: V1 };
+      const moved = place.stored + 1;
+      if (moved > TOTAL_PAGES) continue;
+      const opens = engineOpensAt(index, moved, V1, place);
+      expect(opens).toBe(resolveStoredPage(index, moved, V1)!.page);
+    }
+  });
+
+  it("drops the engine's place once the edition changes", () => {
+    const place = { page: 120, stored: storedPageFor(index, 120, V1), version: V1 };
+    expect(engineOpensAt(index, place.stored, MushafVersion.V4, place)).toBe(place.stored);
+  });
+});
+
+describe("the engine's place through the store", () => {
+  const V1 = MushafVersion.V1;
+  // A fresh launch: the memory state is gone; only the saved copy is read.
+  const relaunch = async () => {
+    const saved = memoryKv.get(QURAN_STORE_KEY)!;
+    useQuranStore.setState({ currentPage: 1, enginePlace: null });
+    memoryKv.set(QURAN_STORE_KEY, saved);
+    await useQuranStore.persist.rehydrate();
+    return useQuranStore.getState();
+  };
+  const opensAt = (s: ReturnType<typeof useQuranStore.getState>) =>
+    engineOpensAt(index, s.currentPage, s.currentVersion, s.enginePlace);
+
+  beforeEach(async () => {
+    seed2x();
+    await useQuranStore.persist.rehydrate();
+  });
+
+  it("reopens a quick turn's engine page on all 25 moved pages", async () => {
+    for (const page of movedV1Pages()) {
+      const stored = storedPageFor(index, page, V1);
+      useQuranStore.getState().setCurrentPage(stored, page);
+      const s = await relaunch();
+      expect(s.currentPage).toBe(stored);
+      expect(s.lastReadPage).toBe(stored);
+      expect(s.enginePlace).toEqual({ page, stored, version: V1 });
+      expect(opensAt(s)).toBe(page);
+    }
+    // Still at 2.x's persist version, so a 2.x build reads it.
+    expect(JSON.parse(memoryKv.get(QURAN_STORE_KEY)!).version).toBe(0);
+  });
+
+  it("keeps the reader's own turn until any other write, and never saves it", async () => {
+    const { setCurrentPage } = useQuranStore.getState();
+    setCurrentPage(120, 121, PAGE_ARRIVAL.TURN);
+    expect(useQuranStore.getState().turnedTo).toBe(120);
+    expect(JSON.parse(memoryKv.get(QURAN_STORE_KEY)!).state).not.toHaveProperty("turnedTo");
+    setCurrentPage(123, 123);
+    expect(useQuranStore.getState().turnedTo).toBeNull();
+    setCurrentPage(124, undefined, PAGE_ARRIVAL.TURN);
+    setCurrentPage(124, undefined, PAGE_ARRIVAL.JUMP);
+    expect(useQuranStore.getState().turnedTo).toBeNull();
+  });
+
+  // The pill goes back to the engine page the jump left, not where the
+  // stored page begins: on V1's moved pages the two differ.
+  it("returns a jump to the engine page it left on every moved page", () => {
+    const { setCurrentPage, holdJumpReturn, setJumpReturn } = useQuranStore.getState();
+    for (const page of movedV1Pages()) {
+      setCurrentPage(storedPageFor(index, page, V1), page);
+      holdJumpReturn();
+      setCurrentPage(600);
+      const back = useQuranStore.getState().jumpReturn!;
+      setCurrentPage(back.page, back.enginePage ?? undefined);
+      setJumpReturn(null);
+      expect(opensAt(useQuranStore.getState())).toBe(page);
+    }
+  });
+
+  it("returns a jump from a page the engine did not write to that page", () => {
+    useQuranStore.getState().setCurrentPage(121);
+    useQuranStore.getState().holdJumpReturn();
+    expect(useQuranStore.getState().jumpReturn).toEqual({ page: 121, enginePage: null });
+    useQuranStore.getState().setJumpReturn(null);
+  });
+
+  it("resolves the Classic reader's page once it moved after the turn", async () => {
+    useQuranStore.getState().setCurrentPage(storedPageFor(index, 121, V1), 121);
+    useQuranStore.getState().setCurrentPage(123);
+    const s = await relaunch();
+    expect(s.enginePlace).toBeNull();
+    expect(opensAt(s)).toBe(resolveStoredPage(index, 123, V1)!.page);
+  });
+
+  // Search's 5:77 is on V1 page 121, the page the engine stored for its 121.
+  it("opens an outside arrival at the place's own stored page where it begins", () => {
+    useQuranStore.getState().setCurrentPage(121, 121);
+    useQuranStore.getState().setCurrentPage(121);
+    const s = useQuranStore.getState();
+    expect(s.enginePlace).toBeNull();
+    expect(opensAt(s)).toBe(index.pageOf(5, 77));
+  });
+
+  it("opens a jump to each ayah alike from any engine page beside it", () => {
+    const leaks: string[] = [];
+    for (const key of allAyahKeys) {
+      const stored = quranDbPage(key);
+      const fresh = resolveStoredPage(index, stored, V1)!.page;
+      const printed = index.pageOf(...split(key))!;
+      for (let by = -1; by <= 1; by++) {
+        const stood = printed + by;
+        if (stood < 1 || stood > TOTAL_PAGES) continue;
+        const { setCurrentPage } = useQuranStore.getState();
+        setCurrentPage(storedPageFor(index, stood, V1), stood);
+        setCurrentPage(stored);
+        if (opensAt(useQuranStore.getState()) !== fresh) leaks.push(`${key} after ${stood}`);
+      }
+    }
+    expect(leaks).toEqual([]);
+  });
+
+  it.each([
+    ["a page past the Mushaf", { page: 605, stored: 121, version: V1 }],
+    ["a stored page of 0", { page: 120, stored: 0, version: V1 }],
+    ["a page as text", { page: "120", stored: 121, version: V1 }],
+    ["a page between pages", { page: 120.5, stored: 121, version: V1 }],
+    ["an unknown edition", { page: 120, stored: 121, version: "v9" }],
+    ["a string", "120"],
+  ])("refuses a damaged place, %s, and keeps the rest", async (_name, damaged) => {
+    memoryKv.set(
+      QURAN_STORE_KEY,
+      JSON.stringify({ state: { ...READER_2X, enginePlace: damaged }, version: 0 })
+    );
+    const s = await relaunch();
+    expect(s.enginePlace).toBeNull();
+    expect(s.currentPage).toBe(READER_2X.currentPage);
+    expect(opensAt(s)).toBe(120);
   });
 });
 

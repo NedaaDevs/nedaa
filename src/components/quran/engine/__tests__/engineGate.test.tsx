@@ -65,6 +65,12 @@ const runReaderGate = (enabled: boolean) => {
   }) as ReactElement<{ children?: unknown }>;
 };
 
+// The gate wraps the engine's body in its boundary; drawing the body loads it.
+const drawBody = (gate: ReactElement<{ children?: unknown }>) => {
+  const body = gate.props.children as ReactElement;
+  (body.type as (props: unknown) => unknown)(body.props);
+};
+
 describe("the engine stays out of today's reader", () => {
   it("is not loaded while the switch is off", () => {
     setDev(true);
@@ -72,16 +78,18 @@ describe("the engine stays out of today's reader", () => {
     expect(mockEngineLoaded).toBe(false);
   });
 
-  it("is not loaded in a Release build, even with the switch on", () => {
-    setDev(false);
-    expect(runReaderGate(true).props.children).toBe(TODAY);
+  it.each([true, false])("is loaded with the switch on, developer build %s", (dev) => {
+    setDev(dev);
+    const gate = runReaderGate(true);
     expect(mockEngineLoaded).toBe(false);
+    drawBody(gate);
+    expect(mockEngineLoaded).toBe(true);
   });
 
-  it("is loaded in a developer build with the switch on", () => {
-    setDev(true);
-    runReaderGate(true);
-    expect(mockEngineLoaded).toBe(true);
+  it("is not loaded in a Release build with the switch off", () => {
+    setDev(false);
+    expect(runReaderGate(false).props.children).toBe(TODAY);
+    expect(mockEngineLoaded).toBe(false);
   });
 
   it("is not loaded by the reader's settings section", () => {
@@ -99,6 +107,16 @@ describe("the engine stays out of today's reader", () => {
     expect(shown.type).toBe(Redirect);
     expect(shown.props.href).toBe("/");
     expect(mockEngineLoaded).toBe(false);
+  });
+
+  it("is not loaded by the developer route where the phone cannot run it", () => {
+    setDev(true);
+    jest.doMock("@/services/quran-engine/engineSupport", () => ({ canRunEngine: () => false }));
+    const { default: DevEnginePage } =
+      load<typeof import("@/app/dev-engine-page")>("@/app/dev-engine-page");
+    DevEnginePage();
+    expect(mockEngineLoaded).toBe(false);
+    jest.dontMock("@/services/quran-engine/engineSupport");
   });
 
   it("is loaded by the developer route in a developer build", () => {

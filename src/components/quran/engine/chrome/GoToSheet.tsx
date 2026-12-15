@@ -11,8 +11,8 @@ import type { QuranThemeType } from "@/enums/quran";
 type GoToSheetProps = {
   open: boolean;
   quranTheme: QuranThemeType;
-  /** The stored page of the chosen surah, juz, hizb or page. */
-  onJump: (page: number) => void;
+  /** The stored page of the chosen place; the saved place adds its engine page. */
+  onJump: (page: number, enginePage?: number) => void;
   onClose: () => void;
   /** Where a screen reader goes back to once the sheet closes. */
   opener?: RefObject<ViewInstance | null>;
@@ -20,8 +20,8 @@ type GoToSheetProps = {
 
 /** Go to: the reader's index of surahs, juz, hizb and pages, in a sheet. */
 const GoToSheet = ({ open, quranTheme, onJump, onClose, opener }: GoToSheetProps) => {
-  const jump = (page: number) => {
-    onJump(page);
+  const jump = (page: number, enginePage?: number) => {
+    onJump(page, enginePage);
     onClose();
   };
 

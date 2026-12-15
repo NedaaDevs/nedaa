@@ -4,6 +4,7 @@ import { useAthkarStore } from "@/stores/athkar";
 import { PLAYER_STATE } from "@/types/athkar-audio";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranAudioStore } from "@/stores/quranAudio";
+import { useQuranReaderStore } from "@/stores/quranReader";
 import { useScreenshotStore } from "@/stores/screenshotStore";
 import { QURAN_PLAYER_STATE, QURAN_QUEUE_KIND } from "@/types/quran-audio";
 import { AppLocale } from "@/enums/app";
@@ -22,13 +23,24 @@ const mockQuranPlayer = jest.requireMock(
 const quran = SHOT_HANDLERS.quran!;
 
 describe("the Quran's film steps", () => {
-  it("fail while no edition is installed, so the reader is not showing", () => {
+  it("fail in the Classic reader while no edition is installed", () => {
+    useQuranReaderStore.setState({ engineEnabled: false });
     useQuranStore.setState({ onboardingComplete: false, currentPage: 293 });
 
     expect(() => quran[SHOT_STEP.NEXT_PAGE]!({ do: SHOT_STEP.NEXT_PAGE })).toThrow(
       "no Mushaf edition is installed"
     );
     expect(useQuranStore.getState().currentPage).toBe(293);
+  });
+
+  // The new reader brings its own pages, so it shows with no edition.
+  it("turn the new reader's page with no edition installed", () => {
+    useQuranReaderStore.setState({ engineEnabled: true });
+    useQuranStore.setState({ onboardingComplete: false, currentPage: 293 });
+
+    quran[SHOT_STEP.NEXT_PAGE]!({ do: SHOT_STEP.NEXT_PAGE });
+
+    expect(useQuranStore.getState().currentPage).toBe(294);
   });
 
   it("turn the page once the reader shows", () => {

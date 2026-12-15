@@ -6,6 +6,7 @@ import type { ShotHandlers } from "@/screenshot-mode/runShotSteps";
 import { SHOT_STEP, type ShotStep } from "@/screenshot-mode/shotSteps";
 import { athkarPlayer } from "@/services/athkar-player";
 import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
+import { engineOn } from "@/services/quran-engine/engineSupport";
 import { useAthkarStore } from "@/stores/athkar";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranAudioStore } from "@/stores/quranAudio";
@@ -18,9 +19,10 @@ import { selectScreenshotSeed } from "@/screenshot-mode/useScreenshotSeed";
 // What an open step can name on the alarm screen.
 const ALARM_TARGET = { TASK: "task" } as const;
 
-// Before an edition is installed the tab shows the edition picker instead.
+// The new reader opens without an edition; the Classic one shows the
+// edition picker until one is installed.
 const readerShows = () => {
-  if (!useQuranStore.getState().onboardingComplete) {
+  if (!engineOn() && !useQuranStore.getState().onboardingComplete) {
     throw new Error("no Mushaf edition is installed");
   }
 };

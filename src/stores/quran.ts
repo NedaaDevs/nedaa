@@ -25,6 +25,8 @@ import {
   SpreadPreference,
 } from "@/enums/quran";
 import { QuranState, VersionDownloadState } from "@/types/quran";
+import { isEnginePlace } from "@/utils/mushafAddress";
+import { PAGE_ARRIVAL } from "@/enums/quranReader";
 
 // One edition's style dropped from one category; every other record stays.
 const withoutResolved = (
@@ -67,6 +69,8 @@ export const useQuranStore = create<QuranState>()(
       quranTheme: DEFAULT_QURAN_THEME,
       quranThemeOverride: false,
       lastReadPage: 1,
+      enginePlace: null,
+      turnedTo: null,
       readerMode: ReaderViewMode.MADINAH,
       fontSize: FONT_SIZE_DEFAULT,
       // AUTO: pane width decides; ON/OFF are explicit.
@@ -93,6 +97,7 @@ export const useQuranStore = create<QuranState>()(
       readerActive: false,
       flashAyah: null,
       jumpReturn: null,
+      pendingAyah: null,
       // Opt-in audio read-along; persisted so it stays on across launches.
       readAlong: false,
       // Persisted preference: word-level highlight, degrading to verse when needed.
@@ -128,7 +133,14 @@ export const useQuranStore = create<QuranState>()(
         set({ readAlongGranularity: granularity, readAlongWord: null, readAlongVerse: false }),
       setReadAlongWord: (readAlongWord) => set({ readAlongWord }),
       setReadAlongVerse: (readAlongVerse) => set({ readAlongVerse }),
-      setJumpReturn: (page) => set({ jumpReturn: page }),
+      setJumpReturn: (place) => set({ jumpReturn: place }),
+      awaitEnginePage: (at) => set({ pendingAyah: at }),
+      holdJumpReturn: () =>
+        set((prev) => {
+          const place = prev.enginePlace;
+          const held = place?.stored === prev.currentPage && place.version === prev.currentVersion;
+          return { jumpReturn: { page: prev.currentPage, enginePage: held ? place.page : null } };
+        }),
       setShowMutashabihatMarkers: (on) => set({ showMutashabihatMarkers: on }),
       setMutashabihatNote: (groupId, text) =>
         set((prev) => {
@@ -160,7 +172,17 @@ export const useQuranStore = create<QuranState>()(
         })),
       setOrnamentMeta: (category, meta) =>
         set((prev) => ({ ornamentMeta: { ...prev.ornamentMeta, [category]: meta } })),
-      setCurrentPage: (page) => set({ currentPage: page, lastReadPage: page }),
+      setCurrentPage: (page, enginePage, arrival = PAGE_ARRIVAL.JUMP) =>
+        set((prev) => ({
+          currentPage: page,
+          lastReadPage: page,
+          enginePlace:
+            enginePage === undefined
+              ? null
+              : { page: enginePage, stored: page, version: prev.currentVersion },
+          turnedTo: arrival === PAGE_ARRIVAL.TURN ? page : null,
+          pendingAyah: null,
+        })),
       setCurrentVersion: (version) => set({ currentVersion: version }),
       setQuranTheme: (theme) => set({ quranTheme: theme, quranThemeOverride: true }),
       setQuranThemeAuto: () => set({ quranThemeOverride: false }),
@@ -276,6 +298,7 @@ export const useQuranStore = create<QuranState>()(
         quranTheme: state.quranTheme,
         quranThemeOverride: state.quranThemeOverride,
         lastReadPage: state.lastReadPage,
+        enginePlace: state.enginePlace,
         readerMode: state.readerMode,
         readAlong: state.readAlong,
         readAlongGranularity: state.readAlongGranularity,
@@ -380,6 +403,8 @@ export const useQuranStore = create<QuranState>()(
         if (!merged.ornamentMeta || typeof merged.ornamentMeta !== "object") {
           merged.ornamentMeta = {};
         }
+        // Optional, with no version bump, so a 2.x build still reads it.
+        if (!isEnginePlace(merged.enginePlace)) merged.enginePlace = null;
         return merged;
       },
     }

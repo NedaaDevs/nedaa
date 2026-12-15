@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import type { HostInstance } from "react-native";
 
 import { PaperTheme } from "@/components/quran/engine/PaperTheme";
+import ClassicReaderRow from "@/components/quran/engine/settings/ClassicReaderRow";
 import EngineDevSection from "@/components/quran/engine/settings/EngineDevSection";
 import MutashabihatRow from "@/components/quran/engine/settings/MutashabihatRow";
 import PageColourRow from "@/components/quran/engine/settings/PageColourRow";
@@ -42,6 +43,7 @@ const SHARED_ROWS = [
 const EXTRA_ROWS = [
   ReaderSettingsRow.SIMILAR_VERSES,
   ReaderSettingsRow.LARGE_CONTROLS,
+  ReaderSettingsRow.CLASSIC_READER,
   ReaderSettingsRow.DEVELOPER,
 ] as const;
 
@@ -89,11 +91,11 @@ const LargeControlsRow = () => {
   return <SwitchGroup label={t("quran.settings.largeControls")} value={on} onValueChange={setOn} />;
 };
 
-const SheetDevSection = ({ onClose }: Pick<RowProps, "onClose">) => {
+const SheetDevSection = () => {
   const chrome = useQuranChromeColors();
   return __DEV__ ? (
     <VStack marginTop="$3">
-      <EngineDevSection chrome={chrome} onSwitchedOff={onClose} />
+      <EngineDevSection chrome={chrome} />
     </VStack>
   ) : null;
 };
@@ -106,6 +108,7 @@ const ROWS: Record<ReaderSettingsRow, { Component: ComponentType<RowProps>; titl
   [ReaderSettingsRow.ALL_SETTINGS]: { Component: AllSettingsRow },
   [ReaderSettingsRow.SIMILAR_VERSES]: { Component: MutashabihatRow },
   [ReaderSettingsRow.LARGE_CONTROLS]: { Component: LargeControlsRow },
+  [ReaderSettingsRow.CLASSIC_READER]: { Component: ClassicReaderRow },
   [ReaderSettingsRow.DEVELOPER]: { Component: SheetDevSection },
 };
 
