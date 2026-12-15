@@ -19,6 +19,7 @@ import { showPressSheet } from "@/components/quran/engine/sheet/showPressSheet";
 import { useContinuousPan } from "@/components/quran/engine/useContinuousPan";
 import { useRecitedWordOn } from "@/components/quran/engine/useEngineRecitationWord";
 import { Divider } from "@/components/ui/divider";
+import { TouchScrolledContext } from "@/components/quran/engine/TouchScrolledContext";
 import { ENGINE_AUTO_SCROLL_SPEED_PX, TOTAL_PAGES } from "@/constants/Quran";
 import { PlatformType } from "@/enums/app";
 import type { AutoScrollSpeed } from "@/enums/quran";
@@ -184,7 +185,7 @@ const EngineContinuous = ({
     capFrames: true,
   });
   const { animatedRef, scrollHandler, jumpTo, liveOffset, layoutH, interacting } = scroll;
-  const { gesture, stopPan } = useContinuousPan(
+  const { gesture, stopPan, touchScrolled } = useContinuousPan(
     scroll,
     endOffset,
     manual && canScroll,
@@ -328,7 +329,9 @@ const EngineContinuous = ({
   );
   return (
     <GestureDetector gesture={gesture}>
-      <View style={{ flex: 1 }}>{list}</View>
+      <View style={{ flex: 1 }}>
+        <TouchScrolledContext value={touchScrolled}>{list}</TouchScrolledContext>
+      </View>
     </GestureDetector>
   );
 };

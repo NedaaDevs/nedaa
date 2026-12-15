@@ -31,6 +31,7 @@ export const useContinuousPan = (
   const origin = useSharedValue(0);
   const offset = useSharedValue<number | null>(null);
   const coasting = useSharedValue(false);
+  const touchScrolled = useSharedValue(false);
   const glideSpeed = useSharedValue(glide);
   // The coast's last frame, to measure its speed.
   const lastFrame = useSharedValue({ at: 0, offset: 0 });
@@ -97,6 +98,7 @@ export const useContinuousPan = (
       interacting.set(true);
     },
     onActivate: (e) => {
+      touchScrolled.set(true);
       origin.set(liveOffset.get() + e.translationY);
     },
     onUpdate: (e) => {
@@ -121,8 +123,9 @@ export const useContinuousPan = (
       );
     },
     onFinalize: () => {
+      touchScrolled.set(false);
       if (!coasting.get()) interacting.set(false);
     },
   });
-  return { gesture, stopPan };
+  return { gesture, stopPan, touchScrolled };
 };

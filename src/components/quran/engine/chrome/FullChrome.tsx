@@ -162,8 +162,9 @@ const FullChrome = ({
   useEffect(() => () => setToastFloor(0), [setToastFloor]);
 
   // A turn by hand settles before a tap counts. While the glide plays no
-  // turn settles, a drag included: a tap is the only way to Pause, so none is
-  // dropped. The reader opening takes a tap at once too.
+  // turn settles, a drag included: without a screen reader the bars hide, and
+  // a tap is the only way back to Pause, so none is dropped. A screen reader
+  // keeps the bars up. The reader opening takes a tap at once too.
   const settledPage = useRef(page);
   const settleTurn = useEffectEvent(() => {
     if (settledPage.current === page) return;

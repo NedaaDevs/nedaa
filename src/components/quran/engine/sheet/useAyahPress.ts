@@ -1,9 +1,10 @@
 import { DECORATION, type Hit, type QvpPageViewHandle } from "@quran.ws/qvp-react-native";
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { use, useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import type { AccessibilityActionEvent } from "react-native";
 import { useLongPressGesture } from "react-native-gesture-handler";
 
+import { TouchScrolledContext } from "@/components/quran/engine/TouchScrolledContext";
 import { PAGE_PRESS, type PagePress } from "@/components/quran/engine/sheet/pagePress";
 import { AYAH_ACTION, AYAH_PRESS_MS, ENGINE_WORD_FORM } from "@/constants/QuranEngine";
 import type { QuranThemeType } from "@/enums/quran";
@@ -82,6 +83,7 @@ export const useAyahPress = ({
   const setPress = useCallback((press: PagePress) => setHeld({ n: ++pressed.current, press }), []);
   const press = held?.press ?? null;
   const highlights = useHighlightStore((s) => s.highlights);
+  const touchScrolled = use(TouchScrolledContext);
   // Hit tests resolve out of order; only the latest press may open.
   const latest = useRef(0);
   useEffect(() => {
@@ -98,10 +100,11 @@ export const useAyahPress = ({
     enabled,
     minDuration: AYAH_PRESS_MS,
     runOnJS: true,
-    // Judged as it lands: by then the page has heard its touch's down.
+    // Judged as it lands: by then the page has heard its touch's down, and a
+    // scroller has said whether this touch scrolled it.
     onActivate: ({ x, y }) => {
       const api = viewRef.current;
-      if (!api || arriving?.()) return;
+      if (!api || arriving?.() || touchScrolled?.get()) return;
       const asked = ++latest.current;
       pressAt(api, x, y)
         .then((found) => {

@@ -135,8 +135,17 @@ jest.mock("expo-keep-awake", () => ({
 jest.mock("@/components/quran/engine/useContinuousPan", () => {
   const { usePanGesture } = jest.requireActual("react-native-gesture-handler");
   const stopPan = jest.fn();
-  return { useContinuousPan: () => ({ gesture: usePanGesture({ enabled: false }), stopPan }) };
+  // Whether the touch in hand scrolled the column, as the drag says it.
+  const touchScrolled = { get: () => mockTouchScrolled };
+  return {
+    useContinuousPan: () => ({
+      gesture: usePanGesture({ enabled: false }),
+      stopPan,
+      touchScrolled,
+    }),
+  };
 });
+let mockTouchScrolled = false;
 jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
 // Whether the reader is the screen in front; another tab or Home turns it off.
 let mockFocused = true;
@@ -1861,6 +1870,22 @@ describe("EngineReader", () => {
     expect(
       screen.getByRole("button", { name: i18n.t("a11y.quran.autoScrollPlay") })
     ).toBeOnTheScreen();
+  });
+
+  it("opens no ayah sheet in Continuous for a touch that scrolled, and opens for a new one", async () => {
+    useQuranStore.setState({ scrollDirection: ScrollDirection.VERTICAL });
+    await openChrome();
+    qvpApi.hitTestView.mockResolvedValue(engineHit({ isExact: false }));
+    const playAyah = { name: i18n.t("quran.listen.playAyah") };
+    mockTouchScrolled = true;
+    try {
+      await longPressPage(7);
+      expect(screen.queryByRole("button", playAyah)).toBeNull();
+    } finally {
+      mockTouchScrolled = false;
+    }
+    await longPressPage(7);
+    expect(await screen.findByRole("button", playAyah)).toBeOnTheScreen();
   });
 
   describe("in Continuous, while the reader's finger or its coast moves the column", () => {

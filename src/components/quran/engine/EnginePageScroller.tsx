@@ -14,6 +14,7 @@ import Animated, {
   withDecay,
 } from "react-native-reanimated";
 
+import { TouchScrolledContext } from "@/components/quran/engine/TouchScrolledContext";
 import { useScreenReader } from "@/hooks/useScreenReader";
 
 export const ENGINE_PAGE_SCROLLER = "engine-page-scroll";
@@ -72,6 +73,7 @@ const EnginePageScroller = ({
   const furthest = Math.max(0, content - window);
   const y = useSharedValue(0);
   const from = useSharedValue(0);
+  const touchScrolled = useSharedValue(false);
 
   useEffect(() => {
     if (current) return;
@@ -115,6 +117,7 @@ const EnginePageScroller = ({
     // The pages move from where the scroll takes the drag, not from where the
     // finger went down, so they do not jump by the distance it waited for.
     .onStart((e) => {
+      touchScrolled.set(true);
       from.set(Math.min(y.get(), furthest) + e.translationY);
     })
     .onUpdate((e) => {
@@ -124,6 +127,9 @@ const EnginePageScroller = ({
     .onEnd((e, success) => {
       if (!success || Math.abs(e.velocityY) < FLING_STARTS_AT) return;
       y.set(withDecay({ velocity: -e.velocityY, clamp: [0, furthest] }));
+    })
+    .onFinalize(() => {
+      touchScrolled.set(false);
     });
 
   const measure = (set: (height: number) => void) => (e: LayoutChangeEvent) =>
@@ -133,7 +139,7 @@ const EnginePageScroller = ({
     <GestureDetector gesture={drag}>
       <View testID={ENGINE_PAGE_SCROLLER} style={styles.window} onLayout={measure(setWindow)}>
         <Animated.View style={[moved, { paddingBottom: footRoom }]} onLayout={measure(setContent)}>
-          {children}
+          <TouchScrolledContext value={touchScrolled}>{children}</TouchScrolledContext>
         </Animated.View>
       </View>
     </GestureDetector>
