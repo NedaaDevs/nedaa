@@ -85,10 +85,15 @@ jest.mock("react-native-reanimated", () => {
     },
   };
 });
-// Each page's renders, and the recited word it was last given.
-const mockDrawn: { renders: number[]; words: Map<number, unknown> } = {
+// Each page's renders, and the recited word and the turn it was last given.
+const mockDrawn: {
+  renders: number[];
+  words: Map<number, unknown>;
+  turns: Map<number, ((by: number) => void) | undefined>;
+} = {
   renders: [],
   words: new Map(),
+  turns: new Map(),
 };
 jest.mock("@/components/quran/engine/EnginePage", () => {
   const { View } = jest.requireActual("react-native");
@@ -98,14 +103,17 @@ jest.mock("@/components/quran/engine/EnginePage", () => {
       page,
       onZoomed,
       recitedWord,
+      onTurn,
     }: {
       page: number;
       onZoomed: (page: number, on: boolean) => void;
       recitedWord: unknown;
+      onTurn?: (by: number) => void;
     }) => {
       mockZoom.onZoomed = onZoomed;
       mockDrawn.renders.push(page);
       mockDrawn.words.set(page, recitedWord);
+      mockDrawn.turns.set(page, onTurn);
       return <View testID={`mounted-page-${page}`} />;
     },
   };
@@ -151,6 +159,7 @@ const Reader = ({
   toScreenFoot,
   playing = false,
   onMoving,
+  onFooterTurn,
   onPageChange,
 }: {
   start: number;
@@ -160,6 +169,7 @@ const Reader = ({
   toScreenFoot?: boolean;
   playing?: boolean;
   onMoving?: (moving: boolean) => void;
+  onFooterTurn?: (page: number) => void;
   onPageChange: (page: number) => void;
 }) => {
   const [visible, setVisible] = useState(start);
@@ -190,6 +200,7 @@ const Reader = ({
       }}
       onPageJump={onPageChange}
       onMoving={onMoving}
+      onFooterTurn={onFooterTurn}
     />
   );
 };
@@ -287,6 +298,23 @@ describe("the list over the home indicator", () => {
     expect(mockGlide.endOffset).toBe(endOffset);
     expect(TOTAL_PAGES * length - mockGlide.endOffset).toBe(frame.height - inset);
     expect(mockGlide.onReachEnd).toBe(onPause);
+  });
+
+  it("turns only from the page in view, and not past the last page", async () => {
+    const onFooterTurn = jest.fn();
+    await renderWithTheme(
+      <Reader start={TOTAL_PAGES - 1} onFooterTurn={onFooterTurn} onPageChange={jest.fn()} />
+    );
+    expect(mockDrawn.turns.get(TOTAL_PAGES)).toBeUndefined();
+    act(() => mockDrawn.turns.get(TOTAL_PAGES - 1)?.(1));
+    expect(onFooterTurn).toHaveBeenCalledWith(TOTAL_PAGES);
+
+    onFooterTurn.mockClear();
+    await see(TOTAL_PAGES);
+    act(() => mockDrawn.turns.get(TOTAL_PAGES)?.(1));
+    expect(onFooterTurn).not.toHaveBeenCalled();
+    act(() => mockDrawn.turns.get(TOTAL_PAGES)?.(-1));
+    expect(onFooterTurn).toHaveBeenCalledWith(TOTAL_PAGES - 1);
   });
 
   it("takes no inset in Simple, whose bar already sits over it", async () => {

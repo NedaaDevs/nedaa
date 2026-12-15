@@ -381,10 +381,11 @@ const EngineReaderBody = ({
     readerTurn(next);
   };
   // The footer's turner says the page it lands on, as a Go to does.
-  const footerTurn = (next: number) => {
+  const footerTurn = useSteady((next: number) => {
+    landAtTop();
     turnPast(next);
     land(next);
-  };
+  });
   // The ayah sheet's Go to lands at its page's top, the page in view too;
   // steady, so the pages it is handed to do not redraw with the body.
   const sheetGoTo = useSteady((to: number) => {
@@ -467,6 +468,7 @@ const EngineReaderBody = ({
       onPageChange: turnPast,
       onPressOpen,
       onTap: tap,
+      onFooterTurn: footerTurn,
     };
     return autoScroll ? (
       <EngineContinuous
@@ -482,12 +484,7 @@ const EngineReaderBody = ({
         onMoving={setColumnMoving}
       />
     ) : (
-      <EnginePager
-        {...pageProps}
-        layout={layout}
-        pageSize={size.pageSize}
-        onFooterTurn={footerTurn}
-      />
+      <EnginePager {...pageProps} layout={layout} pageSize={size.pageSize} />
     );
   };
 
