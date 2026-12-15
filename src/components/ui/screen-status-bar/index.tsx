@@ -1,4 +1,13 @@
-import { useContext, useEffect, type ContextType } from "react";
+import {
+  createContext,
+  use,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useState,
+  type ReactNode,
+} from "react";
 import { Platform } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { NavigationContext } from "expo-router/react-navigation";
@@ -7,52 +16,78 @@ import { useBrightness } from "@/components/ui/theme-color";
 import { BRIGHTNESS, type Brightness } from "@/constants/Palette";
 import { PlatformType } from "@/enums/app";
 
-type Navigation = NonNullable<ContextType<typeof NavigationContext>>;
-
 /** Light content on the dark theme, dark content on the light one. */
-export const useThemeStatusBarStyle = (): Brightness =>
+const useThemeStatusBarStyle = (): Brightness =>
   useBrightness() === BRIGHTNESS.DARK ? BRIGHTNESS.LIGHT : BRIGHTNESS.DARK;
 
-// The status bar options are read from routes of a native stack only.
-const nearestStack = (navigation: Navigation): Navigation | undefined => {
-  let nav: Navigation | undefined = navigation;
-  while (nav && nav.getState()?.type !== "stack") nav = nav.getParent();
-  return nav;
+type Bar = { style: Brightness; hidden: boolean };
+type Claim = { id: string; bar: Bar };
+type Owner = { claim: (claim: Claim) => void; release: (id: string) => void };
+
+const StatusBarOwnerContext = createContext<Owner | null>(null);
+
+type BarOptions = {
+  statusBarStyle: Brightness;
+  statusBarHidden: boolean;
+  statusBarAnimation: "fade";
+};
+
+type OwnerProps = {
+  /** The navigation of one route of the root stack. */
+  navigation: { setOptions: (options: BarOptions) => void };
+  children: ReactNode;
+};
+
+// iOS reads the bar from a root route's options; tabs share one route. The
+// owner lives with the route and writes the focused claim, else the theme's.
+export const StatusBarOwner = ({ navigation, children }: OwnerProps) => {
+  const themeStyle = useThemeStatusBarStyle();
+  const [current, setCurrent] = useState<Claim | null>(null);
+  const [owner] = useState<Owner>(() => ({
+    claim: setCurrent,
+    release: (id) => setCurrent((was) => (was?.id === id ? null : was)),
+  }));
+
+  useLayoutEffect(() => {
+    if (Platform.OS !== PlatformType.IOS) return;
+    navigation.setOptions({
+      statusBarStyle: current?.bar.style ?? themeStyle,
+      statusBarHidden: current?.bar.hidden ?? false,
+      statusBarAnimation: "fade",
+    });
+  }, [navigation, current, themeStyle]);
+
+  return <StatusBarOwnerContext value={owner}>{children}</StatusBarOwnerContext>;
 };
 
 type Props = {
-  /** The colour of the bar's content. */
-  style: Brightness;
+  /** The colour of the bar's content; the theme's when left out. */
+  style?: Brightness;
   hidden?: boolean;
 };
 
-// iOS reads the bar from screen options while focused; a blur restores the
-// theme's bar, since tabs share one route. <StatusBar> serves Android + Modal.
+// A focused screen claims its route's bar and gives it back on blur or
+// unmount. <StatusBar> serves Android and a modal over the screen.
 export const ScreenStatusBar = ({ style, hidden = false }: Props) => {
   const navigation = useContext(NavigationContext);
+  const owner = use(StatusBarOwnerContext);
+  const id = useId();
   const themeStyle = useThemeStatusBarStyle();
+  const barStyle = style ?? themeStyle;
 
   useEffect(() => {
-    if (Platform.OS !== PlatformType.IOS || !navigation) return;
-    const stack = nearestStack(navigation);
-    if (!stack) return;
-    const apply = () =>
-      stack.setOptions({
-        statusBarStyle: style,
-        statusBarHidden: hidden,
-        statusBarAnimation: "fade",
-      });
-    const reset = () => stack.setOptions({ statusBarStyle: themeStyle, statusBarHidden: false });
-    if (navigation.isFocused()) apply();
-    else reset();
-    const offFocus = navigation.addListener("focus", apply);
-    const offBlur = navigation.addListener("blur", reset);
+    if (!owner || !navigation) return;
+    const claim = () => owner.claim({ id, bar: { style: barStyle, hidden } });
+    const release = () => owner.release(id);
+    if (navigation.isFocused()) claim();
+    const offFocus = navigation.addListener("focus", claim);
+    const offBlur = navigation.addListener("blur", release);
     return () => {
       offFocus();
       offBlur();
-      reset();
+      release();
     };
-  }, [navigation, style, hidden, themeStyle]);
+  }, [owner, navigation, id, barStyle, hidden]);
 
-  return <StatusBar animated hidden={hidden} style={style} />;
+  return <StatusBar animated hidden={hidden} style={barStyle} />;
 };
