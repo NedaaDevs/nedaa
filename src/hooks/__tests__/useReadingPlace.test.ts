@@ -116,12 +116,26 @@ describe("the way back to the saved place", () => {
     const hook = await mount({ page: 50, storedPage: 50, turnedTo: null });
     expect(hook.result.current.offer).toEqual({ ...KAHF, page: KAHF_PAGE });
 
-    // The place saved on the new page leaves the offer as it was.
-    await act(() => jest.advanceTimersByTime(PLACE_DWELL_MS));
+    await act(() => jest.advanceTimersByTime(BACK_PILL_MS - 1));
     expect(hook.result.current.offer).toEqual({ ...KAHF, page: KAHF_PAGE });
-
-    await act(() => jest.advanceTimersByTime(BACK_PILL_MS - PLACE_DWELL_MS));
+    await act(() => jest.advanceTimersByTime(1));
     expect(hook.result.current.offer).toBeNull();
+  });
+
+  it("is the saved place for as long as it is offered, on one clock", async () => {
+    store.setState({ lastRead: KAHF });
+    const hook = await mount({ page: 50, storedPage: 50, turnedTo: null });
+    const first = index.firstAyahOn(50);
+
+    // The stay on the new page waits for the offer, so the two never differ.
+    for (let at = 0; at < BACK_PILL_MS; at += PLACE_DWELL_MS / 2) {
+      expect(store.getState().lastRead).toEqual(KAHF);
+      expect(hook.result.current.offer).toEqual({ ...KAHF, page: KAHF_PAGE });
+      await act(() => jest.advanceTimersByTime(PLACE_DWELL_MS / 2));
+    }
+    expect(hook.result.current.offer).toBeNull();
+    await act(() => jest.advanceTimersByTime(PLACE_DWELL_MS));
+    expect(store.getState().lastRead).toEqual(first);
   });
 
   it("is not offered when the reader opens at the saved place", async () => {

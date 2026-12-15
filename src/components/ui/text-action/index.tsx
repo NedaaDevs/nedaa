@@ -24,6 +24,9 @@ export const TextAction = ({ label, hint, onPress, icon, testID }: Props) => (
     accessibilityLabel={label}
     accessibilityHint={hint}
     alignSelf="flex-start"
+    // A short word still gets a 44 pt target, its words at the start edge.
+    minWidth="$target"
+    justifyContent="flex-start"
     gap="$0.5"
     // Cancels the link's $inline inset, so the words line up with the copy.
     marginHorizontal="$-2"

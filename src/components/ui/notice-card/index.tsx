@@ -55,6 +55,8 @@ type Props = {
   textRef?: Ref<ViewInstance>;
   /** A polite live region, so a change in the copy is spoken. */
   live?: boolean;
+  /** The raised surface, for a card over text that glass would let through. */
+  opaque?: boolean;
   testID?: string;
   /** Actions or other controls, set under the copy. */
   children?: ReactNode;
@@ -69,13 +71,14 @@ export const NoticeCard = ({
   lines,
   textRef,
   live = false,
+  opaque = false,
   testID = NOTICE_CARD_PART.FRAME,
   children,
 }: Props) => {
   const { t } = useTranslation();
   const label = noticeLabel(t, { eyebrow, title, lines });
   return (
-    <Card testID={testID}>
+    <Card testID={testID} backgroundColor={opaque ? "$raised" : undefined}>
       <HStack gap="$3" alignItems="flex-start">
         <Box
           testID={NOTICE_CARD_PART.GLYPH}

@@ -12,6 +12,7 @@ const PrintChangeNote = ({ onClose }: { onClose: () => void }) => {
     <NoticeCard
       icon={BookOpen}
       tone={ICON_TILE_TONE.ACCENT}
+      opaque
       title={t("quran.note1405.title")}
       lines={[{ text: t("quran.note1405.body"), kind: NOTICE_LINE.BODY }]}>
       <TextAction label={t("common.ok")} onPress={onClose} />

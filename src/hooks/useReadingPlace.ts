@@ -57,22 +57,11 @@ export const useReadingPlace = ({
     }
   }, [index, lastRead, lastReadPage, version, adoptMappedPlace]);
 
-  // The saved ayah stays while its page is in view; another page saves its
-  // first ayah once the reader has stayed on it.
   const shown = shownPagesOf(page, spread);
   const saved = index ? savedOn(lastRead, index) : null;
   const savedInView = saved !== null && shown.includes(saved.page);
-  useEffect(() => {
-    if (!index || savedInView) return;
-    const timer = setTimeout(() => {
-      const first = firstAyahShown(index, page, spread);
-      if (first) saveLastRead(first);
-    }, PLACE_DWELL_MS);
-    return () => clearTimeout(timer);
-  }, [index, page, spread, savedInView, saveLastRead]);
 
-  // Each arrival takes the place saved before it, so a later save on the new
-  // page leaves the offer as it was.
+  // Each arrival elsewhere offers the place saved before it.
   const [offer, setOffer] = useState<PlaceOffer | null>(null);
   const [arrival, setArrival] = useState<{ at: number; ready: boolean } | null>(null);
   const ready = index !== null;
@@ -80,6 +69,19 @@ export const useReadingPlace = ({
     setArrival({ at: storedPage, ready });
     if (ready && storedPage !== turnedTo) setOffer(savedInView ? null : saved);
   }
+
+  // The saved ayah stays while its page is in view; another page saves its
+  // first ayah once the reader has stayed on it.
+  // The stay waits out the offer, so the pill offers the place it saved.
+  const offered = offer !== null;
+  useEffect(() => {
+    if (!index || savedInView || offered) return;
+    const timer = setTimeout(() => {
+      const first = firstAyahShown(index, page, spread);
+      if (first) saveLastRead(first);
+    }, PLACE_DWELL_MS);
+    return () => clearTimeout(timer);
+  }, [index, page, spread, savedInView, offered, saveLastRead]);
   useEffect(() => {
     if (!offer) return;
     const timer = setTimeout(() => setOffer(null), BACK_PILL_MS);
