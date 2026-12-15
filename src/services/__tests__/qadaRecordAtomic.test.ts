@@ -85,8 +85,18 @@ jest.mock("expo-sqlite", () => {
     },
   };
 });
+
+/** The error log the record writes to; read at call time, after the hoisted mock. */
+const mockLogError = jest.fn();
+
 jest.mock("@/utils/appLogger", () => ({
-  AppLogger: { create: () => ({ i: jest.fn(), w: jest.fn(), e: jest.fn() }) },
+  AppLogger: {
+    create: () => ({
+      i: jest.fn(),
+      w: jest.fn(),
+      e: (...args: unknown[]) => mockLogError(...args),
+    }),
+  },
 }));
 
 const exec = (sql: string) => mockConnection.db?.exec(sql);
@@ -177,6 +187,24 @@ describe("recording a day while another process writes", () => {
       batch: [1, QADA_ENTRY_STATUS.COMPLETED],
       ledger: 1,
     });
+  });
+
+  it("logs nothing for a stale tap, and logs a failed write", async () => {
+    mockLogError.mockClear();
+    await seed(1);
+    await QadaDB.completeOneDayFromEntry(1);
+
+    expect(await QadaDB.completeOneDayFromEntry(1)).toBeNull();
+    expect(mockLogError).not.toHaveBeenCalled();
+
+    await seed(1);
+    exec(`DELETE FROM ${QADA_FASTS_TABLE};`);
+
+    expect(await QadaDB.completeOneDayFromEntry(1)).toBeNull();
+    expect(mockLogError).toHaveBeenCalledTimes(1);
+    exec(
+      `INSERT INTO ${QADA_FASTS_TABLE} (id, total_missed, total_completed, created_at, updated_at) VALUES (1, 0, 0, 'a', 'a');`
+    );
   });
 
   it("closes the batch on its last day and counts it once", async () => {
