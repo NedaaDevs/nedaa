@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { ScheduledAlarmType } from "@/enums/alarm";
 import { useAlarmStore } from "@/stores/alarm";
 import { REPO_ROOT } from "@/test-helpers/routeTree";
+import { blockOf } from "@/test-helpers/sourceBlock";
 
 // The iOS alarm database on Node's SQLite. Its pending-challenge read is the
 // query AlarmDatabase.swift runs; the rest is the minimum the store calls.
@@ -209,13 +210,19 @@ beforeEach(() => {
 
 describe("a pending challenge left by a completed alarm", () => {
   it("is deleted with its alarm row by the observer's sweep", () => {
-    const sweepSource = /func detectMissedDismissals[\s\S]*?\n    }\n/.exec(
-      readFileSync(join(REPO_ROOT, "modules/expo-alarm/ios/AlarmObserver.swift"), "utf8")
-    )?.[0];
-    expect(sweepSource).toContain("AlarmDatabase.shared.deleteAlarm(id: dbId)");
-    expect(swift).toMatch(
-      /func deleteAlarm\(id: String\)[\s\S]*?step\(db, Self\.deleteStaleChallengeSql, id\)\s*&& step\(db, "DELETE FROM alarms WHERE id = \?", id\)/
+    const observer = readFileSync(
+      join(REPO_ROOT, "modules/expo-alarm/ios/AlarmObserver.swift"),
+      "utf8"
     );
+    expect(blockOf(observer, "func detectMissedDismissals(")).toContain(".deleteAlarm(id:");
+    const deleteAlarm = blockOf(swift, "func deleteAlarm(");
+    expect(deleteAlarm).toContain("inTransaction(");
+    // With the row gone first, the challenge reads open and the stale delete
+    // keeps it.
+    const staleFirst = deleteAlarm.indexOf("step(db, Self.deleteStaleChallengeSql, id)");
+    const rowAfter = deleteAlarm.indexOf('step(db, "DELETE FROM alarms WHERE id = ?", id)');
+    expect(staleFirst).toBeGreaterThanOrEqual(0);
+    expect(rowAfter).toBeGreaterThan(staleFirst);
   });
 
   it("is deleted with its alarm row by the store's cancels", () => {
@@ -223,12 +230,10 @@ describe("a pending challenge left by a completed alarm", () => {
       join(REPO_ROOT, "modules/expo-alarm/ios/ExpoAlarmModule.swift"),
       "utf8"
     );
-    expect(module).toMatch(
-      /Function\("deleteAlarmFromDB"\) \{[^}]*?\bin\s*AlarmDatabase\.shared\.deleteAlarm\(id: id\)/
-    );
-    expect(swift).toMatch(
-      /func deleteAllAlarms\(\)[\s\S]*?sqlite3_exec\(db, Self\.deleteAllAlarmsSql/
-    );
+    expect(blockOf(module, 'Function("deleteAlarmFromDB")')).toContain(".deleteAlarm(id:");
+    const deleteAll = blockOf(swift, "func deleteAllAlarms(");
+    expect(deleteAll).toContain("inTransaction(");
+    expect(deleteAll).toContain("deleteAllAlarmsSql");
   });
 
   it("is the query getPendingChallenge runs", () => {
@@ -288,18 +293,22 @@ describe("a pending challenge left by a completed alarm", () => {
 });
 
 describe("a pending challenge left behind on the cancel paths", () => {
-  // A completion whose native cancel rejects keeps the alarm in the store.
+  // A completion whose clear fails and whose native cancel rejects still
+  // drops the alarm; its challenge row stays behind.
   it("does not block after a later cancel deletes its completed alarm", async () => {
     await arm(FIRST);
     ring(FIRST);
     mockState.clearFails = true;
     mockState.cancelRejects = true;
-    await expect(useAlarmStore.getState().completeAlarm(FIRST)).rejects.toThrow();
-    expect(useAlarmStore.getState().scheduledAlarms[FIRST]).toBeDefined();
+    await useAlarmStore.getState().completeAlarm(FIRST);
+    expect(useAlarmStore.getState().scheduledAlarms[FIRST]).toBeUndefined();
+    expect(pendingId()).toBe(FIRST);
 
     mockState.clearFails = false;
     mockState.cancelRejects = false;
-    await useAlarmStore.getState().cancelAlarmsByType(ScheduledAlarmType.FAJR);
+    await useAlarmStore.getState().cancelAlarm(FIRST);
+    expect(mockDb().prepare("SELECT id FROM alarms WHERE id = ?").get(FIRST)).toBeUndefined();
+    expect(pendingId()).toBeNull();
     await arm(SECOND);
     ring(SECOND);
     mockState.calls = [];
