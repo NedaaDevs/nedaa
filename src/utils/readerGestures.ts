@@ -4,9 +4,13 @@
 export const TAP_MAX_MOVE_PT = 10;
 export const TAP_MAX_MS = 250;
 export const TAP_SETTLE_MS = 300;
-export const CHROME_HIDE_AFTER_MS = 4000;
+// The most time between the two taps of a double tap.
+export const DOUBLE_TAP_GAP_MS = 300;
 
-export type TapFacts = { movedPt: number; durationMs: number; msSinceSettle: number };
+/** Where on an engine page a tap lands: the page itself, its head or foot. */
+export const PAGE_TAP_PART = { BODY: "body", HEAD: "head", FOOT: "foot" } as const;
+export type PageTapPart = (typeof PAGE_TAP_PART)[keyof typeof PAGE_TAP_PART];
+export const CHROME_HIDE_AFTER_MS = 4000;
 
 // The hide timer runs for CHROME_HIDE_AFTER_MS; these hold the bars past it.
 export type ChromeHold = {
@@ -15,79 +19,88 @@ export type ChromeHold = {
   screenReader: boolean;
 };
 
-export const isCleanTap = ({ movedPt, durationMs, msSinceSettle }: TapFacts): boolean =>
-  movedPt < TAP_MAX_MOVE_PT && durationMs < TAP_MAX_MS && msSinceSettle >= TAP_SETTLE_MS;
-
 export const shouldAutoHide = ({ sheetOpen, sliding, screenReader }: ChromeHold): boolean =>
   !sheetOpen && !sliding && !screenReader;
 
-/** Movement a two-finger touch counts as, so it never reads as a tap. */
-const MANY_FINGERS_MOVED = Number.POSITIVE_INFINITY;
+// A double tap's second lift comes within the gap plus one tap's length.
+const DOUBLE_TAP_WINDOW_MS = DOUBLE_TAP_GAP_MS + TAP_MAX_MS;
 
-/** Watches a page's touches to judge a tap reported without them. */
-export type TapWatch = {
-  /** A page came to rest now. */
+/** Decides which of a page's taps may toggle the bars. */
+export type TapGate = {
+  /** Called as a page comes to rest. */
   settle: () => void;
-  down: (x: number, y: number, fingers: number) => void;
-  move: (x: number, y: number, fingers: number) => void;
-  /** The finger lifted: the verdict on a tap that came first, if any. */
-  up: (x: number, y: number) => boolean | undefined;
-  cancel: () => void;
-  /** A tap arrived: its verdict once per touch, undefined while it is down. */
-  tap: () => boolean | undefined;
+  /** Called as a tap ends: whether it toggles the bars. */
+  admit: () => boolean;
 };
 
-export const createTapWatch = (now: () => number = Date.now): TapWatch => {
+const NO_TAP = { at: Number.NEGATIVE_INFINITY, toggled: false };
+
+export const createTapGate = (clock: () => number = Date.now): TapGate => {
   let settledAt = Number.NEGATIVE_INFINITY;
-  let start = { x: 0, y: 0, at: 0 };
-  let movedPt = 0;
-  let durationMs = 0;
-  let pressed = false;
-  let waiting = false;
-  // A lifted touch not yet judged; each touch gives one verdict.
-  let ended = false;
-
-  const travel = (x: number, y: number, fingers: number) => {
-    const moved = fingers > 1 ? MANY_FINGERS_MOVED : Math.hypot(x - start.x, y - start.y);
-    movedPt = Math.max(movedPt, moved);
-  };
-  const clean = () => isCleanTap({ movedPt, durationMs, msSinceSettle: start.at - settledAt });
-
+  let last = NO_TAP;
   return {
     settle: () => {
-      settledAt = now();
+      settledAt = clock();
     },
-    down: (x, y, fingers) => {
-      start = { x, y, at: now() };
-      movedPt = fingers > 1 ? MANY_FINGERS_MOVED : 0;
-      pressed = true;
-      waiting = false;
-      ended = false;
+    admit: () => {
+      const at = clock();
+      // A double tap resets the zoom and leaves the bars as they were: its
+      // second tap undoes whatever its first one did.
+      if (at - last.at < DOUBLE_TAP_WINDOW_MS) {
+        const undo = last.toggled;
+        last = NO_TAP;
+        return undo;
+      }
+      last = { at, toggled: at - settledAt >= TAP_SETTLE_MS };
+      return last.toggled;
     },
-    move: travel,
-    up: (x, y) => {
-      travel(x, y, 1);
-      durationMs = now() - start.at;
-      pressed = false;
-      ended = !waiting;
-      if (!waiting) return undefined;
-      waiting = false;
-      return clean();
+  };
+};
+
+const stampOk = (at: number) => Number.isFinite(at) && at > 0;
+
+/** Judges a page touch from RN's raw touch events. */
+export type TouchTap = {
+  down: (x: number, y: number, fingers: number, at: number) => void;
+  move: (x: number, y: number) => void;
+  /** Whether the touch was a tap, once its last finger lifts. */
+  up: (x: number, y: number, fingersLeft: number, at: number) => boolean | undefined;
+  cancel: () => void;
+};
+
+// A tap is one finger, short and still. Drags, swipes, pinches and presses
+// all fail it, so it needs no word from the recognizers that took them.
+// Times are the events' own stamps: a busy JS thread reads them late.
+// Without a positive stamp at both ends, both ends read `clock` instead.
+export const createTouchTap = (clock: () => number = Date.now): TouchTap => {
+  let start = { x: 0, y: 0, at: 0, read: 0 };
+  let clean = false;
+  const still = (x: number, y: number) => Math.hypot(x - start.x, y - start.y) < TAP_MAX_MOVE_PT;
+  return {
+    down: (x, y, fingers, at) => {
+      if (fingers > 1) {
+        clean = false;
+        return;
+      }
+      start = { x, y, at, read: clock() };
+      clean = true;
     },
-    cancel: () => {
-      pressed = false;
-      waiting = false;
-      ended = false;
-      movedPt = MANY_FINGERS_MOVED;
+    move: (x, y) => {
+      clean = clean && still(x, y);
     },
-    tap: () => {
-      if (pressed) {
-        waiting = true;
+    up: (x, y, fingersLeft, at) => {
+      if (fingersLeft > 0) {
+        clean = false;
         return undefined;
       }
-      if (!ended) return false;
-      ended = false;
-      return clean();
+      const stamped = stampOk(start.at) && stampOk(at);
+      const held = stamped ? at - start.at : clock() - start.read;
+      const tap = clean && still(x, y) && held < TAP_MAX_MS;
+      clean = false;
+      return tap;
+    },
+    cancel: () => {
+      clean = false;
     },
   };
 };

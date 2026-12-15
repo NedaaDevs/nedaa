@@ -67,8 +67,6 @@ const READER_OWNED: Record<string, string> = {
   "components/quran/ReaderAudioControl.tsx": "audio bar: 30 pt reciter row, 36 pt icons",
   "components/quran/ReaderLibraryDrawer.tsx": "reader drawer: 36 pt icons",
   "components/quran/TextPage.tsx": "surah header sized by its frame",
-  "components/quran/engine/EnginePageMarginTap.tsx":
-    "page head and number bands; the page is the control, not them",
   "components/quran/settings/SettingsControls.tsx":
     "32 pt Stepper, drawn only in ReaderOptionsSection's reader layout",
   "components/quran/sheets/AyahActionSheet.tsx": "ayah sheet: 36 and 40 pt icons",

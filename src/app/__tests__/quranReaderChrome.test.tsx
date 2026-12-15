@@ -265,15 +265,9 @@ afterEach(() => {
 // The bars read the clock they start with, so it is held from the first render.
 const holdClock = () => jest.spyOn(Date, "now").mockReturnValue(0);
 
-/** A clean tap on the engine page, once it has settled. */
+/** A tap on the engine page, once it has settled. */
 const tapEnginePage = async () => {
   jest.mocked(Date.now).mockReturnValue(TAP_SETTLE_MS);
-  const touch = (kind: string) =>
-    fireEvent(screen.getByTestId(FULL_CHROME_PART.PAGE), kind, {
-      nativeEvent: { pageX: 100, pageY: 100, touches: kind === "touchEnd" ? [] : [{}] },
-    });
-  await touch("touchStart");
-  await touch("touchEnd");
   await fireEvent.press(screen.getByTestId("engine-page"));
 };
 

@@ -1,39 +1,30 @@
 import type { ReactNode } from "react";
-import { Pressable } from "react-native";
+import { View } from "react-native";
+import { GestureDetector } from "react-native-gesture-handler";
 
-import { TAP_MAX_MS } from "@/utils/readerGestures";
+import { pageTapId, usePageTap } from "@/components/quran/engine/usePageTap";
+import { PAGE_TAP_PART } from "@/utils/readerGestures";
 
-export const ENGINE_MARGIN_TAP = {
-  HEAD: "engine-margin-tap-head",
-  FOOT: "engine-margin-tap-foot",
-} as const;
-export type EngineMarginTapPart = (typeof ENGINE_MARGIN_TAP)[keyof typeof ENGINE_MARGIN_TAP];
-
-const noHold = () => {};
+type MarginPart = typeof PAGE_TAP_PART.HEAD | typeof PAGE_TAP_PART.FOOT;
 
 type EnginePageMarginTapProps = {
-  part: EngineMarginTapPart;
+  page: number;
+  part: MarginPart;
   onTap?: () => void;
   children: ReactNode;
 };
 
-// A tap on the page's own head or number band, which the engine does not
-// draw, reaches the reader as a page tap. The page view speaks for the page.
-const EnginePageMarginTap = ({ part, onTap, children }: EnginePageMarginTapProps) =>
-  onTap ? (
-    <Pressable
-      testID={part}
-      onPress={onTap}
-      // A hold is no tap, wherever the reader sends it.
-      onLongPress={noHold}
-      delayLongPress={TAP_MAX_MS}
-      accessible={false}
-      focusable={false}
-      android_disableSound>
-      {children}
-    </Pressable>
-  ) : (
-    children
+// The page's head and number band, which the engine does not draw, take the
+// same tap as the page. The page view speaks for the page.
+const EnginePageMarginTap = ({ page, part, onTap, children }: EnginePageMarginTapProps) => {
+  const tap = usePageTap(page, part, onTap);
+  return (
+    <GestureDetector gesture={tap}>
+      <View testID={pageTapId(page, part)} accessible={false} focusable={false}>
+        {children}
+      </View>
+    </GestureDetector>
   );
+};
 
 export default EnginePageMarginTap;

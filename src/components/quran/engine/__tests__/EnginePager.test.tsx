@@ -1,14 +1,16 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
+import { act, screen, waitFor, within } from "@testing-library/react-native";
 import { useState, type ComponentProps } from "react";
 import { StyleSheet } from "react-native";
 
 import { ENGINE_PAGE_WINDOW } from "@/components/quran/engine/EnginePage";
-import { ENGINE_MARGIN_TAP } from "@/components/quran/engine/EnginePageMarginTap";
 import { ENGINE_PAGE_SCROLLER } from "@/components/quran/engine/EnginePageScroller";
 import EnginePager, { ENGINE_PAGER_PART } from "@/components/quran/engine/EnginePager";
+import { pageTapId } from "@/components/quran/engine/usePageTap";
+import { PAGE_TAP_PART } from "@/utils/readerGestures";
 import { MushafVersion, SpreadPreference } from "@/enums/quran";
 import { EnginePageSize, PageTone } from "@/enums/quranReader";
 import { getEnginePageIndex } from "@/test-helpers/engineAtlasMock";
+import { tapGesture, touchTap } from "@/test-helpers/pageTap";
 import { qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
 import { renderWithTheme } from "@/test-helpers/theme";
 import {
@@ -369,7 +371,11 @@ describe("EnginePager page size on an iPad in landscape", () => {
     const pages = within(scrollers()[0]).getAllByTestId("qvp-page-view").map(pageOfView);
     // Laid out row-reverse, pinned LTR: the first child sits at the right.
     expect(pages).toEqual([41, 42]);
-    const headsRow = screen.getAllByTestId("page-header")[0].parent!.parent!;
+    let headsRow = screen.getAllByTestId("page-header")[0];
+    // The row pins its own direction; the parts inside it do not.
+    while (headsRow.parent && !StyleSheet.flatten(headsRow.props.style)?.direction) {
+      headsRow = headsRow.parent;
+    }
     expect(StyleSheet.flatten(headsRow.props.style)).toMatchObject({
       direction: "ltr",
       flexDirection: "row-reverse",
@@ -472,20 +478,10 @@ const pagerProps = (overrides: Partial<PagerProps>): PagerProps => ({
 });
 
 describe("EnginePager taps", () => {
-  it("passes a tap on the page or a word to the reader", async () => {
+  it("hands a tap on the page to the reader", async () => {
     const onTap = jest.fn();
     await renderWithTheme(<EnginePager {...pagerProps({ onTap })} />);
-    const view = screen.getByTestId("qvp-page-view");
-    await act(async () => view.props.onEmptyTap());
-    await act(async () => view.props.onWordTap({}));
-    expect(onTap).toHaveBeenCalledTimes(2);
-  });
-
-  it("passes a tap on a surah band or an ayah mark to the reader", async () => {
-    const onTap = jest.fn();
-    await renderWithTheme(<EnginePager {...pagerProps({ onTap })} />);
-    const view = screen.getByTestId("qvp-page-view");
-    await act(async () => view.props.onDecorationTap({}));
+    await touchTap(pageTapId(3, PAGE_TAP_PART.BODY));
     expect(onTap).toHaveBeenCalledTimes(1);
   });
 
@@ -495,7 +491,7 @@ describe("EnginePager taps", () => {
     const props = { page: 41, frame, layout: layoutOf(frame), pageSize: EnginePageSize.LARGER };
     await renderWithTheme(<EnginePager {...pagerProps({ ...props, onTap })} />);
     expect(screen.getAllByTestId(ENGINE_PAGE_SCROLLER)).toHaveLength(1);
-    await fireEvent.press(screen.getAllByTestId(ENGINE_MARGIN_TAP.HEAD)[0]);
+    await tapGesture(pageTapId(41, PAGE_TAP_PART.HEAD));
     expect(onTap).toHaveBeenCalledTimes(1);
   });
 });
