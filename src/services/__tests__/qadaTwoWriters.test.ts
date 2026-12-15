@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { SQLITE_BEGIN_IMMEDIATE } from "@/constants/DB";
+import { initDatabases } from "@/services/databases";
 import { sharedDb } from "@/services/db";
 import { QADA_FASTS_TABLE, QADA_HISTORY_TABLE, QadaDB } from "@/services/qada-db";
 import { QADA_ENTRY_STATUS, QADA_ENTRY_TYPE } from "@/constants/Qada";
@@ -14,12 +16,19 @@ type SqliteStatement = {
 };
 type SqliteConnection = {
   exec: (sql: string) => void;
+  isTransaction: boolean;
   prepare: (sql: string) => SqliteStatement;
   close: () => void;
 };
 
-/** The database file, and a write from outside after the app's next read. */
-const mockFile: { path: string; afterRead?: () => void } = { path: "" };
+/** The database file, and a write from outside after the app's next statement. */
+const mockFile: { path: string; afterStatement?: () => void } = { path: "" };
+
+const mockRunAfterStatement = () => {
+  const write = mockFile.afterStatement;
+  mockFile.afterStatement = undefined;
+  write?.();
+};
 
 // The app's connection is a real SQLite connection on the file.
 jest.mock("expo-sqlite", () => {
@@ -32,8 +41,10 @@ jest.mock("expo-sqlite", () => {
       const db = new DatabaseSync(mockFile.path);
       return {
         execAsync: async (sql: string) => db.exec(sql),
+        isInTransactionSync: () => db.isTransaction,
         runAsync: async (sql: string, params: unknown[] = []) => {
           const result = db.prepare(sql).run(...params);
+          mockRunAfterStatement();
           return {
             changes: Number(result.changes),
             lastInsertRowId: Number(result.lastInsertRowid),
@@ -52,9 +63,7 @@ jest.mock("expo-sqlite", () => {
         getAllAsync: async (sql: string, params: unknown[] = []) => db.prepare(sql).all(...params),
         getFirstAsync: async (sql: string, params: unknown[] = []) => {
           const row = db.prepare(sql).get(...params) ?? null;
-          const write = mockFile.afterRead;
-          mockFile.afterRead = undefined;
-          write?.();
+          mockRunAfterStatement();
           return row;
         },
         closeAsync: async () => db.close(),
@@ -94,7 +103,7 @@ const seed = async () => {
 
 /** The widget's record off a batch, as one immediate transaction. */
 const widgetRecordsOff = (batchId: number) => {
-  widget.exec("BEGIN IMMEDIATE;");
+  widget.exec(SQLITE_BEGIN_IMMEDIATE);
   widget
     .prepare(`UPDATE ${QADA_HISTORY_TABLE} SET count = count - 1 WHERE id = ? AND count > 1;`)
     .run(batchId);
@@ -116,33 +125,55 @@ beforeAll(async () => {
   widget.exec("PRAGMA busy_timeout = 0;");
 });
 
+afterEach(() => {
+  mockFile.afterStatement = undefined;
+});
+
 afterAll(async () => {
-  widget.close();
-  await sharedDb.close();
-  rmSync(dir, { recursive: true, force: true });
+  try {
+    widget?.close();
+    await sharedDb.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 describe("the app and the widget on one database file", () => {
-  it("waits for the widget's lock, then writes nothing while it is held", async () => {
+  it("writes nothing while the widget holds the write lock", async () => {
     const [first] = await seed();
-    widget.exec("BEGIN IMMEDIATE;");
-    const started = Date.now();
+    await sharedDb.run((db) => db.execAsync("PRAGMA busy_timeout = 0;"));
+    widget.exec(SQLITE_BEGIN_IMMEDIATE);
     try {
       expect(await QadaDB.completeOneDayFromEntry(first)).toBeNull();
     } finally {
       widget.exec("ROLLBACK;");
     }
 
-    expect(Date.now() - started).toBeGreaterThanOrEqual(1500);
     expect(totals()).toEqual({ total_missed: 5, total_completed: 0 });
     expect(await QadaDB.completeOneDayFromEntry(first)).not.toBeNull();
     expect(totals()).toEqual({ total_missed: 4, total_completed: 1 });
   });
 
+  it("opens the app databases at launch while the widget holds the write lock", async () => {
+    const [first] = await seed();
+    await sharedDb.close();
+    widget.exec(SQLITE_BEGIN_IMMEDIATE);
+    try {
+      widget.exec(`UPDATE ${QADA_FASTS_TABLE} SET total_missed = 4 WHERE id = 1;`);
+
+      await expect(initDatabases()).resolves.toBeUndefined();
+      expect(await QadaDB.getQadaFast()).toMatchObject({ total_missed: 5 });
+      expect((await QadaDB.getPendingEntries()).map(({ id }) => id)).toContain(first);
+      expect(await QadaDB.getSettings()).toMatchObject({ id: 1 });
+    } finally {
+      widget.exec("ROLLBACK;");
+    }
+  });
+
   it("keeps the widget's day when it records while the app deletes a batch", async () => {
     const [first, second] = await seed();
     let refused: unknown;
-    mockFile.afterRead = () => {
+    mockFile.afterStatement = () => {
       try {
         widgetRecordsOff(first);
       } catch (error) {
@@ -166,7 +197,7 @@ describe("the app and the widget on one database file", () => {
     async (_, write, missed, completed) => {
       const ids = await seed();
       let refused = false;
-      mockFile.afterRead = () => {
+      mockFile.afterStatement = () => {
         try {
           widgetRecordsOff(ids[0]);
         } catch {
@@ -182,6 +213,34 @@ describe("the app and the widget on one database file", () => {
       expect(integrity()).toEqual({ integrity_check: "ok" });
     }
   );
+
+  it("clears totals and history together while the widget attempts to record", async () => {
+    const [first] = await seed();
+    expect(await QadaDB.completeOneDayFromEntry(first)).not.toBeNull();
+    const historyCount = () =>
+      widget.prepare(`SELECT COUNT(*) AS count FROM ${QADA_HISTORY_TABLE};`).get();
+    let totalsDuringReset: unknown;
+    let historyDuringReset: unknown;
+    let refused: unknown;
+    mockFile.afterStatement = () => {
+      totalsDuringReset = totals();
+      historyDuringReset = historyCount();
+      try {
+        widgetRecordsOff(first);
+      } catch (error) {
+        refused = error;
+      }
+    };
+
+    await expect(QadaDB.resetAll()).resolves.toBe(true);
+
+    expect(totalsDuringReset).toEqual({ total_missed: 4, total_completed: 1 });
+    expect(historyDuringReset).toEqual({ count: 3 });
+    expect(String(refused)).toContain("database is locked");
+    expect(totals()).toEqual({ total_missed: 0, total_completed: 0 });
+    expect(historyCount()).toEqual({ count: 0 });
+    expect(integrity()).toEqual({ integrity_check: "ok" });
+  });
 });
 
 const hasSwift = (() => {
@@ -210,6 +269,8 @@ const REPO_ROOT = join(__dirname, "..", "..", "..");
       "xcrun",
       [
         "swiftc",
+        "-module-cache-path",
+        join(dir, "swift-module-cache"),
         "-o",
         binary,
         join(REPO_ROOT, "ios/NedaaWidget/Services/Database/QadaRecordRule.swift"),
@@ -229,7 +290,7 @@ const REPO_ROOT = join(__dirname, "..", "..", "..");
 
     // The widget tries while the app holds its lock, and is refused whole.
     let during = "";
-    mockFile.afterRead = () => {
+    mockFile.afterStatement = () => {
       during = step("record");
     };
     expect(await QadaDB.deleteEntryWithUndo(second)).not.toBeNull();

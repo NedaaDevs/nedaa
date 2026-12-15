@@ -5,6 +5,10 @@ import { useRecordDay } from "@/hooks/useRecordDay";
 import { QadaDB, type QadaHistory } from "@/services/qada-db";
 import { useQadaStore } from "@/stores/qada";
 
+jest.mock("@/utils/appLogger", () => ({
+  AppLogger: { create: () => ({ d: jest.fn(), i: jest.fn(), w: jest.fn(), e: jest.fn() }) },
+}));
+
 const batch = (id: number): QadaHistory => ({
   id,
   count: 2,

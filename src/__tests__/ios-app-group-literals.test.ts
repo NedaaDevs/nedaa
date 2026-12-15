@@ -48,8 +48,11 @@ describe("Literals the app and the widget extension share", () => {
       read(WIDGET, "Database", "QadaRecordService.swift"),
       "recordedKey"
     );
-    expect(widgetKey).toBeDefined();
+    expect(widgetKey).toBe("qadaWidgetRecordedDay");
     expect(swiftConstant(MODULE, "qadaRecordedDayKey")).toBe(widgetKey);
+    expect(MODULE).toMatch(
+      /Function\("reloadQadaWidgets"\)\s*\{\s*UserDefaults\(suiteName: appGroupId\)\?\.removeObject\(forKey: qadaRecordedDayKey\)/
+    );
   });
 
   it("use one file name for the widget heartbeat", () => {

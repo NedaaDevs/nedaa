@@ -1,3 +1,4 @@
+import { SQLITE_BEGIN_IMMEDIATE as mockBeginImmediate } from "@/constants/DB";
 import { sharedDb } from "@/services/db";
 import { QADA_FASTS_TABLE, QADA_HISTORY_TABLE, QadaDB } from "@/services/qada-db";
 import { QADA_ENTRY_STATUS, QADA_ENTRY_TYPE } from "@/constants/Qada";
@@ -55,7 +56,7 @@ jest.mock("expo-sqlite", () => {
       mockConnection.db = db;
       mockExecAsync.mockImplementation(async (sql) => {
         db.exec(sql);
-        if (sql === "BEGIN IMMEDIATE;") mockConnection.afterBegin?.();
+        if (sql === mockBeginImmediate) mockConnection.afterBegin?.();
         if (db.isTransaction) return;
         // A write that waits on the app's transaction lands once it ends.
         const waiting = mockConnection.waiting;
@@ -237,8 +238,17 @@ describe("the Qada write lock", () => {
   afterEach(() => {
     mockConnection.afterBegin = undefined;
     mockConnection.between = undefined;
+    jest.restoreAllMocks();
     jest.useRealTimers();
   });
+
+  const advanceClockAfterNextStamp = () => {
+    const toISOString = Date.prototype.toISOString;
+    jest.spyOn(Date.prototype, "toISOString").mockImplementationOnce(function (this: Date) {
+      jest.setSystemTime(this.getTime() + 1000);
+      return toISOString.call(this);
+    });
+  };
 
   it("queues both additions and stamps each batch after acquiring the lock", async () => {
     await QadaDB.resetAll();
@@ -280,6 +290,34 @@ describe("the Qada write lock", () => {
       ledger: 2,
     });
     expect((await QadaDB.getCompletions()).map(({ id }) => id)).toEqual([second, first]);
+  });
+
+  it("stamps added days and their totals with the same time", async () => {
+    await QadaDB.resetAll();
+    jest.useFakeTimers({ now: initialTime });
+    advanceClockAfterNextStamp();
+
+    await expect(QadaDB.addMissedFasts(2)).resolves.toBe(true);
+
+    const [batch] = await QadaDB.getPendingEntries();
+    const stamp = new Date(initialTime).toISOString();
+    expect(batch).toMatchObject({ created_at: stamp, updated_at: stamp });
+    expect((await QadaDB.getQadaFast())?.updated_at).toBe(stamp);
+  });
+
+  it("stamps a restored batch and its totals with the same time", async () => {
+    const batchId = await seed(2);
+    const completionId = await QadaDB.completeOneDayFromEntry(batchId);
+    if (completionId === null) throw new Error("Missing completion");
+    jest.useFakeTimers({ now: initialTime });
+    advanceClockAfterNextStamp();
+
+    await expect(QadaDB.restoreCompletion(completionId, batchId)).resolves.toBe(true);
+
+    const [batch] = await QadaDB.getPendingEntries();
+    const stamp = new Date(initialTime).toISOString();
+    expect(batch).toMatchObject({ id: batchId, count: 2, updated_at: stamp });
+    expect((await QadaDB.getQadaFast())?.updated_at).toBe(stamp);
   });
 
   it.each([
@@ -338,7 +376,37 @@ describe("the Qada write lock", () => {
 
     await expect(QadaDB.deleteEntryWithUndo(1)).rejects.toBe(failure);
 
-    expect(mockExecAsync.mock.calls).toEqual([["BEGIN IMMEDIATE;"]]);
+    expect(mockExecAsync.mock.calls).toEqual([[mockBeginImmediate]]);
     await expect(sharedDb.run(async (db) => db.isInTransactionSync())).resolves.toBe(false);
+  });
+
+  it.each([
+    { rollback: "succeeds", rollbackFails: false },
+    { rollback: "fails", rollbackFails: true },
+  ])("preserves the COMMIT error when ROLLBACK $rollback", async ({ rollbackFails }) => {
+    const batchId = await seed(3);
+    const commitError = new Error("Commit failed");
+    const rollbackError = new Error("Rollback failed");
+    mockExecAsync.mockClear();
+    mockLogError.mockClear();
+    mockConnection.afterBegin = () => {
+      mockExecAsync.mockRejectedValueOnce(commitError);
+      if (rollbackFails) mockExecAsync.mockRejectedValueOnce(rollbackError);
+    };
+
+    await expect(QadaDB.deleteEntryWithUndo(batchId)).rejects.toBe(commitError);
+
+    expect(mockExecAsync.mock.calls.slice(1)).toEqual(
+      rollbackFails ? [["COMMIT;"], ["ROLLBACK;"], ["ROLLBACK"]] : [["COMMIT;"], ["ROLLBACK;"]]
+    );
+    if (rollbackFails) {
+      expect(mockLogError).toHaveBeenCalledWith("DB", "rollback failed", rollbackError);
+    }
+    await expect(sharedDb.run(async (db) => db.isInTransactionSync())).resolves.toBe(false);
+    expect(await state(batchId)).toEqual({
+      fasts: [3, 0],
+      batch: [3, QADA_ENTRY_STATUS.PENDING],
+      ledger: 0,
+    });
   });
 });

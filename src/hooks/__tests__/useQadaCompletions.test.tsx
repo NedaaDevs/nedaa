@@ -5,6 +5,9 @@ import { useQadaCompletions } from "@/hooks/useQadaCompletions";
 import { QadaDB, type QadaHistory } from "@/services/qada-db";
 import { useQadaStore } from "@/stores/qada";
 
+jest.mock("@/utils/appLogger", () => ({
+  AppLogger: { create: () => ({ d: jest.fn(), i: jest.fn(), w: jest.fn(), e: jest.fn() }) },
+}));
 jest.mock("@/services/qada-db", () => {
   const actual = jest.requireActual("@/services/qada-db");
   return { ...actual, QadaDB: { ...actual.QadaDB, getCompletions: jest.fn() } };
