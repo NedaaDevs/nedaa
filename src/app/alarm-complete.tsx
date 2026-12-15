@@ -15,7 +15,6 @@ import { OpaqueBackground } from "@/components/ui/background";
 import { Icon } from "@/components/ui/icon";
 import { Sun, Building2, CircleCheck } from "lucide-react-native";
 import { PRESENTATION } from "@/constants/Navigation";
-import { BRIGHTNESS } from "@/constants/Palette";
 import { ScheduledAlarmType } from "@/enums/alarm";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { useAlarmStreakStore } from "@/stores/alarmStreak";
@@ -102,8 +101,9 @@ export default function AlarmCompleteScreen() {
           presentation: PRESENTATION.FULL_SCREEN_MODAL,
         }}
       />
+      {/* The app's background is under the bar, so it follows the theme. */}
+      <ScreenStatusBar />
       <Theme name="dark">
-        <ScreenStatusBar style={BRIGHTNESS.LIGHT} />
         <OpaqueBackground>
           <LinearGradient
             colors={[

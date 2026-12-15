@@ -1,13 +1,4 @@
-import {
-  createContext,
-  use,
-  useContext,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useState,
-  type ReactNode,
-} from "react";
+import { createContext, use, useId, useLayoutEffect, useState, type ReactNode } from "react";
 import { Platform } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { NavigationContext } from "expo-router/react-navigation";
@@ -43,6 +34,8 @@ type OwnerProps = {
 export const StatusBarOwner = ({ navigation, children }: OwnerProps) => {
   const themeStyle = useThemeStatusBarStyle();
   const [current, setCurrent] = useState<Claim | null>(null);
+  // The newest claim wins; a release clears only its own claim, so the bar
+  // falls back to the theme's, not to an older claimant's.
   const [owner] = useState<Owner>(() => ({
     claim: setCurrent,
     release: (id) => setCurrent((was) => (was?.id === id ? null : was)),
@@ -66,16 +59,16 @@ type Props = {
   hidden?: boolean;
 };
 
-// A focused screen claims its route's bar and gives it back on blur or
-// unmount. <StatusBar> serves Android and a modal over the screen.
+// A focused screen claims its route's bar before paint and gives it back on
+// blur or unmount. <StatusBar> serves Android and a modal over the screen.
 export const ScreenStatusBar = ({ style, hidden = false }: Props) => {
-  const navigation = useContext(NavigationContext);
+  const navigation = use(NavigationContext);
   const owner = use(StatusBarOwnerContext);
   const id = useId();
   const themeStyle = useThemeStatusBarStyle();
   const barStyle = style ?? themeStyle;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!owner || !navigation) return;
     const claim = () => owner.claim({ id, bar: { style: barStyle, hidden } });
     const release = () => owner.release(id);
@@ -91,3 +84,9 @@ export const ScreenStatusBar = ({ style, hidden = false }: Props) => {
 
   return <StatusBar animated hidden={hidden} style={barStyle} />;
 };
+
+// An iOS Modal has its own view controller, which shows the RN bar once that
+// changes after it opens; a route claim would show under the closing Modal.
+export const ModalStatusBar = ({ style }: { style: Brightness }) => (
+  <StatusBar animated style={style} />
+);

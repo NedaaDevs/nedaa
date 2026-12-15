@@ -24,7 +24,10 @@ const COMPLETE_ROUTE = ALARM_SCREEN_PATH.COMPLETE.slice(1);
 const tabName = (route: string) => route.slice(`${TAB_GROUP}/`.length);
 
 // The app's theme and the reader's branch, as the test sets them.
-const useStandIn = create(() => ({ theme: AppMode.LIGHT as TestTheme, reading: true }));
+const useStandIn = create<{ theme: TestTheme; reading: boolean }>(() => ({
+  theme: AppMode.LIGHT,
+  reading: true,
+}));
 
 // Each root route's options, as the native stack receives them.
 let seen: Record<string, Record<string, unknown>> = {};
@@ -142,7 +145,7 @@ describe("ScreenStatusBar on iOS", () => {
     expect(tabsBar()).toEqual(LIGHT_THEME_BAR);
   });
 
-  it("keeps the RN bar for a modal opened over the screen", async () => {
+  it("sets the RN bar too, which a modal over the screen reads", async () => {
     await renderApp(BACK_DESTINATION.QURAN.href);
 
     expect(jest.mocked(StatusBar).mock.lastCall?.[0]).toMatchObject({
