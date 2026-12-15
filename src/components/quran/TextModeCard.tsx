@@ -46,8 +46,8 @@ const TextModeCard = ({ selected, onSelect }: TextModeCardProps) => {
       }}>
       <XStack gap={14} alignItems="flex-start">
         <YStack
-          width={54}
-          height={54}
+          width="$13.5"
+          height="$13.5"
           borderRadius={9}
           backgroundColor={chrome.background}
           alignItems="center"

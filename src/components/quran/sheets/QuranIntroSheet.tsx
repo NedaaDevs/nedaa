@@ -75,8 +75,8 @@ const QuranIntroSheet = ({
     const Icon = id === "tap" ? MousePointerClick : id === "listen" ? AudioLines : Hand;
     return (
       <YStack
-        width={38}
-        height={38}
+        width="$9.5"
+        height="$9.5"
         borderRadius={19}
         alignItems="center"
         justifyContent="center"
