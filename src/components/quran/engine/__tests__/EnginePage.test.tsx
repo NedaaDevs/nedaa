@@ -1,19 +1,25 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
+import { DEFAULTS } from "@quran.ws/qvp-react-native";
 import { State } from "react-native-gesture-handler";
 
 import EnginePage from "@/components/quran/engine/EnginePage";
+import { marginSwipeId } from "@/components/quran/engine/EnginePageMarginTap";
 import { ayahPressId } from "@/components/quran/engine/sheet/useAyahPress";
 import { pageTapId } from "@/components/quran/engine/usePageTap";
 import { AYAH_PRESS_MS, ENGINE_BAND } from "@/constants/QuranEngine";
 import { PAGE_HEAD } from "@/components/quran/PageHeader";
 import { MushafVersion } from "@/enums/quran";
-import { EngineScheme, PageTone } from "@/enums/quranReader";
+import { EngineScheme, PageSide, PageTone } from "@/enums/quranReader";
 import i18n from "@/localization/i18n";
 import { longPressPage } from "@/test-helpers/ayahPress";
 import {
+  detectorTags,
+  relationsAfter,
+  gestureTag,
   droppedTapGesture,
   gestureConfig,
   tapGesture,
+  tapLostToDrag,
   tapPagePart,
   touchTap,
   twoFingerTapGesture,
@@ -50,24 +56,22 @@ jest.mock("@/hooks/useRecitation", () => ({ useRecitation: () => mockRecited }))
 const SET = { id: 3, list: [], count: 0 } as never;
 const colors = engineThemeFor({ tone: PageTone.NEDAA, scheme: EngineScheme.LIGHT });
 
+const pageProps = (page: number) => ({
+  page,
+  pageUri: `file:///doc/quran/engine/v0.7.0/${String(page).padStart(3, "0")}.qvp`,
+  wordsUri: `file:///doc/quran/engine/v0.7.0/${String(page).padStart(3, "0")}.words.json`,
+  colors,
+  dress: readerDress(SET, colors.ornamentInk),
+  version: MushafVersion.V4,
+  scheme: EngineScheme.LIGHT,
+  tone: PageTone.NEDAA,
+  box: { w: 430, h: 766 },
+  fill: { fillHeight: true as const },
+  side: PageSide.SINGLE,
+});
+
 const renderPage = (page: number, onTap?: () => void, renderPress?: () => null) =>
-  renderWithTheme(
-    <EnginePage
-      onTap={onTap}
-      renderPress={renderPress}
-      page={page}
-      pageUri={`file:///doc/quran/engine/v0.7.0/${String(page).padStart(3, "0")}.qvp`}
-      wordsUri={`file:///doc/quran/engine/v0.7.0/${String(page).padStart(3, "0")}.words.json`}
-      colors={colors}
-      dress={readerDress(SET, colors.ornamentInk)}
-      version={MushafVersion.V4}
-      scheme={EngineScheme.LIGHT}
-      tone={PageTone.NEDAA}
-      box={{ w: 430, h: 766 }}
-      fill={{ fillHeight: true }}
-      side="single"
-    />
-  );
+  renderWithTheme(<EnginePage {...pageProps(page)} onTap={onTap} renderPress={renderPress} />);
 
 beforeEach(() => {
   resetQvpApi();
@@ -154,6 +158,31 @@ describe("EnginePage", () => {
     });
     expect(onTap).not.toHaveBeenCalled();
   });
+
+  it.each(MARGINS)(
+    "turns on a drag on the %s, outside the body, and takes no tap from it",
+    async (part) => {
+      const onTap = jest.fn();
+      const onSwipe = jest.fn();
+      const relations = await relationsAfter(() =>
+        renderWithTheme(<EnginePage {...pageProps(50)} onTap={onTap} onSwipe={onSwipe} />)
+      );
+      // The body sees none of a band's raw touches: the band is no child of it.
+      const band = pageTapId(50, part);
+      expect(within(screen.getByTestId(body)).queryByTestId(band)).toBeNull();
+      // One detector races the band's tap and drag: the drag cancels the tap.
+      const swipe = marginSwipeId(50, part);
+      expect(detectorTags(band)).toEqual(
+        expect.arrayContaining([gestureTag(swipe), gestureTag(band)])
+      );
+      // A race: neither waits for the other, and neither runs with it.
+      for (const tag of [gestureTag(swipe), gestureTag(band)])
+        expect(relations.get(tag)).toMatchObject({ waitFor: [], simultaneousHandlers: [] });
+      await tapLostToDrag(band, swipe, DEFAULTS.SWIPE_DISTANCE);
+      expect(onSwipe).toHaveBeenCalledWith(1);
+      expect(onTap).not.toHaveBeenCalled();
+    }
+  );
 
   it("takes no tap on the body without a reader", async () => {
     await renderPage(50);

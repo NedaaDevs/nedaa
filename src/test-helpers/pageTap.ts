@@ -42,6 +42,80 @@ export const droppedTapGesture = (id: string, end: typeof State.FAILED | typeof 
     send(end, State.BEGAN);
   });
 
+type DragEnd = typeof State.END | typeof State.FAILED | typeof State.CANCELLED;
+
+/** How a drag ends up: down and sideways speed, beside its sideways move. */
+type DragTail = { translationY?: number; velocityX?: number };
+
+/** A sideways drag that starts, then ends as given. */
+export const dragGesture = (
+  id: string,
+  translationX: number,
+  end: DragEnd,
+  { translationY = 0, velocityX = 0 }: DragTail = {}
+) =>
+  act(() => {
+    const gesture = hookGesture(id);
+    const handlerData = { x: 0, y: 0, absoluteX: 0, absoluteY: 0, numberOfPointers: 1 };
+    const states = [State.BEGAN, State.ACTIVE, end];
+    const still = { translationX: 0, translationY: 0, velocityX: 0 };
+    const moved = { translationX, translationY, velocityX };
+    states.forEach((state, i) =>
+      gesture.detectorCallbacks.jsEventHandler?.({
+        handlerTag: gesture.handlerTag,
+        state,
+        oldState: states[i - 1] ?? State.UNDETERMINED,
+        handlerData: { ...handlerData, ...(i === 0 ? still : moved) },
+      })
+    );
+  });
+
+// A tap the drag on the same detector cancels: down, the drag, then the
+// cancel the Race sends the tap once the drag starts.
+export const tapLostToDrag = async (tapId: string, dragId: string, translationX: number) => {
+  const tap = hookGesture(tapId);
+  const handlerData = { x: 0, y: 0, absoluteX: 0, absoluteY: 0, numberOfPointers: 1 };
+  const send = (state: State, oldState: State) =>
+    tap.detectorCallbacks.jsEventHandler?.({
+      handlerTag: tap.handlerTag,
+      state,
+      oldState,
+      handlerData,
+    });
+  await act(() => send(State.BEGAN, State.UNDETERMINED));
+  await dragGesture(dragId, translationX, State.END);
+  await act(() => send(State.CANCELLED, State.BEGAN));
+};
+
+/** The handler tags one detector holds, found from a view inside it. */
+export const detectorTags = (inside: string): number[] => {
+  let node = screen.getByTestId(inside).parent;
+  while (node && !Array.isArray(node.props.handlerTags)) node = node.parent;
+  return node?.props.handlerTags ?? [];
+};
+
+type Relations = { waitFor: number[]; simultaneousHandlers: number[] };
+
+// RNGH's native module as its jest setup mocks it: a frame after a detector
+// mounts, it takes each gesture's relations by handler tag.
+const gestureModule = (): { configureRelations: (tag: number, rel: Relations) => void } =>
+  jest.requireMock("react-native-gesture-handler/lib/module/RNGestureHandlerModule").default;
+
+/** The relations RNGH sends its native side for what `mount` renders. */
+export const relationsAfter = async (mount: () => Promise<unknown>) => {
+  const sent = jest.spyOn(gestureModule(), "configureRelations");
+  try {
+    await mount();
+    await act(() => new Promise<void>((done) => requestAnimationFrame(() => setTimeout(done, 0))));
+    return new Map(sent.mock.calls);
+  } finally {
+    sent.mockRestore();
+  }
+};
+
+/** The tag of the gesture a hook built under this id. */
+export const gestureTag = (id: string): number => hookGesture(id).handlerTag;
+
 /** A tap that a second finger joins before the lift. */
 export const twoFingerTapGesture = (id: string) =>
   act(() => {

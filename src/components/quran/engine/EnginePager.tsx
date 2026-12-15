@@ -166,6 +166,8 @@ const EnginePager = ({
         const placed = unitPages(u, isSpread);
         // The opening pages show their centred lines whole and do not scroll.
         const scrolls = taller && !placed.every(({ page: p }) => isOpeningPage(p));
+        // A zoomed page holds the scroll and its spread's swipes.
+        const unitZoomed = placed.some(({ page: p }) => zoomed.includes(p));
         const row = isSpread ? styles.spread : styles.single;
         const pages = placed.map(({ page: p, side }) => (
           <EnginePage
@@ -187,6 +189,7 @@ const EnginePager = ({
             onPageLoad={onPageLoad}
             onDressChanged={p === page ? onDressChanged : undefined}
             onZoomed={handleZoomed}
+            spreadZoomed={unitZoomed}
             {...look}
           />
         ));
@@ -214,13 +217,12 @@ const EnginePager = ({
                       quranTheme={quranTheme}
                       width={box.w}
                       onTap={current ? onTap : undefined}
+                      onSwipe={current ? turn : undefined}
+                      zoomed={unitZoomed}
                     />
                   ))}
                 </View>
-                <EnginePageScroller
-                  current={current}
-                  locked={placed.some(({ page: p }) => zoomed.includes(p))}
-                  footRoom={insets.bottom}>
+                <EnginePageScroller current={current} locked={unitZoomed} footRoom={insets.bottom}>
                   <View style={row}>{pages}</View>
                 </EnginePageScroller>
               </>
