@@ -4,10 +4,10 @@ import { getTokenValue, XStack, YStack } from "tamagui";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { StatusBar } from "expo-status-bar";
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Search, X } from "lucide-react-native";
 import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 
+import { ScreenStatusBar } from "@/components/ui/screen-status-bar";
 import { Text } from "@/components/ui/text";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -544,7 +544,7 @@ const QuranBrowseScreen = () => {
   const BackIcon = isRTL ? ArrowRight : ArrowLeft;
   return (
     <YStack flex={1} backgroundColor="$background">
-      <StatusBar style="auto" />
+      <ScreenStatusBar />
       <XStack alignItems="center" paddingHorizontal="$3" paddingVertical="$2">
         <Pressable
           onPress={() => router.back()}

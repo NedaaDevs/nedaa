@@ -4,6 +4,7 @@ import type { Stack } from "expo-router";
 import type { Tabs } from "expo-router/js-tabs";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { StatusBarOwner } from "@/components/ui/screen-status-bar";
 import { useThemeColor } from "@/components/ui/theme-color";
 import { BACK_DESTINATION, TAB_GROUP } from "@/constants/BackDestinations";
 import { PRESENTATION } from "@/constants/Navigation";
@@ -63,16 +64,19 @@ type RootScreenLayout = NonNullable<ComponentProps<typeof Stack>["screenLayout"]
 type TabScreenLayout = NonNullable<ComponentProps<typeof Tabs>["screenLayout"]>;
 
 /** The root stack's screens; the tabs pad each tab themselves. */
-export const rootScreenLayout: RootScreenLayout = ({ route, options, children }) =>
-  route.name === TAB_GROUP ? (
-    children
-  ) : (
-    <TopEdge
-      route={route.name}
-      open={isSkyRoute(route.name) || options.presentation === PRESENTATION.FULL_SCREEN_MODAL}>
-      {children}
-    </TopEdge>
-  );
+export const rootScreenLayout: RootScreenLayout = ({ route, navigation, options, children }) => (
+  <StatusBarOwner navigation={navigation}>
+    {route.name === TAB_GROUP ? (
+      children
+    ) : (
+      <TopEdge
+        route={route.name}
+        open={isSkyRoute(route.name) || options.presentation === PRESENTATION.FULL_SCREEN_MODAL}>
+        {children}
+      </TopEdge>
+    )}
+  </StatusBarOwner>
+);
 
 export const tabScreenLayout: TabScreenLayout = ({ route, children }) => {
   const name = `${TAB_GROUP}/${route.name}`;

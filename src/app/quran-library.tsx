@@ -4,9 +4,9 @@ import { XStack, YStack } from "tamagui";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { StatusBar } from "expo-status-bar";
 import { ArrowLeft, ArrowRight, Highlighter, Bookmark, List, BookOpen } from "lucide-react-native";
 
+import { ScreenStatusBar } from "@/components/ui/screen-status-bar";
 import { Text } from "@/components/ui/text";
 import { useQuranChromeColors } from "@/hooks/useQuranChromeColors";
 import { useRTL } from "@/contexts/RTLContext";
@@ -71,7 +71,7 @@ const QuranLibraryScreen = () => {
 
   return (
     <YStack flex={1} backgroundColor="$background">
-      <StatusBar style="auto" />
+      <ScreenStatusBar />
 
       {/* Header: back + active-tab title */}
       <XStack

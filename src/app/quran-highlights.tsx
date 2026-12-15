@@ -4,9 +4,9 @@ import { XStack, YStack } from "tamagui";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { StatusBar } from "expo-status-bar";
 import { ArrowLeft, ArrowRight, Check, Pencil } from "lucide-react-native";
 
+import { ScreenStatusBar } from "@/components/ui/screen-status-bar";
 import { Text } from "@/components/ui/text";
 import { Input } from "@/components/ui/input";
 import { HIGHLIGHT_COLORS, HIGHLIGHT_COLOR_ORDER } from "@/constants/Quran";
@@ -141,7 +141,7 @@ const QuranHighlightsScreen = () => {
 
   return (
     <YStack flex={1} backgroundColor="$background">
-      <StatusBar style="auto" />
+      <ScreenStatusBar />
       <XStack
         alignItems="center"
         gap="$3"

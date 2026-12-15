@@ -1,23 +1,19 @@
 import "@/localization/i18n";
 
 import { useEffect } from "react";
-import { Platform } from "react-native";
 import { Stack, useSegments } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { isQuranSegments, SAFE_EDGE } from "@/utils/safeArea";
 import * as SplashScreen from "expo-splash-screen";
 
 import { TamaguiProvider } from "tamagui";
 import { useTheme } from "@/components/ui/theme-color";
-import { useThemeStatusBarStyle } from "@/components/ui/screen-status-bar";
+import { ScreenStatusBar } from "@/components/ui/screen-status-bar";
 import tamaguiConfig from "../../tamagui.config";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { FontProvider } from "@/contexts/FontContext";
 import { RTLProvider } from "@/contexts/RTLContext";
-
-import { PlatformType } from "@/enums/app";
 
 import { BACK_DESTINATION, TAB_GROUP } from "@/constants/BackDestinations";
 import { fontLanguageOf } from "@/constants/Fonts";
@@ -82,7 +78,6 @@ const FRAME_EDGES = [SAFE_EDGE.RIGHT, SAFE_EDGE.LEFT] as const;
 
 function AppShell({ launchedByAlert }: { launchedByAlert: boolean }) {
   const theme = useTheme();
-  const barStyle = useThemeStatusBarStyle();
   const { path, alertLaunch } = useOnboardingPath(launchedByAlert);
 
   const segments = useSegments();
@@ -115,17 +110,11 @@ function AppShell({ launchedByAlert }: { launchedByAlert: boolean }) {
             edges={FRAME_EDGES}
             style={{ flex: 1, backgroundColor: safeAreaBg }}
             importantForAccessibility={appCovered ? "no-hide-descendants" : "auto"}>
-            <StatusBar animated style={barStyle} />
+            <ScreenStatusBar />
 
             <AlertLaunchContext value={alertLaunch}>
               <OnboardingGate path={gatePath}>
-                <Stack
-                  // iOS takes the bar from screen options; a screen may set its own.
-                  screenOptions={{
-                    headerShown: false,
-                    ...(Platform.OS === PlatformType.IOS && { statusBarStyle: barStyle }),
-                  }}
-                  screenLayout={rootScreenLayout}>
+                <Stack screenOptions={{ headerShown: false }} screenLayout={rootScreenLayout}>
                   <Stack.Screen name={TAB_GROUP} />
                   {/* Focus counts by swipes; iOS's edge swipe would close it. */}
                   <Stack.Screen
