@@ -338,6 +338,10 @@ export const HIGHLIGHT_COLOR_ORDER = Object.values(HighlightColor);
 export const highlightTint = (color: HighlightColor, quranTheme: QuranThemeType): string =>
   isDarkPaper(quranTheme) ? HIGHLIGHT_COLORS[color].tintDark : HIGHLIGHT_COLORS[color].tintLight;
 
+// The similar-verse dot over an ayah mark: its size, and how far its top
+// sits above the mark's top.
+export const MUTASHABIHAT_DOT = { size: 5, lift: 5 } as const;
+
 // Bookmark ribbon colours — solid jewel tones, kept off the highlight hues so the
 // edge ribbon never reads as a highlight wash. `solid` fills the ribbon glyph;
 // the tints back the confirm card, lightened for dark paper so it stays visible.

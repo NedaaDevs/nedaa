@@ -12,10 +12,12 @@ import { GlyphBound, LineMetadata, SurahMeta, AyahMetadata } from "@/types/quran
 import { MutashabihatGroup } from "@/types/mutashabihat";
 import { QuranManifestService } from "@/services/quran-manifest";
 import { mustDownloadBeforeOpen, needsContentUpdate } from "@/services/quranContentDbStrategy";
+import { mutashabihatKeysOf } from "@/services/mutashabihatKeys";
 import { stripTashkeel } from "@/utils/tashkeel";
 import { AppLogger } from "@/utils/appLogger";
 import { writeFileSync } from "@/utils/writeFileSync";
 import { closeForReplacement, createUnclosedConnections } from "@/utils/closeDatabase";
+import type { AyahRef } from "@/utils/mushafAddress";
 
 const log = AppLogger.create("quran-content-db");
 
@@ -849,6 +851,10 @@ const getMutashabihatKeysForPage = async (page: number): Promise<Set<string>> =>
   return new Set(rows.map((r) => `${r.surah}:${r.ayah}`));
 };
 
+// The same keys for a list of ayahs, for a page laid out by another index.
+const getMutashabihatKeysForAyahs = async (ayahs: readonly AyahRef[]): Promise<Set<string>> =>
+  ayahs.length === 0 ? new Set() : mutashabihatKeysOf(await openQuranDb(), ayahs);
+
 const getTajweedPalette = async (version: MushafVersion): Promise<Map<number, string>> => {
   try {
     const db = await openBoundsDb(version);
@@ -898,6 +904,7 @@ export const QuranContentDB = {
   isContentDbReady,
   getMutashabihatGroupForAyah,
   getMutashabihatKeysForPage,
+  getMutashabihatKeysForAyahs,
   getAyahTajweed,
   openBoundsDb,
   closeBoundsDb,

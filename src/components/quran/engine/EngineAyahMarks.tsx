@@ -3,6 +3,8 @@ import { Fragment, useEffect, useState, type RefObject } from "react";
 import { Animated, PixelRatio, Platform, StyleSheet, View } from "react-native";
 
 import BookmarkRibbonTab from "@/components/quran/BookmarkRibbonTab";
+import MutashabihatDot from "@/components/quran/MutashabihatDot";
+import { useEngineMutashabihat } from "@/components/quran/engine/useEngineMutashabihat";
 import { QURAN_UI_COLORS } from "@/constants/Quran";
 import type { QuranThemeType } from "@/enums/quran";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
@@ -12,7 +14,7 @@ import { BOOKMARK_WASH_RADIUS, bookmarkTabPlace, bookmarkWash } from "@/utils/bo
 import { markInView } from "@/utils/engineMarkView";
 import { isZoomedIn } from "@/utils/engineZoom";
 
-export const ENGINE_BOOKMARK_LAYER = "engine-bookmark-layer";
+export const ENGINE_AYAH_MARKS = "engine-ayah-marks";
 export const ENGINE_BOOKMARK_WASH = "engine-bookmark-wash";
 export const ENGINE_MARK_LINE = "engine-mark-line";
 
@@ -39,7 +41,7 @@ const readMarkFacts = async (api: MarkApi): Promise<MarkFacts> => {
   return { marks, columnEdge: edges.length ? Math.max(...edges) : null };
 };
 
-type EngineBookmarkMarksProps = {
+type EngineAyahMarksProps = {
   viewRef: RefObject<QvpPageViewHandle | null>;
   page: number;
   loadedPage: number | null;
@@ -54,9 +56,9 @@ type EngineBookmarkMarksProps = {
   bookmarks: readonly Bookmark[];
 };
 
-// A wash in each bookmarked medallion and a ribbon tab at its line. Zoom 1
+// Bookmark washes and tabs and similar-verse dots on the medallions. Zoom 1
 // only: the engine reports zoom but not pan, and has no per-medallion fill.
-const EngineBookmarkMarks = ({
+const EngineAyahMarks = ({
   viewRef,
   page,
   loadedPage,
@@ -68,9 +70,10 @@ const EngineBookmarkMarks = ({
   dress,
   quranTheme,
   bookmarks,
-}: EngineBookmarkMarksProps) => {
+}: EngineAyahMarksProps) => {
   const markLines = useEngineDevAids((s) => s.markLines) && __DEV__;
-  const wanted = bookmarks.length > 0 || markLines;
+  const similar = useEngineMutashabihat(page);
+  const wanted = bookmarks.length > 0 || similar.size > 0 || markLines;
   const unzoomed = !isZoomedIn(zoom);
   const still = useReducedMotion();
   const [facts, setFacts] = useState<MarkFacts | null>(null);
@@ -105,7 +108,7 @@ const EngineBookmarkMarks = ({
   return (
     // Stays mounted while zoomed, faded out, so the marks return in place.
     <Animated.View
-      testID={ENGINE_BOOKMARK_LAYER}
+      testID={ENGINE_AYAH_MARKS}
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
@@ -138,6 +141,16 @@ const EngineBookmarkMarks = ({
           </Fragment>
         );
       })}
+      {facts.marks
+        .filter((m) => similar.has(`${m.surah}:${m.ayah}`))
+        .map((m) => (
+          <MutashabihatDot
+            key={`similar-${m.surah}:${m.ayah}`}
+            centreX={m.cx}
+            markTop={m.cy - m.r}
+            quranTheme={quranTheme}
+          />
+        ))}
       {markLines
         ? facts.marks.map((m) => (
             <View
@@ -164,4 +177,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default EngineBookmarkMarks;
+export default EngineAyahMarks;

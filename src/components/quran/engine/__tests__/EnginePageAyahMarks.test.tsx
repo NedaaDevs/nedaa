@@ -3,17 +3,19 @@ import type { Dress } from "@quran.ws/qvp-react-native";
 import { Animated, PixelRatio, Platform, StyleSheet } from "react-native";
 
 import { BOOKMARK_RIBBON_TAB } from "@/components/quran/BookmarkRibbonTab";
+import { MUTASHABIHAT_DOT_ID } from "@/components/quran/MutashabihatDot";
 import {
-  ENGINE_BOOKMARK_LAYER,
+  ENGINE_AYAH_MARKS,
   ENGINE_BOOKMARK_WASH,
   ENGINE_MARK_LINE,
-} from "@/components/quran/engine/EngineBookmarkMarks";
+} from "@/components/quran/engine/EngineAyahMarks";
 import EnginePage, { ENGINE_PAGE_READER } from "@/components/quran/engine/EnginePage";
 import { usePageBookmarks } from "@/components/quran/engine/usePageBookmarks";
 import { BookmarkColor, MushafVersion } from "@/enums/quran";
 import { EngineScheme, PageTone } from "@/enums/quranReader";
 import * as engineAtlas from "@/services/quran-engine/engineAtlas";
 import { useEngineDevAids } from "@/stores/engineDevAids";
+import { useQuranStore } from "@/stores/quran";
 import { useBookmarkStore } from "@/stores/quranBookmarks";
 import { qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
 import { renderWithTheme } from "@/test-helpers/theme";
@@ -32,6 +34,10 @@ let mockStill = false;
 jest.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: () => mockStill }));
 let mockData = { dataVersion: null as string | null };
 const mockListeners = new Set<() => void>();
+const mockSimilar = jest.fn(async (_ayahs: unknown): Promise<Set<string>> => new Set());
+jest.mock("@/services/quran-content-db", () => ({
+  QuranContentDB: { getMutashabihatKeysForAyahs: (ayahs: unknown) => mockSimilar(ayahs) },
+}));
 jest.mock("@/services/quran-engine/engineData", () => ({
   EngineData: {
     lettersUri: () => undefined,
@@ -104,6 +110,8 @@ beforeEach(() => {
   useEngineDevAids.setState({ markLines: false });
   mockStill = false;
   mockData = { dataVersion: null };
+  mockSimilar.mockReset().mockResolvedValue(new Set());
+  useQuranStore.setState({ showMutashabihatMarkers: false });
 });
 
 const reader = (page: number) => screen.getAllByTestId(ENGINE_PAGE_READER)[page];
@@ -242,14 +250,14 @@ describe("EnginePage bookmarks", () => {
     useBookmarkStore.getState().setBookmark(3, 5, 50, BookmarkColor.GARNET);
     await renderWithTheme(enginePage(50));
     await screen.findByTestId(BOOKMARK_RIBBON_TAB);
-    expect(screen.getByTestId(ENGINE_BOOKMARK_LAYER)).toHaveProp("pointerEvents", "none");
+    expect(screen.getByTestId(ENGINE_AYAH_MARKS)).toHaveProp("pointerEvents", "none");
   });
 
   it("hides the marks from screen readers", async () => {
     useBookmarkStore.getState().setBookmark(3, 5, 50, BookmarkColor.GARNET);
     await renderWithTheme(enginePage(50));
     await screen.findByTestId(BOOKMARK_RIBBON_TAB);
-    const layer = screen.getByTestId(ENGINE_BOOKMARK_LAYER);
+    const layer = screen.getByTestId(ENGINE_AYAH_MARKS);
     expect(layer).toHaveProp("accessibilityElementsHidden", true);
     expect(layer).toHaveProp("importantForAccessibility", "no-hide-descendants");
   });
@@ -259,6 +267,46 @@ describe("EnginePage bookmarks", () => {
     await renderWithTheme(enginePage(50));
     await waitFor(() => expect(screen.getAllByTestId(ENGINE_MARK_LINE)).toHaveLength(3));
     expect(screen.getAllByTestId(ENGINE_MARK_LINE)[0]).toHaveStyle({ top: viewY(200) - 0.5 });
+  });
+});
+
+describe("EnginePage similar-verse dots", () => {
+  it("draws none and asks nothing while the setting is off", async () => {
+    mockSimilar.mockResolvedValue(new Set(["3:6"]));
+    await renderWithTheme(enginePage(50));
+    await waitFor(() => expect(qvpApi.divisions).toHaveBeenCalled());
+    expect(mockSimilar).not.toHaveBeenCalled();
+    expect(screen.queryByTestId(MUTASHABIHAT_DOT_ID)).toBeNull();
+  });
+
+  it("dots each similar ayah 5 pt above its medallion", async () => {
+    useQuranStore.setState({ showMutashabihatMarkers: true });
+    mockSimilar.mockResolvedValue(new Set(["3:6"]));
+    await renderWithTheme(enginePage(50));
+
+    const dot = StyleSheet.flatten((await screen.findByTestId(MUTASHABIHAT_DOT_ID)).props.style);
+    expect(screen.getAllByTestId(MUTASHABIHAT_DOT_ID)).toHaveLength(1);
+    expect(dot.left).toBeCloseTo(FIT.fitX + FIT.fitScale * 40 - 2.5);
+    expect(dot.top).toBeCloseTo(viewY(260) - 9 - 5);
+    expect(dot).toMatchObject({ width: 5, height: 5 });
+    const asked = mockSimilar.mock.calls[0][0];
+    expect(asked).toEqual(engineAtlas.getEnginePageIndex()?.ayahsOn(50));
+  });
+
+  it("asks each page of a spread for its own ayahs", async () => {
+    useQuranStore.setState({ showMutashabihatMarkers: true });
+    mockSimilar.mockImplementation(async (ayahs) =>
+      Array.isArray(ayahs) && ayahs.some((a) => a.ayah === 12) ? new Set(["3:12"]) : new Set()
+    );
+    await renderWithTheme(
+      <>
+        {enginePage(50)}
+        {enginePage(51)}
+      </>
+    );
+
+    await waitFor(() => expect(within(reader(1)).getByTestId(MUTASHABIHAT_DOT_ID)).toBeTruthy());
+    expect(within(reader(0)).queryByTestId(MUTASHABIHAT_DOT_ID)).toBeNull();
   });
 });
 
