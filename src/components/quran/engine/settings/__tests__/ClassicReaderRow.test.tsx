@@ -15,6 +15,10 @@ jest.mock("@/services/quran-engine/engineSupport", () => ({
   canRunEngine: () => mockCanRun.value,
 }));
 
+// The major this phone started on; null when the record is missing.
+const mockStart: { major: number | null } = { major: 2 };
+jest.mock("@/services/firstVersion", () => ({ getStartMajor: () => mockStart.major }));
+
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
 
@@ -28,6 +32,7 @@ const OldSheetSection = ({ onClose = jest.fn() }: { onClose?: () => void }) => (
 
 beforeEach(() => {
   mockCanRun.value = true;
+  mockStart.major = 2;
   useQuranStore.setState({ versionDownloads: {}, currentVersion: MushafVersion.V1 });
 });
 
@@ -82,5 +87,25 @@ describe("ClassicReaderRow", () => {
       </>
     );
     expect(screen.queryByRole("switch")).toBeNull();
+  });
+
+  it.each([
+    ["started on 2", 2, true],
+    ["started on 3", 3, false],
+    ["has no known start", null, true],
+  ])("in the new reader, someone who %s is offered Classic: %s", async (_, major, offered) => {
+    mockStart.major = major;
+    useQuranReaderStore.setState({ engineEnabled: true });
+    await renderWithTheme(<ClassicReaderRow onClose={jest.fn()} />);
+    const row = screen.queryByRole("switch", { name: new RegExp(label()) });
+    expect(row !== null).toBe(offered);
+  });
+
+  it("keeps the way back for someone who started on 3 and reads in Classic", async () => {
+    mockStart.major = 3;
+    useQuranReaderStore.setState({ engineEnabled: false });
+    await renderWithTheme(<OldSheetSection />);
+    await fireEvent(screen.getByRole("switch", { name: label() }), "valueChange", false);
+    expect(engineOn()).toBe(true);
   });
 });
