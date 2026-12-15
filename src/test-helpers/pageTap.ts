@@ -163,6 +163,10 @@ export const fireTouchDown = (id: string, at: number) =>
 export const fireTouchLift = (id: string, at: number) =>
   fireEvent(screen.getByTestId(id), "touchEnd", touch(0, 0, at));
 
+/** That finger's touch cancelled, stamped `at`, outside any act. */
+export const fireTouchCancel = (id: string, at: number) =>
+  fireEvent(screen.getByTestId(id), "touchCancel", touch(0, 0, at));
+
 /** A finger on the page body as RN reports it: down, an optional slide, up. */
 export const touchTap = (
   id: string,
@@ -186,8 +190,13 @@ export const gestureConfig = (id: string) => hookGesture(id).config;
 // A finger's lift on the page body this long after its touch down.
 const LIFT_AFTER_MS = 100;
 
-/** Which of a margin lift's two reports JS handles first. */
-export const LIFT_ORDER = { TOUCH_FIRST: "touch first", GESTURE_FIRST: "gesture first" } as const;
+/** Which of a margin lift's two reports JS handles first; Android cancels
+ *  RN's touch as the tap activates. */
+export const LIFT_ORDER = {
+  TOUCH_FIRST: "touch first",
+  GESTURE_FIRST: "gesture first",
+  TOUCH_CANCEL: "touch cancel",
+} as const;
 export type LiftOrder = (typeof LIFT_ORDER)[keyof typeof LIFT_ORDER];
 
 /** A margin tap told in two halves, outside any act: RN's stamped touch and
@@ -229,8 +238,9 @@ export const marginTouch = (
       send(State.BEGAN, State.UNDETERMINED);
     },
     lift: (order: LiftOrder = LIFT_ORDER.TOUCH_FIRST) => {
-      if (order === LIFT_ORDER.GESTURE_FIRST) tapped();
-      fireTouchLift(id, upAt);
+      if (order !== LIFT_ORDER.TOUCH_FIRST) tapped();
+      if (order === LIFT_ORDER.TOUCH_CANCEL) fireTouchCancel(id, upAt);
+      else fireTouchLift(id, upAt);
       if (order === LIFT_ORDER.TOUCH_FIRST) tapped();
     },
   };

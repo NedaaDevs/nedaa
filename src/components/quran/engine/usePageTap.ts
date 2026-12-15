@@ -27,8 +27,10 @@ export const usePageTap = (page: number, part: PageTapPart, onTap?: PageTapHandl
     stamps.current = {};
     onTap?.(downAt !== undefined && upAt !== undefined ? { downAt, upAt } : undefined);
   };
+  // RN counts every finger on the screen, so another one held elsewhere
+  // does not stop this lift; the gesture voids a second finger here.
   const lift = ({ nativeEvent: e }: GestureResponderEvent) => {
-    if (e.touches.length > 0 || stamps.current.downAt === undefined) return;
+    if (stamps.current.downAt === undefined) return;
     stamps.current.upAt = e.timestamp;
     if (waiting.current) tell();
   };
@@ -50,13 +52,16 @@ export const usePageTap = (page: number, part: PageTapPart, onTap?: PageTapHandl
     },
     onFinalize: () => {
       fingers.current = 0;
+      // A touch that ends untold leaves no stamps for the next one.
+      if (!waiting.current) stamps.current = {};
     },
   });
   const touches = {
+    // A start with another finger down brings no stamps, so the tap goes
+    // by the bars' arrival; no earlier touch's stamps are left over.
     onTouchStart: ({ nativeEvent: e }: GestureResponderEvent) => {
-      if (e.touches.length > 1) return;
       waiting.current = false;
-      stamps.current = { downAt: e.timestamp };
+      stamps.current = e.touches.length > 1 ? {} : { downAt: e.timestamp };
     },
     onTouchEnd: lift,
     onTouchCancel: lift,

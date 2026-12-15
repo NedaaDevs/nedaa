@@ -45,7 +45,8 @@ export const createTapGate = (clock: () => number = Date.now): TapGate => {
     admit: () => {
       const at = clock();
       // A double tap fits the page, and its second tap undoes the first's
-      // toggle. A second tap aimed at bars the first showed keeps them up.
+      // toggle. The gate admits a second tap aimed at bars the first showed;
+      // FullChrome keeps them up.
       if (at - last.at < DOUBLE_TAP_WINDOW_MS) {
         const undo = last.toggled;
         last = NO_TAP;
