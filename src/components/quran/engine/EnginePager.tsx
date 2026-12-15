@@ -1,5 +1,5 @@
 import type { Dress, DressInfo, PageInfo } from "@quran.ws/qvp-react-native";
-import { use, useCallback, useState } from "react";
+import { memo, use, useCallback, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -268,4 +268,5 @@ const styles = StyleSheet.create({
   largeScrolling: { paddingTop: SPREAD_TOP_PAD },
 });
 
-export default EnginePager;
+// Same props, as while only the bars change, redraw no page.
+export default memo(EnginePager);

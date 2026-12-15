@@ -25,6 +25,7 @@ import { TrayItem } from "@/enums/quranReader";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useScreenLive } from "@/hooks/useScreenLive";
 import { useScreenReader } from "@/hooks/useScreenReader";
+import { useSteady } from "@/hooks/useSteady";
 import { useToastFloorStore } from "@/stores/toastFloor";
 import { clearOf } from "@/utils/hexAlpha";
 import {
@@ -200,13 +201,14 @@ const FullChrome = ({
 
   // A down within BARS_ARRIVAL_MS of the showing lift keeps the bars up, a
   // double tap's second too; a slower double tap leaves them as they were.
-  const onTap: PageTapHandler = (touch) => {
+  // Steady, so the pages it is handed to do not redraw with the bars.
+  const onTap: PageTapHandler = useSteady((touch) => {
     if (screenReader || !gate.admit()) return;
     if (!tapShown) {
       arrival.start(touch?.upAt);
       setTapShown(true);
     } else if (!arrival.meantForBars(touch?.downAt)) hideBars();
-  };
+  });
 
   // An action that opens its own screen puts the bars away first. Listen
   // and Hide ayahs change the tray itself, so the bars stay a full wait.

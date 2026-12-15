@@ -43,6 +43,7 @@ import { useReaderView } from "@/hooks/useReaderView";
 import { useAutoScrollAwake } from "@/hooks/useAutoScrollAwake";
 import { useRecitation } from "@/hooks/useRecitation";
 import { useRecitationFollow } from "@/hooks/useRecitationFollow";
+import { useSteady } from "@/hooks/useSteady";
 import { useQuranStore } from "@/stores/quran";
 import { useScreenReader } from "@/hooks/useScreenReader";
 import { deriveAutoScrollPace, useQuranReaderStore } from "@/stores/quranReader";
@@ -384,11 +385,12 @@ const EngineReaderBody = ({
     turnPast(next);
     land(next);
   };
-  // The ayah sheet's Go to lands at its page's top, the page in view too.
-  const sheetGoTo = (to: number) => {
+  // The ayah sheet's Go to lands at its page's top, the page in view too;
+  // steady, so the pages it is handed to do not redraw with the body.
+  const sheetGoTo = useSteady((to: number) => {
     landAtTop();
     readerTurn(to);
-  };
+  });
   const goBack = (to: number) => {
     setBackTo(null);
     landAtTop();

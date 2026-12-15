@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, userEvent, waitFor, within } from "@testing-library/react-native";
+import * as EnginePageModule from "@/components/quran/engine/EnginePage";
 import type { ReactElement } from "react";
 import { AccessibilityInfo, StyleSheet, Text } from "react-native";
 import { State } from "react-native-gesture-handler";
@@ -108,17 +109,21 @@ jest.mock("@/components/quran/engine/sheet/showPressSheet", () => {
   };
 });
 jest.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: () => mockReduceMotion }));
+// The column's movement and live offset, as the list reports them.
+let mockMoving: { set: (next: boolean) => void };
+let mockLive: { offset: { set: (offset: number) => void }; start: number };
 jest.mock("@/hooks/useAutoScroll", () => {
   const { useSharedValue } = jest.requireActual("@/test-helpers/reanimatedMock");
   return {
     useAutoScroll: (params: { initialOffset: number }) => {
       mockAutoScroll(params);
       const liveOffset = useSharedValue(params.initialOffset);
+      mockLive = { offset: liveOffset, start: params.initialOffset };
       return {
         jumpTo: mockJumpTo,
         liveOffset,
         layoutH: useSharedValue(0),
-        interacting: useSharedValue(false),
+        interacting: (mockMoving = useSharedValue(false)),
       };
     },
   };
@@ -476,6 +481,32 @@ describe("EngineReader", () => {
   };
   const barsShown = () => screen.queryByTestId(FULL_CHROME_PART.TOP_BAR) !== null;
 
+  // Each page drawn since `from`, by its number.
+  const drawnSince = (draws: jest.SpyInstance, from: number) =>
+    draws.mock.calls.slice(from).map(([props]) => (props as { page: number }).page);
+
+  it("draws no page as the bars show and hide, and on a turn only the pages that change", async () => {
+    const draws = jest.spyOn(EnginePageModule, "default");
+    await openChrome();
+    let from = draws.mock.calls.length;
+    await tapPage();
+    await tapPage();
+    expect(drawnSince(draws, from)).toEqual([]);
+
+    from = draws.mock.calls.length;
+    const current = screen
+      .getAllByTestId("qvp-page-view", { includeHiddenElements: true })
+      .find((view) => view.props.onSwipe);
+    await act(() => current?.props.onSwipe({ pages: 1 }));
+    await screen.rerender(chromeReaderAt(8, MushafVersion.V4));
+    const turned = drawnSince(draws, from);
+    // 7 and 8 trade places once each; 9 mounts; 6 leaves.
+    expect(turned.filter((page) => page === 7)).toHaveLength(1);
+    expect(turned.filter((page) => page === 8)).toHaveLength(1);
+    expect(new Set(turned)).toEqual(new Set([7, 8, 9]));
+    draws.mockRestore();
+  });
+
   it.each(Object.values(ReaderView))(
     "shows the auto-scroll choices only in Continuous in %s",
     async (view) => {
@@ -677,6 +708,27 @@ describe("EngineReader", () => {
       expect(mockAutoScroll).toHaveBeenLastCalledWith(
         expect.objectContaining({ playing: gliding })
       );
+
+    it("draws no page as the column starts and stops moving or the bars show, and on a turn only the pages that change", async () => {
+      const draws = jest.spyOn(EnginePageModule, "default");
+      await openContinuous();
+      let from = draws.mock.calls.length;
+      await act(async () => mockMoving.set(true));
+      await act(async () => mockMoving.set(false));
+      await showBars();
+      await layOutBars();
+      expect(drawnSince(draws, from)).toEqual([]);
+
+      from = draws.mock.calls.length;
+      // One page further down the column, as the list reports it.
+      await act(async () => mockLive.offset.set((mockLive.start / 6) * 7));
+      await screen.rerender(chromeReaderAt(8, MushafVersion.V4));
+      const turned = drawnSince(draws, from);
+      expect(turned.filter((page) => page === 7)).toHaveLength(1);
+      expect(turned.filter((page) => page === 8)).toHaveLength(1);
+      expect(new Set(turned)).toEqual(new Set([7, 8, 9]));
+      draws.mockRestore();
+    });
 
     it.each(PARTS)("keeps the bars up for a touch begun while they arrive (%s)", async (part) => {
       await openContinuous();
