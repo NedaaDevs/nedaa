@@ -4,7 +4,7 @@ import { GestureDetector, useCompetingGestures, usePanGesture } from "react-nati
 
 import { pageTapId, usePageTap } from "@/components/quran/engine/usePageTap";
 import { swipePages } from "@/utils/engineSwipe";
-import { PAGE_TAP_PART, TAP_MAX_MOVE_PT } from "@/utils/readerGestures";
+import { PAGE_TAP_PART, TAP_MAX_MOVE_PT, type PageTapHandler } from "@/utils/readerGestures";
 
 type MarginPart = typeof PAGE_TAP_PART.HEAD | typeof PAGE_TAP_PART.FOOT;
 
@@ -14,7 +14,7 @@ export const marginSwipeId = (page: number, part: MarginPart) =>
 type EnginePageMarginTapProps = {
   page: number;
   part: MarginPart;
-  onTap?: () => void;
+  onTap?: PageTapHandler;
   /** Turns by pages in reading order, on the engine's stated swipe rule. */
   onSwipe?: (pages: number) => void;
   /** A zoomed page keeps its drags for panning. */
@@ -32,7 +32,7 @@ const EnginePageMarginTap = ({
   zoomed = false,
   children,
 }: EnginePageMarginTapProps) => {
-  const tap = usePageTap(page, part, onTap);
+  const { gesture: tap, touches } = usePageTap(page, part, onTap);
   const swipe = usePanGesture({
     testID: marginSwipeId(page, part),
     enabled: onSwipe !== undefined && !zoomed,
@@ -52,7 +52,7 @@ const EnginePageMarginTap = ({
   const gesture = useCompetingGestures(swipe, tap);
   return (
     <GestureDetector gesture={gesture}>
-      <View testID={pageTapId(page, part)} accessible={false} focusable={false}>
+      <View testID={pageTapId(page, part)} accessible={false} focusable={false} {...touches}>
         {children}
       </View>
     </GestureDetector>

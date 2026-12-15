@@ -1,7 +1,7 @@
 import { View } from "react-native";
 
 import EnginePageMarginTap from "@/components/quran/engine/EnginePageMarginTap";
-import { PAGE_TAP_PART } from "@/utils/readerGestures";
+import { PAGE_TAP_PART, type PageTapHandler } from "@/utils/readerGestures";
 import PageHeader from "@/components/quran/PageHeader";
 import type { MushafVersion, QuranThemeType } from "@/enums/quran";
 import { PageHeadForm } from "@/enums/quranReader";
@@ -15,7 +15,7 @@ type EnginePageRunningHeadProps = {
   quranTheme: QuranThemeType;
   // The width of the page's place on the screen.
   width: number;
-  onTap?: () => void;
+  onTap?: PageTapHandler;
   onSwipe?: (pages: number) => void;
   zoomed?: boolean;
 };

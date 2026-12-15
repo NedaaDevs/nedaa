@@ -53,10 +53,13 @@ import { DECORATION, NONE, engineHit, qvpApi, resetQvpApi } from "@/test-helpers
 import {
   fireTouchDown,
   fireTouchLift,
+  LIFT_ORDER,
+  marginTouch,
   splitTapPagePart,
   tapPagePart,
   TOUCH_AT,
   touchTap,
+  type LiftOrder,
 } from "@/test-helpers/pageTap";
 import { fireBarsLayout, layOutBars } from "@/test-helpers/readerBars";
 import { renderWithTheme, type TestTheme } from "@/test-helpers/theme";
@@ -64,6 +67,7 @@ import config from "../../../../../tamagui.config";
 import {
   CHROME_HIDE_AFTER_MS,
   DOUBLE_TAP_GAP_MS,
+  TAP_MAX_MS,
   PAGE_TAP_PART,
   TAP_SETTLE_MS,
   type PageTapPart,
@@ -407,19 +411,27 @@ describe("EngineReader", () => {
   };
   const barsShown = () => screen.queryByTestId(FULL_CHROME_PART.TOP_BAR) !== null;
 
-  // Both lifts of a double tap; the engine fits the page on its own.
+  // A double tap's two touches; the engine fits the page on its own. The
+  // second goes down `gapMs` after the first lift, by stamp and clock alike.
   // Bars the first tap shows are laid out before the second lands.
-  const doubleTapPage = async () => {
+  const doubleTapPage = async (gapMs: number) => {
     const first = Date.now();
-    await tapPage();
+    await touchTap(pageTapId(7, PAGE_TAP_PART.BODY), { at: TOUCH_AT });
     if (barsShown()) await layOutBars();
-    jest.mocked(Date.now).mockReturnValue(first + DOUBLE_TAP_GAP_MS);
-    await tapPage();
+    jest.mocked(Date.now).mockReturnValue(first + gapMs);
+    await touchTap(pageTapId(7, PAGE_TAP_PART.BODY), { at: TOUCH_AT + gapMs });
   };
 
-  it.each([true, false])(
-    "leaves the bars as they were on a double tap that fits the page (shown: %s)",
-    async (shown) => {
+  // A second down within BARS_ARRIVAL_MS of the lift that showed the bars
+  // keeps them up; a slower double tap leaves them as they were.
+  it.each([
+    [false, 150, true],
+    [true, 150, true],
+    [false, 250, false],
+    [true, 250, true],
+  ])(
+    "on a double tap that fits the page, bars shown %s, second down %i ms on: shown %s",
+    async (shown, gapMs, after) => {
       await openChrome();
       if (shown) {
         await tapPage();
@@ -427,10 +439,11 @@ describe("EngineReader", () => {
         jest.mocked(Date.now).mockReturnValue(TAP_SETTLE_MS + 10_000);
       }
       expect(barsShown()).toBe(shown);
+      expect(gapMs).toBeLessThan(DOUBLE_TAP_GAP_MS + TAP_MAX_MS);
 
-      await doubleTapPage();
+      await doubleTapPage(gapMs);
 
-      expect(barsShown()).toBe(shown);
+      expect(barsShown()).toBe(after);
     }
   );
 
@@ -492,6 +505,40 @@ describe("EngineReader", () => {
       expect(barsShown()).toBe(true);
     }
   );
+
+  // A margin's touch goes by RN's stamps too: its tap gesture carries none.
+  describe.each([PAGE_TAP_PART.HEAD, PAGE_TAP_PART.FOOT])("a second touch on the %s", (part) => {
+    const LIFTS = Object.values(LIFT_ORDER);
+    it.each(Object.values(BATCH).flatMap((batch) => LIFTS.map((lift) => [batch, lift])))(
+      "keeps the bars up for a down 80 ms after the showing lift (%s, %s)",
+      async (batch, lift) => {
+        await openChrome();
+        await showBars();
+        const touch = marginTouch(7, part, TOUCH_AT + 80);
+        jest.mocked(Date.now).mockReturnValue(TAP_SETTLE_MS + 80);
+        await act(async () => {
+          if (batch === BATCH.LAYOUT_FIRST) fireBarsLayout();
+          touch.down();
+          if (batch === BATCH.TOUCH_FIRST) fireBarsLayout();
+          touch.lift(lift as LiftOrder);
+        });
+        expect(barsShown()).toBe(true);
+      }
+    );
+
+    it.each(LIFTS)("hides the bars for a down 250 ms after the showing lift (%s)", async (lift) => {
+      await openChrome();
+      await showBars();
+      const touch = marginTouch(7, part, TOUCH_AT + 250);
+      jest.mocked(Date.now).mockReturnValue(TAP_SETTLE_MS + 250);
+      await act(async () => {
+        fireBarsLayout();
+        touch.down();
+        touch.lift(lift);
+      });
+      expect(barsShown()).toBe(false);
+    });
+  });
 
   // The tester's second taps, handled before the bars' layout or bound.
   it.each([198, 232, 250])(
@@ -891,6 +938,32 @@ describe("EngineReader", () => {
       expect(screen.getByTestId(HIDE_AYAHS_BAR)).toBeOnTheScreen();
       expect(screen.queryByTestId(TRAY_PART.SLIDER)).toBeNull();
       expect(screen.getByRole("button", { name: hideName() })).toBeSelected();
+    });
+
+    // Only a margin shows the bars here; the reveal goes by the stamps.
+    it.each([
+      [80, 0],
+      [250, 1],
+    ])("on a body touch %i ms after a margin showed the bars, hides from %i", async (ms, from) => {
+      await startHiding();
+      await waitFor(() => expect(mask()).toMatchObject({ from: 0 }));
+      jest.mocked(Date.now).mockReturnValue(TAP_SETTLE_MS + 10_000);
+      await tapOn(PAGE_TAP_PART.HEAD);
+      expect(barsShown()).toBe(false);
+      const shownAt = 9_000_000;
+      jest.mocked(Date.now).mockReturnValue(TAP_SETTLE_MS + 20_000);
+      const touch = marginTouch(7, PAGE_TAP_PART.HEAD, shownAt - 50, shownAt);
+      await act(async () => {
+        touch.down();
+        touch.lift();
+      });
+      expect(barsShown()).toBe(true);
+      await act(async () => fireBarsLayout());
+
+      await touchTap(body, { at: shownAt + ms, heldMs: 50 });
+
+      expect(mask()).toMatchObject({ from });
+      expect(barsShown()).toBe(true);
     });
 
     it("shows the next word on a tap on the hidden page, and keeps the bars", async () => {

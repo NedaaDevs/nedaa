@@ -1,8 +1,7 @@
-import { use, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type { GestureResponderEvent } from "react-native";
 import { useTapGesture } from "react-native-gesture-handler";
 
-import { BarsArrivingContext } from "@/components/quran/engine/chrome/barsArriving";
 import {
   createTouchTap,
   TAP_MAX_MOVE_PT,
@@ -16,52 +15,76 @@ export const pageTapId = (page: number, part: PageTapPart) => `engine-page-tap-$
 
 // A short, still touch of one finger, told on the lift: no wait for a double
 // tap. The tap takes any number of fingers, so a second one voids it here.
-export const usePageTap = (page: number, part: PageTapPart, onTap?: () => void) => {
+// RNGH's events carry no stamps, so RN's touches on the view bring them; the
+// tap is told once both the gesture and the lift are in, in either order.
+export const usePageTap = (page: number, part: PageTapPart, onTap?: PageTapHandler) => {
   const fingers = useRef(0);
-  // A touch that went down while bars arrive was meant for them. RNGH's
-  // events carry no stamp, so the bars' layout or bound answers.
-  const arriving = use(BarsArrivingContext);
-  const downArriving = useRef(false);
-  return useTapGesture({
+  const stamps = useRef<{ downAt?: number; upAt?: number }>({});
+  const waiting = useRef(false);
+  const tell = () => {
+    waiting.current = false;
+    const { downAt, upAt } = stamps.current;
+    stamps.current = {};
+    onTap?.(downAt !== undefined && upAt !== undefined ? { downAt, upAt } : undefined);
+  };
+  const lift = ({ nativeEvent: e }: GestureResponderEvent) => {
+    if (e.touches.length > 0 || stamps.current.downAt === undefined) return;
+    stamps.current.upAt = e.timestamp;
+    if (waiting.current) tell();
+  };
+  const gesture = useTapGesture({
     testID: pageTapId(page, part),
     enabled: onTap !== undefined,
     maxDuration: TAP_MAX_MS,
     maxDistance: TAP_MAX_MOVE_PT,
     runOnJS: true,
     onTouchesDown: (e) => {
-      if (fingers.current === 0) downArriving.current = arriving();
       fingers.current = Math.max(fingers.current, e.numberOfTouches);
     },
     onActivate: () => {
-      if (fingers.current <= 1 && !downArriving.current) onTap?.();
+      if (fingers.current > 1) return;
+      // A touch RN saw go down waits for its lift's stamp.
+      const { downAt, upAt } = stamps.current;
+      if (downAt !== undefined && upAt === undefined) waiting.current = true;
+      else tell();
     },
     onFinalize: () => {
       fingers.current = 0;
-      downArriving.current = false;
     },
   });
+  const touches = {
+    onTouchStart: ({ nativeEvent: e }: GestureResponderEvent) => {
+      if (e.touches.length > 1) return;
+      waiting.current = false;
+      stamps.current = { downAt: e.timestamp };
+    },
+    onTouchEnd: lift,
+    onTouchCancel: lift,
+  };
+  return { gesture, touches };
 };
 
 // The body's tap, read from RN's raw touches: QvpKit's own recognizers beat
 // any gesture handler over the engine view, but never RN's touch events.
-// The tap carries its touch's stamps; `onDown` hears each first finger's.
-export const usePageBodyTap = (onTap?: PageTapHandler, onDown?: (at: number) => void) => {
+// The tap carries its touch's stamps; `downAt` reads the last first finger's.
+export const usePageBodyTap = (onTap?: PageTapHandler) => {
   const [judge] = useState(createTouchTap);
-  const downAt = useRef(0);
-  if (!onTap) return {};
+  const downAt = useRef<number | undefined>(undefined);
+  const lastDownAt = () => downAt.current;
+  if (!onTap) return { touches: {}, lastDownAt };
   return {
-    onTouchStart: ({ nativeEvent: e }: GestureResponderEvent) => {
-      if (e.touches.length <= 1) {
-        downAt.current = e.timestamp;
-        onDown?.(e.timestamp);
-      }
-      judge.down(e.pageX, e.pageY, e.touches.length, e.timestamp);
+    lastDownAt,
+    touches: {
+      onTouchStart: ({ nativeEvent: e }: GestureResponderEvent) => {
+        if (e.touches.length <= 1) downAt.current = e.timestamp;
+        judge.down(e.pageX, e.pageY, e.touches.length, e.timestamp);
+      },
+      onTouchMove: ({ nativeEvent: e }: GestureResponderEvent) => judge.move(e.pageX, e.pageY),
+      onTouchEnd: ({ nativeEvent: e }: GestureResponderEvent) => {
+        if (judge.up(e.pageX, e.pageY, e.touches.length, e.timestamp))
+          onTap({ downAt: downAt.current ?? 0, upAt: e.timestamp });
+      },
+      onTouchCancel: judge.cancel,
     },
-    onTouchMove: ({ nativeEvent: e }: GestureResponderEvent) => judge.move(e.pageX, e.pageY),
-    onTouchEnd: ({ nativeEvent: e }: GestureResponderEvent) => {
-      if (judge.up(e.pageX, e.pageY, e.touches.length, e.timestamp))
-        onTap({ downAt: downAt.current, upAt: e.timestamp });
-    },
-    onTouchCancel: judge.cancel,
   };
 };

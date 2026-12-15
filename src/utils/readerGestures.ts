@@ -44,8 +44,8 @@ export const createTapGate = (clock: () => number = Date.now): TapGate => {
     },
     admit: () => {
       const at = clock();
-      // A double tap resets the zoom and leaves the bars as they were: its
-      // second tap undoes whatever its first one did.
+      // A double tap fits the page, and its second tap undoes the first's
+      // toggle. A second tap aimed at bars the first showed keeps them up.
       if (at - last.at < DOUBLE_TAP_WINDOW_MS) {
         const undo = last.toggled;
         last = NO_TAP;

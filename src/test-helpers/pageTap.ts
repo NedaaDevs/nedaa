@@ -186,16 +186,19 @@ export const gestureConfig = (id: string) => hookGesture(id).config;
 // A finger's lift on the page body this long after its touch down.
 const LIFT_AFTER_MS = 100;
 
-/** A tap on a part told in two halves, so a test can act between them; a
- *  body touch goes down stamped `at`. */
-export const splitTapPagePart = (page: number, part: PageTapPart, at = nextTouchAt()) => {
+/** Which of a margin lift's two reports JS handles first. */
+export const LIFT_ORDER = { TOUCH_FIRST: "touch first", GESTURE_FIRST: "gesture first" } as const;
+export type LiftOrder = (typeof LIFT_ORDER)[keyof typeof LIFT_ORDER];
+
+/** A margin tap told in two halves, outside any act: RN's stamped touch and
+ *  the gesture handler's tap, which carries no stamp, report each half. */
+export const marginTouch = (
+  page: number,
+  part: PageTapPart,
+  at: number,
+  upAt = at + LIFT_AFTER_MS
+) => {
   const id = pageTapId(page, part);
-  if (part === PAGE_TAP_PART.BODY) {
-    return {
-      down: () => act(() => fireTouchDown(id, at)),
-      lift: () => act(() => fireTouchLift(id, at + LIFT_AFTER_MS)),
-    };
-  }
   const handlerData = { x: 0, y: 0, absoluteX: 0, absoluteY: 0, numberOfPointers: 1 };
   const send = (state: State, oldState: State) => {
     const gesture = hookGesture(id);
@@ -206,25 +209,43 @@ export const splitTapPagePart = (page: number, part: PageTapPart, at = nextTouch
       handlerData,
     });
   };
-  return {
-    down: () =>
-      act(() => {
-        const gesture = hookGesture(id);
-        gesture.detectorCallbacks.jsEventHandler?.({
-          handlerTag: gesture.handlerTag,
-          numberOfTouches: 1,
-          state: State.BEGAN,
-          eventType: TOUCHES_DOWN,
-          allTouches: [],
-          changedTouches: [],
-          pointerType: PointerType.TOUCH,
-        });
-        send(State.BEGAN, State.UNDETERMINED);
-      }),
-    lift: () =>
-      act(() => {
-        send(State.ACTIVE, State.BEGAN);
-        send(State.END, State.ACTIVE);
-      }),
+  const tapped = () => {
+    send(State.ACTIVE, State.BEGAN);
+    send(State.END, State.ACTIVE);
   };
+  return {
+    down: () => {
+      fireTouchDown(id, at);
+      const gesture = hookGesture(id);
+      gesture.detectorCallbacks.jsEventHandler?.({
+        handlerTag: gesture.handlerTag,
+        numberOfTouches: 1,
+        state: State.BEGAN,
+        eventType: TOUCHES_DOWN,
+        allTouches: [],
+        changedTouches: [],
+        pointerType: PointerType.TOUCH,
+      });
+      send(State.BEGAN, State.UNDETERMINED);
+    },
+    lift: (order: LiftOrder = LIFT_ORDER.TOUCH_FIRST) => {
+      if (order === LIFT_ORDER.GESTURE_FIRST) tapped();
+      fireTouchLift(id, upAt);
+      if (order === LIFT_ORDER.TOUCH_FIRST) tapped();
+    },
+  };
+};
+
+/** A tap on a part told in two halves, so a test can act between them; the
+ *  touch goes down stamped `at`. */
+export const splitTapPagePart = (page: number, part: PageTapPart, at = nextTouchAt()) => {
+  const id = pageTapId(page, part);
+  if (part === PAGE_TAP_PART.BODY) {
+    return {
+      down: () => act(() => fireTouchDown(id, at)),
+      lift: () => act(() => fireTouchLift(id, at + LIFT_AFTER_MS)),
+    };
+  }
+  const touch = marginTouch(page, part, at);
+  return { down: () => act(touch.down), lift: () => act(() => touch.lift()) };
 };
