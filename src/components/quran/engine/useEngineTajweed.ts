@@ -89,7 +89,7 @@ export const useEngineTajweed = ({
     () => current && tajweedStyles(current, tajweedPaletteFor({ tone, scheme })),
     [current, tone, scheme]
   );
-  // Whether rule colours are drawn on this page.
-  const drawn = Array.isArray(styles);
+  // Whether at least one rule colour is drawn on this page.
+  const drawn = Boolean(styles?.length);
   return { lettersUri, styles, drawn };
 };

@@ -18,7 +18,8 @@ import {
   ENGINE_MARK_LINE,
 } from "@/components/quran/engine/EngineAyahMarks";
 import EnginePage, { ENGINE_PAGE_READER } from "@/components/quran/engine/EnginePage";
-import { MUTASHABIHAT_DOT } from "@/constants/Quran";
+import { MUTASHABIHAT_DOT, QURAN_THEME_COLORS } from "@/constants/Quran";
+import { TAJWEED_BODY_PART, TAJWEED_FAMILY, type TajweedEntry } from "@/constants/tajweedFamilies";
 import { MADINAH_KABIR_CROWN } from "@/utils/engineDress";
 import { pageBookmarksLabel, usePageBookmarks } from "@/components/quran/engine/usePageBookmarks";
 import { pageTapId } from "@/components/quran/engine/usePageTap";
@@ -33,7 +34,7 @@ import { useBookmarkStore, type Bookmark } from "@/stores/quranBookmarks";
 import { touchTap } from "@/test-helpers/pageTap";
 import { qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
 import { renderWithTheme } from "@/test-helpers/theme";
-import { engineThemeFor } from "@/utils/engineTheme";
+import { engineThemeFor, legacyThemeFor } from "@/utils/engineTheme";
 import { PAGE_TAP_PART } from "@/utils/readerGestures";
 
 jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers/qvpMock"));
@@ -62,6 +63,7 @@ jest.mock("@/utils/appLogger", () => ({
 }));
 let mockHasTajweed = false;
 let mockLettersUri: string | undefined;
+let mockEntries: TajweedEntry[] = [];
 const mockSimilar = jest.fn(async (_ayahs: unknown): Promise<Set<string>> => new Set());
 jest.mock("@/services/quran-content-db", () => ({
   QuranContentDB: { getMutashabihatKeysForAyahs: (ayahs: unknown) => mockSimilar(ayahs) },
@@ -75,7 +77,7 @@ jest.mock("@/services/quran-engine/engineData", () => ({
       mockListeners.add(listener);
       return () => mockListeners.delete(listener);
     },
-    tajweedEntries: () => [],
+    tajweedEntries: () => mockEntries,
   },
 }));
 
@@ -133,6 +135,7 @@ let lineLeft = 30;
 beforeEach(() => {
   mockHasTajweed = false;
   mockLettersUri = undefined;
+  mockEntries = [];
   useQuranReaderStore.setState({ tajweedColours: null });
   resetQvpApi();
   mockWarn.mockReset();
@@ -456,43 +459,63 @@ describe("EnginePage similar-verse dots", () => {
 
   const dotFill = async () => (await screen.findByTestId(MUTASHABIHAT_DOT_ID)).props.fill;
   const paint = (hex: string) => ({ type: 0, payload: processColor(hex) });
-  const similarOn50 = (tajweed: boolean) => {
+  const MARKER_INK = QURAN_THEME_COLORS[legacyThemeFor(look)].markerColor;
+  const BODY_INK = engineThemeFor(look).defaultInk;
+  // Each row reads its own layer, so no row meets another's placed rules.
+  const similarOn50 = (tajweed: boolean, layer?: string) => {
     mockData = { dataVersion: "v0.7.0" };
     mockHasTajweed = tajweed;
+    mockLettersUri = layer && `file:///letters/${layer}/050.qvl`;
+    mockEntries = [["3:6:1", 0, TAJWEED_BODY_PART, TAJWEED_FAMILY.GREEN]];
+    qvpApi.words.mockResolvedValue([{ index: 0, wordKey: "3:6:1" }]);
     useQuranReaderStore.setState({ tajweedColours: tajweed });
     useQuranStore.setState({ showMutashabihatMarkers: true });
     mockSimilar.mockResolvedValue(new Set(["3:6"]));
   };
 
   it("keeps the marker ink with tajweed colours off", async () => {
-    similarOn50(false);
-    mockLettersUri = "file:///letters/50.bin";
+    similarOn50(false, "off");
     await renderWithTheme(enginePage(50));
-    expect(await dotFill()).toEqual(paint("#1C5D7D"));
+    expect(await dotFill()).toEqual(paint(MARKER_INK));
   });
 
-  it("takes the body ink once the page draws its tajweed colours", async () => {
-    similarOn50(true);
-    mockLettersUri = "file:///letters/50.bin";
+  it("takes the body ink once the page draws a rule colour", async () => {
+    similarOn50(true, "drawn");
     await renderWithTheme(enginePage(50));
-    await waitFor(async () => expect(await dotFill()).toEqual(paint("#1C1C1C")));
+    await waitFor(async () => expect(await dotFill()).toEqual(paint(BODY_INK)));
   });
 
   it("keeps the marker ink when the page has no letter layer", async () => {
     similarOn50(true);
     await renderWithTheme(enginePage(50));
     await waitFor(() => expect(qvpApi.divisions).toHaveBeenCalled());
-    expect(await dotFill()).toEqual(paint("#1C5D7D"));
+    expect(await dotFill()).toEqual(paint(MARKER_INK));
   });
 
   it("keeps the marker ink when the engine refuses the letter layer", async () => {
-    similarOn50(true);
-    mockLettersUri = "file:///letters/50.bin";
+    similarOn50(true, "refused");
     qvpApi.hasLetters.mockResolvedValue(false);
     qvpApi.attachLetters.mockResolvedValue(false);
     await renderWithTheme(enginePage(50));
     await waitFor(() => expect(qvpApi.attachLetters).toHaveBeenCalled());
-    expect(await dotFill()).toEqual(paint("#1C5D7D"));
+    expect(await dotFill()).toEqual(paint(MARKER_INK));
+  });
+
+  it("keeps the marker ink while the letter layer attaches", async () => {
+    similarOn50(true, "attaching");
+    qvpApi.hasLetters.mockResolvedValue(false);
+    qvpApi.attachLetters.mockReturnValue(new Promise<boolean>(() => undefined));
+    await renderWithTheme(enginePage(50));
+    await waitFor(() => expect(qvpApi.attachLetters).toHaveBeenCalled());
+    expect(await dotFill()).toEqual(paint(MARKER_INK));
+  });
+
+  it("keeps the marker ink when the page has no rules", async () => {
+    similarOn50(true, "empty");
+    mockEntries = [];
+    await renderWithTheme(enginePage(50));
+    await waitFor(() => expect(screen.getByTestId("qvp-page-view").props.styles).toEqual([]));
+    expect(await dotFill()).toEqual(paint(MARKER_INK));
   });
 
   it("asks each page of a spread for its own ayahs", async () => {
