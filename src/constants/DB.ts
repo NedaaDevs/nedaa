@@ -1,6 +1,7 @@
 export const DB_NAME = "nedaa.db" as const;
 export const TABLE_NAME = "prayer_times" as const;
 export const ATHKAR_DB_NAME = "athkar.db" as const;
+export const SQLITE_BEGIN_IMMEDIATE = "BEGIN IMMEDIATE;" as const;
 
 // The athkar period spans the iOS widgets read from nedaa.db; column order
 // matches AthkarPeriods.columns in the widget extension.

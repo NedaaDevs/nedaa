@@ -1,4 +1,5 @@
 import { QADA_REMINDER_TYPE } from "@/constants/Qada";
+import { sharedDb } from "@/services/db";
 import { QadaDB } from "@/services/qada-db";
 import { useQadaStore } from "@/stores/qada";
 import { scheduleQadaNotifications } from "@/utils/qadaNotificationScheduler";
@@ -97,6 +98,7 @@ const settle = () => new Promise((r) => setTimeout(r, 0));
 
 describe("Qada writes and the reminder sync", () => {
   beforeAll(() => QadaDB.initialize());
+  afterAll(() => sharedDb.close());
   beforeEach(async () => {
     schedule.mockImplementation(async () => {});
     await QadaDB.resetAll();
@@ -139,26 +141,35 @@ describe("Qada writes and the reminder sync", () => {
     await state().addMissed(5);
     await settle();
     schedule.mockClear();
-    let running = 0;
-    let overlapped = false;
+    const firstStarted = deferred();
+    const releaseFirst = deferred();
+    const followUpFinished = deferred();
     const countsAtStart: number[] = [];
-    schedule.mockImplementation(async () => {
-      countsAtStart.push(await QadaDB.getRemainingCount());
-      running += 1;
-      if (running > 1) overlapped = true;
-      await new Promise((r) => setTimeout(r, 20));
-      running -= 1;
-    });
+    schedule
+      .mockImplementationOnce(async () => {
+        countsAtStart.push(await QadaDB.getRemainingCount());
+        firstStarted.resolve();
+        await releaseFirst.promise;
+      })
+      .mockImplementation(async () => {
+        countsAtStart.push(await QadaDB.getRemainingCount());
+        followUpFinished.resolve();
+      });
     const [batch] = state().pendingEntries;
 
     await state().completeEntry(batch.id);
-    await state().completeEntry(batch.id);
-    await state().completeEntry(batch.id);
-    await new Promise((r) => setTimeout(r, 150));
+    await firstStarted.promise;
+    try {
+      await state().completeEntry(batch.id);
+      await state().completeEntry(batch.id);
+      expect(schedule).toHaveBeenCalledTimes(1);
+    } finally {
+      releaseFirst.resolve();
+      await followUpFinished.promise;
+    }
 
-    expect(overlapped).toBe(false);
     expect(state().getRemaining()).toBe(2);
-    expect(countsAtStart.at(-1)).toBe(2);
+    expect(countsAtStart).toEqual([4, 2]);
   });
 
   it("makes a reminder change wait until its schedule is written", async () => {

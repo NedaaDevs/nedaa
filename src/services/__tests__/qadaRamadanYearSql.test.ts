@@ -1,5 +1,10 @@
 import { sharedDb } from "@/services/db";
-import { QADA_HISTORY_TABLE, QadaDB } from "@/services/qada-db";
+import {
+  QADA_FASTS_TABLE,
+  QADA_HISTORY_TABLE,
+  QADA_SETTINGS_TABLE,
+  QadaDB,
+} from "@/services/qada-db";
 
 // Each connection the mock opened, as the app's code received it.
 const mockOpened: { getAllAsync: (sql: string, params?: unknown[]) => Promise<unknown[]> }[] = [];
@@ -86,6 +91,8 @@ const named = async () =>
     .map(({ count, notes, ramadan_year }) => ({ count, notes, ramadan_year }))
     .sort((a, b) => a.count - b.count);
 
+afterAll(() => sharedDb.close());
+
 describe("the Ramadan a batch names, on a database from an older build", () => {
   beforeAll(async () => {
     await sharedDb.run((db) => db.execAsync(OLD_HISTORY));
@@ -111,6 +118,34 @@ describe("the Ramadan a batch names, on a database from an older build", () => {
     await expect(QadaDB.initialize()).resolves.toBeUndefined();
     expect(await named()).toEqual(before);
   });
+
+  it("adds the missing column when all three tables already exist", async () => {
+    await sharedDb.run((db) =>
+      db.execAsync(`ALTER TABLE ${QADA_HISTORY_TABLE} DROP COLUMN ramadan_year;`)
+    );
+
+    await QadaDB.initialize();
+
+    expect(await named()).toEqual([
+      { count: 5, notes: "Travel", ramadan_year: null },
+      { count: 30, notes: null, ramadan_year: null },
+    ]);
+  });
+
+  it("recreates missing singleton rows when all three tables already exist", async () => {
+    await sharedDb.run((db) =>
+      db.execAsync(`DELETE FROM ${QADA_FASTS_TABLE}; DELETE FROM ${QADA_SETTINGS_TABLE};`)
+    );
+
+    await QadaDB.initialize();
+
+    expect(await QadaDB.getQadaFast()).toMatchObject({
+      id: 1,
+      total_missed: 0,
+      total_completed: 0,
+    });
+    expect(await QadaDB.getSettings()).toMatchObject({ id: 1, privacy_mode: 0 });
+  });
 });
 
 // The log file is what a shared report carries; the console reaches no one.
@@ -118,7 +153,8 @@ describe("a migration that fails", () => {
   it("is logged, and the open fails", async () => {
     const failure = new Error("disk I/O error");
     // The connection itself: run() hands operations a gated view of it.
-    await sharedDb.run(async () => {});
+    await sharedDb.close();
+    await sharedDb.run((db) => db.execAsync(OLD_HISTORY));
     jest.spyOn(mockOpened[mockOpened.length - 1], "getAllAsync").mockRejectedValueOnce(failure);
 
     mockLogError.mockClear();

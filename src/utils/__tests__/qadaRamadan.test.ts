@@ -1,6 +1,10 @@
 import { deviceTimeZone, HijriNative, type HijriDate } from "@/utils/date";
 import { recentRamadanYears } from "@/utils/qadaRamadan";
 
+jest.mock("@/utils/appLogger", () => ({
+  AppLogger: { create: () => ({ w: jest.fn() }) },
+}));
+
 // Fake Hijri calendar: twelve 30-day months, 1 Muharram 1447 on 1 Jan 2026,
 // one Hijri day per civil day in the zone asked for.
 jest.mock("@/utils/date", () => {
