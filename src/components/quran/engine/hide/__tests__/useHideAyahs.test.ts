@@ -132,6 +132,24 @@ describe("useHideAyahs", () => {
     expect(result.current.said).toBe(i18n.t("a11y.quran.hideAyahShown", { ayah: "1" }));
   });
 
+  it("ends when the reader leaves Full's pages, and stays ended on return", async () => {
+    const { result, rerender } = await renderHook(
+      ({ allowed }: { allowed: boolean }) => useHideAyahs([2, 3], allowed),
+      { initialProps: { allowed: true } }
+    );
+    await startOn(result);
+    expect(result.current.hiding).toBe(true);
+
+    await rerender({ allowed: false });
+    expect(result.current.hiding).toBe(false);
+    expect(result.current.state).toBeNull();
+    await act(async () => result.current.nextWord());
+    expect(result.current.state).toBeNull();
+
+    await rerender({ allowed: true });
+    expect(result.current.hiding).toBe(false);
+  });
+
   it("ends on show all", async () => {
     const { result } = await render();
     await act(async () => result.current.start({ surah: 2, ayah: 1 }));

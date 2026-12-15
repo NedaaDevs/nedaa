@@ -1,4 +1,4 @@
-import { createContext, useRef, useState } from "react";
+import { createContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { MessageToast } from "@/components/feedback/MessageToast";
@@ -35,13 +35,17 @@ export const HideAyahsContext = createContext<HideAyahs | null>(null);
 
 type Step = typeof HIDE_ACTION.NEXT_WORD | typeof HIDE_ACTION.NEXT_AYAH;
 
-// Hide ayahs for this visit to the reader; `shown` are the pages in view.
-export const useHideAyahs = (shown: readonly number[]): HideAyahs => {
+// Hide ayahs for this visit; `shown` are the pages in view, and `allowed`
+// is whether the reader draws Full's engine pages, the only place it hides.
+export const useHideAyahs = (shown: readonly number[], allowed = true): HideAyahs => {
   const { t } = useTranslation();
-  const [state, setState] = useState<HideState>(null);
+  const [stored, setState] = useState<HideState>(null);
+  // Off at once in another view, so nothing ends it from render.
+  const state = allowed ? stored : null;
   // The latest state, so presses before a re-render build on each other.
   const latest = useRef<HideState>(null);
   const apply = (action: HideAction) => {
+    if (!allowed) return false;
     const next = hideReducer(latest.current, action);
     if (next === latest.current) return false;
     latest.current = next;
@@ -50,6 +54,16 @@ export const useHideAyahs = (shown: readonly number[]): HideAyahs => {
   };
   const [words, setWordMap] = useState<ReadonlyMap<number, readonly PageWord[]>>(new Map());
   const [said, setSaid] = useState<string | null>(null);
+  // Leaving Full's pages ends the hiding, so it does not return with them.
+  useEffect(() => {
+    if (!allowed) return;
+    return () => {
+      latest.current = null;
+      setState(null);
+      setWordMap(new Map());
+      setSaid(null);
+    };
+  }, [allowed]);
   const inView = shown.flatMap((page) => words.get(page) ?? []);
   const reported = shown.every((page) => words.has(page));
 
@@ -87,7 +101,8 @@ export const useHideAyahs = (shown: readonly number[]): HideAyahs => {
     nextWord: () => step(HIDE_ACTION.NEXT_WORD),
     nextAyah: () => step(HIDE_ACTION.NEXT_AYAH),
     showAll: () => {
-      apply({ type: HIDE_ACTION.SHOW_ALL });
+      latest.current = null;
+      setState(null);
       setWordMap(new Map());
       setSaid(null);
     },

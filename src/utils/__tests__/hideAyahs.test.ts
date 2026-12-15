@@ -2,10 +2,10 @@ import { EngineScheme, PageTone } from "@/enums/quranReader";
 import { contrast } from "@/utils/colourContrast";
 import { engineThemeFor } from "@/utils/engineTheme";
 import {
-  HIDE_ACTION,
-  hiddenWordColor,
   ayahHidden,
+  HIDE_ACTION,
   hiddenInView,
+  hiddenWordColor,
   hideMask,
   hideReducer,
   type PageWord,

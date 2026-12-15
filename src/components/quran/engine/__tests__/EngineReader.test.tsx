@@ -831,6 +831,21 @@ describe("EngineReader", () => {
       expect(announce).toHaveBeenCalledWith(i18n.t("a11y.quran.hideAllShownHere"));
     });
 
+    it("ends on a switch to the Simple view, and is off back in Full", async () => {
+      await startHiding();
+      await waitFor(() => expect(mask()).not.toBeNull());
+
+      await act(async () => useQuranReaderStore.setState({ view: ReaderView.SIMPLE }));
+      expect(mask()).toBeNull();
+      await act(async () => useQuranReaderStore.setState({ view: ReaderView.FULL }));
+
+      expect(mask()).toBeNull();
+      // A tap well after the last one brings the bars back.
+      jest.mocked(Date.now).mockReturnValue(TAP_SETTLE_MS + 10_000);
+      await tapPage();
+      expect(screen.getByRole("button", { name: hideName() })).not.toBeSelected();
+    });
+
     it("is left out of the Simple view", async () => {
       useQuranReaderStore.setState({ view: ReaderView.SIMPLE });
       await openChrome();
