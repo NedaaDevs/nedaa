@@ -1,13 +1,13 @@
 import { ListEnd } from "lucide-react-native";
 import { use } from "react";
 import { useTranslation } from "react-i18next";
-import { getTokenValue } from "tamagui";
 
 import { HidePillHeightContext } from "@/components/quran/engine/hide/pillHeight";
 import ReaderIcon from "@/components/quran/ReaderIcon";
 import { Button } from "@/components/ui/button";
 import { DISABLED_OPACITY } from "@/components/ui/button/intents";
 import { HStack } from "@/components/ui/hstack";
+import { spaceValue } from "@/components/ui/media";
 import { Pressable } from "@/components/ui/pressable";
 import { Text } from "@/components/ui/text";
 import { useThemeColor } from "@/components/ui/theme-color";
@@ -52,7 +52,7 @@ const Step = ({ label, onPress, icon, off, plain = false }: StepProps) => {
     return (
       <Pressable {...press} flex={plain ? undefined : 1} height="$target" paddingTop="$tight">
         <HStack
-          height={drawn - 2 * getTokenValue("$tight", "space")}
+          height={drawn - 2 * spaceValue("$tight")}
           alignItems="center"
           justifyContent="center"
           gap="$tight"

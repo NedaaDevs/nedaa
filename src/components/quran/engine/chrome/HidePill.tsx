@@ -2,9 +2,9 @@ import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from
 import { StyleSheet, View, type ViewInstance } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { getTokenValue } from "tamagui";
 
 import { HidePillHeightContext } from "@/components/quran/engine/hide/pillHeight";
+import { sizeValue, spaceValue } from "@/components/ui/media";
 import { VStack } from "@/components/ui/vstack";
 import { hidePillPlace } from "@/utils/hidePill";
 import { measureInWindow } from "@/utils/measureInWindow";
@@ -49,7 +49,7 @@ const HidePill = ({ inkBottom, entering, exiting, children }: HidePillProps) => 
   };
 
   // A phone without a home bar still keeps the row off the screen's edge.
-  const insetHeight = Math.max(insets.bottom, getTokenValue("$inline", "space"));
+  const insetHeight = Math.max(insets.bottom, spaceValue("$inline"));
   const place = frame
     ? hidePillPlace({
         inkBottom: inkBottom === null ? null : inkBottom - frame.y,
@@ -57,7 +57,7 @@ const HidePill = ({ inkBottom, entering, exiting, children }: HidePillProps) => 
         insetHeight,
       })
     : null;
-  const touch = getTokenValue("$target", "size");
+  const touch = sizeValue("$target");
 
   return (
     <View
