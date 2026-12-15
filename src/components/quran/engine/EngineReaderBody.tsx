@@ -56,7 +56,10 @@ export type EngineReaderBodyProps = {
   children: ReactNode;
 };
 
-export const ENGINE_READER_PART = { FRAME: "engine-reader-frame" } as const;
+export const ENGINE_READER_PART = {
+  FRAME: "engine-reader-frame",
+  GROUND: "engine-reader-ground",
+} as const;
 
 export const ENGINE_TEXT_GESTURE = {
   NEXT: "engine-text-next",
@@ -124,6 +127,9 @@ const EngineReaderBody = ({
   const size = useEnginePageSize(frame);
   const data = useEngineData();
   const installed = data.state.status === DownloadStatus.COMPLETE;
+  // Until the install check settles, no surface: the image pages and the
+  // banner would flash before the engine page.
+  const waits = !data.settled && !installed;
   const surface = selectReaderSurface({
     engineEnabled: true,
     engineInstalled: installed,
@@ -144,7 +150,7 @@ const EngineReaderBody = ({
   useEffect(() => () => reportAsking(null), []);
   const { tone, scheme, theme: quranTheme } = reading;
   // The screen dresses what lies around the page in the paper painted here.
-  const paints = surface === ReaderSurface.ENGINE || surface === ReaderSurface.ENGINE_TEXT;
+  const paints = waits || surface === ReaderSurface.ENGINE || surface === ReaderSurface.ENGINE_TEXT;
   const paper = paints ? quranTheme : null;
   const reportPaper = useEffectEvent((value: QuranThemeType | null) =>
     chrome?.onPaperChange?.(value)
@@ -344,6 +350,14 @@ const EngineReaderBody = ({
         {body}
       </FullChrome>
     );
+
+  if (waits) {
+    return (
+      <PaperTheme quranTheme={quranTheme}>
+        <VStack flex={1} testID={ENGINE_READER_PART.GROUND} />
+      </PaperTheme>
+    );
+  }
 
   if (surface === ReaderSurface.ENGINE && reading.readingMode === ReadingMode.TEXT) {
     if (!chrome) return textPage(onTap);

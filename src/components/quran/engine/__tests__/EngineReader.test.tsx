@@ -122,9 +122,12 @@ jest.mock("@/app/quran-browse", () => {
   };
 });
 jest.mock("@/hooks/useEngineOrnaments", () => ({ useEngineOrnaments: () => null }));
+// Whether the install check has answered.
+let mockSettled = true;
 jest.mock("@/hooks/useEngineData", () => ({
   useEngineData: () => ({
     state: mockState,
+    settled: mockSettled,
     sizeBytes: 40 * 1024 * 1024,
     spendsMobileData: true,
     offline: false,
@@ -188,6 +191,7 @@ beforeEach(() => {
   useQuranStore.setState({ readerMode: ReaderViewMode.MADINAH, quranThemeOverride: false });
   mockGoToPage = 121;
   mockState.status = DownloadStatus.IDLE;
+  mockSettled = true;
   onPageChange.mockClear();
   onTap.mockClear();
 });
@@ -203,6 +207,35 @@ describe("EngineReader", () => {
     await renderReader(true, MushafVersion.V4, true);
     expect(screen.getByText("today's reader")).toBeTruthy();
     expect(screen.getByText(i18n.t("quran.engine.onPhone"))).toBeTruthy();
+  });
+
+  // Until the check answers, the page ground alone: no image pages, no banner.
+  it("picks its pages once, after the install check answers", async () => {
+    mockSettled = false;
+    await renderReader(true, MushafVersion.V4, true);
+    expect(screen.getByTestId(ENGINE_READER_PART.GROUND)).toBeOnTheScreen();
+    expect(screen.queryByText("today's reader")).toBeNull();
+    expect(screen.queryByText(i18n.t("quran.engine.onPhone"))).toBeNull();
+
+    mockSettled = true;
+    await screen.rerender(readerAt(7, true, MushafVersion.V4, true));
+    expect(screen.queryByTestId(ENGINE_READER_PART.GROUND)).toBeNull();
+    expect(screen.getByText("today's reader")).toBeTruthy();
+    expect(screen.getByText(i18n.t("quran.engine.onPhone"))).toBeTruthy();
+  });
+
+  it("draws engine pages at once when the data is known to be in", async () => {
+    mockSettled = false;
+    mockState.status = DownloadStatus.COMPLETE;
+    await renderReader(true, MushafVersion.V4, true);
+    expect(screen.queryByTestId(ENGINE_READER_PART.GROUND)).toBeNull();
+    expect(screen.getAllByTestId("qvp-page-view", { includeHiddenElements: true }).length).toBe(3);
+  });
+
+  it("shows today's reader at once when switched off, checked or not", async () => {
+    mockSettled = false;
+    await renderReader(false, MushafVersion.V4, true);
+    expect(screen.getByText("today's reader")).toBeTruthy();
   });
 
   it("reads the page as text, and says so, when no pages are on the phone", async () => {

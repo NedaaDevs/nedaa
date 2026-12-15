@@ -11,6 +11,12 @@ import {
   yieldsToMobileData,
 } from "@/services/quran-engine/engineDataPlan";
 import { getEngineSource } from "@/services/quran-engine/engineManifest";
+import { AppLogger } from "@/utils/appLogger";
+
+const log = AppLogger.create("EngineData");
+
+// The longest the reader waits on the install check before it picks its pages.
+export const ENGINE_CHECK_WAIT_MS = 3000;
 
 // The engine page data and its updates: by itself on Wi-Fi, by tap on mobile
 // data. Leaving the front saves its place, so a kill there resumes.
@@ -20,14 +26,22 @@ export const useEngineData = () => {
   const offline = useIsOffline();
   const { isActive: foreground } = useAppVisibility();
   const [checked, setChecked] = useState(false);
+  // The check answered, failed or outran its wait; only an answer starts work.
+  const [settled, setSettled] = useState(false);
   const [sizeBytes, setSizeBytes] = useState<number | null>(null);
 
   useEffect(() => {
     let live = true;
-    void EngineData.status().then(() => live && setChecked(true));
+    const settle = () => live && setSettled(true);
+    const wait = setTimeout(settle, ENGINE_CHECK_WAIT_MS);
+    void EngineData.status()
+      .then(() => live && setChecked(true))
+      .catch((error: unknown) => log.w("Check", `Install check failed: ${String(error)}`))
+      .finally(settle);
     void getEngineSource().then((source) => live && setSizeBytes(source?.data.pages.bytes ?? null));
     return () => {
       live = false;
+      clearTimeout(wait);
     };
   }, []);
 
@@ -56,5 +70,15 @@ export const useEngineData = () => {
 
   const resumesOnline = resumesWhenOnline({ status, held });
 
-  return { state, sizeBytes, spendsMobileData, offline, resumesOnline, download, pause, remove };
+  return {
+    state,
+    settled,
+    sizeBytes,
+    spendsMobileData,
+    offline,
+    resumesOnline,
+    download,
+    pause,
+    remove,
+  };
 };
