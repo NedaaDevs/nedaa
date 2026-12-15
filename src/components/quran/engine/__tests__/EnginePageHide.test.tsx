@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 
+import { BarsArrivingContext } from "@/components/quran/engine/chrome/barsArriving";
 import EnginePage from "@/components/quran/engine/EnginePage";
 import {
   PAGE_SCROLLS,
@@ -11,14 +12,14 @@ import { HideAyahsContext, type HideAyahs } from "@/components/quran/engine/hide
 import { pageTapId } from "@/components/quran/engine/usePageTap";
 import { MushafVersion } from "@/enums/quran";
 import { EngineScheme, HIDE_MASK_MODE, PAGE_INK, PageSide, PageTone } from "@/enums/quranReader";
-import { tapPagePart, touchTap } from "@/test-helpers/pageTap";
+import { fireTouchDown, tapPagePart, TOUCH_AT, touchTap } from "@/test-helpers/pageTap";
 import { longPressPage } from "@/test-helpers/ayahPress";
 import { DECORATION, engineHit, qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { readerDress } from "@/utils/engineDress";
 import { engineThemeFor } from "@/utils/engineTheme";
 import { hiddenWordColor, type HideState } from "@/utils/hideAyahs";
-import { PAGE_TAP_PART } from "@/utils/readerGestures";
+import { createArrival, PAGE_TAP_PART } from "@/utils/readerGestures";
 
 jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers/qvpMock"));
 jest.mock("@/services/quran-engine/engineAtlas", () =>
@@ -72,29 +73,32 @@ const renderPage = (
   onTap = jest.fn(),
   renderPress?: jest.Mock,
   reportInk: ReportInk | null = null,
-  head = true
+  head = true,
+  arriving = () => false
 ) =>
   renderWithTheme(
-    <PageInkContext value={reportInk}>
-      <HideAyahsContext value={hide}>
-        <EnginePage
-          page={PAGE}
-          pageUri={`file:///doc/quran/engine/v0.7.0/0${PAGE}.qvp`}
-          wordsUri={`file:///doc/quran/engine/v0.7.0/0${PAGE}.words.json`}
-          colors={colors}
-          dress={readerDress(SET, colors.ornamentInk)}
-          version={MushafVersion.V4}
-          scheme={EngineScheme.LIGHT}
-          tone={PageTone.NEDAA}
-          box={{ w: 430, h: 766 }}
-          fill={{ fillHeight: true }}
-          side={PageSide.SINGLE}
-          head={head}
-          onTap={onTap}
-          renderPress={renderPress}
-        />
-      </HideAyahsContext>
-    </PageInkContext>
+    <BarsArrivingContext value={arriving}>
+      <PageInkContext value={reportInk}>
+        <HideAyahsContext value={hide}>
+          <EnginePage
+            page={PAGE}
+            pageUri={`file:///doc/quran/engine/v0.7.0/0${PAGE}.qvp`}
+            wordsUri={`file:///doc/quran/engine/v0.7.0/0${PAGE}.words.json`}
+            colors={colors}
+            dress={readerDress(SET, colors.ornamentInk)}
+            version={MushafVersion.V4}
+            scheme={EngineScheme.LIGHT}
+            tone={PageTone.NEDAA}
+            box={{ w: 430, h: 766 }}
+            fill={{ fillHeight: true }}
+            side={PageSide.SINGLE}
+            head={head}
+            onTap={onTap}
+            renderPress={renderPress}
+          />
+        </HideAyahsContext>
+      </PageInkContext>
+    </BarsArrivingContext>
   );
 
 const mask = () => screen.getByTestId("qvp-page-view").props.mask;
@@ -160,6 +164,68 @@ describe("EnginePage with Hide ayahs", () => {
 
     expect(hide.nextWord).toHaveBeenCalledTimes(1);
     expect(onTap).not.toHaveBeenCalled();
+  });
+
+  it("shows no word for a tap made while the bars are on their way", async () => {
+    const onTap = jest.fn();
+    const hide = hideWith({ cursor: { surah: 2, ayah: 301, word: 1 } });
+    await renderPage(hide, onTap, undefined, null, true, () => true);
+    await waitFor(() => expect(mask()).not.toBeNull());
+
+    await touchTap(body);
+
+    expect(hide.nextWord).not.toHaveBeenCalled();
+    expect(onTap).not.toHaveBeenCalled();
+  });
+
+  // The bars show on a lift stamped TOUCH_AT and are laid out at once.
+  const BARS_BOUND_MS = 200;
+  const shownAndLaidOut = () => {
+    const arrival = createArrival(BARS_BOUND_MS);
+    arrival.start(TOUCH_AT);
+    arrival.land();
+    return arrival;
+  };
+
+  it("goes by a touch's own stamp to show a word, the bars laid out or not", async () => {
+    const onTap = jest.fn();
+    const hide = hideWith({ cursor: { surah: 2, ayah: 301, word: 1 } });
+    const arrival = shownAndLaidOut();
+    await renderPage(hide, onTap, undefined, null, true, arrival.meantForBars);
+    await waitFor(() => expect(mask()).not.toBeNull());
+
+    await touchTap(body, { at: TOUCH_AT + 80 });
+    expect(hide.nextWord).not.toHaveBeenCalled();
+
+    // Shown again, the bars wait for their layout as a late touch lands.
+    arrival.start(TOUCH_AT);
+    await touchTap(body, { at: TOUCH_AT + 250 });
+    expect(hide.nextWord).toHaveBeenCalledTimes(1);
+    expect(onTap).not.toHaveBeenCalled();
+    arrival.end();
+  });
+
+  it("goes by its touch's own stamp to open a long-press", async () => {
+    const renderPress = jest.fn((_press: unknown) => null);
+    const arrival = shownAndLaidOut();
+    await renderPage(null, jest.fn(), renderPress, null, true, arrival.meantForBars);
+    qvpApi.hitTestView.mockResolvedValue(
+      engineHit({ word: 0, wordKey: "2:300:1", ayahKey: "2:300" })
+    );
+
+    await act(() => fireTouchDown(body, TOUCH_AT + 80));
+    await longPressPage(PAGE);
+    await act(async () => {});
+    expect(renderPress.mock.calls.at(-1)?.[0] ?? null).toBeNull();
+
+    // Shown again, the bars wait for their layout as a late press lands.
+    arrival.start(TOUCH_AT);
+    await act(() => fireTouchDown(body, TOUCH_AT + 250));
+    await longPressPage(PAGE);
+    await waitFor(() =>
+      expect(renderPress.mock.calls.at(-1)?.[0]).toMatchObject({ surah: 2, ayah: 300 })
+    );
+    arrival.end();
   });
 
   it("leaves the margins' taps to the bars while hiding", async () => {

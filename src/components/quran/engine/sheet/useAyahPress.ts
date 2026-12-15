@@ -60,6 +60,7 @@ export const useAyahPress = ({
   enabled,
   active = true,
   hidden,
+  arriving,
 }: {
   page: number;
   viewRef: RefObject<QvpPageViewHandle | null>;
@@ -70,6 +71,8 @@ export const useAyahPress = ({
   // Whether Hide ayahs still hides a word of the ayah; such an ayah opens
   // no sheet.
   hidden?: (ref: AyahRef) => boolean;
+  // Whether the press's touch went down aimed at bars still arriving.
+  arriving?: () => boolean;
 }) => {
   const { t } = useTranslation();
   // Each press is numbered: a sheet's close clears only the press it opened
@@ -95,9 +98,10 @@ export const useAyahPress = ({
     enabled,
     minDuration: AYAH_PRESS_MS,
     runOnJS: true,
+    // Judged as it lands: by then the page has heard its touch's down.
     onActivate: ({ x, y }) => {
       const api = viewRef.current;
-      if (!api) return;
+      if (!api || arriving?.()) return;
       const asked = ++latest.current;
       pressAt(api, x, y)
         .then((found) => {

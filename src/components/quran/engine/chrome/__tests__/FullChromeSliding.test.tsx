@@ -5,6 +5,7 @@ import FullChrome, { FULL_CHROME_PART } from "@/components/quran/engine/chrome/F
 import { QuranTheme } from "@/enums/quran";
 import { TrayItem } from "@/enums/quranReader";
 import { renderWithTheme } from "@/test-helpers/theme";
+import { layOutBars } from "@/test-helpers/readerBars";
 import { DOUBLE_TAP_GAP_MS, TAP_MAX_MS, TAP_SETTLE_MS } from "@/utils/readerGestures";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
@@ -54,7 +55,7 @@ const renderChrome = async () => {
       onTurn={jest.fn()}
       onGoTo={jest.fn()}
       actions={{ onBack: jest.fn(), tray: { [TrayItem.INDEX]: jest.fn() } }}>
-      {(onTap) => <Pressable testID={ENGINE_TAP} onPress={onTap} />}
+      {(onTap) => <Pressable testID={ENGINE_TAP} onPress={() => onTap()} />}
     </FullChrome>
   );
   await wait(TAP_SETTLE_MS);
@@ -81,6 +82,7 @@ describe("FullChrome with the slider held", () => {
   it("lets go of a hold the slider never ended once the bars hide", async () => {
     await renderChrome();
     await tap();
+    await layOutBars();
     await fireEvent.press(screen.getByTestId("finger-lands"));
 
     // A tap hides the bars mid-hold; the next tap shows them again.

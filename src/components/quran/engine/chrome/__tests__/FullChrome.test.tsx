@@ -5,7 +5,10 @@ import { useEffect, type ReactElement, type ReactNode } from "react";
 import { Pressable, StyleSheet } from "react-native";
 import { getTokenValue } from "tamagui";
 
-import FullChrome, { FULL_CHROME_PART } from "@/components/quran/engine/chrome/FullChrome";
+import FullChrome, {
+  BARS_ARRIVAL_MS,
+  FULL_CHROME_PART,
+} from "@/components/quran/engine/chrome/FullChrome";
 import { HIDE_PILL_GUARD_MS, HIDE_PILL_PART } from "@/components/quran/engine/chrome/HidePill";
 import { TRAY_PART } from "@/components/quran/engine/chrome/Tray";
 import { ENGINE_SLIDER } from "@/components/quran/engine/chrome/EnginePageSlider";
@@ -18,6 +21,7 @@ import { useToastFloorStore } from "@/stores/toastFloor";
 import { useScreenReader } from "@/hooks/useScreenReader";
 import i18n from "@/localization/i18n";
 import { spaceValue } from "@/components/ui/media";
+import { layOutBars } from "@/test-helpers/readerBars";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { juzForPage } from "@/utils/juz";
 import { HIDE_PILL } from "@/utils/hidePill";
@@ -110,7 +114,7 @@ const chromeAt = (overrides: Overrides = {}) => (
         testID={ENGINE_TAP}
         accessibilityRole="button"
         accessibilityLabel="page"
-        onPress={onTap}
+        onPress={() => onTap()}
       />
     )}
   </FullChrome>
@@ -351,6 +355,7 @@ describe("FullChrome taps", () => {
     expect(shown()).toBe(true);
     expect(screen.getByTestId(TRAY_PART.FRAME)).toBeTruthy();
 
+    await layOutBars();
     await wait(APART_MS);
     await tap();
     expect(shown()).toBe(false);
@@ -360,7 +365,47 @@ describe("FullChrome taps", () => {
     await renderChrome();
 
     await tap();
+    await layOutBars();
     await wait(APART_MS - 1);
+    await tap();
+
+    expect(shown()).toBe(false);
+  });
+
+  it("keeps the bars up for a tap made before they are laid out", async () => {
+    await renderChrome();
+
+    await tap();
+    await wait(60);
+    await tap();
+    expect(shown()).toBe(true);
+
+    await layOutBars();
+    await wait(APART_MS);
+    await tap();
+    expect(shown()).toBe(false);
+  });
+
+  // A layout that never comes ends the arrival at its bound.
+  it("takes a tap once the bars' arrival passes its bound with no layout", async () => {
+    await renderChrome();
+
+    await tap();
+    await wait(BARS_ARRIVAL_MS - 1);
+    await tap();
+    expect(shown()).toBe(true);
+
+    await wait(APART_MS);
+    await tap();
+    expect(shown()).toBe(false);
+  });
+
+  it("lets a tap hide the bars after a page turn, laid out or not", async () => {
+    const { rerender } = await renderChrome();
+    await tap();
+
+    await rerender(chromeAt({ page: PAGE + 1 }));
+    await wait(QUIET_MS);
     await tap();
 
     expect(shown()).toBe(false);
@@ -615,6 +660,7 @@ describe("FullChrome bars", () => {
     );
     await renderChrome({ mode, hiding: true, inkBottom: INK_BOTTOM });
     await tap();
+    await layOutBars();
     await wait(APART_MS);
     await tap();
     expect(shown()).toBe(false);

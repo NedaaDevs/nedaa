@@ -1,5 +1,7 @@
 import {
+  createArrival,
   createTapGate,
+  ONE_FRAME_MS,
   createTouchTap,
   DOUBLE_TAP_GAP_MS,
   shouldAutoHide,
@@ -177,5 +179,82 @@ describe("createTouchTap", () => {
     expect(tap.up(0, 0, 0, AT)).toBe(false);
     tap.down(0, 0, 1, AT);
     expect(tap.up(0, 0, 0, AT)).toBe(true);
+  });
+});
+
+describe("createArrival", () => {
+  const BOUND = 180 + ONE_FRAME_MS;
+  const SHOWN_AT = 5_000;
+  afterEach(() => jest.useRealTimers());
+
+  it("aims a touch at the bars by its own stamp, laid out or not", () => {
+    const arrival = createArrival(BOUND);
+    arrival.start(SHOWN_AT);
+    arrival.land();
+    expect(arrival.meantForBars(SHOWN_AT + 80)).toBe(true);
+    expect(arrival.meantForBars(SHOWN_AT + BOUND - 1)).toBe(true);
+    expect(arrival.meantForBars(SHOWN_AT + BOUND)).toBe(false);
+  });
+
+  it("takes a late stamp as the page's while the bars still arrive", () => {
+    const arrival = createArrival(BOUND);
+    arrival.start(SHOWN_AT);
+    expect(arrival.meantForBars(SHOWN_AT + 250)).toBe(false);
+  });
+
+  it("takes a touch from before the show as the page's", () => {
+    const arrival = createArrival(BOUND);
+    arrival.start(SHOWN_AT);
+    expect(arrival.meantForBars(SHOWN_AT - 1)).toBe(false);
+  });
+
+  it("aims no touch at bars that are gone", () => {
+    const arrival = createArrival(BOUND);
+    arrival.start(SHOWN_AT);
+    arrival.end();
+    expect(arrival.meantForBars(SHOWN_AT + 80)).toBe(false);
+    expect(arrival.meantForBars()).toBe(false);
+  });
+
+  it.each([
+    ["the touch", SHOWN_AT, undefined],
+    ["the show", undefined, SHOWN_AT + 80],
+    ["a positive", 0, SHOWN_AT + 80],
+  ])("without %s stamp, holds until the bars are laid out", (_, shown, down) => {
+    const arrival = createArrival(BOUND);
+    expect(arrival.meantForBars(down)).toBe(false);
+    arrival.start(shown);
+    expect(arrival.meantForBars(down)).toBe(true);
+    arrival.land();
+    expect(arrival.meantForBars(down)).toBe(false);
+  });
+
+  it("ends its hold once its bound passes with no layout", () => {
+    jest.useFakeTimers();
+    const arrival = createArrival(BOUND);
+    arrival.start();
+    jest.advanceTimersByTime(BOUND - 1);
+    expect(arrival.meantForBars()).toBe(true);
+    jest.advanceTimersByTime(1);
+    expect(arrival.meantForBars()).toBe(false);
+  });
+
+  it("clears its bound when the layout comes first", () => {
+    jest.useFakeTimers();
+    const arrival = createArrival(BOUND);
+    arrival.start();
+    arrival.land();
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it("starts its bound again on a second show", () => {
+    jest.useFakeTimers();
+    const arrival = createArrival(BOUND);
+    arrival.start();
+    jest.advanceTimersByTime(BOUND - 1);
+    arrival.start();
+    expect(jest.getTimerCount()).toBe(1);
+    jest.advanceTimersByTime(BOUND - 1);
+    expect(arrival.meantForBars()).toBe(true);
   });
 });

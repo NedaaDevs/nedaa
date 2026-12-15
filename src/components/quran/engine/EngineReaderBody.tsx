@@ -52,6 +52,7 @@ import { localizedSurahName } from "@/utils/surahName";
 import { ReaderLayoutMode } from "@/utils/readerSpread";
 import { firstAyahShown, shownPagesOf } from "@/utils/recitationFollow";
 import { selectReaderSurface } from "@/utils/readerSurface";
+import type { PageTapHandler } from "@/utils/readerGestures";
 
 export type EngineReaderBodyProps = {
   currentPage: number;
@@ -60,7 +61,7 @@ export type EngineReaderBodyProps = {
   // The image reader's pages for this edition are on the phone.
   legacyInstalled: boolean;
   onPageChange: (page: number) => void;
-  onTap: () => void;
+  onTap: PageTapHandler;
   // Given, the engine page draws its own bars; other surfaces keep `onTap`.
   chrome?: ChromeActions;
   // The image reader, shown until the engine data is installed.
@@ -394,7 +395,7 @@ const EngineReaderBody = ({
     />
   );
 
-  const pager = (tap: () => void) =>
+  const pager = (tap: PageTapHandler) =>
     frame && (
       <EnginePager
         page={page}
@@ -427,7 +428,7 @@ const EngineReaderBody = ({
   );
 
   // No bars until the saved view is read, so the wrong ones never flash.
-  const bars = (body: (tap: () => void) => ReactNode, actions: ChromeActions) =>
+  const bars = (body: (tap: PageTapHandler) => ReactNode, actions: ChromeActions) =>
     !readerView.ready ? (
       body(onTap)
     ) : simple ? (
