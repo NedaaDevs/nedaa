@@ -354,6 +354,10 @@ const updateSettings = (
     }
   });
 
+/** Why a record rolled back without writing. */
+const NO_OPEN_DAY = "No open day on the batch";
+const NO_TOTALS = "No Qada totals row";
+
 /**
  * Complete one day from an entry; resolves to the recorded day's ledger id, or null.
  */
@@ -361,51 +365,35 @@ const completeOneDayFromEntry = (id: number): Promise<number | null> =>
   sharedDb.run(async (db) => {
     try {
       const now = new Date().toISOString();
+      const open = [id, QADA_ENTRY_TYPE.ADDED, QADA_ENTRY_STATUS.PENDING];
 
-      // Get the entry to check current status and count
-      const entry = await db.getFirstAsync<QadaHistory>(
-        `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE id = ?;`,
-        [id]
-      );
-
-      // A stale tap on a closed or empty batch records nothing.
-      if (
-        !entry ||
-        entry.type !== QADA_ENTRY_TYPE.ADDED ||
-        entry.status !== QADA_ENTRY_STATUS.PENDING ||
-        entry.count < 1
-      ) {
-        console.error("[Qada DB] No open day on entry ID:", id);
-        return null;
-      }
-
-      const totals = await getQadaFastWith(db);
-      if (!totals) {
-        console.error("[Qada DB] No Qada data found");
-        return null;
-      }
-
-      // The batch, the totals and the ledger row commit together or not at all.
+      // Each write is relative and checks the batch itself, so a day the widget's
+      // process records between these statements is kept, not overwritten.
       let completionId: number | null = null;
       await db.withTransactionAsync(async () => {
-        if (entry.count > 1) {
-          await db.runAsync(
-            `UPDATE ${QADA_HISTORY_TABLE} SET count = ?, updated_at = ? WHERE id = ?;`,
-            [entry.count - 1, now, id]
+        const shortened = await db.runAsync(
+          `UPDATE ${QADA_HISTORY_TABLE} SET count = count - 1, updated_at = ? WHERE id = ? AND type = ? AND status = ? AND count > 1;`,
+          [now, ...open]
+        );
+        if (shortened.changes === 0) {
+          const closed = await db.runAsync(
+            `UPDATE ${QADA_HISTORY_TABLE} SET status = ?, updated_at = ? WHERE id = ? AND type = ? AND status = ? AND count = 1;`,
+            [QADA_ENTRY_STATUS.COMPLETED, now, ...open]
           );
-        } else {
-          await db.runAsync(
-            `UPDATE ${QADA_HISTORY_TABLE} SET status = ?, updated_at = ? WHERE id = ?;`,
-            [QADA_ENTRY_STATUS.COMPLETED, now, id]
-          );
+          // A stale tap on a closed or empty batch records nothing.
+          if (closed.changes === 0) throw new Error(NO_OPEN_DAY);
         }
-        await updateQadaFastWith(db, totals.total_missed - 1, totals.total_completed + 1);
+        const totals = await db.runAsync(
+          `UPDATE ${QADA_FASTS_TABLE} SET total_missed = total_missed - 1, total_completed = total_completed + 1, updated_at = ? WHERE id = 1;`,
+          [now]
+        );
+        if (totals.changes !== 1) throw new Error(NO_TOTALS);
         completionId = await recordCompletionWith(db, 1, now);
       });
 
       return completionId;
     } catch (error) {
-      console.error("[Qada DB] Error completing one day from entry:", error);
+      console.error("[Qada DB] Error completing one day from entry:", id, error);
       return null;
     }
   });
