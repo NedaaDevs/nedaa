@@ -19,7 +19,7 @@ import {
   bookmarkWashOpacity,
   type InkSpan,
 } from "@/utils/bookmarkMarker";
-import { markBoxTop, markInView } from "@/utils/engineMarkView";
+import { markInView, similarDotY } from "@/utils/engineMarkView";
 import { isZoomedIn } from "@/utils/engineZoom";
 import { AppLogger } from "@/utils/appLogger";
 
@@ -185,7 +185,7 @@ const EngineAyahMarks = ({
             <MutashabihatDot
               key={`similar-${m.surah}:${m.ayah}`}
               centreX={m.cx}
-              markTop={markBoxTop(m, viewWidth)}
+              centreY={similarDotY(m)}
               quranTheme={quranTheme}
             />
           ))}

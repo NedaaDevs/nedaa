@@ -22,3 +22,7 @@ export const readerDress = (set: QvpOrnaments, ornamentInk: string): Dress => ({
       o.parts.map((part) => [o.index, part.index, ornamentInk] as [number, number, string])
     ),
 });
+
+// The medallion's crown rises this share of the mark's radius above its circle.
+// Measured on device; the artwork states no tie to the engine's radius.
+export const MADINAH_KABIR_CROWN = 0.17;

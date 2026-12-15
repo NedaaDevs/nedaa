@@ -1,5 +1,6 @@
-import { ENGINE_PAGE_UNITS } from "@/constants/QuranEngine";
-import { MARK_BOX_PAD, markBoxTop, markInView } from "@/utils/engineMarkView";
+import { MUTASHABIHAT_DOT } from "@/constants/Quran";
+import { MADINAH_KABIR_CROWN } from "@/utils/engineDress";
+import { markInView, similarDotY } from "@/utils/engineMarkView";
 import { isZoomedIn } from "@/utils/engineZoom";
 
 const mark = {
@@ -32,15 +33,33 @@ describe("markInView", () => {
   });
 });
 
-describe("markBoxTop", () => {
-  it.each([357, 834])(
-    "stands the medallion's box the pad over its ink, scaled to a %d-wide view",
-    (viewWidth) => {
-      const inkTop = mark.cy - mark.r;
-      const scale = viewWidth / ENGINE_PAGE_UNITS;
-      expect(inkTop - markBoxTop(mark, viewWidth)).toBeCloseTo(MARK_BOX_PAD * scale);
-    }
-  );
+// The image reader's dot clears its medallion's ink by 3 pt, as measured on
+// device: its dot sits on the box, and the box stands 3 pt over the ink.
+const IMAGE_READER_DOT_GAP = 3;
+
+// Mark radii measured on device captures, in pt. A phone shows no larger page.
+const MEASURED_R = { IPHONE: 13.9, IPAD_LARGER: 20.9 } as const;
+
+describe("similarDotY", () => {
+  const dotBottom = (m: typeof mark) => similarDotY(m) + MUTASHABIHAT_DOT.size / 2;
+  const inkTop = (m: typeof mark) => m.cy - m.r - m.r * MADINAH_KABIR_CROWN;
+
+  it.each([
+    ["an iPhone page", MEASURED_R.IPHONE],
+    ["an iPad's larger page", MEASURED_R.IPAD_LARGER],
+    ["a small medallion", 6],
+  ])("clears the crown's ink on %s by the image reader's gap", (_name, r) => {
+    const m = { ...mark, cy: 120, r };
+    expect(inkTop(m) - dotBottom(m)).toBeCloseTo(IMAGE_READER_DOT_GAP);
+    expect(inkTop(m) - dotBottom(m)).toBeCloseTo(MUTASHABIHAT_DOT.gap);
+  });
+
+  it("lifts the dot with the medallion's size, not by a fixed amount", () => {
+    const lift = (r: number) => 120 - r - similarDotY({ ...mark, cy: 120, r });
+    expect(lift(MEASURED_R.IPAD_LARGER) - lift(MEASURED_R.IPHONE)).toBeCloseTo(
+      (MEASURED_R.IPAD_LARGER - MEASURED_R.IPHONE) * MADINAH_KABIR_CROWN
+    );
+  });
 });
 
 describe("isZoomedIn", () => {

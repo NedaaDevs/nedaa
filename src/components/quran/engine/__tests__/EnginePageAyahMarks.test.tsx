@@ -12,13 +12,14 @@ import { Animated, PixelRatio, Platform, processColor } from "react-native";
 
 import { BOOKMARK_RIBBON_TAB } from "@/components/quran/BookmarkRibbonTab";
 import { MUTASHABIHAT_DOT_ID } from "@/components/quran/MutashabihatDot";
-import { MARK_BOX_PAD } from "@/utils/engineMarkView";
 import {
   ENGINE_AYAH_MARKS,
   ENGINE_BOOKMARK_WASH,
   ENGINE_MARK_LINE,
 } from "@/components/quran/engine/EngineAyahMarks";
 import EnginePage, { ENGINE_PAGE_READER } from "@/components/quran/engine/EnginePage";
+import { MUTASHABIHAT_DOT } from "@/constants/Quran";
+import { MADINAH_KABIR_CROWN } from "@/utils/engineDress";
 import { pageBookmarksLabel, usePageBookmarks } from "@/components/quran/engine/usePageBookmarks";
 import { pageTapId } from "@/components/quran/engine/usePageTap";
 import { BookmarkColor, MushafVersion } from "@/enums/quran";
@@ -432,7 +433,7 @@ describe("EnginePage similar-verse dots", () => {
     expect(screen.queryByTestId(MUTASHABIHAT_DOT_ID)).toBeNull();
   });
 
-  it("dots each similar ayah 5 pt above its medallion's box, as the old reader does", async () => {
+  it("dots each similar ayah the dot's gap above its medallion's crown", async () => {
     useQuranStore.setState({ showMutashabihatMarkers: true });
     mockSimilar.mockResolvedValue(new Set(["3:6"]));
     await renderWithTheme(enginePage(50));
@@ -440,7 +441,8 @@ describe("EnginePage similar-verse dots", () => {
     const dot = (await screen.findByTestId(MUTASHABIHAT_DOT_ID)).props;
     expect(screen.getAllByTestId(MUTASHABIHAT_DOT_ID)).toHaveLength(1);
     expect(dot.cx).toBeCloseTo(FIT.fitX + FIT.fitScale * 40);
-    expect(dot.cy).toBeCloseTo(viewY(260) - 9 - (MARK_BOX_PAD * WIDTH) / 357 - 5 + 2.5);
+    const inkTop = viewY(260) - 9 - 9 * MADINAH_KABIR_CROWN;
+    expect(dot.cy).toBeCloseTo(inkTop - MUTASHABIHAT_DOT.gap - MUTASHABIHAT_DOT.size / 2);
     expect(dot.r).toBe(2.5);
     const asked = mockSimilar.mock.calls[0][0];
     expect(asked).toEqual(engineAtlas.getEnginePageIndex()?.ayahsOn(50));
