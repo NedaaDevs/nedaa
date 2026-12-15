@@ -1,3 +1,5 @@
+import type { EdgeInsets } from "react-native-safe-area-context";
+
 import {
   BACK_DESTINATION,
   TAB_GROUP,
@@ -6,7 +8,10 @@ import {
 import { TAB_BAR_EDGE_GAP } from "@/constants/TabBar";
 import { TOAST_GAP } from "@/constants/Toast";
 
-export const SAFE_EDGE = { TOP: "top", RIGHT: "right", LEFT: "left" } as const;
+// Side insets as start and end padding, in the view's direction:
+// Fabric turns left and right into start and end on an RTL phone.
+export const sidePadding = ({ left, right }: Pick<EdgeInsets, "left" | "right">, isRTL: boolean) =>
+  isRTL ? { paddingStart: right, paddingEnd: left } : { paddingStart: left, paddingEnd: right };
 
 const [, QURAN_TAB] = BACK_DESTINATION.QURAN.route.split("/");
 
