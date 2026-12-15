@@ -10,11 +10,10 @@ struct QadaRecordOffer: Equatable {
 
 /// The Qada widget's writes to the app's database in the App Group.
 enum QadaRecordService {
-    private static let appGroupId = "group.dev.nedaa.app"
     private static let dbName = "nedaa.db"
     private static let recordedKey = "qadaWidgetRecordedDay"
 
-    private static var defaults: UserDefaults? { UserDefaults(suiteName: appGroupId) }
+    private static var defaults: UserDefaults? { UserDefaults(suiteName: AppGroup.id) }
 
     /// Records one day; false when nothing was written. A tap within the settle
     /// time of the widget's last record is the same tap, and writes nothing.
@@ -73,7 +72,7 @@ enum QadaRecordService {
     /// lock is held into the extension's suspension. Nil when it fails.
     private static func withDatabase<T>(_ task: (OpaquePointer) throws -> T) -> T? {
         guard let url = FileManager.default
-            .containerURL(forSecurityApplicationGroupIdentifier: appGroupId)?
+            .containerURL(forSecurityApplicationGroupIdentifier: AppGroup.id)?
             .appendingPathComponent(dbName),
             FileManager.default.fileExists(atPath: url.path) else {
             Logger.database("Qada record: no database", level: .error)

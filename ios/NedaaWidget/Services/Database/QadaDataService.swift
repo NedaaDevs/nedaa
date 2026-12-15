@@ -5,7 +5,6 @@ import SQLite3
 class QadaDataService {
     // MARK: - Properties
 
-    private let appGroupId = "group.dev.nedaa.app"
     private let dbPath: String = "nedaa.db"
     private var db: OpaquePointer?
 
@@ -92,8 +91,8 @@ class QadaDataService {
     /// Opens a connection to the database
     private func openDB() throws {
         let fileManager = FileManager.default
-        guard let directory = fileManager.containerURL(forSecurityApplicationGroupIdentifier: appGroupId) else {
-            let message = "Could not access app group container: \(appGroupId)"
+        guard let directory = fileManager.containerURL(forSecurityApplicationGroupIdentifier: AppGroup.id) else {
+            let message = "Could not access app group container: \(AppGroup.id)"
             Logger.database(message, level: .error)
             throw DatabaseError.openError(message: message)
         }

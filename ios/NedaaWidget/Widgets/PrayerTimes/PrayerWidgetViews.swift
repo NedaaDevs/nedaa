@@ -120,6 +120,22 @@ extension PrayerHomeScreenEntry {
                       clock.spoken(prayer.date, sunset: sunset))
     }
 
+    /// A row or column for VoiceOver; the lit one also says it is next, or that
+    /// its time has come while the count runs up from it.
+    func spokenRow(_ prayer: PrayerData, hero: PrayerHero?) -> String {
+        guard let hero, RowState.of(prayer, in: self, hero: hero) == .lit else {
+            return spokenNameAndTime(prayer)
+        }
+        if case .since = hero { return spokenLit(prayer, now: true) }
+        return spokenLit(prayer, now: false)
+    }
+
+    /// "Next, Asr, 3:20 PM", or "Now, …" once its time has come.
+    func spokenLit(_ prayer: PrayerData, now: Bool) -> String {
+        String(format: NSLocalizedString(now ? "a11y_prayer_now" : "a11y_prayer_next", comment: ""),
+               spokenNameAndTime(prayer))
+    }
+
     /// What VoiceOver hears for the hero and for a list's ticking row: the
     /// prayer and its time, then while a count runs, the count and its direction.
     func spoken(_ hero: PrayerHero) -> Text {
@@ -368,7 +384,7 @@ enum RowState {
 /// One prayer as a row: name at the start, time at the end.
 struct PrayerRow: View {
     let prayer: PrayerData
-    let state: RowState
+    let hero: PrayerHero?
     let entry: PrayerHomeScreenEntry
     let ink: WidgetInk
     var large = false
@@ -376,8 +392,8 @@ struct PrayerRow: View {
     var body: some View {
         WidgetDetailRow(
             label: Text(LocalizedStringKey(entry.displayName(prayer))),
-            state: state, ink: ink, large: large,
-            spoken: entry.spokenNameAndTime(prayer)
+            state: RowState.of(prayer, in: entry, hero: hero), ink: ink, large: large,
+            spoken: entry.spokenRow(prayer, hero: hero)
         ) {
             WidgetTimeText(date: prayer.date, clock: entry.clock,
                            font: WidgetType.rowTime, smallFont: WidgetType.caption)
@@ -519,7 +535,7 @@ struct PrayerColumns: View {
                 .background(column(lit: state == .lit))
                 .opacity(state == .past ? 0.62 : 1)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(entry.spokenNameAndTime(prayer))
+                .accessibilityLabel(entry.spokenRow(prayer, hero: hero))
             }
         }
     }
@@ -603,7 +619,7 @@ struct PrayerMediumView: View {
                     if hero == nil {
                         PrayerDashRow(prayer: prayer, entry: entry, ink: ink)
                     } else {
-                        PrayerRow(prayer: prayer, state: RowState.of(prayer, in: entry, hero: hero),
+                        PrayerRow(prayer: prayer, hero: hero,
                                   entry: entry, ink: ink)
                     }
                 }
@@ -659,7 +675,7 @@ struct PrayerExtraLargeView: View {
             } trailing: {
                 VStack(spacing: 4) {
                     ForEach(entry.prayers, id: \.name) { prayer in
-                        PrayerRow(prayer: prayer, state: RowState.of(prayer, in: entry, hero: hero),
+                        PrayerRow(prayer: prayer, hero: hero,
                                   entry: entry, ink: ink, large: true)
                     }
                     if !entry.occasions.isEmpty {

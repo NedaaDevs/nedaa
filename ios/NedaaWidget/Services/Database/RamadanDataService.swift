@@ -3,13 +3,12 @@ import SQLite3
 
 /// Reads the Ramadan window the app writes into `widget_hijri_today` in the shared `nedaa.db`.
 enum RamadanDataService {
-    private static let appGroupId = "group.dev.nedaa.app"
     private static let dbPath = "nedaa.db"
 
     /// The app's Ramadan window, or nil when the app has not written one yet. Read from the
     /// file on every call, so the reload the app asks for after a write sees the new window.
     static func current() -> RamadanWindow? {
-        guard let directory = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupId)
+        guard let directory = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: AppGroup.id)
         else { return nil }
         return window(atPath: directory.appendingPathComponent(dbPath).path)
     }

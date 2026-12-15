@@ -1,6 +1,12 @@
 import ExpoModulesCore
 import WidgetKit
 
+// The widget extension's AppGroup.id, QadaRecordService's day key and
+// WidgetHeartbeat's file; this target can't share their file, and a test pins them.
+private let appGroupId = "group.dev.nedaa.app"
+private let qadaRecordedDayKey = "qadaWidgetRecordedDay"
+private let heartbeatFileName = "widget-heartbeat"
+
 /// Kinds whose content or sky derives from prayer times. Must stay in step
 /// with the widgets registered in NedaaWidgetBundle.swift.
 private let prayerWidgetKinds = [
@@ -52,7 +58,7 @@ public class ExpoWidgetModule: Module {
         // The app calls this after each Qada write of its own, which ends the
         // widget's Undo offer for the day the widget recorded.
         Function("reloadQadaWidgets") {
-            UserDefaults(suiteName: "group.dev.nedaa.app")?.removeObject(forKey: "qadaWidgetRecordedDay")
+            UserDefaults(suiteName: appGroupId)?.removeObject(forKey: qadaRecordedDayKey)
             if #available(iOS 14.0, *) {
                 qadaWidgetKinds.forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0) }
             }
@@ -64,12 +70,11 @@ public class ExpoWidgetModule: Module {
             }
         }
 
-        // The extension writes this file; this target can't share its writer, so
-        // the path is repeated here.
+        // The extension writes this file.
         Function("getWidgetLastRenderedAt") { () -> Double in
             guard let url = FileManager.default
-                    .containerURL(forSecurityApplicationGroupIdentifier: "group.dev.nedaa.app")?
-                    .appendingPathComponent("widget-heartbeat"),
+                    .containerURL(forSecurityApplicationGroupIdentifier: appGroupId)?
+                    .appendingPathComponent(heartbeatFileName),
                   let text = try? String(contentsOf: url, encoding: .utf8),
                   let millis = Double(text.trimmingCharacters(in: .whitespacesAndNewlines))
             else { return 0 }

@@ -14,13 +14,12 @@ struct WidgetConfig {
 /// Reads `widget_config`. A database an older app wrote has no `city` column
 /// until the app syncs again; the narrower query still yields the rest.
 enum WidgetConfigService {
-    private static let appGroupId = "group.dev.nedaa.app"
     private static let dbPath = "nedaa.db"
 
     static func read() -> WidgetConfig {
         var config = WidgetConfig()
         guard let dir = FileManager.default.containerURL(
-            forSecurityApplicationGroupIdentifier: appGroupId
+            forSecurityApplicationGroupIdentifier: AppGroup.id
         ) else { return config }
         var db: OpaquePointer?
         let path = dir.appendingPathComponent(dbPath).path
