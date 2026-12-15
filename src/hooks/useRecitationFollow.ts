@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useState } from "react";
 
+import { RecitedPlace } from "@/enums/quranReader";
 import { useRecitation } from "@/hooks/useRecitation";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { QURAN_PLAYER_STATE, type QuranQueueDescriptor } from "@/types/quran-audio";
@@ -23,8 +24,10 @@ type FollowInputs = {
 type Follow = {
   // The recitation plays on a page the reader turned away from.
   away: boolean;
-  // Goes back to the recited page and follows it again.
-  back: () => void;
+  // Where the recited ayah sits against the pages in view.
+  place: RecitedPlace;
+  // Goes to the recited page; follows it again where pages turn with it.
+  locate: () => void;
   // Tells the follow where the reader turned to.
   turned: (page: number) => void;
 };
@@ -165,5 +168,34 @@ export const useRecitationFollow = ({
     readerMoved(to);
   };
 
-  return { away: live && turnsPages && !following, back: () => setFollowing(true), turned };
+  const toRecited =
+    playing && index
+      ? followPageFor({ playing, shown: shownPagesOf(onPage, spread), index })
+      : null;
+  const place =
+    playing == null || index == null
+      ? RecitedPlace.NONE
+      : toRecited == null
+        ? RecitedPlace.SHOWN
+        : RecitedPlace.ELSEWHERE;
+
+  // A turn asked while a sheet holds the page waits for it to close.
+  const [waiting, setWaiting] = useState(false);
+  const [once, setOnce] = useState<{ to: number } | null>(null);
+  if (waiting && !held) {
+    setWaiting(false);
+    if (toRecited != null) setOnce({ to: toRecited });
+  }
+  useEffect(() => {
+    if (once) follow(once.to);
+  }, [once]);
+
+  // Where the page follows, following again turns it; elsewhere, one turn.
+  const locate = () => {
+    if (live && turnsPages) setFollowing(true);
+    else if (toRecited != null && held) setWaiting(true);
+    else if (toRecited != null) onFollow(toRecited);
+  };
+
+  return { away: live && turnsPages && !following, place, locate, turned };
 };

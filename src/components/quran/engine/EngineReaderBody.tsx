@@ -4,6 +4,7 @@ import { Gesture, GestureDetector, Directions } from "react-native-gesture-handl
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
+import type { AudioPlayerHost } from "@/components/audio/AudioPlayer";
 import FullChrome, { type ChromeActions } from "@/components/quran/engine/chrome/FullChrome";
 import ReturnPill, { RETURN_ICON } from "@/components/quran/engine/chrome/ReturnPill";
 import SimpleChrome from "@/components/quran/engine/chrome/SimpleChrome";
@@ -24,6 +25,7 @@ import { useEngineReaderLayout } from "@/hooks/useEngineReaderLayout";
 import { useMeasuredFrame } from "@/hooks/useMeasuredFrame";
 import { useReaderPage } from "@/hooks/useReaderPage";
 import { useReaderView } from "@/hooks/useReaderView";
+import { useRecitation } from "@/hooks/useRecitation";
 import { useRecitationFollow } from "@/hooks/useRecitationFollow";
 import { useQuranReaderStore } from "@/stores/quranReader";
 import { useEngineOrnaments } from "@/hooks/useEngineOrnaments";
@@ -183,6 +185,7 @@ const EngineReaderBody = ({
   const ayahSheet = sheetsOn.length > 0;
   const reportAyahSheet = useEffectEvent((open: boolean) => chrome?.onAyahSheetChange?.(open));
   useEffect(() => reportAyahSheet(ayahSheet), [ayahSheet]);
+  useEffect(() => () => reportAyahSheet(false), []);
 
   const spread = layout.mode === ReaderLayoutMode.SPREAD;
   // A slider jump past the next page offers the way back for a while.
@@ -215,10 +218,22 @@ const EngineReaderBody = ({
     const first = index && firstAyahShown(index, page, spread);
     if (first) void quranAudioPlayer.playFromHere(first.surah, first.ayah);
   };
-  const withListen = (actions: ChromeActions): ChromeActions =>
-    actions.openPlayer
-      ? { ...actions, tray: { ...actions.tray, [TrayItem.LISTEN]: listen } }
+  // The player's reader rows: the recited surah, else the first one in view.
+  const recited = useRecitation();
+  const reader = {
+    place: follow.place,
+    locate: follow.locate,
+    surah: index ? (recited?.surah ?? firstAyahShown(index, page, spread)?.surah ?? null) : null,
+  };
+  const withListen = (actions: ChromeActions): ChromeActions => {
+    const { player } = actions;
+    const withReader = player
+      ? { ...actions, player: (host: AudioPlayerHost) => player(host, reader) }
       : actions;
+    return withReader.openPlayer
+      ? { ...withReader, tray: { ...withReader.tray, [TrayItem.LISTEN]: listen } }
+      : withReader;
+  };
   const readerTurn = (next: number) => {
     follow.turned(next);
     turnTo(next);
@@ -244,7 +259,7 @@ const EngineReaderBody = ({
     <ReturnPill
       label={t("quran.goto.backToRecitation")}
       icon={RETURN_ICON.RECITATION}
-      onPress={follow.back}
+      onPress={follow.locate}
     />
   ) : backTo !== null ? (
     <ReturnPill

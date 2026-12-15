@@ -49,6 +49,7 @@ export const ReaderReciterChoice = ({ ref, player, ayahSheet = false, onActiveCh
   const active = step !== ReciterHandoff.IDLE;
   const report = useEffectEvent((value: boolean) => onActiveChange?.(value));
   useEffect(() => report(active), [active]);
+  useEffect(() => () => report(false), []);
 
   useImperativeHandle(
     ref,

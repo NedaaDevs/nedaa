@@ -22,6 +22,7 @@ jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () =>
     jest.requireActual("@/test-helpers/safeAreaInsets").DYNAMIC_ISLAND_INSETS,
 }));
+jest.mock("@/hooks/useIsOffline", () => jest.requireActual("@/test-helpers/offlineMock"));
 jest.mock("@/services/quran-audio/quranAudioPlayer", () => ({
   quranAudioPlayer: { playFromHere: jest.fn() },
 }));
@@ -188,6 +189,15 @@ describe("ReaderReciterChoice", () => {
     expect(onActive).toHaveBeenLastCalledWith(true);
 
     await dismissChooser();
+    expect(onActive).toHaveBeenLastCalledWith(false);
+  });
+
+  it("reports the hand-off over once it unmounts mid-way", async () => {
+    const view = await renderWithTheme(<Reader />);
+    await userEvent.press(await reciterRow("Al-Minshawi"));
+    expect(onActive).toHaveBeenLastCalledWith(true);
+
+    await view.unmount();
     expect(onActive).toHaveBeenLastCalledWith(false);
   });
 
