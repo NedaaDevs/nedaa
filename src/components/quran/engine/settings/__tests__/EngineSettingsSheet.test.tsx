@@ -8,7 +8,9 @@ import config from "../../../../../../tamagui.config";
 import EngineSettingsSheet from "@/components/quran/engine/settings/EngineSettingsSheet";
 import { PAGE_COLOUR_PART } from "@/components/quran/engine/settings/PageColourRow";
 import { READING_PART } from "@/components/quran/engine/settings/ReadingRow";
-import { AppMode } from "@/enums/app";
+import ReaderControlsSection from "@/components/quran/settings/ReaderControlsSection";
+import { PREFERENCES_STORE_KEY, QURAN_READER_STORE_KEY } from "@/constants/DB";
+import { AppDirection, AppLocale, AppMode } from "@/enums/app";
 import {
   MushafVersion,
   QuranTheme,
@@ -17,12 +19,17 @@ import {
   type QuranThemeType,
 } from "@/enums/quran";
 import { PageTone, ReaderView } from "@/enums/quranReader";
+import { useQuranChromeColors } from "@/hooks/useQuranChromeColors";
 import i18n from "@/localization/i18n";
+import { usePreferencesStore } from "@/stores/preferences";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
 import { modalProps, sheetScrollerOf } from "@/test-helpers/bottomSheetMock";
+import { memoryKv } from "@/test-helpers/memoryKvStore";
+import { hostNodesIn, styleOf } from "@/test-helpers/text";
 import { modalAround } from "@/test-helpers/screenReaderModal";
 import { renderWithTheme, type TestTheme } from "@/test-helpers/theme";
+import { layOutHost, YOGA_ERRATA } from "@/test-helpers/yogaPlacement";
 
 jest.mock(
   "expo-sqlite/kv-store",
@@ -58,11 +65,26 @@ const radio = (name: string) => screen.getByRole("radio", { name });
 const selected = (name: string) => radio(name).props.accessibilityState?.selected;
 
 const renderSheet = () => renderWithTheme(<EngineSettingsSheet open onClose={jest.fn()} />);
+const LegacyControls = () => <ReaderControlsSection chrome={useQuranChromeColors()} />;
+const sizeSwitch = () => screen.getByRole("switch", { name: t("quran.settings.largeControls") });
+const allSettings = () => screen.getByRole("button", { name: t("quran.settings.allSettings") });
+const rows = () => {
+  const header = screen.getByRole("header", { name: t("quran.settings.title") });
+  const scroller = sheetScrollerOf(header)!;
+  const sheet = within(scroller);
+  const controls = [
+    ...sheet.getAllByRole("header"),
+    ...sheet.getAllByRole("switch"),
+    ...sheet.queryAllByRole("button"),
+  ];
+  return hostNodesIn(scroller).filter((node) => controls.includes(node));
+};
 
 beforeEach(() => {
   mockAppIsDark = false;
   mockData.tajweed = true;
   useQuranReaderStore.setState({ pageTone: null, view: ReaderView.FULL });
+  usePreferencesStore.setState({ largeControls: false });
   useQuranStore.setState({
     quranTheme: QuranTheme.NEDAA_LIGHT,
     quranThemeOverride: false,
@@ -96,6 +118,141 @@ describe("EngineSettingsSheet text over its page", () => {
 });
 
 describe("EngineSettingsSheet", () => {
+  it("lists just the Simple rows in order and reveals the remaining settings in place", async () => {
+    useQuranReaderStore.setState({ view: ReaderView.SIMPLE });
+    await renderSheet();
+    const user = userEvent.setup();
+    const tajweed = screen.getByRole("switch", { name: t("quran.guide.category.tajweed") });
+    const allName = t("quran.settings.allSettings");
+    const all = screen.getByRole("button", { name: allName, expanded: false });
+    expect(rows()).toEqual([...screen.getAllByRole("header"), tajweed, all]);
+    expect(screen.getAllByRole("header").map((header) => header.children.join(""))).toEqual([
+      t("quran.settings.title"),
+      t("quran.reader.view.title"),
+      t("quran.display.page"),
+      t("quran.display.reading"),
+    ]);
+
+    await user.press(all);
+
+    const back = screen.getByRole("button", { name: t("a11y.back"), expanded: true });
+    expect(back).toBe(all);
+    expect(rows().slice(4, 8)).toEqual([
+      tajweed,
+      back,
+      screen.getByRole("switch", { name: t("quran.settings.showMutashabihatMarkers") }),
+      screen.getByRole("switch", { name: t("quran.settings.largeControls") }),
+    ]);
+    expect(screen.getByRole("switch", { name: t("quran.engine.devSwitch") })).toBeOnTheScreen();
+    expect(useQuranReaderStore.getState().view).toBe(ReaderView.SIMPLE);
+
+    await user.press(back);
+
+    expect(screen.getByRole("button", { name: allName, expanded: false })).toBe(all);
+    expect(screen.getAllByRole("switch")).toEqual([tajweed]);
+  });
+
+  it("lists the Full settings in order", async () => {
+    await renderSheet();
+    expect(rows()).toEqual([
+      ...screen.getAllByRole("header"),
+      screen.getByRole("switch", { name: t("quran.guide.category.tajweed") }),
+      screen.getByRole("switch", { name: t("quran.settings.showMutashabihatMarkers") }),
+      sizeSwitch(),
+      screen.getByRole("switch", { name: t("quran.engine.devSwitch") }),
+    ]);
+    expect(screen.getAllByRole("header").map((header) => header.children.join(""))).toEqual([
+      t("quran.settings.title"),
+      t("quran.reader.view.title"),
+      t("quran.display.page"),
+      t("quran.display.reading"),
+    ]);
+  });
+
+  it("resets the expanded list when switching views", async () => {
+    useQuranReaderStore.setState({ view: ReaderView.SIMPLE });
+    await renderSheet();
+    const user = userEvent.setup();
+    await user.press(allSettings());
+    expect(screen.getByRole("button", { name: t("a11y.back"), expanded: true })).toBeOnTheScreen();
+
+    await user.press(radio(t("quran.reader.view.full")));
+    expect(useQuranReaderStore.getState().view).toBe(ReaderView.FULL);
+    expect(sizeSwitch()).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: t("a11y.back") })).toBeNull();
+
+    await user.press(radio(t("quran.reader.view.simple")));
+    expect(allSettings()).not.toBeExpanded();
+    expect(screen.queryByRole("switch", { name: t("quran.settings.largeControls") })).toBeNull();
+  });
+
+  it("reads the saved legacy choice and writes changes to the same preference", async () => {
+    const { rerender } = await renderWithTheme(<LegacyControls />);
+    await fireEvent(sizeSwitch(), "valueChange", true);
+    const saved = memoryKv.get(PREFERENCES_STORE_KEY)!;
+    expect(JSON.parse(saved).state.largeControls).toBe(true);
+    const readerSettings = memoryKv.get(QURAN_READER_STORE_KEY);
+    await act(async () => {
+      usePreferencesStore.setState({ largeControls: false });
+      memoryKv.set(PREFERENCES_STORE_KEY, saved);
+      await usePreferencesStore.persist.rehydrate();
+    });
+
+    await rerender(<EngineSettingsSheet open onClose={jest.fn()} />);
+    expect(sizeSwitch()).toBeChecked();
+    await userEvent.setup().press(sizeSwitch());
+    expect(sizeSwitch()).not.toBeChecked();
+    expect(memoryKv.get(QURAN_READER_STORE_KEY)).toBe(readerSettings);
+    await rerender(<LegacyControls />);
+    expect(sizeSwitch()).not.toBeChecked();
+  });
+
+  it.each([
+    { direction: AppDirection.LTR, locale: AppLocale.EN },
+    { direction: AppDirection.RTL, locale: AppLocale.AR },
+  ])("fits all expanded settings at 320 pt in $direction", async ({ direction, locale }) => {
+    useQuranReaderStore.setState({ view: ReaderView.SIMPLE, engineEnabled: true });
+    const language = i18n.language;
+    try {
+      await i18n.changeLanguage(locale);
+      await renderWithTheme(<EngineSettingsSheet open onClose={jest.fn()} />, {
+        isRTL: direction === AppDirection.RTL,
+      });
+      const all = allSettings();
+      expect(styleOf(all)).toMatchObject({
+        minHeight: getTokenValue("$14", "size"),
+        gap: getTokenValue("$3", "space"),
+      });
+      expect(styleOf(within(all).getByText(t("quran.settings.allSettings")))).toMatchObject({
+        flex: 1,
+      });
+      const user = userEvent.setup();
+      await user.press(radio(t("quran.settings.modeText")));
+      await user.press(all);
+      const scroller = sheetScrollerOf(all)!;
+      expect(styleOf(scroller).direction).toBe(direction);
+      // The native scroll view applies this padding inside the viewport.
+      const { paddingHorizontal } = StyleSheet.flatten(scroller.props.contentContainerStyle);
+      expect(paddingHorizontal).toBe(16);
+      const title = screen.getByRole("header", { name: t("quran.settings.title") });
+      const content = title.parent!;
+      const width = 320;
+      const layout = await layOutHost(content, {
+        width: width - 2 * paddingHorizontal,
+        direction,
+        errata: YOGA_ERRATA.REACT_NATIVE,
+      });
+      expect(layout.span(sizeSwitch()).width).toBe(width - 2 * paddingHorizontal);
+      for (const node of hostNodesIn(content)) {
+        const span = layout.span(node);
+        expect(span.left + paddingHorizontal).toBeGreaterThanOrEqual(0);
+        expect(span.left + span.width + paddingHorizontal).toBeLessThanOrEqual(width);
+      }
+    } finally {
+      await act(() => i18n.changeLanguage(language));
+    }
+  });
+
   // The sheet is the engine reader's; today's reader comes back without it.
   it("closes when its switch turns the engine reader off", async () => {
     useQuranReaderStore.setState({ engineEnabled: true });

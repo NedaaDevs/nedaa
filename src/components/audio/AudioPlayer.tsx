@@ -22,6 +22,7 @@ import {
   AUDIO_PLAYER_PLACEMENT,
   AUDIO_SOURCE,
   type AudioControl,
+  type AudioPlayerControlSize,
   type AudioPlayerPlacement,
 } from "@/constants/AudioPlayer";
 
@@ -38,6 +39,7 @@ type Props = {
   padBottomInset?: boolean;
   /** The tray's row plays only the Quran, flush in the tray's card. */
   placement?: AudioPlayerPlacement;
+  controlSize?: AudioPlayerControlSize;
   /** Controls its sheet leaves out; a running timer still shows. */
   hides?: readonly AudioControl[];
   /** Lets the screen open the sheet, as the bar's body does. */
@@ -70,6 +72,7 @@ export const AudioPlayer = ({
   hideQuran = false,
   padBottomInset = false,
   placement = AUDIO_PLAYER_PLACEMENT.DOCK,
+  controlSize,
   hides,
   ref,
   section,
@@ -135,6 +138,7 @@ export const AudioPlayer = ({
       voice={open ? null : spoken}
       quietTimer={open || !focused}
       flush={inTray}
+      controlSize={controlSize}
     />
   ) : null;
   const sheet = shown ? (
@@ -143,6 +147,7 @@ export const AudioPlayer = ({
       isOpen={open}
       onClose={() => setOpen(false)}
       finalFocusRef={opener}
+      controlSize={controlSize}
       voice={open ? spoken : null}
       hides={hides}
       section={section}

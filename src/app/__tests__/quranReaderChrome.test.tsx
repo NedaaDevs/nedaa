@@ -1,8 +1,9 @@
 import { act, fireEvent, screen, userEvent } from "@testing-library/react-native";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import QuranScreen from "@/app/(tabs)/quran";
 import { FULL_CHROME_PART, type ChromeActions } from "@/components/quran/engine/chrome/FullChrome";
+import { AUDIO_PLAYER_CONTROL_SIZE } from "@/constants/AudioPlayer";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { QURAN_LIBRARY_TAB, QURAN_SCREEN_ID, QURAN_THEME_COLORS } from "@/constants/Quran";
 import {
@@ -15,6 +16,7 @@ import {
 import { TrayItem } from "@/enums/quranReader";
 import { AppMode } from "@/enums/app";
 import i18n from "@/localization/i18n";
+import { usePreferencesStore } from "@/stores/preferences";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
 import { renderWithTheme } from "@/test-helpers/theme";
@@ -198,6 +200,7 @@ jest.mock("@/components/quran/ReaderAudioControl", () => {
 // The tray's player, as a handle the screen opens. It draws the bars it
 // hosts, as the real player does, with its row in the tray.
 const mockOpenPlayer = jest.fn(() => false);
+const mockPlayerSize = jest.fn();
 jest.mock("@/components/audio/AudioPlayer", () => {
   const { useImperativeHandle } = jest.requireActual<typeof import("react")>("react");
   const { View: MockView } = jest.requireActual("react-native");
@@ -205,10 +208,10 @@ jest.mock("@/components/audio/AudioPlayer", () => {
     AudioPlayer: ({
       ref,
       children,
-    }: Partial<import("@/components/audio/AudioPlayer").AudioPlayerHost> & {
-      ref?: import("react").Ref<{ open: () => boolean }>;
-    }) => {
-      useImperativeHandle(ref, () => ({ open: mockOpenPlayer }));
+      controlSize,
+    }: ComponentProps<typeof import("@/components/audio/AudioPlayer").AudioPlayer>) => {
+      useImperativeHandle(ref, () => ({ open: mockOpenPlayer, close: () => {} }));
+      mockPlayerSize(controlSize);
       // Nothing plays here: no row, and open() reports no sheet.
       return children ? children({ bar: null, shows: false }) : <MockView />;
     },
@@ -284,6 +287,7 @@ const openReader = async (
 beforeEach(() => {
   mockEngineProps = null;
   mockEnginePaper = QuranTheme.NEDAA_DARK;
+  usePreferencesStore.setState({ largeControls: false });
   jest.clearAllMocks();
 });
 
@@ -321,6 +325,14 @@ describe("the reader's walkthrough on the first open", () => {
 });
 
 describe("the reader's bars", () => {
+  it("passes the saved control size to the engine's player", async () => {
+    await openReader(true);
+    expect(mockPlayerSize).toHaveBeenLastCalledWith(undefined);
+
+    await act(() => usePreferencesStore.getState().setLargeControls(true));
+    expect(mockPlayerSize).toHaveBeenLastCalledWith(AUDIO_PLAYER_CONTROL_SIZE.LARGE);
+  });
+
   it("toggles today's bars on a tap on today's page", async () => {
     const user = userEvent.setup();
     await openReader(false);

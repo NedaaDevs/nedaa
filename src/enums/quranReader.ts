@@ -107,6 +107,19 @@ export const ReaderView = {
 // eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
 export type ReaderView = (typeof ReaderView)[keyof typeof ReaderView];
 
+export const ReaderSettingsRow = {
+  VIEW: "view",
+  PAGE: "page",
+  READING: "reading",
+  TAJWEED: "tajweed",
+  ALL_SETTINGS: "allSettings",
+  SIMILAR_VERSES: "similarVerses",
+  LARGE_CONTROLS: "largeControls",
+  DEVELOPER: "developer",
+} as const;
+// eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
+export type ReaderSettingsRow = (typeof ReaderSettingsRow)[keyof typeof ReaderSettingsRow];
+
 // How a reader sheet takes its height.
 export const ReaderSheetSize = {
   // As tall as its content.

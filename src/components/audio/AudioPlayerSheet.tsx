@@ -29,11 +29,11 @@ import { Button } from "@/components/ui/button";
 import { DISABLED_OPACITY } from "@/components/ui/button/intents";
 import { ChoiceGroup, ChoiceRow } from "@/components/ui/choice-row";
 import { HStack } from "@/components/ui/hstack";
-import { Icon, ICON_SIZES } from "@/components/ui/icon";
+import { Icon, ICON_SIZES, type IconSize } from "@/components/ui/icon";
 import { ListGroup } from "@/components/ui/list-group";
 import { ListRow, LIST_ROW_VARIANT } from "@/components/ui/list-row";
 import { SpokenStatus } from "@/components/ui/live-region";
-import { Pressable } from "@/components/ui/pressable";
+import { Pressable, type PressableProps } from "@/components/ui/pressable";
 import { SwitchGroup } from "@/components/ui/switch-group";
 import { Text } from "@/components/ui/text";
 import { TextAction } from "@/components/ui/text-action";
@@ -41,6 +41,7 @@ import { VStack } from "@/components/ui/vstack";
 import { AUDIO_NORMAL_RATE } from "@/constants/AudioEngine";
 import {
   AUDIO_CONTROL,
+  AUDIO_PLAYER_CONTROL_SIZE,
   AUDIO_PLAYER_PART,
   AUDIO_PLAYER_SIZE,
   AUDIO_PLAYER_STATE,
@@ -48,6 +49,7 @@ import {
   AUDIO_SHEET_PAGE,
   type AudioControl,
   type AudioExtra,
+  type AudioPlayerControlSize,
   type AudioSheetPage,
   SEEK_STEP_SECONDS,
 } from "@/constants/AudioPlayer";
@@ -66,7 +68,17 @@ import { formatPlaybackSpeed, playbackSpeedValue, playbackSpeedWord } from "@/ut
 import { formatPlaybackTime } from "@/utils/playbackTime";
 
 /** A step's control, dimmed and still when there is no step that way. */
-const StepControl = ({ step, icon }: { step: AudioPlayerStep; icon: typeof SkipBack }) => (
+const StepControl = ({
+  step,
+  icon,
+  size,
+  iconSize,
+}: {
+  step: AudioPlayerStep;
+  icon: typeof SkipBack;
+  size: PressableProps["width"];
+  iconSize: IconSize;
+}) => (
   <Pressable
     onPress={step.onPress}
     disabled={step.disabled}
@@ -74,12 +86,12 @@ const StepControl = ({ step, icon }: { step: AudioPlayerStep; icon: typeof SkipB
     accessibilityLabel={step.label}
     accessibilityState={{ disabled: !!step.disabled }}
     opacity={step.disabled ? DISABLED_OPACITY : 1}
-    width={AUDIO_PLAYER_SIZE.STEP}
-    height={AUDIO_PLAYER_SIZE.STEP}
+    width={size}
+    height={size}
     borderRadius="$pill"
     alignItems="center"
     justifyContent="center">
-    <Icon as={icon} size="xl" color="$fg" />
+    <Icon as={icon} size={iconSize} color="$fg" />
   </Pressable>
 );
 
@@ -436,6 +448,7 @@ type Props = {
   finalFocusRef?: RefObject<HostInstance | null>;
   /** Controls left out. A running timer and a changed speed still show. */
   hides?: readonly AudioControl[];
+  controlSize?: AudioPlayerControlSize;
   /** A host's own rows, last on the player page. */
   section?: AudioPlayerSection;
 };
@@ -450,6 +463,7 @@ export const AudioPlayerSheet = ({
   voice = null,
   finalFocusRef,
   hides = NO_HIDES,
+  controlSize = AUDIO_PLAYER_CONTROL_SIZE.STANDARD,
   section,
 }: Props) => {
   // A hidden Speed comes back while the audio plays at another speed.
@@ -459,6 +473,11 @@ export const AudioPlayerSheet = ({
   const setsTimer = !hides.includes(AUDIO_CONTROL.SET_TIMER);
   const { t } = useTranslation();
   const { isRTL } = useRTL();
+  const large = controlSize === AUDIO_PLAYER_CONTROL_SIZE.LARGE;
+  const stepSize = large ? AUDIO_PLAYER_SIZE.STEP_LARGE : AUDIO_PLAYER_SIZE.STEP;
+  const stepIconSize = large ? "2xl" : "xl";
+  const playSize = large ? AUDIO_PLAYER_SIZE.PLAY_LARGE : AUDIO_PLAYER_SIZE.PLAY;
+  const playIconSize = large ? AUDIO_PLAYER_SIZE.PLAY_ICON_LARGE : ICON_SIZES["3xl"];
   const control = usePlayControl(view);
   // On failure Try again sits in the progress slot, so play rests.
   const failed = view.state === AUDIO_PLAYER_STATE.ERROR;
@@ -552,7 +571,12 @@ export const AudioPlayerSheet = ({
 
             <HStack alignItems="center" justifyContent="center" gap="$5">
               {view.previous ? (
-                <StepControl step={view.previous} icon={isRTL ? SkipForward : SkipBack} />
+                <StepControl
+                  step={view.previous}
+                  icon={isRTL ? SkipForward : SkipBack}
+                  size={stepSize}
+                  iconSize={stepIconSize}
+                />
               ) : null}
               <Pressable
                 testID={AUDIO_PLAYER_PART.PLAY}
@@ -562,16 +586,21 @@ export const AudioPlayerSheet = ({
                 accessibilityLabel={play.label}
                 accessibilityState={{ disabled: play.busy || failed }}
                 opacity={failed ? DISABLED_OPACITY : 1}
-                width={AUDIO_PLAYER_SIZE.PLAY}
-                height={AUDIO_PLAYER_SIZE.PLAY}
+                width={playSize}
+                height={playSize}
                 borderRadius="$pill"
                 backgroundColor="$accent"
                 alignItems="center"
                 justifyContent="center">
-                <PlayFace icon={play.icon} busy={play.busy} size={ICON_SIZES["3xl"]} />
+                <PlayFace icon={play.icon} busy={play.busy} size={playIconSize} />
               </Pressable>
               {view.next ? (
-                <StepControl step={view.next} icon={isRTL ? SkipBack : SkipForward} />
+                <StepControl
+                  step={view.next}
+                  icon={isRTL ? SkipBack : SkipForward}
+                  size={stepSize}
+                  iconSize={stepIconSize}
+                />
               ) : null}
             </HStack>
 

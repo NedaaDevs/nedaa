@@ -2,11 +2,13 @@ import { Pause, Play } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 
 import ReaderIcon from "@/components/quran/ReaderIcon";
+import { useLargeReaderControls } from "@/components/quran/engine/chrome/useLargeReaderControls";
 import { HStack } from "@/components/ui/hstack";
 import { ICON_SIZES } from "@/components/ui/icon/sizing";
 import { Pressable } from "@/components/ui/pressable";
 import { Text } from "@/components/ui/text";
 import { useThemeColor } from "@/components/ui/theme-color";
+import { LARGE_AUTO_SCROLL_TARGET } from "@/constants/Quran";
 import { AutoScrollSpeed } from "@/enums/quran";
 
 const PACE_LABEL: Record<AutoScrollSpeed, string> = {
@@ -34,6 +36,8 @@ const EngineAutoScrollControl = ({
 }: AutoScrollControls) => {
   const { t } = useTranslation();
   const ink = useThemeColor("$accent");
+  const large = useLargeReaderControls();
+  const largeTarget = large ? LARGE_AUTO_SCROLL_TARGET : undefined;
 
   return (
     <HStack alignItems="center" gap="$tight">
@@ -44,13 +48,14 @@ const EngineAutoScrollControl = ({
         accessibilityState={{ disabled }}
         disabled={disabled}
         onPress={() => onPlayingChange(!playing)}
+        {...(largeTarget && { minHeight: largeTarget, minWidth: largeTarget })}
         flexDirection="row"
         alignItems="center"
         justifyContent="center">
         <ReaderIcon
           sf={playing ? "pause.fill" : "play.fill"}
           lucide={playing ? Pause : Play}
-          size={ICON_SIZES.md}
+          size={ICON_SIZES[large ? "lg" : "md"]}
           color={ink}
         />
       </Pressable>
@@ -73,6 +78,7 @@ const EngineAutoScrollControl = ({
               disabled={disabled}
               onPress={() => onPaceChange(speed)}
               flex={1}
+              {...(largeTarget && { minHeight: largeTarget })}
               alignItems="center"
               justifyContent="center"
               backgroundColor={selected ? "$accentSoft" : undefined}

@@ -34,7 +34,7 @@ export const AUDIO_PLAYER_PART = {
   REPEAT: "audio-player-repeat",
 } as const;
 
-/** The player's fixed measures, in points. */
+/** The player's fixed measures: points, or space tokens for large controls. */
 export const AUDIO_PLAYER_SIZE = {
   BAR_HEIGHT: 64,
   BAR_MARK: 40,
@@ -42,9 +42,14 @@ export const AUDIO_PLAYER_SIZE = {
   BAR_EDGE: 1.5,
   BAR_LINE: 3,
   CONTROL: 44,
+  CONTROL_LARGE: "$12",
   SHEET_MARK: 72,
   STEP: 56,
+  STEP_LARGE: "$16",
   PLAY: 72,
+  PLAY_LARGE: "$20",
+  /** The play icon inside a large play control. */
+  PLAY_ICON_LARGE: 36,
   EXTRA_HEIGHT: 56,
   /** The options control is a square as tall as the settings beside it. */
   OPTIONS: 56,
@@ -53,6 +58,11 @@ export const AUDIO_PLAYER_SIZE = {
   TRACK: 6,
   HANDLE: 20,
 } as const;
+
+/** The size of the player's transport controls. */
+export const AUDIO_PLAYER_CONTROL_SIZE = { STANDARD: "standard", LARGE: "large" } as const;
+export type AudioPlayerControlSize =
+  (typeof AUDIO_PLAYER_CONTROL_SIZE)[keyof typeof AUDIO_PLAYER_CONTROL_SIZE];
 
 /** The settings the sheet shows under its controls. */
 export const AUDIO_EXTRA = {
