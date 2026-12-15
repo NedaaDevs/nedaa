@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import ReaderIcon from "@/components/quran/ReaderIcon";
 import { HStack } from "@/components/ui/hstack";
 import { ICON_SIZES } from "@/components/ui/icon/sizing";
-import { Material, MATERIAL } from "@/components/ui/material";
 import { Pressable } from "@/components/ui/pressable";
 import { Text } from "@/components/ui/text";
 import { useThemeColor } from "@/components/ui/theme-color";
@@ -32,8 +31,7 @@ const EngineAutoScrollControl = ({
   disabled,
   onPlayingChange,
   onPaceChange,
-  compact = false,
-}: AutoScrollControls & { compact?: boolean }) => {
+}: AutoScrollControls) => {
   const { t } = useTranslation();
   const ink = useThemeColor("$accent");
 
@@ -47,30 +45,15 @@ const EngineAutoScrollControl = ({
       onPress={() => onPlayingChange(!playing)}
       flexDirection="row"
       alignItems="center"
-      justifyContent="center"
-      gap="$tight"
-      paddingHorizontal={compact ? "$group" : undefined}>
+      justifyContent="center">
       <ReaderIcon
         sf={playing ? "pause.fill" : "play.fill"}
         lucide={playing ? Pause : Play}
         size={ICON_SIZES.md}
         color={ink}
       />
-      {compact && (
-        <Text size="sm" fontWeight="600" color="$fg" numberOfLines={1}>
-          {t(PACE_LABEL[pace])}
-        </Text>
-      )}
     </Pressable>
   );
-
-  if (compact) {
-    return (
-      <Material material={MATERIAL.BAR} radius="$pill" ring alignSelf="center">
-        {toggle}
-      </Material>
-    );
-  }
 
   return (
     <HStack alignItems="center" gap="$tight">

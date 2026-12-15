@@ -184,7 +184,12 @@ const EngineContinuous = ({
     capFrames: true,
   });
   const { animatedRef, scrollHandler, jumpTo, liveOffset, layoutH, interacting } = scroll;
-  const { gesture, stopPan } = useContinuousPan(scroll, endOffset, manual && canScroll);
+  const { gesture, stopPan } = useContinuousPan(
+    scroll,
+    endOffset,
+    manual && canScroll,
+    playing && canScroll ? ENGINE_AUTO_SCROLL_SPEED_PX[pace] : null
+  );
 
   const position = useRef<{
     page: number;

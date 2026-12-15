@@ -206,25 +206,29 @@ describe("FullChrome foot", () => {
     mockInsets.bottom = 0;
   });
 
-  // The compact pill floats over a gliding page, so no strip of paper is
-  // kept below the page for it.
-  it("lets a gliding page run to the screen's foot", async () => {
+  // Nothing stays over a gliding page while the bars hide, so it runs to the
+  // screen's foot; Pause waits in the tray a tap brings up.
+  it("lets a gliding page run to the screen's foot with nothing over it", async () => {
     mockInsets.bottom = 34;
     await renderChrome({ autoScroll: gliding() });
     const kept = hostNodesIn(screen.root!).filter((node) => styleOf(node)?.marginBottom === 34);
     expect(kept).toHaveLength(0);
+    const pause = { name: i18n.t("a11y.quran.autoScrollPause") };
+    expect(screen.queryByRole("button", pause)).toBeNull();
+
+    await tap();
+    expect(screen.getByRole("button", pause)).toBeOnTheScreen();
   });
 
-  it("keeps a pill above the compact glide control", async () => {
+  it("shows a notice alone at the foot while the page glides", async () => {
     await renderChrome({
       autoScroll: gliding(),
       notice: <Pressable accessibilityRole="button" accessibilityLabel="back" />,
     });
-    const pause = i18n.t("a11y.quran.autoScrollPause");
     const names = within(screen.getByTestId(FULL_CHROME_PART.FOOT_STACK))
       .getAllByRole("button")
       .map((node) => node.props.accessibilityLabel);
-    expect(names.slice(0, 2)).toEqual(["back", pause]);
+    expect(names).toEqual(["back"]);
   });
 
   it("adds the foot's own spacing to the home indicator's inset", async () => {
@@ -319,11 +323,11 @@ describe("FullChrome toast floor", () => {
     expect(floor()).toBe(64);
   });
 
-  it("keeps a toast above the compact pause pill while the page glides", async () => {
+  it("leaves the toast its own place while the page glides with the bars hidden", async () => {
     await renderChrome({ autoScroll: gliding() });
     expect(shown()).toBe(false);
     await layFoot(72);
-    expect(floor()).toBe(72);
+    expect(floor()).toBe(0);
   });
 
   it("leaves the toast its own place while the glide is on off screen", async () => {
