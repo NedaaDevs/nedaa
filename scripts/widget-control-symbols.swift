@@ -256,14 +256,14 @@ for source in sources {
         .write(toFile: "\(folder)/\(source.name).svg", atomically: true, encoding: .utf8)
     let contents = """
     {
-      "info" : {
-        "author" : "xcode",
-        "version" : 1
+      "info": {
+        "author": "xcode",
+        "version": 1
       },
-      "symbols" : [
+      "symbols": [
         {
-          "filename" : "\(source.name).svg",
-          "idiom" : "universal"
+          "filename": "\(source.name).svg",
+          "idiom": "universal"
         }
       ]
     }

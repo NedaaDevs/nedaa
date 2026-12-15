@@ -1,12 +1,12 @@
 {
-  "info" : {
-    "author" : "xcode",
-    "version" : 1
+  "info": {
+    "author": "xcode",
+    "version": 1
   },
-  "symbols" : [
+  "symbols": [
     {
-      "filename" : "control.prayer-times.svg",
-      "idiom" : "universal"
+      "filename": "control.prayer-times.svg",
+      "idiom": "universal"
     }
   ]
 }
