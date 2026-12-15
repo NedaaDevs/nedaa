@@ -109,17 +109,15 @@ class QuranAudioPlayer {
   private repeatRun: RepeatRun | null = null;
   private at: number | null = null;
   private trackEnded = false;
-  // How far the sounding track's clock went, its length, the seconds of it
-  // that played and since when it plays: a track that moves on unheard ends
-  // the play (see heard). Whether this queue buffered or played at all.
+  // How far the sounding track's clock went, the seconds of it that played,
+  // since when it plays, and when its report came: unheard tracks in a row
+  // end the play (see heard), retried from the first of them.
   private trackPeak = 0;
-  private trackLength = 0;
   private trackPlayed = 0;
   private playingSince: number | null = null;
-  private queueTried = false;
-  // Whether a state or a sample came since the last track report: a report
-  // of the same track with nothing between is the report doubled.
-  private heardFromSince = false;
+  private reportedAt = 0;
+  private unheardInRow = 0;
+  private unheardFrom: number | null = null;
   // Plays a failed reader play again; a failed surah plays its surah.
   private replay: (() => Promise<boolean>) | null = null;
   private readonly channel = audioEngine.channel(AUDIO_OWNER.QURAN, {
@@ -129,9 +127,7 @@ class QuranAudioPlayer {
       // Drop stale progress from a replaced playlist (see reachedPlaying).
       if (!this.reachedPlaying) return;
       if (atTrackEnd(position, duration)) this.trackEnded = true;
-      this.heardFromSince = true;
       this.trackPeak = Math.max(this.trackPeak, position);
-      this.trackLength = duration;
       // The ended surah stays at its end; a sample well short of it while
       // playing is the surah sounding again, not its own last sample.
       if (this.endPaused) {
@@ -607,9 +603,10 @@ class QuranAudioPlayer {
     this.repeatRun = null;
     this.at = null;
     this.trackEnded = false;
+    this.unheardInRow = 0;
+    this.unheardFrom = null;
     this.store.setRepeat(null);
     this.reachedPlaying = false;
-    this.queueTried = false;
     this.endPaused = false;
     playbackTimer.trackMoved(AUDIO_OWNER.QURAN);
   }
@@ -719,19 +716,26 @@ class QuranAudioPlayer {
     if (!this.loaded) return;
     const item = this.items[index];
     if (!item) return;
-    const playedOn = cause === AUDIO_CAUSE.END || cause === AUDIO_CAUSE.REPEAT;
-    const doubled = index === this.at && !this.heardFromSince;
-    this.heardFromSince = false;
-    if (playedOn && this.at !== null && !doubled && !this.heard()) {
-      void this.failUnheard(this.at);
-      return;
-    }
+    const now = Date.now();
+    const doubled = index === this.at && (now - this.reportedAt) / 1000 < QURAN_HEARD.NONE;
     if (!doubled) {
+      const playedOn = cause === AUDIO_CAUSE.END || cause === AUDIO_CAUSE.REPEAT;
+      if (playedOn && this.at !== null && !this.heard()) {
+        this.unheardFrom ??= this.at;
+        this.unheardInRow += 1;
+      } else {
+        this.unheardFrom = null;
+        this.unheardInRow = 0;
+      }
+      if (this.unheardInRow >= QURAN_HEARD.IN_A_ROW && this.unheardFrom !== null) {
+        void this.failUnheard(this.unheardFrom);
+        return;
+      }
+      this.reportedAt = now;
       this.trackPeak = 0;
-      this.trackLength = 0;
       this.trackPlayed = 0;
       // A track that starts while the player plays sounds from now.
-      if (this.playingSince !== null) this.playingSince = Date.now();
+      if (this.playingSince !== null) this.playingSince = now;
     }
     this.countRound(index, cause);
     const natural = cause === AUDIO_CAUSE.END;
@@ -797,22 +801,16 @@ class QuranAudioPlayer {
     this.playingSince = now;
   }
 
-  // A track was heard once its clock moved, or once it played long enough:
-  // FROM, most of a short sampled track, or the shortest ayah's play with no
-  // sample. A track long enough to be sampled whose clock stayed put was not.
+  // A track was heard unless its clock stayed short of FROM and it played
+  // about none: when in doubt, it was heard.
   private heard(): boolean {
     this.countPlayed();
-    const { trackPeak: peak, trackLength: length } = this;
-    if (peak >= QURAN_HEARD.FROM) return true;
-    if (length >= QURAN_HEARD.CLOCKED_FROM) return false;
-    const needed =
-      length > 0 ? Math.min(QURAN_HEARD.FROM, length * QURAN_HEARD.MOST) : QURAN_HEARD.SHORTEST;
-    return this.trackPlayed >= needed;
+    return this.trackPeak >= QURAN_HEARD.FROM || this.trackPlayed >= QURAN_HEARD.NONE;
   }
 
   // The audio cannot sound: the play ends with the failure, rather than run
   // through its queue or its rounds unheard. A reader play retries from the
-  // ayah that failed, a Repeat from its round.
+  // ayah given, a Repeat from its round.
   private async failUnheard(index: number): Promise<void> {
     const item = this.items[index];
     const queue = this.store.queue;
@@ -836,11 +834,9 @@ class QuranAudioPlayer {
   private onState(state: AudioState, cause?: AudioCause): void {
     if (!this.loaded) return;
     log.i("Player", `state=${state} cause=${cause ?? "?"}`);
-    this.heardFromSince = true;
     this.countPlayed();
     if (state !== AUDIO_STATE.PLAYING) this.playingSince = null;
     else this.playingSince ??= Date.now();
-    if (state === AUDIO_STATE.PLAYING || state === AUDIO_STATE.BUFFERING) this.queueTried = true;
     const sounding = state === AUDIO_STATE.PLAYING || state === AUDIO_STATE.BUFFERING;
     playbackTimer.playing(AUDIO_OWNER.QURAN, sounding);
     if (state === AUDIO_STATE.PLAYING) {
@@ -864,15 +860,17 @@ class QuranAudioPlayer {
       // error or interruption — surface them as a pause, not an end.
       if (cause === AUDIO_CAUSE.END) {
         // An end before ever playing is the replaced playlist's late stop
-        // (Android), not this session's end, unless this queue tried its
-        // last track: that track ended unheard.
-        const onLast = this.at !== null && this.at === this.items.length - 1;
-        if (!this.reachedPlaying && !(onLast && this.queueTried)) {
+        // (Android), not this session's end, unless this queue moved on to
+        // its last track. The end carries no queue, so a single ayah that
+        // never played stays unfailed here.
+        const movedToLast = this.items.length > 1 && this.at === this.items.length - 1;
+        if (!this.reachedPlaying && !movedToLast) {
           log.w("Player", "ignoring stale end before playback started");
           return;
         }
+        // The last track is judged once, on its own.
         if (this.at !== null && !this.heard()) {
-          void this.failUnheard(this.at);
+          void this.failUnheard(this.unheardFrom ?? this.at);
           return;
         }
         playbackTimer.itemEnded(AUDIO_OWNER.QURAN);
@@ -945,10 +943,11 @@ class QuranAudioPlayer {
     this.at = null;
     this.trackEnded = false;
     this.trackPeak = 0;
-    this.trackLength = 0;
     this.trackPlayed = 0;
     this.playingSince = null;
-    this.heardFromSince = false;
+    this.reportedAt = 0;
+    this.unheardInRow = 0;
+    this.unheardFrom = null;
     this.loaded = false;
     this.outsideStep = null;
     this.items = [];

@@ -53,7 +53,7 @@ jest.mock("@/services/quran-audio/quranReciterRegistry", () => {
 /* eslint-disable import/first -- imports must follow jest.mock hoisting */
 import { AUDIO_CAUSE, AUDIO_REPEAT, AUDIO_STATE } from "@/constants/AudioEngine";
 import { TIMER_ITEM } from "@/constants/AudioPlayer";
-import { QURAN_HEARD, QURAN_PLAY_ERROR, QURAN_PLAYBACK_RATES } from "@/constants/QuranListen";
+import { QURAN_HEARD, QURAN_PLAY_ERROR } from "@/constants/QuranListen";
 import {
   REPEAT_CARRY,
   REPEAT_EACH,
@@ -242,7 +242,6 @@ describe("a listed repeat's rounds", () => {
     await startRepeat();
     playOn(1, 3);
     audioEngineFake.track(3, AUDIO_CAUSE.REPEAT);
-    pass(1);
     audioEngineFake.track(3, AUDIO_CAUSE.END);
 
     expect(store().repeat?.round).toBe(2);
@@ -531,8 +530,17 @@ describe("audio that never sounds", () => {
   };
   const requests = () => audioEngineFake.commands.filter((c) => c !== "clear").length;
 
-  it("ends an endless repeat of one ayah at its first wrap, with nothing more asked", async () => {
+  // A dead play ends at its second unheard track; one alone may be mis-measured.
+  const stillOn = () => {
+    expect(store().playError).toBeNull();
+    expect(store().playerState).not.toBe(QURAN_PLAYER_STATE.IDLE);
+  };
+
+  it("ends an endless repeat of one ayah at its second wrap, with nothing more asked", async () => {
     await startUnheard(ONE_AYAH_UNTIL_STOP);
+    wrap();
+    await settle();
+    stillOn();
     wrap();
     await settle();
     failedWith(QURAN_QUEUE_KIND.REPEAT);
@@ -544,16 +552,36 @@ describe("audio that never sounds", () => {
     expect(requests()).toBe(asked);
   });
 
-  it("ends a listed repeat at its first unheard track, counting no round", async () => {
+  it("ends a repeat of one ayah at its second wrap after a heard one", async () => {
+    await startRepeat(ONE_AYAH_UNTIL_STOP);
+    audioEngineFake.progress(3, 3);
+    wrap();
+    audioEngineFake.state(AUDIO_STATE.BUFFERING);
+    await settle();
+    expect(store().repeat?.round).toBe(2);
+    wrap();
+    await settle();
+    stillOn();
+    wrap();
+    await settle();
+    failedWith(QURAN_QUEUE_KIND.REPEAT);
+  });
+
+  it("ends a listed repeat at its second unheard track, counting no round", async () => {
     await startUnheard({ to: { surah: 2, ayah: 258 } });
+    pass(0.4);
     audioEngineFake.track(1, AUDIO_CAUSE.END);
+    await settle();
+    stillOn();
+    pass(0.4);
+    audioEngineFake.track(2, AUDIO_CAUSE.END);
     await settle();
 
     failedWith(QURAN_QUEUE_KIND.REPEAT);
     expect(store().repeat).toBeNull();
   });
 
-  it("ends a looped repeat whose first track wraps unheard", async () => {
+  it("ends a looped repeat whose tracks move on unheard", async () => {
     await startUnheard({ to: { surah: 2, ayah: 257 }, passage: REPEAT_PASSAGE.UNTIL_STOP });
     playOn(1, 2);
     await settle();
@@ -561,19 +589,27 @@ describe("audio that never sounds", () => {
     failedWith(QURAN_QUEUE_KIND.REPEAT);
   });
 
-  it("ends a plain play at its first unheard track instead of running through the surah", async () => {
-    await expect(quranAudioPlayer.playFromHere(2, 284)).resolves.toBe(true);
+  it("ends a plain play at its second unheard track and tries again from the first", async () => {
+    await expect(quranAudioPlayer.playFromHere(2, 280)).resolves.toBe(true);
     audioEngineFake.track(0);
     audioEngineFake.state(AUDIO_STATE.BUFFERING);
+    pass(0.4);
     audioEngineFake.track(1, AUDIO_CAUSE.END);
     await settle();
-
+    stillOn();
+    pass(0.4);
+    audioEngineFake.track(2, AUDIO_CAUSE.END);
+    await settle();
     failedWith(QURAN_QUEUE_KIND.FROM_HERE);
+
+    await quranAudioPlayer.retry();
+    expect(store().queue).toMatchObject({ kind: QURAN_QUEUE_KIND.FROM_HERE, fromAyah: 280 });
   });
 
-  it("ends at the next wrap once paused", async () => {
+  it("ends at the second wrap once paused", async () => {
     await startUnheard(ONE_AYAH_UNTIL_STOP);
     await quranAudioPlayer.pause();
+    wrap();
     wrap();
     await settle();
 
@@ -585,6 +621,7 @@ describe("audio that never sounds", () => {
     await quranAudioPlayer.stop();
     const asked = requests();
     wrap();
+    wrap();
     await settle();
 
     expect(store().playerState).toBe(QURAN_PLAYER_STATE.IDLE);
@@ -594,6 +631,7 @@ describe("audio that never sounds", () => {
 
   it("tries the repeat again from its round", async () => {
     await startUnheard(ONE_AYAH_UNTIL_STOP);
+    wrap();
     wrap();
     await settle();
     const before = loads();
@@ -608,6 +646,7 @@ describe("audio that never sounds", () => {
   it("keeps the failure when the reciter can no longer repeat", async () => {
     await startUnheard(ONE_AYAH_UNTIL_STOP);
     wrap();
+    wrap();
     await settle();
     const before = loads();
 
@@ -617,11 +656,11 @@ describe("audio that never sounds", () => {
     failedWith(QURAN_QUEUE_KIND.REPEAT);
   });
 
-  it("ends a single ayah that ends unheard", async () => {
+  it("ends a single ayah that played about none", async () => {
     await expect(quranAudioPlayer.playAyah(2, 255)).resolves.toBe(true);
     audioEngineFake.track(0);
-    audioEngineFake.state(AUDIO_STATE.BUFFERING);
-    pass(0.3);
+    audioEngineFake.state(AUDIO_STATE.PLAYING);
+    pass(QURAN_HEARD.NONE / 2);
     audioEngineFake.state(AUDIO_STATE.STOPPED, AUDIO_CAUSE.END);
     await settle();
 
@@ -644,32 +683,18 @@ describe("audio that never sounds", () => {
 
   it.each([
     ["a single ayah, before it buffered", () => quranAudioPlayer.playAyah(2, 255), false],
+    ["a single ayah, once it buffered", () => quranAudioPlayer.playAyah(2, 255), true],
     ["a queue on its first track", () => quranAudioPlayer.playFromHere(2, 284), true],
   ])("ignores a late end of an older queue in %s", async (_name, play, buffered) => {
     await expect(play()).resolves.toBe(true);
     audioEngineFake.track(0);
     if (buffered) audioEngineFake.state(AUDIO_STATE.BUFFERING);
+    pass(0.3);
     audioEngineFake.state(AUDIO_STATE.STOPPED, AUDIO_CAUSE.END);
     await settle();
 
     expect(store().playError).toBeNull();
     expect(store().playerState).toBe(QURAN_PLAYER_STATE.LOADING);
-  });
-
-  it("tries a plain play again from the ayah that did not sound", async () => {
-    await expect(quranAudioPlayer.playFromHere(2, 284)).resolves.toBe(true);
-    audioEngineFake.track(0);
-    audioEngineFake.state(AUDIO_STATE.PLAYING);
-    pass(3);
-    audioEngineFake.track(1, AUDIO_CAUSE.END);
-    audioEngineFake.state(AUDIO_STATE.BUFFERING);
-    pass(0.3);
-    audioEngineFake.track(2, AUDIO_CAUSE.END);
-    await settle();
-    failedWith(QURAN_QUEUE_KIND.FROM_HERE);
-
-    await quranAudioPlayer.retry();
-    expect(store().queue).toMatchObject({ kind: QURAN_QUEUE_KIND.FROM_HERE, fromAyah: 285 });
   });
 });
 
@@ -681,23 +706,51 @@ describe("audio that sounds briefly or late", () => {
     pass(3);
     audioEngineFake.progress(2.5, 3);
   };
-  // Ayah 281 sounds for `seconds`, then the player moves on from it.
-  const movesOn = async (seconds: number) => {
+  const playingOn = () =>
+    store().playError === null && store().playerState !== QURAN_PLAYER_STATE.IDLE;
+
+  it("counts a real 0.28 s first ayah heard whose playing was handled late", async () => {
+    await expect(quranAudioPlayer.playFromHere(2, 280)).resolves.toBe(true);
+    audioEngineFake.track(0);
+    pass(0.1);
+    audioEngineFake.state(AUDIO_STATE.PLAYING);
+    pass(0.18);
     audioEngineFake.track(1, AUDIO_CAUSE.END);
-    pass(seconds);
+    pass(3);
     audioEngineFake.track(2, AUDIO_CAUSE.END);
     await settle();
-    return store().playError === null && store().currentAyah === 282;
-  };
 
-  it("counts a short ayah heard that ended before its first sample", async () => {
-    await sounding();
-    expect(await movesOn(QURAN_HEARD.SHORTEST)).toBe(true);
+    expect(playingOn()).toBe(true);
+    expect(store().currentAyah).toBe(282);
   });
 
-  it("counts a track unheard that played less than the shortest ayah", async () => {
+  it("keeps playing past an ayah that started and ended in one burst", async () => {
     await sounding();
-    expect(await movesOn(QURAN_HEARD.SHORTEST - 0.05)).toBe(false);
+    audioEngineFake.state(AUDIO_STATE.BUFFERING);
+    audioEngineFake.track(1, AUDIO_CAUSE.END);
+    pass(2);
+    audioEngineFake.state(AUDIO_STATE.PLAYING);
+    audioEngineFake.track(2, AUDIO_CAUSE.END);
+    pass(3);
+    audioEngineFake.track(3, AUDIO_CAUSE.END);
+    await settle();
+
+    expect(playingOn()).toBe(true);
+    expect(store().currentAyah).toBe(283);
+  });
+
+  it("ends at two tracks in a row that played about none, not at one", async () => {
+    await sounding();
+    audioEngineFake.track(1, AUDIO_CAUSE.END);
+    pass(QURAN_HEARD.NONE / 2);
+    audioEngineFake.track(2, AUDIO_CAUSE.END);
+    await settle();
+    expect(playingOn()).toBe(true);
+
+    pass(QURAN_HEARD.NONE / 2);
+    audioEngineFake.track(3, AUDIO_CAUSE.END);
+    await settle();
+    expect(store().playError).toMatchObject({ queue: QURAN_QUEUE_KIND.FROM_HERE });
   });
 
   it("keeps a short ayah heard when the next one buffers before it ends", async () => {
@@ -708,23 +761,22 @@ describe("audio that sounds briefly or late", () => {
     audioEngineFake.track(2, AUDIO_CAUSE.END);
     await settle();
 
-    expect(store().playError).toBeNull();
+    expect(playingOn()).toBe(true);
     expect(store().currentAyah).toBe(282);
   });
 
-  it.each([
-    ["shorter than a surely sampled track at the fastest speed", 2.05, true],
-    ["as long as a surely sampled track at the fastest speed", QURAN_HEARD.CLOCKED_FROM, false],
-  ])("judges a track %s whose clock stayed at its start", async (_name, length, heard) => {
-    useQuranAudioStore.setState({ playbackRate: Math.max(...QURAN_PLAYBACK_RATES) });
+  it("counts a 2.05 s ayah at 1.5x heard whose clock stayed at its start", async () => {
+    useQuranAudioStore.setState({ playbackRate: 1.5 });
     await sounding();
     audioEngineFake.track(1, AUDIO_CAUSE.END);
-    audioEngineFake.progress(0, length);
-    pass(length / Math.max(...QURAN_PLAYBACK_RATES));
+    audioEngineFake.progress(0, 2.05);
+    pass(2.05 / 1.5);
     audioEngineFake.track(2, AUDIO_CAUSE.END);
+    pass(3);
+    audioEngineFake.track(3, AUDIO_CAUSE.END);
     await settle();
 
-    expect(store().playError === null).toBe(heard);
+    expect(playingOn()).toBe(true);
   });
 
   it("counts an ayah heard that sounded only after a slow start", async () => {
@@ -737,7 +789,7 @@ describe("audio that sounds briefly or late", () => {
     audioEngineFake.track(2, AUDIO_CAUSE.END);
     await settle();
 
-    expect(store().playError).toBeNull();
+    expect(playingOn()).toBe(true);
     expect(store().currentAyah).toBe(282);
   });
 });
