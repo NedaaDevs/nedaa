@@ -108,6 +108,19 @@ describe("ListRow", () => {
     expect(onPress).toHaveBeenCalled();
   });
 
+  it("says whether the choice it opens shows, only when it opens one", async () => {
+    const row = (expanded?: boolean) => (
+      <ListRow title="Share" expanded={expanded} onPress={jest.fn()} />
+    );
+    const { unmount } = await renderWithTheme(row(true));
+    expect(screen.getByRole("button", { name: "Share" })).toBeExpanded();
+    await unmount();
+    await renderWithTheme(row());
+    expect(
+      screen.getByRole("button", { name: "Share" }).props.accessibilityState
+    ).not.toHaveProperty("expanded");
+  });
+
   it("stands alone as a resting card by default", async () => {
     await renderWithTheme(<ListRow icon={AlarmClock} title="A" status="B" onPress={jest.fn()} />);
 

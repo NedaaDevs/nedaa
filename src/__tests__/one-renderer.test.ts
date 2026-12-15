@@ -180,6 +180,18 @@ const ONE_RENDERER: readonly Rule[] = [
       text: "const similar = useEngineMutashabihat(page);",
     },
   },
+  // Both readers' ayah sheets copy and share an ayah as the same plain text.
+  {
+    concept: "an ayah as plain text to copy or share",
+    shows: /\bayahShareText\(|\$\{[\w.]*text\}\\n\$\{surahName\}/,
+    drawsWith: /\bayahShareText\(/,
+    home: "utils/ayahShare.ts",
+    never: /\$\{[\w.]*text\}\\n\$\{surahName\}/,
+    fails: {
+      path: "components/quran/Fixture.tsx",
+      text: "Clipboard.setStringAsync(`${data.text}\\n${surahName} ${ayahRef}`);",
+    },
+  },
   // The first-open card and the settings row show the engine page size alike.
   {
     concept: "the engine page size",

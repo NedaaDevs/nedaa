@@ -6,6 +6,7 @@ import {
   useAyahActions,
   type AyahActionHandlers,
 } from "@/components/quran/engine/sheet/ayahActions";
+import { ButtonPair } from "@/components/ui/button-pair";
 import { SpokenStatus } from "@/components/ui/live-region";
 import { ListGroup } from "@/components/ui/list-group";
 import { LIST_ROW_VARIANT, ListRow } from "@/components/ui/list-row";
@@ -23,7 +24,7 @@ type Props = AyahActionHandlers & {
 const SimpleActions = ({ onMore, ...handlers }: Props) => {
   const { t } = useTranslation();
   const { isRTL } = useRTL();
-  const { items, status } = useAyahActions(ReaderView.SIMPLE, handlers);
+  const { items, status, chooser } = useAyahActions(ReaderView.SIMPLE, handlers);
 
   return (
     <VStack gap="$3">
@@ -37,10 +38,21 @@ const SimpleActions = ({ onMore, ...handlers }: Props) => {
             title={item.label}
             spokenTitle={item.spoken}
             disabled={item.disabled}
+            expanded={item.expanded}
             onPress={item.onPress}
           />
         ))}
       </ListGroup>
+      {/* Share is the last row, so its choice opens below every action. */}
+      {chooser ? (
+        // A new choice is a new pair, so the reader's focus moves to it.
+        <ButtonPair
+          key={chooser.action}
+          focusFirst
+          primary={chooser.primary}
+          secondary={chooser.secondary}
+        />
+      ) : null}
       <TextAction
         label={t("quran.ayahSheet.more")}
         icon={isRTL ? ChevronLeft : ChevronRight}

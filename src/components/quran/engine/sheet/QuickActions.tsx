@@ -1,11 +1,11 @@
 import type { LucideIcon } from "lucide-react-native";
-import { useTranslation } from "react-i18next";
 
 import {
   ayahActionTestId,
   useAyahActions,
   type AyahActionHandlers,
 } from "@/components/quran/engine/sheet/ayahActions";
+import { ButtonPair } from "@/components/ui/button-pair";
 import { HStack } from "@/components/ui/hstack";
 import { SpokenStatus } from "@/components/ui/live-region";
 import { Icon } from "@/components/ui/icon";
@@ -55,28 +55,8 @@ const QuickButton = ({
   </Pressable>
 );
 
-// A choice under the quick actions, as wide as its half of the row.
-const ChoiceButton = ({ label, onPress }: { label: string; onPress: () => void }) => (
-  <Pressable
-    onPress={onPress}
-    accessibilityRole="button"
-    accessibilityLabel={label}
-    flex={1}
-    borderRadius="$control"
-    borderWidth={1}
-    borderColor="$accentEdge"
-    alignItems="center"
-    justifyContent="center"
-    paddingHorizontal="$3">
-    <Text size="sm" fontWeight="600" color="$accent">
-      {label}
-    </Text>
-  </Pressable>
-);
-
 // The Full view's four quick actions, as buttons in one row.
 const QuickActions = (handlers: AyahActionHandlers) => {
-  const { t } = useTranslation();
   const { items, status, chooser } = useAyahActions(ReaderView.FULL, handlers);
 
   return (
@@ -86,11 +66,15 @@ const QuickActions = (handlers: AyahActionHandlers) => {
           <QuickButton key={id} testID={ayahActionTestId(id)} {...item} />
         ))}
       </HStack>
+      {/* Under the row, so no action moves when a choice opens. */}
       {chooser ? (
-        <HStack gap="$2">
-          <ChoiceButton label={t("quran.ayahSheet.copyAyah")} onPress={chooser.copyAyah} />
-          <ChoiceButton label={t("quran.ayahSheet.copyWord")} onPress={chooser.copyWord} />
-        </HStack>
+        // A new choice is a new pair, so the reader's focus moves to it.
+        <ButtonPair
+          key={chooser.action}
+          focusFirst
+          primary={chooser.primary}
+          secondary={chooser.secondary}
+        />
       ) : null}
       <SpokenStatus message={status} />
     </VStack>

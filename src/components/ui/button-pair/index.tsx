@@ -1,10 +1,11 @@
-import { useLayoutEffect, useRef, useState } from "react";
-import type { LayoutChangeEvent } from "react-native";
+import { useEffect, useLayoutEffect, useRef, useState, type Ref } from "react";
+import type { LayoutChangeEvent, ViewInstance } from "react-native";
 import { getTokenValue, type TamaguiElement } from "tamagui";
 
 import { Box } from "@/components/ui/box";
 import { Button, type ButtonIconProps } from "@/components/ui/button";
 import { pairFits } from "@/components/ui/button-pair/fit";
+import { focusOn } from "@/utils/accessibilityFocus";
 
 export type PairAction = {
   label: string;
@@ -78,11 +79,17 @@ const ActionCopy = ({ action, numberOfLines }: CopyProps) => (
   </>
 );
 
-type ActionButtonProps = { action: PairAction; lead?: boolean; flex?: number };
+type ActionButtonProps = {
+  action: PairAction;
+  lead?: boolean;
+  flex?: number;
+  ref?: Ref<ViewInstance>;
+};
 
 /** One action as a full button; the lead action is filled. */
-export const ActionButton = ({ action, lead = false, flex }: ActionButtonProps) => (
+export const ActionButton = ({ action, lead = false, flex, ref }: ActionButtonProps) => (
   <Button
+    ref={ref}
     intent={lead ? "primary" : "outline"}
     size="md"
     borderRadius="$control"
@@ -96,14 +103,23 @@ export const ActionButton = ({ action, lead = false, flex }: ActionButtonProps) 
   </Button>
 );
 
-type Props = { primary: PairAction; secondary: PairAction };
+type Props = {
+  primary: PairAction;
+  secondary: PairAction;
+  /** Moves the screen reader to the main action when the pair appears. */
+  focusFirst?: boolean;
+};
 
 /**
  * A main action and its alternative. Side by side, main first, when both
  * labels fit in half the row; stacked, main on top, until they are measured
  * or when a longer label needs the width.
  */
-export const ButtonPair = ({ primary, secondary }: Props) => {
+export const ButtonPair = ({ primary, secondary, focusFirst = false }: Props) => {
+  const lead = useRef<ViewInstance>(null);
+  useEffect(() => {
+    if (focusFirst) focusOn(lead.current);
+  }, [focusFirst]);
   const { widths, rowRef, copyRefs, onRowLayout, onFirstLayout, onSecondLayout } = useWidths([
     primary.label,
     secondary.label,
@@ -122,7 +138,7 @@ export const ButtonPair = ({ primary, secondary }: Props) => {
       flexDirection={flexDirection}
       gap="$2"
       onLayout={onRowLayout}>
-      <ActionButton action={primary} lead {...grow} />
+      <ActionButton ref={lead} action={primary} lead {...grow} />
       <ActionButton action={secondary} {...grow} />
       {[
         { action: primary, onLayout: onFirstLayout, slot: 0 },

@@ -116,6 +116,8 @@ type Props = BaseProps &
         hint?: string;
         /** Holds the row still, such as while the value it opens is saved. */
         disabled?: boolean;
+        /** Whether the choice the row opens in place shows; unset otherwise. */
+        expanded?: boolean;
         /** The row's view, so a sheet it opens can hand focus back to it. */
         ref?: Ref<ViewInstance>;
         /** The row's first layout, where a focus waits for its native view. */
@@ -141,6 +143,7 @@ type Props = BaseProps &
         hint?: never;
         linkLabel?: never;
         disabled?: never;
+        expanded?: never;
         ref?: never;
         onLayout?: never;
         testID?: never;
@@ -174,6 +177,7 @@ export const ListRow = ({
   variant = LIST_ROW_VARIANT.CARD,
   onPress,
   disabled,
+  expanded,
   ref,
   onLayout,
   testID,
@@ -243,6 +247,7 @@ export const ListRow = ({
       testID={testID}
       onPress={onPress}
       disabled={disabled}
+      accessibilityState={expanded === undefined ? undefined : { expanded }}
       accessibilityRole={linkLabel ? "link" : undefined}
       accessibilityLabel={
         linkLabel ??

@@ -1,7 +1,7 @@
 import { act, screen, userEvent } from "@testing-library/react-native";
 
 import QuickActions from "@/components/quran/engine/sheet/QuickActions";
-import { COPIED_MS } from "@/components/quran/engine/sheet/useCopied";
+import { DONE_MS } from "@/components/quran/engine/sheet/useDoneMoment";
 import i18n from "@/localization/i18n";
 import { renderWithTheme } from "@/test-helpers/theme";
 
@@ -15,7 +15,8 @@ const renderActions = () =>
       onBookmark={jest.fn()}
       onCopyAyah={jest.fn(async () => true)}
       onCopyWord={null}
-      onShare={jest.fn()}
+      onShareText={jest.fn(async () => true)}
+      onShareImage={jest.fn()}
     />
   );
 
@@ -38,7 +39,7 @@ describe("QuickActions", () => {
     const clear = jest.spyOn(global, "clearTimeout");
     const { unmount } = await renderActions();
     await user.press(screen.getByRole("button", { name: t("quran.action.copy") }));
-    const at = set.mock.calls.findIndex(([, ms]) => ms === COPIED_MS);
+    const at = set.mock.calls.findIndex(([, ms]) => ms === DONE_MS);
     const timer = set.mock.results[at]?.value;
     expect(timer).toBeDefined();
     await act(async () => unmount());
