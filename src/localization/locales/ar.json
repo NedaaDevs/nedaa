@@ -2857,7 +2857,7 @@
   "quran.repeat.untilStop": "حتى الإيقاف",
   "quran.search.placeholder": "ابحث",
   "quran.settings.allSettings": "كل الإعدادات",
-  "quran.settings.classicReader": "العرض السابق للمصحف",
+  "quran.settings.classicReader": "التصميم السابق للمصحف",
   "quran.settings.classicReaderSummary": "عرض المصحف كما في الإصدارات السابقة من $t(brand.name). لا يتغير موضع قراءتك ولا فواصلك.",
   "quran.settings.controls": "أزرار التحكم",
   "quran.settings.darkMode": "الوضع الداكن",
