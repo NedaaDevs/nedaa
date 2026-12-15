@@ -59,6 +59,11 @@ struct WidgetsBundle26: WidgetBundle {
         // Live Activities
         AlarmLiveActivity()  // Regular Live Activity (fallback)
         AlarmKitCountdownWidget()  // AlarmKit countdown (Dynamic Island)
+
+        // Controls
+        QiblaControl()
+        AthkarControl()
+        PrayerTimesControl()
     }
 }
 #endif
@@ -91,6 +96,13 @@ struct WidgetsBundle17: WidgetBundle {
 
         // Live Activity
         AlarmLiveActivity()
+
+        // Controls
+        if #available(iOSApplicationExtension 18.0, *) {
+            QiblaControl()
+            AthkarControl()
+            PrayerTimesControl()
+        }
     }
 }
 

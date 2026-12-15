@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Written by scripts/widget-control-symbols.swift; edit the source glyph, then run it again. -->
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="3300" height="2200">
+ <g id="Notes">
+  <text id="template-version" x="3036" y="1933">Template v.3.0</text>
+  <text id="source" x="263" y="1973">node_modules/lucide-react-native/dist/cjs/icons/compass.js</text>
+  <text id="source-parts" x="263" y="2013">circle 12 12 10 | path m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z</text>
+ </g>
+ <g id="Guides">
+  <line id="Baseline-S" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="263" x2="3036" y1="696" y2="696"/>
+  <line id="Capline-S" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="263" x2="3036" y1="625.541" y2="625.541"/>
+  <line id="Baseline-M" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="263" x2="3036" y1="1126" y2="1126"/>
+  <line id="Capline-M" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="263" x2="3036" y1="1055.54" y2="1055.54"/>
+  <line id="Baseline-L" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="263" x2="3036" y1="1556" y2="1556"/>
+  <line id="Capline-L" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="263" x2="3036" y1="1485.54" y2="1485.54"/>
+  <line id="left-margin-Regular-M" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="1300" x2="1300" y1="1030.79" y2="1150.12"/>
+  <line id="right-margin-Regular-M" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="1393.6" x2="1393.6" y1="1030.79" y2="1150.12"/>
+ </g>
+ <g id="Symbols">
+  <g id="Regular-M">
+   <path d="M1389.115 1090.77 C1389.115 1114.14 1370.17 1133.085 1346.8 1133.085 C1323.43 1133.085 1304.485 1114.14 1304.485 1090.77 C1304.485 1067.4 1323.43 1048.455 1346.8 1048.455 C1370.17 1048.455 1389.115 1067.4 1389.115 1090.77 Z M1311.115 1090.77 C1311.115 1110.478 1327.092 1126.455 1346.8 1126.455 C1366.508 1126.455 1382.485 1110.478 1382.485 1090.77 C1382.485 1071.062 1366.508 1055.085 1346.8 1055.085 C1327.092 1055.085 1311.115 1071.062 1311.115 1090.77 Z M1366.481 1075.282 L1359.445 1096.385 C1358.339 1099.704 1355.734 1102.309 1352.415 1103.415 L1331.312 1110.451 C1328.721 1111.315 1326.255 1108.849 1327.119 1106.258 L1334.155 1085.155 C1335.261 1081.836 1337.866 1079.231 1341.185 1078.125 L1362.288 1071.089 C1364.879 1070.225 1367.345 1072.691 1366.481 1075.282 Z M1343.281 1084.415 C1341.942 1084.861 1340.891 1085.912 1340.444 1087.252 L1335.506 1102.064 L1350.319 1097.125 C1351.658 1096.679 1352.709 1095.628 1353.156 1094.288 L1358.094 1079.476 Z"/>
+  </g>
+ </g>
+</svg>

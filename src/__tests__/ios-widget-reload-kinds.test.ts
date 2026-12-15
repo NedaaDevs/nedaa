@@ -53,7 +53,7 @@ const widgetOf = (type: string): Widget => {
 };
 
 const declaredTypes = SOURCES.flatMap((s) =>
-  [...s.matchAll(/^struct (\w+): Widget \{/gm)].map((m) => m[1])
+  [...s.matchAll(/^struct (\w+): (?:Control)?Widget \{/gm)].map((m) => m[1])
 );
 const BUNDLE26 = bundleTypes("WidgetsBundle26");
 const BUNDLE17 = bundleTypes("WidgetsBundle17");
