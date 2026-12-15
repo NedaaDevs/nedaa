@@ -351,7 +351,11 @@ describe("a looped repeat's rounds", () => {
     playOn(1, 14);
     for (let round = 2; round <= 10; round++) {
       audioEngineFake.track(1, AUDIO_CAUSE.END);
+      await settle();
       expect(store().repeat?.round).toBe(round);
+      // The loop stays on until the last round starts.
+      const mode = round < 10 ? AUDIO_REPEAT.QUEUE : AUDIO_REPEAT.OFF;
+      expect(repeatModes().at(-1)).toBe(`repeat:${mode}`);
       playOn(2, 14);
     }
     await settle();
