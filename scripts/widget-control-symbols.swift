@@ -1,6 +1,7 @@
 // The Controls' custom symbols, outlined from the glyphs they copy.
-// Run: xcrun swift scripts/widget-control-symbols.swift
+// Run on macOS: xcrun swift scripts/widget-control-symbols.swift
 
+import AppKit
 import CoreGraphics
 import Foundation
 
@@ -272,3 +273,66 @@ for source in sources {
     try contents.write(toFile: "\(folder)/Contents.json", atomically: true, encoding: .utf8)
     print("wrote \(source.name).symbolset from \(source.file)")
 }
+
+/// Pixels the symbol inks at 48 pt, at the given weight and scale.
+func ink(_ image: NSImage, weight: NSFont.Weight, scale: NSImage.SymbolScale) -> Int {
+    let config = NSImage.SymbolConfiguration(pointSize: 24, weight: weight, scale: scale)
+    let sized = image.withSymbolConfiguration(config) ?? image
+    let rep = NSBitmapImageRep(
+        bitmapDataPlanes: nil, pixelsWide: 64, pixelsHigh: 64, bitsPerSample: 8,
+        samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+        bytesPerRow: 0, bitsPerPixel: 0)!
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+    sized.draw(in: NSRect(x: 8, y: 8, width: 48, height: 48))
+    NSGraphicsContext.restoreGraphicsState()
+    var count = 0
+    for x in 0..<64 { for y in 0..<64 where (rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.1 {
+        count += 1
+    } }
+    return count
+}
+
+/// Runs a tool and fails the script when it fails.
+func run(_ arguments: [String]) {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
+    process.arguments = arguments
+    process.standardOutput = FileHandle.nullDevice
+    try! process.run()
+    process.waitUntilExit()
+    precondition(process.terminationStatus == 0, "failed: \(arguments.joined(separator: " "))")
+}
+
+// Compiles the written sets with actool and checks each draws as a symbol.
+let scratch = FileManager.default.temporaryDirectory
+    .appendingPathComponent("widget-control-symbols-\(UUID().uuidString)")
+let checkCatalog = scratch.appendingPathComponent("Check.xcassets").path
+let resources = scratch.appendingPathComponent("Check.bundle/Contents/Resources").path
+try FileManager.default.createDirectory(atPath: checkCatalog, withIntermediateDirectories: true)
+try FileManager.default.createDirectory(atPath: resources, withIntermediateDirectories: true)
+for source in sources {
+    try FileManager.default.copyItem(
+        atPath: "\(catalog)/\(source.name).symbolset",
+        toPath: "\(checkCatalog)/\(source.name).symbolset")
+}
+run(["actool", checkCatalog, "--compile", resources, "--platform", "macosx",
+     "--minimum-deployment-target", "14.0",
+     "--output-partial-info-plist", scratch.appendingPathComponent("partial.plist").path])
+let plist: [String: String] = ["CFBundleIdentifier": "check.symbols", "CFBundlePackageType": "BNDL"]
+(plist as NSDictionary).write(
+    to: scratch.appendingPathComponent("Check.bundle/Contents/Info.plist"), atomically: true)
+let bundle = Bundle(path: scratch.appendingPathComponent("Check.bundle").path)!
+for source in sources {
+    guard let image = NSImage(symbolName: source.name, bundle: bundle, variableValue: 1) else {
+        fatalError("\(source.name) does not load as a symbol")
+    }
+    for weight in [NSFont.Weight.regular, .semibold] {
+        for scale in [NSImage.SymbolScale.small, .medium, .large] {
+            let drawn = ink(image, weight: weight, scale: scale)
+            precondition(drawn > 200, "\(source.name) draws \(drawn) px at \(weight) \(scale)")
+        }
+    }
+    print("checked \(source.name) draws as a symbol")
+}
+try? FileManager.default.removeItem(at: scratch)
