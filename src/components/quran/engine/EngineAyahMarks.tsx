@@ -1,6 +1,7 @@
 import type { Dress, Marker, PageApi, QvpPageViewHandle } from "@quran.ws/qvp-react-native";
 import { Fragment, useEffect, useState, type RefObject } from "react";
-import { Animated, PixelRatio, Platform, StyleSheet, View } from "react-native";
+import { Animated, PixelRatio, Platform, StyleSheet } from "react-native";
+import Svg, { Circle, Line } from "react-native-svg";
 
 import BookmarkRibbonTab from "@/components/quran/BookmarkRibbonTab";
 import MutashabihatDot from "@/components/quran/MutashabihatDot";
@@ -10,9 +11,17 @@ import type { QuranThemeType } from "@/enums/quran";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useEngineDevAids } from "@/stores/engineDevAids";
 import type { Bookmark } from "@/stores/quranBookmarks";
-import { BOOKMARK_WASH_RADIUS, bookmarkTabPlace, bookmarkWash } from "@/utils/bookmarkMarker";
+import {
+  BOOKMARK_WASH_RADIUS,
+  bookmarkInk,
+  bookmarkTabPlace,
+  bookmarkWashOpacity,
+} from "@/utils/bookmarkMarker";
 import { markInView } from "@/utils/engineMarkView";
 import { isZoomedIn } from "@/utils/engineZoom";
+import { AppLogger } from "@/utils/appLogger";
+
+const log = AppLogger.create("quran-engine");
 
 export const ENGINE_AYAH_MARKS = "engine-ayah-marks";
 export const ENGINE_BOOKMARK_WASH = "engine-bookmark-wash";
@@ -56,7 +65,7 @@ type EngineAyahMarksProps = {
   bookmarks: readonly Bookmark[];
 };
 
-// Bookmark washes and tabs and similar-verse dots on the medallions. Zoom 1
+// Bookmark washes and tabs and similar-verse dots, drawn in one Svg. Zoom 1
 // only: the engine reports zoom but not pan, and has no per-medallion fill.
 const EngineAyahMarks = ({
   viewRef,
@@ -95,7 +104,10 @@ const EngineAyahMarks = ({
     let live = true;
     readMarkFacts(api)
       .then((next) => live && setFacts(next))
-      .catch(() => live && setFacts(null));
+      .catch((error: unknown) => {
+        log.w("Marks", `Ayah marks not read on page ${page}: ${String(error)}`);
+        if (live) setFacts(null);
+      });
     return () => {
       live = false;
     };
@@ -113,68 +125,61 @@ const EngineAyahMarks = ({
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       style={[styles.layer, { opacity }]}>
-      {bookmarks.map((b) => {
-        const mark = markOf.get(`${b.surah}:${b.ayah}`);
-        if (!mark) return null;
-        const r = mark.r * BOOKMARK_WASH_RADIUS;
-        const place =
-          edge === null ? null : bookmarkTabPlace({ cy: mark.cy, columnEdge: edge, viewWidth });
-        return (
-          <Fragment key={`${b.surah}:${b.ayah}`}>
-            <View
-              testID={ENGINE_BOOKMARK_WASH}
-              style={[
-                styles.wash,
-                {
-                  left: mark.cx - r,
-                  top: mark.cy - r,
-                  width: r * 2,
-                  height: r * 2,
-                  borderRadius: r,
-                  backgroundColor: bookmarkWash(b.color, quranTheme),
-                },
-              ]}
+      <Svg width="100%" height="100%">
+        {bookmarks.map((b) => {
+          const mark = markOf.get(`${b.surah}:${b.ayah}`);
+          if (!mark) return null;
+          const r = mark.r * BOOKMARK_WASH_RADIUS;
+          const place =
+            edge === null ? null : bookmarkTabPlace({ cy: mark.cy, columnEdge: edge, viewWidth });
+          return (
+            <Fragment key={`${b.surah}:${b.ayah}`}>
+              <Circle
+                testID={ENGINE_BOOKMARK_WASH}
+                cx={mark.cx}
+                cy={mark.cy}
+                r={r}
+                fill={bookmarkInk(b.color, quranTheme)}
+                fillOpacity={bookmarkWashOpacity(quranTheme)}
+              />
+              {place ? (
+                <BookmarkRibbonTab color={b.color} quranTheme={quranTheme} place={place} />
+              ) : null}
+            </Fragment>
+          );
+        })}
+        {facts.marks
+          .filter((m) => similar.has(`${m.surah}:${m.ayah}`))
+          .map((m) => (
+            <MutashabihatDot
+              key={`similar-${m.surah}:${m.ayah}`}
+              centreX={m.cx}
+              markTop={m.cy - m.r}
+              quranTheme={quranTheme}
             />
-            {place ? (
-              <BookmarkRibbonTab color={b.color} quranTheme={quranTheme} place={place} />
-            ) : null}
-          </Fragment>
-        );
-      })}
-      {facts.marks
-        .filter((m) => similar.has(`${m.surah}:${m.ayah}`))
-        .map((m) => (
-          <MutashabihatDot
-            key={`similar-${m.surah}:${m.ayah}`}
-            centreX={m.cx}
-            markTop={m.cy - m.r}
-            quranTheme={quranTheme}
-          />
-        ))}
-      {markLines
-        ? facts.marks.map((m) => (
-            <View
-              key={`line-${m.surah}:${m.ayah}`}
-              testID={ENGINE_MARK_LINE}
-              style={[styles.line, { top: m.cy - 0.5 }]}
-            />
-          ))
-        : null}
+          ))}
+        {markLines
+          ? facts.marks.map((m) => (
+              <Line
+                key={`line-${m.surah}:${m.ayah}`}
+                testID={ENGINE_MARK_LINE}
+                x1={0}
+                x2="100%"
+                y1={m.cy}
+                y2={m.cy}
+                stroke={QURAN_UI_COLORS.accent}
+                strokeWidth={1}
+              />
+            ))
+          : null}
+      </Svg>
     </Animated.View>
   );
 };
 
 const styles = StyleSheet.create({
-  // Engine units are physical: left is the view's left in either direction.
+  // Engine units are physical: x runs from the view's left in either direction.
   layer: { ...StyleSheet.absoluteFill, direction: "ltr" },
-  wash: { position: "absolute" },
-  line: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    height: 1,
-    backgroundColor: QURAN_UI_COLORS.accent,
-  },
 });
 
 export default EngineAyahMarks;
