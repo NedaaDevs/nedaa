@@ -352,15 +352,21 @@ const installOrnamentPack = async (
     const userChoice = store.ornamentStyle[category];
     const pack = await QuranManifestService.getOrnamentPack(category, manifestVersion, userChoice);
     if (!pack || active.cancelled) return; // no CDN pack → bundled nedaa fallback
-    // Record the manifest-resolved style so synchronous renderers pick this
-    // edition's pack (not the bundled default) once its files are on disk.
-    store.setOrnamentResolved(category, version, pack.styleId);
+    // The page holder's style waits for its files, so it draws the bundled
+    // art until then; the other categories record theirs at once.
+    const waitsForFiles = category === OrnamentCategory.PAGE_HOLDER;
+    if (!waitsForFiles) store.setOrnamentResolved(category, version, pack.styleId);
     const dir = getOrnamentDir(version, category);
     const installedKey = `ornament_${category}`;
     // "Have it" probe: the dark slot of the category's first asset.
     const probeAsset = Object.keys(BUNDLED_ORNAMENT_META[category].assets)[0] as OrnamentAsset;
     const probeFile = new File(dir, ornamentSlotFileName(probeAsset, OrnamentSlot.DARK));
-    if (probeFile.exists && readInstalled(version)[installedKey] === pack.version) return;
+    if (probeFile.exists && readInstalled(version)[installedKey] === pack.version) {
+      if (waitsForFiles) store.setOrnamentResolved(category, version, pack.styleId);
+      return;
+    }
+    // A record whose files are gone would draw nothing.
+    if (waitsForFiles && !probeFile.exists) store.forgetOrnamentResolved(category, version);
 
     const outcome = await downloadAndExtractBundle(active, {
       url: pack.url,
@@ -373,6 +379,7 @@ const installOrnamentPack = async (
     if (outcome !== BundleOutcome.EXTRACTED) return;
 
     writeInstalled(version, { [installedKey]: pack.version });
+    if (waitsForFiles) store.setOrnamentResolved(category, version, pack.styleId);
     const packJson = new File(dir, "pack.json");
     if (packJson.exists) {
       const meta = parseOrnamentPackJson(packJson.textSync());

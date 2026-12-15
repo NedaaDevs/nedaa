@@ -327,6 +327,7 @@ export type QuranState = {
     version: MushafVersion,
     styleId: string
   ) => void;
+  forgetOrnamentResolved: (category: OrnamentCategory, version: MushafVersion) => void;
   setOrnamentMeta: (category: OrnamentCategory, meta: OrnamentPackMeta) => void;
   updateDownloadState: (version: MushafVersion, state: Partial<VersionDownloadState>) => void;
   updateDarkDownloadState: (version: MushafVersion, state: Partial<BundleDownloadState>) => void;

@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Text } from "@/components/ui/text";
 import { MushafVersion, OrnamentAsset, OrnamentCategory, QuranThemeType } from "@/enums/quran";
 import {
+  PAGE_NUMBER_PART,
   BUNDLED_ORNAMENT_META,
   ORNAMENT_INKS,
   QURAN_FONT_FAMILY,
@@ -14,12 +15,8 @@ import {
   quranBodyInk,
   toHafsDigits,
 } from "@/constants/Quran";
-import { useQuranStore } from "@/stores/quran";
-import {
-  effectiveOrnamentStyle,
-  ornamentThemeSlot,
-  resolveOrnamentImage,
-} from "@/utils/quranOrnaments";
+import { usePageHolderArt } from "@/hooks/usePageHolderArt";
+import { ornamentThemeSlot, resolveOrnamentImage } from "@/utils/quranOrnaments";
 import HizbPageMarker from "@/components/quran/HizbPageMarker";
 
 interface PageNumberProps {
@@ -76,15 +73,7 @@ const PageNumber = ({ page, quranTheme, version, rub, side, clearance }: PageNum
   const insets = useSafeAreaInsets();
   const themeColors = QURAN_THEME_COLORS[quranTheme];
 
-  const holderStyle = useQuranStore((s) =>
-    effectiveOrnamentStyle(
-      s.ornamentStyle[OrnamentCategory.PAGE_HOLDER],
-      s.ornamentResolved[OrnamentCategory.PAGE_HOLDER]?.[version]
-    )
-  );
-  const holderMeta =
-    useQuranStore((s) => s.ornamentMeta[OrnamentCategory.PAGE_HOLDER]) ??
-    BUNDLED_ORNAMENT_META[OrnamentCategory.PAGE_HOLDER];
+  const { styleId: holderStyle, meta: holderMeta } = usePageHolderArt(version);
   const holderAssetMeta = holderMeta.assets[OrnamentAsset.CARTOUCHE];
   const hizbAssetMeta =
     holderMeta.assets[OrnamentAsset.HIZB] ??
@@ -169,6 +158,7 @@ const PageNumber = ({ page, quranTheme, version, rub, side, clearance }: PageNum
             }}
           />
           <Image
+            testID={PAGE_NUMBER_PART.CARTOUCHE}
             source={source}
             style={{ position: "absolute", width: holderWidth, height: HOLDER_HEIGHT }}
             resizeMode="contain"
