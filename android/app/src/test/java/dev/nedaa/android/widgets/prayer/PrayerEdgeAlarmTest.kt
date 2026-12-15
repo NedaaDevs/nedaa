@@ -139,9 +139,19 @@ class PrayerEdgeAlarmTest {
     }
 
     @Test
-    fun `the shade card alone arms no edge alarm`() {
-        val source = File("src/main/java/dev/nedaa/android/widgets/prayer/PrayerEdgeAlarm.kt").readText()
-        assertFalse(source.contains("isShowing"))
+    fun `only a placed counting widget arms the edges, whatever the shade card shows`() {
+        val now = dhuhr.time.time + 5 * minute
+        val sizes = mapOf(1 to listOf(110f to 172f))
+        // The shade card is no input: these are the inputs sync and armsEdges read.
+        fun armedWith(ids: List<Int>): Pair<Long?, Boolean> {
+            val counting = PrayerEdgeAlarm.countingPlaced(ids) { sizes.getValue(it) }
+            return PrayerEdgeAlarm.edge(now, ticks, counting, exactAllowed = true) to
+                PrayerEdgeAlarm.armed(counting, exactAllowed = true)
+        }
+        assertEquals(null to false, armedWith(emptyList()))
+        assertEquals(dhuhr.time.time + 30 * minute to true, armedWith(listOf(1)))
+        // The last widget removed: nothing to arm, so sync cancels.
+        assertEquals(null to false, armedWith(emptyList()))
     }
 
     @Test

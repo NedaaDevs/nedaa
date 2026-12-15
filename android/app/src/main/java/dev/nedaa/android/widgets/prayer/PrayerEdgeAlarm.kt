@@ -38,7 +38,7 @@ object PrayerEdgeAlarm {
     /** Whether edges are armed at all: a counting widget is placed and exact alarms are allowed. */
     internal fun armed(counting: Boolean, exactAllowed: Boolean): Boolean = counting && exactAllowed
 
-    /** Whether the edges are armed now; the shade counts only then, so it never runs past zero. */
+    /** Whether the edges are armed now; the shade counts only while they are. */
     fun armsEdges(context: Context): Boolean {
         val manager = context.getSystemService(AlarmManager::class.java) ?: return false
         return armed(countingPlaced(context), exactAllowed(manager))
@@ -51,8 +51,7 @@ object PrayerEdgeAlarm {
     // It never throws, so the worker's chain is always scheduled after it.
     fun sync(context: Context, now: Long, ticks: List<Long>, wakeAt: List<Long>) = guarded {
         val manager = context.getSystemService(AlarmManager::class.java) ?: return@guarded
-        val counting = countingPlaced(context)
-        val at = edge(now, ticks, counting, exactAllowed(manager))
+        val at = edge(now, ticks, countingPlaced(context), exactAllowed(manager))
         if (at == null) {
             cancel(context)
         } else {
