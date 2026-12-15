@@ -1,4 +1,4 @@
-import { createContext, useEffect, useRef, useState } from "react";
+import { createContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { MessageToast } from "@/components/feedback/MessageToast";
@@ -14,6 +14,7 @@ import {
 } from "@/utils/hideAyahs";
 import type { AyahRef } from "@/utils/mushafAddress";
 import { formatNumberToLocale } from "@/utils/number";
+import { useSteady } from "@/hooks/useSteady";
 
 export type HideAyahs = {
   state: HideState;
@@ -76,7 +77,8 @@ export const useHideAyahs = (shown: readonly number[], allowed = true): HideAyah
   const reported = shown.every((page) => words.has(page));
   const covered = shown.some((page) => words.get(page) === null);
 
-  const start = (from: AyahRef) => {
+  // Steady, so the pages that read the context redraw only when the hiding does.
+  const start = useSteady((from: AyahRef) => {
     setSaid(null);
     apply({ type: HIDE_ACTION.START, from });
     // Shown once, and only once the stored mark says it is still owed.
@@ -84,7 +86,7 @@ export const useHideAyahs = (shown: readonly number[], allowed = true): HideAyah
     if (!hint.persist.hasHydrated() || hint.getState().hintSeen) return;
     MessageToast.showInfo(t("quran.hideAyahs.hint"));
     hint.getState().markHintSeen();
-  };
+  });
 
   // One step, said aloud; none until every page in view has its words.
   const step = (type: Step) => {
@@ -103,28 +105,36 @@ export const useHideAyahs = (shown: readonly number[], allowed = true): HideAyah
       );
   };
 
-  return {
-    state,
-    hiding: state !== null,
-    shownHere: state !== null && reported && !covered && !hiddenInView(state, inView),
-    said,
-    start,
-    nextWord: () => step(HIDE_ACTION.NEXT_WORD),
-    nextAyah: () => step(HIDE_ACTION.NEXT_AYAH),
-    showAll: () => {
-      latest.current = null;
-      setState(null);
-      setWordMap(new Map());
-      setSaid(null);
-    },
-    setWords: (page, list) => setWordMap((prev) => new Map(prev).set(page, list)),
-    setReadFailed: (page) => setWordMap((prev) => new Map(prev).set(page, null)),
-    clearWords: (page) =>
+  const nextWord = useSteady(() => step(HIDE_ACTION.NEXT_WORD));
+  const nextAyah = useSteady(() => step(HIDE_ACTION.NEXT_AYAH));
+
+  // These touch only the setters and the ref, so they are made once.
+  const [kept] = useState(() => {
+    const setWords: HideAyahs["setWords"] = (page, list) =>
+      setWordMap((prev) => new Map(prev).set(page, list));
+    const setReadFailed: HideAyahs["setReadFailed"] = (page) =>
+      setWordMap((prev) => new Map(prev).set(page, null));
+    const clearWords: HideAyahs["clearWords"] = (page) =>
       setWordMap((prev) => {
         if (!prev.has(page)) return prev;
         const next = new Map(prev);
         next.delete(page);
         return next;
-      }),
-  };
+      });
+    const showAll = () => {
+      latest.current = null;
+      setState(null);
+      setWordMap(new Map());
+      setSaid(null);
+    };
+    return { setWords, setReadFailed, clearWords, showAll };
+  });
+  const shownHere = state !== null && reported && !covered && !hiddenInView(state, inView);
+
+  // One value while the hiding stays the same, so the pages that read it do
+  // not redraw with every render of the reader.
+  return useMemo(
+    () => ({ state, hiding: state !== null, shownHere, said, start, nextWord, nextAyah, ...kept }),
+    [state, shownHere, said, start, nextWord, nextAyah, kept]
+  );
 };
