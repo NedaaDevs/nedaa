@@ -88,6 +88,7 @@ const setUp = async (glide: number | null, from = 1000) => {
   };
   const { result } = await renderHook(() => useContinuousPan(scroll as never, END, true, glide));
   const pan = result.current.gesture as unknown as Config;
+  const { touchScrolled } = result.current;
   let clock = 0;
   jest.spyOn(Date, "now").mockImplementation(() => clock);
   // A drag of `by` points down the column, let go at `velocityY`; the decay's
@@ -120,7 +121,16 @@ const setUp = async (glide: number | null, from = 1000) => {
     mockDecays.delete(offset);
     decay.done(true);
   };
-  return { scroll, pan, flick, coast, still, runOut, coasting: () => mockDecays.size > 0 };
+  return {
+    scroll,
+    pan,
+    touchScrolled,
+    flick,
+    coast,
+    still,
+    runOut,
+    coasting: () => mockDecays.size > 0,
+  };
 };
 
 afterEach(() => {
@@ -214,5 +224,26 @@ describe("the coast after a drag", () => {
     pan.onBegin();
     expect(coasting()).toBe(false);
     expect(scroll.interacting.get()).toBe(true);
+  });
+});
+
+describe("the touch in hand", () => {
+  it("says it scrolled from the drag's start until the finger lifts", async () => {
+    const { pan, touchScrolled } = await setUp(null);
+    pan.onBegin();
+    expect(touchScrolled.get()).toBe(false);
+    pan.onActivate({ translationY: 0 });
+    expect(touchScrolled.get()).toBe(true);
+    pan.onUpdate({ translationY: -200 });
+    expect(touchScrolled.get()).toBe(true);
+    pan.onFinalize();
+    expect(touchScrolled.get()).toBe(false);
+  });
+
+  it("says a touch that stops the coast and stays still did not scroll", async () => {
+    const { pan, flick, touchScrolled } = await setUp(13);
+    flick(100, -900);
+    pan.onBegin();
+    expect(touchScrolled.get()).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 import { act, fireEvent, screen } from "@testing-library/react-native";
-import { ScrollView, StyleSheet, Text } from "react-native";
-import { State } from "react-native-gesture-handler";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { GestureDetector, State } from "react-native-gesture-handler";
 import { cancelAnimation } from "react-native-reanimated";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 
@@ -11,6 +11,10 @@ import EnginePageScroller, {
   ScrollClaim,
   scrollClaimFor,
 } from "@/components/quran/engine/EnginePageScroller";
+import { useAyahPress } from "@/components/quran/engine/sheet/useAyahPress";
+import { QuranTheme } from "@/enums/quran";
+import { longPressPage } from "@/test-helpers/ayahPress";
+import { engineHit, qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
 import { renderWithTheme } from "@/test-helpers/theme";
 
 // A fling lands where it would come to rest: the end it was heading for. While
@@ -42,6 +46,8 @@ const finishFling = () =>
     mockFling.running = null;
     fling?.value.set(fling.end);
   });
+
+jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers/qvpMock"));
 
 let mockScreenReader = false;
 jest.mock("@/hooks/useScreenReader", () => ({ useScreenReader: () => mockScreenReader }));
@@ -301,5 +307,68 @@ describe("EnginePageScroller", () => {
       </EnginePageScroller>
     );
     expect(scroller()).toHaveProp("scrollEnabled", false);
+  });
+});
+
+// The page under the scroller: its ayah press, which shows when it opens.
+const OPENED = "opened";
+const PressablePage = () => {
+  const press = useAyahPress({
+    page: 7,
+    viewRef: { current: qvpApi as never },
+    quranTheme: QuranTheme.LIGHT,
+    enabled: true,
+  });
+  return (
+    <GestureDetector gesture={press.gesture}>
+      <View>{press.press ? <Text>{OPENED}</Text> : null}</View>
+    </GestureDetector>
+  );
+};
+
+describe("an ayah press under the scroller", () => {
+  type Handlers = Record<"onBegin" | "onStart" | "onUpdate" | "onFinalize", (e: object) => void>;
+  // The scroll's own steps, called one by one, so a press can land between them.
+  const scroll = () =>
+    (getByGestureTestId(ENGINE_PAGE_SCROLL_GESTURE) as unknown as { handlers: Handlers }).handlers;
+
+  beforeEach(async () => {
+    resetQvpApi();
+    qvpApi.hitTestView.mockResolvedValue(engineHit({ isExact: false }));
+    await renderWithTheme(
+      <EnginePageScroller current>
+        <PressablePage />
+      </EnginePageScroller>
+    );
+    await fireEvent(scroller(), "layout", height(WINDOW));
+    await fireEvent(pages(), "layout", height(PAGE));
+  });
+
+  it("opens nothing for a touch that scrolled, then held still", async () => {
+    await act(() => {
+      scroll().onBegin({});
+      scroll().onStart({ translationY: -SCROLL_DRAG.STARTS_AT });
+      scroll().onUpdate({ translationY: -200 });
+    });
+    await longPressPage(7);
+    expect(screen.queryByText(OPENED)).toBeNull();
+    await act(() => scroll().onFinalize({}));
+  });
+
+  it("opens for a still press", async () => {
+    await act(() => scroll().onBegin({}));
+    await longPressPage(7);
+    expect(screen.getByText(OPENED)).toBeOnTheScreen();
+  });
+
+  it("opens for a press in a new touch after an earlier scroll", async () => {
+    await act(() => {
+      scroll().onBegin({});
+      scroll().onStart({ translationY: -SCROLL_DRAG.STARTS_AT });
+      scroll().onFinalize({});
+      scroll().onBegin({});
+    });
+    await longPressPage(7);
+    expect(screen.getByText(OPENED)).toBeOnTheScreen();
   });
 });
