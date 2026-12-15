@@ -67,7 +67,7 @@ describe("Alarm debug reset", () => {
 
   // The first clear can fail and the cancel of all alarms clear it after.
   it("reports the pending challenge as it is after the reset", async () => {
-    jest.spyOn(ExpoAlarm, "clearPendingChallenge").mockResolvedValue(false);
+    jest.spyOn(ExpoAlarm, "clearAnyPendingChallenge").mockResolvedValue(false);
     jest.spyOn(ExpoAlarm, "getPendingChallenge").mockResolvedValue(null);
     const user = userEvent.setup();
     await renderWithTheme(<AlarmDebugScreen />);
@@ -78,7 +78,7 @@ describe("Alarm debug reset", () => {
   });
 
   it("reports a pending challenge still there after the reset", async () => {
-    jest.spyOn(ExpoAlarm, "clearPendingChallenge").mockResolvedValue(true);
+    jest.spyOn(ExpoAlarm, "clearAnyPendingChallenge").mockResolvedValue(true);
     jest.spyOn(ExpoAlarm, "getPendingChallenge").mockResolvedValue({
       alarmId: "alarm-1",
       alarmType: ALARM_TYPE.FAJR,

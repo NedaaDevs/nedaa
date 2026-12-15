@@ -19,6 +19,8 @@ const DELETE_STALE_SQL = swiftLiteral("deleteStaleChallengeSql").replace(
   OPEN_PENDING_SQL
 );
 const DELETE_ALL_SQL = swiftLiteral("deleteAllAlarmsSql");
+const COMPLETE_PENDING_SQL = swiftLiteral("completePendingAlarmSql");
+const DELETE_PENDING_SQL = swiftLiteral("deletePendingChallengeSql");
 
 type MockRow = Record<string, unknown>;
 type MockDb = {
@@ -33,11 +35,13 @@ const mockState: {
   clearFails: boolean;
   cancelRejects: boolean;
   calls: string[];
+  afterMark: (() => void) | null;
 } = {
   db: null,
   clearFails: false,
   cancelRejects: false,
   calls: [],
+  afterMark: null,
 };
 
 const mockDb = (): MockDb => {
@@ -72,6 +76,7 @@ const mockNative: Record<string, (...args: unknown[]) => unknown> = {
   getPendingChallenge: async () => mockPending(),
   markAlarmCompleted: (id) => {
     mockDb().prepare("UPDATE alarms SET completed = 1 WHERE id = ?").run(id);
+    mockState.afterMark?.();
     return true;
   },
   cancelAlarm: async () => {
@@ -91,12 +96,14 @@ const mockNative: Record<string, (...args: unknown[]) => unknown> = {
     return true;
   },
   // A failed clear writes nothing: lock wait timed out, or no background time.
-  clearPendingChallenge: async () => {
+  clearPendingChallenge: async (ownerId) => {
     mockState.calls.push("clearPendingChallenge");
     if (mockState.clearFails) return false;
-    const pending = mockDb().prepare("SELECT alarm_id FROM pending_challenge").get();
-    if (pending) mockNative.markAlarmCompleted(mockText(pending, "alarm_id"));
-    mockDb().exec("DELETE FROM pending_challenge");
+    const owner = ownerId ?? null;
+    mockDb().exec("BEGIN IMMEDIATE");
+    mockDb().prepare(COMPLETE_PENDING_SQL).run(owner);
+    mockDb().prepare(DELETE_PENDING_SQL).run(owner);
+    mockDb().exec("COMMIT");
     return true;
   },
 };
@@ -147,7 +154,7 @@ const arm = async (id: string) => {
     .prepare(
       "INSERT INTO alarms (id, alarm_type, title, trigger_time, completed) VALUES (?, ?, ?, ?, 0)"
     )
-    .run(id, "fajr", "Fajr", Date.now());
+    .run(id, ScheduledAlarmType.FAJR, "Fajr", Date.now());
   await useAlarmStore.getState().scheduleAlarm({
     id,
     triggerDate: new Date(Date.now() - 60_000),
@@ -160,8 +167,8 @@ const arm = async (id: string) => {
 const ring = (id: string) => {
   if (mockPending()) return;
   mockDb()
-    .prepare("INSERT OR REPLACE INTO pending_challenge VALUES (1, ?, 'fajr', 'Fajr', ?)")
-    .run(id, Date.now() / 1000);
+    .prepare("INSERT OR REPLACE INTO pending_challenge VALUES (1, ?, ?, 'Fajr', ?)")
+    .run(id, ScheduledAlarmType.FAJR, Date.now() / 1000);
 };
 
 // Native deleteAlarm: one transaction, the stale challenge first.
@@ -196,6 +203,7 @@ beforeEach(() => {
   mockState.clearFails = false;
   mockState.cancelRejects = false;
   mockState.calls = [];
+  mockState.afterMark = null;
   useAlarmStore.setState({ scheduledAlarms: {} });
 });
 
@@ -340,7 +348,7 @@ describe("a pending challenge whose alarm is not completed", () => {
     expect(pendingId()).toBe(FIRST);
   });
 
-  // Cancelling an alarm whose challenge is open keeps the challenge, as today.
+  // Cancelling an alarm whose challenge is open keeps the challenge.
   it("survives a cancel of its own alarm", async () => {
     await arm(FIRST);
     ring(FIRST);
@@ -355,5 +363,28 @@ describe("a pending challenge whose alarm is not completed", () => {
     ring(FIRST);
     sweep(SECOND);
     expect(pendingId()).toBe(FIRST);
+  });
+});
+
+// The observer records a challenge on its own queue, so it can land between
+// the store's mark of the finished alarm and its clear.
+describe("a challenge recorded while another alarm completes", () => {
+  it("is guarded by the owner id the iOS clear receives", () => {
+    const module = readFileSync(
+      join(REPO_ROOT, "modules/expo-alarm/ios/ExpoAlarmModule.swift"),
+      "utf8"
+    );
+    expect(module).toContain("AlarmDatabase.shared.clearPendingChallenge(ownerId: ownerId)");
+  });
+
+  it("is not cleared by the finished alarm's clear", async () => {
+    await arm(FIRST);
+    await arm(SECOND);
+    ring(FIRST);
+    mockState.afterMark = () => ring(SECOND);
+    await useAlarmStore.getState().completeAlarm(FIRST);
+    expect(pendingId()).toBe(SECOND);
+    const second = mockDb().prepare("SELECT completed FROM alarms WHERE id = ?").get(SECOND);
+    expect(second && mockNumber(second, "completed")).toBe(0);
   });
 });

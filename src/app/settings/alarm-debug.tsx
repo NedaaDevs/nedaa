@@ -281,7 +281,7 @@ const AlarmDebugScreen = () => {
 
   const handleResetState = async () => {
     try {
-      await ExpoAlarm.clearPendingChallenge();
+      await ExpoAlarm.clearAnyPendingChallenge();
       await ExpoAlarm.clearCompletedChallenges();
       await ExpoAlarm.endAllLiveActivities();
       await cancelAllAlarms();
