@@ -22,10 +22,16 @@ type Props = {
    * edge; off when the tab bar below already keeps it.
    */
   padBottomInset?: boolean;
+  /** Leaves out Speed at normal and the Timer while none runs. */
+  hideSpeedAndTimer?: boolean;
 };
 
 /** The one audio player: the bar over the tabs, and its sheet. */
-export const AudioPlayer = ({ hideQuran = false, padBottomInset = false }: Props) => {
+export const AudioPlayer = ({
+  hideQuran = false,
+  padBottomInset = false,
+  hideSpeedAndTimer = false,
+}: Props) => {
   const insets = useSafeAreaInsets();
   // A mount under a pushed screen stays mounted: only the front one speaks
   // and can be reached.
@@ -70,6 +76,7 @@ export const AudioPlayer = ({ hideQuran = false, padBottomInset = false }: Props
         onClose={() => setOpen(false)}
         finalFocusRef={opener}
         voice={open ? spoken : null}
+        hideSpeedAndTimer={hideSpeedAndTimer}
       />
     </Box>
   );

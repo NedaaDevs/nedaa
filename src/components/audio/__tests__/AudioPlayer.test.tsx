@@ -8,6 +8,8 @@ import {
   AUDIO_PLAYER_STATE,
   AUDIO_PROGRESS,
   AUDIO_SOURCE,
+  TIMER_ITEM,
+  TIMER_PART,
 } from "@/constants/AudioPlayer";
 import { PlatformType } from "@/enums/app";
 import i18n from "@/localization/i18n";
@@ -46,6 +48,17 @@ describe("AudioPlayer", () => {
     await renderWithTheme(<AudioPlayer />);
 
     expect(screen.queryByTestId(AUDIO_PLAYER_PART.BAR)).toBeNull();
+  });
+
+  it.each([
+    [true, 0],
+    [false, 1],
+  ])("hands the sheet the choice to hide an idle Timer (%s)", async (hide, shown) => {
+    mockView.current = { ...playing(AUDIO_SOURCE.QURAN), timer: TIMER_ITEM.SURAH };
+    await renderWithTheme(<AudioPlayer hideSpeedAndTimer={hide} />);
+    await userEvent.press(screen.getByTestId(AUDIO_PLAYER_PART.BAR_BODY));
+
+    expect(screen.queryAllByTestId(TIMER_PART.CONTROL)).toHaveLength(shown);
   });
 
   it("opens the sheet from the bar's body", async () => {

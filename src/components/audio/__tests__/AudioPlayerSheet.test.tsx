@@ -1,4 +1,4 @@
-import { StyleSheet } from "react-native";
+import { AccessibilityInfo, StyleSheet } from "react-native";
 import { Gesture } from "react-native-gesture-handler";
 import { act, fireEvent, screen, userEvent } from "@testing-library/react-native";
 
@@ -447,5 +447,105 @@ describe("AudioPlayerSheet's listening options", () => {
   it("offers no timer for audio that failed", async () => {
     await open(failedView({ ...sheetFields(), timer: TIMER_ITEM.SURAH }));
     expect(screen.queryByTestId(TIMER_PART.CONTROL)).toBeNull();
+  });
+});
+
+describe("AudioPlayerSheet with Speed and the Timer hidden", () => {
+  const THIS_DEVICE = t("audioPlayer.output.thisDevice");
+  const OUTPUT_ROW = `${t("audioPlayer.output.title")}, ${THIS_DEVICE}`;
+  const SPEED_TITLE = t("audioPlayer.speed.title");
+  const readerView = (rate: number = AUDIO_NORMAL_RATE) =>
+    makeView(AUDIO_PLAYER_STATE.PLAYING, {
+      timer: TIMER_ITEM.SURAH,
+      speed: { rates: QURAN_PLAYBACK_RATES, rate, onSelect: jest.fn() },
+      output: { name: THIS_DEVICE, elsewhere: false, onPick: jest.fn() },
+    });
+  const openIn = async (view: AudioPlayerView, hideSpeedAndTimer?: boolean) => {
+    await renderWithTheme(
+      <AudioPlayerSheet
+        view={view}
+        isOpen
+        onClose={onClose}
+        hideSpeedAndTimer={hideSpeedAndTimer}
+      />
+    );
+    await userEvent.press(screen.getByLabelText(t("audioPlayer.options.title")));
+  };
+  const speedRow = () => screen.queryByText(SPEED_TITLE);
+  const timerControl = () => screen.queryByTestId(TIMER_PART.CONTROL);
+
+  it("leaves both out while neither is in use", async () => {
+    await openIn(readerView(), true);
+
+    expect(speedRow()).toBeNull();
+    expect(screen.getByLabelText(OUTPUT_ROW)).toBeOnTheScreen();
+    await userEvent.press(screen.getByRole("button", { name: t("common.back") }));
+    expect(timerControl()).toBeNull();
+  });
+
+  it("shows a running timer, so it can be cancelled", async () => {
+    usePlaybackTimerStore.getState().setMinutes(15, TIMER_ITEM.SURAH, 0);
+    await openIn(readerView(), true);
+
+    expect(speedRow()).toBeNull();
+    await userEvent.press(screen.getByRole("button", { name: t("common.back") }));
+    expect(timerControl()).toBeOnTheScreen();
+    expect(screen.getByTestId(TIMER_PART.LINE)).toBeOnTheScreen();
+  });
+
+  it("says a cancel of the running timer as the Timer goes", async () => {
+    const say = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+    usePlaybackTimerStore.getState().setMinutes(15, TIMER_ITEM.SURAH, 0);
+    await renderWithTheme(
+      <AudioPlayerSheet view={readerView()} isOpen onClose={onClose} hideSpeedAndTimer />
+    );
+    await userEvent.press(screen.getByRole("button", { name: t("audioPlayer.timer.cancel") }));
+
+    expect(timerControl()).toBeNull();
+    expect(say).toHaveBeenCalledWith(t("audioPlayer.timer.cancelled"));
+  });
+
+  it("shows a speed other than normal, so it can be set back", async () => {
+    await openIn(readerView(1.25), true);
+
+    expect(speedRow()).toBeOnTheScreen();
+    await userEvent.press(screen.getByRole("button", { name: t("common.back") }));
+    expect(timerControl()).toBeNull();
+  });
+
+  it("leaves out the options control when Speed was its only option", async () => {
+    const speed = { rates: QURAN_PLAYBACK_RATES, rate: AUDIO_NORMAL_RATE, onSelect: jest.fn() };
+    await renderWithTheme(
+      <AudioPlayerSheet
+        view={makeView(undefined, { speed })}
+        isOpen
+        onClose={onClose}
+        hideSpeedAndTimer
+      />
+    );
+
+    expect(screen.queryByLabelText(t("audioPlayer.options.title"))).toBeNull();
+  });
+
+  it("centres the options control when the rest of its row is hidden", async () => {
+    await renderWithTheme(
+      <AudioPlayerSheet
+        view={{ ...readerView(), extras: [] }}
+        isOpen
+        onClose={onClose}
+        hideSpeedAndTimer
+      />
+    );
+    let row = screen.getByTestId(AUDIO_PLAYER_PART.OPTIONS).parent;
+    while (row && StyleSheet.flatten(row.props.style)?.flexDirection !== "row") row = row.parent;
+    expect(StyleSheet.flatten(row?.props.style)).toMatchObject({ justifyContent: "center" });
+  });
+
+  it("shows both by default", async () => {
+    await openIn(readerView());
+
+    expect(speedRow()).toBeOnTheScreen();
+    await userEvent.press(screen.getByRole("button", { name: t("common.back") }));
+    expect(timerControl()).toBeOnTheScreen();
   });
 });

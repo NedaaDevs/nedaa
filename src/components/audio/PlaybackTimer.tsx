@@ -135,6 +135,9 @@ const useTimerWords = (item: TimerItem): TimerWords => {
   }
 };
 
+/** Whether a timer is set, running or waiting for the audio. */
+export const useTimerSet = (): boolean => usePlaybackTimerStore((s) => s.timer !== null);
+
 /** The Timer's name for a header button: with what is left while one runs. */
 export const useTimerLabel = (item: TimerItem): string => {
   const { t } = useTranslation();

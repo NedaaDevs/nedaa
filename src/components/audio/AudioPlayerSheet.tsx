@@ -19,7 +19,7 @@ import {
   useLivePosition,
   usePlayControl,
 } from "@/components/audio/AudioPlayerParts";
-import { TimerControl, TimerLine, TimerPage } from "@/components/audio/PlaybackTimer";
+import { TimerControl, TimerLine, TimerPage, useTimerSet } from "@/components/audio/PlaybackTimer";
 import { ReciterMark } from "@/components/quran/listen/ReciterMark";
 import { SurahName } from "@/components/quran/listen/SurahName";
 import { Actionsheet, ActionsheetContent, ActionsheetTitle } from "@/components/ui/actionsheet";
@@ -47,6 +47,7 @@ import {
   type AudioSheetPage,
   SEEK_STEP_SECONDS,
 } from "@/constants/AudioPlayer";
+import { AUDIO_NORMAL_RATE } from "@/constants/AudioEngine";
 import { useRTL } from "@/contexts/RTLContext";
 import {
   type AudioPlayerExtra,
@@ -358,10 +359,12 @@ const SaveRow = ({ save }: { save: AudioPlayerSave }) => {
 /** The options the audio offers: its speed, where it plays, and Save. */
 const OptionsList = ({
   view,
+  speed,
   onSpeed,
   onDone,
 }: {
   view: AudioPlayerView;
+  speed: AudioPlayerSpeed | undefined;
   onSpeed: () => void;
   onDone: () => void;
 }) => {
@@ -370,13 +373,13 @@ const OptionsList = ({
     <VStack gap="$group">
       <PageHead back={t("common.back")} title={t("audioPlayer.options.title")} onBack={onDone} />
       <ListGroup>
-        {view.speed ? (
+        {speed ? (
           <ListRow
             key="speed"
             variant={LIST_ROW_VARIANT.GROUPED}
             icon={Gauge}
             title={t("audioPlayer.speed.title")}
-            value={playbackSpeedValue(view.speed.rate, t)}
+            value={playbackSpeedValue(speed.rate, t)}
             hint={t("a11y.audioPlayer.extraHint")}
             onPress={onSpeed}
           />
@@ -428,10 +431,19 @@ type Props = {
   voice?: string | null;
   /** Gets reader focus once the sheet closes: the control that opened it. */
   finalFocusRef?: RefObject<HostInstance | null>;
+  /** Leaves out Speed at normal and the Timer while none runs. */
+  hideSpeedAndTimer?: boolean;
 };
 
 /** Every control of the audio that plays, Quran or Athkar. */
-export const AudioPlayerSheet = ({ view, isOpen, onClose, voice = null, finalFocusRef }: Props) => {
+export const AudioPlayerSheet = ({
+  view,
+  isOpen,
+  onClose,
+  voice = null,
+  finalFocusRef,
+  hideSpeedAndTimer = false,
+}: Props) => {
   const { t } = useTranslation();
   const { isRTL } = useRTL();
   const control = usePlayControl(view);
@@ -443,9 +455,15 @@ export const AudioPlayerSheet = ({ view, isOpen, onClose, voice = null, finalFoc
   // The page in place of the player: a setting's list, or an options page.
   const [page, setPage] = useState<AudioExtra | AudioSheetPage | null>(null);
   const list = view.extras.find((extra) => extra.key === page);
-  const hasOptions = !!view.speed || !!view.output || !!view.save;
+  const timerSet = useTimerSet();
+  // A chosen speed or a running timer stays in reach, so it can be undone.
+  const speed =
+    hideSpeedAndTimer && view.speed?.rate === AUDIO_NORMAL_RATE ? undefined : view.speed;
+  const hasOptions = !!speed || !!view.output || !!view.save;
   // A failed audio cannot play, so it offers no timer.
   const timer = failed ? undefined : view.timer;
+  // The line stays, so a cancel there is still said as the control goes.
+  const timerControl = hideSpeedAndTimer && !timerSet ? undefined : timer;
   const close = () => {
     setPage(null);
     onClose();
@@ -471,11 +489,12 @@ export const AudioPlayerSheet = ({ view, isOpen, onClose, voice = null, finalFoc
               />
             }
           />
-        ) : page === AUDIO_SHEET_PAGE.SPEED && view.speed ? (
-          <SpeedList speed={view.speed} onDone={toOptions} />
+        ) : page === AUDIO_SHEET_PAGE.SPEED && speed ? (
+          <SpeedList speed={speed} onDone={toOptions} />
         ) : page === AUDIO_SHEET_PAGE.OPTIONS && hasOptions ? (
           <OptionsList
             view={view}
+            speed={speed}
             onSpeed={() => setPage(AUDIO_SHEET_PAGE.SPEED)}
             onDone={toPlayer}
           />
@@ -538,13 +557,17 @@ export const AudioPlayerSheet = ({ view, isOpen, onClose, voice = null, finalFoc
               ) : null}
             </HStack>
 
-            {view.extras.length > 0 || timer || hasOptions ? (
-              <HStack gap="$2">
+            {view.extras.length > 0 || timerControl || hasOptions ? (
+              // The options icon alone sits under the play button.
+              <HStack gap="$2" justifyContent="center">
                 {view.extras.map((extra) => (
                   <ExtraControl key={extra.key} extra={extra} onOpen={() => setPage(extra.key)} />
                 ))}
-                {timer ? (
-                  <TimerControl item={timer} onOpen={() => setPage(AUDIO_SHEET_PAGE.TIMER)} />
+                {timerControl ? (
+                  <TimerControl
+                    item={timerControl}
+                    onOpen={() => setPage(AUDIO_SHEET_PAGE.TIMER)}
+                  />
                 ) : null}
                 {hasOptions ? <OptionsControl onOpen={toOptions} /> : null}
               </HStack>

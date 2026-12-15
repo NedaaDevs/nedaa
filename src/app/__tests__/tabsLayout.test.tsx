@@ -38,11 +38,14 @@ const TAB_BAR_TRACK = TAB_BAR_ITEM_PART.TRACK;
 // The player reaches native audio modules that jest does not load; this stands
 // in for it while the Quran plays, so only where it is left out matters.
 const mockMiniPlayerId = "quran-mini-player-stand-in";
+const mockPlayerProps = jest.fn();
 jest.mock("@/components/audio/AudioPlayer", () => {
   const { View } = jest.requireActual<typeof import("react-native")>("react-native");
   return {
-    AudioPlayer: ({ hideQuran }: { hideQuran?: boolean }) =>
-      hideQuran ? null : <View testID={mockMiniPlayerId} />,
+    AudioPlayer: (props: { hideQuran?: boolean; hideSpeedAndTimer?: boolean }) => {
+      mockPlayerProps(props);
+      return props.hideQuran ? null : <View testID={mockMiniPlayerId} />;
+    },
   };
 });
 
@@ -246,6 +249,19 @@ describe("tabs layout", () => {
 
     await act(() => router.navigate(BACK_DESTINATION.HOME.href));
     expect(screen.getByTestId(mockMiniPlayerId)).toBeOnTheScreen();
+  });
+
+  // The reader's player keeps to reading along; the other tabs keep both.
+  it("hides Speed and the Timer in front of the reader only", async () => {
+    useQuranStore.setState({ readerActive: true });
+    await renderTabs();
+    const hides = () => mockPlayerProps.mock.lastCall?.[0].hideSpeedAndTimer;
+
+    await act(() => router.navigate(BACK_DESTINATION.QURAN.href));
+    expect(hides()).toBe(true);
+
+    await act(() => router.navigate(BACK_DESTINATION.HOME.href));
+    expect(hides()).toBe(false);
   });
 
   const frameStyle = () =>

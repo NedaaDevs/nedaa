@@ -63,6 +63,9 @@ export type AudioExtra = (typeof AUDIO_EXTRA)[keyof typeof AUDIO_EXTRA];
 export const AUDIO_SHEET_PAGE = { OPTIONS: "options", SPEED: "speed", TIMER: "timer" } as const;
 export type AudioSheetPage = (typeof AUDIO_SHEET_PAGE)[keyof typeof AUDIO_SHEET_PAGE];
 
+/** The Quran reader's player leaves out Speed and the Timer while they rest. */
+export const READER_HIDES_SPEED_AND_TIMER = true;
+
 /** A speed the player offers, Athkar's or Quran's. */
 export type AudioRate =
   (typeof PLAYBACK_RATE_OPTIONS)[number] | (typeof QURAN_PLAYBACK_RATES)[number];

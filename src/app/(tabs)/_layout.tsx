@@ -17,6 +17,7 @@ import { useTabBarFrameStore } from "@/stores/tabBarFrame";
 // Enums
 import { HiddenTab, OpeningTab, PlatformType, type OpeningTabValue } from "@/enums/app";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
+import { READER_HIDES_SPEED_AND_TIMER } from "@/constants/AudioPlayer";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { TAB_BAR_MORPH, TAB_BAR_MORPH_MODE, TAB_ITEMS, type TabItem } from "@/constants/TabBar";
 
@@ -77,6 +78,8 @@ const AppTabBar = ({ state, tabs, readerActive }: AppTabBarProps) => {
   const focused = state.routes[state.index].name;
   // Quran is full screen, so the mini player pads the bottom inset.
   const tabBarHidden = focused === OpeningTab.QURAN;
+  // The Quran reader fills the screen in front.
+  const inReader = readerActive && tabBarHidden;
   const bar = useTabBarScroll();
   const reduced = useReducedMotion();
   const screenReader = useScreenReader();
@@ -142,7 +145,11 @@ const AppTabBar = ({ state, tabs, readerActive }: AppTabBarProps) => {
         ? { backgroundColor: "$backgroundSecondary" }
         : { position: "absolute", start: 0, end: 0, bottom: 0 })}>
       <TabBarDock progress={fold?.progress} fade={fade}>
-        <AudioPlayer hideQuran={readerActive && tabBarHidden} padBottomInset={tabBarHidden} />
+        <AudioPlayer
+          hideQuran={inReader}
+          padBottomInset={tabBarHidden}
+          hideSpeedAndTimer={inReader && READER_HIDES_SPEED_AND_TIMER}
+        />
       </TabBarDock>
       {!tabBarHidden && !covered && (
         <TabBar
