@@ -15,6 +15,8 @@ const mockLog = jest
   )
   .AppLogger.create();
 
+const KEPT_OPEN = "a kept connection is still open; opening beside it";
+
 // Background time whose expiry the test fires by hand.
 const makeTime = (events: string[] = []) => {
   const listeners = new Set<() => void>();
@@ -258,6 +260,51 @@ describe("createSerializedDatabase", () => {
     expect(fresh.closeAsync).toHaveBeenCalledTimes(1);
   });
 
+  // Each run() opens beside the kept connection while its close fails.
+  it("warns once while a kept connection stays open", async () => {
+    const busy = {
+      ...makeFakeDb(),
+      closeAsync: jest.fn(() => Promise.reject(new Error("database is locked"))),
+    };
+    const open = jest.fn<Promise<FakeDb>, []>().mockResolvedValueOnce(busy);
+    open.mockResolvedValue(makeFakeDb());
+    const sdb = createSerializedDatabase(open, makeTime());
+    await sdb.run(async () => {});
+    await expect(sdb.close()).rejects.toThrow("database is locked");
+    mockLog.w.mockClear();
+    await sdb.run(async () => {});
+    await sdb.run(async () => {});
+    await sdb.run(async () => {});
+    expect(busy.closeAsync).toHaveBeenCalledTimes(4);
+    expect(mockLog.w.mock.calls.filter(([, message]) => message === KEPT_OPEN)).toHaveLength(1);
+  });
+
+  // A later stuck connection is a new case and warns again.
+  it("warns again for a stuck connection after close() released the last", async () => {
+    const busy = {
+      ...makeFakeDb(),
+      closeAsync: jest
+        .fn<Promise<void>, []>()
+        .mockRejectedValueOnce(new Error("database is locked"))
+        .mockRejectedValueOnce(new Error("database is locked"))
+        .mockResolvedValue(undefined),
+    };
+    const stuck = {
+      ...makeFakeDb(),
+      closeAsync: jest.fn(() => Promise.reject(new Error("database is locked"))),
+    };
+    const open = jest.fn<Promise<FakeDb>, []>().mockResolvedValueOnce(busy);
+    open.mockResolvedValueOnce(stuck).mockResolvedValue(makeFakeDb());
+    const sdb = createSerializedDatabase(open, makeTime());
+    await sdb.run(async () => {});
+    await expect(sdb.close()).rejects.toThrow("database is locked");
+    mockLog.w.mockClear();
+    await sdb.run(async () => {});
+    await expect(sdb.close()).rejects.toThrow("database is locked");
+    await sdb.run(async () => {});
+    expect(mockLog.w.mock.calls.filter(([, message]) => message === KEPT_OPEN)).toHaveLength(2);
+  });
+
   // A closed connection fails every statement, so run() must not reuse it.
   it("reopens, and retries no more, after a close of a closed connection", async () => {
     const closed = Object.assign(new Error(SQLITE_CLOSED_RESOURCE.MESSAGE), {
@@ -269,10 +316,10 @@ describe("createSerializedDatabase", () => {
     open.mockResolvedValueOnce(fresh);
     const sdb = createSerializedDatabase(open, makeTime());
     await sdb.run(async () => {});
-    await expect(sdb.close()).rejects.toBe(closed);
+    await expect(sdb.close()).resolves.toBeUndefined();
     await sdb.run((db) => db.execAsync("SELECT 1"));
     await sdb.run(async () => {});
-    expect(gone.closeAsync).toHaveBeenCalledTimes(2);
+    expect(gone.closeAsync).toHaveBeenCalledTimes(1);
     expect(open).toHaveBeenCalledTimes(2);
     expect(fresh.execAsync).toHaveBeenCalledWith("SELECT 1");
   });

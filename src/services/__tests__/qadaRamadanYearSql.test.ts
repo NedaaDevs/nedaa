@@ -43,7 +43,8 @@ jest.mock("expo-sqlite", () => {
         getAllAsync: async (sql: string, params: unknown[] = []) => db.prepare(sql).all(...params),
         getFirstAsync: async (sql: string, params: unknown[] = []) =>
           db.prepare(sql).get(...params) ?? null,
-        // run() rolls back a failed operation through these, outside the gate.
+        // run() calls these past the gate: the rollback check after a failure,
+        // the interrupt when background time runs out.
         isInTransactionSync: () => false,
         interruptSync: () => {},
         closeAsync: async () => db.close(),
