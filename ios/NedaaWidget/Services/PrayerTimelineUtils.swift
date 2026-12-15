@@ -376,6 +376,11 @@ enum PrayerTimelineUtils {
         prayer.isSame(as: shown.prayer)
     }
 
+    /// A lit time is spoken as next only while it is still ahead.
+    static func speaksAsNext(_ prayer: PrayerData, at date: Date) -> Bool {
+        prayer.date > date
+    }
+
     /// The first three of `day`, or the rest.
     static func half(of day: [PrayerData], first: Bool) -> [PrayerData] {
         Array(first ? day.prefix(3) : day.dropFirst(3))

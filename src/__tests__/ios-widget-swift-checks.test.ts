@@ -30,6 +30,7 @@ const SOURCES = [
   "ios/NedaaWidget/Styles/WidgetDesignTokens.swift",
   "ios/NedaaWidget/Styles/WidgetPhase.swift",
   "ios/NedaaWidget/Styles/WidgetFigure.swift",
+  "ios/NedaaWidget/Styles/WidgetLitFill.swift",
   "ios/NedaaWidgetChecks/main.swift",
 ];
 
