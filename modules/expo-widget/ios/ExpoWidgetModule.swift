@@ -37,18 +37,18 @@ private let qadaWidgetKinds = [
     "QadaHomeScreen",
 ]
 
-/// The screen a Control asked for, held until JS takes it: on a cold start the
-/// app opens before JS listens, so a link sent then would reach no one.
+/// The screen a Control asked for, held until JS takes it, cold start or warm.
 public enum PendingScreen {
     private static let lock = NSLock()
-    private static var route: String?
-    private static var onHold: (() -> Void)?
+    // The lock guards both, in any Swift language mode.
+    nonisolated(unsafe) private static var route: String?
+    nonisolated(unsafe) private static var listener: (token: UUID, notify: () -> Void)?
 
     /// Holds the route, replacing an untaken one, and tells a running module.
     public static func hold(_ route: String) {
         lock.lock()
         self.route = route
-        let notify = onHold
+        let notify = listener?.notify
         lock.unlock()
         notify?()
     }
@@ -62,25 +62,40 @@ public enum PendingScreen {
         return held
     }
 
-    static func setOnHold(_ notify: (() -> Void)?) {
+    /// Makes `notify` the one told of a hold; the token ends it.
+    static func listen(_ notify: @escaping () -> Void) -> UUID {
+        let token = UUID()
         lock.lock()
-        onHold = notify
+        listener = (token, notify)
+        lock.unlock()
+        return token
+    }
+
+    /// Ends a listener, unless a newer module's has replaced it.
+    static func stopListening(_ token: UUID) {
+        lock.lock()
+        if listener?.token == token { listener = nil }
         lock.unlock()
     }
 }
 
 public class ExpoWidgetModule: Module {
+    private var pendingScreenToken: UUID?
+
     public func definition() -> ModuleDefinition {
         Name("ExpoWidget")
 
         Events("onPendingScreen")
 
-        OnCreate {
-            PendingScreen.setOnHold { [weak self] in self?.sendEvent("onPendingScreen", [:]) }
+        OnCreate { [weak self] in
+            self?.pendingScreenToken = PendingScreen.listen { [weak self] in
+                self?.sendEvent("onPendingScreen", [:])
+            }
         }
 
-        OnDestroy {
-            PendingScreen.setOnHold(nil)
+        // A reload may create the next module before this one is torn down.
+        OnDestroy { [weak self] in
+            if let token = self?.pendingScreenToken { PendingScreen.stopListening(token) }
         }
 
         // JS asks at mount and on each onPendingScreen; one caller gets the route.
