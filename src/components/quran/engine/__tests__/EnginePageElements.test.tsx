@@ -51,10 +51,12 @@ const pageProps = (box = { w: 430, h: 766 }) => ({
   side: PageSide.SINGLE,
 });
 
-// Page 293: Al-Kahf 110 ends it, then Maryam's name, basmalah and ayah 1.
+// Page 293: Al-Kahf 110 ends it over two lines, a row for each, as the engine
+// gives them; then Maryam's name, basmalah and ayah 1.
 const AYAHS = [
   { surah: 19, ayah: 1, firstWord: 2, nWords: 1 },
-  { surah: 18, ayah: 110, firstWord: 0, nWords: 2 },
+  { surah: 18, ayah: 110, firstWord: 0, nWords: 1 },
+  { surah: 18, ayah: 110, firstWord: 1, nWords: 1 },
 ];
 const BOXES = [
   { x0: 200, y0: 10, x1: 380, y1: 40 },
