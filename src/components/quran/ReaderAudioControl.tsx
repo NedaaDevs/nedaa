@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
-import { XStack, YStack } from "tamagui";
+import { getTokenValue, XStack, YStack } from "tamagui";
 import { MotiView } from "moti";
 import {
   Play,
@@ -29,6 +29,42 @@ import { QuranContentDB } from "@/services/quran-content-db";
 import { usePreferencesStore } from "@/stores/preferences";
 import { useRTL } from "@/contexts/RTLContext";
 import { ReaderReciterSheet } from "@/components/quran/ReaderReciterSheet";
+import { touchBox, touchGrowth } from "@/components/ui/pressable/touchPad";
+
+// The drawn size of each control in the row, at each scale: inputs to the
+// box arithmetic, so plain numbers.
+const ROW_SIZES = {
+  regular: { icon: 36, follow: 38, play: 40 },
+  larger: { icon: 44, follow: 44, play: 54 },
+} as const;
+
+// How far the row's frame reaches past its controls: the smallest one's box
+// sideways, the tallest one's up and down.
+const rowGrowth = (sizes: (typeof ROW_SIZES)[keyof typeof ROW_SIZES]) => {
+  const drawn = Object.values(sizes);
+  return { x: touchGrowth(Math.min(...drawn)), y: touchGrowth(Math.max(...drawn)) };
+};
+
+// The card's top padding and its gap above the row, at each scale.
+const CARD_SPACE = {
+  regular: { top: "$1.5", gap: "$0.5" },
+  larger: { top: "$2", gap: "$1.5" },
+} as const;
+
+// The reciter's button is drawn this tall.
+const RECITER_HEIGHT = 30;
+
+// The reciter's box grows toward the floor into the card's top padding and
+// the gap the row's frame leaves; iOS drops a touch outside the card.
+const reciterReach = (space: (typeof CARD_SPACE)[keyof typeof CARD_SPACE], rowUp: number) => {
+  const need = getTokenValue("$target", "size") - RECITER_HEIGHT;
+  const up = Math.min(getTokenValue(space.top, "space"), need);
+  const below = Math.max(0, getTokenValue(space.gap, "space") - rowUp);
+  return { up, down: Math.min(below, need - up) };
+};
+
+// A negative margin that gives back `n` points of layout.
+const giveBack = (n: number) => (n === 0 ? 0 : -n);
 
 const CARD_SHADOW = {
   shadowColor: "#000",
@@ -57,6 +93,10 @@ const ReaderAudioControl = ({
   const { isRTL } = useRTL();
   const colors = QURAN_THEME_COLORS[quranTheme];
   const big = usePreferencesStore((s) => s.largeControls);
+  const sizes = ROW_SIZES[big ? "larger" : "regular"];
+  const growth = rowGrowth(sizes);
+  const space = CARD_SPACE[big ? "larger" : "regular"];
+  const reach = reciterReach(space, growth.y);
 
   const readAlong = useQuranStore((s) => s.readAlong);
   const toggleReadAlong = useQuranStore((s) => s.toggleReadAlong);
@@ -166,8 +206,17 @@ const ReaderAudioControl = ({
       onPress={() => setSheetOpen(true)}
       accessibilityRole="button"
       accessibilityLabel={t("quran.reader.chooseReciter")}
-      hitSlop={6}
-      style={{ flexDirection: "row", alignItems: "center", gap: 3, minHeight: 30 }}>
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 3,
+        minHeight: RECITER_HEIGHT + reach.up + reach.down,
+        // Padding keeps the text and chevron centred in the 30 pt it draws.
+        paddingTop: reach.up,
+        paddingBottom: reach.down,
+        marginTop: giveBack(reach.up),
+        marginBottom: giveBack(reach.down),
+      }}>
       <Text
         fontSize={fontSize}
         fontWeight="700"
@@ -187,8 +236,7 @@ const ReaderAudioControl = ({
       accessibilityRole="switch"
       accessibilityState={{ checked: readAlong }}
       accessibilityLabel={t("a11y.quran.readAlong")}
-      hitSlop={6}
-      style={{ width: touch, height: touch, alignItems: "center", justifyContent: "center" }}>
+      style={touchBox(touch)}>
       <Highlighter
         size={icon}
         color={readAlong ? colors.markerColor : colors.headerColor}
@@ -203,25 +251,26 @@ const ReaderAudioControl = ({
       disabled={loading}
       accessibilityRole="button"
       accessibilityLabel={t(playing ? "a11y.quran.listen.pause" : "a11y.quran.listen.play")}
-      style={{
-        width: size,
-        height: size,
-        borderRadius: size / 2,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: colors.headerColor,
-      }}>
-      {loading ? (
-        <Spinner size="small" color={colors.background} />
-      ) : playing ? (
-        <Pause size={icon} color={colors.background} fill={colors.background} />
-      ) : (
-        // The play triangle points along the reading direction. Mirroring lives on
-        // a wrapper View — transforms on the Svg itself break its rendering.
-        <View style={isRTL ? { transform: [{ scaleX: -1 }] } : undefined}>
-          <Play size={icon} color={colors.background} fill={colors.background} />
-        </View>
-      )}
+      style={touchBox(size)}>
+      <YStack
+        width={size}
+        height={size}
+        borderRadius="$pill"
+        alignItems="center"
+        justifyContent="center"
+        backgroundColor={colors.headerColor}>
+        {loading ? (
+          <Spinner size="small" color={colors.background} />
+        ) : playing ? (
+          <Pause size={icon} color={colors.background} fill={colors.background} />
+        ) : (
+          // The play triangle points along the reading direction. Mirroring
+          // lives on a wrapper View: transforms on the Svg break its rendering.
+          <View style={isRTL ? { transform: [{ scaleX: -1 }] } : undefined}>
+            <Play size={icon} color={colors.background} fill={colors.background} />
+          </View>
+        )}
+      </YStack>
     </Pressable>
   );
 
@@ -231,8 +280,7 @@ const ReaderAudioControl = ({
       disabled={dl !== "idle"}
       accessibilityRole="button"
       accessibilityLabel={t("quran.reader.downloadSurah")}
-      hitSlop={6}
-      style={{ width: touch, height: touch, alignItems: "center", justifyContent: "center" }}>
+      style={touchBox(touch)}>
       {dl === "busy" ? (
         <Spinner size="small" color={colors.headerColor} />
       ) : dl === "done" ? (
@@ -250,8 +298,7 @@ const ReaderAudioControl = ({
         onPress={onLocate}
         accessibilityRole="button"
         accessibilityLabel={t("a11y.quran.listen.goToPlaying")}
-        hitSlop={6}
-        style={{ width: touch, height: touch, alignItems: "center", justifyContent: "center" }}>
+        style={touchBox(touch)}>
         <LocateFixed size={icon} color={colors.headerColor} opacity={0.7} />
       </Pressable>
     ) : null;
@@ -262,8 +309,7 @@ const ReaderAudioControl = ({
         onPress={() => void quranAudioPlayer.stop()}
         accessibilityRole="button"
         accessibilityLabel={t("common.stop")}
-        hitSlop={6}
-        style={{ width: touch, height: touch, alignItems: "center", justifyContent: "center" }}>
+        style={touchBox(touch)}>
         <X size={icon} color={colors.headerColor} opacity={0.7} />
       </Pressable>
     ) : (
@@ -279,9 +325,9 @@ const ReaderAudioControl = ({
         {/* Reciter name on its own row (long names fit), controls beneath. The
         "Larger controls" preference only scales the same layout up. */}
         <YStack
-          gap={big ? "$1.5" : "$0.5"}
+          gap={space.gap}
           paddingHorizontal={big ? "$4" : "$3"}
-          paddingTop={big ? "$2" : "$1.5"}
+          paddingTop={space.top}
           paddingBottom={big ? "$2.5" : "$1.5"}
           borderRadius={big ? 24 : 22}
           minWidth={big ? 300 : undefined}
@@ -289,13 +335,31 @@ const ReaderAudioControl = ({
           borderWidth={1}
           borderColor={colors.frameColor}
           style={CARD_SHADOW}>
-          <YStack alignSelf="center">{reciterButton(big ? 15 : 14, big ? 16 : 14)}</YStack>
-          <XStack alignItems="center" justifyContent="center" gap={big ? "$4" : "$2"}>
-            {downloadButton(big ? 44 : 36, big ? 22 : 18)}
-            {followToggle(big ? 44 : 38, big ? 20 : 18)}
-            {playButton(big ? 54 : 40, big ? 24 : 20)}
-            {locateButton(big ? 44 : 36, big ? 22 : 18)}
-            {stopButton(big ? 44 : 36, big ? 22 : 18)}
+          {/* The frame holds the reciter's grown box; its margins keep the
+          card's layout. */}
+          <YStack
+            alignSelf="center"
+            paddingTop={reach.up}
+            marginTop={giveBack(reach.up)}
+            paddingBottom={reach.down}
+            marginBottom={giveBack(reach.down)}>
+            {reciterButton(big ? 15 : 14, big ? 16 : 14)}
+          </YStack>
+          {/* iOS takes a touch only inside the row's frame: it grows by the
+          boxes' growth, and its margins keep the card's layout. */}
+          <XStack
+            alignItems="center"
+            justifyContent="center"
+            gap={big ? "$4" : "$2"}
+            paddingHorizontal={growth.x}
+            marginHorizontal={-growth.x}
+            paddingVertical={growth.y}
+            marginVertical={-growth.y}>
+            {downloadButton(sizes.icon, big ? 22 : 18)}
+            {followToggle(sizes.follow, big ? 20 : 18)}
+            {playButton(sizes.play, big ? 24 : 20)}
+            {locateButton(sizes.icon, big ? 22 : 18)}
+            {stopButton(sizes.icon, big ? 22 : 18)}
           </XStack>
         </YStack>
       </MotiView>

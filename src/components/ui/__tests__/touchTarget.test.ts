@@ -64,7 +64,8 @@ const READER_OWNED: Record<string, string> = {
   "components/quran/QuranPage.tsx": "page tap zones sized by the page",
   "components/quran/QuranSearchOverlay.tsx": "search overlay: 36 pt icons",
   "components/quran/QuranSettingsSheet.tsx": "reader sheet: 32 pt round close on hitSlop",
-  "components/quran/ReaderAudioControl.tsx": "audio bar: 30 pt reciter row, 36 pt icons",
+  "components/quran/ReaderAudioControl.tsx":
+    "audio card: 36 pt reciter box at the regular scale; 44 would move the card",
   "components/quran/ReaderLibraryDrawer.tsx": "reader drawer: 36 pt icons",
   "components/quran/TextPage.tsx": "surah header sized by its frame",
   "components/quran/settings/SettingsControls.tsx":
