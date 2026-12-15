@@ -9,6 +9,7 @@ import { QuranThemeType } from "@/enums/quran";
 import { type GuideEntry, guideTextKey } from "@/types/guide";
 import { GuideEntryCard } from "@/components/quran/library/GuideEntryCard";
 import ReaderBottomSheet from "@/components/quran/sheets/ReaderBottomSheet";
+import { ReaderSheetSize } from "@/enums/quranReader";
 
 interface GuideSheetProps {
   // The entries to show (a tajweed legend, a sajda explanation + dua, a single
@@ -36,7 +37,11 @@ const GuideSheet = ({ entries, titleKey, quranTheme, onClose }: GuideSheetProps)
   };
 
   return (
-    <ReaderBottomSheet onClose={onClose} quranTheme={quranTheme} scrollable name="guide">
+    <ReaderBottomSheet
+      onClose={onClose}
+      quranTheme={quranTheme}
+      size={ReaderSheetSize.TALL}
+      name="guide">
       <Text fontSize={15} fontWeight="700" color={c.headerColor} paddingBottom="$2">
         {t(titleKey)}
       </Text>

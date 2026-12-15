@@ -21,6 +21,7 @@ import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import { SHARE_CANVAS, SHARE_LOOKS, SHARE_LOOK_ORDER } from "@/constants/ShareCard";
 import { useQuranStore } from "@/stores/quran";
 import ReaderBottomSheet from "@/components/quran/sheets/ReaderBottomSheet";
+import { ReaderSheetSize } from "@/enums/quranReader";
 import AyahShareCard from "@/components/quran/AyahShareCard";
 import { VerseShareCard, sharePaintStyle } from "@/components/quran/VerseShareCard";
 import {
@@ -213,7 +214,11 @@ const ShareImageSheet = ({
       : t("quran.share.button");
 
   return (
-    <ReaderBottomSheet onClose={onClose} quranTheme={quranTheme} name="share-image" scrollable>
+    <ReaderBottomSheet
+      onClose={onClose}
+      quranTheme={quranTheme}
+      name="share-image"
+      size={ReaderSheetSize.TALL}>
       <BottomSheetScrollView
         style={{ flex: 1 }}
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
