@@ -113,7 +113,9 @@ export const useQuranPlayerView = (): AudioPlayerView | null => {
   const toggleSaved = useListenSavedStore((s) => s.toggle);
   // The step rule reads which surahs are saved: a save or delete redraws it.
   const savedRevision = useQuranDownloadStore((s) => s.revision);
-  const reciter = useReciterName(queue?.recitationId ?? listenRecitationId);
+  const reciter = useReciterName(
+    queue?.recitationId ?? playError?.recitationId ?? listenRecitationId
+  );
   // A step plays the chosen voice: its target, press and play all use this one.
   const voice = useListenVoice(listenRecitationId);
 

@@ -42,8 +42,13 @@ type QuranAudioState = {
   // How fast the position moves on from that moment: seconds of audio a second.
   positionRate: number;
   // A surah that failed to play, kept after teardown so the player can say so;
-  // a reader play's failure names its queue.
-  playError: { surah: number; kind: QuranPlayError; queue?: QuranQueueKind } | null;
+  // a reader play's failure names its queue and the voice that failed.
+  playError: {
+    surah: number;
+    kind: QuranPlayError;
+    queue?: QuranQueueKind;
+    recitationId?: string;
+  } | null;
   // Whether the sounding file is on the phone rather than streamed.
   fromDevice: boolean;
 
