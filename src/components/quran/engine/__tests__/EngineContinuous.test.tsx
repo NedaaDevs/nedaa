@@ -218,6 +218,7 @@ beforeEach(() => {
   mockStopPan.mockClear();
   onPause.mockClear();
   mockWord.current = null;
+  mockDrawn.turns.clear();
 });
 
 const recite = (surah: number, ayah: number, index: number) =>
@@ -306,14 +307,14 @@ describe("the list over the home indicator", () => {
       <Reader start={TOTAL_PAGES - 1} onFooterTurn={onFooterTurn} onPageChange={jest.fn()} />
     );
     expect(mockDrawn.turns.get(TOTAL_PAGES)).toBeUndefined();
-    act(() => mockDrawn.turns.get(TOTAL_PAGES - 1)?.(1));
+    mockDrawn.turns.get(TOTAL_PAGES - 1)?.(1);
     expect(onFooterTurn).toHaveBeenCalledWith(TOTAL_PAGES);
 
     onFooterTurn.mockClear();
     await see(TOTAL_PAGES);
-    act(() => mockDrawn.turns.get(TOTAL_PAGES)?.(1));
+    mockDrawn.turns.get(TOTAL_PAGES)?.(1);
     expect(onFooterTurn).not.toHaveBeenCalled();
-    act(() => mockDrawn.turns.get(TOTAL_PAGES)?.(-1));
+    mockDrawn.turns.get(TOTAL_PAGES)?.(-1);
     expect(onFooterTurn).toHaveBeenCalledWith(TOTAL_PAGES - 1);
   });
 
@@ -419,6 +420,26 @@ describe("the reader moving the list", () => {
     await move(true);
     await screen.rerender(<Reader start={30} jump={218} landing={1} onPageChange={onPageChange} />);
     expect(mockJumpTo).toHaveBeenLastCalledWith(topOf(218));
+  });
+
+  it("drops a report that arrives after it left, as on a remount mid-touch", async () => {
+    const onMoving = jest.fn();
+    // The module the list calls, so its reports wait until after it left.
+    const worklets =
+      jest.requireMock<typeof import("react-native-worklets")>("react-native-worklets");
+    const late: (() => void)[] = [];
+    const hold = jest.spyOn(worklets, "scheduleOnRN").mockImplementation(((
+      fn: (...args: unknown[]) => void,
+      ...args: unknown[]
+    ) => {
+      late.push(() => fn(...args));
+    }) as typeof worklets.scheduleOnRN);
+    await renderWithTheme(<Reader start={30} onMoving={onMoving} onPageChange={jest.fn()} />);
+    await move(true);
+    await act(() => screen.unmount());
+    late.forEach((run) => run());
+    expect(onMoving).not.toHaveBeenCalled();
+    hold.mockRestore();
   });
 
   it("says it stopped when it leaves mid-move", async () => {

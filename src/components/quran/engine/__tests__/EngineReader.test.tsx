@@ -1799,6 +1799,81 @@ describe("EngineReader", () => {
     );
   });
 
+  it("lands the footer's turner at the next page's top in Continuous, and says it once", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    mockScreenReader = true;
+    useQuranStore.setState({ scrollDirection: ScrollDirection.VERTICAL });
+    const say = jest.mocked(AccessibilityInfo.announceForAccessibilityWithOptions);
+    say.mockClear();
+    const said = () => say.mock.calls.map(([line]) => line).filter((l) => l === pageSaid(8));
+    await renderLaidOut(chromeReaderAt(7, MushafVersion.V4));
+    const [turner] = screen.container.queryAll(
+      (n) => typeof n.type === "string" && n.props.nativeID === pageA11yId(7, PAGE_A11Y_PART.TURNER)
+    );
+    await fireEvent(turner, "accessibilityAction", { nativeEvent: { actionName: "increment" } });
+    expect(onPageChange).toHaveBeenLastCalledWith(8);
+    await screen.rerender(chromeReaderAt(8, MushafVersion.V4));
+    expect(mockJumpTo).toHaveBeenLastCalledWith((mockLive.start / 6) * 7);
+    expect(said()).toEqual([pageSaid(8)]);
+  });
+
+  it("with a screen reader, the ayah sheet's Go to takes the pill in Continuous, as in Pages", async () => {
+    mockScreenReader = true;
+    useQuranReaderStore.setState({ lastRead: { surah: 18, ayah: 1 } });
+    const offered = continueTo(18, getEnginePageIndex().pageOf(18, 1)!);
+    useQuranStore.setState({ scrollDirection: ScrollDirection.VERTICAL });
+    await openChrome();
+    expect(screen.getByRole("button", offered)).toBeOnTheScreen();
+    qvpApi.hitTestView.mockResolvedValue(engineHit({ isExact: false }));
+    await longPressPage(7);
+    await screen.findByRole("button", { name: i18n.t("quran.listen.playAyah") });
+    await act(async () => mockSheetGoTo?.(9));
+    expect(onPageChange).toHaveBeenLastCalledWith(9);
+    await screen.rerender(chromeReaderAt(9, MushafVersion.V4));
+    expect(screen.queryByRole("button", offered)).toBeNull();
+  });
+
+  describe("in Continuous, while the reader's finger or its coast moves the column", () => {
+    const openColumn = async () => {
+      useQuranStore.setState({ scrollDirection: ScrollDirection.VERTICAL });
+      mockState.status = DownloadStatus.COMPLETE;
+      await renderLaidOut(chromeReaderAt(7, MushafVersion.V4));
+    };
+    // The column one page further down, as the list reports it.
+    const coastTo = async (page: number) => {
+      await act(async () => mockLive.offset.set((mockLive.start / 6) * (page - 1)));
+      await screen.rerender(chromeReaderAt(page, MushafVersion.V4));
+    };
+    const back = { name: i18n.t("quran.goto.backToRecitation") };
+
+    it("lands the way back to the recitation pressed mid-coast, and holds again for the next drag", async () => {
+      await openColumn();
+      await act(async () => mockMoving.set(true));
+      const { recited, stored } = await recitePage9();
+      expect(onPageChange).not.toHaveBeenCalledWith(stored);
+      await coastTo(8);
+
+      await userEvent.press(screen.getByRole("button", back));
+      expect(onPageChange).toHaveBeenLastCalledWith(stored);
+      await screen.rerender(chromeReaderAt(stored, MushafVersion.V4));
+      expect(mockJumpTo).toHaveBeenLastCalledWith((mockLive.start / 6) * (stored - 1));
+      expect(screen.queryByRole("button", back)).toBeNull();
+
+      // A drag begun after the landing holds the follow again.
+      await act(async () => mockMoving.set(true));
+      const later = getEnginePageIndex().firstAyahOn(10);
+      if (!later || later.surah !== recited.surah) throw new Error("Page 10 goes on the surah");
+      onPageChange.mockClear();
+      await act(async () =>
+        useQuranAudioStore.setState(
+          playState({ surah: recited.surah, fromAyah: later.ayah, toAyah: later.ayah + 5 })
+        )
+      );
+      expect(onPageChange).not.toHaveBeenCalled();
+      await act(async () => useQuranAudioStore.getState().resetPlayback());
+    });
+  });
+
   it("says where the footer's turner lands", async () => {
     mockState.status = DownloadStatus.COMPLETE;
     mockScreenReader = true;
