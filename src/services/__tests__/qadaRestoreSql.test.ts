@@ -364,18 +364,18 @@ describe("QadaDB completions on SQLite", () => {
     expect(await totals()).toEqual({ missed: 7, completed: 0 });
   });
 
-  it("gives the days to the oldest open batch when the named one was removed", async () => {
+  it("refuses an Undo once the named batch was removed", async () => {
     await QadaDB.addMissedFasts(2, "older");
     await QadaDB.addMissedFasts(5, "newer");
     const [newer, older] = await batches();
     const id = await QadaDB.completeOneDayFromEntry(newer.id);
     await QadaDB.deleteEntryWithUndo(newer.id);
 
-    await QadaDB.restoreCompletion(id!, newer.id);
+    await expect(QadaDB.restoreCompletion(id!, newer.id)).resolves.toBe(false);
 
     expect(await batches()).toEqual([
       { id: newer.id, count: 4, status: QADA_ENTRY_STATUS.DELETED },
-      { id: older.id, count: 3, status: QADA_ENTRY_STATUS.PENDING },
+      { id: older.id, count: 2, status: QADA_ENTRY_STATUS.PENDING },
     ]);
   });
 

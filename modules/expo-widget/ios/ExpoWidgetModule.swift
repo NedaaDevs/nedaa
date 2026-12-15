@@ -49,7 +49,10 @@ public class ExpoWidgetModule: Module {
             }
         }
 
+        // The app calls this after each Qada write of its own, which ends the
+        // widget's Undo offer for the day the widget recorded.
         Function("reloadQadaWidgets") {
+            UserDefaults(suiteName: "group.dev.nedaa.app")?.removeObject(forKey: "qadaWidgetRecordedDay")
             if #available(iOS 14.0, *) {
                 qadaWidgetKinds.forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0) }
             }

@@ -51,7 +51,14 @@ jest.mock("expo-sqlite", () => {
       const db = new DatabaseSync(":memory:");
       mockConnection.db = db;
       return {
-        execAsync: async (sql: string) => db.exec(sql),
+        execAsync: async (sql: string) => {
+          db.exec(sql);
+          if (db.isTransaction) return;
+          // A write that waited on the app's transaction lands once it ends.
+          const waiting = mockConnection.waiting;
+          mockConnection.waiting = undefined;
+          waiting?.();
+        },
         runAsync: async (sql: string, params: unknown[] = []) => {
           mockConnection.step();
           const result = db.prepare(sql).run(...params);

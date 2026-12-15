@@ -67,8 +67,10 @@ const sdb = createSerializedDatabase(async () => {
     { useNewConnection: true },
     await getDirectory()
   );
+  // The widget extension writes this file too; wait up to 2 s for its lock.
   await db.execAsync(
-    `PRAGMA journal_mode = WAL;
+    `PRAGMA busy_timeout = 2000;
+    PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS ${TABLE_NAME} (
       date INTEGER PRIMARY KEY,
       timezone TEXT NOT NULL,

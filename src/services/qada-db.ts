@@ -85,14 +85,31 @@ const getQadaFastWith = async (db: SQLiteDatabase): Promise<QadaFast | null> => 
   return result || null;
 };
 
+/**
+ * Runs `task` holding the write lock from the start, as the widget's record
+ * does, so rows read inside it cannot change before it commits.
+ */
+const withWriteLock = async <T>(db: SQLiteDatabase, task: () => Promise<T>): Promise<T> => {
+  await db.execAsync("BEGIN IMMEDIATE;");
+  try {
+    const result = await task();
+    await db.execAsync("COMMIT;");
+    return result;
+  } catch (error) {
+    await db.execAsync("ROLLBACK;");
+    throw error;
+  }
+};
+
+/** Neither total is stored below zero. */
 const updateQadaFastWith = async (
   db: SQLiteDatabase,
   totalMissed: number,
-  totalCompleted: number
+  totalCompleted: number,
+  now = new Date().toISOString()
 ): Promise<void> => {
-  const now = new Date().toISOString();
   await db.runAsync(
-    `UPDATE ${QADA_FASTS_TABLE} SET total_missed = ?, total_completed = ?, updated_at = ? WHERE id = 1;`,
+    `UPDATE ${QADA_FASTS_TABLE} SET total_missed = MAX(0, ?), total_completed = MAX(0, ?), updated_at = ? WHERE id = 1;`,
     [totalMissed, totalCompleted, now]
   );
 };
@@ -102,10 +119,11 @@ const removeMissedWith = async (
   db: SQLiteDatabase,
   totals: QadaFast,
   count: number,
-  totalCompleted: number
+  totalCompleted: number,
+  now?: string
 ): Promise<number> => {
   const remaining = Math.max(0, totals.total_missed - count);
-  await updateQadaFastWith(db, remaining, totalCompleted);
+  await updateQadaFastWith(db, remaining, totalCompleted, now);
   return totals.total_missed - remaining;
 };
 
@@ -214,7 +232,7 @@ const getQadaFast = (): Promise<QadaFast | null> =>
   });
 
 /**
- * Update Qada fast counts
+ * Sets both totals to the given values, as typed; neither is stored below zero.
  */
 const updateQadaFast = (totalMissed: number, totalCompleted: number): Promise<boolean> =>
   sharedDb.run(async (db) => {
@@ -233,16 +251,14 @@ const updateQadaFast = (totalMissed: number, totalCompleted: number): Promise<bo
 const addMissedFasts = (count: number, notes?: string, ramadanYear?: number): Promise<boolean> =>
   sharedDb.run(async (db) => {
     try {
-      const currentData = await getQadaFastWith(db);
-
-      if (!currentData) {
-        console.error("[Qada DB] No Qada data found");
-        return false;
-      }
-
       const now = new Date().toISOString();
       // Totals and batch commit in one transaction, so a failed call leaves no partial write.
-      await db.withTransactionAsync(async () => {
+      return await withWriteLock(db, async () => {
+        const currentData = await getQadaFastWith(db);
+        if (!currentData) {
+          console.error("[Qada DB] No Qada data found");
+          return false;
+        }
         await updateQadaFastWith(db, currentData.total_missed + count, currentData.total_completed);
         await db.runAsync(
           `INSERT INTO ${QADA_HISTORY_TABLE} (count, type, status, notes, ramadan_year, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?);`,
@@ -256,9 +272,8 @@ const addMissedFasts = (count: number, notes?: string, ramadanYear?: number): Pr
             now,
           ]
         );
+        return true;
       });
-
-      return true;
     } catch (error) {
       console.error("[Qada DB] Error adding missed fasts:", error);
       return false;
@@ -368,8 +383,7 @@ const completeOneDayFromEntry = (id: number): Promise<number | null> =>
 
       // Each write is relative and checks the batch itself, so a day another
       // process records between these statements is kept, not overwritten.
-      let completionId: number | null = null;
-      await db.withTransactionAsync(async () => {
+      return await withWriteLock(db, async () => {
         const shortened = await db.runAsync(
           `UPDATE ${QADA_HISTORY_TABLE} SET count = count - 1, updated_at = ? WHERE id = ? AND type = ? AND status = ? AND count > 1;`,
           [now, ...open]
@@ -382,14 +396,12 @@ const completeOneDayFromEntry = (id: number): Promise<number | null> =>
           if (closed.changes === 0) throw new NoOpenDay();
         }
         const totals = await db.runAsync(
-          `UPDATE ${QADA_FASTS_TABLE} SET total_missed = total_missed - 1, total_completed = total_completed + 1, updated_at = ? WHERE id = 1;`,
+          `UPDATE ${QADA_FASTS_TABLE} SET total_missed = MAX(0, total_missed - 1), total_completed = total_completed + 1, updated_at = ? WHERE id = 1;`,
           [now]
         );
         if (totals.changes !== 1) throw new Error("No Qada totals row");
-        completionId = await recordCompletionWith(db, 1, now);
+        return recordCompletionWith(db, 1, now);
       });
-
-      return completionId;
     } catch (error) {
       if (!(error instanceof NoOpenDay)) {
         log.e("DB", "completeOneDayFromEntry failed", error instanceof Error ? error : undefined);
@@ -405,32 +417,29 @@ const completeAllDaysFromEntry = (id: number): Promise<number | null> =>
   sharedDb.run(async (db) => {
     try {
       const now = new Date().toISOString();
-      const entry = await db.getFirstAsync<QadaHistory>(
-        `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE id = ?;`,
-        [id]
-      );
-      // A stale tap on a closed batch records nothing.
-      if (
-        !entry ||
-        entry.type !== QADA_ENTRY_TYPE.ADDED ||
-        entry.status !== QADA_ENTRY_STATUS.PENDING
-      ) {
-        return null;
-      }
-      const totals = await getQadaFastWith(db);
-      if (!totals) return null;
-
       // The status, the totals and the ledger row commit together or not at all.
-      let completionId: number | null = null;
-      await db.withTransactionAsync(async () => {
+      return await withWriteLock(db, async () => {
+        const entry = await db.getFirstAsync<QadaHistory>(
+          `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE id = ?;`,
+          [id]
+        );
+        const totals = await getQadaFastWith(db);
+        // A stale tap on a closed batch records nothing.
+        if (
+          !entry ||
+          !totals ||
+          entry.type !== QADA_ENTRY_TYPE.ADDED ||
+          entry.status !== QADA_ENTRY_STATUS.PENDING
+        ) {
+          return null;
+        }
         await db.runAsync(
           `UPDATE ${QADA_HISTORY_TABLE} SET status = ?, updated_at = ? WHERE id = ?;`,
           [QADA_ENTRY_STATUS.COMPLETED, now, id]
         );
-        await removeMissedWith(db, totals, entry.count, totals.total_completed + entry.count);
-        completionId = await recordCompletionWith(db, entry.count, now);
+        await removeMissedWith(db, totals, entry.count, totals.total_completed + entry.count, now);
+        return recordCompletionWith(db, entry.count, now);
       });
-      return completionId;
     } catch (error) {
       log.e("DB", "completeAllDaysFromEntry failed", error instanceof Error ? error : undefined);
       return null;
@@ -445,51 +454,55 @@ export type DeletedQadaEntry = {
 
 /** Capture and delete under the shared lock so Undo owns exactly this write. */
 const deleteEntryWithUndo = (id: number): Promise<DeletedQadaEntry | null> =>
-  sharedDb.run(async (db) => {
-    const entry = await db.getFirstAsync<QadaHistory>(
-      `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE id = ?;`,
-      [id]
-    );
-    const totals = await getQadaFastWith(db);
-    if (
-      !entry ||
-      !totals ||
-      entry.type !== QADA_ENTRY_TYPE.ADDED ||
-      entry.status !== QADA_ENTRY_STATUS.PENDING
-    )
-      return null;
-    const deletedAt = new Date().toISOString();
-    let removed = 0;
-    await db.withTransactionAsync(async () => {
+  sharedDb.run((db) =>
+    withWriteLock(db, async () => {
+      const entry = await db.getFirstAsync<QadaHistory>(
+        `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE id = ?;`,
+        [id]
+      );
+      const totals = await getQadaFastWith(db);
+      if (
+        !entry ||
+        !totals ||
+        entry.type !== QADA_ENTRY_TYPE.ADDED ||
+        entry.status !== QADA_ENTRY_STATUS.PENDING
+      )
+        return null;
+      const deletedAt = new Date().toISOString();
       await db.runAsync(
         `UPDATE ${QADA_HISTORY_TABLE} SET status = ?, updated_at = ? WHERE id = ?;`,
         [QADA_ENTRY_STATUS.DELETED, deletedAt, id]
       );
-      removed = await removeMissedWith(db, totals, entry.count, totals.total_completed);
-    });
-    return { entry, deletedAt, removed };
-  });
+      const removed = await removeMissedWith(db, totals, entry.count, totals.total_completed);
+      return { entry, deletedAt, removed };
+    })
+  );
 
 /** Restore the original row without replacing other writes or its sort position. */
 const restoreDeletedEntry = (deleted: DeletedQadaEntry): Promise<boolean> =>
-  sharedDb.run(async (db) => {
-    const { entry, deletedAt } = deleted;
-    const row = await db.getFirstAsync<QadaHistory>(
-      `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE id = ?;`,
-      [entry.id]
-    );
-    const totals = await getQadaFastWith(db);
-    if (!row || !totals || row.status !== QADA_ENTRY_STATUS.DELETED || row.updated_at !== deletedAt)
-      return false;
-    await db.withTransactionAsync(async () => {
+  sharedDb.run((db) =>
+    withWriteLock(db, async () => {
+      const { entry, deletedAt } = deleted;
+      const row = await db.getFirstAsync<QadaHistory>(
+        `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE id = ?;`,
+        [entry.id]
+      );
+      const totals = await getQadaFastWith(db);
+      if (
+        !row ||
+        !totals ||
+        row.status !== QADA_ENTRY_STATUS.DELETED ||
+        row.updated_at !== deletedAt
+      )
+        return false;
       await db.runAsync(
         `UPDATE ${QADA_HISTORY_TABLE} SET status = ?, updated_at = ? WHERE id = ?;`,
         [entry.status, entry.updated_at, entry.id]
       );
       await updateQadaFastWith(db, totals.total_missed + deleted.removed, totals.total_completed);
-    });
-    return true;
-  });
+      return true;
+    })
+  );
 
 /** What an edit sets on an open batch: its days left and the name it goes by. */
 export type QadaEntryChange = { count: number; notes: string | null; ramadanYear: number | null };
@@ -519,57 +532,57 @@ const updateEntry = (
   opened: QadaHistory,
   change: QadaEntryChange
 ): Promise<EditedQadaEntry | null> =>
-  sharedDb.run(async (db) => {
-    const entry = await db.getFirstAsync<QadaHistory>(
-      `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE id = ?;`,
-      [opened.id]
-    );
-    const totals = await getQadaFastWith(db);
-    const seen = {
-      count: opened.count,
-      notes: opened.notes ?? null,
-      ramadanYear: opened.ramadan_year ?? null,
-    };
-    if (!entry || !totals || !stillHolds(entry, seen, opened.updated_at) || change.count < 1)
-      return null;
-    const editedAt = new Date().toISOString();
-    await db.withTransactionAsync(async () => {
+  sharedDb.run((db) =>
+    withWriteLock(db, async () => {
+      const entry = await db.getFirstAsync<QadaHistory>(
+        `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE id = ?;`,
+        [opened.id]
+      );
+      const totals = await getQadaFastWith(db);
+      const seen = {
+        count: opened.count,
+        notes: opened.notes ?? null,
+        ramadanYear: opened.ramadan_year ?? null,
+      };
+      if (!entry || !totals || !stillHolds(entry, seen, opened.updated_at) || change.count < 1)
+        return null;
+      const editedAt = new Date().toISOString();
       await db.runAsync(
         `UPDATE ${QADA_HISTORY_TABLE} SET count = ?, notes = ?, ramadan_year = ?, updated_at = ? WHERE id = ?;`,
         [change.count, change.notes, change.ramadanYear, editedAt, entry.id]
       );
       await updateQadaFastWith(
         db,
-        Math.max(0, totals.total_missed + change.count - entry.count),
+        totals.total_missed + change.count - entry.count,
         totals.total_completed
       );
-    });
-    return { entry, change, editedAt };
-  });
+      return { entry, change, editedAt };
+    })
+  );
 
 /** Put an edited batch back, unless a later write has changed it since. */
 const restoreEditedEntry = (edited: EditedQadaEntry): Promise<boolean> =>
-  sharedDb.run(async (db) => {
-    const { entry, change } = edited;
-    const row = await db.getFirstAsync<QadaHistory>(
-      `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE id = ?;`,
-      [entry.id]
-    );
-    const totals = await getQadaFastWith(db);
-    if (!row || !totals || !stillHolds(row, change, edited.editedAt)) return false;
-    await db.withTransactionAsync(async () => {
+  sharedDb.run((db) =>
+    withWriteLock(db, async () => {
+      const { entry, change } = edited;
+      const row = await db.getFirstAsync<QadaHistory>(
+        `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE id = ?;`,
+        [entry.id]
+      );
+      const totals = await getQadaFastWith(db);
+      if (!row || !totals || !stillHolds(row, change, edited.editedAt)) return false;
       await db.runAsync(
         `UPDATE ${QADA_HISTORY_TABLE} SET count = ?, notes = ?, ramadan_year = ?, updated_at = ? WHERE id = ?;`,
         [entry.count, entry.notes ?? null, entry.ramadan_year ?? null, entry.updated_at, entry.id]
       );
       await updateQadaFastWith(
         db,
-        Math.max(0, totals.total_missed + entry.count - change.count),
+        totals.total_missed + entry.count - change.count,
         totals.total_completed
       );
-    });
-    return true;
-  });
+      return true;
+    })
+  );
 
 /**
  * Get pending entries only
@@ -679,20 +692,28 @@ class RestoreMissed extends Error {}
 
 /**
  * Unrecords a day: drops its ledger row and owes its days again, all or nothing.
- * `batchId` names the batch the days came off.
+ * `batchId` names the batch the days came off. That is an Undo, which writes
+ * only while nothing changed the counts or the batch since the record.
  */
 const restoreCompletion = (completionId: number, batchId?: number): Promise<boolean> =>
   sharedDb.run(async (db) => {
     try {
-      const row = await db.getFirstAsync<QadaHistory>(
-        `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE id = ? AND type = ?;`,
-        [completionId, QADA_ENTRY_TYPE.COMPLETED]
-      );
-      const totals = await getQadaFastWith(db);
-      if (!row || !totals) return false;
-
       const now = new Date().toISOString();
-      await db.withTransactionAsync(async () => {
+      return await withWriteLock(db, async () => {
+        const row = await db.getFirstAsync<QadaHistory>(
+          `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE id = ? AND type = ?;`,
+          [completionId, QADA_ENTRY_TYPE.COMPLETED]
+        );
+        const totals = await getQadaFastWith(db);
+        if (!row || !totals) return false;
+        // The record stamped the totals and the batch with the row's time.
+        if (batchId !== undefined) {
+          const held = await db.getFirstAsync<{ id: number }>(
+            `SELECT id FROM ${QADA_HISTORY_TABLE} WHERE id = ? AND type = ? AND status != ? AND updated_at = ?;`,
+            [batchId, QADA_ENTRY_TYPE.ADDED, QADA_ENTRY_STATUS.DELETED, row.created_at]
+          );
+          if (!held || totals.updated_at !== row.created_at) return false;
+        }
         const { changes } = await db.runAsync(
           `DELETE FROM ${QADA_HISTORY_TABLE} WHERE id = ? AND type = ?;`,
           [completionId, QADA_ENTRY_TYPE.COMPLETED]
@@ -702,10 +723,10 @@ const restoreCompletion = (completionId: number, batchId?: number): Promise<bool
         await updateQadaFastWith(
           db,
           totals.total_missed + row.count,
-          Math.max(0, totals.total_completed - row.count)
+          totals.total_completed - row.count
         );
+        return true;
       });
-      return true;
     } catch (error) {
       if (!(error instanceof RestoreMissed)) {
         log.e("DB", "restoreCompletion failed", error instanceof Error ? error : undefined);

@@ -4237,6 +4237,24 @@
         }
       }
     },
+    "widget_qada_record_hint": {
+      "comment": "Qada widget: spoken hint of the Record a day button",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إنقاص الأيام المتبقية يومًا واحدًا."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Takes one day off the days left."
+          }
+        }
+      }
+    },
     "widget_qada_recorded": {
       "comment": "Qada widget: beside Undo, after a day is recorded",
       "extractionState": "manual",
@@ -4269,6 +4287,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "Undo"
+          }
+        }
+      }
+    },
+    "widget_qada_undo_hint": {
+      "comment": "Qada widget: spoken hint of the Undo button",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إعادة اليوم إلى الأيام المتبقية."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puts the day back on the days left."
           }
         }
       }

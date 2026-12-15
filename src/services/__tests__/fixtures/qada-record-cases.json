@@ -1,5 +1,13 @@
 {
-  "about": "Recording one made-up Qada day and undoing it. JS (QadaDB), the iOS widget (Swift) and the Android widget (Kotlin) each run every case. A row is [id, count, type, status]; rows are listed by id. record: the oldest open batch loses a day. undo: the day recorded last in the case goes back to its batch, while it is still the newest day.",
+  "about": "Recording one made-up Qada day and undoing it. JS (QadaDB), the iOS widget (Swift) and the Android widget (Kotlin) each run every case. A seeded row is [id, count, type, status, stamp, notes?, ramadanYear?]; a step's row is [id, count, type, status]; rows are listed by id. Step n of a case runs at stamps[n]: each row's stamps stay its seed stamp or become one of these, written exactly so, and seeded notes and Ramadan years never change. record: the oldest open batch loses a day. undo: the day recorded last in the case goes back to its own batch, only while no write has changed the totals or that batch since. deleteBatch, editBatch and addDays are the app's writes; loseBatch and loseTotals remove a row outside the app.",
+  "stamps": [
+    "2026-12-10T08:00:01.000Z",
+    "2026-12-10T08:00:02.000Z",
+    "2026-12-10T08:00:03.000Z",
+    "2026-12-10T08:00:04.000Z",
+    "2026-12-10T08:00:05.000Z",
+    "2026-12-10T08:00:06.000Z"
+  ],
   "cases": [
     {
       "name": "a day comes off a batch of three, and Undo puts it back",
@@ -15,7 +23,12 @@
             [2, 1, "completed", "completed"]
           ]
         },
-        { "do": "undo", "result": "undone", "fasts": [3, 0], "rows": [[1, 3, "added", "pending"]] }
+        {
+          "do": "undo",
+          "result": "undone",
+          "fasts": [3, 0],
+          "rows": [[1, 3, "added", "pending"]]
+        }
       ]
     },
     {
@@ -32,7 +45,12 @@
             [2, 1, "completed", "completed"]
           ]
         },
-        { "do": "undo", "result": "undone", "fasts": [1, 4], "rows": [[1, 1, "added", "pending"]] }
+        {
+          "do": "undo",
+          "result": "undone",
+          "fasts": [1, 4],
+          "rows": [[1, 1, "added", "pending"]]
+        }
       ]
     },
     {
@@ -165,7 +183,12 @@
       "fasts": null,
       "rows": [[1, 2, "added", "pending", "2026-01-01T00:00:00.000Z"]],
       "steps": [
-        { "do": "record", "result": "none", "fasts": null, "rows": [[1, 2, "added", "pending"]] }
+        {
+          "do": "record",
+          "result": "none",
+          "fasts": null,
+          "rows": [[1, 2, "added", "pending"]]
+        }
       ]
     },
     {
@@ -224,11 +247,16 @@
           "fasts": [3, 0],
           "rows": [[1, 3, "added", "pending"]]
         },
-        { "do": "undo", "result": "stale", "fasts": [3, 0], "rows": [[1, 3, "added", "pending"]] }
+        {
+          "do": "undo",
+          "result": "stale",
+          "fasts": [3, 0],
+          "rows": [[1, 3, "added", "pending"]]
+        }
       ]
     },
     {
-      "name": "the day goes to the oldest open batch when its own batch was deleted",
+      "name": "Undo does nothing once the app deletes the day's batch",
       "fasts": [4, 0],
       "rows": [
         [1, 2, "added", "pending", "2026-01-01T00:00:00.000Z"],
@@ -258,17 +286,18 @@
         },
         {
           "do": "undo",
-          "result": "undone",
-          "fasts": [3, 0],
+          "result": "stale",
+          "fasts": [2, 1],
           "rows": [
             [1, 1, "added", "deleted"],
-            [2, 3, "added", "pending"]
+            [2, 2, "added", "pending"],
+            [3, 1, "completed", "completed"]
           ]
         }
       ]
     },
     {
-      "name": "the day reopens the batch finished last when none is open",
+      "name": "Undo does nothing once the day's batch is gone",
       "fasts": [2, 3],
       "rows": [
         [1, 2, "added", "pending", "2026-01-01T00:00:00.000Z"],
@@ -286,23 +315,151 @@
           ]
         },
         {
-          "do": "deleteBatch",
+          "do": "loseBatch",
           "id": 1,
-          "result": "deleted",
-          "fasts": [0, 4],
+          "result": "lost",
+          "fasts": [1, 4],
           "rows": [
-            [1, 1, "added", "deleted"],
             [2, 3, "added", "completed"],
             [3, 1, "completed", "completed"]
           ]
         },
         {
           "do": "undo",
-          "result": "undone",
-          "fasts": [1, 3],
+          "result": "stale",
+          "fasts": [1, 4],
           "rows": [
-            [1, 1, "added", "deleted"],
-            [2, 1, "added", "pending"]
+            [2, 3, "added", "completed"],
+            [3, 1, "completed", "completed"]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "the days owed are never stored below zero",
+      "fasts": [0, 0],
+      "rows": [[1, 2, "added", "pending", "2026-01-01T00:00:00.000Z"]],
+      "steps": [
+        {
+          "do": "record",
+          "result": "recorded",
+          "fasts": [0, 1],
+          "rows": [
+            [1, 1, "added", "pending"],
+            [2, 1, "completed", "completed"]
+          ]
+        },
+        {
+          "do": "undo",
+          "result": "undone",
+          "fasts": [1, 0],
+          "rows": [[1, 2, "added", "pending"]]
+        }
+      ]
+    },
+    {
+      "name": "Undo does nothing once the app edits the day's batch",
+      "fasts": [5, 0],
+      "rows": [[1, 5, "added", "pending", "2026-01-01T00:00:00.000Z", "Ramadan 1447", 1447]],
+      "steps": [
+        {
+          "do": "record",
+          "result": "recorded",
+          "fasts": [4, 1],
+          "rows": [
+            [1, 4, "added", "pending"],
+            [2, 1, "completed", "completed"]
+          ]
+        },
+        {
+          "do": "editBatch",
+          "id": 1,
+          "count": 10,
+          "result": "edited",
+          "fasts": [10, 1],
+          "rows": [
+            [1, 10, "added", "pending"],
+            [2, 1, "completed", "completed"]
+          ]
+        },
+        {
+          "do": "undo",
+          "result": "stale",
+          "fasts": [10, 1],
+          "rows": [
+            [1, 10, "added", "pending"],
+            [2, 1, "completed", "completed"]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Undo does nothing once the app adds days",
+      "fasts": [2, 0],
+      "rows": [[1, 2, "added", "pending", "2026-01-01T00:00:00.000Z"]],
+      "steps": [
+        {
+          "do": "record",
+          "result": "recorded",
+          "fasts": [1, 1],
+          "rows": [
+            [1, 1, "added", "pending"],
+            [2, 1, "completed", "completed"]
+          ]
+        },
+        {
+          "do": "addDays",
+          "count": 3,
+          "result": "added",
+          "fasts": [4, 1],
+          "rows": [
+            [1, 1, "added", "pending"],
+            [2, 1, "completed", "completed"],
+            [3, 3, "added", "pending"]
+          ]
+        },
+        {
+          "do": "undo",
+          "result": "stale",
+          "fasts": [4, 1],
+          "rows": [
+            [1, 1, "added", "pending"],
+            [2, 1, "completed", "completed"],
+            [3, 3, "added", "pending"]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Undo does nothing without the totals row",
+      "fasts": [2, 0],
+      "rows": [[1, 2, "added", "pending", "2026-01-01T00:00:00.000Z"]],
+      "steps": [
+        {
+          "do": "record",
+          "result": "recorded",
+          "fasts": [1, 1],
+          "rows": [
+            [1, 1, "added", "pending"],
+            [2, 1, "completed", "completed"]
+          ]
+        },
+        {
+          "do": "loseTotals",
+          "result": "lost",
+          "fasts": null,
+          "rows": [
+            [1, 1, "added", "pending"],
+            [2, 1, "completed", "completed"]
+          ]
+        },
+        {
+          "do": "undo",
+          "result": "stale",
+          "fasts": null,
+          "rows": [
+            [1, 1, "added", "pending"],
+            [2, 1, "completed", "completed"]
           ]
         }
       ]
@@ -311,10 +468,47 @@
   "undoWindow": {
     "minutes": 10,
     "cases": [
-      { "afterSeconds": 0, "offered": true },
-      { "afterSeconds": 599, "offered": true },
-      { "afterSeconds": 600, "offered": false },
-      { "afterSeconds": -60, "offered": false }
+      {
+        "afterSeconds": 0,
+        "offered": true
+      },
+      {
+        "afterSeconds": 599,
+        "offered": true
+      },
+      {
+        "afterSeconds": 600,
+        "offered": false
+      },
+      {
+        "afterSeconds": -60,
+        "offered": false
+      }
+    ]
+  },
+  "settle": {
+    "seconds": 2,
+    "cases": [
+      {
+        "afterSeconds": null,
+        "counts": true
+      },
+      {
+        "afterSeconds": 0,
+        "counts": false
+      },
+      {
+        "afterSeconds": 1.9,
+        "counts": false
+      },
+      {
+        "afterSeconds": 2,
+        "counts": true
+      },
+      {
+        "afterSeconds": -60,
+        "counts": true
+      }
     ]
   }
 }
