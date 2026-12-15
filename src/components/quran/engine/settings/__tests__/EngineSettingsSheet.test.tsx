@@ -1,5 +1,6 @@
 import { fireEvent, screen, userEvent, within } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
+import { getTokenValue } from "tamagui";
 
 import config from "../../../../../../tamagui.config";
 
@@ -18,6 +19,7 @@ import { PageTone, ReaderView } from "@/enums/quranReader";
 import i18n from "@/localization/i18n";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
+import { modalProps, sheetScrollerOf } from "@/test-helpers/bottomSheetMock";
 import { renderWithTheme, type TestTheme } from "@/test-helpers/theme";
 
 jest.mock(
@@ -106,6 +108,18 @@ describe("EngineSettingsSheet", () => {
 
     expect(useQuranReaderStore.getState().engineEnabled).toBe(false);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  // The dark page's note makes it taller than a small phone's screen.
+  it("draws its rows in the sheet's scroller and takes the top inset", async () => {
+    useQuranStore.setState({ quranTheme: QuranTheme.NEDAA_DARK, quranThemeOverride: true });
+    await renderSheet();
+    const switches = screen.getAllByRole("switch");
+    expect(sheetScrollerOf(switches[switches.length - 1])).not.toBeNull();
+    expect(modalProps.mock.lastCall?.[0]).toMatchObject({
+      enableDynamicSizing: true,
+      topInset: getTokenValue("$5", "space"),
+    });
   });
 
   it("lists Reader view, then Page, then Reading, under the sheet's title", async () => {

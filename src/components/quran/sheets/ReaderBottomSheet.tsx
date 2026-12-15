@@ -1,15 +1,19 @@
-import { useCallback, useEffect, useRef } from "react";
+import { type ReactNode, useCallback, useEffect, useRef } from "react";
 import { BackHandler, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   BottomSheetModal,
+  BottomSheetScrollView,
   BottomSheetView,
   BottomSheetBackdrop,
   type BottomSheetBackdropProps,
+  type BottomSheetModalProps,
 } from "@gorhom/bottom-sheet";
 
+import { useSheetTopInset } from "@/components/ui/sheet-chrome";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import { QuranThemeType } from "@/enums/quran";
+import { ReaderSheetSize } from "@/enums/quranReader";
 import { RTLContext, useRTL } from "@/contexts/RTLContext";
 import { AppLogger } from "@/utils/appLogger";
 
@@ -21,9 +25,8 @@ interface ReaderBottomSheetProps {
   open?: boolean;
   onClose: () => void;
   quranTheme: QuranThemeType;
-  // Scrollable sheets get a fixed tall snap + a flex content area for an inner
-  // BottomSheetScrollView. Non-scrollable sheets size to their content.
-  scrollable?: boolean;
+  // How the sheet takes its height; a TALL sheet's content scrolls itself.
+  size?: ReaderSheetSize;
   // Identifies the sheet in the diagnostic log (present/settle/dismiss sequence).
   name?: string;
   // Swipe-down-to-close. Off while a sub-view is shown so the sub-view's own
@@ -42,13 +45,14 @@ const ReaderBottomSheet = ({
   open = true,
   onClose,
   quranTheme,
-  scrollable = false,
+  size = ReaderSheetSize.FIT,
   name = "sheet",
   enablePanDownToClose = true,
   children,
 }: ReaderBottomSheetProps) => {
   const c = QURAN_THEME_COLORS[quranTheme];
   const insets = useSafeAreaInsets();
+  const topInset = useSheetTopInset();
   const rtl = useRTL();
   const ref = useRef<BottomSheetModal>(null);
 
@@ -104,6 +108,35 @@ const ReaderBottomSheet = ({
     []
   );
 
+  // One entry per size, so a new size fails the build until it is drawn.
+  const sizing: Record<ReaderSheetSize, Partial<BottomSheetModalProps>> = {
+    [ReaderSheetSize.FIT]: { enableDynamicSizing: true },
+    [ReaderSheetSize.TALL]: { snapPoints: SCROLL_SNAP_POINTS, enableDynamicSizing: false },
+    [ReaderSheetSize.FIT_THEN_SCROLL]: { enableDynamicSizing: true, topInset },
+  };
+  const fitPadding = { paddingHorizontal: 16, paddingBottom: Math.max(insets.bottom, 16) + 8 };
+  const body: Record<ReaderSheetSize, ReactNode> = {
+    // Fit-to-content: BottomSheetView reports its height so enableDynamicSizing
+    // can size the sheet. A plain View doesn't measure and collapses to zero.
+    [ReaderSheetSize.FIT]: (
+      <BottomSheetView style={{ direction: rtl.direction, ...fitPadding }}>
+        {children}
+      </BottomSheetView>
+    ),
+    // Fixed-height frame; the consumer's BottomSheetScrollView fills it.
+    [ReaderSheetSize.TALL]: (
+      <View style={{ flex: 1, direction: rtl.direction, paddingHorizontal: 16 }}>{children}</View>
+    ),
+    // gorhom sizes the sheet to this content, up to topInset.
+    [ReaderSheetSize.FIT_THEN_SCROLL]: (
+      <BottomSheetScrollView
+        style={{ direction: rtl.direction }}
+        contentContainerStyle={fitPadding}>
+        {children}
+      </BottomSheetScrollView>
+    ),
+  };
+
   return (
     <BottomSheetModal
       ref={ref}
@@ -130,28 +163,8 @@ const ReaderBottomSheet = ({
       backdropComponent={renderBackdrop}
       backgroundStyle={{ backgroundColor: c.background }}
       handleIndicatorStyle={{ backgroundColor: c.frameColor }}
-      {...(scrollable
-        ? { snapPoints: SCROLL_SNAP_POINTS, enableDynamicSizing: false }
-        : { enableDynamicSizing: true })}>
-      <RTLContext value={rtl}>
-        {scrollable ? (
-          // Fixed-height frame; the consumer's BottomSheetScrollView fills it.
-          <View style={{ flex: 1, direction: rtl.direction, paddingHorizontal: 16 }}>
-            {children}
-          </View>
-        ) : (
-          // Fit-to-content: BottomSheetView reports its height so enableDynamicSizing
-          // can size the sheet. A plain View doesn't measure and collapses to zero.
-          <BottomSheetView
-            style={{
-              direction: rtl.direction,
-              paddingHorizontal: 16,
-              paddingBottom: Math.max(insets.bottom, 16) + 8,
-            }}>
-            {children}
-          </BottomSheetView>
-        )}
-      </RTLContext>
+      {...sizing[size]}>
+      <RTLContext value={rtl}>{body[size]}</RTLContext>
     </BottomSheetModal>
   );
 };

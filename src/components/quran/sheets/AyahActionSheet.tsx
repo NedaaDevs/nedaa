@@ -58,6 +58,7 @@ import { useRTL } from "@/contexts/RTLContext";
 import { localizedSurahName } from "@/utils/surahName";
 import { formatNumberToLocale } from "@/utils/number";
 import ReaderBottomSheet from "@/components/quran/sheets/ReaderBottomSheet";
+import { ReaderSheetSize } from "@/enums/quranReader";
 import ShareImageSheet from "@/components/quran/sheets/ShareImageSheet";
 import AyahSubView from "@/components/quran/sheets/AyahSubView";
 import BookmarkPanel, { type Paper } from "@/components/quran/sheets/BookmarkPanel";
@@ -240,7 +241,7 @@ const AyahActionSheet = ({
       <ReaderBottomSheet
         onClose={onClose}
         quranTheme={quranTheme}
-        scrollable
+        size={ReaderSheetSize.TALL}
         name="ayah-action"
         // In a sub-view the panel's own drag-to-go-back owns vertical gestures, so the
         // sheet's swipe-to-close is disabled there.

@@ -7,6 +7,7 @@ import ReaderViewRow from "@/components/quran/engine/settings/ReaderViewRow";
 import ReadingRow from "@/components/quran/engine/settings/ReadingRow";
 import TajweedRow from "@/components/quran/engine/settings/TajweedRow";
 import ReaderBottomSheet from "@/components/quran/sheets/ReaderBottomSheet";
+import { ReaderSheetSize } from "@/enums/quranReader";
 import { Section } from "@/components/ui/section";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
@@ -26,7 +27,12 @@ const EngineSettingsSheet = ({ open, onClose }: EngineSettingsSheetProps) => {
   // The sheet wears the page it changes, its text included.
   const quranTheme = useReaderPage().theme;
   return (
-    <ReaderBottomSheet open={open} onClose={onClose} quranTheme={quranTheme} name="settings">
+    <ReaderBottomSheet
+      open={open}
+      onClose={onClose}
+      quranTheme={quranTheme}
+      name="settings"
+      size={ReaderSheetSize.FIT_THEN_SCROLL}>
       <PaperTheme quranTheme={quranTheme}>
         <VStack gap="$5" paddingTop="$2">
           <Text size="lg" fontWeight="700" color="$fg" accessibilityRole="header">

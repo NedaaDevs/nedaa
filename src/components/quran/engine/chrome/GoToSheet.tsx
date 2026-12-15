@@ -1,6 +1,7 @@
 import { BrowseIndex } from "@/app/quran-browse";
 import { PaperTheme } from "@/components/quran/engine/PaperTheme";
 import ReaderBottomSheet from "@/components/quran/sheets/ReaderBottomSheet";
+import { ReaderSheetSize } from "@/enums/quranReader";
 import type { QuranThemeType } from "@/enums/quran";
 
 type GoToSheetProps = {
@@ -19,7 +20,12 @@ const GoToSheet = ({ open, quranTheme, onJump, onClose }: GoToSheetProps) => {
   };
 
   return (
-    <ReaderBottomSheet open={open} onClose={onClose} quranTheme={quranTheme} scrollable name="goTo">
+    <ReaderBottomSheet
+      open={open}
+      onClose={onClose}
+      quranTheme={quranTheme}
+      size={ReaderSheetSize.TALL}
+      name="goTo">
       <PaperTheme quranTheme={quranTheme}>
         <BrowseIndex onNavigate={jump} inSheet />
       </PaperTheme>

@@ -12,7 +12,7 @@ import { ChoiceGroup, ChoiceRow } from "@/components/ui/choice-row";
 import { HStack } from "@/components/ui/hstack";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
-import { ReaderView } from "@/enums/quranReader";
+import { ReaderSheetSize, ReaderView } from "@/enums/quranReader";
 import type { ReaderViewChoice } from "@/hooks/useReaderView";
 import { useReaderPage } from "@/hooks/useReaderPage";
 
@@ -111,7 +111,7 @@ const ViewChooser = ({ choice, held = false }: ViewChooserProps) => {
         if (!held) choice.keep();
       }}
       quranTheme={quranTheme}
-      scrollable={scrolls}
+      size={scrolls ? ReaderSheetSize.TALL : ReaderSheetSize.FIT}
       name="view-chooser">
       {body(
         <PaperTheme quranTheme={quranTheme}>

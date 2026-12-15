@@ -104,3 +104,15 @@ export const ReaderView = {
 } as const;
 // eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
 export type ReaderView = (typeof ReaderView)[keyof typeof ReaderView];
+
+// How a reader sheet takes its height.
+export const ReaderSheetSize = {
+  // As tall as its content.
+  FIT: "fit",
+  // A fixed tall sheet; the content brings its own scroll view.
+  TALL: "tall",
+  // As tall as its content up to below the status bar, then it scrolls.
+  FIT_THEN_SCROLL: "fit-then-scroll",
+} as const;
+// eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
+export type ReaderSheetSize = (typeof ReaderSheetSize)[keyof typeof ReaderSheetSize];
