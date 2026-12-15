@@ -2281,6 +2281,8 @@
   "quran.listen.timer.hoursShort": "{{h}}h",
   "quran.listen.timer.minutesShort": "{{m}}m",
   "quran.listen.timer.name": "Timer",
+  "quran.listen.turnPages.off": "When off, the page stays put and the recited ayah stays marked.",
+  "quran.listen.turnPages.title": "Turn pages with the recitation",
   "quran.mutashabihat.goto": "Go to",
   "quran.mutashabihat.note.clear": "Clear",
   "quran.mutashabihat.note.label": "Your note",

@@ -32,12 +32,14 @@ const mount = async ({ page = 2, spread = false, enabled = true }: Mount) => {
     onFollow: (page: number) => void;
     spread: boolean;
     enabled: boolean;
+    turnsPages: boolean;
   };
   const hook = await renderHook((props: Props) => useRecitationFollow({ ...props, index }), {
-    initialProps: { page, held: false, onFollow, spread, enabled },
+    initialProps: { page, held: false, onFollow, spread, enabled, turnsPages: true },
   });
   let wide = spread;
   let on = enabled;
+  let turning = true;
   let shown = page;
   let held = false;
   let follower = onFollow;
@@ -92,14 +94,28 @@ const mount = async ({ page = 2, spread = false, enabled = true }: Mount) => {
       await act(async () => hook.result.current.turned(next));
       shown = next;
       await act(async () =>
-        hook.rerender({ page: next, held, onFollow: follower, spread: wide, enabled: on })
+        hook.rerender({
+          page: next,
+          held,
+          onFollow: follower,
+          spread: wide,
+          enabled: on,
+          turnsPages: turning,
+        })
       );
     },
     // The page moves with no turn told: search, the index, a bookmark.
     jump: async (next: number) => {
       shown = next;
       await act(async () =>
-        hook.rerender({ page: next, held, onFollow: follower, spread: wide, enabled: on })
+        hook.rerender({
+          page: next,
+          held,
+          onFollow: follower,
+          spread: wide,
+          enabled: on,
+          turnsPages: turning,
+        })
       );
     },
     // The page a follow asked for arrives, the oldest first.
@@ -113,28 +129,98 @@ const mount = async ({ page = 2, spread = false, enabled = true }: Mount) => {
       act(async () => {
         follower.mockImplementation((to: number) => stale.push(to));
         follower = jest.fn((to: number) => calls.push(to));
-        await hook.rerender({ page: shown, held, onFollow: follower, spread: wide, enabled: on });
+        await hook.rerender({
+          page: shown,
+          held,
+          onFollow: follower,
+          spread: wide,
+          enabled: on,
+          turnsPages: turning,
+        });
       }),
     back: () => act(async () => hook.result.current.back()),
+    // The queue arrives in the same render as a page the reader jumped to.
+    installOnJump: (fromAyah: number, next: number) =>
+      act(async () => {
+        useQuranAudioStore.setState(playState({ surah: 2, fromAyah }));
+        shown = next;
+        await hook.rerender({
+          page: next,
+          held,
+          onFollow: follower,
+          spread: wide,
+          enabled: on,
+          turnsPages: turning,
+        });
+      }),
+    // The band's view comes back in the same render as a page jumped to.
+    enableOnJump: (next: number) =>
+      act(async () => {
+        on = true;
+        shown = next;
+        await hook.rerender({
+          page: next,
+          held,
+          onFollow: follower,
+          spread: wide,
+          enabled: on,
+          turnsPages: turning,
+        });
+      }),
+    // The reader's switch for turning pages with the recitation.
+    turnPages: async (value: boolean) => {
+      turning = value;
+      await act(async () =>
+        hook.rerender({
+          page: shown,
+          held,
+          onFollow: follower,
+          spread: wide,
+          enabled: on,
+          turnsPages: turning,
+        })
+      );
+    },
     // The device turns: one page, or the spread that holds it.
     rotate: async (toSpread: boolean) => {
       wide = toSpread;
       await act(async () =>
-        hook.rerender({ page: shown, held, onFollow: follower, spread: wide, enabled: on })
+        hook.rerender({
+          page: shown,
+          held,
+          onFollow: follower,
+          spread: wide,
+          enabled: on,
+          turnsPages: turning,
+        })
       );
     },
     // A view without the band, such as the text view, turns the follow off.
     enable: async (enabledNow: boolean) => {
       on = enabledNow;
       await act(async () =>
-        hook.rerender({ page: shown, held, onFollow: follower, spread: wide, enabled: on })
+        hook.rerender({
+          page: shown,
+          held,
+          onFollow: follower,
+          spread: wide,
+          enabled: on,
+          turnsPages: turning,
+        })
       );
     },
     // An ayah's sheet opens on the page, or closes.
     sheet: async (open: boolean) => {
       held = open;
       await act(async () =>
-        hook.rerender({ page: shown, held, onFollow: follower, spread: wide, enabled: on })
+        hook.rerender({
+          page: shown,
+          held,
+          onFollow: follower,
+          spread: wide,
+          enabled: on,
+          turnsPages: turning,
+        })
       );
     },
   };
@@ -154,6 +240,112 @@ type Case = {
 };
 
 const CASES: Case[] = [
+  {
+    name: "never turns the page while the reader keeps pages still",
+    run: async (s) => {
+      await s.turnPages(false);
+      await s.play(3);
+      await s.reach(6);
+      await s.reach(17);
+    },
+    follows: [],
+    away: false,
+  },
+  {
+    name: "offers no way back while the reader keeps pages still",
+    run: async (s) => {
+      await s.play(6);
+      await s.land();
+      await s.turnPages(false);
+      await s.turn(2);
+    },
+    follows: [3],
+    away: false,
+  },
+  {
+    name: "drops the way back at once when the reader keeps pages still while away",
+    run: async (s) => {
+      await s.play(6);
+      await s.land();
+      await s.turn(2);
+      await s.turnPages(false);
+    },
+    follows: [3],
+    away: false,
+  },
+  {
+    name: "turns to the recitation once the reader lets pages turn again",
+    run: async (s) => {
+      await s.turnPages(false);
+      await s.play(6);
+      await s.turn(4);
+      await s.turnPages(true);
+    },
+    follows: [3],
+    away: false,
+  },
+  {
+    name: "stays away after a turn to a spread that does not show the recited page",
+    mount: { page: 4 },
+    run: async (s) => {
+      await s.play(17);
+      await s.turn(2);
+      await s.rotate(true);
+    },
+    follows: [],
+    away: true,
+  },
+  {
+    name: "follows on after a view without the band and straight back, with no move",
+    run: async (s) => {
+      await s.play(3);
+      await s.enable(false);
+      await s.enable(true);
+      await s.reach(6);
+    },
+    follows: [3],
+    away: false,
+  },
+  {
+    name: "follows a new play started while a view without the band shows",
+    run: async (s) => {
+      await s.play(3);
+      await s.turn(4);
+      await s.enable(false);
+      await s.play(6);
+      await s.enable(true);
+    },
+    follows: [3],
+    away: false,
+  },
+  {
+    name: "turns from a single page to the next page the recitation starts on",
+    mount: { page: 3 },
+    run: async (s) => {
+      await s.play(17);
+    },
+    follows: [4],
+    away: false,
+  },
+  {
+    name: "stays on a page the reader jumps to as the queue arrives",
+    run: async (s) => {
+      await s.request(6);
+      await s.installOnJump(6, 4);
+    },
+    follows: [],
+    away: true,
+  },
+  {
+    name: "stays on a page jumped to as the band's view returns with a new play",
+    run: async (s) => {
+      await s.enable(false);
+      await s.play(6);
+      await s.enableOnJump(4);
+    },
+    follows: [],
+    away: true,
+  },
   {
     name: "follows again once a turn to the spread shows the recited page",
     mount: { page: 4 },

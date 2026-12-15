@@ -202,8 +202,8 @@ jest.mock("@/components/audio/AudioPlayer", () => {
       ref?: import("react").Ref<{ open: () => boolean }>;
     }) => {
       useImperativeHandle(ref, () => ({ open: mockOpenPlayer }));
-      const bar = <MockView testID="tray-player" />;
-      return children ? children({ bar, shows: true }) : bar;
+      // Nothing plays here: no row, and open() reports no sheet.
+      return children ? children({ bar: null, shows: false }) : <MockView />;
     },
   };
 });

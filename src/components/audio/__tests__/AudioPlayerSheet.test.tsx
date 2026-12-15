@@ -20,7 +20,13 @@ import { AppDirection, AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { usePlaybackTimerStore } from "@/stores/playbackTimer";
 import { PHONE_APP_PAIRS, onPhone } from "@/test-helpers/nativeSurface";
-import { type AudioViewFields, failedView, liveView } from "@/test-helpers/audioPlayerView";
+import {
+  type AudioViewFields,
+  failedView,
+  HOST_SECTION_TEST_ID,
+  liveView,
+} from "@/test-helpers/audioPlayerView";
+import { Text } from "@/components/ui/text";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { layOutSpans } from "@/test-helpers/yogaPlacement";
 import { formatPlaybackSpeed, playbackSpeedWord } from "@/utils/playbackSpeed";
@@ -117,6 +123,24 @@ describe("AudioPlayerSheet", () => {
     const subtitle = screen.getByText("Abdullah Al-Zahrani · From this device");
     expect(subtitle.props.accessibilityRole).not.toBe("button");
     expect(screen.queryByRole("button", { name: /Abdullah/ })).toBeNull();
+  });
+
+  it("draws a host's section on the player page only", async () => {
+    const section = <Text testID={HOST_SECTION_TEST_ID}>Host</Text>;
+    await renderWithTheme(
+      <AudioPlayerSheet
+        view={makeView(AUDIO_PLAYER_STATE.PLAYING, {
+          output: { name: "Phone", elsewhere: false, onPick: jest.fn() },
+        })}
+        isOpen
+        onClose={onClose}
+        section={section}
+      />
+    );
+    expect(screen.getByTestId(HOST_SECTION_TEST_ID)).toBeOnTheScreen();
+
+    await userEvent.press(screen.getByLabelText(t("audioPlayer.options.title")));
+    expect(screen.queryByTestId(HOST_SECTION_TEST_ID)).toBeNull();
   });
 
   it("opens the reader, closing the sheet and leaving the audio", async () => {

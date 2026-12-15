@@ -1,4 +1,4 @@
-import { useMemo, useState, type RefObject } from "react";
+import { useMemo, useState, type ReactNode, type RefObject } from "react";
 import { View, type HostInstance } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useTranslation } from "react-i18next";
@@ -433,6 +433,8 @@ type Props = {
   finalFocusRef?: RefObject<HostInstance | null>;
   /** Controls left out. A running timer and a changed speed still show. */
   hides?: readonly AudioControl[];
+  /** A host's own rows, last on the player page. */
+  section?: ReactNode;
 };
 
 const NO_HIDES: readonly AudioControl[] = [];
@@ -445,6 +447,7 @@ export const AudioPlayerSheet = ({
   voice = null,
   finalFocusRef,
   hides = NO_HIDES,
+  section,
 }: Props) => {
   // A hidden Speed comes back while the audio plays at another speed.
   const keepsSpeed =
@@ -580,6 +583,7 @@ export const AudioPlayerSheet = ({
                 }}
               />
             ) : null}
+            {section}
           </VStack>
         )}
       </ActionsheetContent>
