@@ -5,10 +5,12 @@ import { BottomSheetModal, BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import {
   DismissBackdrop,
   SheetBackground,
+  sheetSideMargins,
   SilentHandle,
   UNGROUPED_CONTENT,
   useSheetTopInset,
 } from "@/components/ui/sheet-chrome";
+import { useRTL } from "@/contexts/RTLContext";
 import { SheetInput } from "@/components/ui/sheet-input";
 import { useTheme } from "@/components/ui/theme-color";
 
@@ -42,6 +44,7 @@ const CrashReportPrompt = () => {
   const { t } = useTranslation();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const { isRTL } = useRTL();
   const topInset = useSheetTopInset();
   const ref = useRef<BottomSheetModal>(null);
   const offline = useIsOffline();
@@ -95,6 +98,7 @@ const CrashReportPrompt = () => {
       enablePanDownToClose={!submitting}
       enableDynamicSizing
       topInset={topInset}
+      style={sheetSideMargins(insets, isRTL)}
       {...UNGROUPED_CONTENT}
       backdropComponent={DismissBackdrop}
       backgroundComponent={SheetBackground}

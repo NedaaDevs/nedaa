@@ -1,9 +1,13 @@
 import { Component } from "react";
 import { act, screen, userEvent, within } from "@testing-library/react-native";
 
+import { getTokenValue } from "tamagui";
+
 import config from "../../../../tamagui.config";
 import { PRAYER_GRID_PART, PrayerGrid, prayerCardId } from "@/components/today/PrayerGrid";
 import { GRID_PART } from "@/components/ui/grid";
+import { SCREEN_GUTTER } from "@/components/ui/screen-content";
+import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
 import { ELEVATION } from "@/constants/Elevation";
 import { PRAYER_BAR_INSET, PRAYER_CELL_HEIGHT } from "@/constants/PrayerCard";
 import { NOTIFICATION_TYPE } from "@/constants/Notification";
@@ -20,7 +24,7 @@ import { renderWithTheme } from "@/test-helpers/theme";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 import { formatPrayerTime } from "@/utils/date";
 import { controlProblems } from "@/test-helpers/controls";
-import { fontSizeOf, styleOf } from "@/test-helpers/text";
+import { fontSizeOf, styleOf, type HostElement } from "@/test-helpers/text";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 
@@ -140,6 +144,57 @@ describe("PrayerGrid", () => {
     await renderAt("2026-09-23", "14:02").rendered;
 
     expect(screen.getAllByTestId(GRID_PART.ITEM)[4]).toHaveStyle({ width: "100%" });
+  });
+
+  describe("a card in one long row", () => {
+    // IBM Plex Sans SemiBold advances, in ems: the widest figure and period.
+    const FIGURE_EM = 2.718; // "12:16", tabular
+    const PERIOD_EM = 1.492; // "AM"
+    // Android's end room on the period, the row's last piece.
+    const ANDROID_END_ROOM = 8;
+    // The widest expanded column, less its gutters, in five cards.
+    const column = EXPANDED_WIDTH.COLUMN - 2 * Number(getTokenValue(SCREEN_GUTTER, "space"));
+    const cardWidth = (column - 4 * Number(getTokenValue("$2.5", "space"))) / 5;
+    // The gap of the row that holds the figure.
+    const gapAround = (node: HostElement) => {
+      for (let at = node.parent; at; at = at.parent) {
+        const gap = styleOf(at)?.gap;
+        if (gap !== undefined) return Number(gap);
+      }
+      return 0;
+    };
+
+    it("keeps the widest time and its period on one line", async () => {
+      mockDevice = DEVICE_CLASS.EXPANDED;
+      await renderAt("2026-09-23", "14:02").rendered;
+      const card = screen.getByRole("button", { name: label("2026-09-23", PRAYER_ID.DHUHR) });
+      const figure = within(card).getByText(figureOf("2026-09-23", PRAYER_ID.DHUHR));
+      const period = within(card).getByText("PM");
+      const { paddingLeft, paddingRight, paddingHorizontal } = styleOf(card);
+      const room =
+        cardWidth -
+        Number(paddingLeft ?? paddingHorizontal) -
+        Number(paddingRight ?? paddingHorizontal);
+      const gap = gapAround(figure);
+      const line =
+        FIGURE_EM * Number(styleOf(figure).fontSize) +
+        gap +
+        PERIOD_EM * Number(styleOf(period).fontSize) +
+        ANDROID_END_ROOM;
+
+      expect(line).toBeLessThanOrEqual(room);
+    });
+
+    // The phone's two columns keep the card's own time and padding.
+    it("leaves a card in two columns as it was", async () => {
+      await renderAt("2026-09-23", "14:02").rendered;
+      const card = screen.getByRole("button", { name: label("2026-09-23", PRAYER_ID.DHUHR) });
+
+      expect(within(card).getByText(figureOf("2026-09-23", PRAYER_ID.DHUHR))).toHaveStyle({
+        fontSize: fontSizeOf("headline"),
+      });
+      expect(card).toHaveStyle({ paddingLeft: 14, paddingRight: 14 });
+    });
   });
 
   it("reports a card pressed, and reads the chosen card as selected", async () => {

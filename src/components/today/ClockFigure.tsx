@@ -1,15 +1,22 @@
 import { HStack } from "@/components/ui/hstack";
 import { Text } from "@/components/ui/text";
 
-/** Where a prayer's time is drawn: Today's card, the prayer's sheet, or a small
- * cell in a row of the day's times. */
-export const CLOCK_FIGURE_SIZE = { CARD: "card", SHEET: "sheet", CELL: "cell" } as const;
+/** Where a prayer's time is drawn: Today's card, a card in Today's one long row,
+ * the prayer's sheet, or a small cell in a row of the day's times. */
+export const CLOCK_FIGURE_SIZE = {
+  CARD: "card",
+  ROW: "row",
+  SHEET: "sheet",
+  CELL: "cell",
+} as const;
 
 export type ClockFigureSize = (typeof CLOCK_FIGURE_SIZE)[keyof typeof CLOCK_FIGURE_SIZE];
 
 /** Each size's figure and period text sizes, and the gap between them. */
 export const CLOCK_FIGURE_LOOK = {
   [CLOCK_FIGURE_SIZE.CARD]: { figure: "headline", period: "helper", gap: "$1" },
+  // At the default text size, the widest time keeps one line in a full column's row.
+  [CLOCK_FIGURE_SIZE.ROW]: { figure: "xl", period: "helper", gap: "$1" },
   [CLOCK_FIGURE_SIZE.SHEET]: { figure: "figure", period: "label", gap: "$1.5" },
   [CLOCK_FIGURE_SIZE.CELL]: { figure: "sm", period: "2xs", gap: "$0.5" },
 } as const;
@@ -40,6 +47,8 @@ export const ClockFigure = ({
 }: Props) => {
   const look = CLOCK_FIGURE_LOOK[size];
   const sheet = size === CLOCK_FIGURE_SIZE.SHEET;
+  // In a row card the gap is the figure's end room, so the time keeps its line.
+  const fitted = size === CLOCK_FIGURE_SIZE.ROW && period !== "";
   return (
     <HStack
       accessible={spoken !== undefined}
@@ -48,7 +57,13 @@ export const ClockFigure = ({
       justifyContent={centered ? "center" : undefined}
       gap={look.gap}
       flexWrap={sheet ? "nowrap" : "wrap"}>
-      <Text size={look.figure} fontWeight="600" typography="title" numeric color={color}>
+      <Text
+        size={look.figure}
+        fontWeight="600"
+        typography="title"
+        numeric
+        glyph={fitted}
+        color={color}>
         {figure}
       </Text>
       {period ? (

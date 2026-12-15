@@ -6,10 +6,12 @@ import { BottomSheetModal, BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import {
   DismissBackdrop,
   SheetBackground,
+  sheetSideMargins,
   SilentHandle,
   UNGROUPED_CONTENT,
   useSheetTopInset,
 } from "@/components/ui/sheet-chrome";
+import { useRTL } from "@/contexts/RTLContext";
 import { SheetInput } from "@/components/ui/sheet-input";
 import { openComposer } from "react-native-email-link";
 import * as MailComposer from "expo-mail-composer";
@@ -73,6 +75,7 @@ const ReportProblemModal: FC<ReportProblemModalProps> = ({
   const { t } = useTranslation();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const { isRTL } = useRTL();
   const topInset = useSheetTopInset();
   const ref = useRef<BottomSheetModal>(null);
   const [description, setDescription] = useState("");
@@ -240,6 +243,7 @@ const ReportProblemModal: FC<ReportProblemModalProps> = ({
       enablePanDownToClose
       enableDynamicSizing
       topInset={topInset}
+      style={sheetSideMargins(insets, isRTL)}
       {...UNGROUPED_CONTENT}
       keyboardBehavior="interactive"
       keyboardBlurBehavior="restore"

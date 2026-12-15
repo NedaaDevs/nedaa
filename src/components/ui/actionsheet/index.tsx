@@ -60,6 +60,7 @@ import {
 import { BlurTargetView } from "expo-blur";
 import { X } from "lucide-react-native";
 import { useAppCovered, useCoverApp, useSheetLayer } from "@/components/ui/actionsheet/cover";
+import { useRTL } from "@/contexts/RTLContext";
 import {
   createSheetGestures,
   keyboardMotion,
@@ -67,14 +68,15 @@ import {
   type KeyboardCurve,
 } from "@/components/ui/actionsheet/internal";
 import {
-  dialogInset,
   dialogLift,
+  dialogMargins,
   SHEET_PRESENTATION,
   sheetPresentation,
   type SheetPresentation,
 } from "@/components/ui/actionsheet/presentation";
 import {
   SheetBackground,
+  sheetSideMargins,
   UNGROUPED_CONTENT,
   useDialogBottomInset,
   useSheetTopInset,
@@ -391,6 +393,8 @@ const SheetModal: React.FC<ActionsheetProps> = ({
   const covered = useAppCovered();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  // The sheet lays out in the app's direction, under its RTL view.
+  const { isRTL } = useRTL();
   // The kind is read at open and held until dismissed: a keyboard that
   // shrinks the window must not rebuild an open sheet.
   const live = sheetPresentation({ width, height });
@@ -680,7 +684,9 @@ const SheetModal: React.FC<ActionsheetProps> = ({
       // A blurred keyboard returns a dialog to its detent, centred again.
       keyboardBlurBehavior={dialog ? KEYBOARD_BLUR_BEHAVIOR.restore : undefined}
       gestureEventsHandlersHook={gestures}
-      style={dialog ? [{ marginHorizontal: dialogInset(width) }, lifted] : undefined}
+      style={
+        dialog ? [dialogMargins(width, insets, isRTL), lifted] : sheetSideMargins(insets, isRTL)
+      }
       animatedPosition={position}
       enablePanDownToClose={draggable}
       enableHandlePanningGesture={draggable}

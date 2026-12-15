@@ -21,7 +21,7 @@ import {
 
 import { ANDROID_READER_FOCUS_SETTLE_MS, ModalLayer } from "@/components/ui/actionsheet";
 import { useCoverApp } from "@/components/ui/actionsheet/cover";
-import { useSheetTopInset } from "@/components/ui/sheet-chrome";
+import { sheetSideMargins, useSheetTopInset } from "@/components/ui/sheet-chrome";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import { PlatformType } from "@/enums/app";
 import { QuranThemeType } from "@/enums/quran";
@@ -246,6 +246,7 @@ const ReaderBottomSheet = ({
       android_keyboardInputMode="adjustResize"
       backdropComponent={renderBackdrop}
       containerComponent={modal ? renderLayer : undefined}
+      style={sheetSideMargins(insets, rtl.isRTL)}
       backgroundStyle={{ backgroundColor: c.background }}
       handleIndicatorStyle={{ backgroundColor: c.frameColor }}
       {...sizing[size]}>
