@@ -125,34 +125,42 @@ export const Stepper = ({
     }
   };
 
+  // A button at its end dims and does nothing, unless the value wraps.
+  const atEnd = (direction: Direction) =>
+    !wrap && (direction === DIRECTION.UP ? max !== undefined && value >= max : value <= min);
+
   // Press-in is gated, press-out never is, so a hold always ends with the finger.
-  const button = (direction: Direction, glyph: typeof Minus, testID: string) => (
-    <Pressable
-      {...HIDDEN_FROM_READER}
-      testID={testID}
-      onPressIn={
-        disabled
-          ? undefined
-          : () => {
-              haptic();
-              setHeld(direction);
-            }
-      }
-      onPressOut={() => setHeld(null)}
-      {...retention}
-      opacity={disabled ? 0.4 : 1}
-      backgroundColor="$surface2"
-      borderWidth={1}
-      borderColor="$border"
-      borderRadius="$control"
-      alignItems="center"
-      justifyContent="center"
-      {...(vertical && { alignSelf: "stretch", minHeight: "$target" })}>
-      <Box pointerEvents="none">
-        <Icon as={glyph} size="md" color="$fg" />
-      </Box>
-    </Pressable>
-  );
+  const button = (direction: Direction, glyph: typeof Minus, testID: string) => {
+    const off = Boolean(disabled) || atEnd(direction);
+    return (
+      <Pressable
+        {...HIDDEN_FROM_READER}
+        testID={testID}
+        accessibilityState={{ disabled: off }}
+        onPressIn={
+          off
+            ? undefined
+            : () => {
+                haptic();
+                setHeld(direction);
+              }
+        }
+        onPressOut={() => setHeld(null)}
+        {...retention}
+        opacity={off ? 0.4 : 1}
+        backgroundColor="$surface2"
+        borderWidth={1}
+        borderColor="$border"
+        borderRadius="$control"
+        alignItems="center"
+        justifyContent="center"
+        {...(vertical && { alignSelf: "stretch", minHeight: "$target" })}>
+        <Box pointerEvents="none">
+          <Icon as={glyph} size="md" color="$fg" />
+        </Box>
+      </Pressable>
+    );
+  };
 
   const Line = vertical ? VStack : HStack;
   const increase = button(DIRECTION.UP, vertical ? ChevronUp : Plus, STEPPER_PART.INCREMENT);
