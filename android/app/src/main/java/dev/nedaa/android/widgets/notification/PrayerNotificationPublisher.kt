@@ -55,7 +55,8 @@ object PrayerNotificationPublisher {
             clock,
             rowsAt = prayers::rows,
             imsakAt = prayers::getRamadanImsak,
-            ticking = CountdownSwitch.on(context, config),
+            // With no edge alarm the shade shows plain times: a Chronometer would run past zero.
+            ticking = CountdownSwitch.on(context, config) && PrayerEdgeAlarm.armsEdges(context),
         )
         val times = WidgetClock(local, config)
         val title = if (shade == null) {
