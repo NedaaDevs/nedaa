@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react-native";
+import { act, screen, waitFor } from "@testing-library/react-native";
 
 import EnginePage from "@/components/quran/engine/EnginePage";
 import { TAJWEED_BODY_PART, TAJWEED_FAMILY, type TajweedEntry } from "@/constants/tajweedFamilies";
@@ -25,13 +25,24 @@ const ENTRIES: TajweedEntry[] = [
   ["3:10:1", 0, TAJWEED_BODY_PART, TAJWEED_FAMILY.GREEN],
   ["3:10:2", 1, 0, TAJWEED_FAMILY.SILENT],
 ];
-type MockData = { letters: string | undefined; entries: TajweedEntry[]; tajweed: boolean };
-const mockData: MockData = { letters: LETTERS, entries: ENTRIES, tajweed: true };
+type MockData = {
+  letters: string | undefined;
+  entries: TajweedEntry[];
+  tajweed: boolean;
+  version: string | null;
+};
+const mockData: MockData = { letters: LETTERS, entries: ENTRIES, tajweed: true, version: "v0.7.0" };
+// Told when the installed data changes, as the service tells its readers.
+const mockListeners = new Set<() => void>();
 jest.mock("@/services/quran-engine/engineData", () => ({
   EngineData: {
     lettersUri: () => mockData.letters,
     hasTajweed: () => mockData.tajweed,
-    subscribe: () => () => {},
+    snapshot: () => ({ dataVersion: mockData.version }),
+    subscribe: (listener: () => void) => {
+      mockListeners.add(listener);
+      return () => void mockListeners.delete(listener);
+    },
     tajweedEntries: () => mockData.entries,
   },
 }));
@@ -66,6 +77,7 @@ beforeEach(() => {
   ]);
   mockData.letters = LETTERS;
   mockData.tajweed = true;
+  mockData.version = "v0.7.0";
 });
 
 describe("EnginePage tajweed", () => {
@@ -142,5 +154,18 @@ describe("EnginePage tajweed", () => {
       expect(pageView().props.styles[0].color).toBe(palette[TAJWEED_FAMILY.GREEN])
     );
     expect(qvpApi.words.mock.calls.length).toBe(reads);
+  });
+
+  it("takes the new version's layer once a data update lands", async () => {
+    useQuranReaderStore.setState({ tajweedColours: true });
+    await renderPage();
+    expect(pageView().props.lettersUri).toBe(LETTERS);
+
+    const next = "file:///doc/quran/engine/v0.8.0/050.qvl";
+    mockData.letters = next;
+    mockData.version = "v0.8.0";
+    await act(() => mockListeners.forEach((listener) => listener()));
+
+    expect(pageView().props.lettersUri).toBe(next);
   });
 });

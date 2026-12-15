@@ -347,11 +347,11 @@ describe("EngineData", () => {
       data.pages.files = [...FILES, ...files];
       const engine = createEngineData(made.io, sourceFor(data));
       await engine.start();
-      return engine;
+      return { ...made, engine };
     };
 
     it("says the installed data carries tajweed when every page has its set", async () => {
-      const engine = await installedWithTajweed();
+      const { engine } = await installedWithTajweed();
 
       expect(engine.hasTajweed()).toBe(true);
     });
@@ -363,9 +363,20 @@ describe("EngineData", () => {
     });
 
     it("says the installed data has no tajweed when a page lacks its set", async () => {
-      const engine = await installedWithTajweed("604.tajweed.json");
+      const { engine } = await installedWithTajweed("604.tajweed.json");
 
       expect(engine.hasTajweed()).toBe(false);
+    });
+
+    it("reads the marker again after a read that failed", async () => {
+      const { files, engine } = await installedWithTajweed();
+      const marker = files.get(MARKER);
+      files.set(MARKER, Buffer.from("not json"));
+
+      expect(engine.hasTajweed()).toBe(false);
+
+      if (marker) files.set(MARKER, marker);
+      expect(engine.hasTajweed()).toBe(true);
     });
 
     it("says nothing carries tajweed before any data is installed", () => {
