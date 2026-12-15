@@ -76,15 +76,17 @@ export const useReadingPlace = ({
   // The saved ayah stays while its page is in view; another page saves its
   // first ayah once the reader has stayed on it.
   // The stay waits out the offer, so the pill offers the place it saved.
+  // A screen reader's offer has no end, so the stay waits the pill's time.
   const offered = offer !== null;
+  const stay = offered ? (screenReader ? BACK_PILL_MS + PLACE_DWELL_MS : null) : PLACE_DWELL_MS;
   useEffect(() => {
-    if (!index || savedInView || offered) return;
+    if (!index || savedInView || stay === null) return;
     const timer = setTimeout(() => {
       const first = firstAyahShown(index, page, spread);
       if (first) saveLastRead(first);
-    }, PLACE_DWELL_MS);
+    }, stay);
     return () => clearTimeout(timer);
-  }, [index, page, spread, savedInView, offered, saveLastRead]);
+  }, [index, page, spread, savedInView, stay, saveLastRead]);
   useEffect(() => {
     if (!offer || screenReader) return;
     const timer = setTimeout(() => setOffer(null), BACK_PILL_MS);

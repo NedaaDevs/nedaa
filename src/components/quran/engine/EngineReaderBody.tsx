@@ -297,18 +297,17 @@ const EngineReaderBody = ({
   const goToJump = (stored: number) => {
     jump(stored);
   };
-  // A screen reader's next turn takes both pills with it.
-  const pagerTurn = (next: number) => {
+  // A screen reader's next turn, by pager or slider, takes both pills with it.
+  const turnPast = (next: number) => {
     if (screenReader) {
       setBackTo(null);
       place.dismiss();
     }
     readerTurn(next);
   };
-
   const sliderTurn = (next: number) => {
-    if (isJump(page, next, spread)) setBackTo(page);
-    else if (screenReader) setBackTo(null);
+    if (!isJump(page, next, spread)) return turnPast(next);
+    setBackTo(page);
     readerTurn(next);
   };
   const goBack = (to: number) => {
@@ -385,7 +384,7 @@ const EngineReaderBody = ({
         tone={tone}
         scheme={scheme}
         view={readerView.view}
-        onPageChange={pagerTurn}
+        onPageChange={turnPast}
         onPressOpen={onPressOpen}
         onTap={tap}
       />

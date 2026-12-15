@@ -134,15 +134,26 @@ const ReaderBottomSheet = ({
     latestFinal.current = finalFocus;
   });
   // Runs after the commit that removes the layer, or after the screen unmounts it.
+  // Returns Android's pending hand-back, so a sheet that stays can drop it.
   const settleHandBack = useCallback(() => {
-    if (!handBack.current) return;
+    if (!handBack.current) return undefined;
     handBack.current = false;
     const restore = () => restoreFocusOn(latestFinal.current?.current);
-    if (Platform.OS === PlatformType.ANDROID) setTimeout(restore, ANDROID_READER_FOCUS_SETTLE_MS);
-    else restore();
+    if (Platform.OS === PlatformType.ANDROID)
+      return setTimeout(restore, ANDROID_READER_FOCUS_SETTLE_MS);
+    restore();
+    return undefined;
   }, []);
-  useEffect(settleHandBack, [dismissals, settleHandBack]);
-  useEffect(() => settleHandBack, [settleHandBack]);
+  useEffect(() => {
+    const pending = settleHandBack();
+    return () => clearTimeout(pending);
+  }, [dismissals, settleHandBack]);
+  useEffect(
+    () => () => {
+      settleHandBack();
+    },
+    [settleHandBack]
+  );
   // The modal layer holds backdrop and sheet beside the app, so VoiceOver
   // skips the reader behind it.
   const fade = useSharedValue(1);

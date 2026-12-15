@@ -954,6 +954,12 @@ describe("EngineReader", () => {
     expect(pageInHand()).toBe("file:///v1/122.qvp");
   });
 
+  // The engine page the saved place sits on.
+  const savedPage = () => {
+    const saved = useQuranReaderStore.getState().lastRead;
+    return saved && getEnginePageIndex().pageOf(saved.surah, saved.ayah);
+  };
+
   const continueTo = (surah: number, page: number) => ({
     name: i18n.t("quran.continue.pill", {
       surah: localizedSurahName(surah),
@@ -998,10 +1004,12 @@ describe("EngineReader", () => {
       await slide(40);
       await screen.rerender(chromeReaderAt(47, MushafVersion.V4));
       const back = { name: i18n.t("quran.goto.back", { page: "7" }) };
-      // No pill leaves on its own, and the stay waits while the place is offered.
-      await act(() => jest.advanceTimersByTime(BACK_PILL_MS + PLACE_DWELL_MS));
-      expect(screen.getByRole("button", back)).toBeOnTheScreen();
+      // No pill leaves on its own; the stay saves after the pill's time.
+      await act(() => jest.advanceTimersByTime(BACK_PILL_MS + PLACE_DWELL_MS - 1));
       expect(useQuranReaderStore.getState().lastRead).toEqual(kahf);
+      await act(() => jest.advanceTimersByTime(1));
+      expect(screen.getByRole("button", back)).toBeOnTheScreen();
+      expect(savedPage()).toBe(47);
 
       await act(() => screen.getByTestId("qvp-page-view").props.onSwipe({ pages: 1 }));
       expect(onPageChange).toHaveBeenLastCalledWith(48);
@@ -1012,8 +1020,56 @@ describe("EngineReader", () => {
       ).toBeNull();
 
       await act(() => jest.advanceTimersByTime(PLACE_DWELL_MS));
-      const saved = useQuranReaderStore.getState().lastRead;
-      expect(saved && getEnginePageIndex().pageOf(saved.surah, saved.ayah)).toBe(48);
+      expect(savedPage()).toBe(48);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("with a screen reader, a slider step takes both pills, then saves the page", async () => {
+    mockScreenReader = true;
+    useQuranReaderStore.setState({ lastRead: { surah: 18, ayah: 1 } });
+    const offered = continueTo(18, getEnginePageIndex().pageOf(18, 1)!);
+    await openChrome();
+    jest.useFakeTimers();
+    try {
+      await slide(40);
+      await screen.rerender(chromeReaderAt(47, MushafVersion.V4));
+      const back = { name: i18n.t("quran.goto.back", { page: "7" }) };
+      expect(screen.getByRole("button", back)).toBeOnTheScreen();
+
+      await slide(1);
+      expect(onPageChange).toHaveBeenLastCalledWith(48);
+      await screen.rerender(chromeReaderAt(48, MushafVersion.V4));
+      expect(screen.queryByRole("button", back)).toBeNull();
+      expect(screen.queryByRole("button", offered)).toBeNull();
+
+      await act(() => jest.advanceTimersByTime(PLACE_DWELL_MS));
+      expect(savedPage()).toBe(48);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("with a screen reader, saves a jump's page after the pill's time and still offers the old place", async () => {
+    mockScreenReader = true;
+    useQuranReaderStore.setState({ lastRead: { surah: 18, ayah: 1 } });
+    const kahfPage = getEnginePageIndex().pageOf(18, 1)!;
+    await openChrome();
+    jest.useFakeTimers();
+    try {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      await user.press(screen.getByHintText(i18n.t("a11y.quran.chromeTitleHint")));
+      await user.press(screen.getByRole("button", { name: "go to page" }));
+      expect(onPageChange).toHaveBeenLastCalledWith(121);
+      await screen.rerender(chromeReaderAt(121, MushafVersion.V4));
+      jest.mocked(onPageChange).mockClear();
+
+      await act(() => jest.advanceTimersByTime(BACK_PILL_MS + PLACE_DWELL_MS));
+      expect(savedPage()).toBe(121);
+
+      await user.press(screen.getByRole("button", continueTo(18, kahfPage)));
+      expect(onPageChange).toHaveBeenLastCalledWith(kahfPage);
     } finally {
       jest.useRealTimers();
     }
