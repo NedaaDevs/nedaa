@@ -129,6 +129,16 @@ describe("EnginePageSlider", () => {
     expect(screen.getByText(i18n.t("quran.slider.fine"))).toBeOnTheScreen();
   });
 
+  // Larger text widens the readout, up to the track it rides on.
+  it("grows the readout with its text, no wider than the track", async () => {
+    await renderSlider();
+    await hold([{ x: 300 }, { x: 290 }]);
+    const style = StyleSheet.flatten(screen.getByTestId(ENGINE_SLIDER.READOUT).props.style);
+    expect(style.width).toBeUndefined();
+    expect(style.minWidth).toBeLessThanOrEqual(style.maxWidth);
+    expect(style.maxWidth).toBe(TRACK);
+  });
+
   it("hides the readout once the finger lifts", async () => {
     await renderSlider();
     await drag([{ x: 300 }, { x: 290 }]);

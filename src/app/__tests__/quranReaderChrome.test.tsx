@@ -188,6 +188,25 @@ jest.mock("@/components/quran/ReaderAudioControl", () => {
     ),
   };
 });
+// The tray's player, as a handle the screen opens. It draws the bars it
+// hosts, as the real player does, with its row in the tray.
+const mockOpenPlayer = jest.fn(() => false);
+jest.mock("@/components/audio/AudioPlayer", () => {
+  const { useImperativeHandle } = jest.requireActual<typeof import("react")>("react");
+  const { View: MockView } = jest.requireActual("react-native");
+  return {
+    AudioPlayer: ({
+      ref,
+      children,
+    }: Partial<import("@/components/audio/AudioPlayer").AudioPlayerHost> & {
+      ref?: import("react").Ref<{ open: () => boolean }>;
+    }) => {
+      useImperativeHandle(ref, () => ({ open: mockOpenPlayer }));
+      const bar = <MockView testID="tray-player" />;
+      return children ? children({ bar, shows: true }) : bar;
+    },
+  };
+});
 jest.mock("@/components/quran/QuranSettingsSheet", () => {
   const { Text } = jest.requireActual("react-native");
   return { __esModule: true, default: () => <Text>{"reader settings"}</Text> };
@@ -343,14 +362,16 @@ describe("the reader's bars", () => {
     expect(statusBar()).toHaveTextContent("shown");
   });
 
-  it("shows the audio control with the engine bars", async () => {
+  it("leaves today's audio control out while the engine's bars own the page", async () => {
     holdClock();
     await openReader(true);
-    expect(screen.getByTestId("audio")).toHaveTextContent("hidden");
+    expect(screen.queryByTestId("audio")).toBeNull();
 
     await tapEnginePage();
 
-    expect(screen.getByTestId("audio")).toHaveTextContent("shown");
+    expect(screen.queryByTestId("audio")).toBeNull();
+    await act(async () => mockEngineProps?.chrome?.openPlayer?.());
+    expect(mockOpenPlayer).toHaveBeenCalledTimes(1);
   });
 
   it("puts today's bars away when the engine takes the page", async () => {
@@ -363,7 +384,7 @@ describe("the reader's bars", () => {
 
     expect(screen.queryByLabelText(todayIndexLabel())).toBeNull();
     expect(statusBar()).toHaveTextContent("hidden");
-    expect(screen.getByTestId("audio")).toHaveTextContent("hidden");
+    expect(screen.queryByTestId("audio")).toBeNull();
   });
 
   it("with the engine off, keeps today's bars driving the status bar and audio", async () => {
@@ -411,9 +432,9 @@ describe("QuranScreen status bar text on a dark V4 pick", () => {
     expect(screen.getByTestId("ayah-sheet-theme")).toHaveTextContent(QuranTheme.SEPIA);
   });
 
-  it("dresses the audio control in the engine's Night page", async () => {
-    await openReader(true, MushafVersion.V4);
-    expect(screen.getByTestId("audio")).toHaveProp("accessibilityHint", QuranTheme.NEDAA_DARK);
+  it("dresses today's audio control in today's Sepia page with the engine off", async () => {
+    await openReader(false, MushafVersion.V4);
+    expect(screen.getByTestId("audio")).toHaveProp("accessibilityHint", QuranTheme.SEPIA);
   });
 
   // The engine is on but its pages are not in, so today's Sepia page shows.
@@ -422,7 +443,6 @@ describe("QuranScreen status bar text on a dark V4 pick", () => {
     await openReader(true, MushafVersion.V4);
     expect(statusBar()).toHaveProp("accessibilityHint", "dark");
     expect(screen.getByTestId("ayah-sheet-theme")).toHaveTextContent(QuranTheme.SEPIA);
-    expect(screen.getByTestId("audio")).toHaveProp("accessibilityHint", QuranTheme.SEPIA);
     expect(screen.getByTestId(QURAN_SCREEN_ID)).toHaveStyle({
       backgroundColor: QURAN_THEME_COLORS[QuranTheme.SEPIA].background,
     });

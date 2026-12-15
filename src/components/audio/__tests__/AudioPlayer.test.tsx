@@ -1,13 +1,17 @@
-import { Component, createContext } from "react";
-import { AccessibilityInfo, Platform } from "react-native";
-import { fireEvent, screen, userEvent, within } from "@testing-library/react-native";
+import { Component, createContext, createRef } from "react";
+import { AccessibilityInfo, Platform, StyleSheet } from "react-native";
+import { act, fireEvent, screen, userEvent, within } from "@testing-library/react-native";
 
-import { AudioPlayer } from "@/components/audio/AudioPlayer";
+import { AudioPlayer, type AudioPlayerHandle } from "@/components/audio/AudioPlayer";
 import {
+  AUDIO_CONTROL,
   AUDIO_PLAYER_PART,
+  AUDIO_PLAYER_PLACEMENT,
   AUDIO_PLAYER_STATE,
   AUDIO_PROGRESS,
   AUDIO_SOURCE,
+  TIMER_ITEM,
+  TIMER_PART,
 } from "@/constants/AudioPlayer";
 import { PlatformType } from "@/enums/app";
 import i18n from "@/localization/i18n";
@@ -72,6 +76,51 @@ describe("AudioPlayer", () => {
     expect(node instanceof Component && node.props.testID).toBe(AUDIO_PLAYER_PART.BAR_BODY);
   });
 
+  it("opens its sheet from the screen's handle, and only while audio plays", async () => {
+    const handle = createRef<AudioPlayerHandle>();
+    const { rerender } = await renderWithTheme(<AudioPlayer ref={handle} />);
+    await act(() => handle.current?.open());
+    mockView.current = playing(AUDIO_SOURCE.QURAN);
+    await rerender(<AudioPlayer ref={handle} />);
+    expect(screen.queryByLabelText("Half")).toBeNull();
+
+    await act(() => handle.current?.open());
+    expect(screen.getByLabelText("Half")).toBeOnTheScreen();
+  });
+
+  it("says whether the handle opened the sheet: never for Athkar in the tray", async () => {
+    const handle = createRef<AudioPlayerHandle>();
+    mockView.current = playing(AUDIO_SOURCE.ATHKAR);
+    await renderWithTheme(<AudioPlayer ref={handle} placement={AUDIO_PLAYER_PLACEMENT.TRAY} />);
+    let opened: boolean | undefined;
+    await act(() => {
+      opened = handle.current?.open();
+    });
+
+    expect(opened).toBe(false);
+    expect(screen.queryByLabelText("Half")).toBeNull();
+  });
+
+  // A host draws the bar where it wants; the sheet stays with the player.
+  it("keeps its sheet open while its host leaves the bar out", async () => {
+    const onOpenChange = jest.fn();
+    mockView.current = playing(AUDIO_SOURCE.QURAN);
+    const hosted = (drawBar: boolean) => (
+      <AudioPlayer placement={AUDIO_PLAYER_PLACEMENT.TRAY} onOpenChange={onOpenChange}>
+        {({ bar, shows }) => (drawBar && shows ? bar : null)}
+      </AudioPlayer>
+    );
+    const { rerender } = await renderWithTheme(hosted(true));
+    await userEvent.press(screen.getByTestId(AUDIO_PLAYER_PART.BAR_BODY));
+    expect(onOpenChange).toHaveBeenLastCalledWith(true);
+
+    await rerender(hosted(false));
+    expect(screen.queryByTestId(AUDIO_PLAYER_PART.BAR)).toBeNull();
+    expect(screen.getByLabelText("Half")).toBeOnTheScreen();
+    await userEvent.press(screen.getByLabelText(i18n.t("common.close")));
+    expect(onOpenChange).toHaveBeenLastCalledWith(false);
+  });
+
   it("starts closed after the audio that had the sheet open stops", async () => {
     mockView.current = playing(AUDIO_SOURCE.QURAN);
     const { rerender } = await renderWithTheme(<AudioPlayer />);
@@ -92,6 +141,35 @@ describe("AudioPlayer", () => {
     mockView.current = playing(AUDIO_SOURCE.ATHKAR);
     await rerender(<AudioPlayer hideQuran />);
     expect(screen.getByTestId(AUDIO_PLAYER_PART.BAR)).toBeOnTheScreen();
+  });
+
+  it("shows only the Quran in the reader's tray", async () => {
+    const tray = () => <AudioPlayer placement={AUDIO_PLAYER_PLACEMENT.TRAY} />;
+    mockView.current = playing(AUDIO_SOURCE.ATHKAR);
+    const { rerender } = await renderWithTheme(tray());
+    expect(screen.queryByTestId(AUDIO_PLAYER_PART.BAR)).toBeNull();
+
+    mockView.current = playing(AUDIO_SOURCE.QURAN);
+    await rerender(tray());
+    expect(screen.getByTestId(AUDIO_PLAYER_PART.BAR)).toBeOnTheScreen();
+  });
+
+  it("draws its bar as a row of the tray's card, with no card of its own", async () => {
+    mockView.current = playing(AUDIO_SOURCE.QURAN);
+    await renderWithTheme(<AudioPlayer placement={AUDIO_PLAYER_PLACEMENT.TRAY} />);
+    const card = StyleSheet.flatten(screen.getByTestId(AUDIO_PLAYER_PART.BAR_CARD).props.style);
+    expect(card.backgroundColor).toBeUndefined();
+    expect(card.borderWidth ?? 0).toBe(0);
+  });
+
+  it.each([
+    ["offers", undefined, true],
+    ["leaves out", [AUDIO_CONTROL.SET_TIMER], false],
+  ] as const)("%s the timer's control as its hides say", async (_, hides, shown) => {
+    mockView.current = { ...playing(AUDIO_SOURCE.QURAN), timer: TIMER_ITEM.SURAH };
+    await renderWithTheme(<AudioPlayer hides={hides} />);
+    await userEvent.press(screen.getByTestId(AUDIO_PLAYER_PART.BAR_BODY));
+    expect(screen.queryByTestId(TIMER_PART.CONTROL) !== null).toBe(shown);
   });
 
   it.each([PlatformType.IOS, PlatformType.ANDROID])(

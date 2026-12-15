@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, userEvent, within } from "@testing-library/react-native";
+import { Text } from "react-native";
 import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 
@@ -19,6 +20,7 @@ jest.mock("@/services/quran-engine/engineAtlas", () =>
 const ALL_ACTIONS = {
   [TrayItem.SETTINGS]: jest.fn(),
   [TrayItem.INDEX]: jest.fn(),
+  [TrayItem.LISTEN]: jest.fn(),
 };
 
 type Overrides = Partial<Parameters<typeof Tray>[0]>;
@@ -61,10 +63,24 @@ const buttonNames = () =>
     .map((b) => b.props.accessibilityLabel);
 
 describe("Tray", () => {
-  it("shows Index, then Settings", async () => {
+  it("shows Index, Settings, then Listen", async () => {
     await renderTray();
 
-    expect(buttonNames()).toEqual([i18n.t("quran.library.index"), i18n.t("settings.title")]);
+    expect(buttonNames()).toEqual([
+      i18n.t("quran.library.index"),
+      i18n.t("settings.title"),
+      i18n.t("quran.ayahSheet.listen"),
+    ]);
+  });
+
+  it("draws the player row first, above the slider", async () => {
+    await renderTray({ player: <Text testID="player-row">playing</Text> });
+
+    const frame = within(screen.getByTestId(TRAY_PART.FRAME));
+    const order = frame
+      .getAllByTestId(/^(player-row|reader-tray-slider|reader-tray-actions)$/)
+      .map((node) => node.props.testID);
+    expect(order).toEqual(["player-row", TRAY_PART.SLIDER, TRAY_PART.ACTIONS]);
   });
 
   it("leaves out an action it was not given, with no gap in its place", async () => {
@@ -81,6 +97,26 @@ describe("Tray", () => {
     await userEvent.press(screen.getByRole("button", { name: i18n.t("quran.library.index") }));
 
     expect(index).toHaveBeenCalledTimes(1);
+  });
+
+  it("names Listen by what a press does: the page's recitation, or the player", async () => {
+    const { rerender } = await renderTray();
+    const listen = () => screen.getByTestId(`${TRAY_PART.ACTIONS}-${TrayItem.LISTEN}`);
+    expect(listen()).toHaveProp("accessibilityLabel", i18n.t("quran.ayahSheet.listen"));
+    expect(listen()).toHaveProp("accessibilityHint", i18n.t("a11y.quran.trayListenHint"));
+
+    await rerender(
+      <Tray
+        page={42}
+        spread={false}
+        onTurn={jest.fn()}
+        actions={ALL_ACTIONS}
+        onSlidingChange={jest.fn()}
+        playerShows
+      />
+    );
+    expect(listen()).toHaveProp("accessibilityLabel", i18n.t("audioPlayer.group"));
+    expect(listen()).toHaveProp("accessibilityHint", i18n.t("a11y.audioPlayer.openHint"));
   });
 
   it("gives each action a named 44 pt target", async () => {

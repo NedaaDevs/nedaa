@@ -2,7 +2,12 @@ import { LAYER } from "@quran.ws/qvp-react-native";
 
 import { ENGINE_BAND, ENGINE_HIGHLIGHT_MODE, RECITATION_GLIDE_MS } from "@/constants/QuranEngine";
 import type { PageIndex } from "@/utils/mushafAddress";
-import { followPageFor, recitationBand, shownPagesOf } from "@/utils/recitationFollow";
+import {
+  firstAyahShown,
+  followPageFor,
+  recitationBand,
+  shownPagesOf,
+} from "@/utils/recitationFollow";
 
 jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers/qvpMock"));
 
@@ -91,6 +96,22 @@ describe("recitationBand with followPageFor", () => {
     expect(banded).toEqual(band == null ? [] : [band]);
     const turn = band != null && !shown.includes(band) ? band : null;
     expect(followPageFor({ playing, shown, index })).toBe(turn);
+  });
+});
+
+describe("firstAyahShown", () => {
+  const first = { ...index, firstAyahOn: (page: number) => ({ surah: page, ayah: 1 }) };
+
+  it("starts a page alone at its first ayah", () => {
+    expect(firstAyahShown(first, 2, false)).toEqual({ surah: 2, ayah: 1 });
+  });
+
+  it("starts a spread at the right page's first ayah, the earlier page", () => {
+    expect(firstAyahShown(first, 2, true)).toEqual({ surah: 1, ayah: 1 });
+  });
+
+  it("has no ayah for a page the index lacks", () => {
+    expect(firstAyahShown(index, 2, false)).toBeNull();
   });
 });
 

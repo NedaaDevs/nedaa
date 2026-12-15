@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react-native";
-import { List, Settings2 } from "lucide-react-native";
+import { Headphones, List, Settings2 } from "lucide-react-native";
 import type { SFSymbol } from "expo-symbols";
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { HStack } from "@/components/ui/hstack";
@@ -25,10 +25,25 @@ export const TRAY_PART = {
 
 export const TRAY_ORDER = Object.values(TrayItem);
 
+type TrayLook = { sf: SFSymbol; lucide: LucideIcon; label: string; hint?: string };
+
 /** Each action's icon and name, shared by every reader view. */
-export const TRAY_LOOK: Record<TrayItem, { sf: SFSymbol; lucide: LucideIcon; label: string }> = {
+export const TRAY_LOOK: Record<TrayItem, TrayLook> = {
   [TrayItem.INDEX]: { sf: "list.bullet", lucide: List, label: "quran.library.index" },
   [TrayItem.SETTINGS]: { sf: "gearshape", lucide: Settings2, label: "settings.title" },
+  [TrayItem.LISTEN]: {
+    sf: "headphones",
+    lucide: Headphones,
+    label: "quran.ayahSheet.listen",
+    hint: "a11y.quran.trayListenHint",
+  },
+};
+
+// While the player row shows, a press on Listen opens the player's sheet.
+const LISTEN_LIVE: TrayLook = {
+  ...TRAY_LOOK[TrayItem.LISTEN],
+  label: "audioPlayer.group",
+  hint: "a11y.audioPlayer.openHint",
 };
 
 export const TRAY_BUTTON_SIZE = { COMPACT: "compact", LARGE: "large" } as const;
@@ -43,21 +58,29 @@ const ICON_SIZE: Record<TrayButtonSize, number> = {
 const LARGE_HEIGHT = "$16";
 const LARGE_HEIGHT_MAX_TEXT = 84;
 
-type TrayButtonProps = { item: TrayItem; onPress: () => void; size: TrayButtonSize };
+type TrayButtonProps = {
+  item: TrayItem;
+  onPress: () => void;
+  size: TrayButtonSize;
+  /** The player row shows, so Listen opens the player's sheet. */
+  live?: boolean;
+};
 
 /** One tray action by icon and word; a large one fills a share of its row. */
-export const TrayButton = ({ item, onPress, size }: TrayButtonProps) => {
+export const TrayButton = ({ item, onPress, size, live = false }: TrayButtonProps) => {
   const { t } = useTranslation();
   const large = size === TRAY_BUTTON_SIZE.LARGE;
   const ink = useThemeColor(large ? "$accent" : "$fg");
   const textSize = usePreferencesStore((s) => s.textSize);
-  const look = TRAY_LOOK[item];
+  const look = live && item === TrayItem.LISTEN ? LISTEN_LIVE : TRAY_LOOK[item];
   const label = t(look.label);
   return (
     <Pressable
+      testID={`${TRAY_PART.ACTIONS}-${item}`}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityHint={look.hint ? t(look.hint) : undefined}
       alignItems="center"
       justifyContent="center"
       gap="$tight"
@@ -90,16 +113,29 @@ type TrayProps = {
   onTurn: (page: number) => void;
   actions: TrayActions;
   onSlidingChange: (sliding: boolean) => void;
+  /** The recitation's player row; it draws nothing while nothing plays. */
+  player?: ReactNode;
+  /** The player row shows. */
+  playerShows?: boolean;
 };
 
-/** The floating tray: the page slider, then the actions. */
-const Tray = ({ page, spread, onTurn, actions, onSlidingChange }: TrayProps) => {
+/** The floating tray: the player row, the page slider, then the actions. */
+const Tray = ({
+  page,
+  spread,
+  onTurn,
+  actions,
+  onSlidingChange,
+  player,
+  playerShows = false,
+}: TrayProps) => {
   // A drag cut off by the tray leaving never ends, so leaving ends the hold.
   useEffect(() => () => onSlidingChange(false), [onSlidingChange]);
 
   return (
     <Material material={MATERIAL.BAR} radius="$card" ring testID={TRAY_PART.FRAME}>
       <VStack gap="$inline" paddingHorizontal="$group" paddingVertical="$inline">
+        {player}
         <View testID={TRAY_PART.SLIDER}>
           <EnginePageSlider
             page={page}
@@ -118,6 +154,7 @@ const Tray = ({ page, spread, onTurn, actions, onSlidingChange }: TrayProps) => 
                 item={item}
                 onPress={onPress}
                 size={TRAY_BUTTON_SIZE.COMPACT}
+                live={playerShows}
               />,
             ];
           })}

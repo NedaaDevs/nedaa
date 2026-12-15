@@ -2,6 +2,7 @@ import { act, screen, userEvent } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet } from "react-native";
 
+import type { ChromeActions } from "@/components/quran/engine/chrome/FullChrome";
 import SimpleChrome, { SIMPLE_CHROME_PART } from "@/components/quran/engine/chrome/SimpleChrome";
 import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
 import { QuranTheme } from "@/enums/quran";
@@ -43,7 +44,7 @@ const PAGE_LABEL = "page";
 const STATUS_BAR_HEIGHT = 47;
 const SIMPLE_BUTTON_HEIGHT = 64;
 
-const actions = () => ({
+const actions = (): ChromeActions => ({
   onBack: jest.fn(),
   onSearch: jest.fn(),
   onShownChange: jest.fn(),
@@ -172,6 +173,19 @@ describe("SimpleChrome", () => {
       indexName(),
       settingsName(),
     ]);
+  });
+
+  it("reads the player row before the large buttons, in its bottom bar", async () => {
+    const bar = <Pressable accessibilityRole="button" accessibilityLabel="player" />;
+    await renderWithTheme(
+      chromeWith({ ...actions(), player: ({ children }) => children({ bar, shows: true }) })
+    );
+
+    const names = screen.getAllByRole("button").map((node) => node.props.accessibilityLabel);
+    expect(names.slice(-3)).toEqual(["player", indexName(), settingsName()]);
+    expect(screen.getByTestId(SIMPLE_CHROME_PART.BOTTOM_BAR)).toContainElement(
+      screen.getByLabelText("player")
+    );
   });
 
   it.each([

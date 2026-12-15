@@ -41,6 +41,11 @@ export const recitationBand = ({
 export const shownPagesOf = (page: number, spread: boolean): number[] =>
   spread ? pagesOfSpread(spreadOf(page)) : [page];
 
+// Where a play of the pages on screen starts: the first ayah of the page, or
+// of a spread's right page, the earlier one. Null for a page the index lacks.
+export const firstAyahShown = (index: PageIndex, page: number, spread: boolean) =>
+  index.firstAyahOn(shownPagesOf(page, spread)[0]);
+
 // The page to turn to so the recited ayah is on screen; null if it is.
 export const followPageFor = ({
   playing,

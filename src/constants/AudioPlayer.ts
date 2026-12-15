@@ -61,6 +61,21 @@ export type AudioExtra = (typeof AUDIO_EXTRA)[keyof typeof AUDIO_EXTRA];
 
 /** The sheet's own pages besides the player: options, speeds and the timer. */
 export const AUDIO_SHEET_PAGE = { OPTIONS: "options", SPEED: "speed", TIMER: "timer" } as const;
+
+/** A control a player can leave out: the ones that set a timer or a speed. */
+export const AUDIO_CONTROL = { SET_TIMER: "setTimer", SET_SPEED: "setSpeed" } as const;
+export type AudioControl = (typeof AUDIO_CONTROL)[keyof typeof AUDIO_CONTROL];
+
+/** The reader plays along with the page: no new timer, no speed at 1x. */
+export const AUDIO_HIDES_IN_READER = [AUDIO_CONTROL.SET_TIMER, AUDIO_CONTROL.SET_SPEED] as const;
+
+/**
+ * Where a player mounts: the dock over the tabs, or a row of the reader's
+ * tray.
+ */
+export const AUDIO_PLAYER_PLACEMENT = { DOCK: "dock", TRAY: "tray" } as const;
+export type AudioPlayerPlacement =
+  (typeof AUDIO_PLAYER_PLACEMENT)[keyof typeof AUDIO_PLAYER_PLACEMENT];
 export type AudioSheetPage = (typeof AUDIO_SHEET_PAGE)[keyof typeof AUDIO_SHEET_PAGE];
 
 /** A speed the player offers, Athkar's or Quran's. */

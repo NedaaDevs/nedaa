@@ -37,12 +37,15 @@ import { SwitchGroup } from "@/components/ui/switch-group";
 import { Text } from "@/components/ui/text";
 import { TextAction } from "@/components/ui/text-action";
 import { VStack } from "@/components/ui/vstack";
+import { AUDIO_NORMAL_RATE } from "@/constants/AudioEngine";
 import {
+  AUDIO_CONTROL,
   AUDIO_PLAYER_PART,
   AUDIO_PLAYER_SIZE,
   AUDIO_PLAYER_STATE,
   AUDIO_PROGRESS,
   AUDIO_SHEET_PAGE,
+  type AudioControl,
   type AudioExtra,
   type AudioSheetPage,
   SEEK_STEP_SECONDS,
@@ -428,10 +431,26 @@ type Props = {
   voice?: string | null;
   /** Gets reader focus once the sheet closes: the control that opened it. */
   finalFocusRef?: RefObject<HostInstance | null>;
+  /** Controls left out. A running timer and a changed speed still show. */
+  hides?: readonly AudioControl[];
 };
 
+const NO_HIDES: readonly AudioControl[] = [];
+
 /** Every control of the audio that plays, Quran or Athkar. */
-export const AudioPlayerSheet = ({ view, isOpen, onClose, voice = null, finalFocusRef }: Props) => {
+export const AudioPlayerSheet = ({
+  view: given,
+  isOpen,
+  onClose,
+  voice = null,
+  finalFocusRef,
+  hides = NO_HIDES,
+}: Props) => {
+  // A hidden Speed comes back while the audio plays at another speed.
+  const keepsSpeed =
+    !hides.includes(AUDIO_CONTROL.SET_SPEED) || given.speed?.rate !== AUDIO_NORMAL_RATE;
+  const view = keepsSpeed ? given : { ...given, speed: undefined };
+  const setsTimer = !hides.includes(AUDIO_CONTROL.SET_TIMER);
   const { t } = useTranslation();
   const { isRTL } = useRTL();
   const control = usePlayControl(view);
@@ -459,7 +478,7 @@ export const AudioPlayerSheet = ({ view, isOpen, onClose, voice = null, finalFoc
         <SpokenStatus message={voice} testID={AUDIO_PLAYER_PART.VOICE} />
         {list ? (
           <ExtraList extra={list} onDone={toPlayer} />
-        ) : page === AUDIO_SHEET_PAGE.TIMER && timer ? (
+        ) : page === AUDIO_SHEET_PAGE.TIMER && timer && setsTimer ? (
           <TimerPage
             item={timer}
             onDone={toPlayer}
@@ -538,12 +557,13 @@ export const AudioPlayerSheet = ({ view, isOpen, onClose, voice = null, finalFoc
               ) : null}
             </HStack>
 
-            {view.extras.length > 0 || timer || hasOptions ? (
-              <HStack gap="$2">
+            {view.extras.length > 0 || (timer && setsTimer) || hasOptions ? (
+              // With controls hidden, the lone options control sits under play.
+              <HStack gap="$2" justifyContent={hides.length > 0 ? "center" : undefined}>
                 {view.extras.map((extra) => (
                   <ExtraControl key={extra.key} extra={extra} onOpen={() => setPage(extra.key)} />
                 ))}
-                {timer ? (
+                {timer && setsTimer ? (
                   <TimerControl item={timer} onOpen={() => setPage(AUDIO_SHEET_PAGE.TIMER)} />
                 ) : null}
                 {hasOptions ? <OptionsControl onOpen={toOptions} /> : null}

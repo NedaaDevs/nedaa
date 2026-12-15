@@ -93,6 +93,7 @@ export const EngineOrnamentKind = {
 export const TrayItem = {
   INDEX: "index",
   SETTINGS: "settings",
+  LISTEN: "listen",
 } as const;
 // eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
 export type TrayItem = (typeof TrayItem)[keyof typeof TrayItem];

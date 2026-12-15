@@ -1,4 +1,12 @@
-import { useRef, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
 import type { HostInstance } from "react-native";
 import { useIsFocused } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -9,7 +17,12 @@ import { audioStateText } from "@/components/audio/AudioPlayerParts";
 import { AudioPlayerSheet } from "@/components/audio/AudioPlayerSheet";
 import { Box } from "@/components/ui/box";
 import { useAudioPlayerView } from "@/hooks/useAudioPlayerView";
-import { AUDIO_SOURCE } from "@/constants/AudioPlayer";
+import {
+  AUDIO_PLAYER_PLACEMENT,
+  AUDIO_SOURCE,
+  type AudioControl,
+  type AudioPlayerPlacement,
+} from "@/constants/AudioPlayer";
 
 /** The bar's least gap above the screen's bottom edge, with no inset. */
 const MIN_EDGE_GAP = 16;
@@ -22,10 +35,41 @@ type Props = {
    * edge; off when the tab bar below already keeps it.
    */
   padBottomInset?: boolean;
+  /** The tray's row plays only the Quran, flush in the tray's card. */
+  placement?: AudioPlayerPlacement;
+  /** Controls its sheet leaves out; a running timer still shows. */
+  hides?: readonly AudioControl[];
+  /** Lets the screen open the sheet, as the bar's body does. */
+  ref?: Ref<AudioPlayerHandle>;
+} & Partial<AudioPlayerHost>;
+
+/** What a host draws: the bar, null while none shows, and whether it shows. */
+export type AudioPlayerSlot = { bar: ReactNode; shows: boolean };
+
+/**
+ * A host draws the bar inside its own frame. The sheet stays with the
+ * player, so it stays open when that frame goes away.
+ */
+export type AudioPlayerHost = {
+  children: (slot: AudioPlayerSlot) => ReactNode;
+  /** Hears each time the sheet opens or closes. */
+  onOpenChange?: (open: boolean) => void;
 };
 
+/** What a screen can do with its player; open says whether the sheet opened. */
+export type AudioPlayerHandle = { open: () => boolean };
+
 /** The one audio player: the bar over the tabs, and its sheet. */
-export const AudioPlayer = ({ hideQuran = false, padBottomInset = false }: Props) => {
+export const AudioPlayer = ({
+  hideQuran = false,
+  padBottomInset = false,
+  placement = AUDIO_PLAYER_PLACEMENT.DOCK,
+  hides,
+  ref,
+  children,
+  onOpenChange,
+}: Props) => {
+  const inTray = placement === AUDIO_PLAYER_PLACEMENT.TRAY;
   const insets = useSafeAreaInsets();
   // A mount under a pushed screen stays mounted: only the front one speaks
   // and can be reached.
@@ -35,9 +79,23 @@ export const AudioPlayer = ({ hideQuran = false, padBottomInset = false }: Props
   const [open, setOpen] = useState(false);
   // The bar control that opened the sheet; reader focus returns to it.
   const opener = useRef<HostInstance>(null);
-  const shown = view !== null && !(hideQuran && view.source === AUDIO_SOURCE.QURAN);
+  const quran = view?.source === AUDIO_SOURCE.QURAN;
+  const shown = view !== null && (inTray ? quran : !(hideQuran && quran));
   // A player that goes away closes its sheet, so the next one starts closed.
   if (!shown && open) setOpen(false);
+  // Opens only while the player shows; with no audio there is nothing to open.
+  useImperativeHandle(
+    ref,
+    () => ({
+      open: () => {
+        if (shown) setOpen(true);
+        return shown;
+      },
+    }),
+    [shown]
+  );
+  const report = useEffectEvent((value: boolean) => onOpenChange?.(value));
+  useEffect(() => report(open), [open]);
   // One voice, in the surface a reader can reach: the sheet while it is open,
   // the bar otherwise. The voice that takes over keeps what was already said.
   const voice = shown && focused ? audioStateText(view, t) : null;
@@ -48,29 +106,53 @@ export const AudioPlayer = ({ hideQuran = false, padBottomInset = false }: Props
   if (handoff.open !== open) setHandoff({ open, said: voice });
   else if (handoff.said !== null && handoff.said !== voice) setHandoff({ open, said: null });
   const spoken = handoff.open === open && voice === handoff.said ? null : voice;
-  if (!shown) return null;
 
-  return (
+  const frame = (content: ReactNode) => (
     <Box
       accessibilityElementsHidden={!focused}
       importantForAccessibility={focused ? "auto" : "no-hide-descendants"}
-      paddingHorizontal="$3.5"
-      paddingTop="$2"
-      paddingBottom={padBottomInset ? Math.max(insets.bottom, MIN_EDGE_GAP) : "$2"}>
-      <AudioPlayerBar
-        view={view}
-        onOpen={() => setOpen(true)}
-        openerRef={opener}
-        voice={open ? null : spoken}
-        quietTimer={open || !focused}
-      />
-      <AudioPlayerSheet
-        view={view}
-        isOpen={open}
-        onClose={() => setOpen(false)}
-        finalFocusRef={opener}
-        voice={open ? spoken : null}
-      />
+      {...(!inTray && {
+        paddingHorizontal: "$3.5",
+        paddingTop: "$2",
+        paddingBottom: padBottomInset ? Math.max(insets.bottom, MIN_EDGE_GAP) : "$2",
+      })}>
+      {content}
     </Box>
+  );
+  const bar = shown ? (
+    <AudioPlayerBar
+      view={view}
+      onOpen={() => setOpen(true)}
+      openerRef={opener}
+      voice={open ? null : spoken}
+      quietTimer={open || !focused}
+      flush={inTray}
+    />
+  ) : null;
+  const sheet = shown ? (
+    <AudioPlayerSheet
+      view={view}
+      isOpen={open}
+      onClose={() => setOpen(false)}
+      finalFocusRef={opener}
+      voice={open ? spoken : null}
+      hides={hides}
+    />
+  ) : null;
+
+  if (children) {
+    return (
+      <>
+        {children({ bar: bar && frame(bar), shows: shown })}
+        {sheet}
+      </>
+    );
+  }
+  if (!shown) return null;
+  return frame(
+    <>
+      {bar}
+      {sheet}
+    </>
   );
 };

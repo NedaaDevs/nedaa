@@ -27,6 +27,7 @@ import { formatNumberToLocale } from "@/utils/number";
 import { localizedSurahName } from "@/utils/surahName";
 import i18n from "@/localization/i18n";
 import { usePreferencesStore } from "@/stores/preferences";
+import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { playState } from "@/test-helpers/quranRecitation";
 import { storedPageFor } from "@/utils/mushafAddress";
@@ -269,7 +270,8 @@ describe("EngineReader", () => {
   const chromeReaderAt = (
     page: number,
     version: MushafVersion,
-    onViewPendingChange?: (pending: boolean | null) => void
+    onViewPendingChange?: (pending: boolean | null) => void,
+    openPlayer?: () => boolean
   ) => (
     <EngineReader
       enabled
@@ -279,7 +281,7 @@ describe("EngineReader", () => {
       legacyInstalled
       onPageChange={onPageChange}
       onTap={onTap}
-      chrome={{ onBack: jest.fn(), tray: {}, onViewPendingChange }}>
+      chrome={{ onBack: jest.fn(), tray: {}, onViewPendingChange, openPlayer }}>
       <Text>{"today's reader"}</Text>
     </EngineReader>
   );
@@ -451,6 +453,28 @@ describe("EngineReader", () => {
     await act(async () => useQuranAudioStore.getState().resetPlayback());
   });
 
+  it("drops the way back to the page once the recitation turns it", async () => {
+    await openChrome();
+    await tapPage();
+    await slide(40);
+    await screen.rerender(chromeReaderAt(47, MushafVersion.V4));
+    const toPage = { name: i18n.t("quran.goto.back", { page: "7" }) };
+    expect(screen.getByRole("button", toPage)).toBeOnTheScreen();
+
+    const recited = getEnginePageIndex().firstAyahOn(9);
+    if (!recited) throw new Error("The fixture prints no ayah on page 9");
+    const stored = storedPageFor(getEnginePageIndex(), 9, MushafVersion.V4);
+    await act(async () =>
+      useQuranAudioStore.setState(
+        playState({ surah: recited.surah, fromAyah: recited.ayah, toAyah: recited.ayah + 2 })
+      )
+    );
+    expect(onPageChange).toHaveBeenLastCalledWith(stored);
+    await screen.rerender(chromeReaderAt(stored, MushafVersion.V4));
+    expect(screen.queryByRole("button", toPage)).toBeNull();
+    await act(async () => useQuranAudioStore.getState().resetPlayback());
+  });
+
   it("follows the recitation, and offers the way back once the reader turns away", async () => {
     await openChrome();
     const recited = getEnginePageIndex().firstAyahOn(9);
@@ -503,6 +527,47 @@ describe("EngineReader", () => {
     await act(async () => useQuranAudioStore.setState({ currentAyah: recited.ayah + 1 }));
     expect(onPageChange).not.toHaveBeenCalled();
     await act(async () => useQuranAudioStore.getState().resetPlayback());
+  });
+
+  describe("the tray's Listen", () => {
+    // The screen's handle: true when the player takes the press.
+    const openPlayer = jest.fn(() => false);
+    const openWithPlayer = async () => {
+      mockState.status = DownloadStatus.COMPLETE;
+      jest.spyOn(Date, "now").mockReturnValue(0);
+      await renderLaidOut(chromeReaderAt(7, MushafVersion.V4, undefined, openPlayer));
+      jest.mocked(Date.now).mockReturnValue(TAP_SETTLE_MS);
+      await tapPage();
+    };
+    afterEach(async () => {
+      openPlayer.mockClear();
+      openPlayer.mockReturnValue(false);
+      await act(async () => useQuranAudioStore.getState().resetPlayback());
+    });
+
+    it("recites the page from its first ayah while no player row shows", async () => {
+      await openWithPlayer();
+      await userEvent.press(screen.getByRole("button", { name: i18n.t("quran.ayahSheet.listen") }));
+      const first = getEnginePageIndex().firstAyahOn(7);
+      expect(quranAudioPlayer.playFromHere).toHaveBeenCalledWith(first?.surah, first?.ayah);
+      expect(openPlayer).toHaveBeenCalledTimes(1);
+    });
+
+    it("plays nothing when the player opens its sheet", async () => {
+      await openWithPlayer();
+      openPlayer.mockReturnValue(true);
+      jest.mocked(quranAudioPlayer.playFromHere).mockClear();
+      await userEvent.press(screen.getByRole("button", { name: i18n.t("quran.ayahSheet.listen") }));
+      expect(openPlayer).toHaveBeenCalledTimes(1);
+      expect(quranAudioPlayer.playFromHere).not.toHaveBeenCalled();
+    });
+
+    it("is left out where the screen gives no player to open", async () => {
+      await openChrome();
+      await tapPage();
+      const name = i18n.t("quran.ayahSheet.listen");
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    });
   });
 
   it("holds the follow's turn while an ayah's sheet is open on the page", async () => {

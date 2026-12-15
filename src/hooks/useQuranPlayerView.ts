@@ -14,7 +14,7 @@ import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { useIsOffline } from "@/hooks/useIsOffline";
 import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
 import { quranReciterRegistry } from "@/services/quran-audio/quranReciterRegistry";
-import { useQuranAudioStore } from "@/stores/quranAudio";
+import { quranPlayerShows, useQuranAudioStore } from "@/stores/quranAudio";
 import { useQuranDownloadStore } from "@/stores/quranDownload";
 import { isSaved, useListenSavedStore } from "@/stores/quranListenSaved";
 import {
@@ -116,8 +116,9 @@ export const useQuranPlayerView = (): AudioPlayerView | null => {
   // A step plays the chosen voice: its target, press and play all use this one.
   const voice = useListenVoice(listenRecitationId);
 
+  const shows = useQuranAudioStore(quranPlayerShows);
   const surah = playError?.surah ?? currentSurah;
-  if (surah === null || (playerState === QURAN_PLAYER_STATE.IDLE && !playError)) return null;
+  if (!shows || surah === null) return null;
 
   const afterSurah: AudioPlayerExtra = {
     key: AUDIO_EXTRA.AFTER_SURAH,
