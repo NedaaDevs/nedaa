@@ -333,6 +333,11 @@ describe("a stop that comes with an error", () => {
 });
 
 describe("a resume after a pause", () => {
+  // The clock spy goes after its row, even one that fails before its end.
+  afterEach(() => {
+    if (jest.isMockFunction(Date.now)) jest.mocked(Date.now).mockRestore();
+  });
+
   it("counts the time played from the resume, not from before the pause", async () => {
     await quranAudioPlayer.playSurah(KAHF);
     audioEngineFake.state(AUDIO_STATE.PLAYING);
@@ -344,7 +349,6 @@ describe("a resume after a pause", () => {
 
     expect(store().position).toBe(30);
     expect(store().positionUpdatedAt).toBe(61_000);
-    jest.mocked(Date.now).mockRestore();
   });
 
   it("keeps the last sample while playing goes on", async () => {
@@ -650,6 +654,12 @@ describe("a surah reached from outside the app", () => {
 });
 
 describe("the system's media card", () => {
+  // The Stop spy goes after its row, even one that fails before its end.
+  afterEach(() => {
+    const stop = quranAudioPlayer.stop;
+    if (jest.isMockFunction(stop)) jest.mocked(stop).mockRestore();
+  });
+
   it("stops through the app's own Stop", async () => {
     const stop = jest.spyOn(quranAudioPlayer, "stop");
     await quranAudioPlayer.playSurah(KAHF);
@@ -660,7 +670,6 @@ describe("the system's media card", () => {
     expect(stop).toHaveBeenCalledTimes(1);
     expect(store().playerState).toBe(QURAN_PLAYER_STATE.IDLE);
     expect(owner()).not.toBe(AUDIO_OWNER.QURAN);
-    stop.mockRestore();
   });
 
   it("names the surah, then the reciter and style", async () => {
