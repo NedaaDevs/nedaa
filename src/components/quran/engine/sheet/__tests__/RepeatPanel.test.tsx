@@ -112,7 +112,7 @@ describe("the Repeat panel in Arabic", () => {
 
   it("writes every count in Arabic digits", async () => {
     useAppStore.setState({ locale: AppLocale.AR });
-    await i18n.changeLanguage("ar");
+    await i18n.changeLanguage(AppLocale.AR);
     await renderPanel();
 
     for (const digits of ["٢", "٥", "١٠"]) expect(screen.getByText(digits)).toBeOnTheScreen();

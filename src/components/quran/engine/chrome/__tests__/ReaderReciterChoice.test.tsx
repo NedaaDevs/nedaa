@@ -263,13 +263,16 @@ describe("ReaderReciterChoice", () => {
     expect(mockOpens).not.toHaveBeenCalled();
   });
 
-  it.each([
-    [REPEAT_CARRY.DROPPED, true],
-    [REPEAT_CARRY.KEPT, false],
-    [REPEAT_CARRY.NONE, false],
-  ] as [RepeatCarry, boolean][])(
-    "says so when a new reciter drops the repeat (%s)",
-    async (carry, shown) => {
+  // Only a dropped repeat is news; a failed one shows as the player's error.
+  const CARRIES: readonly { carry: RepeatCarry; shown: boolean }[] = [
+    { carry: REPEAT_CARRY.DROPPED, shown: true },
+    { carry: REPEAT_CARRY.KEPT, shown: false },
+    { carry: REPEAT_CARRY.FAILED, shown: false },
+    { carry: REPEAT_CARRY.NONE, shown: false },
+  ];
+  it.each(CARRIES)(
+    "says so when a new reciter drops the repeat ($carry)",
+    async ({ carry, shown }) => {
       jest.mocked(quranAudioPlayer.continueOnReciter).mockResolvedValueOnce(carry);
       useToastStore.setState({ toast: null });
       useQuranAudioStore.setState({
