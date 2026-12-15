@@ -127,11 +127,12 @@ struct WidgetFace<Content: View>: View {
 
 @available(iOS 16.0, *)
 extension View {
-    /// The lit row: accent-soft fill inside an accent ring.
-    func widgetLit(_ lit: Bool, ink: WidgetInk) -> some View {
+    /// The lit row or button: accent-soft fill inside an accent ring.
+    func widgetLit(_ lit: Bool, ink: WidgetInk,
+                   cornerRadius: CGFloat = WidgetDesignTokens.Radius.chip) -> some View {
         background {
             if lit {
-                WidgetLitShape(cornerRadius: WidgetDesignTokens.Radius.chip, ink: ink)
+                WidgetLitShape(cornerRadius: cornerRadius, ink: ink)
             }
         }
     }

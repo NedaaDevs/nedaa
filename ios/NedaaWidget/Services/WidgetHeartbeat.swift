@@ -4,12 +4,11 @@ import Foundation
 /// read. WidgetKit exposes no render callback, so a provider run is the only
 /// evidence the app can observe that a reload reached the extension.
 enum WidgetHeartbeat {
-    private static let appGroupId = "group.dev.nedaa.app"
     private static let fileName = "widget-heartbeat"
 
     private static var fileURL: URL? {
         FileManager.default
-            .containerURL(forSecurityApplicationGroupIdentifier: appGroupId)?
+            .containerURL(forSecurityApplicationGroupIdentifier: AppGroup.id)?
             .appendingPathComponent(fileName)
     }
 

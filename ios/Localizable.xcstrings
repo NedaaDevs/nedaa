@@ -13,6 +13,42 @@
         }
       }
     },
+    "a11y_prayer_next": {
+      "comment": "A prayer widget row or column whose prayer comes next; the argument is the prayer and its time, for VoiceOver",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الموعد القادم، %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next, %@"
+          }
+        }
+      }
+    },
+    "a11y_prayer_now": {
+      "comment": "A prayer widget row or column whose time has come and is counting up; the argument is the prayer and its time, for VoiceOver",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الموعد الحالي، %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Now, %@"
+          }
+        }
+      }
+    },
     "a11y_prayer_time": {
       "comment": "A prayer and its time, for VoiceOver",
       "extractionState": "manual",

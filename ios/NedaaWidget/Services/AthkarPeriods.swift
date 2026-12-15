@@ -150,7 +150,7 @@ enum AthkarPeriods {
 
     private static func sharedPath() -> String? {
         FileManager.default
-            .containerURL(forSecurityApplicationGroupIdentifier: "group.dev.nedaa.app")?
+            .containerURL(forSecurityApplicationGroupIdentifier: AppGroup.id)?
             .appendingPathComponent("nedaa.db").path
     }
 

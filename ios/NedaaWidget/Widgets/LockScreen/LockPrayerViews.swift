@@ -180,7 +180,13 @@ struct LockPrayerRows: View {
         .opacity(lit ? 1 : 0.62)
         .widgetAccentable(lit)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(entry.spoken(PrayerHero.of(prayer, clock: clock)))
+        .accessibilityLabel(spoken(prayer, lit: lit, clock: clock))
+    }
+
+    // A running count already says its direction; a lit time says it is next.
+    private func spoken(_ prayer: PrayerData, lit: Bool, clock: PrayerTimelineUtils.RowClock) -> Text {
+        if lit, case .time = clock { return Text(verbatim: entry.spokenLit(prayer, now: false)) }
+        return entry.spoken(PrayerHero.of(prayer, clock: clock))
     }
 
     @ViewBuilder

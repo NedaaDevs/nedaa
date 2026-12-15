@@ -18,6 +18,7 @@ const hasSwift = (() => {
 })();
 
 const SOURCES = [
+  "ios/NedaaWidget/Services/AppGroup.swift",
   "ios/NedaaWidget/Services/AthkarPeriods.swift",
   "ios/NedaaWidget/Services/RamadanCalendar.swift",
   "ios/NedaaWidget/Services/Database/RamadanDataService.swift",
@@ -33,6 +34,7 @@ const SOURCES = [
 ];
 
 const DAY_KEY_SOURCES = [
+  "ios/NedaaWidget/Services/AppGroup.swift",
   "ios/NedaaWidget/Models/Types.swift",
   "ios/NedaaWidget/Services/Database/DatabaseService.swift",
   "ios/NedaaWidget/Services/Logger.swift",

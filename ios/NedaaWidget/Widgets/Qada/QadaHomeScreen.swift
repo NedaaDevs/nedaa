@@ -260,13 +260,7 @@ private extension View {
         lineLimit(1)
             .minimumScaleFactor(0.8)
             .frame(maxWidth: .infinity, minHeight: 44)
-            .background {
-                RoundedRectangle(cornerRadius: WidgetDesignTokens.Radius.control)
-                    .fill(ink.accentSoft)
-                    .overlay(RoundedRectangle(cornerRadius: WidgetDesignTokens.Radius.control)
-                        .strokeBorder(ink.accentRing, lineWidth: 1))
-                    .widgetAccentable()
-            }
+            .widgetLit(true, ink: ink, cornerRadius: WidgetDesignTokens.Radius.control)
             .contentShape(RoundedRectangle(cornerRadius: WidgetDesignTokens.Radius.control))
     }
 }

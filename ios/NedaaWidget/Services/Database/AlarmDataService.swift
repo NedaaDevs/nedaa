@@ -15,7 +15,6 @@ struct AlarmData: Codable {
 class AlarmDataService {
     static let shared = AlarmDataService()
 
-    private let appGroupId = "group.dev.nedaa.app"
     private let dbPath: String = "nedaa.db"
     private let tableName = "alarms"
 
@@ -262,7 +261,7 @@ class AlarmDataService {
 
     private func openDB() throws {
         let fileManager = FileManager.default
-        guard let directory = fileManager.containerURL(forSecurityApplicationGroupIdentifier: appGroupId) else {
+        guard let directory = fileManager.containerURL(forSecurityApplicationGroupIdentifier: AppGroup.id) else {
             throw NSError(domain: "AlarmDataService", code: 1, userInfo: [NSLocalizedDescriptionKey: "Could not access app group"])
         }
 
