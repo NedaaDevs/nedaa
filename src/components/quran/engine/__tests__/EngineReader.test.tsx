@@ -6,10 +6,11 @@ import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-han
 
 import EngineReader from "@/components/quran/engine/EngineReader";
 import { ENGINE_SLIDER } from "@/components/quran/engine/chrome/EnginePageSlider";
-import { FULL_CHROME_PART } from "@/components/quran/engine/chrome/FullChrome";
+import { BARS_ARRIVAL_MS, FULL_CHROME_PART } from "@/components/quran/engine/chrome/FullChrome";
 import type { ReaderListening } from "@/components/quran/engine/chrome/ReaderListeningSection";
 import { SIMPLE_CHROME_PART } from "@/components/quran/engine/chrome/SimpleChrome";
 import { TRAY_PART } from "@/components/quran/engine/chrome/Tray";
+import { pageTapId } from "@/components/quran/engine/usePageTap";
 import { HIDE_AYAHS_BAR } from "@/components/quran/engine/hide/HideAyahsBar";
 import { ENGINE_PAGE_SIZE_CHOICE } from "@/components/quran/engine/EnginePageSizeChoice";
 import { ACTIONSHEET_PART } from "@/components/ui/actionsheet";
@@ -49,7 +50,15 @@ import { longPressPage } from "@/test-helpers/ayahPress";
 import { getEnginePageIndex } from "@/test-helpers/engineAtlasMock";
 import { holdHydration } from "@/test-helpers/hydration";
 import { DECORATION, NONE, engineHit, qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
-import { tapPagePart } from "@/test-helpers/pageTap";
+import {
+  fireTouchDown,
+  fireTouchLift,
+  splitTapPagePart,
+  tapPagePart,
+  TOUCH_AT,
+  touchTap,
+} from "@/test-helpers/pageTap";
+import { fireBarsLayout, layOutBars } from "@/test-helpers/readerBars";
 import { renderWithTheme, type TestTheme } from "@/test-helpers/theme";
 import config from "../../../../../tamagui.config";
 import {
@@ -399,9 +408,11 @@ describe("EngineReader", () => {
   const barsShown = () => screen.queryByTestId(FULL_CHROME_PART.TOP_BAR) !== null;
 
   // Both lifts of a double tap; the engine fits the page on its own.
+  // Bars the first tap shows are laid out before the second lands.
   const doubleTapPage = async () => {
     const first = Date.now();
     await tapPage();
+    if (barsShown()) await layOutBars();
     jest.mocked(Date.now).mockReturnValue(first + DOUBLE_TAP_GAP_MS);
     await tapPage();
   };
@@ -412,6 +423,7 @@ describe("EngineReader", () => {
       await openChrome();
       if (shown) {
         await tapPage();
+        await layOutBars();
         jest.mocked(Date.now).mockReturnValue(TAP_SETTLE_MS + 10_000);
       }
       expect(barsShown()).toBe(shown);
@@ -430,6 +442,83 @@ describe("EngineReader", () => {
       expect(barsShown()).toBe(true);
     }
   );
+
+  const PARTS = [PAGE_TAP_PART.BODY, PAGE_TAP_PART.HEAD, PAGE_TAP_PART.FOOT];
+  const body = pageTapId(7, PAGE_TAP_PART.BODY);
+  // A tap on the body that shows the bars, lifted at TOUCH_AT.
+  const showBars = () => touchTap(body, { at: TOUCH_AT });
+
+  // A device's fast second tap: down 23 ms after the first lift, while the
+  // bars still arrive, and up about 100 ms later, after they are laid out.
+  it.each(PARTS)("keeps the bars up for a touch begun while they arrive (%s)", async (part) => {
+    await openChrome();
+    await showBars();
+    const touch = splitTapPagePart(7, part, TOUCH_AT + 23);
+    jest.mocked(Date.now).mockReturnValue(TAP_SETTLE_MS + 23);
+    await touch.down();
+    await layOutBars();
+    jest.mocked(Date.now).mockReturnValue(TAP_SETTLE_MS + 123);
+    await touch.lift();
+    expect(barsShown()).toBe(true);
+  });
+
+  // A touch 198 ms after the first lift finds the bars laid out.
+  it.each(PARTS)("takes a touch begun after the bars land as a tap (%s)", async (part) => {
+    await openChrome();
+    await showBars();
+    await layOutBars();
+    const touch = splitTapPagePart(7, part, TOUCH_AT + 198);
+    jest.mocked(Date.now).mockReturnValue(TAP_SETTLE_MS + 198);
+    await touch.down();
+    jest.mocked(Date.now).mockReturnValue(TAP_SETTLE_MS + 298);
+    await touch.lift();
+    expect(barsShown()).toBe(false);
+  });
+
+  // The JS thread may take a held touch and the bars' layout in one batch.
+  const BATCH = { LAYOUT_FIRST: "layout first", TOUCH_FIRST: "touch first" } as const;
+
+  it.each(Object.values(BATCH))(
+    "ignores a touch down 80 ms after the showing lift, in a batch with the layout (%s)",
+    async (order) => {
+      await openChrome();
+      await showBars();
+      await act(async () => {
+        if (order === BATCH.LAYOUT_FIRST) fireBarsLayout();
+        fireTouchDown(body, TOUCH_AT + 80);
+        if (order === BATCH.TOUCH_FIRST) fireBarsLayout();
+        fireTouchLift(body, TOUCH_AT + 180);
+      });
+      expect(barsShown()).toBe(true);
+    }
+  );
+
+  // The tester's second taps, handled before the bars' layout or bound.
+  it.each([198, 232, 250])(
+    "takes a touch down %i ms after the showing lift as a tap while the bars arrive",
+    async (ms) => {
+      await openChrome();
+      await showBars();
+      await touchTap(body, { at: TOUCH_AT + ms, heldMs: 100 });
+      expect(barsShown()).toBe(false);
+    }
+  );
+
+  // A layout the bars never report ends their arrival at its bound.
+  it("takes a tap once the bars' arrival passes its bound with no layout", async () => {
+    await openChrome();
+    jest.useFakeTimers({ doNotFake: ["Date"] });
+    try {
+      await tapPage();
+      expect(barsShown()).toBe(true);
+      await act(() => jest.advanceTimersByTime(BARS_ARRIVAL_MS));
+      jest.mocked(Date.now).mockReturnValue(TAP_SETTLE_MS + 10_000);
+      await tapPage();
+      expect(barsShown()).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 
   it("opens the sheet on a long press on an ayah end mark and leaves the bars hidden", async () => {
     const mark = getEnginePageIndex().firstAyahOn(7);
@@ -459,6 +548,7 @@ describe("EngineReader", () => {
     try {
       await tapOn(PAGE_TAP_PART.HEAD);
       expect(barsShown()).toBe(true);
+      await layOutBars();
       qvpApi.hitTestView.mockResolvedValue(engineHit({ isExact: false }));
       await longPressPage(7);
       const play = { name: i18n.t("quran.listen.playAyah") };
@@ -483,6 +573,7 @@ describe("EngineReader", () => {
     jest.useFakeTimers({ doNotFake: ["Date"] });
     try {
       await tapOn(PAGE_TAP_PART.HEAD);
+      await layOutBars();
       qvpApi.hitTestView.mockResolvedValue(engineHit({ isExact: false }));
       await longPressPage(7);
       await screen.findByRole("button", { name: i18n.t("quran.listen.playAyah") });
@@ -788,6 +879,7 @@ describe("EngineReader", () => {
       ]);
       await openChrome();
       await tapPage();
+      await layOutBars();
       await userEvent.press(screen.getByRole("button", { name: hideName() }));
     };
 

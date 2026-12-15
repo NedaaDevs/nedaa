@@ -57,7 +57,54 @@ export const createTapGate = (clock: () => number = Date.now): TapGate => {
   };
 };
 
-const stampOk = (at: number) => Number.isFinite(at) && at > 0;
+/** One frame at 60 Hz: a laid-out view's first draw lands within it. */
+export const ONE_FRAME_MS = 17;
+
+/** A page tap's down and lift, by the stamps their touch events carry. */
+export type PageTouch = { downAt: number; upAt: number };
+/** Told of a page tap; a tap without touch events brings no stamps. */
+export type PageTapHandler = (touch?: PageTouch) => void;
+
+const stampOk = (at: number | undefined): at is number =>
+  at !== undefined && Number.isFinite(at) && at > 0;
+
+/** Bars a tap has shown, and the touches meant for them. */
+export type Arrival = {
+  /** The bars show, on a lift stamped `at` where the event has a stamp. */
+  start: (at?: number) => void;
+  /** The bars are laid out. */
+  land: () => void;
+  /** The bars are gone: no touch is meant for them. */
+  end: () => void;
+  /** Whether a touch that went down stamped `at` was aimed at the bars. */
+  meantForBars: (at?: number) => boolean;
+};
+
+// A touch goes by its own stamp: down within `boundMs` of the showing lift,
+// it was aimed at the bars, whenever its event is handled. Without both
+// stamps, the bars count as arriving until their layout or `boundMs`.
+export const createArrival = (boundMs: number): Arrival => {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let shownAt: number | null = null;
+  const land = () => {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+  };
+  return {
+    start: (at) => {
+      land();
+      shownAt = stampOk(at) ? at : null;
+      timer = setTimeout(land, boundMs);
+    },
+    land,
+    end: () => {
+      land();
+      shownAt = null;
+    },
+    meantForBars: (at) =>
+      shownAt !== null && stampOk(at) ? at >= shownAt && at - shownAt < boundMs : timer !== null,
+  };
+};
 
 /** Judges a page touch from RN's raw touch events. */
 export type TouchTap = {

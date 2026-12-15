@@ -15,6 +15,7 @@ import { Material, MATERIAL } from "@/components/ui/material";
 import { VStack } from "@/components/ui/vstack";
 import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
 import type { QuranThemeType } from "@/enums/quran";
+import type { PageTapHandler } from "@/utils/readerGestures";
 
 export const SIMPLE_CHROME_PART = {
   TOP_BAR: "reader-simple-top",
@@ -33,7 +34,7 @@ type SimpleChromeProps = {
   onGoTo: (page: number) => void;
   actions: ChromeActions;
   /** The page, sized between the bars; a tap there changes nothing. */
-  children: (onTap: () => void) => ReactNode;
+  children: (onTap: PageTapHandler) => ReactNode;
   /** A pill at the foot of the page, above the bottom bar. */
   notice?: ReactNode;
 };

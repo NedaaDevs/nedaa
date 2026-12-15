@@ -15,6 +15,7 @@ import EngineAyahMarks from "@/components/quran/engine/EngineAyahMarks";
 import EnginePageRunningHead from "@/components/quran/engine/EnginePageRunningHead";
 import EnginePageHolder from "@/components/quran/engine/EnginePageHolder";
 import EnginePageMarginTap from "@/components/quran/engine/EnginePageMarginTap";
+import { BarsArrivingContext } from "@/components/quran/engine/chrome/barsArriving";
 import { PAGE_SCROLLS, PageInkContext, inkAt } from "@/components/quran/engine/hide/pageInk";
 import { usePageHide } from "@/components/quran/engine/hide/usePageHide";
 import type { PagePress } from "@/components/quran/engine/sheet/pagePress";
@@ -31,7 +32,7 @@ import { getEnginePageIndex, surahForPage } from "@/services/quran-engine/engine
 import { type EngineFill, type EnginePageBox } from "@/utils/enginePageBox";
 import { measureInWindow } from "@/utils/measureInWindow";
 import { AppLogger } from "@/utils/appLogger";
-import { PAGE_TAP_PART } from "@/utils/readerGestures";
+import { PAGE_TAP_PART, type PageTapHandler } from "@/utils/readerGestures";
 import { legacyThemeFor, type EngineThemeColors } from "@/utils/engineTheme";
 import { isZoomedIn } from "@/utils/engineZoom";
 import { similarMarkInkFor } from "@/utils/engineTajweed";
@@ -61,7 +62,7 @@ type EnginePageProps = {
   onFillSpacing?: (spacing: number) => void;
   onSwipe?: (pages: number) => void;
   onPageLoad?: (info: PageInfo) => void;
-  onTap?: () => void;
+  onTap?: PageTapHandler;
   onDressChanged?: (info: DressInfo | null) => void;
   // Whether the reader has this page zoomed in.
   onZoomed?: (page: number, zoomed: boolean) => void;
@@ -176,6 +177,9 @@ const EnginePage = ({
   const quranTheme = legacyThemeFor({ tone, scheme });
   const opens = renderPress !== undefined;
   const hide = usePageHide({ page, viewRef, loadedPage, loads, colors });
+  // The body's touches carry the stamps the long-press and the reveal go by.
+  const meantForBars = use(BarsArrivingContext);
+  const bodyDownAt = useRef<number | undefined>(undefined);
   const ayahPress = useAyahPress({
     page,
     viewRef,
@@ -183,6 +187,7 @@ const EnginePage = ({
     enabled: opens,
     active,
     hidden: hide.ayahHidden,
+    arriving: () => meantForBars(bodyDownAt.current),
   });
   const tajweed = useEngineTajweed({ page, viewRef, loadedPage, tone, scheme });
   const pressOpen = ayahPress.press != null;
@@ -199,7 +204,17 @@ const EnginePage = ({
   // The recitation's band sits under the pressed ayah's.
   const bands = recited ? [...ayahPress.bands, recited] : ayahPress.bands;
   // While the page hides words, a tap on its text shows the next one.
-  const bodyTap = usePageBodyTap(hide.nextWord ?? onTap);
+  const reveal = hide.nextWord;
+  const bodyTap = usePageBodyTap(
+    reveal
+      ? (touch) => {
+          if (!meantForBars(touch?.downAt)) reveal();
+        }
+      : onTap,
+    (at) => {
+      bodyDownAt.current = at;
+    }
+  );
 
   useEffect(() => {
     const api = viewRef.current;

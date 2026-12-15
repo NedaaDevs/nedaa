@@ -59,7 +59,11 @@ const chromeWith = (chromeActions = actions(), onGoTo = jest.fn(), notice?: Reac
     actions={chromeActions}
     notice={notice}>
     {(onTap) => (
-      <Pressable accessibilityRole="button" accessibilityLabel={PAGE_LABEL} onPress={onTap} />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={PAGE_LABEL}
+        onPress={() => onTap()}
+      />
     )}
   </SimpleChrome>
 );

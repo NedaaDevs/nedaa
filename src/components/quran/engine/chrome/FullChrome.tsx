@@ -6,6 +6,7 @@ import { VStack } from "@/components/ui/vstack";
 import type { AudioPlayerHost, AudioPlayerSlot } from "@/components/audio/AudioPlayer";
 
 import type { ReaderListening } from "@/components/quran/engine/chrome/ReaderListeningSection";
+import { BarsArrivingContext } from "@/components/quran/engine/chrome/barsArriving";
 import HidePill from "@/components/quran/engine/chrome/HidePill";
 import TopBar from "@/components/quran/engine/chrome/TopBar";
 import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
@@ -19,7 +20,14 @@ import { useScreenLive } from "@/hooks/useScreenLive";
 import { useScreenReader } from "@/hooks/useScreenReader";
 import { useToastFloorStore } from "@/stores/toastFloor";
 import { clearOf } from "@/utils/hexAlpha";
-import { CHROME_HIDE_AFTER_MS, createTapGate, shouldAutoHide } from "@/utils/readerGestures";
+import {
+  CHROME_HIDE_AFTER_MS,
+  createArrival,
+  createTapGate,
+  ONE_FRAME_MS,
+  shouldAutoHide,
+  type PageTapHandler,
+} from "@/utils/readerGestures";
 import { pagesOfSpread, spreadOf } from "@/utils/readerSpread";
 
 export const FULL_CHROME_PART = {
@@ -33,6 +41,8 @@ export const FULL_CHROME_PART = {
 } as const;
 
 const FADE_MS = 180;
+/** The longest the bars may arrive: their fade and a frame. */
+export const BARS_ARRIVAL_MS = FADE_MS + ONE_FRAME_MS;
 
 const STAYS_UP: ReadonlySet<TrayItem> = new Set([TrayItem.LISTEN, TrayItem.HIDE]);
 
@@ -78,7 +88,7 @@ type FullChromeProps = {
   onGoTo: (page: number) => void;
   actions: ChromeActions;
   /** The page, given the handler for the engine's taps. */
-  children: (onTap: () => void) => ReactNode;
+  children: (onTap: PageTapHandler) => ReactNode;
   /** A pill at the foot of the page, above the tray while it shows. */
   notice?: ReactNode;
   /** A mode's row: in the slider's place, or a pill while the bars hide. */
@@ -124,6 +134,8 @@ const FullChrome = ({
   const [pillLift, setPillLift] = useState<number | null>(null);
   const holdsBars = actions.holdsBars ?? false;
   const [gate] = useState(() => createTapGate());
+  const [arrival] = useState(() => createArrival(BARS_ARRIVAL_MS));
+  useEffect(() => () => arrival.end(), [arrival]);
   const shown = tapShown || screenReader;
   // The foot drops to the inset in the commit that takes the pill away.
   const pillShows = Boolean(mode) && !shown;
@@ -140,7 +152,13 @@ const FullChrome = ({
 
   useEffect(() => {
     gate.settle();
-  }, [gate, page]);
+    arrival.end();
+  }, [gate, arrival, page]);
+
+  const hideBars = () => {
+    arrival.end();
+    setTapShown(false);
+  };
 
   // The screen owns the status bar and the controls that ride with the bars.
   const report = useEffectEvent((value: boolean | null) => actions.onShownChange?.(value));
@@ -153,21 +171,29 @@ const FullChrome = ({
     if (!tapShown) return;
     const timer = setTimeout(() => {
       const sheetOpen = goToOpen || playerOpen || holdsBars;
-      if (shouldAutoHide({ sheetOpen, sliding, screenReader })) setTapShown(false);
+      if (!shouldAutoHide({ sheetOpen, sliding, screenReader })) return;
+      arrival.end();
+      setTapShown(false);
     }, CHROME_HIDE_AFTER_MS);
     return () => clearTimeout(timer);
-  }, [tapShown, goToOpen, playerOpen, holdsBars, sliding, screenReader, page, kept]);
+  }, [tapShown, goToOpen, playerOpen, holdsBars, sliding, screenReader, page, kept, arrival]);
 
   // The page and its margins judge the touch; the gate keeps one toggle
   // for a double tap and none while a turn settles.
-  const onTap = () => {
-    if (!screenReader && gate.admit()) setTapShown((was) => !was);
+  // A tap that went down as the bars arrived was meant for them, so it
+  // keeps them up.
+  const onTap: PageTapHandler = (touch) => {
+    if (screenReader || !gate.admit()) return;
+    if (!tapShown) {
+      arrival.start(touch?.upAt);
+      setTapShown(true);
+    } else if (!arrival.meantForBars(touch?.downAt)) hideBars();
   };
 
   // An action that opens its own screen puts the bars away first. Listen
   // and Hide ayahs change the tray itself, so the bars stay a full wait.
   const opening = (open: () => void) => () => {
-    setTapShown(false);
+    hideBars();
     open();
   };
   const keeping = (open: () => void) => () => {
@@ -199,6 +225,7 @@ const FullChrome = ({
             testID={FULL_CHROME_PART.TOP_BAR}
             entering={fadeIn}
             exiting={fadeOut}
+            onLayout={arrival.land}
             style={[styles.top, { paddingTop: underStatusBar }]}>
             <View
               testID={FULL_CHROME_PART.TOP_VEIL}
@@ -228,7 +255,7 @@ const FullChrome = ({
           </Animated.View>
         )}
         <View testID={FULL_CHROME_PART.PAGE} style={styles.fill}>
-          {children(onTap)}
+          <BarsArrivingContext value={arrival.meantForBars}>{children(onTap)}</BarsArrivingContext>
         </View>
         {/* One foot stack: the notice stays mounted and slides with the tray.
           The inset sits on the outer node, so the inner spacing adds to it. */}

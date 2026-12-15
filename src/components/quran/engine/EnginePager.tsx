@@ -27,6 +27,7 @@ import {
 } from "@/utils/enginePageBox";
 import { hidePillFoot, hideStripHeight } from "@/utils/hidePill";
 import { mountedPages } from "@/utils/pagerWindow";
+import type { PageTapHandler } from "@/utils/readerGestures";
 import {
   pagesOfSpread,
   ReaderLayoutMode,
@@ -51,7 +52,7 @@ type EnginePagerProps = {
   tone: PageTone;
   scheme: EngineScheme;
   onPageChange: (page: number) => void;
-  onTap?: () => void;
+  onTap?: PageTapHandler;
   onPageLoad?: (info: PageInfo) => void;
   // The saved page's dress only; a spread's facing page does not report.
   onDressChanged?: (info: DressInfo | null) => void;

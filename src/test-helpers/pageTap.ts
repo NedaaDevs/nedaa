@@ -149,17 +149,31 @@ const touch = (x: number, fingers: number, timestamp: number) => ({
 });
 
 // The platform's stamp for a finger's touch: any positive time.
-const TOUCH_AT = 1_000;
+export const TOUCH_AT = 1_000;
+
+// A touch given no stamp comes a second after the last, as on a device.
+let lastAt = 1_000_000;
+const nextTouchAt = () => (lastAt += 1_000);
+
+/** One finger's touch down on a view, stamped `at`, outside any act. */
+export const fireTouchDown = (id: string, at: number) =>
+  fireEvent(screen.getByTestId(id), "touchStart", touch(0, 1, at));
+
+/** That finger's lift, stamped `at`, outside any act. */
+export const fireTouchLift = (id: string, at: number) =>
+  fireEvent(screen.getByTestId(id), "touchEnd", touch(0, 0, at));
 
 /** A finger on the page body as RN reports it: down, an optional slide, up. */
-export const touchTap = (id: string, { movedPt = 0, fingers = 1, heldMs = 0 } = {}) =>
+export const touchTap = (
+  id: string,
+  { movedPt = 0, fingers = 1, heldMs = 0, at = nextTouchAt() } = {}
+) =>
   act(() => {
     const body = screen.getByTestId(id);
-    for (let down = 1; down <= fingers; down++)
-      fireEvent(body, "touchStart", touch(0, down, TOUCH_AT));
-    if (movedPt > 0) fireEvent(body, "touchMove", touch(movedPt, fingers, TOUCH_AT));
+    for (let down = 1; down <= fingers; down++) fireEvent(body, "touchStart", touch(0, down, at));
+    if (movedPt > 0) fireEvent(body, "touchMove", touch(movedPt, fingers, at));
     for (let left = fingers - 1; left >= 0; left--)
-      fireEvent(body, "touchEnd", touch(movedPt, left, TOUCH_AT + heldMs));
+      fireEvent(body, "touchEnd", touch(movedPt, left, at + heldMs));
   });
 
 /** A tap on a page's body, head or foot, each the way it is told. */
@@ -168,3 +182,49 @@ export const tapPagePart = (page: number, part: PageTapPart) =>
 
 /** The config a gesture was built with. */
 export const gestureConfig = (id: string) => hookGesture(id).config;
+
+// A finger's lift on the page body this long after its touch down.
+const LIFT_AFTER_MS = 100;
+
+/** A tap on a part told in two halves, so a test can act between them; a
+ *  body touch goes down stamped `at`. */
+export const splitTapPagePart = (page: number, part: PageTapPart, at = nextTouchAt()) => {
+  const id = pageTapId(page, part);
+  if (part === PAGE_TAP_PART.BODY) {
+    return {
+      down: () => act(() => fireTouchDown(id, at)),
+      lift: () => act(() => fireTouchLift(id, at + LIFT_AFTER_MS)),
+    };
+  }
+  const handlerData = { x: 0, y: 0, absoluteX: 0, absoluteY: 0, numberOfPointers: 1 };
+  const send = (state: State, oldState: State) => {
+    const gesture = hookGesture(id);
+    gesture.detectorCallbacks.jsEventHandler?.({
+      handlerTag: gesture.handlerTag,
+      state,
+      oldState,
+      handlerData,
+    });
+  };
+  return {
+    down: () =>
+      act(() => {
+        const gesture = hookGesture(id);
+        gesture.detectorCallbacks.jsEventHandler?.({
+          handlerTag: gesture.handlerTag,
+          numberOfTouches: 1,
+          state: State.BEGAN,
+          eventType: TOUCHES_DOWN,
+          allTouches: [],
+          changedTouches: [],
+          pointerType: PointerType.TOUCH,
+        });
+        send(State.BEGAN, State.UNDETERMINED);
+      }),
+    lift: () =>
+      act(() => {
+        send(State.ACTIVE, State.BEGAN);
+        send(State.END, State.ACTIVE);
+      }),
+  };
+};
