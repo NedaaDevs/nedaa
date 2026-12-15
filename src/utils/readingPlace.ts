@@ -11,8 +11,7 @@ type InitialPlaceInputs = {
   index: PageIndex;
 };
 
-// The ayah the engine reader opens at: the saved place, else the first ayah
-// the 2.x stored page prints in the reader's edition.
+// The reading place: the saved ayah, else the 2.x page's first ayah.
 export const initialEngineAyah = ({
   lastRead,
   lastReadPage,
