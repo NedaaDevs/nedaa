@@ -16,6 +16,7 @@ import TextPage from "@/components/quran/TextPage";
 import { Card } from "@/components/ui/card";
 import { VStack } from "@/components/ui/vstack";
 import { TOTAL_PAGES } from "@/constants/Quran";
+import { BACK_PILL_MS } from "@/constants/QuranEngine";
 import { DownloadStatus, type MushafVersion, type QuranThemeType } from "@/enums/quran";
 import { ReaderSurface, ReaderView, ReadingMode } from "@/enums/quranReader";
 import { useEngineData } from "@/hooks/useEngineData";
@@ -31,6 +32,8 @@ import { EngineData } from "@/services/quran-engine/engineData";
 import { readerDress } from "@/utils/engineDress";
 import { engineThemeFor } from "@/utils/engineTheme";
 import { resolveStoredPage, storedPageFor } from "@/utils/mushafAddress";
+import { formatNumberToLocale } from "@/utils/number";
+import { isJump } from "@/utils/pageScrub";
 import { ReaderLayoutMode } from "@/utils/readerSpread";
 import { selectReaderSurface } from "@/utils/readerSurface";
 
@@ -175,10 +178,11 @@ const EngineReaderBody = ({
     []
   );
 
+  const spread = layout.mode === ReaderLayoutMode.SPREAD;
   // The page follows the reader's recitation until the reader turns away.
   const follow = useRecitationFollow({
     page,
-    spread: layout.mode === ReaderLayoutMode.SPREAD,
+    spread,
     index,
     enabled: surface === ReaderSurface.ENGINE && reading.readingMode !== ReadingMode.TEXT,
     held: sheetsOn.length > 0,
@@ -192,11 +196,37 @@ const EngineReaderBody = ({
     follow.turned((index && resolveStoredPage(index, stored, version)?.page) ?? stored);
     jumpTo(stored);
   };
+
+  // A slider jump past the next page offers the way back for a while.
+  const [backTo, setBackTo] = useState<number | null>(null);
+  useEffect(() => {
+    if (backTo === null) return;
+    const timer = setTimeout(() => setBackTo(null), BACK_PILL_MS);
+    return () => clearTimeout(timer);
+  }, [backTo]);
+  const sliderTurn = (next: number) => {
+    if (isJump(page, next, spread)) setBackTo(page);
+    readerTurn(next);
+  };
+  const goBack = (to: number) => {
+    setBackTo(null);
+    readerTurn(to);
+  };
+
+  // One pill at a time: leaving a recitation offers the way back to it, and
+  // drops the way back to the page, so it cannot return once that is done.
+  if (follow.away && backTo !== null) setBackTo(null);
   const notice = follow.away ? (
     <ReturnPill
       label={t("quran.goto.backToRecitation")}
       icon={RETURN_ICON.RECITATION}
       onPress={follow.back}
+    />
+  ) : backTo !== null ? (
+    <ReturnPill
+      label={t("quran.goto.back", { page: formatNumberToLocale(String(backTo)) })}
+      icon={RETURN_ICON.PAGE}
+      onPress={() => goBack(backTo)}
     />
   ) : null;
 
@@ -264,8 +294,9 @@ const EngineReaderBody = ({
     ) : (
       <FullChrome
         page={page}
+        spread={spread}
         quranTheme={quranTheme}
-        onTurn={readerTurn}
+        onTurn={sliderTurn}
         onGoTo={readerJump}
         actions={actions}
         notice={notice}>

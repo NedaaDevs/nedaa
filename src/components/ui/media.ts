@@ -8,3 +8,7 @@ export const useShortWindow = (): boolean => useMedia().short;
  * the token draws. */
 export const spaceValue = (token: Parameters<typeof getTokenValue>[0]): number =>
   getTokenValue(token, "space");
+
+/** A size token's value in points, for a size drawn outside Tamagui. */
+export const sizeValue = (token: Parameters<typeof getTokenValue>[0]): number =>
+  getTokenValue(token, "size");

@@ -1333,7 +1333,7 @@ const ONE_RENDERER: readonly Rule[] = [
     home: "utils/playbackTime.ts",
     fails: { path: "components/audio/Fixture.tsx", text: 't("a11y.quran.listen.at.minutes")' },
   },
-  // Both Mushaf readers scrub their pages with this slider.
+  // The old Mushaf reader scrubs its pages with this slider.
   {
     concept: "the Mushaf page slider",
     shows: /\b(xToPage|pageToX)\b|<PageSlider\b/,
@@ -1343,6 +1343,18 @@ const ONE_RENDERER: readonly Rule[] = [
     fails: {
       path: "components/quran/engine/Fixture.tsx",
       text: "const xToPage = (x: number) => Math.round(x);",
+    },
+  },
+  // The engine reader scrubs its pages with its own slider.
+  {
+    concept: "the engine reader's page slider",
+    shows: /\b(pageX|scrubbedPage)\(|<EnginePageSlider\b/,
+    within: /^(app|components)\//,
+    drawsWith: /<EnginePageSlider\b/,
+    home: "components/quran/engine/chrome/EnginePageSlider.tsx",
+    fails: {
+      path: "components/quran/engine/Fixture.tsx",
+      text: "const left = pageX(page, width);",
     },
   },
 ];

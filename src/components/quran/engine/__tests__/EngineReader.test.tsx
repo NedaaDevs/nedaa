@@ -5,6 +5,7 @@ import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 
 import EngineReader from "@/components/quran/engine/EngineReader";
+import { ENGINE_SLIDER } from "@/components/quran/engine/chrome/EnginePageSlider";
 import { FULL_CHROME_PART } from "@/components/quran/engine/chrome/FullChrome";
 import { SIMPLE_CHROME_PART } from "@/components/quran/engine/chrome/SimpleChrome";
 import {
@@ -42,7 +43,7 @@ import { DECORATION, NONE, engineHit, qvpApi, resetQvpApi } from "@/test-helpers
 import { renderWithTheme, type TestTheme } from "@/test-helpers/theme";
 import config from "../../../../../tamagui.config";
 import { TAP_MAX_MS, TAP_SETTLE_MS } from "@/utils/readerGestures";
-import { AYAH_PRESS_MS } from "@/constants/QuranEngine";
+import { AYAH_PRESS_MS, BACK_PILL_MS } from "@/constants/QuranEngine";
 
 jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers/qvpMock"));
 jest.mock("react-native-safe-area-context", () =>
@@ -379,6 +380,96 @@ describe("EngineReader", () => {
     expect(await screen.findByText(title)).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: i18n.t("quran.listen.playAyah") })).toBeOnTheScreen();
     expect(barsShown()).toBe(false);
+  });
+
+  it("offers the way back to the page a slider jump left", async () => {
+    await openChrome();
+    await tapPage();
+    await fireEvent(screen.getByTestId(ENGINE_SLIDER.TRACK), "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width: 619, height: 44 } },
+    });
+    // One point per page: forty points left is forty pages on.
+    await act(() =>
+      fireGestureHandler(getByGestureTestId(ENGINE_SLIDER.PAN), [
+        { state: State.BEGAN, x: 300, y: 20 },
+        { state: State.ACTIVE, x: 300, y: 20 },
+        { state: State.ACTIVE, x: 260, y: 20 },
+        { state: State.END, x: 260, y: 20 },
+      ])
+    );
+    expect(onPageChange).toHaveBeenLastCalledWith(47);
+    await screen.rerender(chromeReaderAt(47, MushafVersion.V4));
+
+    const back = { name: i18n.t("quran.goto.back", { page: "7" }) };
+    await userEvent.press(screen.getByRole("button", back));
+    expect(onPageChange).toHaveBeenLastCalledWith(7);
+    expect(screen.queryByRole("button", back)).toBeNull();
+  });
+
+  // Slides the thumb from page 7 by `pages` with one point per page, and lifts.
+  const slide = async (pages: number) => {
+    await fireEvent(screen.getByTestId(ENGINE_SLIDER.TRACK), "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width: 619, height: 44 } },
+    });
+    await act(() =>
+      fireGestureHandler(getByGestureTestId(ENGINE_SLIDER.PAN), [
+        { state: State.BEGAN, x: 300, y: 20 },
+        { state: State.ACTIVE, x: 300, y: 20 },
+        { state: State.ACTIVE, x: 300 - pages, y: 20 },
+        { state: State.END, x: 300 - pages, y: 20 },
+      ])
+    );
+  };
+
+  it("offers no way back after a slide of one page", async () => {
+    await openChrome();
+    await tapPage();
+    await slide(1);
+    expect(onPageChange).toHaveBeenLastCalledWith(8);
+    await screen.rerender(chromeReaderAt(8, MushafVersion.V4));
+    const back = { name: i18n.t("quran.goto.back", { page: "7" }) };
+    expect(screen.queryByRole("button", back)).toBeNull();
+  });
+
+  it("takes the way back away after a while", async () => {
+    await openChrome();
+    await tapPage();
+    jest.useFakeTimers();
+    try {
+      await slide(40);
+      await screen.rerender(chromeReaderAt(47, MushafVersion.V4));
+      const back = { name: i18n.t("quran.goto.back", { page: "7" }) };
+      expect(screen.getByRole("button", back)).toBeOnTheScreen();
+      await act(() => jest.advanceTimersByTime(BACK_PILL_MS));
+      expect(screen.queryByRole("button", back)).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  // One slot: leaving a recitation offers the way back to it, not to the page.
+  it("offers the recitation, not the page, after a slider jump away from it", async () => {
+    await openChrome();
+    const recited = getEnginePageIndex().firstAyahOn(7);
+    if (!recited) throw new Error("The fixture prints no ayah on page 7");
+    await act(async () =>
+      useQuranAudioStore.setState(
+        playState({ surah: recited.surah, fromAyah: recited.ayah, toAyah: recited.ayah + 2 })
+      )
+    );
+    await tapPage();
+    await slide(40);
+    await screen.rerender(chromeReaderAt(47, MushafVersion.V4));
+    const toPage = { name: i18n.t("quran.goto.back", { page: "7" }) };
+    const toRecitation = { name: i18n.t("quran.goto.backToRecitation") };
+    expect(screen.getByRole("button", toRecitation)).toBeOnTheScreen();
+    expect(screen.queryByRole("button", toPage)).toBeNull();
+
+    await userEvent.press(screen.getByRole("button", toRecitation));
+    await screen.rerender(chromeReaderAt(7, MushafVersion.V4));
+    expect(screen.queryByRole("button", toRecitation)).toBeNull();
+    expect(screen.queryByRole("button", toPage)).toBeNull();
+    await act(async () => useQuranAudioStore.getState().resetPlayback());
   });
 
   it("follows the recitation, and offers the way back once the reader turns away", async () => {

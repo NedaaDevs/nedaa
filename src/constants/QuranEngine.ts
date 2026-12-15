@@ -18,6 +18,14 @@ export const ENGINE_BAND = {
 // How long the recitation band glides from one ayah to the next.
 export const RECITATION_GLIDE_MS = 120;
 
+// How long the way back to the page a slider jump left stays offered.
+export const BACK_PILL_MS = 6000;
+
+// How far above its landing point a finger rises to scrub finely, in pt.
+export const FINE_LIFT_PT = 48;
+// A fine drag moves the slider's thumb at this share of the finger's speed.
+export const FINE_SPEED = 0.25;
+
 // The engine's highlight style modes; a page draws ayahs as bands.
 export const ENGINE_HIGHLIGHT_MODE = {
   BAND: "band",

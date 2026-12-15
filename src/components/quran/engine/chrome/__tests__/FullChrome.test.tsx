@@ -6,7 +6,7 @@ import { Pressable, StyleSheet } from "react-native";
 
 import FullChrome, { FULL_CHROME_PART } from "@/components/quran/engine/chrome/FullChrome";
 import { TRAY_PART } from "@/components/quran/engine/chrome/Tray";
-import { PAGE_SLIDER_GESTURE, PAGE_SLIDER_PART } from "@/components/quran/PageSlider";
+import { ENGINE_SLIDER } from "@/components/quran/engine/chrome/EnginePageSlider";
 import { QuranTheme } from "@/enums/quran";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
@@ -280,12 +280,12 @@ describe("FullChrome hiding", () => {
   ])("lets the bars hide once a drag on the slider %s", async (_, last) => {
     await renderChrome();
     await tap();
-    await fireEvent(screen.getByTestId(PAGE_SLIDER_PART.TRACK), "layout", {
+    await fireEvent(screen.getByTestId(ENGINE_SLIDER.TRACK), "layout", {
       nativeEvent: { layout: { x: 0, y: 0, width: 316, height: 40 } },
     });
 
     await act(() =>
-      fireGestureHandler(getByGestureTestId(PAGE_SLIDER_GESTURE.PAN), [
+      fireGestureHandler(getByGestureTestId(ENGINE_SLIDER.PAN), [
         { state: State.BEGAN, x: 100 },
         { state: State.ACTIVE, x: 120 },
         { state: last, x: 120 },
