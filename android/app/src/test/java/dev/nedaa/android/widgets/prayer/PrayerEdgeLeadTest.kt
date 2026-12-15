@@ -137,7 +137,7 @@ class PrayerEdgeLeadTest {
         val ends = (days[1] + imsaks[1]).map { it.time.time }.toSet()
         val waking = mutableListOf<Long>()
         redraws().dropLast(1).forEach { at ->
-            val armed = PrayerEdgeAlarm.edge(at, ticks(at), counting = true, exactAllowed = true) ?: return@forEach
+            val armed = PrayerEdgeAlarm.edge(at, ticks(at), armed = true) ?: return@forEach
             val wakes = PrayerEdgeAlarm.wakes(armed, PrayerHero.earlyEnds(rows(at), imsak(at), ticking = true))
             assertEquals("edge $armed armed at $at", armed + PrayerHero.EDGE_LEAD_MS in ends, wakes)
             if (wakes) waking += armed

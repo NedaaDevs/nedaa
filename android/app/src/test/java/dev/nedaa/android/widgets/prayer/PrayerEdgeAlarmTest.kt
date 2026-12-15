@@ -18,7 +18,7 @@ class PrayerEdgeAlarmTest {
     private val asr = PrayerData(PrayerData.ASR, Date(1_200 * minute))
     private val ticks = PrayerHero.redraws(dhuhr, asr, ticking = true)
 
-    private fun edge(now: Long) = PrayerEdgeAlarm.edge(now, ticks, counting = true, exactAllowed = true)
+    private fun edge(now: Long) = PrayerEdgeAlarm.edge(now, ticks, armed = true)
 
     @Test
     fun `woken exactly at a tick, it arms the next one, never the same`() {
@@ -41,15 +41,16 @@ class PrayerEdgeAlarmTest {
     @Test
     fun `nothing is armed with the count off, no counting widget placed, or no edge ahead`() {
         val now = dhuhr.time.time + 5 * minute
-        assertNull(PrayerEdgeAlarm.edge(now, PrayerHero.redraws(dhuhr, asr, ticking = false), counting = true, exactAllowed = true))
-        assertNull(PrayerEdgeAlarm.edge(now, ticks, counting = false, exactAllowed = true))
+        assertNull(PrayerEdgeAlarm.edge(now, PrayerHero.redraws(dhuhr, asr, ticking = false), armed = true))
+        assertNull(PrayerEdgeAlarm.edge(now, ticks, armed = false))
         assertNull(edge(asr.time.time + 31 * minute))
     }
 
     @Test
     fun `without exact alarms nothing is armed and the worker's chain still redraws at the edge`() {
         val now = dhuhr.time.time + 5 * minute
-        assertNull(PrayerEdgeAlarm.edge(now, ticks, counting = true, exactAllowed = false))
+        assertFalse(PrayerEdgeAlarm.armed(listOf(1), { emptyList() }, exactAllowed = false))
+        assertNull(PrayerEdgeAlarm.edge(now, ticks, armed = false))
         val redraw = WidgetBoundaries.nextPrayerRedraw(now, asr.time.time, ticks, TimeZone.getTimeZone("UTC"))
         assertEquals(dhuhr.time.time + 30 * minute, redraw)
     }
@@ -132,26 +133,15 @@ class PrayerEdgeAlarmTest {
     }
 
     @Test
-    fun `edges are armed only with a counting widget and exact alarms allowed`() {
-        assertTrue(PrayerEdgeAlarm.armed(counting = true, exactAllowed = true))
-        assertFalse(PrayerEdgeAlarm.armed(counting = false, exactAllowed = true))
-        assertFalse(PrayerEdgeAlarm.armed(counting = true, exactAllowed = false))
-    }
-
-    @Test
-    fun `only a placed counting widget arms the edges, whatever the shade card shows`() {
-        val now = dhuhr.time.time + 5 * minute
-        val sizes = mapOf(1 to listOf(110f to 172f))
-        // The shade card is no input: these are the inputs sync and armsEdges read.
-        fun armedWith(ids: List<Int>): Pair<Long?, Boolean> {
-            val counting = PrayerEdgeAlarm.countingPlaced(ids) { sizes.getValue(it) }
-            return PrayerEdgeAlarm.edge(now, ticks, counting, exactAllowed = true) to
-                PrayerEdgeAlarm.armed(counting, exactAllowed = true)
-        }
-        assertEquals(null to false, armedWith(emptyList()))
-        assertEquals(dhuhr.time.time + 30 * minute to true, armedWith(listOf(1)))
-        // The last widget removed: nothing to arm, so sync cancels.
-        assertEquals(null to false, armedWith(emptyList()))
+    fun `the edges are armed by placed counting widgets and exact alarms, and nothing else`() {
+        val sizes = mapOf(1 to listOf(250f to 60f), 2 to listOf(110f to 172f))
+        fun armed(ids: List<Int>, exact: Boolean = true) = PrayerEdgeAlarm.armed(ids, { sizes.getValue(it) }, exact)
+        assertFalse(armed(emptyList()))
+        assertFalse(armed(listOf(1)))
+        assertTrue(armed(listOf(1, 2)))
+        assertFalse(armed(listOf(2), exact = false))
+        // Removing the counting widget disarms them again.
+        assertFalse(armed(listOf(1)))
     }
 
     @Test
