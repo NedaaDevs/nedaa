@@ -10,7 +10,8 @@ import { HideAyahsContext } from "@/components/quran/engine/hide/useHideAyahs";
 import type { PagePress } from "@/components/quran/engine/sheet/pagePress";
 import { spaceValue } from "@/components/ui/media";
 import type { MushafVersion, QuranThemeType } from "@/enums/quran";
-import type { EnginePageSize, EngineScheme, PageTone, ReaderView } from "@/enums/quranReader";
+import { ReaderView } from "@/enums/quranReader";
+import type { EnginePageSize, EngineScheme, PageTone } from "@/enums/quranReader";
 import { legacyThemeFor, type EngineThemeColors } from "@/utils/engineTheme";
 import { TOTAL_PAGES } from "@/constants/Quran";
 import {
@@ -115,13 +116,15 @@ const EnginePager = ({
   const strip = use(HideAyahsContext)?.hiding
     ? hideStripHeight(hidePillFoot(insets.bottom, spaceValue("$inline")))
     : 0;
+  // Simple's bottom bar already sits over the home indicator.
+  const footInset = view === ReaderView.SIMPLE ? 0 : insets.bottom;
   const isSpread = layout.mode === ReaderLayoutMode.SPREAD;
   const pageFrame = enginePageFrame({
     ...enginePagePlace({
       mode: layout.mode,
       isLarge: layout.isLarge,
       frame,
-      bottomInset: insets.bottom,
+      bottomInset: footInset,
     }),
     size: pageSize,
   });
@@ -254,7 +257,7 @@ const EnginePager = ({
                 <EnginePageScroller
                   current={current}
                   locked={unitZoomed}
-                  footRoom={strip > 0 ? 0 : insets.bottom}>
+                  footRoom={strip > 0 ? 0 : footInset}>
                   <View style={row}>{pages}</View>
                 </EnginePageScroller>
                 {strip > 0 ? (
