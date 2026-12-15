@@ -1,4 +1,4 @@
-import { createContext, useReducer, useState } from "react";
+import { createContext, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { MessageToast } from "@/components/feedback/MessageToast";
@@ -8,6 +8,7 @@ import {
   HIDE_ACTION,
   hiddenInView,
   hideReducer,
+  type HideAction,
   type HideState,
   type PageWord,
 } from "@/utils/hideAyahs";
@@ -37,7 +38,16 @@ type Step = typeof HIDE_ACTION.NEXT_WORD | typeof HIDE_ACTION.NEXT_AYAH;
 // Hide ayahs for this visit to the reader; `shown` are the pages in view.
 export const useHideAyahs = (shown: readonly number[]): HideAyahs => {
   const { t } = useTranslation();
-  const [state, dispatch] = useReducer(hideReducer, null);
+  const [state, setState] = useState<HideState>(null);
+  // The latest state, so presses before a re-render build on each other.
+  const latest = useRef<HideState>(null);
+  const apply = (action: HideAction) => {
+    const next = hideReducer(latest.current, action);
+    if (next === latest.current) return false;
+    latest.current = next;
+    setState(next);
+    return true;
+  };
   const [words, setWordMap] = useState<ReadonlyMap<number, readonly PageWord[]>>(new Map());
   const [said, setSaid] = useState<string | null>(null);
   const inView = shown.flatMap((page) => words.get(page) ?? []);
@@ -45,7 +55,7 @@ export const useHideAyahs = (shown: readonly number[]): HideAyahs => {
 
   const start = (from: AyahRef) => {
     setSaid(null);
-    dispatch({ type: HIDE_ACTION.START, from });
+    apply({ type: HIDE_ACTION.START, from });
     // Shown once, and only once the stored mark says it is still owed.
     const hint = useHideAyahsHintStore;
     if (!hint.persist.hasHydrated() || hint.getState().hintSeen) return;
@@ -53,13 +63,12 @@ export const useHideAyahs = (shown: readonly number[]): HideAyahs => {
     hint.getState().markHintSeen();
   };
 
-  // Takes one step and says what it showed.
+  // One step, said aloud; none until every page in view has its words.
   const step = (type: Step) => {
-    const action = { type, words: inView };
-    const next = hideReducer(state, action);
-    const showing = firstHidden(state, inView);
-    if (next === state || !showing) return;
-    dispatch(action);
+    if (!reported) return;
+    const showing = firstHidden(latest.current, inView);
+    if (!showing || !apply({ type, words: inView })) return;
+    const next = latest.current;
     const ayah = formatNumberToLocale(String(showing.ayah));
     if (!hiddenInView(next, inView)) setSaid(t("a11y.quran.hideAllShownHere"));
     else if (type === HIDE_ACTION.NEXT_AYAH) setSaid(t("a11y.quran.hideAyahShown", { ayah }));
@@ -78,7 +87,7 @@ export const useHideAyahs = (shown: readonly number[]): HideAyahs => {
     nextWord: () => step(HIDE_ACTION.NEXT_WORD),
     nextAyah: () => step(HIDE_ACTION.NEXT_AYAH),
     showAll: () => {
-      dispatch({ type: HIDE_ACTION.SHOW_ALL });
+      apply({ type: HIDE_ACTION.SHOW_ALL });
       setWordMap(new Map());
       setSaid(null);
     },

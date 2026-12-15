@@ -4,6 +4,7 @@ import { engineThemeFor } from "@/utils/engineTheme";
 import {
   HIDE_ACTION,
   hiddenWordColor,
+  ayahHidden,
   hiddenInView,
   hideMask,
   hideReducer,
@@ -113,6 +114,38 @@ describe("hideReducer and hideMask", () => {
         from: 0,
         mode: "block",
       });
+    });
+  });
+
+  describe("an ayah that runs on to the next page", () => {
+    // 2:9 starts on this page and ends on the next.
+    const here: PageWord[] = [
+      { index: 0, surah: 2, ayah: 8, word: 1 },
+      { index: 1, surah: 2, ayah: 9, word: 1 },
+      { index: 2, surah: 2, ayah: 9, word: 2 },
+    ];
+    const there: PageWord[] = [
+      { index: 0, surah: 2, ayah: 9, word: 3 },
+      { index: 1, surah: 2, ayah: 10, word: 1 },
+    ];
+    const midAyah = hideReducer(at(2, 9), { type: HIDE_ACTION.NEXT_WORD, words: here });
+
+    it("shows the rest of the ayah here and keeps its next part hidden", () => {
+      const state = nextAyah(midAyah, here);
+      expect(hideMask(state, here)).toBeNull();
+      expect(hideMask(state, there)).toEqual({ from: 0, mode: "block" });
+    });
+
+    it("shows its last word here and keeps its next part hidden", () => {
+      const state = hideReducer(midAyah, { type: HIDE_ACTION.NEXT_WORD, words: here });
+      expect(hideMask(state, here)).toBeNull();
+      expect(hideMask(state, there)).toEqual({ from: 0, mode: "block" });
+    });
+
+    it("counts the ayah hidden until its last part shows", () => {
+      expect(ayahHidden(nextAyah(midAyah, here), { surah: 2, ayah: 9 })).toBe(true);
+      expect(ayahHidden(nextAyah(midAyah, here), { surah: 2, ayah: 8 })).toBe(false);
+      expect(ayahHidden(null, { surah: 2, ayah: 9 })).toBe(false);
     });
   });
 

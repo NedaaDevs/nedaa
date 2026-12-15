@@ -7,7 +7,7 @@ import { MushafVersion } from "@/enums/quran";
 import { EngineScheme, PageSide, PageTone } from "@/enums/quranReader";
 import { tapPagePart, touchTap } from "@/test-helpers/pageTap";
 import { longPressPage } from "@/test-helpers/ayahPress";
-import { engineHit, qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
+import { DECORATION, engineHit, qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { readerDress } from "@/utils/engineDress";
 import { engineThemeFor } from "@/utils/engineTheme";
@@ -132,22 +132,41 @@ describe("EnginePage with Hide ayahs", () => {
   });
 
   describe("a long-press while hiding", () => {
-    const pressWith = async (word: number, wordKey: string, ayahKey: string) => {
+    // 2:300 is half shown from 2:300:2; from 2:301:1, all of 2:300 shows.
+    const HALF = { surah: 2, ayah: 300, word: 2 };
+    const WHOLE = { surah: 2, ayah: 301, word: 1 };
+    const pressWith = async (cursor: typeof HALF, hit: Parameters<typeof engineHit>[0]) => {
       const renderPress = jest.fn((_press: unknown) => null);
-      const hide = hideWith({ cursor: { surah: 2, ayah: 300, word: 2 } });
-      await renderPage(hide, jest.fn(), renderPress);
+      await renderPage(hideWith({ cursor }), jest.fn(), renderPress);
       await waitFor(() => expect(mask()).not.toBeNull());
-      qvpApi.hitTestView.mockResolvedValue(engineHit({ word, wordKey, ayahKey }));
+      qvpApi.hitTestView.mockResolvedValue(engineHit(hit));
       await longPressPage(PAGE);
       return renderPress.mock.calls.at(-1)?.[0] ?? null;
     };
+    const onWord = (word: number, wordKey: string) => ({ word, wordKey, ayahKey: "2:300" });
+    // An end mark names its ayah only through the decoration it lands on.
+    const onMark = () => {
+      qvpApi.decorations.mockResolvedValue([
+        { index: 9, decoration: DECORATION.AYAH_MARK, surah: 2, ayah: 300 },
+      ]);
+      return { word: -1, wordKey: null, ayahKey: null, decoration: 9, isExact: false };
+    };
 
     it("opens nothing on a hidden word, so the sheet never shows it", async () => {
-      expect(await pressWith(1, "2:300:2", "2:300")).toBeNull();
+      expect(await pressWith(HALF, onWord(1, "2:300:2"))).toBeNull();
     });
 
-    it("opens the ayah of a word already shown", async () => {
-      expect(await pressWith(0, "2:300:1", "2:300")).toMatchObject({ surah: 2, ayah: 300 });
+    it("opens nothing on a shown word of an ayah still partly hidden", async () => {
+      expect(await pressWith(HALF, onWord(0, "2:300:1"))).toBeNull();
+    });
+
+    it("opens nothing on the end mark of an ayah still hidden", async () => {
+      expect(await pressWith(HALF, onMark())).toBeNull();
+    });
+
+    it("opens an ayah once all of it shows, from a word or its end mark", async () => {
+      expect(await pressWith(WHOLE, onWord(0, "2:300:1"))).toMatchObject({ surah: 2, ayah: 300 });
+      expect(await pressWith(WHOLE, onMark())).toMatchObject({ surah: 2, ayah: 300 });
     });
   });
 });

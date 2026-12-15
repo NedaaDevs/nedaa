@@ -4,7 +4,7 @@ import { use, useEffect, useEffectEvent, useState, type RefObject } from "react"
 import { HideAyahsContext } from "@/components/quran/engine/hide/useHideAyahs";
 import { AppLogger } from "@/utils/appLogger";
 import type { EngineThemeColors } from "@/utils/engineTheme";
-import { hiddenWordColor, hideMask, type PageWord } from "@/utils/hideAyahs";
+import { hiddenWordColor, hideMask, type HideState, type PageWord } from "@/utils/hideAyahs";
 
 const log = AppLogger.create("quran-engine");
 
@@ -21,7 +21,7 @@ export const usePageHide = ({
   loadedPage: number | null;
   loads: number;
   colors: EngineThemeColors;
-}): { mask: Mask | null; nextWord?: () => void } => {
+}): { mask: Mask | null; state: HideState; nextWord?: () => void } => {
   const hide = use(HideAyahsContext);
   const hiding = hide?.hiding ?? false;
   const [words, setWords] = useState<readonly PageWord[] | null>(null);
@@ -45,10 +45,12 @@ export const usePageHide = ({
     };
   }, [hiding, loadedPage, loads, page, viewRef]);
 
-  const shape = hide && words ? hideMask(hide.state, words) : null;
-  if (!shape || !hide) return { mask: null };
+  const state = hide?.state ?? null;
+  const shape = hide && words ? hideMask(state, words) : null;
+  if (!shape || !hide) return { mask: null, state };
   return {
     mask: { ...shape, blockColor: hiddenWordColor(colors) },
+    state,
     nextWord: hide.nextWord,
   };
 };

@@ -149,14 +149,13 @@ const EnginePage = ({
   const quranTheme = legacyThemeFor({ tone, scheme });
   const opens = renderPress !== undefined;
   const hide = usePageHide({ page, viewRef, loadedPage, loads, colors });
-  const hiddenFrom = hide.mask?.from ?? null;
   const ayahPress = useAyahPress({
     page,
     viewRef,
     quranTheme,
     enabled: opens,
     active,
-    hiddenFrom,
+    hidden: hide.state,
   });
   const tajweed = useEngineTajweed({ page, viewRef, loadedPage, tone, scheme });
   const pressOpen = ayahPress.press != null;

@@ -11,6 +11,7 @@ import { getEnginePageIndex } from "@/services/quran-engine/engineAtlas";
 import { useHighlightStore } from "@/stores/quranHighlights";
 import { pageHighlights } from "@/utils/engineHighlights";
 import { AppLogger } from "@/utils/appLogger";
+import { ayahHidden, type HideState } from "@/utils/hideAyahs";
 import { parseKey } from "@/utils/mushafAddress";
 import { formatNumberToLocale } from "@/utils/number";
 import { localizedSurahName } from "@/utils/surahName";
@@ -31,16 +32,9 @@ const decorationOf = async (api: QvpPageViewHandle, hit: Hit) => {
 };
 
 // The press under a point of the view, or null where it finds no ayah.
-const pressAt = async (
-  api: QvpPageViewHandle,
-  x: number,
-  y: number,
-  hiddenFrom: number | null
-): Promise<PagePress | null> => {
+const pressAt = async (api: QvpPageViewHandle, x: number, y: number): Promise<PagePress | null> => {
   const hit = await api.hitTestView(x, y, PRESS_HIT);
   if (!hit) return null;
-  // A hidden word stays hidden: its sheet would show it.
-  if (hiddenFrom !== null && hit.wordKey !== null && hit.word >= hiddenFrom) return null;
   // A band wins over the ayah a gap-aware hit names beside it.
   const decoration = await decorationOf(api, hit);
   if (decoration?.decoration === DECORATION.SURAH_NAME) {
@@ -66,7 +60,7 @@ export const useAyahPress = ({
   quranTheme,
   enabled,
   active = true,
-  hiddenFrom = null,
+  hidden = null,
 }: {
   page: number;
   viewRef: RefObject<QvpPageViewHandle | null>;
@@ -74,8 +68,8 @@ export const useAyahPress = ({
   enabled: boolean;
   // The page in hand; a page turned away drops the press it was asked.
   active?: boolean;
-  // The page's first hidden word; a press from it on opens nothing.
-  hiddenFrom?: number | null;
+  // Hide ayahs' state: an ayah with a hidden word opens no sheet.
+  hidden?: HideState;
 }) => {
   const { t } = useTranslation();
   // Each press is numbered: a sheet's close clears only the press it opened
@@ -91,10 +85,10 @@ export const useAyahPress = ({
     if (!active) latest.current++;
   }, [active]);
   // Read when a press lands, which may come after the words it names change.
-  const hidden = useRef(hiddenFrom);
+  const hiding = useRef(hidden);
   useEffect(() => {
-    hidden.current = hiddenFrom;
-  }, [hiddenFrom]);
+    hiding.current = hidden;
+  }, [hidden]);
 
   const gesture = useLongPressGesture({
     testID: ayahPressId(page),
@@ -105,9 +99,12 @@ export const useAyahPress = ({
       const api = viewRef.current;
       if (!api) return;
       const asked = ++latest.current;
-      pressAt(api, x, y, hidden.current)
+      pressAt(api, x, y)
         .then((found) => {
-          if (found && asked === latest.current) setPress(found);
+          if (!found || asked !== latest.current) return;
+          // Its sheet would show the hidden text, so the press opens nothing.
+          if (found.kind === PAGE_PRESS.AYAH && ayahHidden(hiding.current, found)) return;
+          setPress(found);
         })
         .catch((error: unknown) => log.w("Press", `No hit on page ${page}: ${String(error)}`));
     },
