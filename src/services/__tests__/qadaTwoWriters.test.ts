@@ -86,7 +86,6 @@ const integrity = () => widget.prepare("PRAGMA integrity_check;").get();
 /** Open batches of three days, then two, owed in full; their ids. */
 const seed = async () => {
   await QadaDB.resetAll();
-  await QadaDB.updateQadaFast(0, 0);
   await QadaDB.addMissedFasts(3);
   await QadaDB.addMissedFasts(2);
   const pending = await QadaDB.getPendingEntries();

@@ -13,6 +13,7 @@ jest.mock("expo-sqlite", () => {
   };
   type MockDatabase = {
     exec: (sql: string) => void;
+    isTransaction: boolean;
     prepare: (sql: string) => MockStatement;
     close: () => void;
   };
@@ -45,7 +46,7 @@ jest.mock("expo-sqlite", () => {
           db.prepare(sql).get(...params) ?? null,
         // run() calls these past the gate: the rollback check after a failure,
         // the interrupt when background time runs out.
-        isInTransactionSync: () => false,
+        isInTransactionSync: () => db.isTransaction,
         interruptSync: () => {},
         closeAsync: async () => db.close(),
       };

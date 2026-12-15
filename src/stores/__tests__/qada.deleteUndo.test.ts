@@ -1,4 +1,5 @@
-import { QadaDB } from "@/services/qada-db";
+import { sharedDb } from "@/services/db";
+import { QADA_FASTS_TABLE, QadaDB } from "@/services/qada-db";
 import { useQadaStore } from "@/stores/qada";
 
 jest.mock("@/services/widgetSnapshot", () => ({ syncWidgetSnapshot: jest.fn(async () => {}) }));
@@ -119,7 +120,9 @@ describe("Qada batch delete undo on SQLite", () => {
 
   it("clamps deletion and restores only the total actually removed", async () => {
     await state().addMissed(5);
-    await QadaDB.updateQadaFast(2, 0);
+    await sharedDb.run((db) =>
+      db.runAsync(`UPDATE ${QADA_FASTS_TABLE} SET total_missed = ? WHERE id = 1;`, [2])
+    );
     await state().loadData();
     const [batch] = state().pendingEntries;
     const undo = await state().deleteEntryWithUndo(batch.id);

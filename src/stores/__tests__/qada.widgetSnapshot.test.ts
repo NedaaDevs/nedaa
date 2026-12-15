@@ -39,7 +39,6 @@ jest.mock("@/services/qada-db", () => ({
     restoreDeletedEntry: jest.fn(async () => true),
     completeOneDayFromEntry: jest.fn(async (): Promise<number | null> => 41),
     restoreCompletion: jest.fn(async (id: number) => id > 0),
-    updateQadaFast: jest.fn(async () => true),
     updateSettings: jest.fn(async () => true),
     getRemainingCount: jest.fn(async () => 3),
   },

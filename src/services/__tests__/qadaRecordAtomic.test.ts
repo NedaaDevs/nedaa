@@ -12,6 +12,7 @@ const mockConnection: {
   between?: () => void;
   waiting?: () => void;
   after: number;
+  afterBegin?: () => void;
   step: () => void;
 } = {
   after: 0,
@@ -28,6 +29,8 @@ const mockConnection: {
     else write();
   },
 };
+
+const mockExecAsync = jest.fn<Promise<void>, [string]>();
 
 // The expo-sqlite calls under test run on Node's SQLite, so the SQL executes.
 jest.mock("expo-sqlite", () => {
@@ -50,15 +53,18 @@ jest.mock("expo-sqlite", () => {
     openDatabaseAsync: async () => {
       const db = new DatabaseSync(":memory:");
       mockConnection.db = db;
+      mockExecAsync.mockImplementation(async (sql) => {
+        db.exec(sql);
+        if (sql === "BEGIN IMMEDIATE;") mockConnection.afterBegin?.();
+        if (db.isTransaction) return;
+        // A write that waits on the app's transaction lands once it ends.
+        const waiting = mockConnection.waiting;
+        mockConnection.waiting = undefined;
+        waiting?.();
+      });
       return {
-        execAsync: async (sql: string) => {
-          db.exec(sql);
-          if (db.isTransaction) return;
-          // A write that waited on the app's transaction lands once it ends.
-          const waiting = mockConnection.waiting;
-          mockConnection.waiting = undefined;
-          waiting?.();
-        },
+        execAsync: mockExecAsync,
+        isInTransactionSync: () => db.isTransaction,
         runAsync: async (sql: string, params: unknown[] = []) => {
           mockConnection.step();
           const result = db.prepare(sql).run(...params);
@@ -112,8 +118,8 @@ const exec = (sql: string) => mockConnection.db?.exec(sql);
 const changed = (sql: string) => Number(mockConnection.db?.prepare(sql).run().changes ?? 0);
 
 /** The widget's record off batch 1, guarded as its rule is: it writes only on an open day. */
-const widgetRecords = () => {
-  const open = `id = 1 AND type = '${QADA_ENTRY_TYPE.ADDED}' AND status = '${QADA_ENTRY_STATUS.PENDING}'`;
+const widgetRecords = (batchId: number) => {
+  const open = `id = ${batchId} AND type = '${QADA_ENTRY_TYPE.ADDED}' AND status = '${QADA_ENTRY_STATUS.PENDING}'`;
   const took =
     changed(`UPDATE ${QADA_HISTORY_TABLE} SET count = count - 1 WHERE ${open} AND count > 1;`) ||
     changed(
@@ -128,11 +134,12 @@ const widgetRecords = () => {
   );
 };
 
-const state = async () => {
+const state = async (batchId: number) => {
   const fast = await QadaDB.getQadaFast();
   const batch = await sharedDb.run((db) =>
     db.getFirstAsync<{ count: number; status: string }>(
-      `SELECT count, status FROM ${QADA_HISTORY_TABLE} WHERE id = 1;`
+      `SELECT count, status FROM ${QADA_HISTORY_TABLE} WHERE id = ?;`,
+      [batchId]
     )
   );
   const ledger = await sharedDb.run((db) =>
@@ -151,31 +158,28 @@ const state = async () => {
 /** One open batch of `count` days, owed in full. */
 const seed = async (count: number) => {
   await QadaDB.resetAll();
-  await sharedDb.run((db) =>
-    db.runAsync(
-      `INSERT INTO ${QADA_HISTORY_TABLE} (id, count, type, status, created_at, updated_at) VALUES (1, ?, ?, ?, 'a', 'a');`,
-      [count, QADA_ENTRY_TYPE.ADDED, QADA_ENTRY_STATUS.PENDING]
-    )
-  );
-  await QadaDB.updateQadaFast(count, 0);
+  await QadaDB.addMissedFasts(count);
+  const [batch] = await QadaDB.getPendingEntries();
+  return batch.id;
 };
 
-describe("recording a day while another process writes", () => {
-  beforeAll(() => QadaDB.initialize());
+beforeAll(() => QadaDB.initialize());
+afterAll(() => sharedDb.close());
 
+describe("recording a day while another process writes", () => {
   beforeEach(() => {
     mockConnection.between = undefined;
   });
 
   it("keeps a day the widget recorded during the app's record", async () => {
-    await seed(3);
+    const batchId = await seed(3);
     // After the app's first statement, before its second.
     mockConnection.after = 1;
-    mockConnection.between = widgetRecords;
+    mockConnection.between = () => widgetRecords(batchId);
 
-    expect(await QadaDB.completeOneDayFromEntry(1)).not.toBeNull();
+    expect(await QadaDB.completeOneDayFromEntry(batchId)).not.toBeNull();
 
-    expect(await state()).toEqual({
+    expect(await state(batchId)).toEqual({
       fasts: [1, 2],
       batch: [1, QADA_ENTRY_STATUS.PENDING],
       ledger: 2,
@@ -183,13 +187,13 @@ describe("recording a day while another process writes", () => {
   });
 
   it("counts a batch's last day once when the widget records it too", async () => {
-    await seed(1);
+    const batchId = await seed(1);
     mockConnection.after = 1;
-    mockConnection.between = widgetRecords;
+    mockConnection.between = () => widgetRecords(batchId);
 
-    await QadaDB.completeOneDayFromEntry(1);
+    await QadaDB.completeOneDayFromEntry(batchId);
 
-    expect(await state()).toEqual({
+    expect(await state(batchId)).toEqual({
       fasts: [0, 1],
       batch: [1, QADA_ENTRY_STATUS.COMPLETED],
       ledger: 1,
@@ -198,16 +202,16 @@ describe("recording a day while another process writes", () => {
 
   it("logs nothing for a stale tap, and logs a failed write", async () => {
     mockLogError.mockClear();
-    await seed(1);
-    await QadaDB.completeOneDayFromEntry(1);
+    const batchId = await seed(1);
+    await QadaDB.completeOneDayFromEntry(batchId);
 
-    expect(await QadaDB.completeOneDayFromEntry(1)).toBeNull();
+    expect(await QadaDB.completeOneDayFromEntry(batchId)).toBeNull();
     expect(mockLogError).not.toHaveBeenCalled();
 
-    await seed(1);
+    const nextBatchId = await seed(1);
     exec(`DELETE FROM ${QADA_FASTS_TABLE};`);
 
-    expect(await QadaDB.completeOneDayFromEntry(1)).toBeNull();
+    expect(await QadaDB.completeOneDayFromEntry(nextBatchId)).toBeNull();
     expect(mockLogError).toHaveBeenCalledTimes(1);
     exec(
       `INSERT INTO ${QADA_FASTS_TABLE} (id, total_missed, total_completed, created_at, updated_at) VALUES (1, 0, 0, 'a', 'a');`
@@ -215,14 +219,126 @@ describe("recording a day while another process writes", () => {
   });
 
   it("closes the batch on its last day and counts it once", async () => {
-    await seed(1);
+    const batchId = await seed(1);
 
-    expect(await QadaDB.completeOneDayFromEntry(1)).not.toBeNull();
+    expect(await QadaDB.completeOneDayFromEntry(batchId)).not.toBeNull();
 
-    expect(await state()).toEqual({
+    expect(await state(batchId)).toEqual({
       fasts: [0, 1],
       batch: [1, QADA_ENTRY_STATUS.COMPLETED],
       ledger: 1,
     });
+  });
+});
+
+describe("the Qada write lock", () => {
+  const initialTime = Date.UTC(2026, 11, 3, 12);
+
+  afterEach(() => {
+    mockConnection.afterBegin = undefined;
+    mockConnection.between = undefined;
+    jest.useRealTimers();
+  });
+
+  it("queues both additions and stamps each batch after acquiring the lock", async () => {
+    await QadaDB.resetAll();
+    jest.useFakeTimers({ now: initialTime });
+    mockConnection.afterBegin = () => jest.setSystemTime(Date.now() + 1000);
+
+    await expect(
+      Promise.all([QadaDB.addMissedFasts(2), QadaDB.addMissedFasts(3)])
+    ).resolves.toEqual([true, true]);
+    const newestTime = new Date(initialTime + 2000).toISOString();
+    const oldestTime = new Date(initialTime + 1000).toISOString();
+    expect(await QadaDB.getQadaFast()).toMatchObject({
+      total_missed: 5,
+      total_completed: 0,
+      updated_at: newestTime,
+    });
+    expect(await QadaDB.getPendingEntries()).toMatchObject([
+      { count: 3, created_at: newestTime, updated_at: newestTime },
+      { count: 2, created_at: oldestTime, updated_at: oldestTime },
+    ]);
+  });
+
+  it("refuses Undo when a queued record writes first", async () => {
+    const batchId = await seed(3);
+    jest.useFakeTimers({ now: initialTime });
+    const first = await QadaDB.completeOneDayFromEntry(batchId);
+    if (first === null) throw new Error("Missing first completion");
+    jest.setSystemTime(initialTime + 1000);
+
+    const [second, undone] = await Promise.all([
+      QadaDB.completeOneDayFromEntry(batchId),
+      QadaDB.restoreCompletion(first, batchId),
+    ]);
+
+    expect(undone).toBe(false);
+    expect(await state(batchId)).toEqual({
+      fasts: [1, 2],
+      batch: [1, QADA_ENTRY_STATUS.PENDING],
+      ledger: 2,
+    });
+    expect((await QadaDB.getCompletions()).map(({ id }) => id)).toEqual([second, first]);
+  });
+
+  it.each([
+    { action: "ABORT", rollbackCalls: 1 },
+    { action: "ROLLBACK", rollbackCalls: 0 },
+  ])(
+    "preserves a failed writer's error and lets the next writer commit after $action",
+    async ({ action, rollbackCalls }) => {
+      const batchId = await seed(3);
+      const failure = "Qada deletion rejected";
+      mockExecAsync.mockClear();
+      exec(`CREATE TEMP TRIGGER reject_deletion BEFORE UPDATE OF total_missed ON ${QADA_FASTS_TABLE}
+        WHEN NEW.total_missed = 0
+        BEGIN SELECT RAISE(${action}, '${failure}'); END;`);
+
+      try {
+        const [, inTransaction, added] = await Promise.all([
+          expect(QadaDB.deleteEntryWithUndo(batchId)).rejects.toMatchObject({ message: failure }),
+          sharedDb.run(async (db) => db.isInTransactionSync()),
+          QadaDB.addMissedFasts(2),
+        ]);
+
+        expect(inTransaction).toBe(false);
+        expect(mockExecAsync.mock.calls.filter(([sql]) => sql.startsWith("ROLLBACK"))).toHaveLength(
+          rollbackCalls
+        );
+        expect(added).toBe(true);
+        expect(await state(batchId)).toEqual({
+          fasts: [5, 0],
+          batch: [3, QADA_ENTRY_STATUS.PENDING],
+          ledger: 0,
+        });
+      } finally {
+        exec("DROP TRIGGER reject_deletion;");
+      }
+    }
+  );
+
+  it("keeps reset atomic when a widget record attempts to land between its writes", async () => {
+    const batchId = await seed(3);
+    mockConnection.after = 1;
+    mockConnection.between = () => widgetRecords(batchId);
+
+    await expect(QadaDB.resetAll()).resolves.toBe(true);
+
+    expect(await state(batchId)).toEqual({
+      fasts: [0, 0],
+      batch: [undefined, undefined],
+      ledger: 0,
+    });
+  });
+
+  it("surfaces a failed BEGIN without issuing ROLLBACK", async () => {
+    const failure = new Error("Write lock unavailable");
+    mockExecAsync.mockClear().mockRejectedValueOnce(failure);
+
+    await expect(QadaDB.deleteEntryWithUndo(1)).rejects.toBe(failure);
+
+    expect(mockExecAsync.mock.calls).toEqual([["BEGIN IMMEDIATE;"]]);
+    await expect(sharedDb.run(async (db) => db.isInTransactionSync())).resolves.toBe(false);
   });
 });

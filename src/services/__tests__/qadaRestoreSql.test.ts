@@ -14,6 +14,7 @@ jest.mock("expo-sqlite", () => {
   };
   type MockDatabase = {
     exec: (sql: string) => void;
+    isTransaction: boolean;
     prepare: (sql: string) => MockStatement;
     close: () => void;
   };
@@ -34,6 +35,7 @@ jest.mock("expo-sqlite", () => {
       };
       return {
         execAsync: async (sql: string) => db.exec(sql),
+        isInTransactionSync: () => db.isTransaction,
         runAsync: async (sql: string, params: unknown[] = []) => run(sql, params),
         withTransactionAsync: async (task: () => Promise<void>) => {
           db.exec("BEGIN;");

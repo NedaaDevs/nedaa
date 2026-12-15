@@ -270,7 +270,7 @@ export const useQadaStore = create<QadaState>()(
             return false;
           }
           await get().loadData();
-          // An Undo the app offered no longer matches the data.
+          // A change to the totals invalidates the app's Undo offer.
           set(wrote);
           return true;
         },
