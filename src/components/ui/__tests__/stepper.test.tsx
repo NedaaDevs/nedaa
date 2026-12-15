@@ -177,6 +177,24 @@ describe("Stepper", () => {
       });
     });
 
+    it.each([
+      [STEPPER_PART.INCREMENT, MAX, STEPPER_PART.DECREMENT],
+      [STEPPER_PART.DECREMENT, MIN, STEPPER_PART.INCREMENT],
+    ])("dims %s at its end and leaves the other live", async (id, start, other) => {
+      await render(<Harness start={start} />);
+
+      expect(part(id)).toHaveStyle({ opacity: 0.4 });
+      expect(part(id).props.accessibilityState).toEqual({ disabled: true });
+      expect(part(other)).toHaveStyle({ opacity: 1 });
+      expect(part(other).props.accessibilityState).toEqual({ disabled: false });
+    });
+
+    it.each([MIN, MAX])("leaves both buttons live at %i when the value wraps", async (start) => {
+      await render(<Harness start={start} wrap />);
+
+      for (const id of BUTTONS) expect(part(id)).toHaveStyle({ opacity: 1 });
+    });
+
     it.each(BUTTONS)("sets the %s glyph in the text colour", async (id) => {
       await render(<Harness start={5} />);
 
