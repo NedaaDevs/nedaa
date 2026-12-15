@@ -1,5 +1,5 @@
 import type { Dress, DressInfo, PageInfo } from "@quran.ws/qvp-react-native";
-import { use, useCallback, useState, type ReactNode } from "react";
+import { use, useCallback, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -10,9 +10,9 @@ import EnginePage from "@/components/quran/engine/EnginePage";
 import EnginePageRunningHead from "@/components/quran/engine/EnginePageRunningHead";
 import EnginePageScroller from "@/components/quran/engine/EnginePageScroller";
 import { HideAyahsContext } from "@/components/quran/engine/hide/useHideAyahs";
-import type { PagePress } from "@/components/quran/engine/sheet/pagePress";
+import { showPressSheet } from "@/components/quran/engine/sheet/showPressSheet";
 import { spaceValue } from "@/components/ui/media";
-import type { MushafVersion, QuranThemeType } from "@/enums/quran";
+import type { MushafVersion } from "@/enums/quran";
 import { ReaderView } from "@/enums/quranReader";
 import type { EnginePageSize, EngineScheme, PageTone } from "@/enums/quranReader";
 import { legacyThemeFor, type EngineThemeColors } from "@/utils/engineTheme";
@@ -71,30 +71,6 @@ type EnginePagerProps = {
 };
 
 export const ENGINE_PAGER_PART = { SPREAD: "engine-spread", STRIP: "engine-hide-strip" } as const;
-
-type PressSheetModule = typeof import("@/components/quran/engine/sheet/EnginePressSheet");
-
-// The sheet a long-press opens, required on the first press: the sheet's
-// modal and audio code stay out of the pager until a reader asks for it.
-const showPressSheet = (
-  press: PagePress,
-  pageTheme: QuranThemeType,
-  close: () => void,
-  reader: { onGoTo: (page: number) => void; view?: ReaderView }
-): ReactNode => {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const sheet: PressSheetModule = require("@/components/quran/engine/sheet/EnginePressSheet");
-  const { default: EnginePressSheet } = sheet;
-  return (
-    <EnginePressSheet
-      press={press}
-      quranTheme={pageTheme}
-      onClose={close}
-      onGoTo={reader.onGoTo}
-      view={reader.view}
-    />
-  );
-};
 
 // Engine pages, one at a time or as facing spreads, turned by the engine's
 // own swipe. The unit in hand and its neighbours stay mounted and drawn.
@@ -185,9 +161,6 @@ const EnginePager = ({
     [turnTo, onFooterTurn, onPageChange]
   );
   const screenReader = useScreenReader();
-  // A jump from the sheet turns to the page that prints the ayah.
-  const renderPress = (press: PagePress, pageTheme: QuranThemeType, close: () => void) =>
-    showPressSheet(press, pageTheme, close, { onGoTo: onPageChange, view });
 
   return (
     <View style={[styles.fill, { backgroundColor: look.colors.paperColor }]}>
@@ -214,7 +187,9 @@ const EnginePager = ({
             onSwipe={current ? turn : undefined}
             onTurn={current ? footerTurn : undefined}
             onTap={current ? onTap : undefined}
-            renderPress={renderPress}
+            renderPress={(press, pageTheme, close) =>
+              showPressSheet(press, pageTheme, close, { onGoTo: onPageChange, view })
+            }
             onPressOpen={onPressOpen}
             active={current}
             recitedWord={wordOn(p)}

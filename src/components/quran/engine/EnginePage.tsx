@@ -69,6 +69,7 @@ type EnginePageProps = {
   shown?: EnginePageBox;
   // Off where the reader draws the header itself, above a scrolling page.
   head?: boolean;
+  footerInset?: number;
   side: PageSide;
   // The spacing that fills this box, measured on an ordinary page.
   onFillSpacing?: (spacing: number) => void;
@@ -118,6 +119,7 @@ const EnginePage = ({
   fill,
   shown = box,
   head = true,
+  footerInset,
   side,
   onFillSpacing,
   onSwipe,
@@ -412,6 +414,7 @@ const EnginePage = ({
             quranTheme={quranTheme}
             side={side}
             onLowestInk={reportLowestInk}
+            bottomInset={footerInset}
           />
         </View>
       </EnginePageMarginTap>

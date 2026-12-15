@@ -1,11 +1,18 @@
 import { act, renderHook } from "@testing-library/react-native";
 
-import { QuranTheme, ReaderViewMode, ScrollDirection, type QuranThemeType } from "@/enums/quran";
+import { AUTO_SCROLL_SPEED_MAX, AUTO_SCROLL_SPEED_MIN } from "@/constants/Quran";
+import {
+  AutoScrollSpeed,
+  QuranTheme,
+  ReaderViewMode,
+  ScrollDirection,
+  type QuranThemeType,
+} from "@/enums/quran";
 import { PageTone, ReaderAppearance, ReadingMode } from "@/enums/quranReader";
 import { useReaderPage } from "@/hooks/useReaderPage";
 import { useResolvedQuranTheme } from "@/hooks/useResolvedQuranTheme";
 import { useQuranStore } from "@/stores/quran";
-import { useQuranReaderStore } from "@/stores/quranReader";
+import { deriveAutoScrollPace, useQuranReaderStore } from "@/stores/quranReader";
 
 jest.mock(
   "expo-sqlite/kv-store",
@@ -251,5 +258,22 @@ describe("the page colour across Appearance changes", () => {
       now: QuranTheme.SEPIA,
       today: QuranTheme.NEDAA_LIGHT,
     });
+  });
+});
+
+describe("auto-scroll pace", () => {
+  const speeds = Array.from(
+    { length: AUTO_SCROLL_SPEED_MAX - AUTO_SCROLL_SPEED_MIN + 1 },
+    (_, i) => AUTO_SCROLL_SPEED_MIN + i
+  );
+
+  it.each(speeds)("groups the saved speed of %i points per second", (speed) => {
+    const pace =
+      speed <= 9
+        ? AutoScrollSpeed.SLOW
+        : speed <= 18
+          ? AutoScrollSpeed.MEDIUM
+          : AutoScrollSpeed.FAST;
+    expect(deriveAutoScrollPace(speed)).toBe(pace);
   });
 });

@@ -3,6 +3,8 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 import { QURAN_READER_STORE_KEY } from "@/constants/DB";
+import { AUTO_SCROLL_SPEED_LEVELS } from "@/constants/Quran";
+import { AutoScrollSpeed } from "@/enums/quran";
 import {
   RecitationFollowLevel,
   type EnginePageSize,
@@ -14,6 +16,12 @@ import type { AyahRef } from "@/utils/mushafAddress";
 import { reportFailedRead } from "@/utils/persistRead";
 
 const log = AppLogger.create("quran-reader");
+
+export const deriveAutoScrollPace = (speed: number): AutoScrollSpeed => {
+  if (speed <= AUTO_SCROLL_SPEED_LEVELS[2]) return AutoScrollSpeed.SLOW;
+  if (speed <= AUTO_SCROLL_SPEED_LEVELS[4]) return AutoScrollSpeed.MEDIUM;
+  return AutoScrollSpeed.FAST;
+};
 
 type QuranReaderState = {
   // The engine reader, in developer builds.
@@ -31,6 +39,8 @@ type QuranReaderState = {
   // Tajweed colours on the page; null follows the edition read in 2.x.
   tajweedColours: boolean | null;
   setTajweedColours: (on: boolean) => void;
+  autoScrollPace: AutoScrollSpeed | null;
+  setAutoScrollPace: (pace: AutoScrollSpeed) => void;
   followLevel: RecitationFollowLevel;
   setFollowLevel: (level: RecitationFollowLevel) => void;
   // The ayah the reader last stayed on; null until the stored page is read.
@@ -50,6 +60,7 @@ type Persisted = Pick<
   | "pageTone"
   | "view"
   | "tajweedColours"
+  | "autoScrollPace"
   | "followLevel"
   | "lastRead"
   | "note1405Seen"
@@ -70,6 +81,8 @@ export const useQuranReaderStore = create<QuranReaderState>()(
       setView: (view) => set({ view }),
       tajweedColours: null,
       setTajweedColours: (on) => set({ tajweedColours: on }),
+      autoScrollPace: null,
+      setAutoScrollPace: (pace) => set({ autoScrollPace: pace }),
       followLevel: RecitationFollowLevel.VERSE,
       setFollowLevel: (followLevel) => set({ followLevel }),
       lastRead: null,
@@ -99,10 +112,17 @@ export const useQuranReaderStore = create<QuranReaderState>()(
         pageTone: state.pageTone,
         view: state.view,
         tajweedColours: state.tajweedColours,
+        autoScrollPace: state.autoScrollPace,
         followLevel: state.followLevel,
         lastRead: state.lastRead,
         note1405Seen: state.note1405Seen,
       }),
+      // A saved pace this build does not offer reads as none picked.
+      merge: (persisted, current) => {
+        const saved = (persisted ?? {}) as Partial<Persisted>;
+        const offered = Object.values(AutoScrollSpeed).some((p) => p === saved.autoScrollPace);
+        return { ...current, ...saved, autoScrollPace: offered ? saved.autoScrollPace! : null };
+      },
       // A failed read leaves the defaults; the reader opens on them.
       onRehydrateStorage: reportFailedRead((): object => useQuranReaderStore.persist, {
         onUnreadable: (error) => log.w("Store", `Saved reader settings not read: ${String(error)}`),

@@ -50,3 +50,5 @@ export const ENGINE_LONG_PRESS_MS = 350;
 export const AYAH_PRESS_MS = 300;
 // Prefix of the screen reader's action that opens one ayah's sheet.
 export const AYAH_ACTION = "ayah:";
+
+export const CONTINUOUS_PAN_GESTURE = "engine-continuous-drag";

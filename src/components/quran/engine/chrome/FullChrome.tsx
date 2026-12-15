@@ -5,6 +5,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { VStack } from "@/components/ui/vstack";
 import type { AudioPlayerHost, AudioPlayerSlot } from "@/components/audio/AudioPlayer";
 
+import EngineAutoScrollControl, {
+  type AutoScrollControls,
+} from "@/components/quran/engine/chrome/EngineAutoScrollControl";
 import type { ReaderListening } from "@/components/quran/engine/chrome/ReaderListeningSection";
 import { BarsArrivingContext } from "@/components/quran/engine/chrome/barsArriving";
 import HidePill from "@/components/quran/engine/chrome/HidePill";
@@ -106,6 +109,7 @@ type FullChromeProps = {
   scrolls?: boolean;
   /** The edition, for the page numbers the pill shows. */
   version?: MushafVersion;
+  autoScroll?: AutoScrollControls;
 };
 
 /** Floating bars over the engine page: a tap shows them, time hides them. */
@@ -123,6 +127,7 @@ const FullChrome = ({
   inkBottom = null,
   scrolls = false,
   version,
+  autoScroll,
 }: FullChromeProps) => {
   const insets = useSafeAreaInsets();
   // The screen pads its top unless it draws under the status bar.
@@ -144,25 +149,31 @@ const FullChrome = ({
   const shown = tapShown || screenReader;
   // The foot drops to the inset in the commit that takes the pill away.
   const pillShows = Boolean(mode) && !shown;
-  // A toast sits above the foot while it holds the tray, a notice or the pill,
-  // and the reader is the screen in front.
+  // A toast sits above the foot while it holds the tray, a notice, a pill or
+  // the pause control, and the reader is the screen in front.
   const setToastFloor = useToastFloorStore((state) => state.setFloor);
   const live = useScreenLive();
-  const footHolds = live && (shown || Boolean(notice) || Boolean(mode));
+  const gliding = Boolean(autoScroll?.playing);
+  const footHolds = live && (shown || Boolean(notice) || Boolean(mode) || gliding);
   const [footHeight, setFootHeight] = useState(0);
   useEffect(() => {
     setToastFloor(footHolds ? footHeight : 0);
   }, [setToastFloor, footHolds, footHeight]);
   useEffect(() => () => setToastFloor(0), [setToastFloor]);
 
-  // Only a turn settles; the reader opening takes a tap at once.
+  // Only a turn by hand settles; the reader opening and a page the glide
+  // reaches take a tap at once.
   const settledPage = useRef(page);
-  useEffect(() => {
+  const settleTurn = useEffectEvent(() => {
     if (settledPage.current === page) return;
     settledPage.current = page;
+    if (autoScroll?.playing) return;
     gate.settle();
     arrival.end();
-  }, [gate, arrival, page]);
+  });
+  useEffect(() => {
+    settleTurn();
+  }, [page]);
 
   const hideBars = () => {
     arrival.end();
@@ -200,6 +211,7 @@ const FullChrome = ({
   // An action that opens its own screen puts the bars away first. Listen
   // and Hide ayahs change the tray itself, so the bars stay a full wait.
   const opening = (open: () => void) => () => {
+    autoScroll?.onPlayingChange(false);
     hideBars();
     open();
   };
@@ -210,7 +222,16 @@ const FullChrome = ({
   const tray: TrayActions = {};
   for (const item of TRAY_ORDER) {
     const open = actions.tray[item];
-    if (open) tray[item] = STAYS_UP.has(item) ? keeping(open) : opening(open);
+    if (!open) continue;
+    // Listen stops the glide before it opens.
+    const go =
+      item === TrayItem.LISTEN
+        ? () => {
+            autoScroll?.onPlayingChange(false);
+            open();
+          }
+        : open;
+    tray[item] = STAYS_UP.has(item) ? keeping(go) : opening(go);
   }
 
   // Paper behind the top bar hides the running head it would cut; the
@@ -253,7 +274,10 @@ const FullChrome = ({
               <TopBar
                 page={page}
                 onBack={actions.onBack}
-                onGoTo={goTo.show}
+                onGoTo={() => {
+                  autoScroll?.onPlayingChange(false);
+                  goTo.show();
+                }}
                 titleRef={goTo.opener}
                 onSearch={actions.onSearch && opening(actions.onSearch)}
                 titleTestID={FULL_CHROME_PART.TITLE}
@@ -261,7 +285,9 @@ const FullChrome = ({
             </VStack>
           </Animated.View>
         )}
-        <View testID={FULL_CHROME_PART.PAGE} style={styles.fill}>
+        <View
+          testID={FULL_CHROME_PART.PAGE}
+          style={[styles.fill, autoScroll && { paddingTop: underStatusBar }]}>
           <BarsArrivingContext value={arrival.meantForBars}>{children(onTap)}</BarsArrivingContext>
         </View>
         {/* One foot stack: the notice stays mounted and slides with the tray.
@@ -285,6 +311,7 @@ const FullChrome = ({
                 {notice}
               </Animated.View>
             ) : null}
+            {!shown && autoScroll?.playing && <EngineAutoScrollControl {...autoScroll} compact />}
             {shown && (
               <Animated.View entering={fadeIn} exiting={fadeOut}>
                 <Tray
@@ -298,6 +325,7 @@ const FullChrome = ({
                   mode={mode}
                   hiding={hiding}
                   openers={actions.trayOpeners}
+                  modeRow={autoScroll && <EngineAutoScrollControl {...autoScroll} />}
                 />
               </Animated.View>
             )}

@@ -5,6 +5,7 @@ import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 
 import EngineReader from "@/components/quran/engine/EngineReader";
+import { AUTO_SCROLL_PART } from "@/components/quran/engine/chrome/EngineAutoScrollControl";
 import { ENGINE_SLIDER } from "@/components/quran/engine/chrome/EnginePageSlider";
 import { BARS_ARRIVAL_MS, FULL_CHROME_PART } from "@/components/quran/engine/chrome/FullChrome";
 import type { ReaderListening } from "@/components/quran/engine/chrome/ReaderListeningSection";
@@ -20,10 +21,12 @@ import {
 } from "@/components/quran/engine/EngineReaderBody";
 import { AppMode, TextSize } from "@/enums/app";
 import {
+  AutoScrollSpeed,
   DownloadStatus,
   MushafVersion,
   QuranTheme,
   ReaderViewMode,
+  ScrollDirection,
   type QuranThemeType,
 } from "@/enums/quran";
 import {
@@ -76,12 +79,55 @@ import {
 } from "@/utils/readerGestures";
 import { BACK_PILL_MS, PLACE_DWELL_MS } from "@/constants/QuranEngine";
 import { PAGE_A11Y_PART, pageA11yId } from "@/utils/pageA11yOrder";
+import { AUTO_SCROLL_AWAKE_TAG } from "@/constants/Quran";
+import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 
 jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers/qvpMock"));
 jest.mock("react-native-safe-area-context", () =>
   jest.requireActual("@/test-helpers/safeAreaMock")
 );
-jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+jest.mock("react-native-reanimated", () => {
+  const mock = jest.requireActual("@/test-helpers/reanimatedMock");
+  const { FlatList } = jest.requireActual("react-native");
+  return { ...mock, __esModule: true, default: { ...mock.default, FlatList } };
+});
+let mockReduceMotion = false;
+const mockAutoScroll = jest.fn();
+const mockJumpTo = jest.fn();
+// The ayah sheet's Go to, as the open sheet holds it.
+let mockSheetGoTo: ((page: number) => void) | null = null;
+jest.mock("@/components/quran/engine/sheet/showPressSheet", () => {
+  const actual = jest.requireActual<
+    typeof import("@/components/quran/engine/sheet/showPressSheet")
+  >("@/components/quran/engine/sheet/showPressSheet");
+  return {
+    showPressSheet: (...args: Parameters<typeof actual.showPressSheet>) => {
+      mockSheetGoTo = args[3].onGoTo;
+      return actual.showPressSheet(...args);
+    },
+  };
+});
+jest.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: () => mockReduceMotion }));
+jest.mock("@/hooks/useAutoScroll", () => {
+  const { useSharedValue } = jest.requireActual("@/test-helpers/reanimatedMock");
+  return {
+    useAutoScroll: (params: { initialOffset: number }) => {
+      mockAutoScroll(params);
+      const liveOffset = useSharedValue(params.initialOffset);
+      return { jumpTo: mockJumpTo, liveOffset, layoutH: useSharedValue(0) };
+    },
+  };
+});
+jest.mock("expo-router", () => ({ useIsFocused: () => true }));
+jest.mock("expo-keep-awake", () => ({
+  activateKeepAwakeAsync: jest.fn(() => Promise.resolve()),
+  deactivateKeepAwake: jest.fn(() => Promise.resolve()),
+}));
+jest.mock("@/components/quran/engine/useContinuousPan", () => {
+  const { usePanGesture } = jest.requireActual("react-native-gesture-handler");
+  const stopPan = jest.fn();
+  return { useContinuousPan: () => ({ gesture: usePanGesture({ enabled: false }), stopPan }) };
+});
 jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
 jest.mock("expo-router", () => ({ useIsFocused: () => true }));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
@@ -220,14 +266,21 @@ const swipe = (id: string) =>
 
 beforeEach(() => {
   resetQvpApi();
+  mockReduceMotion = false;
+  mockAutoScroll.mockClear();
   useQuranReaderStore.setState({
     pageTone: null,
     view: ReaderView.FULL,
+    autoScrollPace: null,
     followLevel: RecitationFollowLevel.VERSE,
     lastRead: null,
     note1405Seen: false,
   });
-  useQuranStore.setState({ readerMode: ReaderViewMode.MADINAH, quranThemeOverride: false });
+  useQuranStore.setState({
+    readerMode: ReaderViewMode.MADINAH,
+    scrollDirection: ScrollDirection.HORIZONTAL,
+    quranThemeOverride: false,
+  });
   mockGoToPage = 121;
   mockScreenReader = false;
   mockState.status = DownloadStatus.IDLE;
@@ -418,6 +471,84 @@ describe("EngineReader", () => {
   };
   const barsShown = () => screen.queryByTestId(FULL_CHROME_PART.TOP_BAR) !== null;
 
+  it.each(Object.values(ReaderView))(
+    "shows the auto-scroll choices only in Continuous in %s",
+    async (view) => {
+      useQuranReaderStore.setState({ view });
+      await openChrome();
+      if (view === ReaderView.FULL) await tapPage();
+      const start = i18n.t("a11y.quran.autoScrollPlay");
+      const pause = i18n.t("a11y.quran.autoScrollPause");
+      expect(screen.queryByRole("button", { name: start })).toBeNull();
+
+      await act(() => useQuranStore.setState({ scrollDirection: ScrollDirection.VERTICAL }));
+      await layOutFrame();
+      if (view === ReaderView.FULL) {
+        jest.mocked(Date.now).mockReturnValue(TAP_SETTLE_MS * 2);
+        await tapPage();
+      }
+      await fireEvent.press(screen.getByRole("button", { name: start }));
+      expect(screen.getByRole("button", { name: pause })).toBeTruthy();
+      expect(mockAutoScroll).toHaveBeenLastCalledWith(expect.objectContaining({ playing: true }));
+      for (const speed of Object.values(AutoScrollSpeed)) {
+        const label = i18n.t("a11y.quran.autoScrollSpeed", {
+          speed: i18n.t(`quran.autoScroll.${speed}`),
+        });
+        await fireEvent.press(screen.getByRole("radio", { name: label }));
+        expect(screen.getByRole("radio", { name: label, selected: true })).toBeTruthy();
+        expect(useQuranReaderStore.getState().autoScrollPace).toBe(speed);
+      }
+
+      await act(() => useQuranStore.setState({ readerMode: ReaderViewMode.TEXT }));
+      expect(screen.queryByRole("button", { name: pause })).toBeNull();
+      expect(screen.queryByRole("button", { name: start })).toBeNull();
+    }
+  );
+
+  // Reduce Motion leaves auto-scroll on, as in the 2.x reader.
+  it("plays auto-scroll with Reduce Motion on", async () => {
+    mockReduceMotion = true;
+    useQuranReaderStore.setState({ view: ReaderView.SIMPLE });
+    useQuranStore.setState({ scrollDirection: ScrollDirection.VERTICAL });
+    mockState.status = DownloadStatus.COMPLETE;
+    await renderLaidOut(chromeReaderAt(7, MushafVersion.V4));
+    const start = screen.getByRole("button", { name: i18n.t("a11y.quran.autoScrollPlay") });
+    expect(start).toBeEnabled();
+
+    await fireEvent.press(start);
+    expect(mockAutoScroll).toHaveBeenLastCalledWith(expect.objectContaining({ playing: true }));
+    mockReduceMotion = false;
+  });
+
+  it("keeps the screen awake while auto-scroll plays", async () => {
+    useQuranReaderStore.setState({ view: ReaderView.SIMPLE });
+    useQuranStore.setState({ scrollDirection: ScrollDirection.VERTICAL });
+    mockState.status = DownloadStatus.COMPLETE;
+    jest.mocked(activateKeepAwakeAsync).mockClear();
+    jest.mocked(deactivateKeepAwake).mockClear();
+    await renderLaidOut(chromeReaderAt(7, MushafVersion.V4));
+    expect(activateKeepAwakeAsync).not.toHaveBeenCalled();
+
+    await fireEvent.press(
+      screen.getByRole("button", { name: i18n.t("a11y.quran.autoScrollPlay") })
+    );
+    expect(activateKeepAwakeAsync).toHaveBeenCalledWith(AUTO_SCROLL_AWAKE_TAG);
+    await fireEvent.press(
+      screen.getByRole("button", { name: i18n.t("a11y.quran.autoScrollPause") })
+    );
+    expect(deactivateKeepAwake).toHaveBeenCalledWith(AUTO_SCROLL_AWAKE_TAG);
+  });
+
+  it("groups the reading speeds as one choice", async () => {
+    useQuranReaderStore.setState({ view: ReaderView.SIMPLE });
+    useQuranStore.setState({ scrollDirection: ScrollDirection.VERTICAL });
+    mockState.status = DownloadStatus.COMPLETE;
+    await renderLaidOut(chromeReaderAt(7, MushafVersion.V4));
+    const group = screen.getByTestId(AUTO_SCROLL_PART.SPEEDS);
+    expect(group).toHaveProp("accessibilityRole", "radiogroup");
+    expect(group).toHaveProp("accessibilityLabel", i18n.t("quran.autoScroll.title"));
+    expect(within(group).getAllByRole("radio")).toHaveLength(3);
+  });
   // A double tap's two touches; the engine fits the page on its own. The
   // second goes down `gapMs` after the first lift, by stamp and clock alike.
   // Bars the first tap shows are laid out before the second lands.
@@ -513,6 +644,62 @@ describe("EngineReader", () => {
       expect(barsShown()).toBe(true);
     }
   );
+
+  // Continuous takes the page's taps and its margins' through the same guard;
+  // a tap shows the bars and leaves the glide as it was.
+  const GLIDE = { GLIDING: "gliding", PAUSED: "paused" } as const;
+  type Glide = (typeof GLIDE)[keyof typeof GLIDE];
+  describe.each(Object.values(GLIDE))("in Continuous, %s", (glide: Glide) => {
+    const gliding = glide === GLIDE.GLIDING;
+    const SHOW_AT = TAP_SETTLE_MS + 20_000;
+    // Bars down, the glide as named, the clock past any double tap.
+    const openContinuous = async () => {
+      useQuranStore.setState({ scrollDirection: ScrollDirection.VERTICAL });
+      await openChrome();
+      await tapPage();
+      await layOutBars();
+      if (gliding) {
+        await fireEvent.press(
+          screen.getByRole("button", { name: i18n.t("a11y.quran.autoScrollPlay") })
+        );
+      }
+      jest.mocked(Date.now).mockReturnValue(TAP_SETTLE_MS + 10_000);
+      await tapPage();
+      expect(barsShown()).toBe(false);
+      jest.mocked(Date.now).mockReturnValue(SHOW_AT);
+    };
+    const glidesAsBefore = () =>
+      expect(mockAutoScroll).toHaveBeenLastCalledWith(
+        expect.objectContaining({ playing: gliding })
+      );
+
+    it.each(PARTS)("keeps the bars up for a touch begun while they arrive (%s)", async (part) => {
+      await openContinuous();
+      await showBars();
+      expect(barsShown()).toBe(true);
+      const touch = splitTapPagePart(7, part, TOUCH_AT + 23);
+      jest.mocked(Date.now).mockReturnValue(SHOW_AT + 23);
+      await touch.down();
+      await layOutBars();
+      jest.mocked(Date.now).mockReturnValue(SHOW_AT + 123);
+      await touch.lift();
+      expect(barsShown()).toBe(true);
+      glidesAsBefore();
+    });
+
+    it.each(PARTS)("hides the bars on a touch begun after they land (%s)", async (part) => {
+      await openContinuous();
+      await showBars();
+      await layOutBars();
+      const touch = splitTapPagePart(7, part, TOUCH_AT + 198);
+      jest.mocked(Date.now).mockReturnValue(SHOW_AT + 198);
+      await touch.down();
+      jest.mocked(Date.now).mockReturnValue(SHOW_AT + 298);
+      await touch.lift();
+      expect(barsShown()).toBe(false);
+      glidesAsBefore();
+    });
+  });
 
   // A margin's touch goes by RN's stamps too: its tap gesture carries none.
   describe.each([PAGE_TAP_PART.HEAD, PAGE_TAP_PART.FOOT])("a second touch on the %s", (part) => {
@@ -678,6 +865,105 @@ describe("EngineReader", () => {
     await userEvent.press(screen.getByRole("button", back));
     expect(onPageChange).toHaveBeenLastCalledWith(7);
     expect(screen.queryByRole("button", back)).toBeNull();
+  });
+
+  // A glide moves the pages, so Hide ayahs is offered on still pages only.
+  it("offers no Hide ayahs in Continuous", async () => {
+    useQuranStore.setState({ scrollDirection: ScrollDirection.VERTICAL });
+    await openChrome();
+    await tapPage();
+    const tray = within(screen.getByTestId(TRAY_PART.FRAME));
+    expect(tray.getByTestId(AUTO_SCROLL_PART.SPEEDS)).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: i18n.t("quran.hideAyahs.title") })).toBeNull();
+  });
+
+  it("keeps the slider in Continuous, landing a release at its page's top", async () => {
+    useQuranStore.setState({ scrollDirection: ScrollDirection.VERTICAL });
+    await openChrome();
+    await tapPage();
+    const tray = within(screen.getByTestId(TRAY_PART.FRAME));
+    expect(tray.getByTestId(AUTO_SCROLL_PART.SPEEDS)).toBeOnTheScreen();
+    expect(tray.getByTestId(ENGINE_SLIDER.TRACK)).toBeOnTheScreen();
+
+    await fireEvent(screen.getByTestId(ENGINE_SLIDER.TRACK), "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width: 619, height: 44 } },
+    });
+    mockJumpTo.mockClear();
+    await act(() =>
+      fireGestureHandler(getByGestureTestId(ENGINE_SLIDER.PAN), [
+        { state: State.BEGAN, x: 300, y: 20 },
+        { state: State.ACTIVE, x: 300, y: 20 },
+        { state: State.ACTIVE, x: 260, y: 20 },
+        { state: State.END, x: 260, y: 20 },
+      ])
+    );
+    expect(onPageChange).toHaveBeenLastCalledWith(47);
+    await screen.rerender(chromeReaderAt(47, MushafVersion.V4));
+    // The list opened on page 7, so its first offset is six slots.
+    const slot = mockAutoScroll.mock.calls[0][0].initialOffset / 6;
+    expect(mockJumpTo).toHaveBeenLastCalledWith(46 * slot);
+    expect(
+      screen.getByRole("button", { name: i18n.t("quran.goto.back", { page: "7" }) })
+    ).toBeOnTheScreen();
+  });
+
+  it("pauses the glide for a slider jump, landing at its page's top", async () => {
+    useQuranStore.setState({ scrollDirection: ScrollDirection.VERTICAL });
+    await openChrome();
+    await tapPage();
+    await fireEvent.press(
+      screen.getByRole("button", { name: i18n.t("a11y.quran.autoScrollPlay") })
+    );
+    expect(mockAutoScroll).toHaveBeenLastCalledWith(expect.objectContaining({ playing: true }));
+
+    await fireEvent(screen.getByTestId(ENGINE_SLIDER.TRACK), "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width: 619, height: 44 } },
+    });
+    mockJumpTo.mockClear();
+    await act(() =>
+      fireGestureHandler(getByGestureTestId(ENGINE_SLIDER.PAN), [
+        { state: State.BEGAN, x: 300, y: 20 },
+        { state: State.ACTIVE, x: 300, y: 20 },
+        { state: State.ACTIVE, x: 260, y: 20 },
+        { state: State.END, x: 260, y: 20 },
+      ])
+    );
+    await screen.rerender(chromeReaderAt(47, MushafVersion.V4));
+
+    expect(mockAutoScroll).toHaveBeenLastCalledWith(expect.objectContaining({ playing: false }));
+    const slot = mockAutoScroll.mock.calls[0][0].initialOffset / 6;
+    expect(mockJumpTo).toHaveBeenLastCalledWith(46 * slot);
+  });
+
+  it("lands Go to the page in view at its top in Continuous", async () => {
+    useQuranStore.setState({ scrollDirection: ScrollDirection.VERTICAL });
+    await openChrome();
+    await tapPage();
+    mockJumpTo.mockClear();
+    mockGoToPage = 7;
+    await pickInGoTo();
+    const slot = mockAutoScroll.mock.calls[0][0].initialOffset / 6;
+    expect(mockJumpTo).toHaveBeenLastCalledWith(6 * slot);
+  });
+
+  it("lands the ayah sheet's Go to the page in view at its top in Continuous", async () => {
+    useQuranStore.setState({ scrollDirection: ScrollDirection.VERTICAL });
+    await openChrome();
+    qvpApi.hitTestView.mockResolvedValue(engineHit({ isExact: false }));
+    await longPressPage(7);
+    expect(
+      await screen.findByRole("button", { name: i18n.t("quran.listen.playAyah") })
+    ).toBeOnTheScreen();
+    mockJumpTo.mockClear();
+    await act(async () => mockSheetGoTo?.(7));
+    const slot = mockAutoScroll.mock.calls[0][0].initialOffset / 6;
+    expect(mockJumpTo).toHaveBeenLastCalledWith(6 * slot);
+  });
+
+  it("caps the glide's frame for the engine reader only", async () => {
+    useQuranStore.setState({ scrollDirection: ScrollDirection.VERTICAL });
+    await openChrome();
+    expect(mockAutoScroll).toHaveBeenLastCalledWith(expect.objectContaining({ capFrames: true }));
   });
 
   // Slides the thumb from page 7 by `pages` with one point per page, and lifts.

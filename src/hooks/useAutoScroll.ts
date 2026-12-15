@@ -29,18 +29,34 @@ type Params = {
   // glide starts from the page you're on rather than dragging back to the top.
   // Omit when item heights are unknown (variable-height text reader).
   initialOffset?: number;
+  // The end of a fixed-height list, available before its first scroll event.
+  endOffset?: number;
   onReachEnd: () => void;
+  /** Caps one frame's move after a stall; only the engine reader asks. */
+  capFrames?: boolean;
+};
+
+// One frame's time, and the most one frame may move the glide after a stall.
+export const GLIDE_FRAME_MS = { FIRST: 16, MAX: 64 } as const;
+
+/** Seconds the glide moves for: the time since the last frame, capped if asked. */
+export const glideSeconds = (sincePrevious: number | null | undefined, cap = false): number => {
+  "worklet";
+  const ms = sincePrevious ?? GLIDE_FRAME_MS.FIRST;
+  return (cap ? Math.min(ms, GLIDE_FRAME_MS.MAX) : ms) / 1000;
 };
 
 export const useAutoScroll = <ItemT>({
   playing,
   pxPerSec,
   initialOffset = 0,
+  endOffset,
   onReachEnd,
+  capFrames = false,
 }: Params) => {
   const animatedRef = useAnimatedRef<Animated.FlatList<ItemT>>();
   const target = useSharedValue(0);
-  const liveOffset = useSharedValue(0);
+  const liveOffset = useSharedValue(endOffset === undefined ? 0 : initialOffset);
   const contentH = useSharedValue(0);
   const layoutH = useSharedValue(0);
   const speed = useSharedValue(pxPerSec);
@@ -84,12 +100,12 @@ export const useAutoScroll = <ItemT>({
       target.set(liveOffset.get());
       return;
     }
-    const dt = (f.timeSincePreviousFrame ?? 16) / 1000;
+    const dt = glideSeconds(f.timeSincePreviousFrame, capFrames);
     // Park at the read-along ceiling (0 while follow drives); resumes when lifted.
     const next = Math.min(target.get() + speed.get() * dt, maxOffset.get());
     // Clamp/stop only once we actually know the scrollable extent; until then
     // (before the first scroll event) just keep gliding so play can start.
-    const max = contentH.get() - layoutH.get();
+    const max = endOffset ?? contentH.get() - layoutH.get();
     if (max > 0 && next >= max) {
       target.set(max);
       scrollTo(animatedRef, 0, max, false);
@@ -109,11 +125,12 @@ export const useAutoScroll = <ItemT>({
       scheduleOnUI(() => {
         // A just-mounted list reports liveOffset 0 before its first scroll event;
         // fall back to the current page's offset so the glide doesn't start at the top.
-        target.set(liveOffset.get() === 0 && initialOffset > 0 ? initialOffset : liveOffset.get());
+        const unread = endOffset === undefined && liveOffset.get() === 0;
+        target.set(unread && initialOffset > 0 ? initialOffset : liveOffset.get());
       });
     }
     frame.setActive(playing);
-  }, [playing, frame, target, liveOffset, initialOffset]);
+  }, [playing, frame, target, liveOffset, initialOffset, endOffset]);
 
   // Jump the list AND the glide to an absolute offset. External navigation (search,
   // sync-to-recited) must move `target` too, or the frame loop drags the view back.
@@ -121,10 +138,11 @@ export const useAutoScroll = <ItemT>({
     (offset: number) => {
       scheduleOnUI(() => {
         target.set(offset);
+        if (endOffset !== undefined) liveOffset.set(offset);
         scrollTo(animatedRef, 0, offset, false);
       });
     },
-    [animatedRef, target]
+    [animatedRef, target, endOffset, liveOffset]
   );
 
   // Re-seed the glide from the list's real position — for index-based jumps whose
@@ -143,6 +161,7 @@ export const useAutoScroll = <ItemT>({
     animatedRef,
     scrollHandler,
     liveOffset,
+    interacting,
     layoutH,
     maxOffset,
     glideTarget: target,

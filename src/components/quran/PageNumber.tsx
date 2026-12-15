@@ -32,6 +32,7 @@ interface PageNumberProps {
   clearance?: number | null;
   // Drawn inside another surface, such as the Hide ayahs pill: no footer room.
   bare?: boolean;
+  bottomInset?: number;
 }
 
 // Height of the footer cartouche; the digits sit centered inside its open panel.
@@ -78,9 +79,11 @@ const PageNumber = ({
   side,
   clearance,
   bare = false,
+  bottomInset,
 }: PageNumberProps) => {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
+  const footRoom = bottomInset ?? insets.bottom;
   const themeColors = QURAN_THEME_COLORS[quranTheme];
 
   const { styleId: holderStyle, meta: holderMeta } = usePageHolderArt(version);
@@ -104,7 +107,7 @@ const PageNumber = ({
   // Spread leaves carry the plaque in their outer margin, as a printed mushaf
   // does; a single page keeps it on one side so it doesn't hop as pages turn.
   const hizbEdge = side === "left" || side === "right" ? side : "right";
-  const hizbDrop = Math.min(insets.bottom, HIZB_MAX_DROP);
+  const hizbDrop = Math.min(footRoom, HIZB_MAX_DROP);
   const hizbInset = HIZB_EDGE_INSET + hizbDrop;
   const hizbTop =
     clearance == null
@@ -130,13 +133,13 @@ const PageNumber = ({
       paddingTop={bare ? 0 : FOOTER_PAD_TOP}
       // direction ltr pins the plaque's physical side under RTL locales, where
       // RN otherwise resolves left/right against the writing direction.
-      style={{ paddingBottom: bare ? 0 : insets.bottom, direction: "ltr" }}>
+      style={{ paddingBottom: bare ? 0 : footRoom, direction: "ltr" }}>
       {rub != null ? (
         <View
           pointerEvents="none"
           style={{
             position: "absolute",
-            bottom: insets.bottom - hizbDrop,
+            bottom: footRoom - hizbDrop,
             ...(hizbEdge === "right" ? { right: hizbInset } : { left: hizbInset }),
           }}>
           <HizbPageMarker

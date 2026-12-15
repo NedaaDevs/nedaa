@@ -156,6 +156,8 @@ type TrayProps = {
   /** Hide ayahs is on. */
   hiding?: boolean;
   openers?: TrayOpeners;
+  /** A reading mode's controls, above the slider. */
+  modeRow?: ReactNode;
 };
 
 /** The floating tray: the player row, the slider or a mode, then the actions. */
@@ -170,6 +172,7 @@ const Tray = ({
   mode,
   hiding = false,
   openers,
+  modeRow,
 }: TrayProps) => {
   // A drag cut off by the tray leaving never ends, so leaving ends the hold.
   useEffect(() => () => onSlidingChange(false), [onSlidingChange]);
@@ -177,7 +180,8 @@ const Tray = ({
   return (
     <Material material={MATERIAL.BAR} radius="$card" ring testID={TRAY_PART.FRAME}>
       <VStack gap="$inline" paddingHorizontal="$group" paddingVertical="$inline">
-        {player}
+        {/* A mode's row takes the player row's place while no player shows. */}
+        {modeRow && !playerShows ? modeRow : player}
         {mode ?? (
           <View testID={TRAY_PART.SLIDER}>
             <EnginePageSlider

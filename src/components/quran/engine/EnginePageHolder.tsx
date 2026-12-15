@@ -36,6 +36,7 @@ type EnginePageHolderProps = {
   side: PageSide;
   // Hears the last line's lowest ink in view px after each read.
   onLowestInk?: (lowestInk: number | null) => void;
+  bottomInset?: number;
 };
 
 // The page-number cartouche and hizb plaque under an engine page. The
@@ -51,6 +52,7 @@ const EnginePageHolder = ({
   quranTheme,
   side,
   onLowestInk,
+  bottomInset,
 }: EnginePageHolderProps) => {
   const [facts, setFacts] = useState<PageFacts>({ rub: null, lowestInk: null });
   const read = useEffectEvent((next: PageFacts) => {
@@ -83,6 +85,7 @@ const EnginePageHolder = ({
       rub={facts.rub}
       side={side}
       clearance={clearance}
+      bottomInset={bottomInset}
     />
   );
 };
