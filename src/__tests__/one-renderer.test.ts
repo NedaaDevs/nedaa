@@ -154,6 +154,19 @@ const ONE_RENDERER: readonly Rule[] = [
       text: "<Text>{juzNameLigature(juz)}</Text>",
     },
   },
+  // Every page that shows a bookmark's ribbon tab draws it alike.
+  {
+    concept: "a bookmark's ribbon tab on a page",
+    shows: /\bbookmarkTab(Place|Path)\(|<BookmarkRibbonTab\b/,
+    within: /\.tsx$/,
+    drawsWith: /<BookmarkRibbonTab\b/,
+    home: "components/quran/BookmarkRibbonTab.tsx",
+    never: /\bbookmarkTabPath\(/,
+    fails: {
+      path: "components/quran/engine/Fixture.tsx",
+      text: "<Path d={bookmarkTabPath(bookmarkTabPlace(at))} />",
+    },
+  },
   // The first-open card and the settings row show the engine page size alike.
   {
     concept: "the engine page size",

@@ -4,10 +4,13 @@
 import { forwardRef, useEffect, useImperativeHandle, type ForwardedRef } from "react";
 import { View } from "react-native";
 
+const IDENTITY_FIT = { fitScale: 1, fitX: 0, fitY: 0 };
+
 export const qvpApi = {
   divisions: jest.fn(async (): Promise<unknown[]> => []),
   lines: jest.fn(async (): Promise<unknown[]> => []),
-  wordBoundsView: jest.fn(async (): Promise<unknown> => null),
+  wordBoundsView: jest.fn(async (_word?: number): Promise<unknown> => null),
+  ayahMarksView: jest.fn(async (): Promise<unknown[]> => []),
   // Called with the page the view shows, so a suite can vary it per page.
   layoutLineSpacingToFill: jest.fn(async (_page?: number) => 1),
   decorations: jest.fn(async (): Promise<unknown[]> => []),
@@ -17,12 +20,15 @@ export const qvpApi = {
   // The letter layer the engine took; false is a refused or absent layer.
   hasLetters: jest.fn(async () => true),
   attachLetters: jest.fn(async (_uri: string) => true),
+  // The fit that takes engine px to view units; none until a page lays out.
+  currentLayout: jest.fn(async (): Promise<unknown> => IDENTITY_FIT),
 };
 
 export const resetQvpApi = (): void => {
   qvpApi.divisions.mockReset().mockResolvedValue([]);
   qvpApi.lines.mockReset().mockResolvedValue([]);
   qvpApi.wordBoundsView.mockReset().mockResolvedValue(null);
+  qvpApi.ayahMarksView.mockReset().mockResolvedValue([]);
   qvpApi.layoutLineSpacingToFill.mockReset().mockResolvedValue(1);
   qvpApi.decorations.mockReset().mockResolvedValue([]);
   qvpApi.hitTestView.mockReset().mockResolvedValue(null);
@@ -30,6 +36,7 @@ export const resetQvpApi = (): void => {
   qvpApi.words.mockReset().mockResolvedValue([]);
   qvpApi.hasLetters.mockReset().mockResolvedValue(true);
   qvpApi.attachLetters.mockReset().mockResolvedValue(true);
+  qvpApi.currentLayout.mockReset().mockResolvedValue(IDENTITY_FIT);
 };
 
 type MockViewProps = {

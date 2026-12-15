@@ -1,0 +1,305 @@
+import { act, configure, renderHook, screen, waitFor, within } from "@testing-library/react-native";
+import type { Dress } from "@quran.ws/qvp-react-native";
+import { Animated, PixelRatio, Platform, StyleSheet } from "react-native";
+
+import { BOOKMARK_RIBBON_TAB } from "@/components/quran/BookmarkRibbonTab";
+import {
+  ENGINE_BOOKMARK_LAYER,
+  ENGINE_BOOKMARK_WASH,
+  ENGINE_MARK_LINE,
+} from "@/components/quran/engine/EngineBookmarkMarks";
+import EnginePage, { ENGINE_PAGE_READER } from "@/components/quran/engine/EnginePage";
+import { usePageBookmarks } from "@/components/quran/engine/usePageBookmarks";
+import { BookmarkColor, MushafVersion } from "@/enums/quran";
+import { EngineScheme, PageTone } from "@/enums/quranReader";
+import * as engineAtlas from "@/services/quran-engine/engineAtlas";
+import { useEngineDevAids } from "@/stores/engineDevAids";
+import { useBookmarkStore } from "@/stores/quranBookmarks";
+import { qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
+import { renderWithTheme } from "@/test-helpers/theme";
+import { engineThemeFor } from "@/utils/engineTheme";
+
+jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers/qvpMock"));
+jest.mock("@/services/quran-engine/engineAtlas", () =>
+  jest.requireActual("@/test-helpers/engineAtlasMock")
+);
+jest.mock("@/components/quran/PageNumber", () => ({ __esModule: true, default: () => null }));
+jest.mock(
+  "expo-sqlite/kv-store",
+  () => jest.requireActual("@/test-helpers/memoryKvStore").memoryKvStoreModule
+);
+let mockStill = false;
+jest.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: () => mockStill }));
+let mockData = { dataVersion: null as string | null };
+const mockListeners = new Set<() => void>();
+jest.mock("@/services/quran-engine/engineData", () => ({
+  EngineData: {
+    lettersUri: () => undefined,
+    hasTajweed: () => false,
+    snapshot: () => mockData,
+    subscribe: (listener: () => void) => {
+      mockListeners.add(listener);
+      return () => mockListeners.delete(listener);
+    },
+    tajweedEntries: () => [],
+  },
+}));
+
+// The marks layer is hidden from screen readers; the queries still reach it.
+configure({ defaultIncludeHiddenElements: true });
+
+const look = { tone: PageTone.NEDAA, scheme: EngineScheme.LIGHT };
+const WIDTH = 430;
+
+// Page 50 holds 3:1 to 3:9 and page 51 holds 3:10 to 3:15 in the fixture atlas.
+const enginePage = (page: number, dress: Dress | null = null) => (
+  <EnginePage
+    key={page}
+    page={page}
+    pageUri={`file:///doc/quran/engine/v0.7.0/0${page}.qvp`}
+    wordsUri={`file:///doc/quran/engine/v0.7.0/0${page}.words.json`}
+    colors={engineThemeFor(look)}
+    dress={dress}
+    version={MushafVersion.V4}
+    scheme={look.scheme}
+    tone={look.tone}
+    box={{ w: WIDTH, h: 766 }}
+    fill={{ fillHeight: true }}
+    side="single"
+  />
+);
+
+const mark = (surah: number, ayah: number, cy: number) => ({
+  decoration: 0,
+  surah,
+  ayah,
+  line: 1,
+  cx: 40,
+  cy,
+  r: 10,
+  ornamentPath: 0,
+  numeralPath: 1,
+});
+
+// The engine's fit: marks arrive in engine px, word bounds in view units.
+const FIT = { fitScale: 0.9, fitX: 12, fitY: 4 };
+const viewY = (px: number) => FIT.fitY + FIT.fitScale * px;
+
+// The column's right edge, in view units.
+let columnEdge = 400;
+
+beforeEach(() => {
+  resetQvpApi();
+  columnEdge = 400;
+  qvpApi.ayahMarksView.mockResolvedValue([mark(3, 5, 200), mark(3, 6, 260), mark(3, 12, 120)]);
+  qvpApi.currentLayout.mockResolvedValue(FIT);
+  qvpApi.lines.mockResolvedValue([{ index: 0, isHeader: false, firstWord: 0, nWords: 3 }]);
+  qvpApi.wordBoundsView.mockImplementation(async () => ({
+    x0: 10,
+    y0: 0,
+    x1: columnEdge,
+    y1: 20,
+  }));
+  useBookmarkStore.setState({ bookmarks: [] });
+  useEngineDevAids.setState({ markLines: false });
+  mockStill = false;
+  mockData = { dataVersion: null };
+});
+
+const reader = (page: number) => screen.getAllByTestId(ENGINE_PAGE_READER)[page];
+
+describe("EnginePage bookmarks", () => {
+  it("marks a bookmarked ayah with a wash in its medallion and a tab at its line", async () => {
+    useBookmarkStore.getState().setBookmark(3, 5, 50, BookmarkColor.GARNET);
+    await renderWithTheme(enginePage(50));
+
+    const tab = await screen.findByTestId(BOOKMARK_RIBBON_TAB);
+    const at = StyleSheet.flatten(tab.props.style);
+    expect(at.left).toBeGreaterThan(columnEdge);
+    expect(Number(at.top) + tab.props.height / 2).toBeCloseTo(viewY(200));
+    const wash = StyleSheet.flatten(screen.getByTestId(ENGINE_BOOKMARK_WASH).props.style);
+    expect(wash.top).toBeCloseTo(viewY(200) - 9 * 0.86);
+    expect(wash.left).toBeCloseTo(FIT.fitX + FIT.fitScale * 40 - 9 * 0.86);
+    expect(wash).toMatchObject({ backgroundColor: "#9E3B4E3d" });
+    expect(wash.mixBlendMode).toBeUndefined();
+    expect(reader(0).props.accessibilityLabel).toContain("Bookmark on ayah 5");
+  });
+
+  it("takes Android's engine px to dp", async () => {
+    jest.replaceProperty(Platform, "OS", "android");
+    jest.spyOn(PixelRatio, "get").mockReturnValue(2.625);
+    useBookmarkStore.getState().setBookmark(3, 5, 50, BookmarkColor.GARNET);
+    await renderWithTheme(enginePage(50));
+
+    const tab = await screen.findByTestId(BOOKMARK_RIBBON_TAB);
+    const at = StyleSheet.flatten(tab.props.style);
+    expect(Number(at.top) + tab.props.height / 2).toBeCloseTo(viewY(200) / 2.625);
+    jest.restoreAllMocks();
+  });
+
+  it("names the page's bookmarked ayahs in reading order in one sentence", async () => {
+    useBookmarkStore.getState().setBookmark(3, 9, 50, BookmarkColor.PINE);
+    useBookmarkStore.getState().setBookmark(3, 5, 50, BookmarkColor.GARNET);
+    await renderWithTheme(enginePage(50));
+    await screen.findAllByTestId(BOOKMARK_RIBBON_TAB);
+    expect(reader(0).props.accessibilityLabel).toMatch(/\. Bookmarks on ayahs 5 and 9$/);
+  });
+
+  it("reads the marks again when the dress changes", async () => {
+    useBookmarkStore.getState().setBookmark(3, 5, 50, BookmarkColor.GARNET);
+    const { rerender } = await renderWithTheme(enginePage(50));
+    await screen.findByTestId(BOOKMARK_RIBBON_TAB);
+    const reads = qvpApi.ayahMarksView.mock.calls.length;
+
+    await rerender(enginePage(50, { ornaments: 0, ayahMarkScale: 1.2 }));
+    await waitFor(() => expect(qvpApi.ayahMarksView.mock.calls.length).toBeGreaterThan(reads));
+  });
+
+  it("leaves a page with no bookmark bare", async () => {
+    useBookmarkStore.getState().setBookmark(3, 5, 50, BookmarkColor.GARNET);
+    await renderWithTheme(enginePage(51));
+
+    await waitFor(() => expect(qvpApi.divisions).toHaveBeenCalled());
+    expect(screen.queryByTestId(BOOKMARK_RIBBON_TAB)).toBeNull();
+    expect(qvpApi.ayahMarksView).not.toHaveBeenCalled();
+    expect(reader(0).props.accessibilityLabel).not.toContain("Bookmark");
+  });
+
+  it("shows each page of a spread its own bookmarks", async () => {
+    useBookmarkStore.getState().setBookmark(3, 5, 50, BookmarkColor.GARNET);
+    await renderWithTheme(
+      <>
+        {enginePage(50)}
+        {enginePage(51)}
+      </>
+    );
+
+    await waitFor(() => expect(screen.getAllByTestId(BOOKMARK_RIBBON_TAB)).toHaveLength(1));
+    expect(within(reader(0)).getByTestId(BOOKMARK_RIBBON_TAB)).toBeTruthy();
+    expect(within(reader(1)).queryByTestId(BOOKMARK_RIBBON_TAB)).toBeNull();
+
+    await act(async () => useBookmarkStore.getState().setBookmark(3, 12, 51, BookmarkColor.PINE));
+    await waitFor(() => expect(within(reader(1)).getByTestId(BOOKMARK_RIBBON_TAB)).toBeTruthy());
+    expect(within(reader(0)).getAllByTestId(BOOKMARK_RIBBON_TAB)).toHaveLength(1);
+  });
+
+  it("fades the marks out while zoomed and back in place at zoom 1", async () => {
+    const timing = jest.spyOn(Animated, "timing");
+    useBookmarkStore.getState().setBookmark(3, 5, 50, BookmarkColor.GARNET);
+    await renderWithTheme(enginePage(50));
+    const at = StyleSheet.flatten((await screen.findByTestId(BOOKMARK_RIBBON_TAB)).props.style);
+    const view = screen.getByTestId("qvp-page-view");
+    const lastFade = () => timing.mock.calls[timing.mock.calls.length - 1][1];
+
+    await act(async () => view.props.onZoomChanged({ mode: "stepped", step: 1, zoom: 2 }));
+    expect(lastFade()).toEqual(expect.objectContaining({ toValue: 0, useNativeDriver: true }));
+    expect(lastFade().duration).toBeGreaterThan(0);
+    expect(screen.getByTestId(BOOKMARK_RIBBON_TAB)).toBeTruthy();
+
+    await act(async () => view.props.onZoomChanged({ mode: "stepped", step: 0, zoom: 1 }));
+    expect(lastFade()).toEqual(expect.objectContaining({ toValue: 1 }));
+    expect(StyleSheet.flatten(screen.getByTestId(BOOKMARK_RIBBON_TAB).props.style)).toEqual(at);
+    timing.mockRestore();
+  });
+
+  it("keeps the marks at a zoom that settles a hair off 1", async () => {
+    const timing = jest.spyOn(Animated, "timing");
+    useBookmarkStore.getState().setBookmark(3, 5, 50, BookmarkColor.GARNET);
+    await renderWithTheme(enginePage(50));
+    await screen.findByTestId(BOOKMARK_RIBBON_TAB);
+    const view = screen.getByTestId("qvp-page-view");
+
+    await act(async () => view.props.onZoomChanged({ mode: "stepped", step: 0, zoom: 1.004 }));
+    expect(timing.mock.calls.some(([, c]) => c.toValue === 0)).toBe(false);
+    timing.mockRestore();
+  });
+
+  it("switches the marks without a fade under Reduce Motion", async () => {
+    mockStill = true;
+    const timing = jest.spyOn(Animated, "timing");
+    useBookmarkStore.getState().setBookmark(3, 5, 50, BookmarkColor.GARNET);
+    await renderWithTheme(enginePage(50));
+    await screen.findByTestId(BOOKMARK_RIBBON_TAB);
+    const view = screen.getByTestId("qvp-page-view");
+
+    await act(async () => view.props.onZoomChanged({ mode: "stepped", step: 1, zoom: 2 }));
+    expect(timing.mock.calls[timing.mock.calls.length - 1][1]).toEqual(
+      expect.objectContaining({ toValue: 0, duration: 0 })
+    );
+    timing.mockRestore();
+  });
+
+  it("keeps the wash and drops the tab where the margin is too narrow", async () => {
+    columnEdge = WIDTH - 2;
+    useBookmarkStore.getState().setBookmark(3, 5, 50, BookmarkColor.GARNET);
+    await renderWithTheme(enginePage(50));
+
+    expect(await screen.findByTestId(ENGINE_BOOKMARK_WASH)).toBeTruthy();
+    expect(screen.queryByTestId(BOOKMARK_RIBBON_TAB)).toBeNull();
+  });
+
+  it("does not take the page's touches", async () => {
+    useBookmarkStore.getState().setBookmark(3, 5, 50, BookmarkColor.GARNET);
+    await renderWithTheme(enginePage(50));
+    await screen.findByTestId(BOOKMARK_RIBBON_TAB);
+    expect(screen.getByTestId(ENGINE_BOOKMARK_LAYER)).toHaveProp("pointerEvents", "none");
+  });
+
+  it("hides the marks from screen readers", async () => {
+    useBookmarkStore.getState().setBookmark(3, 5, 50, BookmarkColor.GARNET);
+    await renderWithTheme(enginePage(50));
+    await screen.findByTestId(BOOKMARK_RIBBON_TAB);
+    const layer = screen.getByTestId(ENGINE_BOOKMARK_LAYER);
+    expect(layer).toHaveProp("accessibilityElementsHidden", true);
+    expect(layer).toHaveProp("importantForAccessibility", "no-hide-descendants");
+  });
+
+  it("draws a line at every mark when the developer aid is on", async () => {
+    useEngineDevAids.setState({ markLines: true });
+    await renderWithTheme(enginePage(50));
+    await waitFor(() => expect(screen.getAllByTestId(ENGINE_MARK_LINE)).toHaveLength(3));
+    expect(screen.getAllByTestId(ENGINE_MARK_LINE)[0]).toHaveStyle({ top: viewY(200) - 0.5 });
+  });
+});
+
+describe("usePageBookmarks", () => {
+  it("renders a page again only when one of its own bookmarks changes", async () => {
+    let renders = 0;
+    const { result } = await renderHook(() => {
+      renders += 1;
+      return usePageBookmarks(50);
+    });
+    expect(result.current).toEqual([]);
+    const before = renders;
+
+    await act(async () => useBookmarkStore.getState().setBookmark(3, 12, 51, BookmarkColor.PINE));
+    expect(renders).toBe(before);
+
+    await act(async () => useBookmarkStore.getState().setBookmark(3, 5, 50, BookmarkColor.GARNET));
+    expect(renders).toBe(before + 1);
+    expect(result.current.map((b) => b.ayah)).toEqual([5]);
+
+    await act(async () => useBookmarkStore.getState().removeBookmark(3, 5));
+    expect(result.current).toEqual([]);
+  });
+});
+
+describe("usePageBookmarks with the atlas late", () => {
+  it("places a bookmark again once the installed data brings the atlas", async () => {
+    const index = engineAtlas.getEnginePageIndex();
+    const atlas = jest.spyOn(engineAtlas, "getEnginePageIndex");
+    atlas.mockReturnValue(null);
+    // Saved on the old reader's page; the engine puts 3:5 on 50.
+    useBookmarkStore.getState().setBookmark(3, 5, 49, BookmarkColor.GARNET);
+    const { result } = await renderHook(() => usePageBookmarks(50));
+    expect(result.current).toEqual([]);
+
+    atlas.mockReturnValue(index);
+    await act(async () => {
+      mockData = { dataVersion: "v0.7.0" };
+      mockListeners.forEach((l) => l());
+    });
+    expect(result.current.map((b) => b.ayah)).toEqual([5]);
+    atlas.mockRestore();
+  });
+});

@@ -7,6 +7,7 @@ import { Switch } from "@/components/ui/switch";
 import type { QuranChromeColors } from "@/hooks/useQuranChromeColors";
 import { useEngineData } from "@/hooks/useEngineData";
 import { enginePageSizeOf, useEnginePageSizeOffered } from "@/hooks/useEnginePageSize";
+import { useEngineDevAids } from "@/stores/engineDevAids";
 import { useQuranReaderStore } from "@/stores/quranReader";
 
 const EngineDataRow = () => {
@@ -23,6 +24,22 @@ const EngineDataRow = () => {
       pause={data.pause}
       remove={data.remove}
     />
+  );
+};
+
+// A line at each ayah mark's centre, to check the page's overlays line up.
+const MarkLinesRow = ({ chrome }: { chrome: QuranChromeColors }) => {
+  const { t } = useTranslation();
+  const on = useEngineDevAids((state) => state.markLines);
+  const setOn = useEngineDevAids((state) => state.setMarkLines);
+  return (
+    <SettingRow label={t("quran.engine.devMarkLines")} chrome={chrome}>
+      <Switch
+        value={on}
+        onValueChange={setOn}
+        accessibilityLabel={t("quran.engine.devMarkLines")}
+      />
+    </SettingRow>
   );
 };
 
@@ -67,6 +84,7 @@ const EngineDevSection = ({
       </SettingRow>
       {enabled ? <PageSizeRow chrome={chrome} /> : null}
       {enabled ? <EngineDataRow /> : null}
+      {enabled ? <MarkLinesRow chrome={chrome} /> : null}
     </Section>
   );
 };
