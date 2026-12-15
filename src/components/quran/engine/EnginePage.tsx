@@ -11,6 +11,7 @@ import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 
 import { VStack } from "@/components/ui/vstack";
+import EngineBookmarkMarks from "@/components/quran/engine/EngineBookmarkMarks";
 import EnginePageRunningHead from "@/components/quran/engine/EnginePageRunningHead";
 import EnginePageHolder from "@/components/quran/engine/EnginePageHolder";
 import EnginePageMarginTap, {
@@ -19,6 +20,7 @@ import EnginePageMarginTap, {
 import type { PagePress } from "@/components/quran/engine/sheet/pagePress";
 import { useAyahPress } from "@/components/quran/engine/sheet/useAyahPress";
 import { useEngineTajweed } from "@/components/quran/engine/useEngineTajweed";
+import { pageBookmarksLabel, usePageBookmarks } from "@/components/quran/engine/usePageBookmarks";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import type { MushafVersion, QuranThemeType } from "@/enums/quran";
 import type { EngineScheme, PageSide, PageTone } from "@/enums/quranReader";
@@ -28,6 +30,7 @@ import { getEnginePageIndex, surahForPage } from "@/services/quran-engine/engine
 import { type EngineFill, type EnginePageBox } from "@/utils/enginePageBox";
 import { AppLogger } from "@/utils/appLogger";
 import { legacyThemeFor, type EngineThemeColors } from "@/utils/engineTheme";
+import { isZoomedIn } from "@/utils/engineZoom";
 import { juzForPage } from "@/utils/juz";
 import { recitationBand } from "@/utils/recitationFollow";
 import { localizedSurahName } from "@/utils/surahName";
@@ -68,9 +71,6 @@ type EnginePageProps = {
 
 export const ENGINE_PAGE_WINDOW = "engine-page-window";
 export const ENGINE_PAGE_READER = "engine-page-reader";
-
-// The engine's zoom of a page at its own size.
-const UNZOOMED = 1;
 
 const log = AppLogger.create("quran-engine");
 
@@ -122,7 +122,7 @@ const EnginePage = ({
   const handleZoom = useCallback(
     (e: { zoom: number }) => {
       setZoom(e.zoom);
-      onZoomed?.(page, e.zoom > UNZOOMED);
+      onZoomed?.(page, isZoomedIn(e.zoom));
     },
     [onZoomed, page]
   );
@@ -132,7 +132,13 @@ const EnginePage = ({
   const surah = surahForPage(page);
   const juz = juzForPage(page);
   const surahName = localizedSurahName(surah);
-  const label = t("a11y.quran.pageInfo", { page, surah: surahName, juz });
+  const bookmarks = usePageBookmarks(page);
+  const label = [
+    t("a11y.quran.pageInfo", { page, surah: surahName, juz }),
+    pageBookmarksLabel(bookmarks, t),
+  ]
+    .filter(Boolean)
+    .join(". ");
   const quranTheme = legacyThemeFor({ tone, scheme });
   const opens = renderPress !== undefined;
   const ayahPress = useAyahPress({ page, viewRef, quranTheme, enabled: opens, active });
@@ -208,6 +214,19 @@ const EnginePage = ({
           highlights={bands}
         />
       </GestureDetector>
+      <EngineBookmarkMarks
+        viewRef={viewRef}
+        page={page}
+        loadedPage={loadedPage}
+        loads={loads}
+        zoom={zoom}
+        viewWidth={box.w}
+        viewHeight={box.h}
+        spacing={fill.fillHeight ? "fill" : fill.lineSpacing}
+        dress={dress}
+        quranTheme={quranTheme}
+        bookmarks={bookmarks}
+      />
     </View>
   );
 

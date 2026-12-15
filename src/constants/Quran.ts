@@ -343,25 +343,30 @@ export const highlightTint = (color: HighlightColor, quranTheme: QuranThemeType)
 // the tints back the confirm card, lightened for dark paper so it stays visible.
 export const BOOKMARK_COLORS: Record<
   BookmarkColor,
-  { solid: `#${string}`; tintLight: string; tintDark: string }
+  // night: the ribbon's colour on a dark paper, lighter than solid.
+  { solid: `#${string}`; night: `#${string}`; tintLight: string; tintDark: string }
 > = {
   [BookmarkColor.GARNET]: {
     solid: "#9E3B4E",
+    night: "#C86478",
     tintLight: "rgba(158,59,78,0.16)",
     tintDark: "rgba(200,100,120,0.24)",
   },
   [BookmarkColor.BRASS]: {
     solid: "#9A7327",
+    night: "#CDA555",
     tintLight: "rgba(154,115,39,0.18)",
     tintDark: "rgba(205,165,85,0.24)",
   },
   [BookmarkColor.PINE]: {
     solid: "#2F6B57",
+    night: "#5FAF91",
     tintLight: "rgba(47,107,87,0.16)",
     tintDark: "rgba(95,175,145,0.24)",
   },
   [BookmarkColor.INDIGO]: {
     solid: "#3C4E8C",
+    night: "#788CD7",
     tintLight: "rgba(60,78,140,0.16)",
     tintDark: "rgba(120,140,215,0.24)",
   },
