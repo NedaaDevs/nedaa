@@ -4,6 +4,9 @@ import { getEnginePageIndex } from "@/services/quran-engine/engineAtlas";
 import { EngineData } from "@/services/quran-engine/engineData";
 import { QuranContentDB } from "@/services/quran-content-db";
 import { useQuranStore } from "@/stores/quran";
+import { AppLogger } from "@/utils/appLogger";
+
+const log = AppLogger.create("quran-engine");
 
 const NONE: ReadonlySet<string> = new Set();
 
@@ -24,7 +27,10 @@ export const useEngineMutashabihat = (page: number): ReadonlySet<string> => {
     let live = true;
     QuranContentDB.getMutashabihatKeysForAyahs(ayahs)
       .then((keys) => live && setFound({ page, keys }))
-      .catch(() => live && setFound({ page, keys: NONE }));
+      .catch((error: unknown) => {
+        log.w("Mutashabihat", `Similar verses not read on page ${page}: ${String(error)}`);
+        if (live) setFound({ page, keys: NONE });
+      });
     return () => {
       live = false;
     };

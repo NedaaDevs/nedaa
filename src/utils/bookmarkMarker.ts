@@ -6,8 +6,8 @@ import type { BookmarkColor, QuranThemeType } from "@/enums/quran";
 export const BOOKMARK_TAB = {
   pageWidth: 357,
   gap: 1.4,
-  width: 4.4,
-  height: 22,
+  w: 4.4,
+  h: 22,
   notch: 3.2,
   edge: 0.2,
 } as const;
@@ -31,25 +31,29 @@ export const bookmarkTabPlace = (a: {
 }): BookmarkTabPlace | null => {
   const s = a.viewWidth / BOOKMARK_TAB.pageWidth;
   const x = a.columnEdge + BOOKMARK_TAB.gap * s;
-  const w = BOOKMARK_TAB.width * s;
+  const w = BOOKMARK_TAB.w * s;
   if (s <= 0 || x + w + BOOKMARK_TAB.edge * s > a.viewWidth) return null;
-  const h = BOOKMARK_TAB.height * s;
+  const h = BOOKMARK_TAB.h * s;
   return { x, y: a.cy - h / 2, w, h, notch: BOOKMARK_TAB.notch * s };
 };
 
-// The tab's outline in its own box: a slim band with a notch at its foot.
-export const bookmarkTabPath = ({ w, h, notch }: BookmarkTabPlace): string =>
-  `M0 0H${w}V${h}L${w / 2} ${h - notch}L0 ${h}Z`;
+// The tab's outline at its place: a slim band with a notch at its foot.
+export const bookmarkTabPath = ({ x, y, w, h, notch }: BookmarkTabPlace): string =>
+  `M${x} ${y}H${x + w}V${y + h}L${x + w / 2} ${y + h - notch}L${x} ${y + h}Z`;
 
 // The ribbon's colour on this paper: Night takes the lighter colour.
 export const bookmarkInk = (color: BookmarkColor, quranTheme: QuranThemeType): string =>
   isDarkPaper(quranTheme) ? BOOKMARK_COLORS[color].night : BOOKMARK_COLORS[color].solid;
 
-const alphaHex = (share: number) =>
-  Math.round(share * 255)
+// The wash's opacity on this paper, on the 8-bit steps a colour can hold.
+export const bookmarkWashOpacity = (quranTheme: QuranThemeType): number =>
+  Math.round((isDarkPaper(quranTheme) ? WASH_DARK : WASH_LIGHT) * 255) / 255;
+
+const alphaHex = (opacity: number) =>
+  Math.round(opacity * 255)
     .toString(16)
     .padStart(2, "0");
 
 // The wash in the medallion: the ribbon's colour, see-through, as #rrggbbaa.
 export const bookmarkWash = (color: BookmarkColor, quranTheme: QuranThemeType): string =>
-  `${bookmarkInk(color, quranTheme)}${alphaHex(isDarkPaper(quranTheme) ? WASH_DARK : WASH_LIGHT)}`;
+  `${bookmarkInk(color, quranTheme)}${alphaHex(bookmarkWashOpacity(quranTheme))}`;
