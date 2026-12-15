@@ -1,10 +1,11 @@
 import { BOOKMARK_COLORS, isDarkPaper } from "@/constants/Quran";
+import { ENGINE_PAGE_UNITS } from "@/constants/QuranEngine";
 import type { BookmarkColor, QuranThemeType } from "@/enums/quran";
+import { PageSide } from "@/enums/quranReader";
 
-// The tab in page units (a padded page is 357 wide): `gap` right of the
-// text, then `edge` of air before the view's edge.
+// The tab in page units: `gap` off the text in the outer margin, then `edge`
+// of air before the view's edge.
 export const BOOKMARK_TAB = {
-  pageWidth: 357,
   gap: 1.4,
   w: 4.4,
   h: 22,
@@ -22,17 +23,25 @@ const WASH_DARK = 0.3;
 
 export type BookmarkTabPlace = { x: number; y: number; w: number; h: number; notch: number };
 
-// Where an ayah's tab stands, in view units, from its mark's centre height and
-// the text column's right edge. Null where the margin is too narrow for it.
+// The text's ink across the page view, in view units.
+export type InkSpan = { left: number; right: number };
+
+// Where an ayah's tab stands in the page's outer margin, at its mark's line:
+// left of the ink on a spread's left page, else right. Null where too narrow.
 export const bookmarkTabPlace = (a: {
   cy: number;
-  columnEdge: number;
+  ink: InkSpan;
   viewWidth: number;
+  side: PageSide;
 }): BookmarkTabPlace | null => {
-  const s = a.viewWidth / BOOKMARK_TAB.pageWidth;
-  const x = a.columnEdge + BOOKMARK_TAB.gap * s;
+  const s = a.viewWidth / ENGINE_PAGE_UNITS;
+  if (s <= 0) return null;
   const w = BOOKMARK_TAB.w * s;
-  if (s <= 0 || x + w + BOOKMARK_TAB.edge * s > a.viewWidth) return null;
+  const gap = BOOKMARK_TAB.gap * s;
+  const edge = BOOKMARK_TAB.edge * s;
+  const left = a.side === PageSide.LEFT;
+  const x = left ? a.ink.left - gap - w : a.ink.right + gap;
+  if (left ? x - edge < 0 : x + w + edge > a.viewWidth) return null;
   const h = BOOKMARK_TAB.h * s;
   return { x, y: a.cy - h / 2, w, h, notch: BOOKMARK_TAB.notch * s };
 };

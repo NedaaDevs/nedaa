@@ -1,6 +1,7 @@
 import { BOOKMARK_COLORS } from "@/constants/Quran";
+import { ENGINE_PAGE_UNITS } from "@/constants/QuranEngine";
 import { BookmarkColor, QuranTheme } from "@/enums/quran";
-import { EngineScheme, PageTone } from "@/enums/quranReader";
+import { EnginePageSize, EngineScheme, PageSide, PageTone } from "@/enums/quranReader";
 import {
   BOOKMARK_TAB,
   bookmarkInk,
@@ -10,25 +11,126 @@ import {
   bookmarkWashOpacity,
 } from "@/utils/bookmarkMarker";
 import { contrast, over } from "@/utils/colourContrast";
+import {
+  ENGINE_INK_INSET,
+  ENGINE_PAGE_ASPECT,
+  enginePageFrame,
+  enginePagePlace,
+} from "@/utils/enginePageBox";
 import { engineThemeFor } from "@/utils/engineTheme";
+import { ReaderLayoutMode } from "@/utils/readerSpread";
 
 describe("bookmarkTabPlace", () => {
-  it("stands the tab right of the text column, centred on the mark", () => {
-    const place = bookmarkTabPlace({ cy: 100, columnEdge: 345, viewWidth: 357 });
+  const ink = { left: 12, right: 345 };
+
+  it("stands the tab right of the text on a page alone, centred on the mark", () => {
+    const place = bookmarkTabPlace({ cy: 100, ink, viewWidth: 357, side: PageSide.SINGLE });
     expect(place).not.toBeNull();
     expect(place?.x).toBeCloseTo(345 + BOOKMARK_TAB.gap);
     expect(place?.w).toBeCloseTo(BOOKMARK_TAB.w);
     expect(place?.y).toBeCloseTo(100 - BOOKMARK_TAB.h / 2);
   });
 
+  it("stands it in each spread page's outer margin, never the spine", () => {
+    const right = bookmarkTabPlace({ cy: 0, ink, viewWidth: 357, side: PageSide.RIGHT });
+    const left = bookmarkTabPlace({ cy: 0, ink, viewWidth: 357, side: PageSide.LEFT });
+    expect(right?.x).toBeCloseTo(345 + BOOKMARK_TAB.gap);
+    expect(left?.x).toBeCloseTo(12 - BOOKMARK_TAB.gap - BOOKMARK_TAB.w);
+  });
+
   it("grows with the page view", () => {
-    const place = bookmarkTabPlace({ cy: 0, columnEdge: 690, viewWidth: 714 });
+    const wide = { left: 24, right: 690 };
+    const place = bookmarkTabPlace({ cy: 0, ink: wide, viewWidth: 714, side: PageSide.SINGLE });
     expect(place?.h).toBeCloseTo(BOOKMARK_TAB.h * 2);
   });
 
-  it("gives no place where the margin is too narrow", () => {
-    expect(bookmarkTabPlace({ cy: 100, columnEdge: 352, viewWidth: 357 })).toBeNull();
-    expect(bookmarkTabPlace({ cy: 100, columnEdge: 0, viewWidth: 0 })).toBeNull();
+  it("gives no place where the outer margin is too narrow", () => {
+    const tight = { left: 2, right: 352 };
+    expect(
+      bookmarkTabPlace({ cy: 100, ink: tight, viewWidth: 357, side: PageSide.SINGLE })
+    ).toBeNull();
+    expect(
+      bookmarkTabPlace({ cy: 100, ink: tight, viewWidth: 357, side: PageSide.LEFT })
+    ).toBeNull();
+    const none = { left: 0, right: 0 };
+    expect(
+      bookmarkTabPlace({ cy: 100, ink: none, viewWidth: 0, side: PageSide.SINGLE })
+    ).toBeNull();
+  });
+
+  // Each page view as the reader sizes it, with the printed page fitted and
+  // centred in it and its ink inset by the page's own side margin.
+  const SCREENS = [
+    ["iPhone", ReaderLayoutMode.PHONE, { width: 402, height: 874 }, [PageSide.SINGLE]],
+    ["iPad portrait", ReaderLayoutMode.SINGLE, { width: 834, height: 1210 }, [PageSide.SINGLE]],
+    ["Duo inner, narrow", ReaderLayoutMode.SINGLE, { width: 626, height: 951 }, [PageSide.SINGLE]],
+    ["Duo inner", ReaderLayoutMode.SINGLE, { width: 669, height: 951 }, [PageSide.SINGLE]],
+    [
+      "iPad spread",
+      ReaderLayoutMode.SPREAD,
+      { width: 1210, height: 834 },
+      [PageSide.RIGHT, PageSide.LEFT],
+    ],
+  ] as const;
+  const cases = SCREENS.flatMap(([name, mode, frame, sides]) =>
+    sides.flatMap((side) =>
+      Object.values(EnginePageSize).map((size) => ({ name, mode, frame, side, size }))
+    )
+  );
+
+  it.each(cases)(
+    "hangs the tab inside the page view and outside the ink: $name, $side, $size",
+    ({ mode, frame, side, size }) => {
+      const place = enginePagePlace({
+        mode,
+        isLarge: mode !== ReaderLayoutMode.PHONE,
+        frame,
+        bottomInset: 20,
+      });
+      const { view } = enginePageFrame({ ...place, size });
+      const printed = Math.min(view.w, view.h / ENGINE_PAGE_ASPECT);
+      const inset = printed * ENGINE_INK_INSET;
+      const pageInk = {
+        left: (view.w - printed) / 2 + inset,
+        right: (view.w + printed) / 2 - inset,
+      };
+
+      const tab = bookmarkTabPlace({ cy: view.h / 2, ink: pageInk, viewWidth: view.w, side });
+      if (!tab) throw new Error("no tab");
+      expect(tab.x).toBeGreaterThanOrEqual(0);
+      expect(tab.x + tab.w).toBeLessThanOrEqual(view.w);
+      if (side === PageSide.LEFT) expect(tab.x + tab.w).toBeLessThanOrEqual(pageInk.left);
+      else expect(tab.x).toBeGreaterThanOrEqual(pageInk.right);
+    }
+  );
+
+  // Engine page 293 on a 402-wide iPhone, its ink measured on a capture.
+  const P293 = { viewWidth: 402, ink: { left: 8.3, right: 385.3 } };
+
+  it.each([PageSide.SINGLE, PageSide.LEFT])(
+    "fits the tab beside a real engine page's ink: %s side",
+    (side) => {
+      const tab = bookmarkTabPlace({ cy: 100, ...P293, side });
+      if (!tab) throw new Error("no tab");
+      expect(tab.x).toBeGreaterThanOrEqual(0);
+      expect(tab.x + tab.w).toBeLessThanOrEqual(P293.viewWidth);
+      if (side === PageSide.LEFT) expect(tab.x + tab.w).toBeLessThan(P293.ink.left);
+      else expect(tab.x).toBeGreaterThan(P293.ink.right);
+    }
+  );
+
+  it("needs its gap, width and edge of margin, and no more", () => {
+    const room = BOOKMARK_TAB.gap + BOOKMARK_TAB.w + BOOKMARK_TAB.edge;
+    const at = (margin: number) =>
+      bookmarkTabPlace({
+        cy: 100,
+        ink: { left: 20, right: ENGINE_PAGE_UNITS - margin },
+        viewWidth: ENGINE_PAGE_UNITS,
+        side: PageSide.SINGLE,
+      });
+    expect(room).toBeCloseTo(6);
+    expect(at(room + 0.01)).not.toBeNull();
+    expect(at(room - 0.01)).toBeNull();
   });
 });
 

@@ -1,4 +1,5 @@
-import { markInView } from "@/utils/engineMarkView";
+import { ENGINE_PAGE_UNITS } from "@/constants/QuranEngine";
+import { MARK_BOX_PAD, markBoxTop, markInView } from "@/utils/engineMarkView";
 import { isZoomedIn } from "@/utils/engineZoom";
 
 const mark = {
@@ -29,6 +30,17 @@ describe("markInView", () => {
     expect(at.r).toBeCloseTo(r, 3);
     expect(at).toMatchObject({ surah: 2, ayah: 5, line: 3 });
   });
+});
+
+describe("markBoxTop", () => {
+  it.each([357, 834])(
+    "stands the medallion's box the pad over its ink, scaled to a %d-wide view",
+    (viewWidth) => {
+      const inkTop = mark.cy - mark.r;
+      const scale = viewWidth / ENGINE_PAGE_UNITS;
+      expect(inkTop - markBoxTop(mark, viewWidth)).toBeCloseTo(MARK_BOX_PAD * scale);
+    }
+  );
 });
 
 describe("isZoomedIn", () => {

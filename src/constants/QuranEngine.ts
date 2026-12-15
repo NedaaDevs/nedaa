@@ -8,6 +8,9 @@ export const HIGHLIGHT_FIRST_COLOURS: readonly HighlightColor[] = [
   HighlightColor.RED,
 ];
 
+// A padded page is this many units wide: page marks are sized in its units.
+export const ENGINE_PAGE_UNITS = 357;
+
 // Ids of the bands an engine page draws.
 export const ENGINE_BAND = {
   HIGHLIGHT: "highlight",

@@ -4,6 +4,7 @@ import { Animated, PixelRatio, Platform, processColor } from "react-native";
 
 import { BOOKMARK_RIBBON_TAB } from "@/components/quran/BookmarkRibbonTab";
 import { MUTASHABIHAT_DOT_ID } from "@/components/quran/MutashabihatDot";
+import { MARK_BOX_PAD } from "@/utils/engineMarkView";
 import {
   ENGINE_AYAH_MARKS,
   ENGINE_BOOKMARK_WASH,
@@ -12,7 +13,7 @@ import {
 import EnginePage, { ENGINE_PAGE_READER } from "@/components/quran/engine/EnginePage";
 import { pageBookmarksLabel, usePageBookmarks } from "@/components/quran/engine/usePageBookmarks";
 import { BookmarkColor, MushafVersion } from "@/enums/quran";
-import { EngineScheme, PageTone } from "@/enums/quranReader";
+import { EngineScheme, PageSide, PageTone } from "@/enums/quranReader";
 import i18n from "@/localization/i18n";
 import * as engineAtlas from "@/services/quran-engine/engineAtlas";
 import { useEngineDevAids } from "@/stores/engineDevAids";
@@ -70,7 +71,7 @@ const look = { tone: PageTone.NEDAA, scheme: EngineScheme.LIGHT };
 const WIDTH = 430;
 
 // Page 50 holds 3:1 to 3:9 and page 51 holds 3:10 to 3:15 in the fixture atlas.
-const enginePage = (page: number, dress: Dress | null = null) => (
+const enginePage = (page: number, dress: Dress | null = null, side: PageSide = PageSide.SINGLE) => (
   <EnginePage
     key={page}
     page={page}
@@ -83,7 +84,7 @@ const enginePage = (page: number, dress: Dress | null = null) => (
     tone={look.tone}
     box={{ w: WIDTH, h: 766 }}
     fill={{ fillHeight: true }}
-    side="single"
+    side={side}
   />
 );
 
@@ -105,16 +106,19 @@ const viewY = (px: number) => FIT.fitY + FIT.fitScale * px;
 
 // The column's right edge, in view units.
 let columnEdge = 400;
+// The lines' left edge, past their last words, in view units.
+let lineLeft = 30;
 
 beforeEach(() => {
   resetQvpApi();
   mockWarn.mockReset();
   columnEdge = 400;
+  lineLeft = 30;
   qvpApi.ayahMarksView.mockResolvedValue([mark(3, 5, 200), mark(3, 6, 260), mark(3, 12, 120)]);
   qvpApi.currentLayout.mockResolvedValue(FIT);
   qvpApi.lines.mockResolvedValue([{ index: 0, isHeader: false, firstWord: 0, nWords: 3 }]);
   qvpApi.wordBoundsView.mockImplementation(async () => ({
-    x0: 10,
+    x0: lineLeft,
     y0: 0,
     x1: columnEdge,
     y1: 20,
@@ -154,6 +158,25 @@ describe("EnginePage bookmarks", () => {
     expect(wash.fill).toEqual({ type: 0, payload: processColor("#9E3B4E") });
     expect(Math.round(wash.fillOpacity * 255)).toBe(0x3d);
     expect(reader(0).props.accessibilityLabel).toContain("Bookmark on ayah 5");
+  });
+
+  it("hangs a left spread page's tab in its left margin, off the spine", async () => {
+    useBookmarkStore.getState().setBookmark(3, 5, 50, BookmarkColor.GARNET);
+    await renderWithTheme(enginePage(50, null, PageSide.LEFT));
+
+    const tab = tabOf(await screen.findByTestId(BOOKMARK_RIBBON_TAB));
+    expect(tab.x).toBeGreaterThan(0);
+    expect(tab.x + tab.w).toBeLessThan(30);
+  });
+
+  it("keeps a left page's tab clear of a medallion that ends a line", async () => {
+    lineLeft = 200;
+    useBookmarkStore.getState().setBookmark(3, 5, 50, BookmarkColor.GARNET);
+    await renderWithTheme(enginePage(50, null, PageSide.LEFT));
+
+    const tab = tabOf(await screen.findByTestId(BOOKMARK_RIBBON_TAB));
+    const medallionLeft = FIT.fitX + FIT.fitScale * 40 - 9;
+    expect(tab.x + tab.w).toBeLessThan(medallionLeft);
   });
 
   it("takes Android's engine px to dp", async () => {
@@ -278,6 +301,22 @@ describe("EnginePage bookmarks", () => {
     expect(screen.queryByTestId(BOOKMARK_RIBBON_TAB)).toBeNull();
   });
 
+  it("logs a dropped tab once, however often the page reads its marks", async () => {
+    columnEdge = WIDTH - 2;
+    useBookmarkStore.getState().setBookmark(3, 6, 50, BookmarkColor.GARNET);
+    const dropped = () =>
+      mockWarn.mock.calls.filter(([tag, text]) => tag === "Marks" && String(text).includes("3:6"));
+    const { rerender } = await renderWithTheme(enginePage(50));
+    await waitFor(() => expect(dropped()).toHaveLength(1));
+
+    const reads = qvpApi.ayahMarksView.mock.calls.length;
+    await rerender(enginePage(50, { ornaments: 0, ayahMarkScale: 1.2 }));
+    await waitFor(() => expect(qvpApi.ayahMarksView.mock.calls.length).toBeGreaterThan(reads));
+    await screen.findByTestId(ENGINE_BOOKMARK_WASH);
+    expect(dropped()).toHaveLength(1);
+    expect(dropped()[0][1]).toContain("no room");
+  });
+
   it("does not take the page's touches", async () => {
     useBookmarkStore.getState().setBookmark(3, 5, 50, BookmarkColor.GARNET);
     await renderWithTheme(enginePage(50));
@@ -354,7 +393,7 @@ describe("EnginePage similar-verse dots", () => {
     expect(screen.queryByTestId(MUTASHABIHAT_DOT_ID)).toBeNull();
   });
 
-  it("dots each similar ayah 5 pt above its medallion", async () => {
+  it("dots each similar ayah 5 pt above its medallion's box, as the old reader does", async () => {
     useQuranStore.setState({ showMutashabihatMarkers: true });
     mockSimilar.mockResolvedValue(new Set(["3:6"]));
     await renderWithTheme(enginePage(50));
@@ -362,7 +401,7 @@ describe("EnginePage similar-verse dots", () => {
     const dot = (await screen.findByTestId(MUTASHABIHAT_DOT_ID)).props;
     expect(screen.getAllByTestId(MUTASHABIHAT_DOT_ID)).toHaveLength(1);
     expect(dot.cx).toBeCloseTo(FIT.fitX + FIT.fitScale * 40);
-    expect(dot.cy).toBeCloseTo(viewY(260) - 9 - 5 + 2.5);
+    expect(dot.cy).toBeCloseTo(viewY(260) - 9 - (MARK_BOX_PAD * WIDTH) / 357 - 5 + 2.5);
     expect(dot.r).toBe(2.5);
     const asked = mockSimilar.mock.calls[0][0];
     expect(asked).toEqual(engineAtlas.getEnginePageIndex()?.ayahsOn(50));
