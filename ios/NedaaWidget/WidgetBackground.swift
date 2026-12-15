@@ -55,25 +55,3 @@ extension View {
         }
     }
 }
-
-// MARK: - iOS 17+ API Compatibility Helpers
-
-extension View {
-    @ViewBuilder
-    func numericContentTransition() -> some View {
-        if #available(iOSApplicationExtension 17.0, *) {
-            self.contentTransition(.numericText())
-        } else {
-            self
-        }
-    }
-
-    @ViewBuilder
-    func accentableWidget(_ condition: Bool = true) -> some View {
-        if #available(iOSApplicationExtension 17.0, *) {
-            self.widgetAccentable(condition)
-        } else {
-            self
-        }
-    }
-}
