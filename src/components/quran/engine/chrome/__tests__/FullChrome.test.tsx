@@ -3,8 +3,10 @@ import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import { useEffect, type ReactNode } from "react";
 import { Pressable, StyleSheet } from "react-native";
+import { getTokenValue } from "tamagui";
 
 import FullChrome, { FULL_CHROME_PART } from "@/components/quran/engine/chrome/FullChrome";
+import { HIDE_PILL_GUARD_MS, HIDE_PILL_PART } from "@/components/quran/engine/chrome/HidePill";
 import { TRAY_PART } from "@/components/quran/engine/chrome/Tray";
 import { ENGINE_SLIDER } from "@/components/quran/engine/chrome/EnginePageSlider";
 import { QuranTheme } from "@/enums/quran";
@@ -16,6 +18,7 @@ import i18n from "@/localization/i18n";
 import { spaceValue } from "@/components/ui/media";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { juzForPage } from "@/utils/juz";
+import { HIDE_PILL } from "@/utils/hidePill";
 import { formatNumberToLocale } from "@/utils/number";
 import { localizedSurahName } from "@/utils/surahName";
 import {
@@ -66,6 +69,14 @@ jest.mock("@/app/quran-browse", () => {
   };
 });
 
+// A phone window whose last line's ink ends 41 pt over the inset.
+const mockWindow = { x: 0, y: 0, width: 402, height: 874 };
+jest.mock("@/utils/measureInWindow", () => ({
+  measureInWindow: () => Promise.resolve(mockWindow),
+}));
+const PHONE_INSET = 34;
+const INK_BOTTOM = 799;
+
 const PAGE = 42;
 const ENGINE_TAP = "engine-tap";
 const QUIET_MS = 1000;
@@ -112,6 +123,15 @@ const renderChrome = async (overrides: Overrides = {}) => {
 const tap = () => fireEvent.press(screen.getByTestId(ENGINE_TAP));
 // Taps this far apart are two taps, not one double tap.
 const APART_MS = DOUBLE_TAP_GAP_MS + TAP_MAX_MS;
+
+// The pill places itself once its frame is laid out and measured.
+const layOutPill = () =>
+  act(async () => {
+    const { width, height } = mockWindow;
+    fireEvent(screen.getByTestId(HIDE_PILL_PART.FRAME), "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width, height } },
+    });
+  });
 
 const shown = () => screen.queryByTestId(FULL_CHROME_PART.TOP_BAR) !== null;
 
@@ -428,12 +448,27 @@ describe("FullChrome bars", () => {
     expect(shown()).toBe(true);
   });
 
-  it("puts a mode's row in the tray, and at the foot while the bars hide", async () => {
+  it("gives the bars a full wait from a Hide ayahs press, then hides them", async () => {
+    const given = { ...actions(), tray: { [TrayItem.HIDE]: jest.fn() } };
+    await renderChrome({ actions: given });
+    await tap();
+    await wait(HIDE_MS - 1000);
+
+    await fireEvent.press(screen.getByRole("button", { name: i18n.t("quran.hideAyahs.title") }));
+    await wait(HIDE_MS - 1);
+    expect(shown()).toBe(true);
+    await wait(1);
+
+    expect(shown()).toBe(false);
+  });
+
+  it("puts a mode's row in the tray, and in a pill while the bars hide", async () => {
     const mode = <Pressable accessibilityRole="button" accessibilityLabel="mode" />;
     await renderChrome({ mode, hiding: true });
-    const foot = () => within(screen.getByTestId(FULL_CHROME_PART.FOOT_STACK));
+    await layOutPill();
+    const pill = () => within(screen.getByTestId(HIDE_PILL_PART.ROW));
 
-    expect(foot().getByRole("button", { name: "mode" })).toBeOnTheScreen();
+    expect(pill().getByRole("button", { name: "mode" })).toBeOnTheScreen();
     expect(screen.queryByTestId(TRAY_PART.FRAME)).toBeNull();
 
     await tap();
@@ -442,6 +477,42 @@ describe("FullChrome bars", () => {
     expect(tray.queryByTestId(TRAY_PART.SLIDER)).toBeNull();
     expect(screen.getAllByRole("button", { name: "mode" })).toHaveLength(1);
     expect(screen.getByTestId(`${TRAY_PART.ACTIONS}-${TrayItem.INDEX}`)).toBeOnTheScreen();
+  });
+
+  it("sits the pill under the last line, its touch growing down only", async () => {
+    mockInsets.bottom = PHONE_INSET;
+    const mode = <Pressable accessibilityRole="button" accessibilityLabel="mode" />;
+    await renderChrome({ mode, hiding: true, inkBottom: INK_BOTTOM });
+    await layOutPill();
+    const row = StyleSheet.flatten(screen.getByTestId(HIDE_PILL_PART.ROW).props.style);
+    const surface = StyleSheet.flatten(screen.getByTestId(HIDE_PILL_PART.SURFACE).props.style);
+
+    // The row's box is the touch area: it starts at the pill's top edge.
+    expect(row.top).toBe(mockWindow.height - PHONE_INSET - HIDE_PILL.HEIGHT);
+    expect(row.top).toBeGreaterThanOrEqual(INK_BOTTOM + HIDE_PILL.GAP);
+    expect(row.height).toBe(getTokenValue("$target", "size"));
+    expect(surface).toMatchObject({ top: 0, height: HIDE_PILL.HEIGHT });
+    mockInsets.bottom = 0;
+  });
+
+  it("takes no tap for a moment after the bars drop", async () => {
+    const onPress = jest.fn();
+    const mode = (
+      <Pressable accessibilityRole="button" accessibilityLabel="mode" onPress={onPress} />
+    );
+    await renderChrome({ mode, hiding: true });
+    await tap();
+    await wait(APART_MS);
+    await tap();
+    expect(shown()).toBe(false);
+    await layOutPill();
+
+    await fireEvent.press(screen.getByRole("button", { name: "mode" }));
+    expect(onPress).not.toHaveBeenCalled();
+
+    await wait(HIDE_PILL_GUARD_MS);
+    await fireEvent.press(screen.getByRole("button", { name: "mode" }));
+    expect(onPress).toHaveBeenCalledTimes(1);
   });
 
   it("goes back from the back button", async () => {

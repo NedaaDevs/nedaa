@@ -23,7 +23,12 @@ const pageApi = () => {
   return { api: { current: api as never }, moveInk: (y: number) => (inkY = y) };
 };
 
-const holder = (api: { current: never }, viewHeight: number, zoom: number) => (
+const holder = (
+  api: { current: never },
+  viewHeight: number,
+  zoom: number,
+  onLowestInk?: (ink: number | null) => void
+) => (
   <EnginePageHolder
     viewRef={api}
     page={5}
@@ -34,6 +39,7 @@ const holder = (api: { current: never }, viewHeight: number, zoom: number) => (
     version={MushafVersion.V4}
     quranTheme={QuranTheme.NEDAA_LIGHT}
     side="single"
+    onLowestInk={onLowestInk}
   />
 );
 
@@ -58,5 +64,16 @@ describe("EnginePageHolder", () => {
     moveInk(760);
     await screen.rerender(holder(api, 800, 2));
     await waitFor(() => expect(mockClearance).toHaveBeenLastCalledWith(40));
+  });
+
+  it("tells the page each lowest ink it reads", async () => {
+    const { api, moveInk } = pageApi();
+    const onLowestInk = jest.fn();
+    await render(holder(api, 800, 1, onLowestInk));
+    await waitFor(() => expect(onLowestInk).toHaveBeenLastCalledWith(700));
+
+    moveInk(550);
+    await screen.rerender(holder(api, 600, 1, onLowestInk));
+    await waitFor(() => expect(onLowestInk).toHaveBeenLastCalledWith(550));
   });
 });

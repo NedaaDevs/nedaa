@@ -1,6 +1,9 @@
 import { ListEnd } from "lucide-react-native";
+import { use } from "react";
 import { useTranslation } from "react-i18next";
+import { getTokenValue } from "tamagui";
 
+import { HidePillHeightContext } from "@/components/quran/engine/hide/pillHeight";
 import ReaderIcon from "@/components/quran/ReaderIcon";
 import { Button } from "@/components/ui/button";
 import { DISABLED_OPACITY } from "@/components/ui/button/intents";
@@ -13,19 +16,57 @@ export const HIDE_AYAHS_BAR = "hide-ayahs-bar";
 
 const ICON_SIZE = 16;
 
-type StepProps = { label: string; onPress: () => void; icon?: boolean; off: boolean };
+type StepProps = {
+  label: string;
+  onPress: () => void;
+  icon?: boolean;
+  off: boolean;
+  // No fill: Show all, beside the two steps in the pill.
+  plain?: boolean;
+};
 
 // A soft accent step, filled like the large tray buttons; dimmed while off.
-const Step = ({ label, onPress, icon, off }: StepProps) => {
+// In the pill it draws to the pill's height and its touch box grows down.
+const Step = ({ label, onPress, icon, off, plain = false }: StepProps) => {
   const accent = useThemeColor("$accentText");
+  const drawn = use(HidePillHeightContext);
+  const face = (
+    <>
+      {icon ? (
+        <ReaderIcon sf="text.append" lucide={ListEnd} size={ICON_SIZE} color={accent} />
+      ) : null}
+      <Text size="sm" fontWeight="600" color="$accentText" numberOfLines={1} flexShrink={1}>
+        {label}
+      </Text>
+    </>
+  );
+  const press = {
+    onPress,
+    disabled: off,
+    accessibilityRole: "button",
+    accessibilityLabel: label,
+    accessibilityState: { disabled: off },
+    opacity: off ? DISABLED_OPACITY : 1,
+  } as const;
+  if (drawn !== null) {
+    return (
+      <Pressable {...press} flex={plain ? undefined : 1} height="$target" paddingTop="$tight">
+        <HStack
+          height={drawn - 2 * getTokenValue("$tight", "space")}
+          alignItems="center"
+          justifyContent="center"
+          gap="$tight"
+          paddingHorizontal="$inline"
+          borderRadius="$pill"
+          backgroundColor={plain ? undefined : "$accentSoft"}>
+          {face}
+        </HStack>
+      </Pressable>
+    );
+  }
   return (
     <Pressable
-      onPress={onPress}
-      disabled={off}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled: off }}
-      opacity={off ? DISABLED_OPACITY : 1}
+      {...press}
       flex={1}
       flexDirection="row"
       alignItems="center"
@@ -35,12 +76,7 @@ const Step = ({ label, onPress, icon, off }: StepProps) => {
       paddingHorizontal="$inline"
       borderRadius="$pill"
       backgroundColor="$accentSoft">
-      {icon ? (
-        <ReaderIcon sf="text.append" lucide={ListEnd} size={ICON_SIZE} color={accent} />
-      ) : null}
-      <Text size="sm" fontWeight="600" color="$accentText" numberOfLines={1} flexShrink={1}>
-        {label}
-      </Text>
+      {face}
     </Pressable>
   );
 };
@@ -57,6 +93,16 @@ type Props = {
 const HideAyahsBar = ({ onNextWord, onNextAyah, onShowAll, shownHere = false }: Props) => {
   const { t } = useTranslation();
   const showAll = t("quran.hideAyahs.showAll");
+  const inPill = use(HidePillHeightContext) !== null;
+  if (inPill) {
+    return (
+      <HStack testID={HIDE_AYAHS_BAR} gap="$tight" paddingHorizontal="$tight">
+        <Step label={t("quran.hideAyahs.nextWord")} onPress={onNextWord} icon off={shownHere} />
+        <Step label={t("quran.hideAyahs.nextAyah")} onPress={onNextAyah} off={shownHere} />
+        <Step label={showAll} onPress={onShowAll} off={false} plain />
+      </HStack>
+    );
+  }
   return (
     <HStack testID={HIDE_AYAHS_BAR} gap="$tight" alignItems="center">
       <Step label={t("quran.hideAyahs.nextWord")} onPress={onNextWord} icon off={shownHere} />

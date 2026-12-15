@@ -1,6 +1,7 @@
 import { screen, waitFor } from "@testing-library/react-native";
 
 import EnginePage from "@/components/quran/engine/EnginePage";
+import { PageInkContext, type ReportInk } from "@/components/quran/engine/hide/pageInk";
 import { HideAyahsContext, type HideAyahs } from "@/components/quran/engine/hide/useHideAyahs";
 import { pageTapId } from "@/components/quran/engine/usePageTap";
 import { MushafVersion } from "@/enums/quran";
@@ -20,6 +21,11 @@ jest.mock("@/services/quran-engine/engineAtlas", () =>
 );
 jest.mock("@/components/quran/PageNumber", () => ({ __esModule: true, default: () => null }));
 jest.mock("@/hooks/useRecitation", () => ({ useRecitation: () => null }));
+// The page view stands 120 pt down the window.
+const mockPageTop = 120;
+jest.mock("@/utils/measureInWindow", () => ({
+  measureInWindow: () => Promise.resolve({ x: 0, y: mockPageTop, width: 430, height: 766 }),
+}));
 
 const PAGE = 50;
 const SET = { id: 3, list: [], count: 0 } as never;
@@ -51,25 +57,32 @@ const hideWith = (state: HideState): HideAyahs => ({
   setWords: jest.fn(),
 });
 
-const renderPage = (hide: HideAyahs | null, onTap = jest.fn(), renderPress?: jest.Mock) =>
+const renderPage = (
+  hide: HideAyahs | null,
+  onTap = jest.fn(),
+  renderPress?: jest.Mock,
+  reportInk: ReportInk | null = null
+) =>
   renderWithTheme(
-    <HideAyahsContext value={hide}>
-      <EnginePage
-        page={PAGE}
-        pageUri={`file:///doc/quran/engine/v0.7.0/0${PAGE}.qvp`}
-        wordsUri={`file:///doc/quran/engine/v0.7.0/0${PAGE}.words.json`}
-        colors={colors}
-        dress={readerDress(SET, colors.ornamentInk)}
-        version={MushafVersion.V4}
-        scheme={EngineScheme.LIGHT}
-        tone={PageTone.NEDAA}
-        box={{ w: 430, h: 766 }}
-        fill={{ fillHeight: true }}
-        side={PageSide.SINGLE}
-        onTap={onTap}
-        renderPress={renderPress}
-      />
-    </HideAyahsContext>
+    <PageInkContext value={reportInk}>
+      <HideAyahsContext value={hide}>
+        <EnginePage
+          page={PAGE}
+          pageUri={`file:///doc/quran/engine/v0.7.0/0${PAGE}.qvp`}
+          wordsUri={`file:///doc/quran/engine/v0.7.0/0${PAGE}.words.json`}
+          colors={colors}
+          dress={readerDress(SET, colors.ornamentInk)}
+          version={MushafVersion.V4}
+          scheme={EngineScheme.LIGHT}
+          tone={PageTone.NEDAA}
+          box={{ w: 430, h: 766 }}
+          fill={{ fillHeight: true }}
+          side={PageSide.SINGLE}
+          onTap={onTap}
+          renderPress={renderPress}
+        />
+      </HideAyahsContext>
+    </PageInkContext>
   );
 
 const mask = () => screen.getByTestId("qvp-page-view").props.mask;
@@ -180,5 +193,26 @@ describe("EnginePage with Hide ayahs", () => {
       expect(await pressWith(WHOLE, onWord(0, "2:300:1"))).toMatchObject({ surah: 2, ayah: 300 });
       expect(await pressWith(WHOLE, onMark())).toMatchObject({ surah: 2, ayah: 300 });
     });
+  });
+
+  it("reports its last line's lowest ink in window points, marks included", async () => {
+    const report = jest.fn();
+    qvpApi.lines.mockResolvedValue([
+      { isHeader: false, nWords: 1, firstWord: 0 },
+      { isHeader: false, nWords: 2, firstWord: 1 },
+    ]);
+    // The second word's kasra hangs below the line's other ink.
+    const bottoms = [600, 700, 712];
+    qvpApi.wordBoundsView.mockImplementation(async (word = 0) => ({
+      x0: 0,
+      y0: bottoms[word] - 40,
+      x1: 10,
+      y1: bottoms[word],
+    }));
+    const view = await renderPage(hideWith(null), jest.fn(), undefined, report);
+    await waitFor(() => expect(report).toHaveBeenLastCalledWith(PAGE, mockPageTop + 712));
+
+    await view.unmount();
+    expect(report).toHaveBeenLastCalledWith(PAGE, null);
   });
 });
