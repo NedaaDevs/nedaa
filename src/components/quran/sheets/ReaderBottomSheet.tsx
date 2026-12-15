@@ -89,6 +89,8 @@ const ReaderBottomSheet = ({
   // redundant dismiss() on an already-gone modal routes to the current top of the
   // stack and dismisses the wrong sheet (a stacked sub-sheet's parent).
   const dismissedBySheet = useRef(false);
+  // Set while the effect's own dismiss() runs, so its onDismiss is not a swipe.
+  const dismissedByProp = useRef(false);
   useEffect(() => {
     if (open) {
       hasPresented.current = true;
@@ -99,6 +101,7 @@ const ReaderBottomSheet = ({
         dismissedBySheet.current = false;
       } else {
         log.d("sheet", `${name}: dismiss()`);
+        dismissedByProp.current = true;
         ref.current?.dismiss();
       }
     }
@@ -213,7 +216,8 @@ const ReaderBottomSheet = ({
       enableHandlePanningGesture={enablePanDownToClose}
       enableContentPanningGesture={enablePanDownToClose}
       onDismiss={() => {
-        dismissedBySheet.current = true;
+        if (dismissedByProp.current) dismissedByProp.current = false;
+        else dismissedBySheet.current = true;
         log.d("sheet", `${name}: onDismiss`);
         setShown(false);
         if (modal) {

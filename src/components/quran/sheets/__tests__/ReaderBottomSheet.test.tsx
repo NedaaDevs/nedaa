@@ -1,4 +1,4 @@
-import { act, screen } from "@testing-library/react-native";
+import { act, screen, userEvent } from "@testing-library/react-native";
 import { createRef, useState } from "react";
 import { AccessibilityInfo, type HostInstance, Platform, Text } from "react-native";
 import { getTokenValue } from "tamagui";
@@ -10,6 +10,8 @@ import { QuranTheme } from "@/enums/quran";
 import { PlatformType } from "@/enums/app";
 import { ReaderSheetSize } from "@/enums/quranReader";
 import {
+  BOTTOM_SHEET_PART,
+  dismissConfigs,
   holdSheetsRising,
   modalProps,
   settleSheet,
@@ -57,6 +59,38 @@ describe("ReaderBottomSheet", () => {
     });
     expect(sheet()?.snapPoints).toBeUndefined();
     expect(inScroller()).toBe(true);
+  });
+
+  describe("kept mounted, with open toggled", () => {
+    const toggled = (open: boolean, onClose: () => void = jest.fn()) => (
+      <ReaderBottomSheet open={open} onClose={onClose} quranTheme={QuranTheme.NEDAA_LIGHT}>
+        <Text>body</Text>
+      </ReaderBottomSheet>
+    );
+
+    it("closes on each close by prop, not only the first", async () => {
+      const view = await renderWithTheme(toggled(true));
+      dismissConfigs.mockClear();
+      await view.rerender(toggled(false));
+      await view.rerender(toggled(true));
+      expect(screen.getByText("body")).toBeTruthy();
+      await view.rerender(toggled(false));
+      expect(dismissConfigs).toHaveBeenCalledTimes(2);
+      expect(screen.queryByText("body")).toBeNull();
+    });
+
+    it("leaves a sheet closed by a swipe alone, then closes it by prop", async () => {
+      const view = await renderWithTheme(toggled(true));
+      dismissConfigs.mockClear();
+      await userEvent.press(screen.getByTestId(BOTTOM_SHEET_PART.BACKDROP));
+      await view.rerender(toggled(false));
+      // gorhom already removed it; a dismiss now would close the sheet below.
+      expect(dismissConfigs).not.toHaveBeenCalled();
+      await view.rerender(toggled(true));
+      await view.rerender(toggled(false));
+      expect(dismissConfigs).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText("body")).toBeNull();
+    });
   });
 
   describe("as a modal for a screen reader", () => {
