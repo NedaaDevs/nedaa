@@ -7,10 +7,17 @@ import {
 } from "@quran.ws/qvp-react-native";
 import { Fragment, use, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, View, type LayoutChangeEvent, type ViewInstance } from "react-native";
+import {
+  StyleSheet,
+  View,
+  type AccessibilityActionEvent,
+  type LayoutChangeEvent,
+  type ViewInstance,
+} from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 
 import { VStack } from "@/components/ui/vstack";
+import EngineAyahElements from "@/components/quran/engine/EngineAyahElements";
 import EngineAyahMarks from "@/components/quran/engine/EngineAyahMarks";
 import EnginePageRunningHead from "@/components/quran/engine/EnginePageRunningHead";
 import EnginePageHolder from "@/components/quran/engine/EnginePageHolder";
@@ -20,6 +27,7 @@ import { PAGE_SCROLLS, PageInkContext, inkAt } from "@/components/quran/engine/h
 import { usePageHide } from "@/components/quran/engine/hide/usePageHide";
 import type { PagePress } from "@/components/quran/engine/sheet/pagePress";
 import { useAyahPress } from "@/components/quran/engine/sheet/useAyahPress";
+import { useAyahElements } from "@/components/quran/engine/useAyahElements";
 import { useEngineTajweed } from "@/components/quran/engine/useEngineTajweed";
 import { pageBookmarksLabel, usePageBookmarks } from "@/components/quran/engine/usePageBookmarks";
 import { pageTapId, usePageBodyTap } from "@/components/quran/engine/usePageTap";
@@ -28,6 +36,7 @@ import type { MushafVersion, QuranThemeType } from "@/enums/quran";
 import type { EngineScheme, PageSide, PageTone } from "@/enums/quranReader";
 import { useRecitation } from "@/hooks/useRecitation";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { useScreenReader } from "@/hooks/useScreenReader";
 import { getEnginePageIndex, surahForPage } from "@/services/quran-engine/engineAtlas";
 import { type EngineFill, type EnginePageBox } from "@/utils/enginePageBox";
 import { measureInWindow } from "@/utils/measureInWindow";
@@ -39,6 +48,7 @@ import { similarMarkInkFor } from "@/utils/engineTajweed";
 import { juzForPage } from "@/utils/juz";
 import { recitationBand } from "@/utils/recitationFollow";
 import { localizedSurahName } from "@/utils/surahName";
+import { PAGE_A11Y_PART, pageA11yId, pageA11yOrder } from "@/utils/pageA11yOrder";
 
 type EnginePageProps = {
   page: number;
@@ -61,6 +71,8 @@ type EnginePageProps = {
   // The spacing that fills this box, measured on an ordinary page.
   onFillSpacing?: (spacing: number) => void;
   onSwipe?: (pages: number) => void;
+  /** Turns by the footer's turner under a screen reader. */
+  onTurn?: (pages: number) => void;
   onPageLoad?: (info: PageInfo) => void;
   onTap?: PageTapHandler;
   onDressChanged?: (info: DressInfo | null) => void;
@@ -78,6 +90,13 @@ type EnginePageProps = {
 
 export const ENGINE_PAGE_WINDOW = "engine-page-window";
 export const ENGINE_PAGE_READER = "engine-page-reader";
+export const ENGINE_PAGE_TURNER = "engine-page-turner";
+
+// A screen reader's swipe up turns to the next page, as UIKit's adjustable does.
+const TURN_ACTION = { increment: 1, decrement: -1 } as const;
+type TurnAction = keyof typeof TURN_ACTION;
+const TURN_ACTIONS = Object.keys(TURN_ACTION).map((name) => ({ name }));
+const isTurnAction = (name: string): name is TurnAction => Object.hasOwn(TURN_ACTION, name);
 
 const log = AppLogger.create("quran-engine");
 
@@ -98,6 +117,7 @@ const EnginePage = ({
   side,
   onFillSpacing,
   onSwipe,
+  onTurn,
   onPageLoad,
   onTap,
   onDressChanged,
@@ -197,6 +217,22 @@ const EnginePage = ({
     hidden: hide.ayahHidden,
     arriving: () => meantForBars(bodyTap.lastDownAt()),
   });
+  // A screen reader reads the page ayah by ayah, and turns it at its number.
+  const screenReader = useScreenReader();
+  const elements = useAyahElements({
+    viewRef,
+    page,
+    loadedPage,
+    loads,
+    width: box.w,
+    height: box.h,
+    zoom,
+    enabled: screenReader,
+  });
+  const onTurnAction = ({ nativeEvent }: AccessibilityActionEvent) => {
+    const { actionName } = nativeEvent;
+    if (isTurnAction(actionName)) onTurn?.(TURN_ACTION[actionName]);
+  };
   const tajweed = useEngineTajweed({ page, viewRef, loadedPage, tone, scheme });
   const pressOpen = ayahPress.press != null;
   useEffect(() => {
@@ -228,19 +264,23 @@ const EnginePage = ({
     };
   }, [onFillSpacing, fill.fillHeight, loadedPage, page, box.w, box.h]);
 
-  // The screen reader's element wraps the engine's view: that native view is a
-  // plain UIView and has no setter for RN's accessibility action events.
+  // Without a screen reader's ayah elements, the page is one element that
+  // wraps the engine's view: that native view is a plain UIView and has no
+  // setter for RN's accessibility action events. It also stands in when the
+  // elements could not be read, and takes their place in the page's order.
+  const whole = !elements.length;
   const pageView = (
     <View
       ref={readerRef}
       testID={ENGINE_PAGE_READER}
+      nativeID={whole ? pageA11yId(page, PAGE_A11Y_PART.AYAHS) : undefined}
       style={{ width: box.w, height: box.h, alignSelf: "center" }}
-      accessible
-      accessibilityRole="image"
-      accessibilityLabel={label}
-      accessibilityActions={ayahPress.accessibilityActions}
-      accessibilityHint={ayahPress.accessibilityHint}
-      onAccessibilityAction={ayahPress.onAccessibilityAction}>
+      accessible={whole}
+      accessibilityRole={whole ? "image" : undefined}
+      accessibilityLabel={whole ? label : undefined}
+      accessibilityActions={whole ? ayahPress.accessibilityActions : undefined}
+      accessibilityHint={whole ? ayahPress.accessibilityHint : undefined}
+      onAccessibilityAction={whole ? ayahPress.onAccessibilityAction : undefined}>
       <View
         testID={pageTapId(page, PAGE_TAP_PART.BODY)}
         style={{ width: box.w, height: box.h }}
@@ -259,7 +299,8 @@ const EnginePage = ({
             dress={dress}
             fillHeight={fill.fillHeight}
             lineSpacing={fill.fillHeight ? undefined : fill.lineSpacing}
-            zoomEnabled
+            // A zoom would move the ink from under a screen reader's elements.
+            zoomEnabled={!screenReader}
             onPageLoad={handleLoad}
             onSwipe={handleSwipe}
             onDressChanged={onDressChanged ? (e) => onDressChanged(e.info) : undefined}
@@ -289,6 +330,14 @@ const EnginePage = ({
         similarInk={similarMarkInkFor({ tone, scheme }, colors.defaultInk, tajweed.drawn)}
         bookmarks={bookmarks}
       />
+      <EngineAyahElements
+        elements={elements}
+        onOpen={opens ? ayahPress.open : undefined}
+        nativeID={pageA11yId(page, PAGE_A11Y_PART.AYAHS)}
+        covered={hide.covered}
+        ayahHidden={hide.ayahHidden}
+        onNextWord={hide.nextWord}
+      />
     </View>
   );
 
@@ -296,7 +345,10 @@ const EnginePage = ({
   const above = Math.max(0, (box.h - shown.h) / 2);
 
   return (
-    <VStack style={{ width: shown.w, backgroundColor: colors.paperColor }}>
+    <VStack
+      nativeID={pageA11yId(page, PAGE_A11Y_PART.PAGE)}
+      experimental_accessibilityOrder={screenReader ? pageA11yOrder(page, head) : undefined}
+      style={{ width: shown.w, backgroundColor: colors.paperColor }}>
       {head && (
         <EnginePageRunningHead
           page={page}
@@ -306,6 +358,7 @@ const EnginePage = ({
           onTap={onTap}
           onSwipe={onSwipe}
           zoomed={bandsZoomed}
+          nativeID={pageA11yId(page, PAGE_A11Y_PART.HEAD)}
         />
       )}
       {above > 0 ? (
@@ -321,18 +374,27 @@ const EnginePage = ({
         onTap={onTap}
         onSwipe={onSwipe}
         zoomed={bandsZoomed}>
-        <EnginePageHolder
-          viewRef={viewRef}
-          page={page}
-          viewHeight={Math.max(0, viewHeight - above)}
-          zoom={zoom}
-          loadedPage={loadedPage}
-          loads={loads}
-          version={version}
-          quranTheme={quranTheme}
-          side={side}
-          onLowestInk={reportLowestInk}
-        />
+        <View
+          testID={ENGINE_PAGE_TURNER}
+          nativeID={pageA11yId(page, PAGE_A11Y_PART.TURNER)}
+          accessible={screenReader}
+          accessibilityRole={screenReader ? "adjustable" : undefined}
+          accessibilityLabel={screenReader ? label : undefined}
+          accessibilityActions={screenReader && onTurn ? TURN_ACTIONS : undefined}
+          onAccessibilityAction={screenReader ? onTurnAction : undefined}>
+          <EnginePageHolder
+            viewRef={viewRef}
+            page={page}
+            viewHeight={Math.max(0, viewHeight - above)}
+            zoom={zoom}
+            loadedPage={loadedPage}
+            loads={loads}
+            version={version}
+            quranTheme={quranTheme}
+            side={side}
+            onLowestInk={reportLowestInk}
+          />
+        </View>
       </EnginePageMarginTap>
       {ayahPress.press ? (
         <Fragment key={ayahPress.pressKey}>

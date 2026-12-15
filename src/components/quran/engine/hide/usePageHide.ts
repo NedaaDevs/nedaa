@@ -1,5 +1,13 @@
 import { DECORATION, type Mask, type QvpPageViewHandle } from "@quran.ws/qvp-react-native";
-import { use, useEffect, useEffectEvent, useState, type RefObject } from "react";
+import {
+  use,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useState,
+  type RefObject,
+} from "react";
 
 import { HideAyahsContext } from "@/components/quran/engine/hide/useHideAyahs";
 import { getEnginePageIndex } from "@/services/quran-engine/engineAtlas";
@@ -7,6 +15,7 @@ import { AppLogger } from "@/utils/appLogger";
 import type { EngineThemeColors } from "@/utils/engineTheme";
 import {
   ayahHidden,
+  coveredAyahs,
   coveredMask,
   hiddenWordColor,
   hideMask,
@@ -56,6 +65,8 @@ export const usePageHide = ({
   state: HideState;
   // Whether an ayah still has a hidden word, by its real last word here.
   ayahHidden: (ref: AyahRef) => boolean;
+  // Whether an ayah has a hidden word on this page.
+  covered: (ref: AyahRef) => boolean;
   nextWord?: () => void;
 } => {
   const hide = use(HideAyahsContext);
@@ -94,17 +105,31 @@ export const usePageHide = ({
 
   const state = hide?.state ?? null;
   const known = read && !failed ? read : null;
-  const hiddenAyah = (ref: AyahRef) => ayahHidden(state, ref, known?.ends.get(ayahKey(ref)));
+  const hiddenAyah = useCallback(
+    (ref: AyahRef) => ayahHidden(state, ref, known?.ends.get(ayahKey(ref))),
+    [state, known]
+  );
   const shape = !hide
     ? null
     : known
       ? hideMask(state, known.words)
       : coveredMask(state, getEnginePageIndex()?.ayahsOn(page).at(-1) ?? null);
-  if (!shape || !hide) return { mask: null, state, ayahHidden: hiddenAyah };
+  const whole = shape !== null;
+  const coveredHere = useMemo(
+    () => (known ? coveredAyahs(state, known.words) : null),
+    [state, known]
+  );
+  // Before its words are read, an ayah is covered when the whole page is.
+  const covered = useCallback(
+    (ref: AyahRef) => (coveredHere ? coveredHere.has(ayahKey(ref)) : whole),
+    [coveredHere, whole]
+  );
+  if (!shape || !hide) return { mask: null, state, ayahHidden: hiddenAyah, covered };
   return {
     mask: { ...shape, blockColor: hiddenWordColor(colors) },
     state,
     ayahHidden: hiddenAyah,
+    covered,
     nextWord: hide.nextWord,
   };
 };

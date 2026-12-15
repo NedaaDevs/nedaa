@@ -36,6 +36,8 @@ import {
   TOTAL_SPREADS,
   type ReaderLayout,
 } from "@/utils/readerSpread";
+import { useScreenReader } from "@/hooks/useScreenReader";
+import { PAGE_A11Y_PART, pageA11yId, unitA11yOrder } from "@/utils/pageA11yOrder";
 
 type EnginePagerProps = {
   page: number;
@@ -52,6 +54,8 @@ type EnginePagerProps = {
   tone: PageTone;
   scheme: EngineScheme;
   onPageChange: (page: number) => void;
+  /** Turns by a page footer's turner, which says where it lands. */
+  onFooterTurn?: (page: number) => void;
   onTap?: PageTapHandler;
   onPageLoad?: (info: PageInfo) => void;
   // The saved page's dress only; a spread's facing page does not report.
@@ -98,6 +102,7 @@ const EnginePager = ({
   pageUri,
   wordsUri,
   onPageChange,
+  onFooterTurn,
   onTap,
   onPageLoad,
   onDressChanged,
@@ -155,14 +160,20 @@ const EnginePager = ({
   const sourceUnit = isSpread ? spreadOf(sourcePage) : sourcePage;
   const nearby = mountedPages(unit, total);
   const units = nearby.includes(sourceUnit) ? nearby : [...nearby, sourceUnit];
-  const turn = useCallback(
-    (by: number) => {
+  const turnTo = useCallback(
+    (by: number, to: (page: number) => void) => {
       const next = Math.min(total, Math.max(1, unit + by));
       if (next === unit) return;
-      onPageChange(isSpread ? pagesOfSpread(next)[0] : next);
+      to(isSpread ? pagesOfSpread(next)[0] : next);
     },
-    [unit, total, isSpread, onPageChange]
+    [unit, total, isSpread]
   );
+  const turn = useCallback((by: number) => turnTo(by, onPageChange), [turnTo, onPageChange]);
+  const footerTurn = useCallback(
+    (by: number) => turnTo(by, onFooterTurn ?? onPageChange),
+    [turnTo, onFooterTurn, onPageChange]
+  );
+  const screenReader = useScreenReader();
   // A jump from the sheet turns to the page that prints the ayah.
   const renderPress = (press: PagePress, pageTheme: QuranThemeType, close: () => void) =>
     showPressSheet(press, pageTheme, close, { onGoTo: onPageChange, view });
@@ -190,6 +201,7 @@ const EnginePager = ({
             side={side}
             onFillSpacing={p === sourcePage ? handleFillSpacing : undefined}
             onSwipe={current ? turn : undefined}
+            onTurn={current ? footerTurn : undefined}
             onTap={current ? onTap : undefined}
             renderPress={renderPress}
             onPressOpen={onPressOpen}
@@ -212,6 +224,14 @@ const EnginePager = ({
               !current && styles.hidden,
             ]}
             pointerEvents={current ? "auto" : "none"}
+            experimental_accessibilityOrder={
+              screenReader
+                ? unitA11yOrder(
+                    placed.map(({ page: p }) => p),
+                    scrolls
+                  )
+                : undefined
+            }
             accessibilityElementsHidden={!current}
             importantForAccessibility={current ? "auto" : "no-hide-descendants"}>
             {scrolls ? (
@@ -227,6 +247,7 @@ const EnginePager = ({
                       onTap={current ? onTap : undefined}
                       onSwipe={current ? turn : undefined}
                       zoomed={unitZoomed}
+                      nativeID={pageA11yId(p, PAGE_A11Y_PART.HEAD)}
                     />
                   ))}
                 </View>

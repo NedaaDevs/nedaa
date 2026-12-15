@@ -3,6 +3,7 @@ import { contrast } from "@/utils/colourContrast";
 import { engineThemeFor } from "@/utils/engineTheme";
 import {
   ayahHidden,
+  coveredAyahs,
   coveredMask,
   hiddenInView,
   hiddenWordColor,
@@ -179,6 +180,23 @@ describe("hideReducer and hideMask", () => {
   it("ignores next word and next ayah while not hiding", () => {
     expect(nextWord(null)).toBeNull();
     expect(nextAyah(null)).toBeNull();
+  });
+});
+
+describe("coveredAyahs", () => {
+  it("covers no ayah while not hiding", () => {
+    expect(coveredAyahs(null, words).size).toBe(0);
+  });
+
+  it("covers each ayah with a hidden word in view", () => {
+    expect([...coveredAyahs(start, words)]).toEqual(["1:6", "1:7"]);
+    // One word of 1:6 still hidden keeps it covered.
+    expect([...coveredAyahs(nextWord(nextWord(start)), words)]).toEqual(["1:6", "1:7"]);
+    expect([...coveredAyahs(nextAyah(start), words)]).toEqual(["1:7"]);
+  });
+
+  it("covers none once every word in view is shown", () => {
+    expect(coveredAyahs(at(2, 1), words).size).toBe(0);
   });
 });
 

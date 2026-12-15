@@ -27,6 +27,7 @@ import { engineThemeFor } from "@/utils/engineTheme";
 import { juzForPage } from "@/utils/juz";
 import { hideStripHeight } from "@/utils/hidePill";
 import { ReaderLayoutMode, resolveReaderLayout } from "@/utils/readerSpread";
+import { PAGE_A11Y_PART, pageA11yId } from "@/utils/pageA11yOrder";
 
 const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
 let mockInsets = NO_INSETS;
@@ -603,5 +604,44 @@ describe("EnginePager page dress", () => {
     expect(viewOf(41).props.onDressChanged).toBeUndefined();
     await act(async () => viewOf(42).props.onDressChanged({ info: null }));
     expect(onDressChanged).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("EnginePager's order under a screen reader", () => {
+  const { PAGE, HEAD } = PAGE_A11Y_PART;
+  const id = pageA11yId;
+  const spreadOrder = () =>
+    screen.getByTestId(`${ENGINE_PAGER_PART.SPREAD}-21`).props.experimental_accessibilityOrder;
+  // Every id an order names, found in the spread.
+  const found = (ids: string[]) =>
+    ids.every(
+      (nativeID) =>
+        screen
+          .getByTestId(`${ENGINE_PAGER_PART.SPREAD}-21`)
+          .queryAll((n) => typeof n.type === "string" && n.props.nativeID === nativeID).length === 1
+    );
+  beforeEach(() => {
+    mockScreenReader = true;
+  });
+  afterEach(() => {
+    mockScreenReader = false;
+  });
+
+  it.each([false, true])("reads the earlier page of a spread first (RTL %s)", async (isRTL) => {
+    await renderPager(42, { frame: IPAD_LANDSCAPE, isRTL });
+    expect(spreadOrder()).toEqual([id(41, PAGE), id(42, PAGE)]);
+    expect(found(spreadOrder())).toBe(true);
+  });
+
+  it("reads each pinned head just before its page in a scrolling spread", async () => {
+    await renderPager(41, { frame: IPAD_LANDSCAPE, pageSize: EnginePageSize.LARGER });
+    expect(spreadOrder()).toEqual([id(41, HEAD), id(41, PAGE), id(42, HEAD), id(42, PAGE)]);
+    expect(found(spreadOrder())).toBe(true);
+  });
+
+  it("sets no order while no screen reader is on", async () => {
+    mockScreenReader = false;
+    await renderPager(42, { frame: IPAD_LANDSCAPE });
+    expect(spreadOrder()).toBeUndefined();
   });
 });

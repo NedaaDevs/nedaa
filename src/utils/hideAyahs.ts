@@ -52,6 +52,14 @@ const nextAyah = (cursor: WordKey, words: readonly WordKey[]): WordKey | null =>
   return compare(next, last) > 0 ? { ...last, word: last.word + 1 } : next;
 };
 
+// The "surah:ayah" keys of the ayahs with a hidden word in view.
+export const coveredAyahs = (state: HideState, words: readonly WordKey[]): Set<string> =>
+  new Set(
+    state
+      ? words.filter((w) => compare(state.cursor, w) <= 0).map((w) => `${w.surah}:${w.ayah}`)
+      : []
+  );
+
 // The first hidden word in view; null when none is hidden or not hiding.
 export const firstHidden = <W extends WordKey>(state: HideState, words: readonly W[]): W | null =>
   state ? firstFrom(words, state.cursor) : null;

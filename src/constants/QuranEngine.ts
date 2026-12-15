@@ -37,9 +37,11 @@ export const ENGINE_HIGHLIGHT_MODE = {
   BAND: "band",
 } as const;
 
-// The engine's word forms; the sheet shows the Uthmani rasm.
+// The engine's word forms; the sheet shows the Uthmani rasm, and a screen
+// reader speaks the plain spelling its Arabic voice reads correctly.
 export const ENGINE_WORD_FORM = {
   RASM_UTHMANI: "rasmUthmani",
+  RASM_IMLAI: "rasmImlai",
 } as const;
 
 // The engine view's own long-press on iOS; it wins any press held longer.
