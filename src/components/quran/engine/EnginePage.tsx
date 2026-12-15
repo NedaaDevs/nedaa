@@ -28,6 +28,7 @@ import { usePageHide } from "@/components/quran/engine/hide/usePageHide";
 import type { PagePress } from "@/components/quran/engine/sheet/pagePress";
 import { useAyahPress } from "@/components/quran/engine/sheet/useAyahPress";
 import { useAyahElements } from "@/components/quran/engine/useAyahElements";
+import { usePageLastWords } from "@/components/quran/engine/usePageLastWords";
 import { useEngineTajweed } from "@/components/quran/engine/useEngineTajweed";
 import { pageBookmarksLabel, usePageBookmarks } from "@/components/quran/engine/usePageBookmarks";
 import { pageTapId, usePageBodyTap } from "@/components/quran/engine/usePageTap";
@@ -45,8 +46,9 @@ import { PAGE_TAP_PART, type PageTapHandler } from "@/utils/readerGestures";
 import { legacyThemeFor, type EngineThemeColors } from "@/utils/engineTheme";
 import { isZoomedIn } from "@/utils/engineZoom";
 import { similarMarkInkFor } from "@/utils/engineTajweed";
+import { wordHidden } from "@/utils/hideAyahs";
 import { juzForPage } from "@/utils/juz";
-import { recitationBand } from "@/utils/recitationFollow";
+import { recitationBand, type RecitedWord } from "@/utils/recitationFollow";
 import { localizedSurahName } from "@/utils/surahName";
 import { PAGE_A11Y_PART, pageA11yId, pageA11yOrder } from "@/utils/pageA11yOrder";
 
@@ -86,6 +88,8 @@ type EnginePageProps = {
   onPressOpen?: (page: number, open: boolean) => void;
   // Whether this page is the one in hand, not a mounted neighbour.
   active?: boolean;
+  // The recited word, given only to a page that prints its ayah.
+  recitedWord?: RecitedWord | null;
 };
 
 export const ENGINE_PAGE_WINDOW = "engine-page-window";
@@ -126,6 +130,7 @@ const EnginePage = ({
   renderPress,
   onPressOpen,
   active = true,
+  recitedWord = null,
 }: EnginePageProps) => {
   const viewRef = useRef<QvpPageViewHandle>(null);
   const [viewHeight, setViewHeight] = useState(0);
@@ -244,7 +249,24 @@ const EnginePage = ({
   const still = useReducedMotion();
   const index = getEnginePageIndex();
   const wash = QURAN_THEME_COLORS[quranTheme].highlightColor;
-  const recited = index && recitationBand({ playing, page, index, colour: wash, still });
+  const lastWords = usePageLastWords({ page, viewRef, loadedPage, wanted: recitedWord != null });
+  // A recited word under a bar gets no band, so its place stays hidden.
+  const covered =
+    recitedWord != null && wordHidden(hide.state, { ...recitedWord.ayah, word: recitedWord.index });
+  // An ayah still under bars gets no verse band around them.
+  const shownPlaying = playing && !hide.ayahHidden(playing) ? playing : null;
+  const recited =
+    index &&
+    !covered &&
+    recitationBand({
+      playing: shownPlaying,
+      page,
+      index,
+      colour: wash,
+      still,
+      word: recitedWord,
+      lastWords,
+    });
   // The recitation's band sits under the pressed ayah's.
   const bands = recited ? [...ayahPress.bands, recited] : ayahPress.bands;
 

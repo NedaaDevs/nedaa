@@ -170,3 +170,12 @@ export const HIDE_ACTION = {
 
 /** How the engine draws a hidden word: a bar over it. */
 export const HIDE_MASK_MODE = "block" as const satisfies MaskMode;
+
+export const RecitationFollowLevel = {
+  OFF: "off",
+  VERSE: "verse",
+  WORD: "word",
+} as const;
+// eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
+export type RecitationFollowLevel =
+  (typeof RecitationFollowLevel)[keyof typeof RecitationFollowLevel];

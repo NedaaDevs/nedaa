@@ -1,7 +1,7 @@
 import { QURAN_READER_STORE_KEY, QURAN_STORE_KEY } from "@/constants/DB";
 import { TOTAL_PAGES } from "@/constants/Quran";
 import { MushafVersion } from "@/enums/quran";
-import { EnginePageSize, PageTone, ReaderView } from "@/enums/quranReader";
+import { EnginePageSize, PageTone, ReaderView, RecitationFollowLevel } from "@/enums/quranReader";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore as store } from "@/stores/quranReader";
 import { fixtureAtlas } from "@/test-helpers/engineAtlasMock";
@@ -128,7 +128,7 @@ describe("the reading place in the reader store", () => {
     expect(memoryKv.get(QURAN_STORE_KEY)).toBe(QURAN_2X);
     expect(JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY) ?? "null")).toMatchObject({
       state: { lastRead: { surah: 5, ayah: 77 } },
-      version: 1,
+      version: 2,
     });
   });
 
@@ -139,7 +139,7 @@ describe("the reading place in the reader store", () => {
     expect(store.getState()).toMatchObject({
       engineEnabled: true,
       view: ReaderView.SIMPLE,
-      followPages: false,
+      followLevel: RecitationFollowLevel.OFF,
       lastRead: null,
       note1405Seen: false,
     });
@@ -152,14 +152,14 @@ describe("the reading place in the reader store", () => {
       pageTone: PageTone.SEPIA,
       view: ReaderView.SIMPLE,
       tajweedColours: true,
-      followPages: false,
+      followLevel: RecitationFollowLevel.OFF,
       lastRead: { surah: 18, ayah: 1 },
       note1405Seen: true,
     };
     store.setState(saved);
     const written = memoryKv.get(QURAN_READER_STORE_KEY) ?? "null";
     store.setState({ engineEnabled: false, pageSize: null, pageTone: null, view: null });
-    store.setState({ tajweedColours: null, followPages: true });
+    store.setState({ tajweedColours: null, followLevel: RecitationFollowLevel.VERSE });
     store.setState({ lastRead: null, note1405Seen: false });
     memoryKv.set(QURAN_READER_STORE_KEY, written);
 

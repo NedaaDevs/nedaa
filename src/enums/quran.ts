@@ -49,6 +49,14 @@ export const ReadAlongGranularity = {
 // eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
 export type ReadAlongGranularity = (typeof ReadAlongGranularity)[keyof typeof ReadAlongGranularity];
 
+// How fine a recitation's timings are: word times light words; ayah times do not.
+export const TimingsLevel = {
+  WORD: "word",
+  AYAH: "ayah",
+} as const;
+// eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
+export type TimingsLevel = (typeof TimingsLevel)[keyof typeof TimingsLevel];
+
 export enum DownloadStatus {
   IDLE = "idle",
   DOWNLOADING = "downloading",

@@ -1396,6 +1396,17 @@ const ONE_RENDERER: readonly Rule[] = [
       text: "const xToPage = (x: number) => Math.round(x);",
     },
   },
+  {
+    concept: "the engine reader's recited word or verse mark",
+    shows: /\brecitationBand\(|ENGINE_BAND\.RECITATION/,
+    drawsWith: /\brecitationBand\(/,
+    home: "utils/recitationFollow.ts",
+    within: /^(components\/quran\/engine|utils)\//,
+    fails: {
+      path: "components/quran/engine/Fixture.tsx",
+      text: "const mark = { id: ENGINE_BAND.RECITATION, target: word };",
+    },
+  },
   // The engine reader scrubs its pages with its own slider.
   {
     concept: "the engine reader's page slider",

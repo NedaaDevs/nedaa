@@ -1,13 +1,21 @@
 import { LAYER } from "@quran.ws/qvp-react-native";
 
 import { ENGINE_BAND, ENGINE_HIGHLIGHT_MODE, RECITATION_GLIDE_MS } from "@/constants/QuranEngine";
-import type { PageIndex } from "@/utils/mushafAddress";
+import { getEnginePageIndex } from "@/test-helpers/engineAtlasMock";
+import { PAGE_456_ENTRIES } from "@/utils/__tests__/fixtures/tajweed/page456";
+import { parseKey, type AyahRef, type PageIndex } from "@/utils/mushafAddress";
+import { ayahKey } from "@/utils/quranVerse";
 import {
+  engineWordKey,
   firstAyahShown,
   followPageFor,
+  pageLastWords,
   recitationBand,
+  type PageLastWords,
   shownPagesOf,
 } from "@/utils/recitationFollow";
+import { RecitationFollowLevel } from "@/enums/quranReader";
+import { availableFollowLevel } from "@/utils/recitationFollowLevel";
 
 jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers/qvpMock"));
 
@@ -124,5 +132,136 @@ describe("followPageFor", () => {
     expect(followPageFor({ playing: { surah: 2, ayah: 7 }, shown: [3, 4], index })).toBeNull();
     expect(followPageFor({ playing: { surah: 9, ayah: 1 }, shown: [2], index })).toBeNull();
     expect(followPageFor({ playing: null, shown: [2], index })).toBeNull();
+  });
+});
+
+describe("engineWordKey", () => {
+  it.each([1, 2, 3])("is the engine's own key for word %i of 38:43", (word) => {
+    const key = engineWordKey({ surah: 38, ayah: 43 }, word);
+    expect(key).toBe(`38:43:${word}`);
+    expect(PAGE_456_ENTRIES.some(([wordKey]) => wordKey === key)).toBe(true);
+  });
+});
+
+describe("pageLastWords", () => {
+  it("keeps each ayah's highest word number", () => {
+    const words = [
+      { ayahKey: "2:6", word: 1 },
+      { ayahKey: "2:6", word: 9 },
+      { ayahKey: "2:6", word: 4 },
+      { ayahKey: "2:7", word: 2 },
+    ];
+    expect([...pageLastWords(words)]).toEqual([
+      ["2:6", 9],
+      ["2:7", 2],
+    ]);
+  });
+});
+
+describe("availableFollowLevel", () => {
+  it.each([
+    [RecitationFollowLevel.WORD, true, RecitationFollowLevel.WORD],
+    [RecitationFollowLevel.WORD, false, RecitationFollowLevel.VERSE],
+    [RecitationFollowLevel.VERSE, false, RecitationFollowLevel.VERSE],
+    [RecitationFollowLevel.OFF, false, RecitationFollowLevel.OFF],
+  ])("shows %s with timings %s as %s", (level, timed, shown) => {
+    expect(availableFollowLevel(level, timed)).toBe(shown);
+  });
+});
+
+describe("recitationBand for a word", () => {
+  const engine = getEnginePageIndex();
+  const page = 456;
+  // The page's words as the engine keys them: a word key, then its rules.
+  const words = PAGE_456_ENTRIES.map(([wordKey]) => {
+    const [surah, ayah, word] = wordKey.split(":").map(Number);
+    return { ayahKey: ayahKey({ surah, ayah }), word };
+  });
+  const lastWords = pageLastWords(words);
+  const markOn = (
+    onPage: number,
+    ayah: AyahRef,
+    index: number,
+    last: PageLastWords | null = lastWords
+  ) =>
+    recitationBand({
+      playing: ayah,
+      page: onPage,
+      index: engine,
+      colour: "#ffd700",
+      still: false,
+      word: { ayah, index },
+      lastWords: last,
+    });
+
+  it("marks each word of the page's ayahs at once", () => {
+    const band = markOn(page, { surah: 38, ayah: 43 }, 2);
+    expect(band).toMatchObject({
+      id: ENGINE_BAND.RECITATION,
+      target: "38:43:2",
+      style: { ms: 0 },
+    });
+  });
+
+  it("marks the ayah's last word for a timing word past it, on every ayah the page ends", () => {
+    const ending = [...lastWords].filter(
+      ([key]) => !engine.ayahsOn(page + 1).some((at) => ayahKey(at) === key)
+    );
+    expect(ending.length).toBeGreaterThan(10);
+    for (const [key, last] of ending) {
+      const ayah = parseKey(key);
+      expect(markOn(page, ayah, last)?.target).toBe(engineWordKey(ayah, last));
+      expect(markOn(page, ayah, last + 3)?.target).toBe(engineWordKey(ayah, last));
+    }
+  });
+
+  it("leaves a word on the next page to that page", () => {
+    // 38:61 continues onto the next page in this word list.
+    const ayah = { surah: 38, ayah: 61 };
+    const split = recitationBand({
+      playing: ayah,
+      page,
+      index: { ...engine, ayahsOn: (p) => (p === page + 1 ? [ayah] : engine.ayahsOn(p)) },
+      colour: "#ffd700",
+      still: false,
+      word: { ayah, index: 99 },
+      lastWords,
+    });
+    expect(split).toBeNull();
+  });
+
+  it("targets an earlier page's word by a key this page lacks", () => {
+    // The page opens mid 38:43: its words 1 and 2 are on the page before.
+    const ayah = { surah: 38, ayah: 43 };
+    const tail = words.filter((w) => !(w.ayahKey === "38:43" && w.word <= 2));
+    const band = recitationBand({
+      playing: ayah,
+      page,
+      index: { ...engine, ayahsOn: (p) => (p === page - 1 ? [ayah] : engine.ayahsOn(p)) },
+      colour: "#ffd700",
+      still: false,
+      word: { ayah, index: 1 },
+      lastWords: pageLastWords(tail),
+    });
+    // The engine resolves a word key it cannot find to no words: no mark here.
+    expect(band?.target).toBe("38:43:1");
+    expect(tail.some((w) => w.ayahKey === "38:43" && w.word === 1)).toBe(false);
+  });
+
+  it("marks the verse until the page's words are read", () => {
+    expect(markOn(page, { surah: 38, ayah: 43 }, 2, null)?.target).toBe("38:43");
+  });
+
+  it("marks the playing verse on its page when the word's ayah is elsewhere", () => {
+    const band = recitationBand({
+      playing: { surah: 38, ayah: 43 },
+      page,
+      index: engine,
+      colour: "#ffd700",
+      still: false,
+      word: { ayah: { surah: 38, ayah: 70 }, index: 2 },
+      lastWords,
+    });
+    expect(band?.target).toBe("38:43");
   });
 });

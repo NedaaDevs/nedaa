@@ -2711,6 +2711,7 @@
   "quran.listen.emptyOnDevice.title": "ليس لديك سور على الجهاز بعد",
   "quran.listen.firstVisit.action": "عرض القرّاء",
   "quran.listen.firstVisit.help": "يُحفظ اختيارك، ويمكن تغييره من هنا في أي وقت.",
+  "quran.listen.followRecitation": "متابعة التلاوة",
   "quran.listen.goToRecited": "الانتقال إلى الآية التي تُتلى",
   "quran.listen.loadFailed.body": "يُرجى التحقق من الاتصال ثم إعادة المحاولة.",
   "quran.listen.loadFailed.showOnDevice": "عرض السور التي على الجهاز",

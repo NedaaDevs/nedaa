@@ -6,19 +6,30 @@ jest.mock("expo-sqlite/kv-store", () => ({
     removeItem: jest.fn(async () => {}),
   },
 }));
+const mockLog = { i: jest.fn(), w: jest.fn(), e: jest.fn(), d: jest.fn() };
+// The hook makes its logger at import, before `mockLog` exists: read it per call.
 jest.mock("@/utils/appLogger", () => ({
-  AppLogger: { create: () => ({ i: jest.fn(), w: jest.fn(), e: jest.fn(), d: jest.fn() }) },
+  AppLogger: {
+    create: () => ({
+      i: (...args: unknown[]) => mockLog.i(...args),
+      w: (...args: unknown[]) => mockLog.w(...args),
+      e: (...args: unknown[]) => mockLog.e(...args),
+      d: (...args: unknown[]) => mockLog.d(...args),
+    }),
+  },
 }));
-jest.mock("@/stores/quran", () => {
-  const state = {
-    readAlong: true,
-    readAlongGranularity: "word",
-    currentVersion: "v2",
-    setReadAlongWord: jest.fn(),
-    setReadAlongVerse: jest.fn(),
-  };
-  return { useQuranStore: (pick: (s: typeof state) => unknown) => pick(state) };
-});
+// The ayah's word numbers that have a glyph.
+let mockGlyphWords = [1, 2, 3, 4];
+const mockQuranState = {
+  readAlong: true,
+  readAlongGranularity: "word",
+  currentVersion: "v2",
+  setReadAlongWord: jest.fn(),
+  setReadAlongVerse: jest.fn(),
+};
+jest.mock("@/stores/quran", () => ({
+  useQuranStore: (pick: (s: typeof mockQuranState) => unknown) => pick(mockQuranState),
+}));
 jest.mock("@/services/quran-audio/quranReciterRegistry", () => ({
   quranReciterRegistry: {
     getRecitationById: async () => ({ id: "minshawi-murattal", granularity: "ayah" }),
@@ -27,8 +38,8 @@ jest.mock("@/services/quran-audio/quranReciterRegistry", () => ({
 jest.mock("@/services/quran-audio/quranAudioTimings", () => ({
   quranAudioTimings: {
     load: jest.fn(),
-    isLoaded: () => true,
-    ayahWordCount: () => 4,
+    isLoaded: jest.fn(() => true),
+    ayahWordCount: jest.fn(() => 4),
     wordAt: jest.fn(() => 2),
     nextWordStartAfter: jest.fn(() => null),
   },
@@ -36,7 +47,7 @@ jest.mock("@/services/quran-audio/quranAudioTimings", () => ({
 jest.mock("@/services/quran-content-db", () => ({
   QuranContentDB: {
     getAyahWordGlyphs: async () =>
-      [1, 2, 3, 4].map((wordIndex) => ({
+      mockGlyphWords.map((wordIndex) => ({
         wordIndex,
         page: 1,
         line: 1,
@@ -75,10 +86,20 @@ const settle = async () => {
 const report = (seconds: number, rate: number) =>
   act(() => useQuranAudioStore.getState().setProgress(seconds, 60, Date.now(), rate));
 
+const ayahWordCount = jest.mocked(quranAudioTimings.ayahWordCount);
+const isLoaded = jest.mocked(quranAudioTimings.isLoaded);
+// The word numbers the hook published, in order.
+const published = () =>
+  mockQuranState.setReadAlongWord.mock.calls.map(([word]) => word?.wordIndex ?? null);
+
 beforeEach(() => {
   jest.useFakeTimers({ now: START });
   jest.clearAllMocks();
+  mockGlyphWords = [1, 2, 3, 4];
   nextWordStartAfter.mockImplementation(() => null);
+  wordAt.mockImplementation(() => 2);
+  ayahWordCount.mockImplementation(() => 4);
+  isLoaded.mockImplementation(() => true);
   useQuranAudioStore.setState({
     currentSurah: 18,
     currentAyah: 1,
@@ -161,5 +182,131 @@ describe("useReadAlongWord at a speed", () => {
     });
 
     expect(lastLookup()).toBeCloseTo(11_500 + 0.75 * (1_000 + LEAD_MS));
+  });
+});
+
+describe("useReadAlongWord publishing", () => {
+  // Answers each lookup with the word recited at that audio position.
+  const recite = (words: [fromMs: number, word: number][]) =>
+    wordAt.mockImplementation(
+      (_id, _surah, _ayah, pos) => words.findLast(([from]) => pos >= from)?.[1] ?? null
+    );
+  const reportLater = async (seconds: number) => {
+    await act(async () => {
+      jest.advanceTimersByTime(100);
+    });
+    await report(seconds, 1);
+  };
+
+  it("publishes each new word's glyph once", async () => {
+    recite([
+      [0, 1],
+      [1000, 2],
+    ]);
+    await renderHook(() => useReadAlongWord());
+    await settle();
+    await report(0.5, 1);
+    await reportLater(0.6);
+    await reportLater(1.5);
+
+    expect(published()).toEqual([null, 1, 2]);
+    expect(mockQuranState.setReadAlongWord).toHaveBeenLastCalledWith(
+      expect.objectContaining({ surah: 18, ayah: 1, wordIndex: 2, page: 1, line: 1 })
+    );
+  });
+
+  it("holds word 1 through its lead-in", async () => {
+    recite([[0, 1]]);
+    await renderHook(() => useReadAlongWord());
+    await settle();
+    await report(0.2, 1);
+    expect(published()).toEqual([null]);
+    await reportLater(0.4);
+    expect(published()).toEqual([null, 1]);
+  });
+
+  it("holds the last word through the timings' tail", async () => {
+    recite([
+      [1000, 3],
+      [3000, 4],
+      [4000, 5],
+    ]);
+    await renderHook(() => useReadAlongWord());
+    await settle();
+    await report(3.5, 1);
+    await reportLater(4.5);
+
+    expect(published()).toEqual([null, 4]);
+    expect(mockLog.i).toHaveBeenCalledWith("Word", "18:1 tail segment w5 > 4 — holding last");
+  });
+
+  it("holds the lit word over a timed word with no glyph", async () => {
+    mockGlyphWords = [1, 3, 4];
+    recite([
+      [0, 1],
+      [1000, 2],
+    ]);
+    await renderHook(() => useReadAlongWord());
+    await settle();
+    await report(0.6, 1);
+    await reportLater(1.5);
+
+    expect(published()).toEqual([null, 1]);
+    expect(mockLog.i).toHaveBeenCalledWith("Word", "18:1 word 2 has no glyph — holding");
+  });
+
+  it("starts again on a repeat replay and holds a later backward jump", async () => {
+    recite([
+      [0, 1],
+      [1000, 2],
+      [2000, 3],
+      [4000, 4],
+    ]);
+    await renderHook(() => useReadAlongWord());
+    await settle();
+    await report(2.5, 1);
+    await reportLater(0.4);
+    await reportLater(4.5);
+    // Back to 2.1 s: past the replay window, so word 4 holds.
+    await reportLater(2.1);
+
+    expect(published()).toEqual([null, 3, 1, 4]);
+  });
+
+  it("tints the verse where loaded timings hold no words", async () => {
+    ayahWordCount.mockImplementation(() => 0);
+    await renderHook(() => useReadAlongWord());
+    await settle();
+    await report(1, 1);
+
+    expect(mockQuranState.setReadAlongVerse).toHaveBeenLastCalledWith(true);
+    expect(published()).toEqual([null, null]);
+  });
+
+  it("tints nothing while the timings load", async () => {
+    ayahWordCount.mockImplementation(() => 0);
+    isLoaded.mockImplementation(() => false);
+    await renderHook(() => useReadAlongWord());
+    await settle();
+    await report(1, 1);
+
+    expect(mockQuranState.setReadAlongVerse).not.toHaveBeenCalledWith(true);
+    expect(published()).toEqual([null]);
+  });
+
+  it("holds the lit word while paused", async () => {
+    recite([
+      [0, 1],
+      [1000, 2],
+    ]);
+    await renderHook(() => useReadAlongWord());
+    await settle();
+    await report(1.5, 1);
+    await act(() => useQuranAudioStore.getState().setPlayerState(QURAN_PLAYER_STATE.PAUSED));
+    await act(async () => {
+      jest.advanceTimersByTime(5_000);
+    });
+
+    expect(published().at(-1)).toBe(2);
   });
 });

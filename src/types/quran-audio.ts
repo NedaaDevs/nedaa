@@ -1,4 +1,5 @@
 import type { QURAN_PLAY_ERROR } from "@/constants/QuranListen";
+import { TimingsLevel } from "@/enums/quran";
 
 export const QURAN_PLAYER_STATE = {
   IDLE: "idle",
@@ -40,7 +41,8 @@ export type QuranRecitation = {
   published: boolean;
   // Per-word timing artifact (QUL segments) for read-along word highlighting.
   // Ayah-granular only; absent → read-along degrades to ayah-level highlight.
-  timings?: { url: string; version: string; bytes: number };
+  // A missing `level` is word timings (manifests from before the field).
+  timings?: { url: string; version: string; bytes: number; level?: TimingsLevel };
 };
 
 // One recited word: [wordIndex (1-based, reading order), startMs, endMs] with
@@ -67,6 +69,10 @@ export type QuranAudioManifest = {
 // recitations can play in the reader.
 export const isReaderEligible = (r: QuranRecitation): boolean =>
   r.granularity === QURAN_GRANULARITY.AYAH;
+
+// Timings that can light the recited word.
+export const hasWordTimings = (r: QuranRecitation): boolean =>
+  r.timings != null && (r.timings.level ?? TimingsLevel.WORD) === TimingsLevel.WORD;
 
 export const QURAN_QUEUE_KIND = {
   AYAH: "ayah", // a single ayah

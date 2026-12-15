@@ -6,6 +6,26 @@ import { pagesOfSpread, spreadOf } from "@/utils/readerSpread";
 import { ayahKey } from "@/utils/quranVerse";
 import { toEngineColour } from "@/utils/engineColour";
 
+/** The recited word: its ayah and its 1-based number in that ayah. */
+export type RecitedWord = { ayah: AyahRef; index: number };
+
+/** The last word number of each ayah a page prints, by ayah key. */
+export type PageLastWords = ReadonlyMap<string, number>;
+
+// The engine's word key: the ayah's key and the word's 1-based number.
+export const engineWordKey = (ayah: AyahRef, word: number): string => `${ayahKey(ayah)}:${word}`;
+
+/** The last word each ayah has on a page, from the engine's word list. */
+export const pageLastWords = (
+  words: readonly { ayahKey: string; word: number }[]
+): PageLastWords => {
+  const last = new Map<string, number>();
+  for (const { ayahKey: key, word } of words) {
+    if (word > (last.get(key) ?? 0)) last.set(key, word);
+  }
+  return last;
+};
+
 type BandInputs = {
   playing: AyahRef | null;
   page: number;
@@ -13,27 +33,55 @@ type BandInputs = {
   colour: string;
   // Reduce Motion: the band jumps to the next ayah.
   still: boolean;
+  word?: RecitedWord | null;
+  // The page's words, once the engine has read them.
+  lastWords?: PageLastWords | null;
 };
 
-// The band on the ayah being recited, drawn by the page that prints it.
-// One id: a new ayah slides the same band along.
+/** Whether the page prints any of the ayah. */
+export const printsAyah = (index: PageIndex, page: number, ayah: AyahRef) =>
+  index.ayahsOn(page).some((at) => at.surah === ayah.surah && at.ayah === ayah.ayah);
+
+// The word's target here: null where it is on another page, undefined where
+// no word applies. A number past the ayah's last word marks the last word.
+const wordTarget = (
+  word: RecitedWord,
+  page: number,
+  index: PageIndex,
+  lastWords: PageLastWords
+): string | null | undefined => {
+  if (!printsAyah(index, page, word.ayah)) return undefined;
+  const last = lastWords.get(ayahKey(word.ayah));
+  if (last == null) return undefined;
+  if (word.index <= last) return engineWordKey(word.ayah, word.index);
+  return printsAyah(index, page + 1, word.ayah) ? null : engineWordKey(word.ayah, last);
+};
+
+// One native band tracks the recited word, or the recited ayah where no word
+// applies. The ayah's band is drawn by the page that starts it.
 export const recitationBand = ({
   playing,
   page,
   index,
   colour,
   still,
+  word,
+  lastWords,
 }: BandInputs): EngineHighlight | null => {
+  const style = (ms: number) => ({
+    mode: ENGINE_HIGHLIGHT_MODE.BAND,
+    band: toEngineColour(colour),
+    layer: LAYER.HIGHLIGHT,
+    ms,
+  });
+  const onWord = word && lastWords ? wordTarget(word, page, index, lastWords) : undefined;
+  if (onWord === null) return null;
+  if (onWord) return { id: ENGINE_BAND.RECITATION, target: onWord, style: style(0) };
   if (!playing || index.pageOf(playing.surah, playing.ayah) !== page) return null;
   return {
     id: ENGINE_BAND.RECITATION,
     target: ayahKey(playing),
-    style: {
-      mode: ENGINE_HIGHLIGHT_MODE.BAND,
-      band: toEngineColour(colour),
-      layer: LAYER.HIGHLIGHT,
-      ms: still ? 0 : RECITATION_GLIDE_MS,
-    },
+    style: style(still ? 0 : RECITATION_GLIDE_MS),
   };
 };
 

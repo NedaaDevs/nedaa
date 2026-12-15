@@ -3,6 +3,9 @@ import { use, useCallback, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useEngineRecitationWord } from "@/components/quran/engine/useEngineRecitationWord";
+import { getEnginePageIndex } from "@/services/quran-engine/engineAtlas";
+import { printsAyah } from "@/utils/recitationFollow";
 import EnginePage from "@/components/quran/engine/EnginePage";
 import EnginePageRunningHead from "@/components/quran/engine/EnginePageRunningHead";
 import EnginePageScroller from "@/components/quran/engine/EnginePageScroller";
@@ -118,6 +121,11 @@ const EnginePager = ({
     : 0;
   // Simple's bottom bar already sits over the home indicator.
   const footInset = view === ReaderView.SIMPLE ? 0 : insets.bottom;
+  const recitedWord = useEngineRecitationWord();
+  const pageIndex = getEnginePageIndex();
+  // Only a page that prints the word's ayah redraws as the word moves.
+  const wordOn = (p: number) =>
+    recitedWord && pageIndex && printsAyah(pageIndex, p, recitedWord.ayah) ? recitedWord : null;
   const isSpread = layout.mode === ReaderLayoutMode.SPREAD;
   const pageFrame = enginePageFrame({
     ...enginePagePlace({
@@ -209,6 +217,7 @@ const EnginePager = ({
             renderPress={renderPress}
             onPressOpen={onPressOpen}
             active={current}
+            recitedWord={wordOn(p)}
             onPageLoad={onPageLoad}
             onDressChanged={p === page ? onDressChanged : undefined}
             onZoomed={handleZoomed}

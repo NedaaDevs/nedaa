@@ -2232,6 +2232,7 @@
   "quran.listen.emptyOnDevice.title": "No surahs on this device yet",
   "quran.listen.firstVisit.action": "See reciters",
   "quran.listen.firstVisit.help": "Your choice is kept, and you can change it here at any time.",
+  "quran.listen.followRecitation": "Follow recitation",
   "quran.listen.goToRecited": "Go to the recited ayah",
   "quran.listen.loadFailed.body": "Check the connection, then try again.",
   "quran.listen.loadFailed.showOnDevice": "Show surahs on this device",

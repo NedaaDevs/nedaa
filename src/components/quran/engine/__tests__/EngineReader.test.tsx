@@ -32,6 +32,7 @@ import {
   PageTone,
   ReaderView,
   RecitedPlace,
+  RecitationFollowLevel,
 } from "@/enums/quranReader";
 import { NIGHT_PAPER } from "@/utils/engineTheme";
 import { formatNumberToLocale } from "@/utils/number";
@@ -222,7 +223,7 @@ beforeEach(() => {
   useQuranReaderStore.setState({
     pageTone: null,
     view: ReaderView.FULL,
-    followPages: true,
+    followLevel: RecitationFollowLevel.VERSE,
     lastRead: null,
     note1405Seen: false,
   });
@@ -824,7 +825,7 @@ describe("EngineReader", () => {
   });
 
   it("turns once to the recited page from the player while pages keep still", async () => {
-    useQuranReaderStore.setState({ followPages: false });
+    useQuranReaderStore.setState({ followLevel: RecitationFollowLevel.OFF });
     mockState.status = DownloadStatus.COMPLETE;
     await renderLaidOut(listeningReaderAt(7));
     onPageChange.mockClear();
@@ -856,7 +857,7 @@ describe("EngineReader", () => {
   });
 
   it("keeps the page still while the reader keeps pages from turning", async () => {
-    useQuranReaderStore.setState({ followPages: false });
+    useQuranReaderStore.setState({ followLevel: RecitationFollowLevel.OFF });
     await openChrome();
     onPageChange.mockClear();
     const recited = getEnginePageIndex().firstAyahOn(9);
