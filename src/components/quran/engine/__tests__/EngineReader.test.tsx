@@ -78,6 +78,8 @@ jest.mock("@/services/quran-engine/engineData", () => ({
   EngineData: {
     pageUri: (page: number) => `file:///v1/${String(page).padStart(3, "0")}.qvp`,
     wordsUri: () => "",
+    hasTajweed: () => false,
+    subscribe: () => () => {},
   },
 }));
 jest.mock("@/services/quran-engine/engineAtlas", () =>

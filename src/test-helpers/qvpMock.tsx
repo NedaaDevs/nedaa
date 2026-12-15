@@ -14,6 +14,9 @@ export const qvpApi = {
   hitTestView: jest.fn(async (_x: number, _y: number, _opts?: unknown): Promise<unknown> => null),
   wordForm: jest.fn(async (_word: number, _form?: string) => ""),
   words: jest.fn(async (): Promise<unknown[]> => []),
+  // The letter layer the engine took; false is a refused or absent layer.
+  hasLetters: jest.fn(async () => true),
+  attachLetters: jest.fn(async (_uri: string) => true),
 };
 
 export const resetQvpApi = (): void => {
@@ -25,6 +28,8 @@ export const resetQvpApi = (): void => {
   qvpApi.hitTestView.mockReset().mockResolvedValue(null);
   qvpApi.wordForm.mockReset().mockResolvedValue("");
   qvpApi.words.mockReset().mockResolvedValue([]);
+  qvpApi.hasLetters.mockReset().mockResolvedValue(true);
+  qvpApi.attachLetters.mockReset().mockResolvedValue(true);
 };
 
 type MockViewProps = {

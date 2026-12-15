@@ -1,4 +1,4 @@
-import { PageTone } from "@/enums/quranReader";
+import { EnginePaper } from "@/enums/quranReader";
 
 export const TAJWEED_FAMILY = {
   BLUE: "blue",
@@ -18,7 +18,7 @@ export type TajweedPalette = Record<TajweedFamily, string>;
 // An entry's part: the letter's body and dots, or the index of one mark.
 export const TAJWEED_BODY_PART = "b";
 
-// One coloured piece of a page: word key, letter in the word, part, family.
+// One coloured part of a letter: word key, letter in the word, part, family.
 export type TajweedEntry = readonly [
   wordKey: string,
   letter: number,
@@ -44,59 +44,47 @@ const isEntry = (v: unknown): v is TajweedEntry =>
 export const parseTajweedEntries = (raw: unknown): TajweedEntry[] | null =>
   Array.isArray(raw) && raw.every(isEntry) ? raw : null;
 
-// The V4 font palette slot of each family; the rule list names rules by slot.
-export const TAJWEED_FAMILY_SLOT: Record<TajweedFamily, number> = {
-  [TAJWEED_FAMILY.SILENT]: 1,
-  [TAJWEED_FAMILY.DARK_RED]: 3,
-  [TAJWEED_FAMILY.ORANGE]: 4,
-  [TAJWEED_FAMILY.GOLD]: 5,
-  [TAJWEED_FAMILY.GREEN]: 6,
-  [TAJWEED_FAMILY.BLUE]: 7,
-  [TAJWEED_FAMILY.LIGHT_BLUE]: 8,
-  [TAJWEED_FAMILY.RED]: 9,
-};
-
-// The printed hues, darkened on light paper and lifted on Night to 4.5:1.
-export const TAJWEED_INKS: Record<PageTone, TajweedPalette> = {
-  [PageTone.NEDAA]: {
-    [TAJWEED_FAMILY.BLUE]: "#3F48E6",
+// The design's inks, kept where they reach 4.5:1 on their paper and moved in
+// lightness only, same hue and chroma, where they fell short.
+export const TAJWEED_INKS: Record<EnginePaper, TajweedPalette> = {
+  [EnginePaper.NEDAA]: {
+    [TAJWEED_FAMILY.BLUE]: "#3A40C9",
     [TAJWEED_FAMILY.DARK_RED]: "#B50000",
-    [TAJWEED_FAMILY.GOLD]: "#976900",
-    [TAJWEED_FAMILY.GREEN]: "#008300",
-    [TAJWEED_FAMILY.LIGHT_BLUE]: "#0075C3",
-    [TAJWEED_FAMILY.ORANGE]: "#C74700",
-    [TAJWEED_FAMILY.RED]: "#E50000",
+    [TAJWEED_FAMILY.GOLD]: "#906B00",
+    [TAJWEED_FAMILY.GREEN]: "#008409",
+    [TAJWEED_FAMILY.LIGHT_BLUE]: "#0076BD",
+    [TAJWEED_FAMILY.ORANGE]: "#B75600",
+    [TAJWEED_FAMILY.RED]: "#DB271F",
     [TAJWEED_FAMILY.SILENT]: "#767168",
   },
-  [PageTone.WHITE]: {
-    [TAJWEED_FAMILY.BLUE]: "#3F48E6",
+  [EnginePaper.WHITE]: {
+    [TAJWEED_FAMILY.BLUE]: "#3A40C9",
     [TAJWEED_FAMILY.DARK_RED]: "#B50000",
-    [TAJWEED_FAMILY.GOLD]: "#9C6E00",
-    [TAJWEED_FAMILY.GREEN]: "#008A00",
-    [TAJWEED_FAMILY.LIGHT_BLUE]: "#0079C6",
-    [TAJWEED_FAMILY.ORANGE]: "#CD4D00",
-    [TAJWEED_FAMILY.RED]: "#EC0000",
-    [TAJWEED_FAMILY.SILENT]: "#7B766D",
+    [TAJWEED_FAMILY.GOLD]: "#967000",
+    [TAJWEED_FAMILY.GREEN]: "#008A15",
+    [TAJWEED_FAMILY.LIGHT_BLUE]: "#007BC5",
+    [TAJWEED_FAMILY.ORANGE]: "#BE5A00",
+    [TAJWEED_FAMILY.RED]: "#DE2A22",
+    [TAJWEED_FAMILY.SILENT]: "#7B766C",
   },
-  [PageTone.SEPIA]: {
-    [TAJWEED_FAMILY.BLUE]: "#3F48E6",
+  [EnginePaper.SEPIA]: {
+    [TAJWEED_FAMILY.BLUE]: "#3A40C9",
     [TAJWEED_FAMILY.DARK_RED]: "#B50000",
-    [TAJWEED_FAMILY.GOLD]: "#916300",
-    [TAJWEED_FAMILY.GREEN]: "#008000",
-    [TAJWEED_FAMILY.LIGHT_BLUE]: "#006FBC",
-    [TAJWEED_FAMILY.ORANGE]: "#C24300",
-    [TAJWEED_FAMILY.RED]: "#DD0000",
-    [TAJWEED_FAMILY.SILENT]: "#726D64",
+    [TAJWEED_FAMILY.GOLD]: "#8C6800",
+    [TAJWEED_FAMILY.GREEN]: "#008008",
+    [TAJWEED_FAMILY.LIGHT_BLUE]: "#0072B7",
+    [TAJWEED_FAMILY.ORANGE]: "#B05200",
+    [TAJWEED_FAMILY.RED]: "#D61F1A",
+    [TAJWEED_FAMILY.SILENT]: "#716D64",
   },
-};
-
-export const TAJWEED_NIGHT_INKS: TajweedPalette = {
-  [TAJWEED_FAMILY.BLUE]: "#8C93FF",
-  [TAJWEED_FAMILY.DARK_RED]: "#F0505A",
-  [TAJWEED_FAMILY.GOLD]: "#E6C24A",
-  [TAJWEED_FAMILY.GREEN]: "#5BD16A",
-  [TAJWEED_FAMILY.LIGHT_BLUE]: "#6CC8FF",
-  [TAJWEED_FAMILY.ORANGE]: "#FFA24D",
-  [TAJWEED_FAMILY.RED]: "#FF8A7A",
-  [TAJWEED_FAMILY.SILENT]: "#9A947E",
+  [EnginePaper.NIGHT]: {
+    [TAJWEED_FAMILY.BLUE]: "#8C93FF",
+    [TAJWEED_FAMILY.DARK_RED]: "#E6645B",
+    [TAJWEED_FAMILY.GOLD]: "#E6C24A",
+    [TAJWEED_FAMILY.GREEN]: "#5BD16A",
+    [TAJWEED_FAMILY.LIGHT_BLUE]: "#6CC8FF",
+    [TAJWEED_FAMILY.ORANGE]: "#FFA24D",
+    [TAJWEED_FAMILY.RED]: "#FF8A7A",
+    [TAJWEED_FAMILY.SILENT]: "#9A947E",
+  },
 };

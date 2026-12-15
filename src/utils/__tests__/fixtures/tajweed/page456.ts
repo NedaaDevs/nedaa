@@ -1,6 +1,6 @@
 import { TAJWEED_BODY_PART, TAJWEED_FAMILY, type TajweedEntry } from "@/constants/tajweedFamilies";
 
-// own-set/replace/456.json retains row order and its duplicate for precedence and deduplication.
+// Page 456's entries in file order, with its one duplicate row kept.
 export const PAGE_456_ENTRIES: readonly TajweedEntry[] = [
   ["38:43:1", 3, TAJWEED_BODY_PART, TAJWEED_FAMILY.LIGHT_BLUE],
   ["38:43:1", 3, 0, TAJWEED_FAMILY.LIGHT_BLUE],
@@ -393,7 +393,7 @@ export const PAGE_456_ENTRIES: readonly TajweedEntry[] = [
   ["38:61:11", 0, 0, TAJWEED_FAMILY.SILENT],
 ];
 
-// engine-geom/456.json supplies word order and a non-body path count for each letter.
+// Page 456 in word order, with the count of marks on each letter.
 export const PAGE_456_MARK_COUNTS: Readonly<Record<string, readonly number[]>> = {
   "38:43:1": [1, 1, 1, 2, 2, 0],
   "38:43:2": [1, 3],

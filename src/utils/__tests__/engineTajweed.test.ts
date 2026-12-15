@@ -6,10 +6,10 @@ import {
   type TajweedPalette,
 } from "@/constants/tajweedFamilies";
 import { PAGE_456_ENTRIES, PAGE_456_MARK_COUNTS } from "@/utils/__tests__/fixtures/tajweed/page456";
-import { ayahTajweedFamilies, tajweedRules } from "@/utils/engineTajweed";
+import { placeTajweed, tajweedStyles } from "@/utils/engineTajweed";
 import { ayahKey } from "@/utils/quranVerse";
 
-// Jest substitutes the selector constructors because the SDK loads its native module on import.
+// The SDK loads its native module on import; these stand in for its selectors.
 jest.mock("@quran.ws/qvp-react-native", () => ({
   LAYER: { THEME: 10 },
   LETTER_PART: { BODY_AND_DOTS: 1 },
@@ -41,10 +41,12 @@ const INPUT = {
 const BODY_SELECTOR = Sel.letter(0, 3, LETTER_PART.BODY_AND_DOTS);
 const FIRST_MARK_SELECTOR = Sel.letterMark(0, 3, 0);
 const RED_MARK_SELECTOR = Sel.letterMark(1, 1, 1);
-const EXAMPLE_AYAH = ayahKey({ surah: 38, ayah: 43 });
-const ABSENT_PREFIX_AYAH = ayahKey({ surah: 38, ayah: 4 });
 
-describe("tajweedRules", () => {
+type RulesInput = Omit<typeof INPUT, "entries"> & { entries: readonly TajweedEntry[] };
+const tajweedRules = ({ entries, palette, findWord }: RulesInput) =>
+  tajweedStyles(placeTajweed(entries, findWord), palette);
+
+describe("placeTajweed and tajweedStyles", () => {
   it("keeps every selector within the page's word, letter and mark bounds", () => {
     const rules = tajweedRules(INPUT);
 
@@ -139,22 +141,16 @@ describe("tajweedRules", () => {
     expect(new Set(ids).size).toBe(2);
     expect(reversedIds).toEqual([ids[1], ids[0]]);
   });
-});
 
-describe("ayahTajweedFamilies", () => {
-  it("lists each family in ayah 38:43 in first occurrence order", () => {
-    expect(ayahTajweedFamilies(PAGE_456_ENTRIES, EXAMPLE_AYAH)).toEqual([
-      TAJWEED_FAMILY.LIGHT_BLUE,
-      TAJWEED_FAMILY.RED,
-      TAJWEED_FAMILY.GOLD,
-      TAJWEED_FAMILY.GREEN,
-      TAJWEED_FAMILY.SILENT,
-      TAJWEED_FAMILY.BLUE,
-      TAJWEED_FAMILY.ORANGE,
-    ]);
-  });
+  it("colours one placement in each palette without placing it again", () => {
+    const placed = placeTajweed([BODY_ENTRY], INPUT.findWord);
+    const night = { ...PALETTE, [TAJWEED_FAMILY.LIGHT_BLUE]: "night-lightblue" };
 
-  it("returns no families for an absent ayah with a shared numeric prefix", () => {
-    expect(ayahTajweedFamilies(PAGE_456_ENTRIES, ABSENT_PREFIX_AYAH)).toEqual([]);
+    const [day] = tajweedStyles(placed, PALETTE);
+    const [dark] = tajweedStyles(placed, night);
+
+    expect(dark?.id).toBe(day?.id);
+    expect(dark?.selector).toBe(day?.selector);
+    expect(dark?.color).toBe("night-lightblue");
   });
 });

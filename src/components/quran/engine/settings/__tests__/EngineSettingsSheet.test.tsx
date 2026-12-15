@@ -43,6 +43,10 @@ jest.mock("@/hooks/useEngineData", () => ({
   }),
 }));
 let mockAppIsDark = false;
+const mockData = { tajweed: true };
+jest.mock("@/services/quran-engine/engineData", () => ({
+  EngineData: { hasTajweed: () => mockData.tajweed, subscribe: () => () => {} },
+}));
 jest.mock("@/hooks/useAppIsDark", () => ({ useAppIsDark: () => mockAppIsDark }));
 
 const t = i18n.t.bind(i18n);
@@ -53,6 +57,7 @@ const renderSheet = () => renderWithTheme(<EngineSettingsSheet open onClose={jes
 
 beforeEach(() => {
   mockAppIsDark = false;
+  mockData.tajweed = true;
   useQuranReaderStore.setState({ pageTone: null, view: ReaderView.FULL });
   useQuranStore.setState({
     quranTheme: QuranTheme.NEDAA_LIGHT,
@@ -198,5 +203,12 @@ describe("EngineSettingsSheet", () => {
       screen.getByRole("switch", { name: t("quran.guide.category.tajweed") }).props
         .accessibilityState?.checked
     ).toBe(true);
+  });
+
+  it("leaves the tajweed switch out while the installed pages carry no tajweed", async () => {
+    mockData.tajweed = false;
+    await renderSheet();
+
+    expect(screen.queryByRole("switch", { name: t("quran.guide.category.tajweed") })).toBeNull();
   });
 });

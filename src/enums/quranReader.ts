@@ -63,6 +63,12 @@ export const EngineScheme = {
 // eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
 export type EngineScheme = (typeof EngineScheme)[keyof typeof EngineScheme];
 
+// The papers an engine page is drawn on: each light page colour, and Night,
+// which every page colour shares in dark mode.
+export const EnginePaper = { ...PageTone, NIGHT: "night" } as const;
+// eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
+export type EnginePaper = (typeof EnginePaper)[keyof typeof EnginePaper];
+
 // How much of a Mushaf page a large screen shows at once.
 export const EnginePageSize = {
   // The whole page in view.
