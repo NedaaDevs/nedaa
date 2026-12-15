@@ -180,6 +180,9 @@ const EngineReaderBody = ({
       setSheetsOn((prev) => (open ? [...prev, p] : prev.filter((other) => other !== p))),
     []
   );
+  const ayahSheet = sheetsOn.length > 0;
+  const reportAyahSheet = useEffectEvent((open: boolean) => chrome?.onAyahSheetChange?.(open));
+  useEffect(() => reportAyahSheet(ayahSheet), [ayahSheet]);
 
   const spread = layout.mode === ReaderLayoutMode.SPREAD;
   // A slider jump past the next page offers the way back for a while.
@@ -198,7 +201,7 @@ const EngineReaderBody = ({
     index,
     enabled: surface === ReaderSurface.ENGINE && reading.readingMode !== ReadingMode.TEXT,
     turnsPages: followPages,
-    held: sheetsOn.length > 0,
+    held: ayahSheet,
     // A followed page is not one to go back from.
     onFollow: (to) => {
       setBackTo(null);

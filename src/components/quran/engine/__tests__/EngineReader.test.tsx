@@ -587,6 +587,31 @@ describe("EngineReader", () => {
     });
   });
 
+  it("tells the screen when an ayah's sheet opens on the page", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    const onAyahSheetChange = jest.fn();
+    await renderLaidOut(
+      <EngineReader
+        enabled
+        currentPage={7}
+        version={MushafVersion.V4}
+        fontSize={24}
+        legacyInstalled
+        onPageChange={onPageChange}
+        onTap={onTap}
+        chrome={{ onBack: jest.fn(), tray: {}, onAyahSheetChange }}>
+        <Text>{"today's reader"}</Text>
+      </EngineReader>
+    );
+    expect(onAyahSheetChange).toHaveBeenLastCalledWith(false);
+    qvpApi.hitTestView.mockResolvedValue(engineHit({ isExact: false }));
+    await longPressPage(7);
+    expect(
+      await screen.findByRole("button", { name: i18n.t("quran.listen.playAyah") })
+    ).toBeOnTheScreen();
+    expect(onAyahSheetChange).toHaveBeenLastCalledWith(true);
+  });
+
   it("holds the follow's turn while an ayah's sheet is open on the page", async () => {
     await openChrome();
     const index = getEnginePageIndex();

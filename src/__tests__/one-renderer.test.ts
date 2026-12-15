@@ -1395,6 +1395,19 @@ const ONE_RENDERER: readonly Rule[] = [
       text: "const left = pageX(page, width);",
     },
   },
+  // The engine reader names its reciter through one lookup; the old
+  // reader's card keeps its own until it leaves with that reader.
+  {
+    concept: "the engine reader's reciter name",
+    shows: /\breciterOf\(|\blocalizedName\(|\buseReaderReciterName\(/,
+    within: /^components\/quran\/engine\//,
+    drawsWith: /\buseReaderReciterName\(/,
+    home: "hooks/useReaderReciterName.ts",
+    fails: {
+      path: "components/quran/engine/chrome/Fixture.tsx",
+      text: "const name = quranReciterRegistry.localizedName(reciter, i18n.language);",
+    },
+  },
 ];
 
 const FILES: readonly Source[] = sources(SRC).map((path) => ({

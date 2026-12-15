@@ -117,3 +117,13 @@ export const ReaderSheetSize = {
 } as const;
 // eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
 export type ReaderSheetSize = (typeof ReaderSheetSize)[keyof typeof ReaderSheetSize];
+
+// Where the reader's hand-off from the player to the reciter chooser stands.
+export const ReciterHandoff = {
+  IDLE: "idle",
+  TO_CHOOSER: "toChooser",
+  CHOOSER: "chooser",
+  TO_PLAYER: "toPlayer",
+} as const;
+// eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
+export type ReciterHandoff = (typeof ReciterHandoff)[keyof typeof ReciterHandoff];

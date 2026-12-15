@@ -271,6 +271,17 @@ describe("FullChrome hiding", () => {
     expect(screen.getByText("surah 3")).toBeTruthy();
   });
 
+  it("keeps the bars while the screen hands one sheet to the next", async () => {
+    const view = await renderChrome({ actions: { ...actions(), holdsBars: true } });
+    await tap();
+    await wait(HIDE_MS * 3);
+    expect(shown()).toBe(true);
+
+    await view.rerender(chromeAt({ actions: { ...actions(), holdsBars: false } }));
+    await wait(HIDE_MS);
+    expect(shown()).toBe(false);
+  });
+
   it.each([
     ["ends", State.END],
     ["is cancelled", State.CANCELLED],

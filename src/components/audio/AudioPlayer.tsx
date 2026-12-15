@@ -58,8 +58,11 @@ export type AudioPlayerHost = {
   onOpenChange?: (open: boolean) => void;
 };
 
-/** What a screen can do with its player; open says whether the sheet opened. */
-export type AudioPlayerHandle = { open: () => boolean };
+/**
+ * What a screen can do with its player: open says whether the sheet opened;
+ * close does nothing while it is closed.
+ */
+export type AudioPlayerHandle = { open: () => boolean; close: () => void };
 
 /** The one audio player: the bar over the tabs, and its sheet. */
 export const AudioPlayer = ({
@@ -94,6 +97,7 @@ export const AudioPlayer = ({
         if (shown) setOpen(true);
         return shown;
       },
+      close: () => setOpen(false),
     }),
     [shown]
   );
