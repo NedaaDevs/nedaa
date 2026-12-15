@@ -1,7 +1,5 @@
-import Foundation
-
-/// The screen intent opens the app before it runs, so the extension never opens a route.
+/// The intent runs in the app, so the extension never opens a screen.
 enum NedaaRouteOpener {
     @MainActor
-    static func open(_ url: URL) {}
+    static func open(_ screen: NedaaScreen) {}
 }

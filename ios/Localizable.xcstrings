@@ -1736,6 +1736,23 @@
         }
       }
     },
+    "Open Nedaa screen": {
+      "comment": "The name of the action a Control runs to open one screen of the app",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فتح شاشة في التطبيق"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Nedaa screen"
+          }
+        }
+      }
+    },
     "Opens Nedaa to dismiss the alarm": {},
     "Overall Progress": {
       "comment": "Overall athkar progress label",
@@ -2132,6 +2149,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "باقی"
+          }
+        }
+      }
+    },
+    "Screen": {
+      "comment": "The setting of that action: which screen of the app it opens",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الشاشة"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen"
           }
         }
       }

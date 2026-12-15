@@ -1,10 +1,15 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { HiddenTab, OpeningTab } from "@/enums/app";
+import {
+  normalizeRoutePath,
+  readRoutes,
+  REPO_ROOT,
+  resolvesToRoute,
+} from "@/test-helpers/routeTree";
+import { controlScreenHref } from "@/utils/controlScreen";
 
-const REPO_ROOT = join(__dirname, "..", "..");
 const read = (path: string) => readFileSync(join(REPO_ROOT, path), "utf8");
 
 const INTENTS = read("ios/nedaa/NedaaControlIntents.swift");
@@ -54,9 +59,18 @@ describe("iOS Controls", () => {
       athkar: OpeningTab.ATHKAR,
       prayerTimes: "",
     });
-    expect(BACK_DESTINATION.COMPASS.href).toBe(`/${screens.qibla}`);
-    // Today is the index route, reached by the bare link.
-    expect(OpeningTab.HOME).toBe("index");
+  });
+
+  it.each(Object.entries(screens))("%s resolves to a route file", (_, path) => {
+    const routes = readRoutes();
+    const href = controlScreenHref(path);
+    expect(href).toBe(`/${path}`);
+    expect(resolvesToRoute(routes, `/${path}`)).toBe(true);
+  });
+
+  it("the bare link resolves to the index route, which is Today", () => {
+    const index = readRoutes().filter((route) => route.matcher.test(normalizeRoutePath("/")));
+    expect(index.map((route) => route.name)).toEqual([`(tabs)/${OpeningTab.HOME}`]);
   });
 
   it("each control opens its own screen with its own name and symbol", () => {

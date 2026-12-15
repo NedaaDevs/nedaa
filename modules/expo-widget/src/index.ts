@@ -1,5 +1,10 @@
 import { Platform } from "react-native";
-import { requireNativeModule } from "expo-modules-core";
+import { requireNativeModule, type EventEmitter, type EventSubscription } from "expo-modules-core";
+
+/** iOS: a Control asked for a screen; take it with `takePendingScreen`. */
+export const PENDING_SCREEN_EVENT = "onPendingScreen";
+
+type ExpoWidgetEvents = { [PENDING_SCREEN_EVENT]: () => void };
 
 // The native module's methods; each is optional because an older binary may lack it.
 type ExpoWidgetNative = {
@@ -9,6 +14,8 @@ type ExpoWidgetNative = {
   reloadAllWidgets?: () => void;
   getWidgetLastRenderedAt?: () => number;
   getPlacedWidgetCount?: () => Promise<number>;
+  takePendingScreen?: () => string | null;
+  addListener?: EventEmitter<ExpoWidgetEvents>["addListener"];
 };
 type ReloadMethod =
   "reloadPrayerWidgets" | "reloadAthkarWidgets" | "reloadQadaWidgets" | "reloadAllWidgets";
@@ -87,3 +94,10 @@ export const getPlacedWidgetCount = async (): Promise<number> => {
   if (count == null) return 0;
   return count();
 };
+
+// The screen a Control asked for, once: the next call returns null.
+export const takePendingScreen = (): string | null => ExpoWidget?.takePendingScreen?.() ?? null;
+
+// Calls back each time a Control asks for a screen while the app runs.
+export const addPendingScreenListener = (listener: () => void): EventSubscription =>
+  ExpoWidget?.addListener?.(PENDING_SCREEN_EVENT, listener) ?? { remove: () => {} };
