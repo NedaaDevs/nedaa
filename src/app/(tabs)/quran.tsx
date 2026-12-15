@@ -382,7 +382,9 @@ const QuranScreen = () => {
   // Offer the dark page bundle only while reading a colored edition in dark
   // mode without it — and only until downloaded or dismissed (persisted).
   const darkStatus = versionDownloads[currentVersion]?.dark?.status;
+  // Only today's image pages draw the bundle; the engine's paper means its own.
   const showDarkOffer =
+    enginePaper === null &&
     isColoredVersion(currentVersion) &&
     prefersDark &&
     darkStatus !== DownloadStatus.COMPLETE &&
