@@ -251,6 +251,28 @@ describe("Feedback", () => {
     });
   });
 
+  describe("what is sent", () => {
+    it("names the app and phone details on every report", async () => {
+      await renderFeedback();
+
+      expect(screen.getByText(t("report.contents.device"))).toBeOnTheScreen();
+      expect(screen.queryByText(t("report.contents.log"))).toBeNull();
+    });
+
+    it("names the log while the diagnostics go, and drops it once removed", async () => {
+      await renderFeedback();
+      const user = userEvent.setup();
+
+      await user.press(screen.getByLabelText(t("feedback.type.bug")));
+      expect(screen.getByText(t("report.contents.log"))).toBeOnTheScreen();
+
+      await user.press(sendButton("feedback.logs.remove"));
+
+      expect(screen.queryByText(t("report.contents.log"))).toBeNull();
+      expect(screen.getByText(t("report.contents.device"))).toBeOnTheScreen();
+    });
+  });
+
   it("names the log preview for what a press does, and says if it is open", async () => {
     await renderFeedback();
     const user = userEvent.setup();

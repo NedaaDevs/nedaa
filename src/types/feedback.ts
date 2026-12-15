@@ -21,6 +21,15 @@ export const Tier = {
 } as const;
 export type FeedbackTier = (typeof Tier)[keyof typeof Tier];
 
+/** Where a send stands, from the first tap to its answer. */
+export const SEND_STATUS = {
+  IDLE: "idle",
+  SUBMITTING: "submitting",
+  SUCCESS: "success",
+  ERROR: "error",
+} as const;
+export type SendStatus = (typeof SEND_STATUS)[keyof typeof SEND_STATUS];
+
 export interface AppMeta {
   version: string;
   build: string;

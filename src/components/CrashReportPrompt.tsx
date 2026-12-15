@@ -1,7 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { BackHandler } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { BottomSheetModal, BottomSheetScrollView } from "@gorhom/bottom-sheet";
+import { usePathname } from "expo-router";
+import {
+  BottomSheetModal,
+  BottomSheetScrollView,
+  type BottomSheetBackdropProps,
+} from "@gorhom/bottom-sheet";
+import { ChevronDown, Plus } from "lucide-react-native";
+
+import { ReportContents } from "@/components/report/ReportContents";
+import { Button } from "@/components/ui/button";
+import { Callout, CALLOUT_TONE } from "@/components/ui/callout";
+import { HStack } from "@/components/ui/hstack";
+import { SpokenStatus } from "@/components/ui/live-region";
 import {
   DismissBackdrop,
   SheetBackground,
@@ -10,36 +23,28 @@ import {
   UNGROUPED_CONTENT,
   useSheetTopInset,
 } from "@/components/ui/sheet-chrome";
-import { useRTL } from "@/contexts/RTLContext";
 import { SheetInput } from "@/components/ui/sheet-input";
-import { useTheme } from "@/components/ui/theme-color";
-
-import { WifiOff } from "lucide-react-native";
-
 import { Text } from "@/components/ui/text";
+import { TextAction } from "@/components/ui/text-action";
+import { useTheme } from "@/components/ui/theme-color";
 import { VStack } from "@/components/ui/vstack";
-import { HStack } from "@/components/ui/hstack";
-import { Icon } from "@/components/ui/icon";
-import { Pressable } from "@/components/ui/pressable";
-import { Button } from "@/components/ui/button";
-import { SpokenStatus } from "@/components/ui/live-region";
+import { isAlarmScreenPath } from "@/constants/Alarm";
 import { E2E_ID } from "@/constants/E2E";
 import { CRASH_REPORT_STATUS_ID } from "@/constants/Feedback";
+import { useRTL } from "@/contexts/RTLContext";
+import { useCrashPromptTurn } from "@/hooks/useCrashPromptTurn";
+import { useIsOffline } from "@/hooks/useIsOffline";
+import { buildLogAttachment, generateClientKey, submitFeedback } from "@/services/feedback";
+import { usePendingReportStore } from "@/stores/pendingReport";
+import { Report, SEND_STATUS, type SendStatus } from "@/types/feedback";
 import {
-  readPendingReport,
   clearPendingReport,
   isPendingReportActionable,
+  readPendingReport,
 } from "@/utils/crashHandler";
-import { usePendingReportStore } from "@/stores/pendingReport";
-import { submitFeedback, buildLogAttachment, generateClientKey } from "@/services/feedback";
-import { useIsOffline } from "@/hooks/useIsOffline";
-import { Report } from "@/types/feedback";
+import { layoutFocus } from "@/utils/layoutFocus";
 
-type Status = "idle" | "submitting" | "success" | "error";
-
-// Shown once on the launch after a crash (a sentinel was written by the crash hook/native drain).
-// "Send report" submits a crash report directly in one tap — the crash context is already known,
-// so unlike the bug/feedback flow it does not open the full form.
+/** Asks to send the report a crash left; offline, a close keeps it. */
 const CrashReportPrompt = () => {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -48,26 +53,58 @@ const CrashReportPrompt = () => {
   const topInset = useSheetTopInset();
   const ref = useRef<BottomSheetModal>(null);
   const offline = useIsOffline();
-  const [status, setStatus] = useState<Status>("idle");
+  const turn = useCrashPromptTurn();
+  const alarmScreen = isAlarmScreenPath(usePathname());
+  const [open, setOpen] = useState(false);
+  // A send's answer lands only on the sheet that asked for it.
+  const shown = useRef(false);
+  // Set when the app closes the sheet for an alarm; the report stays.
+  const keep = useRef(false);
+  const [contentsTitle] = useState(layoutFocus);
+  // The sentinel already asked about; a kept one waits for the next launch.
+  const askedNonce = useRef<number | null>(null);
+  const [status, setStatus] = useState<SendStatus>(SEND_STATUS.IDLE);
+  const [contentsShown, setContentsShown] = useState(false);
+  const [noteShown, setNoteShown] = useState(false);
   const [note, setNote] = useState("");
-  // Reused across retries so an ambiguous failure can't produce a duplicate report.
+  // One key across retries, so an unclear failure sends no second report.
   const clientKey = useRef<string | null>(null);
 
-  // Re-checked when the sentinel nonce bumps: the native-diagnostics drain writes the sentinel
-  // asynchronously, after this effect's first run, so depend on the nonce to catch it this launch.
+  // The native-diagnostics drain writes the sentinel after the first run; its
+  // nonce brings the check back this launch.
   const pendingNonce = usePendingReportStore((s) => s.nonce);
 
   useEffect(() => {
+    if (askedNonce.current === pendingNonce) return;
     const pending = readPendingReport();
-    if (pending && isPendingReportActionable(pending)) {
+    if (!pending) return;
+    // Too old, or from another build of the app.
+    if (!isPendingReportActionable(pending)) clearPendingReport();
+    else if (turn) {
+      askedNonce.current = pendingNonce;
       ref.current?.present();
-    } else if (pending) {
-      clearPendingReport(); // too old, or from a build that is no longer installed
     }
-  }, [pendingNonce]);
+  }, [pendingNonce, turn]);
+
+  const submitting = status === SEND_STATUS.SUBMITTING;
+
+  useEffect(() => {
+    if (!open || !alarmScreen) return;
+    keep.current = true;
+    ref.current?.dismiss();
+  }, [open, alarmScreen]);
+
+  useEffect(() => {
+    if (!open) return;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (!submitting) ref.current?.dismiss();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [open, submitting]);
 
   const send = useCallback(async () => {
-    setStatus("submitting");
+    setStatus(SEND_STATUS.SUBMITTING);
     try {
       if (!clientKey.current) clientKey.current = generateClientKey();
       const logs = await buildLogAttachment({ category: "Crash" });
@@ -78,37 +115,63 @@ const CrashReportPrompt = () => {
         clientKey: clientKey.current,
       });
       clearPendingReport();
-      setStatus("success");
+      if (shown.current) setStatus(SEND_STATUS.SUCCESS);
     } catch {
-      setStatus("error");
+      if (shown.current) setStatus(SEND_STATUS.ERROR);
     }
   }, [note]);
 
-  const dismiss = useCallback(() => {
-    clearPendingReport();
-    ref.current?.dismiss();
-  }, []);
+  const close = useCallback(() => ref.current?.dismiss(), []);
 
-  const submitting = status === "submitting";
+  // A close drops the report unless it went or is going, the phone is
+  // offline, or an alarm closed the sheet.
+  const onDismiss = () => {
+    const kept = offline || keep.current || status === SEND_STATUS.SUBMITTING;
+    if (status !== SEND_STATUS.SUCCESS && !kept) clearPendingReport();
+    shown.current = false;
+    keep.current = false;
+    setOpen(false);
+    setStatus(SEND_STATUS.IDLE);
+    setContentsShown(false);
+    setNoteShown(false);
+    setNote("");
+    clientKey.current = null;
+  };
+
+  // A tap outside does nothing while the report is on its way.
+  const backdrop = useCallback(
+    (props: BottomSheetBackdropProps) => (
+      <DismissBackdrop {...props} pressBehavior={submitting ? "none" : "close"} />
+    ),
+    [submitting]
+  );
+
+  const showContents = () => {
+    setContentsShown(true);
+    contentsTitle.focus();
+  };
 
   return (
     <BottomSheetModal
       ref={ref}
-      onDismiss={clearPendingReport}
+      onChange={(index) => {
+        if (index >= 0) shown.current = true;
+        setOpen(index >= 0);
+      }}
+      onDismiss={onDismiss}
       enablePanDownToClose={!submitting}
       enableDynamicSizing
       topInset={topInset}
       style={sheetSideMargins(insets, isRTL)}
+      keyboardBehavior="interactive"
+      keyboardBlurBehavior="restore"
+      android_keyboardInputMode="adjustResize"
       {...UNGROUPED_CONTENT}
-      backdropComponent={DismissBackdrop}
+      backdropComponent={backdrop}
       backgroundComponent={SheetBackground}
       handleComponent={SilentHandle}
-      backgroundStyle={{
-        backgroundColor: theme.backgroundSecondary?.val ?? theme.background?.val,
-      }}
-      handleIndicatorStyle={{
-        backgroundColor: theme.typographySecondary?.val ?? theme.outline?.val,
-      }}>
+      backgroundStyle={{ backgroundColor: theme.raised.val }}
+      handleIndicatorStyle={{ backgroundColor: theme.handle.val }}>
       {/* Scrolls when the body is taller than the room under the top inset. */}
       <BottomSheetScrollView
         testID={E2E_ID.CRASH_REPORT_PROMPT}
@@ -118,102 +181,114 @@ const CrashReportPrompt = () => {
           paddingTop: 4,
           paddingBottom: Math.max(insets.bottom, 16) + 8,
         }}>
-        {status === "success" ? (
+        {status === SEND_STATUS.SUCCESS ? (
           <VStack gap="$3">
-            <Text size="lg" fontWeight="700" color="$typography" textAlign="center">
+            <Text size="lg" bold typography="title" color="$fg" accessibilityRole="header">
               {t("feedback.success.title")}
             </Text>
-            <Text size="sm" color="$typographySecondary" textAlign="center" lineHeight={20}>
+            <Text size="md" color="$muted">
               {t("feedback.success.body")}
             </Text>
             <SpokenStatus
               testID={CRASH_REPORT_STATUS_ID.SENT}
               message={t("feedback.success.body")}
             />
-            <Button
-              onPress={dismiss}
-              width="100%"
-              accessibilityRole="button"
-              accessibilityLabel={t("feedback.success.done")}>
+            <Button onPress={close} width="100%" accessibilityLabel={t("feedback.success.done")}>
               <Button.Text>{t("feedback.success.done")}</Button.Text>
             </Button>
           </VStack>
         ) : (
-          <VStack gap="$3">
-            <Text size="lg" fontWeight="700" color="$typography" textAlign="center">
-              {t("crashPrompt.title")}
-            </Text>
-            <Text size="sm" color="$typographySecondary" textAlign="center" lineHeight={20}>
-              {t("crashPrompt.body")}
-            </Text>
+          <VStack gap="$4">
+            <VStack gap="$2">
+              <Text size="lg" bold typography="title" color="$fg" accessibilityRole="header">
+                {t("crashPrompt.title")}
+              </Text>
+              <Text size="md" color="$muted">
+                {t("crashPrompt.lead")} {t("crashPrompt.contents")}
+              </Text>
+            </VStack>
 
-            <SheetInput
-              variant="boxed"
-              value={note}
-              onChangeText={setNote}
-              editable={!submitting}
-              placeholder={t("crashPrompt.notePlaceholder")}
-              multiline
-              accessibilityLabel={t("crashPrompt.notePlaceholder")}
-              style={{
-                backgroundColor: theme.backgroundMuted?.val ?? theme.background?.val,
-                minHeight: 72,
-                fontSize: 15,
-              }}
-            />
+            {contentsShown ? <ReportContents log note titleFocus={contentsTitle} /> : null}
 
-            {offline ? (
-              <HStack gap="$2" alignItems="center" justifyContent="center">
-                <Icon as={WifiOff} size={16} color="$typographySecondary" />
-                <Text size="sm" color="$typographySecondary">
-                  {t("feedback.offline")}
-                </Text>
-              </HStack>
+            {noteShown ? (
+              <SheetInput
+                variant="boxed"
+                value={note}
+                onChangeText={setNote}
+                editable={!submitting}
+                placeholder={t("crashPrompt.noteHint")}
+                multiline
+                autoFocus
+                accessibilityLabel={t("crashPrompt.noteHint")}
+              />
             ) : null}
 
-            {status === "error" ? (
-              <Text size="sm" color="$error" textAlign="center">
+            {contentsShown && noteShown ? null : (
+              <HStack gap="$5" flexWrap="wrap">
+                {contentsShown ? null : (
+                  <TextAction
+                    label={t("report.seeContents")}
+                    icon={ChevronDown}
+                    onPress={showContents}
+                  />
+                )}
+                {noteShown ? null : (
+                  <TextAction
+                    label={t("report.addNote")}
+                    icon={Plus}
+                    onPress={() => setNoteShown(true)}
+                  />
+                )}
+              </HStack>
+            )}
+
+            {offline ? (
+              <Callout body={t("crashPrompt.offline")} tone={CALLOUT_TONE.INFO} live={false} />
+            ) : null}
+            {status === SEND_STATUS.ERROR ? (
+              <Text size="sm" color="$danger">
                 {t("feedback.error")}
               </Text>
             ) : null}
             {/* Mounted before either status, so TalkBack hears each change. */}
             <SpokenStatus
               testID={CRASH_REPORT_STATUS_ID.OFFLINE}
-              message={offline ? t("feedback.offline") : null}
+              message={offline ? t("crashPrompt.offline") : null}
             />
             <SpokenStatus
               testID={CRASH_REPORT_STATUS_ID.FAILED}
-              message={status === "error" ? t("feedback.error") : null}
+              message={status === SEND_STATUS.ERROR ? t("feedback.error") : null}
             />
 
-            <Button
-              onPress={send}
-              width="100%"
-              disabled={submitting || offline}
-              accessibilityRole="button"
-              accessibilityLabel={t(status === "error" ? "feedback.retry" : "crashPrompt.send")}>
-              {submitting ? (
-                <Button.Spinner />
-              ) : (
-                <Button.Text>
-                  {t(status === "error" ? "feedback.retry" : "crashPrompt.send")}
-                </Button.Text>
-              )}
-            </Button>
-
-            <Pressable
-              onPress={dismiss}
-              disabled={submitting}
-              minHeight={44}
-              alignItems="center"
-              justifyContent="center"
-              opacity={submitting ? 0.5 : 1}
-              accessibilityRole="button"
-              accessibilityLabel={t("crashPrompt.dismiss")}>
-              <Text size="sm" color="$typographySecondary">
-                {t("crashPrompt.dismiss")}
-              </Text>
-            </Pressable>
+            {offline ? (
+              <Button intent="outline" onPress={close} accessibilityLabel={t("common.close")}>
+                <Button.Text>{t("common.close")}</Button.Text>
+              </Button>
+            ) : (
+              <VStack gap="$1">
+                <Button
+                  onPress={send}
+                  disabled={submitting}
+                  accessibilityLabel={t(
+                    status === SEND_STATUS.ERROR ? "feedback.retry" : "crashPrompt.send"
+                  )}>
+                  {submitting ? (
+                    <Button.Spinner />
+                  ) : (
+                    <Button.Text>
+                      {t(status === SEND_STATUS.ERROR ? "feedback.retry" : "crashPrompt.send")}
+                    </Button.Text>
+                  )}
+                </Button>
+                <Button
+                  intent="link"
+                  onPress={close}
+                  disabled={submitting}
+                  accessibilityLabel={t("crashPrompt.dontSend")}>
+                  <Button.Text>{t("crashPrompt.dontSend")}</Button.Text>
+                </Button>
+              </VStack>
+            )}
           </VStack>
         )}
       </BottomSheetScrollView>

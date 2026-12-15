@@ -46,6 +46,7 @@ import {
   pickImageAttachment,
   generateClientKey,
 } from "@/services/feedback";
+import { ReportContents } from "@/components/report/ReportContents";
 import { useIsOffline } from "@/hooks/useIsOffline";
 import { Report, type ReportType, type OutgoingAttachment } from "@/types/feedback";
 import { formatFileSizeLocale } from "@/utils/number";
@@ -414,6 +415,10 @@ const FeedbackScreen = () => {
                 </Card>
               </Animated.View>
             ) : null}
+
+            <Animated.View entering={enter(3)}>
+              <ReportContents log={logsAttached} />
+            </Animated.View>
 
             {/* Contact */}
             <Animated.View entering={enter(4)}>

@@ -65,15 +65,20 @@ export const SilentHandle = (props: ComponentProps<typeof BottomSheetHandle>) =>
   />
 );
 
+type DismissBackdropProps = BottomSheetBackdropProps & {
+  /** What a tap does; "none" holds the sheet while it is busy. */
+  pressBehavior?: ComponentProps<typeof BottomSheetBackdrop>["pressBehavior"];
+};
+
 /** gorhom's backdrop, closing the sheet, named in the app's language. */
-export const DismissBackdrop = (props: BottomSheetBackdropProps) => {
+export const DismissBackdrop = ({ pressBehavior = "close", ...props }: DismissBackdropProps) => {
   const { t } = useTranslation();
   return (
     <BottomSheetBackdrop
       {...props}
       appearsOnIndex={0}
       disappearsOnIndex={-1}
-      pressBehavior="close"
+      pressBehavior={pressBehavior}
       accessibilityLabel={t("a11y.dismiss")}
       // An empty hint makes gorhom speak its own English one.
       accessibilityHint={t("a11y.sheet.dismissHint")}
