@@ -52,7 +52,13 @@ jest.mock("@/services/quran-audio/quranReciterRegistry", () => {
 
 /* eslint-disable import/first -- imports must follow jest.mock hoisting */
 import { AUDIO_CAUSE, AUDIO_REPEAT, AUDIO_STATE } from "@/constants/AudioEngine";
-import { REPEAT_EACH, REPEAT_PASSAGE } from "@/constants/QuranRepeat";
+import { TIMER_ITEM } from "@/constants/AudioPlayer";
+import {
+  REPEAT_CARRY,
+  REPEAT_EACH,
+  REPEAT_LISTED_TRACKS_MAX,
+  REPEAT_PASSAGE,
+} from "@/constants/QuranRepeat";
 import type { RepeatChoice } from "@/services/quran-audio/repeatPlan";
 import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
 import { quranReciterRegistry } from "@/services/quran-audio/quranReciterRegistry";
@@ -65,6 +71,7 @@ import {
   QURAN_PLAYER_STATE,
   QURAN_QUEUE_KIND,
 } from "@/types/quran-audio";
+import { localizedSurahName } from "@/utils/surahName";
 /* eslint-enable import/first */
 
 const store = () => useQuranAudioStore.getState();
@@ -76,6 +83,9 @@ const files = () =>
     .queue()
     ?.tracks.map((track) => track.url.replace("https://cdn.test/minshawi/", ""));
 const repeatModes = () => audioEngineFake.commands.filter((c) => c.startsWith("repeat:"));
+const loads = () => audioEngineFake.commands.filter((c) => c === "load").length;
+// Al-Baqarah 286 ayahs, Al-Imran 200, as the reader's atlas counts them.
+const ayahsIn = (surah: number) => (({ 2: 286, 3: 200 }) as Record<number, number>)[surah] ?? 0;
 
 const choice = (over: Partial<RepeatChoice> = {}): RepeatChoice => ({
   from: { surah: 2, ayah: 255 },
@@ -85,17 +95,28 @@ const choice = (over: Partial<RepeatChoice> = {}): RepeatChoice => ({
   ...over,
 });
 
-// Plays the round through: each track sounds in turn after the first.
-const playRound = (length: number) => {
-  for (let i = 1; i < length; i++) audioEngineFake.track(i, AUDIO_CAUSE.END);
+// The queue's tracks sound in turn, from `from` up to `to`, each played out.
+const playOn = (from: number, to: number) => {
+  for (let i = from; i <= to; i++) audioEngineFake.track(i, AUDIO_CAUSE.END);
 };
 // The library loops the queue: its first track sounds again.
 const wrap = () => audioEngineFake.track(0, AUDIO_CAUSE.REPEAT);
+// The sounding track reaches its end, or stays well short of it.
+const reachEnd = () => audioEngineFake.progress(10, 10);
+const midTrack = () => audioEngineFake.progress(2, 10);
 
 const startRepeat = async (over: Partial<RepeatChoice> = {}) => {
-  await expect(quranAudioPlayer.playRepeat(choice(over))).resolves.toBe(true);
+  await expect(quranAudioPlayer.playRepeat(choice(over), ayahsIn)).resolves.toBe(true);
   audioEngineFake.track(0);
   audioEngineFake.state(AUDIO_STATE.PLAYING);
+};
+
+// The reader's reciter has surah files only, for the next lookup.
+const surahReciterOnly = async () => {
+  const reader = await quranReciterRegistry.getRecitationById("minshawi-murattal");
+  const surahVoice = reader && { ...reader, granularity: QURAN_GRANULARITY.SURAH };
+  jest.mocked(quranReciterRegistry.getRecitationById).mockResolvedValueOnce(surahVoice);
+  jest.mocked(quranReciterRegistry.readerRecitations).mockResolvedValueOnce([]);
 };
 
 beforeEach(async () => {
@@ -107,26 +128,26 @@ beforeEach(async () => {
 });
 
 describe("a repeat's queue", () => {
-  it("holds one round, each ayah its times in a row, looped by the player", async () => {
+  it("lists every round, each ayah its times in a row, with the loop off", async () => {
     await startRepeat({ each: REPEAT_EACH.TWICE });
 
-    expect(files()).toEqual([
-      "2_255.mp3",
-      "2_255.mp3",
-      "2_256.mp3",
-      "2_256.mp3",
-      "2_257.mp3",
-      "2_257.mp3",
-    ]);
-    expect(audioEngineFake.queue()?.repeat).toBe(AUDIO_REPEAT.QUEUE);
+    const round = ["2_255.mp3", "2_255.mp3", "2_256.mp3", "2_256.mp3", "2_257.mp3", "2_257.mp3"];
+    expect(files()).toEqual([...round, ...round, ...round]);
+    expect(audioEngineFake.queue()?.repeat).toBe(AUDIO_REPEAT.OFF);
     expect(store().queue?.kind).toBe(QURAN_QUEUE_KIND.REPEAT);
     expect(store().repeat).toMatchObject({ round: 1, rounds: 3 });
   });
 
-  it("runs across a surah's end", async () => {
+  it("runs across a surah's end, each track titled by its own surah", async () => {
     await startRepeat({ from: { surah: 2, ayah: 286 }, to: { surah: 3, ayah: 2 } });
 
-    expect(files()).toEqual(["2_286.mp3", "3_1.mp3", "3_2.mp3"]);
+    expect(files()?.slice(0, 3)).toEqual(["2_286.mp3", "3_1.mp3", "3_2.mp3"]);
+    const titles = audioEngineFake
+      .queue()
+      ?.tracks.slice(0, 3)
+      .map((track) => track.title);
+    expect(titles).toEqual([localizedSurahName(2), localizedSurahName(3), localizedSurahName(3)]);
+    expect(store().queue).toMatchObject({ surah: 2, fromAyah: 286, toSurah: 3, toAyah: 2 });
     audioEngineFake.track(1, AUDIO_CAUSE.END);
     expect([store().currentSurah, store().currentAyah]).toEqual([3, 1]);
   });
@@ -134,41 +155,98 @@ describe("a repeat's queue", () => {
   it("plays a passage once with the loop off", async () => {
     await startRepeat({ passage: REPEAT_PASSAGE.ONCE });
 
+    expect(files()).toHaveLength(3);
     expect(audioEngineFake.queue()?.repeat).toBe(AUDIO_REPEAT.OFF);
     expect(store().repeat).toMatchObject({ round: 1, rounds: 1 });
+  });
+
+  it("lists rounds up to the cap, and past it loops one round", async () => {
+    const at = REPEAT_LISTED_TRACKS_MAX / REPEAT_EACH.FIVE;
+    await startRepeat({
+      from: { surah: 2, ayah: 1 },
+      to: { surah: 2, ayah: at },
+      each: REPEAT_EACH.FIVE,
+      passage: REPEAT_PASSAGE.ONCE,
+    });
+    expect(files()).toHaveLength(REPEAT_LISTED_TRACKS_MAX);
+    expect(audioEngineFake.queue()?.repeat).toBe(AUDIO_REPEAT.OFF);
+
+    await startRepeat({ from: { surah: 2, ayah: 1 }, to: { surah: 2, ayah: 34 } });
+    expect(files()).toHaveLength(34);
+    expect(audioEngineFake.queue()?.repeat).toBe(AUDIO_REPEAT.QUEUE);
   });
 
   it("is refused for a range that ends before it starts", async () => {
     await expect(
       quranAudioPlayer.playRepeat(
-        choice({ from: { surah: 3, ayah: 1 }, to: { surah: 2, ayah: 5 } })
+        choice({ from: { surah: 3, ayah: 1 }, to: { surah: 2, ayah: 5 } }),
+        ayahsIn
       )
     ).resolves.toBe(false);
     expect(audioEngineFake.queue()).toBeNull();
   });
+
+  it("is refused by a surah-only reciter before anything that plays stops", async () => {
+    await quranAudioPlayer.playAyah(2, 1);
+    audioEngineFake.track(0);
+    audioEngineFake.state(AUDIO_STATE.PLAYING);
+    const queue = store().queue;
+    const sent = audioEngineFake.commands.length;
+    await surahReciterOnly();
+
+    await expect(quranAudioPlayer.playRepeat(choice(), ayahsIn)).resolves.toBe(false);
+    expect(audioEngineFake.commands.slice(sent)).toEqual([]);
+    expect(store().queue).toBe(queue);
+    expect(store().playerState).toBe(QURAN_PLAYER_STATE.PLAYING);
+  });
 });
 
-describe("a repeat's rounds", () => {
-  it("count on each loop, and the last round turns the loop off", async () => {
+describe("a listed repeat's rounds", () => {
+  it("follow the track that sounds", async () => {
     await startRepeat();
-    playRound(3);
+    playOn(1, 2);
     expect(store().repeat?.round).toBe(1);
-
-    wrap();
-    await settle();
+    playOn(3, 3);
     expect(store().repeat?.round).toBe(2);
-    expect(repeatModes().at(-1)).toBe(`repeat:${AUDIO_REPEAT.QUEUE}`);
-
-    playRound(3);
-    wrap();
-    await settle();
+    playOn(4, 6);
     expect(store().repeat?.round).toBe(3);
-    expect(repeatModes().at(-1)).toBe(`repeat:${AUDIO_REPEAT.OFF}`);
+    expect(repeatModes().every((mode) => mode === `repeat:${AUDIO_REPEAT.OFF}`)).toBe(true);
+  });
+
+  it("count a round whose first report never came", async () => {
+    await startRepeat();
+    playOn(1, 2);
+    audioEngineFake.track(4, AUDIO_CAUSE.END);
+
+    expect(store().repeat?.round).toBe(2);
+  });
+
+  it("count a doubled report once", async () => {
+    await startRepeat();
+    playOn(1, 3);
+    audioEngineFake.track(3, AUDIO_CAUSE.REPEAT);
+    audioEngineFake.track(3, AUDIO_CAUSE.END);
+
+    expect(store().repeat?.round).toBe(2);
+  });
+
+  it("play one ayah its three times and end, whatever the reports", async () => {
+    await startRepeat({ to: { surah: 2, ayah: 255 } });
+    expect(files()).toEqual(["2_255.mp3", "2_255.mp3", "2_255.mp3"]);
+    audioEngineFake.track(0, AUDIO_CAUSE.REPEAT);
+    expect(store().repeat?.round).toBe(1);
+    audioEngineFake.track(2, AUDIO_CAUSE.END);
+    expect(store().repeat?.round).toBe(3);
+    audioEngineFake.state(AUDIO_STATE.STOPPED, AUDIO_CAUSE.END);
+    await settle();
+
+    expect(store().playerState).toBe(QURAN_PLAYER_STATE.IDLE);
+    expect(repeatModes().every((mode) => mode === `repeat:${AUDIO_REPEAT.OFF}`)).toBe(true);
   });
 
   it("end the session once the last round plays out", async () => {
     await startRepeat({ passage: REPEAT_PASSAGE.ONCE });
-    playRound(3);
+    playOn(1, 2);
     audioEngineFake.state(AUDIO_STATE.STOPPED, AUDIO_CAUSE.END);
     await settle();
 
@@ -176,61 +254,44 @@ describe("a repeat's rounds", () => {
     expect(store().repeat).toBeNull();
   });
 
-  it("count a one-ayah round sounding again", async () => {
-    await startRepeat({ to: { surah: 2, ayah: 255 } });
-    wrap();
-    wrap();
-    await settle();
-
-    expect(store().repeat?.round).toBe(3);
-  });
-
-  it("go on until stopped, with the loop on", async () => {
-    await startRepeat({ passage: REPEAT_PASSAGE.UNTIL_STOP });
-    for (let n = 0; n < 12; n++) {
-      playRound(3);
-      wrap();
-    }
-    await settle();
-
-    expect(store().repeat).toMatchObject({ round: 13, rounds: null });
-    expect(repeatModes().every((mode) => mode === `repeat:${AUDIO_REPEAT.QUEUE}`)).toBe(true);
-  });
-
-  it("keep the queue they started with, so a loop is never a new play", async () => {
+  it("hold through an error mid-round, on the same queue", async () => {
     await startRepeat();
-    const queue = store().queue;
-    const loads = audioEngineFake.commands.filter((c) => c === "load").length;
-    playRound(3);
-    wrap();
-    playRound(3);
-    wrap();
+    playOn(1, 4);
+    const queued = loads();
+    audioEngineFake.state(AUDIO_STATE.STOPPED, AUDIO_CAUSE.ERROR);
+    audioEngineFake.track(6, AUDIO_CAUSE.END);
     await settle();
 
-    expect(store().queue).toBe(queue);
-    expect(audioEngineFake.commands.filter((c) => c === "load")).toHaveLength(loads);
+    expect(store().playerState).toBe(QURAN_PLAYER_STATE.PAUSED);
+    expect(store().repeat).toMatchObject({ round: 2, rounds: 3 });
+    expect(loads()).toBe(queued);
   });
 
   it("hold on a seek inside the round", async () => {
     await startRepeat();
-    playRound(3);
+    playOn(1, 2);
     await quranAudioPlayer.seekTo(1);
 
     expect(store().repeat?.round).toBe(1);
     expect(audioEngineFake.commands).toContain("seek:1");
   });
 
-  it("hold on a move from outside, as a headset's previous", async () => {
+  it("pause at a round's end for a timer that waits for the surah's end", async () => {
     await startRepeat();
-    playRound(3);
-    audioEngineFake.track(0, AUDIO_CAUSE.SKIP);
+    usePlaybackTimerStore.getState().setItemEnd(TIMER_ITEM.SURAH);
+    playOn(1, 1);
+    reachEnd();
+    expect(audioEngineFake.commands).not.toContain("pauseAtEnd:true");
+    playOn(2, 2);
+    reachEnd();
+    await settle();
 
-    expect(store().repeat?.round).toBe(1);
+    expect(audioEngineFake.commands).toContain("pauseAtEnd:true");
   });
 
   it("are forgotten by a stop", async () => {
     await startRepeat();
-    wrap();
+    playOn(1, 3);
     await quranAudioPlayer.stop();
 
     expect(store().repeat).toBeNull();
@@ -245,11 +306,116 @@ describe("a repeat's rounds", () => {
     expect(audioEngineFake.queue()?.repeat).toBe(AUDIO_REPEAT.OFF);
   });
 
+  it("are forgotten by a surah played in Listen", async () => {
+    await startRepeat();
+    await quranAudioPlayer.playSurah(2);
+
+    expect(store().repeat).toBeNull();
+    expect(store().queue?.kind).not.toBe(QURAN_QUEUE_KIND.REPEAT);
+  });
+
   it("ignore the listen mode's repeat while a repeat plays", async () => {
     await startRepeat({ passage: REPEAT_PASSAGE.ONCE });
     await quranAudioPlayer.setListenMode(QURAN_LISTEN_MODE.REPEAT_SURAH);
 
     expect(repeatModes().at(-1)).toBe(`repeat:${AUDIO_REPEAT.OFF}`);
+  });
+});
+
+describe("a looped repeat's rounds", () => {
+  const LONG = { from: { surah: 2, ayah: 1 }, to: { surah: 2, ayah: 34 } };
+
+  it("count on each loop, and the last round turns the loop off", async () => {
+    await startRepeat(LONG);
+    playOn(1, 33);
+    wrap();
+    await settle();
+    expect(store().repeat?.round).toBe(2);
+    expect(repeatModes().at(-1)).toBe(`repeat:${AUDIO_REPEAT.QUEUE}`);
+
+    playOn(1, 33);
+    wrap();
+    await settle();
+    expect(store().repeat?.round).toBe(3);
+    expect(repeatModes().at(-1)).toBe(`repeat:${AUDIO_REPEAT.OFF}`);
+  });
+
+  it("hold on a move from outside, as a headset's previous", async () => {
+    await startRepeat(LONG);
+    playOn(1, 33);
+    audioEngineFake.track(0, AUDIO_CAUSE.SKIP);
+
+    expect(store().repeat?.round).toBe(1);
+  });
+
+  it("go on until stopped, with the loop on and one load", async () => {
+    await startRepeat({ passage: REPEAT_PASSAGE.UNTIL_STOP });
+    const queue = store().queue;
+    const queued = loads();
+    for (let n = 0; n < 12; n++) {
+      playOn(1, 2);
+      wrap();
+    }
+    await settle();
+
+    expect(store().repeat).toMatchObject({ round: 13, rounds: null });
+    expect(repeatModes().every((mode) => mode === `repeat:${AUDIO_REPEAT.QUEUE}`)).toBe(true);
+    expect(store().queue).toBe(queue);
+    expect(loads()).toBe(queued);
+  });
+
+  it("count a one-ayah loop only once its ayah reached its end", async () => {
+    await startRepeat({ to: { surah: 2, ayah: 255 }, passage: REPEAT_PASSAGE.UNTIL_STOP });
+    midTrack();
+    wrap();
+    expect(store().repeat?.round).toBe(1);
+
+    reachEnd();
+    wrap();
+    wrap();
+    expect(store().repeat?.round).toBe(2);
+
+    reachEnd();
+    wrap();
+    expect(store().repeat?.round).toBe(3);
+  });
+
+  it("stop looping for a timer that waits for the surah's end", async () => {
+    await startRepeat({ passage: REPEAT_PASSAGE.UNTIL_STOP });
+    usePlaybackTimerStore.getState().setItemEnd(TIMER_ITEM.SURAH);
+    await settle();
+
+    expect(repeatModes().at(-1)).toBe(`repeat:${AUDIO_REPEAT.OFF}`);
+  });
+});
+
+describe("a change of reciter", () => {
+  it("carries a repeat over at its round", async () => {
+    await startRepeat();
+    playOn(1, 4);
+    const queued = loads();
+
+    await expect(quranAudioPlayer.continueOnReciter(2, 256)).resolves.toBe(REPEAT_CARRY.KEPT);
+    expect(loads()).toBe(queued + 1);
+    expect(store().repeat).toMatchObject({ round: 2, rounds: 3 });
+    expect(audioEngineFake.commands.at(-2)).toBe("jump:3");
+  });
+
+  it("drops a repeat the new reciter cannot play, and recites on from the ayah", async () => {
+    await startRepeat();
+    playOn(1, 4);
+    await surahReciterOnly();
+
+    const carry = await quranAudioPlayer.continueOnReciter(2, 256);
+    expect(carry).toBe(REPEAT_CARRY.DROPPED);
+    expect(store().repeat).toBeNull();
+    expect(store().queue?.kind).not.toBe(QURAN_QUEUE_KIND.REPEAT);
+  });
+
+  it("recites on from the ayah when no repeat plays", async () => {
+    await quranAudioPlayer.playAyah(2, 1);
+    await expect(quranAudioPlayer.continueOnReciter(2, 1)).resolves.toBe(REPEAT_CARRY.NONE);
+    expect(store().repeat).toBeNull();
   });
 });
 
@@ -259,9 +425,7 @@ describe("whether Repeat is offered", () => {
   });
 
   it("is no when only reciters with a file per surah are left", async () => {
-    const surahVoice = { id: "zahrani", granularity: QURAN_GRANULARITY.SURAH };
-    jest.mocked(quranReciterRegistry.getRecitationById).mockResolvedValueOnce(surahVoice as never);
-    jest.mocked(quranReciterRegistry.readerRecitations).mockResolvedValueOnce([]);
+    await surahReciterOnly();
 
     await expect(quranAudioPlayer.canRepeat()).resolves.toBe(false);
   });

@@ -1,4 +1,4 @@
-import { REPEAT_EACH, REPEAT_PASSAGE } from "@/constants/QuranRepeat";
+import { REPEAT_EACH, REPEAT_LISTED_TRACKS_MAX, REPEAT_PASSAGE } from "@/constants/QuranRepeat";
 import {
   ayahAtOrdinal,
   ayahOrdinal,
@@ -7,6 +7,8 @@ import {
   ayahBefore,
   nextRound,
   repeatPlan,
+  repeatTracks,
+  roundOf,
   type RepeatChoice,
 } from "@/services/quran-audio/repeatPlan";
 import type { AyahRef } from "@/utils/mushafAddress";
@@ -133,5 +135,39 @@ describe("ayahOrdinal and ayahAtOrdinal", () => {
 
   it("counts the Mushaf's ayahs up to the first surah without any", () => {
     expect(mushafAyahCount(ayahsIn)).toBe(7 + 286 + 200);
+  });
+});
+
+describe("repeatTracks", () => {
+  const one = (ayah: number): AyahRef => ({ surah: 2, ayah });
+  const round = [one(1), one(2)];
+
+  it("lists every round of a finite repeat, with no loop", () => {
+    expect(repeatTracks({ round, rounds: 3 })).toEqual({
+      tracks: [...round, ...round, ...round],
+      roundLength: 2,
+      loops: false,
+    });
+  });
+
+  it("lists up to the cap and loops one round past it", () => {
+    const at = Array.from({ length: REPEAT_LISTED_TRACKS_MAX / 2 }, (_, i) => one(i + 1));
+    expect(repeatTracks({ round: at, rounds: 2 }).loops).toBe(false);
+    expect(repeatTracks({ round: [...at, one(99)], rounds: 2 })).toMatchObject({
+      tracks: [...at, one(99)],
+      loops: true,
+    });
+  });
+
+  it("loops one round until the listener stops", () => {
+    expect(repeatTracks({ round, rounds: null })).toEqual({
+      tracks: round,
+      roundLength: 2,
+      loops: true,
+    });
+  });
+
+  it("reads a listed track's round from its place", () => {
+    expect([0, 1, 2, 5].map((index) => roundOf(index, 2))).toEqual([1, 1, 2, 3]);
   });
 });

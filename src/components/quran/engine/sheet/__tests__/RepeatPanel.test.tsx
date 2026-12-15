@@ -1,9 +1,8 @@
-import { screen, userEvent } from "@testing-library/react-native";
+import { act, screen, userEvent } from "@testing-library/react-native";
 
 import { RepeatRound } from "@/components/audio/RepeatRound";
 import { RepeatPanel } from "@/components/quran/engine/sheet/RepeatPanel";
 import type { RepeatChoice } from "@/services/quran-audio/repeatPlan";
-import { STEPPER_PART } from "@/components/ui/stepper";
 import { REPEAT_EACH, REPEAT_PASSAGE } from "@/constants/QuranRepeat";
 import i18n from "@/localization/i18n";
 import { controlProblems } from "@/test-helpers/controls";
@@ -25,9 +24,14 @@ const renderPanel = async (start = { surah: 2, ayah: 286 }, starts = true) => {
 const chosen = (onStart: jest.Mock<Promise<boolean>, [RepeatChoice]>) =>
   onStart.mock.calls.at(-1)?.[0];
 const start = () => userEvent.press(screen.getByRole("button", { name: t("quran.repeat.start") }));
-// The To stepper's plus, after From's.
-const step = async (part: string, which: 0 | 1) =>
-  userEvent.press(screen.getAllByTestId(part, { includeHiddenElements: true })[which]);
+// One step on the From (0) or To (1) stepper, as a screen reader's swipe
+// takes it: a press holds long enough on a slow runner to step twice.
+const step = (which: 0 | 1) =>
+  act(() =>
+    screen
+      .getAllByRole("adjustable")
+      [which].props.onAccessibilityAction({ nativeEvent: { actionName: "increment" } })
+  );
 
 afterEach(() => i18n.changeLanguage("en"));
 
@@ -45,15 +49,15 @@ describe("RepeatPanel", () => {
 
   it("steps To across the surah's end", async () => {
     const onStart = await renderPanel();
-    await step(STEPPER_PART.INCREMENT, 1);
-    await step(STEPPER_PART.INCREMENT, 1);
+    await step(1);
+    await step(1);
     await start();
     expect(chosen(onStart)?.to).toEqual({ surah: 3, ayah: 2 });
   });
 
   it("takes To along when From moves past it", async () => {
     const onStart = await renderPanel();
-    await step(STEPPER_PART.INCREMENT, 0);
+    await step(0);
     await start();
     const { from, to } = chosen(onStart) ?? {};
     expect([from, to]).toEqual([

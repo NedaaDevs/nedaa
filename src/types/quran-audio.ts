@@ -93,5 +93,7 @@ export type QuranQueueDescriptor = {
   surah: number;
   fromAyah: number;
   toAyah: number;
+  /** The surah `toAyah` is in, where a passage ends past `surah`. */
+  toSurah?: number;
   recitationId: string;
 };

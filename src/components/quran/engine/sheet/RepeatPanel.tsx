@@ -106,7 +106,7 @@ export const RepeatPanel = ({ start, ayahsIn, onStart }: Props) => {
           value={each}
           onChange={setEach}
           accessibilityLabel={t("quran.repeat.each")}
-          label={(n) => (n === REPEAT_EACH.ONCE ? times(n) : String(n))}
+          label={(n) => (n === REPEAT_EACH.ONCE ? times(n) : formatNumberToLocale(String(n)))}
           spokenLabel={times}
         />
       </VStack>
@@ -125,7 +125,7 @@ export const RepeatPanel = ({ start, ayahsIn, onStart }: Props) => {
               ? t("quran.repeat.untilStop")
               : n === REPEAT_PASSAGE.ONCE
                 ? times(n)
-                : String(n)
+                : formatNumberToLocale(String(n))
           }
           spokenLabel={(n) =>
             n === REPEAT_PASSAGE.UNTIL_STOP ? t("quran.repeat.untilStop") : times(n)
