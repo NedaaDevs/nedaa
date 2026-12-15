@@ -1,6 +1,7 @@
 package dev.nedaa.android.widgets.notification
 
 import dev.nedaa.android.R
+import dev.nedaa.android.widgets.common.PAST_ALPHA
 import dev.nedaa.android.widgets.data.PrayerData
 import dev.nedaa.android.widgets.prayer.Hero
 import dev.nedaa.android.widgets.prayer.HeroMode
@@ -9,6 +10,7 @@ import dev.nedaa.android.widgets.prayer.PrayerRows
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.io.File
 import java.util.Date
 
 class PrayerShadeTest {
@@ -109,5 +111,14 @@ class PrayerShadeTest {
     @Test
     fun `without times there is no card content`() {
         assertNull(PrayerShade.at(600 * minute, { null }, noImsak, true))
+    }
+
+    @Test
+    fun `past cells dim by the alpha the widget's past inks carry`() {
+        val sky = File("src/main/java/dev/nedaa/android/widgets/common/SkyParts.kt").readText()
+        val alphas = Regex("""val past\w+ = ColorProvider\(day = Color\(0x(\w\w)\w{6}\), night = Color\(0x(\w\w)""")
+            .findAll(sky).flatMap { it.groupValues.drop(1) }.map { it.toInt(16) }.toList()
+        assertEquals(6, alphas.size)
+        alphas.forEach { assertEquals(PAST_ALPHA, it) }
     }
 }

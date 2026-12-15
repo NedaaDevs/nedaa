@@ -10,8 +10,9 @@ import androidx.glance.color.colorProviders
 import androidx.glance.color.ColorProvider as DayNightColorProvider
 
 /**
- * Material You dynamic color on Android 12+; NedaaColors-derived palette otherwise. All widgets
- * wrap their content in this, and it tells them whether to draw in the phone's colours.
+ * Every widget wraps its content in this. Widgets draw in the V3 sky unless the user picks the
+ * phone's colours (Android 12+), which come from GlanceTheme's dynamic roles; [LocalPhoneColours]
+ * carries that choice. Below Android 12 GlanceTheme gets a NedaaColors palette.
  */
 @Composable
 fun NedaaWidgetTheme(content: @Composable () -> Unit) {
