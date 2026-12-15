@@ -2415,8 +2415,38 @@
         }
       }
     },
-    "widget_all_prayers_settings": {},
-    "widget_all_prayers_settings_desc": {},
+    "widget_all_prayers_settings": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إعدادات قائمة الصلوات"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prayer List Settings"
+          }
+        }
+      }
+    },
+    "widget_all_prayers_settings_desc": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اختيار ما يظهر في قائمة الصلوات"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose what shows in the prayer list"
+          }
+        }
+      }
+    },
     "widget_prayer_athkar_settings": {
       "localizations": {
         "ar": {
@@ -2473,8 +2503,38 @@
         }
       }
     },
-    "widget_prayer_countdown_settings": {},
-    "widget_prayer_countdown_settings_desc": {},
+    "widget_prayer_countdown_settings": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إعدادات الصلاة القادمة"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next Prayer Settings"
+          }
+        }
+      }
+    },
+    "widget_prayer_countdown_settings_desc": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اختيار ما يظهر مع الصلاة القادمة"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose what shows with the next prayer"
+          }
+        }
+      }
+    },
     "widget_prayer_times_settings": {
       "comment": "Widget configuration title",
       "localizations": {

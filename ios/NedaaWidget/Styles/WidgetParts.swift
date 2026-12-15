@@ -194,6 +194,7 @@ struct WidgetDetailRow<Value: View>: View {
             label
                 .font(WidgetType.rowLabel)
                 .foregroundStyle(state == .lit ? ink.accentText : ink.inkMutedOnSky)
+                .widgetAccentable(state == .lit)
                 .minimumScaleFactor(labelScale)
             Spacer(minLength: 4)
             value
