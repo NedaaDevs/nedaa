@@ -50,8 +50,13 @@ const actions = () => ({
   tray: { [TrayItem.INDEX]: jest.fn(), [TrayItem.SETTINGS]: jest.fn() },
 });
 
-const chromeWith = (chromeActions = actions(), onGoTo = jest.fn()) => (
-  <SimpleChrome page={PAGE} quranTheme={QuranTheme.LIGHT} onGoTo={onGoTo} actions={chromeActions}>
+const chromeWith = (chromeActions = actions(), onGoTo = jest.fn(), notice?: ReactNode) => (
+  <SimpleChrome
+    page={PAGE}
+    quranTheme={QuranTheme.LIGHT}
+    onGoTo={onGoTo}
+    actions={chromeActions}
+    notice={notice}>
     {(onTap) => (
       <Pressable accessibilityRole="button" accessibilityLabel={PAGE_LABEL} onPress={onTap} />
     )}
@@ -78,6 +83,12 @@ afterEach(() => {
 });
 
 describe("SimpleChrome", () => {
+  it("shows the notice over the page", async () => {
+    const notice = <Pressable accessibilityRole="button" accessibilityLabel="back" />;
+    await renderWithTheme(chromeWith(actions(), jest.fn(), notice));
+    expect(screen.getByRole("button", { name: "back" })).toBeOnTheScreen();
+  });
+
   it("keeps its bars through taps and time", async () => {
     await renderWithTheme(chromeWith());
 

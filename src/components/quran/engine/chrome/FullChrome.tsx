@@ -1,6 +1,6 @@
 import { use, useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { type GestureResponderEvent, StyleSheet, View } from "react-native";
-import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
+import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { VStack } from "@/components/ui/vstack";
 
@@ -21,6 +21,8 @@ export const FULL_CHROME_PART = {
   TITLE: "reader-chrome-title",
   TOP_VEIL: "reader-chrome-top-veil",
   TOP_FADE: "reader-chrome-top-fade",
+  FOOT: "reader-chrome-foot",
+  FOOT_STACK: "reader-chrome-foot-stack",
 } as const;
 
 const FADE_MS = 180;
@@ -49,10 +51,20 @@ type FullChromeProps = {
   actions: ChromeActions;
   /** The page, given the handler for the engine's taps. */
   children: (onTap: () => void) => ReactNode;
+  /** A pill at the foot of the page, above the tray while it shows. */
+  notice?: ReactNode;
 };
 
 /** Floating bars over the engine page: a tap shows them, time hides them. */
-const FullChrome = ({ page, quranTheme, onTurn, onGoTo, actions, children }: FullChromeProps) => {
+const FullChrome = ({
+  page,
+  quranTheme,
+  onTurn,
+  onGoTo,
+  actions,
+  children,
+  notice,
+}: FullChromeProps) => {
   const insets = useSafeAreaInsets();
   // The screen pads its top unless it draws under the status bar.
   const underStatusBar = use(UnderStatusBarContext) ?? 0;
@@ -118,6 +130,7 @@ const FullChrome = ({ page, quranTheme, onTurn, onGoTo, actions, children }: Ful
 
   const fadeIn = reduceMotion ? undefined : FadeIn.duration(FADE_MS);
   const fadeOut = reduceMotion ? undefined : FadeOut.duration(FADE_MS);
+  const slide = reduceMotion ? undefined : LinearTransition.duration(FADE_MS);
 
   return (
     <View style={styles.fill}>
@@ -163,22 +176,36 @@ const FullChrome = ({ page, quranTheme, onTurn, onGoTo, actions, children }: Ful
         onTouchCancel={watch.cancel}>
         {children(onTap)}
       </View>
-      {shown && (
-        <Animated.View
-          entering={fadeIn}
-          exiting={fadeOut}
-          style={[styles.bottom, { paddingBottom: insets.bottom }]}>
-          <VStack paddingHorizontal="$screen" paddingBottom="$inline">
-            <Tray
-              page={page}
-              quranTheme={quranTheme}
-              onTurn={onTurn}
-              actions={tray}
-              onSlidingChange={setSliding}
-            />
-          </VStack>
-        </Animated.View>
-      )}
+      {/* One foot stack: the notice stays mounted and slides with the tray.
+          The inset sits on the outer node, so the inner spacing adds to it. */}
+      <VStack
+        testID={FULL_CHROME_PART.FOOT}
+        style={[styles.bottom, { paddingBottom: insets.bottom }]}
+        pointerEvents="box-none">
+        <VStack
+          testID={FULL_CHROME_PART.FOOT_STACK}
+          paddingHorizontal="$screen"
+          paddingBottom="$inline"
+          gap="$inline"
+          pointerEvents="box-none">
+          {notice ? (
+            <Animated.View layout={slide} pointerEvents="box-none">
+              {notice}
+            </Animated.View>
+          ) : null}
+          {shown && (
+            <Animated.View entering={fadeIn} exiting={fadeOut}>
+              <Tray
+                page={page}
+                quranTheme={quranTheme}
+                onTurn={onTurn}
+                actions={tray}
+                onSlidingChange={setSliding}
+              />
+            </Animated.View>
+          )}
+        </VStack>
+      </VStack>
       {goTo.sheet}
     </View>
   );

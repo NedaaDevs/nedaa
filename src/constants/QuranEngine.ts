@@ -12,7 +12,11 @@ export const HIGHLIGHT_FIRST_COLOURS: readonly HighlightColor[] = [
 export const ENGINE_BAND = {
   HIGHLIGHT: "highlight",
   SELECTION: "selection",
+  RECITATION: "recitation",
 } as const;
+
+// How long the recitation band glides from one ayah to the next.
+export const RECITATION_GLIDE_MS = 120;
 
 // The engine's highlight style modes; a page draws ayahs as bands.
 export const ENGINE_HIGHLIGHT_MODE = {

@@ -15,6 +15,7 @@ import {
   visibleHighlightColours,
 } from "@/utils/engineHighlights";
 import { fixtureAtlas } from "@/test-helpers/engineAtlasMock";
+import { toEngineColour } from "@/utils/engineColour";
 import { pageIndexFromAtlas, parseKey } from "@/utils/mushafAddress";
 
 import quranDbFixture from "@/utils/__tests__/fixtures/engine/quran-db-pages.json";
@@ -91,7 +92,7 @@ describe("pageHighlights", () => {
     ]);
     expect(band.style).toEqual({
       mode: ENGINE_HIGHLIGHT_MODE.BAND,
-      band: highlightTint(HighlightColor.TEAL, THEME),
+      band: "#2e9aa033",
       layer: LAYER.HIGHLIGHT,
     });
   });
@@ -125,7 +126,7 @@ describe("pageHighlights", () => {
         target: "2:255",
         style: {
           mode: ENGINE_HIGHLIGHT_MODE.BAND,
-          band: QURAN_THEME_COLORS[THEME].highlightColor,
+          band: toEngineColour(QURAN_THEME_COLORS[THEME].highlightColor),
           layer: LAYER.SELECTION,
         },
       },
@@ -164,7 +165,9 @@ describe("pageHighlights", () => {
       index,
       quranTheme: QuranTheme.DARK,
     });
-    expect(band.style!.band).toBe(highlightTint(HighlightColor.TEAL, QuranTheme.DARK));
+    expect(band.style!.band).toBe(
+      toEngineColour(highlightTint(HighlightColor.TEAL, QuranTheme.DARK))
+    );
   });
 
   it("skips an ayah the page index does not know", () => {

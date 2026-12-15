@@ -2070,6 +2070,7 @@
   "quran.featureCard.description": "Read the Mushaf with bookmarks, highlights, and similar-verse tools.",
   "quran.featureCard.explore": "Open",
   "quran.featureCard.title": "Quran reader",
+  "quran.goto.backToRecitation": "Back to the recitation",
   "quran.goto.go": "Go",
   "quran.goto.hizb": "Hizb",
   "quran.goto.hizbLabel": "Hizb {{n}}",

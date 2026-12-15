@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, userEvent } from "@testing-library/react-native";
 import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Pressable, StyleSheet } from "react-native";
 
 import FullChrome, { FULL_CHROME_PART } from "@/components/quran/engine/chrome/FullChrome";
@@ -13,6 +13,7 @@ import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
 import { TrayItem } from "@/enums/quranReader";
 import { useScreenReader } from "@/hooks/useScreenReader";
 import i18n from "@/localization/i18n";
+import { spaceValue } from "@/components/ui/media";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { juzForPage } from "@/utils/juz";
 import { formatNumberToLocale } from "@/utils/number";
@@ -21,9 +22,11 @@ import { CHROME_HIDE_AFTER_MS, TAP_MAX_MS, TAP_SETTLE_MS } from "@/utils/readerG
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
-jest.mock("react-native-safe-area-context", () =>
-  jest.requireActual("@/test-helpers/safeAreaMock")
-);
+const mockInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+jest.mock("react-native-safe-area-context", () => ({
+  ...jest.requireActual("@/test-helpers/safeAreaMock"),
+  useSafeAreaInsets: () => mockInsets,
+}));
 jest.mock("@/hooks/useScreenReader", () => ({ useScreenReader: jest.fn(() => false) }));
 jest.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: jest.fn(() => false) }));
 jest.mock("@/services/quran-engine/engineAtlas", () =>
@@ -135,6 +138,65 @@ beforeEach(() => {
 
 afterEach(() => {
   jest.useRealTimers();
+});
+
+describe("FullChrome notice", () => {
+  it("keeps the notice on the page with the bars hidden and shown", async () => {
+    await renderChrome({
+      notice: <Pressable accessibilityRole="button" accessibilityLabel="back" />,
+    });
+    expect(shown()).toBe(false);
+    expect(screen.getByRole("button", { name: "back" })).toBeOnTheScreen();
+    await tap();
+    expect(shown()).toBe(true);
+    expect(screen.getByRole("button", { name: "back" })).toBeOnTheScreen();
+  });
+
+  it("keeps one notice mounted while the bars come and go, so it moves rather than jumps", async () => {
+    const mounted = jest.fn();
+    const Notice = () => {
+      useEffect(mounted, []);
+      return <Pressable accessibilityRole="button" accessibilityLabel="back" />;
+    };
+    await renderChrome({ notice: <Notice /> });
+    await tap();
+    await act(() => jest.advanceTimersByTime(CHROME_HIDE_AFTER_MS));
+    expect(shown()).toBe(false);
+    expect(mounted).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("FullChrome foot", () => {
+  afterEach(() => {
+    mockInsets.bottom = 0;
+  });
+
+  it("adds the foot's own spacing to the home indicator's inset", async () => {
+    mockInsets.bottom = 34;
+    await renderChrome();
+    const foot = StyleSheet.flatten(screen.getByTestId(FULL_CHROME_PART.FOOT).props.style);
+    const stack = StyleSheet.flatten(screen.getByTestId(FULL_CHROME_PART.FOOT_STACK).props.style);
+    expect(foot.paddingBottom).toBe(34);
+    expect(stack.paddingBottom).toBe(spaceValue("$inline"));
+  });
+
+  // A finger beside the pill lands on whatever takes touches at that point;
+  // only the pill may, so the page beneath gets it.
+  it("lets a press beside the notice through to the page", async () => {
+    await renderChrome({
+      notice: <Pressable accessibilityRole="button" accessibilityLabel="back" />,
+    });
+    const foot = screen.getByTestId(FULL_CHROME_PART.FOOT);
+    let node = screen.getByRole("button", { name: "back" }).parent;
+    const blocking: string[] = [];
+    while (node && node !== foot.parent) {
+      const style = StyleSheet.flatten(node.props.style) ?? {};
+      const events = node.props.pointerEvents ?? style.pointerEvents;
+      if (typeof node.type === "string" && events !== "box-none") blocking.push(node.type);
+      node = node.parent;
+    }
+    expect(blocking).toEqual([]);
+  });
 });
 
 describe("FullChrome taps", () => {
