@@ -1,0 +1,87 @@
+import { screen, within } from "@testing-library/react-native";
+
+import { PrayerGrid } from "@/components/today/PrayerGrid";
+import { TEXT_END_ROOM } from "@/components/ui/text";
+import { PRAYER_ID } from "@/constants/Prayer";
+import { AppLocale, TextSize } from "@/enums/app";
+import i18n from "@/localization/i18n";
+import { useAppStore } from "@/stores/app";
+import { usePreferencesStore } from "@/stores/preferences";
+import { usePrayerTimesStore } from "@/stores/prayerTimes";
+import { UTC_DAY } from "@/test-helpers/prayerDay";
+import { ROW_WIDTH, rowLineOf } from "@/test-helpers/prayerRow";
+import { renderWithTheme } from "@/test-helpers/theme";
+import { formatPrayerTime } from "@/utils/date";
+
+// Text reads the platform once, at load; this file runs as Android.
+jest.mock("react-native", () => {
+  const native = jest.requireActual("react-native");
+  const { PlatformType } = jest.requireActual("@/enums/app");
+  native.Platform.OS = PlatformType.ANDROID;
+  return native;
+});
+jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+jest.mock("@/hooks/useDeviceClass", () => {
+  const actual = jest.requireActual("@/hooks/useDeviceClass");
+  return { ...actual, useDeviceClass: () => actual.DEVICE_CLASS.EXPANDED };
+});
+
+const DHUHR = UTC_DAY.timings[PRAYER_ID.DHUHR];
+
+/** Dhuhr's card in Today's one long row, with its figure and period. */
+const renderDhuhr = async () => {
+  jest.useFakeTimers({ now: new Date("2026-09-23T14:02:00.000Z") });
+  usePrayerTimesStore.setState({
+    yesterdayTimings: null,
+    todayTimings: UTC_DAY,
+    tomorrowTimings: null,
+  });
+  await renderWithTheme(<PrayerGrid onSelect={jest.fn()} />);
+  const time = formatPrayerTime(DHUHR, "UTC", { locale: AppLocale.EN, use24HourTime: false });
+  const card = screen.getByRole("button", {
+    name: i18n.t("a11y.today.prayerCard", {
+      prayer: i18n.t(`prayerTimes.${PRAYER_ID.DHUHR}`),
+      time,
+    }),
+  });
+  const [figure, period] = time.split(" ");
+  return {
+    card,
+    figure: within(card).getByText(figure),
+    period: within(card).getByText(period),
+  };
+};
+
+describe("PrayerGrid on Android, a card in one long row", () => {
+  beforeEach(() => {
+    useAppStore.setState({ locale: AppLocale.EN });
+    usePreferencesStore.setState({
+      use24HourTime: false,
+      useWesternNumerals: true,
+      textSize: TextSize.DEFAULT,
+    });
+  });
+  afterEach(() => jest.useRealTimers());
+
+  it("keeps the end room on the period alone", async () => {
+    const { figure, period } = await renderDhuhr();
+
+    expect(figure).not.toHaveStyle({ paddingEnd: TEXT_END_ROOM });
+    expect(period).toHaveStyle({ paddingEnd: TEXT_END_ROOM });
+  });
+
+  it("keeps the widest time and its period on one line in the widest column", async () => {
+    const { card, figure, period } = await renderDhuhr();
+    const { line, room } = rowLineOf(card, figure, period, ROW_WIDTH.WIDEST);
+
+    expect(line).toBeLessThanOrEqual(room);
+  });
+
+  // At the narrowest window the period's end room wraps it under the figure.
+  it("fits the widest time, less its end room, at the narrowest window", async () => {
+    const { card, figure, period } = await renderDhuhr();
+    const { line, room } = rowLineOf(card, figure, period, ROW_WIDTH.NARROWEST);
+
+    expect(line - TEXT_END_ROOM).toBeLessThanOrEqual(room);
+  });
+});

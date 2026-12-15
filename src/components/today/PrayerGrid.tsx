@@ -3,7 +3,7 @@ import type { ViewInstance } from "react-native";
 import { useTranslation } from "react-i18next";
 import { BellOff } from "lucide-react-native";
 
-import { CLOCK_FIGURE_SIZE, ClockFigure } from "@/components/today/ClockFigure";
+import { ClockFigure } from "@/components/today/ClockFigure";
 import { PRAYER_ICONS } from "@/components/today/prayerIcons";
 import { Box } from "@/components/ui/box";
 import { Grid } from "@/components/ui/grid";
@@ -15,6 +15,7 @@ import { usePressScale } from "@/components/ui/pressable/pressScale";
 import { Text } from "@/components/ui/text";
 import { useThemeColor } from "@/components/ui/theme-color";
 import { VStack } from "@/components/ui/vstack";
+import { CLOCK_FIGURE_SIZE } from "@/constants/ClockFigure";
 import { accentGlowShadow } from "@/constants/Elevation";
 import {
   PRAYER_BAR_HEIGHT,

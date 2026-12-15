@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { CLOCK_FIGURE_SIZE, ClockFigure } from "@/components/today/ClockFigure";
+import { ClockFigure } from "@/components/today/ClockFigure";
 import { PRAYER_COUNT_ALIGN, PRAYER_COUNT_SIZE, PrayerCount } from "@/components/today/PrayerCount";
 import { PRAYER_ICONS } from "@/components/today/prayerIcons";
 import { ActionsheetHero, ActionsheetTitle } from "@/components/ui/actionsheet";
@@ -8,6 +8,7 @@ import { HStack } from "@/components/ui/hstack";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
+import { CLOCK_FIGURE_SIZE } from "@/constants/ClockFigure";
 import type { PrayerId } from "@/constants/Prayer";
 import { usePrayerCountdown } from "@/hooks/useCountdownTimer";
 import { usePrayerCardText } from "@/hooks/usePrayerCardText";
