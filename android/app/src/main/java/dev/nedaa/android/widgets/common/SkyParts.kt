@@ -46,6 +46,9 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider as GlanceColor
 
+/** The alpha byte of past items, 62%: the sky's past inks and the shade's past cells use it. */
+internal const val PAST_ALPHA = 0x9E
+
 /** V3 sky tokens, light and night; Glance swaps them with the system theme. */
 private object Sky {
     val fg = ColorProvider(day = Color(0xFF081D36), night = Color(0xFFDCEAF2))
@@ -55,7 +58,7 @@ private object Sky {
     val accentText = ColorProvider(day = Color(0xFF00354B), night = Color(0xFF9CCBE6))
     val track = ColorProvider(day = Color(0x2E081D36), night = Color(0x2EDCEAF2))
 
-    // Past items draw at 62% opacity.
+    // Past items carry PAST_ALPHA.
     val pastFg = ColorProvider(day = Color(0x9E081D36), night = Color(0x9EDCEAF2))
     val pastMutedSky = ColorProvider(day = Color(0x9E18364A), night = Color(0x9E96ABBD))
     val pastMuted = ColorProvider(day = Color(0x9E3B596E), night = Color(0x9E93A7BA))

@@ -15,6 +15,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import dev.nedaa.android.R
+import dev.nedaa.android.widgets.common.PAST_ALPHA
 import dev.nedaa.android.widgets.common.WidgetConfig
 import dev.nedaa.android.widgets.common.WidgetHeartbeat
 import dev.nedaa.android.widgets.common.WidgetPlacement
@@ -41,7 +42,6 @@ object PrayerNotificationPublisher {
     const val NOTIFICATION_ID = 0x4E44
 
     private const val TAG = "PrayerNotificationPublisher"
-    private const val PAST_ALPHA = 0.55f
 
     private val bridgeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -136,7 +136,7 @@ object PrayerNotificationPublisher {
             )
             cell.setTextViewText(R.id.notification_prayer_name, getPrayerDisplayName(prayer.name, local))
             cell.setTextViewText(R.id.notification_prayer_time, times.full(prayer))
-            if (shade.rows.isPast(index)) cell.setFloat(R.id.notification_prayer_cell, "setAlpha", PAST_ALPHA)
+            if (shade.rows.isPast(index)) cell.setFloat(R.id.notification_prayer_cell, "setAlpha", PAST_ALPHA / 255f)
             views.addView(R.id.notification_prayers_row, cell)
         }
         return views
