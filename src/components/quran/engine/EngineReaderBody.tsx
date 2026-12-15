@@ -49,6 +49,7 @@ import { useScreenReader } from "@/hooks/useScreenReader";
 import { deriveAutoScrollPace, useQuranReaderStore } from "@/stores/quranReader";
 import { useEngineOrnaments } from "@/hooks/useEngineOrnaments";
 import { useEnginePageSize } from "@/hooks/useEnginePageSize";
+import { useScreenLive } from "@/hooks/useScreenLive";
 import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
 import { getEnginePageIndex, surahForPage } from "@/services/quran-engine/engineAtlas";
 import { EngineData } from "@/services/quran-engine/engineData";
@@ -303,7 +304,10 @@ const EngineReaderBody = ({
   const pace = savedPace ?? deriveAutoScrollPace(legacySpeed);
   // Reduce Motion leaves auto-scroll on, as in the 2.x reader.
   const scrollBlocked = ayahSheet || recited !== null;
-  if (scrolling && (!continuous || scrollBlocked)) setScrolling(false);
+  // Another tab or Home keeps the reader mounted: leaving pauses the glide,
+  // and coming back leaves it paused.
+  const live = useScreenLive();
+  if (scrolling && (!continuous || scrollBlocked || !live)) setScrolling(false);
   const autoScroll: AutoScrollControls | undefined = continuous
     ? {
         pace,

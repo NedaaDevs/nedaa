@@ -486,6 +486,18 @@ describe("FullChrome taps", () => {
     expect(shown()).toBe(true);
   });
 
+  // A tap is the only way to Pause mid-glide, so none is dropped, even right
+  // after the reader drags the column to another page.
+  it("takes a tap at once after a drag to another page while the page glides", async () => {
+    const autoScroll = gliding();
+    const { rerender } = await renderChrome({ autoScroll });
+
+    await rerender(chromeAt({ autoScroll, page: PAGE + 1 }));
+    await tap();
+
+    expect(shown()).toBe(true);
+  });
+
   it("ignores a tap 100 ms after a swipe turns the page", async () => {
     const { rerender } = await renderChrome();
 

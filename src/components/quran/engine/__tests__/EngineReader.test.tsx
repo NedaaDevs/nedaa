@@ -128,7 +128,6 @@ jest.mock("@/hooks/useAutoScroll", () => {
     },
   };
 });
-jest.mock("expo-router", () => ({ useIsFocused: () => true }));
 jest.mock("expo-keep-awake", () => ({
   activateKeepAwakeAsync: jest.fn(() => Promise.resolve()),
   deactivateKeepAwake: jest.fn(() => Promise.resolve()),
@@ -139,7 +138,9 @@ jest.mock("@/components/quran/engine/useContinuousPan", () => {
   return { useContinuousPan: () => ({ gesture: usePanGesture({ enabled: false }), stopPan }) };
 });
 jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
-jest.mock("expo-router", () => ({ useIsFocused: () => true }));
+// Whether the reader is the screen in front; another tab or Home turns it off.
+let mockFocused = true;
+jest.mock("expo-router", () => ({ useIsFocused: () => mockFocused }));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
 jest.mock("@/services/quran-content-db", () => ({
   QuranContentDB: {
@@ -1831,6 +1832,35 @@ describe("EngineReader", () => {
     expect(onPageChange).toHaveBeenLastCalledWith(9);
     await screen.rerender(chromeReaderAt(9, MushafVersion.V4));
     expect(screen.queryByRole("button", offered)).toBeNull();
+  });
+
+  // Another tab or Home keeps the reader mounted; the glide must not move the
+  // hidden column, and coming back leaves it paused.
+  it("pauses the glide when the reader leaves, and stays paused on return", async () => {
+    useQuranReaderStore.setState({ view: ReaderView.SIMPLE });
+    useQuranStore.setState({ scrollDirection: ScrollDirection.VERTICAL });
+    mockState.status = DownloadStatus.COMPLETE;
+    await renderLaidOut(chromeReaderAt(7, MushafVersion.V4));
+    await fireEvent.press(
+      screen.getByRole("button", { name: i18n.t("a11y.quran.autoScrollPlay") })
+    );
+    expect(mockAutoScroll).toHaveBeenLastCalledWith(expect.objectContaining({ playing: true }));
+
+    mockFocused = false;
+    try {
+      const before = mockAutoScroll.mock.calls.length;
+      await screen.rerender(chromeReaderAt(7, MushafVersion.V4));
+      const away = mockAutoScroll.mock.calls.slice(before);
+      expect(away.length).toBeGreaterThan(0);
+      expect(away.every(([params]) => !params.playing)).toBe(true);
+    } finally {
+      mockFocused = true;
+    }
+    await screen.rerender(chromeReaderAt(7, MushafVersion.V4));
+    expect(mockAutoScroll).toHaveBeenLastCalledWith(expect.objectContaining({ playing: false }));
+    expect(
+      screen.getByRole("button", { name: i18n.t("a11y.quran.autoScrollPlay") })
+    ).toBeOnTheScreen();
   });
 
   describe("in Continuous, while the reader's finger or its coast moves the column", () => {

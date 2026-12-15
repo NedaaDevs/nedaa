@@ -1,10 +1,12 @@
 import { renderHook } from "@testing-library/react-native";
 
+import { COAST_STEP_MAX_MS } from "@/components/quran/engine/coastHandOver";
 import { useContinuousPan } from "@/components/quran/engine/useContinuousPan";
 
-// A small UI thread. A reaction runs on every set of a value it reads, equal
-// or not, as reanimated's mapper does. Starting a decay reports once with the
-// value unmoved, after the gesture's callback returns, as its first step does.
+// A small UI thread. Each set is one frame: a set to an equal value is
+// dropped, and a reaction runs once for a value it reads that changed. A decay
+// reports its value on every step, moved or not; its first step, after the
+// gesture's callback returns, has not moved it.
 type Value<T> = { get: () => T; set: (next: T | Decay) => void };
 type Decay = { decay: { velocity: number }; done: (finished: boolean) => void };
 type Reaction = { reads: Set<object>; run: () => void };
@@ -27,6 +29,7 @@ const mockValue = <T,>(start: T): Value<T> => {
         mockQueued.push(() => mockReport(value));
         return;
       }
+      if (next === now) return;
       now = next as T;
       mockReport(value);
     },
@@ -105,11 +108,11 @@ const setUp = async (glide: number | null, from = 1000) => {
     clock += FRAME_MS;
     offset.set(offset.get() + (speed * FRAME_MS) / 1000);
   };
-  // The coast reports again without moving, as at a clamp or a late drag report.
+  // A decay step that does not move the column.
   const still = () => {
     const [offset] = running();
     clock += 1;
-    offset.set(offset.get());
+    mockReport(offset);
   };
   // The decay ends on its own, as it does at the column's top or end.
   const runOut = () => {
@@ -148,6 +151,16 @@ describe("the coast after a drag", () => {
     expect(scroll.interacting.get()).toBe(true);
     coast(-19);
     expect(scroll.interacting.get()).toBe(false);
+  });
+
+  it("measures a stalled frame as the one step the decay took", async () => {
+    const { scroll, flick, coasting } = await setUp(25);
+    flick(100, -900);
+    const [offset] = [...mockDecays.keys()] as Value<number>[];
+    jest.mocked(Date.now).mockReturnValue(Date.now() + 200);
+    offset.set(offset.get() + (60 * COAST_STEP_MAX_MS) / 1000);
+    expect(coasting()).toBe(true);
+    expect(scroll.interacting.get()).toBe(true);
   });
 
   it("resumes the glide at once from a drag let go with no flick", async () => {
