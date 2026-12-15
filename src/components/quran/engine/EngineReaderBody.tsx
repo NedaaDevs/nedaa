@@ -15,6 +15,7 @@ import HideAyahsBar from "@/components/quran/engine/hide/HideAyahsBar";
 import { HideAyahsContext, useHideAyahs } from "@/components/quran/engine/hide/useHideAyahs";
 import { PaperTheme } from "@/components/quran/engine/PaperTheme";
 import ViewChooser from "@/components/quran/engine/ViewChooser";
+import { SpokenStatus } from "@/components/ui/live-region";
 import MushafOnPhoneRow from "@/components/quran/engine/settings/MushafOnPhoneRow";
 import TextPage from "@/components/quran/TextPage";
 import { Card } from "@/components/ui/card";
@@ -283,7 +284,12 @@ const EngineReaderBody = ({
     if (first) hide.start(first);
   };
   const hideBar = hide.hiding ? (
-    <HideAyahsBar onNextWord={hide.nextWord} onNextAyah={hide.nextAyah} onShowAll={hide.showAll} />
+    <HideAyahsBar
+      onNextWord={hide.nextWord}
+      onNextAyah={hide.nextAyah}
+      onShowAll={hide.showAll}
+      shownHere={hide.shownHere}
+    />
   ) : undefined;
 
   // An open ayah sheet holds the bars as the chrome's own sheets do.
@@ -487,6 +493,7 @@ const EngineReaderBody = ({
         <HideAyahsContext value={hide}>
           {simple ? bars((tap) => measured(pager(tap)), chrome) : measured(bars(pager, chrome))}
         </HideAyahsContext>
+        <SpokenStatus message={hide.said} />
         <ViewChooser choice={readerView} held={!frame || !size.ready || size.asking} />
         {/* Queued behind what the screen reader says as the pill goes. */}
         <SpokenStatus key={landings} message={landedSaid} queue />

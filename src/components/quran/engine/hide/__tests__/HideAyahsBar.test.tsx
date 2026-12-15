@@ -38,4 +38,24 @@ describe("HideAyahsBar", () => {
 
     expect(controlProblems()).toEqual([]);
   });
+
+  it("turns its steps off once every word in view shows, and keeps Show all", async () => {
+    const given = handlers();
+    await renderWithTheme(<HideAyahsBar {...given} shownHere />);
+    const user = userEvent.setup();
+    const nextWord = screen.getByRole("button", { name: i18n.t("quran.hideAyahs.nextWord") });
+    const nextAyah = screen.getByRole("button", { name: i18n.t("quran.hideAyahs.nextAyah") });
+    const showAll = screen.getByRole("button", { name: i18n.t("quran.hideAyahs.showAll") });
+
+    expect(nextWord).toBeDisabled();
+    expect(nextAyah).toBeDisabled();
+    expect(showAll).toBeEnabled();
+    await user.press(nextWord);
+    await user.press(nextAyah);
+    await user.press(showAll);
+
+    expect(given.onNextWord).not.toHaveBeenCalled();
+    expect(given.onNextAyah).not.toHaveBeenCalled();
+    expect(given.onShowAll).toHaveBeenCalledTimes(1);
+  });
 });

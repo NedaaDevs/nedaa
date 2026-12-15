@@ -3,7 +3,8 @@ import { AccessibilityInfo, StyleSheet, Text } from "react-native";
 
 import config from "../../../../../tamagui.config";
 
-import ViewChooser from "@/components/quran/engine/ViewChooser";
+import { SIMPLE_TRAY_ORDER } from "@/components/quran/engine/chrome/Tray";
+import ViewChooser, { VIEW_TILE } from "@/components/quran/engine/ViewChooser";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import { MushafVersion, QuranTheme, type QuranThemeType } from "@/enums/quran";
 import { AppMode, TextSize } from "@/enums/app";
@@ -77,6 +78,14 @@ describe("ViewChooser", () => {
 
     expect(screen.getByRole("button", { name: t("quran.reader.view.start") })).toBeOnTheScreen();
     expect(screen.getAllByRole("radio")).toHaveLength(2);
+  });
+
+  it("draws Simple with the tray buttons Simple shows", async () => {
+    await openReader();
+    // The drawing is hidden from screen readers; the query looks past that.
+    const tiles = screen.getAllByTestId(VIEW_TILE.SIMPLE, { includeHiddenElements: true });
+    expect(tiles).toHaveLength(SIMPLE_TRAY_ORDER.length);
+    expect(SIMPLE_TRAY_ORDER).toHaveLength(3);
   });
 
   it("stays shut once a view is chosen", async () => {

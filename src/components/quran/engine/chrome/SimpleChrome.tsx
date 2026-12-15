@@ -4,7 +4,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { aroundPlayer, type ChromeActions } from "@/components/quran/engine/chrome/FullChrome";
 import { TopBarRow } from "@/components/quran/engine/chrome/TopBar";
-import { TRAY_BUTTON_SIZE, TRAY_ORDER, TrayButton } from "@/components/quran/engine/chrome/Tray";
+import {
+  SIMPLE_TRAY_ORDER,
+  TRAY_BUTTON_SIZE,
+  TrayButton,
+} from "@/components/quran/engine/chrome/Tray";
 import { useGoToSheet } from "@/components/quran/engine/chrome/useGoToSheet";
 import { HStack } from "@/components/ui/hstack";
 import { Material, MATERIAL } from "@/components/ui/material";
@@ -90,7 +94,7 @@ const SimpleChrome = ({
               changes only when the bar's own content does. */}
           {shows ? <View testID={SIMPLE_CHROME_PART.PLAYER_ROW}>{bar}</View> : null}
           <HStack gap="$inline">
-            {TRAY_ORDER.flatMap((item) => {
+            {SIMPLE_TRAY_ORDER.flatMap((item) => {
               const onPress = actions.tray[item];
               if (!onPress) return [];
               return [

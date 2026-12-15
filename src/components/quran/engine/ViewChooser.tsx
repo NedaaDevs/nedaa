@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { HostInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { TRAY_ORDER } from "@/components/quran/engine/chrome/Tray";
+import { SIMPLE_TRAY_ORDER } from "@/components/quran/engine/chrome/Tray";
 import { PaperTheme } from "@/components/quran/engine/PaperTheme";
 import ReaderBottomSheet from "@/components/quran/sheets/ReaderBottomSheet";
 import { Box } from "@/components/ui/box";
@@ -16,6 +16,8 @@ import { VStack } from "@/components/ui/vstack";
 import { ReaderSheetSize, ReaderView } from "@/enums/quranReader";
 import type { ReaderViewChoice } from "@/hooks/useReaderView";
 import { useReaderPage } from "@/hooks/useReaderPage";
+
+export const VIEW_TILE = { SIMPLE: "view-chooser-simple-tile" } as const;
 
 export const VIEW_ORDER = [ReaderView.SIMPLE, ReaderView.FULL] as const;
 
@@ -58,9 +60,10 @@ const ViewDrawing = ({ view }: { view: ReaderView }) => (
         <Box height={BAR_HEIGHT} backgroundColor="$track" />
         <PageLines />
         <HStack gap="$0.5">
-          {TRAY_ORDER.map((tile) => (
+          {SIMPLE_TRAY_ORDER.map((tile) => (
             <Box
               key={tile}
+              testID={VIEW_TILE.SIMPLE}
               flex={1}
               height={TILE_HEIGHT}
               borderRadius="$chip"
