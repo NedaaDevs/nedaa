@@ -12,7 +12,7 @@ import { HideAyahsContext, type HideAyahs } from "@/components/quran/engine/hide
 import { pageTapId } from "@/components/quran/engine/usePageTap";
 import { PAGE_TAP_PART } from "@/utils/readerGestures";
 import { MushafVersion, SpreadPreference } from "@/enums/quran";
-import { EnginePageSize, PageTone } from "@/enums/quranReader";
+import { EnginePageSize, PageTone, ReaderView } from "@/enums/quranReader";
 import { getEnginePageIndex } from "@/test-helpers/engineAtlasMock";
 import { dragGesture, gestureConfig, tapGesture, touchTap } from "@/test-helpers/pageTap";
 import { qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
@@ -91,18 +91,21 @@ const Host = ({
   frame,
   pageSize,
   hiding = false,
+  view,
 }: {
   start: number;
   onPageChange: (page: number) => void;
   frame: { width: number; height: number };
   pageSize?: EnginePageSize;
   hiding?: boolean;
+  view?: ReaderView;
 }) => {
   const [page, setPage] = useState(start);
   const props: PagerProps = {
     page,
     frame,
     pageSize,
+    view,
     layout: layoutOf(frame),
     pageUri: uri,
     wordsUri: (p) => uri(p).replace(".qvp", ".words.json"),
@@ -134,12 +137,14 @@ const renderPager = async (
     // Tests size the whole page unless they name another; null leaves it unset.
     pageSize = EnginePageSize.WHOLE,
     hiding = false,
+    readerView,
   }: {
     frame?: { width: number; height: number };
     isRTL?: boolean;
     onPageChange?: (page: number) => void;
     pageSize?: EnginePageSize | null;
     hiding?: boolean;
+    readerView?: ReaderView;
   } = {}
 ) => {
   const view = await renderWithTheme(
@@ -149,6 +154,7 @@ const renderPager = async (
       onPageChange={onPageChange}
       pageSize={pageSize ?? undefined}
       hiding={hiding}
+      view={readerView}
     />,
     { isRTL }
   );
@@ -231,6 +237,24 @@ describe("EnginePager on a phone", () => {
     const surah = getEnginePageIndex().firstAyahOn(262)?.surah;
     expect(screen.getByText(`surah ${surah} juz ${juzForPage(262)}`)).toBeTruthy();
     expect(screen.getByText("page 262 single")).toBeTruthy();
+  });
+
+  // Full's bars float over the page; Simple's bottom bar takes the inset.
+  it.each([
+    [ReaderView.FULL, PHONE.height - 34],
+    [ReaderView.SIMPLE, PHONE.height],
+  ])("leaves the home indicator's room once in %s", async (readerView, availHeight) => {
+    mockInsets = { ...NO_INSETS, bottom: 34 };
+    await renderPager(262, { readerView });
+    const box = enginePageBox({
+      mode: ReaderLayoutMode.PHONE,
+      slotWidth: PHONE.width,
+      availHeight,
+    });
+    expect(StyleSheet.flatten(viewOf(262).props.style)).toMatchObject({
+      width: box.w,
+      height: box.h,
+    });
   });
 
   it("fills the height on an ordinary page", async () => {
@@ -540,6 +564,12 @@ describe("EnginePager page size on an iPad in landscape", () => {
     expect(scrollers()[0].children[0]).toHaveStyle({ paddingBottom: 20 });
     // The page keeps the size the place maths gives it.
     expect(styleOf(41).width).toBe(slot);
+  });
+
+  it("scrolls to the frame's foot in Simple, whose bar holds the inset", async () => {
+    mockInsets = { ...NO_INSETS, bottom: 20 };
+    await renderPager(41, { ...larger, readerView: ReaderView.SIMPLE });
+    expect(scrollers()[0].children[0]).toHaveStyle({ paddingBottom: 0 });
   });
 
   it("forgets the zoom of a page that leaves", async () => {
