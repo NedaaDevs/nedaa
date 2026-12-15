@@ -1,3 +1,4 @@
+import { TimingsLevel } from "@/enums/quran";
 import { QuranManifestService } from "@/services/quran-manifest";
 import { quranReciterRegistry } from "@/services/quran-audio/quranReciterRegistry";
 import type { QuranReciter, QuranRecitation, QuranAudioManifest } from "@/types/quran-audio";
@@ -78,6 +79,23 @@ describe("quranReciterRegistry", () => {
     ]);
     const ids = (await quranReciterRegistry.readerRecitations()).map((r) => r.id);
     expect(ids).toEqual(["sudais-recitation"]); // the timings-bearing one wins
+  });
+
+  it("keeps word timings over ayah timings, in either order", async () => {
+    const timed = (id: string, level: TimingsLevel): QuranRecitation => ({
+      ...rec(id),
+      timings: { url: "t.json", version: "1.0.0", bytes: 1, level },
+    });
+    const byAyah = timed("sudais-ayah", TimingsLevel.AYAH);
+    const byWord = timed("sudais-word", TimingsLevel.WORD);
+    for (const recitations of [
+      [byAyah, byWord],
+      [byWord, byAyah],
+    ]) {
+      setManifest("sudais-word", [reciter("sudais", recitations)]);
+      const ids = (await quranReciterRegistry.readerRecitations()).map((r) => r.id);
+      expect(ids).toEqual(["sudais-word"]);
+    }
   });
 
   it("listenReciters keeps only gapless recitations, drops ayah-only reciters", async () => {

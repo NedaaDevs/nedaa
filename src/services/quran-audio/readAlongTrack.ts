@@ -1,4 +1,5 @@
 import { AUDIO_NORMAL_RATE } from "@/constants/AudioEngine";
+import { READ_ALONG_HOLD, READ_ALONG_STEP, type ReadAlongHold } from "@/enums/readAlong";
 import { quranAudioTimings } from "@/services/quran-audio/quranAudioTimings";
 import { QURAN_PLAYER_STATE, type QuranPlayerState } from "@/types/quran-audio";
 
@@ -28,30 +29,6 @@ export const REPLAY_WINDOW_MS = 2000;
 export const ANCHOR_RESET_MS = 2000;
 
 const MS_PER_SECOND = 1000;
-
-/** What a position means for the ayah's word highlight. */
-export const READ_ALONG_STEP = {
-  // The recitation's timings are still loading.
-  LOADING: "loading",
-  // The timings are loaded and hold no words for this ayah.
-  VERSE: "verse",
-  // The lit word stays lit; `reason` says why.
-  HOLD: "hold",
-  // A new word is recited.
-  WORD: "word",
-} as const;
-export type ReadAlongStep = (typeof READ_ALONG_STEP)[keyof typeof READ_ALONG_STEP];
-
-/** Why the lit word stays lit. */
-export const READ_ALONG_HOLD = {
-  BEFORE_FIRST: "before-first",
-  LEAD_IN: "lead-in",
-  JITTER: "jitter",
-  TAIL: "tail",
-  NO_WORD: "no-word",
-  SAME: "same",
-} as const;
-export type ReadAlongHold = (typeof READ_ALONG_HOLD)[keyof typeof READ_ALONG_HOLD];
 
 export type ReadAlongResult = (
   | { step: typeof READ_ALONG_STEP.LOADING | typeof READ_ALONG_STEP.VERSE }

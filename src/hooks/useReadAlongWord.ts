@@ -6,13 +6,9 @@ import { QURAN_GRANULARITY, QURAN_PLAYER_STATE, QURAN_QUEUE_KIND } from "@/types
 import type { QuranRecitation } from "@/types/quran-audio";
 import type { GlyphBound } from "@/types/quran";
 import { ReadAlongGranularity } from "@/enums/quran";
+import { READ_ALONG_HOLD, READ_ALONG_STEP } from "@/enums/readAlong";
 import { quranReciterRegistry } from "@/services/quran-audio/quranReciterRegistry";
-import {
-  createReadAlongTrack,
-  READ_ALONG_HOLD,
-  READ_ALONG_STEP,
-  type ReadAlongTrack,
-} from "@/services/quran-audio/readAlongTrack";
+import { createReadAlongTrack, type ReadAlongTrack } from "@/services/quran-audio/readAlongTrack";
 import { quranAudioTimings } from "@/services/quran-audio/quranAudioTimings";
 import { QuranContentDB } from "@/services/quran-content-db";
 import { AppLogger } from "@/utils/appLogger";

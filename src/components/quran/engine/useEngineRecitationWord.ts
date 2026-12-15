@@ -2,12 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 
 import { useWordTimedRecitation } from "@/components/quran/engine/useWordTimedRecitation";
 import { RecitationFollowLevel } from "@/enums/quranReader";
+import { READ_ALONG_STEP } from "@/enums/readAlong";
 import { quranAudioTimings } from "@/services/quran-audio/quranAudioTimings";
-import {
-  createReadAlongTrack,
-  READ_ALONG_STEP,
-  type ReadAlongWords,
-} from "@/services/quran-audio/readAlongTrack";
+import { createReadAlongTrack, type ReadAlongWords } from "@/services/quran-audio/readAlongTrack";
 import { isAfter } from "@/services/quran-audio/repeatPlan";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { useQuranReaderStore } from "@/stores/quranReader";
@@ -29,7 +26,6 @@ export const useEngineRecitationWord = (): RecitedWord | null => {
   const queued = useQuranAudioStore((s) => s.queue?.recitationId ?? null);
   const surah = useQuranAudioStore((s) => s.currentSurah);
   const ayah = useQuranAudioStore((s) => s.currentAyah);
-  const playerState = useQuranAudioStore((s) => s.playerState);
   const timed = recitation?.id === queued ? recitation : null;
   const [loadedId, setLoadedId] = useState<string | null>(null);
   const loaded = timed != null && loadedId === timed.id;
@@ -50,14 +46,11 @@ export const useEngineRecitationWord = (): RecitedWord | null => {
 
   useEffect(() => {
     if (!follow || surah == null || ayah == null) return;
-    const track = createReadAlongTrack({
-      recitationId: follow.timed.id,
-      surah,
-      ayah,
-      startedAt: Date.now(),
-    });
-    const resolve = (): number => {
-      const pos = track.positionAt(useQuranAudioStore.getState(), Date.now());
+    const makeTrack = () =>
+      createReadAlongTrack({ recitationId: follow.timed.id, surah, ayah, startedAt: 0 });
+    let track = makeTrack();
+    const resolve = (state: ReturnType<typeof useQuranAudioStore.getState>): number => {
+      const pos = state.ayahPositionReady ? track.positionAt(state, Date.now()) : 0;
       const result = track.wordAt(pos, ENGINE_WORDS);
       if (result.step === READ_ALONG_STEP.VERSE) setLit({ follow, word: null });
       if (result.step === READ_ALONG_STEP.WORD) {
@@ -69,25 +62,45 @@ export const useEngineRecitationWord = (): RecitedWord | null => {
       return pos;
     };
 
-    resolve();
-    if (playerState !== QURAN_PLAYER_STATE.PLAYING) return;
-    // Wake at the next word's start; each progress report re-anchors the wake.
+    // Wake at the next word's start while playback advances.
     let timer: ReturnType<typeof setTimeout> | null = null;
     const loop = () => {
-      const pos = resolve();
-      timer = setTimeout(loop, track.wakeAfter(pos, useQuranAudioStore.getState().positionRate));
+      const state = useQuranAudioStore.getState();
+      const pos = resolve(state);
+      if (state.playerState === QURAN_PLAYER_STATE.PLAYING && state.ayahPositionReady) {
+        timer = setTimeout(loop, track.wakeAfter(pos, state.positionRate));
+      }
     };
     loop();
     const unsubscribe = useQuranAudioStore.subscribe((now, prev) => {
-      if (now.positionUpdatedAt === prev.positionUpdatedAt) return;
+      if (now.currentSurah !== surah || now.currentAyah !== ayah) {
+        if (timer) clearTimeout(timer);
+        return;
+      }
+      const replayed = now.queue !== prev.queue;
+      const seeked = now.seekVersion !== prev.seekVersion;
+      const wrapped = now.repeat != null && now.repeat.round !== prev.repeat?.round;
+      const restarted = replayed || seeked || wrapped;
+      const progressChanged =
+        now.positionUpdatedAt !== prev.positionUpdatedAt ||
+        now.position !== prev.position ||
+        now.positionRate !== prev.positionRate ||
+        now.ayahPositionReady !== prev.ayahPositionReady;
+      if (!restarted && !progressChanged && now.playerState === prev.playerState) return;
       if (timer) clearTimeout(timer);
-      loop();
+      if (restarted) {
+        track = makeTrack();
+        setLit({ follow, word: null });
+      }
+      if (restarted || progressChanged || now.playerState === QURAN_PLAYER_STATE.PLAYING) {
+        loop();
+      }
     });
     return () => {
       if (timer) clearTimeout(timer);
       unsubscribe();
     };
-  }, [follow, surah, ayah, playerState]);
+  }, [follow, surah, ayah]);
 
   // The word holds into the ayah after it; a jump back, as a Repeat's next
   // round, starts unlit.

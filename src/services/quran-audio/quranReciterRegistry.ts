@@ -1,5 +1,5 @@
 import { QuranManifestService } from "@/services/quran-manifest";
-import { QURAN_GRANULARITY } from "@/types/quran-audio";
+import { hasWordTimings, QURAN_GRANULARITY } from "@/types/quran-audio";
 import type { QuranReciter, QuranRecitation } from "@/types/quran-audio";
 import { useDebugModeStore } from "@/stores/debugMode";
 
@@ -35,7 +35,7 @@ const dedupeByStyle = (recs: QuranRecitation[]): QuranRecitation[] => {
   for (const rec of recs) {
     const key = `${rec.style}:${rec.riwayah}`;
     const existing = best.get(key);
-    if (!existing || (!existing.timings && rec.timings)) best.set(key, rec);
+    if (!existing || (!hasWordTimings(existing) && hasWordTimings(rec))) best.set(key, rec);
   }
   return [...best.values()];
 };

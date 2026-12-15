@@ -689,7 +689,13 @@ class QuranAudioPlayer {
     // Reflect the new position immediately so the scrubber doesn't flash back to
     // the old spot before the player's next (coarse) progress tick arrives.
     this.endPaused = false;
-    this.store.setProgress(position, this.store.duration, Date.now(), this.store.playbackRate);
+    this.store.setProgress(
+      position,
+      this.store.duration,
+      Date.now(),
+      this.store.playbackRate,
+      true
+    );
     await this.channel.seek(position);
     if (fromEnd) await this.channel.play();
   }
@@ -842,10 +848,10 @@ class QuranAudioPlayer {
     if (state === AUDIO_STATE.PLAYING) {
       this.reachedPlaying = true;
       this.outsideStep = null;
-      const { playerState, position, duration, playbackRate } = this.store;
+      const { playerState, playbackRate } = this.store;
       // The live clock counts from the last sample; a resume starts it again.
       if (playerState !== QURAN_PLAYER_STATE.PLAYING) {
-        this.store.setProgress(position, duration, Date.now(), playbackRate);
+        useQuranAudioStore.setState({ positionUpdatedAt: Date.now(), positionRate: playbackRate });
       }
       this.store.setPlayerState(QURAN_PLAYER_STATE.PLAYING);
     } else if (state === AUDIO_STATE.BUFFERING) {
