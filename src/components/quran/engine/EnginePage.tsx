@@ -224,6 +224,7 @@ const EnginePage = ({
         viewHeight={box.h}
         spacing={fill.fillHeight ? "fill" : fill.lineSpacing}
         dress={dress}
+        side={side}
         quranTheme={quranTheme}
         bookmarks={bookmarks}
       />

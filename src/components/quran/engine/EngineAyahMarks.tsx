@@ -8,6 +8,7 @@ import MutashabihatDot from "@/components/quran/MutashabihatDot";
 import { useEngineMutashabihat } from "@/components/quran/engine/useEngineMutashabihat";
 import { QURAN_UI_COLORS } from "@/constants/Quran";
 import type { QuranThemeType } from "@/enums/quran";
+import type { PageSide } from "@/enums/quranReader";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useEngineDevAids } from "@/stores/engineDevAids";
 import type { Bookmark } from "@/stores/quranBookmarks";
@@ -16,12 +17,16 @@ import {
   bookmarkInk,
   bookmarkTabPlace,
   bookmarkWashOpacity,
+  type InkSpan,
 } from "@/utils/bookmarkMarker";
-import { markInView } from "@/utils/engineMarkView";
+import { markBoxTop, markInView } from "@/utils/engineMarkView";
 import { isZoomedIn } from "@/utils/engineZoom";
 import { AppLogger } from "@/utils/appLogger";
 
 const log = AppLogger.create("quran-engine");
+
+// Ayahs, at a view width, whose tab was dropped: each is logged once a run.
+const droppedTabs = new Set<string>();
 
 export const ENGINE_AYAH_MARKS = "engine-ayah-marks";
 export const ENGINE_BOOKMARK_WASH = "engine-bookmark-wash";
@@ -30,24 +35,33 @@ export const ENGINE_MARK_LINE = "engine-mark-line";
 // How long the marks take to fade out on a zoom and back in on its reset.
 const FADE_MS = 150;
 
-type MarkFacts = { marks: Marker[]; columnEdge: number | null };
+type MarkFacts = { marks: Marker[]; ink: InkSpan | null };
 
 type MarkApi = Pick<PageApi, "ayahMarksView" | "currentLayout" | "lines" | "wordBoundsView">;
 
 // Engine px per view unit: Android px are dp times the density.
 const density = () => (Platform.OS === "android" ? PixelRatio.get() : 1);
 
-// The page's ayah marks and its text column's right edge, in view units.
-// A line starts at the right, so its first word holds the edge.
+// The page's ayah marks and the span of its ink, in view units. A line runs
+// from its first word at the right to its last word or medallion at the left.
 const readMarkFacts = async (api: MarkApi): Promise<MarkFacts> => {
   const [raw, fit] = await Promise.all([api.ayahMarksView(), api.currentLayout()]);
-  if (!fit) return { marks: [], columnEdge: null };
+  if (!fit) return { marks: [], ink: null };
   const marks = raw.map((m) => markInView(m, fit, density()));
-  const lines = await api.lines();
-  const firsts = lines.filter((l) => !l.isHeader && l.nWords > 0).map((l) => l.firstWord);
-  const boxes = await Promise.all(firsts.map((w) => api.wordBoundsView(w)));
-  const edges = boxes.flatMap((b) => (b ? [b.x1] : []));
-  return { marks, columnEdge: edges.length ? Math.max(...edges) : null };
+  const lines = (await api.lines()).filter((l) => !l.isHeader && l.nWords > 0);
+  const ends = await Promise.all(
+    lines.map((l) =>
+      Promise.all([api.wordBoundsView(l.firstWord), api.wordBoundsView(l.firstWord + l.nWords - 1)])
+    )
+  );
+  const rights = ends.flatMap(([first]) => (first ? [first.x1] : []));
+  const lefts = ends.flatMap(([, last]) => (last ? [last.x0] : []));
+  if (!rights.length || !lefts.length) return { marks, ink: null };
+  const ink = {
+    left: Math.min(...lefts, ...marks.map((m) => m.cx - m.r)),
+    right: Math.max(...rights, ...marks.map((m) => m.cx + m.r)),
+  };
+  return { marks, ink };
 };
 
 type EngineAyahMarksProps = {
@@ -61,6 +75,8 @@ type EngineAyahMarksProps = {
   viewHeight: number;
   spacing: number | "fill";
   dress: Dress | null;
+  // Which leaf of a spread the page is: its tab hangs in the outer margin.
+  side: PageSide;
   quranTheme: QuranThemeType;
   bookmarks: readonly Bookmark[];
 };
@@ -77,6 +93,7 @@ const EngineAyahMarks = ({
   viewHeight,
   spacing,
   dress,
+  side,
   quranTheme,
   bookmarks,
 }: EngineAyahMarksProps) => {
@@ -113,9 +130,23 @@ const EngineAyahMarks = ({
     };
   }, [wanted, unzoomed, viewRef, page, loadedPage, loads, viewWidth, viewHeight, spacing, dress]);
 
+  useEffect(() => {
+    const ink = facts?.ink;
+    if (!ink) return;
+    const width = Math.round(viewWidth);
+    for (const b of bookmarks) {
+      const key = `${b.surah}:${b.ayah}@${width}`;
+      const mark = facts.marks.find((m) => m.surah === b.surah && m.ayah === b.ayah);
+      if (!mark || droppedTabs.has(key)) continue;
+      if (bookmarkTabPlace({ cy: mark.cy, ink, viewWidth, side })) continue;
+      droppedTabs.add(key);
+      log.w("Marks", `Tab for ${b.surah}:${b.ayah} on page ${page}: no room at width ${width}`);
+    }
+  }, [facts, bookmarks, viewWidth, side, page]);
+
   if (!wanted || !facts) return null;
   const markOf = new Map(facts.marks.map((m) => [`${m.surah}:${m.ayah}`, m]));
-  const edge = facts.columnEdge;
+  const ink = facts.ink;
 
   return (
     // Stays mounted while zoomed, faded out, so the marks return in place.
@@ -131,7 +162,7 @@ const EngineAyahMarks = ({
           if (!mark) return null;
           const r = mark.r * BOOKMARK_WASH_RADIUS;
           const place =
-            edge === null ? null : bookmarkTabPlace({ cy: mark.cy, columnEdge: edge, viewWidth });
+            ink === null ? null : bookmarkTabPlace({ cy: mark.cy, ink, viewWidth, side });
           return (
             <Fragment key={`${b.surah}:${b.ayah}`}>
               <Circle
@@ -154,7 +185,7 @@ const EngineAyahMarks = ({
             <MutashabihatDot
               key={`similar-${m.surah}:${m.ayah}`}
               centreX={m.cx}
-              markTop={m.cy - m.r}
+              markTop={markBoxTop(m, viewWidth)}
               quranTheme={quranTheme}
             />
           ))}
