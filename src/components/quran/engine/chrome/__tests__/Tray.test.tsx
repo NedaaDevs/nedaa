@@ -2,10 +2,9 @@ import { act, fireEvent, screen, userEvent, within } from "@testing-library/reac
 import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 
-import { PAGE_SLIDER_GESTURE, PAGE_SLIDER_PART } from "@/components/quran/PageSlider";
+import { ENGINE_SLIDER } from "@/components/quran/engine/chrome/EnginePageSlider";
 import Tray, { TRAY_PART } from "@/components/quran/engine/chrome/Tray";
 import { TOTAL_PAGES } from "@/constants/Quran";
-import { QuranTheme } from "@/enums/quran";
 import { TrayItem } from "@/enums/quranReader";
 import i18n from "@/localization/i18n";
 import { controlProblems } from "@/test-helpers/controls";
@@ -13,9 +12,9 @@ import { renderWithTheme } from "@/test-helpers/theme";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
-jest.mock("@/services/quran-content-db", () => ({
-  QuranContentDB: { openQuranDb: async () => ({ getAllAsync: async () => [] }) },
-}));
+jest.mock("@/services/quran-engine/engineAtlas", () =>
+  jest.requireActual("@/test-helpers/engineAtlasMock")
+);
 
 const ALL_ACTIONS = {
   [TrayItem.SETTINGS]: jest.fn(),
@@ -28,7 +27,7 @@ const renderTray = (overrides: Overrides = {}, isRTL = false) =>
   renderWithTheme(
     <Tray
       page={42}
-      quranTheme={QuranTheme.LIGHT}
+      spread={false}
       onTurn={jest.fn()}
       actions={ALL_ACTIONS}
       onSlidingChange={jest.fn()}
@@ -41,14 +40,14 @@ const renderTray = (overrides: Overrides = {}, isRTL = false) =>
 const TRACK_WIDTH = 316;
 
 const layOutTrack = () =>
-  fireEvent(screen.getByTestId(PAGE_SLIDER_PART.TRACK), "layout", {
+  fireEvent(screen.getByTestId(ENGINE_SLIDER.TRACK), "layout", {
     nativeEvent: { layout: { x: 0, y: 0, width: TRACK_WIDTH, height: 40 } },
   });
 
 // A finger lands at `from` and leaves at `to`, in pt from the track's left.
 const drag = (from: number, to: number, last: State = State.END) =>
   act(() =>
-    fireGestureHandler(getByGestureTestId(PAGE_SLIDER_GESTURE.PAN), [
+    fireGestureHandler(getByGestureTestId(ENGINE_SLIDER.PAN), [
       { state: State.BEGAN, x: from },
       { state: State.ACTIVE, x: from },
       { state: State.ACTIVE, x: to },
@@ -98,8 +97,8 @@ describe("Tray", () => {
     await renderTray({ onTurn }, isRTL);
     await layOutTrack();
 
-    await drag(TRACK_WIDTH / 2, TRACK_WIDTH);
-    await drag(TRACK_WIDTH / 2, 0);
+    await drag(TRACK_WIDTH / 2, TRACK_WIDTH * 2);
+    await drag(TRACK_WIDTH / 2, -TRACK_WIDTH * 2);
 
     expect(onTurn.mock.calls).toEqual([[1], [TOTAL_PAGES]]);
   });
@@ -147,7 +146,7 @@ describe("Tray", () => {
     await renderTray({ onSlidingChange, onTurn });
     await layOutTrack();
 
-    await drag(TRACK_WIDTH / 2, TRACK_WIDTH);
+    await drag(TRACK_WIDTH / 2, TRACK_WIDTH * 2);
 
     expect(onSlidingChange.mock.calls).toEqual([[true], [false]]);
     expect(onTurn).toHaveBeenCalledWith(1);

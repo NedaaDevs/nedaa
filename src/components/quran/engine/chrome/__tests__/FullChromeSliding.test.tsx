@@ -27,9 +27,10 @@ jest.mock("@/components/quran/sheets/ReaderBottomSheet", () => ({
 // Go to's index needs the quran database; these tests never open it.
 jest.mock("@/app/quran-browse", () => ({ BrowseIndex: () => null }));
 // The slider as a finger that lands and never reports lifting.
-jest.mock("@/components/quran/PageSlider", () => {
+jest.mock("@/components/quran/engine/chrome/EnginePageSlider", () => {
   const { Pressable: MockPressable } = jest.requireActual("react-native");
   return {
+    ...jest.requireActual("@/components/quran/engine/chrome/EnginePageSlider"),
     __esModule: true,
     default: ({ onSlidingChange }: { onSlidingChange?: (sliding: boolean) => void }) => (
       <MockPressable testID="finger-lands" onPress={() => onSlidingChange?.(true)} />
