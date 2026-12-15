@@ -21,9 +21,13 @@ abstract class PrayerWidgetReceiver : WidgetReceiver() {
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
         // Another receiver may still be placed, and the shade card rides this chain.
-        val placed = WidgetPlacement.has(context, WidgetPlacement.Family.PRAYER)
-        if (!placed && !PrayerNotificationPublisher.isEnabled(context)) {
-            PrayerEdgeAlarm.cancel(context)
+        if (WidgetPlacement.has(context, WidgetPlacement.Family.PRAYER)) return
+        // The edge alarm serves placed widgets only.
+        PrayerEdgeAlarm.cancel(context)
+        if (PrayerNotificationPublisher.isEnabled(context)) {
+            // Reposted now, so the shade shows plain times without the alarm.
+            PrayerNotificationPublisher.republish(context)
+        } else {
             PrayerTimesWorker.cancelUpdates(context)
         }
     }
