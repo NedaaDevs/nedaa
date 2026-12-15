@@ -1,8 +1,11 @@
 import { act, screen, waitFor, within } from "@testing-library/react-native";
 import { useState, type ComponentProps } from "react";
 import { StyleSheet } from "react-native";
+import { DEFAULTS } from "@quran.ws/qvp-react-native";
+import { State } from "react-native-gesture-handler";
 
 import { ENGINE_PAGE_WINDOW } from "@/components/quran/engine/EnginePage";
+import { marginSwipeId } from "@/components/quran/engine/EnginePageMarginTap";
 import { ENGINE_PAGE_SCROLLER } from "@/components/quran/engine/EnginePageScroller";
 import EnginePager, { ENGINE_PAGER_PART } from "@/components/quran/engine/EnginePager";
 import { pageTapId } from "@/components/quran/engine/usePageTap";
@@ -10,7 +13,7 @@ import { PAGE_TAP_PART } from "@/utils/readerGestures";
 import { MushafVersion, SpreadPreference } from "@/enums/quran";
 import { EnginePageSize, PageTone } from "@/enums/quranReader";
 import { getEnginePageIndex } from "@/test-helpers/engineAtlasMock";
-import { tapGesture, touchTap } from "@/test-helpers/pageTap";
+import { dragGesture, gestureConfig, tapGesture, touchTap } from "@/test-helpers/pageTap";
 import { qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
 import { renderWithTheme } from "@/test-helpers/theme";
 import {
@@ -166,6 +169,20 @@ describe("EnginePager on a phone", () => {
     expect(mounted()).toEqual([10, 11, 12]);
     await swipe(11, -1);
     expect(onPageChange).toHaveBeenLastCalledWith(10);
+  });
+
+  // A drag on the page number band past the first or last page turns nothing.
+  it.each([
+    [1, -1, null],
+    [1, 1, 2],
+    [604, 1, null],
+    [604, -1, 603],
+  ])("turns page %i by %i on its number band to %p", async (page, by, to) => {
+    const { onPageChange } = await renderPager(page);
+    const band = marginSwipeId(page, PAGE_TAP_PART.FOOT);
+    await dragGesture(band, by * DEFAULTS.SWIPE_DISTANCE, State.END);
+    if (to === null) expect(onPageChange).not.toHaveBeenCalled();
+    else expect(onPageChange).toHaveBeenLastCalledWith(to);
   });
 
   it("stops at the first and last page", async () => {
@@ -399,6 +416,33 @@ describe("EnginePager page size on an iPad in landscape", () => {
     const { onPageChange } = await renderPager(41, larger);
     await swipe(41, 1);
     expect(onPageChange).toHaveBeenLastCalledWith(43);
+  });
+
+  it("turns by a drag on the names pinned above the scroller", async () => {
+    const { onPageChange } = await renderPager(41, larger);
+    await dragGesture(marginSwipeId(41, PAGE_TAP_PART.HEAD), DEFAULTS.SWIPE_DISTANCE, State.END);
+    expect(onPageChange).toHaveBeenLastCalledWith(43);
+  });
+
+  it.each([EnginePageSize.WHOLE, EnginePageSize.LARGER])(
+    "leaves every band's drags to the zoom while a page of the spread is zoomed (%s)",
+    async (pageSize) => {
+      await renderPager(41, { frame: IPAD_LANDSCAPE, pageSize });
+      const bands = [41, 42].flatMap((page) =>
+        [PAGE_TAP_PART.HEAD, PAGE_TAP_PART.FOOT].map((part) => marginSwipeId(page, part))
+      );
+      const enabled = () => bands.map((id) => gestureConfig(id).enabled);
+      expect(enabled()).toEqual([true, true, true, true]);
+      await act(async () => viewOf(42).props.onZoomChanged({ zoom: 2 }));
+      expect(enabled()).toEqual([false, false, false, false]);
+    }
+  );
+
+  it("keeps the bands' drags at a zoom that settles a hair off 1", async () => {
+    await renderPager(41, { frame: IPAD_LANDSCAPE, pageSize: EnginePageSize.LARGER });
+    const band = marginSwipeId(41, PAGE_TAP_PART.FOOT);
+    await act(async () => viewOf(41).props.onZoomChanged({ zoom: 1.005 }));
+    expect(gestureConfig(band).enabled).toBe(true);
   });
 
   it("holds the scroll while either page of the spread is zoomed in", async () => {

@@ -61,6 +61,8 @@ type EnginePageProps = {
   onDressChanged?: (info: DressInfo | null) => void;
   // Whether the reader has this page zoomed in.
   onZoomed?: (page: number, zoomed: boolean) => void;
+  // Whether a page of this page's spread is zoomed in.
+  spreadZoomed?: boolean;
   // The sheet a long-press opens; the reader supplies it. None: no long-press.
   renderPress?: (press: PagePress, quranTheme: QuranThemeType, close: () => void) => ReactNode;
   // Whether the sheet a long-press opened is open on this page.
@@ -95,6 +97,7 @@ const EnginePage = ({
   onTap,
   onDressChanged,
   onZoomed,
+  spreadZoomed = false,
   renderPress,
   onPressOpen,
   active = true,
@@ -126,6 +129,8 @@ const EnginePage = ({
     },
     [onZoomed, page]
   );
+  // Either page of a zoomed spread keeps its bands' drags for the pan.
+  const bandsZoomed = isZoomedIn(zoom) || spreadZoomed;
   // A page that leaves takes its zoom with it.
   useEffect(() => () => onZoomed?.(page, false), [onZoomed, page]);
   const { t } = useTranslation();
@@ -247,6 +252,8 @@ const EnginePage = ({
           quranTheme={quranTheme}
           width={shown.w}
           onTap={onTap}
+          onSwipe={onSwipe}
+          zoomed={bandsZoomed}
         />
       )}
       {above > 0 ? (
@@ -256,7 +263,12 @@ const EnginePage = ({
       ) : (
         pageView
       )}
-      <EnginePageMarginTap page={page} part={PAGE_TAP_PART.FOOT} onTap={onTap}>
+      <EnginePageMarginTap
+        page={page}
+        part={PAGE_TAP_PART.FOOT}
+        onTap={onTap}
+        onSwipe={onSwipe}
+        zoomed={bandsZoomed}>
         <EnginePageHolder
           viewRef={viewRef}
           page={page}

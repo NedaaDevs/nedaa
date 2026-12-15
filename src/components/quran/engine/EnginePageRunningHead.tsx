@@ -16,6 +16,8 @@ type EnginePageRunningHeadProps = {
   // The width of the page's place on the screen.
   width: number;
   onTap?: () => void;
+  onSwipe?: (pages: number) => void;
+  zoomed?: boolean;
 };
 
 // The surah and juz names over one page, as wide as the page's place.
@@ -25,8 +27,15 @@ const EnginePageRunningHead = ({
   quranTheme,
   width,
   onTap,
+  onSwipe,
+  zoomed,
 }: EnginePageRunningHeadProps) => (
-  <EnginePageMarginTap page={page} part={PAGE_TAP_PART.HEAD} onTap={onTap}>
+  <EnginePageMarginTap
+    page={page}
+    part={PAGE_TAP_PART.HEAD}
+    onTap={onTap}
+    onSwipe={onSwipe}
+    zoomed={zoomed}>
     <View style={{ width }}>
       <PageHeader
         form={PageHeadForm.LINE}
