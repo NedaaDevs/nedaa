@@ -21,6 +21,7 @@ jest.mock("@/services/quran-audio/quranReciterRegistry", () => {
 import { act, renderHook } from "@testing-library/react-native";
 
 import { useEngineRecitationWord } from "@/components/quran/engine/useEngineRecitationWord";
+import { REPEAT_EACH, REPEAT_PASSAGE } from "@/constants/QuranRepeat";
 import { RecitationFollowLevel } from "@/enums/quranReader";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { useQuranReaderStore } from "@/stores/quranReader";
@@ -36,6 +37,8 @@ const settle = async () => {
 };
 const report = (seconds: number, rate: number) =>
   act(() => useQuranAudioStore.getState().setProgress(seconds, 60, Date.now(), rate));
+const seek = (seconds: number) =>
+  act(() => useQuranAudioStore.getState().setProgress(seconds, 60, Date.now(), 1, true));
 const wait = (ms: number) =>
   act(async () => {
     jest.advanceTimersByTime(ms);
@@ -151,7 +154,31 @@ describe("useEngineRecitationWord", () => {
           [1, 0, 1000],
           [2, 1000, 4000],
         ],
+        "2:7": [
+          [1, 0, 800],
+          [2, 800, 1500],
+        ],
       });
+    });
+
+    it("restarts a short ayah when the repeat round changes", async () => {
+      await repeatOf(2, 7, 7);
+      const ayah = { surah: 2, ayah: 7 };
+      const choice = {
+        from: ayah,
+        to: ayah,
+        each: REPEAT_EACH.ONCE,
+        passage: REPEAT_PASSAGE.THREE,
+      };
+      await act(() => useQuranAudioStore.getState().setRepeat({ choice, round: 1, rounds: 3 }));
+      const word = await mount();
+      await report(1.4, 1);
+      expect(word()).toBe(2);
+      await wait(100);
+
+      await act(() => useQuranAudioStore.getState().setRepeat({ choice, round: 2, rounds: 3 }));
+      await report(0.5, 1);
+      expect(word()).toBe(1);
     });
 
     it("starts each round of an ayah at its first word", async () => {
@@ -191,6 +218,73 @@ describe("useEngineRecitationWord", () => {
       await report(0.5, 1);
       expect(recited(hook)).toBe("2:5:1");
     });
+  });
+
+  it("uses saved progress when word follow is enabled while paused", async () => {
+    await act(() => useQuranReaderStore.setState({ followLevel: RecitationFollowLevel.VERSE }));
+    await report(2.5, 1);
+    await act(() => useQuranAudioStore.getState().setPlayerState(QURAN_PLAYER_STATE.PAUSED));
+    await wait(500);
+
+    const word = await mount();
+    await act(() => useQuranReaderStore.setState({ followLevel: RecitationFollowLevel.WORD }));
+    await settle();
+
+    expect(word()).toBe(3);
+  });
+
+  it("ignores saved progress from a previous ayah when word follow is enabled", async () => {
+    await act(() => useQuranReaderStore.setState({ followLevel: RecitationFollowLevel.VERSE }));
+    await report(3.5, 1);
+    await act(() => useQuranAudioStore.getState().setCurrentAyah(18, 2));
+    await act(() => useQuranAudioStore.getState().setCurrentAyah(18, 1));
+
+    const word = await mount();
+    await act(() => useQuranReaderStore.setState({ followLevel: RecitationFollowLevel.WORD }));
+    await settle();
+
+    expect(word()).toBeUndefined();
+  });
+
+  it("follows a paused seek published in the same millisecond", async () => {
+    const word = await mount();
+    await report(1.5, 1);
+    await act(() => useQuranAudioStore.getState().setPlayerState(QURAN_PLAYER_STATE.PAUSED));
+    expect(word()).toBe(2);
+
+    await seek(3.5);
+    await wait(5_000);
+
+    expect(word()).toBe(4);
+  });
+
+  it.each([3.5, 5.5])(
+    "follows a backward seek from %ss and suppresses late reports",
+    async (from) => {
+      const word = await mount();
+      await report(from, 1);
+      expect(word()).toBe(4);
+      await wait(100);
+
+      await seek(2.5);
+      expect(word()).toBe(3);
+      await wait(100);
+      await report(1.6, 1);
+      expect(word()).toBe(3);
+    }
+  );
+
+  it("starts unlit when the same ayah is played again at once", async () => {
+    const word = await mount();
+    await report(1.2, 1);
+    expect(word()).toBe(2);
+
+    const { queue, setQueue } = useQuranAudioStore.getState();
+    await act(() => setQueue(queue && { ...queue }));
+    expect(word()).toBeUndefined();
+    await wait(100);
+    await report(0.6, 1);
+    expect(word()).toBe(1);
   });
 
   it("holds the word through a pause", async () => {

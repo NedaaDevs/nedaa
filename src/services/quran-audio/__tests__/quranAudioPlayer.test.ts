@@ -830,12 +830,14 @@ describe("the timer", () => {
     it("plays the ended surah where a seek puts it", async () => {
       await pausedAtEnd();
       const before = audioEngineFake.commands.length;
+      const seekVersion = store().seekVersion;
 
       await quranAudioPlayer.seekTo(120);
 
       expectSentInOrder(audioEngineFake.commands.slice(before), "seek:120", "play");
       expect(store().currentSurah).toBe(KAHF);
       expect(store().position).toBe(120);
+      expect(store().seekVersion).toBe(seekVersion + 1);
     });
 
     it("ends the session there in the mode that stops after the surah", async () => {

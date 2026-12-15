@@ -250,14 +250,10 @@ const EnginePage = ({
   const index = getEnginePageIndex();
   const wash = QURAN_THEME_COLORS[quranTheme].highlightColor;
   const lastWords = usePageLastWords({ page, viewRef, loadedPage, wanted: recitedWord != null });
-  // A recited word under a bar gets no band, so its place stays hidden.
-  const covered =
-    recitedWord != null && wordHidden(hide.state, { ...recitedWord.ayah, word: recitedWord.index });
   // An ayah still under bars gets no verse band around them.
   const shownPlaying = playing && !hide.ayahHidden(playing) ? playing : null;
   const recited =
     index &&
-    !covered &&
     recitationBand({
       playing: shownPlaying,
       page,
@@ -266,6 +262,7 @@ const EnginePage = ({
       still,
       word: recitedWord,
       lastWords,
+      isWordHidden: ({ ayah, index }) => wordHidden(hide.state, { ...ayah, word: index }),
     });
   // The recitation's band sits under the pressed ayah's.
   const bands = recited ? [...ayahPress.bands, recited] : ayahPress.bands;

@@ -408,6 +408,17 @@ describe("EnginePage following a recitation while hiding", () => {
     await waitFor(() => expect(recitation()?.target).toBe("3:1:1"));
   });
 
+  it("marks a visible last word when a surplus timing points to it", async () => {
+    await renderPage(hidingFrom(3), jest.fn(), undefined, null, true, undefined, recitedAt(3));
+    await waitFor(() => expect(recitation()?.target).toBe("3:1:2"));
+  });
+
+  it("suppresses a surplus timing when the last word is hidden", async () => {
+    await renderPage(hidingFrom(2), jest.fn(), undefined, null, true, undefined, recitedAt(3));
+    await waitFor(() => expect(mask()).toMatchObject({ from: 1, mode: HIDE_MASK_MODE }));
+    expect(recitation()).toBeUndefined();
+  });
+
   it("marks the recited verse once all of it shows", async () => {
     mockPlaying = { surah: 3, ayah: 1 };
     await renderPage(hideWith({ cursor: { surah: 3, ayah: 2, word: 1 } }));

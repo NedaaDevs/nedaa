@@ -41,6 +41,10 @@ type QuranAudioState = {
   positionUpdatedAt: number;
   // How fast the position moves on from that moment: seconds of audio a second.
   positionRate: number;
+  // A report has arrived since the queue, ayah or repeat round changed.
+  ayahPositionReady: boolean;
+  // Counts the seeks, so a listener tells one from a late report.
+  seekVersion: number;
   // A surah that failed to play, kept after teardown so the player can say so;
   // a reader play's failure names its queue and the voice that failed.
   playError: {
@@ -63,7 +67,13 @@ type QuranAudioState = {
   setFollowing: (on: boolean) => void;
   setPosition: (position: number) => void;
   setDuration: (duration: number) => void;
-  setProgress: (position: number, duration: number, updatedAt: number, rate: number) => void;
+  setProgress: (
+    position: number,
+    duration: number,
+    updatedAt: number,
+    rate: number,
+    seeked?: boolean
+  ) => void;
   setPlayError: (error: QuranAudioState["playError"]) => void;
   setFromDevice: (fromDevice: boolean) => void;
   resetPlayback: () => void;
@@ -87,6 +97,8 @@ export const useQuranAudioStore = create<QuranAudioState>()(
       duration: 0,
       positionUpdatedAt: 0,
       positionRate: AUDIO_NORMAL_RATE,
+      ayahPositionReady: false,
+      seekVersion: 0,
       playError: null,
       fromDevice: false,
 
@@ -107,14 +119,34 @@ export const useQuranAudioStore = create<QuranAudioState>()(
           return { playbackRate, position, positionUpdatedAt: now, positionRate: playbackRate };
         }),
       setPlayerState: (playerState) => set({ playerState }),
-      setCurrentAyah: (currentSurah, currentAyah) => set({ currentSurah, currentAyah }),
-      setQueue: (queue) => set({ queue }),
-      setRepeat: (repeat) => set({ repeat }),
+      setCurrentAyah: (currentSurah, currentAyah) =>
+        set((state) => ({
+          currentSurah,
+          currentAyah,
+          ayahPositionReady:
+            state.currentSurah === currentSurah &&
+            state.currentAyah === currentAyah &&
+            state.ayahPositionReady,
+        })),
+      setQueue: (queue) => set({ queue, ayahPositionReady: false }),
+      setRepeat: (repeat) =>
+        set((state) => ({
+          repeat,
+          ayahPositionReady:
+            (repeat == null || repeat.round === state.repeat?.round) && state.ayahPositionReady,
+        })),
       setFollowing: (following) => set({ following }),
       setPosition: (position) => set({ position }),
       setDuration: (duration) => set({ duration }),
-      setProgress: (position, duration, positionUpdatedAt, positionRate) =>
-        set({ position, duration, positionUpdatedAt, positionRate }),
+      setProgress: (position, duration, positionUpdatedAt, positionRate, seeked = false) =>
+        set((state) => ({
+          position,
+          duration,
+          positionUpdatedAt,
+          positionRate,
+          ayahPositionReady: true,
+          seekVersion: state.seekVersion + Number(seeked),
+        })),
       setPlayError: (playError) => set({ playError }),
       setFromDevice: (fromDevice) => set({ fromDevice }),
       resetPlayback: () =>
@@ -129,6 +161,7 @@ export const useQuranAudioStore = create<QuranAudioState>()(
           duration: 0,
           positionUpdatedAt: 0,
           positionRate: AUDIO_NORMAL_RATE,
+          ayahPositionReady: false,
           playError: null,
           fromDevice: false,
         }),

@@ -6,13 +6,12 @@ jest.mock("@/utils/appLogger", () => ({
 }));
 
 /* eslint-disable import/first -- imports must follow jest.mock hoisting */
+import { READ_ALONG_HOLD, READ_ALONG_STEP } from "@/enums/readAlong";
 import { quranAudioTimings } from "@/services/quran-audio/quranAudioTimings";
 import {
   createReadAlongTrack,
   FALLBACK_TICK_MS,
   HIGHLIGHT_LEAD_MS,
-  READ_ALONG_HOLD,
-  READ_ALONG_STEP,
   type ReadAlongProgress,
   type ReadAlongWords,
 } from "@/services/quran-audio/readAlongTrack";

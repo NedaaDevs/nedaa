@@ -36,6 +36,8 @@ type BandInputs = {
   word?: RecitedWord | null;
   // The page's words, once the engine has read them.
   lastWords?: PageLastWords | null;
+  // True for a word under a bar: it gets no band, so its place stays hidden.
+  isWordHidden?: (word: RecitedWord) => boolean;
 };
 
 /** Whether the page prints any of the ayah. */
@@ -49,12 +51,12 @@ const wordTarget = (
   page: number,
   index: PageIndex,
   lastWords: PageLastWords
-): string | null | undefined => {
+): number | null | undefined => {
   if (!printsAyah(index, page, word.ayah)) return undefined;
   const last = lastWords.get(ayahKey(word.ayah));
   if (last == null) return undefined;
-  if (word.index <= last) return engineWordKey(word.ayah, word.index);
-  return printsAyah(index, page + 1, word.ayah) ? null : engineWordKey(word.ayah, last);
+  if (word.index <= last) return word.index;
+  return printsAyah(index, page + 1, word.ayah) ? null : last;
 };
 
 // One native band tracks the recited word, or the recited ayah where no word
@@ -67,6 +69,7 @@ export const recitationBand = ({
   still,
   word,
   lastWords,
+  isWordHidden,
 }: BandInputs): EngineHighlight | null => {
   const style = (ms: number) => ({
     mode: ENGINE_HIGHLIGHT_MODE.BAND,
@@ -76,7 +79,14 @@ export const recitationBand = ({
   });
   const onWord = word && lastWords ? wordTarget(word, page, index, lastWords) : undefined;
   if (onWord === null) return null;
-  if (onWord) return { id: ENGINE_BAND.RECITATION, target: onWord, style: style(0) };
+  if (word && onWord !== undefined) {
+    if (isWordHidden?.({ ayah: word.ayah, index: onWord })) return null;
+    return {
+      id: ENGINE_BAND.RECITATION,
+      target: engineWordKey(word.ayah, onWord),
+      style: style(0),
+    };
+  }
   if (!playing || index.pageOf(playing.surah, playing.ayah) !== page) return null;
   return {
     id: ENGINE_BAND.RECITATION,
