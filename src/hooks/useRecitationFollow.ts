@@ -12,6 +12,8 @@ type FollowInputs = {
   spread: boolean;
   index: PageIndex | null;
   enabled: boolean;
+  // The reader lets the recitation turn pages; off, only the band moves.
+  turnsPages?: boolean;
   // An ayah's sheet is open on the page.
   held?: boolean;
   // Turns the page for the recitation; not a turn by the reader.
@@ -48,6 +50,7 @@ export const useRecitationFollow = ({
   spread,
   index,
   enabled,
+  turnsPages = true,
   held = false,
   onFollow,
 }: FollowInputs): Follow => {
@@ -71,6 +74,9 @@ export const useRecitationFollow = ({
   const [recited, setRecited] = useState<Recited | null>(null);
   // Set when this render queues a change; React renders again at once.
   let stale = false;
+  // A page the reader moved to arrived in this render; movedOn shows a move
+  // only in the next.
+  let movedNow = false;
   // A stall mid-play also shows LOADING; a turn then is not a turn from a play.
   const buffering =
     loading && session != null && playing != null && sameRecited(recited, session, playing);
@@ -96,6 +102,7 @@ export const useRecitationFollow = ({
     setHeading(null);
     // A page neither turned to nor followed to is a jump: search, a bookmark.
     const arrived = asked.indexOf(page);
+    movedNow = arrived < 0;
     setAsked(arrived < 0 ? [] : asked.slice(arrived + 1));
     if (arrived < 0 && page !== heading) readerMoved(page);
   }
@@ -109,7 +116,8 @@ export const useRecitationFollow = ({
     setMovedOn(false);
     if (session && index && !continues(session, recited)) {
       const shown = shownPagesOf(onPage, spread);
-      setFollowing(!movedOn || followPageFor({ playing, shown, index }) == null);
+      const moved = movedOn || movedNow;
+      setFollowing(!moved || followPageFor({ playing, shown, index }) == null);
     }
   }
   if (!queue && recited) setRecited(null);
@@ -128,10 +136,18 @@ export const useRecitationFollow = ({
     if (live && !following && onScreen) setFollowing(true);
   }
 
+  // Letting pages turn again goes to the recitation, as Back does.
+  const [wasTurning, setWasTurning] = useState(turnsPages);
+  if (turnsPages !== wasTurning) {
+    stale = true;
+    setWasTurning(turnsPages);
+    if (turnsPages) setFollowing(true);
+  }
+
   // An open sheet holds the turn: a turn would hide or unmount the page that
   // owns it. The band still moves; the turn comes once the sheet closes.
   const target =
-    live && following && !held
+    live && turnsPages && following && !held
       ? followPageFor({ playing, shown: shownPagesOf(onPage, spread), index })
       : null;
   // Asks only once this render's own updates have settled.
@@ -149,5 +165,5 @@ export const useRecitationFollow = ({
     readerMoved(to);
   };
 
-  return { away: live && !following, back: () => setFollowing(true), turned };
+  return { away: live && turnsPages && !following, back: () => setFollowing(true), turned };
 };

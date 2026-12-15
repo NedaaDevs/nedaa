@@ -41,6 +41,7 @@ import { PlatformType } from "@/enums/app";
 import { QuranDownload } from "@/services/quran-download";
 import QuranReader from "@/components/quran/QuranReader";
 import { AudioPlayer, type AudioPlayerHandle } from "@/components/audio/AudioPlayer";
+import { ReaderListeningSection } from "@/components/quran/engine/chrome/ReaderListeningSection";
 import EngineReader from "@/components/quran/engine/EngineReader";
 import { EnginePaperTheme } from "@/components/quran/engine/PaperTheme";
 import QuranDbGate from "@/components/quran/QuranDbGate";
@@ -432,6 +433,7 @@ const QuranScreen = () => {
                   ref={playerRef}
                   placement={AUDIO_PLAYER_PLACEMENT.TRAY}
                   hides={AUDIO_HIDES_IN_READER}
+                  section={<ReaderListeningSection />}
                   {...host}
                 />
               ),

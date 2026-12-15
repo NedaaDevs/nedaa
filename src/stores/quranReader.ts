@@ -25,6 +25,9 @@ type QuranReaderState = {
   // Tajweed colours on the page; null follows the edition read in 2.x.
   tajweedColours: boolean | null;
   setTajweedColours: (on: boolean) => void;
+  // The page turns with the reader's recitation; off, only the band moves.
+  followPages: boolean;
+  setFollowPages: (on: boolean) => void;
 };
 
 // Settings of the engine reader, apart from quran-storage so a 2.x install's
@@ -42,17 +45,20 @@ export const useQuranReaderStore = create<QuranReaderState>()(
       setView: (view) => set({ view }),
       tajweedColours: null,
       setTajweedColours: (on) => set({ tajweedColours: on }),
+      followPages: true,
+      setFollowPages: (on) => set({ followPages: on }),
     }),
     {
       name: QURAN_READER_STORE_KEY,
       version: 1,
       storage: createJSONStorage(() => Storage),
-      partialize: ({ engineEnabled, pageSize, pageTone, view, tajweedColours }) => ({
+      partialize: ({ engineEnabled, pageSize, pageTone, view, tajweedColours, followPages }) => ({
         engineEnabled,
         pageSize,
         pageTone,
         view,
         tajweedColours,
+        followPages,
       }),
       // A failed read leaves the defaults; the reader opens on them.
       onRehydrateStorage: reportFailedRead((): object => useQuranReaderStore.persist, {

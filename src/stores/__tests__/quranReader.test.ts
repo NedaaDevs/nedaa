@@ -15,7 +15,13 @@ const QURAN_2X = JSON.stringify({
 });
 
 beforeEach(() => {
-  store.setState({ engineEnabled: false, pageSize: null, view: null, pageTone: null });
+  store.setState({
+    engineEnabled: false,
+    pageSize: null,
+    view: null,
+    pageTone: null,
+    followPages: true,
+  });
   resetMemoryKv();
 });
 
@@ -64,6 +70,37 @@ describe("quran-reader store", () => {
     );
     await store.persist.rehydrate();
     expect(store.getState().pageSize).toBe(EnginePageSize.WHOLE);
+  });
+
+  it("turns pages with the recitation until the reader switches it off, and keeps that", async () => {
+    await store.persist.rehydrate();
+    expect(store.getState().followPages).toBe(true);
+
+    store.getState().setFollowPages(false);
+    expect(JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY) ?? "null")).toMatchObject({
+      state: { followPages: false },
+    });
+  });
+
+  it("reads a store written before the follow switch as following", async () => {
+    await jest.isolateModulesAsync(async () => {
+      // A fresh store, as on an app launch, reading a record without the switch.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const kv: typeof import("expo-sqlite/kv-store") = require("expo-sqlite/kv-store");
+      kv.default.setItemSync(
+        QURAN_READER_STORE_KEY,
+        JSON.stringify({ state: { engineEnabled: true }, version: 1 })
+      );
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const fresh: typeof import("@/stores/quranReader") = require("@/stores/quranReader");
+      await new Promise(process.nextTick);
+
+      expect(fresh.useQuranReaderStore.persist.hasHydrated()).toBe(true);
+      expect(fresh.useQuranReaderStore.getState()).toMatchObject({
+        engineEnabled: true,
+        followPages: true,
+      });
+    });
   });
 
   it("reads a store written before the page size as not picked", async () => {

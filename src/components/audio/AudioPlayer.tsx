@@ -41,6 +41,8 @@ type Props = {
   hides?: readonly AudioControl[];
   /** Lets the screen open the sheet, as the bar's body does. */
   ref?: Ref<AudioPlayerHandle>;
+  /** A host's own rows, last on the sheet's player page. */
+  section?: ReactNode;
 } & Partial<AudioPlayerHost>;
 
 /** What a host draws: the bar, null while none shows, and whether it shows. */
@@ -66,6 +68,7 @@ export const AudioPlayer = ({
   placement = AUDIO_PLAYER_PLACEMENT.DOCK,
   hides,
   ref,
+  section,
   children,
   onOpenChange,
 }: Props) => {
@@ -137,6 +140,7 @@ export const AudioPlayer = ({
       finalFocusRef={opener}
       voice={open ? spoken : null}
       hides={hides}
+      section={section}
     />
   ) : null;
 

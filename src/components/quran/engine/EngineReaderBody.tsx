@@ -25,6 +25,7 @@ import { useMeasuredFrame } from "@/hooks/useMeasuredFrame";
 import { useReaderPage } from "@/hooks/useReaderPage";
 import { useReaderView } from "@/hooks/useReaderView";
 import { useRecitationFollow } from "@/hooks/useRecitationFollow";
+import { useQuranReaderStore } from "@/stores/quranReader";
 import { useEngineOrnaments } from "@/hooks/useEngineOrnaments";
 import { useEnginePageSize } from "@/hooks/useEnginePageSize";
 import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
@@ -190,11 +191,13 @@ const EngineReaderBody = ({
   }, [backTo]);
 
   // The page follows the reader's recitation until the reader turns away.
+  const followPages = useQuranReaderStore((s) => s.followPages);
   const follow = useRecitationFollow({
     page,
     spread,
     index,
     enabled: surface === ReaderSurface.ENGINE && reading.readingMode !== ReadingMode.TEXT,
+    turnsPages: followPages,
     held: sheetsOn.length > 0,
     // A followed page is not one to go back from.
     onFollow: (to) => {

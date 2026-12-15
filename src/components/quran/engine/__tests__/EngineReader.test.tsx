@@ -181,7 +181,7 @@ const swipe = (id: string) =>
 
 beforeEach(() => {
   resetQvpApi();
-  useQuranReaderStore.setState({ pageTone: null, view: ReaderView.FULL });
+  useQuranReaderStore.setState({ pageTone: null, view: ReaderView.FULL, followPages: true });
   useQuranStore.setState({ readerMode: ReaderViewMode.MADINAH, quranThemeOverride: false });
   mockGoToPage = 121;
   mockState.status = DownloadStatus.IDLE;
@@ -502,6 +502,23 @@ describe("EngineReader", () => {
     await userEvent.press(screen.getByRole("button", back));
     expect(screen.queryByRole("button", back)).toBeNull();
     expect(onPageChange).toHaveBeenLastCalledWith(stored);
+    await act(async () => useQuranAudioStore.getState().resetPlayback());
+  });
+
+  it("keeps the page still while the reader keeps pages from turning", async () => {
+    useQuranReaderStore.setState({ followPages: false });
+    await openChrome();
+    onPageChange.mockClear();
+    const recited = getEnginePageIndex().firstAyahOn(9);
+    if (!recited) throw new Error("The fixture prints no ayah on page 9");
+    await act(async () =>
+      useQuranAudioStore.setState(
+        playState({ surah: recited.surah, fromAyah: recited.ayah, toAyah: recited.ayah + 5 })
+      )
+    );
+    expect(onPageChange).not.toHaveBeenCalled();
+    const back = { name: i18n.t("quran.goto.backToRecitation") };
+    expect(screen.queryByRole("button", back)).toBeNull();
     await act(async () => useQuranAudioStore.getState().resetPlayback());
   });
 

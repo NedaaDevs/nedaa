@@ -17,16 +17,20 @@ import {
   AUDIO_HIDES_IN_READER,
   AUDIO_PLAYER_PART,
   AUDIO_PLAYER_PLACEMENT,
+  AUDIO_PLAYER_SIZE,
   AUDIO_PLAYER_STATE,
   AUDIO_PROGRESS,
   AUDIO_SOURCE,
 } from "@/constants/AudioPlayer";
+import { QURAN_PLAY_ERROR } from "@/constants/QuranListen";
 import { QuranTheme } from "@/enums/quran";
 import { TrayItem } from "@/enums/quranReader";
 import i18n from "@/localization/i18n";
-import { liveView } from "@/test-helpers/audioPlayerView";
+import { useQuranAudioStore } from "@/stores/quranAudio";
+import { failedView, liveView } from "@/test-helpers/audioPlayerView";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { type AudioLiveState, type AudioPlayerView, type AudioSource } from "@/types/audioPlayer";
+import { QURAN_PLAYER_STATE } from "@/types/quran-audio";
 import { CHROME_HIDE_AFTER_MS } from "@/utils/readerGestures";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
@@ -50,8 +54,39 @@ const MockFocus = createContext(true);
 jest.mock("expo-router", () => ({
   useIsFocused: () => jest.requireActual<typeof import("react")>("react").useContext(MockFocus),
 }));
-const mockView: { current: AudioPlayerView | null } = { current: null };
-jest.mock("@/hooks/useAudioPlayerView", () => ({ useAudioPlayerView: () => mockView.current }));
+// The real view chooser runs over these sources. With `fromStore`, the
+// Quran view shows exactly while the store says the reader's player shows.
+const mockViews: { quran: AudioPlayerView | null; athkar: AudioPlayerView | null } = {
+  quran: null,
+  athkar: null,
+};
+const mockFromStore = { on: false };
+// The store's Quran states, as the view's states.
+const mockStoreView = (shows: boolean, failed: boolean, state: string) => {
+  if (!mockFromStore.on) return mockViews.quran;
+  if (!shows) return null;
+  if (failed) return failedView({ source: AUDIO_SOURCE.QURAN, title: "Al-Kahf" });
+  if (state === QURAN_PLAYER_STATE.LOADING)
+    return playing(AUDIO_SOURCE.QURAN, AUDIO_PLAYER_STATE.LOADING);
+  if (state === QURAN_PLAYER_STATE.PAUSED)
+    return playing(AUDIO_SOURCE.QURAN, AUDIO_PLAYER_STATE.PAUSED);
+  return playing(AUDIO_SOURCE.QURAN);
+};
+jest.mock("@/hooks/useQuranPlayerView", () => {
+  const audio = jest.requireActual<typeof import("@/stores/quranAudio")>("@/stores/quranAudio");
+  return {
+    useQuranPlayerView: () => {
+      const shows = audio.useQuranAudioStore(audio.quranPlayerShows);
+      const failed = audio.useQuranAudioStore((s) => s.playError != null);
+      const state = audio.useQuranAudioStore((s) => s.playerState);
+      return mockStoreView(shows, failed, state);
+    },
+  };
+});
+jest.mock("@/hooks/useAthkarPlayerView", () => ({ useAthkarPlayerView: () => mockViews.athkar }));
+jest.mock("@/hooks/useAudioOutput", () => ({
+  useAudioOutput: () => ({ name: null, elsewhere: false, onPick: () => {} }),
+}));
 
 const ENGINE_TAP = "engine-tap";
 const QUIET_MS = 1000;
@@ -63,7 +98,9 @@ const playing = (source: AudioSource, state: AudioLiveState = AUDIO_PLAYER_STATE
     progress: { kind: AUDIO_PROGRESS.ITEMS, fraction: 0.5, caption: "Half" },
   });
 
-// The screen's wiring: one player around the bars, and Listen opens it.
+// The screen's wiring: one player around the bars. Listen opens its sheet
+// while its row shows, and otherwise recites the page, as the reader does.
+const recitePage = jest.fn();
 const handle = createRef<AudioPlayerHandle>();
 const host = (slot: AudioPlayerHost) => (
   <AudioPlayer
@@ -75,7 +112,12 @@ const host = (slot: AudioPlayerHost) => (
 );
 const chromeActions = (): ChromeActions => ({
   onBack: jest.fn(),
-  tray: { [TrayItem.INDEX]: jest.fn(), [TrayItem.LISTEN]: () => void handle.current?.open() },
+  tray: {
+    [TrayItem.INDEX]: jest.fn(),
+    [TrayItem.LISTEN]: () => {
+      if (!handle.current?.open()) recitePage();
+    },
+  },
   player: host,
   openPlayer: () => handle.current?.open() ?? false,
 });
@@ -126,7 +168,11 @@ const trayShown = () =>
 
 beforeEach(() => {
   jest.useFakeTimers();
-  mockView.current = null;
+  mockViews.quran = null;
+  mockViews.athkar = null;
+  mockFromStore.on = false;
+  recitePage.mockClear();
+  useQuranAudioStore.getState().resetPlayback();
 });
 
 afterEach(() => {
@@ -135,7 +181,7 @@ afterEach(() => {
 
 describe("the reader's player in Full view", () => {
   it("opens the sheet from Listen while a recitation shows, past the hide timer", async () => {
-    mockView.current = playing(AUDIO_SOURCE.QURAN);
+    mockViews.quran = playing(AUDIO_SOURCE.QURAN);
     await renderFull();
     await tap();
 
@@ -148,7 +194,7 @@ describe("the reader's player in Full view", () => {
   });
 
   it("holds the bars while the bar's sheet is open, and hides them once it closes", async () => {
-    mockView.current = playing(AUDIO_SOURCE.QURAN);
+    mockViews.quran = playing(AUDIO_SOURCE.QURAN);
     await renderFull();
     await tap();
 
@@ -165,17 +211,16 @@ describe("the reader's player in Full view", () => {
 
   // Listen names what a press does, so it follows the row the tray draws.
   it("keeps Listen as Listen while Athkar's audio plays, with no row to open", async () => {
-    mockView.current = playing(AUDIO_SOURCE.ATHKAR);
+    mockViews.quran = failedView({ source: AUDIO_SOURCE.QURAN });
+    mockViews.athkar = playing(AUDIO_SOURCE.ATHKAR);
     await renderFull();
     await tap();
 
     expect(screen.queryByTestId(AUDIO_PLAYER_PART.BAR)).toBeNull();
     expect(listen()).toHaveProp("accessibilityLabel", i18n.t("quran.ayahSheet.listen"));
-    let opened: boolean | undefined;
-    await act(() => {
-      opened = handle.current?.open();
-    });
-    expect(opened).toBe(false);
+    await user().press(listen());
+    expect(sheetOpen()).toBe(false);
+    expect(recitePage).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -190,29 +235,38 @@ describe("the reader's player in Simple view", () => {
     </SimpleChrome>
   );
 
-  // The row keeps its room from the play request to the end: the page lays
-  // out again only when a recitation starts or ends.
-  it("keeps the player row's frame through pause, resume and loading", async () => {
-    mockView.current = playing(AUDIO_SOURCE.QURAN);
-    const { rerender } = await renderWithTheme(simple());
-    const frame = () =>
-      StyleSheet.flatten(screen.getByTestId(SIMPLE_CHROME_PART.PLAYER_ROW).props.style);
-    const first = frame();
-    expect(first.minHeight).toBeGreaterThan(0);
+  // The row lives from the play request to the end, one node at the bar's
+  // height: the page lays out again only when a recitation starts or ends.
+  it("keeps one player row from the request to the stop, through pause and loading", async () => {
+    mockFromStore.on = true;
+    await renderWithTheme(simple());
+    const row = () => screen.queryByTestId(SIMPLE_CHROME_PART.PLAYER_ROW);
+    expect(row()).toBeNull();
 
-    for (const state of [
-      AUDIO_PLAYER_STATE.PAUSED,
-      AUDIO_PLAYER_STATE.PLAYING,
-      AUDIO_PLAYER_STATE.LOADING,
-      AUDIO_PLAYER_STATE.PLAYING,
-    ] as const) {
-      mockView.current = playing(AUDIO_SOURCE.QURAN, state);
-      await rerender(simple());
-      expect(frame()).toEqual(first);
+    const store = (next: Partial<ReturnType<typeof useQuranAudioStore.getState>>) =>
+      act(async () => useQuranAudioStore.setState(next));
+    await store({ currentSurah: 18, currentAyah: 1, playerState: QURAN_PLAYER_STATE.LOADING });
+    const first = row();
+    expect(first).not.toBeNull();
+    const card = StyleSheet.flatten(screen.getByTestId(AUDIO_PLAYER_PART.BAR_CARD).props.style);
+    expect(card.minHeight).toBe(AUDIO_PLAYER_SIZE.BAR_HEIGHT);
+
+    for (const playerState of [
+      QURAN_PLAYER_STATE.PLAYING,
+      QURAN_PLAYER_STATE.PAUSED,
+      QURAN_PLAYER_STATE.PLAYING,
+      QURAN_PLAYER_STATE.LOADING,
+    ]) {
+      await store({ playerState });
+      expect(row()).toBe(first);
     }
+    await store({
+      playerState: QURAN_PLAYER_STATE.IDLE,
+      playError: { surah: 18, kind: QURAN_PLAY_ERROR.STREAM },
+    });
+    expect(row()).toBe(first);
 
-    mockView.current = null;
-    await rerender(simple());
-    expect(screen.queryByTestId(SIMPLE_CHROME_PART.PLAYER_ROW)).toBeNull();
+    await act(async () => useQuranAudioStore.getState().resetPlayback());
+    expect(row()).toBeNull();
   });
 });

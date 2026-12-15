@@ -9,7 +9,6 @@ import { useGoToSheet } from "@/components/quran/engine/chrome/useGoToSheet";
 import { HStack } from "@/components/ui/hstack";
 import { Material, MATERIAL } from "@/components/ui/material";
 import { VStack } from "@/components/ui/vstack";
-import { AUDIO_PLAYER_SIZE } from "@/constants/AudioPlayer";
 import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
 import type { QuranThemeType } from "@/enums/quran";
 
@@ -86,13 +85,9 @@ const SimpleChrome = ({
         testID={SIMPLE_CHROME_PART.BOTTOM_BAR}
         style={{ paddingBottom: insets.bottom }}>
         <VStack gap="$inline" paddingHorizontal="$screen" paddingVertical="$inline">
-          {/* The row keeps its room through pause and loading, so the page
-              lays out again only when a recitation starts or ends. */}
-          {shows ? (
-            <View testID={SIMPLE_CHROME_PART.PLAYER_ROW} style={styles.playerRow}>
-              {bar}
-            </View>
-          ) : null}
+          {/* The row stays mounted through pause and loading; its height
+              changes only when the bar's own content does. */}
+          {shows ? <View testID={SIMPLE_CHROME_PART.PLAYER_ROW}>{bar}</View> : null}
           <HStack gap="$inline">
             {TRAY_ORDER.flatMap((item) => {
               const onPress = actions.tray[item];
@@ -118,7 +113,6 @@ const SimpleChrome = ({
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   foot: { position: "absolute", bottom: 0, left: 0, right: 0 },
-  playerRow: { minHeight: AUDIO_PLAYER_SIZE.BAR_HEIGHT },
 });
 
 export default SimpleChrome;

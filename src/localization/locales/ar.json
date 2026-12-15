@@ -2768,6 +2768,8 @@
   "quran.listen.timer.hoursShort": "{{h}} س",
   "quran.listen.timer.minutesShort": "{{m}} د",
   "quran.listen.timer.name": "المؤقّت",
+  "quran.listen.turnPages.off": "عند الإيقاف تبقى الصفحة كما هي، وتظل الآية التي تُتلى مميّزة.",
+  "quran.listen.turnPages.title": "تقليب الصفحات تلقائيًا",
   "quran.mutashabihat.goto": "اذهب إلى",
   "quran.mutashabihat.note.clear": "مسح",
   "quran.mutashabihat.note.label": "ملاحظتك",

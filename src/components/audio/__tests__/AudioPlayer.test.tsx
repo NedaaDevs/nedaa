@@ -15,7 +15,8 @@ import {
 } from "@/constants/AudioPlayer";
 import { PlatformType } from "@/enums/app";
 import i18n from "@/localization/i18n";
-import { liveView } from "@/test-helpers/audioPlayerView";
+import { Text } from "@/components/ui/text";
+import { HOST_SECTION_TEST_ID, liveView } from "@/test-helpers/audioPlayerView";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { type AudioLiveState, type AudioPlayerView, type AudioSource } from "@/types/audioPlayer";
 
@@ -50,6 +51,18 @@ describe("AudioPlayer", () => {
     await renderWithTheme(<AudioPlayer />);
 
     expect(screen.queryByTestId(AUDIO_PLAYER_PART.BAR)).toBeNull();
+  });
+
+  // Only the reader passes a section; every other mount's sheet has none.
+  it("hands a host's section to its sheet, and draws none without one", async () => {
+    mockView.current = playing(AUDIO_SOURCE.QURAN);
+    const section = <Text testID={HOST_SECTION_TEST_ID}>Host</Text>;
+    const { rerender } = await renderWithTheme(<AudioPlayer />);
+    await userEvent.press(screen.getByTestId(AUDIO_PLAYER_PART.BAR_BODY));
+    expect(screen.queryByTestId(HOST_SECTION_TEST_ID)).toBeNull();
+
+    await rerender(<AudioPlayer section={section} />);
+    expect(screen.getByTestId(HOST_SECTION_TEST_ID)).toBeOnTheScreen();
   });
 
   it("opens the sheet from the bar's body", async () => {

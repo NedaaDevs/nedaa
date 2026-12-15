@@ -47,3 +47,6 @@ export const failedView = (
   state: AUDIO_PLAYER_STATE.ERROR,
   error: { title: "Could not play this surah", help: "Check.", onRetry: jest.fn(), ...error },
 });
+
+/** The test id of a host's own rows in the player sheet. */
+export const HOST_SECTION_TEST_ID = "host-section";
