@@ -64,7 +64,7 @@ const SIDES = [
 ];
 const BASES = [
   { base: "action sheet", draw: renderActionsheet },
-  ...[ReaderSheetSize.FIT, ReaderSheetSize.TALL, ReaderSheetSize.FIT_THEN_SCROLL].map((size) => ({
+  ...Object.values(ReaderSheetSize).map((size) => ({
     base: `reader sheet (${size})`,
     draw: (isRTL: boolean) => renderReaderSheet(size, isRTL),
   })),

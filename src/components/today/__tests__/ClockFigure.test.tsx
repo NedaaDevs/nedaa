@@ -1,11 +1,7 @@
 import { screen } from "@testing-library/react-native";
 
-import {
-  CLOCK_FIGURE_LOOK,
-  CLOCK_FIGURE_SIZE,
-  ClockFigure,
-  type ClockFigureSize,
-} from "@/components/today/ClockFigure";
+import { CLOCK_FIGURE_LOOK, ClockFigure } from "@/components/today/ClockFigure";
+import { CLOCK_FIGURE_SIZE, type ClockFigureSize } from "@/constants/ClockFigure";
 import { fontSizeOf } from "@/test-helpers/text";
 import { renderWithTheme } from "@/test-helpers/theme";
 import config from "../../../../tamagui.config";

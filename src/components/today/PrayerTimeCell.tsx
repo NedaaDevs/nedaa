@@ -1,13 +1,10 @@
 import type { ComponentProps } from "react";
 import Animated from "react-native-reanimated";
 
-import {
-  CLOCK_FIGURE_SIZE,
-  ClockFigure,
-  type ClockFigureSize,
-} from "@/components/today/ClockFigure";
+import { ClockFigure } from "@/components/today/ClockFigure";
 import { Text, type TextSize } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
+import { CLOCK_FIGURE_SIZE, type ClockFigureSize } from "@/constants/ClockFigure";
 import { PRAYER_TIME_CELL_SIZE, type PrayerTimeCellSize } from "@/constants/Prayer";
 
 /** The name's text size and the time's clock size, for each cell size. */
