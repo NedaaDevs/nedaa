@@ -1,15 +1,10 @@
-import {
-  TAJWEED_BODY_PART,
-  TAJWEED_FAMILY,
-  type TajweedEntry,
-  type TajweedFamily,
-} from "@/constants/tajweedFamilies";
+import { TAJWEED_FAMILY, type TajweedFamily } from "@/constants/tajweedFamilies";
 import { EngineScheme, PageTone } from "@/enums/quranReader";
 import { contrast, TEXT_AA } from "@/test-helpers/contrast";
 import { keysOf } from "@/test-helpers/keysOf";
 import { hexToOklab } from "@/test-helpers/oklch";
 import { engineThemeFor } from "@/utils/engineTheme";
-import { ayahTajweedSwatches, tajweedPaletteFor } from "@/utils/engineTajweed";
+import { tajweedPaletteFor } from "@/utils/engineTajweed";
 
 jest.mock("@quran.ws/qvp-react-native", () => ({
   LAYER: { THEME: 10 },
@@ -20,10 +15,13 @@ jest.mock("@quran.ws/qvp-react-native", () => ({
 // Two rule colours closer than this in OKLab read as one rule on a page.
 const MIN_FAMILY_DISTANCE = 0.065;
 
-const LOOKS = [
-  ...keysOf(PageTone).map((key) => ({ tone: PageTone[key], scheme: EngineScheme.LIGHT })),
-  { tone: PageTone.NEDAA, scheme: EngineScheme.DARK },
-];
+// Every page colour in light and dark mode, each on the paper it draws on.
+const LOOKS = keysOf(PageTone).flatMap((tone) =>
+  keysOf(EngineScheme).map((scheme) => ({
+    tone: PageTone[tone],
+    scheme: EngineScheme[scheme],
+  }))
+);
 
 const distance = (a: string, b: string) => {
   const x = hexToOklab(a);
@@ -67,32 +65,5 @@ describe("tajweedPaletteFor", () => {
     expect(tajweedPaletteFor({ tone: PageTone.SEPIA, scheme: EngineScheme.DARK })).toEqual(
       tajweedPaletteFor({ tone: PageTone.WHITE, scheme: EngineScheme.DARK })
     );
-  });
-});
-
-describe("ayahTajweedSwatches", () => {
-  const look = { tone: PageTone.NEDAA, scheme: EngineScheme.LIGHT };
-  const palette = tajweedPaletteFor(look);
-  const entries: readonly TajweedEntry[] = [
-    ["2:3:1", 0, TAJWEED_BODY_PART, TAJWEED_FAMILY.GREEN],
-    ["2:3:2", 1, 0, TAJWEED_FAMILY.SILENT],
-    ["2:3:4", 0, TAJWEED_BODY_PART, TAJWEED_FAMILY.GREEN],
-    ["2:30:1", 0, TAJWEED_BODY_PART, TAJWEED_FAMILY.RED],
-  ];
-
-  it("gives the ayah's rules in reading order, each once, in the page's colours", () => {
-    const swatches = ayahTajweedSwatches(entries, "2:3", palette);
-
-    expect(swatches.map(({ hex }) => hex)).toEqual([
-      palette[TAJWEED_FAMILY.GREEN],
-      palette[TAJWEED_FAMILY.SILENT],
-    ]);
-  });
-
-  it("names each family by the slot the rule list reads", () => {
-    const [ghunnah, silent] = ayahTajweedSwatches(entries, "2:3", palette);
-
-    expect(ghunnah?.index).toBe(6);
-    expect(silent?.index).toBe(1);
   });
 });

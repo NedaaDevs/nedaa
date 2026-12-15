@@ -70,6 +70,10 @@ const DATA_FILES = {
   ORNAMENTS: "ornaments.qvo",
 } as const;
 
+// The pages whose parsed tajweed entries stay in memory: a spread and its
+// neighbours either side.
+const PARSED_PAGES_KEPT = 6;
+
 // A paused download, tied to the data version it fetches.
 type ResumeFile = { dataVersion: string; byReader: boolean; task: string };
 
@@ -362,8 +366,69 @@ export const createEngineData = (
     listeners.forEach((l) => l());
   };
 
+  // Data with tajweed lists a letter layer and entries beside every page.
+  const carriesTajweed = (marker: EngineMarker): boolean => {
+    const names = new Set(marker.files.map((f) => f.name));
+    const pages = [...names].filter((n) => n.endsWith(".qvp")).map((n) => Number(n.slice(0, -4)));
+    return (
+      pages.length > 0 &&
+      pages.every((p) => names.has(DATA_FILES.letters(p)) && names.has(DATA_FILES.tajweed(p)))
+    );
+  };
+  // Read once per installed version: the marker does not change under it.
+  let tajweedOf: { dataVersion: string; has: boolean } | null = null;
+  const hasTajweed = (): boolean => {
+    const version = state.dataVersion;
+    if (!version) return false;
+    if (tajweedOf?.dataVersion !== version) {
+      const marker = readMarker();
+      const has = marker?.dataVersion === version && carriesTajweed(marker);
+      tajweedOf = { dataVersion: version, has };
+    }
+    return tajweedOf.has;
+  };
+
   const fileUri = (name: string) =>
     state.dataVersion ? `${dirOf(state.dataVersion)}/${name}` : "";
+
+  // A page's letter layer and entries come from the one installed version's
+  // folder, checked file by file against the manifest at install, so they
+  // always match that version's page bytes. Each is read once per version;
+  // the entries of the last few pages stay parsed.
+  let pageReads = {
+    dataVersion: state.dataVersion,
+    letters: new Map<number, string | undefined>(),
+    entries: new Map<number, TajweedEntry[]>(),
+  };
+  const readsOfVersion = () => {
+    if (pageReads.dataVersion !== state.dataVersion) {
+      pageReads = { dataVersion: state.dataVersion, letters: new Map(), entries: new Map() };
+    }
+    return pageReads;
+  };
+
+  const lettersUri = (page: number): string | undefined => {
+    const { letters } = readsOfVersion();
+    if (!letters.has(page)) {
+      const uri = fileUri(DATA_FILES.letters(page));
+      letters.set(page, uri && io.exists(uri) ? uri : undefined);
+    }
+    return letters.get(page);
+  };
+
+  const tajweedEntries = (page: number): TajweedEntry[] => {
+    const { entries } = readsOfVersion();
+    const kept = entries.get(page);
+    if (kept) return kept;
+    const uri = fileUri(DATA_FILES.tajweed(page));
+    const read = (uri && parseTajweedEntries(parseJson(io.readText(uri)))) || [];
+    if (entries.size >= PARSED_PAGES_KEPT) {
+      const oldest = entries.keys().next();
+      if (!oldest.done) entries.delete(oldest.value);
+    }
+    entries.set(page, read);
+    return read;
+  };
 
   return {
     status,
@@ -378,14 +443,9 @@ export const createEngineData = (
     },
     pageUri: (page: number) => fileUri(DATA_FILES.page(page)),
     wordsUri: (page: number) => fileUri(DATA_FILES.words(page)),
-    lettersUri: (page: number): string | undefined => {
-      const uri = fileUri(DATA_FILES.letters(page));
-      return uri && io.exists(uri) ? uri : undefined;
-    },
-    tajweedEntries: (page: number): TajweedEntry[] => {
-      const uri = fileUri(DATA_FILES.tajweed(page));
-      return (uri && parseTajweedEntries(parseJson(io.readText(uri)))) || [];
-    },
+    lettersUri,
+    hasTajweed,
+    tajweedEntries,
     atlasJsonUri: () => fileUri(DATA_FILES.ATLAS_JSON),
     ornamentsUri: () => fileUri(DATA_FILES.ORNAMENTS),
   };

@@ -1,13 +1,30 @@
-import type { QvpPageViewHandle, StyleRule } from "@quran.ws/qvp-react-native";
-import { useEffect, useState, type RefObject } from "react";
+import type { QvpPageViewHandle } from "@quran.ws/qvp-react-native";
+import { useEffect, useMemo, useState, type RefObject } from "react";
 
 import { useTajweedColours } from "@/hooks/useTajweedColours";
 import { EngineData } from "@/services/quran-engine/engineData";
 import { AppLogger } from "@/utils/appLogger";
-import { tajweedPaletteFor, tajweedRules } from "@/utils/engineTajweed";
+import {
+  placeTajweed,
+  tajweedPaletteFor,
+  tajweedStyles,
+  type PlacedTajweed,
+} from "@/utils/engineTajweed";
 import type { EngineLook } from "@/utils/engineTheme";
 
 const log = AppLogger.create("quran-engine");
+
+// Placed entries by letter layer URI, which names the version and the page;
+// the last few pages stay, so a revisit or a new tone reads nothing again.
+const PLACED_PAGES_KEPT = 6;
+const placedByLayer = new Map<string, PlacedTajweed[]>();
+const keepPlaced = (uri: string, placed: PlacedTajweed[]) => {
+  if (placedByLayer.size >= PLACED_PAGES_KEPT) {
+    const oldest = placedByLayer.keys().next();
+    if (!oldest.done) placedByLayer.delete(oldest.value);
+  }
+  placedByLayer.set(uri, placed);
+};
 
 type EngineTajweedInput = EngineLook & {
   page: number;
@@ -25,34 +42,45 @@ export const useEngineTajweed = ({
   scheme,
 }: EngineTajweedInput) => {
   const { on } = useTajweedColours();
-  const lettersUri = on ? EngineData.lettersUri(page) : undefined;
-  const [rules, setRules] = useState<{ page: number; styles: StyleRule[] } | null>(null);
+  const lettersUri = useMemo(() => (on ? EngineData.lettersUri(page) : undefined), [on, page]);
+  const [placed, setPlaced] = useState<{ uri: string; placed: PlacedTajweed[] } | null>(null);
 
   useEffect(() => {
     const api = viewRef.current;
     if (!lettersUri || loadedPage !== page || !api) return;
     let live = true;
-    const palette = tajweedPaletteFor({ tone, scheme });
-    api
-      .words()
-      .then((words) => {
-        if (!live) return;
-        const index = new Map(words.map((w) => [w.wordKey, w.index]));
-        const styles = tajweedRules({
-          entries: EngineData.tajweedEntries(page),
-          palette,
-          findWord: (key) => index.get(key),
-        });
-        setRules({ page, styles });
+    // The prop attaches at load; a layer set after the page loaded is
+    // attached here. The engine refuses a layer built for other page bytes.
+    const place = async (): Promise<PlacedTajweed[] | null> => {
+      const taken = (await api.hasLetters()) || (await api.attachLetters(lettersUri));
+      if (!taken) {
+        log.w("Tajweed", `Letter layer refused on page ${page}`);
+        return null;
+      }
+      const kept = placedByLayer.get(lettersUri);
+      if (kept) return kept;
+      const words = await api.words();
+      const index = new Map(words.map((w) => [w.wordKey, w.index]));
+      const next = placeTajweed(EngineData.tajweedEntries(page), (key) => index.get(key));
+      keepPlaced(lettersUri, next);
+      return next;
+    };
+    place()
+      .then((next) => {
+        if (live && next) setPlaced({ uri: lettersUri, placed: next });
       })
       .catch((error: unknown) =>
-        log.w("Tajweed", `Words not read on page ${page}: ${String(error)}`)
+        log.w("Tajweed", `Rules not built on page ${page}: ${String(error)}`)
       );
     return () => {
       live = false;
     };
-  }, [lettersUri, loadedPage, page, viewRef, tone, scheme]);
+  }, [lettersUri, loadedPage, page, viewRef]);
 
-  const styles = lettersUri && rules?.page === page ? rules.styles : undefined;
+  const current = lettersUri && placed?.uri === lettersUri ? placed.placed : undefined;
+  const styles = useMemo(
+    () => current && tajweedStyles(current, tajweedPaletteFor({ tone, scheme })),
+    [current, tone, scheme]
+  );
   return { lettersUri, styles };
 };

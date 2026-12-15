@@ -9,6 +9,7 @@ import {
   dirOf,
   engineDataFor,
   makeEngineIo,
+  sha,
   sourceFor,
   zipOf,
 } from "@/test-helpers/engineIoMemory";
@@ -325,6 +326,75 @@ describe("EngineData", () => {
       files.set(`${dirOf("v0.7.0")}/001.tajweed.json`, Buffer.from(JSON.stringify(entries)));
 
       expect(engine.tajweedEntries(1)).toEqual(entries);
+    });
+
+    // The release with a letter layer and entries beside every page.
+    const installedWithTajweed = async (skip?: string) => {
+      const made = makeEngineIo();
+      const extra = Object.fromEntries(
+        ["001", "002", "604"]
+          .flatMap((page) => [`${page}.qvl`, `${page}.tajweed.json`])
+          .filter((name) => name !== skip)
+          .map((name) => [name, Buffer.from(`${name} bytes`)])
+      );
+      made.behaviour.zipEntries = { ...SAMPLE, ...extra };
+      const data = engineDataFor("v0.8.0");
+      const files = Object.entries(extra).map(([name, bytes]) => ({
+        name,
+        bytes: bytes.length,
+        sha256: sha(bytes),
+      }));
+      data.pages.files = [...FILES, ...files];
+      const engine = createEngineData(made.io, sourceFor(data));
+      await engine.start();
+      return engine;
+    };
+
+    it("says the installed data carries tajweed when every page has its set", async () => {
+      const engine = await installedWithTajweed();
+
+      expect(engine.hasTajweed()).toBe(true);
+    });
+
+    it("says the installed data has no tajweed when it carries none", async () => {
+      const { engine } = await installed();
+
+      expect(engine.hasTajweed()).toBe(false);
+    });
+
+    it("says the installed data has no tajweed when a page lacks its set", async () => {
+      const engine = await installedWithTajweed("604.tajweed.json");
+
+      expect(engine.hasTajweed()).toBe(false);
+    });
+
+    it("says nothing carries tajweed before any data is installed", () => {
+      const engine = createEngineData(makeEngineIo().io, sourceFor(null));
+
+      expect(engine.hasTajweed()).toBe(false);
+    });
+
+    it("looks for a page's letter layer once per installed version", async () => {
+      const { io, files, engine } = await installed();
+      files.set(`${dirOf("v0.7.0")}/002.qvl`, Buffer.from("qvl"));
+      const exists = jest.spyOn(io, "exists");
+
+      engine.lettersUri(2);
+      engine.lettersUri(2);
+
+      expect(exists.mock.calls.filter(([uri]) => uri.endsWith("002.qvl"))).toHaveLength(1);
+    });
+
+    it("parses a page's entries once while the page stays near", async () => {
+      const { io, files, engine } = await installed();
+      files.set(`${dirOf("v0.7.0")}/001.tajweed.json`, Buffer.from('[["1:2:1", 0, "b", "green"]]'));
+      const readText = jest.spyOn(io, "readText");
+
+      expect(engine.tajweedEntries(1)).toBe(engine.tajweedEntries(1));
+
+      expect(readText.mock.calls.filter(([uri]) => uri.endsWith("001.tajweed.json"))).toHaveLength(
+        1
+      );
     });
 
     it("gives no entries for a missing or malformed file", async () => {
