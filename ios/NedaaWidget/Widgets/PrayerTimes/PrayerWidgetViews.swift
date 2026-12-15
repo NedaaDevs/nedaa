@@ -386,9 +386,9 @@ struct PrayerRow: View {
 }
 
 @available(iOS 17.0, *)
-/// The day's arc from Fajr to Isha, with the sun at now. The track sits in the
-/// default group and the lit arc and sun in the accent group, so a tinted widget
-/// still tells them apart.
+/// The day's arc from Fajr to Isha, with the sun at now. The track and dots sit in
+/// the default group and the lit arc and sun in the accent group, so a tinted widget
+/// still tells them apart; the layers keep the full-colour order.
 struct PrayerBowl: View {
     let entry: PrayerHomeScreenEntry
     let ink: WidgetInk
@@ -396,27 +396,36 @@ struct PrayerBowl: View {
 
     var body: some View {
         ZStack {
-            Canvas { context, size in
-                let arc = BowlArc(size: size, rtl: direction == .rightToLeft, entry: entry)
+            layer { context, arc in
                 context.stroke(arc.track, with: .color(ink.track), lineWidth: 2)
                 context.stroke(arc.floor, with: .color(ink.hairline), lineWidth: 1)
+            }
+            layer { context, arc in
+                guard let lit = arc.lit else { return }
+                context.stroke(lit, with: .color(ink.accent),
+                               style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
+            }
+            .widgetAccentable()
+            layer { context, arc in
                 for dot in arc.dots {
                     context.fill(Path(ellipseIn: dot.insetBy(dx: -2.6, dy: -2.6)), with: .color(ink.inkMuted))
                 }
             }
-            Canvas { context, size in
-                let arc = BowlArc(size: size, rtl: direction == .rightToLeft, entry: entry)
+            layer { context, arc in
                 guard let sun = arc.sun else { return }
-                if let lit = arc.lit {
-                    context.stroke(lit, with: .color(ink.accent),
-                                   style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
-                }
                 context.fill(Path(ellipseIn: sun.insetBy(dx: -13, dy: -13)), with: .color(ink.accent.opacity(0.18)))
                 context.fill(Path(ellipseIn: sun.insetBy(dx: -7, dy: -7)), with: .color(ink.accent))
             }
             .widgetAccentable()
         }
         .accessibilityHidden(true)
+    }
+
+    /// One drawing layer over the bowl's geometry.
+    private func layer(_ draw: @escaping (inout GraphicsContext, BowlArc) -> Void) -> some View {
+        Canvas { context, size in
+            draw(&context, BowlArc(size: size, rtl: direction == .rightToLeft, entry: entry))
+        }
     }
 }
 
