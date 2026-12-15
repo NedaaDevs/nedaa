@@ -8,7 +8,11 @@ import {
   withBackgroundTime,
   type BackgroundTime,
 } from "@/utils/backgroundTime";
-import { closeWithBackgroundTime, createUnclosedConnections } from "@/utils/closeDatabase";
+import {
+  closeWithBackgroundTime,
+  createUnclosedConnections,
+  isAlreadyClosed,
+} from "@/utils/closeDatabase";
 
 const log = AppLogger.create("db");
 const LOG_TAG = "SerializedDatabase";
@@ -80,6 +84,17 @@ export const createSerializedDatabase = <D extends Connection = SQLiteDatabase>(
   let dbPromise: Promise<D> | null = null;
   // Connections whose close failed while they may still hold their locks.
   const unclosed = createUnclosedConnections(BACKGROUND_CLOSE_NAME, backgroundTime);
+  // Set while a kept connection fails its retries, so run() warns once until
+  // a retry, in run() or close(), releases it.
+  let keptOpen = false;
+  const retryKept = async (): Promise<void> => {
+    if (!unclosed.hasKept()) return;
+    const released = await unclosed.closeAll();
+    if (!released && !keptOpen) {
+      log.w(LOG_TAG, "a kept connection is still open; opening beside it");
+    }
+    keptOpen = !released;
+  };
 
   const getDb = (): Promise<D> => {
     if (!dbPromise) {
@@ -114,7 +129,7 @@ export const createSerializedDatabase = <D extends Connection = SQLiteDatabase>(
           });
           let failed = false;
           try {
-            if (unclosed.hasKept()) await unclosed.closeAll();
+            await retryKept();
             db = await getDb();
             if (expired) throw new BackgroundTimeExpiredError();
             return await operation(gate(db, () => expired));
@@ -134,24 +149,27 @@ export const createSerializedDatabase = <D extends Connection = SQLiteDatabase>(
   // A refusal never reaches closeAsync, so the connection stays attached for a
   // later close. A failed close detaches it but keeps it, as it may still be
   // open with its locks: the next run() or close() retries that close first,
-  // and the next run() opens a fresh connection. One already closed is
-  // dropped on its retry. A kept connection that fails its retry fails
-  // close() too, after the current one closes. Every run() has settled under
-  // the lock, so the open has settled too.
+  // and the next run() opens a fresh connection. A close that finds the
+  // connection already closed counts as done. A kept connection that fails
+  // its retry fails close() too, after the current one closes. Every run()
+  // has settled under the lock, so the open has settled too.
   const close = (): Promise<void> =>
     lock(async () => {
       const keptClosed = !unclosed.hasKept() || (await unclosed.closeAll());
+      if (keptClosed) keptOpen = false;
       const current = dbPromise;
       if (current) {
         const db = await current.catch(() => null);
         try {
           if (db) await closeWithBackgroundTime(db, BACKGROUND_CLOSE_NAME, backgroundTime);
         } catch (error) {
-          if (!(error instanceof BackgroundTimeExpiredError)) {
-            dbPromise = null;
+          if (error instanceof BackgroundTimeExpiredError) throw error;
+          dbPromise = null;
+          // A connection already closed holds nothing, so its close is done.
+          if (!isAlreadyClosed(error)) {
             if (db) unclosed.keep(db);
+            throw error;
           }
-          throw error;
         }
         dbPromise = null;
       }

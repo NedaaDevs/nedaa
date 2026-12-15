@@ -109,6 +109,12 @@ describe("closeForReplacement", () => {
     expect(mockLog.e).not.toHaveBeenCalled();
   });
 
+  it("answers true when only the code says the connection is closed", async () => {
+    const error = Object.assign(new Error("closed"), { code: SQLITE_CLOSED_RESOURCE.CODE });
+    const db = { closeAsync: jest.fn(() => Promise.reject(error)) };
+    await expect(closeForReplacement(db, "Test.close", makeTime())).resolves.toBe(true);
+  });
+
   // A minified Android build can rename the class the code is derived from.
   it("answers true when only the message says the connection is closed", async () => {
     const db = {

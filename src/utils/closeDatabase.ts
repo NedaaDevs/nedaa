@@ -15,7 +15,7 @@ type Closable = Pick<SQLiteDatabase, "closeAsync">;
 
 // Android derives the code from the exception's class name, which a minified
 // build can rename, so the message is the second signal.
-const isAlreadyClosed = (error: unknown): boolean => {
+export const isAlreadyClosed = (error: unknown): boolean => {
   if (typeof error !== "object" || error === null) return false;
   if ("code" in error && error.code === SQLITE_CLOSED_RESOURCE.CODE) return true;
   return (
