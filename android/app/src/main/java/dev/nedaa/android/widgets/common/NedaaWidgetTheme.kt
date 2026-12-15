@@ -2,19 +2,27 @@ package dev.nedaa.android.widgets.common
 
 import android.os.Build
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.glance.GlanceTheme
+import androidx.glance.LocalContext
 import androidx.glance.color.ColorProviders
 import androidx.glance.color.colorProviders
 import androidx.glance.color.ColorProvider as DayNightColorProvider
 
-/** Material You dynamic color on Android 12+; NedaaColors-derived palette otherwise. All widgets wrap their content in this. */
+/**
+ * Material You dynamic color on Android 12+; NedaaColors-derived palette otherwise. All widgets
+ * wrap their content in this, and it tells them whether to draw in the phone's colours.
+ */
 @Composable
 fun NedaaWidgetTheme(content: @Composable () -> Unit) {
     WidgetRenderHeartbeat()
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        GlanceTheme(content = content)
-    } else {
-        GlanceTheme(colors = nedaaColorProviders, content = content)
+    val phone = WidgetLook.phoneColours(LocalContext.current)
+    CompositionLocalProvider(LocalPhoneColours provides phone) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            GlanceTheme(content = content)
+        } else {
+            GlanceTheme(colors = nedaaColorProviders, content = content)
+        }
     }
 }
 

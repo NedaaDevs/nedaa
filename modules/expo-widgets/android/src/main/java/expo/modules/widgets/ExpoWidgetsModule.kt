@@ -21,6 +21,8 @@ private const val KEY_PERSISTENT_NOTIFICATION_ENABLED = "persistentNotificationE
 private const val KEY_SHOW_TIMER = "widgetShowTimer"
 // Read by the widgets' WidgetConfig; missing means off, so widgets follow the phone's language.
 private const val KEY_APP_LANGUAGE = "widgetUseAppLanguage"
+// Read by the widgets' WidgetLook; missing means off, so widgets draw the V3 sky.
+private const val KEY_PHONE_COLOURS = "widgetPhoneColours"
 private const val TAG = "ExpoWidgetsModule"
 private const val NOTIFICATION_PUBLISHER_CLASS =
     "dev.nedaa.android.widgets.notification.PrayerNotificationPublisher"
@@ -180,6 +182,27 @@ class ExpoWidgetsModule : Module() {
             val prefs = ctx.getSharedPreferences(WIDGET_PREFS, Context.MODE_PRIVATE)
             val saved = SettingCommit.save(prefs, KEY_APP_LANGUAGE, enabled)
             // Every widget and the notification shade take their language from this.
+            // Redrawn after a refused save too: a draw during the write may hold the refused value.
+            redrawAll(ctx)
+            return@AsyncFunction saved
+        }
+
+        // The phone's dynamic colours exist from Android 12, so the choice is offered there only.
+        Function("isPhoneColoursSupported") {
+            return@Function Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        }
+
+        Function("isPhoneColoursEnabled") {
+            return@Function context
+                .getSharedPreferences(WIDGET_PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_PHONE_COLOURS, false)
+        }
+
+        AsyncFunction("setPhoneColoursEnabled") { enabled: Boolean ->
+            val ctx = context
+            val prefs = ctx.getSharedPreferences(WIDGET_PREFS, Context.MODE_PRIVATE)
+            val saved = SettingCommit.save(prefs, KEY_PHONE_COLOURS, enabled)
+            // Every widget kind takes its colours from this.
             // Redrawn after a refused save too: a draw during the write may hold the refused value.
             redrawAll(ctx)
             return@AsyncFunction saved

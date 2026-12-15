@@ -46,6 +46,7 @@ import {
   CalendarRange,
   Timer,
   Globe,
+  Palette,
 } from "lucide-react-native";
 
 // Widget module
@@ -60,6 +61,9 @@ import {
   setShowTimerEnabled,
   isAppLanguageEnabled,
   setAppLanguageEnabled,
+  isPhoneColoursSupported,
+  isPhoneColoursEnabled,
+  setPhoneColoursEnabled,
   type WidgetType,
 } from "expo-widgets";
 import { PlatformType } from "@/enums/app";
@@ -316,13 +320,18 @@ const WidgetSettings = () => {
   // Android-only settings: the screen reads them back on focus.
   const showTimer = useNativeSettingSwitch(true, isShowTimerEnabled, setShowTimerEnabled);
   const appLanguage = useNativeSettingSwitch(false, isAppLanguageEnabled, setAppLanguageEnabled);
+  const phoneColours = useNativeSettingSwitch(false, isPhoneColoursEnabled, setPhoneColoursEnabled);
+  // The phone's dynamic colours exist from Android 12, so older phones keep the sky with no row.
+  const canUsePhoneColours = isPhoneColoursSupported();
   const { refresh: refreshShowTimer } = showTimer;
   const { refresh: refreshAppLanguage } = appLanguage;
+  const { refresh: refreshPhoneColours } = phoneColours;
   const refreshNativeSwitches = useCallback(() => {
     if (Platform.OS !== PlatformType.ANDROID) return;
     refreshShowTimer();
     refreshAppLanguage();
-  }, [refreshShowTimer, refreshAppLanguage]);
+    refreshPhoneColours();
+  }, [refreshShowTimer, refreshAppLanguage, refreshPhoneColours]);
 
   useFocusEffect(refreshNativeSwitches);
 
@@ -466,6 +475,18 @@ const WidgetSettings = () => {
                 accessibilityLabel={t("a11y.settings.widgets.persistentNotification")}
                 enabled={persistentNotificationEnabled}
                 onValueChange={handlePersistentNotification}
+              />
+            )}
+
+            {/* Widget look: the sky or the phone's colours (Android 12 and later) */}
+            {Platform.OS === PlatformType.ANDROID && canUsePhoneColours && (
+              <WidgetSwitchCard
+                icon={Palette}
+                title={t("settings.widgets.phoneColours")}
+                description={t("settings.widgets.phoneColoursDesc")}
+                accessibilityLabel={t("settings.widgets.phoneColours")}
+                enabled={phoneColours.enabled}
+                onValueChange={phoneColours.onValueChange}
               />
             )}
 
