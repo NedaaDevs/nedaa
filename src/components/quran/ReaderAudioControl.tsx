@@ -45,9 +45,10 @@ const rowGrowth = (sizes: (typeof ROW_SIZES)[keyof typeof ROW_SIZES]) => {
   return { x: touchGrowth(Math.min(...drawn)), y: touchGrowth(Math.max(...drawn)) };
 };
 
-// The card's top padding and its gap above the row, at each scale.
+// The card's top padding and its gap above the row, at each scale: room for
+// the reciter's 44 pt box.
 const CARD_SPACE = {
-  regular: { top: "$1.5", gap: "$0.5" },
+  regular: { top: "$2.5", gap: "$2" },
   larger: { top: "$2", gap: "$1.5" },
 } as const;
 
