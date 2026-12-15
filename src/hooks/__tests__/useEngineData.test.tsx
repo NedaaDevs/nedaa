@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react-native";
 
 import { DownloadStatus } from "@/enums/quran";
-import { useEngineData } from "@/hooks/useEngineData";
+import { ENGINE_CHECK_WAIT_MS, useEngineData } from "@/hooks/useEngineData";
 import { EngineData } from "@/services/quran-engine/engineData";
 import { EngineUpdate } from "@/services/quran-engine/engineDataPlan";
 import {
@@ -14,6 +14,8 @@ import { mockEngineHarness } from "@/test-helpers/engineIoMemory";
 
 // One shared phone: a memory file system, and a network the test moves.
 const mockPhone = mockEngineHarness();
+// A status check a test answers itself, in place of the phone's.
+let mockStatus: (() => Promise<unknown>) | null = null;
 
 jest.mock("@/utils/appLogger", () => ({
   AppLogger: { create: () => ({ d: jest.fn(), i: jest.fn(), w: jest.fn(), e: jest.fn() }) },
@@ -29,6 +31,7 @@ jest.mock("@/services/quran-engine/engineData", () => {
     {},
     {
       get: (_target, key) => {
+        if (key === "status" && mockStatus) return mockStatus;
         const service = mockPhone.service(actual.createEngineData);
         const value = (service as unknown as Record<string | symbol, unknown>)[key];
         return typeof value === "function" ? (value as () => unknown).bind(service) : value;
@@ -54,6 +57,7 @@ const mountTwo = async () => {
 
 beforeEach(() => {
   mockPhone.reset();
+  mockStatus = null;
   captureAppState();
   setAppState("active");
 });
@@ -64,6 +68,39 @@ afterEach(() => {
 });
 
 describe("useEngineData", () => {
+  it("is settled once the install check answers", async () => {
+    let answer: () => void = () => {};
+    mockStatus = () => new Promise<void>((resolve) => (answer = resolve));
+    const reader = await renderHook(() => useEngineData());
+    expect(reader.result.current.settled).toBe(false);
+    await act(async () => answer());
+    expect(reader.result.current.settled).toBe(true);
+  });
+
+  // Neither starts a download: only a check that answered does.
+  it("is settled by a failed install check, and starts nothing", async () => {
+    mockStatus = () => Promise.reject(new Error("no disk"));
+    const reader = await renderHook(() => useEngineData());
+    await settle();
+    expect(reader.result.current.settled).toBe(true);
+    expect(mockPhone.calls().download).toBe(0);
+  });
+
+  it("is settled after a wait when the install check never answers", async () => {
+    jest.useFakeTimers();
+    try {
+      mockStatus = () => new Promise(() => {});
+      const reader = await renderHook(() => useEngineData());
+      await act(() => jest.advanceTimersByTime(ENGINE_CHECK_WAIT_MS - 1));
+      expect(reader.result.current.settled).toBe(false);
+      await act(() => jest.advanceTimersByTime(1));
+      expect(reader.result.current.settled).toBe(true);
+      expect(mockPhone.calls().download).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("starts by itself on Wi-Fi", async () => {
     await mountTwo();
     expect(mockPhone.calls().download).toBe(1);
