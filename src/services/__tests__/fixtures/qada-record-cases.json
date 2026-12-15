@@ -1,0 +1,320 @@
+{
+  "about": "Recording one made-up Qada day and undoing it. JS (QadaDB), the iOS widget (Swift) and the Android widget (Kotlin) each run every case. A row is [id, count, type, status]; rows are listed by id. record: the oldest open batch loses a day. undo: the day recorded last in the case goes back to its batch, while it is still the newest day.",
+  "cases": [
+    {
+      "name": "a day comes off a batch of three, and Undo puts it back",
+      "fasts": [3, 0],
+      "rows": [[1, 3, "added", "pending", "2026-01-01T00:00:00.000Z"]],
+      "steps": [
+        {
+          "do": "record",
+          "result": "recorded",
+          "fasts": [2, 1],
+          "rows": [
+            [1, 2, "added", "pending"],
+            [2, 1, "completed", "completed"]
+          ]
+        },
+        { "do": "undo", "result": "undone", "fasts": [3, 0], "rows": [[1, 3, "added", "pending"]] }
+      ]
+    },
+    {
+      "name": "the last day closes the batch, and Undo opens it again",
+      "fasts": [1, 4],
+      "rows": [[1, 1, "added", "pending", "2026-01-01T00:00:00.000Z"]],
+      "steps": [
+        {
+          "do": "record",
+          "result": "recorded",
+          "fasts": [0, 5],
+          "rows": [
+            [1, 1, "added", "completed"],
+            [2, 1, "completed", "completed"]
+          ]
+        },
+        { "do": "undo", "result": "undone", "fasts": [1, 4], "rows": [[1, 1, "added", "pending"]] }
+      ]
+    },
+    {
+      "name": "Undo returns the day to the batch it came off, not the next open one",
+      "fasts": [6, 0],
+      "rows": [
+        [1, 1, "added", "pending", "2026-01-01T00:00:00.000Z"],
+        [2, 5, "added", "pending", "2026-02-01T00:00:00.000Z"]
+      ],
+      "steps": [
+        {
+          "do": "record",
+          "result": "recorded",
+          "fasts": [5, 1],
+          "rows": [
+            [1, 1, "added", "completed"],
+            [2, 5, "added", "pending"],
+            [3, 1, "completed", "completed"]
+          ]
+        },
+        {
+          "do": "undo",
+          "result": "undone",
+          "fasts": [6, 0],
+          "rows": [
+            [1, 1, "added", "pending"],
+            [2, 5, "added", "pending"]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "the batch added first is used, whatever its id",
+      "fasts": [5, 0],
+      "rows": [
+        [1, 2, "added", "pending", "2026-03-01T00:00:00.000Z"],
+        [2, 3, "added", "pending", "2026-02-01T00:00:00.000Z"]
+      ],
+      "steps": [
+        {
+          "do": "record",
+          "result": "recorded",
+          "fasts": [4, 1],
+          "rows": [
+            [1, 2, "added", "pending"],
+            [2, 2, "added", "pending"],
+            [3, 1, "completed", "completed"]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "batches added in the same instant go by id",
+      "fasts": [5, 0],
+      "rows": [
+        [4, 2, "added", "pending", "2026-02-01T00:00:00.000Z"],
+        [7, 3, "added", "pending", "2026-02-01T00:00:00.000Z"]
+      ],
+      "steps": [
+        {
+          "do": "record",
+          "result": "recorded",
+          "fasts": [4, 1],
+          "rows": [
+            [4, 1, "added", "pending"],
+            [7, 3, "added", "pending"],
+            [8, 1, "completed", "completed"]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "deleted, finished and ledger rows are never a day's batch",
+      "fasts": [2, 1],
+      "rows": [
+        [1, 4, "added", "deleted", "2025-01-01T00:00:00.000Z"],
+        [2, 1, "added", "completed", "2025-02-01T00:00:00.000Z"],
+        [3, 1, "completed", "completed", "2025-03-01T00:00:00.000Z"],
+        [4, 2, "added", "pending", "2026-01-01T00:00:00.000Z"]
+      ],
+      "steps": [
+        {
+          "do": "record",
+          "result": "recorded",
+          "fasts": [1, 2],
+          "rows": [
+            [1, 4, "added", "deleted"],
+            [2, 1, "added", "completed"],
+            [3, 1, "completed", "completed"],
+            [4, 1, "added", "pending"],
+            [5, 1, "completed", "completed"]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "nothing is recorded when no batch is open",
+      "fasts": [0, 2],
+      "rows": [[1, 2, "added", "completed", "2026-01-01T00:00:00.000Z"]],
+      "steps": [
+        {
+          "do": "record",
+          "result": "none",
+          "fasts": [0, 2],
+          "rows": [[1, 2, "added", "completed"]]
+        }
+      ]
+    },
+    {
+      "name": "an open batch with no days left records nothing",
+      "fasts": [3, 0],
+      "rows": [
+        [1, 0, "added", "pending", "2026-01-01T00:00:00.000Z"],
+        [2, 3, "added", "pending", "2026-02-01T00:00:00.000Z"]
+      ],
+      "steps": [
+        {
+          "do": "record",
+          "result": "none",
+          "fasts": [3, 0],
+          "rows": [
+            [1, 0, "added", "pending"],
+            [2, 3, "added", "pending"]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "nothing is recorded without the totals row",
+      "fasts": null,
+      "rows": [[1, 2, "added", "pending", "2026-01-01T00:00:00.000Z"]],
+      "steps": [
+        { "do": "record", "result": "none", "fasts": null, "rows": [[1, 2, "added", "pending"]] }
+      ]
+    },
+    {
+      "name": "Undo does nothing once a newer day is recorded",
+      "fasts": [3, 0],
+      "rows": [[1, 3, "added", "pending", "2026-01-01T00:00:00.000Z"]],
+      "steps": [
+        {
+          "do": "record",
+          "result": "recorded",
+          "fasts": [2, 1],
+          "rows": [
+            [1, 2, "added", "pending"],
+            [2, 1, "completed", "completed"]
+          ]
+        },
+        {
+          "do": "recordElsewhere",
+          "result": "recorded",
+          "fasts": [1, 2],
+          "rows": [
+            [1, 1, "added", "pending"],
+            [2, 1, "completed", "completed"],
+            [3, 1, "completed", "completed"]
+          ]
+        },
+        {
+          "do": "undo",
+          "result": "stale",
+          "fasts": [1, 2],
+          "rows": [
+            [1, 1, "added", "pending"],
+            [2, 1, "completed", "completed"],
+            [3, 1, "completed", "completed"]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Undo does nothing once the day is unrecorded elsewhere",
+      "fasts": [3, 0],
+      "rows": [[1, 3, "added", "pending", "2026-01-01T00:00:00.000Z"]],
+      "steps": [
+        {
+          "do": "record",
+          "result": "recorded",
+          "fasts": [2, 1],
+          "rows": [
+            [1, 2, "added", "pending"],
+            [2, 1, "completed", "completed"]
+          ]
+        },
+        {
+          "do": "undoElsewhere",
+          "result": "undone",
+          "fasts": [3, 0],
+          "rows": [[1, 3, "added", "pending"]]
+        },
+        { "do": "undo", "result": "stale", "fasts": [3, 0], "rows": [[1, 3, "added", "pending"]] }
+      ]
+    },
+    {
+      "name": "the day goes to the oldest open batch when its own batch was deleted",
+      "fasts": [4, 0],
+      "rows": [
+        [1, 2, "added", "pending", "2026-01-01T00:00:00.000Z"],
+        [2, 2, "added", "pending", "2026-02-01T00:00:00.000Z"]
+      ],
+      "steps": [
+        {
+          "do": "record",
+          "result": "recorded",
+          "fasts": [3, 1],
+          "rows": [
+            [1, 1, "added", "pending"],
+            [2, 2, "added", "pending"],
+            [3, 1, "completed", "completed"]
+          ]
+        },
+        {
+          "do": "deleteBatch",
+          "id": 1,
+          "result": "deleted",
+          "fasts": [2, 1],
+          "rows": [
+            [1, 1, "added", "deleted"],
+            [2, 2, "added", "pending"],
+            [3, 1, "completed", "completed"]
+          ]
+        },
+        {
+          "do": "undo",
+          "result": "undone",
+          "fasts": [3, 0],
+          "rows": [
+            [1, 1, "added", "deleted"],
+            [2, 3, "added", "pending"]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "the day reopens the batch finished last when none is open",
+      "fasts": [2, 3],
+      "rows": [
+        [1, 2, "added", "pending", "2026-01-01T00:00:00.000Z"],
+        [2, 3, "added", "completed", "2025-06-01T00:00:00.000Z"]
+      ],
+      "steps": [
+        {
+          "do": "record",
+          "result": "recorded",
+          "fasts": [1, 4],
+          "rows": [
+            [1, 1, "added", "pending"],
+            [2, 3, "added", "completed"],
+            [3, 1, "completed", "completed"]
+          ]
+        },
+        {
+          "do": "deleteBatch",
+          "id": 1,
+          "result": "deleted",
+          "fasts": [0, 4],
+          "rows": [
+            [1, 1, "added", "deleted"],
+            [2, 3, "added", "completed"],
+            [3, 1, "completed", "completed"]
+          ]
+        },
+        {
+          "do": "undo",
+          "result": "undone",
+          "fasts": [1, 3],
+          "rows": [
+            [1, 1, "added", "deleted"],
+            [2, 1, "added", "pending"]
+          ]
+        }
+      ]
+    }
+  ],
+  "undoWindow": {
+    "minutes": 10,
+    "cases": [
+      { "afterSeconds": 0, "offered": true },
+      { "afterSeconds": 599, "offered": true },
+      { "afterSeconds": 600, "offered": false },
+      { "afterSeconds": -60, "offered": false }
+    ]
+  }
+}

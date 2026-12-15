@@ -165,6 +165,9 @@ enum WidgetType {
     static let rowLabel = font(13.5, .medium, relativeTo: .footnote)
     static let rowTime = font(13.5, .semibold, relativeTo: .footnote).monospacedDigit()
     static let noticeTitle = font(15, .semibold, relativeTo: .subheadline)
+    /// A widget button's action, and the quiet status beside it.
+    static let control = font(14, .semibold, relativeTo: .subheadline)
+    static let controlStatus = font(14, .medium, relativeTo: .subheadline)
     static let noticeBody = font(12.5, .medium, relativeTo: .caption)
 }
 
