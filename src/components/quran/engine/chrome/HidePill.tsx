@@ -126,7 +126,9 @@ const HidePill = ({
           testID={HIDE_PILL_PART.ROW}
           entering={entering}
           exiting={exiting}
-          pointerEvents={armed ? "box-none" : "none"}
+          // While guarded the row takes a touch itself, so it never reaches
+          // the page beneath, where a tap shows a word.
+          pointerEvents={armed ? "box-none" : "box-only"}
           style={[styles.row, { top: place.touchTop, height: place.touchHeight }]}>
           <VStack flex={1} paddingHorizontal="$screen" pointerEvents="box-none">
             <VStack flex={1} pointerEvents="box-none">

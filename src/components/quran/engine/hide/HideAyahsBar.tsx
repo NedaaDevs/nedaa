@@ -7,6 +7,7 @@ import ReaderIcon from "@/components/quran/ReaderIcon";
 import { Button } from "@/components/ui/button";
 import { DISABLED_OPACITY } from "@/components/ui/button/intents";
 import { HStack } from "@/components/ui/hstack";
+import { resolveIconSize } from "@/components/ui/icon/sizing";
 import { spaceValue } from "@/components/ui/media";
 import { Pressable } from "@/components/ui/pressable";
 import { Text } from "@/components/ui/text";
@@ -14,7 +15,7 @@ import { useThemeColor } from "@/components/ui/theme-color";
 
 export const HIDE_AYAHS_BAR = "hide-ayahs-bar";
 
-const ICON_SIZE = 16;
+const ICON_SIZE = resolveIconSize("sm");
 
 type StepProps = {
   label: string;

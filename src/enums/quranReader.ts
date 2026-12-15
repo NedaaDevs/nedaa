@@ -1,4 +1,4 @@
-import type { DivisionKind, OrnamentKind } from "@quran.ws/qvp-react-native";
+import type { DivisionKind, MaskMode, OrnamentKind } from "@quran.ws/qvp-react-native";
 
 // Which reader the Quran tab shows.
 export const ReaderSurface = {
@@ -154,3 +154,21 @@ export type ReaderSurahDownload = (typeof ReaderSurahDownload)[keyof typeof Read
 export const PAGE_INK = { INK: "ink", SCROLLS: "scrolls" } as const;
 // eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
 export type PAGE_INK = (typeof PAGE_INK)[keyof typeof PAGE_INK];
+
+/** Where the Hide ayahs row sits: in the band under the ink, in the bottom
+ *  inset, or in the strip kept free under a page that scrolls. */
+export const HidePillZone = { BAND: "band", INSET: "inset", STRIP: "strip" } as const;
+export type HidePillZoneType = (typeof HidePillZone)[keyof typeof HidePillZone];
+
+/** The steps Hide ayahs takes, as its reducer reads them. */
+export const HIDE_ACTION = {
+  START: "start",
+  NEXT_WORD: "nextWord",
+  NEXT_AYAH: "nextAyah",
+  SHOW_ALL: "showAll",
+} as const;
+// eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
+export type HIDE_ACTION = (typeof HIDE_ACTION)[keyof typeof HIDE_ACTION];
+
+/** How the engine draws a hidden word: a bar over it. */
+export const HIDE_MASK_MODE = "block" as const satisfies MaskMode;

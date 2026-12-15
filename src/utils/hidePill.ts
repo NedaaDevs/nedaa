@@ -1,11 +1,8 @@
+import { HidePillZone, type HidePillZoneType } from "@/enums/quranReader";
+
 /** The Hide ayahs pill: drawn height, least height, gap above it, and the
  *  home indicator's bar with the space under it. Points. */
 export const HIDE_PILL = { HEIGHT: 36, MIN_HEIGHT: 28, GAP: 4, INDICATOR: 13 } as const;
-
-/** Where the row sits: in the band under the ink, in the bottom inset, or in
- *  the strip kept free under a page that scrolls. */
-export const HidePillZone = { BAND: "band", INSET: "inset", STRIP: "strip" } as const;
-export type HidePillZoneType = (typeof HidePillZone)[keyof typeof HidePillZone];
 
 export type HidePillPlace = {
   zone: HidePillZoneType;

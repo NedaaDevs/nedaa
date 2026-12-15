@@ -3,12 +3,13 @@ import { AccessibilityInfo, StyleSheet, Text } from "react-native";
 
 import config from "../../../../../tamagui.config";
 
-import { SIMPLE_TRAY_ORDER } from "@/components/quran/engine/chrome/Tray";
+import SimpleChrome from "@/components/quran/engine/chrome/SimpleChrome";
+import { TRAY_ORDER, TRAY_PART } from "@/components/quran/engine/chrome/Tray";
 import ViewChooser, { VIEW_TILE } from "@/components/quran/engine/ViewChooser";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import { MushafVersion, QuranTheme, type QuranThemeType } from "@/enums/quran";
 import { AppMode, TextSize } from "@/enums/app";
-import { ReaderView } from "@/enums/quranReader";
+import { ReaderView, TrayItem } from "@/enums/quranReader";
 import { useReaderView } from "@/hooks/useReaderView";
 import { useScreenReader } from "@/hooks/useScreenReader";
 import i18n from "@/localization/i18n";
@@ -84,8 +85,24 @@ describe("ViewChooser", () => {
     await openReader();
     // The drawing is hidden from screen readers; the query looks past that.
     const tiles = screen.getAllByTestId(VIEW_TILE.SIMPLE, { includeHiddenElements: true });
-    expect(tiles).toHaveLength(SIMPLE_TRAY_ORDER.length);
-    expect(SIMPLE_TRAY_ORDER).toHaveLength(3);
+
+    // Simple itself, offered every tray action, Hide ayahs too.
+    const tray = Object.fromEntries(TRAY_ORDER.map((item) => [item, jest.fn()]));
+    await renderWithTheme(
+      <SimpleChrome
+        page={1}
+        quranTheme={QuranTheme.SEPIA}
+        onGoTo={jest.fn()}
+        actions={{ onBack: jest.fn(), tray }}>
+        {() => null}
+      </SimpleChrome>
+    );
+    const buttons = TRAY_ORDER.filter((item) =>
+      screen.queryByTestId(`${TRAY_PART.ACTIONS}-${item}`)
+    );
+
+    expect(buttons).toHaveLength(tiles.length);
+    expect(buttons).not.toContain(TrayItem.HIDE);
   });
 
   it("stays shut once a view is chosen", async () => {

@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 
 import EnginePage from "@/components/quran/engine/EnginePage";
 import {
@@ -10,7 +10,7 @@ import {
 import { HideAyahsContext, type HideAyahs } from "@/components/quran/engine/hide/useHideAyahs";
 import { pageTapId } from "@/components/quran/engine/usePageTap";
 import { MushafVersion } from "@/enums/quran";
-import { EngineScheme, PAGE_INK, PageSide, PageTone } from "@/enums/quranReader";
+import { EngineScheme, HIDE_MASK_MODE, PAGE_INK, PageSide, PageTone } from "@/enums/quranReader";
 import { tapPagePart, touchTap } from "@/test-helpers/pageTap";
 import { longPressPage } from "@/test-helpers/ayahPress";
 import { DECORATION, engineHit, qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
@@ -114,18 +114,26 @@ describe("EnginePage with Hide ayahs", () => {
   it("draws a bar over each word from the first hidden one, in a grey of the ink", async () => {
     const hide = hideWith({ cursor: { surah: 2, ayah: 300, word: 2 } });
     await renderPage(hide);
-    await waitFor(() => expect(mask()).toEqual({ from: 1, mode: "block", blockColor: bar }));
+    await waitFor(() => expect(mask()).toEqual({ from: 1, mode: HIDE_MASK_MODE, blockColor: bar }));
     expect(hide.setWords).toHaveBeenCalledWith(PAGE, PAGE_WORDS);
   });
 
-  it("reports a page whose words cannot be read as empty, so the steps go on", async () => {
+  it("covers the page while its words are still being read", async () => {
+    qvpApi.words.mockReturnValue(new Promise(() => {}));
+    await renderPage(hideWith({ cursor: { surah: 2, ayah: 300, word: 2 } }));
+
+    await waitFor(() => expect(qvpApi.words).toHaveBeenCalled());
+    expect(mask()).toEqual({ from: 0, mode: HIDE_MASK_MODE, blockColor: bar });
+  });
+
+  it("reports a page whose words cannot be read as empty, and keeps it covered", async () => {
     const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
     qvpApi.words.mockRejectedValue(new Error("no words"));
     const hide = hideWith({ cursor: { surah: 2, ayah: 300, word: 2 } });
     await renderPage(hide);
 
     await waitFor(() => expect(hide.setWords).toHaveBeenCalledWith(PAGE, []));
-    expect(mask()).toBeNull();
+    expect(mask()).toEqual({ from: 0, mode: HIDE_MASK_MODE, blockColor: bar });
     expect(warn).toHaveBeenCalledWith(expect.anything(), expect.stringContaining(`page ${PAGE}`));
     warn.mockRestore();
   });
@@ -173,13 +181,18 @@ describe("EnginePage with Hide ayahs", () => {
     const WHOLE = { surah: 2, ayah: 301, word: 1 };
     const pressWith = async (cursor: typeof HALF, hit: Parameters<typeof engineHit>[0]) => {
       const renderPress = jest.fn((_press: unknown) => null);
-      await renderPage(hideWith({ cursor }), jest.fn(), renderPress);
-      await waitFor(() => expect(mask()).not.toBeNull());
+      const hide = hideWith({ cursor });
+      await renderPage(hide, jest.fn(), renderPress);
+      await waitFor(() => expect(hide.setWords).toHaveBeenCalled());
       qvpApi.hitTestView.mockResolvedValue(engineHit(hit));
       await longPressPage(PAGE);
       return renderPress.mock.calls.at(-1)?.[0] ?? null;
     };
-    const onWord = (word: number, wordKey: string) => ({ word, wordKey, ayahKey: "2:300" });
+    const onWord = (word: number, wordKey: string, ayahKey = "2:300") => ({
+      word,
+      wordKey,
+      ayahKey,
+    });
     // An end mark names its ayah only through the decoration it lands on.
     const onMark = () => {
       qvpApi.decorations.mockResolvedValue([
@@ -187,6 +200,8 @@ describe("EnginePage with Hide ayahs", () => {
       ]);
       return { word: -1, wordKey: null, ayahKey: null, decoration: 9, isExact: false };
     };
+    // 2:301's one word here shows; the cursor waits on the word after it.
+    const PAST_LAST = { surah: 2, ayah: 301, word: 2 };
 
     it("opens nothing on a hidden word, so the sheet never shows it", async () => {
       expect(await pressWith(HALF, onWord(1, "2:300:2"))).toBeNull();
@@ -203,6 +218,20 @@ describe("EnginePage with Hide ayahs", () => {
     it("opens an ayah once all of it shows, from a word or its end mark", async () => {
       expect(await pressWith(WHOLE, onWord(0, "2:300:1"))).toMatchObject({ surah: 2, ayah: 300 });
       expect(await pressWith(WHOLE, onMark())).toMatchObject({ surah: 2, ayah: 300 });
+    });
+
+    it("opens the page's last ayah once its last word shows", async () => {
+      qvpApi.decorations.mockResolvedValue([
+        { index: 9, decoration: DECORATION.AYAH_MARK, surah: 2, ayah: 301 },
+      ]);
+      expect(await pressWith(PAST_LAST, onWord(2, "2:301:1", "2:301"))).toMatchObject({
+        surah: 2,
+        ayah: 301,
+      });
+    });
+
+    it("keeps an ayah that runs on to the next page shut while its rest hides", async () => {
+      expect(await pressWith(PAST_LAST, onWord(2, "2:301:1", "2:301"))).toBeNull();
     });
   });
 
@@ -240,6 +269,26 @@ describe("EnginePage with Hide ayahs", () => {
     await act(async () => place({ x: 0, y: mockPageTop, width: 430, height: 766 }));
     expect(report).toHaveBeenLastCalledWith(PAGE, null);
     expect(report).not.toHaveBeenCalledWith(PAGE, expect.objectContaining({ kind: PAGE_INK.INK }));
+  });
+
+  it("keeps a newer finding of no ink over an older measure that lands after it", async () => {
+    const report = jest.fn();
+    qvpApi.lines.mockResolvedValue([{ isHeader: false, nWords: 1, firstWord: 0 }]);
+    qvpApi.wordBoundsView.mockResolvedValue({ x0: 0, y0: 560, x1: 10, y1: 600 });
+    let place = (_box: { x: number; y: number; width: number; height: number }) => {};
+    mockMeasure.mockImplementationOnce(() => new Promise((resolve) => (place = resolve)));
+    await renderPage(hideWith(null), jest.fn(), undefined, report);
+    await waitFor(() => expect(mockMeasure).toHaveBeenCalled());
+
+    // A new size reads the page again, and finds no line with ink.
+    qvpApi.lines.mockResolvedValue([]);
+    await fireEvent(screen.getByTestId("qvp-page-view"), "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width: 430, height: 700 } },
+    });
+    await waitFor(() => expect(report).toHaveBeenLastCalledWith(PAGE, null));
+    await act(async () => place({ x: 0, y: mockPageTop, width: 430, height: 766 }));
+
+    expect(report).toHaveBeenLastCalledWith(PAGE, null);
   });
 
   it("reports a page that scrolls, not its ink", async () => {

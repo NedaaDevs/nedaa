@@ -71,7 +71,7 @@ const layoutOf = (frame: { width: number; height: number }) =>
   resolveReaderLayout({ ...frame, spreadPreference: SpreadPreference.AUTO });
 
 const HIDING: HideAyahs = {
-  state: { ayahs: [], words: 0 } as never,
+  state: { cursor: { surah: 1, ayah: 1, word: 1 } },
   hiding: true,
   shownHere: false,
   said: null,

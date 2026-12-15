@@ -16,7 +16,8 @@ export const qvpApi = {
   decorations: jest.fn(async (): Promise<unknown[]> => []),
   hitTestView: jest.fn(async (_x: number, _y: number, _opts?: unknown): Promise<unknown> => null),
   wordForm: jest.fn(async (_word: number, _form?: string) => ""),
-  words: jest.fn(async (): Promise<unknown[]> => []),
+  // Called with the page the view shows, as layoutLineSpacingToFill is.
+  words: jest.fn(async (_page?: number): Promise<unknown[]> => []),
   // The letter layer the engine took; false is a refused or absent layer.
   hasLetters: jest.fn(async () => true),
   attachLetters: jest.fn(async (_uri: string) => true),
@@ -56,6 +57,7 @@ const MockPageView = (props: MockViewProps, ref: ForwardedRef<unknown>) => {
       tag: () => 1,
       ...qvpApi,
       layoutLineSpacingToFill: () => qvpApi.layoutLineSpacingToFill(pageOf(pageUri)),
+      words: () => qvpApi.words(pageOf(pageUri)),
     }),
     [pageUri]
   );

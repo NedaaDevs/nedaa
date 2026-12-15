@@ -2,10 +2,10 @@ import { createContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { MessageToast } from "@/components/feedback/MessageToast";
+import { HIDE_ACTION } from "@/enums/quranReader";
 import { useHideAyahsHintStore } from "@/stores/hideAyahsHint";
 import {
   firstHidden,
-  HIDE_ACTION,
   hiddenInView,
   hideReducer,
   type HideAction,
@@ -20,8 +20,9 @@ export type HideAyahs = {
   hiding: boolean;
   // Every word on the pages in view shows, though hiding goes on past them.
   shownHere: boolean;
-  // What the last step showed, by number, for a screen reader; never the text.
-  said: string | null;
+  // What the last step showed, by number, for a screen reader; never the
+  // text. The count goes up with each line, so a line said again is new.
+  said: { text: string; count: number } | null;
   start: (from: AyahRef) => void;
   nextWord: () => void;
   nextAyah: () => void;
@@ -53,7 +54,9 @@ export const useHideAyahs = (shown: readonly number[], allowed = true): HideAyah
     return true;
   };
   const [words, setWordMap] = useState<ReadonlyMap<number, readonly PageWord[]>>(new Map());
-  const [said, setSaid] = useState<string | null>(null);
+  const [said, setSaid] = useState<HideAyahs["said"]>(null);
+  const saidCount = useRef(0);
+  const say = (text: string) => setSaid({ text, count: ++saidCount.current });
   // Leaving Full's pages ends the hiding, so it does not return with them.
   useEffect(() => {
     if (!allowed) return;
@@ -84,10 +87,10 @@ export const useHideAyahs = (shown: readonly number[], allowed = true): HideAyah
     if (!showing || !apply({ type, words: inView })) return;
     const next = latest.current;
     const ayah = formatNumberToLocale(String(showing.ayah));
-    if (!hiddenInView(next, inView)) setSaid(t("a11y.quran.hideAllShownHere"));
-    else if (type === HIDE_ACTION.NEXT_AYAH) setSaid(t("a11y.quran.hideAyahShown", { ayah }));
+    if (!hiddenInView(next, inView)) say(t("a11y.quran.hideAllShownHere"));
+    else if (type === HIDE_ACTION.NEXT_AYAH) say(t("a11y.quran.hideAyahShown", { ayah }));
     else
-      setSaid(
+      say(
         t("a11y.quran.hideWordShown", { ayah, word: formatNumberToLocale(String(showing.word)) })
       );
   };

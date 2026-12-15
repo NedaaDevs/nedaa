@@ -25,7 +25,13 @@ import {
   ReaderViewMode,
   type QuranThemeType,
 } from "@/enums/quran";
-import { EnginePageSize, PageTone, ReaderView, RecitedPlace } from "@/enums/quranReader";
+import {
+  EnginePageSize,
+  HIDE_MASK_MODE,
+  PageTone,
+  ReaderView,
+  RecitedPlace,
+} from "@/enums/quranReader";
 import { NIGHT_PAPER } from "@/utils/engineTheme";
 import { formatNumberToLocale } from "@/utils/number";
 import { localizedSurahName } from "@/utils/surahName";
@@ -788,7 +794,7 @@ describe("EngineReader", () => {
     it("hides from the first ayah in view, with its bar in the slider's place", async () => {
       await startHiding();
 
-      await waitFor(() => expect(mask()).toMatchObject({ from: 0, mode: "block" }));
+      await waitFor(() => expect(mask()).toMatchObject({ from: 0, mode: HIDE_MASK_MODE }));
       expect(barsShown()).toBe(true);
       expect(screen.getByTestId(HIDE_AYAHS_BAR)).toBeOnTheScreen();
       expect(screen.queryByTestId(TRAY_PART.SLIDER)).toBeNull();
@@ -830,6 +836,39 @@ describe("EngineReader", () => {
       expect(step("quran.hideAyahs.nextWord")).toBeDisabled();
       expect(step("quran.hideAyahs.nextAyah")).toBeDisabled();
       expect(announce).toHaveBeenCalledWith(i18n.t("a11y.quran.hideAllShownHere"));
+    });
+
+    it("says so again when the next page shows whole too", async () => {
+      // A spy made earlier in the file may hold their lines.
+      const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockClear();
+      const allShown = i18n.t("a11y.quran.hideAllShownHere");
+      const nextAyah = () =>
+        screen.getByRole("button", { name: i18n.t("quran.hideAyahs.nextAyah") });
+      const first = getEnginePageIndex().firstAyahOn(7);
+      const next = getEnginePageIndex().firstAyahOn(8);
+      if (!first || !next) throw new Error("The fixture prints no ayah on page 7 or 8");
+      // Page 8, mounted beside 7, reads its own words as the hiding begins.
+      qvpApi.words.mockImplementation(async (page) =>
+        page === 8
+          ? [{ index: 0, ...next, word: 1 }]
+          : [
+              { index: 0, ...first, word: 1 },
+              { index: 1, ...first, word: 2 },
+            ]
+      );
+      await openChrome();
+      await tapPage();
+      await userEvent.press(screen.getByRole("button", { name: hideName() }));
+      await waitFor(() => expect(mask()).not.toBeNull());
+      await userEvent.press(nextAyah());
+
+      const stored = storedPageFor(getEnginePageIndex(), 8, MushafVersion.V4);
+      await screen.rerender(chromeReaderAt(stored, MushafVersion.V4));
+      await waitFor(() => expect(mask()).not.toBeNull());
+      await userEvent.press(nextAyah());
+
+      expect(mask()).toBeNull();
+      expect(announce.mock.calls.filter(([line]) => line === allShown)).toHaveLength(2);
     });
 
     it("ends on a switch to the Simple view, and is off back in Full", async () => {

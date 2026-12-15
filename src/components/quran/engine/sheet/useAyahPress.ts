@@ -11,8 +11,7 @@ import { getEnginePageIndex } from "@/services/quran-engine/engineAtlas";
 import { useHighlightStore } from "@/stores/quranHighlights";
 import { pageHighlights } from "@/utils/engineHighlights";
 import { AppLogger } from "@/utils/appLogger";
-import { ayahHidden, type HideState } from "@/utils/hideAyahs";
-import { parseKey } from "@/utils/mushafAddress";
+import { parseKey, type AyahRef } from "@/utils/mushafAddress";
 import { formatNumberToLocale } from "@/utils/number";
 import { localizedSurahName } from "@/utils/surahName";
 
@@ -60,7 +59,7 @@ export const useAyahPress = ({
   quranTheme,
   enabled,
   active = true,
-  hidden = null,
+  hidden,
 }: {
   page: number;
   viewRef: RefObject<QvpPageViewHandle | null>;
@@ -68,8 +67,9 @@ export const useAyahPress = ({
   enabled: boolean;
   // The page in hand; a page turned away drops the press it was asked.
   active?: boolean;
-  // Hide ayahs' state: an ayah with a hidden word opens no sheet.
-  hidden?: HideState;
+  // Whether Hide ayahs still hides a word of the ayah; such an ayah opens
+  // no sheet.
+  hidden?: (ref: AyahRef) => boolean;
 }) => {
   const { t } = useTranslation();
   // Each press is numbered: a sheet's close clears only the press it opened
@@ -103,7 +103,7 @@ export const useAyahPress = ({
         .then((found) => {
           if (!found || asked !== latest.current) return;
           // Its sheet would show the hidden text, so the press opens nothing.
-          if (found.kind === PAGE_PRESS.AYAH && ayahHidden(hiding.current, found)) return;
+          if (found.kind === PAGE_PRESS.AYAH && hiding.current?.(found)) return;
           setPress(found);
         })
         .catch((error: unknown) => log.w("Press", `No hit on page ${page}: ${String(error)}`));
