@@ -41,7 +41,7 @@ const ClassicReaderRow = ({ onClose }: { onClose: () => void }) => {
   const { classic, setClassic } = useClassicReader();
   // Over the edition's pages the switch would read off over Classic pages.
   const standIn = useClassicPagesStandIn();
-  // Read at mount, in sync: no flicker; each opening of the sheet reads anew.
+  // Read once per mount; each opening of the sheet reads anew.
   const [earlier] = useState(startedEarlier);
   if (standIn || !canRunEngine() || (!earlier && !classic)) return null;
   return (

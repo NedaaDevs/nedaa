@@ -101,6 +101,13 @@ describe("ClassicReaderRow", () => {
     expect(row !== null).toBe(offered);
   });
 
+  it("stays in the new reader's sheet while Classic is on, whatever the start", async () => {
+    mockStart.major = 3;
+    useQuranReaderStore.setState({ engineEnabled: false });
+    await renderWithTheme(<ClassicReaderRow onClose={jest.fn()} />);
+    expect(screen.getByRole("switch", { name: new RegExp(label()) })).toBeOnTheScreen();
+  });
+
   it("keeps the way back for someone who started on 3 and reads in Classic", async () => {
     mockStart.major = 3;
     useQuranReaderStore.setState({ engineEnabled: false });
