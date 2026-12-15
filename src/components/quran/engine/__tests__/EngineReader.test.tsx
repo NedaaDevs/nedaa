@@ -10,6 +10,7 @@ import { FULL_CHROME_PART } from "@/components/quran/engine/chrome/FullChrome";
 import type { ReaderListening } from "@/components/quran/engine/chrome/ReaderListeningSection";
 import { SIMPLE_CHROME_PART } from "@/components/quran/engine/chrome/SimpleChrome";
 import { ENGINE_PAGE_SIZE_CHOICE } from "@/components/quran/engine/EnginePageSizeChoice";
+import { ACTIONSHEET_PART } from "@/components/ui/actionsheet";
 import {
   ENGINE_READER_PART,
   ENGINE_TEXT_GESTURE,
@@ -42,6 +43,7 @@ import { tapPagePart } from "@/test-helpers/pageTap";
 import { renderWithTheme, type TestTheme } from "@/test-helpers/theme";
 import config from "../../../../../tamagui.config";
 import {
+  CHROME_HIDE_AFTER_MS,
   DOUBLE_TAP_GAP_MS,
   PAGE_TAP_PART,
   TAP_SETTLE_MS,
@@ -395,6 +397,48 @@ describe("EngineReader", () => {
     expect(await screen.findByText(title)).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: i18n.t("quran.listen.playAyah") })).toBeOnTheScreen();
     expect(barsShown()).toBe(false);
+  });
+
+  it("keeps the bars up under an ayah's sheet, and hides them on the next tap", async () => {
+    await openChrome();
+    // Date stays the test's own: the tap gate reads it.
+    jest.useFakeTimers({ doNotFake: ["Date"] });
+    try {
+      await tapOn(PAGE_TAP_PART.HEAD);
+      expect(barsShown()).toBe(true);
+      qvpApi.hitTestView.mockResolvedValue(engineHit({ isExact: false }));
+      await longPressPage(7);
+      const play = { name: i18n.t("quran.listen.playAyah") };
+      expect(await screen.findByRole("button", play)).toBeOnTheScreen();
+      await act(() => jest.advanceTimersByTime(CHROME_HIDE_AFTER_MS * 3));
+      expect(barsShown()).toBe(true);
+
+      await act(() => fireEvent.press(screen.getByTestId(ACTIONSHEET_PART.SCRIM)));
+      expect(screen.queryByRole("button", play)).toBeNull();
+      // The wait starts again from the close.
+      await act(() => jest.advanceTimersByTime(CHROME_HIDE_AFTER_MS - 1));
+      expect(barsShown()).toBe(true);
+      await tapPage();
+      expect(barsShown()).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("hides the bars a full wait after an ayah's sheet closes", async () => {
+    await openChrome();
+    jest.useFakeTimers({ doNotFake: ["Date"] });
+    try {
+      await tapOn(PAGE_TAP_PART.HEAD);
+      qvpApi.hitTestView.mockResolvedValue(engineHit({ isExact: false }));
+      await longPressPage(7);
+      await screen.findByRole("button", { name: i18n.t("quran.listen.playAyah") });
+      await act(() => fireEvent.press(screen.getByTestId(ACTIONSHEET_PART.SCRIM)));
+      await act(() => jest.advanceTimersByTime(CHROME_HIDE_AFTER_MS));
+      expect(barsShown()).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("offers the way back to the page a slider jump left", async () => {

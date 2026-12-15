@@ -225,7 +225,9 @@ const EngineReaderBody = ({
     locate: follow.locate,
     surah: index ? (recited?.surah ?? firstAyahShown(index, page, spread)?.surah ?? null) : null,
   };
-  const withListen = (actions: ChromeActions): ChromeActions => {
+  // An open ayah sheet holds the bars as the chrome's own sheets do.
+  const forChrome = (screenActions: ChromeActions): ChromeActions => {
+    const actions = { ...screenActions, holdsBars: Boolean(screenActions.holdsBars) || ayahSheet };
     const { player } = actions;
     const withReader = player
       ? { ...actions, player: (host: AudioPlayerHost) => player(host, reader) }
@@ -326,7 +328,7 @@ const EngineReaderBody = ({
         page={page}
         quranTheme={quranTheme}
         onGoTo={readerJump}
-        actions={withListen(actions)}
+        actions={forChrome(actions)}
         notice={notice}>
         {body}
       </SimpleChrome>
@@ -337,7 +339,7 @@ const EngineReaderBody = ({
         quranTheme={quranTheme}
         onTurn={sliderTurn}
         onGoTo={readerJump}
-        actions={withListen(actions)}
+        actions={forChrome(actions)}
         notice={notice}>
         {body}
       </FullChrome>
