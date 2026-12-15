@@ -111,20 +111,23 @@ const rgbaHex = (rgba: string): string => {
 
 describe("similarMarkInkFor", () => {
   it.each(SIMILAR_INKS)("keeps the marker ink on $tone $scheme with tajweed off", (row) => {
-    expect(similarMarkInkFor(row, false)).toBe(row.off);
+    expect(similarMarkInkFor(row, engineThemeFor(row).defaultInk, false)).toBe(row.off);
   });
 
   it.each(SIMILAR_INKS)("takes the body ink on $tone $scheme with tajweed on", (row) => {
-    expect(similarMarkInkFor(row, true)).toBe(row.on);
+    expect(similarMarkInkFor(row, engineThemeFor(row).defaultInk, true)).toBe(row.on);
   });
 
   it.each(LOOKS)("stands at mark contrast on $tone $scheme with tajweed on", (look) => {
-    const ratio = contrast(similarMarkInkFor(look, true), engineThemeFor(look).paperColor);
+    const ratio = contrast(
+      similarMarkInkFor(look, engineThemeFor(look).defaultInk, true),
+      engineThemeFor(look).paperColor
+    );
     expect(ratio).toBeGreaterThanOrEqual(MARK_CONTRAST);
   });
 
   it.each(LOOKS)("stays apart from every rule ink on $tone $scheme", (look) => {
-    const ink = similarMarkInkFor(look, true);
+    const ink = similarMarkInkFor(look, engineThemeFor(look).defaultInk, true);
     const palette = tajweedPaletteFor(look);
     for (const family of Object.values(TAJWEED_FAMILY)) {
       expect({ family, apart: distance(ink, palette[family]) >= MIN_MARK_DISTANCE }).toEqual({
@@ -135,7 +138,7 @@ describe("similarMarkInkFor", () => {
   });
 
   it.each(LOOKS)("stays apart from the ribbons and highlights on $tone $scheme", (look) => {
-    const ink = similarMarkInkFor(look, true);
+    const ink = similarMarkInkFor(look, engineThemeFor(look).defaultInk, true);
     for (const other of otherMarks(look)) {
       expect({ other, apart: distance(ink, other) >= MIN_MARK_DISTANCE }).toEqual({
         other,

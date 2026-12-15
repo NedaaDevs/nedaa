@@ -61,13 +61,14 @@ jest.mock("@/utils/appLogger", () => ({
   },
 }));
 let mockHasTajweed = false;
+let mockLettersUri: string | undefined;
 const mockSimilar = jest.fn(async (_ayahs: unknown): Promise<Set<string>> => new Set());
 jest.mock("@/services/quran-content-db", () => ({
   QuranContentDB: { getMutashabihatKeysForAyahs: (ayahs: unknown) => mockSimilar(ayahs) },
 }));
 jest.mock("@/services/quran-engine/engineData", () => ({
   EngineData: {
-    lettersUri: () => undefined,
+    lettersUri: () => mockLettersUri,
     hasTajweed: () => mockHasTajweed,
     snapshot: () => mockData,
     subscribe: (listener: () => void) => {
@@ -131,6 +132,8 @@ let lineLeft = 30;
 
 beforeEach(() => {
   mockHasTajweed = false;
+  mockLettersUri = undefined;
+  useQuranReaderStore.setState({ tajweedColours: null });
   resetQvpApi();
   mockWarn.mockReset();
   columnEdge = 400;
@@ -451,18 +454,45 @@ describe("EnginePage similar-verse dots", () => {
     expect(asked).toEqual(engineAtlas.getEnginePageIndex()?.ayahsOn(50));
   });
 
-  it.each([
-    { tajweed: false, ink: "#1C5D7D" },
-    { tajweed: true, ink: "#1C1C1C" },
-  ])("inks the dot $ink with tajweed colours on: $tajweed", async ({ tajweed, ink }) => {
+  const dotFill = async () => (await screen.findByTestId(MUTASHABIHAT_DOT_ID)).props.fill;
+  const paint = (hex: string) => ({ type: 0, payload: processColor(hex) });
+  const similarOn50 = (tajweed: boolean) => {
+    mockData = { dataVersion: "v0.7.0" };
     mockHasTajweed = tajweed;
     useQuranReaderStore.setState({ tajweedColours: tajweed });
     useQuranStore.setState({ showMutashabihatMarkers: true });
     mockSimilar.mockResolvedValue(new Set(["3:6"]));
-    await renderWithTheme(enginePage(50));
+  };
 
-    const dot = (await screen.findByTestId(MUTASHABIHAT_DOT_ID)).props;
-    expect(dot.fill).toEqual({ type: 0, payload: processColor(ink) });
+  it("keeps the marker ink with tajweed colours off", async () => {
+    similarOn50(false);
+    mockLettersUri = "file:///letters/50.bin";
+    await renderWithTheme(enginePage(50));
+    expect(await dotFill()).toEqual(paint("#1C5D7D"));
+  });
+
+  it("takes the body ink once the page draws its tajweed colours", async () => {
+    similarOn50(true);
+    mockLettersUri = "file:///letters/50.bin";
+    await renderWithTheme(enginePage(50));
+    await waitFor(async () => expect(await dotFill()).toEqual(paint("#1C1C1C")));
+  });
+
+  it("keeps the marker ink when the page has no letter layer", async () => {
+    similarOn50(true);
+    await renderWithTheme(enginePage(50));
+    await waitFor(() => expect(qvpApi.divisions).toHaveBeenCalled());
+    expect(await dotFill()).toEqual(paint("#1C5D7D"));
+  });
+
+  it("keeps the marker ink when the engine refuses the letter layer", async () => {
+    similarOn50(true);
+    mockLettersUri = "file:///letters/50.bin";
+    qvpApi.hasLetters.mockResolvedValue(false);
+    qvpApi.attachLetters.mockResolvedValue(false);
+    await renderWithTheme(enginePage(50));
+    await waitFor(() => expect(qvpApi.attachLetters).toHaveBeenCalled());
+    expect(await dotFill()).toEqual(paint("#1C5D7D"));
   });
 
   it("asks each page of a spread for its own ayahs", async () => {

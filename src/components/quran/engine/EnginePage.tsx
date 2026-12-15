@@ -236,7 +236,7 @@ const EnginePage = ({
         dress={dress}
         side={side}
         quranTheme={quranTheme}
-        similarInk={similarMarkInkFor({ tone, scheme }, tajweed.on)}
+        similarInk={similarMarkInkFor({ tone, scheme }, colors.defaultInk, tajweed.drawn)}
         bookmarks={bookmarks}
       />
     </View>
