@@ -13,6 +13,8 @@ import { useTranslation } from "react-i18next";
 import { Moon, Sun, X } from "lucide-react-native";
 
 import { Text } from "@/components/ui/text";
+import { ModalStatusBar } from "@/components/ui/screen-status-bar";
+import { BRIGHTNESS } from "@/constants/Palette";
 import { MushafVersion, QuranTheme } from "@/enums/quran";
 import { QURAN_THEME_COLORS, isColoredVersion } from "@/constants/Quran";
 import { QuranManifestService, type QuranPreviewImage } from "@/services/quran-manifest";
@@ -88,6 +90,7 @@ const MushafPreviewModal = ({ version, visible, onClose }: MushafPreviewModalPro
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+      <ModalStatusBar style={dark ? BRIGHTNESS.LIGHT : BRIGHTNESS.DARK} />
       <YStack flex={1} backgroundColor={paper.background} paddingTop={insets.top}>
         <XStack height={HEADER_HEIGHT} alignItems="center" paddingHorizontal={16} gap="$2">
           <Pressable

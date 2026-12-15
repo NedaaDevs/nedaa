@@ -4,7 +4,7 @@ import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { ScreenStatusBar } from "@/components/ui/screen-status-bar";
 import { useBrightness } from "@/components/ui/theme-color";
 import { RINGING_PART } from "@/constants/AlarmRinging";
-import { BRIGHTNESS, RINGING_GROUND } from "@/constants/Palette";
+import { RINGING_GROUND } from "@/constants/Palette";
 import { ringingGroundImage } from "@/utils/ringingGround";
 
 /** The ground under a ringing screen and a task trial, in the app's theme. */
@@ -21,10 +21,8 @@ const RingingGround = ({ children }: { children: ReactNode }) => {
           experimental_backgroundImage: ringingGroundImage(brightness, size),
         },
       ]}>
-      {/* The screen underneath may have set its own bar; this one matches the ground. */}
-      <ScreenStatusBar
-        style={brightness === BRIGHTNESS.DARK ? BRIGHTNESS.LIGHT : BRIGHTNESS.DARK}
-      />
+      {/* The app's background is under the bar, so it follows the theme. */}
+      <ScreenStatusBar />
       {children}
     </View>
   );
