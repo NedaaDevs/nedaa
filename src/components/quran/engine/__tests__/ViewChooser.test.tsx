@@ -1,5 +1,5 @@
 import { act, screen, userEvent } from "@testing-library/react-native";
-import { StyleSheet, Text } from "react-native";
+import { AccessibilityInfo, StyleSheet, Text } from "react-native";
 
 import config from "../../../../../tamagui.config";
 
@@ -16,6 +16,7 @@ import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
 import { BOTTOM_SHEET_PART, modalProps } from "@/test-helpers/bottomSheetMock";
 import { resetMemoryKv } from "@/test-helpers/memoryKvStore";
+import { modalAround } from "@/test-helpers/screenReaderModal";
 import { renderWithTheme, type TestTheme } from "@/test-helpers/theme";
 
 jest.mock(
@@ -37,6 +38,8 @@ jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
 
 const t = i18n.t.bind(i18n);
 const SHOWN = "reader-view-shown";
+// The reader behind the open sheet, hidden from a screen reader.
+const behind = { includeHiddenElements: true };
 const radio = (name: string) => screen.getByRole("radio", { name: new RegExp(`^${name}`) });
 const selected = (name: string) => radio(name).props.accessibilityState?.selected;
 const sheetScrolls = () =>
@@ -105,7 +108,7 @@ describe("ViewChooser", () => {
     await openReader();
 
     expect(selected(t("quran.reader.view.simple"))).toBe(true);
-    expect(screen.getByTestId(SHOWN)).toHaveTextContent(ReaderView.SIMPLE);
+    expect(screen.getByTestId(SHOWN, behind)).toHaveTextContent(ReaderView.SIMPLE);
   });
 
   it("holds its suggestion while open, though the phone's text size changes", async () => {
@@ -149,7 +152,7 @@ describe("ViewChooser", () => {
 
     await userEvent.setup().press(radio(t("quran.reader.view.simple")));
 
-    expect(screen.getByTestId(SHOWN)).toHaveTextContent(ReaderView.SIMPLE);
+    expect(screen.getByTestId(SHOWN, behind)).toHaveTextContent(ReaderView.SIMPLE);
     expect(useQuranReaderStore.getState().view).toBeNull();
   });
 
@@ -200,5 +203,18 @@ describe("ViewChooser", () => {
     await openReader();
 
     expect(screen.getByText(t("quran.reader.view.foot"))).toBeOnTheScreen();
+  });
+
+  it("keeps a screen reader inside, starting at its title", async () => {
+    const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
+    focus.mockClear();
+    await openReader();
+    const title = screen.getByRole("header", { name: t("quran.reader.view.title") });
+
+    expect(modalAround(title)).not.toBeNull();
+    expect(focus.mock.calls.map(([node]) => node)).toContainEqual(
+      expect.objectContaining({ props: expect.objectContaining({ accessibilityRole: "header" }) })
+    );
+    focus.mockRestore();
   });
 });

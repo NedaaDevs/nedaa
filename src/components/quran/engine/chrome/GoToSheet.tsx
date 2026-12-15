@@ -1,3 +1,6 @@
+import type { RefObject } from "react";
+import type { ViewInstance } from "react-native";
+
 import { BrowseIndex } from "@/app/quran-browse";
 import ContinueReadingCard from "@/components/quran/engine/chrome/ContinueReadingCard";
 import { PaperTheme } from "@/components/quran/engine/PaperTheme";
@@ -11,10 +14,12 @@ type GoToSheetProps = {
   /** The stored page of the chosen surah, juz, hizb or page. */
   onJump: (page: number) => void;
   onClose: () => void;
+  /** Where a screen reader goes back to once the sheet closes. */
+  opener?: RefObject<ViewInstance | null>;
 };
 
 /** Go to: the reader's index of surahs, juz, hizb and pages, in a sheet. */
-const GoToSheet = ({ open, quranTheme, onJump, onClose }: GoToSheetProps) => {
+const GoToSheet = ({ open, quranTheme, onJump, onClose, opener }: GoToSheetProps) => {
   const jump = (page: number) => {
     onJump(page);
     onClose();
@@ -26,7 +31,9 @@ const GoToSheet = ({ open, quranTheme, onJump, onClose }: GoToSheetProps) => {
       onClose={onClose}
       quranTheme={quranTheme}
       size={ReaderSheetSize.TALL}
-      name="goTo">
+      name="goTo"
+      modal
+      finalFocus={opener}>
       <PaperTheme quranTheme={quranTheme}>
         <BrowseIndex onNavigate={jump} inSheet header={<ContinueReadingCard onOpen={jump} />} />
       </PaperTheme>

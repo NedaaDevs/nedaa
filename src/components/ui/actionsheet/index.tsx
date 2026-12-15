@@ -956,6 +956,7 @@ export {
   ActionsheetHero,
   ActionsheetScrollView,
   ActionsheetTitle,
+  ModalLayer,
   useActionsheetOpen,
   useActionsheetTitle,
 };

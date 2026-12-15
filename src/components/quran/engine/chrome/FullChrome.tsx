@@ -180,6 +180,7 @@ const FullChrome = ({
                 page={page}
                 onBack={actions.onBack}
                 onGoTo={goTo.show}
+                titleRef={goTo.opener}
                 onSearch={actions.onSearch && opening(actions.onSearch)}
                 titleTestID={FULL_CHROME_PART.TITLE}
               />

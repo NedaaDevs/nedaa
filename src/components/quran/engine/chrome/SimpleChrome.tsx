@@ -67,6 +67,7 @@ const SimpleChrome = ({
             page={page}
             onBack={actions.onBack}
             onGoTo={goTo.show}
+            titleRef={goTo.opener}
             titleTestID={SIMPLE_CHROME_PART.TITLE}
           />
         </VStack>

@@ -4,12 +4,23 @@ import type { ReactNode } from "react";
 import GoToSheet from "@/components/quran/engine/chrome/GoToSheet";
 import { AppMode } from "@/enums/app";
 import { QuranTheme, type QuranThemeType } from "@/enums/quran";
+import { modalAround } from "@/test-helpers/screenReaderModal";
 import { renderWithTheme, type TestTheme } from "@/test-helpers/theme";
 
 jest.mock("@/components/quran/sheets/ReaderBottomSheet", () => ({
   __esModule: true,
-  default: ({ open, children }: { open?: boolean; children: ReactNode }) =>
-    open === false ? null : children,
+  default: ({
+    open,
+    modal,
+    children,
+  }: {
+    open?: boolean;
+    modal?: boolean;
+    children: ReactNode;
+  }) => {
+    const { View: MockView } = jest.requireActual("react-native");
+    return open === false ? null : <MockView accessibilityViewIsModal={modal}>{children}</MockView>;
+  },
 }));
 jest.mock("@/app/quran-browse", () => {
   const { Pressable: MockPressable, Text: MockText } = jest.requireActual("react-native");
@@ -60,5 +71,11 @@ describe("GoToSheet", () => {
     await renderSheet(false);
 
     expect(screen.queryByText("juz 15")).toBeNull();
+  });
+
+  it("keeps a screen reader inside the index", async () => {
+    await renderSheet(true);
+
+    expect(modalAround(screen.getByText("juz 15"))).not.toBeNull();
   });
 });

@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { useTranslation } from "react-i18next";
+import type { HostInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { TRAY_ORDER } from "@/components/quran/engine/chrome/Tray";
@@ -87,6 +88,7 @@ type ViewChooserProps = {
 /** The first open's choice of view, tried on the reader behind it. */
 const ViewChooser = ({ choice, held = false }: ViewChooserProps) => {
   const { t } = useTranslation();
+  const title = useRef<HostInstance>(null);
   const insets = useSafeAreaInsets();
   // The sheet wears the page it opens over.
   const quranTheme = useReaderPage().theme;
@@ -112,12 +114,14 @@ const ViewChooser = ({ choice, held = false }: ViewChooserProps) => {
       }}
       quranTheme={quranTheme}
       size={scrolls ? ReaderSheetSize.TALL : ReaderSheetSize.FIT}
-      name="view-chooser">
+      name="view-chooser"
+      modal
+      initialFocus={title}>
       {body(
         <PaperTheme quranTheme={quranTheme}>
           <VStack gap="$4" paddingTop="$2">
             <VStack gap="$tight">
-              <Text size="lg" fontWeight="700" color="$fg" accessibilityRole="header">
+              <Text ref={title} size="lg" fontWeight="700" color="$fg" accessibilityRole="header">
                 {t("quran.reader.view.title")}
               </Text>
               <Text size="md" color="$muted">

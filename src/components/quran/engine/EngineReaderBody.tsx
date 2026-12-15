@@ -16,6 +16,7 @@ import ViewChooser from "@/components/quran/engine/ViewChooser";
 import MushafOnPhoneRow from "@/components/quran/engine/settings/MushafOnPhoneRow";
 import TextPage from "@/components/quran/TextPage";
 import { Card } from "@/components/ui/card";
+import { SpokenStatus } from "@/components/ui/live-region";
 import { VStack } from "@/components/ui/vstack";
 import { TOTAL_PAGES } from "@/constants/Quran";
 import { BACK_PILL_MS } from "@/constants/QuranEngine";
@@ -31,18 +32,20 @@ import { useReaderView } from "@/hooks/useReaderView";
 import { useRecitation } from "@/hooks/useRecitation";
 import { useRecitationFollow } from "@/hooks/useRecitationFollow";
 import { useQuranStore } from "@/stores/quran";
+import { useScreenReader } from "@/hooks/useScreenReader";
 import { useQuranReaderStore } from "@/stores/quranReader";
 import { useEngineOrnaments } from "@/hooks/useEngineOrnaments";
 import { useEnginePageSize } from "@/hooks/useEnginePageSize";
 import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
-import { getEnginePageIndex } from "@/services/quran-engine/engineAtlas";
+import { getEnginePageIndex, surahForPage } from "@/services/quran-engine/engineAtlas";
 import { EngineData } from "@/services/quran-engine/engineData";
 import { readerDress } from "@/utils/engineDress";
 import { engineThemeFor } from "@/utils/engineTheme";
 import { resolveStoredPage, storedPageFor } from "@/utils/mushafAddress";
 import { formatNumberToLocale } from "@/utils/number";
-import { localizedSurahName } from "@/utils/surahName";
+import { juzForPage } from "@/utils/juz";
 import { isJump } from "@/utils/pageScrub";
+import { localizedSurahName } from "@/utils/surahName";
 import { ReaderLayoutMode } from "@/utils/readerSpread";
 import { firstAyahShown } from "@/utils/recitationFollow";
 import { selectReaderSurface } from "@/utils/readerSurface";
@@ -199,13 +202,30 @@ const EngineReaderBody = ({
   useEffect(() => () => reportAyahSheet(false), []);
 
   const spread = layout.mode === ReaderLayoutMode.SPREAD;
-  // A slider jump past the next page offers the way back for a while.
+  // The way back after a slider jump: a while, or a turn with a screen reader.
+  const screenReader = useScreenReader();
   const [backTo, setBackTo] = useState<number | null>(null);
   useEffect(() => {
-    if (backTo === null) return;
+    if (backTo === null || screenReader) return;
     const timer = setTimeout(() => setBackTo(null), BACK_PILL_MS);
     return () => clearTimeout(timer);
-  }, [backTo]);
+  }, [backTo, screenReader]);
+  // The page a Go to or the way back lands on, said aloud as it opens.
+  const [landed, setLanded] = useState<number | null>(null);
+  // Each landing mounts the line afresh, so the same page is said again.
+  const [landings, setLandings] = useState(0);
+  const land = (to: number) => {
+    setLanded(to);
+    setLandings((count) => count + 1);
+  };
+  const landedSaid =
+    landed === null
+      ? null
+      : t("a11y.quran.pageInfo", {
+          page: landed,
+          surah: localizedSurahName(surahForPage(landed)),
+          juz: juzForPage(landed),
+        });
 
   // The saved place: kept after a stay on a page, offered back after a jump.
   const lastReadPage = useQuranStore((s) => s.lastReadPage);
@@ -217,6 +237,7 @@ const EngineReaderBody = ({
     lastReadPage,
     storedPage: currentPage,
     turnedTo: turned?.savedAs ?? null,
+    screenReader,
   });
   const note = use1405Note(surface === ReaderSurface.ENGINE, version);
 
@@ -261,21 +282,34 @@ const EngineReaderBody = ({
       : withReader;
   };
   const readerTurn = (next: number) => {
+    setLanded(null);
     follow.turned(next);
     turnTo(next);
   };
   const readerJump = (stored: number) => {
-    follow.turned((index && resolveStoredPage(index, stored, version)?.page) ?? stored);
+    const opens = (index && resolveStoredPage(index, stored, version)?.page) ?? stored;
+    follow.turned(opens);
     jumpTo(stored);
+    land(opens);
+  };
+  // A screen reader's next turn takes both pills with it.
+  const pagerTurn = (next: number) => {
+    if (screenReader) {
+      setBackTo(null);
+      place.dismiss();
+    }
+    readerTurn(next);
   };
 
   const sliderTurn = (next: number) => {
     if (isJump(page, next, spread)) setBackTo(page);
+    else if (screenReader) setBackTo(null);
     readerTurn(next);
   };
   const goBack = (to: number) => {
     setBackTo(null);
     readerTurn(to);
+    land(to);
   };
 
   // One pill at a time: leaving a recitation offers the way back to it, and
@@ -346,7 +380,7 @@ const EngineReaderBody = ({
         tone={tone}
         scheme={scheme}
         view={readerView.view}
-        onPageChange={readerTurn}
+        onPageChange={pagerTurn}
         onPressOpen={onPressOpen}
         onTap={tap}
       />
@@ -428,6 +462,8 @@ const EngineReaderBody = ({
       <PaperTheme quranTheme={quranTheme}>
         {simple ? bars((tap) => measured(pager(tap)), chrome) : measured(bars(pager, chrome))}
         <ViewChooser choice={readerView} held={!frame || !size.ready || size.asking} />
+        {/* Queued: it lands as the sheet closes and focus moves. */}
+        <SpokenStatus key={landings} message={landedSaid} queue />
       </PaperTheme>
     );
   }

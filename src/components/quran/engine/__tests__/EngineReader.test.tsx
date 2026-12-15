@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, userEvent, within } from "@testing-library/react-native";
 import type { ReactElement } from "react";
-import { StyleSheet, Text } from "react-native";
+import { AccessibilityInfo, StyleSheet, Text } from "react-native";
 import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 
@@ -27,6 +27,8 @@ import { EnginePageSize, PageTone, ReaderView, RecitedPlace } from "@/enums/qura
 import { NIGHT_PAPER } from "@/utils/engineTheme";
 import { formatNumberToLocale } from "@/utils/number";
 import { localizedSurahName } from "@/utils/surahName";
+import { juzForPage } from "@/utils/juz";
+import { surahForPage } from "@/services/quran-engine/engineAtlas";
 import i18n from "@/localization/i18n";
 import { usePreferencesStore } from "@/stores/preferences";
 import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
@@ -49,7 +51,7 @@ import {
   TAP_SETTLE_MS,
   type PageTapPart,
 } from "@/utils/readerGestures";
-import { BACK_PILL_MS } from "@/constants/QuranEngine";
+import { BACK_PILL_MS, PLACE_DWELL_MS } from "@/constants/QuranEngine";
 
 jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers/qvpMock"));
 jest.mock("react-native-safe-area-context", () =>
@@ -122,6 +124,8 @@ jest.mock("@/app/quran-browse", () => {
   };
 });
 jest.mock("@/hooks/useEngineOrnaments", () => ({ useEngineOrnaments: () => null }));
+let mockScreenReader = false;
+jest.mock("@/hooks/useScreenReader", () => ({ useScreenReader: () => mockScreenReader }));
 // Whether the install check has answered.
 let mockSettled = true;
 jest.mock("@/hooks/useEngineData", () => ({
@@ -196,6 +200,7 @@ beforeEach(() => {
   });
   useQuranStore.setState({ readerMode: ReaderViewMode.MADINAH, quranThemeOverride: false });
   mockGoToPage = 121;
+  mockScreenReader = false;
   mockState.status = DownloadStatus.IDLE;
   mockSettled = true;
   onPageChange.mockClear();
@@ -539,6 +544,24 @@ describe("EngineReader", () => {
       const back = { name: i18n.t("quran.goto.back", { page: "7" }) };
       expect(screen.getByRole("button", back)).toBeOnTheScreen();
       await act(() => jest.advanceTimersByTime(BACK_PILL_MS));
+      expect(screen.queryByRole("button", back)).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("keeps the way back while a screen reader runs, until the next turn", async () => {
+    mockScreenReader = true;
+    await openChrome();
+    jest.useFakeTimers();
+    try {
+      await slide(40);
+      await screen.rerender(chromeReaderAt(47, MushafVersion.V4));
+      const back = { name: i18n.t("quran.goto.back", { page: "7" }) };
+      await act(() => jest.advanceTimersByTime(BACK_PILL_MS));
+      expect(screen.getByRole("button", back)).toBeOnTheScreen();
+
+      await slide(1);
       expect(screen.queryByRole("button", back)).toBeNull();
     } finally {
       jest.useRealTimers();
@@ -965,6 +988,37 @@ describe("EngineReader", () => {
     }
   });
 
+  it("with a screen reader, holds both pills until a turn, then saves the page it stays on", async () => {
+    mockScreenReader = true;
+    useQuranReaderStore.setState({ lastRead: { surah: 18, ayah: 1 } });
+    const kahf = { surah: 18, ayah: 1 };
+    await openChrome();
+    jest.useFakeTimers();
+    try {
+      await slide(40);
+      await screen.rerender(chromeReaderAt(47, MushafVersion.V4));
+      const back = { name: i18n.t("quran.goto.back", { page: "7" }) };
+      // No pill leaves on its own, and the stay waits while the place is offered.
+      await act(() => jest.advanceTimersByTime(BACK_PILL_MS + PLACE_DWELL_MS));
+      expect(screen.getByRole("button", back)).toBeOnTheScreen();
+      expect(useQuranReaderStore.getState().lastRead).toEqual(kahf);
+
+      await act(() => screen.getByTestId("qvp-page-view").props.onSwipe({ pages: 1 }));
+      expect(onPageChange).toHaveBeenLastCalledWith(48);
+      await screen.rerender(chromeReaderAt(48, MushafVersion.V4));
+      expect(screen.queryByRole("button", back)).toBeNull();
+      expect(
+        screen.queryByRole("button", continueTo(18, getEnginePageIndex().pageOf(18, 1)!))
+      ).toBeNull();
+
+      await act(() => jest.advanceTimersByTime(PLACE_DWELL_MS));
+      const saved = useQuranReaderStore.getState().lastRead;
+      expect(saved && getEnginePageIndex().pageOf(saved.surah, saved.ayah)).toBe(48);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("reads a V1 reader's 2.x page into the place once, and offers nothing there", async () => {
     mockState.status = DownloadStatus.COMPLETE;
     useQuranStore.setState({ lastReadPage: 121, currentPage: 121 });
@@ -993,6 +1047,54 @@ describe("EngineReader", () => {
     mockState.status = DownloadStatus.COMPLETE;
     await renderLaidOut(chromeReaderAt(7, MushafVersion.V4));
     expect(screen.queryByText(i18n.t("quran.note1405.title"))).toBeNull();
+  });
+
+  // What a screen reader says of an engine page as the reader lands on it.
+  const pageSaid = (page: number) =>
+    i18n.t("a11y.quran.pageInfo", {
+      page,
+      surah: localizedSurahName(surahForPage(page)),
+      juz: juzForPage(page),
+    });
+
+  it("says where a Go to lands, and where the way back lands", async () => {
+    // React Native's setup shares one mock; earlier tests' calls are cleared.
+    const say = jest.mocked(AccessibilityInfo.announceForAccessibilityWithOptions);
+    say.mockClear();
+    const places = [7, 47, 121].map(pageSaid);
+    const saidPlaces = () => say.mock.calls.map(([line]) => line).filter((l) => places.includes(l));
+    await openChrome();
+    await tapPage();
+    await slide(40);
+    await screen.rerender(chromeReaderAt(47, MushafVersion.V4));
+    expect(saidPlaces()).toEqual([]);
+
+    await userEvent.press(
+      screen.getByRole("button", { name: i18n.t("quran.goto.back", { page: "7" }) })
+    );
+    await screen.rerender(chromeReaderAt(7, MushafVersion.V4));
+    expect(saidPlaces()).toEqual([pageSaid(7)]);
+
+    await pickInGoTo();
+    await screen.rerender(chromeReaderAt(121, MushafVersion.V4));
+    expect(saidPlaces()).toEqual([pageSaid(7), pageSaid(121)]);
+  });
+
+  it("says a second Go to the same page again, behind other speech", async () => {
+    const say = jest.mocked(AccessibilityInfo.announceForAccessibilityWithOptions);
+    say.mockClear();
+    const said = () => say.mock.calls.filter(([line]) => line === pageSaid(121));
+    await openChrome();
+    await tapPage();
+
+    await pickInGoTo();
+    await screen.rerender(chromeReaderAt(121, MushafVersion.V4));
+    await pickInGoTo();
+
+    expect(said()).toEqual([
+      [pageSaid(121), { queue: true }],
+      [pageSaid(121), { queue: true }],
+    ]);
   });
 
   const startReading = () =>
@@ -1026,7 +1128,10 @@ describe("EngineReader", () => {
     mockState.status = DownloadStatus.COMPLETE;
     useQuranReaderStore.setState({ view: null });
     await renderLaidOut(chromeReaderAt(7, MushafVersion.V4));
-    expect(screen.getByTestId("qvp-page-view")).toBeOnTheScreen();
+    // The page is drawn behind the chooser, out of a screen reader's reach.
+    const hidden = { includeHiddenElements: true };
+    expect(screen.getAllByTestId("qvp-page-view", hidden).length).toBeGreaterThan(0);
+    expect(screen.queryAllByTestId("qvp-page-view")).toEqual([]);
 
     await userEvent
       .setup()

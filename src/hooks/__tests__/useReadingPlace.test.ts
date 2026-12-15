@@ -24,6 +24,7 @@ type Props = {
   turnedTo: number | null;
   index: PageIndex | null;
   lastReadPage: number;
+  screenReader?: boolean;
 };
 
 const mount = (props: Partial<Props> = {}) =>
@@ -136,6 +137,19 @@ describe("the way back to the saved place", () => {
     expect(hook.result.current.offer).toBeNull();
     await act(() => jest.advanceTimersByTime(PLACE_DWELL_MS));
     expect(store.getState().lastRead).toEqual(first);
+  });
+
+  it("stays offered to a screen reader until dismissed, then the stay saves", async () => {
+    store.setState({ lastRead: KAHF });
+    const hook = await mount({ page: 50, storedPage: 50, turnedTo: null, screenReader: true });
+
+    await act(() => jest.advanceTimersByTime(BACK_PILL_MS * 2));
+    expect(hook.result.current.offer).toEqual({ ...KAHF, page: KAHF_PAGE });
+    expect(store.getState().lastRead).toEqual(KAHF);
+
+    await act(() => hook.result.current.dismiss());
+    await act(() => jest.advanceTimersByTime(PLACE_DWELL_MS));
+    expect(store.getState().lastRead).toEqual(index.firstAyahOn(50));
   });
 
   it("is not offered when the reader opens at the saved place", async () => {
