@@ -1,5 +1,5 @@
 import type { QvpPageViewHandle } from "@quran.ws/qvp-react-native";
-import { useEffect, useMemo, useState, type RefObject } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type RefObject } from "react";
 
 import { useTajweedColours } from "@/hooks/useTajweedColours";
 import { EngineData } from "@/services/quran-engine/engineData";
@@ -13,6 +13,8 @@ import {
 import type { EngineLook } from "@/utils/engineTheme";
 
 const log = AppLogger.create("quran-engine");
+
+const installedVersion = () => EngineData.snapshot().dataVersion;
 
 // Placed entries by letter layer URI, which names the version and the page;
 // the last few pages stay, so a revisit or a new tone reads nothing again.
@@ -42,7 +44,12 @@ export const useEngineTajweed = ({
   scheme,
 }: EngineTajweedInput) => {
   const { on } = useTajweedColours();
-  const lettersUri = useMemo(() => (on ? EngineData.lettersUri(page) : undefined), [on, page]);
+  // A new data version moves the page's files to another folder.
+  const dataVersion = useSyncExternalStore(EngineData.subscribe, installedVersion);
+  const lettersUri = useMemo(
+    () => (on && dataVersion ? EngineData.lettersUri(page) : undefined),
+    [on, page, dataVersion]
+  );
   const [placed, setPlaced] = useState<{ uri: string; placed: PlacedTajweed[] } | null>(null);
 
   useEffect(() => {
@@ -50,7 +57,7 @@ export const useEngineTajweed = ({
     if (!lettersUri || loadedPage !== page || !api) return;
     let live = true;
     // The prop attaches at load; a layer set after the page loaded is
-    // attached here. The engine refuses a layer built for other page bytes.
+    // attached here. The engine refuses a bad file or another page's layer.
     const place = async (): Promise<PlacedTajweed[] | null> => {
       const taken = (await api.hasLetters()) || (await api.attachLetters(lettersUri));
       if (!taken) {

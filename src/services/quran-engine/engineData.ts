@@ -380,21 +380,21 @@ export const createEngineData = (
   const hasTajweed = (): boolean => {
     const version = state.dataVersion;
     if (!version) return false;
-    if (tajweedOf?.dataVersion !== version) {
-      const marker = readMarker();
-      const has = marker?.dataVersion === version && carriesTajweed(marker);
-      tajweedOf = { dataVersion: version, has };
-    }
+    if (tajweedOf?.dataVersion === version) return tajweedOf.has;
+    // A marker that could not be read is read again on the next call.
+    const marker = readMarker();
+    if (marker?.dataVersion !== version) return false;
+    tajweedOf = { dataVersion: version, has: carriesTajweed(marker) };
     return tajweedOf.has;
   };
 
   const fileUri = (name: string) =>
     state.dataVersion ? `${dirOf(state.dataVersion)}/${name}` : "";
 
-  // A page's letter layer and entries come from the one installed version's
-  // folder, checked file by file against the manifest at install, so they
-  // always match that version's page bytes. Each is read once per version;
-  // the entries of the last few pages stay parsed.
+  // A page's letter layer and entries are read from the installed version's
+  // folder, so files of another data version never pair with its pages; the
+  // engine checks only that a layer belongs to the page. Each is read once
+  // per version; the entries of the last few pages stay parsed.
   let pageReads = {
     dataVersion: state.dataVersion,
     letters: new Map<number, string | undefined>(),

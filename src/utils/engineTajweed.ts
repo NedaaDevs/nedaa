@@ -46,7 +46,7 @@ export const placeTajweed = (
   return [...bodies, ...marks];
 };
 
-// The placed entries as style rules in one palette, on the layer above the theme.
+// The placed entries as style rules in one palette, a layer above the theme.
 export const tajweedStyles = (
   placed: readonly PlacedTajweed[],
   palette: TajweedPalette
