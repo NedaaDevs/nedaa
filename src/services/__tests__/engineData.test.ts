@@ -1,5 +1,6 @@
 import { DownloadStatus } from "@/enums/quran";
 import { createEngineData } from "@/services/quran-engine/engineData";
+import { EngineUpdate } from "@/services/quran-engine/engineDataPlan";
 import {
   CACHE,
   DOC,
@@ -18,6 +19,117 @@ jest.mock("@/services/quran-engine/engineIo", () => ({ expoEngineIo: {} }));
 jest.mock("@/utils/appLogger", () => ({
   AppLogger: { create: () => ({ d: jest.fn(), i: jest.fn(), w: jest.fn(), e: jest.fn() }) },
 }));
+
+// One phone whose source publishes a version the test can move.
+const updatablePhone = () => {
+  const made = makeEngineIo();
+  let published = "v0.6.0";
+  const engine = createEngineData(made.io, () => sourceFor(engineDataFor(published))());
+  const publish = (version: string) => {
+    published = version;
+  };
+  const markerVersion = () => JSON.parse(made.files.get(MARKER)!.toString()).dataVersion;
+  return { ...made, engine, publish, markerVersion };
+};
+
+describe("EngineData updates", () => {
+  it("offers nothing while the source publishes the installed version", async () => {
+    const { engine, calls } = updatablePhone();
+    await engine.start();
+    expect(await engine.status()).toMatchObject({
+      status: DownloadStatus.COMPLETE,
+      dataVersion: "v0.6.0",
+      update: EngineUpdate.NONE,
+    });
+    await engine.start();
+    expect(calls.download).toBe(1);
+  });
+
+  it("reports a newer version as waiting, with the installed pages in use", async () => {
+    const { engine, publish } = updatablePhone();
+    await engine.start();
+    publish("v0.7.0");
+    expect(await engine.status()).toMatchObject({
+      status: DownloadStatus.COMPLETE,
+      dataVersion: "v0.6.0",
+      update: EngineUpdate.WAITING,
+    });
+    expect(engine.pageUri(1)).toBe(`${dirOf("v0.6.0")}/001.qvp`);
+  });
+
+  it("installs the update into its own folder and swaps the marker at the end", async () => {
+    const { engine, publish, behaviour, io, markerVersion } = updatablePhone();
+    await engine.start();
+    publish("v0.7.0");
+    await engine.status();
+
+    behaviour.holdNextDownload = true;
+    const running = engine.start();
+    await Promise.resolve();
+    await Promise.resolve();
+    // While it downloads, the reader stays on the installed pages.
+    expect(engine.snapshot()).toMatchObject({
+      status: DownloadStatus.COMPLETE,
+      dataVersion: "v0.6.0",
+      update: EngineUpdate.RUNNING,
+    });
+    expect(markerVersion()).toBe("v0.6.0");
+    engine.suspend();
+    await running;
+    expect(engine.snapshot()).toMatchObject({
+      status: DownloadStatus.COMPLETE,
+      dataVersion: "v0.6.0",
+      update: EngineUpdate.WAITING,
+    });
+
+    await engine.start();
+    expect(engine.snapshot()).toMatchObject({
+      status: DownloadStatus.COMPLETE,
+      dataVersion: "v0.7.0",
+      update: EngineUpdate.NONE,
+    });
+    expect(markerVersion()).toBe("v0.7.0");
+    expect(engine.pageUri(1)).toBe(`${dirOf("v0.7.0")}/001.qvp`);
+    expect(io.exists(dirOf("v0.6.0"))).toBe(false);
+  });
+
+  it("keeps the installed data working when the update fails a file check", async () => {
+    const { engine, publish, behaviour, io, markerVersion } = updatablePhone();
+    await engine.start();
+    publish("v0.7.0");
+    await engine.status();
+
+    const [first] = Object.keys(behaviour.zipEntries);
+    behaviour.zipEntries = { ...behaviour.zipEntries, [first]: Buffer.from("damaged") };
+    await engine.start();
+    expect(engine.snapshot()).toMatchObject({
+      status: DownloadStatus.COMPLETE,
+      dataVersion: "v0.6.0",
+      update: EngineUpdate.NONE,
+    });
+    expect(markerVersion()).toBe("v0.6.0");
+    expect(engine.pageUri(1)).toBe(`${dirOf("v0.6.0")}/001.qvp`);
+    expect(io.exists(`${dirOf("v0.6.0")}/001.qvp`)).toBe(true);
+    expect(io.exists(dirOf("v0.7.0"))).toBe(false);
+    // Not offered again until the app starts anew.
+    expect((await engine.status()).update).toBe(EngineUpdate.NONE);
+  });
+
+  it("keeps the installed data when the update cannot unzip", async () => {
+    const { engine, publish, behaviour, markerVersion } = updatablePhone();
+    await engine.start();
+    publish("v0.7.0");
+    await engine.status();
+
+    behaviour.failNextUnzip = true;
+    await engine.start();
+    expect(engine.snapshot()).toMatchObject({
+      status: DownloadStatus.COMPLETE,
+      dataVersion: "v0.6.0",
+    });
+    expect(markerVersion()).toBe("v0.6.0");
+  });
+});
 
 describe("EngineData", () => {
   it("stays idle and quiet while the server publishes no engine data", async () => {

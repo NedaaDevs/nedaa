@@ -11,6 +11,16 @@ export const EngineInstallStep = {
 // eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
 export type EngineInstallStep = (typeof EngineInstallStep)[keyof typeof EngineInstallStep];
 
+// A newer data version than the installed one: none, published and not yet
+// fetched, or being fetched while the installed pages stay in use.
+export const EngineUpdate = {
+  NONE: "none",
+  WAITING: "waiting",
+  RUNNING: "running",
+} as const;
+// eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
+export type EngineUpdate = (typeof EngineUpdate)[keyof typeof EngineUpdate];
+
 // Written only after every file's SHA-256 matched; its file list lets the
 // installed data be checked offline.
 export type EngineMarker = {
@@ -49,6 +59,8 @@ export type AutoStartInput = {
   held: boolean;
   // The reader's tap started this download, so it may spend mobile data.
   byReader: boolean;
+  // A newer version for installed data; it starts as a first download would.
+  update: EngineUpdate;
 };
 
 // The page data downloads by itself only on a connection that spends no
@@ -61,9 +73,12 @@ export const startsByItself = ({
   foreground,
   held,
   byReader,
+  update,
 }: AutoStartInput): boolean => {
   if (offline || !foreground || held || spendsMobileData === undefined) return false;
   if (status === DownloadStatus.IDLE) return !spendsMobileData;
+  if (status === DownloadStatus.COMPLETE)
+    return update === EngineUpdate.WAITING && !spendsMobileData;
   if (status === DownloadStatus.PAUSED) return !spendsMobileData || byReader;
   return false;
 };
@@ -73,14 +88,17 @@ export const startsByItself = ({
 export const resumesWhenOnline = ({ status, held }: Pick<AutoStartInput, "status" | "held">) =>
   !held && (status === DownloadStatus.DOWNLOADING || status === DownloadStatus.PAUSED);
 
-// A download the app started by itself stops when the phone moves to mobile
-// data, and resumes on Wi-Fi.
+// A download the app started by itself, an update among them, stops when the
+// phone moves to mobile data, and resumes on Wi-Fi.
 export const yieldsToMobileData = ({
   status,
   spendsMobileData,
   byReader,
-}: Pick<AutoStartInput, "status" | "spendsMobileData" | "byReader">): boolean =>
-  status === DownloadStatus.DOWNLOADING && spendsMobileData === true && !byReader;
+  update,
+}: Pick<AutoStartInput, "status" | "spendsMobileData" | "byReader" | "update">): boolean =>
+  (status === DownloadStatus.DOWNLOADING || update === EngineUpdate.RUNNING) &&
+  spendsMobileData === true &&
+  !byReader;
 
 // A data version names a folder: letters, digits, dots and dashes, no "..".
 const SAFE_VERSION = /^(?!.*\.\.)[A-Za-z0-9][\w.-]*$/;

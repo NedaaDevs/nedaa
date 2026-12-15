@@ -3,6 +3,7 @@ import { act, renderHook } from "@testing-library/react-native";
 import { DownloadStatus } from "@/enums/quran";
 import { useEngineData } from "@/hooks/useEngineData";
 import { EngineData } from "@/services/quran-engine/engineData";
+import { EngineUpdate } from "@/services/quran-engine/engineDataPlan";
 import {
   captureAppState,
   emitAppState,
@@ -130,5 +131,57 @@ describe("useEngineData", () => {
     await act(async () => emitAppState("active"));
     await settle();
     expect(mockPhone.calls().resumedFrom).toEqual([null, "resume-token"]);
+  });
+
+  // Installs v0.7.0 on Wi-Fi and closes the reader.
+  const installThenClose = async () => {
+    const { reader, settings } = await mountTwo();
+    await reader.unmount();
+    await settings.unmount();
+  };
+
+  it("updates installed data by itself on Wi-Fi", async () => {
+    await installThenClose();
+    mockPhone.publish("v0.8.0");
+    await mountTwo();
+    expect(mockPhone.calls().download).toBe(2);
+    expect(EngineData.snapshot()).toMatchObject({
+      status: DownloadStatus.COMPLETE,
+      dataVersion: "v0.8.0",
+      update: EngineUpdate.NONE,
+    });
+  });
+
+  it("holds an update on mobile data, with the installed pages in use", async () => {
+    await installThenClose();
+    await act(async () => mockPhone.setMobileData(true));
+    mockPhone.publish("v0.8.0");
+    await mountTwo();
+    expect(mockPhone.calls().download).toBe(1);
+    expect(EngineData.snapshot()).toMatchObject({
+      status: DownloadStatus.COMPLETE,
+      dataVersion: "v0.7.0",
+      update: EngineUpdate.WAITING,
+    });
+
+    await act(async () => mockPhone.setMobileData(false));
+    await settle();
+    expect(EngineData.snapshot().dataVersion).toBe("v0.8.0");
+  });
+
+  it("stops an update when the phone moves to mobile data", async () => {
+    await installThenClose();
+    mockPhone.publish("v0.8.0");
+    mockPhone.behaviour().holdNextDownload = true;
+    await mountTwo();
+    expect(EngineData.snapshot().update).toBe(EngineUpdate.RUNNING);
+
+    await act(async () => mockPhone.setMobileData(true));
+    await settle();
+    expect(EngineData.snapshot()).toMatchObject({
+      status: DownloadStatus.COMPLETE,
+      dataVersion: "v0.7.0",
+      update: EngineUpdate.WAITING,
+    });
   });
 });

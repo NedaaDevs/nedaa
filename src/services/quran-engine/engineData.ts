@@ -2,6 +2,7 @@ import { parseTajweedEntries, type TajweedEntry } from "@/constants/tajweedFamil
 import { DownloadStatus } from "@/enums/quran";
 import {
   EngineInstallStep,
+  EngineUpdate,
   isSafeDataVersion,
   planEngineInstall,
   type EngineMarker,
@@ -21,6 +22,8 @@ export type EngineInstallState = {
   held: boolean;
   // The reader's tap started the download in hand.
   byReader: boolean;
+  // A newer version for the installed data, fetched behind its pages.
+  update: EngineUpdate;
 };
 
 export type EngineDownload = {
@@ -83,6 +86,7 @@ const IDLE_STATE: EngineInstallState = {
   dataVersion: null,
   held: false,
   byReader: false,
+  update: EngineUpdate.NONE,
 };
 
 const parseJson = (text: string | null): unknown => {
@@ -115,6 +119,8 @@ export const createEngineData = (
   let suspended = false;
   // The reader's tap started or joined the run in progress.
   let tapped = false;
+  // An update that failed is not offered again until the app starts anew.
+  let failedUpdate: string | null = null;
 
   const set = (next: Partial<EngineInstallState>) => {
     state = { ...state, ...next };
@@ -139,6 +145,17 @@ export const createEngineData = (
   const filesPresent = (marker: EngineMarker) =>
     marker.files.every((f) => io.size(`${dirOf(marker.dataVersion)}/${f.name}`) === f.bytes);
 
+  // Whether the source publishes a version other than the installed one; the
+  // installed pages stay in use whatever it answers.
+  const checkUpdate = async (installed: string): Promise<void> => {
+    const source = await getSource().catch(() => null);
+    if (running || state.dataVersion !== installed) return;
+    const published = source?.data.dataVersion;
+    const waiting =
+      published !== undefined && published !== installed && published !== failedUpdate;
+    set({ update: waiting ? EngineUpdate.WAITING : EngineUpdate.NONE });
+  };
+
   const status = async (): Promise<EngineInstallState> => {
     const held = io.exists(heldUri);
     if (running) {
@@ -149,8 +166,15 @@ export const createEngineData = (
     const resume = readResume();
     if (marker && filesPresent(marker)) {
       set({ status: DownloadStatus.COMPLETE, progress: 1, dataVersion: marker.dataVersion, held });
+      await checkUpdate(marker.dataVersion);
     } else if (resume) {
-      set({ status: DownloadStatus.PAUSED, dataVersion: null, held, byReader: resume.byReader });
+      set({
+        status: DownloadStatus.PAUSED,
+        dataVersion: null,
+        held,
+        byReader: resume.byReader,
+        update: EngineUpdate.NONE,
+      });
     } else if (state.status !== DownloadStatus.ERROR) {
       set({ ...IDLE_STATE, held });
     }
@@ -218,7 +242,11 @@ export const createEngineData = (
     let marker: EngineMarker | null = null;
     let wanted: string | null = null;
     let committed = false;
+    // Whole installed data stays in use until a newer version replaces it.
+    let installed: string | null = null;
     try {
+      marker = readMarker();
+      installed = marker && filesPresent(marker) ? marker.dataVersion : null;
       const source = await getSource();
       if (!source) {
         log.w("Install", "No engine data published");
@@ -227,7 +255,6 @@ export const createEngineData = (
       }
       const zip = source.data.pages;
       const version = source.data.dataVersion;
-      marker = readMarker();
       const zipPath = zipUri(version);
 
       // A pause on an older version cannot resume into this one.
@@ -243,35 +270,59 @@ export const createEngineData = (
         marker,
         wanted: version,
         zipOnDisk: !resume && (await zipVerified(zipPath, zip)),
-        filesVerified: marker !== null && filesPresent(marker),
+        filesVerified: installed !== null,
       });
       if (steps[0] === EngineInstallStep.NONE) {
-        set({ status: DownloadStatus.COMPLETE, progress: 1, dataVersion: marker?.dataVersion });
+        set({
+          status: DownloadStatus.COMPLETE,
+          progress: 1,
+          dataVersion: marker?.dataVersion,
+          update: EngineUpdate.NONE,
+        });
         return;
       }
 
       wanted = version;
       const dir = dirOf(version);
-      set({ status: DownloadStatus.DOWNLOADING, progress: 0, byReader: tapped });
+      // An update leaves the reader on the installed pages until it is done.
+      const waitAgain = () =>
+        set(
+          installed
+            ? { update: EngineUpdate.WAITING }
+            : { status: resume ? DownloadStatus.PAUSED : DownloadStatus.IDLE }
+        );
+      set(
+        installed
+          ? {
+              status: DownloadStatus.COMPLETE,
+              progress: 1,
+              dataVersion: installed,
+              update: EngineUpdate.RUNNING,
+            }
+          : { status: DownloadStatus.DOWNLOADING, progress: 0, byReader: tapped }
+      );
       for (const step of steps) {
         if (step === EngineInstallStep.DOWNLOAD) {
           // A suspend that came while looking up the source still counts.
           if (suspended) {
-            set({ status: resume ? DownloadStatus.PAUSED : DownloadStatus.IDLE });
+            waitAgain();
             return;
           }
           active = io.download({
             url: source.zipUrl(zip),
             dest: zipPath,
             resumeState: resume?.task ?? null,
-            onProgress: (fraction) => set({ progress: fraction }),
+            onProgress: (fraction) => {
+              if (!installed) set({ progress: fraction });
+            },
           });
           const pausedAt = await active.done;
           active = null;
           if (pausedAt !== null) {
             const next: ResumeFile = { dataVersion: version, byReader: tapped, task: pausedAt };
             io.writeText(resumeUri, JSON.stringify(next));
-            set({ status: DownloadStatus.PAUSED });
+            if (installed) set({ update: EngineUpdate.WAITING });
+            else set({ status: DownloadStatus.PAUSED });
             return;
           }
           io.remove(resumeUri);
@@ -297,7 +348,13 @@ export const createEngineData = (
           committed = true;
         }
       }
-      set({ status: DownloadStatus.COMPLETE, progress: 1, dataVersion: version, byReader: false });
+      set({
+        status: DownloadStatus.COMPLETE,
+        progress: 1,
+        dataVersion: version,
+        byReader: false,
+        update: EngineUpdate.NONE,
+      });
       log.i("Install", `Engine pages ${version} installed`);
       // Leftovers only: the new data is in place whatever happens here.
       removeLeftovers(zipPath, version, marker?.dataVersion);
@@ -313,7 +370,18 @@ export const createEngineData = (
         io.remove(dirOf(wanted));
       }
       log.e("Install", "Engine pages failed", message);
-      set({ status: DownloadStatus.ERROR, progress: 0 });
+      if (installed) {
+        // The installed pages stay; this version waits for the next launch.
+        failedUpdate = wanted;
+        set({
+          status: DownloadStatus.COMPLETE,
+          progress: 1,
+          dataVersion: installed,
+          update: EngineUpdate.NONE,
+        });
+      } else {
+        set({ status: DownloadStatus.ERROR, progress: 0 });
+      }
     }
   };
 
