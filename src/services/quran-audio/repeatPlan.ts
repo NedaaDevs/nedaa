@@ -96,8 +96,8 @@ export const repeatTracks = ({ round, rounds }: RepeatQueue): RepeatTracks => {
 export const roundOf = (index: number, roundLength: number): number =>
   Math.floor(index / roundLength) + 1;
 
-// A move from the round's last track back to its first starts the next
-// round; any other move stays in this one.
+// A move back to an earlier track starts the next round, so a missed report
+// of the first track still counts; a one-track round counts sounding again.
 export const nextRound = ({
   round,
   from,
@@ -108,4 +108,7 @@ export const nextRound = ({
   from: number | null;
   to: number;
   length: number;
-}): number => (from === length - 1 && to === 0 ? round + 1 : round);
+}): number => {
+  if (from === null) return round;
+  return to < from || (length === 1 && to === from) ? round + 1 : round;
+};

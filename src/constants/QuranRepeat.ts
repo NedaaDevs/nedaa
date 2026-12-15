@@ -14,5 +14,10 @@ export const REPEAT_PASSAGE_OPTIONS = Object.values(REPEAT_PASSAGE);
 export const REPEAT_LISTED_TRACKS_MAX = 100;
 
 /** What a change of reciter did to the Repeat that played. */
-export const REPEAT_CARRY = { NONE: "none", KEPT: "kept", DROPPED: "dropped" } as const;
+export const REPEAT_CARRY = {
+  NONE: "none",
+  KEPT: "kept",
+  FAILED: "failed",
+  DROPPED: "dropped",
+} as const;
 export type RepeatCarry = (typeof REPEAT_CARRY)[keyof typeof REPEAT_CARRY];

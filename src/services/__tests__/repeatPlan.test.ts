@@ -110,9 +110,14 @@ describe("nextRound", () => {
     expect(nextRound({ round: 2, from: 0, to: 0, length: 1 })).toBe(3);
   });
 
-  it("holds the round on a move inside it", () => {
+  it("counts any move back, as after a missed report of the first track", () => {
+    expect(nextRound({ round: 1, from: 5, to: 1, length: 6 })).toBe(2);
+    expect(nextRound({ round: 1, from: 3, to: 0, length: 6 })).toBe(2);
+  });
+
+  it("holds the round on a move forward, a doubled report or no track before", () => {
     expect(nextRound({ round: 1, from: 0, to: 1, length: 6 })).toBe(1);
-    expect(nextRound({ round: 1, from: 3, to: 0, length: 6 })).toBe(1);
+    expect(nextRound({ round: 1, from: 0, to: 0, length: 6 })).toBe(1);
     expect(nextRound({ round: 1, from: null, to: 0, length: 6 })).toBe(1);
   });
 });
