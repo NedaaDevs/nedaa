@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, userEvent } from "@testing-library/react-native";
+import { act, fireEvent, screen, userEvent, within } from "@testing-library/react-native";
 import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import { useEffect, type ReactNode } from "react";
@@ -174,6 +174,24 @@ describe("FullChrome foot", () => {
     const stack = StyleSheet.flatten(screen.getByTestId(FULL_CHROME_PART.FOOT_STACK).props.style);
     expect(foot.paddingBottom).toBe(34);
     expect(stack.paddingBottom).toBe(spaceValue("$inline"));
+  });
+
+  // The notice stacks above the tray in one column: the player's row pushes
+  // it up, and never draws over it.
+  it("keeps the notice above the tray's player row, in the same stack", async () => {
+    const bar = <Pressable accessibilityRole="button" accessibilityLabel="player" />;
+    await renderChrome({
+      actions: { ...actions(), player: ({ children }) => children({ bar, shows: true }) },
+      notice: <Pressable accessibilityRole="button" accessibilityLabel="back" />,
+    });
+    await tap();
+    const stack = screen.getByTestId(FULL_CHROME_PART.FOOT_STACK);
+    const names = within(stack)
+      .getAllByRole("button")
+      .map((node) => node.props.accessibilityLabel);
+    expect(names.slice(0, 2)).toEqual(["back", "player"]);
+    const pill = screen.getByLabelText("back").parent;
+    expect(StyleSheet.flatten(pill?.props.style)?.position).not.toBe("absolute");
   });
 
   // A finger beside the pill lands on whatever takes touches at that point;

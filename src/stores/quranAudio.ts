@@ -150,3 +150,8 @@ export const useQuranAudioStore = create<QuranAudioState>()(
     }
   )
 );
+
+/** Whether the Quran player shows: something plays, or a play failed. */
+export const quranPlayerShows = (s: QuranAudioState) =>
+  (s.playError?.surah ?? s.currentSurah) !== null &&
+  !(s.playerState === QURAN_PLAYER_STATE.IDLE && !s.playError);

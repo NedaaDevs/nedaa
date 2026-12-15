@@ -4,6 +4,7 @@ import { act, fireEvent, screen, userEvent } from "@testing-library/react-native
 
 import { AudioPlayerSheet } from "@/components/audio/AudioPlayerSheet";
 import {
+  AUDIO_CONTROL,
   AUDIO_EXTRA,
   AUDIO_PLAYER_PART,
   AUDIO_PLAYER_STATE,
@@ -447,5 +448,75 @@ describe("AudioPlayerSheet's listening options", () => {
   it("offers no timer for audio that failed", async () => {
     await open(failedView({ ...sheetFields(), timer: TIMER_ITEM.SURAH }));
     expect(screen.queryByTestId(TIMER_PART.CONTROL)).toBeNull();
+  });
+});
+
+describe("AudioPlayerSheet with the setting controls hidden", () => {
+  const READER = [AUDIO_CONTROL.SET_TIMER, AUDIO_CONTROL.SET_SPEED] as const;
+  const output = { name: t("audioPlayer.output.thisDevice"), elsewhere: false, onPick: jest.fn() };
+  const reading = (rate: number) =>
+    makeView(AUDIO_PLAYER_STATE.PLAYING, {
+      timer: TIMER_ITEM.SURAH,
+      speed: { rates: QURAN_PLAYBACK_RATES, rate, onSelect: jest.fn() },
+      output,
+    });
+  const openHidden = (view: AudioPlayerView) =>
+    renderWithTheme(<AudioPlayerSheet view={view} isOpen onClose={onClose} hides={READER} />);
+  const speedRow = () => screen.queryByText(t("audioPlayer.speed.title"));
+  const toOptions = () => userEvent.press(screen.getByLabelText(t("audioPlayer.options.title")));
+
+  it("offers no way to set a timer", async () => {
+    await openHidden(reading(AUDIO_NORMAL_RATE));
+    expect(screen.queryByTestId(TIMER_PART.CONTROL)).toBeNull();
+    expect(screen.queryByTestId(TIMER_PART.LINE)).toBeNull();
+  });
+
+  it("still shows a running timer, with its cancel", async () => {
+    usePlaybackTimerStore.getState().setMinutes(15, TIMER_ITEM.SURAH);
+    await openHidden(reading(AUDIO_NORMAL_RATE));
+    expect(screen.queryByTestId(TIMER_PART.CONTROL)).toBeNull();
+    expect(screen.getByTestId(TIMER_PART.LINE)).toHaveTextContent(
+      t("audioPlayer.timer.left", { count: 15 }),
+      { exact: false }
+    );
+    await userEvent.press(screen.getByRole("button", { name: t("audioPlayer.timer.cancel") }));
+    expect(usePlaybackTimerStore.getState().timer).toBeNull();
+  });
+
+  it("leaves Speed out at the normal speed", async () => {
+    await openHidden(reading(AUDIO_NORMAL_RATE));
+    await toOptions();
+    expect(speedRow()).toBeNull();
+    expect(screen.getByText(t("audioPlayer.output.title"))).toBeOnTheScreen();
+  });
+
+  it("keeps Speed at any other speed, so the reader can put it back", async () => {
+    await openHidden(reading(1.25));
+    await toOptions();
+    expect(speedRow()).toBeOnTheScreen();
+  });
+
+  // The row of the extras, the timer and the options control.
+  const settingsRow = () => {
+    let row = screen.getByTestId(AUDIO_PLAYER_PART.OPTIONS).parent;
+    while (row && StyleSheet.flatten(row.props.style)?.flexDirection !== "row") row = row.parent;
+    return StyleSheet.flatten(row?.props.style);
+  };
+
+  it("sets the lone options control under the play button", async () => {
+    await openHidden({ ...reading(AUDIO_NORMAL_RATE), extras: [] });
+    expect(settingsRow()).toMatchObject({ justifyContent: "center" });
+  });
+
+  it("leaves the row where it was where nothing is hidden", async () => {
+    await open({ ...reading(AUDIO_NORMAL_RATE), extras: [], timer: undefined });
+    expect(settingsRow()?.justifyContent).toBeUndefined();
+  });
+
+  it("keeps both controls where nothing is hidden", async () => {
+    await open(reading(AUDIO_NORMAL_RATE));
+    expect(screen.getByTestId(TIMER_PART.CONTROL)).toBeOnTheScreen();
+    await toOptions();
+    expect(speedRow()).toBeOnTheScreen();
   });
 });

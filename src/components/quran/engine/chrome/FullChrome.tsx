@@ -3,6 +3,7 @@ import { StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { VStack } from "@/components/ui/vstack";
+import type { AudioPlayerHost, AudioPlayerSlot } from "@/components/audio/AudioPlayer";
 
 import TopBar from "@/components/quran/engine/chrome/TopBar";
 import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
@@ -10,6 +11,7 @@ import Tray, { TRAY_ORDER, type TrayActions } from "@/components/quran/engine/ch
 import { useGoToSheet } from "@/components/quran/engine/chrome/useGoToSheet";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import type { QuranThemeType } from "@/enums/quran";
+import { TrayItem } from "@/enums/quranReader";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useScreenReader } from "@/hooks/useScreenReader";
 import { clearOf } from "@/utils/hexAlpha";
@@ -32,6 +34,10 @@ export type ChromeActions = {
   onBack: () => void;
   onSearch?: () => void;
   tray: TrayActions;
+  /** The recitation's player, drawn around the bars; its row tops the tray. */
+  player?: (host: AudioPlayerHost) => ReactNode;
+  /** Opens the player's sheet; false while no player row shows. */
+  openPlayer?: () => boolean;
   /** Whether the bars show, as it changes; null once the chrome leaves. */
   onShownChange?: (shown: boolean | null) => void;
   /** Whether the view question is still to come; null once the reader leaves. */
@@ -39,6 +45,15 @@ export type ChromeActions = {
   /** The paper the engine paints; null while today's pages stand in. */
   onPaperChange?: (paper: QuranThemeType | null) => void;
 };
+
+const NO_PLAYER: AudioPlayerSlot = { bar: null, shows: false };
+
+/** Draws the bars inside the screen's player, so its sheet outlives them. */
+export const aroundPlayer = (
+  actions: ChromeActions,
+  draw: (slot: AudioPlayerSlot) => ReactNode,
+  onOpenChange?: (open: boolean) => void
+) => (actions.player ? actions.player({ children: draw, onOpenChange }) : draw(NO_PLAYER));
 
 type FullChromeProps = {
   /** The engine page in view. */
@@ -77,6 +92,7 @@ const FullChrome = ({
   const goTo = useGoToSheet(quranTheme, onGoTo);
   const goToOpen = goTo.open;
   const [sliding, setSliding] = useState(false);
+  const [playerOpen, setPlayerOpen] = useState(false);
   const [gate] = useState(() => createTapGate());
   const shown = tapShown || screenReader;
 
@@ -94,10 +110,11 @@ const FullChrome = ({
   useEffect(() => {
     if (!tapShown) return;
     const timer = setTimeout(() => {
-      if (shouldAutoHide({ sheetOpen: goToOpen, sliding, screenReader })) setTapShown(false);
+      const sheetOpen = goToOpen || playerOpen;
+      if (shouldAutoHide({ sheetOpen, sliding, screenReader })) setTapShown(false);
     }, CHROME_HIDE_AFTER_MS);
     return () => clearTimeout(timer);
-  }, [tapShown, goToOpen, sliding, screenReader, page]);
+  }, [tapShown, goToOpen, playerOpen, sliding, screenReader, page]);
 
   // The page and its margins judge the touch; the gate keeps one toggle
   // for a double tap and none while a turn settles.
@@ -105,7 +122,8 @@ const FullChrome = ({
     if (!screenReader && gate.admit()) setTapShown((was) => !was);
   };
 
-  // An action that opens its own screen puts the bars away first.
+  // An action that opens its own screen puts the bars away first. Listen
+  // opens the player's sheet or plays in the tray, so the bars stay.
   const opening = (open: () => void) => () => {
     setTapShown(false);
     open();
@@ -113,7 +131,7 @@ const FullChrome = ({
   const tray: TrayActions = {};
   for (const item of TRAY_ORDER) {
     const open = actions.tray[item];
-    if (open) tray[item] = opening(open);
+    if (open) tray[item] = item === TrayItem.LISTEN ? open : opening(open);
   }
 
   // Paper behind the top bar hides the running head it would cut; the
@@ -125,76 +143,82 @@ const FullChrome = ({
   const fadeOut = reduceMotion ? undefined : FadeOut.duration(FADE_MS);
   const slide = reduceMotion ? undefined : LinearTransition.duration(FADE_MS);
 
-  return (
-    <View style={styles.fill}>
-      {/* Top bar first, so a screen reader meets it first. */}
-      {shown && (
-        <Animated.View
-          testID={FULL_CHROME_PART.TOP_BAR}
-          entering={fadeIn}
-          exiting={fadeOut}
-          style={[styles.top, { paddingTop: underStatusBar }]}>
-          <View
-            testID={FULL_CHROME_PART.TOP_VEIL}
-            pointerEvents="none"
-            style={[StyleSheet.absoluteFill, { backgroundColor: paper }]}
-          />
-          <VStack
-            testID={FULL_CHROME_PART.TOP_FADE}
-            pointerEvents="none"
-            position="absolute"
-            top="100%"
-            left={0}
-            right={0}
-            paddingTop="$inline"
-            style={{ experimental_backgroundImage: paperFade }}
-          />
-          <VStack paddingHorizontal="$screen" paddingTop="$inline">
-            <TopBar
-              page={page}
-              onBack={actions.onBack}
-              onGoTo={goTo.show}
-              onSearch={actions.onSearch && opening(actions.onSearch)}
-              titleTestID={FULL_CHROME_PART.TITLE}
+  return aroundPlayer(
+    actions,
+    ({ bar, shows }) => (
+      <View style={styles.fill}>
+        {/* Top bar first, so a screen reader meets it first. */}
+        {shown && (
+          <Animated.View
+            testID={FULL_CHROME_PART.TOP_BAR}
+            entering={fadeIn}
+            exiting={fadeOut}
+            style={[styles.top, { paddingTop: underStatusBar }]}>
+            <View
+              testID={FULL_CHROME_PART.TOP_VEIL}
+              pointerEvents="none"
+              style={[StyleSheet.absoluteFill, { backgroundColor: paper }]}
             />
-          </VStack>
-        </Animated.View>
-      )}
-      <View testID={FULL_CHROME_PART.PAGE} style={styles.fill}>
-        {children(onTap)}
-      </View>
-      {/* One foot stack: the notice stays mounted and slides with the tray.
-          The inset sits on the outer node, so the inner spacing adds to it. */}
-      <VStack
-        testID={FULL_CHROME_PART.FOOT}
-        style={[styles.bottom, { paddingBottom: insets.bottom }]}
-        pointerEvents="box-none">
-        <VStack
-          testID={FULL_CHROME_PART.FOOT_STACK}
-          paddingHorizontal="$screen"
-          paddingBottom="$inline"
-          gap="$inline"
-          pointerEvents="box-none">
-          {notice ? (
-            <Animated.View layout={slide} pointerEvents="box-none">
-              {notice}
-            </Animated.View>
-          ) : null}
-          {shown && (
-            <Animated.View entering={fadeIn} exiting={fadeOut}>
-              <Tray
+            <VStack
+              testID={FULL_CHROME_PART.TOP_FADE}
+              pointerEvents="none"
+              position="absolute"
+              top="100%"
+              left={0}
+              right={0}
+              paddingTop="$inline"
+              style={{ experimental_backgroundImage: paperFade }}
+            />
+            <VStack paddingHorizontal="$screen" paddingTop="$inline">
+              <TopBar
                 page={page}
-                spread={spread}
-                onTurn={onTurn}
-                actions={tray}
-                onSlidingChange={setSliding}
+                onBack={actions.onBack}
+                onGoTo={goTo.show}
+                onSearch={actions.onSearch && opening(actions.onSearch)}
+                titleTestID={FULL_CHROME_PART.TITLE}
               />
-            </Animated.View>
-          )}
+            </VStack>
+          </Animated.View>
+        )}
+        <View testID={FULL_CHROME_PART.PAGE} style={styles.fill}>
+          {children(onTap)}
+        </View>
+        {/* One foot stack: the notice stays mounted and slides with the tray.
+          The inset sits on the outer node, so the inner spacing adds to it. */}
+        <VStack
+          testID={FULL_CHROME_PART.FOOT}
+          style={[styles.bottom, { paddingBottom: insets.bottom }]}
+          pointerEvents="box-none">
+          <VStack
+            testID={FULL_CHROME_PART.FOOT_STACK}
+            paddingHorizontal="$screen"
+            paddingBottom="$inline"
+            gap="$inline"
+            pointerEvents="box-none">
+            {notice ? (
+              <Animated.View layout={slide} pointerEvents="box-none">
+                {notice}
+              </Animated.View>
+            ) : null}
+            {shown && (
+              <Animated.View entering={fadeIn} exiting={fadeOut}>
+                <Tray
+                  page={page}
+                  spread={spread}
+                  onTurn={onTurn}
+                  actions={tray}
+                  onSlidingChange={setSliding}
+                  player={bar}
+                  playerShows={shows}
+                />
+              </Animated.View>
+            )}
+          </VStack>
         </VStack>
-      </VStack>
-      {goTo.sheet}
-    </View>
+        {goTo.sheet}
+      </View>
+    ),
+    setPlayerOpen
   );
 };
 

@@ -42,15 +42,19 @@ type Props = {
   voice?: string | null;
   /** Keeps the timer's line silent, while the sheet speaks for it. */
   quietTimer?: boolean;
+  /** A row of a card around it: no card, edge or material of its own. */
+  flush?: boolean;
 };
 
 /** What plays, with play or pause and stop; its body opens the sheet. */
-export const AudioPlayerBar = ({ view, onOpen, openerRef, voice, quietTimer }: Props) => {
+export const AudioPlayerBar = ({ view, onOpen, openerRef, voice, quietTimer, flush }: Props) => {
   const { t } = useTranslation();
   const play = usePlayControl(view);
   const position = useLivePosition(view.progress, view.state === AUDIO_PLAYER_STATE.PLAYING);
   const fraction = progressFraction(view.progress, position);
-  const glass = useMaterialSurface(MATERIAL.BAR) === MATERIAL_SURFACE.GLASS;
+  const surface = useMaterialSurface(MATERIAL.BAR) === MATERIAL_SURFACE.GLASS;
+  // Flush in a card, it draws as glass does: the card around it is the surface.
+  const glass = surface || !!flush;
   const edge = glass ? 0 : AUDIO_PLAYER_SIZE.BAR_EDGE;
 
   const shell = {
@@ -148,6 +152,9 @@ export const AudioPlayerBar = ({ view, onOpen, openerRef, voice, quietTimer }: P
   );
 
   // On glass it shares the tab bar's material; elsewhere it is an opaque card.
+  if (flush) {
+    return <VStack {...shell}>{card}</VStack>;
+  }
   return glass ? (
     <Material {...shell} material={MATERIAL.BAR} radius="$card" ring>
       {card}

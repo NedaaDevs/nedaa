@@ -18,7 +18,7 @@ import { VStack } from "@/components/ui/vstack";
 import { TOTAL_PAGES } from "@/constants/Quran";
 import { BACK_PILL_MS } from "@/constants/QuranEngine";
 import { DownloadStatus, type MushafVersion, type QuranThemeType } from "@/enums/quran";
-import { ReaderSurface, ReaderView, ReadingMode } from "@/enums/quranReader";
+import { ReaderSurface, ReaderView, ReadingMode, TrayItem } from "@/enums/quranReader";
 import { useEngineData } from "@/hooks/useEngineData";
 import { useEngineReaderLayout } from "@/hooks/useEngineReaderLayout";
 import { useMeasuredFrame } from "@/hooks/useMeasuredFrame";
@@ -27,6 +27,7 @@ import { useReaderView } from "@/hooks/useReaderView";
 import { useRecitationFollow } from "@/hooks/useRecitationFollow";
 import { useEngineOrnaments } from "@/hooks/useEngineOrnaments";
 import { useEnginePageSize } from "@/hooks/useEnginePageSize";
+import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
 import { getEnginePageIndex } from "@/services/quran-engine/engineAtlas";
 import { EngineData } from "@/services/quran-engine/engineData";
 import { readerDress } from "@/utils/engineDress";
@@ -35,6 +36,7 @@ import { resolveStoredPage, storedPageFor } from "@/utils/mushafAddress";
 import { formatNumberToLocale } from "@/utils/number";
 import { isJump } from "@/utils/pageScrub";
 import { ReaderLayoutMode } from "@/utils/readerSpread";
+import { firstAyahShown } from "@/utils/recitationFollow";
 import { selectReaderSurface } from "@/utils/readerSurface";
 
 export type EngineReaderBodyProps = {
@@ -179,6 +181,14 @@ const EngineReaderBody = ({
   );
 
   const spread = layout.mode === ReaderLayoutMode.SPREAD;
+  // A slider jump past the next page offers the way back for a while.
+  const [backTo, setBackTo] = useState<number | null>(null);
+  useEffect(() => {
+    if (backTo === null) return;
+    const timer = setTimeout(() => setBackTo(null), BACK_PILL_MS);
+    return () => clearTimeout(timer);
+  }, [backTo]);
+
   // The page follows the reader's recitation until the reader turns away.
   const follow = useRecitationFollow({
     page,
@@ -186,8 +196,23 @@ const EngineReaderBody = ({
     index,
     enabled: surface === ReaderSurface.ENGINE && reading.readingMode !== ReadingMode.TEXT,
     held: sheetsOn.length > 0,
-    onFollow: turnTo,
+    // A followed page is not one to go back from.
+    onFollow: (to) => {
+      setBackTo(null);
+      turnTo(to);
+    },
   });
+  // Listen opens the player's sheet while its row shows; otherwise it
+  // recites the pages in view.
+  const listen = () => {
+    if (chrome?.openPlayer?.()) return;
+    const first = index && firstAyahShown(index, page, spread);
+    if (first) void quranAudioPlayer.playFromHere(first.surah, first.ayah);
+  };
+  const withListen = (actions: ChromeActions): ChromeActions =>
+    actions.openPlayer
+      ? { ...actions, tray: { ...actions.tray, [TrayItem.LISTEN]: listen } }
+      : actions;
   const readerTurn = (next: number) => {
     follow.turned(next);
     turnTo(next);
@@ -197,13 +222,6 @@ const EngineReaderBody = ({
     jumpTo(stored);
   };
 
-  // A slider jump past the next page offers the way back for a while.
-  const [backTo, setBackTo] = useState<number | null>(null);
-  useEffect(() => {
-    if (backTo === null) return;
-    const timer = setTimeout(() => setBackTo(null), BACK_PILL_MS);
-    return () => clearTimeout(timer);
-  }, [backTo]);
   const sliderTurn = (next: number) => {
     if (isJump(page, next, spread)) setBackTo(page);
     readerTurn(next);
@@ -287,7 +305,7 @@ const EngineReaderBody = ({
         page={page}
         quranTheme={quranTheme}
         onGoTo={readerJump}
-        actions={actions}
+        actions={withListen(actions)}
         notice={notice}>
         {body}
       </SimpleChrome>
@@ -298,7 +316,7 @@ const EngineReaderBody = ({
         quranTheme={quranTheme}
         onTurn={sliderTurn}
         onGoTo={readerJump}
-        actions={actions}
+        actions={withListen(actions)}
         notice={notice}>
         {body}
       </FullChrome>

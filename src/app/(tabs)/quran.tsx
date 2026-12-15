@@ -33,12 +33,14 @@ import {
   isColoredVersion,
   isDarkPaper,
 } from "@/constants/Quran";
+import { AUDIO_HIDES_IN_READER, AUDIO_PLAYER_PLACEMENT } from "@/constants/AudioPlayer";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { MushafVersion, DownloadStatus, ReaderViewMode, type QuranThemeType } from "@/enums/quran";
 import { TrayItem } from "@/enums/quranReader";
 import { PlatformType } from "@/enums/app";
 import { QuranDownload } from "@/services/quran-download";
 import QuranReader from "@/components/quran/QuranReader";
+import { AudioPlayer, type AudioPlayerHandle } from "@/components/audio/AudioPlayer";
 import EngineReader from "@/components/quran/engine/EngineReader";
 import { EnginePaperTheme } from "@/components/quran/engine/PaperTheme";
 import QuranDbGate from "@/components/quran/QuranDbGate";
@@ -159,6 +161,7 @@ const QuranScreen = () => {
   const selectedManifestRef = useRef<QuranManifestVersion | null>(null);
   const searchRef = useRef<QuranSearchHandle>(null);
   const libraryRef = useRef<ReaderLibraryDrawerHandle>(null);
+  const playerRef = useRef<AudioPlayerHandle>(null);
 
   const downloadState = selectedVersion ? versionDownloads[selectedVersion] : undefined;
   const downloadStatus = downloadState?.status ?? DownloadStatus.IDLE;
@@ -424,6 +427,15 @@ const QuranScreen = () => {
                 [TrayItem.INDEX]: () => libraryRef.current?.open(QURAN_LIBRARY_TAB.INDEX),
                 [TrayItem.SETTINGS]: () => setShowEngineSettings(true),
               },
+              player: (host) => (
+                <AudioPlayer
+                  ref={playerRef}
+                  placement={AUDIO_PLAYER_PLACEMENT.TRAY}
+                  hides={AUDIO_HIDES_IN_READER}
+                  {...host}
+                />
+              ),
+              openPlayer: () => playerRef.current?.open() ?? false,
             }}>
             <QuranReader
               currentPage={currentPage}
@@ -470,11 +482,14 @@ const QuranScreen = () => {
               at a time. Unmounted rather than faded so the audio control closes
               the gap instead of sitting under dead space. */}
               {!readAlong && <AutoScrollControl quranTheme={pageTheme} visible={showOverlay} />}
-              <ReaderAudioControl
-                quranTheme={pageTheme}
-                visible={barsShown}
-                onLocate={goToPlaying}
-              />
+              {/* The engine's chrome carries its own player in the tray. */}
+              {chromeShown === null && (
+                <ReaderAudioControl
+                  quranTheme={pageTheme}
+                  visible={barsShown}
+                  onLocate={goToPlaying}
+                />
+              )}
             </YStack>
           )}
 

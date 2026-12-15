@@ -37,6 +37,7 @@ export const ENGINE_SLIDER = {
   TRACK: "engine-slider-track",
   PAN: "engine-slider-pan",
   THUMB: "engine-slider-thumb",
+  READOUT: "engine-slider-readout",
 } as const;
 
 /**
@@ -64,8 +65,8 @@ export const ENGINE_SLIDER_ADJUST = {
 } as const;
 export type EngineSliderAdjust = (typeof ENGINE_SLIDER_ADJUST)[keyof typeof ENGINE_SLIDER_ADJUST];
 
-// No token is this wide: it fits the readout's longest surah name.
-const READOUT_WIDTH = 176;
+// The readout's least width; larger text widens it up to the track's width.
+const READOUT_MIN = 176;
 const GLIDE_MS = 150;
 
 // Next page is "increment", as the Mushaf reads: page 1 at the right end.
@@ -109,6 +110,7 @@ const EnginePageSlider = ({ page, spread, onTurn, onSlidingChange }: EnginePageS
   const startY = useSharedValue(0);
   const fine = useSharedValue(false);
   const holding = useSharedValue(false);
+  const readoutWidth = useSharedValue(READOUT_MIN);
   // The page the last tick was for, so each page or juz ticks once.
   const ticked = useSharedValue(page);
   // The whole page last sent to the JS thread, so a drag sends once per page.
@@ -200,8 +202,8 @@ const EnginePageSlider = ({ page, spread, onTurn, onSlidingChange }: EnginePageS
   }));
   // The readout centres on the thumb but stays inside the track.
   const readoutStyle = useAnimatedStyle(() => {
-    const centred = pageX(thumb.get(), span) + size.handle / 2 - READOUT_WIDTH / 2;
-    const max = Math.max(0, width - READOUT_WIDTH);
+    const centred = pageX(thumb.get(), span) + size.handle / 2 - readoutWidth.get() / 2;
+    const max = Math.max(0, width - readoutWidth.get());
     return { transform: [{ translateX: Math.min(Math.max(centred, 0), max) }] };
   });
 
@@ -255,7 +257,13 @@ const EnginePageSlider = ({ page, spread, onTurn, onSlidingChange }: EnginePageS
           onLayout={onLayout}>
           {held && (
             <Animated.View
-              style={[styles.readout, { bottom: size.touch }, readoutStyle]}
+              testID={ENGINE_SLIDER.READOUT}
+              style={[
+                styles.readout,
+                { bottom: size.touch, minWidth: Math.min(READOUT_MIN, width), maxWidth: width },
+                readoutStyle,
+              ]}
+              onLayout={(e) => readoutWidth.set(e.nativeEvent.layout.width)}
               pointerEvents="none">
               <Material material={MATERIAL.FLOAT} radius="$control" ring>
                 <VStack
@@ -308,7 +316,7 @@ const styles = StyleSheet.create({
   touch: { justifyContent: "center", direction: "ltr" },
   fill: { position: "absolute", right: 0, top: 0, bottom: 0 },
   handle: { position: "absolute", left: 0 },
-  readout: { position: "absolute", left: 0, width: READOUT_WIDTH },
+  readout: { position: "absolute", left: 0 },
   number: { fontVariant: ["tabular-nums"] },
 });
 

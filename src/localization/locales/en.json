@@ -368,6 +368,7 @@
   "a11y.quran.slider.previousSurah": "Previous surah",
   "a11y.quran.surah": "Surah {{name}}",
   "a11y.quran.surahInfo": "Surah information",
+  "a11y.quran.trayListenHint": "Plays the recitation from the start of the page",
   "a11y.quran.versionCard": "{{name}}, {{size}} megabytes, {{year}}",
   "a11y.quran.versionCardDownloading": "{{name}}, {{step}}, {{status}}",
   "a11y.rhythm.afterSunrise": "Prayer day: the sun is up, {{prayer}} is next",

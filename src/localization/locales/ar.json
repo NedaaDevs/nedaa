@@ -482,6 +482,7 @@
   "a11y.quran.slider.previousSurah": "السورة السابقة",
   "a11y.quran.surah": "سورة {{name}}",
   "a11y.quran.surahInfo": "معلومات السورة",
+  "a11y.quran.trayListenHint": "تشغيل التلاوة من أول الصفحة",
   "a11y.quran.versionCard": "{{name}}، {{size}} ميغابايت، {{year}}",
   "a11y.quran.versionCardDownloading": "{{name}}، {{step}}، {{status}}",
   "a11y.rhythm.afterSunrise": "مسار اليوم: أشرقت الشمس، والصلاة القادمة {{prayer}}",

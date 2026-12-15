@@ -2,13 +2,14 @@ import { use, useEffect, useEffectEvent, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { type ChromeActions } from "@/components/quran/engine/chrome/FullChrome";
+import { aroundPlayer, type ChromeActions } from "@/components/quran/engine/chrome/FullChrome";
 import { TopBarRow } from "@/components/quran/engine/chrome/TopBar";
 import { TRAY_BUTTON_SIZE, TRAY_ORDER, TrayButton } from "@/components/quran/engine/chrome/Tray";
 import { useGoToSheet } from "@/components/quran/engine/chrome/useGoToSheet";
 import { HStack } from "@/components/ui/hstack";
 import { Material, MATERIAL } from "@/components/ui/material";
 import { VStack } from "@/components/ui/vstack";
+import { AUDIO_PLAYER_SIZE } from "@/constants/AudioPlayer";
 import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
 import type { QuranThemeType } from "@/enums/quran";
 
@@ -16,6 +17,7 @@ export const SIMPLE_CHROME_PART = {
   TOP_BAR: "reader-simple-top",
   TITLE: "reader-simple-title",
   BOTTOM_BAR: "reader-simple-bottom",
+  PLAYER_ROW: "reader-simple-player",
 } as const;
 
 const noTap = () => {};
@@ -54,7 +56,7 @@ const SimpleChrome = ({
     return () => report(null);
   }, []);
 
-  return (
+  return aroundPlayer(actions, ({ bar, shows }) => (
     <View style={styles.fill}>
       <Material
         material={MATERIAL.BAR}
@@ -83,24 +85,40 @@ const SimpleChrome = ({
         radius="$0"
         testID={SIMPLE_CHROME_PART.BOTTOM_BAR}
         style={{ paddingBottom: insets.bottom }}>
-        <HStack gap="$inline" paddingHorizontal="$screen" paddingVertical="$inline">
-          {TRAY_ORDER.flatMap((item) => {
-            const onPress = actions.tray[item];
-            if (!onPress) return [];
-            return [
-              <TrayButton key={item} item={item} onPress={onPress} size={TRAY_BUTTON_SIZE.LARGE} />,
-            ];
-          })}
-        </HStack>
+        <VStack gap="$inline" paddingHorizontal="$screen" paddingVertical="$inline">
+          {/* The row keeps its room through pause and loading, so the page
+              lays out again only when a recitation starts or ends. */}
+          {shows ? (
+            <View testID={SIMPLE_CHROME_PART.PLAYER_ROW} style={styles.playerRow}>
+              {bar}
+            </View>
+          ) : null}
+          <HStack gap="$inline">
+            {TRAY_ORDER.flatMap((item) => {
+              const onPress = actions.tray[item];
+              if (!onPress) return [];
+              return [
+                <TrayButton
+                  key={item}
+                  item={item}
+                  onPress={onPress}
+                  size={TRAY_BUTTON_SIZE.LARGE}
+                  live={shows}
+                />,
+              ];
+            })}
+          </HStack>
+        </VStack>
       </Material>
       {goTo.sheet}
     </View>
-  );
+  ));
 };
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   foot: { position: "absolute", bottom: 0, left: 0, right: 0 },
+  playerRow: { minHeight: AUDIO_PLAYER_SIZE.BAR_HEIGHT },
 });
 
 export default SimpleChrome;
