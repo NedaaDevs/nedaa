@@ -1,5 +1,5 @@
 import type { SFSymbol } from "expo-symbols";
-import { AudioLines, type LucideIcon } from "lucide-react-native";
+import { AudioLines, Undo2, type LucideIcon } from "lucide-react-native";
 
 import ReaderIcon from "@/components/quran/ReaderIcon";
 import { ICON_SIZES } from "@/components/ui/icon/sizing";
@@ -13,6 +13,7 @@ type ReturnIcon = { sf: SFSymbol; lucide: LucideIcon };
 // The icon of each place a pill returns to.
 export const RETURN_ICON = {
   RECITATION: { sf: "waveform", lucide: AudioLines },
+  PAGE: { sf: "arrow.uturn.backward", lucide: Undo2 },
 } as const satisfies Record<string, ReturnIcon>;
 
 type ReturnPillProps = {

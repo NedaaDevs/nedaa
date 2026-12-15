@@ -14,7 +14,8 @@ describe("toEngineColour", () => {
     expect(toEngineColour(css)).toBe(hex);
   });
 
-  // Each bridge reads a short hex its own way, so every hex leaves as #rrggbbaa.
+  // Each bridge reads a short hex its own way, so every hex leaves as
+  // #rrggbbaa.
   it.each([
     ["#d6a3264d", "#d6a3264d"],
     ["#D6A326", "#d6a326ff"],

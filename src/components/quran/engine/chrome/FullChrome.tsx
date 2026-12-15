@@ -43,6 +43,8 @@ export type ChromeActions = {
 type FullChromeProps = {
   /** The engine page in view. */
   page: number;
+  /** Two pages show side by side. */
+  spread?: boolean;
   quranTheme: QuranThemeType;
   /** Turns to an engine page. */
   onTurn: (page: number) => void;
@@ -58,6 +60,7 @@ type FullChromeProps = {
 /** Floating bars over the engine page: a tap shows them, time hides them. */
 const FullChrome = ({
   page,
+  spread = false,
   quranTheme,
   onTurn,
   onGoTo,
@@ -181,7 +184,7 @@ const FullChrome = ({
             <Animated.View entering={fadeIn} exiting={fadeOut}>
               <Tray
                 page={page}
-                quranTheme={quranTheme}
+                spread={spread}
                 onTurn={onTurn}
                 actions={tray}
                 onSlidingChange={setSliding}
