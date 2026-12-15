@@ -25,11 +25,13 @@ import { Pressable } from "@/components/ui/pressable";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 import {
+  AUDIO_PLAYER_CONTROL_SIZE,
   AUDIO_PLAYER_PART,
   AUDIO_PLAYER_SIZE,
   AUDIO_PLAYER_STATE,
   AUDIO_PROGRESS,
   AUDIO_SOURCE,
+  type AudioPlayerControlSize,
 } from "@/constants/AudioPlayer";
 import { type AudioPlayerView } from "@/types/audioPlayer";
 
@@ -45,11 +47,23 @@ type Props = {
   quietTimer?: boolean;
   /** A row of a card around it: no card, edge or material of its own. */
   flush?: boolean;
+  controlSize?: AudioPlayerControlSize;
 };
 
 /** What plays, with play or pause and stop; its body opens the sheet. */
-export const AudioPlayerBar = ({ view, onOpen, openerRef, voice, quietTimer, flush }: Props) => {
+export const AudioPlayerBar = ({
+  view,
+  onOpen,
+  openerRef,
+  voice,
+  quietTimer,
+  flush,
+  controlSize = AUDIO_PLAYER_CONTROL_SIZE.STANDARD,
+}: Props) => {
   const { t } = useTranslation();
+  const large = controlSize === AUDIO_PLAYER_CONTROL_SIZE.LARGE;
+  const buttonSize = large ? AUDIO_PLAYER_SIZE.CONTROL_LARGE : AUDIO_PLAYER_SIZE.CONTROL;
+  const iconSize = large ? "lg" : "md";
   const play = usePlayControl(view);
   const position = useLivePosition(view.progress, view.state === AUDIO_PLAYER_STATE.PLAYING);
   const fraction = progressFraction(view.progress, position);
@@ -122,23 +136,23 @@ export const AudioPlayerBar = ({ view, onOpen, openerRef, voice, quietTimer, flu
           accessibilityRole="button"
           accessibilityLabel={play.label}
           accessibilityState={{ disabled: play.busy }}
-          width={AUDIO_PLAYER_SIZE.CONTROL}
-          height={AUDIO_PLAYER_SIZE.CONTROL}
+          width={buttonSize}
+          height={buttonSize}
           borderRadius="$pill"
           backgroundColor="$accent"
           alignItems="center"
           justifyContent="center">
-          <PlayFace icon={play.icon} busy={play.busy} size={ICON_SIZES.md} />
+          <PlayFace icon={play.icon} busy={play.busy} size={ICON_SIZES[iconSize]} />
         </Pressable>
         <Pressable
           onPress={view.onStop}
           accessibilityRole="button"
           accessibilityLabel={t("common.stop")}
-          width={AUDIO_PLAYER_SIZE.CONTROL}
-          height={AUDIO_PLAYER_SIZE.CONTROL}
+          width={buttonSize}
+          height={buttonSize}
           alignItems="center"
           justifyContent="center">
-          <Icon as={X} size="md" color="$muted" />
+          <Icon as={X} size={iconSize} color="$muted" />
         </Pressable>
       </HStack>
       {/* The timer's line sits under the body, with its own cancel. */}

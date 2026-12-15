@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, userEvent } from "@testing-library/react-native";
-import { createContext, createRef, type ReactNode } from "react";
+import { createContext, createRef, type ComponentProps, type ReactNode } from "react";
 import { Pressable, StyleSheet } from "react-native";
 
 import {
@@ -13,8 +13,11 @@ import FullChrome, {
 } from "@/components/quran/engine/chrome/FullChrome";
 import SimpleChrome, { SIMPLE_CHROME_PART } from "@/components/quran/engine/chrome/SimpleChrome";
 import { TRAY_PART } from "@/components/quran/engine/chrome/Tray";
+import { ICON_SIZES } from "@/components/ui/icon/sizing";
+import { Pressable as Control } from "@/components/ui/pressable";
 import {
   AUDIO_HIDES_IN_READER,
+  AUDIO_PLAYER_CONTROL_SIZE,
   AUDIO_PLAYER_PART,
   AUDIO_PLAYER_PLACEMENT,
   AUDIO_PLAYER_SIZE,
@@ -23,11 +26,13 @@ import {
   AUDIO_SOURCE,
 } from "@/constants/AudioPlayer";
 import { QURAN_PLAY_ERROR } from "@/constants/QuranListen";
-import { QuranTheme } from "@/enums/quran";
+import { AutoScrollSpeed, QuranTheme } from "@/enums/quran";
 import { TrayItem } from "@/enums/quranReader";
 import i18n from "@/localization/i18n";
+import { usePreferencesStore } from "@/stores/preferences";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { failedView, liveView } from "@/test-helpers/audioPlayerView";
+import { hostNodesIn, styleOf } from "@/test-helpers/text";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { type AudioLiveState, type AudioPlayerView, type AudioSource } from "@/types/audioPlayer";
 import { QURAN_PLAYER_STATE } from "@/types/quran-audio";
@@ -87,6 +92,17 @@ jest.mock("@/hooks/useAthkarPlayerView", () => ({ useAthkarPlayerView: () => moc
 jest.mock("@/hooks/useAudioOutput", () => ({
   useAudioOutput: () => ({ name: null, elsewhere: false, onPick: () => {} }),
 }));
+jest.mock("@/components/ui/pressable", () => {
+  const actual = jest.requireActual<typeof import("@/components/ui/pressable")>(
+    "@/components/ui/pressable"
+  );
+  return {
+    ...actual,
+    Pressable: jest.fn((props: ComponentProps<typeof actual.Pressable>) => (
+      <actual.Pressable {...props} />
+    )),
+  };
+});
 
 const ENGINE_TAP = "engine-tap";
 const QUIET_MS = 1000;
@@ -173,6 +189,7 @@ beforeEach(() => {
   mockFromStore.on = false;
   recitePage.mockClear();
   useQuranAudioStore.getState().resetPlayback();
+  usePreferencesStore.setState({ largeControls: false });
 });
 
 afterEach(() => {
@@ -268,5 +285,123 @@ describe("the reader's player in Simple view", () => {
 
     await act(async () => useQuranAudioStore.getState().resetPlayback());
     expect(row()).toBeNull();
+  });
+});
+
+describe("larger reader controls", () => {
+  const controlProps = (label: string) =>
+    jest.mocked(Control).mock.calls.findLast(([props]) => props.accessibilityLabel === label)?.[0];
+
+  const iconWidth = (node: ReturnType<typeof screen.getByRole>) =>
+    Number(hostNodesIn(node).find(({ props }) => props.bbWidth !== undefined)?.props.bbWidth);
+
+  it("uses the Pressable defaults for auto-scroll until larger controls are enabled", async () => {
+    const autoPlay = i18n.t("a11y.quran.autoScrollPlay");
+    const autoScroll = {
+      pace: AutoScrollSpeed.SLOW,
+      playing: false,
+      disabled: false,
+      onPlayingChange: jest.fn(),
+      onPaceChange: jest.fn(),
+    };
+    await renderWithTheme(
+      <SimpleChrome
+        page={42}
+        quranTheme={QuranTheme.LIGHT}
+        onGoTo={jest.fn()}
+        actions={chromeActions()}
+        autoScroll={autoScroll}>
+        {page}
+      </SimpleChrome>,
+      { isRTL: true }
+    );
+
+    const radios = screen.getAllByRole("radio");
+    const toggle = screen.getByRole("button", { name: autoPlay });
+    for (const control of [toggle, ...radios]) {
+      const label = control.props.accessibilityLabel;
+      expect(controlProps(label)).toBeDefined();
+      expect(controlProps(label)?.minHeight).toBeUndefined();
+      expect(controlProps(label)?.minWidth).toBeUndefined();
+      expect(styleOf(control)).toMatchObject({ minHeight: 44, minWidth: 44 });
+    }
+
+    await act(() => usePreferencesStore.getState().setLargeControls(true));
+    expect(controlProps(autoPlay)?.minHeight).toBe("$12");
+    expect(controlProps(autoPlay)?.minWidth).toBe("$12");
+    for (const radio of radios) {
+      expect(controlProps(radio.props.accessibilityLabel)?.minHeight).toBe("$12");
+    }
+  });
+
+  it.each([AUDIO_PLAYER_PLACEMENT.DOCK, AUDIO_PLAYER_PLACEMENT.TRAY])(
+    "keeps the %s's default bar and sheet sizes when the reader preference is on",
+    async (placement) => {
+      usePreferencesStore.getState().setLargeControls(true);
+      mockViews.quran = {
+        ...playing(AUDIO_SOURCE.QURAN),
+        previous: { label: "Previous", onPress: jest.fn() },
+        next: { label: "Next", onPress: jest.fn() },
+      };
+      await renderWithTheme(<AudioPlayer placement={placement} />);
+
+      for (const label of [i18n.t("audioPlayer.pause"), i18n.t("common.stop")]) {
+        const control = screen.getByRole("button", { name: label });
+        expect(styleOf(control)).toMatchObject({
+          width: AUDIO_PLAYER_SIZE.CONTROL,
+          height: AUDIO_PLAYER_SIZE.CONTROL,
+        });
+        expect(iconWidth(control)).toBe(ICON_SIZES.md);
+      }
+
+      await user().press(screen.getByTestId(AUDIO_PLAYER_PART.BAR_BODY));
+      const play = screen.getByTestId(AUDIO_PLAYER_PART.PLAY);
+      expect(styleOf(play)).toMatchObject({
+        width: AUDIO_PLAYER_SIZE.PLAY,
+        height: AUDIO_PLAYER_SIZE.PLAY,
+      });
+      expect(iconWidth(play)).toBe(ICON_SIZES["3xl"]);
+      for (const label of ["Previous", "Next"]) {
+        const step = screen.getByRole("button", { name: label });
+        expect(styleOf(step)).toMatchObject({
+          width: AUDIO_PLAYER_SIZE.STEP,
+          height: AUDIO_PLAYER_SIZE.STEP,
+        });
+        expect(iconWidth(step)).toBe(ICON_SIZES.xl);
+      }
+    }
+  );
+
+  it("grows the buttons and icons in the bar and sheet when opted in", async () => {
+    const pause = i18n.t("audioPlayer.pause");
+    const previous = i18n.t("a11y.quran.listen.prevSurah");
+    const next = i18n.t("a11y.quran.listen.nextSurah");
+    mockViews.quran = {
+      ...playing(AUDIO_SOURCE.QURAN),
+      previous: { label: previous, onPress: jest.fn() },
+      next: { label: next, onPress: jest.fn() },
+    };
+    await renderWithTheme(<AudioPlayer controlSize={AUDIO_PLAYER_CONTROL_SIZE.LARGE} />, {
+      isRTL: true,
+    });
+    expect(controlProps(pause)?.width).toBe("$12");
+    expect(controlProps(i18n.t("common.stop"))?.width).toBe("$12");
+    for (const name of [pause, i18n.t("common.stop")]) {
+      const control = screen.getByRole("button", { name });
+      expect(styleOf(control)).toMatchObject({ width: 48, height: 48 });
+      expect(iconWidth(control)).toBe(ICON_SIZES.lg);
+    }
+
+    await user().press(screen.getByTestId(AUDIO_PLAYER_PART.BAR_BODY));
+    const play = screen.getByTestId(AUDIO_PLAYER_PART.PLAY);
+    expect(controlProps(pause)?.width).toBe("$20");
+    expect(styleOf(play)).toMatchObject({ width: 80, height: 80 });
+    expect(iconWidth(play)).toBeGreaterThan(ICON_SIZES["3xl"]);
+    for (const label of [previous, next]) {
+      expect(controlProps(label)?.width).toBe("$16");
+      const step = screen.getByRole("button", { name: label });
+      expect(styleOf(step)).toMatchObject({ width: 64, height: 64 });
+      expect(iconWidth(step)).toBe(ICON_SIZES["2xl"]);
+    }
   });
 });

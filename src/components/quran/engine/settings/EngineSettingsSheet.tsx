@@ -1,4 +1,6 @@
-import { useRef, type RefObject } from "react";
+import type { ParseKeys } from "i18next";
+import { ChevronLeft, ChevronRight } from "lucide-react-native";
+import { useRef, useState, type ComponentType, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import type { HostInstance } from "react-native";
 
@@ -10,12 +12,18 @@ import ReaderViewRow from "@/components/quran/engine/settings/ReaderViewRow";
 import ReadingRow from "@/components/quran/engine/settings/ReadingRow";
 import TajweedRow from "@/components/quran/engine/settings/TajweedRow";
 import ReaderBottomSheet from "@/components/quran/sheets/ReaderBottomSheet";
-import { ReaderSheetSize } from "@/enums/quranReader";
+import { Icon } from "@/components/ui/icon";
+import { Pressable } from "@/components/ui/pressable";
 import { Section } from "@/components/ui/section";
+import { SwitchGroup } from "@/components/ui/switch-group";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
+import { useRTL } from "@/contexts/RTLContext";
+import { ReaderSettingsRow, ReaderSheetSize, ReaderView } from "@/enums/quranReader";
 import { useQuranChromeColors } from "@/hooks/useQuranChromeColors";
 import { useReaderPage } from "@/hooks/useReaderPage";
+import { useReaderView } from "@/hooks/useReaderView";
+import { usePreferencesStore } from "@/stores/preferences";
 
 type EngineSettingsSheetProps = {
   open: boolean;
@@ -24,17 +32,96 @@ type EngineSettingsSheetProps = {
   finalFocus?: RefObject<HostInstance | null>;
 };
 
-// Reads its colours inside the page's theme; the sheet closes with the engine.
-const SheetDevSection = ({ onClose }: { onClose: () => void }) => (
-  <EngineDevSection chrome={useQuranChromeColors()} onSwitchedOff={onClose} />
-);
+const SHARED_ROWS = [
+  ReaderSettingsRow.VIEW,
+  ReaderSettingsRow.PAGE,
+  ReaderSettingsRow.READING,
+  ReaderSettingsRow.TAJWEED,
+] as const;
+
+const EXTRA_ROWS = [
+  ReaderSettingsRow.SIMILAR_VERSES,
+  ReaderSettingsRow.LARGE_CONTROLS,
+  ReaderSettingsRow.DEVELOPER,
+] as const;
+
+const ROWS_BY_VIEW = {
+  [ReaderView.SIMPLE]: [...SHARED_ROWS, ReaderSettingsRow.ALL_SETTINGS],
+  [ReaderView.FULL]: [...SHARED_ROWS, ...EXTRA_ROWS],
+} as const satisfies Record<ReaderView, readonly ReaderSettingsRow[]>;
+
+type RowProps = { onClose: () => void; expanded: boolean; onToggle: () => void };
+
+const AllSettingsRow = ({ expanded, onToggle }: Pick<RowProps, "expanded" | "onToggle">) => {
+  const { t } = useTranslation();
+  const { isRTL } = useRTL();
+  const title = t(expanded ? "common.back" : "quran.settings.allSettings");
+  const chevron = (
+    <Icon as={expanded === isRTL ? ChevronRight : ChevronLeft} size="lg" color="$muted" />
+  );
+
+  return (
+    <Pressable
+      onPress={onToggle}
+      accessibilityRole="button"
+      accessibilityLabel={expanded ? t("a11y.back") : title}
+      accessibilityHint={expanded ? undefined : t("a11y.quran.allSettingsHint")}
+      accessibilityState={{ expanded }}
+      flexDirection="row"
+      alignItems="center"
+      gap="$3"
+      minHeight="$14"
+      paddingHorizontal="$1">
+      {expanded ? chevron : null}
+      <Text size="md" fontWeight="600" color="$fg" flex={1}>
+        {title}
+      </Text>
+      {expanded ? null : chevron}
+    </Pressable>
+  );
+};
+
+const LargeControlsRow = () => {
+  const { t } = useTranslation();
+  const on = usePreferencesStore((state) => state.largeControls);
+  const setOn = usePreferencesStore((state) => state.setLargeControls);
+
+  return <SwitchGroup label={t("quran.settings.largeControls")} value={on} onValueChange={setOn} />;
+};
+
+const SheetDevSection = ({ onClose }: Pick<RowProps, "onClose">) => {
+  const chrome = useQuranChromeColors();
+  return __DEV__ ? (
+    <VStack marginTop="$3">
+      <EngineDevSection chrome={chrome} onSwitchedOff={onClose} />
+    </VStack>
+  ) : null;
+};
+
+const ROWS: Record<ReaderSettingsRow, { Component: ComponentType<RowProps>; title?: ParseKeys }> = {
+  [ReaderSettingsRow.VIEW]: { Component: ReaderViewRow, title: "quran.reader.view.title" },
+  [ReaderSettingsRow.PAGE]: { Component: PageColourRow, title: "quran.display.page" },
+  [ReaderSettingsRow.READING]: { Component: ReadingRow, title: "quran.display.reading" },
+  [ReaderSettingsRow.TAJWEED]: { Component: TajweedRow },
+  [ReaderSettingsRow.ALL_SETTINGS]: { Component: AllSettingsRow },
+  [ReaderSettingsRow.SIMILAR_VERSES]: { Component: MutashabihatRow },
+  [ReaderSettingsRow.LARGE_CONTROLS]: { Component: LargeControlsRow },
+  [ReaderSettingsRow.DEVELOPER]: { Component: SheetDevSection },
+};
 
 /** The new reader's settings: its view, the page, then how it reads. */
 const EngineSettingsSheet = ({ open, onClose, finalFocus }: EngineSettingsSheetProps) => {
   const { t } = useTranslation();
   const title = useRef<HostInstance>(null);
-  // The sheet wears the page it changes, its text included.
+  const { view } = useReaderView();
   const quranTheme = useReaderPage().theme;
+  const [expanded, setExpanded] = useState(false);
+  const showExtras = expanded && open && view === ReaderView.SIMPLE;
+  if (expanded && !showExtras) setExpanded(false);
+
+  const rows = showExtras ? [...ROWS_BY_VIEW[view], ...EXTRA_ROWS] : ROWS_BY_VIEW[view];
+  const onToggle = () => setExpanded((value) => !value);
+
   return (
     <ReaderBottomSheet
       open={open}
@@ -50,18 +137,21 @@ const EngineSettingsSheet = ({ open, onClose, finalFocus }: EngineSettingsSheetP
           <Text ref={title} size="lg" fontWeight="700" color="$fg" accessibilityRole="header">
             {t("quran.settings.title")}
           </Text>
-          <Section title={t("quran.reader.view.title")}>
-            <ReaderViewRow />
-          </Section>
-          <Section title={t("quran.display.page")}>
-            <PageColourRow />
-          </Section>
-          <Section title={t("quran.display.reading")}>
-            <ReadingRow />
-            <TajweedRow />
-            <MutashabihatRow />
-          </Section>
-          {__DEV__ ? <SheetDevSection onClose={onClose} /> : null}
+          <VStack gap="$2">
+            {rows.map((id) => {
+              const { Component, title } = ROWS[id];
+              const row = (
+                <Component key={id} onClose={onClose} expanded={showExtras} onToggle={onToggle} />
+              );
+              return title ? (
+                <VStack key={id} marginTop={id === ReaderSettingsRow.VIEW ? undefined : "$3"}>
+                  <Section title={t(title)}>{row}</Section>
+                </VStack>
+              ) : (
+                row
+              );
+            })}
+          </VStack>
         </VStack>
       </PaperTheme>
     </ReaderBottomSheet>

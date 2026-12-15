@@ -65,6 +65,8 @@ export const ENGINE_AUTO_SCROLL_SPEED_PX: Record<AutoScrollSpeed, number> = {
   [AutoScrollSpeed.MEDIUM]: AUTO_SCROLL_SPEED_LEVELS[3],
   [AutoScrollSpeed.FAST]: AUTO_SCROLL_SPEED_LEVELS[5],
 };
+/** The auto-scroll control's target with large reader controls. */
+export const LARGE_AUTO_SCROLL_TARGET = "$12";
 /** Auto-scroll's own keep-awake tag, so it never releases another screen's. */
 export const AUTO_SCROLL_AWAKE_TAG = "quran-auto-scroll";
 export const AUTO_SCROLL_SPEED_MIN = 4;

@@ -33,7 +33,12 @@ import {
   isColoredVersion,
   isDarkPaper,
 } from "@/constants/Quran";
-import { AUDIO_HIDES_IN_READER, AUDIO_PLAYER_PLACEMENT } from "@/constants/AudioPlayer";
+import { useLargeReaderControls } from "@/components/quran/engine/chrome/useLargeReaderControls";
+import {
+  AUDIO_HIDES_IN_READER,
+  AUDIO_PLAYER_CONTROL_SIZE,
+  AUDIO_PLAYER_PLACEMENT,
+} from "@/constants/AudioPlayer";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { BRIGHTNESS } from "@/constants/Palette";
 import { MushafVersion, DownloadStatus, ReaderViewMode, type QuranThemeType } from "@/enums/quran";
@@ -115,6 +120,7 @@ const QuranScreen = () => {
   useStopReaderAudioOnLeave();
   const quranTheme = useResolvedQuranTheme();
   const engineEnabled = useQuranReaderStore((state) => state.engineEnabled);
+  const largeReaderControls = useLargeReaderControls();
   const engineActive = __DEV__ && engineEnabled;
   // The paper on screen: the engine's while it paints, else today's. The
   // status bar, the screen behind, the sheets and the bar overlays follow it.
@@ -455,6 +461,7 @@ const QuranScreen = () => {
                 <AudioPlayer
                   ref={playerRef}
                   placement={AUDIO_PLAYER_PLACEMENT.TRAY}
+                  controlSize={largeReaderControls ? AUDIO_PLAYER_CONTROL_SIZE.LARGE : undefined}
                   hides={AUDIO_HIDES_IN_READER}
                   section={(sheet) => (
                     <ReaderListeningSection
