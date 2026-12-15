@@ -100,6 +100,14 @@ export const yieldsToMobileData = ({
   spendsMobileData === true &&
   !byReader;
 
+// A running update pauses when the phone goes offline, so it keeps its place
+// and resumes when the network returns.
+export const pausesOffline = ({
+  offline,
+  update,
+}: Pick<AutoStartInput, "offline" | "update">): boolean =>
+  offline && update === EngineUpdate.RUNNING;
+
 // A data version names a folder: letters, digits, dots and dashes, no "..".
 const SAFE_VERSION = /^(?!.*\.\.)[A-Za-z0-9][\w.-]*$/;
 export const isSafeDataVersion = (v: unknown): v is string =>

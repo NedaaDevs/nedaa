@@ -14,17 +14,33 @@ import { AppLogger } from "@/utils/appLogger";
 
 const log = AppLogger.create("quran-engine");
 
-export type EngineInstallState = {
-  status: DownloadStatus;
+type InstallInfo = {
   progress: number;
   dataVersion: string | null;
   // The reader paused or deleted the data; nothing starts it but their tap.
   held: boolean;
   // The reader's tap started the download in hand.
   byReader: boolean;
-  // A newer version for the installed data, fetched behind its pages.
-  update: EngineUpdate;
 };
+
+// An update to the installed data exists only beside whole installed data.
+type InstallStatus =
+  | { status: DownloadStatus.COMPLETE; update: EngineUpdate }
+  | {
+      status: Exclude<DownloadStatus, DownloadStatus.COMPLETE>;
+      update: typeof EngineUpdate.NONE;
+    };
+
+export type EngineInstallState = InstallInfo & InstallStatus;
+
+const complete = (update: EngineUpdate = EngineUpdate.NONE): InstallStatus => ({
+  status: DownloadStatus.COMPLETE,
+  update,
+});
+const incomplete = (status: Exclude<DownloadStatus, DownloadStatus.COMPLETE>): InstallStatus => ({
+  status,
+  update: EngineUpdate.NONE,
+});
 
 export type EngineDownload = {
   // Resolves null when finished, or the state to resume from when paused.
@@ -43,6 +59,8 @@ export type EngineIo = {
   writeText: (uri: string, text: string) => void;
   // Deletes a file or a folder; nothing when absent.
   remove: (uri: string) => void;
+  // Moves a file over another; not atomic: the target may go first.
+  move: (from: string, to: string) => void;
   // The names of the folders directly in a folder; none when it is absent.
   listFolders: (uri: string) => string[];
   download: (a: {
@@ -57,6 +75,8 @@ export type EngineIo = {
 // Files beside the data, in the documents folder.
 const STATE_FILES = {
   MARKER: "quran-engine-installed.json",
+  // The new marker, whole on disk before it moves over the marker.
+  NEXT_MARKER: "quran-engine-installed.next.json",
   RESUME: "quran-engine-pages-resume.json",
   HELD: "quran-engine-held.json",
 } as const;
@@ -77,16 +97,19 @@ const DATA_FILES = {
 // neighbours either side.
 const PARSED_PAGES_KEPT = 6;
 
+// An update's download that breaks off is tried again this many times in a
+// launch; then it waits for the next launch.
+const UPDATE_DOWNLOAD_TRIES = 3;
+
 // A paused download, tied to the data version it fetches.
 type ResumeFile = { dataVersion: string; byReader: boolean; task: string };
 
 const IDLE_STATE: EngineInstallState = {
-  status: DownloadStatus.IDLE,
+  ...incomplete(DownloadStatus.IDLE),
   progress: 0,
   dataVersion: null,
   held: false,
   byReader: false,
-  update: EngineUpdate.NONE,
 };
 
 const parseJson = (text: string | null): unknown => {
@@ -107,6 +130,7 @@ export const createEngineData = (
   const root = `${io.documentDir}/quran/engine`;
   const dirOf = (dataVersion: string) => `${root}/${dataVersion}`;
   const markerUri = `${io.documentDir}/${STATE_FILES.MARKER}`;
+  const nextMarkerUri = `${io.documentDir}/${STATE_FILES.NEXT_MARKER}`;
   const resumeUri = `${io.documentDir}/${STATE_FILES.RESUME}`;
   const heldUri = `${io.documentDir}/${STATE_FILES.HELD}`;
   const zipUri = (dataVersion: string) => `${io.cacheDir}/engine-pages-${dataVersion}.zip`;
@@ -121,17 +145,53 @@ export const createEngineData = (
   let tapped = false;
   // An update that failed is not offered again until the app starts anew.
   let failedUpdate: string | null = null;
+  // Downloads of an update that broke off in this launch.
+  let brokenDownloads = { dataVersion: "", count: 0 };
 
-  const set = (next: Partial<EngineInstallState>) => {
-    state = { ...state, ...next };
+  // A new status replaces status and update together; without one both stay.
+  const set = (next: Partial<InstallInfo>, to?: InstallStatus) => {
+    const kept: InstallStatus =
+      state.status === DownloadStatus.COMPLETE ? complete(state.update) : incomplete(state.status);
+    state = { ...state, ...next, ...(to ?? kept) };
     listeners.forEach((l) => l());
   };
 
-  // Null unless the marker names a safe version and lists files.
-  const readMarker = (): EngineMarker | null => {
-    const raw = parseJson(io.readText(markerUri)) as Partial<EngineMarker> | null;
+  // Null unless the file names a safe version and lists files.
+  const parseMarker = (uri: string): EngineMarker | null => {
+    const raw = parseJson(io.readText(uri)) as Partial<EngineMarker> | null;
     if (!raw || !isSafeDataVersion(raw.dataVersion) || !Array.isArray(raw.files)) return null;
     return raw as EngineMarker;
+  };
+
+  // Every file the marker lists is on disk at its size. Digests are checked
+  // once, at install; sizes once a launch per marker, kept once they match.
+  let presentFor: string | null = null;
+  const filesPresent = (marker: EngineMarker): boolean => {
+    const key = `${marker.dataVersion}@${marker.installedAt}`;
+    if (presentFor === key) return true;
+    const dir = dirOf(marker.dataVersion);
+    const present = marker.files.every((f) => io.size(`${dir}/${f.name}`) === f.bytes);
+    if (present) presentFor = key;
+    return present;
+  };
+
+  // A whole new marker wins: it is written only after its files were checked,
+  // and the move over the marker may have been cut short.
+  const readMarker = (): EngineMarker | null => {
+    const next = parseMarker(nextMarkerUri);
+    if (next && filesPresent(next)) return next;
+    return parseMarker(markerUri);
+  };
+
+  // The marker changes in two moves; a kill between them leaves a whole new
+  // marker, the old one, or both, and readMarker takes the right one.
+  const writeMarker = (marker: EngineMarker): void => {
+    io.writeText(nextMarkerUri, JSON.stringify(marker));
+  };
+  const finishMarker = (): void => {
+    const next = parseMarker(nextMarkerUri);
+    if (next && filesPresent(next)) io.move(nextMarkerUri, markerUri);
+    else io.remove(nextMarkerUri);
   };
 
   const readResume = (): ResumeFile | null => {
@@ -140,23 +200,28 @@ export const createEngineData = (
     return { dataVersion: raw.dataVersion, byReader: raw.byReader === true, task: raw.task };
   };
 
-  // Every file the marker lists is on disk at its size. Digests are checked
-  // once, at install; a size check is cheap enough for every open.
-  const filesPresent = (marker: EngineMarker) =>
-    marker.files.every((f) => io.size(`${dirOf(marker.dataVersion)}/${f.name}`) === f.bytes);
+  // A version whose folder the open pages read from installs at the next
+  // launch, so nothing unzips into or removes the folder in use.
+  const waitsForLaunch = (version: string, installed: string | null): boolean =>
+    served !== null && served !== installed && mayShareFolder(version, served);
 
   // Whether the source publishes a version other than the installed one; the
   // installed pages stay in use whatever it answers.
   const checkUpdate = async (installed: string): Promise<void> => {
     const source = await getSource().catch(() => null);
     if (running || state.dataVersion !== installed) return;
+    if (state.status !== DownloadStatus.COMPLETE) return;
     const published = source?.data.dataVersion;
     const waiting =
-      published !== undefined && published !== installed && published !== failedUpdate;
-    set({ update: waiting ? EngineUpdate.WAITING : EngineUpdate.NONE });
+      published !== undefined &&
+      published !== installed &&
+      published !== failedUpdate &&
+      !waitsForLaunch(published, installed);
+    set({}, complete(waiting ? EngineUpdate.WAITING : EngineUpdate.NONE));
   };
 
   const status = async (): Promise<EngineInstallState> => {
+    tidyOnLaunch();
     const held = io.exists(heldUri);
     if (running) {
       set({ held });
@@ -165,18 +230,16 @@ export const createEngineData = (
     const marker = readMarker();
     const resume = readResume();
     if (marker && filesPresent(marker)) {
-      set({ status: DownloadStatus.COMPLETE, progress: 1, dataVersion: marker.dataVersion, held });
+      const keep = state.status === DownloadStatus.COMPLETE ? state.update : EngineUpdate.NONE;
+      set({ progress: 1, dataVersion: marker.dataVersion, held }, complete(keep));
       await checkUpdate(marker.dataVersion);
     } else if (resume) {
-      set({
-        status: DownloadStatus.PAUSED,
-        dataVersion: null,
-        held,
-        byReader: resume.byReader,
-        update: EngineUpdate.NONE,
-      });
+      set(
+        { dataVersion: null, held, byReader: resume.byReader },
+        incomplete(DownloadStatus.PAUSED)
+      );
     } else if (state.status !== DownloadStatus.ERROR) {
-      set({ ...IDLE_STATE, held });
+      set({ ...IDLE_STATE, held }, incomplete(DownloadStatus.IDLE));
     }
     return state;
   };
@@ -216,22 +279,47 @@ export const createEngineData = (
     }
   };
 
-  // The zip, and every version folder but the one in use: the one it
-  // replaces, and any a killed install left half written. A listed name is
-  // built into a path only when it reads as a data version.
-  const removeLeftovers = (zipPath: string, inUse: string, replaced?: string): void => {
-    tidy("zip", () => io.remove(zipPath));
-    if (replaced && !sameVersion(replaced, inUse)) tidy(replaced, () => io.remove(dirOf(replaced)));
+  // Every version folder but those kept: one an update replaced, and any a
+  // killed install left half written. A listed name is built into a path
+  // only when it reads as a data version.
+  const removeOtherVersions = (keep: string[], replaced?: string): void => {
+    if (replaced && !keep.some((k) => sameVersion(replaced, k))) {
+      tidy(replaced, () => io.remove(dirOf(replaced)));
+    }
     tidy("version list", () => {
       const names = io.listFolders(root);
-      // Listed under its own name, the folder in use is apart from its variants.
-      const listed = names.includes(inUse);
+      // Listed under its own name, a kept folder is apart from its variants.
+      const kept = (name: string) =>
+        keep.some((k) => name === k || (!names.includes(k) && sameVersion(name, k)));
       for (const name of names) {
-        if (name === inUse || (!listed && sameVersion(name, inUse))) continue;
-        if (!isSafeDataVersion(name)) continue;
+        if (kept(name) || !isSafeDataVersion(name)) continue;
         tidy(name, () => io.remove(dirOf(name)));
       }
     });
+  };
+
+  // The version this launch reads its pages from: the first one opened. An
+  // update that lands meanwhile is read from the next launch, so pages on
+  // screen keep their files and a page never mixes two versions.
+  let served: string | null = null;
+  const servedVersion = (): string | null => {
+    if (!served && state.status === DownloadStatus.COMPLETE) {
+      served = state.dataVersion;
+      // Read here: a later update replaces the marker it comes from.
+      readTajweed();
+    }
+    return served;
+  };
+
+  // Once a launch, before a page is read: a marker move a kill cut short is
+  // finished, and the folders of other versions go.
+  let tidied = false;
+  const tidyOnLaunch = (): void => {
+    if (tidied) return;
+    tidied = true;
+    tidy("new marker", finishMarker);
+    const marker = readMarker();
+    if (marker && filesPresent(marker)) removeOtherVersions([marker.dataVersion]);
   };
 
   const zipVerified = async (uri: string, zip: QuranEngineZip): Promise<boolean> =>
@@ -244,7 +332,10 @@ export const createEngineData = (
     let committed = false;
     // Whole installed data stays in use until a newer version replaces it.
     let installed: string | null = null;
+    // A throw while this is set is the network's: the download broke off.
+    let downloading = false;
     try {
+      tidyOnLaunch();
       marker = readMarker();
       installed = marker && filesPresent(marker) ? marker.dataVersion : null;
       const source = await getSource();
@@ -256,6 +347,10 @@ export const createEngineData = (
       const zip = source.data.pages;
       const version = source.data.dataVersion;
       const zipPath = zipUri(version);
+      if (installed && waitsForLaunch(version, installed)) {
+        set({ progress: 1, dataVersion: installed }, complete());
+        return;
+      }
 
       // A pause on an older version cannot resume into this one.
       let resume = readResume();
@@ -273,12 +368,7 @@ export const createEngineData = (
         filesVerified: installed !== null,
       });
       if (steps[0] === EngineInstallStep.NONE) {
-        set({
-          status: DownloadStatus.COMPLETE,
-          progress: 1,
-          dataVersion: marker?.dataVersion,
-          update: EngineUpdate.NONE,
-        });
+        set({ progress: 1, dataVersion: marker?.dataVersion ?? null }, complete());
         return;
       }
 
@@ -287,20 +377,16 @@ export const createEngineData = (
       // An update leaves the reader on the installed pages until it is done.
       const waitAgain = () =>
         set(
+          {},
           installed
-            ? { update: EngineUpdate.WAITING }
-            : { status: resume ? DownloadStatus.PAUSED : DownloadStatus.IDLE }
+            ? complete(EngineUpdate.WAITING)
+            : incomplete(resume ? DownloadStatus.PAUSED : DownloadStatus.IDLE)
         );
-      set(
-        installed
-          ? {
-              status: DownloadStatus.COMPLETE,
-              progress: 1,
-              dataVersion: installed,
-              update: EngineUpdate.RUNNING,
-            }
-          : { status: DownloadStatus.DOWNLOADING, progress: 0, byReader: tapped }
-      );
+      if (installed) {
+        set({ progress: 1, dataVersion: installed }, complete(EngineUpdate.RUNNING));
+      } else {
+        set({ progress: 0, byReader: tapped }, incomplete(DownloadStatus.DOWNLOADING));
+      }
       for (const step of steps) {
         if (step === EngineInstallStep.DOWNLOAD) {
           // A suspend that came while looking up the source still counts.
@@ -308,6 +394,7 @@ export const createEngineData = (
             waitAgain();
             return;
           }
+          downloading = true;
           active = io.download({
             url: source.zipUrl(zip),
             dest: zipPath,
@@ -318,11 +405,11 @@ export const createEngineData = (
           });
           const pausedAt = await active.done;
           active = null;
+          downloading = false;
           if (pausedAt !== null) {
             const next: ResumeFile = { dataVersion: version, byReader: tapped, task: pausedAt };
             io.writeText(resumeUri, JSON.stringify(next));
-            if (installed) set({ update: EngineUpdate.WAITING });
-            else set({ status: DownloadStatus.PAUSED });
+            set({}, installed ? complete(EngineUpdate.WAITING) : incomplete(DownloadStatus.PAUSED));
             return;
           }
           io.remove(resumeUri);
@@ -339,48 +426,53 @@ export const createEngineData = (
             throw new Error("Installed file failed its checksum");
           }
         } else if (step === EngineInstallStep.MARK) {
-          const next: EngineMarker = {
-            dataVersion: version,
-            installedAt: Date.now(),
-            files: zip.files,
-          };
-          io.writeText(markerUri, JSON.stringify(next));
+          writeMarker({ dataVersion: version, installedAt: Date.now(), files: zip.files });
+          // The whole new marker is read from here on, moved or not.
           committed = true;
+          finishMarker();
         }
       }
-      set({
-        status: DownloadStatus.COMPLETE,
-        progress: 1,
-        dataVersion: version,
-        byReader: false,
-        update: EngineUpdate.NONE,
-      });
+      brokenDownloads = { dataVersion: "", count: 0 };
+      set({ progress: 1, dataVersion: version, byReader: false }, complete());
       log.i("Install", `Engine pages ${version} installed`);
-      // Leftovers only: the new data is in place whatever happens here.
-      removeLeftovers(zipPath, version, marker?.dataVersion);
+      // Leftovers only: the new data is in place whatever happens here. The
+      // folder this launch reads from stays until the next launch.
+      tidy("zip", () => io.remove(zipPath));
+      const inUse = served;
+      removeOtherVersions(inUse ? [version, inUse] : [version], marker?.dataVersion);
     } catch (error) {
       active = null;
       const message = error instanceof Error ? error : undefined;
       if (committed) {
         log.w("Install", `Engine leftovers not removed: ${message?.message ?? ""}`);
+        set({ progress: 1, dataVersion: wanted, byReader: false }, complete());
         return;
       }
+      // A new marker goes only when it is this install's own; one a launch
+      // could not move may be the only whole marker.
+      tidy("new marker", () => {
+        const next = parseMarker(nextMarkerUri);
+        if (!next || next.dataVersion === wanted) io.remove(nextMarkerUri);
+      });
       // A half-written folder of a version not yet installed goes.
       if (wanted && !(marker && mayShareFolder(wanted, marker.dataVersion))) {
         io.remove(dirOf(wanted));
       }
       log.e("Install", "Engine pages failed", message);
       if (installed) {
-        // The installed pages stay; this version waits for the next launch.
-        failedUpdate = wanted;
-        set({
-          status: DownloadStatus.COMPLETE,
-          progress: 1,
-          dataVersion: installed,
-          update: EngineUpdate.NONE,
-        });
+        // The installed pages stay. A download that broke off waits for the
+        // network; a bad file waits for the next launch.
+        const version = wanted ?? "";
+        if (downloading) {
+          const count = brokenDownloads.dataVersion === version ? brokenDownloads.count + 1 : 1;
+          brokenDownloads = { dataVersion: version, count };
+        }
+        const retries = downloading && brokenDownloads.count < UPDATE_DOWNLOAD_TRIES;
+        if (!retries) failedUpdate = wanted;
+        const update = retries ? EngineUpdate.WAITING : EngineUpdate.NONE;
+        set({ progress: 1, dataVersion: installed }, complete(update));
       } else {
-        set({ status: DownloadStatus.ERROR, progress: 0 });
+        set({ progress: 0 }, incomplete(DownloadStatus.ERROR));
       }
     }
   };
@@ -427,9 +519,13 @@ export const createEngineData = (
     const version = state.dataVersion ?? readMarker()?.dataVersion;
     io.remove(root);
     io.remove(markerUri);
+    io.remove(nextMarkerUri);
     io.remove(resumeUri);
     for (const v of [version, resume?.dataVersion]) if (v) io.remove(zipUri(v));
     io.writeText(heldUri, "{}");
+    served = null;
+    presentFor = null;
+    tajweedOf = null;
     state = { ...IDLE_STATE, held: true };
     listeners.forEach((l) => l());
   };
@@ -443,34 +539,43 @@ export const createEngineData = (
       pages.every((p) => names.has(DATA_FILES.letters(p)) && names.has(DATA_FILES.tajweed(p)))
     );
   };
-  // Read once per installed version: the marker does not change under it.
+  // Read once for the version the pages come from. An update that lands
+  // later replaces the marker, so the answer is kept from the first read.
   let tajweedOf: { dataVersion: string; has: boolean } | null = null;
-  const hasTajweed = (): boolean => {
-    const version = state.dataVersion;
-    if (!version) return false;
-    if (tajweedOf?.dataVersion === version) return tajweedOf.has;
-    // A marker that could not be read is read again on the next call.
+  // A marker that could not be read is read again on the next call.
+  const readTajweed = (): void => {
+    const version = served;
+    if (!version || tajweedOf?.dataVersion === version) return;
     const marker = readMarker();
-    if (marker?.dataVersion !== version) return false;
+    if (marker?.dataVersion !== version) return;
     tajweedOf = { dataVersion: version, has: carriesTajweed(marker) };
-    return tajweedOf.has;
+  };
+  const hasTajweed = (): boolean => {
+    const version = servedVersion();
+    if (!version) return false;
+    readTajweed();
+    return tajweedOf?.dataVersion === version && tajweedOf.has;
   };
 
-  const fileUri = (name: string) =>
-    state.dataVersion ? `${dirOf(state.dataVersion)}/${name}` : "";
-
-  // A page's letter layer and entries are read from the installed version's
-  // folder, so files of another data version never pair with its pages; the
-  // engine checks only that a layer belongs to the page. Each is read once
-  // per version; the entries of the last few pages stay parsed.
-  let pageReads = {
-    dataVersion: state.dataVersion,
-    letters: new Map<number, string | undefined>(),
-    entries: new Map<number, TajweedEntry[]>(),
+  const fileUri = (name: string) => {
+    const version = servedVersion();
+    return version ? `${dirOf(version)}/${name}` : "";
   };
+
+  // A page's letter layer and entries are read from the folder its pages
+  // come from, so files of another data version never pair with its pages;
+  // the engine checks only that a layer belongs to the page. Each is read
+  // once per version; the entries of the last few pages stay parsed.
+  type PageReads = {
+    dataVersion: string | null;
+    letters: Map<number, string | undefined>;
+    entries: Map<number, TajweedEntry[]>;
+  };
+  let pageReads: PageReads = { dataVersion: null, letters: new Map(), entries: new Map() };
   const readsOfVersion = () => {
-    if (pageReads.dataVersion !== state.dataVersion) {
-      pageReads = { dataVersion: state.dataVersion, letters: new Map(), entries: new Map() };
+    const version = servedVersion();
+    if (pageReads.dataVersion !== version) {
+      pageReads = { dataVersion: version, letters: new Map(), entries: new Map() };
     }
     return pageReads;
   };

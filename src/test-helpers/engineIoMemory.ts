@@ -46,8 +46,11 @@ export const MARKER = `${DOC}/quran-engine-installed.json`;
 export const dirOf = (v: string) => `${DOC}/quran/engine/${v}`;
 export const zipOf = (v: string) => `${CACHE}/engine-pages-${v}.zip`;
 
-export const makeEngineIo = () => {
-  const files = new Map<string, Buffer>();
+export const NEXT_MARKER = `${DOC}/quran-engine-installed.next.json`;
+
+// Starts from a copy of a disk when given one, as a new launch over it.
+export const makeEngineIo = (disk?: Map<string, Buffer>) => {
+  const files = new Map<string, Buffer>(disk);
   const calls = { download: 0, resumedFrom: [] as (string | null)[], removed: [] as string[] };
   const behaviour = {
     zipEntries: { ...SAMPLE } as Record<string, Buffer>,
@@ -55,6 +58,8 @@ export const makeEngineIo = () => {
     pauseNextDownload: false,
     // The next download runs until something pauses it.
     holdNextDownload: false,
+    // The next download breaks off, as when the network drops.
+    dropNextDownload: false,
     failNextUnzip: false,
     // The next folder list throws.
     failNextList: false,
@@ -99,6 +104,13 @@ export const makeEngineIo = () => {
         if (key === uri || key.startsWith(`${uri}/`)) files.delete(key);
       }
     },
+    move: (from, to) => {
+      const bytes = files.get(spell(from));
+      if (!bytes) throw new Error(`no file ${from}`);
+      files.delete(spell(to));
+      files.set(spell(to), bytes);
+      files.delete(spell(from));
+    },
     // A folder is any name with a file beneath it.
     listFolders: (uri) => {
       if (behaviour.failNextList) {
@@ -119,6 +131,11 @@ export const makeEngineIo = () => {
         behaviour.pauseNextDownload = false;
         files.set(dest, ZIP.subarray(0, 5));
         return { done: Promise.resolve("resume-token"), pause: () => {} };
+      }
+      if (behaviour.dropNextDownload) {
+        behaviour.dropNextDownload = false;
+        files.set(dest, ZIP.subarray(0, 5));
+        return { done: Promise.reject(new Error("network lost")), pause: () => {} };
       }
       if (behaviour.holdNextDownload) {
         behaviour.holdNextDownload = false;

@@ -1,5 +1,6 @@
 import { DownloadStatus } from "@/enums/quran";
 import {
+  pausesOffline,
   EngineInstallStep,
   EngineUpdate,
   planEngineInstall,
@@ -129,6 +130,18 @@ describe("resumesWhenOnline", () => {
     expect(at(DownloadStatus.IDLE, true)).toBe(false);
     expect(at(DownloadStatus.ERROR)).toBe(false);
     expect(at(DownloadStatus.COMPLETE)).toBe(false);
+  });
+});
+
+describe("pausesOffline", () => {
+  it("pauses a running update when the phone goes offline", () => {
+    expect(pausesOffline({ offline: true, update: EngineUpdate.RUNNING })).toBe(true);
+  });
+
+  it("leaves an update alone online, and nothing running offline", () => {
+    expect(pausesOffline({ offline: false, update: EngineUpdate.RUNNING })).toBe(false);
+    expect(pausesOffline({ offline: true, update: EngineUpdate.WAITING })).toBe(false);
+    expect(pausesOffline({ offline: true, update: EngineUpdate.NONE })).toBe(false);
   });
 });
 
