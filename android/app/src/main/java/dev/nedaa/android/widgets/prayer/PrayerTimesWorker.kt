@@ -60,7 +60,7 @@ class PrayerTimesWorker(
                 WidgetRedraw.all(context, PrayerTimesWidget(), drawnAt(context, prayers, now))
                 // A notification failure must not prevent the widget refresh or its next boundary.
                 try {
-                    PrayerNotificationPublisher.publish(context)
+                    PrayerNotificationPublisher.publish(context, now)
                 } catch (e: Exception) {
                     Log.e(TAG, "Error updating prayer notification", e)
                 }

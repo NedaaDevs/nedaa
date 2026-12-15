@@ -22,8 +22,10 @@ abstract class PrayerWidgetReceiver : WidgetReceiver() {
         super.onDisabled(context)
         // Another receiver may still be placed, and the shade card rides this chain.
         val placed = WidgetPlacement.has(context, WidgetPlacement.Family.PRAYER)
-        if (!placed) PrayerEdgeAlarm.cancel(context)
-        if (!placed && !PrayerNotificationPublisher.isEnabled(context)) PrayerTimesWorker.cancelUpdates(context)
+        if (!placed && !PrayerNotificationPublisher.isEnabled(context)) {
+            PrayerEdgeAlarm.cancel(context)
+            PrayerTimesWorker.cancelUpdates(context)
+        }
     }
 
     // A resize can change whether the widget shows a count, so the edge alarm is decided again.

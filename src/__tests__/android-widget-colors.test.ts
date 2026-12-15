@@ -6,6 +6,8 @@ import light from "@nedaa/design-system/theme/light.json";
 
 import { REPO_ROOT } from "@/test-helpers/routeTree";
 
+const RES_PATH = "android/app/src/main/res";
+
 const COLORS_PATH = join(
   "android/app/src/main/java/dev/nedaa/android/widgets/common",
   "SkyParts.kt"
@@ -59,5 +61,42 @@ describe("Android widget sky colours", () => {
       day: `${alpha}${solid.day.slice(2)}`,
       night: `${alpha}${solid.night.slice(2)}`,
     });
+  });
+});
+
+/** Each colour resource of the shade card and the package key it copies. */
+const RESOURCE_INK = {
+  notification_prayer_lit: "color.accent-soft",
+  notification_prayer_lit_text: "color.accent-text",
+} as const;
+
+/** Each corner radius in a drawable and the package key it copies. */
+const RESOURCE_RADIUS = {
+  notification_prayer_lit: "radius.control",
+} as const;
+
+/** The RGB of one colour resource in a values folder. */
+const resourceColor = (folder: string, name: string): string => {
+  const xml = readFileSync(join(REPO_ROOT, RES_PATH, folder, "colors.xml"), "utf8");
+  const match = new RegExp(`<color name="${name}">#(\\w{6})</color>`).exec(xml);
+  if (!match) throw new Error(`${folder}/${name} not found`);
+  return match[1].toUpperCase();
+};
+
+describe("Android widget colour resources", () => {
+  it.each(Object.entries(RESOURCE_INK))("%s copies %s in light and dark", (name, key) => {
+    expect({
+      day: resourceColor("values", name),
+      night: resourceColor("values-night", name),
+    }).toEqual({
+      day: token(light, key),
+      night: token(dark, key),
+    });
+  });
+
+  it.each(Object.entries(RESOURCE_RADIUS))("%s's corners copy %s", (name, key) => {
+    const xml = readFileSync(join(REPO_ROOT, RES_PATH, "drawable", `${name}.xml`), "utf8");
+    const radius = /android:radius="(\d+)dp"/.exec(xml)?.[1];
+    expect(`${radius}px`).toEqual((light.semantic as Record<string, unknown>)[key]);
   });
 });

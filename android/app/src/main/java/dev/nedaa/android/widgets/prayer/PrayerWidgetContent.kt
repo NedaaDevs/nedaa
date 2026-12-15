@@ -83,6 +83,14 @@ internal class WidgetClock(context: Context, private val config: WidgetConfig) {
     fun digits(text: String): String = config.localizeNumber(text)
 }
 
+/** "Asr at 2:54 PM", in [context]'s language. */
+internal fun prayerAt(prayer: PrayerData, clock: WidgetClock, context: Context): String =
+    context.getString(R.string.widget_prayer_at, getPrayerDisplayName(prayer.name, context), clock.full(prayer))
+
+/** "Maghrib 5:12 PM · Isha 6:42 PM": the prayers after the figure's, on one line. */
+internal fun followerLine(followers: List<PrayerData>, clock: WidgetClock, context: Context): String =
+    followers.joinToString(" · ") { "${getPrayerDisplayName(it.name, context)} ${clock.full(it)}" }
+
 private val FIVE = listOf(PrayerData.FAJR, PrayerData.DHUHR, PrayerData.ASR, PrayerData.MAGHRIB, PrayerData.ISHA)
 private const val DASHES = "–:––"
 
@@ -106,7 +114,7 @@ internal fun PrayerWidgetContent(data: PrayerWidgetData, layout: PrayerLayout, c
     val description = if (rows == null) {
         context.getString(R.string.widget_unavailable_title)
     } else {
-        context.getString(R.string.widget_prayer_at, getPrayerDisplayName(rows.next.name, context), clock.full(rows.next))
+        prayerAt(rows.next, clock, context)
     }
     SkyRoot(data.phase.background, description, link = null, padV = layout.padV.dp) {
         if (rows == null) Unavailable(data, layout) else Available(data, rows, layout, clock)
@@ -307,12 +315,7 @@ private fun Figure(hero: Hero, wall: Long, clock: WidgetClock, size: TextUnit) {
     }
     val context = LocalContext.current
     Ticker(hero, wall, size)
-    val caption = when {
-        hero.isImsak -> R.string.widget_until_imsak
-        hero.mode == HeroMode.COUNTDOWN -> R.string.widget_until_athan
-        else -> R.string.widget_since_athan
-    }
-    Text(context.getString(caption), style = style(SkyColors.mutedSky, PrayerType.CAPTION.sp), maxLines = 1)
+    Text(context.getString(PrayerHero.caption(hero)), style = style(SkyColors.mutedSky, PrayerType.CAPTION.sp), maxLines = 1)
 }
 
 @Composable
@@ -377,8 +380,7 @@ private fun PrayerLine(
 @Composable
 private fun FollowerLine(followers: List<PrayerData>, clock: WidgetClock, modifier: GlanceModifier) {
     val context = LocalContext.current
-    val line = followers.joinToString(" · ") { "${getPrayerDisplayName(it.name, context)} ${clock.full(it)}" }
-    Text(line, modifier = modifier, style = style(SkyColors.mutedSky, 12.sp), maxLines = 1)
+    Text(followerLine(followers, clock, context), modifier = modifier, style = style(SkyColors.mutedSky, 12.sp), maxLines = 1)
 }
 
 /** Arc bitmap size in dp. */

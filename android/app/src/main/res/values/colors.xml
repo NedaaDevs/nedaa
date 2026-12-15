@@ -3,4 +3,6 @@
   <color name="iconBackground">#D8EBF6</color>
   <color name="colorPrimary">#023c69</color>
   <color name="notification_icon_color">#ffffff</color>
+  <color name="notification_prayer_lit">#D3EDF6</color>
+  <color name="notification_prayer_lit_text">#00354B</color>
 </resources>
