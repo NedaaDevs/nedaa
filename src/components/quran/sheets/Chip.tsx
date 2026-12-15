@@ -2,26 +2,39 @@ import { Pressable } from "react-native";
 import { YStack } from "tamagui";
 import { Check } from "lucide-react-native";
 
+import { touchBox } from "@/components/ui/pressable/touchPad";
+
+const SIDE = 36;
+const FIXED = {
+  width: SIDE,
+  height: SIDE,
+  alignItems: "center",
+  justifyContent: "center",
+} as const;
+
 const Chip = ({
   color,
   on,
   ink,
   label,
   onPress,
+  target = false,
 }: {
   color: `#${string}`;
   on: boolean;
   ink: `#${string}`;
   label: string;
   onPress: () => void;
+  /** Grows the touch box to the floor; the 36 pt footprint stays. */
+  target?: boolean;
 }) => (
   <Pressable
     onPress={onPress}
-    hitSlop={6}
+    hitSlop={target ? undefined : 6}
     accessibilityRole="button"
     accessibilityLabel={label}
     accessibilityState={{ selected: on }}
-    style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>
+    style={target ? touchBox(SIDE) : FIXED}>
     <YStack
       width={34}
       height={34}

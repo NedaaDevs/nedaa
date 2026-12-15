@@ -44,6 +44,8 @@ const HighlightPicker = ({ selected, quranTheme, ready, onPick }: Props) => {
         </HStack>
         <HStack
           alignItems="center"
+          // Holds the chips' grown touch boxes, which iOS clips at this frame.
+          minHeight="$target"
           // Hidden from touch and speech until a pick can be stored.
           pointerEvents={ready ? "auto" : "none"}
           opacity={ready ? 1 : 0.4}
@@ -57,6 +59,7 @@ const HighlightPicker = ({ selected, quranTheme, ready, onPick }: Props) => {
               ink={quranBodyInk(quranTheme)}
               label={labels[color] ?? t(`quran.highlight.color.${color}`)}
               onPress={() => onPick(color)}
+              target
             />
           ))}
           {!all && visible.more > 0 ? (
