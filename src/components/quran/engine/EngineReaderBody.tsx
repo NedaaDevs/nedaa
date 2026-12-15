@@ -280,6 +280,12 @@ const EngineReaderBody = ({
       turnTo(to);
     },
   });
+  // Going back to the recitation is the reader's own move: it ends a coast's
+  // hold, so the follow finds its page and the jump stops the column.
+  const locate = () => {
+    setColumnMoving(false);
+    follow.locate();
+  };
   // Listen opens the player's sheet while its row shows; otherwise it
   // recites the pages in view.
   const listen = () => {
@@ -310,7 +316,7 @@ const EngineReaderBody = ({
   useAutoScrollAwake(autoScroll?.playing ?? false);
   const reader = {
     place: follow.place,
-    locate: follow.locate,
+    locate,
     surah: index ? (recited?.surah ?? firstAyahShown(index, page, spread)?.surah ?? null) : null,
   };
   // Hide ayahs, for this visit: Full's engine pages only.
@@ -386,11 +392,12 @@ const EngineReaderBody = ({
     turnPast(next);
     land(next);
   });
-  // The ayah sheet's Go to lands at its page's top, the page in view too;
-  // steady, so the pages it is handed to do not redraw with the body.
+  // The ayah sheet's Go to lands at its page's top, the page in view too,
+  // and takes the pills as Pages' does; steady, so the pages it is handed to
+  // do not redraw with the body.
   const sheetGoTo = useSteady((to: number) => {
     landAtTop();
-    readerTurn(to);
+    turnPast(to);
   });
   const goBack = (to: number) => {
     setBackTo(null);
@@ -407,7 +414,7 @@ const EngineReaderBody = ({
     <ReturnPill
       label={t("quran.goto.backToRecitation")}
       icon={RETURN_ICON.RECITATION}
-      onPress={follow.locate}
+      onPress={locate}
     />
   ) : backTo !== null ? (
     <ReturnPill

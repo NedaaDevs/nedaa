@@ -205,9 +205,11 @@ const EngineContinuous = ({
     current.landing = landing;
     // A jump within the page in view reports no change, so it waits for none.
     current.pending = current.inView === page ? null : page;
+    // A jump ends the reader's movement, so the next drag is reported again.
     if (manual) stopPan();
+    if (interacting.get()) interacting.set(false);
     jumpTo((page - 1) * length);
-  }, [page, landing, length, jumpTo, manual, stopPan]);
+  }, [page, landing, length, jumpTo, manual, stopPan, interacting]);
 
   // A programmatic jump owns the place until its destination is most in view.
   const [reportInView] = useState(() => (next: number) => {
@@ -221,10 +223,12 @@ const EngineContinuous = ({
     current.page = next;
     current.onPageChange(next);
   });
-  // Says only a change; a list that leaves mid-move says it stopped.
-  const moving = useRef(false);
+  // Says only a change; a list that leaves mid-move says it stopped, and a
+  // report that arrives after it left, as on a remount mid-touch, is dropped.
+  const moving = useRef({ now: false, gone: false });
   const [reportMoving] = useState(() => (next: boolean) => {
-    moving.current = next;
+    if (moving.current.gone) return;
+    moving.current.now = next;
     position.current.onMoving?.(next);
   });
   useAnimatedReaction(
@@ -235,7 +239,8 @@ const EngineContinuous = ({
   );
   useEffect(
     () => () => {
-      if (moving.current) position.current.onMoving?.(false);
+      moving.current.gone = true;
+      if (moving.current.now) position.current.onMoving?.(false);
     },
     []
   );
