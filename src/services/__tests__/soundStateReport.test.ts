@@ -1,0 +1,133 @@
+import { canScheduleExactAlarms, isBatteryOptimizationExempt } from "expo-alarm";
+import * as Notifications from "expo-notifications";
+import { Platform } from "react-native";
+
+import { ExpoDiagnosticsModule } from "../../../modules/expo-diagnostics/src";
+import { PRAYER_ID } from "@/constants/Prayer";
+import { PlatformType } from "@/enums/app";
+import { describeSoundState } from "@/services/soundStateReport";
+import { useNotificationStore } from "@/stores/notification";
+
+jest.mock("expo-alarm", () => ({
+  canScheduleExactAlarms: jest.fn(),
+  isBatteryOptimizationExempt: jest.fn(),
+}));
+jest.mock("expo-notifications", () => ({
+  AndroidImportance: { 2: "NONE", 4: "LOW", 6: "HIGH", NONE: 2, LOW: 4, HIGH: 6 },
+  getNotificationChannelsAsync: jest.fn(),
+  getPermissionsAsync: jest.fn(),
+}));
+jest.mock("../../../modules/expo-diagnostics/src", () => ({
+  ExpoDiagnosticsModule: { readSoundState: jest.fn() },
+}));
+jest.mock("@/utils/appLogger", () => {
+  const log = { d: jest.fn(), i: jest.fn(), w: jest.fn(), e: jest.fn() };
+  return { AppLogger: { create: () => log, registerReportSection: jest.fn() } };
+});
+jest.mock("@/stores/notification", () => ({ useNotificationStore: { getState: jest.fn() } }));
+
+const channels = Notifications.getNotificationChannelsAsync as unknown as jest.Mock;
+const permission = Notifications.getPermissionsAsync as unknown as jest.Mock;
+const soundState = jest.mocked(ExpoDiagnosticsModule.readSoundState);
+
+const type = (enabled: boolean, sound: string) => ({ enabled, sound, vibration: true });
+
+const storeWith = (overrides: object = {}) =>
+  (useNotificationStore.getState as jest.Mock).mockReturnValue({
+    settings: {
+      enabled: true,
+      defaults: { prayer: type(true, "makkahAthan1") },
+      overrides,
+    },
+    fullAthanPlayback: false,
+    athanAudioStream: "media",
+    fullIqamaPlayback: true,
+    iqamaAudioStream: "ringer",
+  });
+
+beforeEach(() => {
+  jest.replaceProperty(Platform, "OS", PlatformType.ANDROID);
+  storeWith();
+  jest.mocked(canScheduleExactAlarms).mockReturnValue(true);
+  jest.mocked(isBatteryOptimizationExempt).mockReturnValue(false);
+  permission.mockResolvedValue({ status: "granted" });
+  channels.mockResolvedValue([
+    { id: "prayer_isha_makkahAthan1_v3_sound_vib", importance: 2, sound: "custom" },
+    { id: "prayer_fajr_makkahAthan1_v3_sound_vib", importance: 6, sound: null },
+  ]);
+  soundState.mockReturnValue({
+    ringer: "vibrate",
+    doNotDisturb: "priority",
+    notificationVolume: { level: 0, max: 7 },
+    ringVolume: { level: 2, max: 7 },
+    mediaVolume: { level: 9, max: 15 },
+    backgroundRestricted: true,
+  });
+});
+
+describe("the sound-state section", () => {
+  it("says how the athan plays and which sound each prayer has", async () => {
+    storeWith({
+      [PRAYER_ID.FAJR]: { prayer: { enabled: false } },
+      [PRAYER_ID.ISHA]: { prayer: { sound: "silent" } },
+    });
+
+    const text = await describeSoundState();
+
+    expect(text).toContain("notifications=on fullAthan=off(media) fullIqama=on(ringer)");
+    expect(text).toContain("fajr=off dhuhr=makkahAthan1");
+    expect(text).toContain("isha=silent");
+  });
+
+  it("gives the phone's ringer, Do Not Disturb, volumes and limits", async () => {
+    const text = await describeSoundState();
+
+    expect(text).toContain("ringer=vibrate doNotDisturb=priority");
+    expect(text).toContain("volume: notification=0/7 ring=2/7 media=9/15");
+    expect(text).toContain("permission=granted");
+    expect(text).toContain("exactAlarms=true batteryExempt=false backgroundRestricted=true");
+  });
+
+  // Android keeps a mute the person sets on a channel; only the channel list shows it.
+  it("names each channel's importance and whether it has a sound", async () => {
+    const text = await describeSoundState();
+
+    expect(text).toContain("prayer_isha_makkahAthan1_v3_sound_vib: NONE sound=custom");
+    expect(text).toContain("prayer_fajr_makkahAthan1_v3_sound_vib: HIGH sound=none");
+  });
+
+  it("keeps the other lines when one read fails", async () => {
+    channels.mockRejectedValue(new Error("binder died"));
+    soundState.mockImplementation(() => {
+      throw new Error("no audio service");
+    });
+
+    const text = await describeSoundState();
+
+    expect(text).toContain("phone: read failed: no audio service");
+    expect(text).toContain("channels: read failed: binder died");
+    expect(text).toContain("fullAthan=off");
+    expect(text).toContain("permission=granted");
+  });
+
+  it("says so when the build has no native reader", async () => {
+    soundState.mockReturnValue(null);
+
+    expect(await describeSoundState()).toContain("phone: not readable in this build");
+  });
+
+  it("gives iOS its alert and sound grants, and no Android line", async () => {
+    jest.replaceProperty(Platform, "OS", PlatformType.IOS);
+    permission.mockResolvedValue({
+      status: "granted",
+      ios: { allowsSound: false, allowsAlert: true },
+    });
+
+    const text = await describeSoundState();
+
+    expect(text).toContain("permission=granted sound=false alert=true");
+    expect(text).not.toContain("exactAlarms");
+    expect(text).not.toContain("channels");
+    expect(text).not.toContain("phone:");
+  });
+});

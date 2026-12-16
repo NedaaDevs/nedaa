@@ -4,6 +4,7 @@ import type {
   BackgroundWorkerQueueCounts,
   BackgroundWorkerQueueResult,
   NativeDiagnostic,
+  NativeSoundState,
 } from "./ExpoDiagnostics.types";
 
 export { NativeDiagnosticKind } from "./ExpoDiagnostics.types";
@@ -11,6 +12,7 @@ export type {
   BackgroundWorkerQueueCounts,
   BackgroundWorkerQueueResult,
   NativeDiagnostic,
+  NativeSoundState,
 } from "./ExpoDiagnostics.types";
 
 const NativeModule = requireOptionalNativeModule<{
@@ -22,6 +24,7 @@ const NativeModule = requireOptionalNativeModule<{
   testAnr?(): void;
   testJvmCrash?(): void;
   readBackgroundWorkerQueue?(): Promise<BackgroundWorkerQueueCounts>;
+  readSoundState?(): NativeSoundState | null;
 }>("ExpoDiagnostics");
 
 export const ExpoDiagnosticsModule = {
@@ -69,5 +72,9 @@ export const ExpoDiagnosticsModule = {
     } catch (error) {
       return { status: "error", message: error instanceof Error ? error.message : String(error) };
     }
+  },
+  // Android-only. Null where the build has no reader, so it never reads as a silent phone.
+  readSoundState(): NativeSoundState | null {
+    return NativeModule?.readSoundState?.() ?? null;
   },
 };
