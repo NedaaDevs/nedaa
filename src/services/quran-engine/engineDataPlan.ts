@@ -1,5 +1,5 @@
 import { DownloadStatus } from "@/enums/quran";
-import type { QuranEngineFile } from "@/types/quran";
+import type { QuranEngineFile, QuranEngineZip } from "@/types/quran";
 
 export const EngineInstallStep = {
   DOWNLOAD: "download",
@@ -27,11 +27,25 @@ export type EngineMarker = {
   dataVersion: string;
   installedAt: number;
   files: QuranEngineFile[];
+  // The zip's SHA-256; a record kept before hashes were stored has none.
+  sha256?: string;
 };
+
+// A version may be published again with other files, so the zip's hash and
+// file count tell its releases apart; a record without a hash differs once.
+export const isInstalledRelease = (
+  marker: EngineMarker,
+  version: string,
+  zip: Pick<QuranEngineZip, "sha256" | "files">
+): boolean =>
+  marker.dataVersion === version &&
+  marker.sha256 === zip.sha256 &&
+  marker.files.length === zip.files.length;
 
 export type EngineInstallInput = {
   marker: EngineMarker | null;
   wanted: string;
+  zip: Pick<QuranEngineZip, "sha256" | "files">;
   // The whole zip is on disk and its SHA-256 matched.
   zipOnDisk: boolean;
   // Every file the marker lists is on disk at its size.
@@ -41,10 +55,13 @@ export type EngineInstallInput = {
 export const planEngineInstall = ({
   marker,
   wanted,
+  zip,
   zipOnDisk,
   filesVerified,
 }: EngineInstallInput): EngineInstallStep[] => {
-  if (marker?.dataVersion === wanted && filesVerified) return [EngineInstallStep.NONE];
+  if (marker && isInstalledRelease(marker, wanted, zip) && filesVerified) {
+    return [EngineInstallStep.NONE];
+  }
   const rest = [EngineInstallStep.UNZIP, EngineInstallStep.VERIFY, EngineInstallStep.MARK];
   return zipOnDisk ? rest : [EngineInstallStep.DOWNLOAD, ...rest];
 };

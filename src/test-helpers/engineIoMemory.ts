@@ -23,20 +23,28 @@ export const SAMPLE: Record<string, Buffer> = Object.fromEntries(
     fs.readFileSync(path.join(FIXTURES, name)),
   ])
 );
-export const FILES: QuranEngineFile[] = Object.entries(SAMPLE).map(([name, bytes]) => ({
-  name,
-  bytes: bytes.length,
-  sha256: sha(bytes),
-}));
+// The file list a zip of these entries publishes.
+export const filesOf = (entries: Record<string, Buffer>): QuranEngineFile[] =>
+  Object.entries(entries).map(([name, bytes]) => ({
+    name,
+    bytes: bytes.length,
+    sha256: sha(bytes),
+  }));
+export const FILES: QuranEngineFile[] = filesOf(SAMPLE);
 const ZIP = Buffer.from("engine-pages-v0.7.0.zip");
 
-export const engineDataFor = (dataVersion: string): QuranEngineData => ({
+// A release of a version; a version published again carries another zip.
+export const engineDataFor = (
+  dataVersion: string,
+  pages: Partial<QuranEngineData["pages"]> = {}
+): QuranEngineData => ({
   dataVersion,
   pages: {
     url: `engine/${dataVersion}/pages.zip`,
     bytes: ZIP.length,
     sha256: sha(ZIP),
     files: FILES,
+    ...pages,
   },
 });
 
@@ -54,6 +62,10 @@ export const makeEngineIo = (disk?: Map<string, Buffer>) => {
   const calls = { download: 0, resumedFrom: [] as (string | null)[], removed: [] as string[] };
   const behaviour = {
     zipEntries: { ...SAMPLE } as Record<string, Buffer>,
+    // The bytes a download writes.
+    zipBytes: ZIP,
+    // Folder renames that succeed before the one that throws; null for none.
+    renamesBeforeFailure: null as number | null,
     // The next download stops part way, as on a pause.
     pauseNextDownload: false,
     // The next download runs until something pauses it.
@@ -111,6 +123,21 @@ export const makeEngineIo = (disk?: Map<string, Buffer>) => {
       files.set(spell(to), bytes);
       files.delete(spell(from));
     },
+    // Fails on a name already taken, as the file systems do.
+    renameFolder: (uri, name) => {
+      if (behaviour.renamesBeforeFailure === 0) {
+        behaviour.renamesBeforeFailure = null;
+        throw new Error(`cannot rename ${uri}`);
+      }
+      if (behaviour.renamesBeforeFailure !== null) behaviour.renamesBeforeFailure -= 1;
+      const to = `${uri.slice(0, uri.lastIndexOf("/"))}/${name}`;
+      const under = (dir: string) => [...files.keys()].filter((k) => k.startsWith(`${dir}/`));
+      if (under(to).length > 0) throw new Error(`${to} exists`);
+      for (const key of under(uri)) {
+        files.set(`${to}${key.slice(uri.length)}`, files.get(key)!);
+        files.delete(key);
+      }
+    },
     // A folder is any name with a file beneath it.
     listFolders: (uri) => {
       if (behaviour.failNextList) {
@@ -129,24 +156,24 @@ export const makeEngineIo = (disk?: Map<string, Buffer>) => {
       calls.resumedFrom.push(resumeState);
       if (behaviour.pauseNextDownload) {
         behaviour.pauseNextDownload = false;
-        files.set(dest, ZIP.subarray(0, 5));
+        files.set(dest, behaviour.zipBytes.subarray(0, 5));
         return { done: Promise.resolve("resume-token"), pause: () => {} };
       }
       if (behaviour.dropNextDownload) {
         behaviour.dropNextDownload = false;
-        files.set(dest, ZIP.subarray(0, 5));
+        files.set(dest, behaviour.zipBytes.subarray(0, 5));
         return { done: Promise.reject(new Error("network lost")), pause: () => {} };
       }
       if (behaviour.holdNextDownload) {
         behaviour.holdNextDownload = false;
-        files.set(dest, ZIP.subarray(0, 5));
+        files.set(dest, behaviour.zipBytes.subarray(0, 5));
         let stop: (state: string) => void = () => {};
         const done = new Promise<string | null>((resolve) => {
           stop = resolve;
         });
         return { done, pause: () => stop("resume-token") };
       }
-      files.set(dest, ZIP);
+      files.set(dest, behaviour.zipBytes);
       return { done: Promise.resolve(null), pause: () => {} };
     },
     unzip: async (_zip, dir) => {

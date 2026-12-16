@@ -12,10 +12,15 @@ import {
 
 const NO_UPDATE: EngineUpdate = EngineUpdate.NONE;
 
+const RELEASE = {
+  sha256: "z".repeat(64),
+  files: [{ name: "001.qvp", bytes: 1, sha256: "a".repeat(64) }],
+};
 const marker = (dataVersion: string): EngineMarker => ({
   dataVersion,
   installedAt: 1,
-  files: [{ name: "001.qvp", bytes: 1, sha256: "a".repeat(64) }],
+  sha256: RELEASE.sha256,
+  files: RELEASE.files,
 });
 
 const FULL = [
@@ -29,13 +34,25 @@ const FROM_ZIP = [EngineInstallStep.UNZIP, EngineInstallStep.VERIFY, EngineInsta
 describe("planEngineInstall", () => {
   it("downloads everything on a phone without the data", () => {
     expect(
-      planEngineInstall({ marker: null, wanted: "v0.7.0", zipOnDisk: false, filesVerified: false })
+      planEngineInstall({
+        marker: null,
+        wanted: "v0.7.0",
+        zip: RELEASE,
+        zipOnDisk: false,
+        filesVerified: false,
+      })
     ).toEqual(FULL);
   });
 
   it("starts from the downloaded zip when the app died while unzipping", () => {
     expect(
-      planEngineInstall({ marker: null, wanted: "v0.7.0", zipOnDisk: true, filesVerified: false })
+      planEngineInstall({
+        marker: null,
+        wanted: "v0.7.0",
+        zip: RELEASE,
+        zipOnDisk: true,
+        filesVerified: false,
+      })
     ).toEqual(FROM_ZIP);
   });
 
@@ -44,6 +61,7 @@ describe("planEngineInstall", () => {
       planEngineInstall({
         marker: marker("v0.7.0"),
         wanted: "v0.7.0",
+        zip: RELEASE,
         zipOnDisk: false,
         filesVerified: true,
       })
@@ -55,6 +73,24 @@ describe("planEngineInstall", () => {
       planEngineInstall({
         marker: marker("v0.6.0"),
         wanted: "v0.7.0",
+        zip: RELEASE,
+        zipOnDisk: false,
+        filesVerified: true,
+      })
+    ).toEqual(FULL);
+  });
+
+  // The same version published again with other files is another release.
+  it.each([
+    ["another zip", { ...RELEASE, sha256: "y".repeat(64) }, marker("v0.7.0")],
+    ["more files", { ...RELEASE, files: [...RELEASE.files, ...RELEASE.files] }, marker("v0.7.0")],
+    ["a record kept without a hash", RELEASE, { ...marker("v0.7.0"), sha256: undefined }],
+  ])("downloads the installed version again for %s", (_, zip, installed) => {
+    expect(
+      planEngineInstall({
+        marker: installed,
+        wanted: "v0.7.0",
+        zip,
         zipOnDisk: false,
         filesVerified: true,
       })
@@ -66,6 +102,7 @@ describe("planEngineInstall", () => {
       planEngineInstall({
         marker: marker("v0.7.0"),
         wanted: "v0.7.0",
+        zip: RELEASE,
         zipOnDisk: false,
         filesVerified: false,
       })
