@@ -136,7 +136,8 @@ it("shows the chosen city's times, each read as one item", async () => {
   );
   // The cards only show: nothing opens from them.
   expect(screen.queryByRole("button", { name: asrCard() })).toBeNull();
-  expect(screen.getByText(t("today.focus.next"))).toBeTruthy();
+  // No countdown: the card below the times has to fit the window.
+  expect(screen.queryByText(t("today.focus.next"))).toBeNull();
 });
 
 it("titles the step without a city when none is known", async () => {
