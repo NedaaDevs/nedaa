@@ -8,6 +8,7 @@ import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Search, X } from "luc
 import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 
 import { ScreenStatusBar } from "@/components/ui/screen-status-bar";
+import { centredAt, EXPANDED_WIDTH } from "@/components/ui/expanded";
 import { Text } from "@/components/ui/text";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -559,22 +560,24 @@ const QuranBrowseScreen = () => {
   return (
     <YStack flex={1} backgroundColor="$background">
       <ScreenStatusBar />
-      <XStack alignItems="center" paddingHorizontal="$3" paddingVertical="$2">
-        <Pressable
-          onPress={() => router.back()}
-          accessibilityRole="button"
-          accessibilityLabel={t("common.back")}
-          style={touchBox(36)}>
-          <BackIcon color={chrome.accent} size={24} />
-        </Pressable>
-      </XStack>
-      <BrowseIndex
-        initialTab={initialTab}
-        onNavigate={(page, enginePage) => {
-          setCurrentPage(page, enginePage);
-          router.back();
-        }}
-      />
+      <YStack flex={1} {...centredAt(EXPANDED_WIDTH.COLUMN)}>
+        <XStack alignItems="center" paddingHorizontal="$3" paddingVertical="$2">
+          <Pressable
+            onPress={() => router.back()}
+            accessibilityRole="button"
+            accessibilityLabel={t("common.back")}
+            style={touchBox(36)}>
+            <BackIcon color={chrome.accent} size={24} />
+          </Pressable>
+        </XStack>
+        <BrowseIndex
+          initialTab={initialTab}
+          onNavigate={(page, enginePage) => {
+            setCurrentPage(page, enginePage);
+            router.back();
+          }}
+        />
+      </YStack>
     </YStack>
   );
 };

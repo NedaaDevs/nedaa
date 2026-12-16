@@ -1,10 +1,18 @@
+import { View } from "react-native";
+
+import QuranHighlightsScreen from "@/app/quran-highlights";
 import QuranLibraryScreen from "@/app/quran-library";
 import { renderRouter, screen } from "expo-router/testing-library";
 
 import i18n from "@/localization/i18n";
-import { QURAN_LIBRARY_TAB } from "@/constants/Quran";
+import { EXPANDED_WIDTH } from "@/components/ui/expanded";
+import { HIGHLIGHT_COLOR_ORDER, QURAN_LIBRARY_TAB } from "@/constants/Quran";
+import { AppDirection } from "@/enums/app";
 import { useQuranStore } from "@/stores/quran";
+import { styleOf } from "@/test-helpers/text";
 import { ThemeProvider } from "@/test-helpers/theme";
+import { PHONE, WINDOW_ROWS, cappedSpan, setWindow } from "@/test-helpers/window";
+import { YOGA_ERRATA, layOutHost } from "@/test-helpers/yogaPlacement";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 
@@ -21,21 +29,69 @@ const ROUTE = "quran-library";
 const INDEX_TAB = QURAN_LIBRARY_TAB.INDEX;
 const DRAWER_ONLY_TAB = QURAN_LIBRARY_TAB.REMINDERS;
 
-const renderLibrary = () =>
+const ROOT = "root";
+const HIGHLIGHTS_ROUTE = "quran-highlights";
+const WINDOWS_BOTH_WAYS = WINDOW_ROWS.flatMap((window) =>
+  [false, true].map((isRTL) => ({ window, isRTL }))
+);
+
+const renderRoute = (route: string, Screen: () => React.JSX.Element, isRTL = false) =>
   renderRouter(
     {
-      [ROUTE]: () => (
-        <ThemeProvider>
-          <QuranLibraryScreen />
+      [route]: () => (
+        <ThemeProvider isRTL={isRTL}>
+          <View testID={ROOT} style={{ flex: 1 }}>
+            <Screen />
+          </View>
         </ThemeProvider>
       ),
     },
-    { initialUrl: `/${ROUTE}` }
+    { initialUrl: `/${route}` }
   );
 
+const renderLibrary = (isRTL = false) => renderRoute(ROUTE, QuranLibraryScreen, isRTL);
+
+const layOut = (width: number, isRTL: boolean) =>
+  layOutHost(screen.getByTestId(ROOT), {
+    width,
+    direction: isRTL ? AppDirection.RTL : AppDirection.LTR,
+    errata: YOGA_ERRATA.REACT_NATIVE,
+  });
+
+const back = () => screen.getByRole("button", { name: i18n.t("common.back") });
+
 describe("QuranLibraryScreen", () => {
-  afterEach(() => {
+  afterEach(async () => {
     useQuranStore.setState({ libraryTab: INDEX_TAB });
+    await setWindow(PHONE);
+  });
+
+  it.each(WINDOWS_BOTH_WAYS)(
+    "keeps the header, content and tabs in one column on $window.name $window.orientation ($window.width x $window.height), RTL $isRTL",
+    async ({ window, isRTL }) => {
+      await setWindow(window);
+      await renderLibrary(isRTL);
+      const { span } = await layOut(window.width, isRTL);
+      const column = cappedSpan(window, EXPANDED_WIDTH.COLUMN);
+      const tabs = screen.getAllByRole("tab");
+
+      expect(span(back().parent!)).toEqual(column);
+      expect(span(screen.getByText("browse-index").parent!)).toEqual(column);
+      expect(span(tabs[0].parent!)).toEqual(column);
+      // The first tab starts the row, at the right edge when right-to-left.
+      const first = span(tabs[0]);
+      expect(isRTL ? first.left + first.width : first.left).toBe(
+        isRTL ? column.left + column.width : column.left
+      );
+    }
+  );
+
+  it("reads back before the tabs, each tab at least 44 high", async () => {
+    await renderLibrary();
+    const tabs = screen.getAllByRole("tab");
+
+    expect(screen.getAllByRole(/^(button|tab)$/)).toEqual([back(), ...tabs]);
+    tabs.forEach((tab) => expect(styleOf(tab)?.minHeight).toBeGreaterThanOrEqual(44));
   });
 
   it("opens the index when the stored tab is one this screen does not show", async () => {
@@ -46,5 +102,32 @@ describe("QuranLibraryScreen", () => {
     expect(
       screen.getByRole("tab", { name: i18n.t("quran.library.index") }).props.accessibilityState
     ).toEqual({ selected: true });
+  });
+});
+
+describe("QuranHighlightsScreen", () => {
+  afterEach(() => setWindow(PHONE));
+
+  const renameRows = () => screen.getAllByHintText(i18n.t("quran.highlight.renameHint"));
+
+  it.each(WINDOWS_BOTH_WAYS)(
+    "keeps the header and colour rows in one column on $window.name $window.orientation ($window.width x $window.height), RTL $isRTL",
+    async ({ window, isRTL }) => {
+      await setWindow(window);
+      await renderRoute(HIGHLIGHTS_ROUTE, QuranHighlightsScreen, isRTL);
+      const { span } = await layOut(window.width, isRTL);
+      const column = cappedSpan(window, EXPANDED_WIDTH.COLUMN);
+
+      expect(span(back().parent!)).toEqual(column);
+      expect(span(renameRows()[0].parent!)).toEqual(column);
+    }
+  );
+
+  it("reads back, then one 44-high row for each colour", async () => {
+    await renderRoute(HIGHLIGHTS_ROUTE, QuranHighlightsScreen);
+
+    expect(renameRows()).toHaveLength(HIGHLIGHT_COLOR_ORDER.length);
+    expect(screen.getAllByRole("button")).toEqual([back(), ...renameRows()]);
+    renameRows().forEach((row) => expect(styleOf(row)?.minHeight).toBeGreaterThanOrEqual(44));
   });
 });

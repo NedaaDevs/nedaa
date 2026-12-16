@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { ArrowLeft, ArrowRight, Highlighter, Bookmark, List, BookOpen } from "lucide-react-native";
 
 import { ScreenStatusBar } from "@/components/ui/screen-status-bar";
+import { centredAt, EXPANDED_WIDTH } from "@/components/ui/expanded";
 import { Text } from "@/components/ui/text";
 import { useQuranChromeColors } from "@/hooks/useQuranChromeColors";
 import { useRTL } from "@/contexts/RTLContext";
@@ -72,68 +73,69 @@ const QuranLibraryScreen = () => {
   return (
     <YStack flex={1} backgroundColor="$background">
       <ScreenStatusBar />
+      <YStack flex={1} {...centredAt(EXPANDED_WIDTH.COLUMN)}>
+        {/* Header: back + active-tab title */}
+        <XStack
+          alignItems="center"
+          gap="$3"
+          paddingHorizontal="$3"
+          paddingVertical="$2"
+          borderBottomWidth={1}
+          borderBottomColor="$borderColor">
+          <Pressable
+            onPress={() => router.back()}
+            accessibilityRole="button"
+            accessibilityLabel={t("common.back")}
+            style={touchBox(36)}>
+            <BackIcon color={chrome.accent} size={24} />
+          </Pressable>
+          <Text flex={1} fontSize={20} fontWeight="700" color={chrome.text}>
+            {activeLabel}
+          </Text>
+        </XStack>
 
-      {/* Header: back + active-tab title */}
-      <XStack
-        alignItems="center"
-        gap="$3"
-        paddingHorizontal="$3"
-        paddingVertical="$2"
-        borderBottomWidth={1}
-        borderBottomColor="$borderColor">
-        <Pressable
-          onPress={() => router.back()}
-          accessibilityRole="button"
-          accessibilityLabel={t("common.back")}
-          style={touchBox(36)}>
-          <BackIcon color={chrome.accent} size={24} />
-        </Pressable>
-        <Text flex={1} fontSize={20} fontWeight="700" color={chrome.text}>
-          {activeLabel}
-        </Text>
-      </XStack>
+        {/* Active tab content */}
+        <YStack flex={1}>
+          {tab === QURAN_LIBRARY_TAB.HIGHLIGHTS && <HighlightsTab onNavigate={navigate} />}
+          {tab === QURAN_LIBRARY_TAB.BOOKMARKS && <BookmarksTab onNavigate={navigate} />}
+          {tab === QURAN_LIBRARY_TAB.KHATMAH && <KhatmahTab />}
+          {tab === QURAN_LIBRARY_TAB.INDEX && <BrowseIndex onNavigate={navigate} />}
+          {tab === QURAN_LIBRARY_TAB.GUIDE && <GuideTab />}
+        </YStack>
 
-      {/* Active tab content */}
-      <YStack flex={1}>
-        {tab === QURAN_LIBRARY_TAB.HIGHLIGHTS && <HighlightsTab onNavigate={navigate} />}
-        {tab === QURAN_LIBRARY_TAB.BOOKMARKS && <BookmarksTab onNavigate={navigate} />}
-        {tab === QURAN_LIBRARY_TAB.KHATMAH && <KhatmahTab />}
-        {tab === QURAN_LIBRARY_TAB.INDEX && <BrowseIndex onNavigate={navigate} />}
-        {tab === QURAN_LIBRARY_TAB.GUIDE && <GuideTab />}
+        {/* Bottom tab bar */}
+        <XStack
+          borderTopWidth={1}
+          borderTopColor="$borderColor"
+          backgroundColor="$background"
+          paddingTop="$2"
+          style={{ paddingBottom: Math.max(insets.bottom, 8) }}>
+          {TABS.map(({ id, icon: Icon, labelKey }) => {
+            const active = id === tab;
+            const color = active ? chrome.accent : chrome.subtleText;
+            return (
+              <Pressable
+                key={id}
+                onPress={() => selectTab(id)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                accessibilityLabel={t(labelKey)}
+                style={{
+                  flex: 1,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 3,
+                  minHeight: 48,
+                }}>
+                <Icon color={color} size={22} strokeWidth={active ? 2.4 : 1.8} />
+                <Text fontSize={11} fontWeight={active ? "700" : "500"} color={color}>
+                  {t(labelKey)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </XStack>
       </YStack>
-
-      {/* Bottom tab bar */}
-      <XStack
-        borderTopWidth={1}
-        borderTopColor="$borderColor"
-        backgroundColor="$background"
-        paddingTop="$2"
-        style={{ paddingBottom: Math.max(insets.bottom, 8) }}>
-        {TABS.map(({ id, icon: Icon, labelKey }) => {
-          const active = id === tab;
-          const color = active ? chrome.accent : chrome.subtleText;
-          return (
-            <Pressable
-              key={id}
-              onPress={() => selectTab(id)}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: active }}
-              accessibilityLabel={t(labelKey)}
-              style={{
-                flex: 1,
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 3,
-                minHeight: 48,
-              }}>
-              <Icon color={color} size={22} strokeWidth={active ? 2.4 : 1.8} />
-              <Text fontSize={11} fontWeight={active ? "700" : "500"} color={color}>
-                {t(labelKey)}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </XStack>
     </YStack>
   );
 };
