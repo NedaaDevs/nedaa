@@ -496,8 +496,8 @@ export const FridayAlarmStep = (props: StepProps) => (
 
 const FRAME = LIST_ROW_STYLE[LIST_ROW_VARIANT.GROUPED].frame;
 
-/** Why Finish left an alarm off. */
-type NotOn = {
+/** Why Finish left an alarm as it was. */
+type AlarmLine = {
   type: AlarmType;
   line: string;
   /** The phone refused a permission; allowing it later clears the line. */
@@ -508,7 +508,7 @@ type AlarmRowProps = {
   type: AlarmType;
   value: boolean;
   busy: boolean;
-  notOn: NotOn | undefined;
+  line: AlarmLine | undefined;
   onToggle: (next: boolean) => void;
 };
 
@@ -530,8 +530,8 @@ const useRingSummary = (type: AlarmType) => {
   };
 };
 
-/** One alarm's switch, with what kept it off under it. */
-const AlarmRow = ({ type, value, busy, notOn, onToggle }: AlarmRowProps) => {
+/** One alarm's switch, with why Finish left it as it was. */
+const AlarmRow = ({ type, value, busy, line, onToggle }: AlarmRowProps) => {
   const { t } = useTranslation();
   const rings = useRingSummary(type);
   return (
@@ -545,7 +545,7 @@ const AlarmRow = ({ type, value, busy, notOn, onToggle }: AlarmRowProps) => {
         busy={busy}
         onValueChange={onToggle}
       />
-      {notOn ? (
+      {line ? (
         <Text
           size="sm"
           typography="body"
@@ -553,7 +553,7 @@ const AlarmRow = ({ type, value, busy, notOn, onToggle }: AlarmRowProps) => {
           color="$fg"
           paddingHorizontal={FRAME.paddingHorizontal}
           paddingBottom="$3">
-          {notOn.line}
+          {line.line}
         </Text>
       ) : null}
     </VStack>
@@ -585,7 +585,9 @@ export const AlarmsStep = ({
   const [choices, setChoices] = useState<Partial<Record<AlarmType, boolean>>>({});
   const [permissions, setPermissions] = useState<AlarmPermission[]>([]);
   const [asking, setAsking] = useState<AlarmPermissionId | null>(null);
-  const [notOn, setNotOn] = useState<readonly NotOn[]>([]);
+  const [lines, setLines] = useState<readonly AlarmLine[]>([]);
+  // What the last Finish left, said once; a switch pressed later adds nothing.
+  const [said, setSaid] = useState<string | null>(null);
   const { request, requesting } = useBusyRequest(setBusy);
   // Aborts when the walk ends or the step goes: nothing more is asked or set.
   const leave = useRef<AbortController | null>(null);
@@ -596,7 +598,7 @@ export const AlarmsStep = ({
     type === ALARM_TYPE.FAJR ? setFajr(enabled) : setFriday(enabled);
 
   /** Asks once for every alarm in `types`, sets each; the ones left off. */
-  const turnOn = async (types: readonly AlarmType[], signal: AbortSignal): Promise<NotOn[]> => {
+  const turnOn = async (types: readonly AlarmType[], signal: AbortSignal): Promise<AlarmLine[]> => {
     const failed = t("onboarding.alarm.failed");
     const allOff = (line: string, refused = false) =>
       types.map((type) => ({ type, line, refused }));
@@ -638,6 +640,19 @@ export const AlarmsStep = ({
     return allOff(failed).filter(({ type }) => !isStoredOn(type));
   };
 
+  const later = t("onboarding.alarms.later");
+
+  /** The result aloud: each alarm's line by its name, then where to go later. */
+  const spoken = (result: readonly AlarmLine[], anyOff: boolean) => {
+    if (result.length === 0) return null;
+    const named = result.map(({ type, line }) =>
+      t("a11y.join", { first: t(`onboarding.alarm.${type}.title`), second: line })
+    );
+    return (anyOff ? [...named, later] : named).reduce((first, second) =>
+      t("a11y.sentences", { first, second })
+    );
+  };
+
   const finish = () => {
     const signal = leave.current?.signal;
     if (!signal || signal.aborted) return;
@@ -660,10 +675,15 @@ export const AlarmsStep = ({
       setAsking(null);
       // Each switch shows its alarm again: a refused one is back off.
       setChoices({});
-      // An alarm this press did not touch keeps its line.
-      setNotOn((prev) => [...prev.filter(({ type }) => !changed.includes(type)), ...left]);
       // An alarm that could not be cancelled still rings: its switch is back on.
-      if (left.length === 0 && !toTurnOff.some(isStoredOn)) onNext();
+      const stuck = toTurnOff
+        .filter(isStoredOn)
+        .map((type) => ({ type, line: t("onboarding.alarms.stillOn"), refused: false }));
+      const result = [...stuck, ...left];
+      // An alarm this press did not touch keeps its line.
+      setLines((prev) => [...prev.filter(({ type }) => !changed.includes(type)), ...result]);
+      setSaid(spoken(result, left.length > 0));
+      if (result.length === 0) onNext();
     });
   };
 
@@ -675,7 +695,9 @@ export const AlarmsStep = ({
 
   const choose = (type: AlarmType, next: boolean) => {
     setChoices((prev) => ({ ...prev, [type]: next }));
-    setNotOn((prev) => prev.filter((each) => each.type !== type));
+    setLines((prev) => prev.filter((each) => each.type !== type));
+    // Cleared, so the same result is said again after the next Finish.
+    setSaid(null);
   };
 
   useEffect(() => {
@@ -693,25 +715,24 @@ export const AlarmsStep = ({
       if (controller.signal.aborted || !items) return;
       setPermissions(items);
       // A line about what the phone now allows goes; the switch stays theirs.
-      if (canRing(items)) setNotOn((prev) => prev.filter(({ refused }) => !refused));
+      if (canRing(items)) setLines((prev) => prev.filter(({ refused }) => !refused));
     });
     return () => controller.abort();
   }, [becameActiveAt, requesting]);
 
-  const anyNotOn = !asking && notOn.length > 0;
-  const willAsk = !asking && !anyNotOn && permissions.length > 0 && !canRing(permissions);
+  // "Turn alarms on later" is about an alarm left off, not one still on.
+  const anyLeftOff = !asking && lines.some(({ type }) => !on[type]);
+  // Finish asks only for an alarm chosen on, at a place it can follow.
+  const chosenOn = Object.values(ALARM_TYPE).some((type) => choices[type] && !on[type]);
+  const willAsk =
+    !asking &&
+    !anyLeftOff &&
+    chosenOn &&
+    place === TIMES_PLACE.VERIFIED &&
+    permissions.length > 0 &&
+    !canRing(permissions);
   const cityLine = city ? t("onboarding.alarms.body", { city }) : undefined;
   const body = place === TIMES_PLACE.DEFAULT ? t("alarm.settings.cityNeeded.body") : cityLine;
-  const later = t("onboarding.alarms.later");
-  const said =
-    notOn.length > 0
-      ? [
-          ...notOn.map(({ type, line }) =>
-            t("a11y.join", { first: t(`onboarding.alarm.${type}.title`), second: line })
-          ),
-          later,
-        ].reduce((first, second) => t("a11y.sentences", { first, second }))
-      : null;
 
   return (
     <StepBody>
@@ -730,7 +751,7 @@ export const AlarmsStep = ({
               type={type}
               value={choices[type] ?? on[type]}
               busy={requesting}
-              notOn={notOn.find((each) => each.type === type)}
+              line={lines.find((each) => each.type === type)}
               onToggle={(next) => choose(type, next)}
             />
           ))}
@@ -750,7 +771,7 @@ export const AlarmsStep = ({
           </VStack>
         </SkyOccluder>
       ) : null}
-      {anyNotOn ? (
+      {anyLeftOff ? (
         <SkyOccluder>
           <Text size="sm" typography="body" color="$mutedSky">
             {later}
