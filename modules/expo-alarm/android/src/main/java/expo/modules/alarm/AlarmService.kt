@@ -4,7 +4,9 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 
 class AlarmService : Service() {
@@ -28,7 +30,12 @@ class AlarmService : Service() {
         var ringingAlarmId: String? = null
             private set
 
+        // The latest start this process asked for, until it rings.
+        @Volatile
+        private var requestedAt: RingStart.Clocks? = null
+
         fun start(context: Context, alarmId: String, alarmType: String, title: String, soundName: String) {
+            requestedAt = RingStart.now()
             val intent = Intent(context, AlarmService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_ALARM_ID, alarmId)
@@ -52,6 +59,14 @@ class AlarmService : Service() {
     }
 
     private var wakeLock: PowerManager.WakeLock? = null
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val ringBeat = RingBeat(
+        now = RingStart::now,
+        post = { task, delayMs -> handler.postDelayed(task, delayMs) },
+        cancel = handler::removeCallbacks,
+        log = { AlarmLogger.getInstance(this).d("AlarmService", it) },
+    )
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -132,9 +147,24 @@ class AlarmService : Service() {
         } else {
             AlarmLogger.getInstance(this).w("AlarmService", "Overlay permission missing — skipping full-screen challenge overlay for id=$alarmId type=$alarmType")
         }
+        logRingStart(alarmId)
+        ringBeat.start(alarmId)
+    }
+
+    // Runs once the sound and the overlay are up; a failure here never stops the ring.
+    private fun logRingStart(alarmId: String) {
+        val timing = RingStart.describe(requestedAt, RingStart.now())
+        requestedAt = null
+        val power = try {
+            PowerState.describe(this)
+        } catch (e: RuntimeException) {
+            "power state unavailable: ${e.message}"
+        }
+        AlarmLogger.getInstance(this).d("AlarmService", "Ring start: id=$alarmId $timing $power")
     }
 
     private fun stopAlarm() {
+        ringBeat.stop()
         AlarmOverlayService.stopRinging(this)
 
         val audioManager = AlarmAudioManager.getInstance(this)
@@ -183,6 +213,7 @@ class AlarmService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        ringBeat.stop()
         if (isRunning) {
             AlarmAudioManager.getInstance(this).stopAll()
             ringingAlarmId = null
