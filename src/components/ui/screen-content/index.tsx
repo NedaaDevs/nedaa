@@ -9,8 +9,12 @@ import { EXPANDED_MIN_DP } from "@/hooks/useDeviceClass";
 /** A screen's side gutter, shared by its header and its content column. */
 export const SCREEN_GUTTER = "$screen";
 
-/** The screen gutter in points, for layout math; read once a config exists. */
-export const screenGutterWidth = () => getTokenValue(SCREEN_GUTTER, "space");
+/** A space token in points, for layout math; read once a config exists. */
+export const spaceWidth = (token: Parameters<typeof getTokenValue>[0]) =>
+  getTokenValue(token, "space");
+
+/** The screen gutter in points. */
+export const screenGutterWidth = () => spaceWidth(SCREEN_GUTTER);
 
 /** The gutter of a screen off the sky, which pads its content by hand. */
 const GROUP_GUTTER = "$group";

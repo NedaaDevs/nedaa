@@ -8,7 +8,6 @@ import * as Clipboard from "expo-clipboard";
 import { format } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
 import { router, usePathname } from "expo-router";
-import { getTokenValue } from "tamagui";
 import { act, fireEvent, userEvent, within } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 
@@ -31,7 +30,7 @@ import { CLOCK_FIGURE_LOOK } from "@/components/today/ClockFigure";
 import { PRAYER_TIME_CELL_TEXT } from "@/components/today/PrayerTimeCell";
 import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
 import { ERROR_LINE_PART } from "@/components/ui/error-line";
-import { screenGutterWidth } from "@/components/ui/screen-content";
+import { screenGutterWidth, spaceWidth } from "@/components/ui/screen-content";
 import { sizeValuesOf } from "@/components/ui/text/sizing";
 import {
   MOON_DISC,
@@ -2289,7 +2288,7 @@ describe("Hijri calendar expanded", () => {
 
 describe.each([AppDirection.LTR, AppDirection.RTL])("Hijri calendar columns, %s", (direction) => {
   const gutter = screenGutterWidth();
-  const pairGap = getTokenValue("$section", "space");
+  const pairGap = spaceWidth("$section");
 
   beforeEach(() => {
     mockStoredDays.clear();

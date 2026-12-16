@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import { useLocalSearchParams, useNavigation } from "expo-router";
 import type { ScrollViewInstance, ViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { getTokenValue } from "tamagui";
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -30,7 +29,7 @@ import { ObservanceGlyph } from "@/components/hijri/ObservanceGlyph";
 import { HStack } from "@/components/ui/hstack";
 import { Icon } from "@/components/ui/icon";
 import { Pressable } from "@/components/ui/pressable";
-import { ScreenContent, screenGutterWidth } from "@/components/ui/screen-content";
+import { ScreenContent, screenGutterWidth, spaceWidth } from "@/components/ui/screen-content";
 import { centredAt } from "@/components/ui/expanded";
 import { ScreenHeader } from "@/components/ui/screen-header";
 import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
@@ -133,7 +132,7 @@ const HijriCalendarScreen = () => {
   // day to its maximum and centres the pair; a second cap on the day collapses it in Yoga.
   const pairMaxWidth =
     EXPANDED_MONTH_WIDTH.MAX +
-    getTokenValue(PAIR_GAP, "space") +
+    spaceWidth(PAIR_GAP) +
     EXPANDED_DAY_MAX_WIDTH +
     2 * screenGutterWidth();
   const selectionHaptic = useHaptic(HAPTIC_FEEDBACK.SELECTION);
