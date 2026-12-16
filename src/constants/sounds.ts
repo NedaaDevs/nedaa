@@ -104,6 +104,9 @@ export const SOUND_ASSETS = {
 /** Bundled sounds by any stored key; a custom or system key reads undefined. */
 export const BUNDLED_SOUNDS: Readonly<Record<string, SoundAsset | undefined>> = SOUND_ASSETS;
 
+/** The key that plays no sound. */
+export const SILENT_SOUND = "silent" satisfies keyof typeof SOUND_ASSETS;
+
 /** An Android media URI, which the preview player can play. */
 export const CONTENT_URI_SCHEME = "content://";
 

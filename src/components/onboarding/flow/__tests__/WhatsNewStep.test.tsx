@@ -2,7 +2,9 @@
 import { act, screen } from "@testing-library/react-native";
 
 import { WhatsNewStep } from "@/components/onboarding/flow/steps/UpgradeWelcomeStep";
+import { prayerCardId } from "@/components/today/PrayerGrid";
 import { ONBOARDING_PATH } from "@/constants/Onboarding";
+import { PRAYER_ID } from "@/constants/Prayer";
 import { AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
@@ -64,6 +66,10 @@ it("draws two of today's prayers, and keeps the finger from screen readers", asy
 
   expect(screen.getByLabelText(new RegExp(t("prayerTimes.dhuhr")))).toBeOnTheScreen();
   expect(screen.getByLabelText(new RegExp(t("prayerTimes.asr")))).toBeOnTheScreen();
+  // Today's own cards, to read: none opens.
+  expect(screen.getByTestId(prayerCardId(PRAYER_ID.DHUHR))).toBeOnTheScreen();
+  expect(screen.getByTestId(prayerCardId(PRAYER_ID.ASR))).toBeOnTheScreen();
+  expect(screen.queryAllByRole("button")).toEqual([]);
 });
 
 it("shows the day's first prayer alone, with none after it standing in", async () => {

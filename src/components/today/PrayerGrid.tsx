@@ -7,7 +7,7 @@ import { ClockFigure } from "@/components/today/ClockFigure";
 import { PRAYER_ICONS } from "@/components/today/prayerIcons";
 import { Box } from "@/components/ui/box";
 import { Grid } from "@/components/ui/grid";
-import { Icon, ICON_SIZES, type IconSize } from "@/components/ui/icon";
+import { Icon, ICON_SIZES, type IconProps, type IconSize } from "@/components/ui/icon";
 import { HStack } from "@/components/ui/hstack";
 import { HighlightEdge } from "@/components/ui/material/edge";
 import { Pressable } from "@/components/ui/pressable";
@@ -15,6 +15,7 @@ import { usePressScale } from "@/components/ui/pressable/pressScale";
 import { Text } from "@/components/ui/text";
 import { useThemeColor } from "@/components/ui/theme-color";
 import { VStack } from "@/components/ui/vstack";
+import { HIDDEN_FROM_READER } from "@/constants/Accessibility";
 import { CLOCK_FIGURE_SIZE } from "@/constants/ClockFigure";
 import { accentGlowShadow } from "@/constants/Elevation";
 import {
@@ -41,6 +42,7 @@ export const PRAYER_GRID_PART = {
   BAR: "prayer-grid-bar",
   BAR_FILL: "prayer-grid-bar-fill",
   ATHAN_OFF: "prayer-grid-athan-off",
+  MARK: "prayer-grid-mark",
 } as const;
 
 /** The test id of one prayer's card. */
@@ -57,6 +59,8 @@ type CardProps = {
   layout: PrayerCardLayout;
   /** The share of the way to the next prayer, drawn as a bar when lit. */
   progress: number | null;
+  /** A silent mark at the end of a card to read, such as a bell or a finger. */
+  mark?: IconProps["as"];
   /** Unset draws a card to read, with nothing to open. */
   onPress?: (opener: ViewInstance | null) => void;
 };
@@ -208,6 +212,7 @@ const PrayerCardView = ({
   selected,
   layout,
   progress,
+  mark,
   onPress,
 }: CardProps) => {
   const { t } = useTranslation();
@@ -258,6 +263,12 @@ const PrayerCardView = ({
         past={past}
         athanOff={athanOff}
       />
+      {/* The bell-off already marks a silenced prayer. */}
+      {mark && !athanOff ? (
+        <Box testID={PRAYER_GRID_PART.MARK} {...HIDDEN_FROM_READER} marginStart="auto">
+          <Icon as={mark} size={CARD_ICON_SIZE} color="$accent" />
+        </Box>
+      ) : null}
       {/* Drawn over the card, so a ring moves nothing; the chosen ring wins. */}
       {selected || next ? (
         <Box
@@ -307,20 +318,30 @@ type Choice =
       selected?: PrayerId;
       /** Gets the pressed card too, where reader focus returns after its sheet. */
       onSelect: (id: PrayerId, opener: ViewInstance | null) => void;
+      mark?: never;
     }
-  /** Cards to read, which open nothing. */
-  | { selected?: never; onSelect?: never };
+  /** Cards to read, which open nothing; the leading one may carry a mark. */
+  | { selected?: never; onSelect?: never; mark?: IconProps["as"] };
 
 type Props = Choice & {
   /** Only the leading prayer's card, across the row, as a short preview. */
   nextOnly?: boolean;
+  /** The leading card and the one before it; the day's first stands alone. */
+  withPrevious?: boolean;
   /** A bar in the lit card, filling from the last prayer to the next. */
   progress?: boolean;
 };
 
 /** The day's prayers: two columns, or one row when wide; a lone last card spans
  * and, at the base text size, joins both columns. */
-export const PrayerGrid = ({ selected, onSelect, nextOnly = false, progress = false }: Props) => {
+export const PrayerGrid = ({
+  selected,
+  onSelect,
+  mark,
+  nextOnly = false,
+  withPrevious = false,
+  progress = false,
+}: Props) => {
   const { now, day, following, previous } = useCardDay();
   const cardText = usePrayerCardText();
   const device = useDeviceClass();
@@ -329,15 +350,18 @@ export const PrayerGrid = ({ selected, onSelect, nextOnly = false, progress = fa
   if (!day) return null;
 
   const { lead, cards, progress: share } = prayerCards(day, now, following, previous);
-  const shown = nextOnly ? [lead] : cards;
-  const columns = nextOnly ? 1 : prayerGridColumns(device, textSize, shown.length);
+  const leadAt = cards.findIndex((card) => card.id === lead.id);
+  const preview = withPrevious ? cards.slice(Math.max(leadAt - 1, 0), leadAt + 1) : [lead];
+  const shown = nextOnly || withPrevious ? preview : cards;
+  const alone = shown.length === 1;
+  const columns = alone ? 1 : prayerGridColumns(device, textSize, shown.length);
 
   return (
     <Grid columns={columns} gap={CARD_GRID_GAP}>
       {shown.map((card, index) => {
         const { name, figure, period, spoken } = cardText(card, day);
         return (
-          <Grid.Item key={card.id} wide={nextOnly || spansRow(index, shown.length, columns)}>
+          <Grid.Item key={card.id} wide={alone || spansRow(index, shown.length, columns)}>
             <PrayerCardView
               card={card}
               name={name}
@@ -347,6 +371,7 @@ export const PrayerGrid = ({ selected, onSelect, nextOnly = false, progress = fa
               selected={card.id === selected}
               layout={prayerCardLayout(index, shown.length, columns, textSize)}
               progress={progress ? share : null}
+              mark={card.id === lead.id ? mark : undefined}
               onPress={onSelect && ((opener) => onSelect(card.id, opener))}
             />
           </Grid.Item>

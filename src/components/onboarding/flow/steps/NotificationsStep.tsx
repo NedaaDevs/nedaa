@@ -7,13 +7,13 @@ import { Bell, Moon, Pointer, type LucideIcon } from "lucide-react-native";
 
 import { addSoundSheet } from "@/components/AddCustomSoundModal";
 import { OnboardingCard } from "@/components/onboarding/flow/OnboardingCard";
-import { SamplePrayerCards } from "@/components/onboarding/flow/SamplePrayerCards";
 import { StepBody } from "@/components/onboarding/flow/StepBody";
 import { StepHeading } from "@/components/onboarding/flow/StepHeading";
 import type { StepProps } from "@/components/onboarding/flow/types";
 import { useBusyRequest } from "@/components/onboarding/flow/useBusyRequest";
 import { useStepPrimary } from "@/components/onboarding/flow/useStepPrimary";
 import { FocusCountdown } from "@/components/today/FocusCountdown";
+import { PrayerGrid } from "@/components/today/PrayerGrid";
 import { HStack } from "@/components/ui/hstack";
 import { Icon } from "@/components/ui/icon";
 import { SkyOccluder } from "@/components/ui/sky-background";
@@ -23,13 +23,14 @@ import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 import { NOTIFICATION_FIELD, NOTIFICATION_TYPE } from "@/constants/Notification";
 import { ONBOARDING_PART } from "@/constants/Onboarding";
-import { DEFAULT_ATHAN_SOUND, isAthanSound, SOUND_ASSETS } from "@/constants/sounds";
+import { DEFAULT_ATHAN_SOUND, isAthanSound, SILENT_SOUND, SOUND_ASSETS } from "@/constants/sounds";
 import { PlatformType } from "@/enums/app";
 import { useAppVisibility } from "@/hooks/useAppVisibility";
 import { useIosAnnouncement } from "@/hooks/useIosAnnouncement";
 import { useCustomSoundsStore } from "@/stores/customSounds";
 import { useNotificationStore } from "@/stores/notification";
 import { AppLogger } from "@/utils/appLogger";
+import { isCustomSoundKey } from "@/utils/customSoundHelpers";
 import { errorText } from "@/utils/errorText";
 import { checkPermissions, requestNotificationPermission } from "@/utils/notifications";
 import {
@@ -128,34 +129,30 @@ export const NotificationsStep = ({
 };
 
 const TYPE = NOTIFICATION_TYPE.PRAYER;
-const SILENT = "silent";
 
 const ALERTS_ANSWER = { OPEN: "open", GRANTED: "granted", REFUSED: "refused" } as const;
 type AlertsAnswer = (typeof ALERTS_ANSWER)[keyof typeof ALERTS_ANSWER];
 
-/** The phone's answer as it stands, read again on each return to the app. */
+/** What the phone holds now; refused only once it will not ask again. */
+const readAnswer = async (): Promise<AlertsAnswer> => {
+  const { status } = await checkPermissions();
+  if (status === PermissionStatus.GRANTED) return ALERTS_ANSWER.GRANTED;
+  // Android also reports denied for a phone it has not asked, or may ask again.
+  const closed =
+    status === PermissionStatus.DENIED && !(await Notifications.getPermissionsAsync()).canAskAgain;
+  return closed ? ALERTS_ANSWER.REFUSED : ALERTS_ANSWER.OPEN;
+};
+
+/** The phone's answer, read again on each return to the app. */
 const usePhoneAnswer = () => {
   const [answer, setAnswer] = useState<AlertsAnswer>(ALERTS_ANSWER.OPEN);
   const { becameActiveAt } = useAppVisibility();
 
   useEffect(() => {
     let live = true;
-    const read = async () => {
-      const { status } = await checkPermissions();
-      // Android calls an unasked phone denied, so only a closed question counts.
-      const closed =
-        status === PermissionStatus.DENIED &&
-        !(await Notifications.getPermissionsAsync()).canAskAgain;
-      return { status, closed };
-    };
-    void read()
-      .then(({ status, closed }) => {
-        if (!live) return;
-        setAnswer((known) => {
-          if (status === PermissionStatus.GRANTED) return ALERTS_ANSWER.GRANTED;
-          if (closed) return ALERTS_ANSWER.REFUSED;
-          return known === ALERTS_ANSWER.REFUSED ? known : ALERTS_ANSWER.OPEN;
-        });
+    void readAnswer()
+      .then((read) => {
+        if (live) setAnswer(read);
       })
       .catch((error) => log.w("Onboarding", `read failed: ${errorText(error)}`));
     return () => {
@@ -176,10 +173,13 @@ const Note = ({ icon, text }: { icon: LucideIcon; text: string }) => (
   </HStack>
 );
 
+/** Whether the sound may be called the athan: a file the person added may not. */
+const isBundledAthan = (sound: string) => isAthanSound(sound) && !isCustomSoundKey(sound);
+
 /** The line under the heading, fitted to what the chosen sound plays. */
 const bodyKey = (sound: string) => {
-  if (sound === SILENT) return "onboarding.alerts.bodySilent";
-  return isAthanSound(sound) ? "onboarding.alerts.body" : "onboarding.alerts.bodyShort";
+  if (sound === SILENT_SOUND) return "onboarding.alerts.bodySilent";
+  return isBundledAthan(sound) ? "onboarding.alerts.body" : "onboarding.alerts.bodyShort";
 };
 
 /** Says what will happen, lets the athan be heard and chosen, then asks. */
@@ -197,6 +197,10 @@ export const AlertsStep = ({
   const sound = useNotificationStore((state) => state.settings.defaults.prayer.sound);
   const updateDefault = useNotificationStore((state) => state.updateDefault);
   const customSounds = useCustomSoundsStore((state) => state.customSounds);
+  // A prayer with its own sound ignores the default, so no one sound is true here.
+  const mixed = useNotificationStore((state) =>
+    Object.values(state.settings.overrides).some((prayer) => prayer.prayer?.sound !== undefined)
+  );
   const { request } = useBusyRequest(setBusy);
   const denied = answer === ALERTS_ANSWER.REFUSED;
   const deniedBody = t("onboarding.notifications.deniedBody");
@@ -207,7 +211,7 @@ export const AlertsStep = ({
     if (leaving) void soundPreviewManager.stopPreview();
   }, [leaving]);
 
-  const athan = isAthanSound(sound);
+  const athan = isBundledAthan(sound);
   const sounds = getSoundChoices(TYPE, customSounds, t);
   const source =
     sounds.find((option) => option.value === sound)?.previewSource ?? getPreviewSource(TYPE, sound);
@@ -217,8 +221,15 @@ export const AlertsStep = ({
       // The phone's question must not open over a playing athan.
       await soundPreviewManager.stopPreview();
       const granted = await requestGranted();
-      setAnswer(granted ? ALERTS_ANSWER.GRANTED : ALERTS_ANSWER.REFUSED);
-      if (granted) onNext();
+      if (granted) {
+        setAnswer(ALERTS_ANSWER.GRANTED);
+        onNext();
+        return;
+      }
+      // One no may leave the phone willing to ask again.
+      await readAnswer()
+        .then(setAnswer)
+        .catch((error) => log.w("Onboarding", `read failed: ${errorText(error)}`));
     });
   };
 
@@ -235,35 +246,39 @@ export const AlertsStep = ({
         onHeadingLayout={onHeadingLayout}
         progress={progress}
         title={t("onboarding.notifications.question")}
-        body={t(bodyKey(sound))}
+        body={t(mixed ? "onboarding.alerts.bodyShort" : bodyKey(sound))}
       />
-      <SamplePrayerCards count={1} mark={Bell} />
       <SkyOccluder>
-        <OnboardingCard gap="$3">
-          {athan ? (
-            <SoundPreview
-              source={source}
-              playLabel={t("onboarding.notifications.hearAthan")}
-              stopLabel={t("onboarding.notifications.stopAthan")}
-              showLabel
-            />
-          ) : null}
-          <SoundPicker
-            addSheet={addSoundSheet}
-            label={t("onboarding.alerts.sound")}
-            options={sounds}
-            value={sound}
-            showPreview={!athan && sound !== SILENT}
-            onChange={(next) => {
-              if (isNotificationSound(TYPE, next)) {
-                void updateDefault(TYPE, NOTIFICATION_FIELD.SOUND, next).catch((error) =>
-                  log.w("Onboarding", `sound write failed: ${errorText(error)}`)
-                );
-              }
-            }}
-          />
-        </OnboardingCard>
+        <PrayerGrid nextOnly mark={Bell} />
       </SkyOccluder>
+      {mixed ? null : (
+        <SkyOccluder>
+          <OnboardingCard gap="$3">
+            {athan ? (
+              <SoundPreview
+                source={source}
+                playLabel={t("onboarding.notifications.hearAthan")}
+                stopLabel={t("onboarding.notifications.stopAthan")}
+                showLabel
+              />
+            ) : null}
+            <SoundPicker
+              addSheet={addSoundSheet}
+              label={t("onboarding.alerts.sound")}
+              options={sounds}
+              value={sound}
+              showPreview={!athan && sound !== SILENT_SOUND}
+              onChange={(next) => {
+                if (isNotificationSound(TYPE, next)) {
+                  void updateDefault(TYPE, NOTIFICATION_FIELD.SOUND, next).catch((error) =>
+                    log.w("Onboarding", `sound write failed: ${errorText(error)}`)
+                  );
+                }
+              }}
+            />
+          </OnboardingCard>
+        </SkyOccluder>
+      )}
       <SkyOccluder>
         <VStack gap="$3">
           <Note icon={Pointer} text={t("onboarding.alerts.whereLater")} />
