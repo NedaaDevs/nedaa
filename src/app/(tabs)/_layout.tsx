@@ -141,7 +141,7 @@ const AppTabBar = ({ state, tabs, readerActive }: AppTabBarProps) => {
       {...(tabBarHidden
         ? { backgroundColor: "$backgroundSecondary" }
         : { position: "absolute", start: 0, end: 0, bottom: 0 })}>
-      <TabBarDock progress={fold?.progress} fade={fade}>
+      <TabBarDock progress={fold?.progress} fade={fade} overBar={!tabBarHidden}>
         <AudioPlayer hideQuran={readerActive && tabBarHidden} padBottomInset={tabBarHidden} />
       </TabBarDock>
       {!tabBarHidden && !covered && (

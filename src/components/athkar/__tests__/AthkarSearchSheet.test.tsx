@@ -1,25 +1,24 @@
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, StyleSheet } from "react-native";
 import { act, screen, userEvent, waitFor } from "@testing-library/react-native";
 
 import AthkarSearchSheet from "@/components/athkar/AthkarSearchSheet";
 import { MessageToast } from "@/components/feedback";
 import { ACTIONSHEET_PART } from "@/components/ui/actionsheet";
-import { screenGutterWidth } from "@/components/ui/screen-content";
 import { STICKY_ACTION_PART } from "@/components/ui/sticky-action-bar";
 import { ROLE_RATIO } from "@/components/ui/text/sizing";
-import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
 import { AppDirection, AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { HisnMuslimDB } from "@/services/hisn-muslim-db";
 import { useAppStore } from "@/stores/app";
 import { useAthkarStore } from "@/stores/athkar";
 import { useMyAthkarStore } from "@/stores/my-athkar";
-import { useBottomSheetModal } from "@/test-helpers/bottomSheetMock";
+import { modalProps, useBottomSheetModal } from "@/test-helpers/bottomSheetMock";
 import { controlProblems } from "@/test-helpers/controls";
 import { layOut } from "@/test-helpers/layout";
 import { later } from "@/test-helpers/promises";
 import { lineRatioOf } from "@/test-helpers/text";
 import { renderWithTheme } from "@/test-helpers/theme";
+import { PHONE, setWindow } from "@/test-helpers/window";
 import { YOGA_ERRATA, layOutHost } from "@/test-helpers/yogaPlacement";
 import type { HisnAthkar, HisnCategory, HisnSearchResult } from "@/types/hisnMuslim";
 import { PREVIEW_ELLIPSIS } from "@/utils/previewText";
@@ -41,6 +40,7 @@ jest.mock("@/utils/appLogger", () => ({
 }));
 
 const t = i18n.t.bind(i18n);
+const DIRECTIONS = Object.values(AppDirection);
 
 const SLEEP: HisnCategory = {
   id: 7,
@@ -109,6 +109,7 @@ beforeEach(() => {
 afterEach(async () => {
   jest.useRealTimers();
   showTranslation(true);
+  await setWindow(PHONE);
   useAppStore.setState({ locale: AppLocale.EN });
   await act(() => i18n.changeLanguage(AppLocale.EN));
 });
@@ -259,25 +260,34 @@ describe("AthkarSearchSheet", () => {
     ).toBe(add);
   });
 
-  it("lines the add button up with the rows of a dialog", async () => {
-    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
-    await open();
-    await user.type(field(), "sleep");
-    await settle();
-    await user.press(screen.getAllByRole("checkbox")[0]);
+  // Expanded windows draw a dialog and short ones a sheet, each up to the dialog's cap.
+  it.each(
+    [560, 561, 579, 581, 599, 1000].flatMap((width) =>
+      [500, 800].flatMap((height) => DIRECTIONS.map((direction) => ({ width, height, direction })))
+    )
+  )(
+    "lines the add button up with the rows on $width x $height, $direction",
+    async ({ width, height, direction }) => {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      await setWindow({ width, height });
+      await open();
+      await user.type(field(), "sleep");
+      await settle();
+      const [row] = screen.getAllByRole("checkbox");
+      await user.press(row);
 
-    const width = EXPANDED_WIDTH.DIALOG;
-    const layout = await layOutHost(screen.getByTestId(ACTIONSHEET_PART.FOOTER), {
-      width,
-      direction: AppDirection.LTR,
-      errata: YOGA_ERRATA.REACT_NATIVE,
-    });
-    const gutter = screenGutterWidth();
-    expect(layout.span(screen.getByTestId(STICKY_ACTION_PART.ACTION))).toEqual({
-      left: gutter,
-      width: width - 2 * gutter,
-    });
-  });
+      const margins = StyleSheet.flatten(modalProps.mock.lastCall?.[0].style);
+      const inSheet = {
+        width: width - Number(margins?.marginStart ?? 0) - Number(margins?.marginEnd ?? 0),
+        direction,
+        errata: YOGA_ERRATA.REACT_NATIVE,
+      };
+      const footer = await layOutHost(screen.getByTestId(ACTIONSHEET_PART.FOOTER), inSheet);
+      const body = await layOutHost(screen.getByTestId(ACTIONSHEET_PART.BODY), inSheet);
+
+      expect(footer.span(screen.getByTestId(STICKY_ACTION_PART.ACTION))).toEqual(body.span(row));
+    }
+  );
 
   it("says when nothing matches", async () => {
     jest.mocked(HisnMuslimDB.search).mockResolvedValue([]);

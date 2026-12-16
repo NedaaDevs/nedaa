@@ -315,6 +315,8 @@ type TabBarDockProps = {
   progress?: SharedValue<number>;
   /** The bar cross-fades in place, so the dock stays where it is. */
   fade: boolean;
+  /** Off where the bar is hidden, so the player takes the page's width. */
+  overBar?: boolean;
   children: ReactNode;
 };
 
@@ -322,7 +324,7 @@ type TabBarDockProps = {
  * The mini player's place above the bar. As the bar folds it drops into the
  * bar's row beside the round button, on the same progress, so the two never part.
  */
-export const TabBarDock = ({ progress, fade, children }: TabBarDockProps) => {
+export const TabBarDock = ({ progress, fade, overBar = true, children }: TabBarDockProps) => {
   const [height, setHeight] = useState(0);
   const side = getTokenValue("$16", "size");
   const beside = side + getTokenValue("$2", "space");
@@ -336,7 +338,7 @@ export const TabBarDock = ({ progress, fade, children }: TabBarDockProps) => {
     };
   });
   return (
-    <View pointerEvents="box-none" style={barFrame()}>
+    <View pointerEvents="box-none" style={overBar && barFrame()}>
       <Animated.View
         testID={TAB_BAR_ITEM_PART.DOCK}
         pointerEvents="box-none"

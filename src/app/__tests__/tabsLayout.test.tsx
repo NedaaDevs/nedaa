@@ -416,6 +416,19 @@ describe("tab bar folding", () => {
     expect(dock).toContainElement(screen.getByTestId(mockMiniPlayerId));
   });
 
+  // With no bar below it, the player takes the page's width, not the bar's.
+  it("frees the dock of the bar's width where the bar is hidden", async () => {
+    await renderTabs();
+    const dockWidth = () =>
+      StyleSheet.flatten(screen.getByTestId(TAB_BAR_ITEM_PART.DOCK).parent?.props.style)?.maxWidth;
+    expect(dockWidth()).toBeGreaterThan(0);
+
+    await act(() => router.navigate(BACK_DESTINATION.QURAN.href));
+
+    expect(screen.queryByTestId(TAB_BAR_TRACK)).toBeNull();
+    expect(dockWidth()).toBeUndefined();
+  });
+
   const reachableButton = () => screen.queryByRole("button", { name: i18n.t("a11y.tab.expand") });
 
   // A list scrolled far enough folds the bar.

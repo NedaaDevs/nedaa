@@ -1,8 +1,10 @@
 import { type ComponentProps, createContext } from "react";
+import { useWindowDimensions } from "react-native";
 import { getTokenValue, styled } from "tamagui";
 
 import { VStack } from "@/components/ui/vstack";
 import { centredAt, EXPANDED_WIDTH, type ExpandedWidth } from "@/components/ui/expanded";
+import { EXPANDED_MIN_DP } from "@/hooks/useDeviceClass";
 
 /** A screen's side gutter, shared by its header and its content column. */
 export const SCREEN_GUTTER = "$screen";
@@ -40,14 +42,21 @@ type ActionBarColumnProps = ComponentProps<typeof VStack> & {
 };
 
 /**
- * The column of an action bar, in the bar's own gutter. It is never wider than the
- * surface's cards at their widest, so past the cap an action lines up with them.
+ * The side gutter of a bar at a surface's foot: the cards' own, so the two line up.
+ * A window narrower than `EXPANDED_MIN_DP` keeps the bar's `narrow` gutter.
  */
+export const useFootBarGutter = <Narrow extends string>(narrow: Narrow) =>
+  useWindowDimensions().width >= EXPANDED_MIN_DP ? SCREEN_GUTTER : narrow;
+
+/** The column of an action bar, no wider than the surface's cards at their widest. */
 export const ActionBarColumn = ({
   surface = EXPANDED_WIDTH.COLUMN,
   ...props
-}: ActionBarColumnProps) => (
-  <VStack paddingHorizontal={GROUP_GUTTER}>
-    <VStack {...centredAt(surface - 2 * screenGutterWidth())} {...props} />
-  </VStack>
-);
+}: ActionBarColumnProps) => {
+  const gutter = useFootBarGutter(GROUP_GUTTER);
+  return (
+    <VStack paddingHorizontal={gutter}>
+      <VStack {...centredAt(surface - 2 * screenGutterWidth())} {...props} />
+    </VStack>
+  );
+};
