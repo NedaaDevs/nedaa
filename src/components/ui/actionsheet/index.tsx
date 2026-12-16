@@ -59,7 +59,12 @@ import {
 } from "@gorhom/bottom-sheet";
 import { BlurTargetView } from "expo-blur";
 import { X } from "lucide-react-native";
-import { useAppCovered, useCoverApp, useSheetLayer } from "@/components/ui/actionsheet/cover";
+import {
+  SheetLayerContext,
+  useAppCovered,
+  useCoverApp,
+  useSheetLayer,
+} from "@/components/ui/actionsheet/cover";
 import { useRTL } from "@/contexts/RTLContext";
 import {
   createSheetGestures,
@@ -241,7 +246,7 @@ type ModalLayerProps = PropsWithChildren<{ fade: SharedValue<number> }>;
 // and the escape gesture closes the top sheet.
 const ModalLayer = ({ fade, children }: ModalLayerProps) => {
   const { dismiss } = useBottomSheetModal();
-  const top = useSheetLayer();
+  const { id, top } = useSheetLayer();
   const overlay = use(ActionsheetOverlay);
   const faded = useAnimatedStyle(() => ({ opacity: fade.get() }));
   return (
@@ -251,7 +256,7 @@ const ModalLayer = ({ fade, children }: ModalLayerProps) => {
       pointerEvents="box-none"
       accessibilityViewIsModal
       onAccessibilityEscape={() => dismiss()}>
-      {children}
+      <SheetLayerContext value={id}>{children}</SheetLayerContext>
       {top ? overlay : null}
     </Animated.View>
   );

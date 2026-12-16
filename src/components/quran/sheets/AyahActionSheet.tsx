@@ -41,7 +41,6 @@ import {
 } from "@/constants/Quran";
 import {
   AyahSubViewKind,
-  BookmarkColor,
   HighlightColor,
   MushafVersion,
   QuranThemeType,
@@ -52,7 +51,6 @@ import { QuranDownload } from "@/services/quran-download";
 import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
 import { SAJDA_AYAHS } from "@/services/guide-content";
 import { useHighlightStore } from "@/stores/quranHighlights";
-import { useBookmarkStore } from "@/stores/quranBookmarks";
 import { useQuranStore } from "@/stores/quran";
 import { useRTL } from "@/contexts/RTLContext";
 import { localizedSurahName } from "@/utils/surahName";
@@ -62,7 +60,8 @@ import ReaderBottomSheet from "@/components/quran/sheets/ReaderBottomSheet";
 import { ReaderSheetSize } from "@/enums/quranReader";
 import ShareImageSheet from "@/components/quran/sheets/ShareImageSheet";
 import AyahSubView from "@/components/quran/sheets/AyahSubView";
-import BookmarkPanel, { type Paper } from "@/components/quran/sheets/BookmarkPanel";
+import BookmarkRibbons from "@/components/quran/engine/sheet/BookmarkRibbons";
+import type { Paper } from "@/components/quran/sheets/BookmarkPanel";
 import Chip from "@/components/quran/sheets/Chip";
 import AyahImage from "@/components/quran/AyahImage";
 import { buildTajweedCards } from "@/components/quran/tajweed-cards";
@@ -96,14 +95,19 @@ const AyahActionSheet = ({
   const readerMode = useQuranStore((s) => s.readerMode);
   const c = QURAN_THEME_COLORS[quranTheme];
   const ink = c.textTint ?? c.headerColor;
-  const [data, setData] = useState<{ text: string; page: number } | null>(null);
+  // Kept with its ayah: the sheet stays mounted between opens, and a reopen must
+  // not show or store the last ayah's text or page.
+  const [loaded, setLoaded] = useState<{
+    surah: number;
+    ayah: number;
+    text: string;
+    page: number;
+  } | null>(null);
   const [done, setDone] = useState<"copy" | "share" | null>(null);
   const [shareImageOpen, setShareImageOpen] = useState(false);
   const [group, setGroup] = useState<MutashabihatGroup | null>(null);
   // Distinct tajweed rules (CPAL index + edition hex) in this ayah; V4 only.
   const [tajweed, setTajweed] = useState<{ index: number; hex: string }[]>([]);
-  // The bookmark colour pending a "move it here" confirmation (it's in use elsewhere).
-  const [confirm, setConfirm] = useState<BookmarkColor | null>(null);
   // Active sub-view (similar verses / tajweed / sajda) shown over the actions; null = actions.
   const [subView, setSubView] = useState<AyahSubViewKind | null>(null);
 
@@ -147,28 +151,24 @@ const AyahActionSheet = ({
   const toggleHighlight = useHighlightStore((s) => s.toggleHighlight);
   const removeHighlight = useHighlightStore((s) => s.removeHighlight);
 
-  const bookmarks = useBookmarkStore((s) => s.bookmarks);
-  const setBookmark = useBookmarkStore((s) => s.setBookmark);
-  const removeBookmark = useBookmarkStore((s) => s.removeBookmark);
-
   useEffect(() => {
     if (!target) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setDone(null);
-    setConfirm(null);
     setGroup(null);
     setTajweed([]);
     setSubView(null);
     let cancelled = false;
-    QuranContentDB.getAyah(target.surah, target.ayah).then((d) => {
-      if (!cancelled) setData(d);
+    const { surah, ayah } = target;
+    QuranContentDB.getAyah(surah, ayah).then((d) => {
+      if (!cancelled) setLoaded(d && { surah, ayah, ...d });
     });
-    QuranContentDB.getMutashabihatGroupForAyah(target.surah, target.ayah).then((g) => {
+    QuranContentDB.getMutashabihatGroupForAyah(surah, ayah).then((g) => {
       if (!cancelled) setGroup(g);
     });
     // Tajweed colours only exist in the V4 edition's bounds.db.
     if (version === MushafVersion.V4) {
-      QuranContentDB.getAyahTajweed(version, target.surah, target.ayah).then((t) => {
+      QuranContentDB.getAyahTajweed(version, surah, ayah).then((t) => {
         if (!cancelled) setTajweed(t);
       });
     }
@@ -178,6 +178,8 @@ const AyahActionSheet = ({
   }, [target, version]);
 
   if (!target) return null;
+
+  const data = loaded?.surah === target.surah && loaded.ayah === target.ayah ? loaded : null;
 
   const ref = formatNumberToLocale(String(target.ayah));
   const surahName = localizedSurahName(target.surah);
@@ -283,31 +285,14 @@ const AyahActionSheet = ({
                   {t("quran.bookmark.title").toUpperCase()}
                 </Text>
               </XStack>
-              <BookmarkPanel
-                chrome={c}
-                quranTheme={quranTheme}
-                ink={ink}
-                bookmarks={bookmarks}
-                target={target}
-                confirm={confirm}
-                onPick={(color) => {
-                  if (!data) return;
-                  const at = bookmarks.find((b) => b.color === color);
-                  const here = at && at.surah === target.surah && at.ayah === target.ayah;
-                  if (here) {
-                    removeBookmark(target.surah, target.ayah);
-                  } else if (at) {
-                    setConfirm(color);
-                  } else {
-                    setBookmark(target.surah, target.ayah, data.page, color);
-                  }
-                }}
-                onConfirmMove={() => {
-                  if (data && confirm) setBookmark(target.surah, target.ayah, data.page, confirm);
-                  setConfirm(null);
-                }}
-                onCancelMove={() => setConfirm(null)}
-              />
+              {data ? (
+                <BookmarkRibbons
+                  target={target}
+                  quranTheme={quranTheme}
+                  storedPage={data.page}
+                  onDone={onClose}
+                />
+              ) : null}
             </YStack>
 
             {/* Highlight — colour chips, inline */}

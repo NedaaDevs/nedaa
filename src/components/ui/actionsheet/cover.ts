@@ -1,4 +1,4 @@
-import { useEffect, useId, useSyncExternalStore } from "react";
+import { createContext, use, useEffect, useId, useSyncExternalStore } from "react";
 
 // How many sheets cover the app now; readers skip the app while any does.
 let openSheets = 0;
@@ -35,8 +35,11 @@ export const useCoverApp = (open: boolean) => {
 /** True while an open sheet covers the app. */
 export const useAppCovered = (): boolean => useSyncExternalStore(subscribe, isCovered);
 
-/** Registers a sheet layer while mounted; true while it is the top one. */
-export const useSheetLayer = (): boolean => {
+/** The sheet layer its content draws in; null outside every layer. */
+export const SheetLayerContext = createContext<string | null>(null);
+
+/** Registers a sheet layer while mounted: its id, and whether it is the top one. */
+export const useSheetLayer = (): { id: string; top: boolean } => {
   const id = useId();
   useEffect(() => {
     layers = [...layers, id];
@@ -46,7 +49,20 @@ export const useSheetLayer = (): boolean => {
       notify();
     };
   }, [id]);
-  return useSyncExternalStore(subscribe, topLayer) === id;
+  return { id, top: useSyncExternalStore(subscribe, topLayer) === id };
+};
+
+/** Runs a callback once the layer this content draws in is gone; at once outside one. */
+export const useAfterSheetLayer = () => {
+  const id = use(SheetLayerContext);
+  return (run: () => void) => {
+    if (id === null || !layers.includes(id)) return run();
+    const stop = subscribe(() => {
+      if (layers.includes(id)) return;
+      stop();
+      run();
+    });
+  };
 };
 
 /** True while any sheet layer is mounted, from present to dismissed. */

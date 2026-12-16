@@ -4,54 +4,57 @@ import { useTranslation } from "react-i18next";
 
 import { Text } from "@/components/ui/text";
 import RibbonGlyph from "@/components/quran/RibbonGlyph";
-import {
-  BOOKMARK_COLORS,
-  BOOKMARK_COLOR_ORDER,
-  QURAN_THEME_COLORS,
-  bookmarkTint,
-} from "@/constants/Quran";
+import { BOOKMARK_COLORS, BOOKMARK_COLOR_ORDER, QURAN_THEME_COLORS } from "@/constants/Quran";
 import { BookmarkColor, QuranThemeType } from "@/enums/quran";
-import { useBookmarkStore } from "@/stores/quranBookmarks";
+import { useRibbonName } from "@/hooks/useRibbonName";
+import { RIBBON_PICK, ribbonPick, type RibbonPick } from "@/utils/ribbonPick";
 import { localizedSurahName } from "@/utils/surahName";
 import { formatNumberToLocale } from "@/utils/number";
+import type { AyahRef } from "@/utils/mushafAddress";
 
 export type Paper = (typeof QURAN_THEME_COLORS)[QuranThemeType];
 
-// ── Bookmark panel: 4 ribbon slots + graceful move-confirm ──
+// What a pick does to each ribbon, as its accessibility hint.
+const PICK_HINT = {
+  [RIBBON_PICK.SET]: "quran.bookmark.placeHint",
+  [RIBBON_PICK.MOVE]: "quran.bookmark.moveHint",
+  [RIBBON_PICK.REMOVE]: "quran.bookmark.removeHint",
+} as const satisfies Record<RibbonPick, string>;
+
+// ── Bookmark panel: 4 ribbon slots ──
 const BookmarkPanel = ({
-  chrome,
-  quranTheme,
   ink,
   bookmarks,
   target,
-  confirm,
   onPick,
-  onConfirmMove,
-  onCancelMove,
 }: {
-  chrome: Paper;
-  quranTheme: QuranThemeType;
   ink: `#${string}`;
   bookmarks: { surah: number; ayah: number; page: number; color: BookmarkColor }[];
-  target: { surah: number; ayah: number };
-  confirm: BookmarkColor | null;
+  target: AyahRef;
   onPick: (color: BookmarkColor) => void;
-  onConfirmMove: () => void;
-  onCancelMove: () => void;
 }) => {
   const { t } = useTranslation();
   const locOf = (color: BookmarkColor) => bookmarks.find((b) => b.color === color);
   // A free ribbon speaks its own name, else its colour's, then that it is free.
-  const names = useBookmarkStore((s) => s.labels);
-  const nameOf = (color: BookmarkColor) => names[color] ?? t(`quran.bookmark.color.${color}`);
-  const confirmAt = confirm ? locOf(confirm) : undefined;
+  const { nameOf, nameInSentence } = useRibbonName();
+  // A ribbon says what it is and where it lies; its hint, what a pick does.
+  const labelOf = (color: BookmarkColor, at: AyahRef | undefined, here: boolean) => {
+    if (!at) return nameOf(color);
+    if (here) return t("quran.bookmark.ribbonHere", { name: nameInSentence(color) });
+    return t("quran.bookmark.ribbonElsewhere", {
+      name: nameInSentence(color),
+      surah: localizedSurahName(at.surah),
+      ayah: formatNumberToLocale(String(at.ayah)),
+    });
+  };
   return (
     <YStack>
       <XStack justifyContent="space-between">
         {BOOKMARK_COLOR_ORDER.map((color) => {
           const at = locOf(color);
           const free = !at;
-          const here = !!at && at.surah === target.surah && at.ayah === target.ayah;
+          const pick = ribbonPick(bookmarks, color, target);
+          const here = pick === RIBBON_PICK.REMOVE;
           return (
             <YStack key={color} flex={1} alignItems="center" gap="$2">
               <Pressable
@@ -59,14 +62,8 @@ const BookmarkPanel = ({
                 hitSlop={6}
                 accessibilityRole="button"
                 accessibilityState={{ selected: here }}
-                accessibilityLabel={
-                  free
-                    ? nameOf(color)
-                    : t("quran.bookmark.ribbonAt", {
-                        surah: localizedSurahName(at.surah),
-                        ayah: formatNumberToLocale(String(at.ayah)),
-                      })
-                }
+                accessibilityLabel={labelOf(color, at, here)}
+                accessibilityHint={t(PICK_HINT[pick])}
                 accessibilityValue={free ? { text: t("quran.bookmark.freeRibbon") } : undefined}
                 style={{ minHeight: 44, alignItems: "center", justifyContent: "center" }}>
                 <YStack
@@ -88,50 +85,6 @@ const BookmarkPanel = ({
           );
         })}
       </XStack>
-
-      {confirm && confirmAt ? (
-        <YStack
-          marginTop="$3.5"
-          borderColor={BOOKMARK_COLORS[confirm].solid}
-          borderWidth={1}
-          borderRadius={14}
-          padding="$3"
-          style={{ backgroundColor: bookmarkTint(confirm, quranTheme) }}>
-          <Text fontSize={12.5} fontWeight="600" color={ink} marginBottom="$3" lineHeight={18}>
-            {t("quran.bookmark.moveConfirm", {
-              surah: localizedSurahName(confirmAt.surah),
-              ayah: formatNumberToLocale(String(confirmAt.ayah)),
-            })}
-          </Text>
-          <XStack gap="$2.5">
-            <Pressable
-              onPress={onConfirmMove}
-              accessibilityRole="button"
-              accessibilityLabel={t("quran.bookmark.moveHere")}
-              style={{ flex: 1 }}>
-              <YStack
-                backgroundColor={BOOKMARK_COLORS[confirm].solid}
-                borderRadius={11}
-                minHeight="$target"
-                alignItems="center"
-                justifyContent="center">
-                <Text fontSize={13.5} fontWeight="700" color="$white1">
-                  {t("quran.bookmark.moveHere")}
-                </Text>
-              </YStack>
-            </Pressable>
-            <Pressable
-              onPress={onCancelMove}
-              accessibilityRole="button"
-              accessibilityLabel={t("common.cancel")}
-              style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 18 }}>
-              <Text fontSize={13.5} fontWeight="600" color={chrome.pageNumberColor}>
-                {t("common.cancel")}
-              </Text>
-            </Pressable>
-          </XStack>
-        </YStack>
-      ) : null}
     </YStack>
   );
 };

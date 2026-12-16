@@ -340,7 +340,12 @@ const EngineAyahSheet = ({
                 {heading(t("quran.bookmark.title"))}
               </VStack>
               {data ? (
-                <BookmarkRibbons target={target} quranTheme={quranTheme} storedPage={data.page} />
+                <BookmarkRibbons
+                  target={target}
+                  quranTheme={quranTheme}
+                  storedPage={data.page}
+                  onDone={onClose}
+                />
               ) : null}
             </VStack>
           </ActionsheetContent>
