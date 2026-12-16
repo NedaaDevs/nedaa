@@ -8,7 +8,7 @@ import { scheduleNotification, scheduleRecurringNotification } from "@/utils/not
 import { channelSoundOption } from "@/utils/channelSound";
 import { AppLogger } from "@/utils/appLogger";
 import { createChannelWithCustomSound } from "@/utils/customSoundManager";
-import { timeZonedNow } from "@/utils/date";
+import { currentTime, timeZonedNow } from "@/utils/date";
 import { nextHijriOccurrence } from "@/utils/importantDays";
 import locationStore from "@/stores/location";
 import { useAppStore } from "@/stores/app";
@@ -120,26 +120,13 @@ const createQadaChannel = async (
   }
 };
 
-/**
- * Calculate next Ramadan date using Hijri calendar with timezone awareness
- */
-export const calculateNextRamadan = (): Date => {
-  const timezone = locationStore.getState().locationDetails.timezone;
-  const hijriDaysOffset = useAppStore.getState().hijriDaysOffset;
-  // Shared occasions util; respects the user's Hijri offset like the converter.
-  const { expectedGregorian, hijriYear } = nextHijriOccurrence({
-    hijriMonth: 9,
-    hijriDay: 1,
-    timezone,
-    hijriDaysOffset,
-  });
+/** Where and when a reminder is worked out. */
+type ReminderMoment = { timezone: string; hijriDaysOffset: number; at: Date };
 
-  console.log(
-    `[Qada Notification] Next Ramadan: ${format(expectedGregorian, "PPP")} (1 Ramadan ${hijriYear} AH)`
-  );
-
-  return expectedGregorian;
-};
+/** 1 Ramadan, this year's until the day itself has passed. */
+const nextRamadanStart = ({ timezone, hijriDaysOffset, at }: ReminderMoment): Date =>
+  nextHijriOccurrence({ hijriMonth: 9, hijriDay: 1, timezone, hijriDaysOffset, now: at })
+    .expectedGregorian;
 
 /**
  * Calculate days until Ramadan from a given date
@@ -186,7 +173,75 @@ export const buildNotificationContent = (
 
   return {
     title: t("notification.qada.title"),
-    body: t("notification.qada.bodyWithCount", { count: remainingCount }),
+    body: t("notification.qada.fastsOwed", { count: remainingCount }),
+  };
+};
+
+/** The reminder settings, as stored or as the settings screen shows them. */
+type QadaReminderChoice = {
+  /** Qada notifications are on; off books nothing, whatever the type. */
+  enabled: boolean;
+  type: QadaReminderType;
+  leadDays: number | null;
+  customDate: string | null;
+  hideCount: boolean;
+};
+
+type ReminderTiming = {
+  type: DatedReminderType;
+  /** On the place's clock, like `timeZonedNow`. */
+  startsAt: Date;
+  /** The start has come, so the reminder repeats each day. */
+  daily: boolean;
+  daysUntilRamadan?: number;
+};
+
+const ramadanTiming = (leadDays: number, moment: ReminderMoment): ReminderTiming | null => {
+  const type = QADA_REMINDER_TYPE.RAMADAN;
+  const now = toZonedTime(moment.at, moment.timezone);
+  const ramadan = toZonedTime(nextRamadanStart(moment), moment.timezone);
+  const startsAt = new Date(ramadan);
+  startsAt.setDate(startsAt.getDate() - leadDays);
+  startsAt.setHours(REMINDER_HOUR, 0, 0, 0);
+
+  if (startsAt > now) return { type, startsAt, daily: false, daysUntilRamadan: leadDays };
+  // On 1 Ramadan there is nothing left to count down to.
+  if (ramadan <= now) return null;
+  const daysUntilRamadan = calculateDaysUntilRamadan(now, ramadan);
+  return { type, startsAt, daily: true, daysUntilRamadan };
+};
+
+const reminderTiming = (
+  { type, leadDays, customDate }: QadaReminderChoice,
+  moment: ReminderMoment
+): ReminderTiming | null => {
+  if (type === QADA_REMINDER_TYPE.RAMADAN && leadDays) return ramadanTiming(leadDays, moment);
+  if (type === QADA_REMINDER_TYPE.CUSTOM && customDate) {
+    const startsAt = customReminderStart(customDate, moment.timezone);
+    const daily = customReminderPassed(customDate, moment.timezone, moment.at);
+    return { type, startsAt, daily };
+  }
+  return null;
+};
+
+/**
+ * The reminder these settings book at this moment, or null when they book none.
+ * The scheduler and the settings preview both read it. A daily Ramadan reminder
+ * keeps the day count of the run that booked it, so a later preview can show fewer.
+ */
+export const nextQadaReminder = (
+  choice: QadaReminderChoice,
+  remainingCount: number,
+  moment: ReminderMoment,
+  t: (key: string, options?: any) => string
+): (ReminderTiming & { content: { title: string; body: string } }) | null => {
+  if (!choice.enabled || remainingCount <= 0) return null;
+  const timing = reminderTiming(choice, moment);
+  if (!timing) return null;
+  const { type, daysUntilRamadan } = timing;
+  return {
+    ...timing,
+    content: buildNotificationContent(remainingCount, choice.hideCount, t, type, daysUntilRamadan),
   };
 };
 
@@ -295,92 +350,30 @@ const runQadaSchedule = async (
   customSounds: CustomSound[] = []
 ): Promise<void> => {
   try {
-    // Check if qada notifications are enabled in notification settings
-    const qadaSoundSettings = getQadaSoundSettings(notificationSettings);
-
-    if (
-      !qadaSoundSettings.enabled ||
-      settings.reminder_type === QADA_REMINDER_TYPE.NONE ||
-      remainingCount <= 0
-    ) {
-      await cancelAllQadaNotifications();
-      return;
-    }
-
-    // Cancel existing notifications first (replacement pattern)
+    // Each run replaces the reminder, or leaves none.
     await cancelAllQadaNotifications();
 
-    // Get current timezone-aware date
+    const qadaSoundSettings = getQadaSoundSettings(notificationSettings);
+
     const timezone = locationStore.getState().locationDetails.timezone;
-    const now = timeZonedNow(timezone);
-
-    let notificationDate: Date | null = null;
-    let notificationType: DatedReminderType = QADA_REMINDER_TYPE.CUSTOM;
-    let daysUntilRamadan: number | undefined;
-
-    // Determine the start date for daily reminders
-    let startDate: Date | null = null;
-    let useRecurring = false;
-
-    if (settings.reminder_type === QADA_REMINDER_TYPE.RAMADAN && settings.reminder_days) {
-      const nextRamadan = calculateNextRamadan();
-
-      // Convert to timezone-aware date and calculate start date
-      // Start reminding X days before Ramadan
-      startDate = toZonedTime(nextRamadan, timezone);
-      startDate.setDate(startDate.getDate() - settings.reminder_days);
-      startDate.setHours(REMINDER_HOUR, 0, 0, 0);
-
-      // Convert nextRamadan to timezone-aware for comparison
-      const nextRamadanZoned = toZonedTime(nextRamadan, timezone);
-
-      // Check if we should use recurring notifications
-      if (startDate <= now && nextRamadanZoned > now) {
-        // Start date has passed, use daily recurring reminders
-        useRecurring = true;
-        notificationType = QADA_REMINDER_TYPE.RAMADAN;
-
-        // Calculate actual days until Ramadan for notification content
-        daysUntilRamadan = calculateDaysUntilRamadan(now, nextRamadanZoned);
-        console.log(
-          `[Qada Notification] Start date passed, scheduling daily reminders (Ramadan in ${daysUntilRamadan} days)`
-        );
-      } else if (startDate > now) {
-        // Start date is in the future, schedule one-time for that date
-        notificationDate = startDate;
-        daysUntilRamadan = settings.reminder_days;
-        notificationType = QADA_REMINDER_TYPE.RAMADAN;
-        console.log(
-          `[Qada Notification] Scheduling one-time reminder for start date: ${format(startDate, "PPP")}`
-        );
-      } else {
-        // Ramadan has passed, will schedule for next year
-        console.log("[Qada Notification] Ramadan has passed for this year");
-        return;
-      }
-    } else if (settings.reminder_type === QADA_REMINDER_TYPE.CUSTOM && settings.custom_date) {
-      startDate = customReminderStart(settings.custom_date, timezone);
-      notificationType = QADA_REMINDER_TYPE.CUSTOM;
-
-      // Check if we should use recurring notifications
-      if (startDate <= now) {
-        // Start date has passed, use daily recurring reminders
-        useRecurring = true;
-        console.log(`[Qada Notification] Custom start date passed, scheduling daily reminders`);
-      } else {
-        // Start date is in the future, schedule one-time for that date
-        notificationDate = startDate;
-        console.log(
-          `[Qada Notification] Scheduling one-time reminder for custom start date: ${format(startDate, "PPP")}`
-        );
-      }
-    }
-
-    // Validate: must have either a notification date (one-time) or useRecurring flag
-    if (!notificationDate && !useRecurring) {
-      console.log("[Qada Notification] Invalid notification configuration");
+    const { hijriDaysOffset } = useAppStore.getState();
+    const reminder = nextQadaReminder(
+      {
+        enabled: qadaSoundSettings.enabled,
+        type: settings.reminder_type,
+        leadDays: settings.reminder_days,
+        customDate: settings.custom_date,
+        hideCount: settings.privacy_mode === 1,
+      },
+      remainingCount,
+      { timezone, hijriDaysOffset, at: currentTime() },
+      t
+    );
+    if (!reminder) {
+      console.log("[Qada Notification] Nothing to remind about");
       return;
     }
+    const { type: notificationType, startsAt, daily, content } = reminder;
 
     const soundKey = qadaSoundSettings.sound;
     const channelId = await setupQadaNotificationChannel(
@@ -389,22 +382,13 @@ const runQadaSchedule = async (
       qadaSoundSettings.vibration
     );
 
-    // Build notification content
-    const content = buildNotificationContent(
-      remainingCount,
-      settings.privacy_mode === 1,
-      t,
-      notificationType,
-      daysUntilRamadan
-    );
-
     // For iOS, custom sounds aren't supported, always use system default
     const finalSoundKey = Platform.OS === PlatformType.IOS ? SYSTEM_SOUND : soundKey;
 
     // Schedule notification (either one-time or recurring daily)
     let result: { success: boolean; id?: string; message?: string };
 
-    if (useRecurring) {
+    if (daily) {
       // Schedule daily recurring notification at 10 AM
       result = await scheduleRecurringNotification(
         10, // hour
@@ -433,10 +417,10 @@ const runQadaSchedule = async (
       } else {
         console.error(`[Qada Notification] Failed to schedule recurring: ${result.message}`);
       }
-    } else if (notificationDate) {
+    } else {
       // Schedule one-time notification for the start date
       result = await scheduleNotification(
-        notificationDate,
+        startsAt,
         {
           title: content.title,
           body: content.body,
@@ -455,7 +439,7 @@ const runQadaSchedule = async (
 
       if (result.success) {
         console.log(
-          `[Qada Notification] Scheduled one-time ${notificationType} reminder for ${format(notificationDate, "PPP")}`
+          `[Qada Notification] Scheduled one-time ${notificationType} reminder for ${format(startsAt, "PPP")}`
         );
       } else {
         console.error(`[Qada Notification] Failed to schedule: ${result.message}`);

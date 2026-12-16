@@ -36,7 +36,7 @@ import {
 import { useNotificationStore } from "@/stores/notification";
 import { useCustomSoundsStore } from "@/stores/customSounds";
 import { useLocationStore } from "@/stores/location";
-import appStore from "@/stores/app";
+import appStore, { useAppStore } from "@/stores/app";
 
 // Utils
 import { getSoundChoices, systemSoundChoice } from "@/utils/sound";
@@ -45,6 +45,7 @@ import {
   customDateFromPicker,
   customReminderPassed,
   earliestCustomDate,
+  nextQadaReminder,
 } from "@/utils/qadaNotificationScheduler";
 
 // Hooks
@@ -103,6 +104,7 @@ const QadaSettings = () => {
   const { settings } = useNotificationStore();
   const { customSounds } = useCustomSoundsStore();
   const timezone = useLocationStore((state) => state.locationDetails.timezone);
+  const hijriDaysOffset = useAppStore((state) => state.hijriDaysOffset);
   const notifications = useNotificationAccess();
   // Once allowed, the pressed button is gone; the reader lands on the form.
   const reminderTitle = useLayoutFocus();
@@ -110,8 +112,10 @@ const QadaSettings = () => {
 
   // What the screen shows; each change is written as it is made.
   const [type, setType] = useState<QadaReminderType>(reminderType);
-  const [lead, setLead] = useState(reminderDays || QADA_LEAD_DAYS.MONTH);
-  const [leads] = useState(() => leadChoices(reminderDays || QADA_LEAD_DAYS.MONTH));
+  const [lead, setLead] = useState(reminderDays);
+  // Offered while none is stored; a reminder is booked only once it is written.
+  const leadShown = lead || QADA_LEAD_DAYS.MONTH;
+  const [leads] = useState(() => leadChoices(leadShown));
   const [date, setDate] = useState(customDate);
   const [hideCount, setHideCount] = useState(privacyMode);
   const [sound, setSound] = useState(settings.defaults.qada.sound);
@@ -120,7 +124,7 @@ const QadaSettings = () => {
   // Where the iOS wheel rests; written only once the reader settles on it.
   const [draft, setDraft] = useState<Date | null>(null);
   const [isResetting, setIsResetting] = useState(false);
-  // When the held date was last read against the clock: on open and on each change.
+  // When the reminder was last read against the clock: on open and on each change.
   const [checkedAt, setCheckedAt] = useState(() => new Date());
 
   // The phone's own sound first, then the bundled and custom ones.
@@ -137,6 +141,19 @@ const QadaSettings = () => {
     : t("qada.selectDate");
   // Read on the scheduler's clock: a passed date cannot fire as a one-time reminder.
   const datePassed = date !== null && customReminderPassed(date, timezone, checkedAt);
+  // The reminder these choices book; none is previewed when none is booked.
+  const reminder = nextQadaReminder(
+    {
+      enabled: settings.defaults.qada.enabled,
+      type,
+      leadDays: lead,
+      customDate: date,
+      hideCount,
+    },
+    remaining,
+    { timezone, hijriDaysOffset, at: checkedAt },
+    t
+  );
   const earliestDate = earliestCustomDate(timezone);
   const pickerStart = date && new Date(date) >= earliestDate ? new Date(date) : earliestDate;
   const android = Platform.OS === PlatformType.ANDROID;
@@ -160,7 +177,7 @@ const QadaSettings = () => {
   // takes the new value before the write that can fail.
   const storedQada = {
     reminderType: () => useQadaStore.getState().reminderType,
-    lead: () => useQadaStore.getState().reminderDays || QADA_LEAD_DAYS.MONTH,
+    lead: () => useQadaStore.getState().reminderDays,
     date: () => useQadaStore.getState().customDate,
     hideCount: () => useQadaStore.getState().privacyMode,
   };
@@ -184,7 +201,7 @@ const QadaSettings = () => {
     if (!(await writeDefault("enabled", next !== QADA_REMINDER_TYPE.NONE))) return false;
     const written = await updateSettings({
       reminder_type: next,
-      ...(next === QADA_REMINDER_TYPE.RAMADAN && { reminder_days: lead }),
+      ...(next === QADA_REMINDER_TYPE.RAMADAN && { reminder_days: leadShown }),
       ...(next === QADA_REMINDER_TYPE.CUSTOM && { custom_date: heldDate }),
     });
     // The flag follows the type still stored, which a quicker write may have changed.
@@ -200,6 +217,7 @@ const QadaSettings = () => {
     setCheckedAt(at);
     const heldDate = date !== null && !customReminderPassed(date, timezone, at) ? date : null;
     if (next === QADA_REMINDER_TYPE.CUSTOM) setDate(heldDate);
+    if (next === QADA_REMINDER_TYPE.RAMADAN) setLead(leadShown);
     // The picker belongs to the date type; it reopens on the stored date.
     setPickerOpen(false);
     setDraft(null);
@@ -208,6 +226,7 @@ const QadaSettings = () => {
 
   const chooseLead = (days: number) => {
     if (days === lead) return;
+    setCheckedAt(new Date());
     void apply(setLead, storedQada.lead, days, () => updateSettings({ reminder_days: days }));
   };
 
@@ -340,7 +359,7 @@ const QadaSettings = () => {
                           <ChoiceRow
                             key={days}
                             title={leadLabel(days)}
-                            selected={lead === days}
+                            selected={leadShown === days}
                             onPress={() => chooseLead(days)}
                           />
                         ))}
@@ -365,18 +384,16 @@ const QadaSettings = () => {
                       </ListGroup>
 
                       {/* The reminder as it will read. */}
-                      <Card variant="outline" size="sm" gap="$1">
-                        <Text size="xs" fontWeight="500" color="$muted">
-                          {t("qada.notificationPreview")}
-                        </Text>
-                        <Text size="sm" color="$fg">
-                          {hideCount
-                            ? t("notification.qada.bodyPrivacy")
-                            : formatNumberToLocale(
-                                t("notification.qada.bodyWithCount", { count: remaining })
-                              )}
-                        </Text>
-                      </Card>
+                      {reminder && (
+                        <Card variant="outline" size="sm" gap="$1">
+                          <Text size="xs" fontWeight="500" color="$muted">
+                            {t("qada.notificationPreview")}
+                          </Text>
+                          <Text size="sm" color="$fg">
+                            {reminder.content.body}
+                          </Text>
+                        </Card>
+                      )}
                     </VStack>
                   )}
 

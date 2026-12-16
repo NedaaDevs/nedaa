@@ -13,15 +13,19 @@ import { PermissionStatus } from "expo-notifications";
 
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { QADA_LEAD_DAYS, QADA_REMINDER_TYPE } from "@/constants/Qada";
+import { SYSTEM_SOUND } from "@/constants/Notification";
 import { TOAST_KIND } from "@/constants/Toast";
 import { AppLocale, PlatformType } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
 import { useLocationStore } from "@/stores/location";
+import { useNotificationStore } from "@/stores/notification";
 import { useToastStore } from "@/stores/toast";
 import { initialLocationDetails } from "@/types/location";
 import { ThemeProvider } from "@/test-helpers/theme";
 import type { CustomSound } from "@/types/customSound";
+import type { QadaNotificationConfig } from "@/types/notification";
+import { scheduleQadaNotifications } from "@/utils/qadaNotificationScheduler";
 import { getSoundChoices } from "@/utils/sound";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
@@ -46,13 +50,14 @@ type Saved = {
 };
 const mockQada = {
   reminderType: QADA_REMINDER_TYPE.NONE as string,
-  reminderDays: 30 as number,
+  reminderDays: 30 as number | null,
   customDate: null as string | null,
   privacyMode: false,
   totalMissed: 0 as number,
   totalCompleted: 0 as number,
   updateSettings: jest.fn(async (_settings: Saved) => true),
-  getRemaining: () => 4,
+  remaining: 4,
+  getRemaining: () => mockQada.remaining,
   resetAll: jest.fn(async () => true),
   loadData: jest.fn(async () => {}),
 };
@@ -69,13 +74,19 @@ jest.mock("@/stores/qada", () => {
 });
 const mockUpdateDefault = jest.fn(async (..._args: unknown[]) => {});
 jest.mock("@/stores/notification", () => {
-  const { SYSTEM_SOUND } = jest.requireActual("@/constants/Notification");
-  const state = {
-    settings: { defaults: { qada: { sound: SYSTEM_SOUND, vibration: true, enabled: false } } },
-    updateDefault: (...args: unknown[]) => mockUpdateDefault(...args),
-  };
-  const useNotificationStore = () => state;
-  useNotificationStore.getState = () => state;
+  const { create } = jest.requireActual("zustand");
+  const useNotificationStore = create(() => ({
+    settings: { defaults: { qada: {} } },
+    // As the real store does, takes the value before the write that can fail.
+    updateDefault: (type: string, field: string, value: unknown) => {
+      mockHoldQadaDefault({ [field]: value });
+      return mockUpdateDefault(type, field, value);
+    },
+  }));
+  const mockHoldQadaDefault = (held: object) =>
+    useNotificationStore.setState(({ settings }: { settings: { defaults: { qada: object } } }) => ({
+      settings: { defaults: { qada: { ...settings.defaults.qada, ...held } } },
+    }));
   return { useNotificationStore };
 });
 const mockCustomSound: CustomSound = {
@@ -90,6 +101,35 @@ const mockCustomSound: CustomSound = {
 };
 jest.mock("@/stores/customSounds", () => ({
   useCustomSoundsStore: () => ({ customSounds: [mockCustomSound] }),
+}));
+jest.mock("@/utils/date", () => ({
+  ...jest.requireActual("@/utils/date"),
+  HijriNative: jest.requireActual("@/test-helpers/hijriCalendarModel").hijriCalendarModel,
+}));
+jest.mock("expo-notifications", () => ({
+  ...jest.requireActual("expo-notifications"),
+  getAllScheduledNotificationsAsync: async () => [],
+}));
+// What the scheduler reads, and what it books.
+const mockStoredSettings = jest.fn();
+jest.mock("@/services/qada-db", () => ({
+  QadaDB: {
+    getSettings: () => mockStoredSettings(),
+    getRemainingCount: async () => mockQada.remaining,
+  },
+}));
+const mockBookOnce = jest.fn();
+const mockBookDaily = jest.fn();
+jest.mock("@/utils/notifications", () => ({
+  ...jest.requireActual("@/utils/notifications"),
+  scheduleNotification: async (...args: unknown[]) => {
+    mockBookOnce(...args);
+    return { success: true };
+  },
+  scheduleRecurringNotification: async (...args: unknown[]) => {
+    mockBookDaily(...args);
+    return { success: true };
+  },
 }));
 // Renders the picker's props, so a test can pick a date through them.
 jest.mock("@react-native-community/datetimepicker", () => {
@@ -109,6 +149,13 @@ const renderScreen = () =>
   );
 const mockBack = jest.fn();
 const choose = (key: string) => userEvent.press(screen.getByRole("radio", { name: t(key) }));
+const holdQadaDefault = (held: Partial<QadaNotificationConfig>) =>
+  useNotificationStore.setState(({ settings }) => ({
+    settings: {
+      ...settings,
+      defaults: { ...settings.defaults, qada: { ...settings.defaults.qada, ...held } },
+    },
+  }));
 const radioGroup = (key: string) =>
   screen.getAllByLabelText(t(key)).find((node) => node.props.accessibilityRole === "radiogroup")!;
 const dateRow = (status: string) =>
@@ -127,7 +174,9 @@ beforeEach(() => {
     privacyMode: false,
     totalMissed: 0,
     totalCompleted: 0,
+    remaining: 4,
   });
+  holdQadaDefault({ sound: SYSTEM_SOUND, vibration: true, enabled: true });
   useToastStore.setState({ toast: null });
   useLocationStore.setState({ locationDetails: initialLocationDetails });
 });
@@ -272,16 +321,18 @@ describe("Qada settings", () => {
     expect(screen.getByRole("radio", { name: stored })).not.toBeSelected();
   });
 
-  it("hides the count at once, and the preview with it", async () => {
+  it("hides the count at once, and in the preview with it", async () => {
     mockQada.reminderType = QADA_REMINDER_TYPE.RAMADAN;
     await renderScreen();
+    expect(screen.getByText(/4 missed fasts/)).toBeOnTheScreen();
 
     await userEvent.press(
       screen.getByRole("switch", { name: new RegExp(`^${t("qada.settings.hideCount")}`) })
     );
 
     expect(mockQada.updateSettings).toHaveBeenCalledWith({ privacy_mode: 1 });
-    expect(screen.getByText(t("notification.qada.bodyPrivacy"))).toBeOnTheScreen();
+    expect(screen.queryByText(/4 missed fasts/)).toBeNull();
+    expect(screen.getByText(t("notification.qada.bodyPrivacyRamadan"))).toBeOnTheScreen();
   });
 
   it.each([
@@ -410,6 +461,108 @@ describe("Qada settings", () => {
     const saved = mockQada.updateSettings.mock.calls.at(-1)![0].custom_date!;
     expect(saved).toBe(new Date(2030, 6, 5, 12).toISOString());
     expect(formatInTimeZone(saved, "America/Los_Angeles", "yyyy-MM-dd")).toBe("2030-07-05");
+  });
+});
+
+// The scheduler books from the stored settings; the screen previews what it shows.
+describe("Qada settings preview", () => {
+  const { RAMADAN, CUSTOM } = QADA_REMINDER_TYPE;
+  // In the calendar model 1 Ramadan 1448 is 7 February 2027.
+  const NOW = "2027-01-28T09:00:00Z";
+  const AHEAD = "2027-02-01T12:00:00.000Z";
+  const PASSED = "2027-01-20T12:00:00.000Z";
+
+  /** The body the scheduler books for what the store holds, or null for none. */
+  const bookedBody = async () => {
+    mockStoredSettings.mockResolvedValue({
+      reminder_type: mockQada.reminderType,
+      reminder_days: mockQada.reminderDays,
+      custom_date: mockQada.customDate,
+      privacy_mode: mockQada.privacyMode ? 1 : 0,
+    });
+    await scheduleQadaNotifications(t, useNotificationStore.getState().settings);
+    const once = mockBookOnce.mock.calls.map(([, content]) => content.body);
+    const daily = mockBookDaily.mock.calls.map(([, , content]) => content.body);
+    return [...once, ...daily][0] ?? null;
+  };
+  const previewTitle = () => screen.queryByText(t("qada.notificationPreview"));
+
+  const KINDS = [
+    ["before Ramadan, still to start", { reminderType: RAMADAN, reminderDays: 7 }],
+    ["before Ramadan, already daily", { reminderType: RAMADAN, reminderDays: 30 }],
+    ["on a date ahead", { reminderType: CUSTOM, customDate: AHEAD }],
+    ["on a date that passed, now daily", { reminderType: CUSTOM, customDate: PASSED }],
+  ] as const;
+
+  describe.each(KINDS)("%s", (_kind, held) => {
+    describe.each([false, true])("with the count hidden: %s", (privacyMode) => {
+      it.each(
+        [AppLocale.EN, AppLocale.AR].flatMap((locale) =>
+          [1, 2, 3, 11, 100].map((remaining) => [locale, remaining] as const)
+        )
+      )("reads as the booked reminder, in %s for %i", async (locale, remaining) => {
+        atPlace("UTC", NOW);
+        await act(() => i18n.changeLanguage(locale));
+        useAppStore.setState({ locale });
+        Object.assign(mockQada, held, { privacyMode, remaining });
+
+        const body = await bookedBody();
+        await renderScreen();
+
+        expect(body).toEqual(expect.any(String));
+        expect(previewTitle()).toBeOnTheScreen();
+        expect(screen.getByText(body!)).toBeOnTheScreen();
+      });
+    });
+  });
+
+  it("counts the days from now once the Ramadan reminder repeats daily", async () => {
+    atPlace("UTC", NOW);
+    Object.assign(mockQada, { reminderType: RAMADAN, reminderDays: 30 });
+    await renderScreen();
+
+    expect(
+      screen.getByText("Ramadan begins in 10 days. You have 4 missed fasts to make up.")
+    ).toBeOnTheScreen();
+  });
+
+  it.each([
+    ["nothing is owed", NOW, { reminderType: CUSTOM, customDate: AHEAD, remaining: 0 }],
+    ["no date is chosen", NOW, { reminderType: CUSTOM, customDate: null }],
+    ["it is 1 Ramadan", "2027-02-07T11:00:00Z", { reminderType: RAMADAN, reminderDays: 7 }],
+    ["no lead time is stored", NOW, { reminderType: RAMADAN, reminderDays: null }],
+    ["the stored lead time is 0", NOW, { reminderType: RAMADAN, reminderDays: 0 }],
+    ["reminders are off, before Ramadan", NOW, { reminderType: RAMADAN }, false],
+    ["reminders are off, on a date", NOW, { reminderType: CUSTOM, customDate: AHEAD }, false],
+  ])("shows no preview when none is booked: %s", async (_why, now, held, enabled = true) => {
+    atPlace("UTC", now);
+    Object.assign(mockQada, held);
+    holdQadaDefault({ enabled });
+
+    const body = await bookedBody();
+    await renderScreen();
+
+    expect(body).toBeNull();
+    expect(previewTitle()).toBeNull();
+  });
+});
+
+describe("Qada settings with no stored lead time", () => {
+  it("previews the lead time that choosing Ramadan writes", async () => {
+    const user = atPlace("UTC", "2026-12-16T09:00:00Z");
+    mockQada.reminderDays = null;
+    holdQadaDefault({ enabled: false });
+    await renderScreen();
+
+    await user.press(screen.getByRole("radio", { name: t("qada.settings.beforeRamadan") }));
+
+    expect(mockQada.updateSettings).toHaveBeenCalledWith({
+      reminder_type: QADA_REMINDER_TYPE.RAMADAN,
+      reminder_days: QADA_LEAD_DAYS.MONTH,
+    });
+    expect(
+      screen.getByText("Ramadan begins in 30 days. You have 4 missed fasts to make up.")
+    ).toBeOnTheScreen();
   });
 });
 

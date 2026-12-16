@@ -131,4 +131,12 @@ describe("qada reminder runs", () => {
 
     expect(events).toEqual([]);
   });
+
+  it("books nothing while no fast is owed", async () => {
+    mockStored.remaining = 0;
+
+    await run();
+
+    expect(events).toEqual(["cancel"]);
+  });
 });
