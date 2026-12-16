@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Bell, Pointer, ShieldCheck, Sparkles, Sunrise } from "lucide-react-native";
+import { Bell, ShieldCheck, Sparkles, Sunrise } from "lucide-react-native";
 
 import { StepBody } from "@/components/onboarding/flow/StepBody";
 import { StepHeading } from "@/components/onboarding/flow/StepHeading";
@@ -97,7 +97,7 @@ export const WhatsNewStep = ({ headingRef, onHeadingLayout, progress }: StepProp
         title={t("onboarding.upgrade.title")}
       />
       <SkyOccluder>
-        <PrayerGrid withPrevious mark={Pointer} />
+        <PrayerGrid withPrevious />
       </SkyOccluder>
       <SkyOccluder>
         <VStack gap="$1">
@@ -109,6 +109,7 @@ export const WhatsNewStep = ({ headingRef, onHeadingLayout, progress }: StepProp
               title={t(news.title)}
               status={t(news.body)}
               item
+              fullInk
             />
           ))}
         </VStack>

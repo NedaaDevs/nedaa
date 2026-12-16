@@ -1721,6 +1721,7 @@
   "onboarding.alarms.stillOn": "This alarm is still on. You can turn it off in $t(settings.title), under $t(alarm.settings.title)",
   "onboarding.alarms.title": "Alarms for Fajr and Jummah",
   "onboarding.alerts.body": "You hear the athan when each prayer comes in.",
+  "onboarding.alerts.bodyOwn": "Each prayer plays the sound you set for it.",
   "onboarding.alerts.bodyShort": "You get a short sound when each prayer comes in.",
   "onboarding.alerts.bodySilent": "You get a silent alert when each prayer comes in.",
   "onboarding.alerts.sound": "Athan sound",

@@ -21,6 +21,7 @@ import { lastPrimary, stepProps } from "@/test-helpers/onboardingStepProps";
 import { RIYADH_DAY, riyadhAt } from "@/test-helpers/prayerDay";
 import { renderWithTheme } from "@/test-helpers/theme";
 import type { CustomSound } from "@/types/customSound";
+import { openPhoneNotificationSettings } from "@/utils/notificationAccess";
 import { checkPermissions, requestNotificationPermission } from "@/utils/notifications";
 import { soundPreviewManager } from "@/utils/sound";
 
@@ -42,6 +43,11 @@ jest.mock("@/utils/notifications", () => ({
   ...jest.requireActual("@/utils/notifications"),
   checkPermissions: jest.fn(),
   requestNotificationPermission: jest.fn(),
+}));
+
+jest.mock("@/utils/notificationAccess", () => ({
+  ...jest.requireActual("@/utils/notificationAccess"),
+  openPhoneNotificationSettings: jest.fn(() => Promise.resolve()),
 }));
 
 const mockPlay = jest.fn<Promise<void>, [string | number]>(() => Promise.resolve());
@@ -123,7 +129,9 @@ beforeEach(async () => {
   });
 });
 
+const PLATFORM = Platform.OS;
 afterEach(() => {
+  Platform.OS = PLATFORM;
   jest.restoreAllMocks();
   jest.useRealTimers();
 });
@@ -214,9 +222,12 @@ describe("a sound the step cannot name", () => {
       settings: { ...useNotificationStore.getState().settings, overrides },
     });
     const props = stepProps();
+    Platform.OS = PlatformType.IOS;
     await renderWithTheme(<AlertsStep {...props} />);
 
-    expect(screen.getByText(t("onboarding.alerts.bodyShort"))).toBeOnTheScreen();
+    // Other prayers may still play the athan, so no one sound is named.
+    expect(screen.getByText(t("onboarding.alerts.bodyOwn"))).toBeOnTheScreen();
+    expect(screen.queryByText(t("onboarding.notifications.focusNote"))).toBeNull();
     expect(hear()).toBeNull();
     expect(screen.queryByText(t("onboarding.alerts.sound"))).toBeNull();
     expect(lastPrimary(props.setPrimary)?.label).toBe(t("onboarding.alerts.turnOn"));
@@ -352,6 +363,25 @@ describe("the phone's answer", () => {
     await renderWithTheme(<AlertsStep {...props} />);
 
     expect(await screen.findByTestId(ONBOARDING_PART.NOTIFICATIONS_DENIED)).toBeOnTheScreen();
+    expect(lastPrimary(props.setPrimary)).toBeNull();
+  });
+
+  it("opens the phone's settings from a refusal, and offers it at no other time", async () => {
+    const open = jest.mocked(openPhoneNotificationSettings);
+    open.mockClear();
+    refusesForGood();
+    const props = stepProps();
+    await renderWithTheme(<AlertsStep {...props} />);
+    const name = t("notification.permission.openSettings");
+    expect(screen.queryByRole("button", { name })).toBeNull();
+
+    await act(async () => lastPrimary(props.setPrimary)?.onPress());
+    await screen.findByRole("button", { name });
+    await press(name);
+
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(controlProblems()).toEqual([]);
+    // The frame's Continue stays the way on.
     expect(lastPrimary(props.setPrimary)).toBeNull();
   });
 

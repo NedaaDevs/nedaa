@@ -14,6 +14,7 @@ import { useBusyRequest } from "@/components/onboarding/flow/useBusyRequest";
 import { useStepPrimary } from "@/components/onboarding/flow/useStepPrimary";
 import { FocusCountdown } from "@/components/today/FocusCountdown";
 import { PrayerGrid } from "@/components/today/PrayerGrid";
+import { Button } from "@/components/ui/button";
 import { HStack } from "@/components/ui/hstack";
 import { Icon } from "@/components/ui/icon";
 import { SkyOccluder } from "@/components/ui/sky-background";
@@ -21,17 +22,23 @@ import { SoundPicker } from "@/components/ui/sound-picker";
 import { SoundPreview } from "@/components/ui/sound-preview";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
-import { NOTIFICATION_FIELD, NOTIFICATION_TYPE } from "@/constants/Notification";
+import {
+  NOTIFICATION_ACCESS,
+  NOTIFICATION_FIELD,
+  NOTIFICATION_TYPE,
+} from "@/constants/Notification";
 import { ONBOARDING_PART } from "@/constants/Onboarding";
 import { DEFAULT_ATHAN_SOUND, isAthanSound, SILENT_SOUND, SOUND_ASSETS } from "@/constants/sounds";
 import { PlatformType } from "@/enums/app";
 import { useAppVisibility } from "@/hooks/useAppVisibility";
 import { useIosAnnouncement } from "@/hooks/useIosAnnouncement";
+import { useNotificationAccess } from "@/hooks/useNotificationAccess";
 import { useCustomSoundsStore } from "@/stores/customSounds";
 import { useNotificationStore } from "@/stores/notification";
 import { AppLogger } from "@/utils/appLogger";
 import { isCustomSoundKey } from "@/utils/customSoundHelpers";
 import { errorText } from "@/utils/errorText";
+import { askNotificationPermission } from "@/utils/notificationAccess";
 import { checkPermissions, requestNotificationPermission } from "@/utils/notifications";
 import {
   getPreviewSource,
@@ -205,6 +212,7 @@ export const AlertsStep = ({
   const denied = answer === ALERTS_ANSWER.REFUSED;
   const deniedBody = t("onboarding.notifications.deniedBody");
   useIosAnnouncement(denied ? deniedBody : null);
+  const { access, action } = useNotificationAccess();
 
   // Skip ends the walk while this step is still drawn.
   useEffect(() => {
@@ -220,7 +228,8 @@ export const AlertsStep = ({
     void request(async () => {
       // The phone's question must not open over a playing athan.
       await soundPreviewManager.stopPreview();
-      const granted = await requestGranted();
+      // The shared ask, so the settings action reads the new answer.
+      const granted = (await askNotificationPermission()) === PermissionStatus.GRANTED;
       if (granted) {
         setAnswer(ALERTS_ANSWER.GRANTED);
         onNext();
@@ -246,7 +255,7 @@ export const AlertsStep = ({
         onHeadingLayout={onHeadingLayout}
         progress={progress}
         title={t("onboarding.notifications.question")}
-        body={t(mixed ? "onboarding.alerts.bodyShort" : bodyKey(sound))}
+        body={t(mixed ? "onboarding.alerts.bodyOwn" : bodyKey(sound))}
       />
       <SkyOccluder>
         <PrayerGrid nextOnly mark={Bell} />
@@ -283,8 +292,8 @@ export const AlertsStep = ({
         <VStack gap="$3">
           <Note icon={Pointer} text={t("onboarding.alerts.whereLater")} />
           {/* Only iOS marks the athan time-sensitive, which asks to come
-              through a Focus. */}
-          {Platform.OS === PlatformType.IOS ? (
+              through a Focus. With a prayer's own sound, no athan is certain. */}
+          {Platform.OS === PlatformType.IOS && !mixed ? (
             <Note icon={Moon} text={t("onboarding.notifications.focusNote")} />
           ) : null}
           {denied ? (
@@ -295,6 +304,15 @@ export const AlertsStep = ({
               color="$fg">
               {deniedBody}
             </Text>
+          ) : null}
+          {denied && access === NOTIFICATION_ACCESS.DENIED ? (
+            <Button
+              intent="outline"
+              onPress={action.onPress}
+              accessibilityLabel={action.label}
+              accessibilityHint={action.hint}>
+              <Button.Text>{action.label}</Button.Text>
+            </Button>
           ) : null}
         </VStack>
       </SkyOccluder>

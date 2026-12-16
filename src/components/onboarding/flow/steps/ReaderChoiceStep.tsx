@@ -97,6 +97,7 @@ export const ReaderChoiceStep = ({
               title={t(title)}
               status={t(body)}
               item
+              fullInk
             />
           ))}
         </VStack>
