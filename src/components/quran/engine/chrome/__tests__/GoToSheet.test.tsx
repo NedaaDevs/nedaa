@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react-native";
+import { screen, userEvent } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 
 import GoToSheet from "@/components/quran/engine/chrome/GoToSheet";
@@ -9,6 +9,8 @@ import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
 import { modalAround } from "@/test-helpers/screenReaderModal";
 import { renderWithTheme, type TestTheme } from "@/test-helpers/theme";
+import { formatNumberToLocale } from "@/utils/number";
+import { localizedSurahName } from "@/utils/surahName";
 
 jest.mock("@/services/quran-engine/engineAtlas", () =>
   jest.requireActual("@/test-helpers/engineAtlasMock")
@@ -67,7 +69,7 @@ describe("GoToSheet", () => {
     const onClose = jest.fn();
     await renderSheet(true, onJump, onClose);
 
-    await fireEvent.press(screen.getByText("juz 15"));
+    await userEvent.press(screen.getByRole("button", { name: /juz 15/ }));
 
     expect(onJump).toHaveBeenCalledWith(282, undefined);
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -94,7 +96,11 @@ describe("GoToSheet", () => {
     const onClose = jest.fn();
     try {
       await renderSheet(true, onJump, onClose);
-      await fireEvent.press(screen.getByText(i18n.t("quran.continue.title")));
+      const name = i18n.t("quran.continue.pill", {
+        surah: localizedSurahName(5),
+        page: formatNumberToLocale("121"),
+      });
+      await userEvent.press(screen.getByRole("button", { name }));
 
       expect(onJump).toHaveBeenCalledWith(121, 121);
       expect(onClose).toHaveBeenCalledTimes(1);

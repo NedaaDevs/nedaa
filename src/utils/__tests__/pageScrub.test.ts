@@ -1,6 +1,8 @@
 import { TOTAL_PAGES } from "@/constants/Quran";
 import { FINE_LIFT_PT } from "@/constants/QuranEngine";
-import type { PageIndex } from "@/utils/mushafAddress";
+import { MushafVersion } from "@/enums/quran";
+import { fixtureAtlas } from "@/test-helpers/engineAtlasMock";
+import { pageIndexFromAtlas, storedPageOf, type PageIndex } from "@/utils/mushafAddress";
 import {
   isFineDrag,
   isJump,
@@ -146,5 +148,18 @@ describe("surahStep", () => {
     expect(surahStep(index, 60, 1)).toBe(77);
     expect(surahStep(index, 60, -1)).toBe(50);
     expect(surahStep(index, 50, -1)).toBe(2);
+  });
+
+  // The text view counts V1's own pages; every surah starts on the same page
+  // number there as in the engine, so one step serves both.
+  it("lands on V1's own start pages from every V1 page", () => {
+    const atlas = pageIndexFromAtlas(fixtureAtlas);
+    const starts = fixtureAtlas.surahs.map(({ n }) =>
+      storedPageOf(atlas, { surah: n, ayah: 1 }, MushafVersion.V1)!
+    );
+    for (let page = 1; page <= TOTAL_PAGES; page++) {
+      expect(surahStep(atlas, page, 1)).toBe(starts.find((s) => s > page) ?? null);
+      expect(surahStep(atlas, page, -1)).toBe(starts.findLast((s) => s < page) ?? null);
+    }
   });
 });

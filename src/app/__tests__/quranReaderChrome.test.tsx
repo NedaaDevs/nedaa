@@ -5,7 +5,12 @@ import QuranScreen from "@/app/(tabs)/quran";
 import { FULL_CHROME_PART, type ChromeActions } from "@/components/quran/engine/chrome/FullChrome";
 import { AUDIO_PLAYER_CONTROL_SIZE } from "@/constants/AudioPlayer";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
-import { QURAN_LIBRARY_TAB, QURAN_SCREEN_ID, QURAN_THEME_COLORS } from "@/constants/Quran";
+import {
+  QURAN_LIBRARY_TAB,
+  QURAN_SCREEN_ID,
+  QURAN_THEME_COLORS,
+  SIZE_HINT_MS,
+} from "@/constants/Quran";
 import {
   DownloadStatus,
   MushafVersion,
@@ -163,6 +168,8 @@ let mockEngineProps: MockEngineProps | null = null;
 let mockEnginePaper: QuranThemeType | null = null;
 // The engine's data is not in: today's pages stand in for its own.
 let mockFallsBack = false;
+// Whether the engine reports that it draws text; null while today's pages stand in.
+let mockEngineText: boolean | null = false;
 jest.mock("@/components/quran/engine/EngineReader", () => {
   const { Pressable: MockPressable } = jest.requireActual("react-native");
   const { useEffect: mockUseEffect } = jest.requireActual("react");
@@ -171,6 +178,11 @@ jest.mock("@/components/quran/engine/EngineReader", () => {
       chrome?.onPaperChange?.(mockEnginePaper);
       return () => chrome?.onPaperChange?.(null);
     }, [chrome]);
+    const text = mockEngineText;
+    mockUseEffect(() => {
+      chrome?.onTextShownChange?.(text);
+      return () => chrome?.onTextShownChange?.(null);
+    }, [chrome, text]);
     return null;
   };
   const { default: MockFullChrome } = jest.requireActual(
@@ -302,7 +314,20 @@ jest.mock("@/components/quran/DarkOfferBanner", () => {
   const { Text: MockText } = jest.requireActual("react-native");
   return { __esModule: true, default: () => <MockText testID="dark-offer" /> };
 });
-jest.mock("@/components/quran/TextSizeControl", () => ({ __esModule: true, default: () => null }));
+// The size control keeps its place while hidden, so a test can tell hidden
+// from not there.
+const MOCK_SIZE_CONTROL = { ID: "text-size", SHOWN: "shown", HIDDEN: "hidden" } as const;
+jest.mock("@/components/quran/TextSizeControl", () => {
+  const { Text: MockText } = jest.requireActual("react-native");
+  return {
+    __esModule: true,
+    default: ({ visible }: { visible: boolean }) => (
+      <MockText testID={MOCK_SIZE_CONTROL.ID}>
+        {visible ? MOCK_SIZE_CONTROL.SHOWN : MOCK_SIZE_CONTROL.HIDDEN}
+      </MockText>
+    ),
+  };
+});
 jest.mock("@/components/quran/HighlightLegend", () => ({ __esModule: true, default: () => null }));
 jest.mock("@/components/quran/SurahInfoCard", () => ({ __esModule: true, default: () => null }));
 // The ayah sheet shows the theme it is given, so a test can read it.
@@ -327,6 +352,9 @@ jest.mock("@/components/quran/sheets/GuideSheet", () => ({
 const todayIndexLabel = () => i18n.t("quran.library.title");
 // The name today's page mock gives itself.
 const todayPage = () => screen.getByRole("button", { name: "today's page" });
+const sizeControl = () => screen.queryByTestId(MOCK_SIZE_CONTROL.ID);
+const tajweedGuide = () =>
+  screen.queryByRole("button", { name: i18n.t("quran.guide.category.tajweed") });
 
 const openReader = async (
   engine: boolean,
@@ -351,6 +379,7 @@ beforeEach(() => {
   mockEngineProps = null;
   mockClassicProps = null;
   mockFallsBack = false;
+  mockEngineText = false;
   mockRuns.engine = true;
   mockEnginePaper = QuranTheme.NEDAA_DARK;
   usePreferencesStore.setState({ largeControls: false });
@@ -743,6 +772,66 @@ describe("which screen opens with the new reader on", () => {
     await renderWithTheme(<QuranScreen />);
     expect(mockClassicProps?.readerMode).toBe(ReaderViewMode.TEXT);
     expect(useQuranStore.getState().readerMode).toBe(ReaderViewMode.MADINAH);
+  });
+
+  it("shows the text size for a while as the text pages stand in, then with the bars", async () => {
+    jest.useFakeTimers();
+    try {
+      install(true);
+      mockFallsBack = true;
+      await renderWithTheme(<QuranScreen />);
+      expect(sizeControl()).toHaveTextContent(MOCK_SIZE_CONTROL.SHOWN);
+      await act(() => jest.advanceTimersByTime(SIZE_HINT_MS));
+      expect(sizeControl()).toHaveTextContent(MOCK_SIZE_CONTROL.HIDDEN);
+
+      await fireEvent.press(todayPage());
+      expect(sizeControl()).toHaveTextContent(MOCK_SIZE_CONTROL.SHOWN);
+      expect(useQuranStore.getState().readerMode).toBe(ReaderViewMode.MADINAH);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("offers no text size on Classic's own pages", async () => {
+    mockFallsBack = true;
+    await openReader(true, MushafVersion.V2);
+    await userEvent.press(todayPage());
+    expect(sizeControl()).toBeNull();
+  });
+
+  it("offers no text size on the engine's pages, bars up or away", async () => {
+    install(true);
+    holdClock();
+    await renderWithTheme(<QuranScreen />);
+    expect(sizeControl()).toBeNull();
+    await tapEnginePage();
+    expect(sizeControl()).toBeNull();
+  });
+
+  // No bars show over the blank ground, or over the engine's stand-in text.
+  it.each([
+    ["no text size while the engine's ground is blank", false],
+    ["the text size on the engine's stand-in text", true],
+  ])("offers %s", async (_name, text) => {
+    install(true);
+    mockEngineText = text;
+    await renderWithTheme(<QuranScreen />);
+    await act(() => mockEngineProps?.chrome?.onShownChange?.(null));
+    expect(sizeControl() !== null).toBe(text);
+  });
+
+  it("offers the colours' guide on coloured pages, not on the text that stands in", async () => {
+    mockFallsBack = true;
+    await openReader(true, MushafVersion.V4);
+    await userEvent.press(todayPage());
+    expect(tajweedGuide()).toBeOnTheScreen();
+    await screen.unmount();
+
+    install(true);
+    await renderWithTheme(<QuranScreen />);
+    await userEvent.press(todayPage());
+    expect(screen.getByLabelText(todayIndexLabel())).toBeOnTheScreen();
+    expect(tajweedGuide()).toBeNull();
   });
 
   it("falls back to Classic's pages as read where the edition is on the phone", async () => {

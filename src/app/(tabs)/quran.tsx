@@ -33,6 +33,7 @@ import {
   QURAN_LIBRARY_TAB,
   QURAN_SCREEN_ID,
   QURAN_THEME_COLORS,
+  SIZE_HINT_MS,
   isColoredVersion,
   isDarkPaper,
 } from "@/constants/Quran";
@@ -132,6 +133,8 @@ const QuranScreen = () => {
   // status bar, the screen behind, the sheets and the bar overlays follow it.
   const [enginePaper, setEnginePaper] = useState<QuranThemeType | null>(null);
   const pageTheme = enginePaper ?? quranTheme;
+  // Whether the engine draws text; null while today's reader has the page.
+  const [engineText, setEngineText] = useState<boolean | null>(null);
   const pageColors = QURAN_THEME_COLORS[pageTheme];
   const prefersDark = usePrefersDarkReader();
   const { state: dbState, retry: retryDb } = useQuranContentDbReady();
@@ -152,7 +155,7 @@ const QuranScreen = () => {
   const [showSettings, setShowSettings] = useState(false);
   const [showEngineSettings, setShowEngineSettings] = useState(false);
   const settingsOpener = useRef<ViewInstance>(null);
-  // Entering text mode shows the size rocker briefly, then it follows the chrome.
+  // Text coming on screen shows the size rocker briefly, then it follows the chrome.
   const [sizeHintVisible, setSizeHintVisible] = useState(false);
   const [showIntro, setShowIntro] = useState(false);
   // The engine asks for the reader's view first; the walkthrough follows it.
@@ -194,6 +197,10 @@ const QuranScreen = () => {
   const needsMushaf =
     readerMode !== ReaderViewMode.TEXT && downloadStatus !== DownloadStatus.COMPLETE;
   const legacyInstalled = versionDownloads[currentVersion]?.status === DownloadStatus.COMPLETE;
+  // In the new reader's place, Classic reads text: no edition.
+  const classicMode = engineActive && !legacyInstalled ? ReaderViewMode.TEXT : readerMode;
+  // Text is on screen: the engine says so while it draws, else Classic's mode.
+  const showsText = engineText ?? classicMode === ReaderViewMode.TEXT;
   // Classic has no pages to draw: the chosen edition's are missing, or, with
   // none chosen, the edition in hand's.
   const pagesMissing = needsMushaf && (!!selectedVersion || !legacyInstalled);
@@ -214,15 +221,15 @@ const QuranScreen = () => {
     if (!showReader) setJumpReturn(null);
   }, [showReader, setReaderActive, setJumpReturn]);
 
-  // Arriving in text mode reveals the size rocker for a few seconds so it's
+  // Text coming on screen reveals the size rocker for a few seconds so it's
   // discoverable, after which it follows the chrome like every other control.
   useEffect(() => {
-    if (readerMode !== ReaderViewMode.TEXT) return;
+    if (!showsText) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSizeHintVisible(true);
-    const id = setTimeout(() => setSizeHintVisible(false), 3500);
+    const id = setTimeout(() => setSizeHintVisible(false), SIZE_HINT_MS);
     return () => clearTimeout(id);
-  }, [readerMode]);
+  }, [showsText]);
 
   // The "return" pill auto-dismisses a few seconds after a jump, so it doesn't
   // linger once you've settled on the new verse; tap it before then to go back.
@@ -497,6 +504,7 @@ const QuranScreen = () => {
               holdsBars: handingOff,
               onAyahSheetChange: setAyahSheet,
               onPaperChange: setEnginePaper,
+              onTextShownChange: setEngineText,
               onSearch: () => searchRef.current?.open(),
               tray: {
                 [TrayItem.INDEX]: () => libraryRef.current?.open(QURAN_LIBRARY_TAB.INDEX),
@@ -534,8 +542,7 @@ const QuranScreen = () => {
               currentPage={currentPage}
               version={currentVersion}
               quranTheme={quranTheme}
-              // In the new reader's place, Classic reads text: no edition.
-              readerMode={engineActive && !legacyInstalled ? ReaderViewMode.TEXT : readerMode}
+              readerMode={classicMode}
               fontSize={fontSize}
               onPageChange={classicTurn}
               onFontSizeChange={setFontSize}
@@ -620,24 +627,21 @@ const QuranScreen = () => {
           {/* Reading-size rocker: down the end side, clear of the centred
               controls. Rides the chrome, and shows itself once on entry so
               it's findable. */}
-          {readerMode === ReaderViewMode.TEXT &&
-            !actionAyah &&
-            infoSurah == null &&
-            !guideSheet && (
-              <YStack
-                position="absolute"
-                end={12}
-                bottom={insets.bottom + 148}
-                zIndex={12}
-                pointerEvents="box-none">
-                <TextSizeControl
-                  fontSize={fontSize}
-                  onFontSizeChange={setFontSize}
-                  quranTheme={pageTheme}
-                  visible={showOverlay || sizeHintVisible}
-                />
-              </YStack>
-            )}
+          {showsText && !actionAyah && infoSurah == null && !guideSheet && (
+            <YStack
+              position="absolute"
+              end={12}
+              bottom={insets.bottom + 148}
+              zIndex={12}
+              pointerEvents="box-none">
+              <TextSizeControl
+                fontSize={fontSize}
+                onFontSizeChange={setFontSize}
+                quranTheme={pageTheme}
+                visible={showOverlay || sizeHintVisible}
+              />
+            </YStack>
+          )}
 
           {todayBarsShown && (
             <>
@@ -689,7 +693,7 @@ const QuranScreen = () => {
                   ) : (
                     <YStack flex={1} />
                   )}
-                  {isColoredVersion(currentVersion) && readerMode !== ReaderViewMode.TEXT && (
+                  {isColoredVersion(currentVersion) && !showsText && (
                     <ReaderBarButton
                       onPress={() => openGuide(GuideCategory.TAJWEED)}
                       label={t("quran.guide.category.tajweed")}>

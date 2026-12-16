@@ -220,13 +220,20 @@ const EngineReaderBody = ({
     const savedAs = index ? storedPageFor(index, next, version) : next;
     writePlace(savedAs, next, PAGE_ARRIVAL.TURN);
   };
+  // The engine page a stored page begins on.
+  const beginsOn = (stored: number) =>
+    index ? resolveStoredPage(index, stored, version)?.page : undefined;
   // A jump opens its stored page where it begins, or on the engine page given.
   const jumpTo = (stored: number, at?: number) =>
-    writePlace(
-      stored,
-      at ?? (index ? resolveStoredPage(index, stored, version)?.page : undefined),
-      PAGE_ARRIVAL.JUMP
-    );
+    writePlace(stored, at ?? beginsOn(stored), PAGE_ARRIVAL.JUMP);
+  // The text view shows the stored page itself, so its bars count those.
+  const readsText = surface === ReaderSurface.ENGINE && reading.readingMode === ReadingMode.TEXT;
+  const barsPage = readsText ? currentPage : page;
+  const drawsText = !waits && (readsText || surface === ReaderSurface.ENGINE_TEXT);
+  const textShown = paints ? drawsText : null;
+  const reportText = useEffectEvent((value: boolean | null) => chrome?.onTextShownChange?.(value));
+  useEffect(() => reportText(textShown), [textShown]);
+  useEffect(() => () => reportText(null), []);
 
   // The pages with an ayah's sheet open; the follow waits while there are any.
   const [sheetsOn, setSheetsOn] = useState<readonly number[]>([]);
@@ -247,6 +254,12 @@ const EngineReaderBody = ({
   // The way back after a slider jump: a while, or a turn with a screen reader.
   const screenReader = useScreenReader();
   const [backTo, setBackTo] = useState<number | null>(null);
+  // It counts pages as the bars do, so it goes when their count changes.
+  const [countedText, setCountedText] = useState(readsText);
+  if (countedText !== readsText) {
+    setCountedText(readsText);
+    setBackTo(null);
+  }
   useEffect(() => {
     if (backTo === null || screenReader) return;
     const timer = setTimeout(() => setBackTo(null), BACK_PILL_MS);
@@ -381,21 +394,29 @@ const EngineReaderBody = ({
       ? { ...withListen, tray: { ...withListen.tray, [TrayItem.HIDE]: toggleHide } }
       : withListen;
   };
+  // Turns to a page as the bars count them.
   const readerTurn = (next: number) => {
     setLanded(null);
+    if (readsText) {
+      const opens = beginsOn(next);
+      follow.turned(opens ?? next);
+      return writePlace(next, opens, PAGE_ARRIVAL.TURN);
+    }
     follow.turned(next);
     turnTo(next);
   };
   const jump = (stored: number, at?: number) => {
     if (continuous) pauseScroll();
     landAtTop();
-    const opens = at ?? (index && resolveStoredPage(index, stored, version)?.page) ?? stored;
+    const opens = at ?? beginsOn(stored) ?? stored;
     follow.turned(opens);
     jumpTo(stored, at);
     return opens;
   };
   // The saved place opens on its own engine page, stored as its ayah's page.
   const placeJump = (to: PlaceOffer) => {
+    if (continuous) pauseScroll();
+    landAtTop();
     const savedAs = (index && storedPageOf(index, to, version)) ?? to.page;
     follow.turned(to.page);
     writePlace(savedAs, to.page, PAGE_ARRIVAL.TURN);
@@ -416,8 +437,8 @@ const EngineReaderBody = ({
   const sliderTurn = (next: number) => {
     if (continuous) pauseScroll();
     landAtTop();
-    if (!isJump(page, next, spread)) return turnPast(next);
-    setBackTo(page);
+    if (!isJump(barsPage, next, spread)) return turnPast(next);
+    setBackTo(barsPage);
     readerTurn(next);
   };
   // The footer's turner says the page it lands on, as a Go to does.
@@ -444,6 +465,9 @@ const EngineReaderBody = ({
   // drops the way back to the page, so it cannot return once that is done.
   if (follow.away && backTo !== null) setBackTo(null);
   const { offer } = place;
+  // The pill names the offered page as the bars count it.
+  const offerPage =
+    offer && ((readsText && index && storedPageOf(index, offer, version)) || offer.page);
   const pill = follow.away ? (
     <ReturnPill
       label={t("quran.goto.backToRecitation")}
@@ -460,7 +484,7 @@ const EngineReaderBody = ({
     <ReturnPill
       label={t("quran.continue.pill", {
         surah: localizedSurahName(offer.surah),
-        page: formatNumberToLocale(String(offer.page)),
+        page: formatNumberToLocale(String(offerPage)),
       })}
       icon={RETURN_ICON.PLACE}
       onPress={() => {
@@ -547,7 +571,7 @@ const EngineReaderBody = ({
       body(onTap)
     ) : simple ? (
       <SimpleChrome
-        page={page}
+        page={barsPage}
         quranTheme={quranTheme}
         onGoTo={goToJump}
         actions={forChrome(actions)}
@@ -557,7 +581,7 @@ const EngineReaderBody = ({
       </SimpleChrome>
     ) : (
       <FullChrome
-        page={page}
+        page={barsPage}
         spread={spread}
         quranTheme={quranTheme}
         onTurn={sliderTurn}
@@ -582,7 +606,7 @@ const EngineReaderBody = ({
     );
   }
 
-  if (surface === ReaderSurface.ENGINE && reading.readingMode === ReadingMode.TEXT) {
+  if (readsText) {
     if (!chrome) return textPage(onTap);
     return (
       <PaperTheme quranTheme={quranTheme}>

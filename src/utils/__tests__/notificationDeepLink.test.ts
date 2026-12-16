@@ -14,6 +14,7 @@ jest.mock("@/services/quran-content-db", () => ({
 }));
 
 const mockSetCurrentPage = jest.fn();
+const mockAwaitEnginePage = jest.fn();
 jest.mock("@/stores/quran", () => ({
   useQuranStore: { getState: jest.fn() },
 }));
@@ -25,8 +26,16 @@ describe("openQuranReminderTarget", () => {
   beforeEach(() => {
     getSurah.mockReset();
     mockSetCurrentPage.mockReset();
-    getState.mockReturnValue({ setCurrentPage: mockSetCurrentPage });
+    mockAwaitEnginePage.mockReset();
+    getState.mockReturnValue({
+      setCurrentPage: mockSetCurrentPage,
+      awaitEnginePage: mockAwaitEnginePage,
+    });
     mockIndex = pageIndexFromAtlas(fixtureAtlas);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   it("navigates the reader to the surah's pageStart", async () => {
@@ -42,13 +51,18 @@ describe("openQuranReminderTarget", () => {
     getSurah.mockResolvedValue({ number: 56, pageStart: 534 });
     await openQuranReminderTarget({ surah: 56 });
     expect(mockSetCurrentPage).toHaveBeenCalledWith(534, 534);
+    expect(mockAwaitEnginePage).not.toHaveBeenCalled();
   });
 
   it("leaves the engine page to the stored page while the engine's data is missing", async () => {
     mockIndex = null;
+    const failed = jest.spyOn(console, "error").mockImplementation(() => {});
     getSurah.mockResolvedValue({ number: 56, pageStart: 534 });
     await openQuranReminderTarget({ surah: 56 });
     expect(mockSetCurrentPage).toHaveBeenCalledWith(534, undefined);
+    expect(mockAwaitEnginePage).toHaveBeenCalledWith({ surah: 56, ayah: 1, page: 534 });
+    // The target's own catch reports here.
+    expect(failed).not.toHaveBeenCalled();
   });
 
   it("no-ops when surah is missing", async () => {

@@ -11,7 +11,7 @@ import { ScreenStatusBar } from "@/components/ui/screen-status-bar";
 import { Text } from "@/components/ui/text";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { TOTAL_PAGES, QURAN_FONT_FAMILY } from "@/constants/Quran";
+import { QURAN_BROWSE_TAB, TOTAL_PAGES, QURAN_FONT_FAMILY } from "@/constants/Quran";
 import {
   QuranContentDB,
   type AyahSearchHit,
@@ -30,7 +30,8 @@ import { Segmented } from "@/components/quran/settings/SettingsControls";
 import type { SurahMeta } from "@/types/quran";
 import { touchBox, touchFloor, touchPad } from "@/components/ui/pressable/touchPad";
 
-type BrowseTab = "surah" | "juz" | "hizb" | "page";
+type BrowseTab = (typeof QURAN_BROWSE_TAB)[keyof typeof QURAN_BROWSE_TAB];
+const BROWSE_TABS = Object.values(QURAN_BROWSE_TAB);
 
 /** The search clear mark's drawn size. */
 const CLEAR_ICON = 16;
@@ -49,7 +50,7 @@ export const BROWSE_INDEX_PART = { LIST: "browse-index-list" } as const;
 // so it can be a standalone route and a tab inside the Library hub.
 export const BrowseIndex = ({
   onNavigate,
-  initialTab = "surah",
+  initialTab = QURAN_BROWSE_TAB.SURAH,
   inSheet = false,
   header,
 }: {
@@ -200,13 +201,13 @@ export const BrowseIndex = ({
             selected={tab}
             onSelect={setTab}
             options={[
-              { value: "surah", label: t("quran.goto.surah") },
-              { value: "juz", label: t("quran.goto.juz") },
-              { value: "hizb", label: t("quran.goto.hizb") },
-              { value: "page", label: t("quran.goto.page") },
+              { value: QURAN_BROWSE_TAB.SURAH, label: t("quran.goto.surah") },
+              { value: QURAN_BROWSE_TAB.JUZ, label: t("quran.goto.juz") },
+              { value: QURAN_BROWSE_TAB.HIZB, label: t("quran.goto.hizb") },
+              { value: QURAN_BROWSE_TAB.PAGE, label: t("quran.goto.page") },
             ]}
           />
-          {tab === "page" && (
+          {tab === QURAN_BROWSE_TAB.PAGE && (
             <YStack gap="$3" alignItems="center" paddingTop="$2">
               <Input
                 value={pageInput}
@@ -322,7 +323,7 @@ export const BrowseIndex = ({
           </>
         ) : (
           <>
-            {tab === "surah" &&
+            {tab === QURAN_BROWSE_TAB.SURAH &&
               surahs.map((s) => (
                 <SurahRow
                   key={s.number}
@@ -332,7 +333,7 @@ export const BrowseIndex = ({
                   t={t}
                 />
               ))}
-            {tab === "juz" &&
+            {tab === QURAN_BROWSE_TAB.JUZ &&
               juz.map((j) => (
                 <DivisionRow
                   key={j.division}
@@ -344,7 +345,7 @@ export const BrowseIndex = ({
                   onPress={() => openAt(j)}
                 />
               ))}
-            {tab === "hizb" &&
+            {tab === QURAN_BROWSE_TAB.HIZB &&
               hizb.map((h) => (
                 <DivisionRow
                   key={h.division}
@@ -552,11 +553,7 @@ const QuranBrowseScreen = () => {
   const chrome = useQuranChromeColors();
   const { isRTL } = useRTL();
   const params = useLocalSearchParams<{ tab?: string }>();
-  const initialTab: BrowseTab = (["surah", "juz", "hizb", "page"] as const).includes(
-    params.tab as BrowseTab
-  )
-    ? (params.tab as BrowseTab)
-    : "surah";
+  const initialTab = BROWSE_TABS.find((tab) => tab === params.tab) ?? QURAN_BROWSE_TAB.SURAH;
   const setCurrentPage = useQuranStore((s) => s.setCurrentPage);
   const BackIcon = isRTL ? ArrowRight : ArrowLeft;
   return (

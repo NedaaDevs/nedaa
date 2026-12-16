@@ -30,7 +30,7 @@ export const SIMPLE_CHROME_PART = {
 const noTap = () => {};
 
 type SimpleChromeProps = {
-  /** The engine page in view. */
+  /** The page in view: an engine page, or a stored one in the text view. */
   page: number;
   quranTheme: QuranThemeType;
   /** Jumps to a stored page chosen in Go to, on its engine page if given. */

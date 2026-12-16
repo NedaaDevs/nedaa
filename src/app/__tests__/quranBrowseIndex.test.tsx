@@ -2,6 +2,7 @@ import { screen, userEvent } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 
 import { BROWSE_INDEX_PART, BrowseIndex } from "@/app/quran-browse";
+import { QURAN_BROWSE_TAB } from "@/constants/Quran";
 import { renderWithTheme } from "@/test-helpers/theme";
 
 const SHEET_LIST = "sheet-list";
@@ -61,7 +62,9 @@ describe("BrowseIndex", () => {
 
   it("opens a hizb on the engine page that prints its first ayah", async () => {
     const onNavigate = jest.fn();
-    await renderWithTheme(<BrowseIndex onNavigate={onNavigate} initialTab="hizb" />);
+    await renderWithTheme(
+      <BrowseIndex onNavigate={onNavigate} initialTab={QURAN_BROWSE_TAB.HIZB} />
+    );
 
     await userEvent.setup().press(await screen.findByLabelText(/^Hizb 13/));
 

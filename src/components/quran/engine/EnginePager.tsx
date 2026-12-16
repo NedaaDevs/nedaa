@@ -192,6 +192,7 @@ const EnginePager = ({
             onPressOpen={onPressOpen}
             active={current}
             recitedWord={wordOn(p)}
+            footerInset={footInset}
             footLift={footLift}
             onPageLoad={onPageLoad}
             onDressChanged={p === page ? onDressChanged : undefined}

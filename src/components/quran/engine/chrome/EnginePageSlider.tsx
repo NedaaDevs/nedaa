@@ -82,10 +82,11 @@ const pagesLabel = (page: number, spread: boolean): string => {
 };
 
 type EnginePageSliderProps = {
-  /** The engine page in hand. */
+  /** The page in hand: an engine page, or a stored one in the text view. */
   page: number;
   /** Two pages show side by side; the slider lands on a spread's first page. */
   spread: boolean;
+  /** Turns to a page, counted as `page` is. */
   onTurn: (page: number) => void;
   /** True from the finger landing on the track to the drag ending. */
   onSlidingChange: (sliding: boolean) => void;
