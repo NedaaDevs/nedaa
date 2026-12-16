@@ -23,7 +23,6 @@ export const TODAY_STYLE_PREVIEW_PART = {
 } as const;
 
 const NO_TOUCHES = { pointerEvents: "none" } as const;
-const NOTHING = () => {};
 
 type Props = {
   /** Draws a sample day unless the user's own times are stored. */
@@ -64,7 +63,7 @@ export const TodayStylePreview = ({ sampleUnlessOwn = false }: Props) => {
         {todayStyle === TODAY_STYLE.SIMPLE ? (
           // The countdown names the prayer; its card here only shows the bar.
           <View style={NO_TOUCHES} {...HIDDEN_FROM_READER}>
-            <PrayerGrid nextOnly progress onSelect={NOTHING} />
+            <PrayerGrid nextOnly progress />
           </View>
         ) : null}
       </VStack>

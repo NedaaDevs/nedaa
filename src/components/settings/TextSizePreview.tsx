@@ -14,9 +14,6 @@ import { TextScaleContext } from "@/hooks/useTextScale";
 /** Test id for the preview frame. */
 export const TEXT_SIZE_PREVIEW_PART = { FRAME: "text-size-preview" } as const;
 
-// The cards here only show their state; a press opens nothing.
-const IGNORE_PRESS = () => undefined;
-
 /** Today's own header and next-prayer card at one preset; one element. */
 export const TextSizePreview = ({ size }: { size: TextSizeValue }) => {
   const { t } = useTranslation();
@@ -37,7 +34,7 @@ export const TextSizePreview = ({ size }: { size: TextSizeValue }) => {
         <VStack {...HIDDEN_FROM_READER} gap="$3">
           <TextScaleContext value={TEXT_SIZE_MULTIPLIERS[size]}>
             <TodayHeader />
-            <PrayerGrid onSelect={IGNORE_PRESS} nextOnly />
+            <PrayerGrid nextOnly />
           </TextScaleContext>
         </VStack>
       </Card>

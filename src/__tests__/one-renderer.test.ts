@@ -661,6 +661,18 @@ const ONE_RENDERER: readonly Rule[] = [
     drawsWith: /<StepCityPicker\b/,
     home: "components/onboarding/flow/CityChoice.tsx",
   },
+  // Today, its previews and onboarding's times step show the day alike.
+  {
+    concept: "the day's prayer cards",
+    shows: /"onboarding\.times\.title"|<PrayerGrid\b/,
+    within: /^(app|components)\//,
+    drawsWith: /<PrayerGrid\b/,
+    home: "components/today/PrayerGrid.tsx",
+    fails: {
+      path: "components/onboarding/flow/steps/Fixture.tsx",
+      text: 't("onboarding.times.title", { city })',
+    },
+  },
   {
     concept: "a prayer's name and time in a row of times",
     shows:

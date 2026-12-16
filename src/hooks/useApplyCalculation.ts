@@ -80,5 +80,12 @@ export const useApplyCalculation = () => {
       ? STICKY_ACTION_STATE.READY
       : STICKY_ACTION_STATE.HIDDEN;
 
-  return { state, busy, status: step ? t(STEP_KEYS[step]) : "", apply };
+  return {
+    state,
+    busy,
+    status: step ? t(STEP_KEYS[step]) : "",
+    /** The line a run opens with, for a reader that hears it once. */
+    openingStatus: t(STEP_KEYS.prayerTimes),
+    apply,
+  };
 };

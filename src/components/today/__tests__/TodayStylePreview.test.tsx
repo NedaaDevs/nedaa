@@ -118,6 +118,13 @@ describe("TodayStylePreview", () => {
     });
   });
 
+  it("offers no press on its card", async () => {
+    usePreferencesStore.setState({ todayStyle: TODAY_STYLE.SIMPLE });
+    await renderPreview();
+
+    expect(screen.queryAllByRole("button", { includeHiddenElements: true })).toEqual([]);
+  });
+
   it("draws the stored times with no sample note by default", async () => {
     usePrayerTimesStore.setState({ todayTimings: null });
     await renderPreview();

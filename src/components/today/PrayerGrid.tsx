@@ -57,7 +57,8 @@ type CardProps = {
   layout: PrayerCardLayout;
   /** The share of the way to the next prayer, drawn as a bar when lit. */
   progress: number | null;
-  onPress: (opener: ViewInstance | null) => void;
+  /** Unset draws a card to read, with nothing to open. */
+  onPress?: (opener: ViewInstance | null) => void;
 };
 
 /** Whether this prayer's athan alert is on, as its sheet's Athan switch shows it. */
@@ -230,28 +231,22 @@ const PrayerCardView = ({
     { prayer: name, time: spoken }
   );
 
-  return (
-    <Pressable
-      ref={self}
-      testID={prayerCardId(card.id)}
-      onPress={() => onPress(self.current)}
-      // The state shows only as colour on screen, so the label carries it.
-      accessibilityLabel={
-        athanOff
-          ? t("a11y.join", { first: stateLabel, second: t("a11y.today.athanOff") })
-          : stateLabel
-      }
-      accessibilityHint={t("a11y.today.prayerCardHint")}
-      accessibilityState={{ selected }}
-      transition={press.transition}
-      animateOnly={press.animateOnly}
-      pressStyle={press.pressStyle}
-      {...CARD_FRAME}
-      paddingHorizontal={inset}
-      flexDirection={stacked ? "column" : "row"}
-      alignItems={stacked ? "flex-start" : "center"}
-      backgroundColor={next ? "$accentSoft" : "$surfaceQuiet"}
-      style={next ? { boxShadow: glow } : undefined}>
+  // The state shows only as colour on screen, so the label carries it.
+  const label = athanOff
+    ? t("a11y.join", { first: stateLabel, second: t("a11y.today.athanOff") })
+    : stateLabel;
+  const frame = {
+    ...CARD_FRAME,
+    testID: prayerCardId(card.id),
+    accessibilityLabel: label,
+    paddingHorizontal: inset,
+    flexDirection: stacked ? "column" : "row",
+    alignItems: stacked ? "flex-start" : "center",
+    backgroundColor: next ? "$accentSoft" : "$surfaceQuiet",
+    style: next ? { boxShadow: glow } : undefined,
+  } as const;
+  const content = (
+    <>
       <HighlightEdge radius={CARD_FRAME.borderRadius} />
       <Face
         card={card}
@@ -279,15 +274,44 @@ const PrayerCardView = ({
         />
       ) : null}
       {next && progress !== null ? <ProgressBar share={progress} inset={inset} /> : null}
+    </>
+  );
+
+  if (!onPress) {
+    return (
+      <Box accessible {...frame}>
+        {content}
+      </Box>
+    );
+  }
+
+  return (
+    <Pressable
+      ref={self}
+      onPress={() => onPress(self.current)}
+      accessibilityHint={t("a11y.today.prayerCardHint")}
+      accessibilityState={{ selected }}
+      transition={press.transition}
+      animateOnly={press.animateOnly}
+      pressStyle={press.pressStyle}
+      {...frame}>
+      {content}
     </Pressable>
   );
 };
 
-type Props = {
-  /** The prayer chosen on Today, ringed here and lit on the day's arc. */
-  selected?: PrayerId;
-  /** Gets the pressed card too, where reader focus returns after its sheet. */
-  onSelect: (id: PrayerId, opener: ViewInstance | null) => void;
+/** A chosen card needs a press, which is what says it is chosen. */
+type Choice =
+  | {
+      /** The prayer chosen on Today, ringed here and lit on the day's arc. */
+      selected?: PrayerId;
+      /** Gets the pressed card too, where reader focus returns after its sheet. */
+      onSelect: (id: PrayerId, opener: ViewInstance | null) => void;
+    }
+  /** Cards to read, which open nothing. */
+  | { selected?: never; onSelect?: never };
+
+type Props = Choice & {
   /** Only the leading prayer's card, across the row, as a short preview. */
   nextOnly?: boolean;
   /** A bar in the lit card, filling from the last prayer to the next. */
@@ -323,7 +347,7 @@ export const PrayerGrid = ({ selected, onSelect, nextOnly = false, progress = fa
               selected={card.id === selected}
               layout={prayerCardLayout(index, shown.length, columns, textSize)}
               progress={progress ? share : null}
-              onPress={(opener) => onSelect(card.id, opener)}
+              onPress={onSelect && ((opener) => onSelect(card.id, opener))}
             />
           </Grid.Item>
         );

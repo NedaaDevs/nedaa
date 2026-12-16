@@ -25,13 +25,15 @@ const SIGN = { MINUS: "−", PLUS: "+" } as const;
 type Props = {
   /** A label above the card, where the host lists it as a section. */
   section?: string;
+  /** The line under the slider; unset keeps the moon-sighting line. */
+  help?: string;
 };
 
 /**
  * Today's dates over the Hijri adjustment's slider: the hero follows a drag,
  * the store a release. Its parts are siblings, so the host's gap spaces them.
  */
-export const HijriAdjustment = ({ section }: Props) => {
+export const HijriAdjustment = ({ section, help }: Props) => {
   const { t } = useTranslation();
   const locale = useAppStore((state) => state.locale);
   const hijriDaysOffset = useAppStore((state) => state.hijriDaysOffset);
@@ -81,7 +83,7 @@ export const HijriAdjustment = ({ section }: Props) => {
           endMark={end(SIGN.PLUS)}
         />
         <Text size="helper" color="$muted">
-          {t("settings.hijri.date.moonHelp")}
+          {help ?? t("settings.hijri.date.moonHelp")}
         </Text>
       </Card>
     </SkyOccluder>
