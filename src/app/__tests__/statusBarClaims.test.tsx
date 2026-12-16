@@ -1,28 +1,37 @@
+// First: expo-router's testing library re-mocks Reanimated as it loads, and
+// the screen must bind to the mock below, not to its empty one.
+import AlarmCompleteScreen from "@/app/alarm-complete";
 import type { ReactElement } from "react";
-import { Platform, Text } from "react-native";
+import { Platform, Text, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { Stack } from "expo-router";
 import { userEvent } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 import { Theme } from "tamagui";
 
-import AlarmCompleteScreen from "@/app/alarm-complete";
 import RingingGround from "@/components/alarm/RingingGround";
-import { rootScreenLayout } from "@/components/navigation/screen-edge";
+import { rootScreenLayout, screenTopEdgeId } from "@/components/navigation/screen-edge";
 import MushafPreviewModal from "@/components/quran/MushafPreviewModal";
+import { RINGING_PART } from "@/constants/AlarmRinging";
+import { PRESENTATION } from "@/constants/Navigation";
 import { BRIGHTNESS, type Brightness } from "@/constants/Palette";
-import { AppMode, PlatformType } from "@/enums/app";
+import { AppDirection, AppMode, PlatformType } from "@/enums/app";
 import { MushafImageType, MushafVersion } from "@/enums/quran";
 import type { QuranAsset, QuranManifestVersion, QuranPreview } from "@/types/quran";
+import { styleOf } from "@/test-helpers/text";
 import { ThemeProvider, type TestTheme } from "@/test-helpers/theme";
+import { layOutHostRows, YOGA_ERRATA } from "@/test-helpers/yogaPlacement";
 
+jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("expo-status-bar", () => ({
   ...jest.requireActual("expo-status-bar"),
   StatusBar: jest.fn(() => null),
 }));
-jest.mock("react-native-safe-area-context", () =>
-  jest.requireActual("@/test-helpers/safeAreaMock")
-);
+const mockInsets = { top: 62, right: 0, bottom: 34, left: 0 };
+jest.mock("react-native-safe-area-context", () => ({
+  ...jest.requireActual("react-native-safe-area-context"),
+  useSafeAreaInsets: () => mockInsets,
+}));
 jest.mock("@/services/quran-manifest", () => ({
   QuranManifestService: { getPreviews: jest.fn(async () => []) },
 }));
@@ -40,6 +49,11 @@ const ROUTE = "claimant";
 let routeOptions: Record<string, unknown> = {};
 const routeBar = () => routeOptions.statusBarStyle;
 
+const WINDOW = { width: 402, height: 874 };
+const WINDOW_ID = "window";
+// The presentation the edge around the screen reads; by default, the screen's own.
+let edgePresentation: { presentation?: typeof PRESENTATION.FULL_SCREEN_MODAL } | null = null;
+
 const renderOnRoute = (theme: TestTheme, screenNode: ReactElement) =>
   renderRouter(
     {
@@ -49,7 +63,12 @@ const renderOnRoute = (theme: TestTheme, screenNode: ReactElement) =>
             screenOptions={{ headerShown: false }}
             screenLayout={(args) => {
               routeOptions = args.options;
-              return rootScreenLayout(args);
+              const options = { ...args.options, ...edgePresentation };
+              return (
+                <View testID={WINDOW_ID} style={{ height: WINDOW.height }}>
+                  {rootScreenLayout({ ...args, options })}
+                </View>
+              );
             }}
           />
         </Theme>
@@ -90,15 +109,40 @@ describe("the bar each screen claims, by what is under it", () => {
   });
   beforeEach(() => {
     routeOptions = {};
+    edgePresentation = null;
     jest.mocked(StatusBar).mockClear();
   });
 
-  // The band above the ringing ground is the theme's, so the bar follows it.
+  // The ringing ground is light in the light theme and dark in the dark one.
   it.each(THEMES)("alarm complete takes the theme's bar in the %s theme", async (theme) => {
     await renderOnRoute(theme, <AlarmCompleteScreen />);
 
     expect(routeBar()).toBe(THEME_BAR[theme]);
   });
+
+  it.each([
+    ["open", PRESENTATION.FULL_SCREEN_MODAL, 0],
+    ["padded", undefined, mockInsets.top],
+  ] as const)(
+    "alarm complete stands under the bar and clears it in an edge that is %s",
+    async (_, presentation, edgeTop) => {
+      edgePresentation = { presentation };
+      await renderOnRoute(AppMode.LIGHT, <AlarmCompleteScreen />);
+
+      const edge = styleOf(screen.getByTestId(screenTopEdgeId(ROUTE)));
+      expect(edge?.paddingTop ?? 0).toBe(edgeTop);
+      const rows = await layOutHostRows(screen.getByTestId(WINDOW_ID), {
+        width: WINDOW.width,
+        direction: AppDirection.LTR,
+        errata: YOGA_ERRATA.REACT_NATIVE,
+      });
+      expect(rows(screen.getByTestId(RINGING_PART.GROUND))).toEqual({
+        top: 0,
+        height: WINDOW.height,
+      });
+      expect(rows(screen.getByTestId(RINGING_PART.SOLVED)).top).toBeGreaterThan(mockInsets.top);
+    }
+  );
 
   it.each(THEMES)("the ringing ground takes the theme's bar in the %s theme", async (theme) => {
     await renderOnRoute(

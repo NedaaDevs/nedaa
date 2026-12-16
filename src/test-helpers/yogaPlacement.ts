@@ -27,6 +27,9 @@ export type YogaBox = { style: ViewStyle; children?: YogaBox[] };
 /** A view's horizontal span, in points from the root's physical left. */
 export type Span = { left: number; width: number };
 
+/** A view's vertical place, in points from the root's top. */
+export type Rows = { top: number; height: number };
+
 // Physical edges stay put; logical ones resolve by the inherited direction.
 const INSETS = [
   ["left", Edge.Left],
@@ -51,6 +54,17 @@ const PADDINGS = [
 const GAPS = [
   ["gap", Gutter.All],
   ["columnGap", Gutter.Column],
+] as const;
+
+// The vertical edges, read only by `layOutHostRows`.
+const ROW_MARGINS = [
+  ["marginTop", Edge.Top],
+  ["marginBottom", Edge.Bottom],
+] as const;
+const ROW_PADDINGS = [
+  ["paddingVertical", Edge.Vertical],
+  ["paddingTop", Edge.Top],
+  ["paddingBottom", Edge.Bottom],
 ] as const;
 
 const ALIGN: Record<NonNullable<ViewStyle["alignSelf"]>, Align> = {
@@ -90,8 +104,13 @@ const length = (value: DimensionValue | string | undefined) =>
 
 let yoga: Promise<Yoga> | undefined;
 
-/** Only the horizontal layout: heights stay unset. */
-const build = (engine: Yoga, config: YogaConfig, { style, children = [] }: YogaBox): YogaNode => {
+/** Only the horizontal layout unless `vertical`: heights stay unset. */
+const build = (
+  engine: Yoga,
+  config: YogaConfig,
+  { style, children = [] }: YogaBox,
+  vertical: boolean
+): YogaNode => {
   const node = engine.Node.create(config);
   if (style.direction) node.setDirection(STYLE_DIRECTION[style.direction]);
   if (style.position === "absolute") node.setPositionType(PositionType.Absolute);
@@ -109,31 +128,52 @@ const build = (engine: Yoga, config: YogaConfig, { style, children = [] }: YogaB
   MARGINS.forEach(([key, edge]) => node.setMargin(edge, length(style[key])));
   PADDINGS.forEach(([key, edge]) => node.setPadding(edge, length(style[key])));
   GAPS.forEach(([key, gutter]) => node.setGap(gutter, length(style[key])));
-  children.forEach((child, index) => node.insertChild(build(engine, config, child), index));
+  if (vertical) {
+    node.setHeight(length(style.height));
+    node.setMinHeight(length(style.minHeight));
+    ROW_MARGINS.forEach(([key, edge]) => node.setMargin(edge, length(style[key])));
+    ROW_PADDINGS.forEach(([key, edge]) => node.setPadding(edge, length(style[key])));
+    node.setGap(Gutter.Row, length(style.rowGap));
+  }
+  children.forEach((child, index) =>
+    node.insertChild(build(engine, config, child, vertical), index)
+  );
   return node;
 };
 
-/** Each node's span and the span inside its padding, in tree order. */
-const boxes = (node: YogaNode, parentLeft = 0): { span: Span; content: Span }[] => {
+type Place = { span: Span; content: Span; rows: Rows };
+
+/** Each node's span, the span inside its padding, and its rows, in tree order. */
+const boxes = (node: YogaNode, parentLeft = 0, parentTop = 0): Place[] => {
   const left = parentLeft + node.getComputedLeft();
+  const top = parentTop + node.getComputedTop();
   const width = node.getComputedWidth();
   const start = node.getComputedPadding(Edge.Left);
   const end = node.getComputedPadding(Edge.Right);
   const children = Array.from({ length: node.getChildCount() }, (_, index) =>
-    boxes(node.getChild(index), left)
+    boxes(node.getChild(index), left, top)
   );
   return [
-    { span: { left, width }, content: { left: left + start, width: width - start - end } },
+    {
+      span: { left, width },
+      content: { left: left + start, width: width - start - end },
+      rows: { top, height: node.getComputedHeight() },
+    },
     ...children.flat(),
   ];
 };
 
-const layOut = async (root: YogaBox, direction: AppDirection, errata: YogaErrata) => {
+const layOut = async (
+  root: YogaBox,
+  direction: AppDirection,
+  errata: YogaErrata,
+  vertical = false
+) => {
   yoga ??= loadYoga();
   const engine = await yoga;
   const config = engine.Config.create();
   config.setErrata(errata);
-  const node = build(engine, config, root);
+  const node = build(engine, config, root, vertical);
   node.calculateLayout(undefined, undefined, DIRECTION[direction]);
   const result = boxes(node);
   node.freeRecursive();
@@ -160,23 +200,50 @@ const treeOrder = (element: HostElement): HostElement[] => [
   ...hostChildren(element).flatMap(treeOrder),
 ];
 
-/** Where each rendered view lands when `element` is laid out `width` wide. */
-export const layOutHost = async (
+/** A text stands one line tall, since Yoga cannot measure its glyphs. */
+const lineTall = (box: YogaBox, element: HostElement): YogaBox => ({
+  style:
+    element.type === HOST_TEXT
+      ? { ...box.style, height: box.style.height ?? styleOf(element)?.lineHeight }
+      : box.style,
+  children: hostChildren(element).map((child) => lineTall(hostBox(child), child)),
+});
+
+type HostLayout = { width: number; direction: AppDirection; errata: YogaErrata };
+
+const placeHost = async (
   element: HostElement,
-  { width, direction, errata }: { width: number; direction: AppDirection; errata: YogaErrata }
+  box: YogaBox,
+  { width, direction, errata }: HostLayout,
+  vertical?: boolean
 ) => {
-  const box = hostBox(element);
-  const laid = await layOut({ ...box, style: { ...box.style, width } }, direction, errata);
+  const laid = await layOut(
+    { ...box, style: { ...box.style, width } },
+    direction,
+    errata,
+    vertical
+  );
   const order = treeOrder(element);
-  const at = (view: HostElement) => {
+  return (view: HostElement) => {
     const index = order.indexOf(view);
     if (index < 0) throw new Error("the view is outside the laid-out tree");
     return laid[index];
   };
+};
+
+/** Where each rendered view lands when `element` is laid out `width` wide. */
+export const layOutHost = async (element: HostElement, layout: HostLayout) => {
+  const at = await placeHost(element, hostBox(element), layout);
   return {
     /** The view's own span. */
     span: (view: HostElement) => at(view).span,
     /** The span inside the view's padding. */
     content: (view: HostElement) => at(view).content,
   };
+};
+
+/** Each rendered view's top and height, with every text one line tall. */
+export const layOutHostRows = async (element: HostElement, layout: HostLayout) => {
+  const at = await placeHost(element, lineTall(hostBox(element), element), layout, true);
+  return (view: HostElement): Rows => at(view).rows;
 };

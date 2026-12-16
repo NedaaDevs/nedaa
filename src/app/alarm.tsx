@@ -24,7 +24,7 @@ import RingingGround from "@/components/alarm/RingingGround";
 import SolvedPanel from "@/components/alarm/challenges/SolvedPanel";
 import type { WakeTask } from "@/types/alarm";
 import { PRESENTATION } from "@/constants/Navigation";
-import { RINGING_PART, RINGING_TYPE, SNOOZE_PLACE } from "@/constants/AlarmRinging";
+import { RINGING_PART, RINGING_TIME, RINGING_TYPE, SNOOZE_PLACE } from "@/constants/AlarmRinging";
 import { COUNT_WIDEST } from "@/constants/Countdown";
 import { ScheduledAlarmType } from "@/enums/alarm";
 import { useAlarmStore } from "@/stores/alarm";
@@ -43,6 +43,9 @@ import { wayOutShown } from "@/utils/taskClock";
 import { isNonEmpty, type TaskRunSnapshot } from "@/utils/taskRun";
 
 const SECONDS_PER_MINUTE = 60;
+
+/** Snoozes left when the button starts to show the count; the label always says it. */
+const LAST_SNOOZE = 1;
 
 const DUE_STATUS = { CHECKING: "checking", DUE: "due", NOT_DUE: "notDue" } as const;
 type DueStatus = (typeof DUE_STATUS)[keyof typeof DUE_STATUS];
@@ -311,7 +314,10 @@ function ActiveAlarmView({
   const quiet = emergency.quietUntil !== null;
 
   const header = ringingHeader(alarmType, moment !== null);
-  const time = moment ? clockTime(moment.time, moment.timezone) : clockTime(now, deviceTimeZone());
+  const time =
+    header.time === RINGING_TIME.PRAYER && moment
+      ? clockTime(moment.time, moment.timezone)
+      : clockTime(now, deviceTimeZone());
   const name = t(header.nameKey);
   const heading = t(header.headingKey, { alarm, time: time.spoken });
 
@@ -411,9 +417,11 @@ const SnoozeSlot = ({ snooze, onSnooze }: { snooze: Snooze; onSnooze: () => void
         <Button.Text size="xl" fontWeight="600" color="$fg">
           {title}
         </Button.Text>
-        <Button.Text size="md" fontWeight="500" color="$muted">
-          {left}
-        </Button.Text>
+        {snooze.left === LAST_SNOOZE ? (
+          <Button.Text size="md" fontWeight="500" color="$muted">
+            {left}
+          </Button.Text>
+        ) : null}
       </VStack>
     </Button>
   );

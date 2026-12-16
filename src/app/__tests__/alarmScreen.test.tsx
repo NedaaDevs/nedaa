@@ -392,7 +392,7 @@ describe("AlarmTriggeredScreen", () => {
   });
 
   describe("snooze", () => {
-    it("offers its length and the snoozes left, and snoozes at a press", async () => {
+    it("shows its length and that it is the last, and snoozes at a press", async () => {
       const user = userEvent.setup();
       mockScreen.snoozeIsOpen = true;
       await renderWithTheme(<AlarmTriggeredScreen />);
@@ -404,12 +404,17 @@ describe("AlarmTriggeredScreen", () => {
       expect(mockScreen.handleSnooze).toHaveBeenCalledTimes(1);
     });
 
-    it("counts the snoozes left in a full sentence", async () => {
+    it.each([2, 3, 11])("says %i snoozes left without drawing them", async (left) => {
+      const user = userEvent.setup();
       mockScreen.snoozeIsOpen = true;
-      mockScreen.remainingSnoozes = 2;
+      mockScreen.remainingSnoozes = left;
       await renderWithTheme(<AlarmTriggeredScreen />);
 
-      expect(screen.getByText("بقيت غفوتان")).toBeVisible();
+      expect(screen.getByText(t("alarm.ringing.snooze", { count: SNOOZE_MINUTES }))).toBeVisible();
+      expect(screen.queryByText(t("alarm.ringing.snoozesLeft", { count: left }))).toBeNull();
+      await user.press(screen.getByRole("button", { name: snoozeName() }));
+
+      expect(mockScreen.handleSnooze).toHaveBeenCalledTimes(1);
     });
 
     it("keeps its place with a line once the snoozes are used up", async () => {

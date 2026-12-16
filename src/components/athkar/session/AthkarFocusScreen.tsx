@@ -38,6 +38,7 @@ import { useAthkarStore } from "@/stores/athkar";
 import { PLAYER_STATE } from "@/types/athkar-audio";
 import { DAILY_SOURCE } from "@/utils/athkarSessionSource";
 import { useAthkarNextLine } from "@/hooks/useAthkarNextLine";
+import { type StreakRun, useAthkarStreakRun } from "@/hooks/useAthkarStreakRun";
 
 /** Test ids for the screen's states and parts. */
 export const ATHKAR_FOCUS_SCREEN_PART = {
@@ -65,6 +66,8 @@ type StageProps = {
   doneMessage: string;
   /** When the other period starts, under the finished card. */
   doneNext?: string;
+  /** The run, once the day shown has both sessions; absent for a collection. */
+  doneStreak?: StreakRun;
   /** Shown once the load ends with no session. */
   load: SessionLoad;
   onStep: (by: StepDirection) => void;
@@ -81,6 +84,7 @@ const FocusScreen = ({
   title,
   doneMessage,
   doneNext,
+  doneStreak,
   load,
   onStep,
   playing,
@@ -130,9 +134,11 @@ const FocusScreen = ({
           <SessionDone
             message={doneMessage}
             announce={wasReady}
+            front={front}
             onSeeAll={() => setListOpen(true)}
             onUndo={finishedHere ? session.undoLast : null}
             next={doneNext}
+            streak={doneStreak}
           />
         </Plain>
       );
@@ -218,6 +224,7 @@ const DailyFocus = () => {
 
   const morning = type === ATHKAR_TYPE.MORNING;
   const doneNext = useAthkarNextLine(type);
+  const doneStreak = useAthkarStreakRun();
   const period = t(morning ? "athkar.morning" : "athkar.evening");
 
   // Playing audio owns the place: the player moves to the dhikr beside it.
@@ -233,6 +240,7 @@ const DailyFocus = () => {
       title={period}
       doneMessage={t("athkar.session.done", { type: period })}
       doneNext={doneNext}
+      doneStreak={doneStreak}
       load={day}
       onStep={step}
       playing={playerState === PLAYER_STATE.PLAYING}

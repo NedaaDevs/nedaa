@@ -12,6 +12,7 @@ import { useDailyPort, useSessionOpening } from "@/hooks/useAthkarSessionPort";
 import { useStartAthkarAudio } from "@/hooks/useStartAthkarAudio";
 import { useAthkarStore } from "@/stores/athkar";
 import { useAthkarNextLine } from "@/hooks/useAthkarNextLine";
+import { useAthkarStreakRun } from "@/hooks/useAthkarStreakRun";
 
 type AthkarSessionScreenProps = {
   /** A look being tried on, drawn in place of the stored one. */
@@ -29,6 +30,7 @@ export const AthkarSessionScreen = ({ trying }: AthkarSessionScreenProps) => {
   const type = useAthkarStore((s) => s.currentType);
   const morning = type === ATHKAR_TYPE.MORNING;
   const doneNext = useAthkarNextLine(type);
+  const doneStreak = useAthkarStreakRun();
   const period = t(morning ? "athkar.morning" : "athkar.evening");
   const { current } = session;
 
@@ -39,6 +41,7 @@ export const AthkarSessionScreen = ({ trying }: AthkarSessionScreenProps) => {
         title={period}
         doneMessage={t("athkar.session.done", { type: period })}
         doneNext={doneNext}
+        doneStreak={doneStreak}
         load={day}
         onOpenFocus={() => router.push(ATHKAR_FOCUS_HREF)}
         onStartAudio={() => current && audio.start(current.item.id)}

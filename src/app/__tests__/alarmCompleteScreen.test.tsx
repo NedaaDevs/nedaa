@@ -1,0 +1,144 @@
+import { act, screen, userEvent, within } from "@testing-library/react-native";
+import { router } from "expo-router";
+
+import AlarmCompleteScreen from "@/app/alarm-complete";
+import { RINGING_PART } from "@/constants/AlarmRinging";
+import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { BRIGHTNESS, RINGING_GROUND } from "@/constants/Palette";
+import { OTHER_TIMING, PRAYER_ID } from "@/constants/Prayer";
+import { ScheduledAlarmType } from "@/enums/alarm";
+import { AppLocale, AppMode } from "@/enums/app";
+import i18n from "@/localization/i18n";
+import { useAlarmStreakStore } from "@/stores/alarmStreak";
+import { useAppStore } from "@/stores/app";
+import { useDebugModeStore } from "@/stores/debugMode";
+import { usePreferencesStore } from "@/stores/preferences";
+import { usePrayerTimesStore } from "@/stores/prayerTimes";
+import { controlProblems } from "@/test-helpers/controls";
+import { styleOf } from "@/test-helpers/text";
+import { renderWithTheme } from "@/test-helpers/theme";
+import type { DayPrayerTimes } from "@/types/prayerTimes";
+
+const mockParams: { alarmType?: string; alarmId?: string } = {};
+jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+jest.mock("react-native-safe-area-context", () =>
+  jest.requireActual("@/test-helpers/safeAreaMock")
+);
+jest.mock("expo-router", () => ({
+  useLocalSearchParams: () => mockParams,
+  useIsFocused: () => true,
+  router: { replace: jest.fn() },
+  Stack: { Screen: () => null },
+}));
+// After Fajr, and before sunrise.
+const mockNow = new Date("2026-09-25T04:40:00.000Z");
+jest.mock("@/hooks/useMinuteClock", () => ({ useMinuteClock: () => mockNow }));
+
+const DAY: DayPrayerTimes = {
+  date: 20260925,
+  timezone: "UTC",
+  timings: {
+    [PRAYER_ID.FAJR]: "2026-09-25T04:30:00.000Z",
+    [PRAYER_ID.DHUHR]: "2026-09-25T12:10:00.000Z",
+    [PRAYER_ID.ASR]: "2026-09-25T15:20:00.000Z",
+    [PRAYER_ID.MAGHRIB]: "2026-09-25T18:05:00.000Z",
+    [PRAYER_ID.ISHA]: "2026-09-25T19:25:00.000Z",
+  },
+  otherTimings: {
+    [OTHER_TIMING.SUNRISE]: "2026-09-25T05:50:00.000Z",
+    [OTHER_TIMING.SUNSET]: "2026-09-25T18:05:00.000Z",
+  } as DayPrayerTimes["otherTimings"],
+};
+
+const t = i18n.t.bind(i18n);
+const DHIKR = /اللهم بك أصبحنا/;
+const STREAK = 12;
+const ALL_TYPES = Object.values(ScheduledAlarmType);
+
+describe.each([AppLocale.EN, AppLocale.AR])("AlarmCompleteScreen in %s", (locale) => {
+  beforeAll(() => act(() => i18n.changeLanguage(locale)));
+  afterAll(() => act(() => i18n.changeLanguage(AppLocale.EN)));
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.spyOn(Date, "now").mockReturnValue(mockNow.getTime());
+    mockParams.alarmType = ScheduledAlarmType.FAJR;
+    delete mockParams.alarmId;
+    useAppStore.setState({ locale });
+    usePreferencesStore.setState({ use24HourTime: true, useWesternNumerals: true });
+    usePrayerTimesStore.setState({ todayTimings: DAY, tomorrowTimings: null });
+    // The state in which a streak row would draw, share button included.
+    useAlarmStreakStore.setState({ streak: STREAK });
+    useDebugModeStore.setState({ isEnabled: true });
+  });
+  afterEach(() => {
+    jest.mocked(Date.now).mockRestore();
+    useDebugModeStore.setState({ isEnabled: false });
+  });
+
+  it("says the alarm stopped and when its prayer began, in the solved panel", async () => {
+    await renderWithTheme(<AlarmCompleteScreen />);
+
+    const panel = within(screen.getByTestId(RINGING_PART.SOLVED));
+    expect(panel.getByRole("header", { name: t("alarm.solved.title") })).toBeVisible();
+    expect(
+      panel.getByText(t("alarm.solved.began", { prayer: t("prayerTimes.fajr"), time: "04:30" }))
+    ).toBeVisible();
+  });
+
+  it.each(ALL_TYPES)("has one way out after the %s alarm, and it goes home", async (type) => {
+    mockParams.alarmType = type;
+    await renderWithTheme(<AlarmCompleteScreen />);
+
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    await userEvent.press(screen.getByRole("button", { name: t("common.close") }));
+
+    expect(router.replace).toHaveBeenCalledWith(BACK_DESTINATION.HOME.href);
+    expect(controlProblems()).toEqual([]);
+  });
+
+  it("draws no streak, however long it is", async () => {
+    await renderWithTheme(<AlarmCompleteScreen />);
+
+    expect(screen.queryByText(t("alarm.complete.streak", { count: STREAK }))).toBeNull();
+    expect(screen.queryByText(new RegExp(String(STREAK)))).toBeNull();
+  });
+
+  it("reads the morning dhikr itself to a screen reader, in an Arabic voice", async () => {
+    await renderWithTheme(<AlarmCompleteScreen />);
+
+    // A label on a box around the words would replace them.
+    const dhikr = within(screen.getByTestId(RINGING_PART.SOLVED)).getByText(DHIKR);
+    expect(dhikr.props.accessibilityLanguage).toBe(AppLocale.AR);
+    expect(screen.queryByLabelText(t("alarm.complete.morningDhikr.translation"))).toBeNull();
+    expect(screen.getByText(t("alarm.complete.morningDhikr.translation"))).toBeVisible();
+  });
+
+  it.each(ALL_TYPES.filter((type) => type !== ScheduledAlarmType.FAJR))(
+    "keeps the morning dhikr off the %s alarm",
+    async (type) => {
+      mockParams.alarmType = type;
+      await renderWithTheme(<AlarmCompleteScreen />);
+
+      expect(screen.queryByText(DHIKR)).toBeNull();
+    }
+  );
+
+  it.each([undefined, "unknown"])("opens on a link whose type is %s", async (type) => {
+    mockParams.alarmType = type;
+    await renderWithTheme(<AlarmCompleteScreen />);
+
+    expect(screen.getByRole("header", { name: t("alarm.solved.title") })).toBeVisible();
+    expect(screen.queryByText(DHIKR)).toBeNull();
+  });
+
+  it.each([
+    [AppMode.LIGHT, BRIGHTNESS.LIGHT],
+    [AppMode.DARK, BRIGHTNESS.DARK],
+  ] as const)("stands on the %s theme's ringing ground", async (theme, brightness) => {
+    await renderWithTheme(<AlarmCompleteScreen />, { theme });
+
+    expect(styleOf(screen.getByTestId(RINGING_PART.GROUND))?.backgroundColor).toBe(
+      RINGING_GROUND[brightness].base.hex
+    );
+  });
+});
