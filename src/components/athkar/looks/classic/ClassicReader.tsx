@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { StyleSheet, useWindowDimensions } from "react-native";
+import { useState, type ReactNode } from "react";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { Headphones } from "lucide-react-native";
@@ -9,6 +9,7 @@ import { ClassicPosition } from "@/components/athkar/looks/classic/ClassicPositi
 import { CountRing } from "@/components/athkar/looks/classic/CountRing";
 import type { AthkarLookProps } from "@/components/athkar/looks/types";
 import { NextDhikr } from "@/components/athkar/session/NextDhikr";
+import { ReaderColumn } from "@/components/athkar/session/ReaderColumn";
 import { ReaderPage } from "@/components/athkar/session/ReaderPage";
 import {
   CLASSIC_RING,
@@ -42,6 +43,13 @@ export const CLASSIC_READER_PART = {
   NEXT: "classic-reader-next",
   FOCUS: "classic-reader-focus",
 } as const;
+
+/** The room inside the card, in the reader's column. */
+const InCard = ({ children }: { children: ReactNode }) => (
+  <ReaderColumn>
+    <Box paddingHorizontal="$4">{children}</Box>
+  </ReaderColumn>
+);
 
 /** The Classic look of a session in progress: one dhikr and its count. */
 export const ClassicReader = ({
@@ -85,39 +93,48 @@ export const ClassicReader = ({
       onContent={(content) => measured({ content })}>
       <VStack>
         <VStack
-          testID={CLASSIC_READER_PART.HERO}
           alignItems="center"
           justifyContent="space-between"
           marginTop="$3"
           paddingTop="$2"
-          paddingHorizontal="$4"
-          paddingBottom="$1"
-          borderRadius="$hero"
-          backgroundColor="$raised"
-          style={{ boxShadow: lift }}>
-          <HighlightEdge owner={CLASSIC_READER_PART.HERO} radius="$hero" />
-          <HStack width="100%" minHeight="$target" alignItems="center" gap="$2">
-            <ClassicPosition
-              marks={session.marks}
-              figures={reader.figures}
-              fraction={reader.fraction}
-              accessibilityLabel={reader.placeLine}
-              accessibilityHint={t("a11y.athkar.sessionListHint")}
-              onPress={onOpenList}
-            />
-            {trying || !onStartAudio ? null : (
-              <Pressable
-                alignItems="center"
-                justifyContent="center"
-                marginEnd="$-2.5"
-                borderRadius="$pill"
-                pressStyle={{ backgroundColor: "$pressed" }}
-                accessibilityLabel={t("a11y.athkar.startAudioSession")}
-                onPress={onStartAudio}>
-                <Icon as={Headphones} size="lg" color="$muted" />
-              </Pressable>
-            )}
-          </HStack>
+          paddingBottom="$1">
+          {/* The card is drawn behind, so the text scrolls from beside it too. */}
+          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+            <ReaderColumn flex={1}>
+              <Box
+                testID={CLASSIC_READER_PART.HERO}
+                flex={1}
+                borderRadius="$hero"
+                backgroundColor="$raised"
+                style={{ boxShadow: lift }}>
+                <HighlightEdge owner={CLASSIC_READER_PART.HERO} radius="$hero" />
+              </Box>
+            </ReaderColumn>
+          </View>
+          <InCard>
+            <HStack minHeight="$target" alignItems="center" gap="$2">
+              <ClassicPosition
+                marks={session.marks}
+                figures={reader.figures}
+                fraction={reader.fraction}
+                accessibilityLabel={reader.placeLine}
+                accessibilityHint={t("a11y.athkar.sessionListHint")}
+                onPress={onOpenList}
+              />
+              {trying || !onStartAudio ? null : (
+                <Pressable
+                  alignItems="center"
+                  justifyContent="center"
+                  marginEnd="$-2.5"
+                  borderRadius="$pill"
+                  pressStyle={{ backgroundColor: "$pressed" }}
+                  accessibilityLabel={t("a11y.athkar.startAudioSession")}
+                  onPress={onStartAudio}>
+                  <Icon as={Headphones} size="lg" color="$muted" />
+                </Pressable>
+              )}
+            </HStack>
+          </InCard>
 
           {/* Keyed so each dhikr opens at the top of its text. */}
           <EdgeFadeScrollView
@@ -128,10 +145,17 @@ export const ClassicReader = ({
             showsVerticalScrollIndicator={false}
             nestedScrollEnabled
             onLayout={({ nativeEvent }) => measured({ text: nativeEvent.layout.height })}>
-            <Animated.View
-              entering={reduceMotion ? undefined : FadeInDown.duration(DURATION_MS.GENTLE)}>
-              <AthkarTextDisplay text={current.text} size="headline" fontWeight="500" color="$fg" />
-            </Animated.View>
+            <InCard>
+              <Animated.View
+                entering={reduceMotion ? undefined : FadeInDown.duration(DURATION_MS.GENTLE)}>
+                <AthkarTextDisplay
+                  text={current.text}
+                  size="headline"
+                  fontWeight="500"
+                  color="$fg"
+                />
+              </Animated.View>
+            </InCard>
           </EdgeFadeScrollView>
 
           <CountRing
@@ -150,31 +174,28 @@ export const ClassicReader = ({
           />
 
           {keepsUndo ? (
-            <HStack
-              width="100%"
-              minHeight="$target"
-              alignItems="center"
-              justifyContent="flex-end"
-              gap="$2">
-              {/* The ring is dimmed while the recitation counts; this says why. */}
-              {current.audioOwnsCount ? (
-                <Text size="helper" fontWeight="500" color="$muted" flex={1}>
-                  {reader.hint}
-                </Text>
-              ) : null}
-              <Button
-                intent="link"
-                marginEnd="$-2.5"
-                disabled={!session.canUndo}
-                onPress={reader.undo}>
-                <Button.Text>{t("athkar.session.undo")}</Button.Text>
-              </Button>
-            </HStack>
+            <InCard>
+              <HStack minHeight="$target" alignItems="center" justifyContent="flex-end" gap="$2">
+                {/* The ring is dimmed while the recitation counts; this says why. */}
+                {current.audioOwnsCount ? (
+                  <Text size="helper" fontWeight="500" color="$muted" flex={1}>
+                    {reader.hint}
+                  </Text>
+                ) : null}
+                <Button
+                  intent="link"
+                  marginEnd="$-2.5"
+                  disabled={!session.canUndo}
+                  onPress={reader.undo}>
+                  <Button.Text>{t("athkar.session.undo")}</Button.Text>
+                </Button>
+              </HStack>
+            </InCard>
           ) : null}
         </VStack>
 
         {trying ? null : (
-          <>
+          <ReaderColumn>
             <Box marginTop="$3">
               <ListRow
                 testID={CLASSIC_READER_PART.FOCUS}
@@ -192,7 +213,7 @@ export const ClassicReader = ({
               minHeight="$8"
               marginTop="$1"
             />
-          </>
+          </ReaderColumn>
         )}
 
         <SpokenStatus message={reader.said} />

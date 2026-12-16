@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import { act, screen, userEvent } from "@testing-library/react-native";
 
-import AthkarTabs, { TAB_LABEL_MIN_SCALE } from "@/components/athkar/AthkarTabs";
+import AthkarTabs, { ATHKAR_TABS_PART, TAB_LABEL_MIN_SCALE } from "@/components/athkar/AthkarTabs";
 import { ATHKAR_TYPE } from "@/constants/Athkar";
 import { DEFAULT_ATHKAR_LOOK } from "@/constants/AthkarLook";
 import { CHOOSER_MODE } from "@/constants/AthkarLookChooser";
@@ -429,13 +429,18 @@ describe("AthkarTabs", () => {
     afterEach(() => setWindow(PHONE));
 
     it.each(WINDOW_ROWS)(
-      "$name $orientation ($width x $height): the tabs and the session keep the column",
+      "$name $orientation ($width x $height): the tabs keep the column, and the session the window",
       async (window) => {
         await render();
         const layout = await layOut(window);
 
         expect(layout.span(tab("athkar.morning").parent!)).toEqual(inColumn(window));
-        expect(layout.span(screen.getByText(SESSION))).toEqual(inColumn(window));
+        // The session caps what it draws and takes a touch across the window.
+        expect(layout.span(screen.getByText(SESSION))).toEqual({ left: 0, width: window.width });
+        // The sky's sun dims behind the column, not over the bare margins.
+        expect(layout.span(screen.getByTestId(ATHKAR_TABS_PART.READING))).toEqual(
+          cappedSpan(window, EXPANDED_WIDTH.COLUMN)
+        );
       }
     );
 

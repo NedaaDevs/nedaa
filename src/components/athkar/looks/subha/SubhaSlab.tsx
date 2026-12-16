@@ -9,6 +9,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { useSubhaInk } from "@/components/athkar/looks/subha/ink";
+import { ReaderColumn } from "@/components/athkar/session/ReaderColumn";
 import { Box } from "@/components/ui/box";
 import { Material, MATERIAL } from "@/components/ui/material";
 import { useThemeColor } from "@/components/ui/theme-color";
@@ -21,6 +22,8 @@ import { hexAlpha } from "@/utils/hexAlpha";
 /** Test ids for the slab's parts. */
 export const SUBHA_SLAB_PART = {
   FRONT: "subha-slab-front",
+  /** The slab as drawn, in the reader's column. */
+  SURFACE: "subha-slab-surface",
   BEHIND: "subha-slab-behind",
 } as const;
 
@@ -36,7 +39,7 @@ const Rim = ({ solid, ...props }: RimProps) => {
   const highlight = useThemeColor("$highlight");
   return (
     <VStack
-      flexShrink={1}
+      flex={1}
       padding="$1.5"
       borderRadius="$hero"
       {...props}
@@ -52,6 +55,15 @@ const Rim = ({ solid, ...props }: RimProps) => {
   );
 };
 
+/** The room inside the slab's glass, in the reader's column. */
+export const InSlab = ({ children }: { children: ReactNode }) => (
+  <ReaderColumn>
+    <Box paddingHorizontal="$1.5">
+      <Box paddingHorizontal="$5">{children}</Box>
+    </Box>
+  </ReaderColumn>
+);
+
 type SubhaStackProps = {
   /** The current dhikr; a new one rises from the slab behind. */
   itemId: string;
@@ -61,7 +73,10 @@ type SubhaStackProps = {
   children: ReactNode;
 };
 
-/** The dhikr on a glass slab, the ones still to come stacked behind it. */
+/**
+ * The dhikr on a glass slab, the ones still to come stacked behind it. The slab is
+ * drawn behind what it holds, so a tap surface in it can span the window.
+ */
 export const SubhaStack = ({ itemId, waiting, reduceMotion, children }: SubhaStackProps) => {
   const solid = useReduceTransparency();
   const behind = solid ? [] : SUBHA_SLAB.BEHIND.slice(0, waiting);
@@ -96,28 +111,35 @@ export const SubhaStack = ({ itemId, waiting, reduceMotion, children }: SubhaSta
               { zIndex: -depth - 1 },
               { transform: [{ translateY: -RISE }, { scale: SCALE }] },
             ]}>
-            {/* Tint alone: a fading blur stops blurring. */}
-            <Box
-              flex={1}
-              padding="$1.5"
-              borderRadius="$hero"
-              style={{ backgroundColor: hexAlpha(ink.surface, SUBHA_SLAB.RIM_ALPHA * OPACITY) }}>
-              <Box flex={1} borderRadius="$sheet" style={{ backgroundColor: ink.glass(OPACITY) }} />
-            </Box>
+            <ReaderColumn flex={1}>
+              {/* Tint alone: a fading blur stops blurring. */}
+              <Box
+                flex={1}
+                padding="$1.5"
+                borderRadius="$hero"
+                style={{ backgroundColor: hexAlpha(ink.surface, SUBHA_SLAB.RIM_ALPHA * OPACITY) }}>
+                <Box
+                  flex={1}
+                  borderRadius="$sheet"
+                  style={{ backgroundColor: ink.glass(OPACITY) }}
+                />
+              </Box>
+            </ReaderColumn>
           </View>
         ))}
         <Animated.View testID={SUBHA_SLAB_PART.FRONT} style={[styles.front, risen]}>
-          <Rim solid={solid}>
-            <Material
-              material={MATERIAL.GLASS}
-              radius="$sheet"
-              flexShrink={1}
-              paddingTop="$6"
-              paddingHorizontal="$5"
-              paddingBottom="$4">
+          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+            <ReaderColumn flex={1}>
+              <Rim testID={SUBHA_SLAB_PART.SURFACE} solid={solid}>
+                <Material material={MATERIAL.GLASS} radius="$sheet" flex={1} />
+              </Rim>
+            </ReaderColumn>
+          </View>
+          <VStack flexShrink={1} paddingVertical="$1.5">
+            <VStack flexShrink={1} paddingTop="$6" paddingBottom="$4">
               {children}
-            </Material>
-          </Rim>
+            </VStack>
+          </VStack>
         </Animated.View>
       </View>
     </View>

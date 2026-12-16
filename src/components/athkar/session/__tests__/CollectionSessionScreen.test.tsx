@@ -132,11 +132,14 @@ import {
 import { CLASSIC_READER_PART } from "@/components/athkar/looks/classic/ClassicReader";
 import { HORIZON_READER_PART } from "@/components/athkar/looks/horizon/HorizonReader";
 import { SUBHA_READER_PART } from "@/components/athkar/looks/subha/SubhaReader";
+import { SUBHA_SLAB_PART } from "@/components/athkar/looks/subha/SubhaSlab";
 import { COLLECTION_EDIT_PART } from "@/components/athkar/session/CollectionEditSheet";
 import { CollectionSessionScreen } from "@/components/athkar/session/CollectionSessionScreen";
+import { READER_PAGE_PART } from "@/components/athkar/session/ReaderPage";
 import { MessageToast } from "@/components/feedback";
 import { SESSION_DONE_ID, SESSION_DONE_PART } from "@/components/athkar/session/SessionDone";
 import { SkyBackground } from "@/components/ui/sky-background";
+import { STATE_PANEL_ROOT_ID } from "@/components/ui/state-panel";
 import { customAthkarEditHref } from "@/constants/Athkar";
 import {
   ATHKAR_LOOK,
@@ -601,11 +604,31 @@ describe.each([AppDirection.LTR, AppDirection.RTL])(
   (direction) => {
     /** The page's side padding, inside the column. */
     const PAD = 16;
-    /** The part of each look that spans its page. */
+    /** The widest part each look draws. */
     const WIDEST = {
       [ATHKAR_LOOK.CLASSIC]: CLASSIC_READER_PART.HERO,
-      [ATHKAR_LOOK.HORIZON]: HORIZON_READER_PART.TEXT,
-      [ATHKAR_LOOK.SUBHA]: SUBHA_READER_PART.POSITION,
+      [ATHKAR_LOOK.HORIZON]: HORIZON_READER_PART.NEXT,
+      [ATHKAR_LOOK.SUBHA]: SUBHA_SLAB_PART.SURFACE,
+    };
+    /** From the column's edge to the dhikr's own lines, in each look. */
+    const TEXT_EDGE = {
+      [ATHKAR_LOOK.CLASSIC]: PAD + 16,
+      [ATHKAR_LOOK.HORIZON]: PAD + 8,
+      [ATHKAR_LOOK.SUBHA]: PAD + 30,
+    };
+    /** The parts of each look a finger drags or taps. */
+    const LISTENS = {
+      [ATHKAR_LOOK.CLASSIC]: [READER_PAGE_PART.SCROLL, CLASSIC_READER_PART.TEXT_SCROLL],
+      [ATHKAR_LOOK.HORIZON]: [
+        READER_PAGE_PART.SCROLL,
+        HORIZON_READER_PART.TEXT_SCROLL,
+        HORIZON_READER_PART.TEXT,
+      ],
+      [ATHKAR_LOOK.SUBHA]: [
+        READER_PAGE_PART.SCROLL,
+        SUBHA_READER_PART.SCROLL,
+        SUBHA_READER_PART.TEXT,
+      ],
     };
     const isRTL = direction === AppDirection.RTL;
 
@@ -651,6 +674,58 @@ describe.each([AppDirection.LTR, AppDirection.RTL])(
         );
       }
     );
+
+    test.each(LOOKS)("the %s look keeps the dhikr in the column", async (look) => {
+      useLook(look);
+      await render();
+      const edge = TEXT_EDGE[look];
+
+      expect(await spansOf(() => screen.getByText(HISN_WORDS[0]).parent!)).toEqual(
+        WINDOW_ROWS.map((window) => ({
+          ...window,
+          span: cappedSpan(window, EXPANDED_WIDTH.COLUMN - 2 * edge, edge),
+        }))
+      );
+    });
+
+    // The margins beside the column scroll and count as the text does.
+    test.each(LOOKS.flatMap((look) => LISTENS[look].map((part) => ({ look, part }))))(
+      "in the $look look, $part takes a touch across the whole window",
+      async ({ look, part }) => {
+        useLook(look);
+        await render();
+
+        expect(await spansOf(() => screen.getByTestId(part))).toEqual(
+          WINDOW_ROWS.map((window) => ({ ...window, span: { left: 0, width: window.width } }))
+        );
+      }
+    );
+
+    test("a finished session keeps the column", async () => {
+      seed(ALL_DONE);
+      await render();
+
+      expect(await spansOf(() => screen.getByTestId(SESSION_DONE_ID))).toEqual(
+        WINDOW_ROWS.map((window) => ({
+          ...window,
+          span: cappedSpan(window, EXPANDED_WIDTH.COLUMN - 2 * PAD, PAD),
+        }))
+      );
+    });
+
+    test("a collection that did not load keeps its notice in the column", async () => {
+      mockReadsFail = true;
+      useMyAthkarStore.setState({ isInitialized: false });
+      await render();
+      await waitFor(() => expect(loadError()).toBeOnTheScreen());
+
+      expect(await spansOf(() => screen.getByTestId(STATE_PANEL_ROOT_ID))).toEqual(
+        WINDOW_ROWS.map((window) => ({
+          ...window,
+          span: cappedSpan(window, EXPANDED_WIDTH.COLUMN - 2 * PAD, PAD),
+        }))
+      );
+    });
 
     // The ring is a target for a thumb: a wider window gives it no more size.
     test("the count ring keeps its size, centred", async () => {

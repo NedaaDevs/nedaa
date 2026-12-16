@@ -6,14 +6,17 @@ import {
   LookPicture,
   LookPreview,
 } from "@/components/athkar/looks/LookPreview";
+import { CLASSIC_READER_PART } from "@/components/athkar/looks/classic/ClassicReader";
 import { HORIZON_ARC_PART } from "@/components/athkar/looks/horizon/HorizonArc";
 import { SUBHA_STRING_PART } from "@/components/athkar/looks/subha/SubhaString";
 import { SKY_PART, SkyBackground } from "@/components/ui/sky-background";
 import { ATHKAR_LOOK } from "@/constants/AthkarLook";
 import { DHIKR_TEXT, SESSION_STATUS } from "@/constants/AthkarSession";
+import { AppDirection } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { TEST_LOOK_ID, TEST_LOOK_PART } from "@/test-helpers/athkarLooks";
 import { renderWithTheme } from "@/test-helpers/theme";
+import { YOGA_ERRATA, layOutHost } from "@/test-helpers/yogaPlacement";
 import { SAMPLE_SESSION } from "@/utils/athkarSampleSession";
 
 jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
@@ -102,6 +105,18 @@ describe("LookPicture", () => {
     expect(screen.getAllByTestId(SKY_PART.CANVAS, DRAWN)).toHaveLength(1);
     expect(screen.queryAllByTestId(SKY_PART.BODIES, DRAWN)).toHaveLength(1);
     expect(screen.getByTestId(SUBHA_STRING_PART.STRING, DRAWN)).toBeOnTheScreen();
+  });
+
+  it("trims the reader's side padding, so the look fills the picture", async () => {
+    await renderWithTheme(<LookPicture look={ATHKAR_LOOK.CLASSIC} />);
+    const stage = screen.getByTestId(LOOK_PREVIEW_PART.STAGE, DRAWN);
+    const layout = await layOutHost(stage, {
+      width: LOOK_PICTURE.WIDTH,
+      direction: AppDirection.LTR,
+      errata: YOGA_ERRATA.REACT_NATIVE,
+    });
+    const card = layout.span(screen.getByTestId(CLASSIC_READER_PART.HERO, DRAWN));
+    expect(card).toEqual({ left: layout.span(stage).left, width: LOOK_PICTURE.WIDTH });
   });
 
   it("scales a reader of the design's size into a frame of the same shape", async () => {

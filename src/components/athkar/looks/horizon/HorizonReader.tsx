@@ -5,6 +5,7 @@ import Animated, { FadeInDown } from "react-native-reanimated";
 import AthkarTextDisplay from "@/components/athkar/AthkarTextDisplay";
 import { HorizonArc } from "@/components/athkar/looks/horizon/HorizonArc";
 import type { AthkarLookProps } from "@/components/athkar/looks/types";
+import { ReaderColumn } from "@/components/athkar/session/ReaderColumn";
 import { ReaderCount } from "@/components/athkar/session/ReaderCount";
 import { ReaderFoot } from "@/components/athkar/session/ReaderFoot";
 import { ReaderPage } from "@/components/athkar/session/ReaderPage";
@@ -73,48 +74,54 @@ export const HorizonReader = ({
               showsVerticalScrollIndicator={false}
               nestedScrollEnabled
               onLayout={onText}>
-              <Animated.View
-                entering={reduceMotion ? undefined : FadeInDown.duration(DURATION_MS.GENTLE)}>
-                <AthkarTextDisplay
-                  text={current.text}
-                  size="headline"
-                  fontWeight="500"
-                  color="$fg"
-                />
-              </Animated.View>
+              <ReaderColumn>
+                <Box paddingHorizontal="$2">
+                  <Animated.View
+                    entering={reduceMotion ? undefined : FadeInDown.duration(DURATION_MS.GENTLE)}>
+                    <AthkarTextDisplay
+                      text={current.text}
+                      size="headline"
+                      fontWeight="500"
+                      color="$fg"
+                    />
+                  </Animated.View>
+                </Box>
+              </ReaderColumn>
             </EdgeFadeScrollView>
           </ReaderTap>
         </VStack>
 
-        <ReaderCount reader={reader} session={session} />
+        <ReaderColumn>
+          <ReaderCount reader={reader} session={session} />
 
-        <Pressable
-          testID={HORIZON_READER_PART.POSITION}
-          alignSelf="center"
-          alignItems="center"
-          width={ARC.WIDTH}
-          height={ARC.HEIGHT}
-          accessibilityLabel={reader.placeLine}
-          accessibilityHint={t("a11y.athkar.sessionListHint")}
-          onPress={onOpenList}>
-          <HorizonArc
-            kind={HORIZON_ARC_KIND.READER}
-            marks={session.marks}
-            fraction={reader.fraction}
-          />
-          <Box position="absolute" bottom={0} pointerEvents="none">
-            <SessionFigures figures={reader.figures} />
-          </Box>
-        </Pressable>
+          <Pressable
+            testID={HORIZON_READER_PART.POSITION}
+            alignSelf="center"
+            alignItems="center"
+            width={ARC.WIDTH}
+            height={ARC.HEIGHT}
+            accessibilityLabel={reader.placeLine}
+            accessibilityHint={t("a11y.athkar.sessionListHint")}
+            onPress={onOpenList}>
+            <HorizonArc
+              kind={HORIZON_ARC_KIND.READER}
+              marks={session.marks}
+              fraction={reader.fraction}
+            />
+            <Box position="absolute" bottom={0} pointerEvents="none">
+              <SessionFigures figures={reader.figures} />
+            </Box>
+          </Pressable>
 
-        {trying ? null : (
-          <ReaderFoot
-            session={session}
-            onOpenFocus={onOpenFocus}
-            onStartAudio={onStartAudio}
-            nextTestID={HORIZON_READER_PART.NEXT}
-          />
-        )}
+          {trying ? null : (
+            <ReaderFoot
+              session={session}
+              onOpenFocus={onOpenFocus}
+              onStartAudio={onStartAudio}
+              nextTestID={HORIZON_READER_PART.NEXT}
+            />
+          )}
+        </ReaderColumn>
 
         <SpokenStatus message={reader.said} />
       </VStack>
@@ -123,5 +130,5 @@ export const HorizonReader = ({
 };
 
 const styles = StyleSheet.create({
-  scrollContent: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 8 },
+  scrollContent: { flexGrow: 1, justifyContent: "center" },
 });
