@@ -10,6 +10,7 @@ import { ScrollView, View } from "react-native";
  * - Animations land at their end value; `withSequence` lands its last step.
  * - `useAnimatedScrollHandler` hands out a handler that does nothing.
  * - `Easing.bezierFn` is the identity curve.
+ * - Frame callbacks run only when a test calls `drawFrame`.
  */
 const Animated = {
   View,
@@ -41,7 +42,22 @@ export const useSharedValue = <T>(initial: T) => {
 export const isSharedValue = (value: unknown): boolean =>
   typeof value === "object" && value !== null && "get" in value && "set" in value;
 export const useAnimatedStyle = <T>(style: () => T) => style();
+export const useDerivedValue = <T>(derive: () => T) => ({ get: derive });
 export const useAnimatedProps = <T>(props: () => T) => props();
+type Frame = { timeSincePreviousFrame: number | null };
+let onFrame: ((frame: Frame) => void) | undefined;
+/** Keeps the last callback that was set active, for `drawFrame` to run. */
+export const useFrameCallback = (callback: (frame: Frame) => void, autostart = true) => {
+  if (autostart) onFrame = callback;
+  return {
+    setActive: (active: boolean) => {
+      onFrame = active ? callback : undefined;
+    },
+  };
+};
+/** Draws one frame, `sinceLast` ms after the one before it; null for the first. */
+export const drawFrame = (sinceLast: number | null) =>
+  onFrame?.({ timeSincePreviousFrame: sinceLast });
 /** Runs `react` once a render changes what `prepare` returns. */
 export const useAnimatedReaction = <T>(
   prepare: () => T,
@@ -78,6 +94,8 @@ export const Easing = {
   in: (easing: unknown) => easing,
   out: (easing: unknown) => easing,
   inOut: (easing: unknown) => easing,
+  quad: (t: number) => t,
+  sin: (t: number) => t,
   cubic: (t: number) => t,
   linear: (t: number) => t,
   bezier: (...points: number[]) => ({ bezier: points }),

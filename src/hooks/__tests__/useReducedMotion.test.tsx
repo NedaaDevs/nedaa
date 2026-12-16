@@ -1,7 +1,9 @@
 import { AccessibilityInfo } from "react-native";
 import { act, render } from "@testing-library/react-native";
 
-import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { A11Y_FLAG_EVENT } from "@/constants/Accessibility";
+import { accessibilityFlagNow, primeAccessibilityFlag } from "@/hooks/useAccessibilityFlag";
+import { reducedMotionNow, useReducedMotion } from "@/hooks/useReducedMotion";
 
 const results: boolean[] = [];
 const Probe = () => {
@@ -83,5 +85,26 @@ describe("useReducedMotion", () => {
       "reduceMotionChanged",
       expect.any(Function)
     );
+  });
+});
+
+describe("the setting read outside a render", () => {
+  it("is the last value the device reported", async () => {
+    await renderProbe();
+    await act(() => handler?.(true));
+
+    expect(reducedMotionNow()).toBe(true);
+  });
+
+  // Nothing here reads the screen reader, so its setting starts unknown.
+  it("is undefined until the device reports one", async () => {
+    let report: (enabled: boolean) => void = () => undefined;
+    const pending = new Promise<boolean>((done) => (report = done));
+    primeAccessibilityFlag(() => pending, A11Y_FLAG_EVENT.SCREEN_READER);
+    expect(accessibilityFlagNow(A11Y_FLAG_EVENT.SCREEN_READER)).toBeUndefined();
+
+    await act(async () => report(false));
+
+    expect(accessibilityFlagNow(A11Y_FLAG_EVENT.SCREEN_READER)).toBe(false);
   });
 });

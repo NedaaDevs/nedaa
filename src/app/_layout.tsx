@@ -21,6 +21,7 @@ import { fontLanguageOf } from "@/constants/Fonts";
 import { Face } from "@/components/ui/text/face";
 import { ROOT_FRAME_ID } from "@/constants/Navigation";
 import { ONBOARDING_PATH } from "@/constants/Onboarding";
+import { SPLASH_EXIT } from "@/constants/Splash";
 import { useAppStore } from "@/stores/app";
 import { useQuranStore } from "@/stores/quran";
 import { useResolvedQuranTheme } from "@/hooks/useResolvedQuranTheme";
@@ -37,6 +38,7 @@ import { ToastHost } from "@/components/ToastHost";
 import { ActionsheetOverlay } from "@/components/ui/actionsheet";
 import { useAppCovered, useSheetLayerUp } from "@/components/ui/actionsheet/cover";
 import { OnboardingGate } from "@/components/onboarding/flow/OnboardingGate";
+import { SplashHandover } from "@/components/splash/SplashHandover";
 import { rootScreenLayout } from "@/components/navigation/screen-edge";
 import CrashReportPrompt from "@/components/CrashReportPrompt";
 import WhatsNewSheet from "@/components/WhatsNewSheet";
@@ -67,13 +69,7 @@ import "@/tasks/backgroundRefresh";
 
 // const db = SQLite.openDatabaseSync(DB_NAME);
 
-// The static splash fades out over this many milliseconds.
-const SPLASH_FADE_MS = 300;
-
-SplashScreen.setOptions({
-  duration: SPLASH_FADE_MS,
-  fade: true,
-});
+SplashScreen.setOptions(SPLASH_EXIT.FADE);
 SplashScreen.preventAutoHideAsync();
 
 function AppShell({ launchedByAlert }: { launchedByAlert: boolean }) {
@@ -200,12 +196,6 @@ export default function RootLayout() {
   // The launch source decides whether the upgrade path covers the first frame.
   const isReady = storesReady && launch.ready;
 
-  useEffect(() => {
-    if (isReady) {
-      SplashScreen.hideAsync();
-    }
-  }, [isReady]);
-
   if (!isReady) {
     return null;
   }
@@ -215,6 +205,8 @@ export default function RootLayout() {
       <ThemeTransitionProvider>
         <AppTheme livePhase={phase} launchedByAlert={launch.launchedByAlert} />
       </ThemeTransitionProvider>
+      {/* Last, so it covers the app; outside its side insets, as the splash is. */}
+      <SplashHandover fromIcon={launch.fromIcon} phase={phase} />
     </ScreenshotModeWrapper>
   );
 }

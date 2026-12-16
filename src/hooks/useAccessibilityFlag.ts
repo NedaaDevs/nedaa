@@ -11,6 +11,10 @@ export const primeAccessibilityFlag = (read: () => Promise<boolean>, event: A11y
   void read().then((value) => lastKnown.set(event, value));
 };
 
+/** The last value the device reported, or undefined before the first. */
+export const accessibilityFlagNow = (event: A11yFlagEvent): boolean | undefined =>
+  lastKnown.get(event);
+
 /** An OS accessibility setting, followed so a change takes effect at once. */
 export const useAccessibilityFlag = (
   read: () => Promise<boolean>,
