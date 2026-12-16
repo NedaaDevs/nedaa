@@ -71,6 +71,7 @@ import DownloadBanner from "@/components/quran/DownloadBanner";
 import DarkOfferBanner from "@/components/quran/DarkOfferBanner";
 import TextSizeControl from "@/components/quran/TextSizeControl";
 import HighlightLegend from "@/components/quran/HighlightLegend";
+import { UsageNote } from "@/components/quran/UsageNote";
 import SurahInfoCard from "@/components/quran/SurahInfoCard";
 import QuranSearchOverlay, { type QuranSearchHandle } from "@/components/quran/QuranSearchOverlay";
 import ReaderLibraryDrawer, {
@@ -89,7 +90,7 @@ import { GuideCategory, type GuideEntry } from "@/types/guide";
 import { guideEntriesByCategory, guideEntryById } from "@/services/guide-content";
 import type { QuranManifestVersion } from "@/types/quran";
 
-const QuranScreen = () => {
+const QuranBody = () => {
   const {
     currentPage,
     currentVersion,
@@ -919,5 +920,13 @@ const QuranScreen = () => {
     </YStack>
   );
 };
+
+/** The Quran in whichever state it opens, with the line about counting once. */
+const QuranScreen = () => (
+  <>
+    <QuranBody />
+    <UsageNote />
+  </>
+);
 
 export default QuranScreen;

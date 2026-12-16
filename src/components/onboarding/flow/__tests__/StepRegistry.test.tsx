@@ -30,6 +30,10 @@ import type { AlarmPermission } from "@/utils/alarmPermissions";
 import { AppLogger } from "@/utils/appLogger";
 import { requestLocationPermission } from "@/utils/location";
 
+// The reader page asks for the page data's size; nothing is published here.
+jest.mock("@/services/quran-engine/engineIo", () => ({ expoEngineIo: {} }));
+jest.mock("@/services/quran-engine/engineManifest", () => ({ getEngineSource: async () => null }));
+jest.mock("@/hooks/useIsOffline", () => ({ useIsOffline: () => false }));
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
 jest.mock("react-native-safe-area-context", () =>

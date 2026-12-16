@@ -7,6 +7,7 @@ import i18n from "@/localization/i18n";
 import { useLocationStore } from "@/stores/location";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { usePreferencesStore } from "@/stores/preferences";
+import { useQuranReaderStore } from "@/stores/quranReader";
 import { controlProblems } from "@/test-helpers/controls";
 import { expectCopyNaming } from "@/test-helpers/copy";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
@@ -129,6 +130,15 @@ describe.each(HAND_WRITTEN_LOCALES)("in %s", (locale) => {
       expectCopyNaming("onboarding.complete.usage", "settings.preferences.title");
     }
   );
+});
+
+it.each([true, false])("records its line about counting only when shown (%s)", async (counting) => {
+  useQuranReaderStore.setState({ usageNoteSeen: false });
+  usePreferencesStore.setState({ shareUsageStats: counting });
+  await renderWithTheme(<CompleteStep {...stepProps()} />);
+
+  expect(screen.queryByText(t("onboarding.complete.usage")) !== null).toBe(counting);
+  expect(useQuranReaderStore.getState().usageNoteSeen).toBe(counting);
 });
 
 it("puts the counting note before the Open Today button in reading order", async () => {

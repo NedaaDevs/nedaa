@@ -1,5 +1,5 @@
-import { usePreferencesStore } from "@/stores/preferences";
 import { MushafVersion } from "@/enums/quran";
+import { mayCountUsage } from "@/utils/usageCounting";
 import { getUserAgent } from "@/utils/userAgent";
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
@@ -13,7 +13,7 @@ const lastFired = new Map<string, number>();
 export const trackDownload = (version: MushafVersion): void => {
   try {
     if (__DEV__ || !API_URL) return;
-    if (!usePreferencesStore.getState().shareUsageStats) return;
+    if (!mayCountUsage()) return;
     const now = Date.now();
     const last = lastFired.get(version);
     if (last !== undefined && now - last < REFIRE_MS) return;

@@ -3,8 +3,10 @@ import { StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { OnboardingFlow } from "@/components/onboarding/flow/OnboardingFlow";
+import { EnginePagesDownload } from "@/components/quran/engine/EnginePagesDownload";
 import { HIDDEN_FROM_READER } from "@/constants/Accessibility";
 import {
+  FOUR_STEP_ONBOARDING,
   LANDING_MS,
   ONBOARDING_PART,
   ONBOARDING_PATH,
@@ -74,6 +76,8 @@ export const OnboardingGate = ({ path, children }: Props) => {
   // Neither layer takes a touch while leaving: a second tap lands on nothing.
   return (
     <View style={styles.fill}>
+      {/* Outside both layers: it starts on the reader page and outlives it. */}
+      {FOUR_STEP_ONBOARDING ? <EnginePagesDownload /> : null}
       {appMounted ? (
         <Animated.View
           style={[StyleSheet.absoluteFill, appStyle, (leaving || showOnboarding) && NO_TOUCHES]}

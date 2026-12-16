@@ -17,6 +17,7 @@ import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { usePlace } from "@/hooks/usePlace";
 import { useTodayStored } from "@/hooks/useTodayStored";
 import { usePreferencesStore } from "@/stores/preferences";
+import { useQuranReaderStore } from "@/stores/quranReader";
 
 const GROW = { flexGrow: 1 };
 const HUG = { alignSelf: "center" } as const;
@@ -33,6 +34,7 @@ export const CompleteStep = ({
   const city = usePlace().city;
   const todayStored = useTodayStored();
   const counting = usePreferencesStore((s) => s.shareUsageStats);
+  const seeUsageNote = useQuranReaderStore((s) => s.seeUsageNote);
   const success = useHaptic(HAPTIC_FEEDBACK.SUCCESS);
 
   const arrive = useEffectEvent(() => {
@@ -41,6 +43,10 @@ export const CompleteStep = ({
   useEffect(() => {
     arrive();
   }, []);
+  // Shown here, the line about counting is not shown again in the Quran.
+  useEffect(() => {
+    if (counting) seeUsageNote();
+  }, [counting, seeUsageNote]);
 
   const open = t("onboarding.complete.open");
   // An upgrader's city and alerts are theirs from 2.x; the body says they stay.

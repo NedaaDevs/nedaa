@@ -29,9 +29,15 @@ import { QuranDownload } from "@/services/quran-download";
 import { androidBack } from "@/test-helpers/backHandler";
 import { holdHydration } from "@/test-helpers/hydration";
 import { fixtureAtlas } from "@/test-helpers/engineAtlasMock";
+import { fourStepSwitch } from "@/test-helpers/fourStepSwitch";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { engineOpensAt, pageIndexFromAtlas } from "@/utils/mushafAddress";
 import { TAP_SETTLE_MS } from "@/utils/readerGestures";
+
+jest.mock(
+  "@/constants/Onboarding",
+  () => jest.requireActual("@/test-helpers/fourStepSwitch").onboardingConstants
+);
 
 // Whether this phone runs the engine; a 32-bit x86 Android one does not.
 const mockRuns = { engine: true };
@@ -384,6 +390,7 @@ beforeEach(() => {
   mockFallsBack = false;
   mockEngineText = false;
   mockRuns.engine = true;
+  fourStepSwitch.on = false;
   mockEnginePaper = QuranTheme.NEDAA_DARK;
   usePreferencesStore.setState({ largeControls: false });
   jest.clearAllMocks();
@@ -977,5 +984,66 @@ describe("which screen opens with the new reader on", () => {
     await userEvent.press(todayPage());
     await userEvent.press(screen.getByRole("button", { name: i18n.t("quran.settings.title") }));
     expect(screen.getByText("download more")).toBeOnTheScreen();
+  });
+});
+
+describe("the line about counting", () => {
+  const line = () => screen.queryByText(i18n.t("onboarding.complete.usage"));
+  const seen = () => useQuranReaderStore.getState().usageNoteSeen;
+  const openPicker = async () => {
+    useQuranStore.setState({ onboardingComplete: false, selectedVersion: null });
+    useQuranReaderStore.setState({ engineEnabled: false });
+    return renderWithTheme(<QuranScreen />);
+  };
+
+  beforeEach(() => {
+    fourStepSwitch.on = true;
+    useQuranReaderStore.setState({ usageNoteSeen: false });
+    usePreferencesStore.setState({ shareUsageStats: true });
+  });
+
+  it.each([
+    ["the new reader", () => openReader(true)],
+    ["the Classic reader", () => openReader(false)],
+    ["the edition picker", openPicker],
+  ])("is on the first opening in %s, until OK", async (_, open) => {
+    await open();
+    expect(line()).toBeOnTheScreen();
+    expect(seen()).toBe(false);
+
+    await userEvent.press(screen.getByRole("button", { name: i18n.t("common.ok") }));
+
+    expect(line()).toBeNull();
+    expect(seen()).toBe(true);
+  });
+
+  it("is on the download screen, before the edition is in", async () => {
+    useQuranStore.setState({
+      onboardingComplete: true,
+      selectedVersion: MushafVersion.V2,
+      currentVersion: MushafVersion.V2,
+      readerMode: ReaderViewMode.MADINAH,
+      versionDownloads: {
+        [MushafVersion.V2]: { status: DownloadStatus.DOWNLOADING, progress: null },
+      },
+    });
+    useQuranReaderStore.setState({ engineEnabled: false });
+    await renderWithTheme(<QuranScreen />);
+
+    expect(screen.getByTestId("download-progress")).toBeOnTheScreen();
+    expect(line()).toBeOnTheScreen();
+  });
+
+  it.each([
+    ["was shown", () => useQuranReaderStore.setState({ usageNoteSeen: true })],
+    [
+      "does not apply, with counting off",
+      () => usePreferencesStore.setState({ shareUsageStats: false }),
+    ],
+    ["belongs to the longer onboarding", () => void (fourStepSwitch.on = false)],
+  ])("stays away once it %s", async (_, arrange) => {
+    arrange();
+    await openReader(true);
+    expect(line()).toBeNull();
   });
 });

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Section, SettingRow } from "@/components/quran/settings/SettingsControls";
 import { Switch } from "@/components/ui/switch";
 import { SwitchGroup } from "@/components/ui/switch-group";
+import { FOUR_STEP_ONBOARDING } from "@/constants/Onboarding";
 import { DownloadStatus } from "@/enums/quran";
 import type { QuranChromeColors } from "@/hooks/useQuranChromeColors";
 import { canRunEngine } from "@/services/quran-engine/engineSupport";
@@ -30,8 +31,9 @@ const useClassicPagesStandIn = () => {
 const ClassicReaderRow = ({ onClose }: { onClose: () => void }) => {
   const { t } = useTranslation();
   const { classic, setClassic } = useClassicReader();
-  // Over the edition's pages the switch would read off over Classic pages.
-  const standIn = useClassicPagesStandIn();
+  // Over the edition's pages the switch would read off over Classic pages; the
+  // four-step onboarding promises it at any time, so there it stays.
+  const standIn = useClassicPagesStandIn() && !FOUR_STEP_ONBOARDING;
   // Read once per mount; each opening of the sheet reads anew.
   const [earlier] = useState(startedEarlier);
   if (standIn || !canRunEngine() || (!earlier && !classic)) return null;
