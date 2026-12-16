@@ -15,6 +15,8 @@ import { AppLogger } from "@/utils/appLogger";
 import { installCrashHandler } from "@/utils/crashHandler";
 import { installLifecycleLogging } from "@/utils/appLifecycle";
 import { processNativeDiagnostics } from "@/utils/nativeDiagnostics";
+// Registers its section of the diagnostic report.
+import "@/services/soundStateReport";
 
 // Screenshot mode
 import { seedScreenshotState } from "@/screenshot-mode/seedScreenshotState";

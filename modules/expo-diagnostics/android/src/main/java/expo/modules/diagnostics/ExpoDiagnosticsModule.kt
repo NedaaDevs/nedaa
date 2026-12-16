@@ -74,6 +74,10 @@ class ExpoDiagnosticsModule : Module() {
       }
     }
 
+    Function("readSoundState") {
+      appContext.reactContext?.let { readSoundState(it) }
+    }
+
     // Raise a real SIGSEGV so debuggerd writes a tombstone and the next launch sees
     // REASON_CRASH_NATIVE — exercises the TombstoneParser path end-to-end. (A JVM
     // throw would record plain REASON_CRASH, which has no tombstone.)

@@ -52,3 +52,20 @@ export type BackgroundWorkerQueueResult =
   | { status: "ok"; counts: BackgroundWorkerQueueCounts }
   | { status: "unsupported" }
   | { status: "error"; message: string };
+
+export interface StreamVolume {
+  level: number;
+  max: number;
+}
+
+/** The Android settings that decide whether an alert is heard. */
+export interface NativeSoundState {
+  ringer: "normal" | "vibrate" | "silent" | "unknown";
+  /** "off" lets everything through; the rest name what Do Not Disturb still allows */
+  doNotDisturb: "off" | "priority" | "alarms" | "total" | "unknown";
+  notificationVolume: StreamVolume;
+  ringVolume: StreamVolume;
+  mediaVolume: StreamVolume;
+  /** null below Android 9, which has no such restriction to read */
+  backgroundRestricted: boolean | null;
+}
