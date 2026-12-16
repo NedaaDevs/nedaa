@@ -27,6 +27,8 @@ export const FOCUS_STAGE_PART = {
   ROW: "focus-stage-row",
   TEXT: "focus-stage-text",
   TEXT_SCROLL: "focus-stage-text-scroll",
+  /** The count, and the line under it. */
+  FOOT: "focus-stage-foot",
 } as const;
 
 /** The place's opacity at rest: faint, but there to glance at. */

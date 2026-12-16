@@ -613,6 +613,13 @@ describe.each([AppDirection.LTR, AppDirection.RTL])("Focus on every window, %s",
       expect(await spansOf(() => part(FOCUS_HINT_PART.SIDES))).toEqual(columnSpans(STAGE_PAD));
     });
 
+    it("keeps the line under the count in the column", async () => {
+      wear(look);
+      await renderFocus(isRTL);
+
+      expect(await spansOf(() => part(FOCUS_STAGE_PART.FOOT))).toEqual(columnSpans(STAGE_PAD));
+    });
+
     // The finished session's row has the same span, so the way out stays put.
     it("keeps the audio and the way out in the column", async () => {
       wear(look);

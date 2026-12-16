@@ -8,6 +8,7 @@ import { FocusCount } from "@/components/athkar/session/FocusCount";
 import { FocusGestureMarks, FocusSideMarks } from "@/components/athkar/session/FocusHint";
 import {
   FOCUS_COLUMN,
+  FOCUS_STAGE_PART,
   FocusPager,
   FocusPlace,
   FocusSurface,
@@ -54,7 +55,12 @@ export const SubhaFocus = ({ period, close, audio, ...rules }: AthkarFocusProps)
 
         <FocusPager stage={stage} />
 
-        <VStack alignItems="center" paddingHorizontal="$5" paddingBottom="$8">
+        <VStack
+          testID={FOCUS_STAGE_PART.FOOT}
+          alignItems="center"
+          paddingHorizontal="$5"
+          paddingBottom="$8"
+          {...FOCUS_COLUMN}>
           <FocusCount stage={stage} digitTestID={SUBHA_FOCUS_PART.DIGIT_SIZER} />
           <VStack marginTop="$7">
             {/* Keyed: a new dhikr starts on a fresh string. */}

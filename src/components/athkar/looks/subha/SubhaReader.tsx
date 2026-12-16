@@ -3,15 +3,17 @@ import { useTranslation } from "react-i18next";
 
 import AthkarTextDisplay from "@/components/athkar/AthkarTextDisplay";
 import { SubhaKnots } from "@/components/athkar/looks/subha/SubhaKnots";
-import { SubhaStack } from "@/components/athkar/looks/subha/SubhaSlab";
+import { InSlab, SubhaStack } from "@/components/athkar/looks/subha/SubhaSlab";
 import { SubhaString } from "@/components/athkar/looks/subha/SubhaString";
 import { SubhaTens } from "@/components/athkar/looks/subha/SubhaTens";
 import type { AthkarLookProps } from "@/components/athkar/looks/types";
+import { ReaderColumn } from "@/components/athkar/session/ReaderColumn";
 import { ReaderCount } from "@/components/athkar/session/ReaderCount";
 import { ReaderFoot } from "@/components/athkar/session/ReaderFoot";
 import { ReaderPage } from "@/components/athkar/session/ReaderPage";
 import { ReaderTap } from "@/components/athkar/session/ReaderTap";
 import { SessionFigures } from "@/components/athkar/session/SessionFigures";
+import { Box } from "@/components/ui/box";
 import { EdgeFadeScrollView } from "@/components/ui/edge-fade-scroll";
 import { SpokenStatus } from "@/components/ui/live-region";
 import { Pressable } from "@/components/ui/pressable";
@@ -55,18 +57,20 @@ export const SubhaReader = ({
   return (
     <ReaderPage shows={current.textId} onView={onView} onContent={onContent}>
       <VStack>
-        <Pressable
-          testID={SUBHA_READER_PART.POSITION}
-          minHeight="$target"
-          justifyContent="center"
-          gap="$1"
-          paddingHorizontal="$5"
-          accessibilityLabel={reader.placeLine}
-          accessibilityHint={t("a11y.athkar.sessionListHint")}
-          onPress={onOpenList}>
-          <SubhaKnots marks={session.marks} />
-          <SessionFigures figures={reader.figures} textAlign="center" pointerEvents="none" />
-        </Pressable>
+        <ReaderColumn>
+          <Pressable
+            testID={SUBHA_READER_PART.POSITION}
+            minHeight="$target"
+            justifyContent="center"
+            gap="$1"
+            paddingHorizontal="$5"
+            accessibilityLabel={reader.placeLine}
+            accessibilityHint={t("a11y.athkar.sessionListHint")}
+            onPress={onOpenList}>
+            <SubhaKnots marks={session.marks} />
+            <SessionFigures figures={reader.figures} textAlign="center" pointerEvents="none" />
+          </Pressable>
+        </ReaderColumn>
 
         <SubhaStack itemId={current.item.id} waiting={waiting} reduceMotion={reduceMotion}>
           <ReaderTap
@@ -87,7 +91,16 @@ export const SubhaReader = ({
               showsVerticalScrollIndicator={false}
               nestedScrollEnabled
               onLayout={onText}>
-              <AthkarTextDisplay text={current.text} size="headline" fontWeight="500" color="$fg" />
+              <InSlab>
+                <Box paddingHorizontal="$1">
+                  <AthkarTextDisplay
+                    text={current.text}
+                    size="headline"
+                    fontWeight="500"
+                    color="$fg"
+                  />
+                </Box>
+              </InSlab>
             </EdgeFadeScrollView>
             <VStack pointerEvents="none">
               {/* Keyed: a new dhikr starts on a fresh string. */}
@@ -101,18 +114,22 @@ export const SubhaReader = ({
               <SubhaTens count={reader.count} target={reader.target} reduceMotion={reduceMotion} />
             </VStack>
           </ReaderTap>
-          <VStack marginTop="$2">
-            <ReaderCount reader={reader} session={session} />
-          </VStack>
+          <InSlab>
+            <VStack marginTop="$2">
+              <ReaderCount reader={reader} session={session} />
+            </VStack>
+          </InSlab>
         </SubhaStack>
 
         {trying ? null : (
-          <ReaderFoot
-            session={session}
-            onOpenFocus={onOpenFocus}
-            onStartAudio={onStartAudio}
-            nextTestID={SUBHA_READER_PART.NEXT}
-          />
+          <ReaderColumn>
+            <ReaderFoot
+              session={session}
+              onOpenFocus={onOpenFocus}
+              onStartAudio={onStartAudio}
+              nextTestID={SUBHA_READER_PART.NEXT}
+            />
+          </ReaderColumn>
         )}
 
         <SpokenStatus message={reader.said} />
@@ -128,6 +145,5 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     minHeight: SUBHA_SLAB.TEXT_MIN_HEIGHT,
     justifyContent: "center",
-    paddingHorizontal: 4,
   },
 });

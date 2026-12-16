@@ -73,7 +73,8 @@ import { SKY_PART, SkyBackground } from "@/components/ui/sky-background";
 import { ATHKAR_TYPE } from "@/constants/Athkar";
 import { ATHKAR_LOOK, type AthkarLookId } from "@/constants/AthkarLook";
 import { ATHKAR_FOCUS_HREF } from "@/constants/AthkarSession";
-import { AppLocale } from "@/enums/app";
+import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
+import { AppDirection, AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
 import { AthkarDB } from "@/services/athkar-db";
@@ -81,6 +82,8 @@ import { useAthkarStore } from "@/stores/athkar";
 import { useAthkarAudioStore } from "@/stores/athkar-audio";
 import { TEST_LOOK_ID, TEST_LOOK_PART } from "@/test-helpers/athkarLooks";
 import { renderWithTheme } from "@/test-helpers/theme";
+import { WINDOW_ROWS, cappedSpan } from "@/test-helpers/window";
+import { YOGA_ERRATA, layOutHost } from "@/test-helpers/yogaPlacement";
 import type { Athkar } from "@/types/athkar";
 import { PLAYER_STATE } from "@/types/athkar-audio";
 import { getTodayInt } from "@/utils/athkar";
@@ -273,6 +276,24 @@ describe("AthkarSessionScreen", () => {
     expect(screen.getByTestId(SESSION_READER_PART.LOADING)).toBeOnTheScreen();
     expect(ring()).toBeNull();
   });
+
+  it.each(WINDOW_ROWS)(
+    "$name $orientation ($width x $height): the skeleton keeps the reader's column",
+    async (window) => {
+      mockInitialize.mockImplementation(() => new Promise(() => {}));
+      seed({ loaded: false });
+      await renderWithTheme(<AthkarSessionScreen />);
+      const layout = await layOutHost(screen.container, {
+        width: window.width,
+        direction: AppDirection.LTR,
+        errata: YOGA_ERRATA.REACT_NATIVE,
+      });
+
+      expect(layout.span(screen.getByTestId(SESSION_READER_PART.LOADING))).toEqual(
+        cappedSpan(window, EXPANDED_WIDTH.COLUMN - 2 * 16, 16)
+      );
+    }
+  );
 
   it("opens the list from the place, and a row opens its dhikr", async () => {
     await renderWithTheme(<AthkarSessionScreen />);

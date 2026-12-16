@@ -6,6 +6,7 @@ import type { AthkarFocusProps } from "@/components/athkar/looks/types";
 import { FocusGestureMarks, FocusSideMarks } from "@/components/athkar/session/FocusHint";
 import {
   FOCUS_COLUMN,
+  FOCUS_STAGE_PART,
   FocusPager,
   FocusPlace,
   FocusSurface,
@@ -47,7 +48,12 @@ export const ClassicFocus = ({ period, close, audio, ...rules }: AthkarFocusProp
 
         <FocusPager stage={stage} />
 
-        <VStack alignItems="center" paddingHorizontal="$5" paddingBottom="$8">
+        <VStack
+          testID={FOCUS_STAGE_PART.FOOT}
+          alignItems="center"
+          paddingHorizontal="$5"
+          paddingBottom="$8"
+          {...FOCUS_COLUMN}>
           <FocusOrbit
             count={count}
             target={target}

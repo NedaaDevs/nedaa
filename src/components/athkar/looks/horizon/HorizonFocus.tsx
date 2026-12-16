@@ -15,6 +15,7 @@ import { FocusCount } from "@/components/athkar/session/FocusCount";
 import { FocusGestureMarks, FocusSideMarks } from "@/components/athkar/session/FocusHint";
 import {
   FOCUS_COLUMN,
+  FOCUS_STAGE_PART,
   FocusPager,
   FocusPlace,
   FocusSurface,
@@ -126,7 +127,12 @@ export const HorizonFocus = ({ period, close, audio, ...rules }: AthkarFocusProp
 
         <FocusPager stage={stage} />
 
-        <VStack alignItems="center" paddingHorizontal="$5" paddingBottom="$8">
+        <VStack
+          testID={FOCUS_STAGE_PART.FOOT}
+          alignItems="center"
+          paddingHorizontal="$5"
+          paddingBottom="$8"
+          {...FOCUS_COLUMN}>
           <FocusCount stage={stage} digitTestID={HORIZON_FOCUS_PART.DIGIT_SIZER} />
           <Box minHeight="$6" marginTop="$3" justifyContent="center">
             {stage.statusLine !== null ? (

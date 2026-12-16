@@ -6,6 +6,7 @@ import Animated, { Easing, FadeIn } from "react-native-reanimated";
 
 import { LookPreview } from "@/components/athkar/looks/LookPreview";
 import { ATHKAR_LOOKS } from "@/components/athkar/looks/registry";
+import { ReaderColumn } from "@/components/athkar/session/ReaderColumn";
 import { SessionDone } from "@/components/athkar/session/SessionDone";
 import { SessionListSheet } from "@/components/athkar/session/SessionListSheet";
 import { Box } from "@/components/ui/box";
@@ -112,15 +113,17 @@ export const SessionReader = ({
     if (status === SESSION_STATUS.DONE && trying) return <LookPreview look={trying} />;
     if (status === SESSION_STATUS.DONE) {
       return (
-        <SessionDone
-          message={doneMessage}
-          announce={wasReady}
-          front={front}
-          onSeeAll={() => setListOpen(true)}
-          onUndo={wasReady ? session.undoLast : null}
-          next={doneNext}
-          streak={doneStreak}
-        />
+        <ReaderColumn>
+          <SessionDone
+            message={doneMessage}
+            announce={wasReady}
+            front={front}
+            onSeeAll={() => setListOpen(true)}
+            onUndo={wasReady ? session.undoLast : null}
+            next={doneNext}
+            streak={doneStreak}
+          />
+        </ReaderColumn>
       );
     }
     if (status === SESSION_STATUS.READY) {
@@ -139,16 +142,20 @@ export const SessionReader = ({
     }
     if (load?.settled) {
       return (
-        <Box paddingTop="$3">
+        <ReaderColumn paddingTop="$3">
           <StatePanel
             title={t("athkar.session.loadError.title")}
             body={t("athkar.session.loadError.body")}
             action={load.retry && { label: t("common.retry"), onPress: load.retry }}
           />
-        </Box>
+        </ReaderColumn>
       );
     }
-    return <Loading label={t("athkar.loading.initializing")} />;
+    return (
+      <ReaderColumn flex={1}>
+        <Loading label={t("athkar.loading.initializing")} />
+      </ReaderColumn>
+    );
   };
 
   return (
