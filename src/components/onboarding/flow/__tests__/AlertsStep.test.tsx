@@ -6,15 +6,21 @@ import { act, screen, userEvent, waitFor } from "@testing-library/react-native";
 import { getPermissionsAsync, PermissionStatus } from "expo-notifications";
 
 import { AlertsStep } from "@/components/onboarding/flow/steps/NotificationsStep";
+import { APP_STATE } from "@/constants/AppState";
+import { NOTIFICATION_TYPE } from "@/constants/Notification";
 import { ONBOARDING_PART } from "@/constants/Onboarding";
+import { PRAYER_ID } from "@/constants/Prayer";
+import { DEFAULT_ATHAN_SOUND, SILENT_SOUND, SOUND_ASSETS } from "@/constants/sounds";
 import { AppLocale, PlatformType } from "@/enums/app";
 import i18n from "@/localization/i18n";
+import { useCustomSoundsStore } from "@/stores/customSounds";
 import { useNotificationStore } from "@/stores/notification";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { controlProblems } from "@/test-helpers/controls";
 import { lastPrimary, stepProps } from "@/test-helpers/onboardingStepProps";
 import { RIYADH_DAY, riyadhAt } from "@/test-helpers/prayerDay";
 import { renderWithTheme } from "@/test-helpers/theme";
+import type { CustomSound } from "@/types/customSound";
 import { checkPermissions, requestNotificationPermission } from "@/utils/notifications";
 import { soundPreviewManager } from "@/utils/sound";
 
@@ -46,6 +52,11 @@ jest.mock("@/services/audio/previewPlayer", () => ({
   addPreviewListener: () => () => {},
 }));
 
+const SOUND = {
+  MEDINA: "medinaAthan",
+  TAKBIR: "takbir",
+  YASSER: "yasserAldosari",
+} as const satisfies Record<string, keyof typeof SOUND_ASSETS>;
 const t = i18n.t.bind(i18n);
 const user = userEvent.setup();
 const mockRequest = jest.mocked(requestNotificationPermission);
@@ -61,6 +72,12 @@ const phoneSays = (status: PermissionStatus, canAskAgain = status !== Permission
     expires: "never",
   } as Answer);
 };
+/** Unasked until the request, which the phone then will not repeat. */
+const refusesForGood = () =>
+  mockRequest.mockImplementation(async () => {
+    phoneSays(PermissionStatus.DENIED);
+    return { status: PermissionStatus.DENIED };
+  });
 const reschedule = jest.fn(() => Promise.resolve());
 
 const hear = () => screen.queryByRole("button", { name: t("onboarding.notifications.hearAthan") });
@@ -93,7 +110,8 @@ beforeEach(async () => {
     appStateListeners.push(listener as (state: AppStateStatus) => void);
     return { remove: () => {} } as ReturnType<typeof AppState.addEventListener>;
   });
-  AppState.currentState = "active";
+  AppState.currentState = APP_STATE.ACTIVE;
+  useCustomSoundsStore.setState({ customSounds: [] });
   useNotificationStore.setState({
     ...useNotificationStore.getInitialState(),
     requestReschedule: reschedule,
@@ -151,16 +169,16 @@ describe("the athan sound", () => {
   it("writes the choice for every prayer, and books it", async () => {
     await renderWithTheme(<AlertsStep {...stepProps()} />);
 
-    await chooseSound("medinaAthan");
+    await chooseSound(SOUND.MEDINA);
 
-    expect(useNotificationStore.getState().settings.defaults.prayer.sound).toBe("medinaAthan");
+    expect(useNotificationStore.getState().settings.defaults.prayer.sound).toBe(SOUND.MEDINA);
     expect(reschedule).toHaveBeenCalledTimes(1);
   });
 
   it.each([
-    ["takbir", "onboarding.alerts.bodyShort"],
-    ["silent", "onboarding.alerts.bodySilent"],
-    ["yasserAldosari", "onboarding.alerts.body"],
+    [SOUND.TAKBIR, "onboarding.alerts.bodyShort"],
+    [SILENT_SOUND, "onboarding.alerts.bodySilent"],
+    [SOUND.YASSER, "onboarding.alerts.body"],
   ])("fits the line to %s", async (sound, line) => {
     await renderWithTheme(<AlertsStep {...stepProps()} />);
 
@@ -175,15 +193,64 @@ describe("the athan sound", () => {
       t("a11y.prayerDetail.soundPicker.preview", { name: t(`notification.sound.${sound}`) });
     expect(hear()).toBeOnTheScreen();
     // One control plays the athan, not two.
-    expect(screen.queryByRole("button", { name: previewName("makkahAthan1") })).toBeNull();
+    expect(screen.queryByRole("button", { name: previewName(DEFAULT_ATHAN_SOUND) })).toBeNull();
 
-    await chooseSound("takbir");
+    await chooseSound(SOUND.TAKBIR);
     expect(hear()).toBeNull();
-    expect(screen.getByRole("button", { name: previewName("takbir") })).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: previewName(SOUND.TAKBIR) })).toBeOnTheScreen();
 
-    await chooseSound("silent");
+    await chooseSound(SILENT_SOUND);
     expect(hear()).toBeNull();
-    expect(screen.queryByRole("button", { name: previewName("silent") })).toBeNull();
+    expect(screen.queryByRole("button", { name: previewName(SILENT_SOUND) })).toBeNull();
+  });
+});
+
+describe("a sound the step cannot name", () => {
+  const preview = (name: string) => t("a11y.prayerDetail.soundPicker.preview", { name });
+
+  it("offers no sound choice when a prayer has its own, and keeps it", async () => {
+    const overrides = { [PRAYER_ID.FAJR]: { prayer: { sound: SOUND.TAKBIR } } };
+    useNotificationStore.setState({
+      settings: { ...useNotificationStore.getState().settings, overrides },
+    });
+    const props = stepProps();
+    await renderWithTheme(<AlertsStep {...props} />);
+
+    expect(screen.getByText(t("onboarding.alerts.bodyShort"))).toBeOnTheScreen();
+    expect(hear()).toBeNull();
+    expect(screen.queryByText(t("onboarding.alerts.sound"))).toBeNull();
+    expect(lastPrimary(props.setPrimary)?.label).toBe(t("onboarding.alerts.turnOn"));
+    expect(useNotificationStore.getState().settings.overrides).toEqual(overrides);
+  });
+
+  it("does not call a file the person added the athan", async () => {
+    const id = "custom_mine";
+    const settings = useNotificationStore.getState().settings;
+    useNotificationStore.setState({
+      settings: {
+        ...settings,
+        defaults: { ...settings.defaults, prayer: { ...settings.defaults.prayer, sound: id } },
+      },
+    });
+    useCustomSoundsStore.setState({
+      customSounds: [
+        {
+          id,
+          name: "My file",
+          contentUri: "content://mine",
+          availableFor: [NOTIFICATION_TYPE.PRAYER],
+          fileName: "mine.mp3",
+          fileSize: 1,
+          fileIdentifier: "mine",
+          dateAdded: "2026-01-01",
+        } as CustomSound,
+      ],
+    });
+    await renderWithTheme(<AlertsStep {...stepProps()} />);
+
+    expect(screen.getByText(t("onboarding.alerts.bodyShort"))).toBeOnTheScreen();
+    expect(hear()).toBeNull();
+    expect(screen.getByRole("button", { name: preview("My file") })).toBeOnTheScreen();
   });
 });
 
@@ -235,7 +302,7 @@ describe("the preview", () => {
   it("stops when the app goes to the background", async () => {
     await playing();
 
-    await changeAppState("background");
+    await changeAppState(APP_STATE.BACKGROUND);
 
     await waitFor(() => expect(mockStop).toHaveBeenCalled());
     expect(hear()).toBeOnTheScreen();
@@ -265,6 +332,7 @@ describe("the phone's answer", () => {
   });
 
   it("says what to do after a no, with the sound still choosable", async () => {
+    refusesForGood();
     const props = stepProps();
     await renderWithTheme(<AlertsStep {...props} />);
 
@@ -293,8 +361,8 @@ describe("the phone's answer", () => {
     await screen.findByTestId(ONBOARDING_PART.NOTIFICATIONS_DENIED);
 
     phoneSays(PermissionStatus.GRANTED);
-    await changeAppState("background");
-    await changeAppState("active");
+    await changeAppState(APP_STATE.BACKGROUND);
+    await changeAppState(APP_STATE.ACTIVE);
 
     await waitFor(() =>
       expect(screen.queryByTestId(ONBOARDING_PART.NOTIFICATIONS_DENIED)).toBeNull()
@@ -310,14 +378,34 @@ describe("the phone's answer", () => {
     expect(screen.queryByTestId(ONBOARDING_PART.NOTIFICATIONS_DENIED)).toBeNull();
   });
 
-  it("keeps a refusal given here when the phone's question hands the app back", async () => {
-    phoneSays(PermissionStatus.DENIED, true);
+  it("offers to ask again after one no the phone will let it repeat", async () => {
+    phoneSays(PermissionStatus.UNDETERMINED);
+    mockRequest.mockImplementation(async () => {
+      phoneSays(PermissionStatus.DENIED, true);
+      return { status: PermissionStatus.DENIED };
+    });
     const props = stepProps();
     await renderWithTheme(<AlertsStep {...props} />);
     await act(async () => lastPrimary(props.setPrimary)?.onPress());
 
-    await changeAppState("background");
-    await changeAppState("active");
+    expect(screen.queryByTestId(ONBOARDING_PART.NOTIFICATIONS_DENIED)).toBeNull();
+    expect(lastPrimary(props.setPrimary)?.label).toBe(t("onboarding.alerts.turnOn"));
+
+    await changeAppState(APP_STATE.BACKGROUND);
+    await changeAppState(APP_STATE.ACTIVE);
+
+    expect(screen.queryByTestId(ONBOARDING_PART.NOTIFICATIONS_DENIED)).toBeNull();
+    expect(lastPrimary(props.setPrimary)?.label).toBe(t("onboarding.alerts.turnOn"));
+  });
+
+  it("keeps a refusal for good when the phone's question hands the app back", async () => {
+    refusesForGood();
+    const props = stepProps();
+    await renderWithTheme(<AlertsStep {...props} />);
+    await act(async () => lastPrimary(props.setPrimary)?.onPress());
+
+    await changeAppState(APP_STATE.BACKGROUND);
+    await changeAppState(APP_STATE.ACTIVE);
 
     expect(screen.getByTestId(ONBOARDING_PART.NOTIFICATIONS_DENIED)).toBeOnTheScreen();
     expect(lastPrimary(props.setPrimary)).toBeNull();
@@ -327,6 +415,7 @@ describe("the phone's answer", () => {
     const before = Platform.OS;
     Platform.OS = PlatformType.IOS;
     jest.mocked(AccessibilityInfo.announceForAccessibility).mockClear();
+    refusesForGood();
     const props = stepProps();
     await renderWithTheme(<AlertsStep {...props} />);
 

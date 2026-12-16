@@ -673,6 +673,18 @@ const ONE_RENDERER: readonly Rule[] = [
       text: 't("onboarding.times.title", { city })',
     },
   },
+  // Onboarding's alerts and what-is-new pages sample Today's cards.
+  {
+    concept: "a sample of Today's cards on onboarding",
+    shows: /\bPRAYER_ICONS\[|"onboarding\.(alerts\.turnOn|upgrade\.alertsTitle)"/,
+    within: /^components\/onboarding\//,
+    drawsWith: /<PrayerGrid\b/,
+    home: "components/today/PrayerGrid.tsx",
+    fails: {
+      path: "components/onboarding/flow/Fixture.tsx",
+      text: "<Icon as={PRAYER_ICONS[card.id]} />",
+    },
+  },
   {
     concept: "a prayer's name and time in a row of times",
     shows:

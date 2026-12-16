@@ -1,3 +1,4 @@
+import { Bell } from "lucide-react-native";
 import { Component } from "react";
 import { act, screen, userEvent, within } from "@testing-library/react-native";
 
@@ -111,6 +112,26 @@ describe("PrayerGrid", () => {
     expect(card.props.accessibilityRole).toBeUndefined();
     expect(card.props.accessibilityState?.selected).toBeUndefined();
     expect(card.props.onPress).toBeUndefined();
+  });
+
+  it.each([
+    ["on the leading card", true, 1],
+    ["nowhere when that athan is off", false, 0],
+  ])("puts a sample's mark %s, unspoken", async (_, athan, drawn) => {
+    jest.useFakeTimers({ now: new Date("2026-09-23T14:02:00.000Z") });
+    usePrayerTimesStore.setState({ todayTimings: day("2026-09-23") });
+    useNotificationStore.setState({
+      settings: {
+        ...NOTIFICATION_SETTINGS,
+        overrides: { [PRAYER_ID.ASR]: { prayer: { enabled: athan } } },
+      },
+    });
+    await renderWithTheme(<PrayerGrid withPrevious mark={Bell} />);
+
+    expect(screen.queryAllByTestId(PRAYER_GRID_PART.MARK)).toHaveLength(0);
+    expect(
+      screen.queryAllByTestId(PRAYER_GRID_PART.MARK, { includeHiddenElements: true })
+    ).toHaveLength(drawn);
   });
 
   // Checked by the type checker: a ring with no press has no state to read.

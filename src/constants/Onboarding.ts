@@ -149,7 +149,8 @@ export const ONBOARDING_PART = {
   LOADING_SPINNER: "onboarding-loading-spinner",
 } as const;
 
-/** What the frame draws around a step: the sky alone, or the bars as well. */
+/** What the frame draws around a step: the sky alone; the brand and the way on;
+ * or those with Skip and the progress track. */
 export const FRAME_MODE = { BARE: "bare", BRAND: "brand", CHROME: "chrome" } as const;
 export type FrameMode = (typeof FRAME_MODE)[keyof typeof FRAME_MODE];
 

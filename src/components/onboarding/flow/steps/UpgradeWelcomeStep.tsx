@@ -1,7 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { Bell, Pointer, ShieldCheck, Sparkles, Sunrise } from "lucide-react-native";
 
-import { SamplePrayerCards } from "@/components/onboarding/flow/SamplePrayerCards";
 import { StepBody } from "@/components/onboarding/flow/StepBody";
 import { StepHeading } from "@/components/onboarding/flow/StepHeading";
 import type { StepProps } from "@/components/onboarding/flow/types";
@@ -9,6 +8,7 @@ import { WelcomeLayout } from "@/components/onboarding/flow/WelcomeLayout";
 import { Button } from "@/components/ui/button";
 import { ListGroup } from "@/components/ui/list-group";
 import { LIST_ROW_VARIANT, ListRow } from "@/components/ui/list-row";
+import { PrayerGrid } from "@/components/today/PrayerGrid";
 import { SkyOccluder } from "@/components/ui/sky-background";
 import { VStack } from "@/components/ui/vstack";
 import { UPGRADE_PATH_STATE } from "@/constants/UpgradePath";
@@ -96,7 +96,9 @@ export const WhatsNewStep = ({ headingRef, onHeadingLayout, progress }: StepProp
         progress={progress}
         title={t("onboarding.upgrade.title")}
       />
-      <SamplePrayerCards count={2} mark={Pointer} />
+      <SkyOccluder>
+        <PrayerGrid withPrevious mark={Pointer} />
+      </SkyOccluder>
       <SkyOccluder>
         <VStack gap="$1">
           {NEWS.map((news) => (
