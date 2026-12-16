@@ -1,5 +1,10 @@
 import { AUDIO_NORMAL_RATE } from "@/constants/AudioEngine";
-import { READ_ALONG_HOLD, READ_ALONG_STEP, type ReadAlongHold } from "@/enums/readAlong";
+import {
+  READ_ALONG_CROSSED,
+  READ_ALONG_HOLD,
+  READ_ALONG_STEP,
+  type ReadAlongHold,
+} from "@/enums/readAlong";
 import { quranAudioTimings } from "@/services/quran-audio/quranAudioTimings";
 import { QURAN_PLAYER_STATE, type QuranPlayerState } from "@/types/quran-audio";
 
@@ -23,6 +28,10 @@ export const FIRST_WORD_LEAD_IN_MS = 450;
 // A word-index drop this close to the track start is a repeat replay; a later
 // drop is interpolation jitter.
 export const REPLAY_WINDOW_MS = 2000;
+
+// A walked word stays lit this long, a few frames, so the page draws it before
+// the next one.
+export const CROSSED_WORD_MS = 50;
 
 // A progress anchor this far below the best one is a seek or loop, not a late
 // event: no bridge delay is seconds long.
@@ -61,16 +70,36 @@ export type ReadAlongWords = {
   has: (word: number) => boolean;
 };
 
-type TrackOf = { recitationId: string; surah: number; ayah: number; startedAt: number };
+/** When a look happens, and whether the audio runs. */
+export type ReadAlongLook = { now: number; playing: boolean };
+
+type TrackOf = {
+  recitationId: string;
+  surah: number;
+  ayah: number;
+  startedAt: number;
+} & (
+  | { crossed: typeof READ_ALONG_CROSSED.SKIP }
+  // fromStart: the ayah sounded from its first word, so the walk starts there.
+  | { crossed: typeof READ_ALONG_CROSSED.WALK; fromStart: boolean }
+);
 
 // One ayah's word tracking: report + clock → audio position → word to light.
 // Create one per ayah, when it starts playing.
-export const createReadAlongTrack = ({ recitationId, surah, ayah, startedAt }: TrackOf) => {
+export const createReadAlongTrack = (of: TrackOf) => {
+  const { recitationId, surah, ayah, startedAt } = of;
+  const walks = of.crossed === READ_ALONG_CROSSED.WALK;
   // The best progress anchor: position − rate × receipt time. A late event pairs
   // a stale position with a fresh stamp, so the highest anchor is the least late.
   let bestAnchor = -Infinity;
   let anchorRate = AUDIO_NORMAL_RATE;
   let lastWord = -1;
+  // A walk lights every word the audio crossed, from the ayah's start or once
+  // a word has lit; until then the word at the position lights directly.
+  let walking = of.crossed === READ_ALONG_CROSSED.WALK && of.fromStart;
+  // The clock when the walk lit the word it holds; null once the walk is level.
+  let steppedAt: number | null = null;
+  let lookedAt = 0;
 
   // The audio position in ms, led by HIGHLIGHT_LEAD_MS. A report from before
   // this ayah started belongs to the previous track and reads as 0.
@@ -98,9 +127,23 @@ export const createReadAlongTrack = ({ recitationId, surah, ayah, startedAt }: T
     return pos + HIGHLIGHT_LEAD_MS * progress.positionRate;
   };
 
+  // The first word after the lit one that the audio crossed before `due` and
+  // the caller can light.
+  const crossedBefore = (due: number, pos: number, words: ReadAlongWords): number | null => {
+    const after = (word: number) =>
+      quranAudioTimings.startedWordAfter(recitationId, surah, ayah, word, pos);
+    let next = after(lastWord);
+    while (next != null && next < due && (next > words.last || !words.has(next))) {
+      next = after(next);
+    }
+    return next != null && next < due ? next : null;
+  };
+
   // The word to light at `pos`. Held words: before word 1, word 1 in its
-  // lead-in, a backward jump past the replay window, the timings' tail.
-  const wordAt = (pos: number, words: ReadAlongWords): ReadAlongResult => {
+  // lead-in, a backward jump past the replay window, the timings' tail, a
+  // walked word's frames. While the audio stops, the walk lights the due word.
+  const wordAt = (pos: number, words: ReadAlongWords, look: ReadAlongLook): ReadAlongResult => {
+    lookedAt = look.now;
     if (quranAudioTimings.ayahWordCount(recitationId, surah, ayah) === 0) {
       return {
         step: quranAudioTimings.isLoaded(recitationId)
@@ -117,34 +160,55 @@ export const createReadAlongTrack = ({ recitationId, surah, ayah, startedAt }: T
       timed: word,
       restarted,
     });
+    if (look.playing && steppedAt != null && look.now - steppedAt < CROSSED_WORD_MS) {
+      return hold(READ_ALONG_HOLD.WALK_STEP);
+    }
+    steppedAt = null;
     if (word == null) return hold(READ_ALONG_HOLD.BEFORE_FIRST);
     if (word === 1 && lastWord === -1 && pos < FIRST_WORD_LEAD_IN_MS) {
       return hold(READ_ALONG_HOLD.LEAD_IN);
     }
     let restarted = false;
     if (word < lastWord) {
-      if (pos >= REPLAY_WINDOW_MS) return hold(READ_ALONG_HOLD.JITTER);
+      // A stopped position is the last report, which can trail the lit word.
+      if (pos >= REPLAY_WINDOW_MS || (walks && !look.playing)) {
+        return hold(READ_ALONG_HOLD.JITTER);
+      }
       lastWord = -1;
       restarted = true;
+    }
+    const crossed = walking && look.playing ? crossedBefore(word, pos, words) : null;
+    if (crossed != null) {
+      lastWord = crossed;
+      steppedAt = look.now;
+      return { step: READ_ALONG_STEP.WORD, word: crossed, restarted };
     }
     if (word > words.last) return hold(READ_ALONG_HOLD.TAIL, restarted);
     if (!words.has(word)) return hold(READ_ALONG_HOLD.NO_WORD, restarted);
     if (word === lastWord) return hold(READ_ALONG_HOLD.SAME, restarted);
     lastWord = word;
+    walking = walks;
     return { step: READ_ALONG_STEP.WORD, word, restarted };
   };
 
-  // Clock ms until the next word starts after `pos`; audio ms pass `rate`
-  // times as fast as the clock's.
+  // Clock ms from the last look until the walked word's frames pass, the next
+  // word starts after `pos`, or, in a walk, word 1's lead-in ends; audio ms
+  // pass `rate` times as fast as the clock's.
   const wakeAfter = (pos: number, rate: number): number => {
-    const next = quranAudioTimings.nextWordStartAfter(recitationId, surah, ayah, pos);
+    if (steppedAt != null) return Math.max(steppedAt + CROSSED_WORD_MS - lookedAt, MIN_WAKE_MS);
+    let next = quranAudioTimings.nextWordStartAfter(recitationId, surah, ayah, pos);
     if (next == null) return FALLBACK_TICK_MS;
+    if (walks && lastWord === -1 && pos < FIRST_WORD_LEAD_IN_MS) {
+      next = Math.min(next, FIRST_WORD_LEAD_IN_MS);
+    }
     return Math.min(Math.max((next - pos) / rate + BOUNDARY_SLACK_MS, MIN_WAKE_MS), MAX_WAKE_MS);
   };
 
-  // The next word lights even if it is the one lit now.
+  // The next word lights even if it is the one lit now, without walking to it.
   const forget = () => {
     lastWord = -1;
+    walking = false;
+    steppedAt = null;
   };
 
   return { positionAt, wordAt, wakeAfter, forget };

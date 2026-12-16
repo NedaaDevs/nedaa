@@ -30,6 +30,9 @@ const mockQuranState = {
 jest.mock("@/stores/quran", () => ({
   useQuranStore: (pick: (s: typeof mockQuranState) => unknown) => pick(mockQuranState),
 }));
+jest.mock("@/services/quran-manifest", () => ({
+  QuranManifestService: { fetchManifest: async () => ({ baseUrl: "https://cdn.test" }) },
+}));
 jest.mock("@/services/quran-audio/quranReciterRegistry", () => ({
   quranReciterRegistry: {
     getRecitationById: async () => ({ id: "minshawi-murattal", granularity: "ayah" }),
@@ -42,6 +45,8 @@ jest.mock("@/services/quran-audio/quranAudioTimings", () => ({
     ayahWordCount: jest.fn(() => 4),
     wordAt: jest.fn(() => 2),
     nextWordStartAfter: jest.fn(() => null),
+    // The mocked lookup jumps between words; none counts as crossed.
+    startedWordAfter: jest.fn(() => null),
   },
 }));
 jest.mock("@/services/quran-content-db", () => ({
@@ -65,6 +70,7 @@ import { act, renderHook } from "@testing-library/react-native";
 import { useReadAlongWord } from "@/hooks/useReadAlongWord";
 import { quranAudioTimings } from "@/services/quran-audio/quranAudioTimings";
 import { useQuranAudioStore } from "@/stores/quranAudio";
+import { answerTimingsFetch, timedRecitation } from "@/test-helpers/quranTimings";
 import { QURAN_PLAYER_STATE } from "@/types/quran-audio";
 /* eslint-enable import/first */
 
@@ -308,5 +314,59 @@ describe("useReadAlongWord publishing", () => {
     });
 
     expect(published().at(-1)).toBe(2);
+  });
+});
+
+describe("useReadAlongWord on loaded timings", () => {
+  const { quranAudioTimings: real } = jest.requireActual<
+    typeof import("@/services/quran-audio/quranAudioTimings")
+  >("@/services/quran-audio/quranAudioTimings");
+
+  beforeAll(async () => {
+    answerTimingsFetch({
+      "18:1": [
+        [1, 0, 1000],
+        [2, 1000, 2000],
+        [3, 2000, 3000],
+        [4, 3000, 6000],
+      ],
+    });
+    await real.load(timedRecitation("minshawi-murattal"));
+  });
+  beforeEach(() => {
+    wordAt.mockImplementation(real.wordAt);
+    nextWordStartAfter.mockImplementation(real.nextWordStartAfter);
+    ayahWordCount.mockImplementation(real.ayahWordCount);
+    isLoaded.mockImplementation(real.isLoaded);
+    jest.mocked(quranAudioTimings.startedWordAfter).mockImplementation(real.startedWordAfter);
+  });
+
+  it("goes straight to the word a late report lands in", async () => {
+    await renderHook(() => useReadAlongWord());
+    await settle();
+    await report(0.6, 1);
+    await act(async () => {
+      jest.advanceTimersByTime(100);
+    });
+    // Words 2 and 3 were recited between the two reports.
+    await report(3.5, 1);
+    await act(async () => {
+      jest.advanceTimersByTime(500);
+    });
+
+    expect(published()).toEqual([null, 1, 4]);
+  });
+
+  it("wakes at word 2's start through word 1's lead-in", async () => {
+    await renderHook(() => useReadAlongWord());
+    await settle();
+    await report(0.1, 1);
+    const asked = wordAt.mock.calls.length;
+
+    // The lead-in ends 240 ms of audio after the led position; word 2 starts at 1 s.
+    await act(async () => {
+      jest.advanceTimersByTime(700);
+    });
+    expect(wordAt.mock.calls.length).toBe(asked);
   });
 });

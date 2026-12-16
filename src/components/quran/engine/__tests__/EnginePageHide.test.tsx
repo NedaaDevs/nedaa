@@ -395,7 +395,7 @@ describe("EnginePage following a recitation while hiding", () => {
   const recitation = () =>
     (
       screen.getByTestId("qvp-page-view").props.highlights as { id: string; target: unknown }[]
-    ).find((h) => h.id === ENGINE_BAND.RECITATION);
+    ).find((h) => h.id.startsWith(ENGINE_BAND.RECITATION));
   const recitedAt = (index: number): RecitedWord => ({ ayah: { surah: 3, ayah: 1 }, index });
   const hidingFrom = (word: number) => hideWith({ cursor: { surah: 3, ayah: 1, word } });
 

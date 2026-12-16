@@ -196,11 +196,16 @@ describe("recitationBand for a word", () => {
 
   it("marks each word of the page's ayahs at once", () => {
     const band = markOn(page, { surah: 38, ayah: 43 }, 2);
-    expect(band).toMatchObject({
-      id: ENGINE_BAND.RECITATION,
-      target: "38:43:2",
-      style: { ms: 0 },
-    });
+    expect(band).toMatchObject({ target: "38:43:2", style: { ms: 0 } });
+  });
+
+  it("gives each word a band of its own, so the iOS view draws every word", () => {
+    // The iOS view keeps the page's ink by band ids, so a band moved under one id stays put.
+    const ayah = { surah: 38, ayah: 43 };
+    const ids = [1, 2, 3, 2].map((word) => markOn(page, ayah, word)?.id ?? "");
+    expect(new Set(ids).size).toBe(3);
+    expect(ids[1]).toBe(ids[3]);
+    expect(ids.every((id) => id.startsWith(ENGINE_BAND.RECITATION))).toBe(true);
   });
 
   it("marks the ayah's last word for a timing word past it, on every ayah the page ends", () => {

@@ -123,10 +123,12 @@ class QuranAudioPlayer {
   private readonly channel = audioEngine.channel(AUDIO_OWNER.QURAN, {
     onTrack: (index, cause) => this.onTrack(index, cause),
     onState: (state, cause) => this.onState(state, cause),
-    onProgress: (position, duration, _seeked, rate) => {
+    onProgress: (position, duration, seeked, rate) => {
       // Drop stale progress from a replaced playlist (see reachedPlaying).
       if (!this.reachedPlaying) return;
       if (atTrackEnd(position, duration)) this.trackEnded = true;
+      // A jump before the track sounded is its start, not a seek within it.
+      const seek = seeked && this.trackPeak > 0;
       this.trackPeak = Math.max(this.trackPeak, position);
       // The ended surah stays at its end; a sample well short of it while
       // playing is the surah sounding again, not its own last sample.
@@ -139,7 +141,7 @@ class QuranAudioPlayer {
       this.outsideStep = null;
       if (this.startedAtStart(position)) return;
       log.d("Progress", `pos=${position.toFixed(1)}s dur=${duration.toFixed(1)}s`);
-      this.store.setProgress(position, duration, Date.now(), rate);
+      this.store.setProgress(position, duration, Date.now(), rate, seek);
       playbackTimer.itemLeft(AUDIO_OWNER.QURAN, this.surahLeftMs(position, duration, rate));
     },
     onEvict: () => this.endSession(),
