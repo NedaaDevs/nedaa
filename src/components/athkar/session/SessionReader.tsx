@@ -18,6 +18,7 @@ import { SESSION_STATUS } from "@/constants/AthkarSession";
 import { DURATION_MS, SHEET_CURVE } from "@/constants/Motion";
 import { useAthkarLookId } from "@/hooks/useAthkarLook";
 import type { AthkarSession, SessionLoad } from "@/hooks/useAthkarSession";
+import type { StreakRun } from "@/hooks/useAthkarStreakRun";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 
 /** Test ids for the reader's states. */
@@ -54,6 +55,8 @@ type SessionReaderProps = {
   doneMessage: string;
   /** When the other period starts; absent for a collection. */
   doneNext?: string;
+  /** The run, once the day shown has both sessions; absent for a collection. */
+  doneStreak?: StreakRun;
   /** Absent where the reader opens only on a session already loaded. */
   load?: SessionLoad;
   onOpenFocus: () => void;
@@ -69,6 +72,7 @@ export const SessionReader = ({
   title,
   doneMessage,
   doneNext,
+  doneStreak,
   load,
   onOpenFocus,
   onStartAudio,
@@ -111,9 +115,11 @@ export const SessionReader = ({
         <SessionDone
           message={doneMessage}
           announce={wasReady}
+          front={front}
           onSeeAll={() => setListOpen(true)}
           onUndo={wasReady ? session.undoLast : null}
           next={doneNext}
+          streak={doneStreak}
         />
       );
     }

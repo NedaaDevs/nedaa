@@ -145,6 +145,7 @@ import { FOCUS_AWAKE_TAG, FOCUS_IDLE_MS } from "@/constants/AthkarFocus";
 import { ADVANCE_PAUSE_MS, SESSION_SOURCE, type CollectionSource } from "@/constants/AthkarSession";
 import i18n from "@/localization/i18n";
 import { useAthkarStore } from "@/stores/athkar";
+import { dateIntToString, getTodayInt } from "@/utils/athkar";
 import { collectionSession, useAthkarCollectionSession } from "@/stores/athkarCollectionSession";
 import { useCustomAthkarStore } from "@/stores/custom-athkar";
 import { useMyAthkarStore } from "@/stores/my-athkar";
@@ -332,6 +333,31 @@ describe.each(COLLECTIONS)("$name as a session", ({ source, title, words, unload
     expect(within(done).getByText(t("athkar.session.collectionDone"))).toBeOnTheScreen();
     expect(done).not.toHaveTextContent(CELEBRATION);
   });
+
+  // A streak counts mornings and evenings, so a collection has none to show.
+  test.each([
+    ["reader", () => renderReader(source, title)],
+    ["Focus", () => renderFocus(source)],
+  ])(
+    "a collection finished in the %s shows no streak, with the day credited",
+    async (_view, open) => {
+      const { streak, progressDay } = useAthkarStore.getState();
+      const day = getTodayInt("Asia/Riyadh");
+      useAthkarStore.setState({
+        progressDay: day,
+        streak: { ...streak, currentStreak: 12, lastCompletedDate: dateIntToString(day) },
+      });
+      try {
+        seed(ALL_DONE);
+        await open();
+
+        expect(screen.getByTestId(SESSION_DONE_ID)).toBeOnTheScreen();
+        expect(screen.queryByTestId(SESSION_DONE_PART.STREAK)).toBeNull();
+      } finally {
+        useAthkarStore.setState({ streak, progressDay });
+      }
+    }
+  );
 
   // Only morning and evening have a next period.
   test("a finished collection names no next period", async () => {

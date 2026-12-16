@@ -210,7 +210,7 @@ const sessionOf = (athkarId: string): AthkarSessionType =>
   athkarId.includes(`-${ATHKAR_TYPE.MORNING}`) ? ATHKAR_TYPE.MORNING : ATHKAR_TYPE.EVENING;
 
 /** Whether every item of a session is counted to its target. */
-const sessionFinished = (progress: AthkarProgress[], session: AthkarSessionType) => {
+export const sessionFinished = (progress: AthkarProgress[], session: AthkarSessionType) => {
   const items = progress.filter((p) => sessionOf(p.athkarId) === session);
   return items.length > 0 && items.every((p) => p.completed);
 };
@@ -301,7 +301,12 @@ const loadNewDay = (get: Get, set: Set): Promise<void> | null => {
   dayLoad ??= (async () => {
     advance.cancel();
     set({ advancePending: false });
+    // A finish still queued is credited to the old day, or its run would break.
+    const { currentProgress } = get();
+    if (ATHKAR_SESSIONS.some((s) => sessionFinished(currentProgress, s))) await get().flushCounts();
     await get().initializeTodayData();
+    // A missed day breaks the run; a tap held for the new day does not wait for it.
+    void get().validateDailyStreak();
   })()
     .catch((error: unknown) => {
       log.e("Store", "the new day did not load", asError(error));

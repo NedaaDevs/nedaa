@@ -80,7 +80,7 @@ import {
   ATHKAR_FOCUS_SCREEN_PART,
   AthkarFocusScreen,
 } from "@/components/athkar/session/AthkarFocusScreen";
-import { SESSION_DONE_ID } from "@/components/athkar/session/SessionDone";
+import { SESSION_DONE_ID, SESSION_DONE_PART } from "@/components/athkar/session/SessionDone";
 import { SESSION_LIST_PART } from "@/components/athkar/session/SessionListSheet";
 import { SKY_PART, SkyBackground } from "@/components/ui/sky-background";
 import { ATHKAR_LOOK } from "@/constants/AthkarLook";
@@ -91,6 +91,7 @@ import { AppLocale } from "@/enums/app";
 import { FOCUS_GESTURE_ID } from "@/hooks/useFocusGesture";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
+import { AthkarDB } from "@/services/athkar-db";
 import { useAthkarStore } from "@/stores/athkar";
 import { useAthkarAudioStore } from "@/stores/athkar-audio";
 import { TEST_LOOK_ID, TEST_LOOK_PART } from "@/test-helpers/athkarLooks";
@@ -98,6 +99,7 @@ import { renderWithTheme } from "@/test-helpers/theme";
 import type { Athkar } from "@/types/athkar";
 import { PLAYER_STATE } from "@/types/athkar-audio";
 import { getTodayInt } from "@/utils/athkar";
+import { timestampToDateInt } from "@/utils/date";
 /* eslint-enable import/first */
 
 const ONBOARDING = "audio-onboarding";
@@ -437,6 +439,46 @@ describe("AthkarFocusScreen", () => {
       expect(screen.getByText(mockNextLine)).toBeOnTheScreen();
       expect(screen.getAllByRole("button")).toEqual([close(), seeAll()]);
       expect(screen.queryByText(CELEBRATION, hidden)).toBeNull();
+    });
+
+    describe("the streak", () => {
+      const YESTERDAY = 1;
+      /** The store reads a run whose last credited day is `daysAgo`. */
+      const readRun = async (days: number, daysAgo = 0) => {
+        const now = Date.now() / 1000 - daysAgo * 24 * 60 * 60;
+        jest.mocked(AthkarDB.getStreakData).mockResolvedValueOnce({
+          id: 1,
+          current_streak: days,
+          longest_streak: days,
+          last_streak_date: timestampToDateInt(now, "Asia/Riyadh"),
+          is_paused: 0,
+          tolerance_days: 0,
+          created_at: "",
+          updated_at: "",
+        });
+        await act(() => useAthkarStore.getState().reloadStreakFromDB());
+      };
+      const line = () => screen.queryByTestId(SESSION_DONE_PART.STREAK);
+      /** The line's place, kept unseen until the credit. */
+      const reserved = () =>
+        screen.getByTestId(SESSION_DONE_PART.STREAK, { includeHiddenElements: true });
+      const { streak, todayCompleted } = useAthkarStore.getState();
+      beforeEach(() => {
+        seed({ counts: allDone });
+        useAthkarStore.setState({ todayCompleted: { morning: true, evening: true } });
+      });
+      afterEach(() => useAthkarStore.setState({ streak, todayCompleted }));
+
+      it("appears on the card when the day is credited", async () => {
+        await readRun(11, YESTERDAY);
+        await renderFocus();
+        expect(screen.getByTestId(SESSION_DONE_ID)).toBeOnTheScreen();
+        expect(line()).toBeNull();
+        expect(reserved()).toBeOnTheScreen();
+
+        await readRun(12);
+        expect(line()).toHaveTextContent(t("athkar.streak.run", { count: 12 }));
+      });
     });
 
     it("opens the finished session's list to read, not to move", async () => {

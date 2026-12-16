@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { View, type ViewInstance } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useTranslation } from "react-i18next";
@@ -24,10 +24,12 @@ type Props = {
   alarmId: string;
   alarmType: ScheduledAlarmType;
   onClose: () => void;
+  /** Drawn, and read aloud, after the message and before Close. */
+  children?: ReactNode;
 };
 
 /** After the last task: the alarm has stopped, and when its prayer began. */
-const SolvedPanel = ({ alarmId, alarmType, onClose }: Props) => {
+const SolvedPanel = ({ alarmId, alarmType, onClose, children }: Props) => {
   const { t } = useTranslation();
   const reduceMotion = useReducedMotion();
   const clockTime = useClockTime();
@@ -82,6 +84,7 @@ const SolvedPanel = ({ alarmId, alarmType, onClose }: Props) => {
             ) : null}
           </VStack>
         </HStack>
+        {children}
         <Button size="lg" onPress={onClose} accessibilityLabel={close}>
           <Button.Text size="xl" fontWeight="600">
             {close}

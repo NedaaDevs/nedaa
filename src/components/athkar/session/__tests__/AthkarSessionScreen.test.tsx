@@ -76,6 +76,7 @@ import { ATHKAR_FOCUS_HREF } from "@/constants/AthkarSession";
 import { AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
+import { AthkarDB } from "@/services/athkar-db";
 import { useAthkarStore } from "@/stores/athkar";
 import { useAthkarAudioStore } from "@/stores/athkar-audio";
 import { TEST_LOOK_ID, TEST_LOOK_PART } from "@/test-helpers/athkarLooks";
@@ -83,6 +84,7 @@ import { renderWithTheme } from "@/test-helpers/theme";
 import type { Athkar } from "@/types/athkar";
 import { PLAYER_STATE } from "@/types/athkar-audio";
 import { getTodayInt } from "@/utils/athkar";
+import { timestampToDateInt } from "@/utils/date";
 import { SAMPLE_SESSION } from "@/utils/athkarSampleSession";
 /* eslint-enable import/first */
 
@@ -352,6 +354,46 @@ describe("AthkarSessionScreen", () => {
       await renderWithTheme(<AthkarSessionScreen />);
       expect(screen.queryByTestId(SESSION_DONE_PART.NEXT)).toBeNull();
       mockNextLine = "Next period line";
+    });
+
+    describe("the streak", () => {
+      const YESTERDAY = 1;
+      /** The store reads a run whose last credited day is `daysAgo`. */
+      const readRun = async (days: number, daysAgo = 0) => {
+        const now = Date.now() / 1000 - daysAgo * 24 * 60 * 60;
+        jest.mocked(AthkarDB.getStreakData).mockResolvedValueOnce({
+          id: 1,
+          current_streak: days,
+          longest_streak: days,
+          last_streak_date: timestampToDateInt(now, "Asia/Riyadh"),
+          is_paused: 0,
+          tolerance_days: 0,
+          created_at: "",
+          updated_at: "",
+        });
+        await act(() => useAthkarStore.getState().reloadStreakFromDB());
+      };
+      const line = () => screen.queryByTestId(SESSION_DONE_PART.STREAK);
+      /** The line's place, kept unseen until the credit. */
+      const reserved = () =>
+        screen.getByTestId(SESSION_DONE_PART.STREAK, { includeHiddenElements: true });
+      const { streak, todayCompleted } = useAthkarStore.getState();
+      beforeEach(() => {
+        seed({ counts: allDone });
+        useAthkarStore.setState({ todayCompleted: { morning: true, evening: true } });
+      });
+      afterEach(() => useAthkarStore.setState({ streak, todayCompleted }));
+
+      it("appears on the card when the day is credited", async () => {
+        await readRun(11, YESTERDAY);
+        await renderWithTheme(<AthkarSessionScreen />);
+        expect(screen.getByTestId(SESSION_DONE_ID)).toBeOnTheScreen();
+        expect(line()).toBeNull();
+        expect(reserved()).toBeOnTheScreen();
+
+        await readRun(12);
+        expect(line()).toHaveTextContent(t("athkar.streak.run", { count: 12 }));
+      });
     });
 
     it("opens the list to read again, and a row moves nothing", async () => {

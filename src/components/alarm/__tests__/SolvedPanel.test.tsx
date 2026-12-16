@@ -1,11 +1,14 @@
+import { Text } from "react-native";
 import { screen, userEvent } from "@testing-library/react-native";
 
 import SolvedPanel from "@/components/alarm/challenges/SolvedPanel";
+import { RINGING_PART } from "@/constants/AlarmRinging";
 import { OTHER_TIMING, PRAYER_ID } from "@/constants/Prayer";
 import { ScheduledAlarmType } from "@/enums/alarm";
 import i18n from "@/localization/i18n";
 import { usePreferencesStore } from "@/stores/preferences";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
+import { hostChildrenOf } from "@/test-helpers/text";
 import { renderWithTheme } from "@/test-helpers/theme";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 
@@ -79,6 +82,28 @@ describe("SolvedPanel", () => {
     await setUp(JUMUAH);
 
     expect(screen.queryByText(t("prayerTimes.jumuah"), { exact: false })).toBeNull();
+  });
+
+  it("holds only its message and Close when given nothing more", async () => {
+    await setUp(JUMUAH);
+
+    const parts = hostChildrenOf(screen.getByTestId(RINGING_PART.SOLVED));
+    expect(parts).toHaveLength(2);
+    expect(parts[1]).toBe(screen.getByRole("button", { name: t("common.close") }));
+  });
+
+  it("reads what it is given after its message and before Close", async () => {
+    const GIVEN = "given";
+    await renderWithTheme(
+      <SolvedPanel alarmId={ALARM_ID} alarmType={ScheduledAlarmType.JUMMAH} onClose={jest.fn()}>
+        <Text testID={GIVEN}>{GIVEN}</Text>
+      </SolvedPanel>
+    );
+
+    const parts = hostChildrenOf(screen.getByTestId(RINGING_PART.SOLVED));
+    expect(parts).toHaveLength(3);
+    expect(parts[1]).toBe(screen.getByTestId(GIVEN));
+    expect(parts[2]).toBe(screen.getByRole("button", { name: t("common.close") }));
   });
 
   it("closes at a press", async () => {
