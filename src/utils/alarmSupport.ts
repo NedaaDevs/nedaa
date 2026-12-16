@@ -1,6 +1,7 @@
 import { Platform } from "react-native";
-import { isAlarmKitAvailable } from "expo-alarm";
+import { isAlarmKitAvailable, isNativeModuleAvailable } from "expo-alarm";
 
+import { ALARMKIT_MIN_IOS } from "@/constants/Alarm";
 import { PlatformType } from "@/enums/app";
 
 // Android runs its own alarms; iOS needs AlarmKit, absent below its OS floor.
@@ -20,6 +21,20 @@ export const alarmSupport = (): Promise<boolean> => {
       return available;
     });
   return pending;
+};
+
+/**
+ * Whether this phone's OS and build have alarms at all, with no native call to
+ * wait for. Whether an alarm may ring is a permission, read apart from this.
+ */
+export const phoneSupportsAlarms = (): boolean => {
+  if (Platform.OS === PlatformType.ANDROID) return true;
+  if (!isNativeModuleAvailable()) return false;
+  const [major = 0, minor = 0] = String(Platform.Version).split(".").map(Number);
+  return (
+    major > ALARMKIT_MIN_IOS.major ||
+    (major === ALARMKIT_MIN_IOS.major && minor >= ALARMKIT_MIN_IOS.minor)
+  );
 };
 
 /** The answer already known, or null before the native module answers. */

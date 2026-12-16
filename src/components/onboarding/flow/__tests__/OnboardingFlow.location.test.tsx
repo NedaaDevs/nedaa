@@ -29,7 +29,7 @@ jest.mock("expo-widget", () => ({ reloadPrayerWidgets: jest.fn() }));
 jest.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: () => false }));
 jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
 jest.mock("@/utils/date", () => jest.requireActual("@/test-helpers/hijriDateMock"));
-jest.mock("@/utils/alarmSupport", () => ({ alarmSupport: async () => true }));
+jest.mock("@/utils/alarmSupport", () => ({ phoneSupportsAlarms: () => true }));
 jest.mock("@/services/databases", () => ({ initDatabases: () => Promise.resolve() }));
 jest.mock("@/services/athkar-db", () => ({
   AthkarDB: { initialize: () => new Promise(() => {}) },

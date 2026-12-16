@@ -30,7 +30,7 @@ import { columnFor, upgradeColumnFor } from "@/test-helpers/onboardingColumn";
 import { RIYADH_DAY } from "@/test-helpers/prayerDay";
 import { later, never } from "@/test-helpers/promises";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
-import { alarmSupport } from "@/utils/alarmSupport";
+import { alarmSupport, phoneSupportsAlarms } from "@/utils/alarmSupport";
 import { AppLogger } from "@/utils/appLogger";
 import { checkLocationPermission } from "@/utils/location";
 import { checkPermissions } from "@/utils/notifications";
@@ -44,7 +44,10 @@ jest.mock("expo-notifications", () => ({
   PermissionStatus: { GRANTED: "granted", UNDETERMINED: "undetermined", DENIED: "denied" },
 }));
 jest.mock("@/utils/notifications", () => ({ checkPermissions: jest.fn() }));
-jest.mock("@/utils/alarmSupport", () => ({ alarmSupport: jest.fn() }));
+jest.mock("@/utils/alarmSupport", () => ({
+  alarmSupport: jest.fn(),
+  phoneSupportsAlarms: jest.fn(),
+}));
 jest.mock("@/services/databases", () => ({ initDatabases: jest.fn() }));
 jest.mock("@/services/firstVersion", () => ({ getStartMajor: jest.fn() }));
 jest.mock("@/services/quran-engine/engineSupport", () => ({ canRunEngine: jest.fn() }));
@@ -92,6 +95,7 @@ beforeEach(() => {
   jest.mocked(checkLocationPermission).mockReset().mockResolvedValue(LOCATION_GRANTED);
   jest.mocked(checkPermissions).mockReset().mockResolvedValue(NOTIFICATIONS_GRANTED);
   jest.mocked(alarmSupport).mockReset().mockResolvedValue(true);
+  jest.mocked(phoneSupportsAlarms).mockReset().mockReturnValue(true);
   useLocationStore.setState({
     locationMode: LocationMode.DEVICE,
     manualLocation: null,
@@ -125,7 +129,6 @@ describe("useOnboardingColumn's native reads", () => {
     const inTime = NATIVE_READ_TIMEOUT_MS - 1;
     jest.mocked(checkLocationPermission).mockReturnValue(after(inTime, LOCATION_GRANTED));
     jest.mocked(checkPermissions).mockReturnValue(after(inTime, NOTIFICATIONS_GRANTED));
-    jest.mocked(alarmSupport).mockReturnValue(after(inTime, true));
     const { result } = await renderColumn();
 
     await advance(inTime);
@@ -135,18 +138,17 @@ describe("useOnboardingColumn's native reads", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  // Fail closed: an alarm that cannot be confirmed is never offered.
-  it("offers no alarm step when AlarmKit never answers, once the time passes", async () => {
+  // Stalled, so a column that asks AlarmKit again fails here.
+  it("offers the alarm steps without waiting for AlarmKit to answer", async () => {
     const warn = silencedWarn();
     jest.mocked(alarmSupport).mockReturnValue(never());
     const { result } = await renderColumn();
+    expect(result.current).toEqual(WITH_ALARMS);
 
-    await advance(NATIVE_READ_TIMEOUT_MS - 1);
-    expect(result.current).toBeNull();
-
-    await advance(1);
-    expect(result.current).toEqual(WITHOUT_ALARMS);
-    expect(warn).toHaveBeenCalledTimes(1);
+    await returnToApp();
+    await advance(NATIVE_READ_TIMEOUT_MS);
+    expect(result.current).toEqual(WITH_ALARMS);
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it("counts a location read that never answers as not granted, once the time passes", async () => {
@@ -181,14 +183,13 @@ describe("useOnboardingColumn's native reads", () => {
     const warn = silencedWarn();
     jest.mocked(checkLocationPermission).mockReturnValue(never());
     jest.mocked(checkPermissions).mockReturnValue(never());
-    jest.mocked(alarmSupport).mockReturnValue(never());
     const { result } = await renderColumn();
 
     await advance(NATIVE_READ_TIMEOUT_MS);
     await advance(NATIVE_READ_TIMEOUT_MS * 5);
 
-    expect(result.current).toEqual(storedColumn({ alarmsOffered: false }));
-    expect(warn).toHaveBeenCalledTimes(3);
+    expect(result.current).toEqual(storedColumn({}));
+    expect(warn).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -256,68 +257,6 @@ describe("permission re-reads on a return to the app", () => {
   });
 });
 
-describe("AlarmKit on a return to the app", () => {
-  // The shared source hands every reader the one native answer, however late.
-  it("adds the alarm steps on a return once AlarmKit answers after the first read timed out", async () => {
-    silencedWarn();
-    const late = later<boolean>();
-    jest.mocked(alarmSupport).mockReturnValue(late.promise);
-    const { result } = await renderColumn();
-    await advance(NATIVE_READ_TIMEOUT_MS);
-    expect(result.current).toEqual(WITHOUT_ALARMS);
-
-    late.release(true);
-    await advance(0);
-    expect(result.current).toEqual(WITHOUT_ALARMS);
-
-    await returnToApp();
-    await advance(0);
-
-    expect(alarmSupport).toHaveBeenCalledTimes(2);
-    expect(result.current).toEqual(WITH_ALARMS);
-  });
-
-  it("bounds the read on a return with the same timeout", async () => {
-    const warn = silencedWarn();
-    jest.mocked(alarmSupport).mockReturnValueOnce(never()).mockReturnValue(never());
-    const { result } = await renderColumn();
-    await advance(NATIVE_READ_TIMEOUT_MS);
-
-    await returnToApp();
-    await advance(NATIVE_READ_TIMEOUT_MS);
-
-    expect(alarmSupport).toHaveBeenCalledTimes(2);
-    expect(warn).toHaveBeenCalledTimes(2);
-    expect(result.current).toEqual(WITHOUT_ALARMS);
-  });
-
-  // An alarm step once offered stays: the user may be on it.
-  it("keeps the alarm steps when a later read stalls, fails or says no", async () => {
-    silencedWarn();
-    jest
-      .mocked(alarmSupport)
-      .mockResolvedValueOnce(true)
-      .mockReturnValueOnce(never())
-      .mockRejectedValueOnce(new Error("read failed"))
-      .mockResolvedValueOnce(false);
-    const { result } = await renderColumn();
-    expect(result.current).toEqual(WITH_ALARMS);
-
-    await returnToApp();
-    await advance(NATIVE_READ_TIMEOUT_MS);
-    expect(result.current).toEqual(WITH_ALARMS);
-
-    await returnToApp();
-    await advance(0);
-    expect(result.current).toEqual(WITH_ALARMS);
-
-    await returnToApp();
-    await advance(0);
-    expect(result.current).toEqual(WITH_ALARMS);
-    expect(alarmSupport).toHaveBeenCalledTimes(4);
-  });
-});
-
 describe("the alarm steps", () => {
   it("offers both where alarms can ring at a verified place's times", async () => {
     const { result } = await renderColumn();
@@ -333,7 +272,7 @@ describe("the alarm steps", () => {
   });
 
   it("offers none where alarms cannot ring", async () => {
-    jest.mocked(alarmSupport).mockResolvedValue(false);
+    jest.mocked(phoneSupportsAlarms).mockReturnValue(false);
     const { result } = await renderColumn();
 
     expect(result.current).toEqual(WITHOUT_ALARMS);
@@ -410,43 +349,49 @@ describe("toColumnInput", () => {
     fajrAlarmOn: false,
     fridayAlarmOn: true,
   };
-  const SUPPORTED: DeviceRead = {
+  const DEVICE: DeviceRead = {
     location: false,
     notifications: false,
     notificationsUndetermined: false,
-    alarmsSupported: true,
   };
-  const input = (device: DeviceRead, todayStored: boolean) =>
-    toColumnInput({ session: NEW_SESSION, atStart: AT_START, device, todayStored });
+  const input = (device: DeviceRead, todayStored: boolean, alarmsSupported = true) =>
+    toColumnInput({
+      session: NEW_SESSION,
+      atStart: AT_START,
+      device,
+      todayStored,
+      alarmsSupported,
+    });
 
-  it.each<[string, DeviceRead, boolean, boolean]>([
-    ["supported, today stored", SUPPORTED, true, true],
-    ["supported, no verified day", SUPPORTED, false, false],
-    ["unsupported, today stored", { ...SUPPORTED, alarmsSupported: false }, true, false],
-  ])("offers alarms when %s", (_, device, todayStored, offered) => {
-    expect(input(device, todayStored).alarmsOffered).toBe(offered);
+  it.each<[string, boolean, boolean, boolean]>([
+    ["supported, today stored", true, true, true],
+    ["supported, no verified day", true, false, false],
+    ["unsupported, today stored", false, true, false],
+  ])("offers alarms when %s", (_, supported, todayStored, offered) => {
+    expect(input(DEVICE, todayStored, supported).alarmsOffered).toBe(offered);
   });
 
   it("passes the city stored at the start apart from one picked on the path", () => {
     const picked = toColumnInput({
       session: { ...NEW_SESSION, locationChoice: LOCATION_CHOICE.CITY },
       atStart: { ...AT_START, hasCity: false },
-      device: SUPPORTED,
+      device: DEVICE,
       todayStored: true,
+      alarmsSupported: true,
     });
 
-    expect(input(SUPPORTED, true)).toMatchObject({ hasCity: true, hadCity: true });
+    expect(input(DEVICE, true)).toMatchObject({ hasCity: true, hadCity: true });
     expect(picked).toMatchObject({ hasCity: true, hadCity: false });
   });
 
   it("passes the device's never-asked notifications", () => {
-    const undetermined = input({ ...SUPPORTED, notificationsUndetermined: true }, true);
+    const undetermined = input({ ...DEVICE, notificationsUndetermined: true }, true);
 
     expect(undetermined.notificationsUndetermined).toBe(true);
   });
 
   it("passes the alarms' own state at the start, whatever the device", () => {
-    const unsupported = input({ ...SUPPORTED, alarmsSupported: false }, true);
+    const unsupported = input(DEVICE, true, false);
 
     expect(unsupported).toMatchObject({ fajrAlarmOn: false, fridayAlarmOn: true });
   });

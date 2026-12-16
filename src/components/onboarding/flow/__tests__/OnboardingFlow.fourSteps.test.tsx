@@ -7,6 +7,7 @@ import { PermissionStatus } from "expo-notifications";
 import { OnboardingFlow } from "@/components/onboarding/flow/OnboardingFlow";
 import { APP_STATE } from "@/constants/AppState";
 import {
+  NATIVE_READ_TIMEOUT_MS,
   ONBOARDING_HYDRATION_TIMEOUT_MS,
   ONBOARDING_PART,
   ONBOARDING_PATH,
@@ -38,8 +39,9 @@ import {
   resetStepStubs,
   STEP_STUB_PREFIX,
 } from "@/test-helpers/onboardingStepStubs";
+import { never } from "@/test-helpers/promises";
 import { renderWithTheme } from "@/test-helpers/theme";
-import { alarmSupport } from "@/utils/alarmSupport";
+import { alarmSupport, phoneSupportsAlarms } from "@/utils/alarmSupport";
 import { AppLogger } from "@/utils/appLogger";
 import { checkLocationPermission } from "@/utils/location";
 import { checkPermissions } from "@/utils/notifications";
@@ -69,7 +71,10 @@ jest.mock("@/utils/notifications", () => ({
   ...jest.requireActual("@/utils/notifications"),
   checkPermissions: jest.fn(),
 }));
-jest.mock("@/utils/alarmSupport", () => ({ alarmSupport: jest.fn() }));
+jest.mock("@/utils/alarmSupport", () => ({
+  alarmSupport: jest.fn(),
+  phoneSupportsAlarms: jest.fn(),
+}));
 jest.mock("@/components/ui/sky-background", () => {
   const { createElement: h, Fragment } = jest.requireActual("react");
   return {
@@ -140,6 +145,7 @@ beforeEach(async () => {
   jest.mocked(checkLocationPermission).mockResolvedValue({ granted: false, canAskAgain: true });
   jest.mocked(checkPermissions).mockImplementation(async () => ({ status: alertStatus }));
   jest.mocked(alarmSupport).mockResolvedValue(true);
+  jest.mocked(phoneSupportsAlarms).mockReturnValue(true);
   jest.mocked(getStartMajor).mockReset().mockReturnValue(2);
   jest.mocked(canRunEngine).mockReset().mockReturnValue(true);
   useAppStore.setState({
@@ -182,6 +188,29 @@ describe("a new person", () => {
     ]);
   });
 
+  // A phone under load can leave every native read without an answer.
+  it("keeps the Alarms step and the count when no native read answers", async () => {
+    jest.spyOn(AppLogger.create("app"), "w").mockImplementation(() => {});
+    jest.mocked(alarmSupport).mockReturnValue(never());
+    jest.mocked(checkLocationPermission).mockReturnValue(never());
+    jest.mocked(checkPermissions).mockReturnValue(never());
+    jest.useFakeTimers({ doNotFake: ["Date"] });
+    try {
+      await renderWithTheme(<OnboardingFlow path={FIRST_RUN} />);
+      await act(() => jest.advanceTimersByTimeAsync(NATIVE_READ_TIMEOUT_MS));
+    } finally {
+      jest.useRealTimers();
+    }
+
+    expect(await walkToTheEnd(firstRunDone)).toEqual([
+      [S.WELCOME, undefined],
+      [S.CITY, "1 of 4"],
+      [S.TIMES, "2 of 4"],
+      [S.ALERTS, "3 of 4"],
+      [S.ALARMS, "4 of 4"],
+    ]);
+  });
+
   it("keeps the total when the phone allows alerts half-way", async () => {
     await renderFlow();
     while (onScreen() !== S.ALERTS) await moveOn();
@@ -196,6 +225,7 @@ describe("a new person", () => {
   // Alerts is the last step here: allowing them must not send anyone back.
   it("finishes from Alerts once allowed, on a phone with no alarms", async () => {
     jest.mocked(alarmSupport).mockResolvedValue(false);
+    jest.mocked(phoneSupportsAlarms).mockReturnValue(false);
     await renderFlow();
     while (onScreen() !== S.ALERTS) await moveOn();
     await answerAlerts(PermissionStatus.GRANTED);
