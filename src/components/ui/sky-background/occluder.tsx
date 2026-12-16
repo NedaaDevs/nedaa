@@ -9,7 +9,7 @@ import {
 } from "react";
 import { View, type ViewInstance, type ViewProps } from "react-native";
 
-import { EXPANDED_WIDTH, useCentredOnExpanded } from "@/components/ui/expanded";
+import { centredAt, EXPANDED_WIDTH } from "@/components/ui/expanded";
 import { SCREEN_GUTTER, ScreenGutterContext } from "@/components/ui/screen-content";
 import {
   StatusBarFadeScrollView,
@@ -45,7 +45,6 @@ export const SkyOccluder = ({ children, style, column = false, testID }: Occlude
   const view = useRef<ViewInstance>(null);
   const report = registry?.report;
   const epoch = registry?.epoch;
-  const capped = useCentredOnExpanded(EXPANDED_WIDTH.COLUMN);
 
   const measure = () => {
     if (report) void measureInWindow(view.current).then((box) => report(id, box));
@@ -59,7 +58,11 @@ export const SkyOccluder = ({ children, style, column = false, testID }: Occlude
   useEffect(() => () => report?.(id, null), [report, id]);
 
   return (
-    <View ref={view} testID={testID} style={[column && capped, style]} onLayout={measure}>
+    <View
+      ref={view}
+      testID={testID}
+      style={[column && centredAt(EXPANDED_WIDTH.COLUMN), style]}
+      onLayout={measure}>
       {children}
     </View>
   );

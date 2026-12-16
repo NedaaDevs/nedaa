@@ -3,8 +3,8 @@ import { getTokenValue } from "tamagui";
 
 import { Box } from "@/components/ui/box";
 import { Button } from "@/components/ui/button";
-import { centredOnExpanded, EXPANDED_WIDTH } from "@/components/ui/expanded";
-import { SCREEN_GUTTER } from "@/components/ui/screen-content";
+import type { ExpandedWidth } from "@/components/ui/expanded";
+import { ActionBarColumn } from "@/components/ui/screen-content";
 import { HStack } from "@/components/ui/hstack";
 import { LiveRegion } from "@/components/ui/live-region";
 import { Text } from "@/components/ui/text";
@@ -26,20 +26,13 @@ type Props = {
   /** Shown and announced while the action runs. */
   busyStatus: string;
   onPress: () => void;
-  /** Spans the window on every size, for a screen whose body is full width. */
-  fullWidth?: boolean;
+  /** The widest the surface under the bar draws; a screen's column by default. */
+  surface?: ExpandedWidth;
 };
 
 // Drawn like the tab bar; it sits in the layout, so no row scrolls beneath it.
-// The surface spans the window; on an expanded window the content takes the
-// screen's column, gutter included, so the action lines up with the cards.
-export const StickyActionBar = ({
-  state,
-  label,
-  busyStatus,
-  onPress,
-  fullWidth = false,
-}: Props) => {
+// The surface spans the window; its content takes the bar's column.
+export const StickyActionBar = ({ state, label, busyStatus, onPress, surface }: Props) => {
   const insets = useSafeAreaInsets();
   const busy = state === STICKY_ACTION_STATE.BUSY;
 
@@ -51,21 +44,10 @@ export const StickyActionBar = ({
   return (
     <VStack
       testID={STICKY_ACTION_PART.ROOT}
-      paddingHorizontal="$group"
       paddingTop="$2.5"
       paddingBottom={insets.bottom + getTokenValue("$2.5", "space")}
-      backgroundColor="$bar"
-      $expanded={fullWidth ? undefined : { paddingHorizontal: 0 }}>
-      <VStack
-        testID={STICKY_ACTION_PART.CONTENT}
-        $expanded={
-          fullWidth
-            ? undefined
-            : {
-                ...centredOnExpanded(EXPANDED_WIDTH.COLUMN).$expanded,
-                paddingHorizontal: SCREEN_GUTTER,
-              }
-        }>
+      backgroundColor="$bar">
+      <ActionBarColumn surface={surface} testID={STICKY_ACTION_PART.CONTENT}>
         <LiveRegion testID={STICKY_ACTION_PART.STATUS} message={busy ? busyStatus : null}>
           {busy ? (
             // The row brings its own space, so an idle region takes none.
@@ -87,7 +69,7 @@ export const StickyActionBar = ({
           accessibilityState={{ disabled: busy }}>
           <Button.Text>{label}</Button.Text>
         </Button>
-      </VStack>
+      </ActionBarColumn>
     </VStack>
   );
 };

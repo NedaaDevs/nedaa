@@ -11,7 +11,7 @@ import { CompassDial } from "@/components/compass/CompassDial";
 import { CompassOverlay } from "@/components/compass/CompassOverlay";
 import { Box } from "@/components/ui/box";
 import { CALLOUT_TONE, Callout } from "@/components/ui/callout";
-import { centredOnExpanded, EXPANDED_WIDTH } from "@/components/ui/expanded";
+import { centredAt, EXPANDED_WIDTH } from "@/components/ui/expanded";
 import { ListGroup } from "@/components/ui/list-group";
 import { ListRow } from "@/components/ui/list-row";
 import { SpokenStatus } from "@/components/ui/live-region";
@@ -505,8 +505,8 @@ const CompassScreen = () => {
           />
         </SkyOccluder>
 
-        <ScreenContent flex={1} width="100%" paddingTop="$4" paddingBottom="$8">
-          <VStack flex={1} gap="$5" {...centredOnExpanded(EXPANDED_WIDTH.DIALOG)}>
+        <ScreenContent flex={1} paddingTop="$4" paddingBottom="$8">
+          <VStack flex={1} gap="$5" {...centredAt(EXPANDED_WIDTH.DIALOG)}>
             {panel ? (
               <SkyOccluder>
                 <VStack gap="$3">

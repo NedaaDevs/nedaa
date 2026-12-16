@@ -18,7 +18,7 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { Pressable } from "@/components/ui/pressable";
 import { SCREEN_GUTTER, ScreenGutterContext } from "@/components/ui/screen-content";
-import { centredOnExpanded, EXPANDED_WIDTH } from "@/components/ui/expanded";
+import { centredAt, EXPANDED_WIDTH } from "@/components/ui/expanded";
 import { useBackBehind } from "@/components/ui/screen-header/useBackDestination";
 import { BackLink } from "@/components/ui/screen-header/back-link";
 import { useCountText } from "@/hooks/useRatioText";
@@ -227,7 +227,7 @@ export const ScreenHeader = ({
       paddingHorizontal={gutter}
       paddingTop="$1"
       paddingBottom="$3.5"
-      {...(capped ? centredOnExpanded(EXPANDED_WIDTH.COLUMN) : undefined)}>
+      {...(capped ? centredAt(EXPANDED_WIDTH.COLUMN) : undefined)}>
       {(hasBack || actionRow) && (
         <HStack alignItems="center">
           {hasBack && <BackLink onPress={handleBack} label={backLabel} name={destinationName} />}

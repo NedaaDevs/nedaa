@@ -25,6 +25,7 @@ import { Text } from "@/components/ui/text";
 import { Face } from "@/components/ui/text/face";
 import { TextAction } from "@/components/ui/text-action";
 import { VStack } from "@/components/ui/vstack";
+import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
 import { FONT_LANGUAGE } from "@/constants/Fonts";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { SECTION_KIND } from "@/constants/Section";
@@ -410,6 +411,7 @@ const AthkarSearchSheet = ({ isOpen, onClose, finalFocusRef }: Props) => {
       // The sheet's own surface, so rows never show through the bar.
       <Box backgroundColor="$raised" onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}>
         <StickyActionBar
+          surface={EXPANDED_WIDTH.DIALOG}
           state={adding ? STICKY_ACTION_STATE.BUSY : STICKY_ACTION_STATE.READY}
           label={t("athkar.library.addSelected", { count: chosen.size })}
           busyStatus={t("athkar.library.adding")}

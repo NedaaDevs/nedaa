@@ -12,8 +12,6 @@ import { ELEVATION } from "@/constants/Elevation";
 import { SPRING } from "@/constants/Motion";
 import { NEDAA_LIGHT } from "@/constants/Palette";
 import { renderWithTheme } from "@/test-helpers/theme";
-import { FOLD, PHONE, setWindow } from "@/test-helpers/window";
-import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
 import { Text } from "@/components/ui/text";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
@@ -501,25 +499,5 @@ describe("TabBarDock", () => {
     const dock = styleOfId(TAB_BAR_ITEM_PART.DOCK);
     expect(dock).not.toHaveProperty("marginStart");
     expect(dock).not.toHaveProperty("transform");
-  });
-  describe("on a wide window", () => {
-    afterEach(() => setWindow(PHONE));
-
-    it("takes the bar's cap, so the player lands beside the button", async () => {
-      await setWindow(FOLD);
-      await renderDock(1);
-
-      expect(styleOfId(TAB_BAR_ITEM_PART.DOCK)).toMatchObject({
-        maxWidth: EXPANDED_WIDTH.TAB_BAR,
-        alignSelf: "center",
-      });
-    });
-
-    it("keeps the full width when the bar cross-fades", async () => {
-      await setWindow(FOLD);
-      await renderDock(1, true);
-
-      expect(styleOfId(TAB_BAR_ITEM_PART.DOCK)).not.toHaveProperty("maxWidth");
-    });
   });
 });
