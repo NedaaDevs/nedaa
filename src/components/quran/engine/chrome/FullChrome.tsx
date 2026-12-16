@@ -74,6 +74,8 @@ export type ChromeActions = {
   onViewPendingChange?: (pending: boolean | null) => void;
   /** The paper the engine paints; null while today's pages stand in. */
   onPaperChange?: (paper: QuranThemeType | null) => void;
+  /** Whether the engine draws text; null while today's pages stand in. */
+  onTextShownChange?: (text: boolean | null) => void;
 };
 
 const NO_PLAYER: AudioPlayerSlot = { bar: null, shows: false };
@@ -86,12 +88,12 @@ export const aroundPlayer = (
 ) => (actions.player ? actions.player({ children: draw, onOpenChange }) : draw(NO_PLAYER));
 
 type FullChromeProps = {
-  /** The engine page in view. */
+  /** The page in view: an engine page, or a stored one in the text view. */
   page: number;
   /** Two pages show side by side. */
   spread?: boolean;
   quranTheme: QuranThemeType;
-  /** Turns to an engine page. */
+  /** Turns to a page, counted as `page` is. */
   onTurn: (page: number) => void;
   /** Jumps to a stored page chosen in Go to, on its engine page if given. */
   onGoTo: (page: number, enginePage?: number) => void;

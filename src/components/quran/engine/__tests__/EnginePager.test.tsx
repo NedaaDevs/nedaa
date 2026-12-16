@@ -626,15 +626,15 @@ describe("EnginePager page size on an iPad in landscape", () => {
     expect(styleOf(41).width).toBe(slot);
   });
 
-  it.each([
-    ["whole", EnginePageSize.WHOLE],
-    ["larger", EnginePageSize.LARGER],
-  ])("keeps the %s page's number in place in Simple", async (_, pageSize) => {
-    mockInsets = { ...NO_INSETS, bottom: 20 };
-    await renderPager(41, { frame: IPAD_LANDSCAPE, pageSize, readerView: ReaderView.SIMPLE });
-    const feet = screen.getAllByTestId(ENGINE_PAGE_FOOT, { includeHiddenElements: true });
-    for (const foot of feet) expect(foot).toHaveStyle({ marginTop: 0 });
-  });
+  it.each(Object.values(EnginePageSize))(
+    "keeps the %s page's number in place in Simple",
+    async (pageSize) => {
+      mockInsets = { ...NO_INSETS, bottom: 20 };
+      await renderPager(41, { frame: IPAD_LANDSCAPE, pageSize, readerView: ReaderView.SIMPLE });
+      const feet = screen.getAllByTestId(ENGINE_PAGE_FOOT, { includeHiddenElements: true });
+      for (const foot of feet) expect(foot).toHaveStyle({ marginTop: 0 });
+    }
+  );
 
   it("scrolls to the frame's foot in Simple, whose bar holds the inset", async () => {
     mockInsets = { ...NO_INSETS, bottom: 20 };

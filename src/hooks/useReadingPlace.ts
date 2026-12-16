@@ -2,10 +2,15 @@ import { useEffect, useState } from "react";
 
 import { BACK_PILL_MS, PLACE_DWELL_MS } from "@/constants/QuranEngine";
 import type { MushafVersion } from "@/enums/quran";
+import { usePersistHydrated } from "@/hooks/usePersistHydrated";
+import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
 import type { AyahRef, PageIndex } from "@/utils/mushafAddress";
+import { isPersistUnreadable } from "@/utils/persistRead";
 import { initialEngineAyah } from "@/utils/readingPlace";
 import { firstAyahShown, shownPagesOf } from "@/utils/recitationFollow";
+
+const DEFAULT_PAGE = useQuranStore.getInitialState().currentPage;
 
 type PlaceInputs = {
   // The engine page in hand.
@@ -52,13 +57,15 @@ export const useReadingPlace = ({
   const saveLastRead = useQuranReaderStore((s) => s.saveLastRead);
   const adoptMappedPlace = useQuranReaderStore((s) => s.adoptMappedPlace);
 
+  // Until the Quran store's record is read, its page is the default 1. After a
+  // failed read there is no 2.x page to map, and a stay on page 1 saves only if
+  // the reader turned to it; a jump there looks the same as the default.
+  const pageLoaded = usePersistHydrated(useQuranStore.persist);
+  const onDefaultPage = storedPage === DEFAULT_PAGE && turnedTo === null;
   useEffect(() => {
-    if (index && !lastRead) {
-      adoptMappedPlace(
-        initialEngineAyah({ lastRead, lastReadPage, currentVersion: version, index })
-      );
-    }
-  }, [index, lastRead, lastReadPage, version, adoptMappedPlace]);
+    if (!pageLoaded || !index || lastRead || isPersistUnreadable(useQuranStore.persist)) return;
+    adoptMappedPlace(initialEngineAyah({ lastRead, lastReadPage, currentVersion: version, index }));
+  }, [pageLoaded, index, lastRead, lastReadPage, version, adoptMappedPlace]);
 
   const shown = shownPagesOf(page, spread);
   const saved = index ? savedOn(lastRead, index) : null;
@@ -80,13 +87,14 @@ export const useReadingPlace = ({
   const offered = offer !== null;
   const stay = offered ? (screenReader ? BACK_PILL_MS + PLACE_DWELL_MS : null) : PLACE_DWELL_MS;
   useEffect(() => {
-    if (!index || savedInView || stay === null) return;
+    if (!pageLoaded || !index || savedInView || stay === null) return;
+    if (onDefaultPage && isPersistUnreadable(useQuranStore.persist)) return;
     const timer = setTimeout(() => {
       const first = firstAyahShown(index, page, spread);
       if (first) saveLastRead(first);
     }, stay);
     return () => clearTimeout(timer);
-  }, [index, page, spread, savedInView, stay, saveLastRead]);
+  }, [pageLoaded, onDefaultPage, index, page, spread, savedInView, stay, saveLastRead]);
   useEffect(() => {
     if (!offer || screenReader) return;
     const timer = setTimeout(() => setOffer(null), BACK_PILL_MS);

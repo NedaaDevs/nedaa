@@ -4,9 +4,12 @@ import { BACK_PILL_MS, PLACE_DWELL_MS } from "@/constants/QuranEngine";
 import { MushafVersion } from "@/enums/quran";
 import { use1405Note } from "@/hooks/use1405Note";
 import { useReadingPlace } from "@/hooks/useReadingPlace";
+import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore as store } from "@/stores/quranReader";
 import { fixtureAtlas } from "@/test-helpers/engineAtlasMock";
+import { holdHydration } from "@/test-helpers/hydration";
 import { pageIndexFromAtlas, type PageIndex } from "@/utils/mushafAddress";
+import * as persistRead from "@/utils/persistRead";
 
 jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers/qvpMock"));
 jest.mock(
@@ -60,9 +63,54 @@ describe("the place a 2.x reader left", () => {
     await hook.rerender({ page: 121, storedPage: 121, turnedTo: null, index, lastReadPage: 2 });
     expect(store.getState().lastRead).toEqual(KAHF);
   });
+
+  // Until the Quran store's record is read, its page is the default 1.
+  it("waits for the saved page to load", async () => {
+    const hold = holdHydration(useQuranStore);
+    try {
+      const at = (page: number) => ({ page, storedPage: page, turnedTo: null, index });
+      const hook = await mount({ ...at(1), lastReadPage: 1 });
+      expect(store.getState().lastRead).toBeNull();
+
+      await hook.rerender({ ...at(121), lastReadPage: 121 });
+      await act(() => hold.land());
+      expect(store.getState().lastRead).toEqual({ surah: 5, ayah: 77 });
+    } finally {
+      await act(() => hold.restore());
+    }
+  });
 });
 
 describe("saving the place", () => {
+  it("waits for the saved page to load, however long the stay", async () => {
+    store.setState({ lastRead: KAHF });
+    const hold = holdHydration(useQuranStore);
+    try {
+      // The turn's page: no offer of the place is open, so only the load waits.
+      const at = (page: number) => ({ page, storedPage: page, turnedTo: page, index });
+      const hook = await mount({ ...at(1), lastReadPage: 1 });
+      await act(() => jest.advanceTimersByTime(PLACE_DWELL_MS * 10));
+      expect(store.getState().lastRead).toEqual(KAHF);
+
+      await hook.rerender({ ...at(300), lastReadPage: 300 });
+      await act(() => hold.land());
+      await act(() => jest.advanceTimersByTime(PLACE_DWELL_MS - 1));
+      expect(store.getState().lastRead).toEqual(KAHF);
+      await act(() => jest.advanceTimersByTime(1));
+      expect(store.getState().lastRead).toEqual(index.firstAyahOn(300));
+    } finally {
+      await act(() => hold.restore());
+    }
+  });
+
+  it("starts on a new install, which has no record", async () => {
+    expect(useQuranStore.persist.hasHydrated()).toBe(true);
+    const hook = await mount({ page: 1, storedPage: 1, lastReadPage: 1 });
+    await hook.rerender({ page: 2, storedPage: 2, turnedTo: 2, index, lastReadPage: 2 });
+    await act(() => jest.advanceTimersByTime(PLACE_DWELL_MS));
+    expect(store.getState().lastRead).toEqual(index.firstAyahOn(2));
+  });
+
   it("waits for the reader to stay on a page", async () => {
     store.setState({ lastRead: KAHF });
     const hook = await mount();
@@ -108,6 +156,54 @@ describe("saving the place", () => {
     await mount({ page: index.pageOf(18, 5)! });
     await act(() => jest.advanceTimersByTime(PLACE_DWELL_MS));
     expect(store.getState().lastRead).toEqual(later);
+  });
+});
+
+// The store stays on its default page 1, which says nothing of the reader.
+describe("the place after the Quran record's read fails", () => {
+  const at = (page: number, turnedTo: number | null) => ({
+    page,
+    storedPage: page,
+    turnedTo,
+    index,
+    lastReadPage: page,
+  });
+  let hold: ReturnType<typeof holdHydration>;
+
+  beforeEach(() => {
+    hold = holdHydration(useQuranStore);
+    jest.spyOn(persistRead, "isPersistUnreadable").mockReturnValue(true);
+  });
+  afterEach(async () => {
+    jest.mocked(persistRead.isPersistUnreadable).mockRestore();
+    await act(() => hold.restore());
+  });
+
+  it.each([
+    ["no saved place", null],
+    ["a saved place", KAHF],
+  ])("leaves %s as it is on the default page, however long the stay", async (_name, lastRead) => {
+    store.setState({ lastRead });
+    await mount(at(1, null));
+    // The stay begins once the offer ends.
+    await act(() => jest.advanceTimersByTime(BACK_PILL_MS));
+    await act(() => jest.advanceTimersByTime(PLACE_DWELL_MS * 2));
+    expect(store.getState().lastRead).toEqual(lastRead);
+  });
+
+  it("is saved once the reader turns and stays", async () => {
+    const hook = await mount(at(1, null));
+    await hook.rerender(at(300, 300));
+    await act(() => jest.advanceTimersByTime(PLACE_DWELL_MS));
+    expect(store.getState().lastRead).toEqual(index.firstAyahOn(300));
+  });
+
+  it("is saved on page 1 itself once the reader turns back to it", async () => {
+    const hook = await mount(at(1, null));
+    await hook.rerender(at(2, 2));
+    await hook.rerender(at(1, 1));
+    await act(() => jest.advanceTimersByTime(PLACE_DWELL_MS));
+    expect(store.getState().lastRead).toEqual(index.firstAyahOn(1));
   });
 });
 

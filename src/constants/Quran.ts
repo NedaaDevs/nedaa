@@ -817,6 +817,17 @@ export const QURAN_LIBRARY_TAB = {
   GUIDE: "guide",
 } as const;
 
+// How long the text size control shows itself as text comes on screen.
+export const SIZE_HINT_MS = 3500;
+
+// The Browse index's tabs; a link to the screen names one in its `tab` param.
+export const QURAN_BROWSE_TAB = {
+  SURAH: "surah",
+  JUZ: "juz",
+  HIZB: "hizb",
+  PAGE: "page",
+} as const;
+
 // The one-line page head: the height of its line and the size of its glyphs.
 export const PAGE_HEAD_LINE = 22;
 export const PAGE_HEAD_LINE_GLYPH = 15;

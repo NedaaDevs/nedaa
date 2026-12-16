@@ -1,6 +1,7 @@
 import * as Device from "expo-device";
 import { Platform } from "react-native";
 
+import { PlatformType } from "@/enums/app";
 import { ANDROID_ABI } from "@/enums/quranReader";
 import { useQuranReaderStore } from "@/stores/quranReader";
 
@@ -14,7 +15,8 @@ export const ENGINE_ABIS: readonly string[] = [
 // Whether the engine loads: on Android, the device's preferred ABI, which the
 // app runs as since its APK carries every ABI, must be one the library ships.
 export const canRunEngine = (): boolean =>
-  Platform.OS !== "android" || ENGINE_ABIS.includes(Device.supportedCpuArchitectures?.[0] ?? "");
+  Platform.OS !== PlatformType.ANDROID ||
+  ENGINE_ABIS.includes(Device.supportedCpuArchitectures?.[0] ?? "");
 
 // The engine reads the pages: the reader keeps it on and the phone runs it.
 export const engineOn = (): boolean =>

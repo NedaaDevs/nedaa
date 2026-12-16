@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import Storage from "expo-sqlite/kv-store";
-import { createJSONStorage, persist } from "zustand/middleware";
+import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 
 import {
   DEFAULT_AUTO_SCROLL_SPEED,
@@ -25,8 +25,12 @@ import {
   SpreadPreference,
 } from "@/enums/quran";
 import { QuranState, VersionDownloadState } from "@/types/quran";
+import { AppLogger } from "@/utils/appLogger";
 import { isEnginePlace } from "@/utils/mushafAddress";
+import { reportFailedRead } from "@/utils/persistRead";
 import { PAGE_ARRIVAL } from "@/enums/quranReader";
+
+const log = AppLogger.create("quran");
 
 // One edition's style dropped from one category; every other record stays.
 const withoutResolved = (
@@ -59,6 +63,15 @@ const autoScrollPatch = (prev: QuranState, playing: boolean): Partial<QuranState
         autoScrollPrevDirection: null,
       }
     : { autoScrollPlaying: false };
+};
+
+// Each set saves the whole record, so one made before the saved record loads
+// would put the defaults, page 1 among them, over the reader's place.
+let recordLoaded = false;
+const heldStorage: StateStorage = {
+  getItem: (key) => Storage.getItem(key),
+  setItem: (key, value) => (recordLoaded ? Storage.setItem(key, value) : undefined),
+  removeItem: (key) => Storage.removeItem(key),
 };
 
 export const useQuranStore = create<QuranState>()(
@@ -291,7 +304,16 @@ export const useQuranStore = create<QuranState>()(
     }),
     {
       name: QURAN_STORE_KEY,
-      storage: createJSONStorage(() => Storage),
+      storage: createJSONStorage(() => heldStorage),
+      // A failed read keeps the record for the next launch; broken text, which
+      // no launch can read, is replaced.
+      onRehydrateStorage: reportFailedRead((): object => useQuranStore.persist, {
+        onUnreadable: (error) => {
+          recordLoaded = error instanceof SyntaxError;
+          const fate = recordLoaded ? "to be replaced" : "kept";
+          log.w("Store", `Saved Quran record not read, ${fate}: ${String(error)}`);
+        },
+      }),
       partialize: (state) => ({
         currentPage: state.currentPage,
         currentVersion: state.currentVersion,
@@ -405,6 +427,9 @@ export const useQuranStore = create<QuranState>()(
         }
         // Optional, with no version bump, so a 2.x build still reads it.
         if (!isEnginePlace(merged.enginePlace)) merged.enginePlace = null;
+        // Only a good read, or no record, gets here, and before any write of
+        // what it loaded; onRehydrateStorage would hear of it after those.
+        recordLoaded = true;
         return merged;
       },
     }
