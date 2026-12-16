@@ -2096,6 +2096,7 @@
   "quran.featureCard.explore": "Open",
   "quran.featureCard.title": "Quran reader",
   "quran.goto.back": "Back to page {{page}}",
+  "quran.goto.backToAyah": "Back to {{surah}}, ayah {{ayah}}",
   "quran.goto.backToRecitation": "Back to the recitation",
   "quran.goto.go": "Go",
   "quran.goto.hizb": "Hizb",

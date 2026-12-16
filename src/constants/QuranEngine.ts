@@ -16,10 +16,15 @@ export const ENGINE_BAND = {
   HIGHLIGHT: "highlight",
   SELECTION: "selection",
   RECITATION: "recitation",
+  LANDING: "landing",
 } as const;
 
 // How long the recitation band glides from one ayah to the next.
 export const RECITATION_GLIDE_MS = 120;
+
+// How long the ayah a jump lands on stays marked, and how long its mark fades.
+export const LANDING_MARK_MS = 4000;
+export const LANDING_FADE_MS = 300;
 
 // How long a way back, to a page or to the saved place, stays offered.
 export const BACK_PILL_MS = 6000;

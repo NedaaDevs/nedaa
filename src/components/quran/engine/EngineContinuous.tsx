@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
 import EnginePage from "@/components/quran/engine/EnginePage";
+import type { AyahJump } from "@/components/quran/engine/sheet/pagePress";
 import { showPressSheet } from "@/components/quran/engine/sheet/showPressSheet";
 import { useContinuousPan } from "@/components/quran/engine/useContinuousPan";
 import { useRecitedWordOn } from "@/components/quran/engine/useEngineRecitationWord";
@@ -121,7 +122,8 @@ type Props = PageLook & {
   held?: boolean;
   onPause: () => void;
   onPageChange: (page: number) => void;
-  onPageJump: (page: number) => void;
+  // A similar ayah's Go to.
+  onAyahJump: (jump: AyahJump) => void;
   /** A screen reader's turn from the foot of the page in view. */
   onFooterTurn?: (page: number) => void;
   /** The reader's finger or its coast starts or stops moving the list. */
@@ -141,7 +143,7 @@ const EngineContinuous = ({
   held,
   onPause,
   onPageChange,
-  onPageJump,
+  onAyahJump,
   onFooterTurn,
   onMoving,
   colors,
@@ -265,8 +267,8 @@ const EngineContinuous = ({
   const nearby = mountedPages(page);
   const wordOn = useRecitedWordOn();
   const renderPress = useCallback<SlotShared["renderPress"]>(
-    (press, theme, close) => showPressSheet(press, theme, close, { onGoTo: onPageJump, view }),
-    [onPageJump, view]
+    (press, theme, close) => showPressSheet(press, theme, close, { onGoTo: onAyahJump, view }),
+    [onAyahJump, view]
   );
   const shared = useMemo<SlotShared>(
     () => ({

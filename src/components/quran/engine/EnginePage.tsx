@@ -39,6 +39,7 @@ import type { EngineScheme, PageSide, PageTone } from "@/enums/quranReader";
 import { useRecitation } from "@/hooks/useRecitation";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useScreenReader } from "@/hooks/useScreenReader";
+import { useQuranStore } from "@/stores/quran";
 import { getEnginePageIndex, surahForPage } from "@/services/quran-engine/engineAtlas";
 import { type EngineFill, type EnginePageBox } from "@/utils/enginePageBox";
 import { measureInWindow } from "@/utils/measureInWindow";
@@ -46,9 +47,11 @@ import { AppLogger } from "@/utils/appLogger";
 import { PAGE_TAP_PART, type PageTapHandler } from "@/utils/readerGestures";
 import { legacyThemeFor, type EngineThemeColors } from "@/utils/engineTheme";
 import { isZoomedIn } from "@/utils/engineZoom";
+import { landingBand } from "@/utils/engineHighlights";
 import { similarMarkInkFor } from "@/utils/engineTajweed";
 import { wordHidden } from "@/utils/hideAyahs";
 import { juzForPage } from "@/utils/juz";
+import type { AyahRef } from "@/utils/mushafAddress";
 import { recitationBand, type RecitedWord } from "@/utils/recitationFollow";
 import { localizedSurahName } from "@/utils/surahName";
 import { PAGE_A11Y_PART, pageA11yId, pageA11yOrder } from "@/utils/pageA11yOrder";
@@ -258,7 +261,8 @@ const EnginePage = ({
   const wash = QURAN_THEME_COLORS[quranTheme].highlightColor;
   const lastWords = usePageLastWords({ page, viewRef, loadedPage, wanted: recitedWord != null });
   // An ayah still under bars gets no verse band around them.
-  const shownPlaying = playing && !hide.ayahHidden(playing) ? playing : null;
+  const unhidden = (ayah: AyahRef | null) => (ayah && !hide.ayahHidden(ayah) ? ayah : null);
+  const shownPlaying = unhidden(playing);
   const recited =
     index &&
     recitationBand({
@@ -271,8 +275,11 @@ const EnginePage = ({
       lastWords,
       isWordHidden: ({ ayah, index }) => wordHidden(hide.state, { ...ayah, word: index }),
     });
+  // The ayah a jump landed on, marked while the reader keeps it.
+  const landed = unhidden(useQuranStore((s) => s.flashAyah));
+  const landing = index && landingBand({ landed, page, index, colour: wash, still });
   // The recitation's band sits under the pressed ayah's.
-  const bands = recited ? [...ayahPress.bands, recited] : ayahPress.bands;
+  const bands = [...ayahPress.bands, landing, recited].filter((b) => b != null);
 
   useEffect(() => {
     const api = viewRef.current;

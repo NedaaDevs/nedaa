@@ -8,6 +8,7 @@ import EnginePage from "@/components/quran/engine/EnginePage";
 import EnginePageRunningHead from "@/components/quran/engine/EnginePageRunningHead";
 import EnginePageScroller from "@/components/quran/engine/EnginePageScroller";
 import { HideAyahsContext } from "@/components/quran/engine/hide/useHideAyahs";
+import type { AyahJump } from "@/components/quran/engine/sheet/pagePress";
 import { showPressSheet } from "@/components/quran/engine/sheet/showPressSheet";
 import { spaceValue } from "@/components/ui/media";
 import type { MushafVersion } from "@/enums/quran";
@@ -56,6 +57,8 @@ type EnginePagerProps = {
   tone: PageTone;
   scheme: EngineScheme;
   onPageChange: (page: number) => void;
+  // A similar ayah's Go to; without it, the pager turns to the ayah's page.
+  onAyahJump?: (jump: AyahJump) => void;
   /** Turns by a page footer's turner, which says where it lands. */
   onFooterTurn?: (page: number) => void;
   onTap?: PageTapHandler;
@@ -80,6 +83,7 @@ const EnginePager = ({
   pageUri,
   wordsUri,
   onPageChange,
+  onAyahJump = (jump) => onPageChange(jump.page),
   onFooterTurn,
   onTap,
   onPageLoad,
@@ -187,7 +191,7 @@ const EnginePager = ({
             onTurn={current ? footerTurn : undefined}
             onTap={current ? onTap : undefined}
             renderPress={(press, pageTheme, close) =>
-              showPressSheet(press, pageTheme, close, { onGoTo: onPageChange, view })
+              showPressSheet(press, pageTheme, close, { onGoTo: onAyahJump, view })
             }
             onPressOpen={onPressOpen}
             active={current}

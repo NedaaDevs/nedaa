@@ -5,7 +5,7 @@ import { getTokenValue } from "tamagui";
 
 import EngineAyahSheet from "@/components/quran/engine/sheet/EngineAyahSheet";
 import { HIGHLIGHT_PICKER } from "@/components/quran/engine/sheet/HighlightPicker";
-import type { AyahPress } from "@/components/quran/engine/sheet/pagePress";
+import type { AyahJump, AyahPress } from "@/components/quran/engine/sheet/pagePress";
 import { HIGHLIGHT_COLOR_ORDER } from "@/constants/Quran";
 import config from "../../../../../../tamagui.config";
 import { AppMode } from "@/enums/app";
@@ -140,7 +140,7 @@ const t = i18n.t.bind(i18n);
 
 const renderSheet = async (
   target: AyahPress,
-  more: { onGoTo?: (page: number) => void; view?: ReaderView; phone?: TestTheme } = {}
+  more: { onGoTo?: (jump: AyahJump) => void; view?: ReaderView; phone?: TestTheme } = {}
 ) => {
   const onClose = jest.fn();
   const utils = await renderWithTheme(
@@ -438,7 +438,11 @@ describe("EngineAyahSheet", () => {
     );
     expect(screen.getAllByTestId(BOTTOM_SHEET_PART.CONTENT)).toHaveLength(1);
     await userEvent.press(screen.getByRole("button", { name: "3:7" }));
-    expect(onGoTo).toHaveBeenCalledWith(getEnginePageIndex().pageOf(3, 7));
+    expect(onGoTo).toHaveBeenCalledWith({
+      from: { surah: 2, ayah: 255 },
+      to: { surah: 3, ayah: 7 },
+      page: getEnginePageIndex().pageOf(3, 7),
+    });
     expect(onClose).toHaveBeenCalled();
   });
 

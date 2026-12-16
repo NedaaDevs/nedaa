@@ -8,6 +8,7 @@ import { QuranContentDB } from "@/services/quran-content-db";
 import { getEnginePageIndex } from "@/test-helpers/engineAtlasMock";
 import { longPressPage } from "@/test-helpers/ayahPress";
 import { similarGroup } from "@/test-helpers/mutashabihat";
+import type { AyahJump } from "@/components/quran/engine/sheet/pagePress";
 import { DECORATION, NONE, engineHit, qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { engineThemeFor } from "@/utils/engineTheme";
@@ -59,7 +60,11 @@ const t = i18n.t.bind(i18n);
 
 const uri = (page: number) => `file:///e/${String(page).padStart(3, "0")}.qvp`;
 
-const renderPager = (onPageChange = jest.fn(), view?: ReaderView) =>
+const renderPager = (
+  onPageChange = jest.fn(),
+  view?: ReaderView,
+  onAyahJump?: (jump: AyahJump) => void
+) =>
   renderWithTheme(
     <EnginePager
       page={PAGE}
@@ -74,6 +79,7 @@ const renderPager = (onPageChange = jest.fn(), view?: ReaderView) =>
       tone={PageTone.NEDAA}
       scheme={EngineScheme.LIGHT}
       onPageChange={onPageChange}
+      onAyahJump={onAyahJump}
       view={view}
     />
   );
@@ -164,5 +170,24 @@ describe("EnginePager long-press", () => {
     );
     await userEvent.press(screen.getByTestId("sub-view"));
     expect(onPageChange).toHaveBeenCalledWith(getEnginePageIndex().pageOf(3, 7));
+  });
+
+  it("hands the reader the ayah a similar-verse jump leaves and the one it reaches", async () => {
+    jest.mocked(QuranContentDB.getMutashabihatGroupForAyah).mockResolvedValue(similarGroup(2));
+    qvpApi.hitTestView.mockResolvedValue(hit({}));
+    const onPageChange = jest.fn();
+    const onAyahJump = jest.fn();
+    await renderPager(onPageChange, undefined, onAyahJump);
+    await longPress();
+    await userEvent.press(
+      await screen.findByRole("button", { name: new RegExp(`^${t("quran.mutashabihat.row")}`) })
+    );
+    await userEvent.press(screen.getByTestId("sub-view"));
+    expect(onAyahJump).toHaveBeenCalledWith({
+      from: { surah: 2, ayah: 255 },
+      to: { surah: 3, ayah: 7 },
+      page: getEnginePageIndex().pageOf(3, 7),
+    });
+    expect(onPageChange).not.toHaveBeenCalled();
   });
 });

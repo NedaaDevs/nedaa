@@ -8,6 +8,7 @@ import {
   ENGINE_BAND,
   ENGINE_HIGHLIGHT_MODE,
   HIGHLIGHT_FIRST_COLOURS,
+  LANDING_FADE_MS,
 } from "@/constants/QuranEngine";
 import { ayahKey } from "@/utils/quranVerse";
 import { toEngineColour } from "@/utils/engineColour";
@@ -50,6 +51,34 @@ export const pageHighlights = ({
     bands.push(band(ENGINE_BAND.SELECTION, selected, wash, LAYER.SELECTION));
   return bands;
 };
+
+// The mark on the ayah a jump landed on, if this page prints it; Reduce
+// Motion shows and takes it away without a fade.
+export const landingBand = ({
+  landed,
+  page,
+  index,
+  colour,
+  still,
+}: {
+  landed: AyahRef | null;
+  page: number;
+  index: PageIndex;
+  colour: string;
+  still: boolean;
+}): EngineHighlight | null =>
+  landed && index.pageOf(landed.surah, landed.ayah) === page
+    ? {
+        id: ENGINE_BAND.LANDING,
+        target: ayahKey(landed),
+        style: {
+          mode: ENGINE_HIGHLIGHT_MODE.BAND,
+          band: toEngineColour(colour),
+          layer: LAYER.SELECTION,
+          ms: still ? 0 : LANDING_FADE_MS,
+        },
+      }
+    : null;
 
 // Each colour some ayah carries, once.
 export const usedHighlightColours = (highlights: readonly Highlight[]): HighlightColor[] => [

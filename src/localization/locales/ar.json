@@ -2569,6 +2569,7 @@
   "quran.featureCard.explore": "افتح",
   "quran.featureCard.title": "المصحف",
   "quran.goto.back": "العودة إلى الصفحة {{page}}",
+  "quran.goto.backToAyah": "العودة إلى الآية {{ayah}} من سورة {{surah}}",
   "quran.goto.backToRecitation": "العودة إلى موضع التلاوة",
   "quran.goto.go": "انتقال",
   "quran.goto.hizb": "حزب",
