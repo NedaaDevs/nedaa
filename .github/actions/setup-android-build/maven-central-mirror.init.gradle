@@ -1,0 +1,35 @@
+// Asks Google's copy of Maven Central before Maven Central itself, which rate
+// limits shared CI runners (HTTP 429). A module the copy does not hold, or cannot
+// serve, comes from Maven Central.
+// https://storage-download.googleapis.com/maven-central/index.html
+
+def centralHosts = ["repo.maven.apache.org", "repo1.maven.org"]
+def mirrorName = "MavenCentralMirror"
+def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2/"
+
+// Only a list that names Maven Central gets the mirror, right before it: the
+// repositories above it stay first, and an empty plugin list keeps its default.
+def mirrorCentral = { repositories ->
+  repositories.withType(MavenArtifactRepository).all { central ->
+    if (!(central.url?.host in centralHosts) || repositories.findByName(mirrorName)) return
+    def mirror = repositories.maven {
+      name = mirrorName
+      url = mirrorUrl
+      // Without this, Gradle fails the build when the mirror is down.
+      allowInsecureContinueWhenDisabled = true
+    }
+    repositories.remove(mirror)
+    repositories.add(repositories.indexOf(central), mirror)
+  }
+}
+
+beforeSettings { settings ->
+  mirrorCentral(settings.buildscript.repositories)
+  mirrorCentral(settings.pluginManagement.repositories)
+  mirrorCentral(settings.dependencyResolutionManagement.repositories)
+}
+
+beforeProject { project ->
+  mirrorCentral(project.buildscript.repositories)
+  mirrorCentral(project.repositories)
+}
