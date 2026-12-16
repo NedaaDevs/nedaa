@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useLocalSearchParams, useNavigation } from "expo-router";
 import type { ScrollViewInstance, ViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { getTokenValue } from "tamagui";
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -29,7 +30,7 @@ import { ObservanceGlyph } from "@/components/hijri/ObservanceGlyph";
 import { HStack } from "@/components/ui/hstack";
 import { Icon } from "@/components/ui/icon";
 import { Pressable } from "@/components/ui/pressable";
-import { ScreenContent } from "@/components/ui/screen-content";
+import { ScreenContent, screenGutterWidth } from "@/components/ui/screen-content";
 import { ScreenHeader } from "@/components/ui/screen-header";
 import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
 import { Box } from "@/components/ui/box";
@@ -42,6 +43,7 @@ import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { HIJRI_YEAR_MAX, HIJRI_YEAR_MIN } from "@/constants/Hijri";
 import {
   EXPANDED_COLUMN_FLEX,
+  EXPANDED_DAY_MAX_WIDTH,
   EXPANDED_MONTH_WIDTH,
   HIJRI_CALENDAR_PARAM,
   HIJRI_CALENDAR_SECTION,
@@ -107,6 +109,9 @@ const LegendEntry = ({ label, children }: { label: string; children: ReactNode }
 const sameMonth = (a: HijriYearMonth, b: HijriYearMonth) =>
   a.year === b.year && a.month === b.month;
 
+/** The space between the month and the day's column. */
+const PAIR_GAP = "$section";
+
 /**
  * One Hijri month at a time, its marks, and the selected day. On an expanded
  * screen the month takes the start column and the day the end column, so a tap
@@ -123,6 +128,13 @@ const HijriCalendarScreen = () => {
   const text = useHijriCalendarText();
   const reduceMotion = useReducedMotion();
   const expanded = useDeviceClass() === DEVICE_CLASS.EXPANDED;
+  // Both columns at their widest, with the gap and the gutters. Capping here alone holds the
+  // day to its maximum and centres the pair; a second cap on the day collapses it in Yoga.
+  const pairMaxWidth =
+    EXPANDED_MONTH_WIDTH.MAX +
+    getTokenValue(PAIR_GAP, "space") +
+    EXPANDED_DAY_MAX_WIDTH +
+    2 * screenGutterWidth();
   const selectionHaptic = useHaptic(HAPTIC_FEEDBACK.SELECTION);
   const offset = useAppStore((s) => s.hijriDaysOffset);
   const weekStartsOn = usePreferencesStore((s) => s.weekStartsOn);
@@ -517,7 +529,7 @@ const HijriCalendarScreen = () => {
         contentContainerStyle={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
         <SkyOccluder>
           <ScreenHeader
-            column={false}
+            column={!expanded}
             title={t("hijriCalendar.title")}
             back={{ fallback: BACK_DESTINATION.TOOLS }}
             actions={[
@@ -549,7 +561,10 @@ const HijriCalendarScreen = () => {
 
         <ScreenContent
           testID={HIJRI_CALENDAR_TEST_ID.CONTENT}
-          fullWidth
+          fullWidth={expanded}
+          {...(expanded
+            ? ({ width: "100%", maxWidth: pairMaxWidth, alignSelf: "center" } as const)
+            : undefined)}
           paddingBottom="$section"
           gap="$group"
           onTouchStart={release}
@@ -565,7 +580,7 @@ const HijriCalendarScreen = () => {
           */}
           <VStack
             flexDirection={expanded ? "row" : "column"}
-            gap={expanded ? "$section" : "$group"}
+            gap={expanded ? PAIR_GAP : "$group"}
             alignItems={expanded ? "flex-start" : "stretch"}>
             <VStack
               testID={HIJRI_CALENDAR_TEST_ID.MONTH_COLUMN}
