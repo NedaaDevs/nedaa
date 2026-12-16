@@ -193,6 +193,10 @@ const QuranScreen = () => {
   // A mushaf version is selected but its images aren't fully on disk.
   const needsMushaf =
     readerMode !== ReaderViewMode.TEXT && downloadStatus !== DownloadStatus.COMPLETE;
+  const legacyInstalled = versionDownloads[currentVersion]?.status === DownloadStatus.COMPLETE;
+  // Classic has no pages to draw: the chosen edition's are missing, or, with
+  // none chosen, the edition in hand's.
+  const pagesMissing = needsMushaf && (!!selectedVersion || !legacyInstalled);
   // The user is watching this version's download on the progress screen.
   const inDownloadFlow = !!selectedVersion && downloadFlowVersion === selectedVersion;
   // The immersive reader is the visible surface only when no chrome screen wins
@@ -201,11 +205,7 @@ const QuranScreen = () => {
   const showReader =
     choiceLoaded &&
     (engineActive ||
-      (onboardingComplete &&
-        !showVersionPicker &&
-        !inDownloadFlow &&
-        !(selectedVersion && needsMushaf)));
-  const legacyInstalled = versionDownloads[currentVersion]?.status === DownloadStatus.COMPLETE;
+      (onboardingComplete && !showVersionPicker && !inDownloadFlow && !pagesMissing));
 
   useEffect(() => {
     setReaderActive(showReader);
@@ -350,7 +350,8 @@ const QuranScreen = () => {
     choiceLoaded &&
     !engineActive &&
     (!onboardingComplete ||
-      (!showVersionPicker && !!selectedVersion && (inDownloadFlow || downloading || needsMushaf)));
+      (!showVersionPicker &&
+        ((!!selectedVersion && (inDownloadFlow || downloading)) || pagesMissing)));
   const focused = useIsFocused();
   const backsToEngine = focused && onClassicWayIn && canRunEngine();
   const takeBack = useEffectEvent(() => setEngineEnabled(true));
@@ -425,10 +426,10 @@ const QuranScreen = () => {
     );
   }
 
-  // Selected version isn't on disk and no download is running (interrupted,
+  // Classic's pages aren't on disk and no download is running (interrupted,
   // errored, or cleared on a previous launch) → picker, so the user can choose
   // or re-download instead of being trapped on a frozen progress screen.
-  if (!engineActive && selectedVersion && needsMushaf) {
+  if (!engineActive && pagesMissing) {
     return (
       <VersionSelectionScreen
         onSelectVersion={handleSelectVersion}
