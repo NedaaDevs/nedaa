@@ -31,10 +31,16 @@ import {
 } from "@/components/quran/engine/useEngineRecitationWord";
 import { REPEAT_EACH, REPEAT_PASSAGE } from "@/constants/QuranRepeat";
 import { RecitationFollowLevel } from "@/enums/quranReader";
+import { CROSSED_WORD_MS } from "@/services/quran-audio/readAlongTrack";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { useQuranReaderStore } from "@/stores/quranReader";
 import { answerTimingsFetch } from "@/test-helpers/quranTimings";
-import { QURAN_PLAYER_STATE, QURAN_QUEUE_KIND } from "@/types/quran-audio";
+import {
+  QURAN_PLAYER_STATE,
+  QURAN_QUEUE_KIND,
+  type AyahSegmentMap,
+  type QuranQueueDescriptor,
+} from "@/types/quran-audio";
 /* eslint-enable import/first */
 
 const START = 100_000;
@@ -208,7 +214,10 @@ describe("useEngineRecitationWord", () => {
         await report(round === 1 ? 0.5 : 0, 1);
         expect(recited(hook)).toBe("2:5:1");
         await wait(100);
+        // Word 2 was recited between the two reports.
         await report(5.5, 1);
+        expect(recited(hook)).toBe("2:5:2");
+        await wait(CROSSED_WORD_MS);
         expect(recited(hook)).toBe("2:5:3");
         await wait(100);
       }
@@ -223,6 +232,8 @@ describe("useEngineRecitationWord", () => {
       await act(() => useQuranAudioStore.getState().setCurrentAyah(2, 6));
       await wait(100);
       await report(3.5, 1);
+      expect(recited(hook)).toBe("2:6:1");
+      await wait(CROSSED_WORD_MS);
       expect(recited(hook)).toBe("2:6:2");
 
       // Round 2 goes back a page; its file's lead-in marks the verse.
@@ -235,6 +246,126 @@ describe("useEngineRecitationWord", () => {
       await wait(500);
       await report(0.5, 1);
       expect(recited(hook)).toBe("2:5:1");
+    });
+  });
+
+  it("lights each word a stalled clock crossed, in order", async () => {
+    const word = await mount();
+    await report(0.5, 1);
+    expect(word()).toBe(1);
+
+    // The JS thread is blocked past word 2: no wake fires until the next report.
+    await act(() => jest.setSystemTime(Date.now() + 2000));
+    await report(2.5, 1);
+    expect(word()).toBe(2);
+    await wait(CROSSED_WORD_MS);
+    expect(word()).toBe(3);
+  });
+
+  it("keeps a walked word lit through a report inside its frames", async () => {
+    const word = await mount();
+    await report(0.5, 1);
+    await act(() => jest.setSystemTime(Date.now() + 2000));
+    await report(2.5, 1);
+    expect(word()).toBe(2);
+
+    await wait(4);
+    await report(2.51, 1);
+    expect(word()).toBe(2);
+    await wait(CROSSED_WORD_MS - 4);
+    expect(word()).toBe(3);
+  });
+
+  it("lights the due word when a pause stops a walk, and resumes from it", async () => {
+    const word = await mount();
+    await report(0.5, 1);
+    await act(() => jest.setSystemTime(Date.now() + 3000));
+    await report(3.5, 1);
+    expect(word()).toBe(2);
+
+    await act(() => useQuranAudioStore.getState().setPlayerState(QURAN_PLAYER_STATE.PAUSED));
+    expect(word()).toBe(4);
+    await wait(5_000);
+    expect(word()).toBe(4);
+
+    // A resume restarts the clock at the paused position, as the player does.
+    await act(() =>
+      useQuranAudioStore.setState({
+        playerState: QURAN_PLAYER_STATE.PLAYING,
+        positionUpdatedAt: Date.now(),
+      })
+    );
+    expect(word()).toBe(4);
+    await wait(CROSSED_WORD_MS);
+    expect(word()).toBe(4);
+  });
+
+  it("goes straight to the word after a forward seek", async () => {
+    const word = await mount();
+    await report(0.5, 1);
+    expect(word()).toBe(1);
+    await wait(100);
+    await seek(3.5);
+    expect(word()).toBe(4);
+  });
+
+  describe("on a first play", () => {
+    // Each its own recitation, since the loader keeps each recitation's first map.
+    const WARMED = "engine-warm-fixture";
+    const LATE = "engine-late-fixture";
+    const MAP: AyahSegmentMap = {
+      "18:1": [
+        [1, 0, 1000],
+        [2, 1000, 2000],
+        [3, 2000, 3000],
+        [4, 3000, 6000],
+      ],
+    };
+    const play = (recitationId: string) =>
+      act(() => {
+        const queue: QuranQueueDescriptor = {
+          kind: QURAN_QUEUE_KIND.AYAH,
+          surah: 18,
+          fromAyah: 1,
+          toAyah: 1,
+          recitationId,
+        };
+        useQuranAudioStore.setState({ queue, currentSurah: 18, currentAyah: 1 });
+      });
+    const openReader = async (recitationId: string) => {
+      useQuranAudioStore.setState({ queue: null, readerRecitationId: recitationId });
+      return mount();
+    };
+
+    it("fetches the word timings before the recitation plays", async () => {
+      await openReader(WARMED);
+      expect(global.fetch).toHaveBeenCalledWith(
+        expect.stringContaining(`${WARMED}.json`),
+        expect.anything()
+      );
+    });
+
+    it("lights the ayah's first words when its timings arrive mid-ayah", async () => {
+      let answer = () => {};
+      const answered = new Promise((resolve) => {
+        answer = () => resolve({ ok: true, status: 200, json: async () => MAP });
+      });
+      global.fetch = jest.fn().mockReturnValue(answered);
+      const word = await openReader(LATE);
+      await play(LATE);
+      for (const at of [0.5, 1.5, 2.5]) {
+        await report(at, 1);
+        expect(word()).toBeUndefined();
+        if (at < 2.5) await wait(1000);
+      }
+
+      await act(async () => answer());
+      await settle();
+      expect(word()).toBe(1);
+      await wait(CROSSED_WORD_MS);
+      expect(word()).toBe(2);
+      await wait(CROSSED_WORD_MS);
+      expect(word()).toBe(3);
     });
   });
 

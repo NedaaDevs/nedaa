@@ -753,8 +753,8 @@ describe("EnginePager word follow", () => {
     return ayah;
   };
   const target = (pageNumber: number) =>
-    viewOf(pageNumber).props.highlights.find(
-      ({ id }: { id: string }) => id === ENGINE_BAND.RECITATION
+    viewOf(pageNumber).props.highlights.find(({ id }: { id: string }) =>
+      id.startsWith(ENGINE_BAND.RECITATION)
     );
   const progress = (position: number) =>
     act(async () => useQuranAudioStore.getState().setProgress(position, 5, Date.now(), 1));

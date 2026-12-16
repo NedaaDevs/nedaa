@@ -6,12 +6,15 @@ jest.mock("@/utils/appLogger", () => ({
 }));
 
 /* eslint-disable import/first -- imports must follow jest.mock hoisting */
-import { READ_ALONG_HOLD, READ_ALONG_STEP } from "@/enums/readAlong";
+import { READ_ALONG_CROSSED, READ_ALONG_HOLD, READ_ALONG_STEP } from "@/enums/readAlong";
 import { quranAudioTimings } from "@/services/quran-audio/quranAudioTimings";
 import {
   createReadAlongTrack,
+  CROSSED_WORD_MS,
   FALLBACK_TICK_MS,
+  FIRST_WORD_LEAD_IN_MS,
   HIGHLIGHT_LEAD_MS,
+  type ReadAlongLook,
   type ReadAlongProgress,
   type ReadAlongWords,
 } from "@/services/quran-audio/readAlongTrack";
@@ -38,8 +41,27 @@ const LATE_START: WordSegment[] = [
 const ALL_WORDS: ReadAlongWords = { last: 4, has: () => true };
 const THREE_WORDS: ReadAlongWords = { last: 3, has: () => true };
 
-const trackOf = (ayah = 1, recitationId = RECITATION) =>
-  createReadAlongTrack({ recitationId, surah: 1, ayah, startedAt: START });
+const trackOf = (ayah = 1, recitationId = RECITATION, fromStart = false) =>
+  createReadAlongTrack({
+    recitationId,
+    surah: 1,
+    ayah,
+    startedAt: START,
+    crossed: READ_ALONG_CROSSED.WALK,
+    fromStart,
+  });
+const skippingTrack = () =>
+  createReadAlongTrack({
+    recitationId: RECITATION,
+    surah: 1,
+    ayah: 1,
+    startedAt: START,
+    crossed: READ_ALONG_CROSSED.SKIP,
+  });
+
+// A look while the audio runs, `now` ms into the clock.
+const playing = (now = 0): ReadAlongLook => ({ now, playing: true });
+const stopped = (now = 0): ReadAlongLook => ({ now, playing: false });
 
 const report = (over: Partial<ReadAlongProgress>): ReadAlongProgress => ({
   position: 0,
@@ -121,7 +143,7 @@ describe("createReadAlongTrack wordAt", () => {
   ])("%s", (_, ayah, words, steps) => {
     const track = trackOf(ayah);
     for (const [pos, step, word, reason, timed] of steps) {
-      const result = track.wordAt(pos, words);
+      const result = track.wordAt(pos, words, playing());
       expect({ pos, ...result }).toMatchObject({
         pos,
         step,
@@ -134,25 +156,120 @@ describe("createReadAlongTrack wordAt", () => {
 
   it("restarts on a repeat replay near the track start", () => {
     const track = trackOf();
-    expect(track.wordAt(1200, ALL_WORDS)).toMatchObject({ step: READ_ALONG_STEP.WORD, word: 2 });
-    expect(track.wordAt(600, ALL_WORDS)).toMatchObject({
+    expect(track.wordAt(1200, ALL_WORDS, playing())).toMatchObject({
+      step: READ_ALONG_STEP.WORD,
+      word: 2,
+    });
+    expect(track.wordAt(600, ALL_WORDS, playing())).toMatchObject({
       step: READ_ALONG_STEP.WORD,
       word: 1,
       restarted: true,
     });
-    expect(track.wordAt(1200, ALL_WORDS)).toMatchObject({ word: 2, restarted: false });
+    expect(track.wordAt(1200, ALL_WORDS, playing())).toMatchObject({ word: 2, restarted: false });
   });
 
   it("lights the lit word again once forgotten", () => {
     const track = trackOf();
-    track.wordAt(1200, ALL_WORDS);
+    track.wordAt(1200, ALL_WORDS, playing());
     track.forget();
-    expect(track.wordAt(1300, ALL_WORDS)).toMatchObject({ step: READ_ALONG_STEP.WORD, word: 2 });
+    expect(track.wordAt(1300, ALL_WORDS, playing())).toMatchObject({
+      step: READ_ALONG_STEP.WORD,
+      word: 2,
+    });
+  });
+
+  it("lights each word a late sample crossed, in order, a few frames apart", () => {
+    const track = trackOf();
+    expect(track.wordAt(600, ALL_WORDS, playing())).toMatchObject({ word: 1 });
+    // One sample lands in word 4: words 2 and 3 were recited unseen. Looks
+    // inside a walked word's frames, as a report arriving then, keep it lit.
+    const lit = [0, 4, 50, 60, 100].map((now) => {
+      const pos = 4100 + now;
+      const result = track.wordAt(pos, ALL_WORDS, playing(1000 + now));
+      return [result.step === READ_ALONG_STEP.WORD && result.word, track.wakeAfter(pos, 1)];
+    });
+    expect(lit).toEqual([
+      [2, CROSSED_WORD_MS],
+      [false, CROSSED_WORD_MS - 4],
+      [3, CROSSED_WORD_MS],
+      [false, CROSSED_WORD_MS - 10],
+      [4, FALLBACK_TICK_MS],
+    ]);
+  });
+
+  it("lights the due word while the audio stops, and walks on from it", () => {
+    const track = trackOf();
+    track.wordAt(600, ALL_WORDS, playing());
+    expect(track.wordAt(4100, ALL_WORDS, playing(1000))).toMatchObject({ word: 2 });
+    expect(track.wordAt(4100, ALL_WORDS, stopped(1010))).toMatchObject({
+      step: READ_ALONG_STEP.WORD,
+      word: 4,
+    });
+    expect(track.wordAt(4110, ALL_WORDS, playing(1020))).toMatchObject({
+      reason: READ_ALONG_HOLD.SAME,
+      word: 4,
+    });
+  });
+
+  it("holds the lit word over a stopped position behind it", () => {
+    const track = trackOf();
+    track.wordAt(1700, ALL_WORDS, playing());
+    // The last report, from before word 2, while the audio stops.
+    expect(track.wordAt(800, ALL_WORDS, stopped(100))).toMatchObject({
+      reason: READ_ALONG_HOLD.JITTER,
+      word: 2,
+    });
+  });
+
+  it("lights only the word at the position when it skips crossed words", () => {
+    const track = skippingTrack();
+    const lit = [600, 4100, 4110].map((pos, i) => track.wordAt(pos, ALL_WORDS, playing(i * 10)));
+    expect(lit).toMatchObject([
+      { step: READ_ALONG_STEP.WORD, word: 1 },
+      { step: READ_ALONG_STEP.WORD, word: 4 },
+      { step: READ_ALONG_STEP.HOLD, reason: READ_ALONG_HOLD.SAME },
+    ]);
+  });
+
+  it.each<[string, boolean, number[]]>([
+    ["walks from word 1 when the ayah sounded from its start", true, [1, 2, 3]],
+    ["goes straight to the word after a seek", false, [3]],
+  ])("%s", (_, fromStart, expected) => {
+    const track = trackOf(1, RECITATION, fromStart);
+    const lit: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      const result = track.wordAt(3000, ALL_WORDS, playing(i * CROSSED_WORD_MS));
+      if (result.step === READ_ALONG_STEP.WORD) lit.push(result.word);
+    }
+    expect(lit).toEqual(expected);
+  });
+
+  it("walks past a word the caller cannot light, and never past the last", () => {
+    const track = trackOf(1, RECITATION, true);
+    const words: ReadAlongWords = { last: 3, has: (word) => word !== 2 };
+    const steps = [0, 1, 2].map((i) => track.wordAt(4100, words, playing(i * CROSSED_WORD_MS)));
+    expect(steps).toMatchObject([
+      { step: READ_ALONG_STEP.WORD, word: 1 },
+      { step: READ_ALONG_STEP.WORD, word: 3 },
+      { step: READ_ALONG_STEP.HOLD, reason: READ_ALONG_HOLD.TAIL, word: 3 },
+    ]);
+  });
+
+  it("lights the forgotten word again without walking to it", () => {
+    const track = trackOf(1, RECITATION, true);
+    track.wordAt(600, ALL_WORDS, playing());
+    track.forget();
+    expect(track.wordAt(3000, ALL_WORDS, playing())).toMatchObject({
+      step: READ_ALONG_STEP.WORD,
+      word: 3,
+    });
   });
 
   it("marks the verse where loaded timings hold no words, and waits while loading", () => {
-    expect(trackOf(7).wordAt(600, ALL_WORDS).step).toBe(READ_ALONG_STEP.VERSE);
-    expect(trackOf(1, UNLOADED).wordAt(600, ALL_WORDS).step).toBe(READ_ALONG_STEP.LOADING);
+    expect(trackOf(7).wordAt(600, ALL_WORDS, playing()).step).toBe(READ_ALONG_STEP.VERSE);
+    expect(trackOf(1, UNLOADED).wordAt(600, ALL_WORDS, playing()).step).toBe(
+      READ_ALONG_STEP.LOADING
+    );
   });
 });
 
@@ -217,5 +334,21 @@ describe("createReadAlongTrack wakeAfter", () => {
     ["on the fallback tick past the last word", 4100, 1, FALLBACK_TICK_MS],
   ])("wakes %s", (_, pos, rate, delay) => {
     expect(trackOf().wakeAfter(pos, rate)).toBeCloseTo(delay);
+  });
+
+  it("wakes when word 1's lead-in ends", () => {
+    const track = trackOf();
+    expect(track.wordAt(200, ALL_WORDS, playing())).toMatchObject({
+      reason: READ_ALONG_HOLD.LEAD_IN,
+    });
+    expect(track.wakeAfter(200, 1)).toBeCloseTo(FIRST_WORD_LEAD_IN_MS - 200 + 8);
+  });
+
+  it("wakes at word 2's start through the lead-in when it skips crossed words", () => {
+    const track = skippingTrack();
+    expect(track.wordAt(200, ALL_WORDS, playing())).toMatchObject({
+      reason: READ_ALONG_HOLD.LEAD_IN,
+    });
+    expect(track.wakeAfter(200, 1)).toBeCloseTo(1000 - 200 + 8);
   });
 });

@@ -284,6 +284,38 @@ describe("an ayah play's result", () => {
   });
 });
 
+describe("a seek the player reports", () => {
+  const ayahPlaying = async () => {
+    await quranAudioPlayer.playAyah(KAHF, 1);
+    audioEngineFake.state(AUDIO_STATE.PLAYING);
+    await settle();
+  };
+
+  it("counts as a seek once the ayah has sounded", async () => {
+    await ayahPlaying();
+    audioEngineFake.progress(2, 10);
+    await settle();
+    const seekVersion = store().seekVersion;
+
+    audioEngineFake.progress(7, 10, true);
+    await settle();
+
+    expect(store().position).toBe(7);
+    expect(store().seekVersion).toBe(seekVersion + 1);
+  });
+
+  it("is the ayah's start before it has sounded", async () => {
+    await ayahPlaying();
+    const seekVersion = store().seekVersion;
+
+    audioEngineFake.progress(0.2, 10, true);
+    await settle();
+
+    expect(store().position).toBe(0.2);
+    expect(store().seekVersion).toBe(seekVersion);
+  });
+});
+
 describe("a stop that comes with an error", () => {
   it("pauses a surah that was already playing, as any other stop", async () => {
     await quranAudioPlayer.playSurah(KAHF);

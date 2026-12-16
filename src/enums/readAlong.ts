@@ -19,5 +19,16 @@ export const READ_ALONG_HOLD = {
   TAIL: "tail",
   NO_WORD: "no-word",
   SAME: "same",
+  // A walked word keeps its frames before the next one lights.
+  WALK_STEP: "walk-step",
 } as const;
 export type ReadAlongHold = (typeof READ_ALONG_HOLD)[keyof typeof READ_ALONG_HOLD];
+
+/** What a track does with the words the audio crossed between two looks. */
+export const READ_ALONG_CROSSED = {
+  // The word at the position lights; the crossed ones stay unlit.
+  SKIP: "skip",
+  // Each crossed word lights in order, a few frames apart.
+  WALK: "walk",
+} as const;
+export type ReadAlongCrossed = (typeof READ_ALONG_CROSSED)[keyof typeof READ_ALONG_CROSSED];

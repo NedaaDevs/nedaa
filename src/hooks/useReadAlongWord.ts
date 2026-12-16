@@ -6,7 +6,7 @@ import { QURAN_GRANULARITY, QURAN_PLAYER_STATE, QURAN_QUEUE_KIND } from "@/types
 import type { QuranRecitation } from "@/types/quran-audio";
 import type { GlyphBound } from "@/types/quran";
 import { ReadAlongGranularity } from "@/enums/quran";
-import { READ_ALONG_HOLD, READ_ALONG_STEP } from "@/enums/readAlong";
+import { READ_ALONG_CROSSED, READ_ALONG_HOLD, READ_ALONG_STEP } from "@/enums/readAlong";
 import { quranReciterRegistry } from "@/services/quran-audio/quranReciterRegistry";
 import { createReadAlongTrack, type ReadAlongTrack } from "@/services/quran-audio/readAlongTrack";
 import { quranAudioTimings } from "@/services/quran-audio/quranAudioTimings";
@@ -131,6 +131,7 @@ export const useReadAlongWord = () => {
       surah: currentSurah,
       ayah: currentAyah,
       startedAt: Date.now(),
+      crossed: READ_ALONG_CROSSED.SKIP,
     });
     trackRef.current = track;
     const words = {
@@ -147,7 +148,9 @@ export const useReadAlongWord = () => {
         verseRef.current = on;
         setReadAlongVerse(on);
       };
-      const pos = track.positionAt(useQuranAudioStore.getState(), Date.now());
+      const now = Date.now();
+      const state = useQuranAudioStore.getState();
+      const pos = track.positionAt(state, now);
 
       // Each fallback reason logs once per ayah (not per tick), so a device run
       // shows exactly why an ayah isn't tracking per-word.
@@ -165,7 +168,8 @@ export const useReadAlongWord = () => {
         logOnce("no-glyphs", `${a} waiting — glyphs not loaded yet`);
         return pos;
       }
-      const result = track.wordAt(pos, words);
+      const playing = state.playerState === QURAN_PLAYER_STATE.PLAYING;
+      const result = track.wordAt(pos, words, { now, playing });
       if (result.restarted) {
         loggedRef.current.clear();
         logOnce("replay", `${a} looped — restarting word tracking`);

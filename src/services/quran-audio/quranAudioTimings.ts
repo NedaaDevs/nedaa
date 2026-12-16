@@ -140,6 +140,26 @@ const nextWordStartAfter = (
   return best;
 };
 
+// The first word after `word` in (surah, ayah) whose start `positionMs` has
+// passed, or null: a word the audio reached that the reader has not lit.
+const startedWordAfter = (
+  recitationId: string,
+  surah: number,
+  ayah: number,
+  word: number,
+  positionMs: number
+): number | null => {
+  const segs = cache.get(recitationId)?.[ayahKey(surah, ayah)];
+  if (!segs) return null;
+  let best: number | null = null;
+  for (const [wordIndex, start] of segs) {
+    if (wordIndex > word && start <= positionMs && (best === null || wordIndex < best)) {
+      best = wordIndex;
+    }
+  }
+  return best;
+};
+
 // Number of word segments the loaded timings hold for (surah, ayah); 0 when the
 // recitation's timings aren't loaded or the ayah carries none. Used by the reader
 // to detect a QUL-vs-mushaf word-count divergence and degrade to ayah highlight.
@@ -150,7 +170,14 @@ const ayahWordCount = (recitationId: string, surah: number, ayah: number): numbe
 // loading" (show nothing) from "loaded but this ayah has no words" (verse fallback).
 const isLoaded = (recitationId: string): boolean => cache.has(recitationId);
 
-export const quranAudioTimings = { load, wordAt, nextWordStartAfter, ayahWordCount, isLoaded };
+export const quranAudioTimings = {
+  load,
+  wordAt,
+  nextWordStartAfter,
+  startedWordAfter,
+  ayahWordCount,
+  isLoaded,
+};
 
 // Exported for unit tests.
 export const _parseTimings = parse;

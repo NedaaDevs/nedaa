@@ -81,11 +81,10 @@ export const recitationBand = ({
   if (onWord === null) return null;
   if (word && onWord !== undefined) {
     if (isWordHidden?.({ ayah: word.ayah, index: onWord })) return null;
-    return {
-      id: ENGINE_BAND.RECITATION,
-      target: engineWordKey(word.ayah, onWord),
-      style: style(0),
-    };
+    const target = engineWordKey(word.ayah, onWord);
+    // The iOS view caches drawn ink by band ids, not places, so a band moved
+    // under one id is not drawn again: each word gets a band of its own.
+    return { id: `${ENGINE_BAND.RECITATION}:${target}`, target, style: style(0) };
   }
   if (!playing || index.pageOf(playing.surah, playing.ayah) !== page) return null;
   return {
