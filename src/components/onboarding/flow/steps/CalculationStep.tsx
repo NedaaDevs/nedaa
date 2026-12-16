@@ -28,6 +28,7 @@ import {
   type OnboardingCalculationPicker,
 } from "@/constants/Calculation";
 import { FOCUS_LAYOUT } from "@/constants/Countdown";
+import { ONBOARDING_PATH } from "@/constants/Onboarding";
 import { CLOCK_FORMAT, NUMERAL_STYLE } from "@/constants/Preferences";
 import { STICKY_ACTION_STATE } from "@/constants/StickyActionBar";
 import { AppLocale } from "@/enums/app";
@@ -170,6 +171,9 @@ export const TimesStep = ({
   headingRef,
   onHeadingLayout,
   progress,
+  session,
+  setSession,
+  path,
 }: StepProps) => {
   const { t } = useTranslation();
   const city = usePlace().city;
@@ -187,7 +191,9 @@ export const TimesStep = ({
   // A failed apply outlives the step: the rows show a choice the times do not yet follow.
   const isModified = useProviderSettingsStore((store) => store.isModified);
   const pendingReapply = useProviderSettingsStore((store) => store.pendingReapply);
-  const pending = !busy && (isModified || pendingReapply);
+  // An upgrade also arrives owing a refetch nobody asked for; only a change made here counts.
+  const owed = pendingReapply && (path === ONBOARDING_PATH.FIRST_RUN || session.calculationChanged);
+  const pending = !busy && (isModified || owed);
   const [continuing, setContinuing] = useState(false);
   /** The choices the running or failed apply carries. */
   const [changed, setChanged] = useState<OnboardingCalculationPicker[]>([]);
@@ -203,6 +209,7 @@ export const TimesStep = ({
     const unapplied = useProviderSettingsStore.getState().isModified;
     updateSettings(patch);
     if (!useProviderSettingsStore.getState().isModified) return;
+    setSession({ calculationChanged: true });
     setChanged((rows) => (unapplied ? [...rows, picker] : [picker]));
     void apply();
   };

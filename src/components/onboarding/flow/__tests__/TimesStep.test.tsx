@@ -1,9 +1,11 @@
 import { act, fireEvent, screen, userEvent, waitFor, within } from "@testing-library/react-native";
+import { useState } from "react";
 import { AccessibilityInfo } from "react-native";
 
 import { walkFor } from "@/components/onboarding/column";
 import { HijriAdjustmentEntry } from "@/components/hijri/HijriAdjustmentEntry";
 import { STEP_COMPONENT } from "@/components/onboarding/flow/steps";
+import { NEW_SESSION, type OnboardingSession } from "@/components/onboarding/flow/types";
 import { prayerCardId } from "@/components/today/PrayerGrid";
 import { ONBOARDING_PATH, ONBOARDING_STEP } from "@/constants/Onboarding";
 import { PRAYER_ID } from "@/constants/Prayer";
@@ -429,4 +431,46 @@ it("marks the changed row busy on a retry, whatever sheet was opened since", asy
   });
   expect(row("settings.calculation.asr.title").props.accessibilityState?.busy).toBeFalsy();
   await act(async () => fetch.release(true));
+});
+
+/** The step as the flow holds it on the upgrade path: the session outlives the step. */
+const upgradeFlow = () => {
+  const session = { ...NEW_SESSION };
+  const setPrimary = jest.fn();
+  const onNext = jest.fn();
+  const Held = () => {
+    const [held, setHeld] = useState(session);
+    const setSession = (patch: Partial<OnboardingSession>) => {
+      Object.assign(session, patch);
+      setHeld({ ...session });
+    };
+    const path = ONBOARDING_PATH.UPGRADE;
+    return <TimesStep {...stepProps({ path, session: held, setSession, setPrimary, onNext })} />;
+  };
+  return { setPrimary, onNext, open: () => renderWithTheme(<Held />) };
+};
+
+it("offers no apply on an upgrade whose reapply nobody asked for", async () => {
+  useProviderSettingsStore.setState({ pendingReapply: true });
+  const flow = upgradeFlow();
+
+  await flow.open();
+
+  expect(pendingLine()).toBeNull();
+  expect(lastPrimary(flow.setPrimary)).toBeNull();
+});
+
+it("keeps an upgrader's failed change marked after the step is reopened", async () => {
+  useProviderSettingsStore.setState({ pendingReapply: true });
+  offline();
+  const flow = upgradeFlow();
+  const first = await flow.open();
+  await chooseMwl();
+  await waitFor(() => expect(pendingLine()).toBeTruthy());
+  await act(async () => first.unmount());
+
+  await flow.open();
+
+  expect(pendingLine()).toBeTruthy();
+  expect(lastPrimary(flow.setPrimary)?.label).toBe(t("onboarding.calculation.apply"));
 });
