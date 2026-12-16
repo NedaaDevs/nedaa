@@ -1,13 +1,17 @@
 import { render, screen, waitFor } from "@testing-library/react-native";
+import { Platform } from "react-native";
 
 import EnginePageHolder from "@/components/quran/engine/EnginePageHolder";
+import { PlatformType } from "@/enums/app";
 import { MushafVersion, QuranTheme } from "@/enums/quran";
 
 const mockClearance = jest.fn();
+const mockHangRoom = jest.fn();
 jest.mock("@/components/quran/PageNumber", () => ({
   __esModule: true,
-  default: ({ clearance }: { clearance: number | null }) => {
+  default: ({ clearance, hangRoom }: { clearance: number | null; hangRoom?: number }) => {
     mockClearance(clearance);
+    mockHangRoom(hangRoom);
     return null;
   },
 }));
@@ -75,5 +79,16 @@ describe("EnginePageHolder", () => {
     moveInk(550);
     await screen.rerender(holder(api, 600, 1, onLowestInk));
     await waitFor(() => expect(onLowestInk).toHaveBeenLastCalledWith(550));
+  });
+
+  // Android's bottom inset is its navigation bar; iOS's is the home indicator.
+  it.each([
+    [PlatformType.ANDROID, 0],
+    [PlatformType.IOS, undefined],
+  ] as const)("on %s lets the plaque hang %s into the foot's room", async (os, hang) => {
+    jest.replaceProperty(Platform, "OS", os);
+    const { api } = pageApi();
+    await render(holder(api, 800, 1));
+    expect(mockHangRoom).toHaveBeenLastCalledWith(hang);
   });
 });

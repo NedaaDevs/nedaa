@@ -825,7 +825,10 @@ export const PAGE_HEAD_LINE_GLYPH = 15;
 export const QURAN_SCREEN_ID = "quran-screen";
 
 /** Test ids for the page holder's art. */
-export const PAGE_NUMBER_PART = { CARTOUCHE: "page-number-cartouche" } as const;
+export const PAGE_NUMBER_PART = {
+  CARTOUCHE: "page-number-cartouche",
+  PLAQUE: "page-number-plaque",
+} as const;
 
 /** Test ids for the plaque's art. */
 export const HIZB_MEDALLION_PART = { ART: "hizb-medallion-art" } as const;

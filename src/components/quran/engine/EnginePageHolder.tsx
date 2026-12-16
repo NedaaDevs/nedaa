@@ -1,10 +1,16 @@
 import type { Division, Line, PageApi, QvpPageViewHandle } from "@quran.ws/qvp-react-native";
 import { useEffect, useEffectEvent, useState, type RefObject } from "react";
+import { Platform } from "react-native";
 
 import PageNumber from "@/components/quran/PageNumber";
+import { PlatformType } from "@/enums/app";
 import type { MushafVersion, QuranThemeType } from "@/enums/quran";
 import { EngineDivision, isEngineDivision } from "@/enums/quranReader";
 import type { PageSide } from "@/enums/quranReader";
+
+// Android's bottom inset is its navigation bar, which the plaque must not
+// hang under; iOS's home indicator band leaves the plaque readable.
+const plaqueHang = () => (Platform.OS === PlatformType.ANDROID ? 0 : undefined);
 
 type PageFacts = { rub: number | null; lowestInk: number | null };
 
@@ -88,6 +94,7 @@ const EnginePageHolder = ({
       side={side}
       clearance={clearance}
       bottomInset={bottomInset}
+      hangRoom={plaqueHang()}
     />
   );
 };
