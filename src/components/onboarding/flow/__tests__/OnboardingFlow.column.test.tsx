@@ -36,7 +36,7 @@ import {
 } from "@/test-helpers/onboardingStepStubs";
 import { RIYADH_DAY } from "@/test-helpers/prayerDay";
 import { renderWithTheme } from "@/test-helpers/theme";
-import { alarmSupport } from "@/utils/alarmSupport";
+import { phoneSupportsAlarms } from "@/utils/alarmSupport";
 import { checkLocationPermission } from "@/utils/location";
 import { checkPermissions } from "@/utils/notifications";
 
@@ -55,7 +55,7 @@ jest.mock("@/utils/notifications", () => ({
   ...jest.requireActual("@/utils/notifications"),
   checkPermissions: jest.fn(),
 }));
-jest.mock("@/utils/alarmSupport", () => ({ alarmSupport: jest.fn() }));
+jest.mock("@/utils/alarmSupport", () => ({ phoneSupportsAlarms: jest.fn() }));
 
 const t = i18n.t.bind(i18n);
 
@@ -97,7 +97,7 @@ describe("OnboardingFlow with the real column", () => {
     jest.mocked(checkPermissions).mockImplementation(async () => ({
       status: mockGrants.notifications ? PermissionStatus.GRANTED : PermissionStatus.UNDETERMINED,
     }));
-    jest.mocked(alarmSupport).mockResolvedValue(true);
+    jest.mocked(phoneSupportsAlarms).mockReturnValue(true);
     useAppStore.setState({ isFirstRun: true, onboardingStep: null, locale: AppLocale.EN });
     useLocationStore.setState({
       locationMode: LocationMode.DEVICE,
@@ -231,7 +231,7 @@ describe("OnboardingFlow with the real column", () => {
   });
 
   it("offers no alarm step where alarms cannot ring", async () => {
-    jest.mocked(alarmSupport).mockResolvedValue(false);
+    jest.mocked(phoneSupportsAlarms).mockReturnValue(false);
     usePrayerTimesStore.setState({ todayTimings: RIYADH_DAY });
     useAppStore.setState({ onboardingStep: S.FAJR_ALARM });
     await renderFlow();
@@ -245,20 +245,6 @@ describe("OnboardingFlow with the real column", () => {
     await renderFlow();
 
     expect(currentStep()).toBe(S.COMPLETE);
-  });
-
-  it("keeps the alarm step the user is on when a later AlarmKit read says no", async () => {
-    usePrayerTimesStore.setState({ todayTimings: RIYADH_DAY });
-    useAppStore.setState({ onboardingStep: S.FAJR_ALARM });
-    await renderFlow();
-    expect(currentStep()).toBe(S.FAJR_ALARM);
-    jest.mocked(alarmSupport).mockClear().mockResolvedValue(false);
-
-    await returnToApp();
-    await waitFor(() => expect(alarmSupport).toHaveBeenCalledTimes(1));
-
-    expect(currentStep()).toBe(S.FAJR_ALARM);
-    expect(stubMounts[S.FAJR_ALARM]).toBe(1);
   });
 
   // After a kill, a granted location stands in for the automatic choice.

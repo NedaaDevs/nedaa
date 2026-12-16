@@ -90,7 +90,6 @@ const DEVICE: DeviceRead = {
   location: false,
   notifications: true,
   notificationsUndetermined: false,
-  alarmsSupported: true,
 };
 
 /** Both stores' facts, and whether they have loaded from disk. */
@@ -175,6 +174,7 @@ describe("the Fajr alarm and the stored times", () => {
             session: NEW_SESSION,
             atStart: AT_START,
             device: DEVICE,
+            alarmsSupported: true,
             todayStored: todayStored(),
           })
         );

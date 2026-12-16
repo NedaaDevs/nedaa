@@ -130,6 +130,9 @@ export const ACTIVE_ALARM_SOURCE = {
 } as const;
 export type ActiveAlarmSource = (typeof ACTIVE_ALARM_SOURCE)[keyof typeof ACTIVE_ALARM_SOURCE];
 
+/** The first iOS whose alarms the app can set; ExpoAlarmModule.swift has the same floor. */
+export const ALARMKIT_MIN_IOS = { major: 26, minor: 1 } as const;
+
 export const ALARM_DEFAULTS = {
   TAPS_REQUIRED: 5,
   SNOOZE_MINUTES: 5,

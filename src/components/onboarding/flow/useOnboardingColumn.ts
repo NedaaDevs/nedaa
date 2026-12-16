@@ -22,7 +22,7 @@ import { useLocationStore } from "@/stores/location";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { useQuranStore } from "@/stores/quran";
 import { waitForAlarmStores } from "@/utils/alarmScheduler";
-import { alarmSupport } from "@/utils/alarmSupport";
+import { phoneSupportsAlarms } from "@/utils/alarmSupport";
 import { AppLogger } from "@/utils/appLogger";
 import { hasCurrentEdition, startedEarlier } from "@/utils/classicReader";
 import { errorText } from "@/utils/errorText";
@@ -108,12 +108,11 @@ export type DeviceRead = {
   notifications: boolean;
   /** The first answer: the OS had never asked; null until one arrives. */
   notificationsUndetermined: boolean | null;
-  alarmsSupported: boolean;
 };
 type DeviceAnswers = { [K in keyof DeviceRead]: boolean | null };
 
 const readDevice = async (): Promise<DeviceAnswers> => {
-  const [location, notificationStatus, alarmsSupported] = await Promise.all([
+  const [location, notificationStatus] = await Promise.all([
     answerOf(
       "Location permission",
       checkLocationPermission().then((read) => read.granted)
@@ -122,7 +121,6 @@ const readDevice = async (): Promise<DeviceAnswers> => {
       "Notification permission",
       checkPermissions().then((read) => read.status)
     ),
-    answerOf("AlarmKit", alarmSupport()),
   ]);
   const answered = notificationStatus !== null;
   return {
@@ -131,7 +129,6 @@ const readDevice = async (): Promise<DeviceAnswers> => {
     notificationsUndetermined: answered
       ? notificationStatus === PermissionStatus.UNDETERMINED
       : null,
-    alarmsSupported,
   };
 };
 
@@ -141,8 +138,6 @@ const merge = (known: DeviceRead | null, answers: DeviceAnswers): DeviceRead => 
   notifications: answers.notifications ?? known?.notifications ?? false,
   // The first answer holds, so one given in this run keeps its step.
   notificationsUndetermined: known?.notificationsUndetermined ?? answers.notificationsUndetermined,
-  // Alarm support only grows, so an alarm step once offered never vanishes.
-  alarmsSupported: answers.alarmsSupported === true || known?.alarmsSupported === true,
 });
 
 type ColumnReads = {
@@ -150,6 +145,8 @@ type ColumnReads = {
   atStart: AtStart;
   device: DeviceRead;
   todayStored: boolean;
+  /** The phone's OS has alarms; no slow read can take the alarm steps away. */
+  alarmsSupported: boolean;
 };
 
 /** The column's input, from what the flow has read. */
@@ -158,6 +155,7 @@ export const toColumnInput = ({
   atStart,
   device,
   todayStored,
+  alarmsSupported,
 }: ColumnReads): ColumnInput => ({
   languageRequested: session.languageRequested,
   hasCity: atStart.hasCity || session.locationChoice === LOCATION_CHOICE.CITY,
@@ -170,9 +168,9 @@ export const toColumnInput = ({
   fetchStarted: session.fetchStarted,
   notificationsGranted: device.notifications,
   notificationsUndetermined: device.notificationsUndetermined === true,
-  alarmsSupported: device.alarmsSupported,
+  alarmsSupported,
   // An alarm turns on only where it can ring, at a verified place's times.
-  alarmsOffered: device.alarmsSupported && todayStored,
+  alarmsOffered: alarmsSupported && todayStored,
   fajrAlarmOn: atStart.fajrAlarmOn,
   fridayAlarmOn: atStart.fridayAlarmOn,
 });
@@ -225,7 +223,13 @@ export const useOnboardingColumn = (
 
   if (atStart === null || device === null || readerOffered === null) return null;
   return walk.column({
-    ...toColumnInput({ session, atStart, device, todayStored }),
+    ...toColumnInput({
+      session,
+      atStart,
+      device,
+      todayStored,
+      alarmsSupported: phoneSupportsAlarms(),
+    }),
     offersReader: readerOffered,
   });
 };
