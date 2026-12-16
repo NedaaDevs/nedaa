@@ -85,9 +85,11 @@ import {
   TAP_SETTLE_MS,
   type PageTapPart,
 } from "@/utils/readerGestures";
-import { BACK_PILL_MS, PLACE_DWELL_MS } from "@/constants/QuranEngine";
+import { BACK_PILL_MS, LANDING_MARK_MS, PLACE_DWELL_MS } from "@/constants/QuranEngine";
 import { PAGE_A11Y_PART, pageA11yId } from "@/utils/pageA11yOrder";
 import { AUTO_SCROLL_AWAKE_TAG } from "@/constants/Quran";
+import type { MutashabihatGroup } from "@/types/mutashabihat";
+import type { AyahJump } from "@/components/quran/engine/sheet/pagePress";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 
 jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers/qvpMock"));
@@ -103,7 +105,7 @@ let mockReduceMotion = false;
 const mockAutoScroll = jest.fn();
 const mockJumpTo = jest.fn();
 // The ayah sheet's Go to, as the open sheet holds it.
-let mockSheetGoTo: ((page: number) => void) | null = null;
+let mockSheetGoTo: ((jump: AyahJump) => void) | null = null;
 jest.mock("@/components/quran/engine/sheet/showPressSheet", () => {
   const actual = jest.requireActual<
     typeof import("@/components/quran/engine/sheet/showPressSheet")
@@ -158,11 +160,13 @@ jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMo
 let mockFocused = true;
 jest.mock("expo-router", () => ({ useIsFocused: () => mockFocused }));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
+// The similar-verse group every pressed ayah reads; none unless a test sets it.
+let mockSimilar: MutashabihatGroup | null = null;
 jest.mock("@/services/quran-content-db", () => ({
   QuranContentDB: {
     openQuranDb: async () => ({ getAllAsync: async () => [] }),
     getAyah: async () => null,
-    getMutashabihatGroupForAyah: async () => null,
+    getMutashabihatGroupForAyah: async () => mockSimilar,
   },
 }));
 jest.mock("@/services/quran-audio/quranAudioPlayer", () => ({
@@ -330,12 +334,20 @@ beforeEach(() => {
     pendingAyah: null,
   });
   mockGoToPage = 121;
+  mockSimilar = null;
   mockScreenReader = false;
   mockState.status = DownloadStatus.IDLE;
   mockSettled = true;
   mockOffline = false;
   onPageChange.mockClear();
   onTap.mockClear();
+});
+
+// A similar ayah's Go to from 2:40 to the first ayah of an engine page.
+const jumpTo = (page: number): AyahJump => ({
+  from: { surah: 2, ayah: 40 },
+  to: getEnginePageIndex().firstAyahOn(page)!,
+  page,
 });
 
 describe("EngineReader", () => {
@@ -1137,7 +1149,7 @@ describe("EngineReader", () => {
       await screen.findByRole("button", { name: i18n.t("quran.listen.playAyah") })
     ).toBeOnTheScreen();
     mockJumpTo.mockClear();
-    await act(async () => mockSheetGoTo?.(7));
+    await act(async () => mockSheetGoTo?.(jumpTo(7)));
     const slot = mockAutoScroll.mock.calls[0][0].initialOffset / 6;
     expect(mockJumpTo).toHaveBeenLastCalledWith(6 * slot);
   });
@@ -2196,10 +2208,200 @@ describe("EngineReader", () => {
     qvpApi.hitTestView.mockResolvedValue(engineHit({ isExact: false }));
     await longPressPage(7);
     await screen.findByRole("button", { name: i18n.t("quran.listen.playAyah") });
-    await act(async () => mockSheetGoTo?.(9));
+    await act(async () => mockSheetGoTo?.(jumpTo(9)));
     expect(onPageChange).toHaveBeenLastCalledWith(9, 9, PAGE_ARRIVAL.TURN);
     await screen.rerender(chromeReaderAt(9, MushafVersion.V4));
     expect(screen.queryByRole("button", offered)).toBeNull();
+  });
+
+  describe("a similar ayah's Go to", () => {
+    // 2:40 on page 7 and 3:20 on page 52: another surah, another spread.
+    const FROM = { surah: 2, ayah: 40 };
+    const TO = { surah: 3, ayah: 20 };
+    const member = (at: { surah: number; ayah: number }, page: number) => ({
+      surahNumber: at.surah,
+      ayahNumber: at.ayah,
+      ord: at.ayah,
+      text: "text",
+      page,
+      surahNameArabic: localizedSurahName(at.surah),
+      surahNameTransliterated: localizedSurahName(at.surah),
+      highlightSpans: null,
+    });
+    const toPage = () => getEnginePageIndex().pageOf(TO.surah, TO.ayah)!;
+    const ayahSaid = (at: { surah: number; ayah: number }) =>
+      i18n.t("a11y.quran.ayahText", {
+        surah: localizedSurahName(at.surah),
+        ayah: formatNumberToLocale(String(at.ayah)),
+      });
+    const backLabel = () =>
+      i18n.t("quran.goto.backToAyah", {
+        surah: localizedSurahName(FROM.surah),
+        ayah: formatNumberToLocale(String(FROM.ayah)),
+      });
+    const back = () => ({ name: backLabel() });
+    // The bands the engine page draws, by the page it prints.
+    const bandsOn = (page: number): { target: string; style: { ms?: number } }[] =>
+      screen
+        .getAllByTestId("qvp-page-view")
+        .find((v) => v.props.pageUri.endsWith(`${String(page).padStart(3, "0")}.qvp`))?.props
+        .highlights ?? [];
+    const marked = (page: number, at: { surah: number; ayah: number }) =>
+      bandsOn(page).some((b) => b.target === `${at.surah}:${at.ayah}`);
+
+    // Long-presses 2:40, opens its similar ayahs and takes the other one.
+    const jumpToSimilar = async (to = TO) => {
+      mockSimilar = {
+        id: "g",
+        keyword: null,
+        rule: null,
+        showContext: false,
+        curated: true,
+        members: [member(FROM, 7), member(to, 50)],
+      };
+      qvpApi.hitTestView.mockResolvedValue(
+        engineHit({ ayahKey: "2:40", wordKey: null, isExact: false })
+      );
+      await longPressPage(7);
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      await user.press(await screen.findByText(i18n.t("quran.mutashabihat.row")));
+      // The group lists 2:40, then the other.
+      const goTos = await screen.findAllByRole("button", {
+        name: new RegExp(`^${i18n.t("quran.mutashabihat.goto")} `),
+      });
+      await user.press(goTos[1]);
+    };
+
+    it("lands on the ayah's page, marks the ayah, says it and offers the way back", async () => {
+      const say = jest.mocked(AccessibilityInfo.announceForAccessibilityWithOptions);
+      say.mockClear();
+      await openChrome();
+      await jumpToSimilar();
+      const stored = storedPageFor(getEnginePageIndex(), toPage(), MushafVersion.V4);
+      expect(onPageChange).toHaveBeenLastCalledWith(stored, toPage(), PAGE_ARRIVAL.TURN);
+      await screen.rerender(chromeReaderAt(stored, MushafVersion.V4));
+
+      expect(marked(toPage(), TO)).toBe(true);
+      expect(say.mock.calls.map(([line]) => line)).toContain(ayahSaid(TO));
+      expect(screen.getByRole("button", back())).toBeOnTheScreen();
+      expect(screen.getByText(backLabel())).toBeOnTheScreen();
+    });
+
+    it("names the ayah the way back returns to in Arabic", async () => {
+      await i18n.changeLanguage("ar");
+      try {
+        await openChrome();
+        await jumpToSimilar();
+        const name = "العودة إلى الآية ٤٠ من سورة البقرة";
+        expect(screen.getByRole("button", { name })).toBeOnTheScreen();
+        expect(screen.getByText(name)).toBeOnTheScreen();
+      } finally {
+        await i18n.changeLanguage("en");
+      }
+    });
+
+    it("offers no way back for an ayah on the page in view", async () => {
+      const near = { surah: 2, ayah: 45 };
+      expect(getEnginePageIndex().pageOf(near.surah, near.ayah)).toBe(7);
+      await openChrome();
+      await jumpToSimilar(near);
+      await screen.rerender(chromeReaderAt(7, MushafVersion.V4));
+      expect(marked(7, near)).toBe(true);
+      expect(screen.queryByRole("button", { name: /^Back to / })).toBeNull();
+    });
+
+    it("says the ayah it lands on in Arabic", async () => {
+      const say = jest.mocked(AccessibilityInfo.announceForAccessibilityWithOptions);
+      await i18n.changeLanguage("ar");
+      try {
+        say.mockClear();
+        await openChrome();
+        await jumpToSimilar();
+        expect(say.mock.calls.map(([line]) => line)).toContain("سورة آل عمران، الآية ٢٠");
+      } finally {
+        await i18n.changeLanguage("en");
+      }
+    });
+
+    it("takes the way back to the ayah it left, and marks that ayah", async () => {
+      const say = jest.mocked(AccessibilityInfo.announceForAccessibilityWithOptions);
+      await openChrome();
+      await jumpToSimilar();
+      const stored = storedPageFor(getEnginePageIndex(), toPage(), MushafVersion.V4);
+      await screen.rerender(chromeReaderAt(stored, MushafVersion.V4));
+      say.mockClear();
+
+      await userEvent.press(screen.getByRole("button", back()));
+      expect(onPageChange).toHaveBeenLastCalledWith(7, 7, PAGE_ARRIVAL.TURN);
+      await screen.rerender(chromeReaderAt(7, MushafVersion.V4));
+      expect(marked(7, FROM)).toBe(true);
+      expect(say.mock.calls.map(([line]) => line)).toContain(ayahSaid(FROM));
+      expect(screen.queryByRole("button", back())).toBeNull();
+    });
+
+    it("takes the mark and the way back away after a while, as the slider's", async () => {
+      await openChrome();
+      jest.useFakeTimers({ doNotFake: ["Date"] });
+      try {
+        await jumpToSimilar();
+        const stored = storedPageFor(getEnginePageIndex(), toPage(), MushafVersion.V4);
+        await screen.rerender(chromeReaderAt(stored, MushafVersion.V4));
+        expect(marked(toPage(), TO)).toBe(true);
+        await act(() => jest.advanceTimersByTime(LANDING_MARK_MS - 1));
+        expect(marked(toPage(), TO)).toBe(true);
+        await act(() => jest.advanceTimersByTime(1));
+        expect(marked(toPage(), TO)).toBe(false);
+        expect(screen.getByRole("button", back())).toBeOnTheScreen();
+        await act(() => jest.advanceTimersByTime(BACK_PILL_MS - LANDING_MARK_MS));
+        expect(screen.queryByRole("button", back())).toBeNull();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it("fades the mark in, and shows it at once with Reduce Motion on", async () => {
+      await openChrome();
+      await jumpToSimilar();
+      const stored = storedPageFor(getEnginePageIndex(), toPage(), MushafVersion.V4);
+      await screen.rerender(chromeReaderAt(stored, MushafVersion.V4));
+      const mark = () => bandsOn(toPage()).find((b) => b.target === `${TO.surah}:${TO.ayah}`);
+      expect(mark()?.style.ms).toBeGreaterThan(0);
+
+      mockReduceMotion = true;
+      await screen.rerender(chromeReaderAt(stored, MushafVersion.V4));
+      expect(mark()?.style.ms).toBe(0);
+    });
+
+    it("lands at the ayah's page top in Continuous and offers the way back", async () => {
+      useQuranStore.setState({ scrollDirection: ScrollDirection.VERTICAL });
+      await openChrome();
+      mockJumpTo.mockClear();
+      await jumpToSimilar();
+      const stored = storedPageFor(getEnginePageIndex(), toPage(), MushafVersion.V4);
+      expect(onPageChange).toHaveBeenLastCalledWith(stored, toPage(), PAGE_ARRIVAL.TURN);
+      await screen.rerender(chromeReaderAt(stored, MushafVersion.V4));
+      const slot = mockAutoScroll.mock.calls[0][0].initialOffset / 6;
+      expect(mockJumpTo).toHaveBeenLastCalledWith((toPage() - 1) * slot);
+      expect(screen.getByRole("button", back())).toBeOnTheScreen();
+    });
+
+    it("keeps the way back with a screen reader until the next turn", async () => {
+      mockScreenReader = true;
+      await openChrome();
+      jest.useFakeTimers({ doNotFake: ["Date"] });
+      try {
+        await jumpToSimilar();
+        const stored = storedPageFor(getEnginePageIndex(), toPage(), MushafVersion.V4);
+        await screen.rerender(chromeReaderAt(stored, MushafVersion.V4));
+        await act(() => jest.advanceTimersByTime(BACK_PILL_MS));
+        expect(screen.getByRole("button", back())).toBeOnTheScreen();
+
+        await slide(1);
+        expect(screen.queryByRole("button", back())).toBeNull();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
   });
 
   // Another tab or Home keeps the reader mounted; the glide must not move the

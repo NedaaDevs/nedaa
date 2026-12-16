@@ -193,6 +193,18 @@ const ONE_RENDERER: readonly Rule[] = [
       text: "const similar = useEngineMutashabihat(page);",
     },
   },
+  // A slider jump and a similar ayah's Go to offer the way back with one pill.
+  {
+    concept: "the engine reader's way back to a place it left",
+    shows: /"quran\.goto\.back(ToRecitation|ToAyah)?"/,
+    within: /^components\/quran\/engine\/.*\.tsx$/,
+    drawsWith: /<ReturnPill\b/,
+    home: "components/quran/engine/chrome/ReturnPill.tsx",
+    fails: {
+      path: "components/quran/engine/Fixture.tsx",
+      text: '<Pressable onPress={goBack}><Text>{t("quran.goto.back", { page })}</Text></Pressable>',
+    },
+  },
   // Both readers' ayah sheets copy and share an ayah as the same plain text.
   {
     concept: "an ayah as plain text to copy or share",

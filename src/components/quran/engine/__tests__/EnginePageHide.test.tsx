@@ -17,6 +17,7 @@ import { fireTouchDown, tapPagePart, TOUCH_AT, touchTap } from "@/test-helpers/p
 import { longPressPage } from "@/test-helpers/ayahPress";
 import { DECORATION, engineHit, qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
 import { renderWithTheme } from "@/test-helpers/theme";
+import { useQuranStore } from "@/stores/quran";
 import { readerDress } from "@/utils/engineDress";
 import { engineThemeFor } from "@/utils/engineTheme";
 import { hiddenWordColor, type HideState } from "@/utils/hideAyahs";
@@ -437,5 +438,36 @@ describe("EnginePage following a recitation while hiding", () => {
     await renderPage(hidingFrom(2), jest.fn(), undefined, null, true, undefined, recitedAt(2));
     await waitFor(() => expect(mask()).toMatchObject({ from: 1, mode: HIDE_MASK_MODE }));
     expect(recitation()).toBeUndefined();
+  });
+});
+
+describe("EnginePage marking the ayah a jump landed on while hiding", () => {
+  // The fixture's page 50 opens on 3:1: its words 1 and 2, then 3:2's first.
+  const WORDS = [
+    { index: 0, surah: 3, ayah: 1, word: 1, ayahKey: "3:1", text: "a" },
+    { index: 1, surah: 3, ayah: 1, word: 2, ayahKey: "3:1", text: "b" },
+    { index: 2, surah: 3, ayah: 2, word: 1, ayahKey: "3:2", text: "c" },
+  ];
+  const landing = () =>
+    (
+      screen.getByTestId("qvp-page-view").props.highlights as { id: string; target: unknown }[]
+    ).find((h) => h.id === ENGINE_BAND.LANDING);
+
+  beforeEach(() => {
+    qvpApi.words.mockResolvedValue(WORDS);
+    useQuranStore.setState({ flashAyah: { surah: 3, ayah: 1 } });
+  });
+  afterEach(() => useQuranStore.setState({ flashAyah: null }));
+
+  it("marks the ayah once all of it shows", async () => {
+    await renderPage(hideWith({ cursor: { surah: 3, ayah: 2, word: 1 } }));
+    await waitFor(() => expect(mask()).toMatchObject({ from: 2, mode: HIDE_MASK_MODE }));
+    expect(landing()?.target).toBe("3:1");
+  });
+
+  it("marks no ayah while bars cover any of it", async () => {
+    await renderPage(hideWith({ cursor: { surah: 3, ayah: 1, word: 2 } }));
+    await waitFor(() => expect(mask()).toMatchObject({ from: 1, mode: HIDE_MASK_MODE }));
+    expect(landing()).toBeUndefined();
   });
 });

@@ -195,7 +195,7 @@ const Reader = ({
         setVisible(next);
         onPageChange(next);
       }}
-      onPageJump={onPageChange}
+      onAyahJump={(jump) => onPageChange(jump.page)}
       onMoving={onMoving}
       onFooterTurn={onFooterTurn}
     />

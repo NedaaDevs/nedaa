@@ -10,7 +10,7 @@ import { PLAY_SCOPE, type PlayScope } from "@/components/quran/engine/sheet/ayah
 import QuickActions from "@/components/quran/engine/sheet/QuickActions";
 import { RepeatPanel } from "@/components/quran/engine/sheet/RepeatPanel";
 import SimpleActions from "@/components/quran/engine/sheet/SimpleActions";
-import type { AyahPress } from "@/components/quran/engine/sheet/pagePress";
+import type { AyahJump, AyahPress } from "@/components/quran/engine/sheet/pagePress";
 import { useAyahTajweed } from "@/components/quran/engine/sheet/useAyahTajweed";
 import AyahSubView from "@/components/quran/sheets/AyahSubView";
 import ShareImageSheet from "@/components/quran/sheets/ShareImageSheet";
@@ -59,8 +59,8 @@ type Props = {
   target: AyahPress;
   quranTheme: QuranThemeType;
   onClose: () => void;
-  // Opens the engine page that prints an ayah.
-  onGoTo?: (page: number) => void;
+  // Opens the engine page that prints another ayah.
+  onGoTo?: (jump: AyahJump) => void;
   // The Simple view opens on four rows; the full list waits behind More.
   view?: ReaderView;
 };
@@ -206,7 +206,7 @@ const EngineAyahSheet = ({
       log.w("Sheet", `No engine page for ${s}:${a}`);
       return;
     }
-    onGoTo?.(page);
+    onGoTo?.({ from: { surah, ayah }, to: { surah: s, ayah: a }, page });
     onClose();
   };
 

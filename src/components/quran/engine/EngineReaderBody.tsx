@@ -13,6 +13,7 @@ import SimpleChrome from "@/components/quran/engine/chrome/SimpleChrome";
 import EngineContinuous from "@/components/quran/engine/EngineContinuous";
 import EnginePageSizeChoice from "@/components/quran/engine/EnginePageSizeChoice";
 import EnginePager from "@/components/quran/engine/EnginePager";
+import type { AyahJump } from "@/components/quran/engine/sheet/pagePress";
 import HideAyahsBar from "@/components/quran/engine/hide/HideAyahsBar";
 import { HideAyahsContext, useHideAyahs } from "@/components/quran/engine/hide/useHideAyahs";
 import { PageInkContext, usePageInk } from "@/components/quran/engine/hide/pageInk";
@@ -24,7 +25,7 @@ import { Card } from "@/components/ui/card";
 import { SpokenStatus } from "@/components/ui/live-region";
 import { VStack } from "@/components/ui/vstack";
 import { TOTAL_PAGES } from "@/constants/Quran";
-import { BACK_PILL_MS } from "@/constants/QuranEngine";
+import { BACK_PILL_MS, LANDING_MARK_MS } from "@/constants/QuranEngine";
 import { DownloadStatus, MushafVersion, type QuranThemeType } from "@/enums/quran";
 import {
   PAGE_ARRIVAL,
@@ -62,6 +63,7 @@ import {
   resolveStoredPage,
   storedPageFor,
   storedPageOf,
+  type AyahRef,
 } from "@/utils/mushafAddress";
 import { formatNumberToLocale } from "@/utils/number";
 import { juzForPage } from "@/utils/juz";
@@ -138,6 +140,9 @@ const TurningTextPage = ({
     </GestureDetector>
   );
 };
+
+// A place to land on: a page, or the ayah on it a jump left or reached.
+type Landing = { page: number; ayah: AyahRef | null };
 
 const EngineReaderBody = ({
   currentPage,
@@ -252,9 +257,9 @@ const EngineReaderBody = ({
   // Counts jumps, so Continuous lands one to the page in view at its top.
   const [landing, setLanding] = useState(0);
   const landAtTop = () => setLanding((n) => n + 1);
-  // The way back after a slider jump: a while, or a turn with a screen reader.
+  // The way back after a slider or similar-ayah jump: a while, or a turn with a screen reader.
   const screenReader = useScreenReader();
-  const [backTo, setBackTo] = useState<number | null>(null);
+  const [backTo, setBackTo] = useState<Landing | null>(null);
   // It counts pages as the bars do, so it goes when their count changes.
   const [countedText, setCountedText] = useState(readsText);
   if (countedText !== readsText) {
@@ -266,22 +271,36 @@ const EngineReaderBody = ({
     const timer = setTimeout(() => setBackTo(null), BACK_PILL_MS);
     return () => clearTimeout(timer);
   }, [backTo, screenReader]);
-  // The page a Go to or the way back lands on, said aloud as it opens.
-  const [landed, setLanded] = useState<number | null>(null);
+  // The place a Go to or the way back lands on, said aloud as it opens.
+  const [landed, setLanded] = useState<Landing | null>(null);
   // Each landing mounts the line afresh, so the same page is said again.
   const [landings, setLandings] = useState(0);
-  const land = (to: number) => {
+  const land = (to: Landing) => {
     setLanded(to);
     setLandings((count) => count + 1);
   };
   const landedSaid =
     landed === null
       ? null
-      : t("a11y.quran.pageInfo", {
-          page: landed,
-          surah: localizedSurahName(surahForPage(landed)),
-          juz: juzForPage(landed),
-        });
+      : landed.ayah
+        ? t("a11y.quran.ayahText", {
+            surah: localizedSurahName(landed.ayah.surah),
+            ayah: formatNumberToLocale(String(landed.ayah.ayah)),
+          })
+        : t("a11y.quran.pageInfo", {
+            page: landed.page,
+            surah: localizedSurahName(surahForPage(landed.page)),
+            juz: juzForPage(landed.page),
+          });
+  // The ayah a jump landed on stays marked a while.
+  const markedAyah = useQuranStore((s) => s.flashAyah);
+  const markAyah = useQuranStore((s) => s.setFlashAyah);
+  const clearMark = useQuranStore((s) => s.clearFlashAyah);
+  useEffect(() => {
+    if (!markedAyah) return;
+    const timer = setTimeout(clearMark, LANDING_MARK_MS);
+    return () => clearTimeout(timer);
+  }, [markedAyah, clearMark]);
 
   // The saved place: kept after a stay on a page, offered back after a jump.
   const lastReadPage = useQuranStore((s) => s.lastReadPage);
@@ -421,7 +440,7 @@ const EngineReaderBody = ({
     const savedAs = (index && storedPageOf(index, to, version)) ?? to.page;
     follow.turned(to.page);
     writePlace(savedAs, to.page, PAGE_ARRIVAL.TURN);
-    land(to.page);
+    land({ page: to.page, ayah: null });
   };
   // Go to hands focus back to the title, which names the new place itself.
   const goToJump = (stored: number, at?: number) => {
@@ -439,26 +458,35 @@ const EngineReaderBody = ({
     if (continuous) pauseScroll();
     landAtTop();
     if (!isJump(barsPage, next, spread)) return turnPast(next);
-    setBackTo(barsPage);
+    setBackTo({ page: barsPage, ayah: null });
     readerTurn(next);
   };
   // The footer's turner says the page it lands on, as a Go to does.
   const footerTurn = useSteady((next: number) => {
     landAtTop();
     turnPast(next);
-    land(next);
+    land({ page: next, ayah: null });
   });
-  // The ayah sheet's Go to lands at its page's top, the page in view too,
-  // and takes the pills as Pages' does; steady, so the pages it is handed to
-  // do not redraw with the body.
-  const sheetGoTo = useSteady((to: number) => {
+  // Lands on an ayah at its page's top, marks it and says it.
+  const landOnAyah = (to: Landing & { ayah: AyahRef }) => {
+    if (continuous) pauseScroll();
     landAtTop();
-    turnPast(to);
+    readerTurn(to.page);
+    markAyah(to.ayah);
+    land(to);
+  };
+  // A similar ayah's Go to past the pages in view offers the way back to the
+  // ayah it left; steady, so the pages it is handed to do not redraw with the body.
+  const ayahJump = useSteady(({ from, to, page: at }: AyahJump) => {
+    const left = index?.pageOf(from.surah, from.ayah) ?? page;
+    landOnAyah({ page: at, ayah: to });
+    if (isJump(barsPage, at, spread)) setBackTo({ page: left, ayah: from });
   });
-  const goBack = (to: number) => {
+  const goBack = (to: Landing) => {
     setBackTo(null);
+    if (to.ayah) return landOnAyah({ ...to, ayah: to.ayah });
     landAtTop();
-    readerTurn(to);
+    readerTurn(to.page);
     land(to);
   };
 
@@ -477,7 +505,14 @@ const EngineReaderBody = ({
     />
   ) : backTo !== null ? (
     <ReturnPill
-      label={t("quran.goto.back", { page: formatNumberToLocale(String(backTo)) })}
+      label={
+        backTo.ayah
+          ? t("quran.goto.backToAyah", {
+              surah: localizedSurahName(backTo.ayah.surah),
+              ayah: formatNumberToLocale(String(backTo.ayah.ayah)),
+            })
+          : t("quran.goto.back", { page: formatNumberToLocale(String(backTo.page)) })
+      }
       icon={RETURN_ICON.PAGE}
       onPress={() => goBack(backTo)}
     />
@@ -546,11 +581,11 @@ const EngineReaderBody = ({
         playing={autoScroll.playing}
         held={ayahSheet}
         onPause={pauseScroll}
-        onPageJump={sheetGoTo}
+        onAyahJump={ayahJump}
         onMoving={setColumnMoving}
       />
     ) : (
-      <EnginePager {...pageProps} layout={layout} pageSize={size.pageSize} />
+      <EnginePager {...pageProps} layout={layout} pageSize={size.pageSize} onAyahJump={ayahJump} />
     );
   };
 

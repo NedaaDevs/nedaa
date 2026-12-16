@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import type { PagePress } from "@/components/quran/engine/sheet/pagePress";
+import type { AyahJump, PagePress } from "@/components/quran/engine/sheet/pagePress";
 import type { QuranThemeType } from "@/enums/quran";
 import type { ReaderView } from "@/enums/quranReader";
 
@@ -11,7 +11,7 @@ export const showPressSheet = (
   press: PagePress,
   pageTheme: QuranThemeType,
   close: () => void,
-  reader: { onGoTo: (page: number) => void; view?: ReaderView }
+  reader: { onGoTo: (jump: AyahJump) => void; view?: ReaderView }
 ): ReactNode => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const sheet: PressSheetModule = require("@/components/quran/engine/sheet/EnginePressSheet");

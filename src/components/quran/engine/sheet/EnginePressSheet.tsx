@@ -1,6 +1,10 @@
 import EngineAyahSheet from "@/components/quran/engine/sheet/EngineAyahSheet";
 import EngineSurahSheet from "@/components/quran/engine/sheet/EngineSurahSheet";
-import { PAGE_PRESS, type PagePress } from "@/components/quran/engine/sheet/pagePress";
+import {
+  PAGE_PRESS,
+  type AyahJump,
+  type PagePress,
+} from "@/components/quran/engine/sheet/pagePress";
 import type { QuranThemeType } from "@/enums/quran";
 import type { ReaderView } from "@/enums/quranReader";
 
@@ -8,8 +12,8 @@ type Props = {
   press: PagePress;
   quranTheme: QuranThemeType;
   onClose: () => void;
-  // Opens the engine page that prints an ayah.
-  onGoTo?: (page: number) => void;
+  // Opens the engine page that prints another ayah.
+  onGoTo?: (jump: AyahJump) => void;
   view?: ReaderView;
 };
 
