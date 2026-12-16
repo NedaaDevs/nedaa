@@ -1,0 +1,725 @@
+// The four-step first run's last step: two alarms, set by the real scheduler.
+import { AccessibilityInfo } from "react-native";
+import { act, screen, userEvent } from "@testing-library/react-native";
+import * as ExpoAlarm from "expo-alarm";
+
+import { STEP_COMPONENT } from "@/components/onboarding/flow/steps";
+import {
+  ALARM_PERMISSION,
+  ALARM_PERMISSION_TITLE_KEY,
+  ALARM_TYPE,
+  type AlarmPermissionId,
+} from "@/constants/Alarm";
+import { ONBOARDING_STEP } from "@/constants/Onboarding";
+import { ScheduledAlarmType } from "@/enums/alarm";
+import { AppLocale } from "@/enums/app";
+import { LocationMode } from "@/enums/location";
+import i18n from "@/localization/i18n";
+import { useAppStore } from "@/stores/app";
+import { useAlarmStore } from "@/stores/alarm";
+import { useAlarmSettingsStore } from "@/stores/alarmSettings";
+import { useLocationStore } from "@/stores/location";
+import { usePreferencesStore } from "@/stores/preferences";
+import { usePrayerTimesStore } from "@/stores/prayerTimes";
+import { controlProblems } from "@/test-helpers/controls";
+import { lastPrimary, primaryHidden, stepProps } from "@/test-helpers/onboardingStepProps";
+import { RIYADH_COORDS, RIYADH_DAY, riyadhAt } from "@/test-helpers/prayerDay";
+import { later } from "@/test-helpers/promises";
+import { renderWithTheme } from "@/test-helpers/theme";
+import type { AlarmType } from "@/types/alarm";
+import type { DayPrayerTimes } from "@/types/prayerTimes";
+import type { AlarmPermission } from "@/utils/alarmPermissions";
+import { alarmLog } from "@/utils/alarmReport";
+import { AppLogger } from "@/utils/appLogger";
+
+jest.mock("@/constants/Onboarding", () => ({
+  ...jest.requireActual("@/constants/Onboarding"),
+  FOUR_STEP_ONBOARDING: true,
+}));
+jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
+jest.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: () => true }));
+jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
+jest.mock("expo-widget", () => ({ reloadPrayerWidgets: jest.fn() }));
+jest.mock("@/services/databases", () => ({ initDatabases: () => Promise.resolve() }));
+jest.mock("@/services/cities-db", () => ({
+  CitiesDB: { findNearestCity: () => new Promise(() => {}) },
+  isFullPackInstalled: () => false,
+  invalidateCitiesDb: () => {},
+}));
+jest.mock("expo-alarm", () => ({
+  ...jest.requireActual("expo-alarm"),
+  setAlarmSettings: jest.fn(() => Promise.resolve(true)),
+}));
+
+/** The phone under test: its items in order, the granted, the in-app. */
+const mockPhone = {
+  ids: [] as AlarmPermissionId[],
+  granted: new Set<AlarmPermissionId>(),
+  inApp: new Set<AlarmPermissionId>(),
+};
+const mockRead = jest.fn(async (): Promise<AlarmPermission[]> =>
+  mockPhone.ids.map((id) => ({
+    id,
+    granted: mockPhone.granted.has(id),
+    canRequestInApp: mockPhone.inApp.has(id),
+  }))
+);
+const mockRequest = jest.fn(async (_permission: AlarmPermission) => {});
+const mockReturns: (() => void)[] = [];
+let mockActiveAt = 0;
+jest.mock("@/utils/alarmPermissions", () => ({
+  ...jest.requireActual("@/utils/alarmPermissions"),
+  readAlarmPermissions: () => mockRead(),
+  requestAlarmPermission: (permission: AlarmPermission) => mockRequest(permission),
+}));
+// A system screen stays open until the test returns, or the step leaves.
+jest.mock("@/utils/appForeground", () => ({
+  nextForeground: (_graceMs: number, signal?: AbortSignal) =>
+    new Promise<void>((resolve) => {
+      mockReturns.push(resolve);
+      signal?.addEventListener("abort", () => resolve());
+    }),
+}));
+jest.mock("@/hooks/useAppVisibility", () => ({
+  useAppVisibility: () => ({ isActive: true, becameActiveAt: mockActiveAt }),
+}));
+
+const {
+  ALARMKIT: K,
+  LIVE_ACTIVITIES: L,
+  NOTIFICATIONS: N,
+  EXACT_ALARM: E,
+  FULL_SCREEN: F,
+  OVERLAY: O,
+  BATTERY: B,
+} = ALARM_PERMISSION;
+const ANDROID = [N, E, F, O, B];
+const IOS = [K, L];
+const { FAJR, FRIDAY } = ALARM_TYPE;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const AlarmsStep = STEP_COMPONENT[ONBOARDING_STEP.ALARMS];
+const t = i18n.t.bind(i18n);
+
+const phone = (
+  ids: AlarmPermissionId[],
+  granted: AlarmPermissionId[] = [],
+  inApp: AlarmPermissionId[] = []
+) => {
+  mockPhone.ids = ids;
+  mockPhone.granted = new Set(granted);
+  mockPhone.inApp = new Set(inApp);
+};
+
+/** The test day moved `days` on; the test day is a Tuesday. */
+const dayAfter = (days: number): DayPrayerTimes => {
+  const move = (time: string) => new Date(Date.parse(time) + days * DAY_MS).toISOString();
+  const { timings } = RIYADH_DAY;
+  return {
+    ...RIYADH_DAY,
+    date: RIYADH_DAY.date + days,
+    timings: {
+      fajr: move(timings.fajr),
+      dhuhr: move(timings.dhuhr),
+      asr: move(timings.asr),
+      maghrib: move(timings.maghrib),
+      isha: move(timings.isha),
+    },
+  };
+};
+const DAYS = [0, 1, 2, 3, 4].map(dayAfter);
+
+const flush = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+const renderStep = async () => {
+  const props = stepProps({ progress: "4 of 4" });
+  const view = await renderWithTheme(<AlarmsStep {...props} />);
+  await flush();
+  return { props, view };
+};
+type Props = Awaited<ReturnType<typeof renderStep>>["props"];
+const finish = async ({ setPrimary }: Props) => {
+  await act(async () => lastPrimary(setPrimary)?.onPress());
+  await flush();
+};
+const NAME: Record<AlarmType, string> = {
+  [FAJR]: "onboarding.alarm.fajr.title",
+  [FRIDAY]: "onboarding.alarm.friday.title",
+};
+const toggle = (type: AlarmType) =>
+  screen.getByRole("switch", { name: new RegExp(`^${t(NAME[type])}`) });
+const press = async (type: AlarmType) => {
+  await userEvent.press(toggle(type));
+  await flush();
+};
+/** Comes back from a system screen, with these items granted there. */
+const comeBack = async (grants: AlarmPermissionId[] = []) => {
+  grants.forEach((id) => mockPhone.granted.add(id));
+  await act(async () => mockReturns.shift()?.());
+  await flush();
+};
+const requested = () => mockRequest.mock.calls.map(([{ id }]) => id);
+const isOn = (type: AlarmType) => useAlarmSettingsStore.getState()[type].enabled;
+const titleOf = (id: AlarmPermissionId) => t(ALARM_PERMISSION_TITLE_KEY[id]);
+const notOn = (id: AlarmPermissionId) => t("onboarding.alarm.notOn", { item: titleOf(id) });
+const LATER = "onboarding.alarms.later";
+
+const mockSchedule = jest.fn(async (_alarm: { alarmType: ScheduledAlarmType }) => true);
+const mockCancel = jest.fn(async (_type: ScheduledAlarmType) => true);
+const scheduled = () => new Set(mockSchedule.mock.calls.map(([{ alarmType }]) => alarmType));
+
+const atVerifiedPlace = () => {
+  useLocationStore.setState({
+    locationMode: LocationMode.DEVICE,
+    localizedLocation: { city: "Riyadh", country: "Saudi Arabia" },
+    lastKnownCoords: RIYADH_COORDS,
+  });
+  usePrayerTimesStore.setState({
+    usingDefaultLocation: false,
+    todayTimings: DAYS[0],
+    tomorrowTimings: DAYS[1],
+    twoWeeksTimings: DAYS,
+  });
+};
+
+beforeEach(async () => {
+  jest.useFakeTimers({ now: Date.parse(riyadhAt("01:00")), advanceTimers: true });
+  await act(() => i18n.changeLanguage(AppLocale.EN));
+  useAppStore.setState({ locale: AppLocale.EN });
+  useAlarmSettingsStore.setState(useAlarmSettingsStore.getInitialState());
+  useAlarmStore.setState({
+    scheduledAlarms: {},
+    scheduleAlarm: mockSchedule,
+    cancelAlarmsByType: mockCancel,
+  });
+  usePreferencesStore.setState({ use24HourTime: true });
+  atVerifiedPlace();
+  mockSchedule.mockReset().mockResolvedValue(true);
+  mockCancel.mockReset().mockResolvedValue(true);
+  mockRequest.mockReset().mockResolvedValue(undefined);
+  mockRead.mockClear();
+  mockReturns.length = 0;
+  mockActiveAt = 0;
+  phone(IOS, IOS);
+});
+afterEach(() => {
+  jest.restoreAllMocks();
+  jest.useRealTimers();
+});
+
+describe("on arrival", () => {
+  it("offers both alarms off and asks the phone nothing", async () => {
+    phone(ANDROID);
+    await renderStep();
+
+    expect(toggle(FAJR)).not.toBeChecked();
+    expect(toggle(FRIDAY)).not.toBeChecked();
+    expect(mockRequest).not.toHaveBeenCalled();
+    expect(controlProblems()).toEqual([]);
+  });
+
+  it("finishes with both off, from a button that is there at once", async () => {
+    const { props } = await renderStep();
+
+    expect(primaryHidden(props.setPrimaryHidden)).toBe(false);
+    const primary = lastPrimary(props.setPrimary);
+    expect(primary?.label).toBe(t("onboarding.alarms.finish"));
+    primary?.onPress();
+
+    expect(props.onNext).toHaveBeenCalledTimes(1);
+    expect(isOn(FAJR) || isOn(FRIDAY)).toBe(false);
+    expect(mockSchedule).not.toHaveBeenCalled();
+  });
+
+  it("says when each rings, from the city's times", async () => {
+    await renderStep();
+
+    expect(screen.getByText(t("onboarding.alarms.body", { city: "Riyadh" }))).toBeOnTheScreen();
+    const rings = new Date(RIYADH_DAY.timings.fajr);
+    const clock = `${String(rings.getHours()).padStart(2, "0")}:${String(rings.getMinutes()).padStart(2, "0")}`;
+    expect(screen.getByText(t("onboarding.alarms.fajrTime", { time: clock }))).toBeOnTheScreen();
+    const { minutesBefore } = useAlarmSettingsStore.getState().friday.timing;
+    expect(minutesBefore).toBeGreaterThan(0);
+    const friday = t("onboarding.alarms.fridayTime", { count: minutesBefore });
+    expect(toggle(FRIDAY)).toHaveAccessibleName(`${t(NAME[FRIDAY])}, ${friday}`);
+  });
+
+  it("says the phone will ask only while the phone has something to ask", async () => {
+    phone(IOS, [], [K]);
+    const { view } = await renderStep();
+    expect(screen.getByText(t("onboarding.alarms.ask"))).toBeOnTheScreen();
+    await view.unmount();
+
+    phone(IOS, IOS);
+    await renderStep();
+    expect(screen.queryByText(t("onboarding.alarms.ask"))).toBeNull();
+  });
+
+  it("shows an alarm already on as on", async () => {
+    useAlarmSettingsStore.getState().setEnabled(FAJR, true);
+    await renderStep();
+
+    expect(toggle(FAJR)).toBeChecked();
+    expect(toggle(FRIDAY)).not.toBeChecked();
+  });
+});
+
+describe("a switch", () => {
+  it("only records the choice: nothing is asked, stored or scheduled", async () => {
+    phone(ANDROID);
+    const { props } = await renderStep();
+    await press(FAJR);
+    await press(FRIDAY);
+
+    expect(toggle(FAJR)).toBeChecked();
+    expect(toggle(FRIDAY)).toBeChecked();
+    expect(mockRequest).not.toHaveBeenCalled();
+    expect(mockSchedule).not.toHaveBeenCalled();
+    expect(isOn(FAJR) || isOn(FRIDAY)).toBe(false);
+    expect(props.onNext).not.toHaveBeenCalled();
+  });
+
+  it("turned on and off again leaves Finish nothing to do", async () => {
+    phone(ANDROID);
+    const { props } = await renderStep();
+    await press(FAJR);
+    await press(FAJR);
+    await finish(props);
+
+    expect(mockRequest).not.toHaveBeenCalled();
+    expect(mockSchedule).not.toHaveBeenCalled();
+    expect(props.onNext).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Finish", () => {
+  it.each([
+    [FAJR, ScheduledAlarmType.FAJR, FRIDAY],
+    [FRIDAY, ScheduledAlarmType.JUMMAH, FAJR],
+  ] as const)("schedules %s and only it, then moves on", async (type, scheduledType, other) => {
+    const { props } = await renderStep();
+    await press(type);
+    await finish(props);
+
+    expect(isOn(type)).toBe(true);
+    expect(scheduled()).toEqual(new Set([scheduledType]));
+    expect(ExpoAlarm.setAlarmSettings).toHaveBeenCalledWith(
+      scheduledType,
+      expect.objectContaining({ enabled: true })
+    );
+    expect(isOn(other)).toBe(false);
+    expect(props.onNext).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks iPhone's two items in order, once for both alarms, then schedules both", async () => {
+    phone(IOS, [], [K]);
+    mockRequest.mockImplementation(async ({ id }) => {
+      if (id === K) mockPhone.granted.add(K);
+    });
+    const { props } = await renderStep();
+    await press(FAJR);
+    await press(FRIDAY);
+
+    await finish(props);
+    expect(requested()).toEqual([K, L]);
+    expect(mockSchedule).not.toHaveBeenCalled();
+    expect(props.onNext).not.toHaveBeenCalled();
+    await comeBack([L]);
+
+    expect(requested()).toEqual([K, L]);
+    expect(scheduled()).toEqual(new Set([ScheduledAlarmType.FAJR, ScheduledAlarmType.JUMMAH]));
+    expect(props.onNext).toHaveBeenCalledTimes(1);
+  });
+
+  it("walks Android's missing items one at a time, with each one's state on screen", async () => {
+    phone(ANDROID, [N]);
+    const { props } = await renderStep();
+    await press(FAJR);
+
+    await finish(props);
+    expect(requested()).toEqual([E]);
+    expect(screen.getByText(t("onboarding.alarm.sequence"))).toBeOnTheScreen();
+    expect(screen.getByText(t(`onboarding.alarm.note.${N}.done`))).toBeOnTheScreen();
+    for (const grant of [E, F, O, B]) await comeBack([grant]);
+
+    expect(requested()).toEqual([E, F, O, B]);
+    expect(isOn(FAJR)).toBe(true);
+    expect(screen.queryByText(t("onboarding.alarm.sequence"))).toBeNull();
+  });
+
+  it("leaves the alarm on and moves on when only a recommended item is refused", async () => {
+    phone(ANDROID, [N, E, F, O]);
+    const { props } = await renderStep();
+    await press(FAJR);
+    await finish(props);
+    expect(requested()).toEqual([B]);
+    await comeBack();
+
+    expect(isOn(FAJR)).toBe(true);
+    expect(scheduled()).toEqual(new Set([ScheduledAlarmType.FAJR]));
+    expect(props.onNext).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not ask a refused recommended item again on a second Finish", async () => {
+    jest.spyOn(alarmLog, "e").mockImplementation(() => {});
+    jest.spyOn(alarmLog, "w").mockImplementation(() => {});
+    phone(ANDROID, [N, E, F, O]);
+    mockSchedule.mockResolvedValueOnce(false);
+    const { props } = await renderStep();
+    await press(FAJR);
+    await finish(props);
+    await comeBack();
+    expect(isOn(FAJR)).toBe(false);
+    mockSchedule.mockResolvedValue(true);
+
+    await press(FAJR);
+    await finish(props);
+    expect(isOn(FAJR)).toBe(true);
+    expect(requested()).toEqual([B]);
+  });
+
+  it("holds the bar and both switches while the phone asks", async () => {
+    phone(IOS, [K]);
+    const { props } = await renderStep();
+    await press(FAJR);
+
+    await finish(props);
+    expect(jest.mocked(props.setBusy).mock.lastCall).toEqual([true]);
+    expect(lastPrimary(props.setPrimary)?.busy).toBe(true);
+    expect(toggle(FAJR)).toBeChecked();
+    expect(toggle(FAJR)).toBeDisabled();
+    expect(toggle(FRIDAY)).toBeDisabled();
+    await finish(props);
+    expect(requested()).toEqual([L]);
+    await comeBack();
+
+    expect(jest.mocked(props.setBusy).mock.lastCall).toEqual([false]);
+    expect(lastPrimary(props.setPrimary)?.busy).toBe(false);
+    expect(toggle(FRIDAY)).toBeEnabled();
+  });
+
+  it("leaves the permission rows to the walk while the phone asks", async () => {
+    phone(ANDROID, [N]);
+    const { props, view } = await renderStep();
+    await press(FAJR);
+    await finish(props);
+    const reads = mockRead.mock.calls.length;
+    mockActiveAt += 1;
+    await view.rerender(<AlarmsStep {...props} />);
+    await flush();
+
+    expect(requested()).toEqual([E]);
+    expect(mockRead).toHaveBeenCalledTimes(reads);
+  });
+
+  it("turns off an alarm that was on, and asks nothing", async () => {
+    phone(ANDROID);
+    useAlarmSettingsStore.getState().setEnabled(FAJR, true);
+    const { props } = await renderStep();
+    await press(FAJR);
+    expect(mockCancel).not.toHaveBeenCalled();
+    await finish(props);
+
+    expect(isOn(FAJR)).toBe(false);
+    expect(mockCancel).toHaveBeenCalledWith(ScheduledAlarmType.FAJR);
+    expect(mockRequest).not.toHaveBeenCalled();
+    expect(props.onNext).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays, with the switch on, when an alarm could not be cancelled", async () => {
+    mockCancel.mockResolvedValue(false);
+    useAlarmSettingsStore.getState().setEnabled(FAJR, true);
+    const { props } = await renderStep();
+    await press(FAJR);
+    await finish(props);
+
+    expect(toggle(FAJR)).toBeChecked();
+    expect(props.onNext).not.toHaveBeenCalled();
+  });
+
+  it("adds the second alarm with nothing asked when one already rings", async () => {
+    phone(ANDROID, [N, E]);
+    useAlarmSettingsStore.getState().setEnabled(FAJR, true);
+    const { props } = await renderStep();
+    await press(FRIDAY);
+    await finish(props);
+
+    expect(mockRequest).not.toHaveBeenCalled();
+    expect(scheduled()).toEqual(new Set([ScheduledAlarmType.JUMMAH]));
+  });
+
+  it("leaves reader focus on the button", async () => {
+    phone(IOS, [K]);
+    const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
+    focus.mockImplementation(() => {}).mockClear();
+    const { props } = await renderStep();
+    await press(FAJR);
+    await finish(props);
+    await comeBack();
+
+    expect(focus).not.toHaveBeenCalled();
+  });
+});
+
+describe("once the walk has ended", () => {
+  it("Finish asks, schedules and moves nothing", async () => {
+    phone(IOS, [], [K]);
+    const { props, view } = await renderStep();
+    await press(FAJR);
+    await view.rerender(<AlarmsStep {...props} leaving />);
+    await finish(props);
+
+    expect(mockRequest).not.toHaveBeenCalled();
+    expect(mockSchedule).not.toHaveBeenCalled();
+    expect(props.onNext).not.toHaveBeenCalled();
+  });
+
+  it.each(["the walk fades out", "the step unmounts"] as const)(
+    "asks and sets nothing more when %s while the phone asks",
+    async (how) => {
+      phone(ANDROID, [N]);
+      const { props, view } = await renderStep();
+      await press(FAJR);
+      await finish(props);
+      expect(requested()).toEqual([E]);
+      mockPhone.granted.add(E);
+      if (how === "the step unmounts") await view.unmount();
+      else await view.rerender(<AlarmsStep {...props} leaving />);
+      await flush();
+
+      expect(requested()).toEqual([E]);
+      expect(isOn(FAJR)).toBe(false);
+      expect(mockSchedule).not.toHaveBeenCalled();
+      expect(props.onNext).not.toHaveBeenCalled();
+    }
+  );
+
+  it("starts no ask when it ends during the first read", async () => {
+    phone(IOS, [], [K]);
+    const { props, view } = await renderStep();
+    await press(FAJR);
+    const answer = later();
+    mockRead.mockImplementationOnce(async () => {
+      await answer.promise;
+      return IOS.map((id) => ({ id, granted: false, canRequestInApp: id === K }));
+    });
+    await finish(props);
+    await view.rerender(<AlarmsStep {...props} leaving />);
+    await act(async () => answer.release());
+    await flush();
+
+    expect(mockRequest).not.toHaveBeenCalled();
+  });
+
+  it("turns nothing on when it ends as the answer is read", async () => {
+    phone(IOS, [K]);
+    const { props, view } = await renderStep();
+    await press(FAJR);
+    await finish(props);
+    const answer = later();
+    mockRead.mockImplementationOnce(async () => {
+      await answer.promise;
+      return IOS.map((id) => ({ id, granted: true, canRequestInApp: false }));
+    });
+    await comeBack();
+    await view.rerender(<AlarmsStep {...props} leaving />);
+    await act(async () => answer.release());
+    await flush();
+
+    expect(isOn(FAJR)).toBe(false);
+    expect(mockSchedule).not.toHaveBeenCalled();
+  });
+
+  it("keeps the alarm being set, and starts no other", async () => {
+    const held = later();
+    mockSchedule.mockImplementation(async () => {
+      await held.promise;
+      return true;
+    });
+    const { props, view } = await renderStep();
+    await press(FAJR);
+    await press(FRIDAY);
+    await finish(props);
+    await view.rerender(<AlarmsStep {...props} leaving />);
+    await act(async () => held.release());
+    await flush();
+
+    expect(isOn(FAJR)).toBe(true);
+    expect(mockCancel).not.toHaveBeenCalled();
+    expect(scheduled()).toEqual(new Set([ScheduledAlarmType.FAJR]));
+    expect(props.onNext).not.toHaveBeenCalled();
+  });
+});
+
+describe("an alarm that can't be turned on", () => {
+  it("goes back off, names what is missing and where to turn it on later", async () => {
+    phone(ANDROID, [], [N]);
+    const { props } = await renderStep();
+    await press(FAJR);
+    await finish(props);
+
+    expect(requested()).toEqual([N]);
+    expect(toggle(FAJR)).not.toBeChecked();
+    expect(isOn(FAJR)).toBe(false);
+    expect(mockSchedule).not.toHaveBeenCalled();
+    expect(screen.getByText(notOn(N))).toBeOnTheScreen();
+    expect(screen.getByText(t(LATER))).toBeOnTheScreen();
+    expect(t(LATER)).toBe("You can turn alarms on later in Settings, under Alarms.");
+    expect(props.onNext).not.toHaveBeenCalled();
+    expect(controlProblems()).toEqual([]);
+
+    // With both off, Finish ends the walk and asks nothing again.
+    await finish(props);
+    expect(requested()).toEqual([N]);
+    expect(props.onNext).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives each refused alarm its line, and where to find both once", async () => {
+    phone(IOS, [K]);
+    const { props } = await renderStep();
+    await press(FAJR);
+    await press(FRIDAY);
+    await finish(props);
+    await comeBack();
+
+    expect(toggle(FAJR)).not.toBeChecked();
+    expect(toggle(FRIDAY)).not.toBeChecked();
+    expect(screen.getAllByText(notOn(L))).toHaveLength(2);
+    expect(screen.getAllByText(t(LATER))).toHaveLength(1);
+  });
+
+  it("asks the needed item again when the alarm is chosen again", async () => {
+    phone(IOS, [K]);
+    const { props } = await renderStep();
+    await press(FAJR);
+    await finish(props);
+    await comeBack();
+    await press(FAJR);
+    expect(screen.queryByText(notOn(L))).toBeNull();
+    await finish(props);
+    await comeBack([L]);
+
+    expect(requested()).toEqual([L, L]);
+    expect(isOn(FAJR)).toBe(true);
+    expect(props.onNext).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops the line once the phone can ring, and leaves the switch to the person", async () => {
+    phone(IOS, [K]);
+    const { props, view } = await renderStep();
+    await press(FAJR);
+    await finish(props);
+    await comeBack();
+    expect(screen.getByText(notOn(L))).toBeOnTheScreen();
+
+    mockPhone.granted.add(L);
+    mockActiveAt += 1;
+    await view.rerender(<AlarmsStep {...props} />);
+    await flush();
+
+    expect(screen.queryByText(notOn(L))).toBeNull();
+    expect(screen.queryByText(t(LATER))).toBeNull();
+    expect(isOn(FAJR)).toBe(false);
+  });
+
+  it("keeps the alarm that was set when the phone refuses the other", async () => {
+    jest.spyOn(alarmLog, "e").mockImplementation(() => {});
+    jest.spyOn(alarmLog, "w").mockImplementation(() => {});
+    mockSchedule.mockImplementation(async ({ alarmType }) => alarmType === ScheduledAlarmType.FAJR);
+    const { props } = await renderStep();
+    await press(FAJR);
+    await press(FRIDAY);
+    await finish(props);
+
+    expect(toggle(FAJR)).toBeChecked();
+    expect(toggle(FRIDAY)).not.toBeChecked();
+    expect(screen.getAllByText(t("onboarding.alarm.failed"))).toHaveLength(1);
+    expect(props.onNext).not.toHaveBeenCalled();
+  });
+
+  it("keeps Fajr's line when only Jumuah is tried next", async () => {
+    phone(IOS, [K]);
+    const { props } = await renderStep();
+    await press(FAJR);
+    await finish(props);
+    await comeBack();
+    await press(FRIDAY);
+    expect(screen.getAllByText(notOn(L))).toHaveLength(1);
+    await finish(props);
+    await comeBack();
+
+    expect(screen.getAllByText(notOn(L))).toHaveLength(2);
+  });
+
+  it("says so when the permissions can't be read", async () => {
+    const { props } = await renderStep();
+    await press(FAJR);
+    jest.spyOn(AppLogger.create("alarm"), "w").mockImplementation(() => {});
+    mockRead.mockRejectedValueOnce(new Error("alarm module down"));
+    await finish(props);
+
+    expect(isOn(FAJR)).toBe(false);
+    expect(screen.getByText(t("onboarding.alarm.failed"))).toBeOnTheScreen();
+  });
+
+  it("stays off on a phone with no alarm support", async () => {
+    phone([]);
+    const { props } = await renderStep();
+    expect(screen.queryByText(t("onboarding.alarms.ask"))).toBeNull();
+    await press(FAJR);
+    await finish(props);
+
+    expect(isOn(FAJR)).toBe(false);
+    expect(mockRequest).not.toHaveBeenCalled();
+    expect(screen.getByText(t("onboarding.alarm.failed"))).toBeOnTheScreen();
+  });
+
+  it("asks for a city, not for permissions, while the default place's times stand", async () => {
+    useLocationStore.setState({ lastKnownCoords: null });
+    usePrayerTimesStore.setState({ usingDefaultLocation: true });
+    phone(IOS, [], [K]);
+    const { props } = await renderStep();
+    expect(screen.getByText(t("alarm.settings.cityNeeded.body"))).toBeOnTheScreen();
+    // The default place's Fajr is not this person's.
+    expect(toggle(FAJR)).toHaveAccessibleName(t(NAME[FAJR]));
+    await press(FAJR);
+    await finish(props);
+
+    expect(mockRequest).not.toHaveBeenCalled();
+    expect(isOn(FAJR)).toBe(false);
+    expect(toggle(FAJR)).not.toBeChecked();
+    expect(screen.getByText(t("alarm.settings.cityNeeded.title"))).toBeOnTheScreen();
+  });
+});
+
+it("tells a reader what became of each alarm, by its name", async () => {
+  const say = jest.spyOn(AccessibilityInfo, "announceForAccessibilityWithOptions");
+  say.mockImplementation(() => {});
+  phone(IOS, [K]);
+  const { props } = await renderStep();
+  await press(FAJR);
+  await press(FRIDAY);
+  await finish(props);
+  await comeBack();
+
+  const line = notOn(L);
+  expect(say.mock.lastCall?.[0]).toContain(
+    `${t(NAME[FAJR])}, ${line}. ${t(NAME[FRIDAY])}, ${line}. ${t(LATER)}`
+  );
+});
+
+it("reads whole in Arabic", async () => {
+  await act(() => i18n.changeLanguage(AppLocale.AR));
+  useAppStore.setState({ locale: AppLocale.AR });
+  await renderStep();
+
+  // Arabic VoiceOver misreads clock digits, so the time is said in words.
+  expect(screen.getByText(/^يرنّ عند .*[\d٠-٩]/)).toBeOnTheScreen();
+  expect(toggle(FAJR)).toHaveAccessibleName(/يرنّ عند/);
+  expect(toggle(FAJR)).not.toHaveAccessibleName(/:/);
+  const { minutesBefore } = useAlarmSettingsStore.getState().friday.timing;
+  expect(
+    screen.getByText(t("onboarding.alarms.fridayTime", { count: minutesBefore }))
+  ).toBeOnTheScreen();
+  expect(controlProblems()).toEqual([]);
+  expect(t(LATER)).toBe('يمكنك تشغيل المنبّهات لاحقًا من "الإعدادات"، ثم "المنبّهات".');
+});

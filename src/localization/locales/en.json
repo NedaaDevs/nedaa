@@ -1717,6 +1717,7 @@
   "onboarding.alarms.finish": "Finish",
   "onboarding.alarms.fridayTime_one": "Rings {{count}} minute before the prayer",
   "onboarding.alarms.fridayTime_other": "Rings {{count}} minutes before the prayer",
+  "onboarding.alarms.later": "You can turn alarms on later in $t(settings.title), under $t(alarm.settings.title).",
   "onboarding.alarms.title": "Alarms for Fajr and Jummah",
   "onboarding.alerts.body": "You hear the athan when each prayer comes in.",
   "onboarding.alerts.bodyShort": "You get a short sound when each prayer comes in.",

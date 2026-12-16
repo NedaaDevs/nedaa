@@ -2120,6 +2120,7 @@
   "onboarding.alarms.fridayTime_other": "يرنّ قبل الصلاة بـ{{count}} دقيقة",
   "onboarding.alarms.fridayTime_two": "يرنّ قبل الصلاة بدقيقتين",
   "onboarding.alarms.fridayTime_zero": "يرنّ عند دخول وقت الصلاة",
+  "onboarding.alarms.later": "يمكنك تشغيل المنبّهات لاحقًا من \"$t(settings.title)\"، ثم \"$t(alarm.settings.title)\".",
   "onboarding.alarms.title": "منبّه للفجر ومنبّه للجمعة",
   "onboarding.alerts.body": "ستسمع الأذان عند دخول وقت كل صلاة.",
   "onboarding.alerts.bodyShort": "ستسمع صوتًا قصيرًا عند دخول وقت كل صلاة.",

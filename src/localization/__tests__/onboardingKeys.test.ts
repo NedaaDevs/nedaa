@@ -66,6 +66,15 @@ const SOURCE_TEXT = [...sources(FLOW_DIR), ...SHARED_PARTS].map((path) =>
 const NAMESPACES = new Set(Object.keys(en).map((key) => key.split(".")[0]));
 const inNamespace = (text: string) => NAMESPACES.has(text.split(".")[0]);
 
+// Keys the flow passes a `count`; the copy is their forms, `<key>_<category>`.
+const COUNTED_KEYS = [
+  ...new Set(
+    SOURCE_TEXT.flatMap((text) =>
+      [...text.matchAll(/\bt\(\s*"([\w.]+)",\s*\{[^}]*\bcount\b/g)].map(([, key]) => key)
+    )
+  ),
+];
+
 // Keys the flow writes out in full, whatever their namespace.
 const LITERAL_KEYS = [
   ...new Set(
@@ -73,7 +82,7 @@ const LITERAL_KEYS = [
       [...text.matchAll(/(["'`])([A-Za-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)+)\1/g)].map(
         ([, , key]) => key
       )
-    ).filter(inNamespace)
+    ).filter((key) => inNamespace(key) && !COUNTED_KEYS.includes(key))
   ),
 ];
 
@@ -217,7 +226,7 @@ const FOUR_STEP_KEYS = [
   "onboarding.upgrade.skyTitle",
   "quran.reader.view.suggestedView",
 ];
-/** How long before Jummah the alarm rings; its forms are `<base>_<category>`. */
+/** How long before Jummah the alarm rings. */
 const FRIDAY_TIME = "onboarding.alarms.fridayTime";
 
 const KEYS = [
@@ -246,6 +255,10 @@ describe("the keys found in the flow", () => {
       ])
     );
     expect(LITERAL_KEYS.filter((key) => key.startsWith("onboarding.")).length).toBeGreaterThan(40);
+  });
+
+  it("include the keys counted by `count`", () => {
+    expect(COUNTED_KEYS).toContain(FRIDAY_TIME);
   });
 
   it("leave no template shape unexpanded", () => {
@@ -282,7 +295,7 @@ describe.each(ALL_LOCALES)("the %s plurals", (locale) => {
   const categories = new Intl.PluralRules(locale).resolvedOptions().pluralCategories;
 
   const bases = HAND_WRITTEN_LOCALES.some((each) => each === locale)
-    ? [...PLURAL_BASES, ...PART_BASES, FRIDAY_TIME]
+    ? [...PLURAL_BASES, ...PART_BASES, ...COUNTED_KEYS]
     : PLURAL_BASES;
 
   it.each(bases)("has every plural form of %s", (base) => {
@@ -371,16 +384,21 @@ describe("the Arabic alarm copy", () => {
 });
 
 // The flow's own copy; keys shared with other screens are judged there.
-const OWNED_KEYS = KEYS.filter(
-  (key) => /^(a11y\.)?onboarding\./.test(key) || SETTINGS_KEYS.includes(key)
-);
+const isOwned = (key: string) => /^(a11y\.)?onboarding\./.test(key) || SETTINGS_KEYS.includes(key);
+const OWNED_KEYS = KEYS.filter(isOwned);
+
+const OWNED_FORMS = new Intl.PluralRules(AppLocale.AR)
+  .resolvedOptions()
+  .pluralCategories.flatMap((category) =>
+    COUNTED_KEYS.filter(isOwned).map((key) => `${key}_${category}`)
+  );
 
 // Isolated runs, placeholders and nested keys are not bare text.
 const NOT_BARE = /[\u2066-\u2068][^\u2069]*\u2069|{{\w+}}|\$t\([^)]*\)/g;
 const bareLatin = (text: string) => text.replace(NOT_BARE, "").match(/[A-Za-z][\w.-]*/g) ?? [];
 
 describe("the Arabic copy the flow owns", () => {
-  it.each(OWNED_KEYS)("wraps each Latin run of %s in an isolate", (key) => {
+  it.each([...OWNED_KEYS, ...OWNED_FORMS])("wraps each Latin run of %s in an isolate", (key) => {
     expect(bareLatin(String(lookup(ar, key)))).toEqual([]);
   });
 });
