@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ScrollView, Image } from "react-native";
+import { Image } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeInDown, useReducedMotion } from "react-native-reanimated";
 import { useTranslation } from "react-i18next";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 
 import {
   AlertTriangle,
@@ -17,6 +17,7 @@ import {
   ImagePlus,
   X,
   WifiOff,
+  Share2,
 } from "lucide-react-native";
 
 import {
@@ -28,7 +29,8 @@ import {
 import { ScreenContent } from "@/components/ui/screen-content";
 import { ScreenHeader } from "@/components/ui/screen-header";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
-import { FEEDBACK_STATUS_ID } from "@/constants/Feedback";
+import { ALARM_ISSUE_LABEL_KEY } from "@/constants/AlarmHub";
+import { FEEDBACK_AREA, FEEDBACK_STATUS_ID, type FeedbackArea } from "@/constants/Feedback";
 import { VStack } from "@/components/ui/vstack";
 import { HStack } from "@/components/ui/hstack";
 import { Box } from "@/components/ui/box";
@@ -45,13 +47,22 @@ import {
   buildLogAttachment,
   pickImageAttachment,
   generateClientKey,
+  shareLogAttachment,
 } from "@/services/feedback";
+import { buildAreaSection } from "@/services/reportSections";
+import { ChoiceChips } from "@/components/report/ChoiceChips";
+import { LogPreview } from "@/components/report/LogPreview";
 import { ReportContents } from "@/components/report/ReportContents";
 import { useIsOffline } from "@/hooks/useIsOffline";
-import { Report, type ReportType, type OutgoingAttachment } from "@/types/feedback";
+import {
+  Report,
+  SEND_STATUS,
+  type OutgoingAttachment,
+  type ReportType,
+  type SendStatus,
+} from "@/types/feedback";
+import { ISSUE_CATEGORIES, type IssueCategory } from "@/utils/alarmReport";
 import { formatFileSizeLocale } from "@/utils/number";
-
-type SubmitStatus = "idle" | "submitting" | "success" | "error";
 
 const TYPES: { type: ReportType; icon: typeof Bug; labelKey: string }[] = [
   { type: Report.CRASH, icon: AlertTriangle, labelKey: "feedback.type.crash" },
@@ -60,78 +71,104 @@ const TYPES: { type: ReportType; icon: typeof Bug; labelKey: string }[] = [
   { type: Report.OTHER, icon: MessageCircle, labelKey: "feedback.type.other" },
 ];
 
-const AREAS = [
-  "alarms",
-  "prayer-times",
-  "qibla",
-  "athkar",
-  "quran",
-  "widgets",
-  "umrah",
-  "other",
-] as const;
+const AREAS = Object.values(FEEDBACK_AREA);
 
-const AREA_KEY: Record<(typeof AREAS)[number], string> = {
-  alarms: "feedback.area.alarms",
-  "prayer-times": "feedback.area.prayerTimes",
-  qibla: "feedback.area.qibla",
-  athkar: "feedback.area.athkar",
-  quran: "feedback.area.quran",
-  widgets: "feedback.area.widgets",
-  umrah: "feedback.area.umrah",
-  other: "feedback.area.other",
+const AREA_KEY: Record<FeedbackArea, string> = {
+  [FEEDBACK_AREA.ALARMS]: "feedback.area.alarms",
+  [FEEDBACK_AREA.PRAYER_TIMES]: "feedback.area.prayerTimes",
+  [FEEDBACK_AREA.QIBLA]: "feedback.area.qibla",
+  [FEEDBACK_AREA.ATHKAR]: "feedback.area.athkar",
+  [FEEDBACK_AREA.QURAN]: "feedback.area.quran",
+  [FEEDBACK_AREA.WIDGETS]: "feedback.area.widgets",
+  [FEEDBACK_AREA.UMRAH]: "feedback.area.umrah",
+  [FEEDBACK_AREA.OTHER]: "feedback.area.other",
 };
 
-const logsDefaultFor = (type: ReportType): boolean => type === Report.CRASH || type === Report.BUG;
+const logsDefaultFor = (type: ReportType | null): boolean =>
+  type === Report.CRASH || type === Report.BUG;
+
+const isReportType = (value: unknown): value is ReportType =>
+  Object.values<unknown>(Report).includes(value);
+const isArea = (value: unknown): value is FeedbackArea => AREAS.includes(value as FeedbackArea);
+
+/** The log bundle built for one choice of type, area and alarm issue. */
+type BuiltLog = { key: string; attachment: OutgoingAttachment };
 
 const FeedbackScreen = () => {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion();
   const offline = useIsOffline();
+  // An entry point may open the form on a type and an area.
+  const params = useLocalSearchParams<{ type?: string; area?: string }>();
 
-  const [type, setType] = useState<ReportType | null>(null);
+  const [type, setType] = useState<ReportType | null>(() =>
+    isReportType(params.type) ? params.type : null
+  );
   const [message, setMessage] = useState("");
   const [contact, setContact] = useState("");
-  const [area, setArea] = useState<string | undefined>(undefined);
+  const [area, setArea] = useState<FeedbackArea | undefined>(() =>
+    isArea(params.area) ? params.area : undefined
+  );
+  const [alarmIssue, setAlarmIssue] = useState<IssueCategory | undefined>(undefined);
   const [detailsOpen, setDetailsOpen] = useState(false);
 
-  const [logsRemoved, setLogsRemoved] = useState(false);
-  const [logAttachment, setLogAttachment] = useState<OutgoingAttachment | null>(null);
-  const [showLogPreview, setShowLogPreview] = useState(false);
+  const [logsRemoved, setLogsRemoved] = useState(() => !logsDefaultFor(type));
+  const [builtLog, setBuiltLog] = useState<BuiltLog | null>(null);
+  const [sharing, setSharing] = useState(false);
+  const [shareFailed, setShareFailed] = useState(false);
+  // Set at once, so a second tap before the render starts no second share.
+  const sharingRef = useRef(false);
 
   const [image, setImage] = useState<OutgoingAttachment | null>(null);
   const [imageError, setImageError] = useState<string | null>(null);
 
-  const [status, setStatus] = useState<SubmitStatus>("idle");
+  const [status, setStatus] = useState<SendStatus>(SEND_STATUS.IDLE);
   const [progress, setProgress] = useState(0);
   const [receiptId, setReceiptId] = useState<string | null>(null);
 
   const clientKey = useRef<string | null>(null);
   const submittingRef = useRef(false);
-  const supportsLogs = type === Report.CRASH || type === Report.BUG;
+  const supportsLogs = logsDefaultFor(type);
   const logsAttached = supportsLogs && !logsRemoved;
+  const aboutAlarms = supportsLogs && area === FEEDBACK_AREA.ALARMS;
+  const aboutAthkar = supportsLogs && area === FEEDBACK_AREA.ATHKAR;
+  const issue = aboutAlarms ? alarmIssue : undefined;
+
+  // The bundle with the area's own section first; a changed choice builds anew.
+  const buildLogs = useCallback(
+    async (description?: string) =>
+      buildLogAttachment({
+        category: type ?? "App",
+        description,
+        preface: await buildAreaSection(area, issue),
+      }),
+    [type, area, issue]
+  );
+  const logKey = `${type}|${area}|${issue}`;
+  const logAttachment = builtLog?.key === logKey ? builtLog.attachment : null;
 
   // Prepare the log bundle in the background so its size is shown before Send.
   useEffect(() => {
     if (!logsAttached) return;
     let stale = false;
-    buildLogAttachment({ category: type ?? "App" })
-      .then((a) => {
-        if (!stale) setLogAttachment(a);
+    buildLogs()
+      .then((attachment) => {
+        if (!stale) setBuiltLog({ key: logKey, attachment });
       })
       .catch(() => {});
     return () => {
       stale = true;
     };
-  }, [logsAttached, type]);
+  }, [logsAttached, buildLogs, logKey]);
 
   // Any edit starts a fresh operation (new client key) and clears a prior error. Ignored while a
   // submit is in flight so a failed retry keeps deduping on the same key.
   const markEdited = useCallback(() => {
     if (submittingRef.current) return;
     clientKey.current = null;
-    setStatus((s) => (s === "error" ? "idle" : s));
+    setStatus((s) => (s === SEND_STATUS.ERROR ? SEND_STATUS.IDLE : s));
+    setShareFailed(false);
   }, []);
 
   const selectType = useCallback(
@@ -161,12 +198,11 @@ const FeedbackScreen = () => {
     if (!clientKey.current) clientKey.current = generateClientKey();
     const key = clientKey.current;
     submittingRef.current = true;
-    setStatus("submitting");
+    setStatus(SEND_STATUS.SUBMITTING);
+    setShareFailed(false);
     setProgress(0);
     const send = async () => {
-      const logs = logsAttached
-        ? [logAttachment ?? (await buildLogAttachment({ category: type }))]
-        : [];
+      const logs = logsAttached ? [logAttachment ?? (await buildLogs())] : [];
       const attachments = image ? [...logs, image] : logs;
       return submitFeedback(
         { type, message, contact, area, attachments, clientKey: key },
@@ -178,15 +214,28 @@ const FeedbackScreen = () => {
     await send()
       .then((receipt) => {
         setReceiptId(receipt.id);
-        setStatus("success");
+        setStatus(SEND_STATUS.SUCCESS);
       })
-      .catch(() => setStatus("error"));
+      .catch(() => setStatus(SEND_STATUS.ERROR));
     submittingRef.current = false;
-  }, [type, logsAttached, logAttachment, image, message, contact, area]);
+  }, [type, logsAttached, logAttachment, buildLogs, image, message, contact, area]);
+
+  // Offline, the same report goes as a file the person shares themselves.
+  const onShareOffline = useCallback(async () => {
+    if (sharingRef.current) return;
+    sharingRef.current = true;
+    setSharing(true);
+    setShareFailed(false);
+    await buildLogs(message.trim() || undefined)
+      .then(shareLogAttachment)
+      .catch(() => setShareFailed(true));
+    sharingRef.current = false;
+    setSharing(false);
+  }, [buildLogs, message]);
 
   const enter = (i: number) => (reduceMotion ? undefined : FadeInDown.duration(320).delay(i * 55));
 
-  if (status === "success") {
+  if (status === SEND_STATUS.SUCCESS) {
     return (
       <ScreenSky>
         <SkyStaticView paddingTop={insets.top}>
@@ -239,7 +288,44 @@ const FeedbackScreen = () => {
     );
   }
 
-  const submitting = status === "submitting";
+  const submitting = status === SEND_STATUS.SUBMITTING;
+  // A failed share is said in its own words; nothing was being sent.
+  const errorText = shareFailed
+    ? t("feedback.shareError")
+    : status === SEND_STATUS.ERROR
+      ? t("feedback.error")
+      : null;
+
+  // A bug or crash shows the area in view: it decides what the report carries.
+  const areaPicker = (
+    <ChoiceChips
+      labelKey="feedback.area.label"
+      items={AREAS}
+      itemKeys={AREA_KEY}
+      hintKey="a11y.feedback.clearAreaHint"
+      value={area}
+      onChange={(next) => {
+        setArea(next);
+        markEdited();
+      }}
+      disabled={submitting}
+    />
+  );
+
+  const alarmQuestion = (
+    <ChoiceChips
+      labelKey="feedback.alarmIssue.label"
+      items={ISSUE_CATEGORIES}
+      itemKeys={ALARM_ISSUE_LABEL_KEY}
+      hintKey="a11y.feedback.clearIssueHint"
+      value={alarmIssue}
+      onChange={(next) => {
+        setAlarmIssue(next);
+        markEdited();
+      }}
+      disabled={submitting}
+    />
+  );
 
   return (
     <ScreenSky>
@@ -337,6 +423,15 @@ const FeedbackScreen = () => {
               </VStack>
             </Animated.View>
 
+            {supportsLogs ? (
+              <Animated.View entering={enter(2)}>
+                <VStack gap="$4">
+                  {areaPicker}
+                  {aboutAlarms ? alarmQuestion : null}
+                </VStack>
+              </Animated.View>
+            ) : null}
+
             {/* Diagnostics (crash/bug) */}
             {supportsLogs ? (
               <Animated.View entering={enter(3)}>
@@ -360,7 +455,6 @@ const FeedbackScreen = () => {
                         <Pressable
                           onPress={() => {
                             setLogsRemoved(true);
-                            setShowLogPreview(false);
                             markEdited();
                           }}
                           accessibilityRole="button"
@@ -385,31 +479,7 @@ const FeedbackScreen = () => {
                     </HStack>
 
                     {logsAttached && logAttachment && typeof logAttachment.body === "string" ? (
-                      <>
-                        <Pressable
-                          onPress={() => setShowLogPreview((v) => !v)}
-                          accessibilityRole="button"
-                          accessibilityState={{ expanded: showLogPreview }}
-                          accessibilityLabel={t(
-                            showLogPreview ? "feedback.logs.hidePreview" : "feedback.logs.preview"
-                          )}>
-                          <Text size="xs" color="$accentPrimary">
-                            {t(
-                              showLogPreview ? "feedback.logs.hidePreview" : "feedback.logs.preview"
-                            )}
-                          </Text>
-                        </Pressable>
-                        {showLogPreview ? (
-                          <ScrollView
-                            style={{ maxHeight: 200 }}
-                            nestedScrollEnabled
-                            showsVerticalScrollIndicator>
-                            <Text size="xs" color="$typographySecondary">
-                              {logAttachment.body.slice(0, 8000)}
-                            </Text>
-                          </ScrollView>
-                        ) : null}
-                      </>
+                      <LogPreview body={logAttachment.body} bounded />
                     ) : null}
                   </VStack>
                 </Card>
@@ -417,7 +487,11 @@ const FeedbackScreen = () => {
             ) : null}
 
             <Animated.View entering={enter(3)}>
-              <ReportContents log={logsAttached} />
+              <ReportContents
+                log={logsAttached}
+                alarm={logsAttached && aboutAlarms}
+                athkar={logsAttached && aboutAthkar}
+              />
             </Animated.View>
 
             {/* Contact */}
@@ -470,51 +544,7 @@ const FeedbackScreen = () => {
 
                 {detailsOpen ? (
                   <VStack gap="$4">
-                    {/* Area */}
-                    <VStack gap="$2">
-                      <Text size="sm" fontWeight="600" color="$typography">
-                        {t("feedback.area.label")}
-                      </Text>
-                      <HStack
-                        gap="$2"
-                        flexWrap="wrap"
-                        accessibilityRole="radiogroup"
-                        accessibilityLabel={t("feedback.area.label")}>
-                        {AREAS.map((value) => {
-                          const selected = area === value;
-                          return (
-                            <Pressable
-                              key={value}
-                              onPress={() => {
-                                setArea(selected ? undefined : value);
-                                markEdited();
-                              }}
-                              disabled={submitting}
-                              borderWidth={1}
-                              borderColor={selected ? "$accentPrimary" : "$borderColor"}
-                              backgroundColor={
-                                selected ? "$backgroundMuted" : "$backgroundSecondary"
-                              }
-                              borderRadius="$10"
-                              paddingVertical="$2"
-                              paddingHorizontal="$3"
-                              accessibilityRole="radio"
-                              accessibilityState={{ selected }}
-                              accessibilityLabel={t(AREA_KEY[value])}
-                              accessibilityHint={
-                                selected ? t("a11y.feedback.clearAreaHint") : undefined
-                              }>
-                              <Text
-                                size="sm"
-                                color={selected ? "$accentPrimary" : "$typography"}
-                                fontWeight={selected ? "600" : "400"}>
-                                {t(AREA_KEY[value])}
-                              </Text>
-                            </Pressable>
-                          );
-                        })}
-                      </HStack>
-                    </VStack>
+                    {supportsLogs ? null : areaPicker}
 
                     {/* Image */}
                     <VStack gap="$2">
@@ -582,9 +612,9 @@ const FeedbackScreen = () => {
                   </HStack>
                 ) : null}
 
-                {status === "error" ? (
+                {errorText ? (
                   <Text size="sm" color="$error" textAlign="center">
-                    {t("feedback.error")}
+                    {errorText}
                   </Text>
                 ) : null}
                 {/* Mounted before either status, so TalkBack hears each change. */}
@@ -592,10 +622,7 @@ const FeedbackScreen = () => {
                   testID={FEEDBACK_STATUS_ID.OFFLINE}
                   message={offline ? t("feedback.offline") : null}
                 />
-                <SpokenStatus
-                  testID={FEEDBACK_STATUS_ID.FAILED}
-                  message={status === "error" ? t("feedback.error") : null}
-                />
+                <SpokenStatus testID={FEEDBACK_STATUS_ID.FAILED} message={errorText} />
 
                 <Button
                   intent="outline"
@@ -609,7 +636,7 @@ const FeedbackScreen = () => {
                   accessibilityLabel={t(
                     submitting
                       ? "feedback.sending"
-                      : status === "error"
+                      : status === SEND_STATUS.ERROR
                         ? "feedback.retry"
                         : "feedback.send"
                   )}>
@@ -628,10 +655,23 @@ const FeedbackScreen = () => {
                     </>
                   ) : (
                     <Button.Text>
-                      {t(status === "error" ? "feedback.retry" : "feedback.send")}
+                      {t(status === SEND_STATUS.ERROR ? "feedback.retry" : "feedback.send")}
                     </Button.Text>
                   )}
                 </Button>
+
+                {offline && logsAttached ? (
+                  <Button
+                    intent="link"
+                    alignSelf="center"
+                    disabled={sharing}
+                    onPress={onShareOffline}
+                    accessibilityRole="button"
+                    accessibilityLabel={t("feedback.offlineShare")}>
+                    <Button.Icon as={Share2} />
+                    <Button.Text>{t("feedback.offlineShare")}</Button.Text>
+                  </Button>
+                ) : null}
               </VStack>
             </Animated.View>
           </ScreenContent>

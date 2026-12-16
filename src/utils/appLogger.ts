@@ -425,7 +425,9 @@ export const AppLogger = {
   },
 
   // Share arbitrary report text as a .log file via the OS share sheet.
+  /** Rejects where the phone has no share sheet, so the caller can say so. */
   async shareText(text: string, baseName = "report"): Promise<void> {
+    if (!(await Sharing.isAvailableAsync())) throw new Error("No share sheet");
     return shareReportFile(text, baseName);
   },
 

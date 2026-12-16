@@ -25,6 +25,8 @@ interface LogReportOptions {
   domains?: string[];
   category?: string;
   description?: string;
+  /** An area's own section, put ahead of the bundle. */
+  preface?: string;
 }
 
 export interface SubmitFeedbackInput {
@@ -75,12 +77,18 @@ export const buildAppMeta = (): AppMeta => ({
 });
 
 // Build a text/plain log-bundle attachment from the on-device logger.
-export const buildLogAttachment = async (
-  opts: LogReportOptions = {}
-): Promise<OutgoingAttachment> => {
-  const text = await AppLogger.buildReport(opts);
+export const buildLogAttachment = async ({
+  preface,
+  ...opts
+}: LogReportOptions = {}): Promise<OutgoingAttachment> => {
+  const bundle = await AppLogger.buildReport(opts);
+  const text = preface ? `${preface}\n\n${bundle}` : bundle;
   return { kind: Attachment.LOGS, mime: "text/plain", bytes: utf8ByteLength(text), body: text };
 };
+
+/** Opens the share sheet with a built log bundle as a file. */
+export const shareLogAttachment = (attachment: OutgoingAttachment): Promise<void> =>
+  AppLogger.shareText(String(attachment.body), "report");
 
 // Image is the only user-media kind allowed at the basic tier (video requires attestation).
 const IMAGE_MIMES = ["image/jpeg", "image/png", "image/heic", "image/webp"];

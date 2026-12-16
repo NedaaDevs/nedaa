@@ -2,25 +2,29 @@
 // screen must bind to the mock below, not to its empty one.
 import FeedbackScreen from "@/app/settings/feedback";
 import { AccessibilityInfo, Platform, StyleSheet } from "react-native";
-import { userEvent, waitFor } from "@testing-library/react-native";
+import { act, userEvent, waitFor } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 
+import { ALARM_ISSUE_LABEL_KEY } from "@/constants/AlarmHub";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
-import { FEEDBACK_STATUS_ID } from "@/constants/Feedback";
+import { FEEDBACK_AREA, FEEDBACK_STATUS_ID } from "@/constants/Feedback";
 import { AppLocale, PlatformType } from "@/enums/app";
 import { SKY_PART } from "@/components/ui/sky-background";
 import i18n from "@/localization/i18n";
 import {
   buildLogAttachment,
   pickImageAttachment,
+  shareLogAttachment,
   submitFeedback,
   type FeedbackReceipt,
 } from "@/services/feedback";
 import { useAppStore } from "@/stores/app";
 import { layOut } from "@/test-helpers/layout";
+import { later } from "@/test-helpers/promises";
 import { resetOffline, setOffline } from "@/test-helpers/offlineMock";
 import { ThemeProvider } from "@/test-helpers/theme";
 import { Attachment, Report, Tier, type OutgoingAttachment } from "@/types/feedback";
+import { getAlarmDiagnosticReport } from "@/utils/alarmReport";
 import { formatFileSizeLocale } from "@/utils/number";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
@@ -31,6 +35,11 @@ jest.mock("@/services/feedback", () => ({
   submitFeedback: jest.fn(),
   buildLogAttachment: jest.fn(),
   pickImageAttachment: jest.fn(),
+  shareLogAttachment: jest.fn(),
+}));
+jest.mock("@/utils/alarmReport", () => ({
+  ...jest.requireActual("@/utils/alarmReport"),
+  getAlarmDiagnosticReport: jest.fn(),
 }));
 
 const LOG: OutgoingAttachment = {
@@ -44,11 +53,11 @@ const RECEIPT: FeedbackReceipt = { id: "report-1", tier: Tier.BASIC };
 const t = i18n.t.bind(i18n);
 const PLATFORM = Platform.OS;
 
-const renderFeedback = () =>
+const renderFeedback = (initialUrl: string = BACK_DESTINATION.SETTINGS_FEEDBACK.href) =>
   renderRouter(
     { [BACK_DESTINATION.SETTINGS_FEEDBACK.route]: () => <FeedbackScreen /> },
     {
-      initialUrl: BACK_DESTINATION.SETTINGS_FEEDBACK.href,
+      initialUrl,
       wrapper: ({ children }) => <ThemeProvider>{children}</ThemeProvider>,
     }
   );
@@ -251,7 +260,186 @@ describe("Feedback", () => {
     });
   });
 
+  describe("about an alarm", () => {
+    const ALARM_HEADER = "=== NEDAA ALARM DIAGNOSTIC REPORT ===";
+    const FROM_ALARMS = `${BACK_DESTINATION.SETTINGS_FEEDBACK.href}?type=${Report.BUG}&area=${FEEDBACK_AREA.ALARMS}`;
+    const areaChip = (key: string) => screen.queryByRole("radio", { name: t(key) });
+
+    beforeEach(() => {
+      jest
+        .mocked(getAlarmDiagnosticReport)
+        .mockImplementation(async (issue) => `${ALARM_HEADER}\nIssue: ${issue ?? "none"}`);
+      // The bundle with the area's section first, as the service builds it.
+      jest.mocked(buildLogAttachment).mockImplementation(async ({ preface } = {}) => ({
+        ...LOG,
+        body: preface ? `${preface}\n\n${LOG.body}` : LOG.body,
+      }));
+    });
+
+    it("opens on a bug about the alarms, with Area and the alarm question in view", async () => {
+      await renderFeedback(FROM_ALARMS);
+
+      expect(screen.getByRole("radio", { name: t("feedback.type.bug") })).toBeSelected();
+      expect(areaChip("feedback.area.alarms")).toBeSelected();
+      expect(screen.getByText(t("feedback.alarmIssue.label"))).toBeOnTheScreen();
+    });
+
+    it("attaches the alarm details under their header, and the preview shows them", async () => {
+      await renderFeedback(FROM_ALARMS);
+      const user = userEvent.setup();
+
+      expect(screen.getByText(t("report.contents.alarm"))).toBeOnTheScreen();
+      await user.press(await screen.findByRole("button", { name: t("feedback.logs.preview") }));
+
+      expect(screen.getByText(new RegExp(ALARM_HEADER))).toBeOnTheScreen();
+    });
+
+    it("sends the issue picked inside the alarm details", async () => {
+      jest.mocked(submitFeedback).mockResolvedValue(RECEIPT);
+      await renderFeedback(FROM_ALARMS);
+      const user = userEvent.setup();
+
+      await user.press(screen.getByRole("radio", { name: t(ALARM_ISSUE_LABEL_KEY.no_sound) }));
+      await user.press(sendButton("feedback.send"));
+
+      await waitFor(() => expect(submitFeedback).toHaveBeenCalled());
+      const [{ attachments, area }] = jest.mocked(submitFeedback).mock.calls[0];
+      expect(area).toBe(FEEDBACK_AREA.ALARMS);
+      expect(attachments?.[0].body).toMatch(new RegExp(`^${ALARM_HEADER}\\nIssue: no_sound`));
+    });
+
+    it("sends no alarm details once the diagnostics are removed", async () => {
+      jest.mocked(submitFeedback).mockResolvedValue(RECEIPT);
+      await renderFeedback(FROM_ALARMS);
+      const user = userEvent.setup();
+
+      await user.press(sendButton("feedback.logs.remove"));
+      expect(screen.queryByText(t("report.contents.alarm"))).toBeNull();
+      await user.press(sendButton("feedback.send"));
+
+      await waitFor(() =>
+        expect(submitFeedback).toHaveBeenCalledWith(
+          expect.objectContaining({ attachments: [] }),
+          expect.any(Function)
+        )
+      );
+    });
+
+    it("asks nothing about the alarm for another area", async () => {
+      await renderFeedback(FROM_ALARMS);
+      const user = userEvent.setup();
+
+      await user.press(screen.getByRole("radio", { name: t("feedback.area.qibla") }));
+
+      expect(screen.queryByText(t("feedback.alarmIssue.label"))).toBeNull();
+      expect(screen.queryByText(t("report.contents.alarm"))).toBeNull();
+    });
+
+    it("keeps Area under the details for a suggestion", async () => {
+      await renderFeedback();
+      const user = userEvent.setup();
+
+      await user.press(screen.getByLabelText(t("feedback.type.feature")));
+
+      expect(areaChip("feedback.area.alarms")).toBeNull();
+    });
+
+    it("offers the report file with the note while offline", async () => {
+      await setOffline(true);
+      await renderFeedback(FROM_ALARMS);
+      const user = userEvent.setup();
+
+      await user.type(screen.getByLabelText(t("feedback.messageLabel")), "Silent at Fajr");
+      await user.press(sendButton("feedback.offlineShare"));
+
+      await waitFor(() => expect(shareLogAttachment).toHaveBeenCalled());
+      expect(buildLogAttachment).toHaveBeenLastCalledWith(
+        expect.objectContaining({ description: "Silent at Fajr" })
+      );
+      expect(jest.mocked(shareLogAttachment).mock.calls[0][0].body).toMatch(
+        new RegExp(`^${ALARM_HEADER}`)
+      );
+      expect(submitFeedback).not.toHaveBeenCalled();
+    });
+
+    it("says the file could not be shared, and shares once on a double tap", async () => {
+      await setOffline(true);
+      const shared = later();
+      jest.mocked(shareLogAttachment).mockReturnValueOnce(shared.promise);
+      await renderFeedback(FROM_ALARMS);
+      const user = userEvent.setup();
+
+      const share = sendButton("feedback.offlineShare");
+      await user.press(share);
+      await user.press(share);
+      expect(shareLogAttachment).toHaveBeenCalledTimes(1);
+
+      await act(async () => shared.fail(new Error("No share sheet")));
+
+      expect(await screen.findByText(t("feedback.shareError"))).toBeOnTheScreen();
+      expect(screen.queryByText(t("feedback.error"))).toBeNull();
+    });
+
+    it("says a failed send in its own words after a failed share", async () => {
+      await setOffline(true);
+      jest.mocked(shareLogAttachment).mockRejectedValueOnce(new Error("No share sheet"));
+      jest.mocked(submitFeedback).mockRejectedValueOnce(new Error("Server error"));
+      await renderFeedback(FROM_ALARMS);
+      const user = userEvent.setup();
+
+      await user.type(screen.getByLabelText(t("feedback.messageLabel")), "Silent at Fajr");
+      await user.press(sendButton("feedback.offlineShare"));
+      await screen.findByText(t("feedback.shareError"));
+
+      await setOffline(false);
+      await user.press(sendButton("feedback.send"));
+
+      expect(await screen.findByText(t("feedback.error"))).toBeOnTheScreen();
+      expect(screen.queryByText(t("feedback.shareError"))).toBeNull();
+    });
+
+    it("says that a second press on the chosen issue clears it", async () => {
+      await renderFeedback(FROM_ALARMS);
+      const user = userEvent.setup();
+
+      await user.press(screen.getByRole("radio", { name: t(ALARM_ISSUE_LABEL_KEY.no_sound) }));
+
+      expect(screen.getByRole("radio", { name: t(ALARM_ISSUE_LABEL_KEY.no_sound) })).toHaveProp(
+        "accessibilityHint",
+        t("a11y.feedback.clearIssueHint")
+      );
+    });
+
+    it("offers no file while online", async () => {
+      await renderFeedback(FROM_ALARMS);
+
+      expect(screen.queryByRole("button", { name: t("feedback.offlineShare") })).toBeNull();
+    });
+  });
+
+  it("opens the plain form for a type or area it does not know", async () => {
+    await renderFeedback(`${BACK_DESTINATION.SETTINGS_FEEDBACK.href}?type=nonsense&area=nowhere`);
+
+    for (const key of ["feedback.type.bug", "feedback.type.feature"]) {
+      expect(screen.getByRole("radio", { name: t(key) })).not.toBeSelected();
+    }
+    expect(screen.queryByRole("radio", { selected: true })).toBeNull();
+    expect(screen.queryByText(t("feedback.alarmIssue.label"))).toBeNull();
+  });
+
   describe("what is sent", () => {
+    it("names the Athkar audio settings for a report about Athkar", async () => {
+      await renderFeedback(
+        `${BACK_DESTINATION.SETTINGS_FEEDBACK.href}?type=${Report.BUG}&area=${FEEDBACK_AREA.ATHKAR}`
+      );
+      const user = userEvent.setup();
+
+      expect(screen.getByText(t("report.contents.athkar"))).toBeOnTheScreen();
+
+      await user.press(sendButton("feedback.logs.remove"));
+      expect(screen.queryByText(t("report.contents.athkar"))).toBeNull();
+    });
+
     it("names the app and phone details on every report", async () => {
       await renderFeedback();
 

@@ -23,11 +23,11 @@ const CEILING = {
    */
   tamaguiValueImporters: 53,
   /** `useTheme()` calls on Tamagui's hook. */
-  useThemeCalls: 10,
+  useThemeCalls: 9,
   /** Radius props not set to a named token ($chip, $control, $card, $sheet, $pill). */
-  rawRadius: 166,
+  rawRadius: 163,
   /** Width, height and their bounds given a non-zero number. */
-  rawSize: 205,
+  rawSize: 200,
   /** `styled()` belongs in `ui/`, and nowhere else ever. */
   styledCalls: 0,
 } as const;

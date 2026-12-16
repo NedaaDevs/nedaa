@@ -10,6 +10,7 @@ import {
 } from "@gorhom/bottom-sheet";
 import { ChevronDown, Plus } from "lucide-react-native";
 
+import { LogPreview } from "@/components/report/LogPreview";
 import { ReportContents } from "@/components/report/ReportContents";
 import { Button } from "@/components/ui/button";
 import { Callout, CALLOUT_TONE } from "@/components/ui/callout";
@@ -36,7 +37,7 @@ import { useCrashPromptTurn } from "@/hooks/useCrashPromptTurn";
 import { useIsOffline } from "@/hooks/useIsOffline";
 import { buildLogAttachment, generateClientKey, submitFeedback } from "@/services/feedback";
 import { usePendingReportStore } from "@/stores/pendingReport";
-import { Report, SEND_STATUS, type SendStatus } from "@/types/feedback";
+import { Report, SEND_STATUS, type OutgoingAttachment, type SendStatus } from "@/types/feedback";
 import {
   clearPendingReport,
   isPendingReportActionable,
@@ -65,6 +66,9 @@ const CrashReportPrompt = () => {
   const askedNonce = useRef<number | null>(null);
   const [status, setStatus] = useState<SendStatus>(SEND_STATUS.IDLE);
   const [contentsShown, setContentsShown] = useState(false);
+  // The log the preview showed; a send carries this one, not a new build.
+  const [log, setLog] = useState<OutgoingAttachment | null>(null);
+  const logBuild = useRef<Promise<OutgoingAttachment> | null>(null);
   const [noteShown, setNoteShown] = useState(false);
   const [note, setNote] = useState("");
   // One key across retries, so an unclear failure sends no second report.
@@ -103,11 +107,28 @@ const CrashReportPrompt = () => {
     return () => subscription.remove();
   }, [open, submitting]);
 
+  // One build per open sheet, shared by the preview and the send.
+  const buildLog = useCallback(() => {
+    if (logBuild.current) return logBuild.current;
+    const build = buildLogAttachment({ category: "Crash" });
+    logBuild.current = build;
+    // A build that outlives its sheet sets nothing on the next one.
+    build.then(
+      (attachment) => {
+        if (logBuild.current === build) setLog(attachment);
+      },
+      () => {
+        if (logBuild.current === build) logBuild.current = null;
+      }
+    );
+    return build;
+  }, []);
+
   const send = useCallback(async () => {
     setStatus(SEND_STATUS.SUBMITTING);
     try {
       if (!clientKey.current) clientKey.current = generateClientKey();
-      const logs = await buildLogAttachment({ category: "Crash" });
+      const logs = await buildLog();
       await submitFeedback({
         type: Report.CRASH,
         message: note.trim() || undefined,
@@ -119,7 +140,7 @@ const CrashReportPrompt = () => {
     } catch {
       if (shown.current) setStatus(SEND_STATUS.ERROR);
     }
-  }, [note]);
+  }, [note, buildLog]);
 
   const close = useCallback(() => ref.current?.dismiss(), []);
 
@@ -133,6 +154,8 @@ const CrashReportPrompt = () => {
     setOpen(false);
     setStatus(SEND_STATUS.IDLE);
     setContentsShown(false);
+    setLog(null);
+    logBuild.current = null;
     setNoteShown(false);
     setNote("");
     clientKey.current = null;
@@ -208,7 +231,19 @@ const CrashReportPrompt = () => {
               </Text>
             </VStack>
 
-            {contentsShown ? <ReportContents log note titleFocus={contentsTitle} /> : null}
+            {contentsShown ? (
+              <ReportContents
+                log
+                note
+                titleFocus={contentsTitle}
+                footer={
+                  <LogPreview
+                    body={typeof log?.body === "string" ? log.body : undefined}
+                    onOpen={buildLog}
+                  />
+                }
+              />
+            ) : null}
 
             {noteShown ? (
               <SheetInput

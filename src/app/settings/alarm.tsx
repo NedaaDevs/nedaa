@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import { useState, useEffect, useCallback, type ReactNode } from "react";
+import { useState, useEffect, type ReactNode } from "react";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -21,9 +21,7 @@ import {
 
 import { AlarmGatePage } from "@/components/alarm/hub/AlarmGatePage";
 import { AlarmHubRow } from "@/components/alarm/hub/AlarmHubRow";
-import { AlarmIssueSheet } from "@/components/alarm/hub/AlarmIssueSheet";
 import { FajrAlarmHero } from "@/components/alarm/hub/FajrAlarmHero";
-import ReportProblemModal from "@/components/ReportProblemModal";
 import { Box } from "@/components/ui/box";
 import { Button } from "@/components/ui/button";
 import { ICON_TILE_TONE } from "@/components/ui/icon-tile";
@@ -44,9 +42,10 @@ import {
   isNeededPermission,
   type AlarmPermissionId,
 } from "@/constants/Alarm";
-import { ALARM_HUB_PART, ALARM_ISSUE_LABEL_KEY } from "@/constants/AlarmHub";
+import { ALARM_HUB_PART } from "@/constants/AlarmHub";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { E2E_ID } from "@/constants/E2E";
+import { FEEDBACK_AREA } from "@/constants/Feedback";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { SECTION_KIND } from "@/constants/Section";
 import { BUNDLED_SOUNDS } from "@/constants/sounds";
@@ -58,17 +57,12 @@ import { useVerifiedPlace } from "@/hooks/useVerifiedPlace";
 import { useAlarmSettingsStore } from "@/stores/alarmSettings";
 import { useDebugModeStore } from "@/stores/debugMode";
 import { AlarmTypeSettings } from "@/types/alarm";
+import { Report } from "@/types/feedback";
 import {
   readAlarmPermissions,
   requestAlarmPermission,
   type AlarmPermission,
 } from "@/utils/alarmPermissions";
-import {
-  getAlarmDiagnosticReport,
-  getAlarmSummary,
-  copyAlarmReport,
-  type IssueCategory,
-} from "@/utils/alarmReport";
 import { formatNumberToLocale } from "@/utils/number";
 import { taskName } from "@/utils/taskRun";
 
@@ -162,23 +156,6 @@ const AlarmSettings = () => {
   const [permissions, setPermissions] = useState<AlarmPermission[]>([]);
   // Improvements passed with Not now; this visit only, the next one asks again.
   const [passed, setPassed] = useState<ReadonlySet<AlarmPermissionId>>(() => new Set());
-  const [issueSheetOpen, setIssueSheetOpen] = useState(false);
-  const [selectedCategory, setSelectedCategory] = useState<IssueCategory | null>(null);
-
-  const emailSubject = selectedCategory
-    ? `Nedaa Alarm: ${t(ALARM_ISSUE_LABEL_KEY[selectedCategory])}`
-    : "Nedaa Alarm";
-
-  const getReportText = useCallback(
-    () => getAlarmDiagnosticReport(selectedCategory ?? undefined),
-    [selectedCategory]
-  );
-
-  const getSummaryText = useCallback(() => getAlarmSummary(selectedCategory!), [selectedCategory]);
-
-  const handleCopy = useCallback(async () => {
-    await copyAlarmReport(selectedCategory ?? undefined);
-  }, [selectedCategory]);
 
   // A missing needed item blocks the alarms; only an improvement can be passed.
   const currentPermission = permissions.find(({ id, granted }) => !granted && !passed.has(id));
@@ -332,7 +309,12 @@ const AlarmSettings = () => {
                 title={t("alarm.settings.reportProblem")}
                 onPress={() => {
                   hapticMedium();
-                  setIssueSheetOpen(true);
+                  // The form opens on a bug about the alarms; their details go
+                  // with the diagnostics, while those stay on.
+                  router.push({
+                    pathname: BACK_DESTINATION.SETTINGS_FEEDBACK.href,
+                    params: { type: Report.BUG, area: FEEDBACK_AREA.ALARMS },
+                  });
                 }}
               />
             </ListGroup>
@@ -348,25 +330,6 @@ const AlarmSettings = () => {
           </VStack>
         </SkyOccluder>
       </ScreenContent>
-
-      <AlarmIssueSheet
-        isOpen={issueSheetOpen}
-        onClose={() => setIssueSheetOpen(false)}
-        onPick={(category) => {
-          setSelectedCategory(category);
-          setIssueSheetOpen(false);
-        }}
-      />
-
-      <ReportProblemModal
-        isOpen={selectedCategory !== null}
-        onClose={() => setSelectedCategory(null)}
-        emailSubject={emailSubject}
-        getReportText={getReportText}
-        getSummaryText={getSummaryText}
-        feedbackArea="alarms"
-        onCopy={handleCopy}
-      />
     </AlarmHubFrame>
   );
 };

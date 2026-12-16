@@ -13,7 +13,8 @@ import {
   ALARM_TYPE,
   type AlarmPermissionId,
 } from "@/constants/Alarm";
-import { ALARM_HUB_PART, ALARM_ISSUE_LABEL_KEY } from "@/constants/AlarmHub";
+import { ALARM_HUB_PART } from "@/constants/AlarmHub";
+import { FEEDBACK_AREA } from "@/constants/Feedback";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { E2E_ID } from "@/constants/E2E";
 import { WAKE_TASK_ID } from "@/constants/WakeTask";
@@ -31,8 +32,8 @@ import { armFajr, fajrRecord } from "@/test-helpers/armedAlarm";
 import { holdHydration } from "@/test-helpers/hydration";
 import { normalizeRoutePath } from "@/test-helpers/routeTree";
 import { ThemeProvider } from "@/test-helpers/theme";
+import { Report } from "@/types/feedback";
 import { readAlarmPermissions, type AlarmPermission } from "@/utils/alarmPermissions";
-import { ISSUE_CATEGORIES } from "@/utils/alarmReport";
 import { deviceTimeZone } from "@/utils/date";
 import { spokenClockTime } from "@/utils/spokenClockTime";
 import { wakeTaskFor } from "@/utils/wakeTasks";
@@ -45,10 +46,6 @@ jest.mock("@/utils/alarmPermissions", () => ({
   readAlarmPermissions: jest.fn(),
   requestAlarmPermission: jest.fn(),
 }));
-// The report's writers reach native modules; the sheet needs only the categories.
-jest.mock("@/utils/alarmReport", () => ({
-  ISSUE_CATEGORIES: jest.requireActual("@/utils/alarmReport").ISSUE_CATEGORIES,
-}));
 
 const Pathname = () => <Text testID="pathname">{usePathname()}</Text>;
 
@@ -57,6 +54,7 @@ const renderScreen = () =>
     {
       [BACK_DESTINATION.SETTINGS_ALARM.route]: () => <AlarmSettings />,
       [BACK_DESTINATION.SETTINGS_LOCATION.route]: () => <Pathname />,
+      [BACK_DESTINATION.SETTINGS_FEEDBACK.route]: () => <Pathname />,
       [ALARM_SETTINGS_ROUTE]: () => <Pathname />,
     },
     {
@@ -587,21 +585,14 @@ describe("Alarm settings permission gate", () => {
   });
 });
 
-describe("Alarm settings report dialog", () => {
-  it("asks what went wrong on a sheet, then moves on to the report", async () => {
+describe("Alarm settings report row", () => {
+  it("opens Send feedback on a bug about the alarms", async () => {
     await renderScreen();
     await userEvent.press(await reportProblem());
 
-    expect(await screen.findByText(t("alarm.report.title"))).toBeTruthy();
-    const options = ISSUE_CATEGORIES.map((issue) =>
-      screen.getByRole("button", { name: t(ALARM_ISSUE_LABEL_KEY[issue]) })
-    );
-    expect(options).toHaveLength(ISSUE_CATEGORIES.length);
-
-    await userEvent.press(options[0]);
-
-    const last = ALARM_ISSUE_LABEL_KEY[ISSUE_CATEGORIES[ISSUE_CATEGORIES.length - 1]];
-    expect(screen.queryByRole("button", { name: t(last) })).toBeNull();
+    expect(await screen.findByTestId("pathname")).toBeOnTheScreen();
+    expect(screen).toHavePathname(BACK_DESTINATION.SETTINGS_FEEDBACK.href);
+    expect(screen).toHaveSearchParams({ type: Report.BUG, area: FEEDBACK_AREA.ALARMS });
   });
 });
 
