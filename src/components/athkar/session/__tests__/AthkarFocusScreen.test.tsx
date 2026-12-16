@@ -75,6 +75,9 @@ jest.mock("@/components/athkar/AudioOnboarding", () => {
 
 /* eslint-disable import/first -- imports must follow jest.mock hoisting */
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
+import { HORIZON_FOCUS_PART } from "@/components/athkar/looks/horizon/HorizonFocus";
+import { SUBHA_FOCUS_PART } from "@/components/athkar/looks/subha/SubhaFocus";
+import { FOCUS_HINT_PART } from "@/components/athkar/session/FocusHint";
 import { FOCUS_STAGE_PART } from "@/components/athkar/session/FocusStage";
 import {
   ATHKAR_FOCUS_SCREEN_PART,
@@ -83,11 +86,12 @@ import {
 import { SESSION_DONE_ID, SESSION_DONE_PART } from "@/components/athkar/session/SessionDone";
 import { SESSION_LIST_PART } from "@/components/athkar/session/SessionListSheet";
 import { SKY_PART, SkyBackground } from "@/components/ui/sky-background";
-import { ATHKAR_LOOK } from "@/constants/AthkarLook";
+import { ATHKAR_LOOK, type AthkarLookId } from "@/constants/AthkarLook";
 import { A11Y_ACTION } from "@/constants/Accessibility";
 import { ATHKAR_TYPE } from "@/constants/Athkar";
 import { FOCUS_ACTION, FOCUS_AWAKE_TAG, FOCUS_IDLE_MS } from "@/constants/AthkarFocus";
-import { AppLocale } from "@/enums/app";
+import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
+import { AppDirection, AppLocale } from "@/enums/app";
 import { FOCUS_GESTURE_ID } from "@/hooks/useFocusGesture";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
@@ -96,11 +100,16 @@ import { useAthkarStore } from "@/stores/athkar";
 import { useAthkarAudioStore } from "@/stores/athkar-audio";
 import { TEST_LOOK_ID, TEST_LOOK_PART } from "@/test-helpers/athkarLooks";
 import { renderWithTheme } from "@/test-helpers/theme";
+import { PHONE, WINDOW_ROWS, cappedSpan, setWindow } from "@/test-helpers/window";
+import { YOGA_ERRATA, layOutHost } from "@/test-helpers/yogaPlacement";
 import type { Athkar } from "@/types/athkar";
 import { PLAYER_STATE } from "@/types/athkar-audio";
 import { getTodayInt } from "@/utils/athkar";
 import { timestampToDateInt } from "@/utils/date";
 /* eslint-enable import/first */
+
+// A whole screen laid out on every window can pass the default timeout.
+jest.setTimeout(20_000);
 
 const ONBOARDING = "audio-onboarding";
 const CELEBRATION = /%|\p{Extended_Pictographic}/u;
@@ -149,11 +158,12 @@ const seed = ({ loaded = true, counts = {} }: Seed = {}) =>
   });
 
 /** The screen on the sky its route draws. */
-const renderFocus = () =>
+const renderFocus = (isRTL = false) =>
   renderWithTheme(
     <SkyBackground>
       <AthkarFocusScreen />
-    </SkyBackground>
+    </SkyBackground>,
+    { isRTL }
   );
 
 const announce = jest.mocked(AccessibilityInfo.announceForAccessibility);
@@ -536,6 +546,91 @@ describe("AthkarFocusScreen", () => {
       seed({ counts: allDone });
       await renderFocus();
       expect(mockPlayer.stop).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe.each([AppDirection.LTR, AppDirection.RTL])("Focus on every window, %s", (direction) => {
+  /** The side padding of the top row and of a state with no dhikr to touch. */
+  const ROW_PAD = 14;
+  /** The side padding of what the stage draws. */
+  const STAGE_PAD = 20;
+  /** What a place draws, inside the frame that fades it. */
+  const firstChildOf = (frame: ReturnType<typeof screen.getByTestId>) => {
+    const [child] = frame.children;
+    if (typeof child === "string") throw new Error("the place draws a part, not bare text");
+    return child;
+  };
+  /** The room inside a capped part, on each window. */
+  const columnSpans = (pad: number) =>
+    WINDOW_ROWS.map((window) => ({
+      ...window,
+      span: cappedSpan(window, EXPANDED_WIDTH.COLUMN - 2 * pad, pad),
+    }));
+  const isRTL = direction === AppDirection.RTL;
+  const wear = (look: AthkarLookId | null) =>
+    useAthkarStore.setState((state) => ({ settings: { ...state.settings, look } }));
+  /** The room inside one part on each window. */
+  const spansOf = async (part: () => ReturnType<typeof screen.getByTestId>) => {
+    const spans = [];
+    for (const window of WINDOW_ROWS) {
+      await setWindow(window);
+      const layout = await layOutHost(screen.container, {
+        width: window.width,
+        direction,
+        errata: YOGA_ERRATA.REACT_NATIVE,
+      });
+      spans.push({ ...window, span: layout.content(part()) });
+    }
+    return spans;
+  };
+  afterEach(async () => {
+    wear(null);
+    await setWindow(PHONE);
+  });
+
+  it("keeps a finished session and its way out in the column", async () => {
+    seed({ counts: allDone });
+    await renderFocus(isRTL);
+
+    expect(await spansOf(() => screen.getByTestId(SESSION_DONE_ID))).toEqual(columnSpans(ROW_PAD));
+    expect(await spansOf(() => close().parent!)).toEqual(columnSpans(ROW_PAD));
+  });
+
+  describe.each([
+    { look: ATHKAR_LOOK.CLASSIC, place: FOCUS_STAGE_PART.PLACE },
+    { look: ATHKAR_LOOK.HORIZON, place: HORIZON_FOCUS_PART.FIGURES },
+    { look: ATHKAR_LOOK.SUBHA, place: SUBHA_FOCUS_PART.PLACE },
+  ])("in the $look look", ({ look, place }) => {
+    const part = (testID: string) => screen.getByTestId(testID, hidden);
+
+    it("keeps the dhikr, its place and the side hints in the column", async () => {
+      wear(look);
+      await renderFocus(isRTL);
+
+      expect(await spansOf(() => part(FOCUS_STAGE_PART.TEXT))).toEqual(columnSpans(STAGE_PAD));
+      expect(await spansOf(() => firstChildOf(part(place)))).toEqual(columnSpans(STAGE_PAD));
+      expect(await spansOf(() => part(FOCUS_HINT_PART.SIDES))).toEqual(columnSpans(STAGE_PAD));
+    });
+
+    // The finished session's row has the same span, so the way out stays put.
+    it("keeps the audio and the way out in the column", async () => {
+      wear(look);
+      await renderFocus(isRTL);
+
+      expect(await spansOf(() => close().parent!)).toEqual(columnSpans(ROW_PAD));
+    });
+
+    it("takes a touch, and turns its pages, across the whole window", async () => {
+      wear(look);
+      await renderFocus(isRTL);
+      const wholeWindow = WINDOW_ROWS.map((window) => ({
+        ...window,
+        span: { left: 0, width: window.width },
+      }));
+
+      expect(await spansOf(() => part(FOCUS_STAGE_PART.SURFACE))).toEqual(wholeWindow);
+      expect(await spansOf(() => part(FOCUS_STAGE_PART.PAGER))).toEqual(wholeWindow);
     });
   });
 });

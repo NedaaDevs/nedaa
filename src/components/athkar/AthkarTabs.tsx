@@ -9,12 +9,13 @@ import MyAthkarList from "@/components/athkar/MyAthkarList";
 import { AthkarSessionScreen } from "@/components/athkar/session/AthkarSessionScreen";
 import { useAthkarLandingScreenshotSeed } from "@/components/athkar/useAthkarScreenshotSeed";
 import { Box } from "@/components/ui/box";
+import { centredAt, EXPANDED_WIDTH } from "@/components/ui/expanded";
 import { HStack } from "@/components/ui/hstack";
 import { HighlightEdge, useElevationShadow } from "@/components/ui/material/edge";
 import { Pressable } from "@/components/ui/pressable";
 import { SkyOccluder } from "@/components/ui/sky-background";
 import { Text } from "@/components/ui/text";
-import { ATHKAR_TYPE, MY_ATHKAR_LOCALES, MY_ATHKAR_TAB } from "@/constants/Athkar";
+import { ATHKAR_SESSIONS, ATHKAR_TYPE, MY_ATHKAR_LOCALES, MY_ATHKAR_TAB } from "@/constants/Athkar";
 import { useTabBarScroll } from "@/contexts/TabBarScrollContext";
 import { isChooserShortScreen, type ChooserMode } from "@/constants/AthkarLookChooser";
 import { ELEVATION_LEVEL } from "@/constants/Elevation";
@@ -45,8 +46,7 @@ const TAB_TITLE = {
   [MY_ATHKAR_TAB]: { label: "athkar.myAthkar", name: "athkar.myAthkar" },
 } as const satisfies Record<TabId, { label: ParseKeys; name: ParseKeys }>;
 
-const PERIOD_TABS: readonly TabId[] = [ATHKAR_TYPE.MORNING, ATHKAR_TYPE.EVENING];
-const ALL_TABS: readonly TabId[] = [...PERIOD_TABS, MY_ATHKAR_TAB];
+const ALL_TABS: readonly TabId[] = [...ATHKAR_SESSIONS, MY_ATHKAR_TAB];
 
 // A label holds one line: a label too wide for its tab shrinks to this share of its size.
 export const TAB_LABEL_MIN_SCALE = 0.8;
@@ -117,7 +117,8 @@ const AthkarTabs = ({ chooser: chooserMode, opened }: AthkarTabsProps) => {
   const compact = chooser !== null && short;
 
   // A look is tried on a session, so the chooser keeps to the periods.
-  const tabs = MY_ATHKAR_LOCALES.includes(i18n.language) && !chooser ? ALL_TABS : PERIOD_TABS;
+  const tabs: readonly TabId[] =
+    MY_ATHKAR_LOCALES.includes(i18n.language) && !chooser ? ALL_TABS : ATHKAR_SESSIONS;
   // A chooser asked for opens over a session that is on its period already.
   const [activeTab, setActiveTab] = useState<TabId>(
     () => opened?.period ?? (chooserMode ? currentType : currentAthkarNow().period)
@@ -221,7 +222,7 @@ const AthkarTabs = ({ chooser: chooserMode, opened }: AthkarTabsProps) => {
   const page = () => {
     if (activeTab !== MY_ATHKAR_TAB) {
       return (
-        <SkyOccluder style={{ flex: 1 }}>
+        <SkyOccluder column style={{ flex: 1 }}>
           <Box flex={1} paddingHorizontal="$4" paddingBottom={chooser ? "$3" : tabBarInset}>
             <AthkarSessionScreen trying={chooser?.look} />
           </Box>
@@ -232,7 +233,7 @@ const AthkarTabs = ({ chooser: chooserMode, opened }: AthkarTabsProps) => {
       <List
         style={{ flex: 1, backgroundColor: "transparent" }}
         contentContainerStyle={{ paddingBottom: tabBarInset }}>
-        <Box padding="$4">
+        <Box padding="$4" {...centredAt(EXPANDED_WIDTH.COLUMN)}>
           <MyAthkarList onOpen={(source) => router.push(collectionHref(source))} />
         </Box>
       </List>
@@ -241,7 +242,7 @@ const AthkarTabs = ({ chooser: chooserMode, opened }: AthkarTabsProps) => {
 
   return (
     <Box flex={1}>
-      <SkyOccluder>
+      <SkyOccluder column>
         {compact ? null : (
           <HStack
             role="tablist"
@@ -265,7 +266,11 @@ const AthkarTabs = ({ chooser: chooserMode, opened }: AthkarTabsProps) => {
       </SkyOccluder>
 
       {page()}
-      {chooser ? <LookDock chooser={chooser} compact={compact} /> : null}
+      {chooser ? (
+        <Box {...centredAt(EXPANDED_WIDTH.COLUMN)}>
+          <LookDock chooser={chooser} compact={compact} />
+        </Box>
+      ) : null}
     </Box>
   );
 };

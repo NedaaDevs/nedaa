@@ -13,7 +13,12 @@ import { useHorizonInk } from "@/components/athkar/looks/horizon/ink";
 import type { AthkarFocusProps } from "@/components/athkar/looks/types";
 import { FocusCount } from "@/components/athkar/session/FocusCount";
 import { FocusGestureMarks, FocusSideMarks } from "@/components/athkar/session/FocusHint";
-import { FocusPager, FocusPlace, FocusSurface } from "@/components/athkar/session/FocusStage";
+import {
+  FOCUS_COLUMN,
+  FocusPager,
+  FocusPlace,
+  FocusSurface,
+} from "@/components/athkar/session/FocusStage";
 import { SessionFigures } from "@/components/athkar/session/SessionFigures";
 import { Box } from "@/components/ui/box";
 import { HStack } from "@/components/ui/hstack";
@@ -89,7 +94,7 @@ export const HorizonFocus = ({ period, close, audio, ...rules }: AthkarFocusProp
 
   return (
     <View style={styles.fill}>
-      <HStack alignItems="center" paddingHorizontal="$3.5">
+      <HStack alignItems="center" paddingHorizontal="$3.5" {...FOCUS_COLUMN}>
         {audio}
         <Text flex={1} size="label" fontWeight="600" color="$mutedSky" textAlign="center">
           {period}
@@ -99,7 +104,9 @@ export const HorizonFocus = ({ period, close, audio, ...rules }: AthkarFocusProp
       <FocusSurface stage={stage}>
         {!stage.reduceMotion && <Bloom stage={stage} />}
         <FocusPlace stage={stage} testID={HORIZON_FOCUS_PART.FIGURES} style={styles.figures}>
-          <SessionFigures figures={stage.figures} />
+          <HStack paddingHorizontal="$5" {...FOCUS_COLUMN}>
+            <SessionFigures figures={stage.figures} />
+          </HStack>
         </FocusPlace>
         <View style={styles.orb}>
           <FocusPlace stage={stage} style={styles.arc}>
@@ -113,7 +120,7 @@ export const HorizonFocus = ({ period, close, audio, ...rules }: AthkarFocusProp
             reduceMotion={stage.reduceMotion}
           />
         </View>
-        <Box minHeight="$6" paddingHorizontal="$5">
+        <Box minHeight="$6" paddingHorizontal="$5" {...FOCUS_COLUMN}>
           {stage.hinting && <FocusSideMarks visible={stage.hintVisible} {...stage.hintSides} />}
         </Box>
 
@@ -145,7 +152,7 @@ const styles = StyleSheet.create({
     marginTop: HORIZON_ORB.ARC_GAP,
   },
   arc: { position: "absolute", top: -HORIZON_ORB.ARC_GAP, left: -HORIZON_ORB.ARC_GAP },
-  figures: { position: "absolute", top: 0, start: 20 },
+  figures: { position: "absolute", top: 0, start: 0, end: 0 },
   bloomFrame: { ...StyleSheet.absoluteFill, direction: "ltr" },
   bloom: {
     position: "absolute",

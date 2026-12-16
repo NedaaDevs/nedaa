@@ -129,6 +129,9 @@ import {
   ATHKAR_FOCUS_SCREEN_PART,
   AthkarFocusScreen,
 } from "@/components/athkar/session/AthkarFocusScreen";
+import { CLASSIC_READER_PART } from "@/components/athkar/looks/classic/ClassicReader";
+import { HORIZON_READER_PART } from "@/components/athkar/looks/horizon/HorizonReader";
+import { SUBHA_READER_PART } from "@/components/athkar/looks/subha/SubhaReader";
 import { COLLECTION_EDIT_PART } from "@/components/athkar/session/CollectionEditSheet";
 import { CollectionSessionScreen } from "@/components/athkar/session/CollectionSessionScreen";
 import { MessageToast } from "@/components/feedback";
@@ -143,18 +146,26 @@ import {
 } from "@/constants/AthkarLook";
 import { FOCUS_AWAKE_TAG, FOCUS_IDLE_MS } from "@/constants/AthkarFocus";
 import { ADVANCE_PAUSE_MS, SESSION_SOURCE, type CollectionSource } from "@/constants/AthkarSession";
+import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
+import { AppDirection, TextSize } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { useAthkarStore } from "@/stores/athkar";
 import { dateIntToString, getTodayInt } from "@/utils/athkar";
 import { collectionSession, useAthkarCollectionSession } from "@/stores/athkarCollectionSession";
 import { useCustomAthkarStore } from "@/stores/custom-athkar";
 import { useMyAthkarStore } from "@/stores/my-athkar";
+import { usePreferencesStore } from "@/stores/preferences";
 import { TEST_LOOK_ID, TEST_LOOK_PART } from "@/test-helpers/athkarLooks";
 import { controlProblems } from "@/test-helpers/controls";
 import { renderWithTheme } from "@/test-helpers/theme";
+import { PHONE, WINDOW_ROWS, cappedSpan, setWindow } from "@/test-helpers/window";
+import { YOGA_ERRATA, layOutHost } from "@/test-helpers/yogaPlacement";
 import { PLAYER_STATE } from "@/types/athkar-audio";
 import { focusHref } from "@/utils/athkarSessionSource";
 /* eslint-enable import/first */
+
+// A whole screen laid out on every window can pass the default timeout.
+jest.setTimeout(20_000);
 
 const t = i18n.t.bind(i18n);
 const LOOKS = ATHKAR_LOOK_IDS.filter((id) => id !== TEST_LOOK_ID);
@@ -268,11 +279,12 @@ const loadError = () => screen.queryByText(t("athkar.session.loadError.title"));
 const retry = () => screen.getByRole("button", { name: t("common.retry") });
 
 const mockOnBack = jest.fn();
-const renderReader = (source: CollectionSource, title: string) =>
+const renderReader = (source: CollectionSource, title: string, isRTL = false) =>
   renderWithTheme(
     <SkyBackground>
       <CollectionSessionScreen source={source} title={title} onBack={mockOnBack} />
-    </SkyBackground>
+    </SkyBackground>,
+    { isRTL }
   );
 const renderFocus = (source: CollectionSource) =>
   renderWithTheme(
@@ -583,3 +595,89 @@ test("Focus on a collection that is gone says it could not load, under the way o
   expect(screen.getByText(t("athkar.session.loadError.title"))).toBeOnTheScreen();
   expect(screen.queryByTestId(SESSION_DONE_ID)).toBeNull();
 });
+
+describe.each([AppDirection.LTR, AppDirection.RTL])(
+  "the reader on every window, %s",
+  (direction) => {
+    /** The page's side padding, inside the column. */
+    const PAD = 16;
+    /** The part of each look that spans its page. */
+    const WIDEST = {
+      [ATHKAR_LOOK.CLASSIC]: CLASSIC_READER_PART.HERO,
+      [ATHKAR_LOOK.HORIZON]: HORIZON_READER_PART.TEXT,
+      [ATHKAR_LOOK.SUBHA]: SUBHA_READER_PART.POSITION,
+    };
+    const isRTL = direction === AppDirection.RTL;
+
+    const layOut = async (window: { width: number; height: number }) => {
+      await setWindow(window);
+      return layOutHost(screen.container, {
+        width: window.width,
+        direction,
+        errata: YOGA_ERRATA.REACT_NATIVE,
+      });
+    };
+    const render = () => renderReader(HISN, TOPIC.titleEn, isRTL);
+    /** Every row's span of one part, named by its window. */
+    const spansOf = async (part: () => ReturnType<typeof screen.getByTestId>) => {
+      const spans = [];
+      for (const window of WINDOW_ROWS) {
+        const layout = await layOut(window);
+        spans.push({ ...window, span: layout.span(part()) });
+      }
+      return spans;
+    };
+
+    afterEach(async () => {
+      await setWindow(PHONE);
+      await act(() => usePreferencesStore.setState({ textSize: TextSize.DEFAULT }));
+    });
+
+    const WORN = [ATHKAR_LOOK.CLASSIC, ATHKAR_LOOK.HORIZON, ATHKAR_LOOK.SUBHA].flatMap((look) =>
+      [TextSize.DEFAULT, TextSize.MAX].map((textSize) => ({ look, textSize }))
+    );
+    test.each(WORN)(
+      "the $look look keeps the column at the $textSize text size",
+      async ({ look, textSize }) => {
+        useLook(look);
+        await act(() => usePreferencesStore.setState({ textSize }));
+        await render();
+
+        expect(await spansOf(() => screen.getByTestId(WIDEST[look]))).toEqual(
+          WINDOW_ROWS.map((window) => ({
+            ...window,
+            span: cappedSpan(window, EXPANDED_WIDTH.COLUMN - 2 * PAD, PAD),
+          }))
+        );
+      }
+    );
+
+    // The ring is a target for a thumb: a wider window gives it no more size.
+    test("the count ring keeps its size, centred", async () => {
+      useLook(ATHKAR_LOOK.CLASSIC);
+      await render();
+      const ring = () => screen.getByRole("button", { name: t("a11y.athkar.addCount") });
+      const phone = (await layOut(PHONE)).span(ring());
+
+      expect(await spansOf(ring)).toEqual(
+        WINDOW_ROWS.map((window) => ({ ...window, span: cappedSpan(window, phone.width) }))
+      );
+    });
+
+    // The bar is window chrome, so the way back stays at the window's start edge.
+    test("the bar's way back stays at the window's edge", async () => {
+      await render();
+      const back = () =>
+        screen.getByRole("button", { name: t("a11y.backTo", { screen: t("athkar.myAthkar") }) });
+      const { left, width } = (await layOut(PHONE)).span(back());
+      const edge = isRTL ? PHONE.width - left - width : left;
+
+      expect(await spansOf(back)).toEqual(
+        WINDOW_ROWS.map((window) => ({
+          ...window,
+          span: { left: isRTL ? window.width - edge - width : edge, width },
+        }))
+      );
+    });
+  }
+);
