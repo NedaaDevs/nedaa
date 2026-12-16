@@ -13,6 +13,7 @@ import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useScreenLive } from "@/hooks/useScreenLive";
 import { UPGRADE_PATH_WHATS_NEW_IDS } from "@/constants/UpgradePath";
 import { useAppStore } from "@/stores/app";
+import { fourStepSwitch } from "@/test-helpers/fourStepSwitch";
 import { renderWithTheme } from "@/test-helpers/theme";
 
 type MockShared = { get: () => unknown };
@@ -59,6 +60,17 @@ jest.mock("@/components/onboarding/flow/OnboardingFlow", () => {
   return { OnboardingFlow: OnboardingFlowStub };
 });
 
+const MOCK_PAGES_ID = "pages-download";
+jest.mock("@/components/quran/engine/EnginePagesDownload", () => {
+  const { createElement: h } = jest.requireActual("react");
+  const { Text: RNText } = jest.requireActual("react-native");
+  return { EnginePagesDownload: () => h(RNText, { testID: MOCK_PAGES_ID }) };
+});
+jest.mock(
+  "@/constants/Onboarding",
+  () => jest.requireActual("@/test-helpers/fourStepSwitch").onboardingConstants
+);
+
 const appPress = jest.fn();
 const Gate = ({ show, path }: { show?: boolean; path?: OnboardingPath | null }) => (
   <OnboardingGate path={path !== undefined ? path : show ? ONBOARDING_PATH.FIRST_RUN : null}>
@@ -78,6 +90,7 @@ const shared = () => {
 
 beforeEach(() => {
   jest.useFakeTimers();
+  fourStepSwitch.on = false;
   mockFlow.mounts = 0;
   mockFlow.leaving = undefined;
   mockFlow.path = undefined;
@@ -293,4 +306,18 @@ it("keeps one app across the upgrade path and after it", async () => {
   await act(() => jest.advanceTimersByTimeAsync(LANDING_MS));
 
   expect(mounts).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the new pages' download mounted through the walk and after it", async () => {
+  fourStepSwitch.on = true;
+  const view = await renderWithTheme(<Gate path={ONBOARDING_PATH.UPGRADE} />);
+  expect(find(MOCK_PAGES_ID)).toBeTruthy();
+
+  await view.rerender(<Gate path={null} />);
+  expect(find(MOCK_PAGES_ID)).toBeTruthy();
+});
+
+it("mounts no download of the new pages in the longer onboarding", async () => {
+  await renderWithTheme(<Gate path={null} />);
+  expect(find(MOCK_PAGES_ID)).toBeNull();
 });

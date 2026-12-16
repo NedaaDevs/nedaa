@@ -18,14 +18,11 @@ const log = AppLogger.create("EngineData");
 // The longest the reader waits on the install check before it picks its pages.
 export const ENGINE_CHECK_WAIT_MS = 3000;
 
-// The engine page data and its updates: by itself on Wi-Fi, by tap on mobile
-// data. Leaving the front saves its place, so a kill there resumes.
-export const useEngineData = () => {
+// Whether the pages are on the phone, and the size of their download. It only
+// reads: a screen that asks about the download does not start it.
+export const useEngineInstall = () => {
   const state = useSyncExternalStore(EngineData.subscribe, EngineData.snapshot);
-  const spendsMobileData = useSpendsMobileData();
-  const offline = useIsOffline();
-  const { isActive: foreground } = useAppVisibility();
-  const [checked, setChecked] = useState(false);
+  const [answered, setAnswered] = useState(false);
   // The check answered, failed or outran its wait; only an answer starts work.
   const [settled, setSettled] = useState(false);
   const [sizeBytes, setSizeBytes] = useState<number | null>(null);
@@ -35,7 +32,7 @@ export const useEngineData = () => {
     const settle = () => live && setSettled(true);
     const wait = setTimeout(settle, ENGINE_CHECK_WAIT_MS);
     void EngineData.status()
-      .then(() => live && setChecked(true))
+      .then(() => live && setAnswered(true))
       .catch((error: unknown) => log.w("Check", `Install check failed: ${String(error)}`))
       .finally(settle);
     void getEngineSource().then((source) => live && setSizeBytes(source?.data.pages.bytes ?? null));
@@ -45,13 +42,24 @@ export const useEngineData = () => {
     };
   }, []);
 
+  return { state, answered, settled, sizeBytes };
+};
+
+// The engine page data and its updates: by itself on Wi-Fi, by tap on mobile
+// data. Leaving the front saves its place, so a kill there resumes.
+export const useEngineData = () => {
+  const { state, answered, settled, sizeBytes } = useEngineInstall();
+  const spendsMobileData = useSpendsMobileData();
+  const offline = useIsOffline();
+  const { isActive: foreground } = useAppVisibility();
+
   useEffect(() => {
     if (!foreground) EngineData.suspend();
   }, [foreground]);
 
   const { status, held, byReader, update } = state;
   useEffect(() => {
-    if (!checked) return;
+    if (!answered) return;
     if (
       yieldsToMobileData({ status, spendsMobileData, byReader, update }) ||
       pausesOffline({ offline, update })
@@ -62,7 +70,7 @@ export const useEngineData = () => {
     ) {
       void EngineData.start();
     }
-  }, [checked, status, spendsMobileData, offline, foreground, held, byReader, update]);
+  }, [answered, status, spendsMobileData, offline, foreground, held, byReader, update]);
 
   const download = useCallback(() => void EngineData.start({ byReader: true }), []);
   const pause = useCallback(() => EngineData.pause(), []);

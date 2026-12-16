@@ -28,6 +28,8 @@ beforeEach(() => {
     pageTone: null,
     followLevel: RecitationFollowLevel.VERSE,
     recitedWordLook: RecitedWordLook.BAND,
+    enginePagesDue: false,
+    usageNoteSeen: false,
   });
   resetMemoryKv();
 });
@@ -48,6 +50,46 @@ describe("quran-reader store", () => {
     expect(JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY) ?? "null")).toMatchObject({
       state: { engineEnabled: false },
       version: 3,
+    });
+  });
+
+  describe("the new pages owed from onboarding", () => {
+    it("are kept across a restart", async () => {
+      memoryKv.set(
+        QURAN_READER_STORE_KEY,
+        JSON.stringify({ state: { enginePagesDue: true }, version: 3 })
+      );
+      await store.persist.rehydrate();
+      expect(store.getState().enginePagesDue).toBe(true);
+    });
+
+    it("are written with the rest of the settings", () => {
+      store.getState().setEnginePagesDue(true);
+      expect(JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY) ?? "null")).toMatchObject({
+        state: { enginePagesDue: true },
+      });
+    });
+
+    it("are dropped once the Classic reader is chosen", () => {
+      store.getState().setEnginePagesDue(true);
+      store.getState().setEngineEnabled(false);
+      expect(store.getState().enginePagesDue).toBe(false);
+    });
+
+    it("read as not owed, and the usage line as not shown, from settings saved before", async () => {
+      memoryKv.set(
+        QURAN_READER_STORE_KEY,
+        JSON.stringify({ state: { engineEnabled: true }, version: 3 })
+      );
+      await store.persist.rehydrate();
+      expect(store.getState()).toMatchObject({ enginePagesDue: false, usageNoteSeen: false });
+    });
+  });
+
+  it("keeps the usage line as shown across a restart", async () => {
+    store.getState().seeUsageNote();
+    expect(JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY) ?? "null")).toMatchObject({
+      state: { usageNoteSeen: true },
     });
   });
 

@@ -17,6 +17,7 @@ import {
   NotificationsStep,
 } from "@/components/onboarding/flow/steps/NotificationsStep";
 import { NumeralsStep } from "@/components/onboarding/flow/steps/NumeralsStep";
+import { ReaderChoiceStep } from "@/components/onboarding/flow/steps/ReaderChoiceStep";
 import { TextSizeStep } from "@/components/onboarding/flow/steps/TextSizeStep";
 import {
   UpgradeWelcomeStep,
@@ -51,5 +52,5 @@ export const STEP_COMPONENT: Record<OnboardingStepId, ComponentType<StepProps>> 
   [S.ALERTS]: AlertsStep,
   [S.ALARMS]: AlarmsStep,
   [S.WHATS_NEW]: WhatsNewStep,
-  [S.READER]: UnbuiltStep,
+  [S.READER]: ReaderChoiceStep,
 };

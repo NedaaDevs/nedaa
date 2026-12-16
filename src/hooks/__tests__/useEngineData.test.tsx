@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react-native";
 
 import { DownloadStatus } from "@/enums/quran";
-import { ENGINE_CHECK_WAIT_MS, useEngineData } from "@/hooks/useEngineData";
+import { ENGINE_CHECK_WAIT_MS, useEngineData, useEngineInstall } from "@/hooks/useEngineData";
 import { EngineData } from "@/services/quran-engine/engineData";
 import { EngineUpdate } from "@/services/quran-engine/engineDataPlan";
 import {
@@ -65,6 +65,26 @@ beforeEach(() => {
 afterEach(() => {
   restoreAppState();
   jest.restoreAllMocks();
+});
+
+describe("useEngineInstall", () => {
+  it("tells the pages' size and that they are missing, and starts no download", async () => {
+    const page = await renderHook(() => useEngineInstall());
+    await settle();
+    expect(page.result.current).toMatchObject({
+      answered: true,
+      state: { status: DownloadStatus.IDLE },
+    });
+    expect(page.result.current.sizeBytes).toBeGreaterThan(0);
+    expect(mockPhone.calls().download).toBe(0);
+  });
+
+  it("gives no answer after a check that failed", async () => {
+    mockStatus = () => Promise.reject(new Error("no disk"));
+    const page = await renderHook(() => useEngineInstall());
+    await settle();
+    expect(page.result.current).toMatchObject({ answered: false, settled: true });
+  });
 });
 
 describe("useEngineData", () => {

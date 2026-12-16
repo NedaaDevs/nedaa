@@ -8,7 +8,13 @@ import { useQuranChromeColors } from "@/hooks/useQuranChromeColors";
 import i18n from "@/localization/i18n";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
+import { fourStepSwitch } from "@/test-helpers/fourStepSwitch";
 import { renderWithTheme } from "@/test-helpers/theme";
+
+jest.mock(
+  "@/constants/Onboarding",
+  () => jest.requireActual("@/test-helpers/fourStepSwitch").onboardingConstants
+);
 
 const mockCanRun = { value: true };
 jest.mock("@/services/quran-engine/engineSupport", () => ({
@@ -31,6 +37,7 @@ const OldSheetSection = ({ onClose = jest.fn() }: { onClose?: () => void }) => (
 );
 
 beforeEach(() => {
+  fourStepSwitch.on = false;
   mockCanRun.value = true;
   mockStart.major = 2;
   useQuranStore.setState({ versionDownloads: {}, currentVersion: MushafVersion.V1 });
@@ -75,6 +82,24 @@ describe("ClassicReaderRow", () => {
     });
     await renderWithTheme(<ClassicReaderRow onClose={jest.fn()} />);
     expect(screen.queryByRole("switch", { name: new RegExp(label()) })).toBeNull();
+  });
+
+  // Onboarding says the reader can be switched at any time, so also now.
+  it("is offered while the new pages are still owed, and drops them", async () => {
+    fourStepSwitch.on = true;
+    useQuranReaderStore.setState({ engineEnabled: true, enginePagesDue: true });
+    useQuranStore.setState({
+      versionDownloads: { [MushafVersion.V1]: { status: DownloadStatus.COMPLETE, progress: null } },
+    });
+    const onClose = jest.fn();
+    await renderWithTheme(<ClassicReaderRow onClose={onClose} />);
+    await userEvent.press(screen.getByRole("switch", { name: new RegExp(label()) }));
+
+    expect(useQuranReaderStore.getState()).toMatchObject({
+      engineEnabled: false,
+      enginePagesDue: false,
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("is not offered where the phone cannot run the new reader", async () => {

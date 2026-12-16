@@ -28,6 +28,10 @@ type QuranReaderState = {
   // The engine reader; off means the Classic reader.
   engineEnabled: boolean;
   setEngineEnabled: (on: boolean) => void;
+  // The new reader was chosen in onboarding and its pages are not in yet;
+  // turning to the Classic reader lets go of them.
+  enginePagesDue: boolean;
+  setEnginePagesDue: (due: boolean) => void;
   // The page size the reader picked on a large screen; null until they pick.
   pageSize: EnginePageSize | null;
   setPageSize: (size: EnginePageSize) => void;
@@ -54,11 +58,16 @@ type QuranReaderState = {
   // The note on the 1405 pages has been shown.
   note1405Seen: boolean;
   see1405Note: () => void;
+  // The line about counting plays and downloads has been shown; with the
+  // four-step onboarding, nothing is counted before it.
+  usageNoteSeen: boolean;
+  seeUsageNote: () => void;
 };
 
 type Persisted = Pick<
   QuranReaderState,
   | "engineEnabled"
+  | "enginePagesDue"
   | "pageSize"
   | "pageTone"
   | "view"
@@ -68,6 +77,7 @@ type Persisted = Pick<
   | "recitedWordLook"
   | "lastRead"
   | "note1405Seen"
+  | "usageNoteSeen"
 >;
 
 // Settings of the engine reader, apart from quran-storage so a 2.x install's
@@ -76,7 +86,10 @@ export const useQuranReaderStore = create<QuranReaderState>()(
   persist(
     (set) => ({
       engineEnabled: true,
-      setEngineEnabled: (on) => set({ engineEnabled: on }),
+      setEngineEnabled: (on) =>
+        set(on ? { engineEnabled: true } : { engineEnabled: false, enginePagesDue: false }),
+      enginePagesDue: false,
+      setEnginePagesDue: (due) => set({ enginePagesDue: due }),
       pageSize: null,
       setPageSize: (size) => set({ pageSize: size }),
       pageTone: null,
@@ -96,6 +109,8 @@ export const useQuranReaderStore = create<QuranReaderState>()(
       adoptMappedPlace: (place) => set((prev) => (prev.lastRead ? {} : { lastRead: place })),
       note1405Seen: false,
       see1405Note: () => set({ note1405Seen: true }),
+      usageNoteSeen: false,
+      seeUsageNote: () => set({ usageNoteSeen: true }),
     }),
     {
       name: QURAN_READER_STORE_KEY,
@@ -103,6 +118,7 @@ export const useQuranReaderStore = create<QuranReaderState>()(
       storage: createJSONStorage(() => Storage),
       partialize: (state): Persisted => ({
         engineEnabled: state.engineEnabled,
+        enginePagesDue: state.enginePagesDue,
         pageSize: state.pageSize,
         pageTone: state.pageTone,
         view: state.view,
@@ -112,6 +128,7 @@ export const useQuranReaderStore = create<QuranReaderState>()(
         recitedWordLook: state.recitedWordLook,
         lastRead: state.lastRead,
         note1405Seen: state.note1405Seen,
+        usageNoteSeen: state.usageNoteSeen,
       }),
       // Version 3 turns the engine reader on once: before it, only developer
       // builds offered the choice. The reader's choice holds from then on.
