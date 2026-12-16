@@ -2,8 +2,9 @@
 import { act, screen } from "@testing-library/react-native";
 
 import { WhatsNewStep } from "@/components/onboarding/flow/steps/UpgradeWelcomeStep";
-import { prayerCardId } from "@/components/today/PrayerGrid";
+import { PRAYER_GRID_PART, prayerCardId } from "@/components/today/PrayerGrid";
 import { ONBOARDING_PATH } from "@/constants/Onboarding";
+import { NEDAA_LIGHT } from "@/constants/Palette";
 import { PRAYER_ID } from "@/constants/Prayer";
 import { AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
@@ -59,7 +60,7 @@ it("asks nothing and leaves the frame's Continue as the one way on", async () =>
   expect(controlProblems()).toEqual([]);
 });
 
-it("draws two of today's prayers, and keeps the finger from screen readers", async () => {
+it("draws two of today's prayers to read, with no finger on them", async () => {
   jest.useFakeTimers({ now: new Date(riyadhAt("13:00")) });
   usePrayerTimesStore.setState({ todayTimings: RIYADH_DAY });
   await render();
@@ -70,6 +71,18 @@ it("draws two of today's prayers, and keeps the finger from screen readers", asy
   expect(screen.getByTestId(prayerCardId(PRAYER_ID.DHUHR))).toBeOnTheScreen();
   expect(screen.getByTestId(prayerCardId(PRAYER_ID.ASR))).toBeOnTheScreen();
   expect(screen.queryAllByRole("button")).toEqual([]);
+  expect(
+    screen.queryAllByTestId(PRAYER_GRID_PART.MARK, { includeHiddenElements: true })
+  ).toHaveLength(0);
+});
+
+it("sets each row's body, straight on the sky, in the full text colour", async () => {
+  await render();
+
+  for (const body of ["alertsBody", "skyBody", "kept"]) {
+    const text = screen.getByText(t(`onboarding.upgrade.${body}`), { includeHiddenElements: true });
+    expect(text).toHaveStyle({ color: NEDAA_LIGHT.fg.hex });
+  }
 });
 
 it("shows the day's first prayer alone, with none after it standing in", async () => {

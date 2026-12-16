@@ -14,6 +14,7 @@ import { captureAppState, restoreAppState, setAppState } from "@/test-helpers/ap
 import { mockEngineHarness } from "@/test-helpers/engineIoMemory";
 import { lastPrimary, stepProps } from "@/test-helpers/onboardingStepProps";
 import { renderWithTheme } from "@/test-helpers/theme";
+import { NEDAA_LIGHT } from "@/constants/Palette";
 
 jest.mock("@/constants/Onboarding", () => ({
   ...jest.requireActual("@/constants/Onboarding"),
@@ -127,6 +128,15 @@ it("leads with follow-along, then hiding, then the simple view", async () => {
   );
   const drawn = screen.getAllByLabelText(/.+/).map((node) => node.props.accessibilityLabel);
   expect(drawn.filter((label) => items.includes(label))).toEqual(items);
+});
+
+it("sets those three bodies, straight on the sky, in the full text colour", async () => {
+  await render();
+
+  for (const body of ["followBody", "hideBody", "simpleBody"]) {
+    const text = screen.getByText(t(`onboarding.reader.${body}`), { includeHiddenElements: true });
+    expect(text).toHaveStyle({ color: NEDAA_LIGHT.fg.hex });
+  }
 });
 
 describe("the new reader's line", () => {

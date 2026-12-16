@@ -139,6 +139,7 @@ type Props = BaseProps &
         /** A silent mark before the status, such as the playing bars. */
         statusMark?: ReactNode;
         item?: never;
+        fullInk?: never;
       }
     | {
         onPress?: never;
@@ -157,6 +158,8 @@ type Props = BaseProps &
         statusMark?: never;
         /** One of a list's items: read once as title and status, heading nothing. */
         item?: boolean;
+        /** The status is body text the muted ink is too faint for. */
+        fullInk?: boolean;
       }
   );
 
@@ -191,6 +194,7 @@ export const ListRow = ({
   tag,
   statusMark,
   item = false,
+  fullInk = false,
 }: Props) => {
   const { t } = useTranslation();
   const { isRTL } = useRTL();
@@ -235,7 +239,7 @@ export const ListRow = ({
             {title}
           </Text>
           {status ? (
-            <Text {...style.status} color="$muted">
+            <Text {...style.status} color={fullInk ? "$fg" : "$muted"}>
               {status}
             </Text>
           ) : null}
