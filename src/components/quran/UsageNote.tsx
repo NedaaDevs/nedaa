@@ -3,7 +3,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Box } from "@/components/ui/box";
 import { Card } from "@/components/ui/card";
-import { centredOnExpanded, EXPANDED_WIDTH } from "@/components/ui/expanded";
+import { centredAt, EXPANDED_WIDTH } from "@/components/ui/expanded";
 import { SCREEN_GUTTER } from "@/components/ui/screen-content";
 import { Text } from "@/components/ui/text";
 import { TextAction } from "@/components/ui/text-action";
@@ -39,7 +39,7 @@ export const UsageNote = () => {
       paddingHorizontal={SCREEN_GUTTER}
       paddingBottom="$4"
       pointerEvents="box-none">
-      <Box {...centredOnExpanded(EXPANDED_WIDTH.COLUMN)}>
+      <Box {...centredAt(EXPANDED_WIDTH.COLUMN)}>
         <Card backgroundColor="$raised">
           <VStack gap="$3">
             <Text size="md" typography="body" color="$fg">
