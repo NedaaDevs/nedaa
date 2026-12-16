@@ -22,6 +22,9 @@ export const tabItem = (name: OpeningTabValue): TabItem => TAB_ITEM[name];
 /** The floating bar's gap above the bottom edge; no space token is 18. */
 export const TAB_BAR_EDGE_GAP = 18;
 
+/** The gap on each side of the bar, shared with the mini player above it. */
+export const TAB_BAR_SIDE_GAP = "$3.5";
+
 /** When the bar closes to one round button while a list scrolls, in pt and ms. */
 export const TAB_BAR_COLLAPSE = {
   /** At or below this offset from the top, the bar stays open. */

@@ -1,6 +1,7 @@
-import { Component, createContext, createRef } from "react";
-import { AccessibilityInfo, Platform, StyleSheet } from "react-native";
+import { Component, createContext, createRef, type ReactElement } from "react";
+import { AccessibilityInfo, Platform, StyleSheet, View } from "react-native";
 import { act, fireEvent, screen, userEvent, within } from "@testing-library/react-native";
+import { getTokenValue } from "tamagui";
 
 import { AudioPlayer, type AudioPlayerHandle } from "@/components/audio/AudioPlayer";
 import {
@@ -13,11 +14,15 @@ import {
   TIMER_ITEM,
   TIMER_PART,
 } from "@/constants/AudioPlayer";
-import { PlatformType } from "@/enums/app";
+import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
+import { TAB_BAR_SIDE_GAP } from "@/constants/TabBar";
+import { AppDirection, PlatformType } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { Text } from "@/components/ui/text";
 import { HOST_SECTION_TEST_ID, liveView } from "@/test-helpers/audioPlayerView";
 import { renderWithTheme } from "@/test-helpers/theme";
+import { PHONE, setWindow, WINDOW_ROWS } from "@/test-helpers/window";
+import { layOutHost, YOGA_ERRATA } from "@/test-helpers/yogaPlacement";
 import { type AudioLiveState, type AudioPlayerView, type AudioSource } from "@/types/audioPlayer";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
@@ -310,5 +315,46 @@ describe("AudioPlayer", () => {
 
       expect(saidFrom(announce, paused)).toEqual(os === PlatformType.IOS ? 1 : ["bar"]);
     });
+  });
+});
+
+describe("AudioPlayer's width on every window", () => {
+  const ROOT = "root";
+  const ROWS = WINDOW_ROWS.flatMap((window) => [false, true].map((isRTL) => ({ window, isRTL })));
+  const NAME = "on $window.name $window.orientation ($window.width x $window.height), RTL $isRTL";
+
+  const barSpan = async (
+    player: ReactElement,
+    window: (typeof WINDOW_ROWS)[number],
+    isRTL: boolean
+  ) => {
+    mockView.current = playing(AUDIO_SOURCE.QURAN);
+    await setWindow(window);
+    await renderWithTheme(<View testID={ROOT}>{player}</View>, { isRTL });
+    const layout = await layOutHost(screen.getByTestId(ROOT), {
+      width: window.width,
+      direction: isRTL ? AppDirection.RTL : AppDirection.LTR,
+      errata: YOGA_ERRATA.REACT_NATIVE,
+    });
+    return layout.span(screen.getByTestId(AUDIO_PLAYER_PART.BAR));
+  };
+
+  afterAll(() => setWindow(PHONE));
+
+  it.each(ROWS)(`keeps to the content column, centred, ${NAME}`, async ({ window, isRTL }) => {
+    const padding = getTokenValue(TAB_BAR_SIDE_GAP, "space");
+    const column = Math.min(window.width, EXPANDED_WIDTH.COLUMN);
+
+    expect(await barSpan(<AudioPlayer padBottomInset />, window, isRTL)).toEqual({
+      left: Math.round((window.width - column) / 2) + padding,
+      width: column - 2 * padding,
+    });
+  });
+
+  // The tray's card sets the row's width.
+  it.each(ROWS)(`fills the reader's tray ${NAME}`, async ({ window, isRTL }) => {
+    const tray = <AudioPlayer placement={AUDIO_PLAYER_PLACEMENT.TRAY} />;
+
+    expect(await barSpan(tray, window, isRTL)).toEqual({ left: 0, width: window.width });
   });
 });

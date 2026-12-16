@@ -25,6 +25,8 @@ import {
   type AudioPlayerControlSize,
   type AudioPlayerPlacement,
 } from "@/constants/AudioPlayer";
+import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
+import { TAB_BAR_SIDE_GAP } from "@/constants/TabBar";
 
 /** The bar's least gap above the screen's bottom edge, with no inset. */
 const MIN_EDGE_GAP = 16;
@@ -123,7 +125,11 @@ export const AudioPlayer = ({
       accessibilityElementsHidden={!focused}
       importantForAccessibility={focused ? "auto" : "no-hide-descendants"}
       {...(!inTray && {
-        paddingHorizontal: "$3.5",
+        // A page's bar keeps to the content column; the tray's card sets its own width.
+        width: "100%",
+        maxWidth: EXPANDED_WIDTH.COLUMN,
+        alignSelf: "center",
+        paddingHorizontal: TAB_BAR_SIDE_GAP,
         paddingTop: "$2",
         paddingBottom: padBottomInset ? Math.max(insets.bottom, MIN_EDGE_GAP) : "$2",
       })}>
