@@ -9,9 +9,9 @@ export const DEVICE_CLASS = {
 export type DeviceClass = (typeof DEVICE_CLASS)[keyof typeof DEVICE_CLASS];
 
 /**
- * 560, not 600: the iPhone Duo's inner display is 626pt, and 600 would leave 26pt —
- * one reserved inset from flipping mid-session. The Quran reader keeps its own
- * LARGE_DEVICE_MIN_DP.
+ * Above every phone's shorter edge, and far enough under the iPhone Duo's 669pt inner
+ * display that a reserved inset cannot flip the class mid-session. The Quran reader
+ * keeps its own LARGE_DEVICE_MIN_DP.
  */
 export const EXPANDED_MIN_DP = 560;
 
