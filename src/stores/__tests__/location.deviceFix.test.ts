@@ -7,7 +7,7 @@ import { useNewestPlace } from "@/hooks/usePlace";
 import { useAppStore } from "@/stores/app";
 import { useLocationStore, type LocationStore } from "@/stores/location";
 import { initialLocationDetails, type LocationObject } from "@/types/location";
-import { later } from "@/test-helpers/promises";
+import { later, until } from "@/test-helpers/promises";
 import { LocationFixError, readLocation, type LocationFix } from "@/utils/location";
 import { MAKKAH_CITY } from "@/test-helpers/place";
 
@@ -431,6 +431,59 @@ describe("device fix in the location store", () => {
         longitude: JEDDAH.coords.longitude,
       });
       expect(state.localizedLocation).toEqual({ city: "Jeddah", country: "Saudi Arabia" });
+    });
+
+    const FRESH_JEDDAH: LocationFix = { location: JEDDAH, source: FIX_SOURCE.FRESH };
+    const expectMakkahKept = (revision: number) => {
+      const state = useLocationStore.getState();
+      expect(state.locationMode).toBe(LocationMode.MANUAL);
+      expect(state.manualLocation).toEqual(MAKKAH_CITY);
+      expect(state.placeRevision).toBe(revision);
+      expect(state.lastKnownCoords?.latitude).toBe(MAKKAH_CITY.latitude);
+      expect(state.locationDetails.error).toBeNull();
+    };
+
+    it("keeps the chosen city when the caller gave up before the fix landed", async () => {
+      const { placeRevision } = useLocationStore.getState();
+      const read = later<LocationFix>();
+      mockReadLocation.mockReturnValue(read.promise);
+      let wanted = true;
+      const adopt = useLocationStore.getState().adoptDeviceLocation(() => wanted);
+      wanted = false;
+      read.release(FRESH_JEDDAH);
+      await adopt;
+
+      expectMakkahKept(placeRevision);
+      expect(mockReverseGeocodeAsync).not.toHaveBeenCalled();
+    });
+
+    it("keeps the chosen city when the caller gave up while the fix was named", async () => {
+      const { placeRevision } = useLocationStore.getState();
+      const name = later<ReturnType<typeof deviceAddress>[]>();
+      mockReadLocation.mockResolvedValue(FRESH_JEDDAH);
+      mockReverseGeocodeAsync.mockReturnValue(name.promise);
+      let wanted = true;
+      const adopt = useLocationStore.getState().adoptDeviceLocation(() => wanted);
+      await until(() => mockReverseGeocodeAsync.mock.calls.length > 0);
+      expect(mockReverseGeocodeAsync).toHaveBeenCalled();
+      wanted = false;
+      name.release([deviceAddress("Jeddah")]);
+      await adopt;
+
+      expectMakkahKept(placeRevision);
+    });
+
+    it("stores no failure for a read its caller gave up on", async () => {
+      const { placeRevision } = useLocationStore.getState();
+      const read = later<LocationFix>();
+      mockReadLocation.mockReturnValue(read.promise);
+      let wanted = true;
+      const adopt = useLocationStore.getState().adoptDeviceLocation(() => wanted);
+      wanted = false;
+      read.fail(new LocationFixError(LOCATION_FAILURE.TIMEOUT));
+
+      await expect(adopt).resolves.toBeUndefined();
+      expectMakkahKept(placeRevision);
     });
 
     it("keeps the chosen city when the device read fails", async () => {

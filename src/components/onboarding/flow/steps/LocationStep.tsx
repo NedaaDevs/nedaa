@@ -1,23 +1,66 @@
-import { useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
+import { LocateFixed, MapPin, MapPinOff } from "lucide-react-native";
 
+import { LocationFailureOffer } from "@/components/location/LocationFailureOffer";
 import { StepCityPicker } from "@/components/onboarding/flow/CityChoice";
+import { OnboardingCard } from "@/components/onboarding/flow/OnboardingCard";
 import { StepBody } from "@/components/onboarding/flow/StepBody";
 import { StepHeading } from "@/components/onboarding/flow/StepHeading";
-import type { StepProps } from "@/components/onboarding/flow/types";
+import type { StepPrimary, StepProps } from "@/components/onboarding/flow/types";
+import { useBusyRequest } from "@/components/onboarding/flow/useBusyRequest";
+import { useStepBack } from "@/components/onboarding/flow/useStepBack";
 import { useStepPrimary } from "@/components/onboarding/flow/useStepPrimary";
 import { useViewFocus } from "@/hooks/useViewFocus";
+import { Button } from "@/components/ui/button";
 import { ChoiceGroup, ChoiceRow } from "@/components/ui/choice-row";
+import { HStack } from "@/components/ui/hstack";
+import type { IconProps } from "@/components/ui/icon";
+import { ICON_TILE_TONE, IconTile, type IconTileTone } from "@/components/ui/icon-tile";
+import { SpokenStatus } from "@/components/ui/live-region";
+import { ScreenContent } from "@/components/ui/screen-content";
 import { SkyOccluder } from "@/components/ui/sky-background";
+import { Text } from "@/components/ui/text";
+import { VStack } from "@/components/ui/vstack";
 import {
+  CITY_PICKER_VIEW,
+  LOCATION_FAILURE,
+  type CityPickerView,
+  type LocationFailure,
+} from "@/constants/Location";
+import {
+  CITY_VIEW,
+  FETCH_ATTEMPT_TIMEOUT_MS,
+  FETCH_RETRY_MS,
   LOCATION_CHOICE,
   LOCATION_STEP_VIEW,
   ONBOARDING_PART,
+  type CityView,
   type LocationChoice,
   type LocationStepView,
 } from "@/constants/Onboarding";
+import { LocationMode } from "@/enums/location";
 import { useHaptic } from "@/hooks/useHaptic";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
+import { useLocationPermission } from "@/hooks/useLocationPermission";
+import { usePlace } from "@/hooks/usePlace";
+import { useTodayStored } from "@/hooks/useTodayStored";
+import { initDatabases } from "@/services/databases";
+import { useLocationStore } from "@/stores/location";
+import { FINDING_CITY } from "@/stores/locationUpdate";
+import { usePrayerTimesStore } from "@/stores/prayerTimes";
+import { AppLogger } from "@/utils/appLogger";
+import { errorText } from "@/utils/errorText";
+import { LOCATION_REQUEST_TIMEOUT_EXTENDED } from "@/utils/location";
+import { todayStored } from "@/utils/timesPlace";
+import { withDeadline } from "@/utils/withTimeout";
 
 /** Automatic location or a city; the city picker opens in place. */
 export const LocationStep = ({
@@ -108,5 +151,364 @@ export const LocationStep = ({
         </ChoiceGroup>
       </SkyOccluder>
     </StepBody>
+  );
+};
+
+const log = AppLogger.create("prayertimes");
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** How a search ended; a null failure is the times', after a good read. */
+type Search = { found: true } | { found: false; failure: LocationFailure | null };
+
+/** Whether a city picked by hand stands, so the phone's place would replace it. */
+const cityChosen = () => useLocationStore.getState().locationMode === LocationMode.MANUAL;
+
+/** Reads the phone's place into the store; true when it replaced a chosen city. */
+const readPlace = async (live: () => boolean): Promise<boolean> => {
+  const { initializeLocation, adoptDeviceLocation } = useLocationStore.getState();
+  if (!cityChosen()) {
+    await initializeLocation(live);
+    return false;
+  }
+  // The read comes first, so a failed one leaves the chosen city.
+  await adoptDeviceLocation(live);
+  return !cityChosen();
+};
+
+/** One try of at most `ms`: the phone's place, then its times. */
+const trySearch = async (live: () => boolean, ms: number): Promise<Search> => {
+  let failure: LocationFailure | null = null;
+  const search = async (inTime: () => boolean) => {
+    const wanted = () => live() && inTime();
+    const stopIfLeft = () => {
+      if (!wanted()) throw new Error("nobody waits for this search");
+    };
+    await initDatabases();
+    stopIfLeft();
+    // Stands when the deadline passes with the read still out.
+    failure = LOCATION_FAILURE.TIMEOUT;
+    const replaced = await readPlace(wanted).catch((error: unknown) => {
+      // The store has just written why this read failed; null is the naming.
+      failure = useLocationStore.getState().locationDetails.error;
+      throw error;
+    });
+    failure = null;
+    // A place already replaced still needs its own times.
+    if (!replaced) stopIfLeft();
+    await usePrayerTimesStore.getState().loadPrayerTimesAtCurrentPlace(true);
+    if (!todayStored()) throw new Error("no day stored for a verified place");
+  };
+  try {
+    await withDeadline(search, ms, `no answer within ${ms}ms`);
+    return { found: true };
+  } catch (error) {
+    if (live()) log.w("Onboarding", `city search failed: ${errorText(error)}`);
+    return { found: false, failure };
+  }
+};
+
+/** A search: one try, then one silent retry while someone still waits. */
+const searchCity = async (live: () => boolean): Promise<Search> => {
+  // The read over a chosen city runs longer; its try outlasts it, so no
+  // second read starts beside the first.
+  const longRead = cityChosen();
+  const ms = FETCH_ATTEMPT_TIMEOUT_MS + (longRead ? LOCATION_REQUEST_TIMEOUT_EXTENDED : 0);
+  const first = await trySearch(live, ms);
+  if (first.found) return first;
+  // A long read that ran out has waited enough for both tries.
+  if (longRead && first.failure === LOCATION_FAILURE.TIMEOUT) return first;
+  await wait(FETCH_RETRY_MS);
+  return live() ? trySearch(live, ms) : first;
+};
+
+type NoteProps = { icon: IconProps["as"]; tone?: IconTileTone; text: string };
+
+/** A line with its glyph, as each card of the City step opens. */
+const Note = ({ icon, tone, text }: NoteProps) => (
+  <HStack gap="$3" alignItems="flex-start">
+    <IconTile icon={icon} tone={tone} />
+    <Text flex={1} size="sm" color="$fg">
+      {text}
+    </Text>
+  </HStack>
+);
+
+/** Takes the frame's primary off the bar for as long as `hidden` holds. */
+const useHiddenPrimary = (setPrimaryHidden: StepProps["setPrimaryHidden"], hidden: boolean) => {
+  const hide = useEffectEvent((next: boolean) => setPrimaryHidden(next));
+  useLayoutEffect(() => {
+    if (!hidden) return;
+    hide(true);
+    return () => hide(false);
+  }, [hidden]);
+};
+
+type FailedProps = Pick<
+  StepProps,
+  "headingRef" | "onHeadingLayout" | "progress" | "setBack" | "setPrimaryHidden"
+> & {
+  failure: LocationFailure | null;
+  /** The city a good read found, when only its times failed. */
+  city: string | undefined;
+  onRetry: () => void;
+  onPick: (view: CityPickerView) => void;
+  onClose: () => void;
+};
+
+/** A failed search: what went wrong, and every way on; Back leaves it. */
+const SearchFailed = ({
+  headingRef,
+  onHeadingLayout,
+  progress,
+  setBack,
+  setPrimaryHidden,
+  failure,
+  city,
+  onRetry,
+  onPick,
+  onClose,
+}: FailedProps) => {
+  const { t } = useTranslation();
+  useStepBack(setBack, onClose);
+  // The offer draws its own Retry: the frame's primary steps aside.
+  useHiddenPrimary(setPrimaryHidden, true);
+  return (
+    <StepBody>
+      <StepHeading
+        headingRef={headingRef}
+        onHeadingLayout={onHeadingLayout}
+        progress={progress}
+        title={t("onboarding.fetch.errorTitle")}
+        body={t("onboarding.fetch.errorCard")}
+      />
+      <SkyOccluder>
+        <LocationFailureOffer
+          failure={failure}
+          city={city}
+          onRetry={onRetry}
+          onChooseCity={() => onPick(CITY_PICKER_VIEW.LIST)}
+          onEnterCoordinates={() => onPick(CITY_PICKER_VIEW.COORDINATES)}
+        />
+      </SkyOccluder>
+    </StepBody>
+  );
+};
+
+/** Puts the phone's own place in a hand-picked city's stead. */
+const FindAgain = ({ onPress }: { onPress: () => void }) => {
+  const { t } = useTranslation();
+  const manual = useLocationStore((state) => state.locationMode === LocationMode.MANUAL);
+  return manual ? (
+    <Button
+      intent="outline"
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={t("onboarding.city.find")}
+      accessibilityHint={t("a11y.onboarding.findCityHint")}>
+      <Button.Text>{t("onboarding.city.find")}</Button.Text>
+    </Button>
+  ) : null;
+};
+
+/** Finds the city from the phone, or takes one from the list, in one step. */
+export const CityStep = ({
+  onNext,
+  leaving,
+  setPrimary,
+  setPrimaryHidden,
+  setBack,
+  setBusy,
+  dropTriedCity,
+  headingRef,
+  onHeadingLayout,
+  focusHeading,
+  progress,
+}: StepProps) => {
+  const { t } = useTranslation();
+  const [view, setView] = useState<CityView>(CITY_VIEW.CHOICE);
+  // The view the picker opened over, which its back returns to.
+  const [pickedFrom, setPickedFrom] = useState<CityView>(CITY_VIEW.CHOICE);
+  const [pickerView, setPickerView] = useState<CityPickerView>(CITY_PICKER_VIEW.LIST);
+  const [failure, setFailure] = useState<LocationFailure | null>(null);
+  // Set by a "no" given here; Android can ask again until a second one.
+  const [refused, setRefused] = useState(false);
+  // Held through a search, so a card does not leave as the phone's answer lands.
+  const [explained, setExplained] = useState(false);
+  const { permission, ask } = useLocationPermission();
+  const { request } = useBusyRequest(setBusy);
+  const place = usePlace();
+  const stored = useTodayStored();
+
+  const finding = view === CITY_VIEW.FINDING;
+  // Until the first check answers, nothing that rests on its answer is drawn.
+  const known = permission !== null;
+  const denied = known && !permission.granted;
+  const blocked = denied && !permission.canAskAgain;
+  const city = !finding && stored ? place.name : undefined;
+  // With no city set, a phone that will not ask leaves the list as the one way in.
+  const listOnly = !finding && blocked && !city;
+  const showDenied = listOnly || (!finding && denied && refused);
+  const showWhy = finding ? explained : !city && denied && !blocked && !refused;
+
+  // Each search, the picker and leaving bump it. A stale search takes no place
+  // and moves no one; one already taken only gets its times.
+  const generation = useRef(0);
+  useEffect(
+    () => () => {
+      generation.current += 1;
+    },
+    [leaving]
+  );
+
+  // The frame is never held busy by a search: Back, Skip and the list stay open.
+  const search = async () => {
+    generation.current += 1;
+    const mine = generation.current;
+    const live = () => generation.current === mine;
+    // As drawn when it starts: a retry after a yes has nothing to explain.
+    setExplained(showWhy);
+    setView(CITY_VIEW.FINDING);
+    const result = await searchCity(live);
+    if (!live()) return;
+    if (result.found) {
+      onNext();
+      return;
+    }
+    setFailure(result.failure);
+    setView(CITY_VIEW.FAILED);
+  };
+  const find = () => {
+    // Answers at once, with no question, when the phone has said yes before.
+    request(async () => {
+      const asked = generation.current;
+      const { granted } = await ask();
+      // The step can go, or the list open, while the phone's question is up.
+      setRefused(!granted);
+      if (granted && generation.current === asked) void search();
+    });
+  };
+
+  const openPicker = (initial: CityPickerView) => {
+    generation.current += 1;
+    setPickedFrom(view);
+    setPickerView(initial);
+    setView(CITY_VIEW.PICKER);
+  };
+  const chooseCity = () => openPicker(CITY_PICKER_VIEW.LIST);
+  const closePicker = () => {
+    // A city whose times never came gives way to the phone's own place.
+    if (!todayStored()) dropTriedCity();
+    if (pickedFrom === CITY_VIEW.FINDING) void search();
+    else setView(pickedFrom);
+  };
+
+  // A search waits on the choice's own screen, so focus stays on its button.
+  // Null until the phone's answer is known: the flow focuses the arrival.
+  const settled = listOnly ? CITY_VIEW.DENIED : CITY_VIEW.CHOICE;
+  const resting = known ? settled : null;
+  useViewFocus(finding || view === CITY_VIEW.CHOICE ? resting : view, focusHeading);
+
+  let main: StepPrimary = { label: t("onboarding.city.find"), onPress: find };
+  if (listOnly) main = { label: t("onboarding.location.city"), onPress: chooseCity };
+  if (finding) main = { label: t(FINDING_CITY), onPress: () => {}, busy: true };
+  // The other views hide it; with a city set, the frame's Continue keeps the city.
+  const choosing = view === CITY_VIEW.CHOICE && !city;
+  useStepPrimary(setPrimary, finding || choosing ? main : null);
+  useHiddenPrimary(setPrimaryHidden, choosing && !known);
+
+  const deniedLine = t("onboarding.city.denied");
+  // Held while the list is open, so closing it says nothing again.
+  let status: string | null = null;
+  if (refused && showDenied) status = deniedLine;
+  if (finding) status = t(FINDING_CITY);
+
+  const heading = { headingRef, onHeadingLayout, progress };
+  let content: ReactNode;
+  if (view === CITY_VIEW.PICKER) {
+    content = (
+      <StepCityPicker
+        {...heading}
+        focusHeading={focusHeading}
+        setBack={setBack}
+        setBusy={setBusy}
+        setPrimaryHidden={setPrimaryHidden}
+        onDone={onNext}
+        onClose={closePicker}
+        initialView={pickerView}
+      />
+    );
+  } else if (view === CITY_VIEW.FAILED) {
+    content = (
+      <SearchFailed
+        {...heading}
+        setBack={setBack}
+        setPrimaryHidden={setPrimaryHidden}
+        failure={failure}
+        city={place.city}
+        onRetry={() => void search()}
+        onPick={openPicker}
+        onClose={() => setView(CITY_VIEW.CHOICE)}
+      />
+    );
+  } else {
+    content = (
+      <>
+        <StepBody>
+          <StepHeading
+            {...heading}
+            title={t("onboarding.location.question")}
+            body={known && !city && !listOnly ? t("onboarding.city.body") : undefined}
+          />
+          {city ? (
+            <SkyOccluder>
+              <OnboardingCard gap="$3">
+                <HStack gap="$3" alignItems="center">
+                  <IconTile icon={MapPin} />
+                  <Text flex={1} size="lg" bold color="$fg">
+                    {city}
+                  </Text>
+                </HStack>
+                {known && !blocked ? <FindAgain onPress={find} /> : null}
+              </OnboardingCard>
+            </SkyOccluder>
+          ) : null}
+          {showDenied ? (
+            <SkyOccluder>
+              <OnboardingCard>
+                <Note icon={MapPinOff} tone={ICON_TILE_TONE.MUTED} text={deniedLine} />
+              </OnboardingCard>
+            </SkyOccluder>
+          ) : null}
+          {showWhy ? (
+            <SkyOccluder>
+              <OnboardingCard>
+                <Note icon={LocateFixed} text={t("onboarding.city.why")} />
+              </OnboardingCard>
+            </SkyOccluder>
+          ) : null}
+        </StepBody>
+        {/* Under the scroll, so large text never carries it off the screen. */}
+        {listOnly ? null : (
+          <ScreenContent paddingTop="$2">
+            <Button
+              intent="outline"
+              size="lg"
+              testID={ONBOARDING_PART.CHOOSE_CITY}
+              onPress={chooseCity}
+              accessibilityRole="button"
+              accessibilityLabel={t("onboarding.location.city")}>
+              <Button.Text>{t("onboarding.location.city")}</Button.Text>
+            </Button>
+          </ScreenContent>
+        )}
+      </>
+    );
+  }
+  return (
+    <VStack flex={1}>
+      {content}
+      <SpokenStatus message={status} queue />
+    </VStack>
   );
 };

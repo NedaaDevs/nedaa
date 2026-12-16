@@ -21,6 +21,7 @@ import {
   NEW_SESSION,
   resumedSession,
   type OnboardingSession,
+  type StepPrimary,
   type StepProps,
 } from "@/components/onboarding/flow/types";
 import { useOnboardingColumn } from "@/components/onboarding/flow/useOnboardingColumn";
@@ -143,9 +144,9 @@ export const OnboardingFlow = ({ path, leaving = false }: Props) => {
   const [busyFor, setBusyFor] = useState<OnboardingStepId | null>(null);
   const [primaryHiddenFor, setPrimaryHiddenFor] = useState<OnboardingStepId | null>(null);
   const [backFor, setBackFor] = useState<OnboardingStepId | null>(null);
-  const [primaryFor, setPrimaryFor] = useState<{ step: OnboardingStepId; label: string } | null>(
-    null
-  );
+  const [primaryFor, setPrimaryFor] = useState<
+    (Omit<StepPrimary, "onPress"> & { step: OnboardingStepId }) | null
+  >(null);
   const primaryPress = useRef<(() => void) | null>(null);
   const backPress = useRef<(() => void) | null>(null);
   const { ref: headingRef, onLayout: onHeadingLayout, focus: focusHeading } = useLayoutFocus();
@@ -295,6 +296,7 @@ export const OnboardingFlow = ({ path, leaving = false }: Props) => {
   const stepProps: StepProps = {
     onNext: () => advance(current),
     onSkip: skip,
+    leaving,
     setBusy: (next) => setBusyFor(claimFor(current, next)),
     setPrimaryHidden: (hidden) => setPrimaryHiddenFor(claimFor(current, hidden)),
     setBack: (handler) => {
@@ -308,9 +310,10 @@ export const OnboardingFlow = ({ path, leaving = false }: Props) => {
       primaryPress.current = next?.onPress ?? null;
       setPrimaryFor((prev) => {
         if (next === null) return prev?.step === current ? null : prev;
-        return prev?.step === current && prev.label === next.label
+        const { label, busy: working } = next;
+        return prev?.step === current && prev.label === label && prev.busy === working
           ? prev
-          : { step: current, label: next.label };
+          : { step: current, label, busy: working };
       });
     },
     headingRef,
@@ -331,6 +334,7 @@ export const OnboardingFlow = ({ path, leaving = false }: Props) => {
           canGoBack={index > 0}
           busy={busy}
           showPrimary={primaryHiddenFor !== current}
+          primaryBusy={ownPrimary?.busy}
           primaryLabel={ownPrimary?.label ?? t("onboarding.continue")}
           onPrimary={primary}
           onBack={back}

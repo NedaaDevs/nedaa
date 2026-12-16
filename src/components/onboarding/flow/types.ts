@@ -34,13 +34,20 @@ export const resumedSession = (saved: OnboardingStepId | null): OnboardingSessio
     : NEW_SESSION;
 
 /** A step's own primary action, drawn by the frame in place of Continue. */
-export type StepPrimary = { label: string; onPress: () => void };
+export type StepPrimary = {
+  label: string;
+  onPress: () => void;
+  /** Its work is running: the button waits, with a spinner unless motion is reduced; Back and Skip stay open. */
+  busy?: boolean;
+};
 
 export type StepProps = {
   /** Moves on from this step, against the column of the next render. */
   onNext: () => void;
   /** Moves on like the frame's Skip: held while busy or step-locked. */
   onSkip: () => void;
+  /** The walk has ended and fades out: work still out must change nothing. */
+  leaving?: boolean;
   /** True holds back and skip until the step's request settles. */
   setBusy: (busy: boolean) => void;
   session: OnboardingSession;

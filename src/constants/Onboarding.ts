@@ -190,6 +190,16 @@ export const PREVIEW_MOTION = {
 /** A fixed clock time the numerals step formats; it is not a prayer time. */
 export const CLOCK_SAMPLE = { ISO: "2026-01-01T16:35:00.000Z", TIMEZONE: "UTC" } as const;
 
+/** What the City step shows; a "no" is a view of its own for the reader's focus. */
+export const CITY_VIEW = {
+  CHOICE: "choice",
+  DENIED: "denied",
+  FINDING: "finding",
+  FAILED: "failed",
+  PICKER: "picker",
+} as const;
+export type CityView = (typeof CITY_VIEW)[keyof typeof CITY_VIEW];
+
 /** How the location step finds the place. */
 export const LOCATION_CHOICE = { AUTOMATIC: "automatic", CITY: "city" } as const;
 export type LocationChoice = (typeof LOCATION_CHOICE)[keyof typeof LOCATION_CHOICE];

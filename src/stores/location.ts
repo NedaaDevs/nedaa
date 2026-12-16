@@ -255,8 +255,8 @@ export type LocationStore = {
   /** Off drops a showing offer. */
   setTravelMode: (mode: TravelMode) => void;
   updateCurrentLocation: () => Promise<void>;
-  /** Reads the device position; on success it replaces a chosen city. */
-  adoptDeviceLocation: () => Promise<void>;
+  /** Puts the device's place over a chosen city, unless `wanted` turns false first. */
+  adoptDeviceLocation: (wanted?: () => boolean) => Promise<void>;
   /**
    * Writes the offered city from its own fix; a stale fix reads the device
    * again. Resolves false when it writes nothing.
@@ -354,19 +354,27 @@ const whileReading = async <T>(set: SetLocation, read: () => Promise<T>): Promis
 /** Reads and names the device's place; how it was named, or null if not applied. */
 const readDevicePlace = (
   set: StoreApi<LocationStore>["setState"],
-  get: StoreApi<LocationStore>["getState"]
+  get: StoreApi<LocationStore>["getState"],
+  wanted: () => boolean = () => true
 ): Promise<NameSourceValue | null> =>
   whileReading(set, async () => {
+    const abandoned = () => {
+      if (wanted()) return false;
+      log.i("Update", "the caller gave up on the read; the fix is not applied");
+      return true;
+    };
     // A city chosen during the read is the user's; the read leaves it.
     const choice = placeChoiceOf(get());
     try {
       const { location, source } = await readLocation(LOCATION_REQUEST_TIMEOUT_EXTENDED);
       log.i("Update", `location updated (${source})`);
+      if (abandoned()) return null;
       // A place written while this fix is named is newer than it.
       const revision = get().placeRevision;
       const row = await cityForDevice(location.coords);
       // A row names the place, so the geocoder is asked only without one.
       const geocoded = row ? NOT_ASKED : await deviceAddressAt(location.coords);
+      if (abandoned()) return null;
       if (choiceMoved(get(), choice)) {
         log.i("Update", "a city was chosen during the read; the fix is not applied");
         return null;
@@ -423,7 +431,7 @@ const readDevicePlace = (
       return NameSource.DEVICE;
     } catch (error) {
       const cause = error instanceof Error ? error : new Error("Failed to update location");
-      if (choiceMoved(get(), choice)) {
+      if (!wanted() || choiceMoved(get(), choice)) {
         log.i("Update", `abandoned read failed: ${cause.message}`);
         return null;
       }
@@ -602,9 +610,12 @@ export const useLocationStore = create<LocationStore>()(
           await readDevicePlace(set, get);
         },
 
-        adoptDeviceLocation: async () => {
+        adoptDeviceLocation: async (wanted = () => true) => {
           const choice = placeChoiceOf(get());
-          const named = await readDevicePlace(set, get);
+          const named = await readDevicePlace(set, get, wanted);
+          // Nothing was written for a caller that gave up: the city stands.
+          // A fix already written is the place, so its switch is finished.
+          if (named === null && !wanted()) return;
           // The read did not apply over a city chosen while it ran.
           if (choiceMoved(get(), choice)) return;
           const address = get().locationDetails.address;
