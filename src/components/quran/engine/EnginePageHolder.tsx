@@ -3,7 +3,7 @@ import { useEffect, useEffectEvent, useState, type RefObject } from "react";
 
 import PageNumber from "@/components/quran/PageNumber";
 import type { MushafVersion, QuranThemeType } from "@/enums/quran";
-import { EngineDivision } from "@/enums/quranReader";
+import { EngineDivision, isEngineDivision } from "@/enums/quranReader";
 import type { PageSide } from "@/enums/quranReader";
 
 type PageFacts = { rub: number | null; lowestInk: number | null };
@@ -11,7 +11,9 @@ type PageFacts = { rub: number | null; lowestInk: number | null };
 // The rub a page opens, and the lowest ink of its last line in view px.
 const readPageFacts = async (api: Pick<PageApi, "divisions" | "lines" | "wordBoundsView">) => {
   const divisions: Division[] = await api.divisions();
-  const rub = divisions.find((d) => d.division === EngineDivision.RUBU_AL_HIZB)?.number ?? null;
+  const rub =
+    divisions.find((d) => isEngineDivision(d.division, EngineDivision.RUBU_AL_HIZB))?.number ??
+    null;
   const lines: Line[] = await api.lines();
   const last = [...lines].reverse().find((l) => !l.isHeader && l.nWords > 0);
   if (!last) return { rub, lowestInk: null };

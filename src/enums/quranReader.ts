@@ -84,6 +84,11 @@ export const EngineDivision = {
   RUBU_AL_HIZB: "rubuAlHizb",
 } as const satisfies Record<string, DivisionKind>;
 
+// The native bridges send "rubu_al_hizb" where the type says "rubuAlHizb":
+// a name matches with its underscores and case set aside.
+export const isEngineDivision = (name: string, kind: DivisionKind): boolean =>
+  name.replaceAll("_", "").toLowerCase() === kind.toLowerCase();
+
 export const EngineOrnamentKind = {
   AYAH_MARK: "ayah_mark",
   SURAH_HEADER: "surah_header",

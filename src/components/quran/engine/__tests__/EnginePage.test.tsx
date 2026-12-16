@@ -314,10 +314,13 @@ describe("EnginePage", () => {
     await waitFor(() => expect(screen.getByText("page 2 rub none")).toBeTruthy());
   });
 
+  // Both native bridges send the quarter's name in snake case.
+  const NATIVE_RUB = "rubu_al_hizb";
+
   it("adds the plaque on a page that opens a hizb quarter", async () => {
     qvpApi.divisions.mockResolvedValue([
       { division: "hizb", number: 1, surah: 2, ayah: 26, line: 5, ayahIndex: 0 },
-      { division: "rubuAlHizb", number: 2, surah: 2, ayah: 26, line: 5, ayahIndex: 0 },
+      { division: NATIVE_RUB, number: 2, surah: 2, ayah: 26, line: 5, ayahIndex: 0 },
     ]);
     await renderPage(5);
     await waitFor(() => expect(screen.getByText("page 5 rub 2")).toBeTruthy());
@@ -325,7 +328,7 @@ describe("EnginePage", () => {
 
   it("reads the plaque again when the engine loads the same page anew", async () => {
     const quarter = [
-      { division: "rubuAlHizb", number: 2, surah: 2, ayah: 26, line: 5, ayahIndex: 0 },
+      { division: NATIVE_RUB, number: 2, surah: 2, ayah: 26, line: 5, ayahIndex: 0 },
     ];
     qvpApi.divisions.mockResolvedValue(quarter);
     await renderPage(5);
