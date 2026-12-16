@@ -12,6 +12,7 @@ import ReaderControlsSection from "@/components/quran/settings/ReaderControlsSec
 import { PREFERENCES_STORE_KEY, QURAN_READER_STORE_KEY } from "@/constants/DB";
 import { AppDirection, AppLocale, AppMode } from "@/enums/app";
 import {
+  DownloadStatus,
   MushafVersion,
   QuranTheme,
   ReaderViewMode,
@@ -24,6 +25,7 @@ import i18n from "@/localization/i18n";
 import { usePreferencesStore } from "@/stores/preferences";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
+import { QuranDownload } from "@/services/quran-download";
 import { modalProps, sheetScrollerOf } from "@/test-helpers/bottomSheetMock";
 import { memoryKv } from "@/test-helpers/memoryKvStore";
 import { hostNodesIn, styleOf } from "@/test-helpers/text";
@@ -41,9 +43,10 @@ jest.mock("react-native-safe-area-context", () =>
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
+const mockEngine = { status: jest.requireActual("@/enums/quran").DownloadStatus.COMPLETE };
 jest.mock("@/hooks/useEngineData", () => ({
   useEngineData: () => ({
-    state: { status: jest.requireActual("@/enums/quran").DownloadStatus.COMPLETE, progress: 1 },
+    state: { status: mockEngine.status, progress: 1 },
     sizeBytes: 0,
     spendsMobileData: false,
     offline: false,
@@ -64,6 +67,9 @@ jest.mock("@/services/quran-engine/engineData", () => ({
     subscribe: () => () => {},
     snapshot: () => mockEngineState,
   },
+}));
+jest.mock("@/services/quran-download", () => ({
+  QuranDownload: { deleteVersion: jest.fn(), deleteDark: jest.fn(), startDark: jest.fn() },
 }));
 jest.mock("@/hooks/useAppIsDark", () => ({ useAppIsDark: () => mockAppIsDark }));
 
@@ -91,6 +97,7 @@ const rows = () => {
 
 beforeEach(() => {
   mockAppIsDark = false;
+  mockEngine.status = DownloadStatus.COMPLETE;
   mockData.tajweed = true;
   useQuranReaderStore.setState({ pageTone: null, view: ReaderView.FULL });
   usePreferencesStore.setState({ largeControls: false });
@@ -153,6 +160,7 @@ describe("EngineSettingsSheet", () => {
       screen.getByRole("switch", { name: t("quran.settings.largeControls") }),
     ]);
     expect(classicSwitch()).toBeOnTheScreen();
+    expect(screen.getByRole("header", { name: t("quran.settings.library") })).toBeOnTheScreen();
     expect(useQuranReaderStore.getState().view).toBe(ReaderView.SIMPLE);
 
     await user.press(back);
@@ -297,6 +305,7 @@ describe("EngineSettingsSheet", () => {
     expect(at("quran.reader.view.title")).toBe(1);
     expect(at("quran.display.page")).toBe(2);
     expect(at("quran.display.reading")).toBe(3);
+    expect(at("quran.settings.library")).toBe(4);
   });
 
   it("switches the reader view and keeps the choice", async () => {
@@ -440,5 +449,93 @@ describe("EngineSettingsSheet", () => {
       expect.objectContaining({ props: expect.objectContaining({ accessibilityRole: "header" }) })
     );
     focus.mockRestore();
+  });
+});
+
+const COMPLETE = { status: DownloadStatus.COMPLETE, progress: null };
+
+describe("EngineSettingsSheet's Library", () => {
+  afterEach(() => Object.assign(globalThis, { __DEV__: true }));
+
+  it("shows the Mushaf pages and each edition's images outside developer builds", async () => {
+    Object.assign(globalThis, { __DEV__: false });
+    useQuranStore.setState({
+      versionDownloads: {
+        [MushafVersion.V2]: COMPLETE,
+        [MushafVersion.V4]: { status: DownloadStatus.DOWNLOADING, progress: null },
+      },
+    });
+    await renderSheet();
+
+    expect(screen.getByRole("header", { name: t("quran.settings.library") })).toBeTruthy();
+    expect(screen.getByText(t("quran.engine.onPhone"))).toBeTruthy();
+    expect(screen.getByText(t("quran.version.v2"))).toBeTruthy();
+    expect(screen.queryByText(t("quran.version.v4"))).toBeNull();
+    expect(screen.queryByRole("radio", { name: t("quran.version.v2") })).toBeNull();
+    expect(screen.queryByRole("button", { name: t("quran.settings.downloadMore") })).toBeNull();
+    expect(screen.queryByRole("header", { name: t("quran.engine.devSwitch") })).toBeNull();
+  });
+
+  // The engine reads the saved page by its edition's numbering, not its images.
+  it("deletes an edition's images after asking, keeps the place and stays open", async () => {
+    mockEngine.status = DownloadStatus.IDLE;
+    useQuranStore.setState({ versionDownloads: { [MushafVersion.V2]: COMPLETE } });
+    const onClose = jest.fn();
+    await renderWithTheme(<EngineSettingsSheet open onClose={onClose} />);
+    const name = t("quran.version.v2");
+
+    await userEvent.press(
+      screen.getByRole("button", { name: t("quran.settings.deleteVersion", { name }) })
+    );
+    expect(screen.getByText(t("quran.settings.deleteMessage", { name }))).toBeTruthy();
+    await userEvent.press(screen.getByRole("button", { name: t("common.delete") }));
+
+    expect(QuranDownload.deleteVersion).toHaveBeenCalledWith(MushafVersion.V2, {
+      keepsPlace: true,
+    });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  // The edition's row goes with its images; the Library's title stays.
+  it("takes a screen reader to the Library's title once an edition is deleted", async () => {
+    mockEngine.status = DownloadStatus.IDLE;
+    useQuranStore.setState({ versionDownloads: { [MushafVersion.V2]: COMPLETE } });
+    await renderWithTheme(<EngineSettingsSheet open onClose={jest.fn()} />);
+    const library = screen.getByRole("header", { name: t("quran.settings.library") });
+    await fireEvent(library, "layout", { nativeEvent: { layout: {} } });
+    const name = t("quran.version.v2");
+    const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
+    focus.mockClear();
+
+    await userEvent.press(
+      screen.getByRole("button", { name: t("quran.settings.deleteVersion", { name }) })
+    );
+    await userEvent.press(screen.getByRole("button", { name: t("common.delete") }));
+
+    const last = focus.mock.calls.at(-1)?.[0] as unknown as typeof library | undefined;
+    expect({ role: last?.props.accessibilityRole, name: last?.props.children }).toEqual({
+      role: "header",
+      name: t("quran.settings.library"),
+    });
+    focus.mockRestore();
+  });
+
+  it("offers a dark set's delete but not its download", async () => {
+    const darkName = t("quran.settings.deleteVersion", { name: t("quran.settings.darkMode") });
+    useQuranStore.setState({
+      versionDownloads: { [MushafVersion.V4]: { ...COMPLETE, dark: COMPLETE } },
+    });
+    await renderSheet();
+    expect(screen.getByRole("button", { name: darkName })).toBeTruthy();
+
+    const idle = { status: DownloadStatus.IDLE, progress: null };
+    await act(() =>
+      useQuranStore.setState({
+        versionDownloads: { [MushafVersion.V4]: { ...COMPLETE, dark: idle } },
+      })
+    );
+    expect(screen.queryByRole("button", { name: darkName })).toBeNull();
+    expect(screen.queryByText(t("quran.settings.darkMode"))).toBeNull();
+    expect(screen.queryByRole("button", { name: t("quran.onboarding.download") })).toBeNull();
   });
 });

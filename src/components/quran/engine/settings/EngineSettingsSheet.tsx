@@ -7,6 +7,7 @@ import type { HostInstance } from "react-native";
 import { PaperTheme } from "@/components/quran/engine/PaperTheme";
 import ClassicReaderRow from "@/components/quran/engine/settings/ClassicReaderRow";
 import EngineDevSection from "@/components/quran/engine/settings/EngineDevSection";
+import EngineLibraryRow from "@/components/quran/engine/settings/EngineLibraryRow";
 import MutashabihatRow from "@/components/quran/engine/settings/MutashabihatRow";
 import PageColourRow from "@/components/quran/engine/settings/PageColourRow";
 import ReaderViewRow from "@/components/quran/engine/settings/ReaderViewRow";
@@ -25,6 +26,7 @@ import { useQuranChromeColors } from "@/hooks/useQuranChromeColors";
 import { useReaderPage } from "@/hooks/useReaderPage";
 import { useReaderView } from "@/hooks/useReaderView";
 import { usePreferencesStore } from "@/stores/preferences";
+import { layoutFocus } from "@/utils/layoutFocus";
 
 type EngineSettingsSheetProps = {
   open: boolean;
@@ -44,6 +46,7 @@ const EXTRA_ROWS = [
   ReaderSettingsRow.SIMILAR_VERSES,
   ReaderSettingsRow.LARGE_CONTROLS,
   ReaderSettingsRow.CLASSIC_READER,
+  ReaderSettingsRow.LIBRARY,
   ReaderSettingsRow.DEVELOPER,
 ] as const;
 
@@ -52,7 +55,13 @@ const ROWS_BY_VIEW = {
   [ReaderView.FULL]: [...SHARED_ROWS, ...EXTRA_ROWS],
 } as const satisfies Record<ReaderView, readonly ReaderSettingsRow[]>;
 
-type RowProps = { onClose: () => void; expanded: boolean; onToggle: () => void };
+type RowProps = {
+  onClose: () => void;
+  expanded: boolean;
+  onToggle: () => void;
+  /** Moves reader focus to the row's section title. */
+  focusHead?: () => void;
+};
 
 const AllSettingsRow = ({ expanded, onToggle }: Pick<RowProps, "expanded" | "onToggle">) => {
   const { t } = useTranslation();
@@ -109,16 +118,19 @@ const ROWS: Record<ReaderSettingsRow, { Component: ComponentType<RowProps>; titl
   [ReaderSettingsRow.SIMILAR_VERSES]: { Component: MutashabihatRow },
   [ReaderSettingsRow.LARGE_CONTROLS]: { Component: LargeControlsRow },
   [ReaderSettingsRow.CLASSIC_READER]: { Component: ClassicReaderRow },
+  [ReaderSettingsRow.LIBRARY]: { Component: EngineLibraryRow, title: "quran.settings.library" },
   [ReaderSettingsRow.DEVELOPER]: { Component: SheetDevSection },
 };
 
-/** The new reader's settings: its view, the page, then how it reads. */
+/** The new reader's settings: view, page, reading, and what is saved. */
 const EngineSettingsSheet = ({ open, onClose, finalFocus }: EngineSettingsSheetProps) => {
   const { t } = useTranslation();
   const title = useRef<HostInstance>(null);
   const { view } = useReaderView();
   const quranTheme = useReaderPage().theme;
   const [expanded, setExpanded] = useState(false);
+  // The Library's title: where focus goes once a deleted edition's row leaves.
+  const [libraryHead] = useState(layoutFocus);
   const showExtras = expanded && open && view === ReaderView.SIMPLE;
   if (expanded && !showExtras) setExpanded(false);
 
@@ -143,12 +155,21 @@ const EngineSettingsSheet = ({ open, onClose, finalFocus }: EngineSettingsSheetP
           <VStack gap="$2">
             {rows.map((id) => {
               const { Component, title } = ROWS[id];
+              const head = id === ReaderSettingsRow.LIBRARY ? libraryHead : undefined;
               const row = (
-                <Component key={id} onClose={onClose} expanded={showExtras} onToggle={onToggle} />
+                <Component
+                  key={id}
+                  onClose={onClose}
+                  expanded={showExtras}
+                  onToggle={onToggle}
+                  focusHead={head?.focus}
+                />
               );
               return title ? (
                 <VStack key={id} marginTop={id === ReaderSettingsRow.VIEW ? undefined : "$3"}>
-                  <Section title={t(title)}>{row}</Section>
+                  <Section title={t(title)} titleFocus={head}>
+                    {row}
+                  </Section>
                 </VStack>
               ) : (
                 row

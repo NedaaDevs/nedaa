@@ -709,7 +709,10 @@ const verifyIntegrity = async (
   return { total: TOTAL_PAGES, missing };
 };
 
-const deleteVersion = async (version: MushafVersion): Promise<void> => {
+const deleteVersion = async (
+  version: MushafVersion,
+  options?: { keepsPlace?: boolean }
+): Promise<void> => {
   // Cancel any in-flight download for this version. The native transfer can't
   // be aborted mid-flight, but the cancelled flag makes doStart bail before it
   // extracts or marks complete, so deleting the files now is safe.
@@ -762,7 +765,7 @@ const deleteVersion = async (version: MushafVersion): Promise<void> => {
     }
   }
 
-  useQuranStore.getState().removeVersion(version);
+  useQuranStore.getState().removeVersion(version, options);
   log.i("Download", `Deleted version ${version}`);
 };
 

@@ -99,6 +99,7 @@ export const useQuranStore = create<QuranState>()(
       shareIncludeLogo: true,
 
       onboardingComplete: false,
+      classicEditionGone: false,
       selectedVersion: null,
       versionDownloads: {},
       darkOfferDismissed: {},
@@ -217,6 +218,10 @@ export const useQuranStore = create<QuranState>()(
       setSelectedVersion: (version) => set({ selectedVersion: version, currentVersion: version }),
       updateDownloadState: (version, state) =>
         set((prev) => ({
+          // Classic's own edition back on the phone: nothing to settle.
+          classicEditionGone:
+            prev.classicEditionGone &&
+            !(version === prev.currentVersion && state.status === DownloadStatus.COMPLETE),
           versionDownloads: {
             ...prev.versionDownloads,
             [version]: {
@@ -259,7 +264,7 @@ export const useQuranStore = create<QuranState>()(
           const { dark: _dark, ...rest } = current;
           return { versionDownloads: { ...prev.versionDownloads, [version]: rest } };
         }),
-      removeVersion: (version) =>
+      removeVersion: (version, options) =>
         set((prev) => {
           // Drop the key entirely — an IDLE entry would leave the version
           // visible in download listings as if it were still installable in
@@ -275,23 +280,43 @@ export const useQuranStore = create<QuranState>()(
             OrnamentCategory.PAGE_HOLDER,
             version
           );
+          const selectedVersion = prev.selectedVersion === version ? null : prev.selectedVersion;
+          const kept = { versionDownloads: remainingDownloads, ornamentResolved, selectedVersion };
+          if (options?.keepsPlace) {
+            const gone = prev.classicEditionGone || prev.currentVersion === version;
+            return { ...kept, classicEditionGone: gone };
+          }
+          // If the reader was on the deleted version, fall back to any other
+          // complete one (so the reader keeps working) or to the default
+          // sentinel (which the version picker will overwrite anyway).
+          const currentVersion =
+            prev.currentVersion === version
+              ? hasRemainingComplete
+                ? (remainingComplete[0][0] as MushafVersion)
+                : DEFAULT_MUSHAF_VERSION
+              : prev.currentVersion;
           return {
-            versionDownloads: remainingDownloads,
-            ornamentResolved,
-            selectedVersion: prev.selectedVersion === version ? null : prev.selectedVersion,
-            // If the reader was on the deleted version, fall back to any other
-            // complete one (so the reader keeps working) or to the default
-            // sentinel (which the version picker will overwrite anyway).
-            currentVersion:
-              prev.currentVersion === version
-                ? hasRemainingComplete
-                  ? (remainingComplete[0][0] as MushafVersion)
-                  : DEFAULT_MUSHAF_VERSION
-                : prev.currentVersion,
+            ...kept,
+            // The mark stays until Classic's edition is one on the phone.
+            classicEditionGone:
+              prev.classicEditionGone && !remainingComplete.some(([v]) => v === currentVersion),
+            currentVersion,
             // No complete versions left → send the user back to the picker
             // on next mount of the Quran tab.
             onboardingComplete: hasRemainingComplete ? prev.onboardingComplete : false,
           };
+        }),
+      // Runs only after the new reader's delete; the places stay either way.
+      settleClassicEdition: () =>
+        set((prev) => {
+          if (!prev.classicEditionGone) return prev;
+          const complete = (version: MushafVersion) =>
+            prev.versionDownloads[version]?.status === DownloadStatus.COMPLETE;
+          const settled = { classicEditionGone: false };
+          if (complete(prev.currentVersion)) return settled;
+          const onPhone = Object.values(MushafVersion).find(complete);
+          if (onPhone) return { ...settled, currentVersion: onPhone };
+          return { ...settled, onboardingComplete: false };
         }),
       isVersionComplete: (version) =>
         get().versionDownloads[version]?.status === DownloadStatus.COMPLETE,
@@ -338,6 +363,7 @@ export const useQuranStore = create<QuranState>()(
         ornamentResolved: state.ornamentResolved,
         ornamentMeta: state.ornamentMeta,
         onboardingComplete: state.onboardingComplete,
+        classicEditionGone: state.classicEditionGone,
         selectedVersion: state.selectedVersion,
         darkOfferDismissed: state.darkOfferDismissed,
         versionDownloads: Object.fromEntries(
@@ -385,6 +411,9 @@ export const useQuranStore = create<QuranState>()(
         if (typeof merged.showMutashabihatMarkers !== "boolean") {
           merged.showMutashabihatMarkers = false;
         }
+        // A record without the mark counts as nothing deleted.
+        const stored = persisted as { classicEditionGone?: unknown } | undefined;
+        merged.classicEditionGone = stored?.classicEditionGone === true;
         if (typeof merged.hasSeenQuranGuide !== "boolean") {
           merged.hasSeenQuranGuide = false;
         }

@@ -492,6 +492,31 @@ describe("EngineReader", () => {
     expect(pageInHand()).toBe("file:///v1/120.qvp");
   });
 
+  // Deleting the data in Settings: the page under the sheet changes at once.
+  it.each([
+    [MushafVersion.V1, 121],
+    [MushafVersion.V4, 300],
+  ])(
+    "goes back to the %s images with the download row once its data is deleted",
+    async (version, page) => {
+      mockState.status = DownloadStatus.COMPLETE;
+      await renderLaidOut(readerAt(page, true, version, true));
+      mockState.status = DownloadStatus.IDLE;
+      await screen.rerender(readerAt(page, true, version, true));
+
+      expect(screen.queryByTestId("qvp-page-view")).toBeNull();
+      expect(screen.getByText("today's reader")).toBeTruthy();
+      expect(screen.getByText(i18n.t("quran.engine.onPhone"))).toBeTruthy();
+    }
+  );
+
+  it("opens the saved V1 place after the edition's images are deleted", async () => {
+    mockState.status = DownloadStatus.COMPLETE;
+    await renderLaidOut(readerAt(121, true, MushafVersion.V1, true));
+    await screen.rerender(readerAt(121, true, MushafVersion.V1, false));
+    expect(pageInHand()).toBe("file:///v1/120.qvp");
+  });
+
   it("turns a text page by swipe and opens the controls by tap", async () => {
     await renderReader(true, MushafVersion.V1, false);
     await swipe(ENGINE_TEXT_GESTURE.NEXT);

@@ -3731,6 +3731,7 @@
   "quran.engine.pageSize.spoken": "يمكن اختيار حجم الصفحة من أسفلها.",
   "quran.engine.pageSize.whole": "الصفحة كاملة",
   "quran.engine.saved": "الصفحات محفوظة · {{size}}",
+  "quran.engine.savedPages": "الصفحات محفوظة",
   "quran.continue.title": "متابعة القراءة",
   "quran.continue.place": "{{surah}}، صفحة {{page}}",
   "quran.continue.pill": "متابعة القراءة · {{surah}}، صفحة {{page}}",

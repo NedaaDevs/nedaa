@@ -74,6 +74,7 @@ export const useEngineData = () => {
     state,
     settled,
     sizeBytes,
+    savedBytes: state.bytes ?? null,
     spendsMobileData,
     offline,
     resumesOnline,

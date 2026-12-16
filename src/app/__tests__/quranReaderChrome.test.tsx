@@ -22,6 +22,7 @@ import { TrayItem } from "@/enums/quranReader";
 import { AppMode } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { usePreferencesStore } from "@/stores/preferences";
+import { useBookmarkStore } from "@/stores/quranBookmarks";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
 import { QuranDownload } from "@/services/quran-download";
@@ -624,6 +625,82 @@ describe("the dark page offer", () => {
     mockEnginePaper = null;
     await openReader(true, MushafVersion.V4);
     expect(screen.queryByTestId("dark-offer")).toBeNull();
+  });
+});
+
+// The new reader deleted Classic's edition, then Classic turned on.
+describe("Classic after its edition was deleted in the new reader", () => {
+  const place = { page: 120, stored: 121, version: MushafVersion.V1 };
+  const deletedV1 = (left: MushafVersion[]) => {
+    useQuranStore.setState({
+      onboardingComplete: true,
+      selectedVersion: null,
+      currentVersion: MushafVersion.V1,
+      currentPage: 121,
+      enginePlace: place,
+      classicEditionGone: true,
+      readerMode: ReaderViewMode.MADINAH,
+      hasSeenQuranGuide: true,
+      versionDownloads: Object.fromEntries(
+        left.map((version) => [version, { status: DownloadStatus.COMPLETE, progress: 1 }])
+      ),
+    });
+    useQuranReaderStore.setState({ engineEnabled: false });
+  };
+  const kept = () => {
+    const { currentPage, enginePlace } = useQuranStore.getState();
+    return { currentPage, enginePlace };
+  };
+  afterEach(() => useQuranStore.setState({ enginePlace: null }));
+
+  // V2 chosen, V1 read from the Library, then V1 deleted in the new reader.
+  it("leaves a deleted edition in hand while the chosen one is on the phone", async () => {
+    deletedV1([MushafVersion.V2]);
+    useQuranStore.setState({ selectedVersion: MushafVersion.V2 });
+    await renderWithTheme(<QuranScreen />);
+
+    expect(useQuranStore.getState()).toMatchObject({
+      currentVersion: MushafVersion.V2,
+      classicEditionGone: false,
+    });
+    expect(mockClassicProps?.currentPage).toBe(121);
+    expect(kept()).toEqual({ currentPage: 121, enginePlace: place });
+  });
+
+  it("reads an edition still on the phone, at the same place", async () => {
+    deletedV1([MushafVersion.V2]);
+    const bookmarks = useBookmarkStore.getState().bookmarks;
+    await renderWithTheme(<QuranScreen />);
+
+    expect(useQuranStore.getState().currentVersion).toBe(MushafVersion.V2);
+    expect(mockClassicProps?.currentPage).toBe(121);
+    expect(kept()).toEqual({ currentPage: 121, enginePlace: place });
+    expect(useBookmarkStore.getState().bookmarks).toBe(bookmarks);
+  });
+
+  // Text pages chosen at the start, then Mushaf in Classic: nothing deleted.
+  it("asks for an edition without settling where nothing was deleted", async () => {
+    deletedV1([]);
+    useQuranStore.setState({ classicEditionGone: false, currentVersion: MushafVersion.V4 });
+    await renderWithTheme(<QuranScreen />);
+
+    expect(screen.getByTestId("version-picker")).toBeOnTheScreen();
+    expect(mockClassicProps).toBeNull();
+    expect(useQuranStore.getState()).toMatchObject({
+      onboardingComplete: true,
+      currentVersion: MushafVersion.V4,
+    });
+  });
+
+  it("opens its picker when no edition is left, keeping the place", async () => {
+    deletedV1([]);
+    const bookmarks = useBookmarkStore.getState().bookmarks;
+    await renderWithTheme(<QuranScreen />);
+
+    expect(screen.getByTestId("version-picker")).toBeOnTheScreen();
+    expect(mockClassicProps).toBeNull();
+    expect(kept()).toEqual({ currentPage: 121, enginePlace: place });
+    expect(useBookmarkStore.getState().bookmarks).toBe(bookmarks);
   });
 });
 
