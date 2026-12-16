@@ -27,6 +27,18 @@ export const TRAY_ORDER = Object.values(TrayItem);
 // Simple's tray: Hide ayahs belongs to Full only.
 export const SIMPLE_TRAY_ORDER = TRAY_ORDER.filter((item) => item !== TrayItem.HIDE);
 
+// Listen and Hide ayahs change the tray itself, so the bars stay a full wait
+// after them; the rest open their own screen and put the bars away.
+const KEEPS_BARS: Record<TrayItem, boolean> = {
+  [TrayItem.INDEX]: false,
+  [TrayItem.LISTEN]: true,
+  [TrayItem.HIDE]: true,
+  [TrayItem.SETTINGS]: false,
+};
+export const TRAY_KEEPS_BARS: ReadonlySet<TrayItem> = new Set(
+  TRAY_ORDER.filter((item) => KEEPS_BARS[item])
+);
+
 type TrayLook = { sf: SFSymbol; lucide: LucideIcon; label: string; hint?: string };
 
 /** Each action's icon and name, shared by every reader view. */

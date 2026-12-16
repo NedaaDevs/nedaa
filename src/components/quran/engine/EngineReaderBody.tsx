@@ -156,6 +156,7 @@ const EngineReaderBody = ({
   // The pages are sized from the reader's own measured box, so they wait for it.
   const { frame, onLayout: measureFrame } = useMeasuredFrame();
   const size = useEnginePageSize(frame);
+  const setPageSize = useQuranReaderStore((s) => s.setPageSize);
   const data = useEngineData();
   const installed = data.state.status === DownloadStatus.COMPLETE;
   // Until the install check settles, no surface: the image pages and the
@@ -529,7 +530,7 @@ const EngineReaderBody = ({
       version,
       tone,
       scheme,
-      // A guessed view would size the page for bars not drawn yet.
+      // Only the saved view picks the ayah sheet's first list, never a guess.
       view: readerView.ready ? readerView.view : undefined,
       onPageChange: turnPast,
       onPressOpen,
@@ -540,7 +541,6 @@ const EngineReaderBody = ({
       <EngineContinuous
         key={`${frame.width}x${frame.height}`}
         {...pageProps}
-        toScreenFoot={!simple}
         landing={landing}
         pace={pace}
         playing={autoScroll.playing}
@@ -565,6 +565,12 @@ const EngineReaderBody = ({
     />
   );
 
+  // Simple's bars offer the page size where the pages take one.
+  const sizeChoice =
+    !continuous && !readsText && size.offered && !size.asking
+      ? { value: size.pageSize, onChange: setPageSize }
+      : undefined;
+
   // No bars until the saved view is read, so the wrong ones never flash.
   const bars = (body: (tap: PageTapHandler) => ReactNode, actions: ChromeActions) =>
     !readerView.ready ? (
@@ -576,7 +582,8 @@ const EngineReaderBody = ({
         onGoTo={goToJump}
         actions={forChrome(actions)}
         notice={notice}
-        autoScroll={autoScroll}>
+        autoScroll={autoScroll}
+        sizeChoice={sizeChoice}>
         {body}
       </SimpleChrome>
     ) : (
@@ -617,12 +624,18 @@ const EngineReaderBody = ({
   }
 
   if (surface === ReaderSurface.ENGINE) {
-    // The pages are sized from this box: the screen under Full's floating
-    // bars, or the room between Simple's.
+    // The pages are sized from this box: the room the bars leave the page.
     const asksPageSize = !continuous && size.asking;
     const measured = (content: ReactNode) => (
       <VStack flex={1} onLayout={measureFrame} testID={ENGINE_READER_PART.FRAME}>
         {frame && size.ready && content}
+      </VStack>
+    );
+    // The first-open size choice draws over the page and any bars, so a tap
+    // reaches it.
+    const asking = (content: ReactNode) => (
+      <VStack flex={1}>
+        {content}
         {asksPageSize ? (
           <EnginePageSizeChoice
             value={size.pageSize}
@@ -632,14 +645,18 @@ const EngineReaderBody = ({
         ) : null}
       </VStack>
     );
-    if (!chrome) return <PaperTheme quranTheme={quranTheme}>{measured(pager(onTap))}</PaperTheme>;
+    if (!chrome) {
+      return <PaperTheme quranTheme={quranTheme}>{asking(measured(pager(onTap)))}</PaperTheme>;
+    }
     return (
       <PaperTheme quranTheme={quranTheme}>
         <HideAyahsContext value={hide}>
           <PageInkContext value={ink.report}>
-            {simple || continuous
-              ? bars((tap) => measured(pager(tap)), chrome)
-              : measured(bars(pager, chrome))}
+            {asking(
+              simple || continuous
+                ? bars((tap) => measured(pager(tap)), chrome)
+                : measured(bars(pager, chrome))
+            )}
           </PageInkContext>
         </HideAyahsContext>
         <SpokenStatus key={`hide-${hide.said?.count}`} message={hide.said?.text ?? null} />

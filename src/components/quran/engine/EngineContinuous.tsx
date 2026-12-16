@@ -111,8 +111,6 @@ type Props = PageLook & {
   /** Changes with each jump, so a jump to the page in view lands at its top. */
   landing?: number;
   frame: Frame;
-  /** The list runs to the screen's foot, over the home indicator. */
-  toScreenFoot?: boolean;
   pageUri: (page: number) => string;
   wordsUri: (page: number) => string;
   view?: ReaderView;
@@ -132,7 +130,6 @@ const EngineContinuous = ({
   page,
   landing = 0,
   frame,
-  toScreenFoot = false,
   pageUri,
   wordsUri,
   view,
@@ -165,7 +162,8 @@ const EngineContinuous = ({
     []
   );
   const insets = useSafeAreaInsets();
-  const foot = toScreenFoot ? insets.bottom : 0;
+  // The list runs to the screen's foot, over the home indicator.
+  const foot = insets.bottom;
   const { box, length, endOffset } = continuousSlots(frame, foot);
   const { w, h } = box;
   // Only the page in view holds the list while zoomed in.

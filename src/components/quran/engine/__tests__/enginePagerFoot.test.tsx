@@ -57,11 +57,8 @@ beforeEach(() => {
 });
 
 describe("the number of a page that opens a hizb quarter", () => {
-  it("stays above Simple's bottom bar, which holds the home indicator's room", async () => {
-    expect(await openHizbPage(ReaderView.SIMPLE)).toBe(0);
-  });
-
-  it("drops into the home indicator's room in Full", async () => {
-    expect(await openHizbPage(ReaderView.FULL)).toBeGreaterThan(0);
+  // Neither view keeps a bar at the foot, so both give the number the same room.
+  it.each(Object.values(ReaderView))("drops into the home indicator's room in %s", async (view) => {
+    expect(await openHizbPage(view)).toBeGreaterThan(0);
   });
 });

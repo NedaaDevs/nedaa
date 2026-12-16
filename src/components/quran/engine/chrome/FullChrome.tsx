@@ -1,4 +1,4 @@
-import { use, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { use, useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -14,28 +14,21 @@ import HidePill from "@/components/quran/engine/chrome/HidePill";
 import TopBar from "@/components/quran/engine/chrome/TopBar";
 import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
 import Tray, {
+  TRAY_KEEPS_BARS,
   TRAY_ORDER,
   type TrayActions,
   type TrayOpeners,
 } from "@/components/quran/engine/chrome/Tray";
 import { useGoToSheet } from "@/components/quran/engine/chrome/useGoToSheet";
+import { BARS_FADE_MS, useTapBars } from "@/components/quran/engine/chrome/useTapBars";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import type { MushafVersion, QuranThemeType } from "@/enums/quran";
 import { TrayItem } from "@/enums/quranReader";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useScreenLive } from "@/hooks/useScreenLive";
-import { useScreenReader } from "@/hooks/useScreenReader";
-import { useSteady } from "@/hooks/useSteady";
 import { useToastFloorStore } from "@/stores/toastFloor";
 import { clearOf } from "@/utils/hexAlpha";
-import {
-  CHROME_HIDE_AFTER_MS,
-  createArrival,
-  createTapGate,
-  ONE_FRAME_MS,
-  shouldAutoHide,
-  type PageTapHandler,
-} from "@/utils/readerGestures";
+import type { PageTapHandler } from "@/utils/readerGestures";
 import { pagesOfSpread, spreadOf } from "@/utils/readerSpread";
 
 export const FULL_CHROME_PART = {
@@ -48,11 +41,7 @@ export const FULL_CHROME_PART = {
   FOOT_STACK: "reader-chrome-foot-stack",
 } as const;
 
-const FADE_MS = 180;
-/** The longest the bars may arrive: their fade and a frame. */
-export const BARS_ARRIVAL_MS = FADE_MS + ONE_FRAME_MS;
-
-const STAYS_UP: ReadonlySet<TrayItem> = new Set([TrayItem.LISTEN, TrayItem.HIDE]);
+export { BARS_ARRIVAL_MS } from "@/components/quran/engine/chrome/useTapBars";
 
 /** What the bars open; each lives with the screen that owns it. */
 export type ChromeActions = {
@@ -135,9 +124,7 @@ const FullChrome = ({
   const insets = useSafeAreaInsets();
   // The screen pads its top unless it draws under the status bar.
   const underStatusBar = use(UnderStatusBarContext) ?? 0;
-  const screenReader = useScreenReader();
   const reduceMotion = useReducedMotion();
-  const [tapShown, setTapShown] = useState(false);
   const goTo = useGoToSheet(quranTheme, onGoTo);
   const goToOpen = goTo.open;
   const [sliding, setSliding] = useState(false);
@@ -146,10 +133,18 @@ const FullChrome = ({
   // How far the pill's touch box rises from the foot; the notice sits above.
   const [pillLift, setPillLift] = useState<number | null>(null);
   const holdsBars = actions.holdsBars ?? false;
-  const [gate] = useState(() => createTapGate());
-  const [arrival] = useState(() => createArrival(BARS_ARRIVAL_MS));
-  useEffect(() => () => arrival.end(), [arrival]);
-  const shown = tapShown || screenReader;
+  const {
+    shown,
+    onTap,
+    hide: hideBars,
+    arrival,
+  } = useTapBars({
+    page,
+    gliding: autoScroll?.playing ?? false,
+    sheetOpen: goToOpen || playerOpen || holdsBars,
+    sliding,
+    kept,
+  });
   // The foot drops to the inset in the commit that takes the pill away.
   const pillShows = Boolean(mode) && !shown;
   // A toast sits above the foot while it holds the tray, a notice or a pill,
@@ -163,27 +158,6 @@ const FullChrome = ({
   }, [setToastFloor, footHolds, footHeight]);
   useEffect(() => () => setToastFloor(0), [setToastFloor]);
 
-  // A turn by hand settles before a tap counts. While the glide plays no
-  // turn settles, a drag included: without a screen reader the bars hide, and
-  // a tap is the only way back to Pause, so none is dropped. A screen reader
-  // keeps the bars up. The reader opening takes a tap at once too.
-  const settledPage = useRef(page);
-  const settleTurn = useEffectEvent(() => {
-    if (settledPage.current === page) return;
-    settledPage.current = page;
-    if (autoScroll?.playing) return;
-    gate.settle();
-    arrival.end();
-  });
-  useEffect(() => {
-    settleTurn();
-  }, [page]);
-
-  const hideBars = () => {
-    arrival.end();
-    setTapShown(false);
-  };
-
   // The screen owns the status bar and the controls that ride with the bars.
   const report = useEffectEvent((value: boolean | null) => actions.onShownChange?.(value));
   useEffect(() => {
@@ -191,30 +165,7 @@ const FullChrome = ({
   }, [shown]);
   useEffect(() => () => report(null), []);
 
-  useEffect(() => {
-    if (!tapShown) return;
-    const timer = setTimeout(() => {
-      const sheetOpen = goToOpen || playerOpen || holdsBars;
-      if (!shouldAutoHide({ sheetOpen, sliding, screenReader })) return;
-      arrival.end();
-      setTapShown(false);
-    }, CHROME_HIDE_AFTER_MS);
-    return () => clearTimeout(timer);
-  }, [tapShown, goToOpen, playerOpen, holdsBars, sliding, screenReader, page, kept, arrival]);
-
-  // A down within BARS_ARRIVAL_MS of the showing lift keeps the bars up, a
-  // double tap's second too; a slower double tap leaves them as they were.
-  // Steady, so the pages it is handed to do not redraw with the bars.
-  const onTap: PageTapHandler = useSteady((touch) => {
-    if (screenReader || !gate.admit()) return;
-    if (!tapShown) {
-      arrival.start(touch?.upAt);
-      setTapShown(true);
-    } else if (!arrival.meantForBars(touch?.downAt)) hideBars();
-  });
-
-  // An action that opens its own screen puts the bars away first. Listen
-  // and Hide ayahs change the tray itself, so the bars stay a full wait.
+  // An action that opens its own screen puts the bars away first.
   const opening = (open: () => void) => () => {
     autoScroll?.onPlayingChange(false);
     hideBars();
@@ -236,7 +187,7 @@ const FullChrome = ({
             open();
           }
         : open;
-    tray[item] = STAYS_UP.has(item) ? keeping(go) : opening(go);
+    tray[item] = TRAY_KEEPS_BARS.has(item) ? keeping(go) : opening(go);
   }
 
   // Paper behind the top bar hides the running head it would cut; the
@@ -244,9 +195,9 @@ const FullChrome = ({
   const paper = QURAN_THEME_COLORS[quranTheme].background;
   const paperFade = `linear-gradient(180deg, ${paper}, ${clearOf(paper)})`;
 
-  const fadeIn = reduceMotion ? undefined : FadeIn.duration(FADE_MS);
-  const fadeOut = reduceMotion ? undefined : FadeOut.duration(FADE_MS);
-  const slide = reduceMotion ? undefined : LinearTransition.duration(FADE_MS);
+  const fadeIn = reduceMotion ? undefined : FadeIn.duration(BARS_FADE_MS);
+  const fadeOut = reduceMotion ? undefined : FadeOut.duration(BARS_FADE_MS);
+  const slide = reduceMotion ? undefined : LinearTransition.duration(BARS_FADE_MS);
 
   return aroundPlayer(
     actions,
