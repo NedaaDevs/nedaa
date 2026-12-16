@@ -312,6 +312,22 @@ describe("before the phone's earlier answer is known", () => {
     expect(focus).toHaveBeenCalledTimes(1);
   });
 
+  it("moves reader focus to the list's title, and back to the question", async () => {
+    stepChecks(never());
+    const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
+    await openStep();
+    await layOut(heading(t("onboarding.location.question")));
+    focus.mockClear();
+
+    await pressChoose();
+    await layOut(heading(t("location.picker.title")));
+    expect(focus).toHaveBeenCalledTimes(1);
+
+    await press(ONBOARDING_PART.BACK);
+    await layOut(heading(t("onboarding.location.question")));
+    expect(focus).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps Continue for a city already set, with no offer to find another", async () => {
     stepChecks(never());
     chooseRiyadhByHand();
@@ -491,6 +507,48 @@ describe("found", () => {
     expectMovedOn();
   });
 
+  it("keeps the pressed button, at work, and the chosen city for the whole search", async () => {
+    const times = later();
+    const read = later();
+    mockAdopt.mockImplementation(async () => {
+      await read.promise;
+      useLocationStore.setState({
+        locationMode: LocationMode.DEVICE,
+        manualLocation: null,
+        localizedLocation: { city: "Jeddah", country: "Saudi Arabia" },
+      });
+    });
+    mockLoad.mockImplementation(async () => {
+      await times.promise;
+      return true;
+    });
+    chooseRiyadhByHand();
+    storeRiyadhTimes();
+    await openStep();
+    const button = () => screen.getByRole("button", { name: t("onboarding.city.find") });
+    const pressed = button();
+    const expectHeld = () => {
+      expect(button()).toBe(pressed);
+      expect(button()).toBeBusy();
+      expect(button()).toBeDisabled();
+      expect(screen.getByText(t("place.name", RIYADH))).toBeOnTheScreen();
+      expectMain(FINDING());
+    };
+    await user.press(pressed);
+    await settle();
+    expectHeld();
+
+    // The phone's place is in the store; its times are still on the way.
+    read.release();
+    await settle();
+    expect(mockLoad).toHaveBeenCalledTimes(1);
+    expectHeld();
+
+    times.release();
+    await settle();
+    expectMovedOn();
+  });
+
   it("says that finding a city replaces the chosen one", async () => {
     chooseRiyadhByHand();
     storeRiyadhTimes();
@@ -565,6 +623,20 @@ describe("the phone said no", () => {
 
     await pressMain();
     expect(pickerTitle()).toBeOnTheScreen();
+  });
+
+  it("moves reader focus once to the step's title, and once to the list's", async () => {
+    const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
+    await openStep();
+    await layOut(heading(t("onboarding.location.question")));
+    focus.mockClear();
+    await pressMain();
+    expectMain(t("onboarding.location.city"));
+    expect(focus).toHaveBeenCalledTimes(1);
+
+    await pressMain();
+    await layOut(heading(t("location.picker.title")));
+    expect(focus).toHaveBeenCalledTimes(2);
   });
 
   it("is not said again each time the list closes", async () => {
