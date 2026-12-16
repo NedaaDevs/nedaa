@@ -38,6 +38,7 @@ export const expoEngineIo: EngineIo = {
   // Moves with overwrite delete the target first on iOS and Android
   // (FileSystemPath.swift move, CopyMoveStrategy.kt prepareAsDestination).
   move: (from, to) => new File(from).moveSync(new File(to), { overwrite: true }),
+  renameFolder: (uri, name) => new Directory(uri).rename(name),
   listFolders: (uri) => {
     const dir = new Directory(uri);
     if (!dir.exists) return [];

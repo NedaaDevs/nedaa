@@ -34,6 +34,12 @@ jest.mock("expo-file-system", () => {
     get name() {
       return this.uri.split("/").pop();
     }
+    rename(mockName: string) {
+      const to = `${this.uri.slice(0, this.uri.lastIndexOf("/"))}/${mockName}`;
+      if (mockDirs.has(to)) throw new Error(`${to} exists`);
+      mockDirs.set(to, mockDirs.get(this.uri) ?? []);
+      mockDirs.delete(this.uri);
+    }
     list() {
       return (mockDirs.get(this.uri) ?? []).map((entry) =>
         entry.endsWith("/")
@@ -74,6 +80,15 @@ beforeEach(() => {
 });
 
 describe("expoEngineIo", () => {
+  it("renames a folder in its parent, and never over another", () => {
+    mockDirs.set("file:///doc/quran/engine/_staging-v1", ["001.qvp"]);
+    mockDirs.set("file:///doc/quran/engine/v2", []);
+    expoEngineIo.renameFolder("file:///doc/quran/engine/_staging-v1", "v1");
+    expect(mockDirs.get("file:///doc/quran/engine/v1")).toEqual(["001.qvp"]);
+    expect(mockDirs.has("file:///doc/quran/engine/_staging-v1")).toBe(false);
+    expect(() => expoEngineIo.renameFolder("file:///doc/quran/engine/v1", "v2")).toThrow();
+  });
+
   it("lists only the folders directly in a folder", () => {
     mockDirs.set("file:///doc/quran/engine", ["v1/", "v2/", "notes.txt"]);
     expect(expoEngineIo.listFolders("file:///doc/quran/engine")).toEqual(["v1", "v2"]);

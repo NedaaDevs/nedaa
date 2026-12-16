@@ -10,6 +10,7 @@ import {
   SAMPLE,
   dirOf,
   engineDataFor,
+  filesOf,
   makeEngineIo,
   sha,
   sourceFor,
@@ -994,5 +995,168 @@ describe("EngineData's size on the phone", () => {
     expect(offline.snapshot().bytes).toBeNull();
     await offline.status();
     expect(offline.snapshot().bytes).toBe(total);
+  });
+});
+
+// v0.7.0 published again with each page's letter layer and tajweed entries.
+const TAJWEED_ENTRIES: Record<string, Buffer> = {
+  ...SAMPLE,
+  ...Object.fromEntries(
+    ["001", "002", "604"].flatMap((p) => [
+      [`${p}.qvl`, Buffer.from(`letters ${p}`)],
+      [`${p}.tajweed.json`, Buffer.from("[]")],
+    ])
+  ),
+};
+const TAJWEED_ZIP = Buffer.from("engine-pages-v0.7.0-tajweed.zip");
+const TAJWEED_RELEASE = engineDataFor("v0.7.0", {
+  bytes: TAJWEED_ZIP.length,
+  sha256: sha(TAJWEED_ZIP),
+  files: filesOf(TAJWEED_ENTRIES),
+});
+const ENGINE_ROOT = `${DOC}/quran/engine`;
+
+const markerOf = (files: Map<string, Buffer>) => JSON.parse(files.get(MARKER)!.toString());
+// Folders beside the versions: a staged release, or the one it replaces.
+const asideFolders = (files: Map<string, Buffer>) =>
+  [...files.keys()].filter((k) => k.startsWith(`${ENGINE_ROOT}/_`));
+const renameKeys = (files: Map<string, Buffer>, from: string, to: string) => {
+  for (const key of [...files.keys()].filter((k) => k.startsWith(`${from}/`))) {
+    files.set(`${to}${key.slice(from.length)}`, files.get(key)!);
+    files.delete(key);
+  }
+};
+
+// A phone that installed the first v0.7.0, opened again after the release
+// with tajweed. Records written before hashes were kept have none.
+const republishedPhone = async ({ hashKept = false, release = TAJWEED_RELEASE } = {}) => {
+  const first = makeEngineIo();
+  await createEngineData(first.io, sourceFor(engineDataFor("v0.7.0"))).start();
+  if (!hashKept) {
+    const { sha256: _, ...kept } = markerOf(first.files);
+    first.files.set(MARKER, Buffer.from(JSON.stringify(kept)));
+  }
+  return launch(first.files, release);
+};
+const launch = (disk: Map<string, Buffer>, release = TAJWEED_RELEASE) => {
+  const phone = makeEngineIo(disk);
+  if (release === TAJWEED_RELEASE) {
+    phone.behaviour.zipEntries = TAJWEED_ENTRIES;
+    phone.behaviour.zipBytes = TAJWEED_ZIP;
+  }
+  return { ...phone, engine: createEngineData(phone.io, sourceFor(release)) };
+};
+
+describe("EngineData releases of one version", () => {
+  it("updates a v0.7.0 install to the release with tajweed", async () => {
+    const { engine, files, io, calls } = await republishedPhone();
+    expect((await engine.status()).update).toBe(EngineUpdate.WAITING);
+    await engine.start();
+    expect(engine.snapshot()).toMatchObject({
+      status: DownloadStatus.COMPLETE,
+      dataVersion: "v0.7.0",
+      update: EngineUpdate.NONE,
+    });
+    expect(markerOf(files)).toMatchObject({ sha256: sha(TAJWEED_ZIP) });
+    expect(markerOf(files).files).toHaveLength(9);
+    expect(io.exists(`${dirOf("v0.7.0")}/001.qvl`)).toBe(true);
+    expect(engine.hasTajweed()).toBe(true);
+    expect(asideFolders(files)).toEqual([]);
+    await engine.start();
+    expect(calls.download).toBe(1);
+  });
+
+  it("offers nothing when the installed release is the published one", async () => {
+    const { engine, calls } = await republishedPhone({
+      hashKept: true,
+      release: engineDataFor("v0.7.0"),
+    });
+    expect((await engine.status()).update).toBe(EngineUpdate.NONE);
+    await engine.start();
+    expect(calls.download).toBe(0);
+  });
+
+  it("updates a record without a hash once, even to the same zip", async () => {
+    const { engine, files, calls } = await republishedPhone({ release: engineDataFor("v0.7.0") });
+    expect((await engine.status()).update).toBe(EngineUpdate.WAITING);
+    await engine.start();
+    expect(markerOf(files)).toMatchObject({ sha256: engineDataFor("v0.7.0").pages.sha256 });
+    expect((await engine.status()).update).toBe(EngineUpdate.NONE);
+    await engine.start();
+    expect(calls.download).toBe(1);
+  });
+
+  it("keeps the installed files when the update fails part way", async () => {
+    const { engine, files, io, behaviour } = await republishedPhone();
+    await engine.status();
+    behaviour.failNextUnzip = true;
+    await engine.start();
+    expect(engine.snapshot()).toMatchObject({
+      status: DownloadStatus.COMPLETE,
+      dataVersion: "v0.7.0",
+      update: EngineUpdate.NONE,
+    });
+    expect(markerOf(files).files).toHaveLength(3);
+    expect(io.exists(`${dirOf("v0.7.0")}/001.qvp`)).toBe(true);
+    expect(io.exists(`${dirOf("v0.7.0")}/001.qvl`)).toBe(false);
+    expect(asideFolders(files)).toEqual([]);
+    expect(engine.pageUri(1)).toBe(`${dirOf("v0.7.0")}/001.qvp`);
+  });
+
+  // The open pages keep their folder; the next launch moves the release in.
+  const stagedDisk = async () => {
+    const phone = await republishedPhone();
+    await phone.engine.status();
+    expect(phone.engine.pageUri(1)).toBe(`${dirOf("v0.7.0")}/001.qvp`);
+    await phone.engine.start();
+    return phone;
+  };
+
+  it("stages the update while pages are open and swaps it at the next launch", async () => {
+    const { engine, files, io, calls } = await stagedDisk();
+    expect(markerOf(files).files).toHaveLength(3);
+    expect(io.exists(`${dirOf("v0.7.0")}/001.qvl`)).toBe(false);
+    expect((await engine.status()).update).toBe(EngineUpdate.NONE);
+    await engine.start();
+    expect(calls.download).toBe(1);
+
+    const next = launch(files);
+    expect(await next.engine.status()).toMatchObject({
+      status: DownloadStatus.COMPLETE,
+      update: EngineUpdate.NONE,
+    });
+    expect(markerOf(next.files).files).toHaveLength(9);
+    expect(next.io.exists(`${dirOf("v0.7.0")}/001.qvl`)).toBe(true);
+    expect(next.engine.hasTajweed()).toBe(true);
+    expect(asideFolders(next.files)).toEqual([]);
+    expect(next.calls.download).toBe(0);
+  });
+
+  it.each([
+    ["the installed folder moved aside", false],
+    ["the release moved in", true],
+  ])("finishes a swap a kill cut short after %s", async (_, movedIn) => {
+    const { files } = await stagedDisk();
+    renameKeys(files, dirOf("v0.7.0"), `${ENGINE_ROOT}/_replaced-v0.7.0`);
+    if (movedIn) renameKeys(files, `${ENGINE_ROOT}/_staging-v0.7.0`, dirOf("v0.7.0"));
+    const next = launch(files);
+    expect((await next.engine.status()).status).toBe(DownloadStatus.COMPLETE);
+    expect(markerOf(next.files).files).toHaveLength(9);
+    expect(next.io.exists(`${dirOf("v0.7.0")}/001.qvl`)).toBe(true);
+    expect(asideFolders(next.files)).toEqual([]);
+  });
+
+  it("puts the installed folder back when the swap cannot finish", async () => {
+    const { files } = await stagedDisk();
+    const next = launch(files);
+    next.behaviour.renamesBeforeFailure = 1;
+    expect((await next.engine.status()).status).toBe(DownloadStatus.COMPLETE);
+    expect(markerOf(next.files).files).toHaveLength(3);
+    expect(next.engine.pageUri(1)).toBe(`${dirOf("v0.7.0")}/001.qvp`);
+    expect(next.io.exists(`${dirOf("v0.7.0")}/001.qvp`)).toBe(true);
+
+    const again = launch(next.files);
+    await again.engine.status();
+    expect(markerOf(again.files).files).toHaveLength(9);
   });
 });
