@@ -54,8 +54,9 @@ const useStepApply = ({ setBusy, onNext }: Pick<StepProps, "setBusy" | "onNext">
 
   const applyAndContinue = async () => {
     await applying.apply();
-    // A failed apply keeps the draft and the step for the toast's retry.
-    if (!useProviderSettingsStore.getState().isModified) onNext();
+    // A change the times do not follow yet keeps the step, for a retry.
+    const { isModified, pendingReapply } = useProviderSettingsStore.getState();
+    if (!isModified && !pendingReapply) onNext();
   };
 
   return { ...applying, applyAndContinue };
@@ -179,10 +180,17 @@ export const TimesStep = ({
   const setUseWesternNumerals = usePreferencesStore((state) => state.setUseWesternNumerals);
   const { hijri } = useTodayDates();
   const { draft, updateSettings, methodLabel, asrName, inUse } = useCalculationChoices();
-  const { state, busy, status, openingStatus, apply, applyAndContinue } = useStepApply({
+  const { busy, status, openingStatus, apply, applyAndContinue } = useStepApply({
     setBusy,
     onNext,
   });
+  // A failed apply outlives the step: the rows show a choice the times do not yet follow.
+  const isModified = useProviderSettingsStore((store) => store.isModified);
+  const pendingReapply = useProviderSettingsStore((store) => store.pendingReapply);
+  const pending = !busy && (isModified || pendingReapply);
+  const [continuing, setContinuing] = useState(false);
+  /** The choices the running or failed apply carries. */
+  const [changed, setChanged] = useState<OnboardingCalculationPicker[]>([]);
   const [picker, setPicker] = useState<OnboardingCalculationPicker>(CALCULATION_PICKER.METHOD);
   const [open, setOpen] = useState(false);
   const [adjusting, setAdjusting] = useState(false);
@@ -192,15 +200,28 @@ export const TimesStep = ({
 
   // A choice saves at once, so the cards show it; an unchanged one fetches nothing.
   const choose = (patch: Partial<AladhanSettings>) => {
+    const unapplied = useProviderSettingsStore.getState().isModified;
     updateSettings(patch);
-    if (useProviderSettingsStore.getState().isModified) void apply();
+    if (!useProviderSettingsStore.getState().isModified) return;
+    setChanged((rows) => (unapplied ? [...rows, picker] : [picker]));
+    void apply();
   };
 
-  // Only a failed apply leaves a change to offer again.
+  const retry = async () => {
+    setContinuing(true);
+    await applyAndContinue();
+    setContinuing(false);
+  };
+
+  // The pressed button stays, busy, while its apply runs.
   useStepPrimary(
     setPrimary,
-    state === STICKY_ACTION_STATE.READY
-      ? { label: t("onboarding.calculation.apply"), onPress: () => void applyAndContinue() }
+    pending || (busy && continuing)
+      ? {
+          label: t("onboarding.calculation.apply"),
+          onPress: () => void retry(),
+          busy: busy && continuing,
+        }
       : null
   );
 
@@ -251,6 +272,11 @@ export const TimesStep = ({
             {status}
           </Text>
         ) : null}
+        {pending ? (
+          <Text size="helper" color="$mutedSky" textAlign="center">
+            {t("settings.calculation.today.pending")}
+          </Text>
+        ) : null}
         <SkyOccluder>
           <ListGroup>
             {sheetRow(
@@ -258,14 +284,14 @@ export const TimesStep = ({
               t(CALCULATION_TITLE_KEY[CALCULATION_PICKER.METHOD]),
               methodLabel,
               () => show(CALCULATION_PICKER.METHOD),
-              { working: busy && picker === CALCULATION_PICKER.METHOD }
+              { working: busy && changed.includes(CALCULATION_PICKER.METHOD) }
             )}
             {sheetRow(
               asrOpener,
               t(CALCULATION_TITLE_KEY[CALCULATION_PICKER.ASR]),
               asrName,
               () => show(CALCULATION_PICKER.ASR),
-              { working: busy && picker === CALCULATION_PICKER.ASR }
+              { working: busy && changed.includes(CALCULATION_PICKER.ASR) }
             )}
             <ChoiceSetting title={t("settings.preferences.clock.title")}>
               <SegmentedChoice

@@ -364,3 +364,69 @@ it("gives every control a role, a name and a 44pt target, and each row a hint", 
     expect(row(key).props.accessibilityHint).toBeTruthy();
   }
 });
+
+const offline = () => {
+  jest.spyOn(console, "error").mockImplementation(() => {});
+  usePrayerTimesStore.setState({
+    loadPrayerTimes: jest.fn(() => Promise.reject(new Error("offline"))),
+  });
+};
+const pendingLine = () => screen.queryByText(t("settings.calculation.today.pending"));
+
+it("keeps a failed change marked and offered after the step is left and reopened", async () => {
+  offline();
+  const first = await renderWithTheme(<TimesStep {...stepProps()} />);
+  await chooseMwl();
+  await waitFor(() => expect(pendingLine()).toBeTruthy());
+  await act(async () => first.unmount());
+
+  const props = await render();
+
+  expect(pendingLine()).toBeTruthy();
+  expect(lastPrimary(props.setPrimary)?.label).toBe(t("onboarding.calculation.apply"));
+  await act(async () => lastPrimary(props.setPrimary)?.onPress());
+  expect(props.onNext).not.toHaveBeenCalled();
+
+  await act(() => usePrayerTimesStore.setState({ loadPrayerTimes: load }));
+  await act(async () => lastPrimary(props.setPrimary)?.onPress());
+
+  await waitFor(() => expect(props.onNext).toHaveBeenCalledTimes(1));
+  expect(pendingLine()).toBeNull();
+});
+
+it("keeps the pressed button, busy, while it applies again", async () => {
+  offline();
+  const props = await render();
+  await chooseMwl();
+  await waitFor(() => expect(pendingLine()).toBeTruthy());
+  const fetch = later<boolean>();
+  await act(() => usePrayerTimesStore.setState({ loadPrayerTimes: jest.fn(() => fetch.promise) }));
+
+  await act(async () => lastPrimary(props.setPrimary)?.onPress());
+
+  expect(lastPrimary(props.setPrimary)).toMatchObject({
+    label: t("onboarding.calculation.apply"),
+    busy: true,
+  });
+  expect(pendingLine()).toBeNull();
+  await act(async () => fetch.release(true));
+});
+
+it("marks the changed row busy on a retry, whatever sheet was opened since", async () => {
+  offline();
+  const props = await render();
+  await chooseMwl();
+  await waitFor(() => expect(pendingLine()).toBeTruthy());
+  await userEvent.press(row("settings.calculation.asr.title"));
+  await press("button", t("common.close"));
+  const fetch = later<boolean>();
+  await act(() => usePrayerTimesStore.setState({ loadPrayerTimes: jest.fn(() => fetch.promise) }));
+
+  await act(async () => lastPrimary(props.setPrimary)?.onPress());
+
+  expect(row("providers.aladhan.method.title").props.accessibilityState).toMatchObject({
+    busy: true,
+  });
+  expect(row("settings.calculation.asr.title").props.accessibilityState?.busy).toBeFalsy();
+  await act(async () => fetch.release(true));
+});
