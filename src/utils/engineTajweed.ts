@@ -65,9 +65,13 @@ const PAPER_BY_SCHEME: Record<EngineScheme, (tone: PageTone) => EnginePaper> = {
   [EngineScheme.DARK]: () => EnginePaper.NIGHT,
 };
 
+// The paper a page colour draws on in a scheme.
+export const enginePaperFor = ({ tone, scheme }: EngineLook): EnginePaper =>
+  PAPER_BY_SCHEME[scheme](tone);
+
 // The rule colours for a page colour; Night has one set for every tone.
-export const tajweedPaletteFor = ({ tone, scheme }: EngineLook): TajweedPalette =>
-  TAJWEED_INKS[PAPER_BY_SCHEME[scheme](tone)];
+export const tajweedPaletteFor = (look: EngineLook): TajweedPalette =>
+  TAJWEED_INKS[enginePaperFor(look)];
 
 // The similar-verse dot's ink: the body ink, which no rule takes, while the
 // page draws tajweed colours; the reader theme's marker ink otherwise.

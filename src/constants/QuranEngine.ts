@@ -1,4 +1,7 @@
+import type { HighlightMode } from "@quran.ws/qvp-react-native";
+
 import { HighlightColor } from "@/enums/quran";
+import { EnginePaper } from "@/enums/quranReader";
 
 // The ayah sheet's colour row before any is used, as its approved design sets.
 export const HIGHLIGHT_FIRST_COLOURS: readonly HighlightColor[] = [
@@ -37,10 +40,22 @@ export const FINE_LIFT_PT = 48;
 // A fine drag moves the slider's thumb at this share of the finger's speed.
 export const FINE_SPEED = 0.25;
 
-// The engine's highlight style modes; a page draws ayahs as bands.
+// The engine's highlight style modes: a band behind the ink, the ink's own
+// colour, or both.
 export const ENGINE_HIGHLIGHT_MODE = {
   BAND: "band",
-} as const;
+  INK: "ink",
+  BOTH: "both",
+} as const satisfies Record<string, HighlightMode>;
+
+// A coloured recited word's ink per paper: the band's hue at 4.5:1 or more on
+// the paper with the reader theme's wash over it, and apart from the body ink.
+export const RECITED_WORD_INK: Record<EnginePaper, string> = {
+  [EnginePaper.NEDAA]: "#1C6488",
+  [EnginePaper.WHITE]: "#7A5A12",
+  [EnginePaper.SEPIA]: "#7A5A12",
+  [EnginePaper.NIGHT]: "#5EA2CB",
+};
 
 // The engine's word forms; the sheet shows the Uthmani rasm, and a screen
 // reader speaks the plain spelling its Arabic voice reads correctly.
