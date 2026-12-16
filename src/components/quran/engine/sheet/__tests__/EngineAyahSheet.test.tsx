@@ -1,3 +1,4 @@
+import { type ComponentProps, useState } from "react";
 import { act, fireEvent, screen, userEvent, within } from "@testing-library/react-native";
 import * as Clipboard from "expo-clipboard";
 import { AccessibilityInfo, Dimensions, Share, StyleSheet } from "react-native";
@@ -8,7 +9,7 @@ import { HIGHLIGHT_PICKER } from "@/components/quran/engine/sheet/HighlightPicke
 import type { AyahJump, AyahPress } from "@/components/quran/engine/sheet/pagePress";
 import { HIGHLIGHT_COLOR_ORDER } from "@/constants/Quran";
 import config from "../../../../../../tamagui.config";
-import { AppMode } from "@/enums/app";
+import { AppLocale, AppMode } from "@/enums/app";
 import { AyahSubViewKind, BookmarkColor, HighlightColor, QuranTheme } from "@/enums/quran";
 import { EngineScheme, PageTone, ReaderView } from "@/enums/quranReader";
 import { TAJWEED_FAMILY } from "@/constants/tajweedFamilies";
@@ -18,7 +19,14 @@ import { QuranContentDB } from "@/services/quran-content-db";
 import { useBookmarkStore } from "@/stores/quranBookmarks";
 import { useHighlightStore } from "@/stores/quranHighlights";
 import { useQuranReaderStore } from "@/stores/quranReader";
-import { ACTIONSHEET_PART } from "@/components/ui/actionsheet";
+import { useToastStore } from "@/stores/toast";
+import { ACTIONSHEET_PART, ActionsheetOverlay } from "@/components/ui/actionsheet";
+import { useSheetLayerUp } from "@/components/ui/actionsheet/cover";
+import { TOAST_HOST_PART, ToastHost } from "@/components/ToastHost";
+import { toastLabel } from "@/components/ui/toast";
+import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
+import { TOAST_KIND } from "@/constants/Toast";
+import { HAPTIC, clearHaptics } from "@/test-helpers/hapticMock";
 import { touchShare } from "@/components/ui/pressable/touchPad";
 import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
 import { SHEET_CHROME_PART } from "@/constants/SheetChrome";
@@ -27,6 +35,8 @@ import { getEnginePageIndex } from "@/test-helpers/engineAtlasMock";
 import { resetQvpApi } from "@/test-helpers/qvpMock";
 import { similarGroup } from "@/test-helpers/mutashabihat";
 import { renderWithTheme, type TestTheme } from "@/test-helpers/theme";
+import { isolateName } from "@/utils/digits";
+import { formatNumberToLocale } from "@/utils/number";
 import { localizedSurahName } from "@/utils/surahName";
 
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
@@ -52,7 +62,8 @@ jest.mock("@/services/quran-engine/engineData", () => ({
   },
 }));
 jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(async () => true) }));
-jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn() }) }));
+jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn() }), useSegments: () => [] }));
+jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
 jest.mock("@/services/quran-content-db", () => ({
   QuranContentDB: { getAyah: jest.fn(), getMutashabihatGroupForAyah: jest.fn() },
 }));
@@ -156,6 +167,49 @@ const renderSheet = async (
   return { ...utils, onClose };
 };
 
+// As the reader and root layout mount it: an open sheet's layer draws the toast,
+// and the root draws it once no layer is up. gorhom's portal drops the layer a
+// render after the sheet unmounts, so the close lands on a later task.
+type InReaderProps = {
+  target: AyahPress;
+  onClose: () => void;
+  onGoTo?: ComponentProps<typeof EngineAyahSheet>["onGoTo"];
+};
+const InReader = ({ target, onClose, onGoTo }: InReaderProps) => {
+  const [open, setOpen] = useState(true);
+  const layerUp = useSheetLayerUp();
+  const close = () => {
+    onClose();
+    setTimeout(() => setOpen(false), 0);
+  };
+  return (
+    <>
+      <ActionsheetOverlay value={<ToastHost />}>
+        {open ? (
+          <EngineAyahSheet
+            target={target}
+            quranTheme={QuranTheme.LIGHT}
+            onClose={close}
+            onGoTo={onGoTo}
+          />
+        ) : null}
+      </ActionsheetOverlay>
+      {layerUp ? null : <ToastHost />}
+    </>
+  );
+};
+
+const renderInReader = async (target: AyahPress, onGoTo?: InReaderProps["onGoTo"]) => {
+  const onClose = jest.fn();
+  const utils = await renderWithTheme(
+    <InReader target={target} onClose={onClose} onGoTo={onGoTo} />
+  );
+  return { ...utils, onClose };
+};
+
+// Lets a close the sheet asked for land.
+const closed = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
 // Lets the sheet's quran.db reads resolve.
 const settle = () => act(async () => {});
 
@@ -174,12 +228,16 @@ beforeEach(() => {
   jest.mocked(QuranContentDB.getAyah).mockResolvedValue({ text: TEXT, page: DB_PAGE });
   jest.mocked(QuranContentDB.getMutashabihatGroupForAyah).mockResolvedValue(null);
   useHighlightStore.setState({ highlights: [] });
-  useBookmarkStore.setState({ bookmarks: [] });
+  useBookmarkStore.setState({ bookmarks: [], labels: {} });
+  useToastStore.setState({ toast: null });
   useQuranReaderStore.setState({ tajweedColours: true, pageTone: PageTone.NEDAA });
   mockData.tajweed = false;
 });
 
-afterEach(() => jest.restoreAllMocks());
+afterEach(async () => {
+  jest.restoreAllMocks();
+  await act(() => i18n.changeLanguage(AppLocale.EN));
+});
 
 describe("EngineAyahSheet", () => {
   it("opens at half the screen's height", async () => {
@@ -387,8 +445,8 @@ describe("EngineAyahSheet", () => {
     expect(chips()).toHaveLength(7);
   });
 
-  it("sets a ribbon inside the same sheet, on the stored page", async () => {
-    await renderSheet({ surah: 2, ayah: 255, word: null });
+  it("sets a free ribbon in one press, on the stored page, then closes", async () => {
+    const { onClose } = await renderInReader({ surah: 2, ayah: 255, word: null });
     await settle();
     await userEvent.press(screen.getByRole("button", { name: t("quran.ayahSheet.bookmark") }));
     expect(screen.getAllByTestId(BOTTOM_SHEET_PART.CONTENT)).toHaveLength(1);
@@ -398,9 +456,44 @@ describe("EngineAyahSheet", () => {
         value: { text: t("quran.bookmark.freeRibbon") },
       })
     );
+    await closed();
     expect(useBookmarkStore.getState().bookmarks).toEqual([
       expect.objectContaining({ surah: 2, ayah: 255, page: DB_PAGE, color: BookmarkColor.GARNET }),
     ]);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    const toast = useToastStore.getState().toast;
+    expect(toast?.message).toBe(
+      t("quran.bookmark.placed", { surah: localizedSurahName(2), ayah: "255" })
+    );
+    await act(async () => toast?.action?.onPress());
+    expect(useBookmarkStore.getState().bookmarks).toEqual([]);
+    expect(useToastStore.getState().toast?.message).toBe(
+      t("quran.bookmark.removed", { surah: localizedSurahName(2), ayah: "255" })
+    );
+  });
+
+  it("shows and says a pick's toast once, under the sheet it closed", async () => {
+    const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibilityWithOptions");
+    clearHaptics();
+    const { onClose } = await renderInReader({ surah: 2, ayah: 255, word: null });
+    await settle();
+    await userEvent.press(screen.getByRole("button", { name: t("quran.ayahSheet.bookmark") }));
+    await userEvent.press(
+      screen.getByRole("button", {
+        name: t("quran.bookmark.color.garnet"),
+        value: { text: t("quran.bookmark.freeRibbon") },
+      })
+    );
+    await closed();
+    const message = t("quran.bookmark.placed", { surah: localizedSurahName(2), ayah: "255" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(
+      screen.queryAllByTestId(ACTIONSHEET_PART.LAYER, { includeHiddenElements: true })
+    ).toEqual([]);
+    expect(screen.getAllByTestId(TOAST_HOST_PART.FRAME)).toHaveLength(1);
+    const spoken = announce.mock.calls.filter(([said]) => said.endsWith(message));
+    expect(spoken).toEqual([[toastLabel(t, TOAST_KIND.SUCCESS, message), expect.anything()]]);
+    expect(HAPTIC[HAPTIC_FEEDBACK.SUCCESS]).toHaveBeenCalledTimes(1);
   });
 
   it("heads the ribbons with their own title, the back arrow naming the ayah", async () => {
@@ -413,20 +506,178 @@ describe("EngineAyahSheet", () => {
     expect(within(back).getByText(title)).toBeOnTheScreen();
   });
 
-  it("asks before moving a ribbon set elsewhere", async () => {
-    useBookmarkStore.setState({
-      bookmarks: [{ surah: 1, ayah: 1, page: 1, color: BookmarkColor.GARNET, createdAt: 1 }],
-    });
-    await renderSheet({ surah: 2, ayah: 255, word: null });
+  it("moves a ribbon from another ayah in one press, closes, and offers Undo", async () => {
+    const redAtKahf = { surah: 18, ayah: 10, page: 294, color: BookmarkColor.GARNET, createdAt: 1 };
+    const greenHere = {
+      surah: 2,
+      ayah: 255,
+      page: DB_PAGE,
+      color: BookmarkColor.PINE,
+      createdAt: 2,
+    };
+    useBookmarkStore.setState({ bookmarks: [redAtKahf, greenHere] });
+    const onGoTo = jest.fn();
+    const { onClose } = await renderInReader({ surah: 2, ayah: 255, word: null }, onGoTo);
     await settle();
     await userEvent.press(screen.getByRole("button", { name: t("quran.ayahSheet.bookmark") }));
-    const at = t("quran.bookmark.ribbonAt", { surah: localizedSurahName(1), ayah: "1" });
-    await userEvent.press(screen.getByRole("button", { name: at }));
-    expect(useBookmarkStore.getState().bookmarks[0].surah).toBe(1);
-    await userEvent.press(screen.getByRole("button", { name: t("quran.bookmark.moveHere") }));
+    await userEvent.press(
+      screen.getByRole("button", {
+        name: t("quran.bookmark.ribbonElsewhere", {
+          name: isolateName(t("quran.bookmark.color.garnet")),
+          surah: localizedSurahName(18),
+          ayah: "10",
+        }),
+      })
+    );
+    await closed();
     expect(useBookmarkStore.getState().bookmarks).toEqual([
       expect.objectContaining({ surah: 2, ayah: 255, page: DB_PAGE, color: BookmarkColor.GARNET }),
     ]);
+    expect(screen.queryByRole("button", { name: t("quran.bookmark.moveHere") })).toBeNull();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onGoTo).not.toHaveBeenCalled();
+    const toast = useToastStore.getState().toast;
+    expect(toast?.message).toBe(
+      t("quran.bookmark.movedOver", {
+        surah: localizedSurahName(2),
+        ayah: "255",
+        previous: isolateName(t("quran.bookmark.color.pine")),
+      })
+    );
+    expect(toast?.action?.label).toBe(t("athkar.session.undo"));
+    await act(async () => toast?.action?.onPress());
+    expect(useBookmarkStore.getState().bookmarks).toEqual(
+      expect.arrayContaining([redAtKahf, greenHere])
+    );
+    expect(useBookmarkStore.getState().bookmarks).toHaveLength(2);
+    expect(useToastStore.getState().toast?.message).toBe(
+      t("quran.bookmark.bothBack", {
+        surah: localizedSurahName(18),
+        ayah: "10",
+        otherSurah: localizedSurahName(2),
+        otherAyah: "255",
+      })
+    );
+  });
+
+  it("names the ribbon a free colour replaced on this ayah", async () => {
+    const greenHere = {
+      surah: 2,
+      ayah: 255,
+      page: DB_PAGE,
+      color: BookmarkColor.PINE,
+      createdAt: 2,
+    };
+    useBookmarkStore.setState({ bookmarks: [greenHere] });
+    await renderInReader({ surah: 2, ayah: 255, word: null });
+    await settle();
+    await userEvent.press(screen.getByRole("button", { name: t("quran.ayahSheet.bookmark") }));
+    await userEvent.press(
+      screen.getByRole("button", {
+        name: t("quran.bookmark.color.garnet"),
+        value: { text: t("quran.bookmark.freeRibbon") },
+      })
+    );
+    await closed();
+    const toast = useToastStore.getState().toast;
+    expect(toast?.message).toBe(
+      t("quran.bookmark.placedOver", {
+        surah: localizedSurahName(2),
+        ayah: "255",
+        previous: isolateName(t("quran.bookmark.color.pine")),
+      })
+    );
+    await act(async () => toast?.action?.onPress());
+    expect(useBookmarkStore.getState().bookmarks).toEqual([greenHere]);
+    expect(useToastStore.getState().toast?.message).toBe(
+      t("quran.bookmark.back", { surah: localizedSurahName(2), ayah: "255" })
+    );
+  });
+
+  it("holds a Latin ribbon name apart in the Arabic toast", async () => {
+    await act(() => i18n.changeLanguage(AppLocale.AR));
+    const ar = i18n.getFixedT(AppLocale.AR);
+    useBookmarkStore.setState({
+      bookmarks: [{ surah: 2, ayah: 255, page: DB_PAGE, color: BookmarkColor.PINE, createdAt: 2 }],
+      labels: { [BookmarkColor.PINE]: "Read 2" },
+    });
+    await renderInReader({ surah: 2, ayah: 255, word: null });
+    await settle();
+    await userEvent.press(screen.getByRole("button", { name: ar("quran.ayahSheet.bookmark") }));
+    await userEvent.press(
+      screen.getByRole("button", {
+        name: ar("quran.bookmark.color.garnet"),
+        value: { text: ar("quran.bookmark.freeRibbon") },
+      })
+    );
+    await closed();
+    expect(useToastStore.getState().toast?.message).toBe(
+      ar("quran.bookmark.placedOver", {
+        surah: localizedSurahName(2),
+        ayah: formatNumberToLocale("255"),
+        previous: isolateName("Read 2"),
+      })
+    );
+  });
+
+  it("leaves a newer ribbon alone when an older pick is undone, and says so", async () => {
+    const redAtKahf = { surah: 18, ayah: 10, page: 294, color: BookmarkColor.GARNET, createdAt: 1 };
+    useBookmarkStore.setState({ bookmarks: [redAtKahf] });
+    await renderInReader({ surah: 2, ayah: 255, word: null });
+    await settle();
+    await userEvent.press(screen.getByRole("button", { name: t("quran.ayahSheet.bookmark") }));
+    await userEvent.press(
+      screen.getByRole("button", {
+        name: t("quran.bookmark.ribbonElsewhere", {
+          name: isolateName(t("quran.bookmark.color.garnet")),
+          surah: localizedSurahName(18),
+          ayah: "10",
+        }),
+      })
+    );
+    await closed();
+    const undo = useToastStore.getState().toast?.action;
+    // A later change takes the red ribbon on to another ayah.
+    await act(async () => {
+      useBookmarkStore.getState().setBookmark(3, 7, 50, BookmarkColor.GARNET);
+    });
+    const later = useBookmarkStore.getState().bookmarks;
+    await act(async () => undo?.onPress());
+    expect(useBookmarkStore.getState().bookmarks).toEqual(later);
+    expect(useToastStore.getState().toast?.message).toBe(t("quran.bookmark.undoStale"));
+  });
+
+  it("takes this ayah's ribbon off in one press, with Undo", async () => {
+    const redHere = {
+      surah: 2,
+      ayah: 255,
+      page: DB_PAGE,
+      color: BookmarkColor.GARNET,
+      createdAt: 1,
+    };
+    useBookmarkStore.setState({ bookmarks: [redHere] });
+    const { onClose } = await renderInReader({ surah: 2, ayah: 255, word: null });
+    await settle();
+    await userEvent.press(screen.getByRole("button", { name: t("quran.ayahSheet.bookmark") }));
+    await userEvent.press(
+      screen.getByRole("button", {
+        name: t("quran.bookmark.ribbonHere", {
+          name: isolateName(t("quran.bookmark.color.garnet")),
+        }),
+      })
+    );
+    await closed();
+    expect(useBookmarkStore.getState().bookmarks).toEqual([]);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    const toast = useToastStore.getState().toast;
+    expect(toast?.message).toBe(
+      t("quran.bookmark.removed", { surah: localizedSurahName(2), ayah: "255" })
+    );
+    await act(async () => toast?.action?.onPress());
+    expect(useBookmarkStore.getState().bookmarks).toEqual([redHere]);
+    expect(useToastStore.getState().toast?.message).toBe(
+      t("quran.bookmark.back", { surah: localizedSurahName(2), ayah: "255" })
+    );
   });
 
   it("opens similar verses inside the sheet and goes to the engine page", async () => {

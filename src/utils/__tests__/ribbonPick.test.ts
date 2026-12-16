@@ -20,9 +20,9 @@ describe("ribbonPick", () => {
     expect(ribbonPick(marks, BookmarkColor.GARNET, HERE)).toBe(RIBBON_PICK.REMOVE);
   });
 
-  it("asks before moving a ribbon another ayah holds", () => {
+  it("moves a ribbon another ayah holds", () => {
     const marks = [mark(1, 1, BookmarkColor.GARNET)];
-    expect(ribbonPick(marks, BookmarkColor.GARNET, HERE)).toBe(RIBBON_PICK.ASK_MOVE);
+    expect(ribbonPick(marks, BookmarkColor.GARNET, HERE)).toBe(RIBBON_PICK.MOVE);
   });
 
   it("reads only the picked colour's ribbon", () => {
@@ -32,6 +32,6 @@ describe("ribbonPick", () => {
 
   it("does not take the same ayah number in another surah for this one", () => {
     const marks = [mark(3, 255, BookmarkColor.GARNET)];
-    expect(ribbonPick(marks, BookmarkColor.GARNET, HERE)).toBe(RIBBON_PICK.ASK_MOVE);
+    expect(ribbonPick(marks, BookmarkColor.GARNET, HERE)).toBe(RIBBON_PICK.MOVE);
   });
 });

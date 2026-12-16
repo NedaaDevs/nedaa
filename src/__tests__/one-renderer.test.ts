@@ -524,18 +524,24 @@ const ONE_RENDERER: readonly Rule[] = [
       },
     ],
   },
-  // Both ayah sheets set, take off and move a ribbon with one panel.
+  // Both ayah sheets set, take off and move a ribbon through one handler.
   {
     concept: "the bookmark ribbons an ayah sheet offers",
-    shows: /"quran\.bookmark\.moveConfirm"|<BookmarkPanel\b/,
+    shows: /"quran\.bookmark\.moveConfirm"|<BookmarkPanel\b|<BookmarkRibbons\b/,
     within: /\.tsx$/,
-    drawsWith: /<BookmarkPanel\b/,
-    home: "components/quran/sheets/BookmarkPanel.tsx",
+    drawsWith: /<BookmarkRibbons\b/,
+    home: "components/quran/engine/sheet/BookmarkRibbons.tsx",
     never: /"quran\.bookmark\.moveConfirm"/,
-    fails: {
-      path: "components/quran/engine/Fixture.tsx",
-      text: 'const ask = t("quran.bookmark.moveConfirm", { surah, ayah });',
-    },
+    fails: [
+      {
+        path: "components/quran/engine/Fixture.tsx",
+        text: 'const ask = t("quran.bookmark.moveConfirm", { surah, ayah });',
+      },
+      {
+        path: "components/quran/sheets/Fixture.tsx",
+        text: "<BookmarkPanel ink={ink} bookmarks={marks} target={target} onPick={pick} />",
+      },
+    ],
   },
   // Both ayah sheets offer a highlight colour as one chip.
   {
