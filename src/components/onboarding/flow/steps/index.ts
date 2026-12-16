@@ -2,7 +2,7 @@ import type { ComponentType } from "react";
 
 import { FajrAlarmStep, FridayAlarmStep } from "@/components/onboarding/flow/steps/AlarmStep";
 import { AppearanceStep } from "@/components/onboarding/flow/steps/AppearanceStep";
-import { CalculationStep } from "@/components/onboarding/flow/steps/CalculationStep";
+import { CalculationStep, TimesStep } from "@/components/onboarding/flow/steps/CalculationStep";
 import { CompleteStep } from "@/components/onboarding/flow/steps/CompleteStep";
 import { FetchStep } from "@/components/onboarding/flow/steps/FetchStep";
 import { LanguageStep } from "@/components/onboarding/flow/steps/LanguageStep";
@@ -37,7 +37,7 @@ export const STEP_COMPONENT: Record<OnboardingStepId, ComponentType<StepProps>> 
   [S.UPGRADE_WELCOME]: UpgradeWelcomeStep,
   [S.UPGRADE_COMPLETE]: CompleteStep,
   [S.CITY]: CityStep,
-  [S.TIMES]: UnbuiltStep,
+  [S.TIMES]: TimesStep,
   [S.ALERTS]: UnbuiltStep,
   [S.ALARMS]: UnbuiltStep,
   [S.WHATS_NEW]: UnbuiltStep,

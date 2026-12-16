@@ -108,6 +108,8 @@ it("offers to apply a drafted method, then applies and continues", async () => {
   await renderWithTheme(<CalculationStep {...props} />);
   await chooseMwl();
   expect(lastPrimary(props.setPrimary)?.label).toBe(t("onboarding.calculation.apply"));
+  // Today's step only drafts a pick; Apply saves it.
+  expect(useProviderSettingsStore.getState().allSettings[ALADHAN.id]?.method).toBe(MAKKAH.id);
 
   await act(async () => lastPrimary(props.setPrimary)?.onPress());
 

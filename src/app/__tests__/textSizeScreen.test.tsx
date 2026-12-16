@@ -160,6 +160,7 @@ describe("Text size", () => {
     // Only the next prayer's card, so the screen stays short.
     expect(shown().queryByText(t(prayerNameKey(PRAYER_ID.FAJR, false)), hidden)).toBeNull();
     // Today's place and cards are buttons; here nothing inside is reachable.
+    expect(shown().queryByHintText(t("a11y.today.prayerCardHint"), hidden)).toBeNull();
     expect(
       screen.queryByRole("button", { name: t("a11y.location.currentCity", { city: CITY }) })
     ).toBeNull();

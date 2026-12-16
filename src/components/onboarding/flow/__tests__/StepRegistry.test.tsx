@@ -103,6 +103,8 @@ jest.mock("@/services/cities-db", () => ({
 
 const t = i18n.t.bind(i18n);
 const PROGRESS = "2 of 7";
+/** The place a title that names one is read with. */
+const CITY = { city: "Riyadh" };
 /** Each step's own title; a Record, so a step left out fails the build. */
 const TITLE_KEY: Record<OnboardingStepId, string> = {
   [S.WELCOME]: "onboarding.welcome.title",
@@ -149,8 +151,8 @@ const renderStep = async (id: OnboardingStepId) => {
 /** The heading view is the header that speaks the title with the count. */
 const expectHeading = (props: StepProps, titleKey: string) => {
   const name = props.progress
-    ? t("a11y.join", { first: t(titleKey), second: props.progress })
-    : t(titleKey);
+    ? t("a11y.join", { first: t(titleKey, CITY), second: props.progress })
+    : t(titleKey, CITY);
   expect(screen.getByRole("header", { name })).toBeOnTheScreen();
   // The flow focuses this view, so it is the header itself, not a wrapper.
   const view = props.headingRef.current as unknown as { props: ViewProps } | null;
@@ -176,6 +178,7 @@ beforeEach(async () => {
   useAlarmSettingsStore.setState(useAlarmSettingsStore.getInitialState());
   useLocationStore.setState({
     locationMode: LocationMode.MANUAL,
+    localizedLocation: { ...CITY, country: "Saudi Arabia" },
     initializeLocation: () => Promise.resolve(),
   });
   usePrayerTimesStore.setState({

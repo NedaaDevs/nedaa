@@ -18,10 +18,12 @@ type Props = {
   onClose: () => void;
   /** Where reader focus returns once the sheet is down. */
   opener: RefObject<HostInstance | null>;
+  /** The line under the slider, where the moon-sighting line does not fit. */
+  help?: string;
 };
 
-/** The Hijri date adjustment over the calendar; a release saves it. */
-export const HijriAdjustmentSheet = ({ isOpen, onClose, opener }: Props) => {
+/** The Hijri date adjustment in a sheet; a release saves it. */
+export const HijriAdjustmentSheet = ({ isOpen, onClose, opener, help }: Props) => {
   const { t } = useTranslation();
   return (
     <Actionsheet isOpen={isOpen} onClose={onClose} finalFocusRef={opener} fitContent>
@@ -35,7 +37,7 @@ export const HijriAdjustmentSheet = ({ isOpen, onClose, opener }: Props) => {
             </ActionsheetTitle>
             <ActionsheetCloseButton onPress={onClose} />
           </HStack>
-          <HijriAdjustment />
+          <HijriAdjustment help={help} />
         </VStack>
       </ActionsheetContent>
     </Actionsheet>

@@ -98,6 +98,25 @@ describe("PrayerGrid", () => {
   });
   afterEach(() => jest.useRealTimers());
 
+  it("draws cards to read, with nothing to open, when no press is taken", async () => {
+    jest.useFakeTimers({ now: new Date("2026-09-23T14:02:00.000Z") });
+    usePrayerTimesStore.setState({ todayTimings: day("2026-09-23") });
+    await renderWithTheme(<PrayerGrid />);
+
+    expect(screen.queryAllByRole("button")).toEqual([]);
+    const card = screen.getByTestId(prayerCardId(PRAYER_ID.ASR));
+    expect(card.props.accessibilityLabel).toBe(label("2026-09-23", PRAYER_ID.ASR, true));
+    expect(card.props.accessible).toBe(true);
+    expect(card.props.accessibilityHint).toBeUndefined();
+    expect(card.props.accessibilityRole).toBeUndefined();
+    expect(card.props.accessibilityState?.selected).toBeUndefined();
+    expect(card.props.onPress).toBeUndefined();
+  });
+
+  // Checked by the type checker: a ring with no press has no state to read.
+  // @ts-expect-error a chosen card needs a press
+  void (<PrayerGrid selected={PRAYER_ID.ASR} />);
+
   // Five equal cells in the day's order; the next one says so.
   it("lists the five prayers in the day's order, naming the next", async () => {
     const { rendered } = renderAt("2026-09-23", "14:02");
