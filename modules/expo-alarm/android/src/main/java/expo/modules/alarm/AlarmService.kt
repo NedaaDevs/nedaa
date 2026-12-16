@@ -30,12 +30,10 @@ class AlarmService : Service() {
         var ringingAlarmId: String? = null
             private set
 
-        // The latest start this process asked for, until it rings.
-        @Volatile
-        private var requestedAt: RingStart.Clocks? = null
+        private val ringRequests = RingRequests()
 
         fun start(context: Context, alarmId: String, alarmType: String, title: String, soundName: String) {
-            requestedAt = RingStart.now()
+            ringRequests.mark(alarmId, RingStart.now())
             val intent = Intent(context, AlarmService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_ALARM_ID, alarmId)
@@ -153,8 +151,7 @@ class AlarmService : Service() {
 
     // Runs once the sound and the overlay are up; a failure here never stops the ring.
     private fun logRingStart(alarmId: String) {
-        val timing = RingStart.describe(requestedAt, RingStart.now())
-        requestedAt = null
+        val timing = RingStart.describe(ringRequests.take(alarmId), RingStart.now())
         val power = try {
             PowerState.describe(this)
         } catch (e: RuntimeException) {
