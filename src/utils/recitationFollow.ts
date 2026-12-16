@@ -1,10 +1,10 @@
-import { LAYER, type Highlight as EngineHighlight } from "@quran.ws/qvp-react-native";
+import type { Highlight as EngineHighlight } from "@quran.ws/qvp-react-native";
 
-import { ENGINE_BAND, ENGINE_HIGHLIGHT_MODE, RECITATION_GLIDE_MS } from "@/constants/QuranEngine";
+import { ENGINE_BAND, RECITATION_GLIDE_MS } from "@/constants/QuranEngine";
 import type { AyahRef, PageIndex } from "@/utils/mushafAddress";
 import { pagesOfSpread, spreadOf } from "@/utils/readerSpread";
 import { ayahKey } from "@/utils/quranVerse";
-import { toEngineColour } from "@/utils/engineColour";
+import { recitationStyle, type RecitedWordMark } from "@/utils/recitedWordStyle";
 
 /** The recited word: its ayah and its 1-based number in that ayah. */
 export type RecitedWord = { ayah: AyahRef; index: number };
@@ -36,8 +36,10 @@ type BandInputs = {
   word?: RecitedWord | null;
   // The page's words, once the engine has read them.
   lastWords?: PageLastWords | null;
-  // True for a word under a bar: it gets no band, so its place stays hidden.
+  // True for a word under a bar: it gets no mark, so its place stays hidden.
   isWordHidden?: (word: RecitedWord) => boolean;
+  // How a word is marked; the ayah keeps its band.
+  wordMark?: RecitedWordMark;
 };
 
 /** Whether the page prints any of the ayah. */
@@ -70,13 +72,9 @@ export const recitationBand = ({
   word,
   lastWords,
   isWordHidden,
+  wordMark,
 }: BandInputs): EngineHighlight | null => {
-  const style = (ms: number) => ({
-    mode: ENGINE_HIGHLIGHT_MODE.BAND,
-    band: toEngineColour(colour),
-    layer: LAYER.HIGHLIGHT,
-    ms,
-  });
+  const style = (ms: number, mark?: RecitedWordMark) => recitationStyle({ wash: colour, ms, mark });
   const onWord = word && lastWords ? wordTarget(word, page, index, lastWords) : undefined;
   if (onWord === null) return null;
   if (word && onWord !== undefined) {
@@ -84,7 +82,7 @@ export const recitationBand = ({
     const target = engineWordKey(word.ayah, onWord);
     // The iOS view caches drawn ink by band ids, not places, so a band moved
     // under one id is not drawn again: each word gets a band of its own.
-    return { id: `${ENGINE_BAND.RECITATION}:${target}`, target, style: style(0) };
+    return { id: `${ENGINE_BAND.RECITATION}:${target}`, target, style: style(0, wordMark) };
   }
   if (!playing || index.pageOf(playing.surah, playing.ayah) !== page) return null;
   return {

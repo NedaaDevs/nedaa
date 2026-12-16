@@ -200,6 +200,14 @@ export const RecitationFollowLevel = {
 export type RecitationFollowLevel =
   (typeof RecitationFollowLevel)[keyof typeof RecitationFollowLevel];
 
+// How a recited word is marked: a band behind it, or its own letters coloured.
+export const RecitedWordLook = {
+  BAND: "band",
+  COLOURED: "coloured",
+} as const;
+// eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)
+export type RecitedWordLook = (typeof RecitedWordLook)[keyof typeof RecitedWordLook];
+
 /** How the reader came to a page: by its own turn, or by any other write. */
 export const PAGE_ARRIVAL = { TURN: "turn", JUMP: "jump" } as const;
 export type PageArrival = (typeof PAGE_ARRIVAL)[keyof typeof PAGE_ARRIVAL];

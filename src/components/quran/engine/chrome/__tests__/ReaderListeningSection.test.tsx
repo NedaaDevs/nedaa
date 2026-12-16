@@ -1,15 +1,24 @@
-import { act, screen, userEvent } from "@testing-library/react-native";
+import { act, renderHook, screen, userEvent } from "@testing-library/react-native";
 
 import {
   ReaderListeningSection,
   type ReaderListening,
 } from "@/components/quran/engine/chrome/ReaderListeningSection";
 import { AppLocale } from "@/enums/app";
-import { ReaderSurahDownload, RecitationFollowLevel, RecitedPlace } from "@/enums/quranReader";
+import {
+  ReaderSurahDownload,
+  RecitationFollowLevel,
+  RecitedPlace,
+  RecitedWordLook,
+} from "@/enums/quranReader";
 import i18n from "@/localization/i18n";
+import { useTajweedColours } from "@/hooks/useTajweedColours";
+import { EngineData } from "@/services/quran-engine/engineData";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { useQuranReaderStore } from "@/stores/quranReader";
+import { holdBandUnderInk } from "@/stores/recitedWordBand";
 import { playState } from "@/test-helpers/quranRecitation";
+import { controlProblems } from "@/test-helpers/controls";
 import { renderWithTheme } from "@/test-helpers/theme";
 import type { AudioHostPage, AudioSheetHost } from "@/types/audioPlayer";
 import { QURAN_QUEUE_KIND } from "@/types/quran-audio";
@@ -86,7 +95,10 @@ beforeEach(() => {
   mockRepeat.can = true;
   mockRepeat.starts = true;
   mockDownload = { state: null, download: jest.fn() };
-  useQuranReaderStore.setState({ followLevel: RecitationFollowLevel.VERSE });
+  useQuranReaderStore.setState({
+    followLevel: RecitationFollowLevel.VERSE,
+    recitedWordLook: RecitedWordLook.BAND,
+  });
   useQuranAudioStore.getState().resetPlayback();
   useQuranAudioStore.setState({ readerRecitationId: "minshawi-murattal" });
 });
@@ -281,5 +293,104 @@ describe("Repeat from the player", () => {
     await renderWithTheme(<ReaderListeningSection />);
     await settle();
     expect(screen.queryByRole("button", repeatRow)).toBeNull();
+  });
+});
+
+describe("the recited word's look", () => {
+  const shaded = () => ({ name: i18n.t("quran.listen.wordLook.band") });
+  const coloured = () => ({ name: i18n.t("quran.listen.wordLook.coloured") });
+  // The playing recitation has word timings.
+  const timed = () =>
+    useQuranAudioStore.setState({
+      queue: {
+        kind: QURAN_QUEUE_KIND.AYAH,
+        surah: 2,
+        fromAyah: 1,
+        toAyah: 1,
+        recitationId: mockRecitation.TIMED,
+      },
+    });
+
+  it("offers a band or a coloured word under word-by-word follow, and keeps the pick", async () => {
+    timed();
+    useQuranReaderStore.setState({ followLevel: RecitationFollowLevel.WORD });
+    await renderWithTheme(<ReaderListeningSection />);
+    const colouredRadio = await screen.findByRole("radio", coloured());
+    expect(screen.getByRole("radio", shaded())).toBeSelected();
+    expect(colouredRadio).not.toBeSelected();
+    expect(screen.getByText(i18n.t("quran.listen.wordLook.title"))).toBeOnTheScreen();
+
+    await userEvent.press(colouredRadio);
+    expect(useQuranReaderStore.getState().recitedWordLook).toBe(RecitedWordLook.COLOURED);
+    expect(screen.getByRole("radio", coloured())).toBeSelected();
+    expect(controlProblems()).toEqual([]);
+  });
+
+  it("has no word look while the whole verse is followed or the reciter has no word timings", async () => {
+    timed();
+    const view = await renderWithTheme(<ReaderListeningSection />);
+    await screen.findByRole("radio", word);
+    expect(screen.queryByRole("radio", coloured())).toBeNull();
+
+    useQuranReaderStore.setState({ followLevel: RecitationFollowLevel.WORD });
+    useQuranAudioStore.setState({
+      queue: {
+        kind: QURAN_QUEUE_KIND.AYAH,
+        surah: 2,
+        fromAyah: 1,
+        toAyah: 1,
+        recitationId: mockRecitation.VERSES,
+      },
+    });
+    await view.rerender(<ReaderListeningSection />);
+    await act(async () => {});
+    expect(screen.queryByRole("radio", coloured())).toBeNull();
+  });
+
+  it("says a coloured word keeps a band only while a page draws it so", async () => {
+    timed();
+    useQuranReaderStore.setState({
+      followLevel: RecitationFollowLevel.WORD,
+      recitedWordLook: RecitedWordLook.COLOURED,
+      tajweedColours: true,
+    });
+    const available = jest.spyOn(EngineData, "hasTajweed").mockReturnValue(true);
+    let release = () => {};
+    try {
+      const setting = await renderHook(() => useTajweedColours());
+      expect(setting.result.current.on).toBe(true);
+      const note = i18n.t("quran.listen.wordLook.tajweedNote");
+      await renderWithTheme(<ReaderListeningSection />);
+      await screen.findByRole("radio", coloured());
+      // Tajweed is on, but no page has drawn its colours yet.
+      expect(screen.queryByText(note)).toBeNull();
+
+      release = await act(async () => holdBandUnderInk());
+      expect(screen.getByText(note)).toBeOnTheScreen();
+      await userEvent.press(screen.getByRole("radio", shaded()));
+      expect(screen.queryByText(note)).toBeNull();
+      await userEvent.press(screen.getByRole("radio", coloured()));
+      expect(screen.getByText(note)).toBeOnTheScreen();
+
+      await act(async () => release());
+      expect(screen.queryByText(note)).toBeNull();
+    } finally {
+      release();
+      available.mockRestore();
+    }
+  });
+
+  it("names the look in Arabic for an Arabic reader", async () => {
+    timed();
+    useQuranReaderStore.setState({ followLevel: RecitationFollowLevel.WORD });
+    await act(() => i18n.changeLanguage(AppLocale.AR));
+    try {
+      await renderWithTheme(<ReaderListeningSection />);
+      expect(await screen.findByRole("radio", { name: "ملوّنة" })).not.toBeSelected();
+      expect(screen.getByRole("radio", { name: "مظلّلة" })).toBeSelected();
+      expect(screen.getByText("الكلمة التي تُتلى")).toBeOnTheScreen();
+    } finally {
+      await act(() => i18n.changeLanguage(AppLocale.EN));
+    }
   });
 });

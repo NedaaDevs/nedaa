@@ -34,6 +34,7 @@ import { useEngineTajweed } from "@/components/quran/engine/useEngineTajweed";
 import { pageBookmarksLabel, usePageBookmarks } from "@/components/quran/engine/usePageBookmarks";
 import { pageTapId, usePageBodyTap } from "@/components/quran/engine/usePageTap";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
+import { ENGINE_HIGHLIGHT_MODE } from "@/constants/QuranEngine";
 import type { MushafVersion, QuranThemeType } from "@/enums/quran";
 import type { EngineScheme, PageSide, PageTone } from "@/enums/quranReader";
 import { useRecitation } from "@/hooks/useRecitation";
@@ -41,6 +42,8 @@ import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useScreenReader } from "@/hooks/useScreenReader";
 import { useQuranStore } from "@/stores/quran";
 import { getEnginePageIndex, surahForPage } from "@/services/quran-engine/engineAtlas";
+import { useQuranReaderStore } from "@/stores/quranReader";
+import { holdBandUnderInk } from "@/stores/recitedWordBand";
 import { type EngineFill, type EnginePageBox } from "@/utils/enginePageBox";
 import { measureInWindow } from "@/utils/measureInWindow";
 import { AppLogger } from "@/utils/appLogger";
@@ -53,6 +56,7 @@ import { wordHidden } from "@/utils/hideAyahs";
 import { juzForPage } from "@/utils/juz";
 import type { AyahRef } from "@/utils/mushafAddress";
 import { recitationBand, type RecitedWord } from "@/utils/recitationFollow";
+import { recitedInkFor } from "@/utils/recitedWordStyle";
 import { localizedSurahName } from "@/utils/surahName";
 import { PAGE_A11Y_PART, pageA11yId, pageA11yOrder } from "@/utils/pageA11yOrder";
 
@@ -259,6 +263,7 @@ const EnginePage = ({
   const still = useReducedMotion();
   const index = getEnginePageIndex();
   const wash = QURAN_THEME_COLORS[quranTheme].highlightColor;
+  const wordLook = useQuranReaderStore((s) => s.recitedWordLook);
   const lastWords = usePageLastWords({ page, viewRef, loadedPage, wanted: recitedWord != null });
   // An ayah still under bars gets no verse band around them.
   const unhidden = (ayah: AyahRef | null) => (ayah && !hide.ayahHidden(ayah) ? ayah : null);
@@ -274,12 +279,20 @@ const EnginePage = ({
       word: recitedWord,
       lastWords,
       isWordHidden: ({ ayah, index }) => wordHidden(hide.state, { ...ayah, word: index }),
+      wordMark: {
+        look: wordLook,
+        ink: recitedInkFor({ tone, scheme }),
+        tajweed: tajweed.drawn,
+      },
     });
   // The ayah a jump landed on, marked while the reader keeps it.
   const landed = unhidden(useQuranStore((s) => s.flashAyah));
   const landing = index && landingBand({ landed, page, index, colour: wash, still });
   // The recitation's band sits under the pressed ayah's.
   const bands = [...ayahPress.bands, landing, recited].filter((b) => b != null);
+  // The player sheet's note on a coloured word reads what the page draws.
+  const bandUnderInk = recited?.style?.mode === ENGINE_HIGHLIGHT_MODE.BOTH;
+  useEffect(() => (bandUnderInk ? holdBandUnderInk() : undefined), [bandUnderInk]);
 
   useEffect(() => {
     const api = viewRef.current;

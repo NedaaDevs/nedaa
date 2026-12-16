@@ -10,14 +10,24 @@ import {
 } from "@/components/quran/engine/hide/pageInk";
 import { HideAyahsContext, type HideAyahs } from "@/components/quran/engine/hide/useHideAyahs";
 import { pageTapId } from "@/components/quran/engine/usePageTap";
-import { ENGINE_BAND } from "@/constants/QuranEngine";
+import { ENGINE_BAND, ENGINE_HIGHLIGHT_MODE, RECITED_WORD_INK } from "@/constants/QuranEngine";
 import { MushafVersion } from "@/enums/quran";
-import { EngineScheme, HIDE_MASK_MODE, PAGE_INK, PageSide, PageTone } from "@/enums/quranReader";
+import {
+  EnginePaper,
+  EngineScheme,
+  HIDE_MASK_MODE,
+  PAGE_INK,
+  PageSide,
+  PageTone,
+  RecitedWordLook,
+} from "@/enums/quranReader";
 import { fireTouchDown, tapPagePart, TOUCH_AT, touchTap } from "@/test-helpers/pageTap";
 import { longPressPage } from "@/test-helpers/ayahPress";
 import { DECORATION, engineHit, qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { useQuranStore } from "@/stores/quran";
+import { useQuranReaderStore } from "@/stores/quranReader";
+import { toEngineColour } from "@/utils/engineColour";
 import { readerDress } from "@/utils/engineDress";
 import { engineThemeFor } from "@/utils/engineTheme";
 import { hiddenWordColor, type HideState } from "@/utils/hideAyahs";
@@ -402,6 +412,8 @@ describe("EnginePage following a recitation while hiding", () => {
 
   beforeEach(() => {
     qvpApi.words.mockResolvedValue(RECITED_WORDS);
+    // The store's own start, so the default test reads the default.
+    useQuranReaderStore.setState(useQuranReaderStore.getInitialState());
   });
 
   it("marks a recited word that shows", async () => {
@@ -434,10 +446,33 @@ describe("EnginePage following a recitation while hiding", () => {
     expect(recitation()).toBeUndefined();
   });
 
-  it("marks no recited word under a bar, and the bar stays", async () => {
-    await renderPage(hidingFrom(2), jest.fn(), undefined, null, true, undefined, recitedAt(2));
-    await waitFor(() => expect(mask()).toMatchObject({ from: 1, mode: HIDE_MASK_MODE }));
-    expect(recitation()).toBeUndefined();
+  it.each(Object.values(RecitedWordLook))(
+    "marks no recited word under a bar, and the bar stays, for %s",
+    async (look) => {
+      useQuranReaderStore.setState({ recitedWordLook: look });
+      await renderPage(hidingFrom(2), jest.fn(), undefined, null, true, undefined, recitedAt(2));
+      await waitFor(() => expect(mask()).toMatchObject({ from: 1, mode: HIDE_MASK_MODE }));
+      expect(recitation()).toBeUndefined();
+    }
+  );
+
+  it("colours a recited word that shows in the paper's ink when the reader picks it", async () => {
+    useQuranReaderStore.setState({ recitedWordLook: RecitedWordLook.COLOURED });
+    await renderPage(hidingFrom(2), jest.fn(), undefined, null, true, undefined, recitedAt(1));
+    await waitFor(() => expect(recitation()?.target).toBe("3:1:1"));
+    expect(recitation()).toMatchObject({
+      style: {
+        mode: ENGINE_HIGHLIGHT_MODE.INK,
+        ink: toEngineColour(RECITED_WORD_INK[EnginePaper.NEDAA]),
+      },
+    });
+  });
+
+  it("marks a recited word with today's band by default", async () => {
+    await renderPage(hidingFrom(2), jest.fn(), undefined, null, true, undefined, recitedAt(1));
+    await waitFor(() => expect(recitation()?.target).toBe("3:1:1"));
+    expect(recitation()).toMatchObject({ style: { mode: ENGINE_HIGHLIGHT_MODE.BAND } });
+    expect(recitation()).not.toHaveProperty("style.ink");
   });
 });
 

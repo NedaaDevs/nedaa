@@ -1,6 +1,11 @@
 import { QURAN_READER_STORE_KEY, QURAN_STORE_KEY } from "@/constants/DB";
 import { AutoScrollSpeed } from "@/enums/quran";
-import { EnginePageSize, ReaderView, RecitationFollowLevel } from "@/enums/quranReader";
+import {
+  EnginePageSize,
+  ReaderView,
+  RecitationFollowLevel,
+  RecitedWordLook,
+} from "@/enums/quranReader";
 import { useQuranReaderStore as store } from "@/stores/quranReader";
 import { memoryKv, resetMemoryKv } from "@/test-helpers/memoryKvStore";
 
@@ -22,6 +27,7 @@ beforeEach(() => {
     view: null,
     pageTone: null,
     followLevel: RecitationFollowLevel.VERSE,
+    recitedWordLook: RecitedWordLook.BAND,
   });
   resetMemoryKv();
 });
@@ -224,6 +230,49 @@ describe("quran-reader store", () => {
     );
     await store.persist.rehydrate();
     expect(store.getState().pageSize).toBeNull();
+  });
+
+  it("marks the recited word with a band until the reader picks a coloured word, and keeps it", () => {
+    expect(store.getInitialState().recitedWordLook).toBe(RecitedWordLook.BAND);
+
+    store.getState().setRecitedWordLook(RecitedWordLook.COLOURED);
+    expect(JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY) ?? "null")).toMatchObject({
+      state: { recitedWordLook: RecitedWordLook.COLOURED },
+      version: 3,
+    });
+  });
+
+  // A fresh store, as on an app launch after the update, reading a saved record.
+  const launchWith = async (state: object) => {
+    let read: ReturnType<typeof store.getState> | null = null;
+    await jest.isolateModulesAsync(async () => {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const kv: typeof import("expo-sqlite/kv-store") = require("expo-sqlite/kv-store");
+      kv.default.setItemSync(QURAN_READER_STORE_KEY, JSON.stringify({ state, version: 3 }));
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const fresh: typeof import("@/stores/quranReader") = require("@/stores/quranReader");
+      await new Promise(process.nextTick);
+      expect(fresh.useQuranReaderStore.persist.hasHydrated()).toBe(true);
+      read = fresh.useQuranReaderStore.getState();
+    });
+    return read;
+  };
+
+  it("keeps the band for a reader whose settings were saved before the choice", async () => {
+    const saved = { engineEnabled: true, followLevel: RecitationFollowLevel.WORD };
+    expect(await launchWith(saved)).toMatchObject({
+      ...saved,
+      recitedWordLook: RecitedWordLook.BAND,
+    });
+  });
+
+  it("reads a saved word look back, and one it does not offer as the band", async () => {
+    expect(await launchWith({ recitedWordLook: RecitedWordLook.COLOURED })).toMatchObject({
+      recitedWordLook: RecitedWordLook.COLOURED,
+    });
+    expect(await launchWith({ recitedWordLook: "glow" })).toMatchObject({
+      recitedWordLook: RecitedWordLook.BAND,
+    });
   });
 
   // A pace this build does not offer, as a later version may save.

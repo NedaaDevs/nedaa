@@ -1,14 +1,17 @@
-import { act, screen, waitFor } from "@testing-library/react-native";
+import { act, renderHook, screen, waitFor } from "@testing-library/react-native";
 
 import EnginePage from "@/components/quran/engine/EnginePage";
+import { ENGINE_BAND, ENGINE_HIGHLIGHT_MODE } from "@/constants/QuranEngine";
 import { TAJWEED_BODY_PART, TAJWEED_FAMILY, type TajweedEntry } from "@/constants/tajweedFamilies";
 import { MushafVersion } from "@/enums/quran";
-import { EngineScheme, PageTone } from "@/enums/quranReader";
+import { EngineScheme, PageTone, RecitedWordLook } from "@/enums/quranReader";
 import { useQuranReaderStore } from "@/stores/quranReader";
+import { useBandUnderInk } from "@/stores/recitedWordBand";
 import { qvpApi, resetQvpApi } from "@/test-helpers/qvpMock";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { tajweedPaletteFor } from "@/utils/engineTajweed";
 import { engineThemeFor, type EngineLook } from "@/utils/engineTheme";
+import type { RecitedWord } from "@/utils/recitationFollow";
 
 jest.mock("@quran.ws/qvp-react-native", () => jest.requireActual("@/test-helpers/qvpMock"));
 jest.mock("@/services/quran-engine/engineAtlas", () =>
@@ -49,7 +52,7 @@ jest.mock("@/services/quran-engine/engineData", () => ({
 
 const look: EngineLook = { tone: PageTone.NEDAA, scheme: EngineScheme.LIGHT };
 
-const page = (at: EngineLook = look) => (
+const page = (at: EngineLook = look, recitedWord: RecitedWord | null = null) => (
   <EnginePage
     page={50}
     pageUri="file:///doc/quran/engine/v0.7.0/050.qvp"
@@ -62,6 +65,7 @@ const page = (at: EngineLook = look) => (
     box={{ w: 430, h: 766 }}
     fill={{ fillHeight: true }}
     side="single"
+    recitedWord={recitedWord}
   />
 );
 
@@ -167,5 +171,54 @@ describe("EnginePage tajweed", () => {
     await act(() => mockListeners.forEach((listener) => listener()));
 
     expect(pageView().props.lettersUri).toBe(next);
+  });
+});
+
+describe("EnginePage marking a coloured recited word over tajweed", () => {
+  // The fixture's page 50 opens on 3:1; its letter layer is this test's own.
+  const RECITED_LETTERS = "file:///doc/quran/engine/v0.7.0/050.recited.qvl";
+  const recited: RecitedWord = { ayah: { surah: 3, ayah: 1 }, index: 1 };
+  const recitation = () =>
+    (pageView().props.highlights as { id: string; style?: { mode?: string } }[]).find((h) =>
+      h.id.startsWith(ENGINE_BAND.RECITATION)
+    );
+
+  beforeEach(() => {
+    mockData.letters = RECITED_LETTERS;
+    mockData.entries = [["3:1:1", 0, TAJWEED_BODY_PART, TAJWEED_FAMILY.GREEN]];
+    qvpApi.words.mockResolvedValue([
+      { index: 0, wordKey: "3:1:1", ayahKey: "3:1", word: 1 },
+      { index: 1, wordKey: "3:1:2", ayahKey: "3:1", word: 2 },
+    ]);
+    useQuranReaderStore.setState({
+      tajweedColours: true,
+      recitedWordLook: RecitedWordLook.COLOURED,
+    });
+  });
+
+  afterEach(() => {
+    mockData.entries = ENTRIES;
+  });
+
+  it("tells the player sheet while the band is kept under the word's ink", async () => {
+    const shaded = await renderHook(() => useBandUnderInk());
+    const view = await renderWithTheme(page(look, recited));
+
+    await waitFor(() => expect(recitation()?.style?.mode).toBe(ENGINE_HIGHLIGHT_MODE.BOTH));
+    expect(shaded.result.current).toBe(true);
+
+    await view.unmount();
+    expect(shaded.result.current).toBe(false);
+  });
+
+  it("tells it nothing when the engine refuses the letter layer", async () => {
+    qvpApi.hasLetters.mockResolvedValue(false);
+    qvpApi.attachLetters.mockResolvedValue(false);
+    const shaded = await renderHook(() => useBandUnderInk());
+    await renderWithTheme(page(look, recited));
+
+    await waitFor(() => expect(qvpApi.attachLetters).toHaveBeenCalledWith(RECITED_LETTERS));
+    await waitFor(() => expect(recitation()?.style?.mode).toBe(ENGINE_HIGHLIGHT_MODE.INK));
+    expect(shaded.result.current).toBe(false);
   });
 });

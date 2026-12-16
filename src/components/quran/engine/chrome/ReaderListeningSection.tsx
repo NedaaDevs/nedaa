@@ -6,7 +6,12 @@ import { useWordTimedRecitation } from "@/components/quran/engine/useWordTimedRe
 import { ChoiceSetting } from "@/components/settings/ChoiceSetting";
 import { SegmentedChoice } from "@/components/ui/segmented-choice";
 import { VStack } from "@/components/ui/vstack";
-import { ReaderSurahDownload, RecitationFollowLevel, RecitedPlace } from "@/enums/quranReader";
+import {
+  ReaderSurahDownload,
+  RecitationFollowLevel,
+  RecitedPlace,
+  RecitedWordLook,
+} from "@/enums/quranReader";
 import { useCanRepeat } from "@/hooks/useCanRepeat";
 import { useReaderReciterName } from "@/hooks/useReaderReciterName";
 import { useReaderSurahDownload } from "@/hooks/useReaderSurahDownload";
@@ -14,6 +19,7 @@ import { quranAudioPlayer } from "@/services/quran-audio/quranAudioPlayer";
 import { getEngineAyahsIn } from "@/services/quran-engine/engineAtlas";
 import { useQuranAudioStore } from "@/stores/quranAudio";
 import { useQuranReaderStore } from "@/stores/quranReader";
+import { useBandUnderInk } from "@/stores/recitedWordBand";
 import type { AudioSheetHost } from "@/types/audioPlayer";
 import { isReaderQueue } from "@/types/quran-audio";
 import { availableFollowLevel } from "@/utils/recitationFollowLevel";
@@ -51,6 +57,12 @@ const FOLLOW_LABEL = {
   [RecitationFollowLevel.WORD]: "quran.settings.highlightWord",
 } as const satisfies Record<RecitationFollowLevel, string>;
 
+const WORD_LOOKS = Object.values(RecitedWordLook);
+const WORD_LOOK_LABEL = {
+  [RecitedWordLook.BAND]: "quran.listen.wordLook.band",
+  [RecitedWordLook.COLOURED]: "quran.listen.wordLook.coloured",
+} as const satisfies Record<RecitedWordLook, string>;
+
 /** The reader's rows in the player sheet. */
 export const ReaderListeningSection = ({ onReciter, reader, sheet }: Props) => {
   const { t } = useTranslation();
@@ -80,6 +92,7 @@ export const ReaderListeningSection = ({ onReciter, reader, sheet }: Props) => {
           standIn={shownLevel !== followLevel}
         />
       </ChoiceSetting>
+      {shownLevel === RecitationFollowLevel.WORD ? <WordLookSetting /> : null}
       {onReciter ? (
         <ListRow
           variant={LIST_ROW_VARIANT.PLAIN}
@@ -118,6 +131,30 @@ export const ReaderListeningSection = ({ onReciter, reader, sheet }: Props) => {
         />
       ) : null}
     </VStack>
+  );
+};
+
+// How the recited word is marked; the ayah's mark stays a band.
+const WordLookSetting = () => {
+  const { t } = useTranslation();
+  const look = useQuranReaderStore((s) => s.recitedWordLook);
+  const setLook = useQuranReaderStore((s) => s.setRecitedWordLook);
+  // The page keeps a coloured word's band only over drawn tajweed colours.
+  const shaded = useBandUnderInk() && look === RecitedWordLook.COLOURED;
+  const title = t("quran.listen.wordLook.title");
+  return (
+    <ChoiceSetting
+      variant={LIST_ROW_VARIANT.PLAIN}
+      title={title}
+      summary={shaded ? t("quran.listen.wordLook.tajweedNote") : undefined}>
+      <SegmentedChoice
+        options={WORD_LOOKS}
+        value={look}
+        onChange={setLook}
+        accessibilityLabel={title}
+        label={(option) => t(WORD_LOOK_LABEL[option])}
+      />
+    </ChoiceSetting>
   );
 };
 

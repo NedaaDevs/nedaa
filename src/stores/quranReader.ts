@@ -7,6 +7,7 @@ import { AUTO_SCROLL_SPEED_LEVELS } from "@/constants/Quran";
 import { AutoScrollSpeed } from "@/enums/quran";
 import {
   RecitationFollowLevel,
+  RecitedWordLook,
   type EnginePageSize,
   type PageTone,
   type ReaderView,
@@ -43,6 +44,8 @@ type QuranReaderState = {
   setAutoScrollPace: (pace: AutoScrollSpeed) => void;
   followLevel: RecitationFollowLevel;
   setFollowLevel: (level: RecitationFollowLevel) => void;
+  recitedWordLook: RecitedWordLook;
+  setRecitedWordLook: (look: RecitedWordLook) => void;
   // The ayah the reader last stayed on; null until the stored page is read.
   lastRead: AyahRef | null;
   saveLastRead: (place: AyahRef) => void;
@@ -62,6 +65,7 @@ type Persisted = Pick<
   | "tajweedColours"
   | "autoScrollPace"
   | "followLevel"
+  | "recitedWordLook"
   | "lastRead"
   | "note1405Seen"
 >;
@@ -85,6 +89,8 @@ export const useQuranReaderStore = create<QuranReaderState>()(
       setAutoScrollPace: (pace) => set({ autoScrollPace: pace }),
       followLevel: RecitationFollowLevel.VERSE,
       setFollowLevel: (followLevel) => set({ followLevel }),
+      recitedWordLook: RecitedWordLook.BAND,
+      setRecitedWordLook: (recitedWordLook) => set({ recitedWordLook }),
       lastRead: null,
       saveLastRead: (place) => set({ lastRead: place }),
       adoptMappedPlace: (place) => set((prev) => (prev.lastRead ? {} : { lastRead: place })),
@@ -103,6 +109,7 @@ export const useQuranReaderStore = create<QuranReaderState>()(
         tajweedColours: state.tajweedColours,
         autoScrollPace: state.autoScrollPace,
         followLevel: state.followLevel,
+        recitedWordLook: state.recitedWordLook,
         lastRead: state.lastRead,
         note1405Seen: state.note1405Seen,
       }),
@@ -128,11 +135,18 @@ export const useQuranReaderStore = create<QuranReaderState>()(
         }
         return { ...saved, engineEnabled: true };
       },
-      // A saved pace this build does not offer reads as none picked.
+      // A saved pace this build does not offer reads as none picked, a word
+      // look it does not offer as the band.
       merge: (persisted, current) => {
         const saved = (persisted ?? {}) as Partial<Persisted>;
         const offered = Object.values(AutoScrollSpeed).some((p) => p === saved.autoScrollPace);
-        return { ...current, ...saved, autoScrollPace: offered ? saved.autoScrollPace! : null };
+        const look = Object.values(RecitedWordLook).find((l) => l === saved.recitedWordLook);
+        return {
+          ...current,
+          ...saved,
+          autoScrollPace: offered ? saved.autoScrollPace! : null,
+          recitedWordLook: look ?? RecitedWordLook.BAND,
+        };
       },
       // A failed read leaves the defaults; the reader opens on them.
       onRehydrateStorage: reportFailedRead((): object => useQuranReaderStore.persist, {
