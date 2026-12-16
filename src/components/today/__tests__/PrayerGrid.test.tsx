@@ -8,7 +8,7 @@ import { ELEVATION } from "@/constants/Elevation";
 import { PRAYER_BAR_INSET, PRAYER_CELL_HEIGHT } from "@/constants/PrayerCard";
 import { NOTIFICATION_TYPE } from "@/constants/Notification";
 import { OTHER_TIMING, PRAYER_ID, type PrayerId } from "@/constants/Prayer";
-import { AppLocale, TextSize } from "@/enums/app";
+import { AppDirection, AppLocale, TextSize } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
 import { useNotificationStore } from "@/stores/notification";
@@ -21,7 +21,8 @@ import type { DayPrayerTimes } from "@/types/prayerTimes";
 import { formatPrayerTime } from "@/utils/date";
 import { controlProblems } from "@/test-helpers/controls";
 import { ROW_WIDTH, rowLineOf } from "@/test-helpers/prayerRow";
-import { fontSizeOf, styleOf } from "@/test-helpers/text";
+import { fontSizeOf, hostNodesIn, styleOf, type HostElement } from "@/test-helpers/text";
+import { YOGA_ERRATA, layOutHost } from "@/test-helpers/yogaPlacement";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 
@@ -143,6 +144,149 @@ describe("PrayerGrid", () => {
     expect(screen.getAllByTestId(GRID_PART.ITEM)[4]).toHaveStyle({ width: "100%" });
   });
 
+  describe("the lone last card under two columns", () => {
+    const cardOf = (id: PrayerId) => screen.getByTestId(prayerCardId(id));
+    const nameIn = (id: PrayerId) =>
+      within(cardOf(id)).getByText(i18n.t(`prayerTimes.${id}`), hidden);
+    const figureIn = (id: PrayerId, figure = figureOf("2026-09-23", id)) =>
+      within(cardOf(id)).getByText(figure, hidden);
+    /** The innermost view that holds both. */
+    const holderOf = (one: HostElement, other: HostElement): HostElement => {
+      if (hostNodesIn(one).includes(other)) return one;
+      if (!one.parent) throw new Error("The two share no view");
+      return holderOf(one.parent, other);
+    };
+    const directionOf = (id: PrayerId) => styleOf(holderOf(nameIn(id), figureIn(id))).flexDirection;
+    /** How far from its card's start edge a time is laid out. */
+    const startIn = async (
+      id: PrayerId,
+      figure: HostElement,
+      width: number,
+      direction: AppDirection
+    ) => {
+      const layout = await layOutHost(cardOf(id), {
+        width,
+        direction,
+        errata: YOGA_ERRATA.REACT_NATIVE,
+      });
+      const { left, width: own } = layout.span(figure);
+      return direction === AppDirection.RTL ? width - left - own : left;
+    };
+    /** Maghrib's time from the grid's start, and Isha's, in a grid this wide.
+     * Yoga rounds each to a whole point, so they agree to within one. */
+    const timeStarts = async (
+      gridWidth: number,
+      direction: AppDirection,
+      figures: { maghrib?: string; isha?: string } = {}
+    ) => {
+      const gap = Number(styleOf(screen.getByTestId(GRID_PART.ROOT)).columnGap);
+      const column = (gridWidth - gap) / 2;
+      const maghrib = figureIn(PRAYER_ID.MAGHRIB, figures.maghrib);
+      const isha = figureIn(PRAYER_ID.ISHA, figures.isha);
+      return {
+        above: column + gap + (await startIn(PRAYER_ID.MAGHRIB, maghrib, column, direction)),
+        lone: await startIn(PRAYER_ID.ISHA, isha, gridWidth, direction),
+      };
+    };
+
+    it("sets Isha's name and time side by side, and no other card's", async () => {
+      await renderAt("2026-09-23", "14:02").rendered;
+
+      expect(directionOf(PRAYER_ID.ISHA)).toBe("row");
+      for (const id of [PRAYER_ID.FAJR, PRAYER_ID.DHUHR, PRAYER_ID.ASR, PRAYER_ID.MAGHRIB]) {
+        expect(directionOf(id)).toBe("column");
+      }
+    });
+
+    it.each([280, 335, 362, 390])(
+      "starts its time under the right column's in a %i pt grid",
+      async (gridWidth) => {
+        await renderAt("2026-09-23", "14:02").rendered;
+        const { above, lone } = await timeStarts(gridWidth, AppDirection.LTR);
+
+        expect(above).toBeGreaterThan(gridWidth / 2);
+        expect(Math.abs(lone - above)).toBeLessThan(1);
+      }
+    );
+
+    it("lines up from the right edge in Arabic", async () => {
+      useAppStore.setState({ locale: AppLocale.AR });
+      await act(() => i18n.changeLanguage(AppLocale.AR));
+      try {
+        await renderAt("2026-09-23", "14:02").rendered;
+        const { above, lone } = await timeStarts(362, AppDirection.RTL, {
+          maghrib: "6:05",
+          isha: "7:25",
+        });
+
+        expect(above).toBeGreaterThan(362 / 2);
+        expect(Math.abs(lone - above)).toBeLessThan(1);
+      } finally {
+        await act(() => i18n.changeLanguage(AppLocale.EN));
+      }
+    });
+
+    it("draws its time as the other cards draw theirs", async () => {
+      await renderAt("2026-09-23", "14:02").rendered;
+      const periodIn = (id: PrayerId) => within(cardOf(id)).getByText("PM", hidden);
+
+      expect(styleOf(figureIn(PRAYER_ID.ISHA))).toEqual(styleOf(figureIn(PRAYER_ID.MAGHRIB)));
+      expect(styleOf(periodIn(PRAYER_ID.ISHA))).toEqual(styleOf(periodIn(PRAYER_ID.MAGHRIB)));
+      const rowOf = (id: PrayerId) => styleOf(holderOf(figureIn(id), periodIn(id)));
+      expect(rowOf(PRAYER_ID.ISHA)).toEqual(rowOf(PRAYER_ID.MAGHRIB));
+    });
+
+    it.each([TextSize.LARGE, TextSize.XLARGE, TextSize.MAX])(
+      "keeps its name over its time at the %s text size",
+      async (textSize) => {
+        usePreferencesStore.setState({ textSize });
+        await renderAt("2026-09-23", "14:02").rendered;
+
+        expect(directionOf(PRAYER_ID.ISHA)).toBe("column");
+      }
+    );
+
+    it("leaves Isha's preview card, alone in one column, as it was", async () => {
+      await renderAt("2026-09-23", "18:40", { nextOnly: true }).rendered;
+
+      expect(directionOf(PRAYER_ID.ISHA)).toBe("column");
+    });
+
+    it("keeps its label, hint, role and chosen state", async () => {
+      await renderAt("2026-09-23", "14:02", { selected: PRAYER_ID.ISHA }).rendered;
+
+      const name = label("2026-09-23", PRAYER_ID.ISHA);
+      expect(screen.getByRole("button", { name })).toBe(cardOf(PRAYER_ID.ISHA));
+      expect(cardOf(PRAYER_ID.ISHA).props).toMatchObject({
+        accessibilityHint: i18n.t("a11y.today.prayerCardHint"),
+        accessibilityState: { selected: true },
+      });
+    });
+
+    it("rings and tints it when lit, its bar across the whole card", async () => {
+      await renderAt("2026-09-23", "18:45", { progress: true }).rendered;
+      const card = cardOf(PRAYER_ID.ISHA);
+      const bar = within(card).getByTestId(PRAYER_GRID_PART.BAR, hidden);
+
+      expect(directionOf(PRAYER_ID.ISHA)).toBe("row");
+      expect(styleOf(card).backgroundColor).toBe(LIGHT.accentSoft.val);
+      expect(within(card).getByTestId(PRAYER_GRID_PART.RING, hidden)).toBeTruthy();
+      expect(bar.parent).toBe(card);
+      expect(styleOf(bar)).toMatchObject({ start: 14, end: 14 });
+      expect(within(card).getByTestId(PRAYER_GRID_PART.BAR_FILL, hidden)).toHaveStyle({
+        width: "50%",
+      });
+      expect(nameIn(PRAYER_ID.ISHA)).toHaveStyle({ color: LIGHT.accentText.val });
+    });
+
+    it("dims its words once passed", async () => {
+      await renderAt("2026-09-23", "22:00").rendered;
+
+      expect(directionOf(PRAYER_ID.ISHA)).toBe("row");
+      expect(figureIn(PRAYER_ID.ISHA)).toHaveStyle({ color: LIGHT.mutedSky.val });
+    });
+  });
+
   describe("a card in one long row", () => {
     it.each(Object.values(ROW_WIDTH))(
       "keeps the widest time and its period on one line at %i pt",
@@ -232,6 +376,9 @@ describe("PrayerGrid", () => {
       expect(marks).toHaveLength(1);
       const isha = screen.getByTestId(prayerCardId(PRAYER_ID.ISHA));
       expect(within(isha).getByTestId(PRAYER_GRID_PART.ATHAN_OFF, hidden)).toBe(marks[0]);
+      expect(marks[0].parent).toBe(
+        within(isha).getByText(i18n.t(`prayerTimes.${PRAYER_ID.ISHA}`)).parent
+      );
       expect(isha.props.accessibilityLabel).toBe(
         i18n.t("a11y.join", {
           first: label("2026-09-23", PRAYER_ID.ISHA),
