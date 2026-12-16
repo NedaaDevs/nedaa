@@ -4,9 +4,12 @@ import { Platform } from "react-native";
 
 import { ExpoDiagnosticsModule } from "../../../modules/expo-diagnostics/src";
 import { PRAYER_ID } from "@/constants/Prayer";
+import { DEFAULT_ATHAN_SOUND } from "@/constants/sounds";
 import { PlatformType } from "@/enums/app";
-import { describeSoundState } from "@/services/soundStateReport";
+import { AUDIO_STREAM } from "@/enums/notifications";
+import { describeSoundState, SOUND_STATE_REPORT_SECTION } from "@/services/soundStateReport";
 import { useNotificationStore } from "@/stores/notification";
+import { AppLogger } from "@/utils/appLogger";
 
 jest.mock("expo-alarm", () => ({
   canScheduleExactAlarms: jest.fn(),
@@ -26,6 +29,11 @@ jest.mock("@/utils/appLogger", () => {
 });
 jest.mock("@/stores/notification", () => ({ useNotificationStore: { getState: jest.fn() } }));
 
+// Registered at import; read before any test can clear the mock.
+const registered = jest
+  .mocked(AppLogger.registerReportSection)
+  .mock.calls.find(([name]) => name === SOUND_STATE_REPORT_SECTION)?.[1];
+
 const channels = Notifications.getNotificationChannelsAsync as unknown as jest.Mock;
 const permission = Notifications.getPermissionsAsync as unknown as jest.Mock;
 const soundState = jest.mocked(ExpoDiagnosticsModule.readSoundState);
@@ -36,13 +44,13 @@ const storeWith = (overrides: object = {}) =>
   (useNotificationStore.getState as jest.Mock).mockReturnValue({
     settings: {
       enabled: true,
-      defaults: { prayer: type(true, "makkahAthan1") },
+      defaults: { prayer: type(true, DEFAULT_ATHAN_SOUND) },
       overrides,
     },
     fullAthanPlayback: false,
-    athanAudioStream: "media",
+    athanAudioStream: AUDIO_STREAM.MEDIA,
     fullIqamaPlayback: true,
-    iqamaAudioStream: "ringer",
+    iqamaAudioStream: AUDIO_STREAM.RINGER,
   });
 
 beforeEach(() => {
@@ -66,6 +74,10 @@ beforeEach(() => {
 });
 
 describe("the sound-state section", () => {
+  it("is part of the report", () => {
+    expect(registered).toBe(describeSoundState);
+  });
+
   it("says how the athan plays and which sound each prayer has", async () => {
     storeWith({
       [PRAYER_ID.FAJR]: { prayer: { enabled: false } },
@@ -74,9 +86,11 @@ describe("the sound-state section", () => {
 
     const text = await describeSoundState();
 
-    expect(text).toContain("notifications=on fullAthan=off(media) fullIqama=on(ringer)");
-    expect(text).toContain("fajr=off dhuhr=makkahAthan1");
-    expect(text).toContain("isha=silent");
+    expect(text).toContain(
+      `notifications=on fullAthan=off(${AUDIO_STREAM.MEDIA}) fullIqama=on(${AUDIO_STREAM.RINGER})`
+    );
+    expect(text).toContain(`${PRAYER_ID.FAJR}=off ${PRAYER_ID.DHUHR}=${DEFAULT_ATHAN_SOUND}`);
+    expect(text).toContain(`${PRAYER_ID.ISHA}=silent`);
   });
 
   it("gives the phone's ringer, Do Not Disturb, volumes and limits", async () => {

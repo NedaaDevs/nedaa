@@ -10,7 +10,7 @@ import { useNotificationStore } from "@/stores/notification";
 import { getEffectiveConfig } from "@/types/notification";
 import { AppLogger } from "@/utils/appLogger";
 
-const SOUND_STATE_SECTION = "sound-state";
+export const SOUND_STATE_REPORT_SECTION = "sound-state";
 
 const onOff = (on: boolean): string => (on ? "on" : "off");
 
@@ -86,4 +86,4 @@ export const describeSoundState = async (): Promise<string> => {
   return (await Promise.all(lines)).join("\n");
 };
 
-AppLogger.registerReportSection(SOUND_STATE_SECTION, describeSoundState);
+AppLogger.registerReportSection(SOUND_STATE_REPORT_SECTION, describeSoundState);
