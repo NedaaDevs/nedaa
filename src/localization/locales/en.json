@@ -2487,6 +2487,8 @@
   "settings.acknowledgements.contributors.support": "Support",
   "settings.acknowledgements.contributors.title": "Contributors",
   "settings.acknowledgements.contributors.translations": "Translations",
+  "settings.acknowledgements.engine.body": "The Quran.ws engine displays the pages of the King Fahd Complex Mushaf. The engine's code is under the MIT license, and the data Quran.ws adds is under CC BY 4.0.",
+  "settings.acknowledgements.engine.title": "Mushaf page display",
   "settings.acknowledgements.metadata.body": "Verse divisions and recitation timing from the Qur'anic Universal Library by Tarteel.",
   "settings.acknowledgements.metadata.title": "Verse metadata & timing",
   "settings.acknowledgements.quranText.body": "Qur'an text from Tanzil.net. UthmanicHafs font and page layout by the King Fahd Glorious Qur'an Printing Complex.",
