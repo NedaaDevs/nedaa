@@ -18,6 +18,8 @@ export type OnboardingSession = {
   locationGranted: boolean;
   /** The fetch step has run; it keeps its place in the column. */
   fetchStarted: boolean;
+  /** A calculation was changed on the times step; its apply may still be owed. */
+  calculationChanged: boolean;
 };
 
 export const NEW_SESSION: OnboardingSession = {
@@ -25,6 +27,7 @@ export const NEW_SESSION: OnboardingSession = {
   locationChoice: null,
   locationGranted: false,
   fetchStarted: false,
+  calculationChanged: false,
 };
 
 /** The session a launch starts with: a resume on the prime keeps its choice. */
