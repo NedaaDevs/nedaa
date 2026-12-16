@@ -8,7 +8,7 @@ import { TRAY_ORDER, TRAY_PART } from "@/components/quran/engine/chrome/Tray";
 import ViewChooser, { VIEW_TILE } from "@/components/quran/engine/ViewChooser";
 import { QURAN_THEME_COLORS } from "@/constants/Quran";
 import { MushafVersion, QuranTheme, type QuranThemeType } from "@/enums/quran";
-import { AppMode, TextSize } from "@/enums/app";
+import { AppLocale, AppMode, TextSize } from "@/enums/app";
 import { ReaderView, TrayItem } from "@/enums/quranReader";
 import { useReaderView } from "@/hooks/useReaderView";
 import { useScreenReader } from "@/hooks/useScreenReader";
@@ -118,11 +118,23 @@ describe("ViewChooser", () => {
 
     expect(selected(t("quran.reader.view.full"))).toBe(true);
     expect(radio(t("quran.reader.view.full"))).toHaveTextContent(
-      new RegExp(t("quran.reader.view.suggested"))
+      new RegExp(t("quran.reader.view.suggestedView"))
     );
     expect(radio(t("quran.reader.view.simple"))).not.toHaveTextContent(
-      new RegExp(t("quran.reader.view.suggested"))
+      new RegExp(t("quran.reader.view.suggestedView"))
     );
+  });
+
+  // The view is feminine in Arabic, and the label agrees with it.
+  it("says it suggests the view in the way Arabic does", async () => {
+    await act(() => i18n.changeLanguage(AppLocale.AR));
+    try {
+      await openReader();
+
+      expect(radio(t("quran.reader.view.full"))).toHaveTextContent(/ننصح بها/);
+    } finally {
+      await act(() => i18n.changeLanguage(AppLocale.EN));
+    }
   });
 
   it.each([
@@ -145,7 +157,7 @@ describe("ViewChooser", () => {
 
     expect(selected(t("quran.reader.view.full"))).toBe(true);
     expect(radio(t("quran.reader.view.full"))).toHaveTextContent(
-      new RegExp(t("quran.reader.view.suggested"))
+      new RegExp(t("quran.reader.view.suggestedView"))
     );
   });
 

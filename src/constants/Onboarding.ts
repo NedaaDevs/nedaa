@@ -1,4 +1,7 @@
-/** Every step: the first run's in order, then the upgrade path's own two. */
+/** Opens the four-step first run and the two-page upgrade path; the one switch. */
+export const FOUR_STEP_ONBOARDING: boolean = false;
+
+/** Every step of every walk; the orders below say which walk has which. */
 export const ONBOARDING_STEP = {
   WELCOME: "welcome",
   LANGUAGE: "language",
@@ -15,14 +18,39 @@ export const ONBOARDING_STEP = {
   COMPLETE: "complete",
   UPGRADE_WELCOME: "upgradeWelcome",
   UPGRADE_COMPLETE: "upgradeComplete",
+  CITY: "city",
+  TIMES: "times",
+  ALERTS: "alerts",
+  ALARMS: "alarms",
+  WHATS_NEW: "whatsNew",
+  READER: "reader",
 } as const;
 
 export type OnboardingStepId = (typeof ONBOARDING_STEP)[keyof typeof ONBOARDING_STEP];
 
-/** Every step id; a first-run column is a subsequence of it. */
+/** Every step id. */
 export const ONBOARDING_STEP_IDS: readonly OnboardingStepId[] = Object.values(ONBOARDING_STEP);
 
 const S = ONBOARDING_STEP;
+
+/** The longer first run's steps in order; its column is a subsequence of it. */
+export const FIRST_RUN_STEP_ORDER = [
+  S.WELCOME,
+  S.LANGUAGE,
+  S.NUMERALS,
+  S.APPEARANCE,
+  S.TEXT_SIZE,
+  S.LOCATION,
+  S.LOCATION_PERMISSION,
+  S.FETCH,
+  S.CALCULATION,
+  S.NOTIFICATIONS,
+  S.FAJR_ALARM,
+  S.FRIDAY_ALARM,
+  S.COMPLETE,
+] as const satisfies readonly OnboardingStepId[];
+
+export type FirstRunStepId = (typeof FIRST_RUN_STEP_ORDER)[number];
 
 /** The upgrade path's steps in its order; its column is a subsequence of it. */
 export const UPGRADE_STEP_ORDER = [
@@ -40,6 +68,29 @@ export const UPGRADE_STEP_ORDER = [
 
 export type UpgradeStepId = (typeof UPGRADE_STEP_ORDER)[number];
 
+/** The four-step first run: Welcome and the language list, then the counted steps. */
+export const FOUR_STEP_ORDER = [
+  S.WELCOME,
+  S.LANGUAGE,
+  S.CITY,
+  S.TIMES,
+  S.ALERTS,
+  S.ALARMS,
+] as const satisfies readonly OnboardingStepId[];
+
+export type FourStepId = (typeof FOUR_STEP_ORDER)[number];
+
+/** The two-page upgrade path, then the steps only a phone that lacks them gets. */
+export const TWO_PAGE_UPGRADE_ORDER = [
+  S.WHATS_NEW,
+  S.READER,
+  S.CITY,
+  S.TIMES,
+  S.ALERTS,
+] as const satisfies readonly OnboardingStepId[];
+
+export type TwoPageUpgradeId = (typeof TWO_PAGE_UPGRADE_ORDER)[number];
+
 /** Whether a saved value names a step this build can show. */
 export const isOnboardingStepId = (value: unknown): value is OnboardingStepId =>
   ONBOARDING_STEP_IDS.some((step) => step === value);
@@ -48,13 +99,13 @@ export const isOnboardingStepId = (value: unknown): value is OnboardingStepId =>
 export const ONBOARDING_PATH = { FIRST_RUN: "firstRun", UPGRADE: "upgrade" } as const;
 export type OnboardingPath = (typeof ONBOARDING_PATH)[keyof typeof ONBOARDING_PATH];
 
-/** The order each walk ranks its steps in. */
+/** The order each walk of the longer flow ranks its steps in. */
 export const STEP_ORDER: Record<OnboardingPath, readonly OnboardingStepId[]> = {
-  [ONBOARDING_PATH.FIRST_RUN]: ONBOARDING_STEP_IDS,
+  [ONBOARDING_PATH.FIRST_RUN]: FIRST_RUN_STEP_ORDER,
   [ONBOARDING_PATH.UPGRADE]: UPGRADE_STEP_ORDER,
 };
 
-/** The last step of each walk; moving on from it ends the walk. */
+/** The ready page that ends each walk of the longer flow. */
 export const LAST_STEP: Record<OnboardingPath, OnboardingStepId> = {
   [ONBOARDING_PATH.FIRST_RUN]: S.COMPLETE,
   [ONBOARDING_PATH.UPGRADE]: S.UPGRADE_COMPLETE,

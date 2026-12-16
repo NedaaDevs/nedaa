@@ -20,6 +20,7 @@ import { CLOCK_FORMAT, NUMERAL_STYLE } from "@/constants/Preferences";
 import { PRAYER_TIME_PROVIDERS } from "@/constants/providers";
 import { TODAY_STYLE } from "@/constants/Today";
 import { AppLocale, TextSize } from "@/enums/app";
+import i18n from "@/localization/i18n";
 import ar from "@/localization/locales/ar.json";
 import en from "@/localization/locales/en.json";
 import {
@@ -175,9 +176,54 @@ const SETTINGS_KEYS = [
   "common.notNow",
 ];
 
+// The four-step flow's copy, which the source scan above does not reach.
+const FOUR_STEP_KEYS = [
+  "onboarding.alarms.ask",
+  "onboarding.alarms.body",
+  "onboarding.alarms.fajrTime",
+  "onboarding.alarms.finish",
+  "onboarding.alarms.title",
+  "onboarding.alerts.body",
+  "onboarding.alerts.bodyShort",
+  "onboarding.alerts.bodySilent",
+  "onboarding.alerts.sound",
+  "onboarding.alerts.turnOn",
+  "onboarding.alerts.whereLater",
+  "onboarding.city.body",
+  "onboarding.city.denied",
+  "onboarding.city.find",
+  "onboarding.city.why",
+  "onboarding.reader.body",
+  "onboarding.reader.classic",
+  "onboarding.reader.classicBody",
+  "onboarding.reader.followBody",
+  "onboarding.reader.followTitle",
+  "onboarding.reader.hideBody",
+  "onboarding.reader.hideTitle",
+  "onboarding.reader.later",
+  "onboarding.reader.new",
+  "onboarding.reader.newBody",
+  "onboarding.reader.newBodyInstalled",
+  "onboarding.reader.simpleBody",
+  "onboarding.reader.simpleTitle",
+  "onboarding.reader.suggested",
+  "onboarding.reader.title",
+  "onboarding.times.body",
+  "onboarding.times.hijriHelp",
+  "onboarding.times.title",
+  "onboarding.upgrade.alertsBody",
+  "onboarding.upgrade.alertsTitle",
+  "onboarding.upgrade.skyBody",
+  "onboarding.upgrade.skyTitle",
+  "quran.reader.view.suggestedView",
+];
+/** How long before Jummah the alarm rings; its forms are `<base>_<category>`. */
+const FRIDAY_TIME = "onboarding.alarms.fridayTime";
+
 const KEYS = [
   ...new Set([
     ...LITERAL_KEYS,
+    ...FOUR_STEP_KEYS,
     ...Object.values(TEMPLATED).flat(),
     ...HELPER_KEYS,
     ...SETTINGS_KEYS,
@@ -236,7 +282,7 @@ describe.each(ALL_LOCALES)("the %s plurals", (locale) => {
   const categories = new Intl.PluralRules(locale).resolvedOptions().pluralCategories;
 
   const bases = HAND_WRITTEN_LOCALES.some((each) => each === locale)
-    ? [...PLURAL_BASES, ...PART_BASES]
+    ? [...PLURAL_BASES, ...PART_BASES, FRIDAY_TIME]
     : PLURAL_BASES;
 
   it.each(bases)("has every plural form of %s", (base) => {
@@ -336,5 +382,53 @@ const bareLatin = (text: string) => text.replace(NOT_BARE, "").match(/[A-Za-z][\
 describe("the Arabic copy the flow owns", () => {
   it.each(OWNED_KEYS)("wraps each Latin run of %s in an isolate", (key) => {
     expect(bareLatin(String(lookup(ar, key)))).toEqual([]);
+  });
+});
+
+describe("the time before Jummah the alarm rings", () => {
+  it.each([
+    [AppLocale.EN, 1, "Rings 1 minute before the prayer"],
+    [AppLocale.EN, 30, "Rings 30 minutes before the prayer"],
+    [AppLocale.AR, 0, "يرنّ عند دخول وقت الصلاة"],
+    [AppLocale.AR, 1, "يرنّ قبل الصلاة بدقيقة واحدة"],
+    [AppLocale.AR, 2, "يرنّ قبل الصلاة بدقيقتين"],
+    [AppLocale.AR, 5, "يرنّ قبل الصلاة بـ٥ دقائق"],
+    [AppLocale.AR, 30, "يرنّ قبل الصلاة بـ٣٠ دقيقة"],
+    [AppLocale.AR, 100, "يرنّ قبل الصلاة بـ١٠٠ دقيقة"],
+  ])("reads as one sentence in %s at %d", (locale, count, sentence) => {
+    expect(i18n.getFixedT(locale)(FRIDAY_TIME, { count })).toBe(sentence);
+  });
+});
+
+// A Latin city name, or one that opens with a digit, would reorder the line.
+describe("the Arabic four-step copy that names a city", () => {
+  const CITY = "São Paulo";
+
+  it.each(["onboarding.times.title", "onboarding.alarms.body"])("isolates it in %s", (key) => {
+    expect(i18n.getFixedT(AppLocale.AR)(key, { city: CITY })).toContain(`\u2068${CITY}\u2069`);
+  });
+});
+
+describe("the four-step copy that names the app or the Today tab", () => {
+  it.each([
+    ["onboarding.alerts.whereLater", "on the Today tab"],
+    ["onboarding.upgrade.alertsTitle", "from the Today tab"],
+  ])("reads %s as the tab, not the day, in English", (key, words) => {
+    expect(i18n.getFixedT(AppLocale.EN)(key)).toContain(words);
+  });
+
+  it("names the look by the labels Settings shows", () => {
+    const ar = i18n.getFixedT(AppLocale.AR);
+    const line = ar("onboarding.upgrade.skyBody");
+    expect(line).toContain(`"${ar("settings.themes.adaptive.title")}"`);
+    expect(line).toContain(`"${ar("settings.appearance")}"`);
+  });
+
+  it.each([
+    ["onboarding.city.denied", "لا يملك نِداء إذن الوصول"],
+    ["onboarding.alerts.whereLater", 'في صفحة "اليوم"'],
+    ["onboarding.upgrade.alertsTitle", 'من صفحة "اليوم"'],
+  ])("reads %s with the name in place", (key, words) => {
+    expect(i18n.getFixedT(AppLocale.AR)(key)).toContain(words);
   });
 });

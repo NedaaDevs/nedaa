@@ -7,6 +7,9 @@ export type AppState = {
   /** The furthest first-run step reached; null outside onboarding. */
   onboardingStep: OnboardingStepId | null;
   setOnboardingStep: (step: OnboardingStepId) => void;
+  /** The steps a first run's "N of M" counts, fixed once it opens; else null. */
+  onboardingCounted: readonly OnboardingStepId[] | null;
+  setOnboardingCounted: (steps: readonly OnboardingStepId[]) => void;
   /** Where a 2.x user stands on the walk through the V3 choices. */
   upgradePath: UpgradePathState;
   setUpgradePath: (state: UpgradePathState) => void;

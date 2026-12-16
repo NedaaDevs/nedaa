@@ -139,7 +139,9 @@ const ViewChooser = ({ choice, held = false }: ViewChooserProps) => {
                   subtitle={t(VIEW_KEYS[view].line)}
                   selected={choice.selected === view}
                   onPress={() => choice.pick(view)}
-                  pill={view === choice.suggested ? t("quran.reader.view.suggested") : undefined}
+                  pill={
+                    view === choice.suggested ? t("quran.reader.view.suggestedView") : undefined
+                  }
                   leading={<ViewDrawing view={view} />}
                 />
               ))}

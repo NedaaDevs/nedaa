@@ -4,14 +4,13 @@ import { useTranslation } from "react-i18next";
 import { Section, SettingRow } from "@/components/quran/settings/SettingsControls";
 import { Switch } from "@/components/ui/switch";
 import { SwitchGroup } from "@/components/ui/switch-group";
-import { RECORDING_SINCE_MAJOR } from "@/constants/FirstVersion";
 import { DownloadStatus } from "@/enums/quran";
 import type { QuranChromeColors } from "@/hooks/useQuranChromeColors";
-import { getStartMajor } from "@/services/firstVersion";
 import { canRunEngine } from "@/services/quran-engine/engineSupport";
 import { EngineData } from "@/services/quran-engine/engineData";
 import { useQuranStore } from "@/stores/quran";
 import { useQuranReaderStore } from "@/stores/quranReader";
+import { hasCurrentEdition, startedEarlier } from "@/utils/classicReader";
 
 // On: the Classic reader; off: the new one. Both keep the reader's place.
 const useClassicReader = () => {
@@ -23,16 +22,8 @@ const useClassicReader = () => {
 // The new reader shows the edition's pages until its own are installed.
 const useClassicPagesStandIn = () => {
   const engine = useSyncExternalStore(EngineData.subscribe, EngineData.snapshot);
-  const edition = useQuranStore(
-    (state) => state.versionDownloads[state.currentVersion]?.status === DownloadStatus.COMPLETE
-  );
+  const edition = useQuranStore(hasCurrentEdition);
   return edition && engine.status !== DownloadStatus.COMPLETE;
-};
-
-// Classic is for those who started before 3; an unknown start counts too.
-const startedEarlier = () => {
-  const major = getStartMajor();
-  return major === null || major < RECORDING_SINCE_MAJOR;
 };
 
 /** The new reader's way to the Classic reader; its sheet closes as it goes. */

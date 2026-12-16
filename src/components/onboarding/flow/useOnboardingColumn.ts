@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { PermissionStatus } from "expo-notifications";
 
-import { PATH_COLUMN, type ColumnInput } from "@/components/onboarding/column";
+import { offersReader, walkFor, type ColumnInput } from "@/components/onboarding/column";
 import type { OnboardingSession } from "@/components/onboarding/flow/types";
 import { ALARM_TYPE } from "@/constants/Alarm";
 import {
   LOCATION_CHOICE,
   NATIVE_READ_TIMEOUT_MS,
   ONBOARDING_HYDRATION_TIMEOUT_MS,
+  ONBOARDING_STEP,
   type OnboardingPath,
   type OnboardingStepId,
 } from "@/constants/Onboarding";
@@ -15,12 +16,15 @@ import { LocationMode } from "@/enums/location";
 import { useAppVisibility } from "@/hooks/useAppVisibility";
 import { useTodayStored } from "@/hooks/useTodayStored";
 import { initDatabases } from "@/services/databases";
+import { canRunEngine } from "@/services/quran-engine/engineSupport";
 import { useAlarmSettingsStore } from "@/stores/alarmSettings";
 import { useLocationStore } from "@/stores/location";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
+import { useQuranStore } from "@/stores/quran";
 import { waitForAlarmStores } from "@/utils/alarmScheduler";
 import { alarmSupport } from "@/utils/alarmSupport";
 import { AppLogger } from "@/utils/appLogger";
+import { hasCurrentEdition, startedEarlier } from "@/utils/classicReader";
 import { errorText } from "@/utils/errorText";
 import { checkLocationPermission } from "@/utils/location";
 import { checkPermissions } from "@/utils/notifications";
@@ -74,6 +78,28 @@ const readAtStart = async (): Promise<AtStart> => {
     fajrAlarmOn: alarms[ALARM_TYPE.FAJR].enabled,
     fridayAlarmOn: alarms[ALARM_TYPE.FRIDAY].enabled,
   };
+};
+
+/** Read once at the start; facts that cannot be read offer no choice. */
+const readOffersReader = async (): Promise<boolean> => {
+  try {
+    await waitForHydration(useQuranStore.persist, {
+      timeoutMs: ONBOARDING_HYDRATION_TIMEOUT_MS,
+      onTimeout: () =>
+        log.w(
+          "Onboarding",
+          `reader page left out: Quran store not loaded in ${ONBOARDING_HYDRATION_TIMEOUT_MS}ms`
+        ),
+    });
+    return offersReader({
+      startedEarlier: startedEarlier(),
+      hasEdition: hasCurrentEdition(useQuranStore.getState()),
+      engineRuns: canRunEngine(),
+    });
+  } catch (error) {
+    log.w("Onboarding", `reader page left out: ${errorText(error)}`);
+    return false;
+  }
 };
 
 /** What the device has answered; read again on every return to the app. */
@@ -144,6 +170,7 @@ export const toColumnInput = ({
   fetchStarted: session.fetchStarted,
   notificationsGranted: device.notifications,
   notificationsUndetermined: device.notificationsUndetermined === true,
+  alarmsSupported: device.alarmsSupported,
   // An alarm turns on only where it can ring, at a verified place's times.
   alarmsOffered: device.alarmsSupported && todayStored,
   fajrAlarmOn: atStart.fajrAlarmOn,
@@ -155,9 +182,13 @@ export const useOnboardingColumn = (
   session: OnboardingSession,
   path: OnboardingPath
 ): OnboardingStepId[] | null => {
+  const walk = walkFor(path);
+  const asksReader = walk.order.includes(ONBOARDING_STEP.READER);
   const { becameActiveAt } = useAppVisibility();
   const todayStored = useTodayStored();
   const [atStart, setAtStart] = useState<AtStart | null>(null);
+  // Null while it is read; a walk without the page has nothing to read.
+  const [readerOffered, setReaderOffered] = useState<boolean | null>(asksReader ? null : false);
   const [device, setDevice] = useState<DeviceRead | null>(null);
 
   useEffect(() => {
@@ -170,6 +201,17 @@ export const useOnboardingColumn = (
     };
   }, []);
 
+  useEffect(() => {
+    if (!asksReader) return;
+    let live = true;
+    void readOffersReader().then((offered) => {
+      if (live) setReaderOffered(offered);
+    });
+    return () => {
+      live = false;
+    };
+  }, [asksReader]);
+
   // Read again on every return to the app: a grant in Settings lands here.
   useEffect(() => {
     let live = true;
@@ -181,6 +223,9 @@ export const useOnboardingColumn = (
     };
   }, [becameActiveAt]);
 
-  if (atStart === null || device === null) return null;
-  return PATH_COLUMN[path](toColumnInput({ session, atStart, device, todayStored }));
+  if (atStart === null || device === null || readerOffered === null) return null;
+  return walk.column({
+    ...toColumnInput({ session, atStart, device, todayStored }),
+    offersReader: readerOffered,
+  });
 };
