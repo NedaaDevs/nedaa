@@ -21,15 +21,31 @@ export const setWindow = ({ width, height }: WindowSize) =>
     Dimensions.set({ window: size, screen: size });
   });
 
-/** Real windows, in points, as each device first draws the app upright. */
+/**
+ * Windows in points. A device screen is listed as the device first draws the app; halves,
+ * keyboard, boundary and short wide rows are window shapes, not devices.
+ */
 export const WINDOWS = {
   phone: { width: 375, height: 812 },
   phoneLarge: { width: 430, height: 932 },
   duoOuter: { width: 466, height: 678 },
   duoInner: { width: 669, height: 951 },
+  duoInnerHalf: { width: 475, height: 669 },
+  pixelFold: { width: 701, height: 841 },
+  pixelProFold: { width: 852, height: 883 },
+  foldEmulator: { width: 674, height: 841 },
   tabletSmall: { width: 744, height: 1133 },
   tabletLarge: { width: 1024, height: 1366 },
   tabletLargeTurned: { width: 1366, height: 1024 },
+  tabletAndroid: { width: 800, height: 1280 },
+  tabletAndroidShort: { width: 1024, height: 640 },
+  ipad11: { width: 834, height: 1210 },
+  ipad13: { width: 1032, height: 1376 },
+  ipad11Half: { width: 605, height: 834 },
+  ipad13Half: { width: 688, height: 1032 },
+  // Wide windows too short for the expanded class.
+  freeForm: { width: 1000, height: 500 },
+  ipadShort: { width: 1200, height: 540 },
   // adjustResize shrinks the window by the keyboard's height.
   duoInnerKeyboard: { width: 669, height: 620 },
   duoInnerTurnedKeyboard: { width: 951, height: 400 },
