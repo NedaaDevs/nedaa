@@ -26,6 +26,8 @@ export type SoundPickerProps<K extends string> = {
   onChange: (value: K) => void;
   /** The sheet that adds a sound file; the list offers "Add a sound" with it. */
   addSheet?: (sheet: AddSheetProps) => ReactNode;
+  /** False where the caller has its own control for the chosen sound. */
+  showPreview?: boolean;
 };
 
 export type AddSheetProps = {
@@ -44,6 +46,7 @@ export const SoundPicker = <K extends string>({
   value,
   onChange,
   addSheet,
+  showPreview = true,
 }: SoundPickerProps<K>) => {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -109,7 +112,7 @@ export const SoundPicker = <K extends string>({
       <HStack alignItems="center" gap="$inline">
         <Pressable
           onPress={() => setOpen(!open)}
-          accessibilityLabel={`${label}, ${chosenLabel}`}
+          accessibilityLabel={t("a11y.join", { first: label, second: chosenLabel })}
           accessibilityHint={t("a11y.prayerDetail.soundPicker.triggerHint")}
           accessibilityState={{ expanded: open }}
           flex={1}
@@ -126,11 +129,13 @@ export const SoundPicker = <K extends string>({
           </Text>
           <Icon as={open ? ChevronUp : ChevronDown} size="sm" color="$muted" />
         </Pressable>
-        <SoundPreview
-          source={previewSource}
-          playLabel={t("a11y.prayerDetail.soundPicker.preview", { name: chosenLabel })}
-          stopLabel={t("a11y.prayerDetail.soundPicker.stop", { name: chosenLabel })}
-        />
+        {showPreview ? (
+          <SoundPreview
+            source={previewSource}
+            playLabel={t("a11y.prayerDetail.soundPicker.preview", { name: chosenLabel })}
+            stopLabel={t("a11y.prayerDetail.soundPicker.stop", { name: chosenLabel })}
+          />
+        ) : null}
       </HStack>
       {open ? (
         <VStack

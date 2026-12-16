@@ -1,0 +1,341 @@
+// The four-step flow's alerts step: say what will happen, let the person hear
+// and choose the athan, then ask the phone.
+import { AccessibilityInfo, AppState, Platform, type AppStateStatus } from "react-native";
+import { act, screen, userEvent, waitFor } from "@testing-library/react-native";
+
+import { getPermissionsAsync, PermissionStatus } from "expo-notifications";
+
+import { AlertsStep } from "@/components/onboarding/flow/steps/NotificationsStep";
+import { ONBOARDING_PART } from "@/constants/Onboarding";
+import { AppLocale, PlatformType } from "@/enums/app";
+import i18n from "@/localization/i18n";
+import { useNotificationStore } from "@/stores/notification";
+import { usePrayerTimesStore } from "@/stores/prayerTimes";
+import { controlProblems } from "@/test-helpers/controls";
+import { lastPrimary, stepProps } from "@/test-helpers/onboardingStepProps";
+import { RIYADH_DAY, riyadhAt } from "@/test-helpers/prayerDay";
+import { renderWithTheme } from "@/test-helpers/theme";
+import { checkPermissions, requestNotificationPermission } from "@/utils/notifications";
+import { soundPreviewManager } from "@/utils/sound";
+
+jest.mock("@/constants/Onboarding", () => ({
+  ...jest.requireActual("@/constants/Onboarding"),
+  FOUR_STEP_ONBOARDING: true,
+}));
+jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
+jest.mock("react-native-safe-area-context", () =>
+  jest.requireActual("@/test-helpers/safeAreaMock")
+);
+jest.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: () => false }));
+jest.mock("expo-notifications", () => ({
+  ...jest.requireActual("expo-notifications"),
+  getPermissionsAsync: jest.fn(),
+}));
+jest.mock("@/utils/notifications", () => ({
+  ...jest.requireActual("@/utils/notifications"),
+  checkPermissions: jest.fn(),
+  requestNotificationPermission: jest.fn(),
+}));
+
+const mockPlay = jest.fn<Promise<void>, [string | number]>(() => Promise.resolve());
+const mockStop = jest.fn(() => Promise.resolve());
+jest.mock("@/services/audio/previewPlayer", () => ({
+  playPreview: (source: string | number) => mockPlay(source),
+  stopPreview: () => mockStop(),
+  addPreviewListener: () => () => {},
+}));
+
+const t = i18n.t.bind(i18n);
+const user = userEvent.setup();
+const mockRequest = jest.mocked(requestNotificationPermission);
+const mockCheck = jest.mocked(checkPermissions);
+const mockAnswer = jest.mocked(getPermissionsAsync);
+type Answer = Awaited<ReturnType<typeof getPermissionsAsync>>;
+const phoneSays = (status: PermissionStatus, canAskAgain = status !== PermissionStatus.DENIED) => {
+  mockCheck.mockResolvedValue({ status });
+  mockAnswer.mockResolvedValue({
+    status,
+    canAskAgain,
+    granted: status === PermissionStatus.GRANTED,
+    expires: "never",
+  } as Answer);
+};
+const reschedule = jest.fn(() => Promise.resolve());
+
+const hear = () => screen.queryByRole("button", { name: t("onboarding.notifications.hearAthan") });
+const stop = () => screen.queryByRole("button", { name: t("onboarding.notifications.stopAthan") });
+const press = async (name: string) => user.press(screen.getByRole("button", { name }));
+
+let appStateListeners: ((state: AppStateStatus) => void)[] = [];
+const changeAppState = (state: AppStateStatus) =>
+  act(async () => appStateListeners.forEach((listener) => listener(state)));
+
+const chooseSound = async (key: string) => {
+  const trigger = `${t("onboarding.alerts.sound")}, ${t(
+    `notification.sound.${useNotificationStore.getState().settings.defaults.prayer.sound}`
+  )}`;
+  await user.press(screen.getByLabelText(trigger));
+  await user.press(screen.getByRole("radio", { name: t(`notification.sound.${key}`) }));
+};
+
+beforeEach(async () => {
+  await act(() => i18n.changeLanguage(AppLocale.EN));
+  mockCheck.mockReset();
+  phoneSays(PermissionStatus.UNDETERMINED);
+  mockRequest.mockReset().mockResolvedValue({ status: PermissionStatus.DENIED });
+  soundPreviewManager.forceReset();
+  mockPlay.mockClear();
+  mockStop.mockClear();
+  reschedule.mockClear();
+  appStateListeners = [];
+  jest.spyOn(AppState, "addEventListener").mockImplementation((_, listener) => {
+    appStateListeners.push(listener as (state: AppStateStatus) => void);
+    return { remove: () => {} } as ReturnType<typeof AppState.addEventListener>;
+  });
+  AppState.currentState = "active";
+  useNotificationStore.setState({
+    ...useNotificationStore.getInitialState(),
+    requestReschedule: reschedule,
+  });
+  usePrayerTimesStore.setState({
+    yesterdayTimings: null,
+    todayTimings: null,
+    tomorrowTimings: null,
+  });
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+  jest.useRealTimers();
+});
+
+describe("the first view", () => {
+  it("says what happens, where it changes later, and offers to turn alerts on", async () => {
+    const props = stepProps();
+    await renderWithTheme(<AlertsStep {...props} />);
+
+    expect(
+      screen.getByRole("header", { name: t("onboarding.notifications.question") })
+    ).toBeOnTheScreen();
+    expect(screen.getByText(t("onboarding.alerts.body"))).toBeOnTheScreen();
+    expect(screen.getByText(t("onboarding.alerts.whereLater"))).toBeOnTheScreen();
+    expect(lastPrimary(props.setPrimary)?.label).toBe(t("onboarding.alerts.turnOn"));
+    expect(screen.queryByTestId(ONBOARDING_PART.NOTIFICATIONS_DENIED)).toBeNull();
+    expect(mockRequest).not.toHaveBeenCalled();
+    expect(controlProblems()).toEqual([]);
+  });
+
+  it("shows the next prayer as one item once times are stored", async () => {
+    jest.useFakeTimers({ now: new Date(riyadhAt("10:00")) });
+    usePrayerTimesStore.setState({ todayTimings: RIYADH_DAY });
+    await renderWithTheme(<AlertsStep {...stepProps()} />);
+
+    expect(screen.getByLabelText(new RegExp(t("prayerTimes.dhuhr")))).toBeOnTheScreen();
+  });
+
+  it.each([
+    [PlatformType.IOS, true],
+    [PlatformType.ANDROID, false],
+  ])("has the Focus line on %s: %s", async (os, shown) => {
+    const before = Platform.OS;
+    Platform.OS = os;
+    await renderWithTheme(<AlertsStep {...stepProps()} />);
+
+    expect(screen.queryByText(t("onboarding.notifications.focusNote")) !== null).toBe(shown);
+    Platform.OS = before;
+  });
+});
+
+describe("the athan sound", () => {
+  it("writes the choice for every prayer, and books it", async () => {
+    await renderWithTheme(<AlertsStep {...stepProps()} />);
+
+    await chooseSound("medinaAthan");
+
+    expect(useNotificationStore.getState().settings.defaults.prayer.sound).toBe("medinaAthan");
+    expect(reschedule).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["takbir", "onboarding.alerts.bodyShort"],
+    ["silent", "onboarding.alerts.bodySilent"],
+    ["yasserAldosari", "onboarding.alerts.body"],
+  ])("fits the line to %s", async (sound, line) => {
+    await renderWithTheme(<AlertsStep {...stepProps()} />);
+
+    await chooseSound(sound);
+
+    expect(screen.getByText(t(line))).toBeOnTheScreen();
+  });
+
+  it("names the athan only when an athan is chosen", async () => {
+    await renderWithTheme(<AlertsStep {...stepProps()} />);
+    const previewName = (sound: string) =>
+      t("a11y.prayerDetail.soundPicker.preview", { name: t(`notification.sound.${sound}`) });
+    expect(hear()).toBeOnTheScreen();
+    // One control plays the athan, not two.
+    expect(screen.queryByRole("button", { name: previewName("makkahAthan1") })).toBeNull();
+
+    await chooseSound("takbir");
+    expect(hear()).toBeNull();
+    expect(screen.getByRole("button", { name: previewName("takbir") })).toBeOnTheScreen();
+
+    await chooseSound("silent");
+    expect(hear()).toBeNull();
+    expect(screen.queryByRole("button", { name: previewName("silent") })).toBeNull();
+  });
+});
+
+describe("the preview", () => {
+  const playing = async () => {
+    const props = stepProps();
+    await renderWithTheme(<AlertsStep {...props} />);
+    await press(t("onboarding.notifications.hearAthan"));
+    expect(stop()).toBeOnTheScreen();
+    return props;
+  };
+
+  it("stops when the step is left", async () => {
+    await playing();
+
+    await screen.unmount();
+
+    await waitFor(() => expect(mockStop).toHaveBeenCalled());
+  });
+
+  it("stops while an ended walk fades out", async () => {
+    const props = stepProps();
+    const view = await renderWithTheme(<AlertsStep {...props} />);
+    expect(mockStop).not.toHaveBeenCalled();
+
+    await view.rerender(<AlertsStep {...props} leaving />);
+
+    expect(mockStop).toHaveBeenCalled();
+  });
+
+  it("stops before the phone's question opens", async () => {
+    const order: string[] = [];
+    mockStop.mockImplementationOnce(() => {
+      order.push("stop");
+      return Promise.resolve();
+    });
+    mockRequest.mockImplementation(async () => {
+      order.push("ask");
+      return { status: PermissionStatus.DENIED };
+    });
+    const props = await playing();
+
+    await act(async () => lastPrimary(props.setPrimary)?.onPress());
+
+    expect(order).toEqual(["stop", "ask"]);
+    expect(hear()).toBeOnTheScreen();
+  });
+
+  it("stops when the app goes to the background", async () => {
+    await playing();
+
+    await changeAppState("background");
+
+    await waitFor(() => expect(mockStop).toHaveBeenCalled());
+    expect(hear()).toBeOnTheScreen();
+  });
+});
+
+describe("the phone's answer", () => {
+  it("moves on once allowed", async () => {
+    mockRequest.mockResolvedValue({ status: PermissionStatus.GRANTED });
+    const props = stepProps();
+    await renderWithTheme(<AlertsStep {...props} />);
+
+    await act(async () => lastPrimary(props.setPrimary)?.onPress());
+
+    expect(props.onNext).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(props.setBusy).mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("leaves the frame's Continue when alerts are already allowed", async () => {
+    phoneSays(PermissionStatus.GRANTED);
+    const props = stepProps();
+    await renderWithTheme(<AlertsStep {...props} />);
+
+    await waitFor(() => expect(lastPrimary(props.setPrimary)).toBeNull());
+    expect(screen.queryByTestId(ONBOARDING_PART.NOTIFICATIONS_DENIED)).toBeNull();
+    expect(mockRequest).not.toHaveBeenCalled();
+  });
+
+  it("says what to do after a no, with the sound still choosable", async () => {
+    const props = stepProps();
+    await renderWithTheme(<AlertsStep {...props} />);
+
+    await act(async () => lastPrimary(props.setPrimary)?.onPress());
+
+    expect(screen.getByTestId(ONBOARDING_PART.NOTIFICATIONS_DENIED)).toHaveTextContent(
+      t("onboarding.notifications.deniedBody")
+    );
+    expect(lastPrimary(props.setPrimary)).toBeNull();
+    expect(props.onNext).not.toHaveBeenCalled();
+    expect(hear()).toBeOnTheScreen();
+  });
+
+  it("opens on the denied view when the phone refused before", async () => {
+    phoneSays(PermissionStatus.DENIED);
+    const props = stepProps();
+    await renderWithTheme(<AlertsStep {...props} />);
+
+    expect(await screen.findByTestId(ONBOARDING_PART.NOTIFICATIONS_DENIED)).toBeOnTheScreen();
+    expect(lastPrimary(props.setPrimary)).toBeNull();
+  });
+
+  it("reads the answer again on return from the phone's settings", async () => {
+    phoneSays(PermissionStatus.DENIED);
+    await renderWithTheme(<AlertsStep {...stepProps()} />);
+    await screen.findByTestId(ONBOARDING_PART.NOTIFICATIONS_DENIED);
+
+    phoneSays(PermissionStatus.GRANTED);
+    await changeAppState("background");
+    await changeAppState("active");
+
+    await waitFor(() =>
+      expect(screen.queryByTestId(ONBOARDING_PART.NOTIFICATIONS_DENIED)).toBeNull()
+    );
+  });
+
+  it("still offers to ask where Android calls an unasked phone denied", async () => {
+    phoneSays(PermissionStatus.DENIED, true);
+    const props = stepProps();
+    await renderWithTheme(<AlertsStep {...props} />);
+
+    expect(lastPrimary(props.setPrimary)?.label).toBe(t("onboarding.alerts.turnOn"));
+    expect(screen.queryByTestId(ONBOARDING_PART.NOTIFICATIONS_DENIED)).toBeNull();
+  });
+
+  it("keeps a refusal given here when the phone's question hands the app back", async () => {
+    phoneSays(PermissionStatus.DENIED, true);
+    const props = stepProps();
+    await renderWithTheme(<AlertsStep {...props} />);
+    await act(async () => lastPrimary(props.setPrimary)?.onPress());
+
+    await changeAppState("background");
+    await changeAppState("active");
+
+    expect(screen.getByTestId(ONBOARDING_PART.NOTIFICATIONS_DENIED)).toBeOnTheScreen();
+    expect(lastPrimary(props.setPrimary)).toBeNull();
+  });
+
+  it("speaks a new no once on iOS", async () => {
+    const before = Platform.OS;
+    Platform.OS = PlatformType.IOS;
+    jest.mocked(AccessibilityInfo.announceForAccessibility).mockClear();
+    const props = stepProps();
+    await renderWithTheme(<AlertsStep {...props} />);
+
+    await act(async () => lastPrimary(props.setPrimary)?.onPress());
+
+    expect(AccessibilityInfo.announceForAccessibility).toHaveBeenCalledTimes(1);
+    expect(AccessibilityInfo.announceForAccessibility).toHaveBeenCalledWith(
+      t("onboarding.notifications.deniedBody")
+    );
+    Platform.OS = before;
+  });
+});
