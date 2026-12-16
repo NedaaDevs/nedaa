@@ -16,6 +16,7 @@ import { AudioPlayerBar } from "@/components/audio/AudioPlayerBar";
 import { audioStateText } from "@/components/audio/AudioPlayerParts";
 import { AudioPlayerSheet } from "@/components/audio/AudioPlayerSheet";
 import { Box } from "@/components/ui/box";
+import { useFootBarGutter } from "@/components/ui/screen-content";
 import { useAudioPlayerView } from "@/hooks/useAudioPlayerView";
 import type { AudioPlayerSection } from "@/types/audioPlayer";
 import {
@@ -35,8 +36,9 @@ type Props = {
   /** Leaves the Quran out, where the reader fills the screen. */
   hideQuran?: boolean;
   /**
-   * Pads the bottom safe-area inset, for a mount at the screen's bottom
-   * edge; off when the tab bar below already keeps it.
+   * For a mount at the screen's bottom edge: pads the bottom safe-area inset and
+   * lines the bar up with the page's cards. Off over the tab bar, which keeps the
+   * inset and sets the width.
    */
   padBottomInset?: boolean;
   /** The tray's row plays only the Quran, flush in the tray's card. */
@@ -83,6 +85,7 @@ export const AudioPlayer = ({
 }: Props) => {
   const inTray = placement === AUDIO_PLAYER_PLACEMENT.TRAY;
   const insets = useSafeAreaInsets();
+  const footGutter = useFootBarGutter(TAB_BAR_SIDE_GAP);
   // A mount under a pushed screen stays mounted: only the front one speaks
   // and can be reached.
   const focused = useIsFocused();
@@ -129,7 +132,7 @@ export const AudioPlayer = ({
         width: "100%",
         maxWidth: EXPANDED_WIDTH.COLUMN,
         alignSelf: "center",
-        paddingHorizontal: TAB_BAR_SIDE_GAP,
+        paddingHorizontal: padBottomInset ? footGutter : TAB_BAR_SIDE_GAP,
         paddingTop: "$2",
         paddingBottom: padBottomInset ? Math.max(insets.bottom, MIN_EDGE_GAP) : "$2",
       })}>

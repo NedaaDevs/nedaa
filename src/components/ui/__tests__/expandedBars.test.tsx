@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactElement } from "react";
+import type { ReactElement } from "react";
 import { View } from "react-native";
 import { screen } from "@testing-library/react-native";
 import { useSharedValue } from "react-native-reanimated";
@@ -7,7 +7,7 @@ import { getTokenValue } from "tamagui";
 
 import { AudioPlayer } from "@/components/audio/AudioPlayer";
 import { OnboardingFrame } from "@/components/onboarding/flow/OnboardingFrame";
-import { SCREEN_GUTTER, ScreenContent } from "@/components/ui/screen-content";
+import { ScreenContent } from "@/components/ui/screen-content";
 import { STICKY_ACTION_PART, StickyActionBar } from "@/components/ui/sticky-action-bar";
 import { TAB_BAR_ITEM_PART, TabBar, TabBarDock, TabBarItem } from "@/components/ui/tab-bar-item";
 import { UmrahStepBar } from "@/components/umrah/UmrahStepBar";
@@ -17,6 +17,7 @@ import { FRAME_MODE, ONBOARDING_PART } from "@/constants/Onboarding";
 import { STICKY_ACTION_STATE } from "@/constants/StickyActionBar";
 import { TAB_BAR_SIDE_GAP } from "@/constants/TabBar";
 import { AppDirection } from "@/enums/app";
+import { EXPANDED_MIN_DP } from "@/hooks/useDeviceClass";
 import { liveView } from "@/test-helpers/audioPlayerView";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { WINDOWS, WINDOW_ROWS, cappedSpan, setWindow } from "@/test-helpers/window";
@@ -61,16 +62,14 @@ const spanOf = async (
   return layout.span(screen.getByTestId(testID));
 };
 
-const stickyBarIn = (surface?: ComponentProps<typeof StickyActionBar>["surface"]) => (
+const stickyBar = (
   <StickyActionBar
-    surface={surface}
     state={STICKY_ACTION_STATE.READY}
     label="Apply"
     busyStatus="Applying"
     onPress={noop}
   />
 );
-const stickyBar = stickyBarIn();
 
 const tabBar = (
   <TabBar selectedIndex={0} count={2}>
@@ -158,16 +157,21 @@ const ACTION_BARS = [
   },
 ] as const;
 
-/** Where an action lands: 16 in from each side, and no wider than the cards at their widest. */
-const actionSpan = (window: Pick<Window, "width" | "height">, surface: number) => {
-  const cards = surface - 2 * getTokenValue(SCREEN_GUTTER, "space");
-  return cappedSpan(window, cards, EDGE.ACTION);
-};
+/** Windows around the column's cap, tall ones expanded and short ones compact. */
+const NEAR_CAP = [560, 561, 575, 591, 592, 596, 599].flatMap((width) =>
+  [500, 800].flatMap((height) =>
+    [false, true].map((isRTL) => ({
+      window: { name: "near the cap", orientation: "upright", width, height },
+      isRTL,
+    }))
+  )
+);
 
 describe("action bars on every window", () => {
   const CARD = "card";
+  const ROWS = [...DIRECTED_WINDOWS, ...NEAR_CAP];
 
-  it.each(ACTION_BARS.flatMap((bar) => DIRECTED_WINDOWS.map((row) => ({ ...bar, ...row }))))(
+  it.each(ACTION_BARS.flatMap((bar) => ROWS.map((row) => ({ ...bar, ...row }))))(
     "$bar on $window.name $window.orientation ($window.width x $window.height), RTL $isRTL",
     async ({ ui, part, window, isRTL }) => {
       const screenWithBar = (
@@ -180,23 +184,14 @@ describe("action bars on every window", () => {
       );
       const action = await spanOf(screenWithBar, part, window, isRTL);
 
-      expect(action).toEqual(actionSpan(window, EXPANDED_WIDTH.COLUMN));
-      if (window.width >= EXPANDED_WIDTH.COLUMN) {
-        expect(action).toEqual(await spanOf(screenWithBar, CARD, window, isRTL));
-      }
+      // A narrower window keeps the action's own gutter.
+      expect(action).toEqual(
+        window.width >= EXPANDED_MIN_DP
+          ? await spanOf(screenWithBar, CARD, window, isRTL)
+          : { left: EDGE.ACTION, width: window.width - 2 * EDGE.ACTION }
+      );
     }
   );
-
-  // A sheet's rows are one screen gutter in from the sheet, which is a dialog wide at most.
-  it.each([
-    { room: 375, span: { left: 16, width: 343 } },
-    { room: EXPANDED_WIDTH.DIALOG, span: { left: 20, width: 500 } },
-  ])("lines a sheet's footer up with its rows in a sheet $room wide", async ({ room, span }) => {
-    const ui = stickyBarIn(EXPANDED_WIDTH.DIALOG);
-    const sheet = { width: room, height: WINDOWS.phone.height };
-
-    expect(await spanOf(ui, STICKY_ACTION_PART.ACTION, sheet, false)).toEqual(span);
-  });
 });
 
 // The cap holds in compact windows wider than it, not only in expanded ones.

@@ -15,10 +15,11 @@ import {
   TIMER_ITEM,
   TIMER_PART,
 } from "@/constants/AudioPlayer";
-import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
 import { TAB_BAR_SIDE_GAP } from "@/constants/TabBar";
+import { ScreenContent } from "@/components/ui/screen-content";
 import { TAB_BAR_ITEM_PART, TabBar, TabBarDock, TabBarItem } from "@/components/ui/tab-bar-item";
 import { AppDirection, PlatformType } from "@/enums/app";
+import { EXPANDED_MIN_DP } from "@/hooks/useDeviceClass";
 import i18n from "@/localization/i18n";
 import { Text } from "@/components/ui/text";
 import { HOST_SECTION_TEST_ID, liveView } from "@/test-helpers/audioPlayerView";
@@ -325,32 +326,65 @@ describe("AudioPlayer's width on every window", () => {
   const ROWS = WINDOW_ROWS.flatMap((window) => [false, true].map((isRTL) => ({ window, isRTL })));
   const NAME = "on $window.name $window.orientation ($window.width x $window.height), RTL $isRTL";
 
-  const barSpan = async (
-    player: ReactElement,
-    window: (typeof WINDOW_ROWS)[number],
+  const laidOut = async (
+    ui: ReactElement,
+    window: { width: number; height: number },
     isRTL: boolean
   ) => {
     mockView.current = playing(AUDIO_SOURCE.QURAN);
     await setWindow(window);
-    await renderWithTheme(<View testID={ROOT}>{player}</View>, { isRTL });
-    const layout = await layOutHost(screen.getByTestId(ROOT), {
+    await renderWithTheme(<View testID={ROOT}>{ui}</View>, { isRTL });
+    return layOutHost(screen.getByTestId(ROOT), {
       width: window.width,
       direction: isRTL ? AppDirection.RTL : AppDirection.LTR,
       errata: YOGA_ERRATA.REACT_NATIVE,
     });
-    return layout.span(screen.getByTestId(AUDIO_PLAYER_PART.BAR));
   };
 
   afterAll(() => setWindow(PHONE));
 
-  it.each(ROWS)(`keeps to the content column, centred, ${NAME}`, async ({ window, isRTL }) => {
-    const padding = getTokenValue(TAB_BAR_SIDE_GAP, "space");
-    const column = Math.min(window.width, EXPANDED_WIDTH.COLUMN);
+  // With no tab bar below it, the bar is the page's own: a listening page, or the Quran tab.
+  describe.each([
+    { place: "a page", player: <AudioPlayer padBottomInset /> },
+    {
+      place: "a tab with the tab bar hidden",
+      player: (
+        <TabBarDock fade={false} overBar={false}>
+          <AudioPlayer padBottomInset />
+        </TabBarDock>
+      ),
+    },
+  ])("at the foot of $place", ({ player }) => {
+    const CARD = "card";
+    const NEAR_CAP = [561, 575, 587, 588, 599].flatMap((width) =>
+      [false, true].map((isRTL) => ({
+        window: { name: "near the cap", orientation: "upright", width, height: 800 },
+        isRTL,
+      }))
+    );
 
-    expect(await barSpan(<AudioPlayer padBottomInset />, window, isRTL)).toEqual({
-      left: Math.round((window.width - column) / 2) + padding,
-      width: column - 2 * padding,
-    });
+    it.each([...ROWS, ...NEAR_CAP])(
+      `lines up with the cards ${NAME}`,
+      async ({ window, isRTL }) => {
+        const page = (
+          <>
+            <ScreenContent>
+              <View testID={CARD} />
+            </ScreenContent>
+            {player}
+          </>
+        );
+        const layout = await laidOut(page, window, isRTL);
+        const phoneGap = getTokenValue(TAB_BAR_SIDE_GAP, "space");
+
+        // A narrower window keeps the bar's own gap.
+        expect(layout.span(screen.getByTestId(AUDIO_PLAYER_PART.BAR))).toEqual(
+          window.width >= EXPANDED_MIN_DP
+            ? layout.span(screen.getByTestId(CARD))
+            : { left: phoneGap, width: window.width - 2 * phoneGap }
+        );
+      }
+    );
   });
 
   it.each(ROWS)(`lines up with the tab bar under it ${NAME}`, async ({ window, isRTL }) => {
@@ -382,6 +416,10 @@ describe("AudioPlayer's width on every window", () => {
   it.each(ROWS)(`fills the reader's tray ${NAME}`, async ({ window, isRTL }) => {
     const tray = <AudioPlayer placement={AUDIO_PLAYER_PLACEMENT.TRAY} />;
 
-    expect(await barSpan(tray, window, isRTL)).toEqual({ left: 0, width: window.width });
+    const layout = await laidOut(tray, window, isRTL);
+    expect(layout.span(screen.getByTestId(AUDIO_PLAYER_PART.BAR))).toEqual({
+      left: 0,
+      width: window.width,
+    });
   });
 });
