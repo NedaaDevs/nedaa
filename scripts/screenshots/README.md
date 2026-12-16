@@ -1,8 +1,9 @@
 # Store screenshots
 
 The app has a screenshot mode: a Release build made with `EXPO_PUBLIC_SCREENSHOT_MODE=1` opens
-`myapp://screenshot/<screen>?locale=&seed=&theme=`, seeds the screen's state and draws it. This
-tool drives that link with [Maestro](https://maestro.dev) and turns the captures into store images.
+`dev.nedaa.app://screenshot/<screen>?locale=&seed=&theme=`, seeds the screen's state and draws it.
+This tool drives that link with [Maestro](https://maestro.dev) and turns the captures into store
+images.
 
 It works in two steps:
 

@@ -1,13 +1,14 @@
+import { APP_SCHEME } from "@/constants/App";
 import { recordApplied } from "@/screenshot-mode/__tests__/fixtures/recordApplied";
 import { installScreenshotRouter } from "@/screenshot-mode/router";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { useScreenshotStore } from "@/stores/screenshotStore";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 
-const URL = "myapp://screenshot/qibla?locale=en&seed=istanbul-pointing-141&shot=t-1";
+const mockUrl = `${APP_SCHEME}://screenshot/qibla?locale=en&seed=istanbul-pointing-141&shot=t-1`;
 
 jest.mock("@/screenshot-mode/flag", () => ({ IS_SCREENSHOT_MODE: true }));
-jest.mock("@/screenshot-mode/launchShotUrl", () => ({ launchShotUrl: () => URL }));
+jest.mock("@/screenshot-mode/launchShotUrl", () => ({ launchShotUrl: () => mockUrl }));
 jest.mock("expo-router", () => ({ router: { replace: jest.fn() } }));
 jest.mock("expo-linking", () => ({
   getInitialURL: jest.fn(),

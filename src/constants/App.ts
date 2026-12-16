@@ -1,5 +1,14 @@
 export const appGroupId = "group.dev.nedaa.app";
 
+/** The scheme of every link that opens the app, the same on iOS and Android. */
+export const APP_SCHEME = "dev.nedaa.app";
+
+/** Opens the app from widgets that older builds placed; no new link uses it. */
+export const RETIRED_APP_SCHEME = "myapp";
+
+/** The scheme Expo gives a development build's launcher: `exp+` and the slug. */
+export const DEV_LAUNCHER_SCHEME = "exp+nedaa";
+
 /** The app's name in Latin letters, for identifiers shown the same in every language. */
 export const APP_NAME_LATIN = "Nedaa";
 

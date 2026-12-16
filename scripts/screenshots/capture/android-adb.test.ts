@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { ANDROID_PACKAGE_ID, APP_SCHEME, DEV_LAUNCHER_SCHEME } from "@/constants/App";
 import {
   ADB,
-  APP_ID,
   BUILD,
   DIALOG,
   NIGHT,
@@ -28,8 +28,8 @@ import { completePng } from "./png-fixture.ts";
 
 describe("shellQuote", () => {
   test("keeps the device shell from splitting a link at its ampersands", () => {
-    expect(shellQuote("myapp://screenshot/qibla?locale=ar&seed=x")).toBe(
-      "'myapp://screenshot/qibla?locale=ar&seed=x'"
+    expect(shellQuote(`${APP_SCHEME}://screenshot/qibla?locale=ar&seed=x`)).toBe(
+      `'${APP_SCHEME}://screenshot/qibla?locale=ar&seed=x'`
     );
   });
 
@@ -44,7 +44,7 @@ describe("shellQuote", () => {
 
 describe("ADB commands", () => {
   test("in a release build, stops the app, then opens the link in it alone", () => {
-    expect(ADB.open("myapp://screenshot/umrah?locale=en&seed=s", BUILD.RELEASE)).toEqual([
+    expect(ADB.open(`${APP_SCHEME}://screenshot/umrah?locale=en&seed=s`, BUILD.RELEASE)).toEqual([
       "shell",
       "am",
       "start",
@@ -53,16 +53,16 @@ describe("ADB commands", () => {
       "-a",
       "android.intent.action.VIEW",
       "-d",
-      "'myapp://screenshot/umrah?locale=en&seed=s'",
+      `'${APP_SCHEME}://screenshot/umrah?locale=en&seed=s'`,
       "-p",
-      APP_ID,
+      ANDROID_PACKAGE_ID,
     ]);
   });
 
   // A development build's launcher would take a cold link, so the link goes
   // to the app that is already running.
   test("in a development build, opens the link in the running app", () => {
-    expect(ADB.open("myapp://screenshot/umrah?locale=en&seed=s", BUILD.DEBUG)).toEqual([
+    expect(ADB.open(`${APP_SCHEME}://screenshot/umrah?locale=en&seed=s`, BUILD.DEBUG)).toEqual([
       "shell",
       "am",
       "start",
@@ -70,9 +70,9 @@ describe("ADB commands", () => {
       "-a",
       "android.intent.action.VIEW",
       "-d",
-      "'myapp://screenshot/umrah?locale=en&seed=s'",
+      `'${APP_SCHEME}://screenshot/umrah?locale=en&seed=s'`,
       "-p",
-      APP_ID,
+      ANDROID_PACKAGE_ID,
     ]);
   });
 
@@ -88,7 +88,7 @@ describe("ADB commands", () => {
       "cmd",
       "locale",
       "set-app-locales",
-      APP_ID,
+      ANDROID_PACKAGE_ID,
       "--user",
       "0",
       "--locales",
@@ -119,11 +119,13 @@ describe("parseNightMode", () => {
 
 describe("parseAppLocales", () => {
   test("reads the app's languages", () => {
-    expect(parseAppLocales(`Locales for ${APP_ID} for user 0 are [ar,en-US]\n`)).toBe("ar,en-US");
+    expect(parseAppLocales(`Locales for ${ANDROID_PACKAGE_ID} for user 0 are [ar,en-US]\n`)).toBe(
+      "ar,en-US"
+    );
   });
 
   test("reads no language as an empty list", () => {
-    expect(parseAppLocales(`Locales for ${APP_ID} for user 0 are []`)).toBe("");
+    expect(parseAppLocales(`Locales for ${ANDROID_PACKAGE_ID} for user 0 are []`)).toBe("");
   });
 
   test("throws on output it does not know", () => {
@@ -143,17 +145,17 @@ describe("parseLaunch", () => {
   // the link; -p already limits the link to this app.
   test("accepts a link handed to the app's running activity", () => {
     const out =
-      "Starting: Intent { act=android.intent.action.VIEW pkg=dev.nedaa.android }\n" +
+      `Starting: Intent { act=android.intent.action.VIEW pkg=${ANDROID_PACKAGE_ID} }\n` +
       "Warning: Activity not started, intent has been delivered to currently running " +
       "top-most instance.\nStatus: ok\nLaunchState: UNKNOWN (0)\nComplete\n";
     expect(parseLaunch(out).state).toBe("UNKNOWN");
   });
 
   const ok = [
-    "Starting: Intent { act=android.intent.action.VIEW dat=myapp://screenshot/... pkg=dev.nedaa.android }",
+    `Starting: Intent { act=android.intent.action.VIEW dat=${APP_SCHEME}://screenshot/... pkg=${ANDROID_PACKAGE_ID} }`,
     "Status: ok",
     "LaunchState: COLD",
-    `Activity: ${APP_ID}/.MainActivity`,
+    `Activity: ${ANDROID_PACKAGE_ID}/.MainActivity`,
     "TotalTime: 812",
     "WaitTime: 815",
     "Complete",
@@ -171,7 +173,7 @@ describe("parseLaunch", () => {
 
   test("throws when another app took the link", () => {
     const chooser = ok.replace(
-      `${APP_ID}/.MainActivity`,
+      `${ANDROID_PACKAGE_ID}/.MainActivity`,
       "android/com.android.internal.app.ResolverActivity"
     );
     expect(() => parseLaunch(chooser)).toThrow("ResolverActivity");
@@ -306,16 +308,16 @@ describe("systemDialog", () => {
       ),
       "    mDisplayId=0 rootTaskId=1 mSession=Session{3f1 1234:u0a10190} mClient=android.os.BinderProxy@9e",
     ].join("\n");
-  const APP_WINDOW = "dev.nedaa.android/dev.nedaa.android.MainActivity";
+  const APP_WINDOW = `${ANDROID_PACKAGE_ID}/${ANDROID_PACKAGE_ID}.MainActivity`;
 
   test("names the app an ANR dialog is up for", () => {
-    const dump = windows("Application Not Responding: dev.nedaa.android", APP_WINDOW);
-    expect(systemDialog(dump)).toEqual({ kind: DIALOG.ANR, process: "dev.nedaa.android" });
+    const dump = windows(`Application Not Responding: ${ANDROID_PACKAGE_ID}`, APP_WINDOW);
+    expect(systemDialog(dump)).toEqual({ kind: DIALOG.ANR, process: `${ANDROID_PACKAGE_ID}` });
   });
 
   test("names the app a crash dialog is up for", () => {
-    const dump = windows("Application Error: dev.nedaa.android", APP_WINDOW);
-    expect(systemDialog(dump)).toEqual({ kind: DIALOG.CRASH, process: "dev.nedaa.android" });
+    const dump = windows(`Application Error: ${ANDROID_PACKAGE_ID}`, APP_WINDOW);
+    expect(systemDialog(dump)).toEqual({ kind: DIALOG.CRASH, process: `${ANDROID_PACKAGE_ID}` });
   });
 
   test("names any other process's dialog, which spoils the still too", () => {
@@ -327,16 +329,16 @@ describe("systemDialog", () => {
 
   test("reads the title from any layout of the window token", () => {
     for (const token of [
-      "Window{5c u0 Application Error: dev.nedaa.android EXITING}",
-      "Window{5c Application Error: dev.nedaa.android}",
-      "Window{5c u10 Application Error: dev.nedaa.android:remote}",
+      `Window{5c u0 Application Error: ${ANDROID_PACKAGE_ID} EXITING}`,
+      `Window{5c Application Error: ${ANDROID_PACKAGE_ID}}`,
+      `Window{5c u10 Application Error: ${ANDROID_PACKAGE_ID}:remote}`,
     ]) {
       expect(systemDialog(`  Window #0 ${token}:`)?.kind).toBe(DIALOG.CRASH);
     }
   });
 
   test("ignores the titles outside a window token", () => {
-    expect(systemDialog("  mTitle=Application Error: dev.nedaa.android")).toBeUndefined();
+    expect(systemDialog(`  mTitle=Application Error: ${ANDROID_PACKAGE_ID}`)).toBeUndefined();
   });
 
   test("finds nothing on a screen with only the app", () => {
@@ -350,13 +352,13 @@ describe("systemDialog", () => {
 
 describe("showsApp", () => {
   test("finds text in a view of the app's package", () => {
-    expect(showsApp('<node text="Dhuhr" package="dev.nedaa.android" content-desc="" />')).toBe(
+    expect(showsApp(`<node text="Dhuhr" package="${ANDROID_PACKAGE_ID}" content-desc="" />`)).toBe(
       true
     );
   });
 
   test("finds a label in a view of the app's package", () => {
-    expect(showsApp('<node text="" package="dev.nedaa.android" content-desc="Qibla" />')).toBe(
+    expect(showsApp(`<node text="" package="${ANDROID_PACKAGE_ID}" content-desc="Qibla" />`)).toBe(
       true
     );
   });
@@ -364,9 +366,9 @@ describe("showsApp", () => {
   // The splash screen is the app's window with no text or label in it.
   test("does not count the splash screen", () => {
     const splash =
-      '<node text="" resource-id="" package="dev.nedaa.android" content-desc="" />' +
-      '<node text="" resource-id="dev.nedaa.android:id/action_bar_root"' +
-      ' package="dev.nedaa.android" content-desc="" />';
+      `<node text="" resource-id="" package="${ANDROID_PACKAGE_ID}" content-desc="" />` +
+      `<node text="" resource-id="${ANDROID_PACKAGE_ID}:id/action_bar_root"` +
+      ` package="${ANDROID_PACKAGE_ID}" content-desc="" />`;
     expect(showsApp(splash)).toBe(false);
   });
 
@@ -387,7 +389,9 @@ describe("adbTimeoutMs", () => {
   });
 
   test("gives a launch longer than other calls", () => {
-    expect(adbTimeoutMs(ADB.open("myapp://x", BUILD.RELEASE))).toBeGreaterThan(ADB_TIMEOUT_MS);
+    expect(adbTimeoutMs(ADB.open(`${APP_SCHEME}://x`, BUILD.RELEASE))).toBeGreaterThan(
+      ADB_TIMEOUT_MS
+    );
   });
 
   test("gives the rest the plain limit", () => {
@@ -442,7 +446,7 @@ describe("reverseTarget", () => {
 describe("devLaunchUrl", () => {
   test("loads the dev server with the launcher's automation flags", () => {
     expect(devLaunchUrl("http://localhost:8097")).toBe(
-      "exp+nedaa://?__expo_url=http%3A%2F%2Flocalhost%3A8097" +
+      `${DEV_LAUNCHER_SCHEME}://?__expo_url=http%3A%2F%2Flocalhost%3A8097` +
         "&__expo_disable_onboarding=1&__expo_disable_fab=1&__expo_disable_auto_launch=1"
     );
   });
@@ -450,7 +454,7 @@ describe("devLaunchUrl", () => {
 
 describe("parseBuildKind", () => {
   const dump = (flags: string) =>
-    `Packages:\n  Package [dev.nedaa.android] (1a2b):\n    flags=[ ${flags} ]\n` +
+    `Packages:\n  Package [${ANDROID_PACKAGE_ID}] (1a2b):\n    flags=[ ${flags} ]\n` +
     `    pkgFlags=[ ${flags} ]\n`;
 
   test("reads a debuggable package as a development build", () => {
@@ -462,7 +466,7 @@ describe("parseBuildKind", () => {
   });
 
   test("throws when the app is not installed", () => {
-    expect(() => parseBuildKind("Unable to find package: dev.nedaa.android\n")).toThrow(
+    expect(() => parseBuildKind(`Unable to find package: ${ANDROID_PACKAGE_ID}\n`)).toThrow(
       "is not installed"
     );
   });

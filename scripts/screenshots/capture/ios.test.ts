@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { APP_SCHEME } from "@/constants/App";
 import { SCREENSHOT_LAUNCH_ARGUMENT, SCREENSHOT_READY_FILE } from "@/constants/Screenshot";
 import { AppLocale } from "@/enums/app";
 import { PLATFORM, type Target } from "../devices.ts";
@@ -21,7 +22,7 @@ const request: CaptureRequest = {
   theme: "dark",
   seed: "s",
   token: "t-1",
-  url: "myapp://screenshot/qibla?shot=t-1",
+  url: `${APP_SCHEME}://screenshot/qibla?shot=t-1`,
   steps: [],
 };
 const film: CaptureRequest = { ...request, id: "page-turn", steps: [{ do: "next-page" }] };

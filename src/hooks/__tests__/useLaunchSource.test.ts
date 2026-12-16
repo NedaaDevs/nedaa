@@ -1,6 +1,7 @@
 import { Linking, Platform } from "react-native";
 import { act, renderHook } from "@testing-library/react-native";
 
+import { APP_SCHEME } from "@/constants/App";
 import { useLaunchSource } from "@/hooks/useLaunchSource";
 import { ALARM_SCREEN_PATH, ALARM_SETTINGS_ROUTE, ALARM_TYPE } from "@/constants/Alarm";
 import { MINUTE_MS } from "@/constants/AudioPlayer";
@@ -12,10 +13,8 @@ import { generateDeterministicUUID, getQuietKey } from "@/utils/alarmId";
 
 const LAUNCH_TAP_ID = "launch-tap";
 const LAUNCH_TAP = { notification: { request: { identifier: LAUNCH_TAP_ID } } };
-/** The scheme the native alarm module writes into its links. */
-const NATIVE_ALARM_SCHEME = "dev.nedaa.app";
 const ALARM_ID = "alarm-1";
-const link = (path: string) => `${NATIVE_ALARM_SCHEME}:/${path}?alarmId=${ALARM_ID}`;
+const link = (path: string) => `${APP_SCHEME}:/${path}?alarmId=${ALARM_ID}`;
 const ALARM_URL = link(ALARM_SCREEN_PATH.RING);
 const ALARM_COMPLETE_URL = link(ALARM_SCREEN_PATH.COMPLETE);
 /** A route that names alarms but is not an alarm screen. */

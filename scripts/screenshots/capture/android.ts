@@ -1,3 +1,4 @@
+import { ANDROID_PACKAGE_ID } from "@/constants/App";
 import { execFile, type ExecFileOptions } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -8,7 +9,6 @@ import type { Locale, Theme } from "../locales.ts";
 import type { CaptureDriver, CaptureRequest } from "./driver.ts";
 import {
   ADB,
-  APP_ID,
   BUILD,
   DIALOG,
   NIGHT,
@@ -412,7 +412,7 @@ export const createAndroidDriver = ({
       for (;;) {
         const pids = await pidsRead(target.serial, timeLeft(deadline));
         if (pids?.length === 0) {
-          throw new Error(`${APP_ID} stopped on ${target.name} while ${shot} loaded`);
+          throw new Error(`${ANDROID_PACKAGE_ID} stopped on ${target.name} while ${shot} loaded`);
         }
         several = pids !== undefined && pids.length > 1 ? pids : [];
         const ready =
@@ -438,7 +438,9 @@ export const createAndroidDriver = ({
             throw new Error(`${target.name} ${NO_FRAME}`);
           }
           const restart =
-            several.length > 0 ? `; ${APP_ID} still had ${several.length} processes` : "";
+            several.length > 0
+              ? `; ${ANDROID_PACKAGE_ID} still had ${several.length} processes`
+              : "";
           let noLine = "";
           if (missed === VIEW_ONLY) {
             noLine = "; its view showed ready, but its log had no ready line";

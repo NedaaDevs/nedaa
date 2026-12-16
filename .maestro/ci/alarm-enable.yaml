@@ -1,6 +1,6 @@
 appId: dev.nedaa.android
 ---
-- openLink: "myapp://settings/alarm/fajr"
+- openLink: "dev.nedaa.app://settings/alarm/fajr"
 - extendedWaitUntil:
     visible:
       id: "alarm-enable-switch"
@@ -62,7 +62,7 @@ appId: dev.nedaa.android
           visible:
             id: "location-choose-city"
           timeout: 60000
-      - openLink: "myapp://settings/alarm/fajr"
+      - openLink: "dev.nedaa.app://settings/alarm/fajr"
       - extendedWaitUntil:
           visible:
             id: "alarm-enable-switch"

@@ -1,4 +1,5 @@
-import { readdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
 /**
@@ -36,6 +37,15 @@ export const walkFiles = (directory: string): string[] => {
     return entry.isFile() ? [full] : [];
   });
 };
+
+/**
+ * The files git tracks under `roots`, as posix paths from the repo root, so a
+ * local scratch file cannot fail a test that passes in CI.
+ */
+export const trackedFiles = (roots: readonly string[]) =>
+  execFileSync("git", ["ls-files", "-z", "--", ...roots], { cwd: REPO_ROOT, encoding: "utf8" })
+    .split("\0")
+    .filter((path) => path !== "" && existsSync(join(REPO_ROOT, path)));
 
 /** Folders under `src` that hold tests and their helpers, not the app. */
 const TEST_DIRECTORIES = ["__tests__", "test-helpers"];

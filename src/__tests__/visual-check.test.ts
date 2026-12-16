@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { APP_SCHEME } from "@/constants/App";
 import { screenshotReadyId } from "@/constants/E2E";
 import { SCREENSHOT_LOCALES, SCREENSHOT_THEMES } from "@/constants/Screenshot";
 import { AppLocale } from "@/enums/app";
@@ -73,7 +74,7 @@ describe("visual check", () => {
 
   it.each(shots)("waits for the marker the app shows for $screen-$locale", (shot) => {
     const link = parseScreenshotDeepLink(
-      `myapp://screenshot/${shot.screen}?locale=${shot.locale}&seed=x`
+      `${APP_SCHEME}://screenshot/${shot.screen}?locale=${shot.locale}&seed=x`
     );
     if (!link) throw new Error(`${shot.screen}/${shot.locale} is not a screenshot key`);
 

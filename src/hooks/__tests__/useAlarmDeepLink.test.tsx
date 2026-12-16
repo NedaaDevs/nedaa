@@ -1,6 +1,7 @@
 import { Linking, Platform } from "react-native";
 import { act, renderHook } from "@testing-library/react-native";
 
+import { APP_SCHEME } from "@/constants/App";
 import { ALARM_SCREEN_PATH, ALARM_SETTINGS_ROUTE, ALARM_TYPE } from "@/constants/Alarm";
 import { PlatformType } from "@/enums/app";
 import { setAlarmScreenActive, useAlarmDeepLink } from "@/hooks/useAlarmDeepLink";
@@ -20,11 +21,9 @@ jest.mock("@/utils/alarmScheduler", () => ({
 jest.mock("@/utils/activeAlarmDetector", () => ({ detectActiveAlarm: jest.fn(async () => null) }));
 jest.mock("@/utils/alarmReport", () => ({ alarmLog: { e: jest.fn(), w: jest.fn() } }));
 
-/** The scheme the native alarm module writes into its links. */
-const NATIVE_ALARM_SCHEME = "dev.nedaa.app";
 const ALARM_ID = "alarm-1";
 const link = (path: string) =>
-  `${NATIVE_ALARM_SCHEME}:/${path}?alarmId=${ALARM_ID}&alarmType=${ALARM_TYPE.FAJR}`;
+  `${APP_SCHEME}:/${path}?alarmId=${ALARM_ID}&alarmType=${ALARM_TYPE.FAJR}`;
 
 const launchWith = async (url: string) => {
   jest.spyOn(Linking, "getInitialURL").mockResolvedValue(url);

@@ -104,7 +104,7 @@ internal fun skyStyle(color: GlanceColor, size: TextUnit, weight: FontWeight = F
     TextStyle(color = color, fontSize = size, fontWeight = weight)
 
 /** Opens a deep link of the app, or the app itself when [link] is null. */
-// Each link is a full literal, so the route-contract test can check its route.
+// Each link writes its path out after APP_SCHEME, so the route-contract test can check it.
 internal fun openAppIntent(context: android.content.Context, link: String?): Intent? =
     if (link == null) {
         context.packageManager.getLaunchIntentForPackage(context.packageName)

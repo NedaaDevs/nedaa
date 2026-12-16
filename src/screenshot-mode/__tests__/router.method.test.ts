@@ -1,3 +1,4 @@
+import { APP_SCHEME } from "@/constants/App";
 import { SCREENSHOT_PLACE, SCREENSHOT_STAGE } from "@/constants/Screenshot";
 import { OTHER_TIMING, PRAYER_ID } from "@/constants/Prayer";
 import { ASR_SCHOOL, PRAYER_TIME_PROVIDERS } from "@/constants/providers";
@@ -48,8 +49,7 @@ jest.mock("@/utils/alarmReport", () => ({
 }));
 
 const ALADHAN = PRAYER_TIME_PROVIDERS.ALADHAN.id;
-const KARACHI_DAY_URL =
-  "nedaa://screenshot/prayer-times?locale=en&seed=makkah-dhuhr-2h14m&scenario=karachi-day&shot=t1";
+const KARACHI_DAY_URL = `${APP_SCHEME}://screenshot/prayer-times?locale=en&seed=makkah-dhuhr-2h14m&scenario=karachi-day&shot=t1`;
 
 const methodNamed = (key: AladhanMethodNameKey) =>
   PRAYER_TIME_PROVIDERS.ALADHAN.methods.find((method) => method.nameKey === key)?.id;

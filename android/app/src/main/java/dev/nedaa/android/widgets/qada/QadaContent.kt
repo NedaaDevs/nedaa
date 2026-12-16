@@ -29,6 +29,7 @@ import dev.nedaa.android.widgets.common.ReadingRow
 import dev.nedaa.android.widgets.common.reading
 import dev.nedaa.android.widgets.data.QadaSummary
 import dev.nedaa.android.widgets.prayer.SkyPhase
+import expo.modules.alarm.APP_SCHEME
 
 internal data class QadaWidgetData(
     val summary: QadaSummary,
@@ -145,4 +146,4 @@ private fun Empty(data: QadaWidgetData, layout: CardLayout) {
     }
 }
 
-private const val LINK = "myapp:///qada"
+private const val LINK = "$APP_SCHEME:///qada"

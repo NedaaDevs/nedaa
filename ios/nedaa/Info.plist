@@ -40,8 +40,8 @@
       <dict>
         <key>CFBundleURLSchemes</key>
         <array>
-          <string>myapp</string>
           <string>dev.nedaa.app</string>
+          <string>myapp</string>
         </array>
       </dict>
       <dict>

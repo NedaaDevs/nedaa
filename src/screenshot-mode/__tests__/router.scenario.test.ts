@@ -1,3 +1,4 @@
+import { APP_SCHEME } from "@/constants/App";
 import { SCREENSHOT_ALARM_TASK, SCREENSHOT_SCENARIO } from "@/constants/Screenshot";
 import { OTHER_TIMING, PRAYER_ID } from "@/constants/Prayer";
 import { router as expoRouter } from "expo-router";
@@ -81,7 +82,7 @@ afterEach(() => {
 describe("a shot set in a scenario", () => {
   it("opens in the scenario's city on its day, and reports its clock", async () => {
     await open(
-      "nedaa://screenshot/prayer-times?locale=en&seed=makkah-dhuhr-2h14m&scenario=ramadan-day"
+      `${APP_SCHEME}://screenshot/prayer-times?locale=en&seed=makkah-dhuhr-2h14m&scenario=ramadan-day`
     );
 
     expect(screenshotNow()?.getTime()).toBe(scenarioMoment(SCREENSHOT_SCENARIO.RAMADAN_DAY));
@@ -92,7 +93,7 @@ describe("a shot set in a scenario", () => {
 
   it("rings the alarm at that day's Fajr, with the clock a minute on", async () => {
     await open(
-      "nedaa://screenshot/reliable-alarms?locale=en&seed=fajr-ringing&scenario=ramadan-day"
+      `${APP_SCHEME}://screenshot/reliable-alarms?locale=en&seed=fajr-ringing&scenario=ramadan-day`
     );
 
     const alarm = useAlarmStore.getState().scheduledAlarms[SCREENSHOT_ALARM_ID];
@@ -105,7 +106,7 @@ describe("a shot set in a scenario", () => {
 
   it("announces a ringing alarm's own time a minute on, with no scenario", async () => {
     // The preset rings at 04:23 in Riyadh.
-    await open("nedaa://screenshot/reliable-alarms?locale=en&seed=fajr-ringing");
+    await open(`${APP_SCHEME}://screenshot/reliable-alarms?locale=en&seed=fajr-ringing`);
 
     expect(useScreenshotStore.getState().screen).toBe("reliable-alarms");
     expect(useScreenshotStore.getState().clock).toBe("04:24");
@@ -114,7 +115,7 @@ describe("a shot set in a scenario", () => {
   it("opens nothing when the scenario's day has no prayer times", async () => {
     load.mockImplementationOnce(async () => false);
     await open(
-      "nedaa://screenshot/prayer-times?locale=en&seed=makkah-dhuhr-2h14m&scenario=ordinary-day"
+      `${APP_SCHEME}://screenshot/prayer-times?locale=en&seed=makkah-dhuhr-2h14m&scenario=ordinary-day`
     );
 
     expect(useScreenshotStore.getState().screen).toBeNull();
@@ -127,7 +128,7 @@ describe("a shot set in a scenario", () => {
       return false;
     });
     await open(
-      "nedaa://screenshot/prayer-times?locale=en&seed=makkah-dhuhr-2h14m&scenario=ordinary-day"
+      `${APP_SCHEME}://screenshot/prayer-times?locale=en&seed=makkah-dhuhr-2h14m&scenario=ordinary-day`
     );
 
     expect(useScreenshotStore.getState().screen).toBeNull();
@@ -140,7 +141,7 @@ describe("a shot set in a scenario", () => {
       throw new Error("offline");
     });
     await open(
-      "nedaa://screenshot/prayer-times?locale=en&seed=makkah-dhuhr-2h14m&scenario=ordinary-day"
+      `${APP_SCHEME}://screenshot/prayer-times?locale=en&seed=makkah-dhuhr-2h14m&scenario=ordinary-day`
     );
 
     expect(useScreenshotStore.getState().screen).toBeNull();
@@ -148,7 +149,7 @@ describe("a shot set in a scenario", () => {
 
   it("loads a preset city's day over another city's stored times", async () => {
     usePrayerTimesStore.setState({ todayTimings: { ...RAMADAN_DAY, timezone: "Asia/Riyadh" } });
-    await open("nedaa://screenshot/prayer-times?locale=en&seed=istanbul-dhuhr");
+    await open(`${APP_SCHEME}://screenshot/prayer-times?locale=en&seed=istanbul-dhuhr`);
 
     expect(useLocationStore.getState().localizedLocation.city).toBe("Istanbul");
     expect(load).toHaveBeenCalled();
@@ -159,13 +160,13 @@ describe("a shot set in a scenario", () => {
   it("opens nothing when a preset city's day fails to load", async () => {
     usePrayerTimesStore.setState({ todayTimings: { ...RAMADAN_DAY, timezone: "Asia/Riyadh" } });
     load.mockImplementationOnce(async () => false);
-    await open("nedaa://screenshot/prayer-times?locale=en&seed=istanbul-dhuhr");
+    await open(`${APP_SCHEME}://screenshot/prayer-times?locale=en&seed=istanbul-dhuhr`);
 
     expect(useScreenshotStore.getState().screen).toBeNull();
   });
 
   it("keeps a shot with no scenario on its preset's moment and city", async () => {
-    await open("nedaa://screenshot/prayer-times?locale=en&seed=makkah-dhuhr-2h14m");
+    await open(`${APP_SCHEME}://screenshot/prayer-times?locale=en&seed=makkah-dhuhr-2h14m`);
 
     expect(screenshotNow()?.getTime()).toBe(SCREENSHOT_NOW_MS);
     expect(useLocationStore.getState().localizedLocation.city).toBe("Makkah");
@@ -174,7 +175,7 @@ describe("a shot set in a scenario", () => {
 });
 
 describe("a shot over a stored day", () => {
-  const MAKKAH_SHOT = "nedaa://screenshot/prayer-times?locale=en&seed=makkah-dhuhr-2h14m";
+  const MAKKAH_SHOT = `${APP_SCHEME}://screenshot/prayer-times?locale=en&seed=makkah-dhuhr-2h14m`;
   // Riyadh's day reads as Makkah's: the two share one time zone.
   const SAUDI_DAY: DayPrayerTimes = {
     ...RAMADAN_DAY,
@@ -187,7 +188,7 @@ describe("a shot over a stored day", () => {
   };
 
   it("loads Makkah's day over a stored day of another city in its time zone", async () => {
-    await open("nedaa://screenshot/prayer-times?locale=en&seed=istanbul-dhuhr");
+    await open(`${APP_SCHEME}://screenshot/prayer-times?locale=en&seed=istanbul-dhuhr`);
     usePrayerTimesStore.setState({ todayTimings: SAUDI_DAY });
     load.mockClear();
 
@@ -227,7 +228,7 @@ describe("an alarm shot", () => {
     ["reliable-alarms", undefined],
     ["alarm-challenge", SCREENSHOT_ALARM_TASK.OPEN],
   ])("opens %s on the alarm it leaves ringing", async (screen, task) => {
-    await open(`nedaa://screenshot/${screen}?locale=en&seed=fajr-ringing`);
+    await open(`${APP_SCHEME}://screenshot/${screen}?locale=en&seed=fajr-ringing`);
 
     expect(useAlarmStore.getState().scheduledAlarms[SCREENSHOT_ALARM_ID]).toBeDefined();
     expect(replace).toHaveBeenLastCalledWith(

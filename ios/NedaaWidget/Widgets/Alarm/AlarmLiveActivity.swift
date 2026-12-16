@@ -4,7 +4,7 @@ import ActivityKit
 import AppIntents
 
 private func alarmURL(_ attributes: AlarmActivityAttributes) -> URL {
-    URL(string: "dev.nedaa.app://alarm?alarmId=\(attributes.alarmId)&alarmType=\(attributes.alarmType)")!
+    URL(string: "\(AppLink.scheme)://alarm?alarmId=\(attributes.alarmId)&alarmType=\(attributes.alarmType)")!
 }
 
 // MARK: - App Intent to Open Alarm Screen

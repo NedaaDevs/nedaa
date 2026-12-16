@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { ANDROID_PACKAGE_ID, APP_SCHEME } from "@/constants/App";
 import { E2E_ID } from "@/constants/E2E";
 import { AppLocale } from "@/enums/app";
 import { PLATFORM, type Target } from "../devices.ts";
@@ -22,7 +23,7 @@ const REQUEST: CaptureRequest = {
   theme: "dark",
   seed: "istanbul-pointing-141",
   token: "t1",
-  url: "myapp://screenshot/qibla?locale=ar&seed=istanbul-pointing-141&theme=dark&shot=t1",
+  url: `${APP_SCHEME}://screenshot/qibla?locale=ar&seed=istanbul-pointing-141&theme=dark&shot=t1`,
   steps: [],
 };
 
@@ -30,8 +31,7 @@ const REQUEST: CaptureRequest = {
 const SHOT_CLOCK = "10:46";
 const READY_LINE = `[screenshot-ready] t1 clock=${SHOT_CLOCK}\n`;
 
-const COLD_LAUNCH =
-  "Status: ok\nLaunchState: COLD\nActivity: dev.nedaa.android/.MainActivity\nTotalTime: 900\n";
+const COLD_LAUNCH = `Status: ok\nLaunchState: COLD\nActivity: ${ANDROID_PACKAGE_ID}/.MainActivity\nTotalTime: 900\n`;
 const PNG = completePng(1080, 2424);
 
 type Reply = string | Error | ((call: number) => string | Error);
@@ -71,7 +71,7 @@ const DEBUG_PACKAGE = "    pkgFlags=[ DEBUGGABLE HAS_CODE ALLOW_CLEAR_USER_DATA 
 const DEVICE_STATE = {
   [ADB.packageInfo.join(" ")]: RELEASE_PACKAGE,
   [ADB.getNight.join(" ")]: "Night mode: no",
-  [ADB.getAppLocales.join(" ")]: "Locales for dev.nedaa.android for user 0 are [en-US]",
+  [ADB.getAppLocales.join(" ")]: `Locales for ${ANDROID_PACKAGE_ID} for user 0 are [en-US]`,
   [ADB.getDemoAllowed.join(" ")]: "null",
   [ADB.appPid.join(" ")]: "4242",
 };
@@ -245,7 +245,7 @@ describe("open in a release build", () => {
 
   test("throws when the link reaches another activity", async () => {
     const chooser = COLD_LAUNCH.replace(
-      "dev.nedaa.android/.MainActivity",
+      `${ANDROID_PACKAGE_ID}/.MainActivity`,
       "android/com.android.internal.app.ResolverActivity"
     );
     const { driver } = driverWith({ [line(ADB.open(REQUEST.url, BUILD.RELEASE))]: chooser });
@@ -539,9 +539,9 @@ describe("waitUntilReady in a release build", () => {
     await driver.waitUntilReady(TARGET, REQUEST, 5_000);
   });
 
-  const APP_VIEW = '<node text="Dhuhr" package="dev.nedaa.android" content-desc="" />';
-  const SPLASH_VIEW = '<node text="" package="dev.nedaa.android" content-desc="" />';
-  const FRAME_VIEW = '<node package="dev.nedaa.android" content-desc="screenshot-frame" />';
+  const APP_VIEW = `<node text="Dhuhr" package="${ANDROID_PACKAGE_ID}" content-desc="" />`;
+  const SPLASH_VIEW = `<node text="" package="${ANDROID_PACKAGE_ID}" content-desc="" />`;
+  const FRAME_VIEW = `<node package="${ANDROID_PACKAGE_ID}" content-desc="screenshot-frame" />`;
   const LAUNCH = line(ADB.open(REQUEST.url, BUILD.RELEASE));
 
   test("names the missing flag when the app shows but its frame never does", async () => {
@@ -715,7 +715,7 @@ describe("waitUntilReady when the app stops", () => {
       [line(ADB.appPid)]: (n) => (n < 2 ? "4242" : ""),
     });
     await expect(driver.waitUntilReady(TARGET, REQUEST, 60_000)).rejects.toThrow(
-      "dev.nedaa.android stopped on Capture_Emulator while qibla (ar, token t1) loaded"
+      `${ANDROID_PACKAGE_ID} stopped on Capture_Emulator while qibla (ar, token t1) loaded`
     );
     expect(ran().filter((call) => call === line(ADB.appPid))).toHaveLength(2);
   });
@@ -738,7 +738,7 @@ describe("waitUntilReady when the app stops", () => {
       [line(ADB.appPid)]: "4242 4343\n",
     });
     await expect(driver.waitUntilReady(TARGET, REQUEST, 1_000)).rejects.toThrow(
-      "after 1000 ms; dev.nedaa.android still had 2 processes"
+      `after 1000 ms; ${ANDROID_PACKAGE_ID} still had 2 processes`
     );
   });
 
@@ -838,9 +838,8 @@ describe("screenshot", () => {
     expect(written).toEqual([]);
   });
 
-  const ANR = "  Window #0 Window{5c u0 Application Not Responding: dev.nedaa.android}:";
-  const ANR_ERROR =
-    'an "isn\'t responding" (ANR) dialog for dev.nedaa.android covers the screen on Capture_Emulator; no still saved';
+  const ANR = `  Window #0 Window{5c u0 Application Not Responding: ${ANDROID_PACKAGE_ID}}:`;
+  const ANR_ERROR = `an "isn't responding" (ANR) dialog for ${ANDROID_PACKAGE_ID} covers the screen on Capture_Emulator; no still saved`;
 
   test("checks the screen before and after the capture", async () => {
     const { driver, ran } = driverWith({ [line(ADB.screencap)]: PNG.toString("latin1") });
@@ -854,7 +853,7 @@ describe("screenshot", () => {
     ]);
   });
 
-  const SHEET_VIEW = `<hierarchy><node resource-id="${E2E_ID.CRASH_REPORT_PROMPT}" package="dev.nedaa.android" /></hierarchy>`;
+  const SHEET_VIEW = `<hierarchy><node resource-id="${E2E_ID.CRASH_REPORT_PROMPT}" package="${ANDROID_PACKAGE_ID}" /></hierarchy>`;
 
   test("saves nothing while the app's crash report sheet is up", async () => {
     const { driver, ran, written } = driverWith({
@@ -996,11 +995,12 @@ describe("screenshot", () => {
 
   test("saves nothing while a crash dialog is up", async () => {
     const { driver, written } = driverWith({
-      [line(ADB.visibleWindows)]: "  Window #0 Window{7d u0 Application Error: dev.nedaa.android}:",
+      [line(ADB.visibleWindows)]:
+        `  Window #0 Window{7d u0 Application Error: ${ANDROID_PACKAGE_ID}}:`,
       [line(ADB.screencap)]: PNG.toString("latin1"),
     });
     await expect(driver.screenshot(TARGET, "/out/qibla.png")).rejects.toThrow(
-      "a crash dialog for dev.nedaa.android covers the screen on Capture_Emulator; no still saved"
+      `a crash dialog for ${ANDROID_PACKAGE_ID} covers the screen on Capture_Emulator; no still saved`
     );
     expect(written).toEqual([]);
   });

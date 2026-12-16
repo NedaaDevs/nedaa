@@ -27,6 +27,7 @@ import dev.nedaa.android.widgets.common.skyStyle
 import dev.nedaa.android.widgets.common.ReadingColumn
 import dev.nedaa.android.widgets.common.ReadingRow
 import dev.nedaa.android.widgets.prayer.SkyPhase
+import expo.modules.alarm.APP_SCHEME
 
 internal data class AthkarWidgetData(
     val session: String,
@@ -136,4 +137,4 @@ private fun MorningDone(text: String) {
     }
 }
 
-private const val LINK = "myapp:///athkar"
+private const val LINK = "$APP_SCHEME:///athkar"

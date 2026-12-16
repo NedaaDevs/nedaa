@@ -14,7 +14,7 @@
     "version": "3.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "myapp",
+    "scheme": ["dev.nedaa.app", "myapp"],
     "userInterfaceStyle": "automatic",
     "ios": {
       "privacyManifests": {
@@ -90,7 +90,6 @@
         "backgroundColor": "#D8EBF6"
       },
       "package": "dev.nedaa.android",
-      "scheme": "dev.nedaa.app",
       "blockedPermissions": [
         "ACTIVITY_RECOGNITION",
         "android.permission.FOREGROUND_SERVICE_DATA_SYNC"

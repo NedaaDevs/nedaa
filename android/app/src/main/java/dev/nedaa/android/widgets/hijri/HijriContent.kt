@@ -24,6 +24,7 @@ import dev.nedaa.android.widgets.common.ReadingColumn
 import dev.nedaa.android.widgets.common.ReadingRow
 import dev.nedaa.android.widgets.common.reading
 import dev.nedaa.android.widgets.prayer.SkyPhase
+import expo.modules.alarm.APP_SCHEME
 
 internal data class HijriWidgetData(
     /** "1 Rajab 1448", in the app's digits. */
@@ -140,4 +141,4 @@ private fun Lead(text: String) {
     Text(text, style = skyStyle(SkyColors.accentText, 12.sp, FontWeight.Medium).reading(), maxLines = 2)
 }
 
-private const val LINK = "myapp:///hijri-calendar"
+private const val LINK = "$APP_SCHEME:///hijri-calendar"

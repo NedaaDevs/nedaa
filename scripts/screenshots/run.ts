@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { APP_SCHEME } from "@/constants/App";
 import { AppLocale } from "@/enums/app";
 import type { CaptureDriver, CaptureRequest } from "./capture/driver.ts";
 import { createSystemAndroidDriver } from "./capture/android.ts";
@@ -198,7 +199,7 @@ const captureRaw = (job: RawJob, target: Target, out: string) => {
   const entry: ScreenEntry = SCREENS[screen];
   const ready = entry.state === SCREEN_STATE.READY ? entry : undefined;
   const readyId = `shot-ready-${screen}-${locale}`;
-  const url = `myapp://screenshot/${screen}?locale=${locale}&seed=${seedFor(screen)}&theme=${theme}`;
+  const url = `${APP_SCHEME}://screenshot/${screen}?locale=${locale}&seed=${seedFor(screen)}&theme=${theme}`;
   const env = {
     SCREENSHOT_URL: url,
     READY_ID: readyId,

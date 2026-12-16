@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { APP_SCHEME, RETIRED_APP_SCHEME } from "@/constants/App";
 import {
   SCREENSHOT_SCREENS,
   SCREENSHOT_THEMES,
@@ -27,12 +28,14 @@ const schema = z
     message: "a shot with steps needs a token",
   });
 
+// The schemes the app registers for its own links.
+const ACCEPTED_PROTOCOLS = new Set([APP_SCHEME, RETIRED_APP_SCHEME].map((scheme) => `${scheme}:`));
+
 export type ScreenshotDeepLink = z.infer<typeof schema>;
 
 export function parseScreenshotDeepLink(url: string): ScreenshotDeepLink | null {
   try {
     const parsed = new URL(url);
-    const ACCEPTED_PROTOCOLS = new Set(["myapp:", "nedaa:", "dev.nedaa.app:"]);
     if (!ACCEPTED_PROTOCOLS.has(parsed.protocol)) return null;
     if (parsed.hostname !== "screenshot") return null;
     const screen = parsed.pathname.replace(/^\//, "");

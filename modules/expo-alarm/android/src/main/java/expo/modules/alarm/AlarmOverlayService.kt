@@ -242,7 +242,7 @@ class AlarmOverlayService : Service() {
 
     private fun createNotification(): Notification {
         val openIntent = Intent(Intent.ACTION_VIEW).apply {
-            data = Uri.parse("dev.nedaa.app://alarm?alarmId=$alarmId&alarmType=$alarmType")
+            data = Uri.parse("$APP_SCHEME://alarm?alarmId=$alarmId&alarmType=$alarmType")
             component = ComponentName(packageName, "$packageName.MainActivity")
         }
         val pendingIntent = PendingIntent.getActivity(

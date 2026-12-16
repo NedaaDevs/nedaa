@@ -1,10 +1,9 @@
+import { APP_SCHEME } from "@/constants/App";
 import { ALARM_SCREEN_PATH, ALARM_SETTINGS_ROUTE } from "@/constants/Alarm";
 import { isAlarmLink, linkPath } from "@/utils/alarmLink";
 
-/** The scheme the native alarm module writes into its links. */
-const NATIVE_ALARM_SCHEME = "dev.nedaa.app";
 const QUERY = "?alarmId=alarm-1";
-const link = (path: string) => `${NATIVE_ALARM_SCHEME}:/${path}${QUERY}`;
+const link = (path: string) => `${APP_SCHEME}:/${path}${QUERY}`;
 
 describe("linkPath", () => {
   it("reads the route after the scheme, without its query", () => {
@@ -12,7 +11,7 @@ describe("linkPath", () => {
   });
 
   it("reads a link with an empty host the same way", () => {
-    expect(linkPath(`${NATIVE_ALARM_SCHEME}://${ALARM_SCREEN_PATH.COMPLETE}`)).toBe(
+    expect(linkPath(`${APP_SCHEME}://${ALARM_SCREEN_PATH.COMPLETE}`)).toBe(
       ALARM_SCREEN_PATH.COMPLETE
     );
   });
