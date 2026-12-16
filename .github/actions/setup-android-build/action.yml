@@ -35,6 +35,16 @@ runs:
         cache-read-only: ${{ inputs.cache-read-only }}
         cache-disabled: ${{ inputs.gradle-cache-disabled }}
 
+    # Gradle runs every *.init.gradle file in this folder before each build.
+    - name: Fetch Maven Central through a mirror
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        init_dir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+        mkdir -p "$init_dir"
+        cp "$ACTION_PATH/maven-central-mirror.init.gradle" "$init_dir/"
+
     - name: Set up dependencies
       uses: ./.github/actions/setup-deps # zizmor: ignore[self-repository] -- actionlint rejects $/
 
