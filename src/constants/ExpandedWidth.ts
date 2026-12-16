@@ -1,4 +1,4 @@
-/** The widest each surface draws on an expanded window, in points; centred beyond. */
+/** The widest each surface draws in any window, in points; centred beyond. */
 export const EXPANDED_WIDTH = {
   /** A screen's content column, and the bars that line up with it. */
   COLUMN: 600,

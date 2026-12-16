@@ -10,7 +10,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { getTokenValue } from "tamagui";
 
-import { EXPANDED_WIDTH, useCentredOnExpanded } from "@/components/ui/expanded";
+import { centredAt, EXPANDED_WIDTH } from "@/components/ui/expanded";
 import { Icon, type IconProps } from "@/components/ui/icon";
 import { Material, MATERIAL } from "@/components/ui/material";
 import { Pressable } from "@/components/ui/pressable";
@@ -26,6 +26,7 @@ import {
 import { Text } from "@/components/ui/text";
 import { useThemeColor } from "@/components/ui/theme-color";
 import { SPRING } from "@/constants/Motion";
+import { TAB_BAR_SIDE_GAP } from "@/constants/TabBar";
 import { useRTL } from "@/contexts/RTLContext";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 
@@ -61,6 +62,13 @@ const reachable = (shown: boolean, open: "auto" | "box-none") => {
 
 /** The track's inset around its tabs, as a space token. */
 const TRACK_INSET = "$1";
+
+/**
+ * The room the bar and the mini player's dock share: the bar's cap and its side gaps.
+ * The gaps stay inside it, because a margin beside a full width would overflow.
+ */
+const barFrame = () =>
+  centredAt(EXPANDED_WIDTH.TAB_BAR + 2 * getTokenValue(TAB_BAR_SIDE_GAP, "space"));
 
 /** The size an icon pops from when its tab is chosen. */
 const ICON_POP_FROM = 0.92;
@@ -209,8 +217,7 @@ export const TabBar = ({
   const [trackWidth, setTrackWidth] = useState(0);
   const inset = getTokenValue(TRACK_INSET, "space");
   const side = getTokenValue("$16", "size");
-  const sideGap = getTokenValue("$3.5", "space");
-  const centred = useCentredOnExpanded(EXPANDED_WIDTH.TAB_BAR);
+  const sideGap = getTokenValue(TAB_BAR_SIDE_GAP, "space");
   const progress = fold?.progress;
   const fade = fold?.fade ?? false;
   const measured = trackWidth > 0;
@@ -242,62 +249,63 @@ export const TabBar = ({
   const foldState = progress === undefined ? null : { progress, fade };
 
   return (
-    // The slot holds the bar's place: its insets, its gap above the edge, its cap
-    // on a wide window. Its width is the open pill's, and the tabs share it.
-    <View
-      testID={TAB_BAR_ITEM_PART.SLOT}
-      pointerEvents="box-none"
-      onLayout={({ nativeEvent }: LayoutChangeEvent) => setTrackWidth(nativeEvent.layout.width)}
-      style={{
-        direction,
-        marginStart: sideGap,
-        marginEnd: sideGap,
-        marginBottom: edgeGap,
-        ...centred,
-      }}>
-      <FoldView
-        testID={TAB_BAR_ITEM_PART.PILL}
-        style={[{ alignSelf: narrows ? "flex-start" : "stretch" }, pill]}
-        animatedProps={pillProps}>
-        {/* No blur target, so Android draws the float colour opaque. */}
-        <Material
-          testID={TAB_BAR_ITEM_PART.TRACK}
-          material={MATERIAL.BAR}
-          radius="$pill"
-          ring
-          accessibilityRole="tablist"
-          accessibilityLabel={accessibilityLabel}
-          // Set here too, so a host in another direction still mirrors the row.
-          style={{
-            direction,
-            flexDirection: "row",
-            height: side,
-            padding: inset,
-          }}>
-          {measured && chosen ? (
-            <Indicator
-              index={selectedIndex}
-              count={count}
-              trackWidth={trackWidth}
-              fold={indicatorFold}
-            />
-          ) : null}
-          <TabBarFoldContext value={foldState}>
-            {Children.toArray(children).map((child, index) => (
-              <FoldItem
-                key={index}
-                progress={progress}
-                fade={fade}
-                selected={index === selectedIndex}
-                width={narrows ? tab : undefined}
-                travel={travel}>
-                {child}
-              </FoldItem>
-            ))}
-          </TabBarFoldContext>
-        </Material>
-      </FoldView>
-      {fold ? <FoldButton {...fold} side={side} inset={inset} /> : null}
+    <View pointerEvents="box-none" style={barFrame()}>
+      {/* The slot holds the bar's side gaps and its gap above the edge. Its width is
+          the open pill's, and the tabs share it. */}
+      <View
+        testID={TAB_BAR_ITEM_PART.SLOT}
+        pointerEvents="box-none"
+        onLayout={({ nativeEvent }: LayoutChangeEvent) => setTrackWidth(nativeEvent.layout.width)}
+        style={{
+          direction,
+          marginStart: sideGap,
+          marginEnd: sideGap,
+          marginBottom: edgeGap,
+        }}>
+        <FoldView
+          testID={TAB_BAR_ITEM_PART.PILL}
+          style={[{ alignSelf: narrows ? "flex-start" : "stretch" }, pill]}
+          animatedProps={pillProps}>
+          {/* No blur target, so Android draws the float colour opaque. */}
+          <Material
+            testID={TAB_BAR_ITEM_PART.TRACK}
+            material={MATERIAL.BAR}
+            radius="$pill"
+            ring
+            accessibilityRole="tablist"
+            accessibilityLabel={accessibilityLabel}
+            // Set here too, so a host in another direction still mirrors the row.
+            style={{
+              direction,
+              flexDirection: "row",
+              height: side,
+              padding: inset,
+            }}>
+            {measured && chosen ? (
+              <Indicator
+                index={selectedIndex}
+                count={count}
+                trackWidth={trackWidth}
+                fold={indicatorFold}
+              />
+            ) : null}
+            <TabBarFoldContext value={foldState}>
+              {Children.toArray(children).map((child, index) => (
+                <FoldItem
+                  key={index}
+                  progress={progress}
+                  fade={fade}
+                  selected={index === selectedIndex}
+                  width={narrows ? tab : undefined}
+                  travel={travel}>
+                  {child}
+                </FoldItem>
+              ))}
+            </TabBarFoldContext>
+          </Material>
+        </FoldView>
+        {fold ? <FoldButton {...fold} side={side} inset={inset} /> : null}
+      </View>
     </View>
   );
 };
@@ -318,9 +326,6 @@ export const TabBarDock = ({ progress, fade, children }: TabBarDockProps) => {
   const [height, setHeight] = useState(0);
   const side = getTokenValue("$16", "size");
   const beside = side + getTokenValue("$2", "space");
-  // Folding, the dock takes the bar's cap on a wide window, so the two line up.
-  const cap = useCentredOnExpanded(EXPANDED_WIDTH.TAB_BAR);
-  const centred = progress !== undefined && !fade ? cap : undefined;
   const dock = useAnimatedStyle(() => {
     if (progress === undefined || fade) return {};
     const shape = foldShape(progress.get());
@@ -331,13 +336,15 @@ export const TabBarDock = ({ progress, fade, children }: TabBarDockProps) => {
     };
   });
   return (
-    <Animated.View
-      testID={TAB_BAR_ITEM_PART.DOCK}
-      pointerEvents="box-none"
-      onLayout={({ nativeEvent }: LayoutChangeEvent) => setHeight(nativeEvent.layout.height)}
-      style={[centred, dock]}>
-      {children}
-    </Animated.View>
+    <View pointerEvents="box-none" style={barFrame()}>
+      <Animated.View
+        testID={TAB_BAR_ITEM_PART.DOCK}
+        pointerEvents="box-none"
+        onLayout={({ nativeEvent }: LayoutChangeEvent) => setHeight(nativeEvent.layout.height)}
+        style={dock}>
+        {children}
+      </Animated.View>
+    </View>
   );
 };
 

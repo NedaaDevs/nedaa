@@ -3,8 +3,12 @@ import { act, screen, userEvent, waitFor } from "@testing-library/react-native";
 
 import AthkarSearchSheet from "@/components/athkar/AthkarSearchSheet";
 import { MessageToast } from "@/components/feedback";
+import { ACTIONSHEET_PART } from "@/components/ui/actionsheet";
+import { screenGutterWidth } from "@/components/ui/screen-content";
+import { STICKY_ACTION_PART } from "@/components/ui/sticky-action-bar";
 import { ROLE_RATIO } from "@/components/ui/text/sizing";
-import { AppLocale } from "@/enums/app";
+import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
+import { AppDirection, AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { HisnMuslimDB } from "@/services/hisn-muslim-db";
 import { useAppStore } from "@/stores/app";
@@ -16,6 +20,7 @@ import { layOut } from "@/test-helpers/layout";
 import { later } from "@/test-helpers/promises";
 import { lineRatioOf } from "@/test-helpers/text";
 import { renderWithTheme } from "@/test-helpers/theme";
+import { YOGA_ERRATA, layOutHost } from "@/test-helpers/yogaPlacement";
 import type { HisnAthkar, HisnCategory, HisnSearchResult } from "@/types/hisnMuslim";
 import { PREVIEW_ELLIPSIS } from "@/utils/previewText";
 
@@ -252,6 +257,26 @@ describe("AthkarSearchSheet", () => {
     expect(
       screen.getByRole("button", { name: t("athkar.library.addSelected", { count: 2 }) })
     ).toBe(add);
+  });
+
+  it("lines the add button up with the rows of a dialog", async () => {
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    await open();
+    await user.type(field(), "sleep");
+    await settle();
+    await user.press(screen.getAllByRole("checkbox")[0]);
+
+    const width = EXPANDED_WIDTH.DIALOG;
+    const layout = await layOutHost(screen.getByTestId(ACTIONSHEET_PART.FOOTER), {
+      width,
+      direction: AppDirection.LTR,
+      errata: YOGA_ERRATA.REACT_NATIVE,
+    });
+    const gutter = screenGutterWidth();
+    expect(layout.span(screen.getByTestId(STICKY_ACTION_PART.ACTION))).toEqual({
+      left: gutter,
+      width: width - 2 * gutter,
+    });
   });
 
   it("says when nothing matches", async () => {

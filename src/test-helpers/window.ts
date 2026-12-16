@@ -1,7 +1,7 @@
 import { Dimensions } from "react-native";
 import { act } from "@testing-library/react-native";
 
-import { DEVICE_CLASS, EXPANDED_MIN_DP, resolveDeviceClass } from "@/hooks/useDeviceClass";
+import { EXPANDED_MIN_DP } from "@/hooks/useDeviceClass";
 import { PHONE } from "@/test-helpers/windowSizes";
 
 export { PHONE };
@@ -28,6 +28,8 @@ export const setWindow = ({ width, height }: WindowSize) =>
 export const WINDOWS = {
   phone: { width: 375, height: 812 },
   phoneLarge: { width: 430, height: 932 },
+  // A 1080 x 2400 px Android phone at its smallest display size.
+  phoneSmallDisplay: { width: 485, height: 1078 },
   duoOuter: { width: 466, height: 678 },
   duoInner: { width: 669, height: 951 },
   duoInnerHalf: { width: 475, height: 669 },
@@ -68,12 +70,10 @@ export const WINDOW_ROWS = (Object.keys(WINDOWS) as (keyof typeof WINDOWS)[]).fl
 
 /**
  * Where a block capped at `maxWidth` lands on `window`, `edge` in from each side:
- * full width on compact, centred under the cap on expanded. Yoga rounds a
- * half-point inset to the pixel grid.
+ * the smaller of the room and the cap, centred. Yoga rounds a half-point inset to
+ * the pixel grid.
  */
 export const cappedSpan = (window: WindowSize, maxWidth: number, edge = 0) => {
-  const room = window.width - 2 * edge;
-  const width =
-    resolveDeviceClass(window) === DEVICE_CLASS.EXPANDED ? Math.min(room, maxWidth) : room;
+  const width = Math.min(window.width - 2 * edge, maxWidth);
   return { left: Math.round((window.width - width) / 2), width };
 };

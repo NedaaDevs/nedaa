@@ -49,6 +49,7 @@ describe("device class", () => {
 const SHARED_CLASSES = {
   phone: DEVICE_CLASS.COMPACT,
   phoneLarge: DEVICE_CLASS.COMPACT,
+  phoneSmallDisplay: DEVICE_CLASS.COMPACT,
   duoOuter: DEVICE_CLASS.COMPACT,
   duoInner: DEVICE_CLASS.EXPANDED,
   duoInnerHalf: DEVICE_CLASS.COMPACT,

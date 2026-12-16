@@ -2,6 +2,7 @@ import { Component, createContext, createRef, type ReactElement } from "react";
 import { AccessibilityInfo, Platform, StyleSheet, View } from "react-native";
 import { act, fireEvent, screen, userEvent, within } from "@testing-library/react-native";
 import { getTokenValue } from "tamagui";
+import { House } from "lucide-react-native";
 
 import { AudioPlayer, type AudioPlayerHandle } from "@/components/audio/AudioPlayer";
 import {
@@ -16,6 +17,7 @@ import {
 } from "@/constants/AudioPlayer";
 import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
 import { TAB_BAR_SIDE_GAP } from "@/constants/TabBar";
+import { TAB_BAR_ITEM_PART, TabBar, TabBarDock, TabBarItem } from "@/components/ui/tab-bar-item";
 import { AppDirection, PlatformType } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { Text } from "@/components/ui/text";
@@ -349,6 +351,31 @@ describe("AudioPlayer's width on every window", () => {
       left: Math.round((window.width - column) / 2) + padding,
       width: column - 2 * padding,
     });
+  });
+
+  it.each(ROWS)(`lines up with the tab bar under it ${NAME}`, async ({ window, isRTL }) => {
+    mockView.current = playing(AUDIO_SOURCE.QURAN);
+    await setWindow(window);
+    await renderWithTheme(
+      <View testID={ROOT}>
+        <TabBarDock fade={false}>
+          <AudioPlayer />
+        </TabBarDock>
+        <TabBar selectedIndex={0} count={1}>
+          <TabBarItem label="Home" icon={House} selected onPress={jest.fn()} />
+        </TabBar>
+      </View>,
+      { isRTL }
+    );
+    const layout = await layOutHost(screen.getByTestId(ROOT), {
+      width: window.width,
+      direction: isRTL ? AppDirection.RTL : AppDirection.LTR,
+      errata: YOGA_ERRATA.REACT_NATIVE,
+    });
+
+    expect(layout.span(screen.getByTestId(AUDIO_PLAYER_PART.BAR))).toEqual(
+      layout.span(screen.getByTestId(TAB_BAR_ITEM_PART.TRACK))
+    );
   });
 
   // The tray's card sets the row's width.

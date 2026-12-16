@@ -6,6 +6,7 @@ import { userEvent } from "@testing-library/react-native";
 import { act, renderRouter, screen, within } from "expo-router/testing-library";
 
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
 import { SCREEN_HEADER_TEST_ID, ScreenHeader } from "@/components/ui/screen-header";
 import { useHoldBackTitle } from "@/components/ui/screen-header/heldTitles";
 import { ScreenContent } from "@/components/ui/screen-content";
@@ -18,7 +19,7 @@ import { NEDAA_LIGHT } from "@/constants/Palette";
 import { ROLE_RATIO } from "@/components/ui/text/sizing";
 import { lineRatioOf, styleOf } from "@/test-helpers/text";
 import { getTokenValue } from "tamagui";
-import { PHONE, WINDOW_ROWS, setWindow } from "@/test-helpers/window";
+import { PHONE, WINDOW_ROWS, cappedSpan, setWindow } from "@/test-helpers/window";
 import { YOGA_ERRATA, layOutHost } from "@/test-helpers/yogaPlacement";
 import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
@@ -633,7 +634,8 @@ describe("ScreenHeader", () => {
           direction
         );
 
-        expect(header).toEqual(content);
+        expect(header).toEqual(cappedSpan(window, EXPANDED_WIDTH.COLUMN));
+        expect(content).toEqual(header);
       }
     );
 
@@ -666,7 +668,8 @@ describe("ScreenHeader", () => {
           direction
         );
 
-        expect(header).toEqual(content);
+        expect(header).toEqual(cappedSpan(window, EXPANDED_WIDTH.COLUMN));
+        expect(content).toEqual(header);
       }
     );
 

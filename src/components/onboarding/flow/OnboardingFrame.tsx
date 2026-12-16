@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Box } from "@/components/ui/box";
 import { Button } from "@/components/ui/button";
-import { centredOnExpanded, EXPANDED_WIDTH, useCentredOnExpanded } from "@/components/ui/expanded";
+import { centredAt, EXPANDED_WIDTH } from "@/components/ui/expanded";
 import { HStack } from "@/components/ui/hstack";
 import { Pressable } from "@/components/ui/pressable";
 import { SCREEN_GUTTER } from "@/components/ui/screen-content";
@@ -59,7 +59,7 @@ export const OnboardingFrame = ({
   const insets = useSafeAreaInsets();
   const chrome = mode === FRAME_MODE.CHROME;
   // The bars line up with the step's column; the sky behind them stays full width.
-  const topBar = useCentredOnExpanded(EXPANDED_WIDTH.COLUMN);
+  const column = centredAt(EXPANDED_WIDTH.COLUMN);
 
   return (
     // VoiceOver's escape gesture moves back, as the back control does.
@@ -70,7 +70,7 @@ export const OnboardingFrame = ({
       onAccessibilityEscape={onBack}
       onMagicTap={onMagicTap}>
       {chrome ? (
-        <SkyOccluder testID={ONBOARDING_PART.TOP_BAR} style={topBar}>
+        <SkyOccluder testID={ONBOARDING_PART.TOP_BAR} style={column}>
           <HStack
             paddingHorizontal={SCREEN_GUTTER}
             minHeight="$target"
@@ -120,7 +120,7 @@ export const OnboardingFrame = ({
           paddingHorizontal={SCREEN_GUTTER}
           paddingTop="$2"
           paddingBottom="$2"
-          {...centredOnExpanded(EXPANDED_WIDTH.COLUMN)}>
+          {...column}>
           {bar}
         </Box>
       ) : chrome ? (
@@ -131,7 +131,7 @@ export const OnboardingFrame = ({
           paddingBottom="$2"
           gap="$3"
           alignItems="center"
-          {...centredOnExpanded(EXPANDED_WIDTH.COLUMN)}>
+          {...column}>
           {canGoBack ? (
             <Pressable
               testID={ONBOARDING_PART.BACK}

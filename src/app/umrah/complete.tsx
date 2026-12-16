@@ -9,7 +9,6 @@ import { Smartphone, TriangleAlert } from "lucide-react-native";
 import DhikrWord from "@/components/alarm/challenges/DhikrWord";
 import { Box } from "@/components/ui/box";
 import { Button } from "@/components/ui/button";
-import { centredOnExpanded, EXPANDED_WIDTH } from "@/components/ui/expanded";
 import { HStack } from "@/components/ui/hstack";
 import { Icon } from "@/components/ui/icon";
 import { ICON_TILE_TONE } from "@/components/ui/icon-tile";
@@ -157,7 +156,7 @@ const UmrahFinishScreen = () => {
       <SpokenStatus message={retrying ? null : spokenStatus(saveState, t)} />
 
       <UmrahStepBar>
-        <VStack gap="$2.5" {...centredOnExpanded(EXPANDED_WIDTH.COLUMN)}>
+        <VStack gap="$2.5">
           {failed ? (
             <>
               <Button
