@@ -44,8 +44,8 @@
         <action android:name="android.intent.action.VIEW"/>
         <category android:name="android.intent.category.DEFAULT"/>
         <category android:name="android.intent.category.BROWSABLE"/>
-        <data android:scheme="myapp"/>
         <data android:scheme="dev.nedaa.app"/>
+        <data android:scheme="myapp"/>
         <data android:scheme="exp+nedaa"/>
       </intent-filter>
     </activity>

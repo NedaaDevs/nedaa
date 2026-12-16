@@ -111,9 +111,9 @@ class AlarmScheduler(private val context: Context) {
         // The status bar's next-alarm entry opens this any time before the alarm; it must
         // show the alarm's settings, not the challenge that silences it.
         val settingsLink = when (alarmType) {
-            "fajr" -> "dev.nedaa.app://settings/alarm/fajr"
-            "jummah" -> "dev.nedaa.app://settings/alarm/friday"
-            else -> "dev.nedaa.app://settings/alarm"
+            "fajr" -> "$APP_SCHEME://settings/alarm/fajr"
+            "jummah" -> "$APP_SCHEME://settings/alarm/friday"
+            else -> "$APP_SCHEME://settings/alarm"
         }
         val showIntent = Intent(Intent.ACTION_VIEW).apply {
             data = Uri.parse(settingsLink)

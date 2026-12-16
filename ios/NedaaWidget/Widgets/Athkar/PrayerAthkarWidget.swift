@@ -221,7 +221,7 @@ struct PrayerAthkarWidgetEntryView: View {
                 PrayerAthkarMediumView(entry: entry, ink: ink)
             }
         }
-        .widgetURL(URL(string: "myapp:///"))
+        .widgetURL(URL(string: "\(AppLink.scheme):///"))
     }
 }
 

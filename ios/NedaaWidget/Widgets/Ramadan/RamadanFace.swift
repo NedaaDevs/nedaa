@@ -133,7 +133,7 @@ struct RamadanWidgetView: View {
                 lead(ink)
             }
         }
-        .widgetURL(URL(string: "myapp:///"))
+        .widgetURL(URL(string: "\(AppLink.scheme):///"))
     }
 
     /// The time left to Iftar while fasting, else to the end of Suhoor.

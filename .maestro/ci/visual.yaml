@@ -4,7 +4,7 @@ name: Visual ${SHOT}
 # One shot, opened cold so the link is the initial URL. MODE comes from
 # scripts/ci/visual-check.sh: prime, record or assert.
 - stopApp
-- openLink: "myapp://screenshot/${SCREEN}?locale=${LOCALE}&seed=${SEED}&theme=${THEME}"
+- openLink: "dev.nedaa.app://screenshot/${SCREEN}?locale=${LOCALE}&seed=${SEED}&theme=${THEME}"
 # Shown once the screen has had time to mount and no loading card is up.
 - extendedWaitUntil:
     visible:

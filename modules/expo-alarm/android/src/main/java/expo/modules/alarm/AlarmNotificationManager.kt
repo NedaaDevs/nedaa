@@ -129,7 +129,7 @@ class AlarmNotificationManager(private val context: Context) {
     }
 
     fun buildAlarmIntent(alarmId: String, alarmType: String): Intent {
-        val uri = "dev.nedaa.app://alarm?alarmId=$alarmId&alarmType=$alarmType"
+        val uri = "$APP_SCHEME://alarm?alarmId=$alarmId&alarmType=$alarmType"
         return Intent(Intent.ACTION_VIEW).apply {
             data = Uri.parse(uri)
             component = ComponentName(context.packageName, "${context.packageName}.MainActivity")

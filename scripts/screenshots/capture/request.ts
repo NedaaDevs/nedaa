@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { APP_SCHEME } from "@/constants/App";
 import {
   SCREENSHOT_SCREENS,
   type ScreenshotScreenKey,
@@ -8,9 +9,6 @@ import { encodeShotSteps, type ShotStep } from "@/screenshot-mode/shotSteps";
 import { seedFor, type ScreenKey } from "../screenshot-plan.ts";
 import type { Locale, Theme } from "../locales.ts";
 import type { CaptureLook, CaptureRequest } from "./driver.ts";
-
-// The scheme every build answers; the app also accepts nedaa:.
-const SCHEME = "myapp";
 
 type Opening = CaptureLook & {
   screen: ScreenshotScreenKey;
@@ -32,7 +30,7 @@ const request = ({ id, steps, scenario, ...open }: Opening): CaptureRequest => {
   if (id !== undefined) query.set("id", id);
   if (steps.length > 0) query.set("steps", encodeShotSteps(steps));
   if (scenario !== undefined) query.set("scenario", scenario);
-  return { ...open, id, steps, token, url: `${SCHEME}://screenshot/${open.screen}?${query}` };
+  return { ...open, id, steps, token, url: `${APP_SCHEME}://screenshot/${open.screen}?${query}` };
 };
 
 // A plan screen drawn as text has no screen in the app to open.

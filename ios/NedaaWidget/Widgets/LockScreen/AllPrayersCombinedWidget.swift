@@ -15,7 +15,7 @@ struct AllPrayersCombinedWidget: Widget {
             provider: LockListProvider(kind: kind)
         ) { entry in
             LockHalfView(entry: entry, half: .turning)
-                .widgetURL(URL(string: "myapp:///"))
+                .widgetURL(URL(string: "\(AppLink.scheme):///"))
                 .widgetBackground(Color.clear)
         }
         .configurationDisplayName(NSLocalizedString("allPrayersCombinedWidgetTitle", comment: ""))
@@ -37,7 +37,7 @@ struct TodayPrayersLockWidget: Widget {
             provider: LockListProvider(kind: kind)
         ) { entry in
             LockTodayPrayersView(entry: entry)
-                .widgetURL(URL(string: "myapp:///"))
+                .widgetURL(URL(string: "\(AppLink.scheme):///"))
                 .widgetBackground(Color.clear)
         }
         .configurationDisplayName(NSLocalizedString("widget_today_prayers_title", comment: ""))

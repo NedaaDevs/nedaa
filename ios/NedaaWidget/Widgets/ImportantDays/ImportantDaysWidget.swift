@@ -106,7 +106,7 @@ struct ImportantDaysWidgetView: View {
                 date(ink, footer: smallFooter(ink))
             }
         }
-        .widgetURL(URL(string: "myapp:///hijri-calendar"))
+        .widgetURL(URL(string: "\(AppLink.scheme):///hijri-calendar"))
     }
 
     // The soonest occasion, or the Gregorian date when none is ahead.

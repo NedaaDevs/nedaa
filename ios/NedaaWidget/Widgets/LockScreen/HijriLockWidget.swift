@@ -73,7 +73,7 @@ struct HijriLockView: View {
                 rectangle
             }
         }
-        .widgetURL(URL(string: "myapp:///hijri-calendar"))
+        .widgetURL(URL(string: "\(AppLink.scheme):///hijri-calendar"))
         .widgetBackground(Color.clear)
     }
 

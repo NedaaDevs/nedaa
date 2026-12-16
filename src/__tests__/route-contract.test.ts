@@ -1,14 +1,16 @@
 import { readFileSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { join } from "node:path";
 
-import { readRoutes, walkFiles, REPO_ROOT } from "@/test-helpers/routeTree";
+import { APP_SCHEME } from "@/constants/App";
+import { escapeForRegExp, readRoutes, REPO_ROOT, trackedFiles } from "@/test-helpers/routeTree";
 
 /**
  * Pins the deep-link contract between the native layers and the Expo Router tree.
  *
- * Swift widgets and Kotlin alarm code hardcode their navigation targets as string
- * literals. No JavaScript change can reach those strings, so renaming or moving a
- * route file under src/app breaks widgets and alarms with no error on either side.
+ * Swift widgets and Kotlin alarm code write their navigation targets as string
+ * literals after the scheme constant. No JavaScript change can reach those strings,
+ * so renaming or moving a route file under src/app breaks widgets and alarms with no
+ * error on either side.
  *
  * Every input is read from disk when the test runs — the native sources, app.json,
  * both native manifests and the route tree — so a rename on either side fails here
@@ -26,32 +28,13 @@ const NATIVE_SOURCE_FILE = /\.(swift|kt|java|m|mm|h)$/;
  */
 const PLATFORM_SCHEMES = new Set(["http", "https", "file", "data", "content", "android.resource"]);
 
-const SchemeKind = {
-  /** Opens the app. Whatever follows the scheme must resolve to a route file. */
-  NAVIGABLE: "navigable",
-  /** Distinguishes one PendingIntent from another. Nothing ever resolves it. */
-  INTENT_DISCRIMINATOR: "intent-discriminator",
-} as const;
-
-type SchemeKindValue = (typeof SchemeKind)[keyof typeof SchemeKind];
-
 /**
- * Schemes the native code uses that `expo.scheme` in app.json does not declare.
- * Each entry records why the scheme still works. The tests below re-verify those
- * reasons against the tree rather than accepting them, so an entry here suppresses
- * nothing: it only moves the proof to a different assertion.
+ * Schemes that never open the app, each with the reason. The last test re-verifies
+ * the reason against the tree rather than accepting it.
  */
-const UNDECLARED_SCHEMES: Record<string, { kind: SchemeKindValue; reason: string }> = {
-  "dev.nedaa.app": {
-    kind: SchemeKind.NAVIGABLE,
-    reason:
-      "The iOS bundle identifier. @expo/config-plugins appends ios.bundleIdentifier to CFBundleURLTypes on every prebuild, so iOS gets it for free. Android does not: android.package is dev.nedaa.android, and the Android scheme plugin only appends schemes it finds in the config, so this one lives solely in the committed AndroidManifest.xml. It is asserted against both native manifests below.",
-  },
-  nedaa: {
-    kind: SchemeKind.INTENT_DISCRIMINATOR,
-    reason:
-      "Not a link. It is the `data` URI on explicit Intents aimed at AlarmReceiver and AthanReceiver. Intent.filterEquals() compares action, data, type, component and categories but ignores extras, so the per-alarm URI is what keeps each alarm's PendingIntent distinct under FLAG_UPDATE_CURRENT. No Activity, intent-filter or route resolves it.",
-  },
+const INTENT_DISCRIMINATORS: Record<string, string> = {
+  nedaa:
+    "Not a link. It is the `data` URI on explicit Intents aimed at AlarmReceiver and AthanReceiver. Intent.filterEquals() compares action, data, type, component and categories but ignores extras, so the per-alarm URI is what keeps each alarm's PendingIntent distinct under FLAG_UPDATE_CURRENT. No Activity, intent-filter or route resolves it.",
 };
 
 type NativeLink = {
@@ -66,27 +49,47 @@ type NativeLink = {
 /** Matches `scheme://rest` and stops at the closing quote or whitespace. */
 const LINK_LITERAL = /([A-Za-z][A-Za-z0-9+.-]*):\/\/[^"'\s`]*/g;
 
-const readNativeLinks = (): NativeLink[] =>
-  NATIVE_ROOTS.flatMap((root) =>
-    walkFiles(join(REPO_ROOT, root))
-      .filter((path) => NATIVE_SOURCE_FILE.test(path))
-      .flatMap((path) => {
-        const source = readFileSync(path, "utf8");
-        return [...source.matchAll(LINK_LITERAL)]
-          .filter((match) => !PLATFORM_SCHEMES.has(match[1]))
-          .map((match) => ({
-            file: relative(REPO_ROOT, path).split(sep).join("/"),
-            line: source.slice(0, match.index).split("\n").length,
-            scheme: match[1],
-            raw: match[0],
-          }));
-      })
+/** The scheme constant as a Swift or Kotlin string interpolates it. */
+const SCHEME_REFERENCE = /\\\((?:AppLink\.scheme|appScheme)\)|\$APP_SCHEME\b|\$\{APP_SCHEME\}/g;
+
+const COMMENT_LINE = /^(\/\/|\/?\*)/;
+
+/** The only other places the constant belongs: where it is declared or imported. */
+const SCHEME_DECLARATION =
+  /\b(?:let appScheme|const val APP_SCHEME) = |^import expo\.modules\.alarm\.APP_SCHEME$/;
+
+/** Whether a line uses the scheme outside a whole `scheme://path` literal. */
+const isSplitLink = (line: string) => {
+  const literal = line.replace(SCHEME_REFERENCE, APP_SCHEME);
+  return (
+    (/\b(?:AppLink\.scheme|appScheme|APP_SCHEME)\b/.test(literal) &&
+      !SCHEME_DECLARATION.test(line)) ||
+    /":\//.test(literal) ||
+    new RegExp(`"${escapeForRegExp(APP_SCHEME)}(?:"\\s*\\+|:[^"]*"\\s*\\+)`).test(literal)
   );
+};
+
+const nativeSources = trackedFiles(NATIVE_ROOTS)
+  .filter((file) => NATIVE_SOURCE_FILE.test(file))
+  .map((file) => ({ file, text: readFileSync(join(REPO_ROOT, file), "utf8") }));
+
+const readNativeLinks = (): NativeLink[] =>
+  nativeSources.flatMap(({ file, text }) => {
+    const source = text.replace(SCHEME_REFERENCE, APP_SCHEME);
+    return [...source.matchAll(LINK_LITERAL)]
+      .filter((match) => !PLATFORM_SCHEMES.has(match[1]))
+      .map((match) => ({
+        file,
+        line: source.slice(0, match.index).split("\n").length,
+        scheme: match[1],
+        raw: match[0],
+      }));
+  });
 
 /**
  * A custom scheme has no authority component that Expo Router cares about: the
  * linking layer strips `scheme://` and treats the remainder, host included, as the
- * path. `dev.nedaa.app://alarm` and `myapp:///alarm` therefore both address `/alarm`.
+ * path. `app://alarm` and `app:///alarm` therefore both address `/alarm`.
  */
 const toLinkPath = (raw: string) => {
   const afterScheme = raw.slice(raw.indexOf("://") + 3);
@@ -109,46 +112,13 @@ const readDeclaredSchemes = () => {
   ]);
 };
 
-/** Every scheme in a CFBundleURLSchemes array across the iOS targets. */
-const readInfoPlistSchemes = () =>
-  new Set(
-    walkFiles(join(REPO_ROOT, "ios"))
-      .filter((path) => path.endsWith("Info.plist"))
-      .flatMap((path) => {
-        const plist = readFileSync(path, "utf8");
-        const arrays = plist.matchAll(
-          /<key>CFBundleURLSchemes<\/key>\s*<array>([\s\S]*?)<\/array>/g
-        );
-        return [...arrays].flatMap((array) =>
-          [...array[1].matchAll(/<string>(.*?)<\/string>/g)].map((entry) => entry[1].trim())
-        );
-      })
-  );
-
-/**
- * Schemes on MainActivity's intent filters only. A scheme under `<queries>` declares
- * what the app may look up, not what it can be opened with.
- */
-const readManifestSchemes = () => {
-  const manifest = readFileSync(
-    join(REPO_ROOT, "android", "app", "src", "main", "AndroidManifest.xml"),
-    "utf8"
-  );
-  const mainActivity = manifest.match(
-    /<activity[^>]*android:name="\.MainActivity"[\s\S]*?<\/activity>/
-  );
-  if (!mainActivity)
-    throw new Error("MainActivity not found in android/app/src/main/AndroidManifest.xml");
-  return new Set([...mainActivity[0].matchAll(/android:scheme="(.*?)"/g)].map((entry) => entry[1]));
-};
-
 const describeLink = (link: NativeLink) => `${link.file}:${link.line}  ${link.raw}`;
 
 const nativeLinks = readNativeLinks();
 const routes = readRoutes();
 const usedSchemes = [...new Set(nativeLinks.map((link) => link.scheme))].sort();
 
-const kindOf = (scheme: string) => UNDECLARED_SCHEMES[scheme]?.kind ?? SchemeKind.NAVIGABLE;
+const opensApp = (scheme: string) => !(scheme in INTENT_DISCRIMINATORS);
 
 describe("native deep-link contract", () => {
   it("finds the native link literals and the route tree", () => {
@@ -156,12 +126,12 @@ describe("native deep-link contract", () => {
     // matches nothing would make every other assertion here pass vacuously.
     expect(nativeLinks.length).toBeGreaterThan(20);
     expect(routes.length).toBeGreaterThan(20);
-    expect(usedSchemes).toContain("myapp");
+    expect(usedSchemes).toContain(APP_SCHEME);
   });
 
   it("resolves every navigable native link to a registered route", () => {
     const failures = nativeLinks
-      .filter((link) => kindOf(link.scheme) === SchemeKind.NAVIGABLE)
+      .filter((link) => opensApp(link.scheme))
       .flatMap((link) => {
         const linkPath = toLinkPath(link.raw);
         const match = routes.find((route) => route.matcher.test(linkPath));
@@ -180,61 +150,53 @@ describe("native deep-link contract", () => {
     expect(failures.join("\n\n")).toBe("");
   });
 
-  it("keeps every used scheme declared, or documented with a verified reason", () => {
+  it("builds every link as one literal, so the route check can read it", () => {
+    const split = nativeSources.flatMap(({ file, text }) =>
+      text
+        .split("\n")
+        .map((line, index) => ({ code: line.trim(), at: `${file}:${index + 1}` }))
+        .filter(({ code }) => !COMMENT_LINE.test(code) && isSplitLink(code))
+        .map(({ code, at }) => `${at}  ${code}`)
+    );
+
+    expect(split).toEqual([]);
+  });
+
+  it.each([
+    'Uri.parse(APP_SCHEME + ":///qada")',
+    "URL(string: AppLink.scheme + route)",
+    "components.scheme = appScheme",
+    'Uri.parse("dev.nedaa.app" + ":///qada")',
+    'Uri.parse("$APP_SCHEME:///" + route)',
+    "import expo.modules.alarm.APP_SCHEME as LINK",
+  ])("reads `%s` as a split link", (line) => {
+    expect(isSplitLink(line)).toBe(true);
+  });
+
+  it("declares every scheme that opens the app", () => {
     const declared = readDeclaredSchemes();
     const failures = usedSchemes
-      .filter((scheme) => !declared.has(scheme) && !UNDECLARED_SCHEMES[scheme])
+      .filter((scheme) => opensApp(scheme) && !declared.has(scheme))
       .map((scheme) => {
         const sites = nativeLinks.filter((link) => link.scheme === scheme).map(describeLink);
         return [
           `Undeclared scheme "${scheme}" used by native code:`,
           ...sites.map((site) => `  ${site}`),
-          `  fix: add "${scheme}" to expo.scheme in app.json, or add it to UNDECLARED_SCHEMES`,
-          `       in this file with the reason it does not need declaring.`,
+          `  fix: add "${scheme}" to expo.scheme in app.json, or add it to INTENT_DISCRIMINATORS`,
+          `       in this file with the reason it never opens the app.`,
         ].join("\n");
       });
 
     expect(failures.join("\n\n")).toBe("");
   });
 
-  it("declares every navigable undeclared scheme in both native manifests", () => {
-    // app.json cannot vouch for these, so the native manifests have to. On Android the
-    // scheme plugin appends but never prunes, which means `expo prebuild --clean`
-    // regenerates the manifest from app.json alone and drops anything missing there.
-    const plistSchemes = readInfoPlistSchemes();
-    const manifestSchemes = readManifestSchemes();
-    const failures = usedSchemes
-      .filter((scheme) => UNDECLARED_SCHEMES[scheme]?.kind === SchemeKind.NAVIGABLE)
-      .flatMap((scheme) => {
-        const sites = nativeLinks.filter((link) => link.scheme === scheme).map(describeLink);
-        const missing = [
-          plistSchemes.has(scheme) ? null : "ios/**/Info.plist (CFBundleURLSchemes)",
-          manifestSchemes.has(scheme)
-            ? null
-            : "android/app/src/main/AndroidManifest.xml (MainActivity intent-filter)",
-        ].filter((entry): entry is string => entry !== null);
-        if (missing.length === 0) return [];
-        return [
-          [
-            `Scheme "${scheme}" opens the app but is not declared in:`,
-            ...missing.map((entry) => `  ${entry}`),
-            `  used by:`,
-            ...sites.map((site) => `    ${site}`),
-            `  reason it is absent from app.json: ${UNDECLARED_SCHEMES[scheme].reason}`,
-          ].join("\n"),
-        ];
-      });
-
-    expect(failures.join("\n\n")).toBe("");
-  });
-
   it("keeps the intent-discriminator schemes off the router", () => {
-    // Proves the UNDECLARED_SCHEMES reason instead of trusting it: each of these URIs
+    // Proves the INTENT_DISCRIMINATORS reason instead of trusting it: each of these URIs
     // must sit on an explicit Intent aimed at a receiver class and must not be an
     // ACTION_VIEW intent. Turning one into a real link has to fail here, because it
     // would then need a declared scheme and a route.
     const failures = nativeLinks
-      .filter((link) => kindOf(link.scheme) === SchemeKind.INTENT_DISCRIMINATOR)
+      .filter((link) => !opensApp(link.scheme))
       .flatMap((link) => {
         const source = readFileSync(join(REPO_ROOT, link.file), "utf8").split("\n");
         const window = source.slice(Math.max(0, link.line - 13), link.line).join("\n");
@@ -249,7 +211,7 @@ describe("native deep-link contract", () => {
             `${describeLink(link)} is treated as a PendingIntent discriminator, but the`,
             `  Intent around it is ${isViewIntent ? "an ACTION_VIEW intent" : "not an explicit receiver Intent"}.`,
             `  If this URI now opens the app it must be declared in app.json and resolve to a route;`,
-            `  move "${link.scheme}" out of UNDECLARED_SCHEMES or restore the explicit Intent.`,
+            `  move "${link.scheme}" out of INTENT_DISCRIMINATORS or restore the explicit Intent.`,
           ].join("\n"),
         ];
       });

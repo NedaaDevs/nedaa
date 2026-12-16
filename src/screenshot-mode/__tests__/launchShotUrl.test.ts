@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 
+import { APP_SCHEME } from "@/constants/App";
 import { SCREENSHOT_LAUNCH_ARGUMENT } from "@/constants/Screenshot";
 import { launchShotUrl } from "@/screenshot-mode/launchShotUrl";
 
@@ -10,7 +11,7 @@ jest.mock("react-native/Libraries/Settings/Settings", () => ({
 }));
 
 describe("launchShotUrl", () => {
-  const url = "myapp://screenshot/qibla?locale=ur&seed=x&shot=t";
+  const url = `${APP_SCHEME}://screenshot/qibla?locale=ur&seed=x&shot=t`;
 
   afterEach(() => mockSettings.clear());
 

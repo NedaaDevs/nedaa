@@ -8,20 +8,20 @@ appId: dev.nedaa.android
       id: "focus-countdown-row"
     timeout: 30000
 - takeScreenshot: smoke-today
-- openLink: "myapp://settings"
+- openLink: "dev.nedaa.app://settings"
 - extendedWaitUntil:
     visible:
       id: "tab-bar-frame"
     timeout: 15000
 - takeScreenshot: smoke-settings
-- openLink: "myapp://compass"
+- openLink: "dev.nedaa.app://compass"
 - extendedWaitUntil:
     visible:
       id: "tab-bar-frame"
     timeout: 15000
 - takeScreenshot: smoke-qibla
 # A first visit puts the look chooser where the tab bar's pill was.
-- openLink: "myapp://athkar"
+- openLink: "dev.nedaa.app://athkar"
 - extendedWaitUntil:
     visible:
       id: "athkar-look-use"
@@ -34,7 +34,7 @@ appId: dev.nedaa.android
     timeout: 15000
 - takeScreenshot: smoke-athkar
 # Quran hides the tab bar, so the reader only has to stay up.
-- openLink: "myapp://quran"
+- openLink: "dev.nedaa.app://quran"
 - waitForAnimationToEnd:
     timeout: 15000
 - takeScreenshot: smoke-quran

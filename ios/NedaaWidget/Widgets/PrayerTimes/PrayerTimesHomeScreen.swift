@@ -43,7 +43,7 @@ struct PrayerTimesHomeScreenEntryView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .widgetURL(URL(string: "myapp:///"))
+        .widgetURL(URL(string: "\(AppLink.scheme):///"))
     }
 }
 

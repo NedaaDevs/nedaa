@@ -1,14 +1,10 @@
 /** adb commands the Android capture driver runs, and their readers. */
 
+import { ANDROID_PACKAGE_ID, DEV_LAUNCHER_SCHEME } from "@/constants/App";
 import { SCREENSHOT_READY_LOG, SCREENSHOT_STAGE } from "@/constants/Screenshot";
 import { parseReadyLine, type ReadyLine } from "@/screenshot-mode/readyLine";
 import { crc32 } from "node:zlib";
 import { PINNED_CLOCK, androidDemoClock } from "@/screenshot-mode/statusClock";
-
-export const APP_ID = "dev.nedaa.android";
-
-// The scheme Expo gives the development build's launcher: exp+<slug>.
-const DEV_LAUNCHER_SCHEME = "exp+nedaa";
 
 /** How the installed app was built: Debug runs Expo's development launcher. */
 export const BUILD = { DEBUG: "debug", RELEASE: "release" } as const;
@@ -38,10 +34,10 @@ export const ADB = {
   bootCompleted: shell("getprop", "sys.boot_completed"),
   getNight: shell("cmd", "uimode", "night"),
   setNight: (mode: NightMode) => shell("cmd", "uimode", "night", mode),
-  getAppLocales: shell("cmd", "locale", "get-app-locales", APP_ID, "--user", "0"),
+  getAppLocales: shell("cmd", "locale", "get-app-locales", ANDROID_PACKAGE_ID, "--user", "0"),
   // No --locales sets an empty list, which hands the app back to the device.
   setAppLocales: (tags: string) => [
-    ...shell("cmd", "locale", "set-app-locales", APP_ID, "--user", "0"),
+    ...shell("cmd", "locale", "set-app-locales", ANDROID_PACKAGE_ID, "--user", "0"),
     ...(tags === "" ? [] : ["--locales", shellQuote(tags)]),
   ],
   getDemoAllowed: shell("settings", "get", "global", DEMO_ALLOWED),
@@ -76,11 +72,11 @@ export const ADB = {
       "-d",
       shellQuote(url),
       "-p",
-      APP_ID
+      ANDROID_PACKAGE_ID
     ),
-  packageInfo: shell("dumpsys", "package", APP_ID),
+  packageInfo: shell("dumpsys", "package", ANDROID_PACKAGE_ID),
   // Empty when the app has no process; only an adb failure exits non-zero.
-  appPid: shell("pidof", APP_ID, "||", "true"),
+  appPid: shell("pidof", ANDROID_PACKAGE_ID, "||", "true"),
   reverse: (port: number) => ["reverse", `tcp:${port}`, `tcp:${port}`],
   reverseList: ["reverse", "--list"],
   reverseRemove: (port: number) => ["reverse", "--remove", `tcp:${port}`],
@@ -113,7 +109,7 @@ export const devLaunchUrl = (devServer: string): string =>
 /** Reads `dumpsys package`: a DEBUGGABLE package is a development build. */
 export const parseBuildKind = (out: string): BuildKind => {
   const flags = /pkgFlags=\[([^\]]*)\]/.exec(out)?.[1];
-  if (flags === undefined) throw new Error(`${APP_ID} is not installed: ${out.trim()}`);
+  if (flags === undefined) throw new Error(`${ANDROID_PACKAGE_ID} is not installed: ${out.trim()}`);
   return flags.split(/\s+/).includes("DEBUGGABLE") ? BUILD.DEBUG : BUILD.RELEASE;
 };
 
@@ -147,8 +143,8 @@ export const parseLaunch = (out: string): Launch => {
   const activity = /^Activity: (\S+)/m.exec(out)?.[1];
   // AOSP's am names no activity when the running one takes the intent.
   const deliveredToTop = out.includes(DELIVERED_TO_TOP) && activity === undefined;
-  if (!deliveredToTop && !activity?.startsWith(`${APP_ID}/`)) {
-    throw new Error(`The link opened ${activity ?? "no activity"}, not ${APP_ID}`);
+  if (!deliveredToTop && !activity?.startsWith(`${ANDROID_PACKAGE_ID}/`)) {
+    throw new Error(`The link opened ${activity ?? "no activity"}, not ${ANDROID_PACKAGE_ID}`);
   }
   return {
     state: /^LaunchState: (\S+)/m.exec(out)?.[1] ?? "UNKNOWN",
@@ -228,7 +224,9 @@ const FILLED = /\b(?:text|content-desc)="[^"]+"/;
  * screen is the app's window with neither, so it does not count.
  */
 export const showsApp = (xml: string): boolean =>
-  (xml.match(NODE) ?? []).some((node) => node.includes(`package="${APP_ID}"`) && FILLED.test(node));
+  (xml.match(NODE) ?? []).some(
+    (node) => node.includes(`package="${ANDROID_PACKAGE_ID}"`) && FILLED.test(node)
+  );
 
 // One adb call may take this long before it is killed.
 export const ADB_TIMEOUT_MS = 30_000;

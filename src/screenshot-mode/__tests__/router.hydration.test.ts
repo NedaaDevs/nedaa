@@ -1,3 +1,4 @@
+import { APP_SCHEME } from "@/constants/App";
 import { recordApplied } from "@/screenshot-mode/__tests__/fixtures/recordApplied";
 import { OTHER_TIMING, PRAYER_ID } from "@/constants/Prayer";
 import { SCREENSHOT_PLACE, SCREENSHOT_STAGE } from "@/constants/Screenshot";
@@ -21,7 +22,7 @@ import { useScreenshotStore } from "@/stores/screenshotStore";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 
 const shotUrl = (token: string) =>
-  `myapp://screenshot/qibla?locale=ar&theme=dark&seed=istanbul-pointing-141&shot=${token}`;
+  `${APP_SCHEME}://screenshot/qibla?locale=ar&theme=dark&seed=istanbul-pointing-141&shot=${token}`;
 const SHOT_URL = shotUrl("t-1");
 
 let mockLaunched: string | null = SHOT_URL;

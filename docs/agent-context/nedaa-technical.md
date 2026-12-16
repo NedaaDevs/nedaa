@@ -31,6 +31,7 @@ For exact pinned versions, read `package.json` — do not duplicate version numb
 - **Android (HMS source profile)** — same package and separate EAS profile `production-hms`. `BUILD_VARIANT=hms` conditionally selects in-tree HMS replacements and rejects Google Mobile Services runtime dependency groups. This is source-level architecture; release-artifact, physical no-GMS device, and AppGallery distribution validation are pending.
 - **iOS Widget** — `ios/NedaaWidget/` (SwiftUI). Reads from a shared SQLite file in the app group.
 - **No web** — `expo start --web` exists but is not a shipping target.
+- **Links** — scheme `dev.nedaa.app` on both platforms (`APP_SCHEME` in `src/constants/App.ts`, `AppLink.swift`, `AppLink.kt`). `myapp` stays registered only for widgets placed by older builds.
 
 ## Top-level directory map
 

@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { TAB_BAR_PART } from "@/app/(tabs)/_layout";
 import { ALARM_SETTINGS_ROUTE, ALARM_TYPE } from "@/constants/Alarm";
+import { APP_SCHEME } from "@/constants/App";
 import { FOCUS_COUNTDOWN_PART } from "@/components/today/FocusCountdown";
 import { ALARM_DEBUG_TEST_SECONDS, E2E_ID, alarmDebugScheduleId } from "@/constants/E2E";
 import { ONBOARDING_PART } from "@/constants/Onboarding";
@@ -18,7 +19,7 @@ jest.mock("@/components/audio/AudioPlayer", () => ({ AudioPlayer: () => null }))
 
 // Flows name testIDs and links as YAML strings; a rename fails here, not on CI.
 const FLOWS_DIR = join(REPO_ROOT, ".maestro", "ci");
-const APP_SCHEME = "myapp://";
+const APP_LINK = `${APP_SCHEME}://`;
 
 const APP_TEST_IDS = new Set<string>([
   ...Object.values(E2E_ID),
@@ -223,7 +224,7 @@ describe("CI Maestro flows", () => {
         "- tapOn:",
         '    id: "onboarding-continue"',
         "# - tapOn: { id: x }",
-        '- openLink: "myapp://a?b={c}"',
+        `- openLink: "${APP_LINK}a?b={c}"`,
       ].join("\n"),
     };
     expect(unreadableLines([sample])).toEqual([
@@ -286,7 +287,7 @@ describe("CI Maestro flows", () => {
   // The alarm guide opens by itself on a fresh install, over the switch.
   it("skips the alarm guide before its first tap on an alarm's settings", () => {
     const links = Object.values(ALARM_TYPE).map(
-      (type) => `${APP_SCHEME}${ALARM_SETTINGS_ROUTE.replace(DYNAMIC_SEGMENT, type)}`
+      (type) => `${APP_LINK}${ALARM_SETTINGS_ROUTE.replace(DYNAMIC_SEGMENT, type)}`
     );
     const visits = flows.flatMap(({ name, text }) =>
       [...text.matchAll(/^[ \t]*-[ \t]*openLink:[ \t]*"([^"]*)"/gm)]
@@ -308,8 +309,8 @@ describe("CI Maestro flows", () => {
     const broken = links
       .filter(
         ({ value }) =>
-          !value.startsWith(APP_SCHEME) ||
-          !resolvesToRoute(routes, `/${value.slice(APP_SCHEME.length)}`)
+          !value.startsWith(APP_LINK) ||
+          !resolvesToRoute(routes, `/${value.slice(APP_LINK.length)}`)
       )
       .map(({ name, value }) => `${name}: ${value}`);
     expect(broken).toEqual([]);

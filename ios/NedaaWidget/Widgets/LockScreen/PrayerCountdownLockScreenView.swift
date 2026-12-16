@@ -92,7 +92,7 @@ struct PrayerCountdownLockScreenView: View {
                 LockNextPrayerView(entry: entry)
             }
         }
-        .widgetURL(URL(string: "myapp:///"))
+        .widgetURL(URL(string: "\(AppLink.scheme):///"))
         .widgetBackground(Color.clear)
     }
 }
@@ -248,7 +248,7 @@ struct InlinePrayerWidget: Widget {
         StaticConfiguration(kind: kind, provider: InlinePrayerProvider()) { entry in
             InlinePrayerView(entry: entry)
                 .unavailable(entry.isUnavailable)
-                .widgetURL(URL(string: "myapp:///"))
+                .widgetURL(URL(string: "\(AppLink.scheme):///"))
         }
         .configurationDisplayName(NSLocalizedString("inlinePrayerWidgetTitle", comment: ""))
         .description(NSLocalizedString("inlinePrayerWidgetDesc", comment: ""))

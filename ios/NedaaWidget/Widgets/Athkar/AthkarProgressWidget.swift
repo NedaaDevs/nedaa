@@ -96,7 +96,7 @@ struct AthkarProgressWidgetView: View {
                 session(ink)
             }
         }
-        .widgetURL(URL(string: "myapp:///athkar"))
+        .widgetURL(URL(string: "\(AppLink.scheme):///athkar"))
     }
 
     /// The session due now: its count and bar, or that it is not started.

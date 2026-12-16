@@ -9,6 +9,9 @@ import AlarmKit
 import AppIntents
 #endif
 
+// The scheme that opens the app; the widget extension keeps the same value in AppLink.swift.
+private let appScheme = "dev.nedaa.app"
+
 @objc public class AlarmObserver: NSObject {
     private static let stateLock = NSLock()
     static let bypassNotificationIds = (0..<5).map { "bypass-\($0)" }
@@ -436,7 +439,7 @@ import AppIntents
 
         _ = await startFiringLiveActivity(alarmId: originalAlarmId)
 
-        if let url = URL(string: "dev.nedaa.app://alarm?alarmId=\(originalAlarmId)&alarmType=\(metadata.alarmType)") {
+        if let url = URL(string: "\(appScheme)://alarm?alarmId=\(originalAlarmId)&alarmType=\(metadata.alarmType)") {
             await MainActor.run {
                 UIApplication.shared.open(url)
             }

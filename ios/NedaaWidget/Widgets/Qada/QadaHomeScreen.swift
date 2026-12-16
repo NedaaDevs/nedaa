@@ -137,7 +137,7 @@ struct QadaHomeScreenEntryView: View {
             }
         }
         .unavailable(entry.isUnavailable)
-        .widgetURL(URL(string: "myapp:///qada"))
+        .widgetURL(URL(string: "\(AppLink.scheme):///qada"))
     }
 
     /// Record or Undo shows on iOS 17 and later, when one is on offer.
