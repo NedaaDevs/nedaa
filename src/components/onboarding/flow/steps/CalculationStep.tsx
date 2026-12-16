@@ -12,7 +12,6 @@ import { StepHeading } from "@/components/onboarding/flow/StepHeading";
 import { ChoiceSetting } from "@/components/settings/ChoiceSetting";
 import type { StepProps } from "@/components/onboarding/flow/types";
 import { useStepPrimary } from "@/components/onboarding/flow/useStepPrimary";
-import { FocusCountdown } from "@/components/today/FocusCountdown";
 import { PrayerGrid } from "@/components/today/PrayerGrid";
 import { PrayerTimesState } from "@/components/today/PrayerTimesState";
 import { ListGroup } from "@/components/ui/list-group";
@@ -27,7 +26,6 @@ import {
   CALCULATION_TITLE_KEY,
   type OnboardingCalculationPicker,
 } from "@/constants/Calculation";
-import { FOCUS_LAYOUT } from "@/constants/Countdown";
 import { ONBOARDING_PATH } from "@/constants/Onboarding";
 import { CLOCK_FORMAT, NUMERAL_STYLE } from "@/constants/Preferences";
 import { STICKY_ACTION_STATE } from "@/constants/StickyActionBar";
@@ -268,7 +266,6 @@ export const TimesStep = ({
           body={t("onboarding.times.body")}
         />
         <PrayerTimesState />
-        <FocusCountdown layout={FOCUS_LAYOUT.CENTRED} />
         <SkyOccluder>
           <PrayerGrid />
         </SkyOccluder>
