@@ -24,7 +24,7 @@ const NativeModule = requireOptionalNativeModule<{
   testAnr?(): void;
   testJvmCrash?(): void;
   readBackgroundWorkerQueue?(): Promise<BackgroundWorkerQueueCounts>;
-  readSoundState?(): NativeSoundState | null;
+  readSoundState?(): NativeSoundState;
 }>("ExpoDiagnostics");
 
 export const ExpoDiagnosticsModule = {

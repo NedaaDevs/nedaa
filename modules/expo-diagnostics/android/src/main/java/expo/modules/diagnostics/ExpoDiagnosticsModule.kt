@@ -75,7 +75,9 @@ class ExpoDiagnosticsModule : Module() {
     }
 
     Function("readSoundState") {
-      appContext.reactContext?.let { readSoundState(it) }
+      val context = appContext.reactContext
+        ?: throw CodedException("ERR_NO_CONTEXT", "No context", null)
+      readSoundState(context)
     }
 
     // Raise a real SIGSEGV so debuggerd writes a tombstone and the next launch sees
