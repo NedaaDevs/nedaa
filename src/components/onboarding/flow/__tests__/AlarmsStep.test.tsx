@@ -162,6 +162,14 @@ const isOn = (type: AlarmType) => useAlarmSettingsStore.getState()[type].enabled
 const titleOf = (id: AlarmPermissionId) => t(ALARM_PERMISSION_TITLE_KEY[id]);
 const notOn = (id: AlarmPermissionId) => t("onboarding.alarm.notOn", { item: titleOf(id) });
 const LATER = "onboarding.alarms.later";
+const STILL_ON = "onboarding.alarms.stillOn";
+const ASK = "onboarding.alarms.ask";
+/** Everything said aloud after a change, oldest first. */
+const listen = () => {
+  const say = jest.spyOn(AccessibilityInfo, "announceForAccessibilityWithOptions");
+  say.mockImplementation(() => {}).mockClear();
+  return () => say.mock.calls.map(([message]) => message);
+};
 
 const mockSchedule = jest.fn(async (_alarm: { alarmType: ScheduledAlarmType }) => true);
 const mockCancel = jest.fn(async (_type: ScheduledAlarmType) => true);
@@ -243,15 +251,32 @@ describe("on arrival", () => {
     expect(toggle(FRIDAY)).toHaveAccessibleName(`${t(NAME[FRIDAY])}, ${friday}`);
   });
 
-  it("says the phone will ask only while the phone has something to ask", async () => {
+  it("says the phone will ask only while a chosen alarm needs it", async () => {
     phone(IOS, [], [K]);
-    const { view } = await renderStep();
-    expect(screen.getByText(t("onboarding.alarms.ask"))).toBeOnTheScreen();
-    await view.unmount();
-
-    phone(IOS, IOS);
     await renderStep();
-    expect(screen.queryByText(t("onboarding.alarms.ask"))).toBeNull();
+    expect(screen.queryByText(t(ASK))).toBeNull();
+
+    await press(FRIDAY);
+    expect(screen.getByText(t(ASK))).toBeOnTheScreen();
+    await press(FRIDAY);
+    expect(screen.queryByText(t(ASK))).toBeNull();
+  });
+
+  it("does not say the phone will ask when it allows all already", async () => {
+    await renderStep();
+    await press(FAJR);
+    expect(screen.queryByText(t(ASK))).toBeNull();
+  });
+
+  it("does not say the phone will ask for an alarm that is on already", async () => {
+    phone(IOS, [], [K]);
+    useAlarmSettingsStore.getState().setEnabled(FAJR, true);
+    await renderStep();
+    await press(FAJR);
+    expect(screen.queryByText(t(ASK))).toBeNull();
+    await press(FAJR);
+    expect(toggle(FAJR)).toBeChecked();
+    expect(screen.queryByText(t(ASK))).toBeNull();
   });
 
   it("shows an alarm already on as on", async () => {
@@ -425,15 +450,51 @@ describe("Finish", () => {
     expect(props.onNext).toHaveBeenCalledTimes(1);
   });
 
-  it("stays, with the switch on, when an alarm could not be cancelled", async () => {
+  it("stays and says an alarm that could not be cancelled is still on", async () => {
     mockCancel.mockResolvedValue(false);
     useAlarmSettingsStore.getState().setEnabled(FAJR, true);
-    const { props } = await renderStep();
+    const { props, view } = await renderStep();
+    const said = listen();
     await press(FAJR);
     await finish(props);
 
     expect(toggle(FAJR)).toBeChecked();
     expect(props.onNext).not.toHaveBeenCalled();
+    expect(t(STILL_ON)).toBe(
+      "This alarm is still on. You can turn it off in Settings, under Alarms"
+    );
+    expect(screen.getByText(t(STILL_ON))).toBeOnTheScreen();
+    expect(said()).toEqual([`${t(NAME[FAJR])}, ${t(STILL_ON)}`]);
+    // "Turn alarms on later" is not about an alarm that is on.
+    expect(screen.queryByText(t(LATER))).toBeNull();
+    expect(controlProblems()).toEqual([]);
+
+    // What the phone allows has no bearing on it.
+    mockActiveAt += 1;
+    await view.rerender(<AlarmsStep {...props} />);
+    await flush();
+    expect(screen.getByText(t(STILL_ON))).toBeOnTheScreen();
+  });
+
+  it("tells one alarm still on from the other left off", async () => {
+    jest.spyOn(alarmLog, "e").mockImplementation(() => {});
+    jest.spyOn(alarmLog, "w").mockImplementation(() => {});
+    mockCancel.mockResolvedValue(false);
+    mockSchedule.mockResolvedValue(false);
+    useAlarmSettingsStore.getState().setEnabled(FAJR, true);
+    const { props } = await renderStep();
+    const said = listen();
+    await press(FAJR);
+    await press(FRIDAY);
+    await finish(props);
+
+    const failed = t("onboarding.alarm.failed");
+    expect(screen.getByText(t(STILL_ON))).toBeOnTheScreen();
+    expect(screen.getByText(failed)).toBeOnTheScreen();
+    expect(screen.getByText(t(LATER))).toBeOnTheScreen();
+    expect(said()).toEqual([
+      `${t(NAME[FAJR])}, ${t(STILL_ON)}. ${t(NAME[FRIDAY])}, ${failed}. ${t(LATER)}`,
+    ]);
   });
 
   it("adds the second alarm with nothing asked when one already rings", async () => {
@@ -664,8 +725,8 @@ describe("an alarm that can't be turned on", () => {
   it("stays off on a phone with no alarm support", async () => {
     phone([]);
     const { props } = await renderStep();
-    expect(screen.queryByText(t("onboarding.alarms.ask"))).toBeNull();
     await press(FAJR);
+    expect(screen.queryByText(t(ASK))).toBeNull();
     await finish(props);
 
     expect(isOn(FAJR)).toBe(false);
@@ -682,6 +743,7 @@ describe("an alarm that can't be turned on", () => {
     // The default place's Fajr is not this person's.
     expect(toggle(FAJR)).toHaveAccessibleName(t(NAME[FAJR]));
     await press(FAJR);
+    expect(screen.queryByText(t(ASK))).toBeNull();
     await finish(props);
 
     expect(mockRequest).not.toHaveBeenCalled();
@@ -691,20 +753,48 @@ describe("an alarm that can't be turned on", () => {
   });
 });
 
-it("tells a reader what became of each alarm, by its name", async () => {
-  const say = jest.spyOn(AccessibilityInfo, "announceForAccessibilityWithOptions");
-  say.mockImplementation(() => {});
+it("tells a reader only what the last Finish changed", async () => {
   phone(IOS, [K]);
   const { props } = await renderStep();
+  const said = listen();
   await press(FAJR);
   await press(FRIDAY);
   await finish(props);
   await comeBack();
-
   const line = notOn(L);
-  expect(say.mock.lastCall?.[0]).toContain(
-    `${t(NAME[FAJR])}, ${line}. ${t(NAME[FRIDAY])}, ${line}. ${t(LATER)}`
-  );
+  expect(said()).toEqual([`${t(NAME[FAJR])}, ${line}. ${t(NAME[FRIDAY])}, ${line}. ${t(LATER)}`]);
+
+  // The switch says its own state; Jumuah's line has not changed.
+  await press(FAJR);
+  expect(screen.getByText(line)).toBeOnTheScreen();
+  expect(said()).toHaveLength(1);
+
+  await finish(props);
+  await comeBack();
+  expect(said().slice(1)).toEqual([`${t(NAME[FAJR])}, ${line}. ${t(LATER)}`]);
+
+  // The same answer again is said again.
+  await press(FAJR);
+  await finish(props);
+  await comeBack();
+  expect(said()).toHaveLength(3);
+});
+
+it("speaks the line about later wherever it shows it", async () => {
+  // Stored as on, but with no city it has no times to ring at: it reads as off.
+  useLocationStore.setState({ lastKnownCoords: null });
+  usePrayerTimesStore.setState({ usingDefaultLocation: true });
+  useAlarmSettingsStore.getState().setEnabled(FAJR, true);
+  const { props } = await renderStep();
+  const said = listen();
+  expect(toggle(FAJR)).not.toBeChecked();
+  await press(FAJR);
+  await finish(props);
+
+  expect(screen.getByText(t(LATER))).toBeOnTheScreen();
+  expect(said()).toEqual([
+    `${t(NAME[FAJR])}, ${t("alarm.settings.cityNeeded.title")}. ${t(LATER)}`,
+  ]);
 });
 
 it("reads whole in Arabic", async () => {
@@ -721,5 +811,6 @@ it("reads whole in Arabic", async () => {
     screen.getByText(t("onboarding.alarms.fridayTime", { count: minutesBefore }))
   ).toBeOnTheScreen();
   expect(controlProblems()).toEqual([]);
+  expect(t(STILL_ON)).toBe('ما زال المنبّه مفعّلًا. يمكنك إيقافه من "الإعدادات"، ثم "المنبّهات"');
   expect(t(LATER)).toBe('يمكنك تشغيل المنبّهات لاحقًا من "الإعدادات"، ثم "المنبّهات".');
 });
