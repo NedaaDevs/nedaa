@@ -33,6 +33,8 @@ interface PageNumberProps {
   // Drawn inside another surface, such as the Hide ayahs pill: no footer room.
   bare?: boolean;
   bottomInset?: number;
+  // How far the plaque may hang into that room; all of it when absent.
+  hangRoom?: number;
 }
 
 // Height of the footer cartouche; the digits sit centered inside its open panel.
@@ -80,6 +82,7 @@ const PageNumber = ({
   clearance,
   bare = false,
   bottomInset,
+  hangRoom,
 }: PageNumberProps) => {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -107,7 +110,7 @@ const PageNumber = ({
   // Spread leaves carry the plaque in their outer margin, as a printed mushaf
   // does; a single page keeps it on one side so it doesn't hop as pages turn.
   const hizbEdge = side === "left" || side === "right" ? side : "right";
-  const hizbDrop = Math.min(footRoom, HIZB_MAX_DROP);
+  const hizbDrop = Math.min(hangRoom ?? footRoom, footRoom, HIZB_MAX_DROP);
   const hizbInset = HIZB_EDGE_INSET + hizbDrop;
   const hizbTop =
     clearance == null
@@ -136,6 +139,7 @@ const PageNumber = ({
       style={{ paddingBottom: bare ? 0 : footRoom, direction: "ltr" }}>
       {rub != null ? (
         <View
+          testID={PAGE_NUMBER_PART.PLAQUE}
           pointerEvents="none"
           style={{
             position: "absolute",
