@@ -300,6 +300,7 @@
   "a11y.onboarding.dayPreview.replay": "إعادة عرض اليوم",
   "a11y.onboarding.dayPreview.track": "وقت اليوم",
   "a11y.onboarding.dayPreview.useAdaptiveHint": "يغيّر مظهر التطبيق كله الآن.",
+  "a11y.onboarding.findCityHint": "يستخدم المدينة التي يحددها هاتفك بدلًا من المدينة التي اخترتها.",
   "a11y.onboarding.playDayHint": "يعرض يومًا كاملًا في لحظات دون أن يغيّر اختيارك.",
   "a11y.onboarding.upgradeKeepHint": "ينهي هذه الخطوات، ولن تظهر مرة أخرى.",
   "a11y.onboarding.upgradeLaterHint": "يترك بطاقة في صفحة \"$t(a11y.tab.home)\" تعيدك إلى هذه الخطوات.",

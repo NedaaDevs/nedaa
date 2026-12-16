@@ -2,10 +2,11 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import { StyleSheet } from "react-native";
 import ts from "typescript";
-import { screen } from "@testing-library/react-native";
+import { screen, within } from "@testing-library/react-native";
 
 import { OnboardingFrame } from "@/components/onboarding/flow/OnboardingFrame";
 import { FRAME_MODE, ONBOARDING_PART } from "@/constants/Onboarding";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { renderWithTheme } from "@/test-helpers/theme";
 
 const INSETS = { top: 47, right: 0, bottom: 34, left: 0 };
@@ -19,6 +20,9 @@ jest.mock("react-native-safe-area-context", () => ({
 jest.mock("react-native/Libraries/Components/View/View", () =>
   jest.requireActual("react-native/Libraries/Components/View/View")
 );
+
+jest.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: jest.fn(() => false) }));
+afterEach(() => jest.mocked(useReducedMotion).mockReturnValue(false));
 
 const noop = () => {};
 
@@ -66,6 +70,62 @@ it("carries a magic tap on React Native's own View", async () => {
   );
 
   expect(screen.getByTestId(ONBOARDING_PART.FRAME)).toHaveProp("onAccessibilityMagicTap", true);
+});
+
+const spinnersIn = (element: ReturnType<typeof screen.getByTestId>) =>
+  element.queryAll((node) => node.type === "ActivityIndicator");
+
+describe("the primary", () => {
+  const draw = async (own: { primaryBusy?: boolean }) => {
+    await renderWithTheme(
+      <OnboardingFrame
+        mode={FRAME_MODE.CHROME}
+        progress="1 of 6"
+        fraction={0}
+        canGoBack
+        busy={false}
+        showPrimary
+        primaryLabel="Continue"
+        onPrimary={noop}
+        onBack={noop}
+        onSkip={noop}
+        {...own}>
+        {null}
+      </OnboardingFrame>
+    );
+    return screen.getByTestId(ONBOARDING_PART.CONTINUE);
+  };
+
+  it("at work is busy and disabled, at the same width, and holds nothing else", async () => {
+    const primary = await draw({ primaryBusy: true });
+
+    expect(primary.props.accessibilityState).toEqual({ busy: true, disabled: true });
+    expect(within(primary).getByText("Continue")).toBeOnTheScreen();
+    expect(spinnersIn(primary)).toHaveLength(1);
+    expect(primary.children).toHaveLength(2);
+    // The bar's free space sets the width, whatever the button holds.
+    expect(primary).toHaveStyle({ flex: 1 });
+    expect(screen.getByTestId(ONBOARDING_PART.BACK)).toBeEnabled();
+    expect(screen.getByTestId(ONBOARDING_PART.SKIP)).toBeEnabled();
+  });
+
+  it("at work with Reduce Motion on is its label alone, and still busy", async () => {
+    jest.mocked(useReducedMotion).mockReturnValue(true);
+    const primary = await draw({ primaryBusy: true });
+
+    expect(spinnersIn(primary)).toHaveLength(0);
+    expect(primary.children).toHaveLength(1);
+    expect(within(primary).getByText("Continue")).toBeOnTheScreen();
+    expect(primary.props.accessibilityState).toEqual({ busy: true, disabled: true });
+  });
+
+  it("is its label alone when nothing says it is at work", async () => {
+    const primary = await draw({});
+
+    expect(primary.props.accessibilityState).toEqual({ disabled: false });
+    expect(primary.children).toHaveLength(1);
+    expect(spinnersIn(primary)).toHaveLength(0);
+  });
 });
 
 const FRAME_SOURCE = join(__dirname, "..", "OnboardingFrame.tsx");

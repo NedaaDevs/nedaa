@@ -7,7 +7,7 @@ import { CompleteStep } from "@/components/onboarding/flow/steps/CompleteStep";
 import { FetchStep } from "@/components/onboarding/flow/steps/FetchStep";
 import { LanguageStep } from "@/components/onboarding/flow/steps/LanguageStep";
 import { LocationPermissionStep } from "@/components/onboarding/flow/steps/LocationPermissionStep";
-import { LocationStep } from "@/components/onboarding/flow/steps/LocationStep";
+import { CityStep, LocationStep } from "@/components/onboarding/flow/steps/LocationStep";
 import { NotificationsStep } from "@/components/onboarding/flow/steps/NotificationsStep";
 import { NumeralsStep } from "@/components/onboarding/flow/steps/NumeralsStep";
 import { TextSizeStep } from "@/components/onboarding/flow/steps/TextSizeStep";
@@ -36,7 +36,7 @@ export const STEP_COMPONENT: Record<OnboardingStepId, ComponentType<StepProps>> 
   [S.COMPLETE]: CompleteStep,
   [S.UPGRADE_WELCOME]: UpgradeWelcomeStep,
   [S.UPGRADE_COMPLETE]: CompleteStep,
-  [S.CITY]: UnbuiltStep,
+  [S.CITY]: CityStep,
   [S.TIMES]: UnbuiltStep,
   [S.ALERTS]: UnbuiltStep,
   [S.ALARMS]: UnbuiltStep,

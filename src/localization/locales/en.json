@@ -234,6 +234,7 @@
   "a11y.onboarding.dayPreview.replay": "Play the day again",
   "a11y.onboarding.dayPreview.track": "Time of day",
   "a11y.onboarding.dayPreview.useAdaptiveHint": "Changes the look of the whole app now.",
+  "a11y.onboarding.findCityHint": "Replaces the city you chose with the one your phone finds.",
   "a11y.onboarding.playDayHint": "Plays a whole day in a few moments without changing your choice.",
   "a11y.onboarding.upgradeKeepHint": "Ends these steps. They won't show again.",
   "a11y.onboarding.upgradeLaterHint": "Leaves a card on $t(a11y.tab.home) that brings you back to these steps.",

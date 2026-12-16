@@ -13,9 +13,11 @@ import { SkyOccluder } from "@/components/ui/sky-background";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 import { HIDDEN_FROM_READER } from "@/constants/Accessibility";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { FRAME_MODE, ONBOARDING_PART, type FrameMode } from "@/constants/Onboarding";
 
 const TRACK_HEIGHT = 3;
+const BUSY = { busy: true } as const;
 
 type Props = {
   /** Bare draws the step on the sky alone; chrome adds the bars around it. */
@@ -29,6 +31,8 @@ type Props = {
   /** False when the step draws its own actions in place of the primary. */
   showPrimary: boolean;
   primaryLabel: string;
+  /** The primary's own work is running; only it waits, with a spinner unless motion is reduced. */
+  primaryBusy?: boolean;
   onPrimary: () => void;
   onBack: () => void;
   onSkip: () => void;
@@ -48,6 +52,7 @@ export const OnboardingFrame = ({
   busy,
   showPrimary,
   primaryLabel,
+  primaryBusy = false,
   onPrimary,
   onBack,
   onSkip,
@@ -57,6 +62,8 @@ export const OnboardingFrame = ({
 }: Props) => {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
+  const reduced = useReducedMotion();
+  const spinning = primaryBusy && !reduced;
   const chrome = mode === FRAME_MODE.CHROME;
   // The bars line up with the step's column; the sky behind them stays full width.
   const column = centredAt(EXPANDED_WIDTH.COLUMN);
@@ -154,11 +161,14 @@ export const OnboardingFrame = ({
               testID={ONBOARDING_PART.CONTINUE}
               flex={1}
               size="lg"
-              disabled={busy}
+              disabled={busy || primaryBusy}
               onPress={onPrimary}
               accessibilityRole="button"
+              accessibilityState={primaryBusy ? BUSY : undefined}
               accessibilityLabel={primaryLabel}>
-              <Button.Text>{primaryLabel}</Button.Text>
+              {spinning ? <Button.Spinner /> : null}
+              {/* Beside the spinner, a long label wraps inside the button. */}
+              <Button.Text flexShrink={spinning ? 1 : undefined}>{primaryLabel}</Button.Text>
             </Button>
           ) : null}
         </HStack>

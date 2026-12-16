@@ -359,6 +359,27 @@ describe("OnboardingFlow", () => {
     expect(currentStep()).toBe(S.NUMERALS);
   });
 
+  it("waits and gives the step's primary back under one label", async () => {
+    useAppStore.setState({ onboardingStep: S.NUMERALS });
+    await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
+    const onPress = jest.fn();
+    const own = { label: STUB_PRIMARY, onPress };
+    const main = () => screen.getByTestId(ONBOARDING_PART.CONTINUE);
+
+    await act(async () => propsOf(S.NUMERALS).setPrimary(own));
+    expect(main()).not.toBeBusy();
+
+    await act(async () => propsOf(S.NUMERALS).setPrimary({ ...own, busy: true }));
+    expect(main()).toBeBusy();
+    await press(ONBOARDING_PART.CONTINUE);
+    expect(onPress).not.toHaveBeenCalled();
+
+    await act(async () => propsOf(S.NUMERALS).setPrimary(own));
+    expect(main()).not.toBeBusy();
+    await press(ONBOARDING_PART.CONTINUE);
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
   it("hides Continue for the step that asked, keeps Back, and shows it again on a step change", async () => {
     useAppStore.setState({ onboardingStep: S.NUMERALS });
     await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
