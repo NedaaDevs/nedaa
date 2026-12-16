@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Pressable, ScrollView, useWindowDimensions } from "react-native";
+import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import { XStack, YStack } from "tamagui";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -22,7 +22,7 @@ import AyahImage from "@/components/quran/AyahImage";
 import { touchFloor } from "@/components/ui/pressable/touchPad";
 import { openAtAyah, type OpenPage } from "@/services/quran-engine/ayahJump";
 
-type View = "colors" | "surah";
+type HlView = "colors" | "surah";
 
 interface HlItem {
   surah: number;
@@ -50,9 +50,11 @@ export const HighlightsTab = ({ onNavigate }: { onNavigate: OpenPage }) => {
   const highlights = useHighlightStore((s) => s.highlights);
   const labels = useHighlightStore((s) => s.labels);
 
-  const [view, setView] = useState<View>("colors");
+  const [view, setView] = useState<HlView>("colors");
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [texts, setTexts] = useState<Map<string, string>>(new Map());
+  // A card's inner width, which every card shares; unknown until one is laid out.
+  const [room, setRoom] = useState(Infinity);
 
   // Load each highlighted verse's text for the cards.
   useEffect(() => {
@@ -185,27 +187,29 @@ export const HighlightsTab = ({ onNavigate }: { onNavigate: OpenPage }) => {
                         padding="$3"
                         marginBottom="$2"
                         gap="$2">
-                        <AyahImage
-                          version={version}
-                          page={it.page}
-                          surah={it.surah}
-                          ayah={it.ayah}
-                          quranTheme={previewTheme}
-                          maxWidth={width - 80}
-                          fallback={
-                            <Text
-                              fontSize={19}
-                              lineHeight={38}
-                              style={{
-                                writingDirection: "rtl",
-                                textAlign: "center",
-                                fontFamily: QURAN_TEXT_FONT,
-                                color: chrome.text,
-                              }}>
-                              {texts.get(`${it.surah}:${it.ayah}`) ?? ""}
-                            </Text>
-                          }
-                        />
+                        <View onLayout={(e) => setRoom(e.nativeEvent.layout.width)}>
+                          <AyahImage
+                            version={version}
+                            page={it.page}
+                            surah={it.surah}
+                            ayah={it.ayah}
+                            quranTheme={previewTheme}
+                            maxWidth={Math.min(width - 80, room)}
+                            fallback={
+                              <Text
+                                fontSize={19}
+                                lineHeight={38}
+                                style={{
+                                  writingDirection: "rtl",
+                                  textAlign: "center",
+                                  fontFamily: QURAN_TEXT_FONT,
+                                  color: chrome.text,
+                                }}>
+                                {texts.get(`${it.surah}:${it.ayah}`) ?? ""}
+                              </Text>
+                            }
+                          />
+                        </View>
                         <XStack alignItems="center" gap="$2">
                           <YStack
                             width={10}

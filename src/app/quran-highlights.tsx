@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { ArrowLeft, ArrowRight, Check, Pencil } from "lucide-react-native";
 
 import { ScreenStatusBar } from "@/components/ui/screen-status-bar";
+import { centredAt, EXPANDED_WIDTH } from "@/components/ui/expanded";
 import { Text } from "@/components/ui/text";
 import { Input } from "@/components/ui/input";
 import { HIGHLIGHT_COLORS, HIGHLIGHT_COLOR_ORDER } from "@/constants/Quran";
@@ -142,30 +143,32 @@ const QuranHighlightsScreen = () => {
   return (
     <YStack flex={1} backgroundColor="$background">
       <ScreenStatusBar />
-      <XStack
-        alignItems="center"
-        gap="$3"
-        paddingHorizontal="$3"
-        paddingVertical="$2"
-        borderBottomWidth={1}
-        borderBottomColor="$borderColor">
-        <Pressable
-          onPress={() => router.back()}
-          accessibilityRole="button"
-          accessibilityLabel={t("common.back")}
-          style={touchBox(36)}>
-          <BackIcon color={chrome.accent} size={24} />
-        </Pressable>
-        <YStack flex={1}>
-          <Text fontSize={17} fontWeight="700" color={chrome.text}>
-            {t("quran.highlight.manageTitle")}
-          </Text>
-          <Text fontSize={12} color={chrome.subtleText}>
-            {t("quran.highlight.manageSubtitle")}
-          </Text>
-        </YStack>
-      </XStack>
-      <HighlightColors />
+      <YStack flex={1} {...centredAt(EXPANDED_WIDTH.COLUMN)}>
+        <XStack
+          alignItems="center"
+          gap="$3"
+          paddingHorizontal="$3"
+          paddingVertical="$2"
+          borderBottomWidth={1}
+          borderBottomColor="$borderColor">
+          <Pressable
+            onPress={() => router.back()}
+            accessibilityRole="button"
+            accessibilityLabel={t("common.back")}
+            style={touchBox(36)}>
+            <BackIcon color={chrome.accent} size={24} />
+          </Pressable>
+          <YStack flex={1}>
+            <Text fontSize={17} fontWeight="700" color={chrome.text}>
+              {t("quran.highlight.manageTitle")}
+            </Text>
+            <Text fontSize={12} color={chrome.subtleText}>
+              {t("quran.highlight.manageSubtitle")}
+            </Text>
+          </YStack>
+        </XStack>
+        <HighlightColors />
+      </YStack>
     </YStack>
   );
 };
