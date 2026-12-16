@@ -295,15 +295,24 @@ const SearchFailed = ({
   );
 };
 
+type FindAgainProps = {
+  /** Its search is running: the button waits in place, with reader focus on it. */
+  busy: boolean;
+  onPress: () => void;
+};
+
 /** Puts the phone's own place in a hand-picked city's stead. */
-const FindAgain = ({ onPress }: { onPress: () => void }) => {
+const FindAgain = ({ busy, onPress }: FindAgainProps) => {
   const { t } = useTranslation();
   const manual = useLocationStore((state) => state.locationMode === LocationMode.MANUAL);
-  return manual ? (
+  // The store lets go of the chosen city before the search ends.
+  return manual || busy ? (
     <Button
       intent="outline"
       onPress={onPress}
+      disabled={busy}
       accessibilityRole="button"
+      accessibilityState={{ busy }}
       accessibilityLabel={t("onboarding.city.find")}
       accessibilityHint={t("a11y.onboarding.findCityHint")}>
       <Button.Text>{t("onboarding.city.find")}</Button.Text>
@@ -335,6 +344,8 @@ export const CityStep = ({
   const [refused, setRefused] = useState(false);
   // Held through a search, so a card does not leave as the phone's answer lands.
   const [explained, setExplained] = useState(false);
+  // The chosen city a search would replace, held so its card stays as drawn.
+  const [replacing, setReplacing] = useState<string | undefined>();
   const { permission, ask } = useLocationPermission();
   const { request } = useBusyRequest(setBusy);
   const place = usePlace();
@@ -345,7 +356,8 @@ export const CityStep = ({
   const known = permission !== null;
   const denied = known && !permission.granted;
   const blocked = denied && !permission.canAskAgain;
-  const city = !finding && stored ? place.name : undefined;
+  const standing = stored ? place.name : undefined;
+  const city = finding ? replacing : standing;
   // With no city set, a phone that will not ask leaves the list as the one way in.
   const listOnly = !finding && blocked && !city;
   const showDenied = listOnly || (!finding && denied && refused);
@@ -368,6 +380,7 @@ export const CityStep = ({
     const live = () => generation.current === mine;
     // As drawn when it starts: a retry after a yes has nothing to explain.
     setExplained(showWhy);
+    setReplacing(cityChosen() ? standing : undefined);
     setView(CITY_VIEW.FINDING);
     const result = await searchCity(live);
     if (!live()) return;
@@ -404,10 +417,11 @@ export const CityStep = ({
   };
 
   // A search waits on the choice's own screen, so focus stays on its button.
+  const onChoice = finding || view === CITY_VIEW.CHOICE;
+  useViewFocus(onChoice ? CITY_VIEW.CHOICE : view, focusHeading);
   // Null until the phone's answer is known: the flow focuses the arrival.
   const settled = listOnly ? CITY_VIEW.DENIED : CITY_VIEW.CHOICE;
-  const resting = known ? settled : null;
-  useViewFocus(finding || view === CITY_VIEW.CHOICE ? resting : view, focusHeading);
+  useViewFocus(onChoice && known ? settled : null, focusHeading);
 
   let main: StepPrimary = { label: t("onboarding.city.find"), onPress: find };
   if (listOnly) main = { label: t("onboarding.location.city"), onPress: chooseCity };
@@ -469,7 +483,7 @@ export const CityStep = ({
                     {city}
                   </Text>
                 </HStack>
-                {known && !blocked ? <FindAgain onPress={find} /> : null}
+                {known && !blocked ? <FindAgain busy={finding} onPress={find} /> : null}
               </OnboardingCard>
             </SkyOccluder>
           ) : null}
