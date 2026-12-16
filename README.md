@@ -108,6 +108,7 @@ Nedaa is built on the generous work of others:
 
 - **Qur'an text** — [Tanzil.net](https://tanzil.net).
 - **Mushaf layout & font** — [King Fahd Glorious Qur'an Printing Complex (KFGQPC)](https://qurancomplex.gov.sa) — UthmanicHafs font and page layout.
+- **Mushaf page display** — [Quran.ws](https://quran.ws) engine, showing the pages of the KFGQPC Mushaf. The engine's code is under the [MIT License](https://github.com/quran-ws/quran-engine/blob/main/LICENSE), and the data Quran.ws adds is under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - **Verse metadata & recitation timing** — [Qur'anic Universal Library (QUL)](https://qul.tarteel.ai) by Tarteel.
 - **Recitation** — recitation audio from [QuranicAudio](https://quranicaudio.com) and [quran.com](https://quran.com), mirrored via QUL.
 

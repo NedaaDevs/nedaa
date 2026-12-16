@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react-native";
-import { BookText, Database, AudioLines, MapPin, Mountain } from "lucide-react-native";
+import { BookText, Database, AudioLines, MapPin, Mountain, PenTool } from "lucide-react-native";
 
 // A source we credit. `body` describes the contribution; `links` are the
 // canonical homepages, opened in an in-app browser. Link labels are proper
@@ -40,6 +40,16 @@ export const CREDITS: Credit[] = [
     links: [
       { label: "Tanzil.net", href: "https://tanzil.net" },
       { label: "KFGQPC", href: "https://qurancomplex.gov.sa" },
+    ],
+  },
+  {
+    icon: PenTool,
+    titleKey: "settings.acknowledgements.engine.title",
+    bodyKey: "settings.acknowledgements.engine.body",
+    links: [
+      { label: "Quran.ws", href: "https://quran.ws" },
+      { label: "MIT", href: "https://github.com/quran-ws/quran-engine/blob/main/LICENSE" },
+      { label: "CC BY 4.0", href: "https://creativecommons.org/licenses/by/4.0/" },
     ],
   },
   {

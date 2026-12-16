@@ -5,7 +5,7 @@ import { userEvent } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 import * as WebBrowser from "expo-web-browser";
 
-import { CONTRIBUTORS, CREDIT_SECTIONS } from "@/constants/Acknowledgements";
+import * as Acknowledgements from "@/constants/Acknowledgements";
 import { SKY_PART } from "@/components/ui/sky-background";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { AppLocale } from "@/enums/app";
@@ -17,9 +17,20 @@ import { ThemeProvider } from "@/test-helpers/theme";
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("expo-web-browser", () => ({ openBrowserAsync: jest.fn().mockResolvedValue({}) }));
 
+const { CONTRIBUTORS, CREDIT_SECTIONS } = Acknowledgements;
 const t = i18n.t.bind(i18n);
 const ALL_CREDITS = CREDIT_SECTIONS.flatMap(({ credits }) => credits);
 const ALL_LINKS = ALL_CREDITS.flatMap(({ links }) => links);
+
+const DECLARED_CREDITS = Object.values(Acknowledgements)
+  .flatMap((value): unknown[] => (Array.isArray(value) ? value : []))
+  .filter((entry) => typeof entry === "object" && entry !== null && "bodyKey" in entry);
+
+// Two sources can share a licence, so a link name can stand on the screen more than once.
+const LINK_ROWS = ALL_LINKS.map(({ label, href }, index) => {
+  const earlier = ALL_LINKS.slice(0, index).filter((link) => link.label === label).length;
+  return [label, earlier, href] as const;
+});
 
 const renderAcknowledgements = () =>
   renderRouter(
@@ -83,27 +94,41 @@ describe("Acknowledgements", () => {
     }
   );
 
+  it("puts every declared credit in a section", () => {
+    expect(DECLARED_CREDITS.length).toBeGreaterThan(0);
+    for (const credit of DECLARED_CREDITS) expect(ALL_CREDITS).toContain(credit);
+  });
+
   it("names each source's site as a link that says where it goes", async () => {
     await renderAcknowledgements();
 
-    for (const { label } of ALL_LINKS) {
-      const link = screen.getByRole("link", { name: label });
+    for (const [label, nth] of LINK_ROWS) {
+      const link = screen.getAllByRole("link", { name: label })[nth];
       expect(link.props.accessibilityHint).toBe(
         t("a11y.acknowledgements.openLink", { name: label })
       );
     }
   });
 
-  it.each(ALL_LINKS.map(({ label, href }) => [label, href]))(
-    "opens %s in the in-app browser",
-    async (label, href) => {
-      await renderAcknowledgements();
+  it.each(LINK_ROWS)("opens %s (%i) in the in-app browser", async (label, nth, href) => {
+    await renderAcknowledgements();
 
-      await userEvent.press(screen.getByRole("link", { name: label }));
+    await userEvent.press(screen.getAllByRole("link", { name: label })[nth]);
 
-      expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith(href);
+    expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith(href);
+  });
+
+  // The engine's text names its source and its licence in every hand-written language.
+  it.each([AppLocale.EN, AppLocale.AR])("names the Mushaf engine's links in its %s text", (lng) => {
+    const engine = CREDIT_SECTIONS.find(
+      ({ titleKey }) => titleKey === "settings.acknowledgements.sections.quran"
+    )?.credits.find(({ titleKey }) => titleKey === "settings.acknowledgements.engine.title");
+
+    expect(engine?.links.length).toBeGreaterThan(1);
+    for (const { label } of engine?.links ?? []) {
+      expect(t(engine?.bodyKey ?? "", { lng })).toContain(label);
     }
-  );
+  });
 
   // Each person is one element: their name, then what they gave.
   it.each(

@@ -2986,6 +2986,8 @@
   "settings.acknowledgements.contributors.support": "الدعم",
   "settings.acknowledgements.contributors.title": "المساهمون",
   "settings.acknowledgements.contributors.translations": "الترجمة",
+  "settings.acknowledgements.engine.body": "يعرض محرك \u2066Quran.ws\u2069 صفحات المصحف الصادر عن مجمع الملك فهد. شيفرة المحرك منشورة برخصة \u2066MIT\u2069، وما أضافه \u2066Quran.ws\u2069 من بيانات منشور برخصة \u2066CC BY 4.0\u2069.",
+  "settings.acknowledgements.engine.title": "عرض صفحات المصحف",
   "settings.acknowledgements.metadata.body": "تقسيمات الآيات وتوقيت التلاوة من المكتبة القرآنية الشاملة من ترتيل.",
   "settings.acknowledgements.metadata.title": "بيانات الآيات والتوقيت",
   "settings.acknowledgements.quranText.body": "نص القرآن من ⁦Tanzil.net⁩. خط عثمان طه (حفص) وتنسيق الصفحات من مجمع الملك فهد لطباعة المصحف الشريف.",
