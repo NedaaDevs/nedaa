@@ -8,6 +8,7 @@ import * as Clipboard from "expo-clipboard";
 import { format } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
 import { router, usePathname } from "expo-router";
+import { getTokenValue } from "tamagui";
 import { act, fireEvent, userEvent, within } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 
@@ -30,6 +31,7 @@ import { CLOCK_FIGURE_LOOK } from "@/components/today/ClockFigure";
 import { PRAYER_TIME_CELL_TEXT } from "@/components/today/PrayerTimeCell";
 import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
 import { ERROR_LINE_PART } from "@/components/ui/error-line";
+import { screenGutterWidth } from "@/components/ui/screen-content";
 import { sizeValuesOf } from "@/components/ui/text/sizing";
 import {
   MOON_DISC,
@@ -2286,9 +2288,8 @@ describe("Hijri calendar expanded", () => {
 });
 
 describe.each([AppDirection.LTR, AppDirection.RTL])("Hijri calendar columns, %s", (direction) => {
-  // tamagui.config's $screen and $section.
-  const gutter = 20;
-  const pairGap = 24;
+  const gutter = screenGutterWidth();
+  const pairGap = getTokenValue("$section", "space");
 
   beforeEach(() => {
     mockStoredDays.clear();
@@ -2364,7 +2365,8 @@ describe.each([AppDirection.LTR, AppDirection.RTL])("Hijri calendar columns, %s"
     const { month, day } = await spansOn(FOLD.width);
 
     expect(month).toEqual({ left: gutter, width: EXPANDED_MONTH_WIDTH.MAX });
-    expect(day).toEqual({ left: 408, width: 241 });
+    const dayStart = gutter + EXPANDED_MONTH_WIDTH.MAX + pairGap;
+    expect(day).toEqual({ left: dayStart, width: FOLD.width - dayStart - gutter });
   });
 
   it("keeps the chosen day through a fold and an unfold", async () => {

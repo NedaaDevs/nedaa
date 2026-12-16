@@ -31,6 +31,7 @@ import { HStack } from "@/components/ui/hstack";
 import { Icon } from "@/components/ui/icon";
 import { Pressable } from "@/components/ui/pressable";
 import { ScreenContent, screenGutterWidth } from "@/components/ui/screen-content";
+import { centredAt } from "@/components/ui/expanded";
 import { ScreenHeader } from "@/components/ui/screen-header";
 import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
 import { Box } from "@/components/ui/box";
@@ -562,9 +563,7 @@ const HijriCalendarScreen = () => {
         <ScreenContent
           testID={HIJRI_CALENDAR_TEST_ID.CONTENT}
           fullWidth={expanded}
-          {...(expanded
-            ? ({ width: "100%", maxWidth: pairMaxWidth, alignSelf: "center" } as const)
-            : undefined)}
+          {...(expanded ? centredAt(pairMaxWidth) : undefined)}
           paddingBottom="$section"
           gap="$group"
           onTouchStart={release}
