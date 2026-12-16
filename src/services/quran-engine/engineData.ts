@@ -396,14 +396,27 @@ export const createEngineData = (
     }
   };
 
+  // Removes the aside folders no staged release accounts for.
+  const removeStrayAsides = (): void => {
+    const staged = parseMarker(stagedUri);
+    const prefixes = Object.values(ASIDE);
+    const waiting = staged ? prefixes.map((p) => `${p}${staged.dataVersion}`) : [];
+    for (const name of io.listFolders(root)) {
+      if (waiting.includes(name) || !prefixes.some((p) => name.startsWith(p))) continue;
+      tidy(name, () => io.remove(`${root}/${name}`));
+    }
+  };
+
   // Once a launch, before a page is read: a marker move a kill cut short is
-  // finished, a staged release moves in, and the folders of other versions go.
+  // finished, a staged release moves in, and stray folders and the folders of
+  // other versions go.
   let tidied = false;
   const tidyOnLaunch = (): void => {
     if (tidied) return;
     tidied = true;
     tidy("new marker", finishMarker);
     tidy("staged release", swapStaged);
+    tidy("aside folders", removeStrayAsides);
     const marker = readMarker();
     if (marker && filesPresent(marker)) removeOtherVersions([marker.dataVersion]);
   };
@@ -442,10 +455,9 @@ export const createEngineData = (
         return;
       }
 
-      // A pause on another release cannot resume into this one.
+      // A pause on another release, or one that names none, starts over.
       let resume = readResume();
-      const otherRelease = resume?.sha256 !== undefined && resume.sha256 !== zip.sha256;
-      if (resume && (resume.dataVersion !== version || otherRelease)) {
+      if (resume && (resume.dataVersion !== version || resume.sha256 !== zip.sha256)) {
         io.remove(resumeUri);
         io.remove(zipUri(resume.dataVersion));
         resume = null;
@@ -516,6 +528,8 @@ export const createEngineData = (
             throw new Error("Downloaded zip failed its checksum");
           }
         } else if (step === EngineInstallStep.UNZIP) {
+          // These files supersede a staged release; its record goes first.
+          io.remove(stagedUri);
           if (staging) io.remove(staging);
           await io.unzip(zipPath, dir);
         } else if (step === EngineInstallStep.VERIFY) {
@@ -561,10 +575,11 @@ export const createEngineData = (
         return;
       }
       // A new marker goes only when it is this install's own; one a launch
-      // could not move may be the only whole marker.
+      // could not move may be the only whole marker. A staged release writes
+      // none, so a marker of its version is the installed one.
       tidy("new marker", () => {
         const next = parseMarker(nextMarkerUri);
-        if (!next || next.dataVersion === wanted) io.remove(nextMarkerUri);
+        if (!next || (!staging && next.dataVersion === wanted)) io.remove(nextMarkerUri);
       });
       // A half-written folder of a version not yet installed goes.
       if (wanted && !(marker && mayShareFolder(wanted, marker.dataVersion))) {
