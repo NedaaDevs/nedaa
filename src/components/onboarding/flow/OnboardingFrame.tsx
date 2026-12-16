@@ -20,7 +20,7 @@ const TRACK_HEIGHT = 3;
 const BUSY = { busy: true } as const;
 
 type Props = {
-  /** Bare draws the step on the sky alone; chrome adds the bars around it. */
+  /** Bare is the sky alone; chrome adds the bars; brand drops track and Skip. */
   mode: FrameMode;
   /** "N of M"; the heading speaks it, so the bar is hidden from readers. */
   progress: string;
@@ -64,7 +64,9 @@ export const OnboardingFrame = ({
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const spinning = primaryBusy && !reduced;
-  const chrome = mode === FRAME_MODE.CHROME;
+  const chrome = mode !== FRAME_MODE.BARE;
+  // A page outside any count has nothing to measure and nothing to skip.
+  const counting = mode === FRAME_MODE.CHROME;
   // The bars line up with the step's column; the sky behind them stays full width.
   const column = centredAt(EXPANDED_WIDTH.COLUMN);
 
@@ -86,36 +88,40 @@ export const OnboardingFrame = ({
             <Text size="lg" bold typography="title" color="$fg">
               {t("brand.name")}
             </Text>
-            <Pressable
-              testID={ONBOARDING_PART.SKIP}
-              accessibilityRole="button"
-              accessibilityLabel={t("onboarding.skip")}
-              disabled={busy}
-              onPress={onSkip}
-              minHeight="$target"
-              minWidth="$target"
-              paddingHorizontal="$2"
-              alignItems="center"
-              justifyContent="center">
-              <Text size="sm" fontWeight="600" color="$mutedSky">
-                {t("onboarding.skip")}
-              </Text>
-            </Pressable>
+            {counting ? (
+              <Pressable
+                testID={ONBOARDING_PART.SKIP}
+                accessibilityRole="button"
+                accessibilityLabel={t("onboarding.skip")}
+                disabled={busy}
+                onPress={onSkip}
+                minHeight="$target"
+                minWidth="$target"
+                paddingHorizontal="$2"
+                alignItems="center"
+                justifyContent="center">
+                <Text size="sm" fontWeight="600" color="$mutedSky">
+                  {t("onboarding.skip")}
+                </Text>
+              </Pressable>
+            ) : null}
           </HStack>
-          <VStack paddingHorizontal={SCREEN_GUTTER} gap="$1.5" {...HIDDEN_FROM_READER}>
-            <Text testID={ONBOARDING_PART.PROGRESS} size="helper" numeric color="$mutedSky">
-              {progress}
-            </Text>
-            <Box height={TRACK_HEIGHT} borderRadius="$pill" backgroundColor="$border">
-              <Box
-                testID={ONBOARDING_PART.PROGRESS_FILL}
-                height={TRACK_HEIGHT}
-                width={`${Math.round(fraction * 100)}%`}
-                borderRadius="$pill"
-                backgroundColor="$accent"
-              />
-            </Box>
-          </VStack>
+          {counting ? (
+            <VStack paddingHorizontal={SCREEN_GUTTER} gap="$1.5" {...HIDDEN_FROM_READER}>
+              <Text testID={ONBOARDING_PART.PROGRESS} size="helper" numeric color="$mutedSky">
+                {progress}
+              </Text>
+              <Box height={TRACK_HEIGHT} borderRadius="$pill" backgroundColor="$border">
+                <Box
+                  testID={ONBOARDING_PART.PROGRESS_FILL}
+                  height={TRACK_HEIGHT}
+                  width={`${Math.round(fraction * 100)}%`}
+                  borderRadius="$pill"
+                  backgroundColor="$accent"
+                />
+              </Box>
+            </VStack>
+          ) : null}
         </SkyOccluder>
       ) : null}
 

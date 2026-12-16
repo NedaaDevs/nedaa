@@ -150,7 +150,7 @@ export const ONBOARDING_PART = {
 } as const;
 
 /** What the frame draws around a step: the sky alone, or the bars as well. */
-export const FRAME_MODE = { BARE: "bare", CHROME: "chrome" } as const;
+export const FRAME_MODE = { BARE: "bare", BRAND: "brand", CHROME: "chrome" } as const;
 export type FrameMode = (typeof FRAME_MODE)[keyof typeof FRAME_MODE];
 
 /** The way a step change moves through the column. */

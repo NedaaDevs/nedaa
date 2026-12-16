@@ -293,6 +293,8 @@ export const OnboardingFlow = ({ path, leaving = false }: Props) => {
 
   const place = countedPlace(order, column, shownSteps, current, walk.uncounted);
   const progress = place ? t("onboarding.progress", place) : "";
+  const uncountedUpgrade = upgrading && walk.uncounted.has(current);
+  const barsMode = uncountedUpgrade ? FRAME_MODE.BRAND : FRAME_MODE.CHROME;
   const stepProps: StepProps = {
     onNext: () => advance(current),
     onSkip: skip,
@@ -328,7 +330,7 @@ export const OnboardingFlow = ({ path, leaving = false }: Props) => {
     <DaySimulator kind={DAY_RUN_KIND.PREVIEW}>
       <SkyBackground>
         <RunFrame
-          mode={walk.bare.has(current) ? FRAME_MODE.BARE : FRAME_MODE.CHROME}
+          mode={walk.bare.has(current) ? FRAME_MODE.BARE : barsMode}
           progress={progress}
           fraction={place ? place.current / place.total : 0}
           canGoBack={index > 0}

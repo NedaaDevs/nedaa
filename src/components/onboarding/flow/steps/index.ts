@@ -8,10 +8,16 @@ import { FetchStep } from "@/components/onboarding/flow/steps/FetchStep";
 import { LanguageStep } from "@/components/onboarding/flow/steps/LanguageStep";
 import { LocationPermissionStep } from "@/components/onboarding/flow/steps/LocationPermissionStep";
 import { CityStep, LocationStep } from "@/components/onboarding/flow/steps/LocationStep";
-import { NotificationsStep } from "@/components/onboarding/flow/steps/NotificationsStep";
+import {
+  AlertsStep,
+  NotificationsStep,
+} from "@/components/onboarding/flow/steps/NotificationsStep";
 import { NumeralsStep } from "@/components/onboarding/flow/steps/NumeralsStep";
 import { TextSizeStep } from "@/components/onboarding/flow/steps/TextSizeStep";
-import { UpgradeWelcomeStep } from "@/components/onboarding/flow/steps/UpgradeWelcomeStep";
+import {
+  UpgradeWelcomeStep,
+  WhatsNewStep,
+} from "@/components/onboarding/flow/steps/UpgradeWelcomeStep";
 import { WelcomeStep } from "@/components/onboarding/flow/steps/WelcomeStep";
 import type { StepProps } from "@/components/onboarding/flow/types";
 import { ONBOARDING_STEP as S, type OnboardingStepId } from "@/constants/Onboarding";
@@ -38,8 +44,8 @@ export const STEP_COMPONENT: Record<OnboardingStepId, ComponentType<StepProps>> 
   [S.UPGRADE_COMPLETE]: CompleteStep,
   [S.CITY]: CityStep,
   [S.TIMES]: TimesStep,
-  [S.ALERTS]: UnbuiltStep,
+  [S.ALERTS]: AlertsStep,
   [S.ALARMS]: UnbuiltStep,
-  [S.WHATS_NEW]: UnbuiltStep,
+  [S.WHATS_NEW]: WhatsNewStep,
   [S.READER]: UnbuiltStep,
 };

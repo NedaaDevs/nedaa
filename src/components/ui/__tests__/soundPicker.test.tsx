@@ -74,7 +74,8 @@ const renderPicker = ({ value = SOUND.MAKKAH as Sound, onChange = jest.fn() } = 
     <SoundPicker label={LABEL} options={OPTIONS} value={value} onChange={onChange} />
   );
 
-const trigger = (name = "Makkah") => screen.getByRole("button", { name: `${LABEL}, ${name}` });
+const trigger = (name = "Makkah") =>
+  screen.getByRole("button", { name: i18n.t("a11y.join", { first: LABEL, second: name }) });
 const preview = (name = "Makkah") =>
   screen.getByRole("button", { name: i18n.t("a11y.prayerDetail.soundPicker.preview", { name }) });
 const stop = (name = "Makkah") =>
@@ -174,6 +175,22 @@ describe("SoundPicker", () => {
 
     expect(previews).toEqual([preview()]);
     expect(within(screen.getByLabelText(LABEL)).queryAllByRole("button")).toHaveLength(0);
+  });
+
+  it("leaves the preview to a caller that has its own", async () => {
+    await renderWithTheme(
+      <SoundPicker
+        label={LABEL}
+        options={OPTIONS}
+        value={SOUND.MAKKAH}
+        onChange={jest.fn()}
+        showPreview={false}
+      />
+    );
+
+    const name = i18n.t("a11y.prayerDetail.soundPicker.preview", { name: "Makkah" });
+    expect(screen.queryByRole("button", { name })).toBeNull();
+    expect(trigger()).toBeOnTheScreen();
   });
 
   it("disables the preview when the chosen sound has nothing to play", async () => {

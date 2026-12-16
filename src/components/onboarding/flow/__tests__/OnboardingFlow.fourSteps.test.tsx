@@ -337,9 +337,38 @@ describe("a person from 2.x", () => {
     await renderFlow(UPGRADE);
 
     expect(await walkToTheEnd(upgradeDone)).toEqual([
-      [S.WHATS_NEW, ""],
-      [S.READER, ""],
+      [S.WHATS_NEW, undefined],
+      [S.READER, undefined],
     ]);
+  });
+
+  const bar = () => ({
+    top: screen.queryByTestId(ONBOARDING_PART.TOP_BAR) !== null,
+    track:
+      screen.queryByTestId(ONBOARDING_PART.PROGRESS_FILL, { includeHiddenElements: true }) !== null,
+    skip: screen.queryByTestId(ONBOARDING_PART.SKIP) !== null,
+  });
+  const BRAND_ONLY = { top: true, track: false, skip: false };
+  const FULL = { top: true, track: true, skip: true };
+
+  it("shows the brand and Continue on its two pages, and the full bar after them", async () => {
+    alertStatus = PermissionStatus.UNDETERMINED;
+    await renderFlow(UPGRADE);
+
+    expect([onScreen(), bar()]).toEqual([S.WHATS_NEW, BRAND_ONLY]);
+    expect(screen.getByTestId(ONBOARDING_PART.CONTINUE)).toBeOnTheScreen();
+    await moveOn();
+    expect([onScreen(), bar()]).toEqual([S.READER, BRAND_ONLY]);
+    await moveOn();
+    expect([onScreen(), bar()]).toEqual([S.ALERTS, FULL]);
+  });
+
+  it("leaves a first run's uncounted page with its track and Skip", async () => {
+    useAppStore.setState({ isFirstRun: true });
+    await renderFlow();
+    await moveOn();
+
+    expect(bar()).toEqual(FULL);
   });
 
   it("sees the reader page when the start was never recorded", async () => {
@@ -428,8 +457,8 @@ describe("a person from 2.x", () => {
     await renderFlow(UPGRADE);
 
     expect(await walkToTheEnd(upgradeDone)).toEqual([
-      [S.WHATS_NEW, ""],
-      [S.READER, ""],
+      [S.WHATS_NEW, undefined],
+      [S.READER, undefined],
       [S.CITY, "1 of 3"],
       [S.TIMES, "2 of 3"],
       [S.ALERTS, "3 of 3"],
