@@ -1,5 +1,5 @@
 import { TOTAL_PAGES } from "@/constants/Quran";
-import { EnginePageSize } from "@/enums/quranReader";
+import { EnginePageSize, PageSide } from "@/enums/quranReader";
 import { engineReaderLayout } from "@/hooks/useEngineReaderLayout";
 import {
   ENGINE_PAGE_ASPECT,
@@ -14,6 +14,7 @@ import {
   isOpeningPage,
   ordinaryFillSpacing,
   spacingSourcePage,
+  outerSideOf,
   unitPages,
 } from "@/utils/enginePageBox";
 import { ReaderLayoutMode, SPREAD_TOP_PAD, TOTAL_SPREADS } from "@/utils/readerSpread";
@@ -308,5 +309,23 @@ describe("spacingSourcePage", () => {
     expect(spacingSourcePage(1, false)).toBe(3);
     expect(spacingSourcePage(2, false)).toBe(3);
     expect(spacingSourcePage(1, true)).toBe(3);
+  });
+});
+
+describe("outerSideOf", () => {
+  // Odd pages are right pages, even pages left, on a spread as on a phone.
+  it("gives odd pages the right side and even pages the left", () => {
+    expect([1, 2, 3, 14].map(outerSideOf)).toEqual([
+      PageSide.RIGHT,
+      PageSide.LEFT,
+      PageSide.RIGHT,
+      PageSide.LEFT,
+    ]);
+  });
+
+  it("matches the side each page takes on a spread", () => {
+    for (const unit of [1, 2, 150, TOTAL_SPREADS]) {
+      for (const { page, side } of unitPages(unit, true)) expect(outerSideOf(page)).toBe(side);
+    }
   });
 });

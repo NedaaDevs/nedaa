@@ -7,12 +7,15 @@ import { PlatformType } from "@/enums/app";
 import type { MushafVersion, QuranThemeType } from "@/enums/quran";
 import { EngineDivision, isEngineDivision } from "@/enums/quranReader";
 import type { PageSide } from "@/enums/quranReader";
+import { outerSideOf } from "@/utils/enginePageBox";
 
 // Android's bottom inset is its navigation bar, which the plaque must not
 // hang under; iOS's home indicator band leaves the plaque readable.
 const plaqueHang = () => (Platform.OS === PlatformType.ANDROID ? 0 : undefined);
 
 type PageFacts = { rub: number | null; lowestInk: number | null };
+// The facts and the page they were read for.
+type ReadFacts = PageFacts & { page: number | null };
 
 // The rub a page opens, and the lowest ink of its last line in view px.
 const readPageFacts = async (api: Pick<PageApi, "divisions" | "lines" | "wordBoundsView">) => {
@@ -62,9 +65,9 @@ const EnginePageHolder = ({
   onLowestInk,
   bottomInset,
 }: EnginePageHolderProps) => {
-  const [facts, setFacts] = useState<PageFacts>({ rub: null, lowestInk: null });
+  const [facts, setFacts] = useState<ReadFacts>({ rub: null, lowestInk: null, page: null });
   const read = useEffectEvent((next: PageFacts) => {
-    setFacts(next);
+    setFacts({ ...next, page });
     onLowestInk?.(next.lowestInk);
   });
 
@@ -92,6 +95,9 @@ const EnginePageHolder = ({
       version={version}
       rub={facts.rub}
       side={side}
+      outer={outerSideOf(page)}
+      // Whether a hizb sign takes the outer side is known once the page reads.
+      holds={facts.page !== page}
       clearance={clearance}
       bottomInset={bottomInset}
       hangRoom={plaqueHang()}

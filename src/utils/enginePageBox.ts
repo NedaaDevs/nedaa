@@ -112,6 +112,9 @@ export const engineFillFor = (page: number, ordinarySpacing: number): EngineFill
 
 export type PlacedPage = { page: number; side: PageSide };
 
+// A page's outer side as a printed mushaf binds it: odd pages are right pages.
+export const outerSideOf = (page: number) => (page % 2 === 1 ? PageSide.RIGHT : PageSide.LEFT);
+
 // The pages a unit shows: one page, or a spread with the odd page on the right.
 export const unitPages = (unit: number, spread: boolean): PlacedPage[] =>
   spread
