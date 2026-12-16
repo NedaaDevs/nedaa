@@ -115,11 +115,12 @@ const ReaderBottomSheet = ({
   useEffect(() => {
     if (!open) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      log.d("sheet", `${name}: back`);
       ref.current?.dismiss();
       return true;
     });
     return () => sub.remove();
-  }, [open]);
+  }, [open, name]);
 
   // Focus moves in once per presentation, not on each detent change.
   const focused = useRef(false);

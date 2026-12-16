@@ -624,6 +624,36 @@ describe("which screen opens with the new reader on", () => {
     expect(screen.getByTestId("version-picker")).toBeOnTheScreen();
   });
 
+  // Text Mode, then Pages from the new reader's shared Reading row.
+  const classicPagesWithoutEdition = () => {
+    install(false);
+    useQuranStore.setState({ onboardingComplete: true, readerMode: ReaderViewMode.MADINAH });
+  };
+
+  it("asks the Classic reader for an edition when Pages has none to draw", async () => {
+    classicPagesWithoutEdition();
+    await renderWithTheme(<QuranScreen />);
+    expect(screen.getByTestId("version-picker")).toBeOnTheScreen();
+  });
+
+  it("leads Android's back from that picker to the new reader", async () => {
+    const back = androidBack();
+    classicPagesWithoutEdition();
+    await renderWithTheme(<QuranScreen />);
+    expect(await back()).toBe(true);
+    expect(useQuranReaderStore.getState().engineEnabled).toBe(true);
+    expect(screen.queryByTestId("version-picker")).toBeNull();
+  });
+
+  it("keeps Classic on its pages when the edition in hand is on the phone", async () => {
+    classicPagesWithoutEdition();
+    useQuranStore.setState({
+      versionDownloads: { [MushafVersion.V4]: { status: DownloadStatus.COMPLETE, progress: null } },
+    });
+    await renderWithTheme(<QuranScreen />);
+    expect(screen.queryByTestId("version-picker")).toBeNull();
+  });
+
   it("opens the reader for an edition whose pages are not on the phone", async () => {
     install(true);
     useQuranStore.setState({ onboardingComplete: true, selectedVersion: MushafVersion.V2 });
