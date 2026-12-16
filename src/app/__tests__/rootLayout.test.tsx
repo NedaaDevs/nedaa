@@ -1,7 +1,7 @@
 import { existsSync } from "fs";
 import { join } from "path";
 import type { ReactNode } from "react";
-import { act, render, screen } from "@testing-library/react-native";
+import { act, render, screen, within } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import type { EdgeInsets } from "react-native-safe-area-context";
 import * as SplashScreen from "expo-splash-screen";
@@ -10,6 +10,9 @@ import RootLayout from "@/app/_layout";
 import { rootScreenLayout } from "@/components/navigation/screen-edge";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { ROOT_FRAME_ID } from "@/constants/Navigation";
+import { PHASE, type Phase } from "@/constants/Phase";
+import { SPLASH_EXIT, SPLASH_PART } from "@/constants/Splash";
+import { UPGRADE_PATH_STATE } from "@/constants/UpgradePath";
 import { ONBOARDING_PATH, type OnboardingPath } from "@/constants/Onboarding";
 import { AppDirection, AppLocale } from "@/enums/app";
 import { useAppStore } from "@/stores/app";
@@ -37,7 +40,11 @@ jest.mock("expo-router", () => {
     },
     { Screen }
   );
-  return { Stack, useSegments: () => mockSegments };
+  return {
+    Stack,
+    useSegments: () => mockSegments,
+    usePathname: () => `/${mockSegments.join("/")}`,
+  };
 });
 let mockInsets: EdgeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 jest.mock("react-native-safe-area-context", () => ({
@@ -51,19 +58,21 @@ jest.mock("@/hooks/useInitialSetup", () => ({ useInitialSetup: jest.fn() }));
 jest.mock("@/hooks/usePlaceNameRefresh", () => ({ usePlaceNameRefresh: jest.fn() }));
 jest.mock("@/hooks/useNotificationListeners", () => ({ useNotificationListeners: jest.fn() }));
 jest.mock("@/hooks/useAlarmDeepLink", () => ({ useAlarmDeepLink: jest.fn() }));
+jest.mock("@/utils/coldStart", () => ({ isColdStart: () => true, endColdStart: jest.fn() }));
 jest.mock("@/utils/reviewPrompt", () => ({ trackAppSession: jest.fn() }));
 jest.mock("@/utils/devMenu", () => ({ registerDevMenu: jest.fn() }));
 jest.mock("@/screenshot-mode/router", () => ({ installScreenshotRouter: () => undefined }));
+let mockPhase: Phase | undefined;
 jest.mock("@/contexts/PhaseContext", () => ({
   ...jest.requireActual("@/contexts/PhaseContext"),
-  usePrayerPhaseSource: () => undefined,
+  usePrayerPhaseSource: () => mockPhase,
 }));
 jest.mock("@/components/ToastHost", () => ({ ToastHost: () => null }));
 jest.mock("@/components/CrashReportPrompt", () => () => null);
 jest.mock("@/components/WhatsNewSheet", () => () => null);
 jest.mock("@gorhom/bottom-sheet", () => ({ BottomSheetModalProvider: passThrough }));
 
-const mockLaunch = { ready: true, launchedByAlert: false };
+const mockLaunch = { ready: true, launchedByAlert: false, fromIcon: false };
 jest.mock("@/hooks/useLaunchSource", () => ({ useLaunchSource: () => mockLaunch }));
 let mockPath: OnboardingPath | null = null;
 let mockAlertLaunch = false;
@@ -126,6 +135,8 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockLaunch.ready = true;
   mockLaunch.launchedByAlert = false;
+  mockLaunch.fromIcon = false;
+  mockPhase = undefined;
   mockPath = null;
   mockAlertLaunch = false;
   mockSegments = [];
@@ -147,6 +158,26 @@ describe("RootLayout wiring", () => {
     await act(async () => undefined);
 
     expect(SplashScreen.hideAsync).toHaveBeenCalled();
+  });
+
+  it("fades the native splash as soon as the app is ready", async () => {
+    await renderRoot();
+
+    expect(SplashScreen.setOptions).toHaveBeenLastCalledWith(SPLASH_EXIT.FADE);
+    expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId(SPLASH_PART.COVER, { includeHiddenElements: true })).toBeNull();
+  });
+
+  it("covers the ready app, outside its frame, on a start from the icon", async () => {
+    mockLaunch.fromIcon = true;
+    mockPhase = PHASE.DAY;
+    useAppStore.setState({ isFirstRun: false, upgradePath: UPGRADE_PATH_STATE.DONE });
+    await renderRoot();
+
+    expect(screen.getByTestId(SPLASH_PART.COVER, { includeHiddenElements: true })).toBeTruthy();
+    const frame = within(screen.getByTestId(ROOT_FRAME_ID));
+    expect(frame.queryByTestId(SPLASH_PART.COVER, { includeHiddenElements: true })).toBeNull();
+    expect(mockSeen.screens).not.toHaveLength(0);
   });
 
   it("opens taps while the upgrade path shows", async () => {

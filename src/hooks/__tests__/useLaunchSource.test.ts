@@ -3,8 +3,12 @@ import { act, renderHook } from "@testing-library/react-native";
 
 import { useLaunchSource } from "@/hooks/useLaunchSource";
 import { ALARM_SCREEN_PATH, ALARM_SETTINGS_ROUTE, ALARM_TYPE } from "@/constants/Alarm";
+import { MINUTE_MS } from "@/constants/AudioPlayer";
 import { NATIVE_READ_TIMEOUT_MS } from "@/constants/Onboarding";
+import { ScheduledAlarmType } from "@/enums/alarm";
 import { PlatformType } from "@/enums/app";
+import { useAlarmStore, type ScheduledAlarm } from "@/stores/alarm";
+import { generateDeterministicUUID, getQuietKey } from "@/utils/alarmId";
 
 const LAUNCH_TAP_ID = "launch-tap";
 const LAUNCH_TAP = { notification: { request: { identifier: LAUNCH_TAP_ID } } };
@@ -26,6 +30,17 @@ const SNOOZED = {
   snoozeCount: 1,
   snoozeEndTime: 0,
 };
+const scheduled = (alarm: Partial<ScheduledAlarm>): ScheduledAlarm => ({
+  alarmId: ALARM_ID,
+  alarmType: ScheduledAlarmType.FAJR,
+  title: ALARM_TYPE.FAJR,
+  triggerTime: Date.now() + MINUTE_MS,
+  liveActivityId: null,
+  snoozeCount: 0,
+  ...alarm,
+});
+const schedule = (alarm: ScheduledAlarm) =>
+  useAlarmStore.setState({ scheduledAlarms: { [alarm.alarmId]: alarm } });
 
 let mockLastResponse: unknown = null;
 jest.mock("expo-notifications", () => ({
@@ -33,7 +48,14 @@ jest.mock("expo-notifications", () => ({
 }));
 
 const mockSnoozeQueue = jest.fn(async (): Promise<unknown[]> => []);
-jest.mock("expo-alarm", () => ({ getSnoozeQueue: () => mockSnoozeQueue() }));
+const mockPendingChallenge = jest.fn();
+const mockCompletedQueue = jest.fn();
+jest.mock("expo-alarm", () => ({
+  ...jest.requireActual("expo-alarm"),
+  getSnoozeQueue: () => mockSnoozeQueue(),
+  getPendingChallenge: () => mockPendingChallenge(),
+  getCompletedQueue: () => mockCompletedQueue(),
+}));
 
 /** A launch URL the test hands over when it chooses. */
 const initialUrl = () => {
@@ -45,9 +67,23 @@ const initialUrl = () => {
   return (url: string | null) => act(async () => resolve(url));
 };
 
+/** Stored alarms not yet read; the result ends the read. */
+const unreadAlarms = () => {
+  let finish: () => void = () => undefined;
+  jest.spyOn(useAlarmStore.persist, "hasHydrated").mockReturnValue(false);
+  jest.spyOn(useAlarmStore.persist, "onFinishHydration").mockImplementation((listener) => {
+    finish = () => listener(useAlarmStore.getState());
+    return () => undefined;
+  });
+  return () => act(async () => finish());
+};
+
 beforeEach(() => {
   mockLastResponse = null;
   mockSnoozeQueue.mockReset().mockResolvedValue([]);
+  mockPendingChallenge.mockReset();
+  mockCompletedQueue.mockReset();
+  useAlarmStore.setState({ scheduledAlarms: {} });
 });
 afterEach(() => {
   jest.restoreAllMocks();
@@ -62,7 +98,7 @@ describe("useLaunchSource", () => {
 
     await answer(null);
 
-    expect(result.current).toEqual({ ready: true, launchedByAlert: false });
+    expect(result.current).toEqual({ ready: true, launchedByAlert: false, fromIcon: true });
   });
 
   it("a launch from a tapped notification counts as an alert launch", async () => {
@@ -75,7 +111,7 @@ describe("useLaunchSource", () => {
 
     await answer(null);
 
-    expect(result.current).toEqual({ ready: true, launchedByAlert: true });
+    expect(result.current).toEqual({ ready: true, launchedByAlert: true, fromIcon: false });
   });
 
   it("an alarm deep link counts as an alert launch", async () => {
@@ -84,7 +120,7 @@ describe("useLaunchSource", () => {
 
     await answer(ALARM_URL);
 
-    expect(result.current).toEqual({ ready: true, launchedByAlert: true });
+    expect(result.current).toEqual({ ready: true, launchedByAlert: true, fromIcon: false });
   });
 
   it("an alarm-complete link counts as an alert launch", async () => {
@@ -102,7 +138,7 @@ describe("useLaunchSource", () => {
 
     await answer(OTHER_URL);
 
-    expect(result.current).toEqual({ ready: true, launchedByAlert: false });
+    expect(result.current).toEqual({ ready: true, launchedByAlert: false, fromIcon: false });
   });
 
   it("a failed URL read is a normal launch", async () => {
@@ -111,7 +147,7 @@ describe("useLaunchSource", () => {
 
     await act(async () => undefined);
 
-    expect(result.current).toEqual({ ready: true, launchedByAlert: false });
+    expect(result.current).toEqual({ ready: true, launchedByAlert: false, fromIcon: false });
   });
 
   it("a URL read with no answer stops holding the first frame", async () => {
@@ -121,7 +157,7 @@ describe("useLaunchSource", () => {
 
     await act(() => jest.advanceTimersByTimeAsync(NATIVE_READ_TIMEOUT_MS));
 
-    expect(result.current).toEqual({ ready: true, launchedByAlert: false });
+    expect(result.current).toEqual({ ready: true, launchedByAlert: false, fromIcon: false });
   });
 
   it("a snooze from the Android alarm overlay counts as an alert launch", async () => {
@@ -132,7 +168,7 @@ describe("useLaunchSource", () => {
 
     await answer(null);
 
-    expect(result.current).toEqual({ ready: true, launchedByAlert: true });
+    expect(result.current).toEqual({ ready: true, launchedByAlert: true, fromIcon: false });
   });
 
   it("waits for the snooze queue before it is ready", async () => {
@@ -146,7 +182,7 @@ describe("useLaunchSource", () => {
     expect(result.current.ready).toBe(false);
 
     await act(async () => resolveQueue([SNOOZED]));
-    expect(result.current).toEqual({ ready: true, launchedByAlert: true });
+    expect(result.current).toEqual({ ready: true, launchedByAlert: true, fromIcon: false });
   });
 
   it("an empty snooze queue is a normal launch", async () => {
@@ -156,7 +192,7 @@ describe("useLaunchSource", () => {
 
     await answer(null);
 
-    expect(result.current).toEqual({ ready: true, launchedByAlert: false });
+    expect(result.current).toEqual({ ready: true, launchedByAlert: false, fromIcon: true });
   });
 
   it("a failed snooze read is a normal launch", async () => {
@@ -167,7 +203,7 @@ describe("useLaunchSource", () => {
 
     await answer(null);
 
-    expect(result.current).toEqual({ ready: true, launchedByAlert: false });
+    expect(result.current).toEqual({ ready: true, launchedByAlert: false, fromIcon: false });
   });
 
   it("reads no snooze queue on iOS", async () => {
@@ -180,5 +216,108 @@ describe("useLaunchSource", () => {
 
     expect(mockSnoozeQueue).not.toHaveBeenCalled();
     expect(result.current.launchedByAlert).toBe(false);
+  });
+});
+
+describe("useLaunchSource with an alarm to open", () => {
+  const launchWithNoLink = async () => {
+    const answer = initialUrl();
+    const hook = await renderHook(() => useLaunchSource());
+    await answer(null);
+    return hook.result;
+  };
+  const NOT_FROM_ICON = { ready: true, launchedByAlert: false, fromIcon: false };
+
+  // Expo runs these reads and the font loads on one queue: a read ahead of the
+  // fonts holds the first frame for as long as it takes.
+  it.each([PlatformType.IOS, PlatformType.ANDROID])(
+    "does not ask native on %s for an alarm record",
+    async (os) => {
+      jest.replaceProperty(Platform, "OS", os);
+
+      expect((await launchWithNoLink()).current.fromIcon).toBe(true);
+      expect(mockPendingChallenge).not.toHaveBeenCalled();
+      expect(mockCompletedQueue).not.toHaveBeenCalled();
+    }
+  );
+
+  // A known limit: the stored alarms are all this reads. The splash cover drops
+  // by itself once the alarm screen opens.
+  it.each([
+    ["an open challenge", () => mockPendingChallenge.mockResolvedValue({ alarmId: ALARM_ID })],
+    [
+      "a row the overlay ended",
+      () => mockCompletedQueue.mockResolvedValue([{ alarmId: ALARM_ID }]),
+    ],
+  ])("is from the icon for %s whose alarm is not stored", async (_name, arrange) => {
+    jest.replaceProperty(Platform, "OS", PlatformType.ANDROID);
+    arrange();
+
+    expect((await launchWithNoLink()).current.fromIcon).toBe(true);
+  });
+
+  it("is not from the icon when a scheduled alarm's time has passed", async () => {
+    schedule(scheduled({ triggerTime: Date.now() - MINUTE_MS }));
+
+    expect((await launchWithNoLink()).current).toEqual(NOT_FROM_ICON);
+  });
+
+  it("is not from the icon while an alarm's quiet runs", async () => {
+    const triggerTime = Date.now() + MINUTE_MS;
+    const alarmId = generateDeterministicUUID(
+      getQuietKey(ScheduledAlarmType.FAJR, new Date(triggerTime))
+    );
+    schedule(scheduled({ alarmId, triggerTime, quietUsed: true }));
+
+    expect((await launchWithNoLink()).current).toEqual(NOT_FROM_ICON);
+  });
+
+  it("is from the icon when the next alarm is still to come", async () => {
+    schedule(scheduled({}));
+
+    expect((await launchWithNoLink()).current.fromIcon).toBe(true);
+  });
+
+  it("is ready without waiting for the stored alarms, and not from the icon until they load", async () => {
+    const finishRead = unreadAlarms();
+    const result = await launchWithNoLink();
+    expect(result.current).toEqual(NOT_FROM_ICON);
+
+    await finishRead();
+
+    expect(result.current.fromIcon).toBe(true);
+  });
+
+  it("is not from the icon when the stored alarms load with one past its time", async () => {
+    const finishRead = unreadAlarms();
+    const result = await launchWithNoLink();
+    schedule(scheduled({ triggerTime: Date.now() - MINUTE_MS }));
+
+    await finishRead();
+
+    expect(result.current).toEqual(NOT_FROM_ICON);
+  });
+
+  it("is not from the icon when the launch tap is cleared before the alarm read answers", async () => {
+    mockLastResponse = LAUNCH_TAP;
+    const answer = initialUrl();
+    const finishRead = unreadAlarms();
+    const { result } = await renderHook(() => useLaunchSource());
+    mockLastResponse = null;
+    await finishRead();
+    await answer(null);
+
+    expect(result.current).toEqual({ ready: true, launchedByAlert: true, fromIcon: false });
+  });
+
+  it("is not from the icon when a tap is reported after the first render", async () => {
+    const answer = initialUrl();
+    const finishRead = unreadAlarms();
+    const { result } = await renderHook(() => useLaunchSource());
+    mockLastResponse = LAUNCH_TAP;
+    await finishRead();
+    await answer(null);
+
+    expect(result.current.fromIcon).toBe(false);
   });
 });

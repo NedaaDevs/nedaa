@@ -119,6 +119,18 @@ export async function detectActiveAlarm(
 }
 
 /**
+ * Whether a stored alarm can open the alarm screen: its time has passed, or its
+ * quiet runs. Also true for one `detectActiveAlarm` then finds ended or stale.
+ */
+export const mayOpenAlarm = (
+  scheduledAlarms: Record<string, ScheduledAlarm>,
+  now: number
+): boolean =>
+  Object.values(scheduledAlarms).some(
+    (alarm) => alarm.triggerTime <= now || runningQuietEnd(alarm, now) !== null
+  );
+
+/**
  * The snoozed alarm that rings first, or null. A quiet's re-ring is not a
  * snooze: the quiet state shows it.
  */
