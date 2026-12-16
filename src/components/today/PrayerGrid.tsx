@@ -7,7 +7,7 @@ import { ClockFigure } from "@/components/today/ClockFigure";
 import { PRAYER_ICONS } from "@/components/today/prayerIcons";
 import { Box } from "@/components/ui/box";
 import { Grid } from "@/components/ui/grid";
-import { Icon } from "@/components/ui/icon";
+import { Icon, ICON_SIZES, type IconSize } from "@/components/ui/icon";
 import { HStack } from "@/components/ui/hstack";
 import { HighlightEdge } from "@/components/ui/material/edge";
 import { Pressable } from "@/components/ui/pressable";
@@ -20,8 +20,10 @@ import { accentGlowShadow } from "@/constants/Elevation";
 import {
   PRAYER_BAR_HEIGHT,
   PRAYER_BAR_INSET,
+  PRAYER_CARD_LAYOUT,
   PRAYER_CARD_STATE,
   PRAYER_CELL_HEIGHT,
+  type PrayerCardLayout,
 } from "@/constants/PrayerCard";
 import { NOTIFICATION_TYPE } from "@/constants/Notification";
 import type { PrayerId } from "@/constants/Prayer";
@@ -32,7 +34,7 @@ import { useNotificationStore } from "@/stores/notification";
 import { usePreferencesStore } from "@/stores/preferences";
 import { getEffectiveConfig } from "@/types/notification";
 import { isLitCard, prayerCards, type PrayerCard } from "@/utils/prayerCards";
-import { prayerGridColumns, spansRow } from "@/utils/prayerGridLayout";
+import { prayerCardLayout, prayerGridColumns, spansRow } from "@/utils/prayerGridLayout";
 
 export const PRAYER_GRID_PART = {
   RING: "prayer-grid-ring",
@@ -52,8 +54,7 @@ type CardProps = {
   period: string;
   spoken: string;
   selected: boolean;
-  /** Icon, name and time in a column, for a narrow cell in one long row. */
-  stacked: boolean;
+  layout: PrayerCardLayout;
   /** The share of the way to the next prayer, drawn as a bar when lit. */
   progress: number | null;
   onPress: (opener: ViewInstance | null) => void;
@@ -107,52 +108,94 @@ const CARD_FRAME = {
 const CARD_INSET = { WIDE: "$3.5", STACKED: "$2.5" } as const;
 type CardInset = (typeof CARD_INSET)[keyof typeof CARD_INSET];
 
-type FaceProps = Pick<CardProps, "card" | "name" | "figure" | "period" | "stacked"> & {
+/** The space between the grid's cards, and between a joined card's halves. */
+const CARD_GRID_GAP = "$2.5";
+
+const CARD_ICON_SIZE: IconSize = "md";
+
+type FaceProps = Pick<CardProps, "card" | "name" | "figure" | "period" | "layout"> & {
   lit: boolean;
   past: boolean;
   athanOff: boolean;
 };
 
-/** A card's inside: the edge, its glyph, its name, and its time leading. */
-const CardFace = ({ card, name, figure, period, stacked, lit, past, athanOff }: FaceProps) => {
-  const ink = past ? "$mutedSky" : "$fg";
-  return (
-    <>
-      <HighlightEdge radius={CARD_FRAME.borderRadius} />
-      <Box opacity={past ? 0.6 : 1}>
-        <Icon as={PRAYER_ICONS[card.id]} size="md" color={lit ? "$accent" : "$muted"} />
+const CardIcon = ({ card, lit, past }: Pick<FaceProps, "card" | "lit" | "past">) => (
+  <Box opacity={past ? 0.6 : 1}>
+    <Icon as={PRAYER_ICONS[card.id]} size={CARD_ICON_SIZE} color={lit ? "$accent" : "$muted"} />
+  </Box>
+);
+
+/** The prayer's name, and a bell beside it when its athan is off. */
+const CardName = ({ name, lit, athanOff }: Pick<FaceProps, "name" | "lit" | "athanOff">) => (
+  <HStack alignItems="center" gap="$1.5">
+    <Text
+      flexShrink={1}
+      size="md"
+      fontWeight={lit ? "600" : "500"}
+      typography="title"
+      color={lit ? "$accentText" : "$mutedSky"}>
+      {name}
+    </Text>
+    {/* Spoken in the card's label, so hidden here. */}
+    {athanOff ? (
+      <Box
+        testID={PRAYER_GRID_PART.ATHAN_OFF}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants">
+        <Icon as={BellOff} size="xs" color="$muted" />
       </Box>
-      {/* Title line boxes, so the name and the time fit the cell. */}
-      <VStack flexShrink={1}>
-        <HStack alignItems="center" gap="$1.5">
-          <Text
-            flexShrink={1}
-            size="md"
-            fontWeight={lit ? "600" : "500"}
-            typography="title"
-            color={lit ? "$accentText" : "$mutedSky"}>
-            {name}
-          </Text>
-          {/* Spoken in the card's label, so hidden here. */}
-          {athanOff ? (
-            <Box
-              testID={PRAYER_GRID_PART.ATHAN_OFF}
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants">
-              <Icon as={BellOff} size="xs" color="$muted" />
-            </Box>
-          ) : null}
-        </HStack>
-        <ClockFigure
-          figure={figure}
-          period={period}
-          size={stacked ? CLOCK_FIGURE_SIZE.ROW : CLOCK_FIGURE_SIZE.CARD}
-          color={ink}
-        />
-      </VStack>
-    </>
-  );
-};
+    ) : null}
+  </HStack>
+);
+
+const CardTime = ({
+  figure,
+  period,
+  layout,
+  past,
+}: Pick<FaceProps, "figure" | "period" | "layout" | "past">) => (
+  <ClockFigure
+    figure={figure}
+    period={period}
+    size={layout === PRAYER_CARD_LAYOUT.STACKED ? CLOCK_FIGURE_SIZE.ROW : CLOCK_FIGURE_SIZE.CARD}
+    color={past ? "$mutedSky" : "$fg"}
+  />
+);
+
+/** A card's inside: its glyph, its name, and its time leading. */
+const CardFace = (face: FaceProps) => (
+  <>
+    <CardIcon {...face} />
+    {/* Title line boxes, so the name and the time fit the cell. */}
+    <VStack flexShrink={1}>
+      <CardName {...face} />
+      <CardTime {...face} />
+    </VStack>
+  </>
+);
+
+/** A spanning card's inside, its halves as wide as the columns above: the name
+ * in the first, and the time in the second where a column's card starts its own. */
+const JoinedFace = (face: FaceProps) => (
+  <HStack flex={1} alignItems="center" gap={CARD_GRID_GAP}>
+    <HStack flex={1} alignItems="center" gap={CARD_FRAME.gap}>
+      <CardIcon {...face} />
+      <Box flexShrink={1}>
+        <CardName {...face} />
+      </Box>
+    </HStack>
+    {/* The inset sits inside the half: a flex child's own padding widens its share. */}
+    <Box flex={1}>
+      <HStack alignItems="center" gap={CARD_FRAME.gap} paddingStart={CARD_INSET.WIDE}>
+        {/* The icon's room in a column's card. */}
+        <Box width={ICON_SIZES[CARD_ICON_SIZE]} />
+        <Box flexShrink={1}>
+          <CardTime {...face} />
+        </Box>
+      </HStack>
+    </Box>
+  </HStack>
+);
 
 /** One prayer, its time leading: quiet, or tinted, ringed and lit when next. */
 const PrayerCardView = ({
@@ -162,7 +205,7 @@ const PrayerCardView = ({
   period,
   spoken,
   selected,
-  stacked,
+  layout,
   progress,
   onPress,
 }: CardProps) => {
@@ -175,6 +218,8 @@ const PrayerCardView = ({
   const next = isLitCard(card);
   const past = card.state === PRAYER_CARD_STATE.PAST;
   const athanOff = !useAthanOn(card.id);
+  const stacked = layout === PRAYER_CARD_LAYOUT.STACKED;
+  const Face = layout === PRAYER_CARD_LAYOUT.JOINED ? JoinedFace : CardFace;
   const inset = stacked ? CARD_INSET.STACKED : CARD_INSET.WIDE;
   const stateLabel = t(
     current
@@ -207,12 +252,13 @@ const PrayerCardView = ({
       alignItems={stacked ? "flex-start" : "center"}
       backgroundColor={next ? "$accentSoft" : "$surfaceQuiet"}
       style={next ? { boxShadow: glow } : undefined}>
-      <CardFace
+      <HighlightEdge radius={CARD_FRAME.borderRadius} />
+      <Face
         card={card}
         name={name}
         figure={figure}
         period={period}
-        stacked={stacked}
+        layout={layout}
         lit={next}
         past={past}
         athanOff={athanOff}
@@ -248,7 +294,8 @@ type Props = {
   progress?: boolean;
 };
 
-/** The day's prayers: two columns, or one row when wide; a lone last card spans. */
+/** The day's prayers: two columns, or one row when wide; a lone last card spans
+ * and, at the base text size, joins both columns. */
 export const PrayerGrid = ({ selected, onSelect, nextOnly = false, progress = false }: Props) => {
   const { now, day, following, previous } = useCardDay();
   const cardText = usePrayerCardText();
@@ -262,7 +309,7 @@ export const PrayerGrid = ({ selected, onSelect, nextOnly = false, progress = fa
   const columns = nextOnly ? 1 : prayerGridColumns(device, textSize, shown.length);
 
   return (
-    <Grid columns={columns} gap="$2.5">
+    <Grid columns={columns} gap={CARD_GRID_GAP}>
       {shown.map((card, index) => {
         const { name, figure, period, spoken } = cardText(card, day);
         return (
@@ -274,7 +321,7 @@ export const PrayerGrid = ({ selected, onSelect, nextOnly = false, progress = fa
               period={period}
               spoken={spoken}
               selected={card.id === selected}
-              stacked={columns > 2}
+              layout={prayerCardLayout(index, shown.length, columns, textSize)}
               progress={progress ? share : null}
               onPress={(opener) => onSelect(card.id, opener)}
             />
