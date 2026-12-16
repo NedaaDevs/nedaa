@@ -276,43 +276,38 @@ describe("EnginePager on a phone", () => {
     expect(screen.getByText("page 262 single")).toBeTruthy();
   });
 
-  // Full's bars float over the page; Simple's bottom bar takes the inset.
-  it.each([
-    [ReaderView.FULL, PHONE.height - 34],
-    [ReaderView.SIMPLE, PHONE.height],
-  ])("leaves the home indicator's room once in %s", async (readerView, availHeight) => {
-    mockInsets = { ...NO_INSETS, bottom: 34 };
-    await renderPager(262, { readerView });
-    const box = enginePageBox({
-      mode: ReaderLayoutMode.PHONE,
-      slotWidth: PHONE.width,
-      availHeight,
-    });
-    expect(StyleSheet.flatten(viewOf(262).props.style)).toMatchObject({
-      width: box.w,
-      height: box.h,
-    });
-  });
+  // Both views' bars float over the page, so both leave the same room.
+  it.each(Object.values(ReaderView))(
+    "leaves the home indicator's room once in %s",
+    async (readerView) => {
+      mockInsets = { ...NO_INSETS, bottom: 34 };
+      await renderPager(262, { readerView });
+      const box = enginePageBox({
+        mode: ReaderLayoutMode.PHONE,
+        slotWidth: PHONE.width,
+        availHeight: PHONE.height - 34,
+      });
+      expect(StyleSheet.flatten(viewOf(262).props.style)).toMatchObject({
+        width: box.w,
+        height: box.h,
+      });
+    }
+  );
 
-  // Simple's number band clears its bottom bar by rising into the empty
-  // foot; Full's sits over the home indicator's room as it is.
-  it.each([
-    [ReaderView.FULL, 0],
-    [ReaderView.SIMPLE, -8],
-  ])("lifts the page number in %s by %s", async (readerView, marginTop) => {
+  // No bar sits at the foot at rest, so the number band stays where it is.
+  it.each(Object.values(ReaderView))("keeps the page number in place in %s", async (readerView) => {
     mockInsets = { ...NO_INSETS, bottom: 34 };
     await renderPager(262, { readerView });
     const feet = screen.getAllByTestId(ENGINE_PAGE_FOOT, { includeHiddenElements: true });
-    for (const foot of feet) expect(foot).toHaveStyle({ marginTop });
+    for (const foot of feet) expect(foot).toHaveStyle({ marginTop: 0 });
   });
 
-  // The turner rides with the lifted band, and the order still finds it.
-  it("keeps the screen reader's turner in the lifted band in Simple", async () => {
+  it("keeps the screen reader's turner in the number band in Simple", async () => {
     mockScreenReader = true;
     await renderPager(262, { readerView: ReaderView.SIMPLE });
     const foot = screen.getAllByTestId(ENGINE_PAGE_FOOT)[0];
     const turner = within(foot).getByTestId(ENGINE_PAGE_TURNER);
-    expect(foot).toHaveStyle({ marginTop: -8 });
+    expect(foot).toHaveStyle({ marginTop: 0 });
     expect(turner).toHaveProp("accessibilityRole", "adjustable");
     expect(turner).toHaveProp("nativeID", pageA11yId(262, PAGE_A11Y_PART.TURNER));
   });
@@ -636,10 +631,10 @@ describe("EnginePager page size on an iPad in landscape", () => {
     }
   );
 
-  it("scrolls to the frame's foot in Simple, whose bar holds the inset", async () => {
+  it("brings the foot of the pages to rest above the home indicator in Simple", async () => {
     mockInsets = { ...NO_INSETS, bottom: 20 };
     await renderPager(41, { ...larger, readerView: ReaderView.SIMPLE });
-    expect(scrollers()[0].children[0]).toHaveStyle({ paddingBottom: 0 });
+    expect(scrollers()[0].children[0]).toHaveStyle({ paddingBottom: 20 });
   });
 
   it("forgets the zoom of a page that leaves", async () => {

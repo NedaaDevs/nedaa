@@ -74,6 +74,7 @@ import {
   type LiftOrder,
 } from "@/test-helpers/pageTap";
 import { fireBarsLayout, layOutBars } from "@/test-helpers/readerBars";
+import { hostNodesIn, styleOf, type HostElement } from "@/test-helpers/text";
 import { renderWithTheme, type TestTheme } from "@/test-helpers/theme";
 import config from "../../../../../tamagui.config";
 import {
@@ -1693,11 +1694,12 @@ describe("EngineReader", () => {
     await act(async () => useQuranAudioStore.getState().resetPlayback());
   });
 
-  it("keeps the Simple bars as they are on a tap on the head", async () => {
+  it("puts the Simple bars away on a tap on the head, as on the page", async () => {
     useQuranReaderStore.setState({ view: ReaderView.SIMPLE });
     await openChrome();
-    await tapOn(PAGE_TAP_PART.HEAD);
     expect(screen.getByTestId(SIMPLE_CHROME_PART.TOP_BAR)).toBeOnTheScreen();
+    await tapOn(PAGE_TAP_PART.HEAD);
+    expect(screen.queryByTestId(SIMPLE_CHROME_PART.TOP_BAR)).toBeNull();
     expect(barsShown()).toBe(false);
     expect(onTap).not.toHaveBeenCalled();
   });
@@ -2375,7 +2377,7 @@ describe("EngineReader", () => {
     expect(await screen.findByRole("button", more)).toBeOnTheScreen();
   });
 
-  it("keeps the Simple bars in place and sizes the page between them", async () => {
+  it("keeps the Simple bars out of the box the page is sized from", async () => {
     mockState.status = DownloadStatus.COMPLETE;
     useQuranReaderStore.setState({ view: ReaderView.SIMPLE });
     await renderLaidOut(chromeReaderAt(7, MushafVersion.V4));
@@ -2408,8 +2410,8 @@ describe("EngineReader", () => {
         read = true;
         finished();
       });
-      const foot = screen.getAllByTestId(ENGINE_PAGE_FOOT)[0];
-      expect(StyleSheet.flatten(foot.props.style)).toMatchObject({ marginTop: -8 });
+      expect(screen.getAllByTestId(ENGINE_PAGE_FOOT).length).toBeGreaterThan(0);
+      expect(screen.getByTestId(SIMPLE_CHROME_PART.TOP_BAR)).toBeOnTheScreen();
     } finally {
       hasHydrated.mockRestore();
       onFinish.mockRestore();
@@ -2483,6 +2485,29 @@ describe("EngineReader", () => {
   });
 });
 
+// The host elements from the root down to `node`.
+const hostPathTo = (node: HostElement) => {
+  const path: HostElement[] = [];
+  for (let at: HostElement | null = node; at; at = at.parent) {
+    if (typeof at.type === "string") path.unshift(at);
+  }
+  return path;
+};
+
+// Whether `upper` draws over `lower`: under their nearest shared parent, the
+// branch with the higher zIndex wins, then the later one.
+const drawsOver = (upper: HostElement, lower: HostElement) => {
+  const up = hostPathTo(upper);
+  const low = hostPathTo(lower);
+  let split = 0;
+  while (up[split] === low[split]) split += 1;
+  const zOf = (node: HostElement) => styleOf(node)?.zIndex ?? 0;
+  const [a, b] = [up[split], low[split]];
+  if (zOf(a) !== zOf(b)) return zOf(a) > zOf(b);
+  const order = hostNodesIn(up[split - 1]);
+  return order.indexOf(a) > order.indexOf(b);
+};
+
 describe("EngineReader on an iPad held sideways", () => {
   const t = i18n.t.bind(i18n);
   const pageWidth = () =>
@@ -2516,6 +2541,37 @@ describe("EngineReader on an iPad held sideways", () => {
       hold.restore();
     }
   });
+  it.each([
+    ["", false],
+    [" while a screen reader holds the bars up", true],
+  ])("asks for the page size over Simple's bars%s", async (_case, reader) => {
+    mockScreenReader = reader;
+    useQuranReaderStore.setState({ view: ReaderView.SIMPLE });
+    try {
+      await renderWithTheme(
+        <EngineReader
+          enabled
+          currentPage={41}
+          version={MushafVersion.V4}
+          fontSize={24}
+          legacyInstalled
+          onPageChange={onPageChange}
+          onTap={onTap}
+          chrome={{ onBack: jest.fn(), tray: {} }}>
+          <Text>{"today's reader"}</Text>
+        </EngineReader>
+      );
+      await layOutFrame(IPAD_LANDSCAPE);
+
+      const card = screen.getByTestId(ENGINE_PAGE_SIZE_CHOICE.CARD);
+      for (const bar of [SIMPLE_CHROME_PART.TOP_BAR, SIMPLE_CHROME_PART.BOTTOM_BAR]) {
+        expect([bar, drawsOver(card, screen.getByTestId(bar))]).toEqual([bar, true]);
+      }
+    } finally {
+      mockScreenReader = false;
+    }
+  });
+
   it("asks for the view once the page size is picked", async () => {
     useQuranReaderStore.setState({ view: null });
     await renderWithTheme(

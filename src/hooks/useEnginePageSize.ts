@@ -41,6 +41,8 @@ export type EnginePageSizeState = {
   pageSize: EnginePageSize;
   // True while the reader has yet to pick on a screen that offers the choice.
   asking: boolean;
+  // Whether this screen offers two page sizes.
+  offered: boolean;
   // Tries a size on the live page without storing it.
   tryOut: (size: EnginePageSize) => void;
   // Stores the size being tried.
@@ -68,6 +70,7 @@ export const useEnginePageSize = (
     ready,
     pageSize,
     asking,
+    offered,
     tryOut: setTried,
     confirm: () => {
       setPageSize(pageSize);

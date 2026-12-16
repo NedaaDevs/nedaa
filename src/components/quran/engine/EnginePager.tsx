@@ -11,8 +11,7 @@ import { HideAyahsContext } from "@/components/quran/engine/hide/useHideAyahs";
 import { showPressSheet } from "@/components/quran/engine/sheet/showPressSheet";
 import { spaceValue } from "@/components/ui/media";
 import type { MushafVersion } from "@/enums/quran";
-import { ReaderView } from "@/enums/quranReader";
-import type { EnginePageSize, EngineScheme, PageTone } from "@/enums/quranReader";
+import type { EnginePageSize, EngineScheme, PageTone, ReaderView } from "@/enums/quranReader";
 import { legacyThemeFor, type EngineThemeColors } from "@/utils/engineTheme";
 import { TOTAL_PAGES } from "@/constants/Quran";
 import {
@@ -93,9 +92,6 @@ const EnginePager = ({
   const strip = use(HideAyahsContext)?.hiding
     ? hideStripHeight(hidePillFoot(insets.bottom, spaceValue("$inline")))
     : 0;
-  // Simple's bottom bar already sits over the home indicator.
-  const simple = view === ReaderView.SIMPLE;
-  const footInset = simple ? 0 : insets.bottom;
   const wordOn = useRecitedWordOn();
   const isSpread = layout.mode === ReaderLayoutMode.SPREAD;
   const pageFrame = enginePageFrame({
@@ -103,17 +99,13 @@ const EnginePager = ({
       mode: layout.mode,
       isLarge: layout.isLarge,
       frame,
-      bottomInset: footInset,
+      bottomInset: insets.bottom,
     }),
     size: pageSize,
   });
   const box = pageFrame.view;
   // A page taller than its place scrolls under its pinned header.
   const taller = enginePageScrolls(pageFrame);
-  // On a phone in Simple, the page number stands clear of the bottom bar,
-  // lifted into the space under the last line; the lines keep their place.
-  const footLift =
-    simple && layout.mode === ReaderLayoutMode.PHONE && !taller ? spaceValue("$inline") : 0;
   const quranTheme = legacyThemeFor({ tone: look.tone, scheme: look.scheme });
 
   // A spread turns a spread at a time; the page in hand stays the saved one,
@@ -192,8 +184,7 @@ const EnginePager = ({
             onPressOpen={onPressOpen}
             active={current}
             recitedWord={wordOn(p)}
-            footerInset={footInset}
-            footLift={footLift}
+            footerInset={insets.bottom}
             onPageLoad={onPageLoad}
             onDressChanged={p === page ? onDressChanged : undefined}
             onZoomed={handleZoomed}
@@ -242,7 +233,7 @@ const EnginePager = ({
                 <EnginePageScroller
                   current={current}
                   locked={unitZoomed}
-                  footRoom={strip > 0 ? 0 : footInset}>
+                  footRoom={strip > 0 ? 0 : insets.bottom}>
                   <View style={row}>{pages}</View>
                 </EnginePageScroller>
                 {strip > 0 ? (

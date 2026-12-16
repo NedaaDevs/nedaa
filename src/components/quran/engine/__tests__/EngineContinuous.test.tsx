@@ -156,7 +156,6 @@ const Reader = ({
   jump,
   landing,
   frame = PHONE,
-  toScreenFoot,
   playing = false,
   onMoving,
   onFooterTurn,
@@ -166,7 +165,6 @@ const Reader = ({
   jump?: number;
   landing?: number;
   frame?: { width: number; height: number };
-  toScreenFoot?: boolean;
   playing?: boolean;
   onMoving?: (moving: boolean) => void;
   onFooterTurn?: (page: number) => void;
@@ -183,7 +181,6 @@ const Reader = ({
       page={visible}
       landing={landing}
       frame={frame}
-      toScreenFoot={toScreenFoot}
       pageUri={pageUri}
       wordsUri={pageUri}
       version={MushafVersion.V4}
@@ -293,7 +290,7 @@ describe("the list over the home indicator", () => {
     ["a phone on its side", { width: 874, height: 402 }, 21],
   ])("keeps the inset at the list's foot and ends there on %s", async (_, frame, inset) => {
     mockInsets.bottom = inset;
-    await renderWithTheme(<Reader start={1} frame={frame} toScreenFoot onPageChange={jest.fn()} />);
+    await renderWithTheme(<Reader start={1} frame={frame} onPageChange={jest.fn()} />);
     const { length, endOffset } = continuousSlots(frame, inset);
     expect(mockList.paddingBottom).toBe(inset);
     expect(mockGlide.endOffset).toBe(endOffset);
@@ -316,14 +313,6 @@ describe("the list over the home indicator", () => {
     expect(onFooterTurn).not.toHaveBeenCalled();
     mockDrawn.turns.get(TOTAL_PAGES)?.(-1);
     expect(onFooterTurn).toHaveBeenCalledWith(TOTAL_PAGES - 1);
-  });
-
-  it("takes no inset in Simple, whose bar already sits over it", async () => {
-    mockInsets.bottom = 34;
-    const frame = { width: 402, height: 707 };
-    await renderWithTheme(<Reader start={1} frame={frame} onPageChange={jest.fn()} />);
-    expect(mockList.paddingBottom).toBe(0);
-    expect(mockGlide.endOffset).toBe(continuousSlots(frame, 0).endOffset);
   });
 });
 

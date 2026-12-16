@@ -1,26 +1,44 @@
-import { act, screen, userEvent } from "@testing-library/react-native";
+import { act, fireEvent, screen, userEvent } from "@testing-library/react-native";
 import { createRef, type ReactNode } from "react";
-import { Pressable, StyleSheet, type ViewInstance } from "react-native";
+import { Pressable, StyleSheet, Text, type ViewInstance } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { ChromeActions } from "@/components/quran/engine/chrome/FullChrome";
-import { TRAY_PART } from "@/components/quran/engine/chrome/Tray";
+import {
+  SIMPLE_TRAY_ORDER,
+  TRAY_KEEPS_BARS,
+  TRAY_LOOK,
+  TRAY_PART,
+} from "@/components/quran/engine/chrome/Tray";
 import SimpleChrome, { SIMPLE_CHROME_PART } from "@/components/quran/engine/chrome/SimpleChrome";
 import { UnderStatusBarContext } from "@/contexts/UnderStatusBarContext";
 import { QuranTheme } from "@/enums/quran";
-import { TrayItem } from "@/enums/quranReader";
+import { EnginePageSize, TrayItem } from "@/enums/quranReader";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { useScreenReader } from "@/hooks/useScreenReader";
+import { DYNAMIC_ISLAND_INSETS } from "@/test-helpers/safeAreaInsets";
 import i18n from "@/localization/i18n";
 import { refTestID } from "@/test-helpers/hostRef";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { juzForPage } from "@/utils/juz";
 import { formatNumberToLocale } from "@/utils/number";
-import { CHROME_HIDE_AFTER_MS } from "@/utils/readerGestures";
+import { CHROME_HIDE_AFTER_MS, DOUBLE_TAP_GAP_MS, TAP_MAX_MS } from "@/utils/readerGestures";
 import { localizedSurahName } from "@/utils/surahName";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
-jest.mock("react-native-safe-area-context", () =>
-  jest.requireActual("@/test-helpers/safeAreaMock")
-);
+// As the library: the nearest provider's insets, a phone's at the root.
+jest.mock("react-native-safe-area-context", () => {
+  const actual = jest.requireActual("react-native-safe-area-context");
+  const { use: useContext } = jest.requireActual("react");
+  const { DYNAMIC_ISLAND_INSETS } = jest.requireActual("@/test-helpers/safeAreaInsets");
+  return {
+    ...actual,
+    useSafeAreaInsets: () => useContext(actual.SafeAreaInsetsContext) ?? DYNAMIC_ISLAND_INSETS,
+  };
+});
+jest.mock("@/hooks/useScreenReader", () => ({ useScreenReader: jest.fn(() => false) }));
+jest.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: jest.fn(() => false) }));
 jest.mock("@/services/quran-engine/engineAtlas", () =>
   jest.requireActual("@/test-helpers/engineAtlasMock")
 );
@@ -43,32 +61,54 @@ jest.mock("@/app/quran-browse", () => {
 
 const PAGE = 42;
 const PAGE_LABEL = "page";
+const PAGE_FOOT_INSET = "page-foot-inset";
 const STATUS_BAR_HEIGHT = 47;
 const SIMPLE_BUTTON_HEIGHT = 64;
+// Taps this far apart are two taps, not one double tap.
+const APART_MS = DOUBLE_TAP_GAP_MS + TAP_MAX_MS;
 
 const actions = (): ChromeActions => ({
   onBack: jest.fn(),
   onSearch: jest.fn(),
   onShownChange: jest.fn(),
-  tray: { [TrayItem.INDEX]: jest.fn(), [TrayItem.SETTINGS]: jest.fn() },
+  tray: {
+    [TrayItem.INDEX]: jest.fn(),
+    [TrayItem.LISTEN]: jest.fn(),
+    [TrayItem.SETTINGS]: jest.fn(),
+  },
 });
 
-const chromeWith = (chromeActions = actions(), onGoTo = jest.fn(), notice?: ReactNode) => (
+type SizeChoice = Parameters<typeof SimpleChrome>[0]["sizeChoice"];
+
+const chromeWith = (
+  chromeActions = actions(),
+  onGoTo = jest.fn(),
+  notice?: ReactNode,
+  sizeChoice?: SizeChoice
+) => (
   <SimpleChrome
     page={PAGE}
     quranTheme={QuranTheme.LIGHT}
     onGoTo={onGoTo}
     actions={chromeActions}
-    notice={notice}>
+    notice={notice}
+    sizeChoice={sizeChoice}>
     {(onTap) => (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={PAGE_LABEL}
-        onPress={() => onTap()}
-      />
+      <>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={PAGE_LABEL}
+          onPress={() => onTap()}
+        />
+        <PageFootInset />
+      </>
     )}
   </SimpleChrome>
 );
+
+// The bottom inset the page leaves room for, as the pager reads it.
+const PageFootInset = () => <Text testID={PAGE_FOOT_INSET}>{useSafeAreaInsets().bottom}</Text>;
+const pageFootInset = () => Number(screen.getByTestId(PAGE_FOOT_INSET).props.children);
 
 const titleName = () =>
   i18n.t("a11y.quran.chromeTitle", {
@@ -79,10 +119,27 @@ const titleName = () =>
 
 const user = () => userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
 const indexName = () => i18n.t("quran.library.index");
+const listenName = () => i18n.t("quran.ayahSheet.listen");
 const settingsName = () => i18n.t("settings.title");
+
+const wait = (ms: number) => act(() => jest.advanceTimersByTime(ms));
+const tapPage = () => fireEvent.press(screen.getByRole("button", { name: PAGE_LABEL }));
+const barsShown = () => screen.queryByTestId(SIMPLE_CHROME_PART.TOP_BAR) !== null;
+const bottomShown = () => screen.queryByTestId(SIMPLE_CHROME_PART.BOTTOM_BAR) !== null;
+const buttonNames = () =>
+  screen.getAllByRole("button").map((node) => node.props.accessibilityLabel);
+
+// Renders past the opening wait, so the page is alone.
+const renderAtRest = async (chrome = chromeWith()) => {
+  const view = await renderWithTheme(chrome);
+  await wait(CHROME_HIDE_AFTER_MS);
+  return view;
+};
 
 beforeEach(() => {
   jest.useFakeTimers();
+  jest.mocked(useScreenReader).mockReturnValue(false);
+  jest.mocked(useReducedMotion).mockReturnValue(false);
 });
 
 afterEach(() => {
@@ -104,23 +161,203 @@ describe("SimpleChrome", () => {
     expect(refTestID(opener.current)).toBe(`${TRAY_PART.ACTIONS}-${TrayItem.SETTINGS}`);
   });
 
-  it("keeps its bars through taps and time", async () => {
+  it("opens with its bars, then leaves the page alone", async () => {
     await renderWithTheme(chromeWith());
+    expect(barsShown()).toBe(true);
+    expect(bottomShown()).toBe(true);
 
-    await user().press(screen.getByRole("button", { name: PAGE_LABEL }));
-    await act(() => jest.advanceTimersByTime(CHROME_HIDE_AFTER_MS * 2));
+    await wait(CHROME_HIDE_AFTER_MS);
 
-    expect(screen.getByTestId(SIMPLE_CHROME_PART.TOP_BAR)).toBeOnTheScreen();
-    expect(screen.getByTestId(SIMPLE_CHROME_PART.BOTTOM_BAR)).toBeOnTheScreen();
+    expect(barsShown()).toBe(false);
+    expect(bottomShown()).toBe(false);
+    expect(buttonNames()).toEqual([PAGE_LABEL]);
   });
 
-  it("sets the page between its bars rather than under them", async () => {
+  it("shows on a tap the way back, Go to and the three named buttons", async () => {
+    await renderAtRest();
+
+    await tapPage();
+
+    expect(buttonNames()).toEqual([
+      i18n.t("common.back"),
+      titleName(),
+      PAGE_LABEL,
+      indexName(),
+      listenName(),
+      settingsName(),
+    ]);
+  });
+
+  it("puts the bars away on the next tap", async () => {
+    await renderAtRest();
+    await tapPage();
+    await wait(APART_MS);
+
+    await tapPage();
+
+    expect(barsShown()).toBe(false);
+  });
+
+  it("puts the bars away by itself after the wait", async () => {
+    await renderAtRest();
+    await tapPage();
+    await wait(CHROME_HIDE_AFTER_MS - 1);
+    expect(barsShown()).toBe(true);
+
+    await wait(1);
+
+    expect(barsShown()).toBe(false);
+  });
+
+  it("keeps the bars up while Go to is open", async () => {
+    await renderAtRest();
+    await tapPage();
+    await user().press(screen.getByRole("button", { name: titleName() }));
+
+    await wait(CHROME_HIDE_AFTER_MS * 2);
+
+    expect(barsShown()).toBe(true);
+  });
+
+  it("keeps every control in reach of a screen reader, without a tap", async () => {
+    await renderAtRest();
+    expect(barsShown()).toBe(false);
+
+    jest.mocked(useScreenReader).mockReturnValue(true);
+    await screen.rerender(chromeWith());
+    await wait(CHROME_HIDE_AFTER_MS);
+    await tapPage();
+
+    expect(buttonNames()).toEqual([
+      i18n.t("common.back"),
+      titleName(),
+      PAGE_LABEL,
+      indexName(),
+      listenName(),
+      settingsName(),
+    ]);
+  });
+
+  it("lays its bars over the page, so the page never moves", async () => {
     await renderWithTheme(chromeWith());
 
-    for (const part of [SIMPLE_CHROME_PART.TOP_BAR, SIMPLE_CHROME_PART.BOTTOM_BAR]) {
+    for (const part of [SIMPLE_CHROME_PART.TOP, SIMPLE_CHROME_PART.FOOT]) {
+      const style = StyleSheet.flatten(screen.getByTestId(part).props.style) ?? {};
+      expect(style.position).toBe("absolute");
+    }
+  });
+
+  it("sets the page between its bars while a screen reader holds them up", async () => {
+    jest.mocked(useScreenReader).mockReturnValue(true);
+    await renderAtRest();
+
+    for (const part of [SIMPLE_CHROME_PART.TOP, SIMPLE_CHROME_PART.FOOT]) {
       const style = StyleSheet.flatten(screen.getByTestId(part).props.style) ?? {};
       expect(style.position).not.toBe("absolute");
     }
+    // The bottom bar covers the home indicator, so the page leaves no room for it.
+    expect(pageFootInset()).toBe(0);
+  });
+
+  it("leaves the page room for the home indicator under its floating bars", async () => {
+    await renderAtRest();
+
+    expect(pageFootInset()).toBe(DYNAMIC_ISLAND_INSETS.bottom);
+  });
+
+  it.each([
+    ["fades its bars in", false, true],
+    ["shows its bars at once with Reduce Motion on", true, false],
+  ])("%s", async (_case, reduced, animates) => {
+    jest.mocked(useReducedMotion).mockReturnValue(reduced);
+    await renderAtRest();
+    await tapPage();
+
+    for (const part of [SIMPLE_CHROME_PART.TOP, SIMPLE_CHROME_PART.BOTTOM_MOTION]) {
+      expect(screen.getByTestId(part).props.entering !== undefined).toBe(animates);
+    }
+  });
+
+  it("keeps telling the screen its bars show, so the status bar stays", async () => {
+    const chromeActions = actions();
+    await renderAtRest(chromeWith(chromeActions));
+
+    expect(barsShown()).toBe(false);
+    expect(chromeActions.onShownChange).toHaveBeenLastCalledWith(true);
+  });
+
+  it("puts the bars away as Index opens", async () => {
+    const chromeActions = actions();
+    await renderAtRest(chromeWith(chromeActions));
+    await tapPage();
+
+    await user().press(screen.getByRole("button", { name: indexName() }));
+
+    expect(chromeActions.tray[TrayItem.INDEX]).toHaveBeenCalledTimes(1);
+    expect(barsShown()).toBe(false);
+  });
+
+  it("keeps the bars a full wait after Listening", async () => {
+    const chromeActions = actions();
+    await renderAtRest(chromeWith(chromeActions));
+    await tapPage();
+    await wait(CHROME_HIDE_AFTER_MS - 1);
+
+    await fireEvent.press(screen.getByRole("button", { name: listenName() }));
+    await wait(CHROME_HIDE_AFTER_MS - 1);
+
+    expect(chromeActions.tray[TrayItem.LISTEN]).toHaveBeenCalledTimes(1);
+    expect(barsShown()).toBe(true);
+  });
+
+  it.each(SIMPLE_TRAY_ORDER)(
+    "keeps the bars a full wait after %s only if it keeps them in every view",
+    async (item) => {
+      const chromeActions = actions();
+      await renderAtRest(chromeWith(chromeActions));
+      await tapPage();
+      await wait(CHROME_HIDE_AFTER_MS - 1);
+
+      await fireEvent.press(screen.getByRole("button", { name: i18n.t(TRAY_LOOK[item].label) }));
+      await wait(CHROME_HIDE_AFTER_MS - 1);
+
+      expect(chromeActions.tray[item]).toHaveBeenCalledTimes(1);
+      expect(barsShown()).toBe(TRAY_KEEPS_BARS.has(item));
+    }
+  );
+
+  it("restarts the wait when the page size changes from the bars", async () => {
+    const sizeChoice = { value: EnginePageSize.LARGER, onChange: jest.fn() };
+    await renderAtRest(chromeWith(actions(), jest.fn(), undefined, sizeChoice));
+    await tapPage();
+    await wait(CHROME_HIDE_AFTER_MS - 1);
+
+    await fireEvent.press(
+      screen.getByRole("radio", { name: i18n.t("quran.engine.pageSize.whole") })
+    );
+    await wait(CHROME_HIDE_AFTER_MS - 1);
+
+    expect(sizeChoice.onChange).toHaveBeenCalledWith(EnginePageSize.WHOLE);
+    expect(barsShown()).toBe(true);
+    await wait(1);
+    expect(barsShown()).toBe(false);
+  });
+
+  it("changes the page size from the bars, where the screen offers it", async () => {
+    const onChange = jest.fn();
+    await renderWithTheme(
+      chromeWith(actions(), jest.fn(), undefined, { value: EnginePageSize.LARGER, onChange })
+    );
+
+    await user().press(screen.getByRole("radio", { name: i18n.t("quran.engine.pageSize.whole") }));
+
+    expect(onChange).toHaveBeenCalledWith(EnginePageSize.WHOLE);
+  });
+
+  it("draws no page size where the screen does not offer it", async () => {
+    await renderWithTheme(chromeWith());
+
+    expect(screen.queryByRole("radio", { name: i18n.t("quran.engine.pageSize.whole") })).toBeNull();
   });
 
   // The bars run to the screen's edges, so no corner is rounded.
@@ -133,7 +370,7 @@ describe("SimpleChrome", () => {
     }
   });
 
-  it("tells the screen its bars show, and that it left", async () => {
+  it("tells the screen it is there, and that it left", async () => {
     const chromeActions = actions();
     const { unmount } = await renderWithTheme(chromeWith(chromeActions));
     expect(chromeActions.onShownChange).toHaveBeenLastCalledWith(true);
@@ -155,8 +392,11 @@ describe("SimpleChrome", () => {
 
     for (const [name, item] of [
       [indexName(), TrayItem.INDEX],
+      [listenName(), TrayItem.LISTEN],
       [settingsName(), TrayItem.SETTINGS],
     ] as const) {
+      await wait(APART_MS);
+      if (!barsShown()) await tapPage();
       const button = screen.getByRole("button", { name });
       expect(button).toHaveTextContent(name);
       expect(StyleSheet.flatten(button.props.style).minHeight).toBe(SIMPLE_BUTTON_HEIGHT);
@@ -185,6 +425,7 @@ describe("SimpleChrome", () => {
       titleName(),
       PAGE_LABEL,
       indexName(),
+      listenName(),
       settingsName(),
     ]);
   });
@@ -196,7 +437,12 @@ describe("SimpleChrome", () => {
     );
 
     const names = screen.getAllByRole("button").map((node) => node.props.accessibilityLabel);
-    expect(names.slice(-3)).toEqual(["player", indexName(), settingsName()]);
+    expect(names.slice(-4)).toEqual([
+      "player",
+      indexName(),
+      i18n.t("audioPlayer.group"),
+      settingsName(),
+    ]);
     expect(screen.getByTestId(SIMPLE_CHROME_PART.BOTTOM_BAR)).toContainElement(
       screen.getByLabelText("player")
     );
