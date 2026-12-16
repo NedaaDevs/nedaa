@@ -6,6 +6,7 @@ import { Pencil } from "lucide-react-native";
 import { CollectionEditSheet } from "@/components/athkar/session/CollectionEditSheet";
 import { SessionReader } from "@/components/athkar/session/SessionReader";
 import { Box } from "@/components/ui/box";
+import { centredAt, EXPANDED_WIDTH } from "@/components/ui/expanded";
 import { ScreenHeader } from "@/components/ui/screen-header";
 import { customAthkarEditHref } from "@/constants/Athkar";
 import { SESSION_SOURCE, type CollectionSource } from "@/constants/AthkarSession";
@@ -52,7 +53,7 @@ const CollectionReader = ({ source, port, title, onBack, onEdit }: ReaderProps) 
           },
         ]}
       />
-      <Box flex={1} paddingHorizontal="$4">
+      <Box flex={1} paddingHorizontal="$4" {...centredAt(EXPANDED_WIDTH.COLUMN)}>
         <SessionReader
           session={session}
           title={title}

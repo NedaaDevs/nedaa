@@ -4,7 +4,12 @@ import { ClassicPositionMarks } from "@/components/athkar/looks/classic/ClassicP
 import { FocusOrbit } from "@/components/athkar/looks/classic/FocusOrbit";
 import type { AthkarFocusProps } from "@/components/athkar/looks/types";
 import { FocusGestureMarks, FocusSideMarks } from "@/components/athkar/session/FocusHint";
-import { FocusPager, FocusPlace, FocusSurface } from "@/components/athkar/session/FocusStage";
+import {
+  FOCUS_COLUMN,
+  FocusPager,
+  FocusPlace,
+  FocusSurface,
+} from "@/components/athkar/session/FocusStage";
 import { Box } from "@/components/ui/box";
 import { HStack } from "@/components/ui/hstack";
 import { Text } from "@/components/ui/text";
@@ -19,7 +24,7 @@ export const ClassicFocus = ({ period, close, audio, ...rules }: AthkarFocusProp
 
   return (
     <View style={styles.fill}>
-      <HStack alignItems="center" paddingHorizontal="$3.5">
+      <HStack alignItems="center" paddingHorizontal="$3.5" {...FOCUS_COLUMN}>
         {audio}
         <Text flex={1} size="label" fontWeight="600" color="$mutedSky" textAlign="center">
           {period}
@@ -28,7 +33,7 @@ export const ClassicFocus = ({ period, close, audio, ...rules }: AthkarFocusProp
       </HStack>
       <FocusSurface stage={stage}>
         <FocusPlace stage={stage}>
-          <HStack minHeight="$7" alignItems="center" paddingHorizontal="$5">
+          <HStack minHeight="$7" alignItems="center" paddingHorizontal="$5" {...FOCUS_COLUMN}>
             <ClassicPositionMarks
               marks={session.marks}
               figures={stage.figures}
@@ -36,7 +41,7 @@ export const ClassicFocus = ({ period, close, audio, ...rules }: AthkarFocusProp
             />
           </HStack>
         </FocusPlace>
-        <Box minHeight="$6" paddingHorizontal="$5">
+        <Box minHeight="$6" paddingHorizontal="$5" {...FOCUS_COLUMN}>
           {stage.hinting && <FocusSideMarks visible={stage.hintVisible} {...stage.hintSides} />}
         </Box>
 

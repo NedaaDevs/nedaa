@@ -6,7 +6,12 @@ import { SubhaTens } from "@/components/athkar/looks/subha/SubhaTens";
 import type { AthkarFocusProps } from "@/components/athkar/looks/types";
 import { FocusCount } from "@/components/athkar/session/FocusCount";
 import { FocusGestureMarks, FocusSideMarks } from "@/components/athkar/session/FocusHint";
-import { FocusPager, FocusPlace, FocusSurface } from "@/components/athkar/session/FocusStage";
+import {
+  FOCUS_COLUMN,
+  FocusPager,
+  FocusPlace,
+  FocusSurface,
+} from "@/components/athkar/session/FocusStage";
 import { SessionFigures } from "@/components/athkar/session/SessionFigures";
 import { Box } from "@/components/ui/box";
 import { HStack } from "@/components/ui/hstack";
@@ -29,7 +34,7 @@ export const SubhaFocus = ({ period, close, audio, ...rules }: AthkarFocusProps)
 
   return (
     <View style={styles.fill}>
-      <HStack alignItems="center" paddingHorizontal="$3.5">
+      <HStack alignItems="center" paddingHorizontal="$3.5" {...FOCUS_COLUMN}>
         {audio}
         <Text flex={1} size="label" fontWeight="600" color="$mutedSky" textAlign="center">
           {period}
@@ -38,12 +43,12 @@ export const SubhaFocus = ({ period, close, audio, ...rules }: AthkarFocusProps)
       </HStack>
       <FocusSurface stage={stage}>
         <FocusPlace stage={stage} testID={SUBHA_FOCUS_PART.PLACE} style={styles.place}>
-          <VStack gap="$1" alignItems="center">
+          <VStack gap="$1" alignItems="center" paddingHorizontal="$5" {...FOCUS_COLUMN}>
             <SubhaKnots marks={session.marks} />
             <SessionFigures figures={stage.figures} />
           </VStack>
         </FocusPlace>
-        <Box minHeight="$6" marginTop="$10" paddingHorizontal="$5">
+        <Box minHeight="$6" marginTop="$10" paddingHorizontal="$5" {...FOCUS_COLUMN}>
           {stage.hinting && <FocusSideMarks visible={stage.hintVisible} {...stage.hintSides} />}
         </Box>
 
@@ -85,5 +90,5 @@ export const SubhaFocus = ({ period, close, audio, ...rules }: AthkarFocusProps)
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  place: { position: "absolute", top: 0, start: 20, end: 20 },
+  place: { position: "absolute", top: 0, start: 0, end: 0 },
 });

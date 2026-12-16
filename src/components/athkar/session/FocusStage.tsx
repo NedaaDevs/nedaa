@@ -10,6 +10,7 @@ import Animated, {
 
 import AthkarTextDisplay from "@/components/athkar/AthkarTextDisplay";
 import { Box } from "@/components/ui/box";
+import { centredAt, EXPANDED_WIDTH } from "@/components/ui/expanded";
 import { SpokenStatus } from "@/components/ui/live-region";
 import { FOCUS_MOTION, STEP } from "@/constants/AthkarFocus";
 import { DURATION_MS } from "@/constants/Motion";
@@ -30,6 +31,9 @@ export const FOCUS_STAGE_PART = {
 
 /** The place's opacity at rest: faint, but there to glance at. */
 export const FOCUS_PLACE_REST = 0.4;
+
+/** The column for what Focus draws. The surface, the pager and the ground keep the whole window. */
+export const FOCUS_COLUMN = centredAt(EXPANDED_WIDTH.COLUMN);
 
 /** The dhikr on each side of the place stays drawn, so a drag shows it. */
 const NEIGHBOURS = [STEP.PREVIOUS, 0, STEP.NEXT] as const;
@@ -189,6 +193,7 @@ const FocusText = ({ text, here, scrolls, alongside, onTall }: FocusTextProps) =
         testID={here ? FOCUS_STAGE_PART.TEXT : undefined}
         paddingHorizontal="$5"
         paddingVertical="$2"
+        {...FOCUS_COLUMN}
         onLayout={({ nativeEvent }) => measured({ lines: nativeEvent.layout.height })}>
         <AthkarTextDisplay text={text} size="heading" fontWeight="600" color="$fg" />
       </Box>

@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AudioOnboarding from "@/components/athkar/AudioOnboarding";
 import { FocusAudioButton } from "@/components/athkar/session/FocusAudioButton";
 import { FocusControl } from "@/components/athkar/session/FocusControl";
+import { FOCUS_COLUMN } from "@/components/athkar/session/FocusStage";
 import { SessionDone } from "@/components/athkar/session/SessionDone";
 import { SessionListSheet } from "@/components/athkar/session/SessionListSheet";
 import { Box } from "@/components/ui/box";
@@ -50,7 +51,7 @@ export const ATHKAR_FOCUS_SCREEN_PART = {
 
 /** A state with no dhikr to touch: its content under the close control. */
 const Plain = ({ close, children }: { close: ReactNode; children: ReactNode }) => (
-  <Box flex={1} paddingHorizontal="$3.5">
+  <Box flex={1} paddingHorizontal="$3.5" {...FOCUS_COLUMN}>
     <HStack justifyContent="flex-end">{close}</HStack>
     <Box flex={1} justifyContent="center">
       {children}

@@ -3,13 +3,20 @@ import { act, screen, userEvent } from "@testing-library/react-native";
 
 import AthkarTabs, { TAB_LABEL_MIN_SCALE } from "@/components/athkar/AthkarTabs";
 import { ATHKAR_TYPE } from "@/constants/Athkar";
+import { DEFAULT_ATHKAR_LOOK } from "@/constants/AthkarLook";
+import { CHOOSER_MODE } from "@/constants/AthkarLookChooser";
 import { SESSION_SOURCE } from "@/constants/AthkarSession";
-import { AppLocale } from "@/enums/app";
+import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
+import { AppDirection, AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
+import { hostNodesIn } from "@/test-helpers/text";
 import { renderWithTheme } from "@/test-helpers/theme";
+import { PHONE, WINDOW_ROWS, cappedSpan, setWindow } from "@/test-helpers/window";
+import { YOGA_ERRATA, layOutHost } from "@/test-helpers/yogaPlacement";
 import { collectionHref } from "@/utils/athkarSessionSource";
 import { PLAYER_STATE } from "@/types/athkar-audio";
 
+import type { AthkarLookChooser } from "@/hooks/useAthkarLookChooser";
 import { athkarPlayer } from "@/services/athkar-player";
 import type { AthkarPeriod, AthkarPeriodNow } from "@/utils/athkarPeriodRule";
 
@@ -53,7 +60,12 @@ jest.mock("@/components/athkar/useAthkarScreenshotSeed", () => ({
 jest.mock("@/hooks/useInitializeAthkar", () => ({ useInitializeAthkar: () => {} }));
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 // The chooser reads the real store; its own suite covers it.
-jest.mock("@/hooks/useAthkarLookChooser", () => ({ useAthkarLookChooser: () => null }));
+let mockChooser: AthkarLookChooser | null = null;
+jest.mock("@/hooks/useAthkarLookChooser", () => ({ useAthkarLookChooser: () => mockChooser }));
+jest.mock("@/components/athkar/looks/LookDock", () => {
+  const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
+  return { LookDock: () => <Text>look-dock</Text> };
+});
 jest.mock("@/hooks/useTabBarInset", () => ({ useTabBarInset: () => 0 }));
 jest.mock("@/services/athkar-player", () => ({ athkarPlayer: { stop: jest.fn() } }));
 const mockPush = jest.fn();
@@ -79,6 +91,16 @@ jest.mock("@/components/athkar/MyAthkarList", () => {
 
 const SESSION = "session-screen";
 const MY_ATHKAR = "my-athkar-list";
+const DOCK = "look-dock";
+const CHOOSER: AthkarLookChooser = {
+  mode: CHOOSER_MODE.FIRST,
+  look: DEFAULT_ATHKAR_LOOK,
+  current: DEFAULT_ATHKAR_LOOK,
+  pick: () => {},
+  confirm: () => {},
+};
+/** The host view a React Native scroll view draws. */
+const SCROLL_VIEW = "RCTScrollView";
 
 const tab = (key: string) => screen.getByRole("tab", { name: i18n.t(key) });
 
@@ -94,6 +116,7 @@ describe("AthkarTabs", () => {
     mockStore.currentType = ATHKAR_TYPE.MORNING;
     mockReturnedAt = 0;
     mockFocused = true;
+    mockChooser = null;
   });
   afterEach(() => act(() => i18n.changeLanguage(AppLocale.EN)));
 
@@ -387,5 +410,59 @@ describe("AthkarTabs", () => {
 
       expect(tab("athkar.morning").props.accessibilityState).toMatchObject({ selected: true });
     });
+  });
+
+  describe.each([AppDirection.LTR, AppDirection.RTL])("on every window, %s", (direction) => {
+    /** The page's side padding, inside the column. */
+    const PAD = 16;
+    const inColumn = (window: { width: number; height: number }) =>
+      cappedSpan(window, EXPANDED_WIDTH.COLUMN - 2 * PAD, PAD);
+    const layOut = async (window: { width: number; height: number }) => {
+      await setWindow(window);
+      return layOutHost(screen.container, {
+        width: window.width,
+        direction,
+        errata: YOGA_ERRATA.REACT_NATIVE,
+      });
+    };
+    const render = () => renderWithTheme(<AthkarTabs />, { isRTL: direction === AppDirection.RTL });
+    afterEach(() => setWindow(PHONE));
+
+    it.each(WINDOW_ROWS)(
+      "$name $orientation ($width x $height): the tabs and the session keep the column",
+      async (window) => {
+        await render();
+        const layout = await layOut(window);
+
+        expect(layout.span(tab("athkar.morning").parent!)).toEqual(inColumn(window));
+        expect(layout.span(screen.getByText(SESSION))).toEqual(inColumn(window));
+      }
+    );
+
+    it.each(WINDOW_ROWS)(
+      "$name $orientation ($width x $height): My Athkar keeps the column and scrolls across the window",
+      async (window) => {
+        await render();
+        await userEvent.press(tab("athkar.myAthkar"));
+        const layout = await layOut(window);
+
+        expect(layout.span(screen.getByText(MY_ATHKAR))).toEqual(inColumn(window));
+        const lists = hostNodesIn(screen.container).filter(({ type }) => type === SCROLL_VIEW);
+        expect(lists.map(layout.span)).toEqual([{ left: 0, width: window.width }]);
+      }
+    );
+
+    it.each(WINDOW_ROWS)(
+      "$name $orientation ($width x $height): the look chooser keeps the reader's column",
+      async (window) => {
+        mockChooser = CHOOSER;
+        await render();
+        const layout = await layOut(window);
+
+        expect(layout.span(screen.getByText(DOCK))).toEqual(
+          cappedSpan(window, EXPANDED_WIDTH.COLUMN)
+        );
+      }
+    );
   });
 });
