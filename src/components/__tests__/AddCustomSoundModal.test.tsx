@@ -22,6 +22,9 @@ import {
 import { formatFileSizeLocale } from "@/utils/number";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+jest.mock("react-native-safe-area-context", () =>
+  jest.requireActual("@/test-helpers/safeAreaMock")
+);
 jest.mock("@/stores/customSounds", () => ({
   useCustomSoundsStore: () => ({ customSounds: [] }),
 }));

@@ -14,6 +14,9 @@ import { scheduleAllNotifications } from "@/utils/notificationScheduler";
 import { checkPermissions, requestNotificationPermission } from "@/utils/notifications";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+jest.mock("react-native-safe-area-context", () =>
+  jest.requireActual("@/test-helpers/safeAreaMock")
+);
 jest.mock("expo-linking", () => ({ openSettings: jest.fn() }));
 jest.mock("@/utils/notifications", () => ({
   cancelAllScheduledNotifications: jest.fn(),

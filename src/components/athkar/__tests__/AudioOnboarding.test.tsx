@@ -21,6 +21,9 @@ import { renderWithTheme } from "@/test-helpers/theme";
 import type { ReciterManifest } from "@/types/athkar-audio";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+jest.mock("react-native-safe-area-context", () =>
+  jest.requireActual("@/test-helpers/safeAreaMock")
+);
 jest.mock("@/services/athkar-reciter-registry", () => ({
   reciterRegistry: {
     fetchCatalog: jest.fn(),

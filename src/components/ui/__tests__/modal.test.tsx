@@ -1,9 +1,15 @@
 import { BackHandler } from "react-native";
 import { screen } from "@testing-library/react-native";
 
-import { Modal, ModalContent } from "@/components/ui/modal";
+import { Modal, ModalCloseButton, ModalContent } from "@/components/ui/modal";
+import { AppLocale } from "@/enums/app";
+import i18n from "@/localization/i18n";
 import { androidBack } from "@/test-helpers/backHandler";
 import { renderWithTheme } from "@/test-helpers/theme";
+
+jest.mock("react-native-safe-area-context", () =>
+  jest.requireActual("@/test-helpers/safeAreaMock")
+);
 
 const LABEL = "Change city";
 
@@ -22,6 +28,24 @@ describe("Modal", () => {
     );
 
     expect(screen.getByLabelText(LABEL)).toBeTruthy();
+  });
+
+  describe.each([AppLocale.EN, AppLocale.AR])("in %s", (locale) => {
+    beforeAll(() => i18n.changeLanguage(locale));
+    afterAll(() => i18n.changeLanguage(AppLocale.EN));
+
+    // The native view reads aria-label before accessibilityLabel.
+    it("names its close button in the app's language", async () => {
+      await renderWithTheme(
+        <Modal isOpen>
+          <ModalContent>
+            <ModalCloseButton />
+          </ModalContent>
+        </Modal>
+      );
+
+      expect(screen.getByRole("button", { name: i18n.t("common.close") })).toBeOnTheScreen();
+    });
   });
 
   // The dialog covers the screen, so back must not act on the screen under it.

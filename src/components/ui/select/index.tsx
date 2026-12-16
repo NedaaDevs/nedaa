@@ -6,6 +6,7 @@ import { Text } from "@/components/ui/text";
 import { Pressable } from "@/components/ui/pressable";
 import { useRTL } from "@/contexts/RTLContext";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { sidePadding } from "@/utils/safeArea";
 
 type SelectItem = {
   label: string;
@@ -44,7 +45,7 @@ const Select: React.FC<SelectProps> = ({
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const { direction } = useRTL();
+  const { direction, isRTL } = useRTL();
   const allItems = useMemo(() => items ?? groups?.flatMap((g) => g.items) ?? [], [items, groups]);
 
   const selectedLabel = useMemo(
@@ -95,8 +96,8 @@ const Select: React.FC<SelectProps> = ({
       </Pressable>
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
-        {/* A native modal hosts its children outside RTLProvider's direction wrapper. */}
-        <View style={[styles.modalContainer, { direction }]}>
+        {/* A native modal hosts its children outside the root frame's direction and side padding. */}
+        <View style={[styles.modalContainer, { direction }, sidePadding(insets, isRTL)]}>
           {/* Stays readable: a screen reader has no swipe to dismiss the sheet. */}
           <TouchableOpacity
             style={styles.backdrop}

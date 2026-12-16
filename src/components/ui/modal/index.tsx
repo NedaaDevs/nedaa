@@ -1,10 +1,12 @@
 import React, { use, useEffect, useEffectEvent } from "react";
 import { styled, View, XStack, YStack, Dialog } from "tamagui";
 import type { GetProps } from "tamagui";
-import { BackHandler, ScrollView, View as RNView } from "react-native";
+import { BackHandler, ScrollView } from "react-native";
 import { useTranslation } from "react-i18next";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { RTLContext, useRTL } from "@/contexts/RTLContext";
+import { sidePadding } from "@/utils/safeArea";
 
 // --- Modal size context ---
 
@@ -34,6 +36,7 @@ const Modal: React.FC<ModalProps> = ({
 }) => {
   // Read here, above the portal, where the app's providers are still in scope.
   const rtl = useRTL();
+  const insets = useSafeAreaInsets();
 
   // Back closes the dialog, not the screen it covers. The listener registers
   // once per opening, so a dialog opened above this one stays first.
@@ -55,7 +58,8 @@ const Modal: React.FC<ModalProps> = ({
         if (!open) onClose?.();
       }}>
       {isOpen && (
-        <Dialog.Portal>
+        // The portal's frame sits outside the root frame's direction and side padding.
+        <Dialog.Portal direction={rtl.direction} {...sidePadding(insets, rtl.isRTL)}>
           {/* A portal renders outside this subtree, so contexts are re-provided inside
               it — otherwise ModalContent silently falls back to the defaults. */}
           <ModalSizeContext value={size}>
@@ -94,7 +98,6 @@ type ModalContentProps = {
 const ModalContent: React.FC<ModalContentProps> = ({ children }) => {
   const size = use(ModalSizeContext);
   const accessibilityLabel = use(ModalLabelContext);
-  const { direction } = useRTL();
 
   return (
     <Dialog.Content
@@ -105,8 +108,7 @@ const ModalContent: React.FC<ModalContentProps> = ({ children }) => {
       padding="$0"
       width="90%"
       maxWidth={SIZE_MAX_WIDTH[size]}>
-      {/* RTLProvider's direction wrapper is a native view and does not reach a portal. */}
-      <RNView style={{ direction, width: "100%" }}>{children}</RNView>
+      {children}
     </Dialog.Content>
   );
 };
@@ -162,8 +164,11 @@ const ModalCloseButton: React.FC<ModalCloseButtonProps> = ({ children, onPress, 
   return (
     <Dialog.Close asChild>
       <View
+        // A plain view is no stop for a screen reader until it is marked accessible.
+        accessible
         role="button"
-        accessibilityLabel={t("common.close")}
+        // Dialog.Close hands its child an English aria-label, read before accessibilityLabel.
+        aria-label={t("common.close")}
         position="absolute"
         top="$2"
         end={8}
@@ -195,6 +200,7 @@ export {
   ModalBody,
   ModalFooter,
   ModalCloseButton,
+  SIZE_MAX_WIDTH,
 };
 export type {
   ModalProps,
