@@ -20,6 +20,7 @@ import {
   HIJRI_CALENDAR_PARAM,
   HIJRI_CALENDAR_SECTION,
   HIJRI_CALENDAR_TEST_ID,
+  EXPANDED_DAY_MAX_WIDTH,
   EXPANDED_MONTH_WIDTH,
   RECOMMENDED_RING_WIDTH,
 } from "@/constants/HijriCalendar";
@@ -27,6 +28,7 @@ import { HIJRI_CONVERTER_TEST_ID } from "@/constants/HijriConverter";
 import { IMPORTANT_DAYS, ImportantDayId } from "@/constants/ImportantDays";
 import { CLOCK_FIGURE_LOOK } from "@/components/today/ClockFigure";
 import { PRAYER_TIME_CELL_TEXT } from "@/components/today/PrayerTimeCell";
+import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
 import { ERROR_LINE_PART } from "@/components/ui/error-line";
 import { sizeValuesOf } from "@/components/ui/text/sizing";
 import {
@@ -39,8 +41,9 @@ import {
 import { MARK_ORDER, OBSERVANCE_MARK } from "@/constants/ObservanceMarks";
 import { NEDAA_LIGHT } from "@/constants/Palette";
 import { PRAYER_ID, PRAYER_TIME_CELL_SIZE } from "@/constants/Prayer";
-import { AppLocale } from "@/enums/app";
+import { AppDirection, AppLocale } from "@/enums/app";
 import { ObservanceClass } from "@/enums/observances";
+import { DEVICE_CLASS, resolveDeviceClass } from "@/hooks/useDeviceClass";
 import { SimulatedClockContext } from "@/hooks/useTodayClock";
 import i18n, { I18N_NAMESPACE } from "@/localization/i18n";
 import { PrayerTimesDB } from "@/services/db";
@@ -53,7 +56,8 @@ import { gregorianOf, hijriCalendarModel } from "@/test-helpers/hijriCalendarMod
 import { hijriDateRaw, hijriDateUrl, routesNamed } from "@/test-helpers/hijriDateRoute";
 import { fontSizeOf, hostNodesIn, styleOf } from "@/test-helpers/text";
 import { ThemeProvider } from "@/test-helpers/theme";
-import { FOLD, PHONE, setWindow } from "@/test-helpers/window";
+import { cappedSpan, FOLD, PHONE, setWindow, WINDOW_ROWS } from "@/test-helpers/window";
+import { layOutHost, YOGA_ERRATA } from "@/test-helpers/yogaPlacement";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 import { deviceTimeZone } from "@/utils/date";
 import { hijriRange } from "@/utils/hijriConverter";
@@ -2278,5 +2282,100 @@ describe("Hijri calendar expanded", () => {
     expect(selectedDays()).toHaveLength(0);
     const first = hostNodesIn(dayColumn()).find((node) => typeof node.props.children === "string");
     expect(first?.props.children).toBe(t("hijriCalendar.thisMonth"));
+  });
+});
+
+describe.each([AppDirection.LTR, AppDirection.RTL])("Hijri calendar columns, %s", (direction) => {
+  // tamagui.config's $screen and $section.
+  const gutter = 20;
+  const pairGap = 24;
+
+  beforeEach(() => {
+    mockStoredDays.clear();
+    useAppStore.setState({ locale: AppLocale.EN, hijriDaysOffset: 0 });
+    usePreferencesStore.setState({ weekStartsOn: SUNDAY });
+  });
+
+  /** Where the header, the content and both columns land, measured from the reading start. */
+  const spansOn = async (width: number) => {
+    await renderAt(TODAY, { isRTL: direction === AppDirection.RTL });
+    const content = screen.getByTestId(HIJRI_CALENDAR_TEST_ID.CONTENT);
+    const layout = await layOutHost(content.parent!, {
+      width,
+      direction,
+      errata: YOGA_ERRATA.REACT_NATIVE,
+    });
+    const fromStart = (view: typeof content) => {
+      const span = layout.span(view);
+      return direction === AppDirection.LTR
+        ? span
+        : { left: width - span.left - span.width, width: span.width };
+    };
+    const title = screen.getByRole("header", { name: t("hijriCalendar.title") });
+    return {
+      header: fromStart(title.parent!),
+      content: fromStart(content),
+      month: fromStart(monthColumn()),
+      day: fromStart(dayColumn()),
+    };
+  };
+
+  const rows = WINDOW_ROWS.map((row) => ({
+    ...row,
+    expanded: resolveDeviceClass(row) === DEVICE_CLASS.EXPANDED,
+  }));
+
+  it.each(rows.filter((row) => !row.expanded))(
+    "stacks one capped column under its header on $name $orientation",
+    async (window) => {
+      await setWindow(window);
+      const { header, content, month, day } = await spansOn(window.width);
+
+      const column = cappedSpan(window, EXPANDED_WIDTH.COLUMN);
+      expect(content.width).toBe(column.width);
+      // Yoga rounds a half-point inset to the pixel grid, either way once mirrored.
+      expect(Math.abs(content.left - column.left)).toBeLessThanOrEqual(1);
+      expect(header).toEqual(content);
+      const inner = { left: content.left + gutter, width: content.width - 2 * gutter };
+      expect(month).toEqual(inner);
+      expect(day).toEqual(inner);
+    }
+  );
+
+  it.each(rows.filter((row) => row.expanded))(
+    "centres the month and the day as one pair on $name $orientation",
+    async (window) => {
+      await setWindow(window);
+      const { month, day } = await spansOn(window.width);
+      const before = month.left;
+      const after = window.width - day.left - day.width;
+
+      expect(day.width).toBeLessThanOrEqual(EXPANDED_DAY_MAX_WIDTH);
+      expect(month.width).toBeLessThanOrEqual(EXPANDED_MONTH_WIDTH.MAX);
+      expect(day.left - month.left - month.width).toBe(pairGap);
+      expect(Math.abs(before - after)).toBeLessThanOrEqual(1);
+      // Only a day at its cap leaves more than the gutter outside the pair.
+      if (day.width < EXPANDED_DAY_MAX_WIDTH) expect(before).toBe(gutter);
+    }
+  );
+
+  it("keeps an upright foldable's columns at their widths", async () => {
+    await setWindow(FOLD);
+    const { month, day } = await spansOn(FOLD.width);
+
+    expect(month).toEqual({ left: gutter, width: EXPANDED_MONTH_WIDTH.MAX });
+    expect(day).toEqual({ left: 408, width: 241 });
+  });
+
+  it("keeps the chosen day through a fold and an unfold", async () => {
+    await setWindow(FOLD);
+    await renderAt(TODAY, { isRTL: direction === AppDirection.RTL });
+    await userEvent.press(dayButton("Wednesday", 1, JUMADA_THANI));
+    const chosen = selectedLabel();
+
+    await setWindow(PHONE);
+    await setWindow(FOLD);
+
+    expect(selectedLabel()).toBe(chosen);
   });
 });

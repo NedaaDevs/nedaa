@@ -105,5 +105,8 @@ export const EXPANDED_MONTH_WIDTH = {
   MAX: DAYS_PER_WEEK * PHONE_CELL_MAX_WIDTH,
 } as const;
 
+/** The widest the day's column draws beside the month, so its lines stay short. */
+export const EXPANDED_DAY_MAX_WIDTH = 480;
+
 /** The least height of a coming-occasion row. */
 export const OCCASION_ROW_MIN_HEIGHT = 60;
