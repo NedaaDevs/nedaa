@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import { View } from "react-native";
-import { GestureDetector, useCompetingGestures, usePanGesture } from "react-native-gesture-handler";
+import { GestureDetector, useCompetingGestures } from "react-native-gesture-handler";
 
 import { pageTapId, usePageTap } from "@/components/quran/engine/usePageTap";
-import { swipePages } from "@/utils/engineSwipe";
-import { PAGE_TAP_PART, TAP_MAX_MOVE_PT, type PageTapHandler } from "@/utils/readerGestures";
+import { usePageSwipe } from "@/components/quran/engine/usePageSwipe";
+import { PAGE_TAP_PART, type PageTapHandler } from "@/utils/readerGestures";
 
 type MarginPart = typeof PAGE_TAP_PART.HEAD | typeof PAGE_TAP_PART.FOOT;
 
@@ -33,21 +33,7 @@ const EnginePageMarginTap = ({
   children,
 }: EnginePageMarginTapProps) => {
   const { gesture: tap, touches } = usePageTap(page, part, onTap);
-  const swipe = usePanGesture({
-    testID: marginSwipeId(page, part),
-    enabled: onSwipe !== undefined && !zoomed,
-    // A second finger is a pinch, not a turn.
-    maxPointers: 1,
-    activeOffsetX: [-TAP_MAX_MOVE_PT, TAP_MAX_MOVE_PT],
-    failOffsetY: [-TAP_MAX_MOVE_PT, TAP_MAX_MOVE_PT],
-    runOnJS: true,
-    // Only a drag that ends turns; a failed or cancelled one turns nothing.
-    onDeactivate: (e) => {
-      if (e.canceled) return;
-      const pages = swipePages({ dx: e.translationX, dy: e.translationY, vx: e.velocityX });
-      if (pages !== 0) onSwipe?.(pages);
-    },
-  });
+  const swipe = usePageSwipe(marginSwipeId(page, part), onSwipe, zoomed);
   // A drag that activates cancels the tap.
   const gesture = useCompetingGestures(swipe, tap);
   return (

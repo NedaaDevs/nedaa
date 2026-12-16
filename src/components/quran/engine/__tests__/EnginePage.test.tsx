@@ -2,18 +2,23 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-
 import { DEFAULTS } from "@quran.ws/qvp-react-native";
 import { State } from "react-native-gesture-handler";
 
+import { Platform } from "react-native";
+
+import { bodySwipeId } from "@/components/quran/engine/AndroidBodySwipe";
 import EnginePage from "@/components/quran/engine/EnginePage";
 import { marginSwipeId } from "@/components/quran/engine/EnginePageMarginTap";
 import { ayahPressId } from "@/components/quran/engine/sheet/useAyahPress";
 import { pageTapId } from "@/components/quran/engine/usePageTap";
 import { AYAH_PRESS_MS, ENGINE_BAND } from "@/constants/QuranEngine";
 import { PAGE_HEAD } from "@/components/quran/PageHeader";
+import { PlatformType } from "@/enums/app";
 import { MushafVersion } from "@/enums/quran";
 import { EngineScheme, PageSide, PageTone } from "@/enums/quranReader";
 import i18n from "@/localization/i18n";
 import { longPressPage } from "@/test-helpers/ayahPress";
 import {
   detectorTags,
+  dragGesture,
   relationsAfter,
   gestureTag,
   droppedTapGesture,
@@ -344,5 +349,39 @@ describe("EnginePage", () => {
 
     await act(async () => view.props.onPageLoad({ page: 5, width: 345, height: 550, loadMs: 1 }));
     await waitFor(() => expect(screen.getByText("page 5 rub 2")).toBeTruthy());
+  });
+});
+
+describe("EnginePage body swipe on Android", () => {
+  const renderSwiping = async (onTap = jest.fn()) => {
+    const onSwipe = jest.fn();
+    await renderWithTheme(
+      <EnginePage {...pageProps(50)} onTap={onTap} onSwipe={onSwipe} renderPress={() => null} />
+    );
+    return { onTap, onSwipe };
+  };
+
+  it("turns on a drag across the body, in the foot strip's order", async () => {
+    jest.replaceProperty(Platform, "OS", PlatformType.ANDROID);
+    const { onSwipe } = await renderSwiping();
+    await dragGesture(bodySwipeId(50), DEFAULTS.SWIPE_DISTANCE, State.END);
+    await dragGesture(bodySwipeId(50), -DEFAULTS.SWIPE_DISTANCE, State.END);
+    expect(onSwipe.mock.calls).toEqual([[1], [-1]]);
+  });
+
+  it("leaves the body's tap and long-press to the page", async () => {
+    jest.replaceProperty(Platform, "OS", PlatformType.ANDROID);
+    const { onTap, onSwipe } = await renderSwiping();
+    await longPressPage(50);
+    expect(qvpApi.hitTestView).toHaveBeenCalledTimes(1);
+    await touchTap(pageTapId(50, PAGE_TAP_PART.BODY));
+    expect(onTap).toHaveBeenCalledTimes(1);
+    expect(onSwipe).not.toHaveBeenCalled();
+  });
+
+  it("adds nothing on iOS, where the engine's own flick turns", async () => {
+    jest.replaceProperty(Platform, "OS", PlatformType.IOS);
+    await renderSwiping();
+    expect(gestureConfig(bodySwipeId(50))).toMatchObject({ enabled: false });
   });
 });

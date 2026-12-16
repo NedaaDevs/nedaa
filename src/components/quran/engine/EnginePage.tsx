@@ -21,6 +21,7 @@ import EngineAyahElements from "@/components/quran/engine/EngineAyahElements";
 import EngineAyahMarks from "@/components/quran/engine/EngineAyahMarks";
 import EnginePageRunningHead from "@/components/quran/engine/EnginePageRunningHead";
 import EnginePageHolder from "@/components/quran/engine/EnginePageHolder";
+import AndroidBodySwipe from "@/components/quran/engine/AndroidBodySwipe";
 import EnginePageMarginTap from "@/components/quran/engine/EnginePageMarginTap";
 import { BarsArrivingContext } from "@/components/quran/engine/chrome/barsArriving";
 import { PAGE_SCROLLS, PageInkContext, inkAt } from "@/components/quran/engine/hide/pageInk";
@@ -306,39 +307,41 @@ const EnginePage = ({
       accessibilityActions={whole ? ayahPress.accessibilityActions : undefined}
       accessibilityHint={whole ? ayahPress.accessibilityHint : undefined}
       onAccessibilityAction={whole ? ayahPress.onAccessibilityAction : undefined}>
-      <View
-        testID={pageTapId(page, PAGE_TAP_PART.BODY)}
-        style={{ width: box.w, height: box.h }}
-        {...bodyTap.touches}>
-        <GestureDetector gesture={ayahPress.gesture}>
-          <QvpPageView
-            ref={viewRef}
-            style={{ width: box.w, height: box.h }}
-            pageUri={pageUri}
-            wordsUri={wordsUri}
-            lettersUri={tajweed.lettersUri}
-            styles={tajweed.styles}
-            paperColor={colors.paperColor}
-            defaultInk={colors.defaultInk}
-            theme={colors.theme}
-            dress={dress}
-            fillHeight={fill.fillHeight}
-            lineSpacing={fill.fillHeight ? undefined : fill.lineSpacing}
-            // A zoom would move the ink from under a screen reader's elements.
-            zoomEnabled={!screenReader}
-            onPageLoad={handleLoad}
-            onSwipe={handleSwipe}
-            onDressChanged={onDressChanged ? (e) => onDressChanged(e.info) : undefined}
-            onLayout={handleLayout}
-            onZoomChanged={handleZoom}
-            // The engine's selection owns the long-press while on; the sheet
-            // needs it.
-            selectionEnabled={!opens}
-            highlights={bands}
-            mask={hide.mask}
-          />
-        </GestureDetector>
-      </View>
+      <AndroidBodySwipe page={page} onSwipe={onSwipe} zoomed={bandsZoomed}>
+        <View
+          testID={pageTapId(page, PAGE_TAP_PART.BODY)}
+          style={{ width: box.w, height: box.h }}
+          {...bodyTap.touches}>
+          <GestureDetector gesture={ayahPress.gesture}>
+            <QvpPageView
+              ref={viewRef}
+              style={{ width: box.w, height: box.h }}
+              pageUri={pageUri}
+              wordsUri={wordsUri}
+              lettersUri={tajweed.lettersUri}
+              styles={tajweed.styles}
+              paperColor={colors.paperColor}
+              defaultInk={colors.defaultInk}
+              theme={colors.theme}
+              dress={dress}
+              fillHeight={fill.fillHeight}
+              lineSpacing={fill.fillHeight ? undefined : fill.lineSpacing}
+              // A zoom moves the ink from under a screen reader's elements.
+              zoomEnabled={!screenReader}
+              onPageLoad={handleLoad}
+              onSwipe={handleSwipe}
+              onDressChanged={onDressChanged ? (e) => onDressChanged(e.info) : undefined}
+              onLayout={handleLayout}
+              onZoomChanged={handleZoom}
+              // The engine's selection owns the long-press while on; the sheet
+              // needs it.
+              selectionEnabled={!opens}
+              highlights={bands}
+              mask={hide.mask}
+            />
+          </GestureDetector>
+        </View>
+      </AndroidBodySwipe>
       {/* The marks take no touch: a tap on one lands on the body below. */}
       <EngineAyahMarks
         viewRef={viewRef}
