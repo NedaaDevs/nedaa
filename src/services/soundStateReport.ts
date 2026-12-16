@@ -1,4 +1,8 @@
-import { canScheduleExactAlarms, isBatteryOptimizationExempt } from "expo-alarm";
+import {
+  canScheduleExactAlarms,
+  isBatteryOptimizationExempt,
+  isNativeModuleAvailable,
+} from "expo-alarm";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 
@@ -17,20 +21,26 @@ const onOff = (on: boolean): string => (on ? "on" : "off");
 const describeSettings = (): string => {
   const { settings, fullAthanPlayback, athanAudioStream, fullIqamaPlayback, iqamaAudioStream } =
     useNotificationStore.getState();
-  const prayers = PRAYER_IDS.map((prayer) => {
-    const { enabled, sound } = getEffectiveConfig(
-      prayer,
-      NOTIFICATION_TYPE.PRAYER,
-      settings.defaults,
-      settings.overrides
-    );
-    return `${prayer}=${enabled ? sound : "off"}`;
-  });
+  const describeSounds = (
+    type: typeof NOTIFICATION_TYPE.PRAYER | typeof NOTIFICATION_TYPE.IQAMA
+  ): string => {
+    const sounds = PRAYER_IDS.map((prayer) => {
+      const { enabled, sound } = getEffectiveConfig(
+        prayer,
+        type,
+        settings.defaults,
+        settings.overrides
+      );
+      return `${prayer}=${enabled ? sound : "off"}`;
+    });
+    return `${type}: ${sounds.join(" ")}`;
+  };
   return [
     `notifications=${onOff(settings.enabled)}` +
       ` fullAthan=${onOff(fullAthanPlayback)}(${athanAudioStream})` +
       ` fullIqama=${onOff(fullIqamaPlayback)}(${iqamaAudioStream})`,
-    prayers.join(" "),
+    describeSounds(NOTIFICATION_TYPE.PRAYER),
+    describeSounds(NOTIFICATION_TYPE.IQAMA),
   ].join("\n");
 };
 
@@ -48,9 +58,14 @@ const describePhone = (): string => {
     `ringer=${state.ringer} doNotDisturb=${state.doNotDisturb}`,
     `volume: notification=${notificationVolume.level}/${notificationVolume.max}` +
       ` ring=${ringVolume.level}/${ringVolume.max} media=${mediaVolume.level}/${mediaVolume.max}`,
-    `exactAlarms=${canScheduleExactAlarms()} batteryExempt=${isBatteryOptimizationExempt()}` +
-      ` backgroundRestricted=${state.backgroundRestricted ?? "unknown"}`,
+    `backgroundRestricted=${state.backgroundRestricted ?? "unknown"}`,
   ].join("\n");
+};
+
+const describeAlarmGrants = (): string => {
+  // Without the native module both grants read false, the same as a refusal.
+  if (!isNativeModuleAvailable()) return "alarm grants: not readable in this build";
+  return `exactAlarms=${canScheduleExactAlarms()} batteryExempt=${isBatteryOptimizationExempt()}`;
 };
 
 // Android applies a channel's own importance and sound, which the person can change there.
@@ -81,7 +96,11 @@ export const describeSoundState = async (): Promise<string> => {
     readLine("permission", describePermission),
   ];
   if (Platform.OS === PlatformType.ANDROID) {
-    lines.push(readLine("phone", describePhone), readLine("channels", describeChannels));
+    lines.push(
+      readLine("phone", describePhone),
+      readLine("alarm grants", describeAlarmGrants),
+      readLine("channels", describeChannels)
+    );
   }
   return (await Promise.all(lines)).join("\n");
 };
