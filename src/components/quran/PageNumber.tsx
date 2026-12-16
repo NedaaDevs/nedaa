@@ -1,4 +1,4 @@
-import { Image, Platform, View } from "react-native";
+import { Image, Platform, View, type ViewStyle } from "react-native";
 import Svg, { Text as SvgText } from "react-native-svg";
 import { YStack } from "tamagui";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -18,6 +18,7 @@ import {
 import { usePageHolderArt } from "@/hooks/usePageHolderArt";
 import { ornamentThemeSlot, resolveOrnamentImage } from "@/utils/quranOrnaments";
 import HizbPageMarker from "@/components/quran/HizbPageMarker";
+import { PageSide } from "@/enums/quranReader";
 
 interface PageNumberProps {
   page: number;
@@ -26,7 +27,11 @@ interface PageNumberProps {
   // Rub (hizb quarter) starting on this page — adds the hizb plaque beside the
   // page number. Null/absent = page number alone.
   rub?: number | null;
-  side?: "left" | "right" | "single";
+  side?: PageSide;
+  // The page's outer side: the hizb sign takes it, else the number does.
+  outer?: typeof PageSide.LEFT | typeof PageSide.RIGHT;
+  // The place is not known yet: the number stays hidden, so it never jumps.
+  holds?: boolean;
   // Free space under the page's lowest ink, in points — the room the plaque may
   // rise into. Null when the page hasn't measured or carries no glyph data.
   clearance?: number | null;
@@ -79,6 +84,8 @@ const PageNumber = ({
   version,
   rub,
   side,
+  outer,
+  holds = false,
   clearance,
   bare = false,
   bottomInset,
@@ -107,11 +114,20 @@ const PageNumber = ({
   const inkColor = ORNAMENT_INKS[ornamentThemeSlot(quranTheme)];
   // Digits read as body ink (black/white), not the ornament gold.
   const textColor = quranBodyInk(quranTheme);
-  // Spread leaves carry the plaque in their outer margin, as a printed mushaf
-  // does; a single page keeps it on one side so it doesn't hop as pages turn.
-  const hizbEdge = side === "left" || side === "right" ? side : "right";
+  // The plaque takes the page's outer side; without `outer`, a spread leaf's
+  // own side, and a single page the right.
+  const hizbEdge =
+    outer ?? (side === PageSide.LEFT || side === PageSide.RIGHT ? side : PageSide.RIGHT);
   const hizbDrop = Math.min(hangRoom ?? footRoom, footRoom, HIZB_MAX_DROP);
   const hizbInset = HIZB_EDGE_INSET + hizbDrop;
+  // With no sign the number takes the outer side, as far in as the sign sits.
+  const numberAtEdge = outer !== undefined && rub == null;
+  const edgePlace: ViewStyle | null = !numberAtEdge
+    ? null
+    : outer === PageSide.RIGHT
+      ? { alignSelf: "flex-end", marginRight: hizbInset }
+      : { alignSelf: "flex-start", marginLeft: hizbInset };
+  const numberPlace: ViewStyle = { ...edgePlace, ...(holds && { opacity: 0 }) };
   const hizbTop =
     clearance == null
       ? HIZB_TOP_FALLBACK
@@ -144,7 +160,7 @@ const PageNumber = ({
           style={{
             position: "absolute",
             bottom: footRoom - hizbDrop,
-            ...(hizbEdge === "right" ? { right: hizbInset } : { left: hizbInset }),
+            ...(hizbEdge === PageSide.RIGHT ? { right: hizbInset } : { left: hizbInset }),
           }}>
           <HizbPageMarker
             rub={rub}
@@ -156,10 +172,12 @@ const PageNumber = ({
       ) : null}
       {holderPresent ? (
         <View
+          testID={PAGE_NUMBER_PART.HOLDER}
           style={{
             width: holderWidth,
             height: HOLDER_HEIGHT,
             transform: [{ translateY: pageNumberDrop }],
+            ...numberPlace,
           }}
           accessibilityLabel={t("a11y.quran.page", { page })}>
           <View
@@ -207,6 +225,7 @@ const PageNumber = ({
             writingDirection: "rtl",
             fontSize: 19,
             transform: [{ translateY: pageNumberDrop }],
+            ...numberPlace,
           }}
           accessibilityLabel={t("a11y.quran.page", { page })}>
           {toHafsDigits(page)}

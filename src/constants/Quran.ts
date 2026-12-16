@@ -838,6 +838,7 @@ export const QURAN_SCREEN_ID = "quran-screen";
 /** Test ids for the page holder's art. */
 export const PAGE_NUMBER_PART = {
   CARTOUCHE: "page-number-cartouche",
+  HOLDER: "page-number-holder",
   PLAQUE: "page-number-plaque",
 } as const;
 

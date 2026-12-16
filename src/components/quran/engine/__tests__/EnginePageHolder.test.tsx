@@ -4,14 +4,22 @@ import { Platform } from "react-native";
 import EnginePageHolder from "@/components/quran/engine/EnginePageHolder";
 import { PlatformType } from "@/enums/app";
 import { MushafVersion, QuranTheme } from "@/enums/quran";
+import { PageSide } from "@/enums/quranReader";
 
 const mockClearance = jest.fn();
 const mockHangRoom = jest.fn();
+const mockPlace = jest.fn();
 jest.mock("@/components/quran/PageNumber", () => ({
   __esModule: true,
-  default: ({ clearance, hangRoom }: { clearance: number | null; hangRoom?: number }) => {
-    mockClearance(clearance);
-    mockHangRoom(hangRoom);
+  default: (props: {
+    clearance: number | null;
+    outer?: string;
+    holds?: boolean;
+    hangRoom?: number;
+  }) => {
+    mockClearance(props.clearance);
+    mockHangRoom(props.hangRoom);
+    mockPlace({ outer: props.outer, holds: props.holds });
     return null;
   },
 }));
@@ -48,7 +56,10 @@ const holder = (
 );
 
 describe("EnginePageHolder", () => {
-  beforeEach(() => mockClearance.mockClear());
+  beforeEach(() => {
+    mockClearance.mockClear();
+    mockPlace.mockClear();
+  });
 
   it("measures the space under the last line again after a resize", async () => {
     const { api, moveInk } = pageApi();
@@ -90,5 +101,15 @@ describe("EnginePageHolder", () => {
     const { api } = pageApi();
     await render(holder(api, 800, 1));
     expect(mockHangRoom).toHaveBeenLastCalledWith(hang);
+  });
+
+  // The hizb fact comes after the page loads; the number waits for it.
+  it("holds the number until the page's hizb fact is known, then gives its side", async () => {
+    const { api } = pageApi();
+    await render(holder(api, 800, 1));
+    expect(mockPlace.mock.calls[0][0]).toEqual({ outer: PageSide.RIGHT, holds: true });
+    await waitFor(() =>
+      expect(mockPlace).toHaveBeenLastCalledWith({ outer: PageSide.RIGHT, holds: false })
+    );
   });
 });
