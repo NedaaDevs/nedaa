@@ -1458,6 +1458,30 @@ const ONE_RENDERER: readonly Rule[] = [
     },
     never: /"audioPlayer\.repeat\.round"|"a11y\.audioPlayer\.repeat(Round|UntilStop)"/,
   },
+  // Both readers' settings list the edition images on the phone alike.
+  {
+    concept: "an edition's images on the phone",
+    shows: /"quran\.settings\.deleteVersion"|<LibraryRow\b/,
+    within: /^components\/quran\/(settings|engine)\//,
+    drawsWith: /<LibraryRow\b/,
+    home: "components/quran/settings/LibraryRow.tsx",
+    fails: {
+      path: "components/quran/engine/settings/Fixture.tsx",
+      text: 't("quran.settings.deleteVersion", { name })',
+    },
+  },
+  // The engine reader's banner and its settings show its pages alike.
+  {
+    concept: "the Mushaf pages on the phone",
+    shows: /"quran\.engine\.(saved|onPhone)"|<MushafOnPhoneRow\b/,
+    within: /^(app|components)\//,
+    drawsWith: /<MushafOnPhoneRow\b/,
+    home: "components/quran/engine/settings/MushafOnPhoneRow.tsx",
+    fails: {
+      path: "components/quran/engine/settings/Fixture.tsx",
+      text: 't("quran.engine.saved", { size })',
+    },
+  },
 ];
 
 const FILES: readonly Source[] = sources(SRC).map((path) => ({

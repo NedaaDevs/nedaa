@@ -981,3 +981,18 @@ describe("EngineData", () => {
     expect((await relaunched.status()).byReader).toBe(true);
   });
 });
+
+describe("EngineData's size on the phone", () => {
+  // The size comes from what is installed, so it shows with no network.
+  it("reads the installed pages' size from the phone while offline", async () => {
+    const { io, files, engine } = updatablePhone();
+    await engine.start();
+    const marker = JSON.parse(files.get(MARKER)?.toString() ?? "null");
+    const total = marker.files.reduce((sum: number, f: { bytes: number }) => sum + f.bytes, 0);
+
+    const offline = createEngineData(io, async () => null);
+    expect(offline.snapshot().bytes).toBeNull();
+    await offline.status();
+    expect(offline.snapshot().bytes).toBe(total);
+  });
+});

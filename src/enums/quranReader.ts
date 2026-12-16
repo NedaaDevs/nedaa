@@ -121,6 +121,7 @@ export const ReaderSettingsRow = {
   SIMILAR_VERSES: "similarVerses",
   LARGE_CONTROLS: "largeControls",
   CLASSIC_READER: "classicReader",
+  LIBRARY: "library",
   DEVELOPER: "developer",
 } as const;
 // eslint-disable-next-line @typescript-eslint/no-redeclare -- value + type share one name (const-as-const idiom)

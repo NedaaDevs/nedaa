@@ -94,6 +94,7 @@ const QuranScreen = () => {
     currentPage,
     currentVersion,
     onboardingComplete,
+    classicEditionGone,
     selectedVersion,
     versionDownloads,
     darkOfferDismissed,
@@ -209,10 +210,20 @@ const QuranScreen = () => {
   // The immersive reader is the visible surface only when no chrome screen wins
   // (mirrors the render branches below). Drives the status-bar safe-area theme.
   // The new reader brings its own pages, so it skips the edition screens.
+  const classicReaderDue =
+    choiceLoaded && !engineActive && onboardingComplete && !showVersionPicker && !inDownloadFlow;
+  // Deleted by the new reader: the edition in hand is gone, so Classic first
+  // moves to one on the phone, whatever edition was chosen.
+  const classicSettling =
+    classicReaderDue &&
+    classicEditionGone &&
+    readerMode !== ReaderViewMode.TEXT &&
+    !legacyInstalled;
   const showReader =
-    choiceLoaded &&
-    (engineActive ||
-      (onboardingComplete && !showVersionPicker && !inDownloadFlow && !pagesMissing));
+    choiceLoaded && (engineActive || (classicReaderDue && !pagesMissing && !classicSettling));
+  useEffect(() => {
+    if (classicSettling) useQuranStore.getState().settleClassicEdition();
+  }, [classicSettling]);
 
   useEffect(() => {
     setReaderActive(showReader);
@@ -376,9 +387,9 @@ const QuranScreen = () => {
     setShowVersionPicker(true);
   }, []);
 
-  // Until the reader's choice loads, the page ground alone: no reader of
-  // either kind shows first.
-  if (!choiceLoaded) {
+  // Until the reader's choice loads, or while Classic settles its edition,
+  // the page ground alone: no reader shows first.
+  if (!choiceLoaded || classicSettling) {
     return (
       <YStack
         flex={1}

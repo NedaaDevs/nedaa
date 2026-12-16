@@ -3211,6 +3211,7 @@
   "quran.engine.pageSize.spoken": "You can choose the page size at the bottom of the page.",
   "quran.engine.pageSize.whole": "Whole page",
   "quran.engine.saved": "Pages saved · {{size}}",
+  "quran.engine.savedPages": "Pages saved",
   "quran.continue.title": "Continue reading",
   "quran.continue.place": "{{surah}}, page {{page}}",
   "quran.continue.pill": "Continue reading · {{surah}}, page {{page}}",

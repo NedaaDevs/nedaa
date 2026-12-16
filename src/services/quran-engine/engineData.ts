@@ -17,6 +17,8 @@ const log = AppLogger.create("quran-engine");
 type InstallInfo = {
   progress: number;
   dataVersion: string | null;
+  // What the installed version takes on the phone, from its marker.
+  bytes: number | null;
   // The reader paused or deleted the data; nothing starts it but their tap.
   held: boolean;
   // The reader's tap started the download in hand.
@@ -108,6 +110,7 @@ const IDLE_STATE: EngineInstallState = {
   ...incomplete(DownloadStatus.IDLE),
   progress: 0,
   dataVersion: null,
+  bytes: null,
   held: false,
   byReader: false,
 };
@@ -152,7 +155,10 @@ export const createEngineData = (
   const set = (next: Partial<InstallInfo>, to?: InstallStatus) => {
     const kept: InstallStatus =
       state.status === DownloadStatus.COMPLETE ? complete(state.update) : incomplete(state.status);
-    state = { ...state, ...next, ...(to ?? kept) };
+    const merged = { ...state, ...next, ...(to ?? kept) };
+    // The size follows the version, read from the phone, never the network.
+    if ("dataVersion" in next) merged.bytes = bytesOf(merged.dataVersion);
+    state = merged;
     listeners.forEach((l) => l());
   };
 
@@ -181,6 +187,12 @@ export const createEngineData = (
     const next = parseMarker(nextMarkerUri);
     if (next && filesPresent(next)) return next;
     return parseMarker(markerUri);
+  };
+
+  const bytesOf = (version: string | null): number | null => {
+    const marker = version ? readMarker() : null;
+    if (marker?.dataVersion !== version) return null;
+    return marker.files.reduce((sum, f) => sum + f.bytes, 0);
   };
 
   // The marker changes in two moves; a kill between them leaves a whole new

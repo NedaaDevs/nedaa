@@ -57,6 +57,8 @@ const SAVED = {
   },
 } satisfies Partial<QuranState>;
 const RECORD = JSON.stringify({ state: SAVED, version: 0 });
+// Saved fields a 2.x record lacks, at their defaults.
+const ADDED = { enginePlace: null, classicEditionGone: false } satisfies Partial<QuranState>;
 
 const LOG_DOMAIN = "quran";
 
@@ -136,7 +138,7 @@ describe("the saved Quran record", () => {
     // A set of an unsaved field writes the whole record as it stands.
     store.getState().setReaderActive(true);
     expect(mockWrite).toHaveBeenCalledTimes(1);
-    expect(onDisk()).toEqual({ ...SAVED, enginePlace: null });
+    expect(onDisk()).toEqual({ ...SAVED, ...ADDED });
   });
 
   it("takes a change made as it lands, beside the fields it loaded", async () => {
@@ -149,9 +151,9 @@ describe("the saved Quran record", () => {
     expect(mockWrite).toHaveBeenCalledTimes(1);
     expect(onDisk()).toEqual({
       ...SAVED,
+      ...ADDED,
       currentPage: TURNED_PAGE,
       lastReadPage: TURNED_PAGE,
-      enginePlace: null,
     });
   });
 

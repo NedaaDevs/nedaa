@@ -225,6 +225,8 @@ export type QuranState = {
   lastReadPage: number;
   // The engine's own place; null until the engine turns, or once damaged.
   enginePlace: EnginePlace | null;
+  // The new reader deleted Classic's edition; Classic settles on its next open.
+  classicEditionGone: boolean;
   // Not persisted: the stored page the reader turned to itself; null after
   // any other write, so the reader tells its own turn from a jump.
   turnedTo: number | null;
@@ -349,8 +351,11 @@ export type QuranState = {
   setOrnamentMeta: (category: OrnamentCategory, meta: OrnamentPackMeta) => void;
   updateDownloadState: (version: MushafVersion, state: Partial<VersionDownloadState>) => void;
   updateDarkDownloadState: (version: MushafVersion, state: Partial<BundleDownloadState>) => void;
-  removeVersion: (version: MushafVersion) => void;
+  /** `keepsPlace`: the engine reader reads on, so the saved place stays. */
+  removeVersion: (version: MushafVersion, options?: { keepsPlace?: boolean }) => void;
   removeDark: (version: MushafVersion) => void;
+  /** After the new reader's delete: an edition on the phone, or the picker. */
+  settleClassicEdition: () => void;
   dismissDarkOffer: (version: MushafVersion) => void;
   isVersionComplete: (version: MushafVersion) => boolean;
   isDarkComplete: (version: MushafVersion) => boolean;
