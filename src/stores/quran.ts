@@ -306,7 +306,8 @@ export const useQuranStore = create<QuranState>()(
             onboardingComplete: hasRemainingComplete ? prev.onboardingComplete : false,
           };
         }),
-      // Runs only after the new reader's delete; the places stay either way.
+      // Runs only after the new reader's delete; the places stay either way. The
+      // reader turned no page, so a place that held goes on holding.
       settleClassicEdition: () =>
         set((prev) => {
           if (!prev.classicEditionGone) return prev;
@@ -315,7 +316,13 @@ export const useQuranStore = create<QuranState>()(
           const settled = { classicEditionGone: false };
           if (complete(prev.currentVersion)) return settled;
           const onPhone = Object.values(MushafVersion).find(complete);
-          if (onPhone) return { ...settled, currentVersion: onPhone };
+          if (onPhone) {
+            const place = prev.enginePlace;
+            const held =
+              place?.stored === prev.currentPage && place.version === prev.currentVersion;
+            const enginePlace = held ? { ...place, version: onPhone } : place;
+            return { ...settled, currentVersion: onPhone, enginePlace };
+          }
           return { ...settled, onboardingComplete: false };
         }),
       isVersionComplete: (version) =>

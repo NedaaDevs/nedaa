@@ -520,6 +520,38 @@ describe("EngineSettingsSheet's Library", () => {
     focus.mockRestore();
   });
 
+  // The dark pages' row goes once the store drops them; the sheet stays open.
+  it("takes a screen reader to the Library's title once dark pages are deleted", async () => {
+    mockEngine.status = DownloadStatus.IDLE;
+    useQuranStore.setState({
+      versionDownloads: { [MushafVersion.V4]: { ...COMPLETE, dark: COMPLETE } },
+    });
+    jest
+      .mocked(QuranDownload.deleteDark)
+      .mockImplementationOnce((version) => useQuranStore.getState().removeDark(version));
+    const onClose = jest.fn();
+    await renderWithTheme(<EngineSettingsSheet open onClose={onClose} />);
+    const library = screen.getByRole("header", { name: t("quran.settings.library") });
+    await fireEvent(library, "layout", { nativeEvent: { layout: {} } });
+    const name = t("quran.settings.darkMode");
+    const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
+    focus.mockClear();
+
+    await userEvent.press(
+      screen.getByRole("button", { name: t("quran.settings.deleteVersion", { name }) })
+    );
+    await userEvent.press(screen.getByRole("button", { name: t("common.delete") }));
+
+    expect(screen.queryByText(name)).toBeNull();
+    const last = focus.mock.calls.at(-1)?.[0] as unknown as typeof library | undefined;
+    expect({ role: last?.props.accessibilityRole, name: last?.props.children }).toEqual({
+      role: "header",
+      name: t("quran.settings.library"),
+    });
+    expect(onClose).not.toHaveBeenCalled();
+    focus.mockRestore();
+  });
+
   it("offers a dark set's delete but not its download", async () => {
     const darkName = t("quran.settings.deleteVersion", { name: t("quran.settings.darkMode") });
     useQuranStore.setState({

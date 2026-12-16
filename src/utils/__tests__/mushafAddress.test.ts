@@ -421,6 +421,28 @@ describe("the engine's place through the store", () => {
     }
   });
 
+  // Classic settled on an edition still on the phone; the reader never turned.
+  it.each([MushafVersion.V2, MushafVersion.V4])(
+    "reopens every moved page where V1 gave way to %s without a turn",
+    (left) => {
+      const complete = { status: DownloadStatus.COMPLETE, progress: null };
+      const misses: number[] = [];
+      for (const page of movedV1Pages()) {
+        useQuranStore.setState({
+          currentVersion: V1,
+          versionDownloads: { [V1]: complete, [left]: complete },
+        });
+        const { setCurrentPage, removeVersion, settleClassicEdition } = useQuranStore.getState();
+        setCurrentPage(storedPageFor(index, page, V1), page);
+        removeVersion(V1, { keepsPlace: true });
+        settleClassicEdition();
+        expect(useQuranStore.getState().currentVersion).toBe(left);
+        if (opensAt(useQuranStore.getState()) !== page) misses.push(page);
+      }
+      expect(misses).toEqual([]);
+    }
+  );
+
   it("returns a jump from a page the engine did not write to that page", () => {
     useQuranStore.getState().setCurrentPage(121);
     useQuranStore.getState().holdJumpReturn();
