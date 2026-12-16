@@ -7,6 +7,9 @@ import { HAND_WRITTEN_LOCALES, LOCALE_BUNDLES } from "@/test-helpers/locales";
 import { renderWithTheme } from "@/test-helpers/theme";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+jest.mock("react-native-safe-area-context", () =>
+  jest.requireActual("@/test-helpers/safeAreaMock")
+);
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
 // Jest has no font files: report the icon font as loaded.
 jest.mock("expo-font", () => ({ ...jest.requireActual("expo-font"), isLoaded: () => true }));

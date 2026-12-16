@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text } from "@/components/ui/text";
 import { useRTL } from "@/contexts/RTLContext";
 import { useQuranChromeColors } from "@/hooks/useQuranChromeColors";
+import { sidePadding } from "@/utils/safeArea";
 import appStore from "@/stores/app";
 import { touchFloor } from "@/components/ui/pressable/touchPad";
 
@@ -33,7 +34,7 @@ export const ReminderTimeSheetBody = ({
   onClose,
 }: ReminderTimeSheetBodyProps) => {
   const { t } = useTranslation();
-  const { direction } = useRTL();
+  const { direction, isRTL } = useRTL();
   const chrome = useQuranChromeColors();
   const insets = useSafeAreaInsets();
   const [draft, setDraft] = useState(() => toDate(hour, minute));
@@ -55,8 +56,10 @@ export const ReminderTimeSheetBody = ({
 
   return (
     <Modal transparent visible animationType="slide" onRequestClose={onClose}>
-      {/* A native modal hosts its children outside RTLProvider's direction wrapper. */}
-      <Pressable style={[styles.scrim, touchFloor(), { direction }]} onPress={onClose}>
+      {/* A native modal hosts its children outside the root frame's direction and side padding. */}
+      <Pressable
+        style={[styles.scrim, sidePadding(insets, isRTL), touchFloor(), { direction }]}
+        onPress={onClose}>
         <Pressable
           onPress={(e) => e.stopPropagation()}
           style={[
