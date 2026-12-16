@@ -1,6 +1,10 @@
 import type { ComponentType } from "react";
 
-import { FajrAlarmStep, FridayAlarmStep } from "@/components/onboarding/flow/steps/AlarmStep";
+import {
+  AlarmsStep,
+  FajrAlarmStep,
+  FridayAlarmStep,
+} from "@/components/onboarding/flow/steps/AlarmStep";
 import { AppearanceStep } from "@/components/onboarding/flow/steps/AppearanceStep";
 import { CalculationStep, TimesStep } from "@/components/onboarding/flow/steps/CalculationStep";
 import { CompleteStep } from "@/components/onboarding/flow/steps/CompleteStep";
@@ -45,7 +49,7 @@ export const STEP_COMPONENT: Record<OnboardingStepId, ComponentType<StepProps>> 
   [S.CITY]: CityStep,
   [S.TIMES]: TimesStep,
   [S.ALERTS]: AlertsStep,
-  [S.ALARMS]: UnbuiltStep,
+  [S.ALARMS]: AlarmsStep,
   [S.WHATS_NEW]: WhatsNewStep,
   [S.READER]: UnbuiltStep,
 };

@@ -9,19 +9,26 @@ import {
 import type { ViewInstance } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useTranslation } from "react-i18next";
-import { Check } from "lucide-react-native";
+import { AlarmClock, Check } from "lucide-react-native";
 
 import { StepBody } from "@/components/onboarding/flow/StepBody";
 import { StepHeading } from "@/components/onboarding/flow/StepHeading";
 import type { StepProps } from "@/components/onboarding/flow/types";
 import { useBusyRequest } from "@/components/onboarding/flow/useBusyRequest";
+import { useStepPrimary } from "@/components/onboarding/flow/useStepPrimary";
 import { useLayoutFocus } from "@/hooks/useLayoutFocus";
 import { useViewFocus } from "@/hooks/useViewFocus";
 import { Box } from "@/components/ui/box";
 import { Button } from "@/components/ui/button";
 import { HStack } from "@/components/ui/hstack";
 import { Icon } from "@/components/ui/icon";
+import { ICON_TILE_TONE } from "@/components/ui/icon-tile";
+import { ListGroup } from "@/components/ui/list-group";
+import { LIST_ROW_STYLE, LIST_ROW_VARIANT } from "@/components/ui/list-row";
+import { SpokenStatus } from "@/components/ui/live-region";
+import { NoticeCard } from "@/components/ui/notice-card";
 import { SkyOccluder } from "@/components/ui/sky-background";
+import { SwitchGroup } from "@/components/ui/switch-group";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
 import { HIDDEN_FROM_READER } from "@/constants/Accessibility";
@@ -31,6 +38,7 @@ import {
   isNeededPermission,
   type AlarmPermissionId,
 } from "@/constants/Alarm";
+import { TIMES_PLACE } from "@/constants/Location";
 import { DURATION_MS } from "@/constants/Motion";
 import {
   ALARM_STEP_PHASE,
@@ -39,10 +47,15 @@ import {
   SETTINGS_OPEN_GRACE_MS,
   type AlarmStepPhase,
 } from "@/constants/Onboarding";
+import { useAlarmFiresAt } from "@/hooks/useAlarmFiresAt";
+import { useAlarmOn } from "@/hooks/useAlarmOn";
+import { useAlarmTypeSettings } from "@/hooks/useAlarmTypeSettings";
 import { useAppVisibility } from "@/hooks/useAppVisibility";
 import { useHaptic } from "@/hooks/useHaptic";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
+import { usePlace } from "@/hooks/usePlace";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { useTimesPlace } from "@/hooks/useTimesPlace";
 import { useAlarmSettingsStore } from "@/stores/alarmSettings";
 import type { AlarmType } from "@/types/alarm";
 import {
@@ -54,6 +67,7 @@ import {
 import { nextForeground } from "@/utils/appForeground";
 import { AppLogger } from "@/utils/appLogger";
 import { errorText } from "@/utils/errorText";
+import { isVerifiedPlace } from "@/utils/timesPlace";
 import { withTimeout } from "@/utils/withTimeout";
 
 const log = AppLogger.create("alarm");
@@ -76,11 +90,12 @@ const readNow = () =>
     () => log.w("Onboarding", `alarm permission read gave no answer in ${NATIVE_READ_TIMEOUT_MS}ms`)
   );
 
+/** Whether the stored switch is on now, read outside a render. */
+const isStoredOn = (type: AlarmType) => useAlarmSettingsStore.getState()[type].enabled;
+
 /** True when another alarm type is already on. */
-const anotherAlarmOn = (type: AlarmType) => {
-  const settings = useAlarmSettingsStore.getState();
-  return Object.values(ALARM_TYPE).some((other) => other !== type && settings[other].enabled);
-};
+const anotherAlarmOn = (type: AlarmType) =>
+  Object.values(ALARM_TYPE).some((other) => other !== type && isStoredOn(other));
 
 /** What a granted item does; a missing one is needed or only recommended. */
 const noteKey = (id: AlarmPermissionId, granted: boolean) => {
@@ -89,6 +104,44 @@ const noteKey = (id: AlarmPermissionId, granted: boolean) => {
     ? `onboarding.alarm.note.${id}.needed`
     : `onboarding.alarm.note.${id}.recommended`;
 };
+
+/** What the asking reports as it goes; `signal` aborts when the step leaves. */
+type Asking = {
+  signal: AbortSignal;
+  onAsk: (id: AlarmPermissionId) => void;
+  onRead: (items: AlarmPermission[]) => void;
+  onGrant: () => void;
+};
+
+/** Asks each missing item in order; the last read, or null once the step left. */
+const askInOrder = async (
+  start: AlarmPermission[],
+  missing: readonly AlarmPermissionId[],
+  { signal, onAsk, onRead, onGrant }: Asking
+): Promise<AlarmPermission[] | null> => {
+  let items = start;
+  for (const id of missing) {
+    const item = items.find((permission) => permission.id === id);
+    if (!item || item.granted) continue;
+    onAsk(id);
+    await requestAlarmPermission(item).catch((error: unknown) => warn(`${id} request`, error));
+    // A system screen answers on the way back; an in-app prompt has answered.
+    if (!item.canRequestInApp) await nextForeground(SETTINGS_OPEN_GRACE_MS, signal);
+    if (signal.aborted) return null;
+    const before = items;
+    items = (await readNow()) ?? items;
+    if (signal.aborted) return null;
+    onRead(items);
+    if (items.some((next) => next.granted && !isGranted(before, next.id))) onGrant();
+    // Without a needed item the alarm cannot ring; asking on is pointless.
+    if (isNeededPermission(id) && !isGranted(items, id)) break;
+  }
+  return items;
+};
+
+/** The first item an alarm cannot ring without that is not granted. */
+const missingNeededIn = (items: readonly AlarmPermission[]) =>
+  items.find(({ id, granted }) => !granted && isNeededPermission(id))?.id;
 
 /** How many of the device's items are granted, of how many. */
 const grantedCount = (items: readonly AlarmPermission[]) => ({
@@ -255,7 +308,7 @@ export const AlarmStep = ({
   /** Asks each missing item in order; it acts only while the step is shown. */
   const runSequence = async (signal: AbortSignal) => {
     // A failed read counts nothing new as granted: it keeps what is known.
-    let items = (await readNow()) ?? permissions;
+    const items = (await readNow()) ?? permissions;
     if (signal.aborted) return;
     // A device that can ring, with another alarm on, needs nothing asked again.
     if (canRing(items) && anotherAlarmOn(type)) {
@@ -265,23 +318,13 @@ export const AlarmStep = ({
     const missing = items.filter(({ granted }) => !granted).map(({ id }) => id);
     setPermissions(items);
     setPhase(ALARM_STEP_PHASE.SEQUENCE);
-    for (const id of missing) {
-      const item = items.find((permission) => permission.id === id);
-      if (!item || item.granted) continue;
-      setAsking(id);
-      await requestAlarmPermission(item).catch((error: unknown) => warn(`${id} request`, error));
-      // A system screen answers on the way back; an in-app prompt has answered.
-      if (!item.canRequestInApp) await nextForeground(SETTINGS_OPEN_GRACE_MS, signal);
-      if (signal.aborted) return;
-      const before = items;
-      items = (await readNow()) ?? items;
-      if (signal.aborted) return;
-      setPermissions(items);
-      if (items.some((next) => next.granted && !isGranted(before, next.id))) void haptic();
-      // Without a needed item the alarm cannot ring; asking on is pointless.
-      if (isNeededPermission(id) && !isGranted(items, id)) break;
-    }
-    settle(items);
+    const read = await askInOrder(items, missing, {
+      signal,
+      onAsk: setAsking,
+      onRead: setPermissions,
+      onGrant: () => void haptic(),
+    });
+    if (read) settle(read);
   };
 
   /** Reads the result again; a failed read writes no setting. */
@@ -319,9 +362,7 @@ export const AlarmStep = ({
     setPrimaryHidden(phase === ALARM_STEP_PHASE.ASK);
   });
 
-  const missingNeeded = permissions.find(
-    ({ id, granted }) => !granted && isNeededPermission(id)
-  )?.id;
+  const missingNeeded = missingNeededIn(permissions);
   const missingImproves = permissions.some(
     ({ id, granted }) => !granted && !isNeededPermission(id)
   );
@@ -452,3 +493,280 @@ export const FajrAlarmStep = (props: StepProps) => <AlarmStep {...props} type={A
 export const FridayAlarmStep = (props: StepProps) => (
   <AlarmStep {...props} type={ALARM_TYPE.FRIDAY} />
 );
+
+const FRAME = LIST_ROW_STYLE[LIST_ROW_VARIANT.GROUPED].frame;
+
+/** Why Finish left an alarm off. */
+type NotOn = {
+  type: AlarmType;
+  line: string;
+  /** The phone refused a permission; allowing it later clears the line. */
+  refused: boolean;
+};
+
+type AlarmRowProps = {
+  type: AlarmType;
+  value: boolean;
+  busy: boolean;
+  notOn: NotOn | undefined;
+  onToggle: (next: boolean) => void;
+};
+
+/** When an alarm rings: Fajr's next time, Friday's lead before the prayer. */
+const useRingSummary = (type: AlarmType) => {
+  const { t } = useTranslation();
+  const timing = useAlarmSettingsStore((state) => state[type].timing);
+  const next = useAlarmFiresAt(type, timing);
+  const place = useTimesPlace();
+  if (type === ALARM_TYPE.FRIDAY) {
+    const lead = t("onboarding.alarms.fridayTime", { count: timing.minutesBefore });
+    return { shown: lead, spoken: lead };
+  }
+  // The default place's Fajr is not this person's.
+  if (!next || place !== TIMES_PLACE.VERIFIED) return null;
+  return {
+    shown: t("onboarding.alarms.fajrTime", { time: next.time.shown }),
+    spoken: t("onboarding.alarms.fajrTime", { time: next.time.spoken }),
+  };
+};
+
+/** One alarm's switch, with what kept it off under it. */
+const AlarmRow = ({ type, value, busy, notOn, onToggle }: AlarmRowProps) => {
+  const { t } = useTranslation();
+  const rings = useRingSummary(type);
+  return (
+    <VStack>
+      <SwitchGroup
+        variant={LIST_ROW_VARIANT.GROUPED}
+        label={t(`onboarding.alarm.${type}.title`)}
+        summary={rings?.shown}
+        spokenSummary={rings?.spoken}
+        value={value}
+        busy={busy}
+        onValueChange={onToggle}
+      />
+      {notOn ? (
+        <Text
+          size="sm"
+          typography="body"
+          fontWeight="600"
+          color="$fg"
+          paddingHorizontal={FRAME.paddingHorizontal}
+          paddingBottom="$3">
+          {notOn.line}
+        </Text>
+      ) : null}
+    </VStack>
+  );
+};
+
+/** Both alarms on one page: the switches choose, and Finish asks and sets. */
+export const AlarmsStep = ({
+  onNext,
+  leaving,
+  setBusy,
+  setPrimary,
+  headingRef,
+  onHeadingLayout,
+  progress,
+}: StepProps) => {
+  const { t } = useTranslation();
+  const { becameActiveAt } = useAppVisibility();
+  const haptic = useHaptic(HAPTIC_FEEDBACK.LIGHT);
+  const { city } = usePlace();
+  const place = useTimesPlace();
+  const { setEnabled: setFajr } = useAlarmTypeSettings(ALARM_TYPE.FAJR);
+  const { setEnabled: setFriday } = useAlarmTypeSettings(ALARM_TYPE.FRIDAY);
+  const on: Record<AlarmType, boolean> = {
+    [ALARM_TYPE.FAJR]: useAlarmOn(ALARM_TYPE.FAJR),
+    [ALARM_TYPE.FRIDAY]: useAlarmOn(ALARM_TYPE.FRIDAY),
+  };
+  // Not stored before Finish: a stored "on" with no alarm set would not ring.
+  const [choices, setChoices] = useState<Partial<Record<AlarmType, boolean>>>({});
+  const [permissions, setPermissions] = useState<AlarmPermission[]>([]);
+  const [asking, setAsking] = useState<AlarmPermissionId | null>(null);
+  const [notOn, setNotOn] = useState<readonly NotOn[]>([]);
+  const { request, requesting } = useBusyRequest(setBusy);
+  // Aborts when the walk ends or the step goes: nothing more is asked or set.
+  const leave = useRef<AbortController | null>(null);
+  // A recommended item is asked once, however often Finish is pressed.
+  const asked = useRef(new Set<AlarmPermissionId>());
+
+  const setEnabled = (type: AlarmType, enabled: boolean) =>
+    type === ALARM_TYPE.FAJR ? setFajr(enabled) : setFriday(enabled);
+
+  /** Asks once for every alarm in `types`, sets each; the ones left off. */
+  const turnOn = async (types: readonly AlarmType[], signal: AbortSignal): Promise<NotOn[]> => {
+    const failed = t("onboarding.alarm.failed");
+    const allOff = (line: string, refused = false) =>
+      types.map((type) => ({ type, line, refused }));
+    // With no city the alarm has no times to follow, whatever the phone allows.
+    if (!(await isVerifiedPlace())) return allOff(t("alarm.settings.cityNeeded.title"));
+    const start = await readNow();
+    if (signal.aborted) return [];
+    if (!start) return allOff(failed);
+    setPermissions(start);
+    const settled = canRing(start) && types.some(anotherAlarmOn);
+    const missing = settled
+      ? []
+      : start
+          .filter(
+            ({ id, granted }) => !granted && (isNeededPermission(id) || !asked.current.has(id))
+          )
+          .map(({ id }) => id);
+    const items = await askInOrder(start, missing, {
+      signal,
+      onAsk: (id) => {
+        asked.current.add(id);
+        setAsking(id);
+      },
+      onRead: setPermissions,
+      onGrant: () => void haptic(),
+    });
+    if (!items) return [];
+    const needed = missingNeededIn(items);
+    if (needed) {
+      const item = t(ALARM_PERMISSION_TITLE_KEY[needed]);
+      return allOff(t("onboarding.alarm.notOn", { item }), true);
+    }
+    if (!canRing(items)) return allOff(failed);
+    for (const type of types) {
+      if (signal.aborted) return [];
+      await setEnabled(type, true);
+    }
+    // A refused schedule has turned the stored switch back off.
+    return allOff(failed).filter(({ type }) => !isStoredOn(type));
+  };
+
+  const finish = () => {
+    const signal = leave.current?.signal;
+    if (!signal || signal.aborted) return;
+    const changed = Object.values(ALARM_TYPE).filter(
+      (type) => (choices[type] ?? on[type]) !== on[type]
+    );
+    if (changed.length === 0) {
+      onNext();
+      return;
+    }
+    const toTurnOn = changed.filter((type) => choices[type]);
+    const toTurnOff = changed.filter((type) => !choices[type]);
+    request(async () => {
+      for (const type of toTurnOff) {
+        if (signal.aborted) return;
+        await setEnabled(type, false);
+      }
+      const left = toTurnOn.length > 0 ? await turnOn(toTurnOn, signal) : [];
+      if (signal.aborted) return;
+      setAsking(null);
+      // Each switch shows its alarm again: a refused one is back off.
+      setChoices({});
+      // An alarm this press did not touch keeps its line.
+      setNotOn((prev) => [...prev.filter(({ type }) => !changed.includes(type)), ...left]);
+      // An alarm that could not be cancelled still rings: its switch is back on.
+      if (left.length === 0 && !toTurnOff.some(isStoredOn)) onNext();
+    });
+  };
+
+  useStepPrimary(setPrimary, {
+    label: t("onboarding.alarms.finish"),
+    onPress: finish,
+    busy: requesting,
+  });
+
+  const choose = (type: AlarmType, next: boolean) => {
+    setChoices((prev) => ({ ...prev, [type]: next }));
+    setNotOn((prev) => prev.filter((each) => each.type !== type));
+  };
+
+  useEffect(() => {
+    if (leaving) return;
+    const controller = new AbortController();
+    leave.current = controller;
+    return () => controller.abort();
+  }, [leaving]);
+  // On arrival, and at each return from the phone's settings. While Finish
+  // runs, its own reads say what the phone allows.
+  useEffect(() => {
+    if (requesting) return;
+    const controller = new AbortController();
+    void readNow().then((items) => {
+      if (controller.signal.aborted || !items) return;
+      setPermissions(items);
+      // A line about what the phone now allows goes; the switch stays theirs.
+      if (canRing(items)) setNotOn((prev) => prev.filter(({ refused }) => !refused));
+    });
+    return () => controller.abort();
+  }, [becameActiveAt, requesting]);
+
+  const anyNotOn = !asking && notOn.length > 0;
+  const willAsk = !asking && !anyNotOn && permissions.length > 0 && !canRing(permissions);
+  const cityLine = city ? t("onboarding.alarms.body", { city }) : undefined;
+  const body = place === TIMES_PLACE.DEFAULT ? t("alarm.settings.cityNeeded.body") : cityLine;
+  const later = t("onboarding.alarms.later");
+  const said =
+    notOn.length > 0
+      ? [
+          ...notOn.map(({ type, line }) =>
+            t("a11y.join", { first: t(`onboarding.alarm.${type}.title`), second: line })
+          ),
+          later,
+        ].reduce((first, second) => t("a11y.sentences", { first, second }))
+      : null;
+
+  return (
+    <StepBody>
+      <StepHeading
+        headingRef={headingRef}
+        onHeadingLayout={onHeadingLayout}
+        progress={progress}
+        title={t("onboarding.alarms.title")}
+        body={body}
+      />
+      <SkyOccluder>
+        <ListGroup>
+          {Object.values(ALARM_TYPE).map((type) => (
+            <AlarmRow
+              key={type}
+              type={type}
+              value={choices[type] ?? on[type]}
+              busy={requesting}
+              notOn={notOn.find((each) => each.type === type)}
+              onToggle={(next) => choose(type, next)}
+            />
+          ))}
+        </ListGroup>
+      </SkyOccluder>
+      {/* Reader focus stays on Finish, so the result is said, not moved to. */}
+      <SpokenStatus message={said} queue />
+      {asking ? (
+        <SkyOccluder>
+          <VStack gap="$1.5">
+            <Text size="lg" typography="title" fontWeight="600" color="$fg">
+              {t("onboarding.alarm.sequence")}
+            </Text>
+            {permissions.map((item) => (
+              <PermissionRow key={item.id} item={item} asking={item.id === asking} failed={false} />
+            ))}
+          </VStack>
+        </SkyOccluder>
+      ) : null}
+      {anyNotOn ? (
+        <SkyOccluder>
+          <Text size="sm" typography="body" color="$mutedSky">
+            {later}
+          </Text>
+        </SkyOccluder>
+      ) : null}
+      {willAsk ? (
+        <SkyOccluder>
+          <NoticeCard
+            icon={AlarmClock}
+            tone={ICON_TILE_TONE.ACCENT}
+            title={t("onboarding.alarms.ask")}
+            lines={[]}
+          />
+        </SkyOccluder>
+      ) : null}
+    </StepBody>
+  );
+};
