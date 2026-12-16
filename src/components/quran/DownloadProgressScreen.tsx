@@ -26,7 +26,6 @@ import {
 } from "lucide-react-native";
 
 import { Text } from "@/components/ui/text";
-import ReportThisButton from "@/components/ReportThisButton";
 import { formatNumberToLocale } from "@/utils/number";
 import { useQuranStore } from "@/stores/quran";
 import { useHaptic } from "@/hooks/useHaptic";
@@ -380,10 +379,6 @@ const DownloadProgressScreen = ({
           </Pressable>
           {/* A failed download must not be a dead end — same escape as paused/in-flight. */}
           <CancelControl onCancel={onCancel} color={chrome.subtleText} label={t("common.cancel")} />
-          <ReportThisButton
-            domains={["quran-download", "quran-content-db", "quran-manifest"]}
-            category="Quran download"
-          />
         </YStack>
       ) : isPaused ? (
         <XStack alignItems="center" gap="$4">

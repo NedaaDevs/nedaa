@@ -70,7 +70,12 @@ describe("sheet top inset rule", () => {
 // The keyboard lifts a sheet no higher than its top inset.
 describe("sheet top inset", () => {
   it("finds the app's sheets", () => {
-    expect(SHEETS.length).toBeGreaterThan(2);
+    expect(SHEETS.map(([path]) => path)).toEqual(
+      expect.arrayContaining([
+        "src/components/CrashReportPrompt.tsx",
+        "src/components/ui/actionsheet/index.tsx",
+      ])
+    );
   });
 
   it.each(SHEETS)("%s takes each sheet's top inset from the hook", (_path, modals) => {

@@ -227,6 +227,61 @@ describe("CrashReportPrompt", () => {
     expect(screen.queryByText(t("feedback.contactLabel"))).toBeNull();
   });
 
+  describe("the log preview", () => {
+    const PREVIEWED: OutgoingAttachment = { ...LOG, body: "previewed log" };
+
+    it("shows the log in the sheet's own scroll, with no scroll of its own", async () => {
+      jest.mocked(buildLogAttachment).mockResolvedValueOnce(PREVIEWED);
+      await renderWithTheme(<CrashReportPrompt />);
+
+      await pressButton("report.seeContents");
+      await pressButton("feedback.logs.preview");
+
+      const text = await screen.findByText("previewed log");
+      const scroller = sheetScrollerOf(text);
+      let host = text.parent;
+      while (host && host !== scroller) {
+        expect(host.type).not.toBe("RCTScrollView");
+        host = host.parent;
+      }
+      expect(scroller).not.toBeNull();
+      expect(screen.getByRole("button", { name: t("feedback.logs.hidePreview") })).toBeExpanded();
+    });
+
+    it("stays closed when the log cannot be built, and a second tap tries again", async () => {
+      jest
+        .mocked(buildLogAttachment)
+        .mockRejectedValueOnce(new Error())
+        .mockResolvedValueOnce(PREVIEWED);
+      await renderWithTheme(<CrashReportPrompt />);
+
+      await pressButton("report.seeContents");
+      await pressButton("feedback.logs.preview");
+      expect(screen.getByRole("button", { name: t("feedback.logs.preview") })).toBeCollapsed();
+
+      await pressButton("feedback.logs.preview");
+
+      expect(await screen.findByText("previewed log")).toBeOnTheScreen();
+      expect(buildLogAttachment).toHaveBeenCalledTimes(2);
+    });
+
+    it("sends the log the person previewed, built once", async () => {
+      jest.mocked(buildLogAttachment).mockResolvedValueOnce(PREVIEWED);
+      jest.mocked(submitFeedback).mockResolvedValue(RECEIPT);
+      await renderWithTheme(<CrashReportPrompt />);
+
+      await pressButton("report.seeContents");
+      await pressButton("feedback.logs.preview");
+      await screen.findByText("previewed log");
+      await pressButton("crashPrompt.send");
+
+      expect(submitFeedback).toHaveBeenCalledWith(
+        expect.objectContaining({ attachments: [PREVIEWED] })
+      );
+      expect(buildLogAttachment).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it("sends the note the person adds", async () => {
     jest.mocked(submitFeedback).mockResolvedValue(RECEIPT);
     await renderWithTheme(<CrashReportPrompt />);

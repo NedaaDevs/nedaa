@@ -44,7 +44,6 @@ jest.mock("@/services/audio/previewPlayer", () => ({
   stopPreview: jest.fn(),
 }));
 jest.mock("@/components/athkar/AudioOnboarding", () => ({ __esModule: true, default: () => null }));
-jest.mock("@/components/ReportProblemModal", () => ({ __esModule: true, default: () => null }));
 
 const t = i18n.t.bind(i18n);
 const NAME = RECITER.name.en;

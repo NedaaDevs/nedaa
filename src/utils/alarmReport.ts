@@ -5,6 +5,7 @@ import * as Device from "expo-device";
 import { File, Paths } from "expo-file-system";
 import { Platform, Share } from "react-native";
 
+import { PlatformType } from "@/enums/app";
 import { AppLogger } from "@/utils/appLogger";
 import { writeFileSync } from "@/utils/writeFileSync";
 
@@ -63,6 +64,11 @@ export async function getAlarmDiagnosticReport(category?: IssueCategory): Promis
     const authStatus = await ExpoAlarm.getAuthorizationStatus();
     sections.push("--- Permissions ---");
     sections.push(`Authorization: ${authStatus}`);
+    if (Platform.OS === PlatformType.IOS) {
+      // AlarmKit alarms are silent while Live Activities are off.
+      const liveActivities = await ExpoAlarm.areLiveActivitiesEnabled();
+      sections.push(`Live Activities: ${liveActivities ? "on" : "off"}`);
+    }
     if (Platform.OS === "android") {
       sections.push(`Battery Exempt: ${ExpoAlarm.isBatteryOptimizationExempt()}`);
       sections.push(`Full Screen: ${ExpoAlarm.canUseFullScreenIntent()}`);
@@ -143,40 +149,6 @@ export async function getAlarmDiagnosticReport(category?: IssueCategory): Promis
   sections.push("");
 
   return sections.join("\n");
-}
-
-export async function getAlarmSummary(category: IssueCategory): Promise<string> {
-  const appVersion = Application.nativeApplicationVersion ?? "unknown";
-  const buildNumber = Application.nativeBuildVersion ?? "unknown";
-  const deviceModel = Device.modelName ?? "unknown";
-  const osVersion = Device.osVersion ?? "unknown";
-
-  const lines: string[] = [
-    `Nedaa Alarm Report`,
-    `Issue: ${category}`,
-    `App: ${appVersion} (${buildNumber})`,
-    `Device: ${deviceModel}, ${Platform.OS} ${osVersion}`,
-  ];
-
-  try {
-    const authStatus = await ExpoAlarm.getAuthorizationStatus();
-    lines.push(`Auth: ${authStatus}`);
-  } catch {
-    // skip
-  }
-
-  try {
-    const alarmIds = await ExpoAlarm.getScheduledAlarmIds();
-    lines.push(`Alarms: ${alarmIds.length}`);
-    const nextAlarmTime = ExpoAlarm.getNextAlarmTime();
-    if (nextAlarmTime) {
-      lines.push(`Next: ${new Date(nextAlarmTime).toLocaleString()}`);
-    }
-  } catch {
-    // skip
-  }
-
-  return lines.join("\n");
 }
 
 export async function copyAlarmReport(category?: IssueCategory): Promise<boolean> {

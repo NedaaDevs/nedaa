@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { FileText, PenLine, Smartphone } from "lucide-react-native";
+import { AlarmClock, FileText, Headphones, PenLine, Smartphone } from "lucide-react-native";
 
 import { ListGroup } from "@/components/ui/list-group";
 import { LIST_ROW_VARIANT, ListRow } from "@/components/ui/list-row";
@@ -13,14 +13,25 @@ type Props = {
   log: boolean;
   /** A row for the person's own note. */
   note?: boolean;
-  /** Rows for what an area adds, after the app and phone details. */
-  children?: ReactNode;
+  /** The alarm details go with the report. */
+  alarm?: boolean;
+  /** The Athkar reciter and playback mode go with the report. */
+  athkar?: boolean;
   /** Reader focus for the list's title, sent once it is laid out. */
   titleFocus?: LayoutFocus;
+  /** Shown under the list, such as a preview of the log. */
+  footer?: ReactNode;
 };
 
 /** What a report carries, row by row; the app and phone details always go. */
-export const ReportContents = ({ log, note = false, children, titleFocus }: Props) => {
+export const ReportContents = ({
+  log,
+  note = false,
+  alarm = false,
+  athkar = false,
+  titleFocus,
+  footer,
+}: Props) => {
   const { t } = useTranslation();
   return (
     <Section title={t("report.contents.title")} kind={SECTION_KIND.LABEL} titleFocus={titleFocus}>
@@ -43,7 +54,26 @@ export const ReportContents = ({ log, note = false, children, titleFocus }: Prop
           title={t("report.contents.device")}
           status={t("report.contents.deviceBody")}
         />
-        {children}
+        {alarm ? (
+          <ListRow
+            key="alarm"
+            item
+            variant={LIST_ROW_VARIANT.GROUPED}
+            icon={AlarmClock}
+            title={t("report.contents.alarm")}
+            status={t("report.contents.alarmBody")}
+          />
+        ) : null}
+        {athkar ? (
+          <ListRow
+            key="athkar"
+            item
+            variant={LIST_ROW_VARIANT.GROUPED}
+            icon={Headphones}
+            title={t("report.contents.athkar")}
+            status={t("report.contents.athkarBody")}
+          />
+        ) : null}
         {note ? (
           <ListRow
             key="note"
@@ -54,6 +84,7 @@ export const ReportContents = ({ log, note = false, children, titleFocus }: Prop
           />
         ) : null}
       </ListGroup>
+      {footer}
     </Section>
   );
 };

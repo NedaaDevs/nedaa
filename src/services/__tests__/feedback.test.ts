@@ -1,6 +1,7 @@
 const mockCreate = jest.fn();
 const mockUpload = jest.fn();
 const mockSubmit = jest.fn();
+const mockShareText = jest.fn();
 
 // Lazy wrappers so the bindings resolve at call-time (feedback.ts imports these at module load,
 // before the mock fns above are assigned via import hoisting).
@@ -20,7 +21,10 @@ jest.mock("react-native", () => ({ Platform: { OS: "ios", Version: "17.0" } }));
 jest.mock("@/localization/i18n", () => ({ language: "en" }));
 jest.mock("@/utils/appLogger", () => ({
   getInstallSource: () => "App Store",
-  AppLogger: { buildReport: async () => "LOG BUNDLE TEXT" },
+  AppLogger: {
+    buildReport: async () => "LOG BUNDLE TEXT",
+    shareText: (...a: unknown[]) => mockShareText(...a),
+  },
 }));
 
 // eslint-disable-next-line import/first -- imports must follow jest.mock hoisting
@@ -29,6 +33,7 @@ import {
   buildAppMeta,
   buildLogAttachment,
   generateClientKey,
+  shareLogAttachment,
 } from "@/services/feedback";
 // eslint-disable-next-line import/first -- imports must follow jest.mock hoisting
 import { Attachment, Report } from "@/types/feedback";
@@ -136,6 +141,16 @@ describe("helpers", () => {
     expect(a.mime).toBe("text/plain");
     expect(a.body).toBe("LOG BUNDLE TEXT");
     expect(a.bytes).toBe(15);
+  });
+
+  it("buildLogAttachment puts the area's section before the bundle", async () => {
+    const a = await buildLogAttachment({ preface: "AREA SECTION" });
+    expect(a.body).toBe("AREA SECTION\n\nLOG BUNDLE TEXT");
+  });
+
+  it("shareLogAttachment names the file once, with no repeated prefix", async () => {
+    await shareLogAttachment({ kind: Attachment.LOGS, mime: "text/plain", bytes: 3, body: "log" });
+    expect(mockShareText).toHaveBeenCalledWith("log", "report");
   });
 
   it("generateClientKey produces a v4 UUID", () => {

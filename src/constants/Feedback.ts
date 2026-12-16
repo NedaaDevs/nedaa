@@ -12,3 +12,17 @@ export const CRASH_REPORT_STATUS_ID = {
   FAILED: "crash-report-status-failed",
   OFFLINE: "crash-report-status-offline",
 } as const;
+
+/** The parts of the app a report can be about. */
+export const FEEDBACK_AREA = {
+  ALARMS: "alarms",
+  PRAYER_TIMES: "prayer-times",
+  QIBLA: "qibla",
+  ATHKAR: "athkar",
+  QURAN: "quran",
+  WIDGETS: "widgets",
+  UMRAH: "umrah",
+  OTHER: "other",
+} as const;
+
+export type FeedbackArea = (typeof FEEDBACK_AREA)[keyof typeof FEEDBACK_AREA];
