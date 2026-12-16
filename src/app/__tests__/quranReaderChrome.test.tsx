@@ -28,7 +28,9 @@ import { useQuranReaderStore } from "@/stores/quranReader";
 import { QuranDownload } from "@/services/quran-download";
 import { androidBack } from "@/test-helpers/backHandler";
 import { holdHydration } from "@/test-helpers/hydration";
+import { fixtureAtlas } from "@/test-helpers/engineAtlasMock";
 import { renderWithTheme } from "@/test-helpers/theme";
+import { engineOpensAt, pageIndexFromAtlas } from "@/utils/mushafAddress";
 import { TAP_SETTLE_MS } from "@/utils/readerGestures";
 
 // Whether this phone runs the engine; a 32-bit x86 Android one does not.
@@ -631,6 +633,7 @@ describe("the dark page offer", () => {
 // The new reader deleted Classic's edition, then Classic turned on.
 describe("Classic after its edition was deleted in the new reader", () => {
   const place = { page: 120, stored: 121, version: MushafVersion.V1 };
+  const onV2 = { ...place, version: MushafVersion.V2 };
   const deletedV1 = (left: MushafVersion[]) => {
     useQuranStore.setState({
       onboardingComplete: true,
@@ -651,7 +654,7 @@ describe("Classic after its edition was deleted in the new reader", () => {
     const { currentPage, enginePlace } = useQuranStore.getState();
     return { currentPage, enginePlace };
   };
-  afterEach(() => useQuranStore.setState({ enginePlace: null }));
+  afterEach(() => act(async () => useQuranStore.setState({ enginePlace: null })));
 
   // V2 chosen, V1 read from the Library, then V1 deleted in the new reader.
   it("leaves a deleted edition in hand while the chosen one is on the phone", async () => {
@@ -664,7 +667,7 @@ describe("Classic after its edition was deleted in the new reader", () => {
       classicEditionGone: false,
     });
     expect(mockClassicProps?.currentPage).toBe(121);
-    expect(kept()).toEqual({ currentPage: 121, enginePlace: place });
+    expect(kept()).toEqual({ currentPage: 121, enginePlace: onV2 });
   });
 
   it("reads an edition still on the phone, at the same place", async () => {
@@ -674,8 +677,29 @@ describe("Classic after its edition was deleted in the new reader", () => {
 
     expect(useQuranStore.getState().currentVersion).toBe(MushafVersion.V2);
     expect(mockClassicProps?.currentPage).toBe(121);
-    expect(kept()).toEqual({ currentPage: 121, enginePlace: place });
+    expect(kept()).toEqual({ currentPage: 121, enginePlace: onV2 });
     expect(useBookmarkStore.getState().bookmarks).toBe(bookmarks);
+  });
+
+  it("goes back to the engine's own page when Classic turned none", async () => {
+    deletedV1([MushafVersion.V4]);
+    const index = pageIndexFromAtlas(fixtureAtlas);
+    const engineOpens = () => {
+      const { currentPage, currentVersion, enginePlace } = useQuranStore.getState();
+      return engineOpensAt(index, currentPage, currentVersion, enginePlace);
+    };
+    useQuranReaderStore.setState({ engineEnabled: true });
+    await renderWithTheme(<QuranScreen />);
+    expect(screen.getByTestId("engine-page")).toBeOnTheScreen();
+    expect(engineOpens()).toBe(120);
+
+    await act(async () => useQuranReaderStore.setState({ engineEnabled: false }));
+    expect(todayPage()).toBeOnTheScreen();
+    expect(useQuranStore.getState().currentVersion).toBe(MushafVersion.V4);
+
+    await act(async () => useQuranReaderStore.setState({ engineEnabled: true }));
+    expect(screen.getByTestId("engine-page")).toBeOnTheScreen();
+    expect(engineOpens()).toBe(120);
   });
 
   // Text pages chosen at the start, then Mushaf in Classic: nothing deleted.

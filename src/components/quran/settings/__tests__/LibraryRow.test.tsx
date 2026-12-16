@@ -93,4 +93,32 @@ describe("LibraryRow", () => {
     await userEvent.press(screen.getByRole("button", { name: t("common.delete") }));
     expect(QuranDownload.deleteDark).toHaveBeenCalledWith(MushafVersion.V4);
   });
+
+  // Classic keeps the row and offers the download again: focus stays.
+  it.each([
+    ["the images-only list", true, 1],
+    ["the Classic reader", false, 0],
+  ])(
+    "moves focus after a dark delete only where the row goes: %s",
+    async (_name, imagesOnly, calls) => {
+      const onDeleted = jest.fn();
+      const state = { ...COMPLETE, dark: COMPLETE };
+      await renderWithTheme(
+        <LibraryRow
+          version={MushafVersion.V4}
+          state={state}
+          onClose={jest.fn()}
+          onDeleted={onDeleted}
+          imagesOnly={imagesOnly}
+        />
+      );
+      const name = t("quran.settings.darkMode");
+      await userEvent.press(
+        screen.getByRole("button", { name: t("quran.settings.deleteVersion", { name }) })
+      );
+      expect(onDeleted).not.toHaveBeenCalled();
+      await userEvent.press(screen.getByRole("button", { name: t("common.delete") }));
+      expect(onDeleted).toHaveBeenCalledTimes(calls);
+    }
+  );
 });

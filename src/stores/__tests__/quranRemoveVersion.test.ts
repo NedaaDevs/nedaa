@@ -97,10 +97,23 @@ describe("settling Classic's edition", () => {
     expect(saved()).toEqual({
       currentVersion: MushafVersion.V2,
       currentPage: 121,
-      enginePlace: place,
+      enginePlace: { ...place, version: MushafVersion.V2 },
       onboardingComplete: true,
     });
     expect(gone()).toBe(false);
+  });
+
+  // Written for another page or edition, it did not hold before either.
+  it.each([
+    ["another page", { ...place, stored: 130 }],
+    ["another edition", { ...place, version: MushafVersion.V4 }],
+    ["no turn", null],
+  ])("leaves a place from %s as it is", (_, stale) => {
+    readingV1With([MushafVersion.V1, MushafVersion.V2]);
+    useQuranStore.setState({ enginePlace: stale });
+    useQuranStore.getState().removeVersion(MushafVersion.V1, { keepsPlace: true });
+    useQuranStore.getState().settleClassicEdition();
+    expect(saved()).toMatchObject({ currentVersion: MushafVersion.V2, enginePlace: stale });
   });
 
   it("opens Classic's picker when no edition is left, keeping the place", () => {

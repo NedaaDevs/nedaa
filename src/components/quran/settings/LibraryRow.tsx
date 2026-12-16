@@ -4,6 +4,7 @@ import { getTokenValue, View, XStack, YStack } from "tamagui";
 import { useTranslation } from "react-i18next";
 import { Check, Loader, Moon, Trash2 } from "lucide-react-native";
 
+import { ICON_SIZES } from "@/components/ui/icon/sizing";
 import { Text } from "@/components/ui/text";
 import { MushafVersion, DownloadStatus } from "@/enums/quran";
 import { isColoredVersion } from "@/constants/Quran";
@@ -61,22 +62,22 @@ const LibraryRow = ({
       paddingVertical="$2.5"
       paddingStart="$3"
       paddingEnd={binEnd()}
-      borderRadius={12}
+      borderRadius="$control"
       backgroundColor={isActive ? chrome.cardBackground : "transparent"}>
       <XStack alignItems="center" gap="$2" flex={1}>
-        {isActive && isComplete && <Check size={18} color={chrome.accent} />}
-        <Text fontSize={15} fontWeight={isActive ? "700" : "500"}>
+        {isActive && isComplete && <Check size={ICON_SIZES.md} color={chrome.accent} />}
+        <Text fontSize="$3.75" fontWeight={isActive ? "700" : "500"}>
           {name}
         </Text>
-        {isDownloading && <Loader size={14} color={chrome.subtleText} />}
+        {isDownloading && <Loader size={ICON_SIZES.xs} color={chrome.subtleText} />}
       </XStack>
 
       {isDownloading ? (
-        <Text fontSize={13} color={chrome.subtleText} fontWeight="600">
+        <Text fontSize="$2.75" color={chrome.subtleText} fontWeight="600">
           {percent}%
         </Text>
       ) : isError ? (
-        <Text fontSize={13} color={chrome.accentWarning} fontWeight="600">
+        <Text fontSize="$2.75" color={chrome.accentWarning} fontWeight="600">
           {t("quran.download.retry")}
         </Text>
       ) : isComplete && !confirming && !deleting ? (
@@ -115,7 +116,7 @@ const LibraryRow = ({
 
       {confirming && (
         <XStack alignItems="center" gap="$2" paddingHorizontal="$3" paddingBottom="$2">
-          <Text fontSize={13} color={chrome.subtleText} flex={1}>
+          <Text fontSize="$2.75" color={chrome.subtleText} flex={1}>
             {t("quran.settings.deleteMessage", { name })}
           </Text>
           <Pressable
@@ -123,7 +124,7 @@ const LibraryRow = ({
             accessibilityRole="button"
             accessibilityLabel={t("common.cancel")}
             style={{ ...touchFloor(), alignItems: "center", justifyContent: "center" }}>
-            <Text fontSize={13} fontWeight="600" color={chrome.subtleText}>
+            <Text fontSize="$2.75" fontWeight="600" color={chrome.subtleText}>
               {t("common.cancel")}
             </Text>
           </Pressable>
@@ -139,7 +140,7 @@ const LibraryRow = ({
             accessibilityRole="button"
             accessibilityLabel={t("common.delete")}
             style={{ ...touchFloor(), alignItems: "center", justifyContent: "center" }}>
-            <Text fontSize={13} fontWeight="700" color={chrome.accentWarning}>
+            <Text fontSize="$2.75" fontWeight="700" color={chrome.accentWarning}>
               {t("common.delete")}
             </Text>
           </Pressable>
@@ -149,7 +150,7 @@ const LibraryRow = ({
       {isDownloading && (
         <View
           height={3}
-          marginHorizontal={12}
+          marginHorizontal="$3"
           backgroundColor={chrome.progressTrack}
           borderRadius={2}
           overflow="hidden">
@@ -158,7 +159,13 @@ const LibraryRow = ({
       )}
 
       {isColoredVersion(version) && (isComplete || state.dark) && (
-        <DarkSubRow version={version} state={state} chrome={chrome} offersDownload={!imagesOnly} />
+        <DarkSubRow
+          version={version}
+          state={state}
+          chrome={chrome}
+          offersDownload={!imagesOnly}
+          onDeleted={onDeleted}
+        />
       )}
     </YStack>
   );
@@ -169,11 +176,13 @@ const DarkSubRow = ({
   state,
   chrome,
   offersDownload,
+  onDeleted,
 }: {
   version: MushafVersion;
   state: VersionDownloadState;
   chrome: QuranChromeColors;
   offersDownload: boolean;
+  onDeleted?: () => void;
 }) => {
   const { t } = useTranslation();
   const [confirming, setConfirming] = useState(false);
@@ -193,7 +202,7 @@ const DarkSubRow = ({
       style={{ ...touchFloor(), alignItems: "center", justifyContent: "center" }}
       accessibilityRole="button"
       accessibilityLabel={t("common.cancel")}>
-      <Text fontSize={12} color={chrome.subtleText} fontWeight="600">
+      <Text fontSize="$2" color={chrome.subtleText} fontWeight="600">
         {t("common.cancel")}
       </Text>
     </Pressable>
@@ -203,11 +212,13 @@ const DarkSubRow = ({
       onPress={() => {
         QuranDownload.deleteDark(version);
         setConfirming(false);
+        // Without a download to offer, this row goes with its pages.
+        if (!offersDownload) onDeleted?.();
       }}
       style={{ ...touchFloor(), alignItems: "center", justifyContent: "center" }}
       accessibilityRole="button"
       accessibilityLabel={t("common.delete")}>
-      <Text fontSize={12} color={chrome.accentWarning} fontWeight="700">
+      <Text fontSize="$2" color={chrome.accentWarning} fontWeight="700">
         {t("common.delete")}
       </Text>
     </Pressable>
@@ -221,14 +232,14 @@ const DarkSubRow = ({
       paddingEnd={binColumn ? binEnd() : "$5"}
       minHeight="$target">
       <XStack alignItems="center" gap="$2">
-        <Moon size={14} color={chrome.subtleText} />
-        <Text fontSize={13} color={chrome.subtleText}>
+        <Moon size={ICON_SIZES.xs} color={chrome.subtleText} />
+        <Text fontSize="$2.75" color={chrome.subtleText}>
           {t("quran.settings.darkMode")}
         </Text>
       </XStack>
 
       {isDownloading ? (
-        <Text fontSize={12} color={chrome.subtleText} fontWeight="600">
+        <Text fontSize="$2" color={chrome.subtleText} fontWeight="600">
           {percent}%
         </Text>
       ) : asksBelow ? null : isComplete ? (
@@ -260,7 +271,7 @@ const DarkSubRow = ({
           style={{ ...touchFloor(), alignItems: "center", justifyContent: "center" }}
           accessibilityRole="button"
           accessibilityLabel={t("quran.onboarding.download")}>
-          <Text fontSize={12} color={chrome.accent} fontWeight="700">
+          <Text fontSize="$2" color={chrome.accent} fontWeight="700">
             {t("quran.onboarding.download")}
           </Text>
         </Pressable>
@@ -273,7 +284,7 @@ const DarkSubRow = ({
     <YStack>
       {row}
       <XStack alignItems="center" gap="$2" paddingStart="$5" paddingEnd="$3" paddingBottom="$2">
-        <Text fontSize={13} color={chrome.subtleText} flex={1}>
+        <Text fontSize="$2.75" color={chrome.subtleText} flex={1}>
           {t("quran.settings.deleteMessage", { name: darkName })}
         </Text>
         {cancel}
