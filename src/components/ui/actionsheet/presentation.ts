@@ -31,12 +31,16 @@ export const dialogInset = (width: number) => {
 export const sideMargins = (left: number, right: number, isRTL: boolean) =>
   isRTL ? { marginStart: right, marginEnd: left } : { marginStart: left, marginEnd: right };
 
+type SideInsets = { left: number; right: number };
+
+/** A bottom sheet's side margins: at most a dialog wide, centred between the insets. */
+export const sheetMargins = (width: number, { left, right }: SideInsets, isRTL: boolean) => {
+  const each = Math.max(0, (width - left - right - EXPANDED_WIDTH.DIALOG) / 2);
+  return sideMargins(left + each, right + each, isRTL);
+};
+
 /** A dialog's side margins: centred in the room the side insets leave. */
-export const dialogMargins = (
-  width: number,
-  { left, right }: { left: number; right: number },
-  isRTL: boolean
-) => {
+export const dialogMargins = (width: number, { left, right }: SideInsets, isRTL: boolean) => {
   const each = dialogInset(width - left - right);
   return sideMargins(left + each, right + each, isRTL);
 };

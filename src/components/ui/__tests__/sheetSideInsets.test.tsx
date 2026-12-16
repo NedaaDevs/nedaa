@@ -3,14 +3,16 @@ import type { EdgeInsets } from "react-native-safe-area-context";
 
 import ReaderBottomSheet from "@/components/quran/sheets/ReaderBottomSheet";
 import { Actionsheet, ActionsheetContent } from "@/components/ui/actionsheet";
-import { dialogInset } from "@/components/ui/actionsheet/presentation";
+import { dialogInset, sheetMargins } from "@/components/ui/actionsheet/presentation";
+import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
 import { AppDirection } from "@/enums/app";
 import { QuranTheme } from "@/enums/quran";
 import { ReaderSheetSize } from "@/enums/quranReader";
 import { modalProps } from "@/test-helpers/bottomSheetMock";
 import { PHONE_APP_PAIRS, drawnSides, onPhone } from "@/test-helpers/nativeSurface";
 import { renderWithTheme } from "@/test-helpers/theme";
-import { PHONE, WINDOWS, setWindow } from "@/test-helpers/window";
+import { PHONE, WINDOWS, WINDOW_ROWS, setWindow } from "@/test-helpers/window";
+import { layOutSpans } from "@/test-helpers/yogaPlacement";
 
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
@@ -116,4 +118,51 @@ describe.each(PHONE_APP_PAIRS)("on a $phone phone in a $app app", ({ phone, app 
       expect(drawnMargins(phone, app)).toEqual({ marginLeft: 0, marginRight: 0 });
     });
   });
+});
+
+const SHEET_INSETS = [
+  { side: "no", insets: NONE },
+  { side: "a right", insets: { ...NONE, right: 80 } },
+  { side: "a left", insets: { ...NONE, left: 80 } },
+];
+
+/** Where a sheet with `style` lands on a window `width` wide, in an app in `app`. */
+const placed = async (style: ViewStyle, width: number, app: AppDirection) => {
+  const [, sheet] = await layOutSpans({ style: { width }, children: [{ style }] }, app);
+  return sheet;
+};
+
+/** At most the dialog cap, centred in the room the side insets leave. */
+const capped = (width: number, { left, right }: EdgeInsets) => {
+  const room = width - left - right;
+  const span = Math.min(room, EXPANDED_WIDTH.DIALOG);
+  return { left: Math.round(left + (room - span) / 2), width: span };
+};
+
+describe.each(PHONE_APP_PAIRS)("a bottom sheet, $phone phone, $app app", ({ phone, app }) => {
+  const isRTL = app === AppDirection.RTL;
+
+  it.each(SHEET_INSETS)("is capped and centred beside $side inset", async ({ insets }) => {
+    for (const { name, orientation, width } of WINDOW_ROWS) {
+      const style = onPhone(sheetMargins(width, insets, isRTL), phone);
+      expect({ name, orientation, ...(await placed(style, width, app)) }).toEqual({
+        name,
+        orientation,
+        ...capped(width, insets),
+      });
+    }
+  });
+
+  it.each(SHEET_INSETS)(
+    "is what a short wide window draws beside $side inset",
+    async ({ insets }) => {
+      mockInsets = insets;
+      await setWindow(WINDOWS.freeForm);
+      await renderActionsheet(isRTL);
+      const style = onPhone(bodyStyle(), phone);
+      expect(await placed(style, WINDOWS.freeForm.width, app)).toEqual(
+        capped(WINDOWS.freeForm.width, insets)
+      );
+    }
+  );
 });

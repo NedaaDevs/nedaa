@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { BackHandler } from "react-native";
+import { BackHandler, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { usePathname } from "expo-router";
 import {
@@ -12,6 +12,7 @@ import { ChevronDown, Plus } from "lucide-react-native";
 
 import { LogPreview } from "@/components/report/LogPreview";
 import { ReportContents } from "@/components/report/ReportContents";
+import { sheetMargins } from "@/components/ui/actionsheet/presentation";
 import { Button } from "@/components/ui/button";
 import { Callout, CALLOUT_TONE } from "@/components/ui/callout";
 import { HStack } from "@/components/ui/hstack";
@@ -19,7 +20,6 @@ import { SpokenStatus } from "@/components/ui/live-region";
 import {
   DismissBackdrop,
   SheetBackground,
-  sheetSideMargins,
   SilentHandle,
   UNGROUPED_CONTENT,
   useSheetTopInset,
@@ -51,6 +51,7 @@ const CrashReportPrompt = () => {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { isRTL } = useRTL();
+  const { width } = useWindowDimensions();
   const topInset = useSheetTopInset();
   const ref = useRef<BottomSheetModal>(null);
   const offline = useIsOffline();
@@ -185,7 +186,7 @@ const CrashReportPrompt = () => {
       enablePanDownToClose={!submitting}
       enableDynamicSizing
       topInset={topInset}
-      style={sheetSideMargins(insets, isRTL)}
+      style={sheetMargins(width, insets, isRTL)}
       keyboardBehavior="interactive"
       keyboardBlurBehavior="restore"
       android_keyboardInputMode="adjustResize"

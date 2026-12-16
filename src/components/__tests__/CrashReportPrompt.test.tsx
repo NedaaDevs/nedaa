@@ -1,4 +1,4 @@
-import { AccessibilityInfo, Platform } from "react-native";
+import { AccessibilityInfo, Platform, StyleSheet } from "react-native";
 import { act, screen, userEvent, waitFor } from "@testing-library/react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getTokenValue } from "tamagui";
@@ -6,6 +6,7 @@ import { getTokenValue } from "tamagui";
 import CrashReportPrompt from "@/components/CrashReportPrompt";
 import { ALARM_SCREEN_PATH } from "@/constants/Alarm";
 import { E2E_ID } from "@/constants/E2E";
+import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
 import { CRASH_REPORT_STATUS_ID } from "@/constants/Feedback";
 import { PlatformType } from "@/enums/app";
 import i18n from "@/localization/i18n";
@@ -17,6 +18,7 @@ import { resetOffline, setOffline } from "@/test-helpers/offlineMock";
 import { later } from "@/test-helpers/promises";
 import { DYNAMIC_ISLAND_INSETS } from "@/test-helpers/safeAreaInsets";
 import { renderWithTheme } from "@/test-helpers/theme";
+import { PHONE, WINDOWS, setWindow } from "@/test-helpers/window";
 import { usePendingReportStore } from "@/stores/pendingReport";
 import { Attachment, Tier, type OutgoingAttachment } from "@/types/feedback";
 import { useCrashPromptTurn } from "@/hooks/useCrashPromptTurn";
@@ -96,6 +98,17 @@ describe("CrashReportPrompt", () => {
     expect(modalProps.mock.lastCall?.[0].topInset).toBe(
       DYNAMIC_ISLAND_INSETS.top + getTokenValue("$5", "space")
     );
+  });
+
+  it("stays a bottom sheet no wider than a dialog in a wide window", async () => {
+    await setWindow(WINDOWS.freeForm);
+    await renderWithTheme(<CrashReportPrompt />);
+
+    const props = modalProps.mock.lastCall?.[0];
+    const each = (WINDOWS.freeForm.width - EXPANDED_WIDTH.DIALOG) / 2;
+    expect(StyleSheet.flatten(props?.style)).toEqual({ marginStart: each, marginEnd: each });
+    expect(props?.detached).toBeFalsy();
+    await setWindow(PHONE);
   });
 
   // A body taller than the room under the top inset scrolls to its last row.
