@@ -12,12 +12,12 @@ import { AppLocale, AppDirection, AppMode } from "@/enums/app";
 // Constants
 import { PRIOR_STATE_KEY } from "@/constants/FirstVersion";
 import { RTL_LOCALES } from "@/constants/Locales";
-import { isOnboardingStepId } from "@/constants/Onboarding";
+import { isOnboardingStepId, type OnboardingStepId } from "@/constants/Onboarding";
 import { ALL_WHATS_NEW_IDS } from "@/constants/WhatsNew";
 import {
   UPGRADE_PATH_STATE,
-  UPGRADE_PATH_WHATS_NEW_IDS,
-  isUpgradePathState,
+  coveredWhatsNewIds,
+  readUpgradePathState,
 } from "@/constants/UpgradePath";
 
 // Types
@@ -51,6 +51,12 @@ const syncWidgetPayloads = () => {
 const initialLanguage = getInitialLanguage();
 const initialDirection = getDirection(initialLanguage);
 
+/** The saved counted steps this build knows; null when there are none. */
+const readCounted = (saved: unknown): readonly OnboardingStepId[] | null => {
+  const known = Array.isArray(saved) ? saved.filter(isOnboardingStepId) : [];
+  return known.length > 0 ? known : null;
+};
+
 export const useAppStore = create<AppState>()(
   devtools(
     subscribeWithSelector(
@@ -58,6 +64,7 @@ export const useAppStore = create<AppState>()(
         (set) => ({
           isFirstRun: true,
           onboardingStep: null,
+          onboardingCounted: null,
           hasHydrated: false,
           locale: initialLanguage,
           mode: AppMode.SYSTEM,
@@ -74,6 +81,7 @@ export const useAppStore = create<AppState>()(
             set((state) => ({
               isFirstRun,
               onboardingStep: isFirstRun ? state.onboardingStep : null,
+              onboardingCounted: isFirstRun ? state.onboardingCounted : null,
               // Onboarding already walks every V3 choice, so the path closes.
               upgradePath: isFirstRun ? state.upgradePath : UPGRADE_PATH_STATE.DONE,
               dismissedFeatureCards: isFirstRun
@@ -84,6 +92,8 @@ export const useAppStore = create<AppState>()(
 
           setOnboardingStep: (onboardingStep) => set({ onboardingStep }),
 
+          setOnboardingCounted: (onboardingCounted) => set({ onboardingCounted }),
+
           setUpgradePath: (upgradePath) => set({ upgradePath }),
 
           // The path takes the place of the entries it covers, whichever exit.
@@ -91,12 +101,13 @@ export const useAppStore = create<AppState>()(
             set((state) => ({
               upgradeShownThisLaunch: true,
               dismissedFeatureCards: [
-                ...new Set([...state.dismissedFeatureCards, ...UPGRADE_PATH_WHATS_NEW_IDS]),
+                ...new Set([...state.dismissedFeatureCards, ...coveredWhatsNewIds()]),
               ],
             })),
 
-          // One write, so no state holds a first run with a stale saved step.
-          restartOnboarding: () => set({ isFirstRun: true, onboardingStep: null }),
+          // One write, so no state holds a first run with stale saved progress.
+          restartOnboarding: () =>
+            set({ isFirstRun: true, onboardingStep: null, onboardingCounted: null }),
 
           setLocale: (locale: AppLocale) => {
             i18n.changeLanguage(locale);
@@ -125,6 +136,7 @@ export const useAppStore = create<AppState>()(
           partialize: (state) => ({
             isFirstRun: state.isFirstRun,
             onboardingStep: state.onboardingStep,
+            onboardingCounted: state.onboardingCounted,
             locale: state.locale,
             mode: state.mode,
             direction: state.direction,
@@ -139,11 +151,9 @@ export const useAppStore = create<AppState>()(
               saved.onboardingStep === undefined || isOnboardingStepId(saved.onboardingStep)
                 ? (saved.onboardingStep ?? current.onboardingStep)
                 : null;
-            // A missing or unknown saved state opens the path.
-            const upgradePath = isUpgradePathState(saved.upgradePath)
-              ? saved.upgradePath
-              : UPGRADE_PATH_STATE.PENDING;
-            return { ...current, ...saved, onboardingStep, upgradePath };
+            const onboardingCounted = readCounted(saved.onboardingCounted);
+            const upgradePath = readUpgradePathState(saved.upgradePath);
+            return { ...current, ...saved, onboardingStep, onboardingCounted, upgradePath };
           },
           onRehydrateStorage: () => (state, error) => {
             if (error) {

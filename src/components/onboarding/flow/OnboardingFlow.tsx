@@ -1,8 +1,16 @@
 import { useEffect, useEffectEvent, useRef, useState, type ComponentProps } from "react";
-import { BackHandler } from "react-native";
+import { BackHandler, PixelRatio } from "react-native";
 import { useTranslation } from "react-i18next";
 
-import { countedPlace, resolveIndex, stepRank } from "@/components/onboarding/column";
+import {
+  countedPlace,
+  countedSteps,
+  holdCounted,
+  resolveIndex,
+  resumedCount,
+  stepRank,
+  walkFor,
+} from "@/components/onboarding/column";
 import { dropCityTriedSince } from "@/components/onboarding/flow/CityChoice";
 import { DayRunPlayer, toggleAction } from "@/components/onboarding/flow/DayRunPlayer";
 import { OnboardingFrame } from "@/components/onboarding/flow/OnboardingFrame";
@@ -21,17 +29,17 @@ import { SkyBackground } from "@/components/ui/sky-background";
 import { DAY_RUN_KIND, DAY_RUN_STATUS } from "@/constants/DayRun";
 import {
   FRAME_MODE,
-  LAST_STEP,
+  ONBOARDING_HYDRATION_TIMEOUT_MS,
   ONBOARDING_LOADING_DELAY_MS,
   ONBOARDING_PATH,
   ONBOARDING_STEP,
   STEP_DIRECTION,
   STEP_LOCK_MS,
-  STEP_ORDER,
   type OnboardingPath,
   type OnboardingStepId,
   type StepDirection,
 } from "@/constants/Onboarding";
+import { nearestTextSize } from "@/constants/TextSize";
 import { UPGRADE_PATH_STATE, type UpgradePathState } from "@/constants/UpgradePath";
 import { useDayRun } from "@/contexts/DayRunContext";
 import { useDelayedFlag } from "@/hooks/useDelayedFlag";
@@ -39,6 +47,9 @@ import { useHaptic } from "@/hooks/useHaptic";
 import { useLayoutFocus } from "@/hooks/useLayoutFocus";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { useAppStore } from "@/stores/app";
+import { usePreferencesStore } from "@/stores/preferences";
+import { waitForHydration } from "@/utils/storeHydration";
+import { isLargeOsTextActive } from "@/utils/textSizeOffer";
 
 /** Gives `step` the claim, or drops a claim that `step` holds. */
 const claimFor =
@@ -75,6 +86,18 @@ const RunFrame = (props: ComponentProps<typeof OnboardingFrame>) => {
 const upgradeStart = (state: UpgradePathState): OnboardingStepId | null =>
   state === UPGRADE_PATH_STATE.RESUMED ? ONBOARDING_STEP.APPEARANCE : null;
 
+/** Takes the phone's large text as the app's size, unless one was chosen. */
+const seedTextSize = async () => {
+  const { persist } = usePreferencesStore;
+  await waitForHydration(persist, { timeoutMs: ONBOARDING_HYDRATION_TIMEOUT_MS });
+  // A write over a store that has not loaded would save the defaults.
+  if (!persist.hasHydrated()) return;
+  const { textSizeOfferHandled, setTextSize } = usePreferencesStore.getState();
+  if (isLargeOsTextActive() && !textSizeOfferHandled) {
+    setTextSize(nearestTextSize(PixelRatio.getFontScale()));
+  }
+};
+
 type Props = {
   /** The walk to draw: the first run, or the upgrade path. */
   path: OnboardingPath;
@@ -86,20 +109,29 @@ type Props = {
 export const OnboardingFlow = ({ path, leaving = false }: Props) => {
   const { t } = useTranslation();
   const upgrading = path === ONBOARDING_PATH.UPGRADE;
-  const order = STEP_ORDER[path];
+  const walk = walkFor(path);
+  const { order } = walk;
+  // A first run with no text size step takes the phone's size instead.
+  const seedsTextSize = !upgrading && !order.includes(ONBOARDING_STEP.TEXT_SIZE);
   const saved = useAppStore((state) => state.onboardingStep);
   const setOnboardingStep = useAppStore((state) => state.setOnboardingStep);
+  const setOnboardingCounted = useAppStore((state) => state.setOnboardingCounted);
   const setIsFirstRun = useAppStore((state) => state.setIsFirstRun);
   const setUpgradePath = useAppStore((state) => state.setUpgradePath);
   const haptic = useHaptic(HAPTIC_FEEDBACK.LIGHT);
   // Read once: an exit's write must not draw the flow again while it fades.
   const [start] = useState(() =>
-    upgrading ? upgradeStart(useAppStore.getState().upgradePath) : saved
+    walk.resume(upgrading ? upgradeStart(useAppStore.getState().upgradePath) : saved)
   );
   const [session, setSession] = useState<OnboardingSession>(() =>
     upgrading ? NEW_SESSION : resumedSession(start)
   );
-  const column = useOnboardingColumn(session, path);
+  const live = useOnboardingColumn(session, path);
+  // The counted steps from the first one's opening; null before it.
+  const [held, setHeld] = useState<readonly OnboardingStepId[] | null>(() =>
+    upgrading ? null : resumedCount(walk, useAppStore.getState().onboardingCounted)
+  );
+  const column = live !== null && held !== null ? holdCounted(walk, live, held) : live;
   const showLoading = useDelayedFlag(column === null, ONBOARDING_LOADING_DELAY_MS);
   const [stepId, setStepId] = useState<OnboardingStepId | null>(start);
   const [advanceFrom, setAdvanceFrom] = useState<OnboardingStepId | null>(null);
@@ -146,6 +178,17 @@ export const OnboardingFlow = ({ path, leaving = false }: Props) => {
   const ownPrimary = primaryFor !== null && primaryFor.step === current ? primaryFor : null;
   const ownsBack = current !== undefined && backFor === current;
 
+  // A phone's answer during a step would else drop it, or change the total.
+  if (
+    walk.keepsCount &&
+    held === null &&
+    column !== null &&
+    current !== undefined &&
+    !walk.uncounted.has(current)
+  ) {
+    setHeld(countedSteps(walk, column));
+  }
+
   // Settles on the step drawn, so a removed id that returns cannot pull back.
   if (current !== undefined && stepId !== current) setStepId(current);
 
@@ -166,6 +209,15 @@ export const OnboardingFlow = ({ path, leaving = false }: Props) => {
     startedAt.current = Date.now();
   }, []);
 
+  useEffect(() => {
+    if (seedsTextSize) void seedTextSize();
+  }, [seedsTextSize]);
+
+  // Saved with the step, so a reopened first run counts the same steps.
+  useEffect(() => {
+    if (!upgrading && held !== null) setOnboardingCounted(held);
+  }, [upgrading, held, setOnboardingCounted]);
+
   const arrive = useEffectEvent(() => {
     if (current === undefined) return;
     // The upgrade path reopens at its start, so it saves no step.
@@ -175,7 +227,7 @@ export const OnboardingFlow = ({ path, leaving = false }: Props) => {
     focusHeading();
     if (shown.current !== null) {
       // Completion plays its own success haptic in place of the step tap.
-      if (current !== LAST_STEP[path]) void haptic();
+      if (current !== walk.completion) void haptic();
       lockUntil.current = Date.now() + STEP_LOCK_MS;
     }
     shown.current = current;
@@ -185,16 +237,16 @@ export const OnboardingFlow = ({ path, leaving = false }: Props) => {
   }, [current]);
 
   const locked = () => Date.now() < lockUntil.current;
-  const advance = (from: OnboardingStepId) => {
-    if (from !== LAST_STEP[path]) {
-      setAdvanceFrom(from);
-      return;
-    }
-    // The walk ends once, and not from a tap that lands during the lock.
+  /** Ends the walk: once, and not from a tap that lands during the lock. */
+  const leave = () => {
     if (locked() || ending.current) return;
     ending.current = true;
     if (upgrading) setUpgradePath(UPGRADE_PATH_STATE.DONE);
     else setIsFirstRun(false);
+  };
+  const advance = (from: OnboardingStepId) => {
+    if (from === column?.at(-1)) leave();
+    else setAdvanceFrom(from);
   };
   const back = () => {
     if (column === null || locked() || busy) return;
@@ -210,7 +262,8 @@ export const OnboardingFlow = ({ path, leaving = false }: Props) => {
   };
   const skip = () => {
     if (current === undefined || locked() || busy) return;
-    advance(current);
+    if (walk.skipLeaves && !walk.uncounted.has(current)) leave();
+    else advance(current);
   };
   const primary = () => {
     if (current === undefined || locked() || busy) return;
@@ -237,8 +290,7 @@ export const OnboardingFlow = ({ path, leaving = false }: Props) => {
     );
   }
 
-  // Welcome and Completion have no place: the bars stay off them.
-  const place = countedPlace(order, column, shownSteps, current);
+  const place = countedPlace(order, column, shownSteps, current, walk.uncounted);
   const progress = place ? t("onboarding.progress", place) : "";
   const stepProps: StepProps = {
     onNext: () => advance(current),
@@ -273,7 +325,7 @@ export const OnboardingFlow = ({ path, leaving = false }: Props) => {
     <DaySimulator kind={DAY_RUN_KIND.PREVIEW}>
       <SkyBackground>
         <RunFrame
-          mode={place ? FRAME_MODE.CHROME : FRAME_MODE.BARE}
+          mode={walk.bare.has(current) ? FRAME_MODE.BARE : FRAME_MODE.CHROME}
           progress={progress}
           fraction={place ? place.current / place.total : 0}
           canGoBack={index > 0}

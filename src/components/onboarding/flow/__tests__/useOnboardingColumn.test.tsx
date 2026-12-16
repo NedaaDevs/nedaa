@@ -20,6 +20,8 @@ import {
 } from "@/constants/Onboarding";
 import { LocationMode } from "@/enums/location";
 import { initDatabases } from "@/services/databases";
+import { getStartMajor } from "@/services/firstVersion";
+import { canRunEngine } from "@/services/quran-engine/engineSupport";
 import { useAlarmSettingsStore } from "@/stores/alarmSettings";
 import { useLocationStore } from "@/stores/location";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
@@ -44,6 +46,8 @@ jest.mock("expo-notifications", () => ({
 jest.mock("@/utils/notifications", () => ({ checkPermissions: jest.fn() }));
 jest.mock("@/utils/alarmSupport", () => ({ alarmSupport: jest.fn() }));
 jest.mock("@/services/databases", () => ({ initDatabases: jest.fn() }));
+jest.mock("@/services/firstVersion", () => ({ getStartMajor: jest.fn() }));
+jest.mock("@/services/quran-engine/engineSupport", () => ({ canRunEngine: jest.fn() }));
 
 /** Today stored for a verified place, where alarms can ring. */
 const STORED: Partial<ColumnInput> = { todayStored: true, alarmsOffered: true };
@@ -186,6 +190,19 @@ describe("useOnboardingColumn's native reads", () => {
     expect(result.current).toEqual(storedColumn({ alarmsOffered: false }));
     expect(warn).toHaveBeenCalledTimes(3);
   });
+});
+
+describe("the reader facts", () => {
+  it.each(Object.values(ONBOARDING_PATH))(
+    "are not read on the %s, which has no reader page",
+    async (path) => {
+      const { result } = await renderColumn(path);
+
+      expect(result.current).not.toBeNull();
+      expect(getStartMajor).not.toHaveBeenCalled();
+      expect(canRunEngine).not.toHaveBeenCalled();
+    }
+  );
 });
 
 describe("permission re-reads on a return to the app", () => {

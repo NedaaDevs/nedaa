@@ -2,14 +2,15 @@
 import type { ViewProps } from "react-native";
 import { act, screen, userEvent } from "@testing-library/react-native";
 
-import { countedPlace } from "@/components/onboarding/column";
-import { STEP_COMPONENT } from "@/components/onboarding/flow/steps";
+import { countedPlace, walkFor } from "@/components/onboarding/column";
+import { STEP_COMPONENT, UnbuiltStep } from "@/components/onboarding/flow/steps";
 import type { StepProps } from "@/components/onboarding/flow/types";
 import { SkyBackground } from "@/components/ui/sky-background";
 import { ALARM_PERMISSION, ALARM_TYPE } from "@/constants/Alarm";
 import {
   FETCH_RETRY_MS,
   ONBOARDING_PART,
+  ONBOARDING_PATH,
   ONBOARDING_STEP as S,
   type OnboardingStepId,
 } from "@/constants/Onboarding";
@@ -119,7 +120,15 @@ const TITLE_KEY: Record<OnboardingStepId, string> = {
   [S.COMPLETE]: "onboarding.complete.title",
   [S.UPGRADE_WELCOME]: "onboarding.upgrade.title",
   [S.UPGRADE_COMPLETE]: "onboarding.complete.title",
+  [S.CITY]: "onboarding.location.question",
+  [S.TIMES]: "onboarding.times.title",
+  [S.ALERTS]: "onboarding.notifications.question",
+  [S.ALARMS]: "onboarding.alarms.title",
+  [S.WHATS_NEW]: "onboarding.upgrade.title",
+  [S.READER]: "onboarding.reader.title",
 };
+/** The steps with a component of their own; the rest wait for theirs. */
+const BUILT_STEPS = Object.values(S).filter((id) => STEP_COMPONENT[id] !== UnbuiltStep);
 
 const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
 const flush = () => act(() => jest.advanceTimersByTimeAsync(0));
@@ -180,7 +189,12 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-describe.each(Object.values(S))("the %s step", (id) => {
+// The switch in the constants picks the walks, so turning it on early fails here.
+it.each(Object.values(ONBOARDING_PATH))("every step of the %s has its component", (path) => {
+  expect(walkFor(path).order.filter((id) => !BUILT_STEPS.includes(id))).toEqual([]);
+});
+
+describe.each(BUILT_STEPS)("the %s step", (id) => {
   it("speaks its title with the count from its heading view", async () => {
     const props = await renderStep(id);
 
