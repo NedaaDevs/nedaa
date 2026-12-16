@@ -38,7 +38,14 @@ export const expoEngineIo: EngineIo = {
   // Moves with overwrite delete the target first on iOS and Android
   // (FileSystemPath.swift move, CopyMoveStrategy.kt prepareAsDestination).
   move: (from, to) => new File(from).moveSync(new File(to), { overwrite: true }),
-  renameFolder: (uri, name) => new Directory(uri).rename(name),
+  // Directory.rename copies an empty folder below Android 8. A move to a free
+  // name is one rename on iOS and Android (CopyMoveStrategy.kt tryNativeMove);
+  // onto a folder that exists it lands inside, so a taken name throws here.
+  renameFolder: (uri, name) => {
+    const to = `${uri.slice(0, uri.lastIndexOf("/"))}/${name}`;
+    if (Paths.info(to).exists) throw new Error(`Folder name in use: ${name}`);
+    new Directory(uri).moveSync(new Directory(to));
+  },
   listFolders: (uri) => {
     const dir = new Directory(uri);
     if (!dir.exists) return [];

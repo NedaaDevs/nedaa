@@ -55,6 +55,8 @@ export const dirOf = (v: string) => `${DOC}/quran/engine/${v}`;
 export const zipOf = (v: string) => `${CACHE}/engine-pages-${v}.zip`;
 
 export const NEXT_MARKER = `${DOC}/quran-engine-installed.next.json`;
+export const RESUME = `${DOC}/quran-engine-pages-resume.json`;
+export const STAGED = `${DOC}/quran-engine-staged.json`;
 
 // Starts from a copy of a disk when given one, as a new launch over it.
 export const makeEngineIo = (disk?: Map<string, Buffer>) => {
@@ -123,7 +125,7 @@ export const makeEngineIo = (disk?: Map<string, Buffer>) => {
       files.set(spell(to), bytes);
       files.delete(spell(from));
     },
-    // Fails on a name already taken, as the file systems do.
+    // Fails on a missing folder or a name already taken, as the file systems do.
     renameFolder: (uri, name) => {
       if (behaviour.renamesBeforeFailure === 0) {
         behaviour.renamesBeforeFailure = null;
@@ -133,6 +135,7 @@ export const makeEngineIo = (disk?: Map<string, Buffer>) => {
       const to = `${uri.slice(0, uri.lastIndexOf("/"))}/${name}`;
       const under = (dir: string) => [...files.keys()].filter((k) => k.startsWith(`${dir}/`));
       if (under(to).length > 0) throw new Error(`${to} exists`);
+      if (under(uri).length === 0) throw new Error(`no folder ${uri}`);
       for (const key of under(uri)) {
         files.set(`${to}${key.slice(uri.length)}`, files.get(key)!);
         files.delete(key);

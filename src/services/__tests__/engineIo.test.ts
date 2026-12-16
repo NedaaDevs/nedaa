@@ -34,9 +34,15 @@ jest.mock("expo-file-system", () => {
     get name() {
       return this.uri.split("/").pop();
     }
+    // As below Android 8: an empty copy, and the folder stays where it was.
     rename(mockName: string) {
-      const to = `${this.uri.slice(0, this.uri.lastIndexOf("/"))}/${mockName}`;
-      if (mockDirs.has(to)) throw new Error(`${to} exists`);
+      mockDirs.set(`${this.uri.slice(0, this.uri.lastIndexOf("/"))}/${mockName}`, []);
+    }
+    // A folder moved onto one that exists lands inside it.
+    moveSync(mockTo: MockDirectory) {
+      const inside = mockDirs.get(mockTo.uri);
+      const to = inside ? `${mockTo.uri}/${this.name}` : mockTo.uri;
+      inside?.push(`${this.name}/`);
       mockDirs.set(to, mockDirs.get(this.uri) ?? []);
       mockDirs.delete(this.uri);
     }
@@ -62,7 +68,14 @@ jest.mock("expo-file-system", () => {
     File: MockFile,
     Directory: MockDirectory,
     DownloadTask: MockDownloadTask,
-    Paths: { document: { uri: "file:///doc/" }, cache: { uri: "file:///cache/" } },
+    Paths: {
+      document: { uri: "file:///doc/" },
+      cache: { uri: "file:///cache/" },
+      info: (mockUri: string) => ({
+        exists: mockFiles.has(mockUri) || mockDirs.has(mockUri),
+        isDirectory: mockDirs.has(mockUri),
+      }),
+    },
   };
 });
 jest.mock("react-native-zip-archive", () => ({ unzip: jest.fn() }));
@@ -80,13 +93,19 @@ beforeEach(() => {
 });
 
 describe("expoEngineIo", () => {
-  it("renames a folder in its parent, and never over another", () => {
+  it("renames a folder in its parent, with what it holds", () => {
     mockDirs.set("file:///doc/quran/engine/_staging-v1", ["001.qvp"]);
-    mockDirs.set("file:///doc/quran/engine/v2", []);
     expoEngineIo.renameFolder("file:///doc/quran/engine/_staging-v1", "v1");
     expect(mockDirs.get("file:///doc/quran/engine/v1")).toEqual(["001.qvp"]);
     expect(mockDirs.has("file:///doc/quran/engine/_staging-v1")).toBe(false);
+  });
+
+  it("never renames a folder onto a name in use, even by an empty folder", () => {
+    mockDirs.set("file:///doc/quran/engine/v1", ["001.qvp"]);
+    mockDirs.set("file:///doc/quran/engine/v2", []);
     expect(() => expoEngineIo.renameFolder("file:///doc/quran/engine/v1", "v2")).toThrow();
+    expect(mockDirs.get("file:///doc/quran/engine/v1")).toEqual(["001.qvp"]);
+    expect(mockDirs.get("file:///doc/quran/engine/v2")).toEqual([]);
   });
 
   it("lists only the folders directly in a folder", () => {
