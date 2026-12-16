@@ -71,12 +71,12 @@ import {
   dialogLift,
   dialogMargins,
   SHEET_PRESENTATION,
+  sheetMargins,
   sheetPresentation,
   type SheetPresentation,
 } from "@/components/ui/actionsheet/presentation";
 import {
   SheetBackground,
-  sheetSideMargins,
   UNGROUPED_CONTENT,
   useDialogBottomInset,
   useSheetTopInset,
@@ -685,7 +685,7 @@ const SheetModal: React.FC<ActionsheetProps> = ({
       keyboardBlurBehavior={dialog ? KEYBOARD_BLUR_BEHAVIOR.restore : undefined}
       gestureEventsHandlersHook={gestures}
       style={
-        dialog ? [dialogMargins(width, insets, isRTL), lifted] : sheetSideMargins(insets, isRTL)
+        dialog ? [dialogMargins(width, insets, isRTL), lifted] : sheetMargins(width, insets, isRTL)
       }
       animatedPosition={position}
       enablePanDownToClose={draggable}
