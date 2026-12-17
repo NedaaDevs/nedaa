@@ -1,16 +1,24 @@
-import { screen, userEvent } from "@testing-library/react-native";
+import { fireEvent, screen, userEvent } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 
 import QuranBrowseScreen, { BROWSE_INDEX_PART, BrowseIndex } from "@/app/quran-browse";
+import QuranLibraryScreen from "@/app/quran-library";
+import { PANE_PART } from "@/components/ui/pane-pair";
+import { useQuranStore } from "@/stores/quran";
 import { EXPANDED_WIDTH } from "@/components/ui/expanded";
-import { QURAN_BROWSE_TAB } from "@/constants/Quran";
+import { QURAN_BROWSE_TAB, QURAN_LIBRARY_TAB } from "@/constants/Quran";
 import { AppDirection } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { ThemeProvider, renderWithTheme } from "@/test-helpers/theme";
-import { PHONE, WINDOW_ROWS, cappedSpan, setWindow } from "@/test-helpers/window";
+import { PHONE, WINDOWS, WINDOW_ROWS, cappedSpan, setWindow } from "@/test-helpers/window";
 import { YOGA_ERRATA, layOutHost } from "@/test-helpers/yogaPlacement";
+
+jest.mock("@/components/quran/library/BookmarksTab", () => ({ BookmarksTab: () => null }));
+jest.mock("@/components/quran/library/HighlightsTab", () => ({ HighlightsTab: () => null }));
+jest.mock("@/components/quran/library/KhatmahTab", () => ({ KhatmahTab: () => null }));
+jest.mock("@/components/quran/library/GuideTab", () => ({ GuideTab: () => null }));
 
 const SHEET_LIST = "sheet-list";
 
@@ -142,5 +150,41 @@ describe("BrowseIndex", () => {
     await userEvent.setup().press(await screen.findByLabelText(/^Hizb 13/));
 
     expect(onNavigate).toHaveBeenCalledWith(121, 121);
+  });
+});
+
+describe("BrowseIndex in the Library", () => {
+  afterEach(() => setWindow(PHONE));
+
+  it("keeps the search and its list mounted when the Library folds and unfolds", async () => {
+    useQuranStore.setState({ libraryTab: QURAN_LIBRARY_TAB.INDEX });
+    await setWindow(WINDOWS.ipad11);
+    await renderRouter(
+      {
+        "quran-library": () => (
+          <ThemeProvider>
+            <QuranLibraryScreen />
+          </ThemeProvider>
+        ),
+      },
+      { initialUrl: "/quran-library" }
+    );
+    const search = () => screen.getByPlaceholderText(i18n.t("quran.browse.searchPlaceholder"));
+    await fireEvent.changeText(search(), "rahman");
+    const mountedList = list();
+    expect(screen.getByTestId(PANE_PART.START)).toBeTruthy();
+
+    await setWindow({ ...PHONE, width: 390 });
+    expect(screen.queryByTestId(PANE_PART.START)).toBeNull();
+    expect(search()).toHaveProp("value", "rahman");
+    expect(list()).toBe(mountedList);
+
+    await setWindow({ width: WINDOWS.duoInner.height, height: WINDOWS.duoInner.width });
+    expect(screen.getByTestId(PANE_PART.START)).toBeTruthy();
+    expect(search()).toHaveProp("value", "rahman");
+    expect(list()).toBe(mountedList);
+    expect(
+      screen.getByRole("tab", { name: i18n.t("quran.library.index"), selected: true })
+    ).toBeTruthy();
   });
 });
