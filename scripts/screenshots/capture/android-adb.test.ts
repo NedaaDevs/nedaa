@@ -204,10 +204,10 @@ describe("stepsFailedOf", () => {
 
   test("names what the app logged before the shot's failed line", () => {
     const failed = log(
-      "[screenshot] karachi-day: Today names isha next",
+      "[screenshot] makkah-day: Today names isha next",
       "[screenshot-ready] t1 steps-failed"
     );
-    expect(stepsFailedOf(failed, "t1")).toBe("karachi-day: Today names isha next");
+    expect(stepsFailedOf(failed, "t1")).toBe("makkah-day: Today names isha next");
   });
 
   test("names the stage when the app logged no message", () => {

@@ -13,6 +13,7 @@ export const SCREEN_TO_PATH: Record<ScreenshotScreenKey, string> = {
   athkar: "/(tabs)/athkar",
   qibla: "/(tabs)/compass",
   qada: "/(tabs)/qada",
+  "qada-batches": "/qada-batches",
   quran: "/quran",
   "athkar-with-audio": "/athkar-focus",
   tools: "/(tabs)/tools",

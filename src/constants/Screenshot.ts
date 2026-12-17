@@ -18,6 +18,7 @@ export const SCREENSHOT_SCREENS = [
   "athkar",
   "qibla",
   "qada",
+  "qada-batches",
   "quran",
   "athkar-with-audio",
   "tools",
@@ -73,10 +74,7 @@ export type ScreenshotStage = (typeof SCREENSHOT_STAGE)[keyof typeof SCREENSHOT_
 /** A city a shot can be set in. */
 export const SCREENSHOT_PLACE = {
   MAKKAH: "makkah",
-  ISTANBUL: "istanbul",
-  LONDON: "london",
-  KUALA_LUMPUR: "kuala-lumpur",
-  KARACHI: "karachi",
+  MADINAH: "madinah",
 } as const;
 
 export type ScreenshotPlace = (typeof SCREENSHOT_PLACE)[keyof typeof SCREENSHOT_PLACE];
@@ -88,15 +86,11 @@ export const SCREENSHOT_SCENARIO = {
   DHUL_HIJJAH_DAY: "dhul-hijjah-day",
   // The real day and clock: home-screen widgets can read no other.
   TODAY: "today",
-  // One city per language, by day with Asr next and by night with Isha next.
-  LONDON_DAY: "london-day",
-  LONDON_NIGHT: "london-night",
+  // Makkah by day with Asr next and by night with Isha next.
   MAKKAH_DAY: "makkah-day",
   MAKKAH_NIGHT: "makkah-night",
-  KUALA_LUMPUR_DAY: "kuala-lumpur-day",
-  KUALA_LUMPUR_NIGHT: "kuala-lumpur-night",
-  KARACHI_DAY: "karachi-day",
-  KARACHI_NIGHT: "karachi-night",
+  // A Thursday morning in Madinah, where the Qibla shots are set.
+  MADINAH_DAY: "madinah-day",
 } as const;
 
 export type ScreenshotScenario = (typeof SCREENSHOT_SCENARIO)[keyof typeof SCREENSHOT_SCENARIO];
@@ -127,14 +121,19 @@ export type HijriCalendarPresetId =
   (typeof HIJRI_CALENDAR_PRESET)[keyof typeof HIJRI_CALENDAR_PRESET];
 
 export const PRAYER_TIMES_PRESET = {
-  MAKKAH_DHUHR_2H14M: "makkah-dhuhr-2h14m",
-  // The same moment, 10:46 local, set in Istanbul; Dhuhr is next.
-  ISTANBUL_DHUHR: "istanbul-dhuhr",
-  // The Istanbul shot with Other Times opened.
-  ISTANBUL_DHUHR_OTHER_TIMES: "istanbul-dhuhr-other-times",
+  MAKKAH_DHUHR_1H33M: "makkah-dhuhr-1h33m",
+  // The Makkah shot with Other Times opened.
+  MAKKAH_DHUHR_OTHER_TIMES: "makkah-dhuhr-other-times",
 } as const;
 
 export type PrayerTimesPresetId = (typeof PRAYER_TIMES_PRESET)[keyof typeof PRAYER_TIMES_PRESET];
+
+export const QIBLA_PRESET = {
+  // Madinah's centre, 339 km from the Kaaba.
+  MADINAH_ALIGNED_176: "madinah-aligned-176",
+} as const;
+
+export type QiblaPresetId = (typeof QIBLA_PRESET)[keyof typeof QIBLA_PRESET];
 
 export const QADA_PRESET = {
   MISSED_3_2_4_1_2: "missed-3-2-4-1-2",

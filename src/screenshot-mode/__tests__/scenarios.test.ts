@@ -43,14 +43,8 @@ describe("the screenshot scenarios", () => {
   });
 
   it.each([
-    [SCREENSHOT_SCENARIO.LONDON_DAY, SCREENSHOT_PLACE.LONDON],
-    [SCREENSHOT_SCENARIO.LONDON_NIGHT, SCREENSHOT_PLACE.LONDON],
     [SCREENSHOT_SCENARIO.MAKKAH_DAY, SCREENSHOT_PLACE.MAKKAH],
     [SCREENSHOT_SCENARIO.MAKKAH_NIGHT, SCREENSHOT_PLACE.MAKKAH],
-    [SCREENSHOT_SCENARIO.KUALA_LUMPUR_DAY, SCREENSHOT_PLACE.KUALA_LUMPUR],
-    [SCREENSHOT_SCENARIO.KUALA_LUMPUR_NIGHT, SCREENSHOT_PLACE.KUALA_LUMPUR],
-    [SCREENSHOT_SCENARIO.KARACHI_DAY, SCREENSHOT_PLACE.KARACHI],
-    [SCREENSHOT_SCENARIO.KARACHI_NIGHT, SCREENSHOT_PLACE.KARACHI],
   ])("sets %s in %s", (scenario, place) => {
     expect(SCREENSHOT_SCENARIOS[scenario].place).toBe(place);
   });
@@ -89,12 +83,4 @@ describe("the screenshot places", () => {
       expect(calc.school).toBe(ASR_SCHOOL.SHAFI);
     }
   );
-
-  // The Urdu still names Karachi in its own script.
-  it("names Karachi in Urdu", () => {
-    expect(SCREENSHOT_PLACES[SCREENSHOT_PLACE.KARACHI].names[AppLocale.UR]).toEqual({
-      city: "کراچی",
-      country: "پاکستان",
-    });
-  });
 });

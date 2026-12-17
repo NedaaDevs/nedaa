@@ -27,7 +27,7 @@ type PlaceData = Readonly<{
   calc: PlaceCalc;
 }>;
 
-// Istanbul's point and names are its row in assets/db/cities-seed.db.
+// The shots are set in Makkah or Madinah only.
 export const SCREENSHOT_PLACES: Record<ScreenshotPlace, PlaceData> = {
   [SCREENSHOT_PLACE.MAKKAH]: {
     latitude: 21.4225,
@@ -40,45 +40,18 @@ export const SCREENSHOT_PLACES: Record<ScreenshotPlace, PlaceData> = {
       [AppLocale.AR]: { city: "مكة المكرمة", country: "المملكة العربية السعودية" },
     },
   },
-  [SCREENSHOT_PLACE.ISTANBUL]: {
-    latitude: 41.01384,
-    longitude: 28.94966,
-    timezone: "Europe/Istanbul",
-    countryCode: COUNTRY_CODE.TURKEY,
-    calc: shafiBy("turkey"),
+  // The point and names are the city's row in assets/db/cities-seed.db.
+  [SCREENSHOT_PLACE.MADINAH]: {
+    latitude: 24.46861,
+    longitude: 39.61417,
+    timezone: "Asia/Riyadh",
+    countryCode: COUNTRY_CODE.SAUDI_ARABIA,
+    calc: shafiBy("makkah"),
     names: {
-      [AppLocale.EN]: { city: "Istanbul", country: "Turkey" },
-      [AppLocale.AR]: { city: "اسطنبول", country: "تركيا" },
-      [AppLocale.UR]: { city: "استنبول", country: "ترکی" },
-      [AppLocale.MS]: { city: "Istanbul", country: "Turki" },
-    },
-  },
-  [SCREENSHOT_PLACE.LONDON]: {
-    latitude: 51.5072,
-    longitude: -0.1276,
-    timezone: "Europe/London",
-    countryCode: COUNTRY_CODE.UNITED_KINGDOM,
-    calc: shafiBy("mwl"),
-    names: { [AppLocale.EN]: { city: "London", country: "United Kingdom" } },
-  },
-  // The English names are the Malay ones too.
-  [SCREENSHOT_PLACE.KUALA_LUMPUR]: {
-    latitude: 3.139,
-    longitude: 101.6869,
-    timezone: "Asia/Kuala_Lumpur",
-    countryCode: COUNTRY_CODE.MALAYSIA,
-    calc: shafiBy("malaysia"),
-    names: { [AppLocale.EN]: { city: "Kuala Lumpur", country: "Malaysia" } },
-  },
-  [SCREENSHOT_PLACE.KARACHI]: {
-    latitude: 24.8607,
-    longitude: 67.0011,
-    timezone: "Asia/Karachi",
-    countryCode: COUNTRY_CODE.PAKISTAN,
-    calc: shafiBy("karachi"),
-    names: {
-      [AppLocale.EN]: { city: "Karachi", country: "Pakistan" },
-      [AppLocale.UR]: { city: "کراچی", country: "پاکستان" },
+      [AppLocale.EN]: { city: "Madinah", country: "Saudi Arabia" },
+      [AppLocale.AR]: { city: "المدينة", country: "المملكة العربية السعودية" },
+      [AppLocale.UR]: { city: "مدینہ منورہ", country: "سعودی عرب" },
+      [AppLocale.MS]: { city: "Madinah al-Munawwarah", country: "Arab Saudi" },
     },
   },
 };

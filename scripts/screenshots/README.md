@@ -36,6 +36,18 @@ bun run.ts raw --platform=android --devices=android-tablet-10
 - A device named outside the registry is captured at its own size, in a folder named after it.
   Compose does not use these captures.
 
+### The capture build needs the API
+
+A shot with a scenario fetches its day's prayer times from the API before it opens, so
+the app must be built with `EXPO_PUBLIC_API_URL` set. A worktree has no `.env.local`;
+copy the one from the main checkout, or export the variable for the build.
+
+When no ready signal comes, the app has logged why:
+
+- The shot fails at once with "no prayer times for <place>" when the fetch fails.
+- The fetch's own error is in `Documents/logs/prayertimes.log` in the app's container
+  (`xcrun simctl get_app_container <device> <bundle-id> data` on iOS).
+
 ## Compose the store images
 
 ```bash
@@ -84,3 +96,10 @@ entry. For Google Play, also set `store.playFolder` to the folder the images go 
 3. To ship it, put it in `STORE_PLAN` and give it caption copy in `HERO_COPY`.
 4. Run `bun test scripts` from the repo root. The tests check every screen against every app
    locale.
+
+## Quran shots need the Mushaf pages first
+
+A fresh simulator or emulator has no pages, so the `quran` screen shows the text view with the
+download card. Run `flows/setup-quran.yaml` (`setup-quran.android.yaml` on Android) once with
+Maestro before a run. It taps the card's "Download the pages" button and waits until the button is
+gone, so it needs the device's network. Running it again on a set-up device does nothing.

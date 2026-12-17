@@ -31,6 +31,7 @@ export type PresetMap = {
   athkar: AthkarSeed;
   qibla: QiblaSeed;
   qada: QadaSeed;
+  "qada-batches": QadaSeed;
   quran: QuranSeed;
   "athkar-with-audio": AthkarWithAudioSeed;
   tools: ToolsSeed;
@@ -47,6 +48,8 @@ export const presets: { [K in ScreenshotScreenKey]: Record<string, PresetMap[K]>
   athkar: athkarPresets,
   qibla: qiblaPresets,
   qada: qadaPresets,
+  // The same seeds, drawn on the ledger's own page.
+  "qada-batches": qadaPresets,
   quran: quranPresets,
   "athkar-with-audio": athkarWithAudioPresets,
   tools: toolsPresets,

@@ -48,7 +48,7 @@ const shQuiet = (cmd: string, args: string[]) => {
 const showRealClock = (udid: string) => {
   shQuiet("xcrun", ["simctl", "status_bar", udid, "clear"]);
   shQuiet("xcrun", [
-    ...["simctl", "status_bar", udid, "override", "--batteryState", "charged"],
+    ...["simctl", "status_bar", udid, "override", "--batteryState", "discharging"],
     ...["--batteryLevel", "100", "--wifiBars", "3"],
     ...["--cellularMode", "active", "--cellularBars", "4"],
   ]);
@@ -72,7 +72,7 @@ const main = async () => {
       await driver.prepare(target, { locale, theme });
       // The app loads today's times into the database the widgets read.
       const request = scenarioRequest(
-        { screen: "prayer-times", seed: "istanbul-dhuhr", scenario: SCREENSHOT_SCENARIO.TODAY },
+        { screen: "prayer-times", seed: "makkah-dhuhr-1h33m", scenario: SCREENSHOT_SCENARIO.TODAY },
         { locale, theme }
       );
       await driver.open(target, request);

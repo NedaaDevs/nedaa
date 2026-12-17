@@ -22,7 +22,7 @@ import { useScreenshotStore } from "@/stores/screenshotStore";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 
 const shotUrl = (token: string) =>
-  `${APP_SCHEME}://screenshot/qibla?locale=ar&theme=dark&seed=istanbul-pointing-141&shot=${token}`;
+  `${APP_SCHEME}://screenshot/qibla?locale=ar&theme=dark&seed=madinah-aligned-176&shot=${token}`;
 const SHOT_URL = shotUrl("t-1");
 
 let mockLaunched: string | null = SHOT_URL;
@@ -101,8 +101,8 @@ const DISK_STORES = [
 ] as const;
 
 const ALADHAN = PRAYER_TIME_PROVIDERS.ALADHAN.id;
-const SHOT_PLACE = SCREENSHOT_PLACES[placeOfPreset(getPreset("qibla", "istanbul-pointing-141"))];
-// The method the shot before saved: Makkah's, never Istanbul's.
+const SHOT_PLACE = SCREENSHOT_PLACES[placeOfPreset(getPreset("qibla", "madinah-aligned-176"))];
+// The method the shot before saved: Makkah's.
 const SAVED_METHOD = SCREENSHOT_PLACES[SCREENSHOT_PLACE.MAKKAH].calc.method;
 
 // A day the shot never asks for, so a saved one that comes back shows.
@@ -111,7 +111,7 @@ const SAVED_DAY = 20250101;
 // The shot's day where its preset is set, on the pinned 13 May 2026.
 const SHOT_DAY: DayPrayerTimes = {
   date: 20260513,
-  timezone: SCREENSHOT_PLACES[placeOfPreset(getPreset("qibla", "istanbul-pointing-141"))].timezone,
+  timezone: SCREENSHOT_PLACES[placeOfPreset(getPreset("qibla", "madinah-aligned-176"))].timezone,
   timings: {
     [PRAYER_ID.FAJR]: "2026-05-13T01:20:00.000Z",
     [PRAYER_ID.DHUHR]: "2026-05-13T09:20:00.000Z",

@@ -49,30 +49,30 @@ jest.mock("@/utils/alarmReport", () => ({
 }));
 
 const ALADHAN = PRAYER_TIME_PROVIDERS.ALADHAN.id;
-const KARACHI_DAY_URL = `${APP_SCHEME}://screenshot/prayer-times?locale=en&seed=makkah-dhuhr-2h14m&scenario=karachi-day&shot=t1`;
+const MAKKAH_DAY_URL = `${APP_SCHEME}://screenshot/prayer-times?locale=en&seed=makkah-dhuhr-1h33m&scenario=makkah-day&shot=t1`;
 
 const methodNamed = (key: AladhanMethodNameKey) =>
   PRAYER_TIME_PROVIDERS.ALADHAN.methods.find((method) => method.nameKey === key)?.id;
 
-// A day in Karachi's zone; its Asr shows which school fetched it.
-const karachiDay = (asr: string): DayPrayerTimes => ({
+// A day in Makkah's zone; its Asr shows which school fetched it.
+const makkahDay = (asr: string): DayPrayerTimes => ({
   date: 20270422,
-  timezone: "Asia/Karachi",
+  timezone: "Asia/Riyadh",
   timings: {
-    [PRAYER_ID.FAJR]: "2027-04-21T23:30:00.000Z",
-    [PRAYER_ID.DHUHR]: "2027-04-22T07:31:00.000Z",
+    [PRAYER_ID.FAJR]: "2027-04-22T01:30:00.000Z",
+    [PRAYER_ID.DHUHR]: "2027-04-22T09:19:00.000Z",
     [PRAYER_ID.ASR]: asr,
-    [PRAYER_ID.MAGHRIB]: "2027-04-22T13:57:00.000Z",
-    [PRAYER_ID.ISHA]: "2027-04-22T15:17:00.000Z",
+    [PRAYER_ID.MAGHRIB]: "2027-04-22T15:42:00.000Z",
+    [PRAYER_ID.ISHA]: "2027-04-22T17:12:00.000Z",
   },
   otherTimings: {
-    [OTHER_TIMING.SUNRISE]: "2027-04-22T00:50:00.000Z",
+    [OTHER_TIMING.SUNRISE]: "2027-04-22T02:56:00.000Z",
   } as DayPrayerTimes["otherTimings"],
 });
 
 // Stored before the shot, under Hanafi Asr; the shot's fetch is Shafi'i.
-const STALE = karachiDay("2027-04-22T12:05:00.000Z");
-const FRESH = karachiDay("2027-04-22T10:59:00.000Z");
+const STALE = makkahDay("2027-04-22T13:20:00.000Z");
+const FRESH = makkahDay("2027-04-22T12:40:00.000Z");
 
 let asked: AladhanApiParams | null = null;
 // What the fetch applied when it was not the asked method.
@@ -126,9 +126,9 @@ afterEach(() => {
 
 describe("a shot's calculation method", () => {
   it("is the place's own, written to the applied settings", async () => {
-    await open(KARACHI_DAY_URL);
+    await open(MAKKAH_DAY_URL);
 
-    const { method, school } = SCREENSHOT_PLACES[SCREENSHOT_PLACE.KARACHI].calc;
+    const { method, school } = SCREENSHOT_PLACES[SCREENSHOT_PLACE.MAKKAH].calc;
     expect(useProviderSettingsStore.getState().getCurrentSettings()).toMatchObject({
       method,
       madhab: school,
@@ -136,14 +136,14 @@ describe("a shot's calculation method", () => {
   });
 
   it("is the one the times are fetched with", async () => {
-    await open(KARACHI_DAY_URL);
+    await open(MAKKAH_DAY_URL);
 
-    const { method, school } = SCREENSHOT_PLACES[SCREENSHOT_PLACE.KARACHI].calc;
+    const { method, school } = SCREENSHOT_PLACES[SCREENSHOT_PLACE.MAKKAH].calc;
     expect(asked?.options).toMatchObject({ method, school });
   });
 
   it("leaves no stored row fetched under another method standing", async () => {
-    await open(KARACHI_DAY_URL);
+    await open(MAKKAH_DAY_URL);
 
     expect(load).toHaveBeenCalledWith(true);
     expect(usePrayerTimesStore.getState().todayTimings).toBe(FRESH);
@@ -152,7 +152,7 @@ describe("a shot's calculation method", () => {
 
   it("is never written outside screenshot mode", async () => {
     mockScreenshotMode = false;
-    await open(KARACHI_DAY_URL);
+    await open(MAKKAH_DAY_URL);
 
     expect(useProviderSettingsStore.getState().getCurrentSettings()).toEqual({
       method: methodNamed("isna"),
@@ -165,16 +165,35 @@ describe("a shot's calculation method", () => {
 // The API can apply another method or school than the one asked for.
 describe("a shot's times under another method", () => {
   it.each([
-    ["another method", { method: methodNamed("makkah"), madhab: ASR_SCHOOL.SHAFI }],
-    ["another school", { method: methodNamed("karachi"), madhab: ASR_SCHOOL.HANAFI }],
+    ["another method", { method: methodNamed("karachi"), madhab: ASR_SCHOOL.SHAFI }],
+    ["another school", { method: methodNamed("makkah"), madhab: ASR_SCHOOL.HANAFI }],
   ])("fails the shot when the fetch applied %s", async (_, applied) => {
     const error = jest.spyOn(console, "error").mockImplementation(() => {});
     appliedInstead = applied;
-    await open(KARACHI_DAY_URL);
+    await open(MAKKAH_DAY_URL);
 
     expect(expoRouter.replace).not.toHaveBeenCalled();
     expect(announceScreenshotReady).toHaveBeenCalledWith(
       expect.objectContaining({ token: "t1", stage: SCREENSHOT_STAGE.STEPS_FAILED })
+    );
+    error.mockRestore();
+  });
+
+  it.each([
+    ["the fetch fails", () => Promise.resolve(false)],
+    ["the fetch rejects", () => Promise.reject(new Error("offline"))],
+  ])("fails the shot at once when %s", async (_, fetch) => {
+    const error = jest.spyOn(console, "error").mockImplementation(() => {});
+    load.mockImplementationOnce(fetch);
+    await open(MAKKAH_DAY_URL);
+
+    expect(expoRouter.replace).not.toHaveBeenCalled();
+    expect(announceScreenshotReady).toHaveBeenCalledWith(
+      expect.objectContaining({
+        token: "t1",
+        stage: SCREENSHOT_STAGE.STEPS_FAILED,
+        error: expect.stringContaining("no prayer times for makkah"),
+      })
     );
     error.mockRestore();
   });
@@ -186,7 +205,7 @@ describe("a shot's times under another method", () => {
       useProviderSettingsStore.setState({ inEffect: null });
       return true;
     });
-    await open(KARACHI_DAY_URL);
+    await open(MAKKAH_DAY_URL);
 
     expect(expoRouter.replace).not.toHaveBeenCalled();
     error.mockRestore();
@@ -196,21 +215,21 @@ describe("a shot's times under another method", () => {
 // A load begun before the shot fetches under the method it found then.
 describe("a shot's method change", () => {
   it("supersedes loads already running, as a move does", async () => {
-    await open(KARACHI_DAY_URL);
+    await open(MAKKAH_DAY_URL);
     const before = useLocationStore.getState().placeRevision;
     // Another method restored after the first shot, the place unchanged.
     useProviderSettingsStore.setState({
       allSettings: { [ALADHAN]: { method: methodNamed("isna"), madhab: ASR_SCHOOL.SHAFI } },
     });
-    await open(KARACHI_DAY_URL.replace("shot=t1", "shot=t2"));
+    await open(MAKKAH_DAY_URL.replace("shot=t1", "shot=t2"));
 
     expect(useLocationStore.getState().placeRevision).toBe(before + 1);
   });
 
   it("leaves running loads alone when the method already holds", async () => {
-    await open(KARACHI_DAY_URL);
+    await open(MAKKAH_DAY_URL);
     const before = useLocationStore.getState().placeRevision;
-    await open(KARACHI_DAY_URL.replace("shot=t1", "shot=t2"));
+    await open(MAKKAH_DAY_URL.replace("shot=t1", "shot=t2"));
 
     expect(useLocationStore.getState().placeRevision).toBe(before);
   });
@@ -224,12 +243,12 @@ describe("a shot's method change", () => {
       // A load begun earlier stores its own fetch after this one.
       setTimeout(() => {
         useProviderSettingsStore.setState({
-          inEffect: { method: methodNamed("makkah"), madhab: ASR_SCHOOL.SHAFI },
+          inEffect: { method: methodNamed("karachi"), madhab: ASR_SCHOOL.SHAFI },
         });
       }, 50);
       return true;
     });
-    await open(KARACHI_DAY_URL);
+    await open(MAKKAH_DAY_URL);
 
     expect(useScreenshotStore.getState().screen).toBeNull();
     expect(announceScreenshotReady).toHaveBeenCalledWith(
@@ -239,10 +258,10 @@ describe("a shot's method change", () => {
   });
 });
 
-// Karachi's day scenario stands at 09:40 UTC and promises Asr next.
+// Makkah's day scenario stands at 11:30 UTC and promises Asr next.
 describe("a scenario's promised next prayer", () => {
   it("opens the shot when Today names it next", async () => {
-    await open(KARACHI_DAY_URL);
+    await open(MAKKAH_DAY_URL);
 
     expect(expoRouter.replace).toHaveBeenCalled();
     expect(announceScreenshotReady).not.toHaveBeenCalled();
@@ -250,8 +269,8 @@ describe("a scenario's promised next prayer", () => {
 
   it("fails the shot when another prayer is next", async () => {
     // Asr came in an hour before, so Maghrib is next.
-    fetched = karachiDay("2027-04-22T08:40:00.000Z");
-    await open(KARACHI_DAY_URL);
+    fetched = makkahDay("2027-04-22T10:30:00.000Z");
+    await open(MAKKAH_DAY_URL);
 
     expect(expoRouter.replace).not.toHaveBeenCalled();
     expect(announceScreenshotReady).toHaveBeenCalledWith(
@@ -261,8 +280,8 @@ describe("a scenario's promised next prayer", () => {
 
   it("fails the shot when Today names it as just come in", async () => {
     // Asr came in a minute before, so Today names it the current prayer.
-    fetched = karachiDay("2027-04-22T09:39:00.000Z");
-    await open(KARACHI_DAY_URL);
+    fetched = makkahDay("2027-04-22T11:29:00.000Z");
+    await open(MAKKAH_DAY_URL);
 
     expect(expoRouter.replace).not.toHaveBeenCalled();
     expect(announceScreenshotReady).toHaveBeenCalledWith(
