@@ -1,5 +1,11 @@
 import { sharedDb } from "@/services/db";
-import { QADA_FASTS_TABLE, QADA_HISTORY_TABLE, QadaDB } from "@/services/qada-db";
+import { QADA_ENTRY_STATUS, QADA_ENTRY_TYPE, QADA_WIDGET_OP } from "@/constants/Qada";
+import {
+  QADA_FASTS_TABLE,
+  QADA_HISTORY_TABLE,
+  QADA_WIDGET_OPS_TABLE,
+  QadaDB,
+} from "@/services/qada-db";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -171,7 +177,49 @@ const undo = async ({ completionId, batchId }: Recorded): Promise<boolean> =>
 const lose = (sql: string, params: number[] = []) =>
   sharedDb.run((db) => db.runAsync(sql, params)).then(() => RESULT.LOST);
 
-const run = async (step: Step, held: { last: Recorded | null }): Promise<string> => {
+type Held = { last: Recorded | null; at: number | null };
+
+/** The ids a widget record wrote, found by its stamp as the widget's Undo finds them. */
+const recordedAt = async (at: number): Promise<Recorded | null> => {
+  const stamp = new Date(at).toISOString();
+  const [row, batch] = await sharedDb.run((db) =>
+    Promise.all([
+      db.getFirstAsync<{ id: number }>(
+        `SELECT id FROM ${QADA_HISTORY_TABLE} WHERE type = ? AND created_at = ? ORDER BY id DESC LIMIT 1;`,
+        [QADA_ENTRY_TYPE.COMPLETED, stamp]
+      ),
+      db.getFirstAsync<{ id: number }>(
+        `SELECT id FROM ${QADA_HISTORY_TABLE} WHERE type = ? AND status != ? AND updated_at = ? ORDER BY id DESC LIMIT 1;`,
+        [QADA_ENTRY_TYPE.ADDED, QADA_ENTRY_STATUS.DELETED, stamp]
+      ),
+    ])
+  );
+  return row && batch ? { completionId: row.id, batchId: batch.id } : null;
+};
+
+/** Record and Undo as the Android widget's taps, written by applyWidgetOps. */
+const runWidget = async (step: Step, held: Held): Promise<string | null> => {
+  const now = Date.now();
+  if (step.do === STEP.RECORD) {
+    const wrote = await QadaDB.applyWidgetOps([
+      { id: now, kind: QADA_WIDGET_OP.RECORD, at: now, record: null },
+    ]);
+    if (!wrote) return RESULT.NONE;
+    held.at = now;
+    held.last = await recordedAt(now);
+    return RESULT.RECORDED;
+  }
+  if (step.do === STEP.UNDO) {
+    if (held.at === null) throw new Error("undo before a record");
+    const wrote = await QadaDB.applyWidgetOps([
+      { id: now, kind: QADA_WIDGET_OP.UNDO, at: now, record: held.at },
+    ]);
+    return wrote ? RESULT.UNDONE : RESULT.STALE;
+  }
+  return null;
+};
+
+const run = async (step: Step, held: Held): Promise<string> => {
   switch (step.do) {
     case STEP.RECORD: {
       const recorded = await record();
@@ -262,12 +310,18 @@ describe("recording a Qada day, as the widgets must", () => {
     expect(new Set(cases.map(({ name }) => name)).size).toBe(cases.length);
   });
 
-  it.each(cases.map((c) => [c.name, c] as const))("%s", async (_, testCase) => {
+  it.each(
+    cases.flatMap((c) => [
+      [c.name, c, false] as const,
+      [`${c.name}, by the widget`, c, true] as const,
+    ])
+  )("%s", async (_, testCase, widget) => {
     await seedCase(testCase);
-    const held: { last: Recorded | null } = { last: null };
+    await sharedDb.run((db) => db.execAsync(`DROP TABLE IF EXISTS ${QADA_WIDGET_OPS_TABLE};`));
+    const held: Held = { last: null, at: null };
     for (const [index, step] of testCase.steps.entries()) {
       jest.setSystemTime(new Date(table.stamps[index]));
-      const result = await run(step, held);
+      const result = (widget ? await runWidget(step, held) : null) ?? (await run(step, held));
       expect({ do: step.do, result, ...(await state()) }).toEqual({
         do: step.do,
         result: step.result,

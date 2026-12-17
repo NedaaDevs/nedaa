@@ -131,8 +131,10 @@ export type QadaState = {
 
   // Actions
   loadData: () => Promise<void>;
-  /** Reloads when the database's totals differ from the store's, as after a widget's write. */
+  /** Reloads when the database's totals differ from the store's. */
   reloadIfChanged: () => Promise<boolean>;
+  /** Reloads after the widget's taps changed the tables, even with equal totals. */
+  reloadAfterWidgetWrite: () => Promise<boolean>;
   /** Owes `count` more days, named by a note or by the Hijri year of their Ramadan. */
   addMissed: (count: number, notes?: string, ramadanYear?: number) => Promise<boolean>;
   updateSettings: (
@@ -161,6 +163,19 @@ export type QadaState = {
 };
 
 const wrote = (state: QadaState) => ({ writes: state.writes + 1 });
+
+// An unread store loads in full when the Qada screen first opens.
+const reloadable = (state: QadaState) =>
+  state.loaded && !selectScreenshotSeed(useScreenshotStore.getState(), "qada");
+
+// Another writer's change invalidates the app's Undo offer.
+const reloadAfterWrite = async (
+  get: () => QadaState,
+  set: (partial: (state: QadaState) => Partial<QadaState>) => void
+) => {
+  await get().loadData();
+  set(wrote);
+};
 
 export const useQadaStore = create<QadaState>()(
   devtools(
@@ -257,21 +272,20 @@ export const useQadaStore = create<QadaState>()(
 
         reloadIfChanged: async () => {
           const state = get();
-          // An unread store loads in full when the Qada screen first opens.
-          if (!state.loaded || selectScreenshotSeed(useScreenshotStore.getState(), "qada")) {
-            return false;
-          }
+          if (!reloadable(state)) return false;
           const fast = await QadaDB.getQadaFast();
-          if (
-            !fast ||
-            (fast.total_missed === state.totalMissed &&
-              fast.total_completed === state.totalCompleted)
-          ) {
-            return false;
-          }
-          await get().loadData();
-          // A change to the totals invalidates the app's Undo offer.
-          set(wrote);
+          const same =
+            fast?.total_missed === state.totalMissed &&
+            fast?.total_completed === state.totalCompleted;
+          if (!fast || same) return false;
+          await reloadAfterWrite(get, set);
+          return true;
+        },
+
+        // A record and its Undo leave the totals equal but still rewrite the rows.
+        reloadAfterWidgetWrite: async () => {
+          if (!reloadable(get())) return false;
+          await reloadAfterWrite(get, set);
           return true;
         },
 

@@ -151,6 +151,12 @@
     <item quantity="many">قُضي %1$d يومًا من %2$d</item>
     <item quantity="other">قُضي %1$d يوم من %2$d</item>
   </plurals>
+  <string name="widget_qada_record">تسجيل يوم</string>
+  <string name="widget_qada_record_hint">إنقاص الأيام المتبقية يومًا واحدًا.</string>
+  <string name="widget_qada_recorded">سُجّل يوم</string>
+  <string name="widget_qada_undo">تراجع</string>
+  <string name="widget_qada_undo_label">التراجع عن تسجيل يوم القضاء</string>
+  <string name="widget_qada_undo_hint">إعادة اليوم إلى الأيام المتبقية.</string>
   <string name="widget_suhoor_ends">ينتهي السحور</string>
   <string name="widget_ramadan_day_of">اليوم %1$s من %2$s</string>
   <string name="widget_ramadan_off_body">تظهر هنا أوقات السحور والإفطار في رمضان.</string>

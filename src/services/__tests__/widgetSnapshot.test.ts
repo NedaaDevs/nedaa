@@ -34,6 +34,7 @@ const mockQadaCount = jest.fn<Promise<number>, [string, string]>(async () => 2);
 jest.mock("@/services/qada-db", () => ({
   QadaDB: {
     getCompletedCountBetween: (startIso: string, endIso: string) => mockQadaCount(startIso, endIso),
+    getWidgetLedger: async () => ({ totals: null, rows: [], lastId: 0, applied: 3 }),
   },
 }));
 jest.mock("@/services/widgetPayloads", () => ({
@@ -140,6 +141,8 @@ describe("writeWidgetSnapshot", () => {
       totalMissed: 7,
       totalCompleted: 3,
       completedToday: 2,
+      ledger: { totals: null, rows: [], lastId: 0 },
+      widgetOpsApplied: 3,
     });
     expect(written.ramadan).toEqual({ ramadanStartISO: "2027-02-08", ramadanLength: 29 });
     expect(written.hijriToday).toEqual({

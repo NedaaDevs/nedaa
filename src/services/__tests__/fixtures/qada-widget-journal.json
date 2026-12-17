@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "ops": [
+    { "id": 5, "kind": "record", "at": 5, "record": null },
+    { "id": 9, "kind": "undo", "at": 9, "record": 5 }
+  ],
+  "last": null,
+  "lastId": 9
+}

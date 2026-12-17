@@ -34,7 +34,8 @@ jest.mock("expo-file-system", () => {
       mockFs.files.delete(this.uri);
       mockFs.ops.push(`delete ${this.uri}`);
     }
-    async move(dest: File) {
+    async move(dest: File, options?: { overwrite?: boolean }) {
+      if (mockFs.files.has(dest.uri) && !options?.overwrite) throw new Error("exists");
       const contents = mockFs.files.get(this.uri) ?? "";
       mockFs.files.delete(this.uri);
       mockFs.files.set(dest.uri, contents);
@@ -51,6 +52,10 @@ import {
   todayUtcBounds,
   writeSnapshotFile,
 } from "@/services/widgetSnapshotFile";
+// eslint-disable-next-line import/first
+import { QADA_ENTRY_STATUS, QADA_ENTRY_TYPE } from "@/constants/Qada";
+// eslint-disable-next-line import/first
+import type { QadaWidgetRow } from "@/services/qada-db";
 // eslint-disable-next-line import/first
 import type { WidgetSnapshotInputs } from "@/services/widgetSnapshotFile";
 // eslint-disable-next-line import/first
@@ -174,7 +179,21 @@ describe("buildWidgetSnapshot", () => {
       totalMissed: 30,
       totalCompleted: 12,
       completedToday: 1,
+      ledger: null,
+      widgetOpsApplied: 0,
     });
+  });
+
+  test("carries the Qada tables the widget records against, and its newest tap written", () => {
+    const tables = {
+      totals: { missed: 2, completed: 1, updatedAt: "s" },
+      rows: [
+        [4, 2, QADA_ENTRY_TYPE.ADDED, QADA_ENTRY_STATUS.PENDING, "c", "s"] satisfies QadaWidgetRow,
+      ],
+      lastId: 4,
+    };
+    const s = buildWidgetSnapshot(makeInputs({ qadaLedger: { ...tables, applied: 9 } }));
+    expect(s.qada).toMatchObject({ ledger: tables, widgetOpsApplied: 9 });
   });
 
   test("carries the city the widgets name in their footer", () => {
@@ -229,7 +248,7 @@ describe("writeSnapshotFile", () => {
     await writeSnapshotFile(buildWidgetSnapshot(makeInputs()));
 
     expect(mockFs.ops[0]).toBe("delete /doc/widgets/snapshot.json.tmp");
-    expect(mockFs.ops).toContain("delete /doc/widgets/snapshot.json");
+    expect(mockFs.ops).not.toContain("delete /doc/widgets/snapshot.json");
     expect(mockFs.files.get("/doc/widgets/snapshot.json")).not.toBe("old");
   });
 });

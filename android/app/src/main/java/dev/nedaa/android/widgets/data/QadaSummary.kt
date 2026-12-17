@@ -6,7 +6,6 @@ package dev.nedaa.android.widgets.data
 data class QadaSummary(
     val totalMissed: Int,
     val totalCompleted: Int,
-    val todayCompleted: Int
 ) {
     /**
      * Total fasts (missed + completed)
@@ -51,7 +50,6 @@ data class QadaSummary(
         fun empty() = QadaSummary(
             totalMissed = 0,
             totalCompleted = 0,
-            todayCompleted = 0
         )
     }
 }

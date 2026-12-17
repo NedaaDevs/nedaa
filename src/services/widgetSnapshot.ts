@@ -52,6 +52,7 @@ const gatherSnapshotInputs = async (): Promise<WidgetSnapshotInputs> => {
   const { startIso, endIso } = todayUtcBounds(nowMs, timezone);
   const qadaCompletedToday = await QadaDB.getCompletedCountBetween(startIso, endIso);
   const { totalMissed, totalCompleted } = useQadaStore.getState();
+  const qadaLedger = await QadaDB.getWidgetLedger();
   const hijri = buildHijriTodayPayload(t, timezone, hijriDaysOffset);
 
   return {
@@ -71,6 +72,7 @@ const gatherSnapshotInputs = async (): Promise<WidgetSnapshotInputs> => {
     athkar,
     qadaTotals: { totalMissed, totalCompleted },
     qadaCompletedToday,
+    qadaLedger,
   };
 };
 

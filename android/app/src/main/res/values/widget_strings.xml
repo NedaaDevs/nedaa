@@ -134,6 +134,12 @@
         <item quantity="one">%1$d of %2$d days made up</item>
         <item quantity="other">%1$d of %2$d days made up</item>
     </plurals>
+    <string name="widget_qada_record">Record a day</string>
+    <string name="widget_qada_record_hint">Takes one day off the days left.</string>
+    <string name="widget_qada_recorded">Recorded</string>
+    <string name="widget_qada_undo">Undo</string>
+    <string name="widget_qada_undo_label">Undo recording the day</string>
+    <string name="widget_qada_undo_hint">Puts the day back on the days left.</string>
     <string name="widget_suhoor_ends">Suhoor ends</string>
     <string name="widget_ramadan_day_of">Day %1$s of %2$s</string>
     <string name="widget_ramadan_off_body">Times for suhoor and iftar appear here in Ramadan.</string>

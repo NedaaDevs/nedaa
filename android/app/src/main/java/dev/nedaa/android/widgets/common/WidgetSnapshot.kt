@@ -2,6 +2,8 @@ package dev.nedaa.android.widgets.common
 
 import android.content.Context
 import android.util.Log
+import dev.nedaa.android.widgets.qada.QadaJournalJson
+import dev.nedaa.android.widgets.qada.QadaLedger
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -47,7 +49,16 @@ data class SnapshotAthkar(
     /** The periods the app worked out from its stored times, in order. */
     val periods: List<AthkarSpan> = emptyList(),
 )
-data class SnapshotQada(val date: Int, val totalMissed: Int, val totalCompleted: Int, val completedToday: Int)
+data class SnapshotQada(
+    val date: Int,
+    val totalMissed: Int,
+    val totalCompleted: Int,
+    val completedToday: Int,
+    /** The rows the widget's record rule reads; null in an older snapshot. */
+    val ledger: QadaLedger? = null,
+    /** The newest widget tap the app has written. */
+    val widgetOpsApplied: Long = 0,
+)
 
 /**
  * The document JS writes for the widgets. Every group is nullable: a document missing one
@@ -156,6 +167,8 @@ object WidgetSnapshot {
                     it.optInt("totalMissed", 0),
                     it.optInt("totalCompleted", 0),
                     it.optInt("completedToday", 0),
+                    QadaJournalJson.ledger(it),
+                    it.optLong("widgetOpsApplied", 0L),
                 )
             },
             city = root.optString("city", "").takeIf { it.isNotBlank() },

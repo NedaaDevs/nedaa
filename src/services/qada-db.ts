@@ -3,7 +3,8 @@ import type { SQLiteDatabase } from "expo-sqlite";
 
 // Constants
 import { SQLITE_BEGIN_IMMEDIATE } from "@/constants/DB";
-import { QADA_ENTRY_STATUS, QADA_ENTRY_TYPE } from "@/constants/Qada";
+import { QADA_ENTRY_STATUS, QADA_ENTRY_TYPE, QADA_WIDGET_OP } from "@/constants/Qada";
+import type { QadaWidgetOpKind } from "@/constants/Qada";
 
 // Utils
 import { sharedDb } from "@/services/db";
@@ -16,6 +17,7 @@ const log = AppLogger.create("qada");
 export const QADA_FASTS_TABLE = "qada_fasts" as const;
 export const QADA_HISTORY_TABLE = "qada_history" as const;
 export const QADA_SETTINGS_TABLE = "qada_settings" as const;
+export const QADA_WIDGET_OPS_TABLE = "qada_widget_ops" as const;
 
 // Schemas
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -387,34 +389,36 @@ const updateSettings = (
 /** A stale tap on a closed or empty batch: the record writes nothing. */
 class NoOpenDay extends Error {}
 
+/** Takes one day off an open batch inside a write lock, stamped [now]; returns the ledger id. */
+const completeOneDayWith = async (db: SQLiteDatabase, id: number, now: string): Promise<number> => {
+  const open = [id, QADA_ENTRY_TYPE.ADDED, QADA_ENTRY_STATUS.PENDING];
+  // Row-relative writes preserve changes committed by another process.
+  const shortened = await db.runAsync(
+    `UPDATE ${QADA_HISTORY_TABLE} SET count = count - 1, updated_at = ? WHERE id = ? AND type = ? AND status = ? AND count > 1;`,
+    [now, ...open]
+  );
+  if (shortened.changes === 0) {
+    const closed = await db.runAsync(
+      `UPDATE ${QADA_HISTORY_TABLE} SET status = ?, updated_at = ? WHERE id = ? AND type = ? AND status = ? AND count = 1;`,
+      [QADA_ENTRY_STATUS.COMPLETED, now, ...open]
+    );
+    if (closed.changes === 0) throw new NoOpenDay();
+  }
+  const totals = await db.runAsync(
+    `UPDATE ${QADA_FASTS_TABLE} SET total_missed = MAX(0, total_missed - 1), total_completed = total_completed + 1, updated_at = ? WHERE id = 1;`,
+    [now]
+  );
+  if (totals.changes !== 1) throw new Error("No Qada totals row");
+  return recordCompletionWith(db, 1, now);
+};
+
 /**
  * Complete one day from an entry; resolves to the recorded day's ledger id, or null.
  */
 const completeOneDayFromEntry = (id: number): Promise<number | null> =>
   sharedDb.run(async (db) => {
     try {
-      return await withWriteLock(db, async () => {
-        const now = new Date().toISOString();
-        const open = [id, QADA_ENTRY_TYPE.ADDED, QADA_ENTRY_STATUS.PENDING];
-        // Row-relative writes preserve changes committed by another process.
-        const shortened = await db.runAsync(
-          `UPDATE ${QADA_HISTORY_TABLE} SET count = count - 1, updated_at = ? WHERE id = ? AND type = ? AND status = ? AND count > 1;`,
-          [now, ...open]
-        );
-        if (shortened.changes === 0) {
-          const closed = await db.runAsync(
-            `UPDATE ${QADA_HISTORY_TABLE} SET status = ?, updated_at = ? WHERE id = ? AND type = ? AND status = ? AND count = 1;`,
-            [QADA_ENTRY_STATUS.COMPLETED, now, ...open]
-          );
-          if (closed.changes === 0) throw new NoOpenDay();
-        }
-        const totals = await db.runAsync(
-          `UPDATE ${QADA_FASTS_TABLE} SET total_missed = MAX(0, total_missed - 1), total_completed = total_completed + 1, updated_at = ? WHERE id = 1;`,
-          [now]
-        );
-        if (totals.changes !== 1) throw new Error("No Qada totals row");
-        return recordCompletionWith(db, 1, now);
-      });
+      return await withWriteLock(db, () => completeOneDayWith(db, id, new Date().toISOString()));
     } catch (error) {
       if (!(error instanceof NoOpenDay)) {
         log.e("DB", "completeOneDayFromEntry failed", error instanceof Error ? error : undefined);
@@ -720,36 +724,9 @@ class RestoreMissed extends Error {}
 const restoreCompletion = (completionId: number, batchId?: number): Promise<boolean> =>
   sharedDb.run(async (db) => {
     try {
-      return await withWriteLock(db, async () => {
-        const now = new Date().toISOString();
-        const row = await db.getFirstAsync<QadaHistory>(
-          `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE id = ? AND type = ?;`,
-          [completionId, QADA_ENTRY_TYPE.COMPLETED]
-        );
-        const totals = await getQadaFastWith(db);
-        if (!row || !totals) return false;
-        // The record stamped the totals and the batch with the row's time.
-        if (batchId !== undefined) {
-          const held = await db.getFirstAsync<{ id: number }>(
-            `SELECT id FROM ${QADA_HISTORY_TABLE} WHERE id = ? AND type = ? AND status != ? AND updated_at = ?;`,
-            [batchId, QADA_ENTRY_TYPE.ADDED, QADA_ENTRY_STATUS.DELETED, row.created_at]
-          );
-          if (!held || totals.updated_at !== row.created_at) return false;
-        }
-        const { changes } = await db.runAsync(
-          `DELETE FROM ${QADA_HISTORY_TABLE} WHERE id = ? AND type = ?;`,
-          [completionId, QADA_ENTRY_TYPE.COMPLETED]
-        );
-        if (changes !== 1) throw new RestoreMissed();
-        await returnDaysWith(db, row.count, now, batchId);
-        await updateQadaFastWith(
-          db,
-          totals.total_missed + row.count,
-          totals.total_completed - row.count,
-          now
-        );
-        return true;
-      });
+      return await withWriteLock(db, () =>
+        restoreCompletionWith(db, completionId, batchId, new Date().toISOString())
+      );
     } catch (error) {
       if (!(error instanceof RestoreMissed)) {
         log.e("DB", "restoreCompletion failed", error instanceof Error ? error : undefined);
@@ -757,6 +734,42 @@ const restoreCompletion = (completionId: number, batchId?: number): Promise<bool
       return false;
     }
   });
+
+/** The body of [restoreCompletion], inside a write lock, stamped [now]. */
+const restoreCompletionWith = async (
+  db: SQLiteDatabase,
+  completionId: number,
+  batchId: number | undefined,
+  now: string
+): Promise<boolean> => {
+  const row = await db.getFirstAsync<QadaHistory>(
+    `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE id = ? AND type = ?;`,
+    [completionId, QADA_ENTRY_TYPE.COMPLETED]
+  );
+  const totals = await getQadaFastWith(db);
+  if (!row || !totals) return false;
+  // The record stamped the totals and the batch with the row's time.
+  if (batchId !== undefined) {
+    const held = await db.getFirstAsync<{ id: number }>(
+      `SELECT id FROM ${QADA_HISTORY_TABLE} WHERE id = ? AND type = ? AND status != ? AND updated_at = ?;`,
+      [batchId, QADA_ENTRY_TYPE.ADDED, QADA_ENTRY_STATUS.DELETED, row.created_at]
+    );
+    if (!held || totals.updated_at !== row.created_at) return false;
+  }
+  const { changes } = await db.runAsync(
+    `DELETE FROM ${QADA_HISTORY_TABLE} WHERE id = ? AND type = ?;`,
+    [completionId, QADA_ENTRY_TYPE.COMPLETED]
+  );
+  if (changes !== 1) throw new RestoreMissed();
+  await returnDaysWith(db, row.count, now, batchId);
+  await updateQadaFastWith(
+    db,
+    totals.total_missed + row.count,
+    totals.total_completed - row.count,
+    now
+  );
+  return true;
+};
 
 /**
  * Reset all Qada data
@@ -806,6 +819,193 @@ export const getCompletedCountBetweenWith = async (
 const getCompletedCountBetween = (startIso: string, endIso: string): Promise<number> =>
   sharedDb.run((db) => getCompletedCountBetweenWith(db, startIso, endIso));
 
+// ---------------------------------------------------------------------------
+// Android widget taps. The widget never opens this database: it journals each tap
+// and the app writes them here, once each, stamped with the tap's time.
+// ---------------------------------------------------------------------------
+
+/** One tap from the widget's journal (QadaJournal.kt). */
+export type QadaWidgetOp = {
+  id: number;
+  kind: QadaWidgetOpKind;
+  at: number;
+  record: number | null;
+};
+
+/** The rows the widget's record rule reads: [id, count, type, status, createdAt, updatedAt]. */
+export type QadaWidgetRow = [number, number, string, string, string, string];
+
+export type QadaWidgetLedger = {
+  totals: { missed: number; completed: number; updatedAt: string } | null;
+  rows: QadaWidgetRow[];
+  lastId: number;
+  /** The newest widget tap written here. */
+  applied: number;
+};
+
+/** A tap that fails this many times in a row is logged and skipped. */
+export const QADA_WIDGET_OP_TRIES = 3;
+
+// applied: the newest tap written; stuck and tries: the tap that last failed.
+const ensureWidgetOpsWith = (db: SQLiteDatabase) =>
+  db.execAsync(
+    `CREATE TABLE IF NOT EXISTS ${QADA_WIDGET_OPS_TABLE} (id INTEGER PRIMARY KEY, applied INTEGER NOT NULL, stuck INTEGER, tries INTEGER NOT NULL DEFAULT 0);
+     INSERT OR IGNORE INTO ${QADA_WIDGET_OPS_TABLE} (id, applied, tries) VALUES (1, 0, 0);`
+  );
+
+const appliedWith = async (db: SQLiteDatabase): Promise<number> =>
+  (
+    await db.getFirstAsync<{ applied: number }>(
+      `SELECT applied FROM ${QADA_WIDGET_OPS_TABLE} WHERE id = 1;`
+    )
+  )?.applied ?? 0;
+
+// The same choice as useRecordDay and QadaRecordRule.kt: the oldest open batch.
+const oldestOpenBatchWith = (db: SQLiteDatabase) =>
+  db.getFirstAsync<QadaHistory>(
+    `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE type = ? AND status = ? ORDER BY created_at ASC, id ASC LIMIT 1;`,
+    [QADA_ENTRY_TYPE.ADDED, QADA_ENTRY_STATUS.PENDING]
+  );
+
+// An Undo finds its record by the stamp the record wrote, as the widget does.
+// Among rows with that stamp the highest id is the record, as in QadaRecordRule.kt.
+const undoWidgetRecordWith = async (db: SQLiteDatabase, record: number, now: string) => {
+  const stamp = new Date(record).toISOString();
+  const row = await db.getFirstAsync<{ id: number }>(
+    `SELECT id FROM ${QADA_HISTORY_TABLE} WHERE type = ? AND created_at = ? ORDER BY id DESC LIMIT 1;`,
+    [QADA_ENTRY_TYPE.COMPLETED, stamp]
+  );
+  const batch = await db.getFirstAsync<{ id: number }>(
+    `SELECT id FROM ${QADA_HISTORY_TABLE} WHERE type = ? AND status != ? AND updated_at = ? ORDER BY id DESC LIMIT 1;`,
+    [QADA_ENTRY_TYPE.ADDED, QADA_ENTRY_STATUS.DELETED, stamp]
+  );
+  if (row && batch) await restoreCompletionWith(db, row.id, batch.id, now);
+};
+
+const applyWidgetOpWith = async (db: SQLiteDatabase, op: QadaWidgetOp) => {
+  const now = new Date(op.at).toISOString();
+  if (op.kind === QADA_WIDGET_OP.RECORD) {
+    const batch = await oldestOpenBatchWith(db);
+    if (batch && (await getQadaFastWith(db))) await completeOneDayWith(db, batch.id, now);
+  } else if (op.record !== null) {
+    await undoWidgetRecordWith(db, op.record, now);
+  }
+};
+
+const markAppliedWith = (db: SQLiteDatabase, id: number) =>
+  db.runAsync(
+    `UPDATE ${QADA_WIDGET_OPS_TABLE} SET applied = ?, stuck = NULL, tries = 0 WHERE id = 1;`,
+    [id]
+  );
+
+/** Counts a failed tap; true once it has failed [QADA_WIDGET_OP_TRIES] times. */
+const failedWith = async (db: SQLiteDatabase, id: number): Promise<boolean> =>
+  withWriteLock(db, async () => {
+    await db.runAsync(
+      `UPDATE ${QADA_WIDGET_OPS_TABLE} SET tries = CASE WHEN stuck = ? THEN tries + 1 ELSE 1 END, stuck = ? WHERE id = 1;`,
+      [id, id]
+    );
+    const row = await db.getFirstAsync<{ tries: number }>(
+      `SELECT tries FROM ${QADA_WIDGET_OPS_TABLE} WHERE id = 1;`
+    );
+    if ((row?.tries ?? 0) < QADA_WIDGET_OP_TRIES) return false;
+    await markAppliedWith(db, id);
+    return true;
+  });
+
+/** Writes one tap and its mark in one transaction; true when the tables changed. */
+const applyWidgetOpOnceWith = (db: SQLiteDatabase, op: QadaWidgetOp): Promise<boolean> =>
+  withWriteLock(db, async () => {
+    if (op.id <= (await appliedWith(db))) return false;
+    const before = await db.getFirstAsync<{ n: number }>("SELECT total_changes() AS n;");
+    try {
+      await applyWidgetOpWith(db, op);
+    } catch (error) {
+      // Both are thrown before any write: a tap with nothing left to write is consumed.
+      if (!(error instanceof NoOpenDay) && !(error instanceof RestoreMissed)) throw error;
+    }
+    const after = await db.getFirstAsync<{ n: number }>("SELECT total_changes() AS n;");
+    await markAppliedWith(db, op.id);
+    return (after?.n ?? 0) !== (before?.n ?? 0);
+  });
+
+// The on-device log keeps this line, so a skipped tap can be traced to its kind and time.
+const widgetTapFailure = (op: QadaWidgetOp, skipped: boolean): string =>
+  `widget ${op.kind} tapped at ${new Date(op.at).toISOString()} ` +
+  (skipped ? `skipped after ${QADA_WIDGET_OP_TRIES} failures` : "failed");
+
+/**
+ * Writes the widget's taps the database lacks, in id order, each with its mark in
+ * one transaction, so a tap is written once. A failed tap stops the run, so later
+ * taps wait for it; after [QADA_WIDGET_OP_TRIES] failures it is skipped.
+ * Resolves to whether any tap changed the tables.
+ */
+const applyWidgetOps = (ops: QadaWidgetOp[]): Promise<boolean> =>
+  sharedDb.run(async (db) => {
+    let changed = false;
+    try {
+      await ensureWidgetOpsWith(db);
+      const applied = await appliedWith(db);
+      const fresh = ops.filter(({ id }) => id > applied).sort((a, b) => a.id - b.id);
+      for (const op of fresh) {
+        try {
+          changed = (await applyWidgetOpOnceWith(db, op)) || changed;
+        } catch (error) {
+          const skipped = await failedWith(db, op.id);
+          log.e("DB", widgetTapFailure(op, skipped), error instanceof Error ? error : undefined);
+          if (!skipped) break;
+        }
+      }
+    } catch (error) {
+      log.e("DB", "applyWidgetOps failed", error instanceof Error ? error : undefined);
+    }
+    return changed;
+  });
+
+/** The tables the widget draws and records against, and its newest tap written, in one read. */
+const getWidgetLedger = (): Promise<QadaWidgetLedger | null> =>
+  sharedDb.run(async (db) => {
+    try {
+      await ensureWidgetOpsWith(db);
+      return await withWriteLock(db, async () => {
+        const totals = await getQadaFastWith(db);
+        const batches = await db.getAllAsync<QadaHistory>(
+          `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE type = ? AND status != ?;`,
+          [QADA_ENTRY_TYPE.ADDED, QADA_ENTRY_STATUS.DELETED]
+        );
+        // Undo reverses only the newest record: a later one ends the offer.
+        const newest = await db.getFirstAsync<QadaHistory>(
+          `SELECT * FROM ${QADA_HISTORY_TABLE} WHERE type = ? ORDER BY id DESC LIMIT 1;`,
+          [QADA_ENTRY_TYPE.COMPLETED]
+        );
+        const last = await db.getFirstAsync<{ id: number | null }>(
+          `SELECT MAX(id) AS id FROM ${QADA_HISTORY_TABLE};`
+        );
+        const rows = [...batches, ...(newest ? [newest] : [])].map((row): QadaWidgetRow => [
+          row.id,
+          row.count,
+          row.type,
+          row.status,
+          row.created_at,
+          row.updated_at,
+        ]);
+        return {
+          totals: totals && {
+            missed: totals.total_missed,
+            completed: totals.total_completed,
+            updatedAt: totals.updated_at,
+          },
+          rows,
+          lastId: last?.id ?? 0,
+          applied: await appliedWith(db),
+        };
+      });
+    } catch (error) {
+      log.e("DB", "getWidgetLedger failed", error instanceof Error ? error : undefined);
+      return null;
+    }
+  });
+
 export const QadaDB = {
   initialize: initializeDB,
   getQadaFast,
@@ -826,4 +1026,6 @@ export const QadaDB = {
   resetAll,
   getRemainingCount,
   getCompletedCountBetween,
+  applyWidgetOps,
+  getWidgetLedger,
 };
