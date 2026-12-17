@@ -50,7 +50,7 @@ import { LocationMode } from "@/enums/location";
 import { useHaptic } from "@/hooks/useHaptic";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { useLocationPermission } from "@/hooks/useLocationPermission";
-import { usePlace } from "@/hooks/usePlace";
+import { useNewestPlace, usePlace } from "@/hooks/usePlace";
 import { useTodayStored } from "@/hooks/useTodayStored";
 import { initDatabases } from "@/services/databases";
 import { useLocationStore } from "@/stores/location";
@@ -162,6 +162,19 @@ type Search = { found: true } | { found: false; failure: LocationFailure | null 
 
 /** Whether a city picked by hand stands, so the phone's place would replace it. */
 const cityChosen = () => useLocationStore.getState().locationMode === LocationMode.MANUAL;
+
+/** Puts back the place the stored times are for; false when none is kept. */
+const restoreStoredPlace = () => useLocationStore.getState().restorePreviousPlace();
+
+/** A refetch the failed place left owed runs again at the place put back. */
+const reloadSplitTimes = () => {
+  const times = usePrayerTimesStore.getState();
+  if (times.timesSplit) {
+    void times
+      .loadPrayerTimesAtCurrentPlace()
+      .catch((error) => log.w("Onboarding", `times reload failed: ${errorText(error)}`));
+  }
+};
 
 /** Reads the phone's place into the store; true when it replaced a chosen city. */
 const readPlace = async (live: () => boolean): Promise<boolean> => {
@@ -348,6 +361,8 @@ export const CityStep = ({
   const { permission, ask } = useLocationPermission();
   const { request } = useBusyRequest(setBusy);
   const place = usePlace();
+  // The place the search wrote, which a failure of its times names.
+  const newest = useNewestPlace();
   const stored = useTodayStored();
 
   const finding = view === CITY_VIEW.FINDING;
@@ -409,8 +424,10 @@ export const CityStep = ({
   };
   const chooseCity = () => openPicker(CITY_PICKER_VIEW.LIST);
   const closePicker = () => {
-    // A city whose times never came gives way to the phone's own place.
-    if (!todayStored()) dropTriedCity();
+    // A city whose times never came gives way to the place the stored times
+    // are for, else, with none stored, to the phone's own place.
+    if (restoreStoredPlace()) reloadSplitTimes();
+    else if (!todayStored()) dropTriedCity();
     if (pickedFrom === CITY_VIEW.FINDING) void search();
     else setView(pickedFrom);
   };
@@ -458,7 +475,7 @@ export const CityStep = ({
         setBack={setBack}
         setPrimaryHidden={setPrimaryHidden}
         failure={failure}
-        city={place.city}
+        city={newest.city}
         onRetry={() => void search()}
         onPick={openPicker}
         onClose={() => setView(CITY_VIEW.CHOICE)}

@@ -28,6 +28,8 @@ export type SoundPickerProps<K extends string> = {
   addSheet?: (sheet: AddSheetProps) => ReactNode;
   /** False where the caller has its own control for the chosen sound. */
   showPreview?: boolean;
+  /** Holds the trigger and the preview while the caller is busy. */
+  disabled?: boolean;
 };
 
 export type AddSheetProps = {
@@ -47,6 +49,7 @@ export const SoundPicker = <K extends string>({
   onChange,
   addSheet,
   showPreview = true,
+  disabled = false,
 }: SoundPickerProps<K>) => {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -78,6 +81,7 @@ export const SoundPicker = <K extends string>({
       <Pressable
         key={option.value}
         onPress={() => pick(option.value)}
+        disabled={disabled}
         accessibilityRole="radio"
         accessibilityLabel={option.label}
         accessibilityState={{ selected }}
@@ -112,6 +116,7 @@ export const SoundPicker = <K extends string>({
       <HStack alignItems="center" gap="$inline">
         <Pressable
           onPress={() => setOpen(!open)}
+          disabled={disabled}
           accessibilityLabel={t("a11y.join", { first: label, second: chosenLabel })}
           accessibilityHint={t("a11y.prayerDetail.soundPicker.triggerHint")}
           accessibilityState={{ expanded: open }}
@@ -134,6 +139,7 @@ export const SoundPicker = <K extends string>({
             source={previewSource}
             playLabel={t("a11y.prayerDetail.soundPicker.preview", { name: chosenLabel })}
             stopLabel={t("a11y.prayerDetail.soundPicker.stop", { name: chosenLabel })}
+            disabled={disabled}
           />
         ) : null}
       </HStack>

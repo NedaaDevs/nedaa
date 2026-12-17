@@ -19,7 +19,7 @@ import { AppLocale, TextSize } from "@/enums/app";
 import { LocationMode } from "@/enums/location";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
-import { useLocationStore } from "@/stores/location";
+import { useLocationStore, type LocationStore } from "@/stores/location";
 import { usePreferencesStore } from "@/stores/preferences";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { captureAppState, emitAppState } from "@/test-helpers/appStateMock";
@@ -35,6 +35,7 @@ import { layOut } from "@/test-helpers/layout";
 import { RIYADH_DAY } from "@/test-helpers/prayerDay";
 import { later, never } from "@/test-helpers/promises";
 import { renderWithTheme } from "@/test-helpers/theme";
+import type { PlaceRecord } from "@/types/location";
 import { AppLogger } from "@/utils/appLogger";
 import {
   checkLocationPermission,
@@ -124,6 +125,27 @@ const riyadhIsFound = () => {
     return true;
   });
 };
+const JEDDAH = { city: "Jeddah", country: "Saudi Arabia" };
+/** Jeddah as a place written over keeps it, until the new place's times land. */
+const jeddahKept = (): PlaceRecord => {
+  const { locationDetails } = useLocationStore.getState();
+  return {
+    coords: locationDetails.coords,
+    address: null,
+    timezone: locationDetails.timezone,
+    fixSource: null,
+    fixedAt: null,
+    countryCode: null,
+    localizedLocation: JEDDAH,
+    localizedLocale: null,
+    locationMode: LocationMode.DEVICE,
+    manualLocation: null,
+    manualLocationChosenAt: null,
+  };
+};
+/** Jeddah's times are stored, the place written since has not loaded yet. */
+const writeOverJeddah = (place: Partial<LocationStore>) =>
+  useLocationStore.setState({ previousPlace: jeddahKept(), ...place });
 const storeFailure = (kind: LocationFailure) =>
   useLocationStore.setState((state) => ({
     locationDetails: { ...state.locationDetails, error: kind },
@@ -708,6 +730,23 @@ describe("a failure", () => {
     expect(screen.getByText(title)).toBeOnTheScreen();
   });
 
+  it("names the city the read found, not the one whose times stay stored", async () => {
+    storeRiyadhTimes();
+    mockFix.mockImplementation(async () => {
+      writeOverJeddah({
+        localizedLocation: RIYADH,
+        lastKnownCoords: { latitude: 24.7, longitude: 46.7 },
+      });
+    });
+    mockLoad.mockRejectedValue(new Error("offline"));
+    await openStep();
+    await pressMain();
+    await bothTriesFail();
+
+    const title = t("location.failure.times.title", { city: RIYADH.city });
+    expect(screen.getByText(title)).toBeOnTheScreen();
+  });
+
   it("ends a search that never answers", async () => {
     mockFix.mockReturnValue(never());
     await openStep();
@@ -854,6 +893,24 @@ describe("choosing from the list", () => {
     await press(ONBOARDING_PART.BACK);
 
     expect(useLocationStore.getState().locationMode).toBe(LocationMode.DEVICE);
+  });
+
+  it("puts back the city whose times are stored when a picked city's times fail", async () => {
+    storeRiyadhTimes();
+    updateStub.applyManualLocation.mockImplementation(async () => {
+      writeOverJeddah({});
+      chooseRiyadhByHand();
+      return false;
+    });
+    await openStep();
+    await pressChoose();
+    await act(async () => pickerStub.pick?.());
+    await press(ONBOARDING_PART.BACK);
+
+    const location = useLocationStore.getState();
+    expect(location.locationMode).toBe(LocationMode.DEVICE);
+    expect(location.localizedLocation).toEqual(JEDDAH);
+    expect(location.previousPlace).toBeNull();
   });
 
   it("keeps a good city when the list is opened and closed", async () => {

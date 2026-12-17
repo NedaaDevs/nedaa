@@ -89,19 +89,22 @@ const writeSettings = (alarmType: AlarmType, requested: Partial<AlarmTypeSetting
 const setAlarmEnabled = (alarmType: AlarmType, enabled: boolean): Promise<void> =>
   LOCKS[alarmType](async () => {
     writeSettings(alarmType, { enabled });
+    const cancel = () =>
+      useAlarmStore.getState().cancelAlarmsByType(toScheduledAlarmType(alarmType));
+    // A failed enable can leave a later occurrence armed; the switch reads Off
+    // only once nothing of this type is left.
+    const undoEnable = async () => writeSettings(alarmType, { enabled: !(await cancel()) });
     try {
       if (enabled) {
-        const id = await SCHEDULE[alarmType]();
         // Enabled is stored, so null is a real failure, not the disabled return.
-        if (id === null) writeSettings(alarmType, { enabled: false });
-      } else if (
-        !(await useAlarmStore.getState().cancelAlarmsByType(toScheduledAlarmType(alarmType)))
-      ) {
+        if ((await SCHEDULE[alarmType]()) === null) await undoEnable();
+      } else if (!(await cancel())) {
         // The alarm is still armed, so the switch must not read Off.
         writeSettings(alarmType, { enabled: true });
       }
     } catch {
-      writeSettings(alarmType, { enabled: !enabled });
+      if (enabled) await undoEnable().catch(() => writeSettings(alarmType, { enabled: true }));
+      else writeSettings(alarmType, { enabled: true });
     }
   });
 

@@ -31,10 +31,8 @@ jest.mock("@/utils/notifications", () => ({
 }));
 
 const alarm = jest.mocked(ExpoAlarm);
-const notificationStatus = (status: PermissionStatus) =>
-  jest
-    .mocked(checkPermissions)
-    .mockResolvedValue({ status } as Awaited<ReturnType<typeof checkPermissions>>);
+const notificationStatus = (status: PermissionStatus, canAskAgain = false) =>
+  jest.mocked(checkPermissions).mockResolvedValue({ status, canAskAgain });
 
 const onPlatform = (os: PlatformTypeValue) => jest.replaceProperty(Platform, "OS", os);
 
@@ -100,6 +98,17 @@ describe("readAlarmPermissions", () => {
     notificationStatus(PermissionStatus.DENIED);
     const [denied] = await readAlarmPermissions();
     expect(denied.canRequestInApp).toBe(false);
+  });
+
+  // Android leaves a first "Don't allow" open to one more prompt.
+  it("offers the notification prompt again after a no the phone will repeat", async () => {
+    onPlatform(PlatformType.ANDROID);
+    grantAllAndroid();
+    notificationStatus(PermissionStatus.DENIED, true);
+
+    const [notifications] = await readAlarmPermissions();
+
+    expect(notifications).toMatchObject({ granted: false, canRequestInApp: true });
   });
 
   it.each([

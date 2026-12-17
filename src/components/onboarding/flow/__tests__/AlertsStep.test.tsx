@@ -18,6 +18,7 @@ import { useNotificationStore } from "@/stores/notification";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { controlProblems } from "@/test-helpers/controls";
 import { lastPrimary, stepProps } from "@/test-helpers/onboardingStepProps";
+import { never } from "@/test-helpers/promises";
 import { RIYADH_DAY, riyadhAt } from "@/test-helpers/prayerDay";
 import { renderWithTheme } from "@/test-helpers/theme";
 import type { CustomSound } from "@/types/customSound";
@@ -90,11 +91,18 @@ let appStateListeners: ((state: AppStateStatus) => void)[] = [];
 const changeAppState = (state: AppStateStatus) =>
   act(async () => appStateListeners.forEach((listener) => listener(state)));
 
+/** The picker's trigger, named by its caption and the chosen sound. */
+const picker = () =>
+  screen.getByRole("button", {
+    name: t("a11y.join", {
+      first: t("onboarding.alerts.sound"),
+      second: t(
+        `notification.sound.${useNotificationStore.getState().settings.defaults.prayer.sound}`
+      ),
+    }),
+  });
 const chooseSound = async (key: string) => {
-  const trigger = `${t("onboarding.alerts.sound")}, ${t(
-    `notification.sound.${useNotificationStore.getState().settings.defaults.prayer.sound}`
-  )}`;
-  await user.press(screen.getByLabelText(trigger));
+  await user.press(picker());
   await user.press(screen.getByRole("radio", { name: t(`notification.sound.${key}`) }));
 };
 
@@ -189,6 +197,31 @@ describe("the athan sound", () => {
     await chooseSound(sound);
 
     expect(screen.getByText(t(line))).toBeOnTheScreen();
+  });
+
+  // Only an athan is marked time-sensitive, so only it comes through a Focus.
+  it.each([
+    [DEFAULT_ATHAN_SOUND, true],
+    [SOUND.TAKBIR, false],
+    [SILENT_SOUND, false],
+  ])("has the Focus line on iOS for %s: %s", async (sound, shown) => {
+    Platform.OS = PlatformType.IOS;
+    await renderWithTheme(<AlertsStep {...stepProps()} />);
+
+    if (sound !== DEFAULT_ATHAN_SOUND) await chooseSound(sound);
+
+    expect(screen.queryByText(t("onboarding.notifications.focusNote")) !== null).toBe(shown);
+  });
+
+  it("holds the sound and its preview while the phone asks", async () => {
+    mockRequest.mockReturnValue(never<Awaited<ReturnType<typeof requestNotificationPermission>>>());
+    const props = stepProps();
+    await renderWithTheme(<AlertsStep {...props} />);
+
+    await act(async () => lastPrimary(props.setPrimary)?.onPress());
+
+    expect(picker()).toBeDisabled();
+    expect(hear()).toBeDisabled();
   });
 
   it("names the athan only when an athan is chosen", async () => {

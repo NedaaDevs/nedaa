@@ -1,6 +1,7 @@
 import { AppState, type AppStateStatus, Platform } from "react-native";
 import { act, renderHook } from "@testing-library/react-native";
 
+import { STEP_OUTCOME } from "@/constants/Location";
 import { useLocationStore } from "@/stores/location";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { applyProviderSettings } from "@/services/applyProviderSettings";
@@ -152,7 +153,7 @@ describe("the athkar spans after new prayer times are stored", () => {
         saveSettings: async () => ({}),
         loadPrayerTimes: usePrayerTimesStore.getState().loadPrayerTimes,
         scheduleAllNotifications: async () => {},
-        rescheduleAllAlarms: async () => {},
+        rescheduleAllAlarms: async () => STEP_OUTCOME.SKIPPED,
         reloadPrayerWidgets: () => {},
         markSettingsApplied: () => {},
       },

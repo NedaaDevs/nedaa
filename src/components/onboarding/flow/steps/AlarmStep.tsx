@@ -726,7 +726,6 @@ export const AlarmsStep = ({
   const chosenOn = Object.values(ALARM_TYPE).some((type) => choices[type] && !on[type]);
   const willAsk =
     !asking &&
-    !anyLeftOff &&
     chosenOn &&
     place === TIMES_PLACE.VERIFIED &&
     permissions.length > 0 &&
