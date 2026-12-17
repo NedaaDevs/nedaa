@@ -3,6 +3,7 @@ import { Text, View } from "react-native";
 import { screen, userEvent, within } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { getTokenValue } from "tamagui";
+import { router } from "expo-router";
 
 import type { VerticalBarEdgeIOS } from "expo-status-bar";
 import {
@@ -15,6 +16,8 @@ import {
   TabsRoom,
   railFrameWidth,
   tabPlacement,
+  usePageTabButtons,
+  useTabBarButtons,
   type TabPlacement,
 } from "@/components/ui/side-rail";
 import { TAB_BAR_ITEM_PART, TabBarItem } from "@/components/ui/tab-bar-item";
@@ -31,6 +34,7 @@ import { FOLD_AXIS, FOLD_STATE } from "@/constants/Fold";
 import type { Fold, FoldBand } from "@/hooks/useFold";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
+jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
 
 let mockEdge: VerticalBarEdgeIOS | null = null;
 jest.mock("expo-status-bar", () => ({
@@ -325,7 +329,7 @@ describe("SideRail", () => {
   const renderRail = (selectedIndex: number, isRTL = false) =>
     renderWithTheme(
       <View testID="row" style={{ flexDirection: "row", height: 600 }}>
-        <SideRail selectedIndex={selectedIndex} width={RAIL}>
+        <SideRail selectedIndex={selectedIndex}>
           {NAMES.map((name, index) => (
             <TabBarItem
               key={name}
@@ -399,5 +403,31 @@ describe("SideRail", () => {
     if (rtl) expect(rail.left).toBeGreaterThanOrEqual(content.left + content.width);
     else expect(rail.left + rail.width).toBeLessThanOrEqual(content.left);
     expect(within(screen.getByTestId(SIDE_RAIL_PART.RAIL)).getAllByRole("tab")).toHaveLength(4);
+  });
+});
+
+describe("the tab buttons", () => {
+  const BarButtons = () => <View>{useTabBarButtons(OpeningTab.HOME).items}</View>;
+  const PageButtons = () => <View>{usePageTabButtons(OpeningTab.HOME).items}</View>;
+  const pressChosen = () => userEvent.setup().press(screen.getByRole("tab", { selected: true }));
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it("keeps the open tab still on the tab bar", async () => {
+    const navigate = jest.spyOn(router, "navigate").mockImplementation(() => {});
+    await renderWithTheme(<BarButtons />);
+
+    await pressChosen();
+
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("leaves a page through the tab open under it", async () => {
+    const navigate = jest.spyOn(router, "navigate").mockImplementation(() => {});
+    await renderWithTheme(<PageButtons />);
+
+    await pressChosen();
+
+    expect(navigate).toHaveBeenCalledTimes(1);
   });
 });

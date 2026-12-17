@@ -108,6 +108,19 @@ export const tabPlacement = ({ quran, verticalBarEdge, ...room }: TabRoom): TabP
 export const besideTabs = (placement: TabPlacement): boolean =>
   placement.place === TAB_PLACE.RAIL || placement.place === TAB_PLACE.COLUMN;
 
+/** True where the side tabs stand at the frame's end, after the content. */
+export const tabsAtEnd = (placement: TabPlacement): boolean =>
+  placement.place === TAB_PLACE.COLUMN && placement.edge === TAB_EDGE.END;
+
+/** The gap under the floating bar, or under the player beside side tabs. */
+export const useTabBarEdgeGap = (): number => {
+  const insets = useSafeAreaInsets();
+  return tabBarEdgeGap({
+    android: Platform.OS === PlatformType.ANDROID,
+    insetBottom: insets.bottom,
+  });
+};
+
 /** The frame's width left for the content, less the side tabs'. */
 export const railFrameWidth = (
   { width, insets }: Pick<PaneRoom, "width" | "insets">,
@@ -154,12 +167,13 @@ export const TabsRoom = ({ quran, children }: TabsRoomProps) => {
   );
 };
 
-/** The bar's tabs as tab items, and the chosen one's place among them. */
-export const useTabButtons = (
+type TabButtons = { items: ReactElement[]; selectedIndex: number };
+
+// The bar's tabs as tab items; `opens` says whether a press on one navigates.
+const useTabItems = (
   focused: string | undefined,
-  /** A press on the chosen tab still goes to it, leaving the page over it. */
-  leaves: boolean
-): { items: ReactElement[]; selectedIndex: number } => {
+  opens: (selected: boolean) => boolean
+): TabButtons => {
   const { t } = useTranslation();
   const tabs = useBarTabs();
   const selectionHaptic = useHaptic(HAPTIC_FEEDBACK.SELECTION);
@@ -172,7 +186,7 @@ export const useTabButtons = (
         icon={tabIcon(tab.name)}
         selected={selected}
         onPress={() => {
-          if (selected && !leaves) return;
+          if (!opens(selected)) return;
           void selectionHaptic();
           router.navigate(TAB_HREF[tab.name]);
         }}
@@ -182,21 +196,26 @@ export const useTabButtons = (
   return { items, selectedIndex: tabs.findIndex((tab) => tab.name === focused) };
 };
 
+/** The tab bar's buttons: the open tab's press does nothing, it is already in front. */
+export const useTabBarButtons = (focused: string | undefined): TabButtons =>
+  useTabItems(focused, (selected) => !selected);
+
+/** The buttons beside a page: every press navigates, the open tab's leaves the page over it. */
+export const usePageTabButtons = (focused: string | undefined): TabButtons =>
+  useTabItems(focused, () => true);
+
 type SideRailProps = {
   /** Inside Apple's side column, below its clock. */
   column?: boolean;
-  /** The strip's width: the rail's, or Apple's side column's. */
-  width: number;
   selectedIndex: number;
   children: ReactNode;
 };
 
-/** The tabs down one side: the bar's tab items, the chosen one tinted. */
-export const SideRail = ({ column = false, width, selectedIndex, children }: SideRailProps) => {
+/** The tabs down one side, a rail wide: the bar's tab items, the chosen one tinted. */
+export const SideRail = ({ column = false, selectedIndex, children }: SideRailProps) => {
   const { direction } = useRTL();
   const tint = useThemeColor("$accentTint");
-  const side = Math.min(getTokenValue("$16", "size"), width);
-  const height = getTokenValue("$16", "size");
+  const side = getTokenValue("$16", "size");
   const radius = getTokenValue("$control", "radius");
   return (
     <View
@@ -204,7 +223,7 @@ export const SideRail = ({ column = false, width, selectedIndex, children }: Sid
       accessibilityRole="tablist"
       style={{
         direction,
-        width,
+        width: railWidth(),
         alignItems: "center",
         // The rail centres its tabs; the column starts them below the clock.
         justifyContent: column ? "flex-start" : "center",
@@ -217,8 +236,8 @@ export const SideRail = ({ column = false, width, selectedIndex, children }: Sid
           testID={SIDE_RAIL_PART.TAB}
           style={
             index === selectedIndex
-              ? { width: side, height, backgroundColor: tint, borderRadius: radius }
-              : { width: side, height }
+              ? { width: side, height: side, backgroundColor: tint, borderRadius: radius }
+              : { width: side, height: side }
           }>
           {child}
         </View>
@@ -239,7 +258,7 @@ type PageTabsProps = { placement: TabPlacement; children: ReactElement };
 
 // The bar over a page and its list where two panes fit and the rail does not.
 const PageBar = ({ items, selectedIndex, onHeight }: PageBarProps) => {
-  const insets = useSafeAreaInsets();
+  const edgeGap = useTabBarEdgeGap();
   // The toast rides above the bar while its page is in front, as over a tab.
   const setToastFloor = useToastFloorStore((state) => state.setFloor);
   const live = useScreenLive();
@@ -257,13 +276,7 @@ const PageBar = ({ items, selectedIndex, onHeight }: PageBarProps) => {
         onHeight(nativeEvent.layout.height);
       }}
       style={styles.foot}>
-      <TabBar
-        selectedIndex={selectedIndex}
-        count={items.length}
-        edgeGap={tabBarEdgeGap({
-          android: Platform.OS === PlatformType.ANDROID,
-          insetBottom: insets.bottom,
-        })}>
+      <TabBar selectedIndex={selectedIndex} count={items.length} edgeGap={edgeGap}>
         {items}
       </TabBar>
     </View>
@@ -279,20 +292,15 @@ type PageBarProps = {
 // One tree in every placement, so a fold or a turn keeps the page mounted.
 const PageTabs = ({ placement, children }: PageTabsProps) => {
   const focused = useNavigationState(tabUnder);
-  const { items, selectedIndex } = useTabButtons(focused, true);
+  const { items, selectedIndex } = usePageTabButtons(focused);
   const two = usePaneLayout().panes === PANES.TWO;
   const [height, setHeight] = useState(0);
-  const side =
-    placement.place === TAB_PLACE.RAIL ? (
-      <SideRail width={railWidth()} selectedIndex={selectedIndex}>
-        {items}
-      </SideRail>
-    ) : placement.place === TAB_PLACE.COLUMN ? (
-      <SideRail column width={railWidth()} selectedIndex={selectedIndex}>
-        {items}
-      </SideRail>
-    ) : null;
-  const atEnd = placement.place === TAB_PLACE.COLUMN && placement.edge === TAB_EDGE.END;
+  const side = besideTabs(placement) ? (
+    <SideRail column={placement.place === TAB_PLACE.COLUMN} selectedIndex={selectedIndex}>
+      {items}
+    </SideRail>
+  ) : null;
+  const atEnd = tabsAtEnd(placement);
   const bar = placement.place === TAB_PLACE.BAR && two;
   return (
     <View style={styles.row}>

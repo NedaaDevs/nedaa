@@ -578,6 +578,19 @@ const renderWide = ({ stack = false }: { stack?: boolean } = {}) =>
     { initialUrl: "/", wrapper: ModeTheme }
   );
 
+/** The given test ids in tree order, the order a screen reader walks them. */
+const treeOrder = (ids: readonly string[]): string[] => {
+  const found: string[] = [];
+  const walk = (node: ReturnType<typeof screen.toJSON>) => {
+    if (!node) return;
+    if (Array.isArray(node)) return node.forEach(walk);
+    if (ids.includes(node.props.testID)) found.push(node.props.testID);
+    node.children?.forEach((child) => typeof child !== "string" && walk(child));
+  };
+  walk(screen.toJSON());
+  return found;
+};
+
 describe("tabs on a wide window", () => {
   const IPAD_TURNED = { width: WINDOWS.ipad11.height, height: WINDOWS.ipad11.width };
   const RAIL = getTokenValue("$20", "size");
@@ -771,6 +784,46 @@ describe("tabs on a wide window", () => {
       );
     }
   );
+
+  // Side tabs at the start are read before the screen, as beside a page.
+  it.each([AppDirection.LTR, AppDirection.RTL])(
+    "puts the rail before the screen in reading order (%s)",
+    async (appDirection) => {
+      direction.rtl = appDirection === AppDirection.RTL;
+      await setWindow(IPAD_TURNED);
+      await renderWide();
+
+      expect(treeOrder([SIDE_RAIL_PART.RAIL, RAIL_PLAYER_ID, TODAY])).toEqual([
+        SIDE_RAIL_PART.RAIL,
+        RAIL_PLAYER_ID,
+        TODAY,
+      ]);
+    }
+  );
+
+  // A sibling earlier in the tree draws and takes touches under the later one.
+  it("draws the rail over the screen it is read before", async () => {
+    await setWindow(IPAD_TURNED);
+    await renderWide();
+
+    const frame = Object.assign(
+      {},
+      ...[screen.getByTestId(TAB_BAR_PART.FRAME).props.style].flat(Infinity)
+    );
+    expect(frame.zIndex).toBeGreaterThan(0);
+  });
+
+  it.each([
+    { edge: APPLE_EDGE.LEADING, first: true },
+    { edge: APPLE_EDGE.TRAILING, first: false },
+  ] as const)("reads the Duo's $edge column in its place", async ({ edge, first }) => {
+    mockEdge = edge;
+    await setWindow(WINDOWS.duoOuter);
+    await renderWide();
+
+    const order = treeOrder([SIDE_RAIL_PART.COLUMN, TODAY]);
+    expect(order).toEqual(first ? [SIDE_RAIL_PART.COLUMN, TODAY] : [TODAY, SIDE_RAIL_PART.COLUMN]);
+  });
 
   it.each([
     { edge: APPLE_EDGE.LEADING, appDirection: AppDirection.LTR, atLeft: true },
