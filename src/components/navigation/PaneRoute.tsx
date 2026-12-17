@@ -1,13 +1,16 @@
-import { useEffect, type ReactElement } from "react";
+import { useEffect, type ComponentType, type ReactElement } from "react";
 import { CommonActions, useNavigation, useNavigationState } from "expo-router/react-navigation";
 
 import { paneFamilyOf, type PaneFamily } from "@/components/navigation/paneFamilies";
+import type { SettingsListProps } from "@/components/settings/SettingsList";
+import { useSettingsListProps } from "@/components/settings/useSettingsListProps";
 import { NARROW, PanePair } from "@/components/ui/pane-pair";
 import {
   ListBesideContext,
   PaneRouteKeyContext,
 } from "@/components/ui/screen-header/useBackDestination";
 import { ScreenSky } from "@/components/ui/sky-background";
+import { TAB_GROUP } from "@/constants/BackDestinations";
 import { PANES } from "@/constants/Panes";
 import { OpenBesideContext, type OpenPage } from "@/hooks/useOpenDetail";
 import { usePaneLayout } from "@/hooks/usePaneLayout";
@@ -18,10 +21,10 @@ type Props = {
   children: ReactElement;
 };
 
-type FamilyProps = Props & { family: PaneFamily };
+type StackFamilyProps = Props & { family: Extract<PaneFamily, { listInTabs?: false }> };
 
 /** The list with the route; its first prompt beside it where two panes fit. */
-const ListRoute = ({ family: { First, useHasEntries }, children }: FamilyProps) => {
+const ListRoute = ({ family: { First, useHasEntries }, children }: StackFamilyProps) => {
   // With nothing to open, no prompt: the list takes the whole window.
   const end = useHasEntries() ? <First /> : null;
   return (
@@ -32,7 +35,7 @@ const ListRoute = ({ family: { First, useHasEntries }, children }: FamilyProps) 
 };
 
 /** A page with the route; its list beside it where two panes fit. */
-const PageRoute = ({ family: { list, List }, route, children }: FamilyProps) => {
+const PageRoute = ({ family: { list, List }, route, children }: StackFamilyProps) => {
   const two = usePaneLayout().panes === PANES.TWO;
   const navigation = useNavigation();
   const behind = useNavigationState((state) => {
@@ -81,10 +84,60 @@ const PageRoute = ({ family: { list, List }, route, children }: FamilyProps) => 
   );
 };
 
+const TabPaneList = ({ List }: { List: ComponentType<SettingsListProps> }) => {
+  const props = useSettingsListProps();
+  return <List {...props} />;
+};
+
+/** A tab family's page keeps its own root stack entry across a fold. */
+const TabPageRoute = ({
+  family: { list, pages, List },
+  route,
+  children,
+}: Props & { family: Extract<PaneFamily, { listInTabs: true }> }) => {
+  const two = usePaneLayout().panes === PANES.TWO;
+  const [, tabName] = list.route.split("/");
+  const listKey = useNavigationState((state) => {
+    const at = state.routes.findIndex(({ key }) => key === route.key);
+    const below = state.routes.slice(0, Math.max(0, at));
+    const host = below.findLastIndex(({ name }) => name === TAB_GROUP);
+    const tabs = below[host]?.state;
+    const tab = tabs?.routes[tabs.index ?? 0];
+    if (tab?.name !== tabName) return undefined;
+    // Preserve intervening routes that belong to a different navigation flow.
+    if (!below.slice(host + 1).every(({ name }) => pages.some((page) => page.route === name)))
+      return undefined;
+    return below[host]?.key;
+  });
+  const open: OpenPage = { route: route.name, params: { ...route.params } };
+  return (
+    <ScreenSky>
+      <PanePair
+        start={
+          two ? (
+            <OpenBesideContext value={{ open, listKey, pageKey: route.key }}>
+              <TabPaneList List={List} />
+            </OpenBesideContext>
+          ) : null
+        }
+        end={<ListBesideContext value={two ? list.route : null}>{children}</ListBesideContext>}
+        narrow={NARROW.END}
+      />
+    </ScreenSky>
+  );
+};
+
 /** A root stack route; a family's list and page share the window. */
 export const PaneRoute = ({ route, children }: Props) => {
   const family = paneFamilyOf(route.name);
   if (!family) return children;
+  if (family.listInTabs) {
+    return (
+      <TabPageRoute family={family} route={route}>
+        {children}
+      </TabPageRoute>
+    );
+  }
   if (family.list.route === route.name) {
     return (
       <ListRoute family={family} route={route}>

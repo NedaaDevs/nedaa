@@ -1,3 +1,5 @@
+// Load the app layout before the router test library installs its animation mock.
+import { rootScreenLayout } from "@/components/navigation/screen-edge";
 import { Platform, Text } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { router, Stack } from "expo-router";
@@ -6,13 +8,14 @@ import { act, renderRouter } from "expo-router/testing-library";
 import { Theme } from "tamagui";
 import { create } from "zustand";
 
-import { rootScreenLayout } from "@/components/navigation/screen-edge";
 import { ScreenStatusBar } from "@/components/ui/screen-status-bar";
 import { ALARM_SCREEN_PATH } from "@/constants/Alarm";
 import { BACK_DESTINATION, TAB_GROUP } from "@/constants/BackDestinations";
 import { BRIGHTNESS } from "@/constants/Palette";
 import { AppMode, PlatformType, type PlatformTypeValue } from "@/enums/app";
 import { renderWithTheme, ThemeProvider, type TestTheme } from "@/test-helpers/theme";
+
+jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 
 jest.mock("expo-status-bar", () => ({
   ...jest.requireActual("expo-status-bar"),

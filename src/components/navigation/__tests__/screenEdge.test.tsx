@@ -1,14 +1,15 @@
+// Load the app layout before the router test library installs its animation mock.
+import {
+  rootScreenLayout,
+  screenTopEdgeId,
+  tabScreenLayout,
+} from "@/components/navigation/screen-edge";
 import { use, useEffect } from "react";
 import { Platform, StyleSheet, Text } from "react-native";
 import { Stack } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
 import { renderRouter, screen } from "expo-router/testing-library";
 
-import {
-  rootScreenLayout,
-  screenTopEdgeId,
-  tabScreenLayout,
-} from "@/components/navigation/screen-edge";
 import { ALARM_SCREEN_PATH } from "@/constants/Alarm";
 import { DEBUG_SCREEN } from "@/constants/DebugScreens";
 import { BACK_DESTINATION, TAB_GROUP } from "@/constants/BackDestinations";
@@ -21,6 +22,8 @@ import { useQuranStore } from "@/stores/quran";
 import { ThemeProvider } from "@/test-helpers/theme";
 import { engineColorsFor } from "@/utils/engineTheme";
 import config from "../../../../tamagui.config";
+
+jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 
 const mockInsets = { top: 59, right: 0, bottom: 0, left: 0 };
 jest.mock("react-native-safe-area-context", () => ({

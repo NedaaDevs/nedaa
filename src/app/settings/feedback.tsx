@@ -50,6 +50,7 @@ import {
   shareLogAttachment,
 } from "@/services/feedback";
 import { buildAreaSection } from "@/services/reportSections";
+import { useFeedbackDraftStore } from "@/stores/feedbackDraft";
 import { ChoiceChips } from "@/components/report/ChoiceChips";
 import { LogPreview } from "@/components/report/LogPreview";
 import { ReportContents } from "@/components/report/ReportContents";
@@ -105,8 +106,11 @@ const FeedbackScreen = () => {
   const [type, setType] = useState<ReportType | null>(() =>
     isReportType(params.type) ? params.type : null
   );
-  const [message, setMessage] = useState("");
-  const [contact, setContact] = useState("");
+  const draft = useFeedbackDraftStore((state) => state.draft);
+  const { message, contact } = draft;
+  const setMessage = useFeedbackDraftStore((state) => state.setMessage);
+  const setContact = useFeedbackDraftStore((state) => state.setContact);
+  const clearSentDraft = useFeedbackDraftStore((state) => state.clearSentDraft);
   const [area, setArea] = useState<FeedbackArea | undefined>(() =>
     isArea(params.area) ? params.area : undefined
   );
@@ -204,21 +208,19 @@ const FeedbackScreen = () => {
     const send = async () => {
       const logs = logsAttached ? [logAttachment ?? (await buildLogs())] : [];
       const attachments = image ? [...logs, image] : logs;
-      return submitFeedback(
-        { type, message, contact, area, attachments, clientKey: key },
-        setProgress
-      );
+      return submitFeedback({ type, ...draft, area, attachments, clientKey: key }, setProgress);
     };
     // A chain, not a try: the React Compiler cannot lower a try that holds a
     // `finally` or a `??`, and skips the whole screen.
     await send()
       .then((receipt) => {
+        clearSentDraft(draft);
         setReceiptId(receipt.id);
         setStatus(SEND_STATUS.SUCCESS);
       })
       .catch(() => setStatus(SEND_STATUS.ERROR));
     submittingRef.current = false;
-  }, [type, logsAttached, logAttachment, buildLogs, image, message, contact, area]);
+  }, [type, logsAttached, logAttachment, buildLogs, image, draft, area, clearSentDraft]);
 
   // Offline, the same report goes as a file the person shares themselves.
   const onShareOffline = useCallback(async () => {
