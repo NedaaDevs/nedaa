@@ -1,4 +1,4 @@
-Nedaa memberi anda waktu solat di mana jua anda berada, bersama penggera Subuh, mushaf al-Quran dan azkar harian dalam satu aplikasi.
+Nedaa memberi anda waktu solat di mana jua anda berada, bersama penggera Subuh dan mushaf al-Quran dalam satu aplikasi.
 
 WAKTU SOLAT
 Pilih daripada 23 kaedah pengiraan, waktu Asar mengikut Standard (Syafie) atau Hanafi, dan pelarasan untuk kawasan latitud tinggi. Azan berkumandang tepat pada waktunya dengan bunyi pilihan anda, atau bunyi yang anda tambah sendiri.
@@ -8,9 +8,6 @@ Penggera Subuh dan Jumaat tetap berbunyi walaupun peranti dalam mod senyap. Hidu
 
 AL-QURAN
 Baca mushaf penuh, dengan warna tajwid jika anda mahu, atau tukar ke Mod Teks. Semasa bacaan qari dimainkan, setiap perkataan disorot mengikut bacaannya. Muat turun surah untuk didengar di luar talian.
-
-AZKAR
-Azkar pagi dan petang daripada Hisnul Muslim, berserta audio. Anda juga boleh menambah zikir sendiri.
 
 CIRI LAIN
 Arah kiblat, kalendar dan penukar tarikh Hijri, panduan Umrah langkah demi langkah, penjejak puasa qada, serta widget untuk Skrin Utama, termasuk waktu sahur dan berbuka pada bulan Ramadan.
