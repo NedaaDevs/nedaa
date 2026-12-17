@@ -12,17 +12,18 @@ import {
 
 import { PlaybackMark } from "@/components/audio/PlaybackMark";
 import { Divider } from "@/components/ui/divider";
-import { Grid, columnsToFit } from "@/components/ui/grid";
+import { Grid } from "@/components/ui/grid";
 import { ListRow } from "@/components/ui/list-row";
-import { ScreenContent, spaceWidth } from "@/components/ui/screen-content";
+import { ScreenContent } from "@/components/ui/screen-content";
 import { ScreenHeader } from "@/components/ui/screen-header";
 import { Section } from "@/components/ui/section";
 import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
-import { TILE_PADDING, Tile } from "@/components/ui/tile";
+import { Tile } from "@/components/ui/tile";
 import { VStack } from "@/components/ui/vstack";
 import KaabaIcon from "@/components/umrah/icons/KaabaIcon";
 import { UmrahContinue } from "@/components/umrah/UmrahContinue";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { toolsColumns } from "@/constants/ToolsGrid";
 import { useAlarmStatus } from "@/hooks/useAlarmStatus";
 import { useAlarmSupported } from "@/hooks/useAlarmSupported";
 import { useHaptic } from "@/hooks/useHaptic";
@@ -30,7 +31,7 @@ import { useListenSummary } from "@/hooks/useListenSummary";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { usePlace } from "@/hooks/usePlace";
 import { useTabBarInset } from "@/hooks/useTabBarInset";
-import { useTextScale } from "@/hooks/useTextScale";
+import { useDeviceClass } from "@/hooks/useDeviceClass";
 
 type ToolItem = {
   id: string;
@@ -69,8 +70,6 @@ const TOOLS: readonly ToolItem[] = [
 ];
 
 const TILE_GAP = "$2";
-/** Room a tile's text needs at the default size, in points: its longest word. */
-const LABEL_ROOM = 80;
 
 export default function ToolsScreen() {
   const { t } = useTranslation();
@@ -79,7 +78,7 @@ export default function ToolsScreen() {
   const alarmSupported = useAlarmSupported();
   const insets = useSafeAreaInsets();
   const tabBarInset = useTabBarInset();
-  const scale = useTextScale();
+  const device = useDeviceClass();
 
   const place = usePlace().name;
   const alarmStatus = useAlarmStatus();
@@ -106,16 +105,8 @@ export default function ToolsScreen() {
             <UmrahContinue />
 
             <Section title={t("tools.sections.utilities")}>
-              {/* One row while every tile holds its label at this text size, else even rows. */}
-              <Grid
-                columns={(room) =>
-                  columnsToFit(
-                    TOOLS.length,
-                    room,
-                    LABEL_ROOM * scale + 2 * spaceWidth(TILE_PADDING)
-                  )
-                }
-                gap={TILE_GAP}>
+              {/* Two columns on a phone, one row on a wide window: the device class decides. */}
+              <Grid columns={toolsColumns(device)} gap={TILE_GAP}>
                 {TOOLS.map((tool) => (
                   <Grid.Item key={tool.id}>
                     <Tile
