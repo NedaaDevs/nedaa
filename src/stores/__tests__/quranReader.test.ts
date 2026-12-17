@@ -77,12 +77,13 @@ describe("quran-reader store", () => {
     });
 
     it("read as not owed, and the usage line as not shown, from settings saved before", async () => {
+      // The store's own defaults, not the reset above, are what a missing field reads as.
+      store.setState(store.getInitialState());
+      // Written after the reset, which persists the whole state over it.
       memoryKv.set(
         QURAN_READER_STORE_KEY,
         JSON.stringify({ state: { engineEnabled: true }, version: 3 })
       );
-      // The store's own defaults, not the reset above, are what a missing field reads as.
-      store.setState(store.getInitialState());
       await store.persist.rehydrate();
       expect(store.getInitialState()).toMatchObject({
         enginePagesDue: false,

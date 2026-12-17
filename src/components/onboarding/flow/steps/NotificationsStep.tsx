@@ -205,7 +205,7 @@ export const AlertsStep = ({
   const mixed = useNotificationStore((state) =>
     Object.values(state.settings.overrides).some((prayer) => prayer.prayer?.sound !== undefined)
   );
-  const { request } = useBusyRequest(setBusy);
+  const { request, requesting } = useBusyRequest(setBusy);
   const denied = answer === ALERTS_ANSWER.REFUSED;
   const deniedBody = t("onboarding.notifications.deniedBody");
   useIosAnnouncement(denied ? deniedBody : null);
@@ -269,6 +269,7 @@ export const AlertsStep = ({
                 playLabel={t("onboarding.notifications.hearAthan")}
                 stopLabel={t("onboarding.notifications.stopAthan")}
                 showLabel
+                disabled={requesting}
               />
             ) : null}
             <SoundPicker
@@ -277,6 +278,7 @@ export const AlertsStep = ({
               options={sounds}
               value={sound}
               showPreview={!athan && sound !== SILENT_SOUND}
+              disabled={requesting}
               onChange={(next) => {
                 if (isNotificationSound(TYPE, next)) {
                   void updateDefault(TYPE, NOTIFICATION_FIELD.SOUND, next).catch((error) =>
@@ -292,9 +294,9 @@ export const AlertsStep = ({
         <VStack gap="$3">
           <Note icon={Pointer} text={t("onboarding.alerts.whereLater")} />
           {/* Only iOS marks the athan time-sensitive, which asks to come
-              through a Focus. With a prayer's own sound, or a refusal for
-              good, no athan is certain. */}
-          {Platform.OS === PlatformType.IOS && !mixed && !denied ? (
+              through a Focus. With a short or silent sound, a prayer's own
+              sound, or a refusal for good, no athan is certain. */}
+          {Platform.OS === PlatformType.IOS && athan && !mixed && !denied ? (
             <Note icon={Moon} text={t("onboarding.notifications.focusNote")} />
           ) : null}
           {denied ? (

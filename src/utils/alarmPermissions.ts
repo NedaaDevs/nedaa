@@ -53,12 +53,15 @@ const readIOS = async (): Promise<AlarmPermission[]> => {
 };
 
 const readAndroid = async (): Promise<AlarmPermission[]> => {
-  const { status } = await checkPermissions();
+  const { status, canAskAgain } = await checkPermissions();
   return [
     {
       id: ALARM_PERMISSION.NOTIFICATIONS,
       granted: status === PermissionStatus.GRANTED,
-      canRequestInApp: status === PermissionStatus.UNDETERMINED,
+      // Android shows its prompt again after a first "Don't allow".
+      canRequestInApp:
+        status === PermissionStatus.UNDETERMINED ||
+        (status === PermissionStatus.DENIED && canAskAgain === true),
     },
     settingsOnly(ALARM_PERMISSION.EXACT_ALARM, canScheduleExactAlarms()),
     settingsOnly(ALARM_PERMISSION.FULL_SCREEN, canUseFullScreenIntent()),

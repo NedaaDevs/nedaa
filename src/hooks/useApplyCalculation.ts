@@ -55,9 +55,9 @@ export const useApplyCalculation = () => {
         );
       });
       if (!ran) return;
-      // A year still owed leaves the edit pending, so it reads as unsaved.
+      // A year or an alarm still owed leaves the edit pending, so it reads as unsaved.
       if (applied) hapticSuccess();
-      else reportFailure(new Error("a year of prayer times is still owed"));
+      else reportFailure(new Error("a year of prayer times or an alarm is still owed"));
     } catch (error) {
       reportFailure(error);
     }

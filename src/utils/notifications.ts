@@ -197,9 +197,13 @@ export const cleanupNotificationListeners = () => {
   }
 };
 
-export const checkPermissions = async () => {
-  const { status } = await Notifications.getPermissionsAsync();
-  return { status };
+/** The phone's answer; `canAskAgain` false or absent means no prompt will show. */
+export const checkPermissions = async (): Promise<{
+  status: Notifications.PermissionStatus;
+  canAskAgain?: boolean;
+}> => {
+  const { status, canAskAgain } = await Notifications.getPermissionsAsync();
+  return { status, canAskAgain };
 };
 
 export const requestNotificationPermission = async () => {

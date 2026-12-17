@@ -475,7 +475,8 @@ describe("Finish", () => {
   it("tells one alarm still on from the other left off", async () => {
     jest.spyOn(alarmLog, "e").mockImplementation(() => {});
     jest.spyOn(alarmLog, "w").mockImplementation(() => {});
-    mockCancel.mockResolvedValue(false);
+    // Only Fajr has an alarm to cancel; Jumuah's failed enable armed nothing.
+    mockCancel.mockImplementation(async (type) => type !== ScheduledAlarmType.FAJR);
     mockSchedule.mockResolvedValue(false);
     useAlarmSettingsStore.getState().setEnabled(FAJR, true);
     const { props } = await renderStep();
@@ -701,6 +702,8 @@ describe("an alarm that can't be turned on", () => {
     await comeBack();
     await press(FRIDAY);
     expect(screen.getAllByText(notOn(L))).toHaveLength(1);
+    // Fajr's line does not hide that Finish asks for Jumuah.
+    expect(screen.getByText(t(ASK))).toBeOnTheScreen();
     await finish(props);
     await comeBack();
 

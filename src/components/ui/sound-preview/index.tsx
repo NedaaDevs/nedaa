@@ -17,6 +17,8 @@ export type SoundPreviewProps = {
   stopLabel: string;
   /** Draws the name beside the icon. */
   showLabel?: boolean;
+  /** Holds the control while its owner is busy. */
+  disabled?: boolean;
 };
 
 const subscribe = (listener: () => void) => soundPreviewManager.addListener(listener);
@@ -33,6 +35,7 @@ export const SoundPreview = ({
   playLabel,
   stopLabel,
   showLabel = false,
+  disabled = false,
 }: SoundPreviewProps) => {
   const owner = useId();
   const playing = useSyncExternalStore(subscribe, currentPreview);
@@ -60,7 +63,7 @@ export const SoundPreview = ({
   return (
     <Pressable
       onPress={toggle}
-      disabled={source === null}
+      disabled={disabled || source === null}
       accessibilityLabel={label}
       flexDirection="row"
       alignItems="center"

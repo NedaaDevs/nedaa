@@ -1,3 +1,4 @@
+import { STEP_OUTCOME, type StepOutcome } from "@/constants/Location";
 import { applyProviderSettings } from "@/services/applyProviderSettings";
 
 import type { ApplyStep } from "@/services/applyProviderSettings";
@@ -8,7 +9,7 @@ const makeDeps = () => ({
   saveSettings: jest.fn(() => Promise.resolve(SAVED)),
   loadPrayerTimes: jest.fn(() => Promise.resolve(true)),
   scheduleAllNotifications: jest.fn(() => Promise.resolve()),
-  rescheduleAllAlarms: jest.fn(() => Promise.resolve()),
+  rescheduleAllAlarms: jest.fn((): Promise<StepOutcome> => Promise.resolve(STEP_OUTCOME.DONE)),
   reloadPrayerWidgets: jest.fn(),
   markSettingsApplied: jest.fn(),
 });
@@ -59,6 +60,28 @@ describe("applyProviderSettings", () => {
 
     expect(deps.rescheduleAllAlarms).toHaveBeenCalled();
     expect(deps.markSettingsApplied).not.toHaveBeenCalled();
+  });
+
+  // An alarm left on the old times would ring at the wrong time.
+  test.each([STEP_OUTCOME.FAILED, STEP_OUTCOME.PARTIAL])(
+    "leaves the settings unapplied when the alarms' move is %s",
+    async (outcome) => {
+      const deps = makeDeps();
+      deps.rescheduleAllAlarms.mockResolvedValueOnce(outcome);
+
+      await expect(applyProviderSettings(deps, () => {})).resolves.toBe(false);
+
+      expect(deps.markSettingsApplied).not.toHaveBeenCalled();
+    }
+  );
+
+  test("applies with no alarm to move", async () => {
+    const deps = makeDeps();
+    deps.rescheduleAllAlarms.mockResolvedValueOnce(STEP_OUTCOME.SKIPPED);
+
+    await expect(applyProviderSettings(deps, () => {})).resolves.toBe(true);
+
+    expect(deps.markSettingsApplied).toHaveBeenCalledWith(SAVED);
   });
 
   test("leaves the settings unapplied when a step fails", async () => {

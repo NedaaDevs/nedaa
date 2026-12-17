@@ -312,6 +312,30 @@ describe("useAlarmTypeSettings", () => {
     expect(result.current.settings.enabled).toBe(false);
   });
 
+  // The scheduler can arm a later occurrence and still report the next one failed.
+  it.each([
+    ["returns no alarm", () => scheduleFajr.mockResolvedValue(null)],
+    ["throws", () => scheduleFajr.mockRejectedValue(new Error("native refusal"))],
+  ])("cancels what an enable armed when scheduling %s", async (_case, fail) => {
+    fail();
+    const { result } = await mount(ALARM_TYPE.FAJR);
+
+    await act(() => result.current.setEnabled(true));
+
+    expect(mockCancel).toHaveBeenCalledWith(ScheduledAlarmType.FAJR);
+    expect(result.current.settings.enabled).toBe(false);
+  });
+
+  it("keeps the switch on when a failed enable cannot cancel what it armed", async () => {
+    scheduleFajr.mockResolvedValue(null);
+    mockCancel.mockResolvedValue(false);
+    const { result } = await mount(ALARM_TYPE.FAJR);
+
+    await act(() => result.current.setEnabled(true));
+
+    expect(result.current.settings.enabled).toBe(true);
+  });
+
   // The scheduler refuses the default location's times; the switch follows it.
   it("stays off at the default location's times, with the real scheduler", async () => {
     const actual = jest.requireActual<{ scheduleFajrAlarm: typeof scheduleFajrAlarm }>(
