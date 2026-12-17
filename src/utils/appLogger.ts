@@ -10,7 +10,7 @@ import { AppState, Platform } from "react-native";
 
 import { APP_STATE } from "@/constants/AppState";
 import { sessionMarker, pruneByAge, pruneGlobalBySize, buildBundle } from "@/utils/logBundle";
-import { writeFileSync } from "@/utils/writeFileSync";
+import { appendFileSync, writeFileSync } from "@/utils/writeFileSync";
 
 // Logging convention (keep shared diagnostic bundles signal, not noise):
 //   ERROR — a failure that breaks a user-visible operation; pass the Error.
@@ -75,6 +75,9 @@ export function getInstallSource(): string {
   return "Production";
 }
 
+// The OS name and version, as the report header and every session marker state it.
+const osLabel = (): string => `${Platform.OS} ${Device.osVersion ?? "unknown"}`;
+
 function formatTime(date: Date): string {
   const h = String(date.getHours()).padStart(2, "0");
   const m = String(date.getMinutes()).padStart(2, "0");
@@ -90,8 +93,8 @@ function formatDateTime(date: Date): string {
   return `${y}-${mo}-${d} ${formatTime(date)}`;
 }
 
-// Dated marker written once per session at the head of that session's entries (entries
-// are time-only). Enables age pruning and stamps the build that wrote the session.
+// Marker written once per session at the head of that session's entries. Enables age
+// pruning and stamps the build and OS that wrote the session.
 function sessionMarkerNow(): string {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, "0");
@@ -99,7 +102,8 @@ function sessionMarkerNow(): string {
   return sessionMarker(
     stamp,
     Application.nativeApplicationVersion ?? "unknown",
-    Application.nativeBuildVersion ?? "?"
+    Application.nativeBuildVersion ?? "?",
+    osLabel()
   );
 }
 
@@ -132,8 +136,8 @@ async function shareReportFile(text: string, baseName: string): Promise<void> {
   }
 }
 
-// One shared flush interval drives every domain. It runs only while a buffer
-// holds entries, so an idle logger keeps no timer alive.
+// One shared flush interval drives every domain. It clears itself on the first tick
+// that finds every buffer empty, so an idle logger keeps no timer alive.
 let flushTimer: ReturnType<typeof setInterval> | null = null;
 
 const flushTick = (): void => {
@@ -154,6 +158,8 @@ class DomainLogger {
   private buffer: string[] = [];
   // Reset per process (= per session): the first flush of a session writes a marker.
   private sessionMarked = false;
+  // Set when an append threw: it may have left a cut line at the end of the file.
+  private lastAppendFailed = false;
   private flushing = false;
 
   constructor(domain: string) {
@@ -169,12 +175,19 @@ class DomainLogger {
   }
 
   w(tag: string, msg: string) {
-    this.append("WARN", tag, msg);
+    this.appendNow("WARN", tag, msg);
   }
 
   e(tag: string, msg: string, error?: Error) {
     const fullMsg = error ? `${msg}: ${error.message}\n${error.stack}` : msg;
-    this.append("ERROR", tag, fullMsg);
+    this.appendNow("ERROR", tag, fullMsg);
+  }
+
+  // WARN and ERROR reach the file on the call: the failure that follows one can end
+  // the process before any timer runs.
+  private appendNow(level: LogLevel, tag: string, msg: string) {
+    this.append(level, tag, msg);
+    this.flush();
   }
 
   private append(level: LogLevel, tag: string, msg: string) {
@@ -183,9 +196,11 @@ class DomainLogger {
     // flow is "enable debug mode, reproduce, share logs" for a full trace.
     if (level === "DEBUG" && !__DEV__ && !useDebugModeStore.getState().isEnabled) return;
 
-    const time = formatTime(new Date());
-    const line = `${time} [${level}] ${tag}: ${msg}`;
-    this.buffer.push(line);
+    // Each entry carries its date: one file holds sessions from many days.
+    const when = formatDateTime(new Date());
+    this.buffer.push(`${when} [${level}] ${tag}: ${msg}`);
+    // Every entry arms the flush timer, including one written on the call: a write that
+    // fails is retried on the next tick.
     ensureFlushTimer();
 
     // Console output is dev-only. In production we still persist INFO/WARN/
@@ -218,9 +233,10 @@ class DomainLogger {
     return this.buffer.length > 0;
   }
 
-  // Synchronous: appends a session marker (first flush of a session) + buffered
-  // entries to logs/<domain>.log. No per-file header, no size rotation — retention is
-  // handled globally by prune().
+  // Synchronous: adds a session marker (first flush of a session) and the buffered
+  // entries to the end of logs/<domain>.log. Text already in the file is neither read
+  // nor written again, so a kill during the write cannot cut an earlier session.
+  // No per-file header, no size rotation — retention is handled globally by prune().
   flush(): void {
     if (this.buffer.length === 0 || this.flushing) return;
     this.flushing = true;
@@ -232,17 +248,14 @@ class DomainLogger {
       ensureLogDir();
       const logFile = new File(logDir(), `${this.domain}.log`);
       const marker = this.sessionMarked ? "" : sessionMarkerNow() + "\n";
+      // A chunk that may follow a cut line starts on a fresh one, so a marker stays at a line start.
+      const lead = this.sessionMarked && !this.lastAppendFailed ? "" : "\n";
+      appendFileSync(logFile, lead + marker + entries.join("\n") + "\n");
+      // Counted only once it is in the file: a write that fails keeps the marker for the retry.
       this.sessionMarked = true;
-      const existing = logFile.exists ? logFile.textSync() : "";
-      if (!logFile.exists) {
-        try {
-          logFile.create();
-        } catch {
-          // may already exist
-        }
-      }
-      writeFileSync(logFile, existing + marker + entries.join("\n") + "\n");
+      this.lastAppendFailed = false;
     } catch (error) {
+      this.lastAppendFailed = true;
       this.buffer.unshift(...entries);
       console.error(`[AppLogger] Flush failed for ${this.domain}:`, error);
     } finally {
@@ -327,6 +340,7 @@ export const AppLogger = {
 
   // Bound logs by age (30 days) then by a single global size cap (5 MB), trimming the
   // oldest session segments across all domains first. Run on startup and on background.
+  // A file is written only when pruning removed something from it.
   prune(): void {
     AppLogger.flushAll();
     try {
@@ -340,24 +354,26 @@ export const AppLogger = {
       return { domain, text: f.exists ? f.textSync() : "" };
     });
     const now = new Date();
-    let pruned = files.map((f) => ({
+    const byAge = files.map((f) => ({
       domain: f.domain,
       text: pruneByAge(f.text, now, MAX_AGE_DAYS),
     }));
-    pruned = pruneGlobalBySize(pruned, MAX_TOTAL_BYTES);
-    for (const { domain, text } of pruned) {
+    const pruned = pruneGlobalBySize(byAge, MAX_TOTAL_BYTES);
+    // Rewriting a file puts every kept line at risk, so one that lost nothing is left as it is.
+    pruned.forEach(({ domain, text }, i) => {
+      if (text === files[i].text) return;
       try {
         const f = new File(logDir(), `${domain}.log`);
         if (!text) {
           if (f.exists) f.delete();
-          continue;
+          return;
         }
         if (!f.exists) f.create();
         writeFileSync(f, text);
       } catch (e) {
         console.error(`[AppLogger] prune write failed for ${domain}:`, e);
       }
-    }
+    });
   },
 
   // Register an extra bundle section sourced outside the file logger (e.g. the
@@ -391,7 +407,7 @@ export const AppLogger = {
           `${Application.nativeApplicationVersion ?? "unknown"} (${Application.nativeBuildVersion ?? "?"})`,
         ],
         ["Device", `${Device.brand ? `${Device.brand} ` : ""}${Device.modelName ?? "unknown"}`],
-        ["OS", `${Platform.OS} ${Device.osVersion ?? "unknown"}`],
+        ["OS", osLabel()],
         ["Locale", Localization.getLocales?.()[0]?.languageCode ?? "unknown"],
         ["Source", getInstallSource()],
         ["Created", formatDateTime(new Date())],

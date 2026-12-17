@@ -2,12 +2,13 @@
 // formatting/parsing, age + global-size pruning, and the shared diagnostic bundle.
 // Kept side-effect-free so they're unit-testable; appLogger.ts owns the I/O.
 
-// Marker written once per app session at the head of that session's entries. Carries
-// the date (entries themselves are time-only) so logs can be pruned by age, and the
-// app version so a file shows which build wrote each session.
-export const sessionMarker = (stamp: string, version: string, build: string): string =>
-  `=== session ${stamp} · v${version} (${build}) ===`;
+// Marker written once per app session at the head of that session's entries. Carries the
+// date so logs can be pruned by age, and the app version so a file shows which build wrote
+// each session; `os`, when given, names the system that session ran on.
+export const sessionMarker = (stamp: string, version: string, build: string, os?: string): string =>
+  `=== session ${stamp} · v${version} (${build})${os ? ` · ${os}` : ""} ===`;
 
+// Matches a marker with or without an OS version after the build.
 export const SESSION_MARKER_RE = /^=== session (\d{4}-\d{2}-\d{2}) \d{2}:\d{2} · /gm;
 
 export interface SessionSpan {
