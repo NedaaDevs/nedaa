@@ -28,6 +28,10 @@ export const RINGING_GROUND_SHAPE = {
 /** Test ids of the ringing screen and the stopped panel. */
 export const RINGING_PART = {
   GROUND: "ringing-ground",
+  /** The face or the task; it gives way first and scrolls in a short window. */
+  BODY: "ringing-body",
+  /** Stop and what sits with it; it scrolls once it outgrows the column. */
+  FOOT: "ringing-foot",
   HALO: "ringing-halo",
   SNOOZE_OFF: "ringing-snooze-off",
   SOLVED: "alarm-solved",

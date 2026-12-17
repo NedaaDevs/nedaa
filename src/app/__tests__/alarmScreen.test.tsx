@@ -1,12 +1,13 @@
-import { styleOf, type HostElement } from "@/test-helpers/text";
+import { hostNodesIn, styleOf, type HostElement } from "@/test-helpers/text";
 import { act, screen, userEvent } from "@testing-library/react-native";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, View, type ViewStyle } from "react-native";
 import { withRepeat } from "react-native-reanimated";
 import * as ExpoAlarm from "expo-alarm";
 import { Theme } from "tamagui";
 
 import AlarmTriggeredScreen from "@/app/alarm";
 import { COUNTDOWN_PART } from "@/components/ui/countdown";
+import { PANE_PART } from "@/components/ui/pane-pair";
 import { RINGING_MAX_WIDTH, RINGING_PART } from "@/constants/AlarmRinging";
 import { BRIGHTNESS, NEDAA_DARK, NEDAA_LIGHT, RINGING_GROUND } from "@/constants/Palette";
 import { OTHER_TIMING, PRAYER_ID } from "@/constants/Prayer";
@@ -18,7 +19,7 @@ import {
 import { ScheduledAlarmType } from "@/enums/alarm";
 import { SCREENSHOT_ALARM_TASK } from "@/constants/Screenshot";
 import { WAKE_TASK_ID } from "@/constants/WakeTask";
-import { AppLocale, AppMode } from "@/enums/app";
+import { AppDirection, AppLocale, AppMode, TextSize } from "@/enums/app";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
@@ -27,6 +28,8 @@ import { usePreferencesStore } from "@/stores/preferences";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { quietControl } from "@/test-helpers/quietControl";
 import { renderWithTheme } from "@/test-helpers/theme";
+import { PHONE, WINDOWS, WINDOW_ROWS, setWindow } from "@/test-helpers/window";
+import { YOGA_ERRATA, layOutHost, layOutHostRows } from "@/test-helpers/yogaPlacement";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 import { deviceTimeZone } from "@/utils/date";
 import { NEW_QUIET_LEDGER, recordUse, setAllowance } from "@/utils/emergencyQuiet";
@@ -77,11 +80,16 @@ const mockLabel = {
   SHELL_STOP: "stop from task",
   SOLVE_LAST: "solve the last task",
   START_STOP: "stop, no task",
+  ANSWER: "answer",
 } as const;
+/** How often each part mounted: a remount would restart its sound or its run. */
+const mockMounts = { shell: 0, screen: 0 };
 type MockShellProps = {
   onBack: (saved: TaskRunSnapshot) => void;
   onStop: () => void;
   onComplete: () => void;
+  onQuietStart: () => void;
+  onQuietEnd: () => void;
   audible: boolean;
   resume?: TaskRunSnapshot;
   solved: unknown;
@@ -91,7 +99,7 @@ type MockStartProps = { onStart: () => void; onStop: () => void; ref?: { current
 const mockStart: { ref?: { current: unknown } } = {};
 // Stand-ins whose press reaches the screen's wiring.
 jest.mock("@/components/alarm/challenges", () => {
-  const { createElement, useState } = jest.requireActual("react");
+  const { createElement, useEffect, useState } = jest.requireActual("react");
   const { Pressable, Text, View } = jest.requireActual("react-native");
   const press = (label: string, onPress: () => void) =>
     createElement(
@@ -110,11 +118,31 @@ jest.mock("@/components/alarm/challenges", () => {
     position: FIRST_POSITION,
     drawn: {},
   });
-  const Shell = ({ onBack, onStop, onComplete, audible, resume, solved }: MockShellProps) => {
+  const Shell = ({
+    onBack,
+    onStop,
+    onComplete,
+    onQuietStart,
+    onQuietEnd,
+    audible,
+    resume,
+    solved,
+  }: MockShellProps) => {
     const [done, setDone] = useState(false);
+    // Counted once per mount: a remount starts the run again.
+    const [answers, setAnswers] = useState(() => {
+      mockMounts.shell += 1;
+      return 0;
+    });
+    // As the real shell: the sound pauses while the task runs and comes back when it closes.
+    useEffect(() => {
+      onQuietStart();
+      return onQuietEnd;
+    }, [onQuietStart, onQuietEnd]);
     return createElement(
       View,
       null,
+      press(`${mockLabel.ANSWER} ${answers}`, () => setAnswers((count: number) => count + 1)),
       press(resume ? mockLabel.RESUMED : audible ? mockLabel.SOUNDING : mockLabel.SNOOZED, () =>
         onBack(saved())
       ),
@@ -152,6 +180,8 @@ const mockScreen = {
   handleClose: jest.fn(),
   handleStop: jest.fn(),
   handleSnooze: jest.fn(),
+  handleQuietStart: jest.fn(),
+  handleQuietEnd: jest.fn(),
   isSnoozed: false,
   isDismissed: false,
   snoozeEndTime: null as Date | null,
@@ -164,25 +194,33 @@ const mockScreen = {
 };
 const SNOOZE_MINUTES = 5;
 jest.mock("@/hooks/useAlarmScreen", () => ({
-  useAlarmScreen: () => ({
-    isSnoozed: mockScreen.isSnoozed,
-    isDismissed: mockScreen.isDismissed,
-    snoozeEndTime: mockScreen.snoozeEndTime,
-    snoozeTimeRemaining: mockScreen.snoozeTimeRemaining,
-    snoozeIsOpen: mockScreen.snoozeIsOpen,
-    snoozeEnabled: mockScreen.snoozeEnabled,
-    snoozeMinutes: SNOOZE_MINUTES,
-    remainingSnoozes: mockScreen.remainingSnoozes,
-    tasks: mockScreen.tasks,
-    handleChallengeComplete: mockScreen.handleChallengeComplete,
-    handlePlainStop: mockScreen.handlePlainStop,
-    handleClose: mockScreen.handleClose,
-    handleStop: mockScreen.handleStop,
-    handleSnooze: mockScreen.handleSnooze,
-    handleQuietStart: jest.fn(),
-    handleQuietEnd: jest.fn(),
-    emergency: mockScreen.emergency,
-  }),
+  useAlarmScreen: () => {
+    const { useState } = jest.requireActual("react");
+    // Counted once per mount: a remount would start the sound a second time.
+    useState(() => {
+      mockMounts.screen += 1;
+      return null;
+    });
+    return {
+      isSnoozed: mockScreen.isSnoozed,
+      isDismissed: mockScreen.isDismissed,
+      snoozeEndTime: mockScreen.snoozeEndTime,
+      snoozeTimeRemaining: mockScreen.snoozeTimeRemaining,
+      snoozeIsOpen: mockScreen.snoozeIsOpen,
+      snoozeEnabled: mockScreen.snoozeEnabled,
+      snoozeMinutes: SNOOZE_MINUTES,
+      remainingSnoozes: mockScreen.remainingSnoozes,
+      tasks: mockScreen.tasks,
+      handleChallengeComplete: mockScreen.handleChallengeComplete,
+      handlePlainStop: mockScreen.handlePlainStop,
+      handleClose: mockScreen.handleClose,
+      handleStop: mockScreen.handleStop,
+      handleSnooze: mockScreen.handleSnooze,
+      handleQuietStart: mockScreen.handleQuietStart,
+      handleQuietEnd: mockScreen.handleQuietEnd,
+      emergency: mockScreen.emergency,
+    };
+  },
 }));
 
 /** Friday 25 September 2026, Jumuah at 12:10 in the prayer's zone. */
@@ -212,6 +250,24 @@ const snoozeName = () =>
     second: t("alarm.ringing.snoozesLeft", { count: mockScreen.remainingSnoozes }),
   });
 const quietName = () => t("alarm.quiet.button");
+/** The ringing column's look on a phone, as it was before panes: any change here shows. */
+const PIN = {
+  GUTTER: 20,
+  COLUMN: {
+    flex: 1,
+    width: "100%",
+    maxWidth: 420,
+    alignSelf: "center",
+    paddingLeft: 20,
+    paddingRight: 20,
+    paddingTop: 0,
+    paddingBottom: 0,
+  },
+  TIME: { alignItems: "center", justifyContent: "center", paddingTop: 24, paddingBottom: 24 },
+  RING: { width: 316, height: 316 },
+  FOOT: { gap: 12, paddingBottom: 24 },
+  FOOT_SCROLL: { flexGrow: 0, flexShrink: 1 },
+} as const;
 
 describe("AlarmTriggeredScreen", () => {
   beforeAll(() => act(() => i18n.changeLanguage(AppLocale.AR)));
@@ -234,8 +290,14 @@ describe("AlarmTriggeredScreen", () => {
     mockRun.wayOut = false;
     mockShot.task = undefined;
     mockShot.mode = false;
+    mockMounts.shell = 0;
+    mockMounts.screen = 0;
     useAppStore.setState({ locale: AppLocale.AR });
-    usePreferencesStore.setState({ use24HourTime: false, useWesternNumerals: false });
+    usePreferencesStore.setState({
+      use24HourTime: false,
+      useWesternNumerals: false,
+      textSize: TextSize.DEFAULT,
+    });
     usePrayerTimesStore.setState({ todayTimings: DAY, tomorrowTimings: null });
     useEmergencyQuietStore.setState({ ledger: NEW_QUIET_LEDGER });
     // The route opens the screen only for the alarm that is ringing.
@@ -707,5 +769,184 @@ describe("AlarmTriggeredScreen", () => {
       expect(ground()).toHaveStyle({ backgroundColor: RINGING_GROUND[brightness].base.hex });
       expect(screen.getByText(t("alarm.snoozed"))).toBeVisible();
     });
+  });
+
+  // A foldable opens or turns while the alarm rings: Android keeps the activity, so
+  // only the window changes, and the screen must keep everything it holds.
+  describe("in a window that changes size", () => {
+    const WINDOW_ID = "window";
+    /** The open foldable upright holds one pane; turned, the time and the task fit side by side. */
+    const UPRIGHT = WINDOWS.foldEmulator;
+    const TURNED = { width: UPRIGHT.height, height: UPRIGHT.width };
+    const heading = () =>
+      screen.getByRole("header", {
+        name: ringingAt("alarm.types.friday", "الثانية عشرة و١٠ دقائق ظهرًا"),
+      });
+    const mainButton = () => screen.getByRole("button", { name: mockLabel.START });
+    /** The screen drawn in a window of this height, so Yoga can place it in rows. */
+    const renderIn = (height: number) =>
+      renderWithTheme(
+        <View testID={WINDOW_ID} style={{ height }}>
+          <AlarmTriggeredScreen />
+        </View>
+      );
+    const ancestor = (view: HostElement, holds: (style: ViewStyle) => boolean) => {
+      for (let node: HostElement | null = view; node; node = node.parent) {
+        if (holds(styleOf(node) ?? {})) return node;
+      }
+      throw new Error("no such ancestor");
+    };
+    const within = (outer: HostElement | string, view: HostElement) => {
+      for (let node: HostElement | null = view; node; node = node.parent) {
+        if (typeof outer === "string" ? node.props.testID === outer : node === outer) return true;
+      }
+      return false;
+    };
+
+    afterEach(() => setWindow(PHONE));
+
+    it("draws a phone's one column, unchanged", async () => {
+      await renderWithTheme(<AlarmTriggeredScreen />);
+
+      expect(screen.queryByTestId(PANE_PART.START)).toBeNull();
+      const column = ancestor(mainButton(), (style) => style.maxWidth === RINGING_MAX_WIDTH);
+      expect(styleOf(column)).toMatchObject(PIN.COLUMN);
+      // The time fills what the foot leaves and sits in its middle, over the ring.
+      const time = ancestor(heading(), (style) => style.flex === 1);
+      expect(styleOf(time)).toMatchObject(PIN.TIME);
+      expect(screen.getByTestId(RINGING_PART.HALO, { includeHiddenElements: true })).toHaveStyle(
+        PIN.RING
+      );
+      const halo = screen.getByTestId(RINGING_PART.HALO, { includeHiddenElements: true });
+      expect(halo.parent?.parent === time).toBe(true);
+      // The foot: the main button first, then snooze's place and the quiet, at one gap.
+      const foot = ancestor(mainButton(), (style) => style.gap === PIN.FOOT.gap);
+      expect(styleOf(foot)).toMatchObject(PIN.FOOT);
+      // A device's ScrollView grows by default, which would lift the foot off the bottom.
+      expect(styleOf(screen.getByTestId(RINGING_PART.FOOT))).toMatchObject(PIN.FOOT_SCROLL);
+      expect(within(column, time) && within(column, foot)).toBe(true);
+      expect(hostNodesIn(column).indexOf(time)).toBeLessThan(hostNodesIn(column).indexOf(foot));
+      const spans = await layOutHost(column, {
+        width: PHONE.width,
+        direction: AppDirection.RTL,
+        errata: YOGA_ERRATA.REACT_NATIVE,
+      });
+      expect(spans.content(column)).toEqual({
+        left: PIN.GUTTER,
+        width: PHONE.width - 2 * PIN.GUTTER,
+      });
+    });
+
+    it("keeps the task, its answers and its paused sound through an unfold and a turn", async () => {
+      const user = userEvent.setup();
+      await setWindow(UPRIGHT);
+      await renderWithTheme(<AlarmTriggeredScreen />);
+      await user.press(mainButton());
+      await user.press(screen.getByRole("button", { name: `${mockLabel.ANSWER} 0` }));
+      await user.press(screen.getByRole("button", { name: `${mockLabel.ANSWER} 1` }));
+      expect(screen.queryByTestId(PANE_PART.START)).toBeNull();
+
+      await setWindow(TURNED);
+      // The time comes back beside the task, which is the same run.
+      expect(within(PANE_PART.START, heading())).toBe(true);
+      const answered = screen.getByRole("button", { name: `${mockLabel.ANSWER} 2` });
+      expect(within(PANE_PART.END, answered)).toBe(true);
+
+      await setWindow(UPRIGHT);
+      expect(screen.getByRole("button", { name: `${mockLabel.ANSWER} 2` })).toBeVisible();
+      expect(screen.queryByTestId(PANE_PART.START)).toBeNull();
+      expect(mockMounts).toEqual({ shell: 1, screen: 1 });
+      // Paused once for the task, never sounded again by a remount.
+      expect(mockScreen.handleQuietStart).toHaveBeenCalledTimes(1);
+      expect(mockScreen.handleQuietEnd).not.toHaveBeenCalled();
+    });
+
+    it("keeps the ringing screen through an unfold, announcing it once", async () => {
+      const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockClear();
+      await setWindow(UPRIGHT);
+      await renderWithTheme(<AlarmTriggeredScreen />);
+
+      await setWindow(TURNED);
+      await setWindow(UPRIGHT);
+
+      expect(mockMounts.screen).toBe(1);
+      expect(announce).toHaveBeenCalledTimes(1);
+      announce.mockRestore();
+    });
+
+    it.each([AppDirection.LTR, AppDirection.RTL])(
+      "puts the time at the reading start and Stop beside it, %s",
+      async (direction) => {
+        await setWindow(TURNED);
+        await renderIn(TURNED.height);
+
+        const spans = await layOutHost(screen.getByTestId(WINDOW_ID), {
+          width: TURNED.width,
+          direction,
+          errata: YOGA_ERRATA.REACT_NATIVE,
+        });
+        const time = spans.span(heading());
+        const stop = spans.span(mainButton());
+        expect(within(PANE_PART.START, heading())).toBe(true);
+        expect(within(PANE_PART.END, mainButton())).toBe(true);
+        expect(direction === AppDirection.LTR ? time.left < stop.left : time.left > stop.left).toBe(
+          true
+        );
+        expect(Math.min(time.left, stop.left)).toBeGreaterThanOrEqual(0);
+        expect(Math.max(time.left + time.width, stop.left + stop.width)).toBeLessThanOrEqual(
+          TURNED.width
+        );
+      }
+    );
+
+    // The window rows that matter: phones, the open foldables, the iPads, the short wide ones.
+    const STOP_ROWS = WINDOW_ROWS.flatMap((row) =>
+      [TextSize.DEFAULT, TextSize.MAX].map((textSize) => ({ ...row, textSize }))
+    );
+
+    it.each(STOP_ROWS)(
+      "keeps the main button on screen in $name $orientation ($width x $height), text $textSize",
+      async ({ width, height, textSize }) => {
+        usePreferencesStore.setState({ textSize });
+        await setWindow({ width, height });
+        await renderIn(height);
+
+        const rows = await layOutHostRows(screen.getByTestId(WINDOW_ID), {
+          width,
+          direction: AppDirection.RTL,
+          errata: YOGA_ERRATA.REACT_NATIVE,
+        });
+        // Stop leads the foot, which is never pushed below the window.
+        const stop = rows(mainButton());
+        const foot = rows(screen.getByTestId(RINGING_PART.FOOT));
+        expect(within(RINGING_PART.FOOT, mainButton())).toBe(true);
+        expect(stop.top).toBeGreaterThanOrEqual(foot.top);
+        expect(stop.top + stop.height).toBeLessThanOrEqual(foot.top + foot.height);
+        expect(foot.top + foot.height).toBeLessThanOrEqual(height);
+      }
+    );
+
+    it.each([WINDOWS.freeForm, WINDOWS.ipadShort, { width: 812, height: 375 }])(
+      "keeps a snooze's Stop on screen at the largest text in $width x $height",
+      async ({ width, height }) => {
+        mockScreen.isSnoozed = true;
+        mockScreen.snoozeEndTime = new Date(EVENING.getTime() + 5 * 60_000);
+        mockScreen.snoozeTimeRemaining = 90;
+        usePreferencesStore.setState({ textSize: TextSize.MAX });
+        await setWindow({ width, height });
+        await renderIn(height);
+
+        const rows = await layOutHostRows(screen.getByTestId(WINDOW_ID), {
+          width,
+          direction: AppDirection.RTL,
+          errata: YOGA_ERRATA.REACT_NATIVE,
+        });
+        const stop = rows(mainButton());
+        const foot = rows(screen.getByTestId(RINGING_PART.FOOT));
+        expect(within(RINGING_PART.FOOT, mainButton())).toBe(true);
+        expect(stop.top + stop.height).toBeLessThanOrEqual(foot.top + foot.height);
+        expect(foot.top + foot.height).toBeLessThanOrEqual(height);
+      }
+    );
   });
 });

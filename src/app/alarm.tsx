@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, ScrollView, View, type ViewInstance } from "react-native";
+import { AccessibilityInfo, View, type ViewInstance } from "react-native";
 import { useLocalSearchParams, Stack, Redirect } from "expo-router";
 import * as ExpoAlarm from "expo-alarm";
 import { useTranslation } from "react-i18next";
@@ -19,7 +19,7 @@ import { TaskShell, TaskStart } from "@/components/alarm/challenges";
 import EmergencyQuiet from "@/components/alarm/challenges/EmergencyQuiet";
 import QuietBanner, { QuietStatus } from "@/components/alarm/challenges/QuietBanner";
 import RingingHalo from "@/components/alarm/challenges/RingingHalo";
-import { RingingColumn } from "@/components/alarm/RingingColumn";
+import { RingingPanes } from "@/components/alarm/RingingColumn";
 import RingingGround from "@/components/alarm/RingingGround";
 import SolvedPanel from "@/components/alarm/challenges/SolvedPanel";
 import type { WakeTask } from "@/types/alarm";
@@ -175,9 +175,11 @@ function AlarmTriggeredScreen({
         }}
       />
       <RingingGround>
-        <ScrollView contentContainerStyle={{ flexGrow: 1 }} showsVerticalScrollIndicator={false}>
-          {run?.open && isNonEmpty(tasks) ? (
-            <RingingColumn>
+        {run?.open && isNonEmpty(tasks) ? (
+          <RingingPanes
+            // The task holds the sound, so the ring beside it stays still.
+            face={<RingingFace alarmId={alarmId} alarmType={type} breathing={false} />}
+            task={
               <VStack flex={1} paddingVertical="$section">
                 <TaskShell
                   tasks={tasks}
@@ -193,37 +195,37 @@ function AlarmTriggeredScreen({
                   solved={<SolvedPanel alarmId={alarmId} alarmType={type} onClose={handleClose} />}
                 />
               </VStack>
-            </RingingColumn>
-          ) : isSnoozed && snoozeEndTime ? (
-            <SnoozedView
-              snoozeTimeRemaining={snoozeTimeRemaining}
-              tasks={tasks}
-              disabled={stopDisabled}
-              onStart={openTask}
-              onStop={handlePlainStop}
-            />
-          ) : (
-            <ActiveAlarmView
-              alarmId={alarmId}
-              alarmType={type}
-              tasks={tasks}
-              snooze={{
-                open: snoozeIsOpen,
-                enabled: snoozeEnabled,
-                minutes: snoozeMinutes,
-                left: remainingSnoozes,
-              }}
-              emergency={emergency}
-              // A run Back left with the way out showing keeps the quiet hidden.
-              wayOut={run?.saved ? wayOutShown(run.saved.clock) : false}
-              stopDisabled={stopDisabled}
-              snoozeDisabled={snoozeDisabled}
-              onStart={openTask}
-              onStop={handlePlainStop}
-              onSnooze={handleSnooze}
-            />
-          )}
-        </ScrollView>
+            }
+          />
+        ) : isSnoozed && snoozeEndTime ? (
+          <SnoozedView
+            snoozeTimeRemaining={snoozeTimeRemaining}
+            tasks={tasks}
+            disabled={stopDisabled}
+            onStart={openTask}
+            onStop={handlePlainStop}
+          />
+        ) : (
+          <ActiveAlarmView
+            alarmId={alarmId}
+            alarmType={type}
+            tasks={tasks}
+            snooze={{
+              open: snoozeIsOpen,
+              enabled: snoozeEnabled,
+              minutes: snoozeMinutes,
+              left: remainingSnoozes,
+            }}
+            emergency={emergency}
+            // A run Back left with the way out showing keeps the quiet hidden.
+            wayOut={run?.saved ? wayOutShown(run.saved.clock) : false}
+            stopDisabled={stopDisabled}
+            snoozeDisabled={snoozeDisabled}
+            onStart={openTask}
+            onStop={handlePlainStop}
+            onSnooze={handleSnooze}
+          />
+        )}
         <QuietStatus
           quietUntil={emergency.quietUntil}
           used={emergency.used && !emergency.snoozed && !isDismissed}
@@ -255,41 +257,45 @@ function SnoozedView({
   const minutesLeft = Math.ceil(snoozeTimeRemaining / SECONDS_PER_MINUTE);
 
   return (
-    <RingingColumn>
-      <VStack
-        flex={1}
-        alignItems="center"
-        justifyContent="center"
-        gap="$inline"
-        paddingVertical="$section">
-        <Text size="lg" fontWeight="500" color="$muted" accessibilityRole="header">
-          {t("alarm.snoozed")}
-        </Text>
-        <View
-          accessible
-          accessibilityLabel={t("a11y.alarm.countdown", {
-            time: t("common.minute", { count: minutesLeft }),
-          })}>
-          <Countdown
-            value={digits(formatTimeRemaining(snoozeTimeRemaining))}
-            reserve={digits(COUNT_WIDEST.minutes)}
-            counting={COUNT_DIRECTION.DOWN}
-            openKey={0}
-            switchKey=""
-            fontSize={RINGING_TYPE.COUNT.fontSize}
-            lineHeight={RINGING_TYPE.COUNT.lineHeight}
-            fontWeight="600"
-            color="$fg"
-          />
-        </View>
-        <Text size="lg" fontWeight="500" color="$muted" textAlign="center">
-          {t("alarm.untilRingsAgain")}
-        </Text>
-      </VStack>
-      <VStack paddingBottom="$section">
-        <TaskStart tasks={tasks} disabled={disabled} onStart={onStart} onStop={onStop} />
-      </VStack>
-    </RingingColumn>
+    <RingingPanes
+      face={
+        <VStack
+          flex={1}
+          alignItems="center"
+          justifyContent="center"
+          gap="$inline"
+          paddingVertical="$section">
+          <Text size="lg" fontWeight="500" color="$muted" accessibilityRole="header">
+            {t("alarm.snoozed")}
+          </Text>
+          <View
+            accessible
+            accessibilityLabel={t("a11y.alarm.countdown", {
+              time: t("common.minute", { count: minutesLeft }),
+            })}>
+            <Countdown
+              value={digits(formatTimeRemaining(snoozeTimeRemaining))}
+              reserve={digits(COUNT_WIDEST.minutes)}
+              counting={COUNT_DIRECTION.DOWN}
+              openKey={0}
+              switchKey=""
+              fontSize={RINGING_TYPE.COUNT.fontSize}
+              lineHeight={RINGING_TYPE.COUNT.lineHeight}
+              fontWeight="600"
+              color="$fg"
+            />
+          </View>
+          <Text size="lg" fontWeight="500" color="$muted" textAlign="center">
+            {t("alarm.untilRingsAgain")}
+          </Text>
+        </VStack>
+      }
+      foot={
+        <VStack paddingBottom="$section">
+          <TaskStart tasks={tasks} disabled={disabled} onStart={onStart} onStop={onStop} />
+        </VStack>
+      }
+    />
   );
 }
 
@@ -329,19 +335,10 @@ function ActiveAlarmView({
   onSnooze: () => void;
 }) {
   const { t } = useTranslation();
-  const now = useMinuteClock();
-  const clockTime = useClockTime();
   const quietOffer = useQuietOffer(emergency, wayOut);
-  const { alarm, prayer, moment } = useAlarmPrayer(alarmId, alarmType);
+  const { prayer, moment } = useAlarmPrayer(alarmId, alarmType);
   const quiet = emergency.quietUntil !== null;
-
   const header = ringingHeader(alarmType, moment !== null);
-  const time =
-    header.time === RINGING_TIME.PRAYER && moment
-      ? clockTime(moment.time, moment.timezone)
-      : clockTime(now, deviceTimeZone());
-  const name = t(header.nameKey);
-  const heading = t(header.headingKey, { alarm, time: time.spoken });
 
   // Announced and focused once per screen; a re-render must not repeat it.
   const announced = useRef(false);
@@ -354,65 +351,94 @@ function ActiveAlarmView({
   }, [t, prayer, header.announcementKey]);
 
   return (
-    <RingingColumn>
-      <VStack flex={1} alignItems="center" justifyContent="center" paddingVertical="$section">
-        <RingingHalo breathing={!quiet} />
-        <View accessible accessibilityRole="header" accessibilityLabel={heading}>
-          <VStack alignItems="center" gap="$tight">
-            {prayer ? (
-              <Text size="lg" fontWeight="500" color="$muted" textAlign="center">
-                {t("alarm.ringing.prayerAlarm")}
-              </Text>
-            ) : null}
-            <Text
-              fontSize={RINGING_TYPE.NAME.fontSize}
-              lineHeight={RINGING_TYPE.NAME.lineHeight}
-              bold
-              color="$fg"
-              textAlign="center">
-              {name}
-            </Text>
-            <HStack alignItems="baseline" justifyContent="center" gap="$inline">
-              <Text
-                fontSize={RINGING_TYPE.TIME.fontSize}
-                lineHeight={RINGING_TYPE.TIME.lineHeight}
-                fontWeight="600"
-                color="$fg"
-                numeric
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                flexShrink={1}
-                minWidth={0}>
-                {time.figure}
-              </Text>
-              {time.period ? (
-                <Text size="headline" fontWeight="600" color="$fg" flexShrink={0}>
-                  {time.period}
-                </Text>
-              ) : null}
-            </HStack>
-          </VStack>
-        </View>
-      </VStack>
-
-      <VStack gap="$stack" paddingBottom="$section">
-        {emergency.quietUntil !== null && <QuietBanner until={emergency.quietUntil} />}
-        <TaskStart
-          ref={mainButton}
-          tasks={tasks}
-          disabled={stopDisabled}
-          onStart={onStart}
-          onStop={onStop}
-        />
-        {/* The confirm stands in snooze's place; a running quiet holds none. */}
-        {canSnoozeWith(!quietOffer.confirmOpen, emergency.quietUntil) && (
-          <SnoozeSlot snooze={snooze} disabled={snoozeDisabled} onSnooze={onSnooze} />
-        )}
-        <EmergencyQuiet control={emergency} offer={quietOffer} />
-      </VStack>
-    </RingingColumn>
+    <RingingPanes
+      face={<RingingFace alarmId={alarmId} alarmType={alarmType} breathing={!quiet} />}
+      foot={
+        <VStack gap="$stack" paddingBottom="$section">
+          {emergency.quietUntil !== null && <QuietBanner until={emergency.quietUntil} />}
+          <TaskStart
+            ref={mainButton}
+            tasks={tasks}
+            disabled={stopDisabled}
+            onStart={onStart}
+            onStop={onStop}
+          />
+          {/* The confirm stands in snooze's place; a running quiet holds none. */}
+          {canSnoozeWith(!quietOffer.confirmOpen, emergency.quietUntil) && (
+            <SnoozeSlot snooze={snooze} disabled={snoozeDisabled} onSnooze={onSnooze} />
+          )}
+          <EmergencyQuiet control={emergency} offer={quietOffer} />
+        </VStack>
+      }
+    />
   );
 }
+
+/** The alarm's name and its time, over the ring. */
+const RingingFace = ({
+  alarmId,
+  alarmType,
+  breathing,
+}: {
+  alarmId: string;
+  alarmType: ScheduledAlarmType;
+  breathing: boolean;
+}) => {
+  const { t } = useTranslation();
+  const now = useMinuteClock();
+  const clockTime = useClockTime();
+  const { alarm, prayer, moment } = useAlarmPrayer(alarmId, alarmType);
+
+  const header = ringingHeader(alarmType, moment !== null);
+  const time =
+    header.time === RINGING_TIME.PRAYER && moment
+      ? clockTime(moment.time, moment.timezone)
+      : clockTime(now, deviceTimeZone());
+  const name = t(header.nameKey);
+  const heading = t(header.headingKey, { alarm, time: time.spoken });
+
+  return (
+    <VStack flex={1} alignItems="center" justifyContent="center" paddingVertical="$section">
+      <RingingHalo breathing={breathing} />
+      <View accessible accessibilityRole="header" accessibilityLabel={heading}>
+        <VStack alignItems="center" gap="$tight">
+          {prayer ? (
+            <Text size="lg" fontWeight="500" color="$muted" textAlign="center">
+              {t("alarm.ringing.prayerAlarm")}
+            </Text>
+          ) : null}
+          <Text
+            fontSize={RINGING_TYPE.NAME.fontSize}
+            lineHeight={RINGING_TYPE.NAME.lineHeight}
+            bold
+            color="$fg"
+            textAlign="center">
+            {name}
+          </Text>
+          <HStack alignItems="baseline" justifyContent="center" gap="$inline">
+            <Text
+              fontSize={RINGING_TYPE.TIME.fontSize}
+              lineHeight={RINGING_TYPE.TIME.lineHeight}
+              fontWeight="600"
+              color="$fg"
+              numeric
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              flexShrink={1}
+              minWidth={0}>
+              {time.figure}
+            </Text>
+            {time.period ? (
+              <Text size="headline" fontWeight="600" color="$fg" flexShrink={0}>
+                {time.period}
+              </Text>
+            ) : null}
+          </HStack>
+        </VStack>
+      </View>
+    </VStack>
+  );
+};
 
 /** Snooze, or one line in its place, so the main button keeps its place. */
 const SnoozeSlot = ({
