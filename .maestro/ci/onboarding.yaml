@@ -3,10 +3,28 @@ appId: dev.nedaa.android
 # A -g install holds every permission: no location prompt, no alerts step.
 - launchApp:
     clearState: false
-- extendedWaitUntil:
-    visible:
-      id: "onboarding-get-started"
-    timeout: 60000
+# A system "isn't responding" dialog can open over the app while the emulator
+# boots; its Wait button lets the launch go on.
+- repeat:
+    while:
+      notVisible:
+        id: "onboarding-get-started"
+    times: 12
+    commands:
+      - runFlow:
+          when:
+            visible:
+              id: "android:id/aerr_wait"
+          commands:
+            - tapOn:
+                id: "android:id/aerr_wait"
+      - extendedWaitUntil:
+          visible:
+            id: "onboarding-get-started"
+          timeout: 5000
+          optional: true
+- assertVisible:
+    id: "onboarding-get-started"
 - tapOn:
     id: "onboarding-get-started"
 # The loop ends when the flow lands on Today; Finish on the alarms step ends it.

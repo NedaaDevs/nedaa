@@ -174,12 +174,15 @@ export const SoundPicker = <K extends string>({
               <HStack key={option.value} alignItems="center" gap="$tight">
                 {radio(option, {
                   accessibilityActions: [{ name: DELETE_ACTION, label: deleteLabel }],
+                  // A busy owner holds the delete, as it holds the buttons.
                   onAccessibilityAction: ({ nativeEvent }) => {
-                    if (nativeEvent.actionName === DELETE_ACTION) void removeSound(option, id);
+                    if (disabled || nativeEvent.actionName !== DELETE_ACTION) return;
+                    void removeSound(option, id);
                   },
                 })}
                 <Pressable
                   onPress={() => void removeSound(option, id)}
+                  disabled={disabled}
                   accessibilityRole="button"
                   accessibilityLabel={deleteLabel}
                   alignItems="center"
@@ -197,6 +200,7 @@ export const SoundPicker = <K extends string>({
               paddingTop={custom.length > 0 ? 0 : "$tight"}>
               <Pressable
                 onPress={() => setAdding(true)}
+                disabled={disabled}
                 accessibilityRole="button"
                 accessibilityLabel={t("soundPicker.addSound")}
                 accessibilityHint={t("soundPicker.addCaption", { maxMb: CUSTOM_SOUND_MAX_MB })}

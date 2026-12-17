@@ -17,6 +17,7 @@ import { hasFired, type LedgerEntry } from "@/utils/firedPrayerGuard";
 import { isFridayInTimeZone } from "@/utils/weekdayTimeZone";
 import { waitForHydration } from "@/utils/storeHydration";
 import { readTimesPlace } from "@/utils/timesPlace";
+import { createAsyncLock, type AsyncLock } from "@/utils/asyncLock";
 import { ALARM_DEFAULTS, ALARM_HYDRATION_TIMEOUT_MS, ALARM_TYPE } from "@/constants/Alarm";
 import { STEP_OUTCOME, TIMES_PLACE, type StepOutcome, type TimesPlace } from "@/constants/Location";
 import { PRAYER_ID, type PrayerId } from "@/constants/Prayer";
@@ -370,6 +371,31 @@ const hasLiveAlarm = (type: ScheduledAlarmType): boolean => {
   );
 };
 
+// One lock per type: a switch write, a top-up and a reschedule of one type run
+// one after another, so none arms an alarm behind a switch that reads Off.
+const TYPE_LOCKS: Record<AlarmType, AsyncLock> = {
+  [ALARM_TYPE.FAJR]: createAsyncLock(),
+  [ALARM_TYPE.FRIDAY]: createAsyncLock(),
+};
+
+/** Runs `task` once no other write of this alarm type is running. */
+export const withAlarmTypeLock = <T>(alarmType: AlarmType, task: () => Promise<T>): Promise<T> =>
+  TYPE_LOCKS[alarmType](task);
+
+/** Each alarm type, as settings and the scheduler name it, with its planner. */
+const ALARM_PLANS = [
+  { settings: ALARM_TYPE.FAJR, scheduled: ScheduledAlarmType.FAJR, schedule: scheduleFajrAlarm },
+  {
+    settings: ALARM_TYPE.FRIDAY,
+    scheduled: ScheduledAlarmType.JUMMAH,
+    schedule: scheduleFridayAlarm,
+  },
+] as const;
+
+/** Whether the switch of `alarmType` reads On now. */
+const isEnabled = (alarmType: AlarmType): boolean =>
+  useAlarmSettingsStore.getState()[alarmType].enabled;
+
 export async function ensureAlarmsScheduled(): Promise<void> {
   const place = await readTimesPlace();
   // The switches stay on; a verified place arms them again on a later top-up.
@@ -377,15 +403,13 @@ export async function ensureAlarmsScheduled(): Promise<void> {
     await cancelDefaultPlaceAlarms(place);
     return;
   }
-  const alarmSettings = useAlarmSettingsStore.getState();
   const needsPlan = (alarmType: ScheduledAlarmType): boolean =>
     !hasLiveAlarm(alarmType) || hasLegacyOccurrence(alarmType, Date.now());
 
-  if (alarmSettings.fajr.enabled && needsPlan(ScheduledAlarmType.FAJR)) {
-    await scheduleFajrAlarm();
-  }
-  if (alarmSettings.friday.enabled && needsPlan(ScheduledAlarmType.JUMMAH)) {
-    await scheduleFridayAlarm();
+  for (const plan of ALARM_PLANS) {
+    await withAlarmTypeLock(plan.settings, async () => {
+      if (isEnabled(plan.settings) && needsPlan(plan.scheduled)) await plan.schedule();
+    });
   }
 }
 
@@ -402,14 +426,13 @@ const rescheduleType = async (
 // Re-arms each enabled alarm at the stored times. Skipped with none enabled;
 // else done, partial or failed by how many types moved cleanly.
 export async function rescheduleAllAlarms(): Promise<StepOutcome> {
-  const alarmSettings = useAlarmSettingsStore.getState();
   const moved: StepOutcome[] = [];
 
-  if (alarmSettings.fajr.enabled) {
-    moved.push(await rescheduleType(ScheduledAlarmType.FAJR, scheduleFajrAlarm));
-  }
-  if (alarmSettings.friday.enabled) {
-    moved.push(await rescheduleType(ScheduledAlarmType.JUMMAH, scheduleFridayAlarm));
+  for (const plan of ALARM_PLANS) {
+    const outcome = await withAlarmTypeLock(plan.settings, async () =>
+      isEnabled(plan.settings) ? rescheduleType(plan.scheduled, plan.schedule) : null
+    );
+    if (outcome !== null) moved.push(outcome);
   }
 
   if (moved.length === 0) return STEP_OUTCOME.SKIPPED;

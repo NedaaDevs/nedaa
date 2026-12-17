@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform } from "react-native";
-import * as Notifications from "expo-notifications";
 import { PermissionStatus } from "expo-notifications";
 import { Bell, Moon, Pointer, type LucideIcon } from "lucide-react-native";
 
@@ -139,11 +138,11 @@ const TYPE = NOTIFICATION_TYPE.PRAYER;
 
 /** What the phone holds now; refused only once it will not ask again. */
 const readAnswer = async (): Promise<AlertsAnswer> => {
-  const { status } = await checkPermissions();
+  // Status and canAskAgain from one read, so they describe the same moment.
+  const { status, canAskAgain } = await checkPermissions();
   if (status === PermissionStatus.GRANTED) return ALERTS_ANSWER.GRANTED;
   // Android also reports denied for a phone it has not asked, or may ask again.
-  const closed =
-    status === PermissionStatus.DENIED && !(await Notifications.getPermissionsAsync()).canAskAgain;
+  const closed = status === PermissionStatus.DENIED && canAskAgain === false;
   return closed ? ALERTS_ANSWER.REFUSED : ALERTS_ANSWER.OPEN;
 };
 
@@ -232,6 +231,11 @@ export const AlertsStep = ({
       const granted = (await askNotificationPermission()) === PermissionStatus.GRANTED;
       if (granted) {
         setAnswer(ALERTS_ANSWER.GRANTED);
+        // Books the alerts the grant allows; the walk does not wait for it.
+        void useNotificationStore
+          .getState()
+          .requestReschedule()
+          .catch((error) => log.w("Onboarding", `booking failed: ${errorText(error)}`));
         onNext();
         return;
       }

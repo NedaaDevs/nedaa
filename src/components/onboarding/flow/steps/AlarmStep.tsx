@@ -113,12 +113,19 @@ type Asking = {
   onGrant: () => void;
 };
 
-/** Asks each missing item in order; the last read, or null once the step left. */
+/** How the asking ended: the step left, a read after an answer failed, or a fresh read. */
+type AskEnd =
+  { left: true } | { left: false; items: null } | { left: false; items: AlarmPermission[] };
+
+/**
+ * Asks each missing item in order. Ends with the last read, or with no items
+ * when a read after an answer fails: a screen in between can take an item away.
+ */
 const askInOrder = async (
   start: AlarmPermission[],
   missing: readonly AlarmPermissionId[],
   { signal, onAsk, onRead, onGrant }: Asking
-): Promise<AlarmPermission[] | null> => {
+): Promise<AskEnd> => {
   let items = start;
   for (const id of missing) {
     const item = items.find((permission) => permission.id === id);
@@ -127,16 +134,18 @@ const askInOrder = async (
     await requestAlarmPermission(item).catch((error: unknown) => warn(`${id} request`, error));
     // A system screen answers on the way back; an in-app prompt has answered.
     if (!item.canRequestInApp) await nextForeground(SETTINGS_OPEN_GRACE_MS, signal);
-    if (signal.aborted) return null;
+    if (signal.aborted) return { left: true };
     const before = items;
-    items = (await readNow()) ?? items;
-    if (signal.aborted) return null;
+    const read = await readNow();
+    if (signal.aborted) return { left: true };
+    if (!read) return { left: false, items: null };
+    items = read;
     onRead(items);
     if (items.some((next) => next.granted && !isGranted(before, next.id))) onGrant();
     // Without a needed item the alarm cannot ring; asking on is pointless.
     if (isNeededPermission(id) && !isGranted(items, id)) break;
   }
-  return items;
+  return { left: false, items };
 };
 
 /** The first item an alarm cannot ring without that is not granted. */
@@ -324,7 +333,10 @@ export const AlarmStep = ({
       onRead: setPermissions,
       onGrant: () => void haptic(),
     });
-    if (read) settle(read);
+    if (read.left) return;
+    // A failed read after an answer writes no setting, as recheck does.
+    if (read.items) settle(read.items);
+    else setPhase(ALARM_STEP_PHASE.NOT_ON);
   };
 
   /** Reads the result again; a failed read writes no setting. */
@@ -616,7 +628,7 @@ export const AlarmsStep = ({
             ({ id, granted }) => !granted && (isNeededPermission(id) || !asked.current.has(id))
           )
           .map(({ id }) => id);
-    const items = await askInOrder(start, missing, {
+    const asking = await askInOrder(start, missing, {
       signal,
       onAsk: (id) => {
         asked.current.add(id);
@@ -625,19 +637,22 @@ export const AlarmsStep = ({
       onRead: setPermissions,
       onGrant: () => void haptic(),
     });
-    if (!items) return [];
+    if (asking.left) return [];
+    const { items } = asking;
+    if (!items) return allOff(failed);
     const needed = missingNeededIn(items);
     if (needed) {
       const item = t(ALARM_PERMISSION_TITLE_KEY[needed]);
       return allOff(t("onboarding.alarm.notOn", { item }), true);
     }
     if (!canRing(items)) return allOff(failed);
+    const missed: AlarmType[] = [];
     for (const type of types) {
       if (signal.aborted) return [];
-      await setEnabled(type, true);
+      // False when the next alarm was not set, even with a later one armed.
+      if (!(await setEnabled(type, true))) missed.push(type);
     }
-    // A refused schedule has turned the stored switch back off.
-    return allOff(failed).filter(({ type }) => !isStoredOn(type));
+    return allOff(failed).filter(({ type }) => missed.includes(type));
   };
 
   const later = t("onboarding.alarms.later");
@@ -666,9 +681,10 @@ export const AlarmsStep = ({
     const toTurnOn = changed.filter((type) => choices[type]);
     const toTurnOff = changed.filter((type) => !choices[type]);
     request(async () => {
+      const stillArmed: AlarmType[] = [];
       for (const type of toTurnOff) {
         if (signal.aborted) return;
-        await setEnabled(type, false);
+        if (!(await setEnabled(type, false))) stillArmed.push(type);
       }
       const left = toTurnOn.length > 0 ? await turnOn(toTurnOn, signal) : [];
       if (signal.aborted) return;
@@ -676,9 +692,11 @@ export const AlarmsStep = ({
       // Each switch shows its alarm again: a refused one is back off.
       setChoices({});
       // An alarm that could not be cancelled still rings: its switch is back on.
-      const stuck = toTurnOff
-        .filter(isStoredOn)
-        .map((type) => ({ type, line: t("onboarding.alarms.stillOn"), refused: false }));
+      const stuck = stillArmed.map((type) => ({
+        type,
+        line: t("onboarding.alarms.stillOn"),
+        refused: false,
+      }));
       const result = [...stuck, ...left];
       // An alarm this press did not touch keeps its line.
       setLines((prev) => [...prev.filter(({ type }) => !changed.includes(type)), ...result]);

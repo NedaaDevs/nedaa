@@ -7,10 +7,9 @@ import { useAlarmStore } from "@/stores/alarm";
 import { useAlarmSettingsStore } from "@/stores/alarmSettings";
 import type { AlarmType, AlarmTypeSettings } from "@/types/alarm";
 import { alarmLog } from "@/utils/alarmReport";
-import { scheduleFajrAlarm, scheduleFridayAlarm } from "@/utils/alarmScheduler";
+import { scheduleFajrAlarm, scheduleFridayAlarm, withAlarmTypeLock } from "@/utils/alarmScheduler";
 import { toNativeSettings } from "@/utils/alarmSettingsSync";
 import { toScheduledAlarmType } from "@/utils/alarmTypes";
-import { createAsyncLock, type AsyncLock } from "@/utils/asyncLock";
 
 /** A settings change; switching the alarm on or off is setEnabled's. */
 export type AlarmSettingsChange = Partial<Omit<AlarmTypeSettings, "enabled">>;
@@ -18,8 +17,12 @@ export type AlarmSettingsChange = Partial<Omit<AlarmTypeSettings, "enabled">>;
 export type AlarmTypeSettingsApi = {
   settings: AlarmTypeSettings;
   update: (changes: AlarmSettingsChange) => void;
-  /** Schedules or cancels the alarm; a failed schedule turns it back off. */
-  setEnabled: (enabled: boolean) => Promise<void>;
+  /**
+   * Schedules or cancels the alarm; a failed schedule turns it back off.
+   * Resolves true when an enable armed the next alarm or a disable cancelled
+   * every one, false otherwise, whatever the switch reads after.
+   */
+  setEnabled: (enabled: boolean) => Promise<boolean>;
 };
 
 const REBUILD_DEBOUNCE_MS = 500;
@@ -29,11 +32,7 @@ const SCHEDULE: Record<AlarmType, () => Promise<string | null>> = {
   [ALARM_TYPE.FRIDAY]: scheduleFridayAlarm,
 };
 
-// Module scope, so every mount of one type shares a lock and a pending rebuild.
-const LOCKS: Record<AlarmType, AsyncLock> = {
-  [ALARM_TYPE.FAJR]: createAsyncLock(),
-  [ALARM_TYPE.FRIDAY]: createAsyncLock(),
-};
+// Module scope, so every mount of one type shares a pending rebuild.
 const pendingRebuilds = new Map<AlarmType, ReturnType<typeof setTimeout>>();
 
 const rebuildDebounced = (alarmType: AlarmType, afterNativeSync: Promise<boolean>) => {
@@ -43,7 +42,7 @@ const rebuildDebounced = (alarmType: AlarmType, afterNativeSync: Promise<boolean
     setTimeout(() => {
       pendingRebuilds.delete(alarmType);
       // Locked: a disable between cancel and recreate leaves a live alarm.
-      LOCKS[alarmType](async () => {
+      withAlarmTypeLock(alarmType, async () => {
         // Scheduling reads native settings; a failed write rebuilds stale ones.
         if (!(await afterNativeSync)) return;
         await useAlarmStore.getState().cancelAlarmsByType(toScheduledAlarmType(alarmType));
@@ -86,8 +85,9 @@ const writeSettings = (alarmType: AlarmType, requested: Partial<AlarmTypeSetting
 };
 
 // Serialized: a disable inside an enable's schedule leaves an alarm behind Off.
-const setAlarmEnabled = (alarmType: AlarmType, enabled: boolean): Promise<void> =>
-  LOCKS[alarmType](async () => {
+// The result is whether the write landed; the switch follows what is armed.
+const setAlarmEnabled = (alarmType: AlarmType, enabled: boolean): Promise<boolean> =>
+  withAlarmTypeLock(alarmType, async () => {
     writeSettings(alarmType, { enabled });
     const cancel = () =>
       useAlarmStore.getState().cancelAlarmsByType(toScheduledAlarmType(alarmType));
@@ -97,14 +97,18 @@ const setAlarmEnabled = (alarmType: AlarmType, enabled: boolean): Promise<void> 
     try {
       if (enabled) {
         // Enabled is stored, so null is a real failure, not the disabled return.
-        if ((await SCHEDULE[alarmType]()) === null) await undoEnable();
-      } else if (!(await cancel())) {
-        // The alarm is still armed, so the switch must not read Off.
-        writeSettings(alarmType, { enabled: true });
+        if ((await SCHEDULE[alarmType]()) !== null) return true;
+        await undoEnable();
+        return false;
       }
+      if (await cancel()) return true;
+      // The alarm is still armed, so the switch must not read Off.
+      writeSettings(alarmType, { enabled: true });
+      return false;
     } catch {
       if (enabled) await undoEnable().catch(() => writeSettings(alarmType, { enabled: true }));
       else writeSettings(alarmType, { enabled: true });
+      return false;
     }
   });
 
