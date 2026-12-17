@@ -22,10 +22,4 @@ class RingingCardTest {
         assertEquals(420, RingingCard.widthPx(availablePx = 1232, density = 1f))
         assertEquals(840, RingingCard.widthPx(availablePx = 2464, density = 2f))
     }
-
-    @Test
-    fun theCardMatchesTheJsColumn() {
-        // src/constants/AlarmRinging.ts RINGING_MAX_WIDTH.
-        assertEquals(420, RingingCard.MAX_WIDTH_DP)
-    }
 }

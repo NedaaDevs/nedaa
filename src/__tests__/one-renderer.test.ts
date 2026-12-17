@@ -1566,6 +1566,27 @@ const ONE_RENDERER: readonly Rule[] = [
     never: /"compass\.details\.(qibla|distance)"/,
     fails: { path: "components/compass/Fixture.tsx", text: 't("compass.details.qibla")' },
   },
+  // Settings, Umrah and the alarm hub mark the row whose page is open alike.
+  {
+    concept: "the open row's mark",
+    shows: /\bLIST_ROW_PART\.SELECTED\b|<SelectedMark\b|\bselectedRowProps\(/,
+    within: /^(app|components)\/.*\.tsx$/,
+    drawsWith: /^(?=[\s\S]*<SelectedMark\b)[\s\S]*\bselectedRowProps\(/,
+    home: "components/ui/list-row/index.tsx",
+    // A choice row's accent fill is another mark, so only the pressed tint counts.
+    never:
+      /\bLIST_ROW_PART\.SELECTED\b|\bselected\s*&&\s*\{\s*backgroundColor:\s*("\$pressed"|[\w.?]*\.press\b)/,
+    fails: [
+      {
+        path: "components/alarm/hub/Fixture.tsx",
+        text: '{...(selected && { backgroundColor: "$pressed" })}\n<Box testID={LIST_ROW_PART.SELECTED}>\n  <Icon as={Check} />\n</Box>',
+      },
+      {
+        path: "components/settings/Fixture.tsx",
+        text: '{...(selected && { backgroundColor: "$pressed" })}\n<SelectedMark />',
+      },
+    ],
+  },
 ];
 
 const FILES: readonly Source[] = sources(SRC).map((path) => ({
