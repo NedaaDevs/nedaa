@@ -4,12 +4,13 @@ import { StyleSheet, type LayoutChangeEvent } from "react-native";
 import {
   ReservedRegionsProvider,
   useReservedRegions,
+  useReservedRegionsReady,
   type ReservedRegion,
   type ReservedRegionFrame,
 } from "react-native-reserved-regions";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { FOLD_AXIS, FOLD_STATE, type FoldAxis } from "@/constants/Fold";
+import { FOLD_AXIS, FOLD_STATE, REGION_KIND, type FoldAxis } from "@/constants/Fold";
 import { useRTL } from "@/contexts/RTLContext";
 import { sidePadding } from "@/utils/safeArea";
 
@@ -25,8 +26,8 @@ export type Fold =
 
 type Size = { width: number; height: number };
 
-/** A division is a fold, not a camera; checked against the package's type. */
-const FOLD_REGION = "division" satisfies ReservedRegion["kind"];
+// The app's region kinds are the package's: a kind it drops fails the build here.
+REGION_KIND satisfies Record<string, ReservedRegion["kind"]>;
 
 const NO_FOLD: Fold = { state: FOLD_STATE.NONE };
 
@@ -34,6 +35,7 @@ const NO_FOLD: Fold = { state: FOLD_STATE.NONE };
 const ROUNDING = 1;
 
 const FoldContext = createContext<Fold>(NO_FOLD);
+const FoldReadyContext = createContext(true);
 
 const divides = ({ start, size }: FoldBand, along: number) => start > 0 && start + size < along;
 
@@ -67,19 +69,24 @@ const inFrame = (
 
 const FoldReader = ({ size, children }: { size: Size; children: ReactNode }) => {
   const regions = useReservedRegions();
+  const ready = useReservedRegionsReady() && size.width > 0 && size.height > 0;
   const insets = useSafeAreaInsets();
   const { isRTL } = useRTL();
 
   // The first division that crosses the window; a second one is not used.
   const band = regions
-    .filter((region) => region.kind === FOLD_REGION)
+    .filter((region) => region.kind === REGION_KIND.DIVISION)
     .map((region) => bandOf(region.frame, size, isRTL))
     .find((candidate) => candidate !== null);
 
   const window: Fold = band ? { state: FOLD_STATE.FLAT, band } : NO_FOLD;
   const frame = inFrame(window, sidePadding(insets, isRTL), size.width);
 
-  return <FoldContext value={frame}>{children}</FoldContext>;
+  return (
+    <FoldReadyContext value={ready}>
+      <FoldContext value={frame}>{children}</FoldContext>
+    </FoldReadyContext>
+  );
 };
 
 // Only at the app's root, around the padded frame, so it fills the window. It
@@ -98,5 +105,8 @@ export const FoldProvider = ({ children }: { children: ReactNode }) => {
 // Where the fold divides a screen, from the edges of the app's frame. No fold
 // outside a FoldProvider.
 export const useFold = (): Fold => use(FoldContext);
+
+/** The window and its initial region report are available. */
+export const useFoldReady = (): boolean => use(FoldReadyContext);
 
 const styles = StyleSheet.create({ window: { flex: 1 } });

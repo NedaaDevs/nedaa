@@ -728,6 +728,8 @@ describe("the session list beside the reader", () => {
     useLook(look);
     await renderReader(HISN, TOPIC.titleEn);
     const before = screen.getByTestId(POSITION[look]);
+    const label = before.props.accessibilityLabel;
+    expect(label).toBeDefined();
     expect(before).toHaveProp("accessibilityHint", t("a11y.athkar.sessionListHint"));
 
     await setWindow(WINDOWS.freeForm);
@@ -736,7 +738,7 @@ describe("the session list beside the reader", () => {
     // Beside its list the place is read, not offered as a button.
     expect(beside).not.toHaveProp("role", "button");
     expect(beside.props.accessibilityHint).toBeUndefined();
-    expect(beside).toHaveProp("accessibilityLabel", before.props.accessibilityLabel);
+    expect(beside).toHaveProp("accessibilityLabel", label);
   });
 
   test("the list's name is a header in the pane", async () => {

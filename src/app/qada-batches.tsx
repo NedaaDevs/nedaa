@@ -10,6 +10,7 @@ import { ScreenHeader } from "@/components/ui/screen-header";
 import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { PANES } from "@/constants/Panes";
+import { useFoldReady } from "@/hooks/useFold";
 import { usePaneLayout } from "@/hooks/usePaneLayout";
 import { useScreenshotSeed } from "@/screenshot-mode/useScreenshotSeed";
 import { useQadaStore } from "@/stores/qada";
@@ -27,7 +28,8 @@ const QadaBatches = () => {
   // A pushed page mounts before the stack lists it; it closes once listed.
   const stack = useNavigationState((state) => state);
   // An open sheet keeps the page until it closes, so nothing typed is lost.
-  const closing = besideCounter && !open;
+  const foldReady = useFoldReady();
+  const closing = foldReady && besideCounter && !open;
 
   useEffect(() => {
     if (!closing || !stack.routes.some((route) => route.key === key)) return;

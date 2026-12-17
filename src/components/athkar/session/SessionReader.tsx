@@ -1,9 +1,8 @@
-import { useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import {
   ScrollView,
   StyleSheet,
   View,
-  type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   type ScrollViewInstance,
@@ -72,6 +71,8 @@ const LOOK_FADE = FadeIn.duration(DURATION_MS.GENTLE).easing(Easing.bezier(...SH
 
 type SessionReaderProps = {
   session: AthkarSession;
+  sessionId: string;
+  progressDay: number | null;
   /** The session's name, over its list. */
   title: string;
   /** Said and shown when every dhikr is finished. */
@@ -92,6 +93,8 @@ type SessionReaderProps = {
 /** A session in the person's look: its states and its list, whatever its source. */
 export const SessionReader = ({
   session,
+  sessionId,
+  progressDay,
   title,
   doneMessage,
   doneNext,
@@ -139,24 +142,36 @@ export const SessionReader = ({
     setWasReady(false);
   }
 
-  // The list beside the reader opens at the current dhikr, then keeps the
-  // place it is scrolled to while its pane folds away and back.
+  const listKey = `${sessionId}:${progressDay}`;
   const listView = useRef<ScrollViewInstance>(null);
-  const listAt = useRef<{ title: string; y: number } | null>(null);
-  const placeOf = () => (listAt.current?.title === title ? listAt.current.y : null);
-  const showCurrent = ({ nativeEvent }: LayoutChangeEvent) => {
-    if (placeOf() !== null) return;
-    const lead = SESSION_LIST_LEAD_ROWS * SESSION_LIST_ROW_MIN_HEIGHT;
-    const y = Math.max(0, nativeEvent.layout.y - lead);
-    listAt.current = { title, y };
-    listView.current?.scrollTo({ y, animated: false });
+  const listAt = useRef<{ key: string; y: number } | null>(null);
+  const positions = useRef<{ key: string; rows: Map<number, number> } | null>(null);
+  const showCurrent = useCallback(
+    (y: number) => {
+      if (listAt.current?.key === listKey) return;
+      const lead = SESSION_LIST_LEAD_ROWS * SESSION_LIST_ROW_MIN_HEIGHT;
+      listView.current?.scrollTo({ y: Math.max(0, y - lead), animated: false });
+    },
+    [listKey]
+  );
+  const measureRow = (index: number, y: number) => {
+    if (positions.current?.key !== listKey) positions.current = { key: listKey, rows: new Map() };
+    positions.current.rows.set(index, y);
+    if (index === session.index) showCurrent(y);
   };
+  useLayoutEffect(() => {
+    if (listAt.current?.key !== listKey) listAt.current = null;
+    if (!beside || session.index === null || positions.current?.key !== listKey) return;
+    const y = positions.current.rows.get(session.index);
+    if (y !== undefined) showCurrent(y);
+  }, [beside, listKey, session.index, showCurrent]);
   const keepPlace = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
-    listAt.current = { title, y: nativeEvent.contentOffset.y };
+    listAt.current = { key: listKey, y: nativeEvent.contentOffset.y };
   };
   const restorePlace = () => {
-    const y = placeOf();
-    if (y !== null) listView.current?.scrollTo({ y, animated: false });
+    if (listAt.current?.key === listKey) {
+      listView.current?.scrollTo({ y: listAt.current.y, animated: false });
+    }
   };
 
   const body = () => {
@@ -233,6 +248,7 @@ export const SessionReader = ({
           hasList ? (
             // Its own scroll: the screen's status-bar fade and the tab bar stay with the screen.
             <ScrollView
+              key={listKey}
               ref={listView}
               testID={SESSION_READER_PART.LIST}
               onScrollEndDrag={keepPlace}
@@ -244,7 +260,7 @@ export const SessionReader = ({
                     <View accessible accessibilityRole="header">
                       <SessionListTitle title={title} />
                     </View>
-                    <SessionList {...list} onCurrentLayout={showCurrent} />
+                    <SessionList {...list} onRowLayout={measureRow} />
                   </VStack>
                 </SkyOccluder>
               </ReaderColumn>

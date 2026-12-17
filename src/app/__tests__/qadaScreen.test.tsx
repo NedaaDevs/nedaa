@@ -7,7 +7,7 @@ import { Stack, router, usePathname } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
 import { act, fireEvent, render, userEvent, within } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import { SafeAreaInsetsContext, SafeAreaProvider } from "react-native-safe-area-context";
 
 import { AddBatchSheet } from "@/components/Qada/AddBatchSheet";
 import { ACTIONSHEET_PART } from "@/components/ui/actionsheet";
@@ -34,11 +34,21 @@ import { useToastStore } from "@/stores/toast";
 import { MIN_TARGET, controlProblems, drawnWidthOf } from "@/test-helpers/controls";
 import { growingDownColumns, hostNodesIn } from "@/test-helpers/text";
 import { ThemeProvider } from "@/test-helpers/theme";
+import { FoldProvider } from "@/hooks/useFold";
+import {
+  division,
+  regionsMock,
+  reportRegions,
+  resetRegions,
+} from "@/test-helpers/reservedRegionsMock";
 import { PHONE, WINDOWS, WINDOW_ROWS, cappedSpan, setWindow } from "@/test-helpers/window";
 import { YOGA_ERRATA, layOutHost, layOutHostRows } from "@/test-helpers/yogaPlacement";
 import { countText } from "@/utils/digits";
 import { paneLayout } from "@/utils/paneLayout";
 
+jest.mock("react-native-reserved-regions", () =>
+  jest.requireActual("@/test-helpers/reservedRegionsMock")
+);
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
 // hijri-native is a native module; each UTC day maps to its own Hijri day.
@@ -124,7 +134,7 @@ const seed = (history: QadaHistory[], totals: { missed: number; completed: numbe
 
 const Pathname = () => <Text testID="pathname">{usePathname()}</Text>;
 
-const renderAt = (href: string) =>
+const renderAt = (href: string, withFold = false) =>
   renderRouter(
     {
       [BACK_DESTINATION.QADA.route]: () => (
@@ -140,7 +150,20 @@ const renderAt = (href: string) =>
         </>
       ),
     },
-    { initialUrl: href, wrapper: ({ children }) => <ThemeProvider>{children}</ThemeProvider> }
+    {
+      initialUrl: href,
+      wrapper: ({ children }) => (
+        <ThemeProvider>
+          {withFold ? (
+            <SafeAreaInsetsContext value={{ top: 0, right: 0, bottom: 0, left: 0 }}>
+              <FoldProvider>{children}</FoldProvider>
+            </SafeAreaInsetsContext>
+          ) : (
+            children
+          )}
+        </ThemeProvider>
+      ),
+    }
   );
 
 /** A page any flow can push over the ledger page. */
@@ -739,6 +762,31 @@ describe("Qada home", () => {
 
       await userEvent.press(screen.getByRole("button", { name: t("common.cancel") }));
       expect(result.getPathname()).toBe(BACK_DESTINATION.QADA.href);
+    });
+
+    it("waits for a fold report before redirecting a cold-linked ledger", async () => {
+      seed([NEWER, OLDER], { missed: 5, completed: 2 });
+      regionsMock.ready = false;
+      try {
+        const href = BACK_DESTINATION.QADA_BATCHES.href as string;
+        const result = await renderAt(href, true);
+        expect(result.getPathname()).toBe(href);
+
+        await reportRegions([
+          division({
+            x: Math.floor(TURNED_DUO.width / 4),
+            y: 0,
+            width: 40,
+            height: TURNED_DUO.height,
+          }),
+        ]);
+        expect(result.getPathname()).toBe(href);
+
+        await reportRegions([]);
+        expect(result.getPathname()).toBe(BACK_DESTINATION.QADA.href);
+      } finally {
+        resetRegions();
+      }
     });
 
     it("opens the counter, with the ledger beside it, from a link to what is owed", async () => {
