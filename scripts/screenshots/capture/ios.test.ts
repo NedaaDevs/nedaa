@@ -3,6 +3,7 @@ import { APP_SCHEME } from "@/constants/App";
 import { SCREENSHOT_LAUNCH_ARGUMENT, SCREENSHOT_READY_FILE } from "@/constants/Screenshot";
 import { AppLocale } from "@/enums/app";
 import { PLATFORM, type Target } from "../devices.ts";
+import { pinnedStatusBarArgs } from "../status-bar.ts";
 import type { CaptureRequest } from "./driver.ts";
 import { createIosDriver, type IosIo } from "./ios.ts";
 
@@ -174,6 +175,12 @@ describe("iOS driver", () => {
     expect(simctl).toContain("status_bar U1 override");
     expect(calls).toContainEqual(["xcrun", "simctl", "status_bar", UDID, "clear"]);
     expect(calls.at(-1)).toEqual(["xcrun", "simctl", "ui", UDID, "appearance", "light"]);
+  });
+
+  test("pins the same status bar as the store-shot runner", async () => {
+    const { io, calls } = fakeIo();
+    await createIosDriver(io).prepare(target, { locale: AppLocale.AR, theme: "dark" });
+    expect(calls).toContainEqual(["xcrun", ...pinnedStatusBarArgs(UDID)]);
   });
 
   // "charged" draws the plugged-in green bolt; a full battery on no charger does not.

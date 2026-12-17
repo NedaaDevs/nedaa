@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { PINNED_CLOCK, iosStatusTime } from "@/screenshot-mode/statusClock";
 import { pinnedStatusBarArgs, realClockStatusBarArgs } from "./status-bar.ts";
 
 const UDID = "U1";
@@ -25,8 +26,8 @@ describe.each([
 });
 
 describe("the clock", () => {
-  test("is pinned to 9:41 on the pinned bar", () => {
-    expect(valueOf(pinnedStatusBarArgs(UDID), "--time")).toBe("9:41");
+  test("shows the app's pinned clock on the pinned bar", () => {
+    expect(valueOf(pinnedStatusBarArgs(UDID), "--time")).toBe(iosStatusTime(PINNED_CLOCK));
   });
 
   test("is left to the simulator on the real-clock bar", () => {

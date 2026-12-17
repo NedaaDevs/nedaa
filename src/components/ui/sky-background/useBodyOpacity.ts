@@ -3,7 +3,7 @@ import { Animated, Easing } from "react-native";
 
 import type { SkyPaintProps } from "@/components/ui/sky-background/SkyPaint";
 import { DURATION_MS } from "@/constants/Motion";
-import { BODY_BEHIND_TEXT, CELESTIAL_BODY, MOON_GLYPH, SUN_GLYPH } from "@/constants/Sky";
+import { BODY_BEHIND_TEXT, BODY_RADIUS, CELESTIAL_BODY } from "@/constants/Sky";
 import { bodyCentre, discOverlaps, type WindowRect } from "@/utils/sky";
 
 type Args = Pick<
@@ -22,7 +22,9 @@ type Args = Pick<
 };
 
 // Dims the sun or moon behind text, and fades it out while a view claims it.
-// `drawn` holds the body on screen until that fade ends.
+// `drawn` holds the body on screen until that fade ends. Over the same fade,
+// `restFade` lays the sky with its bodies in their corners over the paint, so
+// the painted disc moves there, and back, without a jump.
 export const useBodyOpacity = ({
   scene,
   celestial,
@@ -37,54 +39,56 @@ export const useBodyOpacity = ({
   claimedAtOnce,
 }: Args) => {
   const body = scene.sun
-    ? {
-        centre: bodyCentre(
-          CELESTIAL_BODY.SUN,
-          scene.sun.disc,
-          width,
-          height,
-          isRTL,
-          celestial,
-          clearTop
-        ),
-        radius: SUN_GLYPH.core,
-      }
+    ? { kind: CELESTIAL_BODY.SUN, disc: scene.sun.disc }
     : scene.moon && hijriDay !== undefined
-      ? {
-          centre: bodyCentre(
-            CELESTIAL_BODY.MOON,
-            scene.moon.moon.disc,
-            width,
-            height,
-            isRTL,
-            celestial,
-            clearTop
-          ),
-          radius: MOON_GLYPH.radius,
-        }
+      ? { kind: CELESTIAL_BODY.MOON, disc: scene.moon.moon.disc }
       : null;
-  const hidden = body !== null && discOverlaps(body.centre.cx, body.centre.cy, body.radius, boxes);
+  const centre =
+    body && bodyCentre(body.kind, body.disc, width, height, isRTL, celestial, clearTop);
+  const hidden =
+    body !== null &&
+    centre !== null &&
+    discOverlaps(centre.cx, centre.cy, BODY_RADIUS[body.kind], boxes);
   const [bodyOpacity] = useState(() => new Animated.Value(1));
+  const [restOpacity] = useState(() => new Animated.Value(0));
   const atOnce = reduced || claimedAtOnce;
   const [drawn, setDrawn] = useState(!claimed);
+  // The claim the paint last moved for, and whether it is moving still.
+  const [movedFor, setMovedFor] = useState(claimed);
+  const [moving, setMoving] = useState(false);
   // Drawn again before a fade in; a claim taken at once leaves none to fade.
   if (!claimed && !drawn) setDrawn(true);
   if (claimed && atOnce && drawn) setDrawn(false);
+  if (claimed !== movedFor) {
+    setMovedFor(claimed);
+    setMoving(!atOnce);
+  }
 
   useEffect(() => {
     const target = claimed ? 0 : hidden ? BODY_BEHIND_TEXT.opacity : 1;
-    if (atOnce) return bodyOpacity.setValue(target);
-    const fade = Animated.timing(bodyOpacity, {
-      toValue: target,
-      duration: DURATION_MS.GENTLE,
-      easing: Easing.out(Easing.quad),
-      useNativeDriver: true,
-    });
+    const rest = claimed ? 1 : 0;
+    if (atOnce) {
+      bodyOpacity.setValue(target);
+      restOpacity.setValue(rest);
+      return;
+    }
+    const timing = (value: Animated.Value, toValue: number) =>
+      Animated.timing(value, {
+        toValue,
+        duration: DURATION_MS.GENTLE,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      });
+    const fade = Animated.parallel([timing(bodyOpacity, target), timing(restOpacity, rest)]);
     fade.start(({ finished }) => {
-      if (finished && claimed) setDrawn(false);
+      if (!finished) return;
+      // Held on the JS side too, so the paint at rest mounts at it again on release.
+      restOpacity.setValue(rest);
+      if (claimed) setDrawn(false);
+      setMoving(false);
     });
     return () => fade.stop();
-  }, [claimed, hidden, atOnce, bodyOpacity]);
+  }, [claimed, hidden, atOnce, bodyOpacity, restOpacity]);
 
-  return { bodyOpacity, drawn };
+  return { bodyOpacity, drawn, restFade: moving ? restOpacity : undefined };
 };

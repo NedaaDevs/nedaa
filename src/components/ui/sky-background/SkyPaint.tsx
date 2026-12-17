@@ -30,6 +30,8 @@ export type SkyPaintProps = {
   bodies?: boolean;
   /** The sun's or moon's opacity, lowered while text covers it. */
   bodyOpacity?: Animated.Value;
+  /** Lays the sky with its bodies in their corners over this one, at this opacity. */
+  restFade?: Animated.Value;
   /** The canvas's test id. */
   testID?: string;
   ref?: Ref<ViewInstance>;
@@ -43,12 +45,12 @@ type LayersProps = Omit<SkyPaintProps, "testID" | "ref" | "bodyOpacity"> & {
 
 /** One sky: gradients on a single view, the sun or moon drawn over them. */
 const SkyLayers = (props: LayersProps) => {
-  const { scene, isRTL, celestial, hijriDay, reduced, bodies, bodyOpacity, scale, clearTop } =
+  const { scene, isRTL, celestial, hijriDay, reduced, bodies, bodyOpacity, restFade, scale } =
     props;
   const [width, height] = [props.width / scale, props.height / scale];
   const box = { width, height };
   const place = (body: CelestialBody, disc: SkyDisc) =>
-    bodyCentre(body, disc, width, height, isRTL, celestial, clearTop);
+    bodyCentre(body, disc, width, height, isRTL, celestial, props.clearTop);
   // Centred on the frame, so shrinking about the middle fills it exactly.
   const frame =
     scale === 1
@@ -71,6 +73,19 @@ const SkyLayers = (props: LayersProps) => {
           experimental_backgroundImage: skyBackgroundImage(scene, width, height, isRTL, celestial),
         },
       ]}>
+      {restFade && (
+        <Animated.View
+          testID={SKY_PART.PAINT_AT_REST}
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              backgroundColor: scene.underlay,
+              experimental_backgroundImage: skyBackgroundImage(scene, width, height, isRTL),
+              opacity: restFade,
+            },
+          ]}
+        />
+      )}
       {bodies && (
         <Animated.View
           testID={SKY_PART.BODIES}

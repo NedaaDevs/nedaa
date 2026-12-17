@@ -13,6 +13,7 @@ import type { Locale } from "../locales.ts";
 import type { CaptureDriver, CaptureRequest, Recording } from "./driver.ts";
 import { isShotClock } from "@/screenshot-mode/readyLine";
 import { PINNED_CLOCK, iosStatusTime } from "@/screenshot-mode/statusClock";
+import { pinnedStatusBarArgs } from "../status-bar.ts";
 
 const BUNDLE_ID = "dev.nedaa.app";
 // Expo's documented launch-URL flags for automation: no onboarding, no
@@ -194,23 +195,7 @@ export const createIosDriver = (io: IosIo = HOST_IO, opts: IosOptions = {}) => {
       }
       await simctl("ui", serial, "appearance", theme);
       // iOS draws the real clock, battery and signal; pin them per capture.
-      await simctl(
-        "status_bar",
-        serial,
-        "override",
-        "--time",
-        iosStatusTime(PINNED_CLOCK),
-        "--batteryState",
-        "discharging",
-        "--batteryLevel",
-        "100",
-        "--wifiBars",
-        "3",
-        "--cellularMode",
-        "active",
-        "--cellularBars",
-        "4"
-      );
+      await io.exec("xcrun", [...pinnedStatusBarArgs(serial)]);
     },
 
     open: async ({ serial }, request) => {
