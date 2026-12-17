@@ -1,4 +1,5 @@
 import { CITY_CHECK_TRIGGER } from "@/constants/CityCheck";
+import { LOG_EVENT, SETUP_STEP, type SetupStep } from "@/constants/LogEvents";
 import { IS_SCREENSHOT_MODE } from "@/screenshot-mode/flag";
 import { runCityCheck } from "@/services/cityCheck";
 import { AppLogger } from "@/utils/appLogger";
@@ -47,45 +48,54 @@ export const appSetup = async (
   // a person who had the in-app switch off gets nothing. It never throws.
   await finishAlertsSwitchRemoval();
 
+  // The step running when the block throws, so the log names it.
+  let step: SetupStep = SETUP_STEP.AWAIT_REAPPLY;
   try {
     const { loadPrayerTimes } = prayerStore;
 
     // A pending reapply forces the refetch, since cached times satisfy a normal load.
     // The flag clears once every fetched year lands; a later load retries.
     const pendingReapply = await awaitPendingReapply();
+    step = SETUP_STEP.LOAD_PRAYER_TIMES;
     const landed = await loadPrayerTimes(pendingReapply);
     if (pendingReapply && landed) {
       useProviderSettingsStore.getState().clearPendingReapply();
     }
     // Gate scheduling on alarm-store rehydration; reading defaults here silently
     // skips scheduling for the launch. Bounded so setup can never hang.
+    step = SETUP_STEP.WAIT_ALARM_STORES;
     await waitForAlarmStores();
+    step = SETUP_STEP.PUSH_WAKE_TASKS;
     await pushSavedWakeTasks();
+    step = SETUP_STEP.SCHEDULE_ALARMS;
     await ensureAlarmsScheduled();
 
     // Load qada data (needed for notification scheduling), with the widget's taps written first
+    step = SETUP_STEP.DRAIN_QADA_WIDGET;
     await drainWidgetOps();
+    step = SETUP_STEP.LOAD_QADA;
     const qadaStore = useQadaStore.getState();
     await qadaStore.loadData();
 
+    step = SETUP_STEP.INIT_UMRAH_DB;
     const umrahStore = useUmrahGuideStore.getState();
     await umrahStore.initializeDb();
 
+    step = SETUP_STEP.SCHEDULE_NOTIFICATIONS;
     await notificationStore.scheduleAllNotifications();
 
+    step = SETUP_STEP.INIT_TASK_LOG;
     await BackgroundTaskLog.initialize();
+    step = SETUP_STEP.REGISTER_BACKGROUND_REFRESH;
     await registerBackgroundRefresh();
 
     // Ahead of the refresh, so the record of what could attach precedes the attaching.
+    step = SETUP_STEP.RELOAD_WIDGETS;
     logLaunchWidgetAttachContext();
     reloadPrayerWidgets();
+    step = SETUP_STEP.SYNC_WIDGETS;
     await syncWidgetPayloads();
   } catch (error) {
-    console.error("App setup failed:", error);
-    AppLogger.create("crash").e(
-      "appSetup",
-      "setup failed",
-      error instanceof Error ? error : undefined
-    );
+    AppLogger.event(LOG_EVENT.LAUNCH_SETUP_FAILED, { step }, error);
   }
 };

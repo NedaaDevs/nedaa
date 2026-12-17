@@ -1,5 +1,6 @@
 import { act, renderHook } from "@testing-library/react-native";
 
+import { LOG_EVENT, SETUP_STEP } from "@/constants/LogEvents";
 import { useInitialSetup } from "@/hooks/useInitialSetup";
 import { initDatabases } from "@/services/databases";
 import { appSetup } from "@/services/setup";
@@ -12,7 +13,6 @@ import { AppLogger } from "@/utils/appLogger";
 jest.mock("@/screenshot-mode/flag", () => ({ IS_SCREENSHOT_MODE: false }));
 jest.mock("@/services/setup", () => ({ appSetup: jest.fn(() => Promise.resolve()) }));
 jest.mock("@/services/databases", () => ({ initDatabases: jest.fn(() => Promise.resolve()) }));
-jest.mock("@/utils/crashHandler", () => ({ installCrashHandler: jest.fn() }));
 jest.mock("@/utils/appLifecycle", () => ({ installLifecycleLogging: jest.fn() }));
 jest.mock("@/utils/nativeDiagnostics", () => ({
   processNativeDiagnostics: jest.fn(() => Promise.resolve()),
@@ -65,4 +65,27 @@ it("does not run app setup again on a later render", async () => {
   await settle();
 
   expect(appSetup).toHaveBeenCalledTimes(1);
+});
+
+describe("when a launch step fails", () => {
+  const BOOM = new Error("boom");
+
+  // Throws in one of the hook's own steps.
+  const FAIL = {
+    [SETUP_STEP.INIT_DATABASES]: () => jest.mocked(initDatabases).mockRejectedValueOnce(BOOM),
+    [SETUP_STEP.INIT_CUSTOM_SOUNDS]: () =>
+      useCustomSoundsStore.setState({ initialize: jest.fn(() => Promise.reject(BOOM)) }),
+    [SETUP_STEP.APP_SETUP]: () => jest.mocked(appSetup).mockRejectedValueOnce(BOOM),
+  };
+
+  it.each(Object.entries(FAIL))("names the %s step", async (step, fail) => {
+    const event = jest.spyOn(AppLogger, "event").mockImplementation(() => {});
+    fail();
+    useAppStore.setState({ isFirstRun: false });
+
+    await renderHook(() => useInitialSetup());
+    await settle();
+
+    expect(event).toHaveBeenCalledWith(LOG_EVENT.LAUNCH_SETUP_FAILED, { step }, BOOM);
+  });
 });

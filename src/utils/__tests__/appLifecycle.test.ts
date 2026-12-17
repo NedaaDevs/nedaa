@@ -1,4 +1,7 @@
+import { LAUNCH_KIND, LOG_EVENT } from "@/constants/LogEvents";
+
 const mockInfo = jest.fn();
+const mockEvent = jest.fn();
 const mockWarn = jest.fn();
 const mockPending = jest.fn();
 const mockFlush = jest.fn();
@@ -64,6 +67,7 @@ jest.mock("@/utils/appLogger", () => ({
       i: (...args: unknown[]) => mockInfo(...args),
       w: (...args: unknown[]) => mockWarn(...args),
     }),
+    event: (...args: unknown[]) => mockEvent(...args),
     flushAllSync: (...args: unknown[]) => mockFlush(...args),
   },
 }));
@@ -84,6 +88,7 @@ const sessionState = () => (mockWritten === null ? null : JSON.parse(mockWritten
 describe("installLifecycleLogging", () => {
   beforeEach(() => {
     mockInfo.mockReset();
+    mockEvent.mockReset();
     mockWarn.mockReset();
     mockPending.mockReset();
     mockFlush.mockReset();
@@ -137,6 +142,19 @@ describe("installLifecycleLogging", () => {
     freshInstall()();
 
     expect(mockWarn).toHaveBeenCalledWith("Session", expect.stringContaining("2.9.9 (503)"));
+  });
+
+  it.each([
+    ["an iOS background launch", "ios", "background", LAUNCH_KIND.BACKGROUND],
+    ["an iOS launch on screen", "ios", "inactive", LAUNCH_KIND.FOREGROUND],
+    ["any Android launch", "android", "background", LAUNCH_KIND.FOREGROUND],
+  ])("logs the kind of %s", (_label, os, state, kind) => {
+    mockPlatformOS = os;
+    mockCurrentState = state;
+
+    freshInstall()();
+
+    expect(mockEvent).toHaveBeenCalledWith(LOG_EVENT.LAUNCH_STARTED, { kind });
   });
 
   it("keeps recording state changes after launch", () => {

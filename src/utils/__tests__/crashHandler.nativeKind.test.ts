@@ -23,7 +23,11 @@ jest.mock("expo-file-system", () => {
 });
 
 jest.mock("@/utils/appLogger", () => ({
-  AppLogger: { create: () => ({ e: jest.fn(), w: jest.fn() }), flushAllSync: jest.fn() },
+  AppLogger: {
+    create: () => ({ e: jest.fn(), w: jest.fn() }),
+    event: jest.fn(),
+    flushAllSync: jest.fn(),
+  },
 }));
 
 // eslint-disable-next-line import/first -- import must follow jest.mock hoisting

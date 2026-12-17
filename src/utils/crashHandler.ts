@@ -1,5 +1,6 @@
 import { File, Directory, Paths } from "expo-file-system";
 
+import { LOG_EVENT } from "@/constants/LogEvents";
 import { AppLogger } from "@/utils/appLogger";
 import { appVersionLabel } from "@/utils/appVersion";
 import { writeFileSync } from "@/utils/writeFileSync";
@@ -27,8 +28,6 @@ const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 export const isPendingReportActionable = (pending: PendingReport): boolean =>
   Date.now() - pending.ts < MAX_AGE_MS && pending.version === appVersionLabel();
 
-const log = AppLogger.create("crash");
-
 // Guards against double-install: a second call would wrap our own handler and
 // duplicate every log line, flush, and sentinel write.
 let installed = false;
@@ -42,11 +41,7 @@ export const installCrashHandler = (): void => {
   const previous = ErrorUtils.getGlobalHandler?.();
   ErrorUtils.setGlobalHandler((error: Error, isFatal?: boolean) => {
     try {
-      log.e(
-        isFatal ? "fatal" : "error",
-        `${isFatal ? "FATAL " : ""}${error?.message ?? String(error)}`,
-        error
-      );
+      AppLogger.event(LOG_EVENT.CRASH_JS_ERROR, { fatal: isFatal === true }, error);
       AppLogger.flushAllSync();
       // RN reports guarded, recoverable errors with isFatal=false and keeps running —
       // those are logged above but must not raise the "app crashed" prompt.
@@ -68,8 +63,7 @@ const installRejectionTracker = (): void => {
   if (__DEV__) return;
   const onUnhandled = (_id: number, rejection: unknown) => {
     try {
-      const err = rejection instanceof Error ? rejection : undefined;
-      log.e("unhandled-rejection", err?.message ?? String(rejection), err);
+      AppLogger.event(LOG_EVENT.CRASH_UNHANDLED_REJECTION, {}, rejection);
       AppLogger.flushAllSync();
     } catch {
       // never throw from the tracker

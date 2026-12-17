@@ -27,8 +27,12 @@ import {
   resetRegions,
 } from "@/test-helpers/reservedRegionsMock";
 import { PHONE, WINDOWS, setWindow } from "@/test-helpers/window";
+import { installCrashHandler } from "@/utils/crashHandler";
 
 const passThrough = ({ children }: { children?: ReactNode }) => children;
+
+// Read before any test renders or clears the mocks.
+const crashHandlerInstallsAtLoad = jest.mocked(installCrashHandler).mock.calls.length;
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("expo-splash-screen", () => ({
@@ -80,6 +84,7 @@ jest.mock("@/hooks/useAlarmDeepLink", () => ({ useAlarmDeepLink: jest.fn() }));
 jest.mock("@/utils/coldStart", () => ({ isColdStart: () => true, endColdStart: jest.fn() }));
 jest.mock("@/utils/reviewPrompt", () => ({ trackAppSession: jest.fn() }));
 jest.mock("@/utils/devMenu", () => ({ registerDevMenu: jest.fn() }));
+jest.mock("@/utils/crashHandler", () => ({ installCrashHandler: jest.fn() }));
 jest.mock("@/screenshot-mode/router", () => ({ installScreenshotRouter: () => undefined }));
 let mockPhase: Phase | undefined;
 jest.mock("@/contexts/PhaseContext", () => ({
@@ -172,6 +177,10 @@ beforeEach(() => {
 });
 
 describe("RootLayout wiring", () => {
+  it("installs the crash handler when the module loads, before any render", () => {
+    expect(crashHandlerInstallsAtLoad).toBe(1);
+  });
+
   it("holds the splash until the launch source is read", async () => {
     mockLaunch.ready = false;
     const view = await renderRoot();

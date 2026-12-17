@@ -1,6 +1,14 @@
 import { appSetup } from "@/services/setup";
 import { CITY_CHECK_TRIGGER } from "@/constants/CityCheck";
-import { ensureAlarmsScheduled } from "@/utils/alarmScheduler";
+import { LOG_EVENT, SETUP_STEP, type SetupStep } from "@/constants/LogEvents";
+import { BackgroundTaskLog } from "@/services/background-task-log";
+import { drainWidgetOps } from "@/services/qadaWidgetOps";
+import { syncWidgetPayloads } from "@/services/widgetPayloads";
+import { awaitPendingReapply } from "@/stores/providerSettings";
+import { registerBackgroundRefresh } from "@/tasks/backgroundRefresh";
+import { AppLogger } from "@/utils/appLogger";
+import { ensureAlarmsScheduled, waitForAlarmStores } from "@/utils/alarmScheduler";
+import { reloadPrayerWidgets } from "expo-widget";
 import { pushSavedWakeTasks } from "@/utils/alarmSettingsSync";
 import { finishAlertsSwitchRemoval } from "@/utils/alertsSwitchRemoval";
 
@@ -18,33 +26,31 @@ jest.mock("@/screenshot-mode/flag", () => ({
 }));
 
 jest.mock("@/stores/providerSettings", () => ({
-  awaitPendingReapply: async () => true,
+  awaitPendingReapply: jest.fn(async () => true),
   useProviderSettingsStore: {
     getState: () => ({ clearPendingReapply: mockClearPendingReapply }),
   },
 }));
 const mockQadaCalls: string[] = [];
+const mockLoadQada = jest.fn(async () => {
+  mockQadaCalls.push("load");
+});
+const mockInitUmrah = jest.fn(async () => {});
 jest.mock("@/services/qadaWidgetOps", () => ({
-  drainWidgetOps: async () => {
+  drainWidgetOps: jest.fn(async () => {
     mockQadaCalls.push("drain");
     return false;
-  },
+  }),
 }));
 jest.mock("@/stores/qada", () => ({
-  useQadaStore: {
-    getState: () => ({
-      loadData: async () => {
-        mockQadaCalls.push("load");
-      },
-    }),
-  },
+  useQadaStore: { getState: () => ({ loadData: () => mockLoadQada() }) },
 }));
 jest.mock("@/stores/umrahGuide", () => ({
-  useUmrahGuideStore: { getState: () => ({ initializeDb: async () => {} }) },
+  useUmrahGuideStore: { getState: () => ({ initializeDb: () => mockInitUmrah() }) },
 }));
 jest.mock("@/utils/alarmScheduler", () => ({
   ensureAlarmsScheduled: jest.fn(async () => {}),
-  waitForAlarmStores: async () => {},
+  waitForAlarmStores: jest.fn(async () => {}),
 }));
 jest.mock("@/utils/alarmCopy", () => ({ registerAlarmCopySync: () => {} }));
 jest.mock("@/utils/alarmLook", () => ({ registerAlarmLookSync: () => {} }));
@@ -54,21 +60,23 @@ jest.mock("@/utils/alertsSwitchRemoval", () => ({
 }));
 jest.mock("@/utils/foregroundReschedule", () => ({ registerForegroundReschedule: () => {} }));
 jest.mock("expo-widget", () => ({
-  reloadPrayerWidgets: () => {},
+  reloadPrayerWidgets: jest.fn(),
   setWidgetReloadErrorHandler: () => {},
 }));
-jest.mock("@/services/widgetPayloads", () => ({ syncWidgetPayloads: async () => {} }));
+jest.mock("@/services/widgetPayloads", () => ({ syncWidgetPayloads: jest.fn(async () => {}) }));
 jest.mock("@/services/widgetDiagnostics", () => ({
   logLaunchWidgetAttachContext: () => {},
   logWidgetReloadError: () => {},
 }));
-jest.mock("@/tasks/backgroundRefresh", () => ({ registerBackgroundRefresh: async () => {} }));
+jest.mock("@/tasks/backgroundRefresh", () => ({
+  registerBackgroundRefresh: jest.fn(async () => {}),
+}));
 jest.mock("@/services/background-task-log", () => ({
-  BackgroundTaskLog: { initialize: async () => {} },
+  BackgroundTaskLog: { initialize: jest.fn(async () => {}) },
 }));
 jest.mock("@/utils/appLogger", () => {
   const log = { d: jest.fn(), i: jest.fn(), w: jest.fn(), e: jest.fn() };
-  return { AppLogger: { create: () => log } };
+  return { AppLogger: { create: () => log, event: jest.fn() } };
 });
 
 /** Runs the launch setup with a load that resolves `landed`. */
@@ -204,5 +212,58 @@ describe("appSetup with the alerts switch removal", () => {
     finish();
     await launched;
     expect(scheduleAllNotifications).toHaveBeenCalled();
+  });
+});
+
+describe("appSetup when a step fails", () => {
+  const BOOM = new Error("boom");
+  const reject = <T>(fn: (...args: never[]) => Promise<T>) =>
+    jest.mocked(fn).mockRejectedValueOnce(BOOM);
+
+  // The steps appSetup runs; the hook names the others.
+  type AppSetupStep = Exclude<
+    SetupStep,
+    | typeof SETUP_STEP.INIT_DATABASES
+    | typeof SETUP_STEP.INIT_CUSTOM_SOUNDS
+    | typeof SETUP_STEP.APP_SETUP
+  >;
+
+  // Throws in one step. A new step fails the build until it is added here.
+  const FAIL: Record<AppSetupStep, () => void> = {
+    [SETUP_STEP.AWAIT_REAPPLY]: () => reject(awaitPendingReapply),
+    [SETUP_STEP.LOAD_PRAYER_TIMES]: () => undefined,
+    [SETUP_STEP.WAIT_ALARM_STORES]: () => reject(waitForAlarmStores),
+    [SETUP_STEP.PUSH_WAKE_TASKS]: () => reject(pushSavedWakeTasks),
+    [SETUP_STEP.SCHEDULE_ALARMS]: () => reject(ensureAlarmsScheduled),
+    [SETUP_STEP.DRAIN_QADA_WIDGET]: () => reject(drainWidgetOps),
+    [SETUP_STEP.LOAD_QADA]: () => reject(mockLoadQada),
+    [SETUP_STEP.INIT_UMRAH_DB]: () => reject(mockInitUmrah),
+    [SETUP_STEP.SCHEDULE_NOTIFICATIONS]: () => reject(scheduleAllNotifications),
+    [SETUP_STEP.INIT_TASK_LOG]: () => reject(BackgroundTaskLog.initialize),
+    [SETUP_STEP.REGISTER_BACKGROUND_REFRESH]: () => reject(registerBackgroundRefresh),
+    [SETUP_STEP.RELOAD_WIDGETS]: () =>
+      jest.mocked(reloadPrayerWidgets).mockImplementationOnce(() => {
+        throw BOOM;
+      }),
+    [SETUP_STEP.SYNC_WIDGETS]: () => reject(syncWidgetPayloads),
+  };
+
+  it.each(Object.entries(FAIL))("names the %s step", async (step, fail) => {
+    fail();
+    const loadPrayerTimes = jest.fn(async () => {
+      if (step === SETUP_STEP.LOAD_PRAYER_TIMES) throw BOOM;
+      return true;
+    });
+
+    await appSetup({ loadPrayerTimes } as never, { scheduleAllNotifications } as never);
+
+    expect(AppLogger.event).toHaveBeenCalledTimes(1);
+    expect(AppLogger.event).toHaveBeenCalledWith(LOG_EVENT.LAUNCH_SETUP_FAILED, { step }, BOOM);
+  });
+
+  it("logs nothing when every step succeeds", async () => {
+    await launch(true);
+
+    expect(AppLogger.event).not.toHaveBeenCalled();
   });
 });

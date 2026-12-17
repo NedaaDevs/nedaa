@@ -9,7 +9,17 @@ import * as Sharing from "expo-sharing";
 import { AppState, Platform } from "react-native";
 
 import { APP_STATE } from "@/constants/AppState";
+import {
+  LOG_EVENT,
+  LOG_LEVEL,
+  type LogEvent,
+  type LogEventNamed,
+  type LogEventFields,
+  type LogEventSpec,
+  type LogLevel,
+} from "@/constants/LogEvents";
 import { sessionMarker, pruneByAge, pruneGlobalBySize, buildBundle } from "@/utils/logBundle";
+import { formatEvent } from "@/utils/logEvent";
 import { appendFileSync, writeFileSync } from "@/utils/writeFileSync";
 
 // Logging convention (keep shared diagnostic bundles signal, not noise):
@@ -25,8 +35,6 @@ const FLUSH_INTERVAL = 5000; // 5 seconds
 const FLUSH_THRESHOLD = 20; // entries
 const MAX_TOTAL_BYTES = 5 * 1024 * 1024; // global cap across all logs/*.log (no per-domain cap)
 const MAX_AGE_DAYS = 30;
-
-type LogLevel = "DEBUG" | "INFO" | "WARN" | "ERROR";
 
 const registry: Map<string, DomainLogger> = new Map();
 
@@ -167,38 +175,37 @@ class DomainLogger {
   }
 
   d(tag: string, msg: string) {
-    this.append("DEBUG", tag, msg);
+    this.record(LOG_LEVEL.DEBUG, `${tag}: ${msg}`, tag, msg);
   }
 
   i(tag: string, msg: string) {
-    this.append("INFO", tag, msg);
+    this.record(LOG_LEVEL.INFO, `${tag}: ${msg}`, tag, msg);
   }
 
   w(tag: string, msg: string) {
-    this.appendNow("WARN", tag, msg);
+    this.record(LOG_LEVEL.WARN, `${tag}: ${msg}`, tag, msg);
   }
 
   e(tag: string, msg: string, error?: Error) {
     const fullMsg = error ? `${msg}: ${error.message}\n${error.stack}` : msg;
-    this.appendNow("ERROR", tag, fullMsg);
+    this.record(LOG_LEVEL.ERROR, `${tag}: ${fullMsg}`, tag, fullMsg);
   }
 
-  // WARN and ERROR reach the file on the call: the failure that follows one can end
-  // the process before any timer runs.
-  private appendNow(level: LogLevel, tag: string, msg: string) {
-    this.append(level, tag, msg);
-    this.flush();
+  // `record` is private: entries come only through d/i/w/e or `AppLogger.event`.
+  static writeEvent(spec: LogEventSpec, fields: object, error?: unknown): void {
+    const text = formatEvent(spec, fields as Readonly<Record<string, unknown>>, error);
+    AppLogger.create(spec.area).record(spec.level, text, spec.name, text);
   }
 
-  private append(level: LogLevel, tag: string, msg: string) {
+  private record(level: LogLevel, text: string, tag: string, msg: string) {
     // DEBUG is verbose per-tick detail: dev builds always have it; production
     // keeps shareable logs lean unless the hidden debug mode is on — the support
     // flow is "enable debug mode, reproduce, share logs" for a full trace.
-    if (level === "DEBUG" && !__DEV__ && !useDebugModeStore.getState().isEnabled) return;
+    if (level === LOG_LEVEL.DEBUG && !__DEV__ && !useDebugModeStore.getState().isEnabled) return;
 
     // Each entry carries its date: one file holds sessions from many days.
     const when = formatDateTime(new Date());
-    this.buffer.push(`${when} [${level}] ${tag}: ${msg}`);
+    this.buffer.push(`${when} [${level}] ${text}`);
     // Every entry arms the flush timer, including one written on the call: a write that
     // fails is retried on the next tick.
     ensureFlushTimer();
@@ -209,22 +216,28 @@ class DomainLogger {
     if (__DEV__) {
       const prefix = `[${tag}]`;
       switch (level) {
-        case "DEBUG":
+        case LOG_LEVEL.DEBUG:
           console.debug(prefix, msg);
           break;
-        case "INFO":
+        case LOG_LEVEL.INFO:
           console.info(prefix, msg);
           break;
-        case "WARN":
+        case LOG_LEVEL.WARN:
           console.warn(prefix, msg);
           break;
-        case "ERROR":
+        case LOG_LEVEL.ERROR:
           console.error(prefix, msg);
           break;
       }
     }
 
-    if (this.buffer.length >= FLUSH_THRESHOLD) {
+    // WARN and ERROR reach the file on the call: the failure that follows one
+    // can end the process before any timer runs.
+    if (
+      level === LOG_LEVEL.WARN ||
+      level === LOG_LEVEL.ERROR ||
+      this.buffer.length >= FLUSH_THRESHOLD
+    ) {
       this.flush();
     }
   }
@@ -316,6 +329,10 @@ export interface BuildReportOptions {
   description?: string;
 }
 
+const EVENT_BY_NAME: ReadonlyMap<string, LogEvent> = new Map(
+  Object.values(LOG_EVENT).map((member) => [member.name, member])
+);
+
 export const AppLogger = {
   create(domain: string): DomainLogger {
     const existing = registry.get(domain);
@@ -324,6 +341,22 @@ export const AppLogger = {
     const logger = new DomainLogger(domain);
     registry.set(domain, logger);
     return logger;
+  },
+
+  /**
+   * Writes a named event to its area's file. Only the fields the event declares
+   * compile, and each takes only its declared kind. Only a `LOG_EVENT` member
+   * compiles, so every event written is one the privacy test covers.
+   */
+  event<E extends LogEvent, F extends LogEventFields<LogEventNamed<E["name"]>>>(
+    event: E,
+    fields: F & Record<Exclude<keyof F, keyof LogEventNamed<E["name"]>["fields"]>, never>,
+    error?: unknown
+  ): void {
+    // The member is looked up by name, so a spec that borrows a name writes
+    // only the member's fields, in its area and at its level.
+    const member = EVENT_BY_NAME.get(event.name);
+    if (member) DomainLogger.writeEvent(member, fields, error);
   },
 
   flushAll(): void {
