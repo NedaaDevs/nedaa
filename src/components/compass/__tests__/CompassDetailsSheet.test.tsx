@@ -60,20 +60,28 @@ jest.mock("@/components/ui/vstack", () => {
   return { VStack: View };
 });
 
+const SENSOR = {
+  headingText: "123°",
+  accuracyText: "±5°",
+  reliabilityText: "good",
+  northReferenceText: "true north",
+};
+
 const baseProps = {
   open: true,
   onOpenChange: jest.fn(),
-  headingText: "123°",
-  qiblaText: "245°" as string | null,
-  distanceText: "4,523 km" as string | null,
-  sensorAccuracyText: "±5°",
-  sensorReliabilityText: "good",
-  northReferenceText: "true north",
+  sensor: SENSOR as typeof SENSOR | null,
   locationText: "±12 m" as string | null,
   isRefreshing: false,
   canRefreshLocation: true,
   onRefreshLocation: jest.fn(),
 };
+
+const SENSOR_LABELS = [
+  "compass.details.heading",
+  "compass.details.sensorAccuracy",
+  "compass.details.northReference",
+];
 
 const renderSheet = (props: Partial<typeof baseProps> = {}) =>
   render(<CompassDetailsSheet {...baseProps} {...props} />);
@@ -99,25 +107,34 @@ describe("CompassDetailsSheet", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it("renders all detail rows", async () => {
+  it("renders the sensor and location rows", async () => {
     await renderSheet();
-    for (const label of [
-      "compass.details.heading",
-      "compass.details.qibla",
-      "compass.details.distance",
-      "compass.details.sensorAccuracy",
-      "compass.details.northReference",
-      "compass.details.location",
-    ]) {
+    for (const label of [...SENSOR_LABELS, "compass.details.location"]) {
       expect(screen.getByText(label)).toBeOnTheScreen();
     }
   });
 
-  it("omits qibla rows without a qibla", async () => {
-    await renderSheet({ qiblaText: null, distanceText: null, locationText: null });
-    expect(screen.queryByText("compass.details.qibla")).not.toBeOnTheScreen();
-    expect(screen.queryByText("compass.details.distance")).not.toBeOnTheScreen();
-    expect(screen.queryByText("compass.details.location")).not.toBeOnTheScreen();
+  // The screen draws the bearing and distance; the details never repeat them.
+  it("leaves the bearing and distance to the screen", async () => {
+    await renderSheet();
+    expect(screen.queryByText("compass.details.qibla")).toBeNull();
+    expect(screen.queryByText("compass.details.distance")).toBeNull();
+  });
+
+  it("omits the sensor rows without a usable compass, and the location without a fix", async () => {
+    await renderSheet({ sensor: null, locationText: null });
+    for (const label of [...SENSOR_LABELS, "compass.details.location"]) {
+      expect(screen.queryByText(label)).toBeNull();
+    }
+    expect(screen.getByText("compass.disclaimer")).toBeOnTheScreen();
+  });
+
+  // The body draws on the sky in a pane as well as on the sheet: muted text keeps AA on both.
+  it("draws its secondary text in the sky-safe muted ink", async () => {
+    await renderSheet();
+    for (const text of [...SENSOR_LABELS, "compass.details.location", "compass.disclaimer"]) {
+      expect(screen.getByText(text)).toHaveProp("color", "$mutedSky");
+    }
   });
 
   it("triggers a location refresh", async () => {
