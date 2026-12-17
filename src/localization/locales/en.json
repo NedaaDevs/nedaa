@@ -521,6 +521,7 @@
   "alarm.guide.wayOut.quiet_other": "In an emergency the sound can be turned off for {{count}} minutes. The task stays.",
   "alarm.guide.wayOut.sounding": "Only the time the alarm sounds while the task is open counts.",
   "alarm.guide.wayOut.title": "Stopping without the task",
+  "alarm.hub.choose": "Choose an alarm from the list to change how it wakes you.",
   "alarm.hub.deviceReady.body": "Nothing to do now. Alarm times change on their own when prayer times change.",
   "alarm.hub.deviceReady.title": "Your device is ready for alarms",
   "alarm.hub.hero.follows": "It follows the Fajr time.",

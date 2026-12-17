@@ -1,11 +1,18 @@
 // First: expo-router's testing library re-mocks Reanimated as it loads, and the
 // screen must bind to the mock below, not to its empty one.
 import AlarmSettings from "@/app/settings/alarm";
+import AlarmTypeSettingsScreen from "@/app/settings/alarm/[type]";
+import { rootScreenLayout } from "@/components/navigation/screen-edge";
 import { Platform, Text } from "react-native";
-import { usePathname } from "expo-router";
-import { act, userEvent } from "@testing-library/react-native";
+import { Stack, usePathname } from "expo-router";
+import { act, render, userEvent } from "@testing-library/react-native";
 import { renderRouter, screen, within } from "expo-router/testing-library";
+import { AlarmClock } from "lucide-react-native";
 
+import { ALARMS_FIRST } from "@/components/navigation/pane-families/alarms";
+import { AlarmHubRow } from "@/components/alarm/hub/AlarmHubRow";
+import { LIST_ROW_PART } from "@/components/ui/list-row";
+import { PANE_PART } from "@/components/ui/pane-pair";
 import {
   ALARM_PERMISSION,
   ALARM_PERMISSION_TITLE_KEY,
@@ -17,11 +24,13 @@ import { ALARM_HUB_PART } from "@/constants/AlarmHub";
 import { FEEDBACK_AREA } from "@/constants/Feedback";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { E2E_ID } from "@/constants/E2E";
+import { PANES } from "@/constants/Panes";
 import { WAKE_TASK_ID } from "@/constants/WakeTask";
 import { WAKE_TASK_NAME_KEY } from "@/constants/WakeTaskShell";
 import { AppLocale, PlatformType } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { useAlarmStore } from "@/stores/alarm";
+import { useAlarmGuideStore } from "@/stores/alarmGuide";
 import { useAlarmSettingsStore } from "@/stores/alarmSettings";
 import { useAlarmStreakStore } from "@/stores/alarmStreak";
 import { useAppStore } from "@/stores/app";
@@ -32,9 +41,11 @@ import { armFajr, fajrRecord } from "@/test-helpers/armedAlarm";
 import { holdHydration } from "@/test-helpers/hydration";
 import { normalizeRoutePath } from "@/test-helpers/routeTree";
 import { ThemeProvider } from "@/test-helpers/theme";
+import { PHONE, setWindow } from "@/test-helpers/window";
 import { Report } from "@/types/feedback";
 import { readAlarmPermissions, type AlarmPermission } from "@/utils/alarmPermissions";
 import { deviceTimeZone } from "@/utils/date";
+import { paneLayout } from "@/utils/paneLayout";
 import { spokenClockTime } from "@/utils/spokenClockTime";
 import { wakeTaskFor } from "@/utils/wakeTasks";
 
@@ -432,6 +443,30 @@ describe("Alarm settings list", () => {
     );
   });
 
+  // A row left without `selected` draws and reads as it always has.
+  it("draws a row with no selected prop as an unselected row", async () => {
+    const title = t("alarm.settings.fajrAlarm");
+    await render(
+      <ThemeProvider>
+        <AlarmHubRow
+          type={ALARM_TYPE.FAJR}
+          icon={AlarmClock}
+          title={title}
+          summary="summary"
+          on={false}
+          onPress={jest.fn()}
+        />
+      </ThemeProvider>
+    );
+
+    const row = screen.getByRole("button");
+    expect(row.props.accessibilityState).toEqual({ disabled: false });
+    expect(row.props.accessibilityHint).toBe(t("a11y.opens", { name: title }));
+    expect(row).toHaveStyle({ backgroundColor: "transparent" });
+    expect(screen.queryByTestId(LIST_ROW_PART.SELECTED)).toBeNull();
+    expect(screen.getByTestId(ALARM_HUB_PART.ROW_STATE)).toHaveTextContent(t("common.off"));
+  });
+
   // A one-day streak is not drawn, so the hero's name ends at the ring time.
   it("leaves out a streak the hero does not draw", async () => {
     useAlarmSettingsStore.getState().setEnabled(ALARM_TYPE.FAJR, true);
@@ -603,5 +638,125 @@ describe("Alarm settings custom sounds", () => {
     await screen.findByRole("button", { name: i18n.t("alarm.settings.reportProblem") });
 
     expect(customSounds()).toBeNull();
+  });
+});
+
+describe("Alarm settings on a wide window", () => {
+  const WIDE = { width: 1210, height: 834 };
+  const windows = [
+    { width: 375, height: 812 },
+    { width: 674, height: 841 },
+    { width: 841, height: 674 },
+    { width: 951, height: 669 },
+    WIDE,
+  ].flatMap((window) =>
+    [false, true].map((isRTL) => ({
+      ...window,
+      isRTL,
+      two:
+        paneLayout({ width: window.width, insets: { left: 0, right: 0 }, textScale: 1 }).panes ===
+        PANES.TWO,
+    }))
+  );
+
+  /** The hub in the app's root stack, as a deep link opens it. */
+  const renderInRoot = (isRTL = false) =>
+    renderRouter(
+      {
+        _layout: () => (
+          <Stack screenOptions={{ headerShown: false }} screenLayout={rootScreenLayout} />
+        ),
+        [BACK_DESTINATION.SETTINGS_ALARM.route]: () => <AlarmSettings />,
+        [BACK_DESTINATION.SETTINGS_LOCATION.route]: () => <Pathname />,
+        [ALARM_SETTINGS_ROUTE]: () => <AlarmTypeSettingsScreen />,
+      },
+      {
+        initialUrl: BACK_DESTINATION.SETTINGS_ALARM.href as string,
+        wrapper: ({ children }) => <ThemeProvider isRTL={isRTL}>{children}</ThemeProvider>,
+      }
+    );
+
+  /** Only the hub shows: one pane across the window and no prompt. */
+  const expectAlone = () => {
+    const panes = [PANE_PART.START, PANE_PART.END].flatMap((id) => screen.queryAllByTestId(id));
+    expect(panes).toHaveLength(1);
+    expect(screen.queryByTestId(ALARMS_FIRST)).toBeNull();
+  };
+
+  afterEach(async () => {
+    await setWindow(PHONE);
+  });
+
+  it.each(windows)(
+    "puts the prompt beside the alarms where two panes fit: $width x $height, RTL $isRTL",
+    async ({ width, height, isRTL, two }) => {
+      await setWindow({ width, height });
+      await renderInRoot(isRTL);
+
+      const fajr = await alarmRow(t("alarm.settings.fajrAlarm"));
+      if (two) {
+        expect(
+          within(screen.getByTestId(PANE_PART.START)).getByRole("button", {
+            name: fajr.props.accessibilityLabel,
+          })
+        ).toBeOnTheScreen();
+        expect(
+          within(screen.getByTestId(PANE_PART.END)).getByTestId(ALARMS_FIRST)
+        ).toHaveTextContent(t("alarm.hub.choose"));
+      } else {
+        expectAlone();
+      }
+    }
+  );
+
+  it("keeps the city page alone on a wide window, then gives way to the alarms", async () => {
+    usePrayerTimesStore.setState({ usingDefaultLocation: true });
+    await setWindow(WIDE);
+    await renderInRoot();
+
+    expect(await screen.findByText(t("alarm.settings.cityNeeded.title"))).toBeOnTheScreen();
+    expectAlone();
+
+    await act(async () => usePrayerTimesStore.setState({ usingDefaultLocation: false }));
+
+    expect(await screen.findByTestId(ALARMS_FIRST)).toBeOnTheScreen();
+  });
+
+  it("keeps a permission page alone on a wide window", async () => {
+    missing(N);
+    await setWindow(WIDE);
+    await renderInRoot();
+
+    expect(await screen.findByText(pageTitle(N))).toBeOnTheScreen();
+    expectAlone();
+  });
+
+  it("keeps the permission read alone on a wide window", async () => {
+    jest.mocked(readAlarmPermissions).mockReturnValue(new Promise(() => {}));
+    await setWindow(WIDE);
+    await renderInRoot();
+
+    expect(screen.getByRole("header", { name: t("alarm.settings.title") })).toBeOnTheScreen();
+    expectAlone();
+  });
+
+  it("opens an alarm in the page pane from its row, the alarms beside it", async () => {
+    useAlarmGuideStore.setState({ hasSeenGuide: true });
+    await setWindow(WIDE);
+    await renderInRoot();
+
+    await userEvent.press(await alarmRow(t("alarm.settings.fridayAlarm")));
+
+    expect(screen).toHavePathname(`${BACK_DESTINATION.SETTINGS_ALARM.href}/${ALARM_TYPE.FRIDAY}`);
+    expect(
+      within(screen.getByTestId(PANE_PART.END)).getByRole("header", {
+        name: t("alarm.settings.fridayAlarm"),
+      })
+    ).toBeOnTheScreen();
+    expect(
+      within(screen.getByTestId(PANE_PART.START)).getByRole("button", {
+        name: (await alarmRow(t("alarm.settings.fajrAlarm"))).props.accessibilityLabel,
+      })
+    ).toBeOnTheScreen();
   });
 });
