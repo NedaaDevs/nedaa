@@ -256,7 +256,12 @@ const EngineReaderBody = ({
   const spread = !continuous && layout.mode === ReaderLayoutMode.SPREAD;
   // Counts jumps, so Continuous lands one to the page in view at its top.
   const [landing, setLanding] = useState(0);
-  const landAtTop = () => setLanding((n) => n + 1);
+  // The ayah that jump lands on, which Continuous rests where a page's first line rests.
+  const [landOn, setLandOn] = useState<(Landing & { ayah: AyahRef }) | null>(null);
+  const landAtTop = () => {
+    setLanding((n) => n + 1);
+    setLandOn(null);
+  };
   // The way back after a slider or similar-ayah jump: a while, or a turn with a screen reader.
   const screenReader = useScreenReader();
   const [backTo, setBackTo] = useState<Landing | null>(null);
@@ -467,13 +472,18 @@ const EngineReaderBody = ({
     turnPast(next);
     land({ page: next, ayah: null });
   });
-  // Lands on an ayah at its page's top, marks it and says it.
+  // Marks the ayah landed on and says it.
+  const landedOn = (to: Landing & { ayah: AyahRef }) => {
+    markAyah(to.ayah);
+    land(to);
+  };
+  // Lands on an ayah; Continuous marks and says it once its line shows.
   const landOnAyah = (to: Landing & { ayah: AyahRef }) => {
     if (continuous) pauseScroll();
     landAtTop();
+    setLandOn(to);
     readerTurn(to.page);
-    markAyah(to.ayah);
-    land(to);
+    if (!continuous) landedOn(to);
   };
   // A similar ayah's Go to past the pages in view offers the way back to the
   // ayah it left; steady, so the pages it is handed to do not redraw with the body.
@@ -577,6 +587,8 @@ const EngineReaderBody = ({
         key={`${frame.width}x${frame.height}`}
         {...pageProps}
         landing={landing}
+        landOn={landOn}
+        onLanded={landedOn}
         pace={pace}
         playing={autoScroll.playing}
         held={ayahSheet}

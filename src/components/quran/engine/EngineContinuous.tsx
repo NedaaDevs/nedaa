@@ -8,9 +8,14 @@ import {
   useState,
   type ComponentProps,
 } from "react";
+import type { PageInfo } from "@quran.ws/qvp-react-native";
 import { Platform, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
-import Animated, { useAnimatedReaction } from "react-native-reanimated";
+import Animated, {
+  useAnimatedReaction,
+  useAnimatedStyle,
+  useSharedValue,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
@@ -22,14 +27,16 @@ import { useRecitedWordOn } from "@/components/quran/engine/useEngineRecitationW
 import { Divider } from "@/components/ui/divider";
 import { TouchScrolledContext } from "@/components/quran/engine/TouchScrolledContext";
 import { ENGINE_AUTO_SCROLL_SPEED_PX, TOTAL_PAGES } from "@/constants/Quran";
+import { LANDING_READY_CAP_MS, REST_REACH_MS } from "@/constants/QuranEngine";
 import { PlatformType } from "@/enums/app";
 import type { AutoScrollSpeed } from "@/enums/quran";
 import { PageSide, type ReaderView } from "@/enums/quranReader";
 import { useAutoScroll } from "@/hooks/useAutoScroll";
 import type { Frame } from "@/hooks/useMeasuredFrame";
 import { useScreenReader } from "@/hooks/useScreenReader";
-import { continuousSlots, pageMostInView } from "@/utils/continuousPage";
+import { ayahLandingOffset, continuousSlots, pageMostInView } from "@/utils/continuousPage";
 import { engineFillFor, ordinaryFillSpacing } from "@/utils/enginePageBox";
+import type { AyahRef } from "@/utils/mushafAddress";
 import { mountedPages } from "@/utils/pagerWindow";
 import type { RecitedWord } from "@/utils/recitationFollow";
 
@@ -52,6 +59,9 @@ type SlotShared = {
   onZoomed: (page: number, zoomed: boolean) => void;
   onFooterTurn?: (page: number) => void;
   renderPress: NonNullable<ComponentProps<typeof EnginePage>["renderPress"]>;
+  onLandingShift: (shift: number | null) => void;
+  // A list slot's page has loaded.
+  onSlotLoad: (info: PageInfo) => void;
 };
 
 type SlotProps = {
@@ -60,12 +70,24 @@ type SlotProps = {
   near: boolean;
   active: boolean;
   recitedWord: RecitedWord | null;
+  // The ayah a jump lands on, given only to the page that places it.
+  landingAyah: AyahRef | null;
   shared: SlotShared;
+  // The landing probe's slot, whose load is not a list slot's.
+  probe?: boolean;
 };
 
 // One page's slot in the list, with a divider under every page but the last.
-const ContinuousSlotView = ({ page, near, active, recitedWord, shared }: SlotProps) => {
-  const { onFooterTurn } = shared;
+const ContinuousSlotView = ({
+  page,
+  near,
+  active,
+  recitedWord,
+  landingAyah,
+  shared,
+  probe = false,
+}: SlotProps) => {
+  const { onFooterTurn, onSlotLoad } = shared;
   const turn = (by: number) => {
     const next = Math.min(TOTAL_PAGES, Math.max(1, page + by));
     if (next !== page) onFooterTurn?.(next);
@@ -90,6 +112,9 @@ const ContinuousSlotView = ({ page, near, active, recitedWord, shared }: SlotPro
             onZoomed={shared.onZoomed}
             onTurn={active && onFooterTurn ? turn : undefined}
             renderPress={shared.renderPress}
+            landingAyah={landingAyah}
+            onLandingShift={shared.onLandingShift}
+            onPageLoad={probe ? undefined : onSlotLoad}
           />
         </View>
       ) : null}
@@ -107,10 +132,17 @@ const ContinuousSlotView = ({ page, near, active, recitedWord, shared }: SlotPro
 };
 const ContinuousSlot = memo(ContinuousSlotView);
 
+// An ayah a jump lands on, and the page that prints it.
+type AyahLanding = { page: number; ayah: AyahRef };
+
+export const CONTINUOUS_LANDING_PROBE = "continuous-landing-probe";
+
 type Props = PageLook & {
   page: number;
   /** Changes with each jump, so a jump to the page in view lands at its top. */
   landing?: number;
+  /** The ayah that jump lands on, and its page; null lands at the page's top. */
+  landOn?: AyahLanding | null;
   frame: Frame;
   pageUri: (page: number) => string;
   wordsUri: (page: number) => string;
@@ -126,11 +158,14 @@ type Props = PageLook & {
   onFooterTurn?: (page: number) => void;
   /** The reader's finger or its coast starts or stops moving the list. */
   onMoving?: (moving: boolean) => void;
+  /** A landing shows: its line rests, or its page's top shows in its stead. */
+  onLanded?: (at: AyahLanding) => void;
 };
 
 const EngineContinuous = ({
   page,
   landing = 0,
+  landOn = null,
   frame,
   pageUri,
   wordsUri,
@@ -143,6 +178,7 @@ const EngineContinuous = ({
   onAyahJump,
   onFooterTurn,
   onMoving,
+  onLanded,
   colors,
   dress,
   version,
@@ -200,6 +236,56 @@ const EngineContinuous = ({
     onPageChange: (next: number) => void;
     onMoving?: (moving: boolean) => void;
   }>({ page, landing, inView: page, pending: null, onPageChange, onMoving });
+  // The offset a landing rests at while it names the ayah's page; -1 for none.
+  const restAt = useSharedValue(-1);
+  const restReached = useSharedValue(false);
+  const restTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // Set when the list leaves: a report that arrives after, as on a remount
+  // mid-touch, is dropped, so it cannot write over a newer place.
+  const gone = useRef(false);
+  // The list leaves a landing's rest: the page then most in view is named.
+  const [leaveRest] = useState(() => () => {
+    if (gone.current) return;
+    const current = position.current;
+    current.pending = null;
+    if (current.inView === current.page) return;
+    current.page = current.inView;
+    current.onPageChange(current.inView);
+  });
+
+  // The ayah the latest jump waits to place, and the page the list holds
+  // meanwhile (`from`), until the ayah's page reports ready or failed.
+  const [placeFor, setPlaceFor] = useState(landing);
+  const [place, setPlace] = useState<(AyahLanding & { from: number }) | null>(null);
+  const [shown, setShown] = useState(page);
+  if (placeFor !== landing) {
+    setPlaceFor(landing);
+    setPlace(landOn && { ...landOn, from: place ? place.from : shown });
+  } else if (!place && shown !== page) setShown(page);
+  const viewHeight = frame.height;
+  // The place and the zoomed pages, read by a report that keeps one identity.
+  const landingNow = useRef({ place, zoomed, onLanded });
+  useLayoutEffect(() => {
+    landingNow.current = { place, zoomed, onLanded };
+  }, [place, zoomed, onLanded]);
+  // Ends the wait and, unless the reader moved elsewhere, hands the landing on; once.
+  const [settle] = useState(() => (handOn = true) => {
+    const now = landingNow.current;
+    if (!now.place) return;
+    landingNow.current = { ...now, place: null };
+    setPlace(null);
+    if (handOn) now.onLanded?.({ page: now.place.page, ayah: now.place.ayah });
+  });
+  // The probe's page after the move: drawn over the ayah's slot until that
+  // slot's own page loads, so the landed page never shows blank.
+  const [cover, setCover] = useState<(AyahLanding & { landing: number }) | null>(null);
+  // The cover's slot top in list offsets, -1 while the probe measures. Set on
+  // the UI thread with the move, so the cover shows in the frame the list moves.
+  const coverTop = useSharedValue(-1);
+  const onSlotLoad = useCallback(
+    ({ page: loaded }: PageInfo) => setCover((now) => (now?.page === loaded ? null : now)),
+    []
+  );
   useLayoutEffect(() => {
     position.current.onPageChange = onPageChange;
     position.current.onMoving = onMoving;
@@ -207,24 +293,85 @@ const EngineContinuous = ({
   useLayoutEffect(() => {
     const current = position.current;
     if (current.page === page && current.landing === landing) return;
+    // A page change without a new landing leaves the landing's page.
+    if (current.landing === landing && page !== landingNow.current.place?.page) settle(false);
+    restAt.set(-1);
+    clearTimeout(restTimer.current);
     current.page = page;
     current.landing = landing;
-    // A jump within the page in view reports no change, so it waits for none.
-    current.pending = current.inView === page ? null : page;
     // A jump ends the reader's movement, so the next drag is reported again.
     if (manual) stopPan();
     if (interacting.get()) interacting.set(false);
+    // A landing on an ayah holds the list until its page is ready.
+    if (landingNow.current.place) {
+      current.pending = null;
+      return;
+    }
+    // A jump within the page in view reports no change, so it waits for none.
+    current.pending = current.inView === page ? null : page;
     jumpTo((page - 1) * length);
-  }, [page, landing, length, jumpTo, manual, stopPan, interacting]);
+  }, [page, landing, length, jumpTo, manual, stopPan, interacting, restAt, settle]);
 
-  // Set when the list leaves: a report that arrives after, as on a remount
-  // mid-touch, is dropped, so it cannot write over a newer place.
-  const gone = useRef(false);
+  // Moves the list once: the ayah's line rests where a page's first line rests, its page named
+  // meanwhile; no shift, a failed load or a zoomed page (measured zoomed) takes the page's top.
+  const onLandingShift = useCallback(
+    (shift: number | null) => {
+      const { place: at, zoomed: held } = landingNow.current;
+      if (!at || gone.current) return;
+      // The probe placed it: it stays on screen over the slot the list mounts anew.
+      if (!mountedPages(at.from).includes(at.page)) {
+        coverTop.set((at.page - 1) * length);
+        setCover({ page: at.page, ayah: at.ayah, landing: position.current.landing });
+      }
+      const onLine = shift !== null && shift > 0 && !held.includes(at.page);
+      const offset = onLine
+        ? ayahLandingOffset(at.page, length, endOffset, shift)
+        : (at.page - 1) * length;
+      const inView = pageMostInView(offset, length, layoutH.get() || viewHeight);
+      const current = position.current;
+      // A move that stays on the page in view reports no change, so it waits for none.
+      current.pending = current.inView === at.page && inView === at.page ? null : at.page;
+      if (inView !== at.page) {
+        restReached.set(false);
+        restAt.set(offset);
+        // A list that never reaches the rest, as one held short of it, ends it.
+        clearTimeout(restTimer.current);
+        restTimer.current = setTimeout(() => {
+          if (restReached.get() || restAt.get() !== offset) return;
+          restAt.set(-1);
+          leaveRest();
+        }, REST_REACH_MS);
+      }
+      jumpTo(offset);
+      settle();
+    },
+    [
+      length,
+      endOffset,
+      layoutH,
+      viewHeight,
+      jumpTo,
+      restAt,
+      restReached,
+      leaveRest,
+      settle,
+      coverTop,
+    ]
+  );
+  // A page that never reports ready or failed lands at its top.
+  useEffect(() => {
+    if (!place) return;
+    const timer = setTimeout(() => onLandingShift(null), LANDING_READY_CAP_MS);
+    return () => clearTimeout(timer);
+  }, [place, onLandingShift]);
+
   // A programmatic jump owns the place until its destination is most in view.
   const [reportInView] = useState(() => (next: number) => {
     if (gone.current) return;
     const current = position.current;
     current.inView = next;
+    // Another page named before the ayah's page answers drops the landing.
+    if (landingNow.current.place && next !== landingNow.current.place.page) settle(false);
     if (current.pending !== null) {
       if (next === current.pending) current.pending = null;
       return;
@@ -249,11 +396,11 @@ const EngineContinuous = ({
   useEffect(
     () => () => {
       gone.current = true;
+      clearTimeout(restTimer.current);
       if (moving.current) position.current.onMoving?.(false);
     },
     []
   );
-  const viewHeight = frame.height;
   useAnimatedReaction(
     () => pageMostInView(liveOffset.get(), length, layoutH.get() || viewHeight),
     (next, before) => {
@@ -261,8 +408,51 @@ const EngineContinuous = ({
     }
   );
 
-  // Every slot has a fixed extent; only the nearby slots own native pages.
-  const nearby = mountedPages(page);
+  // 0 with no rest, 1 at it, 2 away, 3 dragged; a drag, or a move away after
+  // the arrival by glide or a screen reader's scroll, ends the rest.
+  useAnimatedReaction(
+    () => {
+      const at = restAt.get();
+      if (at < 0) return 0;
+      if (interacting.get()) return 3;
+      return Math.abs(liveOffset.get() - at) < 1 ? 1 : 2;
+    },
+    (next) => {
+      if (next === 1) restReached.set(true);
+      if (next < 2 || (next === 2 && !restReached.get())) return;
+      restAt.set(-1);
+      restReached.set(false);
+      scheduleOnRN(leaveRest);
+    }
+  );
+
+  // Every slot has a fixed extent; only the nearby slots own native pages. A
+  // landing keeps the page it left mounted; a page outside them is placed by a probe.
+  const holding = place ? place.from : page;
+  const nearby = mountedPages(holding);
+  const probe = place && !nearby.includes(place.page) ? place : null;
+  // A newer landing, or a list that unmounts the cover's slot, ends the cover.
+  const covering =
+    cover && !place && cover.landing === landing && mountedPages(page).includes(cover.page)
+      ? cover
+      : null;
+  if (cover && !covering) setCover(null);
+  useLayoutEffect(() => {
+    if (!covering) coverTop.set(-1);
+  }, [covering, coverTop]);
+  // A slot whose page never loads, as one that failed, ends the cover.
+  useEffect(() => {
+    if (!covering) return;
+    const timer = setTimeout(() => setCover(null), LANDING_READY_CAP_MS);
+    return () => clearTimeout(timer);
+  }, [covering]);
+  // One instance measures, then covers: the same slot at the same place in the tree.
+  const measured = probe ?? covering;
+  const coverStyle = useAnimatedStyle(() => {
+    const top = coverTop.get();
+    if (top < 0) return { opacity: 0, transform: [{ translateY: 0 }] };
+    return { opacity: 1, transform: [{ translateY: top - liveOffset.get() }] };
+  });
   const wordOn = useRecitedWordOn();
   const renderPress = useCallback<SlotShared["renderPress"]>(
     (press, theme, close) => showPressSheet(press, theme, close, { onGoTo: onAyahJump, view }),
@@ -279,6 +469,8 @@ const EngineContinuous = ({
       onZoomed,
       onFooterTurn,
       renderPress,
+      onLandingShift,
+      onSlotLoad,
     }),
     [
       colors,
@@ -296,6 +488,8 @@ const EngineContinuous = ({
       onZoomed,
       onFooterTurn,
       renderPress,
+      onLandingShift,
+      onSlotLoad,
     ]
   );
   const list = (
@@ -314,14 +508,19 @@ const EngineContinuous = ({
       onScroll={scrollHandler}
       onTouchStart={() => {
         position.current.pending = null;
+        // A touch while a landing waits keeps the reader on the page in view.
+        if (!landingNow.current.place) return;
+        settle(false);
+        leaveRest();
       }}
       getItemLayout={(_, index) => ({ index, length, offset: index * length })}
       renderItem={({ item }) => (
         <ContinuousSlot
           page={item}
           near={nearby.includes(item)}
-          active={item === page}
+          active={item === holding}
           recitedWord={wordOn(item)}
+          landingAyah={place?.page === item && !probe ? place.ayah : null}
           shared={shared}
         />
       )}
@@ -331,6 +530,26 @@ const EngineContinuous = ({
     <GestureDetector gesture={gesture}>
       <View style={{ flex: 1 }}>
         <TouchScrolledContext value={touchScrolled}>{list}</TouchScrolledContext>
+        {/* Over the list and untouchable: unseen while it loads and measures the
+            ayah's page, then shown over that page's slot until the slot loads. */}
+        {measured ? (
+          <Animated.View
+            testID={CONTINUOUS_LANDING_PROBE}
+            pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={[{ position: "absolute", top: 0, left: 0, right: 0 }, coverStyle]}>
+            <ContinuousSlot
+              page={measured.page}
+              near
+              active={false}
+              recitedWord={null}
+              landingAyah={measured.ayah}
+              shared={shared}
+              probe
+            />
+          </Animated.View>
+        ) : null}
       </View>
     </GestureDetector>
   );

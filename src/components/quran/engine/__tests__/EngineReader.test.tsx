@@ -2243,7 +2243,7 @@ describe("EngineReader", () => {
     // The bands the engine page draws, by the page it prints.
     const bandsOn = (page: number): { target: string; style: { ms?: number } }[] =>
       screen
-        .getAllByTestId("qvp-page-view")
+        .queryAllByTestId("qvp-page-view")
         .find((v) => v.props.pageUri.endsWith(`${String(page).padStart(3, "0")}.qvp`))?.props
         .highlights ?? [];
     const marked = (page: number, at: { surah: number; ayah: number }) =>
@@ -2372,17 +2372,56 @@ describe("EngineReader", () => {
       expect(mark()?.style.ms).toBe(0);
     });
 
-    it("lands at the ayah's page top in Continuous and offers the way back", async () => {
+    it("lands on the ayah's line in Continuous, and the way back on the line it left", async () => {
       useQuranStore.setState({ scrollDirection: ScrollDirection.VERTICAL });
       await openChrome();
       mockJumpTo.mockClear();
+      // Every page's rows: another ayah on its first line and 2:40 on its
+      // fifth; lines are 52 pt apart.
+      qvpApi.ayahs.mockResolvedValue([
+        { surah: 9, ayah: 9, firstWord: 0, nWords: 2 },
+        { ...FROM, firstWord: 40, nWords: 2 },
+      ]);
+      qvpApi.wordBoundsView.mockImplementation(async (word = 0) => ({
+        x0: 10,
+        y0: 40 + Math.floor(word / 10) * 52,
+        x1: 60,
+        y1: 80 + Math.floor(word / 10) * 52,
+      }));
       await jumpToSimilar();
       const stored = storedPageFor(getEnginePageIndex(), toPage(), MushafVersion.V4);
       expect(onPageChange).toHaveBeenLastCalledWith(stored, toPage(), PAGE_ARRIVAL.TURN);
       await screen.rerender(chromeReaderAt(stored, MushafVersion.V4));
+      // Page 52 here holds no row for the ayah, so the jump rests at its top.
       const slot = mockAutoScroll.mock.calls[0][0].initialOffset / 6;
-      expect(mockJumpTo).toHaveBeenLastCalledWith((toPage() - 1) * slot);
+      await waitFor(() => expect(mockJumpTo).toHaveBeenLastCalledWith((toPage() - 1) * slot));
       expect(screen.getByRole("button", back())).toBeOnTheScreen();
+
+      // The page answers only when let: until then the landing is neither marked nor said.
+      const waiting: (() => void)[] = [];
+      const lines = qvpApi.wordBoundsView.getMockImplementation()!;
+      qvpApi.wordBoundsView.mockImplementation(
+        (word) => new Promise((done) => waiting.push(() => done(lines(word))))
+      );
+      const say = jest.mocked(AccessibilityInfo.announceForAccessibilityWithOptions);
+      say.mockClear();
+      // Fake time, so the page's slowness is not taken for one that never answers.
+      jest.useFakeTimers({ doNotFake: ["Date"] });
+      try {
+        const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+        await user.press(screen.getByRole("button", back()));
+        await screen.rerender(chromeReaderAt(7, MushafVersion.V4));
+        expect(marked(7, FROM)).toBe(false);
+        expect(say.mock.calls.map(([line]) => line)).not.toContain(ayahSaid(FROM));
+
+        qvpApi.wordBoundsView.mockImplementation(lines);
+        await act(async () => waiting.forEach((answer) => answer()));
+        await waitFor(() => expect(mockJumpTo).toHaveBeenLastCalledWith(6 * slot + 4 * 52));
+        expect(marked(7, FROM)).toBe(true);
+      } finally {
+        jest.useRealTimers();
+      }
+      expect(say.mock.calls.map(([line]) => line)).toContain(ayahSaid(FROM));
     });
 
     it("keeps the way back with a screen reader until the next turn", async () => {

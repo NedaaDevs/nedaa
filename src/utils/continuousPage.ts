@@ -1,10 +1,12 @@
 import { TOTAL_PAGES } from "@/constants/Quran";
+import { unionFrame, type PageHeader, type ViewBox } from "@/utils/ayahElements";
 import {
   ENGINE_PAGE_ASPECT,
   ENGINE_PAGE_FOOTER,
   ENGINE_PAGE_HEADER,
   type EnginePageBox,
 } from "@/utils/enginePageBox";
+import type { AyahRef } from "@/utils/mushafAddress";
 
 /**
  * The page covering the most of a continuous list's view, from the list's
@@ -52,3 +54,36 @@ export const continuousSlots = (
   const length = h + bands;
   return { box: { w, h }, length, room, endOffset: TOTAL_PAGES * length - room };
 };
+
+// How far an ayah's first line sits below its page's first line, in view
+// points; a surah's first ayah takes its name's line. Null before layout.
+export const landingShift = ({
+  ayah,
+  ayahLine,
+  firstLine,
+  headers,
+}: {
+  ayah: AyahRef;
+  // The ayah's words on its first line on this page.
+  ayahLine: readonly (ViewBox | null)[];
+  // The words of the page's first line.
+  firstLine: readonly (ViewBox | null)[];
+  headers: readonly PageHeader[];
+}): number | null => {
+  const name = ayah.ayah === 1 ? headers.find((h) => h.surah === ayah.surah) : undefined;
+  const target = name ? name.box.y0 : unionFrame(ayahLine)?.y;
+  const tops = headers.map((h) => h.box.y0);
+  const first = unionFrame(firstLine);
+  if (first) tops.push(first.y);
+  if (target === undefined || !tops.length) return null;
+  return Math.max(0, target - Math.min(...tops));
+};
+
+// The list offset that rests an ayah `shift` points below its page's top, up
+// to the list's end.
+export const ayahLandingOffset = (
+  page: number,
+  slot: number,
+  endOffset: number,
+  shift: number
+): number => Math.min(endOffset, (page - 1) * slot + shift);
