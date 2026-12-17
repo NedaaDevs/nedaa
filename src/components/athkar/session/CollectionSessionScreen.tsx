@@ -37,6 +37,7 @@ const CollectionReader = ({ source, port, title, onBack, onEdit }: ReaderProps) 
   const { t } = useTranslation();
   const router = useRouter();
   const session = useAthkarSession(port);
+  const id = source.kind === SESSION_SOURCE.HISN ? source.categoryId : source.groupId;
   return (
     <Box flex={1}>
       <ScreenHeader
@@ -55,6 +56,8 @@ const CollectionReader = ({ source, port, title, onBack, onEdit }: ReaderProps) 
       <Box flex={1}>
         <SessionReader
           session={session}
+          sessionId={`${source.kind}:${id}`}
+          progressDay={port.day ?? null}
           title={title}
           doneMessage={t("athkar.session.collectionDone")}
           load={port.load}

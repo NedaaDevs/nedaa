@@ -136,6 +136,7 @@ export type SessionListProps = {
   onJump?: (index: number) => void;
   /** The current row's place within the list. */
   onCurrentLayout?: (event: LayoutChangeEvent) => void;
+  onRowLayout?: (index: number, y: number) => void;
 };
 
 /** The session's name over its list, in the sheet and in the pane. */
@@ -152,6 +153,7 @@ export const SessionList = ({
   index,
   onJump,
   onCurrentLayout,
+  onRowLayout,
 }: SessionListProps) => (
   <VStack>
     {items.map((item, i) => (
@@ -162,7 +164,13 @@ export const SessionList = ({
         place={i + 1}
         current={i === index}
         onPress={onJump && (() => onJump(i))}
-        onLayout={i === index ? onCurrentLayout : undefined}
+        onLayout={
+          onRowLayout
+            ? ({ nativeEvent }) => onRowLayout(i, nativeEvent.layout.y)
+            : i === index
+              ? onCurrentLayout
+              : undefined
+        }
       />
     ))}
   </VStack>

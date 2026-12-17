@@ -128,8 +128,11 @@ export const AudioPlayer = ({
   const opener = useRef<HostInstance>(null);
   const quran = view?.source === AUDIO_SOURCE.QURAN;
   const shown = view !== null && (inTray ? quran : !(hideQuran && quran));
-  // A player that goes away closes its sheet, so the next one starts closed.
-  if (!shown && open) setOpen(false);
+  // A playback session owns its open sheet and page.
+  if (!shown) {
+    if (open) setOpen(false);
+    if (at.page !== null || at.hosted !== null) at.toPlayer();
+  }
   // Opens only while the player shows; with no audio there is nothing to open.
   useImperativeHandle(
     ref,

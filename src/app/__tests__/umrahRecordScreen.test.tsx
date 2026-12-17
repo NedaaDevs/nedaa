@@ -133,6 +133,33 @@ describe("an Umrah's record", () => {
     expect(screen.queryByTestId(UMRAH_RECORD_PART.CORRECT)).toBeNull();
   });
 
+  it("returns focus to the new record's opener after cancelling its correction", async () => {
+    const first = record({ seen: true });
+    const second = record({ id: "umrah-2", seen: true });
+    useUmrahGuideStore.setState({ history: [first, second] });
+    await renderAt(first.id);
+    await user().press(screen.getByTestId(UMRAH_RECORD_PART.CORRECT));
+    await user().press(
+      screen.getAllByTestId(STEPPER_PART.DECREMENT, { includeHiddenElements: true })[0]
+    );
+    await user().press(screen.getByTestId(CORRECTION_SHEET_PART.SAVE));
+    expect(screen.getByTestId(UMRAH_CORRECTION_LINE)).toBeOnTheScreen();
+
+    await act(() => router.setParams({ id: second.id }));
+    await user().press(screen.getByTestId(UMRAH_RECORD_PART.CORRECT));
+    const focus = jest.mocked(AccessibilityInfo.sendAccessibilityEvent);
+    focus.mockClear();
+    await user().press(screen.getByTestId(CORRECTION_SHEET_PART.CANCEL));
+    await act(() => jest.runOnlyPendingTimers());
+
+    expect(focus).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        props: expect.objectContaining({ testID: UMRAH_RECORD_PART.CORRECT }),
+      }),
+      "focus"
+    );
+  });
+
   it("says a corrected record was corrected, with no second correction", async () => {
     await renderRecord(record({ seen: true, originalVisits: VISITS, correctedAt: at("23:30") }));
     expect(screen.getByTestId(UMRAH_CORRECTION_LINE)).toBeTruthy();

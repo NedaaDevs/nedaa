@@ -24,7 +24,8 @@ export const AthkarSessionScreen = ({ trying }: AthkarSessionScreenProps) => {
   const { t } = useTranslation();
   const router = useRouter();
   useSessionOpening();
-  const session = useAthkarSession(useDailyPort());
+  const port = useDailyPort();
+  const session = useAthkarSession(port);
   const day = useAthkarDayLoad();
   const audio = useStartAthkarAudio();
   const type = useAthkarStore((s) => s.currentType);
@@ -38,6 +39,8 @@ export const AthkarSessionScreen = ({ trying }: AthkarSessionScreenProps) => {
     <>
       <SessionReader
         session={session}
+        sessionId={type}
+        progressDay={port.day ?? null}
         title={period}
         doneMessage={t("athkar.session.done", { type: period })}
         doneNext={doneNext}

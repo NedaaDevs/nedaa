@@ -3,6 +3,8 @@ import { createContext, use, useEffect, useRef, useSyncExternalStore, type React
 import { useWindowDimensions, View, type ViewProps } from "react-native";
 import type { ReservedRegion, ReservedRegionFrame } from "react-native-reserved-regions";
 
+import { REGION_KIND } from "@/constants/Fold";
+
 // Stands in for react-native-reserved-regions, through jest.mock and
 // jest.requireActual("@/test-helpers/reservedRegionsMock").
 
@@ -10,6 +12,7 @@ type Size = { width: number; height: number };
 
 type RegionsMock = {
   regions: readonly ReservedRegion[];
+  ready: boolean;
   listeners: Set<() => void>;
   /** The provider's box: the window's unless set; null is not laid out yet. */
   box: Size | null | undefined;
@@ -20,16 +23,11 @@ type RegionsMock = {
 /** What the package reports, and how its provider view lays out. */
 export const regionsMock: RegionsMock = {
   regions: [],
+  ready: true,
   listeners: new Set(),
   box: undefined,
   view: true,
 };
-
-/** The package's words for a region. */
-export const REGION_KIND = {
-  DIVISION: "division",
-  OCCLUSION: "occlusion",
-} as const satisfies Record<string, ReservedRegion["kind"]>;
 
 /** A fold, as the package reports one. */
 export const division = (frame: ReservedRegionFrame): ReservedRegion => ({
@@ -51,12 +49,14 @@ export const CAMERA = occlusion({ x: 180, y: 0, width: 30, height: 30 });
 export const reportRegions = (regions: readonly ReservedRegion[]) =>
   act(() => {
     regionsMock.regions = regions;
+    regionsMock.ready = true;
     regionsMock.listeners.forEach((listener) => listener());
   });
 
 /** A device that reports nothing, its provider view the window's size. */
 export const resetRegions = () => {
   regionsMock.regions = [];
+  regionsMock.ready = true;
   regionsMock.box = undefined;
   regionsMock.view = true;
 };
@@ -85,13 +85,13 @@ export const ReservedRegionsProvider = ({ children, onLayout, ...props }: Provid
   );
 };
 
-export const useReservedRegions = (): readonly ReservedRegion[] => {
+const useRegionsSnapshot = <T,>(snapshot: () => T): T => {
   if (!use(Provided)) throw new Error("outside the provider");
-  return useSyncExternalStore(
-    (listener) => {
-      regionsMock.listeners.add(listener);
-      return () => regionsMock.listeners.delete(listener);
-    },
-    () => regionsMock.regions
-  );
+  return useSyncExternalStore((listener) => {
+    regionsMock.listeners.add(listener);
+    return () => regionsMock.listeners.delete(listener);
+  }, snapshot);
 };
+
+export const useReservedRegions = () => useRegionsSnapshot(() => regionsMock.regions);
+export const useReservedRegionsReady = () => useRegionsSnapshot(() => regionsMock.ready);

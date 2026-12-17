@@ -1,4 +1,5 @@
-import { act, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { ScrollView } from "react-native";
 import { FadeIn } from "react-native-reanimated";
 
 const mockPush = jest.fn();
@@ -67,7 +68,11 @@ jest.mock("@/components/athkar/AudioOnboarding", () => {
 /* eslint-disable import/first -- imports must follow jest.mock hoisting */
 import { AthkarSessionScreen } from "@/components/athkar/session/AthkarSessionScreen";
 import { SESSION_DONE_ID, SESSION_DONE_PART } from "@/components/athkar/session/SessionDone";
-import { SESSION_LIST_PART } from "@/components/athkar/session/SessionList";
+import {
+  SESSION_LIST_LEAD_ROWS,
+  SESSION_LIST_PART,
+  SESSION_LIST_ROW_MIN_HEIGHT,
+} from "@/components/athkar/session/SessionList";
 import { SESSION_READER_PART } from "@/components/athkar/session/SessionReader";
 import { SKY_PART, SkyBackground } from "@/components/ui/sky-background";
 import { ATHKAR_TYPE } from "@/constants/Athkar";
@@ -82,7 +87,7 @@ import { useAthkarStore } from "@/stores/athkar";
 import { useAthkarAudioStore } from "@/stores/athkar-audio";
 import { TEST_LOOK_ID, TEST_LOOK_PART } from "@/test-helpers/athkarLooks";
 import { renderWithTheme } from "@/test-helpers/theme";
-import { WINDOW_ROWS, cappedSpan } from "@/test-helpers/window";
+import { PHONE, WINDOW_ROWS, WINDOWS, cappedSpan, setWindow } from "@/test-helpers/window";
 import { YOGA_ERRATA, layOutHost } from "@/test-helpers/yogaPlacement";
 import type { Athkar } from "@/types/athkar";
 import { PLAYER_STATE } from "@/types/athkar-audio";
@@ -294,6 +299,46 @@ describe("AthkarSessionScreen", () => {
       );
     }
   );
+
+  it("tracks the current row until a manual scroll and resets the offset for a new day", async () => {
+    const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo").mockImplementation(() => {});
+    const listMoves = () =>
+      scrollTo.mock.calls.filter(
+        (_, i) => scrollTo.mock.contexts[i].props.testID === SESSION_READER_PART.LIST
+      );
+    const lead = SESSION_LIST_LEAD_ROWS * SESSION_LIST_ROW_MIN_HEIGHT;
+    const rowLayout = async (index: number, y: number) =>
+      act(() =>
+        fireEvent(screen.getAllByTestId(SESSION_LIST_PART.ROW)[index], "layout", {
+          nativeEvent: { layout: { x: 0, y, width: 300, height: SESSION_LIST_ROW_MIN_HEIGHT } },
+        })
+      );
+    try {
+      await setWindow(WINDOWS.ipad11);
+      await renderWithTheme(<AthkarSessionScreen />);
+      await rowLayout(0, 0);
+      await rowLayout(1, lead + 40);
+      await act(() => useAthkarStore.setState({ currentAthkarIndex: 1 }));
+      expect(listMoves().at(-1)).toEqual([{ y: 40, animated: false }]);
+
+      const pane = screen.getByTestId(SESSION_READER_PART.LIST);
+      await act(() =>
+        fireEvent(pane, "scrollEndDrag", { nativeEvent: { contentOffset: { y: 70 } } })
+      );
+      scrollTo.mockClear();
+      await act(() => useAthkarStore.setState({ currentAthkarIndex: 0 }));
+      await rowLayout(0, 0);
+      expect(listMoves()).toHaveLength(0);
+
+      const tomorrow = timestampToDateInt(Date.now() / 1000 + 86_400, "Asia/Riyadh");
+      await act(() => useAthkarStore.setState({ progressDay: tomorrow }));
+      await rowLayout(0, 0);
+      expect(listMoves().at(-1)).toEqual([{ y: 0, animated: false }]);
+    } finally {
+      scrollTo.mockRestore();
+      await setWindow(PHONE);
+    }
+  });
 
   it("opens the list from the place, and a row opens its dhikr", async () => {
     await renderWithTheme(<AthkarSessionScreen />);

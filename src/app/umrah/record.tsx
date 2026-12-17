@@ -56,6 +56,7 @@ const UmrahRecordScreen = () => {
     setSheetRoute(id);
     setCorrectingSince(null);
     setSheetRecord(null);
+    setJustCorrected(false);
   }
   const opener = useRef<HostInstance | null>(null);
   // A saved correction hands focus to its line, which reads the change.

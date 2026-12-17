@@ -15,6 +15,10 @@ import {
   TIMER_ITEM,
   TIMER_PART,
 } from "@/constants/AudioPlayer";
+import { ListeningPlayerLayout } from "@/components/quran/listen/ListeningPlayerLayout";
+import { SkyOccluderContext } from "@/components/ui/sky-background/occluder";
+import { QURAN_PLAYBACK_RATES } from "@/constants/QuranListen";
+import { AUDIO_NORMAL_RATE } from "@/constants/AudioEngine";
 import { TAB_BAR_SIDE_GAP } from "@/constants/TabBar";
 import { ScreenContent } from "@/components/ui/screen-content";
 import { TAB_BAR_ITEM_PART, TabBar, TabBarDock, TabBarItem } from "@/components/ui/tab-bar-item";
@@ -24,7 +28,7 @@ import i18n from "@/localization/i18n";
 import { Text } from "@/components/ui/text";
 import { HOST_SECTION_TEST_ID, liveView } from "@/test-helpers/audioPlayerView";
 import { renderWithTheme } from "@/test-helpers/theme";
-import { PHONE, setWindow, WINDOW_ROWS } from "@/test-helpers/window";
+import { PHONE, setWindow, WINDOWS, WINDOW_ROWS } from "@/test-helpers/window";
 import { layOutHost, YOGA_ERRATA } from "@/test-helpers/yogaPlacement";
 import { type AudioLiveState, type AudioPlayerView, type AudioSource } from "@/types/audioPlayer";
 
@@ -199,6 +203,46 @@ describe("AudioPlayer", () => {
     mockView.current = playing(AUDIO_SOURCE.ATHKAR);
     await rerender(<AudioPlayer />);
     expect(screen.queryByLabelText("Half")).toBeNull();
+  });
+
+  it("returns to player controls after playback stops on the options page", async () => {
+    const view = {
+      ...playing(AUDIO_SOURCE.QURAN),
+      speed: { rates: QURAN_PLAYBACK_RATES, rate: AUDIO_NORMAL_RATE, onSelect: jest.fn() },
+    };
+    mockView.current = view;
+    const { rerender } = await renderWithTheme(<AudioPlayer />);
+    const openPlayer = () => userEvent.press(screen.getByTestId(AUDIO_PLAYER_PART.BAR_BODY));
+    await openPlayer();
+    await userEvent.press(screen.getByTestId(AUDIO_PLAYER_PART.OPTIONS));
+    expect(screen.getByRole("button", { name: i18n.t("common.back") })).toBeOnTheScreen();
+
+    mockView.current = null;
+    await rerender(<AudioPlayer />);
+    mockView.current = view;
+    await rerender(<AudioPlayer />);
+    await openPlayer();
+
+    expect(screen.getByTestId(AUDIO_PLAYER_PART.OPTIONS)).toBeOnTheScreen();
+  });
+
+  it("remeasures sky occluders when the listening pane settles after scrolling", async () => {
+    const remeasure = jest.fn();
+    await setWindow(WINDOWS.freeForm);
+    try {
+      mockView.current = playing(AUDIO_SOURCE.QURAN);
+      await renderWithTheme(
+        <SkyOccluderContext value={{ report: jest.fn(), epoch: 0, remeasure }}>
+          <ListeningPlayerLayout>
+            <View />
+          </ListeningPlayerLayout>
+        </SkyOccluderContext>
+      );
+      await fireEvent(screen.getByLabelText("Half"), "momentumScrollEnd");
+      expect(remeasure).toHaveBeenCalledTimes(1);
+    } finally {
+      await setWindow(PHONE);
+    }
   });
 
   it("leaves the Quran out where the reader fills the screen", async () => {
