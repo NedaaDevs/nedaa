@@ -10,11 +10,13 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { AddBatchSheet } from "@/components/Qada/AddBatchSheet";
 import { ACTIONSHEET_PART } from "@/components/ui/actionsheet";
+import { PANE_PART } from "@/components/ui/pane-pair";
 import { screenGutterWidth } from "@/components/ui/screen-content";
 import { SECTION_PART } from "@/components/ui/section";
 import { A11Y_ACTION } from "@/constants/Accessibility";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
+import { PANES } from "@/constants/Panes";
 import { QADA_ENTRY_STATUS, QADA_ENTRY_TYPE, QADA_SCREEN_PART } from "@/constants/Qada";
 import { TOAST_KIND } from "@/constants/Toast";
 import { AppDirection, AppLocale } from "@/enums/app";
@@ -31,9 +33,10 @@ import { useToastStore } from "@/stores/toast";
 import { MIN_TARGET, controlProblems } from "@/test-helpers/controls";
 import { growingDownColumns, hostNodesIn } from "@/test-helpers/text";
 import { ThemeProvider } from "@/test-helpers/theme";
-import { PHONE, WINDOW_ROWS, cappedSpan, setWindow } from "@/test-helpers/window";
-import { YOGA_ERRATA, layOutHost } from "@/test-helpers/yogaPlacement";
+import { PHONE, WINDOWS, WINDOW_ROWS, cappedSpan, setWindow } from "@/test-helpers/window";
+import { YOGA_ERRATA, layOutHost, layOutHostRows } from "@/test-helpers/yogaPlacement";
 import { countText } from "@/utils/digits";
+import { paneLayout } from "@/utils/paneLayout";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
@@ -58,6 +61,8 @@ jest.mock("@/services/qada-db", () => {
 });
 
 const t = i18n.t.bind(i18n);
+// An open sheet hides the screen behind it from a reader; tests look past that.
+const HIDDEN = { includeHiddenElements: true };
 /** A spoken name that opens with this text, whatever follows it. */
 const opensWith = (text: string) => new RegExp(`^${text}`);
 const DAY_MS = 86_400_000;
@@ -551,18 +556,213 @@ describe("Qada home", () => {
       const column = screen.getByTestId(QADA_SCREEN_PART.COLUMN);
       expect(growingDownColumns(column)).toEqual([]);
 
-      const layout = await layOutHost(column.parent!, {
+      const layout = await layOutHost(screen.getByTestId(PANE_PART.PAIR), {
         width: window.width,
         direction: AppDirection.LTR,
         errata: YOGA_ERRATA.REACT_NATIVE,
       });
-      const capped = cappedSpan(window, EXPANDED_WIDTH.COLUMN);
+      // Beside the ledger, the column fills the start pane.
+      const panes = paneLayout({
+        width: window.width,
+        insets: { left: 0, right: 0 },
+        textScale: 1,
+      });
+      const room =
+        panes.panes === PANES.TWO
+          ? { left: panes.lead, width: panes.start }
+          : cappedSpan(window, EXPANDED_WIDTH.COLUMN);
       const gutter = screenGutterWidth();
       expect(layout.content(column)).toEqual({
-        left: capped.left + gutter,
-        width: capped.width - 2 * gutter,
+        left: room.left + gutter,
+        width: room.width - 2 * gutter,
       });
     });
+  });
+
+  describe("on a window with room for two panes", () => {
+    const TURNED_DUO = { width: WINDOWS.duoInner.height, height: WINDOWS.duoInner.width };
+    beforeEach(() => setWindow(TURNED_DUO));
+    afterEach(() => setWindow(PHONE));
+
+    it("lists what is owed beside the days, with no row to open it", async () => {
+      seed([NEWER, OLDER], { missed: 5, completed: 2 });
+      await renderHome();
+
+      const ledger = within(screen.getByTestId(PANE_PART.END));
+      expect(ledger.getByText(t("qada.batches.owed"))).toBeOnTheScreen();
+      expect(ledger.getByText(ramadan(1446))).toBeOnTheScreen();
+      expect(
+        screen.queryByRole("button", { name: opensWith(t("qada.home.owedAndMadeUp")) })
+      ).toBeNull();
+      expect(
+        within(screen.getByTestId(PANE_PART.START)).getByLabelText(heroLabel(5))
+      ).toBeOnTheScreen();
+    });
+
+    it("sets both pane titles on one line, below the start's back row", async () => {
+      seed([NEWER, OLDER], { missed: 5, completed: 2 });
+      await renderHome();
+
+      const pair = screen.getByTestId(PANE_PART.PAIR);
+      const rows = await layOutHostRows(pair, {
+        width: TURNED_DUO.width,
+        direction: AppDirection.LTR,
+        errata: YOGA_ERRATA.REACT_NATIVE,
+      });
+      const counter = rows(screen.getByRole("header", { name: t("qada.home.title") }));
+      const ledger = rows(screen.getByRole("header", { name: t("qada.home.owedAndMadeUp") }));
+      const back = rows(
+        screen.getByRole("button", {
+          name: t("a11y.backTo", { screen: t(BACK_DESTINATION.TOOLS.title) }),
+        })
+      );
+      expect(ledger.top).toBe(counter.top);
+      expect(counter.top).toBeGreaterThanOrEqual(back.top + back.height);
+    });
+
+    it("keeps every control on a 44 pt target with a day just recorded", async () => {
+      seed([NEWER, OLDER], { missed: 5, completed: 2 });
+      await renderHome();
+      await userEvent.press(recordButton());
+
+      expect(undoButton()).toBeOnTheScreen();
+      expect(controlProblems()).toEqual([]);
+    });
+
+    it("gives the whole window to the counter while nothing is owed or made up", async () => {
+      seed([], { missed: 0, completed: 0 });
+      await renderHome();
+
+      expect(screen.getByText(t("qada.home.empty.title"))).toBeOnTheScreen();
+      expect(screen.queryByTestId(PANE_PART.END)).toBeNull();
+    });
+
+    it("shows one add once every day is made up: the ledger's", async () => {
+      seed([DONE], { missed: 0, completed: DONE.count });
+      await renderHome();
+
+      const adds = screen.getAllByRole("button", { name: t("qada.home.empty.add") });
+      expect(adds).toHaveLength(1);
+      expect(
+        within(screen.getByTestId(PANE_PART.END)).getByRole("button", {
+          name: t("qada.home.empty.add"),
+        })
+      ).toBe(adds[0]);
+      await userEvent.press(adds[0]);
+      expect(screen.getByText(t("qada.addBatch.missedDays"))).toBeOnTheScreen();
+    });
+
+    it("keeps an open edit and what was typed while the window drops to one pane", async () => {
+      const named = row({ id: 5, count: 3, notes: "Travel" });
+      seed([named], { missed: named.count, completed: 0 });
+      await renderHome();
+      const ledger = within(screen.getByTestId(PANE_PART.END));
+      await userEvent.press(ledger.getAllByRole("button", { name: opensWith("Travel") })[0]);
+      await userEvent.press(screen.getByRole("button", { name: t("qada.batch.edit") }));
+      await userEvent.type(screen.getByLabelText(t("qada.addBatch.name")), " home");
+
+      // The open sheet hides the screen behind it from the reader.
+      const hidden = { includeHiddenElements: true };
+      await setWindow(WINDOWS.duoInner);
+      expect(screen.queryByTestId(PANE_PART.END, hidden)).toBeNull();
+      expect(screen.getByLabelText(t("qada.addBatch.name")).props.value).toBe("Travel home");
+
+      await setWindow(TURNED_DUO);
+      expect(screen.getByTestId(PANE_PART.END, hidden)).toBeOnTheScreen();
+      expect(screen.getByLabelText(t("qada.addBatch.name")).props.value).toBe("Travel home");
+    });
+
+    it("moves the reader to the counter once the sheet that deleted the last batch is gone", async () => {
+      const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
+      seed([OLDER], { missed: OLDER.count, completed: 0 });
+      deleteEntryWithUndo.mockImplementationOnce(async () => {
+        seed([], { missed: 0, completed: 0 });
+        return { entry: OLDER, deletedAt: new Date().toISOString(), removed: OLDER.count };
+      });
+      await renderHome();
+      const ledger = within(screen.getByTestId(PANE_PART.END));
+      await userEvent.press(ledger.getAllByRole("button", { name: opensWith(OLDER.notes!) })[0]);
+      // Whether the sheet still covers the app as each focus move is sent.
+      const sheetUp: boolean[] = [];
+      focus.mockImplementation(() => {
+        sheetUp.push(screen.queryByTestId(ACTIONSHEET_PART.LAYER, HIDDEN) !== null);
+      });
+
+      await userEvent.press(screen.getByRole("button", { name: t("qada.batch.delete") }));
+
+      expect(screen.queryByTestId(PANE_PART.END, HIDDEN)).toBeNull();
+      const [node, event] = focus.mock.lastCall ?? [];
+      expect(event).toBe("focus");
+      expect(sheetUp.at(-1)).toBe(false);
+      // The counter's heading, standing in for the figure while nothing is owed.
+      expect(node).toMatchObject({ props: { children: t("qada.home.empty.title") } });
+      focus.mockRestore();
+    });
+
+    it("leaves the reader's focus alone when the window drops to one pane", async () => {
+      const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
+      seed([NEWER, OLDER], { missed: 5, completed: 2 });
+      await renderHome();
+      focus.mockClear();
+
+      await setWindow(WINDOWS.duoInner);
+
+      expect(screen.queryByTestId(PANE_PART.END)).toBeNull();
+      expect(focus).not.toHaveBeenCalled();
+    });
+
+    it("waits for the batches before it draws, so the counter does not move", async () => {
+      seed([NEWER, OLDER], { missed: 5, completed: 2 });
+      const loadData = jest.fn(async () => {});
+      useQadaStore.setState({ loaded: false, history: [], pendingEntries: [], loadData });
+      await renderHome();
+
+      expect(loadData).toHaveBeenCalled();
+      expect(screen.queryByTestId(PANE_PART.PAIR)).toBeNull();
+
+      await act(async () => seed([NEWER, OLDER], { missed: 5, completed: 2 }));
+      expect(screen.getByTestId(PANE_PART.END)).toBeOnTheScreen();
+    });
+  });
+
+  describe("across the two-pane threshold while open", () => {
+    const AT = { width: 696, height: 900 };
+    const SHORT = { width: 695, height: 900 };
+    afterEach(() => setWindow(PHONE));
+
+    const opener = () =>
+      screen.queryByRole("button", { name: opensWith(t("qada.home.owedAndMadeUp")) });
+
+    it.each([
+      ["widening", SHORT, AT],
+      ["narrowing", AT, SHORT],
+    ])("%s, the ledger and its row swap places", async (_name, from, to) => {
+      seed([NEWER, OLDER], { missed: 5, completed: 2 });
+      await setWindow(from);
+      await renderHome();
+      const wide = from === AT;
+      expect(screen.queryByTestId(PANE_PART.END) !== null).toBe(wide);
+      expect(opener() === null).toBe(wide);
+
+      await setWindow(to);
+      expect(screen.queryByTestId(PANE_PART.END) !== null).toBe(!wide);
+      expect(opener() === null).toBe(!wide);
+      expect(screen.getByLabelText(heroLabel(5))).toBeOnTheScreen();
+
+      await setWindow(from);
+      expect(screen.queryByTestId(PANE_PART.END) !== null).toBe(wide);
+    });
+  });
+
+  it("keeps the ledger a row away on a phone", async () => {
+    seed([NEWER, OLDER], { missed: 5, completed: 2 });
+    await renderHome();
+
+    expect(screen.queryByTestId(PANE_PART.END)).toBeNull();
+    expect(screen.queryByText(t("qada.batches.owed"))).toBeNull();
+    expect(
+      screen.getByRole("button", { name: opensWith(t("qada.home.owedAndMadeUp")) })
+    ).toBeOnTheScreen();
   });
 
   it("opens the batches from its one row", async () => {

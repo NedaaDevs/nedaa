@@ -5,6 +5,7 @@ import { useRouter } from "expo-router";
 import { getTokenValue } from "tamagui";
 
 // Contexts
+import { PanePairedContext } from "@/contexts/PaneWidthContext";
 import { useRTL } from "@/contexts/RTLContext";
 
 // Constants
@@ -156,6 +157,7 @@ export const ScreenHeader = ({
   const { isRTL } = useRTL();
   const { path: behind, heldTitle } = useBackBehind();
   const gutter = use(ScreenGutterContext);
+  const paired = use(PanePairedContext);
   const own = back !== undefined && isOwnBack(back) ? back : undefined;
   const plan = back !== undefined && !isOwnBack(back) ? planBack(back, behind) : undefined;
   const hasBack = Boolean(plan ?? own);
@@ -228,8 +230,9 @@ export const ScreenHeader = ({
       paddingTop="$1"
       paddingBottom="$3.5"
       {...(capped ? centredAt(EXPANDED_WIDTH.COLUMN) : undefined)}>
-      {(hasBack || actionRow) && (
-        <HStack alignItems="center">
+      {/* Beside another pane the top row stays, empty or not, so the titles line up. */}
+      {(hasBack || actionRow || paired) && (
+        <HStack alignItems="center" minHeight="$target">
           {hasBack && <BackLink onPress={handleBack} label={backLabel} name={destinationName} />}
           {/* The back name gives way to the actions, never the reverse. */}
           {actionRow && (
