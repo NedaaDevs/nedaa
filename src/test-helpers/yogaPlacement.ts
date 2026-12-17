@@ -8,6 +8,7 @@ import {
   Gutter,
   PositionType,
   loadYoga,
+  Wrap,
 } from "yoga-layout/load";
 
 import { AppDirection } from "@/enums/app";
@@ -88,6 +89,12 @@ const DIRECTION: Record<AppDirection, Direction> = {
   [AppDirection.RTL]: Direction.RTL,
 };
 
+const FLEX_WRAP: Record<NonNullable<ViewStyle["flexWrap"]>, Wrap> = {
+  wrap: Wrap.Wrap,
+  nowrap: Wrap.NoWrap,
+  "wrap-reverse": Wrap.WrapReverse,
+};
+
 const STYLE_DIRECTION: Record<NonNullable<ViewStyle["direction"]>, Direction> = {
   inherit: Direction.Inherit,
   ltr: Direction.LTR,
@@ -117,6 +124,7 @@ const build = (
   if (style.flexDirection) node.setFlexDirection(FLEX_DIRECTION[style.flexDirection]);
   if (style.alignItems) node.setAlignItems(ALIGN[style.alignItems]);
   if (style.alignSelf) node.setAlignSelf(ALIGN[style.alignSelf]);
+  if (style.flexWrap) node.setFlexWrap(FLEX_WRAP[style.flexWrap]);
   node.setFlex(style.flex);
   node.setFlexGrow(style.flexGrow);
   node.setFlexShrink(style.flexShrink);
