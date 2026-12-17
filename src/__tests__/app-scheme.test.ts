@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { extname, join } from "node:path";
 
-import { extractExpoPathFromURL } from "expo-router/build/fork/extractPathFromURL";
-
 import appJson from "../../app.json";
 import { APP_SCHEME, DEV_LAUNCHER_SCHEME, RETIRED_APP_SCHEME } from "@/constants/App";
+import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { escapeForRegExp, REPO_ROOT, trackedFiles } from "@/test-helpers/routeTree";
+import { isAlarmLink, linkPath } from "@/utils/alarmLink";
 
 const read = (path: string) => readFileSync(join(REPO_ROOT, path), "utf8");
 
@@ -63,7 +63,8 @@ const holders = (pattern: RegExp, files = linkFiles) =>
     .sort();
 
 describe("the app's link scheme", () => {
-  it("is registered first, beside the retired one, on both platforms", () => {
+  // The link reader ignores the scheme, so this registration is what lets a retired link reach the app.
+  it("is registered first, beside the retired one, on both platforms, so links on either reach the app", () => {
     expect(appJson.expo.scheme).toEqual([APP_SCHEME, RETIRED_APP_SCHEME]);
     const registered = [APP_SCHEME, RETIRED_APP_SCHEME, DEV_LAUNCHER_SCHEME];
     expect([...new Set(plistSchemes)]).toEqual(registered);
@@ -123,14 +124,19 @@ describe("the retired link scheme", () => {
     expect(holders(/RETIRED_APP_SCHEME/, app)).toEqual([APP_CONSTANTS, SCREENSHOT_LINK_PARSER]);
   });
 
-  it.each([
-    [":///", ""],
-    [":///athkar", "athkar"],
-    [":///qada", "qada"],
-    [":///hijri-calendar", "hijri-calendar"],
-    ["://alarm?alarmId=a-1&alarmType=fajr", "alarm?alarmId=a-1&alarmType=fajr"],
-  ])("opens the same route as the app's scheme for %s", (rest, route) => {
-    expect(extractExpoPathFromURL([], `${RETIRED_APP_SCHEME}${rest}`)).toBe(route);
-    expect(extractExpoPathFromURL([], `${APP_SCHEME}${rest}`)).toBe(route);
+  // Links a widget placed by an older build still holds: Athkar, Qada and the app root.
+  const OLDER_BUILD_LINKS = [
+    [":///", BACK_DESTINATION.HOME.href],
+    [":///athkar", BACK_DESTINATION.ATHKAR.href],
+    [":///qada", BACK_DESTINATION.QADA.href],
+  ] as const;
+
+  it.each(
+    [APP_SCHEME, RETIRED_APP_SCHEME].flatMap((scheme) =>
+      OLDER_BUILD_LINKS.map(([rest, href]) => [`${scheme}${rest}`, href] as const)
+    )
+  )("%s reads as %s, not an alarm, in the app's link reader", (url, href) => {
+    expect(linkPath(url)).toBe(href);
+    expect(isAlarmLink(url)).toBe(false);
   });
 });
