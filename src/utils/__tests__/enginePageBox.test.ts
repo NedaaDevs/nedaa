@@ -37,7 +37,10 @@ const DEVICES = [
 // Each device through the pager's own composition: the reader's box is the
 // window under the status bar.
 const boxFor = (d: (typeof DEVICES)[number]) => {
-  const { mode, isLarge } = engineReaderLayout({ width: d.width, height: d.height }, d.isPad);
+  const { mode, isLarge } = engineReaderLayout(
+    { width: d.width, height: d.height },
+    { isPad: d.isPad, insets: { top: d.top, bottom: d.bottom, left: 0, right: 0 }, twoPages: true }
+  );
   const place = enginePagePlace({
     mode,
     isLarge,
@@ -75,15 +78,15 @@ describe("enginePageBox", () => {
     }
   });
 
-  it("shows two pages on a sideways iPad, one on a sideways Duo or fold", () => {
+  it("shows two pages on a sideways iPad, Duo or fold, one upright", () => {
     const modes = Object.fromEntries(DEVICES.map((d) => [d.name, boxFor(d).mode]));
     expect(modes["iPad mini landscape"]).toBe(ReaderLayoutMode.SPREAD);
     expect(modes["iPad Pro 11 landscape"]).toBe(ReaderLayoutMode.SPREAD);
     expect(modes["iPad mini portrait"]).toBe(ReaderLayoutMode.SINGLE);
     expect(modes["iPad Pro 11 portrait"]).toBe(ReaderLayoutMode.SINGLE);
     expect(modes["Pixel Fold inner portrait"]).toBe(ReaderLayoutMode.SPREAD);
-    expect(modes["Pixel Fold inner landscape"]).toBe(ReaderLayoutMode.SINGLE);
-    expect(modes["iPhone Duo inner"]).toBe(ReaderLayoutMode.SINGLE);
+    expect(modes["Pixel Fold inner landscape"]).toBe(ReaderLayoutMode.SPREAD);
+    expect(modes["iPhone Duo inner"]).toBe(ReaderLayoutMode.SPREAD);
     expect(modes["iPhone Duo outer"]).toBe(ReaderLayoutMode.PHONE);
     expect(modes["iPhone 17 Pro"]).toBe(ReaderLayoutMode.PHONE);
   });
@@ -255,10 +258,12 @@ describe("enginePageSizeApplies", () => {
     }
   );
 
-  it("offers it on a sideways Duo or fold, where one page leaves the sides empty", () => {
-    for (const name of ["iPhone Duo inner", "Pixel Fold inner landscape"]) {
-      expect(enginePageSizeApplies(placeOf(DEVICES.find((x) => x.name === name)!))).toBe(true);
-    }
+  // Sideways both show two pages; the fold's page nearly fills its half.
+  it("offers it on a sideways Duo, not on a sideways fold whose page fills its half", () => {
+    const applies = (name: string) =>
+      enginePageSizeApplies(placeOf(DEVICES.find((x) => x.name === name)!));
+    expect(applies("iPhone Duo inner")).toBe(true);
+    expect(applies("Pixel Fold inner landscape")).toBe(false);
   });
 });
 

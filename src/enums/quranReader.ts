@@ -116,6 +116,7 @@ export const ReaderSettingsRow = {
   VIEW: "view",
   PAGE: "page",
   READING: "reading",
+  TWO_PAGES: "twoPages",
   TAJWEED: "tajweed",
   ALL_SETTINGS: "allSettings",
   SIMILAR_VERSES: "similarVerses",

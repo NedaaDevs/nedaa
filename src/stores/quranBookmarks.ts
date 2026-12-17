@@ -2,6 +2,7 @@ import { create } from "zustand";
 import Storage from "expo-sqlite/kv-store";
 import { createJSONStorage, persist } from "zustand/middleware";
 
+import { QURAN_BOOKMARKS_STORE_KEY } from "@/constants/DB";
 import { BookmarkColor } from "@/enums/quran";
 
 export interface Bookmark {
@@ -92,7 +93,7 @@ export const useBookmarkStore = create<BookmarkState>()(
         }),
     }),
     {
-      name: "quran-bookmarks",
+      name: QURAN_BOOKMARKS_STORE_KEY,
       storage: createJSONStorage(() => Storage),
     }
   )

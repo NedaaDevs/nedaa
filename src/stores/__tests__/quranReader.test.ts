@@ -1,7 +1,8 @@
-import { QURAN_READER_STORE_KEY, QURAN_STORE_KEY } from "@/constants/DB";
+import { QURAN_BOOKMARKS_STORE_KEY, QURAN_READER_STORE_KEY, QURAN_STORE_KEY } from "@/constants/DB";
 import { AutoScrollSpeed } from "@/enums/quran";
 import {
   EnginePageSize,
+  PageTone,
   ReaderView,
   RecitationFollowLevel,
   RecitedWordLook,
@@ -388,5 +389,70 @@ describe("quran-reader store with unreadable stored settings", () => {
       state: { view: ReaderView.SIMPLE },
     });
     expect(memoryKv.get(QURAN_STORE_KEY)).toBe(QURAN_2X);
+  });
+});
+
+describe("two pages on a screen where they fit", () => {
+  it("starts on", () => {
+    expect(store.getInitialState().twoPages).toBe(true);
+  });
+
+  it("keeps a choice of one page", async () => {
+    store.setState(store.getInitialState());
+    store.getState().setTwoPages(false);
+    expect(JSON.parse(memoryKv.get(QURAN_READER_STORE_KEY) ?? "null")).toMatchObject({
+      state: { twoPages: false },
+      version: 3,
+    });
+  });
+
+  it("reads settings saved before the choice existed as two pages", async () => {
+    store.setState(store.getInitialState());
+    memoryKv.set(
+      QURAN_READER_STORE_KEY,
+      JSON.stringify({ state: { engineEnabled: true, pageSize: null }, version: 3 })
+    );
+    await store.persist.rehydrate();
+    expect(store.getState().twoPages).toBe(true);
+  });
+
+  // Bookmarks live in their own store; the 2.x reader state in quran-storage.
+  const BOOKMARKS = JSON.stringify({
+    state: { bookmarks: [{ surah: 18, ayah: 10, color: "green" }] },
+    version: 0,
+  });
+
+  it("opens a 2.x install on two pages and leaves its bookmarks and page", async () => {
+    store.setState(store.getInitialState());
+    memoryKv.delete(QURAN_READER_STORE_KEY);
+    memoryKv.set(QURAN_STORE_KEY, QURAN_2X);
+    memoryKv.set(QURAN_BOOKMARKS_STORE_KEY, BOOKMARKS);
+    await store.persist.rehydrate();
+    expect(store.getState().twoPages).toBe(true);
+
+    store.getState().setTwoPages(false);
+    expect(memoryKv.get(QURAN_STORE_KEY)).toBe(QURAN_2X);
+    expect(memoryKv.get(QURAN_BOOKMARKS_STORE_KEY)).toBe(BOOKMARKS);
+  });
+
+  it("keeps every field of today's v3 settings and adds two pages", async () => {
+    const saved = {
+      engineEnabled: false,
+      pageSize: EnginePageSize.WHOLE,
+      pageTone: PageTone.SEPIA,
+      view: ReaderView.FULL,
+      tajweedColours: true,
+      autoScrollPace: AutoScrollSpeed.FAST,
+      followLevel: RecitationFollowLevel.OFF,
+      recitedWordLook: RecitedWordLook.COLOURED,
+      lastRead: { surah: 36, ayah: 12 },
+      note1405Seen: true,
+    };
+    store.setState(store.getInitialState());
+    memoryKv.set(QURAN_READER_STORE_KEY, JSON.stringify({ state: saved, version: 3 }));
+    memoryKv.set(QURAN_BOOKMARKS_STORE_KEY, BOOKMARKS);
+    await store.persist.rehydrate();
+    expect(store.getState()).toMatchObject({ ...saved, twoPages: true });
+    expect(memoryKv.get(QURAN_BOOKMARKS_STORE_KEY)).toBe(BOOKMARKS);
   });
 });

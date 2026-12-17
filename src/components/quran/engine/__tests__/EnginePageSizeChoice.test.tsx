@@ -29,7 +29,12 @@ jest.mock("@/hooks/useEngineReaderLayout", () => {
   const actual = jest.requireActual("@/hooks/useEngineReaderLayout");
   return {
     ...actual,
-    useEngineReaderLayout: () => actual.engineReaderLayout(mockWindow, mockIsPad),
+    useEngineReaderLayout: () =>
+      actual.engineReaderLayout(mockWindow, {
+        isPad: mockIsPad,
+        insets: { top: 0, bottom: 0, left: 0, right: 0 },
+        twoPages: true,
+      }),
   };
 });
 
