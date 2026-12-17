@@ -103,7 +103,7 @@ function AppShell({ launchedByAlert }: { launchedByAlert: boolean }) {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      {/* A dev client built before this native view tints the app red: rebuild it. */}
+      {/* A binary without FoldProvider's native view draws the unimplemented-view placeholder. */}
       <FoldProvider>
         {/* An open sheet draws the toast in its own layer, so a reader reaches it. */}
         <ActionsheetOverlay value={<ToastHost />}>
