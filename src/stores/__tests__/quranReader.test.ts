@@ -81,7 +81,13 @@ describe("quran-reader store", () => {
         QURAN_READER_STORE_KEY,
         JSON.stringify({ state: { engineEnabled: true }, version: 3 })
       );
+      // The store's own defaults, not the reset above, are what a missing field reads as.
+      store.setState(store.getInitialState());
       await store.persist.rehydrate();
+      expect(store.getInitialState()).toMatchObject({
+        enginePagesDue: false,
+        usageNoteSeen: false,
+      });
       expect(store.getState()).toMatchObject({ enginePagesDue: false, usageNoteSeen: false });
     });
   });
