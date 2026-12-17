@@ -85,7 +85,11 @@ jest.mock("expo-background-task", () => ({
 }));
 jest.mock("expo-task-manager", () => ({ defineTask: () => {} }));
 jest.mock("@/services/background-task-log", () => ({
-  BackgroundTaskLog: { log: async () => {} },
+  BackgroundTaskLog: {
+    log: async () => {},
+    startRun: async () => "run00001",
+    finishRun: async () => {},
+  },
 }));
 jest.mock("@/stores/notification", () => ({
   useNotificationStore: {
