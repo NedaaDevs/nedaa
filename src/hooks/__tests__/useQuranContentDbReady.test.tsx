@@ -1,0 +1,57 @@
+import { useLayoutEffect } from "react";
+import { act, renderHook } from "@testing-library/react-native";
+
+import { useQuranContentDbReady } from "@/hooks/useQuranContentDbReady";
+import { QuranContentDB } from "@/services/quran-content-db";
+
+jest.mock("@/services/quran-content-db", () => ({
+  QuranContentDB: { isContentDbReady: jest.fn(), openQuranDb: jest.fn() },
+}));
+
+const mockReady = jest.mocked(QuranContentDB.isContentDbReady);
+const mockOpen = jest.mocked(QuranContentDB.openQuranDb);
+
+describe("Quran content DB gate", () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.resetAllMocks();
+    mockReady.mockReturnValue(false);
+  });
+
+  afterEach(() => jest.useRealTimers());
+
+  it("never shows the loading gate when startup has already opened the DB", async () => {
+    mockReady.mockReturnValue(true);
+    mockOpen.mockImplementation(() => new Promise(() => {}));
+    const frames: boolean[] = [];
+
+    await renderHook(() => {
+      const { showGate } = useQuranContentDbReady();
+      useLayoutEffect(() => {
+        frames.push(showGate);
+      }, [showGate]);
+    });
+    await act(() => jest.advanceTimersByTime(300));
+
+    expect(frames).toEqual([false]);
+  });
+
+  it("shows a slow open only after 300 ms", async () => {
+    mockOpen.mockImplementation(() => new Promise(() => {}));
+    const { result } = await renderHook(useQuranContentDbReady);
+
+    await act(() => jest.advanceTimersByTime(299));
+    expect(result.current.showGate).toBe(false);
+
+    await act(() => jest.advanceTimersByTime(1));
+    expect(result.current.showGate).toBe(true);
+  });
+
+  it("shows an open error without waiting for the loading delay", async () => {
+    mockOpen.mockRejectedValue(new Error("SQLite open failed"));
+
+    const { result } = await renderHook(useQuranContentDbReady);
+
+    expect(result.current.showGate).toBe(true);
+  });
+});
