@@ -6,6 +6,7 @@
   { "id": "tajweed.iqlab", "category": "tajweed", "color": "#26BFFD" },
   { "id": "tajweed.qalqalah", "category": "tajweed", "color": "#DD0008" },
   { "id": "tajweed.madda_normal", "category": "tajweed", "color": "#537FFF" },
+  { "id": "tajweed.madda_obligatory", "category": "tajweed", "color": "#2144C1" },
   { "id": "tajweed.madda_permissible", "category": "tajweed", "color": "#4050FF" },
   { "id": "tajweed.madda_necessary", "category": "tajweed", "color": "#000EBC" },
   { "id": "tajweed.tafkhim", "category": "tajweed", "color": "#7A5C1E" },

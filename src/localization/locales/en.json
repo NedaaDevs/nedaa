@@ -2120,6 +2120,8 @@
   "quran.guide.tajweed.madda_necessary.title": "Necessary prolongation",
   "quran.guide.tajweed.madda_normal.body": "Prolonging the letter for two counts.",
   "quran.guide.tajweed.madda_normal.title": "Natural prolongation",
+  "quran.guide.tajweed.madda_obligatory.body": "Prolonged four or five counts when a hamza follows the madd letter.",
+  "quran.guide.tajweed.madda_obligatory.title": "Obligatory prolongation",
   "quran.guide.tajweed.madda_permissible.body": "Prolonged two, four, or six counts.",
   "quran.guide.tajweed.madda_permissible.title": "Permissible prolongation",
   "quran.guide.tajweed.qalqalah.body": "A slight echo on the letters ق ط ب ج د when they carry sukoon.",

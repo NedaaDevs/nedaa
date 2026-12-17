@@ -2591,6 +2591,8 @@
   "quran.guide.tajweed.madda_necessary.title": "مدّ لازم",
   "quran.guide.tajweed.madda_normal.body": "إطالة الحرف بمقدار حركتين.",
   "quran.guide.tajweed.madda_normal.title": "مدّ طبيعي",
+  "quran.guide.tajweed.madda_obligatory.body": "يُمَدّ أربع حركات أو خمسًا إذا جاءت بعد حرف المدّ همزة.",
+  "quran.guide.tajweed.madda_obligatory.title": "مدّ واجب",
   "quran.guide.tajweed.madda_permissible.body": "يُمَدّ حركتين أو أربعًا أو ستًّا.",
   "quran.guide.tajweed.madda_permissible.title": "مدّ جائز",
   "quran.guide.tajweed.qalqalah.body": "اضطرابٌ في الصوت عند حروف (ق ط ب ج د) حال سكونها.",
