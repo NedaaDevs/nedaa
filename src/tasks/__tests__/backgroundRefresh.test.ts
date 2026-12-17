@@ -23,6 +23,9 @@ const mockClearPendingReapply = jest.fn();
 const mockAwaitPendingReapply = jest.fn();
 const mockGetByRange = jest.fn();
 const mockBgLog = jest.fn();
+const MOCK_RUN_ID = "run00001";
+const mockStartRun = jest.fn(async () => MOCK_RUN_ID);
+const mockFinishRun = jest.fn(async (_runId: string) => {});
 const mockWaitForHydration = jest.fn();
 const mockSyncWidgetPayloads = jest.fn(async () => {});
 const mockSyncAlarmLook = jest.fn();
@@ -58,7 +61,11 @@ jest.mock("@/services/db", () => ({
   PrayerTimesDB: { getPrayerTimesByDateRange: (...args: unknown[]) => mockGetByRange(...args) },
 }));
 jest.mock("@/services/background-task-log", () => ({
-  BackgroundTaskLog: { log: (...args: unknown[]) => mockBgLog(...args) },
+  BackgroundTaskLog: {
+    log: (...args: unknown[]) => mockBgLog(...args),
+    startRun: () => mockStartRun(),
+    finishRun: (runId: string) => mockFinishRun(runId),
+  },
 }));
 jest.mock("@/stores/notification", () => ({
   useNotificationStore: {
@@ -174,6 +181,28 @@ describe("executeBackgroundRefresh", () => {
     expect(result).toBe(2); // Failed
     expect(mockRefetch).not.toHaveBeenCalled();
     expect(mockScheduleAll).not.toHaveBeenCalled();
+  });
+
+  it("opens the run before any work and closes it at the end", async () => {
+    await executeBackgroundRefresh();
+
+    expect(mockStartRun).toHaveBeenCalledTimes(1);
+    expect(mockStartRun.mock.invocationCallOrder[0]).toBeLessThan(
+      mockWaitForHydration.mock.invocationCallOrder[0]
+    );
+    expect(mockFinishRun).toHaveBeenCalledWith(MOCK_RUN_ID);
+    expect(mockFinishRun.mock.invocationCallOrder[0]).toBeGreaterThan(
+      mockScheduleAll.mock.invocationCallOrder[0]
+    );
+  });
+
+  it("closes the run when the work throws", async () => {
+    mockRefreshTimings.mockRejectedValueOnce(new Error("database is locked"));
+
+    const result = await executeBackgroundRefresh();
+
+    expect(result).toBe(2); // Failed
+    expect(mockFinishRun).toHaveBeenCalledWith(MOCK_RUN_ID);
   });
 
   it("refreshes the window from the database before it reschedules", async () => {
