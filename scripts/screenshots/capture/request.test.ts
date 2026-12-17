@@ -39,7 +39,7 @@ describe("captureRequest", () => {
       {
         id: "ramadan-times",
         screen: "prayer-times",
-        seed: "istanbul-dhuhr",
+        seed: "makkah-dhuhr-1h33m",
         steps: [],
         scenario: SCREENSHOT_SCENARIO.RAMADAN_DAY,
       },
@@ -59,12 +59,12 @@ describe("captureRequest", () => {
 describe("scenarioRequest", () => {
   test("carries the scenario the app sets its day by", () => {
     const request = scenarioRequest(
-      { screen: "prayer-times", seed: "istanbul-dhuhr", scenario: SCREENSHOT_SCENARIO.TODAY },
+      { screen: "prayer-times", seed: "makkah-dhuhr-1h33m", scenario: SCREENSHOT_SCENARIO.TODAY },
       { locale: AppLocale.EN, theme: "light" }
     );
     expect(parseScreenshotDeepLink(request.url)).toMatchObject({
       screen: "prayer-times",
-      seed: "istanbul-dhuhr",
+      seed: "makkah-dhuhr-1h33m",
       scenario: "today",
       shot: request.token,
     });
@@ -73,9 +73,9 @@ describe("scenarioRequest", () => {
 
 describe("shotRequest", () => {
   test("opens on the scenario its table gives the look", () => {
-    const london = {
-      light: SCREENSHOT_SCENARIO.LONDON_DAY,
-      dark: SCREENSHOT_SCENARIO.LONDON_NIGHT,
+    const other = {
+      light: SCREENSHOT_SCENARIO.ORDINARY_DAY,
+      dark: SCREENSHOT_SCENARIO.RAMADAN_DAY,
     };
     const makkah = {
       light: SCREENSHOT_SCENARIO.MAKKAH_DAY,
@@ -87,10 +87,10 @@ describe("shotRequest", () => {
       seed: "s",
       steps: [],
       scenarioBy: {
-        [AppLocale.EN]: london,
+        [AppLocale.EN]: other,
         [AppLocale.AR]: makkah,
-        [AppLocale.MS]: london,
-        [AppLocale.UR]: london,
+        [AppLocale.MS]: other,
+        [AppLocale.UR]: other,
       },
     };
     const request = shotRequest(shot, { locale: AppLocale.AR, theme: "dark" });

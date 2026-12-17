@@ -23,7 +23,7 @@ describe("selectScreenshotSeed", () => {
     useScreenshotStore.getState().setShot({
       screen: "prayer-times",
       locale: AppLocale.EN,
-      seed: "makkah-dhuhr-2h14m",
+      seed: "makkah-dhuhr-1h33m",
       payload: { city: "Madinah" },
     });
     expect(selectScreenshotSeed(useScreenshotStore.getState(), "prayer-times")).toEqual({

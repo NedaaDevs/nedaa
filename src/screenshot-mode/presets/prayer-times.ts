@@ -21,21 +21,15 @@ export const prayerTimesSeedSchema = z.object({
 
 export type PrayerTimesSeed = z.infer<typeof prayerTimesSeedSchema>;
 
-const istanbulDhuhr = {
-  location: { lat: 41.01384, lng: 28.94966, city: "Istanbul" },
+const makkahDhuhr = {
+  location: { lat: 21.4225, lng: 39.8262, city: "Makkah" },
   nextPrayer: "Dhuhr",
   qadaCount: 0,
-  place: SCREENSHOT_PLACE.ISTANBUL,
 } as const;
 
 const raw = {
-  [PRAYER_TIMES_PRESET.MAKKAH_DHUHR_2H14M]: {
-    location: { lat: 21.4225, lng: 39.8262, city: "Makkah" },
-    nextPrayer: "Dhuhr",
-    qadaCount: 0,
-  },
-  [PRAYER_TIMES_PRESET.ISTANBUL_DHUHR]: istanbulDhuhr,
-  [PRAYER_TIMES_PRESET.ISTANBUL_DHUHR_OTHER_TIMES]: { ...istanbulDhuhr, otherTimesOpen: true },
+  [PRAYER_TIMES_PRESET.MAKKAH_DHUHR_1H33M]: makkahDhuhr,
+  [PRAYER_TIMES_PRESET.MAKKAH_DHUHR_OTHER_TIMES]: { ...makkahDhuhr, otherTimesOpen: true },
 } as const satisfies Record<PrayerTimesPresetId, unknown>;
 
 export const prayerTimesPresets: Record<string, PrayerTimesSeed> = Object.fromEntries(

@@ -46,6 +46,20 @@ appId: dev.nedaa.android
       # spinner counts as an animation, so this waits for the gate to resolve.
       - waitForAnimationToEnd:
           timeout: 60000
+# The page-engine reader (the default reader) has no edition picker. Its card offers
+# the pages through "Download the pages · <size>"; the pages are on the phone once
+# that button is gone. Skipped when the pages are already there.
+- runFlow:
+    when:
+      visible:
+        text: ".*Download the pages.*"
+    commands:
+      - tapOn:
+          text: ".*Download the pages.*"
+      - extendedWaitUntil:
+          notVisible:
+            text: ".*Download the pages.*"
+          timeout: 900000
 # V2 (Madinah Mushaf 1420) is the default edition — first in VERSION_ORDER — so
 # the shot shows what a user actually lands on. ~109MB over the sim's network.
 - runFlow:

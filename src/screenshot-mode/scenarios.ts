@@ -14,35 +14,26 @@ type ScenarioData = Readonly<{
   next?: PrayerId;
 }>;
 
-// Istanbul shows prayer times and a Qibla bearing that both read as real.
+// Every scenario is set in Makkah, except the Qibla shots' Madinah day.
 export const SCREENSHOT_SCENARIOS: Record<ScreenshotScenario, ScenarioData> = {
   // Thursday 22 April 2027, 15 Dhu al-Qadah 1448: a white day, Dhuhr next.
   [SCREENSHOT_SCENARIO.ORDINARY_DAY]: {
     now: "2027-04-22T10:46:00+03:00",
-    place: SCREENSHOT_PLACE.ISTANBUL,
+    place: SCREENSHOT_PLACE.MAKKAH,
   },
-  // Sunday 28 February 2027, 21 Ramadan 1448: a fast, Maghrib about an hour away.
+  // Sunday 28 February 2027, 21 Ramadan 1448: a fast; Makkah's Maghrib is at about
+  // 18:24, so Maghrib is an hour away.
   [SCREENSHOT_SCENARIO.RAMADAN_DAY]: {
-    now: "2027-02-28T17:55:00+03:00",
-    place: SCREENSHOT_PLACE.ISTANBUL,
+    now: "2027-02-28T17:25:00+03:00",
+    place: SCREENSHOT_PLACE.MAKKAH,
   },
   // Saturday 15 May 2027, 9 Dhu al-Hijjah 1448: the day of Arafah.
   [SCREENSHOT_SCENARIO.DHUL_HIJJAH_DAY]: {
     now: "2027-05-15T10:46:00+03:00",
-    place: SCREENSHOT_PLACE.ISTANBUL,
+    place: SCREENSHOT_PLACE.MAKKAH,
   },
-  [SCREENSHOT_SCENARIO.TODAY]: { now: null, place: SCREENSHOT_PLACE.ISTANBUL },
-  // Thursday 22 April 2027, by day and by night, Shafi'i or Hanafi Asr alike.
-  [SCREENSHOT_SCENARIO.LONDON_DAY]: {
-    now: "2027-04-22T15:20:00+01:00",
-    place: SCREENSHOT_PLACE.LONDON,
-    next: PRAYER_ID.ASR,
-  },
-  [SCREENSHOT_SCENARIO.LONDON_NIGHT]: {
-    now: "2027-04-22T21:20:00+01:00",
-    place: SCREENSHOT_PLACE.LONDON,
-    next: PRAYER_ID.ISHA,
-  },
+  [SCREENSHOT_SCENARIO.TODAY]: { now: null, place: SCREENSHOT_PLACE.MAKKAH },
+  // Thursday 22 April 2027, by day with Asr next and by night with Isha next.
   [SCREENSHOT_SCENARIO.MAKKAH_DAY]: {
     now: "2027-04-22T14:30:00+03:00",
     place: SCREENSHOT_PLACE.MAKKAH,
@@ -53,25 +44,10 @@ export const SCREENSHOT_SCENARIOS: Record<ScreenshotScenario, ScenarioData> = {
     place: SCREENSHOT_PLACE.MAKKAH,
     next: PRAYER_ID.ISHA,
   },
-  [SCREENSHOT_SCENARIO.KUALA_LUMPUR_DAY]: {
-    now: "2027-04-22T15:10:00+08:00",
-    place: SCREENSHOT_PLACE.KUALA_LUMPUR,
-    next: PRAYER_ID.ASR,
-  },
-  [SCREENSHOT_SCENARIO.KUALA_LUMPUR_NIGHT]: {
-    now: "2027-04-22T19:50:00+08:00",
-    place: SCREENSHOT_PLACE.KUALA_LUMPUR,
-    next: PRAYER_ID.ISHA,
-  },
-  [SCREENSHOT_SCENARIO.KARACHI_DAY]: {
-    now: "2027-04-22T14:40:00+05:00",
-    place: SCREENSHOT_PLACE.KARACHI,
-    next: PRAYER_ID.ASR,
-  },
-  [SCREENSHOT_SCENARIO.KARACHI_NIGHT]: {
-    now: "2027-04-22T19:35:00+05:00",
-    place: SCREENSHOT_PLACE.KARACHI,
-    next: PRAYER_ID.ISHA,
+  // Thursday 22 April 2027 at the ordinary day's hour, in Madinah.
+  [SCREENSHOT_SCENARIO.MADINAH_DAY]: {
+    now: "2027-04-22T10:46:00+03:00",
+    place: SCREENSHOT_PLACE.MADINAH,
   },
 };
 

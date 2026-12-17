@@ -6,12 +6,12 @@ import { SHOT_STEP, encodeShotSteps } from "@/screenshot-mode/shotSteps";
 describe("parseScreenshotDeepLink", () => {
   test("parses a valid deep link", () => {
     const result = parseScreenshotDeepLink(
-      `${APP_SCHEME}://screenshot/prayer-times?locale=en&seed=makkah-dhuhr-2h14m`
+      `${APP_SCHEME}://screenshot/prayer-times?locale=en&seed=makkah-dhuhr-1h33m`
     );
     expect(result).toEqual({
       screen: "prayer-times",
       locale: "en",
-      seed: "makkah-dhuhr-2h14m",
+      seed: "makkah-dhuhr-1h33m",
       steps: [],
     });
   });

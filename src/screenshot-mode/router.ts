@@ -131,7 +131,8 @@ function handleUrl(url: string | null | undefined) {
       if (shot !== opened) return;
       const day = usePrayerTimesStore.getState().todayTimings;
       if (!loaded || day === null) {
-        console.error(`[screenshot] no prayer times for ${place}; the shot is not opened`);
+        // Reported to the capture tool, which would otherwise wait out its timeout.
+        failLink(link, `no prayer times for ${place}: the fetch failed, the shot is not opened`);
         return;
       }
       const wrongCalc = calcMismatch(place);

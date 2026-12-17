@@ -2,7 +2,16 @@ import { SCREENSHOT_SCENARIO, type ScreenshotScenario } from "@/constants/Screen
 import { AppLocale } from "@/enums/app";
 import { describe, expect, test } from "bun:test";
 import { SHOT_STEP } from "@/screenshot-mode/shotSteps";
-import { SHOTS, isFilm, parseShots, shotFile, shotsByTheme, type ShotInput } from "./shots.ts";
+import { SCREENSHOT_SCREENS } from "@/constants/Screenshot";
+import {
+  MIN_FILM_MS,
+  SHOTS,
+  isFilm,
+  parseShots,
+  shotFile,
+  shotsByTheme,
+  type ShotInput,
+} from "./shots.ts";
 
 const S = SCREENSHOT_SCENARIO;
 
@@ -58,13 +67,13 @@ describe("shot file", () => {
   });
 
   test("a shot can set its scenario by locale and theme", () => {
-    const scenarioBy = everyLocale(S.LONDON_DAY, S.LONDON_NIGHT);
+    const scenarioBy = everyLocale(S.MAKKAH_DAY, S.MAKKAH_NIGHT);
     const [shot] = parseShots([{ id: "t", screen: "prayer-times", seed: "s", scenarioBy }]);
     expect(shot.scenarioBy).toEqual(scenarioBy);
   });
 
   test("a scenario table missing a locale is rejected", () => {
-    const { [AppLocale.UR]: _ur, ...short } = everyLocale(S.LONDON_DAY, S.LONDON_NIGHT);
+    const { [AppLocale.UR]: _ur, ...short } = everyLocale(S.MAKKAH_DAY, S.MAKKAH_NIGHT);
     const shot = { id: "t", screen: "prayer-times", seed: "s", scenarioBy: short };
     // @ts-expect-error A table without every locale fails the build too.
     const typed: ShotInput = shot;
@@ -72,7 +81,7 @@ describe("shot file", () => {
   });
 
   test("a shot sets one scenario or a table, not both", () => {
-    const scenarioBy = everyLocale(S.LONDON_DAY, S.LONDON_NIGHT);
+    const scenarioBy = everyLocale(S.MAKKAH_DAY, S.MAKKAH_NIGHT);
     expect(() =>
       parseShots([
         { id: "t", screen: "prayer-times", seed: "s", scenario: S.ORDINARY_DAY, scenarioBy },
@@ -80,13 +89,13 @@ describe("shot file", () => {
     ).toThrow();
   });
 
-  test("the website times are in each language's city: Asr by day, Isha by night", () => {
+  test("the website times are in Makkah for every language: Asr by day, Isha by night", () => {
     const shot = parseShots(SHOTS).find(({ id }) => id === "website-prayer-times");
     expect(shot?.scenarioBy).toEqual({
-      [AppLocale.EN]: { light: S.LONDON_DAY, dark: S.LONDON_NIGHT },
+      [AppLocale.EN]: { light: S.MAKKAH_DAY, dark: S.MAKKAH_NIGHT },
       [AppLocale.AR]: { light: S.MAKKAH_DAY, dark: S.MAKKAH_NIGHT },
-      [AppLocale.MS]: { light: S.KUALA_LUMPUR_DAY, dark: S.KUALA_LUMPUR_NIGHT },
-      [AppLocale.UR]: { light: S.KARACHI_DAY, dark: S.KARACHI_NIGHT },
+      [AppLocale.MS]: { light: S.MAKKAH_DAY, dark: S.MAKKAH_NIGHT },
+      [AppLocale.UR]: { light: S.MAKKAH_DAY, dark: S.MAKKAH_NIGHT },
     });
   });
 
@@ -111,6 +120,89 @@ describe("shot file", () => {
     const where = { platform: "ios", locale: "ar", theme: "dark", device: "iphone-69" };
     expect(shotFile(still, where)).toBe("ios/ar/dark/iphone-69/a.png");
     expect(shotFile(film, where)).toBe("ios/ar/dark/iphone-69/b.mp4");
+  });
+});
+
+describe("the launch shots", () => {
+  test("every shot sets a scenario, and every scenario it names is in Makkah or Madinah", () => {
+    const scenarios: readonly string[] = [
+      S.ORDINARY_DAY,
+      S.RAMADAN_DAY,
+      S.DHUL_HIJJAH_DAY,
+      S.MAKKAH_DAY,
+      S.MAKKAH_NIGHT,
+      S.MADINAH_DAY,
+    ];
+    const named = (shot: (typeof SHOTS)[number]) => [
+      ...(shot.scenario ? [shot.scenario] : []),
+      ...Object.values(shot.scenarioBy ?? {}).flatMap((byTheme) => Object.values(byTheme)),
+    ];
+    const parsed = parseShots(SHOTS);
+    expect(parsed.filter((shot) => named(shot).length === 0).map((shot) => shot.id)).toEqual([]);
+    expect(
+      parsed.filter((shot) => named(shot).some((scenario) => !scenarios.includes(scenario)))
+    ).toEqual([]);
+  });
+
+  const shots = parseShots(SHOTS);
+  const byId = (id: string) => shots.find((shot) => shot.id === id);
+  const NEW_IDS = ["day-umrah", "quran-page", "website-quran-readalong", "quran-recitation-light"];
+  // The app's shotSeeds jest test checks every shot's seed against the presets.
+  // A static screen's film is the only one allowed under the minimum.
+  const STATIC_FILMS = ["tools-grid"];
+
+  test.each(NEW_IDS)("%s exists on a real screen", (id) => {
+    const shot = byId(id);
+    expect(shot).toBeDefined();
+    expect(SCREENSHOT_SCREENS).toContain(shot!.screen);
+  });
+
+  test("day-umrah is the Umrah screen on the ordinary day", () => {
+    expect(byId("day-umrah")).toMatchObject({
+      screen: "umrah",
+      seed: "tawaf-lap-4-of-7",
+      scenario: S.ORDINARY_DAY,
+    });
+  });
+
+  test("quran-page is a still", () => {
+    expect(isFilm(byId("quran-page")!)).toBe(false);
+  });
+
+  test("the light recitation matches the dark one but for its theme", () => {
+    const { id: _a, theme: lightTheme, ...light } = byId("quran-recitation-light")!;
+    const { id: _b, theme: darkTheme, ...dark } = byId("quran-recitation")!;
+    expect([lightTheme, darkTheme]).toEqual(["light", "dark"]);
+    expect(light).toEqual(dark);
+  });
+
+  test("every film with motion runs the minimum length or more", () => {
+    const short = shots
+      .filter((shot) => isFilm(shot) && !STATIC_FILMS.includes(shot.id))
+      .filter((shot) => shot.durationMs! < MIN_FILM_MS)
+      .map((shot) => shot.id);
+    expect(short).toEqual([]);
+  });
+
+  // Steps that wait out the clock on a still screen add length, not motion.
+  test("a film's steps do something besides wait", () => {
+    const idle = shots
+      .filter((shot) => isFilm(shot) && !STATIC_FILMS.includes(shot.id))
+      .filter((shot) => shot.steps.every((step) => step.do === SHOT_STEP.WAIT))
+      .map((shot) => shot.id);
+    expect(idle).toEqual([]);
+  });
+
+  test("a film's waits fill its length", () => {
+    const off = shots
+      .filter(isFilm)
+      .filter(
+        (shot) =>
+          shot.steps.reduce((sum, step) => sum + (step.do === SHOT_STEP.WAIT ? step.ms : 0), 0) !==
+          shot.durationMs
+      )
+      .map((shot) => shot.id);
+    expect(off).toEqual([]);
   });
 });
 

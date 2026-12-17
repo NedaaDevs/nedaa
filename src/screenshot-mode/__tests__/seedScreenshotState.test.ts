@@ -36,27 +36,27 @@ it("keeps manual mode when saved state is restored in a screenshot build", () =>
   expect(restored?.locationMode).toBe(LocationMode.MANUAL);
 });
 
-describe("the Istanbul place", () => {
+describe("the Madinah place", () => {
   it("seeds the city, its time zone and its names from the cities list", () => {
-    seedScreenshotState(AppLocale.AR, SCREENSHOT_PLACE.ISTANBUL);
+    seedScreenshotState(AppLocale.UR, SCREENSHOT_PLACE.MADINAH);
 
     const { locationDetails, localizedLocation } = useLocationStore.getState();
-    expect(locationDetails.coords?.latitude).toBeCloseTo(41.014, 3);
-    expect(locationDetails.coords?.longitude).toBeCloseTo(28.95, 2);
-    expect(locationDetails.timezone).toBe("Europe/Istanbul");
-    expect(localizedLocation).toEqual({ city: "اسطنبول", country: "تركيا" });
+    expect(locationDetails.coords?.latitude).toBeCloseTo(24.469, 3);
+    expect(locationDetails.coords?.longitude).toBeCloseTo(39.614, 3);
+    expect(locationDetails.timezone).toBe("Asia/Riyadh");
+    expect(localizedLocation).toEqual({ city: "مدینہ منورہ", country: "سعودی عرب" });
   });
 
   // App start seeds again with no shot in hand, after the router may have.
   it("stays when app start seeds again with no place", () => {
-    seedScreenshotState(AppLocale.AR, SCREENSHOT_PLACE.ISTANBUL);
+    seedScreenshotState(AppLocale.UR, SCREENSHOT_PLACE.MADINAH);
     // The router sets the shot's language after it seeds.
-    useAppStore.setState({ locale: AppLocale.AR });
+    useAppStore.setState({ locale: AppLocale.UR });
     seedScreenshotState();
 
     expect(useLocationStore.getState().localizedLocation).toEqual({
-      city: "اسطنبول",
-      country: "تركيا",
+      city: "مدینہ منورہ",
+      country: "سعودی عرب",
     });
   });
 
@@ -65,16 +65,17 @@ describe("the Istanbul place", () => {
     seedScreenshotState(AppLocale.EN, SCREENSHOT_PLACE.MAKKAH);
     const before = useLocationStore.getState().placeRevision;
 
-    seedScreenshotState(AppLocale.EN, SCREENSHOT_PLACE.ISTANBUL);
+    seedScreenshotState(AppLocale.EN, SCREENSHOT_PLACE.MADINAH);
     seedScreenshotState();
 
     expect(useLocationStore.getState().placeRevision).toBe(before + 1);
   });
 
-  it("is the place the Istanbul prayer-times preset names", () => {
-    const seed = getPreset("prayer-times", PRAYER_TIMES_PRESET.ISTANBUL_DHUHR);
-    expect(seed?.place).toBe(SCREENSHOT_PLACE.ISTANBUL);
-    expect(getPreset("prayer-times", PRAYER_TIMES_PRESET.MAKKAH_DHUHR_2H14M)?.place).toBe(
+  it("is named by no prayer-times preset, which all stay in Makkah", () => {
+    expect(getPreset("prayer-times", PRAYER_TIMES_PRESET.MAKKAH_DHUHR_1H33M)?.place).toBe(
+      undefined
+    );
+    expect(getPreset("prayer-times", PRAYER_TIMES_PRESET.MAKKAH_DHUHR_OTHER_TIMES)?.place).toBe(
       undefined
     );
   });
@@ -110,12 +111,12 @@ describe("the seeded names' language", () => {
   });
 
   it("keeps the place when the language changes", () => {
-    seedScreenshotState(AppLocale.EN, SCREENSHOT_PLACE.ISTANBUL);
+    seedScreenshotState(AppLocale.EN, SCREENSHOT_PLACE.MADINAH);
     const revision = useLocationStore.getState().placeRevision;
 
     useAppStore.setState({ locale: AppLocale.UR });
 
-    expect(useLocationStore.getState().localizedLocation.city).toBe("استنبول");
+    expect(useLocationStore.getState().localizedLocation.city).toBe("مدینہ منورہ");
     expect(useLocationStore.getState().placeRevision).toBe(revision);
   });
 });

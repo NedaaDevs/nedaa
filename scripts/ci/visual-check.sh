@@ -34,7 +34,7 @@ out="$(cd "$out" && pwd)"
 # Seeds named in src/screenshot-mode/presets.
 seed_for() {
   case "$1" in
-    prayer-times) echo "makkah-dhuhr-2h14m" ;;
+    prayer-times) echo "makkah-dhuhr-1h33m" ;;
     athkar) echo "morning-3-of-10" ;;
     *) echo "default" ;;
   esac

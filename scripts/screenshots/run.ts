@@ -166,7 +166,7 @@ const pinStatusBar = (udid: string) => {
     "--time",
     "9:41",
     "--batteryState",
-    "charged",
+    "discharging",
     "--batteryLevel",
     "100",
     "--wifiBars",

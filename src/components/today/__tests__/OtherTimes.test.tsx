@@ -110,7 +110,7 @@ describe("OtherTimes", () => {
     await renderWithTheme(<OtherTimes />);
     expect(openRow().props.accessibilityState).toMatchObject({ expanded: false });
 
-    const seed = PRAYER_TIMES_PRESET.ISTANBUL_DHUHR_OTHER_TIMES;
+    const seed = PRAYER_TIMES_PRESET.MAKKAH_DHUHR_OTHER_TIMES;
     await act(() =>
       useScreenshotStore.getState().setShot({
         screen: "prayer-times",

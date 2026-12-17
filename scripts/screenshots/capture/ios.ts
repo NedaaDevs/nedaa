@@ -201,7 +201,7 @@ export const createIosDriver = (io: IosIo = HOST_IO, opts: IosOptions = {}) => {
         "--time",
         iosStatusTime(PINNED_CLOCK),
         "--batteryState",
-        "charged",
+        "discharging",
         "--batteryLevel",
         "100",
         "--wifiBars",

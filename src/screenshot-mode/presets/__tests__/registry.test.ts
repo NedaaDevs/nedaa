@@ -1,11 +1,22 @@
-import { STATIC_SCREENSHOT_SCREENS } from "@/constants/Screenshot";
+import { QIBLA_PRESET, STATIC_SCREENSHOT_SCREENS } from "@/constants/Screenshot";
 import { presets, getPreset } from "@/screenshot-mode/presets";
+import { ALIGNED_ENTER_THRESHOLD, angleDifference, calculateQiblaDirection } from "@/utils/compass";
 
 describe("preset registry", () => {
-  test("prayer-times has the makkah-dhuhr-2h14m preset", () => {
-    const preset = getPreset("prayer-times", "makkah-dhuhr-2h14m");
+  test("prayer-times has the makkah-dhuhr-1h33m preset", () => {
+    const preset = getPreset("prayer-times", "makkah-dhuhr-1h33m");
     expect(preset).not.toBeNull();
     expect(preset?.location.city).toBe("Makkah");
+  });
+
+  test("the Madinah Qibla preset is held on the bearing, so the dial reads aligned", () => {
+    const preset = getPreset("qibla", QIBLA_PRESET.MADINAH_ALIGNED_176);
+    expect(preset).not.toBeNull();
+    const bearing = calculateQiblaDirection(preset?.lat ?? 0, preset?.lng ?? 0);
+    expect(Math.abs(angleDifference(preset?.heading ?? 0, bearing))).toBeLessThan(
+      ALIGNED_ENTER_THRESHOLD
+    );
+    expect(Math.round(bearing)).toBe(preset?.qiblaBearing);
   });
 
   test("getPreset returns null for unknown seed", () => {

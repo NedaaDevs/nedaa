@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   ATHKAR_WITH_AUDIO_PRESET,
+  QIBLA_PRESET,
   SCREENSHOT_SCREENS,
   SCREENSHOT_THEMES,
   type ScreenshotTheme,
@@ -80,15 +81,23 @@ export const parseShots = (input: readonly unknown[]): Shot[] => {
 
 const wait = (ms: number) => ({ do: SHOT_STEP.WAIT, ms });
 
-const { ORDINARY_DAY, RAMADAN_DAY, DHUL_HIJJAH_DAY } = SCREENSHOT_SCENARIO;
+/** The shortest a film with motion runs; a static screen's film may be shorter. */
+export const MIN_FILM_MS = 12000;
+
+const { ORDINARY_DAY, RAMADAN_DAY, DHUL_HIJJAH_DAY, MADINAH_DAY } = SCREENSHOT_SCENARIO;
 const S = SCREENSHOT_SCENARIO;
 
 // One set per day: the screens agree on the city, the date and the clock.
 const SCENARIO_SHOTS: readonly ShotInput[] = [
-  { id: "day-times", screen: "prayer-times", seed: "istanbul-dhuhr", scenario: ORDINARY_DAY },
+  { id: "day-times", screen: "prayer-times", seed: "makkah-dhuhr-1h33m", scenario: ORDINARY_DAY },
   { id: "day-fajr-alarm", screen: "reliable-alarms", seed: "fajr-ringing", scenario: ORDINARY_DAY },
   { id: "day-athkar", screen: "athkar", seed: "morning-34-of-100", scenario: ORDINARY_DAY },
-  { id: "day-qibla", screen: "qibla", seed: "istanbul-pointing-141", scenario: ORDINARY_DAY },
+  {
+    id: "day-qibla",
+    screen: "qibla",
+    seed: QIBLA_PRESET.MADINAH_ALIGNED_176,
+    scenario: MADINAH_DAY,
+  },
   {
     id: "day-listening",
     screen: "quran-listening",
@@ -96,13 +105,18 @@ const SCENARIO_SHOTS: readonly ShotInput[] = [
     scenario: ORDINARY_DAY,
   },
   { id: "day-calendar", screen: "hijri-calendar", seed: "default", scenario: ORDINARY_DAY },
-  { id: "ramadan-times", screen: "prayer-times", seed: "istanbul-dhuhr", scenario: RAMADAN_DAY },
+  {
+    id: "ramadan-times",
+    screen: "prayer-times",
+    seed: "makkah-dhuhr-1h33m",
+    scenario: RAMADAN_DAY,
+  },
   { id: "ramadan-athkar", screen: "athkar", seed: "evening-34-of-100", scenario: RAMADAN_DAY },
   { id: "ramadan-calendar", screen: "hijri-calendar", seed: "default", scenario: RAMADAN_DAY },
   {
     id: "dhul-hijjah-times",
     screen: "prayer-times",
-    seed: "istanbul-dhuhr",
+    seed: "makkah-dhuhr-1h33m",
     scenario: DHUL_HIJJAH_DAY,
   },
   {
@@ -111,73 +125,130 @@ const SCENARIO_SHOTS: readonly ShotInput[] = [
     seed: "default",
     scenario: DHUL_HIJJAH_DAY,
   },
+  { id: "day-umrah", screen: "umrah", seed: "tawaf-lap-4-of-7", scenario: ORDINARY_DAY },
   { id: "dhul-hijjah-umrah", screen: "umrah", seed: "tawaf-lap-4-of-7", scenario: DHUL_HIJJAH_DAY },
 ];
 
 // The home page's stills. The times shot's scenario sets its city and clock.
 const WEBSITE_SHOTS: readonly ShotInput[] = [
-  { id: "website-alarm-math", screen: "alarm-challenge", seed: "fajr-ringing-math" },
+  {
+    id: "website-alarm-math",
+    screen: "alarm-challenge",
+    seed: "fajr-ringing-math",
+    scenario: ORDINARY_DAY,
+  },
   {
     id: "website-prayer-times",
     screen: "prayer-times",
-    seed: "makkah-dhuhr-2h14m",
+    seed: "makkah-dhuhr-1h33m",
     scenarioBy: {
-      [AppLocale.EN]: { light: S.LONDON_DAY, dark: S.LONDON_NIGHT },
+      [AppLocale.EN]: { light: S.MAKKAH_DAY, dark: S.MAKKAH_NIGHT },
       [AppLocale.AR]: { light: S.MAKKAH_DAY, dark: S.MAKKAH_NIGHT },
-      [AppLocale.MS]: { light: S.KUALA_LUMPUR_DAY, dark: S.KUALA_LUMPUR_NIGHT },
-      [AppLocale.UR]: { light: S.KARACHI_DAY, dark: S.KARACHI_NIGHT },
+      [AppLocale.MS]: { light: S.MAKKAH_DAY, dark: S.MAKKAH_NIGHT },
+      [AppLocale.UR]: { light: S.MAKKAH_DAY, dark: S.MAKKAH_NIGHT },
     },
   },
   {
     id: "website-athkar-playing",
     screen: "athkar-with-audio",
     seed: ATHKAR_WITH_AUDIO_PRESET.MORNING_PLAYING,
+    scenario: ORDINARY_DAY,
+  },
+  // Recites from the seeded ayah; the reader follows the recitation word by word.
+  {
+    id: "website-quran-readalong",
+    screen: "quran",
+    seed: "al-kahf-page-293",
+    scenario: ORDINARY_DAY,
+    durationMs: MIN_FILM_MS + 2000,
+    steps: [{ do: SHOT_STEP.PLAY_AUDIO }, wait(MIN_FILM_MS + 2000)],
   },
 ];
 
 // Stills and films. Their content is a draft; edit this list, not the runner.
 export const SHOTS: readonly ShotInput[] = [
-  { id: "qada-batches", screen: "qada", seed: "batches-4-3-2-done-5" },
-  { id: "dhikr-board-pinned", screen: "alarm-challenge", seed: "fajr-ringing-pinned" },
-  { id: "athkar-short-first", screen: "athkar", seed: "morning-3-of-10-short-first" },
-  { id: "hijri-arafah", screen: "hijri-calendar", seed: "dhul-hijjah-1447-arafah" },
-  { id: "istanbul-times", screen: "prayer-times", seed: "istanbul-dhuhr" },
+  {
+    id: "qada-batches",
+    screen: "qada-batches",
+    seed: "batches-4-3-2-done-5",
+    scenario: ORDINARY_DAY,
+  },
+  {
+    id: "dhikr-board-pinned",
+    screen: "alarm-challenge",
+    seed: "fajr-ringing-pinned",
+    scenario: ORDINARY_DAY,
+  },
+  {
+    id: "athkar-short-first",
+    screen: "athkar",
+    seed: "morning-3-of-10-short-first",
+    scenario: ORDINARY_DAY,
+  },
+  {
+    id: "hijri-arafah",
+    screen: "hijri-calendar",
+    seed: "dhul-hijjah-1447-arafah",
+    scenario: DHUL_HIJJAH_DAY,
+  },
   {
     id: "prayer-countdown",
     screen: "prayer-times",
-    seed: "makkah-dhuhr-2h14m",
-    durationMs: 5000,
-    steps: [{ do: SHOT_STEP.RUN_CLOCK }, wait(5000)],
+    seed: "makkah-dhuhr-1h33m",
+    scenario: ORDINARY_DAY,
+    durationMs: MIN_FILM_MS,
+    steps: [{ do: SHOT_STEP.RUN_CLOCK }, wait(MIN_FILM_MS)],
   },
-  { id: "tools-grid", screen: "tools", seed: "default", durationMs: 4000, steps: [wait(4000)] },
+  {
+    id: "tools-grid",
+    screen: "tools",
+    seed: "default",
+    scenario: ORDINARY_DAY,
+    durationMs: 4000,
+    steps: [wait(4000)],
+  },
   {
     id: "athkar-audio",
     screen: "athkar-with-audio",
     seed: ATHKAR_WITH_AUDIO_PRESET.TRACK_2_AT_1M14S,
-    durationMs: 4000,
-    steps: [{ do: SHOT_STEP.PLAY_AUDIO }, wait(4000)],
+    scenario: ORDINARY_DAY,
+    durationMs: MIN_FILM_MS,
+    steps: [{ do: SHOT_STEP.PLAY_AUDIO }, wait(MIN_FILM_MS)],
   },
+  { id: "quran-page", screen: "quran", seed: "al-kahf-page-293", scenario: ORDINARY_DAY },
   {
     id: "quran-page-turn",
     screen: "quran",
     seed: "al-kahf-page-293",
-    durationMs: 5000,
-    steps: [wait(1500), { do: SHOT_STEP.NEXT_PAGE }, wait(3500)],
+    scenario: ORDINARY_DAY,
+    durationMs: MIN_FILM_MS,
+    steps: [wait(2000), { do: SHOT_STEP.NEXT_PAGE }, wait(MIN_FILM_MS - 2000)],
   },
   {
     id: "quran-recitation",
     screen: "quran",
     seed: "al-kahf-page-293",
+    scenario: ORDINARY_DAY,
     theme: "dark",
-    durationMs: 4000,
-    steps: [{ do: SHOT_STEP.PLAY_AUDIO }, wait(4000)],
+    durationMs: MIN_FILM_MS,
+    steps: [{ do: SHOT_STEP.PLAY_AUDIO }, wait(MIN_FILM_MS)],
+  },
+  {
+    id: "quran-recitation-light",
+    screen: "quran",
+    seed: "al-kahf-page-293",
+    scenario: ORDINARY_DAY,
+    theme: "light",
+    durationMs: MIN_FILM_MS,
+    steps: [{ do: SHOT_STEP.PLAY_AUDIO }, wait(MIN_FILM_MS)],
   },
   {
     id: "fajr-alarm",
     screen: "reliable-alarms",
     seed: "fajr-ringing",
-    durationMs: 5000,
-    steps: [wait(2000), { do: SHOT_STEP.OPEN, target: "task" }, wait(3000)],
+    scenario: ORDINARY_DAY,
+    durationMs: MIN_FILM_MS,
+    steps: [wait(2000), { do: SHOT_STEP.OPEN, target: "task" }, wait(MIN_FILM_MS - 2000)],
   },
   ...SCENARIO_SHOTS,
   ...WEBSITE_SHOTS,

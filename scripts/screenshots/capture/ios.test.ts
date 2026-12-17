@@ -176,6 +176,17 @@ describe("iOS driver", () => {
     expect(calls.at(-1)).toEqual(["xcrun", "simctl", "ui", UDID, "appearance", "light"]);
   });
 
+  // "charged" draws the plugged-in green bolt; a full battery on no charger does not.
+  test("pins a full battery that is not charging", async () => {
+    const { io, calls } = fakeIo();
+    await createIosDriver(io).prepare(target, { locale: AppLocale.AR, theme: "dark" });
+    const pin = calls.find((call) => call.includes("override"));
+    expect(pin).toBeDefined();
+    const args = pin ?? [];
+    expect(args[args.indexOf("--batteryState") + 1]).toBe("discharging");
+    expect(args[args.indexOf("--batteryLevel") + 1]).toBe("100");
+  });
+
   // simctl prints "unsupported" or "unknown" when it cannot read the style.
   test("leaves the theme alone when simctl could not read it", async () => {
     const { io, calls } = fakeIo({}, "unsupported");

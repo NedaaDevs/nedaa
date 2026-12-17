@@ -5,7 +5,7 @@ import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { useScreenshotStore } from "@/stores/screenshotStore";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 
-const mockUrl = `${APP_SCHEME}://screenshot/qibla?locale=en&seed=istanbul-pointing-141&shot=t-1`;
+const mockUrl = `${APP_SCHEME}://screenshot/qibla?locale=en&seed=madinah-aligned-176&shot=t-1`;
 
 jest.mock("@/screenshot-mode/flag", () => ({ IS_SCREENSHOT_MODE: true }));
 jest.mock("@/screenshot-mode/launchShotUrl", () => ({ launchShotUrl: () => mockUrl }));

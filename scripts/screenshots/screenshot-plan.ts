@@ -1,3 +1,4 @@
+import { QIBLA_PRESET } from "@/constants/Screenshot";
 import type { Platform } from "./devices.ts";
 import type { Locale, Theme } from "./locales.ts";
 
@@ -25,7 +26,7 @@ export type ScreenEntry = ReadyScreen | NotReadyScreen;
 // Every capture target, in capture order. A screen's readiness lives here and
 // nowhere else: a run skips a not-ready screen and names it in the output.
 export const SCREENS = {
-  "prayer-times": { state: SCREEN_STATE.READY, seed: "makkah-dhuhr-2h14m", content: "today-focus" },
+  "prayer-times": { state: SCREEN_STATE.READY, seed: "makkah-dhuhr-1h33m", content: "today-focus" },
   "quran-listening": {
     state: SCREEN_STATE.READY,
     seed: "al-kahf-paused",
@@ -34,7 +35,7 @@ export const SCREENS = {
   },
   umrah: { state: SCREEN_STATE.READY, seed: "sai-2-of-4" },
   "hijri-calendar": { state: SCREEN_STATE.READY, seed: "default", content: "hijri-content" },
-  qibla: { state: SCREEN_STATE.READY, seed: "istanbul-pointing-141" },
+  qibla: { state: SCREEN_STATE.READY, seed: QIBLA_PRESET.MADINAH_ALIGNED_176 },
   qada: { state: SCREEN_STATE.READY, seed: "missed-3-2-4-1-2" },
   athkar: { state: SCREEN_STATE.READY, seed: "morning-3-of-10" },
   "athkar-with-audio": { state: SCREEN_STATE.READY, seed: "track-2-at-1m14s" },

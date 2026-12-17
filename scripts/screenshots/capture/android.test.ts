@@ -21,9 +21,9 @@ const REQUEST: CaptureRequest = {
   screen: "qibla",
   locale: AppLocale.AR,
   theme: "dark",
-  seed: "istanbul-pointing-141",
+  seed: "makkah-pointing-309",
   token: "t1",
-  url: `${APP_SCHEME}://screenshot/qibla?locale=ar&seed=istanbul-pointing-141&theme=dark&shot=t1`,
+  url: `${APP_SCHEME}://screenshot/qibla?locale=ar&seed=makkah-pointing-309&theme=dark&shot=t1`,
   steps: [],
 };
 
