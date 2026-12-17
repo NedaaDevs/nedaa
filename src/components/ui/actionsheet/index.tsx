@@ -145,7 +145,10 @@ export const ACTIONSHEET_PART = {
 /** Drawn in the top sheet's layer, where iOS lets a reader reach it. */
 const ActionsheetOverlay = createContext<ReactNode>(null);
 
-/** Where ActionsheetTitle registers its view for the sheet to focus. */
+/**
+ * Where ActionsheetTitle registers its view for the sheet to focus. A host that
+ * draws a sheet's body in place, outside a sheet, provides its own.
+ */
 const TitleContext = createContext<RefObject<ViewInstance | null> | null>(null);
 
 const NO_TITLE = createRef<ViewInstance>();
@@ -972,6 +975,7 @@ export {
   ActionsheetScrollView,
   ActionsheetTitle,
   ModalLayer,
+  TitleContext as ActionsheetTitleTarget,
   useActionsheetOpen,
   useActionsheetTitle,
 };

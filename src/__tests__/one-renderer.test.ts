@@ -1556,6 +1556,23 @@ const ONE_RENDERER: readonly Rule[] = [
     never: /"qada\.batches\.(owed|madeUp)"/,
     fails: { path: "components/Qada/Fixture.tsx", text: 't("qada.batches.owed")' },
   },
+  // Today's sheet and the pane beside the prayers show a prayer's details alike.
+  {
+    concept: "a prayer's details",
+    shows: /<(PrayerDetailBody|PrayerDetailHero|PrayerAlerts|AdjustmentRow|Sheet\w+State)\b/,
+    within: /^(app|components)\/.*\.tsx$/,
+    drawsWith: /<PrayerDetailBody\b/,
+    home: "components/prayer-detail/PrayerDetailBody.tsx",
+    // The body alone puts the sections together.
+    never: /<(PrayerDetailHero|PrayerAlerts|AdjustmentRow|Sheet\w+State)\b/,
+    fails: [
+      { path: "components/today/Fixture.tsx", text: "<PrayerDetailHero prayerId={id} />" },
+      {
+        path: "components/prayer-detail/Mixed.tsx",
+        text: "<PrayerDetailBody prayerId={id} /> <PrayerAlerts prayerId={id} />",
+      },
+    ],
+  },
   // The Qibla screen and its details draw the bearing and its distance alike.
   {
     concept: "the Qibla bearing and its distance",

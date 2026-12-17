@@ -12,6 +12,7 @@ import { TODAY_HEADER_PART } from "@/components/today/TodayHeader";
 import { OCCASIONS_PART } from "@/components/hijri/ComingOccasions";
 import { IMPORTANT_DAYS } from "@/constants/ImportantDays";
 import type { UpcomingImportantDay, upcomingImportantDays } from "@/utils/importantDays";
+import { ACTIONSHEET_PART } from "@/components/ui/actionsheet";
 import { PANE_PART } from "@/components/ui/pane-pair";
 import { PANES } from "@/constants/Panes";
 import { PRAYER_IDS } from "@/constants/Prayer";
@@ -454,6 +455,69 @@ describe("Today", () => {
       expect(screen.getAllByTestId(PRAYER_GRID_PART.BAR, hidden)).toHaveLength(1);
       expect(within(asr).getByTestId(PRAYER_GRID_PART.BAR, hidden)).toBeTruthy();
     });
+  });
+
+  describe("a prayer's details", () => {
+    const maghrib = () =>
+      screen.getByRole("button", { name: new RegExp(`^${i18n.t("prayerTimes.maghrib")},`) });
+    const choose = async () => {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      await user.press(maghrib());
+      return user;
+    };
+
+    // An expanded window with room for two panes: the details take the countdown's place.
+    it.each([[WINDOWS.ipad11], [turned(WINDOWS.ipad11)], [turned(WINDOWS.duoInner)]])(
+      "sit beside the prayers at %o, the card chosen",
+      async (window) => {
+        await setWindow(window);
+        await renderToday();
+        await choose();
+        const start = screen.getByTestId(PANE_PART.START);
+
+        const title = within(start).getByRole("header", { name: i18n.t("prayerTimes.maghrib") });
+        expect(screen.queryByTestId(ACTIONSHEET_PART.BODY, hidden)).toBeNull();
+        expect(screen.queryByTestId(FOCUS_COUNTDOWN_PART.ROOT)).toBeNull();
+        expect(maghrib().props.accessibilityState).toMatchObject({ selected: true });
+        // Read after the header and before the prayers, in the pane they sit in.
+        const ids = testIdsIn(screen.getByTestId(TODAY_SCREEN_PART.SCROLL));
+        expect(ids.indexOf(TODAY_HEADER_PART.PLACE)).toBeLessThan(
+          ids.indexOf(TODAY_SCREEN_PART.DETAIL)
+        );
+        expect(ids.indexOf(TODAY_SCREEN_PART.DETAIL)).toBeLessThan(ids.indexOf(GRID_PART.ITEM));
+        const detail = screen.getByTestId(TODAY_SCREEN_PART.DETAIL);
+        expect(within(detail).getAllByRole("header")[0]).toBe(title);
+        expect(controlProblems()).toEqual([]);
+      }
+    );
+
+    it("close beside the prayers and bring the countdown back", async () => {
+      await setWindow(WINDOWS.ipad11);
+      await renderToday();
+      const user = await choose();
+
+      await user.press(
+        within(screen.getByTestId(TODAY_SCREEN_PART.DETAIL)).getByTestId(ACTIONSHEET_PART.CLOSE)
+      );
+
+      expect(screen.queryByTestId(TODAY_SCREEN_PART.DETAIL)).toBeNull();
+      expect(screen.getByTestId(FOCUS_COUNTDOWN_PART.ROOT)).toBeOnTheScreen();
+      expect(maghrib().props.accessibilityState).toMatchObject({ selected: false });
+    });
+
+    // A phone, even turned wide, and an expanded window with one pane keep the sheet.
+    it.each([[PHONE], [turned(WINDOWS.phoneLarge)], [WINDOWS.freeForm], [WINDOWS.duoInner]])(
+      "open in the sheet at %o",
+      async (window) => {
+        await setWindow(window);
+        await renderToday();
+        await choose();
+
+        expect(screen.getByTestId(ACTIONSHEET_PART.BODY, hidden)).toBeTruthy();
+        expect(screen.queryByTestId(TODAY_SCREEN_PART.DETAIL, hidden)).toBeNull();
+        expect(screen.getByTestId(FOCUS_COUNTDOWN_PART.ROOT, hidden)).toBeTruthy();
+      }
+    );
   });
 
   it("gives every control a role, a name and a 44pt target", async () => {
