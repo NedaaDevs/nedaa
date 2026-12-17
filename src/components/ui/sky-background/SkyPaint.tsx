@@ -22,6 +22,8 @@ export type SkyPaintProps = {
   reduced: boolean;
   width: number;
   height: number;
+  /** The status bar's bottom edge, which the drawn sun and moon stay below. */
+  clearTop?: number;
   /** Paints the sky `1 / scale` times larger, shrunk to fit the frame. */
   scale?: number;
   /** Draws the sun or the moon. */
@@ -41,11 +43,12 @@ type LayersProps = Omit<SkyPaintProps, "testID" | "ref" | "bodyOpacity"> & {
 
 /** One sky: gradients on a single view, the sun or moon drawn over them. */
 const SkyLayers = (props: LayersProps) => {
-  const { scene, isRTL, celestial, hijriDay, reduced, bodies, bodyOpacity, scale } = props;
+  const { scene, isRTL, celestial, hijriDay, reduced, bodies, bodyOpacity, scale, clearTop } =
+    props;
   const [width, height] = [props.width / scale, props.height / scale];
   const box = { width, height };
   const place = (body: CelestialBody, disc: SkyDisc) =>
-    bodyCentre(body, disc, width, height, isRTL, celestial);
+    bodyCentre(body, disc, width, height, isRTL, celestial, clearTop);
   // Centred on the frame, so shrinking about the middle fills it exactly.
   const frame =
     scale === 1

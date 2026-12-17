@@ -6,7 +6,10 @@ import { DURATION_MS } from "@/constants/Motion";
 import { BODY_BEHIND_TEXT, CELESTIAL_BODY, MOON_GLYPH, SUN_GLYPH } from "@/constants/Sky";
 import { bodyCentre, discOverlaps, type WindowRect } from "@/utils/sky";
 
-type Args = Pick<SkyPaintProps, "scene" | "celestial" | "hijriDay" | "isRTL" | "reduced"> & {
+type Args = Pick<
+  SkyPaintProps,
+  "scene" | "celestial" | "hijriDay" | "isRTL" | "reduced" | "clearTop"
+> & {
   /** The sky's box, in the points it paints in. */
   width: number;
   height: number;
@@ -28,13 +31,22 @@ export const useBodyOpacity = ({
   reduced,
   width,
   height,
+  clearTop,
   boxes,
   claimed,
   claimedAtOnce,
 }: Args) => {
   const body = scene.sun
     ? {
-        centre: bodyCentre(CELESTIAL_BODY.SUN, scene.sun.disc, width, height, isRTL, celestial),
+        centre: bodyCentre(
+          CELESTIAL_BODY.SUN,
+          scene.sun.disc,
+          width,
+          height,
+          isRTL,
+          celestial,
+          clearTop
+        ),
         radius: SUN_GLYPH.core,
       }
     : scene.moon && hijriDay !== undefined
@@ -45,7 +57,8 @@ export const useBodyOpacity = ({
             width,
             height,
             isRTL,
-            celestial
+            celestial,
+            clearTop
           ),
           radius: MOON_GLYPH.radius,
         }

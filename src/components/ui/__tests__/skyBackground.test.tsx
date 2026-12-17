@@ -1,10 +1,11 @@
 import { Animated, Platform, Text } from "react-native";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { act, screen } from "@testing-library/react-native";
 
 import { SKY_PART, ScreenSky, SkyBackground, SkyOccluder } from "@/components/ui/sky-background";
 import { useClaimSkyBodies } from "@/components/ui/sky-background/bodies";
 import { usePageSky } from "@/components/ui/sky-background/useLiveSky";
-import { BODY_BEHIND_TEXT } from "@/constants/Sky";
+import { BODY_BEHIND_TEXT, MOON_GLYPH } from "@/constants/Sky";
 import { DURATION_MS } from "@/constants/Motion";
 import { BRIGHTNESS } from "@/constants/Palette";
 import { PHASE, type Phase } from "@/constants/Phase";
@@ -19,6 +20,7 @@ import { OTHER_TIMING, PRAYER_ID } from "@/constants/Prayer";
 import { useAppStore } from "@/stores/app";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
+import { DYNAMIC_ISLAND_INSETS } from "@/test-helpers/safeAreaInsets";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { phaseAt, type StoredDays } from "@/utils/phase";
 import { skyScene, statusBarFade } from "@/utils/sky";
@@ -62,6 +64,9 @@ let mockTextBox = { x: 0, y: 0, width: 0, height: 0 };
 jest.mock("@/utils/measureInWindow", () => ({
   measureInWindow: () => Promise.resolve(mockTextBox),
 }));
+jest.mock("@/utils/measureNow", () => ({
+  measureNow: (_view: unknown, report: (box: typeof mockTextBox) => void) => report(mockTextBox),
+}));
 jest.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: () => mockReduced }));
 
 /** A view that draws the page's sun or moon itself, as a bowl does. */
@@ -94,6 +99,13 @@ type PaintStyle = { backgroundColor: string; experimental_backgroundImage: strin
 /** Each painted sky, back to front. */
 const paints = (): PaintStyle[] =>
   part(SKY_PART.PAINT).map((node) => Object.assign({}, ...[node.props.style].flat(Infinity)));
+
+/** The moon's centre height, from the transform that moves its glyph. */
+const moonCentreY = () => {
+  const style = Object.assign({}, ...[part(SKY_PART.MOON)[0].props.style].flat());
+  const [, { translateY }] = style.transform as { translateX: number; translateY: number }[];
+  return translateY + style.height / 2;
+};
 
 const underlays = () => paints().map((paint) => paint.backgroundColor);
 
@@ -222,6 +234,78 @@ describe("SkyBackground", () => {
       expect(part(SKY_PART.BODIES)).toHaveLength(0);
       expect(part(SKY_PART.SUN)).toHaveLength(0);
     });
+
+    // The bowl draws the bodies; the corner glow keeps its design place.
+    it.each([AppMode.LIGHT, AppMode.DARK])(
+      "paints the same corner glow under a status bar in %s",
+      async (mode) => {
+        useAppStore.setState({ mode });
+        mockReduced = true;
+        const { rerender } = await renderWithTheme(
+          <SafeAreaInsetsContext value={null}>
+            <Sky phase={PHASE.DAY} claimed />
+          </SafeAreaInsetsContext>
+        );
+        const bare = paints()[0].experimental_backgroundImage;
+
+        await rerender(
+          <SafeAreaInsetsContext value={DYNAMIC_ISLAND_INSETS}>
+            <Sky phase={PHASE.DAY} claimed />
+          </SafeAreaInsetsContext>
+        );
+
+        expect(paints()[0].experimental_backgroundImage).toBe(bare);
+      }
+    );
+
+    // A claim taken after mount fades the glyph; the painted disc stays put.
+    // A resting body: the moon by day, the sun by night.
+    it.each([
+      [AppMode.LIGHT, "23:00"],
+      [AppMode.DARK, "10:00"],
+    ])(
+      "keeps the painted sky still when a claim ends its fade, under a status bar in %s",
+      async (mode, time) => {
+        useAppStore.setState({ mode });
+        clockAt(time);
+        const tree = (claimed: boolean) => (
+          <SafeAreaInsetsContext value={DYNAMIC_ISLAND_INSETS}>
+            <Sky phase={PHASE.DAY} claimed={claimed} />
+          </SafeAreaInsetsContext>
+        );
+        const { rerender } = await renderWithTheme(tree(false));
+        const before = paints()[0].experimental_backgroundImage;
+
+        await rerender(tree(true));
+        expect(paints()[0].experimental_backgroundImage).toBe(before);
+        await act(() => jest.advanceTimersByTime(DURATION_MS.GENTLE + 100));
+
+        expect(part(SKY_PART.BODIES)).toHaveLength(0);
+        expect(paints()[0].experimental_backgroundImage).toBe(before);
+      }
+    );
+
+    // The drawn glyph clears the bar; the painted sky is the same under any bar.
+    it.each([AppMode.LIGHT, AppMode.DARK])(
+      "paints the same sky under a status bar as without one in %s",
+      async (mode) => {
+        useAppStore.setState({ mode });
+        const { rerender } = await renderWithTheme(
+          <SafeAreaInsetsContext value={null}>
+            <Sky phase={PHASE.DAY} />
+          </SafeAreaInsetsContext>
+        );
+        const bare = paints()[0].experimental_backgroundImage;
+
+        await rerender(
+          <SafeAreaInsetsContext value={DYNAMIC_ISLAND_INSETS}>
+            <Sky phase={PHASE.DAY} />
+          </SafeAreaInsetsContext>
+        );
+
+        expect(paints()[0].experimental_backgroundImage).toBe(bare);
+      }
+    );
 
     it("rests the glow in its corner while the hour moves", async () => {
       mockReduced = true;
@@ -494,6 +578,60 @@ describe("SkyBackground", () => {
             os.restore();
           }
         });
+      });
+    });
+
+    describe("under the status bar", () => {
+      beforeEach(() => useAppStore.setState({ mode: AppMode.DARK }));
+
+      // By day on a dark sky the moon rests in its corner, under the icons.
+      it("rests the moon below the status bar", async () => {
+        clockAt("12:00");
+        await renderWithTheme(
+          <SafeAreaInsetsContext value={DYNAMIC_ISLAND_INSETS}>
+            <Sky phase={PHASE.DAY} />
+          </SafeAreaInsetsContext>
+        );
+
+        expect(moonCentreY() - MOON_GLYPH.radius).toBeGreaterThanOrEqual(DYNAMIC_ISLAND_INSETS.top);
+      });
+
+      it("keeps the moon below the status bar at the top of its arc", async () => {
+        clockAt("00:00");
+        await renderWithTheme(
+          <SafeAreaInsetsContext value={DYNAMIC_ISLAND_INSETS}>
+            <Sky phase={PHASE.NIGHT} />
+          </SafeAreaInsetsContext>
+        );
+
+        expect(moonCentreY() - MOON_GLYPH.radius).toBeGreaterThanOrEqual(DYNAMIC_ISLAND_INSETS.top);
+      });
+    });
+
+    describe("where the status bar is not", () => {
+      beforeEach(() => useAppStore.setState({ mode: AppMode.DARK }));
+      afterEach(() => {
+        mockTextBox = { x: 0, y: 0, width: 0, height: 0 };
+      });
+
+      // A sky that starts below the window's top has no bar over it, from its first frame.
+      it("rests the moon as it was in a sky that starts below the window's top", async () => {
+        clockAt("12:00");
+        mockTextBox = { x: 0, y: 300, width: 10, height: 10 };
+        const { rerender } = await renderWithTheme(
+          <SafeAreaInsetsContext value={null}>
+            <Sky phase={PHASE.DAY} />
+          </SafeAreaInsetsContext>
+        );
+        const bare = moonCentreY();
+
+        await rerender(
+          <SafeAreaInsetsContext value={DYNAMIC_ISLAND_INSETS}>
+            <Sky phase={PHASE.DAY} />
+          </SafeAreaInsetsContext>
+        );
+
+        expect(moonCentreY()).toBe(bare);
       });
     });
 
