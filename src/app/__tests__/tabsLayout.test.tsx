@@ -3,18 +3,18 @@
 import TabsLayout, { TAB_BAR_PART, TAB_ROUTES } from "@/app/(tabs)/_layout";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, parse } from "node:path";
-import { useEffect } from "react";
-import { Keyboard, StyleSheet, Text, useColorScheme } from "react-native";
-import { router, Slot, usePathname, type Href } from "expo-router";
-import { userEvent } from "@testing-library/react-native";
+import { useEffect, useState } from "react";
+import { Keyboard, Pressable, StyleSheet, Text, View, useColorScheme } from "react-native";
+import { router, Slot, Stack, usePathname, type Href } from "expo-router";
+import { userEvent, within } from "@testing-library/react-native";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
 
 import { screenTopEdgeId } from "@/components/navigation/screen-edge";
 import { BACK_DESTINATION, TAB_GROUP } from "@/constants/BackDestinations";
-import { AppLocale, AppMode, HiddenTab, OpeningTab } from "@/enums/app";
+import { AppDirection, AppLocale, AppMode, HiddenTab, OpeningTab } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { useTabBarInset } from "@/hooks/useTabBarInset";
-import { PHONE, setWindow } from "@/test-helpers/window";
+import { PHONE, WINDOWS, setWindow } from "@/test-helpers/window";
 import { useAppStore } from "@/stores/app";
 import { useQuranStore } from "@/stores/quran";
 import { normalizeRoutePath, REPO_ROOT } from "@/test-helpers/routeTree";
@@ -27,22 +27,72 @@ import { useTabBarFrameStore } from "@/stores/tabBarFrame";
 import { TAB_BAR_ITEM_PART } from "@/components/ui/tab-bar-item";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { clearHaptics, firedHaptics } from "@/test-helpers/hapticMock";
-import { tabBarEdgeGap } from "@/utils/safeArea";
+import { sidePadding, tabBarEdgeGap } from "@/utils/safeArea";
+import { FOLD_AXIS, FOLD_STATE } from "@/constants/Fold";
+import type { Fold } from "@/hooks/useFold";
+import type { VerticalBarEdgeIOS } from "expo-status-bar";
 import type { TabBarScroll } from "@/contexts/TabBarScrollContext";
+import { APPLE_EDGE, RAIL_PLAYER_ID, SIDE_RAIL_PART } from "@/components/ui/side-rail";
+import { NARROW, PANE_PART, PanePair } from "@/components/ui/pane-pair";
+import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
+import { paneLayout } from "@/utils/paneLayout";
+import { PANES } from "@/constants/Panes";
+import { YOGA_ERRATA, layOutHost } from "@/test-helpers/yogaPlacement";
 
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@/hooks/useHaptic", () => jest.requireActual("@/test-helpers/hapticMock"));
+
+// The side Apple's system bars take on the iPhone Duo; none elsewhere.
+let mockEdge: VerticalBarEdgeIOS | null = null;
+// The safe area the app reports; none unless a test sets a side.
+const NO_SAFE_AREA = { top: 0, bottom: 0, left: 0, right: 0 };
+let mockInsets = NO_SAFE_AREA;
+jest.mock("react-native-safe-area-context", () => ({
+  ...jest.requireActual("react-native-safe-area-context"),
+  useSafeAreaInsets: () => mockInsets,
+}));
+
+// The fold the app reports; none unless a test sets one.
+let mockHinge: Fold = { state: FOLD_STATE.NONE };
+jest.mock("@/hooks/useFold", () => ({
+  ...jest.requireActual("@/hooks/useFold"),
+  useFold: () => mockHinge,
+}));
+
+jest.mock("expo-status-bar", () => ({
+  ...jest.requireActual("expo-status-bar"),
+  useVerticalBarEdgeIOS: () => mockEdge,
+}));
 
 const TAB_BAR_TRACK = TAB_BAR_ITEM_PART.TRACK;
 
 // The player reaches native audio modules that jest does not load; this stands
 // in for it while the Quran plays, so only where it is left out matters.
 const mockMiniPlayerId = "quran-mini-player-stand-in";
+// It keeps its full sheet's open state, as the real player does.
+const mockSheetId = "full-player-sheet-stand-in";
+const mockPlayerMounts = { count: 0 };
 jest.mock("@/components/audio/AudioPlayer", () => {
-  const { View } = jest.requireActual<typeof import("react-native")>("react-native");
+  const { Pressable, View } = jest.requireActual<typeof import("react-native")>("react-native");
+  const { useEffect, useState } = jest.requireActual<typeof import("react")>("react");
   return {
-    AudioPlayer: ({ hideQuran }: { hideQuran?: boolean }) =>
-      hideQuran ? null : <View testID={mockMiniPlayerId} />,
+    AudioPlayer: ({ hideQuran }: { hideQuran?: boolean }) => {
+      const [open, setOpen] = useState(false);
+      useEffect(() => {
+        mockPlayerMounts.count += 1;
+      }, []);
+      if (hideQuran) return null;
+      return (
+        <Pressable
+          testID={mockMiniPlayerId}
+          accessibilityRole="button"
+          accessibilityLabel="Open the player"
+          style={{ minWidth: 44, minHeight: 44 }}
+          onPress={() => setOpen(true)}>
+          {open ? <View testID={mockSheetId} /> : null}
+        </Pressable>
+      );
+    },
   };
 });
 
@@ -78,12 +128,21 @@ const ToolsScreen = () => {
 };
 
 /** The root's theme choice, as the app layout makes it from the stored mode. */
+// The app's direction; the wide-window tests read both.
+const direction = { rtl: false };
+
 const ModeTheme = ({ children }: { children: React.ReactNode }) => {
   const mode = useAppStore((state) => state.mode);
   const dark = isDarkMode(mode, useColorScheme());
+  const { rtl } = direction;
   return (
     <TamaguiProvider config={config} defaultTheme={dark ? AppMode.DARK : AppMode.LIGHT}>
-      <RTLContext value={{ isRTL: false, direction: "ltr" }}>{children}</RTLContext>
+      <RTLContext value={{ isRTL: rtl, direction: rtl ? "rtl" : "ltr" }}>
+        <View testID={WIDE_ROOT} style={{ flex: 1, direction: rtl ? "rtl" : "ltr" }}>
+          {/* The frame pads the side insets, as the app's root does. */}
+          <View style={[{ flex: 1 }, sidePadding(mockInsets, rtl)]}>{children}</View>
+        </View>
+      </RTLContext>
     </TamaguiProvider>
   );
 };
@@ -469,5 +528,354 @@ describe("tab bar folding", () => {
 
     expect(mockFold.current?.progress.get()).toBe(0);
     expect(mockFold.current?.collapsed.get()).toBe(false);
+  });
+});
+
+// An iPad mini: the bar upright, the rail turned.
+const DUO_TURNED = { width: 951, height: 669 };
+// Apple's side column's width, as a side inset.
+const DUO_COLUMN = 20;
+
+const MINI_UPRIGHT = { width: 744, height: 1133 };
+const MINI_TURNED = { width: 1133, height: 744 };
+
+const TODAY = "today-stand-in";
+const WIDE_ROOT = "wide-root";
+const READER = "reader-stand-in";
+const COUNTER = "counter-stand-in";
+const PAGE_OVER_QURAN = "quran-highlights";
+const counterMounts = { count: 0 };
+
+/** A tab screen with state of its own. */
+const Counter = () => {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    counterMounts.count += 1;
+  }, []);
+  return (
+    <Pressable testID={COUNTER} onPress={() => setCount((value) => value + 1)}>
+      <Text>{count}</Text>
+    </Pressable>
+  );
+};
+
+/** The tabs with screens that fill their place; under a stack when asked. */
+const renderWide = ({ stack = false }: { stack?: boolean } = {}) =>
+  renderRouter(
+    {
+      [LAYOUT]: stack ? () => <Stack screenOptions={{ headerShown: false }} /> : () => <Slot />,
+      [`${TAB_GROUP}/${LAYOUT}`]: TabsLayout,
+      ...Object.fromEntries(TAB_ROUTES.map((name) => [`${TAB_GROUP}/${name}`, () => null])),
+      [BACK_DESTINATION.HOME.route]: () => (
+        <View testID={TODAY} style={{ flex: 1 }}>
+          <PanePair start={<View />} end={<View />} narrow={NARROW.START} />
+        </View>
+      ),
+      [BACK_DESTINATION.QURAN.route]: () => <View testID={READER} style={{ flex: 1 }} />,
+      [BACK_DESTINATION.ATHKAR.route]: Counter,
+      [PAGE_OVER_QURAN]: () => <View testID={PAGE_OVER_QURAN} style={{ flex: 1 }} />,
+    },
+    { initialUrl: "/", wrapper: ModeTheme }
+  );
+
+describe("tabs on a wide window", () => {
+  const IPAD_TURNED = { width: WINDOWS.ipad11.height, height: WINDOWS.ipad11.width };
+  const RAIL = getTokenValue("$20", "size");
+  const railTabs = () =>
+    within(screen.getByTestId(SIDE_RAIL_PART.RAIL))
+      .getAllByRole("tab")
+      .map((tab) => tab.props.accessibilityLabel);
+
+  beforeEach(() => {
+    useAppStore.setState({ mode: AppMode.LIGHT, locale: AppLocale.EN });
+    useQuranStore.setState({ readerActive: false });
+  });
+
+  afterEach(async () => {
+    mockEdge = null;
+    direction.rtl = false;
+    mockInsets = NO_SAFE_AREA;
+    mockHinge = { state: FOLD_STATE.NONE };
+    counterMounts.count = 0;
+    await setWindow(PHONE);
+  });
+
+  it("moves the same tabs to a side rail, with the open one selected", async () => {
+    await setWindow(IPAD_TURNED);
+    await renderTabs();
+
+    expect(railTabs()).toEqual([
+      i18n.t("a11y.tab.home"),
+      i18n.t("a11y.tab.quran"),
+      i18n.t("a11y.tab.athkar"),
+      i18n.t("a11y.tab.tools"),
+    ]);
+    expect(screen.getByRole("tab", { name: i18n.t("a11y.tab.home"), selected: true })).toBeTruthy();
+    expect(screen.queryByTestId(TAB_BAR_TRACK)).toBeNull();
+    expect(controlProblems()).toEqual([]);
+  });
+
+  it("opens a tab from the rail", async () => {
+    await setWindow(IPAD_TURNED);
+    await renderTabs();
+
+    await userEvent.setup().press(screen.getByRole("tab", { name: i18n.t("a11y.tab.tools") }));
+
+    expect(screen.getByTestId("pathname")).toHaveTextContent(
+      normalizeRoutePath(BACK_DESTINATION.TOOLS.href)
+    );
+    expect(
+      screen.getByRole("tab", { name: i18n.t("a11y.tab.tools"), selected: true })
+    ).toBeTruthy();
+  });
+
+  it("keeps the floating bar on a phone", async () => {
+    await renderTabs();
+
+    expect(screen.queryByTestId(SIDE_RAIL_PART.RAIL)).toBeNull();
+    expect(screen.getByTestId(TAB_BAR_TRACK)).toBeOnTheScreen();
+  });
+
+  it("shows no rail on the Quran tab", async () => {
+    await setWindow(IPAD_TURNED);
+    await renderTabs();
+
+    await act(() => router.navigate(BACK_DESTINATION.QURAN.href));
+
+    expect(screen.queryByTestId(SIDE_RAIL_PART.RAIL)).toBeNull();
+    expect(screen.queryAllByRole("tab")).toEqual([]);
+  });
+
+  it.each([
+    { name: "closed", window: WINDOWS.duoOuter },
+    { name: "turned", window: { width: WINDOWS.duoInner.height, height: WINDOWS.duoInner.width } },
+  ])("puts the tabs in Apple's side column on the Duo, $name", async ({ window }) => {
+    mockEdge = APPLE_EDGE.TRAILING;
+    await setWindow(window);
+    await renderTabs();
+
+    expect(screen.getByTestId(SIDE_RAIL_PART.COLUMN)).toBeOnTheScreen();
+    expect(screen.getAllByRole("tab")).toHaveLength(4);
+    expect(screen.queryByTestId(SIDE_RAIL_PART.RAIL)).toBeNull();
+    expect(screen.queryByTestId(TAB_BAR_TRACK)).toBeNull();
+  });
+
+  it("sets the mini player at the foot of the page pane, at most 420 wide", async () => {
+    useQuranStore.setState({ readerActive: true });
+    await setWindow(IPAD_TURNED);
+    await renderTabs();
+
+    const layout = paneLayout({
+      width: IPAD_TURNED.width - RAIL,
+      insets: { left: 0, right: 0 },
+      textScale: 1,
+    });
+    if (layout.panes !== PANES.TWO) throw new Error("two panes fit beside the rail");
+    const place = StyleSheet.flatten(screen.getByTestId(RAIL_PLAYER_ID).props.style);
+    expect(place).toMatchObject({
+      position: "absolute",
+      start: RAIL + layout.lead + layout.start + layout.gap,
+      width: layout.end,
+    });
+    const dock = screen.getByTestId(TAB_BAR_ITEM_PART.DOCK);
+    expect(dock).toContainElement(screen.getByTestId(mockMiniPlayerId));
+    expect(StyleSheet.flatten(dock.parent?.props.style)?.maxWidth).toBeLessThanOrEqual(
+      EXPANDED_WIDTH.TAB_BAR + 2 * getTokenValue("$3.5", "space")
+    );
+  });
+
+  // The toast sits above the player, which is all the rail leaves at the foot.
+  it("tells the root how tall the player is, for the toast", async () => {
+    useQuranStore.setState({ readerActive: true });
+    await setWindow(IPAD_TURNED);
+    await renderTabs();
+
+    await act(() =>
+      fireEvent(screen.getByTestId(RAIL_PLAYER_ID), "layout", {
+        nativeEvent: { layout: { x: 0, y: 0, width: 420, height: 64 } },
+      })
+    );
+
+    expect(useTabBarFrameStore.getState().height).toBe(
+      64 + tabBarEdgeGap({ android: false, insetBottom: 0 })
+    );
+    expect(screen.getByTestId("inset")).toHaveTextContent(
+      String(64 + tabBarEdgeGap({ android: false, insetBottom: 0 }))
+    );
+  });
+  it("keeps one mini player, its sheet open, across bar, rail and the Quran tab", async () => {
+    useQuranStore.setState({ readerActive: false });
+    await setWindow(MINI_UPRIGHT);
+    await renderTabs();
+    expect(screen.getByTestId(TAB_BAR_TRACK)).toBeOnTheScreen();
+    await userEvent.setup().press(screen.getByTestId(mockMiniPlayerId));
+    expect(screen.getByTestId(mockSheetId)).toBeOnTheScreen();
+    const mounts = mockPlayerMounts.count;
+
+    await setWindow(MINI_TURNED);
+    expect(screen.getByTestId(SIDE_RAIL_PART.RAIL)).toBeOnTheScreen();
+    expect(screen.getByTestId(mockSheetId)).toBeOnTheScreen();
+
+    await act(() => router.navigate(BACK_DESTINATION.QURAN.href));
+    expect(screen.queryByTestId(SIDE_RAIL_PART.RAIL)).toBeNull();
+    expect(screen.getByTestId(mockSheetId)).toBeOnTheScreen();
+
+    await act(() => router.navigate(BACK_DESTINATION.HOME.href));
+    await setWindow(MINI_UPRIGHT);
+    expect(screen.getByTestId(mockSheetId)).toBeOnTheScreen();
+    expect(mockPlayerMounts.count).toBe(mounts);
+  });
+
+  it("keeps a tab screen and its state across the rail's threshold", async () => {
+    await setWindow(MINI_TURNED);
+    await renderWide();
+    await act(() => router.navigate(BACK_DESTINATION.ATHKAR.href));
+    const press = userEvent.setup();
+    await press.press(screen.getByTestId(COUNTER));
+    await press.press(screen.getByTestId(COUNTER));
+
+    await setWindow(MINI_UPRIGHT);
+    expect(screen.getByTestId(TAB_BAR_TRACK)).toBeOnTheScreen();
+    await setWindow(MINI_TURNED);
+
+    expect(screen.getByTestId(SIDE_RAIL_PART.RAIL)).toBeOnTheScreen();
+    expect(screen.getByTestId(COUNTER)).toHaveTextContent("2");
+    expect(counterMounts.count).toBe(1);
+  });
+
+  it.each([AppDirection.LTR, AppDirection.RTL])(
+    "lays the rail on the reading start and the screen beside it (%s)",
+    async (appDirection) => {
+      direction.rtl = appDirection === AppDirection.RTL;
+      const { width } = IPAD_TURNED;
+      await setWindow(IPAD_TURNED);
+      await renderWide();
+
+      const at = await layOutHost(screen.getByTestId(WIDE_ROOT), {
+        width,
+        direction: appDirection,
+        errata: YOGA_ERRATA.REACT_NATIVE,
+      });
+      const atStart = appDirection === AppDirection.LTR;
+      expect(at.span(screen.getByTestId(SIDE_RAIL_PART.RAIL))).toEqual({
+        left: atStart ? 0 : width - RAIL,
+        width: RAIL,
+      });
+      expect(at.span(screen.getByTestId(TODAY))).toEqual({
+        left: atStart ? RAIL : 0,
+        width: width - RAIL,
+      });
+      // The player stands over the page pane the screen lays out.
+      expect(at.span(screen.getByTestId(RAIL_PLAYER_ID))).toEqual(
+        at.span(screen.getByTestId(PANE_PART.END))
+      );
+    }
+  );
+
+  it.each([
+    { edge: APPLE_EDGE.LEADING, appDirection: AppDirection.LTR, atLeft: true },
+    { edge: APPLE_EDGE.LEADING, appDirection: AppDirection.RTL, atLeft: false },
+    { edge: APPLE_EDGE.TRAILING, appDirection: AppDirection.LTR, atLeft: false },
+    { edge: APPLE_EDGE.TRAILING, appDirection: AppDirection.RTL, atLeft: true },
+  ] as const)(
+    "puts the Duo's tabs on Apple's $edge side ($appDirection)",
+    async ({ edge, appDirection, atLeft }) => {
+      mockEdge = edge;
+      direction.rtl = appDirection === AppDirection.RTL;
+      const { width } = WINDOWS.duoOuter;
+      await setWindow(WINDOWS.duoOuter);
+      await renderWide();
+
+      const at = await layOutHost(screen.getByTestId(WIDE_ROOT), {
+        width,
+        direction: appDirection,
+        errata: YOGA_ERRATA.REACT_NATIVE,
+      });
+      const column = at.span(screen.getByTestId(SIDE_RAIL_PART.COLUMN));
+      expect(column.left).toBe(atLeft ? 0 : width - column.width);
+      const today = at.span(screen.getByTestId(TODAY));
+      expect(today).toEqual({ left: atLeft ? column.width : 0, width: width - column.width });
+    }
+  );
+
+  // Apple's column is a side inset outside the tab view's bounds, where no
+  // touch reaches; the tabs stand in the frame beside it, at a rail's width.
+  it.each([
+    { edge: APPLE_EDGE.LEADING, appDirection: AppDirection.LTR, atLeft: true },
+    { edge: APPLE_EDGE.TRAILING, appDirection: AppDirection.LTR, atLeft: false },
+    { edge: APPLE_EDGE.LEADING, appDirection: AppDirection.RTL, atLeft: false },
+    { edge: APPLE_EDGE.TRAILING, appDirection: AppDirection.RTL, atLeft: true },
+  ] as const)(
+    "keeps the Duo's tabs in the frame beside Apple's $edge inset ($appDirection)",
+    async ({ edge, appDirection, atLeft }) => {
+      const { width } = DUO_TURNED;
+      mockEdge = edge;
+      direction.rtl = appDirection === AppDirection.RTL;
+      mockInsets = { ...NO_SAFE_AREA, [atLeft ? "left" : "right"]: DUO_COLUMN };
+      await setWindow(DUO_TURNED);
+      await renderWide();
+
+      const at = await layOutHost(screen.getByTestId(WIDE_ROOT), {
+        width,
+        direction: appDirection,
+        errata: YOGA_ERRATA.REACT_NATIVE,
+      });
+      const column = at.span(screen.getByTestId(SIDE_RAIL_PART.COLUMN));
+      const frameStart = atLeft ? DUO_COLUMN : 0;
+      const frameEnd = atLeft ? width : width - DUO_COLUMN;
+      expect(column).toEqual({ left: atLeft ? frameStart : frameEnd - RAIL, width: RAIL });
+      // Every tab stays inside the column, so none spills over the screen.
+      for (const tab of screen.getAllByTestId(SIDE_RAIL_PART.TAB)) {
+        const span = at.span(tab);
+        expect(span.left).toBeGreaterThanOrEqual(column.left);
+        expect(span.left + span.width).toBeLessThanOrEqual(column.left + column.width);
+      }
+      expect(at.span(screen.getByTestId(TODAY))).toEqual({
+        left: atLeft ? frameStart + RAIL : frameStart,
+        width: frameEnd - frameStart - RAIL,
+      });
+      expect(at.span(screen.getByTestId(RAIL_PLAYER_ID))).toEqual(
+        at.span(screen.getByTestId(PANE_PART.END))
+      );
+    }
+  );
+
+  it.each([
+    { name: "no inset", insets: NO_SAFE_AREA },
+    { name: "an inset", insets: { ...NO_SAFE_AREA, left: DUO_COLUMN } },
+  ])("keeps the bar on the Duo's hinge, with $name reported for the column", async ({ insets }) => {
+    mockEdge = APPLE_EDGE.LEADING;
+    mockInsets = insets;
+    mockHinge = {
+      state: FOLD_STATE.FLAT,
+      band: { axis: FOLD_AXIS.VERTICAL, start: 455.5 - insets.left, size: 40 },
+    };
+    await setWindow(DUO_TURNED);
+    await renderWide();
+
+    expect(screen.getByTestId(TAB_BAR_TRACK)).toBeOnTheScreen();
+    expect(screen.queryByTestId(SIDE_RAIL_PART.COLUMN)).toBeNull();
+  });
+
+  it("draws no rail and keeps the reader's width when a page opens over Quran", async () => {
+    const { width } = IPAD_TURNED;
+    await setWindow(IPAD_TURNED);
+    await renderWide({ stack: true });
+    await act(() => router.navigate(BACK_DESTINATION.QURAN.href));
+    const readerSpan = async () =>
+      (
+        await layOutHost(screen.getByTestId(WIDE_ROOT), {
+          width,
+          direction: AppDirection.LTR,
+          errata: YOGA_ERRATA.REACT_NATIVE,
+        })
+      ).span(screen.getByTestId(READER, { includeHiddenElements: true }));
+    expect(await readerSpan()).toEqual({ left: 0, width });
+
+    await act(() => router.push(`/${PAGE_OVER_QURAN}`));
+
+    expect(screen.getByTestId(PAGE_OVER_QURAN)).toBeOnTheScreen();
+    expect(screen.queryByTestId(SIDE_RAIL_PART.RAIL, { includeHiddenElements: true })).toBeNull();
+    expect(await readerSpan()).toEqual({ left: 0, width });
   });
 });
