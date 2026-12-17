@@ -9,7 +9,7 @@
     }
   },
   "include": ["**/*.ts", "**/*.tsx", ".expo/types/**/*.ts", "expo-env.d.ts"],
-  // Replaces the base list; scripts/ runs under Bun and has its own project.
+  // Replaces the base list; scripts/ and local-data/ run under Bun, whose types redefine fetch.
   "exclude": [
     "${configDir}/node_modules",
     "${configDir}/babel.config.js",
@@ -17,6 +17,7 @@
     "${configDir}/jest.config.js",
     "${configDir}/android",
     "${configDir}/ios",
-    "${configDir}/scripts"
+    "${configDir}/scripts",
+    "${configDir}/local-data"
   ]
 }
