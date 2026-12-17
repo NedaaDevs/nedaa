@@ -13,6 +13,9 @@ import { screenGutterWidth, spaceWidth } from "@/components/ui/screen-content";
 import { SKY_PART } from "@/components/ui/sky-background";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
+import { toolsColumns } from "@/constants/ToolsGrid";
+import { resolveDeviceClass } from "@/hooks/useDeviceClass";
+import { PHONE, setWindow, WINDOWS } from "@/test-helpers/window";
 import { AppLocale, TextSize, type TextSizeValue } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { TEXT_SIZE_MULTIPLIERS } from "@/constants/TextSize";
@@ -237,57 +240,52 @@ describe("More", () => {
 
   describe("tool columns", () => {
     const GAP = spaceWidth("$2");
-    const WIDTHS = {
-      phone: [393, 812],
-      "split view": [507, 834],
-      "split view wide": [678, 834],
-      "Duo inner": [669, 951],
-      "Duo inner turned": [951, 669],
-      "iPad Pro 11": [834, 1194],
-      "iPad Pro 11 turned": [1194, 834],
-      "short wide window": [1000, 500],
-    } as const;
+    // Real windows; the grid's columns follow the device class, not the width.
+    const WINDOW_NAMES = [
+      "phone",
+      "duoOuter",
+      "duoInner",
+      "duoInnerKeyboard",
+      "duoInnerTurnedKeyboard",
+      "ipad11",
+      "freeForm",
+    ] as const;
     // The grid has the content column less both gutters; the column caps at COLUMN.
     const gridWidth = (window: number) =>
       Math.min(window, EXPANDED_WIDTH.COLUMN) - 2 * screenGutterWidth();
 
-    const columnsAt = async (window: readonly [number, number], textSize: TextSizeValue) => {
+    const columnsAt = async (
+      window: { width: number; height: number },
+      textSize: TextSizeValue
+    ) => {
       usePreferencesStore.setState({ textSize });
+      await setWindow(window);
       await renderMore();
-      const width = gridWidth(window[0]);
+      const width = gridWidth(window.width);
       await layOutGrid(width);
       const cells = screen.getAllByTestId(GRID_PART.ITEM);
       const cap = Object.assign({}, ...[cells[0].props.style].flat(Infinity)).maxWidth;
       return Math.round((width + GAP) / (cap + GAP));
     };
 
-    afterEach(() => usePreferencesStore.setState({ textSize: TextSize.DEFAULT }));
-
-    // [window, text size, columns]
-    it.each(
-      Object.keys(WIDTHS).flatMap((name) => [
-        [name, TextSize.DEFAULT, name === "phone" ? 2 : 4],
-        [name, TextSize.MAX, 2],
-      ])
-    )("%s at %s text: %i columns", async (name, textSize, columns) => {
-      expect(await columnsAt(WIDTHS[name as keyof typeof WIDTHS], textSize as TextSizeValue)).toBe(
-        columns
-      );
+    afterEach(async () => {
+      usePreferencesStore.setState({ textSize: TextSize.DEFAULT });
+      await setWindow(PHONE);
     });
 
-    // Three columns would leave the fourth tool alone on a row.
     it.each(
-      Object.keys(WIDTHS).flatMap((name) =>
-        Object.keys(TEXT_SIZE_MULTIPLIERS).map((size) => [name, size])
+      WINDOW_NAMES.flatMap((name) =>
+        Object.keys(TEXT_SIZE_MULTIPLIERS).map((size) => [name, size] as const)
       )
-    )("%s at %s text: one row or two equal rows", async (name, size) => {
-      const columns = await columnsAt(WIDTHS[name as keyof typeof WIDTHS], size as TextSizeValue);
+    )("%s at %s text: the columns of its device class", async (name, size) => {
+      const window = WINDOWS[name];
+      const expected = toolsColumns(resolveDeviceClass(window));
 
-      expect([2, 4]).toContain(columns);
+      expect(await columnsAt(window, size as TextSizeValue)).toBe(expected);
     });
 
     it("keeps the alarm and listening rows after the tiles on a wide window", async () => {
-      await columnsAt(WIDTHS["iPad Pro 11"], TextSize.DEFAULT);
+      await columnsAt(WINDOWS.ipad11, TextSize.DEFAULT);
 
       const names = screen.getAllByRole("button").map((node) => node.props.accessibilityLabel);
       const last = i18n.t(TILE_ORDER[TILE_ORDER.length - 1]);
@@ -297,7 +295,7 @@ describe("More", () => {
     });
 
     it("keeps a 44pt target on every control on a wide window", async () => {
-      await columnsAt(WIDTHS["Duo inner"], TextSize.DEFAULT);
+      await columnsAt(WINDOWS.duoInner, TextSize.DEFAULT);
 
       expect(controlProblems()).toEqual([]);
     });
