@@ -100,6 +100,31 @@ describe("AudioPlayer", () => {
     expect(screen.getByLabelText("Half")).toBeOnTheScreen();
   });
 
+  // A host that leaves the full player out keeps its bar, at any width.
+  it("trades the bar for the full player only where the host draws it", async () => {
+    mockView.current = playing(AUDIO_SOURCE.QURAN);
+    const host = (drawsPanel: boolean) => (
+      <AudioPlayer>
+        {({ bar, panel }) => (
+          <>
+            {bar}
+            {drawsPanel ? panel : null}
+          </>
+        )}
+      </AudioPlayer>
+    );
+    const { rerender } = await renderWithTheme(host(false));
+    expect(screen.getByTestId(AUDIO_PLAYER_PART.BAR)).toBeOnTheScreen();
+    expect(screen.queryByLabelText("Half")).toBeNull();
+
+    await rerender(host(true));
+    expect(screen.getByLabelText("Half")).toBeOnTheScreen();
+    expect(screen.queryByTestId(AUDIO_PLAYER_PART.BAR)).toBeNull();
+
+    await rerender(host(false));
+    expect(screen.getByTestId(AUDIO_PLAYER_PART.BAR)).toBeOnTheScreen();
+  });
+
   it("hands reader focus back to the bar once the sheet closes", async () => {
     const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent").mockClear();
     mockView.current = playing(AUDIO_SOURCE.QURAN);

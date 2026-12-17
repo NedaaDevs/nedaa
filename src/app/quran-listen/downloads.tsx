@@ -9,7 +9,7 @@ import { confirmSurahDelete } from "@/components/quran/listen/confirmSurahDelete
 import { DeleteDownloadsSheet } from "@/components/quran/listen/DeleteDownloadsSheet";
 import { DownloadRow } from "@/components/quran/listen/DownloadRow";
 import { ListNote } from "@/components/quran/listen/ListNote";
-import { AudioPlayer } from "@/components/audio/AudioPlayer";
+import { ListeningPlayerLayout } from "@/components/quran/listen/ListeningPlayerLayout";
 import { useMobileDataAsk } from "@/components/quran/listen/MobileDataSheet";
 import { ReciterMark } from "@/components/quran/listen/ReciterMark";
 import { Button } from "@/components/ui/button";
@@ -501,18 +501,19 @@ const QuranDownloadsScreen = () => {
 
   return (
     <ScreenSky>
-      <SectionList
-        sections={groups}
-        keyExtractor={(row) => `${row.recitation.id}:${row.surah}`}
-        renderItem={renderItem}
-        renderSectionHeader={renderSectionHeader}
-        stickySectionHeadersEnabled={false}
-        ListHeaderComponent={header}
-        ListFooterComponent={footer}
-        contentContainerStyle={{ paddingTop: insets.top, flexGrow: 1 }}
-        renderScrollComponent={(props: ScrollViewProps) => <SkyScrollView {...props} />}
-      />
-      <AudioPlayer padBottomInset />
+      <ListeningPlayerLayout>
+        <SectionList
+          sections={groups}
+          keyExtractor={(row) => `${row.recitation.id}:${row.surah}`}
+          renderItem={renderItem}
+          renderSectionHeader={renderSectionHeader}
+          stickySectionHeadersEnabled={false}
+          ListHeaderComponent={header}
+          ListFooterComponent={footer}
+          contentContainerStyle={{ paddingTop: insets.top, flexGrow: 1 }}
+          renderScrollComponent={(props: ScrollViewProps) => <SkyScrollView {...props} />}
+        />
+      </ListeningPlayerLayout>
       {mobileDataSheet}
       <DeleteDownloadsSheet
         isOpen={deleteAllOpen}
