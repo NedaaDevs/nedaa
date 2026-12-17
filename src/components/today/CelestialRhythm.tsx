@@ -27,12 +27,14 @@ type Props = {
   selected?: PrayerId;
   /** Fades the bowl while a state panel covers the day. */
   dimmed?: boolean;
+  /** Hidden but mounted, so the page sky draws its own sun and moon. */
+  hidden?: boolean;
   /** What the bowl holds, centred under its crest: the countdown. */
   children?: ReactNode;
 };
 
 /** The prayer day as a bowl: Fajr to Isha by day, walked back by night. */
-export const CelestialRhythm = ({ selected, dimmed, children }: Props) => {
+export const CelestialRhythm = ({ selected, dimmed, hidden = false, children }: Props) => {
   const { t } = useTranslation();
   const { now, day: today, following } = useShownDay();
   const { scene, hijriDay } = usePageSky();
@@ -40,7 +42,7 @@ export const CelestialRhythm = ({ selected, dimmed, children }: Props) => {
   const western = usePreferencesStore((state) => state.useWesternNumerals);
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   // The bowl carries the sky's sun or moon, so the page sky draws neither.
-  useClaimSkyBodies(today !== null);
+  useClaimSkyBodies(today !== null && !hidden);
 
   if (!today) return null;
 

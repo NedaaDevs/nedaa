@@ -1,4 +1,5 @@
-import { use, type ReactNode } from "react";
+import { use, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import type { HostInstance, ViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 // Components
@@ -65,6 +66,27 @@ const MainScreen = () => {
   const panes = usePaneLayout().panes;
   const besideRoom = deviceClass === DEVICE_CLASS.EXPANDED && panes === PANES.TWO;
   const beside = besideRoom ? detail.prayerId : undefined;
+  const sheetPrayer = besideRoom ? undefined : detail.prayerId;
+  // A fold that moves open details out of the sheet leaves reader focus to the
+  // sheet, which hands it to the pane's title once it is gone; a choice clears it.
+  const [seen, setSeen] = useState({ sheet: sheetPrayer, prayer: detail.prayerId });
+  const [handedOver, setHandedOver] = useState(false);
+  if (seen.sheet !== sheetPrayer || seen.prayer !== detail.prayerId) {
+    setSeen({ sheet: sheetPrayer, prayer: detail.prayerId });
+    setHandedOver(
+      seen.sheet !== undefined && sheetPrayer === undefined && seen.prayer === detail.prayerId
+    );
+  }
+  const paneTitle = useRef<ViewInstance>(null);
+  // Read once the sheet is gone: the pane's title when the details moved there, else the card.
+  const sheetReturn = useMemo<RefObject<HostInstance | null>>(
+    () => ({
+      get current() {
+        return paneTitle.current ?? detail.openerRef.current;
+      },
+    }),
+    [detail.openerRef]
+  );
   const note = useTodayNote();
 
   return (
@@ -90,6 +112,7 @@ const MainScreen = () => {
                     todayStyle={todayStyle}
                     selected={detail.prayerId}
                     paused={!live || beside !== undefined}
+                    hidden={beside !== undefined}
                   />
                 </Box>
                 {beside ? (
@@ -97,6 +120,8 @@ const MainScreen = () => {
                     <PrayerDetailPane
                       prayerId={beside}
                       onClose={detail.close}
+                      titleRef={paneTitle}
+                      handedOver={handedOver}
                       finalFocusRef={detail.openerRef}
                     />
                   </Box>
@@ -117,9 +142,9 @@ const MainScreen = () => {
           />
         </SkyScrollView>
         <PrayerDetailSheet
-          prayerId={besideRoom ? undefined : detail.prayerId}
+          prayerId={sheetPrayer}
           onClose={detail.close}
-          finalFocusRef={detail.openerRef}
+          finalFocusRef={sheetReturn}
         />
       </ScreenSky>
     </DaySimulator>
