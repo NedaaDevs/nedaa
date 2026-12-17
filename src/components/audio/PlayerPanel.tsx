@@ -607,7 +607,7 @@ export const PlayerPanel = ({
               width={playSize}
               height={playSize}
               borderRadius="$pill"
-              backgroundColor="$accent"
+              accent
               alignItems="center"
               justifyContent="center">
               <PlayFace icon={play.icon} busy={play.busy} size={playIconSize} />

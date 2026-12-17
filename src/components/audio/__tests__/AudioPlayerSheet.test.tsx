@@ -1,8 +1,10 @@
+import type { ComponentProps } from "react";
 import { StyleSheet } from "react-native";
 import { Gesture } from "react-native-gesture-handler";
 import { act, fireEvent, screen, userEvent } from "@testing-library/react-native";
 
 import { AudioPlayerSheet } from "@/components/audio/AudioPlayerSheet";
+import { usePlayerPage } from "@/components/audio/PlayerPanel";
 import {
   AUDIO_CONTROL,
   AUDIO_EXTRA,
@@ -87,9 +89,14 @@ const makeView = (
 
 const AFTER = `${AUDIO_PLAYER_PART.EXTRA}-${AUDIO_EXTRA.AFTER_SURAH}`;
 
+/** The sheet with its page kept by an owner, as the player keeps it. */
+const OwnedSheet = (props: Omit<ComponentProps<typeof AudioPlayerSheet>, "at">) => (
+  <AudioPlayerSheet {...props} at={usePlayerPage()} />
+);
+
 const onClose = jest.fn();
 const open = (view: AudioPlayerView) =>
-  renderWithTheme(<AudioPlayerSheet view={view} isOpen onClose={onClose} />);
+  renderWithTheme(<OwnedSheet view={view} isOpen onClose={onClose} />);
 
 const styleOf = (testID: string) => StyleSheet.flatten(screen.getByTestId(testID).props.style);
 
@@ -128,7 +135,7 @@ describe("AudioPlayerSheet", () => {
   it("draws a host's section on the player page only", async () => {
     const section = <Text testID={HOST_SECTION_TEST_ID}>Host</Text>;
     await renderWithTheme(
-      <AudioPlayerSheet
+      <OwnedSheet
         view={makeView(AUDIO_PLAYER_STATE.PLAYING, {
           output: { name: "Phone", elsewhere: false, onPick: jest.fn() },
         })}
@@ -162,7 +169,7 @@ describe("AudioPlayerSheet", () => {
     expect(view.next!.onPress).toHaveBeenCalled();
 
     await rerender(
-      <AudioPlayerSheet
+      <OwnedSheet
         view={makeView(AUDIO_PLAYER_STATE.PLAYING, {
           previous: undefined,
           next: undefined,
@@ -252,7 +259,7 @@ describe("AudioPlayerSheet", () => {
     const built = pan.mock.calls.length;
 
     const later = { ...view, progress: { ...view.progress, position: DURATION / 2 } };
-    await rerender(<AudioPlayerSheet view={later} isOpen onClose={onClose} />);
+    await rerender(<OwnedSheet view={later} isOpen onClose={onClose} />);
 
     expect(pan.mock.calls.length).toBe(built);
     pan.mockRestore();
@@ -268,7 +275,7 @@ describe("AudioPlayerSheet", () => {
   it.each(PHONE_APP_PAIRS)(
     "runs the seek bar left to right on a $phone phone in a $app app",
     async ({ phone, app }) => {
-      await renderWithTheme(<AudioPlayerSheet view={makeView()} isOpen onClose={onClose} />, {
+      await renderWithTheme(<OwnedSheet view={makeView()} isOpen onClose={onClose} />, {
         isRTL: app === AppDirection.RTL,
       });
 
@@ -485,7 +492,7 @@ describe("AudioPlayerSheet with the setting controls hidden", () => {
       output,
     });
   const openHidden = (view: AudioPlayerView) =>
-    renderWithTheme(<AudioPlayerSheet view={view} isOpen onClose={onClose} hides={READER} />);
+    renderWithTheme(<OwnedSheet view={view} isOpen onClose={onClose} hides={READER} />);
   const speedRow = () => screen.queryByText(t("audioPlayer.speed.title"));
   const toOptions = () => userEvent.press(screen.getByLabelText(t("audioPlayer.options.title")));
 

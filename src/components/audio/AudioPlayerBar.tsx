@@ -139,7 +139,7 @@ export const AudioPlayerBar = ({
           width={buttonSize}
           height={buttonSize}
           borderRadius="$pill"
-          backgroundColor="$accent"
+          accent
           alignItems="center"
           justifyContent="center">
           <PlayFace icon={play.icon} busy={play.busy} size={ICON_SIZES[iconSize]} />
