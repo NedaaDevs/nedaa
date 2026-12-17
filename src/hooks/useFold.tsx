@@ -18,7 +18,7 @@ import { sidePadding } from "@/utils/safeArea";
 // from the top. A seamless fold has size 0.
 export type FoldBand = { axis: FoldAxis; start: number; size: number };
 
-/** HALF_OPEN is never given yet: no source of the posture is read. */
+/** FoldReader gives NONE or FLAT; HALF_OPEN has no producer. */
 export type Fold =
   | { state: typeof FOLD_STATE.NONE }
   | { state: typeof FOLD_STATE.FLAT; band: FoldBand }
