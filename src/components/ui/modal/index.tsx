@@ -5,6 +5,7 @@ import { BackHandler, ScrollView } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { FOCUS_RING } from "@/components/ui/pressable";
 import { RTLContext, useRTL } from "@/contexts/RTLContext";
 import { sidePadding } from "@/utils/safeArea";
 
@@ -178,6 +179,7 @@ const ModalCloseButton: React.FC<ModalCloseButtonProps> = ({ children, onPress, 
         alignItems="center"
         justifyContent="center"
         pressStyle={{ opacity: 0.7 }}
+        focusStyle={FOCUS_RING}
         onPress={onPress}
         style={style}>
         {children}

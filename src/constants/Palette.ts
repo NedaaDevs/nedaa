@@ -47,7 +47,7 @@ export const PALETTE_KEYS = {
   highlight: "color.highlight",
   /** Shadow colour of the next-prayer card and the primary button. */
   accentGlow: "color.accent-glow",
-  /** The compact segmented choice and focus rings. */
+  /** Quiet control edges, under 3:1: never the focus ring. */
   border: "color.border",
   /** A text field's edge: 3:1 on the field over every sky. */
   fieldBorder: "color.field-border",

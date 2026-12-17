@@ -24,6 +24,7 @@ import {
   createStyledContext,
   withStaticProperties,
 } from "tamagui";
+import { FOCUS_RING } from "@/components/ui/pressable";
 import { useTheme, useThemeColor } from "@/components/ui/theme-color";
 import type { GetProps } from "tamagui";
 
@@ -104,6 +105,7 @@ const ButtonFrame = styled(View, {
   pressStyle: {
     opacity: 0.8,
   },
+  focusStyle: FOCUS_RING,
 
   variants: {
     // minHeight, not height: the box is a floor that grows with a scaled or
@@ -118,7 +120,14 @@ const ButtonFrame = styled(View, {
     },
     // A glass fill's hairline ring is an inset shadow, not a stroke.
     intent: {
-      primary: { backgroundColor: fillOf(BUTTON_INTENT.PRIMARY) },
+      // The accent fill shares the ring's hue, so its ring takes the label's ink.
+      primary: {
+        backgroundColor: fillOf(BUTTON_INTENT.PRIMARY),
+        focusStyle: {
+          ...FOCUS_RING,
+          outlineColor: `$${BUTTON_INTENT_COLORS[BUTTON_INTENT.PRIMARY].ink}`,
+        },
+      },
       outline: { backgroundColor: fillOf(BUTTON_INTENT.OUTLINE) },
       // The text button: no fill, at the touch floor.
       link: {
