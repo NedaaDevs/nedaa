@@ -89,7 +89,7 @@ import {
 import { Icon } from "@/components/ui/icon";
 import { Material, MATERIAL } from "@/components/ui/material";
 import { useElevationShadow } from "@/components/ui/material/edge";
-import { Pressable, type PressableProps } from "@/components/ui/pressable";
+import { FOCUS_RING, Pressable, type PressableProps } from "@/components/ui/pressable";
 import { ELEVATION_LEVEL } from "@/constants/Elevation";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { PlatformType } from "@/enums/app";
@@ -878,6 +878,8 @@ ActionsheetDragIndicator.displayName = "ActionsheetDragIndicator";
 const ActionsheetItem = styled(View, {
   name: "ActionsheetItem",
   role: "button",
+  // A View carrying a role is not yet an accessibility element.
+  accessible: true,
   flexDirection: "row",
   alignItems: "center",
   minHeight: 44,
@@ -888,6 +890,7 @@ const ActionsheetItem = styled(View, {
   pressStyle: {
     backgroundColor: "$quietTint",
   },
+  focusStyle: FOCUS_RING,
 });
 
 // --- ActionsheetItemText ---

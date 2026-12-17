@@ -6,6 +6,18 @@ import type { GetProps } from "tamagui";
 /** How far a control fades under a finger. */
 export const PRESSED_OPACITY = 0.7;
 
+/**
+ * The keyboard focus ring: `$accentText`, 2pt, drawn inside the control's own
+ * edge, so a parent that clips never cuts it and focus moves no layout.
+ * Android reports keyboard focus only; iOS draws its own ring.
+ */
+export const FOCUS_RING = {
+  outlineColor: "$accentText",
+  outlineWidth: 2,
+  outlineOffset: -2,
+  outlineStyle: "solid",
+} as const;
+
 const PressableFrame = styled(View, {
   name: "Pressable",
   // A View carrying a role is not yet an accessibility element.
@@ -15,6 +27,7 @@ const PressableFrame = styled(View, {
   pressStyle: {
     opacity: PRESSED_OPACITY,
   },
+  focusStyle: FOCUS_RING,
   variants: {
     /** The tab bar sits above the platform floor; everything else sits on it. */
     target: {

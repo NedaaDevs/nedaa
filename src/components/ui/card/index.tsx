@@ -4,6 +4,7 @@ import { styled, YStack } from "tamagui";
 import type { GetProps, TamaguiElement } from "tamagui";
 
 import { useRestingSurface } from "@/components/ui/material/edge";
+import { FOCUS_RING } from "@/components/ui/pressable";
 import { usePressScale } from "@/components/ui/pressable/pressScale";
 
 const CardFrame = styled(YStack, {
@@ -105,6 +106,7 @@ const CardPressableFrame = styled(CardFrame, {
   pressStyle: {
     opacity: 0.7,
   },
+  focusStyle: FOCUS_RING,
 
   variants: {
     disabled: {
