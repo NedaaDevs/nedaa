@@ -29,6 +29,12 @@ export const RECITATION_GLIDE_MS = 120;
 export const LANDING_MARK_MS = 4000;
 export const LANDING_FADE_MS = 300;
 
+// How long Continuous waits for a landing's page that never reports ready or
+// failed; past it the list moves to the page's top.
+export const LANDING_READY_CAP_MS = 1500;
+// How long a landing waits for the list to reach the rest before it names pages again.
+export const REST_REACH_MS = 1000;
+
 // How long a way back, to a page or to the saved place, stays offered.
 export const BACK_PILL_MS = 6000;
 

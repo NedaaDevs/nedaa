@@ -352,6 +352,29 @@ describe("EnginePage", () => {
   });
 });
 
+describe("EnginePage asked to place a landing", () => {
+  it("reports no line when its page fails to load", async () => {
+    // The page never answers the measure, so only the failure can report.
+    qvpApi.ayahs.mockReturnValue(new Promise(() => {}));
+    const onLandingShift = jest.fn();
+    await renderWithTheme(
+      <EnginePage
+        {...pageProps(5)}
+        landingAyah={{ surah: 2, ayah: 30 }}
+        onLandingShift={onLandingShift}
+      />
+    );
+    const view = screen.getByTestId("qvp-page-view");
+    await act(async () => view.props.onError({ message: "no page data" }));
+    expect(onLandingShift.mock.calls).toEqual([[null]]);
+  });
+
+  it("listens for no failure when no landing waits on it", async () => {
+    await renderPage(5);
+    expect(screen.getByTestId("qvp-page-view").props.onError).toBeUndefined();
+  });
+});
+
 describe("EnginePage body swipe on Android", () => {
   const renderSwiping = async (onTap = jest.fn()) => {
     const onSwipe = jest.fn();

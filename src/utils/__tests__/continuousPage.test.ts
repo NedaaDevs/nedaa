@@ -1,5 +1,10 @@
 import { TOTAL_PAGES } from "@/constants/Quran";
-import { continuousSlots, pageMostInView } from "@/utils/continuousPage";
+import {
+  ayahLandingOffset,
+  continuousSlots,
+  landingShift,
+  pageMostInView,
+} from "@/utils/continuousPage";
 import { ReaderLayoutMode } from "@/utils/readerSpread";
 import { enginePageBox, enginePagePlace, ordinaryFillSpacing } from "@/utils/enginePageBox";
 
@@ -91,5 +96,104 @@ describe("continuousSlots", () => {
     const { box } = continuousSlots(frame, 34);
     expect(box).toEqual(pages);
     expect(ordinaryFillSpacing(box)).toBeCloseTo(ordinaryFillSpacing(pages), 10);
+  });
+});
+
+// A page view's lines, 52 pt apart from 40 pt down, as word boxes in view points.
+const LINE_TOP = 40;
+const LINE_STEP = 52;
+const lineWords = (line: number, words = 3) =>
+  Array.from({ length: words }, (_, i) => ({
+    x0: 300 - i * 90,
+    y0: LINE_TOP + (line - 1) * LINE_STEP + (i % 2),
+    x1: 380 - i * 90,
+    y1: LINE_TOP + (line - 1) * LINE_STEP + 40,
+  }));
+
+describe("landingShift", () => {
+  it.each([
+    [
+      "the first ayah of a page sits on the page's first line",
+      {
+        ayah: { surah: 2, ayah: 6 },
+        ayahLine: lineWords(1, 2),
+        firstLine: lineWords(1),
+        headers: [],
+      },
+      0,
+    ],
+    [
+      "the last ayah of a page sits on its last line",
+      {
+        ayah: { surah: 2, ayah: 16 },
+        ayahLine: lineWords(15, 2),
+        firstLine: lineWords(1),
+        headers: [],
+      },
+      14 * LINE_STEP,
+    ],
+    [
+      "an ayah on a page not laid out yet has no shift",
+      {
+        ayah: { surah: 2, ayah: 16 },
+        ayahLine: [null, null],
+        firstLine: lineWords(1),
+        headers: [],
+      },
+      null,
+    ],
+    [
+      "a surah's first ayah lands on its name on the page that opens it",
+      {
+        ayah: { surah: 3, ayah: 1 },
+        ayahLine: lineWords(9, 2),
+        firstLine: lineWords(1),
+        headers: [{ surah: 3, box: { x0: 20, y0: 404, x1: 380, y1: 450 } }],
+      },
+      404 - LINE_TOP,
+    ],
+    [
+      "a later ayah of that surah lands on its own line",
+      {
+        ayah: { surah: 3, ayah: 2 },
+        ayahLine: lineWords(10, 2),
+        firstLine: lineWords(1),
+        headers: [{ surah: 3, box: { x0: 20, y0: 404, x1: 380, y1: 450 } }],
+      },
+      9 * LINE_STEP,
+    ],
+    [
+      "a page that opens with a surah's name measures from the name",
+      {
+        ayah: { surah: 1, ayah: 1 },
+        ayahLine: lineWords(3, 2),
+        firstLine: lineWords(3),
+        headers: [{ surah: 1, box: { x0: 20, y0: 24, x1: 380, y1: 70 } }],
+      },
+      0,
+    ],
+    [
+      "a later ayah on a page that opens with a surah's name measures from the name",
+      {
+        ayah: { surah: 2, ayah: 3 },
+        ayahLine: lineWords(5, 2),
+        firstLine: lineWords(3),
+        headers: [{ surah: 2, box: { x0: 20, y0: 24, x1: 380, y1: 70 } }],
+      },
+      LINE_TOP + 4 * LINE_STEP - 24,
+    ],
+  ])("%s", (_, place, shift) => {
+    expect(landingShift(place)).toBe(shift);
+  });
+});
+
+describe("ayahLandingOffset", () => {
+  it("adds the shift to the top of the ayah's page", () => {
+    expect(ayahLandingOffset(303, SLOT, 604 * SLOT - VIEW, 520)).toBe(302 * SLOT + 520);
+  });
+
+  it("stops at the list's end", () => {
+    const end = TOTAL_PAGES * SLOT - VIEW;
+    expect(ayahLandingOffset(TOTAL_PAGES, SLOT, end, 700)).toBe(end);
   });
 });

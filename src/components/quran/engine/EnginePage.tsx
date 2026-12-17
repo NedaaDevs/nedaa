@@ -29,6 +29,7 @@ import { usePageHide } from "@/components/quran/engine/hide/usePageHide";
 import type { PagePress } from "@/components/quran/engine/sheet/pagePress";
 import { useAyahPress } from "@/components/quran/engine/sheet/useAyahPress";
 import { useAyahElements } from "@/components/quran/engine/useAyahElements";
+import { useLandingShift } from "@/components/quran/engine/useLandingShift";
 import { usePageLastWords } from "@/components/quran/engine/usePageLastWords";
 import { useEngineTajweed } from "@/components/quran/engine/useEngineTajweed";
 import { pageBookmarksLabel, usePageBookmarks } from "@/components/quran/engine/usePageBookmarks";
@@ -101,6 +102,10 @@ type EnginePageProps = {
   recitedWord?: RecitedWord | null;
   // How far the number band rises into the empty foot of the page view.
   footLift?: number;
+  // An ayah a jump lands on, and where its line's distance below the page's
+  // first line is reported once the page is laid out.
+  landingAyah?: AyahRef | null;
+  onLandingShift?: (shift: number | null) => void;
 };
 
 export const ENGINE_PAGE_WINDOW = "engine-page-window";
@@ -145,6 +150,8 @@ const EnginePage = ({
   active = true,
   recitedWord = null,
   footLift = 0,
+  landingAyah = null,
+  onLandingShift,
 }: EnginePageProps) => {
   const viewRef = useRef<QvpPageViewHandle>(null);
   const [viewHeight, setViewHeight] = useState(0);
@@ -253,6 +260,9 @@ const EnginePage = ({
     if (isTurnAction(actionName)) onTurn?.(TURN_ACTION[actionName]);
   };
   const tajweed = useEngineTajweed({ page, viewRef, loadedPage, tone, scheme });
+  useLandingShift({ viewRef, page, loadedPage, ayah: landingAyah, onShift: onLandingShift });
+  // A page that fails to load has no line for a landing to wait on.
+  const onLandingError = landingAyah && onLandingShift ? () => onLandingShift(null) : undefined;
   const pressOpen = ayahPress.press != null;
   useEffect(() => {
     if (!pressOpen) return;
@@ -349,6 +359,7 @@ const EnginePage = ({
               // A zoom moves the ink from under a screen reader's elements.
               zoomEnabled={!screenReader}
               onPageLoad={handleLoad}
+              onError={onLandingError}
               onSwipe={handleSwipe}
               onDressChanged={onDressChanged ? (e) => onDressChanged(e.info) : undefined}
               onLayout={handleLayout}
