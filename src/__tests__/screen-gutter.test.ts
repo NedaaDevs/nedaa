@@ -72,8 +72,8 @@ const HAND_GUTTER = new RegExp(
 const INNER_INSETS: Readonly<Record<string, number>> = {
   // A widget card's expanded body and the battery-done card.
   "app/settings/widgets.tsx": 2,
-  // The empty state's centred copy, set narrower than the column.
-  "app/umrah/history.tsx": 1,
+  // The empty state's centred copy and the pane's hint, set narrower than the column.
+  "components/umrah/UmrahHistoryList.tsx": 2,
 };
 
 /** How many times a file sets a gutter-wide horizontal inset by hand. */

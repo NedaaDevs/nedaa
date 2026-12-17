@@ -115,7 +115,9 @@ jest.mock("react-native-safe-area-context", () =>
   jest.requireActual("@/test-helpers/safeAreaMock")
 );
 // The header reads the navigator for a route back; this one is handled by the screen.
+// The header reads the module's contexts too, so only its hooks are stubbed.
 jest.mock("@/components/ui/screen-header/useBackDestination", () => ({
+  ...jest.requireActual("@/components/ui/screen-header/useBackDestination"),
   useBackDestination: () => undefined,
   useBackBehind: () => ({}),
 }));
