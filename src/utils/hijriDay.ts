@@ -4,7 +4,8 @@ import { deviceTimeZone, HijriNative, type HijriDate } from "@/utils/date";
 import { HIJRI_NO_OFFSET } from "@/utils/hijriAdjustment";
 
 const log = AppLogger.create("hijri");
-// Zones already logged, so each is logged once per launch.
+// Zones already logged, so each is logged once per launch. The line leaves the zone
+// out: a place's zone names a region.
 const unreadZones = new Set<string>();
 
 /** The Hijri date of the day `moment` falls on in `timezone`, moved by `offset` days. */
@@ -27,8 +28,7 @@ export const hijriDateAtPlace = (moment: Date, timezone: string, offset: number)
     if (Number.isNaN(moment.getTime())) throw error;
     if (!unreadZones.has(timezone)) {
       unreadZones.add(timezone);
-      const reason = error instanceof Error ? `: ${error.message}` : "";
-      log.w("Calendar", `cannot read ${timezone}, using the phone's zone${reason}`);
+      log.w("Calendar", "cannot read the place's zone, using the phone's zone");
     }
     return hijriDateAt(moment, deviceTimeZone(), offset);
   }

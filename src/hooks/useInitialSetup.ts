@@ -15,8 +15,9 @@ import { initDatabases } from "@/services/databases";
 import { AppLogger } from "@/utils/appLogger";
 import { installLifecycleLogging } from "@/utils/appLifecycle";
 import { processNativeDiagnostics } from "@/utils/nativeDiagnostics";
-// Registers its section of the diagnostic report.
+// Each registers its section of the diagnostic report.
 import "@/services/soundStateReport";
+import "@/services/stateReport";
 
 // Screenshot mode
 import { seedScreenshotState } from "@/screenshot-mode/seedScreenshotState";
