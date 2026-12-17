@@ -190,6 +190,24 @@ index 8c3c6f84487d4ef5263d75dbbad82d8848fc83f9..af645cc4b18578889a633882b177d845
      let delegate = DownloadTaskDelegate(sharedObject: self, destination: to, promise: promise)
      let task = session.downloadTask(withResumeData: data)
  
+diff --git a/ios/FileSystemFile.swift b/ios/FileSystemFile.swift
+index f9c1cd3..b8d2b0f 100644
+--- a/ios/FileSystemFile.swift
++++ b/ios/FileSystemFile.swift
+@@ -150,10 +150,10 @@ internal final class FileSystemFile: FileSystemPath {
+     }
+     let fileHandle = try FileHandle(forWritingTo: url)
+     defer {
+-      fileHandle.closeFile()
++      try? fileHandle.close()
+     }
+-    fileHandle.seekToEndOfFile()
+-    fileHandle.write(data)
++    try fileHandle.seekToEnd()
++    try fileHandle.write(contentsOf: data)
+   }
+ 
+   func text() throws -> String {
 diff --git a/ios/Legacy/FileSystemBackgroundSessionHandler.swift b/ios/Legacy/FileSystemBackgroundSessionHandler.swift
 index 74fae4fd0f0eca5a1622aaf956322bf7d6b3bcb3..f2e8daf44b7391ffe5fd438c0804a1512aab5c17 100644
 --- a/ios/Legacy/FileSystemBackgroundSessionHandler.swift
