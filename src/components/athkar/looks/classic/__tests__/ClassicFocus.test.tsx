@@ -1,4 +1,4 @@
-import { AccessibilityInfo, Text } from "react-native";
+import { AccessibilityInfo, StyleSheet, Text } from "react-native";
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
 import { createGestureController } from "react-native-gesture-handler/jest-utils";
 
@@ -525,6 +525,15 @@ describe("ClassicFocus", () => {
     const sides = within(screen.getByTestId(FOCUS_HINT_PART.SIDES, hidden));
     expect(sides.getByText(t("athkar.audio.previous"), hidden)).toBeOnTheScreen();
     expect(sides.queryByText(t("athkar.focus.next"), hidden)).toBeNull();
+  });
+
+  // The marks sit on the line under the position marks, which run edge to edge.
+  it("sets the side marks apart from the position marks", async () => {
+    const props = propsOf({}, { hintSeen: false });
+    await renderWithTheme(<ClassicFocus {...props} />);
+    const row = screen.getByTestId(FOCUS_HINT_PART.SIDES, hidden).parent;
+    expect(row).toHaveStyle({ marginTop: expect.any(Number) });
+    expect(StyleSheet.flatten(row?.props.style).marginTop).toBeGreaterThan(0);
   });
 
   it("shows no hint once it has been seen", async () => {

@@ -182,6 +182,12 @@ export const MOON_GLYPH = {
   tiltDegrees: 38,
 } as const;
 
+/** The radius of each body's disc, which a status bar must leave clear. */
+export const BODY_RADIUS = {
+  [CELESTIAL_BODY.SUN]: SUN_GLYPH.core,
+  [CELESTIAL_BODY.MOON]: MOON_GLYPH.radius,
+} as const satisfies Record<CelestialBody, number>;
+
 /** Each phase's share of the Adaptive swatch, from the Appearance design. */
 export const ADAPTIVE_SWATCH_WEIGHT: Record<Phase, number> = {
   [PHASE.DAWN]: 20,

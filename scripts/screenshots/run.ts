@@ -64,6 +64,7 @@ import {
   writeFrames,
 } from "./frame-output.ts";
 import { sweepStale } from "./store-output.ts";
+import { pinnedStatusBarArgs } from "./status-bar.ts";
 import { findTargets, startTarget } from "./targets.ts";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -158,24 +159,7 @@ const relative = (file: string) => path.relative(PROJECT_ROOT, file);
 // iOS draws the real clock, battery and signal; pin them so every capture
 // matches. Cleared on exit, including a failed run or Ctrl-C.
 const pinStatusBar = (udid: string) => {
-  shQuiet("xcrun", [
-    "simctl",
-    "status_bar",
-    udid,
-    "override",
-    "--time",
-    "9:41",
-    "--batteryState",
-    "discharging",
-    "--batteryLevel",
-    "100",
-    "--wifiBars",
-    "3",
-    "--cellularMode",
-    "active",
-    "--cellularBars",
-    "4",
-  ]);
+  shQuiet("xcrun", [...pinnedStatusBarArgs(udid)]);
   return restoreOnExit(async () => {
     try {
       execFileSync("xcrun", ["simctl", "status_bar", udid, "clear"], { stdio: "ignore" });

@@ -1,4 +1,4 @@
-import { SCREENSHOT_SCENARIO, type ScreenshotScenario } from "@/constants/Screenshot";
+import { QIBLA_PRESET, SCREENSHOT_SCENARIO, type ScreenshotScenario } from "@/constants/Screenshot";
 import { AppLocale } from "@/enums/app";
 import { describe, expect, test } from "bun:test";
 import { SHOT_STEP } from "@/screenshot-mode/shotSteps";
@@ -22,6 +22,16 @@ const everyLocale = (light: ScreenshotScenario, dark: ScreenshotScenario) =>
     AppLocale,
     ByTheme
   >;
+
+describe("the Qibla shot", () => {
+  const qibla = SHOTS.filter((shot) => shot.screen === "qibla");
+
+  test("shows the dial aligned, in Madinah", () => {
+    expect(qibla.map(({ seed, scenario }) => ({ seed, scenario }))).toEqual([
+      { seed: QIBLA_PRESET.MADINAH_ALIGNED_176, scenario: S.MADINAH_DAY },
+    ]);
+  });
+});
 
 describe("shot file", () => {
   test("every shot in the file is valid", () => {

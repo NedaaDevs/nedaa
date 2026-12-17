@@ -11,6 +11,7 @@ import { PHASE, type Phase } from "@/constants/Phase";
 import {
   ADAPTIVE_SWATCH_WEIGHT,
   ASR_LIGHT,
+  BODY_RADIUS,
   CELESTIAL_BODY,
   DARK_SKY,
   LIGHT_SKY,
@@ -206,18 +207,25 @@ export const arcCentre = (progress: number, width: number, height: number, isRTL
   };
 };
 
-/** A body's disc centre: on its arc while the body is up, else its corner. */
+/**
+ * A body's disc centre: on its arc while the body is up, else its corner. With
+ * `clearTop`, the status bar's bottom edge, the disc never rises above it.
+ */
 export const bodyCentre = (
   body: CelestialBody,
   disc: SkyDisc,
   width: number,
   height: number,
   isRTL: boolean,
-  position?: CelestialPosition
-) =>
-  position?.body === body
-    ? arcCentre(position.progress, width, height, isRTL)
-    : centreOf(disc, width);
+  position?: CelestialPosition,
+  clearTop = 0
+) => {
+  const { cx, cy } =
+    position?.body === body
+      ? arcCentre(position.progress, width, height, isRTL)
+      : centreOf(disc, width);
+  return { cx, cy: Math.max(cy, clearTop + BODY_RADIUS[body]) };
+};
 
 /** The scene's layers, front first: the order `skyBackgroundImage` paints them in. */
 export const SKY_LAYERS = [

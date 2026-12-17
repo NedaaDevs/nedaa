@@ -1,5 +1,6 @@
-import { useRef, useState, type ReactNode } from "react";
+import { use, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useWindowDimensions, type LayoutChangeEvent, type ViewInstance } from "react-native";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 
 import { OpaqueBackground } from "@/components/ui/background";
 import { SkyBodiesContext, useSkyBodyClaims } from "@/components/ui/sky-background/bodies";
@@ -16,6 +17,7 @@ import { LiveSkyContext, useLiveSky } from "@/components/ui/sky-background/useLi
 import { useScreenLive } from "@/hooks/useScreenLive";
 import { useStatusBarFade } from "@/hooks/useStatusBarFade";
 import { measureInWindow } from "@/utils/measureInWindow";
+import { measureNow } from "@/utils/measureNow";
 import { belowLine, type WindowRect } from "@/utils/sky";
 
 export { SKY_PART, SkyOccluder, SkyScrollView, SkyStaticView };
@@ -30,12 +32,16 @@ type Props = {
 export const SkyBackground = ({ children, paused = false }: Props) => {
   const window = useWindowDimensions();
   const [size, setSize] = useState({ width: window.width, height: window.height });
+  const insetTop = use(SafeAreaInsetsContext)?.top ?? 0;
   const sky = useLiveSky();
   const { scene, celestial, hijriDay, isRTL, reduced } = sky;
 
   // Text blocks over the sky, in window points, and where the sky itself sits.
   const [boxes, setBoxes] = useState<Record<string, WindowRect>>({});
   const [origin, setOrigin] = useState({ x: 0, y: 0 });
+  // The status bar's bottom edge in the canvas's own points: a sky that starts
+  // below the window's top has none over it. No provider, no bar.
+  const clearTop = Math.max(0, insetTop - origin.y);
   const [epoch, setEpoch] = useState(0);
   const canvas = useRef<ViewInstance>(null);
   // Stable, and a no-op for an unchanged box: measuring never loops a render.
@@ -53,6 +59,13 @@ export const SkyBackground = ({ children, paused = false }: Props) => {
         return same ? current : { ...current, [id]: box };
       })
   );
+  // Before paint, so the first frame knows where the sky sits; again as the
+  // screen settles, which can move it.
+  useLayoutEffect(() => {
+    measureNow(canvas.current, (box) =>
+      setOrigin((was) => (was.x === box.x && was.y === box.y ? was : { x: box.x, y: box.y }))
+    );
+  }, [epoch]);
   const registry = { report, epoch, remeasure: () => setEpoch((value) => value + 1) };
 
   // Text the status bar hides leaves the sun and moon bright.
@@ -70,6 +83,7 @@ export const SkyBackground = ({ children, paused = false }: Props) => {
   const { bodyOpacity, drawn } = useBodyOpacity({
     ...sky,
     ...size,
+    clearTop,
     boxes: onSky,
     claimed,
     claimedAtOnce,
@@ -91,6 +105,7 @@ export const SkyBackground = ({ children, paused = false }: Props) => {
         isRTL={isRTL}
         reduced={reduced || paused}
         {...size}
+        clearTop={clearTop}
         bodies={drawn}
         bodyOpacity={bodyOpacity}
       />

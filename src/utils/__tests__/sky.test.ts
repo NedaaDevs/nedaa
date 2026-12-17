@@ -5,6 +5,7 @@ import {
   ADAPTIVE_SWATCH_WEIGHT,
   ASR_LIGHT,
   CELESTIAL_BODY,
+  BODY_RADIUS,
   DARK_SKY,
   LIGHT_SKY,
   SKY_ARC,
@@ -16,6 +17,7 @@ import processBackgroundImage from "react-native/Libraries/StyleSheet/processBac
 import {
   arcCentre,
   belowLine,
+  bodyCentre,
   discOverlaps,
   fadedDisc,
   flattenOver,
@@ -310,6 +312,56 @@ describe("arcCentre", () => {
 
   it("rises from the right edge in a right-to-left layout", () => {
     expect(arcCentre(0.2, W, H, true).cx).toBeCloseTo(W - arcCentre(0.2, W, H, false).cx);
+  });
+});
+
+describe("bodyCentre under the status bar", () => {
+  const W = 400;
+  const H = 900;
+
+  it.each(INSETS)("rests a body's disc below a %s pt status bar", (clearTop) => {
+    for (const body of Object.values(CELESTIAL_BODY)) {
+      const disc = body === CELESTIAL_BODY.MOON ? DARK_SKY.moon.disc : LIGHT_SKY.sun.disc;
+      const { cy } = bodyCentre(body, disc, W, H, false, undefined, clearTop);
+      expect(cy - BODY_RADIUS[body]).toBeGreaterThanOrEqual(clearTop);
+    }
+  });
+
+  it.each(INSETS)("keeps a body at the arc's peak below a %s pt status bar", (clearTop) => {
+    const { cy } = bodyCentre(
+      CELESTIAL_BODY.MOON,
+      DARK_SKY.moon.disc,
+      W,
+      H,
+      false,
+      { body: CELESTIAL_BODY.MOON, progress: 0.5 },
+      clearTop
+    );
+    expect(cy - BODY_RADIUS[CELESTIAL_BODY.MOON]).toBeGreaterThanOrEqual(clearTop);
+  });
+
+  it("leaves a body that is already clear where it is", () => {
+    const rest = bodyCentre(CELESTIAL_BODY.MOON, DARK_SKY.moon.disc, W, H, false);
+    expect(bodyCentre(CELESTIAL_BODY.MOON, DARK_SKY.moon.disc, W, H, false, undefined, 0)).toEqual(
+      rest
+    );
+  });
+
+  it("moves a body without a jump along its arc as the clamp starts to apply", () => {
+    const steps = Array.from({ length: 401 }, (_, i) => i / 400);
+    for (const body of Object.values(CELESTIAL_BODY)) {
+      const disc = body === CELESTIAL_BODY.MOON ? DARK_SKY.moon.disc : LIGHT_SKY.sun.disc;
+      const ys = steps.map(
+        (progress) => bodyCentre(body, disc, W, H, false, { body, progress }, INSETS[3]).cy
+      );
+      const rawYs = steps.map(
+        (progress) => bodyCentre(body, disc, W, H, false, { body, progress }).cy
+      );
+      const widest = Math.max(...rawYs.slice(1).map((y, i) => Math.abs(y - rawYs[i])));
+      ys.slice(1).forEach((y, i) => {
+        expect(Math.abs(y - ys[i])).toBeLessThanOrEqual(widest + 1e-9);
+      });
+    }
   });
 });
 

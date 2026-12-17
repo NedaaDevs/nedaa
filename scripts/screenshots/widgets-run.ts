@@ -13,6 +13,7 @@ import { THEMES, type Theme } from "./locales.ts";
 import { pickList, splitList } from "./cli.ts";
 import { restoreOnExit } from "./capture/exit.ts";
 import { captureInto } from "./maestro-output.ts";
+import { realClockStatusBarArgs } from "./status-bar.ts";
 import { findTargets } from "./targets.ts";
 import { IOS_HOME_WIDGETS, pickWidgets, widgetFile, widgetShots } from "./widgets.ts";
 
@@ -47,11 +48,7 @@ const shQuiet = (cmd: string, args: string[]) => {
 // Widgets count down from the real clock, so the status bar shows it too.
 const showRealClock = (udid: string) => {
   shQuiet("xcrun", ["simctl", "status_bar", udid, "clear"]);
-  shQuiet("xcrun", [
-    ...["simctl", "status_bar", udid, "override", "--batteryState", "discharging"],
-    ...["--batteryLevel", "100", "--wifiBars", "3"],
-    ...["--cellularMode", "active", "--cellularBars", "4"],
-  ]);
+  shQuiet("xcrun", [...realClockStatusBarArgs(udid)]);
 };
 
 const main = async () => {
