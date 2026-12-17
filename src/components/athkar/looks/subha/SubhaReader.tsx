@@ -6,7 +6,7 @@ import { SubhaKnots } from "@/components/athkar/looks/subha/SubhaKnots";
 import { InSlab, SubhaStack } from "@/components/athkar/looks/subha/SubhaSlab";
 import { SubhaString } from "@/components/athkar/looks/subha/SubhaString";
 import { SubhaTens } from "@/components/athkar/looks/subha/SubhaTens";
-import type { AthkarLookProps } from "@/components/athkar/looks/types";
+import { placeControl, type AthkarLookProps } from "@/components/athkar/looks/types";
 import { ReaderColumn } from "@/components/athkar/session/ReaderColumn";
 import { ReaderCount } from "@/components/athkar/session/ReaderCount";
 import { ReaderFoot } from "@/components/athkar/session/ReaderFoot";
@@ -65,8 +65,7 @@ export const SubhaReader = ({
             gap="$1"
             paddingHorizontal="$5"
             accessibilityLabel={reader.placeLine}
-            accessibilityHint={t("a11y.athkar.sessionListHint")}
-            onPress={onOpenList}>
+            {...placeControl(onOpenList, t("a11y.athkar.sessionListHint"))}>
             <SubhaKnots marks={session.marks} />
             <SessionFigures figures={reader.figures} textAlign="center" pointerEvents="none" />
           </Pressable>

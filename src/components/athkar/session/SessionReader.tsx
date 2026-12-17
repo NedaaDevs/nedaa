@@ -1,5 +1,13 @@
-import { useState } from "react";
-import { StyleSheet } from "react-native";
+import { useRef, useState } from "react";
+import {
+  ScrollView,
+  StyleSheet,
+  View,
+  type LayoutChangeEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type ScrollViewInstance,
+} from "react-native";
 import { useTranslation } from "react-i18next";
 import { useIsFocused } from "expo-router";
 import Animated, { Easing, FadeIn } from "react-native-reanimated";
@@ -8,8 +16,16 @@ import { LookPreview } from "@/components/athkar/looks/LookPreview";
 import { ATHKAR_LOOKS } from "@/components/athkar/looks/registry";
 import { ReaderColumn } from "@/components/athkar/session/ReaderColumn";
 import { SessionDone } from "@/components/athkar/session/SessionDone";
+import {
+  SessionList,
+  SessionListTitle,
+  SESSION_LIST_LEAD_ROWS,
+  SESSION_LIST_ROW_MIN_HEIGHT,
+} from "@/components/athkar/session/SessionList";
 import { SessionListSheet } from "@/components/athkar/session/SessionListSheet";
 import { Box } from "@/components/ui/box";
+import { NARROW, PanePair } from "@/components/ui/pane-pair";
+import { SkyOccluder } from "@/components/ui/sky-background";
 import { ClaimSkyBodies } from "@/components/ui/sky-background/bodies";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatePanel } from "@/components/ui/state-panel";
@@ -17,14 +33,20 @@ import { VStack } from "@/components/ui/vstack";
 import type { AthkarLookId } from "@/constants/AthkarLook";
 import { SESSION_STATUS } from "@/constants/AthkarSession";
 import { DURATION_MS, SHEET_CURVE } from "@/constants/Motion";
+import { PANES } from "@/constants/Panes";
 import { useAthkarLookId } from "@/hooks/useAthkarLook";
 import type { AthkarSession, SessionLoad } from "@/hooks/useAthkarSession";
 import type { StreakRun } from "@/hooks/useAthkarStreakRun";
+import { usePaneLayout } from "@/hooks/usePaneLayout";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 
 /** Test ids for the reader's states. */
 export const SESSION_READER_PART = {
   LOADING: "athkar-session-loading",
+  /** The list beside the reader. */
+  LIST: "athkar-session-list",
+  /** Where the sky's sun dims behind the reader. */
+  SKY: "athkar-session-sky",
 } as const;
 
 /** The reader's outline: the hero and the Focus row. */
@@ -93,9 +115,18 @@ export const SessionReader = ({
     setSwitched(true);
   }
 
+  const layout = usePaneLayout();
+  const hasList = status !== SESSION_STATUS.LOADING && trying === undefined;
+  const beside = hasList && layout.panes === PANES.TWO;
   const [listOpen, setListOpen] = useState(false);
-  // The list shuts with the state it reads, and stays shut when it returns.
-  if (listOpen && status === SESSION_STATUS.LOADING) setListOpen(false);
+  if (listOpen && (beside || status === SESSION_STATUS.LOADING)) setListOpen(false);
+  const openList = beside ? undefined : () => setListOpen(true);
+  const list = {
+    items: session.items,
+    counts: session.counts,
+    index: session.index,
+    onJump: status === SESSION_STATUS.READY ? session.jumpTo : undefined,
+  };
   // A session that ends under the reader is said aloud; one opened finished is read by focus.
   const [wasReady, setWasReady] = useState(false);
   if (status === SESSION_STATUS.READY && !wasReady) setWasReady(true);
@@ -108,6 +139,26 @@ export const SessionReader = ({
     setWasReady(false);
   }
 
+  // The list beside the reader opens at the current dhikr, then keeps the
+  // place it is scrolled to while its pane folds away and back.
+  const listView = useRef<ScrollViewInstance>(null);
+  const listAt = useRef<{ title: string; y: number } | null>(null);
+  const placeOf = () => (listAt.current?.title === title ? listAt.current.y : null);
+  const showCurrent = ({ nativeEvent }: LayoutChangeEvent) => {
+    if (placeOf() !== null) return;
+    const lead = SESSION_LIST_LEAD_ROWS * SESSION_LIST_ROW_MIN_HEIGHT;
+    const y = Math.max(0, nativeEvent.layout.y - lead);
+    listAt.current = { title, y };
+    listView.current?.scrollTo({ y, animated: false });
+  };
+  const keepPlace = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    listAt.current = { title, y: nativeEvent.contentOffset.y };
+  };
+  const restorePlace = () => {
+    const y = placeOf();
+    if (y !== null) listView.current?.scrollTo({ y, animated: false });
+  };
+
   const body = () => {
     // A finished session has no count to try a look on.
     if (status === SESSION_STATUS.DONE && trying) return <LookPreview look={trying} />;
@@ -118,7 +169,7 @@ export const SessionReader = ({
             message={doneMessage}
             announce={wasReady}
             front={front}
-            onSeeAll={() => setListOpen(true)}
+            onSeeAll={openList}
             onUndo={wasReady ? session.undoLast : null}
             next={doneNext}
             streak={doneStreak}
@@ -132,7 +183,7 @@ export const SessionReader = ({
           {look.drawsSun ? <ClaimSkyBodies /> : null}
           <look.Reader
             session={session}
-            onOpenList={() => setListOpen(true)}
+            onOpenList={openList}
             onOpenFocus={onOpenFocus}
             onStartAudio={onStartAudio}
             trying={trying !== undefined}
@@ -160,20 +211,51 @@ export const SessionReader = ({
 
   return (
     <VStack flex={1}>
-      <Animated.View
-        key={lookId}
-        style={styles.look}
-        entering={switched && !reduceMotion ? LOOK_FADE : undefined}>
-        {body()}
-      </Animated.View>
+      <PanePair
+        narrow={NARROW.START}
+        start={
+          <View style={styles.look}>
+            {/* The sun dims behind the reader's column, in whichever pane holds it. */}
+            <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+              <SkyOccluder column style={styles.look} testID={SESSION_READER_PART.SKY}>
+                {null}
+              </SkyOccluder>
+            </View>
+            <Animated.View
+              key={lookId}
+              style={styles.look}
+              entering={switched && !reduceMotion ? LOOK_FADE : undefined}>
+              {body()}
+            </Animated.View>
+          </View>
+        }
+        end={
+          hasList ? (
+            // Its own scroll: the screen's status-bar fade and the tab bar stay with the screen.
+            <ScrollView
+              ref={listView}
+              testID={SESSION_READER_PART.LIST}
+              onScrollEndDrag={keepPlace}
+              onMomentumScrollEnd={keepPlace}
+              onContentSizeChange={restorePlace}>
+              <ReaderColumn paddingTop="$3" paddingBottom="$4">
+                <SkyOccluder>
+                  <VStack gap="$2">
+                    <View accessible accessibilityRole="header">
+                      <SessionListTitle title={title} />
+                    </View>
+                    <SessionList {...list} onCurrentLayout={showCurrent} />
+                  </VStack>
+                </SkyOccluder>
+              </ReaderColumn>
+            </ScrollView>
+          ) : null
+        }
+      />
       <SessionListSheet
-        open={listOpen}
+        {...list}
+        open={listOpen && !beside}
         title={title}
-        items={session.items}
-        counts={session.counts}
-        index={session.index}
-        // A finished session's list is read only.
-        onJump={status === SESSION_STATUS.READY ? session.jumpTo : undefined}
         onClose={() => setListOpen(false)}
       />
     </VStack>

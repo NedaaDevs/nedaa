@@ -2,6 +2,7 @@ import { Box } from "@/components/ui/box";
 import { HStack } from "@/components/ui/hstack";
 import { Pressable } from "@/components/ui/pressable";
 import { Text } from "@/components/ui/text";
+import { placeControl } from "@/components/athkar/looks/types";
 import { MARK_SIZE, MARK_STATE } from "@/constants/AthkarSession";
 import type { PositionMark } from "@/utils/athkarSession";
 
@@ -101,26 +102,29 @@ export const ClassicPositionMarks = ({ marks, figures, fraction }: MarksProps) =
 };
 
 type Props = MarksProps & {
+  testID?: string;
   accessibilityLabel: string;
   accessibilityHint: string;
-  onPress: () => void;
+  /** Absent where the list sits beside the reader. */
+  onPress?: () => void;
 };
 
-/** The session position as a control: it opens the session's list. */
+/** The session position as a control: it opens the session's list where a sheet holds it. */
 export const ClassicPosition = ({
+  testID,
   accessibilityLabel,
   accessibilityHint,
   onPress,
   ...marks
 }: Props) => (
   <Pressable
+    testID={testID}
     flex={1}
     flexDirection="row"
     alignItems="center"
     borderRadius="$control"
     accessibilityLabel={accessibilityLabel}
-    accessibilityHint={accessibilityHint}
-    onPress={onPress}>
+    {...placeControl(onPress, accessibilityHint)}>
     <ClassicPositionMarks {...marks} />
   </Pressable>
 );

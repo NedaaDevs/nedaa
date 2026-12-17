@@ -4,8 +4,8 @@ import {
   SESSION_LIST_LEAD_ROWS,
   SESSION_LIST_PART,
   SESSION_LIST_ROW_MIN_HEIGHT,
-  SessionListSheet,
-} from "@/components/athkar/session/SessionListSheet";
+} from "@/components/athkar/session/SessionList";
+import { SessionListSheet } from "@/components/athkar/session/SessionListSheet";
 import { ACTIONSHEET_PART } from "@/components/ui/actionsheet";
 import { AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";

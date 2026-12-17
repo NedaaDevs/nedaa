@@ -1523,6 +1523,18 @@ const ONE_RENDERER: readonly Rule[] = [
       text: 't("quran.engine.saved", { size })',
     },
   },
+  {
+    concept: "the Athkar session list",
+    shows: /"athkar\.session\.current"|<SessionList\b/,
+    within: /^(app|components)\//,
+    drawsWith: /<SessionList\b/,
+    home: "components/athkar/session/SessionList.tsx",
+    never: /"athkar\.session\.current"/,
+    fails: {
+      path: "components/athkar/session/Fixture.tsx",
+      text: 't("athkar.session.current")',
+    },
+  },
   // The Qada tab's end pane and the page its row opens draw the ledger alike.
   {
     concept: "what is owed and made up",

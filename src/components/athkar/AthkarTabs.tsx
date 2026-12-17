@@ -1,6 +1,6 @@
 import { useState, useEffect, useEffectEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { ScrollView, useWindowDimensions } from "react-native";
 import { useIsFocused, useRouter } from "expo-router";
 import type { ParseKeys } from "i18next";
 
@@ -50,12 +50,6 @@ const ALL_TABS: readonly TabId[] = [...ATHKAR_SESSIONS, MY_ATHKAR_TAB];
 
 // A label holds one line: a label too wide for its tab shrinks to this share of its size.
 export const TAB_LABEL_MIN_SCALE = 0.8;
-
-/** Test ids for the page's parts. */
-export const ATHKAR_TABS_PART = {
-  /** The column the sky's sun dims behind. */
-  READING: "athkar-tabs-reading",
-} as const;
 
 type TabProps = { label: string; name: string; selected: boolean; onPress: () => void };
 
@@ -229,12 +223,6 @@ const AthkarTabs = ({ chooser: chooserMode, opened }: AthkarTabsProps) => {
     if (activeTab !== MY_ATHKAR_TAB) {
       return (
         <Box flex={1} paddingBottom={chooser ? "$3" : tabBarInset}>
-          {/* The sun dims behind the column; the session itself spans the window. */}
-          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-            <SkyOccluder column style={styles.fill} testID={ATHKAR_TABS_PART.READING}>
-              {null}
-            </SkyOccluder>
-          </View>
           <AthkarSessionScreen trying={chooser?.look} />
         </Box>
       );
@@ -284,7 +272,5 @@ const AthkarTabs = ({ chooser: chooserMode, opened }: AthkarTabsProps) => {
     </Box>
   );
 };
-
-const styles = StyleSheet.create({ fill: { flex: 1 } });
 
 export default AthkarTabs;
