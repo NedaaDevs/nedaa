@@ -16,7 +16,6 @@ import { useBodyOpacity } from "@/components/ui/sky-background/useBodyOpacity";
 import { LiveSkyContext, useLiveSky } from "@/components/ui/sky-background/useLiveSky";
 import { useScreenLive } from "@/hooks/useScreenLive";
 import { useStatusBarFade } from "@/hooks/useStatusBarFade";
-import { measureInWindow } from "@/utils/measureInWindow";
 import { measureNow } from "@/utils/measureNow";
 import { belowLine, type WindowRect } from "@/utils/sky";
 
@@ -26,10 +25,12 @@ type Props = {
   children?: ReactNode;
   /** Holds the sky still while its screen is out of focus. */
   paused?: boolean;
+  /** A small picture of a sky, not a screen's: no status bar covers its sun or moon. */
+  decorative?: boolean;
 };
 
 /** The screen surface: the sky for the current brightness, phase and hour. */
-export const SkyBackground = ({ children, paused = false }: Props) => {
+export const SkyBackground = ({ children, paused = false, decorative = false }: Props) => {
   const window = useWindowDimensions();
   const [size, setSize] = useState({ width: window.width, height: window.height });
   const insetTop = use(SafeAreaInsetsContext)?.top ?? 0;
@@ -40,8 +41,9 @@ export const SkyBackground = ({ children, paused = false }: Props) => {
   const [boxes, setBoxes] = useState<Record<string, WindowRect>>({});
   const [origin, setOrigin] = useState({ x: 0, y: 0 });
   // The status bar's bottom edge in the canvas's own points: a sky that starts
-  // below the window's top has none over it. No provider, no bar.
-  const clearTop = Math.max(0, insetTop - origin.y);
+  // below the window's top has none over it. No provider, no bar. Until the sky
+  // is measured, it is taken to start at the window's top, as a screen's does.
+  const clearTop = decorative ? 0 : Math.max(0, insetTop - origin.y);
   const [epoch, setEpoch] = useState(0);
   const canvas = useRef<ViewInstance>(null);
   // Stable, and a no-op for an unchanged box: measuring never loops a render.
@@ -59,13 +61,15 @@ export const SkyBackground = ({ children, paused = false }: Props) => {
         return same ? current : { ...current, [id]: box };
       })
   );
+  const [place] = useState(
+    () => (box: WindowRect) =>
+      setOrigin((was) => (was.x === box.x && was.y === box.y ? was : { x: box.x, y: box.y }))
+  );
   // Before paint, so the first frame knows where the sky sits; again as the
   // screen settles, which can move it.
   useLayoutEffect(() => {
-    measureNow(canvas.current, (box) =>
-      setOrigin((was) => (was.x === box.x && was.y === box.y ? was : { x: box.x, y: box.y }))
-    );
-  }, [epoch]);
+    measureNow(canvas.current, place);
+  }, [epoch, place]);
   const registry = { report, epoch, remeasure: () => setEpoch((value) => value + 1) };
 
   // Text the status bar hides leaves the sun and moon bright.
@@ -80,7 +84,7 @@ export const SkyBackground = ({ children, paused = false }: Props) => {
   }));
   // A view that draws the sun and moon itself claims them from the sky.
   const { claim, claimed, claimedAtOnce } = useSkyBodyClaims();
-  const { bodyOpacity, drawn } = useBodyOpacity({
+  const { bodyOpacity, drawn, restFade } = useBodyOpacity({
     ...sky,
     ...size,
     clearTop,
@@ -91,7 +95,7 @@ export const SkyBackground = ({ children, paused = false }: Props) => {
 
   const onLayout = ({ nativeEvent }: LayoutChangeEvent) => {
     setSize({ width: nativeEvent.layout.width, height: nativeEvent.layout.height });
-    void measureInWindow(canvas.current).then((box) => box && setOrigin(box));
+    measureNow(canvas.current, place);
   };
 
   return (
@@ -108,6 +112,7 @@ export const SkyBackground = ({ children, paused = false }: Props) => {
         clearTop={clearTop}
         bodies={drawn}
         bodyOpacity={bodyOpacity}
+        restFade={restFade}
       />
       <LiveSkyContext value={sky}>
         <SkyBodiesContext value={claim}>

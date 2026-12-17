@@ -1,3 +1,4 @@
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { screen, within } from "@testing-library/react-native";
 
 import {
@@ -12,8 +13,11 @@ import { SUBHA_STRING_PART } from "@/components/athkar/looks/subha/SubhaString";
 import { SKY_PART, SkyBackground } from "@/components/ui/sky-background";
 import { ATHKAR_LOOK } from "@/constants/AthkarLook";
 import { DHIKR_TEXT, SESSION_STATUS } from "@/constants/AthkarSession";
-import { AppDirection } from "@/enums/app";
+import { AppDirection, AppMode } from "@/enums/app";
 import i18n from "@/localization/i18n";
+import { useAppStore } from "@/stores/app";
+import { usePrayerTimesStore } from "@/stores/prayerTimes";
+import { DYNAMIC_ISLAND_INSETS } from "@/test-helpers/safeAreaInsets";
 import { TEST_LOOK_ID, TEST_LOOK_PART } from "@/test-helpers/athkarLooks";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { YOGA_ERRATA, layOutHost } from "@/test-helpers/yogaPlacement";
@@ -91,6 +95,30 @@ describe("LookPicture", () => {
     await renderWithTheme(<LookPicture look={ATHKAR_LOOK.CLASSIC} />);
     expect(screen.getAllByTestId(SKY_PART.CANVAS, DRAWN)).toHaveLength(1);
     expect(screen.queryAllByTestId(SKY_PART.BODIES, DRAWN)).toHaveLength(1);
+  });
+
+  // A picture in a list: its sun keeps the design's place under any status bar.
+  it("rests the sun where the design puts it under a status bar", async () => {
+    useAppStore.setState({ mode: AppMode.LIGHT });
+    usePrayerTimesStore.setState({ todayTimings: null });
+    const sunSpot = () =>
+      Object.assign({}, ...[screen.getAllByTestId(SKY_PART.SUN_RAYS, DRAWN)[0].props.style].flat())
+        .top;
+    const { unmount } = await renderWithTheme(
+      <SafeAreaInsetsContext value={null}>
+        <LookPicture look={ATHKAR_LOOK.CLASSIC} />
+      </SafeAreaInsetsContext>
+    );
+    const bare = sunSpot();
+    await unmount();
+
+    await renderWithTheme(
+      <SafeAreaInsetsContext value={DYNAMIC_ISLAND_INSETS}>
+        <LookPicture look={ATHKAR_LOOK.CLASSIC} />
+      </SafeAreaInsetsContext>
+    );
+
+    expect(sunSpot()).toBe(bare);
   });
 
   it("draws the Horizon look with one sun, the look's", async () => {

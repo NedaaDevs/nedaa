@@ -1,6 +1,6 @@
 import { Animated, Platform, Text } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
-import { act, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen } from "@testing-library/react-native";
 
 import { SKY_PART, ScreenSky, SkyBackground, SkyOccluder } from "@/components/ui/sky-background";
 import { useClaimSkyBodies } from "@/components/ui/sky-background/bodies";
@@ -64,8 +64,16 @@ let mockTextBox = { x: 0, y: 0, width: 0, height: 0 };
 jest.mock("@/utils/measureInWindow", () => ({
   measureInWindow: () => Promise.resolve(mockTextBox),
 }));
+// The sky's own measurement, through the real helper, of a canvas at `mockTextBox`.
 jest.mock("@/utils/measureNow", () => ({
-  measureNow: (_view: unknown, report: (box: typeof mockTextBox) => void) => report(mockTextBox),
+  measureNow: (_view: unknown, report: (box: typeof mockTextBox) => void) =>
+    jest.requireActual("@/utils/measureNow").measureNow(
+      {
+        measureInWindow: (callback: (...box: number[]) => void) =>
+          callback(mockTextBox.x, mockTextBox.y, mockTextBox.width, mockTextBox.height),
+      },
+      report
+    ),
 }));
 jest.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: () => mockReduced }));
 
@@ -284,6 +292,61 @@ describe("SkyBackground", () => {
         expect(paints()[0].experimental_backgroundImage).toBe(before);
       }
     );
+
+    // A body up on its arc: the sun by day, the moon by night. Its painted disc
+    // moves to the corner as the glyph fades, so no frame jumps between them.
+    // Jest ends a native-driver fade in one frame: these pin where it starts and ends.
+    describe.each([
+      [AppMode.LIGHT, "10:00"],
+      [AppMode.DARK, "23:00"],
+    ])("with the body up in %s", (mode, time) => {
+      const tree = (claimed: boolean) => <Sky phase={PHASE.DAY} claimed={claimed} />;
+      /** The sky at rest fading over the paint, as image and opacity; none when none fades. */
+      const atRest = () =>
+        part(SKY_PART.PAINT_AT_REST).map((node) => {
+          const style = Object.assign({}, ...[node.props.style].flat(Infinity));
+          return { image: style.experimental_backgroundImage, opacity: style.opacity };
+        });
+      const pastEnd = () => act(() => jest.advanceTimersByTime(DURATION_MS.GENTLE + 100));
+
+      beforeEach(() => {
+        useAppStore.setState({ mode });
+        clockAt(time);
+      });
+
+      it("fades the painted disc into its corner as a claim fades the glyph", async () => {
+        const { rerender } = await renderWithTheme(tree(false));
+        const onArc = paints()[0].experimental_backgroundImage;
+
+        await rerender(tree(true));
+        // The arc sky stays under the one at rest, which starts unseen.
+        expect(paints()[0].experimental_backgroundImage).toBe(onArc);
+        const [{ image: resting, opacity }] = atRest();
+        expect(resting).not.toBe(onArc);
+        expect(opacity).toBe(0);
+        await pastEnd();
+
+        // The fade ends on the sky it brought in.
+        expect(paints().map((paint) => paint.experimental_backgroundImage)).toEqual([resting]);
+        expect(atRest()).toEqual([]);
+      });
+
+      it("fades the painted disc back onto its arc as the claim ends", async () => {
+        const { rerender } = await renderWithTheme(tree(false));
+        const onArc = paints()[0].experimental_backgroundImage;
+        await rerender(tree(true));
+        await pastEnd();
+        const resting = paints()[0].experimental_backgroundImage;
+
+        await rerender(tree(false));
+        expect(paints()[0].experimental_backgroundImage).toBe(onArc);
+        expect(atRest()).toEqual([{ image: resting, opacity: 1 }]);
+        await pastEnd();
+
+        expect(paints().map((paint) => paint.experimental_backgroundImage)).toEqual([onArc]);
+        expect(atRest()).toEqual([]);
+      });
+    });
 
     // The drawn glyph clears the bar; the painted sky is the same under any bar.
     it.each([AppMode.LIGHT, AppMode.DARK])(
@@ -614,24 +677,47 @@ describe("SkyBackground", () => {
         mockTextBox = { x: 0, y: 0, width: 0, height: 0 };
       });
 
-      // A sky that starts below the window's top has no bar over it, from its first frame.
+      // A sky that starts below the window's top has no bar over it, from its first mount.
       it("rests the moon as it was in a sky that starts below the window's top", async () => {
         clockAt("12:00");
         mockTextBox = { x: 0, y: 300, width: 10, height: 10 };
-        const { rerender } = await renderWithTheme(
+        const { unmount } = await renderWithTheme(
           <SafeAreaInsetsContext value={null}>
             <Sky phase={PHASE.DAY} />
           </SafeAreaInsetsContext>
         );
         const bare = moonCentreY();
+        await unmount();
 
-        await rerender(
+        await renderWithTheme(
           <SafeAreaInsetsContext value={DYNAMIC_ISLAND_INSETS}>
             <Sky phase={PHASE.DAY} />
           </SafeAreaInsetsContext>
         );
 
         expect(moonCentreY()).toBe(bare);
+      });
+
+      // Fabric measures a view it cannot find as an empty box at the window's top.
+      it("keeps where the sky sits when a measurement comes back empty", async () => {
+        clockAt("12:00");
+        mockTextBox = { x: 0, y: 300, width: 10, height: 10 };
+        await renderWithTheme(
+          <SafeAreaInsetsContext value={DYNAMIC_ISLAND_INSETS}>
+            <Sky phase={PHASE.DAY} />
+          </SafeAreaInsetsContext>
+        );
+        const placed = moonCentreY();
+
+        mockTextBox = { x: 0, y: 0, width: 0, height: 0 };
+        await act(async () => {
+          // The canvas has no layout handler; the event reaches the sky's.
+          fireEvent(part(SKY_PART.CANVAS)[0], "layout", {
+            nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 844 } },
+          });
+        });
+
+        expect(moonCentreY()).toBe(placed);
       });
     });
 

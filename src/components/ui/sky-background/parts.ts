@@ -4,6 +4,8 @@ export const SKY_PART = {
   /** A small sky that shows a choice, beside the page's own. */
   PREVIEW: "sky-preview",
   PAINT: "sky-paint",
+  /** The sky with its bodies in their corners, faded over the paint as they move there. */
+  PAINT_AT_REST: "sky-paint-at-rest",
   BODIES: "sky-bodies",
   SUN: "sky-sun",
   SUN_RAYS: "sky-sun-rays",

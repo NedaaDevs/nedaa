@@ -63,7 +63,7 @@ export const LookPicture = ({ look }: LookPreviewProps) => {
         width={WIDTH}
         height={HEIGHT}
         style={{ transform: [{ scale: SCALE }] }}>
-        <SkyBackground paused>
+        <SkyBackground paused decorative>
           {/* The picture trims the reader's side padding. */}
           <Box flex={1} marginHorizontal="$-4">
             <LookPreview look={look} />
