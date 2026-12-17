@@ -2,7 +2,7 @@
 // and the screen must bind to the mock below, not to its empty one.
 import TodayScreen from "@/app/(tabs)/index";
 import { Component } from "react";
-import { act, userEvent } from "@testing-library/react-native";
+import { act, userEvent, within } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 import { AccessibilityInfo, AppState, Platform, Text } from "react-native";
 import { ACTIONSHEET_PART } from "@/components/ui/actionsheet";
@@ -10,6 +10,7 @@ import { ACTIONSHEET_PART } from "@/components/ui/actionsheet";
 import { APP_STATE } from "@/constants/AppState";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { OTHER_TIMING, PRAYER_ID } from "@/constants/Prayer";
+import { TODAY_SCREEN_PART } from "@/constants/Today";
 import { AppLocale, PlatformType } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
@@ -262,6 +263,33 @@ describe("The prayer sheet's reader focus", () => {
     expect(node instanceof Component && node.props.accessibilityLabel).toBe(
       card.props.accessibilityLabel
     );
+  });
+
+  // A fold hands the open details from the sheet to the pane: focus lands once, on their title.
+  it("moves to the details' title once when a fold takes them out of the sheet", async () => {
+    await setWindow(WINDOWS.duoInner);
+    try {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      await renderToday();
+      await user.press(
+        screen.getByRole("button", { name: new RegExp(`^${i18n.t("prayerTimes.maghrib")},`) })
+      );
+      await settle();
+      focusEvent.mockClear();
+
+      await setWindow(DUO_TURNED);
+      await settle();
+
+      const detail = screen.getByTestId(TODAY_SCREEN_PART.DETAIL);
+      const [title] = within(detail).getAllByRole("header");
+      const focused = focusEvent.mock.calls.filter(([, event]) => event === "focus");
+      expect(focused).toHaveLength(1);
+      const [node] = focused[0];
+      expect(node instanceof Component && node.props.accessibilityRole).toBe("header");
+      expect(node instanceof Component && node.props.children).toEqual(title.props.children);
+    } finally {
+      await setWindow(PHONE);
+    }
   });
 
   it("gives VoiceOver one dismiss stop and keeps tap-outside dismissal", async () => {

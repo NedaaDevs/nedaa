@@ -505,6 +505,23 @@ describe("Today", () => {
       expect(maghrib().props.accessibilityState).toMatchObject({ selected: false });
     });
 
+    // The bowl holds the sky's sun while it shows; hidden under the details, it hands it back.
+    it("give the page sky its sun back while the bowl is hidden", async () => {
+      await setWindow(WINDOWS.ipad11);
+      await renderToday();
+      expect(screen.queryAllByTestId(SKY_PART.SUN, hidden)).toHaveLength(0);
+
+      const user = await choose();
+      expect(screen.getAllByTestId(SKY_PART.SUN, hidden)).toHaveLength(1);
+
+      await user.press(
+        within(screen.getByTestId(TODAY_SCREEN_PART.DETAIL)).getByTestId(ACTIONSHEET_PART.CLOSE)
+      );
+      // Taken back once the screen is up, the sky fades its sun out.
+      await act(() => jest.advanceTimersByTimeAsync(5_000));
+      expect(screen.queryAllByTestId(SKY_PART.SUN, hidden)).toHaveLength(0);
+    });
+
     // A phone, even turned wide, and an expanded window with one pane keep the sheet.
     it.each([[PHONE], [turned(WINDOWS.phoneLarge)], [WINDOWS.freeForm], [WINDOWS.duoInner]])(
       "open in the sheet at %o",

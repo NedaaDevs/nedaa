@@ -11,12 +11,14 @@ type Props = {
   selected?: PrayerId;
   /** Holds the countdown's second clock while its screen is out of focus. */
   paused?: boolean;
+  /** Hidden but mounted: the count keeps its state and the bowl lets the sky go. */
+  hidden?: boolean;
 };
 
 /** Today's head in its style: the countdown in the bowl, or in its row. */
-export const TodayHero = ({ todayStyle, selected, paused = false }: Props) =>
+export const TodayHero = ({ todayStyle, selected, paused = false, hidden = false }: Props) =>
   todayStyle === TODAY_STYLE.BOWL ? (
-    <CelestialRhythm selected={selected}>
+    <CelestialRhythm selected={selected} hidden={hidden}>
       <FocusCountdown paused={paused} layout={FOCUS_LAYOUT.CENTRED} />
     </CelestialRhythm>
   ) : (
