@@ -1,6 +1,3 @@
-/** Opens the four-step first run and the two-page upgrade path; the one switch. */
-export const FOUR_STEP_ONBOARDING: boolean = false;
-
 /** Every step of every walk; the orders below say which walk has which. */
 export const ONBOARDING_STEP = {
   WELCOME: "welcome",

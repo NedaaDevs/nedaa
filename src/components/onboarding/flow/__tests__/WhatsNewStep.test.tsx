@@ -14,10 +14,6 @@ import { stepProps } from "@/test-helpers/onboardingStepProps";
 import { RIYADH_DAY, riyadhAt } from "@/test-helpers/prayerDay";
 import { renderWithTheme } from "@/test-helpers/theme";
 
-jest.mock("@/constants/Onboarding", () => ({
-  ...jest.requireActual("@/constants/Onboarding"),
-  FOUR_STEP_ONBOARDING: true,
-}));
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: () => false }));
 

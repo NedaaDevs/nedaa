@@ -11,9 +11,7 @@ import {
 } from "@/constants/Onboarding";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useScreenLive } from "@/hooks/useScreenLive";
-import { UPGRADE_PATH_WHATS_NEW_IDS } from "@/constants/UpgradePath";
 import { useAppStore } from "@/stores/app";
-import { fourStepSwitch } from "@/test-helpers/fourStepSwitch";
 import { renderWithTheme } from "@/test-helpers/theme";
 
 type MockShared = { get: () => unknown };
@@ -66,10 +64,6 @@ jest.mock("@/components/quran/engine/EnginePagesDownload", () => {
   const { Text: RNText } = jest.requireActual("react-native");
   return { EnginePagesDownload: () => h(RNText, { testID: MOCK_PAGES_ID }) };
 });
-jest.mock(
-  "@/constants/Onboarding",
-  () => jest.requireActual("@/test-helpers/fourStepSwitch").onboardingConstants
-);
 
 const appPress = jest.fn();
 const Gate = ({ show, path }: { show?: boolean; path?: OnboardingPath | null }) => (
@@ -90,7 +84,6 @@ const shared = () => {
 
 beforeEach(() => {
   jest.useFakeTimers();
-  fourStepSwitch.on = false;
   mockFlow.mounts = 0;
   mockFlow.leaving = undefined;
   mockFlow.path = undefined;
@@ -216,10 +209,11 @@ it("leaves the launch unmarked on a first run", async () => {
   expect(useAppStore.getState().dismissedFeatureCards).toEqual([]);
 });
 
-it("marks the What's New entries the path covers as seen when it opens", async () => {
+// The two pages cover no What's New entry; a later launch still shows them.
+it("marks no What's New entry as seen when the upgrade path opens", async () => {
   await renderWithTheme(<Gate path={ONBOARDING_PATH.UPGRADE} />);
 
-  expect(useAppStore.getState().dismissedFeatureCards).toEqual(UPGRADE_PATH_WHATS_NEW_IDS);
+  expect(useAppStore.getState().dismissedFeatureCards).toEqual([]);
 });
 
 // An alarm found after the first frame navigates the app's stack.
@@ -309,15 +303,9 @@ it("keeps one app across the upgrade path and after it", async () => {
 });
 
 it("keeps the new pages' download mounted through the walk and after it", async () => {
-  fourStepSwitch.on = true;
   const view = await renderWithTheme(<Gate path={ONBOARDING_PATH.UPGRADE} />);
   expect(find(MOCK_PAGES_ID)).toBeTruthy();
 
   await view.rerender(<Gate path={null} />);
   expect(find(MOCK_PAGES_ID)).toBeTruthy();
-});
-
-it("mounts no download of the new pages in the longer onboarding", async () => {
-  await renderWithTheme(<Gate path={null} />);
-  expect(find(MOCK_PAGES_ID)).toBeNull();
 });

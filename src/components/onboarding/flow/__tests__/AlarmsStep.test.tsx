@@ -32,10 +32,6 @@ import type { AlarmPermission } from "@/utils/alarmPermissions";
 import { alarmLog } from "@/utils/alarmReport";
 import { AppLogger } from "@/utils/appLogger";
 
-jest.mock("@/constants/Onboarding", () => ({
-  ...jest.requireActual("@/constants/Onboarding"),
-  FOUR_STEP_ONBOARDING: true,
-}));
 jest.mock("react-native-reanimated", () => jest.requireActual("@/test-helpers/reanimatedMock"));
 jest.mock("@gorhom/bottom-sheet", () => jest.requireActual("@/test-helpers/bottomSheetMock"));
 jest.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: () => true }));

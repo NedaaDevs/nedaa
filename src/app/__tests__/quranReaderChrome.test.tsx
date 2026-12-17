@@ -29,15 +29,9 @@ import { QuranDownload } from "@/services/quran-download";
 import { androidBack } from "@/test-helpers/backHandler";
 import { holdHydration } from "@/test-helpers/hydration";
 import { fixtureAtlas } from "@/test-helpers/engineAtlasMock";
-import { fourStepSwitch } from "@/test-helpers/fourStepSwitch";
 import { renderWithTheme } from "@/test-helpers/theme";
 import { engineOpensAt, pageIndexFromAtlas } from "@/utils/mushafAddress";
 import { TAP_SETTLE_MS } from "@/utils/readerGestures";
-
-jest.mock(
-  "@/constants/Onboarding",
-  () => jest.requireActual("@/test-helpers/fourStepSwitch").onboardingConstants
-);
 
 // Whether this phone runs the engine; a 32-bit x86 Android one does not.
 const mockRuns = { engine: true };
@@ -390,7 +384,8 @@ beforeEach(() => {
   mockFallsBack = false;
   mockEngineText = false;
   mockRuns.engine = true;
-  fourStepSwitch.on = false;
+  // The line about counting has its own tests below; elsewhere it was shown.
+  useQuranReaderStore.setState({ usageNoteSeen: true });
   mockEnginePaper = QuranTheme.NEDAA_DARK;
   usePreferencesStore.setState({ largeControls: false });
   jest.clearAllMocks();
@@ -997,7 +992,6 @@ describe("the line about counting", () => {
   };
 
   beforeEach(() => {
-    fourStepSwitch.on = true;
     useQuranReaderStore.setState({ usageNoteSeen: false });
     usePreferencesStore.setState({ shareUsageStats: true });
   });
@@ -1040,7 +1034,6 @@ describe("the line about counting", () => {
       "does not apply, with counting off",
       () => usePreferencesStore.setState({ shareUsageStats: false }),
     ],
-    ["belongs to the longer onboarding", () => void (fourStepSwitch.on = false)],
   ])("stays away once it %s", async (_, arrange) => {
     arrange();
     await openReader(true);

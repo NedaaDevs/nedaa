@@ -13,42 +13,59 @@ appId: ${APP_ID}
     timeout: 60000
 - tapOn:
     id: "onboarding-get-started"
-# Continue to the prompt and decline its dialog, until it offers a city.
-- repeat:
-    while:
-      notVisible:
-        id: "onboarding-choose-city"
-    times: 12
-    commands:
-      - runFlow:
-          when:
-            visible:
-              text: "Don.t allow"
-          commands:
-            - tapOn:
-                text: "Don.t allow"
-            - extendedWaitUntil:
-                visible:
-                  id: "onboarding-choose-city"
-                timeout: 10000
-      - runFlow:
-          when:
-            visible:
-              id: "onboarding-continue"
-            notVisible:
-              id: "onboarding-choose-city"
-          commands:
-            - tapOn:
-                id: "onboarding-continue"
-      - waitForAnimationToEnd:
-          timeout: 3000
-- assertVisible:
-    id: "onboarding-choose-city"
-# Skip leaves the prompt for the notification step, which says it was declined.
+# Finding the city asks the phone; decline its dialog.
 - tapOn:
-    id: "onboarding-skip"
+    id: "onboarding-continue"
+- extendedWaitUntil:
+    visible:
+      text: "Don.t allow"
+    timeout: 10000
+- tapOn:
+    text: "Don.t allow"
 - waitForAnimationToEnd:
     timeout: 3000
+# The no leaves the list as the way on: Android keeps its city button, and on
+# iOS, which will not ask again, the main button opens the list.
+- runFlow:
+    when:
+      visible:
+        id: "onboarding-choose-city"
+    commands:
+      - tapOn:
+          id: "onboarding-choose-city"
+- runFlow:
+    when:
+      notVisible:
+        id: "city-search-input"
+    commands:
+      - tapOn:
+          id: "onboarding-continue"
+- extendedWaitUntil:
+    visible:
+      id: "city-search-input"
+    timeout: 15000
+- tapOn:
+    id: "city-search-input"
+- inputText: "Riyadh"
+- extendedWaitUntil:
+    visible:
+      id: "city-result"
+    timeout: 15000
+- tapOn:
+    id: "city-result"
+    index: 0
+# The step moves on to the times once the city's times are stored.
+- extendedWaitUntil:
+    notVisible:
+      id: "city-search-input"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: "onboarding-continue"
+- waitForAnimationToEnd:
+    timeout: 3000
+# The alerts step asks the phone; decline, and the step says so.
 - tapOn:
     id: "onboarding-continue"
 - repeat:
@@ -68,33 +85,22 @@ appId: ${APP_ID}
           timeout: 3000
 - assertVisible:
     id: "onboarding-notifications-denied"
-# Continue and "later" carry the rest; the exit lands on Today without a city.
+# Continue, then Finish with the alarms as they are, lands on Today.
 - repeat:
     while:
-      notVisible:
-        id: "onboarding-complete-open"
-    times: 12
+      visible:
+        id: "onboarding-frame"
+    times: 6
     commands:
       - runFlow:
           when:
             visible:
-              id: "onboarding-alarm-later"
-          commands:
-            - tapOn:
-                id: "onboarding-alarm-later"
-      - runFlow:
-          when:
-            visible:
               id: "onboarding-continue"
-            notVisible:
-              id: "onboarding-alarm-later"
           commands:
             - tapOn:
                 id: "onboarding-continue"
       - waitForAnimationToEnd:
           timeout: 3000
-- tapOn:
-    id: "onboarding-complete-open"
 - extendedWaitUntil:
     visible:
       id: "tab-bar-frame"

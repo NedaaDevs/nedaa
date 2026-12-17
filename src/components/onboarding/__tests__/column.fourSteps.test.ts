@@ -15,11 +15,6 @@ import {
 } from "@/constants/Onboarding";
 import { walkColumnFor } from "@/test-helpers/onboardingColumn";
 
-jest.mock("@/constants/Onboarding", () => ({
-  ...jest.requireActual("@/constants/Onboarding"),
-  FOUR_STEP_ONBOARDING: true,
-}));
-
 const { FIRST_RUN, UPGRADE } = ONBOARDING_PATH;
 const NONE_SHOWN: ReadonlySet<OnboardingStepId> = new Set();
 /** "N of M" for each step of a column; null for a page outside the count. */

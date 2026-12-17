@@ -8,7 +8,6 @@ import { SCREEN_GUTTER } from "@/components/ui/screen-content";
 import { Text } from "@/components/ui/text";
 import { TextAction } from "@/components/ui/text-action";
 import { VStack } from "@/components/ui/vstack";
-import { FOUR_STEP_ONBOARDING } from "@/constants/Onboarding";
 import { usePersistHydrated } from "@/hooks/usePersistHydrated";
 import { usePreferencesStore } from "@/stores/preferences";
 import { useQuranReaderStore } from "@/stores/quranReader";
@@ -27,7 +26,7 @@ export const UsageNote = () => {
   const seen = useQuranReaderStore((state) => state.usageNoteSeen);
   const seeUsageNote = useQuranReaderStore((state) => state.seeUsageNote);
   const counting = usePreferencesStore((state) => state.shareUsageStats);
-  if (!FOUR_STEP_ONBOARDING || !loaded || seen || !counting) return null;
+  if (!loaded || seen || !counting) return null;
 
   return (
     <Box

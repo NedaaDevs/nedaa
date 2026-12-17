@@ -14,11 +14,7 @@ import { PRIOR_STATE_KEY } from "@/constants/FirstVersion";
 import { RTL_LOCALES } from "@/constants/Locales";
 import { isOnboardingStepId, type OnboardingStepId } from "@/constants/Onboarding";
 import { ALL_WHATS_NEW_IDS } from "@/constants/WhatsNew";
-import {
-  UPGRADE_PATH_STATE,
-  coveredWhatsNewIds,
-  readUpgradePathState,
-} from "@/constants/UpgradePath";
+import { UPGRADE_PATH_STATE, readUpgradePathState } from "@/constants/UpgradePath";
 
 // Types
 import { AppState } from "@/types/app";
@@ -96,14 +92,7 @@ export const useAppStore = create<AppState>()(
 
           setUpgradePath: (upgradePath) => set({ upgradePath }),
 
-          // The path takes the place of the entries it covers, whichever exit.
-          markUpgradeShown: () =>
-            set((state) => ({
-              upgradeShownThisLaunch: true,
-              dismissedFeatureCards: [
-                ...new Set([...state.dismissedFeatureCards, ...coveredWhatsNewIds()]),
-              ],
-            })),
+          markUpgradeShown: () => set({ upgradeShownThisLaunch: true }),
 
           // One write, so no state holds a first run with stale saved progress.
           restartOnboarding: () =>

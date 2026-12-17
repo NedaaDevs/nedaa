@@ -6,7 +6,6 @@ import { OnboardingFlow } from "@/components/onboarding/flow/OnboardingFlow";
 import { EnginePagesDownload } from "@/components/quran/engine/EnginePagesDownload";
 import { HIDDEN_FROM_READER } from "@/constants/Accessibility";
 import {
-  FOUR_STEP_ONBOARDING,
   LANDING_MS,
   ONBOARDING_PART,
   ONBOARDING_PATH,
@@ -77,7 +76,7 @@ export const OnboardingGate = ({ path, children }: Props) => {
   return (
     <View style={styles.fill}>
       {/* Outside both layers: it starts on the reader page and outlives it. */}
-      {FOUR_STEP_ONBOARDING ? <EnginePagesDownload /> : null}
+      <EnginePagesDownload />
       {appMounted ? (
         <Animated.View
           style={[StyleSheet.absoluteFill, appStyle, (leaving || showOnboarding) && NO_TOUCHES]}

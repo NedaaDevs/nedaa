@@ -1,7 +1,6 @@
 import { act, renderHook } from "@testing-library/react-native";
 import { PermissionStatus } from "expo-notifications";
 
-import { type ColumnInput } from "@/components/onboarding/column";
 import { NEW_SESSION } from "@/components/onboarding/flow/types";
 import {
   toColumnInput,
@@ -9,7 +8,6 @@ import {
   type AtStart,
   type DeviceRead,
 } from "@/components/onboarding/flow/useOnboardingColumn";
-import { ALARM_TYPE } from "@/constants/Alarm";
 import { APP_STATE } from "@/constants/AppState";
 import {
   LOCATION_CHOICE,
@@ -17,6 +15,7 @@ import {
   ONBOARDING_PATH,
   ONBOARDING_STEP as S,
   type OnboardingPath,
+  type OnboardingStepId,
 } from "@/constants/Onboarding";
 import { LocationMode } from "@/enums/location";
 import { initDatabases } from "@/services/databases";
@@ -26,7 +25,6 @@ import { useAlarmSettingsStore } from "@/stores/alarmSettings";
 import { useLocationStore } from "@/stores/location";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { captureAppState, emitAppState } from "@/test-helpers/appStateMock";
-import { columnFor, upgradeColumnFor } from "@/test-helpers/onboardingColumn";
 import { RIYADH_DAY } from "@/test-helpers/prayerDay";
 import { later, never } from "@/test-helpers/promises";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
@@ -52,18 +50,12 @@ jest.mock("@/services/databases", () => ({ initDatabases: jest.fn() }));
 jest.mock("@/services/firstVersion", () => ({ getStartMajor: jest.fn() }));
 jest.mock("@/services/quran-engine/engineSupport", () => ({ canRunEngine: jest.fn() }));
 
-/** Today stored for a verified place, where alarms can ring. */
-const STORED: Partial<ColumnInput> = { todayStored: true, alarmsOffered: true };
-/** Every permission granted on the automatic path. */
-const GRANTED: Partial<ColumnInput> = {
-  choseAutomaticLocation: true,
-  locationPermissionGranted: true,
-  notificationsGranted: true,
-};
-/** The column with today stored; only the alarm steps depend on AlarmKit. */
-const storedColumn = (patch: Partial<ColumnInput>) => columnFor({ ...STORED, ...patch });
-const WITH_ALARMS = storedColumn(GRANTED);
-const WITHOUT_ALARMS = storedColumn({ ...GRANTED, alarmsOffered: false });
+/** A first run with notifications granted, on a phone that rings alarms. */
+const WITH_ALARMS: OnboardingStepId[] = [S.WELCOME, S.CITY, S.TIMES, S.ALARMS];
+/** The same where alarms cannot ring. */
+const WITHOUT_ALARMS: OnboardingStepId[] = [S.WELCOME, S.CITY, S.TIMES];
+/** A first run that still has notifications to ask for. */
+const ASKS_ALERTS: OnboardingStepId[] = [S.WELCOME, S.CITY, S.TIMES, S.ALERTS, S.ALARMS];
 /** Rolls the stored days; the default keeps them as they are. */
 const mockRefresh = jest.fn(async (): Promise<DayPrayerTimes[]> => []);
 
@@ -160,7 +152,7 @@ describe("useOnboardingColumn's native reads", () => {
     expect(result.current).toBeNull();
 
     await advance(1);
-    expect(result.current).toEqual(storedColumn({ notificationsGranted: true }));
+    expect(result.current).toEqual(WITH_ALARMS);
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
@@ -173,9 +165,7 @@ describe("useOnboardingColumn's native reads", () => {
     expect(result.current).toBeNull();
 
     await advance(1);
-    expect(result.current).toEqual(
-      storedColumn({ choseAutomaticLocation: true, locationPermissionGranted: true })
-    );
+    expect(result.current).toEqual(ASKS_ALERTS);
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
@@ -188,22 +178,26 @@ describe("useOnboardingColumn's native reads", () => {
     await advance(NATIVE_READ_TIMEOUT_MS);
     await advance(NATIVE_READ_TIMEOUT_MS * 5);
 
-    expect(result.current).toEqual(storedColumn({}));
+    expect(result.current).toEqual(ASKS_ALERTS);
     expect(warn).toHaveBeenCalledTimes(2);
   });
 });
 
 describe("the reader facts", () => {
-  it.each(Object.values(ONBOARDING_PATH))(
-    "are not read on the %s, which has no reader page",
-    async (path) => {
-      const { result } = await renderColumn(path);
+  it("are not read on the first run, which has no reader page", async () => {
+    const { result } = await renderColumn(ONBOARDING_PATH.FIRST_RUN);
 
-      expect(result.current).not.toBeNull();
-      expect(getStartMajor).not.toHaveBeenCalled();
-      expect(canRunEngine).not.toHaveBeenCalled();
-    }
-  );
+    expect(result.current).not.toBeNull();
+    expect(getStartMajor).not.toHaveBeenCalled();
+    expect(canRunEngine).not.toHaveBeenCalled();
+  });
+
+  it("are read on the upgrade path, which has the reader page", async () => {
+    const { result } = await renderColumn(ONBOARDING_PATH.UPGRADE);
+
+    expect(result.current).not.toBeNull();
+    expect(getStartMajor).toHaveBeenCalled();
+  });
 });
 
 describe("permission re-reads on a return to the app", () => {
@@ -251,27 +245,26 @@ describe("permission re-reads on a return to the app", () => {
     await returnToApp();
     await advance(0);
 
-    expect(result.current).toEqual(
-      storedColumn({ choseAutomaticLocation: true, locationPermissionGranted: true })
-    );
+    expect(result.current).toEqual(ASKS_ALERTS);
   });
 });
 
-describe("the alarm steps", () => {
-  it("offers both where alarms can ring at a verified place's times", async () => {
+describe("the alarms step", () => {
+  it("is offered where alarms can ring", async () => {
     const { result } = await renderColumn();
 
     expect(result.current).toEqual(WITH_ALARMS);
   });
 
-  it("offers none at the default location's times", async () => {
+  // The City step comes first, so the place the times are for is not known yet.
+  it("is offered at the default location's times too", async () => {
     usePrayerTimesStore.setState({ todayTimings: RIYADH_DAY, usingDefaultLocation: true });
     const { result } = await renderColumn();
 
-    expect(result.current).toEqual(columnFor(GRANTED));
+    expect(result.current).toEqual(WITH_ALARMS);
   });
 
-  it("offers none where alarms cannot ring", async () => {
+  it("is not offered where alarms cannot ring", async () => {
     jest.mocked(phoneSupportsAlarms).mockReturnValue(false);
     const { result } = await renderColumn();
 
@@ -280,19 +273,6 @@ describe("the alarm steps", () => {
 });
 
 describe("the snapshot at the start", () => {
-  // Each alarm's own switch decides its own step.
-  it.each([
-    [ALARM_TYPE.FAJR, S.FRIDAY_ALARM],
-    [ALARM_TYPE.FRIDAY, S.FAJR_ALARM],
-  ])("offers only the other alarm step when %s is already on", async (type, other) => {
-    useAlarmSettingsStore.getState().setEnabled(type, true);
-    const { result } = await renderColumn();
-
-    expect(result.current?.filter((id) => id === S.FAJR_ALARM || id === S.FRIDAY_ALARM)).toEqual([
-      other,
-    ]);
-  });
-
   it("waits for the stored location before it reads the column", async () => {
     let finish = () => {};
     jest.spyOn(useLocationStore.persist, "hasHydrated").mockReturnValue(false);
@@ -301,15 +281,15 @@ describe("the snapshot at the start", () => {
       return () => {};
     });
     useLocationStore.setState({ locationMode: LocationMode.MANUAL, lastKnownCoords: null });
-    const { result } = await renderColumn();
+    const { result } = await renderColumn(ONBOARDING_PATH.UPGRADE);
     expect(result.current).toBeNull();
 
-    // The stored city lands with the location store.
+    // The stored city lands with the location store; the upgrade asks no place.
     useLocationStore.setState({ lastKnownCoords: { latitude: 21.4, longitude: 39.8 } });
     await act(async () => finish());
     await advance(0);
 
-    expect(result.current).not.toContain(S.LOCATION);
+    expect(result.current).toEqual([S.WHATS_NEW]);
   });
 });
 
@@ -328,7 +308,7 @@ describe("the stored days", () => {
     });
     await advance(0);
 
-    expect(result.current).toEqual(columnFor(GRANTED));
+    expect(result.current).toEqual(WITH_ALARMS);
   });
 
   it("keeps them as stored when the databases fail to open, and logs it", async () => {
@@ -406,21 +386,19 @@ describe("useOnboardingColumn on the upgrade path", () => {
     withCity();
     const { result } = await renderColumn(ONBOARDING_PATH.UPGRADE);
 
-    expect(result.current).toEqual(
-      upgradeColumnFor({ notificationsGranted: true, notificationsUndetermined: false })
-    );
+    expect(result.current).toEqual([S.WHATS_NEW]);
   });
 
   it("asks about notifications only when the OS never asked", async () => {
     withCity();
     jest.mocked(checkPermissions).mockResolvedValue(NOTIFICATIONS_UNDETERMINED);
     const asked = await renderColumn(ONBOARDING_PATH.UPGRADE);
-    expect(asked.result.current).toContain(S.NOTIFICATIONS);
+    expect(asked.result.current).toContain(S.ALERTS);
     await asked.unmount();
 
     jest.mocked(checkPermissions).mockResolvedValue(NOTIFICATIONS_DENIED);
     const denied = await renderColumn(ONBOARDING_PATH.UPGRADE);
-    expect(denied.result.current).not.toContain(S.NOTIFICATIONS);
+    expect(denied.result.current).not.toContain(S.ALERTS);
   });
 
   // The step that asks stays while its answer shows.
@@ -434,7 +412,7 @@ describe("useOnboardingColumn on the upgrade path", () => {
     await advance(0);
 
     expect(checkPermissions).toHaveBeenCalledTimes(2);
-    expect(result.current).toContain(S.NOTIFICATIONS);
+    expect(result.current).toContain(S.ALERTS);
   });
 
   // A first read that stalls is no answer, so the next answer decides.
@@ -447,12 +425,12 @@ describe("useOnboardingColumn on the upgrade path", () => {
       .mockResolvedValue(NOTIFICATIONS_UNDETERMINED);
     const { result } = await renderColumn(ONBOARDING_PATH.UPGRADE);
     await advance(NATIVE_READ_TIMEOUT_MS);
-    expect(result.current).not.toContain(S.NOTIFICATIONS);
+    expect(result.current).not.toContain(S.ALERTS);
 
     await returnToApp();
     await advance(0);
 
-    expect(result.current).toContain(S.NOTIFICATIONS);
+    expect(result.current).toContain(S.ALERTS);
   });
 
   it("keeps a first answer after a timeout through a later no", async () => {
@@ -472,6 +450,6 @@ describe("useOnboardingColumn on the upgrade path", () => {
     await advance(0);
 
     expect(checkPermissions).toHaveBeenCalledTimes(3);
-    expect(result.current).toContain(S.NOTIFICATIONS);
+    expect(result.current).toContain(S.ALERTS);
   });
 });

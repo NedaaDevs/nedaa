@@ -13,33 +13,23 @@ appId: dev.nedaa.app
     timeout: 60000
 - tapOn:
     id: "onboarding-get-started"
-# Continue each step and "later" each alarm; "Turn on" opens system screens.
+# Each step's main button: find the city, keep the times, then Finish with the
+# alarms as they are. The loop ends when the flow lands on Today.
 - repeat:
     while:
-      notVisible:
-        id: "onboarding-complete-open"
-    times: 60
+      visible:
+        id: "onboarding-frame"
+    times: 30
     commands:
       - runFlow:
           when:
             visible:
-              id: "onboarding-alarm-later"
-          commands:
-            - tapOn:
-                id: "onboarding-alarm-later"
-      - runFlow:
-          when:
-            visible:
               id: "onboarding-continue"
-            notVisible:
-              id: "onboarding-alarm-later"
           commands:
             - tapOn:
                 id: "onboarding-continue"
       - waitForAnimationToEnd:
           timeout: 3000
-- tapOn:
-    id: "onboarding-complete-open"
 - extendedWaitUntil:
     visible:
       id: "focus-countdown-row"

@@ -1,6 +1,6 @@
 appId: dev.nedaa.android
 ---
-# A -g install holds every permission: no location prompt, no notification step.
+# A -g install holds every permission: no location prompt, no alerts step.
 - launchApp:
     clearState: false
 - extendedWaitUntil:
@@ -9,12 +9,12 @@ appId: dev.nedaa.android
     timeout: 60000
 - tapOn:
     id: "onboarding-get-started"
-# The loop ends on the exit: the notification step draws the countdown row too.
+# The loop ends when the flow lands on Today; Finish on the alarms step ends it.
 - repeat:
     while:
-      notVisible:
-        id: "onboarding-complete-open"
-    times: 60
+      visible:
+        id: "onboarding-frame"
+    times: 30
     commands:
       # Play services asks to turn on location accuracy; the wording varies.
       - runFlow:
@@ -35,12 +35,10 @@ appId: dev.nedaa.android
       - runFlow:
           when:
             visible:
-              id: "onboarding-location-city"
+              id: "onboarding-choose-city"
           commands:
             - tapOn:
-                id: "onboarding-location-city"
-            - tapOn:
-                id: "onboarding-continue"
+                id: "onboarding-choose-city"
             - extendedWaitUntil:
                 visible:
                   id: "city-search-input"
@@ -63,23 +61,14 @@ appId: dev.nedaa.android
       - runFlow:
           when:
             visible:
-              id: "onboarding-alarm-later"
-          commands:
-            - tapOn:
-                id: "onboarding-alarm-later"
-      - runFlow:
-          when:
-            visible:
               id: "onboarding-continue"
             notVisible:
-              id: "onboarding-alarm-later"
+              id: "onboarding-choose-city"
           commands:
             - tapOn:
                 id: "onboarding-continue"
       - waitForAnimationToEnd:
           timeout: 3000
-- tapOn:
-    id: "onboarding-complete-open"
 - extendedWaitUntil:
     visible:
       id: "focus-countdown-row"
