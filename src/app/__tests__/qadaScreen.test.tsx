@@ -3,7 +3,8 @@
 import QadaHome from "@/app/(tabs)/qada";
 import QadaBatches from "@/app/qada-batches";
 import { AccessibilityInfo, StyleSheet, Text } from "react-native";
-import { usePathname } from "expo-router";
+import { Stack, router, usePathname } from "expo-router";
+import { Tabs } from "expo-router/js-tabs";
 import { act, fireEvent, render, userEvent, within } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -14,7 +15,7 @@ import { PANE_PART } from "@/components/ui/pane-pair";
 import { screenGutterWidth } from "@/components/ui/screen-content";
 import { SECTION_PART } from "@/components/ui/section";
 import { A11Y_ACTION } from "@/constants/Accessibility";
-import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { BACK_DESTINATION, TAB_GROUP } from "@/constants/BackDestinations";
 import { EXPANDED_WIDTH } from "@/constants/ExpandedWidth";
 import { PANES } from "@/constants/Panes";
 import { QADA_ENTRY_STATUS, QADA_ENTRY_TYPE, QADA_SCREEN_PART } from "@/constants/Qada";
@@ -30,7 +31,7 @@ import {
 import { useAppStore } from "@/stores/app";
 import { useQadaStore } from "@/stores/qada";
 import { useToastStore } from "@/stores/toast";
-import { MIN_TARGET, controlProblems } from "@/test-helpers/controls";
+import { MIN_TARGET, controlProblems, drawnWidthOf } from "@/test-helpers/controls";
 import { growingDownColumns, hostNodesIn } from "@/test-helpers/text";
 import { ThemeProvider } from "@/test-helpers/theme";
 import { PHONE, WINDOWS, WINDOW_ROWS, cappedSpan, setWindow } from "@/test-helpers/window";
@@ -142,6 +143,42 @@ const renderAt = (href: string) =>
     { initialUrl: href, wrapper: ({ children }) => <ThemeProvider>{children}</ThemeProvider> }
   );
 
+/** A page any flow can push over the ledger page. */
+const ON_TOP = "on-top";
+
+/** The app's shape: a root stack of the tabs and pages pushed over them. */
+const renderInApp = (href: string) =>
+  renderRouter(
+    {
+      _layout: () => <Stack screenOptions={{ headerShown: false }} />,
+      "(tabs)/_layout": () => (
+        <Tabs>
+          <Tabs.Screen name="index" />
+          <Tabs.Screen name="qada" />
+        </Tabs>
+      ),
+      [BACK_DESTINATION.HOME.route]: Pathname,
+      [BACK_DESTINATION.QADA.route]: () => (
+        <>
+          <QadaHome />
+          <Pathname />
+        </>
+      ),
+      [BACK_DESTINATION.QADA_BATCHES.route]: () => (
+        <>
+          <QadaBatches />
+          <Pathname />
+        </>
+      ),
+      [ON_TOP]: Pathname,
+    },
+    { initialUrl: href, wrapper: ({ children }) => <ThemeProvider>{children}</ThemeProvider> }
+  );
+
+/** The root stack's route names, bottom first. */
+const rootStack = (result: Awaited<ReturnType<typeof renderInApp>>) =>
+  result.getRouterState()?.routes[0]?.state?.routes.map(({ name }) => name) ?? [];
+
 const renderHome = () => renderAt(BACK_DESTINATION.QADA.href as string);
 const renderBatches = () => renderAt(BACK_DESTINATION.QADA_BATCHES.href as string);
 
@@ -211,6 +248,14 @@ describe("Qada home", () => {
 
     expect(announce).toHaveBeenLastCalledWith(t("a11y.qada.daysReturned", { count: 1 }));
     expect(focus).toHaveBeenCalledWith(expect.anything(), "focus");
+  });
+
+  it("gives Undo a target 44 pt wide, though its word is short", async () => {
+    seed([NEWER, OLDER], { missed: 5, completed: 2 });
+    await renderHome();
+    await userEvent.press(recordButton());
+
+    expect(drawnWidthOf(undoButton()!.props.style)).toBeGreaterThanOrEqual(MIN_TARGET);
   });
 
   it("keeps Undo after the last owed day, and undoing it brings the record button back", async () => {
@@ -627,6 +672,85 @@ describe("Qada home", () => {
 
       expect(undoButton()).toBeOnTheScreen();
       expect(controlProblems()).toEqual([]);
+    });
+
+    it("closes the page of what is owed when the window widens, so the ledger shows once", async () => {
+      await setWindow(PHONE);
+      seed([NEWER, OLDER], { missed: 5, completed: 2 });
+      await renderHome();
+      await userEvent.press(
+        screen.getByRole("button", { name: opensWith(t("qada.home.owedAndMadeUp")) })
+      );
+      expect(screen.getAllByTestId("pathname")[0].props.children).toBe(
+        BACK_DESTINATION.QADA_BATCHES.href
+      );
+
+      await setWindow(TURNED_DUO);
+
+      expect(
+        screen.getAllByTestId("pathname").map(({ props }) => props.children as string)
+      ).toEqual([BACK_DESTINATION.QADA.href]);
+      expect(
+        screen.getAllByText(t("qada.batches.owed"), { includeHiddenElements: true })
+      ).toHaveLength(1);
+    });
+
+    it("closes only the page of what is owed when it widens under another page", async () => {
+      await setWindow(PHONE);
+      seed([NEWER, OLDER], { missed: 5, completed: 2 });
+      const result = await renderInApp(BACK_DESTINATION.QADA.href as string);
+      await userEvent.press(
+        screen.getByRole("button", { name: opensWith(t("qada.home.owedAndMadeUp")) })
+      );
+      await act(() => router.push(`/${ON_TOP}`));
+
+      await setWindow(TURNED_DUO);
+
+      expect(rootStack(result)).toEqual([TAB_GROUP, ON_TOP]);
+      expect(result.getPathname()).toBe(`/${ON_TOP}`);
+    });
+
+    it("lands on the counter with the ledger from a link over another tab", async () => {
+      seed([NEWER, OLDER], { missed: 5, completed: 2 });
+      const result = await renderInApp(BACK_DESTINATION.HOME.href as string);
+
+      await act(() => router.push(BACK_DESTINATION.QADA_BATCHES.href));
+
+      expect(rootStack(result)).toEqual([TAB_GROUP]);
+      expect(result.getPathname()).toBe(BACK_DESTINATION.QADA.href);
+      expect(
+        within(screen.getByTestId(PANE_PART.END)).getByText(t("qada.batches.owed"))
+      ).toBeOnTheScreen();
+    });
+
+    it("keeps the page and what was typed in an edit while the window widens", async () => {
+      await setWindow(PHONE);
+      seed([NEWER, OLDER], { missed: 5, completed: 2 });
+      const result = await renderInApp(BACK_DESTINATION.QADA_BATCHES.href as string);
+      await userEvent.press(screen.getAllByRole("button", { name: opensWith(OLDER.notes!) })[0]);
+      await userEvent.press(screen.getByRole("button", { name: t("qada.batch.edit") }));
+      await userEvent.type(screen.getByLabelText(t("qada.addBatch.name")), " home");
+
+      await setWindow(TURNED_DUO);
+      expect(result.getPathname()).toBe(BACK_DESTINATION.QADA_BATCHES.href);
+      expect(screen.getByLabelText(t("qada.addBatch.name")).props.value).toBe(
+        `${OLDER.notes} home`
+      );
+
+      await userEvent.press(screen.getByRole("button", { name: t("common.cancel") }));
+      expect(result.getPathname()).toBe(BACK_DESTINATION.QADA.href);
+    });
+
+    it("opens the counter, with the ledger beside it, from a link to what is owed", async () => {
+      seed([NEWER, OLDER], { missed: 5, completed: 2 });
+      await renderBatches();
+
+      expect(
+        screen.getAllByTestId("pathname").map(({ props }) => props.children as string)
+      ).toEqual([BACK_DESTINATION.QADA.href]);
+      expect(
+        within(screen.getByTestId(PANE_PART.END)).getByText(t("qada.batches.owed"))
+      ).toBeOnTheScreen();
     });
 
     it("gives the whole window to the counter while nothing is owed or made up", async () => {

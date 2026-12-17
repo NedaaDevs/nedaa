@@ -2,7 +2,7 @@ import type { ReactNode, Ref } from "react";
 import type { ViewInstance } from "react-native";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import { ChevronLeft, ChevronRight, ExternalLink } from "lucide-react-native";
+import { Check, ChevronLeft, ChevronRight, ExternalLink } from "lucide-react-native";
 
 import { Badge } from "@/components/ui/badge";
 import { Box } from "@/components/ui/box";
@@ -44,7 +44,10 @@ type VariantStyle = {
 };
 
 /** Test ids for the row's parts. */
-export const LIST_ROW_PART = { CHEVRON: "list-row-chevron" } as const;
+export const LIST_ROW_PART = {
+  CHEVRON: "list-row-chevron",
+  SELECTED: "list-row-selected",
+} as const;
 
 /** A list row's name and state: the name at 16/600, the state at 13/500. */
 const ROW_TITLE = { size: "lg", fontWeight: "600", typography: "title" } as const;
@@ -120,6 +123,8 @@ type Props = BaseProps &
         expanded?: boolean;
         /** Work the row started is under way; screen readers say so. */
         busy?: boolean;
+        /** The page this row opens shows beside its list now. */
+        selected?: boolean;
         /** The row's view, so a sheet it opens can hand focus back to it. */
         ref?: Ref<ViewInstance>;
         /** The row's first layout, where a focus waits for its native view. */
@@ -148,6 +153,7 @@ type Props = BaseProps &
         disabled?: never;
         expanded?: never;
         busy?: never;
+        selected?: never;
         ref?: never;
         onLayout?: never;
         testID?: never;
@@ -185,6 +191,7 @@ export const ListRow = ({
   disabled,
   expanded,
   busy,
+  selected = false,
   ref,
   onLayout,
   testID,
@@ -256,9 +263,13 @@ export const ListRow = ({
       onPress={onPress}
       disabled={disabled}
       accessibilityState={
-        expanded === undefined && !busy
+        expanded === undefined && !busy && !selected
           ? undefined
-          : { ...(expanded === undefined ? {} : { expanded }), ...(busy ? { busy } : {}) }
+          : {
+              ...(expanded === undefined ? {} : { expanded }),
+              ...(busy ? { busy } : {}),
+              ...(selected ? { selected } : {}),
+            }
       }
       accessibilityRole={linkLabel ? "link" : undefined}
       accessibilityLabel={
@@ -274,11 +285,13 @@ export const ListRow = ({
           t
         )
       }
-      accessibilityHint={hint}
+      // An open row leads nowhere, so it has nothing to hint.
+      accessibilityHint={selected ? undefined : hint}
       flexDirection="row"
       alignItems="center"
       gap="$3"
       {...style.frame}
+      {...(selected && { backgroundColor: "$pressed" })}
       {...(style.press && { pressStyle: style.press })}
       {...(style.rests && scale)}
       style={lift}>
@@ -317,13 +330,20 @@ export const ListRow = ({
           {value}
         </Text>
       ) : null}
-      <Box testID={LIST_ROW_PART.CHEVRON} opacity={style.chevronOpacity}>
-        <Icon
-          as={linkLabel ? ExternalLink : isRTL ? ChevronLeft : ChevronRight}
-          size="md"
-          color="$muted"
-        />
-      </Box>
+      {selected ? (
+        // A check, not the tint alone, marks the row whose page is open.
+        <Box testID={LIST_ROW_PART.SELECTED}>
+          <Icon as={Check} size="md" color="$fg" />
+        </Box>
+      ) : (
+        <Box testID={LIST_ROW_PART.CHEVRON} opacity={style.chevronOpacity}>
+          <Icon
+            as={linkLabel ? ExternalLink : isRTL ? ChevronLeft : ChevronRight}
+            size="md"
+            color="$muted"
+          />
+        </Box>
+      )}
     </Pressable>
   );
 };

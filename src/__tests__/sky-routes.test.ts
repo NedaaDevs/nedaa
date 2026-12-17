@@ -8,6 +8,8 @@ import { isSkyRoute } from "@/utils/safeArea";
 const DRAWS_SKY = /<ScreenSky\b/;
 const COMPONENT_FILE = /\.[jt]sx$/;
 const LAYOUT_FILE = /^_layout\.[jt]sx?$/;
+// Its sky is held to one per pair, on sky routes only, in PaneRoute.test.
+const PANE_ROUTE = join("src", "components", "navigation", "PaneRoute.tsx");
 
 const drawsSky = (path: string) => DRAWS_SKY.test(readFileSync(path, "utf8"));
 
@@ -44,7 +46,7 @@ describe("sky routes", () => {
       .filter(drawsSky)
       .map((path) => relative(REPO_ROOT, path));
 
-    expect(elsewhere).toEqual([]);
+    expect(elsewhere).toEqual([PANE_ROUTE]);
   });
 
   // A nested navigator reaches the root's wrapper under its own name only.

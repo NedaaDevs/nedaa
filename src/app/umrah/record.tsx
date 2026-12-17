@@ -137,7 +137,7 @@ const UmrahRecordScreen = () => {
                   body={t("umrah.record.missingBody")}
                   action={{
                     label: t("umrah.record.openList"),
-                    onPress: () => router.replace(BACK_DESTINATION.UMRAH_HISTORY.href),
+                    onPress: () => router.dismissTo(BACK_DESTINATION.UMRAH_HISTORY.href),
                   }}
                 />
               </ScreenContent>

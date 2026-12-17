@@ -4,6 +4,7 @@ import type { Stack } from "expo-router";
 import type { Tabs } from "expo-router/js-tabs";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { PaneRoute } from "@/components/navigation/PaneRoute";
 import { StatusBarOwner } from "@/components/ui/screen-status-bar";
 import { useThemeColor } from "@/components/ui/theme-color";
 import { BACK_DESTINATION, TAB_GROUP } from "@/constants/BackDestinations";
@@ -72,7 +73,7 @@ export const rootScreenLayout: RootScreenLayout = ({ route, navigation, options,
       <TopEdge
         route={route.name}
         open={isSkyRoute(route.name) || options.presentation === PRESENTATION.FULL_SCREEN_MODAL}>
-        {children}
+        <PaneRoute route={route}>{children}</PaneRoute>
       </TopEdge>
     )}
   </StatusBarOwner>

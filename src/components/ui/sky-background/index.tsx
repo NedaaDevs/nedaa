@@ -123,8 +123,12 @@ export const SkyBackground = ({ children, paused = false, decorative = false }: 
   );
 };
 
-/** A route's sky: held still while out of focus or hidden by an overlay. */
-export const ScreenSky = (props: Omit<Props, "paused">) => {
+const OwnSky = (props: Omit<Props, "paused">) => {
   const live = useScreenLive();
   return <SkyBackground {...props} paused={!live} />;
 };
+
+/** A route's sky: held still while out of focus or hidden by an overlay. */
+export const ScreenSky = ({ children }: Omit<Props, "paused">) =>
+  // Panes drawn under one sky share it, so the two halves are one scene.
+  use(SkyOccluderContext) ? children : <OwnSky>{children}</OwnSky>;

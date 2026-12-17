@@ -26,6 +26,7 @@ import {
   reportRegions,
   resetRegions,
 } from "@/test-helpers/reservedRegionsMock";
+import { PHONE, WINDOWS, setWindow } from "@/test-helpers/window";
 
 const passThrough = ({ children }: { children?: ReactNode }) => children;
 
@@ -39,9 +40,18 @@ let mockSegments: string[] = [];
 jest.mock("expo-router", () => {
   const Screen = () => null;
   const Stack = Object.assign(
-    ({ screenLayout, children }: { screenLayout?: unknown; children?: ReactNode }) => {
+    ({
+      screenLayout,
+      screenOptions,
+      children,
+    }: {
+      screenLayout?: unknown;
+      screenOptions?: unknown;
+      children?: ReactNode;
+    }) => {
       const { Children, isValidElement } = jest.requireActual<typeof import("react")>("react");
       mockSeen.screenLayout = screenLayout;
+      mockSeen.screenOptions = screenOptions;
       mockSeen.screens = Children.toArray(children)
         .filter(isValidElement)
         .map(({ props }) => props as ScreenProps);
@@ -102,6 +112,7 @@ const mockSeen: {
   alertLaunch?: boolean;
   fold?: Fold;
   screenLayout?: unknown;
+  screenOptions?: unknown;
   screens?: ScreenProps[];
 } = {};
 jest.mock("@/hooks/useNotificationResponses", () => ({
@@ -313,6 +324,15 @@ describe("RootLayout screens", () => {
       ({ name }) => name === BACK_DESTINATION.ATHKAR_FOCUS.route
     );
     expect(focus?.options?.gestureEnabled).toBe(false);
+  });
+
+  it("slides every page in on a wide window, a list's page too", async () => {
+    await setWindow(WINDOWS.duoInner);
+    await renderRoot();
+
+    // A swap beside the list changes the page's params; only a push slides.
+    expect(mockSeen.screenOptions).toEqual({ headerShown: false });
+    await setWindow(PHONE);
   });
 
   it("names only screens that exist as routes", async () => {

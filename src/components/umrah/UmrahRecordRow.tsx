@@ -8,10 +8,15 @@ import type { UmrahRecord } from "@/types/umrah";
 /** Test id for each row of the list. */
 export const UMRAH_RECORD_ROW = "umrah-record-row";
 
-type Props = { record: UmrahRecord; onPress: () => void };
+type Props = {
+  record: UmrahRecord;
+  onPress: () => void;
+  /** The record shows beside the list now. */
+  selected?: boolean;
+};
 
 /** One finished Umrah: its Hijri and Gregorian day, its total and its mark. */
-export const UmrahRecordRow = ({ record, onPress }: Props) => {
+export const UmrahRecordRow = ({ record, onPress, selected }: Props) => {
   const { t } = useTranslation();
   const { hijri, gregorian } = useUmrahRecordDates()(record);
   const total = useDuration()(record.durationMinutes);
@@ -33,6 +38,7 @@ export const UmrahRecordRow = ({ record, onPress }: Props) => {
       tag={tag}
       hint={t("a11y.umrah.history.rowHint")}
       onPress={onPress}
+      selected={selected}
     />
   );
 };
