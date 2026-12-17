@@ -26,6 +26,14 @@ import android.widget.ScrollView
 import android.widget.Toast
 import java.util.UUID
 
+/** The ringing card's width: the room it is given, at most the JS column's 420 dp. */
+internal object RingingCard {
+    const val MAX_WIDTH_DP = 420
+
+    fun widthPx(availablePx: Int, density: Float): Int =
+        minOf(availablePx, (MAX_WIDTH_DP * density).toInt())
+}
+
 class AlarmOverlayService : Service() {
 
     companion object {
@@ -298,8 +306,21 @@ class AlarmOverlayService : Service() {
             setPadding((24 * dp).toInt(), (48 * dp).toInt(), (24 * dp).toInt(), (48 * dp).toInt())
         }
 
-        // Card container
-        val card = LinearLayout(this).apply {
+        // Card container, held to the JS column's width on a wide or unfolded screen.
+        val card = object : LinearLayout(this@AlarmOverlayService) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                // Measured on every layout, so an unfold or a turn keeps the cap.
+                if (View.MeasureSpec.getMode(widthMeasureSpec) == View.MeasureSpec.UNSPECIFIED) {
+                    super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+                    return
+                }
+                // Read now: an unfold can move the card to a screen of another density.
+                val density = resources.displayMetrics.density
+                val width = RingingCard.widthPx(View.MeasureSpec.getSize(widthMeasureSpec), density)
+                val exact = View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY)
+                super.onMeasure(exact, heightMeasureSpec)
+            }
+        }.apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding((28 * dp).toInt(), (32 * dp).toInt(), (28 * dp).toInt(), (32 * dp).toInt())
