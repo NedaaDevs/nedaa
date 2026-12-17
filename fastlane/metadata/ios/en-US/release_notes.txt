@@ -1,5 +1,9 @@
-What's new?
+Nedaa 3 is here. We redesigned every screen, gave the app a new icon, and added an appearance that moves from light to dark with your day.
 
-• Bug fixes and improvements
+We gave the most care to the moments that matter: getting up for Fajr, finding your way through Umrah, and keeping up with your athkar and your missed fasts. For the Quran, recitations can repeat an ayah, change speed and stop on a sleep timer.
 
-Thank you for using Nedaa. If you find it useful, please consider leaving a review.
+We also worked to make Nedaa easier for everyone to use, with better support for larger text, VoiceOver and Reduce Motion.
+
+Everything in Nedaa is open to everyone, as it always has been: nothing to buy, no ads, no account.
+
+Your city, calculation method, alerts and alarms are as you left them. Thank you for keeping Nedaa with you. May Allah accept from us and from you.
