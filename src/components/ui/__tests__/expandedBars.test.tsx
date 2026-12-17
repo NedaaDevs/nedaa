@@ -78,9 +78,8 @@ const tabBar = (
   </TabBar>
 );
 
-const onboardingFrame = (bar?: ReactElement) => (
+const onboardingFrame = (
   <OnboardingFrame
-    bar={bar}
     mode={FRAME_MODE.CHROME}
     progress="1 of 6"
     fraction={0}
@@ -105,21 +104,14 @@ const BARS = [
   },
   {
     bar: "onboarding top bar",
-    ui: onboardingFrame(),
+    ui: onboardingFrame,
     part: ONBOARDING_PART.TOP_BAR,
     cap: EXPANDED_WIDTH.COLUMN,
     edge: EDGE.NONE,
   },
   {
     bar: "onboarding bottom bar",
-    ui: onboardingFrame(),
-    part: ONBOARDING_PART.BOTTOM_BAR,
-    cap: EXPANDED_WIDTH.COLUMN,
-    edge: EDGE.NONE,
-  },
-  {
-    bar: "onboarding step's own bottom bar",
-    ui: onboardingFrame(<View />),
+    ui: onboardingFrame,
     part: ONBOARDING_PART.BOTTOM_BAR,
     cap: EXPANDED_WIDTH.COLUMN,
     edge: EDGE.NONE,

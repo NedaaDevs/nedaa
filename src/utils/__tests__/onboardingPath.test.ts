@@ -36,18 +36,6 @@ const ROWS: Row[] = [
     expected: ONBOARDING_PATH.UPGRADE,
   },
   {
-    name: "a resumed upgrader meets the path",
-    ...NORMAL,
-    upgradePath: UPGRADE_PATH_STATE.RESUMED,
-    expected: ONBOARDING_PATH.UPGRADE,
-  },
-  {
-    name: "Later keeps the path closed",
-    ...NORMAL,
-    upgradePath: UPGRADE_PATH_STATE.LATER,
-    expected: null,
-  },
-  {
     name: "a finished path stays closed",
     ...NORMAL,
     upgradePath: UPGRADE_PATH_STATE.DONE,
@@ -63,7 +51,7 @@ const ROWS: Row[] = [
   {
     name: "the alarm screen holds the path back",
     ...NORMAL,
-    upgradePath: UPGRADE_PATH_STATE.RESUMED,
+    upgradePath: UPGRADE_PATH_STATE.PENDING,
     alarmScreenSeen: true,
     expected: null,
   },

@@ -1,29 +1,13 @@
 import type { ComponentType } from "react";
 
-import {
-  AlarmsStep,
-  FajrAlarmStep,
-  FridayAlarmStep,
-} from "@/components/onboarding/flow/steps/AlarmStep";
-import { AppearanceStep } from "@/components/onboarding/flow/steps/AppearanceStep";
-import { CalculationStep, TimesStep } from "@/components/onboarding/flow/steps/CalculationStep";
-import { CompleteStep } from "@/components/onboarding/flow/steps/CompleteStep";
-import { FetchStep } from "@/components/onboarding/flow/steps/FetchStep";
+import { AlarmsStep } from "@/components/onboarding/flow/steps/AlarmsStep";
+import { AlertsStep } from "@/components/onboarding/flow/steps/AlertsStep";
+import { CityStep } from "@/components/onboarding/flow/steps/CityStep";
 import { LanguageStep } from "@/components/onboarding/flow/steps/LanguageStep";
-import { LocationPermissionStep } from "@/components/onboarding/flow/steps/LocationPermissionStep";
-import { CityStep, LocationStep } from "@/components/onboarding/flow/steps/LocationStep";
-import {
-  AlertsStep,
-  NotificationsStep,
-} from "@/components/onboarding/flow/steps/NotificationsStep";
-import { NumeralsStep } from "@/components/onboarding/flow/steps/NumeralsStep";
 import { ReaderChoiceStep } from "@/components/onboarding/flow/steps/ReaderChoiceStep";
-import { TextSizeStep } from "@/components/onboarding/flow/steps/TextSizeStep";
-import {
-  UpgradeWelcomeStep,
-  WhatsNewStep,
-} from "@/components/onboarding/flow/steps/UpgradeWelcomeStep";
+import { TimesStep } from "@/components/onboarding/flow/steps/TimesStep";
 import { WelcomeStep } from "@/components/onboarding/flow/steps/WelcomeStep";
+import { WhatsNewStep } from "@/components/onboarding/flow/steps/WhatsNewStep";
 import type { StepProps } from "@/components/onboarding/flow/types";
 import { ONBOARDING_STEP as S, type OnboardingStepId } from "@/constants/Onboarding";
 
@@ -31,19 +15,6 @@ import { ONBOARDING_STEP as S, type OnboardingStepId } from "@/constants/Onboard
 export const STEP_COMPONENT: Record<OnboardingStepId, ComponentType<StepProps>> = {
   [S.WELCOME]: WelcomeStep,
   [S.LANGUAGE]: LanguageStep,
-  [S.NUMERALS]: NumeralsStep,
-  [S.APPEARANCE]: AppearanceStep,
-  [S.TEXT_SIZE]: TextSizeStep,
-  [S.LOCATION]: LocationStep,
-  [S.LOCATION_PERMISSION]: LocationPermissionStep,
-  [S.FETCH]: FetchStep,
-  [S.CALCULATION]: CalculationStep,
-  [S.NOTIFICATIONS]: NotificationsStep,
-  [S.FAJR_ALARM]: FajrAlarmStep,
-  [S.FRIDAY_ALARM]: FridayAlarmStep,
-  [S.COMPLETE]: CompleteStep,
-  [S.UPGRADE_WELCOME]: UpgradeWelcomeStep,
-  [S.UPGRADE_COMPLETE]: CompleteStep,
   [S.CITY]: CityStep,
   [S.TIMES]: TimesStep,
   [S.ALERTS]: AlertsStep,

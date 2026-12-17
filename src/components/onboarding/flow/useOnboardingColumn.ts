@@ -3,9 +3,7 @@ import { PermissionStatus } from "expo-notifications";
 
 import { offersReader, walkFor, type ColumnInput } from "@/components/onboarding/column";
 import type { OnboardingSession } from "@/components/onboarding/flow/types";
-import { ALARM_TYPE } from "@/constants/Alarm";
 import {
-  LOCATION_CHOICE,
   NATIVE_READ_TIMEOUT_MS,
   ONBOARDING_HYDRATION_TIMEOUT_MS,
   ONBOARDING_STEP,
@@ -14,19 +12,15 @@ import {
 } from "@/constants/Onboarding";
 import { LocationMode } from "@/enums/location";
 import { useAppVisibility } from "@/hooks/useAppVisibility";
-import { useTodayStored } from "@/hooks/useTodayStored";
 import { initDatabases } from "@/services/databases";
 import { canRunEngine } from "@/services/quran-engine/engineSupport";
-import { useAlarmSettingsStore } from "@/stores/alarmSettings";
 import { useLocationStore } from "@/stores/location";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { useQuranStore } from "@/stores/quran";
-import { waitForAlarmStores } from "@/utils/alarmScheduler";
 import { phoneSupportsAlarms } from "@/utils/alarmSupport";
 import { AppLogger } from "@/utils/appLogger";
 import { hasCurrentEdition, startedEarlier } from "@/utils/classicReader";
 import { errorText } from "@/utils/errorText";
-import { checkLocationPermission } from "@/utils/location";
 import { checkPermissions } from "@/utils/notifications";
 import { waitForHydration } from "@/utils/storeHydration";
 import { withTimeout } from "@/utils/withTimeout";
@@ -41,10 +35,8 @@ const answerOf = <T>(name: string, read: Promise<T>) =>
 
 /** Only the flow's steps change these; read once, so a success keeps a step. */
 export type AtStart = {
+  /** A city stored before this run. */
   hasCity: boolean;
-  deviceMode: boolean;
-  fajrAlarmOn: boolean;
-  fridayAlarmOn: boolean;
 };
 
 /** Rolls the stored days to the clock; a failed or stalled roll keeps them. */
@@ -62,21 +54,14 @@ const rollStoredDays = () =>
   );
 
 const readAtStart = async (): Promise<AtStart> => {
-  await Promise.all([
-    waitForHydration(useLocationStore.persist, { timeoutMs: ONBOARDING_HYDRATION_TIMEOUT_MS }),
-    waitForAlarmStores(),
-  ]);
+  await waitForHydration(useLocationStore.persist, { timeoutMs: ONBOARDING_HYDRATION_TIMEOUT_MS });
   // After the location loads: the days roll in its timezone.
   await rollStoredDays();
   const location = useLocationStore.getState();
-  const alarms = useAlarmSettingsStore.getState();
   return {
     hasCity:
       (location.locationMode === LocationMode.MANUAL && location.manualLocation !== null) ||
       location.lastKnownCoords !== null,
-    deviceMode: location.locationMode === LocationMode.DEVICE,
-    fajrAlarmOn: alarms[ALARM_TYPE.FAJR].enabled,
-    fridayAlarmOn: alarms[ALARM_TYPE.FRIDAY].enabled,
   };
 };
 
@@ -104,7 +89,6 @@ const readOffersReader = async (): Promise<boolean> => {
 
 /** What the device has answered; read again on every return to the app. */
 export type DeviceRead = {
-  location: boolean;
   notifications: boolean;
   /** The first answer: the OS had never asked; null until one arrives. */
   notificationsUndetermined: boolean | null;
@@ -112,19 +96,12 @@ export type DeviceRead = {
 type DeviceAnswers = { [K in keyof DeviceRead]: boolean | null };
 
 const readDevice = async (): Promise<DeviceAnswers> => {
-  const [location, notificationStatus] = await Promise.all([
-    answerOf(
-      "Location permission",
-      checkLocationPermission().then((read) => read.granted)
-    ),
-    answerOf(
-      "Notification permission",
-      checkPermissions().then((read) => read.status)
-    ),
-  ]);
+  const notificationStatus = await answerOf(
+    "Notification permission",
+    checkPermissions().then((read) => read.status)
+  );
   const answered = notificationStatus !== null;
   return {
-    location,
     notifications: answered ? notificationStatus === PermissionStatus.GRANTED : null,
     notificationsUndetermined: answered
       ? notificationStatus === PermissionStatus.UNDETERMINED
@@ -134,7 +111,6 @@ const readDevice = async (): Promise<DeviceAnswers> => {
 
 /** A read with no answer keeps what is known; on the first read it is a no. */
 const merge = (known: DeviceRead | null, answers: DeviceAnswers): DeviceRead => ({
-  location: answers.location ?? known?.location ?? false,
   notifications: answers.notifications ?? known?.notifications ?? false,
   // The first answer holds, so one given in this run keeps its step.
   notificationsUndetermined: known?.notificationsUndetermined ?? answers.notificationsUndetermined,
@@ -144,8 +120,7 @@ type ColumnReads = {
   session: OnboardingSession;
   atStart: AtStart;
   device: DeviceRead;
-  todayStored: boolean;
-  /** The phone's OS has alarms; no slow read can take the alarm steps away. */
+  /** The phone's OS has alarms; no slow read can take the alarms step away. */
   alarmsSupported: boolean;
 };
 
@@ -154,25 +129,13 @@ export const toColumnInput = ({
   session,
   atStart,
   device,
-  todayStored,
   alarmsSupported,
 }: ColumnReads): ColumnInput => ({
   languageRequested: session.languageRequested,
-  hasCity: atStart.hasCity || session.locationChoice === LOCATION_CHOICE.CITY,
   hadCity: atStart.hasCity,
-  // A granted device permission is the automatic choice, also after a kill.
-  choseAutomaticLocation:
-    session.locationChoice === LOCATION_CHOICE.AUTOMATIC || (atStart.deviceMode && device.location),
-  locationPermissionGranted: device.location || session.locationGranted,
-  todayStored,
-  fetchStarted: session.fetchStarted,
   notificationsGranted: device.notifications,
   notificationsUndetermined: device.notificationsUndetermined === true,
   alarmsSupported,
-  // An alarm turns on only where it can ring, at a verified place's times.
-  alarmsOffered: alarmsSupported && todayStored,
-  fajrAlarmOn: atStart.fajrAlarmOn,
-  fridayAlarmOn: atStart.fridayAlarmOn,
 });
 
 /** The walk's column here; null until stores and permissions are read. */
@@ -183,7 +146,6 @@ export const useOnboardingColumn = (
   const walk = walkFor(path);
   const asksReader = walk.order.includes(ONBOARDING_STEP.READER);
   const { becameActiveAt } = useAppVisibility();
-  const todayStored = useTodayStored();
   const [atStart, setAtStart] = useState<AtStart | null>(null);
   // Null while it is read; a walk without the page has nothing to read.
   const [readerOffered, setReaderOffered] = useState<boolean | null>(asksReader ? null : false);
@@ -227,7 +189,6 @@ export const useOnboardingColumn = (
       session,
       atStart,
       device,
-      todayStored,
       alarmsSupported: phoneSupportsAlarms(),
     }),
     offersReader: readerOffered,

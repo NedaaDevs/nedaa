@@ -6,7 +6,7 @@ describe("restartOnboarding", () => {
   beforeEach(() =>
     useAppStore.setState({
       isFirstRun: false,
-      onboardingStep: ONBOARDING_STEP.CALCULATION,
+      onboardingStep: ONBOARDING_STEP.TIMES,
       locale: AppLocale.AR,
       dismissedFeatureCards: ["a-card"],
     })

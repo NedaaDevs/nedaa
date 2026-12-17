@@ -12,7 +12,7 @@ import { AppLocale, AppDirection, AppMode } from "@/enums/app";
 // Constants
 import { PRIOR_STATE_KEY } from "@/constants/FirstVersion";
 import { RTL_LOCALES } from "@/constants/Locales";
-import { isOnboardingStepId, type OnboardingStepId } from "@/constants/Onboarding";
+import { isOnboardingStepId, readSavedStep, type OnboardingStepId } from "@/constants/Onboarding";
 import { ALL_WHATS_NEW_IDS } from "@/constants/WhatsNew";
 import { UPGRADE_PATH_STATE, readUpgradePathState } from "@/constants/UpgradePath";
 
@@ -135,11 +135,12 @@ export const useAppStore = create<AppState>()(
           }),
           merge: (persisted, current) => {
             const saved = (persisted ?? {}) as Partial<AppState>;
-            // A missing saved step keeps the current one; an unknown one is dropped.
+            // A missing saved step keeps the current one; a retired one gives its
+            // successor, and an unknown one is dropped.
             const onboardingStep =
-              saved.onboardingStep === undefined || isOnboardingStepId(saved.onboardingStep)
-                ? (saved.onboardingStep ?? current.onboardingStep)
-                : null;
+              saved.onboardingStep === undefined
+                ? current.onboardingStep
+                : readSavedStep(saved.onboardingStep);
             const onboardingCounted = readCounted(saved.onboardingCounted);
             const upgradePath = readUpgradePathState(saved.upgradePath);
             return { ...current, ...saved, onboardingStep, onboardingCounted, upgradePath };

@@ -5,7 +5,7 @@ import { act, screen, userEvent, waitFor } from "@testing-library/react-native";
 
 import { getPermissionsAsync, PermissionStatus } from "expo-notifications";
 
-import { AlertsStep } from "@/components/onboarding/flow/steps/NotificationsStep";
+import { AlertsStep } from "@/components/onboarding/flow/steps/AlertsStep";
 import { APP_STATE } from "@/constants/AppState";
 import { NOTIFICATION_TYPE } from "@/constants/Notification";
 import { ONBOARDING_PART } from "@/constants/Onboarding";

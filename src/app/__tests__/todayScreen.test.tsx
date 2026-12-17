@@ -9,7 +9,6 @@ import { renderRouter, screen } from "expo-router/testing-library";
 import { BOWL_FRAME_PART, RHYTHM_PART } from "@/components/today/CelestialRhythm";
 import { PRAYER_GRID_PART } from "@/components/today/PrayerGrid";
 import { TODAY_HEADER_PART } from "@/components/today/TodayHeader";
-import { UPGRADE_CARD_PART } from "@/components/today/UpgradeCard";
 import { OCCASIONS_PART } from "@/components/hijri/ComingOccasions";
 import { IMPORTANT_DAYS } from "@/constants/ImportantDays";
 import type { UpcomingImportantDay, upcomingImportantDays } from "@/utils/importantDays";
@@ -328,17 +327,6 @@ describe("Today", () => {
       ).toHaveLength(1);
       expect(screen.getByText(i18n.t("today.notice.notifications.notAsked"))).toBeTruthy();
       expect(screen.queryByText(i18n.t("otherTimes.permission.notAsked"))).toBeNull();
-    });
-
-    // The day's prayers come first; the invitation to upgrade waits below them.
-    it("sets the upgrade card below the prayer cards", async () => {
-      useAppStore.setState({ upgradePath: UPGRADE_PATH_STATE.LATER });
-      await renderToday();
-      const ids = hostNodesIn(screen.getByTestId(TODAY_SCREEN_PART.DAY)).flatMap((node) =>
-        node.props.testID ? [String(node.props.testID)] : []
-      );
-
-      expect(ids.indexOf(UPGRADE_CARD_PART.FRAME)).toBeGreaterThan(ids.lastIndexOf(GRID_PART.ITEM));
     });
 
     it("gives every control a role, a name and a 44pt target", async () => {

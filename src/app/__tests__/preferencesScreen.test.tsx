@@ -264,7 +264,6 @@ describe("Preferences", () => {
       alignItems: "center",
     });
     expect(within(preview).getAllByTestId(PRAYER_GRID_PART.BAR, hidden)).toHaveLength(1);
-    expect(screen.queryByTestId(TODAY_STYLE_PREVIEW_PART.SAMPLE_NOTE)).toBeNull();
   });
 
   it("offers the numerals choice only where Arabic numerals exist", async () => {

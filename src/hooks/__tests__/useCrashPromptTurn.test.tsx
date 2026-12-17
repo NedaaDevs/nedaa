@@ -82,11 +82,6 @@ describe("useCrashPromptTurn", () => {
       expect((await renderTurn()).result.current).toBe(false);
     });
 
-    it("while the upgrade path is resumed", async () => {
-      useAppStore.setState({ upgradePath: UPGRADE_PATH_STATE.RESUMED });
-      expect((await renderTurn()).result.current).toBe(false);
-    });
-
     it("the upgrade path showed in", async () => {
       useAppStore.setState({ upgradeShownThisLaunch: true });
       expect((await renderTurn()).result.current).toBe(false);
@@ -100,12 +95,6 @@ describe("useCrashPromptTurn", () => {
       mockPathname = ALARM_SCREEN_PATH.RING;
       expect((await renderTurn()).result.current).toBe(false);
     });
-  });
-
-  // Later lasts until the Today card ends it; the path is closed meanwhile.
-  it("opens while the upgrade path waits for later", async () => {
-    useAppStore.setState({ upgradePath: UPGRADE_PATH_STATE.LATER });
-    expect((await renderTurn()).result.current).toBe(true);
   });
 
   describe("passes over a moment with", () => {

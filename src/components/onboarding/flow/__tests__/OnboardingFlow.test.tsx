@@ -381,26 +381,25 @@ describe("OnboardingFlow", () => {
   });
 
   // Skip on a counted step opens Today.
-  it("holds a step's own skip while busy and during the step lock, then opens Today once", async () => {
+  it("holds Skip while busy and during the step lock, then opens Today once", async () => {
     const end = jest.fn(realSetIsFirstRun);
     useAppStore.setState({ onboardingStep: S.CITY, setIsFirstRun: end });
     await renderWithTheme(<OnboardingFlow path={ONBOARDING_PATH.FIRST_RUN} />);
+    const tapSkip = () => userEvent.press(screen.getByTestId(ONBOARDING_PART.SKIP));
     await userEvent.press(screen.getByTestId(ONBOARDING_PART.CONTINUE));
     expect(currentStep()).toBe(S.TIMES);
 
-    await act(async () => propsOf(S.TIMES).onSkip());
+    await tapSkip();
     expect(end).not.toHaveBeenCalled();
 
     afterTheLock();
     await act(async () => propsOf(S.TIMES).setBusy(true));
-    await act(async () => propsOf(S.TIMES).onSkip());
+    await tapSkip();
     expect(end).not.toHaveBeenCalled();
 
     await act(async () => propsOf(S.TIMES).setBusy(false));
-    await act(async () => {
-      propsOf(S.TIMES).onSkip();
-      propsOf(S.TIMES).onSkip();
-    });
+    await tapSkip();
+    await tapSkip();
     expect(end).toHaveBeenCalledTimes(1);
     expect(end).toHaveBeenCalledWith(false);
   });

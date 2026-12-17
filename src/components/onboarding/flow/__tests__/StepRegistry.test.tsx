@@ -2,14 +2,14 @@
 import type { ViewProps } from "react-native";
 import { act, screen, userEvent } from "@testing-library/react-native";
 
-import { countedPlace } from "@/components/onboarding/column";
+import { countedPlace, walkFor } from "@/components/onboarding/column";
 import { STEP_COMPONENT } from "@/components/onboarding/flow/steps";
 import type { StepProps } from "@/components/onboarding/flow/types";
 import { SkyBackground } from "@/components/ui/sky-background";
-import { ALARM_PERMISSION, ALARM_TYPE } from "@/constants/Alarm";
+import { ALARM_PERMISSION } from "@/constants/Alarm";
 import {
-  FETCH_RETRY_MS,
   ONBOARDING_PART,
+  ONBOARDING_PATH,
   ONBOARDING_STEP as S,
   type OnboardingStepId,
 } from "@/constants/Onboarding";
@@ -21,12 +21,11 @@ import { useAppStore } from "@/stores/app";
 import { useLocationStore } from "@/stores/location";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { controlProblems } from "@/test-helpers/controls";
-import { lastPrimary, stepProps } from "@/test-helpers/onboardingStepProps";
+import { stepProps } from "@/test-helpers/onboardingStepProps";
 import { RIYADH_DAY } from "@/test-helpers/prayerDay";
 import { never } from "@/test-helpers/promises";
 import { renderWithTheme } from "@/test-helpers/theme";
 import type { AlarmPermission } from "@/utils/alarmPermissions";
-import { AppLogger } from "@/utils/appLogger";
 import { requestLocationPermission } from "@/utils/location";
 
 // The reader page asks for the page data's size; nothing is published here.
@@ -112,19 +111,6 @@ const CITY = { city: "Riyadh" };
 const TITLE_KEY: Record<OnboardingStepId, string> = {
   [S.WELCOME]: "onboarding.welcome.title",
   [S.LANGUAGE]: "onboarding.language.title",
-  [S.NUMERALS]: "onboarding.numerals.title",
-  [S.APPEARANCE]: "onboarding.appearance.title",
-  [S.TEXT_SIZE]: "onboarding.textSize.chooseTitle",
-  [S.LOCATION]: "onboarding.location.question",
-  [S.LOCATION_PERMISSION]: "onboarding.locationPermission.title",
-  [S.FETCH]: "onboarding.fetch.title",
-  [S.CALCULATION]: "onboarding.calculation.title",
-  [S.NOTIFICATIONS]: "onboarding.notifications.question",
-  [S.FAJR_ALARM]: "onboarding.alarm.fajr.title",
-  [S.FRIDAY_ALARM]: "onboarding.alarm.friday.title",
-  [S.COMPLETE]: "onboarding.complete.title",
-  [S.UPGRADE_WELCOME]: "onboarding.upgrade.title",
-  [S.UPGRADE_COMPLETE]: "onboarding.complete.title",
   [S.CITY]: "onboarding.location.question",
   [S.TIMES]: "onboarding.times.title",
   [S.ALERTS]: "onboarding.notifications.question",
@@ -139,7 +125,7 @@ const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
 const flush = () => act(() => jest.advanceTimersByTimeAsync(0));
 const renderStep = async (id: OnboardingStepId) => {
   // The flow hands a count only to a step the column counts.
-  const counted = countedPlace([id], [id], new Set(), id) !== null;
+  const counted = countedPlace(walkFor(ONBOARDING_PATH.FIRST_RUN), [id], new Set(), id) !== null;
   const props = stepProps({ progress: counted ? PROGRESS : "" });
   const Step = STEP_COMPONENT[id];
   // The flow draws every step on its sky.
@@ -212,94 +198,25 @@ describe.each(ALL_STEPS)("the %s step", (id) => {
 /** The views a step reaches from its first: the way there, and the heading. */
 const VIEWS: [string, OnboardingStepId, (props: StepProps) => Promise<void>, string][] = [
   [
-    "the location step's picker",
-    S.LOCATION,
-    async (props) => {
-      await user.press(
-        screen.getByRole("radio", { name: new RegExp(t("onboarding.location.city")) })
-      );
-      await act(async () => lastPrimary(props.setPrimary)?.onPress());
+    "the city step's picker",
+    S.CITY,
+    async () => {
+      await user.press(screen.getByTestId(ONBOARDING_PART.CHOOSE_CITY));
     },
     "location.picker.title",
   ],
   [
-    "the location step's coordinates",
-    S.LOCATION,
-    async (props) => {
-      await user.press(
-        screen.getByRole("radio", { name: new RegExp(t("onboarding.location.city")) })
-      );
-      await act(async () => lastPrimary(props.setPrimary)?.onPress());
+    "the city step's coordinates",
+    S.CITY,
+    async () => {
+      await user.press(screen.getByTestId(ONBOARDING_PART.CHOOSE_CITY));
       await user.press(screen.getByRole("button", { name: t("location.picker.enterCoordinates") }));
     },
     "location.coordinates.title",
   ],
-  [
-    "the prime's denial",
-    S.LOCATION_PERMISSION,
-    async (props) => {
-      await act(async () => lastPrimary(props.setPrimary)?.onPress());
-    },
-    "onboarding.locationPermission.title",
-  ],
-  [
-    "the prime's picker",
-    S.LOCATION_PERMISSION,
-    async (props) => {
-      await act(async () => lastPrimary(props.setPrimary)?.onPress());
-      await user.press(screen.getByTestId(ONBOARDING_PART.CHOOSE_CITY));
-    },
-    "location.picker.title",
-  ],
-  [
-    "the fetch's error",
-    S.FETCH,
-    async () => {
-      await act(() => jest.advanceTimersByTimeAsync(FETCH_RETRY_MS));
-    },
-    "onboarding.fetch.errorTitle",
-  ],
-  [
-    "the fetch's picker",
-    S.FETCH,
-    async () => {
-      await user.press(screen.getByTestId(ONBOARDING_PART.CHOOSE_CITY));
-    },
-    "location.picker.title",
-  ],
-  [
-    "the alarm's sequence",
-    S.FAJR_ALARM,
-    async () => {
-      await user.press(screen.getByTestId(ONBOARDING_PART.ALARM_TURN_ON));
-      await flush();
-    },
-    "onboarding.alarm.sequence",
-  ],
-  [
-    "the alarm's result when it cannot ring",
-    S.FAJR_ALARM,
-    async () => {
-      mockAlarmItems = alarmItems(false, true);
-      await user.press(screen.getByTestId(ONBOARDING_PART.ALARM_TURN_ON));
-      await flush();
-    },
-    "onboarding.alarm.fajr.title",
-  ],
 ];
 
 describe.each(VIEWS)("%s", (_, id, open, titleKey) => {
-  beforeEach(() => {
-    // The fetch has no stored day, and its fix fails, so it reaches its error.
-    if (id !== S.FETCH) return;
-    usePrayerTimesStore.setState({ todayTimings: null });
-    useLocationStore.setState({
-      locationMode: LocationMode.DEVICE,
-      initializeLocation: () => Promise.reject(new Error("timeout")),
-    });
-    jest.spyOn(AppLogger.create("prayertimes"), "w").mockImplementation(() => {});
-  });
-
   it("speaks its own title with the count, and every control is reachable", async () => {
     const props = await renderStep(id);
 
@@ -348,20 +265,4 @@ it("draws coordinate entry inside a scroll view", async () => {
 
   const save = screen.getByRole("button", { name: t("a11y.location.coordinates.save") });
   expect(scrolls(save as unknown as { type: unknown; parent: unknown })).toBe(true);
-});
-
-// The registry draws each alarm id with its own alarm.
-it.each([
-  [S.FAJR_ALARM, ALARM_TYPE.FAJR, ALARM_TYPE.FRIDAY],
-  [S.FRIDAY_ALARM, ALARM_TYPE.FRIDAY, ALARM_TYPE.FAJR],
-])("the %s step turns on its own alarm", async (id, own, other) => {
-  mockAlarmItems = alarmItems(true, true);
-  await renderStep(id);
-
-  await user.press(screen.getByTestId(ONBOARDING_PART.ALARM_TURN_ON));
-  await flush();
-
-  const alarms = useAlarmSettingsStore.getState();
-  expect(alarms[own].enabled).toBe(true);
-  expect(alarms[other].enabled).toBe(false);
 });

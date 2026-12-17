@@ -198,6 +198,22 @@ it("holds the rows, back and skip while a change applies", async () => {
   await waitFor(() => expect(props.setBusy).toHaveBeenLastCalledWith(false));
 });
 
+it("keeps the draft for a running apply when the step leaves", async () => {
+  const fetch = later<boolean>();
+  usePrayerTimesStore.setState({ loadPrayerTimes: jest.fn(() => fetch.promise) });
+  const { unmount } = await renderWithTheme(<TimesStep {...stepProps()} />);
+  await chooseMwl();
+  await waitFor(() => expect(useProviderSettingsStore.getState().applying).toBe(true));
+
+  await act(async () => unmount());
+  expect(useProviderSettingsStore.getState().isModified).toBe(true);
+
+  await act(async () => fetch.release(true));
+  await waitFor(() => expect(useProviderSettingsStore.getState().applying).toBe(false));
+  expect(settings()?.method).toBe(MWL.id);
+  expect(useProviderSettingsStore.getState().isModified).toBe(false);
+});
+
 it("says once that the times are updating, and marks the row that opened the sheet", async () => {
   const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
   const schedule = later<SchedulingResult>();

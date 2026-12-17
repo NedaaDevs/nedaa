@@ -6,7 +6,6 @@ import {
   MIDNIGHT_OPTIONS,
   methodNameKey,
 } from "@/components/calculation/calculationOptions";
-import { APPEARANCE_ORDER } from "@/constants/Appearance";
 import {
   ALARM_PERMISSION,
   ALARM_PERMISSION_KIND,
@@ -15,28 +14,18 @@ import {
   ALARM_TYPE,
 } from "@/constants/Alarm";
 import { CALCULATION_PICKER, CALCULATION_TITLE_KEY } from "@/constants/Calculation";
-import { PRAYER_ID, PRAYER_IDS } from "@/constants/Prayer";
 import { CLOCK_FORMAT, NUMERAL_STYLE } from "@/constants/Preferences";
 import { PRAYER_TIME_PROVIDERS } from "@/constants/providers";
-import { TODAY_STYLE } from "@/constants/Today";
-import { AppLocale, TextSize } from "@/enums/app";
+import { AppLocale } from "@/enums/app";
 import i18n from "@/localization/i18n";
 import ar from "@/localization/locales/ar.json";
 import en from "@/localization/locales/en.json";
-import {
-  CROWDIN_LOCALES,
-  HAND_WRITTEN_LOCALES,
-  LOCALE_BUNDLES,
-  type HandWrittenLocale,
-} from "@/test-helpers/locales";
-import type { AlarmType } from "@/types/alarm";
-import { prayerNameKey } from "@/utils/prayerName";
+import { CROWDIN_LOCALES, HAND_WRITTEN_LOCALES, LOCALE_BUNDLES } from "@/test-helpers/locales";
 
 const FLOW_DIR = join(__dirname, "..", "..", "components", "onboarding", "flow");
 // Parts outside the flow that draw its copy, such as the fetch error's offer.
 const SHARED_PARTS = [
   join(__dirname, "..", "..", "components", "location", "LocationFailureOffer.tsx"),
-  join(__dirname, "..", "..", "components", "today", "UpgradeCard.tsx"),
 ];
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -109,8 +98,6 @@ const ALL_LOCALES = Object.values(AppLocale);
 // Each template shape the flow uses, with the keys the constants fill into it.
 const TEMPLATED: Record<string, readonly string[]> = {
   "onboarding.alarm.*.title": fill("onboarding.alarm.*.title", ALARM_TYPES),
-  "onboarding.alarm.*.body": fill("onboarding.alarm.*.body", ALARM_TYPES),
-  "onboarding.alarm.*.question": fill("onboarding.alarm.*.question", ALARM_TYPES),
   "onboarding.alarm.note.*.done": fill(
     "onboarding.alarm.note.*.done",
     Object.values(ALARM_PERMISSION)
@@ -123,14 +110,7 @@ const TEMPLATED: Record<string, readonly string[]> = {
     "onboarding.alarm.note.*.recommended",
     permissionsOfKind(ALARM_PERMISSION_KIND.IMPROVES)
   ),
-  "settings.languages.*.title": fill("settings.languages.*.title", ALL_LOCALES),
   "settings.languages.*.nativeTitle": fill("settings.languages.*.nativeTitle", ALL_LOCALES),
-  "settings.themes.*.title": fill("settings.themes.*.title", APPEARANCE_ORDER),
-  "settings.themes.*.description": fill("settings.themes.*.description", APPEARANCE_ORDER),
-  "settings.preferences.todayStyle.options.*": fill(
-    "settings.preferences.todayStyle.options.*",
-    Object.values(TODAY_STYLE)
-  ),
   "settings.preferences.numerals.options.*": fill(
     "settings.preferences.numerals.options.*",
     Object.values(NUMERAL_STYLE)
@@ -147,25 +127,20 @@ const TEMPLATED: Record<string, readonly string[]> = {
     "settings.preferences.clock.spoken.*",
     Object.values(CLOCK_FORMAT)
   ),
-  "settings.textSize.options.*": fill("settings.textSize.options.*", Object.values(TextSize)),
 };
 
 // Names the flow reads through helpers that live outside its folder.
 const HELPER_KEYS = [
-  // OnboardingPreview: each prayer's name, Dhuhr as Jumuah on a Friday.
-  ...PRAYER_IDS.map((id) => prayerNameKey(id, false)),
-  prayerNameKey(PRAYER_ID.DHUHR, true),
-  // CalculationStep: the three pickers it offers and the choice on each row.
+  // TimesStep: the three pickers it offers and the choice on each row.
   CALCULATION_TITLE_KEY[CALCULATION_PICKER.METHOD],
   CALCULATION_TITLE_KEY[CALCULATION_PICKER.ASR],
   CALCULATION_TITLE_KEY[CALCULATION_PICKER.MIDNIGHT],
   ...[...ASR_OPTIONS, ...MIDNIGHT_OPTIONS].map(({ nameKey }) => nameKey),
   ...PRAYER_TIME_PROVIDERS.ALADHAN.methods.flatMap(({ id }) => methodNameKey(id) ?? []),
   "settings.summary.methodAuto",
-  // LanguageStep and AppearanceStep: the Settings lists they draw.
+  // LanguageStep: the Settings list it draws.
   "settings.languages.choose",
-  "settings.appearance",
-  // AlarmStep: each permission by the one name Settings › Alarms gives it.
+  // AlarmsStep: each permission by the one name Settings › Alarms gives it.
   ...Object.values(ALARM_PERMISSION_TITLE_KEY),
   // spokenDuration: how a countdown is read aloud.
   "a11y.today.durationBoth",
@@ -307,79 +282,10 @@ describe.each(ALL_LOCALES)("the %s plurals", (locale) => {
   });
 });
 
-// What each locale asks before it turns an alarm on.
-const ALARM_QUESTIONS: Record<HandWrittenLocale, Record<AlarmType, string>> = {
-  [AppLocale.EN]: {
-    [ALARM_TYPE.FAJR]: "Turn on the Fajr alarm now?",
-    [ALARM_TYPE.FRIDAY]: "Turn on the Jummah alarm now?",
-  },
-  [AppLocale.AR]: {
-    [ALARM_TYPE.FAJR]: "هل تريد تشغيل منبّه الفجر الآن؟",
-    [ALARM_TYPE.FRIDAY]: "هل تريد تشغيل منبّه الجمعة الآن؟",
-  },
-};
-
-// Wording that calls the alarm reliable; the body may, the question only asks.
-const RELIABLE_WORDING: Record<HandWrittenLocale, RegExp> = {
-  [AppLocale.EN]: /reliab/i,
-  [AppLocale.AR]: /موثوق/,
-};
-
-// The city button's spoken name; it opens with the visible words.
-const CHOOSE_CITY_LABEL: Record<HandWrittenLocale, string> = {
-  [AppLocale.EN]: "Choose my city instead of sharing location",
-  [AppLocale.AR]: "اختيار المدينة يدويًا بدلًا من مشاركة الموقع",
-};
-
-describe.each(HAND_WRITTEN_LOCALES)("the alarm copy in %s", (locale) => {
-  const bundle = LOCALE_BUNDLES[locale];
-
-  it.each(ALARM_TYPES)("asks for the %s alarm without calling it reliable", (type) => {
-    const question = String(lookup(bundle, `onboarding.alarm.${type}.question`));
-    expect(question).toBe(ALARM_QUESTIONS[locale][type]);
-    expect(question).not.toMatch(RELIABLE_WORDING[locale]);
-  });
-
-  it("opens the choose-city label with the words on the button", () => {
-    const label = String(lookup(bundle, "a11y.onboarding.chooseCityManually"));
-    const visible = String(lookup(bundle, "onboarding.location.chooseCity"));
-    expect(label).toBe(CHOOSE_CITY_LABEL[locale]);
-    expect(label.startsWith(visible)).toBe(true);
-  });
-});
-
-describe.each(HAND_WRITTEN_LOCALES)("the shared copy in %s", (locale) => {
-  const bundle = LOCALE_BUNDLES[locale];
-
-  it("names the app in the calculation intro through the brand key", () => {
-    expect(String(lookup(bundle, "onboarding.calculation.intro"))).toContain("$t(brand.name)");
-  });
-
-  it('counts the steps in the locale\'s own "N of M" form', () => {
-    const alarmCount = String(lookup(bundle, "onboarding.alarm.count"));
-    expect(lookup(bundle, "onboarding.progress")).toBe(
-      alarmCount.replace("{{granted}}", "{{current}}")
-    );
-  });
-});
-
 describe("the Arabic alarm copy", () => {
-  it.each(ALARM_TYPES)('asks for the %s alarm with "هل تريد"', (type) => {
-    expect(String(lookup(ar, `onboarding.alarm.${type}.question`))).toMatch(/^هل تريد /);
-  });
-
-  it('calls the prayer alert "تنبيه", keeping "الإشعارات" for the system permission', () => {
-    const body = String(lookup(ar, "onboarding.alarm.fajr.body"));
-    expect(body).toContain("منفصل عن تنبيه الصلاة العادي");
-    expect(body).not.toContain("إشعار");
+  it('calls the system permission "الإشعارات"', () => {
     const notifications = ALARM_PERMISSION_TITLE_KEY[ALARM_PERMISSION.NOTIFICATIONS];
     expect(lookup(ar, notifications)).toBe("الإشعارات");
-  });
-
-  it("tells the reader what stays to do in the way a person says it", () => {
-    expect(lookup(ar, "onboarding.alarm.resultBody")).toBe(
-      "أنجزنا ما أمكن الآن، ويمكنك إكمال الباقي من الإعدادات متى شئت."
-    );
   });
 });
 

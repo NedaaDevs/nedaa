@@ -321,18 +321,10 @@ describe("after the app closes half-way", () => {
   });
 
   it("counts afresh when the saved steps are none of this flow's", async () => {
-    useAppStore.setState({ onboardingStep: S.CITY, onboardingCounted: [S.NUMERALS, S.READER] });
+    useAppStore.setState({ onboardingStep: S.CITY, onboardingCounted: [S.WHATS_NEW, S.READER] });
     await renderFlow();
 
     expect([onScreen(), count()]).toEqual([S.CITY, "1 of 4"]);
-  });
-
-  it("a person stopped in the longer flow resumes at the step that took over", async () => {
-    useAppStore.setState({ onboardingStep: S.TEXT_SIZE });
-    await renderFlow();
-
-    expect([onScreen(), count()]).toEqual([S.CITY, "1 of 4"]);
-    expect(useAppStore.getState().onboardingStep).toBe(S.CITY);
   });
 
   it("an upgrader starts again at the first page, still to be done", async () => {

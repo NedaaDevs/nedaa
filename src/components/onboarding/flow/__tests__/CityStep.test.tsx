@@ -316,12 +316,9 @@ describe("the first view", () => {
 
 describe("before the phone's earlier answer is known", () => {
   type Check = ReturnType<typeof checkLocationPermission>;
-  /** The flow's own check comes first, then the step's. */
+  /** The step's own check answers with `answer`. */
   const stepChecks = (answer: Check) =>
-    jest
-      .mocked(checkLocationPermission)
-      .mockReturnValue(answer)
-      .mockResolvedValueOnce({ granted: false, canAskAgain: true });
+    jest.mocked(checkLocationPermission).mockReturnValue(answer);
 
   it("draws neither the question to come nor a way that may be shut", async () => {
     const check = later<Awaited<Check>>();

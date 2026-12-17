@@ -9,7 +9,6 @@ import type { StepProps } from "@/components/onboarding/flow/types";
 import { useBusyRequest } from "@/components/onboarding/flow/useBusyRequest";
 import { useStepBack } from "@/components/onboarding/flow/useStepBack";
 import { useViewFocus } from "@/hooks/useViewFocus";
-import { Button } from "@/components/ui/button";
 import { ScreenContent } from "@/components/ui/screen-content";
 import { SkyScrollView } from "@/components/ui/sky-background";
 import { VStack } from "@/components/ui/vstack";
@@ -28,25 +27,6 @@ export const dropCityTriedSince = (since: number) => {
     manualLocationChosenAt !== null &&
     manualLocationChosenAt >= since;
   if (tried) clearManualLocation();
-};
-
-/** The way to a city by hand, when location is refused or the times fail. */
-export const ChooseCityButton = ({ onPress }: { onPress: () => void }) => {
-  const { t } = useTranslation();
-  // Only device mode shares a location; a chosen city's label is its words.
-  const manual = useLocationStore((state) => state.locationMode === LocationMode.MANUAL);
-  const words = t("onboarding.location.chooseCity");
-  return (
-    <Button
-      intent="outline"
-      testID={ONBOARDING_PART.CHOOSE_CITY}
-      size="lg"
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={manual ? words : t("a11y.onboarding.chooseCityManually")}>
-      <Button.Text>{words}</Button.Text>
-    </Button>
-  );
 };
 
 type PickerProps = Pick<

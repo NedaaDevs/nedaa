@@ -98,22 +98,17 @@ const matchesSelector = (selector: string, target: string) => {
   }
 };
 
-const TURN_ON_KEY = "onboarding.alarm.turnOn";
-const turnOnLabel = (locale: AppLocale) => LOCALE_BUNDLES[locale][TURN_ON_KEY];
-// A Crowdin locale without the label yet shows the English one.
-const TURN_ON_LABELS = Object.values(AppLocale)
-  .map(turnOnLabel)
+/** The alarms step's switches, by the label each is reached with. */
+const SWITCH_KEYS = Object.values(ALARM_TYPE).map((type) => `onboarding.alarm.${type}.title`);
+const switchLabels = (locale: AppLocale) => SWITCH_KEYS.map((key) => LOCALE_BUNDLES[locale][key]);
+// A Crowdin locale without a label yet shows the English one.
+const SWITCH_LABELS = Object.values(AppLocale)
+  .flatMap(switchLabels)
   .filter((label): label is string => typeof label === "string");
 
-/** Each selector in `from` that reaches the alarm step's turn-on button. */
-const turnOnTaps = (from: Flow[]) => [
-  ...valuesOf(from, "id").filter(({ value }) =>
-    matchesSelector(value, ONBOARDING_PART.ALARM_TURN_ON)
-  ),
-  ...textsOf(from).filter(({ value }) =>
-    TURN_ON_LABELS.some((label) => matchesSelector(value, label))
-  ),
-];
+/** Each selector in `from` that reaches a switch of the alarms step. */
+const turnOnTaps = (from: Flow[]) =>
+  textsOf(from).filter(({ value }) => SWITCH_LABELS.some((label) => matchesSelector(value, label)));
 
 // Flow-style values and block scalars hide selectors from the line reader.
 const UNREADABLE = /^[ \t]*-?[ \t]*(?:[\w]+:[ \t]*)?(?:[{[]|[|>][-+0-9]*[ \t]*(?:#.*)?$)/;
@@ -188,38 +183,37 @@ describe("CI Maestro flows", () => {
     expect(valuesOf([sample], "text")).toEqual([]);
   });
 
-  it("reads the turn-on label of each locale written in the repo", () => {
-    expect(HAND_WRITTEN_LOCALES.map(turnOnLabel)).toEqual(
-      HAND_WRITTEN_LOCALES.map(() => expect.stringMatching(/\S/))
+  it("reads the switch labels of each locale written in the repo", () => {
+    expect(HAND_WRITTEN_LOCALES.flatMap(switchLabels)).toEqual(
+      HAND_WRITTEN_LOCALES.flatMap(() => SWITCH_KEYS.map(() => expect.stringMatching(/\S/)))
     );
   });
 
   // Maestro reads ids and text as case-insensitive, full-match regexes.
-  it("finds a turn-on tap however Maestro would reach it", () => {
+  it("finds a switch tap however Maestro would reach it", () => {
     const sample: Flow = {
       name: "sample.yaml",
       text: [
-        `- tapOn: "${en[TURN_ON_KEY].toLowerCase()}"`,
-        "- longPressOn: Turn on.*",
-        "- doubleTapOn: TURN ON THE ALARM",
+        `- tapOn: "${en["onboarding.alarm.fajr.title"].toLowerCase()}"`,
+        "- longPressOn: Fajr.*",
+        "- doubleTapOn: JUMMAH ALARM",
         "- tapOn:",
-        "    id: onboarding-alarm-turn-.*",
+        `    text: ${ar["onboarding.alarm.friday.title"]}`,
         "- tapOn:",
-        `    text: ${ar[TURN_ON_KEY]}`,
-        "- tapOn:",
-        "    id: onboarding-alarm-later",
+        "    id: onboarding-alarm-tick-.*",
+        "- tapOn: Finish",
       ].join("\n"),
     };
-    expect(turnOnTaps([sample])).toHaveLength(5);
+    expect(turnOnTaps([sample])).toHaveLength(4);
   });
 
   it("flags flow-style values and block scalars, which it cannot read", () => {
     const sample: Flow = {
       name: "sample.yaml",
       text: [
-        "- tapOn: { id: onboarding-alarm-turn-on }",
+        "- tapOn: { id: onboarding-continue }",
         "- tapOn: >-",
-        "    Turn on the alarm",
+        "    Fajr alarm",
         "- assertVisible: [a]",
         "- tapOn:",
         '    id: "onboarding-continue"',
@@ -228,7 +222,7 @@ describe("CI Maestro flows", () => {
       ].join("\n"),
     };
     expect(unreadableLines([sample])).toEqual([
-      "sample.yaml:1: - tapOn: { id: onboarding-alarm-turn-on }",
+      "sample.yaml:1: - tapOn: { id: onboarding-continue }",
       "sample.yaml:2: - tapOn: >-",
       "sample.yaml:4: - assertVisible: [a]",
     ]);

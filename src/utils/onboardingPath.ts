@@ -10,9 +10,9 @@ type PathInput = {
   alarmScreenSeen: boolean;
 };
 
-/** Whether the upgrade walk is still to be finished. Later closes it. */
+/** Whether the upgrade walk is still to be finished. */
 export const isUpgradePathOpen = (upgradePath: UpgradePathState): boolean =>
-  upgradePath === UPGRADE_PATH_STATE.PENDING || upgradePath === UPGRADE_PATH_STATE.RESUMED;
+  upgradePath === UPGRADE_PATH_STATE.PENDING;
 
 /** The walk the gate opens on this launch, or null for the app itself. */
 export const onboardingPathFor = ({

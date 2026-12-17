@@ -93,7 +93,7 @@ describe("a full 2.x record", () => {
 
 describe("a record from the longer flow", () => {
   // This path has no Later and no card on Today to come back from.
-  it.each([UPGRADE_PATH_STATE.PENDING, UPGRADE_PATH_STATE.LATER, UPGRADE_PATH_STATE.RESUMED])(
+  it.each([UPGRADE_PATH_STATE.PENDING, "later", "resumed"])(
     "opens the path for an upgrader who stood at %s",
     async (upgradePath) => {
       const state = await rehydrateWith({ ...RECORD_V3, upgradePath });
@@ -110,14 +110,21 @@ describe("a record from the longer flow", () => {
   });
 
   it("keeps the step a first run stopped at, for the flow to resume from", async () => {
+    const state = await rehydrateWith({ ...RECORD_V3, isFirstRun: true, onboardingStep: S.TIMES });
+
+    expect(opens()).toBe(ONBOARDING_PATH.FIRST_RUN);
+    expect(state.onboardingStep).toBe(S.TIMES);
+  });
+
+  it("resumes the longer flow's step at the step that took it over", async () => {
     const state = await rehydrateWith({
       ...RECORD_V3,
       isFirstRun: true,
-      onboardingStep: S.TEXT_SIZE,
+      onboardingStep: "textSize",
     });
 
     expect(opens()).toBe(ONBOARDING_PATH.FIRST_RUN);
-    expect(state.onboardingStep).toBe(S.TEXT_SIZE);
+    expect(state.onboardingStep).toBe(S.CITY);
   });
 });
 

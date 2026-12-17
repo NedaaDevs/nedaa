@@ -9,6 +9,3 @@ export const layOut = (element: Element) =>
   act(async () => {
     fireEvent(element, "layout", LAYOUT);
   });
-
-/** The step's heading, the one header a step view draws. */
-export const stepHeading = () => screen.getByRole("header");

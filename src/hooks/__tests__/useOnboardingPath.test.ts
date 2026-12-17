@@ -87,7 +87,7 @@ describe("useOnboardingPath", () => {
   it("follows the store when the path closes", async () => {
     const { result } = await mount();
 
-    await act(() => useAppStore.getState().setUpgradePath(UPGRADE_PATH_STATE.LATER));
+    await act(() => useAppStore.getState().setUpgradePath(UPGRADE_PATH_STATE.DONE));
 
     expect(result.current.path).toBeNull();
   });

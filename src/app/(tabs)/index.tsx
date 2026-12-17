@@ -16,7 +16,6 @@ import { PrayerTimesState } from "@/components/today/PrayerTimesState";
 import { TodayHeader } from "@/components/today/TodayHeader";
 import { TodayHero } from "@/components/today/TodayHero";
 import { TODAY_NOTE, TodayNote, useTodayNote } from "@/components/today/TodayNote";
-import { UpgradeCard } from "@/components/today/UpgradeCard";
 import ActiveAlarmBanner from "@/components/ActiveAlarmBanner";
 import { PrayerDetailSheet } from "@/components/prayer-detail/PrayerDetailSheet";
 
@@ -64,7 +63,6 @@ export default function MainScreen() {
               </Box>
               <PrayerGrid selected={detail.prayerId} onSelect={detail.open} progress={!bowl} />
               {showOccasions ? <TodayOccasion /> : null}
-              <UpgradeCard />
               <OtherTimes askedAbove={note === TODAY_NOTE.NOTIFICATIONS} />
               <PrayerTimesState />
               {showOccasions ? <ComingOccasions surface={OCCASIONS_SURFACE.TODAY} /> : null}
