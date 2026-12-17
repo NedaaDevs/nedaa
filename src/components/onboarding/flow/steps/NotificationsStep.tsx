@@ -27,7 +27,7 @@ import {
   NOTIFICATION_FIELD,
   NOTIFICATION_TYPE,
 } from "@/constants/Notification";
-import { ONBOARDING_PART } from "@/constants/Onboarding";
+import { ALERTS_ANSWER, ONBOARDING_PART, type AlertsAnswer } from "@/constants/Onboarding";
 import { DEFAULT_ATHAN_SOUND, isAthanSound, SILENT_SOUND, SOUND_ASSETS } from "@/constants/sounds";
 import { PlatformType } from "@/enums/app";
 import { useAppVisibility } from "@/hooks/useAppVisibility";
@@ -136,9 +136,6 @@ export const NotificationsStep = ({
 };
 
 const TYPE = NOTIFICATION_TYPE.PRAYER;
-
-const ALERTS_ANSWER = { OPEN: "open", GRANTED: "granted", REFUSED: "refused" } as const;
-type AlertsAnswer = (typeof ALERTS_ANSWER)[keyof typeof ALERTS_ANSWER];
 
 /** What the phone holds now; refused only once it will not ask again. */
 const readAnswer = async (): Promise<AlertsAnswer> => {

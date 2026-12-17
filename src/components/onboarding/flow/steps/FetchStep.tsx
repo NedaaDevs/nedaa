@@ -28,11 +28,10 @@ import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { AppLogger } from "@/utils/appLogger";
 import { errorText } from "@/utils/errorText";
 import { todayStored } from "@/utils/timesPlace";
+import { wait } from "@/utils/wait";
 import { withDeadline } from "@/utils/withTimeout";
 
 const log = AppLogger.create("prayertimes");
-
-const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 type OnStage = (stage: FetchStage) => void;
 

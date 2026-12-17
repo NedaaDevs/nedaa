@@ -60,6 +60,7 @@ import { AppLogger } from "@/utils/appLogger";
 import { errorText } from "@/utils/errorText";
 import { LOCATION_REQUEST_TIMEOUT_EXTENDED } from "@/utils/location";
 import { todayStored } from "@/utils/timesPlace";
+import { wait } from "@/utils/wait";
 import { withDeadline } from "@/utils/withTimeout";
 
 /** Automatic location or a city; the city picker opens in place. */
@@ -155,8 +156,6 @@ export const LocationStep = ({
 };
 
 const log = AppLogger.create("prayertimes");
-
-const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** How a search ended; a null failure is the times', after a good read. */
 type Search = { found: true } | { found: false; failure: LocationFailure | null };

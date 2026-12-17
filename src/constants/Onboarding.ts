@@ -237,6 +237,10 @@ export const ALARM_STEP_PHASE = {
 } as const;
 export type AlarmStepPhase = (typeof ALARM_STEP_PHASE)[keyof typeof ALARM_STEP_PHASE];
 
+/** What the alerts step knows of the phone's notification permission. */
+export const ALERTS_ANSWER = { OPEN: "open", GRANTED: "granted", REFUSED: "refused" } as const;
+export type AlertsAnswer = (typeof ALERTS_ANSWER)[keyof typeof ALERTS_ANSWER];
+
 /** A settings screen that has not taken the app away by now never opened. */
 export const SETTINGS_OPEN_GRACE_MS = 1000;
 

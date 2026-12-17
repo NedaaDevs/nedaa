@@ -27,9 +27,6 @@ import { WelcomeStep } from "@/components/onboarding/flow/steps/WelcomeStep";
 import type { StepProps } from "@/components/onboarding/flow/types";
 import { ONBOARDING_STEP as S, type OnboardingStepId } from "@/constants/Onboarding";
 
-/** Stands in for a step with no component yet; no walk that opens may have one. */
-export const UnbuiltStep: ComponentType<StepProps> = () => null;
-
 /** One component per step id; a Record keeps a missing step a build error. */
 export const STEP_COMPONENT: Record<OnboardingStepId, ComponentType<StepProps>> = {
   [S.WELCOME]: WelcomeStep,
