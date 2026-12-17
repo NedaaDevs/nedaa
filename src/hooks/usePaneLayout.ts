@@ -2,7 +2,9 @@ import { use } from "react";
 import { useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { FOLD_STATE } from "@/constants/Fold";
 import { PaneWidthContext } from "@/contexts/PaneWidthContext";
+import { useFold } from "@/hooks/useFold";
 import { useTextScale } from "@/hooks/useTextScale";
 import { paneLayout, type PaneLayout } from "@/utils/paneLayout";
 
@@ -14,10 +16,15 @@ export const usePanes = (): { layout: PaneLayout; width: number } => {
   const window = useWindowDimensions();
   const { left, right } = useSafeAreaInsets();
   const textScale = useTextScale();
-  // Inside a pane, its width; outside, the window inside its side insets.
+  const fold = useFold();
+  // Inside a pane, its width; outside, the window inside its side insets, and its fold.
   const room =
     pane === null
-      ? { width: window.width, insets: { left, right } }
+      ? {
+          width: window.width,
+          insets: { left, right },
+          fold: fold.state === FOLD_STATE.NONE ? undefined : fold.band,
+        }
       : { width: pane, insets: NO_INSETS };
   return {
     layout: paneLayout({ ...room, textScale }),

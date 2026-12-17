@@ -4,8 +4,10 @@ import { act, fireEvent, screen, userEvent } from "@testing-library/react-native
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { NARROW, PANE_PART, PanePair, type Narrow } from "@/components/ui/pane-pair";
+import { FOLD_AXIS, FOLD_STATE } from "@/constants/Fold";
 import { PANES } from "@/constants/Panes";
 import { AppDirection, TextSize } from "@/enums/app";
+import type { Fold } from "@/hooks/useFold";
 import { usePaneLayout, usePaneWidth } from "@/hooks/usePaneLayout";
 import { usePreferencesStore } from "@/stores/preferences";
 import { renderWithTheme } from "@/test-helpers/theme";
@@ -13,6 +15,33 @@ import { PHONE, WINDOWS, WINDOW_ROWS, setWindow } from "@/test-helpers/window";
 import { YOGA_ERRATA, layOutHost, type Span } from "@/test-helpers/yogaPlacement";
 import { paneLayout, type PaneLayout } from "@/utils/paneLayout";
 import { sidePadding } from "@/utils/safeArea";
+
+/** The fold the app's frame reports; none unless a test sets one. */
+const mockFold: { current: Fold; listeners: Set<() => void> } = {
+  current: { state: FOLD_STATE.NONE },
+  listeners: new Set(),
+};
+
+jest.mock("@/hooks/useFold", () => {
+  const { useSyncExternalStore } = jest.requireActual<typeof import("react")>("react");
+  return {
+    ...jest.requireActual<typeof import("@/hooks/useFold")>("@/hooks/useFold"),
+    useFold: () =>
+      useSyncExternalStore(
+        (listener) => {
+          mockFold.listeners.add(listener);
+          return () => mockFold.listeners.delete(listener);
+        },
+        () => mockFold.current
+      ),
+  };
+});
+
+const reportFold = (fold: Fold) =>
+  act(() => {
+    mockFold.current = fold;
+    mockFold.listeners.forEach((listener) => listener());
+  });
 
 /** The test ids of this file's stand-ins. */
 const TEST_ID = {
@@ -295,6 +324,85 @@ describe("what a pane's content reads", () => {
       start: { left: 0, width: TURNED_DUO.width },
       end: null,
     });
+  });
+});
+
+describe("the pair on a fold", () => {
+  afterEach(async () => {
+    await reportFold({ state: FOLD_STATE.NONE });
+    await setWindow(PHONE);
+  });
+
+  /** A fold off the turned Duo's middle, with room for two beside any inset. */
+  const FOLD_LEFT = 440;
+  const FOLD_SIZE = 30;
+
+  /** The fold as `useFold()` gives it: from the frame's reading-start edge. */
+  const frameFold = (insets: Insets, direction: AppDirection): Fold => {
+    const fromStart =
+      direction === AppDirection.LTR
+        ? FOLD_LEFT - insets.left
+        : TURNED_DUO.width - FOLD_LEFT - FOLD_SIZE - insets.right;
+    return {
+      state: FOLD_STATE.FLAT,
+      band: { axis: FOLD_AXIS.VERTICAL, start: fromStart, size: FOLD_SIZE },
+    };
+  };
+
+  const ROWS = DIRECTIONS.flatMap((direction) => INSETS.map((insets) => ({ direction, insets })));
+
+  it.each(ROWS)(
+    "puts the gap on the fold, $direction, insets $insets.left|$insets.right",
+    async ({ direction, insets }) => {
+      mockFold.current = frameFold(insets, direction);
+      await setWindow(TURNED_DUO);
+      await renderInFrame(
+        <PanePair
+          start={<Reader id={START_READER} />}
+          end={<Reader id={END_READER} />}
+          narrow={NARROW.END}
+        />,
+        TURNED_DUO,
+        insets,
+        direction
+      );
+
+      const { start, end } = await spansOf(TURNED_DUO, direction);
+      if (!start || !end) throw new Error("two panes expected");
+      const [left, right] = direction === AppDirection.LTR ? [start, end] : [end, start];
+      // Nothing is drawn on the fold.
+      expect(left.left + left.width).toBe(FOLD_LEFT);
+      expect(right.left).toBe(FOLD_LEFT + FOLD_SIZE);
+      // Each pane fills its side of the frame.
+      expect(left.left).toBe(insets.left);
+      expect(right.left + right.width).toBe(TURNED_DUO.width - insets.right);
+      expect({ start: readOf(START_READER), end: readOf(END_READER) }).toEqual({
+        start: `${PANES.ONE} ${start.width}`,
+        end: `${PANES.ONE} ${end.width}`,
+      });
+    }
+  );
+
+  it("keeps the open side's state when a fold appears and goes", async () => {
+    const user = userEvent.setup();
+    await setWindow(TURNED_DUO);
+    const ui = (
+      <PanePair
+        start={<Field id={START_FIELD} />}
+        end={<Field id={END_FIELD} />}
+        narrow={NARROW.END}
+      />
+    );
+    await renderInFrame(ui, TURNED_DUO, INSETS[0], AppDirection.LTR);
+    await user.type(screen.getByTestId(END_FIELD), "kept");
+    const before = (await spansOf(TURNED_DUO, AppDirection.LTR)).start;
+
+    await reportFold(frameFold(INSETS[0], AppDirection.LTR));
+    expect((await spansOf(TURNED_DUO, AppDirection.LTR)).start?.width).toBe(FOLD_LEFT);
+    expect(screen.getByTestId(END_FIELD).props.value).toBe("kept");
+    await reportFold({ state: FOLD_STATE.NONE });
+    expect((await spansOf(TURNED_DUO, AppDirection.LTR)).start).toEqual(before);
+    expect(screen.getByTestId(END_FIELD).props.value).toBe("kept");
   });
 });
 

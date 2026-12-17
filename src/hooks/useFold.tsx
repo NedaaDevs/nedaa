@@ -1,0 +1,102 @@
+import { createContext, use, useState, type ReactNode } from "react";
+import { StyleSheet, type LayoutChangeEvent } from "react-native";
+
+import {
+  ReservedRegionsProvider,
+  useReservedRegions,
+  type ReservedRegion,
+  type ReservedRegionFrame,
+} from "react-native-reserved-regions";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { FOLD_AXIS, FOLD_STATE, type FoldAxis } from "@/constants/Fold";
+import { useRTL } from "@/contexts/RTLContext";
+import { sidePadding } from "@/utils/safeArea";
+
+// The fold's strip in points: vertical from where reading starts, horizontal
+// from the top. A seamless fold has size 0.
+export type FoldBand = { axis: FoldAxis; start: number; size: number };
+
+/** HALF_OPEN is never given yet: no source of the posture is read. */
+export type Fold =
+  | { state: typeof FOLD_STATE.NONE }
+  | { state: typeof FOLD_STATE.FLAT; band: FoldBand }
+  | { state: typeof FOLD_STATE.HALF_OPEN; band: FoldBand };
+
+type Size = { width: number; height: number };
+
+/** A division is a fold, not a camera; checked against the package's type. */
+const FOLD_REGION = "division" satisfies ReservedRegion["kind"];
+
+const NO_FOLD: Fold = { state: FOLD_STATE.NONE };
+
+/** A fold and the window are rounded to points separately. */
+const ROUNDING = 1;
+
+const FoldContext = createContext<Fold>(NO_FOLD);
+
+const divides = ({ start, size }: FoldBand, along: number) => start > 0 && start + size < along;
+
+// Null unless the division crosses this window edge to edge: one of another
+// length belongs to the window before a turn.
+const bandOf = (
+  { x, y, width, height }: ReservedRegionFrame,
+  window: Size,
+  isRTL: boolean
+): FoldBand | null => {
+  const isVertical = height > width;
+  const [length, across] = isVertical ? [height, window.height] : [width, window.width];
+  if (Math.abs(length - across) > ROUNDING) return null;
+
+  const band: FoldBand = isVertical
+    ? { axis: FOLD_AXIS.VERTICAL, start: isRTL ? window.width - x - width : x, size: width }
+    : { axis: FOLD_AXIS.HORIZONTAL, start: y, size: height };
+  return divides(band, isVertical ? window.width : window.height) ? band : null;
+};
+
+/** The fold as the app's frame sees it, inside the side insets. */
+const inFrame = (
+  fold: Fold,
+  { paddingStart, paddingEnd }: ReturnType<typeof sidePadding>,
+  windowWidth: number
+): Fold => {
+  if (fold.state === FOLD_STATE.NONE || fold.band.axis === FOLD_AXIS.HORIZONTAL) return fold;
+  const band = { ...fold.band, start: fold.band.start - paddingStart };
+  return divides(band, windowWidth - paddingStart - paddingEnd) ? { ...fold, band } : NO_FOLD;
+};
+
+const FoldReader = ({ size, children }: { size: Size; children: ReactNode }) => {
+  const regions = useReservedRegions();
+  const insets = useSafeAreaInsets();
+  const { isRTL } = useRTL();
+
+  // The first division that crosses the window; a second one is not used.
+  const band = regions
+    .filter((region) => region.kind === FOLD_REGION)
+    .map((region) => bandOf(region.frame, size, isRTL))
+    .find((candidate) => candidate !== null);
+
+  const window: Fold = band ? { state: FOLD_STATE.FLAT, band } : NO_FOLD;
+  const frame = inFrame(window, sidePadding(insets, isRTL), size.width);
+
+  return <FoldContext value={frame}>{children}</FoldContext>;
+};
+
+// Only at the app's root, around the padded frame, so it fills the window. It
+// measures itself: regions come in its own coordinates.
+export const FoldProvider = ({ children }: { children: ReactNode }) => {
+  const [size, setSize] = useState<Size>({ width: 0, height: 0 });
+  const measure = ({ nativeEvent }: LayoutChangeEvent) => setSize(nativeEvent.layout);
+
+  return (
+    <ReservedRegionsProvider style={styles.window} onLayout={measure}>
+      <FoldReader size={size}>{children}</FoldReader>
+    </ReservedRegionsProvider>
+  );
+};
+
+// Where the fold divides a screen, from the edges of the app's frame. No fold
+// outside a FoldProvider.
+export const useFold = (): Fold => use(FoldContext);
+
+const styles = StyleSheet.create({ window: { flex: 1 } });

@@ -31,6 +31,7 @@ import { LivePhaseContext } from "@/contexts/LivePhaseContext";
 import { PhaseContext, usePrayerPhaseSource } from "@/contexts/PhaseContext";
 import { SchemeContext } from "@/contexts/SchemeContext";
 import type { Phase } from "@/constants/Phase";
+import { FoldProvider } from "@/hooks/useFold";
 import { useRootAppearance } from "@/hooks/useRootAppearance";
 import { ThemeTransitionProvider } from "@/components/ui/theme-transition";
 
@@ -102,36 +103,39 @@ function AppShell({ launchedByAlert }: { launchedByAlert: boolean }) {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      {/* An open sheet draws the toast in its own layer, so a reader reaches it. */}
-      <ActionsheetOverlay value={<ToastHost />}>
-        <BottomSheetModalProvider>
-          {/* TalkBack skips the app under an open sheet; iOS uses the sheet layer. */}
-          {/* Kept native: flattened, it would move the whole app each time a sheet covers it. */}
-          <View
-            testID={ROOT_FRAME_ID}
-            collapsable={false}
-            style={[{ flex: 1, backgroundColor: safeAreaBg }, sidePadding(insets, isRTL)]}
-            importantForAccessibility={appCovered ? "no-hide-descendants" : "auto"}>
-            <ScreenStatusBar />
+      {/* A dev client built before this native view tints the app red: rebuild it. */}
+      <FoldProvider>
+        {/* An open sheet draws the toast in its own layer, so a reader reaches it. */}
+        <ActionsheetOverlay value={<ToastHost />}>
+          <BottomSheetModalProvider>
+            {/* TalkBack skips the app under an open sheet; iOS uses the sheet layer. */}
+            {/* Kept native: flattened, it would move the whole app each time a sheet covers it. */}
+            <View
+              testID={ROOT_FRAME_ID}
+              collapsable={false}
+              style={[{ flex: 1, backgroundColor: safeAreaBg }, sidePadding(insets, isRTL)]}
+              importantForAccessibility={appCovered ? "no-hide-descendants" : "auto"}>
+              <ScreenStatusBar />
 
-            <AlertLaunchContext value={alertLaunch}>
-              <OnboardingGate path={gatePath}>
-                <Stack screenOptions={{ headerShown: false }} screenLayout={rootScreenLayout}>
-                  <Stack.Screen name={TAB_GROUP} />
-                  {/* Focus counts by swipes; iOS's edge swipe would close it. */}
-                  <Stack.Screen
-                    name={BACK_DESTINATION.ATHKAR_FOCUS.route}
-                    options={{ gestureEnabled: false }}
-                  />
-                </Stack>
-              </OnboardingGate>
-              <CrashReportPrompt />
-            </AlertLaunchContext>
-            <WhatsNewSheet />
-          </View>
-        </BottomSheetModalProvider>
-      </ActionsheetOverlay>
-      {sheetLayerUp ? null : <ToastHost />}
+              <AlertLaunchContext value={alertLaunch}>
+                <OnboardingGate path={gatePath}>
+                  <Stack screenOptions={{ headerShown: false }} screenLayout={rootScreenLayout}>
+                    <Stack.Screen name={TAB_GROUP} />
+                    {/* Focus counts by swipes; iOS's edge swipe would close it. */}
+                    <Stack.Screen
+                      name={BACK_DESTINATION.ATHKAR_FOCUS.route}
+                      options={{ gestureEnabled: false }}
+                    />
+                  </Stack>
+                </OnboardingGate>
+                <CrashReportPrompt />
+              </AlertLaunchContext>
+              <WhatsNewSheet />
+            </View>
+          </BottomSheetModalProvider>
+        </ActionsheetOverlay>
+        {sheetLayerUp ? null : <ToastHost />}
+      </FoldProvider>
     </GestureHandlerRootView>
   );
 }
