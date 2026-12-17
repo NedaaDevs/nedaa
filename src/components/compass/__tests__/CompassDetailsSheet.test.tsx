@@ -129,11 +129,10 @@ describe("CompassDetailsSheet", () => {
     expect(screen.getByText("compass.disclaimer")).toBeOnTheScreen();
   });
 
-  // The body draws on the sky in a pane as well as on the sheet: muted text keeps AA on both.
-  it("draws its secondary text in the sky-safe muted ink", async () => {
+  it("draws its secondary text in the sheet typography color", async () => {
     await renderSheet();
     for (const text of [...SENSOR_LABELS, "compass.details.location", "compass.disclaimer"]) {
-      expect(screen.getByText(text)).toHaveProp("color", "$mutedSky");
+      expect(screen.getByText(text)).toHaveProp("color", "$typographySecondary");
     }
   });
 

@@ -178,7 +178,7 @@ function AlarmTriggeredScreen({
         {run?.open && isNonEmpty(tasks) ? (
           <RingingPanes
             // The task holds the sound, so the ring beside it stays still.
-            face={<RingingFace alarmId={alarmId} alarmType={type} breathing={false} />}
+            face={<TaskRingingFace alarmId={alarmId} alarmType={type} />}
             task={
               <VStack flex={1} paddingVertical="$section">
                 <TaskShell
@@ -336,7 +336,8 @@ function ActiveAlarmView({
 }) {
   const { t } = useTranslation();
   const quietOffer = useQuietOffer(emergency, wayOut);
-  const { prayer, moment } = useAlarmPrayer(alarmId, alarmType);
+  const alarmPrayer = useAlarmPrayer(alarmId, alarmType);
+  const { prayer, moment } = alarmPrayer;
   const quiet = emergency.quietUntil !== null;
   const header = ringingHeader(alarmType, moment !== null);
 
@@ -352,7 +353,7 @@ function ActiveAlarmView({
 
   return (
     <RingingPanes
-      face={<RingingFace alarmId={alarmId} alarmType={alarmType} breathing={!quiet} />}
+      face={<RingingFace {...alarmPrayer} alarmType={alarmType} breathing={!quiet} />}
       foot={
         <VStack gap="$stack" paddingBottom="$section">
           {emergency.quietUntil !== null && <QuietBanner until={emergency.quietUntil} />}
@@ -374,20 +375,31 @@ function ActiveAlarmView({
   );
 }
 
-/** The alarm's name and its time, over the ring. */
-const RingingFace = ({
+const TaskRingingFace = ({
   alarmId,
   alarmType,
-  breathing,
 }: {
   alarmId: string;
+  alarmType: ScheduledAlarmType;
+}) => {
+  const alarmPrayer = useAlarmPrayer(alarmId, alarmType);
+  return <RingingFace {...alarmPrayer} alarmType={alarmType} breathing={false} />;
+};
+
+/** The alarm's name and its time, over the ring. */
+const RingingFace = ({
+  alarm,
+  prayer,
+  moment,
+  alarmType,
+  breathing,
+}: ReturnType<typeof useAlarmPrayer> & {
   alarmType: ScheduledAlarmType;
   breathing: boolean;
 }) => {
   const { t } = useTranslation();
   const now = useMinuteClock();
   const clockTime = useClockTime();
-  const { alarm, prayer, moment } = useAlarmPrayer(alarmId, alarmType);
 
   const header = ringingHeader(alarmType, moment !== null);
   const time =
