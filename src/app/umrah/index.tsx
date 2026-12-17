@@ -7,9 +7,9 @@ import { BookOpen, Clock, Ellipsis } from "lucide-react-native";
 import { Box } from "@/components/ui/box";
 import { ListGroup } from "@/components/ui/list-group";
 import { LIST_ROW_VARIANT, ListRow } from "@/components/ui/list-row";
+import { NARROW, PanePair } from "@/components/ui/pane-pair";
 import { ScreenContent } from "@/components/ui/screen-content";
 import { ScreenHeader } from "@/components/ui/screen-header";
-import { Section } from "@/components/ui/section";
 import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
 import { StickyActionBar } from "@/components/ui/sticky-action-bar";
 import { UmrahAudienceSheet } from "@/components/umrah/UmrahAudienceSheet";
@@ -17,16 +17,17 @@ import { UmrahGuideMenu } from "@/components/umrah/UmrahGuideMenu";
 import { UmrahResumeCard, useUmrahPlace } from "@/components/umrah/UmrahResumeCard";
 import { UmrahRiteList } from "@/components/umrah/UmrahRiteList";
 import { UmrahStartOverSheet } from "@/components/umrah/UmrahStartOverSheet";
+import { PANES } from "@/constants/Panes";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
 import { BelowFixedBar } from "@/contexts/UnderStatusBarContext";
-import { SECTION_KIND } from "@/constants/Section";
 import { STICKY_ACTION_STATE } from "@/constants/StickyActionBar";
 import { TOAST_KIND } from "@/constants/Toast";
 import { UMRAH_AUDIENCE_TEXT } from "@/constants/UmrahGuide";
 import { UMRAH_AUDIENCE, UMRAH_RESUME, type Gender } from "@/enums/umrah";
 import { useHaptic } from "@/hooks/useHaptic";
 import { useNextRiteText } from "@/hooks/useNextRiteText";
+import { usePaneLayout } from "@/hooks/usePaneLayout";
 import { useTodayClock } from "@/hooks/useTodayClock";
 import { useScreenshotSeed } from "@/screenshot-mode/useScreenshotSeed";
 import { useAppStore } from "@/stores/app";
@@ -77,6 +78,7 @@ const UmrahHomeScreen = () => {
   const router = useRouter();
   const selection = useHaptic(HAPTIC_FEEDBACK.SELECTION);
   const now = useTodayClock();
+  const paired = usePaneLayout().panes === PANES.TWO;
   const showToast = useToastStore((state) => state.show);
   const progress = useUmrahGuideStore((state) => state.activeProgress);
   const historyCount = useUmrahGuideStore((state) => state.history.length);
@@ -201,21 +203,32 @@ const UmrahHomeScreen = () => {
 
       <BelowFixedBar>
         <SkyScrollView>
+          <PanePair
+            narrow={NARROW.STACKED}
+            start={
+              <SkyOccluder column>
+                <ScreenContent paddingTop="$group">
+                  <UmrahResumeCard
+                    resume={resume}
+                    progress={progress}
+                    now={now}
+                    onContinue={onContinue}
+                    onFinish={progress && hasTimedSomething(progress) ? onFinish : undefined}
+                    onStartNew={() => setSheet(SHEET.START_NEW)}
+                  />
+                </ScreenContent>
+              </SkyOccluder>
+            }
+            end={
+              <SkyOccluder column>
+                <ScreenContent paddingTop={paired ? "$group" : "$section"}>
+                  <UmrahRiteList progress={progress} />
+                </ScreenContent>
+              </SkyOccluder>
+            }
+          />
           <SkyOccluder column>
-            <ScreenContent paddingTop="$group" paddingBottom="$section" gap="$section">
-              <UmrahResumeCard
-                resume={resume}
-                progress={progress}
-                now={now}
-                onContinue={onContinue}
-                onFinish={progress && hasTimedSomething(progress) ? onFinish : undefined}
-                onStartNew={() => setSheet(SHEET.START_NEW)}
-              />
-
-              <Section title={t("umrah.home.rites")} kind={SECTION_KIND.LABEL}>
-                <UmrahRiteList progress={progress} />
-              </Section>
-
+            <ScreenContent paddingTop="$section" paddingBottom="$section">
               <ListGroup>
                 <ListRow
                   variant={LIST_ROW_VARIANT.GROUPED}

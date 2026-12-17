@@ -7,6 +7,7 @@ import { ScreenContent } from "@/components/ui/screen-content";
 import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
 import { Text } from "@/components/ui/text";
 import { UmrahChecklist } from "@/components/umrah/UmrahChecklist";
+import { UmrahPrepareTopic } from "@/components/umrah/UmrahPrepareScreen";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { BelowFixedBar } from "@/contexts/UnderStatusBarContext";
 import { PRE_CHECKLIST_TITLE, PRE_UMRAH_CHECKLIST } from "@/constants/UmrahChecklist";
@@ -28,7 +29,7 @@ const PrepareChecklistScreen = () => {
   const toggle = useUmrahGuideStore((state) => state.togglePreChecklistItem);
   const digits = (count: number) => localizeDigits(String(count), locale, western);
 
-  return (
+  const content = (
     <ScreenSky>
       <Box paddingTop={insets.top}>
         <SkyOccluder>
@@ -64,6 +65,8 @@ const PrepareChecklistScreen = () => {
       </BelowFixedBar>
     </ScreenSky>
   );
+
+  return <UmrahPrepareTopic>{content}</UmrahPrepareTopic>;
 };
 
 export default PrepareChecklistScreen;

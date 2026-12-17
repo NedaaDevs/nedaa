@@ -19,6 +19,7 @@ type Props = {
   /** The root stack's route: its name, key and params. */
   route: { name: string; key: string; params?: object };
   children: ReactElement;
+  besideList?: ReactElement;
 };
 
 type StackFamilyProps = Props & { family: Extract<PaneFamily, { listInTabs?: false }> };
@@ -35,7 +36,7 @@ const ListRoute = ({ family: { First, useHasEntries }, children }: StackFamilyPr
 };
 
 /** A page with the route; its list beside it where two panes fit. */
-const PageRoute = ({ family: { list, List }, route, children }: StackFamilyProps) => {
+const PageRoute = ({ family: { list, List }, route, children, besideList }: StackFamilyProps) => {
   const two = usePaneLayout().panes === PANES.TWO;
   const navigation = useNavigation();
   const behind = useNavigationState((state) => {
@@ -65,7 +66,7 @@ const PageRoute = ({ family: { list, List }, route, children }: StackFamilyProps
   const start = listKey ? (
     <PaneRouteKeyContext value={listKey}>
       <OpenBesideContext value={{ open, listKey, pageKey: route.key }}>
-        <List />
+        {besideList ?? (List ? <List /> : null)}
       </OpenBesideContext>
     </PaneRouteKeyContext>
   ) : null;
@@ -128,7 +129,7 @@ const TabPageRoute = ({
 };
 
 /** A root stack route; a family's list and page share the window. */
-export const PaneRoute = ({ route, children }: Props) => {
+export const PaneRoute = ({ route, children, besideList }: Props) => {
   const family = paneFamilyOf(route.name);
   if (!family) return children;
   if (family.listInTabs) {
@@ -145,8 +146,9 @@ export const PaneRoute = ({ route, children }: Props) => {
       </ListRoute>
     );
   }
+  if (!family.List && !besideList) return children;
   return (
-    <PageRoute family={family} route={route}>
+    <PageRoute family={family} route={route} besideList={besideList}>
       {children}
     </PageRoute>
   );

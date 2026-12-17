@@ -15,6 +15,7 @@ import { SKY_PART, ScreenSky } from "@/components/ui/sky-background";
 import { STEPPER_PART } from "@/components/ui/stepper";
 import { CORRECTION_SHEET_PART } from "@/components/umrah/UmrahCorrectionSheet";
 import { UMRAH_HISTORY_FIRST, UMRAH_HISTORY_PART } from "@/components/umrah/UmrahHistoryList";
+import { UmrahPrepareTopic } from "@/components/umrah/UmrahPrepareScreen";
 import { UMRAH_RECORD_ROW } from "@/components/umrah/UmrahRecordRow";
 import { UMRAH_TIME_TABLE_PART } from "@/components/umrah/UmrahTimeTable";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
@@ -377,14 +378,23 @@ describe("the sky of every list and page sharing a window", () => {
         ),
         [UMRAH.route]: () => <Text testID={UMRAH_STAND_IN}>{UMRAH.route}</Text>,
         ...Object.fromEntries(
-          PANE_FAMILIES.flatMap(({ list, pages }) => [list, ...pages]).map(({ route }) => [
-            route,
-            () => (
-              <ScreenSky>
-                <Text>{route}</Text>
-              </ScreenSky>
-            ),
-          ])
+          PANE_FAMILIES.flatMap(({ list, pages, List }) =>
+            [list, ...pages].map(({ route }) => [
+              route,
+              () => {
+                const content = (
+                  <ScreenSky>
+                    <Text>{route}</Text>
+                  </ScreenSky>
+                );
+                return List || route === list.route ? (
+                  content
+                ) : (
+                  <UmrahPrepareTopic>{content}</UmrahPrepareTopic>
+                );
+              },
+            ])
+          )
         ),
       },
       { initialUrl, wrapper: ({ children }) => <ThemeProvider>{children}</ThemeProvider> }

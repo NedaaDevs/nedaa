@@ -8,6 +8,7 @@ import { ScreenContent } from "@/components/ui/screen-content";
 import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
 import { SegmentedChoice } from "@/components/ui/segmented-choice";
 import { IhramGarments } from "@/components/umrah/IhramGarments";
+import { UmrahPrepareTopic } from "@/components/umrah/UmrahPrepareScreen";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { BelowFixedBar } from "@/contexts/UnderStatusBarContext";
 import { UMRAH_AUDIENCE_TEXT } from "@/constants/UmrahGuide";
@@ -29,7 +30,7 @@ const PrepareIhramScreen = () => {
   );
   const oneSet = audience === UMRAH_AUDIENCE.MAN || audience === UMRAH_AUDIENCE.WOMAN;
 
-  return (
+  const content = (
     <ScreenSky>
       <Box paddingTop={insets.top}>
         <SkyOccluder>
@@ -60,6 +61,8 @@ const PrepareIhramScreen = () => {
       </BelowFixedBar>
     </ScreenSky>
   );
+
+  return <UmrahPrepareTopic>{content}</UmrahPrepareTopic>;
 };
 
 export default PrepareIhramScreen;

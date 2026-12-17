@@ -3,10 +3,11 @@
 import UmrahHome from "@/app/umrah/index";
 import { Text } from "react-native";
 import { useLocalSearchParams, usePathname } from "expo-router";
-import { userEvent } from "@testing-library/react-native";
+import { userEvent, within } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 
 import { umrahRiteRowId } from "@/components/umrah/UmrahRiteList";
+import { PANE_PART } from "@/components/ui/pane-pair";
 import { SKY_PART } from "@/components/ui/sky-background";
 import { UMRAH_RESUME_PART } from "@/components/umrah/UmrahResumeCard";
 import { UMRAH_MENU_PART } from "@/components/umrah/UmrahGuideMenu";
@@ -22,6 +23,7 @@ import { useAppStore } from "@/stores/app";
 import { usePreferencesStore } from "@/stores/preferences";
 import { useToastStore } from "@/stores/toast";
 import { useUmrahGuideStore } from "@/stores/umrahGuide";
+import { PHONE, WINDOWS, setWindow } from "@/test-helpers/window";
 import { ThemeProvider } from "@/test-helpers/theme";
 import { stageAt } from "@/test-helpers/umrahStages";
 import type { ActiveProgress, UmrahRecord } from "@/types/umrah";
@@ -129,6 +131,22 @@ beforeEach(() => {
 });
 
 describe("before an Umrah", () => {
+  it("keeps the same rites when the guide goes from stacked to side by side", async () => {
+    try {
+      await setWindow({ ...PHONE, width: 390 });
+      await renderHome();
+      const rite = screen.getByTestId(umrahRiteRowId(0));
+      expect(within(screen.getByTestId(PANE_PART.END)).getByTestId(umrahRiteRowId(0))).toBe(rite);
+      await setWindow(WINDOWS.ipad11);
+      expect(within(screen.getByTestId(PANE_PART.END)).getByTestId(umrahRiteRowId(0))).toBe(rite);
+      expect(
+        within(screen.getByTestId(PANE_PART.START)).getByTestId(UMRAH_RESUME_PART.CARD)
+      ).toBeOnTheScreen();
+    } finally {
+      await setWindow(PHONE);
+    }
+  });
+
   it("draws the sky under the screen", async () => {
     await renderHome();
 

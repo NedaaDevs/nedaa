@@ -7,6 +7,7 @@ import { Ellipsis } from "lucide-react-native";
 
 import { Box } from "@/components/ui/box";
 import { SpokenStatus } from "@/components/ui/live-region";
+import { NARROW, PanePair } from "@/components/ui/pane-pair";
 import { ScreenContent } from "@/components/ui/screen-content";
 import { ScreenHeader } from "@/components/ui/screen-header";
 import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
@@ -16,17 +17,20 @@ import { UmrahCounter } from "@/components/umrah/UmrahCounter";
 import { UmrahFinishedEarlierSheet } from "@/components/umrah/UmrahFinishedEarlierSheet";
 import { UmrahGuideMenu } from "@/components/umrah/UmrahGuideMenu";
 import { UmrahRiteDone } from "@/components/umrah/UmrahRiteDone";
+import { UmrahRiteList } from "@/components/umrah/UmrahRiteList";
 import { UmrahRiteStrip } from "@/components/umrah/UmrahRiteStrip";
 import { UmrahStartOverSheet } from "@/components/umrah/UmrahStartOverSheet";
 import { UmrahStepBody } from "@/components/umrah/UmrahStepBody";
 import { UmrahStepFooter } from "@/components/umrah/UmrahStepFooter";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { HAPTIC_FEEDBACK } from "@/constants/Haptics";
+import { PANES } from "@/constants/Panes";
 import { BelowFixedBar } from "@/contexts/UnderStatusBarContext";
 import { UMRAH_LAPS, UMRAH_STAGES } from "@/constants/UmrahGuide";
 import { UMRAH_RESUME, UMRAH_STAGE, type Gender } from "@/enums/umrah";
 import { useAppVisibility } from "@/hooks/useAppVisibility";
 import { useHaptic } from "@/hooks/useHaptic";
+import { usePaneLayout } from "@/hooks/usePaneLayout";
 import { useScreenReader } from "@/hooks/useScreenReader";
 import { useClockOverride } from "@/hooks/useTodayClock";
 import { useAppStore } from "@/stores/app";
@@ -78,6 +82,7 @@ const itemsLeft = (step: SubStep, checked: Record<string, boolean>) =>
 /** One step of the Umrah under way: its rite, its text, and the way on. */
 const UmrahStepScreen = () => {
   const insets = useSafeAreaInsets();
+  const paired = usePaneLayout().panes === PANES.TWO;
   const { t } = useTranslation();
   const router = useRouter();
   const { stageIndex: stageIndexParam } = useLocalSearchParams<{ stageIndex: string }>();
@@ -281,8 +286,8 @@ const UmrahStepScreen = () => {
     </SkyOccluder>
   );
 
-  return (
-    <ScreenSky>
+  const currentStep = (
+    <>
       <Box paddingTop={insets.top}>
         <SkyOccluder>
           <ScreenHeader
@@ -298,7 +303,7 @@ const UmrahStepScreen = () => {
               },
             ]}
           />
-          <UmrahRiteStrip progress={progress} />
+          {paired ? null : <UmrahRiteStrip progress={progress} />}
         </SkyOccluder>
       </Box>
 
@@ -351,6 +356,25 @@ const UmrahStepScreen = () => {
           </>
         ) : null}
       </BelowFixedBar>
+    </>
+  );
+
+  return (
+    <ScreenSky>
+      <PanePair
+        narrow={NARROW.END}
+        start={
+          <SkyScrollView
+            contentContainerStyle={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
+            <SkyOccluder column>
+              <ScreenContent paddingTop="$group" paddingBottom="$section">
+                <UmrahRiteList progress={progress} />
+              </ScreenContent>
+            </SkyOccluder>
+          </SkyScrollView>
+        }
+        end={currentStep}
+      />
 
       <SpokenStatus message={reopenedTo} queue />
 

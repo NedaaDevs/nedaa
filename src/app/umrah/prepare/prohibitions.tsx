@@ -11,6 +11,7 @@ import { ScreenHeader } from "@/components/ui/screen-header";
 import { ScreenContent } from "@/components/ui/screen-content";
 import { ScreenSky, SkyOccluder, SkyScrollView } from "@/components/ui/sky-background";
 import { Section } from "@/components/ui/section";
+import { UmrahPrepareTopic } from "@/components/umrah/UmrahPrepareScreen";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
 import { BelowFixedBar } from "@/contexts/UnderStatusBarContext";
 import { SECTION_KIND } from "@/constants/Section";
@@ -75,7 +76,7 @@ const PrepareProhibitionsScreen = () => {
         ? UMRAH_AUDIENCE.MAN
         : null;
 
-  return (
+  const content = (
     <ScreenSky>
       <Box paddingTop={insets.top}>
         <SkyOccluder>
@@ -115,6 +116,8 @@ const PrepareProhibitionsScreen = () => {
       </BelowFixedBar>
     </ScreenSky>
   );
+
+  return <UmrahPrepareTopic>{content}</UmrahPrepareTopic>;
 };
 
 export default PrepareProhibitionsScreen;
