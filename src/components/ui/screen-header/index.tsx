@@ -20,7 +20,7 @@ import { Text } from "@/components/ui/text";
 import { Pressable } from "@/components/ui/pressable";
 import { SCREEN_GUTTER, ScreenGutterContext } from "@/components/ui/screen-content";
 import { centredAt, EXPANDED_WIDTH } from "@/components/ui/expanded";
-import { useBackBehind } from "@/components/ui/screen-header/useBackDestination";
+import { ListBesideContext, useBackBehind } from "@/components/ui/screen-header/useBackDestination";
 import { BackLink } from "@/components/ui/screen-header/back-link";
 import { useCountText } from "@/hooks/useRatioText";
 
@@ -155,11 +155,14 @@ export const ScreenHeader = ({
   const router = useRouter();
   const { t } = useTranslation();
   const { isRTL } = useRTL();
-  const { path: behind, heldTitle } = useBackBehind();
+  const { path: behind, heldTitle, pops } = useBackBehind();
+  const listBeside = use(ListBesideContext);
   const gutter = use(ScreenGutterContext);
   const paired = use(PanePairedContext);
   const own = back !== undefined && isOwnBack(back) ? back : undefined;
-  const plan = back !== undefined && !isOwnBack(back) ? planBack(back, behind) : undefined;
+  const planned = back !== undefined && !isOwnBack(back) ? planBack(back, behind) : undefined;
+  // The list this page belongs to shows beside it, so back has nowhere to lead.
+  const plan = planned?.destination?.route === listBeside ? undefined : planned;
   const hasBack = Boolean(plan ?? own);
 
   // Back points to the start edge.
@@ -175,7 +178,8 @@ export const ScreenHeader = ({
   const handleBack = () => {
     if (own) return own.onPress();
     if (!plan) return;
-    if (plan.pop) router.back();
+    if (plan.pop && pops > 1) router.dismiss(pops);
+    else if (plan.pop) router.back();
     else router.navigate(plan.destination.href);
   };
 

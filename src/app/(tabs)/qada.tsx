@@ -154,6 +154,7 @@ const Qada = () => {
             </Text>
             <Button
               intent="link"
+              minWidth="$target"
               accessibilityLabel={t("athkar.session.undo")}
               accessibilityHint={t("a11y.qada.returnDaysHint", { count: 1 })}
               onPress={onUndo}>

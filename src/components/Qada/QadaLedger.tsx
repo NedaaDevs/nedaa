@@ -49,7 +49,8 @@ export const useBatchSheets = (afterActions?: RefObject<HostInstance | null>) =>
       />
     </>
   );
-  return { act: setActing, add: () => setAdding(true), sheets };
+  const open = acting !== null || adding || editing !== null;
+  return { act: setActing, add: () => setAdding(true), sheets, open };
 };
 
 type QadaLedgerProps = {
