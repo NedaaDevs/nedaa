@@ -3,11 +3,13 @@ import { Linking, Platform } from "react-native";
 import * as Notifications from "expo-notifications";
 import { getSnoozeQueue } from "expo-alarm";
 
+import { LAUNCH_READ, LOG_EVENT, type LaunchRead } from "@/constants/LogEvents";
 import { NATIVE_READ_TIMEOUT_MS } from "@/constants/Onboarding";
 import { PlatformType } from "@/enums/app";
 import { useAlarmStore } from "@/stores/alarm";
 import { mayOpenAlarm } from "@/utils/activeAlarmDetector";
 import { isAlarmLink } from "@/utils/alarmLink";
+import { AppLogger } from "@/utils/appLogger";
 import { waitForHydration } from "@/utils/storeHydration";
 
 /** What one native read says about the launch; `plain` is true with no sign of an opener. */
@@ -64,24 +66,32 @@ export const useLaunchSource = (): LaunchSource => {
       (none) => setNoAlarm(none && !hasTap()),
       () => undefined
     );
-    const settle = (next: Reading) => {
+    const settle = (next: Reading, read: LaunchRead) => {
       if (settled) return;
       settled = true;
+      AppLogger.event(LOG_EVENT.LAUNCH_SOURCE, { tap: tapped, alarm: next.fromAlarm, read });
       setReading(next);
     };
     // A read with no answer stops holding the first frame.
-    const timer = setTimeout(() => settle(NO_ANSWER), NATIVE_READ_TIMEOUT_MS);
+    const timer = setTimeout(
+      () => settle(NO_ANSWER, LAUNCH_READ.TIMED_OUT),
+      NATIVE_READ_TIMEOUT_MS
+    );
     void Promise.all([orNoAnswer(readLink()), orNoAnswer(readSnooze())]).then(([link, snooze]) =>
-      settle({
-        fromAlarm: link.fromAlarm || snooze.fromAlarm,
-        plain: link.plain && snooze.plain,
-      })
+      settle(
+        {
+          fromAlarm: link.fromAlarm || snooze.fromAlarm,
+          plain: link.plain && snooze.plain,
+        },
+        // A failed read resolves to NO_ANSWER itself.
+        link === NO_ANSWER || snooze === NO_ANSWER ? LAUNCH_READ.FAILED : LAUNCH_READ.ANSWERED
+      )
     );
     return () => {
       settled = true;
       clearTimeout(timer);
     };
-  }, []);
+  }, [tapped]);
 
   return {
     ready: reading !== null,

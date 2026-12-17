@@ -2,6 +2,8 @@ import { Linking, Platform } from "react-native";
 import { act, renderHook } from "@testing-library/react-native";
 
 import { APP_SCHEME } from "@/constants/App";
+import { LAUNCH_READ, LOG_EVENT } from "@/constants/LogEvents";
+import { AppLogger } from "@/utils/appLogger";
 import { useLaunchSource } from "@/hooks/useLaunchSource";
 import { ALARM_SCREEN_PATH, ALARM_SETTINGS_ROUTE, ALARM_TYPE } from "@/constants/Alarm";
 import { MINUTE_MS } from "@/constants/AudioPlayer";
@@ -318,5 +320,58 @@ describe("useLaunchSource with an alarm to open", () => {
     await answer(null);
 
     expect(result.current.fromIcon).toBe(false);
+  });
+});
+
+describe("useLaunchSource's log", () => {
+  const logged = () => {
+    const event = jest.spyOn(AppLogger, "event").mockImplementation(() => {});
+    return () => event.mock.calls.filter(([e]) => e === LOG_EVENT.LAUNCH_SOURCE);
+  };
+
+  it("logs a plain launch once, when the reads answer", async () => {
+    const calls = logged();
+    const answer = initialUrl();
+    await renderHook(() => useLaunchSource());
+    expect(calls()).toEqual([]);
+
+    await answer(null);
+
+    expect(calls()).toEqual([
+      [LOG_EVENT.LAUNCH_SOURCE, { tap: false, alarm: false, read: LAUNCH_READ.ANSWERED }],
+    ]);
+  });
+
+  it("logs an alarm link and a tap", async () => {
+    const calls = logged();
+    mockLastResponse = LAUNCH_TAP;
+    const answer = initialUrl();
+    await renderHook(() => useLaunchSource());
+
+    await answer(ALARM_URL);
+
+    expect(calls()[0][1]).toEqual({ tap: true, alarm: true, read: LAUNCH_READ.ANSWERED });
+  });
+
+  it("logs a failed read", async () => {
+    const calls = logged();
+    jest.spyOn(Linking, "getInitialURL").mockRejectedValue(new Error("no url"));
+    await renderHook(() => useLaunchSource());
+
+    await act(async () => undefined);
+
+    expect(calls()[0][1]).toMatchObject({ read: LAUNCH_READ.FAILED });
+  });
+
+  it("logs a read with no answer", async () => {
+    const calls = logged();
+    jest.useFakeTimers();
+    initialUrl();
+    await renderHook(() => useLaunchSource());
+
+    await act(() => jest.advanceTimersByTimeAsync(NATIVE_READ_TIMEOUT_MS));
+
+    expect(calls()).toHaveLength(1);
+    expect(calls()[0][1]).toMatchObject({ read: LAUNCH_READ.TIMED_OUT });
   });
 });

@@ -52,6 +52,7 @@ import { useControlScreens } from "@/hooks/useControlScreens";
 import { useNotificationResponses } from "@/hooks/useNotificationResponses";
 import { useAlarmDeepLink } from "@/hooks/useAlarmDeepLink";
 import { useLaunchSource } from "@/hooks/useLaunchSource";
+import { useScreenTrail } from "@/hooks/useScreenTrail";
 import { useOnboardingPath } from "@/hooks/useOnboardingPath";
 import { ScreenshotModeWrapper } from "@/screenshot-mode/ScreenshotModeWrapper";
 import { installScreenshotRouter } from "@/screenshot-mode/router";
@@ -60,6 +61,7 @@ import { usePreferencesHydrated } from "@/hooks/usePreferencesHydrated";
 
 import { trackAppSession } from "@/utils/reviewPrompt";
 import { registerDevMenu } from "@/utils/devMenu";
+import { installCrashHandler } from "@/utils/crashHandler";
 
 import "@/tasks/backgroundRefresh";
 
@@ -69,6 +71,9 @@ import "@/tasks/backgroundRefresh";
 // import { ATHKAR_DB_NAME, DB_NAME } from "@/constants/DB";
 
 // const db = SQLite.openDatabaseSync(DB_NAME);
+
+// Before the first render, so an error while the app loads is caught too.
+installCrashHandler();
 
 SplashScreen.setOptions(SPLASH_EXIT.FADE);
 SplashScreen.preventAutoHideAsync();
@@ -95,6 +100,7 @@ function AppShell({ launchedByAlert }: { launchedByAlert: boolean }) {
   const insets = useSafeAreaInsets();
   const { isRTL } = useRTL();
 
+  useScreenTrail();
   useNotificationListeners();
   // The first run has no tabs to open; the upgrade path keeps the app mounted.
   useNotificationResponses(gatePath !== ONBOARDING_PATH.FIRST_RUN);

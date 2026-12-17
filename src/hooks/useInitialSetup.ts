@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 
+import { LOG_EVENT, SETUP_STEP, type SetupStep } from "@/constants/LogEvents";
 import { IS_SCREENSHOT_MODE } from "@/screenshot-mode/flag";
 
 // Stores
@@ -12,7 +13,6 @@ import { useCustomSoundsStore } from "@/stores/customSounds";
 import { appSetup } from "@/services/setup";
 import { initDatabases } from "@/services/databases";
 import { AppLogger } from "@/utils/appLogger";
-import { installCrashHandler } from "@/utils/crashHandler";
 import { installLifecycleLogging } from "@/utils/appLifecycle";
 import { processNativeDiagnostics } from "@/utils/nativeDiagnostics";
 // Registers its section of the diagnostic report.
@@ -25,10 +25,8 @@ export const useInitialSetup = () => {
   const isFirstRun = useAppStore((state) => state.isFirstRun);
 
   useEffect(() => {
-    // Diagnostics cover first-run/onboarding sessions too — a crash during onboarding
-    // must be captured, so these install before the first-run gate. All three are
-    // idempotent for the re-run when isFirstRun flips.
-    installCrashHandler();
+    // Onboarding sessions are logged too, so these run before the first-run gate.
+    // Both are idempotent for the re-run when isFirstRun flips.
     installLifecycleLogging();
     AppLogger.prune();
     // Drain OS-level diagnostics from the previous session into the crash log (best-effort).
@@ -36,23 +34,23 @@ export const useInitialSetup = () => {
 
     if (!IS_SCREENSHOT_MODE && isFirstRun) return;
 
+    // The step running when initialization throws, so the log names it.
+    let step: SetupStep = SETUP_STEP.INIT_DATABASES;
     const initializeApp = async () => {
       if (IS_SCREENSHOT_MODE) {
         seedScreenshotState();
       }
       await initDatabases();
 
+      step = SETUP_STEP.INIT_CUSTOM_SOUNDS;
       await useCustomSoundsStore.getState().initialize();
 
+      step = SETUP_STEP.APP_SETUP;
       await appSetup(usePrayerTimesStore.getState(), useNotificationStore.getState());
     };
 
     initializeApp().catch((error) => {
-      AppLogger.create("crash").e(
-        "Startup",
-        "app initialization failed",
-        error instanceof Error ? error : undefined
-      );
+      AppLogger.event(LOG_EVENT.LAUNCH_SETUP_FAILED, { step }, error);
     });
   }, [isFirstRun]);
 };

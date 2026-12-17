@@ -2,6 +2,7 @@ import { AppState, AppStateStatus, Platform } from "react-native";
 import { File, Directory, Paths } from "expo-file-system";
 
 import { APP_STATE } from "@/constants/AppState";
+import { LAUNCH_KIND, LOG_EVENT } from "@/constants/LogEvents";
 import { AppLogger } from "@/utils/appLogger";
 import { appVersionLabel } from "@/utils/appVersion";
 import { readPendingReport } from "@/utils/crashHandler";
@@ -70,7 +71,6 @@ export const installLifecycleLogging = (): void => {
   if (previous && previous.version !== version) {
     appLog.i("Session", `updated ${previous.version} -> ${version}`);
   }
-  appLog.i("Session", "launched");
   // iOS launches the app into the background for background-refresh, and such a session never
   // fires an AppState change — so the launch itself has to record the real state, or a
   // background process the OS later reclaims looks like a foreground death. Only an explicit
@@ -80,6 +80,9 @@ export const installLifecycleLogging = (): void => {
   // mounts the tree to reach this code at all.
   const launchedInBackground =
     Platform.OS === "ios" && AppState.currentState === APP_STATE.BACKGROUND;
+  AppLogger.event(LOG_EVENT.LAUNCH_STARTED, {
+    kind: launchedInBackground ? LAUNCH_KIND.BACKGROUND : LAUNCH_KIND.FOREGROUND,
+  });
   writeSessionState(launchedInBackground ? "background" : "active", version);
 
   AppState.addEventListener("change", (next: AppStateStatus) => {
