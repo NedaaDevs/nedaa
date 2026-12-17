@@ -1,7 +1,8 @@
 // First: expo-router's testing library re-mocks Reanimated as it loads, and
 // the screens must bind to the mock below, not to its empty one.
 import { rootScreenLayout } from "@/components/navigation/screen-edge";
-import { Text, View } from "react-native";
+import { useState } from "react";
+import { Pressable, Text, View } from "react-native";
 import { Stack } from "expo-router";
 import { renderRouter, screen } from "expo-router/testing-library";
 import { act, fireEvent, within } from "@testing-library/react-native";
@@ -9,11 +10,18 @@ import { getTokenValue } from "tamagui";
 import type { VerticalBarEdgeIOS } from "expo-status-bar";
 
 import { PANE_PART } from "@/components/ui/pane-pair";
-import { APPLE_EDGE, SIDE_RAIL_PART } from "@/components/ui/side-rail";
+import {
+  APPLE_EDGE,
+  RouteTabs,
+  SIDE_RAIL_PART,
+  TAB_PLACE,
+  TabsBesideContext,
+} from "@/components/ui/side-rail";
 import { TAB_BAR_ITEM_PART } from "@/components/ui/tab-bar-item";
 import { ScreenSky } from "@/components/ui/sky-background";
 import { UmrahPrepareTopic } from "@/components/umrah/UmrahPrepareScreen";
 import { BACK_DESTINATION } from "@/constants/BackDestinations";
+import { AppHiddenContext } from "@/contexts/AppHiddenContext";
 import i18n from "@/localization/i18n";
 import { ThemeProvider } from "@/test-helpers/theme";
 import { PHONE, WINDOWS, setWindow } from "@/test-helpers/window";
@@ -168,6 +176,43 @@ describe("the tabs while a page is open beside its list", () => {
       expect(column.left).toBe(atLeft ? 0 : width - column.width);
     }
   );
+
+  it("keeps the live bar's floor when an inactive bar lays out and unmounts", async () => {
+    const REMOVE = "remove outgoing bar";
+    const Bars = () => {
+      const [outgoing, setOutgoing] = useState(true);
+      return (
+        <TabsBesideContext value={{ placement: { place: TAB_PLACE.BAR } }}>
+          <RouteTabs>
+            <View />
+          </RouteTabs>
+          {outgoing && (
+            <AppHiddenContext value>
+              <RouteTabs>
+                <View />
+              </RouteTabs>
+            </AppHiddenContext>
+          )}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={REMOVE}
+            onPress={() => setOutgoing(false)}
+          />
+        </TabsBesideContext>
+      );
+    };
+    await setWindow(WINDOWS.pixelFold);
+    await renderRouter({ index: Bars }, { wrapper: ThemeProvider });
+    const [live, stale] = screen.getAllByTestId(SIDE_RAIL_PART.BAR);
+    const layout = (height: number) => ({
+      nativeEvent: { layout: { x: 0, y: 0, width: 701, height } },
+    });
+    await act(() => fireEvent(live, "layout", layout(90)));
+    await act(() => fireEvent(stale, "layout", layout(60)));
+    const afterLayout = useToastFloorStore.getState().floor;
+    await act(() => fireEvent.press(screen.getByRole("button", { name: REMOVE })));
+    expect([afterLayout, useToastFloorStore.getState().floor]).toEqual([90, 90]);
+  });
 
   // The toast rises over the bar that floats over the page.
   it("lifts the toast over the bar over a page, and lets it down when the page goes", async () => {
