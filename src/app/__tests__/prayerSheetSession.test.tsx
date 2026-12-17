@@ -15,6 +15,7 @@ import i18n from "@/localization/i18n";
 import { useAppStore } from "@/stores/app";
 import { usePrayerTimesStore } from "@/stores/prayerTimes";
 import { ThemeProvider } from "@/test-helpers/theme";
+import { PHONE, WINDOWS, setWindow } from "@/test-helpers/window";
 import type { DayPrayerTimes } from "@/types/prayerTimes";
 import { scheduleAllNotifications } from "@/utils/notificationScheduler";
 
@@ -166,6 +167,62 @@ describe("The prayer sheet's edit session", () => {
 
     expect(screen.getByText(PROVIDER_SCREEN)).toBeOnTheScreen();
     expect(scheduler).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Turned, the Duo's inner screen holds two panes; upright, one.
+const DUO_TURNED = { width: WINDOWS.duoInner.height, height: WINDOWS.duoInner.width };
+
+describe("A prayer's details across a fold", () => {
+  const athan = () =>
+    screen.getByRole("switch", {
+      name: new RegExp(`^${i18n.t("prayerDetail.athan.title")},`),
+      ...hidden,
+    });
+
+  beforeEach(async () => {
+    jest.useFakeTimers({ now: new Date("2026-09-23T14:02:00.000Z") });
+    await act(() => i18n.changeLanguage(AppLocale.EN));
+    useAppStore.setState({ locale: AppLocale.EN });
+    usePrayerTimesStore.setState({
+      yesterdayTimings: null,
+      todayTimings: DAY,
+      tomorrowTimings: null,
+      hasError: false,
+      isLoading: false,
+    });
+    scheduler.mockClear();
+    Object.defineProperty(AppState, "currentState", {
+      value: APP_STATE.ACTIVE,
+      configurable: true,
+    });
+  });
+  afterEach(async () => {
+    await setWindow(PHONE);
+    jest.useRealTimers();
+  });
+  afterAll(() => {
+    if (CURRENT_STATE) Object.defineProperty(AppState, "currentState", CURRENT_STATE);
+  });
+
+  it("keeps an unsaved change as the details move from beside the prayers to the sheet", async () => {
+    await setWindow(DUO_TURNED);
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    await renderToday();
+    await user.press(
+      screen.getByRole("button", { name: new RegExp(`^${i18n.t("prayerTimes.maghrib")},`) })
+    );
+    expect(screen.queryByTestId(ACTIONSHEET_PART.BODY, hidden)).toBeNull();
+    const before = athan().props.accessibilityState?.checked;
+    await user.press(athan());
+    await settle();
+
+    await setWindow(WINDOWS.duoInner);
+    await settle();
+
+    expect(screen.getByTestId(ACTIONSHEET_PART.BODY, hidden)).toBeTruthy();
+    expect(athan().props.accessibilityState?.checked).toBe(!before);
+    expect(scheduler).not.toHaveBeenCalled();
   });
 });
 

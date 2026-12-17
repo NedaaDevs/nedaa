@@ -19,6 +19,7 @@ import { TodayHeader } from "@/components/today/TodayHeader";
 import { TodayHero } from "@/components/today/TodayHero";
 import { TODAY_NOTE, TodayNote, useTodayNote } from "@/components/today/TodayNote";
 import ActiveAlarmBanner from "@/components/ActiveAlarmBanner";
+import { PrayerDetailPane } from "@/components/prayer-detail/PrayerDetailPane";
 import { PrayerDetailSheet } from "@/components/prayer-detail/PrayerDetailSheet";
 
 // Contexts
@@ -26,9 +27,12 @@ import { PanePairedContext } from "@/contexts/PaneWidthContext";
 
 // Constants
 import { DAY_RUN_KIND } from "@/constants/DayRun";
+import { PANES } from "@/constants/Panes";
 import { TODAY_SCREEN_PART, TODAY_STYLE } from "@/constants/Today";
 
 // Hooks
+import { DEVICE_CLASS, useDeviceClass } from "@/hooks/useDeviceClass";
+import { usePaneLayout } from "@/hooks/usePaneLayout";
 import { usePrayerDetail } from "@/hooks/usePrayerDetail";
 import { useScreenLive } from "@/hooks/useScreenLive";
 import { useTabBarInset } from "@/hooks/useTabBarInset";
@@ -53,8 +57,14 @@ const MainScreen = () => {
   const showOccasions = usePreferencesStore((state) => state.showImportantDaysOnHome);
   const todayStyle = usePreferencesStore((state) => state.todayStyle);
   const bowl = todayStyle === TODAY_STYLE.BOWL;
-  // A card opens its prayer's sheet; the card and its mark on the line stay lit.
+  // A card opens its prayer's details; the card and its mark on the line stay lit.
   const detail = usePrayerDetail();
+  // Details open beside the prayers on an expanded window with two panes; a
+  // phone keeps the sheet, even turned wide enough for two.
+  const deviceClass = useDeviceClass();
+  const panes = usePaneLayout().panes;
+  const besideRoom = deviceClass === DEVICE_CLASS.EXPANDED && panes === PANES.TWO;
+  const beside = besideRoom ? detail.prayerId : undefined;
   const note = useTodayNote();
 
   return (
@@ -74,10 +84,23 @@ const MainScreen = () => {
                 <TodayHeader />
                 {/* A note on the times or the alerts comes before the count it qualifies. */}
                 <TodayNote />
-                {/* The countdown sits inside the bowl that draws the day, or alone. */}
-                <Box testID={TODAY_SCREEN_PART.FOCUS}>
-                  <TodayHero todayStyle={todayStyle} selected={detail.prayerId} paused={!live} />
+                {/* The countdown, in its bowl or alone; hidden, not unmounted, under a prayer's details. */}
+                <Box testID={TODAY_SCREEN_PART.FOCUS} display={beside ? "none" : "flex"}>
+                  <TodayHero
+                    todayStyle={todayStyle}
+                    selected={detail.prayerId}
+                    paused={!live || beside !== undefined}
+                  />
                 </Box>
+                {beside ? (
+                  <Box testID={TODAY_SCREEN_PART.DETAIL}>
+                    <PrayerDetailPane
+                      prayerId={beside}
+                      onClose={detail.close}
+                      finalFocusRef={detail.openerRef}
+                    />
+                  </Box>
+                ) : null}
               </ScreenContent>
             }
             end={
@@ -94,7 +117,7 @@ const MainScreen = () => {
           />
         </SkyScrollView>
         <PrayerDetailSheet
-          prayerId={detail.prayerId}
+          prayerId={besideRoom ? undefined : detail.prayerId}
           onClose={detail.close}
           finalFocusRef={detail.openerRef}
         />

@@ -3,6 +3,8 @@ export const TODAY_SCREEN_PART = {
   SCROLL: "today-scroll",
   CONTENT: "today-content",
   FOCUS: "today-focus",
+  /** A prayer's details in the countdown's place, beside the prayers. */
+  DETAIL: "today-detail",
   DAY: "today-day",
   NOTE: "today-note",
 } as const;
