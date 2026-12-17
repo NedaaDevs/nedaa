@@ -12,8 +12,13 @@ import { TODAY_HEADER_PART } from "@/components/today/TodayHeader";
 import { OCCASIONS_PART } from "@/components/hijri/ComingOccasions";
 import { IMPORTANT_DAYS } from "@/constants/ImportantDays";
 import type { UpcomingImportantDay, upcomingImportantDays } from "@/utils/importantDays";
+import { PANE_PART } from "@/components/ui/pane-pair";
+import { PANES } from "@/constants/Panes";
+import { PRAYER_IDS } from "@/constants/Prayer";
+import { PHONE, WINDOWS, setWindow } from "@/test-helpers/window";
 import { GRID_PART } from "@/components/ui/grid";
 import { FOCUS_COUNTDOWN_PART } from "@/components/today/FocusCountdown";
+import { PRAYER_COUNT_PART } from "@/components/today/PrayerCount";
 import { SKY_PART } from "@/components/ui/sky-background";
 import { AppLocale, AppMode } from "@/enums/app";
 import i18n from "@/localization/i18n";
@@ -85,6 +90,7 @@ jest.mock("@/hooks/useNotificationPermission", () => ({
 const hidden = { includeHiddenElements: true };
 const ALARM_ID = "alarm-1";
 const ALARM_TITLE = "Fajr";
+const FULL_ROW_WIDTH = "100%";
 
 /** The top padding the views around `element` add above it. */
 const topPaddingAbove = (element: HostElement): number => {
@@ -93,6 +99,16 @@ const topPaddingAbove = (element: HostElement): number => {
     total += Number(styleOf(node)?.paddingTop ?? 0);
   }
   return total;
+};
+
+/** The test ids under `element`, in reading order. */
+const testIdsIn = (element: HostElement): string[] =>
+  hostNodesIn(element).flatMap((node) => (node.props.testID ? [String(node.props.testID)] : []));
+
+/** Whether the countdown comes first in the day, before the prayers. */
+const focusLeadsTheDay = () => {
+  const ids = testIdsIn(screen.getByTestId(TODAY_SCREEN_PART.SCROLL));
+  return ids.indexOf(TODAY_SCREEN_PART.FOCUS) < ids.indexOf(TODAY_SCREEN_PART.DAY);
 };
 
 const renderToday = () =>
@@ -130,7 +146,76 @@ describe("Today", () => {
       usingDefaultLocation: false,
     });
   });
-  afterEach(() => jest.useRealTimers());
+  afterEach(async () => {
+    await setWindow(PHONE);
+    jest.useRealTimers();
+  });
+
+  const turned = ({ width, height }: { width: number; height: number }) => ({
+    width: height,
+    height: width,
+  });
+
+  it.each([
+    [PHONE, PANES.ONE],
+    [WINDOWS.duoInner, PANES.ONE],
+    [turned(WINDOWS.duoInner), PANES.TWO],
+    [WINDOWS.ipad11, PANES.TWO],
+    [turned(WINDOWS.ipad11), PANES.TWO],
+    [WINDOWS.ipad11Half, PANES.ONE],
+    [WINDOWS.ipad13Half, PANES.ONE],
+    [WINDOWS.freeForm, PANES.TWO],
+  ])("lays out the day at %o in %s", async (window, panes) => {
+    await setWindow(window);
+    await renderToday();
+    const ids = testIdsIn(screen.getByTestId(TODAY_SCREEN_PART.SCROLL));
+
+    expect(screen.getAllByTestId(FOCUS_COUNTDOWN_PART.ROOT)).toHaveLength(1);
+    expect(screen.getAllByTestId(GRID_PART.ITEM)).toHaveLength(PRAYER_IDS.length);
+    // Read in one order at any width: the header, the countdown, then the prayers.
+    expect(ids.indexOf(TODAY_HEADER_PART.PLACE)).toBeLessThan(ids.indexOf(TODAY_SCREEN_PART.FOCUS));
+    expect(ids.indexOf(TODAY_SCREEN_PART.FOCUS)).toBeLessThan(ids.indexOf(GRID_PART.ITEM));
+    const start = screen.getByTestId(PANE_PART.START);
+    const end = screen.getByTestId(PANE_PART.END);
+    expect(within(start).getByTestId(TODAY_HEADER_PART.PLACE)).toBeTruthy();
+    expect(within(start).getByTestId(FOCUS_COUNTDOWN_PART.ROOT)).toBeTruthy();
+    expect(within(end).getAllByTestId(GRID_PART.ITEM)).toHaveLength(PRAYER_IDS.length);
+    // Beside the header the prayers start level with it; under the countdown, at the day's rhythm.
+    const { space } = config.tokens;
+    const top = screen.getByTestId(TODAY_SCREEN_PART.CONTENT).props.style;
+    expect(screen.getByTestId(TODAY_SCREEN_PART.DAY)).toHaveStyle({
+      paddingTop: panes === PANES.TWO ? StyleSheet.flatten(top).paddingTop : space["3.5"].val,
+    });
+    if (panes === PANES.TWO) {
+      expect(screen.getByTestId(PANE_PART.PAIR).children).toEqual([start, end]);
+      // A pane is a phone page's width: two columns, Isha across the last row.
+      expect(within(end).getAllByTestId(GRID_PART.ITEM).at(-1)).toHaveStyle({
+        width: FULL_ROW_WIDTH,
+      });
+    }
+  });
+
+  // A fold or a turn keeps the day mounted: the flipped count and each card stay.
+  it.each([
+    [WINDOWS.duoInner, turned(WINDOWS.duoInner)],
+    [turned(WINDOWS.duoInner), WINDOWS.duoInner],
+  ])("keeps the flipped count and the cards from %o to %o", async (from, to) => {
+    await setWindow(from);
+    await renderToday();
+    const since = i18n.t("today.focus.since", { prayer: i18n.t("prayerTimes.dhuhr") });
+    await userEvent
+      .setup({ advanceTimers: jest.advanceTimersByTime })
+      .press(screen.getByTestId(PRAYER_COUNT_PART.FLIP));
+    const count = screen.getByTestId(FOCUS_COUNTDOWN_PART.ROOT);
+    const cards = screen.getAllByTestId(GRID_PART.ITEM);
+    expect(screen.getAllByText(since, hidden)).not.toHaveLength(0);
+
+    await setWindow(to);
+
+    expect(screen.getAllByText(since, hidden)).not.toHaveLength(0);
+    expect(screen.getByTestId(FOCUS_COUNTDOWN_PART.ROOT)).toBe(count);
+    screen.getAllByTestId(GRID_PART.ITEM).forEach((card, index) => expect(card).toBe(cards[index]));
+  });
 
   it("draws the sky behind its content", async () => {
     await renderToday();
@@ -242,10 +327,9 @@ describe("Today", () => {
   // The countdown and the arc are one hero: the countdown sits in the bowl.
   it("sets the countdown inside the bowl, first in the day", async () => {
     await renderToday();
-    const day = screen.getByTestId(TODAY_SCREEN_PART.DAY);
     const bowl = screen.getByTestId(BOWL_FRAME_PART.INSIDE);
 
-    expect(day.children[0]).toBe(screen.getByTestId(TODAY_SCREEN_PART.FOCUS));
+    expect(focusLeadsTheDay()).toBe(true);
     expect(within(bowl).getByText(i18n.t("today.focus.next"))).toBeTruthy();
     expect(within(bowl).getByTestId(FOCUS_COUNTDOWN_PART.ROOT)).toHaveStyle({
       alignItems: "center",
@@ -286,7 +370,7 @@ describe("Today", () => {
       const cells = screen.getAllByTestId(GRID_PART.ITEM);
 
       expect(cells).toHaveLength(5);
-      expect(cells[4]).toHaveStyle({ width: "100%" });
+      expect(cells[4]).toHaveStyle({ width: FULL_ROW_WIDTH });
     });
 
     it("makes the city row a button named for the city", async () => {
@@ -342,12 +426,11 @@ describe("Today", () => {
 
     it("draws no bowl, the countdown first in the day in its row", async () => {
       await renderToday();
-      const day = screen.getByTestId(TODAY_SCREEN_PART.DAY);
       const focus = screen.getByTestId(TODAY_SCREEN_PART.FOCUS);
 
       expect(screen.queryByTestId(RHYTHM_PART.ROOT, hidden)).toBeNull();
       expect(screen.queryByTestId(BOWL_FRAME_PART.FRAME, hidden)).toBeNull();
-      expect(day.children[0]).toBe(focus);
+      expect(focusLeadsTheDay()).toBe(true);
       expect(within(focus).getByText(i18n.t("today.focus.next"))).toBeTruthy();
       expect(within(focus).getByTestId(FOCUS_COUNTDOWN_PART.ROOT)).not.toHaveStyle({
         alignItems: "center",

@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { use, useRef } from "react";
 import type { ViewInstance } from "react-native";
 import { useTranslation } from "react-i18next";
 import { BellOff } from "lucide-react-native";
@@ -28,6 +28,7 @@ import {
 } from "@/constants/PrayerCard";
 import { NOTIFICATION_TYPE } from "@/constants/Notification";
 import type { PrayerId } from "@/constants/Prayer";
+import { PanePairedContext } from "@/contexts/PaneWidthContext";
 import { useDeviceClass } from "@/hooks/useDeviceClass";
 import { usePrayerCardText } from "@/hooks/usePrayerCardText";
 import { useCardDay } from "@/hooks/useCardDay";
@@ -332,8 +333,8 @@ type Props = Choice & {
   progress?: boolean;
 };
 
-/** The day's prayers: two columns, or one row when wide; a lone last card spans
- * and, at the base text size, joins both columns. */
+/** The day's prayers: two columns, or one row on a wide window outside a pane pair;
+ * a lone last card spans and, at the base text size, joins both columns. */
 export const PrayerGrid = ({
   selected,
   onSelect,
@@ -345,6 +346,7 @@ export const PrayerGrid = ({
   const { now, day, following, previous } = useCardDay();
   const cardText = usePrayerCardText();
   const device = useDeviceClass();
+  const paired = use(PanePairedContext);
   const textSize = usePreferencesStore((state) => state.textSize);
 
   if (!day) return null;
@@ -354,7 +356,7 @@ export const PrayerGrid = ({
   const preview = withPrevious ? cards.slice(Math.max(leadAt - 1, 0), leadAt + 1) : [lead];
   const shown = nextOnly || withPrevious ? preview : cards;
   const alone = shown.length === 1;
-  const columns = alone ? 1 : prayerGridColumns(device, textSize, shown.length);
+  const columns = alone ? 1 : prayerGridColumns({ device, paired }, textSize, shown.length);
 
   return (
     <Grid columns={columns} gap={CARD_GRID_GAP}>
